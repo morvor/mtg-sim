@@ -65,6 +65,22 @@ fn power_value(s: &str, b: &mut Builder) -> Option<Value> {
     })
 }
 
+/// Whether, everywhere the text being compiled says "base power and toughness become [pt]",
+/// the sentence ends there, so that it names no duration.
+fn sentence_ends_after(pt: &str) -> bool {
+    let raw = crate::oracle::raw_text().to_lowercase();
+    let phrase = format!("base power and toughness become {pt}");
+    let mut ends = raw.match_indices(&phrase).map(|(i, p)| {
+        // (Its start names one too: "Until end of turn, ~'s base power ...".)
+        let sentence = raw[..i].rsplit(['.', '\n', ':']).next().unwrap_or("");
+        !["until ", "as long as ", "during "]
+            .iter()
+            .any(|d| sentence.contains(d))
+            && raw[i + p.len()..].starts_with('.')
+    });
+    ends.next().is_some_and(|first| first && ends.all(|e| e))
+}
+
 fn base_pt_becomes(l: &str, b: &mut Builder) -> Option<Effect> {
     let s = end(l);
     let (s, have) = match s.strip_prefix("have ") {
@@ -100,8 +116,18 @@ fn base_pt_becomes(l: &str, b: &mut Builder) -> Option<Effect> {
         let v = power_value(s, b)?;
         return Some(modify(vec![Modification::SetPT(Some(v), None)], duration));
     }
+    // "~'s base power and toughness become 7/9." (Seven of Nine, Unassimilated): with no
+    // duration, it lasts indefinitely (CR 611.2a). Only as a whole sentence: in "... become
+    // 4/4 and it gains flying until end of turn", the duration is both halves'.
     if matches!(duration, Duration::Permanent) {
-        return None;
+        let (p, t) = const_pt(s)?;
+        if !sentence_ends_after(s) {
+            return None;
+        }
+        return Some(modify(
+            vec![Modification::SetPT(Some(p), Some(t))],
+            duration,
+        ));
     }
     if let Some((a, c)) = s.split_once(" or ") {
         // One of the two, chosen by the controller as the effect is created.

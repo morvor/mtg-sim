@@ -57,7 +57,7 @@ pub fn airbend(g: &mut Game, p: PlayerId, objs: &[ObjectId], ctx: &mut Ctx) -> V
     let mut cards = vec![];
     let exiled: Vec<ObjectId> = g.move_objects(moves).into_iter().flatten().collect();
     // Each card a melded or merged permanent was is exiled this way (CR 713.8c, 731.3c).
-    for new in crate::merge::found_all(g, exiled) {
+    for new in crate::merge::found_moved(g, exiled, ctx) {
         if !g.is_live(new) || g.obj(new).zone != Zone::Exile {
             continue;
         }

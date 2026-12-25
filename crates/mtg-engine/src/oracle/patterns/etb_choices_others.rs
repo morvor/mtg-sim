@@ -250,6 +250,10 @@ fn others_enter_with_counters(l: &str, text: &str, ctx: &CompileContext) -> Opti
             }
             None => each,
         };
+        // "Other" than the creature entering, not than this effect's source.
+        if each.split(' ').any(|w| matches!(w, "other" | "another")) {
+            return None;
+        }
         let v = match each {
             // "mana from a Treasure spent to cast them" (see `mana_4`).
             _ if super::mana_4::entering_mana_from(each).is_some() => {
@@ -263,11 +267,15 @@ fn others_enter_with_counters(l: &str, text: &str, ctx: &CompileContext) -> Opti
                 Value::Custom("creatures_you_controlled_died_this_turn".into())
             }
             _ => {
-                let (f, _, tail) = parse_object_phrase(each)?;
-                if !end(tail).is_empty() {
-                    return None;
+                match parse_object_phrase(each).filter(|(_, _, tail)| end(tail).is_empty()) {
+                    Some((f, _, _)) => Value::Count(f),
+                    // "for each creature type among non-Borg creatures you already control"
+                    // (Jean-Luc, Mon Capitaine).
+                    None if each.starts_with("creature type among ") => {
+                        super::statics::parse_for_each(each, None)?
+                    }
+                    None => return None,
                 }
-                Value::Count(f)
             }
         };
         match n {

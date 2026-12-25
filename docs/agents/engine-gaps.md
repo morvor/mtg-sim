@@ -3268,3 +3268,27 @@ All S, and older than the item.
 
 - **Scion of Halaster between two Notion Thieves** (XS): with a Notion Thief on each side, a player's Scion ability is lost if the opponent's Thief applies first.
 - **Reed Richards's first draw dredged** (XS; a judgment call without a register entry): if the draw-step draw he would replace is dredged instead, later draws that turn give one card, not four.
+
+## Left by the review of cards7-trek (Dec 25), not the item's
+
+- **A card with morph or disguise isn't offered face down while an effect that has its player pay for it resolves** (M; `resolution_alternative_costs` in
+  `casting.rs` keeps `CastMethod::Alternative` and `Keyword`, not `FaceDown`). "You may cast that card." without "without paying its mana cost" (Chandra, Torch
+  of Defiance's first +1 with Exalted Angel; 38 cards cast a card for its costs during a resolution) lets its controller pay an alternative cost: Chandra's
+  ruling "You may pay alternative costs such as emerge", and casting a card face down is one (CR 702.37c, 118.9). For the fix: where the effect asks for a
+  quality of the spell, it's the face-down spell's (601.3e: a colorless 2/2 creature spell with no name and no mana cost), and whether a land card may be cast
+  is asked of each way to cast it (Zoetic Cavern and Branch of Vitu-Ghazi are land cards that can be cast face down), as `could_cast_face_during_resolution`
+  now does for the face as a whole.
+- **"The chosen cards" read by older rules as all the exiled cards** (S; no printed card). After "for each opponent, choose a land card that player owns
+  exiled this way", the sentences "Put those cards onto the battlefield", "You may play those cards" and "If you do, draw a card" are about every card
+  exiled: the choice is kept only by the pattern of Ensign Pavel Chekov (`choose_for_each_opponent` in `oracle/patterns/trek_7.rs`); an older one
+  (`oracle/patterns/zone_move_grammar.rs`) reads the choice and drops it.
+- **Questions put clumsily** (S; the game itself is right): with two Scottys the two beam me up abilities of a card are two options with the same words; a land
+  card put onto the battlefield from the library is asked about as "You may return ... to the battlefield tapped" (Commander Spock); a prompt to cast an
+  adventurer card names the card though only its Adventure could be cast; Commander Spock asks whether to put Dryad Arbor onto the battlefield under
+  Grafdigger's Cage (it stays on top and is drawn, whatever the answer).
+- **The legend rule's choice hides a loop from the loop watch** (S; belongs to the loops work the user set aside, `verification-plan.md`). A player controls
+  two Borg Queens, Perfection Manifest that an opponent owns: the legend rule puts one into the opponent's graveyard, and the other one's trigger has to
+  assimilate it from there, forever (104.4b, 733.4: a draw, when no other creature card is there to be chosen). `game_end.rs` (`note_decision`) lets a choice of
+  targets that are alike count as mandatory, but not the choice of which of two identical permanents to keep, so the game goes on to the action limit
+  (`mtg-sim --every-card --from 3234 --count 1 --game 0 --max-turns 30`: over 60 s, so the sweep reports it as slow). Older than the item: the sweep's
+  decks change with the card pool, and this one now has the Queen on both sides with nothing else to assimilate.

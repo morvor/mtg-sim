@@ -43,6 +43,12 @@ pub struct Equivalence {
 /// The allowed equivalences, applied in order.
 pub const EQUIVALENCES: &[Equivalence] = &[
     Equivalence {
+        pattern: r"\bequal to or less than\b",
+        replacement: "less than or equal to",
+        why: "Wording only (word order): \"equal to or less than N\" is \"less than or equal to \
+              N\".",
+    },
+    Equivalence {
         pattern: r", until end of turn, (if [^.\n{}]+ instead)\.",
         replacement: ", $1 until end of turn.",
         why: "Wording only (word order): the duration of a replacement effect a triggered \

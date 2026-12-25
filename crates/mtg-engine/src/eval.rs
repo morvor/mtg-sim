@@ -27,12 +27,6 @@ pub struct Ctx {
     #[serde(default)]
     pub x_defined: bool,
     pub vars: BTreeMap<Var, Vec<Entity>>,
-    /// The variables that hold some, not all, of the cards a melded or merged permanent
-    /// became, picked by a description ("if a creature card is put into a graveyard this
-    /// way, return it"): they mean those only (`merge::picked_some`), where another
-    /// variable with one of the cards means all of them (CR 713.8c, 731.3c).
-    #[serde(default)]
-    pub picked_some: Vec<Var>,
     /// While an "if" about the cards a melded or merged permanent became is carried out for
     /// some of them ("If it's a Spirit, put a +1/+1 counter on it"): the others, which "it"
     /// doesn't mean meanwhile (`merge::if_for_each`; CR 713.8c, 731.3c).
@@ -108,12 +102,6 @@ pub struct Ctx {
     #[serde(default)]
     pub reflexive_times: Option<u32>,
     pub prev_affected: Vec<Entity>,
-    /// The melded and merged permanents that left the battlefield as this effect's
-    /// instructions were followed, each by the first of the objects it became: the effect
-    /// counts each as one object that moved, and as several cards (CR 713.8e, 731.3;
-    /// `merge::count_moved`).
-    #[serde(default)]
-    pub left_as_one: Vec<ObjectId>,
     pub cast: Option<CastInfo>,
     pub ability_uid: u64,
     pub link: u16,
@@ -293,7 +281,6 @@ impl Ctx {
                 self.vars.remove(&placed);
             }
         }
-        self.picked_some.retain(|x| *x != v);
         self.vars.insert(v, e);
     }
     /// `p`'s running total under `var` (0 if none).
@@ -1169,7 +1156,7 @@ impl Game {
                 let back = |o: ObjectId| self.obj(o).zone == Zone::Battlefield;
                 s != id
                     && (self.current(s) != id || back(s) && back(id))
-                    && !crate::merge::became(self, s, id)
+                    && !crate::merge::is_card_of(self, s, id)
             }),
             Filter::In(sel) => self.eval_sel(sel, ctx).contains(&Entity::Object(id)),
             // CR 400.7c, 609.7a: a chosen permanent spell is also the permanent it becomes as
@@ -1622,9 +1609,8 @@ impl Game {
                         *o = crate::zones::revealed_again(self, *o);
                     }
                 }
-                let mut found = crate::merge::found_in_variable(self, *v, stored, ctx);
-                found.retain(|e| crate::merge::is_meant(e, ctx));
-                found
+                stored.retain(|e| crate::merge::is_meant(e, ctx));
+                stored
             }
             Sel::EventsDuring(w, cond) => crate::history_query::objects_during(self, w, cond, ctx)
                 .into_iter()
@@ -1685,7 +1671,7 @@ impl Game {
                 })
                 // CR 713.8c, 731.3c: the new object a melded or merged permanent became
                 // as it left the battlefield is each of its cards.
-                .map(|o| crate::merge::found_objects(self, o))
+                .map(|o| crate::merge::found_by_trigger(self, o, ctx))
                 .into_iter()
                 .flatten()
                 .filter(|o| match self.obj(*o).zone {
@@ -2101,7 +2087,7 @@ impl Game {
                     as i64
             }),
             Value::CountSel(s) => {
-                crate::merge::count_moved(self, s, self.info_sel_now(s, ctx), ctx) as i64
+                crate::merge::count_moved(self, s, &self.info_sel_now(s, ctx), ctx) as i64
             }
             Value::CountPlayers(f) => crate::aggregates::count_players(self, f, ctx),
             Value::PowerOf(s) => self

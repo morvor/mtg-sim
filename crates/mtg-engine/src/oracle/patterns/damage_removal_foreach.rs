@@ -171,7 +171,7 @@ pub(crate) fn multiply(e: Effect, count: Value) -> Option<Effect> {
 }
 
 /// "the number of [thing]" for "for each [thing]".
-fn count_of(s: &str, b: &mut Builder) -> Option<Value> {
+pub(crate) fn count_of(s: &str, b: &mut Builder) -> Option<Value> {
     // "for each of those creatures": the objects an earlier instruction named (Bounding
     // Felidar).
     if let Some(r) = s.strip_prefix("of those ") {

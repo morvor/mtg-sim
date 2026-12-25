@@ -116,7 +116,8 @@ impl KeywordRules for Haunt {
 }
 
 /// "Exile it haunting target creature": the card (still in the graveyard it was put
-/// into) is exiled and haunts the target.
+/// into) is exiled and haunts the target; each of the cards a melded or merged permanent
+/// became does (CR 713.8c, 731.3c).
 fn exile_haunting(g: &mut Game, ctx: &mut Ctx) {
     let Some(card) = ctx.event.as_ref().and_then(|e| e.object) else {
         return;

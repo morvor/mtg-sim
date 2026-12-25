@@ -253,17 +253,34 @@ fn modify_entry(e: &mut Effect, entry: &Entry) -> bool {
     }
 }
 
-/// The self-replacement effect of an instruction for the permanents matching `f` it puts
+/// What the condition of an entry looks at.
+enum Judged {
+    /// The permanent as it would exist on the battlefield (CR 614.12), as a copy if it's one:
+    /// "a Hero enters this way", "it's a creature", "its mana cost contains {X}".
+    Permanent(Filter),
+    /// The card where it comes from: "that card has mana value 3 or less" (Turntimber
+    /// Symbiosis's ruling: "as it exists in your library").
+    Card(Filter),
+}
+
+/// The self-replacement effect of an instruction for the permanents of that quality it puts
 /// onto the battlefield (CR 614.15).
-fn self_replacement(f: Filter, entry: &Entry, e: Effect) -> Option<Effect> {
+fn self_replacement(q: Judged, entry: &Entry, e: Effect) -> Option<Effect> {
     let action = match entry {
         Entry::Counters(k, n) => ReplacementAction::EnterWithCounters(k.clone(), n.clone()),
         Entry::Tapped => ReplacementAction::EnterTapped,
         Entry::TappedAndAttacking => return None,
     };
+    let event = match q {
+        Judged::Permanent(f) => ReplacementEvent::EntersBattlefield(f),
+        Judged::Card(f) => ReplacementEvent::Where {
+            event: Box::new(ReplacementEvent::EntersBattlefield(Filter::Any)),
+            cond: Condition::SelMatches(Sel::TriggerObject, f),
+        },
+    };
     Some(Effect::SelfReplace {
         replacement: ReplacementDef {
-            event: ReplacementEvent::EntersBattlefield(f),
+            event,
             action,
             self_replacement: true,
             optional: false,
@@ -272,9 +289,9 @@ fn self_replacement(f: Filter, entry: &Entry, e: Effect) -> Option<Effect> {
     })
 }
 
-/// A condition on the entering permanent: "a Hero enters this way", "a creature enters
-/// this way", "that card has mana value 3 or less", "it's a creature".
-fn entering_filter(c: &str) -> Option<Filter> {
+/// A condition on the entering permanent or card: "a Hero enters this way", "a creature
+/// enters this way", "that card has mana value 3 or less", "it's a creature".
+fn entering_quality(c: &str) -> Option<Judged> {
     let c = c.trim();
     // "it enters as a creature"
     if let Some(r) = c
@@ -282,44 +299,51 @@ fn entering_filter(c: &str) -> Option<Filter> {
         .or_else(|| c.strip_prefix("it enters as an "))
     {
         let (f, plural, tail) = parse_object_phrase(r)?;
-        return (!plural && tail.trim().is_empty()).then_some(f);
+        return (!plural && tail.trim().is_empty()).then_some(Judged::Permanent(f));
     }
     // "its mana cost contains {x}" (CR 107.3)
     if c == "its mana cost contains {x}" {
-        return Some(Filter::HasX);
+        return Some(Judged::Permanent(Filter::HasX));
     }
     if let Some(x) = c.strip_suffix(" enters this way") {
         let r = x.strip_prefix("a ").or_else(|| x.strip_prefix("an "))?;
         let (f, plural, tail) = parse_object_phrase(r)?;
-        return (!plural && tail.trim().is_empty()).then_some(f);
+        return (!plural && tail.trim().is_empty()).then_some(Judged::Permanent(f));
     }
-    for p in ["it's a ", "it's an ", "that card is a ", "that card is an "] {
+    let judged = |card: bool, f: Filter| match card {
+        true => Judged::Card(f),
+        false => Judged::Permanent(f),
+    };
+    for (p, card) in [
+        ("it's a ", false),
+        ("it's an ", false),
+        ("that card is a ", true),
+        ("that card is an ", true),
+    ] {
         if let Some(r) = c.strip_prefix(p) {
             let r = r.strip_suffix(" card").unwrap_or(r);
             let (f, plural, tail) = parse_object_phrase(r)?;
-            return (!plural && tail.trim().is_empty()).then_some(f);
+            return (!plural && tail.trim().is_empty()).then_some(judged(card, f));
         }
     }
-    // "its mana value is 2 or less"
-    if let Some(r) = c.strip_prefix("its mana value is ") {
-        let phrase = format!("permanent with mana value {r}");
-        let (f, plural, tail) = parse_object_phrase(&phrase)?;
-        // Only the quality: the object isn't on the battlefield yet as it's checked.
-        let f = match f {
-            Filter::And(v) => Filter::and(
-                v.into_iter()
-                    .filter(|x| !matches!(x, Filter::Permanent))
-                    .collect(),
-            ),
-            other => other,
-        };
-        return (!plural && tail.trim().is_empty()).then_some(f);
-    }
-    for p in ["that card has ", "it has "] {
+    for (p, with, card) in [
+        ("its mana value is ", "mana value ", false),
+        ("it has ", "", false),
+        ("that card has ", "", true),
+    ] {
         if let Some(r) = c.strip_prefix(p) {
-            let phrase = format!("permanent with {r}");
+            let phrase = format!("permanent with {with}{r}");
             let (f, plural, tail) = parse_object_phrase(&phrase)?;
-            return (!plural && tail.trim().is_empty()).then_some(f);
+            // Only the quality: the object isn't on the battlefield yet as it's checked.
+            let f = match f {
+                Filter::And(v) => Filter::and(
+                    v.into_iter()
+                        .filter(|x| !matches!(x, Filter::Permanent))
+                        .collect(),
+                ),
+                other => other,
+            };
+            return (!plural && tail.trim().is_empty()).then_some(judged(card, f));
         }
     }
     None
@@ -394,7 +418,7 @@ fn f_enters_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     match cond {
         None => modify_entry(target, &entry),
         Some(c) => {
-            if let Some(f) = entering_filter(c) {
+            if let Some(q) = entering_quality(c) {
                 // "If that card is an enchantment card, it enters tapped and attacking."
                 // (Summoner's Grimoire): whether it's put onto the battlefield attacking
                 // depends on the card it is (CR 508.4). There's no replacement effect for
@@ -407,6 +431,7 @@ fn f_enters_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
                     if to.attacking {
                         return false;
                     }
+                    let (Judged::Permanent(f) | Judged::Card(f)) = q;
                     let mut attacking = to.clone();
                     attacking.tapped = true;
                     attacking.attacking = true;
@@ -431,7 +456,7 @@ fn f_enters_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
                     return true;
                 }
                 let original = target.clone();
-                let Some(e) = self_replacement(f, &entry, original) else {
+                let Some(e) = self_replacement(q, &entry, original) else {
                     return false;
                 };
                 *target = e;
@@ -641,7 +666,9 @@ fn s_each_enters_with_if(l: &str, text: &str, _ctx: &CompileContext) -> Option<V
     let f = joint_subject(subj)?;
     let (k1, n1) = counters_on(counts)?;
     let (k2, n2) = counters_on(otherwise)?;
-    let q = entering_filter(cond)?;
+    let Judged::Permanent(q) = entering_quality(cond)? else {
+        return None;
+    };
     Some(vec![static_ability(
         StaticEffect::Replacement(ReplacementDef {
             event: ReplacementEvent::EntersBattlefield(f),

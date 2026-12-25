@@ -13,8 +13,9 @@
 //! [`found_objects`]). Stickers on it stay with only one of the objects it becomes,
 //! chosen by its owner (CR 123.5c).
 
-use crate::ability::{Condition, Effect, Filter, LibraryPosition, Sel, Var};
+use crate::ability::{vars, Condition, Effect, Filter, LibraryPosition, Sel, Var};
 use crate::card::{CardDb, CardDef};
+use crate::copy_rules::asks_for_cards;
 use crate::eval::Ctx;
 use crate::events::{Event, MoveCause};
 use crate::game::Game;
@@ -314,63 +315,6 @@ pub fn transform_merged(g: &mut Game, id: ObjectId) -> bool {
     true
 }
 
-/// What an effect finds in its variable `v`, which holds `stored`: with the new object a
-/// melded or merged permanent became, all of them ([`with_components`]). A card stored as
-/// itself brings no other with it: one an [`crate::ability::Effect::Store`] chose
-/// ([`Ctx::picked_some`]), or one of a permanent that left the battlefield before the effect
-/// began ([`left_before`]; both halves of a Chittering Host returned to a hand last turn are
-/// two cards there, and "you choose a card from it" chooses one).
-pub fn found_in_variable(g: &Game, v: Var, stored: Vec<Entity>, ctx: &Ctx) -> Vec<Entity> {
-    let brings_others = |o: &ObjectId| {
-        g.merges.left_together.contains_key(o)
-            && !ctx.picked_some.contains(&v)
-            && !left_before(g, *o, ctx)
-    };
-    if g.merges.left_together.is_empty()
-        || !stored
-            .iter()
-            .any(|e| matches!(e, Entity::Object(o) if brings_others(o)))
-    {
-        return stored;
-    }
-    let mut out = Vec::with_capacity(stored.len() + 1);
-    for e in stored {
-        let found = match e {
-            Entity::Object(o) if brings_others(&o) => with_components(g, vec![o]),
-            Entity::Object(o) => vec![o],
-            p => {
-                out.push(p);
-                continue;
-            }
-        };
-        for x in found {
-            if !out.contains(&Entity::Object(x)) {
-                out.push(Entity::Object(x));
-            }
-        }
-    }
-    out
-}
-
-/// Whether the melded or merged permanent that became `first` left the battlefield before
-/// the spell or ability `ctx` performs began to resolve, and neither its cost nor (for a
-/// delayed or reflexive triggered ability) the effect that created it moved the permanent.
-/// (Not known of an effect that isn't a resolving spell's or ability's: `false`.)
-fn left_before(g: &Game, first: ObjectId, ctx: &Ctx) -> bool {
-    ctx.stack_obj
-        .and_then(|s| g.obj(s).stack.as_deref())
-        .and_then(|si| si.window.objects)
-        .is_some_and(|began| first.0 < began)
-        && !moved_by(first, ctx)
-}
-
-/// Whether the effect performed with `ctx`, its cost, or the effect that created it moved the
-/// melded or merged permanent that became `first` ([`Ctx::left_as_one`]).
-fn moved_by(first: ObjectId, ctx: &Ctx) -> bool {
-    let by_cost = ctx.vars.get(&crate::zones::COST_MOVED);
-    ctx.left_as_one.contains(&first) || by_cost.is_some_and(|v| v.contains(&Entity::Object(first)))
-}
-
 /// The objects in `objs`, each followed by the other objects the merged permanent it came
 /// from became as it left the battlefield, if they're still where they were put then: an effect
 /// that can find the new object a merged permanent became finds all of them (CR 731.3c). That
@@ -399,18 +343,6 @@ pub fn with_components(g: &Game, objs: Vec<ObjectId>) -> Vec<ObjectId> {
         }
     }
     out
-}
-
-/// Whether `picked`, what `sel` selected, holds some but not all of the cards a melded or
-/// merged permanent became because `sel` describes or chooses which ("a creature card put
-/// into a graveyard this way"), rather than following that permanent (CR 713.8c, 731.3c).
-pub fn picked_some(g: &Game, sel: &Sel, picked: &[Entity]) -> bool {
-    !g.merges.left_together.is_empty()
-        && matches!(sel, Sel::All(_) | Sel::Matching(..) | Sel::Choose { .. })
-        && picked.iter().filter_map(|e| e.object()).any(|o| {
-            let all = with_components(g, vec![o]);
-            all.iter().any(|x| !picked.contains(&Entity::Object(*x)))
-        })
 }
 
 /// Carries out "If [`cond`], [`then`]. Otherwise, [`otherwise`]" when `cond` asks what the new
@@ -543,6 +475,49 @@ pub fn once_each(g: &Game, mut es: Vec<Entity>) -> Vec<Entity> {
         es.retain(|e| e.object().is_none_or(|o| seen.insert(o)));
     }
     es
+}
+
+/// How many of what it moved an effect that asks for a number counts, given what `sel`
+/// found (CR 713.8e, 731.3): a melded or merged permanent is one object that moved ("for
+/// each creature destroyed this way"), but as many cards as represented it ("for each card
+/// returned to your hand this way"). The cards themselves are as many objects in the zone the
+/// permanent went to ("reveal any number of green cards in your hand").
+pub fn count_moved(g: &Game, sel: &Sel, found: &[Entity], ctx: &Ctx) -> usize {
+    if g.merges.left_together.is_empty() {
+        return found.len();
+    }
+    if let Sel::Matching(of, f) = sel {
+        let f = match f {
+            Filter::And(v) => v.clone(),
+            f => vec![f.clone()],
+        };
+        let (cards, rest): (Vec<Filter>, Vec<Filter>) =
+            f.into_iter().partition(|x| matches!(x, Filter::Card));
+        if !cards.is_empty() {
+            // (What it was before: the card is one of those the permanent became.)
+            let Sel::Before(moved) = &**of else {
+                return found.len();
+            };
+            let rest = Filter::And(rest);
+            return g
+                .eval_sel_objects(moved, ctx)
+                .into_iter()
+                .filter(|o| g.obj(*o).is_card())
+                .filter(|o| g.matches(g.obj(*o).prev.unwrap_or(*o), &rest, ctx))
+                .count();
+        }
+    }
+    // The permanent it was, if the effect moved it as one of those that represented it.
+    let as_one = ctx.vars.get(&MOVED_AS_ONE).map_or(&[][..], Vec::as_slice);
+    let whole = |e: &Entity| {
+        let moved = e.object().filter(|_| as_one.contains(e));
+        moved.and_then(|o| g.obj(o).prev)
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    found
+        .iter()
+        .filter(|e| whole(e).is_none_or(|p| seen.insert(p)))
+        .count()
 }
 
 /// CR 731.2: merges `obj` with the permanent `target`, putting it on top of or under it.
@@ -732,117 +707,97 @@ pub fn found_objects(g: &Game, id: ObjectId) -> Vec<ObjectId> {
     out
 }
 
-/// Whether `id` is one of the objects the melded or merged permanent `old` became as it left
-/// the battlefield (CR 713.8c, 731.3c).
-pub fn became(g: &Game, old: ObjectId, id: ObjectId) -> bool {
-    let first = g.obj(old).next;
-    let all = first.and_then(|n| g.merges.left_together.get(&n));
-    all.is_some_and(|all| all.contains(&id))
-}
-
-/// The first of the objects the melded or merged permanent `id` is of became as it left the
-/// battlefield, which stands for that permanent ([`MergeState::left_together`]).
-fn first_of(g: &Game, id: ObjectId) -> Option<ObjectId> {
-    let all = &g.merges.left_together;
-    all.iter().find(|(_, v)| v.contains(&id)).map(|(f, _)| *f)
-}
-
-/// `sel` with only the first of the objects each melded or merged permanent became.
-pub fn first_of_each(g: &Game, sel: Vec<Entity>) -> Vec<Entity> {
-    first_of_those(g, sel, |_| true)
-}
-
-/// `sel` with only the first of the objects each melded or merged permanent `which` accepts
-/// (by the first of them) became.
-fn first_of_those(g: &Game, sel: Vec<Entity>, which: impl Fn(&ObjectId) -> bool) -> Vec<Entity> {
-    if g.merges.left_together.is_empty() {
-        return sel;
+/// The objects a triggered ability finds as `o`, the new object of its trigger event: each of the
+/// cards a melded or merged permanent became as it left the battlefield ([`found_objects`]). But
+/// an ability that saw that card itself in the zone it was put into isn't about the permanent: a
+/// card "put into a graveyard from anywhere" (never a leaves-the-battlefield ability, CR 603.6c)
+/// is that card alone, whether it's the one the ability is on ("When ~ is put into a graveyard
+/// from anywhere, shuffle it into its owner's library", CR 201.5) or another ("Whenever a creature
+/// card is put into an opponent's graveyard from anywhere, ... put it onto the battlefield").
+pub fn found_by_trigger(g: &Game, o: ObjectId, ctx: &Ctx) -> Vec<ObjectId> {
+    let event = ctx.event.as_ref();
+    if event.is_some_and(|e| e.seen_in_new_zone.contains(&o)) {
+        return vec![o];
     }
-    let mut seen = Vec::new();
-    sel.into_iter()
-        .filter_map(|e| match e {
-            Entity::Object(o) => match first_of(g, o).filter(&which) {
-                Some(f) if seen.contains(&f) => None,
-                Some(f) => {
-                    seen.push(f);
-                    Some(Entity::Object(f))
-                }
-                None => Some(e),
-            },
-            p => Some(p),
-        })
-        .collect()
+    found_objects(g, o)
 }
 
-/// Whether `f` describes cards ("each creature card exiled this way").
-fn names_cards(f: &Filter) -> bool {
+/// Whether `id` is one of the objects the melded or merged permanent `s` became as it left the
+/// battlefield: an effect that finds what the permanent became finds each of them (CR 713.8c,
+/// 731.3c), so none of them is "another card".
+pub fn is_card_of(g: &Game, s: ObjectId, id: ObjectId) -> bool {
+    let first = g.obj(s).next;
+    let cards = first.and_then(|n| g.merges.left_together.get(&n));
+    cards.is_some_and(|v| v.contains(&id))
+}
+
+/// The cards that melded and merged permanents moved by the spell or ability became
+/// ([`found_moved`]).
+pub(crate) const MOVED_AS_ONE: Var = vars::USER + 43_504;
+
+/// [`found_all`] for the objects an instruction moved ("it", "those cards" for the ones after
+/// it), noting for [`count_moved`] which of them were one permanent. What a spell or ability
+/// stores is just that when it's read: a card it finds in a zone afterwards ("choose a creature
+/// card in that player's graveyard", "look at the top card of your library") is that card
+/// alone, even if it left the battlefield as part of a melded or merged permanent, because only
+/// an effect that finds what the permanent became finds all of its cards (CR 713.8c, 731.3c).
+pub fn found_moved(g: &Game, moved: Vec<ObjectId>, ctx: &mut Ctx) -> Vec<ObjectId> {
+    let found = found_all(g, moved.clone());
+    if found.len() > moved.len() {
+        let one = moved.iter().map(|o| found_objects(g, *o));
+        let one = one.filter(|cards| cards.len() > 1).flatten();
+        let one: Vec<Entity> = one.map(Entity::Object).collect();
+        ctx.vars.entry(MOVED_AS_ONE).or_default().extend(one);
+    }
+    found
+}
+
+/// Whether `f` is about the objects of the events a "one or more" ability triggered on ("one of
+/// them", "a creature card from among them").
+fn among_trigger_objects(f: &Filter) -> bool {
     match f {
-        Filter::Card => true,
-        Filter::And(v) => v.iter().any(names_cards),
-        Filter::Or(v) => !v.is_empty() && v.iter().all(names_cards),
+        Filter::In(s) => matches!(**s, Sel::TriggerObjects),
+        Filter::And(v) => v.iter().any(among_trigger_objects),
         _ => false,
     }
 }
 
-/// Notes for the effect performed with `ctx` the melded and merged permanents that left the
-/// battlefield since there were `from` objects ([`Ctx::left_as_one`]).
-pub(crate) fn note_left(g: &Game, from: usize, ctx: &mut Ctx) {
-    let since = g.merges.left_together.range(ObjectId(from as u32)..);
-    for (first, _) in since {
-        if !ctx.left_as_one.contains(first) {
-            ctx.left_as_one.push(*first);
+/// `ctx` for a choice of a card among the objects that made the ability trigger ("whenever one
+/// or more creatures you control ... are put into exile, you may choose a creature card from
+/// among them"), if a melded or merged permanent is one of them: each of its cards is among
+/// them (CR 713.8c, 731.3c).
+pub fn choosing_event_cards(g: &Game, f: &Filter, ctx: &Ctx) -> Option<Ctx> {
+    let event = ctx.event.as_ref()?;
+    let one_became_several = |o: &ObjectId| g.merges.left_together.contains_key(o);
+    if !event.objects.iter().any(one_became_several)
+        || !asks_for_cards(f)
+        || !among_trigger_objects(f)
+    {
+        return None;
+    }
+    let mut cards = ctx.clone();
+    if let Some(e) = cards.event.as_mut() {
+        e.objects = found_all(g, std::mem::take(&mut e.objects));
+    }
+    Some(cards)
+}
+
+/// What a player chose with `f`. "Whenever one or more attacking creatures you control die, you
+/// may return one of them to the battlefield": the creature chosen is each of the cards it
+/// became if it was a melded or merged permanent (CR 713.8c, 731.3c), unlike a card chosen from
+/// among them ([`choosing_event_cards`]).
+pub fn found_chosen(g: &Game, f: &Filter, chosen: Vec<Entity>) -> Vec<Entity> {
+    if g.merges.left_together.is_empty() || asks_for_cards(f) || !among_trigger_objects(f) {
+        return chosen;
+    }
+    let cards = |e: Entity| match e {
+        Entity::Object(o) if g.merges.left_together.contains_key(&o) => {
+            let cards = with_components(g, vec![o]);
+            cards.into_iter().map(Entity::Object).collect()
         }
-    }
-}
-
-/// Notes for an effect performed with `ctx` because of an event that moved `o` (an instruction
-/// after a replacement effect's own, "exile it instead. Return it to the battlefield ...")
-/// that it moved the melded or merged permanent `o` was, as [`note_left`] does.
-pub(crate) fn note_moved(g: &Game, o: ObjectId, ctx: &mut Ctx) {
-    if g.merges.left_together.contains_key(&o) && !ctx.left_as_one.contains(&o) {
-        ctx.left_as_one.push(o);
-    }
-}
-
-/// How many `found`, what `sel` selects, are, for an effect that counts them: a melded or
-/// merged permanent the effect or its cost moved is one object ("for each creature destroyed
-/// this way"), and as many cards as it became ("for each card returned to your hand this
-/// way"; CR 713.8e, 731.3). Cards that were such a permanent before (both halves of a
-/// Chittering Host that died last turn) are an object each, like any others.
-pub fn count_moved(g: &Game, sel: &Sel, found: Vec<Entity>, ctx: &Ctx) -> usize {
-    if g.merges.left_together.is_empty() {
-        return found.len();
-    }
-    match sel {
-        Sel::Matching(inner, f) if names_cards(f) => {
-            let Sel::Before(moved) = inner.as_ref() else {
-                return found.len();
-            };
-            // As it last existed before it moved: the permanent, there once. Its cards are
-            // what it became.
-            let of_one = |o: ObjectId| first_of(g, o).is_some();
-            let cards = g.eval_sel_objects(moved, ctx).into_iter();
-            let cards = cards.filter(|o| of_one(*o) && g.matches(*o, f, ctx));
-            let others = found
-                .iter()
-                .filter(|e| !matches!(e, Entity::Object(o) if g.obj(*o).next.is_some_and(of_one)));
-            return cards.count() + others.count();
-        }
-        sel if !of_variables(sel) => return found.len(),
-        _ => {}
-    }
-    first_of_those(g, found, |first| moved_by(*first, ctx)).len()
-}
-
-/// Whether `sel` is what the effect's instructions stored, rather than objects looked for
-/// where they are now ("discard any number of cards").
-fn of_variables(sel: &Sel) -> bool {
-    match sel {
-        Sel::Var(_) => true,
-        Sel::Matching(s, _) | Sel::Last(s) => of_variables(s),
-        Sel::Union(v) => v.iter().all(of_variables),
-        _ => false,
-    }
+        e => vec![e],
+    };
+    chosen.into_iter().flat_map(cards).collect()
 }
 
 /// [`found_objects`] for each of `ids`.

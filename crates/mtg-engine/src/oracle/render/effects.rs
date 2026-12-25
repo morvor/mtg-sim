@@ -519,7 +519,10 @@ impl Renderer<'_> {
 
     fn effect_inner(&mut self, e: &Effect) -> String {
         self.new_clause();
-        if let Some(s) = self.one_off_effect(e) {
+        if let Some(s) = (self.one_off_effect(e))
+            .or_else(|| self.trek_effect(e))
+            .or_else(|| self.enters_with_by_type(e))
+        {
             return s;
         }
         if let Some(s) = self.if_the_copy_is_a_permanent(e) {
@@ -4574,6 +4577,34 @@ impl Renderer<'_> {
                     x.unwrap_or_default()
                 )
             }
+            // "If that card has mana value 3 or less, it enters with three additional +1/+1
+            // counters on it": the card where it comes from (Turntimber Symbiosis).
+            Effect::SelfReplace {
+                replacement:
+                    ReplacementDef {
+                        event:
+                            ReplacementEvent::Where {
+                                event,
+                                cond:
+                                    Condition::SelMatches(
+                                        Sel::TriggerObject,
+                                        f @ Filter::ManaValue(..),
+                                    ),
+                            },
+                        action: ReplacementAction::EnterWithCounters(kind, n),
+                        self_replacement: true,
+                        optional: false,
+                    },
+                effect,
+            } if matches!(**event, ReplacementEvent::EntersBattlefield(Filter::Any)) => {
+                let e = self.effect(effect);
+                let q = self.quality(f);
+                let (c, x) = self.counted(n, &counter_name(kind));
+                format!(
+                    "{e}. If that card has {q}, it enters with {c} on it{}",
+                    x.unwrap_or_default()
+                )
+            }
             Effect::SelfReplace {
                 replacement,
                 effect,
@@ -6662,7 +6693,14 @@ impl Renderer<'_> {
                 i > 0
                     && matches!(
                         v[i - 1],
-                        Effect::Sacrifice { .. } | Effect::Discard { .. }
+                        Effect::Sacrifice { .. }
+                            | Effect::Discard { .. }
+                            // "Assimilate a creature card exiled with it. If you can't, ..."
+                            | Effect::KeywordAction {
+                                action: KeywordAction::Assimilate,
+                                what: Sel::Choose { up_to: false, .. },
+                                ..
+                            }
                     )
                     // "Return a land card from your graveyard to your hand. If you can't,
                     // ...", "Remove a pupa counter from ~. If you can't, ...".

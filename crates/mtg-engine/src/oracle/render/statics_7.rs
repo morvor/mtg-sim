@@ -14,6 +14,9 @@ fn not_in_combat(f: &Filter) -> bool {
 impl Renderer<'_> {
     /// The static ability, if it's one of those.
     pub(crate) fn statics_7(&mut self, s: &StaticAbility) -> Option<String> {
+        if let Some(l) = self.granted_beam_me_up(s) {
+            return Some(l);
+        }
         if s.condition.is_some() {
             return None;
         }
@@ -36,7 +39,9 @@ impl Renderer<'_> {
                     "{{alt:You can't sacrifice {n}|{n} you control can't be sacrificed}}."
                 ))
             }
-            StaticEffect::Replacement(def) => self.replacement_7(def),
+            StaticEffect::Replacement(def) => self
+                .replacement_7(def)
+                .or_else(|| self.enter_with_counters_for_each_already(def)),
             _ => None,
         }
     }
