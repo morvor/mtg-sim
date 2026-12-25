@@ -657,10 +657,10 @@ pub struct FedToDelve {
     pub generic: usize,
 }
 
-/// "Tap any number of creatures you control with total power 3 or more", or "Remove two +1/+1
-/// counters from among creatures you control", another part of a cost: the creatures it could be
-/// paid with, each with what it counts for (its power, its counters), and the total. They're
-/// tapped (`taps`), or only have to be there.
+/// "Tap any number of creatures you control with total power 3 or more", "Remove two +1/+1 counters
+/// from among creatures you control", or "Collect evidence 4", another part of a cost: the objects
+/// it could be paid with, each with what it counts for (its power, its counters, its mana value),
+/// and the total. They're tapped (`taps`), or have to be there still.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TotalNeed {
     pub pool: Vec<(ObjectId, i64)>,

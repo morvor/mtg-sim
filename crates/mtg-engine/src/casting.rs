@@ -4801,7 +4801,7 @@ impl Game {
                 // What the cost's other parts take once the mana abilities are activated
                 // (CR 601.2g–h): Bone Splinters' creature isn't also sacrificed for {B}.
                 cost_needs: crate::cost_needs::cost_needs(self, p, &cost.parts, src, ctx),
-                totals_needed: crate::cost_needs::totals_needed(self, p, &cost.parts, ctx),
+                totals_needed: crate::cost_needs::totals_needed(self, p, &cost.parts, src, ctx),
                 life_needed: crate::cost_needs::life_needed(self, p, &cost.parts, ctx),
                 ..spend
             };
@@ -5141,9 +5141,7 @@ impl Game {
             CostPart::Forage => {
                 let cards = self.player(p).graveyard.iter();
                 cards.filter(|c| cost_may_use_source(**c, src, ctx)).count() >= 3
-                    || self
-                        .permanents()
-                        .any(|o| o.controller == p && o.chars.has_subtype("Food"))
+                    || !crate::kwa::evidence_forage::foods_for_cost(self, p, ctx).is_empty()
             }
             CostPart::PutFromHandOnLibrary { filter, count, .. } => {
                 let n = self.eval_value(count, ctx).max(0) as usize;
@@ -5472,6 +5470,7 @@ impl Game {
                     self,
                     p,
                     parts.clone(),
+                    src,
                     ctx,
                 ));
                 needed
@@ -6035,7 +6034,7 @@ impl Game {
                 }
             }
             CostPart::Forage => {
-                if !crate::keyword_actions::forage(self, p, src) {
+                if !crate::kwa::evidence_forage::forage_for_cost(self, p, src, ctx) {
                     return bad("can't forage");
                 }
             }

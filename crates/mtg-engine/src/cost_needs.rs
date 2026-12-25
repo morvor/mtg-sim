@@ -177,14 +177,35 @@ fn acted_on(g: &Game, p: PlayerId, e: &Effect, ctx: &Ctx) -> Option<CostNeed> {
     })
 }
 
-/// The objects of which the cost parts `parts` need some total: the creatures they tap for their
-/// total power, the permanents they remove counters from.
+/// The objects of which the cost parts `parts` (paid with `src`'s cost) need some total: the
+/// creatures they tap for their total power, the permanents they remove counters from, the cards
+/// they exile as evidence or to forage.
 pub fn totals_needed<'a>(
     g: &Game,
     p: PlayerId,
     parts: impl IntoIterator<Item = &'a CostPart>,
+    src: Option<ObjectId>,
     ctx: &Ctx,
 ) -> Vec<TotalNeed> {
+    // The cards in `p`'s graveyard they could exile, each with what it counts for.
+    let cards = |each: &dyn Fn(ObjectId) -> i64| -> Vec<(ObjectId, i64)> {
+        let cards = g.player(p).graveyard.iter().copied();
+        cards
+            .filter(|c| crate::casting::cost_may_use_source(*c, src, ctx))
+            .map(|c| (c, each(c)))
+            .collect()
+    };
+    // (Of what there is, at most all: what the mana abilities put into the graveyard may make up
+    // for the rest.)
+    let of_these = |pool: Vec<(ObjectId, i64)>, total: i64| {
+        let all: i64 = pool.iter().map(|(_, each)| each).sum();
+        Some(TotalNeed {
+            total: total.min(all),
+            pool,
+            taps: false,
+        })
+    };
+    let evidence = |total| of_these(cards(&|c| i64::from(g.mana_value_of(c))), total);
     let need = |part: &CostPart| match part {
         CostPart::TapTotalPower {
             filter,
@@ -206,6 +227,15 @@ pub fn totals_needed<'a>(
                 total: g.eval_value(count, ctx),
                 taps: false,
             })
+        }
+        CostPart::CollectEvidence(n) => evidence(i64::from(*n)),
+        CostPart::CollectEvidenceOf(v) => evidence(g.eval_value(v, ctx)),
+        // Three cards, or a Food, which counts for as much (CR 701.61a).
+        CostPart::Forage => {
+            let mut pool = cards(&|_| 1);
+            let foods = crate::kwa::evidence_forage::foods_for_cost(g, p, ctx);
+            pool.extend(foods.into_iter().map(|f| (f, 3)));
+            of_these(pool, 3)
         }
         _ => None,
     };
@@ -276,7 +306,8 @@ pub(crate) fn each_way_to_reach(spend: &SpendContext) -> Vec<SpendContext> {
     for need in &spend.totals_needed {
         let of_need = |o: &ObjectId| need.pool.iter().any(|(x, _)| x == o);
         if !need.taps && spend.cost_needs.iter().any(|n| n.pool.iter().any(of_need)) {
-            // (What only has to be there may also pay another part, as in [`cost_needs`].)
+            // (What another part takes may be one of these too, as in [`cost_needs`]: that isn't
+            // worked out.)
             continue;
         }
         let mut groups: Vec<(i64, Vec<ObjectId>)> = Vec::new();

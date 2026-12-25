@@ -102,9 +102,3 @@ pub fn perform(
 pub fn collect_evidence(g: &mut Game, p: PlayerId, n: u32, src: Option<ObjectId>) -> bool {
     crate::kwa::evidence_forage::collect_evidence(g, p, n, src)
 }
-
-/// CR 701.61a: forage — exile three cards from your graveyard or sacrifice a Food.
-/// Returns false if impossible. See `kwa/evidence_forage.rs`.
-pub fn forage(g: &mut Game, p: PlayerId, src: Option<ObjectId>) -> bool {
-    crate::kwa::evidence_forage::forage(g, p, src)
-}

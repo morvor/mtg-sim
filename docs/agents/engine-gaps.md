@@ -2972,7 +2972,8 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   `Game::cost_part_payable`, `cost_needs.rs`): they're activated before the costs are paid (601.2g-h), so Woe Strider can escape ("Exile four
   other cards from your graveyard") with four Swamps, a Blood Pet sacrificed for {B} and three other cards there, and Horobi's Whisper be
   spliced so. The casting works if the mana happens to be paid that way, but it isn't listed, nor the splice offered. Only delve counts such
-  cards (`SpendContext::fed`).
+  cards (`SpendContext::fed`). The same goes for collecting evidence and foraging (Hedge Whisperer's evidence 4 with two Forests and
+  Krark-Clan Ironworks, which can sacrifice itself).
 - **A waterbend cost's mana is paid apart from the spell's** (S; older; `kwa/bending.rs`): the first payment doesn't leave what the second
   needs, which matters only for life: Ruinous Waterbending with 2 life, two Swamps, three Mana Confluences and Ancient Tomb is offered its
   waterbend cost, which then can't be paid, though paying with the Confluences before the Tomb would do.
@@ -3007,3 +3008,8 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   that has four +1/+1 counters and no other mana, though the {3} takes three of them. And Halo Fountain's ("{W}, {T}, Untap a tapped creature
   you control") isn't listed with Springleaf Drum and an untapped Memnite, though the Memnite tapped for the {W} could then be untapped (601.2g):
   `untap_candidates_tappable_for_mana` looks only at creatures with a mana ability of their own. Activating the mana ability first works.
+- **Mana abilities that cost energy are never planned** (S-M; older; `mana_abilities.rs`, `sources_inner`, which skips an ability with a cost
+  part it doesn't know): Aether Hub, Servant of the Conduit, Solar Transformer and Conversion Apparatus. An agent has to activate them with
+  priority first, so with two energy counters, Servant of the Conduit and a Forest, Grizzly Bears isn't listed, and the greatest X leaves their
+  mana out. The planner needs a player's energy as it has their life (`ManaSource::life`, `Planner::affordable`, `Planner::capacity_of`), less
+  what the rest of the cost pays (Demon of Dark Schemes' "{2}{B}, Pay {E}{E}{E}{E}").

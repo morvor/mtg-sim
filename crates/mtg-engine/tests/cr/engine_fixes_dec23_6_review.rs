@@ -4504,6 +4504,113 @@ fn the_permanent_a_cost_removes_counters_from_isnt_taken_for_its_mana() {
     assert!(t.in_graveyard(P0, "Memnite"), "{}", t.dump_log());
 }
 
+/// Activates the ability of P0's `source` whose cost has other parts than mana, if P0 could,
+/// with `mine` on the battlefield and `cards` in P0's graveyard.
+fn activated(source: &str, mine: &[&str], cards: &[&str]) -> (TestGame, bool) {
+    supported(source);
+    let mut t = main_phase();
+    for name in mine {
+        t.battlefield(P0, name);
+    }
+    for name in cards {
+        t.graveyard(P0, name);
+    }
+    let source = t.battlefield(P0, source);
+    t.settle();
+    t.g.recompute();
+    let ability = t.g.obj(source).chars.abilities.iter().find_map(|a| {
+        let AbilityKind::Activated(act) = &a.kind else {
+            return None;
+        };
+        let asks = act.cost.mana.is_some() && !act.cost.parts.is_empty();
+        (asks && !act.is_mana_ability).then_some(a.uid)
+    });
+    let ability = ability.expect("an ability with such a cost");
+    let action = Action::Activate { source, ability };
+    let listed = t.g.legal_actions(P0).contains(&action);
+    let done = t.g.activate_ability(P0, source, ability);
+    assert_eq!(done.is_ok(), listed, "{done:?}\n{}", t.dump_log());
+    t.resolve_all();
+    (t, listed)
+}
+
+#[test]
+fn what_a_cost_exiles_as_evidence_or_forages_isnt_taken_for_its_mana() {
+    cr!("701.59a", "701.59b", "701.61a", "601.2g", "602.2b", "118.3");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    // "{3}{G}, {T}, Collect evidence 4", with Molt Tender's "{T}, Exile a card from your graveyard:
+    // Add one mana of any color."
+    let (bears, giant) = ("Grizzly Bears", "Hill Giant"); // mana values 2 and 4
+    for (cards, payable) in [
+        (&[giant, bears][..], true),
+        (&[giant], false),
+        (&[bears, bears], false),
+        (&[bears, bears, bears], true),
+    ] {
+        let mine = times(3, "Forest", &["Molt Tender"]);
+        let (t, done) = activated("Hedge Whisperer", &mine, cards);
+        assert_eq!(done, payable, "{cards:?}: {}", t.dump_log());
+    }
+    // An optional one: {3}{G}, {2} less if evidence 6 was collected (the Dragon's).
+    let mine = ["Forest", "Molt Tender", "Hill Giant"];
+    let (mut t, bite) = with_spell(&mine, &["Grizzly Bears"], &[], "Bite Down on Crime");
+    let mine = t.named_on_battlefield("Hill Giant")[0];
+    let theirs = t.named_on_battlefield("Grizzly Bears")[0];
+    for name in ["Shivan Dragon", "Memnite"] {
+        t.graveyard(P0, name);
+    }
+    t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+    t.cast(P0, bite).targets(&[obj(mine), obj(theirs)]).go();
+    assert!(t.g.player(P0).graveyard.is_empty(), "{}", t.dump_log());
+    // "{2}, Forage", with Krark-Clan Ironworks' "Sacrifice an artifact: Add {C}{C}.": the
+    // Gingerbrute, a Food, isn't that artifact.
+    let mine = ["Gingerbrute", "Krark-Clan Ironworks", "Memnite"];
+    let (t, done) = activated("Camellia, the Seedmiser", &mine, &[]);
+    assert!(done, "{}", t.dump_log());
+    let left: usize = mine.iter().map(|n| t.named_on_battlefield(n).len()).sum();
+    assert_eq!(left, 1, "{}", t.dump_log());
+    assert!(t.in_graveyard(P0, "Gingerbrute"));
+}
+
+#[test]
+fn a_food_that_cant_be_sacrificed_for_a_cost_isnt_foraged_with() {
+    cr!("701.61a", "118.3", "601.2h", "602.2b");
+    ruling!(
+        "Yasharn, Implacable Earth",
+        "or sacrifice a permanent (such as Kazuul’s Fury or Spare Supplies), that spell or ability can’t be cast or activated."
+    );
+    ruling!(
+        "Yasharn, Implacable Earth",
+        "Other things may still cause players to pay life or sacrifice creatures, such as a resolving spell or ability."
+    );
+    // "Players can't pay life or sacrifice nonland permanents to cast spells or activate abilities."
+    let mine = [
+        "Forest",
+        "Forest",
+        "Gingerbrute",
+        "Yasharn, Implacable Earth",
+    ];
+    let camellia = "Camellia, the Seedmiser"; // "{2}, Forage"
+    assert!(activated(camellia, &mine[..3], &[]).1);
+    assert!(!activated(camellia, &mine, &[]).1);
+    let (t, done) = activated(camellia, &mine, &["Shock", "Memnite", "Island"]);
+    assert!(done, "{}", t.dump_log());
+    assert_eq!(t.named_on_battlefield("Gingerbrute").len(), 1);
+    assert!(t.g.player(P0).graveyard.is_empty());
+    // Bushy Bodyguard: "When this creature enters, you may forage. If you do, put two +1/+1
+    // counters on it."
+    supported("Bushy Bodyguard");
+    let mut t = main_phase();
+    for name in mine {
+        t.battlefield(P0, name);
+    }
+    t.answer_yes(P0, true);
+    let bodyguard = t.enter(P0, "Bushy Bodyguard");
+    t.resolve_all();
+    assert_eq!(t.pt(bodyguard), (4, 3), "{}", t.dump_log());
+    assert!(t.in_graveyard(P0, "Gingerbrute"));
+}
+
 #[test]
 fn a_creature_that_cant_have_counters_put_on_it_cant_be_blighted() {
     cr!("701.68b", "614.17b", "601.2b", "608.2d");
