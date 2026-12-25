@@ -540,7 +540,7 @@ const DESTROYED_THIS_WAY: Var = vars::USER + 63_003;
 
 /// "For each player who controlled a permanent destroyed this way, search your library for a
 /// basic land card or a Desert card." after "destroy all ...": one search for up to that
-/// many cards (register `for-each-search-is-one-search`).
+/// many cards (register `for-each-player-who-lost-something-one-search`).
 fn search_for_each_controller(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some((noun, r)) = end(l)
         .strip_prefix("for each player who controlled a ")
