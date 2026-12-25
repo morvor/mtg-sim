@@ -442,7 +442,8 @@ fn gadwicks_first_duel_copies_keep_division_targets_and_paid_costs() {
 
 #[test]
 fn medomais_prophecy_with_no_name_chosen_never_triggers() {
-    cr!("715.2b", "603.7", "201.4");
+    cr!("715.2b", "603.7", "201.4", "607.2d");
+    interp!("lasting-effect-keeps-the-choice-it-began-with");
     ruling!(
         "Medomai's Prophecy",
         "If the third chapter ability somehow resolves with no name chosen for the second chapter ability, it creates a delayed triggered ability that can’t possibly trigger, even if you cast a spell with no name."

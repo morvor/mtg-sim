@@ -247,7 +247,7 @@ pub struct ObjectView {
     pub combat: Option<CombatView>,
     /// The choices players made for it ("P1 chose war", CR 607.2d), one per player. A
     /// secret choice not yet revealed shows only that the player made one ("P1 chose
-    /// secretly"), except to that player.
+    /// secretly"), except to that player and a player controlling them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<String>,
 }

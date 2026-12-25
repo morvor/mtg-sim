@@ -181,6 +181,37 @@ fn a_controlled_players_view_is_shared_with_its_controller() {
 }
 
 #[test]
+fn a_controlled_players_secret_choice_is_shown_to_the_player_controlling_them() {
+    cr!("724.4");
+    interp!("hidden-information");
+    // P1's Stalking Leonin: "When this creature enters, secretly choose an opponent."
+    let mut t = TestGame::new(3);
+    t.answer_choose(P1, &[Entity::Player(P2)]);
+    let leonin = t.enter(P1, "Stalking Leonin");
+    t.resolve_all();
+    let seen = |t: &TestGame| {
+        [P0, P1, P2].map(|v| {
+            let mut all = observe(&t.g, Some(v)).battlefield.into_iter();
+            all.find(|o| o.id == leonin.0).unwrap().choices
+        })
+    };
+    let (secret, shown) = (["P1 chose secretly"], ["P1 chose P2"]);
+    assert_eq!(seen(&t), [secret, shown, secret]);
+    // P0 controls P1's turn (Mindslaver).
+    let ts = t.g.new_timestamp();
+    t.g.player_control
+        .active
+        .push(mtg_engine::player_control::ControlEffect {
+            controller: P0,
+            player: P1,
+            span: mtg_engine::player_control::ControlSpan::NextTurn,
+            timestamp: ts,
+            extra_turn_after: false,
+        });
+    assert_eq!(seen(&t), [shown, shown, secret]);
+}
+
+#[test]
 fn events_dont_link_a_hidden_draw_to_where_the_card_went() {
     cr!("402.3");
     let (mut t, _, _) = secrets();
@@ -350,6 +381,34 @@ fn an_open_choice_is_shown_to_every_player() {
     let o = observe(&t.g, Some(P1));
     let a = o.battlefield.iter().find(|o| o.id == angel.0).unwrap();
     assert_eq!(a.choices, vec!["P0 chose war", "P1 chose peace"]);
+}
+
+#[test]
+fn a_choice_of_two_things_is_shown_whole() {
+    cr!("607.2d");
+    // "As Greymond enters, choose two abilities from among first strike, vigilance, and
+    // lifelink. Humans you control have each of the chosen abilities."
+    let entered = |name: &str, picks: [usize; 2]| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Forest");
+        for i in picks {
+            let pick = mtg_engine::decision::Answer::Index(i);
+            t.answer(P0, DecisionKind::Option, pick);
+        }
+        let id = t.enter(P0, name);
+        t.settle();
+        let seen = observe(&t.g, Some(P1)).battlefield;
+        let of = |id: u32| seen.iter().find(|o| o.id == id).unwrap().clone();
+        (of(id.0), seen[0].card.subtypes.clone())
+    };
+    let (greymond, _) = entered("Greymond, Avacyn's Stalwart", [1, 0]);
+    assert_eq!(greymond.choices, ["P0 chose vigilance, first strike"]);
+    assert_eq!(greymond.card.keywords, ["Vigilance", "First Strike"]);
+    // "As this enchantment enters, choose two basic land types. Basic lands of the first
+    // chosen type are the second chosen type."
+    let (terrain, land) = entered("Illusionary Terrain", [4, 1]);
+    assert_eq!(terrain.choices, ["P0 chose Forest, Island"]);
+    assert_eq!(land, ["Island"]);
 }
 
 #[test]
@@ -1769,7 +1828,7 @@ fn goblin_games_numbers_are_hidden_until_every_player_has_chosen() {
 
 #[test]
 fn both_creatures_each_player_chose_for_call_to_the_void_are_told() {
-    cr!("101.4", "708.2");
+    cr!("101.4", "708.2", "708.5");
     interp!("hidden-information");
     ruling!(
         "Call to the Void",
@@ -1808,4 +1867,23 @@ fn both_creatures_each_player_chose_for_call_to_the_void_are_told() {
         format!("{p} revealed their choice for Call to the Void #{spell}: {own}, {other}")
     });
     assert_eq!(told, both);
+}
+
+#[test]
+fn a_player_with_no_creature_to_choose_for_call_to_the_void_chose_nothing() {
+    cr!("609.3");
+    let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
+    t.lands(P0, "Swamp", 5);
+    let void = t.hand(P0, "Call to the Void");
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    let spell = t.cast(P0, void).go().0;
+    let before = t.g.event_feed.len();
+    t.resolve_all();
+    let events = t.g.event_feed.since(before);
+    let told = json(&describe_events(&t.g, Some(P1), &events));
+    for p in [P0, P1] {
+        let chose = format!("{p} revealed their choice for Call to the Void #{spell}: nothing");
+        assert!(told.contains(&chose), "{told}");
+    }
 }

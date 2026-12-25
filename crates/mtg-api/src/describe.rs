@@ -61,6 +61,10 @@ pub fn object_name(g: &Game, viewer: Viewer, id: ObjectId) -> String {
 pub fn chosen_text(g: &Game, viewer: Viewer, c: &mtg_engine::object::Choices) -> String {
     let mut what = mtg_engine::choices::describe(c);
     what.extend(c.objects.iter().map(|o| object_name(g, viewer, *o)));
+    if what.is_empty() {
+        // "Choose a creature you control" with none to choose.
+        what.push("nothing".into());
+    }
     what.join(", ")
 }
 

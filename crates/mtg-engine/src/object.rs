@@ -552,6 +552,10 @@ pub struct Choices {
     /// type"; "choose two abilities from among ..." + "each of the chosen abilities").
     #[serde(default)]
     pub list: Vec<SmolStr>,
+    /// The words of a choice of several different ones ("choose two abilities from among
+    /// ..."), in order: what the choice is shown as.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub several: Vec<SmolStr>,
     /// The players chosen for this object by a choice of several players ("choose two
     /// players").
     #[serde(default)]

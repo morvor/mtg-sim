@@ -380,6 +380,12 @@ impl crate::object::Choices {
 fn copy_choice(kind: &ChoiceKind, made: &crate::object::Choices, to: &mut crate::object::Choices) {
     // The ordered list of what was chosen ("the first chosen type").
     to.list = made.list.clone();
+    // The words of a choice of several, until a word is chosen again.
+    match kind {
+        ChoiceKind::Distinct(..) => to.several = made.list.clone(),
+        ChoiceKind::OneOf(_) | ChoiceKind::Word(_) | ChoiceKind::OddOrEven => to.several.clear(),
+        _ => {}
+    }
     match kind {
         ChoiceKind::Color | ChoiceKind::ColorOtherThan(_) => to.color = made.color,
         ChoiceKind::Colors | ChoiceKind::ColorsExactly(_) => to.colors = made.colors,
@@ -721,10 +727,13 @@ pub const REVEAL_CHOSEN_TYPE: &str = "choices: reveal the creature type you chos
 pub const REVEALED_CHOICE: &str = "choice revealed";
 
 /// Whether `viewer` may see what `chooser` chose for `obj`: anyone, unless the choice is
-/// still secret, which only the player who made it sees.
+/// still secret, which only the player who made it sees, and a player controlling them (CR
+/// 724.4).
 pub fn choice_visible(g: &Game, obj: ObjectId, chooser: PlayerId, viewer: PlayerId) -> bool {
     let secret = &g.obj(obj).choices.secret;
-    viewer == chooser || !secret.iter().any(|(p, _)| *p == chooser)
+    viewer == chooser
+        || crate::player_control::decider(g, chooser) == viewer
+        || !secret.iter().any(|(p, _)| *p == chooser)
 }
 
 /// Records the objects `p` chose for the source while its choices are secret ("you and
@@ -771,9 +780,11 @@ pub fn reveal_choices(g: &mut Game, src: ObjectId) {
 /// the objects chosen (`Choices::objects`).
 pub fn describe(c: &crate::object::Choices) -> Vec<String> {
     let mut out = Vec::new();
-    if let Some(t) = &c.text {
-        out.push(t.to_string());
+    // (Of a choice of several words, `text` is the first.)
+    if c.several.is_empty() {
+        out.extend(c.text.iter().map(|t| t.to_string()));
     }
+    out.extend(c.several.iter().map(|t| t.to_string()));
     if let Some(x) = c.color {
         if c.text.as_deref() != Some(x.word()) {
             out.push(x.word().to_string());

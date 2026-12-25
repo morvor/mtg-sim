@@ -382,7 +382,8 @@ see:
   (CR 406.3).
 * Secret choices ("secretly choose an opponent", "each player secretly chooses a
   number"): until they're revealed, a permanent's `choices` show other players only
-  that the choice was made ("P1 chose secretly"); the player who made it sees it.
+  that the choice was made ("P1 chose secretly"); the player who made it sees it, and
+  so does a player controlling them.
 * A player controlling another player sees what that player can see (CR 724.4).
 * Cards hidden from the viewer have no id in options and events ("a hidden card").
   Cards in a library or hand that a decision offers as options (searching, scrying,
@@ -558,4 +559,7 @@ Compatible additions to version 1:
   spliced card until the spell leaves the stack. The event of a choice made in secret and
   then revealed (Goblin Game) says what was chosen; it named only the player and the card.
   Objects chosen in secret (Call to the Void) are named as objects are elsewhere ("P0
-  chose Hill Giant #7"), in that event and in `choices`, and all of them.
+  chose Hill Giant #7"), in that event and in `choices`, and all of them. A player
+  controlling another player sees what that player chose in secret. A choice of two things
+  (Greymond, Avacyn's Stalwart) is shown whole, not by its first alone, and one that found
+  nothing to choose as "nothing".
