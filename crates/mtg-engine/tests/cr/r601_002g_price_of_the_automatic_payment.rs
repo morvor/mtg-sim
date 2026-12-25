@@ -102,6 +102,12 @@ fn one_permanent_is_sacrificed_rather_than_two() {
         paid(whisper, &["Blood Pet", "Blood Pet", "Blood Vassal"]),
         (vec![], vassal.clone(), 0)
     );
+    // Nor one and a point of damage.
+    let brass = "City of Brass";
+    assert_eq!(
+        paid(whisper, &["Blood Pet", "Blood Pet", "Blood Vassal", brass]),
+        (vec![], vassal.clone(), 0)
+    );
     // A land that pays half of it: one either way.
     let (tapped, gone, _) = paid(whisper, &["Wastes", "Blood Pet", "Blood Pet"]);
     assert_eq!((tapped, gone), (names(&["Wastes"]), names(&["Blood Pet"])));
