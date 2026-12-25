@@ -474,7 +474,9 @@ impl Game {
             if let Some(list) = self.zone_list_mut(zone) {
                 list.retain(|x| *x != id);
             }
-            self.objects[id.0 as usize].zone = Zone::Nowhere;
+            let o = &mut self.objects[id.0 as usize];
+            o.ceased_in = o.zone.kind();
+            o.zone = Zone::Nowhere;
             self.dirty = true;
         }
         // What replacement effects leave for after the check's events ("instead draw that

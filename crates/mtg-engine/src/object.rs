@@ -746,6 +746,23 @@ pub struct GameObject {
     /// `kw/grant_conditions.rs`.
     #[serde(default)]
     pub dealt_damage: (bool, bool),
+    /// Stands, in no zone, for a card that was discarded into a hidden zone: what is known of
+    /// that card, which can't be found where it is (`discard_rules::known`).
+    #[serde(default)]
+    pub stand_in: Option<StandIn>,
+    /// The zone a token or a copy of a card was in as it ceased to exist there (CR 704.5d,
+    /// 704.5e), which leaves it in no zone.
+    #[serde(default)]
+    pub ceased_in: Option<ZoneKind>,
+}
+
+/// What is known of the card an object stands for ([`GameObject::stand_in`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StandIn {
+    /// Nothing: its characteristics are undefined (CR 701.9c).
+    Undefined,
+    /// What it was in the hand: every player saw it on its way to the hidden zone.
+    Seen,
 }
 
 /// Status a permanent had as it last existed on the battlefield ("if it was attacking",
@@ -936,6 +953,8 @@ impl GameObject {
             base_pt: (None, None),
             left_battlefield: None,
             dealt_damage: (false, false),
+            stand_in: None,
+            ceased_in: None,
         }
     }
 

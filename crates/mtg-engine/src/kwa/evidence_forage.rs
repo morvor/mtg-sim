@@ -166,7 +166,7 @@ pub(crate) fn collect_evidence_without(
 }
 
 /// The Foods `p` controls that could be sacrificed to forage ([`exilable`]).
-pub(crate) fn foods(g: &Game, p: PlayerId) -> Vec<ObjectId> {
+fn foods(g: &Game, p: PlayerId) -> Vec<ObjectId> {
     g.permanents()
         .filter(|o| o.controller == p && o.chars.has_subtype("Food"))
         .map(|o| o.id)
@@ -179,6 +179,15 @@ pub fn can_forage(g: &Game, p: PlayerId) -> bool {
     exilable(g, p, &[]).len() >= 3 || !foods(g, p).is_empty()
 }
 
+/// The Foods `p` could sacrifice to forage as a cost paid with `ctx`: none that can't be
+/// sacrificed for it ("Players can't ... sacrifice nonland permanents to cast spells or activate
+/// abilities.", Yasharn, Implacable Earth).
+pub(crate) fn foods_for_cost(g: &Game, p: PlayerId, ctx: &Ctx) -> Vec<ObjectId> {
+    let mut foods = foods(g, p);
+    foods.retain(|f| g.may_sacrifice_for_cost(*f, ctx));
+    foods
+}
+
 /// `p` forages (CR 701.61a): exiles three cards from their graveyard or sacrifices a
 /// Food. Returns false (doing nothing) if they can do neither.
 pub fn forage(g: &mut Game, p: PlayerId, src: Option<ObjectId>) -> bool {
@@ -186,6 +195,19 @@ pub fn forage(g: &mut Game, p: PlayerId, src: Option<ObjectId>) -> bool {
         g.recompute();
     }
     let foods = foods(g, p);
+    forage_with(g, p, src, foods)
+}
+
+/// `p` forages as a cost paid with `ctx` ([`foods_for_cost`]).
+pub(crate) fn forage_for_cost(g: &mut Game, p: PlayerId, src: Option<ObjectId>, ctx: &Ctx) -> bool {
+    if g.dirty {
+        g.recompute();
+    }
+    let foods = foods_for_cost(g, p, ctx);
+    forage_with(g, p, src, foods)
+}
+
+fn forage_with(g: &mut Game, p: PlayerId, src: Option<ObjectId>, foods: Vec<ObjectId>) -> bool {
     let gy = exilable(g, p, &[]);
     let can_exile = gy.len() >= 3;
     if !can_exile && foods.is_empty() {

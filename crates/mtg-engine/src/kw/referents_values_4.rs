@@ -183,12 +183,14 @@ impl KeywordRules for ReferentsValues4 {
             );
         }
         if name == p::NOT_SACRIFICED_CARD {
-            // CR 400.7: the sacrificed permanent is a new object where it went.
+            // CR 400.7: the sacrificed permanent is a new object where it went, each of its
+            // cards if it was melded or merged (CR 713.8c, 731.3c).
             let sacrificed = ctx.vars.get(&vars::SACRIFICED);
             return Some(!sacrificed.is_some_and(|v| {
-                v.iter()
-                    .filter_map(|e| e.object())
-                    .any(|o| o == id || g.current(o) == id || crate::merge::is_card_of(g, o, id))
+                v.iter().filter_map(|e| e.object()).any(|o| {
+                    let now = g.current(o);
+                    o == id || crate::merge::found_objects(g, now).contains(&id)
+                })
             }));
         }
         None

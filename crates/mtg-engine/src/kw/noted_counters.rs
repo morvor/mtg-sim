@@ -48,10 +48,9 @@ pub fn noted_for(g: &Game, ctx: &Ctx, obj: ObjectId) -> Vec<(CounterKind, u32)> 
         .records(&k)
         .iter()
         .filter(|r| {
-            r.first().and_then(Noted::object).is_some_and(|o| {
-                // (Each of the cards of a merged or melded one, CR 713.8c, 731.3c.)
-                o == obj || g.obj(o).next == Some(obj) || crate::merge::is_card_of(g, o, obj)
-            })
+            r.first()
+                .and_then(Noted::object)
+                .is_some_and(|o| o == obj || g.obj(obj).prev == Some(o))
         })
         .filter_map(|r| r.get(1).and_then(Noted::counters))
         .flatten()

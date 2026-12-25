@@ -103,13 +103,12 @@ fn sudden_substitution_without_an_exchange_still_lets_the_controller_retarget() 
 }
 
 /// P0's Yue, the Moon Spirit activates its waterbend ability (`mana` generic mana in the
-/// pool, tapping nothing for it), with `answers` queued for its resolution, and the stack
-/// resolves.
+/// pool; Yue, tapped for its {T}, can't be tapped for waterbend too), with `answers` queued for
+/// its resolution, and the stack resolves.
 fn yue(t: &mut TestGame, mana_n: u32, answers: impl FnOnce(&mut TestGame)) {
     supported("Yue, the Moon Spirit");
     let yue = t.battlefield(P0, "Yue, the Moon Spirit");
     mana(t, P0, ManaType::C, mana_n);
-    t.answer_choose(P0, &[]);
     answers(t);
     t.activate(P0, yue, 0, &[]).unwrap();
     t.resolve_all();

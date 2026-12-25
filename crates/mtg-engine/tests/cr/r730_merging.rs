@@ -30,7 +30,7 @@ fn mutate_gemrazer(t: &mut TestGame, p: PlayerId, target: ObjectId, on_top: bool
 /// `p` casts a mutating creature card (Gemrazer or Dreamtail Heron: "Flying; Mutate
 /// {3}{U}; Whenever this creature mutates, draw a card.") for its mutate cost onto
 /// `target`, and it resolves.
-fn mutate_with(t: &mut TestGame, p: PlayerId, name: &str, target: ObjectId, on_top: bool) {
+pub fn mutate_with(t: &mut TestGame, p: PlayerId, name: &str, target: ObjectId, on_top: bool) {
     let gem = t.hand(p, name);
     let (colored, ty, generic) = match name {
         "Dreamtail Heron" => (1, ManaType::U, 3),
@@ -53,7 +53,7 @@ fn mutate_with(t: &mut TestGame, p: PlayerId, name: &str, target: ObjectId, on_t
 }
 
 /// A 1/1 Soldier creature token for `p`.
-fn soldier_token(t: &mut TestGame, p: PlayerId) -> ObjectId {
+pub fn soldier_token(t: &mut TestGame, p: PlayerId) -> ObjectId {
     let chars = Characteristics {
         name: SmolStr::new("Soldier"),
         card_types: CardTypeSet::single(CardType::Creature),

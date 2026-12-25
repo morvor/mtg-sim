@@ -13,6 +13,7 @@
 
 use crate::ability::*;
 use crate::casting::{CastOption, Illegal};
+use crate::cost_choices::Announcing;
 use crate::decision::{Action, SpecialAction};
 use crate::eval::Ctx;
 use crate::events::Event;
@@ -137,9 +138,10 @@ pub trait KeywordRules: Sync + Send {
         vec![]
     }
     /// Choices that casting `spell` with `method` calls for as it's proposed (CR 601.2b),
-    /// e.g. the permanent to sacrifice for emerge (CR 702.119c), adding any costs they
+    /// e.g. the unblocked attacker to return for sneak (CR 702.190a), adding any costs they
     /// entail to `extra` (paid with the rest of the total cost, CR 601.2h). Called once
-    /// per keyword kind the spell has, after its optional additional costs are announced.
+    /// per keyword kind the spell has, after its optional additional costs are announced. (See
+    /// [`Self::permanent_to_choose`] too.)
     fn announce(
         &self,
         g: &mut Game,
@@ -151,16 +153,29 @@ pub trait KeywordRules: Sync + Send {
     ) -> Result<(), Illegal> {
         Ok(())
     }
+    /// The permanent the controller of `card` chooses as they choose to cast it for the keyword
+    /// `kw` it has (CR 601.2b), which is sacrificed or tapped as the total cost is paid and takes
+    /// something off it: emerge, offering, harmonize ([`chosen_permanent`]). `None` for other
+    /// keywords.
+    fn permanent_to_choose(
+        &self,
+        g: &Game,
+        p: PlayerId,
+        card: ObjectId,
+        kw: &Keyword,
+    ) -> Option<chosen_permanent::Choice> {
+        None
+    }
     /// Choices announced as `spell` is proposed (CR 601.2b) that are recorded by name in
     /// its `CastInfo::paid` (`paid`), such as promising a gift to an opponent
     /// (CR 702.174a, 702.174k). Called once per keyword kind the spell has, after its
-    /// optional additional costs are announced.
+    /// optional additional costs (`extra`) are announced.
     fn announce_choices(
         &self,
         g: &mut Game,
-        p: PlayerId,
-        spell: ObjectId,
+        spell: &Announcing<'_>,
         kw: &Keyword,
+        extra: &Cost,
         paid: &mut Vec<SmolStr>,
     ) {
     }
@@ -560,9 +575,8 @@ pub trait KeywordRules: Sync + Send {
     }
     /// Once the total cost of `spell` is locked in (CR 601.2f), ways this keyword lets its
     /// controller pay part of it other than with mana, performed as the total cost is paid
-    /// (CR 601.2h): e.g. tapping creatures for convoke (CR 702.51a–b), or sacrificing the
-    /// permanent offered for offering, which reduces the mana to pay by its mana cost
-    /// (CR 702.48a–c). Takes what was paid out of `cost`.
+    /// (CR 601.2h): e.g. tapping creatures for convoke (CR 702.51a–b). Takes what was paid
+    /// out of `cost`.
     fn pay_mana_otherwise(
         &self,
         g: &mut Game,
@@ -810,28 +824,33 @@ pub fn optional_costs(g: &Game, spell: ObjectId) -> Vec<(SmolStr, Cost, bool)> {
     out
 }
 
-/// See [`KeywordRules::announce`].
+/// See [`KeywordRules::announce`] and [`KeywordRules::permanent_to_choose`]. (`paid`: the names
+/// of the additional costs announced for the spell, `extra`.)
 pub fn announce(
     g: &mut Game,
-    p: PlayerId,
-    spell: ObjectId,
-    opt: &CastOption,
+    spell: &Announcing<'_>,
+    paid: &[SmolStr],
     extra: &mut Cost,
 ) -> Result<(), Illegal> {
-    let kws = distinct_kinds_cast_with(&g.obj(spell).chars, opt);
+    let kws = distinct_kinds_cast_with(&g.obj(spell.id).chars, spell.opt);
     for kw in &kws {
         for r in impls_for(kw.kind) {
-            r.announce(g, p, spell, kw, &opt.method, extra)?;
+            r.announce(g, spell.p, spell.id, kw, &spell.opt.method, extra)?;
         }
     }
-    Ok(())
+    chosen_permanent::announce(g, spell, extra, paid)
 }
 
 /// See [`KeywordRules::announce_choices`].
-pub fn announce_choices(g: &mut Game, p: PlayerId, spell: ObjectId, paid: &mut Vec<SmolStr>) {
-    for kw in &distinct_kinds(&g.obj(spell).chars) {
+pub fn announce_choices(
+    g: &mut Game,
+    spell: &Announcing<'_>,
+    extra: &Cost,
+    paid: &mut Vec<SmolStr>,
+) {
+    for kw in &distinct_kinds(&g.obj(spell.id).chars) {
         for r in impls_for(kw.kind) {
-            r.announce_choices(g, p, spell, kw, paid);
+            r.announce_choices(g, spell, kw, extra, paid);
         }
     }
 }
@@ -913,7 +932,8 @@ pub fn cost_changing_keywords(
 
 /// The reductions the keywords of `card` make to its total cost `cost` as it's cast with
 /// `opt` (see [`KeywordRules::cost_reduction`]): each instance's (undaunted, CR 702.125c),
-/// but of the keyword whose cost it's cast for only the instance's with that cost.
+/// but of the keyword whose cost it's cast for only the instance's with that cost; those of
+/// the permanent it has chosen for emerge, offering or harmonize included.
 pub fn cost_reductions(
     g: &Game,
     p: PlayerId,
@@ -931,6 +951,7 @@ pub fn cost_reductions(
             r.cost_reduction(g, p, card, kw, &opt.method, cost, x);
         }
     }
+    chosen_permanent::reduce(g, p, card, chars, opt, cost);
 }
 
 /// See [`KeywordRules::global_spell_cost`].
@@ -1813,6 +1834,8 @@ pub(crate) fn spend_context(
         no_mana: payment_rules::no_mana(&rules),
         only_from: payment_rules::only_from(&rules),
         cost_needs,
+        totals_needed: crate::cost_needs::totals_needed(g, p, &cost.parts, Some(spell), &ctx),
+        life_needed: crate::cost_needs::life_needed(g, p, &cost.parts, &ctx),
         ..Default::default()
     }
 }

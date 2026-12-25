@@ -421,11 +421,12 @@ impl KeywordRules for Craft {
                     source: Some(src),
                 })
                 .collect();
-            // (Each card of a melded or merged permanent was exiled to pay the cost, CR
-            // 702.167c, 713.8c, 731.3c.)
-            let exiled = g.move_objects(moves).into_iter().flatten().collect();
-            let mut exiled = crate::merge::found_all(g, exiled);
-            exiled.retain(|o| g.obj(*o).zone == Zone::Exile);
+            let exiled: Vec<ObjectId> = g.move_objects(moves).into_iter().flatten().collect();
+            // (Each of a melded or merged permanent's cards: CR 713.8c, 731.3c.)
+            let exiled = crate::merge::found_all(g, exiled)
+                .into_iter()
+                .filter(|o| g.obj(*o).zone == Zone::Exile)
+                .collect();
             g.objects[src.0 as usize].linked.insert(CRAFT_LINK, exiled);
             return true;
         }

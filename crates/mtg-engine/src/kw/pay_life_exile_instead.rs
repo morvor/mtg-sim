@@ -22,6 +22,13 @@ pub const PAY_LIFE_EXILE_INSTEAD: &str = "pay life: exile that many from library
 
 pub struct PayLifeExileInstead;
 
+/// Whether `p` controls something that has them exile cards instead of paying life.
+pub fn applies(g: &Game, p: PlayerId) -> bool {
+    let is_it =
+        |(_, ctl, name): &(ObjectId, PlayerId, _)| *ctl == p && name == PAY_LIFE_EXILE_INSTEAD;
+    g.statics.customs.iter().any(is_it)
+}
+
 impl KeywordRules for PayLifeExileInstead {
     fn kinds(&self) -> &'static [KeywordKind] {
         &[]

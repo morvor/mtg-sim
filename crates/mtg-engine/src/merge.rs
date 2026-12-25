@@ -316,10 +316,13 @@ pub fn transform_merged(g: &mut Game, id: ObjectId) -> bool {
 }
 
 /// The objects in `objs`, each followed by the other objects the merged permanent it came
-/// from became as it left the battlefield, if they're still in that zone: an effect that
-/// can find the new object a merged permanent became finds all of them (CR 731.3c). Of
-/// objects that have moved on together (Hofri Ghostforge exiles both cards of a melded
-/// permanent from the graveyard), those that went where `o` went.
+/// from became as it left the battlefield, if they're still where they were put then: an effect
+/// that can find the new object a merged permanent became finds all of them (CR 731.3c). That
+/// may be another zone (cards that Leyline of the Void exiled of a token, CR 731.3e; the zone
+/// the owner of a commander component didn't put it into, CR 903.9c), or the first of them a
+/// token that has ceased to exist (Luminous Broodmoth's ruling). Of objects that have moved on
+/// together (Hofri Ghostforge exiles both cards of a melded permanent from the graveyard),
+/// those that went where `o` went.
 pub fn with_components(g: &Game, objs: Vec<ObjectId>) -> Vec<ObjectId> {
     let mut out = Vec::with_capacity(objs.len());
     for o in objs {
@@ -331,12 +334,9 @@ pub fn with_components(g: &Game, objs: Vec<ObjectId>) -> Vec<ObjectId> {
             let live = g.is_live(o);
             let now = g.obj(g.current(o)).zone;
             for s in sibs {
-                let together = g.is_live(*s) == live
-                    && g.obj(*s).zone == zone
-                    && g.obj(g.current(*s)).zone == now;
-                // (`o` has left and they haven't: what's still there can be found.)
-                let still_there = !live && g.is_live(*s) && g.obj(*s).zone == zone;
-                if !out.contains(s) && (together || still_there) {
+                let moved_on_together =
+                    !live && g.obj(*s).zone == zone && g.obj(g.current(*s)).zone == now;
+                if !out.contains(s) && (g.is_live(*s) || moved_on_together) {
                     out.push(*s);
                 }
             }
@@ -686,8 +686,8 @@ pub fn after_leaving(g: &mut Game, old: ObjectId, new: ObjectId, m: &MoveEv) {
 /// The objects an effect that finds `id` finds: if `id` is the new object a melded or
 /// merged permanent became as it left the battlefield (or that permanent itself, found
 /// through its last known information), each of the objects its cards and tokens became
-/// that are still in that zone (CR 713.8c, 731.3c, [`with_components`]); otherwise just
-/// `id`.
+/// that are still where they were put (CR 713.8c, 731.3c, [`with_components`]); otherwise
+/// just `id`.
 pub fn found_objects(g: &Game, id: ObjectId) -> Vec<ObjectId> {
     if g.merges.left_together.contains_key(&id) {
         return with_components(g, vec![id]);

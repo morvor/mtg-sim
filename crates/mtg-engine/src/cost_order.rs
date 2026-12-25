@@ -28,7 +28,7 @@ use crate::eval::Ctx;
 use crate::events::MoveCause;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
-use crate::kwa::evidence_forage::{enough_evidence, foods};
+use crate::kwa::evidence_forage::{enough_evidence, foods_for_cost};
 use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, SpendContext};
 use crate::mana_abilities::{needs_met, plan_payment_by};
 use crate::object::{Characteristics, FaceState, GameObject, Zone};
@@ -262,7 +262,7 @@ impl Takes {
             };
             let (count, foods) = match part {
                 CostPart::Exile { count, .. } => (g.eval_value(count, ctx).max(0), Vec::new()),
-                _ => (3, foods(g, p)),
+                _ => (3, foods_for_cost(g, p, ctx)),
             };
             let permanents =
                 chars.map_or(Vec::new(), |c| mana_permanents_for(g, p, part, src, c, ctx));

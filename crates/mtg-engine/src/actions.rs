@@ -543,10 +543,11 @@ impl Game {
     }
 
     /// Whether `id` is a newly created object (a token or card) that hasn't been put
-    /// anywhere yet.
+    /// anywhere yet. (Not what only stands for a card, `GameObject::stand_in`.)
     pub(crate) fn is_new_object(&self, id: ObjectId) -> bool {
         let o = self.obj(id);
         o.zone == Zone::Nowhere
+            && o.stand_in.is_none()
             && o.next.is_none()
             && o.prev.is_none()
             && o.kind != ObjKind::StackAbility
@@ -1511,7 +1512,8 @@ impl Game {
     /// instruction has players discard move together, so the owner arranges those put
     /// into the same graveyard, or into the same position in a library instead (CR 404.3,
     /// 401.4; Library of Leng's ruling). Returns, for each `(player, card)`, the card's
-    /// new object.
+    /// new object, or what stands for it if it was put into a hidden zone
+    /// ([`crate::discard_rules::known`]).
     pub fn discard_together(
         &mut self,
         cards: &[(PlayerId, ObjectId)],
@@ -1550,18 +1552,26 @@ impl Game {
             }
             return out;
         }
+        let shown: Vec<bool> = moves
+            .iter()
+            .map(|m| crate::reveal::is_revealed(self, m.obj))
+            .collect();
+        let since = self.events.len();
         let news = self.move_objects(moves);
-        for (i, new) in moved.into_iter().zip(news) {
+        for ((i, new), shown) in moved.into_iter().zip(news).zip(shown) {
             // The card is discarded even if a replacement effect puts it elsewhere
             // (madness).
-            if let Some(n) = new {
-                self.emit(Event::Discarded {
-                    player: cards[i].0,
-                    card: n,
-                    by: cause,
-                });
-            }
-            out[i] = new;
+            let Some(card) = new else {
+                continue;
+            };
+            let known = crate::discard_rules::known(self, cards[i].1, card, shown, since);
+            self.emit(Event::Discarded {
+                player: cards[i].0,
+                card,
+                known,
+                by: cause,
+            });
+            out[i] = Some(known);
         }
         out
     }

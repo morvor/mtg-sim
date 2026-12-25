@@ -2172,17 +2172,16 @@ impl Game {
             (
                 TriggerCond::Discards { who, filter },
                 Event::Discarded {
-                    player, card, by, ..
+                    player, known, by, ..
                 },
             ) => {
-                // CR 701.9c: a card discarded into a hidden zone has undefined
-                // characteristics.
+                // (A card discarded into a hidden zone: what's known of it, CR 701.9c.)
                 if self.player_rel_matches(*who, *player, &ctx)
-                    && crate::discard_rules::discarded_card_matches(self, *card, filter, &ctx)
+                    && self.matches(*known, filter, &ctx)
                 {
                     one(EventInfo {
                         player: Some(*player),
-                        object: Some(*card),
+                        object: Some(*known),
                         caused_by: *by,
                         ..Default::default()
                     })
