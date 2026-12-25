@@ -43,6 +43,12 @@ pub struct Equivalence {
 /// The allowed equivalences, applied in order.
 pub const EQUIVALENCES: &[Equivalence] = &[
     Equivalence {
+        pattern: r"\bequal to or less than\b",
+        replacement: "less than or equal to",
+        why: "Wording only (word order): \"equal to or less than N\" is \"less than or equal to \
+              N\".",
+    },
+    Equivalence {
         pattern: r"\b(creatures?|permanents?) that (?:isn't|aren't|is not|are not) (enchanted|equipped)\b",
         replacement: "un$2 $1",
         why: "Wording only (grammar): \"a creature that isn't enchanted\" and \"an \

@@ -120,6 +120,9 @@ impl Renderer<'_> {
                     .into()
             }
             Value::CountSel(s) => {
+                if let Some(n) = self.dilemmas_faced(s) {
+                    return n;
+                }
                 let s = self.sel(s, Case::Obj);
                 format!("the number of {s}")
             }
@@ -916,7 +919,7 @@ impl Renderer<'_> {
         if let Some(s) = self.graveyard_order_condition(c) {
             return s;
         }
-        if let Some(s) = self.compare_terms(c) {
+        if let Some(s) = self.compare_terms(c).or_else(|| self.trek_condition(c)) {
             return s;
         }
         if let Some(v) = self.vote_condition(c) {

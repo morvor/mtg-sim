@@ -568,6 +568,11 @@ fn amount_of_chosen_color(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     ) {
         return false;
     }
+    // The amount is determined before the color is chosen, so it can't depend on it ("the
+    // number of permanents you control of that color").
+    if r.contains("that color") || r.contains("chosen color") {
+        return false;
+    }
     let saved = b.targets.len();
     let Some((v, tail)) = crate::oracle::statics::parse_value_phrase(r, b) else {
         return false;

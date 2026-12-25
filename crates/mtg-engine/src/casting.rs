@@ -259,7 +259,8 @@ pub fn could_cast_face_during_resolution(
     free: bool,
     targets: bool,
 ) -> bool {
-    if g.split_second_on_stack() {
+    // A land card can't be cast (CR 305.9).
+    if g.split_second_on_stack() || g.face_characteristics(card, face).is_land() {
         return false;
     }
     resolution_cast_options(g, p, card, face, free)

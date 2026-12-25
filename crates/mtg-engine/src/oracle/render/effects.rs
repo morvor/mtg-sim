@@ -518,7 +518,7 @@ impl Renderer<'_> {
 
     fn effect_inner(&mut self, e: &Effect) -> String {
         self.new_clause();
-        if let Some(s) = self.one_off_effect(e) {
+        if let Some(s) = self.one_off_effect(e).or_else(|| self.trek_effect(e)) {
             return s;
         }
         if let Some(s) = self.combat_procedure_effect(e) {
@@ -6531,7 +6531,14 @@ impl Renderer<'_> {
                 i > 0
                     && matches!(
                         v[i - 1],
-                        Effect::Sacrifice { .. } | Effect::Discard { .. }
+                        Effect::Sacrifice { .. }
+                            | Effect::Discard { .. }
+                            // "Assimilate a creature card exiled with it. If you can't, ..."
+                            | Effect::KeywordAction {
+                                action: KeywordAction::Assimilate,
+                                what: Sel::Choose { up_to: false, .. },
+                                ..
+                            }
                     )
                     // "Pay {E}{E}. If you can't, ..." (see `kw/game_rules.rs`).
                     || i > 0

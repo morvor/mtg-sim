@@ -181,7 +181,7 @@ pub(crate) fn if_still_on_top(l: &str, prev: &mut Effect, b: &mut Builder) -> bo
 inventory::submit! { FollowupPattern { name: "if that card is still on top of your library, [instruction]", priority: 60, apply: if_still_on_top } }
 
 /// The cards chosen for each opponent.
-const CHOSEN_CARDS: Var = vars::USER + 60202;
+pub(crate) const CHOSEN_CARDS: Var = vars::USER + 60202;
 
 /// Whether an instruction exiles cards from the tops of libraries.
 fn exiles_tops(e: &Effect) -> bool {
@@ -222,7 +222,8 @@ fn choose_for_each_opponent(l: &str, prev: &mut Effect, _b: &mut Builder) -> boo
                 chooser: PlayerRef::You,
                 filter: Filter::and(vec![
                     f,
-                    Filter::In(Box::new(Sel::Var(vars::DUG))),
+                    // (The cards of all the players the instruction exiled.)
+                    Filter::In(Box::new(Sel::Var(vars::IT))),
                     Filter::InZone(ZoneKind::Exile),
                     Filter::OwnedBy(PlayerRel::Iterated),
                 ]),
