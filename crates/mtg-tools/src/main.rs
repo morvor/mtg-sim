@@ -62,6 +62,10 @@
 //! * `settle-diff [--snapshots DIR] [--stress] [--games N] [--record FILE]` — differential
 //!   test of state-based actions and trigger stacking against `mtg-settle-ref` (see
 //!   `settle_diff/mod.rs`).
+//! * `xmage-tests <checkout> [--only TEXT] [--first N] [--report PATH] [--index]` — plays
+//!   XMage's own tests, read from a checkout, with our engine, and records each result in
+//!   `docs/xmage-tests/index.tsv` (see `xmage_tests/mod.rs`; `scenario/` is the neutral
+//!   format and its runner).
 //! * `referent-sweep [--dump-ast OUT.jsonl] [--report OUT.tsv] [--summary]` — every player
 //!   and zone referent of every compiled ability with the Oracle phrase it came from, the
 //!   mechanical checks on them, and a whole-pool AST dump (see `referent_sweep.rs`).
@@ -81,6 +85,8 @@ mod verified;
 
 mod roundtrip;
 mod roundtrip_probe;
+mod scenario;
+mod xmage_tests;
 
 use mtg_data::rules::RuleKind;
 use regex::Regex;
@@ -1527,9 +1533,10 @@ fn main() {
         Some("costs-diff") => costs_diff::run(&args[1..]),
         Some("settle-diff") => settle_diff::run(&args[1..]),
         Some("stack-diff") => stack_diff::run(&args[1..]),
+        Some("xmage-tests") => xmage_tests::run(&args[1..]),
         Some("referent-sweep") => referent_sweep::run(&args[1..]),
         _ => {
-            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|layers-diff|combat-diff|costs-diff|settle-diff|stack-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|rulesguru-coverage|roundtrip|verified|forge-compare|referent-sweep> [--write PATH] [--check]");
+            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|layers-diff|combat-diff|costs-diff|settle-diff|stack-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|rulesguru-coverage|roundtrip|verified|forge-compare|xmage-tests|referent-sweep> [--write PATH] [--check]");
             std::process::exit(2);
         }
     }

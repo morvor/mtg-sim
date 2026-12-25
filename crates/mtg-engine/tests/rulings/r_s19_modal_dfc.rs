@@ -9,7 +9,7 @@ use crate::r_s08_common::{legal_cast_methods, mana_value};
 use mtg_engine::ability::{Destination, Effect, Sel};
 use mtg_engine::card::{card, CardDef};
 use mtg_engine::commander_rules::computed_color_identity;
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::deck::{check_commander, DeckProblem};
 use mtg_engine::object::{CastMethod, FaceState, Zone};
 use mtg_engine::testing::*;
@@ -87,6 +87,54 @@ fn permission_to_play_a_specific_mdfc_allows_either_face_but_to_cast_it_only_the
         ))
     );
     assert!(!can_play_land(&mut t, P0, fell));
+}
+
+#[test]
+fn an_effect_that_plays_an_mdfc_as_it_resolves_plays_either_face() {
+    cr!("712.8b", "712.9", "305.2a", "305.3", "608.2g");
+    ruling!(
+        "Fell the Profane // Fell Mire",
+        "If an effect allows you to play a specific modal double-faced card, you may cast it as a spell or play it as a land, as determined by which face you choose to play. If an effect allows you to cast (rather than \"play\") a specific modal double-faced card, you can't play it as a land."
+    );
+    ruling!(
+        "Djinn of Wishes",
+        "If the revealed card is a land, you can play it only if it's your turn and you haven't yet played a land this turn."
+    );
+    supported("Djinn of Wishes");
+    // "Reveal the top card of your library. You may play that card without paying its mana
+    // cost. If you don't, exile it."
+    let wish = |turn: PlayerId, land_played: bool, way: Option<usize>| {
+        let mut t = TestGame::new(2);
+        t.set_step(turn, Step::PrecombatMain);
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.lands(P0, "Island", 4);
+        let djinn = t.enter(P0, "Djinn of Wishes");
+        if land_played {
+            let island = t.hand(P0, "Island");
+            t.play_land(P0, island).unwrap();
+        }
+        t.library_top(P0, FELL);
+        t.answer_yes(P0, true);
+        if let Some(way) = way {
+            t.answer(P0, DecisionKind::Option, Answer::Index(way));
+        }
+        t.answer_targets(P0, &[Entity::Object(bears)]);
+        t.activate(P0, djinn, 0, &[]).unwrap();
+        t.resolve_all();
+        let asked = t.asked().iter().any(|(_, d)| {
+            matches!(d, Decision::ChooseOption { prompt, .. } if prompt == "Choose how to play it")
+        });
+        (
+            asked,
+            t.named_on_battlefield("Fell Mire").len(),
+            t.g.is_live(bears),
+        )
+    };
+    assert_eq!(wish(P0, false, Some(1)), (true, 1, true));
+    assert_eq!(wish(P0, false, Some(0)), (true, 0, false));
+    // A land can't be played with no land play left, or during another player's turn.
+    assert_eq!(wish(P0, true, None), (false, 0, false));
+    assert_eq!(wish(P1, false, None), (false, 0, false));
 }
 
 #[test]

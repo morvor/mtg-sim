@@ -489,9 +489,6 @@ fn card_put_into_graveyard_by_dread(l: &str, b: &mut Builder) -> Option<Effect> 
 
 inventory::submit! { EffectPattern { name: "referents 5: a card you put into your graveyard this way (manifest dread)", priority: 100, parse: card_put_into_graveyard_by_dread } }
 
-/// The objects the counter instructions of the previous sentence put counters on.
-const GOT_COUNTERS: Var = vars::USER + 51_102;
-
 /// "At the beginning of your upkeep, for each color, put a +1/+1 counter on a Dragon you
 /// control of that color. If you put +1/+1 counters on five Dragons this way, you win the
 /// game." (Call the Spirit Dragons): the different objects the previous sentence's counter
@@ -516,44 +513,26 @@ fn if_you_put_counters_on_n(l: &str, prev: &mut Effect, b: &mut Builder) -> bool
     if !end(tail).is_empty() {
         return false;
     }
-    // The previous sentence: counter instructions (one, or one for each of a list).
-    let steps: Vec<Effect> = match &*prev {
-        Effect::Seq(v) => v.clone(),
-        e => vec![e.clone()],
-    };
-    let counter_kind = |e: &Effect| match e {
-        Effect::AddCounters { kind: k, .. } => Some(k.to_string()),
-        _ => None,
-    };
-    if steps.is_empty()
-        || steps
-            .iter()
-            .any(|e| counter_kind(e).as_deref() != Some(kind))
-    {
+    // The previous sentence: one instruction putting counters of that kind, whose objects
+    // are then "it" (`for_each_events::put_counters`).
+    let puts = |e: &Effect| matches!(e, Effect::AddCounters { kind: k, .. } if **k == *kind);
+    if !match &*prev {
+        Effect::Seq(v) => crate::trigger_timing::puts_counters_together(v) && v.iter().all(puts),
+        e => puts(e),
+    } {
         return false;
     }
     let Some(e) = parse_clause(then, b) else {
         return false;
     };
-    let mut out = vec![Effect::Store {
-        var: GOT_COUNTERS,
+    let nothing_yet = Effect::Store {
+        var: vars::IT,
         sel: Sel::None,
-    }];
-    for s in steps {
-        out.push(Effect::Store {
-            var: vars::IT,
-            sel: Sel::None,
-        });
-        out.push(s);
-        out.push(Effect::Store {
-            var: GOT_COUNTERS,
-            sel: Sel::Union(vec![Sel::Var(GOT_COUNTERS), Sel::Var(vars::IT)]),
-        });
-    }
-    out.push(Effect::If {
+    };
+    let if_so = Effect::If {
         cond: Condition::Compare(
             Value::Count(Filter::and(vec![
-                Filter::In(Box::new(Sel::Var(GOT_COUNTERS))),
+                Filter::In(Box::new(Sel::Var(vars::IT))),
                 f,
             ])),
             Cmp::Ge,
@@ -561,8 +540,8 @@ fn if_you_put_counters_on_n(l: &str, prev: &mut Effect, b: &mut Builder) -> bool
         ),
         then: Box::new(e),
         otherwise: Box::new(Effect::Noop),
-    });
-    *prev = Effect::Seq(out);
+    };
+    *prev = Effect::Seq(vec![nothing_yet, std::mem::take(prev), if_so]);
     true
 }
 

@@ -19,9 +19,8 @@
 //! - Referents: "the chosen creature" after bolster (CR 701.39a), "the [description]" of
 //!   an earlier target ("the creature you control"), "the discarded card", "those cards"
 //!   of "If two or more of those cards have the same name" (CR 201.2a).
-//! - Results: "If that spell is countered this way", "If you didn't draw cards this way",
-//!   "If those creatures have total power 8 or greater", "If that player discards a card
-//!   this way" after "unless they [pay a cost]".
+//! - Results: "If that spell is countered this way", "If those creatures have total power 8
+//!   or greater", "If that player discards a card this way" after "unless they [pay a cost]".
 //! - [`lookback`]: a sentence about an instruction of an earlier sentence, read against
 //!   all the instructions so far.
 
@@ -677,56 +676,6 @@ fn choose_one_of_them_and_copy_it(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 inventory::submit! { super::EffectPattern { name: "choose one of them (at random) and copy it", priority: 140, parse: choose_one_of_them_and_copy_it } }
-
-/// "Draw cards equal to [value]. If you didn't draw cards this way, [effect]." (Mr.
-/// Foxglove): whether one was drawn (`draw_rules::you_drew_none_this_way`); a number of 0
-/// or less draws nothing (CR 107.1b).
-fn if_you_didnt_draw(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
-    let l = end(l);
-    let Some(x) = [
-        "if you didn't draw cards this way, ",
-        "if you didn't draw a card this way, ",
-        "if you drew no cards this way, ",
-    ]
-    .iter()
-    .find_map(|p| l.strip_prefix(p)) else {
-        return false;
-    };
-    let last = match &*prev {
-        Effect::Seq(v) => v.last(),
-        other => Some(other),
-    };
-    let Some(Effect::Draw {
-        who: PlayerRef::You,
-        ..
-    }) = last
-    else {
-        return false;
-    };
-    let parsed = match x.strip_prefix("you may ") {
-        Some(y) => parse_clause(y, b).map(|e| Effect::May {
-            who: PlayerRef::You,
-            effect: Box::new(e),
-        }),
-        None => parse_clause(x, b),
-    };
-    let Some(e) = parsed else {
-        return false;
-    };
-    let mut v = match std::mem::replace(prev, Effect::Noop) {
-        Effect::Seq(v) => v,
-        other => vec![other],
-    };
-    v.push(Effect::If {
-        cond: crate::draw_rules::you_drew_none_this_way(),
-        then: Box::new(e),
-        otherwise: Box::new(Effect::Noop),
-    });
-    *prev = Effect::Seq(v);
-    true
-}
-
-inventory::submit! { FollowupPattern { name: "if you didn't draw cards this way, [effect]", priority: 140, apply: if_you_didnt_draw } }
 
 /// A sentence about what an instruction of an earlier sentence (not just the previous
 /// one) did, read against all the instructions so far: "Mill a card. You may put a land
@@ -1903,14 +1852,12 @@ fn reworded_sentence(l: &str, b: &mut Builder) -> Option<Effect> {
 
 inventory::submit! { super::EffectPattern { name: "referents 4: a card for each card discarded this way", priority: 980, parse: reworded_sentence } }
 
-/// The spell an "exile it" instruction exiled, for "that spell" after a later instruction.
-const EXILED_SPELL: Var = vars::USER + 14_017;
-
 /// "Whenever you cast your first instant, sorcery, or Villain spell each turn, exile it,
 /// then exile cards from the top of your library until you exile a nonland card. ~ deals
 /// damage to each opponent equal to the difference between that spell's mana value and
 /// that nonland card's mana value." (Lady Loki, Agent of Chaos): "that spell" is the spell
-/// exiled first (recorded right after it), "that nonland card" the card found.
+/// that was cast, as it last was on the stack (CR 608.2h: with the X chosen for it, CR
+/// 202.3e), "that nonland card" the card found.
 fn that_spell_and_that_nonland_card(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l);
     if !l.contains("that spell") || !l.contains("that nonland card") {
@@ -1937,7 +1884,7 @@ fn that_spell_and_that_nonland_card(l: &str, prev: &mut Effect, b: &mut Builder)
         .replace("that spell", "the first exiled spell");
     let n = b.named.len();
     b.named
-        .push(("the first exiled spell".to_string(), Sel::Var(EXILED_SPELL)));
+        .push(("the first exiled spell".to_string(), Sel::TriggerSpell));
     let e = crate::oracle::effects::parse_sentence(&t, b);
     b.named.truncate(n);
     let Some(e) = e else {
@@ -1946,13 +1893,6 @@ fn that_spell_and_that_nonland_card(l: &str, prev: &mut Effect, b: &mut Builder)
     let Effect::Seq(v) = prev else {
         return false;
     };
-    v.insert(
-        1,
-        Effect::Store {
-            var: EXILED_SPELL,
-            sel: Sel::Var(vars::IT),
-        },
-    );
     v.push(e);
     true
 }

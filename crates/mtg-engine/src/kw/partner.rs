@@ -382,31 +382,29 @@ pub fn commander_key(g: &Game, id: ObjectId) -> SmolStr {
 /// The key under which combat damage from the commander `id` is counted
 /// (`Player::commander_damage`, CR 903.10a: "by the same commander"): its
 /// [`commander_key`], unless another player also has a commander with its name (two
-/// decks led by the same legendary creature): then each is keyed by its card's first
-/// object as well, so that two players' commanders aren't added up as one.
+/// decks led by the same legendary creature): then each is keyed by its owner as well, so
+/// that two players' commanders aren't added up as one. (Not by its card's first object: the
+/// card may be one of those that represent a merged permanent, CR 903.3c, and later be a
+/// permanent by itself, the same commander throughout.)
 pub fn commander_damage_key(g: &Game, id: ObjectId) -> SmolStr {
     let key = commander_key(g, id);
     if key.contains(COPY_KEY) {
         return key;
     }
-    let o = g.obj(id);
+    let owner = g.obj(id).owner;
     let front = key.split(" // ").next().unwrap_or(&key);
     let shared = g
         .players
         .iter()
-        .any(|pl| pl.id != o.owner && pl.commander_names.iter().any(|n| *n == key || *n == front));
+        .any(|pl| pl.id != owner && pl.commander_names.iter().any(|n| *n == key || *n == front));
     if !shared {
         return key;
     }
-    let mut first = id;
-    while let Some(p) = g.obj(first).prev {
-        first = p;
-    }
-    SmolStr::new(format!("{key}{COPY_KEY}{}", first.0))
+    SmolStr::new(format!("{key}{COPY_KEY}{owner}"))
 }
 
-/// Separates a commander's name from the card it is in the key of one of two commanders
-/// with the same name (see [`commander_key`]).
+/// Separates a commander's name from the card it is, or from its owner, in the key of one of
+/// two commanders with the same name (see [`commander_key`], [`commander_damage_key`]).
 const COPY_KEY: char = '#';
 
 /// The commanders `p` owns in the command zone, which they may cast from there (CR 903.8).

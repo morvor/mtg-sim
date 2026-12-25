@@ -258,6 +258,7 @@ pub fn event_in_range(g: &Game, controller: PlayerId, info: &EventInfo) -> bool 
         .player
         .iter()
         .chain(&info.players)
+        .chain(&info.recipient)
         .any(|p| !was_in_range(g, controller, *p))
     {
         return false;

@@ -335,6 +335,35 @@ fn cloud_equipment_triggers_twice() {
     assert_eq!(t.hand_size(P0), hand + 4);
 }
 
+/// As Skullclamp ("Equipped creature gets +1/-1.") puts Cloud (2/1) into the graveyard itself,
+/// it's unattached before its ability is put on the stack: it was attached to Cloud as Cloud
+/// died.
+#[test]
+fn skullclamp_triggers_twice_as_it_kills_cloud() {
+    cr!("603.2d", "603.10a", "704.5f", "704.5n");
+    let mut t = TestGame::new(2);
+    let cloud = t.battlefield(P0, "Cloud, Midgar Mercenary");
+    let clamp = t.battlefield(P0, "Skullclamp");
+    // An Equipment that isn't attached to Cloud: once.
+    let other = t.battlefield(P0, "Skullclamp");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    assert!(t.g.attach(other, Entity::Object(bears)));
+    for _ in 0..8 {
+        t.library_top(P0, "Island");
+    }
+    let hand = t.hand_size(P0);
+    assert!(t.g.attach(clamp, Entity::Object(cloud)));
+    t.settle();
+    assert!(t.in_graveyard(P0, "Cloud, Midgar Mercenary"));
+    assert_eq!(t.g.obj(clamp).attached_to, None);
+    assert_eq!(triggers_on_stack(&t, "draw two cards"), 2);
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), hand + 4);
+    // Cloud gone, the other Skullclamp's ability triggers once.
+    destroy(&mut t, bears);
+    assert_eq!(triggers_on_stack(&t, "draw two cards"), 1);
+}
+
 #[test]
 fn masamune_doubles_dies_triggers_of_equipped_creature_and_emblems() {
     cr!("603.2d", "114.4", "700.4");
