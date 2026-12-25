@@ -101,6 +101,7 @@ Answered Dec 24: 104, 102 and 103 switch, 98 and 78 keep ("Agree with all five")
 that work item added to `for-each-tokens-counters-life-one-event` (one choice for a creation of several kinds of tokens, 614.5; told to the user Dec 25).
 121 `permission-judges-defined-power-on-the-stack` (from rulings-oct26-1). 117, 118, 119 and 121 are being researched.
 122 (from deep-review-dec24): Arixmethes returned "as a Zombie" (the user's answer 104 extended to it): never one, or whenever it's a creature? Researched with 117-121.
+Done, Dec 25: 117, 118 and 122 settled from outside sources (deep-review-dec25-2.md). Asked: 121, 119 with The Mimeoplasm, and 72 again (Tabak's posts of 2025 weren't in the evidence shown to the user).
 107, 110, 113, 114 and 115 answered Dec 25: 110 switches, the others keep; 110 and 114 unresolvable.
 
 C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
