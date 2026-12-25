@@ -1199,6 +1199,43 @@ impl Game {
         if self.split_second_on_stack() {
             return false;
         }
+        // The card is on the stack as targets are chosen and costs determined (CR 601.2a,
+        // 601.2c, 601.2f): if it isn't possible as things are, it may be once the card has
+        // left its zone (a creature that's bigger with fewer cards in its controller's hand).
+        self.can_propose(self, p, card, opt, targets, &chars)
+            || self
+                .with_card_gone(card)
+                .is_some_and(|g| g.can_propose(self, p, card, opt, targets, &chars))
+    }
+
+    /// A copy of the game in which `card` has left the zone it would be cast from, if some
+    /// permanent or effect may be different then.
+    fn with_card_gone(&self, card: ObjectId) -> Option<Game> {
+        let zone = self.obj(card).zone;
+        let read = matches!(zone, Zone::Hand(_) | Zone::Graveyard(_) | Zone::Library(_));
+        if !read || !crate::spell_preview::zones_read_in_play(self) {
+            return None;
+        }
+        let mut g = self.clone();
+        g.zone_list_mut(zone)?.retain(|c| *c != card);
+        g.dirty = true;
+        g.recompute();
+        Some(g)
+    }
+
+    /// Whether the spell with the characteristics `chars` that `card` would be cast as with
+    /// `opt` has modes and targets that can be chosen (with `targets`) and a cost that may be
+    /// payable, for some value of X that no effect prohibits in `begun`, the game as the player
+    /// begins to cast it (CR 601.3).
+    fn can_propose(
+        &self,
+        begun: &Game,
+        p: PlayerId,
+        card: ObjectId,
+        opt: &CastOption,
+        targets: bool,
+        chars: &Characteristics,
+    ) -> bool {
         // Targets must be available. The card itself isn't among them: it's on the stack
         // as they're chosen (CR 601.2a, 601.2c).
         let mut ctx = Ctx::new(Some(card), p);
@@ -1232,9 +1269,9 @@ impl Game {
         // that could be announced and paid for. If 0 can't be ("X can't be 0"), would be
         // prohibited, or gives no targets, the other values are looked at.
         let possible =
-            |x: u32| !self.cast_prohibited_with_x(p, card, &chars, x) && targets_with_x(x);
-        let zero = crate::default_x::zero_announceable(self, p, card, &chars, opt) && possible(0);
-        let mut others = crate::default_x::announceable(self, p, card, &chars, opt)
+            |x: u32| !begun.cast_prohibited_with_x(p, card, chars, x) && targets_with_x(x);
+        let zero = crate::default_x::zero_announceable(self, p, card, chars, opt) && possible(0);
+        let mut others = crate::default_x::announceable(self, p, card, chars, opt)
             .filter(|_| !zero)
             .peekable();
         if !zero && others.peek().is_none() {
@@ -1242,7 +1279,7 @@ impl Game {
         }
         // Aura spells need a legal object to enchant (CR 303.4a).
         if targets && chars.has_subtype("Aura") && chars.is(CardType::Enchantment) {
-            if let Some(spec) = crate::attach::aura_target_spec(&chars) {
+            if let Some(spec) = crate::attach::aura_target_spec(chars) {
                 if !self.targets_possible(&[spec], &ctx, card) {
                     return false;
                 }
@@ -1256,7 +1293,7 @@ impl Game {
             self,
             p,
             card,
-            &chars,
+            chars,
             opt.permission.as_ref(),
         );
         // With one of each choice of additional costs and the modes it must have, for one
@@ -2735,7 +2772,9 @@ impl Game {
 
         // 601.2e: the game checks whether the proposed spell can legally be cast.
         let proposed = self.obj(id).chars.clone();
-        if self.proposed_cast_prohibited(p, card, id, x) {
+        if self.proposed_cast_prohibited(p, card, id, x)
+            || !crate::combat::spell_cast_restrictions_ok(self, p, id, &proposed)
+        {
             return Err(Illegal("the proposed spell can't be cast".into()));
         }
         // CR 601.3b: a spell begun as though it had flash because an effect lets spells
