@@ -29,6 +29,7 @@ pub type Name = String;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Scenario {
     pub name: String,
+    /// In turn order, the starting player first.
     pub seats: Vec<SeatSetup>,
     /// The zones' cards beyond what `Place` puts there: every library is `filler` cards.
     pub library: Filler,
@@ -37,13 +38,38 @@ pub struct Scenario {
     /// Every question the game asks has an answer in the scenario. Otherwise players
     /// accept what they're offered and choose anything when no answer fits.
     pub strict: bool,
+    #[serde(default)]
+    pub table: Table,
     pub ops: Vec<Op>,
+}
+
+/// How a game of more than two players, or one of Commander, is set up.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Table {
+    /// A Commander game: what is placed in the command zone is a commander (CR 903).
+    pub commander: bool,
+    /// Whom a player may attack (CR 802, 803).
+    pub attack: Attack,
+    /// The range of influence (CR 801), if it's limited.
+    pub range: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum Attack {
+    /// Every opponent.
+    #[default]
+    Any,
+    /// The opponent to the left.
+    Left,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SeatSetup {
     pub name: String,
     pub life: i32,
+    /// The library, instead of the scenario's filler.
+    #[serde(default)]
+    pub library: Vec<Filler>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -10,7 +10,7 @@ use super::java;
 use super::java::{Class, Expr, LambdaBody, Method, Stmt};
 use crate::scenario::run::split_how;
 use crate::scenario::{
-    Act, Among, Check, Filler, Op, Placement, Queue, Say, Scenario, Seat, SeatSetup, Step, Target,
+    Act, Among, Attack, Check, Filler, Op, Placement, Queue, Say, Scenario, Seat, SeatSetup, Step, Table, Target,
     When, Where,
 };
 use mtg_engine::keywords::KeywordKind;
@@ -18,9 +18,19 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::rc::Rc;
 
-/// The base class of XMage's two-player tests, whose methods this file knows.
-const BASE: &str = "CardTestPlayerBase";
-const SEATS: &[&str] = &["PlayerA", "PlayerB"];
+/// The base classes whose methods this file knows: they differ in the game they set up. (The
+/// players of the classes with AI help choose better where a test says nothing; what the AI
+/// plays on its own isn't translated.)
+const BASES: &[&str] = &[
+    "CardTestPlayerBase",
+    "CardTestPlayerBaseWithAIHelps",
+    "CardTestMultiPlayerBase",
+    "CardTestMultiPlayerBaseWithRangeAll",
+    "CardTestCommander4Players",
+    "CardTestCommander4PlayersWithAIHelps",
+    "CardTestCommander3PlayersFFA",
+    "CardTestCommanderDuelBase",
+];
 /// Statements a test may run (a loop that doesn't end isn't translated).
 const FUEL: u32 = 200_000;
 
@@ -35,6 +45,8 @@ pub struct TestId {
 
 /// The classes of a checkout's tests.
 pub struct Source {
+    /// Where the decks are.
+    decks: std::path::PathBuf,
     by_name: HashMap<String, Rc<Class>>,
     pub tests: Vec<TestId>,
     /// Files that couldn't be parsed.
@@ -50,6 +62,7 @@ impl Source {
         files.sort();
         let mut classes: Vec<(String, Rc<Class>)> = Vec::new();
         let mut out = Source {
+            decks: checkout.join("Mage.Tests"),
             by_name: HashMap::new(),
             tests: vec![],
             unparsed: vec![],
@@ -145,27 +158,44 @@ impl Source {
             .last()
             .and_then(|c| c.extends.clone())
             .unwrap_or_default();
-        if base != BASE {
+        if !BASES.contains(&base.as_str()) {
             return Err(format!(
                 "the base class {}",
                 if base.is_empty() { "(none)" } else { &base }
             ));
         }
+        // The base classes, for the game they set up.
+        let mut all = chain.clone();
+        while let Some(c) = all
+            .last()
+            .and_then(|c| c.extends.as_ref())
+            .and_then(|e| self.by_name.get(e))
+            .filter(|c| all.len() < 20 && c.name != "CardTestPlayerAPIImpl")
+        {
+            all.push(c.clone());
+        }
         let mut it = Interp {
             src: self,
-            chain: chain.clone(),
+            chain: all.clone(),
             fields: HashMap::new(),
             frames: vec![vec![HashMap::new()]],
             ops: vec![],
+            seats: vec![],
+            created: vec![],
             strict: false,
             shuffle: true,
             stop: (2, Step::Untap),
             fuel: FUEL,
         };
-        for c in chain.iter().rev() {
+        for c in all.iter().rev() {
             for k in &c.constructors {
                 it.body(k, vec![])?;
             }
+        }
+        let game = it.call(None, "createNewGameAndPlayers", &[])?;
+        let table = it.table(&game)?;
+        it.chain = chain.clone();
+        for c in chain.iter().rev() {
             for m in &c.methods {
                 if m.annotations.iter().any(|a| a.name.ends_with("Before")) {
                     it.body(m, vec![])?;
@@ -176,15 +206,40 @@ impl Source {
         if !it.ops.iter().any(|o| matches!(o, Op::Run { .. })) {
             return Err("a test that doesn't play a game".into());
         }
+        let mut seats = Vec::new();
+        let mut commanders = Vec::new();
+        for (i, n) in it.seats.iter().enumerate() {
+            let deck = it.created.iter().find(|(p, _)| p == n);
+            let (library, side) = match deck.and_then(|(_, d)| d.as_ref()) {
+                Some(d) => self.deck(d)?,
+                None => (vec![], vec![]),
+            };
+            seats.push(SeatSetup {
+                name: n.to_string(),
+                life: table.life,
+                library,
+            });
+            commanders.extend(side.into_iter().map(|card| {
+                Op::Place(Placement {
+                    seat: i as Seat,
+                    zone: Where::Command,
+                    card,
+                    tapped: false,
+                    label: None,
+                })
+            }));
+        }
+        if !table.table.commander {
+            let command = |o: &Op| matches!(o, Op::Place(p) if p.zone == Where::Command);
+            if !commanders.is_empty() || it.ops.iter().any(command) {
+                return Err("a card in the command zone of a game without commanders".into());
+            }
+        }
+        it.ops.splice(0..0, commanders);
         Ok(Scenario {
             name: t.id.clone(),
-            seats: SEATS
-                .iter()
-                .map(|n| SeatSetup {
-                    name: n.to_string(),
-                    life: 20,
-                })
-                .collect(),
+            seats,
+            table: table.table,
             library: Filler {
                 card: "Mountain".into(),
                 count: 71,
@@ -193,6 +248,37 @@ impl Source {
             strict: it.strict,
             ops: it.ops,
         })
+    }
+}
+
+impl Source {
+    /// A deck list's cards, and those of its sideboard, which are the commanders. (Lines:
+    /// "1 [C14:54] Commander's Sphere", "SB: 1 [...] ...".)
+    fn deck(&self, name: &str) -> R<(Vec<Filler>, Vec<String>)> {
+        let f = self.decks.join(name);
+        let list = std::fs::read_to_string(&f).map_err(|e| format!("the deck {name}: {e}"))?;
+        let (mut cards, mut side) = (Vec::new(), Vec::new());
+        for l in list.lines().map(str::trim) {
+            let (l, sb) = match l.strip_prefix("SB:") {
+                Some(l) => (l.trim(), true),
+                None => (l, false),
+            };
+            let Some((n, card)) = l.split_once(" [").and_then(|(n, r)| {
+                let (_, card) = r.split_once("] ")?;
+                Some((n.parse::<u32>().ok()?, card.trim()))
+            }) else {
+                continue;
+            };
+            if sb {
+                side.extend(std::iter::repeat_n(card.to_string(), n as usize));
+            } else {
+                cards.push(Filler {
+                    card: card.into(),
+                    count: n,
+                });
+            }
+        }
+        Ok((cards, side))
     }
 }
 
@@ -217,6 +303,8 @@ enum Value {
     Str(String),
     List(Vec<Value>),
     Player(Seat),
+    /// Something of the game, true or not at the time it's asserted (`playerA.hasLost()`).
+    Now(Box<Check>),
     /// `Zone.HAND`
     Const(String, String),
     /// `new C(args)`, `C.getInstance()`.
@@ -240,10 +328,20 @@ struct Interp<'a> {
     /// Calls, each with its blocks' variables.
     frames: Vec<Vec<HashMap<String, Value>>>,
     ops: Vec<Op>,
+    /// The players' names, in turn order.
+    seats: Vec<String>,
+    /// The players as they were created, each with their deck's file if it isn't the default.
+    created: Vec<(String, Option<String>)>,
     strict: bool,
     shuffle: bool,
     stop: (u32, Step),
     fuel: u32,
+}
+
+/// The game a test sets up, but for its players' decks.
+struct Setup {
+    table: Table,
+    life: i32,
 }
 
 type R<T> = Result<T, String>;
@@ -252,6 +350,47 @@ impl Interp<'_> {
     // ------------------------------------------------------------------
     // Java
     // ------------------------------------------------------------------
+
+    /// `new FreeForAll(MultiplayerAttackOption.LEFT, RangeOfInfluence.ONE, mulligan, 20, 7)`,
+    /// with the players created. The turns go from the first player to the last one created,
+    /// and on to the second.
+    fn table(&mut self, game: &Value) -> R<Setup> {
+        let V::Obj(class, args) = game else {
+            return Err("a game set up in another way".into());
+        };
+        let commander = match class.as_str() {
+            "TwoPlayerDuel" | "FreeForAll" => false,
+            "CommanderDuel" | "CommanderFreeForAll" => true,
+            c => return Err(format!("a game of {c}")),
+        };
+        let [V::Const(_, attack), V::Const(_, range), _, .., V::Int(life), V::Int(_)] =
+            args.as_slice()
+        else {
+            return Err(format!("a {class} with other arguments"));
+        };
+        self.seats = self.created.iter().map(|x| x.0.clone()).collect();
+        if self.seats.len() < 2 {
+            return Err("a game set up in another way".into());
+        }
+        self.seats[1..].reverse();
+        Ok(Setup {
+            table: Table {
+                commander,
+                attack: match attack.as_str() {
+                    "LEFT" => Attack::Left,
+                    "MULTIPLE" => Attack::Any,
+                    a => return Err(format!("the attack option {a}")),
+                },
+                range: match range.as_str() {
+                    "ALL" => None,
+                    "ONE" => Some(1),
+                    "TWO" => Some(2),
+                    r => return Err(format!("the range of influence {r}")),
+                },
+            },
+            life: *life as i32,
+        })
+    }
 
     fn body(&mut self, m: &Method, args: Vec<Value>) -> R<Value> {
         if self.frames.len() > 60 {
@@ -429,8 +568,13 @@ impl Interp<'_> {
             }
         }
         match n {
-            "playerA" => return Ok(V::Player(0)),
-            "playerB" => return Ok(V::Player(1)),
+            "playerA" | "playerB" | "playerC" | "playerD" => {
+                let is = |x: &String| x[1..] == n[1..];
+                return match self.seats.iter().position(is) {
+                    Some(i) => Ok(V::Player(i as Seat)),
+                    None => Ok(V::Null),
+                };
+            }
             "this" => return Ok(V::Const("this".into(), String::new())),
             "NO_TARGET" => return Ok(V::Str("NO_TARGET".into())),
             _ => {}
@@ -468,6 +612,10 @@ impl Interp<'_> {
 
     fn assign(&mut self, target: &Expr, v: Value) -> R<()> {
         match target {
+            // `playerA = createPlayer(...)`
+            Expr::Name(n) if matches!(n.as_str(), "playerA" | "playerB" | "playerC" | "playerD") => {
+                Ok(())
+            }
             Expr::Name(n) => {
                 for s in self.scopes().iter_mut().rev() {
                     if let Some(x) = s.get_mut(n) {
@@ -475,11 +623,8 @@ impl Interp<'_> {
                         return Ok(());
                     }
                 }
-                if self
-                    .chain
-                    .iter()
-                    .any(|c| c.fields.iter().any(|f| f.name == *n))
-                {
+                let own = |c: &Rc<Class>| c.fields.iter().any(|f| f.name == *n);
+                if n.starts_with("deckName") || self.chain.iter().any(own) {
                     self.fields.insert(n.clone(), v);
                     return Ok(());
                 }
@@ -541,6 +686,7 @@ impl Interp<'_> {
                 ("-", V::Int(n)) => V::Int(-n),
                 ("+", V::Int(n)) => V::Int(n),
                 ("!", V::Bool(b)) => V::Bool(!b),
+                ("!", V::Now(c)) => V::Now(Box::new(negated(*c))),
                 ("++", V::Int(n)) => {
                     self.assign(x, V::Int(n + 1))?;
                     V::Int(n + 1)
@@ -566,13 +712,13 @@ impl Interp<'_> {
                     _ => {}
                 }
                 let b = self.expr(b)?;
-                binary(op, a, b)?
+                binary(op, a, b, &self.seats)?
             }
             Expr::Assign(op, t, x) => {
                 let mut v = self.expr(x)?;
                 if *op != "=" {
                     let old = self.expr(t)?;
-                    v = binary(op.trim_end_matches('='), old, v)?;
+                    v = binary(op.trim_end_matches('='), old, v, &self.seats)?;
                 }
                 self.assign(t, v.clone())?;
                 v
@@ -682,6 +828,8 @@ impl Interp<'_> {
         };
         let args = self.exprs(args)?;
         match class {
+            // (The classes with AI help have another player; the game is the same.)
+            None if n == "createPlayer" => self.api(n, args),
             None => match self.method(n, &args, 0) {
                 Some(m) => self.body(&m, args),
                 None => self.api(n, args),
@@ -741,14 +889,14 @@ impl Interp<'_> {
             }
             ("Collections", "singletonList", _) => return Ok(V::List(args)),
             ("String", "valueOf", [v]) | ("Integer", "toString", [v]) => {
-                return Ok(V::Str(show(v)?))
+                return Ok(V::Str(show(v, &self.seats)?))
             }
             ("String", "join", [V::Str(sep), rest @ ..]) => {
                 let v: Vec<Value> = match rest {
                     [V::List(v)] => v.clone(),
                     v => v.to_vec(),
                 };
-                let v: R<Vec<String>> = v.iter().map(show).collect();
+                let v: R<Vec<String>> = v.iter().map(|x| show(x, &self.seats)).collect();
                 return Ok(V::Str(v?.join(sep)));
             }
             ("Math", "max", [V::Int(a), V::Int(b)]) => return Ok(V::Int(*a.max(b))),
@@ -781,7 +929,17 @@ impl Interp<'_> {
 
     fn value_call(&mut self, v: Value, n: &str, args: Vec<Value>) -> R<Value> {
         Ok(match (&v, n, args.as_slice()) {
-            (V::Player(p), "getName", []) => V::Str(SEATS[*p as usize].into()),
+            (V::Const(c, _), "getMulligan", _) if c == "MulliganType" => V::Unit,
+            (V::Player(p), "hasLost" | "hasWon" | "isInGame" | "hasLeft", []) => {
+                let (seat, is) = (*p, true);
+                V::Now(Box::new(match n {
+                    "hasLost" => Check::Lost { seat, is },
+                    "hasWon" => Check::Won { seat, is },
+                    "isInGame" => Check::InGame { seat, is },
+                    _ => Check::InGame { seat, is: false },
+                }))
+            }
+            (V::Player(p), "getName", []) => V::Str(self.seats[*p as usize].clone()),
             (V::Player(p), "addTarget" | "addChoice" | "addModeChoice", _) => {
                 let f = match n {
                     "addTarget" => "addTarget",
@@ -883,6 +1041,28 @@ impl Interp<'_> {
                 let (turn, step) = self.stop;
                 self.ops.push(Op::Run { turn, step });
             }
+            (
+                "setDecknamePlayerA" | "setDecknamePlayerB" | "setDecknamePlayerC"
+                | "setDecknamePlayerD",
+                [V::Str(d)],
+            ) => {
+                // (The decks are taken as the players are created.)
+                if !self.seats.is_empty() {
+                    return Err(format!("the test method {n}"));
+                }
+                let field = n.replace("setDecknamePlayer", "deckName");
+                self.fields.insert(field, V::Str(d.clone()));
+            }
+            // (Of a constructor.)
+            ("super", []) => {}
+            ("createPlayer", [_, V::Str(name), deck @ ..]) if self.seats.is_empty() => {
+                let deck = match deck {
+                    [] => None,
+                    [V::Str(d)] => Some(d.clone()),
+                    _ => return Err("createPlayer with other arguments".into()),
+                };
+                self.created.push((name.clone(), deck));
+            }
             ("setLife", [V::Player(p), V::Int(l)]) => self.ops.push(Op::Life {
                 seat: *p,
                 life: *l as i32,
@@ -970,7 +1150,7 @@ impl Interp<'_> {
             }
             ("addTarget", [V::Player(p), what, rest @ ..]) => {
                 let say = match what {
-                    V::Player(t) => Say::Pick(vec![SEATS[*t as usize].into()]),
+                    V::Player(t) => Say::Pick(vec![self.seats[*t as usize].clone()]),
                     V::Str(s) => target_answer(s)?,
                     _ => return Err("addTarget with other arguments".into()),
                 };
@@ -980,7 +1160,7 @@ impl Interp<'_> {
             }
             ("addTargetAmount", [V::Player(p), what, rest @ ..]) => {
                 let name = match what {
-                    V::Player(t) => SEATS[*t as usize].to_string(),
+                    V::Player(t) => self.seats[*t as usize].to_string(),
                     V::Str(s) if s == "[target_skip]" => {
                         return self.answer(*p, Queue::Target, Say::Stop)
                     }
@@ -1052,25 +1232,25 @@ impl Interp<'_> {
                         when = Some(When::ManaInPool(*m as u32));
                         vec![Target::Player(*t)]
                     }
-                    [V::Str(t)] => targets(t)?,
+                    [V::Str(t)] => targets(t, &self.seats)?,
                     [V::Str(t), V::Bool(w)] => {
                         wait = *w;
-                        targets(t)?
+                        targets(t, &self.seats)?
                     }
                     [V::Str(t), V::Str(s)] => {
                         when = Some(When::OnStack(s.clone()));
-                        targets(t)?
+                        targets(t, &self.seats)?
                     }
                     [V::Str(t), V::Str(s), V::Const(_, k)] => {
                         when = Some(clause(k, s)?);
-                        targets(t)?
+                        targets(t, &self.seats)?
                     }
                     [V::Str(t), a, V::Str(top)] => {
                         if matches!(a, V::Str(a) if !a.is_empty()) {
                             return Err("castSpell with two conditions".into());
                         }
                         when = Some(When::OnTopOfStack(top.clone()));
-                        targets(t)?
+                        targets(t, &self.seats)?
                     }
                     _ => return other(),
                 };
@@ -1110,28 +1290,28 @@ impl Interp<'_> {
                 let targets = match rest {
                     [] => vec![],
                     [V::Player(t)] => vec![Target::Player(*t)],
-                    [V::Str(t)] => targets(t)?,
+                    [V::Str(t)] => targets(t, &self.seats)?,
                     [V::Str(t), V::Str(s)] => {
                         if !s.is_empty() {
                             when = Some(When::OnStack(s.clone()));
                         }
-                        targets(t)?
+                        targets(t, &self.seats)?
                     }
                     [V::Str(t), V::Str(s), V::Const(_, k)] => {
                         when = Some(clause(k, s)?);
-                        targets(t)?
+                        targets(t, &self.seats)?
                     }
                     [V::Null, V::Str(s), V::Const(_, k)] => {
                         when = Some(clause(k, s)?);
                         vec![]
                     }
                     [V::List(v)] => {
-                        let v: R<Vec<String>> = v.iter().map(show).collect();
-                        targets(&v?.join("^"))?
+                        let v: R<Vec<String>> = v.iter().map(|x| show(x, &self.seats)).collect();
+                        targets(&v?.join("^"), &self.seats)?
                     }
                     v if v.len() > 2 && v.iter().all(|x| matches!(x, V::Str(_))) => {
-                        let v: R<Vec<String>> = v.iter().map(show).collect();
-                        targets(&v?.join("^"))?
+                        let v: R<Vec<String>> = v.iter().map(|x| show(x, &self.seats)).collect();
+                        targets(&v?.join("^"), &self.seats)?
                     }
                     _ => return other(),
                 };
@@ -1148,7 +1328,7 @@ impl Interp<'_> {
             ("waitStackResolved", _) => {
                 let (who, rest) = match rest {
                     [V::Player(p), rest @ ..] => (vec![*p], rest),
-                    rest => ((0..SEATS.len() as u8).collect(), rest),
+                    rest => ((0..self.seats.len() as u8).collect(), rest),
                 };
                 let (one, n) = match rest {
                     [] => (false, 1),
@@ -1235,7 +1415,7 @@ impl Interp<'_> {
                 };
                 let mut v = Vec::new();
                 for x in names {
-                    let x = show(x)?;
+                    let x = show(x, &self.seats)?;
                     if !x.is_empty() {
                         v.push(object(&x)?);
                     }
@@ -1393,6 +1573,8 @@ impl Interp<'_> {
                 [_, V::Int(0)],
             )
             | ("assertActionsMustBeEmpty", [_]) => return Ok(V::Unit),
+            ("assertTrue", [.., V::Now(c)]) => (**c).clone(),
+            ("assertFalse", [.., V::Now(c)]) => negated((**c).clone()),
             // Of values the test knows itself.
             ("assertTrue" | "assertFalse", [.., V::Bool(b)]) => {
                 return if *b == (n == "assertTrue") {
@@ -1402,7 +1584,7 @@ impl Interp<'_> {
                 }
             }
             ("assertEquals", [.., a, b]) => {
-                return match (show(a), show(b)) {
+                return match (show(a, &self.seats), show(b, &self.seats)) {
                     (Ok(a), Ok(b)) if a == b => Ok(V::Unit),
                     _ => Err("assertEquals of its own values".into()),
                 }
@@ -1410,13 +1592,17 @@ impl Interp<'_> {
             ("assertTurn", [V::Int(t)]) => Check::Turn(u(t)),
             ("assertResult", [V::Player(p), V::Const(_, r)]) => match r.as_str() {
                 "WON" => Check::Won { seat: *p, is: true },
-                "LOST" => Check::Won {
+                // (With two players, the other one won.)
+                "LOST" if self.seats.len() == 2 => Check::Won {
                     seat: 1 - *p,
                     is: true,
                 },
+                "LOST" => return Err("assertResult among several players".into()),
                 _ => {
-                    self.check(Check::Won { seat: 0, is: false })?;
-                    Check::Won { seat: 1, is: false }
+                    for seat in 1..self.seats.len() as Seat {
+                        self.check(Check::Won { seat, is: false })?;
+                    }
+                    Check::Won { seat: 0, is: false }
                 }
             },
             ("assertLife", [V::Player(p), V::Int(l)]) => Check::Life(*p, *l as i32),
@@ -1640,6 +1826,16 @@ fn kind(v: &Value) -> String {
 }
 
 /// Whether an argument can be passed for a parameter of that type.
+/// The opposite of what [`Value::Now`] says.
+fn negated(c: Check) -> Check {
+    match c {
+        Check::Won { seat, is } => Check::Won { seat, is: !is },
+        Check::Lost { seat, is } => Check::Lost { seat, is: !is },
+        Check::InGame { seat, is } => Check::InGame { seat, is: !is },
+        c => c,
+    }
+}
+
 fn is_a(v: &Value, ty: &str) -> bool {
     match ty {
         "int" | "Integer" | "long" | "Long" => matches!(v, V::Int(_)),
@@ -1657,20 +1853,20 @@ fn is_a(v: &Value, ty: &str) -> bool {
     }
 }
 
-fn show(v: &Value) -> R<String> {
+fn show(v: &Value, seats: &[String]) -> R<String> {
     Ok(match v {
         V::Int(n) => n.to_string(),
         V::Bool(b) => b.to_string(),
         V::Str(s) => s.clone(),
-        V::Player(p) => SEATS[*p as usize].to_string(),
+        V::Player(p) => seats[*p as usize].to_string(),
         v => return Err(format!("the text of {}", kind(v))),
     })
 }
 
-fn binary(op: &str, a: Value, b: Value) -> R<Value> {
+fn binary(op: &str, a: Value, b: Value, seats: &[String]) -> R<Value> {
     Ok(match (op, &a, &b) {
         ("+", V::Int(x), V::Int(y)) => V::Int(x + y),
-        ("+", V::Str(_), _) | ("+", _, V::Str(_)) => V::Str(show(&a)? + &show(&b)?),
+        ("+", V::Str(_), _) | ("+", _, V::Str(_)) => V::Str(show(&a, seats)? + &show(&b, seats)?),
         ("-", V::Int(x), V::Int(y)) => V::Int(x - y),
         ("*", V::Int(x), V::Int(y)) => V::Int(x * y),
         ("/", V::Int(x), V::Int(y)) if *y != 0 => V::Int(x / y),
@@ -1760,7 +1956,7 @@ fn ability_text(a: &str) -> R<(Option<String>, String)> {
     })
 }
 
-fn targets(s: &str) -> R<Vec<Target>> {
+fn targets(s: &str, seats: &[String]) -> R<Vec<Target>> {
     if s == "NO_TARGET" || s.is_empty() {
         return Ok(vec![]);
     }
@@ -1776,7 +1972,7 @@ fn targets(s: &str) -> R<Vec<Target>> {
             match out.pop() {
                 Some(Target::Name(x)) => out.push(Target::Amount(x, n)),
                 Some(Target::Player(p)) => {
-                    out.push(Target::Amount(SEATS[p as usize].to_string(), n))
+                    out.push(Target::Amount(seats[p as usize].to_string(), n))
                 }
                 _ => return Err("an amount without a target".into()),
             }
@@ -1792,7 +1988,7 @@ fn targets(s: &str) -> R<Vec<Target>> {
             }
         }
         let p = t.strip_prefix("targetPlayer=").unwrap_or(t);
-        match SEATS.iter().position(|n| *n == p) {
+        match seats.iter().position(|n| *n == p) {
             Some(i) => out.push(Target::Player(i as Seat)),
             None => out.push(Target::Name(object(t)?)),
         }
@@ -2020,15 +2216,16 @@ mod tests {
 
     #[test]
     fn targets_of_commands() {
+        let two = ["PlayerA".to_string(), "PlayerB".to_string()];
         assert_eq!(
-            targets("mode=2Some Bear^PlayerB^X=3").unwrap(),
+            targets("mode=2Some Bear^PlayerB^X=3", &two).unwrap(),
             vec![
                 Target::Mode(2),
                 Target::Name("Some Bear".into()),
                 Target::Amount("PlayerB".into(), 3),
             ]
         );
-        assert_eq!(targets("NO_TARGET").unwrap(), vec![]);
+        assert_eq!(targets("NO_TARGET", &two).unwrap(), vec![]);
         assert_eq!(choice("X=4").unwrap(), Say::Number(4));
     }
 

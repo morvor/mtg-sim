@@ -2,14 +2,14 @@
 
 use super::ask::{has_name, is_named, seat, Declared, Queued, Script, ScriptedPlayer};
 use super::{
-    text, Act, Among, Check, Name, Op, Placement, Queue, Say, Scenario, Seat, Step, Target, When,
+    text, Act, Among, Attack, Check, Name, Op, Placement, Queue, Say, Scenario, Seat, Step, Target, When,
     Where,
 };
 use crate::game_guard::Progress;
 use mtg_engine::ability::{AbilityDef, AbilityKind};
 use mtg_engine::card::{CardDb, CardDef, Layout};
 use mtg_engine::decision::{Action, Agent, SpecialAction};
-use mtg_engine::game::{Game, GameConfig, GameResult};
+use mtg_engine::game::{AttackSide, Game, GameConfig, GameResult, Variant};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, FaceState, ObjKind, Zone};
@@ -82,8 +82,19 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
     let decks = s
         .seats
         .iter()
-        .map(|_| vec![filler.clone(); s.library.count as usize])
-        .collect();
+        .map(|x| {
+            if x.library.is_empty() {
+                return Ok(vec![filler.clone(); s.library.count as usize]);
+            }
+            let mut deck = Vec::new();
+            for c in &x.library {
+                // (Cards of a deck that no scenario asks for by name: any will do.)
+                let def = find_card(&c.card).map_or_else(|_| filler.clone(), |(d, _)| d);
+                deck.extend(std::iter::repeat_n(def, c.count as usize));
+            }
+            Ok(deck)
+        })
+        .collect::<Result<_, String>>()?;
     let config = GameConfig {
         starting_life: s.seats.first().map_or(20, |x| x.life),
         starting_hand_size: 0,
@@ -92,6 +103,14 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
         max_turns: 1000,
         max_actions: 1_000_000,
         seed: 1,
+        variant: match s.table.commander {
+            true => Variant::Commander,
+            false => Variant::Standard,
+        },
+        range_of_influence: s.table.range,
+        attack_multiple_players: s.table.attack == Attack::Any,
+        attack_side: (s.table.attack == Attack::Left && s.seats.len() > 2)
+            .then_some(AttackSide::Left),
         ..GameConfig::default()
     };
     let mut g = Game::new(config, decks, agents);
@@ -357,7 +376,14 @@ impl Runner {
             self.g.recompute();
             id
         } else {
-            mtg_engine::testing::place_card(&mut self.g, owner, def, zone)
+            let name = def.name.clone();
+            let id = mtg_engine::testing::place_card(&mut self.g, owner, def, zone);
+            if zone == Zone::Command {
+                self.g.objects[id.0 as usize].is_commander = true;
+                self.g.players[owner.idx()].commander_names.push(name);
+                self.g.dirty = true;
+            }
+            id
         };
         if let Some(l) = &p.label {
             self.script().labels.insert(l.clone(), id);

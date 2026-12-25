@@ -1974,7 +1974,12 @@ impl Game {
     /// The objects of [`Game::info_sel`] without what the effect moved to a hidden zone
     /// taken as it last existed: to count them ("for each card returned this way").
     fn info_sel_now(&self, sel: &Sel, ctx: &Ctx) -> Vec<Entity> {
-        let found = self.eval_sel(sel, ctx);
+        let mut found = self.eval_sel(sel, ctx);
+        if let Sel::All(f) = sel {
+            // CR 800.4i: what a player who has left the game had.
+            let had = crate::multiplayer::departed::objects(self, f, ctx);
+            found.extend(had.into_iter().map(Entity::Object));
+        }
         if found.is_empty() && matches!(sel, Sel::TriggerObject) {
             let Some(e) = ctx.event.as_ref() else {
                 return found;
@@ -2029,7 +2034,9 @@ impl Game {
             Value::Const(n) => *n as i64,
             Value::X => ctx.x as i64,
             Value::Count(f) => crate::relational::count(self, f, ctx).unwrap_or_else(|| {
-                (self.objects_matching(f, ctx).len() + self.left_attachments_matching(f, ctx).len())
+                (self.objects_matching(f, ctx).len()
+                    + self.left_attachments_matching(f, ctx).len()
+                    + crate::multiplayer::departed::objects(self, f, ctx).len())
                     as i64
             }),
             Value::CountSel(s) => {
@@ -2102,6 +2109,9 @@ impl Game {
                     - being_cast_from(self, ctx, Zone::Graveyard(p))
             }),
             Value::CardsInGraveyard(r, f) => self.eval_player(r, ctx).map_or(0, |p| {
+                if let Some(cards) = crate::multiplayer::departed::graveyard(self, p) {
+                    return cards.filter(|o| self.matches(*o, f, ctx)).count() as i64;
+                }
                 self.player(p)
                     .graveyard
                     .iter()
@@ -2419,7 +2429,10 @@ impl Game {
                 }
                 cmp.eval(self.eval_value(a, ctx), self.eval_value(b, ctx))
             }
-            Condition::Exists(f) => !self.objects_matching(f, ctx).is_empty(),
+            Condition::Exists(f) => {
+                !self.objects_matching(f, ctx).is_empty()
+                    || !crate::multiplayer::departed::objects(self, f, ctx).is_empty()
+            }
             Condition::SelNonEmpty(s) => !self.eval_sel(s, ctx).is_empty(),
             Condition::SelMatches(s, f) => {
                 let mut objs = self.eval_sel_objects(s, ctx);

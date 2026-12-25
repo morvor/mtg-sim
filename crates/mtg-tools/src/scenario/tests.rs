@@ -27,6 +27,7 @@ fn played(strict: bool, cards: &[(Seat, Where, &str, u32)], ops: Vec<Op>) -> Out
     let seat = |name: &str| SeatSetup {
         name: name.into(),
         life: 20,
+        library: vec![],
     };
     let s = Scenario {
         name: "test".into(),
@@ -37,6 +38,7 @@ fn played(strict: bool, cards: &[(Seat, Where, &str, u32)], ops: Vec<Op>) -> Out
         },
         shuffle: false,
         strict,
+        table: Table::default(),
         ops: all,
     };
     play(&s, Default::default()).expect("a scenario that can be set up")

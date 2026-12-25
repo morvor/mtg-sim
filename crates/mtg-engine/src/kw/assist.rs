@@ -6,8 +6,8 @@
 //!
 //! By default a teammate is chosen (if one could pay) and pays as much as they can; an
 //! opponent pays nothing unless their agent says otherwise. For the check whether a spell
-//! could be cast, only teammates' mana is counted. The mana the other player pays is
-//! recorded as mana spent to cast the spell, with the caster's.
+//! could be cast, the mana of any other player is counted. The mana the other player pays
+//! is recorded as mana spent to cast the spell, with the caster's.
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
@@ -144,9 +144,13 @@ impl KeywordRules for Assist {
         _method: &crate::object::CastMethod,
         cost: &mut Cost,
     ) {
+        // CR 702.132a: any other player may help, an opponent too. Whether they would isn't
+        // known until they're asked; if they don't, the casting is reversed (CR 734.1;
+        // register `castability-is-optimistic`).
         let help = g
-            .teammates(p)
+            .player_ids()
             .into_iter()
+            .filter(|q| *q != p && g.player(*q).in_game())
             .map(|q| g.max_mana_available(q))
             .max()
             .unwrap_or(0);

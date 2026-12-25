@@ -169,6 +169,7 @@ pub fn begin(g: &mut Game) -> Subgame {
         if !in_game[i] {
             sub.players[i].left_game = true;
             sub.players[i].has_lost = p.has_lost;
+            sub.end.never_played.insert(p.id);
         }
     }
     for (p, name) in commanders {
