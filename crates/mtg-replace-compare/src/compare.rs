@@ -1670,10 +1670,17 @@ fn replay(input: &mut r::Input, pool: &[Pick], instances: &Instances) -> r::Outc
 /// How the finding of a difference between the choices among effects (CR 616.1) begins.
 const CHOICES: &str = "choices among effects";
 
-/// Whether several damage events would happen at the same time.
+/// Whether several damage events would happen at the same time, or could: an effect on "the next N
+/// damage" (Harm's Way) may have a part of one's damage dealt to something else.
 fn deals_several_damage(input: &r::Input) -> bool {
     let damage = |e: &&Event| matches!(e, Event::Damage { .. });
-    (input.steps.iter()).any(|step| step.iter().filter(damage).count() > 1)
+    let divides = |e: &r::Effect| matches!(e.action, r::Action::RedirectNext { .. });
+    let enough = if input.effects.iter().any(divides) {
+        1
+    } else {
+        2
+    };
+    (input.steps.iter()).any(|step| step.iter().filter(damage).count() >= enough)
 }
 
 /// Runs the reference on `input` with every way its players can choose, or as many as [`TRIES`],
