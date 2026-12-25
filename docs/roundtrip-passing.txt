@@ -532,6 +532,7 @@ Alesha's Vanguard
 Alesha, Who Laughs at Fate
 Alesha, Who Smiles at Death
 Alex Wilder, Runaway
+Alexander, Ship's Fool
 Alexi's Cloak
 Alexi, Zephyr Mage
 Alexios, Deimos of Kosmos
@@ -3040,6 +3041,7 @@ Brawler's Plate
 Brawn
 Brawn, Amadeus Cho
 Brazen Blademaster
+Brazen Bluff
 Brazen Borrower // Petty Theft
 Brazen Buccaneers
 Brazen Collector
@@ -3687,6 +3689,7 @@ Case of the Burning Masks
 Case of the Crimson Pulse
 Case of the Filched Falcon
 Case of the Gorgon's Kiss
+Case of the Lost Witness
 Case of the Pilfered Proof
 Case of the Ransacked Lab
 Case of the Shifting Visage
@@ -4453,6 +4456,7 @@ Clown Extruder
 Clutch of Currents
 Clutch of Undeath
 Clutch of the Undercity
+Cmdr. Troi, Outgoing Empath
 Co-Option Adjutant
 Coal Golem
 Coal Stoker
@@ -5431,6 +5435,7 @@ D'Ghor Bloodletter
 D'Vana Tendi, Optimistic Ensign
 D-7 Battle Cruiser
 DOT-7 Repair Squad
+Dack Fayden, Helping Hand
 Dack's Duplicate
 Daemogoth Titan
 Daemogoth Woe-Eater
@@ -5489,6 +5494,7 @@ Dancing Sword
 Dancing from Dark to Dawn
 Dandân
 Dangerous Wager
+Daniels, Temporal Agent
 Danitha Capashen, Paragon
 Danitha, Benalia's Hope
 Danitha, New Benalia's Light
@@ -12830,6 +12836,7 @@ It That Heralds the End
 It of the Horrid Swarm
 It'll Quench Ya!
 It's Clobberin' Time!
+Itazura, Lingering Wick
 Item Shopkeep
 Ith, High Arcanist
 Ithilien Kingfisher
@@ -13045,6 +13052,7 @@ Jhoira's Familiar
 Jhoira's Toolbox
 Jhoira, Ageless Innovator
 Jhoira, Weatherlight Captain
+Jhoira, Weatherlight Corsair
 Jhovall Queen
 Jhovall Rider
 Jiang Yanggu
@@ -13950,6 +13958,7 @@ Kurkesh, Onakke Ancient
 Kurn, Son of Mogh
 Kuro's Taken
 Kuro, Pitlord
+Kuroki, Thief of Talents
 Kusari-Gama
 Kutzil's Flanker
 Kutzil, Malamet Exemplar
@@ -16110,6 +16119,7 @@ Mogis's Favor
 Mogis's Marauder
 Mogis's Warhound
 Mogis, God of Slaughter
+Mohiam, Imperial Truthsayer
 Moira Brown, Guide Author
 Moira and Teshar
 Moku, Meandering Drummer
@@ -17048,6 +17058,7 @@ Nissa, Worldwaker
 Nita, Forum Conciliator
 Niv-Mizzet Reborn
 Niv-Mizzet, Dracogenius
+Niv-Mizzet, Ghost Counsel
 Niv-Mizzet, Parun
 Niv-Mizzet, Visionary
 Niv-Mizzet, the Firemind
@@ -19164,6 +19175,7 @@ Pyrrhic Strike
 Python
 Pyxis of Pandemonium
 Q Continuum
+Q, Stacking the Deck
 Q, Your Illustrious Host
 Qal Sisma Behemoth
 Qala, Ajani's Pridemate
@@ -22040,6 +22052,7 @@ Shady Informant
 Shady Traveler // Stalking Predator
 Shagrat, Loot Bearer
 Shahrazad
+Shai-Hulud
 Shaile, Dean of Radiance // Embrose, Dean of Shadow
 Shake the Foundations
 Shakedown Heavy
@@ -23913,6 +23926,7 @@ Starfield Mystic
 Starfield Shepherd
 Starfield Vocalist
 Starfighter Pilot
+Starfleet Communicator
 Starfleet Crew
 Starfleet Security
 Starfleet Spanner Jockey
@@ -25558,6 +25572,7 @@ The Great Mound
 The Grey Havens
 The Grim Captain's Locker
 The Haunt of Hightower
+The Holodeck
 The Horus Heresy
 The Howling Abomination
 The Howling Commandos
@@ -25695,6 +25710,7 @@ The Underworld Cookbook
 The Unicomplex
 The Unspeakable
 The Ur-Dragon
+The Ur-Sphinx
 The Valeyard
 The Vision
 The Vision and Scarlet Witch
@@ -27075,6 +27091,7 @@ Unholy Indenture
 Unholy Officiant
 Unholy Strength
 Unidentified Hovership
+Unification
 Unified Front
 Unified Strike
 Unifying Theory
@@ -28034,6 +28051,7 @@ Vrondiss, Rage of Ancients
 Vryn Wingmare
 Vug Lizard
 Vulcan
+Vulcan Mind-Meld
 Vulpikeet
 Vulpine Goliath
 Vulpine Harvester

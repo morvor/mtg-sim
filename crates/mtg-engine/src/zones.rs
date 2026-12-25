@@ -17,7 +17,7 @@
 
 use crate::ability::*;
 use crate::eval::Ctx;
-use crate::events::{Event, LookbackSnapshot};
+use crate::events::{Event, LookbackSnapshot, MoveCause};
 use crate::game::{ContinuousEffect, Game, PlayerEffect, ReplacementInstance, RuleEffect};
 use crate::object::*;
 use crate::replacement::{MoveEv, ReplEvent, ReplKey};
@@ -738,6 +738,23 @@ pub fn move_forbidden(g: &Game, mv: &MoveEv) -> bool {
     }
     // CR 903.11: bringing cards into a Commander game from outside it.
     crate::ante::move_forbidden(g, mv) || crate::commander_rules::outside_game_move_forbidden(g, mv)
+}
+
+/// Whether the rules keep `card`, outside the game, from being brought into it by an effect
+/// that lets a player play it, as they'd keep it from being moved: only rules, special
+/// actions, and effects that specifically say so bring cards into a Commander game
+/// (CR 903.11), not "You may play a card you own from outside the game" (Wish).
+pub fn kept_outside(g: &Game, card: ObjectId) -> bool {
+    matches!(g.obj(card).zone, Zone::Outside(_))
+        && g.move_forbidden(&MoveEv {
+            obj: card,
+            to: Zone::Stack,
+            pos: LibraryPosition::Top,
+            cause: MoveCause::Effect,
+            by: None,
+            etb: Default::default(),
+            source: Some(card),
+        })
 }
 
 /// CR 401.4, 404.3: cards put into the same library position, or into the same

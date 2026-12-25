@@ -608,7 +608,7 @@ impl Renderer<'_> {
                 let (a, w) = self.amount(amount);
                 let w = w.unwrap_or_default();
                 Some((
-                    format!("{{alt:choose an opponent at random. {src} deals {a} damage to that player|{src} deals {a} damage to an opponent chosen at random}}{w}"),
+                    format!("{{alt:choose an opponent at random. {src} deals {a} damage to that player|{src} deals {a} damage to an opponent chosen at random|{src} deals {a} damage to a random opponent}}{w}"),
                     2,
                 ))
             }

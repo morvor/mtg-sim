@@ -117,7 +117,11 @@ fn players_share_of_moved(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         let Some((f, _, tail)) = crate::oracle::phrases::parse_object_phrase(noun) else {
             return false;
         };
-        if !tail.trim().is_empty() {
+        // Cards searched for once for each, which a later sentence moves, are found in one
+        // search (CR 701.23h; see `libraries_7::search_for_each_controller`).
+        if !tail.trim().is_empty()
+            || clause.starts_with("search your library ") && !clause.contains("shuffle")
+        {
             return false;
         }
         let Some(e) = parse_clause(clause, b) else {
