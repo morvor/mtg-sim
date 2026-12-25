@@ -233,7 +233,7 @@ fn leoris_two_planeswalker_types() {
 
 #[test]
 fn twins_of_discords_odd_and_even() {
-    cr!("608.2h", "707.10b");
+    cr!("608.2h", "611.2c", "707.10b");
     interp!("lasting-effect-keeps-the-choice-it-began-with");
     supported("Twins of Discord");
     // "Choose odd or even. Creatures with mana value of that quality can't block this turn."
@@ -248,8 +248,10 @@ fn twins_of_discords_odd_and_even() {
         [Answer::Index(0), Answer::Index(1)],
     );
     t.resolve_all();
+    // One that enters after the effects began (CR 611.2c).
+    let late = t.battlefield(P1, "Grizzly Bears");
     t.g.recompute();
-    assert!([odd, even].iter().all(|c| !t.g.can_block_at_all(*c)));
+    assert!([odd, even, late].iter().all(|c| !t.g.can_block_at_all(*c)));
 }
 
 #[test]
