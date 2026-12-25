@@ -9,7 +9,8 @@
 //! reference (`mtg-tools layers-diff`); this also covers the states that comparison can't
 //! translate.
 
-use crate::ability::without_ability_uids;
+use crate::ability::{without_ability_uids, Ability};
+use crate::acquired_links::ACQUIRED_LINK_BASE;
 use crate::game::Game;
 use crate::types::ObjectId;
 use rand::seq::SliceRandom;
@@ -31,8 +32,31 @@ fn characteristics(g: &Game) -> Vec<(ObjectId, String)> {
         .into_iter()
         .map(|id| {
             let o = g.obj(id);
-            let text = without_ability_uids(|| format!("{:?} {:?}", o.controller, o.chars));
-            (id, text)
+            // An object's abilities have no order. Those an effect lets it have ("has all
+            // activated abilities of all lands") are listed, and their links numbered, as
+            // the engine finds what has them.
+            let mut chars = o.chars.clone();
+            let abilities = std::mem::take(&mut chars.abilities);
+            without_ability_uids(|| {
+                let gained = |a: &Ability| a.link >= ACQUIRED_LINK_BASE;
+                let one = |a: &Ability| {
+                    let text = format!("{a:?}");
+                    match gained(a) {
+                        true => text.replace(&format!("link: {}", a.link), "link: gained"),
+                        false => text,
+                    }
+                };
+                // Each with those a gained link links it to.
+                let linked = |a: &Ability| {
+                    let same = |b: &&Ability| gained(a) && b.link == a.link;
+                    let mut v: Vec<String> = abilities.iter().filter(same).map(one).collect();
+                    v.sort();
+                    format!("{} {v:?}", one(a))
+                };
+                let mut abilities: Vec<String> = abilities.iter().map(linked).collect();
+                abilities.sort();
+                (id, format!("{:?} {chars:?} {abilities:?}", o.controller))
+            })
         })
         .collect()
 }

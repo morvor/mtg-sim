@@ -770,6 +770,24 @@ fn simple_targets_exist(g: &Game, p: PlayerId, text: &str) -> Option<bool> {
         ".", ",", ":", "'s", " gets", " gains", " loses", " until", " to its", " deals", " for",
         " can't", " doesn't", " becomes",
     ];
+    // The first of a list of kinds ("target artifact, enchantment, or legendary card from your
+    // graveyard").
+    const KINDS: [&str; 10] = [
+        "artifact",
+        "battle",
+        "creature",
+        "enchantment",
+        "instant",
+        "land",
+        "or ",
+        "nonland",
+        "planeswalker",
+        "sorcery",
+    ];
+    let list = |after: &str| {
+        let next = after.strip_prefix(", ");
+        next.is_some_and(|n| KINDS.iter().any(|k| n.starts_with(k)))
+    };
     let mut seen = 0;
     let mut exists = None;
     let mut rest = text;
@@ -789,7 +807,7 @@ fn simple_targets_exist(g: &Game, p: PlayerId, text: &str) -> Option<bool> {
         let what = PHRASES.iter().find(|w| {
             after
                 .strip_prefix(**w)
-                .is_some_and(|n| NEXT.iter().any(|x| n.starts_with(x)))
+                .is_some_and(|n| NEXT.iter().any(|x| n.starts_with(x)) && !list(n))
         })?;
         exists = simple_target_exists(g, p, what);
         exists?;
@@ -1069,7 +1087,9 @@ fn optimism(g: &Game, p: PlayerId, c: &Candidate) -> Option<&'static str> {
 pub fn check(g: &Game, p: PlayerId, sum: &mut Summary) -> Vec<Finding> {
     let mut found = Vec::new();
     sum.decisions += 1;
-    let real = sandbox(g, |_| Box::new(PassiveAgent));
+    let mut real = sandbox(g, |_| Box::new(PassiveAgent));
+    // (What's tried isn't part of the game watched.)
+    real.observer = None;
     let mut rich = real.clone();
     enrich(&mut rich, p);
     let listed_in = |g: &Game| {
