@@ -816,6 +816,10 @@ pub struct Destination {
     /// resolving spell or ability that applies as it enters (CR 611.2e).
     #[serde(default)]
     pub with_mods: Vec<Modification>,
+    /// "If it's a creature, it's ...": `with_mods` only for a permanent that matches this as
+    /// it enters (Lim-Dûl the Necromancer).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub with_mods_if: Option<Filter>,
     /// Battlefield: "put onto the battlefield attached to [object or player]" (CR 301.5e,
     /// 303.4f–i).
     #[serde(default)]
@@ -853,6 +857,7 @@ impl Destination {
             with_counters: vec![],
             noted_counters: false,
             with_mods: vec![],
+            with_mods_if: None,
             attached_to: None,
             position_choice: vec![],
             arranged_by: None,

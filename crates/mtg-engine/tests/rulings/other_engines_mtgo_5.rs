@@ -495,15 +495,16 @@ fn a_creature_with_negative_power_can_be_tapped_for_harmonize() {
 fn taskmaster_can_use_the_power_up_ability_of_each_creature_he_copies() {
     cr!("702.193a", "602.5c", "707.2");
     // A power-up ability can be activated only once, by the object that has it. An ability
-    // acquired from another object isn't the same ability.
+    // acquired from another object isn't the same ability, nor is that of the same creature
+    // copied again (the rulings on Volrath, the Shapestealer, 2019-08-23, and Lazav, the
+    // Multifarious, 2018-10-05, say so of "only once each turn").
     let mut t = game_of(2);
     let task = t.battlefield(P0, "Taskmaster, Mercenary Mimic");
     let brawler = t.battlefield(P1, "Brave Brawler");
     let legionnaire = t.battlefield(P1, "Unliving Legionnaire");
     t.lands(P0, "Plains", 9);
     t.lands(P0, "Swamp", 9);
-    // The same creature copied again gives a new instance (Volrath, the Shapestealer's ruling).
-    for creature in [brawler, brawler, legionnaire] {
+    for creature in [brawler, brawler, legionnaire, brawler] {
         t.advance_to(P1, Step::PrecombatMain);
         t.answer_targets(P0, &[ob(creature)]);
         t.advance_to(P0, Step::PrecombatMain);

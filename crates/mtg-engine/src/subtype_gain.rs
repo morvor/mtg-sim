@@ -38,6 +38,7 @@
 //! `layers.rs`, `drop_ungainable_subtypes`.)
 
 use crate::ability::*;
+use crate::eval::Ctx;
 use crate::game::{Affected, ContinuousEffect, Game};
 use crate::object::Characteristics;
 use crate::types::*;
@@ -84,10 +85,43 @@ fn gainable_mods(mods: &[Modification], c: &Characteristics) -> Option<Vec<Modif
 /// [`lock_ungainable_parts`] for the effects that say what permanents are as they enter (CR
 /// 611.2e), once everything that enters at the same time has.
 pub(crate) fn lock_as_entered(g: &mut Game) {
-    let ids = std::mem::take(&mut g.zones.entered_as);
-    if !ids.is_empty() {
-        lock_ungainable_parts(g, |e| ids.contains(&e.id));
+    let entered = std::mem::take(&mut g.zones.entered_as);
+    if entered.is_empty() {
+        return;
     }
+    drop_unless(g, &entered);
+    lock_ungainable_parts(g, |e| entered.iter().any(|(id, _)| *id == e.id));
+}
+
+/// "If it's a creature, it's a Zombie in addition to its other creature types." (Lim-Dûl the
+/// Necromancer): such an effect isn't created for a permanent that isn't one as it enters. The
+/// permanent is looked at without it ("If it's a noncreature artifact, it's a 3/3 ... creature").
+fn drop_unless(g: &mut Game, entered: &[(u32, Option<Filter>)]) {
+    let mut said: Vec<(u32, Vec<Modification>, &Filter)> = Vec::new();
+    for e in &mut g.effects {
+        if let Some((_, Some(f))) = entered.iter().find(|(id, _)| *id == e.id) {
+            said.push((e.id, std::mem::take(&mut e.mods), f));
+        }
+    }
+    if said.is_empty() {
+        return;
+    }
+    g.dirty = true;
+    g.recompute();
+    for (id, mods, f) in said {
+        let Some(i) = g.effects.iter().position(|e| e.id == id) else {
+            continue;
+        };
+        let e = &g.effects[i];
+        let ctx = Ctx::new(e.source, e.controller);
+        let is = |o: &ObjectId| g.is_live(*o) && g.matches(*o, f, &ctx);
+        if matches!(&e.affected, Affected::Objects(v) if v.iter().any(is)) {
+            g.effects[i].mods = mods;
+        } else {
+            g.effects.remove(i);
+        }
+    }
+    g.dirty = true;
 }
 
 /// The objects of the continuous effects `new` picks (just created by a resolving spell or

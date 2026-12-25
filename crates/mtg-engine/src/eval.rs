@@ -1558,7 +1558,17 @@ impl Game {
             Sel::None => vec![],
             Sel::This => ctx.source.map(Entity::Object).into_iter().collect(),
             Sel::Target(slot) => ctx.targets.get(*slot as usize).cloned().unwrap_or_default(),
-            Sel::AllTargets => ctx.targets.iter().flatten().copied().collect(),
+            // One chosen for several instances of the word "target" (CR 115.3) is one of
+            // "the permanents this spell targets".
+            Sel::AllTargets => {
+                let mut all: Vec<Entity> = Vec::new();
+                for e in ctx.targets.iter().flatten() {
+                    if !all.contains(e) {
+                        all.push(*e);
+                    }
+                }
+                all
+            }
             // CR 731.3c: an effect that finds the new object a merged permanent became
             // finds all of them.
             // (A card revealed on top of its library again is still the one stored, CR 401.6.)

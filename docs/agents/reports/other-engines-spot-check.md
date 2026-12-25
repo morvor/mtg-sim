@@ -222,11 +222,12 @@ file itself and 745 in the two shards of its archive, for about a hundred causes
 - **For later:** the register grows, and new rows whose verdict isn't `harness` can be read the same way when gorge-compliance is next
   looked at. The rest of gorge's own faults were compared by card, not claim by claim.
 
-## Left as it is
+## Changed by others meanwhile
 
 - The test of No Witnesses in `other_engines_xmage_2.rs` was read as it was, by the reading the user has since switched (Dec 25, item 110,
   `controls-the-most-with-none`). Item `deep-review-dec25` changed the engine and turned the test round, while this audit was going on.
-- Point 17 of item `engine-fixes-dec24-2` reads 602.5c so that Taskmaster, Mercenary Mimic can't use the same creature's power-up ability twice. The
-  rulings of Volrath, the Shapestealer (2019-08-23), Lazav, the Multifarious (2018-10-05) and Likeness Looter (2023-09-01) say the opposite: a
-  permanent that becomes the same copy again has a new instance of the ability. The engine does that already, and
+- The row of Taskmaster, Mercenary Mimic said that the power-up ability of the same creature, copied again, stays used up, by a reading of
+  602.5c that item `engine-fixes-dec24-2` had been asked to research (its point 17). The rulings of Volrath, the Shapestealer (2019-08-23),
+  Lazav, the Multifarious (2018-10-05) and Likeness Looter (2023-09-01) say the opposite, as the engine does. That item came to the same answer
+  while this audit was going on. The row says so now, and
   `other_engines_mtgo_5.rs::taskmaster_can_use_the_power_up_ability_of_each_creature_he_copies` plays it.

@@ -948,7 +948,13 @@ impl Game {
                         }
                     }
                 }
-                if let Some((source, ctl, mods)) = m.etb.with_mods.clone() {
+                if let Some(EntersAs {
+                    source,
+                    controller: ctl,
+                    mods,
+                    only_if,
+                }) = m.etb.with_mods.clone()
+                {
                     // CR 611.2e, 613.7n. Characteristics listed for a permanent put onto
                     // the battlefield face down are its face-down characteristics: they
                     // stop applying as it's turned face up (CR 708.2a, 708.8).
@@ -975,7 +981,7 @@ impl Game {
                     // that enters with it is there: `subtype_gain::lock_as_entered`). An
                     // ability it can't have isn't added at all (CR 113.11: Valkyrie's Call's
                     // "It has flying" for a creature that can't have flying, `kw/cant_have.rs`).
-                    self.zones.entered_as.push(id);
+                    self.zones.entered_as.push((id, only_if));
                     crate::kw::cant_have::drop_ungrantable_keywords(self, first);
                 }
                 self.recompute();

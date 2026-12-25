@@ -331,6 +331,20 @@ fn a_game_past_the_turn_or_action_limit_is_a_draw() {
     );
     assert_eq!(t.g.run(), GameResult::Draw);
     assert!(t.g.actions_taken > 40);
+    // The limit on permanents a simulator can set (none by default).
+    for (max_permanents, turns) in [(Some(5), 1), (Some(6), 4), (None, 4)] {
+        let mut t = TestGame::with_config(
+            2,
+            GameConfig {
+                max_turns: 3,
+                max_permanents,
+                ..GameConfig::default()
+            },
+        );
+        t.lands(P0, "Forest", 6);
+        assert_eq!(t.g.run(), GameResult::Draw);
+        assert_eq!(t.g.turn.number, turns, "{max_permanents:?}");
+    }
 }
 
 #[test]
