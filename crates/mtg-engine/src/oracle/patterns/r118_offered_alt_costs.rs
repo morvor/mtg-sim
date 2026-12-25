@@ -116,7 +116,9 @@ fn spells_cast(s: &str, singular: bool, ctx: &CompileContext) -> Option<Filter> 
             parts.push(from_zone(ZoneKind::Exile));
             quals = r;
         } else if let Some(r) = quals.strip_prefix("from your hand") {
+            // Not one cast from another player's hand (Sen Triplets).
             parts.push(from_zone(ZoneKind::Hand));
+            parts.push(Filter::OwnedBy(PlayerRel::You));
             quals = r;
         } else if let Some(r) = quals.strip_prefix("that you don't own") {
             parts.push(Filter::not(Filter::OwnedBy(PlayerRel::You)));

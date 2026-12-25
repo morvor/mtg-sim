@@ -134,6 +134,9 @@ impl Renderer<'_> {
                         .filter(|c| !matches!(c, Condition::Not(x) if is_solved(x)))
                         .cloned()
                         .collect();
+                    if rest.len() == v.len() {
+                        return self.gap("to solve what is solved");
+                    }
                     if rest.len() == 1 {
                         Some(rest[0].clone())
                     } else {

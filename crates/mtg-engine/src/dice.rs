@@ -130,6 +130,9 @@ pub struct DiceState {
     /// Natural results the next die rolls will show, in order (a loaded die, for tests and
     /// replays of physical rolls). Values outside 1..=N are clamped into that range.
     pub loaded: VecDeque<u32>,
+    /// The same for the next rolls of one player each.
+    #[serde(default)]
+    pub loaded_for: BTreeMap<PlayerId, VecDeque<u32>>,
     /// What the next coin flips will show (true = heads).
     pub loaded_coins: VecDeque<bool>,
     /// Results stored on permanents (CR 706.8a): (kind of die, value) per object.
@@ -317,9 +320,10 @@ impl RolledDie {
 }
 
 /// A natural result of an N-sided die: equally likely outcomes 1..=N (CR 706.1a, 706.1b).
-fn natural(g: &mut Game, sides: u32) -> i64 {
+fn natural(g: &mut Game, p: PlayerId, sides: u32) -> i64 {
     let sides = sides.max(1);
-    match g.dice.loaded.pop_front() {
+    let own = g.dice.loaded_for.get_mut(&p).and_then(VecDeque::pop_front);
+    match own.or_else(|| g.dice.loaded.pop_front()) {
         Some(v) => v.clamp(1, sides) as i64,
         None => g.random_range(1, sides) as i64,
     }
@@ -458,7 +462,7 @@ pub fn roll_dice(
     let mut dice: Vec<RolledDie> = (0..n + extra + choosers.len() as u32)
         .map(|_| RolledDie {
             sides,
-            natural: natural(g, sides),
+            natural: natural(g, p, sides),
             adjust: 0,
         })
         .collect();
@@ -651,7 +655,7 @@ fn apply_modifiers(
             }
             // CR 706.2b: a rerolled die's first roll never happened.
             for n in rerolled {
-                dice[n].natural = natural(g, dice[n].sides);
+                dice[n].natural = natural(g, roller, dice[n].sides);
                 dice[n].adjust = 0;
             }
         }
@@ -678,7 +682,7 @@ pub fn roll_planar_natural(g: &mut Game, p: PlayerId) -> u32 {
         .count();
     let choosers = take_next_roll_extras(g, p);
     let mut rolls: Vec<i64> = (0..=extra + choosers.len())
-        .map(|_| natural(g, 6))
+        .map(|_| natural(g, p, 6))
         .collect();
     // "... and you choose one of those rolls to ignore" (CR 706.6).
     for c in choosers {

@@ -519,7 +519,7 @@ pub(crate) fn choose(g: &Game, p: PlayerId, sel: &Sel, ctx: &Ctx) -> String {
     let me = ctx.controller;
     let sel = &counted(g, sel, ctx);
     let one = g.asking.doing(ctx).filter(|e| choices(e) == 1);
-    let one = one.map(|e| counted(g, e, ctx));
+    let one = one.map(|e| any_of_one(g, e, ctx).unwrap_or_else(|| counted(g, e, ctx)));
     let then = g.asking.then(ctx).filter(|t| t.chosen.is_some());
     let store = |v: Var| Effect::Store {
         var: v,
@@ -651,6 +651,35 @@ pub(crate) fn whether_to(g: &Game, p: PlayerId, act: &str, card: ObjectId, free:
     format!("{act} {what}{how}?")
 }
 
+/// What the serialized choice `c` is of, if it's of "any number of them": up to all of them.
+fn any_number_of(c: &Json) -> Option<&Json> {
+    let of = c.pointer("/filter/In")?;
+    (c["up_to"] == json!(true) && c.pointer("/count/CountSel") == Some(of)).then_some(of)
+}
+
+/// `e`, done to "any number of them" as its controller chooses, where that's one object: an
+/// offer to do it to that ("You may have Grizzly Bears phase out").
+fn any_of_one(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Effect> {
+    fn find(j: &Json) -> Option<(&Json, &Json)> {
+        match j {
+            Json::Object(m) => match m.get("Choose").and_then(any_number_of) {
+                Some(of) => Some((j, of)),
+                None => m.values().find_map(find),
+            },
+            Json::Array(a) => a.iter().find_map(find),
+            _ => None,
+        }
+    }
+    let j = serde_json::to_value(e).ok()?;
+    let (choice, of) = find(&j)?;
+    let them = g.eval_sel(&Sel::deserialize(of).ok()?, ctx);
+    let effect = replaced(e, choice, of).filter(|_| them.len() == 1)?;
+    Some(Effect::May {
+        who: PlayerRef::You,
+        effect: Box::new(effect),
+    })
+}
+
 /// `x`, with how many objects a player chooses as a number (it's known as they choose), and
 /// without the condition that they weren't chosen before (those aren't offered).
 fn counted<T: Clone + Serialize + DeserializeOwned>(g: &Game, x: &T, ctx: &Ctx) -> T {
@@ -661,6 +690,10 @@ fn counted<T: Clone + Serialize + DeserializeOwned>(g: &Game, x: &T, ctx: &Ctx) 
                 let Some(c) = m.get_mut("Choose").filter(|c| c.get("chooser").is_some()) else {
                     return;
                 };
+                // ("Any number of them" is said so.)
+                if any_number_of(c).is_some() {
+                    return;
+                }
                 let n = Value::deserialize(&c["count"]).map(|v| match v {
                     Value::Const(_) => None,
                     v => Some(g.eval_value(&v, ctx)),
@@ -1266,6 +1299,15 @@ fn read_by<T: Serialize + DeserializeOwned>(
             Json::Object(m) if by != reader && m.contains_key("SacrificeObjects") => {
                 vec![json!({ "AsPlayer": { "who": { "Player": by }, "effect": node } })]
             }
+            // So is the one who looks at a hand; "you" in what they do is them, not the
+            // reader whose hand it is ("P0 looks at your hand").
+            Json::Object(m) if by != reader && m.contains_key("LookAtHand") => {
+                let mut looks = node.clone();
+                if looks["LookAtHand"]["who"] == json!("You") {
+                    looks["LookAtHand"]["who"] = json!({ "Player": reader });
+                }
+                vec![json!({ "AsPlayer": { "who": { "Player": by }, "effect": looks } })]
+            }
             _ => vec![],
         };
         let new = if !new.is_empty() {
@@ -1567,6 +1609,19 @@ impl Names<'_> {
     }
 }
 
+impl Names<'_> {
+    /// Whether `p` is the owner or controller of something the instruction names itself, which
+    /// is nothing yet: what will be exiled or chosen.
+    fn of_nothing_yet(&self, p: &PlayerRef) -> bool {
+        let (PlayerRef::OwnerOf(s) | PlayerRef::ControllerOf(s)) = p else {
+            return false;
+        };
+        let said = format!("{s:?}");
+        self.set.iter().any(|v| said.contains(&format!("Var({v})")))
+            || matches!(**s, Sel::Var(_)) && self.g.eval_sel(s, &self.ctx).is_empty()
+    }
+}
+
 impl Naming for Names<'_> {
     fn selection(&self, s: &Sel) -> Option<String> {
         match s {
@@ -1609,6 +1664,9 @@ impl Naming for Names<'_> {
         if matches!(p, PlayerRef::Var(v) if self.set.contains(v)) {
             return None;
         }
+        if self.of_nothing_yet(p) {
+            return None;
+        }
         let found = self.g.eval_players(p, &self.ctx);
         match found.as_slice() {
             [] => Some("that player".into()),
@@ -1617,6 +1675,15 @@ impl Naming for Names<'_> {
                 Some(join_list(&names, "and"))
             }
         }
+    }
+
+    fn comes_anew(&self, s: &Sel) -> bool {
+        // (An ability on the stack isn't what it moves.)
+        matches!(s, Sel::This)
+            && self.g.eval_sel(s, &self.ctx).iter().any(|e| {
+                let zone = e.object().map(|o| self.g.obj(o).zone);
+                matches!(zone, Some(Zone::Stack | Zone::Hand(_) | Zone::Library(_)))
+            })
     }
 
     fn relation(&self, r: PlayerRel) -> Option<String> {

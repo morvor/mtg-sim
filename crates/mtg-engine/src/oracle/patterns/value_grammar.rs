@@ -1359,6 +1359,10 @@ fn count_core(r: &str, b: &mut Builder) -> Option<(Value, String)> {
     if let Some(v) = super::history_piles_guesses::count_phrase(r) {
         return Some(v);
     }
+    // "dilemmas you've faced this turn" (CR 700.17).
+    if let Some((v, rest)) = super::dilemma::count_phrase(r) {
+        return Some((v, rest.to_string()));
+    }
     // "creature cards among those cards" after cards were dug (`dice_coins_4`).
     if let Some(v) = super::dice_coins_4::among_dug_cards(r, b) {
         return Some(v);

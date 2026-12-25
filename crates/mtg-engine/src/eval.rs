@@ -8,6 +8,7 @@ use crate::object::*;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Context for evaluating and resolving abilities.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -26,12 +27,6 @@ pub struct Ctx {
     #[serde(default)]
     pub x_defined: bool,
     pub vars: BTreeMap<Var, Vec<Entity>>,
-    /// The variables that hold some, not all, of the cards a melded or merged permanent
-    /// became, picked by a description ("if a creature card is put into a graveyard this
-    /// way, return it"): they mean those only (`merge::picked_some`), where another
-    /// variable with one of the cards means all of them (CR 713.8c, 731.3c).
-    #[serde(default)]
-    pub picked_some: Vec<Var>,
     /// While an "if" about the cards a melded or merged permanent became is carried out for
     /// some of them ("If it's a Spirit, put a +1/+1 counter on it"): the others, which "it"
     /// doesn't mean meanwhile (`merge::if_for_each`; CR 713.8c, 731.3c).
@@ -168,6 +163,17 @@ pub struct Ctx {
     /// there.
     #[serde(default)]
     pub casting_card: Option<ObjectId>,
+    /// The characteristics `casting_card` would have as the spell it's considered as (CR
+    /// 601.3e), set while judging what that spell could target: a white Adventure of a blue
+    /// card is a white instant spell for protection and "can't be the target of ..." (see
+    /// `target_rules::source_is`).
+    #[serde(skip)]
+    pub casting_as: Option<Arc<Characteristics>>,
+    /// The targets judged are those of an activated ability that's only considered for
+    /// activation, so it isn't on the stack yet (CR 602.2a-b): "can't be the target of
+    /// activated abilities" (see `target_rules::is_spell_or_activated`).
+    #[serde(skip)]
+    pub activating: bool,
     /// Filters are evaluated to judge a target's legality, as it's chosen (CR 601.2c,
     /// 603.3d), changed (CR 115.7, 707.10c-e) or rechecked (CR 608.2b): a requirement
     /// about the target's current state ("Equipment attached to that creature") isn't
@@ -275,7 +281,6 @@ impl Ctx {
                 self.vars.remove(&placed);
             }
         }
-        self.picked_some.retain(|x| *x != v);
         self.vars.insert(v, e);
     }
     /// `p`'s running total under `var` (0 if none).
@@ -514,26 +519,29 @@ impl Game {
                 cmp.eval(self.player(p).life as i64, self.eval_value(v, ctx))
             }
             PlayerFilter::HandSize(cmp, v) => {
-                let n =
-                    self.player(p).hand.len() as i64 - being_cast_from(self, ctx, Zone::Hand(p));
+                // (Of a player who has left the game, as they left it, CR 800.4i.)
+                let n = match self.player(p).in_game() {
+                    true => self.player(p).hand.len(),
+                    false => crate::multiplayer::zone_size(self, p, ZoneKind::Hand),
+                };
+                let n = n as i64 - being_cast_from(self, ctx, Zone::Hand(p));
                 cmp.eval(n, self.eval_value(v, ctx))
             }
             // Only cards count: a token in a graveyard isn't a card (CR 108.2b).
             PlayerFilter::GraveyardSize(cmp, v) => cmp.eval(
-                self.player(p)
-                    .graveyard
-                    .iter()
-                    .filter(|o| self.obj(**o).is_card())
-                    .count() as i64
+                crate::multiplayer::zone_size(self, p, ZoneKind::Graveyard) as i64
                     - being_cast_from(self, ctx, Zone::Graveyard(p)),
                 self.eval_value(v, ctx),
             ),
             PlayerFilter::Monarch => self.monarch == Some(p),
             PlayerFilter::Controls(f, cmp, v) => {
-                let n = self
-                    .permanents()
-                    .filter(|o| o.controller == p && self.matches(o.id, f, ctx))
-                    .count();
+                let n = match crate::multiplayer::departed::permanents(self, p) {
+                    Some(had) => had.iter().filter(|o| self.matches(**o, f, ctx)).count(),
+                    None => self
+                        .permanents()
+                        .filter(|o| o.controller == p && self.matches(o.id, f, ctx))
+                        .count(),
+                };
                 cmp.eval(n as i64, self.eval_value(v, ctx))
             }
             // CR 810.10a: a Two-Headed Giant team's poison counters.
@@ -887,6 +895,9 @@ impl Game {
 
     pub fn matches_view(&self, view: &dyn View, id: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
         let o = self.obj(id);
+        if crate::discard_rules::is_undefined(self, id) {
+            return crate::discard_rules::undefined_matches(self, view, id, f, ctx) == Some(true);
+        }
         let c = view.chars(self, id);
         match f {
             Filter::Any => true,
@@ -1137,13 +1148,15 @@ impl Game {
             }
             Filter::HasAbilities => !c.has_no_abilities(),
             Filter::Source => ctx.source == Some(id),
-            // "Another": not the source, nor the card it became after it left
-            // ("When ~ dies, return another target artifact card from your graveyard").
+            // "Another": not the source, nor the card it became after it left, or any of the
+            // cards ("When ~ dies, return another target artifact card from your graveyard").
             Filter::Other => ctx.source.is_none_or(|s| {
                 // The source's card where it went is the source; a permanent it came back as
                 // is another one (CR 400.7).
                 let back = |o: ObjectId| self.obj(o).zone == Zone::Battlefield;
-                s != id && (self.current(s) != id || back(s) && back(id))
+                s != id
+                    && (self.current(s) != id || back(s) && back(id))
+                    && !crate::merge::is_card_of(self, s, id)
             }),
             Filter::In(sel) => self.eval_sel(sel, ctx).contains(&Entity::Object(id)),
             // CR 400.7c, 609.7a: a chosen permanent spell is also the permanent it becomes as
@@ -1308,11 +1321,15 @@ impl Game {
                     self.player_rel_matches(*rel, caster, ctx)
                 }
             }
+            // "From your hand", "from their hand": the caster's own hand.
             Filter::CastFrom(z) => {
                 o.zone == Zone::Stack
-                    && o.stack
-                        .as_ref()
-                        .is_some_and(|si| si.cast.was_cast && si.cast.from == Some(*z))
+                    && o.stack.as_ref().is_some_and(|si| {
+                        si.cast.was_cast
+                            && si.cast.from == Some(*z)
+                            && (si.cast.from_hand_of.is_none()
+                                || si.cast.from_hand_of == si.cast.by)
+                    })
             }
             Filter::DealtDamageThisTurnBy(sel) => self
                 .eval_sel_objects(sel, ctx)
@@ -1479,10 +1496,12 @@ impl Game {
                 return out;
             }
             if let Some(sel) = sel {
+                // (What stands for a card discarded into a hidden zone counts as that card.)
+                let there = |id: &ObjectId| self.is_live(*id) || self.obj(*id).stand_in.is_some();
                 return self
                     .eval_sel_objects(&sel, ctx)
                     .into_iter()
-                    .filter(|id| self.is_live(*id) && self.matches(*id, f, ctx))
+                    .filter(|id| there(id) && self.matches(*id, f, ctx))
                     .collect();
             }
         }
@@ -1554,6 +1573,17 @@ impl Game {
     /// Evaluates a selection without making choices (Sel::Choose returns the stored var
     /// or nothing; use `resolve_sel` during resolution to make choices).
     pub fn eval_sel(&self, sel: &Sel, ctx: &Ctx) -> Vec<Entity> {
+        let mut out = self.eval_sel_anywhere(sel, ctx);
+        // What another object counts doesn't include a card considered for casting, which is
+        // on the stack by then (CR 601.2a), in the zone it's cast from ("any of the exiled
+        // cards' colors").
+        if let Some(c) = ctx.casting_card.filter(|c| ctx.source != Some(*c)) {
+            out.retain(|e| *e != Entity::Object(c));
+        }
+        out
+    }
+
+    fn eval_sel_anywhere(&self, sel: &Sel, ctx: &Ctx) -> Vec<Entity> {
         match sel {
             Sel::None => vec![],
             Sel::This => ctx.source.map(Entity::Object).into_iter().collect(),
@@ -1578,9 +1608,6 @@ impl Game {
                     if let Entity::Object(o) = e {
                         *o = crate::zones::revealed_again(self, *o);
                     }
-                }
-                if !ctx.picked_some.contains(v) {
-                    stored = crate::merge::with_components_of(self, stored);
                 }
                 stored.retain(|e| crate::merge::is_meant(e, ctx));
                 stored
@@ -1644,7 +1671,7 @@ impl Game {
                 })
                 // CR 713.8c, 731.3c: the new object a melded or merged permanent became
                 // as it left the battlefield is each of its cards.
-                .map(|o| crate::merge::found_objects(self, o))
+                .map(|o| crate::merge::found_by_trigger(self, o, ctx))
                 .into_iter()
                 .flatten()
                 .filter(|o| match self.obj(*o).zone {
@@ -1921,7 +1948,8 @@ impl Game {
     /// (`Sel::TriggerObject`, CR 400.7), is read as it last existed (`Sel::TriggerLki`):
     /// "if it's no longer in that zone ... the effect uses the object's last known
     /// information". So is an object the effect itself has moved from a public zone to a
-    /// hidden one ([`crate::zones::moved_to_hidden_lki`]).
+    /// hidden one ([`crate::zones::moved_to_hidden_lki`]), and each of the permanents a "one
+    /// or more" event had leave the battlefield ([`Game::as_they_left`]).
     ///
     /// Without last known information (an event about a card in a hidden zone, such as a
     /// card an opponent drew), the event's object is read only if it was in a public zone
@@ -1993,7 +2021,12 @@ impl Game {
     /// The objects of [`Game::info_sel`] without what the effect moved to a hidden zone
     /// taken as it last existed: to count them ("for each card returned this way").
     fn info_sel_now(&self, sel: &Sel, ctx: &Ctx) -> Vec<Entity> {
-        let found = self.eval_sel(sel, ctx);
+        let mut found = self.eval_sel(sel, ctx);
+        if let Sel::All(f) = sel {
+            // CR 800.4i: what a player who has left the game had.
+            let had = crate::multiplayer::departed::objects(self, f, ctx);
+            found.extend(had.into_iter().map(Entity::Object));
+        }
         if found.is_empty() && matches!(sel, Sel::TriggerObject) {
             let Some(e) = ctx.event.as_ref() else {
                 return found;
@@ -2048,7 +2081,9 @@ impl Game {
             Value::Const(n) => *n as i64,
             Value::X => ctx.x as i64,
             Value::Count(f) => crate::relational::count(self, f, ctx).unwrap_or_else(|| {
-                (self.objects_matching(f, ctx).len() + self.left_attachments_matching(f, ctx).len())
+                (self.objects_matching(f, ctx).len()
+                    + self.left_attachments_matching(f, ctx).len()
+                    + crate::multiplayer::departed::objects(self, f, ctx).len())
                     as i64
             }),
             Value::CountSel(s) => {
@@ -2121,6 +2156,9 @@ impl Game {
                     - being_cast_from(self, ctx, Zone::Graveyard(p))
             }),
             Value::CardsInGraveyard(r, f) => self.eval_player(r, ctx).map_or(0, |p| {
+                if let Some(cards) = crate::multiplayer::departed::graveyard(self, p) {
+                    return cards.filter(|o| self.matches(*o, f, ctx)).count() as i64;
+                }
                 self.player(p)
                     .graveyard
                     .iter()
@@ -2421,7 +2459,8 @@ impl Game {
         match c {
             Condition::Always => true,
             Condition::Never => false,
-            Condition::Not(x) => !self.eval_cond(x, ctx),
+            Condition::Not(x) => crate::discard_rules::one_doesnt_match(self, x, ctx)
+                .unwrap_or_else(|| !self.eval_cond(x, ctx)),
             Condition::And(v) => v.iter().all(|x| self.eval_cond(x, ctx)),
             Condition::Or(v) => v.iter().any(|x| self.eval_cond(x, ctx)),
             Condition::Compare(a, cmp, b) => {
@@ -2432,7 +2471,10 @@ impl Game {
                 }
                 cmp.eval(self.eval_value(a, ctx), self.eval_value(b, ctx))
             }
-            Condition::Exists(f) => !self.objects_matching(f, ctx).is_empty(),
+            Condition::Exists(f) => {
+                !self.objects_matching(f, ctx).is_empty()
+                    || !crate::multiplayer::departed::objects(self, f, ctx).is_empty()
+            }
             Condition::SelNonEmpty(s) => !self.eval_sel(s, ctx).is_empty(),
             Condition::SelMatches(s, f) => {
                 let mut objs = self.eval_sel_objects(s, ctx);
@@ -2501,9 +2543,12 @@ impl Game {
             Condition::PutThisWay(_) => ctx.prev_happened && !ctx.only_started,
             Condition::PrevChosen => ctx.prev_chosen,
             Condition::PrevAffectedAny => !ctx.prev_affected.is_empty(),
-            Condition::CastFrom(z) => self
-                .cast_info(ctx)
-                .is_some_and(|c| c.was_cast && c.from == Some(*z)),
+            // "From your hand" isn't from an opponent's.
+            Condition::CastFrom(z) => self.cast_info(ctx).is_some_and(|c| {
+                c.was_cast
+                    && c.from == Some(*z)
+                    && c.from_hand_of.is_none_or(|p| p == ctx.controller)
+            }),
             Condition::Phase(p) => match p {
                 PhaseCond::Combat => self.turn.step.is_combat(),
                 PhaseCond::MainPhase => self.turn.step.is_main(),

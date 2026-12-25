@@ -523,7 +523,13 @@ impl Renderer<'_> {
 
     fn effect_inner(&mut self, e: &Effect) -> String {
         self.new_clause();
-        if let Some(s) = self.one_off_effect(e) {
+        if let Some(s) = (self.one_off_effect(e))
+            .or_else(|| self.trek_effect(e))
+            .or_else(|| self.enters_with_by_type(e))
+        {
+            return s;
+        }
+        if let Some(s) = self.if_the_copy_is_a_permanent(e) {
             return s;
         }
         if let Some(s) = self.combat_procedure_effect(e) {
@@ -533,6 +539,9 @@ impl Renderer<'_> {
             return s;
         }
         if let Some(s) = self.procedure_effect(e) {
+            return s;
+        }
+        if let Some(s) = self.libraries7_effect(e) {
             return s;
         }
         // Instructions worded as a whole (`effect_terms.rs`, `more_terms.rs`).
@@ -2475,6 +2484,9 @@ impl Renderer<'_> {
                     if matches!(s.as_ref(), Sel::Var(v) if *v == vars::CREATED) {
                         return "{alt:it is|they are|the tokens are|those tokens are|the token is|that token is} goaded {opt:for the rest of the game}".into();
                     }
+                    if matches!(s.as_ref(), Sel::Var(vars::IT)) {
+                        return "{alt:it is|they are} goaded {opt:for the rest of the game}".into();
+                    }
                 }
                 let r = self.restriction(restriction);
                 let d = self.restriction_duration(duration);
@@ -2735,7 +2747,7 @@ impl Renderer<'_> {
                 if let (Sel::Matching(u, f), Value::Const(1), false, false, PlayerRef::You) =
                     (of, count, *tapped, *attacking, controller)
                 {
-                    if super::values::is_revealed_this_way(u) {
+                    if self.is_revealed_this_way(u) {
                         let one = self.noun(f, Num::One);
                         let ex = if mods.is_empty() {
                             String::new()
@@ -3223,6 +3235,18 @@ impl Renderer<'_> {
                 let w = self.sel(what, Case::Obj);
                 format!("unattach {w}")
             }
+            // "You may have any number of them phase out."
+            Effect::PhaseOut {
+                what:
+                    what @ Sel::Choose {
+                        count: Value::CountSel(_),
+                        up_to: true,
+                        ..
+                    },
+            } => {
+                let w = self.sel(what, Case::Obj);
+                format!("you may have {w} phase out")
+            }
             Effect::PhaseOut { what } => {
                 let w = self.sel(what, Case::Subj);
                 format!("{w} phases out")
@@ -3659,7 +3683,11 @@ impl Renderer<'_> {
             } => self.dig(who, n, *reveal, filter, take, *take_up_to, take_to, rest_to),
             Effect::DigStep(step) => self.dig_step(step),
             Effect::LookAtHand { who } => {
-                let p = self.player(who, Case::Poss);
+                let mut p = self.player(who, Case::Poss);
+                // What another player looks at is still the reader's hand (`to_player`).
+                if self.in_as_player && self.is_reader(who) {
+                    p.insert(0, super::KEEP_YOU);
+                }
                 // A card chosen from the hand looked at is "from it".
                 self.revealed_hand = true;
                 self.revealed_hand_of = Some(format!("{who:?}"));
@@ -4559,6 +4587,34 @@ impl Renderer<'_> {
                     x.unwrap_or_default()
                 )
             }
+            // "If that card has mana value 3 or less, it enters with three additional +1/+1
+            // counters on it": the card where it comes from (Turntimber Symbiosis).
+            Effect::SelfReplace {
+                replacement:
+                    ReplacementDef {
+                        event:
+                            ReplacementEvent::Where {
+                                event,
+                                cond:
+                                    Condition::SelMatches(
+                                        Sel::TriggerObject,
+                                        f @ Filter::ManaValue(..),
+                                    ),
+                            },
+                        action: ReplacementAction::EnterWithCounters(kind, n),
+                        self_replacement: true,
+                        optional: false,
+                    },
+                effect,
+            } if matches!(**event, ReplacementEvent::EntersBattlefield(Filter::Any)) => {
+                let e = self.effect(effect);
+                let q = self.quality(f);
+                let (c, x) = self.counted(n, &counter_name(kind));
+                format!(
+                    "{e}. If that card has {q}, it enters with {c} on it{}",
+                    x.unwrap_or_default()
+                )
+            }
             Effect::SelfReplace {
                 replacement,
                 effect,
@@ -4732,6 +4788,10 @@ impl Renderer<'_> {
                 None if matches!(what, Sel::AttachedTo) && self.enchanted_card(true).is_some() => {
                     let w = self.enchanted_card(true).unwrap_or_default();
                     format!("copy {w}")
+                }
+                None if matches!(what, Sel::This) => {
+                    let w = self.sel(what, Case::Obj);
+                    format!("{{alt:copy {w}|create a copy of {w}}}")
                 }
                 None => {
                     let w = self.sel(what, Case::Obj);
@@ -5369,6 +5429,7 @@ impl Renderer<'_> {
                 self.it_is_me = me;
             }
             v[..i].iter().for_each(|e| self.note_change_of_control(e));
+            self.note_reveals(&v[..i]);
             // "You may pay {2}. When you do, ...": nothing triggers unless you do (CR 603.12).
             let whatever_happens = match &v[i] {
                 Effect::Reflexive { .. } => true,
@@ -5548,6 +5609,7 @@ impl Renderer<'_> {
                 .or_else(|| self.named_seq(v, i))
                 .or_else(|| self.pairs_seq(v, i))
                 .or_else(|| self.cards7_seq(v, i))
+                .or_else(|| self.libraries7_seq(v, i))
             {
                 parts.push(s);
                 i += used;
@@ -6665,7 +6727,14 @@ impl Renderer<'_> {
                 i > 0
                     && matches!(
                         v[i - 1],
-                        Effect::Sacrifice { .. } | Effect::Discard { .. }
+                        Effect::Sacrifice { .. }
+                            | Effect::Discard { .. }
+                            // "Assimilate a creature card exiled with it. If you can't, ..."
+                            | Effect::KeywordAction {
+                                action: KeywordAction::Assimilate,
+                                what: Sel::Choose { up_to: false, .. },
+                                ..
+                            }
                     )
                     // "Return a land card from your graveyard to your hand. If you can't,
                     // ...", "Remove a pupa counter from ~. If you can't, ...".
@@ -7854,7 +7923,8 @@ impl Renderer<'_> {
         let from_hidden = matches!(
             self.sel_zone(what),
             Some(ZoneKind::Hand | ZoneKind::Library)
-        );
+        ) || to.zone == ZoneKind::Battlefield
+            && self.names.is_some_and(|n| n.comes_anew(what));
         let verb = match to.zone {
             ZoneKind::Hand | ZoneKind::Battlefield if !from_hidden => "return",
             ZoneKind::Exile => "exile",
@@ -8017,6 +8087,9 @@ impl Renderer<'_> {
                 }
                 // "Return all artifact cards from all graveyards to the battlefield under
                 // their owners' control": each card's owner.
+                Some(PlayerRef::OwnerOf(o)) if self.one_by_one(o) => {
+                    s.push_str(" under its owner's control");
+                }
                 Some(PlayerRef::OwnerOf(o)) if matches!(o.as_ref(), Sel::All(_)) => {
                     s.push_str(&format!(" under {owner} control"));
                 }

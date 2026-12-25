@@ -138,13 +138,15 @@ fn total_plot_costs(g: &Game, p: PlayerId, card: ObjectId) -> Vec<Cost> {
     };
     plot_costs(g, p, card)
         .into_iter()
-        .map(|mut cost| {
-            if less > 0 {
-                if let Some(m) = cost.mana.as_mut() {
-                    m.reduce_generic(less);
-                }
-            }
-            cost
+        .flat_map(|cost| match &cost.mana {
+            Some(m) if less > 0 => crate::hybrid_halves::generic_reduced(m, less)
+                .into_iter()
+                .map(|m| Cost {
+                    mana: Some(m),
+                    parts: cost.parts.clone(),
+                })
+                .collect(),
+            _ => vec![cost],
         })
         .collect()
 }

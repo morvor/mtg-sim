@@ -17,7 +17,7 @@
 
 use crate::ability::*;
 use crate::eval::Ctx;
-use crate::events::{Event, LookbackSnapshot};
+use crate::events::{Event, LookbackSnapshot, MoveCause};
 use crate::game::{ContinuousEffect, Game, PlayerEffect, ReplacementInstance, RuleEffect};
 use crate::object::*;
 use crate::replacement::{MoveEv, ReplEvent, ReplKey};
@@ -435,6 +435,12 @@ pub fn record_cost_moved(
         let now = g.current(*o);
         (now != *o && g.is_live(now) && public(g.obj(now).zone)).then_some(Entity::Object(now))
     };
+    // Each of its cards if it was a melded or merged permanent (CR 713.8c, 731.3c).
+    let cards_in = |o: &ObjectId, public: &dyn Fn(Zone) -> bool| -> Vec<Entity> {
+        let now = now_in(o, public).and_then(|e| e.object());
+        let cards = now.map(|now| crate::merge::found_objects(g, now));
+        cards.into_iter().flatten().map(Entity::Object).collect()
+    };
     // (A card milled as a cost that a replacement effect revealed and put into a hidden
     // zone is recorded as it last existed: `Game::mill_seen`, the only library cards a cost
     // moves to a hidden zone.)
@@ -446,7 +452,10 @@ pub fn record_cost_moved(
     let moved: Vec<Entity> = paid
         .objects
         .iter()
-        .filter_map(|o| now_in(o, &|z| z.is_public()).or_else(|| unfindable(o)))
+        .flat_map(|o| match unfindable(o) {
+            Some(gone) => vec![gone],
+            None => cards_in(o, &|z| z.is_public()),
+        })
         .collect();
     if !moved.is_empty() {
         vars.insert(COST_MOVED, moved);
@@ -454,7 +463,7 @@ pub fn record_cost_moved(
     let moved_self: Vec<Entity> = paid
         .moved_self
         .iter()
-        .filter_map(|o| now_in(o, &|z| z.is_public()))
+        .flat_map(|o| cards_in(o, &|z| z.is_public()))
         .collect();
     if !moved_self.is_empty() {
         vars.insert(COST_MOVED_SELF, moved_self);
@@ -498,7 +507,7 @@ pub fn record_cost_moved(
     let mut exiled: Vec<Entity> = paid
         .exiled
         .iter()
-        .filter_map(|o| now_in(o, &|z| z == Zone::Exile))
+        .flat_map(|o| cards_in(o, &|z| z == Zone::Exile))
         .collect();
     // Cards an action in the cost exiled ("Exile the top card of your library", Storm
     // Elemental): recorded as they are in exile.
@@ -738,6 +747,23 @@ pub fn move_forbidden(g: &Game, mv: &MoveEv) -> bool {
     }
     // CR 903.11: bringing cards into a Commander game from outside it.
     crate::ante::move_forbidden(g, mv) || crate::commander_rules::outside_game_move_forbidden(g, mv)
+}
+
+/// Whether the rules keep `card`, outside the game, from being brought into it by an effect
+/// that lets a player play it, as they'd keep it from being moved: only rules, special
+/// actions, and effects that specifically say so bring cards into a Commander game
+/// (CR 903.11), not "You may play a card you own from outside the game" (Wish).
+pub fn kept_outside(g: &Game, card: ObjectId) -> bool {
+    matches!(g.obj(card).zone, Zone::Outside(_))
+        && g.move_forbidden(&MoveEv {
+            obj: card,
+            to: Zone::Stack,
+            pos: LibraryPosition::Top,
+            cause: MoveCause::Effect,
+            by: None,
+            etb: Default::default(),
+            source: Some(card),
+        })
 }
 
 /// CR 401.4, 404.3: cards put into the same library position, or into the same

@@ -548,18 +548,9 @@ pub fn activation_payable_otherwise(
     }
 }
 
-/// Whether `id` has a mana ability (it could pay for the cost another way).
-fn has_mana_ability(g: &Game, id: ObjectId) -> bool {
-    g.obj(id)
-        .chars
-        .abilities
-        .iter()
-        .any(|a| matches!(&a.kind, AbilityKind::Activated(x) if x.is_mana_ability))
-}
-
 /// The default choice of permanents to tap rather than pay mana (`default-cost-helpers`,
 /// as for convoke): none if the cost can be paid otherwise; else permanents (preferring
-/// ones without mana abilities, which can't pay for it another way) until the rest can be
+/// ones that couldn't make mana now, so can't pay for it another way) until the rest can be
 /// paid.
 fn default_taps(
     g: &Game,
@@ -577,7 +568,7 @@ fn default_taps(
         g.can_pay_cost_optimistic_in(p, &c, Some(src), &chars, &ctx)
     };
     let mut order = cands.to_vec();
-    order.sort_by_key(|c| has_mana_ability(g, *c));
+    order.sort_by_key(|c| crate::mana_abilities::could_make_mana(g, p, *c));
     let max = (mana_count(cost) as usize).min(order.len());
     let n = (0..=max).find(|n| payable(*n)).unwrap_or(max);
     order.truncate(n);

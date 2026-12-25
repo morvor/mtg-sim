@@ -532,6 +532,7 @@ Alesha's Vanguard
 Alesha, Who Laughs at Fate
 Alesha, Who Smiles at Death
 Alex Wilder, Runaway
+Alexander, Ship's Fool
 Alexi's Cloak
 Alexi, Zephyr Mage
 Alexios, Deimos of Kosmos
@@ -1375,6 +1376,7 @@ Assembly-Worker
 Assert Authority
 Assert Perfection
 Assimilate the Wounded
+Assimilation Assessor
 Assure // Assemble
 Astarion's Thirst
 Astarion, the Decadent
@@ -2887,6 +2889,7 @@ Boreal Elemental
 Boreal Griffin
 Boreal Outrider
 Boreal Shelf
+Borg Cube
 Borg Incursion
 Borg Queen, Perfection Manifest
 Borg Scout Sphere
@@ -3040,6 +3043,7 @@ Brawler's Plate
 Brawn
 Brawn, Amadeus Cho
 Brazen Blademaster
+Brazen Bluff
 Brazen Borrower // Petty Theft
 Brazen Buccaneers
 Brazen Collector
@@ -3573,6 +3577,7 @@ Captain America, Living Legend
 Captain America, Skybound
 Captain America, Steve Rogers
 Captain America, Wings of Freedom
+Captain Benjamin Sisko
 Captain James T. Kirk
 Captain Janeway, Endgame
 Captain Jean-Luc Picard
@@ -3687,6 +3692,7 @@ Case of the Burning Masks
 Case of the Crimson Pulse
 Case of the Filched Falcon
 Case of the Gorgon's Kiss
+Case of the Lost Witness
 Case of the Pilfered Proof
 Case of the Ransacked Lab
 Case of the Shifting Visage
@@ -4099,6 +4105,7 @@ Chief Engineer
 Chief Kyle, Transporter Tech
 Chief Magistrate of Mercadia
 Chief Miles O'Brien
+Chief Montgomery Scott
 Chief Warg's Company
 Chief of the Edge
 Chief of the Foundry
@@ -4450,9 +4457,11 @@ Cloudthresher
 Clout of the Dominus
 Cloven Casting
 Clown Extruder
+Clowning Around
 Clutch of Currents
 Clutch of Undeath
 Clutch of the Undercity
+Cmdr. Troi, Outgoing Empath
 Co-Option Adjutant
 Coal Golem
 Coal Stoker
@@ -4605,6 +4614,7 @@ Commander Greven il-Vec
 Commander Mustard
 Commander Raffi Musiker
 Commander Sofia Daguerre
+Commander Spock
 Commander William Riker
 Commander's Authority
 Commander's Insignia
@@ -5431,6 +5441,7 @@ D'Ghor Bloodletter
 D'Vana Tendi, Optimistic Ensign
 D-7 Battle Cruiser
 DOT-7 Repair Squad
+Dack Fayden, Helping Hand
 Dack's Duplicate
 Daemogoth Titan
 Daemogoth Woe-Eater
@@ -5489,6 +5500,7 @@ Dancing Sword
 Dancing from Dark to Dawn
 Dandân
 Dangerous Wager
+Daniels, Temporal Agent
 Danitha Capashen, Paragon
 Danitha, Benalia's Hope
 Danitha, New Benalia's Light
@@ -7695,6 +7707,7 @@ Enraging Licid
 Enshrined Memories
 Enshrouding Mist
 Ensign Harry Kim, Operations
+Ensign Pavel Chekov
 Enslave
 Enslaved Dwarf
 Enslaved Horror
@@ -9932,6 +9945,7 @@ Gift of Growth
 Gift of Immortality
 Gift of Orzhova
 Gift of Paradise
+Gift of Perfection
 Gift of Strands
 Gift of Strength
 Gift of Tusks
@@ -12455,6 +12469,7 @@ Infiltration Lens
 Infiltrator il-Kor
 Infiltrator's Magemark
 Infinite Coursework
+Infinite Diversity
 Infinite Guideline Station
 Infinite Hourglass
 Infinite Obliteration
@@ -12830,6 +12845,7 @@ It That Heralds the End
 It of the Horrid Swarm
 It'll Quench Ya!
 It's Clobberin' Time!
+Itazura, Lingering Wick
 Item Shopkeep
 Ith, High Arcanist
 Ithilien Kingfisher
@@ -12978,6 +12994,7 @@ Jaya, Venerated Firemage
 Jayemdae Tome
 Jazal Goldmane
 Jean-Luc Picard, Luminary
+Jean-Luc, Mon Capitaine
 Jecht, Reluctant Guardian // Braska's Final Aeon
 Jedit Ojanen
 Jedit Ojanen of Efrava
@@ -13045,6 +13062,7 @@ Jhoira's Familiar
 Jhoira's Toolbox
 Jhoira, Ageless Innovator
 Jhoira, Weatherlight Captain
+Jhoira, Weatherlight Corsair
 Jhovall Queen
 Jhovall Rider
 Jiang Yanggu
@@ -13950,6 +13968,7 @@ Kurkesh, Onakke Ancient
 Kurn, Son of Mogh
 Kuro's Taken
 Kuro, Pitlord
+Kuroki, Thief of Talents
 Kusari-Gama
 Kutzil's Flanker
 Kutzil, Malamet Exemplar
@@ -16110,6 +16129,7 @@ Mogis's Favor
 Mogis's Marauder
 Mogis's Warhound
 Mogis, God of Slaughter
+Mohiam, Imperial Truthsayer
 Moira Brown, Guide Author
 Moira and Teshar
 Moku, Meandering Drummer
@@ -17048,6 +17068,7 @@ Nissa, Worldwaker
 Nita, Forum Conciliator
 Niv-Mizzet Reborn
 Niv-Mizzet, Dracogenius
+Niv-Mizzet, Ghost Counsel
 Niv-Mizzet, Parun
 Niv-Mizzet, Visionary
 Niv-Mizzet, the Firemind
@@ -19164,6 +19185,7 @@ Pyrrhic Strike
 Python
 Pyxis of Pandemonium
 Q Continuum
+Q, Stacking the Deck
 Q, Your Illustrious Host
 Qal Sisma Behemoth
 Qala, Ajani's Pridemate
@@ -21225,6 +21247,7 @@ Sarcomite Myr
 Sarcophagus, Ship of the Dead
 Sardian Avenger
 Sardian Cliffstomper
+Sarek, Federation Ambassador
 Sarevok's Tome
 Sarevok, Deathbringer
 Sarinth Greatwurm
@@ -21469,6 +21492,7 @@ Scorpion Sentinel
 Scorpion's Sting
 Scorpion, Seething Striker
 Scotty, Chief Engineer
+Scotty, Miracle Worker
 Scour
 Scour All Possibilities
 Scour for Scrap
@@ -21973,6 +21997,7 @@ Setzer, Wandering Gambler
 Seven Dwarves
 Seven of Nine
 Seven of Nine, Tertiary Adjunct
+Seven of Nine, Unassimilated
 Seven-Tail Mentor
 Sever Soul
 Sever the Bloodline
@@ -22040,6 +22065,7 @@ Shady Informant
 Shady Traveler // Stalking Predator
 Shagrat, Loot Bearer
 Shahrazad
+Shai-Hulud
 Shaile, Dean of Radiance // Embrose, Dean of Shadow
 Shake the Foundations
 Shakedown Heavy
@@ -23913,6 +23939,8 @@ Starfield Mystic
 Starfield Shepherd
 Starfield Vocalist
 Starfighter Pilot
+Starfleet Academy
+Starfleet Communicator
 Starfleet Crew
 Starfleet Security
 Starfleet Spanner Jockey
@@ -25463,7 +25491,9 @@ The Balrog, Durin's Bane
 The Balrog, Flame of Udûn
 The Bath Song
 The Battle of Bywater
+The Beacon of Kahless
 The Belligerent
+The Best of Both Worlds
 The Binding of the Titans
 The Birth of Meletis
 The Black Arrow
@@ -25479,6 +25509,7 @@ The Boulder, Ready to Rumble
 The Brute
 The Cabbage Merchant
 The Capitoline Triad
+The Caretaker
 The Cauldron of Eternity
 The Cave of Two Lovers
 The Caves of Androzani
@@ -25558,6 +25589,7 @@ The Great Mound
 The Grey Havens
 The Grim Captain's Locker
 The Haunt of Hightower
+The Holodeck
 The Horus Heresy
 The Howling Abomination
 The Howling Commandos
@@ -25631,6 +25663,7 @@ The Phasing of Zhalfir
 The Prima Vista
 The Princess Takes Flight
 The Prismatic Piper
+The Promise of Kahless
 The Prydwen, Steel Flagship
 The Rack
 The Raven Man
@@ -25695,6 +25728,7 @@ The Underworld Cookbook
 The Unicomplex
 The Unspeakable
 The Ur-Dragon
+The Ur-Sphinx
 The Valeyard
 The Vision
 The Vision and Scarlet Witch
@@ -26751,6 +26785,7 @@ Turntimber Basilisk
 Turntimber Grove
 Turntimber Ranger
 Turntimber Sower
+Turntimber Symbiosis // Turntimber, Serpentine Wood
 Turret Ogre
 Turtle Blimp
 Turtle Lair
@@ -27075,6 +27110,7 @@ Unholy Indenture
 Unholy Officiant
 Unholy Strength
 Unidentified Hovership
+Unification
 Unified Front
 Unified Strike
 Unifying Theory
@@ -28034,6 +28070,7 @@ Vrondiss, Rage of Ancients
 Vryn Wingmare
 Vug Lizard
 Vulcan
+Vulcan Mind-Meld
 Vulpikeet
 Vulpine Goliath
 Vulpine Harvester
@@ -28316,6 +28353,7 @@ Wary Farmer
 Wary Okapi
 Wary Thespian
 Wary Watchdog
+Wash Away
 Wash Out
 Wasitora, Nekoru Queen
 Wasp Lancer

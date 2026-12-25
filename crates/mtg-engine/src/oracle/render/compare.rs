@@ -43,6 +43,12 @@ pub struct Equivalence {
 /// The allowed equivalences, applied in order.
 pub const EQUIVALENCES: &[Equivalence] = &[
     Equivalence {
+        pattern: r"\bequal to or less than\b",
+        replacement: "less than or equal to",
+        why: "Wording only (word order): \"equal to or less than N\" is \"less than or equal to \
+              N\".",
+    },
+    Equivalence {
         pattern: r", until end of turn, (if [^.\n{}]+ instead)\.",
         replacement: ", $1 until end of turn.",
         why: "Wording only (word order): the duration of a replacement effect a triggered \
@@ -2597,6 +2603,13 @@ fn compare_face(
         .collect();
     let (uo, ur) = diff_units(oracle, &mine);
     if uo.is_empty() && ur.is_empty() {
+        return (uo, ur, mine);
+    }
+    // "Solved — A and B." (CR 720.3c): B too works only once the Case is solved, so its
+    // rendering says so. In order, a B without the label would match (a Case's solved
+    // ability is its last).
+    let solved = |u: &&String| u.starts_with("Solved — ");
+    if mine.iter().skip_while(|u| !solved(u)).any(|u| !solved(&u)) {
         return (uo, ur, mine);
     }
     // Fall back to comparing in order (one line may compile to several abilities, or

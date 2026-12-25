@@ -175,6 +175,29 @@ fn spells_you_cast_can_be_given_improvise() {
     assert!(!castable(&mut t, P0, jugg, NORMAL));
 }
 
+/// A spell with convoke and improvise: by default, what pays the {5} that two creatures tapped for
+/// {G}{G} leave is judged without those, which are still there to be tapped as the cost is paid.
+#[test]
+fn what_convoke_taps_isnt_sacrificed_for_the_rest() {
+    cr!("601.2g", "601.2h", "702.51a", "702.126a");
+    interp!("default-cost-helpers");
+    ruling!(
+        "Siege Wurm",
+        "if you sacrifice a creature to activate a mana ability while casting a spell with convoke, that creature won't be on the battlefield when you pay the spell's costs, so you won't be able to tap it for convoke."
+    );
+    // Siege Wurm ({5}{G}{G}, convoke) with "Nonartifact spells you cast have improvise.":
+    // Ashnod's Altar ("Sacrifice a creature: Add {C}{C}.") is tapped for {1} like the others.
+    let mut t = TestGame::new(2);
+    let bears = battlefield_n(&mut t, P0, "Grizzly Bears", 2);
+    let mut artifacts = battlefield_n(&mut t, P0, "Inspiring Statuary", 4);
+    artifacts.push(t.battlefield(P0, "Ashnod's Altar"));
+    let wurm = t.hand(P0, "Siege Wurm");
+    assert!(castable(&mut t, P0, wurm, NORMAL));
+    t.cast(P0, wurm).go();
+    assert_eq!((tapped(&t, &bears), tapped(&t, &artifacts)), (2, 5));
+    assert!(bears.iter().all(|b| t.on_battlefield(*b)));
+}
+
 #[test]
 fn the_next_spell_you_cast_this_turn_has_improvise() {
     cr!("702.126a");
@@ -193,4 +216,76 @@ fn the_next_spell_you_cast_this_turn_has_improvise() {
     assert!(castable(&mut t, P0, div, NORMAL));
     t.cast(P0, div).go();
     assert_eq!(tapped(&t, &arts), 2);
+}
+
+#[test]
+fn an_artifact_too_new_to_make_mana_is_tapped_before_one_that_can() {
+    cr!("302.6", "601.2g", "601.2h", "702.126a");
+    interp!("default-cost-helpers");
+    // Reverse Engineer ({3}{U}{U}, improvise) with an Island, two Wastes and two Silver Myr
+    // ("{T}: Add {U}."), one of them new: only the other can make the second {U}.
+    for new_first in [true, false] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Island", 1);
+        t.lands(P0, "Wastes", 2);
+        for new in [new_first, !new_first] {
+            match new {
+                true => t.battlefield_sick(P0, "Silver Myr"),
+                false => t.battlefield(P0, "Silver Myr"),
+            };
+        }
+        let card = t.hand(P0, "Reverse Engineer");
+        assert!(castable(&mut t, P0, card, NORMAL));
+        assert!(t.cast(P0, card).try_go().is_ok(), "{new_first}");
+    }
+}
+
+#[test]
+fn an_artifact_creature_pays_by_convoke_or_by_improvise() {
+    cr!("118.3", "601.2h", "702.51a", "702.126a");
+    // Siege Wurm ({5}{G}{G}, convoke) with Inspiring Statuary ("Nonartifact spells you cast have
+    // improvise.", tapped), two Forests and an Ornithopter needs four more mana, not three.
+    for (wastes, enough) in [(3, false), (4, true)] {
+        let mut t = TestGame::new(2);
+        let statuary = t.battlefield(P0, "Inspiring Statuary");
+        t.g.obj_mut(statuary).tapped = true;
+        t.battlefield(P0, "Ornithopter");
+        t.lands(P0, "Forest", 2);
+        t.lands(P0, "Wastes", wastes);
+        let wurm = t.hand(P0, "Siege Wurm");
+        assert_eq!(castable(&mut t, P0, wurm, NORMAL), enough);
+        assert_eq!(t.cast(P0, wurm).try_go().is_ok(), enough);
+    }
+}
+
+#[test]
+fn keywords_pay_in_an_order_that_leaves_a_payable_rest() {
+    cr!("601.2g", "601.2h", "702.51a", "702.66a", "702.126a");
+    interp!("default-cost-helpers");
+    let artifacts = |t: &mut TestGame, n| battlefield_n(t, P0, "Bonesplitter", n);
+    // Reverse Engineer ({3}{U}{U}, improvise) with Teval, Arbiter of Virtue ("Spells you cast have
+    // delve."), an Island and three cards in the graveyard: Mox Sapphire makes the second {U}.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Teval, Arbiter of Virtue");
+    let mox = t.battlefield(P0, "Mox Sapphire");
+    t.lands(P0, "Island", 1);
+    for _ in 0..3 {
+        t.graveyard(P0, "Forest");
+    }
+    let card = t.hand(P0, "Reverse Engineer");
+    assert!(castable(&mut t, P0, card, NORMAL));
+    t.cast(P0, card).go();
+    assert!(t.obj_now(mox).tapped && t.g.player(P0).graveyard.is_empty());
+    // Siege Wurm ({5}{G}{G}, convoke) with Inspiring Statuary (tapped), five Bonesplitters and
+    // Grizzly Bears: Copper Myr makes the second {G}, which it can't pay by convoke.
+    let mut t = TestGame::new(2);
+    let statuary = t.battlefield(P0, "Inspiring Statuary");
+    t.g.obj_mut(statuary).tapped = true;
+    let mut tap = artifacts(&mut t, 5);
+    tap.push(t.battlefield(P0, "Grizzly Bears"));
+    tap.push(t.battlefield(P0, "Copper Myr"));
+    let wurm = t.hand(P0, "Siege Wurm");
+    assert!(castable(&mut t, P0, wurm, NORMAL));
+    t.cast(P0, wurm).go();
+    assert_eq!(tapped(&t, &tap), 7);
 }

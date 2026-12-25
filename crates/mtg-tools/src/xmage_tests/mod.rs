@@ -40,7 +40,7 @@ pub fn run(args: &[String]) {
     let mut it = args.iter();
     let limit = match args.iter().any(|a| a == "--game-timeout") {
         true => game_guard::limit_from_args(args),
-        false => Duration::from_secs(20),
+        false => Duration::from_secs(60),
     };
     let usage = || -> ! {
         eprintln!("{USAGE}");

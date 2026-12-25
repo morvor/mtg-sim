@@ -46,6 +46,7 @@ impl KeywordRules for DiscardedByOpponent {
                 player,
                 card,
                 by: Some(by),
+                ..
             } if *card == src && *player == ctl && g.are_opponents(*by, ctl) => {
                 vec![EventInfo {
                     object: Some(src),

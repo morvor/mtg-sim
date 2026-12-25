@@ -341,6 +341,16 @@ fn minimum_of(g: &Game, p: PlayerId, id: ObjectId, chars: &crate::object::Charac
     crate::cast_rules::minimum_spell_cost(g, p, id, chars, false) as u64
 }
 
+/// What a reduction of the alternative cost itself still takes off what its {X} stands for with
+/// X = `x` (a foretell cost "equal to its mana cost reduced by {2}", `ManaCost::x_reduced`): the
+/// reference is given the cost as it's written, and this as a reduction of the total cost.
+fn off_x(opt: &CastOption, x: i64) -> Option<J> {
+    let m = opt.alt_cost.as_ref()?.mana.as_ref()?;
+    let x = u32::try_from(x).ok()?;
+    let n = (x * m.x_count()).saturating_sub(m.x_amount(x));
+    (n > 0).then(|| json!({"kind": "reduce_generic", "amount": n, "floor_one": false}))
+}
+
 /// X one more than the greatest offered for the spell `id` (`n`, CR 601.2b;
 /// `default-numbers`), for the harness's check that a greater X couldn't be paid: whether
 /// anything but its cost rules it out (`allowed`: the text's bounds, checked by the caster;
@@ -380,7 +390,8 @@ pub(crate) fn x_next_spell(
             begin_total();
             let _ = g.total_cost_ways(p, id, chars, opt, n as u32, extra);
             end_total();
-            let (effects, skip) = take_changes();
+            let (mut effects, skip) = take_changes();
+            effects.extend(off_x(opt, n));
             Ok(json!({
                 "x": n,
                 "other_ok": other_ok,
@@ -440,7 +451,8 @@ pub(crate) fn targets_tried(
         begin_total();
         let _ = g.total_cost_ways(p, id, chars, opt, x, extra);
         end_total();
-        let (effects, skip) = take_changes();
+        let (mut effects, skip) = take_changes();
+        effects.extend(off_x(opt, i64::from(x)));
         Ok(json!({
             "effects": effects,
             "minimum": minimum_of(g, p, id, chars),
@@ -475,17 +487,11 @@ pub(crate) fn x_next_ability(
     }
     let j = guarded(|| {
         begin_total();
-        let mut cost = g.ability_total_cost_with(p, src, a, act, None, n.max(0) as u32, alt);
+        let _ = g.ability_total_cost_with(p, src, a, act, None, n.max(0) as u32, alt);
         end_total();
         let (effects, skip) = take_changes();
-        crate::cast_rules::activation_payable_otherwise(g, p, src, a, &mut cost);
-        let mut c = ctx.clone();
-        c.x = n as i32;
-        c.x_defined = true;
-        c.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
-        c.ability_uid = a.uid;
-        let chars = g.obj(src).chars.clone();
-        let cost_payable = g.can_pay_cost_optimistic_in(p, &cost, Some(src), &chars, &c);
+        let cost_payable =
+            uncaptured(|| g.activation_payable_with_x(p, src, a, act, n.max(0), alt, ctx));
         Ok(json!({
             "x": n,
             "other_ok": allowed,
@@ -1391,6 +1397,7 @@ pub(crate) fn cast_determined(
             way.push(json!({"kind": "reduce_generic", "amount": less, "floor_one": false}));
         }
         changes.extend(way.iter().cloned());
+        changes.extend(off_x(opt, x));
         let x_next = x_next.map(|mut j| {
             let with_way = |j: &mut J| {
                 if let Some(e) = j["effects"].as_array_mut() {

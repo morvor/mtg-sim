@@ -673,6 +673,9 @@ impl Renderer<'_> {
         if let Some(r) = self.sel_extra(s, case) {
             return r;
         }
+        if let Some(r) = self.those_being_chosen(s, case) {
+            return r;
+        }
         if let Some(r) = self.one_off_sel(s, case) {
             return r;
         }
@@ -987,6 +990,15 @@ impl Renderer<'_> {
                         {
                             return decline(format!("{} of them", number_word(*n)), case);
                         }
+                    }
+                }
+                // "You may have any number of them phase out."
+                if let (Filter::In(g), Value::CountSel(all), true, PlayerRef::You) =
+                    (filter, count, *up_to, chooser)
+                {
+                    if format!("{g:?}") == format!("{all:?}") {
+                        let them = self.sel(g, Case::Obj);
+                        return decline(format!("any number of {them}"), case);
                     }
                 }
                 let det = if *up_to && unbounded_choice(filter, count) {

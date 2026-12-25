@@ -396,3 +396,31 @@ fn delve_exiles_the_card_of_a_permanent_sacrificed_for_mana_not_of_one_exiled_fo
         [ether]
     );
 }
+
+/// Overeager Apprentice ("Discard a card, Sacrifice this creature: Add {B}{B}{B}.") pays with
+/// its mana only (`default-cost-helpers`), so another permanent's card is what's exiled:
+/// Gurmag Angler ({6}{B}) with two cards in the graveyard, {B}{B}{B}, and Archaeological Dig's
+/// mana ("{T}, Sacrifice this land: Add one mana of any color.") and its card.
+#[test]
+fn a_permanent_left_out_of_delve_doesnt_keep_anothers_card_from_it() {
+    cr!("601.2g", "601.2h", "702.66a");
+    interp!("default-cost-helpers");
+    for order in [
+        ["Overeager Apprentice", "Archaeological Dig"],
+        ["Archaeological Dig", "Overeager Apprentice"],
+    ] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        for name in order {
+            t.battlefield(P0, name);
+        }
+        t.graveyard(P0, "Grizzly Bears");
+        t.graveyard(P0, "Forest");
+        t.hand(P0, "Hill Giant");
+        let angler = t.hand(P0, "Gurmag Angler");
+        assert!(can_cast(&mut t, P0, angler, CastMethod::Normal));
+        t.cast(P0, angler).go();
+        assert!(t.in_exile("Archaeological Dig"), "{order:?}");
+        assert!(t.in_graveyard(P0, "Overeager Apprentice"), "{order:?}");
+    }
+}

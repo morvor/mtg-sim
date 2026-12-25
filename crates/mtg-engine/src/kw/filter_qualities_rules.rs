@@ -24,7 +24,7 @@ impl KeywordRules for FilterQualities {
                     .into_iter()
                     .filter(|p| {
                         let pl = g.player(*p);
-                        pl.has_lost || pl.left_game
+                        (pl.has_lost || pl.left_game) && !g.end.never_played.contains(p)
                     })
                     .count() as i64,
             ),

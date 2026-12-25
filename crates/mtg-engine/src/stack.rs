@@ -816,11 +816,11 @@ impl Game {
         }
         match e {
             Entity::Player(p) => {
-                !self.player_untargetable(p, ctx.controller, source_obj)
+                !self.untargetable_player(p, source_obj, ctx)
                     && !crate::kw::target_forbidden(self, spec, e, source_obj)
             }
             Entity::Object(o) => {
-                !self.object_untargetable(o, ctx.controller, source_obj)
+                !self.untargetable(o, source_obj, ctx)
                     && !crate::kw::target_forbidden(self, spec, e, source_obj)
                     && !crate::game_rules::target_forbidden(self, spec, e, source_obj)
             }
@@ -887,6 +887,14 @@ impl Game {
 
     /// Hexproof, shroud, protection and "can't be the target" restrictions on objects.
     pub fn object_untargetable(&self, o: ObjectId, by: PlayerId, source: Option<ObjectId>) -> bool {
+        self.untargetable(o, source, &Ctx::new(source, by))
+    }
+
+    /// [`Game::object_untargetable`] for the spell or ability with the source `source` whose
+    /// controller chooses its targets in `ctx`.
+    fn untargetable(&self, o: ObjectId, source: Option<ObjectId>, ctx: &Ctx) -> bool {
+        use crate::target_rules::{is_spell_or_activated, source_is};
+        let by = ctx.controller;
         // CR 801.4: objects outside the controller's range of influence can't be targeted.
         if !crate::multiplayer::range::sees_object(self, by, source, o) {
             return true;
@@ -920,7 +928,7 @@ impl Game {
                         None => return true,
                         Some(f) => {
                             if let Some(s) = source {
-                                if crate::kw::hexproof::quality_stops(self, f, o, s) {
+                                if crate::kw::hexproof::quality_stops(self, f, o, s, ctx) {
                                     return true;
                                 }
                             }
@@ -930,7 +938,7 @@ impl Game {
             }
             // CR 702.16b protection: can't be the target of spells/abilities from sources with the quality.
             if let Some(s) = source {
-                if self.protected_from(o, s) {
+                if self.has_protection(o, |f, of| source_is(self, s, f, of, ctx, false)) {
                     return true;
                 }
             }
@@ -959,16 +967,16 @@ impl Game {
                 match tr {
                     TargetRestriction::Any => true,
                     TargetRestriction::SpellsOrActivatedAbilities => {
-                        source.is_some_and(|s| crate::target_rules::is_spell_or_activated(self, s))
+                        source.is_some_and(|s| is_spell_or_activated(self, s, ctx))
                     }
                     TargetRestriction::Opponents => self.are_opponents(by, rc),
-                    TargetRestriction::Sources(f) => source.is_some_and(|s| {
-                        crate::target_rules::chooser_matches(self, s, f, &Ctx::new(rs, rc))
-                    }),
+                    TargetRestriction::Sources(f) => {
+                        source.is_some_and(|s| source_is(self, s, f, &Ctx::new(rs, rc), ctx, true))
+                    }
                     TargetRestriction::OpponentsSources(f) => {
                         self.are_opponents(by, rc)
                             && source.is_some_and(|s| {
-                                crate::target_rules::chooser_matches(self, s, f, &Ctx::new(rs, rc))
+                                source_is(self, s, f, &Ctx::new(rs, rc), ctx, true)
                             })
                     }
                 }
@@ -986,7 +994,15 @@ impl Game {
             })
     }
 
+    /// [`Game::object_untargetable`] for a player.
     pub fn player_untargetable(&self, p: PlayerId, by: PlayerId, source: Option<ObjectId>) -> bool {
+        self.untargetable_player(p, source, &Ctx::new(source, by))
+    }
+
+    /// [`Game::untargetable`] for a player.
+    fn untargetable_player(&self, p: PlayerId, source: Option<ObjectId>, ctx: &Ctx) -> bool {
+        use crate::target_rules::{is_spell_or_activated, source_is};
+        let by = ctx.controller;
         // CR 801.4: players outside the controller's range of influence can't be targeted.
         if !crate::multiplayer::range::sees_player(self, by, source, p) {
             return true;
@@ -1006,14 +1022,14 @@ impl Game {
                         && !crate::kw::hexproof::hexproof_ignored(self, Entity::Player(p), by) =>
                 {
                     if let Some(s) = source {
-                        if self.matches(self.ability_source_of(s), f, &Ctx::new(None, p)) {
+                        if source_is(self, s, f, &Ctx::new(None, p), ctx, false) {
                             return true;
                         }
                     }
                 }
                 PlayerModification::ProtectionFrom(f) => {
                     if let Some(s) = source {
-                        if self.matches(self.ability_source_of(s), f, &Ctx::new(None, p)) {
+                        if source_is(self, s, f, &Ctx::new(None, p), ctx, false) {
                             return true;
                         }
                     }
@@ -1029,16 +1045,16 @@ impl Game {
                 match tr {
                     TargetRestriction::Any => true,
                     TargetRestriction::SpellsOrActivatedAbilities => {
-                        source.is_some_and(|s| crate::target_rules::is_spell_or_activated(self, s))
+                        source.is_some_and(|s| is_spell_or_activated(self, s, ctx))
                     }
                     TargetRestriction::Opponents => self.are_opponents(by, p),
-                    TargetRestriction::Sources(f) => source.is_some_and(|s| {
-                        crate::target_rules::chooser_matches(self, s, f, &Ctx::new(rs, rc))
-                    }),
+                    TargetRestriction::Sources(f) => {
+                        source.is_some_and(|s| source_is(self, s, f, &Ctx::new(rs, rc), ctx, true))
+                    }
                     TargetRestriction::OpponentsSources(f) => {
                         self.are_opponents(by, rc)
                             && source.is_some_and(|s| {
-                                crate::target_rules::chooser_matches(self, s, f, &Ctx::new(rs, rc))
+                                source_is(self, s, f, &Ctx::new(rs, rc), ctx, true)
                             })
                     }
                 }
@@ -1068,16 +1084,18 @@ impl Game {
 
     /// Whether permanent/object `o` has protection from `source` (CR 702.16).
     pub fn protected_from(&self, o: ObjectId, source: ObjectId) -> bool {
-        let ob = self.obj(o);
-        let src_ctx = Ctx::new(Some(o), ob.controller);
         // For abilities on the stack, the source of the ability is its source object.
         let src = self.ability_source_of(source);
+        self.has_protection(o, |f, of| self.matches(src, f, of))
+    }
+
+    /// Whether `o` has protection from what `source_is` says is of the quality.
+    fn has_protection(&self, o: ObjectId, source_is: impl Fn(&Filter, &Ctx) -> bool) -> bool {
+        let ob = self.obj(o);
+        let of = Ctx::new(Some(o), ob.controller);
         ob.chars
             .keywords_of(KeywordKind::Protection)
-            .any(|k| match &k.filter {
-                None => true,
-                Some(f) => self.matches(src, f, &src_ctx),
-            })
+            .any(|k| k.filter.as_ref().is_none_or(|f| source_is(f, &of)))
     }
 
     /// Asks the controller to choose targets for each slot. Returns None if impossible.
@@ -2146,6 +2164,8 @@ impl Game {
     pub fn exec_chosen(&mut self, body: &Body, chosen: &[ChosenMode], ctx: &mut Ctx) {
         // CR 805.9: which active player "the active player" refers to.
         crate::teams::choose_active_player(self, body, chosen, ctx);
+        // CR 508.5a: which defending player, when no attacking creature says it.
+        crate::defending_player::choose_as_it_resolves(self, body, chosen, ctx);
         for cm in chosen {
             // A body without targets of its own created by another ability (a reflexive
             // or delayed triggered ability, CR 603.12, 603.7c) refers to the targets of
@@ -2341,15 +2361,17 @@ impl Game {
                 );
             }
             if let Some(new) = res {
-                // CR 607.2q: cards exiled to pay its cost are exiled with the permanent.
+                // CR 607.2q: cards exiled to pay its cost are exiled with the permanent (each
+                // of those a melded or merged permanent became, CR 713.8c, 731.3c).
                 for c in &si.cast.cost_objects {
-                    let now = self.current(*c);
-                    if self.is_live(now) && self.obj(now).zone == Zone::Exile {
-                        self.objects[new.0 as usize]
-                            .linked
-                            .entry(0)
-                            .or_default()
-                            .push(now);
+                    for now in crate::merge::found_objects(self, self.current(*c)) {
+                        if self.is_live(now) && self.obj(now).zone == Zone::Exile {
+                            self.objects[new.0 as usize]
+                                .linked
+                                .entry(0)
+                                .or_default()
+                                .push(now);
+                        }
                     }
                 }
                 self.delayed_triggers_as_enters(&o, new);

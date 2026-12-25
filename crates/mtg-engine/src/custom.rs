@@ -29,6 +29,14 @@ pub const PERMANENT_CAST_FROM_HAND: &str = "permanent_cast_from_hand";
 /// being (or was) cast from its caster's own hand (`CastInfo::from_hand_of`).
 pub const IN_CASTERS_HAND: &str = "in_casters_hand";
 
+/// A spell cast from its owner's hand ("target spell that wasn't cast from its owner's hand",
+/// Wash Away), whoever cast it: `Filter::CastFrom(ZoneKind::Hand)` is about the caster's.
+pub const CAST_FROM_OWNERS_HAND: &str = "cast_from_owners_hand";
+
+/// A card or token an effect put into a hand ("for each creature returned to your hand this
+/// way", The Eagles Are Coming!), also one that has left it or ceased to exist there since (CR
+/// 704.5d): not a commander put into the command zone instead (CR 903.9b).
+pub const PUT_INTO_HAND: &str = "put_into_hand";
 /// The `Filter::Custom` predicates about characteristics, for the characteristics being
 /// viewed: those of the spell a card would be cast as ("Aura spells with enchant creature",
 /// for a creature card with bestow), not only its current ones (CR 601.3a-b, 601.3e).
@@ -125,6 +133,16 @@ pub fn custom_filter(g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> bool {
             }
             _ => false,
         },
+        PUT_INTO_HAND => {
+            let o = g.obj(id);
+            o.zone.kind().or(o.ceased_in) == Some(crate::ability::ZoneKind::Hand)
+        }
+        CAST_FROM_OWNERS_HAND => {
+            let o = g.obj(id);
+            o.stack
+                .as_ref()
+                .is_some_and(|si| si.cast.was_cast && si.cast.from_hand_of == Some(o.owner))
+        }
         // "with toughness greater than its power".
         "toughness_gt_power" => g.obj(id).toughness() > g.obj(id).power(),
         _ => false,

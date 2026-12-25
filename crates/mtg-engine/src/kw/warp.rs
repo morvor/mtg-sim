@@ -152,8 +152,11 @@ impl KeywordRules for Warp {
                 etb: EtbInfo::default(),
                 source: ctx.source,
             });
+            // (Each of the cards of a melded or merged permanent, CR 713.8c, 731.3c.)
             if let Some(new) = new.filter(|n| g.obj(*n).zone == Zone::Exile) {
-                crate::special_actions::mark(g, new, KeywordKind::Warp);
+                for card in crate::merge::found_objects(g, new) {
+                    crate::special_actions::mark(g, card, KeywordKind::Warp);
+                }
             }
         }
         true
