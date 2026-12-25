@@ -78,6 +78,10 @@ pub struct GameConfig {
     pub max_turns: u32,
     /// Max decisions per game (safety valve for infinite loops).
     pub max_actions: u64,
+    /// The most permanents on the battlefield before the game is declared a draw, for
+    /// simulations (Horn of Gondor doubles its player's Humans every turn). `None`: no limit.
+    #[serde(default)]
+    pub max_permanents: Option<u32>,
     pub seed: u64,
     /// Planechase: play with a single communal planar deck (CR 901.15).
     #[serde(default)]
@@ -146,6 +150,7 @@ impl Default for GameConfig {
             brawl: false,
             max_turns: 200,
             max_actions: 200_000,
+            max_permanents: None,
             seed: 0,
             single_planar_deck: false,
             limited: false,
@@ -591,6 +596,10 @@ pub struct TurnHistory {
     /// opponent who attacked you this turn"). Recorded by `kw/block_history.rs`.
     #[serde(default)]
     pub attacks: Vec<DeclaredAttack>,
+    /// In `Game::last_turn_history`: there was a turn before the current one (not in a
+    /// game's first turn, a restarted game's included).
+    #[serde(default)]
+    pub played: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

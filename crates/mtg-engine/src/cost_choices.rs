@@ -519,7 +519,8 @@ impl<'a> Announcing<'a> {
     ) -> bool {
         let slots = |m: &usize| (Some(*m), modal.modes[*m].targets.clone());
         let modes = modes.iter().map(slots).collect();
-        crate::target_costs::TargetCosts::new(g, self, extra, Some(modal), modes)
+        let paying = crate::target_costs::Paying::Spell(self, extra);
+        crate::target_costs::TargetCosts::new(g, paying, Some(modal), modes)
             .is_none_or(|c| *tries == 0 || c.possible(g, ctx, tries).unwrap_or(true))
     }
 
@@ -540,7 +541,8 @@ impl<'a> Announcing<'a> {
             let bodies = crate::kw::choice_with_targets::with_each_type(g, body);
             return bodies.into_iter().any(|(_, body)| {
                 let modes = vec![(None, body.targets)];
-                crate::target_costs::TargetCosts::new(g, self, extra, None, modes)
+                let paying = crate::target_costs::Paying::Spell(self, extra);
+                crate::target_costs::TargetCosts::new(g, paying, None, modes)
                     .is_none_or(|c| c.possible(g, ctx, tries).unwrap_or(true))
             });
         };
@@ -672,7 +674,11 @@ pub(crate) fn some_mode_payable(
 /// Every set of `min` to `max` of the modes `from` (CR 700.2d; a mode more than once if it can
 /// be chosen again, within the pawprints there are, CR 700.2i), the smallest first; `None` if
 /// there are too many.
-fn sets_of_modes(modal: &Modal, from: &[usize], (min, max): (u32, u32)) -> Option<Vec<Vec<usize>>> {
+pub(crate) fn sets_of_modes(
+    modal: &Modal,
+    from: &[usize],
+    (min, max): (u32, u32),
+) -> Option<Vec<Vec<usize>>> {
     let mut from = from.to_vec();
     from.sort_unstable();
     let within = |set: &[usize]| match modal.chooser {

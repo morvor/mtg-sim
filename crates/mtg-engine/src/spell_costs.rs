@@ -89,6 +89,24 @@ pub fn undecided(g: &Game, card: ObjectId) -> bool {
         && (g.obj(card).zone != Zone::Stack || g.special.undecided == Some(card))
 }
 
+/// `c`, an additional cost the spell `card` says it has, with the evidence it collects "where X
+/// is the total mana value of the permanents this spell targets" (Urgent Necropsy) determined
+/// by the spell's targets, once they're chosen (CR 601.2c, 601.2f).
+pub(crate) fn with_evidence_of_targets(g: &Game, card: ObjectId, c: &Cost) -> Cost {
+    let mut c = c.clone();
+    let Some(si) = g.obj(card).stack.as_deref().filter(|_| !undecided(g, card)) else {
+        return c;
+    };
+    for part in &mut c.parts {
+        if let CostPart::CollectEvidenceOf(v) = part {
+            let mut ctx = Ctx::new(Some(card), g.obj(card).controller);
+            ctx.targets = si.chosen.iter().flat_map(|m| m.targets.clone()).collect();
+            *part = CostPart::CollectEvidence(g.eval_value(v, &ctx).max(0) as u32);
+        }
+    }
+    c
+}
+
 /// Whether the optional additional cost recorded as `name` in `CastInfo::paid` was
 /// announced for the spell `card` (true) or won't be paid, as its controller was offered it
 /// and declined, or couldn't pay it (false). `None`: that isn't known yet.

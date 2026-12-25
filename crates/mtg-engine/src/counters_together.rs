@@ -13,6 +13,8 @@
 //! - one that multiplies the number, or takes a share of it, changes each of those parts; one
 //!   that adds or takes away a fixed number does so once: the player affected (CR 616.1)
 //!   chooses which player's part (`entering-counter-addition-goes-to-the-controllers-part`);
+//! - the counters of the parts it applied to are now put by an effect, that replacement
+//!   effect (CR 614.16; register `counters-a-replacement-effect-changed-are-put-by-an-effect`);
 //! - an ability that triggers whenever counters are put triggers once for the event; one that
 //!   asks who puts them, for each such player's part.
 

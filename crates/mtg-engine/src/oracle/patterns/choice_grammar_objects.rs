@@ -526,6 +526,8 @@ fn exclude_chosen(e: &mut Effect, drop_other: bool) -> bool {
             fix(f);
             true
         }
+        // ("You may exile all other creatures.")
+        Effect::May { effect, .. } => exclude_chosen(effect, drop_other),
         Effect::Seq(v) => {
             let mut any = false;
             for x in v {

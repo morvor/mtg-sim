@@ -3,7 +3,7 @@
 
 use crate::r_p015_common::energy;
 use crate::r_p022_common::choose_color;
-use crate::r_p081_common::{phased_out, tapped};
+use crate::r_p081_common::{can_target_with, phased_out, player_counters, tapped};
 use crate::r_p108_common::{obj, put_counters};
 use crate::r_p144_common::on_top;
 use crate::r_s01_common::{
@@ -99,7 +99,7 @@ fn no_counters_removed_means_no_mana() {
 
 #[test]
 fn goldberry_gone_in_response_has_no_counters_to_move() {
-    cr!("122.5", "608.2c");
+    cr!("122.5", "118.12");
     supported("Goldberry, River-Daughter");
     // "Move one or more counters from Goldberry onto another target permanent you control.
     // If you do, draw a card."
@@ -127,7 +127,7 @@ fn saruman_copies_a_card_of_no_more_than_the_second_spells_mana_value() {
     supported("Saruman of Many Colors");
     let mut t = game();
     t.battlefield(P0, "Saruman of Many Colors");
-    let shock = t.graveyard(P1, "Shock");
+    let [shock, leak] = ["Shock", "Mana Leak"].map(|c| t.graveyard(P1, c));
     let divination = t.graveyard(P1, "Divination");
     let bear = t.graveyard(P1, "Grizzly Bears");
     cast_new(&mut t, P0, "Shock", &[pl(P1)]);
@@ -138,7 +138,7 @@ fn saruman_copies_a_card_of_no_more_than_the_second_spells_mana_value() {
     t.resolve();
     t.settle();
     let all = target_candidates(&t, P0, from).concat();
-    assert!(all.contains(&obj(shock)));
+    assert!(all.contains(&obj(shock)) && all.contains(&obj(leak)));
     assert!(!all.contains(&obj(divination)) && !all.contains(&obj(bear)));
 }
 
@@ -200,7 +200,7 @@ fn the_leechcraft_or_a_stun_counter_applies_first_as_the_creatures_controller_ch
 
 #[test]
 fn trinispheres_minimum_can_be_paid_with_convoke_and_delve() {
-    cr!("601.2f", "702.51b", "702.66b", "118.7");
+    cr!("601.2f", "702.51b", "702.66b", "702.126b", "118.7");
     supported("Trinisphere");
     // Gather Courage ({G}, convoke) costs {2}{G}: three creatures, one of them green.
     let mut t = game();
@@ -231,6 +231,29 @@ fn trinispheres_minimum_can_be_paid_with_convoke_and_delve() {
     assert!(!can_cast(&mut t, P0, knot, CastMethod::Normal));
     t.graveyard(P0, "Forest");
     assert!(can_cast(&mut t, P0, knot, CastMethod::Normal));
+    // With X = 0 Return to the Ranks ({X}{W}{W}, convoke) costs {1}{W}{W} and Battle at the
+    // Bridge ({X}{B}, improvise) {2}{B}.
+    for (name, land, helper, n) in [
+        ("Return to the Ranks", "Plains", "Grizzly Bears", 1),
+        ("Battle at the Bridge", "Swamp", "Bonesplitter", 2),
+    ] {
+        supported(name);
+        let mut t = game();
+        t.battlefield(P1, "Trinisphere");
+        let giant = t.battlefield(P1, "Hill Giant");
+        t.lands(P0, land, 3 - n);
+        let card = t.hand(P0, name);
+        assert!(!can_cast(&mut t, P0, card, CastMethod::Normal), "{name}");
+        let helpers: Vec<_> = (0..n).map(|_| t.battlefield(P0, helper)).collect();
+        t.answer_choose(P0, &helpers.iter().map(|h| obj(*h)).collect::<Vec<_>>());
+        let cast = t.cast(P0, card).x(0);
+        if name == "Battle at the Bridge" {
+            cast.target(giant).go();
+        } else {
+            cast.go();
+        }
+        assert!(helpers.iter().all(|h| tapped(&t, *h)), "{name}");
+    }
 }
 
 #[test]
@@ -277,8 +300,8 @@ fn creating_no_tokens_isnt_replaced() {
 fn forth_eorlingas_makes_you_the_monarch_though_you_were_damaged_in_that_combat() {
     cr!("603.7a", "726.3");
     supported("Forth Eorlingas!");
-    let mut t = game();
-    mtg_engine::designations::become_monarch(&mut t.g, P1);
+    let mut t = game_of(3);
+    mtg_engine::designations::become_monarch(&mut t.g, P2);
     t.lands(P0, "Plains", 3);
     t.lands(P0, "Mountain", 1);
     let card = t.hand(P0, "Forth Eorlingas!");
@@ -287,19 +310,21 @@ fn forth_eorlingas_makes_you_the_monarch_though_you_were_damaged_in_that_combat(
     let knights = with_subtype(&t, P0, "Knight");
     assert_eq!(knights.len(), 2);
     attack_with(&mut t, &[(knights[0], pl(P1)), (knights[1], pl(P1))]);
-    // P1, the monarch, damages P0 before the Knights deal their damage.
+    // P1 damages P0 before the Knights deal their damage.
     cast_new(&mut t, P1, "Lightning Bolt", &[pl(P0)]);
     t.resolve_all();
-    assert_eq!((t.life(P0), t.g.monarch), (17, Some(P1)));
+    assert_eq!((t.life(P0), t.g.monarch), (17, Some(P2)));
     block_and_finish(&mut t, P1, &[]);
     t.resolve_all();
-    assert_eq!(t.life(P1), 16);
+    // The monarch, P2, wasn't dealt damage, so it isn't the monarch's own ability (CR 726.2)
+    // that makes P0 the monarch.
+    assert_eq!((t.life(P1), t.life(P2)), (16, 20));
     assert_eq!(t.g.monarch, Some(P0));
 }
 
 #[test]
 fn hexproof_and_protection_given_to_a_player_stop_their_opponents() {
-    cr!("702.11c", "702.16b", "702.16j");
+    cr!("702.11c", "702.16b", "702.16e", "702.16j");
     for name in [
         "Blossoming Calm",
         "Seht's Tiger",
@@ -327,6 +352,21 @@ fn hexproof_and_protection_given_to_a_player_stop_their_opponents() {
     t.enter(P0, "Seht's Tiger");
     t.resolve_all();
     assert!(!bolt_can_target(&mut t, P1, P0));
+    assert!(
+        can_target_with(&mut t, P1, "Mind Rot", pl(P0)),
+        "from red only"
+    );
+    // Flame Rift: 4 damage to each player.
+    cast_new(&mut t, P0, "Flame Rift", &[]);
+    t.resolve_all();
+    assert_eq!((t.life(P0), t.life(P1)), (20, 16));
+    cast_new(&mut t, P0, "Pestilence", &[]);
+    t.resolve_all();
+    let pestilence = t.named_on_battlefield("Pestilence")[0];
+    t.lands(P0, "Swamp", 1);
+    activate_containing(&mut t, P0, pestilence, "1 damage").unwrap();
+    t.resolve_all();
+    assert_eq!((t.life(P0), t.life(P1)), (19, 15));
     t.advance_to(P1, Step::Upkeep);
     assert!(bolt_can_target(&mut t, P1, P0));
     // "Protection from everything until your next turn": from that player's own spells too.
@@ -345,8 +385,14 @@ fn hexproof_and_protection_given_to_a_player_stop_their_opponents() {
         }
         t.advance_to(P1, Step::End);
         assert!(!bolt_can_target(&mut t, P1, P0), "{name}");
+        // All damage is prevented: Glistener Elf (infect) gives no poison counter.
+        let elf = t.battlefield(P1, "Glistener Elf");
+        t.g.deal_damage(elf, pl(P0), 1, false);
+        assert_eq!(player_counters(&t, P0, "poison"), 0, "{name}");
         t.advance_to(P0, Step::Upkeep);
         assert!(bolt_can_target(&mut t, P1, P0), "{name}");
+        t.g.deal_damage(elf, pl(P0), 1, false);
+        assert_eq!(player_counters(&t, P0, "poison"), 1, "{name}");
     }
 }
 
@@ -354,13 +400,16 @@ fn hexproof_and_protection_given_to_a_player_stop_their_opponents() {
 fn mowu_adds_a_counter_to_those_it_enters_with() {
     cr!("614.12", "122.6");
     supported("Mowu, Loyal Companion");
-    let mut t = game();
-    let mowu = t.battlefield(P0, "Mowu, Loyal Companion");
-    cast_new(&mut t, P0, "Otherworldly Journey", &[obj(mowu)]);
-    t.resolve_all();
-    assert_eq!(stacked_at(&mut t, P0, Step::End), 1);
-    t.resolve_all();
-    assert_eq!(t.counters(mowu, "+1/+1"), 2);
+    for name in ["Otherworldly Journey", "Teferi's Time Twist"] {
+        supported(name);
+        let mut t = game();
+        let mowu = t.battlefield(P0, "Mowu, Loyal Companion");
+        cast_new(&mut t, P0, name, &[obj(mowu)]);
+        t.resolve_all();
+        assert_eq!(stacked_at(&mut t, P0, Step::End), 1, "{name}");
+        t.resolve_all();
+        assert_eq!(t.counters(mowu, "+1/+1"), 2, "{name}");
+    }
     // Savage Summoning: "That creature enters with an additional +1/+1 counter on it."
     let mut t = game();
     cast_new(&mut t, P0, "Savage Summoning", &[]);
@@ -449,18 +498,26 @@ fn a_land_thats_a_creature_still_taps_for_mana() {
 
 #[test]
 fn provisions_merchant_needs_a_food_sacrificed() {
-    cr!("608.2c", "118.12");
+    cr!("608.2d", "118.12");
     supported("Provisions Merchant");
-    for sacrifice in [true, false] {
+    // "You may sacrifice a Food. If you do, attacking creatures get +1/+1 and gain trample
+    // until end of turn." With no Food that can't be chosen.
+    for (food, yes) in [(true, true), (true, false), (false, true)] {
         let mut t = game();
         let merchant = t.battlefield(P0, "Provisions Merchant");
-        create_token(&mut t, P0, "Food");
-        t.answer_yes(P0, sacrifice);
-        attack_with(&mut t, &[(merchant, pl(P1))]);
+        let bear = t.battlefield(P0, "Grizzly Bears");
+        if food {
+            create_token(&mut t, P0, "Food");
+        }
+        t.answer_yes(P0, yes);
+        attack_with(&mut t, &[(merchant, pl(P1)), (bear, pl(P1))]);
         t.resolve_all();
+        let sacrifice = food && yes;
         assert_eq!(t.pt(merchant), if sacrifice { (4, 4) } else { (3, 3) });
+        assert_eq!(t.pt(bear), if sacrifice { (3, 3) } else { (2, 2) });
         assert_eq!(has_kw(&t, merchant, KeywordKind::Trample), sacrifice);
-        assert_eq!(with_subtype(&t, P0, "Food").len(), !sacrifice as usize);
+        assert_eq!(has_kw(&t, bear, KeywordKind::Trample), sacrifice);
+        assert_eq!(with_subtype(&t, P0, "Food").len(), (food && !yes) as usize);
     }
 }
 
@@ -490,7 +547,7 @@ fn a_player_can_concede_with_an_annihilator_trigger_on_the_stack() {
     supported("Ulamog's Crusher");
     let mut t = game_of(3);
     let crusher = t.battlefield(P0, "Ulamog's Crusher");
-    t.lands(P1, "Forest", 3);
+    let theirs = t.lands(P1, "Forest", 3);
     let others = t.lands(P2, "Forest", 3);
     attack_with(&mut t, &[(crusher, pl(P1))]);
     assert_eq!(t.stack_len(), 1);
@@ -499,6 +556,8 @@ fn a_player_can_concede_with_an_annihilator_trigger_on_the_stack() {
     t.g.advance();
     t.settle();
     assert!(t.has_lost(P1));
+    // Their lands leave the game with them: they aren't sacrificed, nor exiled.
+    assert!(theirs.iter().all(|l| t.zone(*l) == Zone::Nowhere));
     t.resolve_all();
     assert_eq!(t.stack_len(), 0);
     assert!(t.on_battlefield(crusher));
@@ -531,6 +590,8 @@ fn sacred_ground_ignores_lands_no_opponent_put_there() {
     t.battlefield(P0, "Karakas");
     t.answer_choose(P0, &[obj(karakas)]);
     t.settle();
+    // If it returned the card, the legend rule would put one into the graveyard again.
+    assert_eq!(t.stack_len(), 0);
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Karakas").len(), 1);
     assert_eq!(t.graveyard_size(P0), 1);
@@ -561,7 +622,7 @@ fn sacred_ground_ignores_lands_no_opponent_put_there() {
 
 #[test]
 fn a_copy_of_a_spark_double_has_one_additional_counter() {
-    cr!("707.9e", "707.3");
+    cr!("707.2", "707.3", "707.9e");
     supported("Spark Double");
     let mut t = game();
     let bear = t.battlefield(P0, "Grizzly Bears");
@@ -579,6 +640,20 @@ fn a_copy_of_a_spark_double_has_one_additional_counter() {
         let expected = (name == "Spark Double") as u32;
         assert_eq!(t.counters(two, "+1/+1"), expected, "{name}");
     }
+    // Copying one that copied nothing, it gains that one's ability: only the counter that
+    // comes with the second copying is put on it.
+    let mut t = game();
+    t.battlefield(P0, "Glorious Anthem");
+    let plain = t.battlefield(P0, "Spark Double");
+    let bear = t.battlefield(P0, "Grizzly Bears");
+    for copied in [plain, bear] {
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[obj(copied)]);
+    }
+    let two = t.enter(P0, "Spark Double");
+    t.settle();
+    assert_eq!(t.obj_now(two).chars.name, "Grizzly Bears");
+    assert_eq!(t.counters(two, "+1/+1"), 1);
 }
 
 #[test]
@@ -599,7 +674,7 @@ fn kutzil_draws_when_only_some_of_the_attackers_are_boosted() {
 
 #[test]
 fn an_opponent_cant_choose_a_draw_that_cant_happen() {
-    cr!("608.2d", "121.3");
+    cr!("608.2d", "121.3a");
     supported("Palantír of Orthanc");
     supported("Spirit of the Labyrinth");
     // P0 has drawn their card for the turn, and can draw no more.
@@ -639,7 +714,7 @@ fn a_star_plus_one_toughness_without_its_ability_is_one() {
 
 #[test]
 fn exploring_with_an_empty_library_puts_the_counter() {
-    cr!("701.44a", "701.44b");
+    cr!("701.44a");
     supported("Jadelight Ranger");
     let mut t = game();
     while let Some(c) = t.g.player(P0).library.last().copied() {
@@ -721,6 +796,13 @@ fn a_countered_cast_trigger_costs_the_spell_no_abilities() {
     assert!(lands.iter().all(|l| t.on_battlefield(*l)));
     assert!(t.on_battlefield(spell));
     assert!(has_kw(&t, spell, KeywordKind::Indestructible));
+    // "Whenever Ulamog attacks, defending player exiles the top twenty cards of their library."
+    let ulamog = t.g.current(spell);
+    t.g.objects[ulamog.0 as usize].summoning_sick = false;
+    let library = t.library_size(P1);
+    attack_with(&mut t, &[(ulamog, pl(P1))]);
+    t.resolve_all();
+    assert_eq!(t.library_size(P1), library - 20);
 }
 
 #[test]
@@ -851,7 +933,7 @@ fn a_copy_of_a_split_card_can_be_cast_as_either_half() {
 
 #[test]
 fn skyfisher_spider_exiled_in_response_still_gains_life() {
-    cr!("400.7", "608.2c", "113.7a");
+    cr!("113.7a", "115.2", "400.7e", "608.2c", "608.2h");
     supported("Skyfisher Spider");
     let mut t = game();
     let spider = t.battlefield(P0, "Skyfisher Spider");
@@ -868,6 +950,15 @@ fn skyfisher_spider_exiled_in_response_still_gains_life() {
     t.answer_yes(P0, true);
     t.resolve_all();
     assert_eq!(t.life(P0), 21);
+    // Without a response the Spider is counted too, and exiled after that.
+    let mut t = game();
+    let spider = t.battlefield(P0, "Skyfisher Spider");
+    t.graveyard(P0, "Hill Giant");
+    destroy(&mut t, spider);
+    t.answer_yes(P0, true);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 22);
+    assert_eq!(t.zone(spider), Zone::Exile);
 }
 
 #[test]
@@ -884,6 +975,7 @@ fn a_tapped_gold_can_be_sacrificed_for_mana() {
 #[test]
 fn calamity_copies_no_creature_that_left_the_battlefield() {
     cr!("109.2", "702.171c");
+    interp!("creature-that-saddled-it-is-chosen-on-the-battlefield");
     supported("Calamity, Galloping Inferno");
     for gone in [false, true] {
         let mut t = game();
@@ -892,11 +984,11 @@ fn calamity_copies_no_creature_that_left_the_battlefield() {
         t.answer_choose(P0, &[obj(giant)]);
         activate_containing(&mut t, P0, calamity, "Saddle").unwrap();
         t.resolve_all();
+        attack_with(&mut t, &[(calamity, pl(P1))]);
+        assert_eq!(t.stack_len(), 1);
         if gone {
             destroy(&mut t, giant);
         }
-        attack_with(&mut t, &[(calamity, pl(P1))]);
-        assert_eq!(t.stack_len(), 1);
         t.resolve_all();
         assert_eq!(tokens(&t, P0).len(), if gone { 0 } else { 2 });
     }
@@ -922,12 +1014,17 @@ fn deadly_cover_up_exiles_only_cards_with_the_exiled_cards_name() {
     t.answer_choose(P0, &[obj(shock)]);
     t.answer_choose(P0, &[obj(in_hand), obj(in_library)]);
     let hand = t.hand_size(P1);
+    let from = t.asked().len();
     t.resolve_all();
     assert_eq!(t.zone(giant), Zone::Exile, "Leyline of the Void");
     for c in [shock, in_hand, in_library] {
         assert_eq!(t.zone(c), Zone::Exile);
     }
     assert_eq!(t.zone(other_giant), Zone::Hand(P1));
+    // The search is for "any number of cards with that name": Shock, not Leyline's Hill Giant.
+    let found = offered(&t, P0, from);
+    assert!(found.contains(&obj(in_hand)) && found.contains(&obj(in_library)));
+    assert!(!found.contains(&obj(other_giant)));
     // One card was exiled from the hand: one drawn.
     assert_eq!(t.hand_size(P1), hand);
     assert_eq!(crate::r_p163_common::shuffles(&t, P1), 1);
@@ -935,7 +1032,7 @@ fn deadly_cover_up_exiles_only_cards_with_the_exiled_cards_name() {
 
 #[test]
 fn furious_rise_lets_only_the_last_exiled_card_be_played() {
-    cr!("611.2a", "607.2a");
+    cr!("611.2a");
     supported("Furious Rise");
     let mut t = game();
     t.battlefield(P0, "Furious Rise");
@@ -1070,6 +1167,17 @@ fn a_bestowed_aura_phases_in_as_an_aura() {
     assert!(!t.obj_now(satyr).is(CardType::Creature));
     assert!(t.obj_now(satyr).chars.has_subtype("Aura"));
     assert_eq!(t.pt(bear), (6, 4));
+    // Phased out by itself, it phases in attached to the creature, still an Aura.
+    mtg_engine::keyword_impls::phase_out(&mut t.g, vec![satyr]);
+    t.settle();
+    assert!(!phased_out(&t, bear) && phased_out(&t, satyr));
+    assert_eq!(t.pt(bear), (2, 2));
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::Upkeep);
+    assert!(!phased_out(&t, satyr));
+    assert_eq!(attached_to(&t, satyr), Some(obj(bear)));
+    assert!(!t.obj_now(satyr).is(CardType::Creature));
+    assert_eq!(t.pt(bear), (6, 4));
     // Phased out by itself, it phases in unattached if the creature has left: a creature.
     mtg_engine::keyword_impls::phase_out(&mut t.g, vec![satyr]);
     t.settle();
@@ -1090,13 +1198,17 @@ fn every_land_is_a_desert_with_dune_chanter() {
     supported("Dune Chanter");
     let mut t = game();
     t.battlefield(P0, "Dune Chanter");
-    t.lands(P0, "Mountain", 3);
+    let lands = t.lands(P0, "Mountain", 3);
     let card = t.hand(P0, "Cataclysmic Prospecting");
     t.cast(P0, card).x(1).go();
     t.resolve_all();
     let treasures = with_subtype(&t, P0, "Treasure");
     assert_eq!(treasures.len(), 3);
     assert!(treasures.iter().all(|c| tapped(&t, *c)));
+    // "In addition to their other types."
+    for land in lands {
+        assert!(["Mountain", "Desert"].map(|s| t.obj_now(land).chars.has_subtype(s)) == [true; 2]);
+    }
 }
 
 #[test]
@@ -1116,8 +1228,19 @@ fn reanimate_costs_life_though_the_creature_cant_enter() {
 fn a_manifested_card_asks_nothing_as_it_enters() {
     cr!("708.2", "708.3", "701.40a");
     supported("Soul Summons");
-    // "As this creature enters, choose a creature type", "... a color".
-    for name in ["Metallic Mimic", "Voice of All", "Iona, Shield of Emeria"] {
+    // "As this creature enters, choose a creature type", "... a color", "... a number".
+    for name in [
+        "Metallic Mimic",
+        "Voice of All",
+        "Iona, Shield of Emeria",
+        "Sanctum Prelate",
+    ] {
+        supported(name);
+        // Face up, it asks.
+        let mut t = game();
+        let from = t.asked().len();
+        t.enter(P0, name);
+        assert!(t.asked().len() > from, "{name}");
         let mut t = game();
         let top = on_top(&mut t, P0, &[name])[0];
         cast_new(&mut t, P0, "Soul Summons", &[]);
@@ -1184,14 +1307,18 @@ fn compleated_and_a_counter_doubler_apply_in_either_order() {
 
 #[test]
 fn quicken_lets_a_sorcery_card_be_suspended_at_instant_speed() {
-    cr!("702.62a", "601.3b", "702.8a");
+    cr!("702.62a", "116.2f", "702.8a");
+    ruling!(
+        "Quicken",
+        "you can Suspend a sorcery in your hand any time you can cast an instant. As soon as you actually cast a sorcery, you lose this capability."
+    );
     supported("Quicken");
     supported("Rift Bolt");
     let mut t = game();
     t.set_step(P1, Step::PrecombatMain);
     let bolt = t.hand(P0, "Rift Bolt");
     t.lands(P0, "Mountain", 1);
-    let suspends = |t: &mut TestGame| {
+    let suspends = |t: &mut TestGame, bolt: ObjectId| {
         t.g.turn.priority = Some(P0);
         t.g.recompute();
         t.g.legal_actions(P0).iter().find_map(|a| match a {
@@ -1199,13 +1326,20 @@ fn quicken_lets_a_sorcery_card_be_suspended_at_instant_speed() {
             _ => None,
         })
     };
-    assert!(suspends(&mut t).is_none());
+    assert!(suspends(&mut t, bolt).is_none());
     cast_new(&mut t, P0, "Quicken", &[]);
     t.resolve_all();
-    let action = suspends(&mut t).expect("Rift Bolt can be suspended");
+    let action = suspends(&mut t, bolt).expect("Rift Bolt can be suspended");
     t.g.perform_action(P0, action).unwrap();
     assert_eq!(t.zone(bolt), Zone::Exile);
     assert_eq!(t.counters(bolt, "time"), 1);
+    // That wasn't casting it: another can be suspended, until a sorcery is cast.
+    let another = t.hand(P0, "Rift Bolt");
+    t.lands(P0, "Mountain", 1);
+    assert!(suspends(&mut t, another).is_some());
+    cast_new(&mut t, P0, "Divination", &[]);
+    t.lands(P0, "Mountain", 1);
+    assert!(suspends(&mut t, another).is_none());
 }
 
 #[test]
@@ -1213,21 +1347,24 @@ fn a_spliced_spell_is_reduced_then_raised_to_trinispheres_minimum() {
     cr!("601.2f", "702.47a");
     supported("Ruby Medallion");
     supported("Trinisphere");
-    // Lava Spike {R} with Desperate Ritual spliced ({1}{R}): {1}{R}{R}, reduced by {1} to
-    // {R}{R}, raised to three mana. Without the splice: {R}, raised to three.
-    for splice in [false, true] {
+    // Lava Spike {R} with Desperate Ritual ({1}{R}) spliced once: {1}{R}{R}, reduced by {1} to
+    // {R}{R}, raised to three mana. Without the splice: {R}, raised to three. Spliced twice:
+    // {2}{R}{R}{R}, reduced to four mana, which is enough.
+    for (rituals, cost) in [(0, 3), (1, 3), (2, 4)] {
         let mut t = game();
         t.battlefield(P0, "Trinisphere");
         t.battlefield(P0, "Ruby Medallion");
-        t.lands(P0, "Mountain", 4);
-        t.hand(P0, "Desperate Ritual");
+        t.lands(P0, "Mountain", 5);
+        for _ in 0..rituals {
+            t.hand(P0, "Desperate Ritual");
+            t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        }
         let spike = t.hand(P0, "Lava Spike");
-        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(splice));
         t.cast(P0, spike).target(P1).go();
-        assert_eq!(crate::r_s01_common::tapped_lands(&t, P0), 3);
+        assert_eq!(tapped_lands(&t, P0), cost, "{rituals} spliced");
         t.resolve_all();
         assert_eq!(t.life(P1), 17);
-        assert_eq!(t.g.player(P0).mana_pool.total(), 3 * splice as usize);
+        assert_eq!(t.g.player(P0).mana_pool.total(), 3 * rituals);
     }
 }
 
@@ -1244,4 +1381,12 @@ fn a_planeswalker_or_battle_dealt_too_much_damage_has_no_counters_left() {
     crate::r_s06_common::damage(&mut t, giant, 60, battle);
     assert_eq!(t.counters(battle, "defense"), 0);
     assert_eq!(creatures(&t, P0), vec![giant]);
+    // The Siege stays while its ability is on the stack. With that ability countered, it's put
+    // into the graveyard.
+    assert!(t.on_battlefield(battle));
+    assert_eq!(t.stack_len(), 1);
+    let defeated = t.g.stack[0];
+    cast_new(&mut t, P0, "Stifle", &[obj(defeated)]);
+    t.resolve_all();
+    assert_eq!(t.zone(battle), Zone::Graveyard(P0));
 }
