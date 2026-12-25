@@ -611,8 +611,9 @@ struct Tags {
     of: BTreeMap<ObjectId, Vec<String>>,
     /// The permanents the total cost's sacrifice parts could take.
     sacrificed: Vec<ObjectId>,
-    /// A graveyard-exile part could take a card only a payment the engine doesn't plan puts
-    /// there (`fed_cards`): the reference may find that payment.
+    /// A graveyard-exile part, or delve, could take a card only a payment the engine doesn't plan
+    /// puts there (`fed_cards`, `kw::delve::leaves_out_fed_cards`): the reference may find that
+    /// payment.
     widened: bool,
 }
 
@@ -1527,6 +1528,7 @@ pub(crate) fn cast_determined(
                 (J::Null, J::Null)
             }
         };
+        tags.widened |= crate::kw::delve::leaves_out_fed_cards(g, p, chars, &opt.method);
         let minimum = minimum_of(g, p, id, chars);
         let spell = json!({
             "id": oid(id),

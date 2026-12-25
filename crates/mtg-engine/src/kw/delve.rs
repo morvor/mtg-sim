@@ -264,6 +264,19 @@ fn plans_ahead(g: &Game, p: PlayerId, chars: &Characteristics, method: &CastMeth
         || g.special.casting_if_able == Some(p))
 }
 
+/// Whether delve could exile the card of a permanent sacrificed for its own mana for a spell with
+/// the characteristics `chars`, a payment that isn't planned ([`plans_ahead`]).
+pub(crate) fn leaves_out_fed_cards(
+    g: &Game,
+    p: PlayerId,
+    chars: &Characteristics,
+    method: &CastMethod,
+) -> bool {
+    chars.has_keyword(KeywordKind::Delve)
+        && !plans_ahead(g, p, chars, method)
+        && !cost_order::sacrificed_for_own_mana(g, p).is_empty()
+}
+
 /// A payment planned before the cards to exile are chosen.
 struct Ahead {
     /// The mana abilities it activates, in order, what's paid with their mana (the cost without
