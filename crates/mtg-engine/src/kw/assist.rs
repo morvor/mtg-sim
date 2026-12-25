@@ -53,14 +53,6 @@ fn helpers(g: &Game, p: PlayerId) -> Vec<PlayerId> {
         .collect()
 }
 
-/// `f` with no help counted that isn't given by default, an opponent's.
-pub(crate) fn by_default<R>(g: &mut Game, f: impl FnOnce(&mut Game) -> R) -> R {
-    let before = std::mem::replace(&mut g.special.assisted_by_default, true);
-    let r = f(g);
-    g.special.assisted_by_default = before;
-    r
-}
-
 impl KeywordRules for Assist {
     fn kinds(&self) -> &'static [KeywordKind] {
         &[KeywordKind::Assist]
@@ -166,11 +158,8 @@ impl KeywordRules for Assist {
         // CR 702.132a: any other player may help, an opponent too. Whether they would isn't
         // known until they're asked; if they don't, the casting is reversed (CR 734.1;
         // register `castability-is-optimistic`).
-        let by_default = g.special.assisted_by_default;
-        let teammates = g.teammates(p);
         let help = helpers(g, p)
             .into_iter()
-            .filter(|q| !by_default || teammates.contains(q))
             .map(|q| g.max_mana_available(q))
             .max()
             .unwrap_or(0);

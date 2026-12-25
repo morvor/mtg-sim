@@ -8,7 +8,6 @@ use crate::ability::*;
 use crate::decision::{Agent, PassiveAgent};
 use crate::eval::Ctx;
 use crate::game::Game;
-use crate::keywords::KeywordKind;
 use crate::mana::*;
 use crate::object::{GameObject, Zone};
 use crate::types::*;
@@ -2040,6 +2039,19 @@ pub(crate) fn has_mana_not_for_generic(g: &Game, p: PlayerId) -> bool {
             .any(|o| o.controller == p && o.chars.abilities.iter().any(makes_some))
 }
 
+/// Whether the permanent `id` has a mana ability `p` could activate, whatever else that costs: not
+/// one that taps a creature new this turn (CR 302.6). Such a permanent is the last one to be tapped
+/// to pay in another way (convoke, improvise): its mana could.
+pub(crate) fn could_make_mana(g: &Game, p: PlayerId, id: ObjectId) -> bool {
+    let o = g.obj(id);
+    let sick = crate::as_though::summoning_sick(g, p, o);
+    let taps = |c: &CostPart| matches!(c, CostPart::Tap | CostPart::Untap);
+    o.chars.abilities.iter().any(|a| {
+        matches!(&a.kind, AbilityKind::Activated(x)
+            if x.is_mana_ability && !(sick && x.cost.parts.iter().any(taps)))
+    })
+}
+
 /// Whether mana `source` would produce with an effect that has this spending restriction may
 /// pay for `spend`, as it will be made ([`add_mana_with`]). A rough "could this be paid"
 /// check (`check_only`) ignores restrictions.
@@ -2655,16 +2667,7 @@ fn sources_inner(
             for part in &total.parts {
                 match part {
                     CostPart::Tap => {
-                        if o.tapped
-                            || (o.is_creature()
-                                && o.summoning_sick
-                                && !o.has_keyword(KeywordKind::Haste)
-                                && !crate::as_though::as_though_haste(
-                                    g,
-                                    o.id,
-                                    crate::as_though::HasteUse::Activate(p),
-                                ))
-                        {
+                        if o.tapped || crate::as_though::summoning_sick(g, p, o) {
                             ok = false;
                         }
                     }

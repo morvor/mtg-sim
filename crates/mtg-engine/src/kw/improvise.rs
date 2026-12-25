@@ -12,6 +12,7 @@ use crate::casting::Illegal;
 use crate::decision::{Answer, Decision};
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
+use crate::mana_abilities::could_make_mana;
 use crate::object::Zone;
 use crate::types::*;
 use std::collections::BTreeSet;
@@ -24,14 +25,6 @@ fn candidates(g: &Game, p: PlayerId) -> Vec<ObjectId> {
         .filter(|o| o.controller == p && o.chars.is(CardType::Artifact) && !o.tapped)
         .map(|o| o.id)
         .collect()
-}
-
-fn has_mana_ability(g: &Game, id: ObjectId) -> bool {
-    g.obj(id)
-        .chars
-        .abilities
-        .iter()
-        .any(|a| matches!(&a.kind, AbilityKind::Activated(x) if x.is_mana_ability))
 }
 
 /// The one permanent that gives `spell` improvise, if only one does: the spell needs it until
@@ -48,7 +41,7 @@ fn only_granter(g: &Game, p: PlayerId, spell: ObjectId) -> Option<ObjectId> {
 
 /// The default choice: no artifacts if the mana can be paid otherwise; else artifacts
 /// (preferring ones that can't pay for the spell another way: the only one that gives it
-/// improvise, which no mana ability can sacrifice, then those without mana abilities) until
+/// improvise, which no mana ability can sacrifice, then those that couldn't make mana now) until
 /// the rest can be paid ([`payable_once_tapped`], `strictly` or not), or as many of them as
 /// leave one that can. `Err` if there's none: as many as may be tapped.
 fn default_choice(
@@ -62,7 +55,7 @@ fn default_choice(
     let generic = cost.mana.as_ref().map_or(0, |m| m.generic_amount());
     let granter = only_granter(g, p, spell);
     let mut order = cands.to_vec();
-    order.sort_by_key(|c| (Some(*c) != granter, has_mana_ability(g, *c)));
+    order.sort_by_key(|c| (Some(*c) != granter, could_make_mana(g, p, *c)));
     // The artifacts in `set` tapped: no mana ability may then tap, sacrifice or exile them
     // (CR 601.2g–h, `convoke::payable_once_tapped`).
     let payable = |set: &[ObjectId]| {
@@ -157,14 +150,18 @@ impl KeywordRules for Improvise {
         g: &Game,
         p: PlayerId,
         _card: ObjectId,
-        _chars: &crate::object::Characteristics,
+        chars: &crate::object::Characteristics,
         _kw: &Keyword,
         _method: &crate::object::CastMethod,
         cost: &mut Cost,
     ) {
-        let n = candidates(g, p).len() as u32;
+        // (An artifact creature that convoke may tap is counted there: it pays any mana that
+        // improvise could tap it for.)
+        let convoke = chars.has_keyword(KeywordKind::Convoke);
+        let mut artifacts = candidates(g, p);
+        artifacts.retain(|a| !(convoke && g.obj(*a).is_creature()));
         if let Some(m) = cost.mana.as_mut() {
-            m.reduce_generic(n);
+            m.reduce_generic(artifacts.len() as u32);
         }
     }
 }

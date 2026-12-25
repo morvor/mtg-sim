@@ -2899,7 +2899,7 @@ Found by its review; all pre-existing.
 - **Improvise, delve and assist can't pay the generic half of a monocolored hybrid symbol** (S; 107.4e, 702.126a, 702.66a):
   Spectral Procession with Inspiring Statuary, two artifacts and two Plains, and Flame Javelin with Teval, Arbiter of
   Virtue, two cards in the graveyard and two Mountains aren't offered. Convoke only with a creature of the symbol's color.
-  **Done (engine-fixes-dec24-2 and xmage-tests-2, Dec 25):** `kw::settle_generic_halves`, convoke too.
+  **Done (engine-fixes-dec24-2 and xmage-tests-2, Dec 25):** `kw::settle_payment`, convoke too.
 - **The greatest X offered for Atalya, Samite Master** ("Spend only white mana on X.") counts all the mana available (S):
   an ability with another choice of X can fail and be reversed (register `default-numbers`).
   **Done (engine-fixes-dec24-2, Dec 25):** and Drain Life's, Consume Spirit's and Soul Burn's.
@@ -3267,6 +3267,12 @@ All S, and older than the item.
   them; `default-cost-helpers`: "none if the mana can be paid otherwise"). Stoke the Flames with two Mountains, Mana Confluence, Lotus Petal and two
   Goblin Pikers costs a life and the Petal, though tapping the two Goblins costs nothing; Hooting Mandrills with four cards in the graveyard likewise.
   A player who answers the question ("Tap creatures to convoke") pays as they like.
+- **Two such keywords that must each leave something for mana** (XS; the review; `kw::settle_payment`): a spell with several of convoke, improvise, delve
+  and assist is paid for with them one after another, each judged as if there were no others, in the first order that works (`default-cost-helpers`).
+  Stoke the Flames with Inspiring Statuary ("Nonartifact spells you cast have improvise."), Grizzly Bears, Birds of Paradise and Mox Ruby can be paid for
+  only with the Statuary and the Bears tapped for the {2}, and the Birds and the Mox for {R}{R}; by default convoke taps the Birds too, or improvise the
+  Mox, and the cast is reversed. A player who chooses what to tap can cast it. The general way is to plan such a payment with the creatures, artifacts
+  and cards as sources beside the mana abilities (item mana-payment-question).
 
 ## Left by the review of xmage-tests-2, part 2 (Dec 25): two rare points about draws
 

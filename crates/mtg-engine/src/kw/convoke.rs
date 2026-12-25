@@ -14,6 +14,7 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::mana::{ManaCost, ManaSymbol};
+use crate::mana_abilities::could_make_mana;
 use crate::object::Zone;
 use crate::types::*;
 use smallvec::SmallVec;
@@ -261,14 +262,6 @@ fn colors_of(g: &Game, ids: &[ObjectId]) -> Vec<ColorSet> {
     ids.iter().map(|c| g.obj(*c).chars.colors).collect()
 }
 
-fn has_mana_ability(g: &Game, id: ObjectId) -> bool {
-    g.obj(id)
-        .chars
-        .abilities
-        .iter()
-        .any(|a| matches!(&a.kind, AbilityKind::Activated(x) if x.is_mana_ability))
-}
-
 /// Whether the total cost `cost` of `spell` could still be paid once the permanents
 /// `tapped` are tapped for it with the keyword `by` (convoke, improvise): they're tapped as
 /// the total cost is paid, after the mana abilities are activated (CR 601.2g–h), so no mana
@@ -314,16 +307,21 @@ pub(crate) fn payable_once_tapped(
 /// payable rest ([`sets`]): all of them for up to seven permanents.
 const MAX_SETS: usize = 200;
 
-/// The sets of 1 to `n` of the permanents `ids`, the largest first and alike ones (with the
-/// same name and colors) taken as the same: the first [`MAX_SETS`] of them.
+/// The sets of 1 to `n` of the permanents `ids`, the largest first and alike ones (with the same
+/// name, colors, power, counters and number of abilities) taken as the same, the first of them
+/// first: the first [`MAX_SETS`] sets.
 pub(crate) fn sets<'a>(
     g: &Game,
     ids: &'a [ObjectId],
     n: usize,
 ) -> impl Iterator<Item = Vec<ObjectId>> + 'a {
     let kinds = kinds(ids, |a, b| {
-        let (a, b) = (&g.obj(*a).chars, &g.obj(*b).chars);
-        a.name == b.name && a.colors == b.colors
+        let (x, y) = (g.obj(*a), g.obj(*b));
+        x.chars.name == y.chars.name
+            && x.chars.colors == y.chars.colors
+            && x.chars.abilities.len() == y.chars.abilities.len()
+            && x.power() == y.power()
+            && x.counters == y.counters
     });
     let sizes = (1..=n).rev();
     sizes
@@ -333,7 +331,7 @@ pub(crate) fn sets<'a>(
 }
 
 /// The default choice: no creatures if the mana can be paid otherwise; else creatures
-/// (preferring ones without mana abilities) until the rest of the total cost `cost` can be
+/// (preferring ones that couldn't make mana now) until the rest of the total cost `cost` can be
 /// paid ([`payable_once_tapped`], `strictly` or not), or as many of them as leave one that
 /// can. `Err` if there's none: all the creatures that pay something.
 fn default_choice(
@@ -356,7 +354,7 @@ fn default_choice(
         return Ok(vec![]);
     }
     let mut order = cands.to_vec();
-    order.sort_by_key(|c| has_mana_ability(g, *c));
+    order.sort_by_key(|c| could_make_mana(g, p, *c));
     let mut chosen: Vec<ObjectId> = Vec::new();
     for c in order {
         let mut trial = chosen.clone();

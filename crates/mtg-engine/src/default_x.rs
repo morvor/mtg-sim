@@ -135,25 +135,81 @@ pub(crate) fn spell_x_cost_payable(
     cast: &CastInfo,
     n: i64,
 ) -> bool {
+    let pay = paying_with_x(p, id, cast, n);
+    some_total_cost(g, p, id, chars, opt, extra, n, |cost, x_left| {
+        let before = generic(&cost);
+        let cost = g.with_other_ways_of_paying(p, id, chars, opt, cost);
+        let x_left = crate::payment_rules::x_left(x_left, before, generic(&cost));
+        // ("Spend only black mana on X.")
+        let on_x = g.spend_on_x(p, id, chars, opt, x_left);
+        let terms = opt.permission.as_ref();
+        g.can_pay_spell_cost_in(p, &cost, id, chars, terms, &pay, on_x)
+    })
+}
+
+/// Whether the total cost of the spell `id` with `n` as its X is paid if its controller makes
+/// no choice about that: [`spell_x_cost_payable`] judged as the casting pays it, with mana that
+/// may be spent on the spell (CR 106.6), and with what its keywords pay by default
+/// ([`crate::kw::payable_by_default`]), so nothing is tapped both for mana and for convoke or
+/// improvise (CR 118.3), and no opponent helps (assist, CR 702.132a). The default X is the
+/// greatest that is.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn spell_x_paid_by_default(
+    g: &Game,
+    p: PlayerId,
+    id: ObjectId,
+    chars: &Characteristics,
+    opt: &CastOption,
+    extra: &Cost,
+    cast: &CastInfo,
+    n: i64,
+) -> bool {
+    let pay = paying_with_x(p, id, cast, n);
+    let has_x = cost_has_x(chars, opt, extra);
+    some_total_cost(g, p, id, chars, opt, extra, n, |cost, x_left| {
+        let before = generic(&cost);
+        let cost = g.with_other_ways_of_spending(p, id, chars, opt, cost);
+        crate::kw::payable_by_default(g, p, id, &cost, |g, rest, by, strictly| {
+            let spend = strictly.then(|| {
+                let x_left = crate::payment_rules::x_left(x_left, before, generic(rest));
+                g.spell_spend(p, id, chars, opt, extra, has_x, x_left)
+            });
+            g.rest_payable(p, id, chars, opt, n.max(0) as u32, rest, by, spend, &pay)
+        })
+    })
+}
+
+fn generic(c: &Cost) -> u32 {
+    c.mana.as_ref().map_or(0, |m| m.generic_amount())
+}
+
+/// The context the parts of the total cost of the spell `id` with `n` as its X are paid in.
+fn paying_with_x(p: PlayerId, id: ObjectId, cast: &CastInfo, n: i64) -> Ctx {
     let mut ctx = Ctx::new(Some(id), p);
     ctx.x = n as i32;
     ctx.cast = Some(cast.clone());
+    ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Spell);
+    ctx
+}
+
+/// Whether `f` holds for one of the total costs the spell `id` could have with `n` as its X,
+/// given with how much of its generic mana X still stands for.
+#[allow(clippy::too_many_arguments)]
+fn some_total_cost(
+    g: &Game,
+    p: PlayerId,
+    id: ObjectId,
+    chars: &Characteristics,
+    opt: &CastOption,
+    extra: &Cost,
+    n: i64,
+    f: impl Fn(Cost, u32) -> bool,
+) -> bool {
     let x = n.max(0) as u32;
-    let mut pay = ctx;
-    pay.cost_of = Some(crate::rule_statics::payment::CostOf::Spell);
-    let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
     let ways = g.total_cost_ways(p, id, chars, opt, x, extra);
     ways.into_iter().any(|w| {
         let costs = g.raised_to_minimum_total(p, id, chars, opt, x, &w.cost);
-        costs.into_iter().any(|cost| {
-            let before = generic(&cost);
-            let cost = g.with_other_ways_of_paying(p, id, chars, opt, cost);
-            let x_left = crate::payment_rules::x_left(w.x_left, before, generic(&cost));
-            // ("Spend only black mana on X.")
-            let on_x = g.spend_on_x(p, id, chars, opt, x_left);
-            let terms = opt.permission.as_ref();
-            g.can_pay_spell_cost_in(p, &cost, id, chars, terms, &pay, on_x)
-        })
+        costs.into_iter().any(|c| f(c, w.x_left))
     })
 }
 

@@ -169,3 +169,51 @@ fn mana_that_cant_be_spent_on_the_spell_isnt_counted_on() {
     assert!(bears.iter().all(|b| is_tapped(&t, *b)));
     assert_eq!(mana_spent(&t, spell), 2);
 }
+
+#[test]
+fn a_creature_too_new_to_make_mana_is_tapped_before_one_that_can() {
+    cr!("302.6", "601.2g", "601.2h", "702.51a");
+    interp!("default-cost-helpers");
+    ruling!(
+        "Conclave Tribunal",
+        "You can tap any untapped creature you control to convoke a spell, even one you haven't controlled continuously since the beginning of your most recent turn."
+    );
+    // Conclave Tribunal ({3}{W}, convoke) with two Islands and two Birds of Paradise, one of them
+    // new: only the other can make the {W}, whichever of them came first.
+    for new_first in [true, false] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.lands(P0, "Island", 2);
+        for new in [new_first, !new_first] {
+            match new {
+                true => t.battlefield_sick(P0, "Birds of Paradise"),
+                false => t.battlefield(P0, "Birds of Paradise"),
+            };
+        }
+        let card = t.hand(P0, "Conclave Tribunal");
+        assert!(can_cast(&mut t, P0, card, CastMethod::Normal));
+        assert!(t.cast(P0, card).try_go().is_ok(), "{new_first}");
+    }
+}
+
+#[test]
+fn creatures_that_make_more_or_less_mana_arent_alike() {
+    cr!("601.2g", "601.2h", "702.51a");
+    interp!("default-cost-helpers");
+    // Siege Wurm ({5}{G}{G}, convoke) with four Islands and two Gyre Sages ("{T}: Add {G} for
+    // each +1/+1 counter on this creature."), one with two counters: the other one convokes.
+    for sizes in [[0, 2], [2, 0]] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.lands(P0, "Island", 4);
+        let sages = sizes.map(|n| {
+            let sage = t.battlefield(P0, "Gyre Sage");
+            t.g.add_counters(Entity::Object(sage), "+1/+1", n, None);
+            sage
+        });
+        let card = t.hand(P0, "Siege Wurm");
+        assert!(can_cast(&mut t, P0, card, CastMethod::Normal));
+        assert!(t.cast(P0, card).try_go().is_ok(), "{sizes:?}");
+        assert!(sages.iter().all(|s| t.g.obj(*s).tapped));
+    }
+}
