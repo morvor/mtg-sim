@@ -65,6 +65,19 @@ fn a_filter_land_is_used_rather_than_a_dearer_payment() {
             "{dear}"
         );
     }
+    // Nor is life paid for a Phyrexian symbol ({1}{B/P}).
+    assert_eq!(
+        paid("Vault Skirge", &["Plains", "Fetid Heath"]),
+        (names(&["Fetid Heath", "Plains"]), vec![], 0)
+    );
+    // What pays for the filter land isn't dearer in another way: {W}{W} for 1 life with Mana
+    // Confluence's mana for it, not for a creature sacrificed instead of the 2 life without it.
+    let confluence = "Mana Confluence";
+    let board = ["Fetid Heath", confluence, confluence, "Blood Pet"];
+    assert_eq!(
+        paid("White Knight", &board),
+        (names(&["Fetid Heath", confluence]), vec![], 1)
+    );
     // Lands alone pay as before, without it.
     assert_eq!(
         paid("Zealous Persecution", &["Plains", "Fetid Heath", "Swamp"]),
