@@ -111,6 +111,22 @@ fn one_permanent_is_sacrificed_rather_than_two() {
     // A land that pays half of it: one either way.
     let (tapped, gone, _) = paid(whisper, &["Wastes", "Blood Pet", "Blood Pet"]);
     assert_eq!((tapped, gone), (names(&["Wastes"]), names(&["Blood Pet"])));
+    // Others than the one with the ability: {2} is one creature with Ashnod's Altar ("Sacrifice
+    // a creature: Add {C}{C}."), two Goblins with Skirk Prospector ("Sacrifice a Goblin: Add
+    // {R}.").
+    let goblins = ["Skirk Prospector", "Goblin Piker", "Goblin Piker"];
+    for altar_first in [false, true] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let altar = "Ashnod's Altar";
+        let before = altar_first.then(|| t.battlefield(P0, altar));
+        let goblins = goblins.map(|n| t.battlefield(P0, n));
+        before.unwrap_or_else(|| t.battlefield(P0, altar));
+        let stone = t.hand(P0, "Mind Stone");
+        t.cast(P0, stone).go();
+        let left = goblins.iter().filter(|g| t.on_battlefield(**g)).count();
+        assert_eq!(left, 2, "{altar_first}");
+    }
 }
 
 /// City of Brass ("Whenever this land becomes tapped, it deals 1 damage to you."): its mana
@@ -129,6 +145,12 @@ fn the_damage_a_land_deals_as_it_becomes_tapped_is_a_price_of_its_mana() {
             &["Scrubland", "Savannah", "City of Brass"]
         ),
         (names(&["Savannah", "Scrubland"]), vec![], 0)
+    );
+    // Something else has to be given up here, but not that too ({W}{B}{B}).
+    let board = ["Scrubland", "Savannah", "City of Brass", "Blood Pet"];
+    assert_eq!(
+        paid("Souls of the Faultless", &board),
+        (names(&["Savannah", "Scrubland"]), names(&["Blood Pet"]), 0)
     );
     // Beside creatures too, as beside a pain land.
     for creature in ["Birds of Paradise", "Elves of Deep Shadow"] {
