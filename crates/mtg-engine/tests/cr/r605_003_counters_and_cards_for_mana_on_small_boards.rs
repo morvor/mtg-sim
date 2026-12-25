@@ -112,14 +112,28 @@ fn ways(name: &str, n: usize) -> Vec<Vec<Use>> {
         "Kyren Toy" => each(counters(n + 1, &|x| vec![adds(&vec!["C"; x])])),
         // "{T}, Remove X +1/+1 counters from this creature: Add X mana of any one color."
         "Haruspex" => each(counters(n, &|x| one_color(x, &adds(&[])))),
-        // "{1}, Remove X ki counters from this creature: Add X mana of any one color."
-        "Petalmane Baku" => each(counters(n, &|x| {
+        // "{1}, Remove X ki counters from this creature: Add X mana of any one color." Several
+        // times, for mana of several colors.
+        "Petalmane Baku" => {
             let one = Use {
                 costs: vec![GENERIC],
                 ..Default::default()
             };
-            one_color(x, &one)
-        })),
+            let mut all: Vec<Vec<Use>> = Vec::new();
+            for x in 1..=n {
+                for u in one_color(x, &one) {
+                    all.push(vec![u.clone()]);
+                    for mut more in ways(name, n - x) {
+                        // (The most counters first: the order is another activation's.)
+                        if more[0].adds.len() <= x {
+                            more.insert(0, u.clone());
+                            all.push(more);
+                        }
+                    }
+                }
+            }
+            all
+        }
         // "{T}: Add {C}." "{1}, Remove X storage counters from this land: Add X mana in any
         // combination of {U} and/or {B}."
         "Dreadship Reef" => {
