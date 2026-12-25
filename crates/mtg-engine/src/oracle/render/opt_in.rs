@@ -48,10 +48,16 @@ fn did_var(e: &Effect) -> Option<Var> {
     else {
         return None;
     };
-    // (Done, or an amount done: another condition isn't whether they did it.)
-    if !matches!(cond, Condition::PrevHappened | Condition::Compare(..))
-        || !matches!(otherwise.as_ref(), Effect::Noop)
-    {
+    // (Done, or at least one card drawn: another condition isn't whether they did it.)
+    let did = match cond {
+        Condition::PrevHappened => true,
+        Condition::Compare(n, Cmp::Ge, Value::Const(1)) => matches!(
+            crate::draw_rules::as_drew_this_way(n),
+            Some(PlayerRel::Iterated)
+        ),
+        _ => false,
+    };
+    if !did || !matches!(otherwise.as_ref(), Effect::Noop) {
         return None;
     }
     let Effect::Store {

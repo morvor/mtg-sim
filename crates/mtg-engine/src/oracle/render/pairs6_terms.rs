@@ -409,7 +409,12 @@ impl Renderer<'_> {
         else {
             return None;
         };
-        if to.zone != ZoneKind::Battlefield
+        // (Nothing else is said of how it enters.)
+        let plain = Destination {
+            controller: to.controller.clone(),
+            ..Destination::battlefield()
+        };
+        if serde_json::to_value(to).ok() != serde_json::to_value(plain).ok()
             || !to
                 .controller
                 .as_ref()

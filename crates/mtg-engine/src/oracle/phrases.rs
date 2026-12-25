@@ -11,7 +11,8 @@ use smol_str::SmolStr;
 
 /// A filter parsed from a probe phrase "card [qualifiers]" without the probe's own head
 /// noun: only the qualifiers are meant ("you control", "of the chosen type"). `Card`
-/// would exclude tokens (CR 108.2), which the qualifiers don't.
+/// would exclude tokens (CR 108.2) and copies of cards that are cast (CR 112.1b), which the
+/// qualifiers don't.
 pub fn without_probe_card(f: Filter) -> Filter {
     match f {
         Filter::Card => Filter::Any,
@@ -20,6 +21,7 @@ pub fn without_probe_card(f: Filter) -> Filter {
                 .filter(|x| !matches!(x, Filter::Card))
                 .collect(),
         ),
+        Filter::Or(v) => Filter::Or(v.into_iter().map(without_probe_card).collect()),
         other => other,
     }
 }

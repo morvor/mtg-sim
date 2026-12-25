@@ -17,6 +17,8 @@
 //!   objects.
 //! - "If you don't draw a card this way, ...", "If you draw one or more cards this way,
 //!   ...": whether you drew them, whatever became of the instruction's own draw.
+//! - "Sacrifice it and attach ~ to a creature you control. If you do, ...": whether both
+//!   were done.
 
 use super::FollowupPattern;
 use crate::ability::*;
@@ -367,6 +369,46 @@ fn outcome_followup(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
 }
 
 inventory::submit! { FollowupPattern { name: "if you can't / if they do, [effect]", priority: 150, apply: outcome_followup } }
+
+/// Whether an instruction is a sacrifice, also one of only what you control.
+pub(crate) fn sacrifices(e: &Effect) -> bool {
+    match e {
+        Effect::Sacrifice { .. } | Effect::SacrificeObjects { .. } => true,
+        Effect::If {
+            then, otherwise, ..
+        } => matches!(**otherwise, Effect::Noop) && sacrifices(then),
+        _ => false,
+    }
+}
+
+/// "Sacrifice it and attach ~ to a creature you control. If you do, [effect]." (Breath of
+/// Fury): both were done (CR 118.12). The attaching records only whether something was
+/// attached, and the sacrifice can be what's impossible ("can't be sacrificed").
+fn if_you_sacrificed_and_attached(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
+    let Some(r) = end(l).strip_prefix("if you do, ") else {
+        return false;
+    };
+    let both = matches!(&*prev, Effect::Seq(v)
+        if matches!(v.as_slice(), [.., s, Effect::Attach { .. }] if sacrifices(s)));
+    if !both {
+        return false;
+    }
+    let Some(e) = crate::oracle::effects::parse_clause(r, b) else {
+        return false;
+    };
+    let done = Effect::If {
+        cond: Condition::And(vec![
+            Condition::PrevHappened,
+            Condition::SelNonEmpty(Sel::Var(vars::SACRIFICED)),
+        ]),
+        then: Box::new(e),
+        otherwise: Box::new(Effect::Noop),
+    };
+    *prev = Effect::seq(vec![std::mem::take(prev), done]);
+    true
+}
+
+inventory::submit! { FollowupPattern { name: "if you do, after sacrificing and attaching", priority: 140, apply: if_you_sacrificed_and_attached } }
 
 /// The objects an instruction that matched "if [objects] [verb] this way" affected.
 pub const THIS_WAY: Var = vars::USER + 147;

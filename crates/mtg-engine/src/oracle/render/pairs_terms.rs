@@ -129,7 +129,7 @@ impl Renderer<'_> {
                     count,
                 },
                 Condition::Compare(Value::Prev, Cmp::Ge, n),
-            ) if format!("{n:?}") == format!("{count:?}") => {
+            ) if if_both_can_be.is_some() && format!("{n:?}") == format!("{count:?}") => {
                 let c = self.cost(&Cost {
                     mana: None,
                     parts: vec![CostPart::Sacrifice {

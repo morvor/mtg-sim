@@ -1640,7 +1640,8 @@ impl Renderer<'_> {
             // "each other player": other than the player just named (Zenith Chronicler's
             // caster, Oft-Nabbed Goat's owner).
             PlayerRef::Each(pf @ PlayerFilter::Not(x))
-                if matches!(x.as_ref(), PlayerFilter::Ref(_)) =>
+                if matches!(x.as_ref(), PlayerFilter::Ref(p)
+                    if matches!(**p, PlayerRef::TriggerPlayer | PlayerRef::OwnerOf(_))) =>
             {
                 let n = self.player_filter_noun(pf, Num::One);
                 format!("{{alt:each other player|each {n}}}")

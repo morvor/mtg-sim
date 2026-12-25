@@ -740,11 +740,14 @@ impl Renderer<'_> {
             }
             TriggerCond::ZoneChange { filter, from, to } => {
                 // "one or more cards leave your graveyard": the owner is in the zone.
+                let whose = |z: &Option<ZoneKind>| {
+                    matches!(
+                        z,
+                        Some(ZoneKind::Graveyard | ZoneKind::Hand | ZoneKind::Library)
+                    )
+                };
                 let shown = match filter {
-                    Filter::And(v)
-                        if from.is_some_and(|z| z != ZoneKind::Battlefield)
-                            || to.is_some_and(|z| z != ZoneKind::Battlefield) =>
-                    {
+                    Filter::And(v) if whose(from) || whose(to) => {
                         Filter::and(
                             v.iter()
                                 .filter(|x| !matches!(x, Filter::OwnedBy(_)))
@@ -1743,7 +1746,7 @@ impl Renderer<'_> {
                 } else {
                     "a player"
                 };
-                let o = self.noun_det(&super::effects::strip_controller(f), det);
+                let o = self.noun_det(f, det);
                 Ev::new(w, format!("sacrifice {o}"))
             }
             // "At the beginning of your second main phase".

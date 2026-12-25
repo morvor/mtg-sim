@@ -264,7 +264,8 @@ fn zone_words(s: &str) -> Option<(Vec<ZoneKind>, &str)> {
 /// The zone(s) objects come from: "from exile", "from your graveyard", "from a
 /// graveyard", "from all graveyards", "from their hand", "from your hand or graveyard",
 /// "from an opponent's graveyard", "from target opponent's graveyard", "from your
-/// graveyard or from exile". Returns the filter and whether the zone is another player's.
+/// graveyard or from exile", "from your hand or from the command zone". Returns the filter
+/// and whether the zone is another player's.
 fn from_zone<'a>(
     s: &'a str,
     b: &mut Builder,
@@ -335,10 +336,16 @@ fn from_zone<'a>(
         zone = Filter::Or(vec![zone, Filter::InZone(ZoneKind::Exile)]);
         rest = r2;
     }
-    let f = match owner {
+    let mut f = match owner {
         Some(o) => Filter::and(vec![zone, o]),
         None => zone,
     };
+    // "from your hand or from the command zone" (Next of Kin): players share the command
+    // zone (CR 400.1), so only the hand is yours.
+    if let Some(r2) = rest.strip_prefix(" or from the command zone") {
+        f = Filter::Or(vec![f, Filter::InZone(ZoneKind::Command)]);
+        rest = r2;
+    }
     Some((f, other, rest))
 }
 

@@ -1559,7 +1559,7 @@ pub fn to_effect(p: &Perm, zone: Option<ZoneKind>, ctx: &CompileContext) -> Opti
             }
             return Some(Effect::AddPlayerEffect {
                 who: PlayerRef::You,
-                effect: PlayerModification::FlashPermission(what.clone()),
+                effect: PlayerModification::FlashPermission(flash_spells(what)),
                 duration: d.clone(),
             });
         }
@@ -1705,6 +1705,19 @@ fn each_player_exiled_own(e: &Effect) -> bool {
             .is_some_and(each_player_exiled_own),
         _ => false,
     }
+}
+
+/// The spells of a timing permission ("You may cast noncreature spells as though they had
+/// flash"): any that a player could cast, whether they're cards or not (a prepared permanent's
+/// controller casts a copy of a card from exile, CR 723.3c). A land can't be cast (CR 305.9).
+fn flash_spells(what: &Filter) -> Filter {
+    let nonland =
+        |f: &Filter| matches!(f, Filter::Not(x) if matches!(**x, Filter::Type(CardType::Land)));
+    let parts = match crate::oracle::phrases::without_probe_card(what.clone()) {
+        Filter::And(v) => v,
+        f => vec![f],
+    };
+    Filter::and(parts.into_iter().filter(|f| !nonland(f)).collect())
 }
 
 /// Whether the phrase only lets spells be cast as though they had flash ("You may cast
@@ -2226,7 +2239,7 @@ pub fn to_statics(p: &Perm, text: &str, ctx: &CompileContext) -> Option<Vec<Abil
             Obj::Class {
                 what,
                 single: false,
-            } => (what.clone(), FunctionZone::Battlefield),
+            } => (flash_spells(what), FunctionZone::Battlefield),
             _ => return None,
         };
         if mentions_x(&what) || terms.condition.is_some() {
@@ -3087,6 +3100,7 @@ fn next_spell_flash(l: &str, _b: &mut Builder) -> Option<Effect> {
                 Filter::Custom(crate::next_spell::CARD_YOU_PLAY.into()),
             ])
         } else {
+            let f = crate::oracle::phrases::without_probe_card(f);
             Filter::and(vec![f, Filter::Spell])
         }
     };

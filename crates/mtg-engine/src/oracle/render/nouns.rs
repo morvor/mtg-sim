@@ -1729,6 +1729,10 @@ impl Renderer<'_> {
                 s.push(' ');
                 s.push_str(&self.controls_phrase(c, num));
             }
+            if let Some(o) = np.owner.filter(|_| !in_zone) {
+                s.push(' ');
+                s.push_str(&self.owns_phrase(o));
+            }
             for p in &np.post {
                 s.push(' ');
                 s.push_str(p);

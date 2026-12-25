@@ -115,6 +115,17 @@ impl Renderer<'_> {
             } if other(v).is_some() => {
                 return Some(self.effect(&Effect::SacrificeObjects { what: other(v)? }));
             }
+            Effect::AddCounters {
+                what: Sel::All(Filter::And(v)),
+                kind,
+                n,
+            } if other(v).is_some() => {
+                return Some(self.effect(&Effect::AddCounters {
+                    what: other(v)?,
+                    kind: kind.clone(),
+                    n: n.clone(),
+                }));
+            }
             _ => {}
         }
         match e {

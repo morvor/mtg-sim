@@ -439,7 +439,7 @@ pub const EQUIVALENCES: &[Equivalence] = &[
         why: "CR 700.4 (plural).",
     },
     Equivalence {
-        pattern: r"\b(a card would be put|cards? put) into (your|an opponent's) graveyard\b",
+        pattern: r"\b(a card(?: [^.,]*?)? would be put|cards? put) into (your|an opponent's) graveyard\b",
         replacement: "$1 into-the-graveyard-of $2",
         why: "Not made alike by the next entry: which cards \"creature cards put into your \
               graveyard this way\" and \"if a card would be put into your graveyard from \
