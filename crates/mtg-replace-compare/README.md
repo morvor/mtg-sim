@@ -217,7 +217,10 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    to a creature that Warrior en-Kor's would have some of its own dealt to, which the reference
    doesn't offer (`compare::waits_for_more`; the choice itself isn't compared), what several
    activations of Warrior en-Kor's ability redirect of one source's damage being one event in
-   ours (`compare::joined_lots`), and the same players choosing among the same effects in other
+   ours (`compare::joined_lots`), a choice between a redirection that other damage waits for and
+   another effect on the damage it's about (Mending Hands and Pariah, with Phytohydra's effect
+   waiting for Pariah's; there the redirection comes with the choice that it's waited for,
+   `compare::ordered_what_was_waited_for`), and the same players choosing among the same effects in other
    questions, with choices of theirs in the reference that come to what ours came to
    (`compare::among_the_same`, `compare::another_outcome`),
    `effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it`),

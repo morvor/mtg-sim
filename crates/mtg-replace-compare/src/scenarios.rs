@@ -430,6 +430,33 @@ fn damage_to_a_shielded_phytohydra(t: &mut TestGame, order: &[usize], first: usi
     t.attack(&[(hydra, pl(P1))], &blockers.map(|b| (b, hydra)));
 }
 
+/// P0's Phytohydra, with Pariah on it, is dealt 2 damage and P0 5, which Mending Hands is to
+/// prevent 4 of; `picks` are P0's choices for the Phytohydra's damage and for their own.
+fn pariahs_phytohydra_and_a_shielded_player(t: &mut TestGame, picks: [usize; 2]) {
+    let hydra = t.battlefield(P0, "Phytohydra");
+    let pariah = t.battlefield(P0, "Pariah");
+    assert!(t.g.attach(pariah, o(hydra)));
+    t.battlefield(P0, "Hardened Scales");
+    cast(t, P0, "Mending Hands", "Plains", 1, &[pl(P0)]);
+    let [a, b] = ["Goblin Piker", "Hill Giant"].map(|c| t.battlefield(P1, c));
+    for i in picks {
+        pick(t, P0, i);
+    }
+    t.g.deal_damage_batch(vec![(a, o(hydra), 2), (b, pl(P0), 5)], false);
+}
+
+/// P0's Palisade Giant, which Mending Hands is to prevent the next 4 damage to, is dealt 3 damage
+/// and Ancient Adamantoise 5; `picks` are P0's choices for the Giant's damage.
+fn shielded_palisade_giant_and_adamantoise(t: &mut TestGame, picks: &[usize]) {
+    let [giant, turtle] = ["Palisade Giant", "Ancient Adamantoise"].map(|c| t.battlefield(P0, c));
+    cast(t, P0, "Mending Hands", "Plains", 1, &[o(giant)]);
+    let [a, b] = ["Goblin Piker", "Hill Giant"].map(|c| t.battlefield(P1, c));
+    for i in picks {
+        pick(t, P0, *i);
+    }
+    t.g.deal_damage_batch(vec![(a, o(giant), 3), (b, o(turtle), 5)], false);
+}
+
 /// P1, who controls Torbran, has Arc Lightning deal 1 damage to P0's Palisade Giant and 2 to P0,
 /// whose choices are `picks`.
 fn arc_lightning_with_palisade_giant(t: &mut TestGame, picks: &[usize]) {
@@ -576,6 +603,16 @@ pub fn all() -> Vec<Scenario> {
                 t.battlefield(P0, "Rest in Peace");
                 t.hand(P1, "Grizzly Bears");
                 t.hand(P1, "Shock");
+                cast(t, P0, "Mind Rot", "Swamp", 3, &[pl(P1)]);
+            },
+        },
+        Scenario {
+            name: "discard_with_two_madness_abilities",
+            mirrors: "CR 702.35a: which of a card's abilities exiles it, the same to the events",
+            run: |t| {
+                t.battlefield(P1, "Falkenrath Gorger");
+                t.hand(P1, "Stromkirk Occultist");
+                pick(t, P1, 1);
                 cast(t, P0, "Mind Rot", "Swamp", 3, &[pl(P1)]);
             },
         },
@@ -2785,6 +2822,26 @@ pub fn all() -> Vec<Scenario> {
                 t.answer(P0, DecisionKind::Order, Answer::Indices(vec![2, 1, 0]));
                 attacked_with(t, &[], &["Memnite", "Grizzly Bears", "Trained Armodon"], None, &[]);
             },
+        },
+        Scenario {
+            name: "mending_hands_then_pariah_for_what_phytohydras_effect_waits_for",
+            mirrors: "CR 616.1: another effect before the redirection that other damage waits for",
+            run: |t| pariahs_phytohydra_and_a_shielded_player(t, [1, 1]),
+        },
+        Scenario {
+            name: "pariah_then_mending_hands_for_what_phytohydras_effect_waits_for",
+            mirrors: "CR 616.1: the other order",
+            run: |t| pariahs_phytohydra_and_a_shielded_player(t, [1, 0]),
+        },
+        Scenario {
+            name: "mending_hands_waits_for_what_an_adamantoise_would_be_dealt",
+            mirrors: "CR 615.7: a shield beside two redirections, for all of a creature's damage",
+            run: |t| shielded_palisade_giant_and_adamantoise(t, &[2, 1]),
+        },
+        Scenario {
+            name: "mending_hands_before_what_an_adamantoise_would_be_dealt",
+            mirrors: "CR 615.7: the same for what the creature is dealt itself first",
+            run: |t| shielded_palisade_giant_and_adamantoise(t, &[1, 1]),
         },
         Scenario {
             name: "vigor_and_argothian_treefolk_for_the_second_blockers_damage",

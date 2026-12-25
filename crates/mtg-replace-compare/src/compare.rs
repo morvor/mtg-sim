@@ -678,7 +678,8 @@ struct Differences<'a> {
     /// (`StepSnap::no_return`), and in which process.
     return_to_library_not_offered: Option<NoReturn>,
     /// An effect waited for more damage, which the reference doesn't offer ([`waits_for_more`]), or
-    /// was applied to several lots of one source's damage at once ([`joined_lots`]).
+    /// was applied to several lots of one source's damage at once ([`joined_lots`]), or what it
+    /// waited for had a choice of its own ([`ordered_what_was_waited_for`]).
     waited_for_damage: bool,
     /// Damage dealt at the same time, and the players chose among the same effects
     /// ([`among_the_same`]).
@@ -948,18 +949,31 @@ fn waits_for_more(s: &StepSnap, t: &Translated) -> bool {
         s.cands.iter().partition(|c| c.on_other_damage);
     let own: Vec<&r::Effect> = own.into_iter().filter_map(effect).collect();
     let next = |c| effect(c).is_some_and(|e| matches!(e.action, r::Action::RedirectNext { .. }));
-    let all_of_it = |e: &&r::Effect| {
-        let all = matches!(
-            e.action,
-            r::Action::Prevent {
-                amount: r::PreventAmount::All,
-                ..
-            }
-        );
-        e.shield.is_some() || all
-    };
+    let all_of_it = |e: &&r::Effect| e.shield.is_some() || !e.damage_extent().each_source;
     let shields = own.iter().any(|e| e.shield.is_some()) && own.iter().all(all_of_it);
     !coming.is_empty() && (shields || coming.into_iter().all(next))
+}
+
+/// Whether the reference doesn't ask for what was chosen at `s` ([`waits_for_more`]): for more
+/// damage to come first, or the only effect on the damage itself. (It does ask which of several
+/// of those.)
+fn not_asked_there(s: &StepSnap, t: &Translated) -> bool {
+    waits_for_more(s, t) && (s.declined || choice_there(s, t).1.len() < 2)
+}
+
+/// Whether ours, once other damage waits for what an effect would have dealt there instead, had a
+/// player choose between that effect and another on the damage it's about (Mending Hands and
+/// Pariah, whose damage Phytohydra's effect waits for; CR 616.1). In the reference the
+/// redirection comes with the choice that it's waited for.
+fn ordered_what_was_waited_for(g: &Group, t: &Translated) -> bool {
+    let waited_for: Vec<r::EffectId> = (g.steps().filter(|s| s.declined))
+        .filter_map(|s| s.cands.get(s.picked).filter(|c| c.on_other_damage))
+        .filter_map(|c| t.effect_of(c))
+        .collect();
+    let first = |c: &CandSnap| {
+        !c.on_other_damage && t.effect_of(c).is_some_and(|e| waited_for.contains(&e))
+    };
+    g.steps().any(|s| s.asked && s.cands.iter().any(first))
 }
 
 /// Whether ours has several effects on "the next N damage" (two of Warrior en-Kor's) deal some of
@@ -1022,7 +1036,7 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<Asked>) {
             }
             match kind.as_deref() {
                 Some("ChooseReplacement") => {
-                    if let Some(s) = asked.get(k).filter(|s| !waits_for_more(s, t)) {
+                    if let Some(s) = asked.get(k).filter(|s| !not_asked_there(s, t)) {
                         if let Some(e) = s.cands.get(s.picked).and_then(|c| t.effect_of(c)) {
                             if e != 0 {
                                 out.push(Pick::Effect(e, damage_at(s)));
@@ -1210,12 +1224,18 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<Asked>) {
             .filter(|e| *e != 0)
             .map(|e| Pick::Effect(e, None)),
     );
-    let compared = asked.iter().filter(|s| !waits_for_more(s, t));
+    let compared = asked.iter().filter(|s| !not_asked_there(s, t));
+    let coming = |s: &StepSnap| {
+        let coming = s.cands.iter().filter(|c| c.on_other_damage);
+        coming.filter_map(|c| t.effect_of(c)).collect()
+    };
     let offered = compared.map(|s| Asked {
-        choice: choice_at(s, t),
-        coming: (s.cands.iter().filter(|c| c.on_other_damage))
-            .filter_map(|c| t.effect_of(c))
-            .collect(),
+        choice: choice_there(s, t),
+        coming: if waits_for_more(s, t) {
+            vec![]
+        } else {
+            coming(s)
+        },
         picked: s.cands.get(s.picked).and_then(|c| t.effect_of(c)),
     });
     (out, offered.collect())
@@ -1233,12 +1253,14 @@ struct Asked {
 /// ours picked something it doesn't offer. Where more damage would be dealt to the recipient
 /// instead of something else, it asks if that comes before those effects on the damage that
 /// aren't alike for each part of it (its README's reading 32); ours offers all the effects on it.
+/// (A choice among instances of one ability only isn't one.)
 fn as_offered_there(
     ours: &[Asked],
     theirs: &[Choice],
     instances: &Instances,
 ) -> (Vec<Choice>, bool) {
     let mut left: Vec<Choice> = theirs.to_vec();
+    let ours: Vec<&Asked> = (ours.iter().filter(|a| !instances.only(&a.choice.1))).collect();
     let mut out: Vec<Choice> = (ours.iter().map(|a| instances.each_once(&a.choice))).collect();
     let mut open: Vec<usize> = (0..ours.len()).collect();
     open.retain(|i| match left.iter().position(|c| *c == out[*i]) {
@@ -1271,9 +1293,21 @@ type Choice = (u32, Vec<r::EffectId>);
 
 /// What `s` chose among, asked or not: the reference's effects that its candidates are.
 fn choice_at(s: &StepSnap, t: &Translated) -> Choice {
+    choice_among(s, t, |_| true)
+}
+
+/// What `s` chose among, but for having more damage come first if the reference doesn't offer
+/// that ([`waits_for_more`]).
+fn choice_there(s: &StepSnap, t: &Translated) -> Choice {
+    let waits = waits_for_more(s, t);
+    choice_among(s, t, |c| !waits || !c.on_other_damage)
+}
+
+fn choice_among(s: &StepSnap, t: &Translated, which: impl Fn(&CandSnap) -> bool) -> Choice {
     let mut v: Vec<r::EffectId> = s
         .cands
         .iter()
+        .filter(|c| which(c))
         .filter_map(|c| t.effect_of(c))
         .filter(|e| *e != 0)
         .collect();
@@ -2586,7 +2620,8 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             asked_otherwise: at_once && among_the_same(&our_offered, &ref_offered),
             waited_for_damage: (g.steps()).any(|s| s.declined && waits_for_more(s, &t))
                 || not_offered
-                || joined_lots(g, &t),
+                || joined_lots(g, &t)
+                || ordered_what_was_waited_for(g, &t),
             findings: &findings,
             ours: &ours_v,
             theirs: &theirs_v,

@@ -67,6 +67,8 @@ fn the_sides_agree_where_the_rules_are_plain() {
         "hyena_umbra_destroyed_as_another_creature_is",
         "hyena_umbra_destroyed_in_the_check_another_creature_dies_in",
         "cards_drawn_instead_of_life_gained_for_lifelink",
+        // (A choice between effects the reference sees no difference between isn't one.)
+        "discard_with_two_madness_abilities",
     ] {
         agrees(name);
     }
