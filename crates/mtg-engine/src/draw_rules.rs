@@ -45,6 +45,12 @@ pub fn as_drew_this_way(v: &Value) -> Option<PlayerRel> {
     }
 }
 
+/// Whether an instruction only starts the record of the cards drawn this way afresh, before one
+/// that may not draw any: nothing a card says.
+pub(crate) fn starts_afresh(e: &Effect) -> bool {
+    matches!(e, Effect::Store { var, sel: Sel::None } if *var == DRAWN_THIS_WAY)
+}
+
 /// How many more cards `p` may draw this turn because of effects that say a player can't
 /// draw more than N cards each turn (or can't draw cards at all). `None`: no limit.
 pub fn draws_left(g: &Game, p: PlayerId) -> Option<u32> {

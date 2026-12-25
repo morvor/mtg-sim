@@ -5093,6 +5093,12 @@ impl Renderer<'_> {
     }
 
     pub(crate) fn seq(&mut self, v: &[Effect]) -> String {
+        // The record of the cards drawn this way, started afresh: no words.
+        if v.iter().any(crate::draw_rules::starts_afresh) {
+            let mut said = v.to_vec();
+            said.retain(|e| !crate::draw_rules::starts_afresh(e));
+            return self.seq(&said);
+        }
         if let Some(s) = self
             .additional_pt(v)
             .or_else(|| self.you_and_yours_gain_hexproof(v))
