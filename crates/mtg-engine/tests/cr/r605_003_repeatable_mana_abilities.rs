@@ -595,6 +595,49 @@ fn a_mana_ability_that_costs_more_than_it_makes_is_paid_for_with_several_activat
     }
 }
 
+/// What's tapped for another permanent's mana ability isn't tapped for its own. So Springleaf Drum
+/// ("{T}, Tap an untapped creature you control: Add one mana of any color.") doesn't tap a Basal
+/// Thrull ("{T}, Sacrifice this creature: Add {B}{B}.") whose own mana is needed, and Loam Dryads
+/// (as the Drum) are tapped by one each where they'd make less themselves.
+#[test]
+fn a_permanent_is_tapped_for_anothers_mana_ability_only_where_that_pays() {
+    cr!("118.3", "601.2g", "605.3a");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    // (The most those make, and how many Drums are tapped and creatures left when that's paid.)
+    for (creature, creatures, drums, most, tapped, left) in [
+        ("Basal Thrull", 2, 2, 4, 0, 0),
+        ("Basal Thrull", 3, 3, 6, 0, 0),
+        ("Loam Dryad", 3, 3, 3, 3, 3),
+        ("Loam Dryad", 2, 1, 1, 1, 2),
+    ] {
+        for n in 1..=most + 1 {
+            let mut t = main_phase();
+            for _ in 0..drums {
+                t.battlefield(P0, "Springleaf Drum");
+            }
+            for _ in 0..creatures {
+                t.battlefield(P0, creature);
+            }
+            let cost = format!("{{{n}}}");
+            let spell = card_from_text("Test Relic", &cost, "Artifact", None, "");
+            let spell = t.custom(P0, spell, Zone::Hand(P0));
+            let what = format!("{creature}, {drums} Drums, {n} mana");
+            assert_eq!(offered(&mut t, P0, spell), n <= most, "{what}");
+            if n > most {
+                continue;
+            }
+            t.cast(P0, spell).go();
+            assert!(on_stack(&t, "Test Relic"), "{what}");
+            if n == most {
+                let drums = t.named_on_battlefield("Springleaf Drum");
+                let used = drums.iter().filter(|d| t.g.obj(**d).tapped).count();
+                let left_now = t.named_on_battlefield(creature).len();
+                assert_eq!((used, left_now), (tapped, left), "{what}");
+            }
+        }
+    }
+}
+
 #[test]
 fn phyrexian_altar_pays_each_colored_symbol_with_another_creature() {
     cr!("605.3a", "601.2g");

@@ -4317,7 +4317,12 @@ fn solve_with_life(
             let of = planner.left_out.iter_mut().zip(&first.of);
             of.for_each(|(out, of)| *out &= !*of);
         }
-        planner.solve_first(0, &[]).then_some(planner)
+        let mut paid = planner.solve_first(0, &[]);
+        if !paid && planner.miscounted {
+            planner.each_way = true;
+            paid = planner.solve_first(0, &[]);
+        }
+        paid.then_some(planner)
     };
     let any = vec![false; sources.len()];
     // (Shared among the mana abilities that cost mana, where there's another payment already.)
@@ -4636,6 +4641,10 @@ struct Planner<'a> {
     first: Option<First<'a>>,
     /// Some source's cost sacrifices or exiles other objects.
     any_sac: bool,
+    /// Whether each set of units is tried for generic mana, and whether that may pay for what
+    /// isn't paid otherwise ([`Planner::fill_generic`]).
+    each_way: bool,
+    miscounted: bool,
     /// The objects some source's cost could sacrifice or exile.
     pooled: Vec<ObjectId>,
     /// The different sets of objects costs take objects from, as places in `pooled` (after all of
@@ -4894,6 +4903,8 @@ impl<'a> Planner<'a> {
             tail,
             first: None,
             any_sac,
+            each_way: false,
+            miscounted: false,
             pooled,
             pools,
             takes,
@@ -5381,8 +5392,8 @@ impl<'a> Planner<'a> {
         }
     }
 
-    /// The most units matching `f` that could still be used together: exact for generic
-    /// mana, and an upper bound for pruning otherwise.
+    /// The most units matching `f` that could still be used together: an upper bound for
+    /// pruning, and exact for generic mana but for what [`Planner::fill_generic`] describes.
     fn capacity(&self, f: &dyn Fn(&Unit) -> bool) -> usize {
         self.capacity_of(&|u| f(&self.units[u]))
     }
@@ -5794,16 +5805,7 @@ impl<'a> Planner<'a> {
             if self.one_with_mana && self.extra_generic == 0 && !paid.iter().any(is_mana) {
                 return false;
             }
-            let start = self.assign.len();
-            if self.fill_generic(self.extra_generic) {
-                if self.life_left_for_symbols() {
-                    return true;
-                }
-                while self.assign.len() > start {
-                    self.untake();
-                }
-            }
-            return false;
+            return self.fill_generic(self.extra_generic);
         }
         if !self.enough_units(i) {
             return false;
@@ -5821,18 +5823,7 @@ impl<'a> Planner<'a> {
             | Req::PhyrexianHybrid(..) => self.try_each(i, &mut tried),
             Req::XOf(colors) => self.pay_x(i, colors),
             // Only generic symbols remain (they're sorted last): any unit pays each.
-            Req::Generic => {
-                let start = self.assign.len();
-                if self.fill_generic(self.reqs.len() - i + self.extra_generic) {
-                    if self.life_left_for_symbols() {
-                        return true;
-                    }
-                    while self.assign.len() > start {
-                        self.untake();
-                    }
-                }
-                return false;
-            }
+            Req::Generic => return self.fill_generic(self.reqs.len() - i + self.extra_generic),
             Req::TwoHybrid(_) => {
                 if self.try_each(i, &mut tried) {
                     return true;
@@ -5970,7 +5961,7 @@ impl<'a> Planner<'a> {
     ///    pays), then each source's alike units so that the earlier ones are the ones
     ///    taken. (The rest of the cost is paid as before up to that renaming:
     ///    the search after X tries every candidate, except [`Planner::fill_generic`], which
-    ///    relies on [`Planner::capacity`] being exact for generic mana, and capacity counts
+    ///    goes by what [`Planner::capacity`] counts for generic mana, and capacity counts
     ///    twins alike.) For the second part of R3: sort the runs by the type they pay X as
     ///    instead; of two runs that both pay X as type t, spent only as itself, everything
     ///    either pays that isn't generic is t (now and later in the cost), so units of X
@@ -6327,37 +6318,96 @@ impl<'a> Planner<'a> {
         false
     }
 
-    /// Pays `need` generic mana. Any usable unit pays generic mana, so this needs no
-    /// search: take units in order of preference, skipping any whose use would leave too
-    /// few (such as the only ability of a permanent that makes two mana).
+    /// Pays `need` generic mana, and leaves the life paid for symbols. Any usable unit pays
+    /// generic mana, so this needs no search: take units in order of preference, skipping any
+    /// whose use would leave too few (such as the only ability of a permanent that makes two
+    /// mana). But those left can be fewer than [`Planner::capacity`] counts, as what's tapped for
+    /// another permanent's mana ability isn't tapped for its own (Springleaf Drum and Basal
+    /// Thrull make {B}{B}, not three mana). If that ends the search (`miscounted`), it's done
+    /// again with each set of units in turn (`each_way`).
     fn fill_generic(&mut self, need: usize) -> bool {
+        if self.each_way {
+            return self.fill_each_way(need, &[]);
+        }
         if !self.enough_generic(need) {
             return false;
         }
         let start = self.assign.len();
-        let units = self.units;
-        for left in (0..need).rev() {
-            let mut took = false;
-            for u in self.candidates() {
-                if !units[u].generic_ok || (units[u].card.is_some() && self.cards_left == 0) {
-                    continue;
+        let filled = (0..need).rev().all(|left| {
+            self.candidates().into_iter().any(|u| {
+                if !self.pays_generic(u) {
+                    return false;
                 }
-                let t = units[u].types.first().copied().unwrap_or(ManaType::C);
-                self.take(u, t, false);
-                if self.enough_generic(left) {
-                    took = true;
-                    break;
+                self.take_as_generic(u);
+                let enough = self.enough_generic(left);
+                if !enough {
+                    self.untake();
+                }
+                enough
+            })
+        });
+        if filled && self.life_left_for_symbols() {
+            return true;
+        }
+        self.miscounted = true;
+        while self.assign.len() > start {
+            self.untake();
+        }
+        false
+    }
+
+    /// [`Planner::fill_generic`] with each set of units in turn. `tried`: units with which every
+    /// one was tried.
+    fn fill_each_way(&mut self, need: usize, tried: &[usize]) -> bool {
+        if need == 0 {
+            return self.life_left_for_symbols();
+        }
+        if self.given_up() || !self.enough_generic(need) {
+            return false;
+        }
+        let mut units = self.candidates();
+        units.retain(|&u| self.pays_generic(u));
+        // One that takes nothing from the others is as good as any.
+        if let Some(&u) = units.iter().find(|&&u| self.only_adds(u)) {
+            units = vec![u];
+        }
+        let mut tried = tried.to_vec();
+        for u in units {
+            let as_good = |&v: &usize| self.no_better(self.reqs.len(), None, v, u);
+            if !tried.iter().any(as_good) {
+                self.take_as_generic(u);
+                if self.fill_each_way(need - 1, &tried) {
+                    return true;
                 }
                 self.untake();
             }
-            if !took {
-                while self.assign.len() > start {
-                    self.untake();
-                }
-                return false;
-            }
+            tried.push(u);
         }
-        true
+        false
+    }
+
+    /// Whether unit `u`, if it's usable, pays a generic mana.
+    fn pays_generic(&self, u: usize) -> bool {
+        let unit = &self.units[u];
+        unit.generic_ok && (unit.card.is_none() || self.cards_left > 0)
+    }
+
+    fn take_as_generic(&mut self, u: usize) {
+        let t = self.units[u].types.first().copied();
+        self.take(u, t.unwrap_or(ManaType::C), false);
+    }
+
+    /// Whether the use of unit `u` leaves every other that's usable: it's mana of the pool or of
+    /// a source in use, or its source costs nothing another could need.
+    fn only_adds(&self, u: usize) -> bool {
+        let lone = |s: usize| {
+            !self.sac_relevant(s)
+                && !self.conflict[s].contains(&true)
+                && self.source_life[s] + self.source_damage[s] == 0
+                && self.gives_up(s) == 0
+        };
+        let unit = &self.units[u];
+        unit.card.is_none() && unit.source.is_none_or(|s| self.in_use[s] > 0 || lone(s))
     }
 
     /// Whether `need` more generic mana can still be paid: with mana that may pay it, and
