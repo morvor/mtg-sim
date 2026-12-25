@@ -3,9 +3,10 @@
 
 use crate::r_p081_common::colors;
 use crate::r_s01_common::{creatures, supported, tokens, triggers_on_stack, with_subtype};
-use crate::r_s02_common::destroy;
+use crate::r_s02_common::{create_token, destroy};
 use crate::r_s06_common::{activate_containing, attach_new, has_kw};
 use crate::r_s17_common::transform;
+use crate::r_s24_common::choose_creature_type;
 use crate::r_s25_common::{abilities_from, cast_new, name_now};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
@@ -192,21 +193,36 @@ fn lifecraft_engine_gives_its_type_to_a_vehicle_crewed_later() {
 
 #[test]
 fn a_back_faces_loyalty_ability_outlives_the_planeswalker_as_that_face() {
-    cr!("113.7a", "704.5i", "712.6a", "712.6d", "608.2h");
+    cr!("113.7a", "704.5i", "712.6a", "712.6d");
     supported("Oko, Lorwyn Liege // Oko, Shadowmoor Scion");
-    let mut t = game();
-    let oko = t.battlefield(P0, "Oko, Lorwyn Liege // Oko, Shadowmoor Scion");
-    transform(&mut t, oko);
-    assert_eq!(t.counters(oko, "loyalty"), 3);
-    activate_containing(&mut t, P0, oko, "Elk").unwrap();
-    t.settle();
-    // −3: no loyalty is left, so Oko is put into the graveyard, a card with its front face's
-    // characteristics; the ability's source was the back face.
-    assert!(t.in_graveyard(P0, "Oko, Lorwyn Liege"));
-    assert_eq!(abilities_from(&t, oko).len(), 1);
-    assert_eq!(t.g.obj(oko).chars.name, "Oko, Shadowmoor Scion");
-    t.resolve_all();
-    assert_eq!(with_subtype(&t, P0, "Elk").len(), 2);
+    // −3: "Create two 3/3 green Elk creature tokens."; −6: "Choose a creature type. You get an
+    // emblem with 'Creatures you control of the chosen type get +3/+3 and have vigilance and
+    // hexproof.'"
+    for (loyalty, ability) in [(3, "Elk creature tokens"), (6, "Choose a creature type")] {
+        let mut t = game();
+        let oko = t.battlefield(P0, "Oko, Lorwyn Liege // Oko, Shadowmoor Scion");
+        transform(&mut t, oko);
+        t.g.add_counters(obj(oko), "loyalty", loyalty - 3, None);
+        assert_eq!(t.counters(oko, "loyalty"), loyalty);
+        activate_containing(&mut t, P0, oko, ability).unwrap();
+        t.settle();
+        // No loyalty is left, so Oko is put into the graveyard, a card with its front face's
+        // characteristics; the ability's source was the back face.
+        assert!(t.in_graveyard(P0, "Oko, Lorwyn Liege"));
+        assert_eq!(abilities_from(&t, oko).len(), 1);
+        assert_eq!(t.g.obj(oko).chars.name, "Oko, Shadowmoor Scion");
+        if loyalty == 3 {
+            t.resolve_all();
+            assert_eq!(with_subtype(&t, P0, "Elk").len(), 2);
+        } else {
+            choose_creature_type(&mut t, P0, "Elk");
+            t.resolve_all();
+            let elk = create_token(&mut t, P0, "Elk");
+            t.g.recompute();
+            assert_eq!(t.pt(elk), (4, 4));
+            assert!(has_kw(&t, elk, KeywordKind::Vigilance));
+        }
+    }
 }
 
 #[test]
@@ -478,7 +494,7 @@ fn valiant_counts_only_its_controllers_targeting() {
 
 #[test]
 fn if_its_a_creature_sees_a_stationed_spacecraft() {
-    cr!("608.2c", "722.2a", "722.2b");
+    cr!("608.2c", "722.2b");
     supported("Shields Up!");
     supported("Enterprise NX-01");
     // "Target artifact or creature you control gains hexproof and indestructible until end of

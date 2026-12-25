@@ -4,6 +4,7 @@
 use crate::other_engines_xmage_2::stacked_at;
 use crate::r_p081_common::tapped;
 use crate::r_p119_common::counter_spell;
+use crate::r_p163_common::reveals;
 use crate::r_s01_common::{attack_with, creatures, supported, tapped_lands, tokens, watch};
 use crate::r_s02_common::{create_token, destroy};
 use crate::r_s25_common::cast_new;
@@ -53,6 +54,7 @@ fn nylea_takes_the_revealed_creature_card() {
             Zone::Graveyard(P0)
         };
         assert_eq!(t.zone(top), to, "{name}");
+        assert_eq!(reveals(&t, P0), [top], "{name}");
     }
 }
 
@@ -142,7 +144,7 @@ fn every_siegebreakers_tokens_are_sacrificed() {
 
 #[test]
 fn commanders_plate_gives_no_protection_without_commanders() {
-    cr!("903.4", "301.5f");
+    cr!("903.4f", "301.5f");
     ruling!(
         "Commander's Plate",
         "If you have no commander, Commander's Plate grants no protection abilities."
@@ -168,7 +170,7 @@ fn commanders_plate_gives_no_protection_without_commanders() {
 
 #[test]
 fn ral_transforms_though_the_spell_was_countered() {
-    cr!("113.7a", "603.3", "705.2");
+    cr!("603.3", "705.2");
     supported("Ral, Monsoon Mage");
     let mut t = game();
     let ral = t.battlefield(P0, "Ral, Monsoon Mage");

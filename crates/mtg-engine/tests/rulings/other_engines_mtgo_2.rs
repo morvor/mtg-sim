@@ -277,8 +277,8 @@ fn creating_no_tokens_isnt_replaced() {
 fn forth_eorlingas_makes_you_the_monarch_though_you_were_damaged_in_that_combat() {
     cr!("603.7a", "726.3");
     supported("Forth Eorlingas!");
-    let mut t = game();
-    mtg_engine::designations::become_monarch(&mut t.g, P1);
+    let mut t = game_of(3);
+    mtg_engine::designations::become_monarch(&mut t.g, P2);
     t.lands(P0, "Plains", 3);
     t.lands(P0, "Mountain", 1);
     let card = t.hand(P0, "Forth Eorlingas!");
@@ -287,13 +287,15 @@ fn forth_eorlingas_makes_you_the_monarch_though_you_were_damaged_in_that_combat(
     let knights = with_subtype(&t, P0, "Knight");
     assert_eq!(knights.len(), 2);
     attack_with(&mut t, &[(knights[0], pl(P1)), (knights[1], pl(P1))]);
-    // P1, the monarch, damages P0 before the Knights deal their damage.
+    // P1 damages P0 before the Knights deal their damage.
     cast_new(&mut t, P1, "Lightning Bolt", &[pl(P0)]);
     t.resolve_all();
-    assert_eq!((t.life(P0), t.g.monarch), (17, Some(P1)));
+    assert_eq!((t.life(P0), t.g.monarch), (17, Some(P2)));
     block_and_finish(&mut t, P1, &[]);
     t.resolve_all();
-    assert_eq!(t.life(P1), 16);
+    // The monarch, P2, wasn't dealt damage, so it isn't the monarch's own ability (CR 726.2)
+    // that makes P0 the monarch.
+    assert_eq!((t.life(P1), t.life(P2)), (16, 20));
     assert_eq!(t.g.monarch, Some(P0));
 }
 
@@ -639,7 +641,7 @@ fn a_star_plus_one_toughness_without_its_ability_is_one() {
 
 #[test]
 fn exploring_with_an_empty_library_puts_the_counter() {
-    cr!("701.44a", "701.44b");
+    cr!("701.44a");
     supported("Jadelight Ranger");
     let mut t = game();
     while let Some(c) = t.g.player(P0).library.last().copied() {
@@ -935,7 +937,7 @@ fn deadly_cover_up_exiles_only_cards_with_the_exiled_cards_name() {
 
 #[test]
 fn furious_rise_lets_only_the_last_exiled_card_be_played() {
-    cr!("611.2a", "607.2a");
+    cr!("611.2a");
     supported("Furious Rise");
     let mut t = game();
     t.battlefield(P0, "Furious Rise");
@@ -1213,21 +1215,24 @@ fn a_spliced_spell_is_reduced_then_raised_to_trinispheres_minimum() {
     cr!("601.2f", "702.47a");
     supported("Ruby Medallion");
     supported("Trinisphere");
-    // Lava Spike {R} with Desperate Ritual spliced ({1}{R}): {1}{R}{R}, reduced by {1} to
-    // {R}{R}, raised to three mana. Without the splice: {R}, raised to three.
-    for splice in [false, true] {
+    // Lava Spike {R} with Desperate Ritual ({1}{R}) spliced once: {1}{R}{R}, reduced by {1} to
+    // {R}{R}, raised to three mana. Without the splice: {R}, raised to three. Spliced twice:
+    // {2}{R}{R}{R}, reduced to four mana, which is enough.
+    for (rituals, cost) in [(0, 3), (1, 3), (2, 4)] {
         let mut t = game();
         t.battlefield(P0, "Trinisphere");
         t.battlefield(P0, "Ruby Medallion");
-        t.lands(P0, "Mountain", 4);
-        t.hand(P0, "Desperate Ritual");
+        t.lands(P0, "Mountain", 5);
+        for _ in 0..rituals {
+            t.hand(P0, "Desperate Ritual");
+            t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        }
         let spike = t.hand(P0, "Lava Spike");
-        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(splice));
         t.cast(P0, spike).target(P1).go();
-        assert_eq!(crate::r_s01_common::tapped_lands(&t, P0), 3);
+        assert_eq!(tapped_lands(&t, P0), cost, "{rituals} spliced");
         t.resolve_all();
         assert_eq!(t.life(P1), 17);
-        assert_eq!(t.g.player(P0).mana_pool.total(), 3 * splice as usize);
+        assert_eq!(t.g.player(P0).mana_pool.total(), 3 * rituals);
     }
 }
 
@@ -1244,4 +1249,12 @@ fn a_planeswalker_or_battle_dealt_too_much_damage_has_no_counters_left() {
     crate::r_s06_common::damage(&mut t, giant, 60, battle);
     assert_eq!(t.counters(battle, "defense"), 0);
     assert_eq!(creatures(&t, P0), vec![giant]);
+    // The Siege stays while its ability is on the stack. With that ability countered, it's put
+    // into the graveyard.
+    assert!(t.on_battlefield(battle));
+    assert_eq!(t.stack_len(), 1);
+    let defeated = t.g.stack[0];
+    cast_new(&mut t, P0, "Stifle", &[obj(defeated)]);
+    t.resolve_all();
+    assert_eq!(t.zone(battle), Zone::Graveyard(P0));
 }

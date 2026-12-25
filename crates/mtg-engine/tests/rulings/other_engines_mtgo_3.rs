@@ -14,6 +14,7 @@ use crate::r_s24_common::choose_creature_type;
 use crate::r_s25_common::{cast_new, lands_for_cost};
 use mtg_engine::decision::Action;
 use mtg_engine::decision::Answer;
+use mtg_engine::events::Event;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
@@ -277,15 +278,25 @@ fn brainstorm_under_hullbreacher_puts_back_only_the_cards_there_are() {
     cr!("614.6", "101.3", "121.6");
     supported("Hullbreacher");
     supported("Brainstorm");
-    let mut t = game();
-    t.battlefield(P1, "Hullbreacher");
-    let card = t.hand(P0, "Hill Giant");
-    let library = t.library_size(P0);
-    cast_new(&mut t, P0, "Brainstorm", &[]);
-    t.resolve_all();
-    assert_eq!(with_subtype(&t, P1, "Treasure").len(), 3);
-    assert_eq!((t.hand_size(P0), t.library_size(P0)), (0, library + 1));
-    assert_eq!(t.zone(card), Zone::Library(P0));
+    supported("Jace, the Mind Sculptor");
+    // Both: "Draw three cards, then put two cards from your hand on top of your library in any
+    // order."
+    for jace in [false, true] {
+        let mut t = game();
+        t.battlefield(P1, "Hullbreacher");
+        let card = t.hand(P0, "Hill Giant");
+        let library = t.library_size(P0);
+        if jace {
+            let jace = t.battlefield(P0, "Jace, the Mind Sculptor");
+            activate_containing(&mut t, P0, jace, "Draw three cards").unwrap();
+        } else {
+            cast_new(&mut t, P0, "Brainstorm", &[]);
+        }
+        t.resolve_all();
+        assert_eq!(with_subtype(&t, P1, "Treasure").len(), 3);
+        assert_eq!((t.hand_size(P0), t.library_size(P0)), (0, library + 1));
+        assert_eq!(t.zone(card), Zone::Library(P0));
+    }
 }
 
 #[test]
@@ -363,12 +374,18 @@ fn counters_stay_on_creatures_without_abilities() {
     cr!("613.1f", "613.4c", "122.1a");
     supported("Dress Down");
     let mut t = game();
-    let bear = t.battlefield(P0, "Grizzly Bears");
-    let giant = t.battlefield(P0, "Hill Giant");
-    put_counters(&mut t, bear, "+1/+1", 1);
-    put_counters(&mut t, giant, "-1/-1", 1);
+    let crow = t.battlefield(P0, "Storm Crow");
+    let angel = t.battlefield(P0, "Serra Angel");
+    put_counters(&mut t, crow, "+1/+1", 1);
+    put_counters(&mut t, angel, "-1/-1", 1);
+    assert!([crow, angel]
+        .iter()
+        .all(|c| has_kw(&t, *c, KeywordKind::Flying)));
     t.enter(P0, "Dress Down");
-    assert_eq!((t.pt(bear), t.pt(giant)), ((3, 3), (2, 2)));
+    assert!(![crow, angel]
+        .iter()
+        .any(|c| has_kw(&t, *c, KeywordKind::Flying)));
+    assert_eq!((t.pt(crow), t.pt(angel)), ((2, 3), (3, 3)));
 }
 
 #[test]
@@ -480,7 +497,7 @@ fn words_of_wind_activated_in_the_upkeep_replaces_the_draw_steps_draw() {
 
 #[test]
 fn a_token_that_exiles_itself_doesnt_return() {
-    cr!("111.7", "111.8", "400.7");
+    cr!("111.7", "111.8");
     supported("Fable of the Mirror-Breaker");
     let mut t = game();
     let fable = t.battlefield(P0, "Fable of the Mirror-Breaker");
@@ -491,6 +508,12 @@ fn a_token_that_exiles_itself_doesnt_return() {
     put_counters(&mut t, token, "lore", 3 - have);
     t.settle();
     t.resolve_all();
+    // Its last chapter exiled it, and it ceased to exist there.
+    assert!(t.g.turn_events.iter().any(|e| matches!(
+        e,
+        Event::ZoneChange { old, from: Zone::Battlefield, to: Zone::Exile, .. } if *old == token
+    )));
+    assert!(t.g.exile.is_empty());
     assert!(!t.on_battlefield(token));
     assert!(t.named_on_battlefield("Reflection of Kiki-Jiki").is_empty());
 }
@@ -631,6 +654,9 @@ fn an_enduring_glimmer_returns_past_containment_priest() {
     t.resolve_all();
     assert!(t.on_battlefield(innocence));
     assert!(!t.obj_now(innocence).is(CardType::Creature));
+    // A creature that isn't cast is exiled instead.
+    let bears = t.enter(P0, "Grizzly Bears");
+    assert_eq!(t.zone(bears), Zone::Exile);
 }
 
 #[test]
@@ -681,7 +707,7 @@ fn six_doesnt_give_retrace_to_an_adventure() {
     let stomp = actions
         .iter()
         .any(|a| matches!(a, Action::Cast { card, method: CastMethod::Half(_) } if *card == giant));
-    assert!(ways(giant) >= 1 && !stomp, "{actions:?}");
+    assert!(ways(giant) == 1 && !stomp, "{actions:?}");
     assert_eq!(ways(shock), 0);
 }
 
@@ -709,16 +735,24 @@ fn parapet_thrasher_triggers_for_each_opponent_your_dragons_damage() {
 fn vorinclex_doubles_no_counters_on_cards_in_exile() {
     cr!("110.1", "122.1", "614.1a");
     supported("Vorinclex, Monstrous Raider");
-    // "If you would put one or more counters on a permanent or player": a suspended card is
-    // neither.
-    let mut t = game();
-    t.battlefield(P0, "Vorinclex, Monstrous Raider");
-    let vision = t.hand(P0, "Ancestral Vision");
-    t.lands(P0, "Island", 1);
-    let action = mtg_engine::decision::SpecialAction::Suspend { card: vision };
-    t.g.take_action(P0, Action::Special(action));
-    assert_eq!(t.zone(vision), Zone::Exile);
-    assert_eq!(t.counters(vision, "time"), 4);
+    // "If you would put one or more counters on a permanent or player, put twice that many ...
+    // If an opponent would ..., they put half that many ..., rounded down.": a suspended card is
+    // neither. The Bears are a permanent.
+    for (p, on_bears) in [(P0, 2), (P1, 0)] {
+        let mut t = game();
+        t.set_step(p, Step::PrecombatMain);
+        t.battlefield(P0, "Vorinclex, Monstrous Raider");
+        let vision = t.hand(p, "Ancestral Vision");
+        t.lands(p, "Island", 1);
+        let action = mtg_engine::decision::SpecialAction::Suspend { card: vision };
+        t.g.take_action(p, Action::Special(action));
+        assert_eq!(t.zone(vision), Zone::Exile);
+        assert_eq!(t.counters(vision, "time"), 4, "{p}");
+        let bears = t.battlefield(p, "Grizzly Bears");
+        cast_new(&mut t, p, "Battlegrowth", &[obj(bears)]);
+        t.resolve_all();
+        assert_eq!(t.counters(bears, "+1/+1"), on_bears, "{p}");
+    }
 }
 
 #[test]
@@ -829,7 +863,7 @@ fn do_this_only_once_each_turn_stops_a_copy_of_the_ability_too() {
 
 #[test]
 fn a_copy_of_an_ability_that_triggers_only_once_each_turn_works() {
-    cr!("707.10", "707.10b");
+    cr!("707.10");
     supported("Tom Bombadil");
     supported("Strionic Resonator");
     // "Whenever the final chapter ability of a Saga you control resolves, reveal cards ...

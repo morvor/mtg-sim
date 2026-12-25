@@ -2,7 +2,9 @@
 //! `mtgo`): notes of 2022 to 2026 that the files 1 to 4 left.
 
 use crate::r_p081_common::{player_counters, tapped};
-use crate::r_s01_common::{asked_since, attack_with, creatures, supported, tokens};
+use crate::r_p114_common::{commander_game_n, make_commander};
+use crate::r_p163_common::shuffles;
+use crate::r_s01_common::{asked_since, attack_with, creatures, supported, tapped_lands, tokens};
 use crate::r_s03_common::respond;
 use crate::r_s25_common::cast_new;
 use mtg_engine::commander_rules::computed_color_identity;
@@ -137,15 +139,30 @@ fn the_swarmlord_and_jeska_count_only_your_own_casts_of_a_commander() {
     // "The Swarmlord enters with two +1/+1 counters on it for each time you've cast your
     // commander from the command zone this game."; Jeska enters "with a loyalty counter on
     // her for each time you've cast a commander from the command zone this game".
-    let mut t = game_of(2);
-    for (p, n) in [(P0, 1), (P1, 3)] {
-        let c = t.command(p, "Liesa, Shroud of Dusk");
-        t.g.objects[c.0 as usize].is_commander = true;
-        t.g.players[p.idx()]
-            .commander_names
-            .push("Liesa, Shroud of Dusk".into());
-        let key = mtg_engine::kw::partner::commander_key(&t.g, c);
-        t.g.players[p.idx()].commander_casts.insert(key, n);
+    supported("The Swarmlord");
+    supported("Jeska, Thrice Reborn");
+    let mut t = commander_game_n(2);
+    for (p, casts) in [(P0, 1), (P1, 3)] {
+        t.set_step(p, Step::PrecombatMain);
+        let raiders = t.command(p, "Mons's Goblin Raiders");
+        make_commander(&mut t, raiders);
+        for earlier in 0..casts {
+            if earlier > 0 {
+                t.answer_yes(p, true);
+                let raiders = t.g.current(raiders);
+                crate::r_s02_common::destroy(&mut t, raiders);
+                t.settle();
+            }
+            // {R}, and {2} more for each time it was cast from the command zone before.
+            let cost = 1 + 2 * earlier;
+            t.lands(p, "Mountain", cost);
+            let tapped = tapped_lands(&t, p);
+            let raiders = t.g.current(raiders);
+            assert_eq!(t.zone(raiders), Zone::Command);
+            t.cast(p, raiders).go();
+            assert_eq!(tapped_lands(&t, p) - tapped, cost);
+            t.resolve_all();
+        }
     }
     let swarm = t.enter(P0, "The Swarmlord");
     assert_eq!(t.counters(swarm, counters::PLUS1), 2);
@@ -277,16 +294,28 @@ fn the_mysterious_stranger_takes_one_card_from_each_graveyard() {
 #[test]
 fn an_ability_of_a_creature_that_left_uses_what_it_was() {
     cr!("113.7a", "608.2h", "702.15b");
-    // Prodigal Pyromancer: "{T}: This creature deals 1 damage to any target." With lifelink
-    // as it left, its damage still gains life.
-    let mut t = game_of(2);
-    let tim = t.battlefield(P0, "Prodigal Pyromancer");
-    crate::r_s06_common::attach_new(&mut t, P0, "Lifelink", tim);
-    t.activate(P0, tim, 0, &[pl(P1)]).unwrap();
-    crate::r_s02_common::destroy(&mut t, tim);
-    assert!(!t.on_battlefield(tim));
-    t.resolve_all();
-    assert_eq!((t.life(P0), t.life(P1)), (21, 19));
+    // Flametongue Kavu: "When this creature enters, it deals 4 damage to target creature.";
+    // Prodigal Pyromancer: "{T}: This creature deals 1 damage to any target." With lifelink as
+    // it left, its damage still gains life.
+    for (name, gained) in [("Flametongue Kavu", 4), ("Prodigal Pyromancer", 1)] {
+        supported(name);
+        let mut t = game_of(2);
+        let wall = t.battlefield(P1, "Wall of Stone");
+        t.answer_targets(P0, &[ob(wall)]);
+        let source = t.enter(P0, name);
+        crate::r_s06_common::attach_new(&mut t, P0, "Lifelink", source);
+        if gained == 1 {
+            t.g.objects[source.0 as usize].summoning_sick = false;
+            t.activate(P0, source, 0, &[ob(wall)]).unwrap();
+        }
+        t.settle();
+        assert_eq!(t.stack_len(), 1, "{name}");
+        crate::r_s02_common::destroy(&mut t, source);
+        assert!(!t.on_battlefield(source));
+        t.resolve_all();
+        assert_eq!(t.obj_now(wall).damage, gained, "{name}");
+        assert_eq!(t.life(P0), 20 + gained as i32, "{name}");
+    }
 }
 
 #[test]
@@ -303,6 +332,7 @@ fn florians_other_cards_go_to_the_bottom_and_nothing_is_shuffled() {
     }
     t.library_top(P0, "Shock");
     let taken = t.library_top(P0, "Grizzly Bears");
+    let theirs = t.g.player(P1).library.clone();
     t.g.lose_life(P1, 2);
     t.answer_choose_moved(P0, &[ob(taken)]);
     t.advance_to(P0, Step::PostcombatMain);
@@ -319,6 +349,9 @@ fn florians_other_cards_go_to_the_bottom_and_nothing_is_shuffled() {
         names,
         ["Shock", "Plains", "Island", "Swamp", "Mountain", "Forest"]
     );
+    // The opponent's library, whose cards another effect may have shown, is as it was.
+    assert_eq!((shuffles(&t, P0), shuffles(&t, P1)), (0, 0));
+    assert_eq!(t.g.player(P1).library, theirs);
 }
 
 #[test]

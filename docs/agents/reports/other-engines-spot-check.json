@@ -1,0 +1,2980 @@
+{
+ "about": "The blind expectations of item other-engines-spot-check, written before any test was opened, with the verdicts, and what the full pass found outside the sample. Rows are lines of docs/other-engines/index.tsv at the start commit dcf4e311; file names of tests are the ones of that commit.",
+ "sample": [
+  {
+   "id": "mtgo-01",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_5.rs::a_restarted_game_knows_nothing_of_the_monarch_and_the_spells_cast_before",
+   "rows": [
+    576
+   ],
+   "cards": [
+    "Karn Liberated"
+   ],
+   "expected": {
+    "situation": "Karn Liberated's -14 restarts the game after the monarchy was used and spells were cast in the old game.",
+    "claims": [
+     "in the new game a player can become the monarch",
+     "Once Upon a Time as the first spell cast in the new game may be cast without paying, though spells were cast in the old game"
+    ],
+    "rules": [
+     "728.1",
+     "728.2?",
+     "726.1/726.2",
+     "103.x"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-02",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_2.rs::a_player_can_concede_with_an_annihilator_trigger_on_the_stack",
+   "rows": [
+    254
+   ],
+   "cards": [
+    "Ulamog's Crusher"
+   ],
+   "expected": {
+    "situation": "Three or more players; a creature with annihilator attacks; the attacked player (or the attacker's controller) concedes while the trigger is on the stack.",
+    "claims": [
+     "the player leaves, the game goes on",
+     "the trigger does nothing to anyone else (defending player gone) or ceases to exist (its controller gone)",
+     "nobody else sacrifices"
+    ],
+    "rules": [
+     "800.4a",
+     "104.3a",
+     "702.86a"
+    ],
+    "remark": "the note is about a multiplayer game"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-03",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_4.rs::hei_bai_reveals_the_whole_library_when_there_is_no_shrine",
+   "rows": [
+    501
+   ],
+   "cards": [
+    "Hei Bai, Forest Guardian"
+   ],
+   "expected": {
+    "situation": "Hei Bai enters with no Shrine card in the controller's library.",
+    "claims": [
+     "every card is revealed, nothing is put onto the battlefield",
+     "the library is shuffled and keeps all its cards; the game goes on"
+    ],
+    "rules": [
+     "701.20a (reveal)",
+     "701.24 (shuffle)",
+     "608.2c"
+    ],
+    "remark": "the note is about the display text; the rules part is that finding none is fine"
+   },
+   "verdict": "error",
+   "kinds": [
+    "citation not exercised",
+    "claim unasserted"
+   ],
+   "finding": "701.20a cited, nothing asserts that the library is revealed",
+   "correction": "asserts that every card is revealed, from the top"
+  },
+  {
+   "id": "mtgo-04",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_3.rs::a_dredge_in_place_of_a_draw_still_leaves_the_discard",
+   "rows": [
+    389
+   ],
+   "cards": [
+    "Compulsive Research"
+   ],
+   "expected": {
+    "situation": "Compulsive Research targets a player with a dredge card in the graveyard who dredges instead of one of the draws.",
+    "claims": [
+     "the dredge replaces that draw, the other cards are drawn",
+     "the discard is still required: two cards, or one land card"
+    ],
+    "rules": [
+     "702.52a",
+     "121.6b",
+     "608.2c"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-05",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_4.rs::laelia_triggers_for_each_card_cascade_exiles",
+   "rows": [
+    561
+   ],
+   "cards": [
+    "Laelia, the Blade Reforged"
+   ],
+   "expected": {
+    "situation": "Laelia on the battlefield; her controller cascades past several cards.",
+    "claims": [
+     "cascade exiles the cards one at a time: one trigger and one +1/+1 counter for each card exiled"
+    ],
+    "rules": [
+     "702.85a",
+     "603.2c",
+     "608.2c"
+    ],
+    "remark": "the note says once for each cascaded card (the row can be misread as one trigger for all)"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-06",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_3.rs::amped_raptor_casts_an_x_spell_with_x_0_and_only_after_a_cast_from_hand",
+   "rows": [
+    373,
+    376
+   ],
+   "cards": [
+    "Amped Raptor",
+    "Amped Raptor; March of Otherworldly Light"
+   ],
+   "expected": {
+    "situation": "(a) Amped Raptor cast from hand exiles March of Otherworldly Light; its controller casts it for energy. (b) Amped Raptor cast from another zone.",
+    "claims": [
+     "(a) X can only be 0; the energy paid is 1 (mana value with X = 0)",
+     "(b) no card is exiled from the library (the energy is still gained by the current text)"
+    ],
+    "rules": [
+     "107.3b",
+     "202.3e",
+     "118.9"
+    ],
+    "remark": "two notes"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-07",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_2.rs::slivers_entering_trigger_every_ability_they_share_once",
+   "rows": [
+    237,
+    260
+   ],
+   "cards": [
+    "Harmonic Sliver",
+    "Sliver Hive"
+   ],
+   "expected": {
+    "situation": "(a) Harmonic Sliver comes back by encore (Sliver Gravemother). (b) Sliver Hive makes a Sliver token while an ability triggers on a Sliver entering.",
+    "claims": [
+     "(a) the token's own enters ability triggers and destroys a target artifact or enchantment",
+     "(b) an ability that triggers as a Sliver enters triggers exactly once for the token"
+    ],
+    "rules": [
+     "603.6a",
+     "702.141a",
+     "603.2c"
+    ],
+    "remark": "two notes"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-08",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_4.rs::you_order_the_cards_portent_shows_you_of_an_opponent",
+   "rows": [
+    610
+   ],
+   "cards": [
+    "Portent"
+   ],
+   "expected": {
+    "situation": "Portent targets an opponent.",
+    "claims": [
+     "the caster looks at and orders the opponent's top three cards",
+     "the caster decides on the shuffle",
+     "the caster draws at the beginning of the next turn's upkeep"
+    ],
+    "rules": [
+     "608.2d",
+     "401.4?",
+     "603.7a"
+    ]
+   },
+   "verdict": "weak",
+   "kinds": [
+    "claim unasserted"
+   ],
+   "finding": "P0 is asked the order, but the chosen order is not asserted",
+   "correction": "asserts the order chosen"
+  },
+  {
+   "id": "mtgo-09",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_4.rs::cumulative_upkeep_without_counters_costs_nothing",
+   "rows": [
+    495
+   ],
+   "cards": [
+    "Solemnity; cumulative upkeep"
+   ],
+   "expected": {
+    "situation": "A permanent with cumulative upkeep whose controller also has/faces Solemnity.",
+    "claims": [
+     "no age counter is put on it",
+     "a cost of zero can be paid: the permanent stays",
+     "choosing not to pay still sacrifices it"
+    ],
+    "rules": [
+     "702.24a",
+     "118.5 / 118.3?"
+    ]
+   },
+   "verdict": "weak",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "122.1 is the definition of a counter",
+   "correction": "122.1 no longer cited"
+  },
+  {
+   "id": "mtgo-10",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_1.rs::a_draw_for_tapping_two_creatures_needs_two_untapped_ones",
+   "rows": [
+    128
+   ],
+   "cards": [
+    "Raff, Weatherlight Captain"
+   ],
+   "expected": {
+    "situation": "Raff on the battlefield; his controller casts an instant or sorcery with fewer than two untapped creatures, and with two.",
+    "claims": [
+     "with one untapped creature: nothing can be tapped for it and no card is drawn",
+     "with two: both are tapped and a card is drawn"
+    ],
+    "rules": [
+     "118.12",
+     "608.2d"
+    ],
+    "remark": "the note writes the name wrongly; the card is Raff, Weatherlight Stalwart"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-11",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_6.rs::experiment_one_regenerates",
+   "rows": [
+    468
+   ],
+   "cards": [
+    "Experiment One"
+   ],
+   "expected": {
+    "situation": "Experiment One with two +1/+1 counters: both removed for regeneration, then it would be destroyed.",
+    "claims": [
+     "the two counters are removed as the cost",
+     "it isn't destroyed: tapped, damage removed, out of combat"
+    ],
+    "rules": [
+     "701.19a",
+     "614.8",
+     "118.x"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-12",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_7.rs::doomsday_offers_no_cards_of_an_opponents_graveyard",
+   "rows": [
+    170
+   ],
+   "cards": [
+    "Doomsday"
+   ],
+   "expected": {
+    "situation": "Doomsday with cards in an opponent's graveyard.",
+    "claims": [
+     "the opponent's graveyard cards can't be chosen and stay there",
+     "five cards of its controller's library and graveyard end on top of the library, the rest are exiled, half the life is lost"
+    ],
+    "rules": [
+     "701.23a",
+     "608.2c"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-13",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_5.rs::mana_without_a_restriction_stays_apart_from_restricted_mana",
+   "rows": [
+    578
+   ],
+   "cards": [
+    "The Mightstone and Weakstone"
+   ],
+   "expected": {
+    "situation": "Unrestricted mana is in the pool, then The Mightstone and Weakstone adds {C}{C} that can't be spent on nonartifact spells.",
+    "claims": [
+     "the unrestricted mana can still be spent on a nonartifact spell",
+     "the restricted mana can't"
+    ],
+    "rules": [
+     "106.6"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-14",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_2.rs::flash_can_put_nothing_onto_the_battlefield",
+   "rows": [
+    255
+   ],
+   "cards": [
+    "Flash"
+   ],
+   "expected": {
+    "situation": "Flash resolves with a creature card in its controller's hand, who chooses not to put it.",
+    "claims": [
+     "nothing is put onto the battlefield, the card stays in hand, nothing is sacrificed or paid"
+    ],
+    "rules": [
+     "608.2d"
+    ],
+    "remark": "'You may'"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-15",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_4.rs::a_rejuvenator_with_negative_power_finds_no_lands",
+   "rows": [
+    481
+   ],
+   "cards": [
+    "Rampant Rejuvenator"
+   ],
+   "expected": {
+    "situation": "Rampant Rejuvenator dies with negative power.",
+    "claims": [
+     "no land card is put onto the battlefield (X is 0)"
+    ],
+    "rules": [
+     "107.1b",
+     "603.10a",
+     "608.2h"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-16",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_3.rs::sword_of_the_meek_attaches_to_a_token",
+   "rows": [
+    426
+   ],
+   "cards": [
+    "Sword of the Meek"
+   ],
+   "expected": {
+    "situation": "Sword of the Meek in the graveyard; a 1/1 creature token enters under its owner's control.",
+    "claims": [
+     "the ability triggers for the token and the Sword returns attached to it (the token gets +1/+2)"
+    ],
+    "rules": [
+     "603.2",
+     "701.3a"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-17",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_3.rs::tormod_leaving_the_graveyard_doesnt_trigger_itself",
+   "rows": [
+    431
+   ],
+   "cards": [
+    "Tormod, the Desecrator"
+   ],
+   "expected": {
+    "situation": "Tormod, the Desecrator himself leaves his owner's graveyard (to the battlefield or elsewhere).",
+    "claims": [
+     "no Zombie is made for Tormod himself leaving",
+     "control: another card leaving while he is on the battlefield makes one"
+    ],
+    "rules": [
+     "113.6",
+     "603.10a"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-18",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_4.rs::demonic_stench_shrinks_every_creature_that_blocked",
+   "rows": [
+    520
+   ],
+   "cards": [
+    "Hezrou"
+   ],
+   "expected": {
+    "situation": "Multiplayer; the active player attacks two or more opponents, each blocks; Demonic Stench (the Adventure of Hezrou) is cast.",
+    "claims": [
+     "every creature that blocked this turn gets -1/-1, whoever controls it"
+    ],
+    "rules": [
+     "611.2c",
+     "509.1g?",
+     "802.x"
+    ],
+    "remark": "the note is about Demonic Stench, not Hezrou's own ability"
+   },
+   "verdict": "weak",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "608.2h (information the effect needs) where 608.2i (what happened earlier in the turn) is meant",
+   "correction": "cites 608.2i"
+  },
+  {
+   "id": "mtgo-19",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_5.rs::a_player_who_cant_gain_life_triggers_no_life_gain",
+   "rows": [
+    609
+   ],
+   "cards": [
+    "Ajani's Pridemate; Rampaging Ferocidon; Healing Salve"
+   ],
+   "expected": {
+    "situation": "A player who can't gain life (Rampaging Ferocidon) would gain life with Ajani's Pridemate on the battlefield.",
+    "claims": [
+     "no life gained, no trigger, no counter"
+    ],
+    "rules": [
+     "119.7",
+     "603.2g"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-20",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_4.rs::a_delayed_triggered_ability_can_be_countered",
+   "rows": [
+    601
+   ],
+   "cards": [
+    "Consign to Memory; Chance for Glory"
+   ],
+   "expected": {
+    "situation": "Chance for Glory's delayed triggered ability is on the stack in the extra turn's end step; Consign to Memory targets it.",
+    "claims": [
+     "it can be targeted and countered: the player doesn't lose"
+    ],
+    "rules": [
+     "603.7a",
+     "113.3c",
+     "701.6a",
+     "115.x"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-21",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_7.rs::all_three_escalate_modes_happen",
+   "rows": [
+    136
+   ],
+   "cards": [
+    "Collective Brutality; Collective Effort"
+   ],
+   "expected": {
+    "situation": "Collective Brutality with all three modes, escalate paid twice; and Collective Effort with all three.",
+    "claims": [
+     "all three modes happen, in the printed order",
+     "escalate is paid once for each mode beyond the first (two discards / two creatures tapped)"
+    ],
+    "rules": [
+     "702.120a",
+     "700.2",
+     "601.2b"
+    ],
+    "remark": "the note names both cards"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-22",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_3.rs::a_token_that_exiles_itself_doesnt_return",
+   "rows": [
+    425
+   ],
+   "cards": [
+    "Fable of the Mirror-Breaker"
+   ],
+   "expected": {
+    "situation": "A token copy of a permanent that exiles itself to return transformed (Fable of the Mirror-Breaker's last chapter).",
+    "claims": [
+     "the token is exiled and doesn't return: no Reflection of Kiki-Jiki"
+    ],
+    "rules": [
+     "111.8",
+     "704.5d"
+    ],
+    "remark": "the note names no card"
+   },
+   "verdict": "weak",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "400.7 not exercised; 111.7 (ceases to exist) not asserted",
+   "correction": "asserts that the token was exiled and ceased to exist there; 400.7 no longer cited"
+  },
+  {
+   "id": "mtgo-23",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_7.rs::karns_first_ability_leaves_later_draws_alone",
+   "rows": [
+    198
+   ],
+   "cards": [
+    "Karn, Scion of Urza"
+   ],
+   "expected": {
+    "situation": "Karn, Scion of Urza's +1 is used; then a later draw step of the same player comes.",
+    "claims": [
+     "the later draw step draws one card normally, with no reveal, choice or exile"
+    ],
+    "rules": [
+     "504.1",
+     "121.1"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-24",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_1.rs::nothing_is_revealed_when_the_sacrifice_is_declined",
+   "rows": [
+    144
+   ],
+   "cards": [
+    "Kethek, Crucible Goliath"
+   ],
+   "expected": {
+    "situation": "Kethek's controller declines to sacrifice a creature at the end step.",
+    "claims": [
+     "no card is revealed, the library keeps its order, nothing is put onto the battlefield"
+    ],
+    "rules": [
+     "118.12",
+     "603.2b"
+    ]
+   },
+   "verdict": "error",
+   "kinds": [
+    "claim unasserted"
+   ],
+   "finding": "the note is that nothing is revealed; only the library order is asserted",
+   "correction": "asserts which cards are revealed, with the sacrifice and without it"
+  },
+  {
+   "id": "mtgo-25",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_3.rs::an_artifact_sacrificed_as_a_cost_isnt_sacrificed_for_mana_too",
+   "rows": [
+    410
+   ],
+   "cards": [
+    "Scrap Compactor; Krark-Clan Ironworks"
+   ],
+   "expected": {
+    "situation": "Scrap Compactor's ability is activated with Krark-Clan Ironworks as a mana source.",
+    "claims": [
+     "the Compactor can't be sacrificed for the Ironworks' mana and for its own cost: with only that, the ability can't be activated / it isn't sacrificed twice"
+    ],
+    "rules": [
+     "601.2g",
+     "601.2h",
+     "602.2b",
+     "118.3"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-26",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_7.rs::invasion_of_alara_puts_no_land_into_the_hand",
+   "rows": [
+    196
+   ],
+   "cards": [
+    "Invasion of Alara"
+   ],
+   "expected": {
+    "situation": "Invasion of Alara exiles a land on the way to two nonland cards with mana value 4 or less.",
+    "claims": [
+     "a land card can't be put into the hand: the choice is between the two nonland cards",
+     "the land goes to the bottom of the library"
+    ],
+    "rules": [
+     "608.2c"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-27",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_4.rs::your_own_cataclysm_makes_you_sacrifice_despite_sigarda",
+   "rows": [
+    533
+   ],
+   "cards": [
+    "Sigarda, Host of Herons; Cataclysm"
+   ],
+   "expected": {
+    "situation": "Sigarda's controller casts Cataclysm.",
+    "claims": [
+     "that player keeps one of each kind and sacrifices the rest: Sigarda doesn't stop it"
+    ],
+    "rules": [
+     "109.5?",
+     "701.21a"
+    ],
+    "remark": "control: an opponent's doesn't make them sacrifice (ruling)"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-28",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_7.rs::brainstealer_dragon_wants_an_opponents_permanent_on_your_side",
+   "rows": [
+    332
+   ],
+   "cards": [
+    "Brainstealer Dragon"
+   ],
+   "expected": {
+    "situation": "Brainstealer Dragon on the battlefield; permanents of several kinds enter.",
+    "claims": [
+     "a nonland permanent an opponent owns entering under the Dragon's controller: that opponent loses its mana value in life",
+     "no trigger for the controller's own permanents, nor for an opponent's permanent entering on the opponent's side (nor for a land)"
+    ],
+    "rules": [
+     "603.2",
+     "603.6a",
+     "108.3"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-29",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_8.rs::harmonize_with_mana_in_the_pool_may_still_tap_a_creature",
+   "rows": [
+    539
+   ],
+   "cards": [
+    "Channeled Dragonfire"
+   ],
+   "expected": {
+    "situation": "Channeled Dragonfire in the graveyard with mana already in the pool; cast for harmonize.",
+    "claims": [
+     "a creature may still be tapped for the reduction",
+     "only the reduced cost is paid from the pool, the rest of the mana stays"
+    ],
+    "rules": [
+     "702.180a",
+     "601.2b",
+     "601.2f"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-30",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_8.rs::amalia_and_wildgrowth_walker_go_on_until_her_power_is_twenty",
+   "rows": [
+    270
+   ],
+   "cards": [
+    "Amalia Benavides Aguirre; Wildgrowth Walker"
+   ],
+   "expected": {
+    "situation": "Amalia with Wildgrowth Walker: the loop runs while Amalia's power is below 20.",
+    "claims": [
+     "the game isn't a draw: the loop ends when her power is exactly 20 and all other creatures are destroyed"
+    ],
+    "rules": [
+     "104.4b",
+     "732.x"
+    ],
+    "remark": "the note says 'in certain scenarios'"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-31",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_4.rs::reverent_silence_for_six_life",
+   "rows": [
+    546
+   ],
+   "cards": [
+    "Reverent Silence"
+   ],
+   "expected": {
+    "situation": "Reverent Silence with a Forest under its controller's control.",
+    "claims": [
+     "it can be cast without mana, each other player gains 6 life",
+     "it destroys all enchantments",
+     "without a Forest that cost isn't available"
+    ],
+    "rules": [
+     "118.9",
+     "118.9a"
+    ]
+   },
+   "verdict": "error",
+   "kinds": [
+    "assertion can't fail"
+   ],
+   "finding": "with no Forest the cast fails only for want of mana: it would fail too if the alternative cost needed no Forest",
+   "correction": "a Plains as the control; with the Forest there is exactly one way to cast it"
+  },
+  {
+   "id": "mtgo-32",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_3.rs::a_creature_valkyries_call_returns_enters_as_an_angel",
+   "rows": [
+    400
+   ],
+   "cards": [
+    "Valkyrie's Call; Giada, Font of Hope"
+   ],
+   "expected": {
+    "situation": "Valkyrie's Call returns a creature while Giada, Font of Hope is on the battlefield.",
+    "claims": [
+     "the creature is an Angel as it enters: it gets Giada's additional counter(s), one for each Angel already controlled, besides the Call's own"
+    ],
+    "rules": [
+     "614.12",
+     "611.2e"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-33",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_1.rs::seasoned_dungeoneer_targets_only_attacking_creatures_of_its_types",
+   "rows": [
+    133
+   ],
+   "cards": [
+    "Seasoned Dungeoneer"
+   ],
+   "expected": {
+    "situation": "Seasoned Dungeoneer's controller attacks with creatures of several types, others stay home.",
+    "claims": [
+     "only attacking Clerics, Rogues, Warriors and Wizards are legal targets",
+     "not an attacker of another type, not one of those types that isn't attacking"
+    ],
+    "rules": [
+     "115.1c?",
+     "603.3d",
+     "508.1k?"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-34",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_7.rs::gontis_machinations_sees_life_paid_for_a_shock_land",
+   "rows": [
+    288
+   ],
+   "cards": [
+    "Gonti's Machinations"
+   ],
+   "expected": {
+    "situation": "A player with Gonti's Machinations pays 2 life for a shock land as it enters.",
+    "claims": [
+     "it triggers: one energy counter"
+    ],
+    "rules": [
+     "119.4",
+     "603.2",
+     "614.12a"
+    ],
+    "remark": "'for the first time each turn'"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-35",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_2.rs::merry_has_first_strike_only_while_equipped",
+   "rows": [
+    225
+   ],
+   "cards": [
+    "Merry, Esquire of Rohan"
+   ],
+   "expected": {
+    "situation": "Merry with an Equipment attached, which then stops being attached.",
+    "claims": [
+     "first strike while equipped",
+     "no first strike once it isn't"
+    ],
+    "rules": [
+     "611.3a",
+     "301.5"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-36",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_1.rs::living_end_doesnt_return_a_battle_with_a_creature_on_its_back",
+   "rows": [
+    197
+   ],
+   "cards": [
+    "Living End"
+   ],
+   "expected": {
+    "situation": "Living End with a battle card whose back face is a creature in a graveyard.",
+    "claims": [
+     "the battle card isn't returned (nor exiled): it stays in the graveyard",
+     "a creature card is returned (control)"
+    ],
+    "rules": [
+     "712.6a"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-37",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_4.rs::an_emperor_of_bones_returns_only_what_it_exiled_itself",
+   "rows": [
+    591
+   ],
+   "cards": [
+    "Emperor of Bones; Agatha's Soul Cauldron"
+   ],
+   "expected": {
+    "situation": "Emperor of Bones and Agatha's Soul Cauldron: a creature card was exiled by the Cauldron; +1/+1 counters are put on the Emperor.",
+    "claims": [
+     "the card the Cauldron exiled isn't put onto the battlefield",
+     "one that the Emperor exiled is (control)"
+    ],
+    "rules": [
+     "607.2a"
+    ]
+   },
+   "verdict": "weak",
+   "kinds": [
+    "claim unasserted"
+   ],
+   "finding": "only the negative side",
+   "correction": "the Emperor also exiles a card of its own, which comes back"
+  },
+  {
+   "id": "mtgo-38",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_4.rs::the_scarlet_witch_reduces_an_x_spell_big_enough",
+   "rows": [
+    563
+   ],
+   "cards": [
+    "The Scarlet Witch"
+   ],
+   "expected": {
+    "situation": "The Scarlet Witch on the battlefield, an X spell with mana value 4 or more counting X.",
+    "claims": [
+     "it costs {X} less, X the Witch's power",
+     "with X so small that the mana value is under 4 it isn't reduced"
+    ],
+    "rules": [
+     "202.3e",
+     "601.2f",
+     "107.3a?"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-39",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_4.rs::no_as_enters_ability_works_under_dress_down",
+   "rows": [
+    467,
+    534
+   ],
+   "cards": [
+    "Dress Down; Phyrexian Metamorph; Arcbound Ravager",
+    "Dress Down; impending"
+   ],
+   "expected": {
+    "situation": "(a) Dress Down on the battlefield as a creature spell cast for its impending cost resolves. (b) Dress Down cast in response to Phyrexian Metamorph / Arcbound Ravager.",
+    "claims": [
+     "(a) it enters without time counters and is a creature",
+     "(b) Metamorph doesn't enter as a copy and dies as a 0/0; Ravager gets no counter and dies"
+    ],
+    "rules": [
+     "614.12",
+     "702.176a",
+     "704.5f"
+    ],
+    "remark": "two notes"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-40",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_8.rs::deadly_precision_cast_through_hama_keeps_its_additional_cost",
+   "rows": [
+    500
+   ],
+   "cards": [
+    "Deadly Precision; Hama, the Bloodbender"
+   ],
+   "expected": {
+    "situation": "Hama exiled Deadly Precision; it is cast for waterbend {1} with its additional cost.",
+    "claims": [
+     "it can be cast, both costs are paid and it resolves: the creature is destroyed"
+    ],
+    "rules": [
+     "118.9d",
+     "601.2f",
+     "608.2"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-41",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_2.rs::a_stolen_homicide_investigator_investigates_for_its_new_controller",
+   "rows": [
+    286
+   ],
+   "cards": [
+    "Homicide Investigator"
+   ],
+   "expected": {
+    "situation": "A player takes control of an opponent's Homicide Investigator; one of that player's other nontoken creatures dies.",
+    "claims": [
+     "its new controller investigates",
+     "(control) not when a creature of the old controller dies"
+    ],
+    "rules": [
+     "109.5",
+     "603.2",
+     "701.16a"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-42",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_4.rs::settle_the_wreckages_lands_enter_tapped",
+   "rows": [
+    600
+   ],
+   "cards": [
+    "Settle the Wreckage"
+   ],
+   "expected": {
+    "situation": "Settle the Wreckage exiles attackers; their controller searches for as many basic lands.",
+    "claims": [
+     "the lands enter tapped"
+    ],
+    "rules": [
+     "614.1?",
+     "110.5b?"
+    ]
+   },
+   "verdict": "error",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "614.1d is about continuous effects; a spell that puts lands onto the battlefield tapped is 110.5b",
+   "correction": "cites 110.5b"
+  },
+  {
+   "id": "mtgo-43",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_4.rs::vivid_counts_only_your_colors",
+   "rows": [
+    547
+   ],
+   "cards": [
+    "Wildvine Pummeler"
+   ],
+   "expected": {
+    "situation": "Wildvine Pummeler with colored permanents of an opponent.",
+    "claims": [
+     "only colors among its controller's permanents count"
+    ],
+    "rules": [
+     "601.2f",
+     "109.5"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-44",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_2.rs::narset_lets_only_noncreature_spells_be_cast",
+   "rows": [
+    305,
+    307
+   ],
+   "cards": [
+    "Narset, Enlightened Master"
+   ],
+   "expected": {
+    "situation": "Narset attacks and exiles four cards, among them a creature card, a land card and noncreature spell cards.",
+    "claims": [
+     "a noncreature, nonland card can be cast without paying its mana cost",
+     "a creature card can't be cast",
+     "a land card can't be played"
+    ],
+    "rules": [
+     "305.1",
+     "118.9"
+    ],
+    "remark": "two notes"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-45",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_4.rs::a_soul_cauldron_gives_dryad_arbors_mana_ability",
+   "rows": [
+    507
+   ],
+   "cards": [
+    "Agatha's Soul Cauldron; Dryad Arbor"
+   ],
+   "expected": {
+    "situation": "Dryad Arbor is exiled with Agatha's Soul Cauldron, a creature with a +1/+1 counter.",
+    "claims": [
+     "that creature can tap for {G}"
+    ],
+    "rules": [
+     "305.6?",
+     "113.x",
+     "604.x"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-46",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_2.rs::a_spliced_spell_is_reduced_then_raised_to_trinispheres_minimum",
+   "rows": [
+    341
+   ],
+   "cards": [
+    "Ruby Medallion; Trinisphere"
+   ],
+   "expected": {
+    "situation": "Ruby Medallion and Trinisphere on the battlefield; a red Arcane spell with a card spliced onto it.",
+    "claims": [
+     "total cost: mana cost plus splice cost, minus {1}, then raised to three mana if less"
+    ],
+    "rules": [
+     "702.47a",
+     "601.2f",
+     "118.7"
+    ]
+   },
+   "verdict": "error",
+   "kinds": [
+    "assertion can't fail"
+   ],
+   "finding": "the total is three mana with or without the Medallion: its reduction is not visible",
+   "correction": "also spliced twice, so that the reduction shows in the total"
+  },
+  {
+   "id": "mtgo-47",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_2.rs::each_of_two_leechcrafts_wants_a_counter",
+   "rows": [
+    220
+   ],
+   "cards": [
+    "Bewitching Leechcraft"
+   ],
+   "expected": {
+    "situation": "Several Bewitching Leechcrafts on an opponent's creatures (one each; or several on one creature) in that player's untap step.",
+    "claims": [
+     "each creature stays tapped unless a +1/+1 counter is removed from it",
+     "(the row) with two on one creature one counter isn't enough: the second effect replaces the untapping again"
+    ],
+    "rules": [
+     "614.1a",
+     "614.5",
+     "616.1f",
+     "502.3"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-48",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_7.rs::a_double_faced_permanent_the_myriad_pools_made_a_copy_returns_transformed",
+   "rows": [
+    365
+   ],
+   "cards": [
+    "The Myriad Pools"
+   ],
+   "expected": {
+    "situation": "A permanent spell of a transforming double-faced card cast with mana of The Myriad Pools; the target becomes a copy of it and has to be exiled and returned transformed.",
+    "claims": [
+     "the permanent that became the copy comes back transformed rather than staying in exile"
+    ],
+    "rules": [
+     "712.x",
+     "707.x"
+    ],
+    "remark": "by the rulings that is so only for a permanent that is itself double-faced"
+   },
+   "verdict": "error",
+   "kinds": [
+    "situation not the note's"
+   ],
+   "finding": "the note is about a copy that exiles itself and stays there; the test returns one from the graveyard",
+   "correction": "the test stays as a companion; tests/rulings/other_engines_spot_check.rs::a_permanent_the_myriad_pools_made_a_copy_exiles_itself_and_returns_only_if_double_faced plays the situation"
+  },
+  {
+   "id": "mtgo-49",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_1.rs::megatron_converts_in_each_of_your_turns",
+   "rows": [
+    178
+   ],
+   "cards": [
+    "Megatron, Tyrant"
+   ],
+   "expected": {
+    "situation": "Megatron converts, and later converts again.",
+    "claims": [
+     "he can convert more than once: front to back and back to front (and again) by his own abilities"
+    ],
+    "rules": [
+     "701.28a",
+     "712.x"
+    ]
+   },
+   "verdict": "weak",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "505.1a (which main phases are postcombat) not exercised",
+   "correction": "cites 603.2b instead"
+  },
+  {
+   "id": "mtgo-50",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_4.rs::a_split_card_has_the_name_of_either_half",
+   "rows": [
+    519
+   ],
+   "cards": [
+    "Cursed Scroll"
+   ],
+   "expected": {
+    "situation": "Cursed Scroll: a split card is revealed after naming one of its halves.",
+    "claims": [
+     "the damage is dealt (for either half's name)"
+    ],
+    "rules": [
+     "709.4a",
+     "201.x"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-51",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_7.rs::the_mimeoplasm_lives_as_a_copy_with_toughness_0",
+   "rows": [
+    166
+   ],
+   "cards": [
+    "The Mimeoplasm"
+   ],
+   "expected": {
+    "situation": "The Mimeoplasm enters as a copy of a creature card with base toughness 0, with counters equal to the other card's power.",
+    "claims": [
+     "it stays on the battlefield with the counters' size"
+    ],
+    "rules": [
+     "614.12",
+     "704.3",
+     "704.5f"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-52",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_5.rs::minds_aglow_goes_on_when_a_player_concedes_with_it_on_the_stack",
+   "rows": [
+    234
+   ],
+   "cards": [
+    "Minds Aglow"
+   ],
+   "expected": {
+    "situation": "A player concedes around the resolution of Minds Aglow in a multiplayer game.",
+    "claims": [
+     "the spell resolves for the others: they may pay and draw that many cards"
+    ],
+    "rules": [
+     "800.4a",
+     "104.3a",
+     "101.4?"
+    ],
+    "remark": "register: concede-with-priority"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-53",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_3.rs::vorinclex_doubles_no_counters_on_cards_in_exile",
+   "rows": [
+    453
+   ],
+   "cards": [
+    "Vorinclex, Monstrous Raider"
+   ],
+   "expected": {
+    "situation": "Vorinclex's controller (or an opponent) puts counters on a card in exile.",
+    "claims": [
+     "the number isn't doubled (nor halved)"
+    ],
+    "rules": [
+     "614.1a",
+     "110.1?",
+     "122.x"
+    ]
+   },
+   "verdict": "weak",
+   "kinds": [
+    "claim unasserted"
+   ],
+   "finding": "only the half about you; not the one about opponents",
+   "correction": "also the opponents' half, and a permanent as the control"
+  },
+  {
+   "id": "mtgo-54",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_4.rs::playing_a_modal_cards_land_face_sacrifices_a_city_of_traitors",
+   "rows": [
+    490
+   ],
+   "cards": [
+    "City of Traitors"
+   ],
+   "expected": {
+    "situation": "City of Traitors on the battlefield; the land face of a modal double-faced card is played.",
+    "claims": [
+     "City of Traitors' ability triggers and it is sacrificed"
+    ],
+    "rules": [
+     "305.1",
+     "712.9"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-55",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_8.rs::a_sorcery_with_plot_that_forgers_foundry_exiles_isnt_plotted",
+   "rows": [
+    349
+   ],
+   "cards": [
+    "Forger's Foundry"
+   ],
+   "expected": {
+    "situation": "A sorcery with plot is cast with mana from Forger's Foundry.",
+    "claims": [
+     "it may be exiled instead of going to the graveyard as it resolves; the game goes on",
+     "(from the card) it can be cast later by the Foundry's second ability"
+    ],
+    "rules": [
+     "603.7a",
+     "702.170a"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-56",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_3.rs::an_opponents_soldier_doesnt_untap_your_beachhead",
+   "rows": [
+    393
+   ],
+   "cards": [
+    "Fortified Beachhead"
+   ],
+   "expected": {
+    "situation": "Fortified Beachhead enters while only an opponent controls a Soldier, no card revealed.",
+    "claims": [
+     "it enters tapped",
+     "control: with a Soldier of one's own it enters untapped"
+    ],
+    "rules": [
+     "614.1c",
+     "614.12"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-57",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_1.rs::igneous_elemental_targets_only_creatures",
+   "rows": [
+    151
+   ],
+   "cards": [
+    "Igneous Elemental"
+   ],
+   "expected": {
+    "situation": "Igneous Elemental enters.",
+    "claims": [
+     "only creatures are legal targets (no player, planeswalker)"
+    ],
+    "rules": [
+     "115.1c/d",
+     "603.3d"
+    ]
+   },
+   "verdict": "error",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "115.4 is about \"any target\"; the card says target creature",
+   "correction": "cites 115.1d and 109.2"
+  },
+  {
+   "id": "mtgo-58",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_6.rs::butcher_orgg_attacks_a_player_without_creatures",
+   "rows": [
+    565
+   ],
+   "cards": [
+    "Butcher Orgg"
+   ],
+   "expected": {
+    "situation": "Butcher Orgg attacks a player who controls no creatures.",
+    "claims": [
+     "all 6 damage goes to the player; the game goes on"
+    ],
+    "rules": [
+     "510.1c"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-59",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_2.rs::a_card_not_found_has_no_mana_value_to_compare",
+   "rows": [],
+   "cards": [],
+   "expected": {
+    "situation": "(no row names this test)",
+    "claims": [
+     "find out what it stands for; if it stands for a note, the row is missing"
+    ],
+    "rules": []
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "mtgo-60",
+   "stratum": "part 2",
+   "test": "tests/rulings/other_engines_mtgo_3.rs::oskar_and_eris_cost_less_for_each_mana_value_in_the_graveyard",
+   "rows": [
+    368
+   ],
+   "cards": [
+    "Eris, Roar of the Storm; Oskar, Rubbish Reclaimer"
+   ],
+   "expected": {
+    "situation": "Eris with instants and sorceries of different and equal mana values in the graveyard; Oskar with cards of different and equal mana values.",
+    "claims": [
+     "Eris costs {2} less for each different mana value among instant and sorcery cards only",
+     "Oskar costs {1} less for each different mana value among all cards (lands count as 0)"
+    ],
+    "rules": [
+     "601.2f",
+     "202.3"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "xmage-01",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_2.rs::casting_from_the_top_of_the_library_isnt_playing_a_land",
+   "rows": [
+    39
+   ],
+   "cards": [
+    "Madame Web, Clairvoyant; Lila, Hospitality Hostess"
+   ],
+   "expected": {
+    "situation": "Madame Web on the battlefield, her controller's main phase, empty stack, land play left; a land card on top of the library.",
+    "claims": [
+     "the land on top can't be played",
+     "control: a noncreature spell card on top (or a Spider) can be cast, so the permission works"
+    ],
+    "rules": [
+     "305.1",
+     "116.2a",
+     "601.1a/601.2 (cast)"
+    ],
+    "remark": "'cast' never covers playing a land; Lila isn't in the pool"
+   },
+   "verdict": "weak",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "601.1a is about effects that say \"play\"; none does here",
+   "correction": "cites 601.3 instead"
+  },
+  {
+   "id": "xmage-02",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_2.rs::myriad_creates_its_delayed_ability_only_with_a_token",
+   "rows": [
+    78
+   ],
+   "cards": [
+    "Broodbirth Viper"
+   ],
+   "expected": {
+    "situation": "Broodbirth Viper attacks in a two-player game; myriad makes no token.",
+    "claims": [
+     "no token",
+     "at end of combat no triggered ability of the Viper goes on the stack",
+     "control: with a second opponent a token is made and exiled at end of combat"
+    ],
+    "rules": [
+     "702.116a"
+    ],
+    "remark": "conditional: 'If one or more tokens are created this way'"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "xmage-03",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_1.rs::living_brain_triggers_on_your_turn_only",
+   "rows": [
+    41
+   ],
+   "cards": [
+    "Living Brain, Mechanical Marvel"
+   ],
+   "expected": {
+    "situation": "Living Brain, with a non-Equipment artifact, at the beginning of combat on its controller's turn and on the opponent's.",
+    "claims": [
+     "it triggers on its controller's turn",
+     "it doesn't trigger on the opponent's turn"
+    ],
+    "rules": [
+     "603.2b"
+    ],
+    "remark": "gorge names only the PR; the row says 'triggered on every turn'"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "xmage-04",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_2.rs::every_player_tied_for_the_most_creatures_investigates_even_with_none",
+   "rows": [
+    28
+   ],
+   "cards": [
+    "No Witnesses"
+   ],
+   "expected": {
+    "situation": "No Witnesses resolves with no creature on the battlefield.",
+    "claims": [
+     "each player investigates (one Clue each), by the provisional reading"
+    ],
+    "rules": [
+     "608.2c",
+     "701.16a (investigate)"
+    ],
+    "remark": "register: controls-the-most-with-none"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "xmage-05",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_2.rs::that_creature_is_the_spider_that_was_dealt_damage",
+   "rows": [
+    48
+   ],
+   "cards": [
+    "Spider-Slayer, Hatred Honed"
+   ],
+   "expected": {
+    "situation": "Spider-Slayer deals damage to a Spider that would survive the damage.",
+    "claims": [
+     "the Spider dealt damage is destroyed",
+     "Spider-Slayer isn't",
+     "a creature that isn't a Spider isn't destroyed (control)"
+    ],
+    "rules": [
+     "603.2",
+     "608.2c"
+    ],
+    "remark": "no behaviour in the source"
+   },
+   "verdict": "error",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "608.2h: the effect needs no information from an object; \"that creature\" is 608.2c",
+   "correction": "cites 608.2c instead"
+  },
+  {
+   "id": "xmage-06",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_2.rs::an_enters_ability_with_up_to_x_targets_resolves_with_x_0",
+   "rows": [
+    37
+   ],
+   "cards": [
+    "Extraordinary Journey"
+   ],
+   "expected": {
+    "situation": "Extraordinary Journey cast with X = 0, creatures on the battlefield.",
+    "claims": [
+     "its enters ability goes on the stack with no targets and resolves doing nothing",
+     "no creature is exiled and the game goes on"
+    ],
+    "rules": [
+     "107.3m",
+     "115.6",
+     "601.2c/603.3d"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "xmage-07",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_1.rs::a_room_has_only_its_unlocked_halfs_color",
+   "rows": [
+    44,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115
+   ],
+   "cards": [
+    "Restricted Office",
+    "Roaring Furnace",
+    "Roaring Furnace; Smoky Lounge; Restricted Office",
+    "Smoky Lounge"
+   ],
+   "expected": {
+    "situation": "Roaring Furnace, Smoky Lounge, Restricted Office: a Room with one door unlocked.",
+    "claims": [
+     "each Room's color is only that of its unlocked half's mana cost (red, red, white)",
+     "with the other door unlocked it's both colors"
+    ],
+    "rules": [
+     "709.5",
+     "709.5c",
+     "202.2",
+     "105.2"
+    ],
+    "remark": "the locked half has no mana cost, so no color"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "xmage-08",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_2.rs::one_instruction_about_several_tokens_is_one_delayed_ability",
+   "rows": [
+    30
+   ],
+   "cards": [
+    "Chandra, Acolyte of Flame; Firecat Blitz"
+   ],
+   "expected": {
+    "situation": "Chandra, Acolyte of Flame's second 0 makes two Elementals; the next end step begins. Firecat Blitz with X of 2 or more.",
+    "claims": [
+     "one delayed triggered ability for both tokens (Chandra)",
+     "both tokens are sacrificed",
+     "one delayed ability for Firecat Blitz's tokens, which are exiled"
+    ],
+    "rules": [
+     "603.7a",
+     "603.2b"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "xmage-09",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_1.rs::a_once_each_turn_death_trigger_doesnt_trigger_again_as_its_source_dies",
+   "rows": [
+    3,
+    20
+   ],
+   "cards": [
+    "Grand Nagus Zek"
+   ],
+   "expected": {
+    "situation": "Grand Nagus Zek has already triggered this turn; then Zek and another creature die at the same time.",
+    "claims": [
+     "no second Treasure in that turn",
+     "control: when the ability hasn't triggered yet that turn, Zek dying with another creature does trigger it"
+    ],
+    "rules": [
+     "603.10a",
+     "603.2c"
+    ],
+    "remark": "'triggers only once each turn'"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "xmage-10",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_1.rs::only_the_face_that_is_up_reduces_the_cost",
+   "rows": [
+    58,
+    118,
+    119
+   ],
+   "cards": [
+    "Serah Farron"
+   ],
+   "expected": {
+    "situation": "Serah Farron with either face up; its controller casts their first legendary creature spell of the turn.",
+    "claims": [
+     "costs {2} less, not {4}, with the front face up",
+     "the same with Crystallized Serah up",
+     "(from the card) the second legendary creature spell isn't reduced"
+    ],
+    "rules": [
+     "712.6c",
+     "712.6d",
+     "601.2f"
+    ],
+    "remark": "gorge cites 712.8d/e of an older CR"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "xmage-11",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_1.rs::a_back_faces_loyalty_ability_outlives_the_planeswalker_as_that_face",
+   "rows": [
+    104,
+    105
+   ],
+   "cards": [
+    "Oko, Lorwyn Liege"
+   ],
+   "expected": {
+    "situation": "Oko, Shadowmoor Scion (back face up) with exactly as much loyalty as the ability costs (-3, and -6) uses it and dies; the ability is on the stack.",
+    "claims": [
+     "the ability's source is known by its last existence on the battlefield: Oko, Shadowmoor Scion, not the front face",
+     "the ability still resolves"
+    ],
+    "rules": [
+     "113.7a",
+     "704.5i",
+     "712.6a",
+     "712.6d",
+     "608.2h"
+    ],
+    "remark": "two rows: -3 and -6"
+   },
+   "verdict": "weak",
+   "kinds": [
+    "citation not exercised",
+    "claim unasserted"
+   ],
+   "finding": "608.2h not needed by the effect; row 105 (the -6) not played",
+   "correction": "also plays the -6, which found an engine bug; 608.2h no longer cited"
+  },
+  {
+   "id": "xmage-12",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_1.rs::a_spells_own_cast_trigger_doesnt_count_the_spell_as_another",
+   "rows": [
+    59,
+    116
+   ],
+   "cards": [
+    "Sage of the Skies"
+   ],
+   "expected": {
+    "situation": "Sage of the Skies cast as the first spell of the turn, and as the second.",
+    "claims": [
+     "as the first spell: no trigger, no copy",
+     "as the second: a copy, which becomes a token"
+    ],
+    "rules": [
+     "603.4",
+     "707.10f"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "xmage-13",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_1.rs::sanar_leaves_a_revealed_card_of_a_color_you_dont_have",
+   "rows": [
+    57,
+    117
+   ],
+   "cards": [
+    "Sanar, Innovative First-Year"
+   ],
+   "expected": {
+    "situation": "Sanar's ability reveals nonland cards of which some have none of the colors among its controller's permanents.",
+    "claims": [
+     "a card that isn't of the color can't be exiled for that color",
+     "a card of the color can, and may be cast this turn"
+    ],
+    "rules": [
+     "608.2c",
+     "105.2"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "xmage-14",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_2.rs::a_spell_isnt_a_target_for_itself",
+   "rows": [
+    27
+   ],
+   "cards": [
+    "Katara's Reversal"
+   ],
+   "expected": {
+    "situation": "Katara's Reversal cast with nothing else on the stack.",
+    "claims": [
+     "it can't target itself: it's not among the choices and it can be cast without a spell target",
+     "it isn't countered"
+    ],
+    "rules": [
+     "115.5",
+     "115.6"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "xmage-15",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_2.rs::a_countered_spell_is_in_the_graveyard_before_the_cards_milled_after_it",
+   "rows": [
+    38
+   ],
+   "cards": [
+    "Thought Collapse; Didn't Say Please"
+   ],
+   "expected": {
+    "situation": "Thought Collapse / Didn't Say Please counters a spell.",
+    "claims": [
+     "the countered spell is put into the graveyard first, the three milled cards on top of it",
+     "for both cards"
+    ],
+    "rules": [
+     "608.2c",
+     "701.6a",
+     "701.17a",
+     "404.3?"
+    ],
+    "remark": "the order of the graveyard shows it"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "xmage-16",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_1.rs::lifecraft_engine_gives_its_type_to_a_vehicle_crewed_later",
+   "rows": [
+    51,
+    72
+   ],
+   "cards": [
+    "Lifecraft Engine",
+    "March of the World Ooze; Lifecraft Engine"
+   ],
+   "expected": {
+    "situation": "Lifecraft Engine on the battlefield with a type chosen; another Vehicle is crewed afterwards. March of the World Ooze and a Vehicle animated afterwards.",
+    "claims": [
+     "the Vehicle crewed later is of the chosen type in addition to its other types",
+     "it gets +1/+1 (it's of the chosen type and other than the Engine)",
+     "row 72: with March of the World Ooze the Vehicle animated later is an Ooze"
+    ],
+    "rules": [
+     "613.8a",
+     "205.1b"
+    ],
+    "remark": "XMage and Forge rows"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "xmage-17",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_1.rs::valiant_counts_only_its_controllers_targeting",
+   "rows": [
+    19
+   ],
+   "cards": [
+    "Nettle Guard"
+   ],
+   "expected": {
+    "situation": "Nettle Guard targeted by an opponent's spell first, then by its controller's in the same turn.",
+    "claims": [
+     "the opponent's targeting doesn't trigger valiant",
+     "the controller's first one does, although it is the second targeting",
+     "a second one of the controller's doesn't"
+    ],
+    "rules": [
+     "603.2c",
+     "115.1"
+    ],
+    "remark": "valiant is an ability word"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "xmage-18",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_2.rs::an_attack_trigger_that_makes_no_token_still_creates_its_delayed_ability",
+   "rows": [
+    6,
+    9,
+    10,
+    11,
+    79
+   ],
+   "cards": [
+    "Avenger of the Fallen; Firecat Blitz",
+    "Foggy Swamp Visions; Devastating Onslaught; Shredder, Shadow Master",
+    "Mardu Siegebreaker",
+    "Nacatl War-Pride",
+    "Phantom Steed"
+   ],
+   "expected": {
+    "situation": "Mardu Siegebreaker with nothing exiled, Nacatl War-Pride against no creatures, Phantom Steed with nothing exiled, Foggy Swamp Visions and Devastating Onslaught with X = 0, Shredder with no other opponent, mobilize X = 0, Firecat Blitz X = 0.",
+    "claims": [
+     "the delayed ability is created and goes on the stack at its time though there is no token",
+     "it does nothing",
+     "with several opponents Siegebreaker and Shredder create one delayed ability for all the tokens"
+    ],
+    "rules": [
+     "603.7a",
+     "702.181a",
+     "603.7c"
+    ],
+    "remark": "register: delayed-ability-created-with-nothing-to-do; the rows may be shared by two tests"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "xmage-19",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_2.rs::every_player_tied_for_the_most_lands_sacrifices",
+   "rows": [],
+   "cards": [],
+   "expected": {
+    "situation": "no row names it",
+    "claims": [],
+    "rules": []
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "xmage-20",
+   "stratum": "part 1, XMage",
+   "test": "tests/rulings/other_engines_xmage_1.rs::a_granted_combat_damage_to_a_player_trigger_ignores_damage_to_a_blocker",
+   "rows": [
+    18
+   ],
+   "cards": [
+    "Biorganic Carapace"
+   ],
+   "expected": {
+    "situation": "A creature equipped with Biorganic Carapace is blocked and deals combat damage to the blocker.",
+    "claims": [
+     "no trigger, no card drawn for damage to a creature",
+     "control: combat damage to a player triggers it and draws for each modified creature"
+    ],
+    "rules": [
+     "510.3a?",
+     "603.2"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "forge-01",
+   "stratum": "part 1, Forge (supplement)",
+   "test": "tests/rulings/other_engines_forge.rs::zimones_token_is_green_and_blue",
+   "rows": [
+    66
+   ],
+   "cards": [
+    "Zimone, All-Questioning"
+   ],
+   "expected": {
+    "situation": "Zimone's ability creates Primo, the Indivisible.",
+    "claims": [
+     "the token is green and blue (both)",
+     "legendary 0/0 Fractal with that many +1/+1 counters"
+    ],
+    "rules": [
+     "105.2",
+     "111.3",
+     "111.4?"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "forge-02",
+   "stratum": "part 1, Forge (supplement)",
+   "test": "tests/rulings/other_engines_forge.rs::a_solved_case_triggers_once_each_combat_and_isnt_solved_again",
+   "rows": [
+    92
+   ],
+   "cards": [
+    "Spider-UK; Pests of Honor; Case of the Shattered Pact; Blood Hustler"
+   ],
+   "expected": {
+    "situation": "Spider-UK, Pests of Honor, Case of the Shattered Pact, Blood Hustler: how many triggered abilities go on the stack.",
+    "claims": [
+     "for the card(s) the test plays: exactly the number of triggered abilities the text gives, neither more nor fewer (Blood Hustler: activating its own ability that targets an opponent leaves the ability and one crime trigger)"
+    ],
+    "rules": [
+     "603.2",
+     "603.2b",
+     "603.2c",
+     "700.13",
+     "603.4"
+    ],
+    "remark": "rows shared with other tests"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "forge-03",
+   "stratum": "part 1, Forge (supplement)",
+   "test": "tests/rulings/other_engines_forge.rs::moving_a_card_within_the_library_doesnt_shuffle_it",
+   "rows": [
+    63
+   ],
+   "cards": [
+    "Bucolic Ranch; Cabaretti Ascendancy; Kenessos, Priest of Thassa; Hurkyl, Master Wizard; Loyal Inventor"
+   ],
+   "expected": {
+    "situation": "Cards that put a card on the bottom (or on top) of the library: Bucolic Ranch, Cabaretti Ascendancy, Kenessos, Hurkyl, Loyal Inventor.",
+    "claims": [
+     "for the card(s) the test plays: the library isn't shuffled: the other cards keep their order; the card is where the text puts it (Loyal Inventor: on top after the shuffle)"
+    ],
+    "rules": [
+     "701.24a",
+     "608.2c"
+    ],
+    "remark": "shared row"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "forge-04",
+   "stratum": "part 1, Forge (supplement)",
+   "test": "tests/rulings/other_engines_forge.rs::permanents_dying_in_one_check_are_arranged_by_their_owner",
+   "rows": [
+    80
+   ],
+   "cards": [
+    "Volcanic Salvo"
+   ],
+   "expected": {
+    "situation": "Volcanic Salvo destroys a creature by damage and takes a planeswalker to 0 loyalty: one state-based-action event.",
+    "claims": [
+     "the owner arranges both cards in the graveyard together: the order chosen is the order there"
+    ],
+    "rules": [
+     "704.3",
+     "404.3",
+     "704.5g",
+     "704.5i"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "forge-05",
+   "stratum": "part 1, Forge (supplement)",
+   "test": "tests/rulings/other_engines_forge.rs::hurkyl_puts_the_rest_on_the_bottom_without_shuffling",
+   "rows": [
+    63
+   ],
+   "cards": [
+    "Bucolic Ranch; Cabaretti Ascendancy; Kenessos, Priest of Thassa; Hurkyl, Master Wizard; Loyal Inventor"
+   ],
+   "expected": {
+    "situation": "As forge-03.",
+    "claims": [
+     "as forge-03"
+    ],
+    "rules": [
+     "701.24a",
+     "608.2c"
+    ],
+    "remark": "shared row"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "forge-06",
+   "stratum": "part 1, Forge (supplement)",
+   "test": "tests/rulings/other_engines_forge.rs::only_the_tapped_creature_gets_the_stun_counter",
+   "rows": [
+    87
+   ],
+   "cards": [
+    "Homesickness; Mind Spiral; Sygg's Command"
+   ],
+   "expected": {
+    "situation": "Homesickness, Mind Spiral (gift promised), Sygg's Command: a player is a target and a creature is tapped.",
+    "claims": [
+     "the tapped creature(s) gets a stun counter",
+     "the targeted player gets no counter"
+    ],
+    "rules": [
+     "122.1d",
+     "608.2c"
+    ],
+    "remark": "three cards"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "forge-07",
+   "stratum": "part 1, Forge (supplement)",
+   "test": "tests/rulings/other_engines_forge.rs::a_creature_made_a_citizen_has_no_other_creature_type",
+   "rows": [
+    88
+   ],
+   "cards": [
+    "Honest Work; Witness Protection; Mysterio's Phantasm"
+   ],
+   "expected": {
+    "situation": "A creature with creature types enchanted with Honest Work / Witness Protection (Mysterio's Phantasm: Illusion Villain).",
+    "claims": [
+     "it's a Citizen and has no other creature type",
+     "for both Auras"
+    ],
+    "rules": [
+     "205.1a",
+     "613.1d"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "forge-08",
+   "stratum": "part 1, Forge (supplement)",
+   "test": "tests/rulings/other_engines_forge.rs::a_spacecraft_with_a_cloaking_device",
+   "rows": [
+    86
+   ],
+   "cards": [
+    "Romulan Bird-of-Prey"
+   ],
+   "expected": {
+    "situation": "Romulan Bird-of-Prey while it isn't a creature, and once it is (8 or more charge counters).",
+    "claims": [
+     "an opponent can't target it while it isn't a creature",
+     "it can be targeted once it's a creature (or: the hexproof is gone)",
+     "its controller can target it all along"
+    ],
+    "rules": [
+     "702.11b"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "covered-01",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/keywords/k702_141_encore.rs::encore_creates_a_hasty_token_copy_attacking_each_opponent"
+   ],
+   "rows": [
+    363
+   ],
+   "cards": [
+    "Impulsive Pilferer"
+   ],
+   "expected": {
+    "situation": "Encore with two or more opponents.",
+    "claims": [
+     "a token for each opponent (each attacking its opponent, hasty, sacrificed at the end)"
+    ],
+    "rules": [
+     "702.141a"
+    ],
+    "remark": "the note is about encore in general"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "covered-02",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/rulings/r_p046_trample_over_planeswalkers.rs::a_blocking_creature_planeswalker_needs_the_greater_of_lethal_damage_and_loyalty"
+   ],
+   "rows": [
+    475
+   ],
+   "cards": [
+    "Garruk Wildspeaker; Chandra Nalaar"
+   ],
+   "expected": {
+    "situation": "A planeswalker that is also a creature blocks and is dealt combat damage.",
+    "claims": [
+     "loses that many loyalty counters and is dealt damage as a creature; the game goes on"
+    ],
+    "rules": [
+     "306.8",
+     "120.3c",
+     "510.2"
+    ],
+    "remark": "the planeswalker is the blocker"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "covered-03",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/rulings/gap_activation.rs::oath_of_teferi_allows_two_loyalty_activations_each_turn"
+   ],
+   "rows": [
+    206
+   ],
+   "cards": [
+    "Oath of Teferi"
+   ],
+   "expected": {
+    "situation": "Oath of Teferi with two or more planeswalkers.",
+    "claims": [
+     "each may be activated twice in a turn, not a third time"
+    ],
+    "rules": [
+     "606.3"
+    ]
+   },
+   "verdict": "weak",
+   "kinds": [
+    "claim unasserted"
+   ],
+   "finding": "one planeswalker only, the note says each",
+   "correction": "tests/rulings/other_engines_spot_check.rs::oath_of_teferi_lets_each_planeswalker_be_activated_twice"
+  },
+  {
+   "id": "covered-04",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/cards/reflexive_modal_4.rs::glorfindel_chosen_mode_then_gets_plus_one"
+   ],
+   "rows": [
+    615
+   ],
+   "cards": [
+    "Glorfindel, Dauntless Rescuer"
+   ],
+   "expected": {
+    "situation": "Glorfindel's controller scries.",
+    "claims": [
+     "+1/+1 until end of turn, with a mode"
+    ],
+    "rules": [
+     "701.22",
+     "603.2"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "covered-05",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/rulings/r_p191_interactions.rs::mindleech_mass_ignores_type_timing_but_not_other_restrictions"
+   ],
+   "rows": [
+    437
+   ],
+   "cards": [
+    "Mindleech Mass"
+   ],
+   "expected": {
+    "situation": "Mindleech Mass deals combat damage to a player.",
+    "claims": [
+     "its controller casts a spell from that player's hand without paying"
+    ],
+    "rules": [
+     "603.2",
+     "118.9"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "covered-06",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/rulings/r_p081_blocked_state.rs::outmaneuver_damages_the_player_even_without_the_blockers"
+   ],
+   "rows": [
+    589
+   ],
+   "cards": [
+    "Outmaneuver"
+   ],
+   "expected": {
+    "situation": "Outmaneuver on blocked creatures.",
+    "claims": [
+     "X target blocked creatures assign their damage to the player as though unblocked"
+    ],
+    "rules": [
+     "510.1c",
+     "609.4"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "covered-07",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/rulings/c3_delayed.rs::rescue_from_the_underworld_returns_both_cards_at_your_next_upkeep"
+   ],
+   "rows": [
+    461
+   ],
+   "cards": [
+    "Rescue from the Underworld"
+   ],
+   "expected": {
+    "situation": "Rescue from the Underworld.",
+    "claims": [
+     "the sacrificed creature card and the target return at the next upkeep, the spell is exiled"
+    ],
+    "rules": [
+     "603.7",
+     "608.2c"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "covered-08",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/cards/characteristics_grammar_2.rs::sarkhan_becomes_a_flying_dragon_when_a_dragon_enters",
+    "tests/rulings/r_p063_flying.rs::emergent_haunting_stays_a_creature_indefinitely",
+    "tests/rulings/r_p207_enchant_overwrite.rs::a_creature_that_becomes_a_treasure_or_food_sheds_equipment_and_creature_auras"
+   ],
+   "rows": [
+    40
+   ],
+   "cards": [
+    "Sarkhan, Dragon Ascendant; Emergent Haunting; Sugar Coat"
+   ],
+   "expected": {
+    "situation": "Three cards of one merged pull request: Sarkhan, Dragon Ascendant; Emergent Haunting; Sugar Coat.",
+    "claims": [
+     "read the source entry for what was wrong; each named card's behaviour asserted"
+    ],
+    "rules": [
+     "205.1a/b",
+     "613"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "covered-09",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/cards/permanent_status_enter_attached.rs::unfinished_business_an_aura_that_cant_enchant_the_creature_stays"
+   ],
+   "rows": [
+    242
+   ],
+   "cards": [
+    "Unfinished Business"
+   ],
+   "expected": {
+    "situation": "Unfinished Business with an Aura that can't enchant the creature returned.",
+    "claims": [
+     "the Aura stays in the graveyard"
+    ],
+    "rules": [
+     "303.4i/303.4g?"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "covered-10",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/cards/structure_static_7.rs::frodo_prevents_damage_to_itself_during_your_turn"
+   ],
+   "rows": [
+    486
+   ],
+   "cards": [
+    "Frodo, Determined Hero"
+   ],
+   "expected": {
+    "situation": "Damage to Frodo in his controller's turn and in another's.",
+    "claims": [
+     "prevented only during the controller's turn"
+    ],
+    "rules": [
+     "615.1"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "covered-11",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/rulings/and_the_rest_moves_together.rs::a_dragon_breath_revealed_with_oath_of_druids_is_in_the_graveyard_as_the_creature_enters"
+   ],
+   "rows": [
+    392
+   ],
+   "cards": [
+    "Dragon Breath; Oath of Druids"
+   ],
+   "expected": {
+    "situation": "Oath of Druids mills Dragon Breath and puts a creature with mana value 6 or more onto the battlefield.",
+    "claims": [
+     "Dragon Breath triggers from the graveyard and returns attached to it"
+    ],
+    "rules": [
+     "603.6a",
+     "113.6k?"
+    ],
+    "remark": "both cards named"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "covered-12",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/cr/r725_monarch.rs::if_the_monarch_leaves_the_game_the_active_player_becomes_the_monarch",
+    "tests/cr/r726_initiative.rs::if_the_player_with_the_initiative_leaves_the_active_player_takes_it"
+   ],
+   "rows": [
+    342
+   ],
+   "cards": [
+    "Undercity"
+   ],
+   "expected": {
+    "situation": "The monarch / the player with the initiative leaves the game.",
+    "claims": [
+     "the active player becomes the monarch / takes the initiative"
+    ],
+    "rules": [
+     "726.4",
+     "727.4?"
+    ],
+    "remark": "both designations"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "covered-13",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/rulings/r_p136_permanents.rs::blood_on_the_snow_returns_a_card_chosen_on_resolution"
+   ],
+   "rows": [
+    296
+   ],
+   "cards": [
+    "Blood on the Snow"
+   ],
+   "expected": {
+    "situation": "Blood on the Snow cast with snow mana.",
+    "claims": [
+     "returns a creature or planeswalker card with mana value up to the snow mana spent"
+    ],
+    "rules": [
+     "106.x",
+     "107.4h"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "covered-14",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/rulings/r_p163_graveyard.rs::target_player_shuffles_target_cards_does_nothing_if_the_player_is_illegal"
+   ],
+   "rows": [
+    424
+   ],
+   "cards": [
+    "Gaea's Blessing"
+   ],
+   "expected": {
+    "situation": "A spell with a target player and target cards in that player's graveyard, whose player target is changed (or a copy with a new one).",
+    "claims": [
+     "the cards of the old player's graveyard are illegal targets and stay"
+    ],
+    "rules": [
+     "608.2b",
+     "115.7"
+    ]
+   },
+   "verdict": "error",
+   "kinds": [
+    "situation not the note's"
+   ],
+   "finding": "the note changes the player target so that the cards are illegal; the named test makes the player illegal",
+   "correction": "tests/rulings/other_engines_spot_check.rs::new_targets_for_gaeas_blessing_are_another_player_and_cards_of_that_players_graveyard"
+  },
+  {
+   "id": "covered-15",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/rulings/r_p051_misc.rs::treacherous_greed_sacrifices_a_creature_whose_damage_recipient_is_gone"
+   ],
+   "rows": [
+    316
+   ],
+   "cards": [
+    "Treacherous Greed"
+   ],
+   "expected": {
+    "situation": "Treacherous Greed after a creature has dealt damage.",
+    "claims": [
+     "it can be cast by sacrificing that creature; draw three, drain 3"
+    ],
+    "rules": [
+     "601.2b",
+     "118.8"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "covered-16",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/rulings/r_p083_discard.rs::cleanup_discard_triggers_get_priority_and_another_cleanup_step"
+   ],
+   "rows": [
+    536
+   ],
+   "cards": [
+    "Spirit Cairn; Rielle, the Everwise"
+   ],
+   "expected": {
+    "situation": "An ability triggers in the cleanup step (discarding to hand size).",
+    "claims": [
+     "players get priority in that cleanup step and another cleanup step follows"
+    ],
+    "rules": [
+     "514.3a"
+    ],
+    "remark": "Spirit Cairn or Rielle"
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "covered-17",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/cards/vg5_look_2.rs::vg5_look_modes"
+   ],
+   "rows": [
+    374
+   ],
+   "cards": [
+    "You Meet in a Tavern"
+   ],
+   "expected": {
+    "situation": "You Meet in a Tavern, first mode, noncreature cards among the five.",
+    "claims": [
+     "only creature cards can be taken"
+    ],
+    "rules": [
+     "608.2c"
+    ]
+   },
+   "verdict": "ok"
+  },
+  {
+   "id": "covered-18",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/cr/r111_predefined_tokens.rs::clue_tokens"
+   ],
+   "rows": [
+    221
+   ],
+   "cards": [
+    "Wernog, Rider's Chaplain"
+   ],
+   "expected": {
+    "situation": "Wernog investigates.",
+    "claims": [
+     "the Clue's ability draws a card"
+    ],
+    "rules": [
+     "701.16a",
+     "111.10f?"
+    ]
+   },
+   "verdict": "weak",
+   "kinds": [
+    "situation not the note's"
+   ],
+   "finding": "a Clue in general, not Wernog",
+   "correction": "tests/rulings/other_engines_spot_check.rs::the_clues_of_wernogs_ability_draw_cards"
+  },
+  {
+   "id": "covered-19",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/cards/misc_game_rules_deck.rs::a_planeswalker_that_says_it_can_be_your_commander_can_lead_a_deck"
+   ],
+   "rows": [
+    345
+   ],
+   "cards": [
+    "Tasha, the Witch Queen"
+   ],
+   "expected": {
+    "situation": "A Commander deck with Tasha as commander.",
+    "claims": [
+     "legal"
+    ],
+    "rules": [
+     "903.3?"
+    ]
+   },
+   "verdict": "weak",
+   "kinds": [
+    "situation not the note's"
+   ],
+   "finding": "another planeswalker with the same text, not Tasha",
+   "correction": "the test plays Tasha too"
+  },
+  {
+   "id": "covered-20",
+   "stratum": "covered rows",
+   "named_tests": [
+    "tests/rulings/r_p101_permanents.rs::pyre_of_heroes_uses_the_sacrificed_back_faces_types_and_its_mana_value"
+   ],
+   "rows": [
+    581
+   ],
+   "cards": [
+    "Pyre of Heroes"
+   ],
+   "expected": {
+    "situation": "Pyre of Heroes.",
+    "claims": [
+     "finds only a creature card that shares a creature type with the sacrificed creature (and with mana value 1 more)"
+    ],
+    "rules": [
+     "701.23a"
+    ]
+   },
+   "verdict": "ok"
+  }
+ ],
+ "full_pass": [
+  {
+   "test": "tests/rulings/other_engines_xmage_1.rs::if_its_a_creature_sees_a_stationed_spacecraft",
+   "verdict": "error",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "722.2a is the form without power/toughness; the ship has it: 722.2b only",
+   "correction": "722.2a no longer cited"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_1.rs::a_ninja_exiles_something_as_its_keyword_counter_is_removed",
+   "verdict": "error",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "122.1b: that the counter gives the keyword is not asserted",
+   "correction": "asserts the keyword before and after"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_1.rs::an_oil_counter_ability_doesnt_work_from_the_graveyard",
+   "verdict": "error",
+   "kinds": [
+    "assertion can't fail"
+   ],
+   "finding": "proved by a fault: without counters in the graveyard the question is never asked, so the test passes though the ability triggers there",
+   "correction": "counts the abilities on the stack"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_1.rs::a_battle_put_onto_the_battlefield_works_as_a_cast_one",
+   "verdict": "weak",
+   "kinds": [
+    "claim unasserted"
+   ],
+   "finding": "the note says from exile or the graveyard; only the graveyard",
+   "correction": "also from exile"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_2.rs::exploring_with_an_empty_library_puts_the_counter",
+   "verdict": "weak",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "701.44b (when a permanent explores) not exercised",
+   "correction": "701.44b no longer cited"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_2.rs::a_planeswalker_or_battle_dealt_too_much_damage_has_no_counters_left",
+   "verdict": "error",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "704.5v: where the battle goes, and that it waits for its ability, is not asserted",
+   "correction": "the Siege stays while its ability is on the stack, and goes to the graveyard once that is countered"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_3.rs::brainstorm_under_hullbreacher_puts_back_only_the_cards_there_are",
+   "verdict": "weak",
+   "kinds": [
+    "claim unasserted"
+   ],
+   "finding": "the note and the row also name Jace, the Mind Sculptor",
+   "correction": "also plays Jace"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_3.rs::six_doesnt_give_retrace_to_an_adventure",
+   "verdict": "doubt",
+   "kinds": [
+    "assertion can't fail"
+   ],
+   "finding": "would an Adventure cast with retrace be a Half? check with a fault",
+   "correction": "not counted: asserts that there is exactly one way to cast the card, which also catches the Adventure offered in another form"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_3.rs::a_copy_of_an_ability_that_triggers_only_once_each_turn_works",
+   "verdict": "weak",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "707.10b not exercised",
+   "correction": "707.10b no longer cited"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_4.rs::a_bronzehide_lion_with_nothing_to_enchant_stays_in_the_graveyard",
+   "verdict": "error",
+   "kinds": [
+    "assertion can't fail"
+   ],
+   "finding": "proved by a fault: a card that returned and was put back at once looks the same",
+   "correction": "a control with a creature to enchant; without one the card must be the same object as before"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_4.rs::an_opposition_agents_controller_may_fail_to_find",
+   "verdict": "weak",
+   "kinds": [
+    "claim unasserted"
+   ],
+   "finding": "the note and the row also name Mindslaver",
+   "correction": "also plays Mindslaver"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_4.rs::two_halves_of_a_legend_that_both_die_need_no_choice",
+   "verdict": "weak",
+   "kinds": [
+    "claim unasserted"
+   ],
+   "finding": "the name says no choice is needed; not asserted",
+   "correction": "renamed to what it asserts; a control in which the legend rule leaves one; the game goes on"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_4.rs::ledger_shredder_counts_each_players_spells_alone",
+   "verdict": "error",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "701.50a: nothing about conniving is asserted",
+   "correction": "701.50a no longer cited"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_5.rs::the_swarmlord_and_jeska_count_only_your_own_casts_of_a_commander",
+   "verdict": "error",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "903.8: the casts are written into the state, no commander is cast from the command zone and no tax paid",
+   "correction": "the commanders are cast from the command zone, tax included"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_5.rs::florians_other_cards_go_to_the_bottom_and_nothing_is_shuffled",
+   "verdict": "error",
+   "kinds": [
+    "claim unasserted"
+   ],
+   "finding": "the note is that opponents shuffled their libraries; only P0's own library is looked at",
+   "correction": "no player shuffles, and the opponent's library is as it was"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_6.rs::nylea_takes_the_revealed_creature_card",
+   "verdict": "error",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "701.20a: nothing asserts that the card is revealed",
+   "correction": "asserts the reveal"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_6.rs::commanders_plate_gives_no_protection_without_commanders",
+   "verdict": "error",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "903.4 is what a color identity is; without a commander it is 903.4f",
+   "correction": "cites 903.4f"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_8.rs::mana_in_the_pool_stays_when_a_payment_is_declined",
+   "verdict": "weak",
+   "kinds": [
+    "situation not the note's"
+   ],
+   "finding": "the note floats the mana during the payment; the test does so before the spell resolves",
+   "correction": "a comment says why it is played this way (register entry automatic-mana-payment)"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_5.rs::an_ability_of_a_creature_that_left_uses_what_it_was",
+   "verdict": "weak",
+   "kinds": [
+    "situation not the note's"
+   ],
+   "finding": "the note is about abilities that triggered; the test plays an activated one",
+   "correction": "also plays a triggered ability (Flametongue Kavu)"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_2.rs::forth_eorlingas_makes_you_the_monarch_though_you_were_damaged_in_that_combat",
+   "verdict": "error",
+   "kinds": [
+    "assertion can't fail"
+   ],
+   "finding": "proved by a fault: the damaged player was the monarch, so the monarch's own ability makes the attacker the monarch without the card's",
+   "correction": "a third player is the monarch"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_6.rs::ral_transforms_though_the_spell_was_countered",
+   "verdict": "error",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "113.7a: the source of the ability never leaves",
+   "correction": "113.7a no longer cited"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_2.rs::furious_rise_lets_only_the_last_exiled_card_be_played",
+   "verdict": "weak",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "607.2a: one ability, not two linked ones",
+   "correction": "607.2a no longer cited"
+  },
+  {
+   "test": "tests/rulings/other_engines_mtgo_4.rs::sacred_ground_returns_a_land_an_opponent_had_you_sacrifice",
+   "verdict": "weak",
+   "kinds": [
+    "citation not exercised"
+   ],
+   "finding": "603.10a: nothing looks back; 603.2 is meant",
+   "correction": "cites 603.2 instead"
+  }
+ ],
+ "covered_rows": [
+  {
+   "row": 174,
+   "verdict": "weak",
+   "kinds": [
+    "claim unasserted"
+   ],
+   "finding": "Vraska: that the target is asked for once is not asserted; that the right player gets the counters is",
+   "correction": "tests/rulings/other_engines_spot_check.rs::vraska_asks_for_the_player_once_and_that_player_gets_the_poison_counters"
+  },
+  {
+   "row": 183,
+   "verdict": "weak",
+   "kinds": [
+    "index row"
+   ],
+   "finding": "the note names no card, only the mechanic; the index names Tempt with Discovery while its test plays Tempt with Vengeance",
+   "correction": "the row names the card its test plays"
+  },
+  {
+   "row": 205,
+   "verdict": "weak",
+   "kinds": [
+    "situation not the note's"
+   ],
+   "finding": "Goblin Game: that the choice stays hidden is asserted with Menacing Ogre, not with Goblin Game",
+   "correction": "tests/rulings/other_engines_spot_check.rs::a_player_cant_see_an_opponents_number_as_they_choose_theirs_for_goblin_game"
+  },
+  {
+   "row": 407,
+   "verdict": "weak",
+   "kinds": [
+    "claim unasserted"
+   ],
+   "finding": "Gornog: which creatures are offered as targets is not asserted",
+   "correction": "tests/rulings/other_engines_spot_check.rs::gornogs_trigger_targets_a_creature_of_the_player_attacked"
+  },
+  {
+   "row": 416,
+   "verdict": "weak",
+   "kinds": [
+    "claim unasserted"
+   ],
+   "finding": "Unscythe, Killer of Kings is named; its test never has it unattached (the Scythe one does)",
+   "correction": "tests/rulings/other_engines_spot_check.rs::unscythe_attached_to_nothing_doesnt_trigger"
+  },
+  {
+   "row": 439,
+   "verdict": "weak",
+   "kinds": [
+    "situation not the note's"
+   ],
+   "finding": "Gluntch: the note is a multiplayer game with two players left; the test starts with two",
+   "correction": "tests/rulings/other_engines_spot_check.rs::gluntchs_ability_with_two_players_left_goes_on"
+  },
+  {
+   "row": 456,
+   "verdict": "weak",
+   "kinds": [
+    "situation not the note's"
+   ],
+   "finding": "the note is about copies made by storm (Stormscale Scion); the test copies with Double Major",
+   "correction": "tests/rulings/other_engines_spot_check.rs::hallowed_moonlight_exiles_the_tokens_storms_copies_become"
+  },
+  {
+   "row": 551,
+   "verdict": "weak",
+   "kinds": [
+    "situation not the note's"
+   ],
+   "finding": "the note is about prepare spells whose names are cards the format does not allow; the test names another",
+   "correction": "tests/rulings/other_engines_spot_check.rs::the_name_of_any_prepare_spell_can_be_chosen"
+  },
+  {
+   "row": 598,
+   "verdict": "weak",
+   "kinds": [
+    "situation not the note's"
+   ],
+   "finding": "Day's Undoing: the test ends the turn with Time Stop",
+   "correction": "tests/rulings/other_engines_spot_check.rs::after_days_undoing_nobody_gets_priority_unless_something_triggers_in_the_cleanup_step"
+  }
+ ]
+}

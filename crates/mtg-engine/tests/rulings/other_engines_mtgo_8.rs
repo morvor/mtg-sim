@@ -490,7 +490,9 @@ fn mana_in_the_pool_stays_when_a_payment_is_declined() {
     cr!("106.4", "118.12");
     supported("Chain Lightning");
     // "Then that player or that permanent's controller may pay {R}{R}. If the player does,
-    // they may copy this spell and may choose a new target for that copy."
+    // they may copy this spell and may choose a new target for that copy." The mana is in the
+    // pool before the question: the engine asks whether to pay and then pays by itself (register
+    // `automatic-mana-payment`), so nobody can tap lands for a payment and then decline it.
     for pays in [false, true] {
         let mut t = game();
         let mountains = t.lands(P1, "Mountain", 2);

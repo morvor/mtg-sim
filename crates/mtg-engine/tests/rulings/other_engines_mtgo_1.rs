@@ -4,6 +4,7 @@
 use crate::r_p081_common::tapped;
 use crate::r_p108_common::{obj, put_counters};
 use crate::r_p144_common::on_top;
+use crate::r_p163_common::reveals;
 use crate::r_s01_common::{asked_since, attack_with, creatures, supported, tokens, with_subtype};
 use crate::r_s02_common::{can_play_land, create_token, destroy, target_candidates};
 use crate::r_s06_common::{activate_containing, give_control, has_kw};
@@ -182,7 +183,7 @@ fn a_cost_of_x_life_is_paid_for_a_spell_cast_from_the_graveyard() {
 
 #[test]
 fn nothing_is_revealed_when_the_sacrifice_is_declined() {
-    cr!("118.12", "608.2c");
+    cr!("118.12", "608.2c", "701.20a");
     supported("Kethek, Crucible Goliath");
     for sacrifice in [false, true] {
         let mut t = game();
@@ -195,6 +196,8 @@ fn nothing_is_revealed_when_the_sacrifice_is_declined() {
         t.resolve_all();
         assert_eq!(t.on_battlefield(giant), !sacrifice);
         assert_eq!(t.on_battlefield(lib[1]), sacrifice);
+        let revealed = if sacrifice { &lib[..2] } else { &[] };
+        assert_eq!(reveals(&t, P0), revealed);
         if !sacrifice {
             // The library is as it was: Forest is still on top.
             let top = t.g.player(P0).library.last().copied().unwrap();
@@ -239,11 +242,12 @@ fn an_oil_counter_ability_doesnt_work_from_the_graveyard() {
             assert!(t.in_graveyard(P0, "Atraxa's Skitterfang"));
             assert_eq!(t.counters(fang, "oil"), 0);
         }
+        let triggers = on_battlefield as usize;
+        assert_eq!(stacked_at(&mut t, P0, Step::BeginningOfCombat), triggers);
         let from = t.asked().len();
         t.answer_yes(P0, true);
-        t.advance_to(P0, Step::DeclareAttackers);
-        t.settle();
-        assert_eq!(yes_no_asked(&t, P0, from), on_battlefield as usize);
+        t.resolve_all();
+        assert_eq!(yes_no_asked(&t, P0, from), triggers);
     }
 }
 
@@ -307,9 +311,19 @@ fn moon_circuit_hacker_discards_only_after_the_turn_it_entered() {
 #[test]
 fn a_ninja_exiles_something_as_its_keyword_counter_is_removed() {
     cr!("603.12", "122.1b");
-    for (name, counter, theirs) in [
-        ("Biting-Palm Ninja", "menace", "Hill Giant"),
-        ("Kappa Tech-Wrecker", "deathtouch", "Darksteel Ingot"),
+    for (name, counter, keyword, theirs) in [
+        (
+            "Biting-Palm Ninja",
+            "menace",
+            KeywordKind::Menace,
+            "Hill Giant",
+        ),
+        (
+            "Kappa Tech-Wrecker",
+            "deathtouch",
+            KeywordKind::Deathtouch,
+            "Darksteel Ingot",
+        ),
     ] {
         supported(name);
         let mut t = game();
@@ -317,6 +331,7 @@ fn a_ninja_exiles_something_as_its_keyword_counter_is_removed() {
         t.resolve_all();
         t.g.objects[ninja.0 as usize].summoning_sick = false;
         assert_eq!(t.counters(ninja, counter), 1);
+        assert!(has_kw(&t, ninja, keyword), "{name}");
         let card = if counter == "menace" {
             t.hand(P1, "Forest");
             t.hand(P1, theirs)
@@ -329,13 +344,14 @@ fn a_ninja_exiles_something_as_its_keyword_counter_is_removed() {
         t.attack(&[(ninja, pl(P1))], &[]);
         t.resolve_all();
         assert_eq!(t.counters(ninja, counter), 0, "{name}");
+        assert!(!has_kw(&t, ninja, keyword), "{name}");
         assert_eq!(t.zone(card), Zone::Exile, "{name}");
     }
 }
 
 #[test]
 fn igneous_elemental_targets_only_creatures() {
-    cr!("115.1", "115.4");
+    cr!("115.1d", "109.2");
     supported("Igneous Elemental");
     let mut t = game();
     let bear = t.battlefield(P1, "Grizzly Bears");
@@ -436,21 +452,24 @@ fn an_emblems_enters_ability_isnt_a_permanents() {
     supported("Huatli, Radiant Champion");
     // The emblem: "Whenever a creature you control enters, you may draw a card." An emblem is
     // no permanent: an opponent's Elesh Norn doesn't stop it and its owner's doesn't double it.
-    for norn in [P0, P1] {
+    // P0's Soul Warden ("Whenever another creature enters, you gain 1 life.") is one.
+    for (norn, warden) in [(P0, 2), (P1, 0)] {
         let mut t = game();
         let huatli = t.battlefield(P0, "Huatli, Radiant Champion");
         put_counters(&mut t, huatli, "loyalty", 8);
         activate_containing(&mut t, P0, huatli, "emblem").unwrap();
         t.resolve_all();
         t.battlefield(norn, "Elesh Norn, Mother of Machines");
+        t.battlefield(P0, "Soul Warden");
         let hand = t.hand_size(P0);
         t.answer_yes(P0, true);
         t.answer_yes(P0, true);
         t.enter(P0, "Grizzly Bears");
         t.settle();
-        assert_eq!(t.stack_len(), 1, "Elesh Norn is player {}'s", norn.0);
+        assert_eq!(t.stack_len(), 1 + warden, "Elesh Norn is {norn}'s");
         t.resolve_all();
         assert_eq!(t.hand_size(P0), hand + 1);
+        assert_eq!(t.life(P0), 20 + warden as i32);
     }
 }
 
@@ -545,7 +564,7 @@ fn only_the_back_face_of_ratchet_is_limited_to_once_each_turn() {
 
 #[test]
 fn megatron_converts_in_each_of_your_turns() {
-    cr!("701.28a", "505.1a");
+    cr!("701.28a", "603.2b");
     supported("Megatron, Tyrant");
     let mut t = game();
     let megatron = t.battlefield(P0, "Megatron, Tyrant");
@@ -567,28 +586,46 @@ fn a_battle_put_onto_the_battlefield_works_as_a_cast_one() {
     cr!("310.4b", "310.9a", "310.12a", "310.12b");
     supported("Nezumi Freewheeler");
     supported("Invasion of Gobakhan");
-    let mut t = game();
-    let rat = t.battlefield(P0, "Nezumi Freewheeler");
-    let battle = t.graveyard(P1, "Invasion of Gobakhan");
-    t.lands(P0, "Plains", 6);
-    activate_containing(&mut t, P0, rat, "Transform").unwrap();
-    t.answer_targets(P0, &[obj(battle)]);
-    t.resolve_all();
-    assert_eq!(name_now(&t, rat), "Hideous Fleshwheeler");
-    assert!(t.on_battlefield(battle));
-    assert_eq!(t.obj_now(battle).controller, P0);
-    let id = t.g.current(battle);
-    assert_eq!(mtg_engine::battle::protector(&t.g, id), Some(P1));
-    let defense = t.counters(battle, "defense");
-    assert_eq!(defense, 3);
-    // Its last defense counter removed: P0 may cast it transformed though P1 owns it.
-    t.answer_yes(P0, true);
-    crate::r_s06_common::damage(&mut t, rat, defense as i32, battle);
-    t.resolve_all();
-    let shield = t.g.current(battle);
-    assert!(t.on_battlefield(shield));
-    assert_eq!(name_now(&t, shield), "Lightshield Array");
-    assert_eq!(t.obj_now(shield).controller, P0);
+    supported("Felidar Guardian");
+    for from_exile in [false, true] {
+        let mut t = game();
+        let rat = t.battlefield(P0, "Nezumi Freewheeler");
+        let battle = if from_exile {
+            // Felidar Guardian: "you may exile another target permanent you control, then
+            // return that card to the battlefield under its owner's control."
+            let battle = t.enter(P0, "Invasion of Gobakhan");
+            t.resolve_all();
+            crate::r_s06_common::damage(&mut t, rat, 2, battle);
+            assert_eq!(t.counters(battle, "defense"), 1);
+            t.answer_targets(P0, &[obj(battle)]);
+            t.answer_yes(P0, true);
+            t.enter(P0, "Felidar Guardian");
+            battle
+        } else {
+            let battle = t.graveyard(P1, "Invasion of Gobakhan");
+            t.lands(P0, "Plains", 6);
+            activate_containing(&mut t, P0, rat, "Transform").unwrap();
+            t.answer_targets(P0, &[obj(battle)]);
+            battle
+        };
+        t.resolve_all();
+        assert!(t.on_battlefield(battle));
+        assert_ne!(t.g.current(battle), battle);
+        assert_eq!(t.obj_now(battle).controller, P0);
+        let id = t.g.current(battle);
+        assert_eq!(mtg_engine::battle::protector(&t.g, id), Some(P1));
+        let defense = t.counters(battle, "defense");
+        assert_eq!(defense, 3);
+        // Its last defense counter removed: P0 may cast it transformed, though P1 owns the one
+        // from the graveyard.
+        t.answer_yes(P0, true);
+        crate::r_s06_common::damage(&mut t, rat, defense as i32, battle);
+        t.resolve_all();
+        let shield = t.g.current(battle);
+        assert!(t.on_battlefield(shield));
+        assert_eq!(name_now(&t, shield), "Lightshield Array");
+        assert_eq!(t.obj_now(shield).controller, P0);
+    }
 }
 
 #[test]

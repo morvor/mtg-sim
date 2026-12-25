@@ -347,7 +347,7 @@ fn a_countered_spell_is_in_the_graveyard_before_the_cards_milled_after_it() {
 
 #[test]
 fn casting_from_the_top_of_the_library_isnt_playing_a_land() {
-    cr!("305.1", "601.1a");
+    cr!("305.1", "601.3");
     supported("Madame Web, Clairvoyant");
     // "You may cast Spider spells and noncreature spells from the top of your library."
     let mut t = game();
@@ -483,7 +483,7 @@ fn each_reveals_does_what_it_can_with_an_empty_library() {
 
 #[test]
 fn that_creature_is_the_spider_that_was_dealt_damage() {
-    cr!("603.2", "608.2h");
+    cr!("603.2", "608.2c");
     supported("Spider-Slayer, Hatred Honed");
     let mut t = game();
     let slayer = t.battlefield(P0, "Spider-Slayer, Hatred Honed");
