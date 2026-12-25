@@ -4,7 +4,7 @@
 
 use crate::ability::*;
 use crate::eval::Ctx;
-use crate::events::{Event, MoveCause};
+use crate::events::MoveCause;
 use crate::game::{DelayedTrigger, Game};
 use crate::object::Zone;
 use crate::types::{ObjectId, PlayerId};
@@ -144,7 +144,7 @@ pub fn opening_hand_actions_for(g: &mut Game, p: PlayerId) {
             let prompt =
                 format!("Reveal {name} from your opening hand to become the starting player?");
             if g.ask_yes_no(p, Some(card), &prompt, false) {
-                crate::reveal::reveal(g, p, &[card], Some(card));
+                crate::reveal::reveal_from_opening_hand(g, p, card);
                 g.log(|_| format!("{p} becomes the starting player"));
                 g.turn.starting_player = p;
                 // While starting the game, the starting player is the active player
@@ -196,12 +196,7 @@ pub fn opening_hand_actions_for(g: &mut Game, p: PlayerId) {
                     if !g.ask_yes_no(p, Some(card), &prompt, true) {
                         continue;
                     }
-                    g.emit(Event::Custom {
-                        name: "revealed".into(),
-                        player: Some(p),
-                        obj: Some(card),
-                        amount: 0,
-                    });
+                    crate::reveal::reveal_from_opening_hand(g, p, card);
                     let (trigger, body) = *d;
                     // "When each opponent casts their first spell of the game, ...": it
                     // triggers once for each opponent, whenever that happens.

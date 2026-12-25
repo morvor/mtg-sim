@@ -6,6 +6,8 @@
 //!   spell or ability leaves the stack; a card whose revealing caused a triggered ability
 //!   to trigger stays revealed until that ability leaves the stack (or isn't put on the
 //!   stack). A card that changes zones is a new object and isn't revealed.
+//! * A card revealed from an opening hand remains revealed until the first turn begins (CR
+//!   103.6b).
 //! * A card that's already revealed may be revealed again (CR 701.20c).
 //! * Revealed cards in a library that's shuffled or otherwise reordered stop being
 //!   revealed and become new objects (CR 701.20d).
@@ -16,6 +18,7 @@ use crate::eval::Ctx;
 use crate::events::Event;
 use crate::game::Game;
 use crate::object::*;
+use crate::turn::Stage;
 use crate::types::*;
 use smol_str::SmolStr;
 
@@ -34,6 +37,9 @@ pub struct Revealed {
     /// The spell or ability on the stack for which it was revealed: it stays revealed
     /// until that object leaves the stack (CR 701.20a).
     pub stack_obj: Option<ObjectId>,
+    /// It was revealed from an opening hand: it stays revealed until the first turn begins
+    /// (CR 103.6b).
+    pub opening_hand: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -58,10 +64,25 @@ pub fn reveal(g: &mut Game, p: PlayerId, cards: &[ObjectId], source: Option<Obje
 
 /// Like [`reveal`], for a spell or ability being cast, activated, or resolving in `ctx`.
 pub fn reveal_in(g: &mut Game, p: PlayerId, cards: &[ObjectId], ctx: Option<&Ctx>) {
+    let stack_obj = stack_object(g, ctx);
+    show(g, p, cards, stack_obj, false);
+}
+
+/// `p` reveals `card` from their opening hand (CR 103.6b).
+pub fn reveal_from_opening_hand(g: &mut Game, p: PlayerId, card: ObjectId) {
+    show(g, p, &[card], None, true);
+}
+
+fn show(
+    g: &mut Game,
+    p: PlayerId,
+    cards: &[ObjectId],
+    stack_obj: Option<ObjectId>,
+    opening_hand: bool,
+) {
     // Forget reveals that have ended (the new ones may be kept by a triggered ability
     // that's about to trigger on them).
     prune(g);
-    let stack_obj = stack_object(g, ctx);
     for c in cards {
         if !g.is_live(*c) {
             continue;
@@ -71,6 +92,7 @@ pub fn reveal_in(g: &mut Game, p: PlayerId, cards: &[ObjectId], ctx: Option<&Ctx
             card: *c,
             by: p,
             stack_obj,
+            opening_hand,
         });
         g.emit(Event::Custom {
             name: SmolStr::new(REVEALED),
@@ -106,7 +128,8 @@ fn still_revealed(g: &Game, r: &Revealed) -> bool {
     let on_stack = r
         .stack_obj
         .is_some_and(|s| g.is_live(s) && g.obj(s).zone == Zone::Stack);
-    on_stack || trigger_pending_for(g, r.card)
+    let before_the_first_turn = r.opening_hand && g.turn.stage == Stage::PreGame;
+    on_stack || before_the_first_turn || trigger_pending_for(g, r.card)
 }
 
 /// Forgets reveals that have ended.
