@@ -584,6 +584,18 @@ pub fn capture<R>(label: &str, f: impl FnOnce() -> R) -> (R, Vec<Record>) {
     (r, recs)
 }
 
+/// Runs `f`, which tries something out in a copy of the game, without logging it.
+pub(crate) fn unlogged<R>(f: impl FnOnce() -> R) -> R {
+    let apart = State {
+        capture: Some(Vec::new()),
+        ..State::default()
+    };
+    let outer = STATE.with(|s| s.replace(apart));
+    let r = f();
+    STATE.with(|s| s.replace(outer));
+    r
+}
+
 fn emit(rec: Record) {
     let captured = STATE.with(|s| {
         let mut s = s.borrow_mut();
@@ -632,6 +644,48 @@ impl Drop for Token {
                 s.depth = 0;
             }),
         }
+    }
+}
+
+/// What [`suspend`] put aside.
+#[derive(Clone, Debug)]
+pub enum Suspended {
+    Off,
+    Record(Box<Record>),
+    Nested(usize),
+}
+
+/// The event `tok` opened waits for others offered at the same time: until [`resume`], nothing
+/// is noted in its record.
+pub fn suspend(mut tok: Token) -> Suspended {
+    match std::mem::replace(&mut tok.0, TokenKind::Off) {
+        TokenKind::Off => Suspended::Off,
+        TokenKind::Record => match STATE.with(|s| s.borrow_mut().open.take()) {
+            Some(rec) => Suspended::Record(Box::new(rec)),
+            None => Suspended::Off,
+        },
+        TokenKind::Nested(i) => STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.depth = s.depth.saturating_sub(1);
+            Suspended::Nested(i)
+        }),
+    }
+}
+
+/// The pipeline goes on with an event put aside by [`suspend`].
+pub fn resume(log: Suspended) -> Token {
+    match log {
+        Suspended::Off => Token(TokenKind::Off),
+        Suspended::Record(rec) => STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.open = Some(*rec);
+            s.depth = 0;
+            Token(TokenKind::Record)
+        }),
+        Suspended::Nested(i) => STATE.with(|s| {
+            s.borrow_mut().depth += 1;
+            Token(TokenKind::Nested(i))
+        }),
     }
 }
 

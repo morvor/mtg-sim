@@ -459,8 +459,8 @@ pub(crate) struct Candidate {
 /// An ability of one object, one part of which was applied to an event: the parts it was
 /// compiled into ("enters with ... counters and as a Mutant", Master Biomancer) are one
 /// replacement effect, whose other parts apply next.
-#[derive(Clone)]
-struct PartsOf {
+#[derive(Clone, Debug)]
+pub(crate) struct PartsOf {
     /// The object and the ability's text ([`Candidate::text`]).
     ability: (ObjectId, String),
     /// The definitions of the parts applied. A candidate with one of them is of another
@@ -851,6 +851,19 @@ impl Game {
         out
     }
 
+    /// Goes on replacing `ev`, part of the damage dealt at the same time, to which `applied`
+    /// have been applied in `depth` steps (`damage_together.rs`).
+    pub(crate) fn replace_damage_part(
+        &mut self,
+        ev: ReplEvent,
+        applied: Vec<ReplKey>,
+        depth: u32,
+        parts_of: Option<PartsOf>,
+    ) -> Vec<ReplEvent> {
+        let out = self.replace_rec(ev, applied, depth, Stage::All, None, parts_of);
+        out.into_iter().map(|(e, _)| e).collect()
+    }
+
     /// `parts_of`: an ability one part of which was applied to the event this one modified,
     /// whose other parts apply next (see below).
     ///
@@ -979,30 +992,7 @@ impl Game {
             if stage == Stage::SelfOnly {
                 cands.retain(|c| c.def.self_replacement);
             }
-            // CR 801.13: not effects that would affect objects or players outside their
-            // controller's range of influence.
-            cands.retain(|c| {
-                crate::multiplayer::range::replacement_in_range(
-                    self,
-                    c.controller,
-                    c.source,
-                    &c.def,
-                    &ev,
-                )
-            });
-            // "... can't be dealt instead to another permanent or player": redirections don't
-            // apply to that damage (Whippoorwill, Lava Burst; CR 614.9).
-            if let ReplEvent::Damage { source, target, .. } = &ev {
-                if crate::prevention::damage_cant_be_prevented_or_redirected(self, *source, *target)
-                {
-                    cands.retain(|c| {
-                        !matches!(
-                            c.def.action,
-                            ReplacementAction::Redirect(_) | ReplacementAction::RedirectNext(..)
-                        )
-                    });
-                }
-            }
+            self.retain_applicable(&mut cands, &ev);
             if let ReplEvent::LoseLife { player, amount, .. } = &ev {
                 cands.retain(|c| self.applies_to_life_lost(c, *player, *amount));
             }
@@ -1040,6 +1030,13 @@ impl Game {
             if min_class == CANT_CLASS {
                 cands.truncate(1);
             }
+            // Damage dealt at the same time as other damage: an effect may be for all of it
+            // (`damage_together.rs`).
+            let Some(only_others) = crate::damage_together::offer(self, &ev, &mut cands) else {
+                crate::damage_together::park(self, ev, applied, depth, parts_of);
+                return vec![];
+            };
+            let own = cands.len() - only_others;
             // CR 733.3: a process that would repeat forever because a player keeps choosing
             // the effect that puts the card back into its library, not the one that puts it
             // elsewhere (Helm of Obedience, Leyline of the Void and Darksteel Colossus):
@@ -1110,7 +1107,7 @@ impl Game {
             }
             let definition = |c: &Candidate| serde_json::to_string(&c.def).unwrap_or_default();
             let next_part = parts_of.as_ref().and_then(|p| {
-                cands.iter().position(|c| {
+                cands[..own].iter().position(|c| {
                     ability_of(c).as_ref() == Some(&p.ability)
                         && !p.applied.contains(&definition(c))
                 })
@@ -1149,6 +1146,12 @@ impl Game {
                     .unwrap_or(pick),
                 _ => pick,
             };
+            crate::damage_together::picked(self, &cands[pick], &ev, pick >= own);
+            if pick >= own {
+                crate::damage_together::park(self, ev, applied, depth, parts_of);
+                return vec![];
+            }
+            cands.truncate(own);
             if crate::replace_log::enabled() {
                 self.log_step(&ev, &cands, chooser, pick, asked, no_return);
             }
@@ -1190,7 +1193,15 @@ impl Game {
                     _ => String::new(),
                 };
                 let prompt = format!("Apply: {}?{about}", cand.text);
-                if !self.ask_yes_no(who, cand.source, &prompt, true) {
+                let yes = match crate::damage_together::answered(self, &cand, &ev) {
+                    Some(yes) => yes,
+                    None => {
+                        let yes = self.ask_yes_no(who, cand.source, &prompt, true);
+                        crate::damage_together::note_answer(self, &cand, &ev, yes);
+                        yes
+                    }
+                };
+                if !yes {
                     crate::replace_log::declined();
                     depth += 1;
                     parts_of = None;
@@ -1411,23 +1422,24 @@ impl Game {
         }
     }
 
+    /// Whether `key` is a keyword's prevention of the damage `ev` (protection, CR 702.16e).
+    pub(crate) fn is_keyword_prevention(&self, key: ReplKey, ev: &ReplEvent) -> bool {
+        let ReplEvent::Damage { source, target, .. } = ev else {
+            return false;
+        };
+        crate::kw::damage_prevention(self, *source, *target)
+            .into_iter()
+            .any(|s| match s.holder {
+                Entity::Object(o) => key == ReplKey::Static(o, s.id),
+                Entity::Player(p) => key == ReplKey::Player(p, s.id),
+            })
+    }
+
     /// The replacement and prevention effects that could apply to a damage event now, for
     /// the combat export (`combat_export`): each with an identity, whether it's a keyword's
     /// prevention (protection, CR 702.16e), its definition, and for a resolved effect its
     /// remaining uses and prevention shield amount.
     pub(crate) fn damage_effects_for(&self, ev: &ReplEvent) -> Vec<DamageEffect> {
-        let keyword_keys: Vec<ReplKey> = match ev {
-            ReplEvent::Damage { source, target, .. } => {
-                crate::kw::damage_prevention(self, *source, *target)
-                    .into_iter()
-                    .map(|s| match s.holder {
-                        Entity::Object(o) => ReplKey::Static(o, s.id),
-                        Entity::Player(p) => ReplKey::Player(p, s.id),
-                    })
-                    .collect()
-            }
-            _ => vec![],
-        };
         self.replacement_candidates(ev, &[], CandScope::All)
             .into_iter()
             // CR 801.13: as `replace` does, not effects that would affect objects or players
@@ -1447,7 +1459,7 @@ impl Game {
                     .and_then(|id| self.replacements.iter().find(|r| r.id == id));
                 DamageEffect {
                     key: format!("{:?}", c.key),
-                    keyword_prevention: keyword_keys.contains(&c.key),
+                    keyword_prevention: self.is_keyword_prevention(c.key, ev),
                     def: c.def,
                     uses: inst.and_then(|i| i.uses),
                     remaining: inst.and_then(|i| i.remaining),
@@ -3582,6 +3594,11 @@ impl Game {
                     // the objects of the move enter (`entry_actions.rs`).
                     ReplEvent::Move(m) if m.to == Zone::Battlefield => {
                         crate::entry_actions::instead_of_entering(self, m, instead)
+                    }
+                    ReplEvent::Damage { .. }
+                        if crate::damage_together::joins_waiting(self, &cand.def, &ev, &instead) =>
+                    {
+                        vec![]
                     }
                     ReplEvent::Damage { .. }
                     | ReplEvent::Destroy { .. }

@@ -127,6 +127,10 @@ pub struct ZoneState {
     /// CR 615.8: "the next instance of damage").
     #[serde(skip)]
     pub damage_batch_uses: Option<Vec<u32>>,
+    /// While damage dealt at the same time as other damage is being replaced: which effect
+    /// was chosen for all of it.
+    #[serde(skip)]
+    pub damage_together: Option<crate::damage_together::Round>,
     /// While zone changes, destructions or damage events that happen at the same time are
     /// being replaced: what the effects applied to them have happen instead of one
     /// ("sacrifice that many permanents instead", Dralnu, Lich Lord; "remove all damage from
