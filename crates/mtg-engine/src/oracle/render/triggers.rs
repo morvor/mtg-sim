@@ -118,6 +118,7 @@ impl Renderer<'_> {
                 }
             ) || t.once_per_turn
                 || t.do_once_per_turn
+                || t.cant_be_countered
                 || !t.body.targets.is_empty()
             {
                 return self.gap("to solve at another time");

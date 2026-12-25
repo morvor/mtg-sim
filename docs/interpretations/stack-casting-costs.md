@@ -458,7 +458,7 @@ index: `docs/INTERPRETATIONS.md`.
 - Why: 608.2g is the specific rule for several spells cast during one resolution. The card's rulings (2026) say the spells are cast while the ability is resolving and nothing about their order. One at a time follows `capped-casts-one-at-a-time`. A web search on Dec 25 found nothing about the order on this card, nor did the judge forum's search (Rules Q&A) for Etali and Mind's Dilation.
 - Affects: The Ur-Sphinx.
 - Code: `crates/mtg-engine/src/procedures.rs` (`cast_one_of_each_players`).
-- Tests: `tests/cards/libraries_7.rs` (`the_ur_sphinx_casts_a_card_from_each_player`).
+- Tests: `tests/cards/libraries_7.rs` (`the_ur_sphinx_casts_a_card_from_each_player`); `tests/cards/libraries_7_situations.rs` (`the_ur_sphinx_tries_another_card_when_one_cant_be_cast`).
 
 ## total-mana-value-choice-fitted: Cards chosen at once to cast "with total mana value N or less" are fitted to the total by the spells they can be cast as, in the order listed
 - Kind: policy

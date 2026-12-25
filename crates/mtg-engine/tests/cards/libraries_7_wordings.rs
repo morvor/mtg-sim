@@ -453,7 +453,8 @@ fn an_ability_that_works_in_exile_says_so() {
 
 #[test]
 fn a_solved_ability_that_doesnt_wait_isnt_worded_as_the_case_is() {
-    use mtg_engine::ability::{AbilityDef, AbilityKind, PlayerRel, TriggerCond, TriggerStep};
+    use mtg_engine::ability::*;
+    use mtg_engine::mana::ManaCost;
     use mtg_engine::oracle::render::compare::check_card;
     cr!("720.3a", "720.3c");
     // The Case with one of its abilities changed: does it still say the card's words?
@@ -475,6 +476,22 @@ fn a_solved_ability_that_doesnt_wait_isnt_worded_as_the_case_is() {
                 panic!("a static ability");
             };
             assert!(s.condition.take().is_some());
+        }));
+    }
+    // The permission has no other terms.
+    for change in [
+        |p: &mut PlayPermission| p.flash = true,
+        |p: &mut PlayPermission| p.cost = Some(Cost::mana(ManaCost::parse("{1}").unwrap())),
+        |p: &mut PlayPermission| p.terms.spend_any_type = true,
+    ] {
+        assert!(!says_the_card(3, &|k| {
+            let AbilityKind::Static(s) = k else {
+                panic!("a static ability");
+            };
+            let StaticEffect::PlayPermission(p) = &mut s.effect else {
+                panic!("a permission");
+            };
+            change(p);
         }));
     }
     // "To solve" is at the beginning of your end step, if it isn't solved.

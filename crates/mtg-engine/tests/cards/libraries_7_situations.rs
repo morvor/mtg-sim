@@ -215,6 +215,27 @@ fn a_player_who_cant_cast_another_spell_casts_none() {
     assert_eq!(t.zone(spell), Zone::Stack);
 }
 
+#[test]
+fn only_a_spell_from_the_casters_own_hand_gets_past_drannith_magistrate() {
+    cr!("101.2", "601.3");
+    ruling!(
+        "Drannith Magistrate",
+        "If an effect says that an opponent may cast a spell from anywhere other than their hand, Drannith Magistrate's restriction overrules that permission."
+    );
+    for (by, allowed) in [
+        ("Cmdr. Troi, Outgoing Empath", true),
+        ("Brazen Bluff", true),
+        ("Kuroki, Thief of Talents", false), // P1's hand isn't P0's
+        ("Itazura, Lingering Wick", false),
+        ("The Ur-Sphinx", false),
+    ] {
+        let mut t = TestGame::new(3);
+        t.battlefield(P2, "Drannith Magistrate");
+        cast_for_free(&mut t, by, "Lightning Bolt", P2.into());
+        assert_eq!(t.life(P2) < 20, allowed, "{by}\n{}", t.dump_log());
+    }
+}
+
 // --- Kuroki, Thief of Talents ---------------------------------------------------------
 
 #[test]

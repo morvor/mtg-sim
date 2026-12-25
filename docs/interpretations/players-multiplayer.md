@@ -207,7 +207,7 @@ Format and kinds: `docs/agents/items/interpretation-register.md`; index:
 - Why: 701.23h and the ruling on Sylvan Primordial's same wording. It agrees with `tempt-with-discoverys-extra-lands-in-one-search` (provisional too) and with the decision of Nov 19 kept in `choices-for-each-player-made-in-turn`; this card's "those cards", put onto the battlefield after the search, is plainer than either. "Player who controlled" is read as in `guff-players-who-controlled`. "For each player" isn't "for each other player" or "each opponent". A web search on Dec 25 found no judge's or designer's answer about the card, nor did the judge forum's search (Rules Q&A) for cards that search once for several.
 - Affects: Shai-Hulud.
 - Code: `crates/mtg-engine/src/oracle/patterns/libraries_7.rs` (`search_for_each_controller`).
-- Tests: `tests/cards/libraries_7.rs` (`shai_hulud_finds_a_land_for_each_player_who_lost_something`, `shai_hulud_finds_nothing_when_nothing_was_destroyed`).
+- Tests: `tests/cards/libraries_7.rs` (`shai_hulud_finds_a_land_for_each_player_who_lost_something`, `shai_hulud_finds_nothing_when_nothing_was_destroyed`); `tests/cards/libraries_7_situations.rs` (`shai_huluds_player_may_find_fewer_cards_among_those_they_see`).
 
 ## mixed-each-player-instruction: In an "each player" instruction where one player's part is a process of several steps, the other players' single actions are still one simultaneous event
 - Kind: interpretation

@@ -465,9 +465,12 @@ impl Renderer<'_> {
 /// and cast spells from the top of your library."
 pub(super) fn join_solved_top(a: &str, b: &str) -> Option<String> {
     let look = "Solved — You may look at the top card of your library any time";
-    let play = b
-        .strip_prefix("Solved — {alt:")?
-        .strip_suffix('}')?
+    let play = b.strip_prefix("Solved — {alt:")?.strip_suffix('}')?;
+    // (One block of alternatives: other words after it are the permission's terms.)
+    if play.contains(['{', '}']) {
+        return None;
+    }
+    let play = play
         .split('|')
         .find(|x| *x == "you may play lands and cast spells from the top of your library")?;
     (a == look).then(|| format!("{look} and {play}."))
