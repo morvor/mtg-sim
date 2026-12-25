@@ -5528,28 +5528,26 @@ impl<'a> Planner<'a> {
             }
             by_objects += (n * got * PARTS).div_ceil(takes(s));
         }
-        // Sources whose use costs life: those in use, then as many others as the life
-        // left pays for, cheapest first.
+        // Sources whose use costs life: those in use, then of the others what the life left
+        // could pay for, most units per life first (and a part of the units for a part).
         let (costly, free_sources): (Vec<usize>, Vec<usize>) = lone
             .iter()
             .partition(|&&s| self.source_life[s] > 0 && self.in_use[s] == 0);
-        let mut costly: Vec<(u32, usize)> = costly
+        let mut costly: Vec<(usize, usize)> = costly
             .into_iter()
-            .map(|s| (self.source_life[s], free(s)))
+            .map(|s| (self.source_life[s] as usize, free(s)))
             .filter(|(_, n)| *n > 0)
             .collect();
-        costly.sort_by_key(|&(life, n)| (life, std::cmp::Reverse(n)));
-        let mut life_left = self.life.saturating_sub(self.life_used);
-        let mut paid_with_life = 0;
+        costly.sort_by(|&(life, n), &(other, m)| (m * life).cmp(&(n * other)));
+        let mut life_left = self.life.saturating_sub(self.life_used) as usize;
+        let mut by_life = 0;
         for (life, n) in costly {
-            if life > life_left {
-                break;
-            }
-            life_left -= life;
-            paid_with_life += n;
+            let paid = life.min(life_left);
+            life_left -= paid;
+            by_life += (n * paid * PARTS).div_ceil(life);
         }
-        let lone: usize = free_sources.iter().map(|&s| free(s)).sum::<usize>() + paid_with_life;
-        (pool + lone + grouped) * PARTS + by_objects
+        let lone: usize = free_sources.iter().map(|&s| free(s)).sum();
+        (pool + lone + grouped) * PARTS + by_objects + by_life
     }
 
     /// Gives what's `given[k]` (the set of `pools` it's from) an object of its own, moving those
