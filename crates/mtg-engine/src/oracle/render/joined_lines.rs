@@ -45,6 +45,9 @@ pub(super) fn join_lines(a: &str, b: &str) -> Option<String> {
     if let Some(j) = super::game_rules::join_cant_be_attacked(a, b) {
         return Some(j);
     }
+    if let Some(j) = super::libraries_7::join_solved_top(a, b) {
+        return Some(j);
+    }
     if let Some(j) = super::statics_7::join_copied_counters(a, b) {
         return Some(j);
     }

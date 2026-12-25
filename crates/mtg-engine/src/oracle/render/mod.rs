@@ -55,6 +55,7 @@ mod history_values;
 mod joined_lines;
 mod keywords;
 mod last_exiled_terms;
+mod libraries_7;
 mod library_top;
 mod life_for_each;
 mod linked_terms;
@@ -247,6 +248,7 @@ fn render_abilities_with(abilities: &[Ability], info: &FaceInfo, static_if: bool
             .or_else(|| r.exactly_one_static(&abilities[i..]))
             .or_else(|| r.cast_or_activate_group(&abilities[i..]))
             .or_else(|| r.once_each_turn_zones_group(&abilities[i..]))
+            .or_else(|| r.once_each_turn_outside_or_graveyard(&abilities[i..]))
             .or_else(|| r.battlefield_or_graveyard_group(&abilities[i..]))
             .or_else(|| r.ignore_this_effect_group(&abilities[i..]))
             .or_else(|| r.cast_rules_line(&abilities[i..]))

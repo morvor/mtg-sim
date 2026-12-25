@@ -531,6 +531,9 @@ impl Renderer<'_> {
         if let Some(s) = self.procedure_effect(e) {
             return s;
         }
+        if let Some(s) = self.libraries7_effect(e) {
+            return s;
+        }
         // Instructions worded as a whole (`effect_terms.rs`, `more_terms.rs`).
         if let Some(s) = self.effect_terms(e) {
             return s;
@@ -2468,6 +2471,9 @@ impl Renderer<'_> {
                 {
                     if matches!(s.as_ref(), Sel::Var(v) if *v == vars::CREATED) {
                         return "{alt:it is|they are|the tokens are|those tokens are|the token is|that token is} goaded {opt:for the rest of the game}".into();
+                    }
+                    if matches!(s.as_ref(), Sel::Var(vars::IT)) {
+                        return "{alt:it is|they are} goaded {opt:for the rest of the game}".into();
                     }
                 }
                 let r = self.restriction(restriction);
@@ -4723,6 +4729,10 @@ impl Renderer<'_> {
                     let w = self.enchanted_card(true).unwrap_or_default();
                     format!("copy {w}")
                 }
+                None if matches!(what, Sel::This) => {
+                    let w = self.sel(what, Case::Obj);
+                    format!("{{alt:copy {w}|create a copy of {w}}}")
+                }
                 None => {
                     let w = self.sel(what, Case::Obj);
                     format!("copy {w}")
@@ -5537,6 +5547,7 @@ impl Renderer<'_> {
                 .or_else(|| self.named_seq(v, i))
                 .or_else(|| self.pairs_seq(v, i))
                 .or_else(|| self.cards7_seq(v, i))
+                .or_else(|| self.libraries7_seq(v, i))
             {
                 parts.push(s);
                 i += used;

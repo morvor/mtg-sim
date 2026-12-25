@@ -367,6 +367,11 @@ impl Renderer<'_> {
                     {
                         "the milled cards".to_string()
                     }
+                    // "the greatest mana value among cards revealed this way".
+                    Sel::Matching(u, f) if is_revealed_this_way(u) => {
+                        let n = self.noun(f, Num::Many);
+                        format!("{n} revealed this way")
+                    }
                     other => self.sel(other, Case::Obj),
                 };
                 let st = match stat {
