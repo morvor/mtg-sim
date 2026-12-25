@@ -38,7 +38,7 @@ fn kinds(name: &str) -> &'static [Kind] {
         "Ornithopter" => &[Creature, Artifact],
         "Springleaf Drum" | "Phyrexian Altar" | "Ashnod's Altar" => &[Artifact],
         "Krark-Clan Ironworks" | STAFF => &[Artifact],
-        "Food Chain" | "Holdout Settlement" | "Tundra" | "Scrubland" => &[],
+        "Food Chain" | "Holdout Settlement" | "Crystal Vein" | "Tundra" | "Scrubland" => &[],
         "Swamp" | "Horizon Canopy" | UNTAIDAKE => &[],
         n => panic!("{n}"),
     }
@@ -84,6 +84,7 @@ fn abilities(name: &str) -> Vec<Makes> {
         "Heritage Druid" => a(false, false, Some((3, Elf)), None, &["G", "G", "G"]),
         "Loam Dryad" | "Jaspera Sentinel" | "Springleaf Drum" => with_a_creature(),
         "Holdout Settlement" => return vec![tapped_for(&["C"]), with_a_creature()],
+        "Crystal Vein" => return vec![tapped_for(&["C"]), a(true, true, None, None, &["C", "C"])],
         "Llanowar Elves" => tapped_for(&["G"]),
         "Boreal Druid" => tapped_for(&["C"]),
         "Swamp" => tapped_for(&["B"]),
@@ -129,7 +130,7 @@ const TAKERS: [&str; 11] = [
     "Krark-Clan Ironworks",
     "Food Chain",
 ];
-const OTHERS: [&str; 12] = [
+const OTHERS: [&str; 13] = [
     "Llanowar Elves",
     "Boreal Druid",
     "Goblin Piker",
@@ -137,6 +138,7 @@ const OTHERS: [&str; 12] = [
     "Blood Pet",
     "Basal Thrull",
     "Swamp",
+    "Crystal Vein",
     "Tundra",
     "Scrubland",
     "Horizon Canopy",

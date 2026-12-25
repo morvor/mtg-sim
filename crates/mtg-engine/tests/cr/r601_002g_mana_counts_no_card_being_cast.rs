@@ -58,29 +58,40 @@ fn an_amount_counts_the_graveyard_without_the_card_cast_from_it() {
 /// with Gisa and Geralf. Each other black creature card there makes {B} with Crypt of Agadeem
 /// and is then exiled for {1}: four pay for it, not three and itself. With two and a third
 /// Wastes, a Blood Pet sacrificed for {B} pays the rest with its card too. Skirk Prospector,
-/// sacrificed for {R}, does with three, and not with two.
+/// sacrificed for {R}, does with three, and not with two. Beside Deathbloom Ritualist, which makes
+/// one mana for a Grizzly Bears there, a Lotus Petal and its card pay the rest with three Wastes,
+/// and not with two.
 #[test]
 fn an_amount_beside_delve_counts_no_card_being_cast() {
     cr!("601.2a", "601.2g", "702.66a");
-    for (others, wastes, fed, castable) in [
-        (3, 2, None, false),
-        (4, 2, None, true),
-        (2, 3, Some("Blood Pet"), true),
-        (2, 2, Some("Skirk Prospector"), false),
-        (3, 2, Some("Skirk Prospector"), true),
+    let crypt = "Crypt of Agadeem";
+    for (source, others, wastes, fed, castable) in [
+        (crypt, 3, 2, None, false),
+        (crypt, 4, 2, None, true),
+        (crypt, 2, 3, Some("Blood Pet"), true),
+        (crypt, 2, 2, Some("Skirk Prospector"), false),
+        (crypt, 3, 2, Some("Skirk Prospector"), true),
+        ("Deathbloom Ritualist", 1, 2, Some("Lotus Petal"), false),
+        ("Deathbloom Ritualist", 1, 3, Some("Lotus Petal"), true),
     ] {
         let mut t = main_phase();
         t.battlefield(P0, "Gisa and Geralf");
-        t.battlefield(P0, "Crypt of Agadeem");
+        t.battlefield(P0, source);
         t.lands(P0, "Wastes", wastes);
         if let Some(c) = fed {
             t.battlefield(P0, c);
         }
+        let other = if source == crypt {
+            "Blood Pet"
+        } else {
+            "Grizzly Bears"
+        };
         for _ in 0..others {
-            t.graveyard(P0, "Blood Pet");
+            t.graveyard(P0, other);
         }
         let angler = t.graveyard(P0, "Gurmag Angler");
-        assert_eq!(casts(&mut t, angler), castable, "{others} others, {fed:?}");
+        let what = format!("{source}, {others} others, {wastes} Wastes, {fed:?}");
+        assert_eq!(casts(&mut t, angler), castable, "{what}");
     }
 }
 

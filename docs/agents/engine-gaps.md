@@ -3260,6 +3260,10 @@ All S, and older than the item.
 - **What tapping costs isn't counted everywhere in the price of an automatic payment** (XS; `ManaSource::harm`, `automatic-mana-payment`): not for a
   permanent tapped for the cost of another's mana ability (Springleaf Drum tapping an artifact creature under Haunting Wind), and not where the player
   may pay to prevent it (Seizures).
+- **An amount of mana that grows as mana abilities are activated is counted as the board stands** (S; the review): Deathbloom Ritualist ("Add X mana of any
+  one color, where X is the number of creature cards in your graveyard.") makes one more after a Blood Pet is sacrificed for {B}, so Gurmag Angler, cast
+  from the graveyard with Gisa and Geralf beside a Grizzly Bears there, could be paid for with two Wastes and delve. It isn't offered; a player who
+  sacrifices the Pet with priority first can cast it. (An amount that gets smaller is made first: `Planner::in_order`.)
 - **A permanent sacrificed for mana isn't among the cards then exiled to forage** (XS; Thornvault Forager's mana ability with two other cards in the
   graveyard and Blood Pet), so such a payment isn't found, or a Food is sacrificed for it.
 - **By default, delve, convoke and improvise are used only when mana can't pay at any price** (policy, for item mana-payment-question, whose point 3 names

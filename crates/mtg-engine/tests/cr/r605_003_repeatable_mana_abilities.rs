@@ -632,30 +632,33 @@ fn a_mana_ability_that_costs_more_than_it_makes_is_paid_for_with_several_activat
 /// What's tapped for another permanent's mana ability isn't tapped for its own. So Springleaf Drum
 /// ("{T}, Tap an untapped creature you control: Add one mana of any color.") doesn't tap a Basal
 /// Thrull ("{T}, Sacrifice this creature: Add {B}{B}.") whose own mana is needed, and Loam Dryads
-/// (as the Drum) are tapped by one each where they'd make less themselves.
+/// (as the Drum) are tapped by one each where they'd make less themselves. (Crystal Vein: "{T}: Add
+/// {C}." and "{T}, Sacrifice this land: Add {C}{C}.")
 #[test]
 fn a_permanent_is_tapped_for_anothers_mana_ability_only_where_that_pays() {
     cr!("118.3", "601.2g", "605.3a");
     interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    let (thrull, dryad) = ("Basal Thrull", "Loam Dryad");
     // (The most those make, and how many Drums are tapped and creatures left when that's paid.)
-    for (creature, creatures, drums, most, tapped, left) in [
-        ("Basal Thrull", 2, 2, 4, 0, 0),
-        ("Basal Thrull", 3, 3, 6, 0, 0),
-        ("Loam Dryad", 3, 3, 3, 3, 3),
-        ("Loam Dryad", 2, 1, 1, 1, 2),
+    for (creature, creatures, drums, veins, most, tapped, left) in [
+        (thrull, 2, 2, 0, 4, 0, 0),
+        (thrull, 3, 3, 0, 6, 0, 0),
+        (thrull, 2, 2, 1, 6, 0, 0),
+        (dryad, 3, 3, 0, 3, 3, 3),
+        (dryad, 2, 1, 0, 1, 1, 2),
     ] {
         for n in 1..=most + 1 {
             let mut t = main_phase();
-            for _ in 0..drums {
-                t.battlefield(P0, "Springleaf Drum");
-            }
-            for _ in 0..creatures {
-                t.battlefield(P0, creature);
+            let all = [("Springleaf Drum", drums), (creature, creatures)];
+            for (name, n) in all.into_iter().chain([("Crystal Vein", veins)]) {
+                for _ in 0..n {
+                    t.battlefield(P0, name);
+                }
             }
             let cost = format!("{{{n}}}");
             let spell = card_from_text("Test Relic", &cost, "Artifact", None, "");
             let spell = t.custom(P0, spell, Zone::Hand(P0));
-            let what = format!("{creature}, {drums} Drums, {n} mana");
+            let what = format!("{creatures} of {creature}, {drums} Drums, {veins} Vein, {n} mana");
             assert_eq!(offered(&mut t, P0, spell), n <= most, "{what}");
             if n > most {
                 continue;
