@@ -345,6 +345,17 @@ fn a_creature_tapped_for_mana_is_sacrificed_for_its_own_mana() {
             assert_eq!(t.zone(creature), Zone::Graveyard(P0), "{spell}");
         }
     }
+    // One of the two Elves that Birchlore Rangers ("Tap two untapped Elves you control: Add one
+    // mana of any color.") tap first, with Maskwood Nexus ("Creatures you control are every
+    // creature type."), though it came before them.
+    let mut t = main_phase();
+    let [pet, _, rangers] =
+        ["Blood Pet", "Maskwood Nexus", "Birchlore Rangers"].map(|c| t.battlefield(P0, c));
+    let whisper = t.hand(P0, "Night's Whisper");
+    assert!(can_cast(&mut t, P0, whisper, CastMethod::Normal));
+    t.cast(P0, whisper).go();
+    assert!(is_tapped(&t, rangers));
+    assert_eq!(t.zone(pet), Zone::Graveyard(P0));
 }
 
 /// The permanents asked for as `t`'s costs were paid: those offered each time.
@@ -390,6 +401,35 @@ fn a_creature_tapped_to_conspire_is_sacrificed_for_the_spell() {
     }
 }
 
+/// Two additional costs announced in the other order: casualty's sacrifice (Rob the Archives:
+/// "Casualty 1", "Exile the top two cards of your library.") and then conspire's tapping. The
+/// spell is copied for each.
+#[test]
+fn a_creature_tapped_to_conspire_is_sacrificed_for_casualty() {
+    cr!("118.3", "601.2b", "601.2h", "702.78a", "702.153a");
+    ruling!(
+        "Rob the Archives",
+        "As an additional cost to cast this spell, you may sacrifice a creature with power N or greater."
+    );
+    let mut t = main_phase();
+    let wort = t.battlefield(P0, "Wort, the Raidmother");
+    let piker = t.battlefield(P0, "Goblin Piker");
+    t.lands(P0, "Mountain", 2);
+    let spell = t.hand(P0, "Rob the Archives");
+    for _ in 0..2 {
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+    }
+    let both = [Entity::Object(wort), Entity::Object(piker)];
+    t.answer_choose(P0, &both);
+    t.answer_choose(P0, &[Entity::Object(piker)]);
+    t.cast(P0, spell).go();
+    assert!(is_tapped(&t, wort));
+    assert_eq!(t.zone(piker), Zone::Graveyard(P0));
+    assert_eq!(offered_for_costs(&t), [both, both]);
+    t.resolve_all();
+    assert_eq!(t.g.exile.len(), 6);
+}
+
 /// The same with a Mountain and Phyrexian Altar ("Sacrifice a creature: Add one mana of any
 /// color."): three creatures are enough, one sacrificed for the mana, and two tapped to
 /// conspire, one of which is sacrificed for Fling. Two aren't.
@@ -410,7 +450,12 @@ fn a_creature_tapped_to_conspire_is_sacrificed_beside_one_sacrificed_for_mana() 
         t.battlefield(P0, "Phyrexian Altar");
         t.lands(P0, "Mountain", 1);
         let fling = t.hand(P0, "Fling");
+        let bears = of("Grizzly Bears");
         t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        // What Phyrexian Altar takes, then what conspire and Fling do.
+        if let Some(bears) = bears {
+            t.answer_choose(P0, &[Entity::Object(bears)]);
+        }
         t.answer_choose(P0, &[Entity::Object(wort), Entity::Object(piker)]);
         t.answer_choose(P0, &[Entity::Object(piker)]);
         t.cast(P0, fling).target(P1).go();
@@ -418,7 +463,7 @@ fn a_creature_tapped_to_conspire_is_sacrificed_beside_one_sacrificed_for_mana() 
         let conspires = asked
             .iter()
             .any(|(_, d)| matches!(d, Decision::OptionalCost { .. }));
-        let Some(bears) = of("Grizzly Bears") else {
+        let Some(bears) = bears else {
             assert!(!conspires);
             continue;
         };

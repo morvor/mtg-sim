@@ -70,6 +70,12 @@ fn a_filter_land_is_used_rather_than_a_dearer_payment() {
         paid("Vault Skirge", &["Plains", "Fetid Heath"]),
         (names(&["Fetid Heath", "Plains"]), vec![], 0)
     );
+    // Nor for Blood Pet's {B} with a filter that pays only the {1} (Azorius Signet: "{1}, {T}: Add
+    // {W}{U}.").
+    assert_eq!(
+        paid("Vault Skirge", &["Wastes", "Azorius Signet", "Blood Pet"]),
+        (names(&["Wastes"]), names(&["Blood Pet"]), 0)
+    );
     // What pays for the filter land isn't dearer in another way: {W}{W} for 1 life with Mana
     // Confluence's mana for it, not for a creature sacrificed instead of the 2 life without it.
     let confluence = "Mana Confluence";
@@ -77,6 +83,19 @@ fn a_filter_land_is_used_rather_than_a_dearer_payment() {
     assert_eq!(
         paid("White Knight", &board),
         (names(&["Fetid Heath", confluence]), vec![], 1)
+    );
+    // Nor is an artifact sacrificed to Krark-Clan Ironworks ("Sacrifice an artifact: Add {C}{C}.")
+    // for the {1} of Initiates of the Ebon Hand ("{1}: Add {B}.") instead of that life.
+    let ironworks = ["Krark-Clan Ironworks", "Ornithopter"];
+    let board = [
+        confluence,
+        "Initiates of the Ebon Hand",
+        ironworks[0],
+        ironworks[1],
+    ];
+    assert_eq!(
+        paid("Dark Ritual", &board),
+        (names(&[confluence]), vec![], 1)
     );
     // Lands alone pay as before, without it.
     assert_eq!(

@@ -142,6 +142,22 @@ fn improvise_pays_the_generic_half_the_tapped_creatures_cant() {
     }
 }
 
+/// Nor does mana that can't be spent on the spell pay the other half: with Ancient Ziggurat
+/// ("Spend this mana only to cast a creature spell.") and two Mountains, two artifacts help.
+#[test]
+fn improvise_pays_the_generic_half_restricted_mana_cant() {
+    cr!("106.6", "107.4e", "601.2b", "702.126a");
+    let mut t = main_phase();
+    let artifacts = statuary(&mut t, 2);
+    let ziggurat = t.battlefield(P0, "Ancient Ziggurat");
+    let lands = t.lands(P0, "Mountain", 2);
+    let javelin = t.hand(P0, "Flame Javelin");
+    t.cast(P0, javelin).target(P1).go();
+    assert!(!is_tapped(&t, ziggurat));
+    let mut used = artifacts.iter().chain(&lands);
+    assert!(used.all(|o| is_tapped(&t, *o)));
+}
+
 /// Teval, Arbiter of Virtue ("Spells you cast have delve."): Flame Javelin
 /// ({2/R}{2/R}{2/R}) with two Mountains and two cards in the graveyard.
 #[test]

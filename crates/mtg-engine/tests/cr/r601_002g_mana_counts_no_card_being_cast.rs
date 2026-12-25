@@ -56,15 +56,19 @@ fn an_amount_counts_the_graveyard_without_the_card_cast_from_it() {
 
 /// The same where delve pays the rest: Gurmag Angler ({6}{B}), a Zombie cast from the graveyard
 /// with Gisa and Geralf. Each other black creature card there makes {B} with Crypt of Agadeem
-/// and is then exiled for {1}: four pay for it, not three and itself.
+/// and is then exiled for {1}: four pay for it, not three and itself. With two and a third
+/// Wastes, a Blood Pet sacrificed for {B} pays the rest with its card too.
 #[test]
 fn an_amount_beside_delve_counts_no_card_being_cast() {
     cr!("601.2a", "601.2g", "702.66a");
-    for (others, castable) in [(3, false), (4, true)] {
+    for (others, wastes, pets, castable) in [(3, 2, 0, false), (4, 2, 0, true), (2, 3, 1, true)] {
         let mut t = main_phase();
         t.battlefield(P0, "Gisa and Geralf");
         t.battlefield(P0, "Crypt of Agadeem");
-        t.lands(P0, "Wastes", 2);
+        t.lands(P0, "Wastes", wastes);
+        for _ in 0..pets {
+            t.battlefield(P0, "Blood Pet");
+        }
         for _ in 0..others {
             t.graveyard(P0, "Blood Pet");
         }
@@ -130,6 +134,29 @@ fn the_colors_of_exiled_cards_are_those_of_the_cards_left_in_exile() {
         let squee = t.g.current(squee);
         assert_eq!(t.zone(squee), Zone::Exile);
         assert_eq!(casts(&mut t, squee), castable, "{other}");
+    }
+}
+
+/// Chrome Mox ("{T}: Add one mana of any of the exiled card's colors.") with Squee, the Immortal
+/// exiled with it: its red pays for Ash Zealot ({R}{R}), but not for Squee ({1}{R}{R}), which
+/// isn't in exile any more.
+#[test]
+fn the_color_of_the_card_exiled_with_a_permanent_isnt_there_for_that_card() {
+    cr!("601.2a", "601.2g");
+    for (mountains, castable) in [(1, false), (2, true)] {
+        let mut t = main_phase();
+        t.lands(P0, "Mountain", mountains);
+        t.lands(P0, "Wastes", 1);
+        let squee = t.hand(P0, "Squee, the Immortal");
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[Entity::Object(squee)]);
+        t.enter(P0, "Chrome Mox");
+        t.resolve_all();
+        let squee = t.g.current(squee);
+        assert_eq!(t.zone(squee), Zone::Exile);
+        let zealot = t.hand(P0, "Ash Zealot");
+        assert!(can_cast(&mut t, P0, zealot, CastMethod::Normal));
+        assert_eq!(casts(&mut t, squee), castable, "{mountains} Mountains");
     }
 }
 
