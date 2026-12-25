@@ -603,6 +603,19 @@ fn permanents_entering_together_see_what_players_do_as_one_of_them_enters() {
         assert_eq!(t.life(P0), 17, "{names:?}");
         assert_eq!(t.hand_size(P0), hand + 3, "{names:?}");
     }
+    // "As this enchantment enters, you lose life equal to your life total."
+    for names in [
+        ["Lich", "Vilis, Broker of Blood"],
+        ["Vilis, Broker of Blood", "Lich"],
+    ] {
+        let mut t = game();
+        t.g.players[0].life = 3;
+        let hand = t.hand_size(P0);
+        enter_together(&mut t, &names.map(|n| (P0, n)));
+        t.resolve_all();
+        assert_eq!(t.life(P0), 0, "{names:?}");
+        assert_eq!(t.hand_size(P0), hand + 3, "{names:?}");
+    }
     // "As this enchantment enters, discard your hand." with "Whenever you discard a creature
     // card, create a 2/2 black Zombie creature token."
     for names in [
@@ -615,7 +628,7 @@ fn permanents_entering_together_see_what_players_do_as_one_of_them_enters() {
         enter_together(&mut t, &names.map(|n| (P0, n)));
         t.resolve_all();
         assert!(t.in_graveyard(P0, "Hill Giant"), "{names:?}");
-        assert_eq!(t.named_on_battlefield("Zombie").len(), 2, "{names:?}");
+        assert_eq!(t.named_on_battlefield("Zombie Token").len(), 2, "{names:?}");
     }
     // But "whenever a player sacrifices a permanent" looks back to just before the event,
     // where Mayhem Devil isn't on the battlefield yet ("As Shimatsu enters, sacrifice any

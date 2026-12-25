@@ -268,9 +268,8 @@ impl Game {
         // time are paid once all the choices have been made.
         let payments = std::mem::replace(&mut self.zones.entry_payments, prev_entry_payments);
         let acts = std::mem::replace(&mut self.zones.entry_actions, prev_entry_actions);
-        // It's all part of their entering (CR 603.6d): no trigger check happens in the middle,
-        // and its events are of the batch the objects enter in (see `trigger_timing`).
-        self.batch_hold += 1;
+        // It's all part of their entering: no trigger check happens in the middle (see
+        // `trigger_timing`).
         self.atomically(|g| {
             // (The instructions effects left for after the objects enter wait for it.)
             g.rider_scope(|g| crate::entry_costs::pay_deferred(g, payments));
@@ -278,7 +277,6 @@ impl Game {
             // move at the same time, before any of them enters (CR 702.82a).
             g.rider_scope(|g| crate::entry_actions::perform(g, acts, &mut finals));
         });
-        self.batch_hold -= 1;
         self.zones.leaving_together = prev_leaving_together;
         self.zones.recording_entry = prev_recording;
         let before = (self.zones.batch_statics.as_ref()).and_then(|b| b.before.clone());
