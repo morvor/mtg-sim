@@ -138,6 +138,9 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 | 113 | `life-total-reduced-by-an-event-replaced-once`, the total after a gain in the same event | keep: Enduring Angel's player ends at 3 | "I agree with alland I agree which ones to mark as unresolveable", Dec 25 |
 | 114 | `prevention-of-a-sources-damage-happens-for-each`, one event or several | keep: a mill (Hostility: a creation) for each source and opponent, each an event; marked as unresolvable | "I agree with alland I agree which ones to mark as unresolveable", Dec 25 |
 | 115 | `mana-paid-last-asked-where-unspent-mana-counts` | keep: asked only where it matters | "I agree with alland I agree which ones to mark as unresolveable", Dec 25 |
+| 121 | `permission-judges-defined-power-on-the-stack` | switch: a power or toughness that counts cards in the zone the card leaves is judged there, as casting begins: Leonardo, Sewer Samurai can't cast a Tarmogoyf that is 2/3 in the graveyard; noted as unresolved by Wizards | "1. go with the judge quiz here", Dec 25 |
+| 119 | `enters-with-if-it-copied-lost-to-a-later-copy-effect` | keep for Dominion Saboteur (the counters are lost), and The Mimeoplasm's are lost the same way (switch) | "i agree on 2 and 3", Dec 25 |
+| 72 | `entering-counters-dont-count-as-it-enters` | keep, shown Tabak's posts of 2025 against it; marked as unresolvable | "i agree on 2 and 3", Dec 25 |
 
 ## Settled from outside sources, Dec 24 (not decided by the user, who asked that such questions be settled without them and can overrule any)
 
