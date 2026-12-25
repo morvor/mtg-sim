@@ -1285,6 +1285,13 @@ impl Game {
                 }
             }
         }
+        // And a spell cast for its mutate cost a creature to mutate onto (CR 702.140a).
+        if targets && opt.method == CastMethod::Keyword(KeywordKind::Mutate) {
+            let spec = crate::kw::mutate::target_spec(self, card);
+            if !self.targets_possible(&[spec], &ctx, card) {
+                return false;
+            }
+        }
         // Optimistic cost check, with the keywords the spell would be given as it's cast.
         let given = crate::kw::with_granted_spell_keywords(self, p, card, &chars);
         let given = crate::kw::with_permission_rider_keywords(
@@ -4703,6 +4710,14 @@ impl Game {
         let cost = &crate::kw::cumulative_upkeep::expand_repeated(self, cost, ctx);
         // "{X}, where X is ...": that much generic mana.
         let cost = &crate::defined_x_costs::fold(self, cost, ctx).0;
+        // CR 701.67a-b: the generic mana of a "waterbend {N}" part is paid with the cost's other
+        // mana or by tapping artifacts and creatures.
+        if let Some(ways) = crate::kwa::bending::ways_to_pay(self, p, cost, src, ctx) {
+            return ways.iter().any(|c| {
+                let terms = terms.clone();
+                self.can_pay_cost_optimistic_spending(p, c, src, chars, ctx, terms, keep_source)
+            });
+        }
         // CR 107.3a: parts that use an object described with X can be paid if they could be
         // with the value X has, or before it has one, for some value of X.
         let described_payable = if ctx.x_defined {
@@ -4719,7 +4734,7 @@ impl Game {
                 && !self.cost_part_payable(p, part, src, cost.has_tap(), cost.has_untap(), ctx)
                 && !crate::cost_order::payable_with_fed_cards(self, p, cost, part, src, ctx)
                 && !(cost.mana.is_some()
-                    && crate::cost_rules::untap_part_payable_with_mana(
+                    && crate::cost_rules::payable_once_tapped(
                         self,
                         p,
                         part,
@@ -4741,14 +4756,7 @@ impl Game {
             return false;
         }
         if let Some(m) = &cost.mana {
-            let mut need = crate::as_though::payment_cost(self, p, &m.with_x(0));
-            // A "waterbend {N}" part pays with mana what the artifacts and creatures tapped
-            // for it don't, and the same mana can't also pay the cost's own mana (CR
-            // 601.2h, 701.67a).
-            let waterbend = crate::kwa::bending::waterbend_mana_needed(self, p, cost, src, ctx);
-            if waterbend > 0 {
-                need.add(&ManaCost::generic(waterbend));
-            }
+            let need = crate::as_though::payment_cost(self, p, &m.with_x(0));
             if need.mana_value() == 0
                 && !need
                     .symbols
@@ -4806,7 +4814,18 @@ impl Game {
                 ..spend
             };
             let plan = crate::mana_abilities::plan_payment_by(self, p, &need, &spend, reserve);
-            return plan.is_some();
+            // With a creature tapped for it, if the cost takes one that's tapped.
+            let tapping = |g: &Game, then: &Game, o: ObjectId| {
+                let spend = SpendContext {
+                    cost_needs: crate::cost_needs::cost_needs(then, p, &cost.parts, src, ctx),
+                    ..spend.clone()
+                };
+                crate::mana_abilities::plan_tapping(g, p, o, &need, &spend, reserve)
+            };
+            let planned = plan.is_some();
+            return crate::cost_rules::payable_tapping_first(
+                self, p, cost, src, ctx, planned, &tapping,
+            );
         }
         true
     }
@@ -5295,21 +5314,27 @@ impl Game {
                 .parts
                 .iter()
                 .any(|c| matches!(c, CostPart::TapUntapped { .. }));
-        // "Untap a tapped creature you control" with a mana payment: if the tapped
-        // creatures don't suffice, tap untapped ones for mana first (Halo Fountain
+        // "Untap a tapped creature you control", "return a tapped creature you control to its
+        // owner's hand" with a mana payment: if the tapped creatures don't suffice, or are needed
+        // for the mana, tap untapped ones for mana first (Halo Fountain's and Spider-Sense's
         // rulings, CR 601.2g).
-        let has_untap_tapped = cost.mana.is_some()
-            && cost
-                .parts
-                .iter()
-                .any(|c| matches!(c, CostPart::UntapTapped { .. }));
-        if has_untap_tapped && !has_tap_untapped {
+        let takes_tapped =
+            cost.mana.is_some() && cost.parts.iter().any(crate::cost_rules::takes_tapped);
+        if takes_tapped && !has_tap_untapped {
             let snapshot = self.clone();
             return match self.pay_total_cost_ordered(p, cost, src, spend, ctx, false) {
                 Ok(paid) => Ok(paid),
                 Err(_) => {
                     self.roll_back(snapshot);
-                    crate::cost_rules::tap_untap_candidates_for_mana(self, p, cost, src, ctx);
+                    let how = |g: &Game, then: &Game, o: ObjectId| {
+                        let (m, parts) = (cost.mana.as_ref()?, cost.parts.iter());
+                        let mut ctx = ctx.clone();
+                        ctx.cost_of = spend.cost_of;
+                        let (m, spend, reserve) =
+                            then.mana_payment(p, cost, m, parts, src, spend, &ctx);
+                        crate::mana_abilities::plan_tapping(g, p, o, &m, &spend, reserve)
+                    };
+                    crate::cost_rules::tap_for_mana_first(self, p, cost, src, ctx, &how);
                     self.pay_total_cost_ordered(p, cost, src, spend, ctx, false)
                 }
             };
@@ -5348,6 +5373,24 @@ impl Game {
             has_x: spend.has_x || defined_x,
             ..spend.clone()
         };
+        // "Waterbend {N}": what's tapped for it pays that much of its generic mana, and the rest is
+        // paid with the cost's other mana (CR 701.67a-b).
+        let waterbent = match crate::kwa::bending::waterbends(cost) {
+            true => {
+                let payable = |g: &Game, c: &Cost, need: crate::mana::CostNeed| {
+                    g.mana_payable_leaving(p, c, src, spend, ctx, need)
+                };
+                let chosen = crate::kwa::bending::choose_tapped(self, p, cost, src, ctx, payable);
+                Some(chosen.ok_or_else(|| Illegal("can't waterbend".into()))?)
+            }
+            false => None,
+        };
+        let cost = waterbent.as_ref().map_or(cost, |w| &w.cost);
+        let mut spend = spend.clone();
+        spend
+            .cost_needs
+            .extend(waterbent.as_ref().map(|w| w.needs()));
+        let spend = &spend;
         let first = |c: &CostPart| taps_first && matches!(c, CostPart::TapUntapped { .. });
         if taps_first {
             for part in cost.parts.iter().filter(|c| first(c)) {
@@ -5389,6 +5432,9 @@ impl Game {
             }
             self.players[p.idx()].mana_spent_this_turn += spent.len() as u32;
             paid.mana_spent = spent;
+        }
+        if waterbent.as_ref().is_some_and(|w| !w.pay(self, p)) {
+            return Err(Illegal("can't tap what was to pay for waterbend".into()));
         }
         // Check all other parts are payable before paying any of them. (Mana abilities
         // activated above may have changed what's available, CR 121.8; callers roll back
@@ -5493,14 +5539,41 @@ impl Game {
         spend: &SpendContext,
         ctx: &Ctx,
     ) -> bool {
+        if let Some(ways) = crate::kwa::bending::ways_to_pay(self, p, cost, src, ctx) {
+            let mut ways = ways.iter();
+            return ways.any(|c| self.mana_payable(p, c, src, spend, ctx));
+        }
+        let need = crate::mana::CostNeed::default();
+        self.mana_payable_leaving(p, cost, src, spend, ctx, need)
+            .is_some()
+    }
+
+    /// [`Self::mana_payable`], leaving what `need`s to be there once the mana abilities are
+    /// activated: what the payment planned would leave for it.
+    fn mana_payable_leaving(
+        &self,
+        p: PlayerId,
+        cost: &Cost,
+        src: Option<ObjectId>,
+        spend: &SpendContext,
+        ctx: &Ctx,
+        need: crate::mana::CostNeed,
+    ) -> Option<Vec<ObjectId>> {
         let Some(m) = &cost.mana else {
-            return true;
+            return need.pool.get(..need.count).map(|v| v.to_vec());
         };
         let mut ctx = ctx.clone();
         ctx.cost_of = spend.cost_of;
+        let mut spend = spend.clone();
+        spend.cost_needs.insert(0, need);
         let parts = cost.parts.iter();
-        let (m, spend, reserve) = self.mana_payment(p, cost, m, parts, src, spend, &ctx);
-        crate::mana_abilities::plan_payment_by(self, p, &m, &spend, reserve).is_some()
+        let (m, spend, reserve) = self.mana_payment(p, cost, m, parts, src, &spend, &ctx);
+        let plan = crate::mana_abilities::plan_payment_by(self, p, &m, &spend, reserve)?;
+        if spend.cost_needs[0].count == 0 {
+            return Some(Vec::new());
+        }
+        let left = crate::mana_abilities::left_for_needs(self, &plan, &spend);
+        left.into_iter().next()
     }
 
     /// Pays one part of a cost. `untaps_src`: the cost also has {Q}, so the source isn't
@@ -6296,15 +6369,7 @@ impl Game {
                         ..
                     } if is_x(n)) =>
                 {
-                    self.max_mana_available(p) as i64
-                        + self
-                            .permanents_controlled_by(p)
-                            .iter()
-                            .filter(|o| {
-                                let o = self.obj(**o);
-                                !o.tapped && (o.is_creature() || o.is(CardType::Artifact))
-                            })
-                            .count() as i64
+                    crate::kwa::bending::most_payable(self, p) as i64
                 }
                 // A keyword action with a variable number ("blight X") or any other part
                 // that uses X: no limit of its own but the spell's "X can't be greater than

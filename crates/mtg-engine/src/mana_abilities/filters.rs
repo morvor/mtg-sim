@@ -73,6 +73,7 @@ fn plan_with_filter(
             f,
             ways,
             others: others.cloned().collect(),
+            anyway: false,
         };
         with.plan()
     })
@@ -131,6 +132,67 @@ fn cost_spend(f: &ManaSource) -> SpendContext {
     }
 }
 
+/// The payment of `cost` ([`plan_payment_by`]) with a mana ability that taps `o` and leaves it
+/// there, whether or not the mana it makes pays for anything: "return a tapped creature you
+/// control to its owner's hand" may take a creature tapped for mana (CR 601.2g-h).
+pub(crate) fn plan_tapping(
+    g: &Game,
+    p: PlayerId,
+    o: ObjectId,
+    cost: &ManaCost,
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+) -> Option<Tapping> {
+    let spend = payer_spend(g, p, spend);
+    let reqs = expand(cost, spend.x_spend)?;
+    let (may_tap, during) = (spend.reserve_may_tap, spend.beginning);
+    let all = sources_inner(g, p, reserve, may_tap, true, during, units_needed(&reqs));
+    // Each such ability, with the ways its mana can turn out. It's planned as one that costs
+    // mana is, if none.
+    let mut tapping: Vec<Vec<ManaSource>> = Vec::new();
+    for s in all
+        .iter()
+        .filter(|s| s.repeat == 0 && taps_and_leaves(s, o))
+    {
+        let mut s = s.clone();
+        s.mana.get_or_insert_default();
+        if s.obj != o && s.tap_count == 1 {
+            s.tap_pool = vec![o];
+        }
+        match tapping.iter_mut().find(|ways| same_ability(&ways[0], &s)) {
+            Some(ways) => ways.push(s),
+            None => tapping.push(vec![s]),
+        }
+    }
+    let each = crate::cost_needs::each_way_to_reach(&spend);
+    each.into_iter().find_map(|spend| {
+        let plan = tapping.iter().take(MAX_FILTERS).find_map(|ways| {
+            let f = &ways[0];
+            let others = all.iter();
+            let others = others.filter(|s| s.mana.is_none() && !s.conflicts_with(f));
+            let with = WithFilter {
+                g,
+                p,
+                reqs: &reqs,
+                spend: &spend,
+                reserve,
+                f,
+                ways,
+                others: others.cloned().collect(),
+                anyway: true,
+            };
+            with.plan()
+        })?;
+        let upto = plan.iter().position(|(s, _)| s.mana.is_some())? + 1;
+        Some(Tapping {
+            plan,
+            upto,
+            spend,
+            reserve,
+        })
+    })
+}
+
 /// The mana ability of `ways` as a source once its cost is paid.
 fn once_paid(ways: &[ManaSource]) -> Vec<ManaSource> {
     let mut ways = ways.to_vec();
@@ -151,6 +213,8 @@ struct WithFilter<'a> {
     ways: &'a [ManaSource],
     /// The sources it doesn't conflict with.
     others: Vec<ManaSource>,
+    /// It's activated even if `reqs` need none of its mana.
+    anyway: bool,
 }
 
 impl WithFilter<'_> {
@@ -172,6 +236,7 @@ impl WithFilter<'_> {
                 reqs: &cost,
                 spend: &spend,
                 spared: &spared,
+                anyway: self.anyway,
             };
             let first = Some(&first);
             let plan = solve_payment(g, p, self.reqs, self.spend, &Means { first, ..means });
@@ -278,7 +343,11 @@ impl WithFilter<'_> {
         // The activations of the whole payment, in order.
         let (with_f, rest): (Plan, Plan) =
             rest.into_iter().partition(|(s, _)| same_ability(s, self.f));
-        let (mut now_f, types) = with_f.into_iter().next()?;
+        let unused = || {
+            let f = once_paid(&then.ways).into_iter().next();
+            f.filter(|_| self.anyway).map(|f| (f, Vec::new()))
+        };
+        let (mut now_f, types) = with_f.into_iter().next().or_else(unused)?;
         now_f.mana = f.mana.clone();
         now_f.cost_pool = f.cost_pool.clone();
         now_f.cost_sources = f.cost_sources;

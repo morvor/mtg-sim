@@ -11,7 +11,7 @@
 //! objects for them (register `automatic-mana-payment`).
 
 use crate::ability::*;
-use crate::cost_rules::untap_candidates;
+use crate::cost_rules::tapped_for_part;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::mana::{CostNeed, SpendContext, TotalNeed};
@@ -50,11 +50,11 @@ pub fn cost_needs<'a>(
     for part in parts {
         match part {
             CostPart::Effect(e) => done_to.extend(acted_on(g, p, e, ctx)),
-            CostPart::UntapTapped { filter, count } => {
-                let count = g.eval_value(count, ctx).max(0) as usize;
+            CostPart::UntapTapped { count, .. } => {
+                let pool = tapped_for_part(g, p, part, src, untaps_src, ctx);
                 done_to.push(CostNeed {
-                    pool: untap_candidates(g, p, filter, count, src, untaps_src, ctx),
-                    count,
+                    pool: pool.unwrap_or_default(),
+                    count: g.eval_value(count, ctx).max(0) as usize,
                     taps: false,
                 });
             }
@@ -78,6 +78,10 @@ pub fn cost_needs<'a>(
             continue;
         }
         if let Some(mut n) = need_of(g, p, part, src, ctx) {
+            // ("Return a tapped creature you control": one may be tapped for the mana first.)
+            if let Some(pool) = tapped_for_part(g, p, part, src, untaps_src, ctx) {
+                n.pool = pool;
+            }
             if n.taps && taps_src {
                 n.pool.retain(|o| Some(*o) != src);
             }

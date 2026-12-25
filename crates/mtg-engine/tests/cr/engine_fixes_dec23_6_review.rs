@@ -4612,6 +4612,338 @@ fn a_food_that_cant_be_sacrificed_for_a_cost_isnt_foraged_with() {
 }
 
 #[test]
+fn a_waterbend_cost_is_paid_together_with_the_spells_mana() {
+    cr!("701.67a", "701.67b", "601.2b", "601.2f", "601.2g", "601.2h", "118.3", "119.4");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    interp!("default-cost-helpers");
+    interp!("unaffordable-choices-arent-offered");
+    ruling!(
+        "Spirit Water Revival",
+        "that artifact or creature won't be on the battlefield when you pay the spell's costs, so you won't be able to tap it for waterbend."
+    );
+    let waterbend = (String::from("waterbend"), None);
+    // {1}{U}{U}, and "you may waterbend {6}": three lands make four mana, and the four artifacts
+    // and creatures are tapped or, creatures only, sacrificed to Thermopod for {R}. That's eight of
+    // nine, also with Ancient Tomb's mana in the pool already. With a Memnite, it's nine.
+    let mine = [
+        "Island",
+        "Island",
+        "Ancient Tomb",
+        "Thermopod",
+        "White Knight",
+        "Treasure Map",
+        "Vampire Nighthawk",
+        "Memnite",
+    ];
+    for tomb_first in [false, true] {
+        for (mine, payable) in [(&mine[..7], false), (&mine[..], true)] {
+            let (mut t, revival) = with_spell(mine, &[], &[], "Spirit Water Revival");
+            if tomb_first {
+                let tomb = t.named_on_battlefield("Ancient Tomb")[0];
+                tap_for_mana(&mut t, P0, tomb);
+            }
+            t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+            t.cast(P0, revival).go();
+            assert_eq!(offers(&t).contains(&waterbend), payable, "{mine:?}");
+            let left = t.g.permanents().filter(|o| o.controller == P0 && !o.tapped);
+            let left = left.count() + pool_total(&t, P0);
+            assert_eq!(left == 0, payable, "{}", t.dump_log());
+        }
+    }
+    // {1}{B}{B}, and "you may waterbend {4}", at 3 life: the Confluences' life is paid before
+    // Ancient Tomb's damage. At 2 life, only two of them can be activated.
+    let mine = [
+        &times(3, "Mana Confluence", &["Ancient Tomb"])[..],
+        &["Swamp"; 2],
+    ]
+    .concat();
+    for (life, payable) in [(3, true), (2, false)] {
+        let (mut t, bending) = with_spell(&mine, &[], &[], "Ruinous Waterbending");
+        t.g.players[0].life = life;
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(payable));
+        t.cast(P0, bending).go();
+        assert_eq!(offers(&t).contains(&waterbend), payable, "{life} life");
+        assert_eq!(untapped_lands(&t, P0) == 0, payable, "{}", t.dump_log());
+    }
+    // {U}{U} and waterbend {5}: the Memnite chosen for it isn't tapped for Springleaf Drum's mana.
+    let mine = times(
+        5,
+        "Island",
+        &["Springleaf Drum", "Memnite", "Grizzly Bears"],
+    );
+    let (mut t, whip) = with_spell(&mine, &[], &[], "Water Whip");
+    let memnite = t.named_on_battlefield("Memnite")[0];
+    t.answer_choose(P0, &[obj(memnite)]);
+    t.cast(P0, whip).go();
+    let untapped = |o: &&object::GameObject| o.controller == P0 && !o.tapped;
+    assert_eq!(t.g.permanents().filter(untapped).count(), 0);
+}
+
+#[test]
+fn mana_for_a_waterbend_cost_is_spent_on_the_spell() {
+    cr!("701.67b", "601.2f", "601.2h", "106.6");
+    ruling!(
+        "Water Whip",
+        "you may tap an untapped artifact or creature you control rather than pay one generic mana in that total cost"
+    );
+    // {U}{U} and "As an additional cost to cast this spell, waterbend {5}": Tablet of Discovery's
+    // "{T}: Add {R}{R}. Spend this mana only to cast instant and sorcery spells." pays for two.
+    let mine = times(5, "Island", &["Tablet of Discovery"]);
+    assert!(!listed(&mine[1..], &[], &[], "Water Whip"));
+    let (mut t, whip) = with_spell(&mine, &[], &[], "Water Whip");
+    t.cast(P0, whip).go();
+    assert_eq!(untapped_lands(&t, P0), 0);
+    // {3}{U/B} and "you may waterbend {2}": none of that {R}{R} pays for a creature spell, so all
+    // six permanents pay {1} or {B} each, and the half isn't {U}, for which Springleaf Drum would
+    // tap the Memnite.
+    supported("Katara, Seeking Revenge");
+    let mine = [
+        "Swamp",
+        "Swamp",
+        "Swamp",
+        "Springleaf Drum",
+        "Memnite",
+        "Tablet of Discovery",
+    ];
+    let (mut t, katara) = with_spell(&mine, &[], &[], "Katara, Seeking Revenge");
+    t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+    t.cast(P0, katara).go();
+    assert!(t.g.permanents().all(|o| o.controller != P0 || o.tapped));
+    // Aberrant Manawurm: "Whenever you cast an instant or sorcery spell, this creature gets +X/+0
+    // until end of turn, where X is the amount of mana spent to cast that spell." It's tapped
+    // rather than one mana paid, or not.
+    supported("Aberrant Manawurm");
+    for (tapped, power) in [(true, 2 + 6), (false, 2 + 7)] {
+        let mine = times(7, "Island", &["Aberrant Manawurm"]);
+        let (mut t, whip) = with_spell(&mine, &[], &[], "Water Whip");
+        let wurm = t.named_on_battlefield("Aberrant Manawurm")[0];
+        t.answer_choose(P0, &[obj(wurm)][..usize::from(tapped)]);
+        t.cast(P0, whip).go();
+        t.resolve();
+        assert_eq!(t.pt(wurm), (power, 5), "{}", t.dump_log());
+        assert_eq!(t.g.obj(wurm).tapped, tapped);
+        assert_eq!(untapped_lands(&t, P0), usize::from(tapped));
+    }
+}
+
+#[test]
+fn a_creature_tapped_for_its_own_ability_isnt_tapped_for_waterbend() {
+    cr!("701.67a", "118.3", "602.2b");
+    // "Waterbend {3}, {T}: Tap target creature an opponent controls."
+    supported("North Pole Patrol");
+    for (more, payable) in [(&[][..], false), (&["Memnite"], true), (&["Island"], true)] {
+        let mut t = main_phase();
+        let patrol = t.battlefield(P0, "North Pole Patrol");
+        for name in ["Island", "Island"].iter().chain(more) {
+            t.battlefield(P0, name);
+        }
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.settle();
+        let done = t.activate(P0, patrol, 1, &[obj(bears)]);
+        assert_eq!(done.is_ok(), payable, "{more:?}: {done:?}");
+        // Only the Memnite could be tapped for it.
+        let asked = |(_, d): &(PlayerId, Decision)| match d {
+            Decision::ChooseEntities { candidates, .. } => candidates.len() == 1,
+            _ => false,
+        };
+        assert_eq!(t.asked().iter().any(asked), more == ["Memnite"]);
+        t.resolve_all();
+        assert_eq!(t.g.obj(bears).tapped, payable);
+    }
+}
+
+#[test]
+fn the_greatest_x_of_a_waterbend_cost_is_found_fast() {
+    cr!("701.67a", "107.3a", "601.2b", "601.2g", "601.2h", "602.2b");
+    interp!("default-numbers");
+    ruling!(
+        "Katara, Water Tribe's Hope",
+        "you may tap an untapped artifact or creature you control rather than pay one generic mana in that total cost"
+    );
+    // "Waterbend {X}: Creatures you control have base power and toughness X/X until end of turn.
+    // X can't be 0." 20 Islands and ten Elves make 30 mana. The 31 other creatures and the
+    // Springleaf Drum are tapped or, creatures only, sacrificed to Thermopod for {R}, as the
+    // Elves are, once they're tapped for mana.
+    supported("Katara, Water Tribe's Hope");
+    let mut t = main_phase();
+    for name in times(20, "Island", &["Springleaf Drum", "Thermopod"]) {
+        t.battlefield(P0, name);
+    }
+    for _ in 0..10 {
+        for name in ["Memnite", "Grizzly Bears", "Llanowar Elves"] {
+            t.battlefield(P0, name);
+        }
+    }
+    let katara = t.battlefield(P0, "Katara, Water Tribe's Hope");
+    t.settle();
+    t.answer(P0, DecisionKind::X, Answer::Number(63));
+    let start = Instant::now();
+    let done = t.activate(P0, katara, 0, &[]);
+    let took = start.elapsed();
+    assert!(done.is_ok(), "{done:?}\n{}", t.dump_log());
+    assert!(took < Duration::from_secs(5), "took {took:?}");
+    assert_eq!(offered_x_max(&t, P0), Some(63));
+    // Everything is used up.
+    assert_eq!((untapped_lands(&t, P0), pool_total(&t, P0)), (0, 0));
+    let untapped = |o: &&object::GameObject| o.controller == P0 && !o.tapped;
+    assert_eq!(t.g.permanents().filter(untapped).count(), 0);
+}
+
+#[test]
+fn a_creature_tapped_for_its_mana_can_be_returned_for_web_slinging() {
+    cr!("702.188a", "601.2b", "601.2g", "601.2h", "602.2b");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    ruling!(
+        "Spider-Sense",
+        "if you tap a creature with a mana ability to pay part of the spell's web-slinging cost, you could also return that creature to your hand"
+    );
+    let web = CastMethod::Keyword(KeywordKind::WebSlinging);
+    // Web-slinging {W}: "You may cast this spell for {W} if you also return a tapped creature you
+    // control to its owner's hand."
+    let spider = "Spider-Man, Web-Slinger";
+    let [pilgrim, elves, drum] = ["Avacyn's Pilgrim", "Llanowar Elves", "Springleaf Drum"];
+    let [magus, selvala] = ["Magus of the Coffers", "Selvala, Heart of the Wilds"];
+    for (mine, returned) in [
+        (vec![pilgrim], Some(pilgrim)),
+        (vec!["Plains", "Plains", pilgrim], Some(pilgrim)),
+        // Its {G} pays for nothing, but it's tapped.
+        (vec!["Plains", elves], Some(elves)),
+        (vec![elves], None),
+        // The Drum taps it.
+        (vec!["Plains", drum, "Memnite"], Some("Memnite")),
+        (vec![drum, "Memnite"], Some("Memnite")),
+        (vec!["Plains", "Plains", "Memnite"], None),
+        // "{T}, Sacrifice this creature: Add {C}{C}." leaves nothing to return.
+        (vec!["Plains", "Generator Servant"], None),
+        // Mana abilities that cost mana: "{1}, {T}: Add one mana of any color." and "{2}, {T}: Add
+        // {B} for each Swamp you control."
+        (vec!["Island", "Rootrider Faun"], Some("Rootrider Faun")),
+        (vec!["Plains", "Swamp", magus], None),
+        (vec!["Plains", "Swamp", "Swamp", magus], Some(magus)),
+        // "{G}, {T}: Add X mana in any combination of colors, where X is the greatest power among
+        // creatures you control.": the Giant's is counted no more once it pays that {G}.
+        (
+            vec!["Plains", "Phyrexian Altar", "Hill Giant", selvala],
+            Some(selvala),
+        ),
+        // The one that's returned isn't sacrificed for the mana.
+        (vec!["Phyrexian Altar", elves], None),
+        (vec!["Phyrexian Altar", elves, "Memnite"], Some(elves)),
+    ] {
+        let (mut t, spell) = with_spell(&mine, &[], &[], spider);
+        assert_eq!(can_cast(&mut t, P0, spell, web.clone()), returned.is_some());
+        let cast = t.cast(P0, spell).method(web.clone()).try_go();
+        assert_eq!(cast.is_ok(), returned.is_some(), "{mine:?}: {cast:?}");
+        if let Some(name) = returned {
+            assert!(t.in_hand(P0, name), "{mine:?}\n{}", t.dump_log());
+        }
+    }
+    // The creature that's tapped already is needed for its mana, "Sacrifice this creature: Add {B}."
+    // or "Sacrifice this creature: Add one mana of any color.", for web-slinging {1}{G}{W} and {W}.
+    for (mine, spider) in [
+        (
+            vec!["Blood Pet", "Mana Confluence", elves],
+            "Spider-Man India",
+        ),
+        (vec!["Wild Cantor", elves], spider),
+    ] {
+        let (mut t, spell) = with_spell(&mine, &[], &[], spider);
+        let tapped = t.named_on_battlefield(mine[0])[0];
+        t.g.obj_mut(tapped).tapped = true;
+        assert!(can_cast(&mut t, P0, spell, web.clone()), "{mine:?}");
+        t.cast(P0, spell).method(web.clone()).go();
+        assert!(t.in_hand(P0, elves), "{}", t.dump_log());
+        assert!(t.in_graveyard(P0, mine[0]), "{}", t.dump_log());
+    }
+    // Which one is up to the payer.
+    for chosen in [pilgrim, elves] {
+        let (mut t, spell) = with_spell(&["Plains", pilgrim, elves], &[], &[], spider);
+        let creature = t.named_on_battlefield(chosen)[0];
+        t.answer_choose(P0, &[obj(creature)]);
+        t.cast(P0, spell).method(web.clone()).go();
+        assert!(t.in_hand(P0, chosen), "{}", t.dump_log());
+        assert_eq!(untapped_lands(&t, P0), usize::from(chosen == pilgrim));
+    }
+    for chosen in ["Memnite", "Grizzly Bears"] {
+        let mine = ["Plains", drum, "Memnite", "Grizzly Bears"];
+        let (mut t, spell) = with_spell(&mine, &[], &[], spider);
+        let creature = t.named_on_battlefield(chosen)[0];
+        t.answer_choose(P0, &[obj(creature)]);
+        t.cast(P0, spell).method(web.clone()).go();
+        assert!(t.in_hand(P0, chosen), "{}", t.dump_log());
+    }
+    // "{2}, Return a tapped creature you control to its owner's hand: Put this card from your hand
+    // onto the battlefield. Activate only as a sorcery."
+    for (creature, payable) in [(elves, true), ("Memnite", false)] {
+        let mine = times(2, "Forest", &[creature]);
+        let (mut t, retreat) = with_spell(&mine, &[], &[], "Urban Retreat");
+        t.g.turn.priority = Some(P0);
+        let of = |a: &Action| matches!(a, Action::Activate { source, .. } if *source == retreat);
+        assert_eq!(t.g.legal_actions(P0).iter().any(of), payable, "{creature}");
+        let done = t.activate(P0, retreat, 1, &[]);
+        assert_eq!(done.is_ok(), payable, "{creature}: {done:?}");
+        t.resolve_all();
+        let there = t.named_on_battlefield("Urban Retreat").len();
+        assert_eq!(there, usize::from(payable), "{}", t.dump_log());
+        assert_eq!(t.in_hand(P0, creature), payable);
+    }
+}
+
+#[test]
+fn a_creature_another_permanent_taps_for_mana_can_be_untapped_for_a_cost() {
+    cr!("601.2g", "601.2h", "602.2b", "118.3");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    ruling!(
+        "Halo Fountain",
+        "Activating mana abilities is done before paying costs when activating an ability."
+    );
+    // "{W}, {T}, Untap a tapped creature you control: ...", then "{W}{W}, {T}, Untap two tapped
+    // creatures you control: Draw a card." A Springleaf Drum taps only one creature.
+    let drum = "Springleaf Drum";
+    for (ability, mine, payable) in [
+        (0, vec![drum, "Memnite"], true),
+        (0, vec!["Plains", "Memnite"], false),
+        (1, vec!["Plains", drum, "Memnite", "Memnite"], false),
+        (1, vec!["Plains", drum, drum, "Memnite", "Memnite"], true),
+        (1, vec!["Plains", drum, "Memnite", "Llanowar Elves"], true),
+    ] {
+        let mut t = main_phase();
+        let fountain = t.battlefield(P0, "Halo Fountain");
+        for name in &mine {
+            t.battlefield(P0, name);
+        }
+        t.library_top(P0, "Island");
+        t.settle();
+        let uid = t.obj_now(fountain).chars.abilities[ability].uid;
+        let of = |a: &Action| matches!(a, Action::Activate { source, ability } if *source == fountain && *ability == uid);
+        t.g.turn.priority = Some(P0);
+        let listed = t.g.legal_actions(P0).iter().any(of);
+        assert_eq!(listed, payable, "{ability} {mine:?}");
+        let done = t.activate(P0, fountain, ability, &[]);
+        assert_eq!(done.is_ok(), payable, "{ability} {mine:?}: {done:?}");
+    }
+}
+
+#[test]
+fn a_spell_cast_for_its_mutate_cost_needs_a_creature_to_mutate_onto() {
+    cr!("702.140a", "601.2c", "601.3", "702.18a");
+    // Mutate {1}{G}{G}: "put it over or under target non-Human creature you own."
+    let mutate = CastMethod::Keyword(KeywordKind::Mutate);
+    for (creature, theirs, payable) in [
+        (None, None, false),
+        (Some("White Knight"), None, false),
+        (None, Some("Grizzly Bears"), false),
+        // It has shroud.
+        (Some("Blastoderm"), None, false),
+        (Some("Grizzly Bears"), None, true),
+    ] {
+        let mine = times(3, "Forest", &Vec::from_iter(creature));
+        let (t, spell) = with_spell(&mine, &Vec::from_iter(theirs), &[], "Gemrazer");
+        assert_eq!(castable(t, spell, &mutate), payable, "{creature:?}");
+    }
+}
+
+#[test]
 fn a_creature_that_cant_have_counters_put_on_it_cant_be_blighted() {
     cr!("701.68b", "614.17b", "601.2b", "608.2d");
     ruling!(
