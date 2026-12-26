@@ -216,6 +216,7 @@ fn paid_with_its_own_object(
         if now.dirty {
             now.recompute();
         }
+        spare_whats_new(g, &mut now);
         // The rest of the payment, and the other parts of the cost, with what there is then.
         let mut spend = spend.clone();
         for need in &mut spend.cost_needs {
@@ -857,6 +858,16 @@ struct CostPaid {
     apart: usize,
 }
 
+/// Sees to it that what's planned on `now`, a copy of `g` on which mana abilities have been
+/// activated, counts on nothing that came to be meanwhile: the card of a creature sacrificed for
+/// mana, as evidence, or a permanent that Hostage Taker gives back as it's sacrificed. As the
+/// payment begins it isn't there, and what's sacrificed is the player's choice then (CR 601.2g).
+fn spare_whats_new(g: &Game, now: &mut Game) {
+    now.special
+        .planned_among
+        .get_or_insert_with(|| g.objects.len());
+}
+
 /// Looks ahead, on a copy of the game, to when the cost of `plan`'s filter is paid: its
 /// activations `from` there on up to the filter are carried out, and the filter's cost is paid
 /// with the mana of those planned for it, and that planned for it of what the pool has before
@@ -894,6 +905,7 @@ fn once_cost_paid(
     if paying == at && apart.is_none() {
         before = pool(&now);
     }
+    spare_whats_new(g, &mut now);
     let spent = units_for_cost(&now, p, f, before)?;
     let mut ways = filters_of(&now, p, spend, reserve, f.x.map(|x| x as usize));
     ways.retain(|s| same_ability(s, f) && s.x == f.x);
@@ -2060,6 +2072,7 @@ fn after_first(
     if now.dirty {
         now.recompute();
     }
+    spare_whats_new(g, &mut now);
     let left = |needed| sources_to_pay(&now, p, spend, reserve, false, Some(needed));
     let (begun, rest) = begun_and_rest(reqs, spend, &plan[..first], |reqs, spend| {
         let sources = left(units_needed(reqs));

@@ -53,6 +53,22 @@ fn helpers(g: &Game, p: PlayerId) -> Vec<PlayerId> {
         .collect()
 }
 
+/// The most mana another player could pay for a spell of `p`'s with assist. Whether an opponent
+/// would isn't known until they're asked.
+pub(super) fn most_help(g: &Game, p: PlayerId) -> u32 {
+    let most = helpers(g, p).into_iter().map(|q| g.max_mana_available(q));
+    most.max().unwrap_or(0)
+}
+
+/// What `find` finds of a spell with assist counting on as much help as another player could give.
+/// (For what can't be paid for without: by default no opponent helps.)
+pub(crate) fn counting_on_help<T>(g: &mut Game, find: impl FnOnce(&mut Game) -> T) -> T {
+    let before = std::mem::replace(&mut g.special.counts_on_help, true);
+    let found = find(g);
+    g.special.counts_on_help = before;
+    found
+}
+
 impl KeywordRules for Assist {
     fn kinds(&self) -> &'static [KeywordKind] {
         &[KeywordKind::Assist]
@@ -76,6 +92,11 @@ impl KeywordRules for Assist {
         }
         let mut teammates = g.teammates(p);
         teammates.retain(|q| others.contains(q));
+        // (An opponent helps only where what that could pay for is looked for.)
+        if g.special.counts_on_help {
+            teammates.clone_from(&others);
+            teammates.sort_by_cached_key(|q| std::cmp::Reverse(g.max_mana_available(*q)));
+        }
         let default_helper = teammates
             .iter()
             .copied()
@@ -164,13 +185,8 @@ impl KeywordRules for Assist {
         // CR 702.132a: any other player may help, an opponent too. Whether they would isn't
         // known until they're asked; if they don't, the casting is reversed (CR 734.1;
         // register `castability-is-optimistic`).
-        let help = helpers(g, p)
-            .into_iter()
-            .map(|q| g.max_mana_available(q))
-            .max()
-            .unwrap_or(0);
         if let Some(m) = cost.mana.as_mut() {
-            m.reduce_generic(help);
+            m.reduce_generic(most_help(g, p));
         }
     }
 }

@@ -12,36 +12,141 @@
 //! * [`counters_payable`]: "remove any number of +1/+1 counters from among creatures you
 //!   control" and "removing a counter from a creature you control" (Hierophant Bio-Titan
 //!   cast with Falco Spara, Pactweaver): each counter pays one of them.
+//! * [`taps_payable`]: "tap an untapped Vampire you control" (New Blood) and the creature that
+//!   harmonize taps: a creature is tapped for only one of them. As one is paid, the permanents
+//!   the others need are left ([`TapsLeft`]).
 
 use crate::ability::*;
+use crate::cost_needs::{cost_needs, each_way_to_reach, totals_needed};
 use crate::eval::Ctx;
 use crate::game::Game;
+use crate::mana::{CostNeed, SpendContext};
+use crate::mana_abilities::needs_met;
 use crate::types::*;
 
-/// Whether the parts of the (expanded) cost `cost` of `p`'s can be paid together, as far as
-/// this module judges it. Each part alone is checked elsewhere.
+/// Whether the `parts` of an (expanded) cost of `p`'s that are still to be paid can be paid
+/// together, as far as this module judges it. Each part alone is checked elsewhere.
 pub(crate) fn jointly_payable(
     g: &Game,
     p: PlayerId,
-    cost: &Cost,
+    parts: &[&CostPart],
     src: Option<ObjectId>,
     ctx: &Ctx,
 ) -> bool {
-    if cost.parts.len() < 2 {
+    if parts.len() < 2 {
         return true;
     }
     // The player paying performs the cost's actions ("you" is that player).
     let mut own = ctx.clone();
     own.controller = p;
-    draws_payable(g, cost, &own)
-        && moves_payable(g, cost, &own)
-        && counters_payable(g, p, cost, src, ctx)
+    draws_payable(g, parts, &own)
+        && moves_payable(g, parts, &own)
+        && counters_payable(g, p, parts, src, ctx)
+        && taps_payable(g, p, parts, src, ctx)
+}
+
+/// Whether paying `part` taps untapped permanents other than the source ("Tap two untapped
+/// creatures you control", teamwork).
+fn taps_others(part: &CostPart) -> bool {
+    matches!(
+        part,
+        CostPart::TapUntapped { .. } | CostPart::TapTotalPower { .. }
+    )
+}
+
+/// What those of `parts` that tap untapped permanents tap, for each way there is to reach a total
+/// power. (The source isn't one of them if its own {T} is among `parts`.)
+fn tapped_for(
+    g: &Game,
+    p: PlayerId,
+    parts: &[&CostPart],
+    src: Option<ObjectId>,
+    ctx: &Ctx,
+) -> Vec<Vec<CostNeed>> {
+    let taps = |c: &&CostPart| taps_others(c) || matches!(c, CostPart::Tap);
+    let parts: Vec<&CostPart> = parts.iter().copied().filter(taps).collect();
+    let spend = SpendContext {
+        cost_needs: cost_needs(g, p, parts.iter().copied(), src, ctx),
+        totals_needed: totals_needed(g, p, parts.iter().copied(), src, ctx),
+        ..Default::default()
+    };
+    let ways = each_way_to_reach(&spend).into_iter();
+    ways.map(|way| way.cost_needs).collect()
+}
+
+/// Whether the parts that tap untapped permanents can each tap different ones (CR 118.3).
+fn taps_payable(
+    g: &Game,
+    p: PlayerId,
+    parts: &[&CostPart],
+    src: Option<ObjectId>,
+    ctx: &Ctx,
+) -> bool {
+    parts.iter().filter(|c| taps_others(c)).count() < 2
+        || tapped_for(g, p, parts, src, ctx)
+            .iter()
+            .any(|needs| needs_met(needs))
+}
+
+/// What those parts of a cost that are paid later tap, as one that taps others is paid.
+pub(crate) struct TapsLeft {
+    /// (As [`tapped_for`] says.)
+    ways: Vec<Vec<CostNeed>>,
+}
+
+impl TapsLeft {
+    /// `None` if no part of `later` taps permanents other than the source.
+    pub(crate) fn of(
+        g: &Game,
+        p: PlayerId,
+        later: &[&CostPart],
+        src: Option<ObjectId>,
+        ctx: &Ctx,
+    ) -> Option<Self> {
+        let taps = later.iter().any(|c| taps_others(c));
+        taps.then(|| TapsLeft {
+            ways: tapped_for(g, p, later, src, ctx),
+        })
+    }
+
+    /// Whether they can still be paid once `tapped` are tapped.
+    pub(crate) fn payable_without(&self, tapped: &[ObjectId]) -> bool {
+        self.ways.iter().any(|needs| {
+            let mut left = needs.clone();
+            for need in &mut left {
+                need.pool.retain(|o| !tapped.contains(o));
+            }
+            needs_met(&left)
+        })
+    }
+}
+
+/// `p`'s choice of the `n` permanents among `cands` that are tapped for a part of a cost ("Tap `n`
+/// [permanents that match `filter`]"), such that its parts `later` can still be paid ([`TapsLeft`],
+/// [`crate::cost_order::choose_leaving`]).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn choose_to_tap(
+    g: &mut Game,
+    p: PlayerId,
+    src: Option<ObjectId>,
+    filter: &Filter,
+    cands: Vec<ObjectId>,
+    n: u32,
+    later: &[&CostPart],
+    ctx: &Ctx,
+) -> Vec<ObjectId> {
+    let prompt = "Choose permanents to tap (cost)";
+    let Some(left) = TapsLeft::of(g, p, later, src, ctx) else {
+        return crate::target_groups::choose_together(g, p, src, prompt, filter, cands, n, n, ctx);
+    };
+    let payable = |tapped: &[ObjectId]| left.payable_without(tapped);
+    crate::cost_order::choose_leaving(g, p, src, prompt, filter, cands, n, ctx, &payable)
 }
 
 /// CR 121.2b: the draws of all the parts, counted for each player.
-fn draws_payable(g: &Game, cost: &Cost, ctx: &Ctx) -> bool {
+fn draws_payable(g: &Game, parts: &[&CostPart], ctx: &Ctx) -> bool {
     let mut drawn: Vec<(PlayerId, i64)> = Vec::new();
-    for part in &cost.parts {
+    for part in parts {
         let CostPart::Effect(e) = part else { continue };
         let Effect::Draw { who, n } = &**e else {
             continue;
@@ -69,9 +174,8 @@ struct Moved<'a> {
 /// Whether different objects can be chosen for each part that moves chosen objects ("put
 /// two cards from a single graveyard on the bottom of their owner's library", "exile a
 /// creature card from your graveyard").
-fn moves_payable(g: &Game, cost: &Cost, ctx: &Ctx) -> bool {
-    let moved: Vec<Moved<'_>> = cost
-        .parts
+fn moves_payable(g: &Game, parts: &[&CostPart], ctx: &Ctx) -> bool {
+    let moved: Vec<Moved<'_>> = parts
         .iter()
         .filter_map(|part| match part {
             CostPart::Effect(e) => match &**e {
@@ -184,10 +288,15 @@ struct Removed {
 }
 
 /// Whether the parts that remove counters can each be paid with different ones.
-fn counters_payable(g: &Game, p: PlayerId, cost: &Cost, src: Option<ObjectId>, ctx: &Ctx) -> bool {
+fn counters_payable(
+    g: &Game,
+    p: PlayerId,
+    parts: &[&CostPart],
+    src: Option<ObjectId>,
+    ctx: &Ctx,
+) -> bool {
     let n = |v: &Value| g.eval_value(v, ctx).max(0) as u32;
-    let mut parts: Vec<Removed> = cost
-        .parts
+    let mut parts: Vec<Removed> = parts
         .iter()
         .filter_map(|part| match part {
             CostPart::RemoveCounters { kind, count } => Some(Removed {

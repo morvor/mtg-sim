@@ -952,15 +952,12 @@ pub(crate) fn choose(
     later: &[&CostPart],
     ctx: &Ctx,
 ) -> Vec<ObjectId> {
-    let any = |g: &mut Game, cands: Vec<ObjectId>| {
-        choose_together(g, p, src, prompt, filter, cands, n, n, ctx)
-    };
-    if later.is_empty() || !together_of(filter).is_empty() {
-        return any(g, cands);
+    if later.is_empty() {
+        return choose_together(g, p, src, prompt, filter, cands, n, n, ctx);
     }
     let rest = Takes::of(g, p, later, src, None, ctx);
     if !later.iter().any(|c| judged_together(c)) && !rest.could_take(&cands) {
-        return any(g, cands);
+        return choose_together(g, p, src, prompt, filter, cands, n, n, ctx);
     }
     let exiling = later.iter().filter(|c| judged_together(c));
     let now = Feeder {
@@ -973,6 +970,29 @@ pub(crate) fn choose(
             .collect(),
     };
     let payable = |v: &[ObjectId]| rest.once_chosen(&now, v).payable();
+    choose_leaving(g, p, src, prompt, filter, cands, n, ctx, &payable)
+}
+
+/// `p`'s choice of the `n` objects a part of a cost takes among `cands`, which match `filter`:
+/// what leaves the cost's other parts `payable`, as [`choose`] says.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn choose_leaving(
+    g: &mut Game,
+    p: PlayerId,
+    src: Option<ObjectId>,
+    prompt: &str,
+    filter: &Filter,
+    cands: Vec<ObjectId>,
+    n: u32,
+    ctx: &Ctx,
+    payable: &dyn Fn(&[ObjectId]) -> bool,
+) -> Vec<ObjectId> {
+    let any = |g: &mut Game, cands: Vec<ObjectId>| {
+        choose_together(g, p, src, prompt, filter, cands, n, n, ctx)
+    };
+    if !together_of(filter).is_empty() {
+        return any(g, cands);
+    }
     let fitting: Vec<ObjectId> = cands.iter().copied().filter(|c| payable(&[*c])).collect();
     if fitting.len() < n as usize {
         return any(g, cands);

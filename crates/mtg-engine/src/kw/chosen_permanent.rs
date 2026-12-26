@@ -16,6 +16,7 @@ use crate::cost_choices::Announcing;
 use crate::decision::{Answer, Decision};
 use crate::eval::Ctx;
 use crate::game::Game;
+use crate::keywords::KeywordKind;
 use crate::mana::{ManaCost, ManaSymbol};
 use crate::object::{CastMethod, Characteristics};
 use crate::types::*;
@@ -96,12 +97,33 @@ impl Choice {
         picks
     }
 
+    /// [`Self::picks`] for `spell`, whose additional costs are `extra`: none, if it can be, before
+    /// those that leave its total cost as it is, one without generic mana.
+    fn picks_for(&self, g: &mut Game, spell: &Announcing<'_>, extra: &Cost) -> Vec<Pick> {
+        let cost = cast_for(spell.chars, spell.opt);
+        let mut picks = self.picks(g, spell.p, &cost);
+        // (An X still to be chosen can be greater by what they take off.)
+        let none = picks.iter().position(|pick| pick.permanent.is_none());
+        let Some(none) = none.filter(|_| !cost.has_x()) else {
+            return picks;
+        };
+        let mut total = |permanent| {
+            let opt = assuming(spell.opt, permanent);
+            let spell = Announcing::new(spell.p, spell.id, spell.chars, &opt);
+            spell.total_mana(g, extra).mana_value()
+        };
+        let all = total(None);
+        let some = picks[..none].partition_point(|pick| total(pick.permanent) < all);
+        picks[some..=none].rotate_right(1);
+        picks
+    }
+
     /// Asks the controller of `spell` for it, and adds what it costs to `extra`. What would leave
     /// a total cost that can't be paid isn't offered, though it's taken (register
     /// `unaffordable-choices-arent-offered`), nor chosen by default. (Of the rest, the default is
-    /// the first of [`Self::picks`] with which it can be paid with mana that may be spent on the
-    /// spell: not always the one that takes the most off, as a creature tapped for harmonize
-    /// can't be tapped for mana too.)
+    /// the first of [`Self::picks_for`] with which it can be paid with mana that may be spent on the
+    /// spell, or else with another player's help too: not always the one that takes the most off, as
+    /// a creature tapped for harmonize can't be tapped for mana too.)
     fn ask(
         &self,
         g: &mut Game,
@@ -109,7 +131,7 @@ impl Choice {
         extra: &mut Cost,
         paid: &[SmolStr],
     ) -> Result<(), Illegal> {
-        let picks = self.picks(g, spell.p, &cast_for(spell.chars, spell.opt));
+        let picks = self.picks_for(g, spell, extra);
         let opts = |permanent| assuming(spell.opt, permanent);
         let good: Vec<Option<ObjectId>> = payable_picks(&picks, |permanent, cost| {
             let opt = opts(permanent);
@@ -120,13 +142,26 @@ impl Choice {
         let default = match good.len() {
             0 => picks.first().map(|p| p.permanent),
             1 => good.first().copied(),
-            _ => payable_picks(&picks, |permanent, cost| {
-                let opt = opts(permanent);
-                let spell = Announcing::new(spell.p, spell.id, spell.chars, &opt);
-                spell.spendable(g, &with(extra, cost), paid.to_vec())
-            })
-            .next()
-            .or(good.first().copied()),
+            _ => {
+                let mut first = |helped: bool| {
+                    payable_picks(&picks, |permanent, cost| {
+                        let opt = opts(permanent);
+                        let spell = Announcing::new(spell.p, spell.id, spell.chars, &opt);
+                        let (all, paid) = (with(extra, cost), paid.to_vec());
+                        match helped {
+                            true => spell.spendable_with_help(g, &all, paid),
+                            false => spell.spendable(g, &all, paid),
+                        }
+                    })
+                    .next()
+                };
+                let assist = spell.chars.has_keyword(KeywordKind::Assist);
+                let found = match first(false) {
+                    None if assist => first(true),
+                    found => found,
+                };
+                found.or(good.first().copied())
+            }
         };
         let Some(default) = default else {
             return Err(Illegal("no permanent to sacrifice".into()));

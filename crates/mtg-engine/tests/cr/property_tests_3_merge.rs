@@ -1,10 +1,13 @@
 //! Bugs found where two redesigns of the automatic payment met (the review of property-tests-3's
-//! merge with engine-fixes-dec24-2): on random boards with convoke, improvise, delve, foraging,
-//! evidence, filter lands, and mana abilities that cost energy, life, counters or {X}, each spell
-//! was judged by trying every payment the rules allow, written out apart from the engine.
+//! merge with engine-fixes-dec24-2): on random boards with convoke, improvise, delve, assist,
+//! harmonize, foraging, evidence, filter lands, and mana abilities that cost energy, life, counters
+//! or {X}, each spell was judged by trying every payment the rules allow, written out apart from the
+//! engine.
 
 use crate::r105_util::card_from_text;
 use crate::r601_audit_common::*;
+use mtg_engine::decision::Answer;
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -44,6 +47,29 @@ fn graveyard(t: &mut TestGame, cards: &[&str]) -> Vec<ObjectId> {
 
 fn exiled(t: &TestGame, card: ObjectId) -> bool {
     t.obj_now(card).zone == Zone::Exile
+}
+
+const HARMONIZE: CastMethod = CastMethod::Keyword(KeywordKind::Harmonize);
+
+/// The first player's main phase, with these permanents and a Songcrafter Mage (3/2), which gave
+/// `card` in their graveyard harmonize: "Its harmonize cost is equal to its mana cost."
+fn given_harmonize(battlefield: &[&str], card: &str) -> (TestGame, ObjectId) {
+    let mut t = main_phase(battlefield);
+    supported(card);
+    let card = t.graveyard(P0, card);
+    t.answer_targets(P0, &[Entity::Object(card)]);
+    t.enter(P0, "Songcrafter Mage");
+    t.resolve_all();
+    (t, card)
+}
+
+/// The names of the first player's tapped creatures.
+fn tapped_creatures(t: &TestGame) -> Vec<String> {
+    let mine = t.g.permanents().filter(|o| o.controller == P0);
+    let tapped = mine.filter(|o| o.tapped && o.is_creature());
+    let mut names: Vec<String> = tapped.map(|o| o.chars.name.to_string()).collect();
+    names.sort();
+    names
 }
 
 /// Which half of a {2/C} symbol is paid depends on what improvise can pay for, and that on mana
@@ -90,6 +116,29 @@ fn the_default_x_is_judged_with_each_choice_of_the_mana_creatures_convoke() {
     assert_eq!(t.life(P0), 16);
 }
 
+/// Nothing has to improvise, so mana alone may pay for more than improvise leaves payable: it needs
+/// what gives it to the spell (Inspiring Statuary) until the cost is paid.
+#[test]
+fn the_default_x_may_be_what_mana_alone_pays_for() {
+    cr!("107.3a", "601.2g", "601.2h", "702.126a");
+    interp!("default-numbers");
+    // The Island, the Mountain and both Moxen make {U}{R}{U}{U}, and Krark-Clan Ironworks {C}{C} for
+    // each of the six artifacts ("Sacrifice an artifact: Add {C}{C}.").
+    let mut t = main_phase(&[
+        "Island",
+        "Mountain",
+        "Krark-Clan Ironworks",
+        "Ornithopter",
+        "Mox Sapphire",
+        "Mox Sapphire",
+        "Inspiring Statuary",
+        "Inspiring Statuary",
+    ]);
+    let blaze = t.hand(P0, "Blaze");
+    let spell = t.cast(P0, blaze).target(P1).go();
+    assert_eq!((x_of(&t, spell), mana_spent(&t, spell)), (Some(15), 16));
+}
+
 /// Haunting Wind: "Whenever an artifact becomes tapped ..., this enchantment deals 1 damage to that
 /// artifact's controller." It's no mana ability: its damage is dealt once the spell is cast, so the
 /// life that Pristine Talismans gain ("{T}: Add {C}. You gain 1 life.") pays for Phyrexian mana.
@@ -97,14 +146,19 @@ fn the_default_x_is_judged_with_each_choice_of_the_mana_creatures_convoke() {
 fn damage_dealt_after_the_cost_is_paid_takes_no_life_from_it() {
     cr!("107.4f", "119.4", "601.2g", "601.2h", "603.3");
     interp!("automatic-mana-payment");
-    // With 1 life, 3 once the Talismans have paid the {2}.
-    for (cost, ok) in [("{2}{G/P}", true), ("{2}{G/P}{G/P}", false)] {
-        let mut t = main_phase(&["Pristine Talisman", "Pristine Talisman", "Haunting Wind"]);
+    // With 1 life, 3 once the Talismans have paid the {2}, or 2 with one Talisman whose mana can't
+    // pay for anything.
+    for (cost, first, ok, left) in [
+        ("{2}{G/P}", "Pristine Talisman", true, 1),
+        ("{2}{G/P}{G/P}", "Pristine Talisman", false, 1),
+        ("{G}{G/P}", "Forest", true, 0),
+    ] {
+        let mut t = main_phase(&[first, "Pristine Talisman", "Haunting Wind"]);
         t.g.players[0].life = 1;
         let spell = sorcery(&mut t, cost, "");
         assert_eq!(castable(&mut t, spell), ok, "{cost}");
         assert_eq!(t.cast(P0, spell).try_go().is_ok(), ok, "{cost}");
-        assert_eq!(t.life(P0), 1, "{cost}");
+        assert_eq!(t.life(P0), left, "{cost}");
     }
 }
 
@@ -124,6 +178,20 @@ fn energy_spent_for_one_mana_isnt_there_for_three() {
     assert!(!is_tapped(&t, the(&t, "Servant of the Conduit")));
     let left = t.g.players[0].counters.get(counters::ENERGY);
     assert_eq!(left.copied().unwrap_or(0), 0);
+    // Nor where Ancient Tomb ("{T}: Add {C}{C}. This land deals 2 damage to you.") would make
+    // enough mana but leave too little life for the spell's other cost.
+    let mut t = main_phase(&[
+        "Servant of the Conduit",
+        "Conversion Apparatus",
+        "Ancient Tomb",
+    ]);
+    t.g.players[0].life = 2;
+    t.g.players[0].counters.insert(counters::ENERGY.into(), 3);
+    let pay = "As an additional cost to cast this spell, pay 2 life.";
+    let spell = sorcery(&mut t, "{3}", pay);
+    assert!(castable(&mut t, spell));
+    t.cast(P0, spell).go();
+    assert!(!is_tapped(&t, the(&t, "Ancient Tomb")));
 }
 
 /// Mana made for a cost pays for as many of its Phyrexian symbols as it must for the life left to
@@ -376,6 +444,200 @@ fn a_card_that_feeds_delve_takes_the_place_of_one_a_mana_ability_exiles() {
     assert_eq!((mana_spent(&t, spell), t.graveyard_size(P0)), (2, 0));
     assert!(cards.iter().all(|c| exiled(&t, *c)));
     assert!(t.in_exile("Blood Pet"));
+    // With one card there, for Molt Tender, two of them pay for {B}{B}, and {2} of {4}{G} as cards.
+    let mut t = main_phase(&["Molt Tender", "Blood Pet", "Blood Pet"]);
+    let cards = graveyard(&mut t, &["Shock"]);
+    let spell = sorcery(&mut t, "{4}{G}", "Delve");
+    assert!(castable(&mut t, spell));
+    let spell = t.cast(P0, spell).go();
+    assert_eq!((mana_spent(&t, spell), t.graveyard_size(P0)), (3, 0));
+    assert!(exiled(&t, cards[0]));
+}
+
+/// The player asked to help pay for a spell with assist pays first, so what else pays for it by
+/// default counts on their help if it can't be paid for without.
+#[test]
+fn a_spell_with_assist_is_paid_for_with_another_players_help() {
+    cr!("106.6", "107.3a", "107.4e", "601.2h", "702.51a", "702.126a", "702.132a", "702.180a");
+    interp!("default-cost-helpers", "default-numbers");
+    // {1}{W}{2/B}: the opponent pays {1} and {2}, as Mishra's Workshop ("Spend this mana only to
+    // cast artifact spells.") can't. {3}{W}, improvise: they pay {2} and Ornithopter the rest, as
+    // Mox Pearl makes the {W}.
+    let cases = [
+        ("{1}{W}{2/B}", "Assist", ["Plains", "Mishra's Workshop"], 3),
+        (
+            "{3}{W}",
+            "Improvise\nAssist",
+            ["Mox Pearl", "Ornithopter"],
+            2,
+        ),
+    ];
+    for (cost, keywords, board, help) in cases {
+        let mut t = main_phase(&board);
+        let theirs = t.lands(P1, "Wastes", help);
+        let spell = sorcery(&mut t, cost, keywords);
+        assert!(castable(&mut t, spell), "{cost}");
+        t.answer_choose(P0, &[Entity::Player(P1)]);
+        t.answer(P1, DecisionKind::Number, Answer::Number(help as i64));
+        let spell = t.cast(P0, spell).go();
+        assert_eq!(mana_spent(&t, spell), help + 1, "{cost}");
+        assert!(theirs.iter().all(|land| is_tapped(&t, *land)), "{cost}");
+    }
+    // {3}{G}, convoke, harmonized: they pay {3}, and Grizzly Bears has to convoke the {G}, so by
+    // default it isn't the creature that harmonize taps for {2}.
+    let mut t = main_phase(&["Grizzly Bears"]);
+    t.lands(P1, "Wastes", 3);
+    let text = "Convoke\nAssist\nDraw a card.\nHarmonize {3}{G}";
+    let card = card_from_text("Test Spell", "{3}{G}", "Sorcery", None, text);
+    let spell = t.custom(P0, card, Zone::Graveyard(P0));
+    assert!(can_cast(&mut t, P0, spell, HARMONIZE));
+    t.answer(P0, DecisionKind::Entities, Answer::Default);
+    t.answer_choose(P0, &[Entity::Player(P1)]);
+    t.answer(P1, DecisionKind::Number, Answer::Number(3));
+    let spell = t.cast(P0, spell).method(HARMONIZE).go();
+    assert_eq!(mana_spent(&t, spell), 3);
+    // Gang Up ({X}{B}, "Destroy target creature with power X or less.") for {1} more: a Swamp pays for
+    // no X without the opponent's three Mountains, and for 2 with them; more values are offered, as
+    // the Workshop has {C}{C}{C}.
+    supported("Gang Up");
+    let mut t = main_phase(&["Swamp", "Mishra's Workshop", "Thalia, Guardian of Thraben"]);
+    t.lands(P1, "Mountain", 3);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let gang_up = t.hand(P0, "Gang Up");
+    t.answer_choose(P0, &[Entity::Player(P1)]);
+    t.answer(P1, DecisionKind::Number, Answer::Number(3));
+    let spell = t.cast(P0, gang_up).target(bears).go();
+    assert_eq!(offered_x_max(&t, P0), Some(5));
+    assert_eq!((x_of(&t, spell), mana_spent(&t, spell)), (Some(2), 4));
+}
+
+/// A creature is tapped for only one part of a cost: for harmonize, one that the spell's additional
+/// cost can do without, and for that, one that harmonize doesn't tap.
+#[test]
+fn a_creature_tapped_to_harmonize_isnt_tapped_for_an_additional_cost() {
+    cr!("118.3", "601.2b", "601.2h", "702.180a", "702.180b");
+    ruling!(
+        "Songcrafter Mage",
+        "tapping up to one untapped creature you control rather than paying the spell’s mana cost"
+    );
+    interp!("default-cost-helpers");
+    // New Blood ({2}{B}{B}): "As an additional cost to cast this spell, tap an untapped Vampire you
+    // control." The Mage takes the {2} off, or with another Vampire Sengir Vampire, the greater one.
+    for (vampires, tapped) in [
+        (
+            &["Sengir Vampire"][..],
+            ["Sengir Vampire", "Songcrafter Mage"],
+        ),
+        (
+            &["Sengir Vampire", "Bloodthrone Vampire"],
+            ["Bloodthrone Vampire", "Sengir Vampire"],
+        ),
+    ] {
+        let (mut t, new_blood) =
+            given_harmonize(&[&["Swamp", "Swamp"], vampires].concat(), "New Blood");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        assert!(can_cast(&mut t, P0, new_blood, HARMONIZE));
+        t.cast(P0, new_blood).method(HARMONIZE).target(bears).go();
+        assert_eq!(tapped_creatures(&t), tapped);
+        t.resolve_all();
+        assert_eq!(t.obj_now(bears).controller, P0);
+    }
+    // One Vampire alone can't be tapped for both.
+    let (mut t, new_blood) = given_harmonize(&["Swamp", "Swamp", "Sengir Vampire"], "New Blood");
+    t.battlefield(P1, "Grizzly Bears");
+    let mage = the(&t, "Songcrafter Mage");
+    t.g.objects[mage.0 as usize].tapped = true;
+    assert!(!can_cast(&mut t, P0, new_blood, HARMONIZE));
+}
+
+/// The same for costs that tap several: teamwork's total power, conspire's two creatures.
+#[test]
+fn creatures_that_several_parts_of_a_cost_tap_are_different_ones() {
+    cr!("118.3", "601.2b", "601.2h", "702.78a", "702.180a", "702.194a");
+    interp!("default-cost-helpers");
+    // Timeline Inquiry ({3}{U}, teamwork 2) and Burn Trail ({3}{R}, conspire): Craw Wurm (6/4) takes
+    // the {3} off, and the others are tapped for the additional cost.
+    for (card, land, red, tapped) in [
+        (
+            "Timeline Inquiry",
+            "Island",
+            None,
+            vec!["Craw Wurm", "Songcrafter Mage"],
+        ),
+        (
+            "Burn Trail",
+            "Mountain",
+            Some("Hill Giant"),
+            vec!["Craw Wurm", "Hill Giant", "Songcrafter Mage"],
+        ),
+    ] {
+        let board: Vec<&str> = [land, "Craw Wurm"].into_iter().chain(red).collect();
+        let (mut t, card) = given_harmonize(&board, card);
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        let mut cast = t.cast(P0, card).method(HARMONIZE);
+        if red.is_some() {
+            cast = cast.target(P1);
+        }
+        cast.go();
+        assert_eq!(optional_costs_asked(&t, P0).len(), 1);
+        assert_eq!(tapped_creatures(&t), tapped);
+    }
+    // With only two red creatures and one Mountain, conspire can't be paid as well.
+    let (mut t, trail) = given_harmonize(&["Mountain", "Hill Giant"], "Burn Trail");
+    t.cast(P0, trail).method(HARMONIZE).target(P1).go();
+    assert!(optional_costs_asked(&t, P0).is_empty());
+    assert_eq!(tapped_creatures(&t).len(), 1);
+}
+
+/// The halves of a cost's hybrid symbols are settled for what the default choices pay: a creature
+/// that's tapped to harmonize a spell doesn't convoke it too.
+#[test]
+fn the_halves_of_a_harmonized_spells_symbols_count_no_creature_twice() {
+    cr!("118.3", "601.2b", "601.2f", "601.2h", "702.51a", "702.180a");
+    interp!("hybrid-half-for-a-reduction", "default-cost-helpers");
+    // Flame Javelin ({2/R}{2/R}{2/R}) with harmonize and convoke. Songcrafter Mage (3/2, red) takes
+    // {3} off: three Wastes pay for the rest of {2}{2}{2}, and nothing for the {R} of {R}{2}{2}, as
+    // the Mage would to convoke. Another red creature does.
+    for (red, wastes_tapped) in [(None, 3), (Some("Goblin Piker"), 1)] {
+        let board: Vec<&str> = ["Wand of the Worldsoul"].into_iter().chain(red).collect();
+        let (mut t, javelin) = given_harmonize(&board, "Flame Javelin");
+        let wastes = t.lands(P0, "Wastes", 3);
+        // "{T}: The next spell you cast this turn has convoke."
+        let wand = the(&t, "Wand of the Worldsoul");
+        t.activate(P0, wand, 1, &[]).unwrap();
+        t.resolve_all();
+        t.cast(P0, javelin).method(HARMONIZE).target(P1).go();
+        let tapped = wastes.iter().filter(|w| t.obj(**w).tapped).count();
+        assert_eq!(tapped, wastes_tapped);
+        t.resolve_all();
+        assert_eq!(t.life(P1), 16);
+    }
+}
+
+/// By default no creature is tapped to harmonize a spell whose total cost it would leave as it is,
+/// though it has power.
+#[test]
+fn by_default_no_creature_is_tapped_to_harmonize_for_colored_mana() {
+    cr!("601.2f", "702.180a", "702.180b");
+    ruling!(
+        "Songcrafter Mage",
+        "Tapping a creature won’t reduce colored mana components of harmonize costs."
+    );
+    interp!("default-cost-helpers");
+    // Lightning Bolt costs {R}, {1}{R} with Thalia ("Noncreature spells cost {1} more to cast."), and
+    // three mana with Trinisphere, whatever was taken off before.
+    for (with, mountains, tapped) in [
+        ("Swamp", 1, 0),
+        ("Thalia, Guardian of Thraben", 1, 1),
+        ("Trinisphere", 3, 0),
+    ] {
+        let (mut t, bolt) = given_harmonize(&[with], "Lightning Bolt");
+        t.lands(P0, "Mountain", mountains);
+        t.cast(P0, bolt).method(HARMONIZE).target(P1).go();
+        assert_eq!(tapped_creatures(&t).len(), tapped, "{with}");
+        t.resolve_all();
+        assert_eq!(t.life(P1), 17, "{with}");
+    }
 }
 
 /// Of two artifacts that give a spell improvise, one has to stay until its cost is paid, so it's the
@@ -384,24 +646,24 @@ fn a_card_that_feeds_delve_takes_the_place_of_one_a_mana_ability_exiles() {
 fn one_of_several_that_give_improvise_is_tapped_first() {
     cr!("601.2g", "601.2h", "611.3b", "702.126a");
     interp!("default-numbers", "default-cost-helpers");
-    // Blaze ({X}{R}) with three lands and "Nonartifact spells you cast have improvise.": Krark-Clan
-    // Ironworks ("Sacrifice an artifact: Add {C}{C}.") makes {C}{C} of each other artifact, itself
-    // included, and Mox Ruby makes {R} first, so 3 + 10 + 1 mana and the Statuary tapped.
+    // Blaze ({X}{R}) with "Nonartifact spells you cast have improvise.": each Krark-Clan Stoker
+    // ("{T}, Sacrifice an artifact: Add {R}{R}.") sacrifices one of the six artifacts, and the four
+    // others, a Statuary among them, are tapped.
     let mut t = main_phase(&[
         "Mountain",
-        "Forest",
-        "Island",
+        "Krark-Clan Stoker",
+        "Krark-Clan Stoker",
+        "Ornithopter",
+        "Ornithopter",
+        "Ornithopter",
         "Ornithopter",
         "Inspiring Statuary",
         "Inspiring Statuary",
-        "Mox Ruby",
-        "Memnite",
-        "Krark-Clan Ironworks",
     ]);
     let blaze = t.hand(P0, "Blaze");
     let spell = t.cast(P0, blaze).target(P1).go();
-    assert_eq!((x_of(&t, spell), mana_spent(&t, spell)), (Some(14), 14));
-    assert_eq!(t.named_on_battlefield("Inspiring Statuary").len(), 1);
+    assert_eq!((x_of(&t, spell), mana_spent(&t, spell)), (Some(8), 5));
+    assert!(!t.named_on_battlefield("Inspiring Statuary").is_empty());
 }
 
 /// Stoke the Flames ({2}{R}{R}, convoke) with "Nonartifact spells you cast have improvise.": the
@@ -493,6 +755,71 @@ fn the_evidence_a_spell_collects_leaves_some_for_the_mana_ability_that_pays_for_
         assert_eq!(castable(&mut t, spell), n == 4, "{n} cards");
         assert_eq!(t.cast(P0, spell).try_go().is_ok(), n == 4, "{n} cards");
         assert_eq!(t.g.exile.len(), if n == 4 { 4 } else { 0 }, "{n} cards");
+    }
+}
+
+/// A mana ability's evidence is planned with the cards there as the payment begins, not with the
+/// card of a creature that another one sacrifices first: which that is, the player chooses then.
+#[test]
+fn whats_sacrificed_for_mana_isnt_counted_on_as_evidence_for_more() {
+    cr!("400.7", "601.2g", "605.3a", "701.59a");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    // Ashnod's Altar makes {C}{C} of each creature: for Prismatic Lenses ("{1}, {T}: Add one mana of
+    // any color.") and the generic mana. Cryptex makes the third color.
+    let lenses = [
+        "Cryptex",
+        "Prismatic Lens",
+        "Prismatic Lens",
+        "Ashnod's Altar",
+        "Hill Giant",
+        "Grizzly Bears",
+    ];
+    // Nomadic Elf ("{1}{G}: Add one mana of any color.") is sacrificed to pay for its own ability.
+    let elf = ["Nomadic Elf", "Ashnod's Altar", "Forest", "Cryptex"];
+    for (board, cost, mana) in [
+        (&lenses[..], "{1}{W}{U}{B}", 4),
+        (&lenses[..], "{2}{W}{U}{B}", 5),
+        (&elf[..], "{1}{W}{B}", 3),
+    ] {
+        let mut t = main_phase(board);
+        graveyard(&mut t, &["Grizzly Bears", "Shock"]);
+        let spell = sorcery(&mut t, cost, "");
+        assert!(castable(&mut t, spell), "{cost}");
+        let spell = t.cast(P0, spell).go();
+        assert_eq!(mana_spent(&t, spell), mana, "{cost}");
+        let of = |c: &ObjectId| t.g.mana_value_of(*c);
+        assert!(t.g.exile.iter().map(of).sum::<u32>() >= 3, "{cost}");
+    }
+}
+
+/// Nor is what comes back as it's sacrificed: Hostage Taker, sacrificed for mana, at once gives back
+/// Sol Ring, which it exiled "until this creature leaves the battlefield". The player may sacrifice
+/// another creature first.
+#[test]
+fn what_comes_back_as_mana_is_made_isnt_counted_on_for_more() {
+    cr!("601.2g", "605.3a", "610.3");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    supported("Hostage Taker");
+    for first in ["Hostage Taker", "Grizzly Bears"] {
+        let mut t = main_phase(&["Sol Ring"]);
+        let ring = the(&t, "Sol Ring");
+        t.answer_targets(P0, &[Entity::Object(ring)]);
+        t.enter(P0, "Hostage Taker");
+        t.settle();
+        t.resolve_all();
+        assert!(exiled(&t, ring));
+        // Ashnod's Altar makes {C}{C} of each creature, and each Prismatic Lens a color for {1}.
+        let others = ["Ashnod's Altar", "Prismatic Lens", "Prismatic Lens"];
+        others.iter().chain(&["Grizzly Bears"]).for_each(|c| {
+            t.battlefield(P0, c);
+        });
+        let spell = sorcery(&mut t, "{2}{W}{U}", "");
+        assert!(castable(&mut t, spell));
+        let first = the(&t, first);
+        t.answer_choose(P0, &[Entity::Object(first)]);
+        let spell = t.cast(P0, spell).go();
+        assert_eq!(mana_spent(&t, spell), 4);
+        assert!(!t.on_battlefield(first));
     }
 }
 

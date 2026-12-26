@@ -565,23 +565,22 @@ pub(crate) fn announce(
 }
 
 /// The halves left to the automatic payment, settled as the total cost is determined: those
-/// of the first of `ways` that can be paid (`payable`), with the mana that may be spent on it
-/// (`true`: with the restrictions on how mana may be spent, CR 106.6, that a check whether
-/// something could be cast or activated leaves out). If none can, those of the first that check
-/// accepts (`false`), or of the first of all. Returns the total costs they allow, one for
-/// each order of the reductions that makes a different one (with how much of its generic mana
-/// X still represents).
+/// of the first of `ways` that can be paid, as the first of `payable` says that says so of one:
+/// the strictest first (with the restrictions on how mana may be spent, CR 106.6), the check
+/// whether something could be cast or activated, which leaves some of that out, last. If none can,
+/// those of the first of all. Returns the total costs they allow, one for each order of the
+/// reductions that makes a different one (with how much of its generic mana X still represents).
 pub(crate) fn settle(
     ways: Vec<HalfWay>,
-    payable: impl Fn(&HalfWay, bool) -> bool,
+    payable: &[&dyn Fn(&HalfWay) -> bool],
 ) -> Vec<(Cost, u32)> {
     let halves = |w: &HalfWay| w.halves;
     let first = halves(&ways[0]);
     let settled = match ways.iter().all(|w| w.halves == first) {
         true => first,
-        false => [true, false]
-            .into_iter()
-            .find_map(|restrictions| ways.iter().find(|w| payable(w, restrictions)))
+        false => payable
+            .iter()
+            .find_map(|payable| ways.iter().find(|w| payable(w)))
             .map_or(first, halves),
     };
     ways.into_iter()

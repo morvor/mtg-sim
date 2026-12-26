@@ -7,6 +7,7 @@ use crate::decision::{Action, Answer, Decision, SpecialAction};
 use crate::eval::Ctx;
 use crate::events::{Event, MoveCause};
 use crate::game::*;
+use crate::hybrid_halves::HalfWay;
 use crate::keywords::KeywordKind;
 use crate::mana::*;
 use crate::object::*;
@@ -2992,9 +2993,18 @@ impl Game {
                         })
                     };
                     let mut tries = 4 * crate::target_costs::TRIES;
-                    let legal = |g: &mut Game, n: i64| x_ok(n) && feasible(g, n, &mut tries);
+                    let mut legal = |g: &mut Game, n: i64| x_ok(n) && feasible(g, n, &mut tries);
+                    let mut greatest_paid = |g: &mut Game| {
+                        crate::default_x::greatest_paid(g, p, id, x_min..=max, paid, &mut legal)
+                    };
+                    let assist = chars.has_keyword(KeywordKind::Assist);
                     let paid = announcing.undecided(self, |g| {
-                        crate::default_x::greatest_paid(g, p, id, x_min..=max, paid, legal)
+                        let own = greatest_paid(g);
+                        if own.is_some() || !assist {
+                            return own;
+                        }
+                        // (None without another player's help.)
+                        crate::kw::assist::counting_on_help(g, greatest_paid)
                     });
                     paid.or(greatest).unwrap_or(max.max(x_min))
                 }
@@ -3122,20 +3132,32 @@ impl Game {
             g.total_cost_payable_as(id, &chars, opt, (c.clone(), 0), &as_announced)
         };
         // The halves left to the automatic payment are settled now: those of the first total
-        // cost that can be paid.
-        let totals = crate::hybrid_halves::settle(ways, |w, restrictions| {
+        // cost that can be paid, by default if it can be, or with another player's help.
+        let pays = |g: &Game, w: &HalfWay| {
+            raised(g, &w.cost)
+                .into_iter()
+                .any(|c| g.total_spendable(p, id, &chars, opt, &extra, c, w.x_left, &ctx))
+        };
+        let by_default = |w: &HalfWay| pays(self, w);
+        let helped = |w: &HalfWay| {
+            chars.has_keyword(KeywordKind::Assist) && {
+                let mut g = crate::mana_abilities::looking_ahead(self);
+                crate::kw::assist::counting_on_help(&mut g, |g| pays(g, w))
+            }
+        };
+        let spendable = |w: &HalfWay| {
             raised(self, &w.cost).into_iter().any(|c| {
-                let spendable = || {
-                    let c = self.with_other_ways_of_paying(p, id, &chars, opt, c.clone());
-                    let spend = SpendContext {
-                        mana_paid_otherwise: c.1,
-                        ..spend(self, w.x_left)
-                    };
-                    self.mana_payable(p, &c.0, Some(id), &spend, &ctx)
+                let rest = self.with_other_ways_of_paying(p, id, &chars, opt, c.clone());
+                let spend = SpendContext {
+                    mana_paid_otherwise: rest.1,
+                    ..spend(self, w.x_left)
                 };
-                payable(self, &c) && (!restrictions || spendable())
+                payable(self, &c) && self.mana_payable(p, &rest.0, Some(id), &spend, &ctx)
             })
-        });
+        };
+        let roughly = |w: &HalfWay| raised(self, &w.cost).iter().any(|c| payable(self, c));
+        let checks: [&dyn Fn(&HalfWay) -> bool; 4] = [&by_default, &helped, &spendable, &roughly];
+        let totals = crate::hybrid_halves::settle(ways, &checks);
         let (mut total, x_left) =
             crate::activation_costs::choose_total(self, p, Some(id), totals, raised, payable);
         if let Some(m) = total.mana.as_mut() {
@@ -3441,7 +3463,7 @@ impl Game {
         opt: &CastOption,
         x: u32,
         extra: &Cost,
-    ) -> Vec<crate::hybrid_halves::HalfWay> {
+    ) -> Vec<HalfWay> {
         self.total_cost_reduced(p, card, Some(card), chars, opt, x, extra, false)
             .ways
     }
@@ -4578,11 +4600,13 @@ impl Game {
                 ),
                 ..g.mana_ability_spend(p, src, act)
             };
-            let totals = crate::hybrid_halves::settle(ways, |w, restrictions| {
+            let payable = |w: &HalfWay| {
                 self.activation_payable(p, src, a, &src_chars, vec![w.cost.clone()], &ctx)
-                    && (!restrictions
-                        || self.mana_payable(p, &w.cost, Some(src), &spend(self, w.x_left), &ctx))
-            });
+            };
+            let spendable = |w: &HalfWay| {
+                payable(w) && self.mana_payable(p, &w.cost, Some(src), &spend(self, w.x_left), &ctx)
+            };
+            let totals = crate::hybrid_halves::settle(ways, &[&spendable, &payable]);
             let (cost, x_left) = crate::activation_costs::choose_total(
                 self,
                 p,
@@ -4813,13 +4837,14 @@ impl Game {
         };
         // The halves left to the automatic payment are settled now: those of the first total
         // cost that can be paid.
-        let totals = crate::hybrid_halves::settle(ways, |w, restrictions| {
+        let spendable = |w: &HalfWay| {
             let spendable =
                 |g: &Game, c: &Cost| g.mana_payable(p, c, Some(src), &spend(g, c, w.x_left), &ctx);
             payable(self, &w.cost)
-                && (!restrictions
-                    || crate::cast_rules::payable_with_taps(self, p, src, a, &w.cost, spendable))
-        });
+                && crate::cast_rules::payable_with_taps(self, p, src, a, &w.cost, spendable)
+        };
+        let roughly = |w: &HalfWay| payable(self, &w.cost);
+        let totals = crate::hybrid_halves::settle(ways, &[&spendable, &roughly]);
         let (mut cost, x_left) = crate::activation_costs::choose_total(
             self,
             p,
@@ -5212,8 +5237,9 @@ impl Game {
                 return false;
             }
         }
+        let all: Vec<&CostPart> = cost.parts.iter().collect();
         if !crate::cost_rules::sacrifices_jointly_payable(self, p, cost, src, ctx)
-            || !crate::joint_costs::jointly_payable(self, p, cost, src, ctx)
+            || !crate::joint_costs::jointly_payable(self, p, &all, src, ctx)
         {
             return false;
         }
@@ -5896,14 +5922,12 @@ impl Game {
         match before_mana {
             BeforeMana::Nothing => {}
             BeforeMana::Taps => {
-                for instruction in first {
-                    for part in &instruction {
-                        if !self.cost_part_payable(p, part, src, cost.has_tap(), untaps_src, ctx) {
-                            return Err(Illegal(format!("can't pay {part:?}")));
-                        }
+                for part in first.iter().flatten() {
+                    if !self.cost_part_payable(p, part, src, cost.has_tap(), untaps_src, ctx) {
+                        return Err(Illegal(format!("can't pay {part:?}")));
                     }
-                    self.pay_parts(p, vec![instruction], src, untaps_src, ctx, &mut paid)?;
                 }
+                self.pay_parts(p, first, src, untaps_src, ctx, &mut paid)?;
             }
             BeforeMana::OtherParts => {
                 // (The mana abilities have been activated.)
@@ -6066,7 +6090,7 @@ impl Game {
         {
             return Err(Illegal("can't pay every part of the cost".into()));
         }
-        if !crate::joint_costs::jointly_payable(self, p, cost, src, ctx) {
+        if !crate::joint_costs::jointly_payable(self, p, parts, src, ctx) {
             return Err(Illegal("the parts of the cost can't all be paid".into()));
         }
         Ok(())
@@ -6248,54 +6272,75 @@ impl Game {
         }
         let mut ctx = Ctx::new(Some(id), p);
         ctx.x = x as i32;
-        let as_announced = spell_cost_ctx(p, id, x);
         let ways = self.total_cost_ways(p, id, chars, opt, x, extra);
         ways.into_iter().any(|w| {
             let raised = self.raised_to_minimum_total(p, id, chars, opt, x, &w.cost);
-            raised.into_iter().any(|c| {
-                let cost = (c.clone(), w.x_left);
-                if !self.total_cost_payable_as(id, chars, opt, cost, &as_announced) {
-                    return false;
-                }
-                let total = self.with_other_ways_of_spending(p, id, chars, opt, c);
-                // (With each way of paying its {2/C} symbols: mana that can't be spent on the spell
-                // counted as the first that could be payable was looked for.)
-                let mut rests = crate::kw::rests_otherwise(self, p, id, chars, &opt.method, &total);
-                let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
-                let payable = |rest: &Cost| {
-                    // (Convoke and the like pay for X first, as when the cost is paid.)
-                    let otherwise = generic(&total).saturating_sub(generic(rest));
-                    let x_left = w.x_left.saturating_sub(otherwise);
-                    let spend = SpendContext {
-                        mana_paid_otherwise: rest.mana != total.mana,
-                        ..self.spell_spend(p, id, chars, opt, extra, x_left)
-                    };
-                    self.mana_payable(p, rest, Some(id), &spend, &ctx)
-                };
-                // What convoke and the like pay is settled by paying, on a copy of the game.
-                let paid = || {
-                    let mut g = crate::mana_abilities::looking_ahead(self);
-                    let total = total.clone();
-                    g.pay_for_spell(p, id, chars, opt, extra, total, w.x_left, &ctx)
-                        .is_ok()
-                };
-                if rests.iter().any(|rest| rest.mana == total.mana) {
-                    // (A creature may be tapped for mana first, to be returned for web-slinging.)
-                    let tapped_first = total.parts.iter().any(crate::cost_rules::takes_tapped);
-                    if payable(&total) || tapped_first && paid() {
-                        return true;
-                    }
-                }
-                // (Delve may exile more cards than it counted on, with mana that can't be spent on
-                // the spell: those of permanents sacrificed for their mana.)
-                let fed = crate::kw::delve::could_be_fed(self, p, chars, &opt.method);
-                for m in rests.iter_mut().filter_map(|rest| rest.mana.as_mut()) {
-                    m.reduce_generic(fed);
-                }
-                rests.retain(|rest| rest.mana != total.mana);
-                rests.iter().any(payable) && paid()
-            })
+            raised
+                .into_iter()
+                .any(|c| self.total_spendable(p, id, chars, opt, extra, c, w.x_left, &ctx))
         })
+    }
+
+    /// [`Self::spendable_with_x`] for `total`, one of the total costs there are (with `x_left` of
+    /// its generic mana for X), read in `ctx`: whether the casting pays it with the default choices.
+    #[allow(clippy::too_many_arguments)]
+    fn total_spendable(
+        &self,
+        p: PlayerId,
+        id: ObjectId,
+        chars: &Characteristics,
+        opt: &CastOption,
+        extra: &Cost,
+        total: Cost,
+        x_left: u32,
+        ctx: &Ctx,
+    ) -> bool {
+        let as_announced = spell_cost_ctx(p, id, ctx.x.max(0) as u32);
+        let cost = (total.clone(), x_left);
+        if !self.total_cost_payable_as(id, chars, opt, cost, &as_announced) {
+            return false;
+        }
+        let total = self.with_other_ways_of_spending(p, id, chars, opt, total);
+        // (With each way of paying its {2/C} symbols: mana that can't be spent on the spell
+        // counted as the first that could be payable was looked for.)
+        let mut rests = crate::kw::rests_otherwise(self, p, id, chars, &opt.method, &total);
+        let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
+        let payable = |rest: &Cost| {
+            // (Convoke and the like pay for X first, as when the cost is paid.)
+            let otherwise = generic(&total).saturating_sub(generic(rest));
+            let x_left = x_left.saturating_sub(otherwise);
+            let spend = SpendContext {
+                mana_paid_otherwise: rest.mana != total.mana,
+                ..self.spell_spend(p, id, chars, opt, extra, x_left)
+            };
+            self.mana_payable(p, rest, Some(id), &spend, ctx)
+        };
+        // What convoke and the like pay is settled by paying, on a copy of the game.
+        let paid = || {
+            let mut g = crate::mana_abilities::looking_ahead(self);
+            let total = total.clone();
+            g.pay_for_spell(p, id, chars, opt, extra, total, x_left, ctx)
+                .is_ok()
+        };
+        // (With mana alone first: it may take what gives the spell improvise.)
+        if payable(&total) {
+            return true;
+        }
+        if rests.iter().any(|rest| rest.mana == total.mana) {
+            // (A creature may be tapped for mana first, to be returned for web-slinging.)
+            let tapped_first = total.parts.iter().any(crate::cost_rules::takes_tapped);
+            if tapped_first && paid() {
+                return true;
+            }
+        }
+        // (Delve may exile more cards than it counted on, with mana that can't be spent on the
+        // spell: those of permanents sacrificed for their mana.)
+        let fed = crate::kw::delve::could_be_fed(self, p, chars, &opt.method);
+        for m in rests.iter_mut().filter_map(|rest| rest.mana.as_mut()) {
+            m.reduce_generic(fed);
+        }
+        rests.retain(|rest| rest.mana != total.mana);
+        rests.iter().any(payable) && paid()
     }
 
     /// Whether the mana of `cost`, the total cost of `src` or of an ability of it, could be
@@ -6695,17 +6740,8 @@ impl Game {
                 {
                     return bad("not enough untapped permanents");
                 }
-                let pick = crate::target_groups::choose_together(
-                    self,
-                    p,
-                    src,
-                    "Choose permanents to tap (cost)",
-                    filter,
-                    cands,
-                    n,
-                    n,
-                    ctx,
-                );
+                let pick =
+                    crate::joint_costs::choose_to_tap(self, p, src, filter, cands, n, later, ctx);
                 for o in pick {
                     paid.objects.push(o);
                     paid.tapped.push(o);
@@ -6718,8 +6754,9 @@ impl Game {
                 power,
                 keyword,
             } => {
-                let tapped =
-                    crate::kw::crew::pay_total_power(self, p, src, filter, power, *keyword, ctx)?;
+                let tapped = crate::kw::crew::pay_total_power(
+                    self, p, src, filter, power, *keyword, later, ctx,
+                )?;
                 paid.objects.extend(tapped);
             }
             CostPart::UntapTapped { filter, count } => {

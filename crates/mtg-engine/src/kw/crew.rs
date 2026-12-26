@@ -32,6 +32,7 @@ use crate::casting::Illegal;
 use crate::eval::Ctx;
 use crate::events::Event;
 use crate::game::Game;
+use crate::joint_costs::TapsLeft;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::object::{Characteristics, EventInfo, StackKind, Zone};
 use crate::types::*;
@@ -246,8 +247,10 @@ pub fn total_power_payable(
 }
 
 /// Pays "tap any number of [filter] with total power N or greater": the player chooses
-/// which to tap (by default, the most powerful ones until the total is reached). Returns
-/// the creatures tapped; for a crew ability, they crewed its source (CR 702.122b–c).
+/// which to tap (by default, the most powerful ones until the total is reached), none that the
+/// cost's parts `later` must tap ([`TapsLeft`]). Returns the creatures tapped; for a crew ability,
+/// they crewed its source (CR 702.122b–c).
+#[allow(clippy::too_many_arguments)]
 pub fn pay_total_power(
     g: &mut Game,
     p: PlayerId,
@@ -255,10 +258,14 @@ pub fn pay_total_power(
     filter: &Filter,
     power: &Value,
     kw: KeywordKind,
+    later: &[&CostPart],
     ctx: &Ctx,
 ) -> Result<Vec<ObjectId>, Illegal> {
     let need = g.eval_value(power, ctx);
-    let cands = candidates(g, p, filter, kw, ctx);
+    let left = TapsLeft::of(g, p, later, src, ctx);
+    let leaves = |v: &[ObjectId]| left.as_ref().is_none_or(|left| left.payable_without(v));
+    let mut cands = candidates(g, p, filter, kw, ctx);
+    cands.retain(|c| leaves(&[*c]));
     let total =
         |g: &Game, v: &[ObjectId]| -> i64 { v.iter().map(|c| power_for(g, kw, *c, src)).sum() };
     // The most powerful ones until the total is reached: no fewer can have it.
@@ -270,6 +277,9 @@ pub fn pay_total_power(
             break;
         }
         fewest.push(c);
+        if !leaves(&fewest) {
+            fewest.pop();
+        }
     }
     let n = cands.len() as u32;
     let entities: Vec<Entity> = cands.iter().map(|c| Entity::Object(*c)).collect();
@@ -280,7 +290,7 @@ pub fn pay_total_power(
         .filter_map(|e| e.object())
         .filter(|o| cands.contains(o))
         .collect();
-    let chosen = if total(g, &answer) >= need {
+    let chosen = if total(g, &answer) >= need && leaves(&answer) {
         answer
     } else {
         fewest

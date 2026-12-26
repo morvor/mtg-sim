@@ -1999,6 +1999,9 @@ impl PaidOtherwise {
 ///   mana is needed for what's left once delve has paid. If no order does, each counts on those
 ///   after it: delve exiles only the cards that improvise can't pay for.
 ///
+/// If that doesn't do, it's settled for as much help as another player could give a spell with
+/// assist, and that player pays first.
+///
 /// `payable` is asked about what's left once the keywords (it's told which) have paid by default,
 /// in the game as it is then: strictly, as the casting pays, or roughly if that finds nothing.
 pub fn settle_payment(
@@ -2017,8 +2020,16 @@ pub fn settle_payment(
             together: false,
         };
     }
-    let settled = settled(g, p, spell, &orders, &ways, &payable);
-    // (Or what other choices could pay: an opponent may help with assist, CR 702.132a.)
+    let own = settled(g, p, spell, &orders, &ways, &payable);
+    let settled = match own {
+        Some((how, w, true)) => Some((how, w)),
+        _ => {
+            let helped = settled_with_help(g, p, spell, &orders, &ways, &payable);
+            let better = helped.filter(|(_, _, strictly)| *strictly || own.is_none());
+            better.or(own).map(|(how, w, _)| (how, w))
+        }
+    };
+    // (Or what other choices could pay.)
     let perhaps = || {
         let method = cast_method(g, spell);
         let way = ways.iter().position(|c| {
@@ -2049,8 +2060,8 @@ pub(crate) fn could_be_tapped_for(g: &Game, p: PlayerId, spell: ObjectId) -> usi
 }
 
 /// The first of `orders` in which the keywords of `spell` can pay for part of its total cost, and of
-/// the `ways` its cost can be paid, by default such that the rest is payable: strictly, each paying
-/// as if there were no other, or else counting on the others, or else roughly.
+/// the `ways` its cost can be paid, by default such that the rest is payable: strictly (then it's
+/// `true`), each paying as if there were no other, or else counting on the others, or else roughly.
 fn settled(
     g: &Game,
     p: PlayerId,
@@ -2058,7 +2069,7 @@ fn settled(
     orders: &[Vec<KeywordKind>],
     ways: &[Cost],
     payable: impl Fn(&Game, &Cost, &[KeywordKind], bool) -> bool,
-) -> Option<(PaidOtherwise, usize)> {
+) -> Option<(PaidOtherwise, usize, bool)> {
     // (Not by [`payable_otherwise`], which counts a creature that makes mana for both.)
     let once_paid = |c: &Cost, how: &PaidOtherwise| {
         let mut then = crate::mana_abilities::looking_ahead(g);
@@ -2085,15 +2096,47 @@ fn settled(
                     continue;
                 };
                 if payable(&then, &rest, &by, true) {
-                    return Some((how, w));
+                    return Some((how, w, true));
                 }
                 if roughly.is_none() && payable(&then, &rest, &by, false) {
-                    roughly = Some((how.clone(), w));
+                    roughly = Some((how.clone(), w, false));
                 }
             }
         }
     }
     roughly
+}
+
+/// [`settled`] with as much help as another player could give `spell` with assist. (By default no
+/// opponent helps, but what the one who's asked pays is known before the rest is paid, CR
+/// 702.132a.)
+fn settled_with_help(
+    g: &Game,
+    p: PlayerId,
+    spell: ObjectId,
+    orders: &[Vec<KeywordKind>],
+    ways: &[Cost],
+    payable: impl Fn(&Game, &Cost, &[KeywordKind], bool) -> bool,
+) -> Option<(PaidOtherwise, usize, bool)> {
+    let assist_first = |o: &Vec<KeywordKind>| {
+        let others = o.strip_prefix(&[KeywordKind::Assist])?;
+        Some(others.to_vec())
+    };
+    let orders: Vec<Vec<KeywordKind>> = orders.iter().filter_map(assist_first).collect();
+    let help = match orders.is_empty() {
+        true => 0,
+        false => assist::most_help(g, p),
+    };
+    if help == 0 {
+        return None;
+    }
+    let mut rests = ways.to_vec();
+    for m in rests.iter_mut().filter_map(|c| c.mana.as_mut()) {
+        m.reduce_generic(help);
+    }
+    let (mut how, w, strictly) = settled(g, p, spell, &orders, &rests, payable)?;
+    how.order.insert(0, KeywordKind::Assist);
+    Some((how, w, strictly))
 }
 
 /// How the spell on the stack was cast.

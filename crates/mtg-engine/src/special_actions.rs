@@ -95,6 +95,12 @@ pub struct SpecialState {
     /// (`default_x::greatest_paid`): those try only their usual choices, and a payment is given
     /// up after few steps.
     pub short_search: bool,
+    /// While a default choice is looked for that a spell with assist could be paid for with as much
+    /// help as another player could give, as no choice is without (`Announcing::spendable_with_help`).
+    pub counts_on_help: bool,
+    /// On a copy of the game that looks ahead in a payment: how many objects there were as that
+    /// began. Those that have come to be since aren't planned for (`mana_abilities::sources_inner`).
+    pub planned_among: Option<usize>,
     /// While a keyword of a spell chooses by default how it pays for part of the spell's total cost
     /// (convoke, improvise, delve): those that pay after it that it counts on
     /// (`kw::PaidOtherwise`).

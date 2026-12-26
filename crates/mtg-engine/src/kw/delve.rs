@@ -75,16 +75,9 @@ impl KeywordRules for Delve {
         let method = cast_method(g, spell);
         let there = cards_to_spare(g, p, spell, cost).len() as u32;
         let with_fed = |n| plan_with_fed_cards(g, p, spell, &chars, &method, cost, n, false);
-        // (Of the cards there, fewer if a mana ability takes some: "{T}, Exile a card from your
-        // graveyard: Add one mana of any color.", Molt Tender.)
-        let fewer = || {
-            let taken = crate::mana_abilities::could_take(g, p, &cards_there(g, p, spell));
-            let mut fewer = (0..there).rev().filter(|_| taken);
-            fewer.find_map(with_fed)
-        };
         let ahead = with_fed(there)
             .or_else(|| plan_with_cards_there(g, p, spell, &chars, &method, cost, there))
-            .or_else(fewer);
+            .or_else(|| fewer_there(g, p, spell, &chars, &method, there).find_map(with_fed));
         if let Some(ahead) = ahead {
             let all = ahead.plan.len();
             let counts_cards = ahead.counts_cards(g, p, spell);
@@ -175,9 +168,25 @@ impl KeywordRules for Delve {
         cost: &mut Cost,
     ) {
         let there = cards_to_spare(g, p, card, cost).len() as u32;
-        let fed = plan_with_fed_cards(g, p, card, chars, method, cost, there, true);
+        let with_fed = |n| {
+            let fed = plan_with_fed_cards(g, p, card, chars, method, cost, n, true)?;
+            Some(n + fed.cards)
+        };
+        let with_fewer = || {
+            let mut fewer = fewer_there(g, p, card, chars, method, there).peekable();
+            fewer.peek()?;
+            // (Not if those there are enough.)
+            let spend = SpendContext {
+                check_only: true,
+                any_payment: true,
+                ..spend_context(g, p, card, chars, method, cost, KeywordKind::Delve)
+            };
+            let enough = plan_exiling(g, p, card, cost, cost.mana.as_ref()?, &spend, there);
+            fewer.filter(|_| enough.is_none()).find_map(with_fed)
+        };
+        let most = with_fed(there).or_else(with_fewer).unwrap_or(0).max(there);
         if let Some(m) = cost.mana.as_mut() {
-            m.reduce_generic(there + fed.map_or(0, |x| x.cards));
+            m.reduce_generic(most);
         }
     }
 
@@ -275,6 +284,23 @@ pub(crate) fn could_be_fed(
         true => fed_by_mana_abilities(g, p, chars, method).len() as u32,
         false => 0,
     }
+}
+
+/// With how many of the `there` cards that may be exiled for delve a payment is planned that also
+/// exiles cards its mana abilities put there ([`plan_with_fed_cards`]), if none is found with all of
+/// them: fewer, where a mana ability takes some ("{T}, Exile a card from your graveyard: Add one mana
+/// of any color.", Molt Tender).
+fn fewer_there(
+    g: &Game,
+    p: PlayerId,
+    spell: ObjectId,
+    chars: &Characteristics,
+    method: &CastMethod,
+    there: u32,
+) -> impl Iterator<Item = u32> {
+    let taken = could_be_fed(g, p, chars, method) > 0
+        && crate::mana_abilities::could_take(g, p, &cards_there(g, p, spell));
+    (0..there).rev().filter(move |_| taken)
 }
 
 /// Whether mana abilities may be activated before the cards to exile are chosen, for a spell

@@ -232,6 +232,29 @@ impl<'a> Announcing<'a> {
         self.judged(g, extra, paid, Game::spendable_with_x)
     }
 
+    /// [`Self::spendable`] with as much help as another player could give a spell with assist (CR
+    /// 702.132a).
+    pub(crate) fn spendable_with_help(
+        &self,
+        g: &mut Game,
+        extra: &Cost,
+        paid: Vec<SmolStr>,
+    ) -> bool {
+        crate::kw::assist::counting_on_help(g, |g| self.spendable(g, extra, paid))
+    }
+
+    /// The mana of the spell's total cost with the additional costs `extra` (of the first of the
+    /// ways to pay its hybrid symbols, if they differ).
+    pub(crate) fn total_mana(&self, g: &mut Game, extra: &Cost) -> ManaCost {
+        let x = g.obj(self.id).stack.as_deref().and_then(|si| si.x);
+        let x = x.unwrap_or(0).max(0) as u32;
+        let ways = self.undecided(g, |g| {
+            g.total_cost_ways(self.p, self.id, self.chars, self.opt, x, extra)
+        });
+        let first = ways.into_iter().next();
+        first.and_then(|way| way.cost.mana).unwrap_or_default()
+    }
+
     /// Whether the spell could be paid for with one of the total costs with the additional costs
     /// `extra` (each with one of its modes, if it must have one) and those recorded as `paid`, as
     /// `with_x` says for each X.

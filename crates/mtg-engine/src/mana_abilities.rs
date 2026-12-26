@@ -2817,7 +2817,8 @@ fn ways_to_pay(
             .collect();
     }
     let with = |takes: (Vec<ObjectId>, usize)| WayToPay { x: None, takes };
-    let free = |c: &ObjectId| Some(*c) != reserve && !g.paid_otherwise.contains(c);
+    let free =
+        |c: &ObjectId| Some(*c) != reserve && !g.paid_otherwise.contains(c) && !newly_there(g, *c);
     let mut ctx = WayToPay::default().ctx(o.id, p, casting);
     ctx.cost_of = Some(CostOf::ManaAbility);
     if parts().any(|c| matches!(c, CostPart::Forage)) {
@@ -2844,6 +2845,14 @@ fn ways_to_pay(
             .collect();
     }
     vec![WayToPay::default()]
+}
+
+/// Whether `o` came to be after the payment that `g` looks ahead in began
+/// ([`crate::special_actions::SpecialState::planned_among`]).
+fn newly_there(g: &Game, o: ObjectId) -> bool {
+    g.special
+        .planned_among
+        .is_some_and(|there| o.0 as usize >= there)
 }
 
 /// [`mana_sources_with`]; with `filters`, mana abilities that cost mana are listed too
@@ -2880,7 +2889,7 @@ fn sources_inner(
     }
     for o in g.permanents().chain(cards_with_mana_abilities(g, p)) {
         let reserved = Some(o.id) == reserve;
-        if reserved && !reserve_may_tap || Some(o.id) == casting {
+        if reserved && !reserve_may_tap || Some(o.id) == casting || newly_there(g, o.id) {
             continue;
         }
         for a in &o.chars.abilities {
@@ -3177,6 +3186,11 @@ fn sources_inner(
                         }
                         _ => ok = false,
                     }
+                }
+                sac_pool.retain(|o| !newly_there(g, *o));
+                tap_pool.retain(|o| !newly_there(g, *o));
+                if sac_pool.len() < sac_count || tap_pool.len() < tap_count {
+                    ok = false;
                 }
                 // Mana abilities that cost mana (filters) are planned apart (`plan_with_filter`).
                 let filter_cost = total.mana.as_ref().map(|m| m.with_x(x));

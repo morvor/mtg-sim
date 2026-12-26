@@ -425,6 +425,10 @@ enum Subject {
 struct Total {
     mana: Vec<Sym>,
     life: u32,
+    /// It includes a mana payment. It still does with its {B} paid with life: K'rrik "doesn't
+    /// modify or reduce costs you pay" (his ruling of 2019-08-23), while a Phyrexian symbol
+    /// announced as life is none.
+    with_mana: bool,
 }
 
 /// The total costs the player can choose between by announcing how hybrid and Phyrexian
@@ -475,7 +479,11 @@ fn totals(c: &Case) -> Vec<Total> {
             }
         }
         mana.extend((0..generic).map(|_| Sym::Generic(1)));
-        let mut ways = vec![Total { mana: vec![], life }];
+        let mut ways = vec![Total {
+            mana: vec![],
+            life,
+            with_mana: !mana.is_empty(),
+        }];
         for s in mana {
             let black = s == Sym::Colored(ManaType::B)
                 || matches!(s, Sym::Hybrid(a, b) if a == ManaType::B || b == ManaType::B);
@@ -843,7 +851,7 @@ impl LifeSum {
     /// Whether the player may activate the sources as they pay `t`: only if the total cost
     /// includes a mana payment (CR 601.2g).
     fn may_be_with(self, t: &Total) -> bool {
-        !self.any || !t.mana.is_empty()
+        !self.any || t.with_mana
     }
 
     /// The life left of `life` with the abilities activated in the best order (those that
