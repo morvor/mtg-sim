@@ -839,7 +839,11 @@ fn target_text(c: &Candidate) -> Option<String> {
             match enchant {
                 Some(what) => {
                     let what = what.split(" (").next().unwrap_or(what);
-                    Some(format!("target {what}."))
+                    // "You can't choose an untapped permanent as this spell's target as you cast
+                    // it." (Dream Leash; CR 601.2c)
+                    let tapped = text.contains("you can't choose an untapped ");
+                    let how = if tapped { "tapped " } else { "" };
+                    Some(format!("target {how}{what}."))
                 }
                 // Its abilities' targets are chosen as those are put on the stack.
                 None if c.permanent => None,
@@ -1614,6 +1618,27 @@ mod tests {
             assert_eq!(target_there(&mut t, name), fine, "{name}");
         }
         assert_eq!(target_there(&mut t, "Tear Asunder"), no_target);
+    }
+
+    /// "Enchant permanent" and "You can't choose an untapped permanent as this spell's target as
+    /// you cast it.": a permanent there isn't enough.
+    #[test]
+    fn an_aura_spell_that_needs_a_tapped_permanent_isnt_missed_without_one() {
+        cr!("601.2c", "303.4a");
+        for tapped in [false, true] {
+            let mut t = TestGame::new(2);
+            t.lands(P0, "Island", 5);
+            let giant = t.battlefield(P1, "Hill Giant");
+            t.g.obj_mut(giant).tapped = tapped;
+            let card = t.hand(P0, "Dream Leash");
+            t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+            t.g.turn.priority = Some(P0);
+            let method = CastMethod::Normal;
+            let cast = Action::Cast { card, method };
+            assert_eq!(t.g.legal_actions(P0).contains(&cast), tapped);
+            let found = check(&t.g, P0, &mut Summary::default());
+            assert!(found.is_empty(), "{tapped}");
+        }
     }
 
     /// Wu Longbowman: "{T}: This creature deals 1 damage to any target. Activate only during your
