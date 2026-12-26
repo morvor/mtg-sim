@@ -375,6 +375,16 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     .into_iter()
                     .all(|p| !g.player(p).library.is_empty())
         }
+        // Nor "you may exile the top card of your library" with no card there (Dance with
+        // Calamity's "as many times as you choose").
+        Effect::Exile {
+            what: Sel::TopOfLibrary(who, n),
+            ..
+        } => {
+            g.eval_value(n, ctx) <= 0
+                || g.eval_player(who, ctx)
+                    .is_none_or(|p| !g.player(p).library.is_empty())
+        }
         // CR 701.17b: a player can't choose to mill more cards than their library has.
         Effect::Mill { who, n } => {
             let n = g.eval_value(n, ctx).max(0) as usize;

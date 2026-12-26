@@ -78,6 +78,16 @@ pub enum HasteUse {
     Activate(PlayerId),
 }
 
+/// CR 302.6: whether `o` is a creature whose {T} and {Q} abilities `p` can't activate yet: it
+/// came under its controller's control this turn, and neither has haste nor may be used as though
+/// it had (CR 609.4).
+pub(crate) fn summoning_sick(g: &Game, p: PlayerId, o: &crate::object::GameObject) -> bool {
+    o.is_creature()
+        && o.summoning_sick
+        && !o.has_keyword(crate::keywords::KeywordKind::Haste)
+        && !as_though_haste(g, o.id, HasteUse::Activate(p))
+}
+
 /// Whether an effect lets `creature` do something as though it had haste: attack
 /// ("can attack as though it had haste", `Restriction::AttackAsThoughHaste`) or activate
 /// its {T}/{Q} abilities ("you may activate abilities of creatures you control as though

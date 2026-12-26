@@ -21,9 +21,17 @@ pub enum Timing {
 /// An activated ability as data.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActivatedAbility {
-    /// The ability's identity for "activate only once each turn" counting: the ability and
-    /// the object it comes from (CR 602.5c: an ability acquired from another object has its
-    /// own count).
+    /// The ability's identity for "activate only once each turn" counting, an opaque value the
+    /// caller chooses. Two abilities of a permanent share a count exactly if their keys are
+    /// equal, so the key must tell apart (README, reading 23):
+    /// - each instance of an ability the permanent has (CR 113.2c), identically worded or not;
+    /// - the object an acquired ability came from (CR 602.5c);
+    /// - each acquisition of it: an ability acquired again, even from the same object (a
+    ///   permanent that becomes a copy of the same card a second time), is a new ability with
+    ///   its own count.
+    ///
+    /// It must stay the same for as long as the permanent keeps that instance, whoever
+    /// controls the permanent (CR 602.5b).
     pub key: String,
     pub keyword: Option<String>,
     /// The activation cost: mana, `{T}`/`{Q}`/"sacrifice this" (as non-mana costs), life,

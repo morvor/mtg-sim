@@ -122,3 +122,22 @@ fn a_creature_is_tapped_whose_mana_cant_pay_for_the_ability() {
         assert_eq!(t.hand_size(P0), usize::from(pays));
     }
 }
+
+#[test]
+fn a_creature_too_new_to_make_mana_is_tapped_first() {
+    cr!("302.6", "602.2b", "601.2g", "601.2h");
+    interp!("default-cost-helpers");
+    // With two Wastes and two Llanowar Elves, one of them new, the other one makes mana.
+    for new_first in [true, false] {
+        let mut t = TestGame::new(2);
+        let epic = t.battlefield(P0, "Heirloom Epic");
+        t.lands(P0, "Wastes", 2);
+        for new in [new_first, !new_first] {
+            match new {
+                true => t.battlefield_sick(P0, "Llanowar Elves"),
+                false => t.battlefield(P0, "Llanowar Elves"),
+            };
+        }
+        assert!(t.activate(P0, epic, 0, &[]).is_ok(), "{new_first}");
+    }
+}

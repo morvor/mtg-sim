@@ -97,7 +97,19 @@ pub fn about_a_source(e: &ReplacementEvent) -> bool {
     match e {
         ReplacementEvent::Damage { source, .. }
         | ReplacementEvent::NoncombatDamage { source, .. } => !matches!(source, Filter::Any),
-        ReplacementEvent::Where { event, .. } => about_a_source(event),
+        ReplacementEvent::Where { event, .. } => about_an_amount(e) || about_a_source(event),
+        _ => false,
+    }
+}
+
+/// Whether the event an effect waits for is a source dealing so much damage ("If a source would
+/// deal 3 or less damage to this creature", Callous Giant): what each source would deal.
+pub fn about_an_amount(e: &ReplacementEvent) -> bool {
+    match e {
+        ReplacementEvent::Where { event, cond } => {
+            serde_json::to_string(cond).is_ok_and(|s| s.contains("\"EventAmount\""))
+                || about_an_amount(event)
+        }
         _ => false,
     }
 }
@@ -833,48 +845,56 @@ pub fn order_for_shields(g: &mut Game, events: &mut [(ObjectId, Entity, u32)], c
     };
     for r in recipients {
         let idx: Vec<usize> = (0..events.len()).filter(|i| events[*i].1 == r).collect();
-        if idx.len() < 2 {
-            continue;
-        }
-        let shield_applies = g.replacements.iter().any(|inst| {
-            inst.remaining.is_some() && {
-                let n = idx
-                    .iter()
-                    .filter(|i| {
-                        let (s, t, a) = events[**i];
-                        g.instance_matches(
-                            inst.id,
-                            &ReplEvent::Damage {
-                                source: s,
-                                target: t,
-                                amount: a,
-                                combat,
-                            },
-                        )
-                    })
-                    .count();
-                n >= 2
-            }
-        });
-        if !shield_applies {
-            continue;
-        }
-        let chooser = match r {
-            Entity::Player(p) => p,
-            Entity::Object(o) => g.obj(o).controller,
-        };
-        let items: Vec<String> = idx
-            .iter()
-            .map(|i| format!("{} damage from {}", events[*i].2, g.describe(events[*i].0)))
-            .collect();
-        let order = g.ask_order(
-            chooser,
-            "Order the damage the prevention shield applies to (first is prevented first)",
-            items,
-        );
         let originals: Vec<(ObjectId, Entity, u32)> = idx.iter().map(|i| events[*i]).collect();
+        let damage: Vec<ReplEvent> = originals
+            .iter()
+            .map(|(source, target, amount)| ReplEvent::Damage {
+                source: *source,
+                target: *target,
+                amount: *amount,
+                combat,
+            })
+            .collect();
+        let Some(order) = order_of_damage(g, r, &damage) else {
+            continue;
+        };
         for (k, i) in idx.iter().enumerate() {
             events[*i] = originals[order[k]];
         }
     }
+}
+
+/// The order in which a shield is applied to `damage`, which `to` would be dealt at the same
+/// time, as that player or the permanent's controller chooses ([`order_for_shields`]). `None` if
+/// there's no shield that would apply to two or more of the events.
+pub(crate) fn order_of_damage(
+    g: &mut Game,
+    to: Entity,
+    damage: &[ReplEvent],
+) -> Option<Vec<usize>> {
+    let shielded = g.replacements.iter().any(|inst| {
+        inst.remaining.is_some()
+            && (damage.iter())
+                .filter(|ev| g.instance_matches(inst.id, ev))
+                .count()
+                >= 2
+    });
+    if !shielded {
+        return None;
+    }
+    let chooser = match to {
+        Entity::Player(p) => p,
+        Entity::Object(o) => g.obj(o).controller,
+    };
+    let items: Vec<String> = damage
+        .iter()
+        .map(|ev| match ev {
+            ReplEvent::Damage { source, amount, .. } => {
+                format!("{amount} damage from {}", g.describe(*source))
+            }
+            other => format!("{other:?}"),
+        })
+        .collect();
+    let prompt = "Order the damage the prevention shield applies to (first is prevented first)";
+    Some(g.ask_order(chooser, prompt, items))
 }

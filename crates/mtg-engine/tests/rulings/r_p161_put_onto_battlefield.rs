@@ -13,7 +13,7 @@ use mtg_engine::*;
 
 /// The candidates of the last "choose cards" decision asked.
 fn last_choice(t: &TestGame) -> Option<(Vec<Entity>, u32)> {
-    t.asked().iter().rev().find_map(|(_, d)| match d {
+    t.offered().iter().rev().find_map(|(_, d)| match d {
         Decision::ChooseEntities {
             candidates, min, ..
         } => Some((candidates.clone(), *min)),

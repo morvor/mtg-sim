@@ -453,7 +453,8 @@ fn polukranos_divides_as_put_on_the_stack_among_different_opponents() {
     let b = t.battlefield(P2, "Hill Giant");
     let from = t.asked().len();
     polukranos(&mut t, 2, &[obj(a), obj(b)], &[1, 1]);
-    let divs: Vec<(u32, u32)> = asked_since(&t, from)
+    let divs: Vec<(u32, u32)> = t
+        .offered_since(from)
         .into_iter()
         .filter_map(|(_, d)| match d {
             Decision::Divide {

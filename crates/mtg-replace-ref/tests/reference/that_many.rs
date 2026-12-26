@@ -367,8 +367,11 @@ fn dralnu_sacrifices_as_many_permanents_as_the_damage() {
 
 #[test]
 fn dralnu_dealt_damage_by_two_sources_at_once() {
-    cr!("614.5", "616.1", "701.21a", "609.3");
-    // 2 and 3 damage: five permanents in all, chosen for each source's damage in turn.
+    cr!("616.1", "700.1", "701.21a", "609.3");
+    // 2 and 3 damage: five permanents, chosen at once. (Until engine-fixes-dec24-2 her effect
+    // was applied to each source's damage. "If damage would be dealt to Dralnu" doesn't tell
+    // the sources apart, as Force Bubble's "If damage would be dealt to you" doesn't: "one
+    // choice, not one per source", its ruling of 2004-10-04. README reading 32.)
     let mut s = dralnu(6);
     s.step(vec![hit(20, 2, true), hit(21, 3, true)]);
     let out = s.run();
@@ -380,7 +383,7 @@ fn dralnu_dealt_damage_by_two_sources_at_once() {
         .iter()
         .map(|d| (d.options.len(), d.max))
         .collect();
-    assert_eq!(sizes, vec![(7, 2), (5, 3)]);
+    assert_eq!(sizes, vec![(7, 5)]);
     // With four permanents, all of them.
     let mut s = dralnu(3);
     s.step(vec![hit(20, 2, true), hit(21, 3, true)]);

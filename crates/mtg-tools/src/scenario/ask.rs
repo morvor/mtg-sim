@@ -117,6 +117,11 @@ impl Agent for ScriptedPlayer {
         }
         a
     }
+
+    /// The scenario may answer it all the same: other engines ask.
+    fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+        self.decide(g, p, d);
+    }
 }
 
 /// Why the game can't take `a` as the answer to `d`, if it can't.

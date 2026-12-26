@@ -114,6 +114,10 @@ fn take_all_offered(t: &mut TestGame, p: PlayerId) {
                 _ => answer,
             }
         }
+
+        fn only_choice(&mut self, g: &mtg_engine::game::Game, p: PlayerId, d: &Decision) {
+            self.0.only_choice(g, p, d);
+        }
     }
     let mut agents = t.g.agents.0.lock().unwrap();
     let inner = std::mem::replace(&mut agents[p.idx()], Box::new(PassiveAgent));

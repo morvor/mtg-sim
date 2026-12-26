@@ -996,7 +996,7 @@ fn the_defending_player_is_chosen_only_among_several() {
             matches!(d, Decision::ChooseEntities { candidates, .. }
                 if candidates.iter().any(|c| matches!(c, Entity::Player(_))))
         };
-        t.asked().iter().any(|(_, d)| asks(d))
+        t.offered().iter().any(|(_, d)| asks(d))
     };
     // The equipped creature attacks P2, or it stays home and pings the creature P2 blocks with
     // once P1 has lost the game.
@@ -1038,7 +1038,7 @@ fn the_defending_player_is_chosen_only_among_several() {
             "{}",
             t.dump_log()
         );
-        assert!(!which(&t), "{attacks}: {:?}", t.asked());
+        assert!(!which(&t), "{attacks}: {:?}", t.offered());
     }
 }
 
@@ -1333,7 +1333,7 @@ fn a_card_discarded_into_a_hidden_zone_cant_be_found_there() {
                 .is_some_and(|o| !t.g.is_live(o) && t.g.obj(o).stand_in.is_some())
         };
         let offered = |(_, d): &(PlayerId, Decision)| matches!(d, Decision::ChooseEntities { candidates, .. } if candidates.iter().any(elves));
-        assert!(!t.asked().iter().any(offered), "{to:?} {:?}", t.asked());
+        assert!(!t.offered().iter().any(offered), "{to:?} {:?}", t.offered());
     }
 }
 

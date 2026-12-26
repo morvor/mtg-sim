@@ -112,7 +112,7 @@ pub(crate) fn face_up_cost_and_way(
         let n = g
             .objects_matching(&each, &Ctx::new(Some(id), o.controller))
             .len();
-        m.reduce_generic(n as u32);
+        crate::hybrid_halves::reduce_generic(m, n as u32);
     }
     let way = if kind == KeywordKind::Disguise {
         crate::mana::FaceUpWay::Disguise

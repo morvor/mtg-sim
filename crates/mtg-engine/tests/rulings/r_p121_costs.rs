@@ -12,10 +12,10 @@ use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
 
-/// The Divide decisions `p` was asked since decision `from`: (total, recipients, minimum
-/// each).
+/// The divisions made since decision `from`, asked or with one possible answer: (total,
+/// recipients, minimum each).
 fn divides_since(t: &TestGame, from: usize) -> Vec<(u32, usize, u32)> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             Decision::Divide {

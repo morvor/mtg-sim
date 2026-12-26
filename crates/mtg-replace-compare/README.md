@@ -157,6 +157,14 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    A life gain, a life loss and counters put outside any batch are logged as batches of
    their own (`Game::gain_life`, `lose_life`, `add_counters`), with the game afterwards
    (nversion-replacement-4).
+   Damage dealt at the same time (engine-fixes-dec24-2): the reference is told whether an
+   effect applies once to all of it or once to each source's (its reading 32) by the effect's
+   words, "would be dealt" or "would deal" (`ast::once_for`); a redirection that may be
+   declined (Veteran Bodyguard has a condition too, which isn't translated) is its
+   `may_redirect`. Life a player pays is logged as the life loss it is (CR 119.4), marked
+   `paid` (`EvSnap::LoseLife`), and given to the reference as its `PayLife`; both sides'
+   payments are compared as losses of life, the reference's whether an effect changed them
+   (`LoseLife`, its reading 33) or not (`PayLife`).
 3. **Replay** (`compare.rs`): our players' choices (which effect to apply, optional
    effects, copy and "as enters" choices, objects chosen) are replayed by value as
    `Policy::Scripted`, each of the reference's decisions taking the first compatible
@@ -165,11 +173,13 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    compared without ids.
 4. **Comparison**: the events that happened (zone changes with destination and enter
    status — tapped, counters, controller, copy, back face —, damage, life, counters,
-   draws, tokens entering, game wins and losses) as multisets; the choices among effects
+   draws, tokens entering, game wins and losses) as multisets, one source's damage to one
+   recipient added up (redirected there from several recipients, it's still in parts in the
+   reference); the choices among effects
    (chooser and options; a choice offered by one side only is a finding); other decisions
    either side asked and the other didn't, and the objects a choice of objects offered
    (what to copy, sacrifice or discard; since the review of replace-ref-update); life
-   totals afterwards (so life paid); and
+   totals afterwards; and
    every permanent there before and after that either side changed: tapped, damage
    marked and counters (so counters removed, by a shield counter's effect, and
    regeneration's tapping and removing of damage).
@@ -201,7 +211,19 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    them would repeat a process forever (Darksteel Colossus milled into Leyline of the Void,
    `StepSnap::no_return`), with Helm of Obedience
    `mill-until-exiles-what-could-return-forever`, with Grindstone
-   `repeated-process-exiles-what-could-return-forever`),
+   `repeated-process-exiles-what-could-return-forever`; added by engine-fixes-dec24-2: a
+   prevention of "the next N damage" to a creature that Palisade Giant's effect would redirect
+   more to waiting for that in ours, if its controller chooses so, and any effect on the damage
+   to a creature that Warrior en-Kor's would have some of its own dealt to, which the reference
+   doesn't offer (`compare::waits_for_more`; the choice itself isn't compared), what several
+   activations of Warrior en-Kor's ability redirect of one source's damage being one event in
+   ours (`compare::joined_lots`), a choice between a redirection that other damage waits for and
+   another effect on the damage it's about (Mending Hands and Pariah, with Phytohydra's effect
+   waiting for Pariah's; there the redirection comes with the choice that it's waited for,
+   `compare::ordered_what_was_waited_for`), and the same players choosing among the same effects in other
+   questions, with choices of theirs in the reference that come to what ours came to
+   (`compare::among_the_same`, `compare::another_outcome`),
+   `effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it`),
    and the summary counts the disagreements "to triage" apart. A label needs the difference to have that reading's shape (a card put into
    a hand alone, then the rest, by one replacing effect; consecutive
    groups of ours that make up one group of the reference, each before the last the whole of
@@ -240,8 +262,8 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    What the translation can't show: the snapshot gives the reference our count of the
    cards a player drew in their draw step, so how the reference counts "the first one they
    draw" itself (its reading 13; the same as ours since replace-ref-update, register
-   `first-draw-in-draw-step-is-a-card-drawn`) is never compared; damage marked, counters removed,
-   tapping and life paid are compared through the game afterwards, which only a batch has
+   `first-draw-in-draw-step-is-a-card-drawn`) is never compared; damage marked, counters removed
+   and tapping are compared through the game afterwards, which only a batch has
    (since nversion-replacement-4 a life gain, a life loss and counters put outside any
    batch are batches of their own, so they have one too; a draw doesn't: the
    instructions a replacement leaves for after several draws run after all of them,
@@ -267,6 +289,24 @@ simultaneous event compared as one step, what's done instead of part of it inclu
   `mtg-sim --random-decks --random-pool FILE` draws the random decks' spells from them
   only, so that random games put such cards together.
 - A corpus deck (`decks/corpus.txt`): the corpus's cards and their enablers.
+- `damage <from> <count>` (`damage.rs`): boards at random with a few of the permanents with an
+  effect on damage, shield counters, shields and redirections by spells, and one batch of damage;
+  more of them put effects together in a minute than thousands of games do. The players choose at
+  random (a difference on a board where a shield was divided among several recipients is at the
+  reading `shield-divided-among-recipients`: ours asks for it before anything else); with
+  `--all-choices` what the damage can come to by any of their choices is compared with what it can
+  in the reference, but for what dividing a shield between two sources comes to (ours has a player
+  put them in order); three kinds of boards it reports are known: with two activations of Warrior
+  en-Kor's ability (one event in ours, `compare::joined_lots`), with one source's damage to
+  one recipient of which only a part was doubled before the rest was dealt there instead (an
+  effect that adds 2, or halves, applies to each part in ours, CR 614.5, and once to both there),
+  and with permanents that are dealt damage themselves and have others' dealt to them (Palisade
+  Giant and Ancient Adamantoise, or Vigor): the reference asks what's done first with the damage
+  of the first event, so an effect only on that of another one can't be chosen to come before.
+  `--orders` leaves the reference out and gives the same damage in two other orders: by its
+  players' choices it has to come to the same. A difference on a board with a shield for several
+  recipients (Harm's Way) is counted on its own, and shown with `-v`: its player divides it too
+  early (docs/agents/engine-gaps.md, for both).
 
 ## Run
 
@@ -276,6 +316,7 @@ cargo run --release -p mtg-replace-compare -- logs target/replog-tests [-v] [--c
 cargo run --release -p mtg-replace-compare -- logs target/replog-sim --min-applied 2
 cargo run --release -p mtg-replace-compare -- logs target/replog-tests --shapes   # untranslated shapes
 cargo run --release -p mtg-replace-compare -- logs target/replog-tests --card NAME --agreements   # what agreeing groups compared
+cargo run --release -p mtg-replace-compare -- damage 0 20000 [--orders | --all-choices] [--only FILE] [--show N] [-v]   # FILE: card names
 cargo run --release -p mtg-replace-compare -- pool target/pool.txt
 cargo run --release -p mtg-replace-compare -- dump <scenario>     # the raw records
 scripts/replace_compare.sh [GAMES]   # all sources (also a corpus deck), counts only

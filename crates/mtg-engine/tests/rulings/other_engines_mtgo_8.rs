@@ -87,7 +87,7 @@ fn invasion_of_ikoria_not_cast_finds_a_creature_of_mana_value_zero() {
     assert!(t.on_battlefield(siege) && t.on_battlefield(thopter));
     assert_eq!(t.zone(bears), Zone::Graveyard(P0));
     let offered = |id: ObjectId| {
-        t.asked()[from..].iter().any(|(_, d)| {
+        t.offered_since(from).iter().any(|(_, d)| {
             matches!(d, Decision::ChooseEntities { candidates, .. }
                 if candidates.contains(&obj(id)))
         })
@@ -114,7 +114,7 @@ fn invasion_of_ikoria_not_cast_finds_a_creature_of_mana_value_zero() {
     let from = t.asked().len();
     t.resolve_all();
     assert!(t.on_battlefield(siege) && t.on_battlefield(thopter));
-    assert!(!t.asked()[from..].iter().any(|(_, d)| {
+    assert!(!t.offered_since(from).iter().any(|(_, d)| {
         matches!(d, Decision::ChooseEntities { candidates, .. }
             if candidates.contains(&obj(lions)))
     }));

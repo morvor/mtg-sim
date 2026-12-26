@@ -53,43 +53,23 @@ impl Renderer<'_> {
 
     /// The delayed triggered ability that puts the card back onto the stack.
     pub(crate) fn delayed_spell_copy(&mut self, e: &Effect) -> Option<String> {
-        let Effect::DelayedTrigger {
-            trigger: TriggerCond::ForRestOfGame(t),
-            body,
-            once: false,
-        } = e
-        else {
+        let Effect::DelayedTrigger { body, .. } = e else {
             return None;
         };
-        let TriggerCond::Where { trigger, .. } = t.as_ref() else {
-            return None;
-        };
-        if !matches!(
-            trigger.as_ref(),
-            TriggerCond::BeginningOf {
-                step: TriggerStep::Upkeep,
-                whose: PlayerRel::Var(SPELL_PLAYER),
-            }
-        ) {
-            return None;
-        }
         let Effect::If { then, .. } = &body.effect else {
             return None;
         };
         let Effect::Seq(steps) = then.as_ref() else {
             return None;
         };
-        let [Effect::RemoveCounters {
-            kind: Some(kind), ..
-        }, Effect::If { then: put, .. }] = steps.as_slice()
-        else {
+        let Some(Effect::RemoveCounters { kind: Some(k), .. }) = steps.first() else {
             return None;
         };
-        let Effect::Custom(n) = put.as_ref() else {
+        // (The words are those of the whole effect.)
+        let made = copy_once_counters_are_gone(k);
+        if serde_json::to_value(e).ok()? != serde_json::to_value(made).ok()? {
             return None;
-        };
-        crate::kw::put_onto_stack_as_copy::vars_of(n)?;
-        let k = kind.to_string();
+        }
         Some(format!(
             "at the beginning of each of that player's upkeeps, if that card is exiled, remove a {k} counter from it. If the card has no {k} counters on it, the player puts it onto the stack as a copy of the original spell"
         ))

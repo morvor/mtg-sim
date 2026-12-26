@@ -26,7 +26,7 @@ fn countered_bears(t: &mut TestGame) -> ObjectId {
 }
 
 fn asked_prompt(t: &TestGame, from: usize, prefix: &str) -> usize {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter(|(_, d)| matches!(d, Decision::ChooseEntities { prompt, .. } if prompt.starts_with(prefix)))
         .count()

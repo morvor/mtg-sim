@@ -64,13 +64,11 @@ impl Game {
             ctx.only_started = false;
         }
         let asking = crate::prompts::begin(self, e, ctx);
-        let objects = self.objects.len();
         if crate::trigger_timing::is_sequencing(e) {
             self.exec_effect(e, ctx);
         } else {
             self.atomically(|g| g.exec_effect(e, ctx));
         }
-        crate::merge::note_left(self, objects, ctx);
         self.asking = asking;
         self.current_link = prev_link;
     }
@@ -176,6 +174,18 @@ impl Game {
                     }
                     self.exec(otherwise, ctx);
                 }
+            }
+            // "[You may] cast any number of the copies without paying their mana costs" (Eye
+            // of the Storm): choosing whether to cast each of them is the choice.
+            Effect::May { effect, .. }
+                if matches!(
+                    &**effect,
+                    Effect::CastCard { optional: true, .. }
+                        | Effect::PlayCard { optional: true, .. }
+                ) =>
+            {
+                self.exec(effect, ctx);
+                ctx.prev_chosen = ctx.prev_happened;
             }
             // "You may cast the copies": with several cards, the player chooses for each
             // whether to cast it (none, one, or all of them; Starfield Vocalist ruling).
@@ -516,14 +526,7 @@ impl Game {
                 }
                 // "~" after its cost moved it (CR 400.7j).
                 if matches!(sel, Sel::This) {
-                    v = v
-                        .into_iter()
-                        .map(|e| self.found_after_move(e, ctx))
-                        .collect();
-                }
-                ctx.picked_some.retain(|x| x != var);
-                if crate::merge::picked_some(self, sel, &v) {
-                    ctx.picked_some.push(*var);
+                    v = self.found_after_moves(v, ctx);
                 }
                 ctx.vars.insert(*var, v);
             }
@@ -576,7 +579,8 @@ impl Game {
                     .filter_map(|o| self.obj(*o).prev)
                     .map(Entity::Object);
                 ctx.set_var(crate::kw::value_results::DESTROYED, lki.collect());
-                ctx.set_var(vars::IT, res.into_iter().map(Entity::Object).collect());
+                let found = crate::merge::found_moved(self, res, ctx);
+                ctx.set_var(vars::IT, found.into_iter().map(Entity::Object).collect());
             }
             Effect::Exile {
                 what,
@@ -624,7 +628,7 @@ impl Game {
                 let _ = link;
                 let res: Vec<ObjectId> = self.move_objects(moves).into_iter().flatten().collect();
                 // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
-                let res = crate::merge::found_all(self, res);
+                let res = crate::merge::found_moved(self, res, ctx);
                 // "Look at the top two cards of target opponent's library and exile those
                 // cards face down": the player who looked at them may go on looking at them
                 // (CR 406.3).
@@ -699,7 +703,7 @@ impl Game {
                 let sac: Vec<(ObjectId, PlayerId)> = chosen.iter().map(|(p, o)| (*o, *p)).collect();
                 let mut sacrificed = Vec::new();
                 for (old, new) in self.sacrifice_simultaneously(&sac) {
-                    all.push(Entity::Object(new));
+                    all.push(new);
                     sacrificed.push(Entity::Object(old));
                 }
                 self.end_apnap_choices(round);
@@ -708,7 +712,8 @@ impl Game {
                 }
                 ctx.set_prev_value(all.len() as i64);
                 ctx.prev_happened = !all.is_empty();
-                ctx.set_var(vars::IT, all);
+                let found = crate::merge::found_moved(self, all, ctx);
+                ctx.set_var(vars::IT, found.into_iter().map(Entity::Object).collect());
                 // "The sacrificed creature" (its last known information).
                 if !sacrificed.is_empty() {
                     ctx.set_var(vars::SACRIFICED, sacrificed);
@@ -735,11 +740,12 @@ impl Game {
                 let mut res = Vec::new();
                 let mut sacrificed = Vec::new();
                 for (old, new) in self.sacrifice_simultaneously(&what) {
-                    res.push(Entity::Object(new));
+                    res.push(new);
                     sacrificed.push(Entity::Object(old));
                 }
                 ctx.prev_happened = !res.is_empty();
-                ctx.set_var(vars::IT, res);
+                let found = crate::merge::found_moved(self, res, ctx);
+                ctx.set_var(vars::IT, found.into_iter().map(Entity::Object).collect());
                 if !sacrificed.is_empty() {
                     ctx.set_var(vars::SACRIFICED, sacrificed);
                 }
@@ -781,7 +787,7 @@ impl Game {
                 res.extend(stayed);
                 crate::zones::note_source_moved(ctx, what, &res);
                 // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
-                let mut res = crate::merge::found_all(self, res);
+                let mut res = crate::merge::found_moved(self, res, ctx);
                 if to.zone == ZoneKind::Battlefield && !crate::one_move::note_entering(self, &res) {
                     // A card put somewhere else instead (Containment Priest, CR 614.6)
                     // didn't enter: "it" refers only to what's on the battlefield.
@@ -3173,8 +3179,9 @@ impl Game {
                 let n = self.eval_value(count, ctx).max(0) as u32;
                 // CR 614.13a: objects entering the battlefield right now, or leaving a zone
                 // as they do, can't be chosen.
+                let event_cards = crate::merge::choosing_event_cards(self, filter, ctx);
                 let mut cands: Vec<ObjectId> = self
-                    .objects_matching(filter, ctx)
+                    .objects_matching(filter, event_cards.as_ref().unwrap_or(ctx))
                     .into_iter()
                     // (Not a card put into a hidden zone, CR 400.7j.)
                     .filter(|o| self.obj(*o).stand_in.is_none())
@@ -3234,6 +3241,8 @@ impl Game {
                 .into_iter()
                 .map(Entity::Object)
                 .collect();
+                crate::copy_rules::note_chosen_cards(filter, &picked, ctx);
+                let picked = crate::merge::found_chosen(self, filter, picked);
                 if let Some(v) = store {
                     ctx.vars.insert(*v, picked.clone());
                 }

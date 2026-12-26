@@ -28,7 +28,9 @@ use crate::ability::*;
 use crate::counters_together::{own_change, Change};
 use crate::eval::Ctx;
 use crate::game::Game;
-use crate::replacement::{CandScope, Candidate, MoveEv, ReplEvent, ReplKey, CANT_CLASS};
+use crate::replacement::{
+    CandScope, Candidate, MoveEv, ReplEvent, ReplKey, ANY_CLASS, BACK_FACE_CLASS, CANT_CLASS,
+};
 use crate::types::*;
 
 /// The keys of the effects the rules give an entering permanent (`ReplKey::Static` of the
@@ -41,11 +43,11 @@ const COPY_EXTRA_KEY: u64 = u64::MAX - 7_090;
 
 /// The class (`repl_class`) of an "enters with" effect: any of those that apply may be chosen
 /// (CR 616.1e).
-const ENTERS_WITH_CLASS: u8 = 5;
+const ENTERS_WITH_CLASS: u8 = ANY_CLASS;
 /// The class of the counters a copy effect's own exception adds ("except it enters with an
 /// additional +1/+1 counter on it"): they're part of that effect (CR 707.9e), so they're
 /// there once no other copy effect is left to apply, before any effect of the class above.
-const COPY_EXCEPTION_CLASS: u8 = 4;
+const COPY_EXCEPTION_CLASS: u8 = BACK_FACE_CLASS;
 
 /// Counters one player puts on an entering permanent (CR 122.6a): kind, number, player.
 pub(crate) type Part = (CounterKind, u32, PlayerId);

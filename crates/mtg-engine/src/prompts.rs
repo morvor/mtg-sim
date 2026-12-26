@@ -60,6 +60,9 @@ struct Then {
     by: PlayerId,
     /// The variable the objects chosen are kept in.
     chosen: Option<Var>,
+    /// It happens if one of the players offered the same does it (`true`), or if none of them
+    /// does.
+    if_anyone: Option<bool>,
 }
 
 fn ability_of(ctx: &Ctx) -> Option<AbilityOf> {
@@ -79,8 +82,9 @@ impl Asking {
 /// The question an instruction asks last, whose answer the instruction after it can be
 /// about.
 enum Question {
-    /// Whether to do it ("if you do").
-    Whether,
+    /// Whether to do it ("if you do"), and the variables that's noted in ("if a player
+    /// does").
+    Whether(Vec<Var>),
     /// Whether to take part in what the players who accept do.
     TakePart,
     /// Which objects, kept in a variable.
@@ -90,11 +94,15 @@ enum Question {
 fn question(e: &Effect) -> Option<Question> {
     match e {
         Effect::May { effect, .. } if is_opt_in(effect) => Some(Question::TakePart),
-        Effect::May { .. } => Some(Question::Whether),
+        Effect::May { effect, .. } => {
+            let mut noted = Vec::new();
+            stored(effect, &mut noted);
+            Some(Question::Whether(noted))
+        }
         Effect::PayOptional {
             then, otherwise, ..
         } if matches!((&**then, &**otherwise), (Effect::Noop, Effect::Noop)) => {
-            Some(Question::Whether)
+            Some(Question::Whether(vec![]))
         }
         Effect::Store { var, sel } if chooses(sel) => Some(Question::Which(*var)),
         Effect::AsPlayer { effect, .. }
@@ -134,7 +142,11 @@ pub(crate) fn follow<'a>(
     let outer = notes(g, ctx);
     let last = after.clone().next().is_none();
     let then = question(now).and_then(|q| {
-        let (effect, whole) = consequence(&q, after)?;
+        let anyone = if_anyone(&q, after.clone());
+        let (effect, whole) = match &anyone {
+            Some((_, effect)) => (effect.clone(), None),
+            None => consequence(&q, after)?,
+        };
         Some(Then {
             effect,
             whole,
@@ -143,6 +155,7 @@ pub(crate) fn follow<'a>(
                 Question::Which(v) => Some(v),
                 _ => None,
             },
+            if_anyone: anyone.map(|(does, _)| does),
         })
     });
     // What follows the last one is what follows the whole sequence.
@@ -175,6 +188,21 @@ fn notes(g: &mut Game, ctx: &Ctx) -> Asking {
     std::mem::replace(&mut g.asking, new)
 }
 
+/// What comes first of `after` if it happens "if a player does" or "if no one does" what each
+/// of them is offered in `q`: whether it's the former, and what happens.
+fn if_anyone<'a>(
+    q: &Question,
+    mut after: impl Iterator<Item = &'a Effect>,
+) -> Option<(bool, Effect)> {
+    let (Question::Whether(noted), Effect::If { cond, then, .. }) = (q, after.next()?) else {
+        return None;
+    };
+    let Condition::Compare(Value::Var(v), Cmp::Eq, Value::Const(n @ (0 | 1))) = cond else {
+        return None;
+    };
+    noted.contains(v).then(|| (*n == 1, (**then).clone()))
+}
+
 /// The instruction among `after` that the answer to `q` decides about ([`Then::effect`] and
 /// [`Then::whole`]).
 fn consequence<'a>(
@@ -183,7 +211,7 @@ fn consequence<'a>(
 ) -> Option<(Effect, Option<Effect>)> {
     let mut after = after;
     let e = match q {
-        Question::Whether => match after.next()? {
+        Question::Whether(_) => match after.next()? {
             e @ Effect::If { cond, .. } if about_the_answer(cond) => e,
             e @ Effect::Reflexive { .. } => e,
             _ => return None,
@@ -497,7 +525,12 @@ pub(crate) fn pay(
         if let Some(t) = phrase(g, p, &[(e, by)], ctx) {
             let t = sentences(&format!("{lead}{t}"));
             if paid.len() + s.len() + t.len() < LONGEST {
-                s = format!("{s} {t}");
+                let end = if s.is_empty() || s.ends_with(['.', '"']) {
+                    ""
+                } else {
+                    "."
+                };
+                s = format!("{s}{end} {t}");
             }
         }
     };
@@ -519,8 +552,17 @@ pub(crate) fn choose(g: &Game, p: PlayerId, sel: &Sel, ctx: &Ctx) -> String {
     let me = ctx.controller;
     let sel = &counted(g, sel, ctx);
     let one = g.asking.doing(ctx).filter(|e| choices(e) == 1);
-    let one = one.map(|e| counted(g, e, ctx));
+    let one = one.map(|e| any_of_one(g, e, ctx).unwrap_or_else(|| counted(g, e, ctx)));
     let then = g.asking.then(ctx).filter(|t| t.chosen.is_some());
+    // Players sacrifice what they chose among what they control themselves.
+    let own = |t: &Then| Then {
+        effect: t.effect.clone(),
+        whole: None,
+        by: p,
+        ..*t
+    };
+    let own = then.filter(|t| sacrificed_by(g, p, t, sel, ctx)).map(own);
+    let then = own.as_ref().or(then);
     let store = |v: Var| Effect::Store {
         var: v,
         sel: sel.clone(),
@@ -546,6 +588,19 @@ pub(crate) fn choose(g: &Game, p: PlayerId, sel: &Sel, ctx: &Ctx) -> String {
         })
         .trim_end_matches('.')
         .to_string()
+}
+
+/// Whether what `p` chooses for `sel` is sacrificed (`t`), and `p` controls all it's chosen
+/// from.
+fn sacrificed_by(g: &Game, p: PlayerId, t: &Then, sel: &Sel, ctx: &Ctx) -> bool {
+    let (Effect::SacrificeObjects { what: Sel::Var(v) }, Sel::Choose { filter, .. }) =
+        (&t.effect, sel)
+    else {
+        return false;
+    };
+    let from = g.eval_sel(&Sel::All(filter.clone()), ctx);
+    let theirs = |o: ObjectId| g.obj(o).controller == p;
+    t.chosen == Some(*v) && from.iter().all(|e| e.object().is_some_and(theirs))
 }
 
 /// The objects of the choice `sel` as `p`, who chooses, is told: "a nonland card in P1's
@@ -651,6 +706,35 @@ pub(crate) fn whether_to(g: &Game, p: PlayerId, act: &str, card: ObjectId, free:
     format!("{act} {what}{how}?")
 }
 
+/// What the serialized choice `c` is of, if it's of "any number of them": up to all of them.
+fn any_number_of(c: &Json) -> Option<&Json> {
+    let of = c.pointer("/filter/In")?;
+    (c["up_to"] == json!(true) && c.pointer("/count/CountSel") == Some(of)).then_some(of)
+}
+
+/// `e`, done to "any number of them" as its controller chooses, where that's one object: an
+/// offer to do it to that ("You may have Grizzly Bears phase out").
+fn any_of_one(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Effect> {
+    fn find(j: &Json) -> Option<(&Json, &Json)> {
+        match j {
+            Json::Object(m) => match m.get("Choose").and_then(any_number_of) {
+                Some(of) => Some((j, of)),
+                None => m.values().find_map(find),
+            },
+            Json::Array(a) => a.iter().find_map(find),
+            _ => None,
+        }
+    }
+    let j = serde_json::to_value(e).ok()?;
+    let (choice, of) = find(&j)?;
+    let them = g.eval_sel(&Sel::deserialize(of).ok()?, ctx);
+    let effect = replaced(e, choice, of).filter(|_| them.len() == 1)?;
+    Some(Effect::May {
+        who: PlayerRef::You,
+        effect: Box::new(effect),
+    })
+}
+
 /// `x`, with how many objects a player chooses as a number (it's known as they choose), and
 /// without the condition that they weren't chosen before (those aren't offered).
 fn counted<T: Clone + Serialize + DeserializeOwned>(g: &Game, x: &T, ctx: &Ctx) -> T {
@@ -661,6 +745,10 @@ fn counted<T: Clone + Serialize + DeserializeOwned>(g: &Game, x: &T, ctx: &Ctx) 
                 let Some(c) = m.get_mut("Choose").filter(|c| c.get("chooser").is_some()) else {
                     return;
                 };
+                // ("Any number of them" is said so.)
+                if any_number_of(c).is_some() {
+                    return;
+                }
                 let n = Value::deserialize(&c["count"]).map(|v| match v {
                     Value::Const(_) => None,
                     v => Some(g.eval_value(&v, ctx)),
@@ -735,7 +823,17 @@ fn with_what_follows(
     ctx: &Ctx,
 ) -> Option<String> {
     let me = ctx.controller;
-    then.and_then(|t| say(g, p, &[(e, me), (&t.effect, t.by)], ctx))
+    let both = |t: &Then| {
+        let lead = match t.if_anyone {
+            None => return say(g, p, &[(e, me), (&t.effect, t.by)], ctx),
+            Some(true) => "If a player does",
+            Some(false) => "If no one does",
+        };
+        let then = phrase(g, p, &[(&t.effect, t.by)], ctx)?;
+        let own = say(g, p, &[(e, me)], ctx)?;
+        Some(format!("{own} {}", ended(&format!("{lead}, {then}"))))
+    };
+    then.and_then(both)
         .filter(|s| s.len() <= LONGEST)
         .or_else(|| say(g, p, &[(e, me)], ctx))
 }
@@ -749,8 +847,9 @@ fn with_what_follows(
 pub(crate) fn payment(g: &Game, p: PlayerId, cost: &Cost, ctx: &Ctx) -> String {
     // "You" in a cost is the player who pays it.
     let payer = crate::event_causes::payer_ctx(ctx, p);
+    let read = read_by(g, p, cost, p, &payer);
     Speaker::new(g, p, &payer, vec![])
-        .say(cost, |r, c| r.cost_as_payment(c))
+        .say(read.as_ref().unwrap_or(cost), |r, c| r.cost_as_payment(c))
         .map_or_else(|| "pay the cost".into(), |s| had(&s))
 }
 
@@ -1138,6 +1237,9 @@ fn phrase(g: &Game, reader: PlayerId, said: &[(&Effect, PlayerId)], ctx: &Ctx) -
             ctx,
         )?);
     }
+    if v.iter().all(|e| matches!(e, Effect::Noop)) {
+        return None;
+    }
     let e = match v.len() {
         1 => v.pop()?,
         _ => Effect::Seq(v),
@@ -1370,20 +1472,28 @@ fn known_player(g: &Game, who: &PlayerRef, path: &str, ctx: &Ctx) -> Option<Play
 }
 
 /// Leaves of the instructions of `root` that depend on who a player is ("you draw a card if an
-/// opponent created a token this way") only those that apply, where that player is known.
+/// opponent created a token this way") only those that apply, where that player is known; and
+/// so of what happens "if a player does", the first of those who may.
 fn decide(g: &Game, root: &mut Json, ctx: &Ctx) {
     let mut decided = false;
     for path in instructions(root) {
         let Some(node) = root.pointer(&path).and_then(|n| n.get("If")) else {
             continue;
         };
-        let Ok(Condition::PlayerMatches(who, f)) = Condition::deserialize(&node["cond"]) else {
+        let applies = match Condition::deserialize(&node["cond"]) {
+            Ok(Condition::PlayerMatches(who, f)) => known_player(g, &who, &path, ctx)
+                .filter(|_| says_who(&f))
+                .map(|p| g.player_filter_matches(&f, p, ctx)),
+            // Whether a player did already is noted by what happens as the first of them does.
+            Ok(c @ Condition::Compare(Value::Var(v), _, Value::Const(_))) => {
+                let known = ctx.nums.contains_key(&v) && !set_before(root, &path, v);
+                (known && sets(&node["then"], v)).then(|| g.eval_cond(&c, ctx))
+            }
+            _ => None,
+        };
+        let Some(applies) = applies else {
             continue;
         };
-        let Some(p) = known_player(g, &who, &path, ctx).filter(|_| says_who(&f)) else {
-            continue;
-        };
-        let applies = g.player_filter_matches(&f, p, ctx);
         let said = node[if applies { "then" } else { "otherwise" }].clone();
         if let Some(node) = root.pointer_mut(&path) {
             *node = said;
@@ -1409,6 +1519,38 @@ fn decide(g: &Game, root: &mut Json, ctx: &Ctx) {
     if decided {
         without_noops(root);
     }
+}
+
+/// Whether the serialized instruction `e` sets the variable `v`.
+fn sets(e: &Json, v: Var) -> bool {
+    Effect::deserialize(e).is_ok_and(|e| {
+        let mut set = Vec::new();
+        stored(&e, &mut set);
+        set.contains(&v)
+    })
+}
+
+/// Whether `root` may set `v` before it comes to its instruction at the JSON pointer `path`.
+fn set_before(root: &Json, path: &str, v: Var) -> bool {
+    let mut node = root;
+    let mut at = path.split('/').skip(1);
+    while let (Some(kind), Some(part)) = (at.next(), at.next()) {
+        let Some(inner) = node.pointer(&format!("/{kind}/{part}")) else {
+            return true;
+        };
+        let before = match (kind, part) {
+            ("Seq", i) => (node["Seq"].as_array().into_iter().flatten())
+                .take(i.parse().unwrap_or(usize::MAX))
+                .any(|e| sets(e, v)),
+            ("PayOptional" | "If", "then" | "otherwise") | ("May" | "AsPlayer", "effect") => false,
+            _ => true,
+        };
+        if before {
+            return true;
+        }
+        node = inner;
+    }
+    false
 }
 
 /// Whether `f` is only about who a player is to another.
@@ -1576,6 +1718,19 @@ impl Names<'_> {
     }
 }
 
+impl Names<'_> {
+    /// Whether `p` is the owner or controller of something the instruction names itself, which
+    /// is nothing yet: what will be exiled or chosen.
+    fn of_nothing_yet(&self, p: &PlayerRef) -> bool {
+        let (PlayerRef::OwnerOf(s) | PlayerRef::ControllerOf(s)) = p else {
+            return false;
+        };
+        let said = format!("{s:?}");
+        self.set.iter().any(|v| said.contains(&format!("Var({v})")))
+            || matches!(**s, Sel::Var(_)) && self.g.eval_sel(s, &self.ctx).is_empty()
+    }
+}
+
 impl Naming for Names<'_> {
     fn selection(&self, s: &Sel) -> Option<String> {
         match s {
@@ -1618,6 +1773,9 @@ impl Naming for Names<'_> {
         if matches!(p, PlayerRef::Var(v) if self.set.contains(v)) {
             return None;
         }
+        if self.of_nothing_yet(p) {
+            return None;
+        }
         let found = self.g.eval_players(p, &self.ctx);
         match found.as_slice() {
             [] => Some("that player".into()),
@@ -1626,6 +1784,15 @@ impl Naming for Names<'_> {
                 Some(join_list(&names, "and"))
             }
         }
+    }
+
+    fn comes_anew(&self, s: &Sel) -> bool {
+        // (An ability on the stack isn't what it moves.)
+        matches!(s, Sel::This)
+            && self.g.eval_sel(s, &self.ctx).iter().any(|e| {
+                let zone = e.object().map(|o| self.g.obj(o).zone);
+                matches!(zone, Some(Zone::Stack | Zone::Hand(_) | Zone::Library(_)))
+            })
     }
 
     fn relation(&self, r: PlayerRel) -> Option<String> {

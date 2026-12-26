@@ -16,7 +16,7 @@ fn assert_supported(name: &str) {
 
 /// The candidates of the most recent "choose entities" decision asked of `p`.
 fn last_choice_of(t: &TestGame, p: PlayerId) -> Vec<Entity> {
-    t.asked()
+    t.offered()
         .into_iter()
         .rev()
         .find_map(|(q, d)| match d {

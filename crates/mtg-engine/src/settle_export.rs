@@ -1179,37 +1179,42 @@ pub fn export(g: &Game) -> Result<J, Skip> {
         })
         .map(|id| id.0)
         .collect();
-    // The permanents whose destruction another effect replaces with something that happens to
-    // them where they are (Dr. McCoy, Surly Surgeon; Pyramids), each with whether that removes
-    // counters from them.
-    let mut stays_instead: BTreeSet<(u32, bool)> = BTreeSet::new();
-    let mut stays = |of: Option<&[ObjectId]>, source: Option<ObjectId>, by, d: &ReplacementDef| {
-        let ReplacementEvent::Destroy(f) = &d.event else {
+    // The permanents whose destruction an effect replaces with only removing the damage on them
+    // (Pyramids).
+    let mut healed_instead: BTreeSet<u32> = BTreeSet::new();
+    let mut heals = |of: Option<&[ObjectId]>, source: Option<ObjectId>, by, d: &ReplacementDef| {
+        let (ReplacementEvent::Destroy(f), true) = (&d.event, only_heals(&d.action)) else {
             return;
         };
-        if !destroy_replacement(&d.event, &d.action)
-            || source.is_some_and(|s| goes_instead.contains(&s.0))
-        {
-            return;
-        }
-        let counters = json!(d.action).to_string().contains("\"RemoveCounters\"");
         let ctx = Ctx::new(source, by);
         let ids = g.permanent_ids().into_iter();
         let ids = ids.filter(|id| of.is_none_or(|v| v.contains(id)) && g.matches(*id, f, &ctx));
-        stays_instead.extend(ids.map(|id| (id.0, counters)));
+        healed_instead.extend(ids.map(|id| id.0));
     };
     for (source, by, _, _, d) in &g.statics.replacements {
-        stays(None, Some(*source), *by, d);
+        heals(None, Some(*source), *by, d);
     }
     for r in &g.replacements {
-        stays(r.objects.as_deref(), r.source, r.controller, &r.def);
+        heals(r.objects.as_deref(), r.source, r.controller, &r.def);
+    }
+    // The permanents that lose all their counters of a kind and are healed instead of being
+    // destroyed, with that kind.
+    let mut counters_instead: BTreeSet<(u32, &str)> = BTreeSet::new();
+    for (source, controller, _, _, d) in &g.statics.replacements {
+        if let Some((f, kind)) = counters_removed_instead(d) {
+            let ctx = Ctx::new(Some(*source), *controller);
+            let ids = g.permanent_ids().into_iter();
+            let saved = ids.filter(|id| g.matches(*id, f, &ctx));
+            counters_instead.extend(saved.map(|id| (id.0, kind.as_str())));
+        }
     }
     Ok(json!({
         "zone_replacements": zone_replacements,
         "destroy_replacements": destroy_replacements,
         "umbra_armor": umbra_armor,
         "goes_instead": goes_instead,
-        "stays_instead": stays_instead,
+        "healed_instead": healed_instead,
+        "counters_instead": counters_instead,
         "players": players,
         "active_player": g.turn.active.0,
         "priority_player": g.turn.priority.map(|p| p.0),
@@ -1227,6 +1232,40 @@ pub fn export(g: &Game) -> Result<J, Skip> {
         "translated": translated,
         "untranslated": untranslated,
     }))
+}
+
+/// Whether a replacement of a destruction only removes the damage marked on the permanent.
+fn only_heals(a: &ReplacementAction) -> bool {
+    let ReplacementAction::Instead(e) = a else {
+        return false;
+    };
+    matches!(e.as_ref(), Effect::Custom(what) if what == crate::kw::umbra_armor::REMOVE_DAMAGE)
+}
+
+/// "If [a permanent] would be destroyed, instead remove all [kind] counters from it and all
+/// damage already dealt to it is healed" (Dr. McCoy, Surly Surgeon): which permanents, and the
+/// kind of counters.
+fn counters_removed_instead(d: &ReplacementDef) -> Option<(&Filter, &CounterKind)> {
+    let (ReplacementEvent::Destroy(f), ReplacementAction::Instead(e)) = (&d.event, &d.action)
+    else {
+        return None;
+    };
+    let Effect::Seq(steps) = e.as_ref() else {
+        return None;
+    };
+    let [Effect::RemoveCounters {
+        what: Sel::TriggerObject,
+        kind: Some(kind),
+        n: Value::CountersOn(of, Some(counted)),
+    }, Effect::KeywordAction {
+        action: KeywordAction::Heal,
+        what: Sel::TriggerObject,
+        ..
+    }] = steps.as_slice()
+    else {
+        return None;
+    };
+    (kind == counted && matches!(of.as_ref(), Sel::TriggerObject)).then_some((f, kind))
 }
 
 struct Tx<'a> {

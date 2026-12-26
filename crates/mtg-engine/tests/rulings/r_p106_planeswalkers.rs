@@ -162,7 +162,7 @@ fn nissa_ready(t: &mut TestGame) -> ObjectId {
 
 /// The cards offered to P0 in entity choices since decision `from`.
 fn offered_since(t: &TestGame, from: usize) -> Vec<Entity> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { candidates, .. } if *p == P0 => Some(candidates.clone()),

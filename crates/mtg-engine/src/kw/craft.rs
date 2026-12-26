@@ -436,20 +436,28 @@ impl KeywordRules for Craft {
         let Some(src) = ctx.source else {
             return true;
         };
-        let card = g.current(src);
-        let o = g.obj(card);
-        // Only the card exiled by the cost, still in exile; only a double-faced card can
-        // be put onto the battlefield transformed (CR 712.11a).
-        if o.zone != Zone::Exile || o.card.as_ref().and_then(|d| d.back()).is_none() {
+        // Only the card exiled by the cost, still in exile (each of the cards a melded or merged
+        // permanent became, CR 713.8c, 731.3c); only a double-faced card can be put onto the
+        // battlefield transformed (CR 712.11a).
+        let first = g.obj(src).next.unwrap_or(src);
+        let mut cards = crate::merge::found_objects(g, first);
+        cards.retain(|c| g.is_live(*c) && g.obj(*c).zone == Zone::Exile);
+        let double_faced = |g: &Game, c: ObjectId| {
+            let def = g.obj(c).card.as_ref();
+            def.and_then(|d| d.back()).is_some()
+        };
+        let Some(card) = cards.iter().copied().find(|c| double_faced(g, *c)) else {
             return true;
-        }
-        let owner = o.owner;
-        let materials: Vec<ObjectId> = g
+        };
+        let owner = g.obj(card).owner;
+        let mut materials: Vec<ObjectId> = g
             .obj(src)
             .linked
             .get(&CRAFT_LINK)
             .cloned()
             .unwrap_or_default();
+        // (The other cards of the permanent itself were exiled to pay the cost too, 702.167c.)
+        materials.extend(cards.into_iter().filter(|c| *c != card));
         let new = g.move_object_ev(MoveEv {
             obj: card,
             to: Zone::Battlefield,

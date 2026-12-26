@@ -4,6 +4,7 @@
 pub mod ast;
 pub mod compare;
 pub mod corpus;
+pub mod damage;
 pub mod pool;
 pub mod scenarios;
 pub mod translate;

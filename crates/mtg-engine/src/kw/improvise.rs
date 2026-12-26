@@ -76,6 +76,9 @@ fn default_choice(
     if let Some(set) = first {
         return Ok(set.to_vec());
     }
+    if g.special.short_search {
+        return Err(order[..max].to_vec());
+    }
     // A mana ability needs one of the first artifacts (a Mox pays the {U}, and the Powerstone
     // after it, whose mana can't be spent on the spell, should be tapped).
     let found = sets(g, &order, max).find(|set| payable(set));
@@ -126,7 +129,10 @@ impl KeywordRules for Improvise {
             _ => {
                 let choice = |strictly| default_choice(g, p, spell, cost, &cands, strictly);
                 choice(true)
-                    .or_else(|_| choice(false))
+                    .or_else(|all| match g.special.short_search {
+                        true => Err(all),
+                        false => choice(false),
+                    })
                     .unwrap_or_else(|all| all)
             }
         };
@@ -156,14 +162,18 @@ impl KeywordRules for Improvise {
         g: &Game,
         p: PlayerId,
         _card: ObjectId,
-        _chars: &crate::object::Characteristics,
+        chars: &crate::object::Characteristics,
         _kw: &Keyword,
         _method: &crate::object::CastMethod,
         cost: &mut Cost,
     ) {
-        let n = candidates(g, p).len() as u32;
+        // (An artifact creature that convoke may tap is counted there: it pays any mana that
+        // improvise could tap it for.)
+        let convoke = chars.has_keyword(KeywordKind::Convoke);
+        let mut artifacts = candidates(g, p);
+        artifacts.retain(|a| !(convoke && g.obj(*a).is_creature()));
         if let Some(m) = cost.mana.as_mut() {
-            m.reduce_generic(n);
+            m.reduce_generic(artifacts.len() as u32);
         }
     }
 }

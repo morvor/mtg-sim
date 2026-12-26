@@ -24,7 +24,7 @@ fn is_yes_no(d: &Decision) -> bool {
 
 /// The objects a player was offered to choose among, for each such decision since `from`.
 fn offered(t: &TestGame, p: PlayerId, from: usize) -> Vec<Vec<ObjectId>> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter(|(q, _)| *q == p)
         .filter_map(|(_, d)| match d {
@@ -211,12 +211,13 @@ fn show_and_tell_entry_choices_are_made_after_everyone_chose_a_card() {
     let from = t.asked().len();
     t.cast(P0, spell).go();
     // Nothing is chosen as the spell is cast.
-    assert!(t.asked()[from..].iter().all(|(_, d)| !is_choose(d)));
+    assert!(t.offered_since(from).iter().all(|(_, d)| !is_choose(d)));
     t.answer_choose(P0, &[Entity::Object(giant)]);
     t.answer_choose(P1, &[Entity::Object(bears)]);
     t.resolve_all();
     // The decisions: each player's card, then each Clone's copy choice, P0's first.
-    let chooses: Vec<(PlayerId, bool)> = t.asked()[from..]
+    let chooses: Vec<(PlayerId, bool)> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { candidates, .. } => Some((
@@ -307,7 +308,8 @@ fn kynaios_and_tiro_players_choose_lands_in_turn_order_then_they_enter_together(
     });
     let from = t.asked().len();
     kynaios_end_step(&mut t);
-    let order: Vec<PlayerId> = t.asked()[from..]
+    let order: Vec<PlayerId> = t
+        .offered_since(from)
         .iter()
         .filter(|(_, d)| is_yes_no(d))
         .map(|(p, _)| *p)
@@ -1169,7 +1171,8 @@ fn show_and_tell_doesnt_offer_an_aura_with_nothing_it_could_enchant() {
         let from = t.asked().len();
         t.cast(P0, spell).go();
         t.resolve_all();
-        let offered: Vec<Vec<ObjectId>> = t.asked()[from..]
+        let offered: Vec<Vec<ObjectId>> = t
+            .offered_since(from)
             .iter()
             .filter_map(|(p, d)| match d {
                 Decision::ChooseEntities { candidates, .. } if *p == P0 => {

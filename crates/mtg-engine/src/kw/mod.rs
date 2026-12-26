@@ -1117,10 +1117,14 @@ pub fn activation_cost_changes(
     src: ObjectId,
     a: &Ability,
 ) -> Vec<CostChange> {
-    registry()
-        .iter()
-        .flat_map(|r| r.activation_cost_changes(g, p, src, a))
-        .collect()
+    let mut changes = Vec::new();
+    for r in registry() {
+        let more = r.activation_cost_changes(g, p, src, a);
+        if !more.is_empty() {
+            changes.extend(more);
+        }
+    }
+    changes
 }
 
 pub fn activation_allowed(g: &Game, p: PlayerId, src: ObjectId, a: &Ability) -> bool {
@@ -1397,7 +1401,7 @@ pub fn modified_keyword_cost(g: &Game, p: PlayerId, kind: KeywordKind, cost: &Co
     let (increase, reduction) = keyword_cost_changes(g, p, kind);
     let mut cost = with_generic_increase(cost, increase);
     if let (Some(m), true) = (cost.mana.as_mut(), reduction > 0) {
-        m.reduce_generic(reduction);
+        crate::hybrid_halves::reduce_generic(m, reduction);
     }
     cost
 }
@@ -1524,21 +1528,32 @@ pub fn activate_mana_abilities_first(g: &mut Game, p: PlayerId, spell: ObjectId,
     }
 }
 
-/// CR 601.2h: lets keywords of the spell pay part of its total cost other than with mana.
-/// Returns the keywords the spell must still have when the total cost is paid (see
-/// [`KeywordRules::pays_as_cost_is_paid`]).
+/// CR 601.2h: lets keywords of the spell pay part of its total cost other than with mana, those
+/// in `order` in that order ([`settle_payment`]). Returns the keywords the spell must still have
+/// when the total cost is paid (see [`KeywordRules::pays_as_cost_is_paid`]).
 pub fn pay_mana_otherwise(
     g: &mut Game,
     p: PlayerId,
     spell: ObjectId,
+    order: &[KeywordKind],
     cost: &mut Cost,
 ) -> Result<Vec<KeywordKind>, Illegal> {
-    let kws = distinct_kinds(&g.obj(spell).chars);
+    let mut kws = distinct_kinds(&g.obj(spell).chars);
+    kws.sort_by_key(|k| order.iter().position(|o| *o == k.kind));
     let mut relied_on = Vec::new();
+    let untapped: Vec<ObjectId> = g.permanents().filter(|o| !o.tapped).map(|o| o.id).collect();
     for kw in &kws {
         for r in impls_for(kw.kind) {
             let unpaid = format!("{cost:?}");
-            r.pay_mana_otherwise(g, p, spell, kw, cost)?;
+            // What one of them tapped (convoke), no mana ability takes to pay what the next one
+            // leaves (improvise): it's tapped as the cost is paid, after those are activated (CR
+            // 601.2g-h).
+            let tapped: Vec<ObjectId> = untapped
+                .iter()
+                .copied()
+                .filter(|o| g.is_in_zone(*o, Zone::Battlefield) && g.obj(*o).tapped)
+                .collect();
+            g.with_paid_otherwise(&tapped, |g| r.pay_mana_otherwise(g, p, spell, kw, cost))?;
             let changed = unpaid != format!("{cost:?}");
             if changed && r.pays_as_cost_is_paid() && !relied_on.contains(&kw.kind) {
                 relied_on.push(kw.kind);
@@ -1750,14 +1765,21 @@ pub fn payable_otherwise(
     method: &CastMethod,
     cost: &mut Cost,
 ) {
-    if let Some(c) = with_twos_as_generic(g, p, card, chars, method, cost) {
-        *cost = c;
+    let mut ways = generic_halves(chars, cost);
+    if ways.len() > 1 {
+        let payable = |c: &Cost| {
+            let mut c = c.clone();
+            payable_with_these_halves(g, p, card, chars, method, &mut c);
+            g.can_pay_cost_optimistic(p, &c, Some(card), chars)
+        };
+        let i = ways.iter().position(payable).unwrap_or(0);
+        *cost = ways.swap_remove(i);
     }
-    pay_otherwise(g, p, card, chars, method, cost);
+    payable_with_these_halves(g, p, card, chars, method, cost);
 }
 
-/// [`payable_otherwise`] with the halves of `cost`'s hybrid symbols as they are.
-fn pay_otherwise(
+/// [`payable_otherwise`] with the monocolored hybrid symbols of `cost` left as they are.
+fn payable_with_these_halves(
     g: &Game,
     p: PlayerId,
     card: ObjectId,
@@ -1772,47 +1794,146 @@ fn pay_otherwise(
     }
 }
 
-/// A {2/W} may be announced as {2}, which is generic mana (CR 107.4e, 601.2b): convoke,
-/// improvise, delve and assist can pay for it, whatever the colors of what's tapped. `cost`
-/// with as few of those symbols as possible announced so that it can be paid with the
-/// keywords' help; `None` if none needs to be, or if that doesn't help.
-pub(crate) fn with_twos_as_generic(
+/// The keywords by which something other than their controller's mana may pay generic mana
+/// (convoke: with a creature of any color, where the other half of a {2/W} takes a white one).
+const PAY_GENERIC_MANA: [KeywordKind; 4] = [
+    KeywordKind::Assist,
+    KeywordKind::Convoke,
+    KeywordKind::Delve,
+    KeywordKind::Improvise,
+];
+
+/// The ways of paying the monocolored hybrid symbols ({2/W}) still open in `cost`, the total
+/// cost of a spell with the characteristics `chars`, that matter if one of its keywords may
+/// pay their generic half (CR 107.4e, 702.51a, 702.66a, 702.126a, 702.132a): `cost` itself
+/// first, then with the fewest of them paid with {2}.
+fn generic_halves(chars: &Characteristics, cost: &Cost) -> Vec<Cost> {
+    let open = |m: &&crate::mana::ManaCost| {
+        let two = |s| matches!(s, &crate::mana::ManaSymbol::TwoHybrid(_));
+        m.symbols.iter().any(two) && PAY_GENERIC_MANA.iter().any(|k| chars.has_keyword(*k))
+    };
+    let Some(m) = cost.mana.as_ref().filter(open) else {
+        return vec![cost.clone()];
+    };
+    let ways = crate::hybrid_halves::with_generic_halves(m).into_iter();
+    ways.map(|m| Cost {
+        mana: Some(m),
+        parts: cost.parts.clone(),
+    })
+    .collect()
+}
+
+/// The orders in which the keywords of a spell with the characteristics `chars` may pay part of
+/// its total cost ([`PAY_GENERIC_MANA`]; CR 601.2h, "in any order"): its own first.
+fn orders(chars: &Characteristics) -> Vec<Vec<KeywordKind>> {
+    fn of(kinds: &[KeywordKind]) -> Vec<Vec<KeywordKind>> {
+        if kinds.is_empty() {
+            return vec![vec![]];
+        }
+        let first = |i: usize| {
+            let others = [&kinds[..i], &kinds[i + 1..]].concat();
+            let then = of(&others).into_iter();
+            then.map(move |v| [vec![kinds[i]], v].concat())
+        };
+        (0..kinds.len()).flat_map(first).collect()
+    }
+    let kinds = distinct_kinds(chars).into_iter().map(|k| k.kind);
+    of(&kinds
+        .filter(|k| PAY_GENERIC_MANA.contains(k))
+        .collect::<Vec<_>>())
+}
+
+/// How the keywords of `spell` pay for part of its total cost `cost` by default is settled before
+/// they do (CR 601.2h), such that the cost can be paid:
+/// - the monocolored hybrid symbols that its controller left to the automatic payment ("either
+///   way", CR 601.2b, 118.13a), if one of the keywords may pay the generic half: as few as
+///   possible are paid with {2};
+/// - the order in which the keywords pay, which is returned: the spell's own, or if that doesn't
+///   do, one that does. Each pays as if there were no other: improvise taps an artifact whose
+///   mana is needed for what's left once delve has paid.
+///
+/// `payable` is asked about what's left once the keywords (it's told which) have paid by default,
+/// in the game as it is then: strictly, as the casting pays, or roughly if that finds nothing.
+pub fn settle_payment(
     g: &Game,
     p: PlayerId,
-    card: ObjectId,
-    chars: &Characteristics,
-    method: &CastMethod,
-    cost: &Cost,
-) -> Option<Cost> {
-    use crate::mana::ManaSymbol;
-    let m = cost.mana.as_ref()?;
-    let twos: Vec<usize> = (0..m.symbols.len())
-        .filter(|i| matches!(m.symbols[*i], ManaSymbol::TwoHybrid(_)))
-        .collect();
-    if twos.is_empty() {
-        return None;
+    spell: ObjectId,
+    cost: &mut Cost,
+    payable: impl Fn(&Game, &Cost, &[KeywordKind], bool) -> bool,
+) -> Vec<KeywordKind> {
+    let chars = &g.obj(spell).chars;
+    let mut ways = generic_halves(chars, cost);
+    let mut orders = orders(chars);
+    if ways.len() * orders.len() < 2 {
+        return orders.swap_remove(0);
     }
-    let payable = |c: &Cost| {
-        let mut c = c.clone();
-        pay_otherwise(g, p, card, chars, method, &mut c);
-        g.can_pay_cost_optimistic(p, &c, Some(card), chars)
+    let settled = settled(g, p, spell, &orders, &ways, &payable);
+    // (Or what other choices could pay: an opponent may help with assist, CR 702.132a.)
+    let perhaps = || {
+        let method = cast_method(g, spell);
+        let way = ways.iter().position(|c| {
+            let mut rest = c.clone();
+            payable_with_these_halves(g, p, spell, chars, &method, &mut rest);
+            payable(g, &rest, &[], false)
+        });
+        way.map(|w| (0, w))
     };
-    // (No card has more than five of them.)
-    let mut ways: Vec<u32> = (0..1u32 << twos.len().min(8)).collect();
-    ways.sort_by_key(|w| w.count_ones());
-    let announced = |w: u32| {
-        let mut c = cost.clone();
-        if let Some(m) = c.mana.as_mut() {
-            for (k, i) in twos.iter().enumerate() {
-                if w >> k.min(31) & 1 == 1 {
-                    m.symbols[*i] = ManaSymbol::Generic(2);
-                }
+    let (o, w) = settled.or_else(perhaps).unwrap_or((0, 0));
+    *cost = ways.swap_remove(w);
+    orders.swap_remove(o)
+}
+
+/// How many permanents of `p`'s convoke and improvise could tap for `spell`.
+pub(crate) fn could_be_tapped_for(g: &Game, p: PlayerId, spell: ObjectId) -> usize {
+    let has = |k| g.obj(spell).chars.has_keyword(k);
+    let (convoke, improvise) = (has(KeywordKind::Convoke), has(KeywordKind::Improvise));
+    g.permanents()
+        .filter(|o| o.controller == p && !o.tapped)
+        .filter(|o| {
+            convoke && o.is_creature() || improvise && o.chars.is(crate::types::CardType::Artifact)
+        })
+        .count()
+}
+
+/// The first of `orders` in which the keywords of `spell` can pay for part of its total cost, and of
+/// the `ways` its cost can be paid, by default such that the rest is payable: strictly, or else
+/// roughly.
+fn settled(
+    g: &Game,
+    p: PlayerId,
+    spell: ObjectId,
+    orders: &[Vec<KeywordKind>],
+    ways: &[Cost],
+    payable: impl Fn(&Game, &Cost, &[KeywordKind], bool) -> bool,
+) -> Option<(usize, usize)> {
+    // (Not by [`payable_otherwise`], which counts a creature that makes mana for both.)
+    let once_paid = |c: &Cost, order: &[KeywordKind]| {
+        let mut then = crate::mana_abilities::looking_ahead(g);
+        let mut rest = c.clone();
+        activate_mana_abilities_first(&mut then, p, spell, &rest);
+        let untapped = then.permanents().filter(|o| !o.tapped).map(|o| o.id);
+        let untapped: Vec<ObjectId> = untapped.collect();
+        let by = pay_mana_otherwise(&mut then, p, spell, order, &mut rest).ok()?;
+        let tapped = |o: &ObjectId| then.is_in_zone(*o, Zone::Battlefield) && then.obj(*o).tapped;
+        then.paid_otherwise = untapped.into_iter().filter(tapped).collect();
+        Some((then, rest, by))
+    };
+    let mut roughly = None;
+    for (o, order) in orders.iter().enumerate() {
+        for (w, way) in ways.iter().enumerate() {
+            let paid = crate::costs_export::untracked(|| once_paid(way, order));
+            let Some((then, rest, by)) = paid else {
+                continue;
+            };
+            if payable(&then, &rest, &by, true) {
+                return Some((o, w));
+            }
+            if roughly.is_none() && payable(&then, &rest, &by, false) {
+                roughly = Some((o, w));
             }
         }
-        c
-    };
-    let c = ways.into_iter().map(announced).find(payable)?;
-    (c.mana != cost.mana).then_some(c)
+    }
+    roughly
 }
 
 /// How the spell on the stack was cast.
@@ -1855,6 +1976,7 @@ pub(crate) fn spend_context(
         no_mana: payment_rules::no_mana(&rules),
         only_from: payment_rules::only_from(&rules),
         cost_needs,
+        casting: Some(spell).filter(|s| g.obj(*s).zone != Zone::Stack),
         totals_needed: crate::cost_needs::totals_needed(g, p, &cost.parts, Some(spell), &ctx),
         life_needed: crate::cost_needs::life_needed(g, p, &cost.parts, &ctx),
         ..Default::default()

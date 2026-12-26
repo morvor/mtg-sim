@@ -176,13 +176,12 @@ pub fn derives_ability_functioning_everywhere(abilities: &[Ability]) -> bool {
 
 /// If the ability is derived from a keyword, which one. A keyword that labels the ability
 /// following it ("Boast — [cost]: [effect]", CR 702.142a) is found by that label.
+/// (Looked up, as it's asked of every mana ability each time a payment is planned.)
 pub fn ability_from_keyword(a: &AbilityDef) -> Option<KeywordKind> {
-    KeywordKind::ALL.iter().copied().find(|k| {
-        a.text == k.name()
-            || a.text
-                .strip_prefix(k.name())
-                .is_some_and(|r| r.starts_with(" — "))
-    })
+    static BY_NAME: OnceLock<HashMap<&'static str, KeywordKind>> = OnceLock::new();
+    let by_name = BY_NAME.get_or_init(|| KeywordKind::ALL.iter().map(|k| (k.name(), *k)).collect());
+    let label = a.text.split(" — ").next()?;
+    by_name.get(label).copied()
 }
 
 /// The keyword ability whose resolution asks for the cost being paid ("pay cumulative

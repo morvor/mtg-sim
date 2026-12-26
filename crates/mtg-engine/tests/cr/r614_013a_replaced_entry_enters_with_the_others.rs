@@ -15,7 +15,7 @@ use mtg_engine::*;
 /// The names of what each choice among objects asked since `from` whose prompt has `prompt`
 /// in it offered.
 fn offered(t: &TestGame, from: usize, prompt: &str) -> Vec<Vec<String>> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             Decision::ChooseEntities {

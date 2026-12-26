@@ -200,6 +200,15 @@ impl Renderer<'_> {
                 };
                 let det = self.det_for(count);
                 let mut n = self.noun_det(&f, det);
+                // "Exile the top three black cards of your graveyard": all three.
+                if let Filter::And(v) = &f {
+                    let top = v
+                        .iter()
+                        .find_map(crate::kw::graveyard_top_n::number_and_quality);
+                    if top.is_some_and(|(n, _)| !matches!(count, Value::Const(c) if *c == n)) {
+                        n = self.gap(format!("some of {n}"));
+                    }
+                }
                 // "Exile any number of historic cards from your graveyard with total mana
                 // value 30 or greater" (The Capitoline Triad): the total after the zone.
                 if let Some((head, tail)) = n.split_once(" with total ") {

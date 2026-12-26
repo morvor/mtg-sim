@@ -174,9 +174,14 @@ impl Renderer<'_> {
                 } else {
                     self.spell_noun_plural(&k)
                 };
+                let yours = |x: &Filter| matches!(x, Filter::ControlledBy(PlayerRel::You));
+                let whose = match sp {
+                    Filter::And(v) if v.iter().any(yours) => " you control",
+                    _ => "",
+                };
                 let line = line.trim_end_matches('.');
                 Some(format!(
-                    "{line}. The same is true for {sn} you control and {cards}"
+                    "{line}. The same is true for {sn}{whose} and {cards}"
                 ))
             }
             // "Lands you control and land cards you own that aren't on the battlefield

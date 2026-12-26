@@ -355,6 +355,25 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             t.lands(P0, "Plains", 3);
             let _ = t.activate(P0, b, 0, &[o(c)]);
         }),
+        // Life paid, and more or less of it lost (CR 118.11, 119.4).
+        ("Greed's life doubled by Bloodletter of Aclazotz", |t| {
+            main_phase(t, P1);
+            t.battlefield(P1, "Bloodletter of Aclazotz");
+            let g = t.battlefield(P0, "Greed");
+            t.lands(P0, "Swamp", 1);
+            t.g.turn.priority = Some(P0);
+            t.activate(P0, g, 0, &[]).unwrap();
+            assert_eq!(t.life(P0), 16);
+        }),
+        ("Greed's life paid under Enduring Angel", |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Enduring Angel");
+            let g = t.battlefield(P0, "Greed");
+            t.lands(P0, "Swamp", 1);
+            t.g.players[P0.idx()].life = 2;
+            t.activate(P0, g, 0, &[]).unwrap();
+            assert_eq!(t.life(P0), 3);
+        }),
         // Sacrifice this as a cost (Mind Stone's draw ability).
         ("Mind Stone's sacrifice ability", |t| {
             main_phase(t, P0);
@@ -670,6 +689,18 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
         // ("Sacrifice this creature: Add {B}{B}.") pays with its mana, then with its card for
         // delve (item diff-triage-1).
         (VASSAL_DELVED, |t| empty_the_pits(t, P0)),
+        // The same for a spell with convoke too (Teval, Arbiter of Virtue: "Spells you cast have
+        // delve."), which the engine doesn't plan (register `default-cost-helpers`): Lotus Petal
+        // makes one {G}, and its card is the third mana of X only for the reference.
+        (PETAL_NOT_PLANNED, |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Teval, Arbiter of Virtue");
+            t.battlefield(P0, "Lotus Petal");
+            t.lands(P0, "Forest", 2);
+            t.graveyard(P0, "Forest");
+            let c = t.hand(P0, "Chord of Calling");
+            cast(t, P0, c, &[]);
+        }),
         // Blood Vassal, tapped for {G} (Cryptolith Rite) and then sacrificed for {B}{B}.
         (VASSAL_TAPPED, |t| {
             main_phase(t, P0);
@@ -960,6 +991,9 @@ fn cleric(cost: &str) -> CardDef {
 
 /// A permanent sacrificed for its mana, its card then exiled for delve.
 const VASSAL_DELVED: &str = "Empty the Pits's X with a Blood Vassal";
+
+/// The same for a spell that convoke may help pay for: a payment only the reference finds.
+const PETAL_NOT_PLANNED: &str = "Chord of Calling's X with delve and a Lotus Petal";
 
 /// A permanent tapped for mana, then sacrificed for more.
 const VASSAL_TAPPED: &str = "Phyrexian Rager with a Blood Vassal tapped, then sacrificed";
@@ -1366,6 +1400,27 @@ mod tests {
         let mut r = rec.clone();
         r["graveyard_widened"] = json!(false);
         assert_eq!(mismatches(&r), ["payable"]);
+    }
+
+    /// The same for the greatest X of a spell with delve that convoke may help pay for. With
+    /// delve alone the engine plans such a payment, and its X is compared.
+    #[test]
+    fn an_x_the_engine_plans_no_payment_for_is_left_out() {
+        let rec = record(PETAL_NOT_PLANNED);
+        assert_eq!(rec["graveyard_widened"], json!(true));
+        assert_eq!(rec["engine"]["x_offered"], json!([0, 2]));
+        let out = super::super::compare(&rec).unwrap_or_else(|_| panic!("not compared"));
+        assert!(out.mismatches.is_empty());
+        assert_eq!(
+            out.partial,
+            ["X offered: graveyard-exile candidates widened"]
+        );
+        let mut r = rec.clone();
+        r["graveyard_widened"] = json!(false);
+        assert_eq!(mismatches(&r), ["greatest X offered"]);
+        let planned = record(VASSAL_DELVED);
+        assert_eq!(planned["graveyard_widened"], json!(false));
+        assert_eq!(mismatches(&planned), [""; 0]);
     }
 
     /// The tags name what a graveyard-exile part of an ability takes, the cards its own

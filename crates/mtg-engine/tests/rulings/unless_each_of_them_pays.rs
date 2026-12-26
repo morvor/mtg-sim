@@ -56,7 +56,7 @@ fn tariffs_creatures_are_all_sacrificed_once_every_player_has_decided() {
         assert_eq!(artist_triggers(&t), 2, "{first}, {second}");
         // Each player is asked about their own creature.
         for p in [P0, P1] {
-            let question = t.asked()[from..].iter().find_map(|(q, d)| match d {
+            let question = t.offered_since(from).iter().find_map(|(q, d)| match d {
                 Decision::ChooseEntities { prompt, .. } if *q == p => Some(prompt.clone()),
                 _ => None,
             });

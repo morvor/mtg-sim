@@ -1,6 +1,7 @@
 //! `mtg-replace-compare`: compares our replacement pipeline with the reference (README).
 
 use mtg_replace_compare::compare::Status;
+use mtg_replace_compare::damage::Compared;
 use mtg_replace_compare::*;
 
 fn show(c: &compare::Comparison, verbose: bool) {
@@ -24,6 +25,32 @@ fn show(c: &compare::Comparison, verbose: bool) {
         }
     } else if let (true, Status::Skipped(why)) = (verbose, &c.status) {
         println!("--- skipped {} [{}]: {why}", c.label, c.cards.join(", "));
+    }
+}
+
+/// What the reference does with `input`, step by step.
+fn show_reference(input: &mtg_replace_ref::Input) {
+    use mtg_replace_ref::engine::{describe, run};
+    for e in input.steps.iter().flatten() {
+        println!("    in:  {}", describe(e));
+    }
+    let out = run(input);
+    for d in &out.decisions {
+        println!(
+            "    ref asks {}: {:?} about {}: {:?}, {:?}",
+            d.chooser, d.kind, d.about, d.options, d.chosen
+        );
+    }
+    for a in &out.applications {
+        println!(
+            "    ref applies {:?} to {}: {}",
+            a.effect,
+            describe(&a.event),
+            a.result
+        );
+    }
+    for e in out.groups.iter().flatten() {
+        println!("    out: {}", describe(e));
     }
 }
 
@@ -207,6 +234,93 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        Some("damage") => {
+            // `damage <from> <count> [--orders | --all-choices] [--only FILE] [--show N] [-v]`:
+            // boards from this number on, with the cards FILE names (one per line) or any with an
+            // effect on damage.
+            let value = |name: &str| {
+                let i = args.iter().position(|a| a == name)?;
+                args.get(i + 1)
+            };
+            let number = |s: Option<&String>| s.and_then(|n| n.parse::<u64>().ok());
+            let from = number(args.get(1)).expect("damage <from> <count>");
+            let count = number(args.get(2)).expect("damage <from> <count>");
+            let show_at_most = number(value("--show")).unwrap_or(10);
+            let cards = match value("--only") {
+                Some(f) => {
+                    let text = std::fs::read_to_string(f).expect("a file of card names");
+                    text.lines().map(String::from).collect()
+                }
+                None => damage::cards(),
+            };
+            let is = |name: &str| args.iter().any(|a| a == name);
+            let mut shown = 0;
+            if is("--orders") || is("--all-choices") {
+                let (mut differ, mut alike, mut shares) = (0, 0, 0);
+                for seed in from..from + count {
+                    let compared = match is("--orders") {
+                        true => damage::in_another_order(seed, &cards),
+                        false => damage::as_in_the_reference(seed, &cards),
+                    };
+                    let (what, findings) = match compared {
+                        None => continue,
+                        Some(Compared::Same) => {
+                            alike += 1;
+                            continue;
+                        }
+                        Some(Compared::Different(f)) => {
+                            differ += 1;
+                            ("DIFFERENT", f)
+                        }
+                        Some(Compared::SharesAShield(f)) => {
+                            shares += 1;
+                            if !verbose {
+                                continue;
+                            }
+                            ("A SHARED SHIELD", f)
+                        }
+                    };
+                    shown += 1;
+                    if shown <= show_at_most {
+                        println!("--- {what} damage {seed}");
+                        for f in findings {
+                            println!("    {f}");
+                        }
+                    }
+                }
+                let of = if is("--orders") { "in any order" } else { "by all choices" };
+                println!(
+                    "damage {of}: {count} boards, {alike} the same, {differ} different \
+                     (and {shares} with a shield for several recipients)"
+                );
+                if differ > 0 {
+                    std::process::exit(1);
+                }
+                return;
+            }
+            let mut sum = Summary::default();
+            for seed in from..from + count {
+                let (dealt, compared) = damage::compared(seed, &cards);
+                for c in compared {
+                    sum.add(&c);
+                    if !matches!(c.status, Status::Disagree(_)) {
+                        continue;
+                    }
+                    shown += 1;
+                    if shown <= show_at_most {
+                        show(&c, verbose);
+                        println!("    {}", dealt.board);
+                        for c in &dealt.choices {
+                            println!("      {c}");
+                        }
+                        if let (true, Some(input)) = (verbose, &c.input) {
+                            show_reference(input);
+                        }
+                    }
+                }
+            }
+            sum.print("damage");
+        }
         Some("pool") => {
             // `pool [FILE]`: the fully supported cards with a replacement or prevention
             // effect, for `mtg-sim --random-decks --random-pool FILE`.
@@ -221,7 +335,7 @@ fn main() {
             }
         }
         _ => eprintln!(
-            "usage: mtg-replace-compare dump <scenario> | scenarios [filter] [-v] | logs <dir> | pool [FILE]"
+            "usage: mtg-replace-compare dump <scenario> | scenarios [filter] [-v] | logs <dir> | damage <from> <count> [--orders | --all-choices] | pool [FILE]"
         ),
     }
 }

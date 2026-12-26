@@ -191,7 +191,8 @@ fn vraska_sacrifice_is_chosen_and_made_while_the_ability_resolves() {
     t.activate(P0, v, 0, &[]).unwrap();
     // Nothing was chosen or sacrificed while activating.
     assert!(t.on_battlefield(bears));
-    assert!(!t.asked()[from..]
+    assert!(!t
+        .offered_since(from)
         .iter()
         .any(|(_, d)| matches!(d, Decision::ChooseEntities { .. })));
     // As it resolves: P0 chooses the Bears, which is sacrificed with no priority in
@@ -201,10 +202,12 @@ fn vraska_sacrifice_is_chosen_and_made_while_the_ability_resolves() {
     let hand = t.hand_size(P0);
     let from = n_asked(&t);
     t.g.resolve_top();
-    assert!(t.asked()[from..]
+    assert!(t
+        .offered_since(from)
         .iter()
         .any(|(_, d)| matches!(d, Decision::ChooseEntities { .. })));
-    assert!(!t.asked()[from..]
+    assert!(!t
+        .offered_since(from)
         .iter()
         .any(|(_, d)| matches!(d, Decision::Priority { .. })));
     assert!(t.in_graveyard(P0, "Grizzly Bears"));

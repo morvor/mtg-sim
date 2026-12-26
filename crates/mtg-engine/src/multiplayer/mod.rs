@@ -263,7 +263,9 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
     }
     for id in owned {
         let zone = g.obj(id).zone;
-        if let Some(list) = g.zone_list_mut(zone) {
+        if zone == Zone::Stack {
+            grand_melee::take_off_stacks(g, id);
+        } else if let Some(list) = g.zone_list_mut(zone) {
             list.retain(|x| *x != id);
         }
         g.objects[id.0 as usize].zone = Zone::Nowhere;
@@ -312,15 +314,17 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
     g.recompute();
     crate::kw::phasing::controller_left(g, p);
     // Spells and abilities the player controls on the stack that aren't represented by
-    // cards cease to exist (copies of spells, activated and triggered abilities).
-    let stack: Vec<ObjectId> = g
-        .stack
+    // cards cease to exist (copies of spells, activated and triggered abilities), on every
+    // stack (CR 807.5).
+    let others = grand_melee::other_stacks(g);
+    let on_stacks: Vec<ObjectId> = g.stack.iter().copied().chain(others).collect();
+    let stack: Vec<ObjectId> = on_stacks
         .iter()
         .copied()
         .filter(|s| g.obj(*s).controller == p && g.obj(*s).kind != ObjKind::Card)
         .collect();
     for s in stack {
-        g.stack.retain(|x| *x != s);
+        grand_melee::take_off_stacks(g, s);
         g.objects[s.0 as usize].zone = Zone::Nowhere;
         // A permanent they had taken control of triggers for its next controller (CR 603.8).
         g.state_trigger_gone(s);
@@ -330,12 +334,15 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
     let controlled: Vec<ObjectId> = g
         .battlefield
         .iter()
-        .chain(g.stack.iter())
+        .chain(on_stacks.iter())
         .copied()
-        .filter(|id| g.obj(*id).controller == p)
+        .filter(|id| g.obj(*id).controller == p && g.obj(*id).zone != Zone::Nowhere)
         .collect();
     for id in controlled {
         exile_by_rule(g, id);
+        if !g.is_live(id) {
+            grand_melee::take_off_stacks(g, id);
+        }
     }
     // CR 726.4, 727.4: the monarch or the player with the initiative leaving passes the
     // designation to the active player (or the next player in turn order).

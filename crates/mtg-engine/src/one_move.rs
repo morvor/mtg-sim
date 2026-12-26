@@ -71,6 +71,33 @@ pub(crate) fn recorded(g: &mut Game, moves: &[MoveEv]) -> Option<Vec<Option<Obje
     Some(out)
 }
 
+/// CR 614.15: a self-replacement effect replaces its own spell's or ability's effect, so one
+/// about what enters the battlefield ("If a Hero enters this way, it enters with two additional
+/// +1/+1 counters on it") applies to the objects its instruction puts there, the first ones
+/// moved there while it's carried out (`moves`): not to a token created as one of them enters
+/// (the Zombie of an opponent's Kalitas, Traitor of Ghet for a creature devoured).
+pub(crate) fn own_entries(g: &mut Game, moves: &[MoveEv]) {
+    fn about_entering(e: &ReplacementEvent) -> bool {
+        match e {
+            ReplacementEvent::EntersBattlefield(_) => true,
+            ReplacementEvent::Where { event, .. } => about_entering(event),
+            _ => false,
+        }
+    }
+    let entering: Vec<ObjectId> = (moves.iter())
+        .filter(|m| m.to == Zone::Battlefield)
+        .map(|m| m.obj)
+        .collect();
+    if entering.is_empty() {
+        return;
+    }
+    for r in g.replacements.iter_mut() {
+        if r.def.self_replacement && r.objects.is_none() && about_entering(&r.def.event) {
+            r.objects = Some(entering.clone());
+        }
+    }
+}
+
 /// Puts the cards of `a` in their position of the library they're in; during an
 /// [`Effect::OneMove`], as its other cards move.
 pub(crate) fn arrange(g: &mut Game, a: Arrangement) {

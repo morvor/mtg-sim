@@ -269,14 +269,6 @@ fn colors_of(g: &Game, ids: &[ObjectId]) -> Vec<ColorSet> {
     ids.iter().map(|c| g.obj(*c).chars.colors).collect()
 }
 
-pub(super) fn has_mana_ability(g: &Game, id: ObjectId) -> bool {
-    g.obj(id)
-        .chars
-        .abilities
-        .iter()
-        .any(|a| matches!(&a.kind, AbilityKind::Activated(x) if x.is_mana_ability))
-}
-
 /// Whether the total cost `cost` of `spell` could still be paid once the permanents
 /// `tapped` are tapped for it with the keyword `by` (convoke, improvise): they're tapped as
 /// the total cost is paid, after the mana abilities are activated (CR 601.2g–h), so no mana
@@ -315,23 +307,28 @@ pub(crate) fn payable_once_tapped(
     let method = super::cast_method(g, spell);
     let spend = super::spend_context(g, p, spell, &chars, &method, cost, by);
     let need = crate::as_though::payment_cost(g, p, m);
-    crate::mana_abilities::plan_payment_by(g, p, &need, &spend, Some(spell)).is_some()
+    crate::mana_abilities::payable_by(g, p, &need, &spend, Some(spell))
 }
 
 /// The most sets of permanents a default choice tries when its usual order doesn't leave a
 /// payable rest ([`sets`]): all of them for up to seven permanents.
 const MAX_SETS: usize = 200;
 
-/// The sets of 1 to `n` of the permanents `ids`, the largest first and alike ones (with the
-/// same name and colors) taken as the same: the first [`MAX_SETS`] of them.
+/// The sets of 1 to `n` of the permanents `ids`, the largest first and alike ones (with the same
+/// name, colors, power, counters and number of abilities) taken as the same, the first of them
+/// first: the first [`MAX_SETS`] sets.
 pub(crate) fn sets<'a>(
     g: &Game,
     ids: &'a [ObjectId],
     n: usize,
 ) -> impl Iterator<Item = Vec<ObjectId>> + 'a {
     let kinds = kinds(ids, |a, b| {
-        let (a, b) = (&g.obj(*a).chars, &g.obj(*b).chars);
-        a.name == b.name && a.colors == b.colors
+        let (x, y) = (g.obj(*a), g.obj(*b));
+        x.chars.name == y.chars.name
+            && x.chars.colors == y.chars.colors
+            && x.chars.abilities.len() == y.chars.abilities.len()
+            && x.power() == y.power()
+            && x.counters == y.counters
     });
     let sizes = (1..=n).rev();
     sizes
@@ -386,6 +383,9 @@ fn default_choice(
         if payable(&rest, &chosen) {
             return Ok(chosen);
         }
+    }
+    if g.special.short_search {
+        return Err(chosen);
     }
     // Tapping all of these doesn't leave a payable rest: mana abilities need some of them
     // (Ashnod's Altar sacrificing a white creature for {2} while two red ones convoke
@@ -449,7 +449,10 @@ impl KeywordRules for Convoke {
             _ => {
                 let choice = |strictly| default_choice(g, p, spell, cost, &cands, strictly);
                 choice(true)
-                    .or_else(|_| choice(false))
+                    .or_else(|all| match g.special.short_search {
+                        true => Err(all),
+                        false => choice(false),
+                    })
                     .unwrap_or_else(|all| all)
             }
         };

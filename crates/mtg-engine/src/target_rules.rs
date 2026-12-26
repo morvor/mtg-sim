@@ -668,7 +668,8 @@ pub(crate) fn chooser_matches(g: &Game, item: ObjectId, f: &Filter, ctx: &Ctx) -
     if src == item {
         g.matches(item, f, ctx)
     } else {
-        ability(g, src, f, ctx)
+        // (A source out of range of the restriction's controller fits nothing, CR 801.)
+        g.matches(src, &Filter::Any, ctx) && ability(g, src, f, ctx)
     }
 }
 

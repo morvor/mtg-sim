@@ -100,12 +100,15 @@ pub enum Pattern {
         #[serde(default)]
         player: PlayerRel,
     },
+    /// Losing life, also by paying it (CR 119.4), unless `from_damage` is true. A payment of
+    /// 0 life loses none. README reading 33.
     LoseLife {
         #[serde(default)]
         player: PlayerRel,
         #[serde(default)]
         from_damage: Option<bool>,
     },
+    /// Paying life, not losing it otherwise.
     PayLife {
         #[serde(default)]
         player: PlayerRel,
@@ -410,7 +413,7 @@ pub enum ChoiceSet {
 pub enum PreventAmount {
     /// Prevent all of that damage.
     All,
-    /// Prevent N of that damage, in each event it applies to (CR 615.10).
+    /// Prevent N of that damage, each time it is applied (CR 615.10; `once_for`).
     Up(u32),
     /// Prevent half that damage, rounded up.
     HalfRoundedUp,
@@ -576,6 +579,12 @@ pub enum Action {
     Redirect {
         to: Target,
     },
+    /// `redirect`, if the effect's controller wants it: "if damage would be dealt to any
+    /// creature, you may have that damage dealt to you instead" (Blood of the Martyr). They are
+    /// asked (`optional`) each time it is applied (README reading 32).
+    MayRedirect {
+        to: Target,
+    },
     /// "The next N damage that [pattern] would deal ... is dealt to [to] instead" (Harm's
     /// Way): redirects up to the effect's `shield` (the remaining N) of the damage, which
     /// is reduced by what it redirects (as a prevention shield is, CR 615.7). Of damage
@@ -653,6 +662,22 @@ fn one() -> u32 {
     1
 }
 
+/// What damage dealt at the same time one application of an effect is for. "The text of
+/// triggered abilities and replacement effects defines the event they're looking for. One
+/// 'happening' may be treated as a single event by one ability and as multiple events by
+/// another" (CR 700.1; README reading 32). Neither: all the damage it applies to that one
+/// player makes the choices for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OnceFor {
+    /// "If a source / creature / Zombie would deal damage ...": each source's damage by
+    /// itself. False: "damage (that) would be dealt ...", whatever sources deal it.
+    pub each_source: bool,
+    /// "... to a permanent or player", "to another creature you control": the damage to each
+    /// recipient by itself. False: "to you and permanents you control".
+    pub each_recipient: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Effect {
     pub id: EffectId,
@@ -680,6 +705,10 @@ pub struct Effect {
     /// "the next N damage ... is dealt to ... instead" effect redirects (`redirect_next`).
     #[serde(default)]
     pub shield: Option<u32>,
+    /// Which damage dealt at the same time the effect applies to at once. Left out: what
+    /// the action's usual wording has, see [`Effect::damage_extent`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub once_for: Option<OnceFor>,
 }
 
 /// A "can't" effect (CR 614.17): events matching its pattern can't happen.
@@ -753,6 +782,67 @@ impl Effect {
         )
     }
 
+    /// [`Effect::once_for`], or if the input doesn't say, what the wording that the effect's
+    /// action stands for has (README reading 32):
+    /// - `multiply_damage`, `add_damage`, `prevent_each`, and `prevent` of a number or half ("If
+    ///   a source would deal damage to a permanent or player, ..."): each source and
+    ///   recipient. (But "the next time [it] would deal damage, it deals double": all of it.)
+    /// - `prevent` of all or of the next N damage, and redirections ("all damage that would be
+    ///   dealt to you ..."): all sources.
+    /// - Anything else ("instead [do this]"): each source if the pattern says which sources
+    ///   ("a Zombie you control"), else all ("If damage would be dealt to you").
+    /// - The latter two: each recipient if the instructions are about it ("on that
+    ///   creature"), if a static ability's prevention has any (reading 26), or if it is
+    ///   `may_redirect` ("to any creature"); else all recipients.
+    pub fn damage_extent(&self) -> OnceFor {
+        if let Some(x) = self.once_for {
+            return x;
+        }
+        fn names_source(p: &Pattern) -> bool {
+            match p {
+                Pattern::Damage { source, .. } => *source != ObjFilter::any(),
+                Pattern::AnyOf { patterns } => patterns.iter().any(names_source),
+                _ => false,
+            }
+        }
+        let about_event = |ts: &[Template]| {
+            ts.iter()
+                .map(Template::refers_to_event)
+                .any(|(affected, object)| affected || object)
+        };
+        let is_static = matches!(self.origin, Origin::Static { .. });
+        let of = |a: &Action| match a {
+            Action::MultiplyDamage { .. } => (self.uses.is_none(), self.uses.is_none()),
+            Action::AddDamage { .. }
+            | Action::PreventEach { .. }
+            | Action::Prevent {
+                amount: PreventAmount::Up(_) | PreventAmount::HalfRoundedUp,
+                ..
+            } => (true, true),
+            Action::Prevent { then, .. } => {
+                (false, !then.is_empty() && (is_static || about_event(then)))
+            }
+            Action::MayRedirect { .. } => (false, true),
+            Action::Redirect { .. } | Action::RedirectNext { .. } => (false, false),
+            Action::ReplaceWith { events } | Action::After { events } => (
+                self.uses.is_none() && names_source(&self.pattern),
+                about_event(events),
+            ),
+            _ => (self.uses.is_none() && names_source(&self.pattern), false),
+        };
+        let (each_source, each_recipient) = match &self.action {
+            Action::All { actions } => actions
+                .iter()
+                .map(of)
+                .fold((false, false), |a, b| (a.0 || b.0, a.1 || b.1)),
+            a => of(a),
+        };
+        OnceFor {
+            each_source,
+            each_recipient,
+        }
+    }
+
     // ---- builders ----
 
     /// A static ability of `source` on the battlefield.
@@ -778,6 +868,7 @@ impl Effect {
             action,
             uses: None,
             shield: None,
+            once_for: None,
         }
     }
     /// A static ability of `source` that affects only `source` ("this permanent").
@@ -818,6 +909,14 @@ impl Effect {
     }
     pub fn with_shield(mut self, n: u32) -> Self {
         self.shield = Some(n);
+        self
+    }
+    /// See [`Effect::once_for`].
+    pub fn once_for(mut self, each_source: bool, each_recipient: bool) -> Self {
+        self.once_for = Some(OnceFor {
+            each_source,
+            each_recipient,
+        });
         self
     }
     pub fn when(mut self, c: Condition) -> Self {

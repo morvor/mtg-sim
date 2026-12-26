@@ -119,10 +119,11 @@ pub(crate) fn spell_x_feasible(
 }
 
 /// Whether the total cost of the spell `id` with `n` as its X could be paid (an optimistic
-/// check): with mana, and with what convoke, improvise and delve could pay of it, which
-/// help pay the total cost determined with X (CR 702.51a, 702.126a, 702.66a; Chord of
-/// Calling's, Whir of Invention's and Logic Knot's rulings), as when checking whether a
-/// spell can be cast (`Game::can_begin_cast_checking`).
+/// check): with mana (only what may be spent on X on that; mana of any type where a permission
+/// says so, CR 609.4b, 118.14), and with what convoke, improvise and delve could pay of it,
+/// which help pay the total cost determined with X (CR 702.51a, 702.126a, 702.66a; Chord of
+/// Calling's, Whir of Invention's and Logic Knot's rulings), as when checking whether a spell can
+/// be cast (`Game::can_begin_cast_checking`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn spell_x_cost_payable(
     g: &Game,
@@ -134,13 +135,57 @@ pub(crate) fn spell_x_cost_payable(
     cast: &CastInfo,
     n: i64,
 ) -> bool {
+    g.some_total_cost_payable(id, chars, opt, extra, &paying_with_x(p, id, cast, n))
+}
+
+/// The most permanents that convoke or improvise could tap for a spell with which each value of
+/// X is judged with every choice they'd make by default.
+const FEW: usize = 5;
+
+/// The greatest of the `values` of X that `legal` allows for the spell `id` and `paid` holds for
+/// ([`Game::spendable_with_x`]). With more than [`FEW`] permanents to tap for it, a value takes
+/// long to judge: only the usual choices are tried then, and it's looked for by halving, as if a
+/// smaller X always cost less (so too where there are many values).
+pub(crate) fn greatest_paid(
+    g: &mut Game,
+    p: PlayerId,
+    id: ObjectId,
+    values: std::ops::RangeInclusive<i64>,
+    paid: impl Fn(&mut Game, i64) -> bool,
+    mut legal: impl FnMut(&mut Game, i64) -> bool,
+) -> Option<i64> {
+    let (min, max) = (*values.start(), *values.end());
+    let crowded = crate::kw::could_be_tapped_for(g, p, id) > FEW;
+    if !crowded && max - min < 16 {
+        return values.rev().find(|n| paid(g, *n) && legal(g, *n));
+    }
+    let before = std::mem::replace(&mut g.special.short_search, crowded);
+    // Every value less than `known` is paid for, and `too_much` isn't. (First the likeliest.)
+    let (mut known, mut too_much, mut next) = (min, max + 1, max);
+    while known < too_much {
+        match paid(g, next) {
+            true => known = next + 1,
+            false => too_much = next,
+        }
+        next = (known + too_much) / 2;
+    }
+    let mut less = (min..known).rev();
+    let found = less.find(|n| legal(g, *n) && (n + 1 == known || paid(g, *n)));
+    g.special.short_search = before;
+    // (If none is, other choices are the likeliest to pay for the least.)
+    found.or_else(|| values.into_iter().find(|n| legal(g, *n)))
+}
+
+/// What the parts of the total cost of the spell `id` with `n` as its X are read in.
+fn paying_with_x(p: PlayerId, id: ObjectId, cast: &CastInfo, n: i64) -> Ctx {
     let mut ctx = Ctx::new(Some(id), p);
     ctx.x = n as i32;
     // (What the cost describes with X, "sacrifice an artifact or creature with mana value X",
     // must match that value.)
     ctx.x_defined = true;
     ctx.cast = Some(cast.clone());
-    g.some_total_cost_payable(id, chars, opt, extra, &ctx)
+    ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Spell);
+    ctx
 }
 
 /// The targets `specs` as the choices in `ctx` make them: one that's required only if a cost was

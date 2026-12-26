@@ -2,7 +2,8 @@
 //! Eager Trailblazer; Loot, the Nexus; Astral Cornucopia): that many mana of one color the
 //! player chooses as the mana ability resolves — the same as "Add X mana of any one
 //! color" (CR 106.1b, 605.1a). The count is taken as the ability resolves (CR 608.2h); a
-//! count of 0 adds no mana.
+//! count of 0 adds no mana. "Add an amount of mana of that color equal to the number of
+//! [counted things]" (Starfleet Academy, The Beacon of Kahless) means the same.
 
 use super::AbilityPattern;
 use crate::ability::*;
@@ -12,7 +13,16 @@ use crate::oracle::CompileContext;
 fn choose_color_mana_for_each(block: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     let (cost_s, eff) = crate::oracle::split_cost(block.trim())?;
     let eff = eff.to_lowercase();
-    let each = eff.strip_prefix("choose a color. add one mana of that color for each ")?;
+    let each = [
+        "choose a color. add one mana of that color for each ",
+        "choose a color. add an amount of mana of that color equal to the number of ",
+    ]
+    .iter()
+    .find_map(|p| eff.strip_prefix(p))?;
+    // The amount doesn't depend on the color ("... permanents of that color" would).
+    if each.contains("that color") || each.contains("chosen color") {
+        return None;
+    }
     let n = super::statics::parse_for_each(end(each), None)?;
     let (cost, loyalty) = crate::oracle::costs::parse_cost(cost_s)?;
     if loyalty {

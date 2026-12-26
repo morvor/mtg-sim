@@ -54,19 +54,23 @@ impl Choice {
         permanent.map_or_else(Cost::free, |c| Cost::free().with(part(c)))
     }
 
-    /// Each answer, those that take the most off the total cost first (none, if it can be, before
-    /// one that takes nothing off); of those that take as much, the ones without a mana ability
-    /// first.
-    fn picks(&self, g: &Game) -> Vec<Pick> {
+    /// Each answer, those that take the most off `cost`, what the spell is cast for, first ({9}
+    /// leaves {W}{W} of {4}{W}{W}, and {3}{W}{W} leaves {1}; none, if it can be, before one that
+    /// takes nothing off); of those that take as much, the ones that `p` couldn't tap or sacrifice
+    /// for their own mana now first.
+    fn picks(&self, g: &Game, p: PlayerId, cost: &ManaCost) -> Vec<Pick> {
+        let for_mana = crate::mana_abilities::used_up_for_mana(g, p);
         let mut by_size: Vec<(ObjectId, ManaCost)> = self
             .candidates
             .iter()
             .rev()
             .map(|c| (*c, (self.less)(g, *c)))
             .collect();
-        by_size.sort_by_key(|(c, less)| {
+        by_size.sort_by_cached_key(|(c, less)| {
+            let mut left = cost.clone();
+            take_off(&mut left, less);
             let size = std::cmp::Reverse(less.mana_value());
-            (size, super::convoke::has_mana_ability(g, *c))
+            (left.mana_value(), size, for_mana.contains(c))
         });
         let mut all: Vec<(Option<ObjectId>, ManaCost)> = by_size
             .into_iter()
@@ -105,7 +109,7 @@ impl Choice {
         extra: &mut Cost,
         paid: &[SmolStr],
     ) -> Result<(), Illegal> {
-        let picks = self.picks(g);
+        let picks = self.picks(g, spell.p, &cast_for(spell.chars, spell.opt));
         let opts = |permanent| assuming(spell.opt, permanent);
         let good: Vec<Option<ObjectId>> = payable_picks(&picks, |permanent, cost| {
             let opt = opts(permanent);
@@ -130,16 +134,21 @@ impl Choice {
         let offered = |c: &&ObjectId| good.is_empty() || good.contains(&Some(**c));
         let offered: Vec<ObjectId> = self.candidates.iter().filter(offered).copied().collect();
         let none_works = self.or_none && (good.is_empty() || good.contains(&None));
+        let decision = Decision::ChooseEntities {
+            source: Some(spell.id),
+            prompt: self.prompt.into(),
+            candidates: offered.iter().copied().map(Entity::Object).collect(),
+            min: u32::from(!none_works),
+            max: 1,
+        };
         let picked = if offered.is_empty() {
             default
+        } else if self.candidates.len() == 1 && !self.or_none {
+            // (Only this one can be answered. One that's merely the only one offered is asked
+            // for: another, or none, would be an illegal casting.)
+            g.only_choice(spell.p, decision);
+            default
         } else {
-            let decision = Decision::ChooseEntities {
-                source: Some(spell.id),
-                prompt: self.prompt.into(),
-                candidates: offered.into_iter().map(Entity::Object).collect(),
-                min: u32::from(!none_works),
-                max: 1,
-            };
             match g.ask(spell.p, decision) {
                 Answer::Entities(v) if v.is_empty() && self.or_none => None,
                 Answer::Entities(v) => match v[..] {
@@ -160,6 +169,24 @@ impl Choice {
         }
         Ok(())
     }
+}
+
+/// The mana cost, or the alternative cost, that a spell with the characteristics `chars` is cast
+/// for with `opt`.
+fn cast_for(chars: &Characteristics, opt: &CastOption) -> ManaCost {
+    let cost = match &opt.alt_cost {
+        Some(c) => c.mana.clone(),
+        None => chars.mana_cost.clone(),
+    };
+    cost.unwrap_or_default()
+}
+
+/// Takes `by` off `cost`: generic mana reduces generic mana; colored and colorless mana reduce
+/// mana of the same type, any excess reducing generic mana (CR 702.48c, 118.7).
+fn take_off(cost: &mut ManaCost, by: &ManaCost) {
+    crate::cost_rules::reduce_by(cost, &by.with_x(0), false, |_, cur, s| {
+        crate::cost_rules::default_half(cur, s)
+    });
 }
 
 /// `extra` with `cost` added.
@@ -286,7 +313,7 @@ pub(crate) fn payable_with_one(
     if chosen(g, card, opt).is_some() {
         return None;
     }
-    let picks = choice(g, p, card, chars, opt)?.picks(g);
+    let picks = choice(g, p, card, chars, opt)?.picks(g, p, &cast_for(chars, opt));
     let good = payable_picks(&picks, |permanent, cost| {
         payable(&assuming(opt, permanent), &with(extra, cost))
     })
@@ -332,10 +359,6 @@ pub(super) fn reduce(
         }
     };
     if let Some(by) = by {
-        // CR 702.48c, 118.7: generic mana reduces generic mana; colored and colorless mana
-        // reduce mana of the same type, any excess reducing generic mana.
-        crate::cost_rules::reduce_by(m, &by.with_x(0), false, |_, cur, s| {
-            crate::cost_rules::default_half(cur, s)
-        });
+        take_off(m, &by);
     }
 }

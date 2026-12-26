@@ -47,7 +47,7 @@ fn stacked_at(t: &mut TestGame, p: PlayerId, step: Step) -> usize {
 
 /// What `p` was offered in entity choices since decision `from`.
 fn offered(t: &TestGame, p: PlayerId, from: usize) -> Vec<Entity> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter(|(q, _)| *q == p)
         .filter_map(|(_, d)| match d {
@@ -1248,7 +1248,7 @@ fn a_manifested_card_asks_nothing_as_it_enters() {
         t.resolve_all();
         assert!(t.on_battlefield(top));
         assert_eq!(t.pt(top), (2, 2));
-        let choices = t.asked()[from..]
+        let choices = (t.offered_since(from))
             .iter()
             .filter(|(_, d)| !matches!(d, Decision::Priority { .. }))
             .count();

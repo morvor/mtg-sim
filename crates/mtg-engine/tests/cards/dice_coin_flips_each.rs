@@ -172,3 +172,40 @@ fn roll_a_d20_for_each_player_being_attacked_and_ignore_all_but_the_highest() {
     assert_eq!(t.life(P1), 16);
     assert!(t.g.dice.loaded.is_empty());
 }
+
+/// Mutalith Vortex Beast's three instructions happen in order: all the flips, one draw of as
+/// many cards as flips were won, and the damage to every player whose flip was lost.
+#[test]
+fn all_flips_come_before_what_is_done_for_each_flip() {
+    cr!("608.2c", "121.2a");
+    ruling!(
+        "Mutalith Vortex Beast",
+        "deals 3 damage to the appropriate player for each lost flip"
+    );
+    compiles("Mutalith Vortex Beast");
+    let mut t = TestGame::new(5);
+    for _ in 0..4 {
+        t.library_top(P0, "Island");
+    }
+    // Lost for P1 and P3, won for P2 and P4.
+    t.g.dice.loaded_coins.extend([false, true, false, true]);
+    let before = t.hand_size(P0);
+    t.enter(P0, "Mutalith Vortex Beast");
+    t.g.turn_events.clear();
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), before + 2);
+    let life = [P1, P2, P3, PlayerId(4)].map(|p| t.life(p));
+    assert_eq!(life, [17, 20, 17, 20]);
+    use mtg_engine::events::Event;
+    let what = |e: &Event| match e {
+        Event::CoinFlipped { .. } => Some("flip"),
+        Event::Drew { .. } => Some("draw"),
+        Event::Damage { .. } => Some("damage"),
+        _ => None,
+    };
+    let order: Vec<_> = t.g.turn_events.iter().filter_map(what).collect();
+    let expected = [
+        "flip", "flip", "flip", "flip", "draw", "draw", "damage", "damage",
+    ];
+    assert_eq!(order, expected);
+}

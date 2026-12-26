@@ -229,6 +229,20 @@ fn pick(t: &mut TestGame, p: PlayerId, index: usize) {
     t.answer(p, DecisionKind::Replacement, Answer::Index(index));
 }
 
+/// A Memnite of P1's deals 3 damage to P1 and these amounts to the creature P1's Pariah is on,
+/// which deals 3 to P0. P1 has Pariah's effect come before Angrath's Marauders'.
+fn pariah_with_marauders(t: &mut TestGame, to_the_creature: &[u32]) {
+    t.battlefield(P1, "Angrath's Marauders");
+    let [elf, memnite] = ["Glistener Elf", "Memnite"].map(|c| t.battlefield(P1, c));
+    let pariah = t.battlefield(P1, "Pariah");
+    assert!(t.g.attach(pariah, o(elf)));
+    t.settle();
+    pick(t, P1, 1);
+    let mut events = vec![(elf, pl(P0), 3), (memnite, pl(P1), 3)];
+    events.extend(to_the_creature.iter().map(|n| (memnite, o(elf), *n)));
+    t.g.deal_damage_batch(events, false);
+}
+
 /// Perennation returns Mox Diamond with a hexproof counter and an indestructible counter, for
 /// a Forest card.
 fn perennation_on_mox_diamond(t: &mut TestGame) {
@@ -343,6 +357,151 @@ fn unpreventable_from_two_blockers(t: &mut TestGame, name: &str) {
     t.attack(&[(c, pl(P1))], &[(a, c), (b, c)]);
 }
 
+/// P1 attacks P0, who controls `with` (each `(card, true)` attached to a Hill Giant of its own),
+/// with `attackers`, and P0's choices among replacement effects are `order` (the position of
+/// each among those offered). A `block`ing creature of P0's blocks the first attacker.
+fn attacked_with(
+    t: &mut TestGame,
+    with: &[(&str, bool)],
+    attackers: &[&str],
+    block: Option<&str>,
+    order: &[usize],
+) {
+    t.set_step(P1, Step::BeginningOfCombat);
+    for (name, on_a_creature) in with {
+        let c = t.battlefield(P0, name);
+        if *on_a_creature {
+            let giant = t.battlefield(P0, "Hill Giant");
+            t.g.attach(c, o(giant));
+        }
+    }
+    let blocker = block.map(|b| t.battlefield(P0, b));
+    let attackers: Vec<ObjectId> = attackers.iter().map(|a| t.battlefield(P1, a)).collect();
+    for i in order {
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(*i));
+    }
+    let attack: Vec<_> = attackers.iter().map(|a| (*a, pl(P0))).collect();
+    let blocks: Vec<_> = blocker.iter().map(|b| (*b, attackers[0])).collect();
+    t.attack(&attack, &blocks);
+}
+
+/// Two creatures P0 controls beside Vigor and Palisade Giant attack and are blocked, one of
+/// them by two creatures; P0's choice for each creature's damage is that of `picks`.
+fn two_of_vigors_creatures_dealt_damage(t: &mut TestGame, picks: &[usize]) {
+    t.battlefield(P0, "Vigor");
+    t.battlefield(P0, "Palisade Giant");
+    let [giant, armodon] = ["Hill Giant", "Trained Armodon"].map(|n| t.battlefield(P0, n));
+    let [a, b, c] = ["Memnite", "Grizzly Bears", "Child of Night"].map(|n| t.battlefield(P1, n));
+    for i in picks {
+        pick(t, P0, *i);
+    }
+    t.attack(
+        &[(giant, pl(P1)), (armodon, pl(P1))],
+        &[(a, giant), (b, giant), (c, armodon)],
+    );
+}
+
+/// `blockers` block P0's attacking Argothian Treefolk ("Prevent all damage that would be dealt to
+/// this creature by artifact sources") beside Vigor; P0's choice between the two is `first`.
+fn damage_to_a_treefolk_beside_vigor(t: &mut TestGame, blockers: &[&str], first: usize) {
+    t.battlefield(P0, "Vigor");
+    let treefolk = t.battlefield(P0, "Argothian Treefolk");
+    let blockers: Vec<ObjectId> = blockers.iter().map(|n| t.battlefield(P1, n)).collect();
+    pick(t, P0, first);
+    let blocks: Vec<_> = blockers.iter().map(|b| (*b, treefolk)).collect();
+    t.attack(&[(treefolk, pl(P1))], &blocks);
+}
+
+/// Three creatures block P0's attacking Phytohydra, which Mending Hands is to prevent the next 4
+/// damage to, beside Hardened Scales; P0 puts their damage in this order, and their choice
+/// between the two effects is `first`.
+fn damage_to_a_shielded_phytohydra(t: &mut TestGame, order: &[usize], first: usize) {
+    let hydra = t.battlefield(P0, "Phytohydra");
+    t.battlefield(P0, "Hardened Scales");
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.lands(P0, "Plains", 1);
+    let hands = t.hand(P0, "Mending Hands");
+    t.cast(P0, hands).target(hydra).go();
+    t.resolve_all();
+    let blockers =
+        ["Memnite", "Grizzly Bears", "Trained Armodon"].map(|name| t.battlefield(P1, name));
+    t.answer(P0, DecisionKind::Order, Answer::Indices(order.to_vec()));
+    pick(t, P0, first);
+    t.attack(&[(hydra, pl(P1))], &blockers.map(|b| (b, hydra)));
+}
+
+/// P0's Phytohydra, with Pariah on it, is dealt 2 damage and P0 5, which Mending Hands is to
+/// prevent 4 of; `picks` are P0's choices for the Phytohydra's damage and for their own.
+fn pariahs_phytohydra_and_a_shielded_player(t: &mut TestGame, picks: [usize; 2]) {
+    let hydra = t.battlefield(P0, "Phytohydra");
+    let pariah = t.battlefield(P0, "Pariah");
+    assert!(t.g.attach(pariah, o(hydra)));
+    t.battlefield(P0, "Hardened Scales");
+    cast(t, P0, "Mending Hands", "Plains", 1, &[pl(P0)]);
+    let [a, b] = ["Goblin Piker", "Hill Giant"].map(|c| t.battlefield(P1, c));
+    for i in picks {
+        pick(t, P0, i);
+    }
+    t.g.deal_damage_batch(vec![(a, o(hydra), 2), (b, pl(P0), 5)], false);
+}
+
+/// P0's Palisade Giant, which Mending Hands is to prevent the next 4 damage to, is dealt 3 damage
+/// and Ancient Adamantoise 5; `picks` are P0's choices for the Giant's damage.
+fn shielded_palisade_giant_and_adamantoise(t: &mut TestGame, picks: &[usize]) {
+    let [giant, turtle] = ["Palisade Giant", "Ancient Adamantoise"].map(|c| t.battlefield(P0, c));
+    cast(t, P0, "Mending Hands", "Plains", 1, &[o(giant)]);
+    let [a, b] = ["Goblin Piker", "Hill Giant"].map(|c| t.battlefield(P1, c));
+    for i in picks {
+        pick(t, P0, *i);
+    }
+    t.g.deal_damage_batch(vec![(a, o(giant), 3), (b, o(turtle), 5)], false);
+}
+
+/// P1, who controls Torbran, has Arc Lightning deal 1 damage to P0's Palisade Giant and 2 to P0,
+/// whose choices are `picks`.
+fn arc_lightning_with_palisade_giant(t: &mut TestGame, picks: &[usize]) {
+    let giant = t.battlefield(P0, "Palisade Giant");
+    t.battlefield(P1, "Torbran, Thane of Red Fell");
+    t.lands(P1, "Mountain", 3);
+    t.set_step(P1, Step::PrecombatMain);
+    let arc = t.hand(P1, "Arc Lightning");
+    t.answer(P1, DecisionKind::Divide, Answer::Numbers(vec![1, 2]));
+    for i in picks {
+        pick(t, P0, *i);
+    }
+    t.cast(P1, arc).targets(&[o(giant), pl(P0)]).go();
+    t.resolve_all();
+}
+
+/// Warrior en-Kor's ability is activated `n` times ("The next 1 damage that would be dealt to
+/// this creature this turn is dealt to target creature you control instead"), and three
+/// creatures deal it damage, which its controller puts in this order.
+fn en_kor_shields_against_blockers(t: &mut TestGame, n: usize, order: &[usize]) {
+    let warrior = t.battlefield(P0, "Warrior en-Kor");
+    let wall = t.battlefield(P0, "Wall of Stone");
+    let blockers = ["Memnite", "Grizzly Bears", "Hill Giant"].map(|name| t.battlefield(P1, name));
+    t.set_step(P0, Step::BeginningOfCombat);
+    for _ in 0..n {
+        t.activate(P0, warrior, 0, &[o(wall)])
+            .expect("it's activated");
+        t.resolve();
+    }
+    t.answer(P0, DecisionKind::Order, Answer::Indices(order.to_vec()));
+    t.attack(&[(warrior, pl(P1))], &blockers.map(|b| (b, warrior)));
+}
+
+/// P0 puts Breeding Pool onto the battlefield during P1's turn and pays 2 life for it, with
+/// these permanents there.
+fn breeding_pool_paid_for_under(t: &mut TestGame, with: &[(PlayerId, &str)]) {
+    for (p, name) in with {
+        t.battlefield(*p, name);
+    }
+    t.set_step(P1, Step::PrecombatMain);
+    let pool = t.hand(P0, "Breeding Pool");
+    t.answer_yes(P0, true);
+    enter_together(t, &[pool], P0, Some(P0));
+}
+
 /// Mox Diamond is a creature Grumgully gives a counter.
 const CREATURE_MOX: [(PlayerId, &str); 2] = [
     (P0, "March of the Machines"),
@@ -444,6 +603,16 @@ pub fn all() -> Vec<Scenario> {
                 t.battlefield(P0, "Rest in Peace");
                 t.hand(P1, "Grizzly Bears");
                 t.hand(P1, "Shock");
+                cast(t, P0, "Mind Rot", "Swamp", 3, &[pl(P1)]);
+            },
+        },
+        Scenario {
+            name: "discard_with_two_madness_abilities",
+            mirrors: "CR 702.35a: which of a card's abilities exiles it, the same to the events",
+            run: |t| {
+                t.battlefield(P1, "Falkenrath Gorger");
+                t.hand(P1, "Stromkirk Occultist");
+                pick(t, P1, 1);
                 cast(t, P0, "Mind Rot", "Swamp", 3, &[pl(P1)]);
             },
         },
@@ -729,6 +898,27 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "tatterkite_enters_with_renata",
+            mirrors: "cards_counters::tatterkite_cant_have_counters_even_as_it_enters",
+            run: |t| {
+                t.battlefield(P0, "Renata, Called to the Hunt");
+                cast(t, P0, "Tatterkite", "Island", 3, &[]);
+            },
+        },
+        Scenario {
+            // (Its copy can't have them either: random games, Gigantoplasm with The Tomb of
+            // Aclazotz.)
+            name: "clone_copies_a_tatterkite_with_renata",
+            mirrors: "cards_counters::tatterkite_cant_have_counters_even_as_it_enters",
+            run: |t| {
+                t.battlefield(P0, "Renata, Called to the Hunt");
+                let kite = t.battlefield(P1, "Tatterkite");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(kite)]);
+                cast(t, P0, "Clone", "Island", 4, &[]);
+            },
+        },
+        Scenario {
             name: "doubling_season_and_noncombat_wither",
             mirrors: "cards_counters::doubling_season_and_counters_from_wither_damage (reading 5)",
             run: |t| {
@@ -777,6 +967,23 @@ pub fn all() -> Vec<Scenario> {
                 t.lands(P0, "Island", 1);
                 t.set_step(P0, Step::PrecombatMain);
                 let card = t.hand(P0, "Ancestral Vision");
+                let suspend = Action::Special(SpecialAction::Suspend { card });
+                t.g.take_action(P0, suspend);
+            },
+        },
+        Scenario {
+            name: "winding_constrictor_and_the_time_counters_of_a_suspended_creature_card",
+            mirrors: "cards::roundtrip_mutate_bugs::a_suspended_creature_card_is_no_creature_that_counters_are_put_on",
+            run: |t| {
+                t.battlefield(P0, "Winding Constrictor");
+                t.battlefield(P0, "Lae'zel, Vlaakith's Champion");
+                // A creature on the battlefield, which they apply to.
+                let giant = t.battlefield(P0, "Hill Giant");
+                cast(t, P0, "Battlegrowth", "Forest", 1, &[o(giant)]);
+                assert_eq!(t.counters(giant, "+1/+1"), 3);
+                t.lands(P0, "Mountain", 1);
+                t.set_step(P0, Step::PrecombatMain);
+                let card = t.hand(P0, "Keldon Halberdier");
                 let suspend = Action::Special(SpecialAction::Suspend { card });
                 t.g.take_action(P0, suspend);
             },
@@ -2468,6 +2675,331 @@ pub fn all() -> Vec<Scenario> {
                 let a = t.battlefield(P1, "Excruciator");
                 let b = t.battlefield(P1, "Memnite");
                 t.attack(&[(champion, pl(P1))], &[(a, champion), (b, champion)]);
+            },
+        },
+        Scenario {
+            name: "two_force_bubbles_and_two_attackers",
+            mirrors: "reading 32: one choice for all the combat damage",
+            run: |t| {
+                attacked_with(t, &[("Force Bubble", false), ("Force Bubble", false)], &["Grizzly Bears", "Memnite"], None, &[1]);
+            },
+        },
+        Scenario {
+            name: "two_pariahs_and_three_attackers",
+            mirrors: "reading 32: all the combat damage to one creature",
+            run: |t| {
+                attacked_with(t, &[("Pariah", true), ("Pariah", true)], &["Grizzly Bears", "Memnite", "Child of Night"], None, &[1]);
+            },
+        },
+        Scenario {
+            name: "phytohydra_and_hardened_scales_and_two_blockers",
+            mirrors: "reading 32: \"that many\" is the total",
+            run: |t| {
+                t.battlefield(P0, "Hardened Scales");
+                let hydra = t.battlefield(P0, "Phytohydra");
+                let a = t.battlefield(P1, "Hill Giant");
+                let b = t.battlefield(P1, "Grizzly Bears");
+                t.attack(&[(hydra, pl(P1))], &[(a, hydra), (b, hydra)]);
+            },
+        },
+        Scenario {
+            name: "pariah_then_force_bubble",
+            mirrors: "reading 32: a redirection leaves nothing to the other effect",
+            run: |t| {
+                attacked_with(t, &[("Pariah", true), ("Force Bubble", false)], &["Grizzly Bears", "Memnite"], None, &[0]);
+            },
+        },
+        Scenario {
+            name: "force_bubble_then_pariah",
+            mirrors: "reading 32: the other order",
+            run: |t| {
+                attacked_with(t, &[("Pariah", true), ("Force Bubble", false)], &["Grizzly Bears", "Memnite"], None, &[1]);
+            },
+        },
+        Scenario {
+            name: "two_palisade_giants_and_a_blocked_trampler",
+            mirrors: "reading 32: damage to a player and their permanents",
+            run: |t| {
+                attacked_with(t, &[("Palisade Giant", false), ("Palisade Giant", false)], &["Colossal Dreadmaw", "Memnite"], Some("Grizzly Bears"), &[0]);
+            },
+        },
+        Scenario {
+            name: "two_palisade_giants_the_other_first",
+            mirrors: "reading 32: damage to a player and their permanents",
+            run: |t| {
+                attacked_with(t, &[("Palisade Giant", false), ("Palisade Giant", false)], &["Colossal Dreadmaw", "Memnite"], Some("Grizzly Bears"), &[1]);
+            },
+        },
+        Scenario {
+            name: "nine_lives_then_force_bubble",
+            mirrors: "reading 32: a source's damage by itself, then the rest",
+            run: |t| {
+                let with = [("Nine Lives", false), ("Force Bubble", false)];
+                attacked_with(t, &with, &["Grizzly Bears", "Memnite"], None, &[0, 1]);
+            },
+        },
+        Scenario {
+            name: "nine_lives_for_each_and_force_bubble",
+            mirrors: "reading 32: a counter for each source's damage",
+            run: |t| {
+                let with = [("Nine Lives", false), ("Force Bubble", false)];
+                attacked_with(t, &with, &["Grizzly Bears", "Memnite"], None, &[0, 0]);
+            },
+        },
+        Scenario {
+            name: "nine_lives_after_force_bubble",
+            mirrors: "reading 32: all of it at once, though Nine Lives applies too",
+            run: |t| {
+                let with = [("Nine Lives", false), ("Force Bubble", false)];
+                attacked_with(t, &with, &["Grizzly Bears", "Memnite"], None, &[1]);
+            },
+        },
+        Scenario {
+            name: "phytohydra_before_the_pariah_on_it",
+            mirrors: "reading 32: a redirection onto damage already there",
+            run: |t| {
+                t.battlefield(P0, "Hardened Scales");
+                let hydra = t.battlefield(P0, "Phytohydra");
+                let pariah = t.battlefield(P0, "Pariah");
+                t.g.attach(pariah, o(hydra));
+                t.set_step(P1, Step::BeginningOfCombat);
+                let giant = t.battlefield(P1, "Hill Giant");
+                let bears = t.battlefield(P1, "Grizzly Bears");
+                t.answer(P0, DecisionKind::Replacement, Answer::Index(0));
+                t.attack(&[(giant, pl(P0)), (bears, pl(P0))], &[(hydra, giant)]);
+            },
+        },
+        Scenario {
+            name: "pariah_on_a_phytohydra_that_is_dealt_damage_too",
+            mirrors: "reading 32: a redirection onto damage already there",
+            run: |t| {
+                t.battlefield(P0, "Hardened Scales");
+                let hydra = t.battlefield(P0, "Phytohydra");
+                let pariah = t.battlefield(P0, "Pariah");
+                t.g.attach(pariah, o(hydra));
+                t.set_step(P1, Step::BeginningOfCombat);
+                let giant = t.battlefield(P1, "Hill Giant");
+                let bears = t.battlefield(P1, "Grizzly Bears");
+                t.answer(P0, DecisionKind::Replacement, Answer::Index(1));
+                t.attack(&[(giant, pl(P0)), (bears, pl(P0))], &[(hydra, giant)]);
+            },
+        },
+        Scenario {
+            name: "energy_field_and_force_bubble",
+            mirrors: "reading 32: prevention of all, once",
+            run: |t| {
+                attacked_with(t, &[("Energy Field", false), ("Force Bubble", false)], &["Grizzly Bears", "Memnite"], None, &[1]);
+            },
+        },
+        Scenario {
+            name: "nine_lives_and_two_attackers",
+            mirrors: "reading 32: each source",
+            run: |t| {
+                attacked_with(t, &[("Nine Lives", false)], &["Grizzly Bears", "Memnite"], None, &[]);
+            },
+        },
+        Scenario {
+            name: "vigor_and_palisade_giant_for_two_blocked_attackers",
+            mirrors: "reading 32: \"another creature you control\" is each creature's damage",
+            run: |t| two_of_vigors_creatures_dealt_damage(t, &[0, 1]),
+        },
+        Scenario {
+            name: "palisade_giant_and_vigor_for_two_blocked_attackers",
+            mirrors: "reading 32: the other order",
+            run: |t| two_of_vigors_creatures_dealt_damage(t, &[1, 0]),
+        },
+        Scenario {
+            name: "chant_of_vitu_ghazi_and_force_bubble",
+            mirrors: "reading 32: a spell's prevention of all damage by creatures, once",
+            run: |t| {
+                cast(t, P0, "Chant of Vitu-Ghazi", "Plains", 8, &[]);
+                attacked_with(t, &[("Force Bubble", false)], &["Grizzly Bears", "Memnite"], None, &[1]);
+            },
+        },
+        Scenario {
+            name: "palisade_giant_then_torbran_for_a_blocked_trampler",
+            mirrors: "reading 32: one source's damage redirected from two recipients to one",
+            run: |t| {
+                t.battlefield(P1, "Torbran, Thane of Red Fell");
+                attacked_with(t, &[("Palisade Giant", false)], &["Charging Monstrosaur"], Some("Memnite"), &[1, 1]);
+            },
+        },
+        Scenario {
+            name: "torbran_then_palisade_giant_for_a_blocked_trampler",
+            mirrors: "reading 32: the other order",
+            run: |t| {
+                t.battlefield(P1, "Torbran, Thane of Red Fell");
+                attacked_with(t, &[("Palisade Giant", false)], &["Charging Monstrosaur"], Some("Memnite"), &[0, 0]);
+            },
+        },
+        Scenario {
+            name: "torbran_for_a_blockers_damage_then_palisade_giant",
+            mirrors: "CR 614.5: an effect applied to one part of what's redirected to one creature",
+            run: |t| {
+                t.battlefield(P1, "Torbran, Thane of Red Fell");
+                attacked_with(t, &[("Palisade Giant", false)], &["Charging Monstrosaur"], Some("Memnite"), &[0, 1]);
+            },
+        },
+        Scenario {
+            name: "circle_of_solace_and_a_creature_of_every_type",
+            mirrors: "Maskwood Nexus makes Grizzly Bears a Goblin, too",
+            run: |t| {
+                t.battlefield(P1, "Maskwood Nexus");
+                let bears = t.battlefield(P1, "Grizzly Bears");
+                let types = &mtg_engine::types::subtype_lists().creature;
+                let goblin = types.iter().position(|x| x == "Goblin").unwrap_or(0);
+                t.answer(P0, DecisionKind::Option, Answer::Index(goblin));
+                let circle = t.enter(P0, "Circle of Solace");
+                t.lands(P0, "Plains", 2);
+                t.activate(P0, circle, 0, &[]).expect("it's activated");
+                t.resolve_all();
+                t.g.deal_damage_batch(vec![(bears, pl(P0), 2)], false);
+            },
+        },
+        Scenario {
+            name: "arc_lightning_with_palisade_giant_then_torbran",
+            mirrors: "reading 32: one source's damage redirected to what it deals damage itself",
+            // (What P0 is dealt is asked about first, then what the Giant is dealt itself.)
+            run: |t| arc_lightning_with_palisade_giant(t, &[0, 1]),
+        },
+        Scenario {
+            name: "arc_lightning_with_torbran_then_palisade_giant",
+            mirrors: "reading 32: the other order",
+            run: |t| arc_lightning_with_palisade_giant(t, &[0, 0]),
+        },
+        Scenario {
+            name: "two_sources_damage_with_palisade_giant_then_torbran",
+            mirrors: "reading 32: a redirection that comes first for one source's damage",
+            run: |t| {
+                let giant = t.battlefield(P0, "Palisade Giant");
+                t.battlefield(P1, "Torbran, Thane of Red Fell");
+                let [a, b] = ["Goblin Piker", "Hill Giant"].map(|c| t.battlefield(P1, c));
+                // Of the Hill Giant's damage to P0, of the Piker's, and of what it deals the Giant.
+                for i in [1, 0, 1] {
+                    pick(t, P0, i);
+                }
+                let events = vec![(a, o(giant), 1), (b, pl(P0), 2), (a, pl(P0), 2)];
+                t.g.deal_damage_batch(events, false);
+            },
+        },
+        Scenario {
+            name: "mending_hands_and_phytohydra_for_three_blockers",
+            mirrors: "CR 615.7: a shield is for all the damage, and what it leaves is one event",
+            run: |t| damage_to_a_shielded_phytohydra(t, &[2, 1, 0], 1),
+        },
+        Scenario {
+            name: "phytohydra_and_mending_hands_for_three_blockers",
+            mirrors: "CR 615.7: the other order",
+            run: |t| damage_to_a_shielded_phytohydra(t, &[2, 1, 0], 0),
+        },
+        Scenario {
+            name: "pariahs_creature_dealt_damage_by_the_same_source_then_doubled",
+            mirrors: "reading 32: redirected damage with what its source deals there, doubled once",
+            run: |t| pariah_with_marauders(t, &[4]),
+        },
+        Scenario {
+            name: "pariahs_creature_dealt_damage_twice_by_the_same_source_then_doubled",
+            mirrors: "reading 32: the same, of damage given as two events",
+            run: |t| pariah_with_marauders(t, &[1, 3]),
+        },
+        Scenario {
+            name: "mending_hands_on_palisade_giant_for_three_attackers",
+            mirrors: "CR 615.7: which of the damage redirected to a creature a shield prevents",
+            run: |t| {
+                let giant = t.battlefield(P0, "Palisade Giant");
+                cast(t, P0, "Mending Hands", "Plains", 1, &[o(giant)]);
+                t.answer(P0, DecisionKind::Order, Answer::Indices(vec![2, 1, 0]));
+                attacked_with(t, &[], &["Memnite", "Grizzly Bears", "Trained Armodon"], None, &[]);
+            },
+        },
+        Scenario {
+            name: "mending_hands_then_pariah_for_what_phytohydras_effect_waits_for",
+            mirrors: "CR 616.1: another effect before the redirection that other damage waits for",
+            run: |t| pariahs_phytohydra_and_a_shielded_player(t, [1, 1]),
+        },
+        Scenario {
+            name: "pariah_then_mending_hands_for_what_phytohydras_effect_waits_for",
+            mirrors: "CR 616.1: the other order",
+            run: |t| pariahs_phytohydra_and_a_shielded_player(t, [1, 0]),
+        },
+        Scenario {
+            name: "mending_hands_waits_for_what_an_adamantoise_would_be_dealt",
+            mirrors: "CR 615.7: a shield beside two redirections, for all of a creature's damage",
+            run: |t| shielded_palisade_giant_and_adamantoise(t, &[2, 1]),
+        },
+        Scenario {
+            name: "mending_hands_before_what_an_adamantoise_would_be_dealt",
+            mirrors: "CR 615.7: the same for what the creature is dealt itself first",
+            run: |t| shielded_palisade_giant_and_adamantoise(t, &[1, 1]),
+        },
+        Scenario {
+            name: "a_shield_counter_on_palisade_giant_beside_effects_on_amounts",
+            mirrors: "CR 122.1c: all the damage to a permanent, redirected there or not",
+            run: |t| {
+                let giant = t.battlefield(P0, "Palisade Giant");
+                put(t, giant, "shield", 2);
+                t.battlefield(P1, "Divine Presence");
+                let [a, b] = ["Goblin Piker", "Hill Giant"].map(|c| t.battlefield(P1, c));
+                t.g.deal_damage_batch(vec![(a, o(giant), 3), (b, pl(P0), 3)], false);
+            },
+        },
+        Scenario {
+            name: "vigor_and_argothian_treefolk_for_the_second_blockers_damage",
+            mirrors: "reading 32: an effect on some of the damage to a creature, not on the first event",
+            run: |t| damage_to_a_treefolk_beside_vigor(t, &["Grizzly Bears", "Memnite"], 1),
+        },
+        Scenario {
+            name: "vigor_and_argothian_treefolk_for_the_first_blockers_damage",
+            mirrors: "reading 32: an effect on some of the damage to a creature, on the first event",
+            run: |t| damage_to_a_treefolk_beside_vigor(t, &["Memnite", "Grizzly Bears"], 1),
+        },
+        Scenario {
+            name: "earthquake_with_effects_on_each_recipients_damage",
+            mirrors: "reading 32: effects on different recipients' damage",
+            run: |t| {
+                t.battlefield(P0, "Force Bubble");
+                t.battlefield(P0, "Phytohydra");
+                let memnite = t.battlefield(P0, "Memnite");
+                put(t, memnite, "shield", 1);
+                t.lands(P1, "Mountain", 4);
+                t.set_step(P1, Step::PrecombatMain);
+                let quake = t.hand(P1, "Earthquake");
+                t.cast(P1, quake).x(3).go();
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "three_en_kor_shields_and_three_blockers",
+            mirrors: "CR 614.9: which of several sources' damage a \"next 1 damage\" effect redirects",
+            run: |t| en_kor_shields_against_blockers(t, 3, &[1, 2, 0]),
+        },
+        Scenario {
+            name: "six_en_kor_shields_and_three_blockers",
+            mirrors: "CR 614.9: the same with some left",
+            run: |t| en_kor_shields_against_blockers(t, 6, &[2, 0, 1]),
+        },
+        Scenario {
+            name: "fetch_land_paid_for_under_bloodletter",
+            mirrors: "reading 33: life paid is life lost",
+            run: |t| {
+                t.battlefield(P1, "Bloodletter of Aclazotz");
+                let land = t.battlefield(P0, "Misty Rainforest");
+                t.set_step(P1, Step::PrecombatMain);
+                t.activate(P0, land, 0, &[]).expect("it's activated");
+            },
+        },
+        Scenario {
+            name: "breeding_pool_paid_for_under_bloodletter",
+            mirrors: "reading 33: life paid as a land enters",
+            run: |t| breeding_pool_paid_for_under(t, &[(P1, "Bloodletter of Aclazotz")]),
+        },
+        Scenario {
+            name: "breeding_pool_paid_for_with_ashiok_under_bloodletter",
+            mirrors: "reading 33: an effect on paying life applies before those on losing it",
+            run: |t| {
+                stock(t, P0);
+                let with = [(P0, "Ashiok, Wicked Manipulator"), (P1, "Bloodletter of Aclazotz")];
+                breeding_pool_paid_for_under(t, &with);
             },
         },
     ]

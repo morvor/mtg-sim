@@ -53,7 +53,7 @@ fn chosen_sources_arent_targeted_and_are_chosen_as_it_resolves() {
             }
             activate(&mut t, P0, perm, 0, &[]);
         }
-        let asked_before: Vec<_> = t.asked()[from..].to_vec();
+        let asked_before: Vec<_> = t.offered_since(from).to_vec();
         assert!(
             !asked_before.iter().any(|(_, d)| matches!(
                 d,
@@ -63,7 +63,8 @@ fn chosen_sources_arent_targeted_and_are_chosen_as_it_resolves() {
         );
         t.answer_choose(P0, &[obj(src)]);
         t.resolve_all();
-        let chose = t.asked()[from..]
+        let chose = t
+            .offered_since(from)
             .iter()
             .any(|(_, d)| matches!(d, Decision::ChooseEntities { .. }));
         assert!(chose, "{card}: chosen as it resolved");
@@ -358,7 +359,7 @@ fn remedy_and_angel_of_salvation_divide_as_put_on_the_stack_at_least_1_each() {
             cast_new(&mut t, P0, "Remedy", &[]);
         }
         assert_eq!(t.stack_len(), 1, "Angel: {angel}");
-        let asked = t.asked()[from..].to_vec();
+        let asked = t.offered_since(from);
         let max_targets = asked
             .iter()
             .find_map(|(_, d)| match d {

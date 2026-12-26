@@ -118,6 +118,11 @@ pub fn groups(records: &[Record]) -> Vec<Group<'_>> {
             later: vec![],
         });
     }
+    // In the order the events were given: damage goes through our pipeline in rounds
+    // (`damage_together.rs`), and what's done with first is written first.
+    for g in &mut out {
+        g.primary.sort_by_key(|r| r.seq);
+    }
     out
 }
 
@@ -288,14 +293,14 @@ fn color(s: &str) -> Option<r::Color> {
 }
 
 pub fn chars(o: &ObjSnap) -> Chars {
-    // Every creature type (changeling, CR 702.73a; Maskwood Nexus).
-    let changeling = o.every_creature_type
+    // Changeling (CR 702.73a), Maskwood Nexus.
+    let every_type = o.every_creature_type
         || o.keywords.iter().any(|k| k == "changeling")
         || o.texts.iter().any(|t| t.starts_with("Changeling"));
     Chars {
         name: o.name.clone(),
         types: o.types.iter().filter_map(|t| card_type(t)).collect(),
-        subtypes: if changeling {
+        subtypes: if every_type {
             let mut v = o.subtypes.clone();
             for t in &mtg_engine::types::subtype_lists().creature {
                 if !v.contains(t) {
@@ -436,7 +441,17 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
         EvSnap::LoseLife {
             player,
             amount,
+            paid: true,
+            ..
+        } => Event::PayLife {
+            player: *player as u32,
+            amount: *amount,
+        },
+        EvSnap::LoseLife {
+            player,
+            amount,
             from_damage,
+            ..
         } => Event::LoseLife {
             player: *player as u32,
             amount: *amount,
@@ -1289,7 +1304,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
         next += 1;
         // A "can't" effect our ability language says as a prevention (CR 614.17).
         if let ([def], [st]) = (defs.as_slice(), parts.as_slice()) {
-            if let Some(pattern) = crate::ast::cant_of(def, &cx) {
+            if let Some((pattern, self_only)) = crate::ast::cant_of(def, &cx) {
                 add(
                     vec![CardEffect {
                         hint: "",
@@ -1299,7 +1314,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                             source: Some(o.id),
                             controller: st.controller as u32,
                             origin: Origin::Static {
-                                self_only: false,
+                                self_only,
                                 zones: vec![zone(&o.zone)],
                             },
                             pattern,
@@ -1341,6 +1356,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                     };
                 }
             }
+            crate::ast::once_for(&mut e, &text);
             let e = e.named(&o.name);
             for (i, st) in parts.iter().enumerate() {
                 // (One effect; each part's candidate maps to it.)
@@ -1523,6 +1539,28 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                     attached: None,
                 };
                 next += 1;
+                if let [def] = defs.as_slice() {
+                    if let Some((pattern, true)) = crate::ast::cant_of(def, &cx) {
+                        restrictions.push(r::Restriction {
+                            id: next,
+                            name: e.name.clone(),
+                            source: Some(holder),
+                            controller: ctl,
+                            origin: Origin::Static {
+                                self_only: true,
+                                zones: vec![Zone::Battlefield],
+                            },
+                            pattern,
+                        });
+                        keymap.extend(parts.iter().map(|x| KeyMap {
+                            key: format!("static:{obj}:{}", x.uid),
+                            name: String::new(),
+                            hint: String::new(),
+                            effect: 0,
+                        }));
+                        continue;
+                    }
+                }
                 let Some(eff) = crate::ast::effect_of_parts(
                     &defs,
                     next,
@@ -2000,6 +2038,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
             class: 0,
             optional: false,
             def: None,
+            on_other_damage: false,
         };
         if t.effect_of(&c).is_none() && !t.left_out.contains(&c.text) {
             t.left_out.push(c.text);

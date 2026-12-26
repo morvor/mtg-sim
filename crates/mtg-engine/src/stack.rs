@@ -1632,34 +1632,7 @@ impl Game {
                             }
                         }
                     }
-                    let default = {
-                        let mut v = vec![total / n.max(1); slot.len()];
-                        let rem = total - (total / n.max(1)) * n;
-                        for x in v.iter_mut().take(rem as usize) {
-                            *x += 1;
-                        }
-                        v
-                    };
-                    let ans = self.ask(
-                        ctx.controller,
-                        Decision::Divide {
-                            source: stack_obj,
-                            total,
-                            recipients: slot.clone(),
-                            min_each: 1,
-                        },
-                    );
-                    let div = match ans {
-                        Answer::Numbers(v)
-                            if v.len() == slot.len()
-                                && v.iter().all(|x| *x >= 1)
-                                && crate::decision::checked_sum(&v) == Some(total as i64) =>
-                        {
-                            v.into_iter().map(|x| x as u32).collect()
-                        }
-                        _ => default,
-                    };
-                    out.push(div);
+                    out.push(self.ask_division(ctx.controller, stack_obj, total, slot, 1));
                 }
                 _ => out.push(vec![]),
             }
@@ -2361,9 +2334,9 @@ impl Game {
                 );
             }
             if let Some(new) = res {
-                // CR 607.2q: cards exiled to pay its cost are exiled with the permanent.
+                // CR 607.2q: cards exiled to pay its cost are exiled with the permanent (each
+                // of those a melded or merged permanent became, CR 713.8c, 731.3c).
                 for c in &si.cast.cost_objects {
-                    // (Each of a melded or merged permanent's cards: CR 713.8c, 731.3c.)
                     for now in crate::merge::found_objects(self, self.current(*c)) {
                         if self.is_live(now) && self.obj(now).zone == Zone::Exile {
                             self.objects[new.0 as usize]

@@ -100,12 +100,18 @@ impl KeywordRules for Assist {
             return Ok(());
         };
         let can = generic.min(g.max_mana_available(helper));
+        let prompt = format!("{PAY_HOW_MUCH}{generic} generic mana?");
+        if can == 0 {
+            // Without mana there's no choice (register `questions-only-for-a-choice`).
+            g.ask_number(helper, Some(spell), &prompt, 0, 0);
+            return Ok(());
+        }
         let default = if teammates.contains(&helper) { can } else { 0 };
         let n = match g.ask(
             helper,
             crate::decision::Decision::ChooseNumber {
                 source: Some(spell),
-                prompt: format!("{PAY_HOW_MUCH}{generic} generic mana?"),
+                prompt,
                 min: 0,
                 max: can as i64,
             },

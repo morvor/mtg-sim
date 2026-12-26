@@ -41,7 +41,7 @@ pub fn mana_value(t: &TestGame, id: ObjectId) -> u32 {
 
 /// Candidates of the entity choices asked of `p` since decision `from`.
 pub fn entity_candidates(t: &TestGame, p: PlayerId, from: usize) -> Vec<Vec<Entity>> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(q, d)| match d {
             Decision::ChooseEntities { candidates, .. } if *q == p => Some(candidates.clone()),
@@ -108,7 +108,7 @@ pub fn endless_one(t: &mut TestGame, p: PlayerId, n: u32) -> ObjectId {
 
 /// The decisions asked of `p` since decision `from`.
 pub fn asked_of(t: &TestGame, p: PlayerId, from: usize) -> Vec<Decision> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter(|(q, _)| *q == p)
         .map(|(_, d)| d.clone())

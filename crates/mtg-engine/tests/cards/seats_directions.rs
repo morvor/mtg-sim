@@ -14,7 +14,7 @@ const LEFT: usize = 0;
 const RIGHT: usize = 1;
 
 fn choosers_since(t: &TestGame, from: usize) -> Vec<PlayerId> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))
         .map(|(p, _)| *p)

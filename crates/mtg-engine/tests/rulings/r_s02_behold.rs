@@ -10,7 +10,7 @@ use mtg_engine::*;
 
 /// The candidates of P0's "Behold" choices so far.
 fn behold_candidates(t: &TestGame) -> Vec<Vec<Entity>> {
-    t.asked()
+    t.offered()
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities {

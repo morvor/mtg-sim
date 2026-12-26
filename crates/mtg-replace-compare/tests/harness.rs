@@ -6,7 +6,8 @@ use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
 use mtg_replace_compare::compare::{Comparison, Status, N};
-use mtg_replace_compare::{compare_records, scenarios, Summary};
+use mtg_replace_compare::damage::Compared;
+use mtg_replace_compare::{compare_records, damage, scenarios, Summary};
 
 fn statuses(name: &str) -> Vec<Status> {
     let s = scenarios::all()
@@ -70,6 +71,9 @@ fn the_sides_agree_where_the_rules_are_plain() {
         "hyena_umbra_destroyed_as_another_creature_is",
         "hyena_umbra_destroyed_in_the_check_another_creature_dies_in",
         "cards_drawn_instead_of_life_gained_for_lifelink",
+        // (A choice between effects the reference sees no difference between isn't one.)
+        "discard_with_two_madness_abilities",
+        "circle_of_solace_and_a_creature_of_every_type",
     ] {
         agrees(name);
     }
@@ -92,6 +96,8 @@ fn the_sides_agree_on_the_order_of_what_a_permanent_enters_with() {
         "tokens_copying_a_planeswalker_with_doubling_season",
         "copy_enchantment_copies_a_saga_with_doubling_season",
         "solemnity_over_an_entry_with_counters",
+        "tatterkite_enters_with_renata",
+        "clone_copies_a_tatterkite_with_renata",
     ] {
         agrees(name);
         let s = scenarios::all().into_iter().find(|s| s.name == name);
@@ -580,4 +586,134 @@ fn a_choice_that_would_go_on_forever_is_labelled_only_if_the_shuffle_alone_isnt_
     }
     assert_eq!(doctored, 1);
     assert_eq!(disagreements(&recs), [None]);
+}
+
+/// An effect applies once to all the damage dealt at the same time, or to each source's, as its
+/// words say (register `effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it`, the
+/// reference's reading 32).
+#[test]
+fn the_sides_agree_on_damage_from_several_sources() {
+    for name in [
+        "two_force_bubbles_and_two_attackers",
+        "two_pariahs_and_three_attackers",
+        "phytohydra_and_hardened_scales_and_two_blockers",
+        "pariah_then_force_bubble",
+        "force_bubble_then_pariah",
+        "two_palisade_giants_and_a_blocked_trampler",
+        "two_palisade_giants_the_other_first",
+        "nine_lives_then_force_bubble",
+        "nine_lives_for_each_and_force_bubble",
+        "nine_lives_after_force_bubble",
+        "pariah_on_a_phytohydra_that_is_dealt_damage_too",
+        "phytohydra_before_the_pariah_on_it",
+        "energy_field_and_force_bubble",
+        "nine_lives_and_two_attackers",
+        "vigor_and_palisade_giant_for_two_blocked_attackers",
+        "palisade_giant_and_vigor_for_two_blocked_attackers",
+        "chant_of_vitu_ghazi_and_force_bubble",
+        "palisade_giant_then_torbran_for_a_blocked_trampler",
+        "torbran_then_palisade_giant_for_a_blocked_trampler",
+        "torbran_for_a_blockers_damage_then_palisade_giant",
+        "arc_lightning_with_torbran_then_palisade_giant",
+        "mending_hands_and_phytohydra_for_three_blockers",
+        "phytohydra_and_mending_hands_for_three_blockers",
+        "mending_hands_on_palisade_giant_for_three_attackers",
+        "pariahs_creature_dealt_damage_by_the_same_source_then_doubled",
+        "pariahs_creature_dealt_damage_twice_by_the_same_source_then_doubled",
+        "three_en_kor_shields_and_three_blockers",
+        "six_en_kor_shields_and_three_blockers",
+        "vigor_and_argothian_treefolk_for_the_second_blockers_damage",
+        "vigor_and_argothian_treefolk_for_the_first_blockers_damage",
+        "earthquake_with_effects_on_each_recipients_damage",
+        "a_shield_counter_on_palisade_giant_beside_effects_on_amounts",
+    ] {
+        agrees(name);
+    }
+    // Ours looks at the damage that may be dealt to something else instead first, and asks about
+    // it in that order: only the questions differ.
+    for (name, dealt) in [
+        ("arc_lightning_with_palisade_giant_then_torbran", vec![5]),
+        (
+            "two_sources_damage_with_palisade_giant_then_torbran",
+            vec![4, 5],
+        ),
+    ] {
+        let s = scenarios::all().into_iter().find(|s| s.name == name);
+        let mut found = Vec::new();
+        for c in compare_records(&scenarios::run(&s.unwrap())) {
+            match &c.status {
+                Status::Trivial => continue,
+                Status::Disagree(findings) if c.reading.is_some() => {
+                    let questions = findings.iter().all(|f| f.kind == "decision");
+                    assert!(questions, "{name}: {findings:?}");
+                }
+                status => assert!(matches!(status, Status::Agree), "{name}: {status:?}"),
+            }
+            let (mut ours, mut theirs) = (c.ours, c.theirs);
+            ours.sort();
+            theirs.sort();
+            assert_eq!(ours, theirs, "{name}");
+            found.extend(ours.iter().filter_map(|n| match n {
+                N::Damage { amount, .. } => Some(*amount),
+                _ => None,
+            }));
+        }
+        found.sort();
+        assert_eq!(found, dealt, "{name}");
+    }
+}
+
+/// Life paid is life lost, so effects on losing life apply to it (CR 119.4), those on paying it
+/// first (register `effects-on-paying-life-come-before-effects-on-losing-it`; the reference's
+/// reading 33).
+#[test]
+fn the_sides_agree_on_life_paid() {
+    for (name, lost) in [
+        ("fetch_land_paid_for_under_bloodletter", vec![2]),
+        ("breeding_pool_paid_for_under_bloodletter", vec![4]),
+        (
+            "breeding_pool_paid_for_with_ashiok_under_bloodletter",
+            vec![],
+        ),
+        ("breeding_pool_pay", vec![2]),
+    ] {
+        agrees(name);
+        let s = scenarios::all().into_iter().find(|s| s.name == name);
+        let theirs: Vec<N> = compare_records(&scenarios::run(&s.unwrap()))
+            .into_iter()
+            .flat_map(|c| c.theirs)
+            .collect();
+        let losses = theirs.iter().filter_map(|n| match n {
+            N::LoseLife { amount, .. } => Some(*amount),
+            _ => None,
+        });
+        assert_eq!(losses.collect::<Vec<_>>(), lost, "{name}: {theirs:?}");
+    }
+}
+
+/// On boards at random with effects on damage and shields, what becomes of damage dealt at the
+/// same time is what the reference says, and by its players' choices it can come to the same in
+/// whatever order it's given.
+#[test]
+fn damage_on_boards_at_random_agrees_in_any_order() {
+    let cards = damage::cards();
+    let (mut agree, mut all_ways) = (0, 0);
+    for seed in 0..200 {
+        let (dealt, compared) = damage::compared(seed, &cards);
+        for c in compared {
+            agree += usize::from(matches!(c.status, Status::Agree));
+            if let (Status::Disagree(findings), None) = (&c.status, c.reading) {
+                panic!("damage {seed}: {}: {findings:?}", dealt.board);
+            }
+        }
+        match damage::in_another_order(seed, &cards) {
+            Some(Compared::Same) => all_ways += 1,
+            Some(Compared::Different(found)) => panic!("damage {seed}: {found:#?}"),
+            Some(Compared::SharesAShield(_)) | None => (),
+        }
+    }
+    assert!(
+        agree > 50 && all_ways > 150,
+        "{agree} agree, {all_ways} in any order"
+    );
 }

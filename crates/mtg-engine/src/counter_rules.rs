@@ -106,10 +106,10 @@ pub const HONE: &str = "hone";
 /// permanent, its controller, the effect, a description).
 pub type CounterReplacement = (ReplKey, ObjectId, PlayerId, ReplacementDef, String);
 
-fn def(action: ReplacementAction) -> ReplacementDef {
+/// (Whether an event is one of `event` is seen in [`counter_replacements`].)
+fn def(event: ReplacementEvent, action: ReplacementAction) -> ReplacementDef {
     ReplacementDef {
-        // Matching is done here, not from this pattern.
-        event: ReplacementEvent::Destroy(Filter::Source),
+        event,
         action,
         self_replacement: false,
         optional: false,
@@ -155,7 +155,7 @@ pub fn counter_replacements(g: &Game, ev: &ReplEvent) -> Vec<CounterReplacement>
                 ReplKey::Static(*obj, SHIELD_DESTROY_UID),
                 *obj,
                 g.obj(*obj).controller,
-                def(remove_shield()),
+                def(ReplacementEvent::Destroy(Filter::Source), remove_shield()),
                 "Shield counter: remove it instead of being destroyed".into(),
             ));
         }
@@ -168,7 +168,15 @@ pub fn counter_replacements(g: &Game, ev: &ReplEvent) -> Vec<CounterReplacement>
                 ReplKey::Static(*o, SHIELD_DAMAGE_UID),
                 *o,
                 g.obj(*o).controller,
-                def(prevent_and_remove_shield()),
+                def(
+                    ReplacementEvent::Damage {
+                        source: Filter::Any,
+                        to_players: None,
+                        to_objects: Some(Filter::Source),
+                        combat_only: false,
+                    },
+                    prevent_and_remove_shield(),
+                ),
                 "Shield counter: prevent the damage and remove it".into(),
             ));
         }
@@ -181,9 +189,14 @@ pub fn counter_replacements(g: &Game, ev: &ReplEvent) -> Vec<CounterReplacement>
                 ReplKey::Static(m.obj, FINALITY_UID),
                 m.obj,
                 g.obj(m.obj).controller,
-                def(ReplacementAction::MoveInstead(Destination::zone(
-                    ZoneKind::Exile,
-                ))),
+                def(
+                    ReplacementEvent::ZoneChange {
+                        filter: Filter::Source,
+                        from: Some(ZoneKind::Battlefield),
+                        to: Some(ZoneKind::Graveyard),
+                    },
+                    ReplacementAction::MoveInstead(Destination::zone(ZoneKind::Exile)),
+                ),
                 "Finality counter: exile it instead".into(),
             ));
         }

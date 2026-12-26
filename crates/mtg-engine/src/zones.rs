@@ -128,6 +128,10 @@ pub struct ZoneState {
     /// CR 615.8: "the next instance of damage").
     #[serde(skip)]
     pub damage_batch_uses: Option<Vec<u32>>,
+    /// While damage dealt at the same time as other damage is being replaced: which effect
+    /// was chosen for all of it.
+    #[serde(skip)]
+    pub damage_together: Option<crate::damage_together::Round>,
     /// While zone changes, destructions or damage events that happen at the same time are
     /// being replaced: what the effects applied to them have happen instead of one
     /// ("sacrifice that many permanents instead", Dralnu, Lich Lord; "remove all damage from
@@ -435,6 +439,12 @@ pub fn record_cost_moved(
         let now = g.current(*o);
         (now != *o && g.is_live(now) && public(g.obj(now).zone)).then_some(Entity::Object(now))
     };
+    // Each of its cards if it was a melded or merged permanent (CR 713.8c, 731.3c).
+    let cards_in = |o: &ObjectId, public: &dyn Fn(Zone) -> bool| -> Vec<Entity> {
+        let now = now_in(o, public).and_then(|e| e.object());
+        let cards = now.map(|now| crate::merge::found_objects(g, now));
+        cards.into_iter().flatten().map(Entity::Object).collect()
+    };
     // (A card milled as a cost that a replacement effect revealed and put into a hidden
     // zone is recorded as it last existed: `Game::mill_seen`, the only library cards a cost
     // moves to a hidden zone.)
@@ -446,7 +456,10 @@ pub fn record_cost_moved(
     let moved: Vec<Entity> = paid
         .objects
         .iter()
-        .filter_map(|o| now_in(o, &|z| z.is_public()).or_else(|| unfindable(o)))
+        .flat_map(|o| match unfindable(o) {
+            Some(gone) => vec![gone],
+            None => cards_in(o, &|z| z.is_public()),
+        })
         .collect();
     if !moved.is_empty() {
         vars.insert(COST_MOVED, moved);
@@ -454,7 +467,7 @@ pub fn record_cost_moved(
     let moved_self: Vec<Entity> = paid
         .moved_self
         .iter()
-        .filter_map(|o| now_in(o, &|z| z.is_public()))
+        .flat_map(|o| cards_in(o, &|z| z.is_public()))
         .collect();
     if !moved_self.is_empty() {
         vars.insert(COST_MOVED_SELF, moved_self);
@@ -498,7 +511,7 @@ pub fn record_cost_moved(
     let mut exiled: Vec<Entity> = paid
         .exiled
         .iter()
-        .filter_map(|o| now_in(o, &|z| z == Zone::Exile))
+        .flat_map(|o| cards_in(o, &|z| z == Zone::Exile))
         .collect();
     // Cards an action in the cost exiled ("Exile the top card of your library", Storm
     // Elemental): recorded as they are in exile.

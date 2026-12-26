@@ -68,6 +68,7 @@ pub mod counters_together;
 pub mod counts_as_named;
 pub mod create_rules;
 pub mod custom;
+pub mod damage_together;
 pub mod decision;
 pub mod deck;
 pub mod default_x;

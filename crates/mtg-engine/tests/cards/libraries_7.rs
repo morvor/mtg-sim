@@ -1219,7 +1219,7 @@ fn kuroki_casts_a_spell_from_the_hand_of_an_opponent_who_draws_four() {
     assert_eq!(t.hand_size(P1), 2 + 4 - 1);
     assert_eq!(t.stack_len(), 1, "cast as the ability resolves");
     let offered: Vec<Entity> = t
-        .asked()
+        .offered()
         .into_iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { candidates, .. } if p == P0 => Some(candidates),
@@ -1497,7 +1497,7 @@ fn brazen_bluff_exiles_the_spell_or_lets_you_cast_one() {
     t.answer_targets(P0, &[P2.into()]);
     t.resolve();
     assert_eq!(t.stack_len(), 2);
-    let offered = t.asked().into_iter().any(|(p, d)| {
+    let offered = t.offered().into_iter().any(|(p, d)| {
         p == P0
             && matches!(d, Decision::ChooseEntities { ref candidates, .. }
                 if candidates.contains(&bears.into()))

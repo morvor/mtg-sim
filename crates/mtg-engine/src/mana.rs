@@ -614,6 +614,9 @@ pub struct SpendContext {
     /// spent on: spending restrictions (CR 106.6) are ignored. An actual payment never
     /// sets it, so restricted mana isn't planned for a purpose it can't pay.
     pub check_only: bool,
+    /// Only whether the payment can be made is asked, as it will be made: the first plan found
+    /// does, and no cheaper one is looked for (`mana_abilities::payable_by`).
+    pub any_payment: bool,
     /// The ability being activated is a class level bar's: activating it is gaining a
     /// Class level (CR 717.2c).
     pub class_level: bool,
@@ -660,6 +663,10 @@ pub struct SpendContext {
     /// its activation has begun (CR 602.2, 605.3a; see `KeywordRules::
     /// activation_allowed_during`).
     pub beginning: Option<(ObjectId, u64)>,
+    /// When checking whether a card could be cast: that card, where it is now. It's on the
+    /// stack by the time mana abilities are activated (CR 601.2a, 601.2g), so those that count
+    /// or take the cards in that zone do without it.
+    pub casting: Option<ObjectId>,
     /// What the other parts of the cost being paid take, which are paid after the mana
     /// abilities are activated (CR 601.2g–h): the automatic payment keeps enough of them
     /// out of what its mana abilities sacrifice, exile, discard or tap (see
@@ -678,6 +685,10 @@ pub struct SpendContext {
     /// What delve may pay with cards the payment's own mana abilities put into the
     /// graveyard first ([`FedToDelve`]).
     pub fed: FedToDelve,
+    /// The keywords that pay part of the total cost of the spell being cast (convoke,
+    /// improvise, delve): it must still have them once the mana abilities are activated
+    /// (CR 601.2g–h, 611.3b).
+    pub relied_on: Vec<crate::keywords::KeywordKind>,
 }
 
 /// Permanents that may help pay a cost twice over: the mana ability that sacrifices each

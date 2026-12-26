@@ -31,7 +31,9 @@ use crate::events::MoveCause;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, SpendContext};
-use crate::mana_abilities::{activate_plan, looking_ahead, not_needed, plan_payment_by, Plan};
+use crate::mana_abilities::{
+    activate_plan, looking_ahead, not_needed, payable_by, plan_payment_by, Plan,
+};
 use crate::object::{CastMethod, Characteristics, Zone};
 use crate::payment_rules;
 use crate::replacement::{EtbInfo, MoveEv};
@@ -276,6 +278,19 @@ fn plans_ahead(g: &Game, p: PlayerId, chars: &Characteristics, method: &CastMeth
         || g.special.casting_if_able == Some(p))
 }
 
+/// Whether delve could exile the card of a permanent sacrificed for its own mana for a spell with
+/// the characteristics `chars`, a payment that isn't planned ([`plans_ahead`]).
+pub(crate) fn leaves_out_fed_cards(
+    g: &Game,
+    p: PlayerId,
+    chars: &Characteristics,
+    method: &CastMethod,
+) -> bool {
+    chars.has_keyword(KeywordKind::Delve)
+        && !plans_ahead(g, p, chars, method)
+        && !cost_order::sacrificed_for_own_mana(g, p).is_empty()
+}
+
 /// A payment planned before the cards to exile are chosen.
 struct Ahead {
     /// The mana abilities it activates, in order, what's paid with their mana (the cost without
@@ -300,7 +315,7 @@ impl Ahead {
         if then.dirty {
             then.recompute();
         }
-        plan_payment_by(&then, p, &self.need, &self.spend, Some(spell)).is_none()
+        !payable_by(&then, p, &self.need, &self.spend, Some(spell))
     }
 }
 
@@ -324,7 +339,7 @@ fn plan_with_fed_cards(
 ) -> Option<Ahead> {
     let m = cost.mana.as_ref()?;
     let left = generic(m).checked_sub(there).filter(|n| *n > 0)?;
-    let permanents = fed_by_mana_abilities(g, p, chars, method);
+    let mut permanents = fed_by_mana_abilities(g, p, chars, method);
     if permanents.is_empty() {
         return None;
     }
@@ -334,19 +349,28 @@ fn plan_with_fed_cards(
         spend.cost_needs.push(exiled_for_delve(g, p, spell, there));
     }
     let need = crate::as_though::payment_cost(g, p, &less(m, there));
-    if plan_payment_by(g, p, &need, &spend, Some(spell)).is_some() {
+    if payable_by(g, p, &need, &spend, Some(spell)) {
         return None;
     }
-    spend.fed = FedToDelve {
-        permanents,
-        generic: left as usize,
-        ..Default::default()
+    let plan = loop {
+        spend.fed = FedToDelve {
+            permanents: permanents.clone(),
+            generic: left as usize,
+            ..Default::default()
+        };
+        let plan = plan_payment_by(g, p, &need, &spend, Some(spell))?;
+        // Not with the card of a permanent whose mana ability costs mana, but there may be a
+        // payment with others' cards.
+        let left_out = plan.iter().filter(|(s, _)| s.delved && s.mana.is_some());
+        let left_out: Vec<ObjectId> = left_out.map(|(s, _)| s.obj).collect();
+        if left_out.is_empty() {
+            break plan;
+        }
+        permanents.retain(|o| !left_out.contains(o));
     };
-    let plan = plan_payment_by(g, p, &need, &spend, Some(spell))?;
     let last = plan.iter().rposition(|(s, _)| s.delved)?;
     let cards = plan.iter().filter(|(s, _)| s.delved).count() as u32;
-    let left_out = plan.iter().any(|(s, _)| s.delved && s.mana.is_some());
-    (!left_out).then_some(Ahead {
+    Some(Ahead {
         plan,
         need,
         spend,

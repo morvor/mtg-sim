@@ -46,6 +46,10 @@ impl Agent for Payer {
         }
         self.inner.decide(g, p, d)
     }
+
+    fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+        self.inner.only_choice(g, p, d);
+    }
 }
 
 const LANDS: [&str; 6] = ["Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"];

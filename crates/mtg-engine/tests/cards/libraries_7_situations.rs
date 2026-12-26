@@ -663,7 +663,7 @@ fn unification_chapter_two_is_optional_and_takes_spacecraft_only() {
         assert_eq!(t.on_battlefield(frigate), yes);
         assert_eq!(t.zone(ring), Zone::Hand(P0));
         assert_eq!(t.zone(theirs), Zone::Graveyard(P1));
-        for (_, d) in t.asked() {
+        for (_, d) in t.offered() {
             if let Decision::ChooseEntities { candidates, .. } = d {
                 assert!(!candidates.contains(&ring.into()));
                 assert!(!candidates.contains(&theirs.into()));

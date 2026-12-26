@@ -1,6 +1,6 @@
 //! CR 702.140: mutate, and merged permanents (CR 731).
 
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Action, Answer};
 use mtg_engine::events::MoveCause;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
@@ -118,6 +118,46 @@ fn a_mutating_spell_targets_a_non_human_creature_with_the_same_owner() {
         .target(bears)
         .try_go()
         .is_ok());
+}
+
+#[test]
+fn mutate_is_offered_only_with_a_creature_to_merge_with() {
+    cr!("702.140a", "601.2c");
+    // Gemrazer in P0's hand with mana for either cost. Its mutate cost is offered only while
+    // there's a non-Human creature P0 owns, whoever controls it.
+    for (owner, creature, offered) in [
+        (P0, None, false),
+        (P0, Some("Elite Vanguard"), false),
+        (P1, Some("Grizzly Bears"), false),
+        (P0, Some("Grizzly Bears"), true),
+    ] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        if let Some(c) = creature {
+            t.battlefield(owner, c);
+        }
+        let gem = t.hand(P0, "Gemrazer");
+        add_mana(&mut t, P0, ManaType::G, 4);
+        let actions = t.g.legal_actions(P0);
+        let has = |method| actions.contains(&Action::Cast { card: gem, method });
+        assert!(has(CastMethod::Normal), "{creature:?}");
+        assert_eq!(has(MUTATE), offered, "{owner:?} {creature:?}");
+    }
+    // P1 controls the Bears P0 owns: still a legal target for P0's Gemrazer.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.g.objects[bears.0 as usize].base_controller = P1;
+    t.g.dirty = true;
+    t.g.recompute();
+    assert_eq!(t.obj(bears).controller, P1);
+    let card = t.hand(P0, "Gemrazer");
+    add_mana(&mut t, P0, ManaType::G, 4);
+    let mutate = Action::Cast {
+        card,
+        method: MUTATE,
+    };
+    assert!(t.g.legal_actions(P0).contains(&mutate));
 }
 
 #[test]

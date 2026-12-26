@@ -663,3 +663,128 @@ fn the_default_x_counts_a_creature_tapped_for_mana_to_be_returned() {
     assert_eq!(t.zone(observer), Zone::Hand(P0));
     assert_eq!(t.zone(golem), Zone::Graveyard(P0));
 }
+
+/// The greatest X offered counts mana for any spell, and a permanent both for its mana and for
+/// convoke or improvise (`castability-is-optimistic`); the default is the greatest that's paid for.
+#[test]
+fn the_default_x_is_the_greatest_that_can_be_paid_for() {
+    cr!("106.6", "107.3a", "118.3", "601.2b", "601.2g", "601.2h", "702.51a", "702.126a");
+    interp!("default-numbers");
+    interp!("castability-is-optimistic");
+    ruling!(
+        "Chord of Calling",
+        "If a creature you control has a mana ability with {T} in the cost, activating that ability while casting a spell with convoke will result in the creature being tapped before you pay the spell's costs. You won't be able to tap it again for convoke."
+    );
+    ruling!(
+        "Whir of Invention",
+        "If an artifact you control has a mana ability with {T} in the cost, activating that ability while casting a spell with improvise will result in the artifact being tapped when you pay the spell's costs. You won't be able to tap it again for improvise."
+    );
+    type Case<'a> = (&'a str, &'a [(&'a str, usize)], i64, i32);
+    let cases: [Case; 7] = [
+        // {X}{R}; "Spend this mana only to cast a creature spell."
+        ("Blaze", &[("Mountain", 2), ("Ancient Ziggurat", 1)], 2, 1),
+        // {X}{R}; "{T}: Add {C}{C}. Spend this mana only to cast colorless Eldrazi spells ..."
+        ("Fireball", &[("Mountain", 2), ("Eldrazi Temple", 1)], 3, 2),
+        // {X}{G}{G}{G}, convoke.
+        (
+            "Chord of Calling",
+            &[("Forest", 3), ("Llanowar Elves", 3)],
+            6,
+            3,
+        ),
+        // {X}{U}{U}{U}, improvise.
+        (
+            "Whir of Invention",
+            &[("Island", 3), ("Mox Sapphire", 2)],
+            4,
+            2,
+        ),
+        // "Nonartifact spells you cast have improvise."
+        (
+            "Blaze",
+            &[("Mountain", 2), ("Mox Ruby", 1), ("Inspiring Statuary", 1)],
+            4,
+            3,
+        ),
+        // Many permanents to tap, and many values.
+        (
+            "Chord of Calling",
+            &[("Forest", 3), ("Llanowar Elves", 3), ("Grizzly Bears", 4)],
+            10,
+            7,
+        ),
+        (
+            "Blaze",
+            &[("Mountain", 18), ("Ancient Ziggurat", 3)],
+            20,
+            17,
+        ),
+    ];
+    for (name, there, offered, x) in cases {
+        supported(name);
+        let mut t = TestGame::new(2);
+        t.set_step(P0, turn::Step::PrecombatMain);
+        for (n, count) in there {
+            for _ in 0..*count {
+                t.battlefield(P0, n);
+            }
+        }
+        let card = t.hand(P0, name);
+        let spell = t.cast(P0, card).go();
+        let seen = (offered_x_max(&t, P0), x_of(&t, spell));
+        assert_eq!(seen, (Some(offered), Some(x)), "{name}");
+    }
+}
+
+/// Where many permanents could be tapped to convoke or to improvise, or for each other's mana
+/// abilities, the default X is found without trying everything: a value with which the spell is
+/// paid for, if not always the greatest. (Judging every value took half a minute here, optimized.)
+#[test]
+fn the_default_x_is_found_fast_where_many_permanents_could_be_tapped() {
+    cr!("107.3a", "601.2b", "601.2g", "601.2h", "702.51a", "702.126a");
+    interp!("default-numbers");
+    let start = std::time::Instant::now();
+    for (name, there, least) in [
+        // "Tap two untapped Elves you control: Add one mana of any color.", "Tap three untapped
+        // Elves you control: Add {G}{G}{G}." and "Sacrifice a creature: Add one mana of any color."
+        (
+            "Chord of Calling",
+            &[
+                ("Forest", 4),
+                ("Birchlore Rangers", 5),
+                ("Heritage Druid", 2),
+                ("Llanowar Elves", 4),
+                ("Phyrexian Altar", 2),
+            ][..],
+            17,
+        ),
+        // "{T}, Tap an untapped creature you control: Add one mana of any color." and "Sacrifice
+        // an artifact: Add {C}{C}."
+        (
+            "Whir of Invention",
+            &[
+                ("Island", 5),
+                ("Mox Sapphire", 2),
+                ("Krark-Clan Ironworks", 2),
+                ("Springleaf Drum", 3),
+                ("Ornithopter", 6),
+                ("Bonesplitter", 4),
+            ],
+            30,
+        ),
+    ] {
+        supported(name);
+        let mut t = TestGame::new(2);
+        t.set_step(P0, turn::Step::PrecombatMain);
+        for (n, count) in there {
+            for _ in 0..*count {
+                t.battlefield(P0, n);
+            }
+        }
+        let card = t.hand(P0, name);
+        let spell = t.cast(P0, card).go();
+        let x = x_of(&t, spell);
+        assert!(x.is_some_and(|x| x >= least), "{name}: {x:?}");
+    }
+    assert!(start.elapsed() < std::time::Duration::from_secs(60));
+}

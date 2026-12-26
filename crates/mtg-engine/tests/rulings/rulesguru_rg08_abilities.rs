@@ -166,7 +166,7 @@ fn lands_sacrificed_to_a_free_spell_arent_tapped_for_mana_first() {
     // No chance to activate mana abilities came up during the cast: whether to cast it, what
     // to sacrifice and in which order that's put into the graveyard is all that was asked.
     assert!(matches!(
-        &t.asked()[from..],
+        &t.offered_since(from)[..],
         [
             (P0, Decision::YesNo { .. }),
             (P0, Decision::ChooseEntities { min: 5, .. }),

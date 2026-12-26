@@ -307,7 +307,8 @@ fn infernal_tutor_reveals_the_only_card_in_hand() {
     t.resolve();
     // It has to reveal the one card in hand, and finds only a card with the same name. It
     // isn't asked anything else.
-    let asked: Vec<(Vec<Entity>, u32)> = t.asked()[from..]
+    let asked: Vec<(Vec<Entity>, u32)> = t
+        .offered_since(from)
         .iter()
         .map(|(_, d)| match d {
             Decision::ChooseEntities {

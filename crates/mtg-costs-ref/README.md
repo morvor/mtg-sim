@@ -122,9 +122,9 @@ mana ability activated at most once per mana in the total cost.
   Superion), "spend only [colors] mana on X" (Consume Spirit, Crimson Hellkite).
 - **Activation** (602, 606): only the controller (602.2), `{T}`/`{Q}` of a summoning-sick
   creature (602.5a, 302.6), "activate only once each turn" counted on the object across a
-  change of control (602.5b) and per origin for acquired abilities (602.5c), sorcery timing
-  (602.5d), loyalty abilities once per turn at sorcery speed with a per-permanent allowance
-  for effects like Oath of Teferi (606.3), loyalty costs combined (606.5) and checked (606.6),
+  change of control (602.5b) and per acquisition for acquired abilities (602.5c, reading 23),
+  sorcery timing (602.5d), loyalty abilities once per turn at sorcery speed with a
+  per-permanent allowance for effects like Oath of Teferi (606.3), loyalty costs combined (606.5) and checked (606.6),
   mana abilities refused (they are activated while paying).
 - **Overflow**: every amount is a `u64` with checked arithmetic; a component of the total
   cost, or the total, that doesn't fit is `CostError::Overflow` (it couldn't be paid anyway),
@@ -134,7 +134,7 @@ mana ability activated at most once per mana in the total cost.
 
 ## Tests
 
-`tests/costs/` (one test binary, 130 tests):
+`tests/costs/` (one test binary, 133 tests):
 
 - CR examples (`cr_example!`): 601.2h (Altar's Reap and Thunderscape Familiar), 107.4e
   ({G/W}{G/W}), 107.4f ({W/P}{W/P}), 202.2a, 202.3 ({3}{U}{U}), 202.3b (Huntmaster of the
@@ -154,8 +154,9 @@ mana ability activated at most once per mana in the total cost.
   Ancestral Vision, Void Winnower, Eldrazi Temple, Myr Superion, Consume Spirit, Icehide Troll,
   Training Grounds, Heartstone, Suppression Field, Crimson Hellkite, Pteramander, Ghostfire
   Blade, Carth the Lion, Eidolon of Obstruction, Oath of Teferi, The Chain Veil, Treasonous
-  Ogre, Siege Wurm, Selesnya Evangel, Llanowar Behemoth, Spellwild Ouphe, Jubilant Skybonder,
-  Ashling, Rimebound, Underworld Breach and Teval with Tormenting Voice (the card discarded,
+  Ogre, Volrath the Shapestealer, Likeness Looter and Lazav the Multifarious (a once-each-turn
+  ability copied again), Siege Wurm, Selesnya Evangel, Llanowar Behemoth, Spellwild Ouphe,
+  Jubilant Skybonder, Ashling, Rimebound, Underworld Breach and Teval with Tormenting Voice (the card discarded,
   Fiery Temper or Darksteel Colossus among them, does or doesn't reach the graveyard),
   Riverwheel Sweep with Stormcatch Mentor (each hybrid symbol's half is
   announced before a reduction of {1} or {2} applies: 601.2b, 601.2f, 118.7).
@@ -330,9 +331,17 @@ the comparison item (nversion-costs-2):
     well as its other `{T}`/`{Q}` abilities; it doesn't stop convoke (Stoke the Flames'
     ruling), mana abilities without `{T}`, or costs that tap it for another permanent's
     ability or a spell ("tap an untapped creature you control").
-23. **"Activate only once each turn"** is counted per object and per ability identity (the
-    ability and the object it came from, 602.5c); the count stays on the object when its
-    controller changes (602.5b).
+23. **"Activate only once each turn"** is counted per object and per ability identity, the
+    opaque `ActivatedAbility::key` the caller supplies: which instance of the ability it is
+    (113.2c), the object it came from (602.5c) and which acquisition of it. An ability acquired
+    again is a new ability with its own allowance, even if it comes from the same object as
+    before (Volrath, the Shapestealer's, Likeness Looter's and Lazav, the Multifarious's
+    rulings), so it needs a new key; 602.5c alone names only the object it came from. While the
+    object keeps the instance, its key and its count stay, also when its controller changes
+    (602.5b). An ability the object has of itself isn't acquired, so it keeps one key
+    throughout, also if a copy effect or a loss of abilities hides it for a while (the rules
+    and rulings don't say so outright). A caller whose keys name only the ability and its origin
+    gets one count for all acquisitions from that origin.
 24. **Loyalty**: mana increases (Eidolon of Obstruction) add mana and leave the loyalty cost
     alone; loyalty increases (Carth) combine with the loyalty cost into one net number of
     counters (606.5), and 606.6 checks the combined number. Loyalty activations are counted

@@ -252,7 +252,7 @@ fn damage_is_divided_among_the_targets_with_the_flagbearer() {
     let [bears, giant] = ["Grizzly Bears", "Hill Giant"].map(|n| of(&t, P1, n));
     t.answer_targets(P0, &[bears, giant]);
     t.cast(P0, c).go();
-    let among = t.asked().into_iter().find_map(|(_, d)| match d {
+    let among = t.offered().into_iter().find_map(|(_, d)| match d {
         Decision::Divide { recipients, .. } => Some(recipients),
         _ => None,
     });

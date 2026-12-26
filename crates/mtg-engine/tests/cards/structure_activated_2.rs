@@ -42,7 +42,7 @@ pub fn act(
 
 /// The candidates offered by each target choice asked of `p` so far, in order.
 pub fn target_choices(t: &TestGame, p: PlayerId) -> Vec<Vec<Entity>> {
-    t.asked()
+    t.offered()
         .into_iter()
         .filter_map(|(q, d)| match d {
             Decision::ChooseTargets { candidates, .. } if q == p => Some(candidates),

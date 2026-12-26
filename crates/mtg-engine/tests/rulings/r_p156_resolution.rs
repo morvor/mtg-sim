@@ -406,8 +406,11 @@ fn gadwicks_first_duel_copies_keep_division_targets_and_paid_costs() {
     t.settle();
     assert_eq!(t.stack_len(), 2, "the delayed trigger");
     t.resolve_all();
-    let divides = asked_count(&t, from, |d| matches!(d, Decision::Divide { .. }));
-    assert_eq!(divides, 1, "the copy's division was asked again");
+    let offered = t.offered_since(from);
+    let divides = offered
+        .iter()
+        .filter(|(_, d)| matches!(d, Decision::Divide { .. }));
+    assert_eq!(divides.count(), 1, "the copy's was made again");
     assert_eq!(t.obj_now(a).damage, 2);
     assert_eq!(t.obj_now(b).damage, 2);
     // Shock: the copy's target changed to another creature.

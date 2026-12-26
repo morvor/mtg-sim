@@ -50,6 +50,34 @@ fn creatures_of_any_color_convoke_a_monocolored_hybrid_symbol_as_two_generic() {
     assert!(!procession(&[("Grizzly Bears", 1)], 2).0);
 }
 
+/// Cryptolith Rite ("Creatures you control have '{T}: Add one mana of any color.'"): Savannah
+/// Lions and a Plains pay for two of the symbols, whether the Lions convokes or makes mana, and
+/// two Grizzly Bears that came under P0's control this turn, which can only convoke, for the
+/// third as {2}.
+#[test]
+fn a_creature_that_makes_mana_pays_for_one_of_the_symbols() {
+    cr!("107.4e", "118.3", "601.2g", "601.2h", "702.51a");
+    ruling!(
+        "Wand of the Worldsoul",
+        "You won't be able to tap it again for convoke."
+    );
+    supported("Cryptolith Rite");
+    for (bears, paid) in [(1, false), (2, true)] {
+        let mut t = TestGame::new(2);
+        let wand = t.battlefield(P0, "Wand of the Worldsoul");
+        t.battlefield(P0, "Cryptolith Rite");
+        let mut used = vec![t.battlefield(P0, "Savannah Lions")];
+        used.extend(t.lands(P0, "Plains", 1));
+        used.extend((0..bears).map(|_| t.battlefield_sick(P0, "Grizzly Bears")));
+        t.g.objects[wand.0 as usize].tapped = false;
+        t.activate(P0, wand, 1, &[]).unwrap();
+        t.resolve_all();
+        let spell = t.hand(P0, "Spectral Procession");
+        assert_eq!(t.cast(P0, spell).try_go().is_ok(), paid, "{bears} Bears");
+        assert!(used.iter().all(|o| t.obj_now(*o).tapped == paid), "{bears}");
+    }
+}
+
 #[test]
 fn artifacts_and_graveyards_pay_for_them_too() {
     cr!("702.126a", "702.66a", "107.4e");

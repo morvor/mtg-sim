@@ -224,7 +224,8 @@ fn dauntless_bodyguard_choice_uses_no_stack_and_excludes_simultaneous_arrivals()
         &mut t,
         &[(P0, "Dauntless Bodyguard"), (P0, "Hill Giant")],
     );
-    let cands: Vec<Vec<Entity>> = t.asked()[from..]
+    let cands: Vec<Vec<Entity>> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             Decision::ChooseEntities { candidates, .. } => Some(candidates.clone()),

@@ -305,7 +305,8 @@ fn zndrsplts_judgment_choices_in_turn_order_then_actions_at_the_same_time() {
     ];
     let from = t.asked().len();
     t.resolve_all();
-    let order: Vec<PlayerId> = t.asked()[from..]
+    let order: Vec<PlayerId> = t
+        .offered_since(from)
         .iter()
         .filter(|(_, d)| is_choice(d))
         .map(|(p, _)| *p)

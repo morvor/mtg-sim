@@ -51,20 +51,21 @@ pub fn parse_marker(name: &str) -> Option<(CounterKind, u32, bool)> {
     Some((kind.into(), n.parse().ok()?, suspend))
 }
 
+/// The parameters of an ability that is a marker.
+pub fn marker_of(a: &AbilityDef) -> Option<(CounterKind, u32, bool)> {
+    let AbilityKind::Static(s) = &a.kind else {
+        return None;
+    };
+    let StaticEffect::Custom(n) = &s.effect else {
+        return None;
+    };
+    parse_marker(n)
+}
+
 /// The marker abilities the spell has.
 fn markers(g: &Game, spell: ObjectId) -> Vec<(CounterKind, u32, bool)> {
-    g.obj(spell)
-        .chars
-        .abilities
-        .iter()
-        .filter_map(|a| match &a.kind {
-            AbilityKind::Static(s) => match &s.effect {
-                StaticEffect::Custom(n) => parse_marker(n),
-                _ => None,
-            },
-            _ => None,
-        })
-        .collect()
+    let abilities = g.obj(spell).chars.abilities.iter();
+    abilities.filter_map(|a| marker_of(a)).collect()
 }
 
 impl KeywordRules for SuspendAsItResolves {

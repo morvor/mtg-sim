@@ -26,6 +26,8 @@ mod json;
 mod leaving_the_game;
 mod life_floor;
 mod mimeoplasm;
+mod once_or_each;
+mod paying_life;
 mod prevention_loops;
 mod simultaneous;
 mod that_many;

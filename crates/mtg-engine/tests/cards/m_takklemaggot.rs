@@ -147,7 +147,7 @@ fn the_choice_doesnt_target_but_must_be_a_creature_it_could_enchant() {
         t.answer_choose(P1, &wanted);
         kill(&mut t, bears);
         let offered: Vec<(Vec<Entity>, u32)> = t
-            .asked()
+            .offered()
             .into_iter()
             .filter_map(|(p, d)| match d {
                 Decision::ChooseEntities {

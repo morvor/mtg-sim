@@ -57,7 +57,7 @@ pub fn destroy(t: &mut TestGame, id: ObjectId) {
 
 /// The candidates offered by the target choices asked of `p` since decision `from`.
 pub fn target_candidates(t: &TestGame, p: PlayerId, from: usize) -> Vec<Vec<Entity>> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(q, d)| match d {
             Decision::ChooseTargets { candidates, .. } if *q == p => Some(candidates.clone()),

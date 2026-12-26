@@ -126,6 +126,7 @@ impl Game {
             return (recorded, started);
         }
         crate::repeat_process::moving(self, &moves);
+        crate::one_move::own_entries(self, &moves);
         // Apply replacement effects to each move individually.
         let mut finals: Vec<(usize, ReplEvent)> = Vec::new();
         let mut started = vec![false; moves.len()];
@@ -2305,6 +2306,7 @@ impl Game {
         });
         let log = crate::replace_log::batch_end(&log);
         crate::replace_log::batch_performed(&log);
+        crate::costs_export::losing_life(p, n, &evs);
         for e in evs {
             self.execute_repl_event(e);
         }
@@ -2342,7 +2344,11 @@ impl Game {
             return false;
         }
         if n > 0 && !crate::kw::pay_life_instead(self, p, n) {
-            self.perform_lose_life(p, n);
+            // The payment is subtracted from the life total: the player loses that much life
+            // (CR 119.4), which effects that replace losing life apply to. The cost is paid
+            // whatever they do (CR 118.11).
+            crate::replace_log::paying(|| self.lose_life(p, n));
+            crate::costs_export::life_paid(p, n);
             // "Whenever you pay life" (CR 119.4).
             self.emit(Event::Custom {
                 name: crate::life_totals::PAID_LIFE.into(),
@@ -2431,7 +2437,6 @@ impl Game {
         if self.dirty {
             self.recompute();
         }
-        let mut finals = Vec::new();
         // CR 120.8 / 614.7a: 0 damage isn't dealt. All that a source would deal to one
         // recipient at the same time is one event ("4 damage to any target and 2 damage to
         // you", targeting yourself: 6 damage, of which Urza's Armor prevents 1; register
@@ -2482,14 +2487,13 @@ impl Game {
         // "sacrifice that many permanents instead": they're sacrificed at the same time as
         // the damage is dealt, Dralnu's ruling), as in `move_objects`.
         let prev_batch_statics = self.open_batch_statics(events.len() > 1);
-        for (s, t, a) in events {
-            finals.extend(self.replace(ReplEvent::Damage {
-                source: s,
-                target: t,
-                amount: a,
-                combat,
-            }));
-        }
+        let proposed = events.into_iter().map(|(s, t, a)| ReplEvent::Damage {
+            source: s,
+            target: t,
+            amount: a,
+            combat,
+        });
+        let finals = self.replace_damage(proposed.collect());
         self.zones.damage_batch_uses = prev_batch_uses;
         let mut instead =
             std::mem::replace(&mut self.zones.instead_waiting, prev_waiting).unwrap_or_default();

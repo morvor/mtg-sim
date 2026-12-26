@@ -176,7 +176,7 @@ fn a_token_sacrificed_for_mana_isnt_a_card_to_forage_with() {
         assert_eq!(t.on_battlefield(treasure), !payable, "{source}");
         if payable {
             assert_eq!(exiled(&t), ["Forest", "Lotus Petal", "Strike It Rich"]);
-            let candidates = t.asked().iter().find_map(|(_, d)| match d {
+            let candidates = t.offered().iter().find_map(|(_, d)| match d {
                 Decision::ChooseEntities { candidates, .. } => Some(candidates.len()),
                 _ => None,
             });

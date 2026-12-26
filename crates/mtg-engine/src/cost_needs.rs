@@ -300,7 +300,7 @@ pub fn totals_needed<'a>(
         // Three cards, or a Food, which counts for as much (CR 701.61a).
         CostPart::Forage => {
             let mut pool = cards(&|_| 1);
-            let foods = crate::kwa::evidence_forage::foods_for_cost(g, p, ctx);
+            let foods = crate::kwa::evidence_forage::foods(g, p, ctx);
             pool.extend(foods.into_iter().map(|f| (f, 3)));
             of_these(pool, 3)
         }

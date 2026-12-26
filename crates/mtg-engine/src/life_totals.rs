@@ -551,7 +551,10 @@ pub fn life_payments_payable(
     let mut sim = g.clone();
     sim.players[p.idx()].life = sim.player(p).life.saturating_add(gained as i32);
     share_team_life(&mut sim, p);
-    amounts
-        .into_iter()
-        .all(|n| sim.may_pay_life_for_cost(p, n, ctx) && sim.pay_life(p, n))
+    let passive = |_| Box::new(crate::decision::PassiveAgent) as Box<dyn crate::decision::Agent>;
+    sim.set_agents(g.players.iter().map(passive).collect());
+    let mut pay = |n| sim.may_pay_life_for_cost(p, n, ctx) && sim.pay_life(p, n);
+    crate::costs_export::untracked(|| {
+        crate::replace_log::unlogged(|| amounts.into_iter().all(&mut pay))
+    })
 }

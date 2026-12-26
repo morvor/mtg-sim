@@ -2,6 +2,7 @@
 //! ability has them do as "you", and only what concerns them.
 
 use crate::r614_audit_common::{cast_resolve, supported};
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -71,6 +72,142 @@ fn a_player_other_than_the_controller_reads_what_follows_as_you() {
         let asked = asked(&t, by);
         assert!(asked.iter().any(|s| s == horn), "{by}: {asked:?}");
     }
+}
+
+/// "Any player may [cost]. If a player does, [effect].": each reads what follows if they pay,
+/// which is nothing once a player before them has.
+#[test]
+fn a_player_after_the_first_to_pay_reads_that_nothing_follows() {
+    cr!("608.2d", "118.12", "101.4");
+    // Dash Hopes: "When you cast this spell, any player may pay 5 life. If a player does,
+    // counter Dash Hopes."
+    supported("Dash Hopes");
+    let mut t = TestGame::new(3);
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P0, "Island", 1);
+    t.lands(P0, "Swamp", 2);
+    let opt = t.hand(P0, "Opt");
+    let opt = t.cast(P0, opt).go();
+    for (p, pays) in [(P0, false), (P1, true), (P2, false)] {
+        t.answer_yes(p, pays);
+    }
+    let dash = t.hand(P0, "Dash Hopes");
+    t.cast(P0, dash).target(Entity::Object(opt)).go();
+    t.resolve_all();
+    let first = "Pay 5 life? If you do, counter Dash Hopes";
+    assert_eq!([P0, P1].map(|p| asked(&t, p)), [[first], [first]]);
+    assert_eq!(asked(&t, P2), ["Pay 5 life?"]);
+    assert_eq!([P0, P1, P2].map(|p| t.life(p)), [20, 15, 20]);
+    assert_eq!(t.zone(dash), Zone::Graveyard(P0));
+    // Worms of the Earth: "At the beginning of each upkeep, any player may sacrifice two lands
+    // of their choice or have this enchantment deal 5 damage to that player. If a player does
+    // either, destroy this enchantment."
+    supported("Worms of the Earth");
+    let mut t = TestGame::new(3);
+    t.set_step(P2, Step::End);
+    let worms = t.battlefield(P0, "Worms of the Earth");
+    for p in [P1, P2] {
+        t.lands(p, "Forest", 2);
+    }
+    t.answer_yes(P1, false);
+    t.answer_yes(P1, true);
+    t.advance_to(P0, Step::Upkeep);
+    t.resolve_all();
+    let destroy = "If you do, destroy Worms of the Earth";
+    let damage = "Have Worms of the Earth deal 5 damage to you?";
+    let either = [
+        format!(
+            "Sacrifice two lands? {destroy}. If you don't, you may have Worms of the Earth deal \
+             5 damage to you. {destroy}"
+        ),
+        format!("{damage} {destroy}"),
+    ];
+    assert_eq!(asked(&t, P0), either[1..]);
+    assert_eq!(asked(&t, P1), either);
+    let last = "Sacrifice two lands? If you don't, you may have Worms of the Earth deal 5 \
+                damage to you";
+    assert_eq!(asked(&t, P2), [last, damage]);
+    assert_eq!([P0, P1, P2].map(|p| t.life(p)), [20, 15, 20]);
+    assert_eq!(t.zone(worms), Zone::Graveyard(P0));
+}
+
+/// "Any player may have ~ deal N damage to them. If no one does, [effect].": each is told what
+/// happens then.
+#[test]
+fn a_player_who_may_take_damage_reads_what_happens_if_no_one_does() {
+    cr!("608.2d", "101.4");
+    // Browbeat: "Any player may have Browbeat deal 5 damage to them. If no one does, target
+    // player draws three cards."
+    supported("Browbeat");
+    let mut t = TestGame::new(3);
+    t.lands(P0, "Mountain", 3);
+    let browbeat = t.hand(P0, "Browbeat");
+    for (p, takes) in [(P0, false), (P1, true), (P2, false)] {
+        t.answer_yes(p, takes);
+    }
+    t.cast(P0, browbeat).target(P1).go();
+    t.resolve_all();
+    let offer = "You may have Browbeat deal 5 damage to you.";
+    for (p, draws) in [(P0, "P1 draws"), (P1, "draw"), (P2, "P1 draws")] {
+        let all = format!("{offer} If no one does, {draws} three cards.");
+        assert_eq!(asked(&t, p), [all]);
+    }
+    assert_eq!([P0, P1, P2].map(|p| t.life(p)), [20, 15, 20]);
+    // Vexing Devil: "When this creature enters, any opponent may have it deal 4 damage to
+    // them. If a player does, sacrifice this creature."
+    ruling!(
+        "Vexing Devil",
+        "chooses whether to be dealt 4 damage, then each other opponent in turn order does the same"
+    );
+    supported("Vexing Devil");
+    let mut t = TestGame::new(3);
+    t.lands(P0, "Mountain", 1);
+    let devil = t.hand(P0, "Vexing Devil");
+    for (p, takes) in [(P1, false), (P2, true)] {
+        t.answer_yes(p, takes);
+    }
+    t.cast(P0, devil).go();
+    t.resolve_all();
+    let offer = "You may have Vexing Devil deal 4 damage to you.";
+    let offer = format!("{offer} If a player does, P0 sacrifices Vexing Devil.");
+    assert_eq!([P1, P2].map(|p| asked(&t, p)), [[&*offer], [&*offer]]);
+    assert_eq!([P0, P1, P2].map(|p| t.life(p)), [20, 20, 16]);
+    assert_eq!(t.zone(devil), Zone::Graveyard(P0));
+}
+
+/// "Any opponent may sacrifice a creature of their choice": the one who chooses it is the one
+/// who sacrifices it, not the ability's controller.
+#[test]
+fn a_player_reads_that_they_sacrifice_what_they_chose_themselves() {
+    cr!("608.2d", "701.21a");
+    // Clackbridge Troll: "At the beginning of combat on your turn, any opponent may sacrifice a
+    // creature of their choice. If a player does, tap this creature, you gain 3 life, and you
+    // draw a card."
+    ruling!(
+        "Clackbridge Troll",
+        "chooses whether they want to sacrifice a creature at all and which creature to sacrifice"
+    );
+    supported("Clackbridge Troll");
+    let mut t = TestGame::new(3);
+    let troll = t.battlefield(P0, "Clackbridge Troll");
+    let bears = [P1, P2].map(|p| t.battlefield(p, "Grizzly Bears"));
+    t.answer(
+        P2,
+        DecisionKind::Entities,
+        Answer::Entities(vec![Entity::Object(bears[1])]),
+    );
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.resolve_all();
+    let of = |(p, d)| match d {
+        Decision::ChooseEntities { prompt, .. } => Some((p, prompt.to_string())),
+        _ => None,
+    };
+    let choices: Vec<_> = t.asked().into_iter().filter_map(of).collect();
+    let own = "Choose up to one creature you control on the battlefield. Sacrifice it";
+    assert_eq!(choices, [P1, P2].map(|p| (p, own.to_string())));
+    let zones = [Zone::Battlefield, Zone::Graveyard(P2)];
+    assert_eq!(bears.map(|b| t.zone(b)), zones);
+    assert!(t.obj(troll).tapped);
 }
 
 #[test]

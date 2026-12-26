@@ -349,10 +349,13 @@ group whose comparison panics ("comparisons that panicked") and exits 1 after it
 1. `scripts/replace_compare.sh` with `REPLACE_COMPARE_TESTS_LOG` naming that log (the
    script then compares it instead of running `cargo test -p mtg-engine` itself; run by
    hand without it, the script is unchanged): the replacement scenarios, the tests' log,
+   damage dealt at the same time on 20,000 random boards (others every day; also dealt in
+   other orders, which has to come to the same: engine-fixes-dec24-2),
    300 random-deck, 300 corpus-biased random-deck (spells drawn from the cards with a
    replacement or prevention effect, nversion-replacement-3) and 300 corpus-deck games,
    each compared with `crates/mtg-replace-ref`;
-   exits 1 when a source has a disagreement no registered reading explains, and the job
+   exits 1 when a source has a disagreement no registered reading explains, or damage dealt
+   in another order comes to something else, and the job
    uploads each source's output as `replace-compare` (with each game source's `mtg-sim`
    report, `NAME-games.txt`). Each source plays all its games (the payment solver's
    search that hung the corpus-biased games of seed 7 on a color-restricted X was fixed by

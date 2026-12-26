@@ -203,12 +203,14 @@ fn flips_in_loop(e: &Effect) -> bool {
     }
 }
 
+/// Those whose flips were won, and lost, collected over the flips.
+const WON: Var = vars::USER + 8542;
+const LOST: Var = vars::USER + 8543;
+
 /// After one flip for each object or player: "For each flip you win, draw a card. For each
-/// flip you lose, ~ deals 3 damage to that player." — what happens after each flip.
+/// flip you lose, ~ deals 3 damage to that player." Each is an instruction of its own, for all
+/// the flips won (lost), once all are made (CR 608.2c): the flips only note who they were for.
 fn f_for_each_flip_in_loop(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
-    if !flips_in_loop(prev) {
-        return false;
-    }
     let (win, rest) = if let Some(r) = l.strip_prefix("for each flip you win, ") {
         (true, r)
     } else if let Some(r) = l.strip_prefix("for each flip you lose, ") {
@@ -216,6 +218,26 @@ fn f_for_each_flip_in_loop(l: &str, prev: &mut Effect, b: &mut Builder) -> bool 
     } else {
         return false;
     };
+    let var = if win { WON } else { LOST };
+    // The flips, by themselves or with what the other sentence made of them.
+    let flips_for = |e: &Effect| match e {
+        Effect::ForEachPlayer { effect, .. } if matches!(**effect, Effect::FlipCoins(_)) => {
+            Some(true)
+        }
+        Effect::ForEach { effect, .. } if matches!(**effect, Effect::FlipCoins(_)) => Some(false),
+        _ => None,
+    };
+    let steps = match &*prev {
+        Effect::Seq(v) => v.as_slice(),
+        e => std::slice::from_ref(e),
+    };
+    let Some(players) = steps.iter().find_map(flips_for) else {
+        return false;
+    };
+    let noted = |x: &Effect| matches!(x, Effect::Store { var: v, .. } if *v == WON || *v == LOST);
+    if !flips_in_loop(prev) && !steps.iter().any(noted) {
+        return false;
+    }
     let Some(e) = parse_clause(rest, b) else {
         return false;
     };
@@ -226,8 +248,39 @@ fn f_for_each_flip_in_loop(l: &str, prev: &mut Effect, b: &mut Builder) -> bool 
     if !matches!(branch, Effect::Noop) {
         return false;
     }
-    *branch = e;
+    let this = if players {
+        Sel::Players(PlayerRef::Iterated)
+    } else {
+        Sel::Var(FLIPPED_FOR)
+    };
+    *branch = Effect::Store {
+        var,
+        sel: Sel::Union(vec![Sel::Var(var), this]),
+    };
     f.call = true;
+    let effect = Box::new(e);
+    let all = if players {
+        let who = PlayerRef::Var(var);
+        Effect::ForEachPlayer { who, effect }
+    } else {
+        Effect::ForEach {
+            sel: Sel::Var(var),
+            var: FLIPPED_FOR,
+            effect,
+        }
+    };
+    let none = Effect::Store {
+        var,
+        sel: Sel::Union(vec![]),
+    };
+    *prev = Effect::Seq(match std::mem::take(prev) {
+        Effect::Seq(mut v) => {
+            v.insert(0, none);
+            v.push(all);
+            v
+        }
+        flips => vec![none, flips, all],
+    });
     true
 }
 

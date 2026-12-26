@@ -1041,6 +1041,26 @@ fn author_of_shadows_lets_you_cast_the_chosen_card() {
 }
 
 #[test]
+fn author_of_shadows_lets_you_cast_only_the_chosen_card() {
+    // "Choose a nonland card exiled this way. You may cast that card ...": one of the
+    // cards, in exile, and not the others.
+    cr!("608.2c", "609.4b");
+    let mut t = TestGame::new(2);
+    let bears = t.graveyard(P1, "Grizzly Bears");
+    let giant = t.graveyard(P1, "Hill Giant");
+    t.lands(P0, "Swamp", 6);
+    t.advance_to(P0, Step::PrecombatMain);
+    t.enter(P0, "Author of Shadows");
+    t.answer_choose_moved(P0, &[Entity::Object(giant)]);
+    t.resolve_all();
+    let (bears, giant) = (t.g.current(bears), t.g.current(giant));
+    assert!(t.cast(P0, bears).try_go().is_err(), "not the chosen card");
+    t.cast(P0, giant).go();
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Hill Giant").len(), 1);
+}
+
+#[test]
 fn sidequest_catch_a_fish_transforms_if_it_put_a_card_into_your_hand() {
     cr!("608.2c", "701.28a");
     compiles("Sidequest: Catch a Fish // Cooking Campsite");
@@ -2130,6 +2150,10 @@ fn pick_by_name(t: &mut TestGame, p: PlayerId, names: &[&'static str]) {
             d: &Decision,
         ) -> mtg_engine::decision::Answer {
             pick_named(g, d).unwrap_or_else(|| self.inner.decide(g, p, d))
+        }
+
+        fn only_choice(&mut self, g: &mtg_engine::game::Game, p: PlayerId, d: &Decision) {
+            self.inner.only_choice(g, p, d);
         }
     }
     PICK.with(|w| *w.borrow_mut() = names.to_vec());

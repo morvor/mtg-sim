@@ -59,10 +59,6 @@ pub struct Window {
     pub from: Option<Moment>,
     /// When the spell or ability began to resolve.
     pub resolving: Option<Moment>,
-    /// How many objects the game had had when it began to resolve: what its resolution
-    /// moves becomes objects numbered from there on (`merge::found_in_variable`).
-    #[serde(default)]
-    pub objects: Option<u32>,
     /// The check of conditions about other objects ([`watch`]).
     pub others: Watch,
     /// What happened to its source during another turn played at the same time while it
@@ -197,10 +193,8 @@ pub(crate) fn copy_targets_chosen(g: &mut Game, id: ObjectId) {
 /// The ability `id` begins to resolve (see [`Window::resolving`]).
 pub(crate) fn resolution_begins(g: &mut Game, id: ObjectId) {
     let at = now(g);
-    let objects = g.objects.len() as u32;
     if let Some(si) = g.objects[id.0 as usize].stack.as_mut() {
         si.window.resolving = Some(at);
-        si.window.objects = Some(objects);
     }
 }
 

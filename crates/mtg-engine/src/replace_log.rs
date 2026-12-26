@@ -322,7 +322,8 @@ pub struct CandSnap {
     pub controller: u8,
     pub text: String,
     /// CR 616.1a–e class (0 = self-replacement, 1 = a "can't" effect, CR 614.17c, 2–4 =
-    /// CR 616.1b–d, 5 = any other).
+    /// CR 616.1b–d, 5 = an instruction's own effect on what enters, judged by the permanent,
+    /// 6 = any other).
     pub class: u8,
     pub optional: bool,
     /// The definition of an effect the rules give an entering permanent (its loyalty,
@@ -330,6 +331,10 @@ pub struct CandSnap {
     /// the snapshot has.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub def: Option<serde_json::Value>,
+    /// An effect that would have other damage, dealt at the same time, dealt to this event's
+    /// recipient instead, and may come first (`damage_together.rs`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub on_other_damage: bool,
 }
 
 /// The process that would go on forever if a player kept choosing to have a card put back into
@@ -359,7 +364,8 @@ pub struct StepSnap {
     /// others: its player may not choose them forever (CR 733.3).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub no_return: Option<NoReturn>,
-    /// An optional effect its controller declined.
+    /// It wasn't applied to this event: an optional effect its controller declined, or one
+    /// chosen for other damage dealt at the same time (`damage_together.rs`).
     pub declined: bool,
 }
 
@@ -420,6 +426,9 @@ pub enum EvSnap {
         player: u8,
         amount: u32,
         from_damage: bool,
+        /// The player pays that life (CR 119.4).
+        #[serde(default)]
+        paid: bool,
     },
     AddCounters {
         target: EntSnap,
@@ -523,6 +532,15 @@ struct State {
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State::default());
     static CAPTURING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static PAYING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f`, in which a player loses the life they pay ([`EvSnap::LoseLife`]).
+pub(crate) fn paying<R>(f: impl FnOnce() -> R) -> R {
+    let outer = PAYING.replace(true);
+    let r = f();
+    PAYING.set(outer);
+    r
 }
 
 fn file_sink() -> &'static Option<Mutex<std::fs::File>> {
@@ -586,6 +604,18 @@ pub fn capture<R>(label: &str, f: impl FnOnce() -> R) -> (R, Vec<Record>) {
     (r, recs)
 }
 
+/// Runs `f`, which tries something out in a copy of the game, without logging it.
+pub(crate) fn unlogged<R>(f: impl FnOnce() -> R) -> R {
+    let apart = State {
+        capture: Some(Vec::new()),
+        ..State::default()
+    };
+    let outer = STATE.with(|s| s.replace(apart));
+    let r = f();
+    STATE.with(|s| s.replace(outer));
+    r
+}
+
 fn emit(rec: Record) {
     let captured = STATE.with(|s| {
         let mut s = s.borrow_mut();
@@ -634,6 +664,51 @@ impl Drop for Token {
                 s.depth = 0;
             }),
         }
+    }
+}
+
+/// What [`suspend`] put aside.
+#[derive(Clone, Debug, Default)]
+pub enum Suspended {
+    #[default]
+    Off,
+    Record(Box<Record>),
+    Nested(usize),
+}
+
+/// The event `tok` opened waits for others offered at the same time: until [`resume`], nothing
+/// is noted in its record.
+pub fn suspend(mut tok: Token) -> Suspended {
+    match std::mem::replace(&mut tok.0, TokenKind::Off) {
+        TokenKind::Off => Suspended::Off,
+        TokenKind::Record => match STATE.with(|s| s.borrow_mut().open.take()) {
+            Some(rec) => Suspended::Record(Box::new(rec)),
+            None => Suspended::Off,
+        },
+        TokenKind::Nested(i) => STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.depth = s.depth.saturating_sub(1);
+            Suspended::Nested(i)
+        }),
+    }
+}
+
+/// The pipeline goes on with an event put aside by [`suspend`]. What was decided in between, about
+/// several of them, is noted in its record.
+pub fn resume(log: Suspended) -> Token {
+    match log {
+        Suspended::Off => Token(TokenKind::Off),
+        Suspended::Record(mut rec) => STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            rec.decisions.append(&mut s.pending);
+            s.open = Some(*rec);
+            s.depth = 0;
+            Token(TokenKind::Record)
+        }),
+        Suspended::Nested(i) => STATE.with(|s| {
+            s.borrow_mut().depth += 1;
+            Token(TokenKind::Nested(i))
+        }),
     }
 }
 
@@ -1325,8 +1400,7 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
         token: matches!(o.kind, crate::object::ObjKind::Token),
         types: c.card_types.iter().map(lower).collect(),
         subtypes: c.subtypes.iter().map(|s| s.to_string()).collect(),
-        every_creature_type: c.all_creature_types
-            && (c.is(CardType::Creature) || c.is(CardType::Kindred)),
+        every_creature_type: crate::kw::changeling::every_creature_type(c),
         colors: c.colors.iter().map(lower).collect(),
         keywords,
         toxic: crate::keyword_impls::total_toxic_value(g, id),
@@ -1527,6 +1601,7 @@ pub fn ev_snap(g: &Game, ev: &ReplEvent) -> EvSnap {
             player: player.0,
             amount: *amount,
             from_damage: *from_damage,
+            paid: PAYING.get(),
         },
         ReplEvent::AddCounters {
             target,

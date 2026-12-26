@@ -252,7 +252,8 @@ fn calix_copies_only_what_was_printed_on_the_chosen_enchantment() {
     crate::r_s01_common::block_and_finish(&mut t, P1, &[]);
     t.resolve_all();
     // The trigger had no targets; the enchantment was chosen as it resolved.
-    assert!(t.asked()[from..]
+    assert!(t
+        .offered_since(from)
         .iter()
         .any(|(_, d)| matches!(d, mtg_engine::decision::Decision::ChooseEntities { .. })));
     let copies: Vec<ObjectId> = t

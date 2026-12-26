@@ -488,7 +488,6 @@ fn sacrificing_a_blood_token_for_any_reason_triggers() {
     let b = create_token(&mut t, P0, "Blood");
     t.hand(P0, "Hill Giant");
     t.lands(P0, "Wastes", 1);
-    t.answer_choose(P0, &[]);
     t.activate(P0, b, 0, &[]).unwrap();
     t.resolve_all();
     assert_eq!(t.life(P0), 21);

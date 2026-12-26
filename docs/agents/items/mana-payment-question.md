@@ -18,3 +18,5 @@ Run it after engine-fixes-dec24-2 (same files). If the user's words turn out to 
 **One question, not two** (the user, Dec 25, item 115, `mana-paid-last-asked-where-unspent-mana-counts`: keep, now decided). The engine already asks "Pay the mana first" or "Pay the mana last" where the player's unspent mana shapes a permanent of theirs
 (`pays_mana_last` in crates/mtg-engine/src/casting.rs), and only when the mana in the pool pays for everything. That is a payment with nothing but the pool, which is trivial here, so the two questions shouldn't meet: test that a cost never brings both. If a
 payment can (mana in the pool for all of it, and a source with a price used all the same), offer the payments and the order in one decision.
+
+From engine-fixes-dec24-2 (Dec 25), left to this item: the default order of automatic payments (its point 14); convoke, improvise and delve are used by default only when mana can't pay; Stoke the Flames with Inspiring Statuary and Birds of Paradise (engine-gaps.md, "Left by ... engine-fixes-dec24-2"). engine-fixes-dec23-6 and it reworked the planner: read both yield rows first.

@@ -2563,7 +2563,7 @@ pub fn own_cost_keyword(
         .mana_cost
         .clone()
         .unwrap_or_else(crate::cost_rules::unpayable);
-    m.reduce_generic(reduce);
+    crate::hybrid_halves::reduce_generic(&mut m, reduce);
     k.cost = Some(Cost::mana(m));
     k
 }
@@ -2791,6 +2791,13 @@ pub fn apply_mod(
                 match resolve_chosen(f, g, ctx) {
                     Some(f) => k.filter = Some(f),
                     None => return,
+                }
+            }
+            // "~ can't be beamed up to cast a spell this way" (Scotty, Miracle Worker): the
+            // granting object, named in the granted keyword (see `granted_by`).
+            if let (Some(f), Some(src)) = (k.filter.as_mut(), ctx.source) {
+                if crate::granted_by::names_granter(f) {
+                    *f = crate::granted_by::bind_granter_filter(f, src);
                 }
             }
             // "Protection from each color / mana value among [objects]": the qualities

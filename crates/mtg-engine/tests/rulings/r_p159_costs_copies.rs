@@ -353,7 +353,7 @@ fn targets_and_divisions_are_chosen_while_casting_or_activating() {
     ] {
         supported(c);
     }
-    // Avacyn's Judgment: the division is asked while casting, at least 1 each.
+    // Avacyn's Judgment: the damage is divided while casting, at least 1 each.
     let mut t = TestGame::new(3);
     let from = t.asked().len();
     divide(&mut t, P0, &[1, 1]);
@@ -362,7 +362,8 @@ fn targets_and_divisions_are_chosen_while_casting_or_activating() {
     t.cast(P0, j)
         .targets(&[Entity::Player(P1), Entity::Player(P2)])
         .go();
-    let divs: Vec<u32> = asked_since(&t, from)
+    let divs: Vec<u32> = t
+        .offered_since(from)
         .into_iter()
         .filter_map(|(_, d)| match d {
             Decision::Divide { min_each, .. } => Some(min_each),

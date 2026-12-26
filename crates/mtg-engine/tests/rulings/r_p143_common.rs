@@ -49,7 +49,7 @@ pub fn n_asked(t: &TestGame) -> usize {
 
 /// The decisions asked of `p` since `from`, rendered for debugging and matching.
 pub fn asked_of(t: &TestGame, p: PlayerId, from: usize) -> Vec<Decision> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter(|(q, _)| *q == p)
         .map(|(_, d)| d.clone())
@@ -96,6 +96,10 @@ pub fn answer_once_when(
                 return self.answer.take().unwrap();
             }
             self.inner.decide(g, p, d)
+        }
+
+        fn only_choice(&mut self, g: &mtg_engine::game::Game, p: PlayerId, d: &Decision) {
+            self.inner.only_choice(g, p, d);
         }
     }
     let mut agents = t.g.agents.0.lock().unwrap();

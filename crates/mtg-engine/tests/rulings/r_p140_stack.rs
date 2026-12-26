@@ -235,6 +235,18 @@ fn record_priority(t: &mut TestGame) -> Arc<Mutex<Vec<PrioritySeen>>> {
             }
             self.inner.decide(g, p, d)
         }
+
+        fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+            if let Decision::Priority { .. } = d {
+                self.seen.lock().unwrap().push(PrioritySeen {
+                    player: p,
+                    active: g.turn.active,
+                    step: g.turn.step,
+                    stack: g.stack.len(),
+                });
+            }
+            self.inner.only_choice(g, p, d);
+        }
     }
     let seen = Arc::new(Mutex::new(vec![]));
     let mut agents = t.g.agents.0.lock().unwrap();

@@ -220,9 +220,9 @@ fn a_creature_whose_control_ends_in_the_event_can_be_sacrificed_in_it() {
     );
     interp!("replacing-instructions-run-as-the-effect-applies");
     // Two creatures deal 1 damage to Dralnu ("If damage would be dealt to Dralnu, sacrifice
-    // that many permanents instead.") at the same time. Control Magic, sacrificed for the
-    // first, still gives P0 control of P1's Grizzly Bears, sacrificed for the second. The
-    // Bears deal their damage at the same time.
+    // that many permanents instead.") at the same time. Control Magic, sacrificed for it, still
+    // gives P0 control of P1's Grizzly Bears, sacrificed with it. The Bears deal their damage at
+    // the same time.
     let mut t = TestGame::new(2);
     let dralnu = t.battlefield(P0, "Dralnu, Lich Lord");
     t.battlefield(P0, "Island");
@@ -232,8 +232,7 @@ fn a_creature_whose_control_ends_in_the_event_can_be_sacrificed_in_it() {
     t.g.dirty = true;
     t.g.recompute();
     let elves = ["Llanowar Elves", "Elvish Mystic"].map(|c| t.battlefield(P1, c));
-    t.answer_choose(P0, &[o(aura)]);
-    t.answer_choose(P0, &[o(bears)]);
+    t.answer_choose(P0, &[o(aura), o(bears)]);
     let [first, second] = elves.map(|e| (e, o(dralnu), 1));
     combat_damage(&mut t, &[first, second, (bears, Entity::Player(P1), 2)]);
     assert!(t.on_battlefield(dralnu));
@@ -320,22 +319,29 @@ fn cards_exiled_from_a_library_in_the_event_are_those_on_top_of_it_before() {
         "Lich's Mirror",
         "Lich's Mirror doesn't affect spells on the stack, cards that have been exiled, or permanents you control but don't own."
     );
-    // As above, with cards exiled from the library: P1 applies Crumbling Sanctuary ("If damage
-    // would be dealt to a player, that player exiles that many cards from the top of their
-    // library instead.") to Hill Giant's 3 damage and Nefarious Lich to the Bears'.
-    supported("Crumbling Sanctuary");
+    // As above, with cards exiled from the library: P1 applies a card like Crumbling Sanctuary,
+    // but worded for each creature's damage, to Hill Giant's 3 damage and Nefarious Lich to the
+    // Bears'. (Crumbling Sanctuary's own effect would take all of it.)
+    let sanctuary = crate::r105_util::card_from_text(
+        "Test Sanctuary",
+        "{4}",
+        "Artifact",
+        None,
+        "If a creature would deal damage to a player, that player exiles that many cards from \
+         the top of their library instead.",
+    );
     let top = ["Shock", "Opt", "Duress"];
     for order in [[0, 1], [1, 0]] {
         let mut t = TestGame::new(2);
         t.battlefield(P1, "Nefarious Lich");
         t.battlefield(P1, "Lich's Mirror");
-        t.battlefield(P0, "Crumbling Sanctuary");
+        t.custom(P0, sanctuary.clone(), Zone::Battlefield);
         for c in top {
             t.library_top(P1, c);
         }
         let giant = t.battlefield(P0, "Hill Giant");
         let bears = t.battlefield(P0, "Grizzly Bears");
-        // (Crumbling Sanctuary is the second option.)
+        // (The sanctuary is the second option.)
         pick_replacements(&mut t, P1, &order.map(|i| 1 - i));
         let damage = [
             (giant, Entity::Player(P1), 3),

@@ -330,9 +330,7 @@ fn what_happens_instead_of_several_simultaneous_events_is_one_event() {
     let dralnu = t.battlefield(P0, "Dralnu, Lich Lord");
     let mine = [0, 1].map(|_| t.battlefield(P0, "Grizzly Bears"));
     let elves = ["Llanowar Elves", "Elvish Mystic"].map(|c| t.battlefield(P1, c));
-    for x in mine {
-        t.answer_choose(P0, &[o(x)]);
-    }
+    t.answer_choose(P0, &mine.map(o));
     combat_damage(&mut t, elves.map(|e| (e, o(dralnu), 1)), [0, 1]);
     t.resolve_all();
     assert!(mine.iter().all(|x| !t.on_battlefield(*x)));
@@ -625,7 +623,7 @@ fn a_token_created_in_the_event_isnt_sacrificed_instead_of_damage_in_it() {
         let damage = [(kalitas, o(giant), 3), (giant, o(dralnu), 2)];
         combat_damage(&mut t, damage, order);
         t.settle();
-        for (p, d) in t.asked() {
+        for (p, d) in t.offered() {
             if let Decision::ChooseEntities { candidates, .. } = d {
                 assert_eq!((p, candidates.len()), (P1, 2), "{order:?}");
             }
@@ -959,28 +957,25 @@ fn damage_from_two_sources_is_replaced_with_sacrifices_at_the_same_time() {
         "Dralnu may be one of the permanents you sacrifice while applying its replacement effect."
     );
     interp!("replacing-instructions-run-as-the-effect-applies");
-    // Two creatures deal 1 damage to Dralnu at the same time. Sacrificed for the first,
-    // Dralnu itself still replaces the second.
+    // Two creatures deal 1 damage to Dralnu at the same time: Dralnu itself is one of the two
+    // permanents sacrificed for it.
     let mut t = TestGame::new(2);
     let dralnu = t.battlefield(P0, "Dralnu, Lich Lord");
     let islands = t.lands(P0, "Island", 3);
     let elves = ["Llanowar Elves", "Elvish Mystic"].map(|c| t.battlefield(P1, c));
-    t.answer_choose(P0, &[o(dralnu)]);
-    t.answer_choose(P0, &[o(islands[0])]);
+    t.answer_choose(P0, &[o(dralnu), o(islands[0])]);
     let damage = elves.map(|e| (e, o(dralnu), 1));
     combat_damage(&mut t, damage, [0, 1]);
     t.settle();
     assert!(t.in_graveyard(P0, "Dralnu, Lich Lord"));
     assert!(!t.on_battlefield(islands[0]) && t.on_battlefield(islands[1]));
-    // Blood Artist, sacrificed for the first, sees Grizzly Bears sacrificed for the second:
-    // it triggers twice.
+    // Blood Artist, sacrificed for it, sees Grizzly Bears sacrificed with it: it triggers twice.
     let mut t = TestGame::new(2);
     let dralnu = t.battlefield(P0, "Dralnu, Lich Lord");
     let artist = t.battlefield(P0, "Blood Artist");
     let bears = t.battlefield(P0, "Grizzly Bears");
     let elves = ["Llanowar Elves", "Elvish Mystic"].map(|c| t.battlefield(P1, c));
-    t.answer_choose(P0, &[o(artist)]);
-    t.answer_choose(P0, &[o(bears)]);
+    t.answer_choose(P0, &[o(artist), o(bears)]);
     for _ in 0..2 {
         t.answer_targets(P0, &[Entity::Player(P1)]);
     }

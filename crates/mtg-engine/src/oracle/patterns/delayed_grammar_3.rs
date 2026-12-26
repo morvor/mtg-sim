@@ -145,26 +145,35 @@ fn those_exiled_cards_returned_later(s: &str, prev: &mut Effect, b: &mut Builder
 
 inventory::submit! { FollowupPattern { name: "delayed grammar 3: that player returns those (exiled) cards to their hand later", priority: 100, apply: those_exiled_cards_returned_later } }
 
+/// Under whose control "return a creature card from its owner's graveyard to the battlefield
+/// ..." puts the card, if the instruction is that one. "Its owner" (or "that creature's
+/// owner", which may have been read as "its owner" already) is the trigger object's.
+fn returned_from_its_owners_graveyard(eff: &str) -> Option<PlayerRef> {
+    let r = end(eff)
+        .strip_prefix("return a creature card from its owner's graveyard to the battlefield")?;
+    match r {
+        " under the control of that creature's owner"
+        | " under the control of its owner"
+        | " under its owner's control" => Some(owner_of_the_trigger_object()),
+        " under your control" => Some(PlayerRef::You),
+        _ => None,
+    }
+}
+
+fn owner_of_the_trigger_object() -> PlayerRef {
+    PlayerRef::OwnerOf(Box::new(Sel::TriggerLki))
+}
+
 /// Whether the instruction is the one [`return_card_from_its_owners_graveyard`] reads.
 pub(crate) fn reads_from_its_owners_graveyard(eff: &str) -> bool {
-    end(eff).starts_with("return a creature card from its owner's graveyard to the battlefield")
+    returned_from_its_owners_graveyard(eff).is_some()
 }
 
 fn return_card_from_its_owners_graveyard(l: &str, b: &mut Builder) -> Option<Effect> {
-    let r = end(l)
-        .strip_prefix("return a creature card from its owner's graveyard to the battlefield")?;
+    let controller = returned_from_its_owners_graveyard(l)?;
     if !b.in_trigger || !matches!(b.it, Sel::TriggerObject | Sel::TriggerLki) {
         return None;
     }
-    // "its owner" / "that creature's owner": the trigger object's.
-    let owner = PlayerRef::OwnerOf(Box::new(Sel::TriggerLki));
-    let controller = match r {
-        " under the control of that creature's owner" | " under its owner's control" => {
-            owner.clone()
-        }
-        " under your control" => PlayerRef::You,
-        _ => return None,
-    };
     let mut to = Destination::battlefield();
     to.controller = Some(controller);
     Some(Effect::Move {
@@ -174,7 +183,7 @@ fn return_card_from_its_owners_graveyard(l: &str, b: &mut Builder) -> Option<Eff
                 Filter::creature(),
                 Filter::Card,
                 Filter::InZone(ZoneKind::Graveyard),
-                Filter::OwnedByPlayer(Box::new(owner)),
+                Filter::OwnedByPlayer(Box::new(owner_of_the_trigger_object())),
             ]),
             count: Value::c(1),
             up_to: false,

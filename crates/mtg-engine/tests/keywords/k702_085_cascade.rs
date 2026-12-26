@@ -344,6 +344,10 @@ impl Agent for PickLandByName {
         }
         self.inner.decide(g, p, d)
     }
+
+    fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+        self.inner.only_choice(g, p, d);
+    }
 }
 
 /// The exiled cards seen by one of `p`'s yes/no decisions: (name, face down).
@@ -367,6 +371,18 @@ impl Agent for WatchExile {
             self.seen.lock().unwrap().push(snapshot);
         }
         self.inner.decide(g, p, d)
+    }
+
+    fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+        if matches!(d, Decision::YesNo { .. }) {
+            let snapshot = g
+                .exile
+                .iter()
+                .map(|c| (g.obj(*c).chars.name.to_string(), g.obj(*c).face_down))
+                .collect();
+            self.seen.lock().unwrap().push(snapshot);
+        }
+        self.inner.only_choice(g, p, d);
     }
 }
 

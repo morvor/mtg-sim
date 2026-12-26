@@ -186,7 +186,7 @@ fn an_effect_on_attacking_creatures_needs_no_choice_of_defending_player() {
         matches!(d, Decision::ChooseEntities { candidates, .. }
             if candidates.contains(&Entity::Player(P1)))
     };
-    assert!(!t.asked().iter().any(which), "{:?}", t.asked());
+    assert!(!t.offered().iter().any(which), "{:?}", t.offered());
 }
 
 // --- 3. A discarded card in a hidden zone ----------------------------------------------------

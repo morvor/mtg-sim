@@ -224,7 +224,8 @@ fn temporary_lockdown_returning_auras_and_what_stays_behind() {
     assert!(t.on_battlefield(bears));
     assert_eq!(p1(&t, bears), 0);
     assert_eq!(attached_to(&t, pacifism), Some(obj(giant)));
-    let offered: Vec<Vec<Entity>> = t.asked()[from..]
+    let offered: Vec<Vec<Entity>> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { candidates, .. } if *p == P0 => Some(candidates.clone()),
@@ -586,7 +587,8 @@ fn tariff_asks_the_active_player_first_and_sacrifices_at_once() {
     assert!(!t.on_battlefield(b1));
     assert_eq!(t.counters(saw, "rev"), 1, "one batch of deaths");
     // P0 chooses its creature and whether to pay, then P1 does.
-    let who: Vec<PlayerId> = t.asked()[from..]
+    let who: Vec<PlayerId> = t
+        .offered_since(from)
         .iter()
         .filter(|(_, d)| !matches!(d, Decision::Priority { .. }))
         .map(|(p, _)| *p)

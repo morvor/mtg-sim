@@ -269,6 +269,11 @@ impl Renderer<'_> {
                 if o.starts_with("planeswalker") || o.starts_with("battle") {
                     format!("{p} or {o}")
                 } else if let Some((head, last)) =
+                    (o.split_once(" {alt:and|or} ")).filter(|(_, last)| !last.contains(['{', '|']))
+                {
+                    // "any number of target creatures, planeswalkers, and/or players".
+                    format!("{head}, {last}, {{alt:and|or}} {p}")
+                } else if let Some((head, last)) =
                     o.rsplit_once(" or ").filter(|_| !o.contains(['{', '|']))
                 {
                     // "target artifact, creature, planeswalker, or opponent": one list.
@@ -517,7 +522,7 @@ impl Renderer<'_> {
                 // "activated or triggered ability": both kinds, what an ability on the
                 // stack is (CR 113.1).
                 !kind(x)
-                    && !matches!(x, Filter::Or(v) if v.iter().all(kind))
+                    && !matches!(x, Filter::Or(v) if v.iter().all(kind) && v.len() == 2)
                     && !matches!(x, Filter::Custom(n) if n == crate::kw::game_rules::LOYALTY_ABILITY)
             })
             .collect();
@@ -666,6 +671,9 @@ impl Renderer<'_> {
             return decline(n, case);
         }
         if let Some(r) = self.sel_extra(s, case) {
+            return r;
+        }
+        if let Some(r) = self.those_being_chosen(s, case) {
             return r;
         }
         if let Some(r) = self.one_off_sel(s, case) {
@@ -982,6 +990,15 @@ impl Renderer<'_> {
                         {
                             return decline(format!("{} of them", number_word(*n)), case);
                         }
+                    }
+                }
+                // "You may have any number of them phase out."
+                if let (Filter::In(g), Value::CountSel(all), true, PlayerRef::You) =
+                    (filter, count, *up_to, chooser)
+                {
+                    if format!("{g:?}") == format!("{all:?}") {
+                        let them = self.sel(g, Case::Obj);
+                        return decline(format!("any number of {them}"), case);
                     }
                 }
                 let det = if *up_to && unbounded_choice(filter, count) {
@@ -1640,7 +1657,8 @@ impl Renderer<'_> {
             // "each other player": other than the player just named (Zenith Chronicler's
             // caster, Oft-Nabbed Goat's owner).
             PlayerRef::Each(pf @ PlayerFilter::Not(x))
-                if matches!(x.as_ref(), PlayerFilter::Ref(_)) =>
+                if matches!(x.as_ref(), PlayerFilter::Ref(p)
+                    if matches!(**p, PlayerRef::TriggerPlayer | PlayerRef::OwnerOf(_))) =>
             {
                 let n = self.player_filter_noun(pf, Num::One);
                 format!("{{alt:each other player|each {n}}}")

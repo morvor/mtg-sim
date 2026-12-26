@@ -215,7 +215,7 @@ fn word_of_command_controller_makes_the_forced_spells_search() {
     assert!(!t.in_hand(P1, "Savannah Lions"));
     // P0's agent was asked the search, offered the cards in P1's library.
     assert_eq!(seen.lock().unwrap().len(), 1);
-    let offered = t.asked().into_iter().any(|(p, d)| {
+    let offered = t.offered().into_iter().any(|(p, d)| {
         p == P1
             && matches!(&d, Decision::ChooseEntities { candidates, .. }
                 if candidates.contains(&obj(giant)) && candidates.contains(&obj(lions)))

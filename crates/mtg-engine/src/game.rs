@@ -1568,6 +1568,20 @@ impl Game {
         answer
     }
 
+    /// Tells a player's agent of a decision with one possible answer, which isn't asked
+    /// ([`Agent::only_choice`]).
+    pub(crate) fn only_choice(&mut self, player: PlayerId, decision: Decision) {
+        if self.dirty {
+            self.recompute();
+        }
+        let player = crate::multiplayer::substitute_chooser(self, player, &decision);
+        let decider = crate::player_control::decider(self, player);
+        let agents = self.agents.clone();
+        if let Ok(mut guard) = agents.0.lock() {
+            guard[decider.idx()].only_choice(self, player, &decision);
+        };
+    }
+
     /// Asks a yes/no question; `Default` answers `default`.
     pub fn ask_yes_no(
         &mut self,
@@ -1598,7 +1612,10 @@ impl Game {
     }
 
     /// Asks a player to choose between `min` and `max` entities from `candidates`.
-    /// Invalid or default answers choose the first `min` candidates.
+    /// Invalid or default answers choose the first `min` candidates. A player who must choose
+    /// all of them has no choice, and isn't asked (register `questions-only-for-a-choice`):
+    /// they're returned as `candidates` lists them. Where the order of the answer matters,
+    /// use [`Self::ask_objects_in_order`].
     pub fn ask_entities(
         &mut self,
         player: PlayerId,
@@ -1630,6 +1647,30 @@ impl Game {
         if candidates.is_empty() || most == 0 {
             return vec![];
         }
+        if min as usize == candidates.len() {
+            let decision = Decision::ChooseEntities {
+                source,
+                prompt: prompt.to_string(),
+                candidates: candidates.clone(),
+                min,
+                max: most,
+            };
+            self.only_choice(player, decision);
+            return candidates;
+        }
+        self.ask_which_entities(player, source, prompt, candidates, min, (most, max))
+    }
+
+    /// The question of [`Self::ask_entities_together`], asked whatever the candidates are.
+    fn ask_which_entities(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        prompt: &str,
+        candidates: Vec<Entity>,
+        min: u32,
+        (most, max): (u32, u32),
+    ) -> Vec<Entity> {
         let ans = self.ask(
             player,
             Decision::ChooseEntities {
@@ -1662,6 +1703,30 @@ impl Game {
         max: u32,
     ) -> Vec<ObjectId> {
         self.ask_objects_together(player, source, prompt, candidates, min, (max, max))
+    }
+
+    /// [`Self::ask_objects`] where the order the player names them in matters (what's done
+    /// with them is done one after another): with two or more, that's a choice even when all of
+    /// them must be chosen.
+    pub fn ask_objects_in_order(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        prompt: &str,
+        candidates: Vec<ObjectId>,
+        min: u32,
+        max: u32,
+    ) -> Vec<ObjectId> {
+        let max = max.min(candidates.len() as u32);
+        let min = min.min(max);
+        if max < 2 || candidates.len() < 2 {
+            return self.ask_objects(player, source, prompt, candidates, min, max);
+        }
+        let c = candidates.into_iter().map(Entity::Object).collect();
+        self.ask_which_entities(player, source, prompt, c, min, (max, max))
+            .into_iter()
+            .filter_map(Entity::object)
+            .collect()
     }
 
     /// [`Self::ask_entities_together`] of objects.
@@ -1725,6 +1790,17 @@ impl Game {
         min: i64,
         max: i64,
     ) -> i64 {
+        // One possible number is no choice (register `questions-only-for-a-choice`).
+        if max <= min {
+            let decision = Decision::ChooseNumber {
+                source,
+                prompt: prompt.to_string(),
+                min,
+                max: min,
+            };
+            self.only_choice(player, decision);
+            return min;
+        }
         match self.ask(
             player,
             Decision::ChooseNumber {
@@ -1736,6 +1812,44 @@ impl Game {
         ) {
             Answer::Number(n) if n >= min && n <= max => n,
             _ => min,
+        }
+    }
+
+    /// Asks a player to divide `total` among `recipients`, at least `min_each` to each (CR
+    /// 601.2d); how much each gets. With only one way to divide it (one recipient, or just
+    /// enough for each) they aren't asked (register `questions-only-for-a-choice`). The default is
+    /// as even as possible, the rest going to the first ones (register `default-division`).
+    pub(crate) fn ask_division(
+        &mut self,
+        player: PlayerId,
+        source: ObjectId,
+        total: u32,
+        recipients: &[Entity],
+        min_each: u32,
+    ) -> Vec<u32> {
+        let n = recipients.len() as u32;
+        let even = (0..n)
+            .map(|i| total / n + u32::from(i < total % n))
+            .collect();
+        let decision = Decision::Divide {
+            source,
+            total,
+            recipients: recipients.to_vec(),
+            min_each,
+        };
+        if n < 2 || u64::from(total) <= u64::from(n) * u64::from(min_each) {
+            self.only_choice(player, decision);
+            return even;
+        }
+        match self.ask(player, decision) {
+            Answer::Numbers(v)
+                if v.len() == recipients.len()
+                    && v.iter().all(|x| *x >= i64::from(min_each))
+                    && crate::decision::checked_sum(&v) == Some(i64::from(total)) =>
+            {
+                v.into_iter().map(|x| x as u32).collect()
+            }
+            _ => even,
         }
     }
 

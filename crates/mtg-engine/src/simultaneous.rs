@@ -801,6 +801,7 @@ impl Frames {
             crate::draw_rules::DRAWN_THIS_WAY,
             vars::DAMAGED,
             vars::DAMAGED_PLAYERS,
+            crate::merge::MOVED_AS_ONE,
         ] {
             if !matches!(self.frames.first().map(|f| f.item), Some(Item::Player(_)))
                 || !self.local_vars.contains(&var)
@@ -1343,12 +1344,17 @@ fn plan_effect(
         Effect::Move { what, to } => {
             let what = &earlier.narrowed(g, what, ctx);
             let what = &crate::attach::only_enterable(g, what, to, ctx);
-            let objs: Vec<ObjectId> = g
+            let mut objs: Vec<ObjectId> = g
                 .resolve_objects(what, ctx)
                 .into_iter()
                 .flat_map(|o| g.found_to_move(what, o, ctx))
                 .collect();
             earlier.note(g, what, &objs, ctx);
+            // As `Game::exec` moves them: what's on the battlefield already can't be put onto
+            // it (CR 101.3).
+            if to.zone == ZoneKind::Battlefield {
+                objs.retain(|o| g.obj(*o).zone != Zone::Battlefield);
+            }
             let mut moves = g.destination_moves(objs, to, ctx);
             g.put_by_chooser(what, to, ctx, &mut moves);
             Plan::Move {
@@ -1941,6 +1947,7 @@ fn perform_instruction(
         if frames.frames[i].actor.is_none() {
             continue;
         }
+        choose_next_to_pay_for(g, i, ins, frames, ctx);
         let before = frames.enter(i, ctx);
         let p = frames.frames[i].player();
         let early = match &ins.action {
@@ -2015,9 +2022,7 @@ fn perform_instruction(
         p.as_ref()
             .is_some_and(|p| !matches!(p, Plan::Nothing | Plan::Exec(_)))
     });
-    let objects = g.objects.len();
     let mut outcomes = perform_plans(g, &mut plans, frames, ctx);
-    crate::merge::note_left(g, objects, ctx);
     g.end_apnap_choices(round);
     let mut process_done = simultaneous_done;
     for i in 0..n {
@@ -2207,6 +2212,57 @@ fn choose_next_object(
     plans[i..=j].rotate_right(1);
     outcomes[i..=j].rotate_right(1);
     records[i..=j].rotate_right(1);
+}
+
+/// "For each of those cards, put that card into your hand unless any opponent pays 3 life"
+/// (Sword-Point Diplomacy, its ruling of 2017-09-29: "each opponent in turn order chooses
+/// whether to pay life for one card before proceeding to the next card. You choose the order to
+/// perform this process for the cards"): before several players decide whether to pay for an
+/// object, the player who orders its group chooses which of the group's remaining objects that
+/// is, as the players know what was decided for the earlier ones (CR 608.2f). It's moved to
+/// position `i`; none from there on is planned yet.
+fn choose_next_to_pay_for(
+    g: &mut Game,
+    i: usize,
+    ins: &Instruction,
+    frames: &mut Frames,
+    ctx: &mut Ctx,
+) {
+    let Some(action @ Effect::PayOptional { who, cost, .. }) = &ins.action else {
+        return;
+    };
+    let before = frames.enter(i, ctx);
+    let payers = g.eval_players(who, ctx);
+    frames.leave(i, ctx, before, true);
+    if payers.len() < 2 || !paid_as_decided(&payers, cost) {
+        return;
+    }
+    let Some(order) = &frames.order else {
+        return;
+    };
+    if !crate::per_object_order::depends_on(action, order.var) {
+        return;
+    }
+    let group_of = |f: &Frame| match f.item {
+        Item::Object(_, e) => order.group_of(e),
+        Item::Player(_) => None,
+    };
+    let Some((group, chooser)) = group_of(&frames.frames[i]) else {
+        return;
+    };
+    let options: Vec<(usize, Entity)> = (i..frames.frames.len())
+        .filter(|&j| frames.frames[j].actor.is_some())
+        .filter_map(|j| match frames.frames[j].item {
+            Item::Object(_, e) if group_of(&frames.frames[j])?.0 == group => Some((j, e)),
+            _ => None,
+        })
+        .collect();
+    if options.len() < 2 {
+        return;
+    }
+    let entities: Vec<Entity> = options.iter().map(|(_, e)| *e).collect();
+    let k = crate::per_object_order::choose_next(g, chooser, ctx.source, &entities);
+    frames.frames[i..=options[k].0].rotate_right(1);
 }
 
 /// Whether one player's or object's part of `ins`, planned as `plan`, is a process of
@@ -2796,7 +2852,7 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
         } => {
             let res: Vec<ObjectId> = outcome.moved.into_iter().flatten().collect();
             // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
-            let mut res = crate::merge::found_all(g, res);
+            let mut res = crate::merge::found_moved(g, res, ctx);
             // What `Game::exec`'s "exile" records after the move: cards looked at and exiled
             // face down stay seen (CR 406.3), the source moved, the cards dug.
             if let Some((what, face_down)) = &exiled {
@@ -2836,11 +2892,7 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
             ctx.set_var(vars::IT, res.into_iter().map(Entity::Object).collect());
         }
         Plan::Sacrifice { what, chosen } => {
-            let all: Vec<Entity> = outcome
-                .sacrificed
-                .iter()
-                .map(|(_, n)| Entity::Object(*n))
-                .collect();
+            let all: Vec<ObjectId> = outcome.sacrificed.iter().map(|(_, n)| *n).collect();
             let sacrificed: Vec<Entity> = outcome
                 .sacrificed
                 .iter()
@@ -2852,7 +2904,8 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
                 ctx.set_prev_value(all.len() as i64);
             }
             ctx.prev_happened = !all.is_empty();
-            ctx.set_var(vars::IT, all);
+            let found = crate::merge::found_moved(g, all, ctx);
+            ctx.set_var(vars::IT, found.into_iter().map(Entity::Object).collect());
             if !sacrificed.is_empty() {
                 ctx.set_var(vars::SACRIFICED, sacrificed);
             }
@@ -2860,14 +2913,14 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
         // As `Game::exec` records a destruction.
         Plan::Destroy { .. } => {
             let res = outcome.destroyed;
-            let new = |v: &[ObjectId]| v.iter().map(|o| Entity::Object(*o)).collect();
-            ctx.prev_affected = new(&res);
+            ctx.prev_affected = res.iter().map(|o| Entity::Object(*o)).collect();
             let lki = res
                 .iter()
                 .filter_map(|o| g.obj(*o).prev)
                 .map(Entity::Object);
             ctx.set_var(crate::kw::value_results::DESTROYED, lki.collect());
-            ctx.set_var(vars::IT, new(&res));
+            let found = crate::merge::found_moved(g, res, ctx);
+            ctx.set_var(vars::IT, found.into_iter().map(Entity::Object).collect());
         }
         // "If you do": as `Game::exec` records attaching.
         Plan::Attach { .. } => ctx.prev_happened = outcome.attached,
