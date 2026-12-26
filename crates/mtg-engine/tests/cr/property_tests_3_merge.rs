@@ -1113,6 +1113,54 @@ fn flash_for_a_permanent_you_control_is_offered_only_with_one_that_can_be_a_targ
         assert!(!can_cast(&mut t, P0, card, how.clone()), "one with shroud");
         t.battlefield(P0, "Grizzly Bears");
         their_end_step(&mut t);
-        assert!(can_cast(&mut t, P0, card, how), "a creature of one's own");
+        assert!(
+            can_cast(&mut t, P0, card, how.clone()),
+            "a creature of one's own"
+        );
+        let giant = the(&t, "Hill Giant");
+        let at_theirs = t.cast(P0, card).method(how.clone()).target(giant).try_go();
+        assert!(at_theirs.is_err(), "the opponent's");
+        let card = t.g.current(card);
+        let bears = the(&t, "Grizzly Bears");
+        t.cast(P0, card).method(how).target(bears).go();
+    }
+}
+
+#[test]
+fn flash_for_a_target_counts_one_that_may_be_a_target_once_the_card_has_left_its_zone() {
+    // The card is moved to the stack before the targets are chosen, so Aboshan's Desire no longer
+    // gives the commander shroud by the seventh card of the graveyard, which is the Ward itself.
+    cr!("601.2a", "601.2c", "601.3b", "702.18a");
+    for c in ["Aboshan's Desire", "Danitha, New Benalia's Light"] {
+        supported(c);
+    }
+    for others in [6, 7] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Plains", 3);
+        let danitha = t.battlefield(P0, "Danitha, New Benalia's Light");
+        let tuvasa = t.battlefield(P0, "Tuvasa the Sunlit");
+        t.g.objects[tuvasa.0 as usize].is_commander = true;
+        let desire = t.battlefield(P0, "Aboshan's Desire");
+        t.g.attach(desire, Entity::Object(tuvasa));
+        for _ in 0..others {
+            t.graveyard(P0, "Shock");
+        }
+        let ward = t.graveyard(P0, "Timely Ward");
+        t.set_step(P0, Step::BeginningOfCombat);
+        assert!(t.obj(tuvasa).has_keyword(KeywordKind::Shroud));
+        let ways: Vec<_> = t
+            .g
+            .legal_actions(P0)
+            .into_iter()
+            .filter(
+                |a| matches!(a, mtg_engine::decision::Action::Cast { card, .. } if *card == ward),
+            )
+            .collect();
+        assert_eq!(!ways.is_empty(), others == 6, "{others} other cards");
+        // Danitha is no commander.
+        assert!(t.cast(P0, ward).target(danitha).try_go().is_err());
+        let ward = t.g.current(ward);
+        let cast = t.cast(P0, ward).target(tuvasa).try_go();
+        assert_eq!(cast.is_ok(), others == 6, "{others} other cards");
     }
 }

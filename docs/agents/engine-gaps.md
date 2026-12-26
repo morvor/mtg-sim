@@ -3324,6 +3324,11 @@ All S, and older than the item.
   Yawgmoth and Chromatic Orrery, a payment that needs Orrery's permission and K'rrik sacrificed to Ashnod's Altar isn't found.
 - **Life gained for a cost from a life total below 0** (XS; `payable_life`): with Platinum Angel at -3 life and two Pristine Talismans, a
   {2}{B/P} spell is offered, as the 2 life they gain is counted from 0, and the cast reversed (119.4).
+- **A card another player owns, cast as though it had flash by its own text** (S; `layers.rs`, where `flash_permissions` are collected):
+  "You may cast this spell as though it had flash if ..." is recorded for the card's owner, and its condition judged for them, so P0 can't cast
+  P1's Timely Ward that Gonti, Lord of Luxury exiled at P0's own commander on P1's turn, nor Illusion Spinners with a Faerie of P0's. "You" is
+  the player who's attempting to cast it (109.5, 113.6e). Its fix must record the caster too (`could_target` takes them from the permission's
+  context). (Found reviewing property-tests-3.)
 
 ## Left by engine-fixes-dec23-6 (Dec 24)
 

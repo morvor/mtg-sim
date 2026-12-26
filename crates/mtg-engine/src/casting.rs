@@ -1915,8 +1915,15 @@ impl Game {
                 let ctx = Ctx::new(Some(s), *c);
                 self.player_rel_matches(*who, p, &ctx)
                     && self.matches_view(&view, card, &as_spell_filter(what), &ctx)
-                    && (self.obj(card).zone == Zone::Stack
-                        || crate::spell_costs::could_be_proposed_with(self, card, chars, what, &ctx))
+                    && {
+                        // (The targets are chosen once the card has left its zone, CR 601.2a, 601.2c.)
+                        let could = |g: &Game| {
+                            crate::spell_costs::could_be_proposed_with(g, card, chars, what, &ctx)
+                        };
+                        self.obj(card).zone == Zone::Stack
+                            || could(self)
+                            || self.with_card_gone(card).is_some_and(|g| could(&g))
+                    }
             })
             // "The next creature spell you cast this turn can be cast as though it had
             // flash."
