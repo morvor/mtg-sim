@@ -786,20 +786,37 @@ fn simple_target_exists(g: &Game, p: PlayerId, what: &str) -> Option<bool> {
     })
 }
 
-/// The sentences of `text` whose targets are chosen as the spell is cast or the ability is
-/// activated: not those of a triggered ability it has or creates (CR 115.1a, 115.1d, 603.12), nor
-/// what it targets only if a cost was paid (601.2c).
+/// What `text` says apart from the triggered abilities the spell or ability has or creates, whose
+/// targets are chosen as those are put on the stack (CR 115.1a, 115.1d, 603.12), and apart from
+/// what it does only if a cost was paid (601.2c): the targets chosen as the spell is cast or the
+/// ability is activated. One such ability may be about a target of the spell's own ("When target
+/// creature dies this turn, ...", Graceful Reprieve).
 fn targeting_now(text: &str) -> String {
-    let later = |s: &&str| {
-        let s = s.trim_start();
-        let paid = [" was kicked", " was promised", " was paid"];
-        ["when ", "whenever ", "at the beginning "]
-            .iter()
-            .any(|w| s.starts_with(w))
-            || s.starts_with("if ") && paid.iter().any(|w| s.contains(w))
-    };
-    let sentences = text.split_inclusive(['.', '\n']);
-    sentences.filter(|s| !later(s)).collect()
+    const TRIGGERS: [&str; 3] = ["when ", "whenever ", "at the beginning "];
+    const ABOUT_A_TARGET: [&str; 2] = ["when target ", "whenever target "];
+    const PAID: [&str; 3] = [" was kicked", " was promised", " was paid"];
+    let mut out = String::new();
+    for s in text.split_inclusive(['.', '\n']) {
+        if s.trim_start().starts_with("if ") && PAID.iter().any(|w| s.contains(w)) {
+            continue;
+        }
+        // It begins a sentence, or follows a cost, a duration, a keyword or a quotation mark.
+        let begins = |i: &usize| {
+            let before = s[..*i].trim_end();
+            before.is_empty() || before.ends_with([',', ':', '"', '—', '•'])
+        };
+        let all = TRIGGERS.iter().flat_map(|w| s.match_indices(w));
+        let Some(at) = all.map(|(i, _)| i).filter(begins).min() else {
+            out.push_str(s);
+            continue;
+        };
+        let (now, ability) = s.split_at(at);
+        out.push_str(now);
+        if ABOUT_A_TARGET.iter().any(|w| ability.starts_with(w)) {
+            out.extend(ability.split_inclusive(',').next());
+        }
+    }
+    out
 }
 
 /// The text that says what the action targets, if it needs targets.
@@ -893,9 +910,9 @@ fn simple_targets_exist(g: &Game, p: PlayerId, text: &str) -> Option<bool> {
         "land",
     ];
     // The words that may follow without narrowing the choice.
-    const NEXT: [&str; 14] = [
+    const NEXT: [&str; 17] = [
         ".", ",", ":", "'s", " gets", " gains", " loses", " until", " to its", " deals", " for",
-        " can't", " doesn't", " becomes",
+        " can't", " doesn't", " becomes", " dies", " attacks", " is put",
     ];
     // The first of a list of kinds ("target artifact, enchantment, or legendary card from your
     // graveyard").
@@ -1566,6 +1583,16 @@ mod tests {
             ("Tear Asunder", no_target),
             // "Earthbend 3. Then each creature you control ...": "Target land you control becomes ..."
             ("Earthshape", no_target),
+            // "When target creature dies this turn, return that card to the battlefield ..."
+            ("Graceful Reprieve", no_target),
+            // "Until end of turn, whenever target creature deals damage, you gain that much life."
+            ("Spiritualize", no_target),
+            // "Until end of turn, target creature gets +4/+4 and gains trample, wither, and "When
+            // this creature attacks, target creature blocks it this turn if able.""
+            ("Tower Above", no_target),
+            // "Until end of turn, creatures you control gain "When this creature dies, it deals 2
+            // damage to target creature an opponent controls.""
+            ("Showstopper", None),
             // "Target player draws two cards. ...": not worked out.
             ("Combat Tutorial", Some(None)),
             // "Draw two cards."
@@ -1576,7 +1603,14 @@ mod tests {
         for c in ["Forest", "Grizzly Bears"] {
             t.battlefield(P0, c);
         }
-        for name in ["Unsummon", "Pacifism", "Earthshape"] {
+        for name in [
+            "Unsummon",
+            "Pacifism",
+            "Earthshape",
+            "Graceful Reprieve",
+            "Spiritualize",
+            "Tower Above",
+        ] {
             assert_eq!(target_there(&mut t, name), fine, "{name}");
         }
         assert_eq!(target_there(&mut t, "Tear Asunder"), no_target);
