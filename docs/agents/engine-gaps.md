@@ -2513,6 +2513,11 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   `triggered_mana_units` counts only what an ability adds for sure, so an automatic payment of a cumulative upkeep cost
   taps an Island for each {U} (and asks as each is tapped whether to add the other): with an Island and two {U} to pay, the
   player has to tap the Island first. An underestimate. Size: S.
+- **Triggered mana abilities out of range of the player who taps** (older; found by reading in the review of
+  property-tests-3's merge, Dec 26, not played out): with the limited range of influence option a triggered ability
+  doesn't trigger unless its event happens within the range of its source's controller (801.7), but
+  `mana_abilities.rs::mana_triggers` doesn't look at `multiplayer::range`, so a Mana Flare too far away would count for a
+  payment, which then can't be made. An overestimate. Size: S.
 - **An effect that changes only some of the types an ability chooses among** (pre-existing; the same comparison):
   Processing Plant's "{W}, {U}, {B}, or {C}" under Hall of Gemstone ("instead of any other color") is planned as the
   chosen color, without its {C}; likewise a Plains that adds one mana of any color (Chromatic Lantern) targeted by
