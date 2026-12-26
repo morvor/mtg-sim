@@ -482,6 +482,9 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
    (Emissary of Soulfire ruling: "that many instances of exalted"; a counter named for a
    variant gives the variant, reading 30), hone counters in 7c on the equipped
    creature (only while the bearer is an Equipment attached to something).
+   A counter of a variant of a keyword (122.1b: "as well as any variants of those keywords")
+   gives that variant, beside the plain keyword a counter of its own gives: they are different
+   abilities (702.11d, 702.19c), and `add_keywords_of` finds the variant by its keyword.
 9. **Intrinsic mana abilities** (305.6) are added after layer 4 (when the land types are
    known), as abilities that layer-6 effects can remove (Humility ruling: animated lands lose
    them). They are added even if the object has its own ability with the same words (a
@@ -507,8 +510,17 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
     `subtypes-removed-with-a-card-type-stay-removed-once-it-returns`, decided by the user) but
     checks a static ability's subtypes against the card types at the end of layer 4, so a
     static "is every creature type" given to a noncreature that a later layer-4 effect makes a
-    creature counts (register `subtype-gained-only-if-it-corresponds-as-the-effect-begins`);
-    the harness counts that difference under that id (nversion-layers-2).
+    creature counts (register `subtype-gained-only-if-it-corresponds-as-the-effect-begins`).
+    A permanent a resolved spell or ability puts onto the battlefield and says "is" a creature
+    type (611.2e; Rise from the Grave's "is a black Zombie") gets that type only if it's a
+    creature as it enters; one that isn't never gets it, even if an effect makes it a creature
+    later (same register entry, decided by the user, Dec 24). One that is a creature as it
+    enters keeps being given the type for as long as the effect applies: while it's no creature
+    it doesn't have it, and once a later layer-4 effect makes it a creature again the engine
+    gives it the type (checked at the end of layer 4), where this reference doesn't restore it.
+    A resolved effect on a permanent already on the battlefield still gives a subtype only if it
+    corresponds as the effect begins. The harness counts these differences, for static abilities
+    and resolved effects alike, under this reading (nversion-layers-2).
 12. **Setting subtypes** replaces only the subtypes of the kinds being set (205.1a): "is a
     Treefolk" replaces creature types, "is a Mountain" land types. Setting card types keeps
     instant/sorcery (205.1a).
@@ -621,9 +633,9 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
   changes the text representing the name, mana cost, color indicator, power and toughness,
   with no exception for a characteristic the card lacks, so this crate takes the full text
   (a creature card with no mana cost, such as Dryad Arbor, gives the Shapeshifter none).
-  The engine follows the ruling (keeping its own mana cost, so blue and green), a reading
-  the user decided (register `full-text-undefined-mana-cost`); the harness counts this
-  disagreement under that reading (nversion-layers-2).
+  The project owner decided the same on December 23 (the Shapeshifter has the card's missing
+  mana cost, mana value 0 and its colors only), so the engine agrees and the ruling is treated
+  as outdated.
 - Lignify (2007): "Lignify will overwrite static abilities that come from the creature itself
   (such as the one on Verduran Enchantress)" — Verduran Enchantress's ability is triggered, so
   the example doesn't fit (the same set's Dauntless Dourbark, named by another Lignify ruling,

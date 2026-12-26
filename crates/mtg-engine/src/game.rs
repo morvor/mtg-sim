@@ -78,6 +78,10 @@ pub struct GameConfig {
     pub max_turns: u32,
     /// Max decisions per game (safety valve for infinite loops).
     pub max_actions: u64,
+    /// The most permanents on the battlefield before the game is declared a draw, for
+    /// simulations (Horn of Gondor doubles its player's Humans every turn). `None`: no limit.
+    #[serde(default)]
+    pub max_permanents: Option<u32>,
     pub seed: u64,
     /// Planechase: play with a single communal planar deck (CR 901.15).
     #[serde(default)]
@@ -146,6 +150,7 @@ impl Default for GameConfig {
             brawl: false,
             max_turns: 200,
             max_actions: 200_000,
+            max_permanents: None,
             seed: 0,
             single_planar_deck: false,
             limited: false,
@@ -444,10 +449,6 @@ pub struct TurnHistory {
     pub spells_cast: Vec<(PlayerId, ObjectId)>,
     pub creatures_died: Vec<ObjectId>,
     pub permanents_left: Vec<ObjectId>,
-    /// Permanents (as they last existed) exiled by the replacement effect of a spell or
-    /// ability ("exile it instead"), with the controller of that spell or ability.
-    #[serde(default)]
-    pub exiled_by_replacement: Vec<(ObjectId, PlayerId)>,
     /// Permanents that entered the battlefield this turn, with the player under whose
     /// control each one entered and what each was as it entered ("if two or more nonland
     /// permanents entered the battlefield under your control this turn", "if a face-down
@@ -468,6 +469,10 @@ pub struct TurnHistory {
     /// effect replaced them ("the first time you would draw a card each turn").
     #[serde(default)]
     pub draws_proposed: BTreeMap<PlayerId, u32>,
+    /// The player whose draw is being performed or replaced, until a draw has taken its
+    /// place: that one is the same draw for `draws_proposed`.
+    #[serde(default)]
+    pub draw_being_replaced: Option<PlayerId>,
     pub life_gained: BTreeMap<PlayerId, u32>,
     pub life_lost: BTreeMap<PlayerId, u32>,
     pub damage_dealt_to_players: BTreeMap<PlayerId, u32>,
@@ -477,8 +482,9 @@ pub struct TurnHistory {
     /// with shared team turns, not always the one player whose turn it is.
     #[serde(default)]
     pub attacking_players: BTreeSet<PlayerId>,
-    /// The creatures that could have been declared as attackers during this turn's
-    /// declare attackers steps, as each began ([`crate::ability::Filter::CouldAttackThisTurn`]).
+    /// The creatures that attacked or could have during this turn's declare attackers steps:
+    /// in each, those that could have joined the attack made, or any legal attack if none was
+    /// ([`crate::ability::Filter::CouldAttackThisTurn`], `combat::who_could_attack`).
     #[serde(default)]
     pub could_attack: Vec<ObjectId>,
     /// (source, permanent) for each permanent tapped this turn to pay a cost of an
@@ -594,6 +600,10 @@ pub struct TurnHistory {
     /// opponent who attacked you this turn"). Recorded by `kw/block_history.rs`.
     #[serde(default)]
     pub attacks: Vec<DeclaredAttack>,
+    /// In `Game::last_turn_history`: there was a turn before the current one (not in a
+    /// game's first turn, a restarted game's included).
+    #[serde(default)]
+    pub played: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -785,6 +795,13 @@ pub struct Game {
     /// Replacement effects already applied to the event currently being replaced (for
     /// "instead" effects that generate nested events, CR 614.5).
     pub repl_context: Vec<Vec<crate::replacement::ReplKey>>,
+    /// While the tokens one instruction creates for a player are being replaced: the choices
+    /// made for the replacement effects on them ("you may create that many Clue tokens
+    /// instead", Flitwing; Jinnie Fay, Esix), and in which order they're applied. Those tokens
+    /// are one creation, which an effect modifies once (CR 614.5), so a choice holds for all
+    /// of them: for each kind, though the pipeline replaces the kinds one by one
+    /// (`Game::replace_later_token_kind`), and for the tokens another effect made of them.
+    pub creation_choices: crate::replacement::CreationChoices,
     /// Effects to run after an event that a replacement modified with "and also ...".
     pub post_replacement_effects: Vec<(crate::eval::Ctx, Effect)>,
     /// The entries of `post_replacement_effects` below this index belong to an event still
@@ -794,10 +811,9 @@ pub struct Game {
     pub rider_floor: usize,
     /// While simultaneous damage events are being replaced: the additional instructions of
     /// the prevention effects applied to them, one per prevention effect (keyed as in
-    /// `prevention::damage_prevented`), for all the damage it prevented (CR 615.5, 615.13),
-    /// and one per source for the damage a static ability couldn't prevent (that source).
-    #[allow(clippy::type_complexity)]
-    pub prevention_followups: Option<Vec<((u64, Option<ObjectId>), crate::eval::Ctx, Effect)>>,
+    /// `prevention::damage_prevented`), for all the damage it was applied to, whether or not
+    /// it could be prevented (CR 615.5, 615.12a, 615.13).
+    pub prevention_followups: Option<Vec<(u64, crate::eval::Ctx, Effect)>>,
     /// While simultaneous damage events are being replaced: how much damage each
     /// [`ReplacementAction::PreventPerSource`] effect (keyed as in
     /// `prevention::damage_prevented`) has prevented from each source so far, and how much
@@ -810,12 +826,9 @@ pub struct Game {
     /// its recipients divided what's left of it (`prevention::divide_shields`): (effect
     /// key, source, recipient, damage still to prevent or redirect).
     pub per_source_division: Vec<(u64, ObjectId, Entity, u32)>,
-    /// While the results of simultaneous damage events are being applied: the life each
-    /// player gains as part of that damage event and hasn't gained yet (lifelink, and
-    /// prevention effects' "you gain life equal to the damage prevented"). A replacement
-    /// effect that looks at whether the event would reduce a life total below a number
-    /// looks at the whole event (CR 120.4d).
-    pub damage_event_gains: Vec<(PlayerId, u32)>,
+    /// While the losses and gains of life of one event are offered to the replacement
+    /// effects: what its other parts do to life totals.
+    pub event_life: crate::life_totals::EventLife,
     /// Link id (CR 607) used when recording exiled cards on the source.
     pub current_link: u16,
     /// State triggers that have triggered and haven't left the stack (CR 603.8).
@@ -830,6 +843,9 @@ pub struct Game {
     /// they cause are detected ("whenever a spell or ability causes a player to shuffle
     /// their library": see `kw/trigger_events.rs`).
     pub resolving: Option<ObjectId>,
+    /// The spell or ability whose cost is being paid, or the mana ability resolving, and
+    /// which events it performed ([`Game::event_cause`]).
+    pub performing: crate::event_causes::PerformState,
     /// Set while several players lose the game simultaneously, so the game's result is
     /// determined only once all of them have lost (CR 104.4a).
     pub losing_simultaneously: bool,
@@ -1062,18 +1078,20 @@ impl Game {
             sba_checks: 0,
             planar_die_rolls: 0,
             repl_context: vec![],
+            creation_choices: Default::default(),
             post_replacement_effects: vec![],
             rider_floor: 0,
             prevention_followups: None,
             prevented_per_source: Vec::new(),
             per_source_division: Vec::new(),
-            damage_event_gains: vec![],
+            event_life: Default::default(),
             current_link: 0,
             state_triggers_active: BTreeSet::new(),
             saved_ctx: BTreeMap::new(),
             play_grants: vec![],
             mana_ability_resolving: None,
             resolving: None,
+            performing: Default::default(),
             losing_simultaneously: false,
             named_exiles: vec![],
             mana_hint: None,
@@ -1389,6 +1407,18 @@ impl Game {
         id
     }
 
+    /// Whether `permanent` is what the spell `spell` became as it resolved, for what goes on
+    /// from the one to the other (CR 400.7a, 400.7c, 400.7d). What the card becomes after
+    /// that is another object (CR 400.7), and so is the permanent of a card that was
+    /// countered or returned to its owner's hand and then cast again.
+    pub fn is_permanent_of(&self, permanent: ObjectId, spell: ObjectId) -> bool {
+        let (p, s) = (self.obj(permanent), self.obj(spell));
+        s.zone == Zone::Stack
+            && s.next == Some(permanent)
+            && p.zone == Zone::Battlefield
+            && p.cast.is_some()
+    }
+
     /// Whether the object is still the same object in the given zone (CR 400.7).
     pub fn is_in_zone(&self, id: ObjectId, zone: Zone) -> bool {
         let o = self.obj(id);
@@ -1407,7 +1437,7 @@ impl Game {
     // Object creation
     // ------------------------------------------------------------------
 
-    fn push_object(&mut self, mut obj: GameObject) -> ObjectId {
+    pub(crate) fn push_object(&mut self, mut obj: GameObject) -> ObjectId {
         let id = ObjectId(self.objects.len() as u32);
         obj.id = id;
         obj.timestamp = self.new_timestamp();
@@ -1538,6 +1568,20 @@ impl Game {
         answer
     }
 
+    /// Tells a player's agent of a decision with one possible answer, which isn't asked
+    /// ([`Agent::only_choice`]).
+    pub(crate) fn only_choice(&mut self, player: PlayerId, decision: Decision) {
+        if self.dirty {
+            self.recompute();
+        }
+        let player = crate::multiplayer::substitute_chooser(self, player, &decision);
+        let decider = crate::player_control::decider(self, player);
+        let agents = self.agents.clone();
+        if let Ok(mut guard) = agents.0.lock() {
+            guard[decider.idx()].only_choice(self, player, &decision);
+        };
+    }
+
     /// Asks a yes/no question; `Default` answers `default`.
     pub fn ask_yes_no(
         &mut self,
@@ -1568,7 +1612,10 @@ impl Game {
     }
 
     /// Asks a player to choose between `min` and `max` entities from `candidates`.
-    /// Invalid or default answers choose the first `min` candidates.
+    /// Invalid or default answers choose the first `min` candidates. A player who must choose
+    /// all of them has no choice, and isn't asked (register `questions-only-for-a-choice`):
+    /// they're returned as `candidates` lists them. Where the order of the answer matters,
+    /// use [`Self::ask_objects_in_order`].
     pub fn ask_entities(
         &mut self,
         player: PlayerId,
@@ -1600,6 +1647,30 @@ impl Game {
         if candidates.is_empty() || most == 0 {
             return vec![];
         }
+        if min as usize == candidates.len() {
+            let decision = Decision::ChooseEntities {
+                source,
+                prompt: prompt.to_string(),
+                candidates: candidates.clone(),
+                min,
+                max: most,
+            };
+            self.only_choice(player, decision);
+            return candidates;
+        }
+        self.ask_which_entities(player, source, prompt, candidates, min, (most, max))
+    }
+
+    /// The question of [`Self::ask_entities_together`], asked whatever the candidates are.
+    fn ask_which_entities(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        prompt: &str,
+        candidates: Vec<Entity>,
+        min: u32,
+        (most, max): (u32, u32),
+    ) -> Vec<Entity> {
         let ans = self.ask(
             player,
             Decision::ChooseEntities {
@@ -1632,6 +1703,30 @@ impl Game {
         max: u32,
     ) -> Vec<ObjectId> {
         self.ask_objects_together(player, source, prompt, candidates, min, (max, max))
+    }
+
+    /// [`Self::ask_objects`] where the order the player names them in matters (what's done
+    /// with them is done one after another): with two or more, that's a choice even when all of
+    /// them must be chosen.
+    pub fn ask_objects_in_order(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        prompt: &str,
+        candidates: Vec<ObjectId>,
+        min: u32,
+        max: u32,
+    ) -> Vec<ObjectId> {
+        let max = max.min(candidates.len() as u32);
+        let min = min.min(max);
+        if max < 2 || candidates.len() < 2 {
+            return self.ask_objects(player, source, prompt, candidates, min, max);
+        }
+        let c = candidates.into_iter().map(Entity::Object).collect();
+        self.ask_which_entities(player, source, prompt, c, min, (max, max))
+            .into_iter()
+            .filter_map(Entity::object)
+            .collect()
     }
 
     /// [`Self::ask_entities_together`] of objects.
@@ -1695,6 +1790,17 @@ impl Game {
         min: i64,
         max: i64,
     ) -> i64 {
+        // One possible number is no choice (register `questions-only-for-a-choice`).
+        if max <= min {
+            let decision = Decision::ChooseNumber {
+                source,
+                prompt: prompt.to_string(),
+                min,
+                max: min,
+            };
+            self.only_choice(player, decision);
+            return min;
+        }
         match self.ask(
             player,
             Decision::ChooseNumber {
@@ -1706,6 +1812,44 @@ impl Game {
         ) {
             Answer::Number(n) if n >= min && n <= max => n,
             _ => min,
+        }
+    }
+
+    /// Asks a player to divide `total` among `recipients`, at least `min_each` to each (CR
+    /// 601.2d); how much each gets. With only one way to divide it (one recipient, or just
+    /// enough for each) they aren't asked (register `questions-only-for-a-choice`). The default is
+    /// as even as possible, the rest going to the first ones (register `default-division`).
+    pub(crate) fn ask_division(
+        &mut self,
+        player: PlayerId,
+        source: ObjectId,
+        total: u32,
+        recipients: &[Entity],
+        min_each: u32,
+    ) -> Vec<u32> {
+        let n = recipients.len() as u32;
+        let even = (0..n)
+            .map(|i| total / n + u32::from(i < total % n))
+            .collect();
+        let decision = Decision::Divide {
+            source,
+            total,
+            recipients: recipients.to_vec(),
+            min_each,
+        };
+        if n < 2 || u64::from(total) <= u64::from(n) * u64::from(min_each) {
+            self.only_choice(player, decision);
+            return even;
+        }
+        match self.ask(player, decision) {
+            Answer::Numbers(v)
+                if v.len() == recipients.len()
+                    && v.iter().all(|x| *x >= i64::from(min_each))
+                    && crate::decision::checked_sum(&v) == Some(i64::from(total)) =>
+            {
+                v.into_iter().map(|x| x as u32).collect()
+            }
+            _ => even,
         }
     }
 
@@ -1848,6 +1992,7 @@ impl Game {
 
     /// Handles a player leaving a multiplayer game (CR 800.4a).
     pub(crate) fn after_player_leaves(&mut self, p: PlayerId) {
+        crate::multiplayer::departed::note(self, &[p]);
         self.players[p.idx()].left_game = true;
         // CR 708.9: their face-down permanents and spells are revealed.
         crate::facedown::reveal_all(self, Some(p));

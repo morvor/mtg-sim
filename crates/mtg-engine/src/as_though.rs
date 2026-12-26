@@ -3,7 +3,7 @@
 
 use crate::ability::PlayerModification;
 use crate::game::Game;
-use crate::mana::{ManaCost, ManaSymbol};
+use crate::mana::ManaCost;
 use crate::object::Zone;
 use crate::types::*;
 
@@ -28,7 +28,8 @@ pub fn spends_as_any_color(g: &Game, p: PlayerId) -> bool {
 /// mana actually spent don't change (CR 609.4b): the symbol isn't generic mana, and one of
 /// whose colors `p` may pay with life rather than mana ("For each {B} in a cost, you may pay
 /// 2 life rather than pay that mana", K'rrik, Son of Yawgmoth) can still be paid with that
-/// life ([`ManaSymbol::paid_with_any_mana_by`]). The symbols stay as they are for a player
+/// life ([`ManaSymbol::paid_with_any_mana_by`]). A Phyrexian symbol is a colored symbol too
+/// (CR 107.4f): one mana of any type pays it, or 2 life. The symbols stay as they are for a player
 /// who may spend other mana "only as though it were colorless mana"
 /// ([`crate::kw::spend_rules::limits_other_mana`]).
 pub fn payment_cost(g: &Game, p: PlayerId, cost: &ManaCost) -> ManaCost {
@@ -37,14 +38,8 @@ pub fn payment_cost(g: &Game, p: PlayerId, cost: &ManaCost) -> ManaCost {
     }
     let mut c = cost.clone();
     for s in c.symbols.iter_mut() {
-        if matches!(
-            s,
-            ManaSymbol::Colored(_)
-                | ManaSymbol::Hybrid(..)
-                | ManaSymbol::TwoHybrid(_)
-                | ManaSymbol::ColorlessHybrid(_)
-        ) {
-            *s = s.paid_with_any_mana_by().unwrap_or(ManaSymbol::Generic(1));
+        if let Some(any) = s.paid_with_any_mana_by() {
+            *s = any;
         }
     }
     c
@@ -81,6 +76,16 @@ pub enum HasteUse {
     Attack(Option<crate::types::Entity>),
     /// `p` activates its {T}/{Q} abilities (see `activation_costs::as_though_haste`).
     Activate(PlayerId),
+}
+
+/// CR 302.6: whether `o` is a creature whose {T} and {Q} abilities `p` can't activate yet: it
+/// came under its controller's control this turn, and neither has haste nor may be used as though
+/// it had (CR 609.4).
+pub(crate) fn summoning_sick(g: &Game, p: PlayerId, o: &crate::object::GameObject) -> bool {
+    o.is_creature()
+        && o.summoning_sick
+        && !o.has_keyword(crate::keywords::KeywordKind::Haste)
+        && !as_though_haste(g, o.id, HasteUse::Activate(p))
 }
 
 /// Whether an effect lets `creature` do something as though it had haste: attack

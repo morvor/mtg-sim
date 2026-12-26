@@ -357,7 +357,8 @@ fn magma_opus_chooses_all_targets_and_the_division_as_it_is_cast() {
     assert!(on_stack(&t, spell));
     assert_eq!(stack_targets(&t, spell).len(), 6);
     assert_eq!(target_bounds(&t, P0, from), vec![(0, 4), (2, 2)]);
-    let divides: Vec<(u32, u32)> = t.asked()[from..]
+    let divides: Vec<(u32, u32)> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             Decision::Divide {

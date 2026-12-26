@@ -9,7 +9,7 @@ use crate::oracle::CompileContext;
 
 /// An entering object isn't on the battlefield yet, so "permanent" in the subject means
 /// any object that would become a permanent.
-fn entering_filter(f: Filter) -> Filter {
+pub(crate) fn entering_filter(f: Filter) -> Filter {
     match f {
         Filter::Permanent => Filter::Any,
         Filter::And(v) => Filter::and(v.into_iter().map(entering_filter).collect()),
@@ -38,8 +38,11 @@ fn subject_list(subj: &str) -> Option<Filter> {
         .flat_map(|p| p.split(" and "))
         .flat_map(|p| p.split(" or "))
     {
-        let (f, plural, tail) = parse_object_phrase(p.trim())?;
-        if !plural || !end(tail).is_empty() {
+        let p = p.trim();
+        let (f, plural, tail) = parse_object_phrase(p)?;
+        // "Spacecraft you control enter ...": the plural is the same word.
+        let last = p.rsplit(' ').next().unwrap_or(p);
+        if !(plural || super::statics::plural_like_singular(last)) || !end(tail).is_empty() {
             return None;
         }
         parts.push(f);
@@ -247,6 +250,10 @@ fn others_enter_with_counters(l: &str, text: &str, ctx: &CompileContext) -> Opti
             }
             None => each,
         };
+        // "Other" than the creature entering, not than this effect's source.
+        if each.split(' ').any(|w| matches!(w, "other" | "another")) {
+            return None;
+        }
         let v = match each {
             // "mana from a Treasure spent to cast them" (see `mana_4`).
             _ if super::mana_4::entering_mana_from(each).is_some() => {
@@ -260,11 +267,15 @@ fn others_enter_with_counters(l: &str, text: &str, ctx: &CompileContext) -> Opti
                 Value::Custom("creatures_you_controlled_died_this_turn".into())
             }
             _ => {
-                let (f, _, tail) = parse_object_phrase(each)?;
-                if !end(tail).is_empty() {
-                    return None;
+                match parse_object_phrase(each).filter(|(_, _, tail)| end(tail).is_empty()) {
+                    Some((f, _, _)) => Value::Count(f),
+                    // "for each creature type among non-Borg creatures you already control"
+                    // (Jean-Luc, Mon Capitaine).
+                    None if each.starts_with("creature type among ") => {
+                        super::statics::parse_for_each(each, None)?
+                    }
+                    None => return None,
                 }
-                Value::Count(f)
             }
         };
         match n {

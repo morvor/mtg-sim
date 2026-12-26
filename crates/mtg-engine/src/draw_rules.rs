@@ -18,18 +18,37 @@ use crate::types::*;
 /// draws, on which its later instructions act, are `vars::REVEALED` (CR 614.11b).
 pub const DRAWN_THIS_WAY: Var = vars::USER + 6061;
 
-/// "If you don't draw a card this way", "if you didn't draw cards this way": none of the cards
-/// [`DRAWN_THIS_WAY`] is yours. A draw a replacement effect replaced with something else
-/// isn't one, though the instruction was performed (CR 614.6; Cut a Deal rulings).
-pub fn you_drew_none_this_way() -> Condition {
-    Condition::Compare(
-        Value::CountSel(Box::new(Sel::Matching(
-            Box::new(Sel::Var(DRAWN_THIS_WAY)),
-            Filter::OwnedBy(PlayerRel::You),
-        ))),
-        Cmp::Eq,
-        Value::c(0),
-    )
+/// "For each card drawn this way", "the number of cards drawn this way": how many cards the
+/// latest draw instruction drew, whoever drew them (interpretation
+/// `cards-drawn-this-way-whoever-drew-them`).
+pub fn drawn_this_way() -> Value {
+    Value::CountSel(Box::new(Sel::Var(DRAWN_THIS_WAY)))
+}
+
+/// "The number of cards they drew this way", "if you don't draw a card this way": how many of
+/// the cards the latest draw instruction drew were drawn by `who`.
+pub fn drew_this_way(who: PlayerRel) -> Value {
+    Value::CountSel(Box::new(Sel::Matching(
+        Box::new(Sel::Var(DRAWN_THIS_WAY)),
+        Filter::OwnedBy(who),
+    )))
+}
+
+/// Whose draws `v` counts, if it's [`drew_this_way`].
+pub fn as_drew_this_way(v: &Value) -> Option<PlayerRel> {
+    let Value::CountSel(s) = v else { return None };
+    match s.as_ref() {
+        Sel::Matching(drawn, Filter::OwnedBy(who)) => {
+            matches!(drawn.as_ref(), Sel::Var(v) if *v == DRAWN_THIS_WAY).then_some(*who)
+        }
+        _ => None,
+    }
+}
+
+/// Whether an instruction only starts the record of the cards drawn this way afresh, before one
+/// that may not draw any: nothing a card says.
+pub(crate) fn starts_afresh(e: &Effect) -> bool {
+    matches!(e, Effect::Store { var, sel: Sel::None } if *var == DRAWN_THIS_WAY)
 }
 
 /// How many more cards `p` may draw this turn because of effects that say a player can't
@@ -356,6 +375,16 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     .into_iter()
                     .all(|p| !g.player(p).library.is_empty())
         }
+        // Nor "you may exile the top card of your library" with no card there (Dance with
+        // Calamity's "as many times as you choose").
+        Effect::Exile {
+            what: Sel::TopOfLibrary(who, n),
+            ..
+        } => {
+            g.eval_value(n, ctx) <= 0
+                || g.eval_player(who, ctx)
+                    .is_none_or(|p| !g.player(p).library.is_empty())
+        }
         // CR 701.17b: a player can't choose to mill more cards than their library has.
         Effect::Mill { who, n } => {
             let n = g.eval_value(n, ctx).max(0) as usize;
@@ -462,16 +491,19 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
         }
         // Named effects a keyword implements (e.g. exiling craft materials, CR 702.167a).
         Effect::Custom(name) => crate::kw::custom_effect_possible(g, name, ctx).unwrap_or(true),
-        // "You may search ...": a player who can't search libraries can't choose to (so
+        // "You may search ...": a player who can't search the library can't choose to (so
         // they don't shuffle either, CR 118.12b).
-        Effect::Search { who, .. } => {
+        Effect::Search { who, whose, .. } => {
             let mut searchers = g.eval_players(who, ctx);
             if searchers.is_empty() {
                 searchers.push(ctx.controller);
             }
-            searchers
-                .into_iter()
-                .any(|p| !g.player_restricted(p, |r| matches!(r, Restriction::CantSearch(_))))
+            searchers.into_iter().any(|p| {
+                let mut c = ctx.clone();
+                c.iter_player = Some(p);
+                let owner = g.eval_player(whose, &c).unwrap_or(p);
+                crate::search_rules::can_search(g, p, owner, ctx)
+            })
         }
         Effect::SearchCards(spec) => crate::search_rules::possible(g, spec, ctx),
         _ => true,

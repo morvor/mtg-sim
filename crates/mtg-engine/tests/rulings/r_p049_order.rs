@@ -203,7 +203,8 @@ fn professor_onyxs_sacrifices_let_each_opponent_choose_among_their_greatest_powe
     activate_containing(&mut t, P0, onyx, "greatest power").unwrap();
     t.resolve_all();
     // P1 chose among the two Giants only, before P2.
-    let choices: Vec<(PlayerId, Vec<Entity>)> = t.asked()[from..]
+    let choices: Vec<(PlayerId, Vec<Entity>)> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { candidates, .. } => Some((*p, candidates.clone())),

@@ -33,8 +33,9 @@
 //! library goes back to it, CR 734.1's "other than the stack"). The kept actions are actions
 //! that happened: abilities trigger on them as on any other (a draw, a card leaving the
 //! battlefield, a mill, a shuffle), but not on the undone part of the event they were part
-//! of (a sacrifice for offering that a replacement effect made a library action is a payment,
-//! and canceled; the register entry `reversal-kept-library-actions-trigger`).
+//! of (a creature sacrificed for the spell itself, that a replacement effect shuffled into its
+//! library, wasn't sacrificed: that was a payment, and is canceled; the register entry
+//! `reversal-kept-library-actions-trigger`).
 
 use crate::events::{Event, MoveCause};
 use crate::game::Game;
@@ -234,13 +235,16 @@ fn perform_kept(g: &mut Game, mut r: Replay, whole: &[Arc<ManaActivation>], stri
             Event::CountersAdded {
                 target: Entity::Object(o),
                 kind,
-                n,
-                by: Some(by),
                 as_put: None,
                 ..
             } => {
-                let counters = r.entered_with.entry(*o).or_default();
-                counters.push((kind.clone(), *n, *by));
+                let put = e.counters_put().into_iter();
+                let put: Vec<_> = put
+                    .filter_map(|s| Some((kind.clone(), s.n, s.by?)))
+                    .collect();
+                if !put.is_empty() {
+                    r.entered_with.entry(*o).or_default().extend(put);
+                }
             }
             _ => {}
         }

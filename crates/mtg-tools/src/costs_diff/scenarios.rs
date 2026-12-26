@@ -4,7 +4,7 @@
 
 use super::{Opts, Tally};
 use mtg_engine::card::{CardDef, Layout};
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Action, Answer, SpecialAction};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaCost;
 use mtg_engine::object::{CastMethod, Characteristics, Zone};
@@ -355,6 +355,25 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             t.lands(P0, "Plains", 3);
             let _ = t.activate(P0, b, 0, &[o(c)]);
         }),
+        // Life paid, and more or less of it lost (CR 118.11, 119.4).
+        ("Greed's life doubled by Bloodletter of Aclazotz", |t| {
+            main_phase(t, P1);
+            t.battlefield(P1, "Bloodletter of Aclazotz");
+            let g = t.battlefield(P0, "Greed");
+            t.lands(P0, "Swamp", 1);
+            t.g.turn.priority = Some(P0);
+            t.activate(P0, g, 0, &[]).unwrap();
+            assert_eq!(t.life(P0), 16);
+        }),
+        ("Greed's life paid under Enduring Angel", |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Enduring Angel");
+            let g = t.battlefield(P0, "Greed");
+            t.lands(P0, "Swamp", 1);
+            t.g.players[P0.idx()].life = 2;
+            t.activate(P0, g, 0, &[]).unwrap();
+            assert_eq!(t.life(P0), 3);
+        }),
         // Sacrifice this as a cost (Mind Stone's draw ability).
         ("Mind Stone's sacrifice ability", |t| {
             main_phase(t, P0);
@@ -670,6 +689,18 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
         // ("Sacrifice this creature: Add {B}{B}.") pays with its mana, then with its card for
         // delve (item diff-triage-1).
         (VASSAL_DELVED, |t| empty_the_pits(t, P0)),
+        // The same for a spell with convoke too (Teval, Arbiter of Virtue: "Spells you cast have
+        // delve."), which the engine doesn't plan (register `default-cost-helpers`): Lotus Petal
+        // makes one {G}, and its card is the third mana of X only for the reference.
+        (PETAL_NOT_PLANNED, |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Teval, Arbiter of Virtue");
+            t.battlefield(P0, "Lotus Petal");
+            t.lands(P0, "Forest", 2);
+            t.graveyard(P0, "Forest");
+            let c = t.hand(P0, "Chord of Calling");
+            cast(t, P0, c, &[]);
+        }),
         // Blood Vassal, tapped for {G} (Cryptolith Rite) and then sacrificed for {B}{B}.
         (VASSAL_TAPPED, |t| {
             main_phase(t, P0);
@@ -881,8 +912,38 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let c = t.custom(P0, cleric("{B}{B/P}{W/P}{1}{C/W}"), Zone::Hand(P0));
             cast(t, P0, c, &[]);
         }),
+        // Simian Spirit Guide: "Exile this card from your hand: Add {R}."
+        (SPIRIT_GUIDE, |t| {
+            main_phase(t, P0);
+            t.hand(P0, "Simian Spirit Guide");
+            let b = t.hand(P0, "Lightning Bolt");
+            cast(t, P0, b, &[pl(P1)]);
+        }),
+        // Dream Devourer: "Each nonland card in your hand without foretell has foretell. Its
+        // foretell cost is equal to its mana cost reduced by {2}." {X}{R}{R} with X = 3 is
+        // {1}{R}{R} (CR 107.4b).
+        (FORETOLD_X, |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Dream Devourer");
+            t.lands(P0, "Mountain", 3);
+            let card = t.hand(P0, "Rolling Thunder");
+            t.g.turn.priority = Some(P0);
+            let foretell = Action::Special(SpecialAction::Foretell { card });
+            let _ = t.g.perform_action(P0, foretell);
+            t.advance_to(P1, Step::Upkeep);
+            t.advance_to(P0, Step::PrecombatMain);
+            let c = t.g.current(card);
+            let m = CastMethod::Keyword(KeywordKind::Foretell);
+            let _ = t.cast(P0, c).method(m).x(3).target(P1).try_go();
+        }),
     ]
 }
+
+/// Mana of a card in the hand, which the reference doesn't know.
+const SPIRIT_GUIDE: &str = "Lightning Bolt with only a Simian Spirit Guide in hand";
+
+/// A reduction of a cost with {X} in it that takes off what X stands for.
+const FORETOLD_X: &str = "Rolling Thunder foretold with Dream Devourer, X = 3";
 
 /// A greatest X that the targets decide.
 const FIREBALL: &str = "Fireball's X with Hinata, Dawn-Crowned";
@@ -930,6 +991,9 @@ fn cleric(cost: &str) -> CardDef {
 
 /// A permanent sacrificed for its mana, its card then exiled for delve.
 const VASSAL_DELVED: &str = "Empty the Pits's X with a Blood Vassal";
+
+/// The same for a spell that convoke may help pay for: a payment only the reference finds.
+const PETAL_NOT_PLANNED: &str = "Chord of Calling's X with delve and a Lotus Petal";
 
 /// A permanent tapped for mana, then sacrificed for more.
 const VASSAL_TAPPED: &str = "Phyrexian Rager with a Blood Vassal tapped, then sacrificed";
@@ -1269,6 +1333,41 @@ mod tests {
         );
     }
 
+    /// Mana of a card in the hand (CR 113.6, 605.3a) is a resource the reference doesn't know,
+    /// and named as such: without it, a payment made with it would be a disagreement.
+    #[test]
+    fn a_payment_with_a_card_in_the_hand_isnt_judged() {
+        let rec = record(SPIRIT_GUIDE);
+        assert_eq!(rec["engine"]["payment"]["ok"], json!(true));
+        let out = super::super::compare(&rec).unwrap_or_else(|_| panic!("not compared"));
+        assert!(out.mismatches.is_empty());
+        assert_eq!(
+            out.partial,
+            ["paid: resources the reference doesn't model may have paid"]
+        );
+        let mut r = rec.clone();
+        r["omitted"] = json!([]);
+        assert_eq!(mismatches(&r), ["paid"]);
+    }
+
+    /// "Its foretell cost is equal to its mana cost reduced by {2}" of {X}{R}{R} takes off
+    /// what X stands for (CR 107.4b, 601.2f): with X = 3 the total is {1}{R}{R}, and X = 4 can't
+    /// be paid with three Mountains.
+    #[test]
+    fn a_reduction_of_an_alternative_cost_with_x_is_compared() {
+        let rec = record(FORETOLD_X);
+        assert_eq!(rec["engine"]["payment"]["ok"], json!(true));
+        assert_eq!(rec["engine"]["x_offered"][1], json!(3));
+        assert_eq!(rec["engine"]["x_next"]["cost_payable"], json!(false));
+        assert_eq!(mismatches(&rec), [""; 0]);
+        // Were it a reduction by {1}, the total would differ.
+        let mut r = rec.clone();
+        let effects = r["effects"].as_array_mut().unwrap();
+        assert_eq!(effects.len(), 1);
+        effects[0]["amount"] = json!(1);
+        assert!(mismatches(&r).contains(&"total cost".to_string()));
+    }
+
     /// Mana abilities are activated only for a cost with a mana payment (CR 601.2g), whatever
     /// the reference would do: an engine that activated one for {0} is reported.
     #[test]
@@ -1301,6 +1400,27 @@ mod tests {
         let mut r = rec.clone();
         r["graveyard_widened"] = json!(false);
         assert_eq!(mismatches(&r), ["payable"]);
+    }
+
+    /// The same for the greatest X of a spell with delve that convoke may help pay for. With
+    /// delve alone the engine plans such a payment, and its X is compared.
+    #[test]
+    fn an_x_the_engine_plans_no_payment_for_is_left_out() {
+        let rec = record(PETAL_NOT_PLANNED);
+        assert_eq!(rec["graveyard_widened"], json!(true));
+        assert_eq!(rec["engine"]["x_offered"], json!([0, 2]));
+        let out = super::super::compare(&rec).unwrap_or_else(|_| panic!("not compared"));
+        assert!(out.mismatches.is_empty());
+        assert_eq!(
+            out.partial,
+            ["X offered: graveyard-exile candidates widened"]
+        );
+        let mut r = rec.clone();
+        r["graveyard_widened"] = json!(false);
+        assert_eq!(mismatches(&r), ["greatest X offered"]);
+        let planned = record(VASSAL_DELVED);
+        assert_eq!(planned["graveyard_widened"], json!(false));
+        assert_eq!(mismatches(&planned), [""; 0]);
     }
 
     /// The tags name what a graveyard-exile part of an ability takes, the cards its own

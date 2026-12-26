@@ -13,7 +13,7 @@ fn obj(id: ObjectId) -> Entity {
 
 /// The objects or players offered in the choices of them asked of P0 from the `from`th on.
 fn chosen_from(t: &TestGame, from: usize) -> Vec<Vec<Entity>> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { candidates, .. } if *p == P0 => Some(candidates.clone()),

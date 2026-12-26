@@ -70,7 +70,7 @@ fn a_card_cast_from_the_graveyard_is_on_the_stack_while_its_costs_are_paid() {
     // As the two cards were chosen to discard, Rona was already on the stack, and no
     // other player was asked anything while it was being cast.
     assert_eq!(seen.lock().unwrap().clone(), vec![(true, false)]);
-    assert!(t.asked()[from..].iter().all(|(p, _)| *p == P0));
+    assert!(t.offered_since(from).iter().all(|(p, _)| *p == P0));
     assert_eq!(t.hand_size(P0), 0);
     t.resolve_all();
     assert_eq!(

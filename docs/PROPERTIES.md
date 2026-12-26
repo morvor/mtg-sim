@@ -8,12 +8,16 @@ damage, pools, life and counter accounting — are in `crates/mtg-sim/src/checks
 
 Properties 1–4 relate whole random games. Properties 5–8 are checked exhaustively: over
 every fully supported card, or over many small generated cases against a brute-force
-oracle written from the rules (not from the engine code it checks).
+oracle written from the rules (not from the engine code it checks). Properties 9–14
+(property-tests-3) look at what those don't: the list of legal actions, the layers' independence
+from order, copies of abilities and spells as they resolve, the multiplayer variants, the
+library cards a decision shows, and payments with cost changes.
 
 Code: `crates/mtg-engine/src/properties/` (the checks, a seat-independent agent, the
-canonical renaming of players and objects; `copies.rs`, `payment.rs`, `damage.rs`),
+canonical renaming of players and objects; `copies.rs`, `copies_resolved.rs`, `payment.rs`,
+`damage.rs`, `layer_order.rs`),
 `crates/mtg-api/src/replay.rs` (transcripts and replays), `crates/mtg-api/src/hidden.rs`
-(hidden information). Tests: `crates/mtg-engine/tests/properties/` (a fixed set of games,
+(hidden information), `shown.rs` (the cards shown), `exact.rs` (legal actions). Tests: `crates/mtg-engine/tests/properties/` (a fixed set of games,
 and samples of properties 5, 7 and 8), `crates/mtg-api/tests/replay.rs`,
 `crates/mtg-api/tests/hidden_information.rs`. `mtg-sim --properties --property NAME` runs
 each property at scale (`crates/mtg-sim/src/properties.rs`, `exhaustive.rs`).
@@ -37,14 +41,22 @@ cargo run --release -p mtg-sim -- --properties --property copies-dynamic --strid
 cargo run --release -p mtg-sim -- --properties --property hidden --games 400 --jobs 3
 cargo run --release -p mtg-sim -- --properties --property payment --games 200000 --jobs 3
 cargo run --release -p mtg-sim -- --properties --property damage --games 20000 --jobs 3
+cargo run --release -p mtg-sim -- --properties --property copies-resolved --jobs 3   # 11: every card
+cargo run --release -p mtg-sim -- --properties --property actions --games 500 --jobs 3   # 9 and 10
+cargo run --release -p mtg-sim -- --every-card --threads 3 --from 0 --count 4000 --exact 10   # 9 and 10
+cargo run --release -p mtg-sim -- --properties --kind 2hg --games 300 --jobs 3   # 12: range, 2hg, emperor, grand-melee
 ```
+
+Property 13 is part of `hidden`, and 14 of `payment`. `--kind` plays properties 1–4 (with
+`--property`, one of them) in games of that variant.
 
 `copies` takes `--from N --count M` (cards of the pool sorted by name) or `--card NAME`;
 `copies-dynamic` checks every `--stride`th card (default 100) from `--from`; `hidden`,
 `payment` and `damage` check `--games` cases from `--seed` (`--only G` replays case G).
 Each violation is printed with the command that reproduces it. `MTG_COPY_DEBUG=1` prints
-both games' outcomes and logs for a dynamic copy check (`--card NAME`), and
-`MTG_DAMAGE_DEBUG=1` every assignment a combat damage case compares.
+both games' outcomes and logs for a dynamic copy check (`--card NAME`),
+`MTG_DAMAGE_DEBUG=1` every assignment a combat damage case compares, and `MTG_EXACT_BOARD=1`
+the board at each violation of property 9.
 
 For properties 1–4: Games get new random decks (`mtg-sim`'s random 60-card decks of fully
 supported cards) and cycle through 2, 2, 3 and 4 players unless `--players N` is given; they
@@ -149,6 +161,8 @@ attempts included.
 
 * `determinism`: the same game played twice in one process gives equal transcripts, equal
   hashes of the whole game at the beginning of every turn, and an equal final game.
+  (Two builds aren't compared: the registries the engine lists things from are ordered by
+  name, not as the linker placed them.)
 * `replay`: a game played through the agent protocol (an `mtg_api::Session` with every seat
   external, answered at random) is recorded as a transcript in the `--transcript` format;
   replayed in a new game from the transcript's answers (`mtg_api::replay`), every request
@@ -293,8 +307,9 @@ restriction on its mana) and searches every way of activating them (each at most
 each choice of color) and every assignment of the mana to the symbols, with life for
 Phyrexian symbols — only life left after the mana abilities' damage.
 
-* Whenever the oracle finds a payment, the spell must be a legal action (checked when X
-  is 0, since the list doesn't depend on the X chosen later) and casting it must succeed.
+* Whenever the oracle finds a payment, the spell must be a legal action, the values offered
+  for its X must reach the one paid for, and casting it must succeed, with that X and with
+  every choice left to its default.
 * Every payment the engine makes must be legal: some activation of the sources it used
   must make exactly the mana spent plus what's left in the pool, and the mana spent (with
   its snow status and restrictions) and the life it lost beyond the sources' damage must
@@ -329,6 +344,141 @@ default. Cases whose declarations the engine changed (an illegal block) or with 
 
 **Scope.** 60 combats in `cargo test` (about 3 seconds); `mtg-sim` runs any number.
 
+## 9. Legal-action exactness
+
+**Rules basis.** CR 117.1 (what a player with priority may do), 601.2–601.3, 602.2, 602.5
+(casting, activating), 305.1–305.2 (land plays), 116.2 (special actions), 118.3 (costs that can't
+be paid), 601.2c (targets).
+
+**The property.** What a player is offered at priority can be taken, and what isn't offered
+can't be, for a reason the rules give.
+
+**The check** (`mtg_api::exact::check`). At a priority decision, everything the player could try is
+tried: casting each card of theirs in their hand, their graveyard, exile and the command zone, in each
+way its faces and keywords give; activating each activated ability of each permanent and of each of those
+cards, other players' permanents included; playing each land; turning up each face-down permanent;
+suspending, foretelling and plotting. Each is tried on copies of the game as it is and with plenty of mana
+of every type in the player's pool, with the engine's own payment, first with the engine's default choices,
+then with several others (for a spell with assist, another player's help too). An activation skips the check the list uses
+(`Game::activate_ability_unchecked`), so the two can't agree by construction. Every other way of casting
+those cards the engine knows of (an alternative cost, without paying, face down) and everything else that's
+listed (a card of a library or of another player's, the other special actions) are tried too; for these the
+list and the outcome are compared, but no reasons are read.
+
+* An action listed must be possible with plenty of mana. One only plenty of mana pays for is a violation
+  unless it's one of the favorable assumptions registered as `castability-is-optimistic` (restricted mana,
+  objects counted for mana and for convoke, improvise or delve, a reduction that depends on a choice: one of the
+  player's own objects that changes costs by a target or a condition, not any that changes them); the
+  list for external agents (`mtg_api::legal`) leaves those out, and must not leave out anything that's
+  possible.
+* An action not listed must be impossible. If only its mana is missing, the player's mana abilities are
+  activated one by one in several orders: a spell that can be paid for then should have been listed.
+* The **reasons** against each action are worked out from its Oracle text, printed types and the public
+  state of the game, never from the engine's compiled abilities. A *hard* one rules the action out (a
+  sorcery on another player's turn, CR 307.1; an ability with {T} of a tapped permanent; another player's
+  ability; a second land; a legendary sorcery without a legendary creature): listing or taking it anyway is
+  a violation. A *soft* one may (an object says "can't cast"; a cost other than mana). A missing target is a
+  reason only for targets the action itself needs: not for those of a permanent spell's abilities, nor for ones
+  that may be none ("up to one target creature"; 115.1a, 115.1d, 115.6). An action that's
+  impossible for no reason found is a violation too. The counts by reason are printed, and
+  `MTG_EXACT_REASONS=FILE` gets the cards behind each soft one, to be read against their texts.
+
+**Scope.** `cargo test -p mtg-api --test exact_actions` plays a few random games; `mtg-sim --properties
+--property actions` checks every 5th priority decision of each player of random games of 2, 2, 3 and 4
+players, and `mtg-sim --every-card --exact N` every `N`th one inside the every-card fuzz.
+
+## 10. The layers don't depend on the order things are listed in
+
+**Rules basis.** CR 613.7 (timestamps), 613.8a–c (dependencies), 613.7m (the only order the rules take from
+the players).
+
+**The property.** With the lists of permanents, exiled cards, objects in the command zone and continuous
+effects reversed or shuffled on a copy of the game (each object and effect keeping its timestamp), every
+object's characteristics and controller come out the same.
+
+**The check** (`properties::layer_order::check`) runs at the decisions property 9 looks at. What the
+characteristics should *be* is compared with an independent implementation by `mtg-tools layers-diff`
+(`crates/mtg-layers-ref`), which shuffles the lists it's given too; this property adds the boards
+it can't translate.
+
+## 11. A copy of an ability or spell does what the original does
+
+**Rules basis.** CR 707.10 (a copy of a spell or ability has its characteristics and every choice made for
+it; it isn't cast or activated), 707.10b (a copy of an ability has the same source).
+
+**The check** (`properties::copies_resolved::check_card`), for every card of the pool. In a small fixture,
+each of its activated abilities is activated (from the battlefield, the hand and the graveyard), and its
+triggered abilities trigger as it enters, as spells are cast, as it attacks, as turns begin and as it goes
+to the graveyard; an instant or sorcery is cast. Each time the ability or spell is on top of the stack, the game
+goes on twice: the original resolves, or a copy of it (`copy::copy_spell`: Strionic Resonator, Lithoform
+Engine, Twincast) resolves in its place. With the same choices, the two boards must be equal.
+
+What's compared is the board (as in property 5), each permanent's types, colors and abilities, the cards in hands
+and libraries, and how many continuous effects, replacement effects, delayed triggered abilities and extra turns
+there are. A spell is cast three times: with the engine's defaults, with random choices, and with random choices
+and every optional cost paid (kicker, buyback, ...).
+
+**Allowed differences.** The original spell's card, and with it rebound (702.88a) and cipher (702.99a: only a card is
+encoded; a copy that asks for a creature to encode it on is a violation). Spells whose text asks what mana was
+spent on them, where or when they were cast ("if this spell was cast from your hand") or for other spells aren't
+compared: a copy wasn't cast (CR 707.10), and "another spell you've cast" includes, for a copy, the original (Burrog
+Barrage). Nor are tokens that go on counting the cards in graveyards, where the copy leaves none (Sound the Call).
+
+Property 5 also copies planeswalkers and battles with a Clone-like card now, not only as tokens.
+
+**Scope.** Every 200th card in `cargo test`; `mtg-sim` checks the whole pool.
+
+## 12. The multiplayer variants
+
+Properties 1–4 over games of the variants free-for-all games never reach: `--kind range` (five players with
+a range of influence of one, CR 801), `2hg` (Two-Headed Giant, CR 805 and 810: shared team turns),
+`emperor` (six players, CR 809) and `grand-melee` (eight players, two turn markers, CR 807). In each,
+players also concede at random (CR 104.3a), so that players leave mid-game (CR 800.4) and team
+turns go on with one player (CR 805.10c). A rotation of the seats also rotates the teams, ranges and
+starting player. In a Grand Melee, whose turns are played by turns, a reversed action is checked right after it,
+before another marker's turn goes on.
+
+`mtg-tools combat-diff` and `settle-diff` check these variants' combat and state-based actions against
+independent implementations; `crates/mtg-fuzz` plays free-for-all, Commander and Brawl games.
+
+## 13. The hidden cards shown are those the effect entitles
+
+**Rules basis.** CR 400.2, 401.2, 401.5, 701.20 and 701.20e (revealing, looking at), 701.22a (scry), 701.23
+(search), 701.25a (surveil).
+
+**The check** (`mtg_api::shown::check`, at every decision of property 6's games). The cards of libraries
+and of other players' hands a decision offers must be ones the Oracle text of what's resolving (or being
+paid for) entitles the player to: a search, any card of that library, and when the text describes them in
+plain types ("a basic land card"), exactly the library's cards of that description; "look at the top N",
+"reveal the top N", scry and surveil N and the keywords that say so, no card below the Nth from the top, and for a
+scry or surveil exactly that many; anything else, none. Between spells and abilities, only the top card of a
+library, and only with something saying so (CR 401.5).
+
+## 14. Mana payment with cost changes and "as though" mana
+
+Property 7's boards, with one or two of these on half of them: Helm of Awakening, Etherium Sculptor,
+Training Grounds (its minimum of one mana), Trinisphere (a minimum total cost), Fist of Suns or an alternative
+cost of the card's own, Chromatic Orrery (any mana as any color), Sunglasses of Urza (white as red), Vizier of the
+Menagerie (mana of any type for creature spells); and half the subjects are activated abilities of
+creatures. The oracle works out the total costs by CR 601.2f from their texts, one for each way of announcing the
+hybrid and Phyrexian symbols (601.2b), and searches the payments as in property 7 with what "as though" lets
+each mana pay (609.4b: it doesn't change the cost). The engine's payment must spend exactly the mana of one of
+those totals.
+
+On a quarter of the boards the cost also has "pay N life" (an additional cost of the spell, or a part of the
+ability's cost), with Mana Confluence (life to pay for its mana) and Pristine Talisman (life gained as it makes
+mana) among the sources and one of these on two in five of them: Glacial Chasm (damage prevented), Furnace of Rath
+(damage doubled), Ashiok, Wicked Manipulator (paying life exiles cards instead) and K'rrik, Son of Yawgmoth (2 life
+for {B}). The oracle adds up the life in the order CR 601.2g–h gives: what the mana abilities take and give, then the
+cost's own payments, none of which may be more than the player has (119.4). Some cases are left open, so that
+the engine may pay or not (`Payable::may`): whether several payments under Ashiok are one, and a cost paid with
+life alone that needs the life mana abilities gain (none can be activated meanwhile, 601.2g; the player can activate
+them before).
+
+On an eighth of the boards more mana is added as permanents are tapped for mana, by a triggered mana ability of a
+permanent (Mana Flare), of a plane (Eloren Wilds) or a delayed one (High Tide): the oracle adds it to what the source
+makes (605.4a), as mana that isn't the source's own, so neither snow nor restricted.
+
 ## Bugs found
 
 Each was fixed, with a regression test citing the rules:
@@ -361,6 +511,83 @@ Each was fixed, with a regression test citing the rules:
 | hidden | A request's `id` was the number of decisions the game had asked of every player, so a seat could tell that another player had been asked something private (whether to begin the game with a Leyline from their opening hand) | 400.2, 402.3, 103.6 | the id numbers the seat's own decisions (`ProtocolAgent`; `docs/AGENT_PROTOCOL.md`) | `crates/mtg-api/tests/hidden_information.rs` (`request_ids_dont_count_other_players_hidden_decisions`) |
 | hidden | Cards looked at and then exiled face down by a separate instruction ("Look at the top two cards of target opponent's library and exile those cards face down", Petty Larceny) couldn't be looked at, though they could be cast: the offer to cast one depended on what it was | 406.3, 406.3b | the player who looked at them may go on looking at them | `tests/cr/r406_003_look_then_exile_face_down.rs` |
 | determinism, snapshot | The loop watch's game states (hashes of the game at priority, CR 733.3, 104.4b) held the ids of abilities in continuous effects and of mana riders, drawn from the process-wide counter, so two runs of one game, or a game and its copy, saw different states (`--seed 41`, game 18 of 120, judge-audit-2's review) | 733.3, 104.4b | the fingerprint leaves those ids out (`ability::without_ability_uids`; register `mandatory-loop-detection`) | `tests/properties/loop_watch.rs` |
+| payment (14) | Mana that could be spent as though it were mana of any color (Chromatic Orrery, Mycosynth Lattice) couldn't pay a Phyrexian symbol, so spells were neither offered nor castable | 107.4f, 609.4b | such mana pays every colored symbol (`as_though::payment_cost`) | `tests/cr/property_tests_3.rs` |
+| payment (14) | "Can't reduce the mana in that cost to less than one mana" (Training Grounds) counted a Phyrexian symbol announced as life as the one mana, so an ability cost no mana | 107.4f, 118.7, 601.2b, 601.2f | the mana announced is what's counted (`hybrid_halves::reduced_to_one_mana`; register, provisional: `one-mana-minimum-counts-the-mana-announced`) | same file |
+| actions (9) | Casting for a mutate cost was offered with no non-Human creature its owner owns to target | 601.2c, 702.140a | a mutating spell's target is checked too (`Game::can_propose`) | same file |
+| seat, `--kind range` (12) | When the game was a draw for several players (limited range of influence), they left one by one in seat order, so the last one's objects stayed in a game already over | 104.4e, 104.5, 801.15 | they leave together (`Game::draw_for`, `finish_leaving`) | same file |
+| rollback, `--kind range` and `grand-melee` (12) | Illegal actions reversed one after another counted as repetitions of a loop of mandatory actions, so a game where a player tried several of them was a draw | 104.4b, 734.1, 734.2 | a reversed action takes the choices made in it back and isn't a step of a loop (`Game::reversed_choices`, `check_mandatory_loop`) | same file |
+| actions (9) | A spell with two alternative targets ("Choose target creature with mana value 3 or less. If this spell was kicked, instead choose target creature.") was offered with neither there: each was taken for one that might not be needed (Expel the Unworthy), or with one only if it was kicked, though that couldn't be paid for (Divine Resilience) | 601.2b, 601.2c | where only an optional cost gives the spell its targets, that cost must be payable too (`cost_choices::costs_for_targets`, in `Game::can_propose`) | same file |
+| actions (9) | "Spend only mana produced by basic lands / creatures to cast this spell" wasn't looked at when listing what can be cast (Imperiosaur, Myr Superion) | 601.2h | the list's check of the mana, in the pool or still to be made, has the spell's own restriction too (`Mana::from_source_asked`, `may_pay_for`) | same file |
+| actions (9) | An ability's reduction for a target ("This Equipment's equip ability costs {2} less to activate if it targets a colorless creature.") was assumed with no such target there, as a spell's no longer was (Ghostfire Blade) | 601.2c, 601.2f, 602.2b | it counts only if the ability could have such a target (`activation_costs.rs`, `could_target`) | same file |
+| payment (14) | At 2 life, the mana plan used a land that deals damage though the cost also took 2 life (a Phyrexian symbol announced as paid with life), and the cost couldn't be paid while another plan would do | 119.4, 601.2g, 601.2h | the plan keeps the life the cost's other parts take (`SpendContext::life_kept`) | same file |
+| actions (9), the item's review | The check of alternative targets above left out spells whose only target comes with an additional cost other than kicker (gift, teamwork: Into the Flood Maw, Cruel Alliance), and with the kicker of a card foretold, which is face down (Tear Asunder with Dream Devourer) | 601.2b, 601.2c, 702.174m, 702.194c, 702.143a | the optional costs that change targets are those of the spell the card becomes, one without a cost of its own (gift) being free (`cost_choices::optional_costs_named`) | same file |
+| payment (14), the item's review | The life kept for the rest of the cost counted what mana abilities say they take, not what they do: a payment replaced by Ashiok, damage prevented (Glacial Chasm) or doubled (Furnace of Rath), life gained (The Great Henge, Pristine Talisman), so some costs that could be paid weren't offered and one that couldn't was | 119.4, 601.2g, 601.2h, 614.6, 615.6 | the life lost and gained is what the ability's effect does with the replacement effects there (`life_changes`), payments that are replaced aren't added up (`KeywordRules::replaces_paying_life`), the life gained is there for a "pay N life" (`cost_needs::life_gained_meanwhile`), a mana ability is activated for its life alone if need be (`Planner::enough_life`), and an X that leaves mana to pay is looked at if X = 0 leaves none (Hex Parasite; `cost_order::may_leave_no_mana`) | same file |
+| payment (14), the item's review | The greatest X offered for a spell didn't count mana that may be spent as though it were of another type to cast it (Vizier of the Menagerie; the card Gonti, Lord of Luxury exiled), nor did the offer to splice count it or convoke: with four Swamps the default for {X}{G} was X = 4, and the casting was reversed | 609.4b, 118.14, 601.2b, 702.47a | both are judged as the list of castable spells is (`Game::payable_with_x`, `total_cost_payable`) | `tests/cr/r107_003_x_values_offered.rs`, `tests/cr/r609_612_splice.rs` |
+| payment (14), the item's review | The default X counted mana that can't be spent on the spell (Blaze with Mishra's Workshop), and the casting was reversed | 106.6, 601.2b, 601.2h | it's the greatest that such mana isn't needed for (`Game::spendable_with_x`; register `default-numbers`) | `tests/cr/r107_003_x_values_offered.rs` |
+| payment (14), the item's review, by hand | The default X counted a permanent both for its mana and for being tapped to convoke or improvise: Chord of Calling with a creature that makes mana, or Whir of Invention with Sol Ring, was cast by default with an X that couldn't be paid for, and the casting was reversed | 601.2g, 601.2h, 702.51a, 702.126a | what convoke and improvise pay is settled by paying on a copy of the game (`Game::pay_for_spell`, in `spendable_with_x`), with a quick count before their choices are tried (`mana_abilities::could_be_enough`) | `tests/cr/r107_003_x_values_offered.rs` |
+| payment (14), the item's review, by hand | The greatest X offered, and a spell's default, didn't count what a mana ability that costs mana adds: with five Swamps and Cabal Coffers, X = 5 for Consume Spirit though X = 6 can be paid for | 107.3a, 601.2b, 605.3a | the mana available counts what each such ability makes beyond its cost, once there's mana to pay that (`mana_abilities::potential_mana_count`) | same file |
+| payment (14), the item's review, by hand | Creatures tapped to convoke were taken to pay as many colored symbols as possible, though life may pay a Phyrexian one (or {B} with K'rrik, Son of Yawgmoth): with convoke from Wand of the Worldsoul, one black creature and no mana, Dismember wasn't offered | 702.51a, 107.4f | ways that pay fewer colored symbols are tried too where life may pay one (`kw/convoke.rs`, `remaining`) | `tests/keywords/k702_051_convoke.rs` |
+| payment (14), the item's review, on random boards | A payment for a spell with delve that needs the card of a permanent sacrificed for its mana was given up when the cheapest one used the card of a permanent whose ability takes another object too (Overeager Apprentice), though another's would do (Lotus Petal): Empty the Pits was offered with X = 3, and the casting was reversed | 601.2g, 601.2h, 702.66a | such a permanent's card isn't planned with (`mana_abilities::units_for`) | `tests/cr/r702_066a_delve_on_small_boards.rs` |
+| actions (9), the item's review | "Spend only mana produced by Treasures to cast it this way" (Security Rhox) wasn't looked at when listing what can be cast for that alternative cost; the check, which hadn't tried the engine's own alternative costs, now does | 118.9, 601.2h | the list's check has the rules of the way of casting (`payment_rules::spell_rules_for`) | same file |
+| rollback (12), the item's review | A player who tried an illegal action each time they had priority kept a loop of mandatory actions from being recognized (the game went on to the action limit), and counted as a player who acts in a fragmented loop | 104.4b, 733.3, 734.1, 734.2 | the watch looks at each pass, and at an action only once it's taken (`Game::check_mandatory_loop`, `shortcuts::record_choice`) | `tests/cr/r732_shortcuts.rs` |
+| determinism, the item's review | Between builds: the actions and costs a player is offered were listed in the order the linker placed the keyword registrations in, so a seed could play another game in another build, and a transcript's answers by number choose something else (`--random-decks --seed 4242`, game 40, which offers a plot and a suspend on turn 1) | — | the registry is ordered by type path (`kw::registry`) | `tests/properties/determinism.rs` |
+| actions (9) | The automatic payment looked at permanents alone: a spell only Simian Spirit Guide in hand or Jack-o'-Lantern in the graveyard could pay for wasn't offered | 113.6m, 601.2g, 605.3a | mana abilities of cards in the player's hand and graveyard that function there pay as a last resort, never exiling a card the rest of the cost takes (`mana_abilities.rs`, `cards_with_mana_abilities`; register `automatic-mana-payment`) | `tests/cr/property_tests_3_payments.rs` |
+| actions (9) | Mana abilities that cost energy weren't used to pay (Aether Hub, Servant of the Conduit, Conversion Apparatus) | 107.14, 118.3, 605.3a | they do while the player has the energy, leaving what the rest of the cost takes (`SpendContext::energy_kept`) | `tests/cr/property_tests_3_payments.rs` |
+| actions (9) | Nor were those that forage (Thornvault Forager) or collect evidence (Cryptex) | 701.59a, 701.61a, 605.3a | each way to pay them is planned (`ways_to_pay`) | `tests/cr/property_tests_3_payments.rs` |
+| actions (9) | Nor were those with a number to choose in the cost: storage lands, the Mana Batteries, Hazel of the Rootbloom, Wizard's Rockets | 107.3a, 602.2b, 605.3a | one source for each value of X there's enough for, only one of which is used; the planned X is announced | `tests/cr/property_tests_3_payments.rs` |
+| actions (9), by hand | Nor was the one that untaps an opponent's land (Benthic Explorers) | 106.7, 605.3a | planned once for each land it could untap, with the mana that land could produce | `tests/cr/property_tests_3_payments.rs` |
+| actions (9) | A permanent an ability sacrifices as its cost couldn't be tapped for another ability's mana first (ED-E, Lonesome Eyebot for Moonsnare Prototype) | 601.2g, 601.2h, 602.2b | only a cost that taps it keeps it from that | `tests/cr/property_tests_3_payments.rs` |
+| actions (9) | "Can't be the target of spells" (Dense Foliage), "of spells or activated abilities" (Peace Talks) and hexproof from activated abilities (Volatile Stormdrake) were looked at only once the spell or ability was on the stack, so one with no other target was offered; and there the ability of a spell on the stack (Ulamog, the Ceaseless Hunger's "When you cast this spell") counted as a spell | 113.3, 113.7, 601.2c, 602.2b, 603.3d | a spell, an activated and a triggered ability are told apart before they're on the stack (`Ctx::casting_card`, `Ctx::activating`) and there (`target_rules::source_is`) | `tests/cr/property_tests_3_payments.rs` |
+| actions (9), by hand | What a split card, an Adventure or another face could target was judged by the card's characteristics in the hand, not those of the spell it would be: Wax (green) wasn't offered with only Black Knight (protection from white) there, Wane being white | 601.2c, 702.16b, 709.3a, 709.3b | its targets are judged with the spell's characteristics (`Ctx::casting_as`, `spell_preview::choosing_targets`) | `tests/cr/property_tests_3_payments.rs` |
+| actions (9) | The options of the protocol left out an equip ability that could be paid for only with one creature as its target (Neurok Stealthsuit with Dwarven Mauler), when none of the choices tried took it | 601.2c, 601.2f | each candidate for the first target is tried (`legal::can_take`) | `crates/mtg-api/tests/castable_spells_offered.rs` |
+| layers (10) | Two copy effects made at one time (Masterwork of Ingenuity entering as a copy of another, whose copied ability makes it a copy of something else) applied in the order they were listed in, not the order they were made in | 613.7, 707.5 | copy effects are ordered by timestamp, then by the order they were made in | `tests/properties/layer_order.rs` |
+| payment (14), the second review, on random boards | Energy was counted for every mana ability that costs some, as though there were enough for all: with one {E}, two Servants of the Conduit and Dwarven Hold with two storage counters, Scathe Zombies ({2}{B}) wasn't offered, and the greatest X offered for Blaze could be one too small | 107.14, 118.3, 601.2g, 605.3a | what each could still add is weighed by the energy left (`mana_abilities.rs`, `Planner::capacity_without`, `most_together`) | `tests/cr/r605_003_mana_abilities_that_share_what_they_cost.rs` (`energy_is_kept_for_the_source_that_needs_it`, `the_greatest_x_spends_energy_where_it_makes_the_most`); `tests/cr/r605_003_counters_and_cards_for_mana_on_small_boards.rs` |
+| payment (14), the second review, on random boards | Two mana abilities that collect evidence (two Cryptexes) wanted the same cards, as did one and a cost that collects evidence, and either took a card with a mana ability of its own (Jack-o'-Lantern) that the payment needed: what needs both wasn't offered | 118.3, 601.2g, 701.59a | sets of cards that share none are planned too, cards that make mana last (`kwa/evidence_forage.rs`, `evidence_ways`; `cost_order.rs`) | `tests/cr/r605_003_mana_abilities_that_share_what_they_cost.rs` (`two_mana_abilities_collect_evidence_with_different_cards`, `a_card_that_makes_mana_isnt_collected_as_evidence_too`); `tests/cr/r605_003_counters_and_cards_for_mana_on_small_boards.rs` |
+| payment (14), the second review, on random boards | By default convoke and improvise tapped a creature or artifact whose mana the rest needed, though one that couldn't make mana was there: March of the Multitudes with Birds of Paradise and a Llanowar Elves that came this turn was offered, and the cast reversed (older than this item) | 302.6, 601.2g, 601.2h, 702.51a, 702.126a | those that couldn't be tapped or sacrificed for mana now come first, then sets of the others (`mana_abilities::used_up_for_mana`; `kw/convoke.rs`, `kw/improvise.rs`) | `tests/cr/r605_003_mana_abilities_that_share_what_they_cost.rs` (`creatures_that_cant_make_mana_convoke_first`, `the_creature_whose_mana_isnt_needed_convokes`); `tests/cr/r605_003_counters_and_cards_for_mana_on_small_boards.rs` |
+| payment (14), the second review, on random boards | By default delve exiled the card a planned mana ability needed (Cryptex's evidence, for Treasure Cruise given convoke by Wand of the Worldsoul), and the cast was reversed | 601.2g, 601.2h, 701.59a, 702.66a | delve takes cards the plan doesn't need (`mana_abilities::not_needed`, `kw/delve.rs`) | `tests/cr/r605_003_mana_abilities_that_share_what_they_cost.rs` (`delve_leaves_the_cards_that_mana_abilities_need`); `tests/cr/r605_003_counters_and_cards_for_mana_on_small_boards.rs` |
+| payment (14), the second review, by hand | Each value of {X} in the cost of Wizard's Rockets counted as one of the eight mana abilities that cost mana which are tried; at most 40 storage counters were planned to be removed; and a repeatable ability was planned as often as the spell alone needs mana, not what another mana ability costs (Thermopod for Henge of Ramos) | 107.1c, 107.3a, 601.2b, 602.2b, 605.3a | the eight are counted by ability, the greatest number there is of use is planned too, and the others are planned for a filter's cost as well (`mana_abilities/filters.rs`, `plan_with_filter`; `ways_to_pay`) | `tests/cr/r605_003_mana_abilities_that_share_what_they_cost.rs` (`the_values_of_x_of_one_ability_dont_count_as_several`, `a_storage_land_with_many_counters_pays_for_as_much`, `an_ability_is_repeated_for_another_mana_abilitys_cost`) |
+| payment (14), the second review, with every mana ability of the pool; actions (9) | Two mana abilities were never used to pay: Yurlok of Scorch Thrash's ("Each player adds {B}{R}{G}.") and Pili-Pala's ("{2}, {Q}: Add one mana of any color."), so with two Plains, Sunbird Standard and a tapped Pili-Pala Red Sun's Twilight wasn't offered | 107.6, 302.6, 601.2g, 605.3a | what the player paying adds is planned, and {Q} of a tapped permanent that hasn't come this turn (`production_units_raw`, `sources_inner`) | `tests/cr/r605_003_every_mana_ability_pays.rs`; `tests/cr/r605_003_mana_abilities_that_share_what_they_cost.rs` (`mana_each_player_adds_pays`, `a_mana_ability_that_untaps_its_permanent_pays`) |
+| actions (9), the second review: a fault of the check | The reminder text of hexproof and shroud ("can't be the target of spells or abilities") switched off the check whether a target exists on any board with such a permanent | 601.2c | reminder text is left out (`exact.rs`, `simple_targets_exist`) | none of its own: property 9 itself |
+| actions (9), final runs | "Sacrifice all permanents you control" kept each of them from being sacrificed for its mana first: Kaervek's Spite wasn't offered with two Swamps, an Island and Terrarion | 601.2g, 601.2h | it takes those there are once the mana abilities are activated (`cost_needs::need_of`) | `tests/cr/property_tests_3_payments.rs` |
+| actions (9), by hand | By default Heirloom Epic tapped a creature whose mana the rest needed, as convoke did | 601.2g, 602.2b | its choice looks at the rest with those creatures tapped (`cast_rules::default_taps`) | `tests/cards/m_heirloom_epic.rs` |
+| hidden (13), final runs: a fault of the check | Searches for several cards ("an Island card, a Swamp card, and a Mountain card") were read as for the first only | 701.23a | they aren't judged by type (`shown.rs`) | its unit test |
+| actions (9), final runs: a fault of the check | "Earthbend 3" needs a target its rule alone names, so Earthshape was reported with no land there | 701.66a | the check knows it (`exact.rs`) | `exact.rs`, `the_targets_a_spell_needs_are_read_from_its_text` |
+| payment (14), the review after the merge, by hand | The greatest X offered, and convoke's default, didn't count a mana ability that needs a color another one makes: with Selvala, Heart of the Wilds, Prismatic Lens, a Swamp and Shivan Dragon, X stopped at 2 for Blaze though X = 4 can be paid for, and casting a {5}{R} spell with convoke by default was reversed | 107.3a, 601.2b, 601.2g, 605.3a | the count of the mana there could be has the types such abilities make (`mana_abilities/filters.rs`, `yields`) | `tests/cr/r107_003_x_values_offered.rs`, `tests/cr/r605_003_mana_abilities_that_share_what_they_cost.rs` |
+| payment (14), the review after the merge, on random boards | Mana that may be spent only on some abilities, or on some as though it were of any color, wasn't planned for the cost of a mana ability it pays for: with Dalakos, Crafter of Wonders and Izzet Signet Goblin Electromancer wasn't offered, nor was a red spell with a Forest, Blood Celebrant and Agatha's Soul Cauldron | 106.6, 609.4b, 601.2g, 602.2b, 605.3a | such a cost is planned as it's paid (`Game::mana_ability_spend`) | `tests/cr/r605_filter_mana_abilities.rs` |
+| payment (14), the review after the merge, on random boards | Several mana abilities that cost mana were planned with energy the rest of the cost takes: Demon of Dark Schemes' ability was offered with just its four {E}, Aether Hub, Cascade Bluffs and Graven Cairns, and a payment with Aether Hub was tried, and reversed, where Mana Confluence would do | 107.14, 118.3, 601.2h, 602.2b, 605.3a | the energy and the life they take together are counted (`mana_abilities/filters.rs`, `Outline`) | `tests/cr/r605_003_mana_abilities_that_share_what_they_cost.rs` |
+| payment (14), the review after the merge, by hand | By default Heirloom Epic tapped no creature where one's mana can't be spent on it (Beastcaller Savant with three Wastes), and the activation was reversed; with two Llanowar Elves alone it was offered, each of them counted twice | 106.6, 118.3, 601.2g, 601.2h, 602.2b | the offer and the default both judge the rest with those creatures tapped, the default with the mana that may be spent on it (`cast_rules::payable_with_taps`) | `tests/cards/m_heirloom_epic.rs` |
+| payment (14), the review after the merge, by hand | By default harmonize tapped a creature with power 0 for nothing (Birds of Paradise beside five Mountains, for Wild Ride) | 702.180a | none comes before one that takes nothing off (`kw/chosen_permanent.rs`) | `tests/keywords/k702_180_harmonize.rs` |
+| payment (14), the review after the merge, on random boards | An ability whose cost exiles a card from the graveyard wasn't offered where only the card of its own permanent, sacrificed for mana, could pay for that (Hostile Desert after Rain of Filth) | 113.7a, 601.2g, 601.2h, 602.2b | it counts as any other permanent does (`cost_order::mana_permanents_for`) | `tests/cr/r601_002g_exiled_card_sacrificed_for_mana.rs` |
+| payment (14), the review after the merge, on random boards | The default X for a spell with delve left out the card of a permanent sacrificed for its mana where there was also mana that can't be spent on the spell: 0 for Empty the Pits with four Swamps, Lotus Petal and Mishra's Workshop, though X = 1 can be paid for | 106.6, 107.3a, 601.2b, 702.66a | such cards count for each X (`Game::spendable_with_x`, `kw/delve.rs`, `could_be_fed`) | `tests/cr/r107_003_x_values_offered.rs` |
+| payment (14), the review after the merge, on random boards | A cost that takes a tapped creature wasn't offered with one tapped for its mana where the mana also goes through a filter, or comes from a permanent that can make less once it's used: Spider-UK's web-slinging {2}{W} with Birds of Paradise, Azorius Signet and a Plains. Where that creature's mana can't pay for the spell (Hydraulic Helper), its default payment was reversed | 601.2g, 601.2h, 602.2b, 702.188a | what a payment found taps counts (`cost_rules::payable_tapping_first`), and otherwise the creature is tapped first and the rest planned anew (`mana_abilities/filters.rs`, `tapping_at_first`) | `tests/cr/property_tests_3.rs` |
+| payment (14), the review after the merge, on random boards | What's chosen by default for a spell's costs counted mana that can't be spent on it, so the cast was reversed though another choice could be paid for: Wild Ride (harmonize {4}{R}) with two Mountains, Ancient Ziggurat, Palladium Myr and Memnite tapped the Myr for harmonize; Annihilating Glare ("pay {4} or sacrifice an artifact or creature") with a Swamp, four Ziggurats and Memnite paid {4}; Johann's Stopgap with two Islands and two Ziggurats wasn't bargained | 106.6, 118.8, 601.2b, 601.2g, 601.2h, 702.166a, 702.180a | the first choice that mana that may be spent on the spell can pay for is the default, if there's one (`cost_choices.rs`, `Announcing::spendable`) | `tests/cr/r106_006_defaults_with_mana_that_can_be_spent.rs` |
+| payment (14), the review after the merge, on random boards | The default X of a spell cast by returning a tapped creature (web-slinging) didn't count one that has to be tapped for mana first though its mana can't pay for the spell | 106.6, 107.3a, 601.2g, 702.188a | such a cost is judged by paying it on a copy of the game (`Game::spendable_with_x`) | `tests/cr/r107_003_x_values_offered.rs` |
+| payment (14), the review after the merge, on random boards | A cost that exiles a card from the graveyard wasn't offered where the last card had to be tapped for its own mana before it's sacrificed for more (Fungal Plots' "{1}{G}, Exile a creature card from your graveyard" with only Phyrexian Altar and Llanowar Elves), nor where it's a land its own mana ability sacrifices with its last counter (Gemstone Mine) | 601.2g, 601.2h, 602.2b, 605.3a | both are among the ways tried (`mana_abilities::ways_to_feed`, `FedFirst::tapped`) | `tests/cr/r601_002g_sacrificed_to_anothers_mana_ability.rs` |
+| payment (14), the review after the merge, on random boards | A cost that takes a tapped creature didn't count one whose mana ability costs counters, has {X}, or taps the creature itself without {T}: Halo Fountain's first ability wasn't offered with Rasputin, the Oneiromancer and a Plains, nor with Haruspex, Seton or Grand Architect | 107.3a, 601.2g, 601.2h, 602.2b, 605.3a | each activation of such an ability is planned too, and everything a mana ability taps counts (`mana_abilities.rs`, `ways_to_pay`, `tapped_by`) | `tests/cr/property_tests_3.rs` |
+| payment (14), the review after the merge, on random boards | {2/B} was planned as one mana of any type where several mana abilities that cost mana are needed: Beseech the Queen ({2/B}{2/B}{2/B}) wasn't offered with four Islands and two Chromatic Stars, nor Reaper King with six and three | 107.4e, 601.2g, 605.3a | such a payment is looked for with each of those symbols as {B} or as {2} (`mana_abilities/filters.rs`, `two_hybrid_ways`) | `tests/cr/r605_filter_mana_abilities.rs` |
+| payment (14), the review after the merge, on random boards | With several mana abilities that cost mana, the card of a permanent whose own mana pays for the first of them wasn't counted as one the rest of the cost exiles: Stitched Drake ("exile a creature card from your graveyard") wasn't offered with Blood Pet, Izzet Signet and Dimir Signet, nor Tasigur, the Golden Fang (delve) with those and two cards in the graveyard. Nor was a symbol that life could pay counted as one that needs mana where there's too little life: Tasigur wasn't offered with K'rrik, Son of Yawgmoth, 1 life, Reckless Barbarian, an Island, Izzet Signet and Dimir Signet | 119.4, 601.2g, 601.2h, 605.3a, 702.66a | those cards and symbols are planned with as well (`mana_abilities/filters.rs`, `begun_and_rest`, `Part::new`) | `tests/cr/r605_filter_mana_abilities.rs`, `tests/cr/r601_002g_filters_and_fed_cards_on_small_boards.rs` |
+| payment (14), the review after the merge, on random boards | Petalmane Baku's "{1}, Remove X ki counters from this creature: Add X mana of any one color." was planned only once for a payment: a {R}{R}{B} spell wasn't offered with three counters and two Wastes. Probing the planner's other limits: Phyrexian Obliterator ({B}{B}{B}{B}) wasn't offered with four Forests and Orochi Leafcaller ("{G}: Add one mana of any color."), as no mana ability that costs mana was planned more than three times; nor a {W}{R}{G} spell with Sand Silos' six storage counters and Prismite ("{2}: Add one mana of any color."), as no more mana was planned than the spell and two such costs take. Of two Jack-o'-Lanterns in a graveyard, only the one that Cryptex's evidence takes was tried | 107.3k, 118.3, 601.2g, 602.2b, 605.3a, 701.59a | such an ability is planned as often as the cost takes mana (up to eight times), with X as far as its counters go, and as much mana as all the costs take; and two are alike only if the same costs could take both (`mana_abilities/filters.rs`, `filters_again`, `more_for_costs`, `Outline`) |
+| actions (9), the review after the merge: a fault of the check | "No legal target there" explained why a spell couldn't be cast with targets it doesn't need: those of a permanent spell's abilities, and ones that may be none ("up to one target creature") | 115.1a, 115.1d, 115.6, 601.2c | only the targets the spell itself must have count (`exact.rs`, `targeting_now`, `target_optional`) | `exact.rs`, `the_targets_a_spell_needs_are_read_from_its_text` |
+| actions (9), the runs after the merge: a fault of the check | A spell with assist that only another player's help pays for (Out of Bounds in a game of four players) was reported as unpayable: such help was tried at random only | 702.132a | it's tried with the player who has the most mana paying what they can, as the protocol's options are (`exact.rs`, `take`) | `exact.rs`, `a_spell_with_assist_is_tried_with_another_players_help` |
+| actions (9), the runs after the merge: a fault of the check | Of "Activate only during your turn, before attackers are declared" only the first half was read: Wu Longbowman's ability was reported as missing after combat | 506.8a, 506.8d, 506.8g, 602.5b | the first declare attackers step of the turn, or what comes after it, is a reason (`exact.rs`) | `exact.rs`, `an_ability_for_before_attackers_are_declared_isnt_missed_after_that` |
+| actions (9), the every-card runs after the merge | Mana abilities were counted though a part of their cost can't happen: with Quark, Humble Proprietor ("You can't sacrifice Treasure tokens.") what only Treasures could pay for was offered (Bubbling Cauldron's "{1}, {T}, Sacrifice a creature"), and what only Wall of Roots could pay for with Solemnity ("Counters can't be put on artifacts, creatures, enchantments, or lands."), and then it couldn't be paid for | 101.2, 118.3, 601.2g, 601.2h, 602.2b, 605.3a, 614.17b, 701.21a | those parts of a mana ability's cost are judged as when it's paid (`mana_abilities.rs`, `sources_inner`) | `tests/cr/property_tests_3_payments.rs` |
+| actions (9), the final runs after the merge | The mana a delayed triggered ability adds as a land is tapped for mana wasn't counted: with two Chaos Moons' "until end of turn, ... whenever a player taps a Mountain for mana, that player adds an additional {R}" one Mountain pays for Hardened Berserker ({2}{R}), which wasn't offered; nor were spells High Tide's {U} pays for. The same for planes (Eloren Wilds) and vanguard cards (Sisay), and for abilities that trigger additional times (Forsaken Monument with Echoes of Eternity) | 106.12a, 113.6p, 601.2g, 603.2d, 603.7, 605.1b, 605.4a | all triggered mana abilities that can trigger are counted, as many times as they trigger (`mana_abilities.rs`, `mana_triggers`) | `tests/cr/property_tests_3_payments.rs`; property 14's boards have such mana now |
+| actions (9), the final runs after the merge: a fault of the check | "When target creature dies this turn, return that card to the battlefield under its owner's control." (Graceful Reprieve) was read as a triggered ability, so the missing target wasn't seen as the reason why it can't be cast | 115.1a, 601.2c | of a sentence that begins with "when", what's targeted in its event is chosen as the spell is cast (`exact.rs`, `targeting_now`) | `exact.rs`, `the_targets_a_spell_needs_are_read_from_its_text` |
+| payment (14), the review of the merge with engine-fixes-dec24-2, on random boards | The default X for a spell with convoke or improvise was judged by one way of paying its {2/G} symbols and one choice of the mana that creatures convoke, found with mana that can't be spent on the spell: {X}{2/G}{2/R} with improvise, Ancient Tomb, Memnite, Ornithopter and Mishra's Workshop was reversed, though X = 0 can be paid for (one side of the merge had this right). With more than five artifacts that improvise could tap, what mana alone pays for wasn't tried: Blaze with two lands, two Mox Sapphires, two Inspiring Statuaries, Ornithopter and Krark-Clan Ironworks took X = 13, not 15 (the other side had that right) | 106.6, 107.3a, 107.4e, 601.2h, 702.51a, 702.126a | each way and each choice is judged, with the mana that can be spent (`kw::rests_otherwise`, `Game::spendable_with_x`) | `tests/cr/property_tests_3_merge.rs` |
+| payment (14), the review of the merge with engine-fixes-dec24-2, on random boards | Life was miscounted where a payment both takes and gains it. Damage dealt only after the cost is paid (Haunting Wind) was taken from the life that pays for {G/P} (one side of the merge had this right). Life was paid for more symbols than the spell's other costs leave life for: {W/B/P}{W/P}{G/P} and "pay 2 life", at 5 life with a Plains and a Swamp, was reversed (the other side had this right). With Ashiok, Wicked Manipulator, symbols counted as paid with life the player doesn't have, and a life total that damage brings below 0 counted as 0 | 107.4f, 118.3, 119.4, 601.2g, 601.2h, 603.3, 704.3 | later damage isn't counted, no more life is paid for mana than the other parts leave, and a life total can be negative meanwhile (`mana_abilities.rs`, `enough_life`, `pay_mana`, `life_lasts`) | `tests/cr/property_tests_3_merge.rs` |
+| payment (14), the review of the merge with engine-fixes-dec24-2, on random boards | Where every way of paying has to be tried, mana that costs energy was taken first, as if it cost nothing: {3} and "pay 2 life" at 2 life wasn't offered with Servant of the Conduit, Conversion Apparatus, {E}{E}{E} and Ancient Tomb | 107.14, 118.3, 601.2g | a mana ability that costs energy takes that from others (`mana_abilities.rs`, `only_adds`) | `tests/cr/property_tests_3_merge.rs` |
+| payment (14), the review of the merge with engine-fixes-dec24-2, on random boards | What lets its controller pay so was sacrificed for mana before the cost was paid: {W}{B} with Phyrexian Altar and K'rrik, Son of Yawgmoth ("For each {B} in a cost, you may pay 2 life rather than pay that mana.") was offered and then reversed; the same for Chromatic Orrery's and Agatha's Soul Cauldron's mana "as though it were mana of any color" | 601.2g, 601.2h, 602.2b, 609.4b, 611.3b | a payment that uses such a permission keeps what gives it, and otherwise it's planned without (`SpendContext::kept`, `mana_abilities.rs`, `plan_by_payer`, `payment_rules.rs`) | `tests/cr/property_tests_3_merge.rs` |
+| payment (14), the review of the merge with engine-fixes-dec24-2, on random boards | No mana ability was activated for the life it gains if delve and the like pay all of the cost's mana ({1}{W/P}{G/P} with delve, a card, Pristine Talisman and Boon Reflection at 3 life), or if K'rrik's 2 life pay its {B} (with The Great Henge at 1 life) | 107.4f, 119.4, 601.2b, 601.2g, 601.2h | both costs include a mana payment (`SpendContext::mana_paid_otherwise`, `Req::is_mana_payment`) | `tests/cr/property_tests_3_merge.rs` |
+| payment (14), the review of the merge with engine-fixes-dec24-2, on random boards | The default choices for convoke, improvise and delve didn't leave what the others or the rest of the cost need, so the cast was reversed though it can be paid for: Stoke the Flames with Inspiring Statuary, Birds of Paradise, Mox Ruby and Grizzly Bears; {5} with improvise, delve, Wastes, two artifacts and two cards; delve beside Molt Tender, which exiles one of the cards, or beside "collect evidence 3"; a Food tapped for convoke and then sacrificed to forage. {4}{G} with delve, Molt Tender, two Blood Pets and one card wasn't offered: the check took delve to exile that card. Blaze with a Mountain, two Krark-Clan Stokers, four Ornithopters and two Inspiring Statuaries was cast with X = 7 rather than 8 (as on one side of the merge), as the Ornithopters were tapped, which left only the Statuaries to sacrifice; and at most X = 2 was offered where delve and convoke together pay for 6 | 107.3a, 118.3, 601.2g, 601.2h, 701.61a, 702.51a, 702.66a, 702.126a | each keyword counts on those after it if none does alone, with what they'd take (`kw/mod.rs`, `PaidOtherwise`, `left_by_those_after`, `plan_leaving`; `kw/improvise.rs`, `granter`) | `tests/cr/property_tests_3_merge.rs` |
+| payment (14), the review of the merge with engine-fixes-dec24-2, on random boards | Two costs that collect evidence were given the graveyard's cards one after the other: a {B} spell that collects evidence 3 wasn't offered with Cryptex, two Grizzly Bears and two Shocks | 118.3, 601.2g, 601.2h, 701.59a, 701.59b | the sets of cards one of them could take are tried (`cost_order.rs`, `sets_of_evidence`) | `tests/cr/property_tests_3_merge.rs` |
+| payment (14), the review of the merge with engine-fixes-dec24-2, on random boards | Where several mana abilities that cost mana are activated, the payment is planned further on a copy of the game, and it counted on objects that had come to be only there. The engine stopped as it looked for them: {2}{W}{U}{B} with two Prismatic Lenses, Ashnod's Altar, two creatures and Cryptex, whose evidence was to be the card of one of the creatures (though the graveyard had two others); and {2}{W}{U} with Hostage Taker, which was to give back Sol Ring, where the player sacrificed Grizzly Bears first | 400.7, 601.2g, 605.3a, 610.3, 701.59a | what came to be meanwhile isn't planned for (`mana_abilities/filters.rs`, `spare_whats_new`) | `tests/cr/property_tests_3_merge.rs` |
+| payment (14), the review of the merge with engine-fixes-dec24-2, on random boards | With mana abilities that cost mana: a permanent wasn't sacrificed for that mana once it had made its own by exiling cards or dealing damage (Cryptex and Elves of Deep Shadow for Izzet Signet); life gained by one of several wasn't counted for the others or for the spell; and Phyrexian symbols that life can't pay were planned as mana of any color | 107.4f, 118.3, 119.4, 601.2g, 601.2h, 605.3a | the order of the activations, the life each leaves and the colors of those symbols are planned (`mana_abilities/filters.rs`, `Outline`, `ByLife`) | `tests/cr/property_tests_3_merge.rs` |
+| payment (14), the review of the merge with engine-fixes-dec24-2, on random boards | What's paid by default for a spell with assist was settled as if no one helped, also when only another player's help can pay for it: {3}{W} with improvise and assist, Mox Pearl and Ornithopter was reversed though an opponent paid {2}, as both artifacts were tapped for improvise; so was {3}{G} with convoke, assist and harmonize, as the one green creature was to be tapped to harmonize; the default X was the greatest offered | 106.6, 107.4e, 601.2h, 702.51a, 702.126a, 702.132a, 702.180a | that player then pays first, and the rest is settled for as much help as there could be (`kw/mod.rs`, `settled_with_help`, `kw/assist.rs`, `counting_on_help`) | `tests/cr/property_tests_3_merge.rs` |
+| payment (14), the review of the merge with engine-fixes-dec24-2, on random boards | A creature was counted on for two parts of a cost that tap creatures: New Blood ("tap an untapped Vampire you control"), which Songcrafter Mage had given harmonize, was reversed as the only Vampire was to be tapped for both, though the Mage could be tapped to harmonize; the same with teamwork and conspire | 118.3, 601.2b, 601.2h, 702.78a, 702.180a, 702.194a | such parts are judged together, and each leaves the creatures that those paid after it need (`joint_costs.rs`, `taps_payable`, `TapsLeft`) | `tests/cr/property_tests_3_merge.rs` |
+| payment (14), the review of the merge with engine-fixes-dec24-2, on random boards | The halves of {2/R} symbols were settled by a check that counts a creature twice: Flame Javelin ({2/R}{2/R}{2/R}), given harmonize and convoke, was reversed with Songcrafter Mage and three Wastes, as the Mage was to be tapped to harmonize it and for the {R} of {R}{2}{2}; {2}{2}{2} leaves {3} | 118.3, 601.2b, 601.2f, 601.2h, 702.51a, 702.180a | they're settled by what the default choices pay (`casting.rs`, `total_spendable`) | `tests/cr/property_tests_3_merge.rs` |
+| payment (14), the review of the merge with engine-fixes-dec24-2, on random boards | By default a creature was tapped to harmonize a spell for nothing, where its total cost has no generic mana to take off (Lightning Bolt, given harmonize) | 601.2f, 702.180a | none is tapped by default if the total cost stays as it is (`kw/chosen_permanent.rs`, `picks_for`) | `tests/cr/property_tests_3_merge.rs` |
+| actions (9), the runs after the merge with engine-fixes-dec24-2: a fault of the check | An Aura spell that "can't choose an untapped permanent" (Dream Leash) was reported as castable with only untapped permanents there | 601.2c, 303.4a | the check reads that sentence as part of what the Aura may target | `an_aura_spell_that_needs_a_tapped_permanent_isnt_missed_without_one` (mtg-api) |
+| actions (9), the review of the merge with engine-fixes-dec24-2 | A spell that may be cast as though it had flash "if it targets a commander" (Timely Ward) or "a permanent you control" (Flash Photography) was offered at instant speed with no such target that would be legal, and the cast was reversed | 601.2e, 601.3, 601.3b | beginning it that way takes a target of that kind that's legal now or once the card has left its zone (`spell_costs::could_be_proposed_with`) | `flash_for_a_target_is_offered_only_where_there_is_such_a_target`, `flash_for_a_permanent_you_control_is_offered_only_with_one_that_can_be_a_target`, `flash_for_a_target_counts_one_that_may_be_a_target_once_the_card_has_left_its_zone` |
 
 Not bugs in the rules, but found and handled by the properties:
 
@@ -410,22 +637,41 @@ Not bugs in the rules, but found and handled by the properties:
 * **Rollback checks are sampled in long games**: the first 30 actions a game's players
   start, then every fifth (each check copies and prints the whole game).
 * **Copies.** The static check copies permanents in four ways and spells by
-  `copy::copy_spell`; copies of activated and triggered abilities aren't covered, and a
-  spell copy's resolution is only compared for permanent spells (as a token). "Enters as
-  a copy" uses Clone, Sculpting Steel, Copy Enchantment or Vesuva, so a planeswalker or
-  battle is copied only as a token and by becoming a copy. About 745 copies couldn't be made in
+  `copy::copy_spell`. Property 11 compares the copies of abilities and of instants and
+  sorceries as they resolve, in its fixture: 5,689 pairs whose text asks how they were cast
+  (or that differ as section 11 allows) aren't compared, 89,508 are; a copy keeps the original's targets
+  (choosing new ones, CR 707.10c, isn't covered), and abilities the fixture doesn't trigger
+  aren't reached. About 720 copies couldn't be made in
   the fixture (mostly spells with no legal target there or costs it can't pay). The
   dynamic check's script is short (entering, the first four activated abilities with the
   default choices, an attack, the next turn), and it stops once the card leaves the
   battlefield.
 * **Hidden information** is checked where random play goes: decisions random agents
   reach, with random decks and two fixed decks of secrets. Cards a decision shows from a
-  library are taken to be legitimately shown; a decision that wrongly showed another
-  player's library card wouldn't be caught.
-* **Mana payment** covers the 21 sources of the catalog: no mana abilities that cost mana
-  (filter lands, which the payer plans one per payment), no conditional mana (Eldrazi
-  Temple), no cost changes, convoke, delve or improvise, no "as though mana of any color",
-  and at most five sources.
+  library are checked against the texts of what's resolving (property 13), which bounds
+  them: with "that many" or X, any number of the top cards passes, and the cards *told* to
+  a player outside a decision's options are left to property 6.
+* **Mana payment** covers the sources of the catalog (`payment.rs`): no mana abilities that cost mana
+  (filter lands), no conditional mana (Eldrazi
+  Temple), no convoke, delve or improvise, the cost changes and "as though" permissions of
+  property 14 only, and at most five sources. (Convoke, delve and improvise, with the greatest X
+  they and mana pay for, are searched on random boards of their own:
+  `tests/cr/r702_*_on_small_boards.rs`, more of them with `MTG_CONVOKE_BOARDS`,
+  `MTG_DELVE_BOARDS` and `MTG_IMPROVISE_BOARDS`; mana abilities that cost mana, energy, counters or cards:
+  `tests/cr/r605_*_on_small_boards.rs`; X, choices of costs, hybrid symbols and costs that exile cards from the
+  graveyard: `tests/cr/r601_*_on_small_boards.rs`, `tests/cr/r601_002f_hybrid_halves_with_graveyard_costs.rs`. None of
+  them asks for a payment in which what's sacrificed for mana is exiled for another mana ability's cost, Blood Pet and
+  then Molt Tender: those aren't planned yet, `docs/agents/engine-gaps.md`.)
+* **Legal actions** (property 9) are tried with the engine's own casting and activation, so
+  an action both the list and the casting get wrong in the same way shows only when a reason
+  read from the texts speaks against it. Reasons are read with simple patterns: the soft ones
+  ("another object or effect may forbid it") are only counted. Modes, targets, alternative
+  payments and combat declarations aren't tried one by one (`castability-is-optimistic`
+  lists what the list leaves open).
+* **Optional costs.** `RandomAgent`, which plays the games of properties 6, 9, 10 and 13 and
+  of `--random-decks`, never pays an optional additional cost (kicker, buyback) that the
+  spell can do without: kicked spells come from properties 1–4's agent, the every-card
+  sweep's (also with `--exact`), property 11 and the tests.
 * **Combat damage** covers two players, blockers blocking several attackers only through
   bands, no "bands with other", no damage prevention or redirection, and no "assigns
   combat damage as though it weren't blocked".
@@ -465,9 +711,50 @@ Properties 5–8, at 87fd708 (`--jobs 3`):
 | payment | 200,000 boards (`--seed 5`) | 73,216 payable | 0 | 32 s |
 | damage | 20,000 combats (`--seed 5`), 285 skipped | 234,851 joint assignments | 0 | 23 s |
 
-The six properties of property-tests-3 (legal-action exactness, layer order-independence,
-ability copies, multiplayer kinds) don't exist (the item is parked by the user), so they
-weren't run.
+Properties 9–14 were built later: "Runs of properties 9–14" below.
+
+### Runs of properties 9–14 (property-tests-3, Dec 24–26)
+
+The first full run of each, with what it found (the bugs are in the table above), then the
+runs after the development branch was merged in (Dec 25), those after the review of that, and
+those after it was merged in again, with engine-fixes-dec24-2 (Dec 26).
+
+| Property | Run | Found |
+|---|---|---|
+| 9, 10 | 500 games (`--property actions`, seeds 200–204): 71,408 decisions, 3,952,314 things tried, 306,964 listed; 5.87 million objects recomputed in other orders | 2 faults of the check; no layer difference |
+| 9, 10 | the cards 10000–13999 (`--every-card --exact 100`): 8,000 games, 40,199 decisions, 2,494,022 things tried, 234,356 listed, of which the default choices completed 234,239; 2,978,734 objects recomputed | 44 violations: the bugs of the automatic payment and of targeting in the table, faults of the check, and copy effects with one timestamp |
+| 11 | every card, 58,254 abilities and 31,254 spells copied and resolved (5,689 left out); by a Clone-like effect 184,964 copies of 33,038 cards | nothing in the copies resolved; the rest in the table |
+| 12 | 300 games for each of properties 1–4 in each of the four kinds, 4,800 pairs of games | drawing when several players leave at once; an attempt that's reversed counted in a loop |
+| 13 | 400 games (seed 6), 86,169 decisions, 12.4 million objects changed | one fault of the check |
+| 14 | 200,000 boards (seed 20), about 74,800 payable; seed 21 later | life that a payment's mana abilities took from the rest of the cost |
+| 9, 10 | merged: 500 games (seeds 500–504): 71,086 decisions, 3,928,404 things tried, 309,382 listed, of which the default choices completed 309,206; 5,776,384 objects recomputed | 2 faults of the check: assist, and "Activate only during your turn, before attackers are declared"; no layer difference |
+| 14 | merged: 200,000 boards (seed 22), 75,275 payable | nothing. (What the review found, in the table above, needs mana abilities that cost mana, or costs and choices as a spell is cast that these boards don't have.) |
+| 9, 10 | merged: the cards 10000–10249, 11000–11249, 12000–12249 and 13000–13249 (`--every-card --exact 100`): 2,000 games, 10,122 decisions, 634,646 things tried, 59,396 listed, of which the default choices completed 59,361; 749,800 objects recomputed | 2 bugs of the automatic payment: Treasures counted beside Quark, Humble Proprietor, and restricted mana left out for Simic Signet's cost; no layer difference |
+| 11 | merged: every card, 60,562 abilities and 39,352 spells copied and resolved (555 left out) | nothing |
+| 12 | merged: 20 games for each of properties 1–4 in each of the four kinds (`--seed 9000`) | nothing |
+| 13 | merged: 100 games (seed 9), 21,946 decisions, 3,179,947 objects changed | nothing |
+| 9, 10 | reviewed: 60 games (seed 800): 8,570 decisions, 484,522 things tried, 41,247 listed, of which the default choices completed 41,235; 704,940 objects recomputed | nothing |
+| 9, 10 | reviewed: 60 games (seed 900): 8,689 decisions, 484,140 things tried, 37,386 listed, of which the default choices completed 37,382; 687,072 objects recomputed | the mana of delayed triggered abilities (two violations), and a fault of the check that the review had made |
+| 9, 10 | reviewed, with those fixed: 120 games (seeds 950 and 1000): 17,291 decisions, 954,052 things tried, 75,047 listed, of which the default choices completed 75,023; 1,381,370 objects recomputed | nothing |
+| 9, 10 | reviewed: the cards 14000–14099 and 17000–17099 (`--every-card --exact 100`): 400 games, 2,066 decisions, 130,654 things tried, 11,632 listed, all completed by the default choices; 157,856 objects recomputed | nothing |
+| 14 | reviewed: 200,000 boards (seed 9500), on an eighth of them mana added as permanents are tapped, 77,063 payable | nothing. (With delayed and planes' abilities left out again, 37 violations on 10,000 boards of seed 9400, which hold otherwise.) |
+| 14 | merged with engine-fixes-dec24-2: 200,000 boards (seed 31), 76,543 payable | nothing. (What the review found needs keywords and costs that these boards don't have.) |
+| 9, 10 | merged with engine-fixes-dec24-2: 200 games (seeds 600 and 601): 28,413 decisions, 1,579,098 things tried, 123,731 listed, of which the default choices completed 123,660; 2,302,698 objects recomputed | a fault of the check: Dream Leash, whose target must be tapped as the spell is cast, was taken to be castable without one; no layer difference |
+| 9, 10 | merged with engine-fixes-dec24-2: the cards 14000–14249, 21000–21249 and 28000–28249 (`--every-card --exact 100`): 1,500 games, 7,664 decisions, 486,712 things tried, 45,725 listed, of which the default choices completed 45,695; 587,700 objects recomputed | nothing |
+| 11 | merged with engine-fixes-dec24-2: every card, 60,634 abilities and 39,370 spells copied and resolved (555 left out) | nothing |
+| 12 | merged with engine-fixes-dec24-2: 10 games for each of properties 1–4 in each of the four kinds (`--seed 9100`) | nothing |
+| 13 | merged with engine-fixes-dec24-2: 50 games (seed 11), 10,755 decisions, 1,513,904 objects changed | nothing |
+| 14 | the review of that merge: 200,000 boards (seed 12000), 76,981 payable | a fault of the check, on five boards: with K'rrik, Son of Yawgmoth, a cost whose {B} is paid with life still includes a mana payment ("K'rrik's ability doesn't modify or reduce costs you pay"), so Pristine Talisman may be tapped for the life it gains (601.2g), which the engine does since that review. The check now asks for it too |
+| 14 | the review of that merge, with that corrected: the same boards again, and 200,000 more (seed 12500), 76,588 payable | nothing |
+| 9, 10 | the review of that merge: 60 games (seed 1200): 8,361 decisions, 453,940 things tried, 36,394 listed, of which the default choices completed 36,293; 657,390 objects recomputed | Timely Ward offered at instant speed with no commander to target (in the table, fixed); no layer difference |
+| 14 | the review of that merge, on boards of its own with what the others leave out (mana abilities that cost mana, energy, counters, permanents or cards; convoke, improvise, delve, harmonize and assist; costs with other parts), each spell judged by trying every payment: 55,000 boards of the final code, 29,351 payable | the default X one too small on two of them, with more than five permanents to tap for it (a limit in the register, `default-numbers`). What such boards had found before is in the table |
+
+The reasons why things weren't listed in the every-card run, most frequent first: another
+player's ability (904,936), not at sorcery speed (670,277), its permanent is tapped (363,414),
+an ability that functions only on the battlefield (352,018), a way of casting the card doesn't
+have (227,895), a land, which can't be cast (128,599), not enough mana (83,889). Those that
+rest on the engine's own word (marked in the reasons file) were read against the cards' texts,
+a few cards for each.
 
 ### Earlier runs
 

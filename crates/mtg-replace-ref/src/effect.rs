@@ -100,12 +100,15 @@ pub enum Pattern {
         #[serde(default)]
         player: PlayerRel,
     },
+    /// Losing life, also by paying it (CR 119.4), unless `from_damage` is true. A payment of
+    /// 0 life loses none. README reading 33.
     LoseLife {
         #[serde(default)]
         player: PlayerRel,
         #[serde(default)]
         from_damage: Option<bool>,
     },
+    /// Paying life, not losing it otherwise.
     PayLife {
         #[serde(default)]
         player: PlayerRel,
@@ -230,8 +233,15 @@ pub enum ObjExpr {
 #[serde(rename_all = "snake_case")]
 pub enum AmountExpr {
     Fixed(u32),
-    /// "that much" / "that many": the replaced event's amount.
+    /// "that much" / "that many": the replaced event's amount. In an additional effect of a
+    /// prevention effect, the damage prevented ("for each 1 damage prevented this way", "if
+    /// damage is prevented this way, ... that much").
     EventAmount,
+    /// In an additional effect of a prevention effect: the damage it was applied to,
+    /// whether or not it could be prevented (CR 615.12): "prevent that damage and remove that
+    /// many +1/+1 counters from it" (Polukranos, Unchained). Elsewhere as `event_amount`.
+    /// README reading 28.
+    EventDamage,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -306,6 +316,13 @@ pub enum Template {
         #[serde(default)]
         count: Option<u32>,
     },
+    /// "Sacrifice that many permanents instead" (Dralnu, Lich Lord): as `sacrifice`, as many
+    /// as the event's amount.
+    SacrificeThatMany {
+        player: PlayerExpr,
+        #[serde(default)]
+        filter: ObjFilter,
+    },
     Discard {
         player: PlayerExpr,
         #[serde(default)]
@@ -368,6 +385,12 @@ pub enum Template {
         #[serde(default)]
         behold: bool,
     },
+    /// "You may [do it]": the effect's controller decides as it would happen ("you may have
+    /// ~ deal that much damage to target creature", Channel Harm). It isn't offered if it
+    /// can't happen (CR 608.2d).
+    May {
+        template: Box<Template>,
+    },
     /// The same instruction for each player (bound as `each`), at once.
     ForEach {
         players: PlayersExpr,
@@ -390,7 +413,7 @@ pub enum ChoiceSet {
 pub enum PreventAmount {
     /// Prevent all of that damage.
     All,
-    /// Prevent N of that damage, in each event it applies to (CR 615.10).
+    /// Prevent N of that damage, each time it is applied (CR 615.10; `once_for`).
     Up(u32),
     /// Prevent half that damage, rounded up.
     HalfRoundedUp,
@@ -462,6 +485,19 @@ pub enum Action {
         #[serde(default)]
         tapped: bool,
     },
+    /// "As ~ enters, you may exile two creature cards from graveyards. If you do, it enters as
+    /// a copy of one of those cards with a number of additional +1/+1 counters on it equal to
+    /// the power of the other card" (The Mimeoplasm). `of` says which cards, in any graveyard;
+    /// they are chosen as `enter_move_chosen`'s (614.13a), and `counter` is the kind of
+    /// counter. README reading 29.
+    EnterAsCopyOfOneExiled {
+        #[serde(default)]
+        of: ObjFilter,
+        #[serde(default)]
+        optional: bool,
+        #[serde(default = "plus_one_counter")]
+        counter: String,
+    },
     /// "... enters transformed" (CR 616.1d).
     EnterBackFaceUp,
     /// "As this enters, choose a ..." (CR 614.12a: chosen before it enters).
@@ -487,6 +523,13 @@ pub enum Action {
         #[serde(default)]
         counters_each: Option<(String, u32)>,
     },
+    /// "As ~ enters, turn all other nontoken creatures face down" (Ixidron): the permanents
+    /// matching `filter`, other than those face down already or entering at the same time.
+    /// README reading 30.
+    EnterTurnFaceDown {
+        #[serde(default)]
+        filter: ObjFilter,
+    },
     /// "As this enters, remove all counters from [permanents matching `filter`]. It enters
     /// with N [counter] counters for each counter removed this way." (Thief of Blood).
     /// Counters another such effect removes as something else enters at the same time
@@ -511,11 +554,12 @@ pub enum Action {
         amount: PreventAmount,
         /// Additional effect, after the prevention (CR 615.5), except that life gained is
         /// a part of the damage event (`gain_life`; CR 120.4d's example, README reading
-        /// 23). `event_amount` in these is the amount prevented. Over damage dealt at the
+        /// 23). `event_amount` in these is the amount prevented, `event_damage` the amount it
+        /// was applied to, which differs for damage that can't be prevented. Over damage dealt at the
         /// same time a resolved effect's happens once, with the total, or once for each
         /// recipient if it refers to it (`event_recipient` etc.); a static ability's once for
-        /// each recipient, and each source if the damage can't be prevented (README
-        /// reading 26).
+        /// each recipient. Damage that can't be prevented counts as damage it applies to, but
+        /// not in the amount (README reading 26).
         #[serde(default)]
         then: Vec<Template>,
     },
@@ -533,6 +577,12 @@ pub enum Action {
     },
     /// Redirect the damage to another recipient (CR 614.9).
     Redirect {
+        to: Target,
+    },
+    /// `redirect`, if the effect's controller wants it: "if damage would be dealt to any
+    /// creature, you may have that damage dealt to you instead" (Blood of the Martyr). They are
+    /// asked (`optional`) each time it is applied (README reading 32).
+    MayRedirect {
         to: Target,
     },
     /// "The next N damage that [pattern] would deal ... is dealt to [to] instead" (Harm's
@@ -555,7 +605,9 @@ pub enum Action {
     },
     /// Counters, tokens, or life gained or lost: `count * multiply / divide + add`, the
     /// division rounded down ("half that many ..., rounded down", Vorinclex), never below
-    /// 0. A `divide` of 0 is 1.
+    /// 0. A `divide` of 0 is 1. Of counters several players put at the same time, a pattern
+    /// with `by` changes the parts of the players it names, each rounded on its own, any other
+    /// the whole; `add` is made once, in one part (README reading 6).
     ModifyCount {
         multiply: u32,
         #[serde(default = "one")]
@@ -610,6 +662,22 @@ fn one() -> u32 {
     1
 }
 
+/// What damage dealt at the same time one application of an effect is for. "The text of
+/// triggered abilities and replacement effects defines the event they're looking for. One
+/// 'happening' may be treated as a single event by one ability and as multiple events by
+/// another" (CR 700.1; README reading 32). Neither: all the damage it applies to that one
+/// player makes the choices for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OnceFor {
+    /// "If a source / creature / Zombie would deal damage ...": each source's damage by
+    /// itself. False: "damage (that) would be dealt ...", whatever sources deal it.
+    pub each_source: bool,
+    /// "... to a permanent or player", "to another creature you control": the damage to each
+    /// recipient by itself. False: "to you and permanents you control".
+    pub each_recipient: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Effect {
     pub id: EffectId,
@@ -637,6 +705,10 @@ pub struct Effect {
     /// "the next N damage ... is dealt to ... instead" effect redirects (`redirect_next`).
     #[serde(default)]
     pub shield: Option<u32>,
+    /// Which damage dealt at the same time the effect applies to at once. Left out: what
+    /// the action's usual wording has, see [`Effect::damage_extent`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub once_for: Option<OnceFor>,
 }
 
 /// A "can't" effect (CR 614.17): events matching its pattern can't happen.
@@ -689,7 +761,9 @@ impl Effect {
         fn of(a: &Action) -> Tier {
             match a {
                 Action::EnterUnderYourControl => Tier::ControlOnEnter,
-                Action::EnterAsCopy { .. } => Tier::CopyOnEnter,
+                Action::EnterAsCopy { .. } | Action::EnterAsCopyOfOneExiled { .. } => {
+                    Tier::CopyOnEnter
+                }
                 Action::EnterBackFaceUp => Tier::BackFaceOnEnter,
                 // One effect modifying the event in several ways falls under the first of
                 // 616.1b–d any of its modifications does ("If any of the ... effects would
@@ -706,6 +780,67 @@ impl Effect {
             self.action,
             Action::Prevent { .. } | Action::PreventEach { .. }
         )
+    }
+
+    /// [`Effect::once_for`], or if the input doesn't say, what the wording that the effect's
+    /// action stands for has (README reading 32):
+    /// - `multiply_damage`, `add_damage`, `prevent_each`, and `prevent` of a number or half ("If
+    ///   a source would deal damage to a permanent or player, ..."): each source and
+    ///   recipient. (But "the next time [it] would deal damage, it deals double": all of it.)
+    /// - `prevent` of all or of the next N damage, and redirections ("all damage that would be
+    ///   dealt to you ..."): all sources.
+    /// - Anything else ("instead [do this]"): each source if the pattern says which sources
+    ///   ("a Zombie you control"), else all ("If damage would be dealt to you").
+    /// - The latter two: each recipient if the instructions are about it ("on that
+    ///   creature"), if a static ability's prevention has any (reading 26), or if it is
+    ///   `may_redirect` ("to any creature"); else all recipients.
+    pub fn damage_extent(&self) -> OnceFor {
+        if let Some(x) = self.once_for {
+            return x;
+        }
+        fn names_source(p: &Pattern) -> bool {
+            match p {
+                Pattern::Damage { source, .. } => *source != ObjFilter::any(),
+                Pattern::AnyOf { patterns } => patterns.iter().any(names_source),
+                _ => false,
+            }
+        }
+        let about_event = |ts: &[Template]| {
+            ts.iter()
+                .map(Template::refers_to_event)
+                .any(|(affected, object)| affected || object)
+        };
+        let is_static = matches!(self.origin, Origin::Static { .. });
+        let of = |a: &Action| match a {
+            Action::MultiplyDamage { .. } => (self.uses.is_none(), self.uses.is_none()),
+            Action::AddDamage { .. }
+            | Action::PreventEach { .. }
+            | Action::Prevent {
+                amount: PreventAmount::Up(_) | PreventAmount::HalfRoundedUp,
+                ..
+            } => (true, true),
+            Action::Prevent { then, .. } => {
+                (false, !then.is_empty() && (is_static || about_event(then)))
+            }
+            Action::MayRedirect { .. } => (false, true),
+            Action::Redirect { .. } | Action::RedirectNext { .. } => (false, false),
+            Action::ReplaceWith { events } | Action::After { events } => (
+                self.uses.is_none() && names_source(&self.pattern),
+                about_event(events),
+            ),
+            _ => (self.uses.is_none() && names_source(&self.pattern), false),
+        };
+        let (each_source, each_recipient) = match &self.action {
+            Action::All { actions } => actions
+                .iter()
+                .map(of)
+                .fold((false, false), |a, b| (a.0 || b.0, a.1 || b.1)),
+            a => of(a),
+        };
+        OnceFor {
+            each_source,
+            each_recipient,
+        }
     }
 
     // ---- builders ----
@@ -733,6 +868,7 @@ impl Effect {
             action,
             uses: None,
             shield: None,
+            once_for: None,
         }
     }
     /// A static ability of `source` that affects only `source` ("this permanent").
@@ -775,6 +911,14 @@ impl Effect {
         self.shield = Some(n);
         self
     }
+    /// See [`Effect::once_for`].
+    pub fn once_for(mut self, each_source: bool, each_recipient: bool) -> Self {
+        self.once_for = Some(OnceFor {
+            each_source,
+            each_recipient,
+        });
+        self
+    }
     pub fn when(mut self, c: Condition) -> Self {
         self.condition = Some(c);
         self
@@ -804,22 +948,6 @@ impl Template {
         };
         match self {
             Template::MoveEventObject { .. } => (false, true),
-            Template::CreateTokens {
-                controller: who, ..
-            }
-            | Template::Draw { player: who, .. }
-            | Template::GainLife { player: who, .. }
-            | Template::LoseLife { player: who, .. }
-            | Template::PayLife { player: who, .. }
-            | Template::Sacrifice { player: who, .. }
-            | Template::Discard { player: who, .. }
-            | Template::MoveChosen { player: who, .. }
-            | Template::ExileTop { player: who, .. }
-            | Template::LookAtTopPutOneInHand { player: who, .. }
-            | Template::WinGame { player: who }
-            | Template::SetLife { player: who, .. }
-            | Template::MoveAll { player: who, .. }
-            | Template::Reveal { player: who, .. } => player(*who),
             Template::Damage { source, to, .. } => {
                 let (affected, to_object) = recipient(*to);
                 (affected, to_object || object(*source).1)
@@ -828,9 +956,46 @@ impl Template {
                 recipient(*on)
             }
             Template::RemoveAllDamage { object: o } | Template::Destroy { object: o } => object(*o),
-            Template::ForEach { template, .. } => template.refers_to_event(),
+            Template::ForEach { template, .. } | Template::May { template } => {
+                template.refers_to_event()
+            }
+            _ => self.who().map_or((false, false), player),
         }
     }
+
+    /// The player the instruction is for, if it names one.
+    pub(crate) fn who(&self) -> Option<PlayerExpr> {
+        match self {
+            Template::CreateTokens {
+                controller: who, ..
+            }
+            | Template::Draw { player: who, .. }
+            | Template::GainLife { player: who, .. }
+            | Template::LoseLife { player: who, .. }
+            | Template::PayLife { player: who, .. }
+            | Template::Sacrifice { player: who, .. }
+            | Template::SacrificeThatMany { player: who, .. }
+            | Template::Discard { player: who, .. }
+            | Template::MoveChosen { player: who, .. }
+            | Template::ExileTop { player: who, .. }
+            | Template::LookAtTopPutOneInHand { player: who, .. }
+            | Template::WinGame { player: who }
+            | Template::SetLife { player: who, .. }
+            | Template::MoveAll { player: who, .. }
+            | Template::Reveal { player: who, .. } => Some(*who),
+            Template::ForEach { template, .. } | Template::May { template } => template.who(),
+            Template::MoveEventObject { .. }
+            | Template::Damage { .. }
+            | Template::PutCounters { .. }
+            | Template::RemoveCounters { .. }
+            | Template::RemoveAllDamage { .. }
+            | Template::Destroy { .. } => None,
+        }
+    }
+}
+
+fn plus_one_counter() -> String {
+    "+1/+1".into()
 }
 
 // ---- filter builders ----

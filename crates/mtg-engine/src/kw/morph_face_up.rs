@@ -86,7 +86,10 @@ pub(crate) fn face_up_cost_and_way(
         return None;
     }
     let card = o.card.as_ref()?;
-    let (kind, megamorph, cost, each) = if effects_could_change_abilities(g) {
+    // (A merged permanent would have the abilities of each of its components: a card with
+    // morph under one that mutated onto it, CR 702.140e, 731.2f.)
+    let merged = !o.merged_with.is_empty();
+    let (kind, megamorph, cost, each) = if merged || effects_could_change_abilities(g) {
         // The characteristics it would have face up, with the effects that would apply
         // (including copy effects: a face-down permanent that became a copy of another
         // has that permanent's copiable values face up, CR 707.3, 708.10).
@@ -109,7 +112,7 @@ pub(crate) fn face_up_cost_and_way(
         let n = g
             .objects_matching(&each, &Ctx::new(Some(id), o.controller))
             .len();
-        m.reduce_generic(n as u32);
+        crate::hybrid_halves::reduce_generic(m, n as u32);
     }
     let way = if kind == KeywordKind::Disguise {
         crate::mana::FaceUpWay::Disguise

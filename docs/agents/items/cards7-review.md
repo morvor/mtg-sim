@@ -23,6 +23,7 @@ Fix each, or make the parser refuse the text (an unsupported card is better than
 3. **Rules of Acquisition**, first mode. "Gain control of target nonland permanent an opponent controls. That opponent draws three cards.": the
    opponent is looked up after control has changed (`ControllerOf(Target)`, `oracle/effects.rs`), so you draw. Keep the player before the
    change of control. Look for other cards with "that opponent" or "that player" after a change of control.
+   **Done by xmage-tests-1** (`oracle/patterns/player_before_control_change.rs`); no other card of the pool has the shape.
 4. **Goramou the Coral-Taken**. "you may exile one of them from your graveyard. If you do, put that card onto the battlefield ... at the beginning
    of the next end step" moves every discarded land: `oracle/patterns/referents_batches.rs` puts the batch back as "it", against its comment.
 5. **U.S.S. Prometheus, Prototype**. It becomes a creature at 8 counters instead of 4: `group_striations` (`oracle/patterns/r721_station.rs`) takes the
@@ -43,7 +44,8 @@ Fix each, or make the parser refuse the text (an unsupported card is better than
    of the last subtype, so a noncreature Klingon card (Firdoch Core) qualifies. `oracle/patterns/dig_grammar.rs` splits it that way: give the type word to the
    earlier subtypes too. Search the pool for the same split elsewhere.
 10. Low: **B'Elanna Torres, Scrapper** and **Trade Route Envoy** read "If you don't draw a card this way" as "no artifact card was revealed" (a replaced draw
-    differs); **Storied Veteran**'s finality counter may also apply when another card's permission casts it from the graveyard (not proven).
+    differs): **done by xmage-tests-1** (`tests/cr/r121_cards_drawn_this_way.rs`). **Storied Veteran**'s finality counter may also apply when another
+    card's permission casts it from the graveyard (not proven).
 
 ## Part 2: the other new cards of tier `compiled`
 

@@ -838,6 +838,7 @@ pub fn our_replacement_action(a: &str) -> Vec<String> {
         "Instead" | "Also" | "AlsoFirst" | "Then" | "AsEnters" => vec![],
         "EnterTapped" => t("r:entertapped"),
         "EnterUntapped" => t("r:enteruntapped"),
+        "EnterAttacking" => t("r:enterattacking"),
         "EnterWithCounters" => t("r:enterwithcounters"),
         "EnterAsCopy" => t("becomecopy"),
         "EnterUnderControl" => t("gaincontrol"),
@@ -2189,7 +2190,7 @@ pub fn token_token(pt: &str, kws: &BTreeSet<String>, mut kinds: BTreeSet<String>
 pub fn our_restriction_tokens(v: &str, _node: &Node) -> Vec<String> {
     let t = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
     match v {
-        "CantAttack" | "CantAttackPlayer" | "CantAttackPermanentsOf" | "CantAttackPlayerAgain" => {
+        "CantAttack" | "CantAttackPlayer" | "CantAttackPermanents" | "CantAttackPlayerAgain" => {
             t(&["cant:attack"])
         }
         "CantBlock" => t(&["cant:block"]),

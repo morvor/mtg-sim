@@ -16,7 +16,7 @@ fn table() -> TestGame {
 
 /// The candidates of the "choose one of those permanents" choice asked of P0 since `from`.
 fn offered(t: &TestGame, from: usize) -> Vec<Vec<Entity>> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { candidates, .. } if *p == P0 => Some(candidates.clone()),

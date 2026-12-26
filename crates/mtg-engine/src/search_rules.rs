@@ -10,7 +10,8 @@
 //!   that library instead." (Aven Mindcensor): the search is of that portion, and the
 //!   rest of the effect still refers to the library (CR 701.23f).
 //! * Searching a library several times before it's shuffled is a single search: it's
-//!   reported once (CR 701.23h).
+//!   reported once (CR 701.23h), and a portion of the library it's limited to is the same
+//!   for all of it, even once some of those cards have left the library.
 //! * Several players searching at once look at the cards at the same time, choose in
 //!   APNAP order, and then the found cards move (CR 701.23i).
 
@@ -35,11 +36,32 @@ pub struct SearchState {
     /// and left in the library isn't found again by a further instruction of the same
     /// search (CR 701.23h: a single search "for all those cards").
     pub found: Vec<(PlayerId, PlayerId, ObjectId)>,
+    /// The cards a search in progress is limited to, if it is to a portion of the library
+    /// ([`searched_cards`]).
+    pub portions: Vec<(PlayerId, PlayerId, Vec<ObjectId>)>,
 }
 
-/// How many cards from the top of `owner`'s library `searcher` searches, if an effect
-/// limits the search to a portion of it (CR 701.23f).
-pub fn portion(g: &Game, searcher: PlayerId, _owner: PlayerId) -> Option<usize> {
+/// The cards of `owner`'s library that `searcher` looks through for the resolving spell or
+/// ability in `ctx`, from the top: all of them, or a portion of the library if an effect
+/// limits the search to one (CR 701.23f). A further instruction of a search already begun
+/// is part of it (CR 701.23h), so it goes through the same cards, those still there: "the top
+/// four cards remain the same throughout the entire search" (Aven Mindcensor's ruling).
+pub fn searched_cards(g: &Game, searcher: PlayerId, owner: PlayerId, ctx: &Ctx) -> Vec<ObjectId> {
+    let library = g.player(owner).library.iter().rev().copied();
+    let SearchState { open, portions, .. } = &g.searches;
+    if open.contains(&(searcher, owner, ctx.stack_obj.or(ctx.source))) {
+        return match portions.iter().find(|x| (x.0, x.1) == (searcher, owner)) {
+            Some((.., these)) => library.filter(|c| these.contains(c)).collect(),
+            None => library.collect(),
+        };
+    }
+    let portion = portion(g, searcher).unwrap_or(usize::MAX);
+    library.take(portion).collect()
+}
+
+/// How many cards from the top of a library `searcher` searches, if an effect limits the
+/// search to a portion of it (CR 701.23f).
+fn portion(g: &Game, searcher: PlayerId) -> Option<usize> {
     let mut out: Option<usize> = None;
     for (_, ctl, name) in &g.statics.customs {
         let Some(spec) = name.strip_prefix(SEARCH_PORTION) else {
@@ -79,13 +101,21 @@ pub fn quantity_only(f: &Filter) -> bool {
 /// by it (the same search, CR 701.23h).
 pub fn begin(g: &mut Game, searcher: PlayerId, owner: PlayerId, ctx: &Ctx) -> bool {
     let key = (searcher, owner, ctx.stack_obj.or(ctx.source));
-    // Only one spell or ability resolves at a time: searches for any other are over.
-    let SearchState { open, found } = &mut g.searches;
-    open.retain(|(_, _, s)| *s == key.2);
-    if open.contains(&key) {
+    if g.searches.open.contains(&key) {
         return false;
     }
-    found.retain(|(s, o, _)| open.iter().any(|(s2, o2, _)| s == s2 && o == o2));
+    let limited = portion(g, searcher).map(|_| searched_cards(g, searcher, owner, ctx));
+    // Only one spell or ability resolves at a time: searches for any other are over.
+    let SearchState {
+        open,
+        found,
+        portions,
+    } = &mut g.searches;
+    open.retain(|(_, _, s)| *s == key.2);
+    let is_open = |s: PlayerId, o: PlayerId| open.iter().any(|x| (x.0, x.1) == (s, o));
+    found.retain(|(s, o, _)| is_open(*s, *o));
+    portions.retain(|(s, o, _)| is_open(*s, *o));
+    portions.extend(limited.map(|cards| (searcher, owner, cards)));
     open.push(key);
     true
 }
@@ -127,11 +157,20 @@ pub fn note_found(
 pub fn library_shuffled(g: &mut Game, owner: PlayerId) {
     g.searches.open.retain(|(_, o, _)| *o != owner);
     g.searches.found.retain(|(_, o, _)| *o != owner);
+    g.searches.portions.retain(|(_, o, _)| *o != owner);
+}
+
+/// Whether the resolving spell or ability in `ctx` can have `searcher` search `owner`'s
+/// library: not if they can't search libraries (Stranglehold, Leonin Arbiter), or if it
+/// can't cause them to (its controller, with an opponent's Ashiok, Dream Render).
+pub fn can_search(g: &Game, searcher: PlayerId, owner: PlayerId, ctx: &Ctx) -> bool {
+    !g.player_restricted(searcher, |r| matches!(r, Restriction::CantSearch(_)))
+        && !crate::rule_statics::caused_actions::search_forbidden(g, searcher, owner, ctx)
 }
 
 /// `Condition::Custom`: the player of the current "for each player" iteration can search
-/// libraries. One who can't can't choose to search ("each player may search their
-/// library ..."), so they don't shuffle either (CR 701.23, 118.12b).
+/// their library ([`can_search`]). One who can't can't choose to search ("each player may
+/// search their library ..."), so they don't shuffle either (CR 701.23, 118.12b).
 pub const ITERATED_CAN_SEARCH: &str = "search: the player can search libraries";
 
 /// `Condition::Custom`: "if you search your library this way" — the resolving spell or
@@ -139,13 +178,14 @@ pub const ITERATED_CAN_SEARCH: &str = "search: the player can search libraries";
 pub const YOU_SEARCHED_THIS_WAY: &str = "search: you searched your library this way";
 
 /// The choice to take part in "each [player] may search their library ..." (`opt_in`, the
-/// iterated player's "may"), offered only to a player who can search libraries
+/// iterated player's "may"), offered only to a player who can search their library
 /// ([`ITERATED_CAN_SEARCH`]): one who can't can't choose to search, so they don't shuffle
 /// either (Stranglehold's ruling; CR 701.23, 118.12b). Other choices are returned as they are.
 pub fn guard_search_opt_in(instruction: &Effect, opt_in: Effect) -> Effect {
     fn searches(e: &Effect) -> bool {
         match e {
             Effect::Search { .. } => true,
+            Effect::SearchCards(spec) => spec.zones == [ZoneKind::Library],
             Effect::Seq(v) => v.first().is_some_and(searches),
             Effect::AsPlayer { effect, .. } | Effect::May { effect, .. } => searches(effect),
             _ => false,
@@ -167,10 +207,7 @@ pub fn custom_condition(g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
         let key = ctx.stack_obj.or(ctx.source);
         return Some(g.searches.open.contains(&(p, p, key)));
     }
-    (name == ITERATED_CAN_SEARCH).then(|| {
-        ctx.iter_player
-            .is_none_or(|p| !g.player_restricted(p, |r| matches!(r, Restriction::CantSearch(_))))
-    })
+    (name == ITERATED_CAN_SEARCH).then(|| ctx.iter_player.is_none_or(|p| can_search(g, p, p, ctx)))
 }
 
 /// Whether `spec` can be performed by at least one of its searchers ("you may search
@@ -183,9 +220,10 @@ pub fn possible(g: &Game, spec: &SearchSpec, ctx: &Ctx) -> bool {
     if searchers.is_empty() {
         searchers.push(ctx.controller);
     }
-    searchers
-        .into_iter()
-        .any(|p| !g.player_restricted(p, |r| matches!(r, Restriction::CantSearch(_))))
+    searchers.into_iter().any(|p| {
+        let owner = g.eval_player(&spec.whose, &searcher_ctx(spec, ctx, p));
+        can_search(g, p, owner.unwrap_or(p), ctx)
+    })
 }
 
 /// The found cards that a search put somewhere from a hand ("draws a card for each card
@@ -239,9 +277,22 @@ pub fn perform(g: &mut Game, spec: &SearchSpec, ctx: &mut Ctx) {
     // CR 701.23i: players searching at once look at the cards at the same time and
     // choose in APNAP order (the order players are listed in); then the found cards move.
     let mut founds: Vec<Found> = Vec::new();
+    let mut shuffles: Vec<PlayerId> = Vec::new();
     for p in searchers {
         let c = searcher_ctx(spec, ctx, p);
         let owner = g.eval_player(&spec.whose, &c).unwrap_or(p);
+        // "Search your library ..., then shuffle": the library is shuffled even though the
+        // player can't search it (Leonin Arbiter's ruling), unless they may choose whether
+        // to search it ("you may search", "if you search your library this way, shuffle").
+        if spec.shuffle != SearchShuffle::No
+            && !spec.optional
+            && !spec.zones_optional
+            && spec.zones.contains(&ZoneKind::Library)
+            && !can_search(g, p, owner, &c)
+            && !shuffles.contains(&owner)
+        {
+            shuffles.push(owner);
+        }
         if let Some(f) = search_one(g, spec, p, owner, &c) {
             founds.push(f);
         }
@@ -250,7 +301,6 @@ pub fn perform(g: &mut Game, spec: &SearchSpec, ctx: &mut Ctx) {
     let mut all: Vec<ObjectId> = Vec::new();
     // What each instruction moves (`SearchDest::then`).
     let mut moves: Vec<Vec<MoveEv>> = vec![Vec::new()];
-    let mut shuffles: Vec<PlayerId> = Vec::new();
     // Found cards that stay in a library that's shuffled are revealed after the shuffle:
     // they aren't part of it (CR 701.24b), so they don't become new objects (CR 701.20d).
     let mut late_reveals: Vec<(PlayerId, Vec<ObjectId>, Ctx)> = Vec::new();
@@ -366,10 +416,8 @@ fn search_one(
     ctx: &Ctx,
 ) -> Option<Found> {
     let src = ctx.source;
-    let cant_search = g.player_restricted(p, |r| matches!(r, Restriction::CantSearch(_)))
-        || crate::rule_statics::caused_actions::search_forbidden(g, p, owner, ctx);
     let mut zones: Vec<ZoneKind> = spec.zones.clone();
-    if cant_search {
+    if !can_search(g, p, owner, ctx) {
         zones.retain(|z| *z != ZoneKind::Library);
     }
     if zones.is_empty() {
@@ -402,22 +450,19 @@ fn search_one(
     let mut cands: Vec<ObjectId> = Vec::new();
     for z in &zones {
         match z {
-            ZoneKind::Library => {
-                // CR 701.23f: an effect may replace searching the library with searching
-                // its top cards.
-                let portion = portion(g, p, owner).unwrap_or(usize::MAX);
-                cands.extend(g.player(owner).library.iter().rev().take(portion).copied());
-            }
+            // CR 701.23f: an effect may replace searching the library with searching its top
+            // cards.
+            ZoneKind::Library => cands.extend(searched_cards(g, p, owner, ctx)),
             ZoneKind::Graveyard => cands.extend(g.player(owner).graveyard.iter().copied()),
             ZoneKind::Hand => cands.extend(g.player(owner).hand.iter().copied()),
-            // The cards the owner has outside the game (CR 400.11b), in a game in which a
-            // rule lets them be brought in (CR 903.11c).
+            // The cards the owner has outside the game (CR 400.11b), unless the rules
+            // keep them there (CR 903.11).
             ZoneKind::Outside => cands.extend(
                 g.player(owner)
                     .sideboard
                     .iter()
                     .copied()
-                    .filter(|c| crate::commander_rules::may_bring_in(g, *c, Zone::Hand(owner))),
+                    .filter(|c| !crate::zones::kept_outside(g, *c)),
             ),
             _ => {}
         }
@@ -761,8 +806,10 @@ pub const HAS_MANA_ABILITY: &str = "search: has a mana ability";
 /// `Filter::Custom`: "an Aura card with enchant creature" (CR 702.5).
 pub const ENCHANT_CREATURE: &str = "search: has enchant creature";
 
-pub fn custom_filter(g: &Game, name: &str, id: ObjectId, _ctx: &Ctx) -> Option<bool> {
-    let c = &g.obj(id).chars;
+/// These filters for an object with the characteristics `c`: a card is judged by those of the
+/// spell it would be cast as (CR 601.3e: "You may cast Aura spells with enchant creature as
+/// though they had flash" for a creature card cast with bestow, CR 702.103b).
+pub fn characteristics_filter(name: &str, c: &crate::object::Characteristics) -> Option<bool> {
     match name {
         HAS_MANA_ABILITY => Some(c.abilities.iter().any(|a| a.counts_as_mana_ability())),
         ENCHANT_CREATURE => Some(

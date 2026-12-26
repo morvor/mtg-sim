@@ -88,13 +88,12 @@ fn untap_up_to_three_lands_after_the_rest_of_the_spell() {
         .map(|i| Entity::Object(*i))
         .collect();
     assert_eq!(tapped.len(), 3);
-    // The discard (the default choice), then the lands: the three tapped Islands.
-    t.answer(P0, DecisionKind::Entities, Answer::Default);
+    // The two cards drawn are discarded, then the lands: the three tapped Islands.
     t.answer_choose(P0, &tapped);
     t.resolve();
     assert!(islands.iter().all(|i| !t.obj_now(*i).tapped));
     let asked = t
-        .asked()
+        .offered()
         .into_iter()
         .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))
         .count();

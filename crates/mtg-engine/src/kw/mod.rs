@@ -13,12 +13,13 @@
 
 use crate::ability::*;
 use crate::casting::{CastOption, Illegal};
+use crate::cost_choices::Announcing;
 use crate::decision::{Action, SpecialAction};
 use crate::eval::Ctx;
 use crate::events::Event;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
-use crate::mana::SpendContext;
+use crate::mana::{CostNeed, SpendContext};
 use crate::object::*;
 use crate::payment_rules;
 use crate::rule_statics::payment::CostOf;
@@ -31,6 +32,12 @@ use std::sync::OnceLock;
 pub trait KeywordRules: Sync + Send {
     /// The keyword(s) this implementation handles.
     fn kinds(&self) -> &'static [KeywordKind];
+
+    /// The implementing type with its module's path: its place in [`registry`]. Not meant to
+    /// be overridden.
+    fn type_path(&self) -> &'static str {
+        std::any::type_name::<Self>()
+    }
 
     /// Abilities the keyword stands for (triggered/activated/static). Called once per
     /// distinct keyword instance and cached.
@@ -137,9 +144,10 @@ pub trait KeywordRules: Sync + Send {
         vec![]
     }
     /// Choices that casting `spell` with `method` calls for as it's proposed (CR 601.2b),
-    /// e.g. the permanent to sacrifice for emerge (CR 702.119c), adding any costs they
+    /// e.g. the unblocked attacker to return for sneak (CR 702.190a), adding any costs they
     /// entail to `extra` (paid with the rest of the total cost, CR 601.2h). Called once
-    /// per keyword kind the spell has, after its optional additional costs are announced.
+    /// per keyword kind the spell has, after its optional additional costs are announced. (See
+    /// [`Self::permanent_to_choose`] too.)
     fn announce(
         &self,
         g: &mut Game,
@@ -151,16 +159,29 @@ pub trait KeywordRules: Sync + Send {
     ) -> Result<(), Illegal> {
         Ok(())
     }
+    /// The permanent the controller of `card` chooses as they choose to cast it for the keyword
+    /// `kw` it has (CR 601.2b), which is sacrificed or tapped as the total cost is paid and takes
+    /// something off it: emerge, offering, harmonize ([`chosen_permanent`]). `None` for other
+    /// keywords.
+    fn permanent_to_choose(
+        &self,
+        g: &Game,
+        p: PlayerId,
+        card: ObjectId,
+        kw: &Keyword,
+    ) -> Option<chosen_permanent::Choice> {
+        None
+    }
     /// Choices announced as `spell` is proposed (CR 601.2b) that are recorded by name in
     /// its `CastInfo::paid` (`paid`), such as promising a gift to an opponent
     /// (CR 702.174a, 702.174k). Called once per keyword kind the spell has, after its
-    /// optional additional costs are announced.
+    /// optional additional costs (`extra`) are announced.
     fn announce_choices(
         &self,
         g: &mut Game,
-        p: PlayerId,
-        spell: ObjectId,
+        spell: &Announcing<'_>,
         kw: &Keyword,
+        extra: &Cost,
         paid: &mut Vec<SmolStr>,
     ) {
     }
@@ -249,22 +270,33 @@ pub trait KeywordRules: Sync + Send {
     /// goes (`new` is the card there, e.g. in exile after
     /// [`KeywordRules::resolved_destination`] sent it there), e.g. rebound's delayed
     /// triggered ability (CR 702.88a). Called once per keyword kind the spell had as it
-    /// last existed on the stack.
+    /// last existed on the stack; for a keyword that replaces its being put into a graveyard
+    /// ([`KeywordRules::resolved_destination_replaces`]), only if that's the effect applied.
     fn after_spell_resolved(&self, g: &mut Game, spell: ObjectId, kw: &Keyword, new: ObjectId) {}
-    /// Where a resolved instant/sorcery goes because of something other than its keywords
-    /// (an effect that applies to that spell: "exile that spell instead of putting it into
-    /// your graveyard as it resolves"). Called for every registered implementation, after
-    /// the keywords' [`KeywordRules::resolved_destination`].
-    fn global_resolved_destination(
+    /// Where each effect applying to a resolved instant or sorcery spell other than its own
+    /// keywords' sends it ("exile that spell instead of putting it into your graveyard as it
+    /// resolves"), with a description of that effect. Called for every registered
+    /// implementation. The spell's controller chooses among these and the other effects that
+    /// replace its being put into a graveyard (CR 616.1; [`resolved_destinations`]).
+    fn global_resolved_destinations(
         &self,
         g: &Game,
         spell: ObjectId,
-    ) -> Option<(Zone, LibraryPosition)> {
-        None
+    ) -> Vec<((Zone, LibraryPosition), String)> {
+        vec![]
     }
-    /// After any instant or sorcery spell resolved and was put where it goes (`new`).
-    /// Called for every registered implementation.
-    fn global_after_spell_resolved(&self, g: &mut Game, spell: ObjectId, new: ObjectId) {}
+    /// After an instant or sorcery spell resolved and was put (`new`) where the `which`th of
+    /// this implementation's [`KeywordRules::global_resolved_destinations`] sent it: what else
+    /// that effect does ("If you do, return it to your hand at the beginning of the next end
+    /// step.").
+    fn global_after_spell_resolved(
+        &self,
+        g: &mut Game,
+        spell: ObjectId,
+        which: usize,
+        new: ObjectId,
+    ) {
+    }
     /// After a permanent spell with this keyword resolves (`new` is the permanent).
     fn after_permanent_resolves(&self, g: &mut Game, spell: ObjectId, new: ObjectId, kw: &Keyword) {
     }
@@ -431,6 +463,11 @@ pub trait KeywordRules: Sync + Send {
     fn pay_life_instead(&self, g: &mut Game, p: PlayerId, n: u32) -> bool {
         false
     }
+    /// Whether [`KeywordRules::pay_life_instead`] would replace `p`'s paying `n` (> 0) life
+    /// now, in one payment or several: `p` keeps that life, for the plan of a payment.
+    fn replaces_paying_life(&self, g: &Game, p: PlayerId, n: u32) -> bool {
+        false
+    }
     /// What a static ability of this keyword does "any time" the game is in some state,
     /// such as a player getting the city's blessing from ascend (CR 702.131b). Checked each
     /// time state-based actions are checked, before them.
@@ -549,9 +586,8 @@ pub trait KeywordRules: Sync + Send {
     }
     /// Once the total cost of `spell` is locked in (CR 601.2f), ways this keyword lets its
     /// controller pay part of it other than with mana, performed as the total cost is paid
-    /// (CR 601.2h): e.g. tapping creatures for convoke (CR 702.51a–b), or sacrificing the
-    /// permanent offered for offering, which reduces the mana to pay by its mana cost
-    /// (CR 702.48a–c). Takes what was paid out of `cost`.
+    /// (CR 601.2h): e.g. tapping creatures for convoke (CR 702.51a–b). Takes what was paid
+    /// out of `cost`.
     fn pay_mana_otherwise(
         &self,
         g: &mut Game,
@@ -585,6 +621,12 @@ pub trait KeywordRules: Sync + Send {
         method: &CastMethod,
         cost: &mut Cost,
     ) {
+    }
+    /// The objects this keyword of `spell` could take, one for each generic mana of its total cost
+    /// `cost`, and how many at most (delve's cards, improvise's artifacts): for the default choice
+    /// of a keyword that pays before it ([`left_by_those_after`]).
+    fn could_take(&self, g: &Game, p: PlayerId, spell: ObjectId, cost: &Cost) -> Option<CostNeed> {
+        None
     }
 }
 
@@ -639,14 +681,19 @@ pub struct KeywordShield {
 pub struct KeywordRegistration(pub &'static dyn KeywordRules);
 inventory::collect!(KeywordRegistration);
 
-/// All registered keyword implementations.
+/// All registered keyword implementations, by type path. The actions and costs a player is
+/// offered are listed in this order, and `inventory` has the registrations as the linker
+/// placed them, which changes from build to build: a seed, or a transcript's answers by
+/// number, would play another game.
 pub fn registry() -> &'static [&'static dyn KeywordRules] {
     static R: OnceLock<Vec<&'static dyn KeywordRules>> = OnceLock::new();
     R.get_or_init(|| {
-        inventory::iter::<KeywordRegistration>
+        let mut all: Vec<_> = inventory::iter::<KeywordRegistration>
             .into_iter()
             .map(|r| r.0)
-            .collect()
+            .collect();
+        all.sort_by_key(|r| r.type_path());
+        all
     })
 }
 
@@ -672,6 +719,16 @@ pub fn derived(kw: &Keyword) -> Vec<Ability> {
 }
 
 pub fn cast_options(g: &Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
+    let mut out = cast_options_as_it_is(g, p, card);
+    // Cast as another face or half, with the keywords it has with that face's
+    // characteristics (CR 601.3e), or as a prototyped spell (CR 719.3a).
+    crate::cast_faces::extend_cast_options(g, p, card, &mut out);
+    out
+}
+
+/// The ways that marks on `card` (a plotted or foretold card) and the keywords it has, or
+/// would have as it's cast, offer to cast it with the characteristics it has.
+pub fn cast_options_as_it_is(g: &Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
     let mut out: Vec<CastOption> = registry()
         .iter()
         .flat_map(|r| r.global_cast_options(g, p, card))
@@ -688,30 +745,7 @@ pub fn cast_options(g: &Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
             kws.push(k);
         }
     }
-    for kw in &kws {
-        for r in impls_for(kw.kind) {
-            out.extend(r.cast_options(g, p, card, kw));
-        }
-    }
-    // The back face of a modal double-faced card is cast with its own characteristics
-    // (CR 712.8b, 601.3e): keywords static abilities give spells with those
-    // characteristics as they're cast offer ways to cast it as that face (Henzie "Toolbox"
-    // Torre's ruling, 2022-04-29: "If the back face of a modal double-faced card is a
-    // creature with mana value 4 or greater, you may cast it using the blitz ability
-    // granted by Henzie.").
-    if crate::casting::castable_faces(g, card).contains(&crate::object::FaceState::Back) {
-        let back = g.face_characteristics(card, crate::object::FaceState::Back);
-        for kw in crate::next_spell::cast_grant_keywords_as(g, p, card, &back) {
-            for r in impls_for(kw.kind) {
-                for mut o in r.cast_options(g, p, card, &kw) {
-                    if o.face == crate::object::FaceState::Front {
-                        o.face = crate::object::FaceState::Back;
-                        out.push(o);
-                    }
-                }
-            }
-        }
-    }
+    out.extend(keyword_cast_options(g, p, card, &kws));
     out
 }
 
@@ -812,28 +846,33 @@ pub fn optional_costs(g: &Game, spell: ObjectId) -> Vec<(SmolStr, Cost, bool)> {
     out
 }
 
-/// See [`KeywordRules::announce`].
+/// See [`KeywordRules::announce`] and [`KeywordRules::permanent_to_choose`]. (`paid`: the names
+/// of the additional costs announced for the spell, `extra`.)
 pub fn announce(
     g: &mut Game,
-    p: PlayerId,
-    spell: ObjectId,
-    opt: &CastOption,
+    spell: &Announcing<'_>,
+    paid: &[SmolStr],
     extra: &mut Cost,
 ) -> Result<(), Illegal> {
-    let kws = distinct_kinds_cast_with(&g.obj(spell).chars, opt);
+    let kws = distinct_kinds_cast_with(&g.obj(spell.id).chars, spell.opt);
     for kw in &kws {
         for r in impls_for(kw.kind) {
-            r.announce(g, p, spell, kw, &opt.method, extra)?;
+            r.announce(g, spell.p, spell.id, kw, &spell.opt.method, extra)?;
         }
     }
-    Ok(())
+    chosen_permanent::announce(g, spell, extra, paid)
 }
 
 /// See [`KeywordRules::announce_choices`].
-pub fn announce_choices(g: &mut Game, p: PlayerId, spell: ObjectId, paid: &mut Vec<SmolStr>) {
-    for kw in &distinct_kinds(&g.obj(spell).chars) {
+pub fn announce_choices(
+    g: &mut Game,
+    spell: &Announcing<'_>,
+    extra: &Cost,
+    paid: &mut Vec<SmolStr>,
+) {
+    for kw in &distinct_kinds(&g.obj(spell.id).chars) {
         for r in impls_for(kw.kind) {
-            r.announce_choices(g, p, spell, kw, paid);
+            r.announce_choices(g, spell, kw, extra, paid);
         }
     }
 }
@@ -915,7 +954,8 @@ pub fn cost_changing_keywords(
 
 /// The reductions the keywords of `card` make to its total cost `cost` as it's cast with
 /// `opt` (see [`KeywordRules::cost_reduction`]): each instance's (undaunted, CR 702.125c),
-/// but of the keyword whose cost it's cast for only the instance's with that cost.
+/// but of the keyword whose cost it's cast for only the instance's with that cost; those of
+/// the permanent it has chosen for emerge, offering or harmonize included.
 pub fn cost_reductions(
     g: &Game,
     p: PlayerId,
@@ -933,6 +973,7 @@ pub fn cost_reductions(
             r.cost_reduction(g, p, card, kw, &opt.method, cost, x);
         }
     }
+    chosen_permanent::reduce(g, p, card, chars, opt, cost);
 }
 
 /// See [`KeywordRules::global_spell_cost`].
@@ -942,73 +983,26 @@ pub fn global_spell_cost(g: &Game, p: PlayerId, card: ObjectId, cost: &mut Cost)
     }
 }
 
-pub fn resolved_destination(g: &Game, spell: ObjectId) -> Option<(Zone, LibraryPosition)> {
-    resolved_destination_by(g, spell).map(|(d, _)| d)
+/// What sent a resolved instant or sorcery spell elsewhere instead of its being put into its
+/// owner's graveyard: the one of the effects that replace that its controller chose (CR
+/// 616.1), so only what follows from it happens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SentBy {
+    /// It was cast as an Adventure or an Omen (CR 716.3d, 721.3d).
+    Inset,
+    /// A keyword it has (rebound, buyback).
+    Keyword(KeywordKind),
+    /// An effect applying to it: which implementation's, and which of those
+    /// ([`KeywordRules::global_resolved_destinations`]).
+    Effect(usize, usize),
 }
 
-/// Like [`resolved_destination`], with a description of the replacement effect that
-/// sends the spell there, if it is one (see [`KeywordRules::resolved_destination_replaces`];
-/// effects applying to the spell, [`KeywordRules::global_resolved_destination`], are).
-pub fn resolved_destination_by(
-    g: &Game,
-    spell: ObjectId,
-) -> Option<((Zone, LibraryPosition), Option<String>)> {
-    let kws: Vec<Keyword> = g.obj(spell).chars.keywords().cloned().collect();
-    for kw in &kws {
-        for r in impls_for(kw.kind) {
-            if let Some(d) = r.resolved_destination(g, spell, kw) {
-                let label = r.resolved_destination_replaces().then(|| {
-                    format!(
-                        "{}: {} instead",
-                        kw.kind.name(),
-                        crate::prompts::moved_to(d.0)
-                    )
-                });
-                return Some((d, label));
-            }
-        }
-    }
-    registry()
-        .iter()
-        .find_map(|r| r.global_resolved_destination(g, spell))
-        .map(|d| (d, Some(crate::prompts::moved_instead(d.0))))
-}
-
-/// The destination an effect applying to the spell gives it as it resolves
-/// ([`KeywordRules::global_resolved_destination`], e.g. Feather, the Redeemed's "exile
-/// that card instead of putting it into your graveyard"), with a description.
-pub fn global_resolved_destination(
-    g: &Game,
-    spell: ObjectId,
-) -> Option<((Zone, LibraryPosition), String)> {
-    registry()
-        .iter()
-        .find_map(|r| r.global_resolved_destination(g, spell))
-        .map(|d| (d, crate::prompts::moved_instead(d.0)))
-}
-
-/// The destination a keyword's "exile it instead of putting it anywhere else" effect gives
-/// the spell as it resolves (see [`KeywordRules::resolved_destination_anywhere_else`]),
-/// with a description.
-pub fn anywhere_else_destination(
-    g: &Game,
-    spell: ObjectId,
-) -> Option<((Zone, LibraryPosition), String)> {
-    distinct_kinds(&g.obj(spell).chars).iter().find_map(|kw| {
-        impls_for(kw.kind)
-            .filter(|r| r.resolved_destination_anywhere_else())
-            .find_map(|r| r.resolved_destination(g, spell, kw))
-            .map(|d| {
-                (
-                    d,
-                    format!(
-                        "{}: {} instead",
-                        kw.kind.name(),
-                        crate::prompts::moved_to(d.0)
-                    ),
-                )
-            })
-    })
+/// An effect that would send a resolved instant or sorcery spell to `to` instead of its being
+/// put into its owner's graveyard ([`resolved_destinations`]).
+pub struct SentTo {
+    pub to: (Zone, LibraryPosition),
+    pub by: SentBy,
+    pub label: String,
 }
 
 /// The destination the spell's own instruction gives it as it resolves ("Exile this
@@ -1028,31 +1022,36 @@ pub fn own_instruction_destination(g: &Game, spell: ObjectId) -> Option<(Zone, L
     })
 }
 
-/// Every destination keywords give the spell as it resolves (see
-/// [`resolved_destination_by`]), one per keyword (e.g. both rebound and buyback, among
-/// which the spell's controller chooses, CR 616.1); or else the one an effect applying to
-/// the spell gives it.
-pub fn resolved_destinations(
-    g: &Game,
-    spell: ObjectId,
-) -> Vec<((Zone, LibraryPosition), Option<String>)> {
-    let mut out = Vec::new();
+/// The effects that replace a resolved instant or sorcery spell's being put into its owner's
+/// graveyard ("... instead of putting it into your graveyard as it resolves", CR 614.1a), of
+/// which its controller chooses one (CR 616.1): what an Adventure or Omen spell does, its
+/// keywords (rebound, buyback), and other effects applying to it (Feather, the Redeemed's).
+/// Those that replace such a move of any card (Rest in Peace's), or any move from the stack
+/// ([`KeywordRules::resolved_destination_anywhere_else`]), apply in the replacement pipeline.
+pub fn resolved_destinations(g: &Game, spell: ObjectId) -> Vec<SentTo> {
+    let mut out: Vec<SentTo> = crate::adventure::resolved_destination(g, spell)
+        .into_iter()
+        .collect();
     for kw in &distinct_kinds(&g.obj(spell).chars) {
-        for r in impls_for(kw.kind) {
-            if let Some(d) = r.resolved_destination(g, spell, kw) {
-                let label = r.resolved_destination_replaces().then(|| {
-                    format!(
-                        "{}: {} instead",
-                        kw.kind.name(),
-                        crate::prompts::moved_to(d.0)
-                    )
-                });
-                out.push((d, label));
-            }
+        for r in impls_for(kw.kind).filter(|r| r.resolved_destination_replaces()) {
+            out.extend(r.resolved_destination(g, spell, kw).map(|to| SentTo {
+                to,
+                by: SentBy::Keyword(kw.kind),
+                label: format!(
+                    "{}: {} instead",
+                    kw.kind.name(),
+                    crate::prompts::moved_to(to.0)
+                ),
+            }));
         }
     }
-    if out.is_empty() {
-        out.extend(resolved_destination_by(g, spell));
+    for (i, r) in registry().iter().enumerate() {
+        let effects = r.global_resolved_destinations(g, spell).into_iter();
+        out.extend(effects.enumerate().map(|(k, (to, label))| SentTo {
+            to,
+            by: SentBy::Effect(i, k),
+            label,
+        }));
     }
     out
 }
@@ -1061,19 +1060,27 @@ pub fn resolved_destinations(
 pub fn permanent_resolved_destination(
     g: &Game,
     spell: ObjectId,
-) -> Option<(Zone, LibraryPosition)> {
+) -> Option<((Zone, LibraryPosition), SentBy)> {
     distinct_kinds(&g.obj(spell).chars).iter().find_map(|kw| {
-        impls_for(kw.kind).find_map(|r| r.permanent_resolved_destination(g, spell, kw))
+        impls_for(kw.kind)
+            .find_map(|r| r.permanent_resolved_destination(g, spell, kw))
+            .map(|to| (to, SentBy::Keyword(kw.kind)))
     })
 }
 
-pub fn after_spell_resolved(g: &mut Game, spell: ObjectId, new: ObjectId) {
-    for r in registry() {
-        r.global_after_spell_resolved(g, spell, new);
+/// What follows the resolved spell's having been put where it goes (`new`), sent there `by`
+/// one of its [`resolved_destinations`] if not by its own instruction or another effect.
+pub fn after_spell_resolved(g: &mut Game, spell: ObjectId, new: ObjectId, by: Option<SentBy>) {
+    match by {
+        Some(SentBy::Inset) => crate::adventure::after_resolved(g, spell, new),
+        Some(SentBy::Effect(i, k)) => registry()[i].global_after_spell_resolved(g, spell, k, new),
+        _ => {}
     }
     for kw in &distinct_kinds(&g.obj(spell).chars) {
         for r in impls_for(kw.kind) {
-            r.after_spell_resolved(g, spell, kw, new);
+            if !r.resolved_destination_replaces() || by == Some(SentBy::Keyword(kw.kind)) {
+                r.after_spell_resolved(g, spell, kw, new);
+            }
         }
     }
 }
@@ -1116,10 +1123,14 @@ pub fn activation_cost_changes(
     src: ObjectId,
     a: &Ability,
 ) -> Vec<CostChange> {
-    registry()
-        .iter()
-        .flat_map(|r| r.activation_cost_changes(g, p, src, a))
-        .collect()
+    let mut changes = Vec::new();
+    for r in registry() {
+        let more = r.activation_cost_changes(g, p, src, a);
+        if !more.is_empty() {
+            changes.extend(more);
+        }
+    }
+    changes
 }
 
 pub fn activation_allowed(g: &Game, p: PlayerId, src: ObjectId, a: &Ability) -> bool {
@@ -1295,6 +1306,11 @@ pub fn pay_life_instead(g: &mut Game, p: PlayerId, n: u32) -> bool {
     registry().iter().any(|r| r.pay_life_instead(g, p, n))
 }
 
+/// See [`KeywordRules::replaces_paying_life`].
+pub fn replaces_paying_life(g: &Game, p: PlayerId, n: u32) -> bool {
+    registry().iter().any(|r| r.replaces_paying_life(g, p, n))
+}
+
 /// Whether a keyword keeps an unattached or illegally attached Aura from being put into
 /// its owner's graveyard (see [`KeywordRules::keeps_unattached_aura`]).
 pub fn keeps_unattached_aura(g: &Game, aura: ObjectId) -> bool {
@@ -1391,7 +1407,7 @@ pub fn modified_keyword_cost(g: &Game, p: PlayerId, kind: KeywordKind, cost: &Co
     let (increase, reduction) = keyword_cost_changes(g, p, kind);
     let mut cost = with_generic_increase(cost, increase);
     if let (Some(m), true) = (cost.mana.as_mut(), reduction > 0) {
-        m.reduce_generic(reduction);
+        crate::hybrid_halves::reduce_generic(m, reduction);
     }
     cost
 }
@@ -1518,21 +1534,36 @@ pub fn activate_mana_abilities_first(g: &mut Game, p: PlayerId, spell: ObjectId,
     }
 }
 
-/// CR 601.2h: lets keywords of the spell pay part of its total cost other than with mana.
-/// Returns the keywords the spell must still have when the total cost is paid (see
-/// [`KeywordRules::pays_as_cost_is_paid`]).
+/// CR 601.2h: lets keywords of the spell pay part of its total cost other than with mana, as
+/// `how` says ([`settle_payment`]). Returns the keywords the spell must still have when the total
+/// cost is paid (see [`KeywordRules::pays_as_cost_is_paid`]).
 pub fn pay_mana_otherwise(
     g: &mut Game,
     p: PlayerId,
     spell: ObjectId,
+    how: &PaidOtherwise,
     cost: &mut Cost,
 ) -> Result<Vec<KeywordKind>, Illegal> {
-    let kws = distinct_kinds(&g.obj(spell).chars);
+    let mut kws = distinct_kinds(&g.obj(spell).chars);
+    kws.sort_by_key(|k| how.order.iter().position(|o| *o == k.kind));
     let mut relied_on = Vec::new();
+    let untapped: Vec<ObjectId> = g.permanents().filter(|o| !o.tapped).map(|o| o.id).collect();
     for kw in &kws {
         for r in impls_for(kw.kind) {
             let unpaid = format!("{cost:?}");
-            r.pay_mana_otherwise(g, p, spell, kw, cost)?;
+            // What one of them tapped (convoke), no mana ability takes to pay what the next one
+            // leaves (improvise): it's tapped as the cost is paid, after those are activated (CR
+            // 601.2g-h).
+            let tapped: Vec<ObjectId> = untapped
+                .iter()
+                .copied()
+                .filter(|o| g.is_in_zone(*o, Zone::Battlefield) && g.obj(*o).tapped)
+                .collect();
+            let before = std::mem::replace(&mut g.special.pay_after, how.after(kw.kind));
+            let paid =
+                g.with_paid_otherwise(&tapped, |g| r.pay_mana_otherwise(g, p, spell, kw, cost));
+            g.special.pay_after = before;
+            paid?;
             let changed = unpaid != format!("{cost:?}");
             if changed && r.pays_as_cost_is_paid() && !relied_on.contains(&kw.kind) {
                 relied_on.push(kw.kind);
@@ -1744,11 +1775,368 @@ pub fn payable_otherwise(
     method: &CastMethod,
     cost: &mut Cost,
 ) {
-    for kw in &distinct_kinds(chars) {
+    let mut ways = generic_halves(chars, cost);
+    if ways.len() > 1 {
+        let payable = |c: &Cost| {
+            let mut c = c.clone();
+            payable_with_these_halves(g, p, card, chars, method, &mut c);
+            g.can_pay_cost_optimistic(p, &c, Some(card), chars)
+        };
+        let i = ways.iter().position(payable).unwrap_or(0);
+        *cost = ways.swap_remove(i);
+    }
+    payable_with_these_halves(g, p, card, chars, method, cost);
+}
+
+/// What the keywords of `chars` could leave of `cost` to pay with mana, for each way of paying its
+/// monocolored hybrid symbols and each choice of the mana that creatures convoke
+/// ([`payable_otherwise`] takes one that could be payable).
+pub(crate) fn rests_otherwise(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: &Characteristics,
+    method: &CastMethod,
+    cost: &Cost,
+) -> Vec<Cost> {
+    let mut kws = distinct_kinds(chars);
+    let convokes = kws.iter().any(|k| k.kind == KeywordKind::Convoke);
+    kws.retain(|k| k.kind != KeywordKind::Convoke);
+    let left = |mut c: Cost| {
+        for kw in &kws {
+            for r in impls_for(kw.kind) {
+                r.payable_otherwise(g, p, card, chars, kw, method, &mut c);
+            }
+        }
+        let rests = match c.mana.as_ref().filter(|_| convokes) {
+            Some(m) => convoke::may_leave(g, p, m),
+            None => return vec![c],
+        };
+        let rests = rests.into_iter().map(|(m, _)| Cost {
+            mana: Some(m),
+            parts: c.parts.clone(),
+        });
+        rests.collect()
+    };
+    let ways = generic_halves(chars, cost).into_iter();
+    ways.flat_map(left).collect()
+}
+
+/// The most of the ways for the keywords after the one choosing to pay that are looked at
+/// ([`left_by_those_after`]).
+const MAX_LEFT: usize = 24;
+
+/// What may be left of `cost`, of `spell`, to pay with mana, and what's taken to pay the rest, for
+/// the default choice of the keyword that pays now: all of it and nothing, or what those that pay
+/// after it may leave if it counts on them ([`PaidOtherwise::together`]), those that pay the most
+/// first. (Not always the most they can: Cryptex may need a card that delve could exile.) But for
+/// the first, only what there could be enough mana for.
+pub(crate) fn left_by_those_after(
+    g: &Game,
+    p: PlayerId,
+    spell: ObjectId,
+    cost: &Cost,
+) -> Vec<(Cost, Vec<CostNeed>)> {
+    let after = &g.special.pay_after;
+    let Some(m) = cost.mana.as_ref().filter(|_| !after.is_empty()) else {
+        return vec![(cost.clone(), Vec::new())];
+    };
+    let of = after.iter().flat_map(|k| impls_for(*k));
+    let takes = of.filter_map(|r| r.could_take(g, p, spell, cost));
+    let takes: Vec<CostNeed> = takes.collect();
+    let generic = m.generic_amount() as usize;
+    let mut numbers: Vec<Vec<usize>> = vec![Vec::new()];
+    for t in &takes {
+        let with_one_more = |v: Vec<usize>| {
+            let left = generic - v.iter().sum::<usize>();
+            let each = 0..=left.min(t.count);
+            each.map(move |n| [&v[..], &[n]].concat())
+        };
+        numbers = numbers.into_iter().flat_map(with_one_more).collect();
+    }
+    numbers.sort_by_key(|v| std::cmp::Reverse(v.iter().sum::<usize>()));
+    let convokes = after.contains(&KeywordKind::Convoke);
+    let left = |v: Vec<usize>| {
+        let mut rest = m.clone();
+        rest.reduce_generic(v.iter().sum::<usize>() as u32);
+        let taken = takes.iter().zip(&v).filter(|(_, n)| **n > 0);
+        let taken = taken.map(|(t, n)| CostNeed {
+            count: *n,
+            ..t.clone()
+        });
+        let taken: Vec<CostNeed> = taken.collect();
+        let ways = match convokes {
+            true => convoke::may_leave(g, p, &rest),
+            false => vec![(rest, Vec::new())],
+        };
+        ways.into_iter().map(move |(m, creatures)| {
+            let tapped = CostNeed {
+                count: creatures.len(),
+                pool: creatures,
+                taps: true,
+            };
+            let rest = Cost {
+                mana: Some(m),
+                parts: cost.parts.clone(),
+            };
+            let tapped = Some(tapped).filter(|t| t.count > 0);
+            (rest, taken.iter().cloned().chain(tapped).collect())
+        })
+    };
+    let mut lefts = numbers.into_iter().flat_map(left);
+    let first = lefts.next();
+    let most = crate::mana_abilities::most_mana(g, p);
+    let enough = |(rest, _): &(Cost, Vec<CostNeed>)| {
+        let least = |m| crate::mana_abilities::least_mana(g, p, m);
+        rest.mana
+            .as_ref()
+            .and_then(least)
+            .is_some_and(|n| n <= most)
+    };
+    let others = lefts.filter(enough);
+    first.into_iter().chain(others).take(MAX_LEFT).collect()
+}
+
+/// [`payable_otherwise`] with the monocolored hybrid symbols of `cost` left as they are.
+fn payable_with_these_halves(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: &Characteristics,
+    method: &CastMethod,
+    cost: &mut Cost,
+) {
+    // (Convoke last: the others pay only generic mana, and which mana creatures are best tapped
+    // for depends on how much of that they leave.)
+    let mut kws = distinct_kinds(chars);
+    kws.sort_by_key(|k| k.kind == KeywordKind::Convoke);
+    for kw in &kws {
         for r in impls_for(kw.kind) {
             r.payable_otherwise(g, p, card, chars, kw, method, cost);
         }
     }
+}
+
+/// The keywords by which something other than their controller's mana may pay generic mana
+/// (convoke: with a creature of any color, where the other half of a {2/W} takes a white one).
+const PAY_GENERIC_MANA: [KeywordKind; 4] = [
+    KeywordKind::Assist,
+    KeywordKind::Convoke,
+    KeywordKind::Delve,
+    KeywordKind::Improvise,
+];
+
+/// The ways of paying the monocolored hybrid symbols ({2/W}) still open in `cost`, the total
+/// cost of a spell with the characteristics `chars`, that matter if one of its keywords may
+/// pay their generic half (CR 107.4e, 702.51a, 702.66a, 702.126a, 702.132a): `cost` itself
+/// first, then with the fewest of them paid with {2}.
+fn generic_halves(chars: &Characteristics, cost: &Cost) -> Vec<Cost> {
+    let open = |m: &&crate::mana::ManaCost| {
+        let two = |s| matches!(s, &crate::mana::ManaSymbol::TwoHybrid(_));
+        m.symbols.iter().any(two) && PAY_GENERIC_MANA.iter().any(|k| chars.has_keyword(*k))
+    };
+    let Some(m) = cost.mana.as_ref().filter(open) else {
+        return vec![cost.clone()];
+    };
+    let ways = crate::hybrid_halves::with_generic_halves(m).into_iter();
+    ways.map(|m| Cost {
+        mana: Some(m),
+        parts: cost.parts.clone(),
+    })
+    .collect()
+}
+
+/// The orders in which the keywords of a spell with the characteristics `chars` may pay part of
+/// its total cost ([`PAY_GENERIC_MANA`]; CR 601.2h, "in any order"): its own first.
+fn orders(chars: &Characteristics) -> Vec<Vec<KeywordKind>> {
+    fn of(kinds: &[KeywordKind]) -> Vec<Vec<KeywordKind>> {
+        if kinds.is_empty() {
+            return vec![vec![]];
+        }
+        let first = |i: usize| {
+            let others = [&kinds[..i], &kinds[i + 1..]].concat();
+            let then = of(&others).into_iter();
+            then.map(move |v| [vec![kinds[i]], v].concat())
+        };
+        (0..kinds.len()).flat_map(first).collect()
+    }
+    let kinds = distinct_kinds(chars).into_iter().map(|k| k.kind);
+    of(&kinds
+        .filter(|k| PAY_GENERIC_MANA.contains(k))
+        .collect::<Vec<_>>())
+}
+
+/// How the keywords of a spell pay for part of its total cost by default ([`settle_payment`]).
+#[derive(Clone, Debug, Default)]
+pub struct PaidOtherwise {
+    /// The order in which they pay.
+    order: Vec<KeywordKind>,
+    /// Whether each counts on those after it to pay all that they could. Otherwise each pays as if
+    /// there were no other.
+    together: bool,
+}
+
+impl PaidOtherwise {
+    /// The keywords the one of the kind `k` counts on to pay after it. (Not assist: that's up to an
+    /// opponent, CR 702.132a.)
+    fn after(&self, k: KeywordKind) -> Vec<KeywordKind> {
+        let own = self.order.iter().position(|o| *o == k);
+        let Some(own) = own.filter(|_| self.together) else {
+            return Vec::new();
+        };
+        let after = self.order[own + 1..].iter().copied();
+        after.filter(|k| *k != KeywordKind::Assist).collect()
+    }
+}
+
+/// How the keywords of `spell` pay for part of its total cost `cost` by default is settled before
+/// they do (CR 601.2h), such that the cost can be paid:
+/// - the monocolored hybrid symbols that its controller left to the automatic payment ("either
+///   way", CR 601.2b, 118.13a), if one of the keywords may pay the generic half: as few as
+///   possible are paid with {2};
+/// - the order in which the keywords pay, which is returned: the spell's own, or if that doesn't
+///   do, one that does. Each pays as if there were no other: improvise taps an artifact whose
+///   mana is needed for what's left once delve has paid. If no order does, each counts on those
+///   after it: delve exiles only the cards that improvise can't pay for.
+///
+/// If that doesn't do, it's settled for as much help as another player could give a spell with
+/// assist, and that player pays first.
+///
+/// `payable` is asked about what's left once the keywords (it's told which) have paid by default,
+/// in the game as it is then: strictly, as the casting pays, or roughly if that finds nothing.
+pub fn settle_payment(
+    g: &Game,
+    p: PlayerId,
+    spell: ObjectId,
+    cost: &mut Cost,
+    payable: impl Fn(&Game, &Cost, &[KeywordKind], bool) -> bool,
+) -> PaidOtherwise {
+    let chars = &g.obj(spell).chars;
+    let mut ways = generic_halves(chars, cost);
+    let mut orders = orders(chars);
+    if ways.len() * orders.len() < 2 {
+        return PaidOtherwise {
+            order: orders.swap_remove(0),
+            together: false,
+        };
+    }
+    let own = settled(g, p, spell, &orders, &ways, &payable);
+    let settled = match own {
+        Some((how, w, true)) => Some((how, w)),
+        _ => {
+            let helped = settled_with_help(g, p, spell, &orders, &ways, &payable);
+            let better = helped.filter(|(_, _, strictly)| *strictly || own.is_none());
+            better.or(own).map(|(how, w, _)| (how, w))
+        }
+    };
+    // (Or what other choices could pay.)
+    let perhaps = || {
+        let method = cast_method(g, spell);
+        let way = ways.iter().position(|c| {
+            let mut rest = c.clone();
+            payable_with_these_halves(g, p, spell, chars, &method, &mut rest);
+            payable(g, &rest, &[], false)
+        });
+        way.map(|w| (PaidOtherwise::default(), w))
+    };
+    let (mut how, w) = settled.or_else(perhaps).unwrap_or_default();
+    if how.order.is_empty() {
+        how.order = orders.swap_remove(0);
+    }
+    *cost = ways.swap_remove(w);
+    how
+}
+
+/// How many permanents of `p`'s convoke and improvise could tap for `spell`.
+pub(crate) fn could_be_tapped_for(g: &Game, p: PlayerId, spell: ObjectId) -> usize {
+    let has = |k| g.obj(spell).chars.has_keyword(k);
+    let (convoke, improvise) = (has(KeywordKind::Convoke), has(KeywordKind::Improvise));
+    g.permanents()
+        .filter(|o| o.controller == p && !o.tapped)
+        .filter(|o| {
+            convoke && o.is_creature() || improvise && o.chars.is(crate::types::CardType::Artifact)
+        })
+        .count()
+}
+
+/// The first of `orders` in which the keywords of `spell` can pay for part of its total cost, and of
+/// the `ways` its cost can be paid, by default such that the rest is payable: strictly (then it's
+/// `true`), each paying as if there were no other, or else counting on the others, or else roughly.
+fn settled(
+    g: &Game,
+    p: PlayerId,
+    spell: ObjectId,
+    orders: &[Vec<KeywordKind>],
+    ways: &[Cost],
+    payable: impl Fn(&Game, &Cost, &[KeywordKind], bool) -> bool,
+) -> Option<(PaidOtherwise, usize, bool)> {
+    // (Not by [`payable_otherwise`], which counts a creature that makes mana for both.)
+    let once_paid = |c: &Cost, how: &PaidOtherwise| {
+        let mut then = crate::mana_abilities::looking_ahead(g);
+        let mut rest = c.clone();
+        activate_mana_abilities_first(&mut then, p, spell, &rest);
+        let untapped = then.permanents().filter(|o| !o.tapped).map(|o| o.id);
+        let untapped: Vec<ObjectId> = untapped.collect();
+        let by = pay_mana_otherwise(&mut then, p, spell, how, &mut rest).ok()?;
+        let tapped = |o: &ObjectId| then.is_in_zone(*o, Zone::Battlefield) && then.obj(*o).tapped;
+        then.paid_otherwise = untapped.into_iter().filter(tapped).collect();
+        Some((then, rest, by))
+    };
+    let mut roughly = None;
+    for together in [false, true] {
+        for order in orders {
+            let order = order.clone();
+            let how = PaidOtherwise { order, together };
+            if together && how.order.iter().all(|k| how.after(*k).is_empty()) {
+                continue;
+            }
+            for (w, way) in ways.iter().enumerate() {
+                let paid = crate::costs_export::untracked(|| once_paid(way, &how));
+                let Some((then, rest, by)) = paid else {
+                    continue;
+                };
+                if payable(&then, &rest, &by, true) {
+                    return Some((how, w, true));
+                }
+                if roughly.is_none() && payable(&then, &rest, &by, false) {
+                    roughly = Some((how.clone(), w, false));
+                }
+            }
+        }
+    }
+    roughly
+}
+
+/// [`settled`] with as much help as another player could give `spell` with assist. (By default no
+/// opponent helps, but what the one who's asked pays is known before the rest is paid, CR
+/// 702.132a.)
+fn settled_with_help(
+    g: &Game,
+    p: PlayerId,
+    spell: ObjectId,
+    orders: &[Vec<KeywordKind>],
+    ways: &[Cost],
+    payable: impl Fn(&Game, &Cost, &[KeywordKind], bool) -> bool,
+) -> Option<(PaidOtherwise, usize, bool)> {
+    let assist_first = |o: &Vec<KeywordKind>| {
+        let others = o.strip_prefix(&[KeywordKind::Assist])?;
+        Some(others.to_vec())
+    };
+    let orders: Vec<Vec<KeywordKind>> = orders.iter().filter_map(assist_first).collect();
+    let help = match orders.is_empty() {
+        true => 0,
+        false => assist::most_help(g, p),
+    };
+    if help == 0 {
+        return None;
+    }
+    let mut rests = ways.to_vec();
+    for m in rests.iter_mut().filter_map(|c| c.mana.as_mut()) {
+        m.reduce_generic(help);
+    }
+    let (mut how, w, strictly) = settled(g, p, spell, &orders, &rests, payable)?;
+    how.order.insert(0, KeywordKind::Assist);
+    Some((how, w, strictly))
 }
 
 /// How the spell on the stack was cast.
@@ -1786,11 +2174,52 @@ pub(crate) fn spend_context(
         has_x: matches!(method, CastMethod::Normal | CastMethod::Half(_))
             && chars.mana_cost.as_ref().is_some_and(|c| c.has_x()),
         source: Some(spell),
-        any_color: g.any_color_mana(p, spell, false),
+        any_color_by: g.any_color_by(p, spell, false),
         cost_of: ctx.cost_of,
         no_mana: payment_rules::no_mana(&rules),
         only_from: payment_rules::only_from(&rules),
         cost_needs,
+        casting: Some(spell).filter(|s| g.obj(*s).zone != Zone::Stack),
+        totals_needed: crate::cost_needs::totals_needed(g, p, &cost.parts, Some(spell), &ctx),
+        life_needed: crate::cost_needs::life_needed(g, p, &cost.parts, &ctx),
         ..Default::default()
     }
+}
+
+/// The payment of `need`, what's left to pay with mana of the total cost `cost` of `spell`, judged
+/// as the casting pays it (`spend`: [`spend_context`] for the keyword `by`), and what it's planned
+/// with. It leaves `taken`, what the spell's keywords take (the cards delve exiles), and what the
+/// other parts of the cost do (CR 118.3, 601.2h), the cards they take from the graveyard included:
+/// Cryptex doesn't exile the only one for "As an additional cost to cast this spell, collect
+/// evidence 3."
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn plan_leaving(
+    g: &Game,
+    p: PlayerId,
+    spell: ObjectId,
+    cost: &Cost,
+    need: &crate::mana::ManaCost,
+    spend: &SpendContext,
+    by: KeywordKind,
+    taken: Vec<CostNeed>,
+) -> Option<(crate::mana_abilities::Plan, SpendContext)> {
+    let parts: Vec<&CostPart> = cost.parts.iter().collect();
+    let shares_graveyard = parts.iter().any(|c| crate::cost_order::judged_together(c));
+    let chars = &g.obj(spell).chars;
+    let mut spend = spend.clone();
+    if shares_graveyard {
+        // (What the parts take is for `cost_order` to add.)
+        spend.cost_needs = crate::next_spell::cast_grant_needs(g, p, spell, chars, &[by]);
+    }
+    spend.cost_needs.extend(taken);
+    let its = Some(spell);
+    if shares_graveyard {
+        let mut ctx = Ctx::new(its, p);
+        ctx.cost_of = Some(CostOf::Spell);
+        spend = crate::cost_order::spend_with_fed_cards(
+            g, p, need, &parts, its, chars, &spend, its, &ctx,
+        )?;
+    }
+    let plan = crate::mana_abilities::plan_payment_by(g, p, need, &spend, its)?;
+    Some((plan, spend))
 }

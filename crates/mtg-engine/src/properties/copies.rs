@@ -236,7 +236,7 @@ fn compare(
     }
 }
 
-fn names_of(def: &CardDef) -> Vec<&str> {
+pub(super) fn names_of(def: &CardDef) -> Vec<&str> {
     let mut v = vec![def.name.as_str()];
     for f in &def.faces {
         if !v.contains(&f.chars.name.as_str()) {
@@ -247,12 +247,12 @@ fn names_of(def: &CardDef) -> Vec<&str> {
 }
 
 /// Whether the card is one the static check copies as a permanent.
-fn is_permanent_card(def: &CardDef) -> bool {
+pub(super) fn is_permanent_card(def: &CardDef) -> bool {
     def.faces.iter().any(|f| f.chars.is_permanent_type())
         && !crate::variants::is_nontraditional(def)
 }
 
-fn is_instant_or_sorcery(def: &CardDef) -> bool {
+pub(super) fn is_instant_or_sorcery(def: &CardDef) -> bool {
     let f = &def.front().chars;
     (f.is(CardType::Instant) || f.is(CardType::Sorcery)) && !crate::variants::is_nontraditional(def)
 }
@@ -299,7 +299,7 @@ fn put_onto_battlefield(
     id
 }
 
-fn vanilla(name: &str) -> CardDef {
+pub(super) fn vanilla(name: &str) -> CardDef {
     CardDef::custom(Characteristics {
         name: name.into(),
         card_types: CardTypeSet::single(CardType::Creature),
@@ -334,20 +334,22 @@ fn new_permanents(t: &TestGame, before: usize) -> Vec<ObjectId> {
         .collect()
 }
 
-/// The "enters as a copy" card for a permanent with these types: Clone (a creature),
-/// Sculpting Steel (an artifact), Copy Enchantment (an enchantment), Vesuva (a land).
-fn clone_card(c: &Characteristics) -> Option<&'static str> {
-    if c.is(CardType::Creature) {
-        Some("Clone")
+/// A card that can enter as a copy of `of`, a permanent with these types: Clone (a
+/// creature), Sculpting Steel (an artifact), Copy Enchantment (an enchantment), Vesuva (a
+/// land), and for a planeswalker or a battle a Clone that copies any permanent.
+fn clone_card(c: &Characteristics, of: ObjectId) -> Arc<CardDef> {
+    let named = if c.is(CardType::Creature) {
+        "Clone"
     } else if c.is(CardType::Artifact) {
-        Some("Sculpting Steel")
+        "Sculpting Steel"
     } else if c.is(CardType::Enchantment) {
-        Some("Copy Enchantment")
+        "Copy Enchantment"
     } else if c.is(CardType::Land) {
-        Some("Vesuva")
+        "Vesuva"
     } else {
-        None
-    }
+        return Arc::new(cloner(of));
+    };
+    crate::card::card(named)
 }
 
 /// Whether one of the card's abilities sets its copiable values as it enters ("as this
@@ -390,7 +392,12 @@ const OWN_CHOICE_FIELDS: [&str; 6] = [
 /// zone change (replacement effects apply, CR 614.12; "may" choices are declined). Falls
 /// back to putting it there directly if it can't enter that way (an Aura with nothing to
 /// enchant).
-fn enter(t: &mut TestGame, p: PlayerId, def: &Arc<CardDef>, face: FaceState) -> ObjectId {
+pub(super) fn enter(
+    t: &mut TestGame,
+    p: PlayerId,
+    def: &Arc<CardDef>,
+    face: FaceState,
+) -> ObjectId {
     if face == FaceState::Front {
         t.answer_choose(p, &[]);
         t.answer_yes(p, false);
@@ -572,13 +579,13 @@ pub fn check_card(def: &Arc<CardDef>) -> CardResult {
                 let mut t = fixture();
                 let orig = enter(&mut t, P0, def, face);
                 let expected = copy_expected(&t, orig, def, face, &names);
-                if let Some(cloner) = clone_card(&t.g.obj(orig).chars.clone()) {
+                {
+                    let cloner = clone_card(&t.g.obj(orig).chars, orig);
                     t.answer_choose(P1, &[Entity::Object(orig)]);
                     t.answer_choose(P1, &[]);
                     t.answer_yes(P1, false);
                     let before = t.g.objects.len();
-                    let id =
-                        t.g.create_card_object(crate::card::card(cloner), P1, Zone::Nowhere);
+                    let id = t.g.create_card_object(cloner.clone(), P1, Zone::Nowhere);
                     let r = t.g.move_object_ev(crate::replacement::MoveEv {
                         obj: id,
                         to: Zone::Battlefield,
@@ -603,7 +610,7 @@ pub fn check_card(def: &Arc<CardDef>) -> CardResult {
                         ),
                         None => out
                             .skipped
-                            .push(format!("{face_name}: {cloner} didn't enter")),
+                            .push(format!("{face_name}: {} didn't enter", cloner.name)),
                     }
                 }
             }
@@ -619,7 +626,7 @@ pub fn check_card(def: &Arc<CardDef>) -> CardResult {
 /// A board with something for most spells to target: creatures, an artifact, an
 /// enchantment and a planeswalker on each side, cards in graveyards and hands, and a spell
 /// of the opponent's on the stack.
-fn spell_fixture() -> TestGame {
+pub(super) fn spell_fixture() -> TestGame {
     let mut t = fixture();
     for p in [P0, P1] {
         t.battlefield(p, "Grizzly Bears");
@@ -641,7 +648,7 @@ fn spell_fixture() -> TestGame {
 }
 
 /// Plenty of mana of each type in `p`'s mana pool.
-fn fill_pool(t: &mut TestGame, p: PlayerId) {
+pub(super) fn fill_pool(t: &mut TestGame, p: PlayerId) {
     for ty in crate::mana::ManaType::ALL {
         t.g.players[p.idx()].mana_pool.add_type(ty, 8);
     }
@@ -874,9 +881,16 @@ fn outcome(g: &Game, subject: ObjectId) -> String {
         return LEFT.to_string();
     }
     let cur = g.current(subject);
-    let skip = (g.obj(cur).zone != Zone::Battlefield).then_some(cur);
+    board(g, (g.obj(cur).zone != Zone::Battlefield).then_some(cur))
+}
+
+/// The players, permanents, public cards and stack, as text, leaving `skip` out.
+pub(super) fn board(g: &Game, skip: Option<ObjectId>) -> String {
     let name = |id: &ObjectId| -> Option<String> {
-        (Some(*id) != skip).then(|| g.obj(*id).chars.name.to_string())
+        // (The copy of a spell that ended the game is still in the graveyard: no
+        // state-based action is left to end it, CR 704.5e.)
+        (Some(*id) != skip && g.obj(*id).kind != ObjKind::SpellCopy)
+            .then(|| g.obj(*id).chars.name.to_string())
     };
     let mut out = String::new();
     for p in &g.players {
@@ -889,7 +903,7 @@ fn outcome(g: &Game, subject: ObjectId) -> String {
             p.life,
             p.counters,
             hand,
-            p.library.len(),
+            p.library.iter().filter(|id| Some(**id) != skip).count(),
             grave,
             p.mana_pool.mana.iter().map(|m| m.ty).collect::<Vec<_>>(),
             p.has_lost

@@ -387,23 +387,28 @@ fn a_replaced_draw_in_a_sequence_is_completed_before_the_next_draw() {
 
 #[test]
 fn additional_actions_on_a_drawn_card_arent_performed_if_the_draw_was_replaced() {
-    cr!("121.6c");
-    // "Draw a card, then you gain 1 life for each card drawn this way."
+    cr!("121.6c", "614.11b");
+    // "Draw a card, then discard that card."
     let study = || {
         spell(
             "Careful Study",
             Effect::seq(vec![
                 draw(1),
-                Effect::GainLife {
+                Effect::Discard {
                     who: PlayerRef::You,
-                    n: Value::CountSel(Box::new(Sel::Var(vars::REVEALED))),
+                    n: Value::c(1),
+                    random: false,
+                    filter: Filter::and(vec![
+                        Filter::Card,
+                        Filter::In(Box::new(Sel::Var(vars::REVEALED))),
+                    ]),
                 },
             ]),
         )
     };
     let mut t = TestGame::new(2);
     cast_and_resolve(&mut t, P0, study());
-    assert_eq!(t.life(P0), 21);
+    assert_eq!((t.hand_size(P0), t.graveyard_size(P0)), (0, 2));
     // "If you would draw a card, draw two cards instead."
     let double = CB::new("Twofold Tome")
         .artifact()
@@ -415,9 +420,9 @@ fn additional_actions_on_a_drawn_card_arent_performed_if_the_draw_was_replaced()
         })))
         .build();
     t.custom(P0, double, Zone::Battlefield);
+    // Neither of the two cards is discarded: only the spell joins the graveyard.
     cast_and_resolve(&mut t, P0, study());
-    assert_eq!(t.hand_size(P0), 3);
-    assert_eq!(t.life(P0), 21);
+    assert_eq!((t.hand_size(P0), t.graveyard_size(P0)), (2, 3));
 }
 
 #[test]

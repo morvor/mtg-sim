@@ -91,6 +91,26 @@ fn the_caster_may_choose_no_one() {
     assert_eq!(untapped(&t, &theirs), 3);
 }
 
+/// Without mana the chosen player has nothing to decide, and the caster pays it all.
+#[test]
+fn a_player_without_mana_isnt_asked_how_much_to_pay() {
+    cr!("702.132a");
+    interp!("questions-only-for-a-choice");
+    for mana in [0, 1] {
+        let mut t = TestGame::new(2);
+        let mine = t.lands(P0, "Plains", 4);
+        t.lands(P1, "Plains", mana);
+        let wurm = t.battlefield(P1, "Craw Wurm");
+        let bd = t.hand(P0, "Bring Down");
+        t.answer_choose(P0, &[Entity::Player(P1)]);
+        let from = t.asked().len();
+        t.cast(P0, bd).target(Entity::Object(wurm)).go();
+        let asked = t.asked()[from..].iter().filter(|(p, _)| *p == P1).count();
+        assert_eq!(asked, mana);
+        assert_eq!(untapped(&t, &mine), 0);
+    }
+}
+
 #[test]
 fn assist_pays_part_of_x_and_cost_changes() {
     cr!("702.132a");
@@ -181,12 +201,64 @@ fn a_teammate_helps_by_default_and_counts_for_castability() {
     t.resolve_all();
     assert!(t.on_battlefield(binox));
     assert_eq!(t.obj_now(binox).controller, P0);
-    // Without a teammate's mana, it couldn't be cast.
+    // Without the teammate's mana, it couldn't be cast.
     let mut t = TestGame::new(2);
     t.lands(P0, "Forest", 1);
-    t.lands(P1, "Forest", 7);
     let binox = t.hand(P0, "Charging Binox");
     assert!(!castable(&mut t, P0, binox, CastMethod::Normal));
+}
+
+#[test]
+fn an_opponent_may_help_so_the_spell_can_be_cast() {
+    // "you may choose another player. That player has a chance to activate mana abilities.
+    // Once that player chooses not to activate any more mana abilities, you have a chance to
+    // activate mana abilities. Before you begin to pay the total cost of the spell, the player
+    // you chose may pay for any amount of the generic mana in the spell's total cost."
+    cr!("702.132a", "601.2h", "734.1");
+    interp!("castability-is-optimistic");
+    for helps in [true, false] {
+        let mut t = TestGame::new(2);
+        let mine = t.lands(P0, "Forest", 1);
+        let theirs = t.lands(P1, "Mountain", 7);
+        let binox = t.hand(P0, "Charging Binox");
+        assert!(castable(&mut t, P0, binox, CastMethod::Normal));
+        t.answer_choose(P0, &[Entity::Player(P1)]);
+        t.answer(
+            P1,
+            DecisionKind::Number,
+            Answer::Number(if helps { 7 } else { 0 }),
+        );
+        let cast = t.cast(P0, binox).try_go();
+        assert_eq!(cast.is_ok(), helps);
+        // If the opponent doesn't, the casting is reversed.
+        assert_eq!(untapped(&t, &mine), usize::from(!helps));
+        assert_eq!(untapped(&t, &theirs), if helps { 0 } else { 7 });
+        assert_eq!(t.in_hand(P0, "Charging Binox"), !helps);
+    }
+}
+
+/// By default no opponent pays, so the X chosen by default is the greatest the spell's
+/// controller can pay for alone, though greater ones are offered.
+#[test]
+fn a_default_x_counts_on_no_opponent() {
+    cr!("107.3a", "601.2h", "702.132a");
+    interp!("default-numbers");
+    assert_supported_card("Gang Up");
+    let mut t = TestGame::new(2);
+    // Gang Up: {X}{B} instant, assist, "Destroy target creature with power X or less."
+    let mine = t.lands(P0, "Swamp", 4);
+    let theirs = t.lands(P1, "Mountain", 2);
+    let giant = t.battlefield(P1, "Hill Giant");
+    let gu = t.hand(P0, "Gang Up");
+    t.cast(P0, gu).target(Entity::Object(giant)).go();
+    assert_eq!((untapped(&t, &mine), untapped(&t, &theirs)), (0, 2));
+    let offered = t.asked().iter().find_map(|(_, d)| match d {
+        Decision::ChooseX { max, .. } => Some(*max),
+        _ => None,
+    });
+    assert_eq!(offered, Some(5));
+    t.resolve_all();
+    assert!(!t.on_battlefield(giant));
 }
 
 #[test]

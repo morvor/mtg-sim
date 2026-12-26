@@ -7,7 +7,7 @@
 
 use crate::r105_util::card_from_text;
 use crate::r601_audit_common::*;
-use mtg_engine::ability::AbilityKind;
+use mtg_engine::ability::{Ability, AbilityKind};
 use mtg_engine::decision::{Action, Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
@@ -62,6 +62,54 @@ fn a_creature_sacrificed_for_the_mana_is_then_exiled() {
     assert!(is_tapped(&t, robber));
     t.resolve();
     assert_eq!(t.named_on_battlefield("Treasure Token").len(), 1);
+}
+
+/// The permanent whose ability is activated can be the one sacrificed for its mana and exiled: an
+/// activated ability doesn't need its source any more (CR 113.7a). After Rain of Filth ("Until
+/// end of turn, lands you control gain "Sacrifice this land: Add {B}."") Hostile Desert, tapped for
+/// {C} and then sacrificed for {B}, pays for its own "{2}, Exile a land card from your
+/// graveyard: ...". Mines of Moria can't, as the {T} of its "{3}{R}, {T}, Exile three cards from
+/// your graveyard: ..." is paid later (601.2h). (Found on random boards by the review of
+/// property-tests-3 after its merge; the Desert's ability wasn't offered.)
+#[test]
+fn a_permanent_sacrificed_for_mana_is_exiled_for_its_own_ability() {
+    cr!("113.7a", "601.2g", "601.2h", "602.2b");
+    ruling!("Rain of Filth", "can be used while the land is tapped");
+    interp!("default-cost-helpers");
+    // The ability of `land` that isn't a mana ability, `P0` controlling the lands `with` it.
+    let pays = |land: &str, with: &[&str], rain: bool, red: u32| {
+        supported(land);
+        let mut t = main_phase();
+        let land = t.battlefield(P0, land);
+        for l in with {
+            t.battlefield(P0, l);
+        }
+        if rain {
+            add_mana(&mut t, P0, ManaType::B, 1);
+            let rain = t.hand(P0, "Rain of Filth");
+            t.cast(P0, rain).go();
+            t.resolve();
+        }
+        t.graveyard(P0, "Grizzly Bears");
+        add_mana(&mut t, P0, ManaType::R, red);
+        t.g.recompute();
+        t.g.turn.priority = Some(P0);
+        let act = |a: &&Ability| matches!(&a.kind, AbilityKind::Activated(x) if !x.is_mana_ability);
+        let ability = t.g.obj(land).chars.abilities.iter().find(act).unwrap().uid;
+        let activate = Action::Activate {
+            source: land,
+            ability,
+        };
+        let offered = t.g.legal_actions(P0).contains(&activate);
+        assert_eq!(t.g.perform_action(P0, activate).is_ok(), offered);
+        offered.then(|| zone_now(&t, land))
+    };
+    assert_eq!(pays("Hostile Desert", &[], true, 0), Some(Zone::Exile));
+    assert_eq!(pays("Hostile Desert", &[], false, 0), None);
+    // With the Bears and Rain of Filth there, one card is missing.
+    assert_eq!(pays("Mines of Moria", &[], true, 4), None);
+    let other = pays("Mines of Moria", &["Mountain"], true, 4);
+    assert_eq!(other, Some(Zone::Battlefield));
 }
 
 /// The mana may come from elsewhere: the Barbarian is sacrificed for mana all the same, as

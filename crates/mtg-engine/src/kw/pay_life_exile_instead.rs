@@ -22,36 +22,36 @@ pub const PAY_LIFE_EXILE_INSTEAD: &str = "pay life: exile that many from library
 
 pub struct PayLifeExileInstead;
 
+/// The permanent whose ability applies to `p`'s paying `n` life, with the cards it exiles.
+fn exiled_instead(g: &Game, p: PlayerId, n: u32) -> Option<(ObjectId, Vec<ObjectId>)> {
+    let mut customs = g.statics.customs.iter();
+    let (source, _, _) =
+        customs.find(|(_, ctl, name)| *ctl == p && name == PAY_LIFE_EXILE_INSTEAD)?;
+    // The library's cards from the top, leaving out any entering the battlefield.
+    let library = g.player(p).library.iter().rev().copied();
+    let cards: Vec<ObjectId> = library
+        .filter(|c| !g.entering.contains(c))
+        .take(n as usize)
+        .collect();
+    (cards.len() == n as usize).then_some((*source, cards))
+}
+
 impl KeywordRules for PayLifeExileInstead {
     fn kinds(&self) -> &'static [KeywordKind] {
         &[]
+    }
+
+    fn replaces_paying_life(&self, g: &Game, p: PlayerId, n: u32) -> bool {
+        exiled_instead(g, p, n).is_some()
     }
 
     fn pay_life_instead(&self, g: &mut Game, p: PlayerId, n: u32) -> bool {
         if g.dirty {
             g.recompute();
         }
-        let Some(source) = g
-            .statics
-            .customs
-            .iter()
-            .find(|(_, ctl, name)| *ctl == p && name == PAY_LIFE_EXILE_INSTEAD)
-            .map(|(src, _, _)| *src)
-        else {
+        let Some((source, cards)) = exiled_instead(g, p, n) else {
             return false;
         };
-        // The library's cards from the top, leaving out any entering the battlefield.
-        let cards: Vec<ObjectId> = g
-            .player(p)
-            .library
-            .iter()
-            .rev()
-            .copied()
-            .filter(|c| !g.entering.contains(c))
-            .collect();
-        if (cards.len() as u64) < n as u64 {
-            return false;
-        }
         g.log(|g| {
             format!(
                 "{} exiles {n} cards instead of paying life ({})",
@@ -59,7 +59,7 @@ impl KeywordRules for PayLifeExileInstead {
                 g.describe(source)
             )
         });
-        let moves = cards[..n as usize]
+        let moves = cards
             .iter()
             .map(|c| MoveEv {
                 obj: *c,

@@ -19,7 +19,7 @@ pub const DRAW_EFFECT: &str = "game is a draw";
 /// loop is recognized (CR 104.4b).
 const LOOP_REPEATS: u32 = 3;
 
-/// Forced priority passes in a row before repeated game states are looked for.
+/// Priority passes in a row before repeated game states are looked for.
 const LOOP_MIN_LEN: u32 = 8;
 
 /// Game-ending bookkeeping.
@@ -34,11 +34,11 @@ pub struct EndState {
     /// Objects (by controller) involved in the current stretch of mandatory actions.
     #[serde(skip)]
     pub loop_controllers: BTreeSet<PlayerId>,
-    /// `actions_taken - forced_asks` at the last forced priority pass (plus the decisions
+    /// `actions_taken - forced_asks` as a player passed priority last (plus the decisions
     /// since that keep the stretch going), to notice other decisions.
     #[serde(skip)]
     pub loop_mark: u64,
-    /// Forced priority passes in the current stretch of mandatory actions.
+    /// Priority passes in the current stretch of mandatory actions.
     #[serde(skip)]
     pub loop_len: u32,
     /// Decisions asked that had only one possible answer (a target or object choice with
@@ -57,6 +57,15 @@ pub struct EndState {
     /// they leave the game together once all of them have lost (CR 800.4a).
     #[serde(default)]
     pub leaving: Vec<PlayerId>,
+    /// Players who had left before this game began: a game restarted, or a subgame started,
+    /// after they left (CR 728.1, 730.1). They never played it, so they haven't lost it.
+    #[serde(default)]
+    pub never_played: BTreeSet<PlayerId>,
+    /// While what's done instead of parts of an event is done: the players who lose the game
+    /// in it, once all of it is ([`Game::losing_last`]), with the record in the replacement
+    /// log of the part they lose instead of.
+    #[serde(skip)]
+    pub losing_in_event: Option<Vec<(PlayerId, Option<u64>)>>,
 }
 
 /// Losses of the game, part of one event, that have been offered to the replacement
@@ -75,6 +84,15 @@ impl Losses {
     pub(crate) fn leave_instructions(&self) -> bool {
         !self.after.is_empty()
     }
+}
+
+/// The players who have lost the game being played: not those who lost the game it was
+/// restarted from, which is another game (CR 728.1; "any player who left the game before it
+/// was restarted with Karn's ability won't be involved in the new game", Karn Liberated's
+/// ruling), or, in a subgame, the main one.
+pub(crate) fn players_who_lost(g: &Game) -> usize {
+    let lost = |p: &&crate::game::Player| p.has_lost && !g.end.never_played.contains(&p.id);
+    g.players.iter().filter(lost).count()
 }
 
 impl Game {
@@ -212,6 +230,11 @@ impl Game {
     /// losses that aren't replaced happen, then what the replacement effects left for after
     /// it ("instead draw seven cards", CR 121.7).
     pub fn lose_game_simultaneously(&mut self, ps: &[PlayerId]) {
+        if let Some(losing) = &mut self.end.losing_in_event {
+            let of = crate::replace_log::doing_instead_of();
+            losing.extend(ps.iter().map(|p| (*p, of)));
+            return;
+        }
         // (The replacement log: the losses are a batch, what their replacement effects
         // left for after it follows from it.)
         let log = crate::replace_log::batch_begin();
@@ -221,6 +244,31 @@ impl Game {
         self.perform_losses(&mut losses);
         self.finish_losses(losses);
         crate::replace_log::followup_end(self, log);
+    }
+
+    /// Runs `f`, which does what's done instead of parts of an event (CR 614.6). The players
+    /// who lose the game in that ("If you can't, you lose the game.", Nefarious Lich) lose it
+    /// together (CR 104.4a) once the rest of it is done, each of them once, however many of
+    /// the parts have them lose: as when a check of state-based actions has several reasons
+    /// to, "a single Lich's Mirror will replace all of them. You'll do what Lich's Mirror says
+    /// just once" (its ruling of 2008-10-01). So whichever part is done first, none finds
+    /// what replaces a loss done already (register
+    /// `replacing-instructions-run-as-the-effect-applies`): the cards exiled, milled or
+    /// sacrificed instead of damage aren't among those Lich's Mirror shuffles.
+    pub(crate) fn losing_last<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        if self.end.losing_in_event.is_some() {
+            return f(self);
+        }
+        self.end.losing_in_event = Some(vec![]);
+        let r = f(self);
+        let losing = self.end.losing_in_event.take().unwrap_or_default();
+        if let Some((_, of)) = losing.first() {
+            let outer = crate::replace_log::instead_of(*of);
+            let ps: Vec<PlayerId> = losing.iter().map(|(p, _)| *p).collect();
+            self.lose_game_simultaneously(&ps);
+            crate::replace_log::instead_of(outer);
+        }
+        r
     }
 
     /// Offers the losses of the game of `ps`, which would happen at the same time, to the
@@ -322,13 +370,19 @@ impl Game {
         self.post_replacement_effects.split_off(queued)
     }
 
-    /// The players who lost at the same time leave the game together (CR 800.4a): their
-    /// objects leave unless the game is over, with no team left to play on (CR 104.4a) —
-    /// whatever the seats of the players who lost.
+    /// The players who lost at the same time, or for whom the game is a draw at the same time
+    /// (CR 104.5), leave the game together (CR 800.4a): their objects leave unless the game
+    /// is over, with no other team left to play on (CR 104.2a, 104.4a) —
+    /// whatever the seats of the players who leave.
     pub(crate) fn finish_leaving(&mut self) {
         let leaving = std::mem::take(&mut self.end.leaving);
         if leaving.is_empty() {
             return;
+        }
+        // CR 800.4a, 800.4i: they leave together, so each had what they had before any did.
+        crate::multiplayer::departed::note(self, &leaving);
+        for p in &leaving {
+            self.players[p.idx()].left_game = true;
         }
         let teams: BTreeSet<u8> = self
             .players_in_game()
@@ -337,7 +391,6 @@ impl Game {
             .collect();
         for p in leaving {
             if teams.len() <= 1 {
-                self.players[p.idx()].left_game = true;
                 crate::facedown::reveal_all(self, Some(p));
             } else {
                 self.after_player_leaves(p);
@@ -385,12 +438,13 @@ impl Game {
             .into_iter()
             .filter(|q| win_teams.iter().any(|t| *t != self.player(*q).team))
             .collect();
-        self.losing_simultaneously = true;
+        // (Within losses being gathered to happen together, those go on.)
+        let outer = self.begin_losing_together();
         for &q in &losers {
             self.players[q.idx()].has_lost = true;
             self.emit(Event::PlayerLost { player: q });
         }
-        self.losing_simultaneously = false;
+        self.losing_simultaneously = outer;
         self.check_game_over();
     }
 
@@ -470,7 +524,7 @@ impl Game {
     pub fn draw_for(&mut self, ps: &[PlayerId]) {
         let mut all: Vec<PlayerId> = Vec::new();
         for &p in ps {
-            if !self.player(p).in_game() {
+            if !self.player(p).in_game() || all.contains(&p) {
                 continue;
             }
             all.push(p);
@@ -487,12 +541,16 @@ impl Game {
             self.draw_game();
             return;
         }
+        crate::multiplayer::departed::note(self, &all);
         for &p in &all {
             self.end.drew.insert(p);
             self.log(|_g| format!("the game is a draw for {p}"));
-            self.after_player_leaves(p);
+            self.end.leaving.push(p);
         }
-        self.check_game_over();
+        if !self.losing_simultaneously {
+            self.finish_leaving();
+            self.check_game_over();
+        }
     }
 
     /// In a tournament, a judge's penalty makes a player lose the game (CR 104.3k). Like
@@ -532,28 +590,24 @@ impl Game {
     // Loops of mandatory actions (CR 104.4b, 104.4f)
     // ------------------------------------------------------------------
 
-    /// Called when a player receives priority. If they can do nothing but pass while
-    /// something is on the stack, and no other decision was made since the last such
-    /// priority, the game is inside a stretch of mandatory actions. If the game state then
-    /// repeats, the game has entered a loop of mandatory actions with no way to stop it:
-    /// the game is a draw (CR 104.4b) — with the limited range of influence option, only
-    /// for the players controlling objects involved in the loop and those within their
-    /// ranges of influence (CR 104.4f, 801.16). Returns true if the loop ended the game
-    /// for someone.
-    pub fn check_mandatory_loop(&mut self, forced: bool) -> bool {
-        // Any other decision since the last forced pass was an optional action, or the
-        // stretch of mandatory actions ended. Decisions with a single possible answer
-        // aren't choices.
-        let choices = self.actions_taken - self.end.forced_asks;
+    /// Called when a player passes priority, whatever else they could do: no player can be
+    /// forced to take an action that would end a loop (CR 733.5). If something is on the stack,
+    /// and no other decision was made since the last pass, the game is inside a stretch of
+    /// mandatory actions. If the game state then repeats, the game has entered a loop of
+    /// mandatory actions with no way to stop it: the game is a draw (CR 104.4b) — with the
+    /// limited range of influence option, only for the players controlling objects involved in
+    /// the loop and those within their ranges of influence (CR 104.4f, 801.16). Returns true if
+    /// the loop ended the game for someone.
+    pub(crate) fn check_mandatory_loop(&mut self) -> bool {
+        // Any other decision since the last pass was an optional action, or the stretch of
+        // mandatory actions ended. Decisions with a single possible answer aren't choices.
+        let choices = self.choices_asked();
         let interrupted = choices != self.end.loop_mark;
-        // The priority decision about to be asked counts as one action.
-        self.end.loop_mark = choices + 1;
-        if interrupted || !forced || self.stack.is_empty() {
-            self.end.loop_states.clear();
-            self.end.loop_controllers.clear();
-            self.end.loop_len = 0;
+        self.end.loop_mark = choices;
+        if interrupted || self.stack.is_empty() {
+            self.end_mandatory_stretch();
         }
-        if !forced || self.stack.is_empty() {
+        if self.stack.is_empty() {
             return false;
         }
         for s in self.stack.clone() {
@@ -574,8 +628,31 @@ impl Game {
         }
         self.end.loop_states.clear();
         let involved = std::mem::take(&mut self.end.loop_controllers);
+        // (Whoever receives priority next hasn't tried an illegal action.)
+        self.turn.illegal_attempts = 0;
         self.loop_is_a_draw(involved);
         true
+    }
+
+    /// A player did something other than pass: the stretch of mandatory actions is over
+    /// (CR 104.4b).
+    pub(crate) fn end_mandatory_stretch(&mut self) {
+        self.end.loop_states.clear();
+        self.end.loop_controllers.clear();
+        self.end.loop_len = 0;
+    }
+
+    /// The decisions asked so far, but those with a single possible answer.
+    pub(crate) fn choices_asked(&self) -> u64 {
+        self.actions_taken - self.end.forced_asks
+    }
+
+    /// The decisions asked since there were `before` of them ([`Game::choices_asked`]) were
+    /// part of an illegal action, reversed as a whole (CR 734.1): they don't interrupt a
+    /// stretch of mandatory actions.
+    pub(crate) fn reversed_choices(&mut self, before: u64) {
+        let asked = self.choices_asked().saturating_sub(before);
+        self.end.loop_mark += asked;
     }
 
     /// The game entered a loop of mandatory actions in which objects controlled by

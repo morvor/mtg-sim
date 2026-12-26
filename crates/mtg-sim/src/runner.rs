@@ -4,6 +4,7 @@
 use crate::checks::{self, CheckingAgent, Ledger, Violation};
 use crate::coverage::{Focus, FocusAgent, Usage};
 use crate::decks::DeckList;
+use mtg_api::exact::{ExactAgent, Record};
 use mtg_api::{spawn_external, ChildTransport, ProtocolOptions};
 use mtg_engine::agents::RandomAgent;
 use mtg_engine::decision::PassiveAgent;
@@ -17,6 +18,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+/// The most permanents a game may have before it's ended as a draw, unless told otherwise
+/// (`GameConfig::max_permanents`): a board that doubles every turn (Horn of Gondor, Scute
+/// Swarm) otherwise takes minutes for each decision.
+pub const MAX_PERMANENTS: u32 = 1000;
 
 /// The message and location of the latest panic on each thread, recorded by the panic
 /// hook (see [`install_panic_hook`]).
@@ -114,6 +120,23 @@ pub struct GameSpec {
     pub focus: Option<Arc<Focus>>,
     /// Records card and ability use.
     pub usage: Option<Arc<Mutex<Usage>>>,
+    /// Check that every `n`th priority decision offers exactly the legal actions
+    /// (`mtg_api::exact`), into the record.
+    pub exact: Option<(u32, Arc<Mutex<Record>>)>,
+}
+
+/// [`checked`], with the legal-action check of `exact` around it.
+fn checked_exactly<A: Agent + 'static>(
+    a: A,
+    exact: &Option<(u32, Arc<Mutex<Record>>)>,
+    check: u32,
+    violations: &Arc<Mutex<Vec<Violation>>>,
+    ledger: &Arc<Mutex<Ledger>>,
+) -> Box<dyn Agent> {
+    match exact {
+        Some((n, r)) => checked(ExactAgent::new(a, *n, r.clone()), check, violations, ledger),
+        None => checked(a, check, violations, ledger),
+    }
 }
 
 /// `a`, checked every `check`th priority decision (unless `check` is 0).
@@ -158,6 +181,7 @@ pub fn play(
                 draft,
                 focus,
                 usage,
+                exact,
             } = spec;
             let ledger: Arc<Mutex<Ledger>> = Arc::default();
             let mut game: Option<Game> = None;
@@ -171,8 +195,9 @@ pub fn play(
                         let seed = agent_seed.wrapping_add(p as u64);
                         match specs.get(p).cloned().unwrap_or(AgentSpec::Random) {
                             AgentSpec::Random => match (&focus, &usage) {
-                                (Some(f), Some(u)) => checked(
+                                (Some(f), Some(u)) => checked_exactly(
                                     FocusAgent::new(seed, f.clone(), u.clone()),
+                                    &exact,
                                     check,
                                     &violations2,
                                     &ledger,
@@ -256,8 +281,7 @@ pub fn play(
                         return None;
                     }
                     g.advance();
-                    if g.turn.number > g.config.max_turns || g.actions_taken > g.config.max_actions
-                    {
+                    if g.past_its_limits() {
                         g.draw_game();
                     }
                     progress2.store(g.actions_taken, Ordering::Relaxed);

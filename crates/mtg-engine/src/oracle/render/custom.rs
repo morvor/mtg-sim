@@ -20,7 +20,9 @@ fn color_of_letter(l: &str) -> Option<&'static str> {
 
 /// "a", "two or more" for a count threshold.
 fn at_least(n: i32, noun: &str) -> String {
-    if n <= 1 {
+    if n < 1 {
+        format!("no or more {}", plural(noun))
+    } else if n == 1 {
         with_article(noun)
     } else {
         format!("{} or more {}", number_word(n), plural(noun))
@@ -158,6 +160,13 @@ impl Renderer<'_> {
                 // "conjure:[count]:[zone]:each:[name]".
                 let parts: Vec<&str> = n["conjure:".len()..].splitn(4, ':').collect();
                 match parts.as_slice() {
+                    ["9", "library", "all", names]
+                        if names
+                            .split('|')
+                            .eq(crate::oracle::patterns::conjure::POWER_NINE) =>
+                    {
+                        "conjure the Power Nine into your library".into()
+                    }
                     [count, zone, _, name] => {
                         let k: i32 = count.parse().unwrap_or(1);
                         let cards = if k == 1 {
@@ -759,15 +768,15 @@ impl Renderer<'_> {
     pub(crate) fn custom_static(&mut self, name: &str) -> String {
         let me = |r: &mut Self| r.me();
         match name {
-            "exert as it attacks" => format!("you may exert {} as it attacks", me(self)),
+            "exert as it attacks" => format!("you may exert {} as ~it attacks", me(self)),
             "commander:can be your commander" => format!("{} can be your commander", me(self)),
             "deck:any number" => format!("a deck can have any number of cards named {}", me(self)),
             "assigns combat damage as though unblocked" => format!(
-                "{} assigns its combat damage as though it weren't blocked",
+                "{} assigns ~it's combat damage as though ~it weren't blocked",
                 me(self)
             ),
             "may assign combat damage as though unblocked" => format!(
-                "you may have {} assign its combat damage as though it weren't blocked",
+                "you may have {} assign ~it's combat damage as though ~it weren't blocked",
                 me(self)
             ),
             "may look at cards exiled with this" => {
@@ -796,26 +805,9 @@ impl Renderer<'_> {
                     other => format!("partner—{other}"),
                 }
             }
-            n if n.starts_with("tap_total_power:") && !n.ends_with(":toughness") => {
-                let mut it = n["tap_total_power:".len()..].split(':');
-                let kw = it.next().unwrap_or("");
-                let delta = it.next().unwrap_or("");
-                let (verb, obj) = match kw {
-                    "Crew" => ("crews", "Vehicles"),
-                    "Saddle" => ("saddles", "Mounts"),
-                    _ => ("crews", "Vehicles"),
-                };
-                match delta.strip_prefix('+') {
-                    Some(d) => format!(
-                        "{} {verb} {obj} as though its power were {} greater",
-                        me(self),
-                        number_word(d.parse().unwrap_or(0))
-                    ),
-                    None => match self.custom_static_more(n) {
-                        Some(s) => s,
-                        None => self.gap(format!("StaticEffect::Custom({n})")),
-                    },
-                }
+            n if super::game_rules::tapped_for_power_as(&[n]).is_some() => {
+                let does = super::game_rules::tapped_for_power_as(&[n]).unwrap_or_default();
+                format!("{} {does}", me(self))
             }
             n if n.starts_with(crate::kw::torpor::DOESNT_TRIGGER) => {
                 let mut it = n[crate::kw::torpor::DOESNT_TRIGGER.len()..].split(';');
@@ -928,13 +920,6 @@ impl Renderer<'_> {
                     number_word(k)
                 )
             }
-            "tap_total_power:Crew:toughness" => {
-                format!("{} crews Vehicles using its toughness rather than its power", me(self))
-            }
-            "tap_total_power:Station:toughness" => format!(
-                "{} stations permanents using its toughness rather than its power",
-                me(self)
-            ),
             crate::kw::noted_info::NOTE_EXILED_MANA_VALUES => {
                 "note the mana value of each card as it's put into exile".into()
             }

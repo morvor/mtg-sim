@@ -347,9 +347,10 @@ fn eladamri_can_cast_ondu_knotmaster_but_not_throw_a_line_from_the_top() {
     t.cast(P0, in_hand).method(CastMethod::Half(1)).go();
 }
 
-/// The Divide decisions asked of P0 since decision `from`: (total, recipients, min).
+/// The divisions made since decision `from`, asked or with one possible answer: (total,
+/// recipients, min).
 fn divides_since(t: &TestGame, from: usize) -> Vec<(u32, usize, u32)> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             Decision::Divide {
@@ -382,8 +383,7 @@ fn throw_a_line_divides_as_cast_and_an_illegal_target_loses_its_counter() {
     let card = t.hand(P0, "Ondu Knotmaster // Throw a Line");
     let from = t.asked().len();
     t.answer_targets(P0, &[obj(bears), obj(giant)]);
-    // Asking for 2 and 0 is illegal (each target must get one): the default split is
-    // used.
+    // 2 and 0 would be illegal (each target must get one): there's one way to divide them.
     t.answer(P0, DecisionKind::Divide, Answer::Numbers(vec![2, 0]));
     t.cast(P0, card).method(CastMethod::Half(1)).go();
     // The division was chosen while casting, before anything resolved.

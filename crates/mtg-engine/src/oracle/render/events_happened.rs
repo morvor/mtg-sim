@@ -739,6 +739,9 @@ impl Renderer<'_> {
         amount: bool,
         iter: Option<&str>,
     ) -> Option<Said> {
+        if !amount && matches!(q, Quant::AtLeast(_)) {
+            return None;
+        }
         let subj = self.past_player(r, iter);
         let d = Self::amount_of(
             if amount { q } else { Quant::Some },

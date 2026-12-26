@@ -38,13 +38,23 @@ fn total_mana_value(g: &Game, cards: &[ObjectId]) -> u32 {
     cards.iter().map(|c| g.mana_value_of(*c)).sum()
 }
 
+/// Whether a mana ability activated to pay a cost can't take `o`: the cost is for it, or needs
+/// it later (`Game::mana_reserve`, `Game::mana_keep`).
+fn kept(g: &Game, o: ObjectId) -> bool {
+    Some(o) == g.mana_reserve || g.mana_keep.contains(&o)
+}
+
 /// The cards in `p`'s graveyard that could be exiled to forage or collect evidence, other
 /// than `excluded`: not a token just sacrificed for mana, which isn't a card (CR 108.2b) and
 /// can't leave the graveyard (CR 111.8), and as a permanent enters, not those entering or
-/// leaving along with it (CR 614.13a).
-fn exilable(g: &Game, p: PlayerId, excluded: &[ObjectId]) -> Vec<ObjectId> {
+/// leaving along with it (CR 614.13a), nor what the payment of a cost needs later
+/// ([`kept`]).
+pub(crate) fn exilable(g: &Game, p: PlayerId, excluded: &[ObjectId]) -> Vec<ObjectId> {
     let free = |c: &ObjectId| {
-        !excluded.contains(c) && !g.obj(*c).is_token() && !changing_zones_with_entering(g, *c)
+        !excluded.contains(c)
+            && !g.obj(*c).is_token()
+            && !changing_zones_with_entering(g, *c)
+            && !kept(g, *c)
     };
     g.player(p).graveyard.iter().copied().filter(free).collect()
 }
@@ -87,6 +97,45 @@ fn least_evidence(g: &Game, cards: &[ObjectId], n: u32) -> Vec<ObjectId> {
     }
     let least = by_total.range(n..).next();
     least.map_or(Vec::new(), |(_, cards)| cards.clone())
+}
+
+/// How many sets of cards that share none [`evidence_ways`] looks for.
+const SETS_APART: usize = 3;
+
+/// Sets of the cards of `cards` that collecting evidence N could take, for a payment to choose
+/// from: as few as there can be, and those with the least total mana value; and the same of the
+/// cards these leave, for other evidence that has to be collected too (another Cryptex's, or
+/// that of the cost being paid). None if there aren't enough.
+pub(crate) fn evidence_ways(g: &Game, cards: &[ObjectId], n: u32) -> Vec<Vec<ObjectId>> {
+    let mut ways: Vec<Vec<ObjectId>> = Vec::new();
+    for of in [fewest_cards, least_evidence] {
+        let mut left = cards.to_vec();
+        for _ in 0..SETS_APART {
+            if total_mana_value(g, &left) < n {
+                break;
+            }
+            let mut way = of(g, &left, n);
+            left.retain(|c| !way.contains(c));
+            way.sort();
+            if !ways.contains(&way) {
+                ways.push(way);
+            }
+        }
+    }
+    ways
+}
+
+/// The cards of `cards` with the highest mana values, as many as make `n`.
+fn fewest_cards(g: &Game, cards: &[ObjectId], n: u32) -> Vec<ObjectId> {
+    let mut sorted = cards.to_vec();
+    sorted.sort_by_key(|c| std::cmp::Reverse(g.mana_value_of(*c)));
+    let mut sum = 0;
+    let enough = |c: &ObjectId| {
+        let more = sum < n;
+        sum += g.mana_value_of(*c);
+        more
+    };
+    sorted.into_iter().take_while(enough).collect()
 }
 
 /// Whether `p` could collect evidence N (CR 701.59b).
@@ -140,17 +189,7 @@ pub(crate) fn collect_evidence_without(
     } else {
         // Fall back to the cards with the highest mana values (the fewest cards), or to those
         // that leave the most for other evidence.
-        let mut sorted = gy.clone();
-        sorted.sort_by_key(|c| std::cmp::Reverse(g.mana_value_of(*c)));
-        let mut chosen = Vec::new();
-        let mut sum = 0;
-        for c in sorted {
-            if sum >= n {
-                break;
-            }
-            sum += g.mana_value_of(c);
-            chosen.push(c);
-        }
+        let mut chosen = fewest_cards(g, &gy, n);
         let least = least_evidence(g, &gy, n);
         if !fits(g, &chosen) && fits(g, &least) {
             chosen = least;
@@ -165,28 +204,43 @@ pub(crate) fn collect_evidence_without(
     true
 }
 
-/// The Foods `p` controls that could be sacrificed to forage ([`exilable`]).
-pub(crate) fn foods(g: &Game, p: PlayerId) -> Vec<ObjectId> {
+/// The Foods `p` controls that could be sacrificed to forage ([`exilable`]), as a cost or an
+/// instruction with `ctx`: not where it's a cost of casting a spell or activating an ability
+/// and "players can't ... sacrifice nonland permanents to cast spells or activate abilities"
+/// (Yasharn, Implacable Earth; CR 118.3).
+pub(crate) fn foods(g: &Game, p: PlayerId, ctx: &Ctx) -> Vec<ObjectId> {
     g.permanents()
         .filter(|o| o.controller == p && o.chars.has_subtype("Food"))
         .map(|o| o.id)
-        .filter(|o| !changing_zones_with_entering(g, *o))
+        .filter(|o| {
+            !changing_zones_with_entering(g, *o)
+                && !kept(g, *o)
+                && g.may_sacrifice_for_cost(*o, ctx)
+        })
         .collect()
 }
 
-/// Whether `p` could forage.
-pub fn can_forage(g: &Game, p: PlayerId) -> bool {
-    exilable(g, p, &[]).len() >= 3 || !foods(g, p).is_empty()
+/// The cards `p` could exile from their graveyard to forage with `ctx`, three of them, and the
+/// Foods they could sacrifice. Not a card considered for casting, nor what the payment of a cost
+/// needs later ([`kept`]).
+pub(crate) fn forageable(g: &Game, p: PlayerId, ctx: &Ctx) -> (Vec<ObjectId>, Vec<ObjectId>) {
+    let considered = ctx.casting_card.as_slice();
+    (exilable(g, p, considered), foods(g, p, ctx))
 }
 
-/// `p` forages (CR 701.61a): exiles three cards from their graveyard or sacrifices a
-/// Food. Returns false (doing nothing) if they can do neither.
-pub fn forage(g: &mut Game, p: PlayerId, src: Option<ObjectId>) -> bool {
+/// Whether `p` could forage with `ctx`.
+pub fn can_forage(g: &Game, p: PlayerId, ctx: &Ctx) -> bool {
+    let (cards, foods) = forageable(g, p, ctx);
+    cards.len() >= 3 || !foods.is_empty()
+}
+
+/// `p` forages (CR 701.61a), as a cost or an instruction with `ctx`: exiles three cards from
+/// their graveyard or sacrifices a Food. Returns false (doing nothing) if they can do neither.
+pub fn forage(g: &mut Game, p: PlayerId, src: Option<ObjectId>, ctx: &Ctx) -> bool {
     if g.dirty {
         g.recompute();
     }
-    let foods = foods(g, p);
-    let gy = exilable(g, p, &[]);
+    let (gy, foods) = forageable(g, p, ctx);
     let can_exile = gy.len() >= 3;
     if !can_exile && foods.is_empty() {
         return false;
@@ -282,7 +336,7 @@ impl KeywordActionRules for Forage {
     fn perform(&self, g: &mut Game, a: &Args, ctx: &mut Ctx) {
         let mut all = true;
         for p in g.eval_players(a.who, ctx) {
-            all &= forage(g, p, ctx.source);
+            all &= forage(g, p, ctx.source, ctx);
         }
         // "If you do": a player who can do neither doesn't forage.
         ctx.prev_happened = all;
@@ -291,7 +345,7 @@ impl KeywordActionRules for Forage {
     fn can_choose(&self, g: &Game, a: &Args, ctx: &Ctx) -> bool {
         g.eval_players(a.who, ctx)
             .into_iter()
-            .all(|p| can_forage(g, p))
+            .all(|p| can_forage(g, p, ctx))
     }
 }
 

@@ -176,13 +176,12 @@ pub fn derives_ability_functioning_everywhere(abilities: &[Ability]) -> bool {
 
 /// If the ability is derived from a keyword, which one. A keyword that labels the ability
 /// following it ("Boast — [cost]: [effect]", CR 702.142a) is found by that label.
+/// (Looked up, as it's asked of every mana ability each time a payment is planned.)
 pub fn ability_from_keyword(a: &AbilityDef) -> Option<KeywordKind> {
-    KeywordKind::ALL.iter().copied().find(|k| {
-        a.text == k.name()
-            || a.text
-                .strip_prefix(k.name())
-                .is_some_and(|r| r.starts_with(" — "))
-    })
+    static BY_NAME: OnceLock<HashMap<&'static str, KeywordKind>> = OnceLock::new();
+    let by_name = BY_NAME.get_or_init(|| KeywordKind::ALL.iter().map(|k| (k.name(), *k)).collect());
+    let label = a.text.split(" — ").next()?;
+    by_name.get(label).copied()
 }
 
 /// The keyword ability whose resolution asks for the cost being paid ("pay cumulative
@@ -257,80 +256,31 @@ pub fn affinity_reduction(g: &Game, p: PlayerId, card: ObjectId, kw: &Keyword) -
         .count() as u32
 }
 
-/// Where an instant/sorcery goes after resolving (CR 608.2n), considering replacement
-/// effects tied to how it was cast.
-pub fn resolved_spell_destination(g: &Game, id: ObjectId) -> (Zone, LibraryPosition) {
-    let o = g.obj(id);
-    // A spell cast as an Adventure or an Omen (CR 716.3d, 721.3d). An Omen that would be
-    // shuffled into its owner's library is exiled instead if a keyword it was cast with
-    // exiles it "instead of putting it anywhere else" (flashback, CR 702.34a; Lier's
-    // ruling: "A spell cast using flashback will always be exiled afterward"), whichever of
-    // the two is applied first (CR 616.1).
-    if let Some(d) = crate::adventure::resolved_destination(g, id) {
-        if d.0 != Zone::Exile {
-            if let Some((exile, _)) = crate::kw::anywhere_else_destination(g, id) {
-                return exile;
-            }
-        }
-        return d;
-    }
-    // Flashback (CR 702.34a), buyback (CR 702.27a), and other keywords: see `kw/`.
-    crate::kw::resolved_destination(g, id)
-        .unwrap_or((Zone::Graveyard(o.owner), LibraryPosition::Top))
-}
-
-/// Where a resolving instant/sorcery goes (CR 608.2n), letting its controller choose
-/// between a replacement effect tied to how it was cast (e.g. rebound, buyback) and other
-/// replacement effects that would apply to it being put into its owner's graveyard (e.g.
-/// Rest in Peace), CR 616.1. Returns the destination, and whether the player chose one
-/// of those other effects instead (they then apply as it moves to the graveyard, and the
-/// keyword's effect doesn't happen).
+/// Where a resolving instant or sorcery goes (CR 608.2n), its controller choosing between the
+/// effects that replace its being put into its owner's graveyard (CR 616.1): those tied to
+/// this spell ([`crate::kw::resolved_destinations`]: an Adventure's, rebound's, Feather, the
+/// Redeemed's), listed first, and the others that would apply (Rest in Peace's, and the
+/// "exile this card instead of putting it anywhere else any time it would leave the stack" of
+/// flashback, aftermath, jump-start and harmonize, a static ability of the card rather than
+/// part of the spell's effect, CR 614.15; `leaving-the-stack-exile-among-other-replacements`;
+/// Feather's ruling: "you may choose to apply Feather's replacement effect first"). Returns
+/// the destination and which of the former sends it there; those others apply as it moves to
+/// the graveyard, and what would follow from the former then doesn't happen.
 pub fn choose_resolved_spell_destination(
     g: &mut Game,
     id: ObjectId,
-) -> ((Zone, LibraryPosition), bool) {
+) -> ((Zone, LibraryPosition), Option<crate::kw::SentBy>) {
     let o = g.obj(id);
     let (owner, controller) = (o.owner, o.controller);
     let graveyard = (Zone::Graveyard(owner), LibraryPosition::Top);
-    if crate::adventure::resolved_destination(g, id).is_some() {
-        return (resolved_spell_destination(g, id), false);
-    }
-    let dests = crate::kw::resolved_destinations(g, id);
-    if dests.is_empty() {
-        return (graveyard, false);
-    }
     // The spell's own instruction ("Exile this spell.", paradigm) puts it there: it isn't
     // put into a graveyard, so nothing replaces that.
     if let Some(dest) = crate::kw::own_instruction_destination(g, id) {
-        return (dest, false);
+        return (dest, None);
     }
-    // A keyword's "exile this card instead of putting it anywhere else any time it would
-    // leave the stack" (flashback, aftermath, jump-start, harmonize) is a replacement
-    // effect of a static ability of the card (CR 702.34a), not part of the spell's own
-    // effect (CR 614.15): its controller chooses among it and the other effects that
-    // would replace the spell's being put into its owner's graveyard (CR 616.1;
-    // `leaving-the-stack-exile-among-other-replacements`). The spell is proposed to the
-    // graveyard, where the keyword's effect (its derived static ability, functioning on
-    // the stack) is applied with the others (Rest in Peace's, Dauthi Voidwalker's).
-    if let Some((_, kw_label)) = crate::kw::anywhere_else_destination(g, id) {
-        // An effect applying to the spell that replaces its being put into its owner's
-        // graveyard outside that pipeline (Feather, the Redeemed's "exile that card instead
-        // of putting it into your graveyard") is offered against it first (Feather's
-        // ruling: "you may choose to apply Feather's replacement effect first"): the card
-        // then isn't put anywhere else, so the keyword's effect doesn't apply. Not applying
-        // Feather's, the move goes on to the graveyard's replacement effects, the keyword's
-        // among them, and Feather's doesn't happen (nor its delayed return).
-        if let Some((other, label)) = crate::kw::global_resolved_destination(g, id) {
-            let options = vec![label, kw_label];
-            return match g.ask(
-                controller,
-                crate::decision::Decision::ChooseReplacement { options },
-            ) {
-                crate::decision::Answer::Index(1) => (graveyard, true),
-                _ => (other, false),
-            };
-        }
-        return (graveyard, false);
+    let own = crate::kw::resolved_destinations(g, id);
+    if own.is_empty() {
+        return (graveyard, None);
     }
     let others = g.applicable_replacements(&crate::replacement::ReplEvent::Move(
         crate::replacement::MoveEv {
@@ -343,30 +293,24 @@ pub fn choose_resolved_spell_destination(
             source: None,
         },
     ));
-    if others.is_empty() && dests.len() == 1 {
-        return (dests[0].0, false);
-    }
-    // The keywords' replacement effects (e.g. rebound and buyback) and the others: the
-    // controller chooses one (CR 616.1).
-    let k = dests.len();
-    let n = k + others.len();
-    let mut options: Vec<String> = dests.iter().filter_map(|(_, l)| l.clone()).collect();
+    let mut options: Vec<String> = own.iter().map(|w| w.label.clone()).collect();
     options.extend(others);
-    match g.ask(
-        controller,
-        crate::decision::Decision::ChooseReplacement { options },
-    ) {
-        crate::decision::Answer::Index(i) if i < k => (dests[i].0, false),
-        crate::decision::Answer::Index(i) if i < n => (graveyard, true),
-        _ => (dests[0].0, false),
+    let n = options.len();
+    let pick = if n == 1 {
+        0
+    } else {
+        match g.ask(
+            controller,
+            crate::decision::Decision::ChooseReplacement { options },
+        ) {
+            crate::decision::Answer::Index(i) if i < n => i,
+            _ => 0,
+        }
+    };
+    match own.get(pick) {
+        Some(w) => (w.to, Some(w.by)),
+        None => (graveyard, None),
     }
-}
-
-/// After a resolved instant/sorcery was put where it goes (`new`), e.g. rebound's delayed
-/// triggered ability (CR 702.88a).
-pub fn after_spell_resolved(g: &mut Game, id: ObjectId, new: ObjectId) {
-    crate::adventure::after_resolved(g, id, new);
-    crate::kw::after_spell_resolved(g, id, new);
 }
 
 pub fn after_permanent_spell_resolves(g: &mut Game, spell: ObjectId, new: ObjectId) {
@@ -494,18 +438,20 @@ pub fn toxic_counters(
         if !matches!(target, Entity::Player(_)) {
             continue;
         }
-        let toxic: i32 = g
-            .obj(*source)
-            .chars
-            .keywords()
-            .filter(|k| k.kind == KeywordKind::Toxic)
-            .map(|k| k.n.unwrap_or(0))
-            .sum();
+        let toxic = total_toxic_value(g, *source);
         if toxic > 0 {
-            out.push((*target, counters::POISON, toxic as u32, *source));
+            out.push((*target, counters::POISON, toxic, *source));
         }
     }
     out
+}
+
+/// An object's total toxic value: the sum of the N values of all its instances of toxic
+/// (CR 702.164b).
+pub fn total_toxic_value(g: &Game, id: ObjectId) -> u32 {
+    let keywords = g.obj(id).chars.keywords();
+    let toxic = keywords.filter(|k| k.kind == KeywordKind::Toxic);
+    toxic.map(|k| k.n.unwrap_or(0)).sum::<i32>().max(0) as u32
 }
 
 /// CR 502.1 / 702.26: phasing during the untap step.

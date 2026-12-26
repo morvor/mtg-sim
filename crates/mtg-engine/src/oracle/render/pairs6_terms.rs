@@ -339,15 +339,14 @@ impl Renderer<'_> {
                 let other = v.iter().any(|f| matches!(f, Filter::Not(x)
                     if matches!(x.as_ref(), Filter::In(s) if matches!(s.as_ref(), Sel::HostOf(h) if matches!(h.as_ref(), Sel::Target(j) if j == i)))));
                 let can = v.iter().any(|f| matches!(f, Filter::CanBeAttachedBy(s) if matches!(s.as_ref(), Sel::Target(j) if j == i)));
-                let rest = v.iter().all(|f| {
-                    matches!(
-                        f,
-                        Filter::Permanent
-                            | Filter::InZone(ZoneKind::Battlefield)
-                            | Filter::Not(_)
-                            | Filter::CanBeAttachedBy(_)
-                    )
-                });
+                let permanent = |f: &Filter| {
+                    matches!(f, Filter::Permanent | Filter::InZone(ZoneKind::Battlefield))
+                };
+                let rest = v.iter().any(permanent)
+                    && v.iter().all(|f| match f {
+                        Filter::Not(x) => !permanent(x),
+                        f => permanent(f) || matches!(f, Filter::CanBeAttachedBy(_)),
+                    });
                 if !(other && can && rest) {
                     return None;
                 }
@@ -410,7 +409,12 @@ impl Renderer<'_> {
         else {
             return None;
         };
-        if to.zone != ZoneKind::Battlefield
+        // (Nothing else is said of how it enters.)
+        let plain = Destination {
+            controller: to.controller.clone(),
+            ..Destination::battlefield()
+        };
+        if serde_json::to_value(to).ok() != serde_json::to_value(plain).ok()
             || !to
                 .controller
                 .as_ref()
@@ -457,7 +461,11 @@ impl Renderer<'_> {
         what: &Sel,
         to: &Destination,
     ) -> Option<String> {
-        if to.zone != ZoneKind::Battlefield || to.controller.is_some() || !to.tapped {
+        if to.zone != ZoneKind::Battlefield
+            || to.controller.is_some()
+            || to.attached_to.is_some()
+            || !to.tapped
+        {
             return None;
         }
         let Sel::All(f) = what else {
@@ -608,7 +616,7 @@ impl Renderer<'_> {
                 let (a, w) = self.amount(amount);
                 let w = w.unwrap_or_default();
                 Some((
-                    format!("{{alt:choose an opponent at random. {src} deals {a} damage to that player|{src} deals {a} damage to an opponent chosen at random}}{w}"),
+                    format!("{{alt:choose an opponent at random. {src} deals {a} damage to that player|{src} deals {a} damage to an opponent chosen at random|{src} deals {a} damage to a random opponent}}{w}"),
                     2,
                 ))
             }
@@ -642,7 +650,8 @@ impl Renderer<'_> {
             }, ..]
                 if matches!(otherwise.as_ref(), Effect::Noop)
                     && matches!(c.as_ref(), Condition::And(w)
-                        if matches!(w.as_slice(), [Condition::PrevHappened, Condition::SelNonEmpty(Sel::Var(x))] if *x == vars::IT))
+                        if matches!(w.as_slice(), [Condition::PrevHappened, Condition::SelNonEmpty(Sel::Matching(x, Filter::InZone(ZoneKind::Hand)))]
+                                if matches!(x.as_ref(), Sel::Var(v) if *v == vars::IT)))
                     && {
                         let d = format!("{search:?}");
                         d.contains("Search") && d.contains("zone: Hand")

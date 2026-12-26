@@ -69,11 +69,14 @@ pub fn followup_about_source(e: &Effect) -> bool {
 }
 
 /// Whether a prevention effect's additional instruction (CR 615.5) happens for each damage
-/// event it prevents, rather than once for all simultaneous damage: putting a fixed
-/// number of counters ("prevent that damage and put a +1/+1 counter on ~": one counter
-/// for each creature whose damage is prevented, Ironscale Hydra's and Nine Lives's
-/// rulings). Other instructions happen once ("Remove a +1/+1 counter from ~": only one
-/// is removed for damage from several sources at once, Phantom Tiger's ruling).
+/// event it's applied to, rather than once for all simultaneous damage: putting a fixed
+/// number of counters, which only effects worded "If a [source or creature] would deal
+/// damage" do ("prevent that damage and put a +1/+1 counter on ~": one counter for each
+/// creature whose damage it is, Ironscale Hydra's and Nine Lives's rulings). Other
+/// instructions happen once ("Remove a +1/+1 counter from ~": only one is removed for damage
+/// from several sources at once, Phantom Tiger's ruling). Either way it's the same for damage
+/// that can't be prevented (register
+/// `prevention-additional-effect-once-for-unpreventable-damage`).
 pub fn followup_each_event(e: &Effect) -> bool {
     matches!(
         e,
@@ -82,6 +85,33 @@ pub fn followup_each_event(e: &Effect) -> bool {
             ..
         }
     )
+}
+
+/// Whether the event a static prevention effect waits for is a certain source dealing damage
+/// ("If a spell you control would deal damage to an opponent", Hostility), not something
+/// being dealt damage ("If damage would be dealt to this creature", Undergrowth Champion):
+/// it's applied to each such source's damage to each recipient on its own, and its additional
+/// instruction happens for each, as Nine Lives' ruling has it for damage from several sources
+/// (register `prevention-of-a-sources-damage-happens-for-each`).
+pub fn about_a_source(e: &ReplacementEvent) -> bool {
+    match e {
+        ReplacementEvent::Damage { source, .. }
+        | ReplacementEvent::NoncombatDamage { source, .. } => !matches!(source, Filter::Any),
+        ReplacementEvent::Where { event, .. } => about_an_amount(e) || about_a_source(event),
+        _ => false,
+    }
+}
+
+/// Whether the event an effect waits for is a source dealing so much damage ("If a source would
+/// deal 3 or less damage to this creature", Callous Giant): what each source would deal.
+pub fn about_an_amount(e: &ReplacementEvent) -> bool {
+    match e {
+        ReplacementEvent::Where { event, cond } => {
+            serde_json::to_string(cond).is_ok_and(|s| s.contains("\"EventAmount\""))
+                || about_an_amount(event)
+        }
+        _ => false,
+    }
 }
 
 /// Replaces references to chosen objects in a filter (targets, variables, "a source of
@@ -154,11 +184,11 @@ pub fn lock_filter(g: &Game, f: &Filter, ctx: &Ctx) -> Filter {
         Filter::DealtDamageThisTurnBy(_) => lock_damage_history(g, f, ctx),
         // "Sources of the color of your choice": the color chosen as the effect was
         // created (CR 609.7b).
-        Filter::ChosenColor => match g.source_choices(ctx).and_then(|c| c.color) {
-            Some(c) => Filter::Color(c),
-            None => Filter::ChosenColor,
-        },
-        other => other.clone(),
+        other => {
+            let mut f = other.clone();
+            crate::choices::lock_filter(g, &mut f, ctx);
+            f
+        }
     }
 }
 
@@ -335,6 +365,10 @@ pub fn lock_def(g: &Game, d: &ReplacementDef, ctx: &Ctx) -> ReplacementDef {
         ReplacementEvent::Destroy(f) => ReplacementEvent::Destroy(lf(f)),
         ReplacementEvent::GainLife(pf) => ReplacementEvent::GainLife(lock_players(g, pf, ctx)),
         ReplacementEvent::LoseLife(pf) => ReplacementEvent::LoseLife(lock_players(g, pf, ctx)),
+        ReplacementEvent::LifeReducedTo { who, to } => ReplacementEvent::LifeReducedTo {
+            who: lock_players(g, who, ctx),
+            to: *to,
+        },
         // "If target player would draw a card": the player is locked in too.
         ReplacementEvent::Draw(PlayerFilter::Ref(r)) => match g.eval_player(r, ctx) {
             Some(p) => ReplacementEvent::Draw(PlayerFilter::Is(p)),
@@ -811,48 +845,56 @@ pub fn order_for_shields(g: &mut Game, events: &mut [(ObjectId, Entity, u32)], c
     };
     for r in recipients {
         let idx: Vec<usize> = (0..events.len()).filter(|i| events[*i].1 == r).collect();
-        if idx.len() < 2 {
-            continue;
-        }
-        let shield_applies = g.replacements.iter().any(|inst| {
-            inst.remaining.is_some() && {
-                let n = idx
-                    .iter()
-                    .filter(|i| {
-                        let (s, t, a) = events[**i];
-                        g.instance_matches(
-                            inst.id,
-                            &ReplEvent::Damage {
-                                source: s,
-                                target: t,
-                                amount: a,
-                                combat,
-                            },
-                        )
-                    })
-                    .count();
-                n >= 2
-            }
-        });
-        if !shield_applies {
-            continue;
-        }
-        let chooser = match r {
-            Entity::Player(p) => p,
-            Entity::Object(o) => g.obj(o).controller,
-        };
-        let items: Vec<String> = idx
-            .iter()
-            .map(|i| format!("{} damage from {}", events[*i].2, g.describe(events[*i].0)))
-            .collect();
-        let order = g.ask_order(
-            chooser,
-            "Order the damage the prevention shield applies to (first is prevented first)",
-            items,
-        );
         let originals: Vec<(ObjectId, Entity, u32)> = idx.iter().map(|i| events[*i]).collect();
+        let damage: Vec<ReplEvent> = originals
+            .iter()
+            .map(|(source, target, amount)| ReplEvent::Damage {
+                source: *source,
+                target: *target,
+                amount: *amount,
+                combat,
+            })
+            .collect();
+        let Some(order) = order_of_damage(g, r, &damage) else {
+            continue;
+        };
         for (k, i) in idx.iter().enumerate() {
             events[*i] = originals[order[k]];
         }
     }
+}
+
+/// The order in which a shield is applied to `damage`, which `to` would be dealt at the same
+/// time, as that player or the permanent's controller chooses ([`order_for_shields`]). `None` if
+/// there's no shield that would apply to two or more of the events.
+pub(crate) fn order_of_damage(
+    g: &mut Game,
+    to: Entity,
+    damage: &[ReplEvent],
+) -> Option<Vec<usize>> {
+    let shielded = g.replacements.iter().any(|inst| {
+        inst.remaining.is_some()
+            && (damage.iter())
+                .filter(|ev| g.instance_matches(inst.id, ev))
+                .count()
+                >= 2
+    });
+    if !shielded {
+        return None;
+    }
+    let chooser = match to {
+        Entity::Player(p) => p,
+        Entity::Object(o) => g.obj(o).controller,
+    };
+    let items: Vec<String> = damage
+        .iter()
+        .map(|ev| match ev {
+            ReplEvent::Damage { source, amount, .. } => {
+                format!("{amount} damage from {}", g.describe(*source))
+            }
+            other => format!("{other:?}"),
+        })
+        .collect();
+    let prompt = "Order the damage the prevention shield applies to (first is prevented first)";
+    Some(g.ask_order(chooser, prompt, items))
 }

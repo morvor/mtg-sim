@@ -282,7 +282,7 @@ fn nahiris_sacrifice_chooses_x_targets_and_division_as_it_is_cast() {
         _ => None,
     });
     assert_eq!(max, Some(2), "{mine:?}");
-    let min_each = mine.iter().find_map(|d| match d {
+    let min_each = t.offered_since(from).iter().find_map(|(_, d)| match d {
         Decision::Divide { min_each, .. } => Some(*min_each),
         _ => None,
     });

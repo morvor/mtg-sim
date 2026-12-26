@@ -49,7 +49,7 @@ fn behold_by_choosing_a_permanent_you_control() {
     assert!(t.on_battlefield(kithkin));
     assert!(!t.obj(kithkin).tapped);
     let prompts: Vec<Vec<Entity>> = t
-        .asked()
+        .offered()
         .iter()
         .filter_map(|(p, d)| match d {
             mtg_engine::decision::Decision::ChooseEntities {

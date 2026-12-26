@@ -43,7 +43,7 @@ fn enter_together(t: &mut TestGame, cards: &[ObjectId]) {
 
 /// The names of the objects P0 was offered in the choices whose prompt contains `prompt`.
 fn offered(t: &TestGame, prompt: &str) -> Vec<Vec<String>> {
-    t.asked()
+    t.offered()
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities {

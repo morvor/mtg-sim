@@ -1001,11 +1001,21 @@ pub fn this_way_count(r: &str, b: &mut Builder) -> Option<(Value, String)> {
     }
     let (noun, verb) = head.rsplit_once(' ')?;
     let var = match verb {
+        // "Whenever you discard one or more cards, target creature gets +2/+0 until end of
+        // turn for each card discarded this way.": the cards of the trigger event
+        // (`value_results`), as nothing in the effect discarded any.
+        "discarded" if !acted(b) && super::value_results::triggers_on(b, &["discard"]) => {
+            return None;
+        }
         "discarded" => crate::discard_rules::DISCARDED,
         "revealed" if acted(b) => crate::kw::reveal_from_hand::REVEALED,
         "exiled" if acted(b) => AFFECTED,
-        // The cards the latest draw instruction drew (see `Effect::Draw`).
-        "drawn" => vars::REVEALED,
+        // The cards the latest draw instruction drew (see `Effect::Draw`), wherever they are
+        // now.
+        "drawn" if matches!(noun, "card" | "cards") => {
+            return Some((crate::draw_rules::drawn_this_way(), rest.to_string()));
+        }
+        "drawn" => crate::draw_rules::DRAWN_THIS_WAY,
         _ => return None,
     };
     let (f, _, tail) = parse_object_phrase(noun)?;
@@ -1475,11 +1485,12 @@ inventory::submit! { EffectPattern { name: "hand/graveyard grammar: reveal it an
 
 /// Keywords that function while their card is in `zone` (and do what the card says
 /// there), with whether a granted one may be costless ("its flashback cost is equal to
-/// its mana cost": see `kw/flashback.rs`, `kw/mayhem.rs`, `kw/madness.rs`).
+/// its mana cost": see `kw/flashback.rs`, `kw/mayhem.rs`, `kw/madness.rs`,
+/// `kw/beam_me_up.rs`).
 fn grantable_in(zone: ZoneKind, k: crate::keywords::KeywordKind) -> Option<bool> {
     use crate::keywords::KeywordKind::*;
     match (zone, k) {
-        (ZoneKind::Graveyard, Flashback | Mayhem) => Some(true),
+        (ZoneKind::Graveyard, Flashback | Mayhem | BeamMeUp) => Some(true),
         (ZoneKind::Graveyard, Unearth | Embalm | Eternalize | Scavenge | Retrace) => Some(false),
         (ZoneKind::Hand, Madness) => Some(true),
         (ZoneKind::Hand, Cycling | Ninjutsu) => Some(false),
@@ -1500,9 +1511,20 @@ fn s_zone_keyword_grant(
     ctx: &crate::oracle::CompileContext,
 ) -> Option<Vec<Ability>> {
     let l = end(l);
-    let (cond, l) = match l.strip_prefix("during your turn, ") {
-        Some(r) => (Some(Condition::YourTurn), r),
-        None => (None, l),
+    // "... ~ can't be beamed up to cast a spell this way." (Scotty, Miracle Worker): the
+    // granting permanent can't be returned to pay for the ability it grants, though it can
+    // for another beam me up ability (its ruling).
+    let (l, not_granter) = match l.strip_suffix(". ~ can't be beamed up to cast a spell this way") {
+        Some(r) => (r, true),
+        None => (l, false),
+    };
+    let (cond, l) = if let Some(r) = l.strip_prefix("during your turn, ") {
+        (Some(Condition::YourTurn), r)
+    } else if let Some(r) = l.strip_prefix("during your main phase, ") {
+        let cond = crate::oracle::statics::parse_condition("it's your main phase", ctx)?;
+        (Some(cond), r)
+    } else {
+        (None, l)
     };
     let r = l.strip_prefix("each ")?;
     let (subject, rest) = r.split_once(" has ")?;
@@ -1561,6 +1583,7 @@ fn s_zone_keyword_grant(
             let ok = [
                 format!("the {name} cost is equal to its mana cost"),
                 format!("the {name} cost is equal to that card's mana cost"),
+                format!("the {name} cost is equal to that spell's mana cost"),
                 format!("its {name} cost is equal to its mana cost"),
             ];
             if !ok.iter().any(|o| o == end(c)) {
@@ -1569,9 +1592,18 @@ fn s_zone_keyword_grant(
         }
         _ => return None,
     }
+    let mut kw = kw.clone();
+    if not_granter {
+        if kw.kind != crate::keywords::KeywordKind::BeamMeUp || kw.filter.is_some() {
+            return None;
+        }
+        kw.filter = Some(Filter::Not(Box::new(Filter::Custom(
+            crate::granted_by::GRANTER.into(),
+        ))));
+    }
     let mut st = StaticAbility::new(StaticEffect::Continuous {
         affected: Filter::and(parts),
-        mods: vec![Modification::AddKeyword(kw.clone())],
+        mods: vec![Modification::AddKeyword(kw)],
     });
     st.condition = cond;
     Some(vec![AbilityDef::new(AbilityKind::Static(st), text)])

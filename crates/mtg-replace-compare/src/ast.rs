@@ -270,6 +270,21 @@ fn recipient(
     })
 }
 
+/// What counters are put on: a player, or a permanent ("a creature" is one on the battlefield,
+/// CR 109.2, not a suspended creature card). One entering with counters (CR 122.6) is taken as it
+/// would exist there (CR 614.12).
+fn counters_on(
+    players: &Option<PlayerFilter>,
+    objects: &Option<Filter>,
+    cx: &Cx,
+) -> Option<RecipientFilter> {
+    let mut on = recipient(players, objects, cx)?;
+    if let Some(o) = &mut on.object {
+        o.zone.get_or_insert(Zone::Battlefield);
+    }
+    Some(on)
+}
+
 /// The events a definition watches, and whether it affects only its own object ("this
 /// permanent ...", which also applies as that permanent enters, CR 614.12).
 pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
@@ -377,7 +392,7 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
         } => (
             Pattern::PutCounters {
                 by: None,
-                on: recipient(on_players, on_objects, cx)?,
+                on: counters_on(on_players, on_objects, cx)?,
                 counter: kind.as_ref().map(|k| k.to_string()),
                 effect_only: false,
             },
@@ -396,17 +411,24 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
                     Some(p) => Some(player_rel(p)?),
                     None => None,
                 },
-                on: recipient(on_players, on_objects, cx)?,
+                on: counters_on(on_players, on_objects, cx)?,
                 counter: kind.as_ref().map(|k| k.to_string()),
                 effect_only: *effect_only,
             },
             false,
         ),
-        // "If you would put one or more counters on a permanent or player" (Vorinclex).
+        // "If you would put one or more counters on a permanent or player" (Vorinclex): a
+        // suspended card in exile is neither (CR 110.1).
         ReplacementEvent::PutCountersBy { by, kind } => (
             Pattern::PutCounters {
                 by: Some(player_rel(by)?),
-                on: RecipientFilter::any(),
+                on: RecipientFilter::either(
+                    PlayerRel::Any,
+                    ObjFilter {
+                        zone: Some(Zone::Battlefield),
+                        ..ObjFilter::any()
+                    },
+                ),
                 counter: kind.as_ref().map(|k| k.to_string()),
                 effect_only: false,
             },
@@ -466,11 +488,13 @@ fn is_event_object(s: &Sel) -> bool {
     matches!(s, Sel::TriggerObject | Sel::TriggerLki)
 }
 
-/// The instructions an effect performs instead of (or after) the event, in order.
-pub fn templates(e: &AEffect) -> Option<Vec<Template>> {
+/// The instructions an effect performs instead of (or after) the event, `damage` or another,
+/// in order.
+pub fn templates(e: &AEffect, damage: bool) -> Option<Vec<Template>> {
     let mut env = Env {
         you: PlayerExpr::You,
         vars: vec![],
+        damage,
     };
     env.templates(e)
 }
@@ -480,6 +504,8 @@ pub fn templates(e: &AEffect) -> Option<Vec<Template>> {
 struct Env {
     you: PlayerExpr,
     vars: Vec<(ab::Var, AmountExpr)>,
+    /// The event is damage: "that creature" is the one it would be dealt to.
+    damage: bool,
 }
 
 impl Env {
@@ -571,6 +597,13 @@ impl Env {
                 counter: kind.to_string(),
                 amount: self.amount(n)?,
             }],
+            AEffect::AddCounters { what, kind, n } if self.damage && is_event_object(what) => {
+                vec![Template::PutCounters {
+                    on: RecipientExpr::EventRecipient,
+                    counter: kind.to_string(),
+                    amount: self.amount(n)?,
+                }]
+            }
             // Umbra armor (CR 702.89a): "instead remove all damage marked on it and destroy
             // this Aura".
             AEffect::Custom(c) if c.as_str() == mtg_engine::kw::umbra_armor::REMOVE_DAMAGE => {
@@ -842,7 +875,7 @@ pub fn action(
         },
         ReplacementAction::PreventAndThen(None, e) if damage => Action::Prevent {
             amount: PreventAmount::All,
-            then: templates(e)?,
+            then: templates(e, true)?,
         },
         ReplacementAction::Multiply(k) if damage => Action::MultiplyDamage {
             factor: u32::try_from(*k).ok()?,
@@ -887,10 +920,10 @@ pub fn action(
             add: i64::from(fixed(v)?),
         },
         ReplacementAction::Instead(e) => Action::ReplaceWith {
-            events: templates(e)?,
+            events: templates(e, damage)?,
         },
         ReplacementAction::Also(e) => Action::After {
-            events: templates(e)?,
+            events: templates(e, damage)?,
         },
         _ => return None,
     };
@@ -1093,9 +1126,12 @@ pub fn effect(
     }
     let (action, shield) = action(&def.action, &pattern, from, cx)?;
     // "You may": only where the reference's action has the choice.
-    if def.optional && !matches!(action, Action::EnterAsCopy { .. }) {
-        return None;
-    }
+    let action = match action {
+        Action::Redirect { to } if def.optional => Action::MayRedirect { to },
+        Action::EnterAsCopy { .. } => action,
+        _ if def.optional => return None,
+        _ => action,
+    };
     let mut e = Effect::static_ability(id, cx.src, controller, pattern, action).at(timestamp);
     match from {
         From::Static => {
@@ -1111,6 +1147,29 @@ pub fn effect(
         }
     }
     Some(e)
+}
+
+/// What damage dealt at the same time a static ability's effect is applied to at once, by the
+/// words of its `text` in lower case (the reference's reading 32): "if a source would deal
+/// damage to you" is each source's, "if damage would be dealt to you", all of it. Said only
+/// where the reference would take it otherwise from the shape alone.
+pub fn once_for(e: &mut Effect, text: &str) {
+    if !matches!(e.pattern, Pattern::Damage { .. })
+        || !matches!(
+            e.action,
+            Action::ReplaceWith { .. } | Action::Redirect { .. } | Action::MayRedirect { .. }
+        )
+    {
+        return;
+    }
+    let each_source = text.contains("would deal") && !text.contains("would be dealt");
+    let usual = e.damage_extent();
+    if usual.each_source != each_source {
+        e.once_for = Some(mtg_replace_ref::OnceFor {
+            each_source,
+            ..usual
+        });
+    }
 }
 
 /// The reference's effect for the parts one printed ability was compiled into ("~ enters
@@ -1231,13 +1290,23 @@ fn lock(p: &mut Pattern, id: u32) -> Option<()> {
 
 /// "Counters can't be put on ..." (Solemnity, Blightbeetle), which our ability language
 /// says as an effect preventing the counters: a "can't" effect (CR 614.17), not a
-/// replacement effect. The events it stops, or `None` for any other definition.
-pub fn cant_of(def: &ReplacementDef, cx: &Cx) -> Option<Pattern> {
+/// replacement effect. The events it stops, and whether they are only about the permanent with
+/// the ability ("~ can't have counters put on it", Tatterkite), which holds for a copy of it as
+/// that enters (CR 614.12); or `None` for any other definition.
+pub fn cant_of(def: &ReplacementDef, cx: &Cx) -> Option<(Pattern, bool)> {
     if def.self_replacement || def.optional || !matches!(def.action, ReplacementAction::Prevent) {
         return None;
     }
+    let of_itself = match &def.event {
+        ReplacementEvent::PutCounters {
+            on_objects: Some(f),
+            on_players: None,
+            ..
+        } => is_source(f),
+        _ => false,
+    };
     match pattern(&def.event, cx)? {
-        (p @ Pattern::PutCounters { .. }, _) => Some(p),
+        (p @ Pattern::PutCounters { .. }, _) => Some((p, of_itself)),
         _ => None,
     }
 }

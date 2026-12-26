@@ -287,7 +287,8 @@ fn sylvan_library_draws_replaced() {
     library_answers(&mut t, P0, true, &[PUT_BACK]);
     let from = t.asked().len();
     t.resolve_all();
-    let choices: Vec<Vec<Entity>> = t.asked()[from..]
+    let choices: Vec<Vec<Entity>> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             Decision::ChooseEntities {

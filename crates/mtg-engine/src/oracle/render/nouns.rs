@@ -616,12 +616,18 @@ impl Renderer<'_> {
                 } else if let Some(s) = self.shared_tail_union(v, Det::Bare) {
                     np.fixed = Some(s);
                 } else {
+                    // "Creature with trample or haste": the alternatives are of the type
+                    // said with them.
+                    let saved = self.default_head;
+                    if np.types.as_slice() == [CardType::Creature]
+                        && v.iter().all(|x| matches!(x, Filter::HasKeyword(_)))
+                    {
+                        self.default_head = Some("creature");
+                    }
                     let alts: Vec<String> = v.iter().map(|x| self.noun(x, Num::One)).collect();
+                    self.default_head = saved;
                     let plain = join_list(&alts, "or");
-                    np.fixed = Some(match merged_alternatives(&alts) {
-                        Some(m) => format!("{{alt:{m}|{plain}}}"),
-                        None => plain,
-                    });
+                    np.fixed = Some(alternatives_once(&alts, plain));
                 }
             }
             Filter::Not(inner) => self.collect_not(inner, np),
@@ -636,9 +642,13 @@ impl Renderer<'_> {
             Filter::Colorless => np.colors.push("colorless".into()),
             Filter::Multicolored => np.colors.push("multicolored".into()),
             Filter::Monocolored => np.colors.push("monocolored".into()),
-            Filter::Permanent if np.kind == Some("commander") => {}
+            // A commander and a token on the battlefield are permanents.
+            Filter::Permanent if matches!(np.kind, Some("commander" | "token")) => {}
             Filter::Permanent => np.kind = Some("permanent"),
             Filter::PermanentCard => {
+                if np.kind == Some("commander") {
+                    np.status.push("commander".into());
+                }
                 np.permanent_card = true;
                 np.kind = Some("card");
             }
@@ -648,7 +658,12 @@ impl Renderer<'_> {
                 np.kind = Some("spell");
             }
             Filter::Spell | Filter::SpellOnStack => np.kind = Some("spell"),
-            Filter::Token => np.kind = Some("token"),
+            Filter::Token => {
+                if np.kind == Some("commander") {
+                    np.status.push("commander".into());
+                }
+                np.kind = Some("token");
+            }
             Filter::Card => {
                 if np.kind.is_none() {
                     np.kind = Some("card")
@@ -1025,6 +1040,8 @@ impl Renderer<'_> {
                     if *v == crate::oracle::patterns::referents_values_4::EXILED_SNAPSHOT) =>
             {
                 np.post.push("exiled this way".into());
+                // (That it's in exile isn't said again.)
+                np.zone_said = true;
                 np.kind.get_or_insert("card");
             }
             // "a card exiled with ~": the cards an ability of this object exiled
@@ -1088,6 +1105,9 @@ impl Renderer<'_> {
             // "for each Aura attached to it".
             Filter::In(s) if matches!(s.as_ref(), Sel::AttachedToThis) => {
                 np.post.push("attached to {alt:~|~it}".into());
+            }
+            Filter::In(s) if self.one_of_those_chosen(s).is_some() => {
+                np.post.extend(self.one_of_those_chosen(s).map(String::from));
             }
             Filter::In(s) => {
                 let s = self.sel(s, Case::Obj);
@@ -1394,16 +1414,27 @@ impl Renderer<'_> {
                     zone_word(z)
                 ))
             }
-            // "from anywhere other than their hands": not in (or cast from) the
-            // caster's own hand (`custom::IN_CASTERS_HAND`).
+            // "spell that wasn't cast from its owner's hand" (Wash Away).
+            Filter::Custom(n) if n == crate::custom::CAST_FROM_OWNERS_HAND => np
+                .rel
+                .push("that wasn't cast from its owner's hand".into()),
+            // "from anywhere other than their hands", "... your hand": not in (or cast from)
+            // the caster's own hand (`custom::IN_CASTERS_HAND`), or yours.
             Filter::And(v)
                 if v.len() == 2
-                    && v.iter().any(|x| {
-                        matches!(x, Filter::Custom(n) if n == crate::custom::IN_CASTERS_HAND)
-                    }) =>
+                    && (matches!(&v[0], Filter::CastFrom(ZoneKind::Hand))
+                        || matches!(&v[0], Filter::Or(z) if matches!(z.as_slice(),
+                            [Filter::InZone(ZoneKind::Hand), Filter::CastFrom(ZoneKind::Hand)])))
+                    && (matches!(&v[1], Filter::OwnedBy(PlayerRel::You))
+                        || matches!(&v[1], Filter::Custom(n)
+                            if n == crate::custom::IN_CASTERS_HAND)) =>
             {
+                let whose = match &v[1] {
+                    Filter::OwnedBy(_) => "your",
+                    _ => "{alt:your|their}",
+                };
                 np.post.push(format!(
-                    "from anywhere other than {{alt:your|their}} {}",
+                    "from anywhere other than {whose} {}",
                     zone_word(ZoneKind::Hand)
                 ))
             }
@@ -1486,6 +1517,9 @@ impl Renderer<'_> {
                 let m = self.me();
                 let x = self.noun(inner, Num::One);
                 np.post.push(format!("other than {m} and {x}"));
+            }
+            Filter::In(s) if self.one_of_those_chosen(s).is_some() => {
+                np.rel.push("that isn't one of them".into());
             }
             other => {
                 let s = self.noun(other, Num::One);
@@ -1604,23 +1638,19 @@ impl Renderer<'_> {
 
     /// The default head when a filter names no type: depends on the zone.
     fn default_kind(np: &Np) -> &'static str {
-        // Only creatures attack, block, and have power and toughness (CR 506.4, 208.1):
-        // "attacking or blocking creature", "creatures with flying".
-        let combat =
-            np.status.iter().any(|s| {
-                matches!(
-                    s.as_str(),
-                    "attacking"
-                        | "blocking"
-                        | "blocked"
-                        | "unblocked"
-                        | "attacking or blocking"
-                        | "nonattacking"
-                        | "nonblocking"
-                )
-            }) || np.with.iter().any(|w| {
-                w.starts_with("power") || w.starts_with("toughness") || is_combat_keyword(w)
-            }) || np.post.iter().any(|p| {
+        // Only creatures attack, block, and have a power and toughness on the battlefield
+        // (CR 506.4, 208.3): "attacking or blocking creature". (Flying a Vehicle has too: a
+        // filter for "creatures with flying" says creatures.)
+        let combat = np.status.iter().any(|s| {
+            matches!(
+                s.as_str(),
+                "attacking" | "blocking" | "blocked" | "unblocked" | "attacking or blocking"
+            )
+        }) || np
+            .with
+            .iter()
+            .any(|w| w.starts_with("power") || w.starts_with("toughness"))
+            || np.post.iter().any(|p| {
                 p.starts_with("attacking") || p.starts_with("blocking") || p.starts_with("blocked")
             });
         if combat && matches!(np.zone, None | Some(ZoneKind::Battlefield)) {
@@ -1715,6 +1745,10 @@ impl Renderer<'_> {
             if let Some(c) = np.controller {
                 s.push(' ');
                 s.push_str(&self.controls_phrase(c, num));
+            }
+            if let Some(o) = np.owner.filter(|_| !in_zone) {
+                s.push(' ');
+                s.push_str(&self.owns_phrase(o));
             }
             for p in &np.post {
                 s.push(' ');
@@ -2232,10 +2266,7 @@ impl Renderer<'_> {
                         let parts: Vec<String> =
                             v.iter().map(|x| self.noun_det(x, det.clone())).collect();
                         let plain = join_list(&parts, "or");
-                        match merged_alternatives(&parts) {
-                            Some(m) => format!("{{alt:{m}|{plain}}}"),
-                            None => plain,
-                        }
+                        alternatives_once(&parts, plain)
                     }
                     Num::Many => {
                         let parts: Vec<String> =
@@ -2707,6 +2738,35 @@ fn merged_alternatives(parts: &[String]) -> Option<String> {
     let k = all[0].len() - n + i;
     out[k] = join_list(&alts, "or");
     Some(out.join(" "))
+}
+
+/// The alternatives `alts`, joined as `plain`, or with the words they share said once.
+fn alternatives_once(alts: &[String], plain: String) -> String {
+    let mut forms: Vec<String> = merged_alternatives(alts).into_iter().collect();
+    forms.extend(shared_end(alts));
+    if forms.is_empty() {
+        return plain;
+    }
+    format!("{{alt:{}|{plain}}}", forms.join("|"))
+}
+
+/// "a planeswalker or basic Plains card": the word "card" every alternative ends with, said
+/// once after the last. (A quality the last one has, "a Doctor spell or creature spell with
+/// doctor's companion", is that one's alone; and "a nonland permanent or suspended card" is
+/// a permanent or a card.)
+fn shared_end(alts: &[String]) -> Option<String> {
+    if alts.len() < 2 || alts.iter().any(|a| a.contains(['{', '"'])) {
+        return None;
+    }
+    let heads: Option<Vec<String>> = alts
+        .iter()
+        .map(|a| a.strip_suffix(" card").map(str::to_string))
+        .collect();
+    let heads = heads?;
+    if heads.iter().any(|h| h.ends_with("permanent")) {
+        return None;
+    }
+    Some(format!("{} card", join_list(&heads, "or")))
 }
 
 /// Whether any of the alternatives has markup (an alternative or optional words).

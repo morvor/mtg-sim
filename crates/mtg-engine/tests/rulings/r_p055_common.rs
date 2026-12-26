@@ -64,7 +64,7 @@ pub fn next_turns(t: &mut TestGame, n: usize) -> Vec<PlayerId> {
 
 /// The `ChooseEntities` candidates offered to `p` since decision `from`.
 pub fn entity_choices(t: &TestGame, p: PlayerId, from: usize) -> Vec<Vec<Entity>> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(q, d)| match d {
             Decision::ChooseEntities { candidates, .. } if *q == p => Some(candidates.clone()),

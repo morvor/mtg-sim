@@ -22,7 +22,7 @@
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
-use crate::decision::{Answer, Decision};
+use crate::cost_choices::Announcing;
 use crate::eval::Ctx;
 use crate::events::Event;
 use crate::game::Game;
@@ -198,33 +198,19 @@ impl KeywordRules for Gift {
     fn announce_choices(
         &self,
         g: &mut Game,
-        p: PlayerId,
-        spell: ObjectId,
+        spell: &Announcing<'_>,
         _kw: &Keyword,
+        extra: &Cost,
         paid: &mut Vec<SmolStr>,
     ) {
+        let (p, id) = (spell.p, spell.id);
         let opps = candidates(g, p);
         // "If the gift was promised, instead return two target permanent cards" can't be
-        // promised with one to target.
-        if opps.is_empty()
-            || !crate::cost_choices::leaves_targets(g, p, spell, paid, &GIFT.into(), 1)
-        {
-            return;
-        }
-        let promise = matches!(
-            g.ask(
-                p,
-                Decision::OptionalCost {
-                    source: spell,
-                    name: GIFT.to_string(),
-                    repeatable: false,
-                    min: 0,
-                    max: None,
-                },
-            ),
-            Answer::Bool(true)
-        );
-        if !promise {
+        // promised with one to target; and one may have something to target, or cost little
+        // enough, only if it's promised.
+        let free = Cost::free();
+        if opps.is_empty() || !spell.offer(g, extra, paid, &GIFT.into(), &free, GIFT) {
+            spell.declines(&GIFT.into());
             return;
         }
         let to = if opps.len() == 1 {
@@ -232,7 +218,7 @@ impl KeywordRules for Gift {
         } else {
             g.ask_entities(
                 p,
-                Some(spell),
+                Some(id),
                 "Choose an opponent to promise the gift to",
                 opps.iter().map(|q| Entity::Player(*q)).collect(),
                 1,
@@ -245,7 +231,7 @@ impl KeywordRules for Gift {
         };
         paid.push(GIFT.into());
         paid.push(promised_to_tag(to));
-        g.log(|g| format!("{p} promises {to} a gift for {}", g.describe(spell)));
+        g.log(|g| format!("{p} promises {to} a gift for {}", g.describe(id)));
     }
 
     fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {

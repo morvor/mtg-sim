@@ -37,7 +37,13 @@ DONE Dec 24. The 58 (rg-00): 42 agree, 9 covered, 7 differ, 0 outdated. The site
 ## rulesguru-2 and on: one batch a session
 Done: rg-10 (rulesguru-10, Dec 24): 77 agree, 10 covered, 3 differ (447, 4825, 6132, errors of theirs), 0 outdated; two engine bugs. Left to look at:
 a permanent entering together with one whose "as this enters" pays life or discards (Vilis with Phyrexian Processor, Bone Miser with Heightened
-Awareness) triggers on that; no test or register entry pins it (603.6d and 603.10 for it, Shimatsu the Bloodcloaked's ruling perhaps against).
+Awareness) triggers on that: done by engine-fixes-dec24-2 (Dec 25; register `done-as-a-permanent-enters-is-part-of-its-entering`).
+
+rg-08 (rulesguru-rg08, Dec 25): 80 of 100: 78 agree, 1 outdated (2106: the mana ability rule of August 2026), 1 differs (164: that rule, and an error of
+the site's); five engine bugs and one of the compiler, three of them found by the review. The site answered HTTP 429 (too many requests) on the 81st, at
+one every 6 seconds, one id a request, so nothing more was sent. The other 20 (batches.tsv) are open.
+The coordinator, Dec 25: try them again on Dec 26 at the earliest, with the next batch: 20 questions a request, at most one request a minute; at another
+429, stop for that day and report it. The same pace holds for every later batch. (The merge left four engine bugs to this item, not five: xmage-tests-1 had one first.)
 
 For each question, in this order:
 1. Read the question and work out the answer from the CR in data/, the Oracle texts and the rulings **before** reading RulesGuru's.

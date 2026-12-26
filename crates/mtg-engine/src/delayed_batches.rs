@@ -96,10 +96,7 @@ pub fn triggered_by_batch(
         let key = |i: &EventInfo| match per {
             BatchPer::Batch => None,
             BatchPer::Player | BatchPer::AnyPlayer => i.player.map(Entity::Player),
-            BatchPer::Recipient => i
-                .object
-                .map(Entity::Object)
-                .or(i.player.map(Entity::Player)),
+            BatchPer::Recipient => crate::event_causes::recipient(i),
             BatchPer::Object => i.object.map(Entity::Object),
             BatchPer::Other => i.other.map(Entity::Object),
             BatchPer::OtherController => i.other.map(|o| Entity::Player(g.obj(o).controller)),
@@ -131,6 +128,7 @@ pub fn triggered_by_batch(
             if grp.iter().all(|i| i.amount == 0) {
                 info.amount = grp.len() as i32;
             }
+            info.counters = crate::event_causes::counters_together(&grp);
             info.objects = Vec::new();
             info.players = Vec::new();
             for p in grp.iter().filter_map(|i| i.player) {

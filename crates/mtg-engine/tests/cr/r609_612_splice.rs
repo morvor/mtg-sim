@@ -5,6 +5,7 @@ use mtg_engine::ability::*;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::*;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
@@ -84,4 +85,48 @@ fn splice_only_onto_the_named_quality_and_only_if_payable() {
     assert_eq!(spell_abilities(&t, spell).len(), 1);
     t.resolve();
     assert_eq!(t.life(P1), 14);
+}
+
+/// A splice cost is part of the spell's total cost (CR 702.47a, 601.2f), so whatever may pay
+/// for that may pay for the splice cost too, and splicing is offered: "mana of any type can be
+/// spent to cast that spell" (Gonti, Lord of Luxury: three Swamps pay {1}{R}{R}) and convoke
+/// (Wand of the Worldsoul: two red creatures pay {R}{R}). Before the review of work item
+/// property-tests-3 it was offered only if the player's mana paid for the total cost as it is.
+#[test]
+fn splice_is_offered_if_what_may_pay_for_the_spell_pays_for_it() {
+    cr!("702.47a", "601.2f", "609.4b", "118.14", "702.51a");
+    ruling!(
+        "Gonti, Lord of Luxury",
+        "You may look at and cast that card (and spend mana as though it were mana of any type to do so) even if Gonti leaves the battlefield."
+    );
+    for gonti in [true, false] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let bear = t.battlefield(P1, "Grizzly Bears");
+        let ray = t.hand(P0, "Glacial Ray");
+        let spike = if gonti {
+            let spike = t.library_top(P1, "Lava Spike");
+            t.answer_targets(P0, &[Entity::Player(P1)]);
+            t.answer_choose_moved(P0, &[Entity::Object(spike)]);
+            t.enter(P0, "Gonti, Lord of Luxury");
+            t.resolve_all();
+            t.lands(P0, "Swamp", 3);
+            t.g.current(spike)
+        } else {
+            // "{T}: The next spell you cast this turn has convoke."
+            let wand = t.battlefield(P0, "Wand of the Worldsoul");
+            t.battlefield(P0, "Goblin Piker");
+            t.battlefield(P0, "Goblin Piker");
+            t.lands(P0, "Mountain", 1);
+            t.activate(P0, wand, 1, &[]).expect("activate the Wand");
+            t.resolve_all();
+            t.hand(P0, "Lava Spike")
+        };
+        let spell = t.cast(P0, spike).kicked(true).target(P1).target(bear).go();
+        assert_eq!(spell_abilities(&t, spell).len(), 2, "Gonti: {gonti}");
+        t.resolve();
+        assert_eq!(t.life(P1), 17, "Gonti: {gonti}");
+        assert!(t.in_graveyard(P1, "Grizzly Bears"), "Gonti: {gonti}");
+        assert_eq!(t.zone(ray), Zone::Hand(P0), "Gonti: {gonti}");
+    }
 }

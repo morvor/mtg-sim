@@ -40,6 +40,7 @@ use crate::game::*;
 use crate::keywords::KeywordKind;
 use crate::mana::{ManaCost, ManaSymbol, ManaType};
 use crate::object::{CastMethod, GameObject, Zone};
+use crate::replacement::ReplEvent;
 use crate::rule_statics::payment::CostOf;
 use crate::types::*;
 use serde_json::{json, Map, Value as J};
@@ -99,6 +100,10 @@ struct Pending {
     hand: Vec<ObjectId>,
     graveyard: Vec<ObjectId>,
     life: i32,
+    /// The life paid ([`life_paid`]), and whether an effect replaced losing some of it
+    /// ([`losing_life`]).
+    life_paid: u64,
+    life_replaced: bool,
     /// Mana abilities activated during the payment: (source, ability uid, mana made).
     activated: Vec<(ObjectId, u64, Vec<ManaType>)>,
     /// Mana abilities of the payer's permanents: (source, uid) → index in the record.
@@ -341,6 +346,16 @@ fn minimum_of(g: &Game, p: PlayerId, id: ObjectId, chars: &crate::object::Charac
     crate::cast_rules::minimum_spell_cost(g, p, id, chars, false) as u64
 }
 
+/// What a reduction of the alternative cost itself still takes off what its {X} stands for with
+/// X = `x` (a foretell cost "equal to its mana cost reduced by {2}", `ManaCost::x_reduced`): the
+/// reference is given the cost as it's written, and this as a reduction of the total cost.
+fn off_x(opt: &CastOption, x: i64) -> Option<J> {
+    let m = opt.alt_cost.as_ref()?.mana.as_ref()?;
+    let x = u32::try_from(x).ok()?;
+    let n = (x * m.x_count()).saturating_sub(m.x_amount(x));
+    (n > 0).then(|| json!({"kind": "reduce_generic", "amount": n, "floor_one": false}))
+}
+
 /// X one more than the greatest offered for the spell `id` (`n`, CR 601.2b;
 /// `default-numbers`), for the harness's check that a greater X couldn't be paid: whether
 /// anything but its cost rules it out (`allowed`: the text's bounds, checked by the caster;
@@ -380,7 +395,8 @@ pub(crate) fn x_next_spell(
             begin_total();
             let _ = g.total_cost_ways(p, id, chars, opt, n as u32, extra);
             end_total();
-            let (effects, skip) = take_changes();
+            let (mut effects, skip) = take_changes();
+            effects.extend(off_x(opt, n));
             Ok(json!({
                 "x": n,
                 "other_ok": other_ok,
@@ -440,7 +456,8 @@ pub(crate) fn targets_tried(
         begin_total();
         let _ = g.total_cost_ways(p, id, chars, opt, x, extra);
         end_total();
-        let (effects, skip) = take_changes();
+        let (mut effects, skip) = take_changes();
+        effects.extend(off_x(opt, i64::from(x)));
         Ok(json!({
             "effects": effects,
             "minimum": minimum_of(g, p, id, chars),
@@ -475,17 +492,11 @@ pub(crate) fn x_next_ability(
     }
     let j = guarded(|| {
         begin_total();
-        let mut cost = g.ability_total_cost_with(p, src, a, act, None, n.max(0) as u32, alt);
+        let _ = g.ability_total_cost_with(p, src, a, act, None, n.max(0) as u32, alt);
         end_total();
         let (effects, skip) = take_changes();
-        crate::cast_rules::activation_payable_otherwise(g, p, src, a, &mut cost);
-        let mut c = ctx.clone();
-        c.x = n as i32;
-        c.x_defined = true;
-        c.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
-        c.ability_uid = a.uid;
-        let chars = g.obj(src).chars.clone();
-        let cost_payable = g.can_pay_cost_optimistic_in(p, &cost, Some(src), &chars, &c);
+        let cost_payable =
+            uncaptured(|| g.activation_payable_with_x(p, src, a, act, n.max(0), alt, ctx));
         Ok(json!({
             "x": n,
             "other_ok": allowed,
@@ -605,8 +616,9 @@ struct Tags {
     of: BTreeMap<ObjectId, Vec<String>>,
     /// The permanents the total cost's sacrifice parts could take.
     sacrificed: Vec<ObjectId>,
-    /// A graveyard-exile part could take a card only a payment the engine doesn't plan puts
-    /// there (`fed_cards`): the reference may find that payment.
+    /// A graveyard-exile part, or delve, could take a card only a payment the engine doesn't plan
+    /// puts there (`fed_cards`, `kw::delve::leaves_out_fed_cards`): the reference may find that
+    /// payment.
     widened: bool,
 }
 
@@ -676,6 +688,8 @@ fn cost_spec(g: &Game, p: PlayerId, c: &Cost, ctx: &Ctx, tags: &mut Tags) -> Res
             }
         }
         match part {
+            // The reference pays the parts one by one.
+            CostPart::And => {}
             CostPart::Tap => other.push(json!({"tap_self": true})),
             CostPart::Untap => other.push(json!({"untap_self": true})),
             CostPart::PayLife(v) => life += count_of(g, v, ctx)?,
@@ -790,7 +804,7 @@ fn fed_cards(
     });
     let chars = ctx.source.map(|s| g.obj(s).chars.clone());
     let chars = chars.unwrap_or_default();
-    let planned = crate::cost_order::mana_permanents_for(g, p, part, ctx.source, &chars, &c);
+    let planned = crate::cost_order::mana_permanents_for(g, p, part, &chars, &c);
     let there = crate::cost_order::anywhere(filter);
     let hand = g.players[p.idx()].hand.iter().copied();
     let mut out: Vec<ObjectId> = hand.filter(|o| g.matches(*o, &there, ctx)).collect();
@@ -1101,6 +1115,14 @@ fn export_resources(
     if !crate::special_actions::mana_offers(g, p).is_empty() {
         omitted.push("mana from a special action (Channel)".into());
     }
+    // "Exile this card from your hand: Add {R}." (Simian Spirit Guide, CR 113.6): the reference
+    // knows the mana abilities of permanents only.
+    if crate::mana_abilities::cards_with_mana_abilities(g, p)
+        .next()
+        .is_some()
+    {
+        omitted.push("mana ability of a card in a hand or a graveyard".into());
+    }
     let mut perms = Vec::new();
     for o in g.permanents() {
         if o.controller == p {
@@ -1146,8 +1168,8 @@ fn global_skips(g: &Game, p: PlayerId) -> Result<(), String> {
     if g.special.pool_only.is_some() {
         return Err("paid from the mana pool alone".into());
     }
-    // Paying life or sacrificing forbidden (Platinum Emperion, Angel of Jubilation, Sylex):
-    // the reference has no such restriction.
+    // Paying life or sacrificing forbidden (Platinum Emperion, Angel of Jubilation, Sylex; Quark's
+    // Treasures): the reference has no such restriction.
     use crate::rule_statics::payment::{forbids_life, forbids_sacrifice, CostOf};
     if g.cant_lose_life(p)
         || forbids_life(g, p, Some(CostOf::Spell))
@@ -1157,10 +1179,9 @@ fn global_skips(g: &Game, p: PlayerId) -> Result<(), String> {
         return Err("paying life forbidden".into());
     }
     if g.permanents().any(|o| {
+        let mut costs = [CostOf::Spell, CostOf::Ability, CostOf::ManaAbility].into_iter();
         o.controller == p
-            && [CostOf::Spell, CostOf::Ability, CostOf::ManaAbility]
-                .into_iter()
-                .any(|c| forbids_sacrifice(g, p, o.id, Some(c)))
+            && (g.cant_be_sacrificed(o.id) || costs.any(|c| forbids_sacrifice(g, p, o.id, Some(c))))
     }) {
         return Err("sacrificing forbidden".into());
     }
@@ -1181,11 +1202,8 @@ fn global_skips(g: &Game, p: PlayerId) -> Result<(), String> {
         return Err("a replacement of paying life".into());
     }
     // Triggered mana abilities of resolved spells ("Until end of turn, whenever a player
-    // taps an Island for mana, that player adds an additional {U}", CR 605.4a).
-    if g.delayed_triggers
-        .iter()
-        .any(|d| crate::ability::is_triggered_mana_ability(&d.trigger, &d.body))
-    {
+    // taps an Island for mana, that player adds an additional {U}", CR 605.4a) and of planes.
+    if crate::mana_abilities::mana_triggers_of_no_permanent(g) {
         return Err(TRIGGERED_MANA.into());
     }
     Ok(())
@@ -1228,6 +1246,7 @@ fn total_json(g: &Game, total: &Cost, ctx: &Ctx) -> Result<J, String> {
         match part {
             CostPart::PayLife(v) => life += count_of(g, v, ctx)?,
             CostPart::Loyalty(n) => *loyalty.get_or_insert(0) += *n as i64,
+            CostPart::And => {}
             p => other.push(part_name(p)),
         }
     }
@@ -1255,6 +1274,8 @@ fn begin_pending(g: &Game, p: PlayerId, rec: J, index: BTreeMap<(ObjectId, u64),
         hand: g.players[p.idx()].hand.clone(),
         graveyard: g.players[p.idx()].graveyard.clone(),
         life: g.players[p.idx()].life,
+        life_paid: 0,
+        life_replaced: false,
         activated: vec![],
         ability_index: index,
     };
@@ -1388,6 +1409,7 @@ pub(crate) fn cast_determined(
             way.push(json!({"kind": "reduce_generic", "amount": less, "floor_one": false}));
         }
         changes.extend(way.iter().cloned());
+        changes.extend(off_x(opt, x));
         let x_next = x_next.map(|mut j| {
             let with_way = |j: &mut J| {
                 if let Some(e) = j["effects"].as_array_mut() {
@@ -1517,6 +1539,7 @@ pub(crate) fn cast_determined(
                 (J::Null, J::Null)
             }
         };
+        tags.widened |= crate::kw::delve::leaves_out_fed_cards(g, p, chars, &opt.method);
         let minimum = minimum_of(g, p, id, chars);
         let spell = json!({
             "id": oid(id),
@@ -1738,8 +1761,57 @@ pub(crate) fn mana_activated(src: ObjectId, uid: u64, mana: &[ManaType]) {
     });
 }
 
-/// Runs `f`, which activates mana abilities on a copy of the game to look ahead, without
-/// noting them for the payment under way.
+/// `p` losing `n` life became `evs`: whether an effect replaced it (Bloodletter of Aclazotz,
+/// Enduring Angel), noted for the payment under way, whose life is lost that way (CR 119.4).
+pub(crate) fn losing_life(p: PlayerId, n: u32, evs: &[ReplEvent]) {
+    if !recording() {
+        return;
+    }
+    let as_it_was = matches!(evs, [ReplEvent::LoseLife { player, amount, .. }]
+        if (*player, *amount) == (p, n));
+    with_rec(|r| {
+        if let Some(pd) = r.pending.as_mut().filter(|pd| pd.payer == p) {
+            pd.life_replaced |= !as_it_was;
+        }
+    });
+}
+
+/// `p` paid `n` life: noted for the payment under way.
+pub(crate) fn life_paid(p: PlayerId, n: u32) {
+    if !recording() {
+        return;
+    }
+    with_rec(|r| {
+        if let Some(pd) = r.pending.as_mut().filter(|pd| pd.payer == p) {
+            pd.life_paid += u64::from(n);
+        }
+    });
+}
+
+/// Runs `pay`, an attempt at the payment under way that's rolled back if it fails
+/// (`Game::pay_total_cost` then pays in another order): what it noted is forgotten with it.
+pub(crate) fn attempt<T, E>(pay: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
+    if !recording() {
+        return pay();
+    }
+    let noted = with_rec(|r| {
+        let pd = r.pending.as_ref()?;
+        Some((pd.activated.len(), pd.life_paid, pd.life_replaced))
+    });
+    let out = pay();
+    if let (Err(_), Some(Some((activated, paid, replaced)))) = (&out, noted) {
+        with_rec(|r| {
+            if let Some(pd) = r.pending.as_mut() {
+                pd.activated.truncate(activated);
+                (pd.life_paid, pd.life_replaced) = (paid, replaced);
+            }
+        });
+    }
+    out
+}
+
+/// Runs `f`, which activates mana abilities or pays life on a copy of the game to look ahead,
+/// without noting them for the payment under way.
 pub(crate) fn untracked<R>(f: impl FnOnce() -> R) -> R {
     if !recording() {
         return f();
@@ -1837,6 +1909,13 @@ fn payment_json(
         })
         .map(|o| oid(*o))
         .collect();
+    // What the life total lost. If an effect replaced losing what was paid, that's no measure of
+    // the payment, which was made all the same (CR 118.11, 119.4): the life paid.
+    let life_lost = if pd.life_replaced {
+        json!(pd.life_paid)
+    } else {
+        json!(i64::from(pd.life) - i64::from(pl.life))
+    };
     let mut j = json!({
         "ok": paid.is_ok(),
         "mana_abilities": activated,
@@ -1848,7 +1927,7 @@ fn payment_json(
         "hand_gone": hand_gone,
         "graveyard_gone": gy_gone,
         "fed_gone": fed_gone,
-        "life_lost": pd.life - pl.life,
+        "life_lost": life_lost,
         "pool_after": pl.mana_pool.mana.iter().map(|m| mana_type(m.ty)).collect::<Vec<_>>(),
     });
     match paid {
@@ -1912,5 +1991,93 @@ fn write_line(dir: &std::path::Path, line: &J) {
         if let Ok(mut f) = f.lock() {
             let _ = crate::record_file::write_record(&mut *f, line);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::*;
+    use crate::turn::Step;
+
+    /// P1's turn, with Bloodletter of Aclazotz ("If an opponent would lose life during your turn,
+    /// they lose twice that much life instead") if `doubled`.
+    fn game(doubled: bool) -> TestGame {
+        let mut t = TestGame::new(2);
+        t.set_step(P1, Step::PrecombatMain);
+        if doubled {
+            t.battlefield(P1, "Bloodletter of Aclazotz");
+        }
+        t.g.recompute();
+        t
+    }
+
+    /// The life the record of a payment by P0, made by `pay`, says was lost.
+    fn life_lost(t: &mut TestGame, pay: impl FnOnce(&mut Game)) -> J {
+        start();
+        begin_pending(&t.g, P0, json!({}), BTreeMap::new());
+        pay(&mut t.g);
+        paid(&t.g, Err("no payment"), &[]);
+        finish()[0]["engine"]["payment"]["life_lost"].clone()
+    }
+
+    /// Whatever the life total lost is what the record says, unless an effect replaced losing the
+    /// life paid (CR 118.11, 119.4); what another player pays isn't in it.
+    #[test]
+    fn the_life_lost_is_measured_unless_an_effect_replaced_losing_it() {
+        for (doubled, unexplained, lost) in [(false, 0, 5), (false, 1, 6), (true, 0, 5)] {
+            let mut t = game(doubled);
+            let lost_by_record = life_lost(&mut t, |g| {
+                assert!(g.pay_life(P0, 2) && g.pay_life(P0, 3) && g.pay_life(P1, 4));
+                g.players[P0.idx()].life -= unexplained;
+            });
+            assert_eq!(lost_by_record, json!(lost));
+            let life = if doubled { 10 } else { 15 };
+            assert_eq!(t.life(P0), life - unexplained);
+        }
+    }
+
+    /// Whether two payments of life can be made is tried on a copy of the game (CR 119.4).
+    #[test]
+    fn life_paid_on_a_copy_of_the_game_isnt_in_the_record() {
+        let mut t = game(true);
+        let part = |n| CostPart::PayLife(Value::c(n));
+        let cost = Cost {
+            parts: vec![part(2), part(3)],
+            ..Cost::free()
+        };
+        let lost = life_lost(&mut t, |g| {
+            let ctx = Ctx::new(None, P0);
+            assert!(crate::life_totals::life_payments_payable(
+                g, P0, &cost, &ctx, 0
+            ));
+            assert!(g.pay_life(P0, 1));
+        });
+        assert_eq!((lost, t.life(P0)), (json!(1), 18));
+    }
+
+    /// An attempt at a payment that's rolled back leaves nothing in the record.
+    #[test]
+    fn what_a_failed_attempt_noted_is_forgotten() {
+        let mut t = game(true);
+        let (land, uid) = (ObjectId(7), 1);
+        start();
+        begin_pending(&t.g, P0, json!({}), BTreeMap::from([((land, uid), 0)]));
+        for ok in [false, true] {
+            let snapshot = t.g.clone();
+            let done = attempt(|| {
+                mana_activated(land, uid, &[ManaType::B]);
+                assert!(t.g.pay_life(P0, 2));
+                ok.then_some(()).ok_or(())
+            });
+            if done.is_err() {
+                t.g.roll_back(snapshot);
+            }
+        }
+        paid(&t.g, Err("no payment"), &[]);
+        let rec = finish().remove(0);
+        let pay = &rec["engine"]["payment"];
+        assert_eq!((&pay["life_lost"], t.life(P0)), (&json!(2), 16));
+        assert_eq!(pay["mana_abilities"].as_array().unwrap().len(), 1);
     }
 }

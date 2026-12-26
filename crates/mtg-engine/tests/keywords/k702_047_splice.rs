@@ -356,3 +356,24 @@ fn a_copy_of_the_spell_has_the_spliced_text_too() {
     assert_eq!(t.life(P1), 20 - 3 - 1 - 1);
     assert_eq!(t.hand_size(P0), 3);
 }
+
+#[test]
+fn a_spliced_card_stays_revealed_until_the_spell_leaves_the_stack() {
+    cr!("702.47a", "702.47e", "701.20a");
+    interp!("spliced-card-stays-revealed-until-the-spell-leaves-the-stack");
+    // The spell has the card's text for as long as it's on the stack.
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.lands(P0, "Forest", 1);
+    t.lands(P0, "Mountain", 2);
+    let might = t.hand(P0, "Kodama's Might");
+    let ray = t.hand(P0, "Glacial Ray");
+    let shock = t.hand(P0, "Shock");
+    splice(&mut t, P0, true);
+    t.cast(P0, might).target(bears).target(P1).go();
+    let revealed = |t: &TestGame, c| mtg_engine::reveal::is_revealed(&t.g, c);
+    assert!(revealed(&t, ray) && !revealed(&t, shock));
+    t.resolve_all();
+    assert_eq!(t.life(P1), 18);
+    assert!(t.in_hand(P0, "Glacial Ray") && !revealed(&t, ray));
+}

@@ -14,7 +14,7 @@ fn assert_compiles(names: &[&str]) {
 
 /// The candidates offered by the last "choose a source" decision.
 fn source_candidates(t: &TestGame, p: PlayerId) -> Vec<Entity> {
-    t.asked()
+    t.offered()
         .into_iter()
         .filter_map(|(q, d)| match d {
             Decision::ChooseEntities {

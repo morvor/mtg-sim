@@ -247,6 +247,27 @@ pub fn bind_granter(a: &Ability, granter: ObjectId) -> Ability {
     }
 }
 
+/// Whether a filter names the granter ("creatures other than [the granting permanent]").
+pub fn names_granter(f: &Filter) -> bool {
+    match f {
+        Filter::Custom(n) => n == GRANTER,
+        Filter::Not(x) => names_granter(x),
+        Filter::And(v) | Filter::Or(v) => v.iter().any(names_granter),
+        _ => false,
+    }
+}
+
+/// `f` with the granter it names ([`names_granter`]) being the object `granter`.
+pub fn bind_granter_filter(f: &Filter, granter: ObjectId) -> Filter {
+    match f {
+        Filter::Custom(n) if n == GRANTER => Filter::Objects(vec![granter]),
+        Filter::Not(x) => Filter::Not(Box::new(bind_granter_filter(x, granter))),
+        Filter::And(v) => Filter::And(v.iter().map(|x| bind_granter_filter(x, granter)).collect()),
+        Filter::Or(v) => Filter::Or(v.iter().map(|x| bind_granter_filter(x, granter)).collect()),
+        other => other.clone(),
+    }
+}
+
 /// Whether `sel` is the granter of an acquired ability, as [`bind_granter`] wrote it.
 pub fn is_bound_granter(sel: &Sel) -> bool {
     matches!(sel, Sel::All(Filter::Objects(v)) if v.len() == 1)

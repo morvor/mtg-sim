@@ -49,7 +49,7 @@ pub fn to_upkeep(t: &mut TestGame, p: PlayerId) {
 
 /// The players asked a decision matching `pred` since decision `from`, in order.
 pub fn deciders_since(t: &TestGame, from: usize, pred: fn(&Decision) -> bool) -> Vec<PlayerId> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter(|(_, d)| pred(d))
         .map(|(p, _)| *p)

@@ -23,7 +23,7 @@
 //!   being cast could still pay, `spell_costs::undecided`), a reduction that depends on
 //!   choices made as it's cast ("for each creature sacrificed this way", "for each
 //!   creature it targets") is assumed to be as large as those choices could make it
-//!   ([`most_times_payable`], [`most_targets`]), so such a card isn't left out of
+//!   ([`most_times_payable`], `spell_costs::most_targets`), so such a card isn't left out of
 //!   the legal actions (CR 601.2b–c, 601.2f).
 
 use super::{KeywordRegistration, KeywordRules};
@@ -133,12 +133,16 @@ fn quality(g: &Game, src: ObjectId) -> Option<Filter> {
     })
 }
 
-/// Locks in the amounts of a player effect's spell cost change as the effect begins
-/// (CR 608.2h).
+/// Locks in the amounts of a player effect's spell cost change, and the name, type or color
+/// chosen for the spells it applies to ("Spells with the chosen name cost {1} less to cast
+/// this turn", Cheering Fanatic), as the effect begins (CR 608.2h).
 pub fn lock_player_effect(g: &Game, effect: &mut PlayerModification, ctx: &Ctx) {
     let PlayerModification::CostModifier(cm) = effect else {
         return;
     };
+    if let CostTarget::Spells(f) = &mut cm.applies_to {
+        crate::choices::lock_filter(g, f, ctx);
+    }
     let lock = |v: &mut Value| {
         if !matches!(v, Value::Const(_)) {
             *v = Value::c(g.eval_value(v, ctx) as i32);
@@ -287,7 +291,7 @@ pub(crate) fn repeated_cost(chars: &Characteristics, name: &str) -> Option<Cost>
 }
 
 /// No practical limit (for a cost or a target count with none that's easily known).
-const MANY: i64 = 1000;
+pub(crate) const MANY: i64 = 1000;
 
 /// The spell's own repeatable additional costs whose number of times isn't announced yet,
 /// while `card` is only being considered for casting with the characteristics `chars`, or
@@ -358,60 +362,20 @@ fn most_times_payable(g: &Game, card: ObjectId, p: PlayerId, name: &str) -> i64 
     times
 }
 
-/// The most targets the text of the spell `card` would be with the characteristics `chars`
-/// (cast for its mutate cost if `mutating`) lets it have (CR 601.2c).
-pub(crate) fn target_slots(
-    g: &Game,
-    card: ObjectId,
-    chars: &Characteristics,
-    mutating: bool,
-) -> i64 {
-    let o = g.obj(card);
-    let mut ctx = Ctx::new(Some(card), o.owner);
-    if let Some(si) = o.stack.as_deref() {
-        ctx.x = si.x.unwrap_or(0);
-        ctx.cast = Some(si.cast.clone());
+/// Which targets of the spell whose cost it changes the cost change `change` counts, if any:
+/// those of a card type ("for each creature it targets"), or all of them (`None`).
+pub(crate) fn counted_targets(change: &CostChange) -> Option<Option<CardType>> {
+    let json = serde_json::to_string(change).ok()?;
+    if json.contains(super::cost_modifier_values::SPELL_TARGETS) {
+        return Some(None);
     }
-    let slots_of = |specs: &[TargetSpec]| -> i64 {
-        // (A count that depends on announced choices, "X target creatures", has no limit.)
-        let slots = |spec: &TargetSpec| match g.eval_value(&spec.max, &ctx) {
-            max if max <= 0 => MANY,
-            max => max,
-        };
-        specs.iter().map(slots).sum()
-    };
-    let mut slots = i64::from(mutating);
-    for a in &chars.abilities {
-        let AbilityKind::Spell(sp) = &a.kind else {
-            continue;
-        };
-        slots += match &sp.body.modal {
-            None => slots_of(&sp.body.targets),
-            Some(m) if m.allow_repeat && m.modes.iter().any(|m| !m.targets.is_empty()) => MANY,
-            Some(m) => m.modes.iter().map(|m| slots_of(&m.targets)).sum(),
-        };
-    }
-    if chars.has_subtype("Aura") {
-        slots += 1;
-    }
-    slots
-}
-
-/// The most objects of type `t` (objects and players, without one) that `card`, a spell with
-/// at most `slots` targets, could target (CR 601.2c).
-pub(crate) fn most_targets(g: &Game, card: ObjectId, slots: i64, t: Option<CardType>) -> i64 {
-    let objects = g
-        .live_objects()
-        .into_iter()
-        .filter(|x| *x != card && t.is_none_or(|t| is_permanent_of_type(g, *x, t)))
-        .count();
-    let players = if t.is_none() { g.players.len() } else { 0 };
-    slots.min((objects + players) as i64)
+    let (_, word) = json.split_once(TARGETS_PREFIX)?;
+    CardType::from_word(word.split('"').next()?).map(Some)
 }
 
 /// Whether `o` is one of the "creatures" a spell targets: a permanent, not a creature card in a
 /// graveyard or a creature spell (CR 109.2).
-fn is_permanent_of_type(g: &Game, o: ObjectId, t: CardType) -> bool {
+pub(crate) fn is_permanent_of_type(g: &Game, o: ObjectId, t: CardType) -> bool {
     let o = g.obj(o);
     o.zone == Zone::Battlefield && o.chars.card_types.contains(t)
 }
@@ -575,11 +539,12 @@ impl KeywordRules for SpellCostGrammar {
         let t = CardType::from_word(name.strip_prefix(TARGETS_PREFIX)?)?;
         let (spell, _) = spell_and_caster(ctx);
         if let Some(card) = spell.filter(|s| being_considered(g, *s)) {
-            let slots = super::cost_modifier_values::slots_noted(ctx).unwrap_or_else(|| {
-                let mutating = super::mutate::cast_mutating(g, card);
-                target_slots(g, card, &g.obj(card).chars, mutating)
-            });
-            return Some(most_targets(g, card, slots, Some(t)));
+            let most = super::cost_modifier_values::most_targets_noted(ctx);
+            return Some(most.unwrap_or_else(|| {
+                let method = crate::spell_costs::cast_method(g, card);
+                let chars = &g.obj(card).chars;
+                crate::spell_costs::most_targets(g, card, chars, method.as_ref(), Some(t), ctx)
+            }));
         }
         let Some(si) = spell.and_then(|s| g.obj(s).stack.as_deref()) else {
             return Some(0);

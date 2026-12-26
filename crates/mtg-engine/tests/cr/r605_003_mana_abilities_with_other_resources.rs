@@ -42,7 +42,7 @@ fn tapped(t: &TestGame, id: ObjectId) -> bool {
 
 /// The candidates of each "Choose cards to ..." cost decision asked so far.
 fn cost_choices(t: &TestGame, word: &str) -> Vec<Vec<Entity>> {
-    t.asked()
+    t.offered()
         .into_iter()
         .filter_map(|(_, d)| match d {
             Decision::ChooseEntities {

@@ -21,6 +21,7 @@
 //! others ([`order_parts`]).
 
 use crate::ability::*;
+use crate::casting::cost_part_pays_last;
 use crate::cost_needs::{cost_needs, need_of};
 use crate::entry_actions::recording;
 use crate::eval::Ctx;
@@ -29,7 +30,7 @@ use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::kwa::evidence_forage::{enough_evidence, foods};
 use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, SpendContext};
-use crate::mana_abilities::{needs_met, plan_payment_by};
+use crate::mana_abilities::{cards_with_mana_abilities, needs_met, payable_by, plan_payment_by};
 use crate::object::{Characteristics, FaceState, GameObject, Zone};
 use crate::replacement::{EtbInfo, MoveEv, ReplEvent};
 use crate::rule_statics::payment::CostOf;
@@ -51,13 +52,45 @@ fn feeds_graveyard(part: &CostPart) -> bool {
     )
 }
 
-/// Orders the parts about to be paid, where the order matters, so that those that take cards
-/// from the graveyard come after the others, which may put cards there or need a Food:
-/// exiling a number of cards first, then collecting evidence, then foraging, which can do
-/// with any cards left. Also those that remove counters of one kind before those that remove
-/// counters of any kind.
-pub fn order_parts(parts: &mut [&CostPart]) {
-    let rank = |c: &CostPart| match c {
+/// An instruction of a cost: a part, or the parts that [`CostPart::And`] joins.
+pub(crate) type Instruction<'a> = Vec<&'a CostPart>;
+
+/// The instructions that the parts of a cost are, in the order they're written in.
+pub(crate) fn instructions(parts: &[CostPart]) -> Vec<Instruction<'_>> {
+    let mut out: Vec<Instruction<'_>> = Vec::new();
+    let mut joined = false;
+    for part in parts {
+        if matches!(part, CostPart::And) {
+            joined = true;
+            continue;
+        }
+        match out.last_mut().filter(|_| joined) {
+            Some(i) => i.push(part),
+            None => out.push(vec![part]),
+        }
+        joined = false;
+    }
+    out
+}
+
+/// Whether the instruction is paid after the others that don't (CR 601.2h): it involves random
+/// elements or moves cards from a library to a public zone.
+pub(crate) fn pays_last(i: &Instruction<'_>) -> bool {
+    i.iter().any(|c| cost_part_pays_last(c))
+}
+
+/// Orders the instructions about to be paid. Those that involve random elements or move cards
+/// from a library to a public zone are last (CR 601.2h). Of the others, where the order
+/// matters, those that take cards from the graveyard come after those that may put cards there
+/// or need a Food: exiling a number of cards first, then collecting evidence, then foraging,
+/// which can do with any cards left. Also those that tap permanents before those that may
+/// sacrifice them, and those that remove counters of one kind before those that remove counters
+/// of any kind.
+pub(crate) fn order_parts(instructions: &mut [Instruction<'_>]) {
+    instructions.sort_by_key(pays_last);
+    let early = instructions.partition_point(|i| !pays_last(i));
+    let early = &mut instructions[..early];
+    let rank_of = |c: &CostPart| match c {
         CostPart::Exile {
             zone: ZoneKind::Graveyard,
             ..
@@ -66,26 +99,36 @@ pub fn order_parts(parts: &mut [&CostPart]) {
         CostPart::Forage => 3,
         _ => 0,
     };
-    let has = |r: u8| parts.iter().any(|c| rank(c) == r);
-    let fed = has(1) && parts.iter().any(|c| feeds_graveyard(c));
-    if fed || has(3) || parts.iter().filter(|c| rank(c) > 0).count() > 1 {
-        parts.sort_by_key(|c| rank(c));
+    let rank = |i: &Instruction<'_>| i.iter().map(|c| rank_of(c)).max().unwrap_or(0);
+    let has = |r: u8| early.iter().any(|i| rank(i) == r);
+    let fed = has(1) && early.iter().flatten().any(|c| feeds_graveyard(c));
+    if fed || has(3) || early.iter().filter(|i| rank(i) > 0).count() > 1 {
+        early.sort_by_key(rank);
+    }
+    // What's tapped can still be sacrificed, exiled or returned for another part, but not the
+    // other way around (CR 118.3): "tap two untapped creatures you control" and "sacrifice a
+    // creature" can be paid with two creatures.
+    // (After {T}, whose permanent may otherwise be among those tapped.)
+    let taps = |i: &Instruction<'_>| i.iter().all(|c| matches!(c, CostPart::TapUntapped { .. }));
+    if early.iter().any(taps) {
+        let itself = |i: &Instruction<'_>| i.iter().all(|c| matches!(c, CostPart::Tap));
+        early.sort_by_key(|i| if itself(i) { 0 } else { 2 - u8::from(taps(i)) });
     }
     // Counters of one kind before counters of any kind: removing "a counter" first could
     // take one that only the other part can use.
-    let of_any_kind = |c: &CostPart| match c {
-        CostPart::RemoveCountersFromAmong { kind, .. }
-        | CostPart::RemoveCountersFromOne { kind, .. } => Some(kind.is_none()),
-        CostPart::RemoveCounters { .. } => Some(false),
+    let of_any_kind = |i: &Instruction<'_>| match i[..] {
+        [CostPart::RemoveCountersFromAmong { kind, .. }
+        | CostPart::RemoveCountersFromOne { kind, .. }] => Some(kind.is_none()),
+        [CostPart::RemoveCounters { .. }] => Some(false),
         _ => None,
     };
-    let at: Vec<usize> = (0..parts.len())
-        .filter(|i| of_any_kind(parts[*i]).is_some())
+    let at: Vec<usize> = (0..early.len())
+        .filter(|i| of_any_kind(&early[*i]).is_some())
         .collect();
-    let mut removals: Vec<&CostPart> = at.iter().map(|i| parts[*i]).collect();
-    removals.sort_by_key(|c| of_any_kind(c));
+    let mut removals: Vec<Instruction<'_>> = at.iter().map(|i| early[*i].clone()).collect();
+    removals.sort_by_key(of_any_kind);
     for (i, c) in at.into_iter().zip(removals) {
-        parts[i] = c;
+        early[i] = c;
     }
 }
 
@@ -105,14 +148,16 @@ pub(crate) fn judged_together(part: &CostPart) -> bool {
     }
 }
 
-/// Whether `cost` takes cards from the graveyard and may leave no mana to pay (a Phyrexian
-/// symbol may be paid with life, CR 107.4f). Without mana to pay there's no chance to activate
-/// mana abilities (CR 601.2g), so none of those cards can be a permanent's sacrificed for its
-/// own mana, and a dearer way to cast the spell can be easier to pay for.
+/// Whether `cost` takes cards from the graveyard or life, and may leave no mana to pay (a
+/// Phyrexian symbol may be paid with life, CR 107.4f). Without mana to pay there's no chance to
+/// activate mana abilities (CR 601.2g), so none of those cards can be a permanent's sacrificed
+/// for its own mana, nor can a mana ability gain that life ("{T}: Add {C}. You gain 1 life."),
+/// and a dearer way to cast the spell or activate the ability can be easier to pay for.
 pub(crate) fn may_leave_no_mana(cost: &Cost) -> bool {
-    let mut mana = cost.mana.iter().flat_map(|m| m.symbols.iter());
-    cost.parts.iter().any(judged_together)
-        && mana.all(|s| s.is_phyrexian() || matches!(s, ManaSymbol::Generic(0)))
+    let mana = || cost.mana.iter().flat_map(|m| m.symbols.iter());
+    let takes = |c: &CostPart| judged_together(c) || matches!(c, CostPart::PayLife(_));
+    (cost.parts.iter().any(takes) || mana().any(|s| s.is_phyrexian()))
+        && mana().all(|s| s.is_phyrexian() || matches!(s, ManaSymbol::Generic(0)))
 }
 
 /// The cards a part takes from the graveyard if it exiles a number of them ("exile [cards]
@@ -229,10 +274,9 @@ impl Takes {
             };
             let (count, foods) = match part {
                 CostPart::Exile { count, .. } => (g.eval_value(count, ctx).max(0), Vec::new()),
-                _ => (3, foods(g, p)),
+                _ => (3, foods(g, p, ctx)),
             };
-            let permanents =
-                chars.map_or(Vec::new(), |c| mana_permanents_for(g, p, part, src, c, ctx));
+            let permanents = chars.map_or(Vec::new(), |c| mana_permanents_for(g, p, part, c, ctx));
             out.exiles.push(Exiled {
                 count: count as usize,
                 there: cards(filter),
@@ -244,7 +288,10 @@ impl Takes {
         if !out.evidence.0.is_empty() {
             let of_value = |c: ObjectId| (g.mana_value_of(c), c);
             out.evidence.1 = cards(&Filter::Card).into_iter().map(of_value).collect();
-            out.evidence.1.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
+            // (Of two alike, not one that could make mana, Jack-o'-Lantern.)
+            let makes_mana = |c: &ObjectId| cards_with_mana_abilities(g, p).any(|o| o.id == *c);
+            let order = |(n, c): &(u32, ObjectId)| (std::cmp::Reverse(*n), makes_mana(c));
+            out.evidence.1.sort_by_cached_key(order);
         }
         let own_card = out
             .exiles
@@ -389,6 +436,42 @@ impl Takes {
             }
         }
         needs_met(&needs).then_some(out)
+    }
+
+    /// Sets of cards that can be exiled as evidence in the way `w`
+    /// ([`Takes::exiled_as_evidence`]): the fewest, and some with little mana value, which leave
+    /// more for the mana abilities that take evidence too (Cryptex). None if there aren't enough.
+    fn sets_of_evidence(&self, w: &Way) -> Vec<Vec<ObjectId>> {
+        let mut out: Vec<Vec<ObjectId>> = self.exiled_as_evidence(w).into_iter().collect();
+        let mut from_least = self.clone();
+        from_least.evidence.1.reverse();
+        if let Some(mut set) = from_least.exiled_as_evidence(w).filter(|_| !out.is_empty()) {
+            // (But none that needn't be there, the greatest first.)
+            let (parts, cards) = &self.evidence;
+            for (_, c) in cards {
+                let without = cards.iter().filter(|(_, o)| o != c && set.contains(o));
+                let values: Vec<u32> = without.map(|(n, _)| *n).collect();
+                if enough_evidence(&values, parts) {
+                    set.retain(|o| o != c);
+                }
+            }
+            out.push(set);
+        }
+        out.iter_mut().for_each(|set| set.sort());
+        out.dedup();
+        out
+    }
+
+    /// Whether there are different objects for all that the parts take but one of the cards that
+    /// the `i`th of [`Takes::exiles`] does.
+    fn met_but_for_one(&self, i: usize) -> bool {
+        let mut takes = self.clone();
+        let Some(fewer) = takes.exiles[i].count.checked_sub(1) else {
+            return false;
+        };
+        takes.exiles[i].count = fewer;
+        let takes = takes.with_alike_exiles_joined();
+        takes.ways().iter().any(|w| takes.met(w))
     }
 
     /// Whether the parts can all be paid with what's there now.
@@ -577,8 +660,9 @@ pub(crate) fn matches_as_card(g: &Game, o: &GameObject, f: &Filter, ctx: &Ctx) -
 /// owns (a token isn't a card and ceases to exist, CR 111.7; a card goes to its owner's
 /// graveyard, CR 400.3) that nothing would put somewhere else instead ([`put_elsewhere`]).
 /// Left out, so that a payment that needs them isn't offered (register
-/// `default-cost-helpers`): an ability that costs mana itself (Chromatic Star), and a
-/// permanent sacrificed to another one's ability (Phyrexian Altar).
+/// `default-cost-helpers`): an ability that costs mana itself (Chromatic Star), and, for
+/// delve, a permanent chosen for an ability that sacrifices any of a kind (Phyrexian Altar;
+/// [`fed_by_choice`] for the other parts).
 pub(crate) fn sacrificed_for_own_mana(g: &Game, p: PlayerId) -> Vec<ObjectId> {
     let sacrifices_itself = |a: &Ability| {
         matches!(&a.kind, AbilityKind::Activated(act) if act.is_mana_ability
@@ -593,7 +677,7 @@ pub(crate) fn sacrificed_for_own_mana(g: &Game, p: PlayerId) -> Vec<ObjectId> {
                 && o.chars.abilities.iter().any(sacrifices_itself)
         })
         .map(|o| o.id)
-        .filter(|o| !put_elsewhere(g, p, *o, MoveCause::Sacrifice))
+        .filter(|o| !g.cant_be_sacrificed(*o) && !put_elsewhere(g, p, *o, MoveCause::Sacrifice))
         .collect()
 }
 
@@ -608,33 +692,36 @@ pub(crate) const PAY_TOO: [KeywordKind; 5] = [
     KeywordKind::Offering,
 ];
 
-/// The permanents of [`sacrificed_for_own_mana`] that the graveyard-exile part `part` of a
-/// cost could take once their mana ability has sacrificed them. None for the cost of a spell
-/// that something other than mana may help pay for (delve included, which has its own plan:
-/// `kw/delve.rs`), nor for a spell cast "if able" as something resolves, whose caster is
-/// asked about mana abilities later, nor for a cost paid as a permanent enters ([`fed`]).
-pub(crate) fn mana_permanents_for(
-    g: &Game,
-    p: PlayerId,
-    part: &CostPart,
-    src: Option<ObjectId>,
-    chars: &Characteristics,
-    ctx: &Ctx,
-) -> Vec<ObjectId> {
-    let Some(filter) = exiled_filter(part) else {
-        return Vec::new();
-    };
-    if crate::x_cost_filters::part_has_x_filter(part)
+/// Whether a payment may be planned that puts cards into the graveyard with mana abilities for
+/// the graveyard-exile part `part` of a cost ([`mana_permanents_for`]).
+fn may_feed(g: &Game, p: PlayerId, part: &CostPart, chars: &Characteristics, ctx: &Ctx) -> bool {
+    !(crate::x_cost_filters::part_has_x_filter(part)
         || recording(g)
         || g.special.casting_if_able == Some(p)
         || ctx.cost_of == Some(CostOf::Spell)
             && PAY_TOO
                 .iter()
                 .chain(&[KeywordKind::Delve])
-                .any(|k| chars.has_keyword(*k))
-    {
+                .any(|k| chars.has_keyword(*k)))
+}
+
+/// The permanents of [`sacrificed_for_own_mana`] that the graveyard-exile part `part` of a
+/// cost could take once their mana ability has sacrificed them, the one whose ability is being
+/// activated included (CR 113.7a; the payment keeps it if the cost uses it otherwise). None for
+/// the cost of a spell that something other than mana may help pay for (delve included, which has
+/// its own plan: `kw/delve.rs`), nor for a spell cast "if able" as something resolves, whose
+/// caster is asked about mana abilities later, nor for a cost paid as a permanent enters
+/// ([`fed`]).
+pub(crate) fn mana_permanents_for(
+    g: &Game,
+    p: PlayerId,
+    part: &CostPart,
+    chars: &Characteristics,
+    ctx: &Ctx,
+) -> Vec<ObjectId> {
+    let Some(filter) = exiled_filter(part).filter(|_| may_feed(g, p, part, chars, ctx)) else {
         return Vec::new();
-    }
+    };
     let mut out = sacrificed_for_own_mana(g, p);
     if out.is_empty() {
         return out;
@@ -642,7 +729,7 @@ pub(crate) fn mana_permanents_for(
     let f = anywhere(filter);
     out.retain(|o| {
         let ob = g.obj(*o);
-        Some(*o) != src && ob.merged_with.is_empty() && matches_as_card(g, ob, &f, ctx)
+        ob.merged_with.is_empty() && matches_as_card(g, ob, &f, ctx)
     });
     out
 }
@@ -704,16 +791,101 @@ pub(crate) fn spend_with_fed_cards(
     reserve: Option<ObjectId>,
     ctx: &Ctx,
 ) -> Option<SpendContext> {
+    spend_with_own_cards(g, p, need, parts, src, chars, spend, reserve, ctx)
+        .or_else(|| fed_by_choice(g, p, need, parts, src, chars, spend, reserve, ctx))
+}
+
+/// The most ways to choose a permanent for a mana ability that sacrifices one that are tried
+/// ([`fed_by_choice`]).
+const MAX_FED_WAYS: usize = 60;
+
+/// [`spend_with_fed_cards`] with a permanent chosen for a mana ability that sacrifices any of a
+/// kind first, its card exiled for the cost: with an empty graveyard, Molten-Tail Masticore
+/// sacrificed to Phyrexian Altar for its own "{4}, Exile a creature card from your graveyard".
+/// (Or the permanent with that ability: Skirk Prospector's "Sacrifice a Goblin: Add {R}.", or
+/// Gemstone Mine's, which sacrifices it with the last counter.) It's tapped for mana of its own
+/// before that if the rest of the cost needs it. Tried only when there's no other payment, with
+/// one such permanent, where its card is the last one the cost lacks: each try plays out the
+/// sacrifice on a copy of the game. (An ability exists independently of its source once it's
+/// been activated, CR 113.7a.)
+#[allow(clippy::too_many_arguments)]
+fn fed_by_choice(
+    g: &Game,
+    p: PlayerId,
+    need: &ManaCost,
+    parts: &[&CostPart],
+    src: Option<ObjectId>,
+    chars: &Characteristics,
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+    ctx: &Ctx,
+) -> Option<SpendContext> {
+    let takes = Takes::of(g, p, parts, src, Some(chars), ctx);
+    let exiling = parts.iter().filter(|c| judged_together(c));
+    let exiling = exiling.filter_map(|c| Some((c, exiled_filter(c)?)));
+    let mut objects: Vec<ObjectId> = Vec::new();
+    for (i, (part, filter)) in exiling.enumerate() {
+        if !may_feed(g, p, part, chars, ctx) || !takes.met_but_for_one(i) {
+            continue;
+        }
+        let f = anywhere(filter);
+        let cards = g.permanents().filter(|o| {
+            o.controller == p
+                && o.owner == p
+                && !o.is_token()
+                && o.merged_with.is_empty()
+                && matches_as_card(g, o, &f, ctx)
+        });
+        objects.extend(cards.map(|o| o.id));
+    }
+    if objects.is_empty() {
+        return None;
+    }
+    let ways = crate::mana_abilities::ways_to_feed(g, p, spend, reserve, &objects);
+    // Whether the mana could be paid at all, before trying them.
+    if ways.is_empty() || !payable_by(g, p, need, spend, reserve) {
+        return None;
+    }
+    ways.into_iter().take(MAX_FED_WAYS).find_map(|first| {
+        if put_elsewhere(g, p, first.object, MoveCause::Sacrifice) {
+            return None;
+        }
+        let mut now = crate::mana_abilities::looking_ahead(g);
+        crate::costs_export::untracked(|| {
+            crate::mana_abilities::feed_first(&mut now, p, &first, reserve)
+        })?;
+        // What the cost taps or reveals must still be there.
+        if !needs_met(&Takes::of(&now, p, parts, src, None, ctx).kept) {
+            return None;
+        }
+        let mut spend = spend.clone();
+        spend.fed.first = Some(first);
+        spend_with_own_cards(&now, p, need, parts, src, chars, &spend, reserve, ctx)
+    })
+}
+
+/// [`spend_with_fed_cards`] with permanents sacrificed only for their own mana.
+#[allow(clippy::too_many_arguments)]
+fn spend_with_own_cards(
+    g: &Game,
+    p: PlayerId,
+    need: &ManaCost,
+    parts: &[&CostPart],
+    src: Option<ObjectId>,
+    chars: &Characteristics,
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+    ctx: &Ctx,
+) -> Option<SpendContext> {
     let takes = Takes::of(g, p, parts, src, Some(chars), ctx).with_alike_exiles_joined();
     // The context for the way `w` and how many permanents its payment sacrifices for their
     // own mana, `most` at most.
-    let plan = |w: &Way, most: Option<usize>| {
+    let plan_exiling = |w: &Way, most: Option<usize>, evidence: &[ObjectId]| {
         let mut s = spend.clone();
         let needs = w.needs.iter().chain(&takes.others).chain(&takes.kept);
         s.cost_needs.extend(needs.cloned());
-        let evidence = takes.exiled_as_evidence(w).unwrap_or_default();
         if !evidence.is_empty() {
-            s.cost_needs.push(removed(&evidence, evidence.len()));
+            s.cost_needs.push(removed(evidence, evidence.len()));
         }
         let fed = takes.exiles.iter().zip(&w.permanents);
         s.fed = FedToDelve {
@@ -722,13 +894,17 @@ pub(crate) fn spend_with_fed_cards(
                 .map(|(e, k)| (e.permanents.clone(), *k))
                 .collect(),
             most,
-            ..Default::default()
+            ..spend.fed.clone()
         };
         let plan = plan_payment_by(g, p, need, &s, reserve)?;
         let sacrificed = plan.iter().filter(|(x, _)| x.sacrifices()).count();
         // (A plan with a mana ability that costs mana may not keep to `most`.)
         most.is_none_or(|m| sacrificed <= m)
             .then_some((sacrificed, s))
+    };
+    let plan = |w: &Way, most: Option<usize>| {
+        let evidence = takes.sets_of_evidence(w);
+        evidence.iter().find_map(|set| plan_exiling(w, most, set))
     };
     let ways = takes.ways().into_iter().filter(|w| takes.met(w));
     let (usual, feeding): (Vec<Way>, Vec<Way>) = ways.partition(|w| w.fed_by_mana() == 0);
@@ -737,7 +913,9 @@ pub(crate) fn spend_with_fed_cards(
         return Some(s);
     }
     // Whether the mana could be paid at all, before trying the other ways.
-    plan_payment_by(g, p, need, spend, reserve)?;
+    if !payable_by(g, p, need, spend, reserve) {
+        return None;
+    }
     if let Some((_, s)) = usual.find_map(|w| plan(w, None)) {
         return Some(s);
     }
@@ -774,15 +952,12 @@ pub(crate) fn choose(
     later: &[&CostPart],
     ctx: &Ctx,
 ) -> Vec<ObjectId> {
-    let any = |g: &mut Game, cands: Vec<ObjectId>| {
-        choose_together(g, p, src, prompt, filter, cands, n, n, ctx)
-    };
-    if later.is_empty() || !together_of(filter).is_empty() {
-        return any(g, cands);
+    if later.is_empty() {
+        return choose_together(g, p, src, prompt, filter, cands, n, n, ctx);
     }
     let rest = Takes::of(g, p, later, src, None, ctx);
     if !later.iter().any(|c| judged_together(c)) && !rest.could_take(&cands) {
-        return any(g, cands);
+        return choose_together(g, p, src, prompt, filter, cands, n, n, ctx);
     }
     let exiling = later.iter().filter(|c| judged_together(c));
     let now = Feeder {
@@ -795,6 +970,29 @@ pub(crate) fn choose(
             .collect(),
     };
     let payable = |v: &[ObjectId]| rest.once_chosen(&now, v).payable();
+    choose_leaving(g, p, src, prompt, filter, cands, n, ctx, &payable)
+}
+
+/// `p`'s choice of the `n` objects a part of a cost takes among `cands`, which match `filter`:
+/// what leaves the cost's other parts `payable`, as [`choose`] says.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn choose_leaving(
+    g: &mut Game,
+    p: PlayerId,
+    src: Option<ObjectId>,
+    prompt: &str,
+    filter: &Filter,
+    cands: Vec<ObjectId>,
+    n: u32,
+    ctx: &Ctx,
+    payable: &dyn Fn(&[ObjectId]) -> bool,
+) -> Vec<ObjectId> {
+    let any = |g: &mut Game, cands: Vec<ObjectId>| {
+        choose_together(g, p, src, prompt, filter, cands, n, n, ctx)
+    };
+    if !together_of(filter).is_empty() {
+        return any(g, cands);
+    }
     let fitting: Vec<ObjectId> = cands.iter().copied().filter(|c| payable(&[*c])).collect();
     if fitting.len() < n as usize {
         return any(g, cands);

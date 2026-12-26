@@ -1042,8 +1042,8 @@ referenced records; replacement.rs batch 4; small-fixes-8's "Left"; Tempt with B
 Boon) are gaps-inventory's own sweep and aren't repeated here. Not gaps: triggers.rs L1 and L3,
 which gaps-inventory's brief lists with L4, are judgment calls (docs/MUTATION.md calls them so),
 registered by register-sweep-2 as provisional readings of the engine as it is,
-`phase-out-look-back-includes-attachments` and `entering-event-includes-its-controller-for-range`;
-they wait for the user, not for a fix (their tests pin today's behavior).
+`phase-out-look-back-includes-attachments` and `entering-event-includes-its-controller-for-range`.
+Both are decided since (Dec 23): the first kept by the coordinator, the second switched by the user.
 
 - **North Star and Phyrexian mana symbols** (verified card; found by decision-audit-1, Nov 20, its
   "For the user" point 6). North Star: "For one spell this turn, you may spend mana as though it were
@@ -1180,7 +1180,9 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   that depend on who puts the counters (Vorinclex). Register `entering-counter-modifiers-after-enters-with` and
   `entering-counters-one-event` updated. Test: `tests/cr/r614_005_tribute_counters_one_entry.rs`.
   (Since research-settled-1, Dec 23, the deviation itself is fixed, `src/entering_counters.rs`: such effects are
-  ordered among the "enters with" effects, each applied once to the whole entry.)
+  ordered among the "enters with" effects, each applied once to the whole entry. Since user-decisions-dec23-d the
+  counters are one event whoever puts them, `src/counters_together.rs`, and the permanent's controller chooses the part
+  that gets the one more.)
 - **GI04. Thorn Elemental's "as though it weren't blocked" isn't offered once the attacked planeswalker has left.**
   Oracle: "You may have this creature assign its combat damage as though it weren't blocked." `combat.rs` asks only
   while the creature still attacks something (`target.is_some()`), so a blocked Thorn Elemental whose planeswalker
@@ -1495,7 +1497,8 @@ position (marked on the entries above).
 Done by gaps-fixes-2 (Dec 3): points 2, 3 and 5 above (Indominus Rex `2574319`, K'rrik `7665c81`, several kinds of
 tokens `705ab06`); of the gaps other items found: Wonderscape Sage's order (`07dd893`), several Squirrel-Whackers'
 exchange order (`f6594c8`, CR 616.1), Liesa's tax as that many payments of 2 life (`655f19e`: Ashiok, Wicked
-Manipulator and Font of Agonies see each payment; register `commander-tax-in-life-separate-payments`, provisional;
+Manipulator and Font of Agonies see each payment; register `commander-tax-in-life-separate-payments`, provisional
+then; since Dec 24 it's one payment of the total, by the user's decision, `commander-tax-in-life-one-payment`;
 the review, `fde33e9`, made the payability check pay them in turn: each payment had been checked against the whole
 life total, so at 3 life with two payments due she was offered and the cast then failed),
 the loop fingerprint's effects by object and its command zone,
@@ -1891,9 +1894,9 @@ card sets it up).
 register-sweep-2 (landed the same day) settled the first six: L1 and L3 registered (provisional), the next two and
 Q2 cited by decided entries, permissions.rs' two counted as latent gaps (no card). register-sweep-3 (Dec 3) registered
 the last two: `shuffle-instead-shuffled-by-the-owner` and `entering-counter-addition-goes-to-the-controllers-part`
-(both provisional then; the first decided by the user on Dec 23: the replacement effect's "you" shuffles; with P1's Vorinclex
-doubling the tribute part, the part does change the total: 4 counters where
-the controller choosing the part could have 5).
+(both provisional then, both decided by the user on Dec 23: the replacement effect's "you" shuffles, and the creature's
+controller chooses the part, which can change the total: with P1's Vorinclex doubling the tribute part, 5 counters where
+the first part would get 4).
 
 - triggers.rs L1: an attachment phasing out with its permanent sees it phase out (The War Doctor's ruling covers
   permanents phasing out together, not attachments; no pool Aura or Equipment has a phase-out trigger). Registered:
@@ -1902,7 +1905,8 @@ the controller choosing the part could have 5).
   though CR 801.2d puts it in range through its protector. Registered: `entering-event-includes-its-controller-for-range`.
   **Switched by the user, Dec 23** (user-decisions-dec23-a): only the entering permanent must be in range.
 - zones-lki audit: a phased-out source's characteristics aren't frozen as it phased out (recorded limitation of
-  `phased-out-source-still-acts`, decided; on the "Revisit later" list).
+  `phased-out-source-still-acts`, decided; on the "Revisit later" list). **Switched by the user, Dec 23**
+  (user-decisions-dec23-c): the source's last known information, as it phased out.
 - triggers audit: Jailbreak's reflexive "When that permanent enters" isn't caused by the ability
   (`ability-triggered-cause-is-the-event`, decided, recorded limitation).
 - permissions.rs: a static permission's use identified only by its source (way 0); `choose_cast_permission`'s
@@ -1917,12 +1921,13 @@ the controller choosing the part could have 5).
   (`LibraryPosition::Shuffled` moves other than a resolving spell's), where
   `shuffle-into-owners-library-by-the-instructions-player` would have the effect's controller shuffle; no rule or
   ruling says who performs a replacement effect's modified event (614.6), and none of these cards' rulings names a
-  shuffler.
+  shuffler. **Switched by the user, Dec 23** (user-decisions-dec23-b): the effect's controller, its "you", shuffles.
 - gaps-inventory: where "that many plus one" (Hardened Scales) goes when several players put counters of one kind on
   an entering permanent (tribute) and an effect that depends on who puts them also applies (an opponent's Vorinclex,
   Monstrous Raider halving one part): the first part, its controller's (register
   `entering-counter-addition-goes-to-the-controllers-part`, provisional); with effects that add or double, every
   choice gives the same total. No rule or ruling covers it.
+  **Switched by the user, Dec 23** (user-decisions-dec23-d): the permanent's controller chooses the part.
 
 ### Handed over by register-sweep-3 (Dec 3)
 
@@ -1943,9 +1948,11 @@ latent ones) is in "Left for gaps-fixes-3" above, with Grand Melee's departed pl
 spend-as-any-type permission on gaps-fixes-3's brief. New here:
 
 - **A reading, registered by the item's review** (noticed while pinning `shuffle-instead-shuffled-by-the-owner`, not
-  in a swept passage; now `modified-event-caused-only-by-a-resolving-spell-or-ability`, decided by the user on Dec 23, with
+  in a swept passage; now `modified-event-caused-only-by-a-resolving-spell-or-ability`, decided by the user on Dec 24 (a
+  cost paid for a spell or ability is caused by it too: Ashnod's Altar below now counts), with
   Lich's Mirror read the same way; Kalitas, Traitor of Ghet and Rest in Peace with Hero of Bretagard and Ranar are
-  `exiled-by-the-ability-whose-replacement-effect-exiles`, decided the same day the other way): "Whenever a spell or ability causes a
+  `exiled-by-the-ability-whose-replacement-effect-exiles`, decided the same day: Rest in Peace and Kalitas
+  exile nothing for Hero of Bretagard and Ranar): "Whenever a spell or ability causes a
   player to shuffle their library" (Psychogenic Probe; Widespread Panic's "causes its controller to") looks for the
   spell or ability resolving as the event happens (`kw/trigger_events.rs`, `CAUSED_BY_SPELL_OR_ABILITY`:
   `g.resolving`), as the engine reads a replacement effect's modified event as caused by what caused the event it
@@ -2444,33 +2451,56 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   mends what planning them apart did wrong: a filter's cost took the first sources there were, even those the rest needed
   (Izzet Signet with a Forest and a Swamp for {G}{U}{R}), and a filter was planned to make what it made before its cost
   took what it counts (Nykthos and a creature sacrificed for its {2}). Tests: `tests/cr/r605_filter_mana_abilities.rs`.
-- **One mana ability that costs mana per payment** (pre-existing; engine-fixes-dec23's review, which compared the
-  planner with a search of every way to pay). A payment that needs two (Izzet Signet and Golgari Signet for {U}{R}{B}{G}
-  with two lands) isn't found, so an agent has to activate one of them with priority first. That search found three
-  more kinds of payment the planner misses: one where a mana ability is made to make less (Tolarian Academy under
-  Damping Sphere, once an artifact is sacrificed so that it makes one {U}), one where an object tapped for one planned
-  cost is then sacrificed for another (Springleaf Drum's creature; the register's
-  `mana-abilities-planned-with-the-objects-their-costs-take`), and one where a creature whose own mana ability
-  sacrifices something is then sacrificed for the cost of the one that costs mana (Priest of Yawgmoth, for Selvala,
-  Heart of the Wilds with Phyrexian Altar). And one whose permanent is sacrificed for its own mana cost (rulesguru-2:
-  Blood Celebrant to Phyrexian Tower) isn't planned with mana already in the pool for that cost: with {G} there, Nomadic
-  Elf's {1}{G} and the Tower don't pay {W}{B}. Underestimates; no plan has mana that can't be made. Size: M.
+- **Payments with mana abilities that cost mana that the planner misses** (pre-existing; engine-fixes-dec23's review,
+  which compared the planner with a search of every way to pay; payments that need two such abilities, Izzet Signet
+  and Golgari Signet for {U}{R}{B}{G} with two lands, are found since engine-fixes-dec23-6): one where a mana ability
+  is made to make less (Tolarian Academy under Damping Sphere, once an artifact is sacrificed so that it makes one
+  {U}), and one where a permanent whose mana ability costs mana is then sacrificed for the cost of another's (Krark-Clan
+  Ironworks takes the first of two Celestial Prisms for the {2} of the second), and one whose {B}
+  K'rrik, Son of Yawgmoth lets its controller pay with life (Graven Cairns or Blood Celebrant with no other mana, for
+  {R}). (Since the review of engine-fixes-dec23-6, an object tapped for one planned cost is then sacrificed for
+  another, Springleaf Drum's creature, and several that cost mana are paid for with what takes objects, Phyrexian
+  Tower for two Signets. Since the review of property-tests-3's merge, Dec 26, a creature whose own mana ability
+  sacrifices something is then sacrificed for the cost of one that costs mana: Priest of Yawgmoth, for Selvala, Heart of
+  the Wilds with Phyrexian Altar.) And one whose permanent is sacrificed for its own mana cost (rulesguru-2: Blood Celebrant to
+  Phyrexian Tower) isn't planned with mana already in the pool for that cost: with {G} there, Nomadic Elf's {1}{G} and
+  the Tower don't pay {W}{B}. At most eight activations of those that cost mana are planned (`mana_abilities/filters.rs`,
+  `plan_with_several`); of one that neither taps nor sacrifices its permanent at most three until the review of
+  property-tests-3's merge (Dec 25). Underestimates; no plan has mana that can't be made. Size: M.
+- **A mana ability whose cost takes cards from the graveyard isn't planned with a card another mana ability puts there**
+  (older; found by the review of property-tests-3's merge, Dec 26, on random boards paid by hand): Blood Pet and Molt
+  Tender ("{T}, Exile a card from your graveyard: Add one mana of any color.") pay {B}{G} with an empty graveyard (601.2g:
+  the Pet is sacrificed, then its card exiled), but the spell isn't offered, and the greatest X can be too small. The same
+  with Titans' Nest, Rubble Rouser, Cryptex (Blood Vassal is evidence 3), Thornvault Forager (three Blood Pets) and
+  Jack-o'-Lantern sacrificed to Krark-Clan Ironworks. (The cost's own parts and delve do count such cards:
+  `cost_order::spend_with_fed_cards`, `kw/delve.rs`.) A way: as a last resort, activate one that puts a card there on a
+  copy of the game, as `feed_first` does, and plan the rest from that; `potential_mana_count` has to count it too, and a
+  payment that fails mustn't try many copies. An underestimate: a player can activate them with priority first. Size: M.
 - **A card cast from a graveyard is still counted there while castability is judged** (pre-existing; leftovers-dec23-1's
   third review, by random boards paid by hand): Crypt of Agadeem ("{2}, {T}: Add {B} for each black creature card in your
   graveyard.") counts the black creature card that Underworld Breach would let its player cast, so a spell one {B} too
-  expensive is offered, and the cast is reversed (`castability-is-optimistic`). Size: S.
+  expensive is offered, and the cast is reversed (`castability-is-optimistic`). Size: S. **Done (engine-fixes-dec24-2, Dec 25):**
+  `SpendContext::casting`, for every mana ability that counts or needs cards there.
 - **Two type-dependent triggered mana abilities on a source with more than 16 ways** (two Kinnan, Bonder Prodigy
   with Axebane Guardian and two other creatures with defender): planned for each type one unit could be, with what
   both add for the mana surely made (`each_type_of_one_unit`), so a payment needing their mana of two different
   types isn't found (an underestimate; no plan has mana that can't be made). Size: S.
-- **A permanent that gives others their mana ability, sacrificed for mana first** (pre-existing; the review of
-  engine-fixes-dec23's merge, by random boards paid by hand): with two Basal Slivers ("All Slivers have 'Sacrifice
-  this permanent: Add {B}{B}.'"), or a Basal Sliver that entered before a Metallic Sliver, a spell that needs both
-  Slivers' mana is offered, but the payment sacrifices the Basal Sliver whose ability the other still needs, and the
-  cast is reversed. The last one that gives the ability should go last.
+- **The card of a permanent whose own mana ability costs mana isn't planned for what exiles cards from the graveyard**
+  (older, register `default-cost-helpers`; on real cards by the review of property-tests-3's merge, Dec 26): Grim
+  Lavamancer ("{R}, {T}, Exile two cards from your graveyard: This creature deals 2 damage to any target.") with one card
+  in the graveyard, Chromatic Star ("{1}, {T}, Sacrifice this artifact: Add one mana of any color."), a Mountain and an
+  Island isn't offered, though the Star would be the second card (601.2g-h, 602.2b); nor is Lightning Bolt escaping with
+  Underworld Breach, two other cards, the Star and a Mountain. (With Lotus Petal both are.) With a Swamp as the only land
+  the default payment does sacrifice the Star for {R} and exile it, so there the list leaves out what the payment does. A
+  way: `cost_order::sacrificed_for_own_mana` lists these permanents too, `filters.rs::begun_and_rest` counts a filter's
+  card, `kw/delve.rs` doesn't refuse such plans, and `activate_plan` doesn't skip what pays for such a filter
+  (`cost_sources`) when there's mana enough without it. The random boards that leave these payments out on purpose have to
+  expect them then (`r601_002g_filters_and_fed_cards_on_small_boards`, `r601_002g_graveyard_exile_costs_on_small_boards`,
+  `r702_066a_delve_on_small_boards`). An underestimate: a player can activate the ability with priority first. Size: M.
 - **Gemstone Mine's card for delve** (pre-existing; the same review): "If there are no mining counters on this land,
   sacrifice it" puts it into the graveyard as its last mana is made, but the payment doesn't count that card, so a
-  spell only it makes castable isn't offered.
+  spell only it makes castable isn't offered. (Other parts of a cost that exile cards from the graveyard do count it
+  since the review of property-tests-3's merge, Dec 25.)
 - **Mana abilities the payment never activates** (pre-existing; engine-fixes-dec23's review, which compared the mana
   the planner expects of every kind of mana ability, at most two cards of each, with the mana it makes, under 38 sets of
   effects that change or add mana). An agent has to activate them with priority first, and a spell only they could pay
@@ -2479,35 +2509,23 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   Cho, Calciform Pools, Crucible of the Spirit Dragon, Blue Mana Battery, Haruspex, Kyren Toy, Hazel of the Rootbloom,
   Rasputin, the Oneiromancer), and those whose cost collects evidence, forages or untaps another permanent (Cryptex,
   Thornvault Forager, Benthic Explorers). Size: S each. ("Activate only as an instant" and "only as a sorcery" can't be
-  met during a payment, CR 602.5d-e: Lion's Eye Diamond, Diamond Lion, Rhystic Cave, Grinning Ignus.)
+  met during a payment, CR 602.5d-e: Lion's Eye Diamond, Diamond Lion, Rhystic Cave, Grinning Ignus.) **Done
+  (property-tests-3, Dec 25):** all of these are planned, as a last resort (register `automatic-mana-payment`). Thornvault
+  Forager too by engine-fixes-dec24-2, Dec 25.
 - **Snowfall's mana isn't planned** (pre-existing; found by the same review among the 71 supported cards with a triggered
   "whenever ... is tapped for mana" ability). "Its controller may add an additional {U}" is optional, and
   `triggered_mana_units` counts only what an ability adds for sure, so an automatic payment of a cumulative upkeep cost
   taps an Island for each {U} (and asks as each is tapped whether to add the other): with an Island and two {U} to pay, the
   player has to tap the Island first. An underestimate. Size: S.
+- **Triggered mana abilities out of range of the player who taps** (older; found by reading in the review of
+  property-tests-3's merge, Dec 26, not played out): with the limited range of influence option a triggered ability
+  doesn't trigger unless its event happens within the range of its source's controller (801.7), but
+  `mana_abilities.rs::mana_triggers` doesn't look at `multiplayer::range`, so a Mana Flare too far away would count for a
+  payment, which then can't be made. An overestimate. Size: S.
 - **An effect that changes only some of the types an ability chooses among** (pre-existing; the same comparison):
   Processing Plant's "{W}, {U}, {B}, or {C}" under Hall of Gemstone ("instead of any other color") is planned as the
   chosen color, without its {C}; likewise a Plains that adds one mana of any color (Chromatic Lantern) targeted by
   Quarum Trench Gnomes ("colorless mana instead of white mana") as {C} alone (`mana_change::apply_units`). Size: S.
-
-### Left by verified-gap-4 (Dec 23)
-
-- **Kusari-Gama, equipped creature not attacking: the first defending player** (S). CR 508.5a: "... If there are multiple
-  defending players that could be chosen, the controller of the spell or ability chooses one." When the equipped creature
-  isn't attacking but deals damage to a creature blocking for the second defending player of a multiplayer game, the ability
-  damages the first one's creatures, and nothing asks (checked by a probe of chunk 2's review; the attacking case was fixed by
-  `62138bd`, `tests/cr/r508_005_defending_player_of_attachments.rs`). `Game::defending_player_for` (`defending_player.rs`)
-  falls back to the first of `CombatState::defending_players`; ask the controller as the ability resolves. The other five cards
-  the review named (Arcum's Sleigh, Yare, False Orders, Blaze of Glory, Kjeldoran Guard) were fixed by verified-gap-5 at
-  the same time.
-- **"Destroyed this way" counts a melded permanent as two** (M). CR 713.8e: "If an effect needs to know the number of objects
-  that changed zones, a melded permanent among those objects counts as one object that moved. If the effect needs to know the
-  number of cards that changed zones, that melded permanent counts as two cards that moved." Fumigate ("You gain 1 life for
-  each creature destroyed this way.") gives 2 life for one melded creature; also Fracturing Gust, Multani's Decree, Hellion
-  Eruption, God-Eternal Bontu. 213 cards count what an earlier destruction or sacrifice of the same ability left behind
-  (`CountSel(Var 0)`), which is the two cards. Approach: count `Sel::Before(Var IT)` when the text doesn't say "card"; test with
-  Fumigate and a melded Brisela, Voice of Nightmares or the like.
-- **Slow to compile in a debug build** (S, speed only): Morphic Tide 3.7 s, Over the Top 1.0 s.
 
 ### Cleanup (dead code named by mutation reports)
 
@@ -2848,21 +2866,6 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
     event (Char at yourself with Urza's Armor; register `one-source-one-recipient-at-once-is-one-damage-event`,
     provisional); a permanent that leaves the game with its owner left the battlefield as it last existed there (Super
     Shredder, Nikara, The Ozolith, revolt; 603.6c, 800.4a).
-  - A discarded card that Library of Leng puts on top of the library has undefined characteristics (701.9c), but only
-    abilities that trigger on discarding heed that (`discard_rules::discarded_card_matches`): the spell or ability that
-    had it discarded still sees "a nonland card", "that card's mana value" (Fiery Encore, Lord Windgrace, Vohar,
-    Summon: Kujata, Evie Frye, Glacial Dragonhunt, by its text Blast of Genius; about 80 cards; Seasoned Pyromancer is
-    right). Conditions compiled as "not all of them aren't [quality]" need a form that is false for an undefined
-    quality (S-M).
-  - Cursed Mirror that copied Primal Clay or Primal Plasma and became "a 3/3 [artifact] creature" as it entered isn't a
-    creature once the copy effect ends: the choice's compiled options have the power, toughness and keywords but not
-    the card type, and whether that effect outlasts the copy effect is unregistered (S).
-  - "If you don't draw a card this way" (Trade Route Envoy), "If you didn't draw cards this way" (Mr. Foxglove)
-    and "If you draw one or more cards this way" (Transcendent Archaic) don't look at whether the draw was replaced
-    (register `put-a-card-this-way-asks-where-it-went`) (S).
-  - The same reading for Puppet Master (its commander goes to the command zone and it still offers {U}{U}{U})
-    and Courier of Comestibles (by its compiled form) (S). (Expand the Sphere, and the clauses that count such
-    cards, follow it since the review of research-settled-1, Dec 24.)
   - `dig_steps.rs` `take` counts a card Grafdigger's Cage keeps where it is as started; `simultaneous.rs` sets
     `prev_happened` in two places without clearing `only_started`. No card needs either.
   - No card needs these yet: per-player counters replaced with none (`simultaneous.rs` `Plan::Counters`), several
@@ -2887,27 +2890,34 @@ Found by its review; all pre-existing.
   `kw/harmonize.rs`, applied after the halves are announced) and "its mana cost reduced by {2}" (Flash with Magmablood
   Archaic and {R}{R}: can't be paid; `mana_abilities.rs` `mana_cost_to_pay_less`). Both should try each half, as
   `hybrid_halves::reduced` does for the other reductions.
+  **Done (engine-fixes-dec24-2, Dec 25):** both, offering, and keywords' own costs; harmonize's and offering's are part of the total cost (601.2f).
 - **Improvise, delve and assist can't pay the generic half of a monocolored hybrid symbol** (S; 107.4e, 702.126a, 702.66a):
   Spectral Procession with Inspiring Statuary, two artifacts and two Plains, and Flame Javelin with Teval, Arbiter of
-  Virtue, two cards in the graveyard and two Mountains aren't offered. Convoke can.
+  Virtue, two cards in the graveyard and two Mountains aren't offered. Convoke only with a creature of the symbol's color.
+  **Done (engine-fixes-dec24-2 and xmage-tests-2, Dec 25):** `kw::settle_payment`, convoke too.
 - **The greatest X offered for Atalya, Samite Master** ("Spend only white mana on X.") counts all the mana available (S):
   an ability with another choice of X can fail and be reversed (register `default-numbers`).
+  **Done (engine-fixes-dec24-2, Dec 25):** and Drain Life's, Consume Spirit's and Soul Burn's.
 - **The costs reference activates mana abilities for a cost without mana** (S; clean-room: `crates/mtg-costs-ref/src/pay.rs`
   `Searcher::new`), against 601.2g ("If the total cost includes a mana payment, ..."): a permanent sacrificed for mana could
-  then be exiled for another part of a cost of {0}. The comparison clears the abilities (`costs_diff/mod.rs` `paid_in`); once
-  the reference is right, `paid_in` can go.
+  then be exiled for another part of a cost of {0}. The comparison cleared the abilities (`costs_diff/mod.rs` `paid_in`).
+  **Done (engine-fixes-dec24-2, Dec 25):** the reference (its reading 29); `paid_in` is gone.
 - **The costs reference is slow with a great X** (S, speed; clean-room: `exists` in `crates/mtg-costs-ref/src/pay.rs`): Divine
   Deflection with X = 3,000 and Blaze with X = 2,000, in the records of `r104_004b_loops_whose_damage_goes_up_and_down`, take
-  most of the 19 minutes of a comparison over the engine's tests.
+  most of the 19 minutes of a comparison over the engine's tests. **Done (engine-fixes-dec24-2, Dec 25):** it works on
+  counts of equal objects and equal mana, checked against the old search on random boards.
 - **More permanents than needed can be sacrificed for mana** (S; policy, no rule broken): the automatic payment, delve's
   included, takes the first plan that pays, except where the graveyard is fed for another part of the cost. **Mostly done (diff-triage-3,
   Dec 24):** nothing is sacrificed that the rest of the payment can do without (`cheapest` in `mana_abilities.rs`). Two permanents still are where a
   third would do alone: Night's Whisper ({1}{B}) with two Blood Pets and a Blood Vassal sacrifices the Pets.
+  **Done (engine-fixes-dec24-2, Dec 25).**
 - **A creature can't be both tapped and sacrificed for one cost** where the two are different parts of it or a mana ability's
   cost and a part (S; 118.3, 601.2h: tapped first, then sacrificed; `match_sacrifices` gives each object one use).
+  **Done (engine-fixes-dec24-2, Dec 25).**
 - **Foraging** (S): Food is offered to be sacrificed to forage under Yasharn, Implacable Earth ("Players can't pay life or
   sacrifice nonland permanents to cast spells or activate abilities."); and Thornvault Forager's mana ability that forages
   isn't planned in payments, nor does it leave alone what the cost being paid needs when it's activated for one.
+  **Done (engine-fixes-dec24-2, Dec 25).**
 - **614.13a isn't checked by every payment** (S; no printed case found): `sacrifices_jointly_payable`, `need_of` and mana
   abilities can count a permanent that leaves along with the one entering.
 - **Parts of a cost that unattach an Equipment** aren't among those judged together with the parts that take cards from the
@@ -2919,7 +2929,9 @@ Found by its review; all pre-existing.
 - **Slow or endless games** (M, speed): Horn of Gondor's Humans double every turn until the game hangs (`mtg-sim --seed 990000
   --only 357 --players 2 --random-decks --max-turns 100`); escaping Nethergoyf with 60 to 100 cards in the graveyard takes 3
   to 14 seconds to list the legal actions and up to 53 to cast, and exiles far more cards by default than needed
-  (`target_groups::find_group`).
+  (`target_groups::find_group`). **Done (engine-fixes-dec24-2, Dec 25):** the fewest cards with enough card types are found without trying
+  sets of cards (`with_card_types`), and mtg-sim ends a game with more than 1,000 permanents as a draw (`GameConfig::max_permanents`,
+  register `simulation-limits`).
 
 ## Left by engine-fixes-dec23-5 (Dec 23)
 
@@ -2928,6 +2940,8 @@ Found by its review; all pre-existing.
   one candidate, or when all of them must be chosen (the last Equipment, "sacrifice two lands" with two). Skipping it there
   isn't right for every caller: some read the order of the answer (The Mimeoplasm: the first of the two cards exiled is the
   one copied), and about 90 tests of what's offered look at such a question.
+  **Done (engine-fixes-dec24-2, Dec 25):** asked only with two or more possible answers; `Game::ask_objects_in_order` is for the callers for which
+  the order matters (The Mimeoplasm asks separately which card to copy).
 - **Many copies of a permanent whose type depends on how many objects of a type there are** (S, speed only: "as long as you
   control eight or more creatures, this is a creature" would still take time growing with the cube of their number;
   `layer_independence.rs` is about effects that plainly don't change what the others count). A text search for "as long as
@@ -2940,35 +2954,15 @@ Found by its review; all pre-existing.
 - **What isn't tried in full when a spell's cost depends on its targets** (register `unaffordable-choices-arent-offered`; everything
   legal is offered then, so a default answer can be one that can't be paid for): X too high with more choices of targets than
   `target_costs::TRIES` (S to M; Fireball, Crackle with Power, Rolling Thunder with Hinata and six or more creatures with
-  different taxes); the evidence Urgent Necropsy asks for by its targets (S); activated abilities that cost more by their target
-  (M; Royal Assassin with Kopala, Warden of Waves: `TargetCosts` is about spells only).
-- **A Flagbearer isn't asked for among targets chosen "for each player"** (S; `must_target.rs`, `chosen_freely`): such a slot's
-  targets are taken as they are.
-- **Two more cases of a Flagbearer that must be a target** (S each; `must_target.rs`). (1) One that another player chose as a target counts
-  (Cuombajj Witches: P1 chooses P2's Coalition Honor Guard, so P0's own target needn't be a Flagbearer), though "that player must choose at least one".
-  (2) One that's legal only with another first target is missed (Gauntlets of Chaos, "target artifact, creature, or land you control" and "target permanent an
-  opponent controls that shares one of those types with it": with a land chosen first, the opponent's Guard isn't legal, though it would be with a creature first).
-- **Life paid for mana and life paid for a target aren't added up** (S to M; `target_costs.rs`): Gut Shot ({R/P}) with no lands and 4 life may
-  offer, and by default choose, Terror of the Peaks (3 life), and the casting is reversed. Its other targets work, but mtg-api, which
-  tries the default, may drop the spell (Electrolyze with Mana Confluence and 3 life).
-- **A splice or a gift that the spell can't be cast without has `min` 0 and isn't paid by default** (S to M; `splice.rs`, `kw/gift.rs`; Into the
-  Flood Maw with only Bonesplitter to return; Kodama's Reach and Kodama's Might with Killian, Ink Duelist and two Forests). mtg-api tries them, so
-  the spell is among the options. A spell that can't be paid for itself but can with a splice (a cheaper total, for the targets the splice adds)
-  isn't listed at all: Rend Spirit or Kodama's Reach with Torrent of Stone, Hinata, Dawn-Crowned and too few lands (`can_begin_cast_checking` doesn't
-  look at splices). Splices are offered in the order of the hand, each judged with those chosen before it: Evermind, which only a later Torrent of
-  Stone's targets would pay for, isn't offered.
-- **An optional cost that an increase for the targets makes unpayable is still offered** (S; Into the Roil's kicker with four Islands and only an
-  opponent's Hinata to target; Probe, Pyromatics); a cost that's needed and isn't repeatable says so only in the engine's `min`: mtg-api shows
-  a plain yes/no question (Fight with Fire with no creature).
-- **A cost that a permanent gives a spell hides that another one is needed** (S; `cost_choices.rs`, `completable`): with Djinn Illuminatus, Wort or
-  Anhelo giving a March replicate, conspire or casualty, exiling cards isn't said to be necessary (`min` 0), the default casting fails and mtg-api
-  drops the spell; beside The Scarlet Witch `min` can be 1 though X = 3 needs nothing exiled. Those three costs change neither the total cost of the
-  original spell's other parts nor its targets, so they could be taken as declined there.
+  different taxes). **Done (engine-fixes-dec24-2, Dec 25):** the evidence Urgent Necropsy asks for by its targets, and activated
+  abilities that cost more or less by their targets (Royal Assassin with Kopala, Warden of Waves; `target_costs::Paying`). The list of
+  actions still has an ability none of whose targets it can be paid for with (register `castability-is-optimistic`).
+- (Done by user-decisions-dec23-d, Dec 24: a Flagbearer among targets chosen "for each player", and for "up to" targets.)
+- (Done by the review of user-decisions-dec23-d, Dec 24: a Flagbearer that another player chose as a target counted, Cuombajj Witches; one that's
+  legal only with another first target was missed, Gauntlets of Chaos; targets that must go together were offered though no Flagbearer
+  goes with them, V.A.T.S., Incriminate.)
 - **Aphetto Dredging is listed for a reduction its targets can't have** (S, harmless; `spell_costs::could_target`): with Killian, Ink Duelist
   ("target a creature") and two or three Swamps it's listed, then reversed; its targets are cards in a graveyard. mtg-api drops it.
-- **A reduction that depends on mana value doesn't count X while the card is still in hand** (S; `can_begin_cast_checking`): with The Scarlet
-  Witch ("mana value 4 or greater cost {X} less"), March of Otherworldly Light with three Plains and X = 3 isn't listed, nor Blaze or Repeal on similar
-  boards. While costs are announced, a cost that only some X > 0 leaves payable isn't offered either (Comet Storm's multikicker with the Witch).
 - **The automatic payment can tap one land too many for hybrid symbols** (S; Kin-Tree Severance with Bayou, Savannah, Scrubland and two Islands
   taps four where three would do). **Done (diff-triage-3, Dec 24):** as few {2/C} symbols as can be are paid with two
   mana, at no higher price (`cheapest` in `mana_abilities.rs`; register `automatic-mana-payment`).
@@ -2977,9 +2971,6 @@ Found by its review; all pre-existing.
 
 - Loops of prevention effects whose damage grows take hundreds of rounds to end (28 s in a debug build with four Comeuppances
   a side and a Tomik on each); the result is right.
-- "A spell from anywhere other than your hand" (Vega, the Watcher and similar) is compiled as `Filter::not(CastFrom(Hand))`,
-  so a spell cast from an opponent's hand (Sen Triplets) counts as cast from yours (by reading; `patterns/triggers.rs`,
-  `spells_cast_this_turn.rs`, `value_results.rs`, `k702_140_152.rs`; Alex Wilder's wording is fixed) (S).
 - The ten cards with "if you cast it any time a sorcery couldn't have been cast" (Armor of Thorns, Grave Servitude, Lightning
   Reflexes, Mystic Veil, Necromancy, Parapet, Relic Ward, Soar, Spider Climb, Ward of Lights) don't ask who cast the spell when
   another player took it; unclear under 307.5a.
@@ -3024,8 +3015,8 @@ Found by its review; all pre-existing.
   {W}{B}, {1} and {1}: 0 mana and 4 life, or {C} and 2 life). (That one is fixed by leftovers-dec23-1.) `settle-diff`: a permanent with both a regeneration shield and umbra armor,
   whose controller chose umbra armor (`replacement_choices_for_permanents_destroyed_together_...`): the reference knows only regeneration,
   and `kept_by_replacement` (`settle_diff/known.rs`) explains umbra armor only beside a destruction, not beside its `regenerated`.
-  `layers-diff`: a "trample over planeswalkers" counter (`super_adaptoid_gets_a_counter_of_each_trample_variant`): the reference has the
-  fifteen keywords of CR 122.1b without their variants, so such a board should be skipped. **Done (diff-triage-3, Dec 24):** the harness fixed for
+  `layers-diff`: a "trample over planeswalkers" counter (`super_adaptoid_gets_a_counter_of_each_trample_variant`): the reference had the
+  fifteen keywords of CR 122.1b without their variants. **Done (diff-triage-3 and user-decisions-dec23-d, Dec 24):** the harness fixed for
   the first three, and the layers reference has the variants now (CR 122.1b, 702.1c).
 
 ## Left by the review of research-settled-1, point 2 (Dec 23)
@@ -3035,9 +3026,11 @@ Found by its review; all pre-existing.
   many must be chosen as there are: Heart of Yavimaya with one Forest, Lotus Vale with two untapped lands, Mox Diamond's discard with one land card
   in hand, Diabolic Edict on a player with one creature. Register `questions-only-for-a-choice` (decided) has the engine ask nothing with at most
   one option, for every decision: either return the candidates without asking, or make choosing objects an exception in the entry.
+  **Done (engine-fixes-dec24-2, Dec 25):** returned without asking (`Game::ask_entities_together`). Nor is it asked how to divide something there's one
+  way to divide (`Game::ask_division`), or how much a player without mana pays for assist.
 - **The question for Mox Diamond's own effect says "return"** (S, wording only): "Discard a land card? If you do, return Mox Diamond to the
   battlefield." The renderer (`oracle/render/effects.rs`) words a move onto the battlefield as "return" unless it's from a hand or library, and this
-  one is from the stack: "put Mox Diamond onto the battlefield".
+  one is from the stack: "put Mox Diamond onto the battlefield". **Done (engine-fixes-dec24-2, Dec 25).**
 - **Desertion isn't compared with the replacement reference** (S; `crates/mtg-replace-compare/src/corpus.rs`). Its effect isn't translated, so the 23
   records of the engine's tests with it are skipped: that the card of a spell it counters is a new object rests on the rules and
   tests/cr/r614_006_countered_this_way.rs alone.
@@ -3047,7 +3040,8 @@ Found by its review; all pre-existing.
 - **Nobody orders Sword-Point Diplomacy's cards** (S). Ruling (2017-09-29): "each opponent in turn order chooses whether to pay life for one card
   before proceeding to the next card. You choose the order to perform this process for the cards". The opponents are asked card by card, in the order
   the cards were revealed: `per_object_order.rs` asks for the next object only when the process is performed for one object after another, and here
-  only the payments are (`simultaneous.rs`, `paid_as_decided`). It changes nothing but what the opponents know as they decide.
+  only the payments are (`simultaneous.rs`, `paid_as_decided`). It changes nothing but what the opponents know as they decide. **Done (engine-fixes-dec24-2, Dec 25):** asked with several
+  opponents (`simultaneous::choose_next_to_pay_for`), for Cleansing's lands too.
 - **Some instructions to several players are still performed one player after another** (S each): what is nested in another instruction (Step Between
   Worlds' shuffles), each player's search for a number of cards (Scholarship Sponsor, Enigma Ridges) and one player's of every library (Jace, Architect of
   Thought), mill, "discard your hand", the cards "reveal until" exiles, and Natural Balance's lands kept and sacrificed. No printed card was found
@@ -3060,30 +3054,30 @@ instruction (`simultaneous::combine_draws`, `tests/cr/r121_002a_one_draw_for_eac
 - **Mutalith Vortex Beast flips, draws and deals damage opponent by opponent** (S). "Flip a coin for each opponent you have. For each
   flip you win, draw a card. For each flip you lose, this creature deals 3 damage to that player." are three instructions in order
   (CR 608.2c): all the flips, then one draw of that many cards, then the damage. It compiles to a flip for each opponent with the
-  draw or the damage at once after it.
-- **Starving Revenant's "for each card you put on top of your library, you draw a card and you lose 3 life"** (S, depends on item 78 of the
-  user's list). It compiles to the two actions repeated in turn, where a like part done for each of several players has each action
-  done once for all of them (register `for-each-tokens-counters-life-one-event`). Make the two alike once the user has answered.
+  draw or the damage at once after it. **Done (engine-fixes-dec24-2, Dec 25):** it compiles to the three instructions.
+- **Starving Revenant's "for each card you put on top of your library, you draw a card and you lose 3 life"**: done by deep-review-dec24
+  (`for_each_events::each_action_once`), as the user's answer to item 78 has it: all the cards drawn, then all the life lost.
 
 Two errors in Grand Melee, both older than the item, that its review found by reading (neither was played):
 - **A turn marker removed while its holder waits to begin a turn takes its stack with it** (S). `trigger_stack` (`multiplayer/grand_melee.rs`)
   also offers the stack of such a marker. If a player then leaves and the marker is removed at once (807.4g), what is on that stack is
   lost, and a state trigger among it never triggers again: its key stays in `state_triggers_active`. No rule was found on what becomes of
-  such a stack.
+  such a stack. **Done (engine-fixes-dec24-2, Dec 25):** such a stack isn't offered (register `grand-melee-no-priority-for-a-waiting-markers-stack`).
 - **A player who leaves leaves their abilities behind on the other markers' stacks** (S). `remove_player_objects` (`multiplayer/mod.rs`)
-  takes what isn't represented by a card off the current marker's stack only, against 800.4a.
+  takes what isn't represented by a card off the current marker's stack only, against 800.4a. **Done (engine-fixes-dec24-2, Dec 25):** off every marker's stack.
 
-## Left by the review of data-refresh (Dec 24), older than the item
+## Left by xmage-tests-1 (Dec 24)
 
-- **Whether a "When you cast this spell" trigger is a spell** (S). Such a trigger's source is a spell on the stack, and a targeting
-  restriction asks whether the *source* is a spell, not whether the ability is one (`TargetRestriction::Sources` and `OpponentsSources` in
-  `stack.rs`, matched on `ability_source_of`). So "can't be the target of spells" (Spectral Shield, Dense Foliage) wrongly stops
-  Ulamog, the Infinite Gyre's trigger, against Spectral Shield's ruling (2009-10-01) "The enchanted creature can still be the target of abilities.",
-  and "can't be the target of abilities" (Shanna, Sisay's Legacy, Species 8472, Artifact Ward) wrongly allows it. Found by reading, not
-  played. The other qualities are the source's (CR 113.7), but `Filter::Spell` and `Filter::SpellOnStack`, also inside `Not`, `And` and `Or`, should be
-  asked of the targeting object itself. `stack_export.rs` has the same reading, so `stack-diff` can't see it: change both. Test:
-  `tests/cards/restriction_grammar_rules.rs` with `target_candidates`, Grizzly Bears with Spectral Shield and Shanna against Ulamog.
-- New cards that compile to the wrong thing: `docs/agents/items/cards7-review.md`.
+- **The number of tokens one effect creates isn't bounded** (S; found by reading `create_tokens`, not played): with thirty Doubling Seasons one token becomes 2^30, which exhausts the memory. Mana made at
+  once is bounded since this item's review (`mana-made-at-once-capped`); tokens want the same, with a provisional entry of its own, or a count kept instead of an object for each.
+- **What triggers when a player activates an ability can't see which mana ability it was** (S-M; 602.2, 605.3): `Event::AbilityActivated` has no ability for one, so "or activate an ability with {X} in its
+  activation cost" (Magus Lucea Kane), "if that ability's activation cost contains {X}" (Unbound Flourishing) and "if mana from a Treasure was spent to activate it" (Vazi, Keen Negotiator) never hold.
+  XMage's `ManaAbilityActivationTriggersTest` plays the three.
+- **What produced a mana is judged as it is when the mana is spent, not as it was when it made the mana** (M; 106.3; Myr Superion's rulings of 2011-06-01): a mana remembers its source by id only
+  (`Mana::source`, read in `mana.rs`, `mana_abilities.rs`, `payment_rules.rs` and `kw/cast_history.rs`), so "Spend only mana produced by creatures" and "if mana from a Treasure was spent" go by the source's
+  characteristics then, or its last known information. They differ when a face-down creature taps for mana (Cryptolith Rite) and is then turned face up as a land (Zoetic Cavern). The mana would have to
+  keep what its source was. XMage's `ManaPoolSourceIsolationTest#test_FaceDownCreatureTurnedFaceUp_StillPaysForMyrSuperion` plays it.
+- The failures of XMage's tests beyond the first 1,000 (`fail` in `docs/xmage-tests/index.tsv`), most not looked at yet: `docs/agents/items/outside-sources.md`, "xmage-tests-2".
 
 ## Left by the review of user-decisions-dec23-d, points 13, 14, 18 and 25 (Dec 24)
 
@@ -3092,6 +3086,7 @@ Two errors in Grand Melee, both older than the item, that its review found by re
   permanent itself to `conditional_followups`), so Noxious Ghoul doesn't see a Zombie enter. What an effect says a permanent it returns "is"
   applies as the permanent enters (CR 611.2e), as it does for Grave Betrayal and the rest: `Destination::with_mods` needs a condition that
   looks at the permanent as it enters.
+  **Done (engine-fixes-dec24-2, Dec 25):** `Destination::with_mods_if`, looked at as the permanent enters (`subtype_gain::lock_as_entered`).
 
 ## Left by the review of diff-triage-3 (Dec 24), none of them the item's
 
@@ -3099,15 +3094,18 @@ Two errors in Grand Melee, both older than the item, that its review found by re
   one"): Zealous Persecution ({W}{B}) with a Plains, Fetid Heath and Blood Pet sacrifices Blood Pet, though Fetid Heath makes {W}{B} for the Plains'
   {W}. `cheapest` (`mana_abilities.rs`), which compares payments as a whole now, sees only those without such an ability: where the best of them costs
   more than tapped permanents, plan one with a filter too and take it if it doesn't.
+  **Done (engine-fixes-dec24-2, Dec 25):** `filters::plan_with_cheaper_filter`.
 - **What a permanent does to its controller as it becomes tapped isn't a price of its mana** (S; `self_damage` and `ManaSource::cost_rank` in
   `mana_abilities.rs`): City of Brass ("Whenever this land becomes tapped, it deals 1 damage to you.") pays for Zealous Persecution beside Scrubland and
   Savannah as if it cost nothing. The planner counts only the damage the mana ability itself deals (Caves of Koilos).
-- **A question for the user, not a bug: a creature is sacrificed rather than 1 damage taken.** Disfigure with Caves of Koilos and Blood Pet sacrifices
+  **Done (engine-fixes-dec24-2, Dec 25):** `ManaSource::harm`.
+- **Answered by the user, Dec 24 (items/mana-payment-question.md): a creature is sacrificed rather than 1 damage taken.** Disfigure with Caves of Koilos and Blood Pet sacrifices
   Blood Pet, as `automatic-mana-payment` has it ("abilities that deal damage to the player, like a pain land's colored mana, after those that don't").
   Should the damage come before a sacrifice (Treasures apart)?
 - **Questions still put clumsily** (S; `prompts.rs`; the game itself is right): Change of Plans ("You may for each of Mistform Wall, you may have it
   phases out."), Stronghold Gambit ("... the least mana value among the creature cards among it among the creature cards among it ..."), Order of
   Succession and Winnowing ("each permanent among it ..."), Obzedat, Ghost Council ("under that player's control" for its owner's).
+  **Done (engine-fixes-dec24-2, Dec 25):** `oracle/render/question_terms.rs`.
 
 ## Left by the review of cards7-review, part 1 (Dec 24), older than the item; no card has these wordings
 
@@ -3120,3 +3118,308 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
 - **"That creature" after exiling a card** (S). "Whenever another creature you control enters, you may exile target creature card from a graveyard. If you do,
   that creature gets +1/+1 until end of turn.": the bonus goes to the exiled card. "That creature" is a permanent (CR 109.2), so it's the one that entered, as
   `if_this_way` (`oracle/patterns/conditions_this_way.rs`) now reads it after "if a card is exiled this way".
+
+## Left by the review of engine-fixes-dec24-1 (Dec 24), none of them the item's
+
+- **"If damage would be dealt to you/~, ... instead" is applied for each source** (M). Rulings say once for all the damage dealt at the same time: Force
+  Bubble (2004-10-04: "If you take 6 damage at once, it will replace all 6 damage and put 6 counters on it."; damage from several sources at once "gives
+  one choice, not one per source") and Pariah (2024-04-12: "You can't divide ... combat damage dealt by multiple creatures simultaneously"). The clean-room
+  reference reads it per source too. Cards: Force Bubble, Nefarious Lich, Delaying Shield, Soul Echo, Crumbling Sanctuary, Dralnu, Phytohydra, Lichenthrope,
+  Pariah, Pariah's Shield, With Great Power..., Empyrial Archangel, Protector of the Crown, Palisade Giant, Ancient Adamantoise, Saving Grace, Treacherous
+  Link, Blood of the Martyr. It shows when Phytohydra has Hardened Scales (4 counters instead of 3) and when two Force Bubbles face two attackers (asked
+  twice, and the damage can be split). `tests/rulings/r_p041_shields.rs` and `r_p209_damage.rs` cite those rulings only in part.
+  **Done (engine-fixes-dec24-2, Dec 25):** `damage_together.rs`, register `effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it`. The
+  clean-room reference reads it so too now (its reading 32), and `mtg-replace-compare` compares them.
+- **Life paid isn't offered to effects that replace losing life** (S; `pay_life` in `actions.rs`, which only looks at Ashiok's effect), though paying life
+  is losing it (CR 119.4) and a cost stays paid whatever replaces it (118.11): Enduring Angel when life is paid down to 0, Bloodletter of Aclazotz.
+  **Done (engine-fixes-dec24-2, Dec 25):** it is.
+- **Rain of Gore looks at what is resolving** (S), so it misses life gained through an effect that a resolved spell left behind (Awe Strike in combat).
+  **Done (engine-fixes-dec24-2, Dec 25):** that is right as it was (register `modified-event-caused-only-by-a-resolving-spell-or-ability`, decided:
+  combat damage causes that life gain, not a spell or ability). What it did miss is life gained by a mana ability (Pristine Talisman), fixed
+  (deep-review-dec24's `event_causes.rs`).
+- **`players_win` clears `losing_simultaneously`** even inside an outer `begin_losing_together` (S; found by reading, no failing case).
+  **Done (engine-fixes-dec24-2, Dec 25):** it's restored.
+- If The Mindskinner or Hostility becomes comparable, the test of the wording in `mtg-replace-compare/src/translate.rs` needs "a source you control" and "a spell
+  you control".
+- **Questions still put clumsily** (S; the game itself is right): Mizzix, Replica Rider ("The permanent cards among it gains haste"), Winnowing ("among each
+  permanent chosen this way").
+  **Done (engine-fixes-dec24-2, Dec 25).**
+- Idea: a nightly property "the same damage in two orders" for `mtg-sim --properties`. The review ran it on 17,213 boards; two cases differ for which no
+  rule gives an order (register: `replacing-instructions-run-as-the-effect-applies`). Not done by engine-fixes-dec24-2 (see its section).
+
+## Left by the review of user-decisions-dec23-d, points 21, 22, 24, 27, 28 and 31 (Dec 24), not the item's
+
+- **Hundreds of token copies of an Equipment or a lord take minutes** (M; `depends_on` and `pick_next_effect` in `layers.rs`, `layer_independence.rs`).
+  The sweep stops game 1 of Primal Vigor as a hang on turn 21 (`mtg-sim --every-card --from 21111 --count 1 --game 1 --max-turns 30 --log`, in a pool of
+  33,038 cards), so the card isn't verified (`fuzz-clean`). With eight Primal Vigors on the battlefield each activation of Chrome Dome creates 256 copies of
+  Leather Armor, and as each of the second 256 enters, the whole board's characteristics are worked out, in time growing with the cube of the copies (each
+  time an effect of a layer is picked, the objects each effect applies to are listed again). `Filter::Other`, `Filter::Attached` and
+  `Filter::AttachedToSource` look at no characteristic, so `layer_independence.rs` can say so. Tried: not enough. It settles layer 7c ("equipped creature gets
+  +0/+1", "other artifact creatures you control get +1/+0"), but "and has ward {1}" (layer 6) looks at abilities, which its copies give too, though an
+  unattached one gives them to nothing. What's left: keep those lists from one pick to the next while no effect applied has touched an object.
+  (Dec 25, the review of rulesguru-rg08: swept again, the card has another index in the pool and so other games, which are clean, so it's verified now.
+  The cause was still there: with four, five, six and seven Primal Vigors the second activation took 0.6, 3.3, 20 and 168 s in a dev build.)
+  **Done (engine-fixes-dec24-2, Dec 25):** giving abilities is told apart from taking them away, so none of the copies' effects depends on another;
+  each effect keeps what it's judged by and what it changes, the lists are kept from pick to pick, and "enchanted/equipped ..." looks at one object.
+  Both games of Primal Vigor end, in seconds, and with seven of them both activations take 12 s in a dev build. Test:
+  `tests/cr/r613_008_many_copies.rs`.
+
+## Left by the review of rulesguru-rg07 (Dec 24), older than the item
+
+- **A spell with delve whose additional cost takes both a creature and a creature card may be offered, but its automatic payment
+  fails** (S; no printed card has all three). Repro (a custom sorcery, 3 life): "Delve / As an additional cost to cast this spell,
+  sacrifice a creature and exile a creature card from your graveyard." for {5}{R}{R/P}, with Wastes, Blood Pet, Basal Thrull, Nykthos,
+  Shrine to Nyx and Phyrexian Altar on the battlefield and Grizzly Bears and two Forests in the graveyard. It can be cast (2 life; {R}
+  from Blood Pet sacrificed to the Altar, whose card and the Forests are delved; {C}{C}; Basal Thrull sacrificed, the Bears exiled),
+  but the payment sacrifices both creatures for mana, so the cast is reversed (CR 601.2h). With either part of the additional cost
+  alone, or for {3}{R}, it's paid.
+- **Whether the life several players pay for one Cleansing is one event** (a question first). "For each land, destroy that land unless
+  any player pays 1 life.": each player pays as they decide to (`simultaneous::paid_as_decided`, as Whirlwind Denial's ruling has it for
+  mana), but what they paid is checked for triggers once, after the last of them, as one event: Ob Nixilis, Captive Kingpin triggers
+  once for two opponents' payments. Paid one after another, they'd be events of their own (CR 603.2c); no ruling speaks of life. No test
+  pins it.
+
+## Left by the review of cards7-statics (Dec 24), not the item's
+
+- **Thousands of tokens at once take minutes, without a lord too** (M; with "Hundreds of token copies" above): N Academy Manufactors make 3^N tokens of one Treasure, and the time
+  grows with about the square of the tokens (a dev build: 243 tokens 1 s, 729 7 s, 2,187 63 s), as the board's characteristics are worked out again for each that
+  enters. A random game with decks of Quark, Humble Proprietor (a Treasure each upkeep), Academy Manufactor and Mirrormind Crown (which copies the Manufactor)
+  stops as a hang with seven of them, 2,187 tokens, on a board that has 150 already. The number of tokens is right.
+
+## Left by rulesguru-rg08 (Dec 25)
+
+- **A player or creature chosen twice by a triggered ability for another ability to refer to** (S; depends on the provisional
+  `the-chosen-name-is-any-name-chosen`). Stalking Leonin ("When this creature enters, secretly choose an opponent." / "... if it's
+  controlled by the chosen player"), Imprison This Insolent Wretch and Zenos yae Galvus ("When the chosen creature leaves the
+  battlefield") with Yarok, the Desecrated: by that reading each choice counts, but only a card name chosen again is kept beside the
+  earlier one (`Choices::card_names`); of these the latest replaces it. The judge's answer the register entry quotes gives a reason
+  that isn't about names ("The names are not used for the value of a (numeric) variable, so they are used separately").
+- **The prompt for a token's ability that names the card that made it** (XS, the text only). Rekindling Phoenix's Elemental asks for
+  a "target card named Elemental Token": the ability's text has "named ~" for the card's name, and `prompts::named` puts the name of
+  the ability's source for every "~". The candidates are right. Ozox, the Clattering King's Jumblebones is the only other card.
+- **Tokens created as a cost are doubled** (XS). An opponent's Doubling Season (or Parallel Lives) has Varchild's War-Riders'
+  cumulative upkeep create twice as many Survivors, though "an effect" doesn't create them: a cost does (614.16, and Gather
+  Specimens' ruling of 2008-10-01). `ReplEvent::CreateTokens` doesn't say how the tokens come to be created, as
+  `ReplEvent::AddCounters` does (`CounterOrigin`), nor does the replacement reference. The only such cost.
+
+## Left by xmage-tests-2 (Dec 25; its review), older than the item
+
+- **A card another effect exiles from exile isn't found by the rest of the effect that moved it** (S). The Creation of Avacyn's third chapter
+  against Containment Priest: "You may put the exiled card onto the battlefield if it's a creature card. If you don't put it onto the battlefield, put
+  it into its owner's hand." The Priest exiles the creature card instead; it becomes a new object in exile (CR 406.7) that the rest of the effect
+  can find (CR 400.7j), wasn't put onto the battlefield, and so should go to its owner's hand. Ours stays in exile: the instruction looks among the cards
+  linked to the Saga (`oracle/patterns/conditions_this_way.rs`, `the_rest`), and the new object isn't one of them.
+
+## Left by the review of engine-fixes-dec24-2, chunk 1 (Dec 25), older than the item
+
+- **A layer applies at most 10,000 effects** (S; found by reading `Game::apply_layer` in `layers.rs`, not played: working out such a board takes
+  minutes). The loop stops there without a word, so with more static abilities than that working in one layer the rest do nothing.
+- **The costs reference tells "activate only once each turn" apart by the ability and the object it came from** (XS; clean-room: its reading 23 and
+  `ActivatedAbility::key`). The same creature's ability, acquired again by copying it once more, is a new one that can be activated again (rulings on
+  Volrath, the Shapestealer, 2019-08-23, and Lazav, the Multifarious, 2018-10-05), as the engine has it
+  (`volrath_can_use_a_power_up_ability_again_after_copying_again` in `tests/rulings/r_p022_volrath.rs`). No comparison has met the case.
+  **Done (engine-fixes-dec24-2, Dec 25):** reading 23 and the documentation of `ActivatedAbility::key` say that a key also tells acquisitions of the
+  same ability apart, with three tests in the crate. The key is supplied by the caller, and `mtg-tools costs-diff` compares no activation limits, so
+  nothing else changed.
+
+## Left by engine-fixes-dec24-2 (Dec 25)
+
+- **The nightly property "the same damage in two orders"** isn't written (M; an idea of the review of engine-fixes-dec24-1). Two orders of one batch lead
+  to the same questions in another order, and about parts made in another order, so the players' answers have to be matched by what each question is
+  about, not by its place; without that most differences are the answers'. `mtg-replace-compare`'s scenarios for damage from several sources and
+  `tests/cr/r616_001_all_the_damage_dealt_at_once.rs` cover what the change of point 18 touched. **Done for boards at random (review of
+  engine-fixes-dec24-2, chunk 3, Dec 25):** `mtg-replace-compare damage <from> <count> --orders` (`crates/mtg-replace-compare/src/damage.rs`) deals the
+  same damage in three orders, each time in every way the players can choose, and compares all it can come to, so that no answers have to be matched;
+  `scripts/replace_compare.sh` runs it weekly, and `cargo test` on 200 boards. The batches of real games aren't tried.
+- **Paying life isn't losing life to the replacement reference** (S, a question for its clean-room author; `Event::PayLife` and `Pattern::LoseLife` in
+  `crates/mtg-replace-ref`). By CR 119.4 a player who pays life loses it, so Bloodletter of Aclazotz and Enduring Angel apply, as in the engine since
+  Dec 25. The comparison leaves such a loss out of the events it compares. **Done (engine-fixes-dec24-2, Dec 25):** the reference's reading 33; the
+  comparison gives it the payments and compares the losses. (Enduring Angel's condition isn't in the reference's model: engine tests only.)
+- **A redirection of the next N damage from several sources isn't replayed** (S, `mtg-replace-compare` only): the engine asks the damaged creature's
+  controller to order the damage (`prevention::order_for_shields`), the reference how much of each source's damage is redirected, and the answers aren't
+  matched, so six Warrior en-Kor shields and three attackers are reported as "decision: reference only: ShieldAmount" though the events agree
+  (`mtg-sim --random-decks --games 150 --seed 991`). **Done (review of engine-fixes-dec24-2, chunk 3, Dec 25):** how much of each source's damage
+  ours redirected answers the reference (scenarios `three_en_kor_shields_and_three_blockers` and `six_en_kor_shields_and_three_blockers`).
+- **A shield's player chooses too early which damage it prevents, and can only put two sources' damage in order** (M; found by the review of
+  engine-fixes-dec24-2, chunk 3, with `mtg-replace-compare damage`). CR 615.7: "the player or the controller of the permanent chooses which damage the
+  shield prevents", 1 damage at a time.
+  - If two creatures deal a player with a shield of 4 damage 2 and 4, the player may have 1 of the one and 3 of the other prevented, as the reference lets
+    them; ours asks for an order (`prevention::order_of_damage`), and all of the first one's damage is prevented first. Likewise two activations of
+    Warrior en-Kor can't have 1 damage of each source dealt to another creature. It matters where it matters how much each deals: two commanders that have
+    dealt 19 combat damage each (704.6c), one of the two with infect. `--all-choices` leaves these out (`Way::divides`).
+  - A division among several recipients (Harm's Way, Divine Deflection; register `shield-divided-among-recipients`) is asked for before anyone chooses
+    which effects come first, and only if the shield isn't enough for the damage as it is then. If its player then has a shield counter prevent one
+    creature's damage first, that creature's part stays unused though others are still dealt damage; and if Dictate of the Twin Gods doubles the damage
+    first, whoever's damage is looked at first gets all of the shield. `--orders -v` and `--all-choices -v` show such boards as "A SHARED SHIELD"
+    (`damage 2103551 1 --orders -v`: Mjölnir, Hammer of Thor and Divine Deflection).
+  - To do it right the amounts have to be asked for as the shield is applied, when what other effects made of the damage is known: `damage_together.rs`
+    takes one source's damage, and one recipient's, to its end before the next one's.
+- **What's announced as a spell is cast is asked for with one possible answer too** (S in the engine, but many tests look at these questions; harmless,
+  register `questions-only-for-a-choice`): the only legal target, the only mode that can be chosen, an X that can only be 0, an optional cost or a splice
+  the spell can't be paid for without (`min` 1), and of the permanents to choose for emerge, offering or harmonize the only one that leaves a cost that can
+  be paid. They're a little different: what the spell couldn't be paid for with isn't offered, but may be answered (another target or creature, or none),
+  and then the casting is reversed (601.2h, 734.1; `unaffordable-choices-arent-offered`).
+- **"If a source would deal damage to ..., instead ..." reads as "If damage would be dealt to ..."** (S; both compile to a source that is anything, and
+  `damage_together::extent` goes by it). No printed card with an "instead" is worded so, and
+  `the_wording_decides_whether_an_effect_applies_once_or_for_each_source` fails if one appears. Likewise "If a spell would deal damage to you or another
+  permanent you control, prevent that damage" (Rem Karolus, Stalwart Slayer) compiles like "Prevent all damage that would be dealt to you by spells" and
+  is for all of it, which would matter only if two spells dealt damage at the same time.
+- **What follows damage prevented in two lots happens once** (XS; the review of chunk 3): if a player has Vigor's effect prevent what a creature with
+  Pariah on it is dealt itself, and then what Pariah has dealt to it instead of to them, the counters for both lots are put at once (`prevention_followups`
+  are merged by effect and recipient over a batch of damage), so Hardened Scales adds one. Phytohydra's effect, which isn't a prevention, gets one for
+  each lot.
+- **Zur's Weirding's question doesn't name the card** (XS; wording only): "Pay 2 life? If you do, put it into its owner's graveyard", "it" being the card
+  the player who would draw has revealed.
+- **A slow game of the every-card sweep** (S; older): Battletide Alchemist's game 0 (`mtg-sim --every-card --from 2264 --count 1 --game 0`) has hundreds of
+  Troubling Tribbles tokens with the ability Resplendent Mentor gives them, and was stopped after 60 s on turn 27, on a machine busy with other builds.
+  The time goes to the legal actions, the loop fingerprint and the layers, about a quarter each.
+
+## Left by engine-fixes-dec24-2, chunk 2 (costs), and its review (Dec 25)
+
+All S, and older than the item.
+
+- **A mana ability's amount that depends on the characteristics of a creature that counts the zone a spell is cast from** (Vhal, Candlekeep Researcher
+  with a toughness set by the cards in a graveyard) still counts the card while castability is judged: the layers know no card about to be cast. The cast
+  is then reversed (`castability-is-optimistic`). The same for Mul Daya Channelers' mana ability while the land card on top of the library is itself
+  what's cast (Zoetic Cavern face down, with Future Sight). `Game::with_card_gone` has what the permanents are without the card, but
+  `can_begin_cast_checking` (`casting.rs`) asks it only when the game as it is says no: a card can be cast if either says so.
+- **A cost with improvise and mana of any type** (a monocolored hybrid symbol under "mana of any type can be spent"): the symbol becomes one paid with any
+  one mana, so its {2} isn't offered to improvise, delve or assist. Only a missing way to pay, where every land already pays with one mana.
+- **Mana abilities the payment still never activates:** those that reveal cards (Metalworker, Sacellum Godspeaker). (Cryptex's, which collects
+  evidence, is activated since property-tests-3, Dec 25.)
+- **A keyword granted with "a cost equal to its mana cost reduced by {3}" has one cost** (XS; `layers::own_cost_keyword`; from the review, like the
+  points below). Of a mana cost with monocolored hybrid symbols of several colors the reduction can leave several: Monastery Messenger
+  ({2/U}{2/R}{2/W}) cast for the evoke cost Flamekin Village Square (a plane) gives it costs {1}{W}, not {1}{U} or {1}{R} if its controller would
+  rather. Foretell, plot, unlocking a Room and Flash try each (`hybrid_halves::generic_reduced`). The only other such card is Aminatou, Veil Piercer,
+  and no enchantment has such symbols.
+- **What tapping costs isn't counted everywhere in the price of an automatic payment** (XS; `ManaSource::harm`, `automatic-mana-payment`): not for a
+  permanent tapped for the cost of another's mana ability (Springleaf Drum tapping an artifact creature under Haunting Wind), and not where the player
+  may pay to prevent it (Seizures).
+- **An amount of mana that grows as mana abilities are activated is counted as the board stands** (S; the review): Deathbloom Ritualist ("Add X mana of any
+  one color, where X is the number of creature cards in your graveyard.") makes one more after a Blood Pet is sacrificed for {B}, so Gurmag Angler, cast
+  from the graveyard with Gisa and Geralf beside a Grizzly Bears there, could be paid for with two Wastes and delve. It isn't offered; a player who
+  sacrifices the Pet with priority first can cast it. (An amount that gets smaller is made first: `Planner::in_order`.)
+- **A permanent sacrificed for mana isn't among the cards then exiled to forage** (XS; Thornvault Forager's mana ability with two other cards in the
+  graveyard and Blood Pet), so such a payment isn't found, or a Food is sacrificed for it.
+- **By default, delve, convoke and improvise are used only when mana can't pay at any price** (policy, for item mana-payment-question, whose point 3 names
+  them; `default-cost-helpers`: "none if the mana can be paid otherwise"). Stoke the Flames with two Mountains, Mana Confluence, Lotus Petal and two
+  Goblin Pikers costs a life and the Petal, though tapping the two Goblins costs nothing; Hooting Mandrills with four cards in the graveyard likewise.
+  A player who answers the question ("Tap creatures to convoke") pays as they like.
+- **Two such keywords that must each leave something for mana** (XS; the review; `kw::settle_payment`): a spell with several of convoke, improvise, delve
+  and assist is paid for with them one after another, each judged as if there were no others, in the first order that works (`default-cost-helpers`).
+  Stoke the Flames with Inspiring Statuary ("Nonartifact spells you cast have improvise."), Grizzly Bears, Birds of Paradise and Mox Ruby can be paid for
+  only with the Statuary and the Bears tapped for the {2}, and the Birds and the Mox for {R}{R}; by default convoke taps the Birds too, or improvise the
+  Mox, and the cast is reversed. A player who chooses what to tap can cast it. The general way is to plan such a payment with the creatures, artifacts
+  and cards as sources beside the mana abilities (item mana-payment-question).
+  **Done (the review of property-tests-3's merge, Dec 26):** if none of the orders works so, each counts on those after it
+  (`kw::left_by_those_after`; test: `improvise_and_convoke_each_leave_what_the_mana_needs` in `tests/cr/property_tests_3_merge.rs`).
+
+## Left by the review of property-tests-3's merge with engine-fixes-dec24-2 (Dec 26), all older
+
+- **What lets mana of any type be spent on some spells can be sacrificed for that mana** (S; `cost_rules.rs`, `spend_any_type`): Vizier of the
+  Menagerie ("You can spend mana of any type to cast creature spells.") changes the symbols of the total cost before mana abilities are activated,
+  so with Ashnod's Altar its own {C}{C} pays for Llanowar Elves, though the permission is gone by then (601.2g-h, 611.3b). What lets mana be spent
+  as though it were mana of any color is kept (`SpendContext::any_color_by`, `payment_rules::permitting`).
+- **Of several permissions to pay otherwise, the payment keeps each or uses none** (XS; `mana_abilities::plan_by_payer`): with K'rrik, Son of
+  Yawgmoth and Chromatic Orrery, a payment that needs Orrery's permission and K'rrik sacrificed to Ashnod's Altar isn't found.
+- **Life gained for a cost from a life total below 0** (XS; `payable_life`): with Platinum Angel at -3 life and two Pristine Talismans, a
+  {2}{B/P} spell is offered, as the 2 life they gain is counted from 0, and the cast reversed (119.4).
+- **A card another player owns, cast as though it had flash by its own text** (S; `layers.rs`, where `flash_permissions` are collected):
+  "You may cast this spell as though it had flash if ..." is recorded for the card's owner, and its condition judged for them, so P0 can't cast
+  P1's Timely Ward that Gonti, Lord of Luxury exiled at P0's own commander on P1's turn, nor Illusion Spinners with a Faerie of P0's. "You" is
+  the player who's attempting to cast it (109.5, 113.6e). Its fix must record the caster too (`could_target` takes them from the permission's
+  context). (Found reviewing property-tests-3.)
+
+## Left by engine-fixes-dec23-6 (Dec 24)
+
+- **Break Out leaves a creature card Containment Priest exiles in exile** (S; `oracle/patterns/conditions_this_way.rs`,
+  `if_you_do_after_conditional_may`): "If you didn't put the revealed card onto the battlefield this way, put it into your hand" asks, by
+  `put-a-card-this-way-asks-where-it-went`, whether it got there; it didn't, and the effect can find the card in exile (400.7j), so it would go
+  to the hand. The pattern reads only "a card", and `Var(0)` holds only what got onto the battlefield.
+- **Indominus Rex knows the card Library of Leng puts on top** (S; `entry_actions.rs`, `discarded`): the cards it discards as it enters are moved
+  with it, after its counters were counted, so a creature card with flying put on top of the library gives it a flying counter though its
+  characteristics are undefined (701.9c).
+- **Captain Howler, Sea Scourge does nothing when you discard** (S; older; `oracle/patterns/value_results.rs`): "Whenever you discard one or more
+  cards, target creature gets +2/+0 until end of turn for each card discarded this way" counts `discard_rules::DISCARDED`, which only an effect or
+  a cost sets, not the cards the ability triggered on.
+- **Library of Leng is offered for "You may discard a card. If you do, ..."** (S; older): that discard is a cost paid as the spell or ability
+  resolves (118.12), as in "unless you discard a card", for which it isn't (`SpecialState::cost_discards`; its ruling: "costs aren't effects").
+- **Over the Top still takes 0.6 s to compile in a debug build** (S, speed only; Morphic Tide 2.8 s -> 0.3 s): the patterns that split a clause at
+  ", " and " and " try each part with and without the comma left at its end. Refusing clauses that end with a comma halves it, but Warren
+  Weirding ("creates two 1/1 black Goblin Rogue creature tokens, and those tokens gain haste") needs one.
+- **The payment sacrifices a permanent though several mana abilities that cost mana would do without it** (S-M; older; policy,
+  `automatic-mana-payment`; `filters::plan_with_cheaper_filter`): several of them are only planned when nothing else pays, or one of them with
+  whatever the rest takes. {U}{R}{1} with a Mountain, Izzet and Golgari Signet, Ashnod's Altar and Memnite sacrifices the Memnite. (Where several
+  are planned, nothing is taken unless it has to be. One of them alone is used where that costs less, since engine-fixes-dec24-2, Dec 25: {3} with
+  two Mountains, Izzet Signet and Skirk Prospector no longer sacrifices the Prospector.)
+- **Life paid for mana counts as gone with Ashiok, Wicked Manipulator.** **Fixed (property-tests-3, Dec 25):** "If you would pay life while your
+  library has at least that many cards in it, exile that many cards from the top of your library instead." So at 1 life two Mana Confluences pay
+  for Night's Whisper (119.4), and Bitter Triumph isn't listed at 3 life with two Caves of Koilos, whose damage leaves 2
+  (`tests/cr/property_tests_3.rs`, `life_paid_for_mana_isnt_gone_with_ashiok_but_damage_is`).
+- **What replaces losing the life paid for mana isn't counted** (119.4; since engine-fixes-dec24-2, Dec 25): with Enduring Angel at 1 life the first of two
+  Confluences makes the total 3, so both can be activated by hand, but no payment plans them. The other way, an opponent of Bloodletter of Aclazotz
+  with 2 life has none left for the second in its controller's turn, but the payment is planned and the cast reversed (`castability-is-optimistic`).
+- **A payment that takes many objects for mana that depends on them is planned slowly** (S, speed only; older; `mana_abilities.rs`,
+  `fewer_objects`): it's planned again without each of them in turn. {50} with Squandered Resources and 27 lands takes 1.1 s in a debug build,
+  {80} with 42 lands 9 s. Lands alike needn't each be left out. (Only as it's paid, since engine-fixes-dec24-2, not as it's offered.)
+- **The greatest X offered counts a permanent both for its mana and tapped for convoke or improvise** (S-M; older; policy, `default-numbers`;
+  `kw::payable_otherwise`): Chord of Calling with three Forests and three Llanowar Elves is offered 0 to 6 (3 is the most), Whir of Invention
+  with three Islands, Sol Ring and Mind Stone 0 to 5 (3), Universal Surveillance with three Islands and Chromatic Orrery 0 to 6 (5). (The
+  default is the greatest that can be paid for since engine-fixes-dec24-2 and property-tests-3, Dec 25: 3, 3 and 5; `default_x::greatest_paid` with
+  `Game::spendable_with_x`, which pays on a copy of the game.) For a spell whose total cost is known, the planner could judge it exactly:
+  with k of its mana replaced by a cost part that taps k untapped permanents (`CostPart::TapUntapped`; for convoke, by the colors they pay).
+  That could replace convoke's `sets`, too, and the `counted_twice()` exceptions of the convoke, improvise and delve tests on small boards.
+- **North Star doesn't let other mana pay for "Spend only black mana on X"** (S; older; `cast_rules.rs`, `use_spend_permission`): "For one spell
+  this turn, you may spend mana as though it were mana of any type to pay that spell's mana cost" changes the symbols of Consume Spirit's {X}{1}{B}
+  only, so X still takes black mana (609.4b). The other permissions do (`Game::spent_as_any_color`).
+- **What a cost needs isn't kept from mana abilities that remove counters** (S; older; `cost_needs.rs`): Tayam, Luminous Enigma's ability
+  ("{3}, Remove three counters from among creatures you control") is listed with a Workhorse that has four +1/+1 counters and no other mana,
+  though the {3} takes three of them. The greatest X offered, and the default, count such mana too.
+- **A counter that a mana ability puts on a permanent isn't seen as the one a cost removes** (S; found by property-tests-3, Dec 25;
+  `casting.rs`, `can_pay_cost_optimistic_spending`): By Gnome Means ("{1}{W}, Remove a counter from a permanent you control") can be paid
+  for with a Plains and Exploding Barrel ("{T}: Add one mana of any color. Put a pressure counter on this artifact.") that has no counter
+  yet (601.2g-h, 602.2b), but isn't listed until the Barrel has been tapped for mana with priority.
+- **A creature tapped for convoke isn't seen as the tapped creature web-slinging returns** (S; older; `cost_rules.rs`, `OfTapped`): once Wand of
+  the Worldsoul has given it convoke, Spider-Man, Web-Slinger (web-slinging {W}) can be cast with only Savannah Lions, tapped for the {W} and
+  returned (601.2h, 702.51a, 702.188a), but isn't listed: only what a mana ability taps is counted. So with improvise and an artifact creature.
+- **A creature whose mana ability makes no mana now isn't tapped for web-slinging** (S; found by property-tests-3, Dec 25;
+  `mana_abilities.rs`, `sources_inner`): Rofellos, Llanowar Emissary ("{T}: Add {G} for each Forest you control.") can be tapped as the
+  cost is paid with no Forest there too (605.2, 605.3a) and then returned, but sources that make nothing are left out.
+- **Creatures tapped for Halo Fountain or web-slinging whose mana ability costs mana** (S; found by property-tests-3, Dec 25;
+  `mana_abilities/filters.rs`, `tapping_at_first`; `cost_rules.rs`, `tap_for_mana_first`): one whose {U} only another ability that costs
+  mana makes isn't tapped first (Apprentice Wizard, "{U}, {T}: Add {C}{C}{C}.", with Shimmering Grotto and a Swamp). And where two creatures
+  are needed ("{W}{W}, {T}, Untap two tapped creatures you control: Draw a card."), they're tapped one after the other: by default Birds of
+  Paradise makes {W}, not the {G} for Ceta Disciple ("{G}, {T}: Add one mana of any color."), and the attempt is reversed.
+- **Mana abilities that cost energy are never planned.** **Fixed (property-tests-3, Dec 25):** Aether Hub, Servant of the Conduit, Solar
+  Transformer and Conversion Apparatus pay while the player has the energy, less what the rest of the cost pays (Demon of Dark Schemes'
+  "{2}{B}, Pay {E}{E}{E}{E}"): `ManaSource::energy`, `SpendContext::energy_kept`; tests in `tests/cr/property_tests_3_payments.rs` and
+  `tests/cr/r605_003_mana_abilities_that_share_what_they_cost.rs`.
+
+## Left by the review of xmage-tests-2, part 2 (Dec 25): two rare points about draws
+
+- **Scion of Halaster between two Notion Thieves** (XS): with a Notion Thief on each side, a player's Scion ability is lost if the opponent's Thief applies first.
+- **Reed Richards's first draw dredged** (XS; a judgment call without a register entry): if the draw-step draw he would replace is dredged instead, later draws that turn give one card, not four.
+
+## Left by the review of cards7-trek (Dec 25), not the item's
+
+- **A card with morph or disguise isn't offered face down while an effect that has its player pay for it resolves** (M; `resolution_alternative_costs` in
+  `casting.rs` keeps `CastMethod::Alternative` and `Keyword`, not `FaceDown`). "You may cast that card." without "without paying its mana cost" (Chandra, Torch
+  of Defiance's first +1 with Exalted Angel; 38 cards cast a card for its costs during a resolution) lets its controller pay an alternative cost: Chandra's
+  ruling "You may pay alternative costs such as emerge", and casting a card face down is one (CR 702.37c, 118.9). For the fix: where the effect asks for a
+  quality of the spell, it's the face-down spell's (601.3e: a colorless 2/2 creature spell with no name and no mana cost), and whether a land card may be cast
+  is asked of each way to cast it (Zoetic Cavern and Branch of Vitu-Ghazi are land cards that can be cast face down), as `could_cast_face_during_resolution`
+  now does for the face as a whole.
+- **"The chosen cards" read by older rules as all the exiled cards** (S; no printed card). After "for each opponent, choose a land card that player owns
+  exiled this way", the sentences "Put those cards onto the battlefield", "You may play those cards" and "If you do, draw a card" are about every card
+  exiled: the choice is kept only by the pattern of Ensign Pavel Chekov (`choose_for_each_opponent` in `oracle/patterns/trek_7.rs`); an older one
+  (`oracle/patterns/zone_move_grammar.rs`) reads the choice and drops it.
+- **Questions put clumsily** (S; the game itself is right): with two Scottys the two beam me up abilities of a card are two options with the same words; a land
+  card put onto the battlefield from the library is asked about as "You may return ... to the battlefield tapped" (Commander Spock); a prompt to cast an
+  adventurer card names the card though only its Adventure could be cast; Commander Spock asks whether to put Dryad Arbor onto the battlefield under
+  Grafdigger's Cage (it stays on top and is drawn, whatever the answer).
+- **The legend rule's choice hides a loop from the loop watch** (S; belongs to the loops work the user set aside, `verification-plan.md`). A player controls
+  two Borg Queens, Perfection Manifest that an opponent owns: the legend rule puts one into the opponent's graveyard, and the other one's trigger has to
+  assimilate it from there, forever (104.4b, 733.4: a draw, when no other creature card is there to be chosen). `game_end.rs` (`note_decision`) lets a choice of
+  targets that are alike count as mandatory, but not the choice of which of two identical permanents to keep, so the game goes on to the action limit
+  (`mtg-sim --every-card --from 3234 --count 1 --game 0 --max-turns 30`: over 60 s, so the sweep reports it as slow). Older than the item: the sweep's
+  decks change with the card pool, and this one now has the Queen on both sides with nothing else to assimilate.

@@ -225,7 +225,8 @@ fn what_you_may_choose_for_an_opponent_is_something_the_rest_can_be_done_with() 
     t.answer_yes(P0, true);
     let from = t.asked().len();
     t.resolve_all();
-    let offered: Vec<Vec<Entity>> = t.asked()[from..]
+    let offered: Vec<Vec<Entity>> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             Decision::ChooseEntities { candidates, .. } => Some(candidates.clone()),

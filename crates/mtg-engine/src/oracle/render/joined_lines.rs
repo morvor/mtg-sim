@@ -30,8 +30,33 @@ pub(super) fn join_lines(a: &str, b: &str) -> Option<String> {
     if let Some(j) = join_same_subject(a, b) {
         return Some(j);
     }
+    // "Enchanted creature gets -4/-0, can't block, and is a Salamander.": the change of power
+    // and type is one ability, the restriction another.
+    if let (Some((subj, alts)), Some(cant)) = (a.split_once(" {alt:is a "), b.split_once(" can't "))
+    {
+        let last = alts.strip_suffix('}').and_then(|x| x.split_once('|'));
+        let gets = last.and_then(|(_, y)| y.split_once(" and is a "));
+        if let (Some((gets, kind)), true) = (gets, subj == cant.0) {
+            if gets.starts_with("gets ") && !kind.contains(['{', '|', '.', '"', ',']) {
+                return Some(format!("{subj} {gets}, can't {}, and is a {kind}.", cant.1));
+            }
+        }
+    }
     if let Some(j) = super::game_rules::join_cant_be_attacked(a, b) {
         return Some(j);
+    }
+    if let Some(j) = super::libraries_7::join_solved_top(a, b) {
+        return Some(j);
+    }
+    if let Some(j) = super::statics_7::join_copied_counters(a, b) {
+        return Some(j);
+    }
+    // "~ saddles Mounts and crews Vehicles using its toughness rather than its power."
+    let toughness = " using its toughness rather than its power";
+    if let (Some(x), Some(y)) = (a.strip_suffix(toughness), b.strip_suffix(toughness)) {
+        if let (Some(_), Some(y)) = (x.strip_prefix("~ "), y.strip_prefix("~ ")) {
+            return Some(format!("{x} and {y}{toughness}."));
+        }
     }
     let (head, to) = a.split_once(" that would be dealt to ")?;
     if !head.starts_with("Prevent all ") {

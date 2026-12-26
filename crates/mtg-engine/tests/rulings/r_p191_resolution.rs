@@ -569,7 +569,8 @@ fn clarion_ultimatum_five_different_permanents_names_may_repeat() {
     }
     cast_resolve(&mut t, c);
     // The choice was of five different permanents.
-    let five = t.asked()[from..]
+    let five = t
+        .offered_since(from)
         .iter()
         .find_map(|(_, d)| match d {
             Decision::ChooseEntities { min, max, .. } => Some((*min, *max)),

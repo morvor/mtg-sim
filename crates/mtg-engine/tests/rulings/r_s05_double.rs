@@ -189,7 +189,8 @@ fn divided_damage_is_divided_before_it_is_doubled() {
     t.cast(P0, bolt)
         .targets(&[Entity::Object(bears), Entity::Player(P1)])
         .go();
-    let totals: Vec<u32> = t.asked()[from..]
+    let totals: Vec<u32> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             Decision::Divide { total, .. } => Some(*total),

@@ -37,6 +37,23 @@ impl Group<'_> {
     pub fn applied_count(&self) -> usize {
         self.steps().filter(|s| !s.declined).count()
     }
+    /// Whether this record of what followed happened before the group's own events were
+    /// performed.
+    pub fn came_first(&self, r: &Record) -> bool {
+        let own = |b| self.primary.iter().any(|p| p.batch == Some(b));
+        r.pre || r.paid_for.is_some_and(own)
+    }
+    /// What followed, in the order it happened, with each one's place in `later`: what was
+    /// done for a batch among it comes before that batch's events ([`Record::paid_for`]).
+    pub fn later_in_order(&self) -> Vec<(usize, &Record)> {
+        let mut out: Vec<(usize, &Record)> = Vec::new();
+        for (i, rec) in self.later.iter().copied().enumerate() {
+            let paid = rec.paid_for;
+            let at = paid.and_then(|b| out.iter().position(|(_, r)| r.batch == Some(b)));
+            out.insert(at.unwrap_or(out.len()), (i, rec));
+        }
+        out
+    }
     /// The game's objects as the first event was proposed, with those the later events of the
     /// step name. Not what the instructions replacing an earlier event of the step made, as our
     /// pipeline carried them out: a permanent that has entered since, or the object a card they
@@ -79,11 +96,14 @@ pub fn groups(records: &[Record]) -> Vec<Group<'_>> {
         if rec.entry == "after" {
             continue;
         }
-        if let Some(f) = rec.followup {
-            if let Some(&i) = index.get(&(rec.label.clone(), f)) {
-                out[i].later.push(rec);
-                continue;
-            }
+        // (The creation of a token may not be logged, only the token's entering.)
+        let follows = [rec.followup, rec.paid_for].into_iter().flatten();
+        let of = follows
+            .filter_map(|f| index.get(&(rec.label.clone(), f)))
+            .next();
+        if let Some(&i) = of {
+            out[i].later.push(rec);
+            continue;
         }
         if let Some(b) = rec.batch {
             if let Some(&i) = index.get(&(rec.label.clone(), b)) {
@@ -97,6 +117,11 @@ pub fn groups(records: &[Record]) -> Vec<Group<'_>> {
             primary: vec![rec],
             later: vec![],
         });
+    }
+    // In the order the events were given: damage goes through our pipeline in rounds
+    // (`damage_together.rs`), and what's done with first is written first.
+    for g in &mut out {
+        g.primary.sort_by_key(|r| r.seq);
     }
     out
 }
@@ -132,7 +157,7 @@ pub fn step_moves(g: &Group) -> Option<u64> {
         matches!(&r.event, EvSnap::Move { cause, .. }
             if ["StateBased", "Destroy", "Sacrifice", "Commander"].contains(&cause.as_str()))
     };
-    let later = || g.later.iter().filter(|r| !r.pre);
+    let later = || g.later.iter().filter(|r| !g.came_first(r));
     later()
         .find(|r| matches!(&r.event, EvSnap::Move { obj, .. } if destroyed.contains(obj)))
         .or_else(|| later().find(checks))
@@ -268,13 +293,14 @@ fn color(s: &str) -> Option<r::Color> {
 }
 
 pub fn chars(o: &ObjSnap) -> Chars {
-    // Changeling: every creature type (CR 702.73a).
-    let changeling = o.keywords.iter().any(|k| k == "changeling")
+    // Changeling (CR 702.73a), Maskwood Nexus.
+    let every_type = o.every_creature_type
+        || o.keywords.iter().any(|k| k == "changeling")
         || o.texts.iter().any(|t| t.starts_with("Changeling"));
     Chars {
         name: o.name.clone(),
         types: o.types.iter().filter_map(|t| card_type(t)).collect(),
-        subtypes: if changeling {
+        subtypes: if every_type {
             let mut v = o.subtypes.clone();
             for t in &mtg_engine::types::subtype_lists().creature {
                 if !v.contains(t) {
@@ -287,6 +313,7 @@ pub fn chars(o: &ObjSnap) -> Chars {
         },
         colors: o.colors.iter().filter_map(|c| color(c)).collect(),
         keywords: o.keywords.clone(),
+        toxic: o.toxic,
         power: o.power.map(i64::from),
         toughness: o.toughness.map(i64::from),
     }
@@ -414,7 +441,17 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
         EvSnap::LoseLife {
             player,
             amount,
+            paid: true,
+            ..
+        } => Event::PayLife {
+            player: *player as u32,
+            amount: *amount,
+        },
+        EvSnap::LoseLife {
+            player,
+            amount,
             from_damage,
+            ..
         } => Event::LoseLife {
             player: *player as u32,
             amount: *amount,
@@ -432,7 +469,25 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
             counter: kind.clone(),
             amount: *n,
             by_effect: origin == "Effect",
+            parts: vec![],
         },
+        // One event with a part for each player (`damage-counters-put-by-different-players-one-event`,
+        // the reference's reading 6).
+        EvSnap::AddCountersTogether {
+            target: t,
+            kind,
+            parts,
+        } => {
+            let each = parts.iter().map(|(by, n, _)| Some((u32::from((*by)?), *n)));
+            let Some(each) = each.collect::<Option<Vec<_>>>() else {
+                return Err("counters no player puts, with some a player does".into());
+            };
+            let mut e = Event::put_counters_by(target(*t), kind, &each);
+            if let Event::PutCounters { by_effect, .. } = &mut e {
+                *by_effect = parts.iter().all(|p| p.2 == "Effect");
+            }
+            e
+        }
         EvSnap::CreateTokens {
             controller,
             count,
@@ -687,7 +742,7 @@ const NOT_ABOUT_EVENTS: &[&str] = &[
     "CantAttack",
     "CantAttackAlone",
     "CantAttackOrBlock",
-    "CantAttackPermanentsOf",
+    "CantAttackPermanents",
     "CantAttackPlayer",
     "CantBe",
     "CantBeBlocked",
@@ -838,17 +893,6 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
     if first.state.players.iter().any(|p| p.won) {
         return Err("the game is over (CR 104.1)".into());
     }
-    // Toxic (CR 702.164c) gives poison counters as a result of combat damage, which the
-    // reference doesn't model.
-    if g.all().any(|r| {
-        r.state.objects.iter().any(|o| {
-            o.keywords.iter().any(|k| k == "toxic")
-                && g.all()
-                    .any(|x| matches!(&x.event, EvSnap::Damage { source, .. } if *source == o.id))
-        })
-    }) {
-        return Err("damage from a source with toxic (CR 702.164c; not in the reference)".into());
-    }
     // "All damage is dealt as though its source had wither" (Everlasting Torment): a rule
     // the sources' keywords as logged don't carry.
     if g.all().any(|r| {
@@ -875,7 +919,22 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                 .into(),
         );
     }
-    if first.state.shared_life {
+    // It makes no difference to counters being put, nor to the damage causing them if no player
+    // gains or loses life by it. (For "an opponent" in a team game, see below.)
+    let keeps_life = |r: &Record| {
+        std::iter::once(&r.event)
+            .chain(&r.results)
+            .all(|e| match e {
+                EvSnap::AddCounters { .. } | EvSnap::AddCountersTogether { .. } => true,
+                EvSnap::Damage { source, target, .. } => {
+                    let source = r.state.objects.iter().find(|o| o.id == *source);
+                    let has = |k: &str| source.is_some_and(|o| o.keywords.iter().any(|x| x == k));
+                    !has("lifelink") && (has("infect") || !matches!(target, EntSnap::Player(_)))
+                }
+                _ => false,
+            })
+    };
+    if first.state.shared_life && !g.all().all(keeps_life) {
         return Err("a shared team life total (CR 810.9; not in the reference)".into());
     }
     if first.state.limited_range {
@@ -922,7 +981,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
     let words_of = |e: &EvSnap| -> &'static [&'static str] {
         match e {
             EvSnap::Draw { .. } => &["Draw"],
-            EvSnap::AddCounters { .. } => &["Counter"],
+            EvSnap::AddCounters { .. } | EvSnap::AddCountersTogether { .. } => &["Counter"],
             EvSnap::Move { .. } | EvSnap::Destroy { .. } => &[
                 "Enter",
                 "Graveyard",
@@ -1115,7 +1174,8 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
     };
     // What each permanent entering as a copy enters as a copy of (that it's put onto the
     // battlefield by the copied ability's own instruction counts too: "If this artifact
-    // would enter, ... If you do, put this artifact onto the battlefield").
+    // would enter, ... If you do, put this artifact onto the battlefield"; so does what it
+    // was a copy of between two effects, a Clone whose ability it then used, CR 707.9e).
     let copies: Vec<(u32, u32)> = g
         .all()
         .flat_map(|rec| {
@@ -1123,6 +1183,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
             std::iter::once(&rec.event)
                 .chain(&rec.results)
                 .chain(nested)
+                .chain(rec.steps.iter().map(|s| &s.event))
         })
         .filter_map(|e| match e {
             EvSnap::Move {
@@ -1243,7 +1304,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
         next += 1;
         // A "can't" effect our ability language says as a prevention (CR 614.17).
         if let ([def], [st]) = (defs.as_slice(), parts.as_slice()) {
-            if let Some(pattern) = crate::ast::cant_of(def, &cx) {
+            if let Some((pattern, self_only)) = crate::ast::cant_of(def, &cx) {
                 add(
                     vec![CardEffect {
                         hint: "",
@@ -1253,7 +1314,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                             source: Some(o.id),
                             controller: st.controller as u32,
                             origin: Origin::Static {
-                                self_only: false,
+                                self_only,
                                 zones: vec![zone(&o.zone)],
                             },
                             pattern,
@@ -1295,6 +1356,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                     };
                 }
             }
+            crate::ast::once_for(&mut e, &text);
             let e = e.named(&o.name);
             for (i, st) in parts.iter().enumerate() {
                 // (One effect; each part's candidate maps to it.)
@@ -1477,6 +1539,28 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                     attached: None,
                 };
                 next += 1;
+                if let [def] = defs.as_slice() {
+                    if let Some((pattern, true)) = crate::ast::cant_of(def, &cx) {
+                        restrictions.push(r::Restriction {
+                            id: next,
+                            name: e.name.clone(),
+                            source: Some(holder),
+                            controller: ctl,
+                            origin: Origin::Static {
+                                self_only: true,
+                                zones: vec![Zone::Battlefield],
+                            },
+                            pattern,
+                        });
+                        keymap.extend(parts.iter().map(|x| KeyMap {
+                            key: format!("static:{obj}:{}", x.uid),
+                            name: String::new(),
+                            hint: String::new(),
+                            effect: 0,
+                        }));
+                        continue;
+                    }
+                }
                 let Some(eff) = crate::ast::effect_of_parts(
                     &defs,
                     next,
@@ -1700,12 +1784,13 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
             pattern,
         });
         // (Our pipeline may offer a "can't" effect among the others: its candidates map
-        // to the restriction, effect 0, after every exact key.)
+        // to the restriction, effect 0, after every exact key. Not another effect of the
+        // same permanent, or of one that enters as a copy of it: Sakashima the Impostor's own.)
         if let Some(src) = r.source {
             keymap.push(KeyMap {
                 key: format!("static:{src}:"),
                 name: String::new(),
-                hint: String::new(),
+                hint: "can't".into(),
                 effect: 0,
             });
         }
@@ -1911,6 +1996,17 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
         steps: vec![steps],
         policy: r::Policy::FirstListed,
     };
+    // To the reference, which knows no teams, a teammate is an opponent.
+    let about_opponents = || {
+        let effects = serde_json::to_string(&(&input.effects, &input.restrictions));
+        let effects = effects.unwrap_or_default();
+        ["\"opponent\"", "\"each_opponent\""]
+            .iter()
+            .any(|w| effects.contains(w))
+    };
+    if first.state.shared_life && about_opponents() {
+        return Err("an effect about opponents in a team game (not in the reference)".into());
+    }
     let mut t = Translated {
         input,
         keymap,
@@ -1942,6 +2038,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
             class: 0,
             optional: false,
             def: None,
+            on_other_damage: false,
         };
         if t.effect_of(&c).is_none() && !t.left_out.contains(&c.text) {
             t.left_out.push(c.text);

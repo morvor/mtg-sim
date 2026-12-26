@@ -137,7 +137,9 @@ pub fn discards(t: &TestGame, p: PlayerId) -> Vec<(ObjectId, Option<PlayerId>)> 
     t.g.turn_events
         .iter()
         .filter_map(|e| match e {
-            Event::Discarded { player, card, by } if *player == p => Some((*card, *by)),
+            Event::Discarded {
+                player, card, by, ..
+            } if *player == p => Some((*card, *by)),
             _ => None,
         })
         .collect()

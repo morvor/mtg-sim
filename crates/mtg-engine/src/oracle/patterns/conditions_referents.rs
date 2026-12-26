@@ -581,7 +581,7 @@ fn player_verb(s: &str) -> bool {
 /// Whether "it" names the cards an ability's linked ability exiled ("Turn the exiled card
 /// face up. If it's a creature card, ..."): a group that usually holds one card, but may
 /// hold several (the exiling ability copied or triggered twice).
-fn linked_exile_group(sel: &Sel) -> bool {
+pub(super) fn linked_exile_group(sel: &Sel) -> bool {
     match sel {
         Sel::All(f) => super::statics::filter_mentions(
             f,

@@ -10,6 +10,12 @@
 //!   returned as the cost is paid. A creature that can't be beamed up
 //!   (`ObjectAction::BeamedUp`, "Enchanted permanent ... can't be beamed up", Marooned)
 //!   can't be returned to pay it (CR 702.196b).
+//! * An effect may grant it with "The beam me up cost is equal to that spell's mana cost"
+//!   (Scotty, Miracle Worker): the keyword then has no cost of its own ([`Keyword::cost`]
+//!   is `None`), and the mana cost of the spell the card becomes is paid (an unpayable
+//!   cost for one with no mana cost, CR 118.6). "Scotty can't be beamed up to cast a spell
+//!   this way" is the granted keyword's [`Keyword::filter`]: which creatures can be
+//!   returned to pay for that ability, not for another beam me up ability the card has.
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
@@ -35,12 +41,15 @@ pub fn cast_with_beam_me_up(g: &Game, spell: ObjectId) -> bool {
         .is_some_and(|s| s.cast.method == CastMethod::Keyword(KeywordKind::BeamMeUp))
 }
 
-/// The creatures that can pay the return-to-hand part of the cost.
-fn returnable() -> Filter {
-    Filter::and(vec![
+/// The creatures that can pay the return-to-hand part of `kw`'s cost.
+fn returnable(kw: &Keyword) -> Filter {
+    let mut parts = vec![
         Filter::creature().you_control(),
         Filter::Custom(CAN_BE_BEAMED_UP.into()),
-    ])
+    ];
+    // "[This permanent] can't be beamed up to cast a spell this way."
+    parts.extend(kw.filter.clone());
+    Filter::and(parts)
 }
 
 pub struct BeamMeUp;
@@ -78,22 +87,35 @@ impl KeywordRules for BeamMeUp {
         if !crate::as_though::in_graveyard_for(g, p, card) {
             return vec![];
         }
-        let Some(cost) = &kw.cost else {
-            return vec![];
-        };
-        let mut opt = CastOption::normal(FaceState::Front);
-        opt.method = CastMethod::Keyword(KeywordKind::BeamMeUp);
-        let chars = g.option_characteristics(card, &opt);
-        if !(chars.is(CardType::Instant) || chars.is(CardType::Sorcery)) {
-            return vec![];
+        // One way per face or half it could be cast as (CR 709.3): "if the resulting spell
+        // is an instant or sorcery spell".
+        let mut out = Vec::new();
+        for face in crate::casting::castable_faces(g, card) {
+            let mut opt = CastOption::normal(face);
+            opt.method = CastMethod::Keyword(KeywordKind::BeamMeUp);
+            let chars = g.option_characteristics(card, &opt);
+            if !(chars.is(CardType::Instant) || chars.is(CardType::Sorcery)) {
+                continue;
+            }
+            let cost = match &kw.cost {
+                Some(c) => c.clone(),
+                // "The beam me up cost is equal to that spell's mana cost."
+                None => Cost::mana(
+                    chars
+                        .mana_cost
+                        .clone()
+                        .unwrap_or_else(crate::cost_rules::unpayable),
+                ),
+            };
+            let cost = cost.with(CostPart::ReturnToHand {
+                filter: returnable(kw),
+                count: Value::c(1),
+            });
+            super::set_alternative_keyword_cost(g, p, KeywordKind::BeamMeUp, &cost, &mut opt);
+            opt.tag = Some(BEAM_ME_UP);
+            out.push(opt);
         }
-        let cost = cost.clone().with(CostPart::ReturnToHand {
-            filter: returnable(),
-            count: Value::c(1),
-        });
-        super::set_alternative_keyword_cost(g, p, KeywordKind::BeamMeUp, &cost, &mut opt);
-        opt.tag = Some(BEAM_ME_UP);
-        vec![opt]
+        out
     }
 
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, _ctx: &Ctx) -> Option<bool> {

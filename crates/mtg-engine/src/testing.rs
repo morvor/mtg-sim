@@ -89,6 +89,12 @@ pub struct Script {
     pub queues: Vec<VecDeque<(DecisionKind, Answer)>>,
     /// Log of all decisions asked (player, decision) for assertions.
     pub asked: Vec<(PlayerId, Decision)>,
+    /// The decisions with one possible answer, which aren't asked: each with how many had been
+    /// asked before it.
+    pub only: Vec<(usize, PlayerId, Decision)>,
+    /// For a number of decisions asked, how many of `only` there were when the test first
+    /// looked at the log with that many (a mark for [`TestGame::offered_since`]).
+    pub marks: std::collections::BTreeMap<usize, usize>,
 }
 
 /// An agent that answers from a shared script.
@@ -151,6 +157,47 @@ impl Agent for ScriptedAgent {
             _ => Answer::Default,
         }
     }
+
+    /// A scripted answer to it that is that one, or the default, is used up.
+    fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+        let mut s = self.script.lock().unwrap();
+        let before = s.asked.len();
+        s.only.push((before, p, d.clone()));
+        let k = kind_of(d);
+        let q = &mut s.queues[self.player.idx()];
+        let next = q.iter().position(|(kind, _)| {
+            *kind == k || *kind == DecisionKind::EntitiesMoved && k == DecisionKind::Entities
+        });
+        let Some(i) = next else {
+            return;
+        };
+        let now = |e: &Entity| match e {
+            Entity::Object(o) if q[i].0 == DecisionKind::EntitiesMoved => {
+                Entity::Object(g.current(*o))
+            }
+            e => *e,
+        };
+        let is_it = match (&q[i].1, d) {
+            (Answer::Default, _) => true,
+            (Answer::Entities(es), Decision::ChooseEntities { candidates, .. }) => {
+                es.len() == candidates.len() && es.iter().all(|e| candidates.contains(&now(e)))
+            }
+            (Answer::Number(n), Decision::ChooseNumber { min, .. }) => n == min,
+            (
+                Answer::Numbers(v),
+                Decision::Divide {
+                    total, recipients, ..
+                },
+            ) => {
+                v.len() == recipients.len()
+                    && crate::decision::checked_sum(v) == Some(i64::from(*total))
+            }
+            _ => false,
+        };
+        if is_it {
+            q.remove(i);
+        }
+    }
 }
 
 /// A game plus helpers for tests.
@@ -208,6 +255,8 @@ impl TestGame {
         let script = Arc::new(Mutex::new(Script {
             queues: vec![VecDeque::new(); n],
             asked: vec![],
+            only: vec![],
+            marks: Default::default(),
         }));
         let agents: Vec<Box<dyn Agent>> = (0..n)
             .map(|i| {
@@ -390,7 +439,35 @@ impl TestGame {
     }
     /// Decisions asked so far.
     pub fn asked(&self) -> Vec<(PlayerId, Decision)> {
-        self.script.lock().unwrap().asked.clone()
+        let mut s = self.script.lock().unwrap();
+        let (asked, only) = (s.asked.len(), s.only.len());
+        s.marks.entry(asked).or_insert(only);
+        s.asked.clone()
+    }
+    /// The choices players had so far: the decisions asked, and those with one possible answer,
+    /// which the engine makes without asking (register `questions-only-for-a-choice`).
+    pub fn offered(&self) -> Vec<(PlayerId, Decision)> {
+        self.offered_from(0, 0)
+    }
+    /// [`Self::offered`], since the log of decisions asked was `from` long
+    /// (`let from = t.asked().len();`).
+    pub fn offered_since(&self, from: usize) -> Vec<(PlayerId, Decision)> {
+        let only = self.script.lock().unwrap().marks.get(&from).copied();
+        self.offered_from(from, only.unwrap_or(0))
+    }
+    fn offered_from(&self, from: usize, only: usize) -> Vec<(PlayerId, Decision)> {
+        let s = self.script.lock().unwrap();
+        let mut only = (s.only.iter().skip(only))
+            .filter(|(at, ..)| *at >= from)
+            .peekable();
+        let mut all = Vec::new();
+        for at in from..=s.asked.len() {
+            while let Some((_, p, d)) = only.next_if(|(before, ..)| *before == at) {
+                all.push((*p, d.clone()));
+            }
+            all.extend(s.asked.get(at).cloned());
+        }
+        all
     }
 
     // ------------------------------------------------------------------

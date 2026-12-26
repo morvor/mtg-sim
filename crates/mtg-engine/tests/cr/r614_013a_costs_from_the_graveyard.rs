@@ -101,7 +101,7 @@ fn taken<'a>(cost: &str, at: &[(&'a str, Zone)], leaves: bool) -> Option<Vec<&'a
     assert!(counters == 0 || counters == 2, "{on}");
     if leaves {
         assert_eq!(t.zone(cards[0]), Zone::Hand(P0), "{on}");
-        for (_, d) in t.asked() {
+        for (_, d) in t.offered() {
             if let Decision::ChooseEntities { candidates, .. } = d {
                 assert!(!candidates.contains(&Entity::Object(cards[0])), "{on}");
             }
@@ -111,7 +111,7 @@ fn taken<'a>(cost: &str, at: &[(&'a str, Zone)], leaves: bool) -> Option<Vec<&'a
     let moved = there.filter(|(card, (_, zone))| t.zone(**card) != *zone);
     let moved: Vec<&str> = moved.map(|(_, (name, _))| *name).collect();
     if counters == 0 {
-        assert!(t.asked().is_empty(), "{on}: {:?}", t.asked());
+        assert!(t.offered().is_empty(), "{on}: {:?}", t.offered());
         assert!(moved.is_empty(), "{on}: {moved:?}");
     }
     (counters == 2).then_some(moved)

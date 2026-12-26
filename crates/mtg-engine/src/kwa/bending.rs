@@ -20,7 +20,7 @@ use super::*;
 use crate::casting::CastOption;
 use crate::decision::{Answer, Decision};
 use crate::keywords::{Keyword, KeywordKind};
-use crate::mana::{ManaCost, SpendContext};
+use crate::mana::{CostNeed, ManaCost};
 use crate::object::{CastMethod, FaceState, ObjKind};
 use crate::replacement::{EtbInfo, MoveEv};
 use crate::types::counters;
@@ -55,7 +55,9 @@ pub fn airbend(g: &mut Game, p: PlayerId, objs: &[ObjectId], ctx: &mut Ctx) -> V
         .collect();
     let mut exiled_any = false;
     let mut cards = vec![];
-    for new in g.move_objects(moves).into_iter().flatten() {
+    let exiled: Vec<ObjectId> = g.move_objects(moves).into_iter().flatten().collect();
+    // Each card a melded or merged permanent was is exiled this way (CR 713.8c, 731.3c).
+    for new in crate::merge::found_moved(g, exiled, ctx) {
         if !g.is_live(new) || g.obj(new).zone != Zone::Exile {
             continue;
         }
@@ -111,7 +113,8 @@ impl crate::kw::KeywordRules for AirbentCasting {
         opt.method = CastMethod::Alternative(AIRBEND_METHOD);
         opt.alt_cost = Some(Cost::mana(ManaCost::generic(2)));
         opt.tag = Some("airbend");
-        vec![opt]
+        // "Its owner may cast it": as any face or half it could be cast as.
+        crate::cast_faces::for_each_face(g, card, opt)
     }
 }
 
@@ -203,12 +206,13 @@ inventory::submit! { KeywordActionRegistration(&Earthbend) }
 // Waterbend
 // ---------------------------------------------------------------------------
 
-/// The untapped artifacts and creatures `p` controls, split into those that couldn't make
-/// mana now (`source` last among them) and those with a mana ability that taps or
-/// sacrifices them (fewest mana first). Tapping one of the latter for waterbend pays {1}
-/// but gives up the mana it would make: a permanent tapped for mana, or sacrificed for
+/// The untapped artifacts and creatures `p` controls that they could tap for a waterbend cost
+/// of `source` (not that itself, if the cost taps it for its own {T}, `taps_source`): first
+/// those that couldn't make mana now (`source` last among them), then those with a mana ability
+/// that taps or sacrifices them (fewest mana first). Tapping one of the latter for waterbend
+/// pays {1} but gives up the mana it would make: a permanent tapped for mana, or sacrificed for
 /// mana, can't also be tapped for waterbend (CR 118.3, 701.67a).
-fn tappable(g: &Game, p: PlayerId, source: Option<ObjectId>) -> (Vec<ObjectId>, Vec<ObjectId>) {
+fn tappable(g: &Game, p: PlayerId, source: Option<ObjectId>, taps_source: bool) -> Vec<ObjectId> {
     let sources = crate::mana_abilities::mana_sources(g, p, None);
     let mana_made = |id: ObjectId| {
         sources
@@ -221,30 +225,47 @@ fn tappable(g: &Game, p: PlayerId, source: Option<ObjectId>) -> (Vec<ObjectId>, 
         .permanents()
         .filter(|o| o.controller == p && !o.tapped && (o.is_creature() || o.is(CardType::Artifact)))
         .map(|o| o.id)
+        .filter(|id| !(taps_source && Some(*id) == source))
         .partition(|id| mana_made(*id).is_none());
     free.sort_by_key(|c| Some(*c) == source);
     makers.sort_by_key(|c| mana_made(*c));
-    (free, makers)
+    free.append(&mut makers);
+    free
+}
+
+/// The N of each "waterbend {N}" part of `cost`.
+fn amounts(g: &Game, cost: &Cost, ctx: &Ctx) -> Vec<u32> {
+    let amount = |part: &CostPart| match part {
+        CostPart::Effect(e) => match &**e {
+            Effect::KeywordAction {
+                action: KeywordAction::Waterbend,
+                n,
+                ..
+            } => Some(number(g, n, ctx)),
+            _ => None,
+        },
+        _ => None,
+    };
+    cost.parts.iter().filter_map(amount).collect()
 }
 
 /// The generic mana of the "waterbend {N}" parts of `cost`: part of the total cost of a
 /// spell or ability (CR 601.2f, 701.67b), whether mana or tapped artifacts and creatures
 /// pay it.
 pub(crate) fn waterbend_generic(g: &Game, cost: &Cost, ctx: &Ctx) -> u32 {
-    cost.parts
-        .iter()
-        .map(|part| match part {
-            CostPart::Effect(e) => match &**e {
-                Effect::KeywordAction {
-                    action: KeywordAction::Waterbend,
-                    n,
-                    ..
-                } => number(g, n, ctx),
-                _ => 0,
-            },
-            _ => 0,
-        })
-        .sum()
+    amounts(g, cost, ctx).iter().sum()
+}
+
+/// Whether `cost` has a "waterbend {N}" part.
+pub(crate) fn waterbends(cost: &Cost) -> bool {
+    cost.parts.iter().any(is_waterbend)
+}
+
+fn is_waterbend(part: &CostPart) -> bool {
+    matches!(part, CostPart::Effect(e) if matches!(&**e, Effect::KeywordAction {
+        action: KeywordAction::Waterbend,
+        ..
+    }))
 }
 
 /// Whether `cost` has a "waterbend {X}" part.
@@ -276,150 +297,190 @@ pub(crate) fn with_waterbend_x(mut cost: Cost, x: u32) -> Cost {
     cost
 }
 
-/// The generic mana of the "waterbend {N}" parts of `cost` (`p` waterbending) that `p`'s
-/// untapped artifacts and creatures that couldn't make mana don't pay. In a cost that has
-/// mana too (a spell's mana cost with "As an additional cost to cast this spell, waterbend
-/// {X}"), mana pays that much as well as the cost's own mana: the same land can't pay both
-/// (CR 601.2h, 701.67a). Artifacts and creatures that could make mana count as the mana
-/// they'd make.
-pub(crate) fn waterbend_mana_needed(
+/// `cost` without its "waterbend {N}" parts, of whose generic mana mana pays `rest`, with the
+/// cost's own, and as many artifacts and creatures as `tapped` says the others (CR 701.67a-b).
+fn paid_so(cost: &Cost, tapped: usize, rest: u32) -> Cost {
+    let mut cost = cost.clone();
+    cost.parts.retain(|part| !is_waterbend(part));
+    if tapped > 0 {
+        cost.parts.push(CostPart::TapUntapped {
+            filter: Filter::Or(vec![
+                Filter::Type(CardType::Artifact),
+                Filter::Type(CardType::Creature),
+            ]),
+            count: Value::Const(tapped as i32),
+        });
+    }
+    if rest > 0 {
+        let mana = cost.mana.get_or_insert_with(ManaCost::default);
+        mana.add(&ManaCost::generic(rest));
+    }
+    cost
+}
+
+/// The most `p` could pay of the generic mana of a waterbend cost with each number of `cands`
+/// tapped for it, up to `most`: that number, and the mana there could be then.
+fn payable_tapping(g: &Game, p: PlayerId, cands: &[ObjectId], most: usize) -> Vec<usize> {
+    let needs: Vec<CostNeed> = (0..=most).map(|k| to_tap(cands, k)).collect();
+    let mana = crate::mana_abilities::potential_mana_leaving(g, p, None, &needs);
+    let pool = g.player(p).mana_pool.total();
+    let all = |(k, mana): (usize, &u32)| k + pool + *mana as usize;
+    mana.iter().enumerate().map(all).collect()
+}
+
+/// The greatest X `p` could pay "waterbend {X}" for, an upper bound.
+pub(crate) fn most_payable(g: &Game, p: PlayerId) -> usize {
+    let cands = tappable(g, p, None, false);
+    let most = payable_tapping(g, p, &cands, cands.len());
+    most.into_iter().max().unwrap_or(0)
+}
+
+/// How many of `cands` could be tapped for the "waterbend {N}" parts of a cost, `n` in all, in
+/// ascending order: with the mana there could be then, as much as `n` (each with what's over).
+fn numbers(g: &Game, p: PlayerId, n: usize, cands: &[ObjectId]) -> Vec<(usize, usize)> {
+    let most = payable_tapping(g, p, cands, n.min(cands.len()));
+    let over = |(k, most): (usize, usize)| Some((k, most.checked_sub(n)?));
+    most.into_iter().enumerate().filter_map(over).collect()
+}
+
+/// The ways to pay the "waterbend {N}" parts of `cost`, paid for `src`: that cost with each
+/// number of artifacts and creatures tapped for them that could do, and the rest of N paid with
+/// mana together with the cost's own mana, as the same mana can't pay both (CR 601.2h, 701.67a),
+/// nor what's tapped make mana. The likeliest are first. `None` if there's no such part.
+pub(crate) fn ways_to_pay(
     g: &Game,
     p: PlayerId,
     cost: &Cost,
-    source: Option<ObjectId>,
+    src: Option<ObjectId>,
     ctx: &Ctx,
-) -> u32 {
-    let n = waterbend_generic(g, cost, ctx);
-    if n == 0 {
-        return 0;
+) -> Option<Vec<Cost>> {
+    let amounts = amounts(g, cost, ctx);
+    if amounts.is_empty() {
+        return None;
     }
-    let (free, _) = tappable(g, p, source);
-    n.saturating_sub(free.len() as u32)
+    let n = amounts.iter().sum::<u32>() as usize;
+    let mut numbers = numbers(g, p, n, &tappable(g, p, src, cost.has_tap()));
+    numbers.sort_by_key(|(_, over)| std::cmp::Reverse(*over));
+    let way = |(k, _): (usize, usize)| paid_so(cost, k, (n - k) as u32);
+    Some(numbers.into_iter().map(way).collect())
 }
 
-/// Whether `p` could pay {n} with mana.
-fn can_pay_generic(g: &Game, p: PlayerId, n: u32, ctx: &Ctx) -> bool {
-    n == 0 || g.can_pay_cost(p, &Cost::mana(ManaCost::generic(n)), ctx.source, ctx)
+/// What `p` taps for the "waterbend {N}" parts of a cost ([`choose_tapped`]).
+pub(crate) struct Waterbent {
+    /// The cost without them: the mana of N that the tapped permanents don't pay is part of its
+    /// mana.
+    pub cost: Cost,
+    pub tapped: Vec<ObjectId>,
+    amounts: Vec<u32>,
+}
+
+impl Waterbent {
+    /// What's tapped has to be there, untapped, once the mana abilities are activated.
+    pub fn needs(&self) -> CostNeed {
+        to_tap(&self.tapped, self.tapped.len())
+    }
+
+    /// Taps it: the waterbend costs are paid (CR 701.67c). Returns false if it can't be.
+    pub fn pay(&self, g: &mut Game, p: PlayerId) -> bool {
+        for c in &self.tapped {
+            if !g.is_in_zone(*c, Zone::Battlefield) || !g.tap(*c) {
+                return false;
+            }
+        }
+        let n: u32 = self.amounts.iter().sum();
+        g.log(|_| format!("{p} waterbends {{{n}}} (tapping {})", self.tapped.len()));
+        for n in &self.amounts {
+            emit(g, WATERBENT_EVENT, p, None, *n as i32);
+        }
+        true
+    }
+}
+
+fn to_tap(pool: &[ObjectId], count: usize) -> CostNeed {
+    CostNeed {
+        pool: pool.to_vec(),
+        count,
+        taps: true,
+    }
+}
+
+/// `p` chooses which artifacts and creatures to tap for the "waterbend {N}" parts of `cost`,
+/// paid for `src` (CR 701.67a). They're tapped as the cost is paid, after mana abilities are
+/// activated (CR 601.2g-h), so they can't make the mana that pays the rest: `payable` gives, if
+/// that can be paid, what it leaves to tap. If it can't be with those chosen, and by default:
+/// only what the mana available can't pay, first artifacts and creatures that couldn't make mana
+/// (sparing the source), then the others. `None` if nothing pays it.
+pub(crate) fn choose_tapped(
+    g: &mut Game,
+    p: PlayerId,
+    cost: &Cost,
+    src: Option<ObjectId>,
+    ctx: &Ctx,
+    payable: impl Fn(&Game, &Cost, CostNeed) -> Option<Vec<ObjectId>>,
+) -> Option<Waterbent> {
+    let amounts = amounts(g, cost, ctx);
+    let n = amounts.iter().sum::<u32>() as usize;
+    let cands = tappable(g, p, src, cost.has_tap());
+    let most = n.min(cands.len());
+    let rest = |tapped: usize| paid_so(cost, 0, (n - tapped) as u32);
+    let with = |g: &Game, pool: &[ObjectId], k: usize| payable(g, &rest(k), to_tap(pool, k));
+    let mut tapped: Option<Vec<ObjectId>> = None;
+    if most > 0 {
+        let chosen = g.ask(
+            p,
+            Decision::ChooseEntities {
+                source: src,
+                prompt: format!(
+                    "Waterbend {{{n}}}: tap artifacts and creatures to pay its generic mana"
+                ),
+                candidates: cands.iter().map(|c| Entity::Object(*c)).collect(),
+                min: 0,
+                max: most as u32,
+            },
+        );
+        if let Answer::Entities(v) = chosen {
+            let mut of: Vec<ObjectId> = v.iter().filter_map(|e| e.object()).collect();
+            of.sort();
+            of.dedup();
+            if of.len() == v.len() && v.len() <= most && of.iter().all(|c| cands.contains(c)) {
+                tapped = with(g, &of, of.len());
+            }
+        }
+    }
+    let tapped = tapped.or_else(|| {
+        let mut numbers = numbers(g, p, n, &cands).into_iter();
+        let (k, left) = numbers.find_map(|(k, _)| Some((k, with(g, &cands, k)?)))?;
+        Some(with(g, &cands[..k], k).unwrap_or(left))
+    })?;
+    Some(Waterbent {
+        cost: rest(tapped.len()),
+        tapped,
+        amounts,
+    })
+}
+
+/// "Waterbend {n}" as a cost of its own.
+fn waterbend_cost(n: u32) -> Cost {
+    let waterbend = Effect::KeywordAction {
+        action: KeywordAction::Waterbend,
+        who: PlayerRef::You,
+        what: Sel::None,
+        n: Value::Const(n as i32),
+    };
+    Cost {
+        mana: None,
+        parts: vec![CostPart::Effect(Box::new(waterbend))],
+    }
 }
 
 /// Whether `p` could pay "waterbend {n}".
 pub fn can_waterbend(g: &Game, p: PlayerId, n: u32, ctx: &Ctx) -> bool {
-    let (free, makers) = tappable(g, p, ctx.source);
-    let rest = n.saturating_sub(free.len() as u32);
-    if can_pay_generic(g, p, rest, ctx) {
-        return true;
-    }
-    if makers.is_empty() {
-        return false;
-    }
-    // Tapping a permanent that could make mana helps only if its mana couldn't pay (a
-    // restriction on spending it, say): try it on a copy of the game.
-    let mut h = g.clone();
-    let mut rest = rest;
-    for c in makers {
-        if can_pay_generic(&h, p, rest, ctx) {
-            break;
-        }
-        if h.tap(c) {
-            // Tapped for waterbend, it can't also be sacrificed for mana.
-            h.paid_otherwise.push(c);
-            rest -= 1;
-        }
-    }
-    can_pay_generic(&h, p, rest, ctx)
+    g.can_pay_cost(p, &waterbend_cost(n), ctx.source, ctx)
 }
 
 /// `p` pays "waterbend {n}" (CR 701.67a). Returns false if they couldn't.
 pub fn waterbend(g: &mut Game, p: PlayerId, n: u32, ctx: &Ctx) -> bool {
-    if g.dirty {
-        g.recompute();
-    }
-    let (free, makers) = tappable(g, p, ctx.source);
-    let cands: Vec<ObjectId> = free.into_iter().chain(makers).collect();
-    let max = (n as usize).min(cands.len());
-    let entities: Vec<Entity> = cands.iter().map(|c| Entity::Object(*c)).collect();
-    let chosen: Option<Vec<ObjectId>> = if max == 0 {
-        Some(vec![])
-    } else {
-        match g.ask(
-            p,
-            Decision::ChooseEntities {
-                source: ctx.source,
-                prompt: format!(
-                    "Waterbend {{{n}}}: tap artifacts and creatures to pay its generic mana"
-                ),
-                candidates: entities.clone(),
-                min: 0,
-                max: max as u32,
-            },
-        ) {
-            Answer::Entities(v)
-                if v.len() <= max
-                    && v.iter().all(|e| entities.contains(e))
-                    && v.iter().collect::<std::collections::BTreeSet<_>>().len() == v.len() =>
-            {
-                let v: Vec<ObjectId> = v.iter().filter_map(|e| e.object()).collect();
-                // The rest must still be payable with mana once these are tapped, and
-                // without sacrificing them for it (`Game::paid_otherwise`).
-                let mut h = g.clone();
-                for c in &v {
-                    h.tap(*c);
-                }
-                h.paid_otherwise.extend(v.iter().copied());
-                can_pay_generic(&h, p, n - v.len() as u32, ctx).then_some(v)
-            }
-            _ => None,
-        }
-    };
-    // CR 601.2g–h, 701.67a: what's tapped for waterbend is tapped as the cost is paid,
-    // after mana abilities are activated, so it can't also be sacrificed (or exiled or
-    // returned) for the mana that pays the rest (`Game::paid_otherwise`).
-    let mut tapped_ids: Vec<ObjectId> = Vec::new();
-    match chosen {
-        Some(v) => {
-            for c in v {
-                if g.tap(c) {
-                    tapped_ids.push(c);
-                }
-            }
-        }
-        // By default, tap only what the mana available can't pay: first artifacts and
-        // creatures that couldn't make mana (sparing the source), then the others.
-        None => {
-            for c in cands {
-                let rest = n - tapped_ids.len() as u32;
-                if tapped_ids.len() >= max
-                    || g.with_paid_otherwise(&tapped_ids, |g| can_pay_generic(g, p, rest, ctx))
-                {
-                    break;
-                }
-                if g.tap(c) {
-                    tapped_ids.push(c);
-                }
-            }
-        }
-    }
-    let tapped = tapped_ids.len() as u32;
-    let rest = n.saturating_sub(tapped);
-    if rest > 0 {
-        let spend = SpendContext {
-            source: ctx.source,
-            ..Default::default()
-        };
-        let paid = g.with_paid_otherwise(&tapped_ids, |g| {
-            crate::mana_abilities::pay_mana(g, p, &ManaCost::generic(rest), &spend, None)
-        });
-        if paid.is_none()
-            || tapped_ids
-                .iter()
-                .any(|c| !g.is_in_zone(*c, crate::object::Zone::Battlefield))
-        {
-            return false;
-        }
-    }
-    g.log(|_| format!("{p} waterbends {{{n}}} (tapping {tapped})"));
-    emit(g, WATERBENT_EVENT, p, None, n as i32);
-    true
+    g.pay_cost(p, &waterbend_cost(n), ctx.source, ctx)
 }
 
 /// CR 601.2f, 701.67b: the generic mana of a waterbend cost is part of the total cost, so

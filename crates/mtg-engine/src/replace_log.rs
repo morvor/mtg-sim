@@ -64,6 +64,10 @@ pub struct Record {
     /// A followup that happened before the batch's own events were performed (a payment
     /// or sacrifice of an "as enters" cost, CR 614.12b, 702.82a).
     pub pre: bool,
+    /// The batch among what follows from another that this was done for, before that batch's
+    /// own events were performed: the card discarded for a token copy of Mox Diamond, whose
+    /// entering follows from its creation.
+    pub paid_for: Option<u64>,
     /// Players who won or lost the game while the event was being replaced.
     pub won: Vec<u8>,
     pub lost: Vec<u8>,
@@ -127,8 +131,12 @@ pub struct ObjSnap {
     pub token: bool,
     pub types: Vec<String>,
     pub subtypes: Vec<String>,
+    /// It's every creature type, which `subtypes` doesn't list (changeling, Maskwood Nexus).
+    pub every_creature_type: bool,
     pub colors: Vec<String>,
     pub keywords: Vec<String>,
+    /// Its total toxic value (CR 702.164b).
+    pub toxic: u32,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
     pub tapped: bool,
@@ -314,7 +322,8 @@ pub struct CandSnap {
     pub controller: u8,
     pub text: String,
     /// CR 616.1a–e class (0 = self-replacement, 1 = a "can't" effect, CR 614.17c, 2–4 =
-    /// CR 616.1b–d, 5 = any other).
+    /// CR 616.1b–d, 5 = an instruction's own effect on what enters, judged by the permanent,
+    /// 6 = any other).
     pub class: u8,
     pub optional: bool,
     /// The definition of an effect the rules give an entering permanent (its loyalty,
@@ -322,6 +331,10 @@ pub struct CandSnap {
     /// the snapshot has.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub def: Option<serde_json::Value>,
+    /// An effect that would have other damage, dealt at the same time, dealt to this event's
+    /// recipient instead, and may come first (`damage_together.rs`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub on_other_damage: bool,
 }
 
 /// The process that would go on forever if a player kept choosing to have a card put back into
@@ -351,7 +364,8 @@ pub struct StepSnap {
     /// others: its player may not choose them forever (CR 733.3).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub no_return: Option<NoReturn>,
-    /// An optional effect its controller declined.
+    /// It wasn't applied to this event: an optional effect its controller declined, or one
+    /// chosen for other damage dealt at the same time (`damage_together.rs`).
     pub declined: bool,
 }
 
@@ -412,6 +426,9 @@ pub enum EvSnap {
         player: u8,
         amount: u32,
         from_damage: bool,
+        /// The player pays that life (CR 119.4).
+        #[serde(default)]
+        paid: bool,
     },
     AddCounters {
         target: EntSnap,
@@ -419,6 +436,13 @@ pub enum EvSnap {
         n: u32,
         origin: String,
         by: Option<u8>,
+    },
+    /// Counters several players put at once, one event: each part's player, number and origin
+    /// (`counters_together.rs`).
+    AddCountersTogether {
+        target: EntSnap,
+        kind: String,
+        parts: Vec<(Option<u8>, u32, String)>,
     },
     CreateTokens {
         controller: u8,
@@ -482,6 +506,9 @@ struct State {
     followup: Option<u64>,
     /// The batch whose followups are being logged has performed its own events.
     performed: bool,
+    /// The batches among those followups that have been offered and haven't performed their
+    /// own events yet, outermost first.
+    unperformed: Vec<u64>,
     /// The batch inside the open record that nested pipeline calls belong to.
     nested_batch: Option<u64>,
     /// Batches one of whose events was logged (until what follows from them is done).
@@ -505,6 +532,15 @@ struct State {
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State::default());
     static CAPTURING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static PAYING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f`, in which a player loses the life they pay ([`EvSnap::LoseLife`]).
+pub(crate) fn paying<R>(f: impl FnOnce() -> R) -> R {
+    let outer = PAYING.replace(true);
+    let r = f();
+    PAYING.set(outer);
+    r
 }
 
 fn file_sink() -> &'static Option<Mutex<std::fs::File>> {
@@ -568,6 +604,18 @@ pub fn capture<R>(label: &str, f: impl FnOnce() -> R) -> (R, Vec<Record>) {
     (r, recs)
 }
 
+/// Runs `f`, which tries something out in a copy of the game, without logging it.
+pub(crate) fn unlogged<R>(f: impl FnOnce() -> R) -> R {
+    let apart = State {
+        capture: Some(Vec::new()),
+        ..State::default()
+    };
+    let outer = STATE.with(|s| s.replace(apart));
+    let r = f();
+    STATE.with(|s| s.replace(outer));
+    r
+}
+
 fn emit(rec: Record) {
     let captured = STATE.with(|s| {
         let mut s = s.borrow_mut();
@@ -619,6 +667,51 @@ impl Drop for Token {
     }
 }
 
+/// What [`suspend`] put aside.
+#[derive(Clone, Debug, Default)]
+pub enum Suspended {
+    #[default]
+    Off,
+    Record(Box<Record>),
+    Nested(usize),
+}
+
+/// The event `tok` opened waits for others offered at the same time: until [`resume`], nothing
+/// is noted in its record.
+pub fn suspend(mut tok: Token) -> Suspended {
+    match std::mem::replace(&mut tok.0, TokenKind::Off) {
+        TokenKind::Off => Suspended::Off,
+        TokenKind::Record => match STATE.with(|s| s.borrow_mut().open.take()) {
+            Some(rec) => Suspended::Record(Box::new(rec)),
+            None => Suspended::Off,
+        },
+        TokenKind::Nested(i) => STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.depth = s.depth.saturating_sub(1);
+            Suspended::Nested(i)
+        }),
+    }
+}
+
+/// The pipeline goes on with an event put aside by [`suspend`]. What was decided in between, about
+/// several of them, is noted in its record.
+pub fn resume(log: Suspended) -> Token {
+    match log {
+        Suspended::Off => Token(TokenKind::Off),
+        Suspended::Record(mut rec) => STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            rec.decisions.append(&mut s.pending);
+            s.open = Some(*rec);
+            s.depth = 0;
+            Token(TokenKind::Record)
+        }),
+        Suspended::Nested(i) => STATE.with(|s| {
+            s.borrow_mut().depth += 1;
+            Token(TokenKind::Nested(i))
+        }),
+    }
+}
+
 /// A new game begins: what a game that ended in a panic left open is dropped.
 pub fn new_game() {
     if !enabled() {
@@ -630,6 +723,7 @@ pub fn new_game() {
             s.batch = None;
             s.followup = None;
             s.performed = false;
+            s.unperformed.clear();
             s.nested_batch = None;
             s.instead_of = None;
             s.pending.clear();
@@ -697,6 +791,9 @@ pub fn batch_end(prev: &Option<BatchMark>) -> Option<Option<u64>> {
         if outer.is_none() {
             s.followup = id;
             s.performed = false;
+            s.unperformed.clear();
+        } else {
+            s.unperformed.extend(id);
         }
         Some(outer)
     })
@@ -705,8 +802,12 @@ pub fn batch_end(prev: &Option<BatchMark>) -> Option<Option<u64>> {
 /// The batch [`batch_end`] closed (`log`) has performed its own events: what follows from
 /// it now happens after them.
 pub fn batch_performed(log: &Option<Option<u64>>) {
-    if let Some(None) = log {
-        STATE.with(|s| s.borrow_mut().performed = true);
+    match log {
+        Some(None) => STATE.with(|s| s.borrow_mut().performed = true),
+        Some(Some(_)) => STATE.with(|s| {
+            s.borrow_mut().unperformed.pop();
+        }),
+        None => {}
     }
 }
 
@@ -725,6 +826,14 @@ pub fn instead_of(of: Option<u64>) -> Option<u64> {
         return None;
     }
     STATE.with(|s| std::mem::replace(&mut s.borrow_mut().instead_of, of))
+}
+
+/// The record whose event what's being done now is done instead of ([`instead_of`]).
+pub fn doing_instead_of() -> Option<u64> {
+    if !enabled() {
+        return None;
+    }
+    STATE.with(|s| s.borrow().instead_of)
 }
 
 /// The instructions replacement effects left for after an event are about to run: when
@@ -1033,6 +1142,7 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
         rec.batch = s.batch;
         rec.followup = s.followup;
         rec.pre = s.followup.is_some() && !s.performed;
+        rec.paid_for = s.unperformed.last().copied();
         rec.label = s.label.clone().unwrap_or_else(thread_label);
         rec.instead_of = s.instead_of;
         rec.decisions = std::mem::take(&mut s.pending);
@@ -1060,13 +1170,13 @@ pub fn end(g: &Game, mut tok: Token, out: &[ReplEvent]) {
             let mut s = s.borrow_mut();
             s.depth = s.depth.saturating_sub(1);
             if let Some(n) = s.open.as_mut().and_then(|r| r.nested.get_mut(i)) {
-                n.results = out.iter().map(|e| ev_snap(g, e)).collect();
+                n.results = result_snaps(g, out);
             }
         }),
         TokenKind::Record => {
             let rec = STATE.with(|s| s.borrow_mut().open.take());
             if let Some(mut rec) = rec {
-                rec.results = out.iter().map(|e| ev_snap(g, e)).collect();
+                rec.results = result_snaps(g, out);
                 // Instructions its replacement left for after it: they follow from it.
                 if rec.batch.is_none()
                     && rec.followup.is_none()
@@ -1290,8 +1400,10 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
         token: matches!(o.kind, crate::object::ObjKind::Token),
         types: c.card_types.iter().map(lower).collect(),
         subtypes: c.subtypes.iter().map(|s| s.to_string()).collect(),
+        every_creature_type: crate::kw::changeling::every_creature_type(c),
         colors: c.colors.iter().map(lower).collect(),
         keywords,
+        toxic: crate::keyword_impls::total_toxic_value(g, id),
         power: c.power,
         toughness: c.toughness,
         tapped: o.tapped,
@@ -1404,6 +1516,9 @@ fn ev_objects(ev: &ReplEvent) -> Vec<ObjectId> {
         ReplEvent::AddCounters { target, source, .. } => {
             [target.object(), *source].into_iter().flatten().collect()
         }
+        ReplEvent::AddCountersTogether { target, parts, .. } => (target.object().into_iter())
+            .chain(parts.iter().filter_map(|p| p.0.source))
+            .collect(),
         ReplEvent::CreateTokens { source, spec, .. } => {
             [*source, spec.copy_of].into_iter().flatten().collect()
         }
@@ -1413,6 +1528,10 @@ fn ev_objects(ev: &ReplEvent) -> Vec<ObjectId> {
         ReplEvent::Action { object, .. } => object.iter().copied().collect(),
         _ => vec![],
     }
+}
+
+fn result_snaps(g: &Game, out: &[ReplEvent]) -> Vec<EvSnap> {
+    out.iter().map(|e| ev_snap(g, e)).collect()
 }
 
 pub fn ev_snap(g: &Game, ev: &ReplEvent) -> EvSnap {
@@ -1482,6 +1601,7 @@ pub fn ev_snap(g: &Game, ev: &ReplEvent) -> EvSnap {
             player: player.0,
             amount: *amount,
             from_damage: *from_damage,
+            paid: PAYING.get(),
         },
         ReplEvent::AddCounters {
             target,
@@ -1496,6 +1616,18 @@ pub fn ev_snap(g: &Game, ev: &ReplEvent) -> EvSnap {
             n: *n,
             origin: format!("{origin:?}"),
             by: by.map(|p| p.0),
+        },
+        ReplEvent::AddCountersTogether {
+            target,
+            kind,
+            parts,
+        } => EvSnap::AddCountersTogether {
+            target: (*target).into(),
+            kind: kind.to_string(),
+            parts: parts
+                .iter()
+                .map(|(how, n)| (how.by.map(|p| p.0), *n, format!("{:?}", how.origin)))
+                .collect(),
         },
         ReplEvent::CreateTokens {
             controller,

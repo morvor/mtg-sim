@@ -106,10 +106,10 @@ pub const HONE: &str = "hone";
 /// permanent, its controller, the effect, a description).
 pub type CounterReplacement = (ReplKey, ObjectId, PlayerId, ReplacementDef, String);
 
-fn def(action: ReplacementAction) -> ReplacementDef {
+/// (Whether an event is one of `event` is seen in [`counter_replacements`].)
+fn def(event: ReplacementEvent, action: ReplacementAction) -> ReplacementDef {
     ReplacementDef {
-        // Matching is done here, not from this pattern.
-        event: ReplacementEvent::Destroy(Filter::Source),
+        event,
         action,
         self_replacement: false,
         optional: false,
@@ -134,15 +134,6 @@ fn prevent_and_remove_shield() -> ReplacementAction {
     ReplacementAction::PreventAndThen(None, Box::new(remove_a_shield_counter()))
 }
 
-/// Whether `key` is that of an effect a counter creates (CR 122.1c, 122.1h), which is no
-/// ability's.
-pub(crate) fn made_by_a_counter(key: ReplKey) -> bool {
-    matches!(
-        key,
-        ReplKey::Static(_, SHIELD_DESTROY_UID | SHIELD_DAMAGE_UID | FINALITY_UID)
-    )
-}
-
 /// The replacement and prevention effects counters create that apply to a proposed event:
 /// * shield counters (CR 122.1c): "If this permanent would be destroyed as the result of
 ///   an effect, instead remove a shield counter from it" and "If damage would be dealt to
@@ -164,7 +155,7 @@ pub fn counter_replacements(g: &Game, ev: &ReplEvent) -> Vec<CounterReplacement>
                 ReplKey::Static(*obj, SHIELD_DESTROY_UID),
                 *obj,
                 g.obj(*obj).controller,
-                def(remove_shield()),
+                def(ReplacementEvent::Destroy(Filter::Source), remove_shield()),
                 "Shield counter: remove it instead of being destroyed".into(),
             ));
         }
@@ -177,7 +168,15 @@ pub fn counter_replacements(g: &Game, ev: &ReplEvent) -> Vec<CounterReplacement>
                 ReplKey::Static(*o, SHIELD_DAMAGE_UID),
                 *o,
                 g.obj(*o).controller,
-                def(prevent_and_remove_shield()),
+                def(
+                    ReplacementEvent::Damage {
+                        source: Filter::Any,
+                        to_players: None,
+                        to_objects: Some(Filter::Source),
+                        combat_only: false,
+                    },
+                    prevent_and_remove_shield(),
+                ),
                 "Shield counter: prevent the damage and remove it".into(),
             ));
         }
@@ -190,9 +189,14 @@ pub fn counter_replacements(g: &Game, ev: &ReplEvent) -> Vec<CounterReplacement>
                 ReplKey::Static(m.obj, FINALITY_UID),
                 m.obj,
                 g.obj(m.obj).controller,
-                def(ReplacementAction::MoveInstead(Destination::zone(
-                    ZoneKind::Exile,
-                ))),
+                def(
+                    ReplacementEvent::ZoneChange {
+                        filter: Filter::Source,
+                        from: Some(ZoneKind::Battlefield),
+                        to: Some(ZoneKind::Graveyard),
+                    },
+                    ReplacementAction::MoveInstead(Destination::zone(ZoneKind::Exile)),
+                ),
                 "Finality counter: exile it instead".into(),
             ));
         }

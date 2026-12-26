@@ -39,10 +39,10 @@ the script is used up, the first option) or `Callback`. Decisions with one optio
 in the trace as forced and never asked (so they don't consume script entries). The decisions:
 
 1. `ReductionOrder` (601.2f) and `ReductionHalf` (118.7e) while determining the total cost;
-2. `ManaAbility` per mana ability of the payer's permanents, in battlefield order (601.2g):
-   skip it or activate it for one of its outputs; an ability whose cost neither taps nor
-   sacrifices its source is offered again after each activation until it is skipped
-   (reading 8);
+2. if the total cost includes a mana payment (reading 29), `ManaAbility` per mana ability of
+   the payer's permanents, in battlefield order (601.2g): skip it or activate it for one of
+   its outputs; an ability whose cost neither taps nor sacrifices its source is offered again
+   after each activation until it is skipped (reading 8);
 3. `ChooseObject` for "tap an untapped ... you control" costs, then `Convoke` and `Improvise`
    per creature / artifact;
 4. `ChooseObject` for sacrifices, discards, exiling from the hand, then exiling from the
@@ -51,12 +51,21 @@ in the trace as forced and never asked (so they don't consume script entries). T
    {S}, restricted generic, generic (mana of equal attributes is interchangeable, so a shape
    records which mana paid which bucket, not which land made it).
 
-The search drops a branch as soon as the resources left (the pool, the remaining mana
-abilities, creatures, artifacts and graveyard cards) can't cover some set of the buckets still
-required (Hall's condition on a relaxation, so never a payable branch), so `can_pay` and `pay`
-answer large boards quickly; repeated activations of one mana ability take its outputs in the
-order listed, so each multiset of outputs is one payment. Enumerating every shape of a board
-with very many shapes can still run out of the search budget (`PayError::Budget`).
+Whether a payment can still be completed (`can_pay`, and the options of every decision) is
+decided on counts, not one object or one mana at a time (`src/pay/assign.rs`): every object
+that can still help is described by the ways it can be used (the mana its abilities make,
+convoke, a cost that taps, sacrifices, discards or exiles it, delve, also after it got to the
+graveyard by paying another cost), equal objects are one group, and equal mana is one number.
+Objects without a real choice are settled at once, and matching all their units to the
+required buckets is a small maximum-flow problem. Only groups with a choice that matters (two
+mana of one color or two of another, life paid for mana, a card that is in the graveyard only
+if it was discarded) are searched, by how many of their objects are used in each way, with
+Hall's condition on a relaxation to drop what can't work; of a group larger than the mana
+that isn't generic, all the other objects make what gives the most generic mana. So the size
+of X hardly matters: X = 3,000 paid by 3,000 lands is answered, and paid, in milliseconds.
+Repeated activations of one mana ability take its outputs in the order listed, so each
+multiset of outputs is one payment. Enumerating every shape of a board with very many shapes
+can still run out of the search budget (`PayError::Budget`).
 
 `PaymentShape` lists what was used (mana abilities and their output, permanents tapped,
 untapped, convoked, improvised, sacrificed, cards discarded, exiled, delved, counters, life,
@@ -113,20 +122,19 @@ mana ability activated at most once per mana in the total cost.
   Superion), "spend only [colors] mana on X" (Consume Spirit, Crimson Hellkite).
 - **Activation** (602, 606): only the controller (602.2), `{T}`/`{Q}` of a summoning-sick
   creature (602.5a, 302.6), "activate only once each turn" counted on the object across a
-  change of control (602.5b) and per origin for acquired abilities (602.5c), sorcery timing
-  (602.5d), loyalty abilities once per turn at sorcery speed with a per-permanent allowance
-  for effects like Oath of Teferi (606.3), loyalty costs combined (606.5) and checked (606.6),
+  change of control (602.5b) and per acquisition for acquired abilities (602.5c, reading 23),
+  sorcery timing (602.5d), loyalty abilities once per turn at sorcery speed with a
+  per-permanent allowance for effects like Oath of Teferi (606.3), loyalty costs combined (606.5) and checked (606.6),
   mana abilities refused (they are activated while paying).
 - **Overflow**: every amount is a `u64` with checked arithmetic; a component of the total
   cost, or the total, that doesn't fit is `CostError::Overflow` (it couldn't be paid anyway),
-  reductions and counts saturate, mana value saturates at `u64::MAX`, and payment searches
-  bound the requirement by the resources that exist before searching, so a huge X is
-  unpayable at once (a search that still grows past its budget of states is
-  `PayError::Budget`).
+  reductions and counts saturate, mana value saturates at `u64::MAX`, and payments work on
+  counts, so a huge X is unpayable at once (a search that still grows past its budget of
+  states, or a payment of more than 250,000 decisions, is `PayError::Budget`).
 
 ## Tests
 
-`tests/costs/` (one test binary, 125 tests):
+`tests/costs/` (one test binary, 133 tests):
 
 - CR examples (`cr_example!`): 601.2h (Altar's Reap and Thunderscape Familiar), 107.4e
   ({G/W}{G/W}), 107.4f ({W/P}{W/P}), 202.2a, 202.3 ({3}{U}{U}), 202.3b (Huntmaster of the
@@ -146,15 +154,28 @@ mana ability activated at most once per mana in the total cost.
   Ancestral Vision, Void Winnower, Eldrazi Temple, Myr Superion, Consume Spirit, Icehide Troll,
   Training Grounds, Heartstone, Suppression Field, Crimson Hellkite, Pteramander, Ghostfire
   Blade, Carth the Lion, Eidolon of Obstruction, Oath of Teferi, The Chain Veil, Treasonous
-  Ogre, Siege Wurm, Selesnya Evangel, Llanowar Behemoth, Spellwild Ouphe, Jubilant Skybonder,
-  Ashling, Rimebound, Underworld Breach and Teval with Tormenting Voice (the card discarded,
+  Ogre, Volrath the Shapestealer, Likeness Looter and Lazav the Multifarious (a once-each-turn
+  ability copied again), Siege Wurm, Selesnya Evangel, Llanowar Behemoth, Spellwild Ouphe,
+  Jubilant Skybonder, Ashling, Rimebound, Underworld Breach and Teval with Tormenting Voice (the card discarded,
   Fiery Temper or Darksteel Colossus among them, does or doesn't reach the graveyard),
   Riverwheel Sweep with Stormcatch Mentor (each hybrid symbol's half is
   announced before a reduction of {1} or {2} applies: 601.2b, 601.2f, 118.7).
 - Payment shapes and policies, reductions by every kind of symbol, the readings below where
   they are observable, overflow (X, multikicker, reductions, total power, loyalty −X, life
-  at the `u64`/`i64` limits), and searches on large boards (forty lands, a forty-card
-  graveyard).
+  at the `u64`/`i64` limits), searches on large boards (forty lands, a forty-card
+  graveyard), and costs without a mana payment (reading 29).
+
+`src/pay/tests.rs` (unit tests):
+
+- `src/pay/brute.rs`, compiled only for the tests, is the exhaustive search the crate used at
+  first: one object or mana at a time, on copies of the game. On random small boards and costs
+  (seeded; every kind of cost, mana ability and payment keyword) every entry point must give
+  the same result as it: `can_pay`, all the payment shapes, and `pay` with its trace, shape and
+  final game, following the first options or random ones. For more cases after a change of the
+  search:
+  `MTG_COSTS_REF_SEEDS=10000..110000 cargo test --release -p mtg-costs-ref --lib these_seeds -- --ignored`.
+- X = 3,000 paid from the pool, with lands, with lands that offer choices, with life, with
+  convoke, improvise and delve, and beside a sacrifice.
 
 ## What it leaves out
 
@@ -310,9 +331,17 @@ the comparison item (nversion-costs-2):
     well as its other `{T}`/`{Q}` abilities; it doesn't stop convoke (Stoke the Flames'
     ruling), mana abilities without `{T}`, or costs that tap it for another permanent's
     ability or a spell ("tap an untapped creature you control").
-23. **"Activate only once each turn"** is counted per object and per ability identity (the
-    ability and the object it came from, 602.5c); the count stays on the object when its
-    controller changes (602.5b).
+23. **"Activate only once each turn"** is counted per object and per ability identity, the
+    opaque `ActivatedAbility::key` the caller supplies: which instance of the ability it is
+    (113.2c), the object it came from (602.5c) and which acquisition of it. An ability acquired
+    again is a new ability with its own allowance, even if it comes from the same object as
+    before (Volrath, the Shapestealer's, Likeness Looter's and Lazav, the Multifarious's
+    rulings), so it needs a new key; 602.5c alone names only the object it came from. While the
+    object keeps the instance, its key and its count stay, also when its controller changes
+    (602.5b). An ability the object has of itself isn't acquired, so it keeps one key
+    throughout, also if a copy effect or a loss of abilities hides it for a while (the rules
+    and rulings don't say so outright). A caller whose keys name only the ability and its origin
+    gets one count for all acquisitions from that origin.
 24. **Loyalty**: mana increases (Eidolon of Obstruction) add mana and leave the loyalty cost
     alone; loyalty increases (Carth) combine with the loyalty cost into one net number of
     counters (606.5), and 606.6 checks the combined number. Loyalty activations are counted
@@ -332,6 +361,24 @@ the comparison item (nversion-costs-2):
 28. **Offered costs**: the alternative and additional costs an effect grants are offered by the
     spell's characteristics before X and targets are announced (X = 0, no targets), not with
     601.4's look-ahead.
+29. **Mana abilities only for a mana payment.** 601.2g gives the chance to activate mana
+    abilities only "if the total cost includes a mana payment" (also 118.2, 605.3a; 602.2b for
+    abilities), so for a total cost without one none is activated, not even to put a
+    sacrificed permanent into the graveyard for another part of the cost. No rule says in so
+    many words whether {0} is a mana payment; it is a judgment that it isn't: {0} "represents
+    zero mana" and stands for "a cost that can be paid with no resources" (107.4d), paying it
+    is only acknowledging it (118.5), and if it counted, a mana component reduced to {0}
+    (118.7, 601.2f) would still include a mana payment (118.3a's "players can always pay 0
+    mana" says that such a payment succeeds, not that a cost includes one). So a mana cost of
+    {0}, one reduced to {0}, a spell cast "without paying its mana cost" with only non-mana
+    additional costs, and an activation cost of only {T}, {Q}, loyalty or the like include
+    none. How each Phyrexian symbol is paid is announced (601.2b, 118.13a) before the total
+    cost is determined (601.2f), so symbols announced as 2 life are life, and a cost whose
+    symbols were all announced so includes no mana payment, though 107.4f calls them mana
+    symbols; one symbol announced as mana is enough for a mana payment. Convoke, improvise and
+    delve apply only once the total cost is determined (702.51b, 702.126b, 702.66b) and replace
+    paying mana, so a cost they pay entirely still includes a mana payment, and mana abilities
+    may be activated.
 
 ## Differential harness (nversion-costs-2)
 
@@ -385,10 +432,10 @@ filters), and the alternative and additional costs become the card's own. The co
   listed last for this crate, which goes through them in order: it may be tapped for mana
   first.)
 
-Resources this crate can't model (mana abilities with other costs or effects, restricted
-mana) are left out of the payer's resources and the record says so: what this crate can
-pay the engine can then pay too, but not the other way round, so "paid, but unpayable
-here" isn't compared on those records. A record with any other construct this crate
+Resources this crate can't model (mana abilities with other costs or effects, those of
+cards in a hand or a graveyard, restricted mana) are left out of the payer's resources and
+the record says so: what this crate can pay the engine can then pay too, but not the other
+way round, so "paid, but unpayable here" isn't compared on those records. A record with any other construct this crate
 doesn't model is skipped with the first one that stops it (counted by reason).
 `known.rs` counts apart the disagreements a registered reading explains, re-running this
 crate with the reading applied.

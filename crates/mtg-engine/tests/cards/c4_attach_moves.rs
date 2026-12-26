@@ -102,7 +102,7 @@ fn enchantment_alteration_moves_an_aura_to_a_permanent_of_its_hosts_type() {
     t.resolve();
     assert_eq!(t.obj_now(aura).attached_to, Some(Entity::Object(giant)));
     // Only creatures (not the Forest) were offered.
-    let offered = t.asked().into_iter().find_map(|(_, d)| match d {
+    let offered = t.offered().into_iter().find_map(|(_, d)| match d {
         decision::Decision::ChooseEntities { candidates, .. } => Some(candidates),
         _ => None,
     });

@@ -13,7 +13,7 @@ use mtg_engine::*;
 
 /// The questions to choose objects `p` was asked: their candidates, minimum and maximum.
 fn choices(t: &TestGame, p: PlayerId) -> Vec<(Vec<Entity>, u32, u32)> {
-    t.asked()
+    t.offered()
         .into_iter()
         .filter(|(q, _)| *q == p)
         .filter_map(|(_, d)| match d {

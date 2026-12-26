@@ -188,7 +188,7 @@ fn the_gitrog_sacrifices_a_creature_that_saddled_it() {
     assert_eq!(t.life(P1), 14);
     // The creature to sacrifice was chosen among those that saddled it: the Hill Giant.
     let offered = t
-        .asked()
+        .offered()
         .into_iter()
         .skip(asked)
         .find_map(|(p, d)| match d {

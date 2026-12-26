@@ -21,7 +21,7 @@ use crate::events::MoveCause;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::object::Zone;
-use crate::replacement::{EtbInfo, MoveEv};
+use crate::replacement::{EntersAs, EtbInfo, MoveEv};
 use crate::types::*;
 
 /// A [`Destination`] evaluated for one effect: everything that doesn't depend on the
@@ -43,7 +43,7 @@ pub(crate) struct PreparedDestination {
     flipped: bool,
     /// Enters attacking: each object's controller chooses what it attacks (CR 508.4).
     attacking: bool,
-    with_mods: Option<(Option<ObjectId>, PlayerId, Vec<Modification>)>,
+    with_mods: Option<EntersAs>,
     /// `Some(None)`: attached to something undefined (CR 303.4i).
     attach_to: Option<Option<Entity>>,
     /// "In any order": who arranges the cards put into a library position together.
@@ -129,12 +129,11 @@ impl Game {
             counters.push((k.clone(), self.eval_value(v, ctx).max(0) as u32));
         }
         let battlefield = to.zone == ZoneKind::Battlefield;
-        let with_mods = (battlefield && !to.with_mods.is_empty()).then(|| {
-            (
-                ctx.source,
-                ctx.controller,
-                self.fix_mods(&to.with_mods, ctx),
-            )
+        let with_mods = (battlefield && !to.with_mods.is_empty()).then(|| EntersAs {
+            source: ctx.source,
+            controller: ctx.controller,
+            mods: self.fix_mods(&to.with_mods, ctx),
+            only_if: to.with_mods_if.clone(),
         });
         let attach_to = match (&to.attached_to, battlefield) {
             (Some(sel), true) => Some(self.resolve_sel(sel, ctx).first().copied()),

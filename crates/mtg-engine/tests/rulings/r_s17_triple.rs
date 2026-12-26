@@ -31,7 +31,8 @@ fn divided_damage_is_divided_before_its_tripled() {
         .targets(&[Entity::Object(giants[0]), Entity::Object(giants[1])])
         .go();
     // The 2 damage was divided, not 6.
-    let totals: Vec<u32> = t.asked()[from..]
+    let totals: Vec<u32> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             Decision::Divide { total, .. } => Some(*total),

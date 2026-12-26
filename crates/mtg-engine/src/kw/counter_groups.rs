@@ -155,7 +155,6 @@ pub fn distribute(
     up_to: bool,
     ctx: &mut Ctx,
 ) -> u32 {
-    use crate::decision::{Answer, Decision};
     let me = ctx.controller;
     let mut total = g.eval_value(n, ctx).max(0) as u32;
     let cands: Vec<Entity> = g.resolve_sel(among, ctx);
@@ -191,29 +190,8 @@ pub fn distribute(
     if chosen.is_empty() {
         return 0;
     }
-    let k = chosen.len() as u32;
-    let default: Vec<u32> = (0..k)
-        .map(|i| total / k + u32::from(i < total % k))
-        .collect();
     let source = ctx.stack_obj.or(ctx.source).unwrap_or(ObjectId(0));
-    let div = match g.ask(
-        me,
-        Decision::Divide {
-            source,
-            total,
-            recipients: chosen.clone(),
-            min_each: 1,
-        },
-    ) {
-        Answer::Numbers(v)
-            if v.len() == chosen.len()
-                && v.iter().all(|x| *x >= 1)
-                && crate::decision::checked_sum(&v) == Some(total as i64) =>
-        {
-            v.into_iter().map(|x| x as u32).collect()
-        }
-        _ => default,
-    };
+    let div = g.ask_division(me, source, total, &chosen, 1);
     let mut placed = 0;
     for (t, n) in chosen.into_iter().zip(div) {
         placed += g.put_counters(t, kind, n, crate::event_causes::CounterPut::of(ctx));
@@ -226,17 +204,17 @@ pub fn put_event_counters(g: &mut Game, to: &Sel, one_each: bool, ctx: &mut Ctx)
     let Some(ev) = ctx.event.clone() else {
         return 0;
     };
-    let Some(kind) = ev.counter_kind else {
-        return 0;
-    };
-    let n = if one_each { 1 } else { ev.amount.max(0) as u32 };
     // An object that has left its zone is a new object (CR 400.7): nothing is put on it,
     // so "if you do" sees no counters put (Captain Marvel, Apex Avenger gone before its
     // ability resolves).
     let to = g.resolve_sel(to, ctx);
     let mut placed = 0;
     for t in g.all_present_entities(to) {
-        placed += g.put_counters(t, &kind, n, crate::event_causes::CounterPut::of(ctx));
+        // Every kind the event put ("one of each of those kinds"), all at once.
+        for (kind, n) in &ev.counters {
+            let n = if one_each { 1 } else { *n };
+            placed += g.put_counters(t, kind, n, crate::event_causes::CounterPut::of(ctx));
+        }
     }
     placed
 }

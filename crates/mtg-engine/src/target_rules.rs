@@ -3,7 +3,7 @@
 
 use crate::ability::*;
 use crate::decision::{Answer, Decision};
-use crate::eval::Ctx;
+use crate::eval::{Ctx, View};
 use crate::events::Event;
 use crate::game::Game;
 use crate::object::*;
@@ -648,11 +648,95 @@ pub fn relaxed_on_resolution(spec: &TargetSpec) -> Option<TargetSpec> {
     })
 }
 
-/// Whether the stack object `id` (what is choosing targets) is a spell or an activated
-/// ability, not a triggered ability ("can't be the targets of spells or activated
-/// abilities", [`TargetRestriction::SpellsOrActivatedAbilities`]; CR 113.3b–c).
-pub fn is_spell_or_activated(g: &Game, id: ObjectId) -> bool {
-    g.try_obj(id)
-        .and_then(|o| o.stack.as_deref())
-        .is_some_and(|si| !matches!(si.kind, StackKind::Triggered { .. }))
+/// Whether what is choosing targets, the spell or ability `item`, is what a "can't be the
+/// target of [...]" restriction describes ([`TargetRestriction::Sources`]): "black spells",
+/// "abilities from artifact sources". An ability's qualities are its source's (CR 113.7),
+/// but whether it's a spell or an ability is its own: a triggered ability of a spell on the
+/// stack ("When you cast this spell, destroy target permanent") is an ability, not a spell
+/// (CR 112.1, 113.3c, 113.7a).
+pub(crate) fn chooser_matches(g: &Game, item: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
+    fn ability(g: &Game, src: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
+        match f {
+            Filter::Spell | Filter::SpellOnStack => false,
+            Filter::Not(x) => !ability(g, src, x, ctx),
+            Filter::And(v) => v.iter().all(|x| ability(g, src, x, ctx)),
+            Filter::Or(v) => v.iter().any(|x| ability(g, src, x, ctx)),
+            f => g.matches(src, f, ctx),
+        }
+    }
+    let src = g.ability_source_of(item);
+    if src == item {
+        g.matches(item, f, ctx)
+    } else {
+        // (A source out of range of the restriction's controller fits nothing, CR 801.)
+        g.matches(src, &Filter::Any, ctx) && ability(g, src, f, ctx)
+    }
+}
+
+/// The card `card`, only considered for casting, seen as the spell it would be: with the
+/// characteristics `chars`, controlled by the player `by` who would cast it (CR 112.2, 601.3e).
+struct AsSpell<'c> {
+    card: ObjectId,
+    chars: &'c Characteristics,
+    by: PlayerId,
+}
+
+impl View for AsSpell<'_> {
+    fn chars<'a>(&'a self, g: &'a Game, id: ObjectId) -> &'a Characteristics {
+        if id == self.card {
+            self.chars
+        } else {
+            &g.obj(id).chars
+        }
+    }
+    fn controller(&self, g: &Game, id: ObjectId) -> PlayerId {
+        self.controller_override(id).unwrap_or(g.obj(id).controller)
+    }
+    fn controller_override(&self, id: ObjectId) -> Option<PlayerId> {
+        (id == self.card).then_some(self.by)
+    }
+}
+
+/// Whether the source `source` of the spell or ability choosing targets in `choosing` is what
+/// `f` describes, as `of` sees it: "protection from white", "can't be the target of blue
+/// spells" (CR 702.16b). For an ability it's the object the ability comes from. A card that's
+/// only considered for casting is judged as the spell it would be (CR 601.3e). `restricts`:
+/// `f` is of a "can't be the target of [...]" restriction, which says whether it's about spells
+/// or abilities ([`chooser_matches`]); protection from a quality is from both.
+pub(crate) fn source_is(
+    g: &Game,
+    source: ObjectId,
+    f: &Filter,
+    of: &Ctx,
+    choosing: &Ctx,
+    restricts: bool,
+) -> bool {
+    // ("abilities": not spells.)
+    fn of_a_spell(f: &Filter) -> Filter {
+        match f {
+            Filter::And(v) => Filter::And(v.iter().map(of_a_spell).collect()),
+            Filter::Or(v) => Filter::Or(v.iter().map(of_a_spell).collect()),
+            Filter::Not(f) => Filter::Not(Box::new(of_a_spell(f))),
+            f => crate::casting::as_spell_filter(f),
+        }
+    }
+    match &choosing.casting_as {
+        Some(chars) if choosing.casting_card == Some(source) => {
+            let (card, by) = (source, choosing.controller);
+            g.matches_view(&AsSpell { card, chars, by }, card, &of_a_spell(f), of)
+        }
+        _ if restricts => chooser_matches(g, source, f, of),
+        _ => g.matches(g.ability_source_of(source), f, of),
+    }
+}
+
+/// Whether what is choosing targets in `choosing`, `id`, is a spell or an activated ability,
+/// not a triggered ability ("can't be the targets of spells or activated abilities",
+/// [`TargetRestriction::SpellsOrActivatedAbilities`]; CR 113.3b–c), or would be.
+pub(crate) fn is_spell_or_activated(g: &Game, id: ObjectId, choosing: &Ctx) -> bool {
+    choosing.activating
+        || choosing.casting_card == Some(id)
+        || g.try_obj(id)
+            .and_then(|o| o.stack.as_deref())
+            .is_some_and(|si| !matches!(si.kind, StackKind::Triggered { .. }))
 }

@@ -214,7 +214,19 @@ fn chosen_kind(s: &str, c: &Chooser, b: &mut Builder) -> Option<(Filter, &'stati
             f2 => (Some(f2), r),
         }
     };
-    let mut parts = vec![f, Filter::InZone(ZoneKind::Battlefield)];
+    // "A nonland card exiled this way" (Author of Shadows) is in exile.
+    let exiled = super::referents_values_4::EXILED_SNAPSHOT;
+    let zone = match &f {
+        Filter::And(v)
+            if v.iter().any(
+                |x| matches!(x, Filter::In(s) if matches!(s.as_ref(), Sel::Var(n) if *n == exiled)),
+            ) =>
+        {
+            ZoneKind::Exile
+        }
+        _ => ZoneKind::Battlefield,
+    };
+    let mut parts = vec![f, Filter::InZone(zone)];
     parts.extend(control);
     Some((Filter::and(parts), word, rest))
 }
@@ -514,6 +526,8 @@ fn exclude_chosen(e: &mut Effect, drop_other: bool) -> bool {
             fix(f);
             true
         }
+        // ("You may exile all other creatures.")
+        Effect::May { effect, .. } => exclude_chosen(effect, drop_other),
         Effect::Seq(v) => {
             let mut any = false;
             for x in v {

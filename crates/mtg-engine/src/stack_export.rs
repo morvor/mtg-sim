@@ -696,7 +696,7 @@ impl<'a> Board<'a> {
                     Some(q) => Some(json!({"q": q, "spells": true, "abilities": !spells_only})),
                     None => {
                         self.pre.insert("can't be the target of [sources]".into());
-                        g.matches(g.ability_source_of(item), f, &Ctx::new(rs, rc))
+                        crate::target_rules::chooser_matches(g, item, f, &Ctx::new(rs, rc))
                             .then(all)
                     }
                 }
@@ -710,13 +710,13 @@ impl<'a> Board<'a> {
                 self.pre
                     .insert("can't be the target of [opponents' sources]".into());
                 (g.are_opponents(ctl, rc)
-                    && g.matches(g.ability_source_of(item), f, &Ctx::new(rs, rc)))
+                    && crate::target_rules::chooser_matches(g, item, f, &Ctx::new(rs, rc)))
                 .then(all)
             }
             TargetRestriction::SpellsOrActivatedAbilities => {
                 self.pre
                     .insert("can't be the target of spells or activated abilities".into());
-                crate::target_rules::is_spell_or_activated(g, item).then(all)
+                crate::target_rules::is_spell_or_activated(g, item, &Ctx::default()).then(all)
             }
         }
     }
@@ -865,7 +865,8 @@ impl<'a> Board<'a> {
                         Some(q) => hexproof_from.extend(q),
                         None => {
                             self.pre.insert("hexproof from [quality]".into());
-                            if crate::kw::hexproof::quality_stops(g, f, o, self.item) {
+                            let ctx = Ctx::new(None, self.ctl);
+                            if crate::kw::hexproof::quality_stops(g, f, o, self.item, &ctx) {
                                 hexproof_from.push("all".into());
                             }
                         }
@@ -989,11 +990,23 @@ impl<'a> Board<'a> {
                     let applies = match by {
                         TargetRestriction::Opponents => g.are_opponents(self.ctl, p),
                         TargetRestriction::SpellsOrActivatedAbilities => {
-                            crate::target_rules::is_spell_or_activated(g, self.item)
+                            crate::target_rules::is_spell_or_activated(
+                                g,
+                                self.item,
+                                &Ctx::default(),
+                            )
                         }
-                        TargetRestriction::Sources(f) => g.matches(src, f, &Ctx::new(rs, rc)),
+                        TargetRestriction::Sources(f) => {
+                            crate::target_rules::chooser_matches(g, self.item, f, &Ctx::new(rs, rc))
+                        }
                         TargetRestriction::OpponentsSources(f) => {
-                            g.are_opponents(self.ctl, rc) && g.matches(src, f, &Ctx::new(rs, rc))
+                            g.are_opponents(self.ctl, rc)
+                                && crate::target_rules::chooser_matches(
+                                    g,
+                                    self.item,
+                                    f,
+                                    &Ctx::new(rs, rc),
+                                )
                         }
                         TargetRestriction::Any => true,
                     };

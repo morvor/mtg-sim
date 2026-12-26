@@ -147,7 +147,8 @@ fn anticausal_vestige_counts_lands_you_control() {
     let from = t.asked().len();
     destroy(&mut t, vestige);
     t.resolve_all();
-    let choices: Vec<Vec<Entity>> = t.asked()[from..]
+    let choices: Vec<Vec<Entity>> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             Decision::ChooseEntities { candidates, .. } => Some(candidates.clone()),

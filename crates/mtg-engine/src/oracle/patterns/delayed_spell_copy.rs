@@ -128,6 +128,16 @@ fn delayed_copy_of_original(block: &str, _ctx: &CompileContext) -> Option<Vec<Ab
     {
         return None;
     }
+    Some(vec![spell(
+        vec![],
+        copy_once_counters_are_gone(kind),
+        block,
+    )])
+}
+
+/// The delayed triggered ability that removes a counter each upkeep and, once there's none,
+/// puts the card onto the stack.
+pub(crate) fn copy_once_counters_are_gone(kind: &str) -> Effect {
     let card = Sel::Var(EXILED_SPELL_CARD);
     let body = Effect::If {
         cond: still_exiled(),
@@ -157,7 +167,7 @@ fn delayed_copy_of_original(block: &str, _ctx: &CompileContext) -> Option<Vec<Ab
         ])),
         otherwise: Box::new(Effect::Noop),
     };
-    let effect = Effect::DelayedTrigger {
+    Effect::DelayedTrigger {
         trigger: TriggerCond::ForRestOfGame(Box::new(TriggerCond::Where {
             trigger: Box::new(TriggerCond::BeginningOf {
                 step: TriggerStep::Upkeep,
@@ -167,8 +177,7 @@ fn delayed_copy_of_original(block: &str, _ctx: &CompileContext) -> Option<Vec<Ab
         })),
         body: Box::new(Body::effect(body)),
         once: false,
-    };
-    Some(vec![spell(vec![], effect, block)])
+    }
 }
 
 inventory::submit! { AbilityPattern { name: "delayed spell copy: at that player's upkeeps remove a counter, then put it onto the stack as a copy", priority: 41, parse: delayed_copy_of_original } }

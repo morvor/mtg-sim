@@ -124,7 +124,8 @@ fn renounce_the_guilds_doesnt_target_and_sacrifices_simultaneously_in_apnap_orde
     cast_new(&mut t, P0, "Renounce the Guilds", &[]);
     t.resolve_all();
     // P0 chose first; when P1 chose, nothing had been sacrificed yet.
-    let choosers: Vec<PlayerId> = t.asked()[from..]
+    let choosers: Vec<PlayerId> = t
+        .offered_since(from)
         .iter()
         .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))
         .map(|(p, _)| *p)

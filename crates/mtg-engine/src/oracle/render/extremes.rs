@@ -6,7 +6,7 @@ use super::players::Case;
 use super::*;
 
 /// The characteristic a measure of [`vars::TESTED`] names: "power", "mana value".
-fn tested_stat(v: &Value) -> Option<&'static str> {
+pub(super) fn tested_stat(v: &Value) -> Option<&'static str> {
     let tested = |s: &Sel| matches!(s, Sel::Var(vars::TESTED));
     Some(match v {
         Value::PowerOf(s) if tested(s) => "power",
@@ -76,6 +76,9 @@ impl Renderer<'_> {
         atoms(g, &mut o);
         r.sort();
         o.sort();
+        // (A card type both the noun and its kind say.)
+        r.dedup();
+        o.dedup();
         let word = match (greatest, x) {
             (true, "mana value") => "{alt:greatest|highest}",
             (false, "mana value") => "{alt:least|lowest}",
@@ -142,6 +145,9 @@ impl Renderer<'_> {
         atoms(g, &mut o);
         r.sort();
         o.sort();
+        // (A card type both the noun and its kind say.)
+        r.dedup();
+        o.dedup();
         if r != o {
             return None;
         }

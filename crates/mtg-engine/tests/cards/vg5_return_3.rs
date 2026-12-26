@@ -405,7 +405,7 @@ fn return_a_card_from_any_graveyard_to_its_owners_hand() {
             t2.library_top(P0, "Craw Wurm");
             cast_losing_target(&mut t2, n, a);
             assert!(!t2
-                .asked()
+                .offered()
                 .iter()
                 .any(|(_, d)| matches!(d, Decision::YesNo { .. })));
         }),

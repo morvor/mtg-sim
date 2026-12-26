@@ -223,7 +223,8 @@ fn rankle_and_torbran_modes_in_order_and_sacrifices_chosen_in_turn_order() {
     assert!(!t.on_battlefield(bear) && !t.on_battlefield(artist));
     assert!(t.on_battlefield(rt));
     // P0 chose first, then P1.
-    let choosers: Vec<PlayerId> = t.asked()[from..]
+    let choosers: Vec<PlayerId> = t
+        .offered_since(from)
         .iter()
         .filter(|(_, d)| matches!(d, mtg_engine::decision::Decision::ChooseEntities { .. }))
         .map(|(p, _)| *p)

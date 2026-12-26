@@ -685,6 +685,22 @@ fn a_mana_replacement_applies_only_once_the_mana_is_what_it_replaces() {
     }
 }
 
+/// Two multipliers come to the same in either order, unless another effect waits for more mana.
+#[test]
+fn the_order_of_two_multipliers_matters_if_another_effect_waits_for_two_mana() {
+    cr!("106.12b", "616.1f");
+    // Damping Sphere doesn't apply to a Forest's {G}. With Mana Reflection's effect applied
+    // first, then the Sphere's, there's {C}, and Nyxbloom Ancient's makes that {C}{C}{C}; with
+    // the Ancient's first and Mana Reflection's last, {C}{C}.
+    for [a, b] in [
+        ["Nyxbloom Ancient", "Mana Reflection"],
+        ["Mana Reflection", "Nyxbloom Ancient"],
+    ] {
+        let t = board(&[(P0, a), (P0, b), (P0, "Damping Sphere"), (P0, "Forest")]);
+        check(&t, &["{3}", "{C}{C}{C}", "{C}{C}"], &["{4}", "{G}"]);
+    }
+}
+
 #[test]
 fn a_payment_gets_the_order_of_mana_replacements_that_makes_enough() {
     cr!("106.12b", "616.1", "616.1e");

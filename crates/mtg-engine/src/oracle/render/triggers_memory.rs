@@ -307,16 +307,20 @@ impl Renderer<'_> {
         else {
             return None;
         };
-        if !matches!(b.related_to, Some((0, TargetGroup::SameController))) {
+        let (place, card): (Vec<Filter>, Vec<Filter>) =
+            (cf.iter().cloned()).partition(|f| matches!(f, Filter::InZone(ZoneKind::Graveyard)));
+        let one = |t: &TargetSpec| {
+            matches!((&t.min, &t.max), (Value::Const(1), Value::Const(1)))
+                && t.chosen_by.is_none()
+                && !t.chosen_by_opponent
+        };
+        if place.is_empty()
+            || !(one(a) && one(b))
+            || !matches!(b.related_to, Some((0, TargetGroup::SameController)))
+        {
             return None;
         }
-        let card = Filter::and(
-            cf.iter()
-                .filter(|f| !matches!(f, Filter::InZone(ZoneKind::Graveyard)))
-                .cloned()
-                .collect(),
-        );
-        let (pf, card) = (pf.clone(), card);
+        let (pf, card) = (pf.clone(), Filter::and(card));
         let p = self.noun(&pf, Num::One);
         let c = self.noun(&card, Num::One);
         for x in self.introduced.iter_mut() {

@@ -43,6 +43,19 @@ pub struct Equivalence {
 /// The allowed equivalences, applied in order.
 pub const EQUIVALENCES: &[Equivalence] = &[
     Equivalence {
+        pattern: r"\bequal to or less than\b",
+        replacement: "less than or equal to",
+        why: "Wording only (word order): \"equal to or less than N\" is \"less than or equal to \
+              N\".",
+    },
+    Equivalence {
+        pattern: r", until end of turn, (if [^.\n{}]+ instead)\.",
+        replacement: ", $1 until end of turn.",
+        why: "Wording only (word order): the duration of a replacement effect a triggered \
+              ability creates applies to all of it, before or after it (as for a leading \
+              duration, `SENTENCE_FORMS`).",
+    },
+    Equivalence {
         pattern: r"\b(creatures?|permanents?) that (?:isn't|aren't|is not|are not) (enchanted|equipped)\b",
         replacement: "un$2 $1",
         why: "Wording only (grammar): \"a creature that isn't enchanted\" and \"an \
@@ -169,7 +182,7 @@ pub const EQUIVALENCES: &[Equivalence] = &[
               player just named.",
     },
     Equivalence {
-        pattern: r#"(^|[.:—•,] |\n|\bthen |\bif you do, )(target player|target opponent) ([a-z]+s)((?: [^.;",{]*?)?)(,? and|,? then|,? and then|,) ([a-z]+s)\b"#,
+        pattern: r#"(^|[.:—•,] |\n|\bthen |\bif you do, )(target player|target opponent) ([a-z]+s)((?: (?:[^.;",{}]|\{(?:[^{},]|\{(?:[^{},]|\{[^{},]*\})*\})*\})*?)?)(,? and|,? then|,? and then|,) ([a-z]+s)\b"#,
         replacement: "$1$2 $3$4$5 that player $6",
         why: "Wording only (grammar): a clause without a subject after \"and\", \"then\" or \
               a comma shares the subject of the clause before it; for a targeted player, \
@@ -178,7 +191,7 @@ pub const EQUIVALENCES: &[Equivalence] = &[
               that the subject isn't mistaken for the controller's (the next two entries).",
     },
     Equivalence {
-        pattern: r#"(^|[.:—•,] |\n|\bthen |\band |\bif you do, )(each opponent|each player|each other player|target player|target opponent|that player|the player|defending player|its controller|its owner|an opponent|a player|\{alt:[^}]*player[^}]*\}) ([a-z]+s)((?: [^.;",{]*?)?)(,? and|,? then|,? and then|,) ([a-z]+s)\b"#,
+        pattern: r#"(^|[.:—•,] |\n|\bthen |\band |\bif you do, )(each opponent|each player|each other player|target player|target opponent|that player|the player|defending player|its controller|its owner|an opponent|a player|\{alt:[^}]*player[^}]*\}) ([a-z]+s)((?: (?:[^.;",{}]|\{(?:[^{},]|\{(?:[^{},]|\{[^{},]*\})*\})*\})*?)?)(,? and|,? then|,? and then|,) ([a-z]+s)\b"#,
         replacement: "$1$2 $3$4$5 $2 $6",
         why: "Wording only (grammar): a clause without a subject after \"and\", \"then\" or \
               a comma shares the subject of the clause before it: \"each opponent sacrifices \
@@ -432,6 +445,13 @@ pub const EQUIVALENCES: &[Equivalence] = &[
         why: "CR 700.4 (plural).",
     },
     Equivalence {
+        pattern: r"\b(a card(?: [^.,]*?)? would be put|cards? put) into (your|an opponent's) graveyard\b",
+        replacement: "$1 into-the-graveyard-of $2",
+        why: "Not made alike by the next entry: which cards \"creature cards put into your \
+              graveyard this way\" and \"if a card would be put into your graveyard from \
+              anywhere\" are about depends on whose graveyard it is.",
+    },
+    Equivalence {
         pattern: r"\b(to|into|on top of|on the bottom of|onto) (your|its owner's|their owners'|their owner's|its owners'|that player's|their) (hands?|library|libraries|graveyards?)\b",
         replacement: "$1 owner's $3",
         why: "CR 400.3: a card always goes to its owner's hand, library or graveyard, \
@@ -602,6 +622,18 @@ pub const EQUIVALENCES: &[Equivalence] = &[
               (CR glossary, \"Life Total\").",
     },
     Equivalence {
+        pattern: r"\byour life total is (\d+|[a-z]+) or less\b",
+        replacement: "you have $1 or less life",
+        why: "Wording only (synonym): a player's life total is the amount of life they have \
+              (CR glossary, \"Life Total\").",
+    },
+    Equivalence {
+        pattern: r"\blegendary nontoken\b",
+        replacement: "nontoken legendary",
+        why: "Wording only (word order): \"another nontoken legendary permanent\" and \
+              \"another legendary nontoken permanent\" list the same two qualities.",
+    },
+    Equivalence {
         pattern: r"(^|[.:—•] |\n)for each (opponent|player), ([^.]+)\.",
         replacement: "$1$3 for each $2.",
         why: "Wording only (word order): \"for each opponent, create a token\" and \"create \
@@ -765,6 +797,12 @@ pub const EQUIVALENCES: &[Equivalence] = &[
               normalized alternative of a rendering gives the same tokens.)",
     },
     Equivalence {
+        pattern: r"\b(cards?|creatures?|lands?|permanents?|spells?|tokens?)(\}?) you (cast|create|discard|draw|exile|mill|play|sacrifice)\b",
+        replacement: "$1$2 that-you $3",
+        why: "Not dropped by the next entry: \"each other spell you cast this turn\" says who \
+              cast it, and \"each other spell cast this turn\" doesn't.",
+    },
+    Equivalence {
         pattern: r"\byou (draw|discard|mill|scry|surveil|sacrifice|create|put|return|exile|search|reveal|look|shuffle|tap|untap|destroy|investigate|proliferate|seek|conjure|venture|explore|amass|populate|manifest|cloak|choose|add|counter|attach|transform|gain|lose|get|become|take|may|cast|pay|play|win|skip)\b",
         replacement: "$1",
         why: "CR 109.5, 608.2c: \"you\" is the object's controller and the controller \
@@ -797,6 +835,12 @@ pub const EQUIVALENCES: &[Equivalence] = &[
               the object the text already named; the renderer always uses the pronoun. Kept \
               apart from a plain \"its\" as `thatit`, which doesn't match the object itself \
               (see [`token_eq`]).",
+    },
+    Equivalence {
+        pattern: r"\bcast a spell this way(,?) that artifact creature enters\b",
+        replacement: "cast a spell this way$1 it enters",
+        why: "Wording only (anaphora): \"If you cast a spell this way, that artifact creature \
+              enters with a finality counter on it\": the permanent the spell becomes.",
     },
     Equivalence {
         pattern: r"\bthat (creature or planeswalker|creature or vehicle|artifact or creature|spell or ability)\b",
@@ -899,6 +943,13 @@ pub const EQUIVALENCES: &[Equivalence] = &[
               sentence is an effect, not the token's text: a copy of the Bat token Timothar, \
               Baron of Bats creates doesn't have the granted ability, its ruling of \
               2021-11-19, so \"gains\" isn't rewritten.)",
+    },
+    Equivalence {
+        pattern: r"\breturned\b",
+        replacement: "put",
+        why: "Wording only (synonym): see \"return\" below: \"if a permanent was returned \
+              to your hand from the battlefield this turn\" is one put into your hand from \
+              the battlefield.",
     },
     Equivalence {
         pattern: r"\breturn(s?)\b",
@@ -1079,24 +1130,67 @@ pub const EQUIVALENCES: &[Equivalence] = &[
         why: "Wording only (case): \"they\" and \"them\" refer to the same objects.",
     },
     Equivalence {
-        pattern: r"\b(he|she|him)\b",
-        replacement: "~it",
-        why: "Wording only (anaphora): Oracle text of named characters refers to the \
-              permanent by a gendered pronoun where other cards say \"it\". On every card \
-              legal in some format that does so (126 cards, checked Nov 10, 2026) the \
-              pronoun refers to the card itself, as \"him\" right after naming another \
-              creature shows (\"~ becomes a copy of target creature. Prevent all damage that \
-              would be dealt to him\"): `~it`, the object itself.",
+        pattern: r"(^|[^\w~])(~|~it) (enters|enter|escapes|escape)( tapped)? with ([^.,;:{}|]*?\bcounters?) on it\b",
+        replacement: "$1$2 $3$4 with $5 on ~it",
+        why: "Wording only (anaphora): what an object enters or escapes with is on that object \
+              (\"~ enters with a +1/+1 counter on it\", \"on him\").",
     },
     Equivalence {
-        pattern: r"\bher(\.|,|$| deal\b)",
-        replacement: "~it$1",
-        why: "Wording only (anaphora): see \"he\": \"her\" as an object (\"put a +1/+1 \
-              counter on her\"), not the possessive.",
+        pattern: r"(^|[^\w~])(~|~it) (has|have) ([^.,;:{}|]*?\bcounters?) on it\b",
+        replacement: "$1$2 $3 $4 on ~it",
+        why: "Wording only (anaphora): the counters an object has are on that object (\"as long \
+              as ~ has a +1/+1 counter on it\", \"on him\").",
+    },
+    Equivalence {
+        pattern: r"\b(is|was|are|were) an (artifact|enchantment) and a creature\b",
+        replacement: "$1 an $2 creature",
+        why: "Wording only (grammar): what is an artifact and a creature is an artifact \
+              creature.",
+    },
+    Equivalence {
+        pattern: r"\b(artifact|enchantment|land) (creatures?)\b",
+        replacement: "$1-$2",
+        why: "Wording only: one word for \"artifact creatures\", which the comparison would \
+              otherwise take for \"artifacts and creatures\" (it ignores \"and\" and \
+              grammatical number).",
+    },
+    Equivalence {
+        // (Also in the wordings the rendering offers, `{alt:a spell|a spell from ...}`, from
+        // the last to the first.)
+        pattern: r"\b(may (?:\{alt:(?:(?:[^{}]|\{[^{}]*\})*\|)?)?(?:play|cast) (?:\{alt:(?:(?:[^{}]|\{[^{}]*\})*\|)?(?:\{alt:)?)?)an? ",
+        replacement: "${1}one ",
+        why: "Wording only (article): \"you may cast a creature spell from your graveyard this \
+              turn\" is one of them, \"you may cast creature spells ...\" any number (CR \
+              601.3), and the comparison otherwise lets an article be left out and ignores \
+              grammatical number.",
+    },
+    Equivalence {
+        pattern: r"\bin addition to (?:his|her) other\b",
+        replacement: "in addition to its other",
+        why: "Wording only (anaphora): the types an object has besides those an effect adds \
+              are its own, whatever the object is called.",
+    },
+    Equivalence {
+        pattern: r"\b(if (?:that permanent|thatit) (?:was|is) an? \w+ planeswalker, )her controller\b",
+        replacement: "${1}its controller",
+        why: "Wording only (anaphora): Liliana's Defeat calls another permanent \"her\" once \
+              it has said which character that is (a planeswalker type names one, CR 205.3j).",
+    },
+    Equivalence {
+        pattern: r"\b(he|she|him|her)\b",
+        replacement: "~self",
+        why: "Wording only (anaphora): Oracle text of named characters refers to the \
+              permanent by a gendered pronoun where other cards say \"it\". On every other \
+              card legal in some format that does so (checked Dec 24, 2026) the pronoun \
+              refers to the card itself, as \"him\" right after naming another creature \
+              shows (\"~ becomes a copy of target creature. Prevent all damage that would be \
+              dealt to him\"): `~self`, which the rendering must call `~` or `~it`, not \"it\" \
+              (`token_eq`). \"Her\" is also the possessive (\"her power\"), whose \"'s\" isn't \
+              compared.",
     },
     Equivalence {
         pattern: r"\bhis\b",
-        replacement: "~it's",
+        replacement: "~self's",
         why: "Wording only (anaphora): see \"he\".",
     },
     Equivalence {
@@ -1313,6 +1407,8 @@ pub fn self_names(def: &CardDef, face: usize) -> Vec<String> {
             if words.len() > 1 && words[0].len() >= 3 && words[0] != "The" {
                 v.push(words[0].to_string());
             }
+            // "Captain Kirk" (Captain James T. Kirk).
+            v.extend(crate::oracle::self_refs::title_and_surname(n));
         }
     }
     v
@@ -1368,6 +1464,8 @@ fn singular(w: &str) -> String {
         "doesn't" | "don't" => return "don't".into(),
         "isn't" | "aren't" => return "isn't".into(),
         "wasn't" | "weren't" => return "wasn't".into(),
+        // "When ~ die", of a card naming two characters.
+        "dies" => return "die".into(),
         _ => {}
     }
     // "Zombies", "Faeries", "Pixies": nouns ending in "ie".
@@ -1432,7 +1530,10 @@ pub fn normalize_unit(text: &str) -> Vec<String> {
         .replace(['\u{201C}', '\u{201D}'], "\"")
         .to_lowercase();
     s = sentence_rewrites(&s);
-    s = s.replace('\n', " ").replace('•', " ");
+    // (With one space before a mode or a line, as before any other sentence: the patterns
+    // see where it begins.)
+    s = s.replace('•', " ");
+    s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     for (e, re) in EQUIVALENCES.iter().zip(equivalence_regexes()) {
         let Some(re) = re else {
             continue;
@@ -1579,33 +1680,35 @@ fn expand_symbol_counts(tokens: Vec<String>) -> Vec<String> {
 const QUOTE: &str = "\"";
 
 /// After the first "enchanted creature" (or "equipped creature", ...) in a unit, later
-/// ones may be "it": both refer to the object the source is attached to (anaphora). Not
-/// across a quotation mark: in "As long as enchanted permanent is an Equipment, it has
-/// \"Equipped creature has flying.\"" the quoted ability's equipped creature is the
-/// Equipment's.
+/// ones may be "it": both refer to the object the source is attached to (anaphora). Not "an
+/// equipped creature", which is any of them, and not across a quotation mark: in "As long as
+/// enchanted permanent is an Equipment, it has \"Equipped creature has flying.\"" the quoted
+/// ability's equipped creature is the Equipment's.
 fn attached_anaphora(tokens: Vec<String>) -> Vec<String> {
     let heads = ["creature", "permanent", "land", "artifact", "planeswalker"];
+    let any = ["a", "another", "each", "other", "target"];
     let mut out: Vec<String> = Vec::new();
-    let mut seen = false;
+    let mut seen: Option<String> = None;
     let mut i = 0;
     while i < tokens.len() {
         let t = &tokens[i];
         if t == QUOTE {
-            seen = false;
+            seen = None;
             i += 1;
             continue;
         }
         let is_attached = (t == "enchanted" || t == "equipped" || t == "fortified")
             && tokens
                 .get(i + 1)
-                .is_some_and(|n| heads.contains(&n.as_str()));
+                .is_some_and(|n| heads.contains(&n.as_str()))
+            && !out.last().is_some_and(|b| any.contains(&b.as_str()));
         if is_attached {
-            if seen {
+            if seen.as_ref() == Some(t) {
                 out.push("it".into());
             } else {
                 out.push(t.clone());
                 out.push(tokens[i + 1].clone());
-                seen = true;
+                seen = Some(t.clone());
             }
             i += 2;
             continue;
@@ -1842,7 +1945,7 @@ fn sentence_rewrites(s: &str) -> String {
     // either way (CR 601.2c, 602.2b); the instruction that first uses it names it.
     static CHOOSE_TARGET: OnceLock<Option<Regex>> = OnceLock::new();
     if let Some(re) = CHOOSE_TARGET.get_or_init(|| {
-        Regex::new(r"(^|[.:—•] |\n|, )choose ((?:up to (?:one|1) |any number of )?target [^.,]+?)\. ((?:[a-z+/0-9{},-]+ ){1,8}?)(?:each of them|it|thatit|them|that creature|that permanent|that card|the chosen creature|the chosen card)\b").ok()
+        Regex::new(r"(^|[.:—•] |\n|, )choose ((?:up to (?:one|1) |any number of )?(?:other )?target [^.,]+?)\. ((?:[a-z+/0-9{},-]+ ){1,8}?)(?:each of them|it|thatit|them|that creature|that permanent|that card|the chosen creature|the chosen card)\b").ok()
     }) {
         // Only an instruction that acts on it ("tap it", "put a +1/+1 counter on it"),
         // not a condition about something else ("if you control a creature with a
@@ -2194,6 +2297,14 @@ const NOT_FLAVOR: &[&str] = &[
     "echo",
 ];
 
+/// A word with a digit in it other than an ordinal ("3rd", "98th": "Follow the 3rd Rule —"
+/// is a flavor word; "Equip 2 —" isn't).
+fn has_digit_but_no_ordinal(w: &str) -> bool {
+    let rest = w.trim_start_matches(|c: char| c.is_ascii_digit());
+    let ordinal = rest.len() < w.len() && matches!(rest, "st" | "nd" | "rd" | "th");
+    !ordinal && w.chars().any(|c| c.is_ascii_digit())
+}
+
 /// Strips a leading ability word (CR 207.2c) or flavor word (CR 207.2d): "Landfall — ".
 fn strip_ability_word(line: &str) -> String {
     let Some((head, rest)) = line.split_once(" — ") else {
@@ -2228,9 +2339,11 @@ fn strip_ability_word(line: &str) -> String {
     let flavor = !words.is_empty()
         && words.len() <= 7
         && head.chars().next().is_some_and(|c| c.is_uppercase())
-        && !head.contains(['{', ':', '"', ',', '\n', '•', '|'])
+        && !head.contains(['{', ':', '"', '\n', '•', '|'])
+        // One with a comma is written like a title ("Temba, His Arms Wide — ").
+        && (!head.contains(',') || crate::oracle::is_title_cased(head))
         && (!head.contains('~') || self_named)
-        && !head.chars().any(|c| c.is_ascii_digit())
+        && !words.iter().any(|w| has_digit_but_no_ordinal(w))
         && !NOT_FLAVOR.iter().any(|n| h.starts_with(n))
         && !KeywordKind::ALL
             .iter()
@@ -2268,7 +2381,16 @@ pub fn oracle_units(text: &str, names: &[String]) -> Vec<String> {
                         let m = m.strip_prefix("~ — ").unwrap_or(m);
                         last.push_str(&strip_ability_word(m));
                     }
-                    None => last.push_str(l),
+                    // A striation's ability word ("8+ | Multivector Assault Mode —
+                    // Whenever ~ deals ...", CR 207.2c-d, 722.2).
+                    None => match l.split_once(" | ") {
+                        Some((level, m)) => {
+                            last.push_str(level);
+                            last.push_str(" | ");
+                            last.push_str(&strip_ability_word(m));
+                        }
+                        None => last.push_str(l),
+                    },
                 }
                 continue;
             }
@@ -2438,6 +2560,7 @@ pub fn check_card(def: &CardDef) -> CardCheck {
             }
         }
         gaps.extend(r.gaps.iter().cloned());
+        gaps.extend(super::unsaid::unsaid(face, i));
         let (uo, ur, mine) = c;
         if !uo.is_empty() || !ur.is_empty() {
             pass = false;
@@ -2480,6 +2603,13 @@ fn compare_face(
         .collect();
     let (uo, ur) = diff_units(oracle, &mine);
     if uo.is_empty() && ur.is_empty() {
+        return (uo, ur, mine);
+    }
+    // "Solved — A and B." (CR 720.3c): B too works only once the Case is solved, so its
+    // rendering says so. In order, a B without the label would match (a Case's solved
+    // ability is its last).
+    let solved = |u: &&String| u.starts_with("Solved — ");
+    if mine.iter().skip_while(|u| !solved(u)).any(|u| !solved(&u)) {
         return (uo, ur, mine);
     }
     // Fall back to comparing in order (one line may compile to several abilities, or
@@ -2601,8 +2731,14 @@ fn seq_match(r: &[String], o: &[String]) -> bool {
 /// precisely because "it" would now be itself ("Whenever another creature enters,
 /// sacrifice ~. If you do, destroy that creature."). The renderer says `that-object` for
 /// such an object, which matches only "that creature".
+///
+/// "He", "she", "him" and "her" (normalized to `~self`) are the object itself: they match "~"
+/// and `~it`, not the "it" the renderer says for another object.
 pub fn token_eq(x: &str, y: &str) -> bool {
+    let personal = |x: &str, y: &str| x == "~self" && (y == "~" || y == "~it");
     x == y
+        || personal(x, y)
+        || personal(y, x)
         || (x == "~it" && (y == "~" || y == "it"))
         || (y == "~it" && (x == "~" || x == "it"))
         || (x == "thatit" && y == "it")
@@ -2675,6 +2811,13 @@ fn shared_subject_match(oracle: &[String], starts: &[usize], units: &[Vec<String
                     continue;
                 }
                 let prev = &units[i - 1];
+                // One sentence with a condition at its end says it of all its verbs: "~ gets
+                // +2/+2 and can attack as long as ..." isn't "~ gets +2/+2" and "~ can attack
+                // as long as ...", unless the unit before left the same condition out or has
+                // one of its own ("~ has trample as long as ..., haste as long as ...").
+                if dropped_from.is_none() && has_condition(u) && !has_condition(prev) {
+                    continue;
+                }
                 let lcp = prev
                     .iter()
                     .zip(u)
@@ -2700,6 +2843,11 @@ fn shared_subject_match(oracle: &[String], starts: &[usize], units: &[Vec<String
         positions = next;
     }
     positions.contains(&(oracle.len(), None))
+}
+
+/// Whether a normalized unit has a condition ("... as long as ...").
+fn has_condition(u: &[String]) -> bool {
+    u.windows(3).any(|w| w == ["as", "long", "as"])
 }
 
 /// Whether normalized tokens begin with a verb (the predicate after a subject).

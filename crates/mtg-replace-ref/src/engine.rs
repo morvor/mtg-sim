@@ -9,7 +9,9 @@
 //!    616.1a–d, and one is chosen (a recorded decision when there are several) and
 //!    applied; this repeats with the effects that are now applicable (616.1f, 616.2),
 //!    each effect applying at most once to an event and the events that replace it
-//!    (614.5).
+//!    (614.5). Damage from several sources, or to several recipients, that an effect's text
+//!    treats as one event (700.1) is chosen for and changed together: see
+//!    [`Engine::apply_to_damage`] and README reading 32.
 //! 2. An effect either modifies the event (it stays in the loop) or replaces it with a
 //!    sequence of new events, which inherit the set of effects already applied (614.5).
 //!    They are part of the same step ("A modified event occurs instead", 614.6) and join
@@ -30,7 +32,8 @@ use crate::effect::*;
 use crate::event::*;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::rc::Rc;
 
 /// The input of a run (also its JSON format).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -88,6 +91,10 @@ pub struct Outcome {
     pub ignored: Vec<Ignored>,
     pub prevented: Vec<Prevented>,
     pub scheduled: Vec<Scheduled>,
+    /// The game is a draw: every player left lost at once (CR 104.4a), or the additional
+    /// effects of prevention effects formed a loop nobody can stop (104.4b, 733.4).
+    #[serde(default)]
+    pub draw: bool,
     pub state: GameState,
     /// The effects afterwards (uses and shields updated).
     pub effects: Vec<Effect>,
@@ -120,11 +127,20 @@ pub fn run(input: &Input) -> Outcome {
         gains: vec![],
         damage_life: vec![],
         split_off: vec![],
+        side: vec![],
         owed: vec![],
         lineage_life: vec![],
+        barred: vec![],
+        requiring: None,
     };
     for step in &input.steps {
-        e.run_step(step.iter().map(|ev| Pending::new(ev.clone())).collect());
+        let tidied = step.iter().map(|ev| {
+            let mut ev = ev.clone();
+            ev.tidy();
+            Pending::new(ev)
+        });
+        e.run_step(tidied.collect());
+        e.barred.clear();
     }
     e.out.state = e.state;
     e.out.effects = e.effects;
@@ -161,7 +177,36 @@ struct Pending {
     /// be done: it's done once every event of the step has been worked out (README reading
     /// 12).
     costs: Vec<EntryCost>,
+    /// "You may [have it happen]": the player asked as it would, and the object that has them
+    /// choose.
+    may: Option<(PlayerId, Option<ObjectId>)>,
+    /// It is an additional effect of a prevention effect (CR 615.5), a new event.
+    additional: bool,
+    /// The additional effects it comes from, the last one first (see [`Link`]).
+    chain: Option<Rc<Link>>,
+    /// Damage: the effects its player chose to apply to it along with other damage, before
+    /// any other effect on it (see [`Engine::others_first`]).
+    settled: BTreeSet<EffectId>,
 }
+
+/// An additional effect of a prevention effect (CR 615.5) that led to others: the damage it
+/// dealt was prevented by an effect with an additional effect, and so on. The chain is a loop
+/// when the same thing would happen in the same game again.
+#[derive(Debug)]
+struct Link {
+    before: Option<Rc<Link>>,
+    /// How many links there are up to this one.
+    length: usize,
+    events: Vec<Event>,
+    state: GameState,
+    effects: Vec<Effect>,
+    /// How many decisions had been made.
+    decisions: usize,
+}
+
+/// A chain of additional effects this long that doesn't come back to the same game (its
+/// damage grows, say) is taken for a loop.
+const LONGEST_CHAIN: usize = 256;
 
 #[derive(Clone, Debug)]
 struct EntryCost {
@@ -183,6 +228,10 @@ impl Pending {
             lineage: 0,
             of_result: false,
             costs: vec![],
+            may: None,
+            additional: false,
+            chain: None,
+            settled: BTreeSet::new(),
         }
     }
     /// An event that replaces this one, or is a part of it.
@@ -196,12 +245,19 @@ impl Pending {
             of_result: self.of_result,
             of_damage: self.of_damage,
             costs: vec![],
+            may: None,
+            additional: false,
+            chain: self.chain.clone(),
+            settled: BTreeSet::new(),
         }
     }
     fn is_draw(&self) -> bool {
         matches!(self.ev, Event::Draw { .. })
     }
 }
+
+/// What happens instead of an event: in the same step, and in the steps after it.
+type Replacing = (Vec<Pending>, Vec<Vec<Pending>>);
 
 enum Resolution {
     /// The event happens, as modified (an instruction: is carried out).
@@ -299,11 +355,29 @@ struct Engine<'a> {
     /// Events split off the event being resolved (the part of the damage a
     /// `redirect_next` leaves with its recipient), to join the step's queue.
     split_off: Vec<Pending>,
+    /// What effects have happen instead of other damage of the step than the event being
+    /// resolved, as [`Resolution::Replaced`] has it.
+    side: Vec<Replacing>,
     /// What the entering permanents worked out so far need done before they enter.
     owed: Vec<Vec<Vec<Pending>>>,
     /// For each `run_events` running, what the events of each lineage worked out so far do
     /// to the life totals (see [`Event::SetLife`]).
     lineage_life: Vec<BTreeMap<(usize, PlayerId), i64>>,
+    /// Choices that kept a loop going, which their player can't make again (CR 733.3).
+    barred: Vec<Decision>,
+    /// The object whose effect is being applied, which requires the choices made for it (CR
+    /// 800.4g).
+    requiring: Option<ObjectId>,
+}
+
+/// The damage an additional effect of a prevention effect counts (CR 615.5, 615.12).
+#[derive(Clone, Copy)]
+struct DamageCount {
+    /// What was prevented ("for each 1 damage prevented this way").
+    prevented: u32,
+    /// What would have been dealt as the effect was applied, whether or not it could be
+    /// prevented ("prevent that damage and remove that many ... counters").
+    all: u32,
 }
 
 /// See [`Engine::thens`].
@@ -313,7 +387,7 @@ struct PendingThen {
     /// See [`happens_once_for`].
     about: (Option<Target>, Option<ObjectId>),
     at: Pending,
-    total: u32,
+    total: DamageCount,
     /// The life it has a player gain was put into the damage event.
     gained: bool,
 }
@@ -326,9 +400,8 @@ struct PendingThen {
 ///   from that source" (CR 615.8, 615.13), unless the additional effect is about the
 ///   recipient ("that creature").
 /// - From a static ability ("if damage would be dealt to this creature"): the damage to one
-///   recipient (Undergrowth Champion's ruling: "will apply once to all that damage"), but
-///   "once per source of damage" for damage that can't be prevented (Leyline of
-///   Punishment's).
+///   recipient (Undergrowth Champion's ruling: "will apply once to all that damage"),
+///   whether or not it can be prevented (CR 615.12a).
 ///
 /// An additional effect about the source of damage to a player (`ObjExpr::EventObject`)
 /// happens for each source.
@@ -337,7 +410,6 @@ fn happens_once_for(
     then: &[Template],
     source: ObjectId,
     recipient: Target,
-    preventable: bool,
 ) -> (Option<Target>, Option<ObjectId>) {
     let is_static = matches!(origin, Origin::Static { .. });
     let (affected, object) = then
@@ -347,7 +419,7 @@ fn happens_once_for(
     let about_source = object && matches!(recipient, Target::Player(_));
     (
         (is_static || affected || object).then_some(recipient),
-        (about_source || is_static && !preventable).then_some(source),
+        about_source.then_some(source),
     )
 }
 
@@ -420,14 +492,16 @@ impl<'a> Engine<'a> {
     // ------------------------------------------------------------------ views
 
     /// The object, as it last existed on the battlefield if it left it earlier in the step
-    /// being processed (as a cost an entering permanent required): the step's other
-    /// events happen at the same time as its leaving.
+    /// being processed (as a cost an entering permanent required), and as it was face up if
+    /// it was turned face down then (Ixidron): the step's other events happen at the same
+    /// time.
     fn known(&self, id: ObjectId) -> Option<&Object> {
         let now = self.state.obj(id)?;
         self.frames
             .last()
             .and_then(|f| f.before.obj(id))
-            .filter(|b| b.zone == Zone::Battlefield && now.zone != Zone::Battlefield)
+            .filter(|b| b.zone == Zone::Battlefield)
+            .filter(|b| now.zone != Zone::Battlefield || now.face_down && !b.face_down)
             .or(Some(now))
     }
 
@@ -466,7 +540,16 @@ impl<'a> Engine<'a> {
     /// The object as it would exist on the battlefield (CR 614.12).
     fn entering_chars(&self, z: &ZoneChange) -> Chars {
         let o = self.state.obj(z.object);
-        let mut c = if let Some(src) = z.enter.copy_of.and_then(|s| self.state.obj(s)) {
+        let copied = z.enter.copy_of.and_then(|s| {
+            // Still face up as the copy effect was applied, if something entering at the
+            // same time turned it face down (README reading 30).
+            let now = self.state.obj(s)?;
+            if now.face_down {
+                return self.known(s);
+            }
+            Some(now)
+        });
+        let mut c = if let Some(src) = copied {
             src.copiable.clone().unwrap_or_else(|| src.chars.clone())
         } else if let Some(c) = &z.enter.chars {
             c.clone()
@@ -498,6 +581,30 @@ impl<'a> Engine<'a> {
             .unwrap_or_else(|| self.would_be_controller(z))
     }
 
+    /// Who puts how many counters of a kind on an entering permanent.
+    fn enter_parts(&self, z: &ZoneChange, kind: &str) -> Vec<CounterPart> {
+        if let Some(parts) = z.enter.counter_parts.get(kind) {
+            return parts.clone();
+        }
+        vec![CounterPart {
+            by: self.enter_putter(z, kind),
+            amount: z.enter.counters.get(kind).copied().unwrap_or(0),
+        }]
+    }
+
+    /// An effect has a permanent enter with `n` more counters of a kind.
+    fn add_enter_counters(&self, z: &mut ZoneChange, kind: &str, n: u32) {
+        let c = z.enter.counters.entry(kind.into()).or_default();
+        *c = c.saturating_add(n);
+        if let Some(mut parts) = z.enter.counter_parts.get(kind).cloned() {
+            parts.push(CounterPart {
+                by: self.enter_putter(z, kind),
+                amount: n,
+            });
+            z.enter.set_parts(kind, &parts);
+        }
+    }
+
     /// The player counters put on `t` belong with when the putter isn't given: the
     /// object's controller (its owner if it has none), or the player (README reading 16).
     fn holder_player(&self, t: Target) -> PlayerId {
@@ -512,11 +619,15 @@ impl<'a> Engine<'a> {
         self.known(id).and_then(|o| o.abilities_from).unwrap_or(id)
     }
 
-    /// Whose abilities an entering object will have.
-    fn entering_holder(&self, z: &ZoneChange) -> ObjectId {
+    /// Whose abilities an entering object will have; nobody's if it enters as a copy of a
+    /// face-down permanent.
+    fn entering_holder(&self, z: &ZoneChange) -> Option<ObjectId> {
         match z.enter.copy_of {
-            Some(src) => self.holder_of(src),
-            None => z.object,
+            Some(src) => self
+                .known(src)
+                .is_none_or(Object::has_abilities)
+                .then(|| self.holder_of(src)),
+            None => Some(z.object),
         }
     }
 
@@ -604,6 +715,7 @@ impl<'a> Engine<'a> {
             Event::MarkDamage { object, .. }
             | Event::Tap { object }
             | Event::Untap { object }
+            | Event::TurnFaceDown { object }
             | Event::RemoveAllDamage { object }
             | Event::RemoveFromCombat { object } => obj_ctrl(*object),
         }
@@ -633,7 +745,7 @@ impl<'a> Engine<'a> {
                 if *self_only {
                     // As the object (or a copy of it) enters (CR 614.12).
                     if let Some(z) = ev.entering() {
-                        if self.entering_holder(z) == src {
+                        if self.entering_holder(z) == Some(src) {
                             return Some(Some(z.object));
                         }
                     }
@@ -642,7 +754,9 @@ impl<'a> Engine<'a> {
                         .objects
                         .iter()
                         .filter(|o| {
-                            zones.contains(&o.zone) && o.abilities_from.unwrap_or(o.id) == src
+                            zones.contains(&o.zone)
+                                && o.has_abilities()
+                                && o.abilities_from.unwrap_or(o.id) == src
                         })
                         .map(|o| o.id)
                         .collect();
@@ -655,7 +769,7 @@ impl<'a> Engine<'a> {
                         .map(|h| Some(*h))
                 } else {
                     let o = before.obj(src)?;
-                    zones.contains(&o.zone).then_some(Some(src))
+                    (zones.contains(&o.zone) && o.has_abilities()).then_some(Some(src))
                 }
             }
         }
@@ -750,6 +864,11 @@ impl<'a> Engine<'a> {
                     ..
                 },
             ) => rel_matches(*player, *p, cx.you) && from_damage.is_none_or(|x| x == *fd),
+            // "If a player pays life, ... the player loses that much life" (CR 119.4). Paying
+            // 0 life loses none (README reading 33).
+            (Pattern::LoseLife { .. }, Event::PayLife { .. }) => {
+                loss_in_payment(ev).is_some_and(|loss| self.pattern_matches(pat, &loss, cx))
+            }
             (
                 Pattern::PutCounters {
                     on,
@@ -762,13 +881,18 @@ impl<'a> Engine<'a> {
                     counter: k,
                     by_effect,
                     by,
+                    parts,
                     ..
                 },
             ) => {
                 counter.as_ref().is_none_or(|c| c == k)
                     && (!effect_only || *by_effect)
                     && by_rel.is_none_or(|r| {
-                        rel_matches(r, by.unwrap_or_else(|| self.holder_player(*target)), cx.you)
+                        if parts.is_empty() {
+                            let by = by.unwrap_or_else(|| self.holder_player(*target));
+                            return rel_matches(r, by, cx.you);
+                        }
+                        parts.iter().any(|p| rel_matches(r, p.by, cx.you))
                     })
                     && self.recipient_matches(on, *target, ev, cx)
             }
@@ -791,7 +915,10 @@ impl<'a> Engine<'a> {
                 z.enter.counters.iter().any(|(k, n)| {
                     *n > 0
                         && counter.as_ref().is_none_or(|c| c == k)
-                        && by_rel.is_none_or(|r| rel_matches(r, self.enter_putter(z, k), cx.you))
+                        && by_rel.is_none_or(|r| {
+                            let parts = self.enter_parts(z, k);
+                            parts.iter().any(|p| rel_matches(r, p.by, cx.you))
+                        })
                         && !self.probe_entered(
                             z,
                             &chars,
@@ -802,6 +929,7 @@ impl<'a> Engine<'a> {
                                 amount: *n,
                                 by_effect: true,
                                 by: Some(self.enter_putter(z, k)),
+                                parts: vec![],
                             },
                         )
                 }) && self.recipient_matches(on, Target::Object(z.object), ev, cx)
@@ -934,16 +1062,16 @@ impl<'a> Engine<'a> {
                     }
                 }
             }
-            if let (Action::LifeFloor { floor }, Event::LoseLife { player, amount, .. }) =
-                (&e.action, ev)
+            if let (Action::LifeFloor { floor }, Some((player, amount))) =
+                (&e.action, life_lost(ev))
             {
                 // "Damage that would reduce your life total to less than N": only a damage
                 // event that takes it from N or more to less, the life the player gains in
                 // it counted (CR 120.4d's example). A life total already less than N goes
                 // down as normal (Fortune Thief: "won't apply at all").
-                let life = self.state.player(*player).map_or(0, |x| x.life);
-                let after = self.life_after_damage(*player);
-                if life < *floor || after.saturating_sub(i64::from(*amount)) >= *floor {
+                let life = self.state.player(player).map_or(0, |x| x.life);
+                let after = self.life_after_damage(player);
+                if life < *floor || after.saturating_sub(i64::from(amount)) >= *floor {
                     continue;
                 }
             }
@@ -955,6 +1083,9 @@ impl<'a> Engine<'a> {
 
     /// A "can't" effect stops this event (CR 614.17).
     fn restricted_by(&self, ev: &Event) -> Option<EffectId> {
+        if matches!(ev, Event::PayLife { amount: 0, .. }) {
+            return None; // CR 119.4b: "even if an effect says players can't pay life"
+        }
         for r in &self.restrictions {
             if ev.entering().is_some() && matches!(r.pattern, Pattern::PutCounters { .. }) {
                 continue; // counters it would enter with: handled as it enters
@@ -993,7 +1124,15 @@ impl<'a> Engine<'a> {
         if min >= options.len() {
             return (0..options.len()).collect();
         }
-        let chooser = self.state.still_in_game(chooser);
+        let chooser = self.stand_in(chooser, rule);
+        let barred = self.barred_options(chooser, kind, &about, &options);
+        if !barred.is_empty() {
+            // The player must make a different choice (CR 733.3).
+            let left: Vec<usize> = (0..options.len()).filter(|i| !barred.contains(i)).collect();
+            let kept = left.iter().map(|i| options[*i].clone()).collect();
+            let picked = self.decide(chooser, kind, rule, about, kept, min, max);
+            return picked.into_iter().map(|i| left[i]).collect();
+        }
         let (chosen, defaulted) = self
             .policy
             .answer(&mut self.next_answer, &options, min, max);
@@ -1025,11 +1164,152 @@ impl<'a> Engine<'a> {
 
     // ------------------------------------------------------------ the loop
 
-    /// Process events that would happen at the same time, then what follows them.
-    fn run_step(&mut self, pend: Vec<Pending>) {
-        if self.game_over || pend.is_empty() {
-            return;
+    /// The options of a decision its player can't choose again (see [`Engine::barred`]).
+    fn barred_options(
+        &self,
+        chooser: PlayerId,
+        kind: DecisionKind,
+        about: &str,
+        options: &[OptionValue],
+    ) -> BTreeSet<usize> {
+        self.barred
+            .iter()
+            .filter(|d| {
+                d.chooser == chooser && d.kind == kind && d.about == about && d.options == options
+            })
+            .flat_map(|d| d.chosen.iter().copied())
+            .collect()
+    }
+
+    /// The additional effects of a prevention effect are about to happen (CR 615.5): ask
+    /// whether they do, if they're optional, and stop them if they would go round a loop for
+    /// good (README reading 27). `None`: they don't happen.
+    fn begin_additional(&mut self, mut pend: Vec<Pending>) -> Option<Vec<Pending>> {
+        if !pend.iter().any(|p| p.additional) {
+            return Some(pend);
         }
+        let events: Vec<Event> = pend.iter().map(|p| p.ev.clone()).collect();
+        let before = pend.iter().find_map(|p| p.chain.clone());
+        let mut seen = before.as_deref();
+        while let Some(l) = seen {
+            if l.events == events && l.effects == self.effects && l.state == self.state {
+                break;
+            }
+            seen = l.before.as_deref();
+        }
+        let length = before.as_ref().map_or(0, |l| l.length) + 1;
+        let decisions = self.out.decisions.len();
+        let endless = length > LONGEST_CHAIN;
+        if seen.is_some() || endless {
+            let since = seen.map_or(0, |l| l.decisions);
+            if !self.must_choose_differently(since, endless) {
+                self.out.draw = true;
+                self.game_over = true;
+                return None;
+            }
+        }
+        if let Some((chooser, source)) = pend.iter().find_map(|p| p.may) {
+            // An impossible option can't be chosen (CR 608.2d).
+            let mut no = !events.iter().any(|ev| self.can_happen(ev));
+            if !no {
+                let about = describe(&events[0]);
+                let options = vec![OptionValue::Yes, OptionValue::No];
+                self.requiring = source;
+                let asked = self.stand_in(chooser, "615.5");
+                let stopped = endless
+                    || !self
+                        .barred_options(asked, DecisionKind::Optional, &about, &options)
+                        .is_empty();
+                no = stopped
+                    || self.decide_one(asked, DecisionKind::Optional, "615.5", about, options) == 1;
+                if stopped {
+                    self.out.ignored.push(Ignored {
+                        event: events[0].clone(),
+                        reason: format!("player {asked} must end the loop (CR 733.3)"),
+                    });
+                }
+            }
+            if no {
+                return None;
+            }
+        }
+        let link = Rc::new(Link {
+            before,
+            length,
+            events,
+            state: self.state.clone(),
+            effects: self.effects.clone(),
+            decisions,
+        });
+        for p in &mut pend {
+            p.may = None;
+            p.chain = Some(link.clone());
+        }
+        Some(pend)
+    }
+
+    /// Whether an event a player may have happen could happen.
+    fn can_happen(&self, ev: &Event) -> bool {
+        !is_nothing(ev)
+            && !self.has_no_player(ev)
+            && self.restricted_by(ev).is_none()
+            && !matches!(ev, Event::Damage { recipient, .. }
+                if !self.can_be_dealt_damage(*recipient))
+    }
+
+    /// The game has come back to where it was `since` that many decisions: the first player in
+    /// APNAP order who made a choice in the loop, and could make another, must (CR 733.3),
+    /// about an optional additional effect if there is one (Channel Harm's ruling). False: there
+    /// is no such player, so the loop has only mandatory actions (104.4b, 733.4).
+    fn must_choose_differently(&mut self, since: usize, endless: bool) -> bool {
+        let made = &self.out.decisions[since..];
+        if made.iter().any(|d| self.barred.contains(d)) {
+            return true; // Its player is about to have to choose again.
+        }
+        let mut choices: Vec<Decision> = made
+            .iter()
+            .filter(|d| d.max == 1)
+            .filter(|d| {
+                let barred = self.barred_options(d.chooser, d.kind, &d.about, &d.options);
+                (0..d.options.len()).any(|i| !barred.contains(&i) && !d.chosen.contains(&i))
+            })
+            .cloned()
+            .collect();
+        if endless {
+            // Its choices aren't quite the same each time round: only "you may" is certain to
+            // stop it.
+            return choices.iter().any(|d| d.kind == DecisionKind::Optional);
+        }
+        choices.sort_by_key(|d| {
+            (
+                self.state.apnap_rank(d.chooser),
+                d.kind != DecisionKind::Optional,
+                d.seq,
+            )
+        });
+        let Some(d) = choices.into_iter().next() else {
+            return false;
+        };
+        self.barred.push(d);
+        true
+    }
+
+    /// Process events that would happen at the same time, then what follows them, each step
+    /// with what follows it before the next.
+    fn run_step(&mut self, pend: Vec<Pending>) {
+        let mut todo = vec![pend];
+        while let Some(pend) = todo.pop() {
+            if self.game_over || pend.is_empty() {
+                continue;
+            }
+            if let Some(pend) = self.begin_additional(pend) {
+                todo.extend(self.run_one_step(pend).into_iter().rev());
+            }
+        }
+    }
+
+    /// Process events that would happen at the same time, and return what follows them.
+    fn run_one_step(&mut self, pend: Vec<Pending>) -> Vec<Vec<Pending>> {
         self.frames.push(Frame::new(&self.state));
         let later = self.run_events(pend);
         if let Some(f) = self.frames.pop() {
@@ -1046,17 +1326,44 @@ impl<'a> Engine<'a> {
                 .prevented
                 .extend(f.prevented.into_values().filter(|p| p.amount > 0));
         }
-        for step in later {
-            self.run_step(step);
-        }
+        later
     }
 
     /// Put events with the ones of the step still to be processed: in APNAP order of the
     /// player who makes their choices (CR 616.1, 101.4), after that player's others.
-    fn join(&self, queue: &mut std::collections::VecDeque<Pending>, evs: Vec<Pending>) {
+    fn join(&self, queue: &mut VecDeque<Pending>, evs: Vec<Pending>) {
         let mut all: Vec<Pending> = queue.drain(..).chain(evs).collect();
         all.sort_by_key(|p| self.state.apnap_rank(self.affected_player(&p.ev)));
         queue.extend(all);
+    }
+
+    /// What happens instead of an event of the step joins the step's other events.
+    fn take_in(
+        &mut self,
+        mut now: Vec<Pending>,
+        held: &mut VecDeque<Vec<Pending>>,
+        queue: &mut VecDeque<Pending>,
+        pushed: &mut Vec<ObjectId>,
+    ) {
+        let rest = split_at_set_life(&mut now);
+        if !rest.is_empty() {
+            held.push_back(rest);
+        }
+        // The cards an event takes from the top of a library are settled as
+        // it replaces another, before the step's next event is looked at.
+        let mut evs = vec![];
+        for q in now {
+            match q.ev {
+                Event::Mill { .. } | Event::ExileTop { .. }
+                    if self.restricted_by(&q.ev).is_none() =>
+                {
+                    evs.extend(self.expand(&q))
+                }
+                _ => evs.push(q),
+            }
+        }
+        self.note_entering(&evs, pushed);
+        self.join(queue, evs);
     }
 
     /// Process events of the step being processed that happen together (all of them, or
@@ -1085,18 +1392,32 @@ impl<'a> Engine<'a> {
         let mut later: Vec<Vec<Pending>> = vec![];
         // The rest of a sequence, from an instruction that sets a life total on: carried out
         // when what the instructions before it do is known (CR 608.2c).
-        let mut held: std::collections::VecDeque<Vec<Pending>> = Default::default();
+        let mut held: VecDeque<Vec<Pending>> = Default::default();
+        // The additional effects the damage dealt comes from.
+        let chain = pend.iter().find_map(|p| p.chain.clone());
         // Draws are performed one at a time, one player after another (CR 121.2, 121.2c):
         // what replaces one of several isn't simultaneous with the others.
         let several_draws = pend.iter().filter(|p| p.is_draw()).count() > 1;
-        let mut queue = std::collections::VecDeque::new();
+        let mut queue = VecDeque::new();
         self.join(&mut queue, pend);
         // How many of `happens` had their damage's results added.
         let mut resulted = 0;
         // The effects applied to damage that replaced a result of damage.
         let mut had: BTreeSet<EffectId> = BTreeSet::new();
         loop {
-            while let Some(p) = queue.pop_front() {
+            while let Some(mut p) = queue.pop_front() {
+                if let Some((chooser, source)) = p.may.take() {
+                    self.requiring = source;
+                    // "You may" as a part of what replaces an event.
+                    let options = vec![OptionValue::Yes, OptionValue::No];
+                    let kind = DecisionKind::Optional;
+                    if !self.can_happen(&p.ev)
+                        || self.decide_one(chooser, kind, "608.2d", describe(&p.ev), options) == 1
+                    {
+                        later.append(&mut p.after);
+                        continue;
+                    }
+                }
                 let rest: Vec<Event> = queue.iter().map(|p| p.ev.clone()).collect();
                 let to_move = rest
                     .iter()
@@ -1110,9 +1431,13 @@ impl<'a> Engine<'a> {
                     f.to_move = to_move;
                 }
                 let one_of_several_draws = several_draws && p.is_draw();
-                let res = self.resolve(p, &rest);
+                let res = self.resolve(p, &mut queue);
                 for q in std::mem::take(&mut self.split_off).into_iter().rev() {
                     queue.push_front(q);
+                }
+                for (now, mut then) in std::mem::take(&mut self.side) {
+                    self.take_in(now, &mut held, &mut queue, &mut pushed);
+                    later.append(&mut then);
                 }
                 match res {
                     Resolution::Happens(mut p) if p.ev.is_instruction() => {
@@ -1171,27 +1496,8 @@ impl<'a> Engine<'a> {
                         }
                         later.append(&mut then);
                     }
-                    Resolution::Replaced(mut now, mut then) => {
-                        let rest = split_at_set_life(&mut now);
-                        if !rest.is_empty() {
-                            held.push_back(rest);
-                        }
-                        // The cards an event takes from the top of a library are settled as
-                        // it replaces another, before the step's next event is looked at.
-                        let mut evs = vec![];
-                        for q in now {
-                            match q.ev {
-                                Event::Mill { .. } | Event::ExileTop { .. }
-                                    if self.restricted_by(&q.ev).is_none() =>
-                                {
-                                    evs.extend(self.expand(&q))
-                                }
-                                _ => evs.push(q),
-                            }
-                        }
-                        let now = evs;
-                        self.note_entering(&now, &mut pushed);
-                        self.join(&mut queue, now);
+                    Resolution::Replaced(now, mut then) => {
+                        self.take_in(now, &mut held, &mut queue, &mut pushed);
                         later.append(&mut then);
                     }
                     Resolution::After(mut n, p) => {
@@ -1259,6 +1565,7 @@ impl<'a> Engine<'a> {
                 applied: had.clone(),
                 of_result: true,
                 of_damage: true,
+                chain: chain.clone(),
                 ..Pending::new(ev)
             });
             let results = results.chain(gains).collect();
@@ -1273,7 +1580,7 @@ impl<'a> Engine<'a> {
                 continue;
             };
             for tm in then.iter().filter(|tm| !gains_life(tm)) {
-                later.push(self.instantiate(tm, &t.effect, t.cx, &t.at, None, Some(t.total)));
+                later.push(self.additional_effect(tm, &t.effect, t.cx, &t.at, t.total));
             }
         }
 
@@ -1323,6 +1630,13 @@ impl<'a> Engine<'a> {
         }
         if !losers.is_empty() {
             self.leave_game(&losers);
+        } else if self
+            .state
+            .objects
+            .iter()
+            .any(|o| !o.control_effects.is_empty())
+        {
+            self.end_control_effects(&[]);
         }
         for id in pushed {
             if let Some(i) = self.entering.iter().position(|x| *x == id) {
@@ -1344,28 +1658,14 @@ impl<'a> Engine<'a> {
                 p.library.clear();
             }
         }
-        let mut exiled = vec![];
         for o in &mut self.state.objects {
             if players.contains(&o.owner) {
                 o.zone = Zone::Outside;
                 o.controller = None;
-                o.control_effect = false;
-            } else if o.controller.is_some_and(|c| players.contains(&c)) {
-                if o.control_effect {
-                    o.controller = Some(o.owner);
-                    o.control_effect = false;
-                } else if matches!(o.zone, Zone::Battlefield | Zone::Stack) {
-                    exiled.push(ZoneChange::new(o.id, o.zone, Zone::Exile, Cause::Effect));
-                }
+                forget_control(o);
             }
         }
-        let group: Vec<Event> = exiled
-            .into_iter()
-            .filter_map(|z| self.execute(Event::ZoneChange(z)))
-            .collect();
-        if !group.is_empty() {
-            self.out.groups.push(group);
-        }
+        self.end_control_effects(players);
         let mut left: Vec<_> = self
             .state
             .players
@@ -1376,6 +1676,143 @@ impl<'a> Engine<'a> {
             last.won = true;
         }
         self.game_over = left.is_empty() || left.iter().any(|p| p.won);
+        self.out.draw |= left.is_empty();
+    }
+
+    /// Control effects end as their player leaves the game (CR 800.4a) or their source leaves
+    /// the battlefield: another one still there, or else the player who controls the object by
+    /// default, decides who controls it then. What a player who left controls after that is
+    /// exiled (800.4a, 800.4c). `leaving`: the players leaving now. README reading 31.
+    fn end_control_effects(&mut self, leaving: &[PlayerId]) {
+        loop {
+            let mut changed = self.settle_control(false);
+            // What a static ability of a permanent they still control gives them ends too.
+            changed.extend(self.settle_control(true));
+            let exiled: Vec<ZoneChange> = self
+                .state
+                .objects
+                .iter()
+                .filter(|o| matches!(o.zone, Zone::Battlefield | Zone::Stack))
+                .filter(|o| {
+                    o.controller.is_some_and(|c| {
+                        self.has_left_game(c) && (leaving.contains(&c) || changed.contains(&o.id))
+                    })
+                })
+                .map(|o| ZoneChange::new(o.id, o.zone, Zone::Exile, Cause::Effect))
+                .collect();
+            let group: Vec<Event> = exiled
+                .into_iter()
+                .filter_map(|z| self.execute(Event::ZoneChange(z)))
+                .collect();
+            if group.is_empty() {
+                return;
+            }
+            // Their leaving may end effects of theirs.
+            self.out.groups.push(group);
+        }
+    }
+
+    /// Remove the control effects that have ended and work out who controls the objects they
+    /// apply to; returns the objects whose controller or effects changed. A static ability's
+    /// effect that gives control to a player who left ends only if `all`: its source may
+    /// itself be about to come under another player's control.
+    fn settle_control(&mut self, all: bool) -> BTreeSet<ObjectId> {
+        let mut changed = BTreeSet::new();
+        // Each pass follows one more source whose controller changed.
+        for _ in 0..=self.state.objects.len() {
+            let mut again = false;
+            for i in 0..self.state.objects.len() {
+                let o = &self.state.objects[i];
+                if !(o.control_effect || !o.control_effects.is_empty())
+                    || !matches!(o.zone, Zone::Battlefield | Zone::Stack)
+                {
+                    continue;
+                }
+                let default = o.default_controller.unwrap_or(o.owner);
+                let (controller, lasting) = if o.control_effects.is_empty() {
+                    // Only that there is an effect is known.
+                    match o.controller.filter(|c| !self.has_left_game(*c)) {
+                        Some(_) => continue,
+                        None => (default, vec![]),
+                    }
+                } else {
+                    let mut controller = default;
+                    let mut lasting = vec![];
+                    for e in &o.control_effects {
+                        if let Some(p) = self.control_given(e) {
+                            if !self.has_left_game(p) || (e.player.is_none() && !all) {
+                                controller = p;
+                                lasting.push(e.clone());
+                            }
+                        }
+                    }
+                    (controller, lasting)
+                };
+                if o.controller == Some(controller) && o.control_effects == lasting {
+                    continue;
+                }
+                let o = &mut self.state.objects[i];
+                o.controller = Some(controller);
+                o.control_effect = !lasting.is_empty();
+                o.control_effects = lasting;
+                changed.insert(o.id);
+                again = true;
+            }
+            if !again {
+                break;
+            }
+        }
+        changed
+    }
+
+    /// Whom an effect gives control of its object to; `None` if it has ended.
+    fn control_given(&self, e: &ControlEffect) -> Option<PlayerId> {
+        let source = match e.source {
+            Some(s) => Some(self.state.obj(s).filter(|o| o.zone == Zone::Battlefield)?),
+            None => None,
+        };
+        // A static ability's effect needs the ability (Ixidron may have turned it face down).
+        e.player.or_else(|| {
+            source
+                .filter(|o| o.has_abilities())
+                .map(Object::controller_or_owner)
+        })
+    }
+
+    fn has_left_game(&self, p: PlayerId) -> bool {
+        self.state.player(p).is_some_and(|x| x.left_game)
+    }
+
+    /// Who makes a choice of a player who may have left the game. If a rule requires it, the
+    /// next player in turn order (CR 800.4h); if an object does, a player its controller
+    /// chooses: another opponent, as the one who left was (there are no teams here; 800.4g).
+    fn stand_in(&mut self, chooser: PlayerId, rule: &str) -> PlayerId {
+        if !self.has_left_game(chooser) {
+            return chooser;
+        }
+        let by_a_rule = rule.starts_with("616.1") || rule == "615.7";
+        let controller = self
+            .requiring
+            .filter(|_| !by_a_rule)
+            .and_then(|o| self.state.obj(o)?.controller)
+            .filter(|c| !self.has_left_game(*c));
+        let Some(controller) = controller else {
+            return self.state.still_in_game(chooser);
+        };
+        let others: Vec<PlayerId> = self
+            .state
+            .players
+            .iter()
+            .filter(|p| !p.left_game && p.id != controller)
+            .map(|p| p.id)
+            .collect();
+        if others.is_empty() {
+            return controller;
+        }
+        let options = others.iter().map(|p| OptionValue::Player(*p)).collect();
+        let about = format!("player {controller} chooses who makes player {chooser}'s choice");
+        let kind = DecisionKind::ChoosePlayer;
+        others[self.decide_one(controller, kind, "800.4g", about, options)]
     }
 
     /// Whether an event can't happen because a player has left the game: something that
@@ -1528,7 +1965,7 @@ impl<'a> Engine<'a> {
         }
     }
 
-    fn resolve(&mut self, mut p: Pending, rest: &[Event]) -> Resolution {
+    fn resolve(&mut self, mut p: Pending, queue: &mut VecDeque<Pending>) -> Resolution {
         // A zone change of an object that isn't in that zone (any more) never happens:
         // replacement effects have nothing to replace (CR 614.7, 400.7). Neither does a
         // second one of an object another event of the step moves (CR 400.6; Hyena Umbra's
@@ -1556,21 +1993,16 @@ impl<'a> Engine<'a> {
             }
         }
         loop {
+            self.strip_blocked_parts(&mut p.ev);
             if is_nothing(&p.ev) {
                 // CR 614.7a, 119.10: no event to replace.
                 self.owe(p.costs, false);
                 return Resolution::Replaced(vec![], p.after);
             }
+            let rest: Vec<Event> = queue.iter().map(|q| q.ev.clone()).collect();
+            let rest = rest.as_slice();
             let no_player = self.has_no_player(&p.ev);
-            let impossible = self.restricted_by(&p.ev).is_some();
-            let mut cands = self.applicable(&p.ev, &p.applied);
-            if no_player && p.ev.entering().is_none() {
-                cands.clear(); // CR 614.7: no event to replace
-            }
-            if impossible {
-                // CR 614.17c: only self-replacement effects can modify it.
-                cands.retain(|(i, _)| self.effects[*i].tier() == Tier::SelfReplacement);
-            }
+            let mut cands = self.offered(&p);
             // CR 616.1g: an effect on an event contained within another can't be chosen
             // until one on the containing event has been. A destruction contains the zone
             // change it is (701.8a, worded as 701.7a has creating a token put it onto the
@@ -1581,6 +2013,15 @@ impl<'a> Engine<'a> {
                 .any(|(i, _)| on_destruction(&self.effects[*i].pattern))
             {
                 cands.retain(|(i, _)| on_destruction(&self.effects[*i].pattern));
+            }
+            // So does paying life contain losing it (README reading 33).
+            if let Some(loss) = loss_in_payment(&p.ev) {
+                let on_payment = |(i, cx): &(usize, Ctx)| {
+                    !self.pattern_matches(&self.effects[*i].pattern, &loss, *cx)
+                };
+                if cands.iter().any(on_payment) {
+                    cands.retain(on_payment);
+                }
             }
             if cands.is_empty() {
                 if no_player {
@@ -1624,11 +2065,28 @@ impl<'a> Engine<'a> {
             };
             let (idx, cx) = cands[pick];
             let eff = self.effects[idx].clone();
+            if matches!(p.ev, Event::Damage { .. }) && changes_damage(&eff.action) {
+                // With the other damage it applies to at once (README reading 32).
+                let (left, replaced) = self.apply_to_damage(&eff, cx, p, queue);
+                p = left;
+                match replaced {
+                    Some((now, then)) => return Resolution::Replaced(now, then),
+                    None => continue,
+                }
+            }
             p.applied.insert(eff.id);
             let before = p.ev.clone();
             let riders = p.after.len();
             let costs = p.costs.len();
+            let others = self.set_aside(&eff, cx, &mut p.ev);
             let result = self.apply(&eff, cx, &mut p, rest);
+            if let Some(others) = others {
+                match result {
+                    Applied::Continue => p.ev = before.clone(),
+                    // What the other players put is still put.
+                    Applied::Gone | Applied::Replaced(_) => self.split_off.push(p.child(others)),
+                }
+            }
             // Whether it prevented or replaced anything: a prevention's additional effect
             // on damage it couldn't prevent doesn't count (CR 615.12).
             let changed = match result {
@@ -1667,30 +2125,8 @@ impl<'a> Engine<'a> {
                     self.owe(p.costs, false);
                     return Resolution::Replaced(vec![], p.after);
                 }
-                Applied::Replaced(mut steps) => {
-                    // What replaces the event is part of the step (CR 614.6), up to the
-                    // first draw: "if there are any parts of the original event that
-                    // haven't been replaced, those parts occur first, then the card draws
-                    // happen one at a time" (121.7), and what follows a draw follows it. So
-                    // does an instruction that needs the game as the ones before it left it
-                    // (README reading 25).
-                    let mut damage = false;
-                    let draw = steps
-                        .iter()
-                        .enumerate()
-                        .position(|(i, s)| {
-                            let split = s.iter().any(|q| match q.ev {
-                                Event::Draw { .. } => true,
-                                Event::MoveAll { .. } => i > 0,
-                                Event::SetLife { .. } => damage,
-                                _ => false,
-                            });
-                            damage |= s.iter().any(|q| matches!(q.ev, Event::Damage { .. }));
-                            split
-                        })
-                        .unwrap_or(steps.len());
-                    let mut then = steps.split_off(draw);
-                    let now: Vec<Pending> = steps.into_iter().flatten().collect();
+                Applied::Replaced(steps) => {
+                    let (now, mut then) = split_steps(steps);
                     if let Event::ZoneChange(z) = &p.ev {
                         // "Instead exile it and ...": the object moves in the step.
                         if now
@@ -1708,22 +2144,150 @@ impl<'a> Engine<'a> {
         }
     }
 
+    // ------------------------------------------------------ parts of counters
+
+    /// Which parts of the counters several players put a pattern matches: with `by`, those of
+    /// the players it names.
+    fn matching_parts(&self, pat: &Pattern, ev: &Event, cx: Ctx) -> Vec<bool> {
+        let Event::PutCounters { parts, .. } = ev else {
+            return vec![];
+        };
+        parts
+            .iter()
+            .map(|part| self.pattern_matches(pat, &only_part(ev, *part), cx))
+            .collect()
+    }
+
+    /// The parts of a counters event that a "can't" effect about who puts them stops don't
+    /// happen (CR 614.17); the rest does. (If it stops them all, the event can't happen.)
+    fn strip_blocked_parts(&mut self, ev: &mut Event) {
+        let Event::PutCounters { parts, .. } = &*ev else {
+            return;
+        };
+        let (mut kept, mut blocked) = (vec![], vec![]);
+        for part in parts {
+            let alone = only_part(ev, *part);
+            match self.restricted_by(&alone) {
+                Some(r) => blocked.push(Ignored {
+                    event: alone,
+                    reason: format!("can't happen (restriction {r}, CR 614.17)"),
+                }),
+                None => kept.push(*part),
+            }
+        }
+        if !kept.is_empty() && !blocked.is_empty() {
+            self.out.ignored.extend(blocked);
+            ev.set_parts(&kept);
+        }
+    }
+
+    /// An effect that asks who puts the counters replaces only those players' parts: leave
+    /// them in the event, and return the event of the others, if there are any. (What
+    /// `modify_count` does to each part is worked out in [`Engine::modify_parts`].)
+    fn set_aside(&self, eff: &Effect, cx: Ctx, ev: &mut Event) -> Option<Event> {
+        if matches!(eff.action, Action::ModifyCount { .. } | Action::All { .. }) {
+            return None;
+        }
+        let hits = self.matching_parts(&eff.pattern, ev, cx);
+        if hits.iter().all(|h| *h) {
+            return None;
+        }
+        let Event::PutCounters { parts, .. } = &*ev else {
+            return None;
+        };
+        let parts = parts.clone();
+        let pick = |hit: bool| -> Vec<CounterPart> {
+            let it = parts.iter().zip(&hits).filter(|(_, h)| **h == hit);
+            it.map(|(p, _)| *p).collect()
+        };
+        let mut others = ev.clone();
+        others.set_parts(&pick(false));
+        ev.set_parts(&pick(true));
+        Some(others)
+    }
+
+    /// `modify_count` on counters several players put, `about` (README reading 6). `each`: the
+    /// effect asks who puts them, and changes each of the parts that `hits` marks. Otherwise it
+    /// changes the total once. What isn't a change of each part (a fixed number, or what the
+    /// parts lose by being rounded separately) is made in one of them, of `chooser`'s choice.
+    fn modify_parts(
+        &mut self,
+        about: &Event,
+        hits: &[bool],
+        each: bool,
+        (multiply, divide, add): (u32, u32, i64),
+        chooser: PlayerId,
+    ) -> Vec<CounterPart> {
+        let Event::PutCounters { parts, .. } = about else {
+            return vec![];
+        };
+        let scale = |n: i128| n * i128::from(multiply) / i128::from(divide.max(1));
+        let old: i128 = parts
+            .iter()
+            .zip(hits)
+            .filter(|(_, h)| **h)
+            .map(|(p, _)| i128::from(p.amount))
+            .sum();
+        let mut new: Vec<(PlayerId, i128)> = parts
+            .iter()
+            .zip(hits)
+            .map(|(p, h)| {
+                let n = i128::from(p.amount);
+                (p.by, if *h { scale(n) } else { n })
+            })
+            .collect();
+        let mut open: Vec<usize> = (0..new.len()).filter(|i| hits[*i]).collect();
+        let scaled: i128 = open.iter().map(|i| new[*i].1).sum();
+        let whole = if each { scaled } else { scale(old) };
+        let mut change = (whole + i128::from(add)).max(0) - scaled;
+        while change != 0 {
+            if change < 0 {
+                open.retain(|i| new[*i].1 > 0);
+            }
+            let k = match open.len() {
+                0 => break,
+                1 => 0,
+                _ => {
+                    let options = open.iter().map(|i| OptionValue::Player(new[*i].0));
+                    self.decide_one(
+                        chooser,
+                        DecisionKind::CounterPart,
+                        "616.1",
+                        describe(about),
+                        options.collect(),
+                    )
+                }
+            };
+            // A part can't lose more than it has: the rest is taken from another.
+            let n = &mut new[open.remove(k)].1;
+            *n += change;
+            change = (*n).min(0);
+            *n = (*n).max(0);
+        }
+        new.into_iter()
+            .map(|(by, n)| CounterPart {
+                by,
+                amount: u32::try_from(n).unwrap_or(u32::MAX),
+            })
+            .collect()
+    }
+
     // ------------------------------------------------------------ applying
 
     fn apply(&mut self, eff: &Effect, cx: Ctx, p: &mut Pending, rest: &[Event]) -> Applied {
         let chooser_you = cx.you;
+        self.requiring = eff.source;
         match &eff.action {
             Action::ChangeDestination { to, counters } => {
                 if let Event::ZoneChange(z) = &mut p.ev {
                     z.to = *to;
-                    // Onto the battlefield, they're counters it enters with (CR 122.6).
-                    let m = if *to == Zone::Battlefield {
-                        &mut z.enter.counters
-                    } else {
-                        &mut z.with_counters
-                    };
                     for (k, n) in counters {
-                        let c = m.entry(k.clone()).or_default();
+                        if *to == Zone::Battlefield {
+                            // They're counters it enters with (CR 122.6).
+                            self.add_enter_counters(z, k, *n);
+                            continue;
+                        }
+                        let c = z.with_counters.entry(k.clone()).or_default();
                         *c = c.saturating_add(*n);
                     }
                 }
@@ -1757,8 +2321,9 @@ impl<'a> Engine<'a> {
                 cost,
                 otherwise_to,
             } => {
-                // A cost is paid in full or not at all (CR 118.3; README reading 4).
-                let mut doing = self.cost_payable(cost, cx, &p.ev);
+                // Paid in full or not at all (CR 118.3; README reading 4).
+                let payable = self.cost_payable(cost, *optional, cx, &p.ev);
+                let mut doing = payable.is_ok();
                 if *optional && doing {
                     let i = self.decide_one(
                         chooser_you,
@@ -1777,13 +2342,12 @@ impl<'a> Engine<'a> {
                     });
                     return Applied::Continue;
                 }
-                if !*optional {
+                if let (Err(why), false) = (payable, *optional) {
                     for t in cost {
-                        if let Some(event) = self.choice(t, cx, &p.ev, None) {
+                        if let Some(event) = self.choice(t, cx, &p.ev, None, None) {
                             self.out.ignored.push(Ignored {
                                 event,
-                                reason: "part of a cost that can't be paid in full (CR 118.3)"
-                                    .into(),
+                                reason: format!("part of a cost {why}"),
                             });
                         }
                     }
@@ -1801,8 +2365,7 @@ impl<'a> Engine<'a> {
             }
             Action::EnterWithCounters { counter, amount } => {
                 if let Event::ZoneChange(z) = &mut p.ev {
-                    let n = z.enter.counters.entry(counter.clone()).or_default();
-                    *n = n.saturating_add(*amount);
+                    self.add_enter_counters(z, counter, *amount);
                 }
                 Applied::Continue
             }
@@ -1871,6 +2434,84 @@ impl<'a> Engine<'a> {
                         z.enter.tapped = true;
                     }
                 }
+                Applied::Continue
+            }
+            Action::EnterAsCopyOfOneExiled {
+                of,
+                optional,
+                counter,
+            } => {
+                let choice = ObjectChoice {
+                    player: chooser_you,
+                    zone: Zone::Graveyard,
+                    filter: of,
+                    count: Some(2),
+                    to: Zone::Exile,
+                    cause: Cause::Effect,
+                };
+                let cands: Vec<ObjectId> = self
+                    .state
+                    .objects
+                    .iter()
+                    .filter(|o| o.zone == Zone::Graveyard && self.stays(o.id))
+                    .filter(|o| filter_matches(of, &self.view(o.id).unwrap(), cx))
+                    .map(|o| o.id)
+                    .filter(|o| self.can_move(&choice, *o))
+                    .collect();
+                // A cost: two or none (The Mimeoplasm's ruling; CR 118.3), and none for a
+                // player who has left (800.4f).
+                if p.ev.entering().is_none() || cands.len() < 2 || self.has_left_game(chooser_you) {
+                    return Applied::Continue;
+                }
+                let about = describe(&p.ev);
+                if *optional {
+                    let options = vec![OptionValue::Yes, OptionValue::No];
+                    let kind = DecisionKind::Optional;
+                    if self.decide_one(chooser_you, kind, "614.12a", about.clone(), options) == 1 {
+                        return Applied::Continue;
+                    }
+                }
+                let as_options = |ids: &[ObjectId]| -> Vec<OptionValue> {
+                    ids.iter().map(|o| OptionValue::Object(*o)).collect()
+                };
+                let chosen: Vec<ObjectId> = if cands.len() == 2 {
+                    cands
+                } else {
+                    let kind = DecisionKind::ChooseObjects;
+                    let options = as_options(&cands);
+                    self.decide(chooser_you, kind, "614.13a", about.clone(), options, 2, 2)
+                        .into_iter()
+                        .map(|i| cands[i])
+                        .collect()
+                };
+                self.choose_to_move(&chosen);
+                let kind = DecisionKind::CopyChoice;
+                let i = self.decide_one(chooser_you, kind, "614.1c", about, as_options(&chosen));
+                // The power of the other as it is in the graveyard (reading 12); a negative
+                // number counts as 0 (CR 107.1b).
+                let power = self.view(chosen[1 - i]).and_then(|v| v.chars.power);
+                let power = u32::try_from(power.unwrap_or(0).max(0)).unwrap_or(u32::MAX);
+                if let Event::ZoneChange(z) = &mut p.ev {
+                    z.enter.copy_of = Some(chosen[i]);
+                    z.enter.copy_add_types = vec![];
+                    z.enter.chars = None;
+                    if power > 0 {
+                        self.add_enter_counters(z, counter, power);
+                    }
+                }
+                let moves = chosen
+                    .iter()
+                    .map(|o| {
+                        let (from, to) = (Zone::Graveyard, Zone::Exile);
+                        let mut m = ZoneChange::new(*o, from, to, Cause::Effect);
+                        m.by = Some(chooser_you);
+                        p.child(Event::ZoneChange(m))
+                    })
+                    .collect();
+                p.costs.push(EntryCost {
+                    steps: vec![moves],
+                    as_enters: true,
+                });
                 Applied::Continue
             }
             Action::EnterBackFaceUp => {
@@ -1968,8 +2609,7 @@ impl<'a> Engine<'a> {
                 if let (Some((k, n)), Event::ZoneChange(z)) = (counters_each, &mut p.ev) {
                     let add = n.saturating_mul(chosen.len() as u32);
                     if add > 0 {
-                        let c = z.enter.counters.entry(k.clone()).or_default();
-                        *c = c.saturating_add(add);
+                        self.add_enter_counters(z, k, add);
                     }
                 }
                 if chosen.is_empty() {
@@ -1987,6 +2627,28 @@ impl<'a> Engine<'a> {
                     steps: vec![moves],
                     as_enters: true,
                 });
+                Applied::Continue
+            }
+            Action::EnterTurnFaceDown { filter } => {
+                if p.ev.entering().is_none() {
+                    return Applied::Continue;
+                }
+                let step: Vec<Pending> = self
+                    .state
+                    .objects
+                    .iter()
+                    .filter(|o| {
+                        o.zone == Zone::Battlefield && !o.face_down && self.was_on_battlefield(o.id)
+                    })
+                    .filter(|o| filter_matches(filter, &self.view(o.id).unwrap(), cx))
+                    .map(|o| p.child(Event::TurnFaceDown { object: o.id }))
+                    .collect();
+                if !step.is_empty() {
+                    p.costs.push(EntryCost {
+                        steps: vec![step],
+                        as_enters: true,
+                    });
+                }
                 Applied::Continue
             }
             Action::EnterRemoveCounters {
@@ -2024,8 +2686,7 @@ impl<'a> Engine<'a> {
                     f.uncountered.extend(from);
                 }
                 if let Event::ZoneChange(z) = &mut p.ev {
-                    let c = z.enter.counters.entry(kind.clone()).or_default();
-                    *c = c.saturating_add(removed.saturating_mul(*each));
+                    self.add_enter_counters(z, kind, removed.saturating_mul(*each));
                 }
                 p.costs.push(EntryCost {
                     steps: vec![step],
@@ -2034,7 +2695,7 @@ impl<'a> Engine<'a> {
                 Applied::Continue
             }
             Action::EnterOptionalCost { cost } => {
-                let pay = self.cost_payable(cost, cx, &p.ev) && {
+                let pay = self.cost_payable(cost, true, cx, &p.ev).is_ok() && {
                     let i = self.decide_one(
                         chooser_you,
                         DecisionKind::Optional,
@@ -2064,164 +2725,19 @@ impl<'a> Engine<'a> {
                 });
                 Applied::Continue
             }
-            Action::MultiplyDamage { factor } => {
-                if let Event::Damage { amount, .. } = &mut p.ev {
-                    *amount = amount.saturating_mul(*factor);
-                }
-                Applied::Continue
-            }
-            Action::AddDamage { amount: add } => {
-                if let Event::Damage { amount, .. } = &mut p.ev {
-                    *amount = amount.saturating_add(*add);
-                }
-                Applied::Continue
-            }
-            Action::Prevent { amount: how, then } | Action::PreventEach { amount: how, then } => {
-                let each = matches!(eff.action, Action::PreventEach { .. });
-                let Event::Damage {
-                    source,
-                    amount,
-                    preventable,
-                    recipient,
-                    ..
-                } = p.ev.clone()
-                else {
-                    return Applied::Continue;
-                };
-                let n = if !preventable {
-                    0 // CR 615.12: applied, prevents nothing, shields not reduced
-                } else {
-                    match how {
-                        PreventAmount::All => amount,
-                        PreventAmount::Up(k) => (*k).min(amount),
-                        PreventAmount::HalfRoundedUp => amount.div_ceil(2),
-                        PreventAmount::Shield => {
-                            self.shield_amount(eff, cx, &p.ev, amount, rest, true)
-                        }
-                    }
-                };
-                if let Some(e) = self.effects.iter_mut().find(|e| e.id == eff.id) {
-                    if matches!(how, PreventAmount::Shield) {
-                        e.shield = Some(e.shield.unwrap_or(0).saturating_sub(n));
-                    }
-                }
-                if let Some(f) = self.frames.last_mut() {
-                    let rec = f.prevented.entry(eff.id).or_insert(Prevented {
-                        effect: eff.id,
-                        amount: 0,
-                        recipients: vec![],
-                    });
-                    rec.amount = rec.amount.saturating_add(n);
-                    if n > 0 && !rec.recipients.contains(&recipient) {
-                        rec.recipients.push(recipient);
-                    }
-                }
-                if let Event::Damage { amount, .. } = &mut p.ev {
-                    *amount -= n;
-                }
-                // CR 615.5: the rest of the effect happens right after; not for each of the
-                // damage events it applies to at the same time, unless it's `each`.
-                if !then.is_empty() && each {
-                    let steps: Vec<Vec<Pending>> = then
-                        .iter()
-                        .filter(|t| !gains_life(t))
-                        .map(|t| self.instantiate(t, eff, cx, p, None, Some(n)))
-                        .collect();
-                    p.after.extend(steps);
-                    for t in then.iter().filter(|t| gains_life(t)) {
-                        let gains = self.instantiate(t, eff, cx, p, None, Some(n));
-                        self.gains.extend(gains);
-                    }
-                } else if !then.is_empty() {
-                    let about = happens_once_for(&eff.origin, then, source, recipient, preventable);
-                    let waiting = self.thens.last_mut().and_then(|v| {
-                        v.iter_mut()
-                            .find(|x| x.effect.id == eff.id && x.about == about && !x.gained)
-                    });
-                    match waiting {
-                        Some(x) => x.total = x.total.saturating_add(n),
-                        None => match self.thens.last_mut() {
-                            Some(v) => v.push(PendingThen {
-                                effect: eff.clone(),
-                                cx,
-                                about,
-                                at: p.clone(),
-                                total: n,
-                                gained: false,
-                            }),
-                            None => {
-                                let steps: Vec<Vec<Pending>> = then
-                                    .iter()
-                                    .map(|t| self.instantiate(t, eff, cx, p, None, Some(n)))
-                                    .collect();
-                                p.after.extend(steps);
-                            }
-                        },
-                    }
-                }
-                if amount - n == 0 && n > 0 {
-                    Applied::Gone
-                } else {
-                    Applied::Continue
-                }
-            }
-            Action::Redirect { to } => {
-                let Event::Damage { recipient, .. } = p.ev.clone() else {
-                    return Applied::Continue;
-                };
-                // CR 614.9: the effect does nothing if the new recipient can't be dealt
-                // damage, or a player involved has left the game.
-                let left = |t: Target| matches!(t, Target::Player(pl) if self.state.player(pl).is_none_or(|x| x.left_game));
-                if self.can_be_dealt_damage(*to) && !left(recipient) {
-                    if let Event::Damage { recipient, .. } = &mut p.ev {
-                        *recipient = *to;
-                    }
-                }
-                Applied::Continue
-            }
-            Action::RedirectNext { to } => {
-                let Event::Damage {
-                    recipient, amount, ..
-                } = p.ev.clone()
-                else {
-                    return Applied::Continue;
-                };
-                // CR 614.9 (Harm's Way's ruling: "if that permanent or player can't be dealt
-                // damage at the time ..., the damage can't be redirected"); the shield stays.
-                let from_left = matches!(recipient, Target::Player(pl) if self.state.player(pl).is_none_or(|x| x.left_game));
-                if !self.can_be_dealt_damage(*to) || from_left {
-                    return Applied::Continue;
-                }
-                let n = self.shield_amount(eff, cx, &p.ev, amount, rest, false);
-                if n == 0 {
-                    return Applied::Continue;
-                }
-                if let Some(e) = self.effects.iter_mut().find(|e| e.id == eff.id) {
-                    e.shield = Some(e.shield.unwrap_or(0).saturating_sub(n));
-                }
-                if n < amount {
-                    // The rest of the damage stays with its recipient: an event of its own,
-                    // of the same step, which this effect has had its opportunity on (614.5).
-                    let mut rest_ev = p.ev.clone();
-                    if let Event::Damage { amount: a, .. } = &mut rest_ev {
-                        *a = amount - n;
-                    }
-                    self.split_off.push(p.child(rest_ev));
-                }
-                if let Event::Damage {
-                    recipient, amount, ..
-                } = &mut p.ev
-                {
-                    *recipient = *to;
-                    *amount = n;
-                }
-                Applied::Continue
-            }
+            // Only for damage: see `change_damage`.
+            Action::MultiplyDamage { .. }
+            | Action::AddDamage { .. }
+            | Action::Prevent { .. }
+            | Action::PreventEach { .. }
+            | Action::Redirect { .. }
+            | Action::MayRedirect { .. }
+            | Action::RedirectNext { .. } => Applied::Continue,
             Action::LifeFloor { floor } => {
-                if let Event::LoseLife { player, amount, .. } = &mut p.ev {
+                if let Some((player, amount)) = life_lost(&p.ev) {
                     // The damage event leaves the total at the floor.
-                    let left = self.life_after_damage(*player).saturating_sub(*floor);
-                    *amount = left.clamp(0, i64::from(*amount)) as u32;
+                    let left = self.life_after_damage(player).saturating_sub(*floor);
+                    set_life_lost(&mut p.ev, left.clamp(0, i64::from(amount)) as u32);
                 }
                 Applied::Continue
             }
@@ -2240,13 +2756,28 @@ impl<'a> Engine<'a> {
                     Pattern::PutCounters { counter, by, .. } => (counter.clone(), *by),
                     _ => (None, None),
                 };
+                let how = (*multiply, *divide, *add);
+                let each = asks_who(&eff.pattern);
+                let chooser = self.affected_player(&p.ev);
+                let hits = self.matching_parts(&eff.pattern, &p.ev, cx);
+                if !hits.is_empty() {
+                    let new = self.modify_parts(&p.ev, &hits, each, how, chooser);
+                    p.ev.set_parts(&new);
+                    return Applied::Continue;
+                }
+                if let Some(loss) = loss_in_payment(&p.ev) {
+                    if self.pattern_matches(&eff.pattern, &loss, cx) {
+                        set_life_lost(&mut p.ev, f(loss.amount()));
+                        return Applied::Continue;
+                    }
+                }
                 match &mut p.ev {
                     Event::PutCounters { amount, .. } => *amount = f(*amount),
                     Event::CreateTokens { count, .. } => *count = f(*count),
                     // "If you would gain life, you gain twice that much life instead."
-                    Event::GainLife { amount, .. } | Event::LoseLife { amount, .. } => {
-                        *amount = f(*amount)
-                    }
+                    Event::GainLife { amount, .. }
+                    | Event::LoseLife { amount, .. }
+                    | Event::PayLife { amount, .. } => *amount = f(*amount),
                     Event::ZoneChange(z) => {
                         // The kinds the effect applies to: of its kind, put by its player
                         // (Vorinclex: "each of those kinds of counters").
@@ -2258,13 +2789,29 @@ impl<'a> Engine<'a> {
                                 **n > 0
                                     && kind.as_ref().is_none_or(|c| c == *k)
                                     && by_rel.is_none_or(|r| {
-                                        rel_matches(r, self.enter_putter(z, k), cx.you)
+                                        let parts = self.enter_parts(z, k);
+                                        parts.iter().any(|p| rel_matches(r, p.by, cx.you))
                                     })
                             })
                             .map(|(k, _)| k.clone())
                             .collect();
                         for k in kinds {
-                            if let Some(n) = z.enter.counters.get_mut(&k) {
+                            if let Some(parts) = z.enter.counter_parts.get(&k).cloned() {
+                                let hits: Vec<bool> = parts
+                                    .iter()
+                                    .map(|p| by_rel.is_none_or(|r| rel_matches(r, p.by, cx.you)))
+                                    .collect();
+                                let about = Event::PutCounters {
+                                    target: Target::Object(z.object),
+                                    counter: k.clone(),
+                                    amount: total(&parts),
+                                    by_effect: true,
+                                    by: None,
+                                    parts,
+                                };
+                                let new = self.modify_parts(&about, &hits, each, how, chooser);
+                                z.enter.set_parts(&k, &new);
+                            } else if let Some(n) = z.enter.counters.get_mut(&k) {
                                 *n = f(*n);
                             }
                         }
@@ -2317,6 +2864,542 @@ impl<'a> Engine<'a> {
         }
     }
 
+    // ------------------------------------------- damage dealt at the same time
+
+    /// The effects that can be applied to an event now.
+    fn offered(&self, p: &Pending) -> Vec<(usize, Ctx)> {
+        if self.has_no_player(&p.ev) && p.ev.entering().is_none() {
+            return vec![]; // CR 614.7: no event to replace
+        }
+        let mut cands = self.applicable(&p.ev, &p.applied);
+        if self.restricted_by(&p.ev).is_some() {
+            // CR 614.17c: only self-replacement effects can modify it.
+            cands.retain(|(i, _)| self.effects[*i].tier() == Tier::SelfReplacement);
+        }
+        cands
+    }
+
+    /// Whether an effect that is being applied to the damage `p` applies to `q`, dealt at the
+    /// same time, in the same application (CR 700.1; README reading 32): the same player makes
+    /// the choices for both (616.1), and the effect's text doesn't tell their sources or
+    /// recipients apart.
+    fn joins(&self, eff: &Effect, cx: Ctx, p: &Pending, q: &Pending) -> bool {
+        let (
+            Event::Damage {
+                source, recipient, ..
+            },
+            Event::Damage {
+                source: s,
+                recipient: r,
+                ..
+            },
+        ) = (&p.ev, &q.ev)
+        else {
+            return false;
+        };
+        let once = eff.damage_extent();
+        // Instructions about the source of damage to a player ("to that creature").
+        let about_source = eff.once_for.is_none()
+            && matches!(recipient, Target::Player(_))
+            && matches!(&eff.action, Action::ReplaceWith { events } | Action::After { events }
+                if events.iter().any(|t| t.refers_to_event().1));
+        !is_nothing(&q.ev)
+            && q.may.is_none()
+            && (source == s || !(once.each_source || about_source))
+            && (recipient == r || !once.each_recipient)
+            && self.affected_player(&p.ev) == self.affected_player(&q.ev)
+            && self
+                .offered(q)
+                .iter()
+                .any(|(i, c)| self.effects[*i].id == eff.id && (c.you, c.this) == (cx.you, cx.this))
+    }
+
+    /// Apply an effect to the damage `p` and to all the damage waiting in `queue` that it
+    /// applies to at the same time. Returns what is left of `p` (no damage, if it was all
+    /// prevented or replaced) and what happens instead of the damage, if the effect replaced
+    /// it with something else.
+    fn apply_to_damage(
+        &mut self,
+        eff: &Effect,
+        cx: Ctx,
+        p: Pending,
+        queue: &mut VecDeque<Pending>,
+    ) -> (Pending, Option<Replacing>) {
+        self.others_first(eff, cx, &p, queue);
+        let with: Vec<usize> = (0..queue.len())
+            .filter(|i| self.joins(eff, cx, &p, &queue[*i]))
+            .collect();
+        let rest: Vec<Event> = (0..queue.len())
+            .filter(|i| !with.contains(i))
+            .map(|i| queue[i].ev.clone())
+            .collect();
+        let mut parts = vec![p];
+        parts.extend(with.iter().map(|i| queue[*i].clone()));
+        let before: Vec<(Event, usize)> = parts
+            .iter()
+            .map(|q| (q.ev.clone(), q.after.len()))
+            .collect();
+        for q in &mut parts {
+            q.applied.insert(eff.id);
+        }
+        let result = self.change_damage(eff, cx, &mut parts, &rest);
+        let mut used = false;
+        for (q, (ev, riders)) in parts.iter_mut().zip(before) {
+            let gone = !matches!(result, Applied::Continue);
+            if gone {
+                set_damage(&mut q.ev, 0);
+            }
+            // A prevention's additional effect on damage it couldn't prevent doesn't count
+            // (CR 615.12).
+            let changed = q.ev != ev || (!eff.is_prevention() && q.after.len() != riders);
+            used |= changed;
+            let label = match changed {
+                true if gone => "replaced",
+                true if eff.is_prevention() && is_nothing(&q.ev) => "prevented",
+                true => "modified",
+                false => "no effect",
+            };
+            self.out.applications.push(Application {
+                effect: eff.id,
+                rule: eff.tier().rule().into(),
+                event: ev,
+                result: label.into(),
+            });
+        }
+        // "The next time ..." is used up only if it changed something (CR 609.7b, 615.12,
+        // 614.9).
+        if eff.uses.is_some() && used {
+            if let Some(f) = self.frames.last_mut() {
+                f.used.insert(eff.id);
+            }
+        }
+        let replaced = match result {
+            Applied::Replaced(steps) => {
+                let (now, mut then) = split_steps(steps);
+                then.extend(parts.iter_mut().flat_map(|q| std::mem::take(&mut q.after)));
+                Some((now, then))
+            }
+            _ => None,
+        };
+        let mut parts = parts.into_iter();
+        let p = parts.next().expect("the damage it was chosen for");
+        for (i, q) in with.into_iter().zip(parts) {
+            queue[i] = q;
+        }
+        // Damage a `redirect_next` left with its recipient.
+        for q in std::mem::take(&mut self.split_off).into_iter().rev() {
+            queue.push_front(q);
+        }
+        (p, replaced)
+    }
+
+    /// An effect is about to be applied to the damage `p`, and at the same time to other
+    /// damage waiting in `queue`. Its player may want effects that apply only to some of that
+    /// other damage applied before it (CR 616.1e, 616.1f): ask, for each such damage. What `p`
+    /// offered them too isn't offered again ("one choice, not one per source", Force Bubble's
+    /// ruling). README reading 32.
+    ///
+    /// They are also asked if a redirection would add to the damage that an effect with
+    /// a fixed result applies to once: whether the redirection comes first.
+    fn others_first(&mut self, eff: &Effect, cx: Ctx, p: &Pending, queue: &mut VecDeque<Pending>) {
+        let mine = self.offered(p);
+        while let Some((i, mut options)) = (0..queue.len()).find_map(|i| {
+            let options = self.before_joining(eff, cx, p, &mine, queue, i);
+            (!options.is_empty()).then_some((i, options))
+        }) {
+            // `eff` is the effect of the decision without an entry in `options`.
+            let own = self.effects.iter().position(|e| e.id == eff.id);
+            options.extend(own.map(|j| (j, cx)));
+            let tier = options.iter().map(|(j, _)| self.effects[*j].tier()).min();
+            let tier = tier.unwrap_or(Tier::Other);
+            options.retain(|(j, _)| self.effects[*j].tier() == tier);
+            options.sort_by_key(|(j, _)| (self.effects[*j].timestamp, self.effects[*j].id));
+            let ids: Vec<EffectId> = options.iter().map(|(j, _)| self.effects[*j].id).collect();
+            let pick = self.decide_one(
+                self.affected_player(&queue[i].ev),
+                DecisionKind::ApplyEffect,
+                tier.rule(),
+                describe(&queue[i].ev),
+                ids.iter().map(|id| OptionValue::Effect(*id)).collect(),
+            );
+            if ids[pick] == eff.id {
+                queue[i].settled.insert(eff.id);
+                continue;
+            }
+            let (j, c) = options[pick];
+            let first = self.effects[j].clone();
+            let Some(q) = queue.remove(i) else { break };
+            let waiting = queue.len();
+            let (q, replaced) = self.apply_to_damage(&first, c, q, queue);
+            // (Damage split off is put in front.)
+            queue.insert((i + queue.len() - waiting).min(queue.len()), q);
+            self.side.extend(replaced);
+        }
+        for q in queue.iter_mut() {
+            q.settled.remove(&eff.id);
+        }
+    }
+
+    /// The effects on the damage `queue[i]` that its player may apply before `eff` is applied to
+    /// `p` (see [`Engine::others_first`]). `mine`: the effects `p` offered.
+    fn before_joining(
+        &self,
+        eff: &Effect,
+        cx: Ctx,
+        p: &Pending,
+        mine: &[(usize, Ctx)],
+        queue: &VecDeque<Pending>,
+        i: usize,
+    ) -> Vec<(usize, Ctx)> {
+        let q = &queue[i];
+        let Event::Damage { recipient, .. } = &q.ev else {
+            return vec![];
+        };
+        if q.settled.contains(&eff.id)
+            || is_nothing(&q.ev)
+            || q.may.is_some()
+            || self.affected_player(&p.ev) != self.affected_player(&q.ev)
+        {
+            return vec![];
+        }
+        let mut options = self.offered(q);
+        if self.joins(eff, cx, p, q) {
+            options.retain(|(j, c)| {
+                let e = &self.effects[*j];
+                e.id != eff.id
+                    && changes_damage(&e.action)
+                    && !(mine.iter().any(|(m, _)| m == j) && self.joins(e, *c, p, q))
+            });
+            return options;
+        }
+        // Damage as it would be once redirected.
+        let moved = |x: &Pending, to: Target| {
+            let mut x = x.clone();
+            if let Event::Damage { recipient, .. } = &mut x.ev {
+                *recipient = to;
+            }
+            x
+        };
+        let to = redirects_to(&eff.action).filter(|to| self.can_be_dealt_damage(*to));
+        options.retain(|(j, c)| {
+            let e = &self.effects[*j];
+            if to == Some(*recipient) && counts_applications(&e.action) {
+                // The redirection would add the damage it applies to, to `q`'s.
+                return std::iter::once(p)
+                    .chain(queue.iter().filter(|x| self.joins(eff, cx, p, x)))
+                    .any(|x| self.joins(e, *c, q, &moved(x, *recipient)));
+            }
+            // Redirected first, `q` would be part of what `eff` applies to.
+            let Event::Damage { recipient: at, .. } = &p.ev else {
+                return false;
+            };
+            counts_applications(&eff.action)
+                && redirects_to(&e.action) == Some(*at)
+                && self.can_be_dealt_damage(*at)
+                && self.joins(eff, cx, p, &moved(q, *at))
+        });
+        options
+    }
+
+    /// Change the damage in `parts`, the damage dealt at the same time that one application
+    /// of an effect is for: `Applied::Replaced` if something else happens instead of all of it.
+    /// Each part keeps its source and whether it is combat damage. `rest`: the step's other
+    /// events.
+    fn change_damage(
+        &mut self,
+        eff: &Effect,
+        cx: Ctx,
+        parts: &mut [Pending],
+        rest: &[Event],
+    ) -> Applied {
+        self.requiring = eff.source;
+        match &eff.action {
+            Action::MultiplyDamage { factor } => {
+                for p in parts {
+                    let n = p.ev.amount().saturating_mul(*factor);
+                    set_damage(&mut p.ev, n);
+                }
+                Applied::Continue
+            }
+            Action::AddDamage { amount } => {
+                // Once: damage one source deals to one recipient is in several parts only
+                // because it was redirected.
+                let n = parts[0].ev.amount().saturating_add(*amount);
+                set_damage(&mut parts[0].ev, n);
+                Applied::Continue
+            }
+            Action::Prevent { amount, then } | Action::PreventEach { amount, then } => {
+                self.prevent_damage(eff, cx, *amount, then, parts, rest);
+                Applied::Continue
+            }
+            Action::Redirect { to } | Action::MayRedirect { to } => {
+                // CR 614.9: the effect does nothing if the new recipient can't be dealt
+                // damage, or a player involved has left the game.
+                if !self.can_be_dealt_damage(*to) {
+                    return Applied::Continue;
+                }
+                if matches!(eff.action, Action::MayRedirect { .. })
+                    && self.decide_one(
+                        cx.you,
+                        DecisionKind::Optional,
+                        "614.1a",
+                        describe(&parts[0].ev),
+                        vec![OptionValue::Yes, OptionValue::No],
+                    ) == 1
+                {
+                    return Applied::Continue;
+                }
+                for p in parts {
+                    if let Event::Damage { recipient, .. } = &mut p.ev {
+                        if !self.is_gone(*recipient) {
+                            *recipient = *to;
+                        }
+                    }
+                }
+                Applied::Continue
+            }
+            Action::RedirectNext { to } => {
+                // CR 614.9 (Harm's Way's ruling: "if that permanent or player can't be dealt
+                // damage at the time ..., the damage can't be redirected"); the shield stays.
+                if !self.can_be_dealt_damage(*to) {
+                    return Applied::Continue;
+                }
+                for i in 0..parts.len() {
+                    let Event::Damage {
+                        recipient, amount, ..
+                    } = parts[i].ev
+                    else {
+                        continue;
+                    };
+                    if self.is_gone(recipient) {
+                        continue;
+                    }
+                    let others = self.shieldable(eff, cx, &parts[i + 1..], rest, false);
+                    let n = self.shield_amount(eff, cx, &parts[i].ev, amount, others, false);
+                    if n == 0 {
+                        continue;
+                    }
+                    self.spend_shield(eff, n);
+                    if n < amount {
+                        // The rest of the damage stays with its recipient: an event of its own,
+                        // of the same step, which this effect has had its opportunity on (614.5).
+                        let mut rest_ev = parts[i].ev.clone();
+                        set_damage(&mut rest_ev, amount - n);
+                        self.split_off.push(parts[i].child(rest_ev));
+                    }
+                    if let Event::Damage {
+                        recipient, amount, ..
+                    } = &mut parts[i].ev
+                    {
+                        *recipient = *to;
+                        *amount = n;
+                    }
+                }
+                Applied::Continue
+            }
+            Action::All { actions } => {
+                for a in actions {
+                    let part = Effect {
+                        action: a.clone(),
+                        ..eff.clone()
+                    };
+                    match self.change_damage(&part, cx, parts, rest) {
+                        Applied::Continue => {}
+                        other => return other,
+                    }
+                }
+                Applied::Continue
+            }
+            // "Instead ...": "that much" is all of the damage.
+            _ => {
+                let mut whole = parts[0].clone();
+                whole.after.clear();
+                for p in &parts[1..] {
+                    let n = whole.ev.amount().saturating_add(p.ev.amount());
+                    set_damage(&mut whole.ev, n);
+                    whole.applied.extend(&p.applied);
+                    whole.of_result |= p.of_result;
+                }
+                let result = self.apply(eff, cx, &mut whole, rest);
+                parts[0].after.append(&mut whole.after);
+                result
+            }
+        }
+    }
+
+    /// Whether this is a player who has left the game.
+    fn is_gone(&self, t: Target) -> bool {
+        matches!(t, Target::Player(p) if self.state.player(p).is_none_or(|x| x.left_game))
+    }
+
+    /// One application of a prevention effect to `parts` (see [`Engine::change_damage`]).
+    fn prevent_damage(
+        &mut self,
+        eff: &Effect,
+        cx: Ctx,
+        how: PreventAmount,
+        then: &[Template],
+        parts: &mut [Pending],
+        rest: &[Event],
+    ) {
+        // Damage that can't be prevented: applied, prevents nothing, shields not reduced (CR
+        // 615.12).
+        let can = |p: &Pending| match p.ev {
+            Event::Damage {
+                preventable: true,
+                amount,
+                ..
+            } => amount,
+            _ => 0,
+        };
+        let all: u32 = parts.iter().map(can).fold(0, u32::saturating_add);
+        // What it prevents in all of the parts together.
+        let mut left = match how {
+            PreventAmount::Up(k) => k.min(all),
+            PreventAmount::HalfRoundedUp => all.div_ceil(2),
+            PreventAmount::All | PreventAmount::Shield => all,
+        };
+        let mut counts = vec![];
+        for i in 0..parts.len() {
+            let amount = can(&parts[i]);
+            let ev = parts[i].ev.clone();
+            let n = match how {
+                _ if amount == 0 => 0,
+                PreventAmount::All => amount,
+                PreventAmount::Shield => {
+                    let others = self.shieldable(eff, cx, &parts[i + 1..], rest, true);
+                    let n = self.shield_amount(eff, cx, &ev, amount, others, true);
+                    self.spend_shield(eff, n);
+                    n
+                }
+                PreventAmount::Up(_) | PreventAmount::HalfRoundedUp => {
+                    // To several recipients: "you decide how to divide the prevention effect"
+                    // (Cover of Winter's ruling).
+                    let elsewhere = |q: &&Pending| recipient_of(&q.ev) != recipient_of(&ev);
+                    let later = &parts[i + 1..];
+                    let others = match later.iter().any(|q| elsewhere(&q)) {
+                        true => later.iter().map(can).fold(0, u32::saturating_add),
+                        false => 0,
+                    };
+                    self.divide(
+                        left,
+                        amount,
+                        others,
+                        self.affected_player(&ev),
+                        "615.10",
+                        &ev,
+                    )
+                }
+            };
+            left -= n.min(left);
+            set_damage(&mut parts[i].ev, ev.amount() - n);
+            let Some(recipient) = recipient_of(&ev) else {
+                continue;
+            };
+            if let Some(f) = self.frames.last_mut() {
+                let rec = f.prevented.entry(eff.id).or_insert(Prevented {
+                    effect: eff.id,
+                    amount: 0,
+                    recipients: vec![],
+                });
+                rec.amount = rec.amount.saturating_add(n);
+                if n > 0 && !rec.recipients.contains(&recipient) {
+                    rec.recipients.push(recipient);
+                }
+            }
+            counts.push(DamageCount {
+                prevented: n,
+                all: ev.amount(),
+            });
+        }
+        if then.is_empty() {
+            return;
+        }
+        // CR 615.5: the rest of the effect happens right after; not for each of the damage
+        // events it applies to at the same time, unless the wording is about each source's.
+        if matches!(eff.action, Action::PreventEach { .. })
+            || eff.once_for.is_some_and(|o| o.each_source)
+        {
+            let mut count = DamageCount {
+                prevented: 0,
+                all: 0,
+            };
+            for c in counts {
+                add_to(&mut count.prevented, c.prevented);
+                add_to(&mut count.all, c.all);
+            }
+            let p = parts[0].clone();
+            let steps: Vec<Vec<Pending>> = then
+                .iter()
+                .filter(|t| !gains_life(t))
+                .map(|t| self.additional_effect(t, eff, cx, &p, count))
+                .collect();
+            parts[0].after.extend(steps);
+            for t in then.iter().filter(|t| gains_life(t)) {
+                let gains = self.instantiate(t, eff, cx, &p, None, Some(count));
+                self.gains.extend(gains);
+            }
+            return;
+        }
+        for (p, count) in parts.iter().zip(counts) {
+            let Event::Damage {
+                source, recipient, ..
+            } = p.ev
+            else {
+                continue;
+            };
+            let about = happens_once_for(&eff.origin, then, source, recipient);
+            let Some(waiting) = self.thens.last_mut() else {
+                continue;
+            };
+            let same =
+                |x: &&mut PendingThen| x.effect.id == eff.id && x.about == about && !x.gained;
+            match waiting.iter_mut().find(same) {
+                Some(x) => {
+                    add_to(&mut x.total.prevented, count.prevented);
+                    add_to(&mut x.total.all, count.all);
+                }
+                None => waiting.push(PendingThen {
+                    effect: eff.clone(),
+                    cx,
+                    about,
+                    at: p.clone(),
+                    total: count,
+                    gained: false,
+                }),
+            }
+        }
+    }
+
+    fn spend_shield(&mut self, eff: &Effect, n: u32) {
+        if let Some(e) = self.effects.iter_mut().find(|e| e.id == eff.id) {
+            e.shield = Some(e.shield.unwrap_or(0).saturating_sub(n));
+        }
+    }
+
+    /// How much damage a shield could still be spent on after the part of an application it
+    /// is being spent on: `later`, the parts after it, and what matches in the `rest` of the step.
+    fn shieldable(
+        &self,
+        eff: &Effect,
+        cx: Ctx,
+        later: &[Pending],
+        rest: &[Event],
+        prevention: bool,
+    ) -> u32 {
+        later
+            .iter()
+            .map(|p| &p.ev)
+            .chain(rest)
+            .filter(|r| match r {
+                Event::Damage { preventable, .. } => *preventable || !prevention,
+                _ => false,
+            })
+            .filter(|r| self.pattern_matches(&eff.pattern, r, cx))
+            .map(|r| r.amount())
+            .fold(0u32, u32::saturating_add)
+    }
+
     /// How much of a prevention shield to spend on this damage (CR 615.7), or of a
     /// "the next N damage ... is dealt to ... instead" effect's (`prevention` false).
     fn shield_amount(
@@ -2325,7 +3408,7 @@ impl<'a> Engine<'a> {
         cx: Ctx,
         ev: &Event,
         amount: u32,
-        rest: &[Event],
+        others: u32,
         prevention: bool,
     ) -> u32 {
         let rem = self
@@ -2334,15 +3417,27 @@ impl<'a> Engine<'a> {
             .find(|e| e.id == eff.id)
             .and_then(|e| e.shield)
             .unwrap_or(0);
-        let others: u32 = rest
-            .iter()
-            .filter(|r| match r {
-                Event::Damage { preventable, .. } => *preventable || !prevention,
-                _ => false,
-            })
-            .filter(|r| self.pattern_matches(&eff.pattern, r, cx))
-            .map(|r| r.amount())
-            .fold(0u32, u32::saturating_add);
+        // A prevention shield: the player or the controller of the permanent (615.7). The
+        // next N damage redirected: "You choose which 2 damage is redirected" (Harm's Way).
+        let (chooser, rule) = if prevention {
+            (self.affected_player(ev), "615.7")
+        } else {
+            (cx.you, "614.9")
+        };
+        self.divide(rem, amount, others, chooser, rule, ev)
+    }
+
+    /// How much of the `rem` damage an effect can still prevent or redirect it does of this
+    /// event's `amount`, when it could do it of `others` more.
+    fn divide(
+        &mut self,
+        rem: u32,
+        amount: u32,
+        others: u32,
+        chooser: PlayerId,
+        rule: &str,
+        ev: &Event,
+    ) -> u32 {
         let hi = rem.min(amount);
         let lo = rem
             .min(amount.saturating_add(others))
@@ -2355,13 +3450,6 @@ impl<'a> Engine<'a> {
             .rev()
             .map(|n| OptionValue::Amount(n as i64))
             .collect();
-        // A prevention shield: the player or the controller of the permanent (615.7). The
-        // next N damage redirected: "You choose which 2 damage is redirected" (Harm's Way).
-        let (chooser, rule) = if prevention {
-            (self.affected_player(ev), "615.7")
-        } else {
-            (cx.you, "614.9")
-        };
         let i = self.decide_one(
             chooser,
             DecisionKind::ShieldAmount,
@@ -2447,25 +3535,26 @@ impl<'a> Engine<'a> {
     /// may be regenerated); if it's a floor on a life total, the life gained in the same
     /// damage event.
     fn unsettled(&self, action: &Action, cx: Ctx, ev: &Event, rest: &[Event]) -> Option<usize> {
-        if let (Action::LifeFloor { .. }, Event::LoseLife { player, .. }) = (action, ev) {
+        if let (Action::LifeFloor { .. }, Some((player, _))) = (action, life_lost(ev)) {
             // Whether it applies depends on the life the player gains in the damage event.
             return rest
                 .iter()
-                .rposition(|e| matches!(e, Event::GainLife { player: p, .. } if p == player))
+                .rposition(|e| matches!(e, Event::GainLife { player: p, .. } if *p == player))
                 .map(|i| i + 1);
         }
         ev.entering()?;
         let from = match action {
             Action::EnterMoveChosen { from, .. } => vec![*from],
+            Action::EnterAsCopyOfOneExiled { .. } => vec![Zone::Graveyard],
             Action::EnterOptionalCost { cost }
             | Action::IfYouDo { cost, .. }
             | Action::Before { events: cost } => cost
                 .iter()
-                .filter_map(|t| match t {
-                    Template::Sacrifice { count: Some(_), .. } => Some(Zone::Battlefield),
-                    Template::Discard { .. } => Some(Zone::Hand),
-                    Template::MoveChosen { zone, .. } => Some(*zone),
-                    _ => None,
+                .filter_map(|t| {
+                    let e = self.choice(t, cx, ev, None, None)?;
+                    object_choice(&e)
+                        .filter(|c| c.count.is_some())
+                        .map(|c| c.zone)
                 })
                 .collect(),
             _ => return None,
@@ -2485,8 +3574,21 @@ impl<'a> Engine<'a> {
     /// Whether a cost can be paid in full, all its parts together (CR 118.3): one that can't
     /// be isn't offered (608.2d), and none of it is paid (README reading 4). What other
     /// effects of the step already spend is gone (614.12b, 614.13a), and an event that can't
-    /// happen can't be paid with (614.17b).
-    fn cost_payable(&self, cost: &[Template], cx: Ctx, ev: &Event) -> bool {
+    /// happen can't be paid with (614.17b). A player who has left the game pays nothing, nor,
+    /// if it's `optional`, chooses to have it paid (800.4f). The error says why not.
+    fn cost_payable(
+        &self,
+        cost: &[Template],
+        optional: bool,
+        cx: Ctx,
+        ev: &Event,
+    ) -> Result<(), &'static str> {
+        const LEFT: &str = "for a player who has left the game (CR 800.4f)";
+        const SHORT: &str = "that can't be paid in full (CR 118.3)";
+        const CANT: &str = "that can't be paid (CR 119.8, 614.17b)";
+        if optional && self.has_left_game(cx.you) {
+            return Err(LEFT);
+        }
         let mut life = self
             .frames
             .last()
@@ -2494,15 +3596,24 @@ impl<'a> Engine<'a> {
             .unwrap_or_default();
         let mut parts = vec![];
         for t in cost {
+            // An instruction that names no player is its controller's.
+            let p = self.player_expr(t.who().unwrap_or(PlayerExpr::You), cx, ev, None);
+            if self.has_left_game(p) {
+                return Err(LEFT);
+            }
             match t {
-                Template::PayLife { player, amount } => {
-                    let p = self.player_expr(*player, cx, ev, None);
-                    let n = self.amount_expr(*amount, ev, None) as i64;
+                Template::PayLife { amount, .. } => {
+                    let amount = self.amount_expr(*amount, ev, None);
+                    let payment = Event::PayLife { player: p, amount };
+                    if self.restricted_by(&payment).is_some() {
+                        return Err(CANT);
+                    }
+                    let n = i64::from(amount);
                     let paid = life.entry(p).or_default();
                     *paid += n;
                     // CR 119.4, 614.12b
                     if n > 0 && self.state.player(p).is_none_or(|x| x.life < *paid) {
-                        return false;
+                        return Err(SHORT);
                     }
                 }
                 Template::Reveal {
@@ -2511,18 +3622,18 @@ impl<'a> Engine<'a> {
                     behold,
                 } => {
                     if self.revealable(*player, filter, *behold, cx, ev).is_empty() {
-                        return false;
+                        return Err(SHORT);
                     }
                 }
                 _ => parts.extend(self.cost_part(t, cx, ev)),
             }
         }
-        all_fit(&parts)
+        all_fit(&parts).then_some(()).ok_or(SHORT)
     }
 
     /// The part of a cost that has a player choose a number of objects to move.
     fn cost_part(&self, t: &Template, cx: Ctx, ev: &Event) -> Option<CostPart> {
-        let e = self.choice(t, cx, ev, None)?;
+        let e = self.choice(t, cx, ev, None, None)?;
         let c = object_choice(&e)?;
         Some(CostPart {
             count: c.count? as usize,
@@ -2666,15 +3777,47 @@ impl<'a> Engine<'a> {
         }
     }
 
-    fn amount_expr(&self, a: AmountExpr, ev: &Event, prevented: Option<u32>) -> u32 {
+    fn amount_expr(&self, a: AmountExpr, ev: &Event, prevented: Option<DamageCount>) -> u32 {
         match a {
             AmountExpr::Fixed(n) => n,
-            AmountExpr::EventAmount => prevented.unwrap_or_else(|| ev.amount()),
+            AmountExpr::EventAmount => prevented.map_or_else(|| ev.amount(), |c| c.prevented),
+            AmountExpr::EventDamage => prevented.map_or_else(|| ev.amount(), |c| c.all),
         }
     }
 
+    /// An additional effect of a prevention effect, for `total` damage. "The rest
+    /// of the effect takes place immediately afterward" (CR 615.5): these are new events, not
+    /// ones that replace the damage, so every effect has its opportunity on them (README
+    /// reading 27).
+    fn additional_effect(
+        &mut self,
+        t: &Template,
+        eff: &Effect,
+        cx: Ctx,
+        p: &Pending,
+        total: DamageCount,
+    ) -> Vec<Pending> {
+        self.requiring = eff.source;
+        let mut out = self.instantiate(t, eff, cx, p, None, Some(total));
+        for q in &mut out {
+            q.applied.clear();
+            q.lineage = 0;
+            q.of_result = false;
+            q.of_damage = matches!(q.ev, Event::Damage { .. });
+            q.additional = true;
+        }
+        out
+    }
+
     /// The event of an instruction that has a player choose objects to move.
-    fn choice(&self, t: &Template, cx: Ctx, ev: &Event, bind: Option<PlayerId>) -> Option<Event> {
+    fn choice(
+        &self,
+        t: &Template,
+        cx: Ctx,
+        ev: &Event,
+        bind: Option<PlayerId>,
+        prevented: Option<DamageCount>,
+    ) -> Option<Event> {
         let pl = |e: PlayerExpr| self.player_expr(e, cx, ev, bind);
         Some(match t {
             Template::Sacrifice {
@@ -2685,6 +3828,11 @@ impl<'a> Engine<'a> {
                 player: pl(*player),
                 filter: self.bind_this(filter, cx),
                 count: *count,
+            },
+            Template::SacrificeThatMany { player, filter } => Event::Sacrifice {
+                player: pl(*player),
+                filter: self.bind_this(filter, cx),
+                count: Some(self.amount_expr(AmountExpr::EventAmount, ev, prevented)),
             },
             Template::Discard {
                 player,
@@ -2720,7 +3868,7 @@ impl<'a> Engine<'a> {
         cx: Ctx,
         p: &Pending,
         bind: Option<PlayerId>,
-        prevented: Option<u32>,
+        prevented: Option<DamageCount>,
     ) -> Vec<Pending> {
         let ev = &p.ev;
         let pl = |s: &Self, e: PlayerExpr| s.player_expr(e, cx, ev, bind);
@@ -2793,6 +3941,7 @@ impl<'a> Engine<'a> {
                     by_effect: true,
                     // The effect's controller puts them (README reading 16).
                     by: Some(cx.you),
+                    parts: vec![],
                 }],
                 None => vec![],
             },
@@ -2808,9 +3957,13 @@ impl<'a> Engine<'a> {
                 }],
                 None => vec![],
             },
-            Template::Sacrifice { .. } | Template::Discard { .. } | Template::MoveChosen { .. } => {
-                self.choice(t, cx, ev, bind).into_iter().collect()
-            }
+            Template::Sacrifice { .. }
+            | Template::SacrificeThatMany { .. }
+            | Template::Discard { .. }
+            | Template::MoveChosen { .. } => self
+                .choice(t, cx, ev, bind, prevented)
+                .into_iter()
+                .collect(),
             Template::ExileTop { player, count } => vec![Event::ExileTop {
                 player: pl(self, *player),
                 count: amt(self, *count),
@@ -2857,6 +4010,13 @@ impl<'a> Engine<'a> {
             },
             // Revealing moves nothing (CR 701.20b).
             Template::Reveal { .. } => vec![],
+            Template::May { template } => {
+                let mut out = self.instantiate(template, eff, cx, p, bind, prevented);
+                for q in &mut out {
+                    q.may = Some((cx.you, eff.source));
+                }
+                return out;
+            }
             Template::ForEach { players, template } => {
                 let ps: Vec<PlayerId> = self
                     .state
@@ -3180,6 +4340,7 @@ impl<'a> Engine<'a> {
                 amount: *n,
                 by_effect: true,
                 by: Some(self.enter_putter(z, k)),
+                parts: vec![],
             };
             if self.probe_entered(z, &chars, ctrl, &probe) {
                 blocked.push(k.clone());
@@ -3188,7 +4349,7 @@ impl<'a> Engine<'a> {
         let before = ev.clone();
         let Event::ZoneChange(z) = ev else { return };
         for k in blocked {
-            z.enter.counters.remove(&k);
+            z.enter.set_parts(&k, &[]);
             self.out.ignored.push(Ignored {
                 event: before.clone(),
                 reason: format!("{k} counters can't be put on it (CR 614.17)"),
@@ -3219,6 +4380,7 @@ impl<'a> Engine<'a> {
         | Event::MarkDamage { object, .. }
         | Event::Tap { object }
         | Event::Untap { object }
+        | Event::TurnFaceDown { object }
         | Event::RemoveAllDamage { object }
         | Event::RemoveFromCombat { object } = &ev
         {
@@ -3240,13 +4402,25 @@ impl<'a> Engine<'a> {
                     let holder = self.entering_holder(&z);
                     let ctrl = self.would_be_controller(&z);
                     let o = self.state.obj_mut(z.object).unwrap();
+                    if o.zone == Zone::Stack
+                        && (o.control_effect || !o.control_effects.is_empty())
+                        && o.controller == Some(ctrl)
+                    {
+                        // An effect on a permanent spell goes on applying to the permanent, which
+                        // the player who cast it controls by default (CR 110.2b, 400.7a).
+                    } else {
+                        forget_control(o);
+                        o.default_controller = (ctrl != o.owner).then_some(ctrl);
+                    }
                     o.zone = Zone::Battlefield;
                     o.controller = Some(ctrl);
-                    o.control_effect = false;
                     o.tapped = z.enter.tapped;
                     o.counters = z.enter.counters.clone();
                     o.chars = chars;
-                    o.abilities_from = (holder != z.object).then_some(holder);
+                    o.abilities_from = holder.filter(|h| *h != z.object);
+                    o.no_abilities = holder.is_none();
+                    o.face_down = false;
+                    o.face_up_chars = None;
                     o.copiable = None;
                     o.choices = z.enter.choices.clone();
                     o.in_combat = z.enter.attacking;
@@ -3260,9 +4434,16 @@ impl<'a> Engine<'a> {
                         o.in_combat = false;
                         o.abilities_from = None;
                         o.choices.clear();
+                        o.no_abilities = false;
+                        if std::mem::take(&mut o.face_down) {
+                            // It's revealed (CR 708.9).
+                            if let Some(c) = o.face_up_chars.take() {
+                                o.chars = c;
+                            }
+                        }
                     }
                     o.zone = z.to;
-                    o.control_effect = false;
+                    forget_control(o);
                     o.controller = matches!(z.to, Zone::Stack).then_some(o.owner);
                     // A new object (CR 400.7), with only the counters it's put there with.
                     o.counters = z.with_counters.clone();
@@ -3346,6 +4527,16 @@ impl<'a> Engine<'a> {
             }
             Event::Untap { object } => {
                 self.state.obj_mut(*object)?.tapped = false;
+                Some(ev)
+            }
+            Event::TurnFaceDown { object } => {
+                let o = self.state.obj_mut(*object)?;
+                if o.zone != Zone::Battlefield || o.face_down {
+                    return None; // CR 708.2b
+                }
+                o.face_down = true;
+                o.face_up_chars = Some(std::mem::replace(&mut o.chars, Chars::face_down()));
+                o.copiable = None;
                 Some(ev)
             }
             Event::RemoveAllDamage { object } => {
@@ -3461,7 +4652,10 @@ impl<'a> Engine<'a> {
     /// The results of damage that is dealt (CR 120.3, 120.4c).
     fn damage_results(&self, group: &[Event]) -> Vec<Event> {
         let mut life_loss: BTreeMap<PlayerId, u32> = BTreeMap::new();
-        let mut counters: BTreeMap<(Target, String, PlayerId), u32> = BTreeMap::new();
+        // The counters of one kind put on one creature or player are one event, whoever
+        // puts them, with a part for each player who does (README reading 6).
+        let mut counters: BTreeMap<(Target, String), Vec<CounterPart>> = BTreeMap::new();
+        let mut toxic: BTreeSet<(ObjectId, PlayerId)> = BTreeSet::new();
         let mut marked: BTreeMap<ObjectId, u32> = BTreeMap::new();
         let mut removed: BTreeMap<(Target, String), u32> = BTreeMap::new();
         let mut lifelink: BTreeMap<ObjectId, (PlayerId, u32)> = BTreeMap::new();
@@ -3470,6 +4664,7 @@ impl<'a> Engine<'a> {
                 source,
                 recipient,
                 amount,
+                combat,
                 ..
             } = ev
             else {
@@ -3478,14 +4673,26 @@ impl<'a> Engine<'a> {
             let src = self.known(*source);
             let kw = |k: &str| src.is_some_and(|o| o.chars.has_keyword(k));
             // The source's controller puts the counters (CR 120.3b, 120.3d).
-            let putter = src.map(|o| o.controller_or_owner()).unwrap_or(0);
+            let part = |amount: u32| CounterPart {
+                by: src.map(|o| o.controller_or_owner()).unwrap_or(0),
+                amount,
+            };
             match recipient {
                 Target::Player(p) => {
                     if kw("infect") {
-                        let key = (*recipient, "poison".to_string(), putter);
-                        add_to(counters.entry(key).or_default(), *amount);
+                        let key = (*recipient, "poison".to_string());
+                        counters.entry(key).or_default().push(part(*amount));
                     } else {
                         add_to(life_loss.entry(*p).or_default(), *amount);
+                    }
+                    // Combat damage by a creature with toxic (CR 120.3g, 702.164c), however
+                    // many damage events a redirection made of it.
+                    let n = src
+                        .filter(|o| *combat && o.chars.has_type(CardType::Creature))
+                        .map_or(0, |o| o.chars.toxic);
+                    if n > 0 && toxic.insert((*source, *p)) {
+                        let key = (*recipient, "poison".to_string());
+                        counters.entry(key).or_default().push(part(n));
                     }
                 }
                 Target::Object(o) => {
@@ -3506,8 +4713,8 @@ impl<'a> Engine<'a> {
                     }
                     if obj.chars.has_type(CardType::Creature) {
                         if kw("wither") || kw("infect") {
-                            let key = (*recipient, "-1/-1".to_string(), putter);
-                            add_to(counters.entry(key).or_default(), *amount);
+                            let key = (*recipient, "-1/-1".to_string());
+                            counters.entry(key).or_default().push(part(*amount));
                         } else {
                             add_to(marked.entry(*o).or_default(), *amount);
                         }
@@ -3528,18 +4735,21 @@ impl<'a> Engine<'a> {
                 from_damage: true,
             });
         }
-        for ((t, k, by), n) in counters {
+        for ((t, k), parts) in counters {
             // Counters that are the result of damage (CR 120.3b, 120.3d) aren't put by an
             // effect (CR 614.16), whether the damage is combat damage or not: Selesnya Loft
             // Gardens' ruling (2012-06-01), "Any -1/-1 counters that are placed on a
             // creature because of wither or infect are also not doubled."
-            out.push(Event::PutCounters {
+            let mut ev = Event::PutCounters {
                 target: t,
                 counter: k,
-                amount: n,
+                amount: 0,
                 by_effect: false,
-                by: Some(by),
-            });
+                by: None,
+                parts: vec![],
+            };
+            ev.set_parts(&parts);
+            out.push(ev);
         }
         for (o, n) in marked {
             out.push(Event::MarkDamage {
@@ -3629,6 +4839,13 @@ fn object_choice(ev: &Event) -> Option<ObjectChoice<'_>> {
     })
 }
 
+/// The object has moved, or left the game: no control effect applies to it.
+fn forget_control(o: &mut Object) {
+    o.control_effect = false;
+    o.control_effects.clear();
+    o.default_controller = None;
+}
+
 /// A part of a cost: this many of these objects.
 struct CostPart {
     count: usize,
@@ -3682,6 +4899,59 @@ fn on_destruction(p: &Pattern) -> bool {
                 .all(|c| matches!(c, Cause::Destroy | Cause::StateBasedDestroy)))
 }
 
+/// The loss of life a payment of life contains (CR 119.4; README reading 33): none if it is of
+/// 0 life.
+fn loss_in_payment(ev: &Event) -> Option<Event> {
+    match *ev {
+        Event::PayLife { player, amount } if amount > 0 => Some(Event::LoseLife {
+            player,
+            amount,
+            from_damage: false,
+        }),
+        _ => None,
+    }
+}
+
+/// Who loses how much life in this event, a payment included.
+fn life_lost(ev: &Event) -> Option<(PlayerId, u32)> {
+    match *ev {
+        Event::LoseLife { player, amount, .. } => Some((player, amount)),
+        Event::PayLife { player, amount } if amount > 0 => Some((player, amount)),
+        _ => None,
+    }
+}
+
+/// Have the player lose this much life instead. What replaces a payment is a loss of life, not
+/// a payment of another amount (README reading 33).
+fn set_life_lost(ev: &mut Event, n: u32) {
+    if life_lost(ev).is_some_and(|(_, old)| old == n) {
+        return;
+    }
+    if let Some(loss) = loss_in_payment(ev) {
+        *ev = loss;
+    }
+    if let Event::LoseLife { amount, .. } = ev {
+        *amount = n;
+    }
+}
+
+/// The counters event one player's part would be if it were alone.
+fn only_part(ev: &Event, part: CounterPart) -> Event {
+    let mut one = ev.clone();
+    one.set_parts(&[part]);
+    one
+}
+
+/// Whether an effect asks who puts the counters ("if you would put", "if an opponent would
+/// put"): it then applies to those players' parts, not to the whole event.
+fn asks_who(p: &Pattern) -> bool {
+    match p {
+        Pattern::AnyOf { patterns } => patterns.iter().any(asks_who),
+        Pattern::PutCounters { by, .. } => by.is_some_and(|r| r != PlayerRel::Any),
+        _ => false,
+    }
+}
+
 /// Cut a sequence before the first instruction after its first that sets a life total, and
 /// return the rest.
 fn split_at_set_life(seq: &mut Vec<Pending>) -> Vec<Pending> {
@@ -3690,6 +4960,91 @@ fn split_at_set_life(seq: &mut Vec<Pending>) -> Vec<Pending> {
         .skip(1)
         .position(|q| matches!(q.ev, Event::SetLife { .. }));
     i.map_or(vec![], |i| seq.split_off(i + 1))
+}
+
+/// What of a sequence that replaces an event is part of its step (CR 614.6): up to the
+/// first draw. "If there are any parts of the original event that haven't been replaced,
+/// those parts occur first, then the card draws happen one at a time" (121.7), and what
+/// follows a draw follows it. So does an instruction that needs the game as the ones before
+/// it left it (README reading 25).
+fn split_steps(mut steps: Vec<Vec<Pending>>) -> Replacing {
+    let mut damage = false;
+    let draw = steps
+        .iter()
+        .enumerate()
+        .position(|(i, s)| {
+            let split = s.iter().any(|q| match q.ev {
+                Event::Draw { .. } => true,
+                Event::MoveAll { .. } => i > 0,
+                Event::SetLife { .. } => damage,
+                _ => false,
+            });
+            damage |= s.iter().any(|q| matches!(q.ev, Event::Damage { .. }));
+            split
+        })
+        .unwrap_or(steps.len());
+    let then = steps.split_off(draw);
+    (steps.into_iter().flatten().collect(), then)
+}
+
+/// Whether [`Engine::change_damage`] is what applies this action to damage.
+fn changes_damage(a: &Action) -> bool {
+    match a {
+        Action::MultiplyDamage { .. }
+        | Action::AddDamage { .. }
+        | Action::Prevent { .. }
+        | Action::PreventEach { .. }
+        | Action::Redirect { .. }
+        | Action::MayRedirect { .. }
+        | Action::RedirectNext { .. }
+        | Action::ReplaceWith { .. }
+        | Action::After { .. }
+        | Action::Skip
+        | Action::SkipThen { .. } => true,
+        Action::All { actions } => actions.iter().all(changes_damage),
+        _ => false,
+    }
+}
+
+/// Whether applying this action once to two sources' damage, or to damage in two parts, may
+/// come out otherwise than applying it to each: it changes the damage by a fixed amount or
+/// a rounded one, or has something else happen. (A `prevent` effect's additional effect
+/// counts all of the step's damage anyway, README reading 26.)
+fn counts_applications(a: &Action) -> bool {
+    match a {
+        Action::AddDamage { .. }
+        | Action::PreventEach { .. }
+        | Action::Prevent {
+            amount: PreventAmount::Up(_) | PreventAmount::HalfRoundedUp,
+            ..
+        }
+        | Action::ReplaceWith { .. }
+        | Action::After { .. } => true,
+        Action::All { actions } => actions.iter().any(counts_applications),
+        _ => false,
+    }
+}
+
+/// Where an action has damage dealt instead.
+fn redirects_to(a: &Action) -> Option<Target> {
+    match a {
+        Action::Redirect { to } | Action::MayRedirect { to } => Some(*to),
+        Action::All { actions } => actions.iter().find_map(redirects_to),
+        _ => None,
+    }
+}
+
+fn recipient_of(ev: &Event) -> Option<Target> {
+    match ev {
+        Event::Damage { recipient, .. } => Some(*recipient),
+        _ => None,
+    }
+}
+
+fn set_damage(ev: &mut Event, n: u32) {
+    if let Event::Damage { amount, .. } = ev {
+        *amount = n;
+    }
 }
 
 /// Events with no amount don't happen at all (CR 614.7a, 119.10).
@@ -3731,6 +5086,7 @@ fn event_objects(ev: &Event) -> Vec<ObjectId> {
         Event::MarkDamage { object, .. }
         | Event::Tap { object }
         | Event::Untap { object }
+        | Event::TurnFaceDown { object }
         | Event::RemoveAllDamage { object }
         | Event::RemoveFromCombat { object } => vec![*object],
         _ => vec![],

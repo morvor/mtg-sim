@@ -90,17 +90,13 @@ fn target_in_comparison(l: &str, b: &mut Builder) -> Option<Effect> {
 
 inventory::submit! { EffectPattern { name: "target inside a qualifier", priority: 6, parse: target_in_comparison } }
 
-/// The object each "any number of them" choice is about.
-const EACH_OF_THEM: Var = vars::USER + 9310;
+/// Those chosen of "any number of them", while the instruction is parsed.
+const CHOSEN_OF_THEM: Var = vars::USER + 9310;
 
-/// "You may have any number of them phase out." (Change of Plans): for each of the
-/// objects "them" names, you may have it do so (CR 608.2d: the choice is made as the
-/// spell resolves).
+/// "You may have any number of them phase out." (Change of Plans): you choose which of the
+/// objects "them" names do so as the spell resolves (CR 608.2d), and those do it together.
 fn any_number_of_them(l: &str, b: &mut Builder) -> Option<Effect> {
-    // ("You may" is read first: this is the rest, "have any number of them ...".)
-    let r = end(l)
-        .strip_prefix("you may have any number of ")
-        .or_else(|| end(l).strip_prefix("have any number of "))?;
+    let r = end(l).strip_prefix("you may have any number of ")?;
     // "them": the targets of a slot of several ("X target creatures").
     let several = b
         .targets
@@ -120,15 +116,28 @@ fn any_number_of_them(l: &str, b: &mut Builder) -> Option<Effect> {
         return None;
     }
     let saved = (b.targets.len(), b.it.clone());
-    b.it = Sel::Var(EACH_OF_THEM);
+    b.it = Sel::Var(CHOSEN_OF_THEM);
     let e = parse_clause(&format!("you may have it {rest}"), b);
     b.it = saved.1;
-    let e = e.filter(|_| b.targets.len() == saved.0)?;
-    Some(Effect::ForEach {
-        sel,
-        var: EACH_OF_THEM,
-        effect: Box::new(e),
-    })
+    // (Which of them is the choice: none, if you'd rather not.)
+    let Effect::May { effect, .. } = e.filter(|_| b.targets.len() == saved.0)? else {
+        return None;
+    };
+    let choice = Sel::Choose {
+        chooser: PlayerRef::You,
+        count: Value::CountSel(Box::new(sel.clone())),
+        filter: Filter::In(Box::new(sel)),
+        up_to: true,
+        store: None,
+    };
+    // Chosen where the instruction names them, once.
+    let them = serde_json::to_string(&Sel::Var(CHOSEN_OF_THEM)).ok()?;
+    let chosen = serde_json::to_string(&choice).ok()?;
+    let done = serde_json::to_string(&effect).ok()?;
+    if done.matches(&them).count() != 1 {
+        return None;
+    }
+    serde_json::from_str(&done.replace(&them, &chosen)).ok()
 }
 
 inventory::submit! { EffectPattern { name: "you may have any number of them [verb]", priority: 100, parse: any_number_of_them } }

@@ -76,9 +76,19 @@ pub enum MoveCause {
     Other,
 }
 
+/// What one player puts of the counters several players put on a permanent or player at once
+/// ([`Event::CountersAdded`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CounterShare {
+    pub by: Option<PlayerId>,
+    pub origin: CounterOrigin,
+    pub n: u32,
+}
+
 /// How counters come to be put on a permanent or player (CR 122.6). Only counters put by
 /// an effect are put "by an effect" (CR 609.1): "If an effect would put one or more
-/// counters on a permanent ..." doesn't apply to the others.
+/// counters on a permanent ..." doesn't apply to the others, until another replacement
+/// effect changes how many are put (CR 614.16: that effect puts them).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CounterOrigin {
     /// The effect of a spell or ability (CR 609.1), including the counters a permanent
@@ -201,6 +211,9 @@ pub enum Event {
     Discarded {
         player: PlayerId,
         card: ObjectId,
+        /// What is known of the card: `card` itself, or what stands for it if it was put into
+        /// a hidden zone instead of the graveyard (`discard_rules::known`).
+        known: ObjectId,
         /// The controller of the spell or ability whose effect made the player discard
         /// the card ("when a spell or ability an opponent controls causes you to discard
         /// ~"); `None` when it was discarded to pay a cost (CR 601.2h, 602.2b) or because
@@ -223,6 +236,10 @@ pub enum Event {
         /// Whether they were put by an effect, as a cost, as the result of damage, or by
         /// a game rule.
         origin: CounterOrigin,
+        /// What each player put, when several put them at once (`by` is `None` then;
+        /// `counters_together.rs`, [`Event::counters_put`]).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        shares: Vec<CounterShare>,
         /// What the permanent was as they were put on it, for conditions about this
         /// turn's events (`None` for a player, a card in another zone, or counters a
         /// permanent entered with: what it was as it entered applies).

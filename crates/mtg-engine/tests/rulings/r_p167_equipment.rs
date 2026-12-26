@@ -1113,7 +1113,8 @@ fn reckless_crew_and_goldwardens_gambit_attach_one_equipment_per_token() {
         let toks = tokens(&t, P0);
         assert_eq!(toks.len(), if equipment == 3 { 3 } else { 5 }, "{spell}");
         // Each choice is among the Equipment not chosen for an earlier token.
-        let offered: Vec<Vec<Entity>> = t.asked()[from..]
+        let offered: Vec<Vec<Entity>> = t
+            .offered_since(from)
             .iter()
             .filter_map(|(_, d)| match d {
                 Decision::ChooseEntities { candidates, .. } => Some(candidates.clone()),

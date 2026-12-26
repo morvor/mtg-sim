@@ -210,7 +210,7 @@ fn kamiz_chooses_another_attacker_with_lesser_power() {
     // Bears (2) dealt double damage; the 3-power Giant and 4-power Angel couldn't be chosen.
     assert_eq!(t.life(P1), 20 - 3 - 4 - 2 * 2);
     let cands: Vec<Vec<Entity>> = t
-        .asked()
+        .offered()
         .into_iter()
         .filter_map(|(_, d)| match d {
             Decision::ChooseEntities { candidates, .. } => Some(candidates),
