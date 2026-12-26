@@ -1915,6 +1915,8 @@ impl Game {
                 let ctx = Ctx::new(Some(s), *c);
                 self.player_rel_matches(*who, p, &ctx)
                     && self.matches_view(&view, card, &as_spell_filter(what), &ctx)
+                    && (self.obj(card).zone == Zone::Stack
+                        || crate::spell_costs::could_be_proposed_with(self, card, chars, what, &ctx))
             })
             // "The next creature spell you cast this turn can be cast as though it had
             // flash."

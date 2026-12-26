@@ -8,6 +8,7 @@ use crate::r105_util::card_from_text;
 use crate::r601_audit_common::*;
 use mtg_engine::decision::Answer;
 use mtg_engine::keywords::KeywordKind;
+use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -1028,4 +1029,90 @@ fn several_mana_abilities_that_cost_mana_pay_the_symbols_that_life_cant() {
     let spell = t.cast(P0, spell).go();
     assert_eq!((x_of(&t, spell), mana_spent(&t, spell)), (Some(6), 8));
     assert_eq!(t.life(P0), 1);
+}
+
+/// The opponent's end step, with the first player to act.
+fn their_end_step(t: &mut TestGame) {
+    t.set_step(P1, Step::End);
+    t.g.turn.priority = Some(P0);
+}
+
+#[test]
+fn flash_for_a_target_is_offered_only_where_there_is_such_a_target() {
+    // A spell "with certain qualities" may be begun as though it had flash only "if any such
+    // choices could cause that effect to apply": some legal target must be a commander.
+    cr!("601.3", "601.3b", "601.2e", "115.1b");
+    supported("Timely Ward");
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Plains", 3);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let ward = t.hand(P0, "Timely Ward");
+    their_end_step(&mut t);
+    assert!(
+        !can_cast(&mut t, P0, ward, CastMethod::Normal),
+        "no commander"
+    );
+    // A commander that can't be the target of the Aura spell doesn't help.
+    let shrouded = t.battlefield(P1, "Argothian Enchantress");
+    t.g.objects[shrouded.0 as usize].is_commander = true;
+    their_end_step(&mut t);
+    assert!(
+        !can_cast(&mut t, P0, ward, CastMethod::Normal),
+        "one with shroud"
+    );
+    // Any player's commander will do.
+    let theirs = t.battlefield(P1, "Hill Giant");
+    t.g.objects[theirs.0 as usize].is_commander = true;
+    their_end_step(&mut t);
+    assert!(
+        can_cast(&mut t, P0, ward, CastMethod::Normal),
+        "a commander"
+    );
+    assert!(t.cast(P0, ward).target(bears).try_go().is_err());
+    let ward = t.g.current(ward);
+    t.cast(P0, ward).target(theirs).go();
+    // At sorcery speed it needs none.
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Plains", 3);
+    t.battlefield(P0, "Grizzly Bears");
+    let ward = t.hand(P0, "Timely Ward");
+    t.set_step(P0, Step::PrecombatMain);
+    assert!(
+        can_cast(&mut t, P0, ward, CastMethod::Normal),
+        "a main phase"
+    );
+}
+
+#[test]
+fn flash_for_a_permanent_you_control_is_offered_only_with_one_that_can_be_a_target() {
+    // From the hand and by flashback alike.
+    cr!("601.3", "601.3b", "601.2e", "702.34a");
+    supported("Flash Photography");
+    for from_graveyard in [false, true] {
+        let mut t = TestGame::new(2);
+        let how = if from_graveyard {
+            CastMethod::Keyword(KeywordKind::Flashback)
+        } else {
+            CastMethod::Normal
+        };
+        let card = if from_graveyard {
+            t.graveyard(P0, "Flash Photography")
+        } else {
+            t.hand(P0, "Flash Photography")
+        };
+        t.battlefield(P1, "Hill Giant");
+        // (Mana already there: a land would be a permanent P0 controls.)
+        add_mana(&mut t, P0, ManaType::U, 6);
+        their_end_step(&mut t);
+        assert!(
+            !can_cast(&mut t, P0, card, how.clone()),
+            "only an opponent's"
+        );
+        t.battlefield(P0, "Argothian Enchantress");
+        their_end_step(&mut t);
+        assert!(!can_cast(&mut t, P0, card, how.clone()), "one with shroud");
+        t.battlefield(P0, "Grizzly Bears");
+        their_end_step(&mut t);
+        assert!(can_cast(&mut t, P0, card, how), "a creature of one's own");
+    }
 }

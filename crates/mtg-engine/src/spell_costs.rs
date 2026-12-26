@@ -302,6 +302,33 @@ fn could_target(
     })
 }
 
+/// Whether `card`, which isn't a spell yet, could be given the qualities `what` asks of the spell
+/// once it's proposed (`kw/proposal_qualities.rs`, "as though it had flash if it targets a
+/// commander") by the targets it could get, cast with the characteristics `chars` by the
+/// controller of `ctx`: only then may the player begin to cast it that way (CR 601.3b).
+pub(crate) fn could_be_proposed_with(
+    g: &Game,
+    card: ObjectId,
+    chars: &Characteristics,
+    what: &Filter,
+    ctx: &Ctx,
+) -> bool {
+    match what {
+        Filter::And(v) => v
+            .iter()
+            .all(|f| could_be_proposed_with(g, card, chars, f, ctx)),
+        Filter::Or(v) => match v.as_slice() {
+            [Filter::Not(not_yet), Filter::StackTargets(t)]
+                if matches!(**not_yet, Filter::InZone(ZoneKind::Stack)) =>
+            {
+                could_target(g, card, chars, None, &Asked::Any(t), ctx)
+            }
+            _ => true,
+        },
+        _ => true,
+    }
+}
+
 /// The most objects of type `t` (objects and players, without one) that the spell of
 /// [`could_target`] could have as targets, for "costs {1} less to cast for each target" (CR
 /// 601.2c): it may be allowed more than there are ("return up to two target creature cards from

@@ -5,7 +5,8 @@
 //! to cast the spell if some choice could give it the quality (CR 601.3b); once the
 //! proposal is complete, the spell must have it, or casting it is illegal (CR 601.2e,
 //! checked in `casting.rs`). The filters are written `Or(not on the stack, quality)`:
-//! optimistic for a card that isn't a spell yet, exact for the proposed spell.
+//! optimistic for a card that isn't a spell yet, exact for the proposed spell. (Whether the
+//! card could get such a target at all is asked by `spell_costs::could_be_proposed_with`.)
 //!
 //! Also "the spell's caster is the active player" ([`CASTER_IS_ACTIVE`]: "The first spell
 //! each player casts during each of their turns", Weftwalking): its controller on the

@@ -3324,11 +3324,6 @@ All S, and older than the item.
   Yawgmoth and Chromatic Orrery, a payment that needs Orrery's permission and K'rrik sacrificed to Ashnod's Altar isn't found.
 - **Life gained for a cost from a life total below 0** (XS; `payable_life`): with Platinum Angel at -3 life and two Pristine Talismans, a
   {2}{B/P} spell is offered, as the 2 life they gain is counted from 0, and the cast reversed (119.4).
-- **Flash "if it targets ..." is offered where there is no such target** (XS; `oracle/patterns/cast_timing_options.rs`, `proposal_quality`): before
-  the card is a spell, any choice is taken to give it the quality, so Timely Ward ("if it targets a commander") and Flash Photography ("a permanent
-  you control") are listed at instant speed also when no legal target would do, and the cast is reversed; 601.3b allows beginning it only "if any
-  such choices could cause that effect to apply". `spell_costs::could_target` judges that for cost reductions. (Found by
-  `mtg-sim --properties --property actions --seed 1200 --only 55`; not a matter of payments.)
 
 ## Left by engine-fixes-dec23-6 (Dec 24)
 
