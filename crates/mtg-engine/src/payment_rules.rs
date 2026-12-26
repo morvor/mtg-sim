@@ -17,6 +17,7 @@
 //!   half of that color ({B/R}, {2/B}); generic mana never can be.
 
 use crate::ability::*;
+use crate::eval::Ctx;
 use crate::game::Game;
 use crate::mana::XSpend;
 use crate::object::Characteristics;
@@ -212,6 +213,77 @@ pub fn life_for_mana(g: &Game, p: PlayerId) -> Vec<(Color, u32)> {
         }
     }
     out
+}
+
+/// How `m` lets a player pay costs, if it does: with life rather than mana ([`life_for_mana`]), or
+/// with mana as though it were mana of another type (CR 609.4b).
+fn way_to_pay(m: &PlayerModification) -> Option<String> {
+    match m {
+        PlayerModification::PayLifeForMana { .. } => Some(format!("{m:?}")),
+        PlayerModification::Custom(n) => spends_as_though(n).then(|| n.to_string()),
+        _ => None,
+    }
+}
+
+fn spends_as_though(name: &str) -> bool {
+    name == crate::as_though::SPEND_AS_ANY_COLOR || crate::kw::spend_rules::is_as_though(name)
+}
+
+/// The ways `p` may pay costs ([`way_to_pay`]) that only static abilities of permanents allow, each
+/// with those permanents.
+fn ways_permitted(g: &Game, p: PlayerId) -> Vec<(String, Vec<ObjectId>)> {
+    let mut given: Vec<(String, ObjectId)> = Vec::new();
+    let on_player: Vec<String> = g.player(p).mods.iter().filter_map(way_to_pay).collect();
+    if !on_player.is_empty() {
+        for (src, ctl, e) in &g.statics.other {
+            if let StaticEffect::PlayerEffect { affected, effect } = e {
+                let applies = || g.player_filter_matches(affected, p, &Ctx::new(Some(*src), *ctl));
+                let way = way_to_pay(effect).filter(|_| applies());
+                given.extend(way.map(|w| (w, *src)));
+            }
+        }
+    }
+    // (Not what a resolved spell or ability allows too: False Dawn.)
+    let of = |all: &[String], w: &str| all.iter().filter(|x| *x == w).count();
+    let by_statics: Vec<String> = given.iter().map(|(w, _)| w.clone()).collect();
+    let mut lasting = on_player.clone();
+    lasting.retain(|w| of(&on_player, w) > of(&by_statics, w));
+    let customs = g.statics.customs.iter();
+    let customs = customs.filter(|(_, ctl, n)| *ctl == p && spends_as_though(n));
+    given.extend(customs.map(|(src, _, n)| (n.to_string(), *src)));
+    let mut ways: Vec<(String, Vec<ObjectId>)> = Vec::new();
+    for (way, src) in given {
+        match ways.iter_mut().find(|(w, _)| *w == way) {
+            Some((_, all)) => all.push(src),
+            None => ways.push((way, vec![src])),
+        }
+    }
+    let there = |o: &ObjectId| g.is_in_zone(*o, crate::object::Zone::Battlefield);
+    ways.retain(|(w, from)| !lasting.contains(w) && from.iter().all(there));
+    ways
+}
+
+/// A permanent for each way `p` may pay costs that nothing but permanents' static abilities allows
+/// ("For each {B} in a cost, you may pay 2 life rather than pay that mana."): it must be on the
+/// battlefield as a cost is paid that way, after the mana abilities are activated (CR 601.2g-h,
+/// 611.3b).
+pub(crate) fn permitting(g: &Game, p: PlayerId) -> Vec<ObjectId> {
+    let ways = ways_permitted(g, p).into_iter();
+    ways.filter_map(|(_, from)| from.first().copied()).collect()
+}
+
+/// A copy of the game in which `p` may not pay costs in the ways that only permanents allow
+/// ([`permitting`]).
+pub(crate) fn without_permitted(g: &Game, p: PlayerId) -> Game {
+    let ways = ways_permitted(g, p);
+    let gone = |way: &str| ways.iter().any(|(w, _)| w == way);
+    let mut then = crate::mana_abilities::looking_ahead(g);
+    let mods = &mut then.players[p.idx()].mods;
+    mods.retain(|m| !way_to_pay(m).is_some_and(|w| gone(&w)));
+    then.statics
+        .customs
+        .retain(|(_, ctl, n)| *ctl != p || !gone(n));
+    then
 }
 
 /// Records the mana spent on the X of the spell `spell`, limited to mana of particular

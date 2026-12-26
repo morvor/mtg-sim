@@ -610,6 +610,9 @@ pub struct SpendContext {
     /// payment (e.g. "You may spend blue mana as though it were mana of any color to pay
     /// the activation costs of this creature's abilities", CR 602.1e).
     pub any_color: Vec<ManaType>,
+    /// Those that a static ability lets be spent so ("You can spend mana of any type to cast
+    /// creature spells."), with its source: they count as long as that's there (CR 611.3b).
+    pub any_color_by: Vec<(ObjectId, Vec<ManaType>)>,
     /// A rough "could this be paid" check made without knowing what the mana would be
     /// spent on: spending restrictions (CR 106.6) are ignored. An actual payment never
     /// sets it, so restricted mana isn't planned for a purpose it can't pay.
@@ -689,6 +692,14 @@ pub struct SpendContext {
     /// improvise, delve): it must still have them once the mana abilities are activated
     /// (CR 601.2g–h, 611.3b).
     pub relied_on: Vec<crate::keywords::KeywordKind>,
+    /// Something else pays mana of the total cost (convoke, delve): it includes a mana payment, so
+    /// mana abilities may be activated even if life pays what's left (CR 601.2g).
+    pub mana_paid_otherwise: bool,
+    /// What lets the payer pay as they do ("For each {B} in a cost, you may pay 2 life rather than
+    /// pay that mana."): no mana ability takes it, as it must be there when the cost is paid.
+    /// [`crate::mana_abilities::pay_mana`] fills it in (`payment_rules::permitting`, and those of
+    /// `any_color_by`).
+    pub kept: Vec<ObjectId>,
 }
 
 /// Permanents that may help pay a cost twice over: the mana ability that sacrifices each

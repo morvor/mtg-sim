@@ -2455,12 +2455,14 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   which compared the planner with a search of every way to pay; payments that need two such abilities, Izzet Signet
   and Golgari Signet for {U}{R}{B}{G} with two lands, are found since engine-fixes-dec23-6): one where a mana ability
   is made to make less (Tolarian Academy under Damping Sphere, once an artifact is sacrificed so that it makes one
-  {U}), and one where a creature whose own mana ability sacrifices something is then sacrificed for the cost of the
-  one that costs mana (Priest of Yawgmoth, for Selvala, Heart of the Wilds with Phyrexian Altar), and one whose {B}
+  {U}), and one where a permanent whose mana ability costs mana is then sacrificed for the cost of another's (Krark-Clan
+  Ironworks takes the first of two Celestial Prisms for the {2} of the second), and one whose {B}
   K'rrik, Son of Yawgmoth lets its controller pay with life (Graven Cairns or Blood Celebrant with no other mana, for
   {R}). (Since the review of engine-fixes-dec23-6, an object tapped for one planned cost is then sacrificed for
   another, Springleaf Drum's creature, and several that cost mana are paid for with what takes objects, Phyrexian
-  Tower for two Signets.) And one whose permanent is sacrificed for its own mana cost (rulesguru-2: Blood Celebrant to
+  Tower for two Signets. Since the review of property-tests-3's merge, Dec 26, a creature whose own mana ability
+  sacrifices something is then sacrificed for the cost of one that costs mana: Priest of Yawgmoth, for Selvala, Heart of
+  the Wilds with Phyrexian Altar.) And one whose permanent is sacrificed for its own mana cost (rulesguru-2: Blood Celebrant to
   Phyrexian Tower) isn't planned with mana already in the pool for that cost: with {G} there, Nomadic Elf's {1}{G} and
   the Tower don't pay {W}{B}. At most eight activations of those that cost mana are planned (`mana_abilities/filters.rs`,
   `plan_with_several`); of one that neither taps nor sacrifices its permanent at most three until the review of
@@ -3283,7 +3285,8 @@ All S, and older than the item.
   `can_begin_cast_checking` (`casting.rs`) asks it only when the game as it is says no: a card can be cast if either says so.
 - **A cost with improvise and mana of any type** (a monocolored hybrid symbol under "mana of any type can be spent"): the symbol becomes one paid with any
   one mana, so its {2} isn't offered to improvise, delve or assist. Only a missing way to pay, where every land already pays with one mana.
-- **Mana abilities the payment still never activates:** Cryptex's (collect evidence) and those that reveal cards (Metalworker, Sacellum Godspeaker).
+- **Mana abilities the payment still never activates:** those that reveal cards (Metalworker, Sacellum Godspeaker). (Cryptex's, which collects
+  evidence, is activated since property-tests-3, Dec 25.)
 - **A keyword granted with "a cost equal to its mana cost reduced by {3}" has one cost** (XS; `layers::own_cost_keyword`; from the review, like the
   points below). Of a mana cost with monocolored hybrid symbols of several colors the reduction can leave several: Monastery Messenger
   ({2/U}{2/R}{2/W}) cast for the evoke cost Flamekin Village Square (a plane) gives it costs {1}{W}, not {1}{U} or {1}{R} if its controller would
@@ -3308,6 +3311,19 @@ All S, and older than the item.
   only with the Statuary and the Bears tapped for the {2}, and the Birds and the Mox for {R}{R}; by default convoke taps the Birds too, or improvise the
   Mox, and the cast is reversed. A player who chooses what to tap can cast it. The general way is to plan such a payment with the creatures, artifacts
   and cards as sources beside the mana abilities (item mana-payment-question).
+  **Done (the review of property-tests-3's merge, Dec 26):** if none of the orders works so, each counts on those after it
+  (`kw::left_by_those_after`; test: `improvise_and_convoke_each_leave_what_the_mana_needs` in `tests/cr/property_tests_3_merge.rs`).
+
+## Left by the review of property-tests-3's merge with engine-fixes-dec24-2 (Dec 26), all older
+
+- **What lets mana of any type be spent on some spells can be sacrificed for that mana** (S; `cost_rules.rs`, `spend_any_type`): Vizier of the
+  Menagerie ("You can spend mana of any type to cast creature spells.") changes the symbols of the total cost before mana abilities are activated,
+  so with Ashnod's Altar its own {C}{C} pays for Llanowar Elves, though the permission is gone by then (601.2g-h, 611.3b). What lets mana be spent
+  as though it were mana of any color is kept (`SpendContext::any_color_by`, `payment_rules::permitting`).
+- **Of several permissions to pay otherwise, the payment keeps each or uses none** (XS; `mana_abilities::plan_by_payer`): with K'rrik, Son of
+  Yawgmoth and Chromatic Orrery, a payment that needs Orrery's permission and K'rrik sacrificed to Ashnod's Altar isn't found.
+- **Life gained for a cost from a life total below 0** (XS; `payable_life`): with Platinum Angel at -3 life and two Pristine Talismans, a
+  {2}{B/P} spell is offered, as the 2 life they gain is counted from 0, and the cast reversed (119.4).
 
 ## Left by engine-fixes-dec23-6 (Dec 24)
 

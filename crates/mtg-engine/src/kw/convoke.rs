@@ -13,8 +13,9 @@ use crate::decision::{Answer, Decision};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
-use crate::mana::{ManaCost, ManaSymbol};
+use crate::mana::{CostNeed, ManaCost, ManaSymbol, SpendContext};
 use crate::object::Zone;
+use crate::rule_statics::payment::CostOf;
 use crate::types::*;
 use smallvec::SmallVec;
 use std::collections::BTreeSet;
@@ -174,23 +175,19 @@ fn ways(kinds: &[Vec<usize>], n: usize, most: usize) -> Vec<Vec<usize>> {
     out
 }
 
-/// The mana cost left after creatures with these colors pay what they can, and the slot
-/// each of them pays. Which mana a creature is tapped for is its controller's choice ("For
-/// each colored mana in this spell's total cost, you may tap an untapped creature of that
-/// color you control rather than pay that mana", CR 702.51a): if that makes a difference,
-/// it's a rest that `payable` says can be paid, if there is one, so that with a Plains and
-/// two Forests a white and green creature pays a {W} of {G/W}{G/W}{W}{W}. Only ways that pay
-/// as many colored symbols as possible are tried (mana that could pay one of those pays
-/// generic mana too), unless `p` has mana that can't pay generic mana, or life may pay one of
-/// them: a black creature pays the {1} of {1}{B/P}{B/P}, and 4 life the rest (CR 107.4f).
-/// `payable` is asked about each rest strictly first, then not ([`payable_once_tapped`]).
-fn remaining(
+/// The mana costs that may be left after creatures with these colors pay what they can, each with
+/// the slot each of them pays. Which mana a creature is tapped for is its controller's choice
+/// ("For each colored mana in this spell's total cost, you may tap an untapped creature of that
+/// color you control rather than pay that mana", CR 702.51a). Only ways that pay as many colored
+/// symbols as possible are listed (mana that could pay one of those pays generic mana too), unless
+/// `p` has mana that can't pay generic mana, or life may pay one of them: a black creature pays the
+/// {1} of {1}{B/P}{B/P}, and 4 life the rest (CR 107.4f).
+fn rests(
     g: &Game,
     p: PlayerId,
     m: &ManaCost,
     creatures: &[ColorSet],
-    payable: impl Fn(&ManaCost, &[Option<usize>], bool) -> bool,
-) -> (ManaCost, Vec<Option<usize>>) {
+) -> Vec<(ManaCost, Vec<Option<usize>>)> {
     let (sl, other) = slots(m);
     let assign = matching(creatures, &sl);
     let colored = |v: &[usize]| v.iter().filter(|j| sl[**j].colors.is_some()).count();
@@ -224,6 +221,33 @@ fn remaining(
             rests.push((rest, a));
         }
     }
+    rests
+}
+
+/// The mana costs that the creatures `p` could tap for convoke may leave of `m` ([`rests`]), each
+/// with those tapped for it.
+pub(super) fn may_leave(g: &Game, p: PlayerId, m: &ManaCost) -> Vec<(ManaCost, Vec<ObjectId>)> {
+    let creatures = candidates(g, p);
+    let rests = rests(g, p, m, &colors_of(g, &creatures)).into_iter();
+    let tapped = |a: Vec<Option<usize>>| {
+        let paying = creatures.iter().zip(a).filter(|(_, slot)| slot.is_some());
+        paying.map(|(c, _)| *c).collect()
+    };
+    rests.map(|(rest, a)| (rest, tapped(a))).collect()
+}
+
+/// The mana cost left after creatures with these colors pay what they can, and the slot each of
+/// them pays: of the [`rests`] there are, one that `payable` says can be paid, if there is one, so
+/// that with a Plains and two Forests a white and green creature pays a {W} of {G/W}{G/W}{W}{W}.
+/// `payable` is asked about each rest strictly first, then not ([`payable_once_tapped`]).
+fn remaining(
+    g: &Game,
+    p: PlayerId,
+    m: &ManaCost,
+    creatures: &[ColorSet],
+    payable: impl Fn(&ManaCost, &[Option<usize>], bool) -> bool,
+) -> (ManaCost, Vec<Option<usize>>) {
+    let mut rests = rests(g, p, m, creatures);
     // (With one rest there's nothing to choose, and no payment to plan.)
     let first = |strictly| rests.iter().position(|(r, a)| payable(r, a, strictly));
     let i = if rests.len() > 1 {
@@ -277,7 +301,9 @@ fn colors_of(g: &Game, ids: &[ObjectId]) -> Vec<ColorSet> {
 /// be paid. `strictly`: as the casting pays, with mana that may be spent on the spell, and
 /// with what gives it `by` kept even if nothing is tapped ([`super::spend_context`]).
 /// Otherwise restrictions on mana are ignored, as in the check whether the spell can be cast
-/// (register `castability-is-optimistic`): the permission it's cast with may allow more.
+/// (register `castability-is-optimistic`): the permission it's cast with may allow more. (With what
+/// the keywords that pay after `by` could pay, if it counts on them:
+/// [`super::left_by_those_after`].)
 pub(crate) fn payable_once_tapped(
     g: &Game,
     p: PlayerId,
@@ -298,16 +324,47 @@ pub(crate) fn payable_once_tapped(
         h.paid_otherwise.extend_from_slice(tapped);
         g = &h;
     }
-    if !g.can_pay_cost_optimistic(p, cost, Some(spell), &chars) {
-        return false;
-    }
-    let Some(m) = cost.mana.as_ref().filter(|_| strictly) else {
-        return true;
+    let mut ctx = Ctx::new(Some(spell), p);
+    ctx.cost_of = Some(CostOf::Spell);
+    let payable = |rest: &Cost, taken: &[CostNeed]| {
+        // (What's tapped pays mana: mana abilities may be activated for their life alone.)
+        let mana_paid_otherwise = !tapped.is_empty() || rest.mana != cost.mana;
+        let terms = SpendContext {
+            mana_paid_otherwise,
+            ..Default::default()
+        };
+        if !g.can_pay_cost_optimistic_spending(p, rest, Some(spell), &chars, &ctx, terms, false) {
+            return false;
+        }
+        let Some(m) = rest.mana.as_ref().filter(|_| strictly) else {
+            return true;
+        };
+        let method = super::cast_method(g, spell);
+        let spend = SpendContext {
+            mana_paid_otherwise,
+            any_payment: true,
+            ..super::spend_context(g, p, spell, &chars, &method, cost, by)
+        };
+        super::plan_leaving(g, p, spell, cost, m, &spend, by, taken.to_vec()).is_some()
     };
-    let method = super::cast_method(g, spell);
-    let spend = super::spend_context(g, p, spell, &chars, &method, cost, by);
-    let need = crate::as_though::payment_cost(g, p, m);
-    crate::mana_abilities::payable_by(g, p, &need, &spend, Some(spell))
+    let rests = super::left_by_those_after(g, p, spell, cost);
+    rests.iter().any(|(rest, taken)| payable(rest, taken))
+}
+
+/// Whether the mana `p` has and the permanents `tapped`, which could be tapped rather than pay one
+/// mana each, could be enough for `cost`, of `spell`, with what the keywords that pay after the one
+/// choosing now could pay ([`super::left_by_those_after`]).
+pub(crate) fn could_be_enough(
+    g: &Game,
+    p: PlayerId,
+    spell: ObjectId,
+    cost: &Cost,
+    tapped: &[ObjectId],
+) -> bool {
+    // (The first is what the most of them leaves.)
+    let (rest, _) = super::left_by_those_after(g, p, spell, cost).swap_remove(0);
+    let enough = |m| crate::mana_abilities::could_be_enough(g, p, m, tapped);
+    rest.mana.as_ref().is_none_or(enough)
 }
 
 /// The most sets of permanents a default choice tries when its usual order doesn't leave a
@@ -365,7 +422,7 @@ fn default_choice(
     let for_mana = crate::mana_abilities::used_up_for_mana(g, p);
     order.sort_by_key(|c| for_mana.contains(c));
     // Without enough of them for any choice, none is tried.
-    if !crate::mana_abilities::could_be_enough(g, p, m, cands) {
+    if !could_be_enough(g, p, spell, cost, cands) {
         let assign = matching(&colors_of(g, &order), &slots(m).0);
         let paying = order.iter().zip(assign).filter(|(_, a)| a.is_some());
         return Err(paying.map(|(c, _)| *c).collect());

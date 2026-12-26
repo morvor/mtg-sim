@@ -31,9 +31,7 @@ use crate::events::MoveCause;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, SpendContext};
-use crate::mana_abilities::{
-    activate_plan, looking_ahead, not_needed, payable_by, plan_payment_by, Plan,
-};
+use crate::mana_abilities::{activate_plan, looking_ahead, not_needed, payable_by, Plan};
 use crate::object::{CastMethod, Characteristics, Zone};
 use crate::payment_rules;
 use crate::replacement::{EtbInfo, MoveEv};
@@ -76,8 +74,17 @@ impl KeywordRules for Delve {
         let chars = g.obj(spell).chars.clone();
         let method = cast_method(g, spell);
         let there = cards_to_spare(g, p, spell, cost).len() as u32;
-        let ahead = plan_with_fed_cards(g, p, spell, &chars, &method, cost, there, false)
-            .or_else(|| plan_with_cards_there(g, p, spell, &chars, &method, cost, there));
+        let with_fed = |n| plan_with_fed_cards(g, p, spell, &chars, &method, cost, n, false);
+        // (Of the cards there, fewer if a mana ability takes some: "{T}, Exile a card from your
+        // graveyard: Add one mana of any color.", Molt Tender.)
+        let fewer = || {
+            let taken = crate::mana_abilities::could_take(g, p, &cards_there(g, p, spell));
+            let mut fewer = (0..there).rev().filter(|_| taken);
+            fewer.find_map(with_fed)
+        };
+        let ahead = with_fed(there)
+            .or_else(|| plan_with_cards_there(g, p, spell, &chars, &method, cost, there))
+            .or_else(fewer);
         if let Some(ahead) = ahead {
             let all = ahead.plan.len();
             let counts_cards = ahead.counts_cards(g, p, spell);
@@ -172,6 +179,11 @@ impl KeywordRules for Delve {
         if let Some(m) = cost.mana.as_mut() {
             m.reduce_generic(there + fed.map_or(0, |x| x.cards));
         }
+    }
+
+    fn could_take(&self, g: &Game, p: PlayerId, spell: ObjectId, cost: &Cost) -> Option<CostNeed> {
+        let n = cards_to_spare(g, p, spell, cost).len() as u32;
+        Some(exiled_for_delve(g, p, spell, n))
     }
 
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> Option<bool> {
@@ -319,6 +331,29 @@ impl Ahead {
     }
 }
 
+/// The payment of the mana `need` of `spell`'s total cost `cost`, once `n` cards are exiled for
+/// delve and the spell's other keywords have taken `taken`, and what it's planned with
+/// ([`super::plan_leaving`]).
+#[allow(clippy::too_many_arguments)]
+fn planned(
+    g: &Game,
+    p: PlayerId,
+    spell: ObjectId,
+    cost: &Cost,
+    need: &ManaCost,
+    spend: &SpendContext,
+    n: u32,
+    mut taken: Vec<CostNeed>,
+) -> Option<(Plan, SpendContext)> {
+    let mut spend = spend.clone();
+    spend.mana_paid_otherwise |= n > 0;
+    if n > 0 {
+        taken.push(exiled_for_delve(g, p, spell, n));
+    }
+    let by = KeywordKind::Delve;
+    super::plan_leaving(g, p, spell, cost, need, &spend, by, taken)
+}
+
 /// CR 601.2g-h: a payment of `spell`'s total cost `cost` that exiles the `there` cards of
 /// `p`'s graveyard for delve and also cards the payment's own mana abilities put there
 /// first ([`fed_by_mana_abilities`]). `None` if the cost can be paid without them, or if no
@@ -345,26 +380,27 @@ fn plan_with_fed_cards(
     }
     let mut spend = spend_context(g, p, spell, chars, method, cost, KeywordKind::Delve);
     spend.check_only = check_only;
-    if there > 0 {
-        spend.cost_needs.push(exiled_for_delve(g, p, spell, there));
-    }
-    let need = crate::as_though::payment_cost(g, p, &less(m, there));
-    if payable_by(g, p, &need, &spend, Some(spell)) {
+    let need = less(m, there);
+    let any = SpendContext {
+        any_payment: true,
+        ..spend.clone()
+    };
+    if planned(g, p, spell, cost, &need, &any, there, vec![]).is_some() {
         return None;
     }
-    let plan = loop {
+    let (plan, spend) = loop {
         spend.fed = FedToDelve {
             permanents: permanents.clone(),
             generic: left as usize,
             ..Default::default()
         };
-        let plan = plan_payment_by(g, p, &need, &spend, Some(spell))?;
+        let (plan, with) = planned(g, p, spell, cost, &need, &spend, there, vec![])?;
         // Not with the card of a permanent whose mana ability costs mana, but there may be a
         // payment with others' cards.
         let left_out = plan.iter().filter(|(s, _)| s.delved && s.mana.is_some());
         let left_out: Vec<ObjectId> = left_out.map(|(s, _)| s.obj).collect();
         if left_out.is_empty() {
-            break plan;
+            break (plan, with);
         }
         permanents.retain(|o| !left_out.contains(o));
     };
@@ -397,33 +433,42 @@ fn plan_with_cards_there(
         return None;
     }
     let spend = spend_context(g, p, spell, chars, method, cost, KeywordKind::Delve);
-    let exiling = |n: u32| Some((n, plan_exiling(g, p, spell, m, &spend, n)?));
+    let exiling = |n: u32| Some((n, plan_exiling(g, p, spell, cost, m, &spend, n)?));
     let (n, ahead) = (0..=max).find_map(exiling)?;
     (n > 0).then_some(ahead)
 }
 
-/// The payment of the rest of the mana `m` with `n` cards exiled for delve, judged as the
-/// payment will be (`spend`), if there's one.
+/// The payment of the rest of the mana `m` of the total cost `cost` with `n` cards exiled for
+/// delve, and what the keywords that pay after it could pay if it counts on them
+/// ([`super::left_by_those_after`]), judged as the payment will be (`spend`), if there's one.
 fn plan_exiling(
     g: &Game,
     p: PlayerId,
     spell: ObjectId,
+    cost: &Cost,
     m: &ManaCost,
     spend: &SpendContext,
     n: u32,
 ) -> Option<Ahead> {
-    let need = crate::as_though::payment_cost(g, p, &less(m, n));
-    let mut spend = spend.clone();
-    if n > 0 {
-        spend.cost_needs.push(exiled_for_delve(g, p, spell, n));
-    }
-    let plan = plan_payment_by(g, p, &need, &spend, Some(spell))?;
-    Some(Ahead {
-        plan,
-        need,
-        spend,
-        until: 0,
-        cards: 0,
+    let left = Cost {
+        mana: Some(less(m, n)),
+        parts: cost.parts.clone(),
+    };
+    let mut rests = super::left_by_those_after(g, p, spell, &left).into_iter();
+    rests.find_map(|(rest, taken)| {
+        let need = rest.mana?;
+        let spend = SpendContext {
+            mana_paid_otherwise: need != *m,
+            ..spend.clone()
+        };
+        let (plan, spend) = planned(g, p, spell, cost, &need, &spend, n, taken)?;
+        Some(Ahead {
+            plan,
+            need,
+            spend,
+            until: 0,
+            cards: 0,
+        })
     })
 }
 
@@ -443,14 +488,20 @@ fn default_choice(
     let Some(m) = cost.mana.as_ref() else {
         return Vec::new();
     };
-    let planned = |k: u32| Some((k, plan_exiling(g, p, spell, m, spend, k)?));
+    let planned = |k: u32| Some((k, plan_exiling(g, p, spell, cost, m, spend, k)?));
     let roughly = |k: &u32| {
         let rest = Cost::mana(less(m, *k));
         g.can_pay_cost_optimistic(p, &rest, Some(spell), &g.obj(spell).chars)
     };
     let k = match (0..=max).find_map(planned) {
         Some((k, ahead)) => {
-            let chosen = not_needed(g, &ahead.plan, spend, &cards, k as usize);
+            // (But for delve itself.)
+            let mut with = ahead.spend;
+            let own = exiled_for_delve(g, p, spell, k);
+            if let Some(i) = with.cost_needs.iter().position(|n| *n == own) {
+                with.cost_needs.remove(i);
+            }
+            let chosen = not_needed(g, &ahead.plan, &with, &cards, k as usize);
             if chosen.len() == k as usize {
                 return chosen;
             }

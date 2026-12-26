@@ -1659,11 +1659,13 @@ impl Game {
         ctx: &Ctx,
     ) -> bool {
         let announced = spell_cost_ctx(p, id, x);
-        self.can_pay_spell_cost_with_terms(cost, id, chars, opt, None, &announced)
+        let otherwise = !by.is_empty();
+        self.can_pay_spell_cost_with_terms(cost, id, chars, opt, None, otherwise, &announced)
             && spend.is_none_or(|spend| {
                 let spend = SpendContext {
                     cost_needs: crate::next_spell::cast_grant_needs(self, p, id, chars, by),
                     relied_on: by.to_vec(),
+                    mana_paid_otherwise: otherwise,
                     ..spend
                 };
                 self.mana_payable(p, cost, Some(id), &spend, ctx)
@@ -1729,12 +1731,12 @@ impl Game {
         let p = ctx.controller;
         let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
         let before = generic(&cost);
-        let cost = self.with_other_ways_of_paying(p, card, chars, opt, cost);
+        let (rest, otherwise) = self.with_other_ways_of_paying(p, card, chars, opt, cost);
         // "Spend only black mana on X": convoke and the like pay the X part first.
-        let x_left = crate::payment_rules::x_left(x_left, before, generic(&cost));
+        let x_left = crate::payment_rules::x_left(x_left, before, generic(&rest));
         let rules = crate::payment_rules::spell_rules_for(chars, &opt.method);
         let x_spend = crate::payment_rules::x_spend(&rules, x_left);
-        self.can_pay_spell_cost_with_terms(&cost, card, chars, opt, x_spend, ctx)
+        self.can_pay_spell_cost_with_terms(&rest, card, chars, opt, x_spend, otherwise, ctx)
     }
 
     /// The mana that may be spent as though it were mana of any color (or type) to cast `card`
@@ -1754,18 +1756,21 @@ impl Game {
     }
 
     /// What's left to pay with mana of `cost`, a total cost of casting `card` with `opt`, as
-    /// the other ways of spending mana and paying that apply to the spell could leave it.
-    pub(crate) fn with_other_ways_of_paying(
+    /// the other ways of spending mana and paying that apply to the spell could leave it, and
+    /// whether they pay any mana ([`SpendContext::mana_paid_otherwise`]).
+    fn with_other_ways_of_paying(
         &self,
         p: PlayerId,
         card: ObjectId,
         chars: &Characteristics,
         opt: &CastOption,
         cost: Cost,
-    ) -> Cost {
-        let mut cost = self.with_other_ways_of_spending(p, card, chars, opt, cost);
-        crate::kw::payable_otherwise(self, p, card, chars, &opt.method, &mut cost);
-        cost
+    ) -> (Cost, bool) {
+        let cost = self.with_other_ways_of_spending(p, card, chars, opt, cost);
+        let mut rest = cost.clone();
+        crate::kw::payable_otherwise(self, p, card, chars, &opt.method, &mut rest);
+        let otherwise = rest.mana != cost.mana;
+        (rest, otherwise)
     }
 
     /// `cost`, a total cost of casting `card` with `opt`, as the other ways of spending mana that
@@ -3122,7 +3127,11 @@ impl Game {
             raised(self, &w.cost).into_iter().any(|c| {
                 let spendable = || {
                     let c = self.with_other_ways_of_paying(p, id, &chars, opt, c.clone());
-                    self.mana_payable(p, &c, Some(id), &spend(self, w.x_left), &ctx)
+                    let spend = SpendContext {
+                        mana_paid_otherwise: c.1,
+                        ..spend(self, w.x_left)
+                    };
+                    self.mana_payable(p, &c.0, Some(id), &spend, &ctx)
                 };
                 payable(self, &c) && (!restrictions || spendable())
             })
@@ -3176,11 +3185,16 @@ impl Game {
             id,
             min.saturating_sub(mana_as_life + waterbend),
             &mut total,
-            |g, c| {
-                let mut c = c.clone();
+            |g, total| {
+                let mut c = total.clone();
                 crate::kw::payable_otherwise(g, p, id, &chars, &opt.method, &mut c);
-                g.can_pay_spell_cost_with_terms(&c, id, &chars, opt, None, &as_announced)
-                    && g.mana_payable(p, &c, Some(id), &spend(g, x_left), &ctx)
+                let spend = SpendContext {
+                    mana_paid_otherwise: c.mana != total.mana,
+                    ..spend(g, x_left)
+                };
+                let otherwise = spend.mana_paid_otherwise;
+                g.can_pay_spell_cost_with_terms(&c, id, &chars, opt, None, otherwise, &as_announced)
+                    && g.mana_payable(p, &c, Some(id), &spend, &ctx)
             },
         );
         // The differential harness's record (`costs_export.rs`; off unless enabled).
@@ -3272,7 +3286,7 @@ impl Game {
         // order that leaves a rest that can be paid.
         let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
         let before = generic(&total);
-        let order = crate::kw::settle_payment(self, p, id, &mut total, |g, c, by, strictly| {
+        let how = crate::kw::settle_payment(self, p, id, &mut total, |g, c, by, strictly| {
             let x_left = crate::payment_rules::x_left(x_left, before, generic(c));
             let spend = strictly.then(|| g.spell_spend(p, id, chars, opt, extra, x_left));
             let x = ctx.x.max(0) as u32;
@@ -3296,7 +3310,8 @@ impl Game {
             by: p,
             paying: true,
         }));
-        let relied_on = crate::kw::pay_mana_otherwise(self, p, id, &order, &mut total);
+        let whole = total.mana.clone();
+        let relied_on = crate::kw::pay_mana_otherwise(self, p, id, &how, &mut total);
         self.perform(outer);
         if let Err(e) = &relied_on {
             crate::costs_export::paid(self, Err(&e.0), &[]);
@@ -3316,8 +3331,8 @@ impl Game {
         // creature sacrificed for mana (Wild Cantor) isn't there to be tapped for convoke:
         // the automatic payment doesn't plan those mana abilities (`Game::paid_otherwise`),
         // and a payment that removed such a permanent anyway (sacrificing it to another
-        // permanent's mana ability) can't be made. The spell's own costs may still
-        // sacrifice it: those are paid together with the tapping (CR 601.2h).
+        // permanent's mana ability) can't be made (`Game::pay_total_cost`). The spell's own
+        // costs may still sacrifice it: those are paid together with the tapping (CR 601.2h).
         // A spell cast "if able" during a resolution: activating mana abilities for it is
         // still the player's choice (CR 601.2g).
         if !crate::cost_rules::agrees_to_activate_mana_abilities(self, p, id, &total, &spend) {
@@ -3328,6 +3343,7 @@ impl Game {
         let spend = SpendContext {
             cost_needs: crate::next_spell::cast_grant_needs(self, p, id, chars, &relied_on),
             relied_on,
+            mana_paid_otherwise: total.mana != whole,
             ..spend
         };
         let prev_otherwise = std::mem::replace(&mut self.paid_otherwise, paid_otherwise.clone());
@@ -3344,16 +3360,7 @@ impl Game {
             paid.as_ref().map_err(|e| e.0.as_str()),
             &paid_otherwise,
         );
-        let paid = paid?;
-        if paid_otherwise
-            .iter()
-            .any(|c| !self.is_in_zone(*c, Zone::Battlefield) && !paid.objects.contains(c))
-        {
-            return Err(Illegal(
-                "a permanent tapped to pay the spell's cost was removed for mana".into(),
-            ));
-        }
-        Ok(paid)
+        paid
     }
 
     /// Mana cost (or alternative cost) plus cost modifiers (CR 601.2f). Does not include
@@ -4778,7 +4785,8 @@ impl Game {
             is_ability: true,
             card_types: src_chars.card_types,
             source: Some(src),
-            any_color: g.ability_any_color_mana(p, src, act),
+            any_color: own_any_color_mana(act),
+            any_color_by: g.any_color_by(p, src, true),
             class_level: crate::classes::gains_a_level(act),
             has_x: cost_has_x,
             cost_of: Some(crate::rule_statics::payment::CostOf::Ability),
@@ -4874,14 +4882,6 @@ impl Game {
         ctx.cost_of = None;
         ctx.stack_obj = before;
         let paid = paid?;
-        if paid_otherwise
-            .iter()
-            .any(|c| !self.is_in_zone(*c, Zone::Battlefield) && !paid.objects.contains(c))
-        {
-            return Err(Illegal(
-                "a permanent tapped to pay the ability's cost was removed for mana".into(),
-            ));
-        }
         // "{6}, Roll a d8: Monstrosity X, where X is the result.": the results of a die
         // rolled to pay the cost (CR 118.1, 602.2b).
         for (k, v) in &paid.nums {
@@ -5003,6 +5003,18 @@ impl Game {
     /// Mana types `p` may spend as though they were mana of any color to pay for the
     /// spell `src` (`ability == false`) or the activated abilities of `src` (CR 602.1e).
     pub fn any_color_mana(&self, p: PlayerId, src: ObjectId, ability: bool) -> Vec<ManaType> {
+        let by = self.any_color_by(p, src, ability).into_iter();
+        by.flat_map(|(_, types)| types).collect()
+    }
+
+    /// [`Self::any_color_mana`] with the source of each static ability that lets it be spent so
+    /// ([`SpendContext::any_color_by`]).
+    pub(crate) fn any_color_by(
+        &self,
+        p: PlayerId,
+        src: ObjectId,
+        ability: bool,
+    ) -> Vec<(ObjectId, Vec<ManaType>)> {
         let mut out = Vec::new();
         for (s, c, e) in &self.statics.other {
             let StaticEffect::SpendAsAnyColor { applies_to, types } = e else {
@@ -5022,11 +5034,7 @@ impl Game {
                 | CostTarget::ActivatedAbilities(_) => false,
             };
             if applies {
-                if types.is_empty() {
-                    out.extend(ManaType::ALL);
-                } else {
-                    out.extend(types.iter().copied());
-                }
+                out.push((*s, any_color_types(types)));
             }
         }
         out
@@ -5042,11 +5050,7 @@ impl Game {
         act: &ActivatedAbility,
     ) -> Vec<ManaType> {
         let mut v = self.any_color_mana(p, src, true);
-        match &act.spend_as_any_color {
-            Some(t) if t.is_empty() => v.extend(ManaType::ALL),
-            Some(t) => v.extend(t.iter().copied()),
-            None => {}
-        }
+        v.extend(own_any_color_mana(act));
         v
     }
 
@@ -5063,7 +5067,8 @@ impl Game {
             is_ability: true,
             card_types: self.obj(src).chars.card_types,
             source: Some(src),
-            any_color: self.ability_any_color_mana(p, src, act),
+            any_color: own_any_color_mana(act),
+            any_color_by: self.any_color_by(p, src, true),
             cost_of: Some(crate::rule_statics::payment::CostOf::ManaAbility),
             ..Default::default()
         }
@@ -5091,7 +5096,9 @@ impl Game {
     /// [`Self::can_pay_cost_optimistic`] for the spell `card` cast with `opt`, with what may be
     /// spent on it: mana may be spent as though it were mana of any color (CR 609.4b), some
     /// permissions say only mana of one type or from snow sources, and the spell's text can say
-    /// what must be (`x_spend`: "Spend only black mana on X").
+    /// what must be (`x_spend`: "Spend only black mana on X"). (`mana_paid_otherwise`:
+    /// [`SpendContext::mana_paid_otherwise`].)
+    #[allow(clippy::too_many_arguments)]
     fn can_pay_spell_cost_with_terms(
         &self,
         cost: &Cost,
@@ -5099,6 +5106,7 @@ impl Game {
         chars: &Characteristics,
         opt: &CastOption,
         x_spend: Option<crate::mana::XSpend>,
+        mana_paid_otherwise: bool,
         ctx: &Ctx,
     ) -> bool {
         let mut ctx = ctx.clone();
@@ -5113,6 +5121,7 @@ impl Game {
             },
             x_spend,
             only_from: crate::payment_rules::only_from(&rules),
+            mana_paid_otherwise,
             ..Default::default()
         };
         self.can_pay_cost_optimistic_spending(
@@ -5144,7 +5153,7 @@ impl Game {
     /// spent as though it were, CR 609.4b, and which mana may pay for X). With `keep_source`, no
     /// mana ability may sacrifice the source, whatever the cost ([`SpendContext::keep_source`]).
     #[allow(clippy::too_many_arguments)]
-    fn can_pay_cost_optimistic_spending(
+    pub(crate) fn can_pay_cost_optimistic_spending(
         &self,
         p: PlayerId,
         cost: &Cost,
@@ -5180,7 +5189,11 @@ impl Game {
         // there first (`cost_order.rs`): with the mana, below.
         let parts: Vec<&CostPart> = cost.parts.iter().collect();
         let together = parts.iter().any(|c| crate::cost_order::judged_together(c));
-        let gained = crate::cost_needs::life_gained_meanwhile(self, p, cost, src, ctx);
+        let mana = terms.mana_paid_otherwise || cost.mana.as_ref().is_some_and(|m| !m.is_zero());
+        let gained = match mana {
+            true => crate::cost_needs::life_gained_meanwhile(self, p, cost, src, ctx),
+            false => 0,
+        };
         for part in &cost.parts {
             if !crate::x_cost_filters::part_has_x_filter(part)
                 && !crate::cost_order::judged_together(part)
@@ -5210,8 +5223,9 @@ impl Game {
             return false;
         }
         if let Some(m) = &cost.mana {
-            let need = crate::as_though::payment_cost(self, p, &m.with_x(0));
-            if need.mana_value() == 0
+            let need = m.with_x(0);
+            if gained == 0
+                && need.mana_value() == 0
                 && !need
                     .symbols
                     .iter()
@@ -5219,16 +5233,11 @@ impl Game {
             {
                 return !together || crate::cost_order::payable_together(self, p, &parts, src, ctx);
             }
-            // Mana of any color pays for X as well ("Spend only black mana on X").
-            let any_mana = crate::as_though::spends_as_any_color(self, p)
-                && !crate::kw::spend_rules::limits_other_mana(self, p);
+            // (What the player may do for any cost, the planner adds: `plan_payment_by`.)
             let spend = SpendContext {
                 any_color: src
-                    .filter(|_| !any_mana)
                     .map(|s| {
-                        let mut v = self.any_color_mana(p, s, true);
-                        v.extend(self.any_color_mana(p, s, false));
-                        v.extend_from_slice(&terms.any_color);
+                        let mut v = terms.any_color.clone();
                         // The activation instructions of the ability being checked.
                         if ctx.ability_uid != 0 {
                             if let Some(AbilityKind::Activated(act)) = self
@@ -5238,15 +5247,19 @@ impl Game {
                                 })
                                 .map(|a| &a.kind)
                             {
-                                v.extend(self.ability_any_color_mana(p, s, act));
+                                v.extend(own_any_color_mana(act));
                             }
                         }
                         v
                     })
-                    .unwrap_or_else(|| match any_mana {
-                        true => ManaType::ALL.to_vec(),
-                        false => vec![],
-                    }),
+                    .unwrap_or_default(),
+                any_color_by: src
+                    .map(|s| {
+                        let each = [true, false].into_iter();
+                        each.flat_map(|ability| self.any_color_by(p, s, ability))
+                            .collect()
+                    })
+                    .unwrap_or_default(),
                 check_only: true,
                 cost_of: ctx.cost_of,
                 beginning: src
@@ -5805,9 +5818,9 @@ impl Game {
                         let (m, parts) = (cost.mana.as_ref()?, cost.parts.iter());
                         let mut ctx = ctx.clone();
                         ctx.cost_of = spend.cost_of;
-                        let (m, spend, reserve) =
+                        let (spend, reserve) =
                             then.mana_payment(p, cost, m, parts, src, spend, &ctx);
-                        crate::mana_abilities::plan_tapping(g, p, o, &m, &spend, reserve)
+                        crate::mana_abilities::plan_tapping(g, p, o, m, &spend, reserve)
                     };
                     crate::cost_rules::tap_for_mana_first(self, p, cost, src, ctx, &how);
                     self.pay_total_cost_ordered(p, cost, src, spend, ctx, BeforeMana::Nothing)
@@ -5912,14 +5925,18 @@ impl Game {
                 ));
             }
             let without_needs = spend.cost_needs.clone();
-            let (m, spend, reserve) =
+            let (spend, reserve) =
                 self.mana_payment(p, cost, m, parts.iter().copied(), src, spend, ctx);
-            let (m, spend) = (&m, &spend);
+            let spend = &spend;
             // What the "Tap an untapped [permanent]" parts tapped first is tapped as the
             // total cost is paid, after the mana abilities (CR 601.2g–h): none of them may
             // be sacrificed for this mana (two Wild Cantors can't both pay {2} and be
-            // tapped as Humans).
+            // tapped as Humans). Nor may what convoke and the like tapped. (Another part of the
+            // cost may sacrifice it afterwards, as they're paid in any order.)
             let tapped_first = paid.tapped.clone();
+            let tapped = self.paid_otherwise.iter().chain(&tapped_first).copied();
+            let tapped = tapped.filter(|o| self.is_in_zone(*o, Zone::Battlefield));
+            let tapped: Vec<ObjectId> = tapped.collect();
             let spent = self
                 .with_paid_otherwise(&tapped_first, |g| {
                     // CR 601.2g-h: a permanent sacrificed for this mana first may be one of
@@ -5940,7 +5957,7 @@ impl Game {
                     crate::mana_abilities::pay_mana(g, p, m, fed.as_ref().unwrap_or(spend), reserve)
                 })
                 .ok_or_else(|| Illegal("can't pay mana".into()))?;
-            if tapped_first
+            if tapped
                 .iter()
                 .any(|o| !self.is_in_zone(*o, Zone::Battlefield))
             {
@@ -6077,16 +6094,16 @@ impl Game {
         {
             return false;
         }
-        let (m, spend, _) = self.mana_payment(p, cost, m, cost.parts.iter(), src, spend, ctx);
-        if m.is_zero() || !crate::mana_abilities::pool_pays(self, p, &m, &spend) {
+        let (spend, _) = self.mana_payment(p, cost, m, cost.parts.iter(), src, spend, ctx);
+        if m.is_zero() || !crate::mana_abilities::pool_pays(self, p, m, &spend) {
             return false;
         }
         let options = vec!["Pay the mana first".into(), "Pay the mana last".into()];
         self.ask_option(p, src, "Choose the order to pay the cost in", options) == 1
     }
 
-    /// How the mana `m` of `cost` is paid (with `parts` of it paid after): what it asks for,
-    /// how mana may be spent on it, and the source, if the cost uses it itself.
+    /// How the mana `m` of `cost` is paid (with `parts` of it paid after): how mana may be spent on
+    /// it, and the source, if the cost uses it itself.
     #[allow(clippy::too_many_arguments)]
     fn mana_payment<'a>(
         &self,
@@ -6097,7 +6114,7 @@ impl Game {
         src: Option<ObjectId>,
         spend: &SpendContext,
         ctx: &Ctx,
-    ) -> (ManaCost, SpendContext, Option<ObjectId>) {
+    ) -> (SpendContext, Option<ObjectId>) {
         let reserve = if reserves_source(cost) || spend.keep_source {
             src
         } else {
@@ -6140,8 +6157,7 @@ impl Game {
             energy_kept: spend.energy_kept + crate::cost_needs::energy_needed(self, parts, ctx),
             ..spend.clone()
         };
-        // CR 609.4b: "as though it were mana of any color" changes only how it's paid.
-        (crate::as_though::payment_cost(self, p, m), spend, reserve)
+        (spend, reserve)
     }
 
     /// How the mana of the spell `id`'s total cost may be spent as it's cast with `opt` and the
@@ -6172,11 +6188,8 @@ impl Game {
                 || defined_x(extra)
                 || opt.extra_cost.as_ref().is_some_and(defined_x),
             source: Some(id),
-            any_color: {
-                let mut v = self.any_color_mana(p, id, false);
-                v.extend(self.spent_as_any_color(p, id, opt));
-                v
-            },
+            any_color: self.spent_as_any_color(p, id, opt),
+            any_color_by: self.any_color_by(p, id, false),
             // "you may spend mana from snow sources as though it were mana of any color to
             // cast those spells".
             rules: crate::mana::SpendRules {
@@ -6245,13 +6258,20 @@ impl Game {
                     return false;
                 }
                 let total = self.with_other_ways_of_spending(p, id, chars, opt, c);
-                let mut rest = total.clone();
-                crate::kw::payable_otherwise(self, p, id, chars, &opt.method, &mut rest);
-                // (Convoke and the like pay for X first, as when the cost is paid.)
+                // (With each way of paying its {2/C} symbols: mana that can't be spent on the spell
+                // counted as the first that could be payable was looked for.)
+                let mut rests = crate::kw::rests_otherwise(self, p, id, chars, &opt.method, &total);
                 let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
-                let otherwise = generic(&total).saturating_sub(generic(&rest));
-                let x_left = w.x_left.saturating_sub(otherwise);
-                let spend = self.spell_spend(p, id, chars, opt, extra, x_left);
+                let payable = |rest: &Cost| {
+                    // (Convoke and the like pay for X first, as when the cost is paid.)
+                    let otherwise = generic(&total).saturating_sub(generic(rest));
+                    let x_left = w.x_left.saturating_sub(otherwise);
+                    let spend = SpendContext {
+                        mana_paid_otherwise: rest.mana != total.mana,
+                        ..self.spell_spend(p, id, chars, opt, extra, x_left)
+                    };
+                    self.mana_payable(p, rest, Some(id), &spend, &ctx)
+                };
                 // What convoke and the like pay is settled by paying, on a copy of the game.
                 let paid = || {
                     let mut g = crate::mana_abilities::looking_ahead(self);
@@ -6259,21 +6279,21 @@ impl Game {
                     g.pay_for_spell(p, id, chars, opt, extra, total, w.x_left, &ctx)
                         .is_ok()
                 };
-                let payable = |c: &Cost| self.mana_payable(p, c, Some(id), &spend, &ctx);
-                if rest.mana == total.mana {
+                if rests.iter().any(|rest| rest.mana == total.mana) {
                     // (A creature may be tapped for mana first, to be returned for web-slinging.)
                     let tapped_first = total.parts.iter().any(crate::cost_rules::takes_tapped);
-                    if payable(&rest) || tapped_first && paid() {
+                    if payable(&total) || tapped_first && paid() {
                         return true;
                     }
                 }
                 // (Delve may exile more cards than it counted on, with mana that can't be spent on
                 // the spell: those of permanents sacrificed for their mana.)
                 let fed = crate::kw::delve::could_be_fed(self, p, chars, &opt.method);
-                if let Some(m) = rest.mana.as_mut() {
+                for m in rests.iter_mut().filter_map(|rest| rest.mana.as_mut()) {
                     m.reduce_generic(fed);
                 }
-                rest.mana != total.mana && payable(&rest) && paid()
+                rests.retain(|rest| rest.mana != total.mana);
+                rests.iter().any(payable) && paid()
             })
         })
     }
@@ -6318,7 +6338,7 @@ impl Game {
         spend.cost_needs.insert(0, need);
         let parts: Vec<&CostPart> = cost.parts.iter().collect();
         let without_needs = spend.cost_needs.clone();
-        let (m, mut spend, reserve) =
+        let (mut spend, reserve) =
             self.mana_payment(p, cost, m, parts.iter().copied(), src, &spend, &ctx);
         // A permanent sacrificed for this mana may be one of the cards a graveyard-exile part
         // takes (CR 601.2g-h), as in `pay_total_cost`.
@@ -6326,7 +6346,7 @@ impl Game {
             let chars = src.map(|s| self.obj(s).chars.clone()).unwrap_or_default();
             spend.cost_needs = without_needs;
             spend = crate::cost_order::spend_with_fed_cards(
-                self, p, &m, &parts, src, &chars, &spend, reserve, &ctx,
+                self, p, m, &parts, src, &chars, &spend, reserve, &ctx,
             )?;
             if spend.cost_needs[0].count == 0 {
                 return Some(Vec::new());
@@ -6334,10 +6354,10 @@ impl Game {
         }
         if spend.cost_needs[0].count == 0 {
             // (Whichever payment it is.)
-            let payable = crate::mana_abilities::payable_by(self, p, &m, &spend, reserve);
+            let payable = crate::mana_abilities::payable_by(self, p, m, &spend, reserve);
             return payable.then(Vec::new);
         }
-        let plan = crate::mana_abilities::plan_payment_by(self, p, &m, &spend, reserve)?;
+        let plan = crate::mana_abilities::plan_payment_by(self, p, m, &spend, reserve)?;
         let left = crate::mana_abilities::left_for_needs(self, &plan, &spend);
         left.into_iter().next()
     }
@@ -7376,6 +7396,22 @@ pub(crate) fn filter_mentions_x(f: &Filter) -> bool {
 
 #[allow(dead_code)]
 fn _unused(_: SpecialAction) {}
+
+/// The mana types a permission to spend mana as though it were of any color names (none: all).
+fn any_color_types(named: &[ManaType]) -> Vec<ManaType> {
+    if named.is_empty() {
+        ManaType::ALL.to_vec()
+    } else {
+        named.to_vec()
+    }
+}
+
+/// The mana that the activation instructions of `act` let be spent as though it were mana of any
+/// color ("You may spend mana as though it were mana of any color to activate this ability.").
+fn own_any_color_mana(act: &ActivatedAbility) -> Vec<ManaType> {
+    let named = act.spend_as_any_color.as_ref();
+    named.map_or(Vec::new(), |t| any_color_types(t))
+}
 
 /// Whether a cost uses its source itself ({T}, {Q}, "sacrifice/exile/return ~", "remove
 /// a counter from ~", loyalty, "exert ~"), so the payment must keep the source available: a

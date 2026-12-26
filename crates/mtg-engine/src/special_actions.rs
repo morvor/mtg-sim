@@ -95,6 +95,10 @@ pub struct SpecialState {
     /// (`default_x::greatest_paid`): those try only their usual choices, and a payment is given
     /// up after few steps.
     pub short_search: bool,
+    /// While a keyword of a spell chooses by default how it pays for part of the spell's total cost
+    /// (convoke, improvise, delve): those that pay after it that it counts on
+    /// (`kw::PaidOtherwise`).
+    pub pay_after: Vec<crate::keywords::KeywordKind>,
     /// The activated abilities being activated right now, innermost last (CR 602.2):
     /// (player, source, ability uid).
     pub activating: Vec<(PlayerId, ObjectId, u64)>,

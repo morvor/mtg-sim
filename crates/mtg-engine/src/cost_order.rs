@@ -438,6 +438,30 @@ impl Takes {
         needs_met(&needs).then_some(out)
     }
 
+    /// Sets of cards that can be exiled as evidence in the way `w`
+    /// ([`Takes::exiled_as_evidence`]): the fewest, and some with little mana value, which leave
+    /// more for the mana abilities that take evidence too (Cryptex). None if there aren't enough.
+    fn sets_of_evidence(&self, w: &Way) -> Vec<Vec<ObjectId>> {
+        let mut out: Vec<Vec<ObjectId>> = self.exiled_as_evidence(w).into_iter().collect();
+        let mut from_least = self.clone();
+        from_least.evidence.1.reverse();
+        if let Some(mut set) = from_least.exiled_as_evidence(w).filter(|_| !out.is_empty()) {
+            // (But none that needn't be there, the greatest first.)
+            let (parts, cards) = &self.evidence;
+            for (_, c) in cards {
+                let without = cards.iter().filter(|(_, o)| o != c && set.contains(o));
+                let values: Vec<u32> = without.map(|(n, _)| *n).collect();
+                if enough_evidence(&values, parts) {
+                    set.retain(|o| o != c);
+                }
+            }
+            out.push(set);
+        }
+        out.iter_mut().for_each(|set| set.sort());
+        out.dedup();
+        out
+    }
+
     /// Whether there are different objects for all that the parts take but one of the cards that
     /// the `i`th of [`Takes::exiles`] does.
     fn met_but_for_one(&self, i: usize) -> bool {
@@ -856,13 +880,12 @@ fn spend_with_own_cards(
     let takes = Takes::of(g, p, parts, src, Some(chars), ctx).with_alike_exiles_joined();
     // The context for the way `w` and how many permanents its payment sacrifices for their
     // own mana, `most` at most.
-    let plan = |w: &Way, most: Option<usize>| {
+    let plan_exiling = |w: &Way, most: Option<usize>, evidence: &[ObjectId]| {
         let mut s = spend.clone();
         let needs = w.needs.iter().chain(&takes.others).chain(&takes.kept);
         s.cost_needs.extend(needs.cloned());
-        let evidence = takes.exiled_as_evidence(w).unwrap_or_default();
         if !evidence.is_empty() {
-            s.cost_needs.push(removed(&evidence, evidence.len()));
+            s.cost_needs.push(removed(evidence, evidence.len()));
         }
         let fed = takes.exiles.iter().zip(&w.permanents);
         s.fed = FedToDelve {
@@ -871,14 +894,17 @@ fn spend_with_own_cards(
                 .map(|(e, k)| (e.permanents.clone(), *k))
                 .collect(),
             most,
-            first: spend.fed.first.clone(),
-            ..Default::default()
+            ..spend.fed.clone()
         };
         let plan = plan_payment_by(g, p, need, &s, reserve)?;
         let sacrificed = plan.iter().filter(|(x, _)| x.sacrifices()).count();
         // (A plan with a mana ability that costs mana may not keep to `most`.)
         most.is_none_or(|m| sacrificed <= m)
             .then_some((sacrificed, s))
+    };
+    let plan = |w: &Way, most: Option<usize>| {
+        let evidence = takes.sets_of_evidence(w);
+        evidence.iter().find_map(|set| plan_exiling(w, most, set))
     };
     let ways = takes.ways().into_iter().filter(|w| takes.met(w));
     let (usual, feeding): (Vec<Way>, Vec<Way>) = ways.partition(|w| w.fed_by_mana() == 0);

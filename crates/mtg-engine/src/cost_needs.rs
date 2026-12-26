@@ -62,10 +62,10 @@ pub fn energy_needed<'a>(
     parts.into_iter().map(energy).sum()
 }
 
-/// The life that mana abilities `p` activates to pay the mana of `cost` could gain before its
-/// other parts are paid (CR 601.2g–h: The Great Henge's "{T}: Add {G}{G}. You gain 2 life."),
-/// if `p` hasn't enough for those now; 0 if they do, or if there's no mana to pay. Whether the
-/// mana can be paid that way too, the payment's plan tells ([`life_needed`]).
+/// The life that mana abilities `p` activates as they pay `cost`, which includes a mana payment,
+/// could gain before its other parts are paid (CR 601.2g–h: The Great Henge's "{T}: Add {G}{G}.
+/// You gain 2 life."), if `p` hasn't enough for those now; 0 if they do. Whether the mana can be
+/// paid that way too, the payment's plan tells ([`life_needed`]).
 pub fn life_gained_meanwhile(
     g: &Game,
     p: PlayerId,
@@ -73,8 +73,7 @@ pub fn life_gained_meanwhile(
     src: Option<ObjectId>,
     ctx: &Ctx,
 ) -> u32 {
-    let mana = cost.mana.as_ref().is_some_and(|m| !m.is_zero());
-    if !mana || life_needed(g, p, &cost.parts, ctx) <= g.player(p).life.max(0) as u32 {
+    if life_needed(g, p, &cost.parts, ctx) <= g.player(p).life.max(0) as u32 {
         return 0;
     }
     let sources = crate::mana_abilities::mana_sources_with(g, p, src, true);

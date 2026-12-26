@@ -33,6 +33,7 @@
 use super::*;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashSet};
+use std::rc::Rc;
 
 /// The most mana abilities that cost mana tried for one payment, each with every way to pay its
 /// cost and every way its mana can turn out.
@@ -109,7 +110,7 @@ pub(super) fn plan_with_cheaper_filter(
 ) -> Option<Plan> {
     if !spend.fed.needed.is_empty()
         || !spend.fed.permanents.is_empty()
-        || !crate::payment_rules::life_for_mana(g, p).is_empty()
+        || !spend.pay_life_for.is_empty()
     {
         return None;
     }
@@ -225,10 +226,8 @@ fn paid_with_its_own_object(
         if !needs_met(&spend.cost_needs) {
             return None;
         }
-        let may_tap = spend.reserve_may_tap;
         let needed = Some(units_needed(reqs));
-        let (beginning, casting) = (spend.beginning, spend.casting);
-        let left = sources_inner(&now, p, reserve, may_tap, false, beginning, casting, needed);
+        let left = sources_to_pay(&now, p, &spend, reserve, false, needed);
         let rest = solve_payment(&now, p, reqs, &spend, &Means::of(&now, p, &left))?;
         Some([vec![act], rest].concat())
     };
@@ -285,9 +284,7 @@ fn filters_of(
     reserve: Option<ObjectId>,
     needed: Option<usize>,
 ) -> Vec<ManaSource> {
-    let may_tap = spend.reserve_may_tap;
-    let (beginning, casting) = (spend.beginning, spend.casting);
-    sources_inner(g, p, reserve, may_tap, true, beginning, casting, needed)
+    sources_to_pay(g, p, spend, reserve, true, needed)
         .into_iter()
         .filter(|s| s.mana.is_some())
         .collect()
@@ -380,11 +377,11 @@ pub(crate) fn plan_tapping(
     spend: &SpendContext,
     reserve: Option<ObjectId>,
 ) -> Option<Tapping> {
-    let spend = payer_spend(g, p, spend);
+    let (cost, spend) = as_paid_by(g, p, cost, spend);
+    let cost = &cost;
     let reqs = expand(cost, spend.x_spend)?;
-    let (may_tap, during) = (spend.reserve_may_tap, spend.beginning);
     let needed = Some(units_needed(&reqs));
-    let all = sources_inner(g, p, reserve, may_tap, true, during, spend.casting, needed);
+    let all = sources_to_pay(g, p, &spend, reserve, true, needed);
     // Each such ability, with the ways its mana can turn out. It's planned as one that costs
     // mana is, if none.
     let mut tapping: Vec<Vec<ManaSource>> = Vec::new();
@@ -1096,7 +1093,7 @@ fn plan_with_several(
         for (way, _) in &ways {
             let mut outline = Outline::new(g, p, way, spend, sources, &filters, taking);
             outline.left = left;
-            let begun = outline.orders(|outline, order, paid| {
+            let mut begin = |outline: &Outline, order: &[usize], paid: &[Paid]| {
                 let (plan, first) = outline.plan(order, paid);
                 let act = |(s, types): &(ManaSource, Vec<ManaType>)| {
                     let pool = s.sac_pool.clone();
@@ -1117,9 +1114,14 @@ fn plan_with_several(
                 match_sacrifices(&planned_infos(g, &plan, spend), None)?;
                 let sources = plan.iter().map(|(s, _)| s);
                 life_lasts(sources, payable_life(g, p), spend.life_needed).then_some(Some(plan))
-            });
-            if let Some(plan) = begun {
-                return plan;
+            };
+            loop {
+                if let Some(plan) = outline.orders(&mut begin) {
+                    return plan;
+                }
+                if !outline.with_less_for_life() {
+                    break;
+                }
             }
             left = outline.left;
         }
@@ -1206,6 +1208,9 @@ struct Outline {
     starts: Vec<usize>,
     /// The cost of each filter, then the one being paid.
     parts: Vec<Part>,
+    /// The symbols of the cost being paid, and those of them that life pays.
+    cost: Vec<Req>,
+    by_life: ByLife,
     /// The mana costs of the filters.
     costs: Vec<Option<ManaCost>>,
     /// The counters each filter's cost removes from its permanent: which of `counters`, the
@@ -1220,13 +1225,15 @@ struct Outline {
     needs: Vec<SacInfo>,
     /// Whether anything takes objects, energy or life.
     takes: bool,
-    /// The life there is, and how much of it the rest of the cost being paid takes.
-    life: (u32, u32),
+    /// The life there is, with all that `all` gain.
+    life: u32,
     /// The energy there is but for what the rest of that cost takes.
     energy: u32,
     /// The most permanents that may be sacrificed for their own mana ([`FedToDelve::most`]).
     most: Option<usize>,
-    /// How much more mana the cost being paid takes than there could be without the filters.
+    /// The most mana there could be without the filters.
+    without_filters: usize,
+    /// How much more the cost being paid takes ([`Outline::missing`]).
     missing: isize,
     /// How many more assignments may be looked for.
     left: usize,
@@ -1236,42 +1243,39 @@ struct Outline {
 type Slots = Vec<Vec<(usize, u8)>>;
 
 /// A mana cost to pay: its symbols, as the types of mana that pay them (of those life could pay,
-/// only as many as there isn't enough life for, each as any of those types), with the cards other
-/// parts of the cost being paid take ([`Req::Card`]), and the units of mana as that payment sees
-/// them (CR 106.6), with the cards fed for it ([`CardUse`]).
+/// only as many as it doesn't, each as any of those types), with the cards other parts of the cost
+/// being paid take ([`Req::Card`]), and the units of mana as that payment sees them (CR 106.6),
+/// with the cards fed for it ([`CardUse`]).
 struct Part {
     symbols: Vec<(Req, u8)>,
-    units: Vec<Unit>,
+    units: Rc<Vec<Unit>>,
     /// How many of its generic mana symbols, the first ones, a card exiled for delve may pay.
     delve: usize,
 }
 
-/// The life there could be to pay symbols with instead of mana (CR 107.4f), and the colors of the
-/// symbols it may pay besides Phyrexian ones, with the life each takes.
-struct ForSymbols {
-    life: u32,
+/// The symbols of a cost that life pays for instead of mana (CR 107.4f).
+#[derive(Default)]
+struct ByLife {
+    /// The life each takes.
+    each: Vec<u32>,
+    /// The colors of the symbols it may pay besides Phyrexian ones, with the life each takes.
     colors: Vec<(Color, u32)>,
+    /// The life the other parts of the cost take, and whether the player pays something else
+    /// instead of any ([`crate::kw::replaces_paying_life`]).
+    others: u32,
+    replaced: bool,
 }
 
-impl ForSymbols {
-    /// How many of `reqs` it pays at most.
-    fn pays(&self, reqs: &[Req]) -> usize {
-        let mut each: Vec<u32> = reqs.iter().filter_map(|r| r.life(&self.colors)).collect();
-        each.sort_unstable();
-        let mut left = Some(self.life);
-        let enough = |n: &&u32| {
-            left = left.and_then(|life| life.checked_sub(**n));
-            left.is_some()
-        };
-        each.iter().take_while(enough).count()
+impl ByLife {
+    /// The life that must be there for all of it (as `Planner::paid_after`).
+    fn needed(&self) -> u32 {
+        let symbols = self.each.iter().sum();
+        match self.replaced {
+            true => self.others.max(symbols),
+            false => self.others.saturating_add(symbols),
+        }
     }
 }
-
-/// (None is planned for the cost of a mana ability.)
-const NO_LIFE: ForSymbols = ForSymbols {
-    life: 0,
-    colors: Vec::new(),
-};
 
 /// Any type of mana.
 const ANY: u8 = u8::MAX;
@@ -1280,7 +1284,7 @@ const ANY: u8 = u8::MAX;
 type Paid = (usize, ManaType);
 
 impl Part {
-    fn new(reqs: &[Req], units: Vec<Unit>, life: &ForSymbols, delve: usize) -> Self {
+    fn new(reqs: &[Req], units: Rc<Vec<Unit>>, life: &ByLife, delve: usize) -> Self {
         let color = |c: Color| type_bit(ManaType::from_color(c));
         let mask = |r: &Req| match *r {
             Req::Phyrexian(a) => color(a),
@@ -1289,9 +1293,10 @@ impl Part {
         };
         let or_life = |r: &&Req| !r.needs_one_unit(&life.colors);
         let any_of_those = reqs.iter().filter(or_life).fold(0, |m, r| m | mask(r));
-        let mut by_life = life.pays(reqs);
+        let mut by_life = life.each.len();
+        let none = by_life == 0;
         let symbol = |r: &Req| {
-            if !or_life(&r) {
+            if none || !or_life(&r) {
                 return Some((*r, mask(r)));
             }
             let left = by_life.checked_sub(1);
@@ -1350,36 +1355,49 @@ impl Outline {
             let of_filter = |u: &Unit| u.card.is_some() && u.source >= Some(sources.len());
             let cards = units.iter_mut().filter(|u| of_filter(u));
             cards.for_each(|u| u.restriction_ok = false);
-            units
+            Rc::new(units)
         };
-        let mut parts = Vec::new();
-        for f in filters {
+        let mut parts: Vec<Part> = Vec::new();
+        for (i, f) in filters.iter().enumerate() {
             let cost = f.mana.as_ref().and_then(|m| expand(m, None));
-            let units = units_for(&cost_spend(g, p, f));
-            parts.push(Part::new(&cost.unwrap_or_default(), units, &NO_LIFE, 0));
+            // (The same mana may pay for each activation of an ability.)
+            let units = match (0..i).find(|&j| same_ability(&filters[j], f)) {
+                Some(j) => parts[j].units.clone(),
+                None => units_for(&cost_spend(g, p, f)),
+            };
+            // (No life is planned for it.)
+            let cost = cost.unwrap_or_default();
+            parts.push(Part::new(&cost, units, &ByLife::default(), 0));
         }
         let units = units_for(spend);
         let first = |s: usize| units.iter().position(|u| u.source == Some(s));
         let starts = (0..all.len()).map(|s| first(s).unwrap_or(0)).collect();
         let needs = need_infos(g, spend);
-        let mut plain = units.clone();
+        let mut plain = units.to_vec();
         plain.retain(|u| u.source.is_none_or(|s| s < sources.len()));
         plain.iter_mut().for_each(|u| u.restriction_ok = true);
         let life = payable_life(g, p);
         let energy = energy_for_mana(g, p, spend);
         let objects = Objects::default();
         let planner = Planner::new(&[], &plain, sources, &objects, life, needs.clone());
-        let without_filters = planner.capacity(&|_| true) as isize;
+        let without_filters = planner.capacity(&|_| true);
         let with_gains = all.iter().fold(life, |n, s| n.saturating_add(s.gains));
-        let for_symbols = ForSymbols {
-            life: if crate::kw::replaces_paying_life(g, p, 2 * reqs.len() as u32) {
-                u32::MAX
-            } else {
-                with_gains.saturating_sub(spend.life_needed)
-            },
-            colors: crate::payment_rules::life_for_mana(g, p),
+        // As many symbols as it could be enough for.
+        let mut each: Vec<u32> = reqs
+            .iter()
+            .filter_map(|r| r.life(&spend.pay_life_for))
+            .collect();
+        each.sort_unstable();
+        let mut by_life = ByLife {
+            each,
+            colors: spend.pay_life_for.clone(),
+            others: spend.life_needed,
+            replaced: crate::kw::replaces_paying_life(g, p, 2 * reqs.len() as u32),
         };
-        parts.push(Part::new(reqs, units, &for_symbols, fed.generic));
+        while !by_life.each.is_empty() && by_life.needed() > with_gains {
+            by_life.each.pop();
+        }
+        parts.push(Part::new(reqs, units, &by_life, fed.generic));
         let mut there: Vec<((ObjectId, &CounterKind), u32)> = Vec::new();
         let mut removed = Vec::new();
         for f in filters {
@@ -1413,7 +1431,7 @@ impl Outline {
         };
         let first_alike = |i: usize| (0..i).find(|&j| same(i, j)).unwrap_or(i);
         let alike = (0..filters.len()).map(first_alike).collect();
-        Outline {
+        let mut outline = Outline {
             plain: sources.len(),
             costs: filters.iter().map(|f| f.mana.clone()).collect(),
             alike,
@@ -1425,16 +1443,54 @@ impl Outline {
                 || all
                     .iter()
                     .any(|s| s.takes_others() || s.takes_from_player()),
-            life: (life, spend.life_needed),
+            life: with_gains,
+            cost: reqs.to_vec(),
+            by_life,
             energy,
             most: fed.most,
             needs,
-            missing: parts[filters.len()].symbols.len() as isize - without_filters,
+            without_filters,
+            missing: 0,
             all,
             starts,
             parts,
             left: MAX_ASSIGNMENTS,
+        };
+        outline.missing = outline.missing();
+        outline
+    }
+
+    /// How much more mana the cost being paid takes than there could be without the filters, if
+    /// that leaves the life the cost takes.
+    fn missing(&self) -> isize {
+        let cost = &self.parts[self.parts.len() - 1];
+        let kept = self.by_life.needed();
+        let mut there = self.without_filters;
+        if kept > 0 {
+            // (With the cards that pay for generic mana.)
+            let mut of: Vec<usize> = vec![0; self.all.len()];
+            let mut pool = 0;
+            for u in cost.units.iter() {
+                *u.source.map_or(&mut pool, |s| &mut of[s]) += 1;
+            }
+            let life = self.life.saturating_sub(kept);
+            there = there.min(pool + most_within(&self.all[..self.plain], &of, life));
         }
+        cost.symbols.len() as isize - there as isize
+    }
+
+    /// With mana for one more of the symbols that life pays for so far, if there's one: life that
+    /// the mana takes may not be there for it.
+    fn with_less_for_life(&mut self) -> bool {
+        if self.by_life.each.pop().is_none() {
+            return false;
+        }
+        if let Some(last) = self.parts.pop() {
+            let part = Part::new(&self.cost, last.units, &self.by_life, last.delve);
+            self.parts.push(part);
+        }
+        self.missing = self.missing();
+        true
     }
 
     /// Each order of at least two filters for which there's mana, fewer first, and which mana
@@ -1576,29 +1632,58 @@ impl Outline {
                 slots.push(each.filter(|(_, types)| *types != 0).collect());
             }
         }
-        let order = if ordered { order } else { &[] };
-        let paid = self.settle(slots.clone(), order)?;
-        // Rather with mana that takes less life, which the rest may need.
-        let units = &self.parts[last].units;
-        let life = |u: usize| {
-            let source = units[u].source.map(|s| &self.all[s]);
-            source.map_or(0, |s| s.life + s.damage)
-        };
-        let most = paid.iter().map(|(u, _)| life(*u)).max().unwrap_or(0);
-        let mut less: Vec<u32> = slots.iter().flatten().map(|(u, _)| life(*u)).collect();
+        let steps = if ordered { order } else { &[] };
+        let paid = self.settle(slots.clone(), steps)?;
+        // (Otherwise all that matters is that there is some.)
+        if ordered && whole {
+            return Some(self.for_less_life(slots, paid, order));
+        }
+        Some(paid)
+    }
+
+    /// `paid`, the mana for `slots` ([`Outline::settle`]), or rather such mana that takes less
+    /// life, which the rest may need: of no source that takes as much as one of those does, and
+    /// then without each that the others do without.
+    fn for_less_life(
+        &mut self,
+        mut slots: Slots,
+        mut paid: Vec<Paid>,
+        order: &[usize],
+    ) -> Vec<Paid> {
+        let units = self.parts[self.parts.len() - 1].units.clone();
+        let takes = |s: usize| self.all[s].life + self.all[s].damage;
+        let of = |u: &Unit| u.source.map_or(0, takes);
+        let life: Vec<u32> = units.iter().map(of).collect();
+        let most = paid.iter().map(|(u, _)| life[*u]).max().unwrap_or(0);
+        let mut less: Vec<u32> = slots.iter().flatten().map(|(u, _)| life[*u]).collect();
         less.retain(|n| *n < most);
         less.sort_unstable();
         less.dedup();
-        let each = less.into_iter().map(|n| {
-            let taking = |slot: &Vec<(usize, u8)>| {
-                let slot = slot.iter().filter(|(u, _)| life(*u) <= n);
-                slot.copied().collect()
-            };
-            slots.iter().map(taking).collect()
+        let better = less.into_iter().find_map(|n| {
+            let less = self.only(&slots, |_, u| life[u] <= n);
+            let paid = self.settle(less.clone(), order)?;
+            Some((less, paid))
         });
-        let each: Vec<Slots> = each.collect();
-        let better = each.into_iter().find_map(|slots| self.settle(slots, order));
-        Some(better.unwrap_or(paid))
+        (slots, paid) = better.unwrap_or((slots, paid));
+        // (Those that take most first.)
+        let taking = |paid: &[Paid]| {
+            let of = paid.iter().filter(|(u, _)| life[*u] > 0);
+            let mut of: Vec<(Reverse<u32>, Option<usize>)> = of
+                .map(|(u, _)| (Reverse(life[*u]), units[*u].source))
+                .collect();
+            of.sort_unstable();
+            of.dedup();
+            of
+        };
+        let total = |paid: &[Paid]| taking(paid).iter().map(|(n, _)| n.0).sum::<u32>();
+        for (_, source) in taking(&paid) {
+            let without = self.only(&slots, |_, u| units[u].source != source);
+            match self.settle(without.clone(), order) {
+                Some(other) if total(&other) < total(&paid) => (slots, paid) = (without, other),
+                _ => {}
+            }
+        }
+        paid
     }
 
     /// A unit of mana for each of `slots`, the units that could pay it and the types they pay it
@@ -1686,12 +1771,16 @@ impl Outline {
                 return Err(self.taking_less(slots, order, &by, &used));
             }
             // Too little energy or life, or too many sacrificed: without one of those that take
-            // some.
+            // some. (What others gain counts from the beginning: they may pay for what isn't looked
+            // at yet, or be activated for the life alone, `Planner::enough_life`.)
             let sources = || used.iter().map(|&s| &self.all[s]);
             let too_much_energy = sources().map(|s| s.energy).sum::<u32>() > self.energy;
             let sacrificed = sources().filter(|s| s.sacrifices()).count();
             let too_many = self.most.is_some_and(|most| sacrificed > most);
-            if too_much_energy || too_many || !life_lasts(sources(), self.life.0, self.life.1) {
+            let gained: u32 = sources().map(|s| s.gains).sum();
+            let life = self.life.saturating_sub(gained);
+            let kept = self.by_life.needed();
+            if too_much_energy || too_many || !life_lasts(sources(), life, kept) {
                 let one = |s: &ManaSource| match (too_much_energy, too_many) {
                     (true, _) => s.energy > 0,
                     (_, true) => s.sacrifices(),
@@ -1788,9 +1877,10 @@ impl Outline {
 
     /// What's activated for a payment with the filters `order`, each of them after what makes
     /// the mana for its cost, given the unit `by` which each symbol is paid. What an ability
-    /// could take for good makes its own mana before that, and so does what taps others
-    /// (Llanowar Elves, then sacrificed to Ashnod's Altar); what costs life comes before any
-    /// damage (Mana Confluence, then Ancient Tomb: CR 119.4).
+    /// could take for good makes its own mana before that, if that takes nothing another needs,
+    /// and so does what taps others (Llanowar Elves, then sacrificed to Ashnod's Altar); what
+    /// costs life comes before any damage (Mana Confluence, then Ancient Tomb: CR 119.4), and what
+    /// gains some before that (Pristine Talisman).
     fn in_order(&self, order: &[usize], by: &[usize]) -> Vec<usize> {
         let units = &self.parts[self.parts.len() - 1].units;
         let paying = |cost: &std::ops::Range<usize>| {
@@ -1801,24 +1891,32 @@ impl Outline {
             of
         };
         let used = paying(&(0..by.len()));
-        let damage = used.iter().any(|&s| self.all[s].damage > 0);
+        let any = |of: fn(&ManaSource) -> u32| used.iter().any(|&s| of(&self.all[s]) > 0);
+        let (life, damage) = (any(|s| s.life), any(|s| s.damage));
+        // 0 for what comes first, 1 for what comes before the rest.
         let early = |s: &usize| {
             let src = &self.all[*s];
             let taken = || {
                 used.iter()
                     .any(|t| self.all[*t].sac_pool.contains(&src.obj))
             };
-            let takes = src.sac_count > 0 || src.sacrifices();
+            let needed = |o: &ObjectId| used.iter().any(|t| self.all[*t].obj == *o);
+            let takes = src.sacrifices() || src.sac_pool.iter().any(needed);
             let first = src.tap_count > 0 || src.life > 0 && damage || taken();
-            *s < self.plain && !takes && first
+            match *s < self.plain && !takes {
+                true if life && src.gains > 0 => 0,
+                true if first => 1,
+                _ => 2,
+            }
         };
         let mut out: Vec<usize> = Vec::new();
         for (k, cost) in self.costs_of(order).iter().enumerate() {
             let mut payers = paying(cost);
             if k == 0 {
-                let others = used.iter().filter(|s| early(s) && !payers.contains(s));
+                let others = used.iter().filter(|s| early(s) < 2 && !payers.contains(s));
                 out.extend(others);
-                payers.sort_by_key(|s| !early(s));
+                out.sort_by_key(early);
+                payers.sort_by_key(early);
             }
             payers.retain(|s| !out.contains(s));
             out.extend(payers);
@@ -1870,6 +1968,38 @@ impl Outline {
         let first = order.first().and_then(|part| at(*part));
         (plan, first.map_or(0, |k| k + 1))
     }
+}
+
+/// The most mana that `sources` could make, each as much as `units` says, for no more than `life`
+/// life, in costs and in damage. (Nothing else counts that keeps some from being activated
+/// together, but for a permanent's abilities of which only one can be.)
+fn most_within(sources: &[ManaSource], units: &[usize], life: u32) -> usize {
+    let takes = |s: &ManaSource| s.life + s.damage;
+    let life = life.min(sources.iter().map(takes).sum()) as usize;
+    // By the life they take.
+    let mut most = vec![0; life + 1];
+    let mut permanents: Vec<ObjectId> = sources.iter().map(|s| s.obj).collect();
+    permanents.sort_unstable();
+    permanents.dedup();
+    for obj in permanents {
+        let own = sources.iter().zip(units).filter(|(s, _)| s.obj == obj);
+        let own: Vec<(&ManaSource, &usize)> = own.collect();
+        let one = own
+            .iter()
+            .enumerate()
+            .all(|(i, (a, _))| own[..i].iter().all(|(b, _)| a.conflicts_with(b)));
+        for ways in own.chunks(if one { own.len() } else { 1 }) {
+            let with = |n: usize| {
+                let more = ways.iter().filter_map(|(s, units)| {
+                    let before = n.checked_sub(takes(s) as usize)?;
+                    Some(most[before] + **units)
+                });
+                more.fold(most[n], usize::max)
+            };
+            most = (0..=life).map(with).collect();
+        }
+    }
+    most[life]
 }
 
 /// A different one of `n` units for each of `slots` (Kuhn's augmenting paths).
@@ -1930,12 +2060,7 @@ fn after_first(
     if now.dirty {
         now.recompute();
     }
-    let (may_tap, beginning) = (spend.reserve_may_tap, spend.beginning);
-    let casting = spend.casting;
-    let left = |needed| {
-        let needed = Some(needed);
-        sources_inner(&now, p, reserve, may_tap, false, beginning, casting, needed)
-    };
+    let left = |needed| sources_to_pay(&now, p, spend, reserve, false, Some(needed));
     let (begun, rest) = begun_and_rest(reqs, spend, &plan[..first], |reqs, spend| {
         let sources = left(units_needed(reqs));
         solve_payment(&now, p, reqs, spend, &Means::of(&now, p, &sources))

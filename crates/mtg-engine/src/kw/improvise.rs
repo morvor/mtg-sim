@@ -5,13 +5,14 @@
 //! (CR 601.2h). Several instances are redundant (CR 702.126c): the payment is offered once
 //! per spell.
 
-use super::convoke::{payable_once_tapped, sets};
+use super::convoke::{could_be_enough, payable_once_tapped, sets};
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
 use crate::casting::Illegal;
 use crate::decision::{Answer, Decision};
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
+use crate::mana::CostNeed;
 use crate::object::Zone;
 use crate::types::*;
 use std::collections::BTreeSet;
@@ -26,24 +27,22 @@ fn candidates(g: &Game, p: PlayerId) -> Vec<ObjectId> {
         .collect()
 }
 
-/// The one permanent that gives `spell` improvise, if only one does: the spell needs it until
-/// its total cost is paid.
-fn only_granter(g: &Game, p: PlayerId, spell: ObjectId) -> Option<ObjectId> {
+/// The one of `cands` that gives `spell` improvise, if only they do, or the first of several: the
+/// spell needs one of them until its total cost is paid, so tapping it takes no mana away.
+fn granter(g: &Game, p: PlayerId, spell: ObjectId, cands: &[ObjectId]) -> Option<ObjectId> {
     let chars = &g.obj(spell).chars;
     let by = [KeywordKind::Improvise];
     let needs = crate::next_spell::cast_grant_needs(g, p, spell, chars, &by);
-    needs.iter().find_map(|n| match n.pool[..] {
-        [only] => Some(only),
-        _ => None,
-    })
+    let pool = &needs.first()?.pool;
+    let all = pool.iter().all(|o| cands.contains(o));
+    cands.iter().copied().find(|c| all && pool.contains(c))
 }
 
-/// The default choice: no artifacts if the mana can be paid otherwise; else artifacts
-/// (preferring ones that can't pay for the spell another way: the only one that gives it
-/// improvise, which no mana ability can sacrifice, then those that couldn't be tapped or
-/// sacrificed for their own mana now) until the rest can be paid ([`payable_once_tapped`],
-/// `strictly` or not), or as many of them as leave one that can. `Err` if there's none: as many
-/// as may be tapped.
+/// The default choice: no artifacts if the mana can be paid otherwise; else artifacts (preferring
+/// ones that can't pay for the spell another way: one that gives it improvise, [`granter`], then
+/// those that couldn't be tapped or sacrificed for their own mana now) until the rest can be paid
+/// ([`payable_once_tapped`], `strictly` or not), or as many of them as leave one that can. `Err`
+/// if there's none: as many as may be tapped.
 fn default_choice(
     g: &Game,
     p: PlayerId,
@@ -53,10 +52,11 @@ fn default_choice(
     strictly: bool,
 ) -> Result<Vec<ObjectId>, Vec<ObjectId>> {
     let generic = cost.mana.as_ref().map_or(0, |m| m.generic_amount());
-    let granter = only_granter(g, p, spell);
     let mut order = cands.to_vec();
     let for_mana = crate::mana_abilities::used_up_for_mana(g, p);
-    order.sort_by_key(|c| (Some(*c) != granter, for_mana.contains(c)));
+    order.sort_by_key(|c| for_mana.contains(c));
+    let granter = granter(g, p, spell, &order);
+    order.sort_by_key(|c| Some(*c) != granter);
     // The artifacts in `set` tapped: no mana ability may then tap, sacrifice or exile them
     // (CR 601.2g–h, `convoke::payable_once_tapped`).
     let payable = |set: &[ObjectId]| {
@@ -68,8 +68,7 @@ fn default_choice(
     };
     let max = (generic as usize).min(order.len());
     // Without enough of them for any choice, none is tried.
-    let mana = cost.mana.as_ref();
-    if mana.is_some_and(|m| !crate::mana_abilities::could_be_enough(g, p, m, cands)) {
+    if !could_be_enough(g, p, spell, cost, cands) {
         return Err(order[..max].to_vec());
     }
     let first = (0..=max).map(|n| &order[..n]).find(|set| payable(set));
@@ -175,6 +174,21 @@ impl KeywordRules for Improvise {
         if let Some(m) = cost.mana.as_mut() {
             m.reduce_generic(artifacts.len() as u32);
         }
+    }
+
+    fn could_take(
+        &self,
+        g: &Game,
+        p: PlayerId,
+        _spell: ObjectId,
+        _cost: &Cost,
+    ) -> Option<CostNeed> {
+        let pool = candidates(g, p);
+        Some(CostNeed {
+            count: pool.len(),
+            pool,
+            taps: true,
+        })
     }
 }
 
