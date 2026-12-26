@@ -1,10 +1,11 @@
 //! Bugs property 9 of `docs/PROPERTIES.md` (legal actions) found in the automatic payment and in
 //! which targets are judged legal before a spell is cast (work item property-tests-3).
 
+use crate::r105_util::card_from_text;
 use crate::r111_tokens::run_text;
 use crate::r601_audit_common::{can_cast, supported, untapped_lands};
 use mtg_engine::decision::Action;
-use mtg_engine::object::CastMethod;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::counters;
@@ -497,6 +498,135 @@ fn a_mana_ability_whose_cost_cant_happen_pays_nothing() {
         }
         let push = t.hand(P0, "Fatal Push");
         assert_eq!(can_cast(&mut t, P0, push, CastMethod::Normal), !equipped);
+    }
+}
+
+/// `n` counters on the permanent called `name`.
+fn put_counters(t: &mut TestGame, name: &str, kind: &str, n: u32) {
+    let id = the(t, name);
+    t.g.objects[id.0 as usize].counters.insert(kind.into(), n);
+}
+
+/// Whether a spell that costs `cost` can be cast; if it's listed, it's paid for by default, and
+/// only then.
+fn castable_for(t: &mut TestGame, cost: &str) -> bool {
+    let def = card_from_text("Probe", cost, "Sorcery", None, "You gain 1 life.");
+    let spell = t.custom(P0, def, Zone::Hand(P0));
+    let listed = can_cast(t, P0, spell, CastMethod::Normal);
+    assert_eq!(t.cast(P0, spell).try_go().is_ok(), listed, "{cost}");
+    listed
+}
+
+/// Petalmane Baku's "{1}, Remove X ki counters from this creature: Add X mana of any one color."
+/// can be activated again while there are counters, each time with an X of its own (107.3k): {R}{R}
+/// and {B} with X = 2 and X = 1, {U}{U} and {R}{R} with X = 2 twice. Such spells weren't listed.
+#[test]
+fn a_mana_ability_with_x_is_activated_again_with_the_same_x_or_another() {
+    cr!("107.3k", "118.3", "601.2g", "602.2b", "605.3a");
+    interp!("automatic-mana-payment");
+    interp!("repeatable-mana-abilities-planned-per-activation");
+    supported("Petalmane Baku");
+    // (The counters it takes: with one less there's too little mana.)
+    for (cost, lands, ki) in [
+        ("{R}{R}{B}", 2, 3),
+        ("{U}{U}{R}{R}", 2, 4),
+        ("{U}{U}{U}{R}{R}{B}", 3, 6),
+        // The first {1} is paid with the Wastes, the second with one of the {U}{U}{U} of X = 3.
+        ("{U}{U}{R}{R}", 1, 5),
+    ] {
+        for (ki, castable) in [(ki, true), (ki - 1, false)] {
+            let mut t = main_phase(&["Petalmane Baku"], &["Wastes"].repeat(lands));
+            put_counters(&mut t, "Petalmane Baku", "ki", ki);
+            let case = format!("{cost} with {lands} Wastes and {ki} ki counters");
+            assert_eq!(castable_for(&mut t, cost), castable, "{case}");
+        }
+    }
+}
+
+/// Orochi Leafcaller's "{G}: Add one mana of any color." can be activated as often as there's {G}:
+/// four Forests cast Phyrexian Obliterator ({B}{B}{B}{B}). Of a mana ability that costs mana, no
+/// more than three activations were planned, and it wasn't listed.
+#[test]
+fn a_mana_ability_that_costs_mana_is_activated_as_often_as_the_cost_takes() {
+    cr!("118.3", "601.2g", "605.3a", "605.3c");
+    interp!("automatic-mana-payment");
+    interp!("repeatable-mana-abilities-planned-per-activation");
+    for forests in [3, 4] {
+        let mut t = main_phase(&["Orochi Leafcaller"], &["Forest"].repeat(forests));
+        let obliterator = t.hand(P0, "Phyrexian Obliterator");
+        let castable = can_cast(&mut t, P0, obliterator, CastMethod::Normal);
+        assert_eq!(castable, forests == 4, "{forests} Forests");
+        assert_eq!(t.cast(P0, obliterator).try_go().is_ok(), castable);
+    }
+    for (name, land, cost) in [
+        ("Orochi Leafcaller", "Forest", "{W}{U}{B}{R}{G}"),
+        ("Bog Initiate", "Wastes", "{B}{B}{B}{B}{B}"),
+        ("Bog Initiate", "Wastes", "{B}{B}{B}{B}{B}{B}{B}{B}"),
+    ] {
+        supported(name);
+        let lands = cost.matches('{').count();
+        for (lands, castable) in [(lands, true), (lands - 1, false)] {
+            let mut t = main_phase(&[name], &[land].repeat(lands));
+            let case = format!("{cost} with {lands} {land}");
+            assert_eq!(castable_for(&mut t, cost), castable, "{case}");
+        }
+    }
+}
+
+/// Of two Jack-o'-Lanterns ("{1}, Exile this card from your graveyard: Add one mana of any color.")
+/// Cryptex's "{T}, Collect evidence 3: Add one mana of any color." takes one, with two Shocks, and
+/// the other pays: Dwarven Hold's {R} for Petalmane Baku's {U}{U}{U}, one {U} of those for the
+/// Lantern's {W}, and Cryptex's {R}. Only the one that's evidence was tried, as they're alike, and a
+/// {U}{U}{R}{W} spell wasn't listed.
+#[test]
+fn of_two_cards_alike_the_one_no_other_cost_takes_pays() {
+    cr!("118.3", "601.2g", "605.3a", "701.59a");
+    interp!("automatic-mana-payment");
+    for shocks in [1, 2] {
+        let mut t = main_phase(&["Dwarven Hold", "Cryptex", "Petalmane Baku"], &[]);
+        put_counters(&mut t, "Dwarven Hold", "storage", 1);
+        put_counters(&mut t, "Petalmane Baku", "ki", 3);
+        for card in ["Jack-o'-Lantern", "Shock"].repeat(shocks) {
+            t.graveyard(P0, card);
+        }
+        if shocks == 1 {
+            // (Both are evidence.)
+            t.graveyard(P0, "Jack-o'-Lantern");
+        }
+        assert_eq!(castable_for(&mut t, "{U}{U}{R}{W}"), shocks == 2);
+    }
+}
+
+/// What pays for the costs of mana abilities may be more than the spell's own cost: Prismite's
+/// "{2}: Add one mana of any color." three times for {W}{R}{G} takes six mana. Only as much as the
+/// spell and two such costs take was planned of what one permanent makes with counters, and only as
+/// much as the spell takes if its ability costs mana too: Dreadship Reef's "{1}, Remove X storage
+/// counters from this land: Add X mana in any combination of {U} and/or {B}."
+#[test]
+fn as_much_mana_as_several_mana_abilities_cost_is_planned() {
+    cr!("107.3a", "118.3", "601.2g", "602.2b", "605.3a");
+    interp!("automatic-mana-payment");
+    for (name, kind, cost, n) in [
+        ("Dreadship Reef", "storage", "{W}", 2),
+        ("Dreadship Reef", "storage", "{W}{G}", 4),
+        ("Dreadship Reef", "storage", "{W}{R}{G}", 6),
+        ("Sand Silos", "storage", "{W}{R}{G}", 6),
+        ("Workhorse", counters::PLUS1, "{W}{R}{G}", 6),
+        ("Workhorse", counters::PLUS1, "{W}{U}{B}{R}", 8),
+    ] {
+        supported(name);
+        for (n, castable) in [(n, true), (n - 1, false)] {
+            let mut t = main_phase(&[name, "Prismite"], &[]);
+            put_counters(&mut t, name, kind, n);
+            if name == "Dreadship Reef" {
+                // Its "{T}: Add {C}." can't be used, but a Wastes pays the {1}.
+                let reef = the(&t, name);
+                t.g.objects[reef.0 as usize].tapped = true;
+                t.battlefield(P0, "Wastes");
+            }
+            let case = format!("{cost} with {n} counters on {name}");
+            assert_eq!(castable_for(&mut t, cost), castable, "{case}");
+        }
     }
 }
 

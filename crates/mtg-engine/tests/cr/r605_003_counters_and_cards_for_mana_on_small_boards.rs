@@ -813,11 +813,18 @@ fn a_cost_is_payable_exactly_when_the_mana_abilities_there_pay_it() {
         supported(name);
     }
     let from_env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u64>().ok());
-    let first = from_env("MTG_COUNTERS_SEED").unwrap_or(1);
+    let first = from_env("MTG_COUNTERS_SEED");
     let boards = from_env("MTG_COUNTERS_BOARDS").unwrap_or(200);
+    // Those that need Petalmane Baku's mana twice, with different values of X, or one of two
+    // Jack-o'-Lanterns whose other one is evidence for Cryptex.
+    let found = match first {
+        None => vec![5000105, 5000477, 5002036, 5003366, 5006669, 5010175],
+        Some(_) => Vec::new(),
+    };
+    let first = first.unwrap_or(1);
     let show = std::env::var_os("MTG_COUNTERS_SHOW").is_some();
     let (mut payable, mut wrong) = (0, 0);
-    for seed in first..first + boards {
+    for seed in found.into_iter().chain(first..first + boards) {
         let mut b = Board::random(seed);
         let on = format!("seed {seed}: {}", b.describe());
         let mut check = |ok: bool, what: String| {

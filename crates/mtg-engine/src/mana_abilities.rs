@@ -3345,6 +3345,24 @@ impl ManaSource {
         self.energy > 0 || self.life + self.damage > 0
     }
 
+    /// The counters its cost removes from its permanent, if any: their kind and how many.
+    fn removes_counters(&self, g: &Game, p: PlayerId) -> Option<(&CounterKind, u32)> {
+        let AbilityKind::Activated(a) = &self.ability.kind else {
+            return None;
+        };
+        let way = WayToPay {
+            x: self.x,
+            ..Default::default()
+        };
+        let ctx = way.ctx(self.obj, p);
+        a.cost.parts.iter().find_map(|part| match part {
+            CostPart::RemoveCounters { kind, count } => {
+                Some((kind, g.eval_value(count, &ctx).max(0) as u32))
+            }
+            _ => None,
+        })
+    }
+
     /// The objects activating this ability could sacrifice, exile or discard, its own permanent
     /// included.
     fn could_take(&self) -> Vec<ObjectId> {
@@ -4873,9 +4891,9 @@ impl<'a> Planner<'a> {
                 (src.repeat > 0)
                     .then(|| {
                         (0..n).find(|&t| {
-                            sources[t].obj == src.obj
-                                && sources[t].ability.uid == src.ability.uid
+                            same_ability(&sources[t], src)
                                 && sources[t].offer == src.offer
+                                && sources[t].x == src.x
                                 && sources[t].repeat + 1 == src.repeat
                         })
                     })

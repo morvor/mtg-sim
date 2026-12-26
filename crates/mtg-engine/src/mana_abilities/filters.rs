@@ -16,6 +16,9 @@
 //! 3. the filter;
 //! 4. the others.
 //!
+//! With several, one that can be activated again is planned up to once for each mana the payment
+//! takes ([`filters_again`]).
+//!
 //! What pays the filter's cost may be what the filter counts (a creature sacrificed to
 //! Ashnod's Altar for Nykthos's {2}, and devotion): a plan that may change that is tried on a
 //! copy of the game up to the filter, and if it then makes less, the rest is planned anew with
@@ -911,10 +914,10 @@ pub(super) fn counted_later(
 /// How many ways to begin a payment with several filters are tried, each on a copy of the game.
 const MAX_BEGUN: usize = 12;
 
-/// The most activations of filters planned for one payment, and of one of them that can be
-/// activated again.
+/// The most activations of filters planned for one payment; and how many of one of them that can
+/// be activated again are, or as many as the mana it takes if that's more.
 const MAX_SEVERAL: usize = 8;
-const MAX_AGAIN: usize = 3;
+const AGAIN: usize = 3;
 
 /// How many assignments of mana are looked for in one payment, and for one order of its filters
 /// ([`Outline::settle`]).
@@ -966,7 +969,7 @@ fn plan_with_several(
                 if act.cost.has_tap() {
                     usize::from(!o.tapped)
                 } else {
-                    MAX_AGAIN
+                    AGAIN
                 }
             }
             _ => 0,
@@ -978,30 +981,18 @@ fn plan_with_several(
     if theirs.map(could).sum::<usize>() < 2 {
         return None;
     }
-    let mut filters: Vec<ManaSource> = Vec::new();
-    for f in filters_of(g, p, spend, reserve, Some(units_needed(reqs))) {
-        let cost = f.mana.as_ref().and_then(|m| expand(m, None));
-        if cost.is_none_or(|c| c.is_empty()) {
-            continue;
-        }
-        let times = if f.taps() || f.sacrifices() {
-            1
-        } else {
-            MAX_AGAIN
-        };
-        filters.extend((0..times as u32).map(|repeat| ManaSource {
-            repeat,
-            ..f.clone()
-        }));
+    let symbols = units_needed(reqs);
+    let again = |needed: usize| {
+        let filters = filters_of(g, p, spend, reserve, Some(needed));
+        filters_again(filters, symbols.clamp(AGAIN, MAX_SEVERAL))
+    };
+    let mut filters = again(symbols);
+    // (Theirs and the others' mana may pay for their costs too.)
+    let needed = symbols + more_for_costs(&filters);
+    if needed > symbols && filters.iter().any(|f| f.x.is_some()) {
+        filters = again(needed);
     }
-    // (The others may pay for the costs of two of them too.)
-    let mut costs: Vec<usize> = Vec::new();
-    for f in filters.iter().filter(|f| f.repeat == 0) {
-        let cost = f.mana.as_ref().and_then(|m| expand(m, None));
-        costs.push(cost.map_or(0, |c| units_needed(&c)));
-    }
-    costs.sort_unstable_by_key(|n| std::cmp::Reverse(*n));
-    let sources = &sources_for(units_needed(reqs) + costs.iter().take(2).sum::<usize>())[..];
+    let sources = &sources_for(needed)[..];
     // If there's no payment as if their costs were paid, there's none with them.
     let mut all = sources.to_vec();
     all.extend(once_paid(&filters));
@@ -1058,6 +1049,50 @@ fn plan_with_several(
     None
 }
 
+/// The mana abilities `filters` that cost mana, each once per activation planned for one payment:
+/// `most` of one that can be activated again. (One that adds X mana in any combination of colors
+/// isn't: rather once with a greater X.)
+fn filters_again(filters: Vec<ManaSource>, most: usize) -> Vec<ManaSource> {
+    let times = |f: &ManaSource| {
+        let mut ways = filters.iter().filter(|s| same_ability(s, f));
+        let once =
+            f.taps() || f.sacrifices() || f.x.is_some() && ways.all(|s| s.one_type.is_empty());
+        match f.mana.as_ref().and_then(|m| expand(m, None)) {
+            Some(cost) if !cost.is_empty() => [most, 1][usize::from(once)],
+            _ => 0,
+        }
+    };
+    let again = |f: &ManaSource| {
+        let f = f.clone();
+        let each = 0..times(&f) as u32;
+        each.map(move |repeat| ManaSource {
+            repeat,
+            ..f.clone()
+        })
+    };
+    filters.iter().flat_map(again).collect()
+}
+
+/// How much more mana than the cost being paid takes may be needed with `filters`, at most: what
+/// they cost, less one mana that each of them adds and that's needed.
+fn more_for_costs(filters: &[ManaSource]) -> usize {
+    let more = |(i, f): (usize, &ManaSource)| {
+        // (Once for each activation, whatever its mana.)
+        let same = |s: &ManaSource| same_ability(s, f) && s.repeat == f.repeat;
+        // ("{X}, {T}, Sacrifice this artifact: Add X mana" takes no more than it adds.)
+        let adds_x = matches!(&f.ability.kind, AbilityKind::Activated(a)
+            if a.cost.mana.as_ref().is_some_and(|m| m.has_x()));
+        if adds_x || filters[..i].iter().any(same) {
+            return 0;
+        }
+        let cost = f.mana.as_ref().and_then(|m| expand(m, None));
+        cost.map_or(0, |c| units_needed(&c) - 1)
+    };
+    let mut each: Vec<usize> = filters.iter().enumerate().map(more).collect();
+    each.sort_unstable_by_key(|n| Reverse(*n));
+    each.iter().take(MAX_SEVERAL).sum()
+}
+
 /// `reqs` with each {2/C} as {C} or as {2} (CR 107.4e), in each way that can be done, with the
 /// least mana first: an [`Outline`] needs to know how many units of mana pay for a symbol.
 fn two_hybrid_ways(reqs: &[Req]) -> Vec<Vec<Req>> {
@@ -1095,6 +1130,12 @@ struct Outline {
     parts: Vec<Part>,
     /// The mana costs of the filters.
     costs: Vec<Option<ManaCost>>,
+    /// The counters each filter's cost removes from its permanent: which of `counters`, the
+    /// numbers there are of a kind on a permanent, and how many.
+    removed: Vec<Option<(usize, u32)>>,
+    counters: Vec<u32>,
+    /// For each filter, the first of those it's interchangeable with.
+    alike: Vec<usize>,
     /// Whether mana whose ability takes other objects pays for the filters too.
     taking: bool,
     /// What the other parts of the cost being paid take.
@@ -1260,9 +1301,45 @@ impl Outline {
             colors: crate::payment_rules::life_for_mana(g, p),
         };
         parts.push(Part::new(reqs, units, &for_symbols, fed.generic));
+        let mut there: Vec<((ObjectId, &CounterKind), u32)> = Vec::new();
+        let mut removed = Vec::new();
+        for f in filters {
+            removed.push(f.removes_counters(g, p).map(|(kind, n)| {
+                let of = (f.obj, kind);
+                let at = there.iter().position(|(x, _)| *x == of);
+                let at = at.unwrap_or_else(|| {
+                    there.push((of, g.obj(f.obj).counter(kind)));
+                    there.len() - 1
+                });
+                (at, n)
+            }));
+        }
+        // Two are interchangeable that make and cost the same mana, if nothing else sets them apart
+        // here: the same costs could take the one and the other (the evidence Cryptex collects may
+        // take one Jack-o'-Lantern of two).
+        let taken_by = |f: &ManaSource| -> Vec<bool> {
+            let pools = all.iter().flat_map(|s| [&s.sac_pool, &s.tap_pool]);
+            let pools = pools.chain(needs.iter().flat_map(|n| [&n.pool, &n.tap_pool]));
+            pools.map(|pool| pool.contains(&f.obj)).collect()
+        };
+        let taken: Vec<Vec<bool>> = filters.iter().map(taken_by).collect();
+        let same = |i: usize, j: usize| {
+            let (a, b) = (&filters[i], &filters[j]);
+            a.mana == b.mana
+                && removed[i] == removed[j]
+                && a.units == b.units
+                && a.one_type == b.one_type
+                && taken[i] == taken[j]
+                && same_words(&a.ability, &b.ability)
+        };
+        let first_alike = |i: usize| (0..i).find(|&j| same(i, j)).unwrap_or(i);
+        let alike = (0..filters.len()).map(first_alike).collect();
         Outline {
             plain: sources.len(),
             costs: filters.iter().map(|f| f.mana.clone()).collect(),
+            alike,
+            removed,
+            counters: there.into_iter().map(|(_, n)| n).collect(),
             taking,
             takes: !needs.is_empty()
                 || fed.most.is_some()
@@ -1317,16 +1394,42 @@ impl Outline {
         (from..self.costs.len()).find_map(|next| {
             // One of two alike is used first.
             let twin = (0..next).rev().find(|&i| self.alike(i, next));
-            let filter = |i: usize| &self.all[self.plain + i];
-            let conflicts = |&i: &usize| filter(i).conflicts_with(filter(next));
+            let conflicts = |&i: &usize| self.conflict(i, next);
             if twin.is_some_and(|i| !set.contains(&i)) || set.iter().any(conflicts) {
                 return None;
             }
             set.push(next);
-            let out = self.sets(set, gains, f);
+            let out = match self.counters_last(set) {
+                true => self.sets(set, gains, f),
+                false => None,
+            };
             set.pop();
             out
         })
+    }
+
+    /// Whether filters `i` and `j` can't both be activated. (One ability can be with two values of
+    /// X, if it can be activated again: [`Outline::counters_last`].)
+    fn conflict(&self, i: usize, j: usize) -> bool {
+        let filter = |i: usize| &self.all[self.plain + i];
+        let (a, b) = (filter(i), filter(j));
+        let again = || {
+            self.all[self.plain..]
+                .iter()
+                .any(|s| same_ability(s, a) && s.repeat > 0)
+        };
+        a.conflicts_with(b) && !(same_ability(a, b) && again())
+    }
+
+    /// Whether there are enough counters for the costs of all the filters `set`.
+    fn counters_last(&self, set: &[usize]) -> bool {
+        let removed = |of: usize| {
+            let each = set.iter().filter_map(|&i| self.removed[i]);
+            each.filter(|(at, _)| *at == of)
+                .map(|(_, n)| n)
+                .sum::<u32>()
+        };
+        (0..self.counters.len()).all(|at| removed(at) <= self.counters[at])
     }
 
     /// [`Outline::orders`] that begin with `order` and go on with the rest of `set`.
@@ -1356,14 +1459,9 @@ impl Outline {
         None
     }
 
-    /// Whether filters `i` and `j` are interchangeable: they make and cost the same mana, and
-    /// nothing else sets them apart here.
+    /// Whether filters `i` and `j` are interchangeable.
     fn alike(&self, i: usize, j: usize) -> bool {
-        let (a, b) = (&self.all[self.plain + i], &self.all[self.plain + j]);
-        self.costs[i] == self.costs[j]
-            && a.units == b.units
-            && a.one_type == b.one_type
-            && same_words(&a.ability, &b.ability)
+        self.alike[i] == self.alike[j]
     }
 
     /// Mana that pays the costs of the filters `order`, each with mana of the pool, of what
@@ -1468,7 +1566,9 @@ impl Outline {
                 let (Some(a), Some(b)) = (source(i), source(j)) else {
                     continue;
                 };
-                if a != b && self.all[a].conflicts_with(&self.all[b]) {
+                // (The filters don't: [`Outline::conflict`].)
+                let filters = a.min(b) >= self.plain;
+                if a != b && !filters && self.all[a].conflicts_with(&self.all[b]) {
                     let without = |s| self.only(slots, |_, u| units[u].source != Some(s));
                     return Err(vec![without(a), without(b)]);
                 }
