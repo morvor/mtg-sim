@@ -1538,7 +1538,7 @@ impl Game {
     /// leaving that zone (`base`: the ability's context) isn't caused to trigger by the
     /// permanent entering: "If a permanent entering causes ..." (Panharmonicon, Yarok,
     /// Elesh Norn) doesn't count it (`ability-triggered-cause-is-the-event`).
-    fn additional_triggers(
+    pub(crate) fn additional_triggers(
         &self,
         src: ObjectId,
         trigger: &TriggerCond,

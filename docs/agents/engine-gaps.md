@@ -2462,9 +2462,18 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   another, Springleaf Drum's creature, and several that cost mana are paid for with what takes objects, Phyrexian
   Tower for two Signets.) And one whose permanent is sacrificed for its own mana cost (rulesguru-2: Blood Celebrant to
   Phyrexian Tower) isn't planned with mana already in the pool for that cost: with {G} there, Nomadic Elf's {1}{G} and
-  the Tower don't pay {W}{B}. At most eight activations of those that cost mana are planned, of one that neither taps
-  nor sacrifices its permanent at most three (`mana_abilities/filters.rs`, `plan_with_several`). Underestimates; no
-  plan has mana that can't be made. Size: M.
+  the Tower don't pay {W}{B}. At most eight activations of those that cost mana are planned (`mana_abilities/filters.rs`,
+  `plan_with_several`); of one that neither taps nor sacrifices its permanent at most three until the review of
+  property-tests-3's merge (Dec 25). Underestimates; no plan has mana that can't be made. Size: M.
+- **A mana ability whose cost takes cards from the graveyard isn't planned with a card another mana ability puts there**
+  (older; found by the review of property-tests-3's merge, Dec 26, on random boards paid by hand): Blood Pet and Molt
+  Tender ("{T}, Exile a card from your graveyard: Add one mana of any color.") pay {B}{G} with an empty graveyard (601.2g:
+  the Pet is sacrificed, then its card exiled), but the spell isn't offered, and the greatest X can be too small. The same
+  with Titans' Nest, Rubble Rouser, Cryptex (Blood Vassal is evidence 3), Thornvault Forager (three Blood Pets) and
+  Jack-o'-Lantern sacrificed to Krark-Clan Ironworks. (The cost's own parts and delve do count such cards:
+  `cost_order::spend_with_fed_cards`, `kw/delve.rs`.) A way: as a last resort, activate one that puts a card there on a
+  copy of the game, as `feed_first` does, and plan the rest from that; `potential_mana_count` has to count it too, and a
+  payment that fails mustn't try many copies. An underestimate: a player can activate them with priority first. Size: M.
 - **A card cast from a graveyard is still counted there while castability is judged** (pre-existing; leftovers-dec23-1's
   third review, by random boards paid by hand): Crypt of Agadeem ("{2}, {T}: Add {B} for each black creature card in your
   graveyard.") counts the black creature card that Underworld Breach would let its player cast, so a spell one {B} too
@@ -2473,9 +2482,22 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   with Axebane Guardian and two other creatures with defender): planned for each type one unit could be, with what
   both add for the mana surely made (`each_type_of_one_unit`), so a payment needing their mana of two different
   types isn't found (an underestimate; no plan has mana that can't be made). Size: S.
+- **The card of a permanent whose own mana ability costs mana isn't planned for what exiles cards from the graveyard**
+  (older, register `default-cost-helpers`; on real cards by the review of property-tests-3's merge, Dec 26): Grim
+  Lavamancer ("{R}, {T}, Exile two cards from your graveyard: This creature deals 2 damage to any target.") with one card
+  in the graveyard, Chromatic Star ("{1}, {T}, Sacrifice this artifact: Add one mana of any color."), a Mountain and an
+  Island isn't offered, though the Star would be the second card (601.2g-h, 602.2b); nor is Lightning Bolt escaping with
+  Underworld Breach, two other cards, the Star and a Mountain. (With Lotus Petal both are.) With a Swamp as the only land
+  the default payment does sacrifice the Star for {R} and exile it, so there the list leaves out what the payment does. A
+  way: `cost_order::sacrificed_for_own_mana` lists these permanents too, `filters.rs::begun_and_rest` counts a filter's
+  card, `kw/delve.rs` doesn't refuse such plans, and `activate_plan` doesn't skip what pays for such a filter
+  (`cost_sources`) when there's mana enough without it. The random boards that leave these payments out on purpose have to
+  expect them then (`r601_002g_filters_and_fed_cards_on_small_boards`, `r601_002g_graveyard_exile_costs_on_small_boards`,
+  `r702_066a_delve_on_small_boards`). An underestimate: a player can activate the ability with priority first. Size: M.
 - **Gemstone Mine's card for delve** (pre-existing; the same review): "If there are no mining counters on this land,
   sacrifice it" puts it into the graveyard as its last mana is made, but the payment doesn't count that card, so a
-  spell only it makes castable isn't offered.
+  spell only it makes castable isn't offered. (Other parts of a cost that exile cards from the graveyard do count it
+  since the review of property-tests-3's merge, Dec 25.)
 - **Mana abilities the payment never activates** (pre-existing; engine-fixes-dec23's review, which compared the mana
   the planner expects of every kind of mana ability, at most two cards of each, with the mana it makes, under 38 sets of
   effects that change or add mana). An agent has to activate them with priority first, and a spell only they could pay
@@ -2484,7 +2506,8 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   Cho, Calciform Pools, Crucible of the Spirit Dragon, Blue Mana Battery, Haruspex, Kyren Toy, Hazel of the Rootbloom,
   Rasputin, the Oneiromancer), and those whose cost collects evidence, forages or untaps another permanent (Cryptex,
   Thornvault Forager, Benthic Explorers). Size: S each. ("Activate only as an instant" and "only as a sorcery" can't be
-  met during a payment, CR 602.5d-e: Lion's Eye Diamond, Diamond Lion, Rhystic Cave, Grinning Ignus.)
+  met during a payment, CR 602.5d-e: Lion's Eye Diamond, Diamond Lion, Rhystic Cave, Grinning Ignus.) **Done
+  (property-tests-3, Dec 25):** all of these are planned, as a last resort (register `automatic-mana-payment`).
 - **Snowfall's mana isn't planned** (pre-existing; found by the same review among the 71 supported cards with a triggered
   "whenever ... is tapped for mana" ability). "Its controller may add an additional {U}" is optional, and
   `triggered_mana_units` counts only what an ability adds for sure, so an automatic payment of a cumulative upkeep cost
@@ -2873,10 +2896,13 @@ Found by its review; all pre-existing.
   Dec 24):** nothing is sacrificed that the rest of the payment can do without (`cheapest` in `mana_abilities.rs`). Two permanents still are where a
   third would do alone: Night's Whisper ({1}{B}) with two Blood Pets and a Blood Vassal sacrifices the Pets.
 - **A creature can't be both tapped and sacrificed for one cost** where the two are different parts of it or a mana ability's
-  cost and a part (S; 118.3, 601.2h: tapped first, then sacrificed; `match_sacrifices` gives each object one use).
+  cost and a part (S; 118.3, 601.2h: tapped first, then sacrificed; `match_sacrifices` gives each object one use). **Done
+  (checked by the review of property-tests-3's merge, Dec 25):** one creature pays "Tap an untapped creature you control,
+  Sacrifice a creature", and Springleaf Drum's cost and then the sacrifice; no printed cost names the two the other way round.
 - **Foraging** (S): Food is offered to be sacrificed to forage under Yasharn, Implacable Earth ("Players can't pay life or
   sacrifice nonland permanents to cast spells or activate abilities."); and Thornvault Forager's mana ability that forages
-  isn't planned in payments, nor does it leave alone what the cost being paid needs when it's activated for one.
+  isn't planned in payments, nor does it leave alone what the cost being paid needs when it's activated for one. **Done**
+  (the first by engine-fixes-dec23-6, the second by property-tests-3, Dec 25).
 - **614.13a isn't checked by every payment** (S; no printed case found): `sacrifices_jointly_payable`, `need_of` and mana
   abilities can count a permanent that leaves along with the one entering.
 - **Parts of a cost that unattach an Equipment** aren't among those judged together with the parts that take cards from the
@@ -3183,18 +3209,18 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   `automatic-mana-payment`; `plan_with_filters`): those that cost mana are only planned when nothing else pays, and one of them, with whatever
   the rest takes, before several. {3} with two Mountains, Izzet Signet and Skirk Prospector sacrifices the Prospector, and {U}{R}{1} with a
   Mountain, Izzet and Golgari Signet, Ashnod's Altar and Memnite the Memnite. (Where several are planned, nothing is taken unless it has to be.)
-- **Life paid for mana counts as gone with Ashiok, Wicked Manipulator** (S-M; older; `mana_abilities.rs`, `Planner`, `life_lasts`): "If you would
-  pay life while your library has at least that many cards in it, exile that many cards from the top of your library instead." So at 1 life two
-  Mana Confluences can both be activated (119.4), but Night's Whisper isn't listed, nor is that payment planned. And the life the cost's other
-  parts take isn't kept from what the mana takes (`cost_needs::life_needed` is 0 then): Bitter Triumph is listed at 3 life with two Caves of
-  Koilos, whose damage leaves 2, and casting it is reversed.
+- **Life paid for mana counts as gone with Ashiok, Wicked Manipulator.** **Fixed (property-tests-3, Dec 25):** "If you would pay life while your
+  library has at least that many cards in it, exile that many cards from the top of your library instead." So at 1 life two Mana Confluences pay
+  for Night's Whisper (119.4), and Bitter Triumph isn't listed at 3 life with two Caves of Koilos, whose damage leaves 2
+  (`tests/cr/property_tests_3.rs`, `life_paid_for_mana_isnt_gone_with_ashiok_but_damage_is`).
 - **A payment that takes many objects for mana that depends on them is planned slowly** (S, speed only; older; `mana_abilities.rs`,
   `fewer_objects`): it's planned again without each of them in turn. {50} with Squandered Resources and 27 lands takes 1.1 s in a debug build,
   {80} with 42 lands 9 s. Lands alike needn't each be left out.
-- **The greatest X counts a permanent both for its mana and tapped for convoke or improvise** (S-M; older; policy, `default-numbers`;
-  `kw::payable_otherwise`): so the greatest X, the default, may be one the cast is reversed with. Chord of Calling with three Forests and
-  three Llanowar Elves is offered 0 to 6 (3 is the most), Whir of Invention with three Islands, Sol Ring and Mind Stone 0 to 5 (3), Universal
-  Surveillance with three Islands and Chromatic Orrery 0 to 6 (5). For a spell whose total cost is known, the planner could judge it exactly:
+- **The greatest X offered counts a permanent both for its mana and tapped for convoke or improvise** (S-M; older; policy, `default-numbers`;
+  `kw::payable_otherwise`): Chord of Calling with three Forests and three Llanowar Elves is offered 0 to 6 (3 is the most), Whir of Invention
+  with three Islands, Sol Ring and Mind Stone 0 to 5 (3), Universal Surveillance with three Islands and Chromatic Orrery 0 to 6 (5). (The
+  default is the greatest that can be paid for since property-tests-3, Dec 25: 3, 3 and 5; `Game::spendable_with_x`, which pays on a copy of
+  the game.) For a spell whose total cost is known, the planner could judge it exactly:
   with k of its mana replaced by a cost part that taps k untapped permanents (`CostPart::TapUntapped`; for convoke, by the colors they pay).
   That could replace convoke's `sets`, too, and the `counted_twice()` exceptions of the convoke, improvise and delve tests on small boards.
 - **North Star doesn't let other mana pay for "Spend only black mana on X"** (S; older; `cast_rules.rs`, `use_spend_permission`): "For one spell
@@ -3202,15 +3228,26 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   only, so X still takes black mana (609.4b). The other permissions do (`Game::spent_as_any_color`).
 - **What a cost needs isn't kept from mana abilities that remove counters** (S; older; `cost_needs.rs`): Tayam, Luminous Enigma's ability
   ("{3}, Remove three counters from among creatures you control") is listed with a Workhorse that has four +1/+1 counters and no other mana,
-  though the {3} takes three of them.
+  though the {3} takes three of them. The greatest X offered, and the default, count such mana too.
+- **A counter that a mana ability puts on a permanent isn't seen as the one a cost removes** (S; found by property-tests-3, Dec 25;
+  `casting.rs`, `can_pay_cost_optimistic_spending`): By Gnome Means ("{1}{W}, Remove a counter from a permanent you control") can be paid
+  for with a Plains and Exploding Barrel ("{T}: Add one mana of any color. Put a pressure counter on this artifact.") that has no counter
+  yet (601.2g-h, 602.2b), but isn't listed until the Barrel has been tapped for mana with priority.
 - **A creature tapped for convoke isn't seen as the tapped creature web-slinging returns** (S; older; `cost_rules.rs`, `OfTapped`): once Wand of
   the Worldsoul has given it convoke, Spider-Man, Web-Slinger (web-slinging {W}) can be cast with only Savannah Lions, tapped for the {W} and
   returned (601.2h, 702.51a, 702.188a), but isn't listed: only what a mana ability taps is counted. So with improvise and an artifact creature.
-- **Mana abilities that cost energy are never planned** (S-M; older; `mana_abilities.rs`, `sources_inner`, which skips an ability with a cost
-  part it doesn't know): Aether Hub, Servant of the Conduit, Solar Transformer and Conversion Apparatus. An agent has to activate them with
-  priority first, so with two energy counters, Servant of the Conduit and a Forest, Grizzly Bears isn't listed, and the greatest X leaves their
-  mana out. The planner needs a player's energy as it has their life (`ManaSource::life`, `Planner::affordable`, `Planner::capacity_of`), less
-  what the rest of the cost pays (Demon of Dark Schemes' "{2}{B}, Pay {E}{E}{E}{E}").
+- **A creature whose mana ability makes no mana now isn't tapped for web-slinging** (S; found by property-tests-3, Dec 25;
+  `mana_abilities.rs`, `sources_inner`): Rofellos, Llanowar Emissary ("{T}: Add {G} for each Forest you control.") can be tapped as the
+  cost is paid with no Forest there too (605.2, 605.3a) and then returned, but sources that make nothing are left out.
+- **Creatures tapped for Halo Fountain or web-slinging whose mana ability costs mana** (S; found by property-tests-3, Dec 25;
+  `mana_abilities/filters.rs`, `tapping_at_first`; `cost_rules.rs`, `tap_for_mana_first`): one whose {U} only another ability that costs
+  mana makes isn't tapped first (Apprentice Wizard, "{U}, {T}: Add {C}{C}{C}.", with Shimmering Grotto and a Swamp). And where two creatures
+  are needed ("{W}{W}, {T}, Untap two tapped creatures you control: Draw a card."), they're tapped one after the other: by default Birds of
+  Paradise makes {W}, not the {G} for Ceta Disciple ("{G}, {T}: Add one mana of any color."), and the attempt is reversed.
+- **Mana abilities that cost energy are never planned.** **Fixed (property-tests-3, Dec 25):** Aether Hub, Servant of the Conduit, Solar
+  Transformer and Conversion Apparatus pay while the player has the energy, less what the rest of the cost pays (Demon of Dark Schemes'
+  "{2}{B}, Pay {E}{E}{E}{E}"): `ManaSource::energy`, `SpendContext::energy_kept`; tests in `tests/cr/property_tests_3_payments.rs` and
+  `tests/cr/r605_003_mana_abilities_that_share_what_they_cost.rs`.
 
 ## Left by the review of xmage-tests-2, part 2 (Dec 25): two rare points about draws
 

@@ -630,6 +630,220 @@ fn as_much_mana_as_several_mana_abilities_cost_is_planned() {
     }
 }
 
+/// High Tide: "Until end of turn, whenever a player taps an Island for mana, that player adds an
+/// additional {U}." Such a delayed triggered ability is a mana ability (603.7, 605.1b), and its mana
+/// is there right after the Island's (605.4a): it pays for a spell being cast, or for Izzet Signet's
+/// {1}. The automatic payment knew only the triggered mana abilities of permanents, and a spell that
+/// takes the additional mana wasn't listed.
+#[test]
+fn mana_a_resolved_spell_adds_as_lands_are_tapped_pays() {
+    cr!("106.12a", "601.2g", "603.7", "605.1b", "605.4a");
+    interp!("automatic-mana-payment");
+    for c in ["High Tide", "Volcanic Island", "Izzet Signet"] {
+        supported(c);
+    }
+    for (sources, most, too_much) in [
+        (&["Island", "Island"][..], "{2}{U}{U}", "{3}{U}{U}"),
+        // Volcanic Island is an Island as well, a Mountain isn't: {R}{U} and {R}.
+        (&["Volcanic Island", "Mountain"], "{U}{R}{R}", "{R}{R}{R}"),
+        // One {U} for the Signet's {U}{R}, the other is left.
+        (&["Island", "Izzet Signet"], "{U}{U}{R}", "{1}{U}{U}{R}"),
+    ] {
+        for (cost, castable) in [(most, true), (too_much, false)] {
+            let mut t = main_phase(sources, &[]);
+            let case = format!("{cost} with {sources:?}");
+            assert!(!castable_for(&mut t, cost), "{case} before High Tide");
+            let tide = t.hand(P0, "High Tide");
+            t.g.players[0].mana_pool.add_type(mana::ManaType::U, 1);
+            t.cast(P0, tide).go();
+            t.resolve_all();
+            assert_eq!(castable_for(&mut t, cost), castable, "{case}");
+        }
+    }
+    // Molten Tide's is only for its controller, and only for that turn. A Display of My Dark Power's
+    // is for each player and lasts until its controller's next turn.
+    let tide = "Until end of turn, whenever you tap a Mountain for mana, add an additional {R}.";
+    let display = "Until your next turn, whenever a player taps a land for mana, that player adds one mana of any type that land produced.";
+    ruling!(
+        "A Display of My Dark Power",
+        "The ability affects all players, not just you."
+    );
+    for (text, by, turns, castable) in [
+        (tide, P0, 0, true),
+        (tide, P1, 0, false),
+        (tide, P0, 2, false),
+        (display, P0, 0, true),
+        (display, P1, 0, true),
+        // It's over as its controller's next turn begins, whoever's turn it resolved in.
+        (display, P0, 2, false),
+        (display, P1, 1, true),
+        (display, P1, 2, false),
+    ] {
+        let mut t = main_phase(&[], &["Mountain"]);
+        if turns == 1 {
+            t.set_step(P1, Step::PrecombatMain);
+        }
+        run_text(&mut t, by, text);
+        for player in [P1, P0].into_iter().skip(2 - turns) {
+            let other = if player == P0 { P1 } else { P0 };
+            t.set_step(other, Step::End);
+            t.advance_to(player, Step::PrecombatMain);
+        }
+        t.set_step(P0, Step::PrecombatMain);
+        let case = format!("{text} by {by:?}, {turns} turns later");
+        assert_eq!(castable_for(&mut t, "{1}{R}"), castable, "{case}");
+    }
+}
+
+/// Chaos Moon: "At the beginning of each upkeep, count the number of permanents. If the number is
+/// odd, until end of turn, ... whenever a player taps a Mountain for mana, that player adds an
+/// additional {R}. If the number is even, ... if a player taps a Mountain for mana, that Mountain
+/// produces colorless mana instead of any other type." After two such abilities in an upkeep with
+/// an odd number of permanents, one Mountain casts Hardened Berserker ({2}{R}). It wasn't listed.
+#[test]
+fn a_mountains_additional_mana_from_two_chaos_moons_pays() {
+    cr!("106.12a", "601.2g", "603.7", "605.1b", "605.4a");
+    interp!("automatic-mana-payment");
+    supported("Chaos Moon");
+    for (cost, others, castable) in [
+        // Two Moons, a Mountain and, for an even number, a Wastes that's tapped.
+        ("{2}{R}", 0, true),
+        ("{3}{R}", 0, false),
+        ("{1}", 1, true),
+        ("{R}", 1, false),
+        ("{2}", 1, false),
+    ] {
+        let mut t = TestGame::new(2);
+        for _ in 0..2 {
+            t.battlefield(P1, "Chaos Moon");
+        }
+        t.battlefield(P0, "Mountain");
+        for _ in 0..others {
+            t.battlefield(P1, "Wastes");
+        }
+        t.set_step(P1, Step::End);
+        t.advance_to(P0, Step::Upkeep);
+        t.resolve_all();
+        t.advance_to(P0, Step::PrecombatMain);
+        let case = format!("{cost} with {others} more permanents");
+        assert_eq!(castable_for(&mut t, cost), castable, "{case}");
+    }
+}
+
+/// The triggered mana abilities of plane and vanguard cards function in the command zone:
+/// "Whenever a player taps a permanent for mana, that player adds one mana of any type that
+/// permanent produced." (Eloren Wilds), "Whenever you tap a land for mana, add one mana of any type
+/// that land produced." (the vanguard card Sisay). What takes their mana wasn't listed. (What a
+/// static ability there replaces was: "If a basic land you control is tapped for mana, it produces
+/// mana of a color of your choice instead of any other type.", the vanguard card Mirri, 106.12b.)
+#[test]
+fn mana_a_plane_or_a_vanguard_adds_pays() {
+    cr!("106.12b", "113.6p", "311.4", "313.4", "601.2g", "605.1b", "605.4a");
+    ruling!(
+        "Eloren Wilds",
+        "affects any permanent players tap for mana, not just lands they tap for mana"
+    );
+    interp!("automatic-mana-payment");
+    for (in_command, source, cost, castable) in [
+        ("Eloren Wilds", "Forest", "{G}{G}", true),
+        ("Eloren Wilds", "Forest", "{1}{G}{G}", false),
+        ("Eloren Wilds", "Llanowar Elves", "{G}{G}", true),
+        // City of Brass: {T}: Add one mana of any color.
+        ("Eloren Wilds", "City of Brass", "{U}{U}", true),
+        ("Eloren Wilds", "City of Brass", "{U}{R}", false),
+        // One mana, of a type that it produced.
+        ("Eloren Wilds", "Sol Ring", "{3}", true),
+        ("Eloren Wilds", "Sol Ring", "{4}", false),
+        ("Sisay", "Forest", "{G}{G}", true),
+        ("Sisay", "Llanowar Elves", "{G}{G}", false),
+        ("Mirri", "Forest", "{U}", true),
+        ("Mirri", "Taiga", "{U}", false),
+    ] {
+        supported(in_command);
+        let mut t = main_phase(&[source], &[]);
+        t.command(P0, in_command);
+        t.g.recompute();
+        let case = format!("{cost} with {source} and {in_command}");
+        assert_eq!(castable_for(&mut t, cost), castable, "{case}");
+    }
+}
+
+/// Echoes of Eternity: "If a triggered ability of a colorless spell you control or another colorless
+/// permanent you control triggers, that ability triggers an additional time." So does Forsaken
+/// Monument's "Whenever you tap a permanent for {C}, add an additional {C}." (603.2d), and Annie Joins
+/// Up does the same for Kinnan, Bonder Prodigy's mana ability. The additional mana wasn't counted.
+#[test]
+fn a_triggered_mana_ability_that_triggers_additional_times_pays() {
+    cr!("603.2d", "601.2g", "605.1b", "605.4a");
+    ruling!(
+        "Echoes of Eternity",
+        "abilities of colorless spells and other colorless permanents you control trigger three times"
+    );
+    ruling!(
+        "Forsaken Monument",
+        "If you tap a permanent for more than one {C}, you add only one additional {C}."
+    );
+    interp!("automatic-mana-payment");
+    let monument = "Forsaken Monument";
+    let echoes = "Echoes of Eternity";
+    let kinnan = "Kinnan, Bonder Prodigy";
+    let annie = "Annie Joins Up";
+    for (battlefield, mana) in [
+        (&["Wastes", monument][..], 2),
+        (&["Wastes", monument, echoes], 3),
+        (&["Wastes", monument, echoes, echoes], 4),
+        (&["Sol Ring", monument, echoes], 4),
+        (&["Sol Ring", kinnan], 3),
+        (&["Sol Ring", kinnan, annie], 4),
+        // Kinnan is about nonland permanents, and isn't colorless.
+        (&["Wastes", kinnan, annie], 1),
+        (&["Sol Ring", kinnan, echoes], 3),
+    ] {
+        for (cost, castable) in [(mana, true), (mana + 1, false)] {
+            let mut t = main_phase(battlefield, &[]);
+            let case = format!("{{{cost}}} with {battlefield:?}");
+            assert_eq!(
+                castable_for(&mut t, &format!("{{{cost}}}")),
+                castable,
+                "{case}"
+            );
+        }
+    }
+    // Delney, Streetwise Lookout does it for creatures with power 2 or less: with Urborg, Tomb of
+    // Yawgmoth, Phyrexian Tower is a Swamp, for which Crypt Ghast adds an additional {B}. The Tower
+    // sacrifices a creature as its cost is paid: if that's Delney, the Ghast's ability triggers once.
+    for (creatures, cost, castable) in [
+        (
+            &["Crypt Ghast", "Delney, Streetwise Lookout"][..],
+            "{1}{B}{B}",
+            true,
+        ),
+        (
+            &["Crypt Ghast", "Delney, Streetwise Lookout"],
+            "{2}{B}{B}",
+            false,
+        ),
+        (
+            &["Crypt Ghast", "Delney, Streetwise Lookout", "Memnite"],
+            "{2}{B}{B}",
+            true,
+        ),
+        (
+            &["Crypt Ghast", "Delney, Streetwise Lookout", "Memnite"],
+            "{3}{B}{B}",
+            false,
+        ),
+    ] {
+        let mut t = main_phase(creatures, &["Phyrexian Tower"]);
+        supported("Phyrexian Tower");
+        let urborg = t.battlefield(P0, "Urborg, Tomb of Yawgmoth");
+        t.g.objects[urborg.0 as usize].tapped = true;
+        t.g.recompute();
+        let case = format!("{cost} with {creatures:?}");
+        assert_eq!(castable_for(&mut t, cost), castable, "{case}");
+    }
+}
+
 /// Dense Foliage: "Creatures can't be the targets of spells." Peace Talks: "... players and
 /// permanents can't be the targets of spells or activated abilities." A spell not cast yet and an
 /// ability not activated yet are judged as what they'll be when their targets are chosen (601.2c,

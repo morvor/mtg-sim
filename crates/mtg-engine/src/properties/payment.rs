@@ -32,6 +32,11 @@
 //! exiles cards rather than let life be paid, and K'rrik, Son of Yawgmoth has {B} paid with
 //! life.
 //!
+//! On an eighth of the boards a triggered mana ability adds mana as a permanent is tapped for
+//! mana (CR 605.1b, 605.4a): a permanent's (Mana Flare), a plane's (Eloren Wilds) or a delayed
+//! one (High Tide). That mana isn't the permanent's own: it's not snow mana, and may be spent on
+//! anything (CR 106.3, 106.6).
+//!
 //! The halves of hybrid and Phyrexian symbols are announced before the total is determined
 //! (CR 601.2b, 601.2f), so {2/W} announced as {2} is generic mana, which reductions reduce.
 //!
@@ -47,7 +52,7 @@ use crate::card::CardDef;
 use crate::decision::{Action, Decision};
 use crate::mana::ManaType;
 use crate::object::*;
-use crate::testing::{DecisionKind, TestGame, P0};
+use crate::testing::{DecisionKind, TestGame, P0, P1};
 use crate::types::*;
 use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
@@ -379,6 +384,27 @@ fn modifier_name(m: Modifier) -> &'static str {
         .unwrap_or("?")
 }
 
+/// What adds mana as a permanent is tapped for mana. (Every source of the [`catalog`] has {T} in
+/// the cost of its mana abilities, CR 106.12.)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Added {
+    /// "Until end of turn, whenever a player taps an Island for mana, that player adds an
+    /// additional {U}.", resolved before.
+    HighTide,
+    /// "Whenever a player taps a land for mana, that player adds one mana of any type that land
+    /// produced."
+    ManaFlare,
+    /// "Whenever a player taps a permanent for mana, that player adds one mana of any type that
+    /// permanent produced."
+    ElorenWilds,
+}
+
+const ADDED: [(Added, &str); 3] = [
+    (Added::HighTide, "High Tide"),
+    (Added::ManaFlare, "Mana Flare"),
+    (Added::ElorenWilds, "Eloren Wilds"),
+];
+
 /// What is being paid for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Subject {
@@ -530,9 +556,37 @@ pub struct Case {
     alternative: Vec<Sym>,
     /// The life that's another part of the cost ("pay N life"), or 0.
     life_cost: u32,
+    added: Option<Added>,
 }
 
 impl Case {
+    /// What activating the source once can do here: what its own abilities do, and the mana added
+    /// as it's tapped for mana.
+    fn options(&self, m: &Model) -> Vec<Option_> {
+        let land = ![
+            "Llanowar Elves",
+            "Birds of Paradise",
+            "Treasure",
+            "Sol Ring",
+            "Pristine Talisman",
+        ]
+        .contains(&m.card);
+        let island = ["Island", "Snow-Covered Island", "Underground Sea"].contains(&m.card);
+        let mut options = m.options.clone();
+        for o in &mut options {
+            // (Each option's mana is all of one type.)
+            let its_type = o.units[0].ty;
+            let more = match self.added {
+                Some(Added::HighTide) => island.then_some(ManaType::U),
+                Some(Added::ManaFlare) => land.then_some(its_type),
+                Some(Added::ElorenWilds) => Some(its_type),
+                None => None,
+            };
+            o.units.extend(more.map(unit));
+        }
+        options
+    }
+
     fn has(&self, m: Modifier) -> bool {
         self.modifiers.contains(&m)
     }
@@ -603,6 +657,9 @@ impl Case {
                         .collect::<Vec<_>>()
                         .join(" and ")
                 )
+            } + &match ADDED.iter().find(|(a, _)| Some(*a) == self.added) {
+                Some((_, name)) => format!(", and {name}'s mana"),
+                None => String::new(),
             }
         )
     }
@@ -735,6 +792,13 @@ pub fn case(seed: u64) -> Case {
             modifiers.push(LIFE_MODIFIERS.choose(&mut rng).unwrap().0);
         }
     }
+    // An eighth: more mana as permanents are tapped for it.
+    let added = rng
+        .gen_bool(0.125)
+        .then(|| ADDED.choose(&mut rng).unwrap().0);
+    if added.is_some() {
+        sources.truncate(4);
+    }
     Case {
         seed,
         sources,
@@ -747,6 +811,7 @@ pub fn case(seed: u64) -> Case {
         subject,
         alternative,
         life_cost,
+        added,
     }
 }
 
@@ -813,12 +878,12 @@ struct Payable {
 
 fn oracle(c: &Case) -> Payable {
     let cat = catalog();
-    let models: Vec<&Model> = c.sources.iter().map(|i| &cat[*i]).collect();
+    let sources: Vec<Vec<Option_>> = c.sources.iter().map(|i| c.options(&cat[*i])).collect();
     let pool: Vec<Unit> = c.pool.iter().map(|t| unit(*t)).collect();
     let totals = totals(c);
     // Each source: not activated, or one of its options.
     fn rec(
-        models: &[&Model],
+        sources: &[Vec<Option_>],
         i: usize,
         units: &mut Vec<Unit>,
         sum: LifeSum,
@@ -826,7 +891,7 @@ fn oracle(c: &Case) -> Payable {
         totals: &[Total],
         found: &mut Payable,
     ) {
-        if i == models.len() {
+        if i == sources.len() {
             let life = c.life.max(0) as u32;
             let Some(left) = sum.left(c, life) else {
                 return;
@@ -845,21 +910,21 @@ fn oracle(c: &Case) -> Payable {
             }
             return;
         }
-        rec(models, i + 1, units, sum, c, totals, found);
-        for o in &models[i].options {
+        rec(sources, i + 1, units, sum, c, totals, found);
+        for o in &sources[i] {
             if found.must {
                 return;
             }
             let n = units.len();
             units.extend(o.units.iter().copied());
-            rec(models, i + 1, units, sum.with(o, c), c, totals, found);
+            rec(sources, i + 1, units, sum.with(o, c), c, totals, found);
             units.truncate(n);
         }
     }
     let mut units = pool;
     let mut found = Payable::default();
     let none = LifeSum::default();
-    rec(&models, 0, &mut units, none, c, &totals, &mut found);
+    rec(&sources, 0, &mut units, none, c, &totals, &mut found);
     found
 }
 
@@ -955,6 +1020,21 @@ pub fn check(seed: u64) -> Result<Outcome, String> {
     let cat = catalog();
     let mut t = TestGame::new(2);
     t.g.logging = false;
+    match c.added {
+        Some(Added::HighTide) => {
+            let tide = t.hand(P0, "High Tide");
+            t.g.players[0].mana_pool.add_type(ManaType::U, 1);
+            t.cast(P0, tide).go();
+            t.resolve_all();
+        }
+        Some(Added::ManaFlare) => {
+            t.battlefield(P1, "Mana Flare");
+        }
+        Some(Added::ElorenWilds) => {
+            t.command(P0, "Eloren Wilds");
+        }
+        None => {}
+    }
     t.g.players[0].life = c.life;
     let mut source_ids: Vec<(ObjectId, usize)> = Vec::new();
     for i in &c.sources {
@@ -1163,18 +1243,18 @@ fn payment_is_legal(
     let totals = totals(c);
     let mut want: Vec<ManaType> = spent.iter().chain(left).copied().collect();
     want.sort_by_key(|t| letter(*t));
-    let models: Vec<&Model> = used.iter().map(|i| &cat[*i]).collect();
+    let sources: Vec<Vec<Option_>> = used.iter().map(|i| c.options(&cat[*i])).collect();
     fn rec(
         c: &Case,
-        models: &[&Model],
+        sources: &[Vec<Option_>],
         units: &mut Vec<Unit>,
         sum: LifeSum,
         f: &dyn Fn(&[Unit], LifeSum) -> bool,
     ) -> bool {
-        let Some((m, rest)) = models.split_first() else {
+        let Some((options, rest)) = sources.split_first() else {
             return f(units, sum);
         };
-        m.options.iter().any(|o| {
+        options.iter().any(|o| {
             let n = units.len();
             units.extend(o.units.iter().copied());
             let ok = rec(c, rest, units, sum.with(o, c), f);
@@ -1210,7 +1290,7 @@ fn payment_is_legal(
         })
     };
     let mut units: Vec<Unit> = c.pool.iter().map(|t| unit(*t)).collect();
-    rec(c, &models, &mut units, LifeSum::default(), &check)
+    rec(c, &sources, &mut units, LifeSum::default(), &check)
 }
 
 /// Checks `n` cases from `seed` on: the number held, and the violations.

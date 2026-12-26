@@ -2032,19 +2032,18 @@ fn may_pay_for(
 /// made, or mana for a type being made), so no alternative has mana that can't be made
 /// (some combinations go unlisted). Units of one type ([`OneType`]) are one choice.
 ///
-/// `any_triggers`: whether any permanent has a triggered mana ability
-/// ([`any_triggered_mana_abilities`]).
+/// `triggers`: the triggered mana abilities there are ([`mana_triggers`]).
 fn with_triggered_mana(
     g: &Game,
     p: PlayerId,
     obj: ObjectId,
     made: Production,
-    any_triggers: bool,
+    triggers: &[ManaTrigger],
 ) -> Vec<Production> {
-    if !any_triggers {
+    if triggers.is_empty() {
         return vec![made];
     }
-    let extra = triggered_mana_units(g, p, obj, &made.units);
+    let extra = triggered_mana_units(g, p, obj, &made.units, triggers);
     if made.units.iter().all(|u| u.len() <= 1) {
         return vec![made.with_triggered(extra)];
     }
@@ -2052,7 +2051,7 @@ fn with_triggered_mana(
         Some(choices) => choices
             .into_iter()
             .map(|c| {
-                let e = triggered_mana_units(g, p, obj, &c.units);
+                let e = triggered_mana_units(g, p, obj, &c.units, triggers);
                 (c, e)
             })
             .collect(),
@@ -2061,7 +2060,7 @@ fn with_triggered_mana(
             .map(|c| {
                 let sure: Vec<Vec<ManaType>> =
                     c.units.iter().filter(|u| u.len() == 1).cloned().collect();
-                let e = triggered_mana_units(g, p, obj, &sure);
+                let e = triggered_mana_units(g, p, obj, &sure, triggers);
                 (c, e)
             })
             .collect(),
@@ -2176,15 +2175,94 @@ fn each_type_of_one_unit(made: &Production) -> Vec<Production> {
     out
 }
 
-/// Whether a permanent has a triggered mana ability (CR 605.1b).
-fn any_triggered_mana_abilities(g: &Game) -> bool {
-    g.permanents().any(has_triggered_mana_ability)
+/// A triggered mana ability that can trigger now (CR 605.1b).
+struct ManaTrigger<'a> {
+    source: ObjectId,
+    /// Its controller, and what it refers to.
+    ctx: Ctx,
+    /// Without how long it lasts ([`lasting`]).
+    trigger: &'a TriggerCond,
+    intervening_if: Option<&'a Condition>,
+    effect: &'a Effect,
+    /// A delayed one: it isn't an ability of its source (CR 603.2d, 603.7).
+    delayed: bool,
 }
 
-/// Whether `o` has a triggered mana ability.
-fn has_triggered_mana_ability(o: &GameObject) -> bool {
-    let mana = |a: &Ability| matches!(&a.kind, AbilityKind::Triggered(t) if t.is_mana_ability);
-    o.chars.abilities.iter().any(mana)
+/// The triggered mana abilities that can trigger now, in the order in which they trigger on one
+/// event: those of permanents, those of planes and other objects in the command zone ("Whenever a
+/// player taps a permanent for mana, ...", Eloren Wilds), then the delayed ones ("Until end of
+/// turn, whenever a player taps an Island for mana, that player adds an additional {U}.", High
+/// Tide; CR 603.7).
+fn mana_triggers(g: &Game) -> Vec<ManaTrigger<'_>> {
+    let mut out = Vec::new();
+    for o in g.permanents().chain(g.command.iter().map(|c| g.obj(*c))) {
+        for a in &o.chars.abilities {
+            let AbilityKind::Triggered(t) = &a.kind else {
+                continue;
+            };
+            if !t.is_mana_ability || !g.ability_functions(o, t.zone, false) {
+                continue;
+            }
+            let mut ctx = Ctx::new(Some(o.id), o.controller);
+            ctx.link = a.link;
+            out.push(ManaTrigger {
+                source: o.id,
+                ctx,
+                trigger: &t.trigger,
+                intervening_if: t.intervening_if.as_ref(),
+                effect: &t.body.effect,
+                delayed: false,
+            });
+        }
+    }
+    for d in &g.delayed_triggers {
+        // (One that triggers only once, CR 603.7b, would be counted for each permanent.)
+        if d.once || !is_triggered_mana_ability(&d.trigger, &d.body) {
+            continue;
+        }
+        let mut ctx = d.ctx.clone();
+        ctx.source = d.source;
+        ctx.controller = d.performer.unwrap_or(d.controller);
+        out.push(ManaTrigger {
+            source: d.source.unwrap_or(ObjectId(0)),
+            ctx,
+            trigger: lasting(&d.trigger),
+            intervening_if: None,
+            effect: &d.body.effect,
+            delayed: true,
+        });
+    }
+    out
+}
+
+/// What a delayed triggered ability triggers on, without how long it lasts: one that's over is
+/// gone (`Game::end_delayed_triggers_of_past_turns`).
+fn lasting(t: &TriggerCond) -> &TriggerCond {
+    match t {
+        TriggerCond::ThisTurn(t)
+        | TriggerCond::UntilYourNextTurn(t)
+        | TriggerCond::ForRestOfGame(t)
+        | TriggerCond::ThisCombat(t)
+        | TriggerCond::ForAsLongAs(t, _) => lasting(t),
+        t => t,
+    }
+}
+
+/// Whether a triggered mana ability that isn't a permanent's can trigger now: a plane's, or a
+/// delayed one.
+pub(crate) fn mana_triggers_of_no_permanent(g: &Game) -> bool {
+    let permanent = |t: &ManaTrigger| !t.delayed && g.obj(t.source).zone == Zone::Battlefield;
+    !mana_triggers(g).iter().all(permanent)
+}
+
+/// Whether `o` has a triggered mana ability, or makes triggered abilities trigger additional times
+/// (CR 603.2d).
+fn adds_triggered_mana(o: &GameObject) -> bool {
+    o.chars.abilities.iter().any(|a| match &a.kind {
+        AbilityKind::Triggered(t) => t.is_mana_ability,
+        AbilityKind::Static(s) => matches!(s.effect, StaticEffect::AdditionalTrigger { .. }),
+        _ => false,
+    })
 }
 
 /// A copy of the game as `p` sacrificed `o`, to look ahead with.
@@ -2206,6 +2284,7 @@ fn triggered_mana_units(
     p: PlayerId,
     obj: ObjectId,
     units: &[Vec<ManaType>],
+    triggers: &[ManaTrigger],
 ) -> TriggeredUnits {
     let mut produced: Vec<ManaType> = Vec::new();
     for u in units {
@@ -2217,90 +2296,94 @@ fn triggered_mana_units(
     }
     let any = Filter::Any;
     let mut out = Vec::new();
-    for s in g.permanents() {
-        for a in &s.chars.abilities {
-            let AbilityKind::Triggered(t) = &a.kind else {
-                continue;
-            };
-            if !t.is_mana_ability {
-                continue;
-            }
-            // "Whenever a basic land is tapped for mana of the chosen color" (Gauntlet of
-            // Power): a tapped-for-mana trigger with a condition on the mana produced, known
-            // only when each unit is of one type (otherwise it depends on the type chosen).
-            let (trigger, cond) = match &t.trigger {
-                TriggerCond::Where { trigger, cond } => (&**trigger, Some(cond)),
-                other => (other, None),
-            };
-            if cond.is_some() && units.iter().any(|u| u.len() != 1) {
-                continue;
-            }
-            let (tapper, f) = match trigger {
-                TriggerCond::TappedForMana { who, filter } => (Some(*who), filter),
-                // "Whenever a land's ability causes you to add one or more mana of the chosen
-                // color" (Caged Sun).
-                TriggerCond::Custom(name)
-                    if crate::kw::mana_ability_added::triggers_on(
-                        g,
-                        name,
-                        s.controller,
-                        obj,
-                        p,
-                    ) =>
-                {
-                    (None, &any)
-                }
-                // "Whenever you tap a permanent for {C}" (Forsaken Monument): only if that
-                // type of mana is made (CR 106.12a), known only when a unit is of it alone.
-                TriggerCond::TappedForManaOfType { filter, mana } => {
-                    if !units.iter().any(|u| u.as_slice() == [*mana]) {
-                        continue;
-                    }
-                    (None, filter)
-                }
-                _ => continue,
-            };
-            let mut ctx = Ctx::new(Some(s.id), s.controller);
-            ctx.link = a.link;
-            ctx.event = Some(crate::object::EventInfo {
-                object: Some(obj),
-                player: Some(p),
-                amount: produced.len() as i32,
-                mana: produced.clone(),
-                ..Default::default()
-            });
-            if tapper.is_some_and(|w| !g.player_rel_matches(w, p, &ctx))
-                || !g.matches(obj, f, &ctx)
-                || cond.is_some_and(|c| !g.eval_cond(c, &ctx))
-                // An intervening "if" clause (CR 603.4): "if this creature is tapped"
-                // (Barbflare Gremlin), "if there are three or more tide counters on ~".
-                || t
-                    .intervening_if
-                    .as_ref()
-                    .is_some_and(|c| !g.eval_cond(c, &ctx))
+    for t in triggers {
+        // "Whenever a basic land is tapped for mana of the chosen color" (Gauntlet of
+        // Power): a tapped-for-mana trigger with a condition on the mana produced, known
+        // only when each unit is of one type (otherwise it depends on the type chosen).
+        let (trigger, cond) = match t.trigger {
+            TriggerCond::Where { trigger, cond } => (&**trigger, Some(cond)),
+            other => (other, None),
+        };
+        if cond.is_some() && units.iter().any(|u| u.len() != 1) {
+            continue;
+        }
+        let (tapper, f) = match trigger {
+            TriggerCond::TappedForMana { who, filter } => (Some(*who), filter),
+            // "Whenever a land's ability causes you to add one or more mana of the chosen
+            // color" (Caged Sun).
+            TriggerCond::Custom(name)
+                if crate::kw::mana_ability_added::triggers_on(
+                    g,
+                    name,
+                    t.ctx.controller,
+                    obj,
+                    p,
+                ) =>
             {
-                continue;
+                (None, &any)
             }
-            // Only mana that goes to the paying player helps.
-            fn recipient(e: &Effect) -> Option<&PlayerRef> {
-                match e {
-                    Effect::AddMana { who, .. } => Some(who),
-                    Effect::Seq(v) => v.iter().find_map(recipient),
-                    Effect::PersistentMana(inner) | Effect::CombatMana(inner) => recipient(inner),
-                    _ => None,
+            // "Whenever you tap a permanent for {C}" (Forsaken Monument): only if that
+            // type of mana is made (CR 106.12a), known only when a unit is of it alone.
+            TriggerCond::TappedForManaOfType { filter, mana } => {
+                if !units.iter().any(|u| u.as_slice() == [*mana]) {
+                    continue;
                 }
+                (None, filter)
             }
-            let who = recipient(&t.body.effect).and_then(|w| g.eval_player(w, &ctx));
-            if who != Some(p) {
-                continue;
+            _ => continue,
+        };
+        let mut ctx = t.ctx.clone();
+        ctx.event = Some(crate::object::EventInfo {
+            object: Some(obj),
+            player: Some(p),
+            amount: produced.len() as i32,
+            mana: produced.clone(),
+            ..Default::default()
+        });
+        if tapper.is_some_and(|w| !g.player_rel_matches(w, p, &ctx))
+            || !g.matches(obj, f, &ctx)
+            || cond.is_some_and(|c| !g.eval_cond(c, &ctx))
+            // An intervening "if" clause (CR 603.4): "if this creature is tapped"
+            // (Barbflare Gremlin), "if there are three or more tide counters on ~".
+            || t.intervening_if.is_some_and(|c| !g.eval_cond(c, &ctx))
+        {
+            continue;
+        }
+        // Only mana that goes to the paying player helps.
+        fn recipient(e: &Effect) -> Option<&PlayerRef> {
+            match e {
+                Effect::AddMana { who, .. } => Some(who),
+                Effect::Seq(v) => v.iter().find_map(recipient),
+                Effect::PersistentMana(inner) | Effect::CombatMana(inner) => recipient(inner),
+                _ => None,
             }
-            let by = TriggeredMana {
-                source: s.id,
-                restriction: effect_restriction(&t.body.effect).cloned(),
+        }
+        let who = recipient(t.effect).and_then(|w| g.eval_player(w, &ctx));
+        if who != Some(p) {
+            continue;
+        }
+        let by = TriggeredMana {
+            source: t.source,
+            restriction: effect_restriction(t.effect).cloned(),
+        };
+        let Some(extra) = production_units(g, t.effect, &ctx) else {
+            continue;
+        };
+        // "If a triggered ability of a colorless spell you control or another colorless permanent
+        // you control triggers, that ability triggers an additional time." (Echoes of Eternity; CR
+        // 603.2d: not a delayed one.)
+        let times = if t.delayed {
+            1
+        } else {
+            let tapped = crate::events::Event::TappedForMana {
+                obj,
+                player: p,
+                mana: produced.clone(),
             };
-            if let Some(extra) = production_units(g, &t.body.effect, &ctx) {
-                out.extend(extra.into_iter().map(|types| (types, by.clone())));
-            }
+            1 + g.additional_triggers(t.source, t.trigger, &t.ctx, &tapped, None)
+        };
+        for _ in 0..times {
+            out.extend(extra.iter().map(|types| (types.clone(), by.clone())));
         }
     }
     out
@@ -2609,7 +2692,7 @@ fn sources_inner(
         needed.unwrap_or(MAX_REPEATS)
     };
     let mut out = Vec::new();
-    let any_triggers = std::cell::LazyCell::new(|| any_triggered_mana_abilities(g));
+    let triggers = std::cell::LazyCell::new(|| mana_triggers(g));
     // A player casting a spell "if able" who chose to activate no mana abilities for it
     // (Wild Evocation's ruling, `cost_rules::agrees_to_activate_mana_abilities`).
     if g.special.pool_only == Some(p) {
@@ -2967,24 +3050,28 @@ fn sources_inner(
                     // "Add three mana of any one color.": the first units are of one type.
                     let one = one_type_units(g, &act.body.effect, &ctx);
                     let taps = act.cost.has_tap();
-                    let made_of = |g: &Game, units: Vec<Vec<ManaType>>, one: usize| {
+                    // (`gone`: the game without an object that its cost takes.)
+                    let made_of = |gone: Option<&Game>, units: Vec<Vec<ManaType>>, one: usize| {
                         let made = Production::new(units, one);
                         if !taps || made.units.is_empty() {
                             return vec![made];
                         }
+                        let then = gone.map(mana_triggers);
+                        let triggers = then.as_ref().unwrap_or_else(|| &*triggers);
+                        let g = gone.unwrap_or(g);
                         // CR 106.12b: replacement effects that apply when it's tapped for mana
                         // change what it makes ("it produces {B} instead").
                         replaced_units(g, o.id, made)
                             .into_iter()
                             // CR 605.4a: triggered mana abilities that trigger on tapping it
                             // for mana add their mana right away, so they help pay too.
-                            .flat_map(|made| with_triggered_mana(g, p, o.id, made, *any_triggers))
+                            .flat_map(|made| with_triggered_mana(g, p, o.id, made, triggers))
                             .collect::<Vec<Production>>()
                     };
                     let alternatives: Vec<(Production, Option<ManaType>)> = outcomes
                         .into_iter()
                         .flat_map(|(units, color)| {
-                            let made = made_of(g, units, one);
+                            let made = made_of(None, units, one);
                             made.into_iter().map(move |m| (m, color))
                         })
                         .collect();
@@ -2993,7 +3080,7 @@ fn sources_inner(
                     // mana is made (CR 106.12a-b).
                     let changing: Vec<ObjectId> = if taps && sac_count == 1 {
                         let changes = produce_mana_replacements(g, o.id);
-                        let adds = |c: &ObjectId| has_triggered_mana_ability(g.obj(*c));
+                        let adds = |c: &ObjectId| adds_triggered_mana(g.obj(*c));
                         let does = |c: &ObjectId| changes.iter().any(|(s, ..)| s == c) || adds(c);
                         sac_pool.iter().copied().filter(does).collect()
                     } else {
@@ -3077,7 +3164,7 @@ fn sources_inner(
                             // As many of one type as that object gives (Food Chain).
                             let one = one_type_units(g, &act.body.effect, &cx);
                             let gone = changing.contains(&c).then(|| without(g, p, c));
-                            for made in made_of(gone.as_ref().unwrap_or(g), units, one) {
+                            for made in made_of(gone.as_ref(), units, one) {
                                 if made.units.is_empty() {
                                     continue;
                                 }
@@ -3095,7 +3182,7 @@ fn sources_inner(
                         let now = without(g, p, c);
                         let outcomes = production_ways(&now, &act.body.effect, &ctx);
                         for (units, color) in outcomes.unwrap_or_default() {
-                            for made in made_of(&now, units, one) {
+                            for made in made_of(Some(&now), units, one) {
                                 let mut s = source(made, color, 0);
                                 s.sac_pool = vec![c];
                                 s.exact = true;

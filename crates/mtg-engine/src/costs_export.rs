@@ -1203,11 +1203,8 @@ fn global_skips(g: &Game, p: PlayerId) -> Result<(), String> {
         return Err("a replacement of paying life".into());
     }
     // Triggered mana abilities of resolved spells ("Until end of turn, whenever a player
-    // taps an Island for mana, that player adds an additional {U}", CR 605.4a).
-    if g.delayed_triggers
-        .iter()
-        .any(|d| crate::ability::is_triggered_mana_ability(&d.trigger, &d.body))
-    {
+    // taps an Island for mana, that player adds an additional {U}", CR 605.4a) and of planes.
+    if crate::mana_abilities::mana_triggers_of_no_permanent(g) {
         return Err(TRIGGERED_MANA.into());
     }
     Ok(())
