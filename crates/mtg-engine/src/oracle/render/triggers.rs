@@ -1085,7 +1085,7 @@ impl Renderer<'_> {
                         "the beginning of combat on your turn".to_string()
                     }
                     (TriggerStep::BeginningOfCombat, PlayerRel::Any) => {
-                        "the beginning of each combat".into()
+                        "{alt:the beginning of each combat|the beginning of combat on each player's turn}".into()
                     }
                     (TriggerStep::BeginningOfCombat, PlayerRel::Opponent) => {
                         "the beginning of combat on each opponent's turn".into()

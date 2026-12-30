@@ -10,10 +10,17 @@ fn transform_it(l: &str, b: &mut Builder) -> Option<Effect> {
     if end(l) != "transform it" {
         return None;
     }
-    // "Conjure a card named ... onto the battlefield and you may transform it.": the card
-    // just put there.
     match &b.it {
-        it @ (Sel::This | Sel::Var(vars::IT)) => Some(Effect::Transform { what: it.clone() }),
+        Sel::This => Some(Effect::Transform { what: Sel::This }),
+        // "Conjure a card named ... onto the battlefield and you may transform it.": the
+        // card just put there. (After exiling a card, "it" is ~: Azor's Gateway.)
+        it @ Sel::Var(vars::IT)
+            if crate::oracle::raw_text()
+                .to_lowercase()
+                .contains("conjure a card named ") =>
+        {
+            Some(Effect::Transform { what: it.clone() })
+        }
         _ => None,
     }
 }

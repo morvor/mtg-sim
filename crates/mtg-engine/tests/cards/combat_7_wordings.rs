@@ -441,3 +441,76 @@ fn aura_curse_tokens_and_life_loss_of_the_enchanted_player() {
         &["Enchant player\nIf enchanted creature would lose life, they lose twice that much life instead."],
     );
 }
+
+#[test]
+fn the_cards_words_are_said_only_for_the_cards_compiled_form() {
+    cr!("608.2c");
+    // Each card's compiled abilities render to its own text; with one part changed, they
+    // don't (`oracle/render/combat_7.rs`).
+    for (name, from, to) in [
+        (
+            "Teferi's Reproach",
+            r#""CantGainLife":"You""#,
+            r#""CantLoseLife":"You""#,
+        ),
+        ("Teferi's Reproach", "UntilYourNextTurn", "EndOfTurn"),
+        (
+            "Tuvok, Chief Tactical Officer",
+            r#""max":{"Const":2}"#,
+            r#""max":{"Const":1}"#,
+        ),
+        ("Peace in Our Time", "CantAttack", "CantBlock"),
+        (
+            "Peace in Our Time",
+            r#""who":"TriggerPlayer""#,
+            r#""who":"You""#,
+        ),
+        (
+            "Merciful Mandate",
+            r#""Phase":"Combat""#,
+            r#""Phase":"MainPhase""#,
+        ),
+        ("T'Pring, Never Parted", r#"{"Var":14610}"#, r#"{"Var":1}"#),
+        (
+            "Kang, Suspicious Captain",
+            "WhileYouControlSource",
+            "Permanent",
+        ),
+        (
+            "Balefang the Unslayable",
+            r#"{"Goaded":{"In":{"Var":1}}}"#,
+            r#"{"Goaded":{"In":"This"}}"#,
+        ),
+        (
+            "Selenia, the Cursed Heart",
+            r#"{"LoseLife":{"Ref""#,
+            r#"{"GainLife":{"Ref""#,
+        ),
+        (
+            "Olinda the Oblivious",
+            r#"{"WhileAffectedHasCounter":"odor"}"#,
+            r#"{"WhileAffectedHasCounter":"smell"}"#,
+        ),
+        (
+            "U.S.S. Defiant, Mirror Migrant",
+            r#"{"Union":["This",{"Target":0}]}"#,
+            r#"{"Target":0}"#,
+        ),
+    ] {
+        let mut def = (*mtg_engine::card::card(name)).clone();
+        assert!(
+            mtg_engine::oracle::render::compare::check_card(&def).pass,
+            "{name}"
+        );
+        let all: Vec<_> = def.faces[0].chars.abilities.iter().cloned().collect();
+        let json = serde_json::to_value(&all).unwrap().to_string();
+        assert!(json.contains(from), "{name}: {from} in {json}");
+        let json = json.replacen(from, to, 1);
+        let all: Vec<mtg_engine::ability::Ability> = serde_json::from_str(&json).unwrap();
+        def.faces[0].chars.abilities = all.into_iter().collect();
+        assert!(
+            !mtg_engine::oracle::render::compare::check_card(&def).pass,
+            "{name}: {from} -> {to}"
+        );
+    }
+}

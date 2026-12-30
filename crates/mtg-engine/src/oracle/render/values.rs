@@ -1308,7 +1308,7 @@ impl Renderer<'_> {
             }
             Condition::ChosenWord(w) => format!("{w} was chosen"),
             Condition::Phase(p) => match p {
-                PhaseCond::Combat => "it's combat".into(),
+                PhaseCond::Combat => "{alt:it's combat|it's a combat phase}".into(),
                 // Any player's main phase.
                 PhaseCond::MainPhase => "it's a main phase".into(),
                 PhaseCond::Upkeep => "it's an upkeep step".into(),

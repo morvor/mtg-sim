@@ -52,7 +52,7 @@ pub fn attach_each(what: Filter, to: Filter, optional: bool) -> Effect {
 
 /// `Effect::Custom` name prefix: attach each permanent in [`ATTACHING`] to a player of the
 /// controller's choice, followed by the kind of player ("opponent" or "player").
-const ATTACH_TO_PLAYER: &str = "attach each to a player:";
+pub const ATTACH_TO_PLAYER: &str = "attach each to a player:";
 
 /// "For each [what], attach it to an opponent of your choice" (The Unluckiest
 /// Planeswalker): the ability's controller chooses for each Aura, whoever controls it, an
