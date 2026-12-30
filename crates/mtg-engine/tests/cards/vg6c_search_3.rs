@@ -1,0 +1,904 @@
+//! Structure-coverage tests (item `verified-gap-6`): other triggered abilities that search a
+//! library (as a step begins, when it dies, whenever another permanent enters, a spell is
+//! cast, a creature attacks, deals or is dealt damage), each alone keeping a round-trip card
+//! from being verified. Each case counts what triggers for the event and its near misses, and
+//! checks exactly which cards could be found and how many, where they went, tapped or not,
+//! whether they were revealed, and who searched and shuffled.
+
+use super::vg6c_common::*;
+
+/// A basic land card, put onto the battlefield tapped.
+const LAND: Hunt = Hunt {
+    yes: &[
+        "Forest",
+        "Mountain",
+        "Swamp",
+        "Wastes",
+        "Snow-Covered Island",
+    ],
+    no: &["Tropical Island", "Karplusan Forest", "Grizzly Bears"],
+    n: (0, 1),
+    put: Put::Tapped,
+    reveal: false,
+};
+
+/// A card revealed and put into the hand.
+const HAND: Hunt = Hunt {
+    put: Put::Hand,
+    reveal: true,
+    ..LAND
+};
+
+/// A three-player game where P0 has `n`, never draws, and has `h`'s cards in their library.
+fn with(n: &str, h: &Hunt) -> (TestGame, ObjectId, Vec<ObjectId>) {
+    let mut t = three();
+    never_draws(&mut t);
+    let yes = stock(&mut t, h);
+    let c = t.battlefield(P0, n);
+    (t, c, yes)
+}
+
+/// It's P0's next upkeep, where one ability triggered; none did in the others' upkeeps.
+#[track_caller]
+fn to_upkeep(t: &mut TestGame) {
+    trigger_at(t, P1, Step::Upkeep, 0);
+    trigger_at(t, P2, Step::Upkeep, 0);
+    trigger_at(t, P0, Step::Upkeep, 1);
+}
+
+#[test]
+fn as_a_step_begins() {
+    cr!("603.2b", "701.23a", "701.24a");
+    cases(&[
+        // "Survival — At the beginning of your second main phase, if this creature is tapped, you
+        // may search your library for a card, put it into your graveyard, then shuffle."
+        ("Cynical Loner", |_, n| {
+            cr!("505.1", "603.4", "701.23d", "701.23e");
+            ruling!(
+                "Cynical Loner",
+                "isn't tapped when your second main phase begins, the ability won't trigger at all"
+            );
+            ruling!("Cynical Loner", "that creature is untapped when the ability begins to resolve, that ability won't do anything");
+            ruling!(
+                "Cynical Loner",
+                "use its tapped or untapped status as it last existed on the battlefield"
+            );
+            let h = Hunt {
+                yes: &["Forest", "Shock"],
+                no: &[],
+                n: (1, 1),
+                put: Put::Yard,
+                reveal: false,
+            };
+            let (mut t, c, _) = with(n, &h);
+            let main2 = Step::PostcombatMain;
+            let other = t.battlefield(P0, "Grizzly Bears");
+            tap(&mut t, other);
+            trigger_at(&mut t, P0, main2, 0);
+            tap(&mut t, c);
+            trigger_at(&mut t, P1, main2, 0);
+            let round = |t: &mut TestGame| {
+                next_main(t, P0);
+                tap(t, c);
+                trigger_at(t, P0, main2, 1);
+            };
+            round(&mut t);
+            declines(&mut t);
+            round(&mut t);
+            untap(&mut t, c);
+            no_search(&mut t);
+            round(&mut t);
+            t.answer_yes(P0, true);
+            let any = all_of(&t, P0);
+            seek(&mut t, P0, &any, &[7], &h);
+            round(&mut t);
+            moves_only(&mut t, c, Zone::Exile);
+            t.answer_yes(P0, true);
+            let any = all_of(&t, P0);
+            seek(&mut t, P0, &any, &[0], &h);
+            only_may(&t, P0, 3);
+        }),
+        // "At the beginning of your upkeep, you may pay 2 life. If you do, search your library
+        // for a card, then shuffle and put that card on top."
+        ("Bringer of the Black Dawn", |_, n| {
+            cr!("118.12", "119.4", "701.23d", "701.23e", "701.24b");
+            let h = Hunt {
+                yes: &["Forest", "Shock"],
+                no: &[],
+                n: (1, 1),
+                put: Put::Top,
+                reveal: false,
+            };
+            let (mut t, _, _) = with(n, &h);
+            to_upkeep(&mut t);
+            declines(&mut t);
+            life_is(&t, &[20, 20, 20]);
+            to_upkeep(&mut t);
+            t.answer_yes(P0, true);
+            let any = all_of(&t, P0);
+            seek(&mut t, P0, &any, &[7], &h);
+            life_is(&t, &[18, 20, 20]);
+            only_may(&t, P0, 2);
+            to_upkeep(&mut t);
+            set_life(&mut t, P0, 1);
+            t.answer_yes(P0, true);
+            no_search(&mut t);
+            life_is(&t, &[1, 20, 20]);
+        }),
+        // "At the beginning of your upkeep, you may sacrifice this creature. If you do, search
+        // your library for a Demon card, reveal that card, put it into your hand, then shuffle."
+        ("Blood Speaker", |_, n| {
+            cr!("118.12", "701.21a", "701.23b", "702.73a");
+            let h = Hunt {
+                yes: &["Crib Swap", "Rune-Scarred Demon", "Scourge of Numai"],
+                no: &["Blood Speaker", "Embalmed Brawler", "Forest"],
+                ..HAND
+            };
+            for take in [vec![1], vec![]] {
+                let (mut t, c, yes) = with(n, &h);
+                to_upkeep(&mut t);
+                declines(&mut t);
+                assert!(t.on_battlefield(c));
+                to_upkeep(&mut t);
+                t.answer_yes(P0, true);
+                seek(&mut t, P0, &yes, &take, &h);
+                assert_eq!(t.zone(c), Zone::Graveyard(P0), "sacrificed");
+                only_may(&t, P0, 2);
+            }
+            // It's gone as it would be sacrificed.
+            let (mut t, c, _) = with(n, &h);
+            to_upkeep(&mut t);
+            moves_only(&mut t, c, Zone::Exile);
+            t.answer_yes(P0, true);
+            no_search(&mut t);
+        }),
+        // "At the beginning of your upkeep, you may search your library for a Rat card, reveal it,
+        // put it into your hand, then shuffle."
+        ("Ratcatcher", |_, n| {
+            cr!("701.23b", "702.73a");
+            let h = Hunt {
+                yes: &["Bog Rats", "Crib Swap", "Tunnel Rats"],
+                no: &["Ratcatcher", "Grizzly Bears", "Forest"],
+                ..HAND
+            };
+            let (mut t, _, yes) = with(n, &h);
+            let asked = rounds(&mut t, &yes, true, &h, |t| {
+                to_upkeep(t);
+                None
+            });
+            only_may(&t, P0, asked);
+        }),
+        // "III — Search your library for a card named Halvar, God of Battle or an Equipment card,
+        // reveal it, put it into your hand, then shuffle."
+        ("Forging the Tyrite Sword", |_, n| {
+            cr!("715.2b", "704.5s", "201.2", "701.23b");
+            ruling!("Forging the Tyrite Sword", "the ability on the stack won’t be affected if the Saga gains or loses counters, or if it leaves the battlefield");
+            let h = Hunt {
+                yes: &[
+                    "Halvar, God of Battle",
+                    "Bonesplitter",
+                    "Halvar, God of Battle",
+                ],
+                no: &["Isamaru, Hound of Konda", "Sol Ring", "Pacifism"],
+                ..HAND
+            };
+            for (take, gone) in [(vec![2], false), (vec![1], true), (vec![], false)] {
+                let (mut t, saga, yes) = with(n, &h);
+                lore(&mut t, saga, 2);
+                trigger_at(&mut t, P1, Step::PrecombatMain, 0);
+                trigger_at(&mut t, P0, Step::PrecombatMain, 1);
+                assert_eq!(t.counters(saga, "lore"), 3);
+                if gone {
+                    moves_only(&mut t, saga, Zone::Exile);
+                }
+                seek(&mut t, P0, &yes, &take, &h);
+                t.settle();
+                assert!(!t.on_battlefield(saga));
+                assert!(all_tokens(&t, P0).is_empty(), "no Treasure");
+                unasked(&t);
+            }
+        }),
+    ]);
+}
+
+/// Moves `id` to `z`; what's on the stack stays there.
+fn moves_only(t: &mut TestGame, id: ObjectId, z: Zone) {
+    let cur = t.g.current(id);
+    t.g.move_object(cur, z, MoveCause::Effect, None);
+    t.settle();
+    assert_eq!(t.zone(id), z);
+}
+
+#[test]
+fn when_it_is_put_into_a_graveyard() {
+    cr!("603.6c", "603.10a", "701.23a", "701.23b", "701.24a");
+    cases(&[
+        // "When Kura dies, choose one — • Search your library for up to three land cards, reveal
+        // them, put them into your hand, then shuffle. • Create an X/X green Spirit creature
+        // token, where X is the number of lands you control."
+        ("Kura, the Boundless Sky", |_, n| {
+            cr!("700.2b", "700.4", "608.2h");
+            let h = Hunt {
+                yes: &[
+                    "Forest",
+                    "Tropical Island",
+                    "Dryad Arbor",
+                    "Karplusan Forest",
+                    "Wastes",
+                ],
+                no: &["Grizzly Bears", "Sol Ring", "Shock"],
+                n: (0, 3),
+                ..HAND
+            };
+            let (mut t, c, yes) = with(n, &h);
+            vanish(&mut t, c);
+            rounds(&mut t, &yes, false, &h, |t| {
+                let c = t.battlefield(P0, n);
+                mode(t, 0);
+                destroyed(t, c);
+                one_of_two(t);
+                None
+            });
+            let c = t.battlefield(P0, n);
+            t.lands(P0, "Forest", 3);
+            t.lands(P1, "Forest", 2);
+            let b = t.battlefield(P0, "Grizzly Bears");
+            dying(&mut t, b, 0);
+            mode(&mut t, 1);
+            destroyed(&mut t, c);
+            t.battlefield(P0, "Dryad Arbor");
+            no_search(&mut t);
+            let token = made(&t, P0, 1, "4/4 green Spirit creature")[0];
+            t.battlefield(P0, "Forest");
+            assert_eq!(t.pt(token), (4, 4), "X is fixed");
+            let c = t.battlefield(P0, n);
+            goes(&mut t, c, Zone::Hand(P0), 0);
+            unasked(&t);
+        }),
+        // "When enchanted creature dies, you may search your library for a card named Infectious
+        // Bloodlust, reveal it, put it into your hand, then shuffle."
+        ("Infectious Bloodlust", |_, n| {
+            cr!("700.4", "201.2");
+            let h = Hunt {
+                yes: &[n, n, n],
+                no: &["Rancor", "Shock"],
+                ..HAND
+            };
+            let (mut t, c, yes) = with(n, &h);
+            vanish(&mut t, c);
+            // An opponent's creature, whose controller isn't asked.
+            let wears = |t: &mut TestGame| {
+                let b = t.battlefield(P1, "Grizzly Bears");
+                let a = t.battlefield(P0, "Infectious Bloodlust");
+                attach(t, a, b);
+                (a, b)
+            };
+            let asked = rounds(&mut t, &yes, true, &h, |t| {
+                let (a, b) = wears(t);
+                destroyed(t, b);
+                assert_eq!(t.zone(a), Zone::Graveyard(P0));
+                None
+            });
+            let (a, b) = wears(&mut t);
+            let other = t.battlefield(P1, "Grizzly Bears");
+            dying(&mut t, other, 0);
+            goes(&mut t, b, Zone::Hand(P1), 0);
+            assert!(!t.on_battlefield(a));
+            let (a, _) = wears(&mut t);
+            dying(&mut t, a, 0);
+            only_may(&t, P0, asked);
+        }),
+        // "When this creature dies, search your library for a creature card with power or
+        // toughness 6 or greater, reveal it, put it into your hand, then shuffle."
+        ("Rootless Yew", |_, n| {
+            cr!("700.4");
+            let h = Hunt {
+                yes: &[
+                    "Craw Wurm",
+                    "Redwood Treefolk",
+                    "Wall of Stone",
+                    "Wurmcoil Engine",
+                ],
+                no: &[
+                    "Rootless Yew",
+                    "Blanchwood Treefolk",
+                    "Colossal Plow",
+                    "Forest",
+                ],
+                ..HAND
+            };
+            dies_seek(n, false, h);
+        }),
+        // "When this creature dies, you may search your library for up to three Forest cards, put
+        // them onto the battlefield tapped, then shuffle."
+        ("Seedguide Ash", |_, n| {
+            cr!("700.4", "110.2a");
+            let h = Hunt {
+                yes: &[
+                    "Forest",
+                    "Snow-Covered Forest",
+                    "Tropical Island",
+                    "Dryad Arbor",
+                    "Forest",
+                ],
+                no: &["Island", "Karplusan Forest", "Grizzly Bears"],
+                n: (0, 3),
+                ..LAND
+            };
+            dies_seek(n, true, h);
+        }),
+        // "When Flagstones of Trokair is put into a graveyard from the battlefield, you may search
+        // your library for a Plains card, put it onto the battlefield tapped, then shuffle."
+        ("Flagstones of Trokair", |_, n| {
+            cr!("110.2a");
+            let h = Hunt {
+                yes: &["Plains", "Snow-Covered Plains", "Tundra"],
+                no: &[
+                    "Island",
+                    "Caves of Koilos",
+                    "Flagstones of Trokair",
+                    "Savannah Lions",
+                ],
+                ..LAND
+            };
+            let mut t = dies_seek(n, true, h);
+            let f = t.battlefield(P0, "Plains");
+            dying(&mut t, f, 0);
+            let c = t.battlefield(P0, n);
+            t.g.sacrifice(c, P0).expect("sacrificed");
+            stacked(&mut t, 1, "it was sacrificed");
+            declines(&mut t);
+        }),
+    ]);
+}
+
+/// "When this is put into a graveyard from the battlefield, [you may] search ...".
+#[track_caller]
+fn dies_seek(n: &str, may: bool, h: Hunt) -> TestGame {
+    let (mut t, c, yes) = with(n, &h);
+    let other = t.battlefield(P0, "Hill Giant");
+    dying(&mut t, other, 0);
+    goes(&mut t, c, Zone::Hand(P0), 0);
+    let asked = rounds(&mut t, &yes, may, &h, |t| {
+        let c = t.battlefield(P0, n);
+        destroyed(t, c);
+        None
+    });
+    let c = t.battlefield(P0, n);
+    goes(&mut t, c, Zone::Exile, 0);
+    let c = t.hand(P0, n);
+    t.g.discard(P0, c, None);
+    stacked(&mut t, 0, "from a hand");
+    only_may(&t, P0, asked);
+    t
+}
+
+#[test]
+fn another_permanent_enters() {
+    cr!("603.6a", "701.23a", "701.23b", "701.24a", "110.2a");
+    cases(&[
+        // "When this enchantment enters, manifest dread. Whenever a face-down permanent you
+        // control enters, search your library for a basic land card, put it onto the battlefield
+        // tapped, then shuffle."
+        ("Threats Around Every Corner", |_, n| {
+            cr!("701.62a", "708.3");
+            ruling!("Threats Around Every Corner", "turning a permanent face up doesn't cause any enters-the-battlefield abilities to trigger");
+            let mut t = three();
+            let yes = stock(&mut t, &LAND);
+            seed(&mut t, P0, &["Savannah Lions", "Shock"]);
+            arrives(&mut t, n);
+            no_search(&mut t);
+            stacked(&mut t, 1, "the manifested card entered face down");
+            seek(&mut t, P0, &yes, &[3], &LAND);
+            enters(&mut t, P0, "Grizzly Bears", 0);
+            p1_casts(&mut t, "Soul Summons", &[], 0);
+            assert_eq!(t.g.permanents().filter(|o| o.face_down).count(), 2);
+            t.answer_choose(P0, &[]);
+            let c = face_down(&mut t, "Battering Craghorn", K::Morph, 1);
+            turn_up(&mut t, P0, c, &["Mountain", "Mountain", "Mountain"], 0);
+            seed(&mut t, P0, &["Memnite"]);
+            cast_n(&mut t, P0, "Soul Summons", &[], 0);
+            t.resolve();
+            stacked(&mut t, 1, "another manifested card");
+            let yes = left(&t, P0, &yes);
+            seek(&mut t, P0, &yes, &[], &LAND);
+            unasked(&t);
+        }),
+        // "When Kyoshi Island Plaza enters, search your library for up to X basic land cards,
+        // where X is the number of Shrines you control. Put those cards onto the battlefield
+        // tapped, then shuffle. Whenever another Shrine you control enters, search your library
+        // for a basic land card, put it onto the battlefield tapped, then shuffle."
+        ("Kyoshi Island Plaza", |_, n| {
+            cr!("608.2h");
+            ruling!(
+                "Kyoshi Island Plaza",
+                "the number of Shrines you control is checked when the ability resolves"
+            );
+            let mut t = three();
+            let yes = stock(&mut t, &LAND);
+            t.battlefield(P1, "Honden of Cleansing Fire");
+            arrives(&mut t, n);
+            t.battlefield(P0, "Honden of Cleansing Fire");
+            seek(&mut t, P0, &yes, &[1, 4], &Hunt { n: (0, 2), ..LAND });
+            let yes = left(&t, P0, &yes);
+            enters(&mut t, P0, "Intangible Virtue", 0);
+            enters(&mut t, P1, "Sanctum of Tranquil Light", 0);
+            for take in [vec![2], vec![]] {
+                let yes = left(&t, P0, &yes);
+                let c = t.enter(P0, "Sanctum of Tranquil Light");
+                stacked(&mut t, 1, "another Shrine entered");
+                seek(&mut t, P0, &yes, &take, &LAND);
+                vanish(&mut t, c);
+            }
+            unasked(&t);
+        }),
+    ]);
+}
+
+#[test]
+fn you_cast_a_spell() {
+    cr!("601.2i", "603.2", "701.23a", "701.24a");
+    cases(&[
+        // "Whenever you cast a colorless spell with mana value 7 or greater, you may sacrifice
+        // this land. If you do, search your library for a colorless creature card, reveal it, put
+        // it into your hand, then shuffle."
+        ("Sanctum of Ugin", |_, n| {
+            cr!("105.2c", "118.12", "202.3", "701.21a", "701.23b", "702.114a");
+            let h = Hunt {
+                yes: &["Memnite", "Culling Drone", "Endless One"],
+                no: &["Sol Ring", "Grizzly Bears", "Dryad Arbor", "Forest"],
+                ..HAND
+            };
+            for (cast, take) in [("Meteor Golem", vec![1]), ("Pentavus", vec![])] {
+                let (mut t, c, yes) = with(n, &h);
+                for (p, spell) in [
+                    (P0, "Plague Wind"),
+                    (P0, "Wurmcoil Engine"),
+                    (P1, "Pentavus"),
+                ] {
+                    jump(&mut t, p);
+                    casts(&mut t, p, spell, &[], 0);
+                }
+                enters(&mut t, P0, "Pentavus", 0);
+                jump(&mut t, P0);
+                cast_n(&mut t, P0, cast, &[], 1);
+                declines(&mut t);
+                assert!(t.on_battlefield(c));
+                t.resolve_all();
+                cast_n(&mut t, P0, cast, &[], 1);
+                t.answer_yes(P0, true);
+                seek(&mut t, P0, &yes, &take, &h);
+                assert_eq!(
+                    (t.zone(c), t.stack_len()),
+                    (Zone::Graveyard(P0), 1),
+                    "before the spell"
+                );
+                only_may(&t, P0, 2);
+            }
+            let (mut t, c, _) = with(n, &h);
+            cast_n(&mut t, P0, "Pentavus", &[], 1);
+            moves_only(&mut t, c, Zone::Exile);
+            t.answer_yes(P0, true);
+            no_search(&mut t);
+        }),
+        // "Whenever you cast a Spirit or Arcane spell, you may search your library for an Aura
+        // card with enchant creature, reveal it, put it into your hand, then shuffle."
+        ("Tallowisp", |_, n| {
+            cr!("702.5a", "701.23b", "205.3m");
+            let mut t = three();
+            t.battlefield(P0, n);
+            no_spiritcraft(&mut t);
+            let h = Hunt {
+                yes: &["Pacifism", "Rancor"],
+                no: &[
+                    "Wild Growth",
+                    "Rune of Might",
+                    "Intangible Virtue",
+                    "Grizzly Bears",
+                ],
+                ..HAND
+            };
+            let yes = stock(&mut t, &h);
+            // A bestow card is no Aura card in a library.
+            seed(&mut t, P0, &["Spiteful Returned"]);
+            let mut spells = ["Wandering Ones", "Lava Spike", "Wandering Ones"].into_iter();
+            let mut asked = 0;
+            for take in [None, Some(vec![1]), Some(vec![])] {
+                let s = spells.next().unwrap();
+                let at: &[Entity] = if s == "Lava Spike" { &[pl(P1)] } else { &[] };
+                cast_n(&mut t, P0, s, at, 1);
+                asked += 1;
+                match take {
+                    None => declines(&mut t),
+                    Some(v) => {
+                        t.answer_yes(P0, true);
+                        let yes = left(&t, P0, &yes);
+                        seek(&mut t, P0, &yes, &v, &h);
+                    }
+                }
+                assert_eq!(t.stack_len(), 1, "before the spell");
+                t.resolve_all();
+            }
+            only_may(&t, P0, asked);
+        }),
+        // "Whenever you cast an artifact spell, you may search your graveyard, hand, and/or
+        // library for a card with the same name as that spell and put it onto the battlefield. If
+        // you search your library this way, shuffle."
+        ("Mishra, Artificer Prodigy", |_, n| {
+            cr!("201.2a", "701.23b", "110.2a");
+            let mut t = three();
+            t.battlefield(P0, n);
+            casts(&mut t, P0, "Savannah Lions", &[], 0);
+            p1_casts(&mut t, "Sol Ring", &[], 0);
+            let h = Hunt {
+                put: Put::Field,
+                reveal: false,
+                ..HAND
+            };
+            for x in ["Sol Ring", "Savannah Lions"] {
+                t.library_top(P0, x);
+                t.graveyard(P0, x);
+                t.hand(P0, x);
+            }
+            t.graveyard(P1, "Memnite");
+            t.library_top(P1, "Memnite");
+            t.exile(P0, "Memnite");
+            let mut yes = vec![t.library_top(P0, "Memnite"), t.library_top(P0, "Memnite")];
+            yes.push(t.hand(P0, "Memnite"));
+            yes.push(t.graveyard(P0, "Memnite"));
+            cast_n(&mut t, P0, "Memnite", &[], 1);
+            declines(&mut t);
+            t.resolve_all();
+            for (library, take, of) in [
+                (false, Some(1), 2..4),
+                (true, Some(2), 0..3),
+                (true, Some(0), 0..2),
+                (true, None, 1..2),
+            ] {
+                cast_n(&mut t, P0, "Memnite", &[], 1);
+                t.answer_yes(P0, true);
+                t.answer_yes(P0, library);
+                let take: Vec<usize> = take.into_iter().collect();
+                seek_in(&mut t, P0, library.then_some(P0), &yes[of], &take, &h, None);
+                assert_eq!(t.stack_len(), 1, "before the spell");
+                t.resolve_all();
+            }
+            only_may(&t, P0, 9);
+        }),
+    ]);
+}
+
+#[test]
+fn it_attacks() {
+    cr!("508.1m", "701.23a", "701.23b", "701.24a");
+    cases(&[
+        // "Whenever this creature attacks while saddled, search your library for a basic Plains
+        // card, reveal it, put it into your hand, then shuffle."
+        ("Gloryheath Lynx", |_, n| {
+            ruling!("Gloryheath Lynx", "will trigger only if that creature was saddled when it was declared as an attacker");
+            let h = Hunt {
+                yes: &["Plains", "Snow-Covered Plains", "Plains"],
+                no: &["Island", "Tundra", "Wastes", "Savannah Lions"],
+                ..HAND
+            };
+            saddled_seek(n, &h);
+        }),
+        // "Whenever this creature attacks while saddled, search your library for a nonland
+        // permanent card with mana value 3 or less, put it onto the battlefield, then shuffle."
+        ("Guardian Sunmare", |_, n| {
+            cr!("110.4a", "202.3", "110.2a");
+            ruling!("Guardian Sunmare", "will trigger only if that creature was saddled when it was declared as an attacker");
+            let h = Hunt {
+                yes: &["Memnite", "Sol Ring", "Jace Beleren", "Intangible Virtue"],
+                no: &["Hill Giant", "Dryad Arbor", "Forest", "Shock"],
+                put: Put::Field,
+                reveal: false,
+                ..HAND
+            };
+            saddled_seek(n, &h);
+        }),
+        // "Vanguard Species — Whenever this creature attacks, you may remove a +1/+1 counter from
+        // it. If you do, search your library for a basic land card, put it onto the battlefield
+        // tapped, then shuffle."
+        ("Purestrain Genestealer", |_, n| {
+            cr!("118.12", "110.2a");
+            let (mut t, c, yes) = with(n, &LAND);
+            vanish(&mut t, c);
+            let c = enters(&mut t, P0, n, 0);
+            assert_eq!(n1(&t, c), 2);
+            let other = t.battlefield(P0, "Grizzly Bears");
+            cast_resolve(&mut t, P0, "Battlegrowth", &[obj(other)]);
+            next_main(&mut t, P0);
+            attack_n(&mut t, &[other], 0);
+            let mut have = vec![];
+            let asked = rounds(&mut t, &yes, true, &LAND, |t| {
+                next_main(t, P0);
+                have.push(n1(t, c));
+                attack_n(t, &[c], 1);
+                None
+            });
+            assert_eq!(have, [2, 2, 1]);
+            assert_eq!((n1(&t, c), n1(&t, other)), (0, 1));
+            only_may(&t, P0, asked);
+            // Without a counter there's none to remove.
+            next_main(&mut t, P0);
+            attack_n(&mut t, &[c], 1);
+            t.answer_yes(P0, true);
+            no_search(&mut t);
+        }),
+        // "Whenever Zur attacks, you may search your library for an enchantment card with mana
+        // value 3 or less, put it onto the battlefield, then shuffle."
+        ("Zur the Enchanter", |_, n| {
+            cr!("202.3", "303.4f", "303.4g", "110.2a");
+            ruling!(
+                "Zur the Enchanter",
+                "you choose what it will enchant as it enters the battlefield"
+            );
+            let h = Hunt {
+                yes: &["Pacifism", "Bitterblossom", "Underworld Dreams"],
+                no: &["Honden of Cleansing Fire", "Sol Ring", "Memnite", "Forest"],
+                put: Put::Field,
+                reveal: false,
+                ..HAND
+            };
+            let (mut t, c, yes) = with(n, &h);
+            let other = t.battlefield(P0, "Grizzly Bears");
+            attack_n(&mut t, &[other], 0);
+            let asked = rounds(&mut t, &yes, true, &h, |t| {
+                next_main(t, P0);
+                attack_n(t, &[c], 1);
+                None
+            });
+            only_may(&t, P0, asked);
+            // An Aura, on an opponent's creature with hexproof.
+            let scout = t.battlefield(P1, "Gladecover Scout");
+            next_main(&mut t, P0);
+            attack_n(&mut t, &[c], 1);
+            t.answer_yes(P0, true);
+            let yes = left(&t, P0, &yes);
+            seek_in(&mut t, P0, Some(P0), &yes, &[0], &h, Some(obj(scout)));
+            assert!(attached(&t, t.g.current(yes[0]), scout));
+            // One that could enchant nothing stays in the library.
+            next_main(&mut t, P0);
+            for l in t.g.battlefield.clone() {
+                if t.obj(l).is(CardType::Land) {
+                    vanish(&mut t, l);
+                }
+            }
+            let growth = t.library_top(P0, "Wild Growth");
+            attack_n(&mut t, &[c], 1);
+            t.answer_yes(P0, true);
+            t.answer_choose(P0, &[obj(growth)]);
+            let ev = t.g.turn_events.len();
+            t.resolve();
+            assert_eq!(t.zone(growth), Zone::Library(P0));
+            assert_eq!(searches(&t, ev), (vec![(P0, P0)], vec![P0]));
+        }),
+    ]);
+}
+
+/// "Whenever this creature attacks while saddled, search your library for ...".
+fn saddled_seek(n: &str, h: &Hunt) {
+    cr!("702.171a", "702.171b");
+    let (mut t, c, yes) = with(n, h);
+    let rider = t.battlefield(P0, "Craw Wurm");
+    let other = t.battlefield(P0, "Grizzly Bears");
+    set_life(&mut t, P1, 99);
+    attack_n(&mut t, &[c], 0);
+    next_main(&mut t, P0);
+    saddle(&mut t, c, &[rider]);
+    attack_n(&mut t, &[other], 0);
+    rounds(&mut t, &yes, false, h, |t| {
+        next_main(t, P0);
+        saddle(t, c, &[rider]);
+        attack_n(t, &[c, other], 1);
+        None
+    });
+    // Saddled only until end of turn.
+    next_main(&mut t, P0);
+    attack_n(&mut t, &[c], 0);
+    unasked(&t);
+}
+
+#[test]
+fn combat_damage_to_a_player() {
+    cr!("510.3a", "603.2", "701.23a", "701.24a");
+    cases(&[
+        // "Whenever a modified creature you control deals combat damage to a player, search your
+        // library for a basic land card, put it onto the battlefield tapped, then shuffle."
+        ("Kodama of the West Tree", |_, n| {
+            cr!("700.9", "701.23b", "110.2a");
+            ruling!("Kodama of the West Tree", "considered modified no matter what kind of counter it is or which player put it on that creature");
+            ruling!(
+                "Kodama of the West Tree",
+                "considered modified no matter who controls the Equipment"
+            );
+            ruling!("Kodama of the West Tree", "An Aura controlled by an opponent does not cause a creature you control to be modified");
+            let (mut t, _, yes) = with(n, &LAND);
+            let v: Vec<_> = (0..5).map(|_| t.battlefield(P0, "Memnite")).collect();
+            t.g.add_counters(obj(v[0]), "charge", 1, None);
+            let e = t.battlefield(P1, "Bonesplitter");
+            attach(&mut t, e, v[1]);
+            let a = t.battlefield(P0, "Rancor");
+            attach(&mut t, a, v[2]);
+            let a = t.battlefield(P1, "Rancor");
+            attach(&mut t, a, v[3]);
+            pings_n(&mut t, v[0], pl(P1), 0);
+            hits(&mut t, P1, &v, 3);
+            for take in [vec![4], vec![1], vec![]] {
+                let yes = left(&t, P0, &yes);
+                seek(&mut t, P0, &yes, &take, &LAND);
+            }
+            assert_eq!(t.stack_len(), 0);
+            // An opponent's modified creature.
+            let theirs = t.battlefield(P1, "Memnite");
+            t.g.add_counters(obj(theirs), "charge", 1, None);
+            next_main(&mut t, P1);
+            hits(&mut t, P0, &[theirs], 0);
+            // Blocked, it deals its damage to a creature.
+            next_main(&mut t, P0);
+            let wall = t.battlefield(P1, "Wall of Stone");
+            attack_as(&mut t, &[(v[0], pl(P1))], 0);
+            block_n(&mut t, &[(wall, v[0])], 0);
+            t.advance_to(P0, Step::CombatDamage);
+            assert_eq!(t.obj(wall).damage, 1);
+            stacked(&mut t, 0, "no damage to a player");
+            unasked(&t);
+        }),
+        // "Whenever enchanted creature deals combat damage to a player, you may search your
+        // library for a basic land card, put that card onto the battlefield tapped, then shuffle."
+        ("One with Nature", |_, n| {
+            cr!("701.23b", "110.2a");
+            let (mut t, aura, yes) = with(n, &LAND);
+            let theirs = t.battlefield(P1, "Grizzly Bears");
+            attach(&mut t, aura, theirs);
+            let b = t.battlefield(P0, "Grizzly Bears");
+            hits(&mut t, P1, &[b], 0);
+            pings_n(&mut t, theirs, pl(P2), 0);
+            // Whoever controls the creature and whoever is dealt the damage, P0 searches.
+            let mut at = [P2, P0, P2].into_iter();
+            let asked = rounds(&mut t, &yes, true, &LAND, |t| {
+                next_main(t, P1);
+                hits(t, at.next().unwrap(), &[theirs], 1);
+                None
+            });
+            only_may(&t, P0, asked);
+        }),
+        // "Whenever this creature deals combat damage to a player, you may pay {2}. If you do,
+        // search that player's library for a card and exile it, then the player shuffles."
+        ("Rootwater Thief", |_, n| {
+            cr!("118.12", "701.23d", "701.23e");
+            let h = Hunt {
+                yes: &["Forest"],
+                no: &[],
+                n: (1, 1),
+                put: Put::Exile,
+                reveal: false,
+            };
+            let (mut t, c, _) = with(n, &h);
+            let other = t.battlefield(P0, "Grizzly Bears");
+            let w = t.lands(P0, "Wastes", 3);
+            hits(&mut t, P1, &[other], 0);
+            pings_n(&mut t, c, pl(P1), 0);
+            next_main(&mut t, P0);
+            hits(&mut t, P1, &[c], 1);
+            declines(&mut t);
+            assert_eq!(tapped_of(&t, &w), 0);
+            for (p, i) in [(P2, 5), (P1, 0)] {
+                next_main(&mut t, P0);
+                hits(&mut t, p, &[c], 1);
+                t.answer_yes(P0, true);
+                let any = all_of(&t, p);
+                seek_in(&mut t, P0, Some(p), &any, &[i], &h, None);
+                assert_eq!(tapped_of(&t, &w), 2);
+            }
+            only_may(&t, P0, 3);
+            next_main(&mut t, P0);
+            hits(&mut t, P1, &[c], 1);
+            tap(&mut t, w[0]);
+            tap(&mut t, w[1]);
+            t.answer_yes(P0, true);
+            no_search(&mut t);
+        }),
+        // "Whenever this creature deals combat damage to a player, you may search your library for
+        // a card named Tempest Hawk, reveal it, put it into your hand, then shuffle."
+        ("Tempest Hawk", |_, n| {
+            cr!("201.2", "701.23b");
+            let h = Hunt {
+                yes: &[n, n, n],
+                no: &["Snapping Drake", "Savannah Lions"],
+                ..HAND
+            };
+            let (mut t, c, yes) = with(n, &h);
+            let other = t.battlefield(P0, "Snapping Drake");
+            hits(&mut t, P1, &[other], 0);
+            pings_n(&mut t, c, pl(P1), 0);
+            let asked = rounds(&mut t, &yes, true, &h, |t| {
+                next_main(t, P0);
+                hits(t, P2, &[c], 1);
+                None
+            });
+            only_may(&t, P0, asked);
+        }),
+    ]);
+}
+
+#[test]
+fn it_is_dealt_damage() {
+    cr!("120.3e", "603.2", "701.23a", "701.23b", "701.24a", "110.2a");
+    cases(&[
+        // "Enrage — Whenever this creature is dealt damage, you may search your library for a
+        // basic land card, put it onto the battlefield tapped, then shuffle."
+        ("Ranging Raptors", |_, n| {
+            ruling!("Ranging Raptors", "the enrage ability triggers only once");
+            ruling!("Ranging Raptors", "If lethal damage is dealt to a creature with an enrage ability, that ability triggers");
+            let (mut t, c, yes) = with(n, &LAND);
+            let src = t.battlefield(P1, "Sol Ring");
+            let other = t.battlefield(P0, "Hill Giant");
+            pings_n(&mut t, src, obj(other), 0);
+            pings_n(&mut t, c, obj(other), 0);
+            let asked = rounds(&mut t, &yes, true, &LAND, |t| {
+                next_main(t, P0);
+                t.g.deal_damage(src, obj(c), 1, false);
+                stacked(t, 1, "it was dealt damage");
+                None
+            });
+            // Two blockers at once.
+            next_main(&mut t, P0);
+            let b = [0, 1].map(|_| t.battlefield(P1, "Memnite"));
+            attack_as(&mut t, &[(c, pl(P1))], 0);
+            block_n(&mut t, &[(b[0], c), (b[1], c)], 0);
+            t.advance_to(P0, Step::CombatDamage);
+            stacked(&mut t, 1, "two creatures dealt damage at once");
+            declines(&mut t);
+            // It dies.
+            next_main(&mut t, P0);
+            t.g.deal_damage(src, obj(c), 3, false);
+            stacked(&mut t, 1, "it was dealt lethal damage");
+            assert!(!t.on_battlefield(c));
+            t.answer_yes(P0, true);
+            let yes = left(&t, P0, &yes);
+            seek(&mut t, P0, &yes, &[1], &LAND);
+            only_may(&t, P0, asked + 2);
+        }),
+        // "Whenever this creature is dealt damage, you may search your library for up to that many
+        // land cards, put them onto the battlefield tapped, then shuffle."
+        ("Hexhaven Invigorator", |_, n| {
+            let h = Hunt {
+                yes: &[
+                    "Forest",
+                    "Tropical Island",
+                    "Dryad Arbor",
+                    "Karplusan Forest",
+                    "Wastes",
+                    "Swamp",
+                ],
+                no: &["Grizzly Bears", "Sol Ring", "Shock"],
+                n: (0, 2),
+                ..LAND
+            };
+            let (mut t, c, yes) = with(n, &h);
+            let src = t.battlefield(P1, "Sol Ring");
+            let other = t.battlefield(P0, "Hill Giant");
+            pings_n(&mut t, src, obj(other), 0);
+            let asked = rounds(&mut t, &yes, true, &h, |t| {
+                next_main(t, P0);
+                t.g.deal_damage(src, obj(c), 2, false);
+                stacked(t, 1, "it was dealt damage");
+                None
+            });
+            // The damage of two blockers together, of what's left.
+            next_main(&mut t, P0);
+            let g = t.battlefield(P1, "Hill Giant");
+            let m = t.battlefield(P1, "Memnite");
+            attack_as(&mut t, &[(c, pl(P1))], 0);
+            block_n(&mut t, &[(m, c), (g, c)], 0);
+            t.advance_to(P0, Step::CombatDamage);
+            stacked(&mut t, 1, "two creatures dealt damage at once");
+            t.answer_yes(P0, true);
+            let left = left(&t, P0, &yes);
+            seek(&mut t, P0, &left, &[0, 2], &Hunt { n: (0, 4), ..h });
+            only_may(&t, P0, asked + 1);
+        }),
+    ]);
+}

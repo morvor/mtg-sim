@@ -159,3 +159,341 @@ pub fn life_moved(t: &TestGame) -> Vec<(u32, u32)> {
         .map(|p| (of(&h.life_gained, p), of(&h.life_lost, p)))
         .collect()
 }
+
+/// Where the cards a search finds go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Put {
+    Field,
+    Tapped,
+    Hand,
+    Yard,
+    Exile,
+    /// On top of the library, once it's shuffled.
+    Top,
+}
+
+/// What a search finds: which of the cards in the library can be found and which can't, at
+/// least and at most how many, where they go, and whether they're revealed.
+#[derive(Clone, Copy)]
+pub struct Hunt<'a> {
+    pub yes: &'a [&'a str],
+    pub no: &'a [&'a str],
+    pub n: (u32, u32),
+    pub put: Put,
+    pub reveal: bool,
+}
+
+/// Puts each of `names` on top of `p`'s library.
+pub fn seed(t: &mut TestGame, p: PlayerId, names: &[&str]) -> Vec<ObjectId> {
+    names.iter().map(|c| t.library_top(p, c)).collect()
+}
+
+/// Those of `ids` still in `p`'s library.
+pub fn left(t: &TestGame, p: PlayerId, ids: &[ObjectId]) -> Vec<ObjectId> {
+    ids.iter()
+        .map(|i| t.g.current(*i))
+        .filter(|i| t.zone(*i) == Zone::Library(p))
+        .collect()
+}
+
+/// The searches and shuffles since the turn's `from`th event: who searched and whose library
+/// it was, and whose library was shuffled (by its owner).
+pub fn searches(t: &TestGame, from: usize) -> (Vec<(PlayerId, PlayerId)>, Vec<PlayerId>) {
+    let mut out = (vec![], vec![]);
+    for e in t.g.turn_events.iter().skip(from) {
+        match e {
+            Event::Searched { player, library } => out.0.push((*player, *library)),
+            Event::Shuffled { player } => out.1.push(*player),
+            Event::ShuffledByAnother { .. } => panic!("another player shuffled it"),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The cards revealed since the turn's `from`th event, where they are now.
+pub fn shown(t: &TestGame, from: usize) -> Vec<ObjectId> {
+    let events = t.g.turn_events.iter().skip(from);
+    let mut v: Vec<_> = events
+        .filter_map(|e| match e {
+            Event::Custom {
+                name, obj: Some(o), ..
+            } if name == mtg_engine::reveal::REVEALED => Some(t.g.current(*o)),
+            _ => None,
+        })
+        .collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// The choices of cards or permanents `p` made since the `from`th decision: what they chose
+/// among, at least and at most how many.
+pub fn choices(t: &TestGame, p: PlayerId, from: usize) -> Vec<(Vec<Entity>, (u32, u32))> {
+    let all = t.offered().into_iter().skip(from);
+    all.filter_map(|(q, d)| match d {
+        Decision::ChooseEntities {
+            candidates,
+            min,
+            max,
+            ..
+        } if q == p => Some((candidates, (min, max))),
+        _ => None,
+    })
+    .collect()
+}
+
+/// `c` offered exactly the cards `yes`.
+#[track_caller]
+pub fn offers(t: &TestGame, c: &[Entity], yes: &[ObjectId]) {
+    let name = |e: &Entity| match e {
+        Entity::Object(o) => t.obj_now(*o).chars.name.to_string(),
+        e => format!("{e:?}"),
+    };
+    let want: Vec<Entity> = yes.iter().map(|i| obj(*i)).collect();
+    assert!(
+        exactly(c, &want),
+        "offered {:?}, not {:?}",
+        c.iter().map(name).collect::<Vec<_>>(),
+        want.iter().map(name).collect::<Vec<_>>()
+    );
+}
+
+/// The ability on top of the stack resolves (its other questions answered in advance), and as
+/// it does `who` searches their library, takes the cards `take` of `yes` and does with them
+/// what `h` says. Checks that exactly the cards `yes` could be found and how many of them, that
+/// `who` alone searched and shuffled, once and their own library, where each card found went
+/// and that the others stayed, and that exactly the cards found were revealed, or none.
+#[track_caller]
+pub fn seek(t: &mut TestGame, who: PlayerId, yes: &[ObjectId], take: &[usize], h: &Hunt) {
+    seek_in(t, who, Some(who), yes, take, h, None);
+}
+
+/// [`seek`] for a search of `whose` library (its owner shuffles), and of other zones or only of
+/// those (`None`: nobody searches or shuffles a library). `then` is what `who` chooses once
+/// they've found the card (what an Aura enchants).
+#[track_caller]
+pub fn seek_in(
+    t: &mut TestGame,
+    who: PlayerId,
+    whose: Option<PlayerId>,
+    yes: &[ObjectId],
+    take: &[usize],
+    h: &Hunt,
+    then: Option<Entity>,
+) {
+    let taken: Vec<ObjectId> = take.iter().map(|i| yes[*i]).collect();
+    let v: Vec<Entity> = taken.iter().map(|i| obj(*i)).collect();
+    t.answer_choose(who, &v);
+    if let Some(e) = then {
+        t.answer_choose(who, &[e]);
+    }
+    let (asked, events) = (t.offered().len(), t.g.turn_events.len());
+    let was: Vec<Zone> = yes.iter().map(|i| t.zone(*i)).collect();
+    let sizes: Vec<usize> = (0..t.g.players.len() as u8)
+        .map(|p| t.library_size(PlayerId(p)))
+        .collect();
+    t.resolve();
+    if !yes.is_empty() {
+        let all = choices(t, who, asked);
+        let of =
+            |c: &&(Vec<Entity>, (u32, u32))| c.0.iter().any(|e| yes.iter().any(|y| *e == obj(*y)));
+        let (offered, bounds) = all.iter().find(of).expect("a choice of the cards found");
+        offers(t, offered, yes);
+        assert_eq!(*bounds, (h.n.0, h.n.1.min(yes.len() as u32)), "how many");
+    }
+    let want = match whose {
+        Some(p) => (vec![(who, p)], vec![p]),
+        None => (vec![], vec![]),
+    };
+    assert_eq!(searches(t, events), want, "who searched and shuffled");
+    for id in &taken {
+        put_is(t, who, *id, h.put);
+    }
+    for (id, z) in yes.iter().zip(&was) {
+        assert!(taken.contains(id) || t.zone(*id) == *z, "a card not found");
+    }
+    for (p, size) in sizes.iter().enumerate() {
+        let p = PlayerId(p as u8);
+        let from =
+            |i: &&ObjectId| t.g.obj(**i).owner == p && was_in(yes, &was, **i, Zone::Library(p));
+        let gone = taken.iter().filter(from).count();
+        let gone = if h.put == Put::Top { 0 } else { gone };
+        assert_eq!(t.library_size(p), size - gone, "{p:?}'s library");
+    }
+    let mut now: Vec<_> = taken.iter().map(|i| t.g.current(*i)).collect();
+    now.sort();
+    assert_eq!(
+        shown(t, events),
+        if h.reveal { now } else { vec![] },
+        "revealed"
+    );
+}
+
+/// Whether `id`, one of `ids`, was in `z` (`was`: where each of `ids` was).
+fn was_in(ids: &[ObjectId], was: &[Zone], id: ObjectId, z: Zone) -> bool {
+    ids.iter().zip(was).any(|(i, w)| *i == id && *w == z)
+}
+
+/// `id`, a card of `who`'s a search found, is where it was to be put.
+#[track_caller]
+pub fn put_is(t: &TestGame, who: PlayerId, id: ObjectId, put: Put) {
+    let name = t.obj_now(id).chars.name.clone();
+    match put {
+        Put::Field | Put::Tapped => {
+            assert!(t.on_battlefield(id), "{name} is on the battlefield");
+            let o = t.obj_now(id);
+            assert_eq!(
+                (o.controller, o.tapped),
+                (who, put == Put::Tapped),
+                "{name}"
+            );
+        }
+        Put::Hand => assert_eq!(t.zone(id), Zone::Hand(who), "{name}"),
+        Put::Yard => assert_eq!(t.zone(id), Zone::Graveyard(who), "{name}"),
+        Put::Exile => assert_eq!(t.zone(id), Zone::Exile, "{name}"),
+        Put::Top => assert_eq!(top(t, who), t.g.current(id), "{name} is on top"),
+    }
+}
+
+/// The ability on top of the stack resolves, and nobody searches or shuffles a library or
+/// reveals a card.
+#[track_caller]
+pub fn no_search(t: &mut TestGame) {
+    let n = t.g.turn_events.len();
+    t.resolve();
+    assert_eq!(searches(t, n), (vec![], vec![]), "no search");
+    assert_eq!(shown(t, n), vec![]);
+}
+
+/// P0 is asked whether they may, says no, and nothing is searched.
+#[track_caller]
+pub fn declines(t: &mut TestGame) {
+    let asked = asked_yes(t, P0);
+    t.answer_yes(P0, false);
+    no_search(t);
+    assert_eq!(asked_yes(t, P0), asked + 1, "asked whether they do it");
+}
+
+/// Puts `h`'s cards into P0's library and the ones that match into P1's too, and one of those
+/// into P0's hand and graveyard: they're not in the library. Returns P0's, those that match.
+pub fn stock(t: &mut TestGame, h: &Hunt) -> Vec<ObjectId> {
+    seed(t, P0, h.no);
+    let yes = seed(t, P0, h.yes);
+    seed(t, P1, h.yes);
+    t.hand(P0, h.yes[0]);
+    t.graveyard(P0, h.yes[0]);
+    yes
+}
+
+/// "When ~ enters, [you may] search your library for ..., then shuffle", in a three-player
+/// game: P0 finds as many cards as they may, one of several, and none at all (if they may fail
+/// to), and declines to search (if they may). Other creatures entering trigger nothing.
+#[track_caller]
+pub fn enter_seek(n: &str, may: bool, h: Hunt) -> TestGame {
+    enter_seek_in(three(), n, may, h)
+}
+
+/// [`enter_seek`] in `t`, where nobody has been asked anything yet.
+#[track_caller]
+pub fn enter_seek_in(mut t: TestGame, n: &str, may: bool, h: Hunt) -> TestGame {
+    let yes = stock(&mut t, &h);
+    let asked = rounds(&mut t, &yes, may, &h, |t| Some(arrives(t, n)));
+    arrives(&mut t, n);
+    if may {
+        declines(&mut t);
+    } else {
+        t.resolve();
+    }
+    only_itself(&mut t);
+    only_may(&t, P0, asked + may as usize);
+    t
+}
+
+/// What `n`'s ability searches for (`yes`, the cards in P0's library that match `h`), each time
+/// `fire` makes it trigger (alone on the stack): P0 declines (if they `may`), finds as many
+/// cards as they can, one of several, and none (if they may fail to). What `fire` returns is
+/// exiled before the next time. Returns how often P0 was asked whether they do it.
+#[track_caller]
+pub fn rounds(
+    t: &mut TestGame,
+    yes: &[ObjectId],
+    may: bool,
+    h: &Hunt,
+    mut fire: impl FnMut(&mut TestGame) -> Option<ObjectId>,
+) -> usize {
+    let mut asked = 0;
+    let done = |t: &mut TestGame, c: Option<ObjectId>| {
+        assert_eq!(t.stack_len(), 0);
+        if let Some(c) = c {
+            vanish(t, c);
+        }
+    };
+    if may {
+        let c = fire(t);
+        let there = left(t, P0, yes);
+        declines(t);
+        assert_eq!(left(t, P0, yes), there);
+        done(t, c);
+        asked += 1;
+    }
+    let mut takes = vec![h.n.1 as usize];
+    if h.n.1 > 1 {
+        takes.push(1);
+    }
+    if h.n.0 == 0 {
+        takes.push(0);
+    }
+    for k in takes {
+        let c = fire(t);
+        if may {
+            t.answer_yes(P0, true);
+            asked += 1;
+        }
+        let yes = left(t, P0, yes);
+        let k = k.min(yes.len());
+        let take: Vec<usize> = (yes.len() - k..yes.len()).collect();
+        seek(t, P0, &yes, &take, h);
+        done(t, c);
+    }
+    asked
+}
+
+/// P0 skips their draw steps (Yawgmoth's Bargain), so that no turn draws what's to be found.
+pub fn never_draws(t: &mut TestGame) {
+    t.battlefield(P0, "Yawgmoth's Bargain");
+}
+
+/// The active player's `ids` attack `dp` and aren't blocked; nothing triggers for the attack,
+/// and exactly `n` abilities for the combat damage. They stay on the stack.
+#[track_caller]
+pub fn hits(t: &mut TestGame, dp: PlayerId, ids: &[ObjectId], n: usize) {
+    let ap = t.g.turn.active;
+    let v: Vec<_> = ids.iter().map(|a| (*a, pl(dp))).collect();
+    attack_as(t, &v, 0);
+    let life = t.life(dp);
+    t.advance_to(ap, Step::CombatDamage);
+    assert!(t.life(dp) < life, "combat damage was dealt");
+    stacked(t, n, "combat damage was dealt");
+}
+
+/// `id` is destroyed and exactly one ability triggers; it stays on the stack.
+#[track_caller]
+pub fn destroyed(t: &mut TestGame, id: ObjectId) {
+    t.g.destroy(id, None);
+    assert!(!t.on_battlefield(id), "destroyed");
+    stacked(t, 1, "it was destroyed");
+}
+
+/// `n` enters under P0's control and one ability triggers; it stays on the stack.
+#[track_caller]
+pub fn arrives(t: &mut TestGame, n: &str) -> ObjectId {
+    let c = t.enter(P0, n);
+    stacked(t, 1, "it entered");
+    c
+}
+
+/// The cards in `p`'s library.
+pub fn all_of(t: &TestGame, p: PlayerId) -> Vec<ObjectId> {
+    t.g.player(p).library.clone()
+}
