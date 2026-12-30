@@ -266,6 +266,7 @@ fn chance_is_told() {
     let e = |said: &[&str], then: &[&str]| {
         let c = Choices {
             targets: Some(vec![label("bob")]),
+            mana: Some(vec![label("m")]),
             ..Choices::default()
         };
         main_phase(vec![
@@ -312,8 +313,8 @@ fn a_change_is_noticed() {
             0,
             Place::Graveyard,
             vec![
-                Ref::Named("Grizzly Bears".into(), 1),
                 Ref::Named("Shock".into(), 1),
+                Ref::Named("Grizzly Bears".into(), 1),
             ],
         )),
     ]);

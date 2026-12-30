@@ -209,7 +209,8 @@ pub struct Choices {
     /// From 0.
     pub modes: Option<Vec<usize>>,
     pub x: Option<i64>,
-    /// The sources activated for mana to pay for it, and no others; `None`: unspecified.
+    /// The sources activated for mana to pay for it, and no others; `None`: none are said, so
+    /// it's paid for with the mana in the pool.
     pub mana: Option<Vec<Ref>>,
     /// The mana its mana abilities make, one group (`WUBRGC`) for each choice.
     pub yields: Vec<String>,

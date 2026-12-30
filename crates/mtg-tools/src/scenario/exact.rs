@@ -2,7 +2,7 @@
 //! questions; here are the board, the players' actions, and the facts.
 
 use super::ask::brief;
-use super::exact_ask::{key, lock, takes_priority, Doing, ExactPlayer, Key, State};
+use super::exact_ask::{key, lock, takes_priority, Doing, ExactPlayer, Key, State, KEPT};
 use super::run::{self, find_card, same, Checked, Loose};
 use super::timeline::{Outcome as End, *};
 use super::{text, Step};
@@ -576,6 +576,7 @@ impl Runner {
         g.turn.starting_player = PlayerId(0);
         let active = PlayerId(b.active as u8);
         g.turn.number = b.turn;
+        g.last_turn_history.played = b.turn > 1;
         g.turn.active = active;
         g.turn.normal_active = Some(active);
         g.turn.step = step;
@@ -638,7 +639,11 @@ impl Runner {
     fn spent(&self) -> bool {
         let now = key(&self.g, 0);
         let past = |k: &Key| (k.0, k.1) < (now.0, now.1);
-        let answer = |e: &Entry| matches!(e.what, What::Do(Move::Say(..)));
+        let answer = |e: &Entry| match &e.what {
+            What::Do(Move::Attack(v)) => v.is_empty(),
+            What::Do(Move::Block(v)) => v.is_empty(),
+            w => matches!(w, What::Do(Move::Say(..))),
+        };
         let s = self.state();
         s.queues
             .iter()
@@ -805,6 +810,15 @@ impl Runner {
         let Some(q) = s.queues.get_mut(k) else {
             return false;
         };
+        // (Another attack or block is of another combat phase.)
+        let combat = |e: &Entry| match &e.what {
+            What::Do(Move::Attack(v)) => !v.is_empty(),
+            What::Do(Move::Block(v)) => !v.is_empty(),
+            _ => false,
+        };
+        if q.iter().any(combat) {
+            return false;
+        }
         let n = q.iter().position(|e| matches!(e.what, What::Check(_)));
         let left: Vec<Entry> = match n {
             Some(n) if n > 0 => q.drain(..n).collect(),
@@ -826,6 +840,11 @@ impl Runner {
                 self.state().loose.push((Loose::Answer, what))
             }
             What::Do(Move::Block(v)) if v.is_empty() => {
+                self.state().loose.push((Loose::Answer, what))
+            }
+            What::Do(Move::Targets(v)) if v.iter().all(|(n, _)| n.starts_with(KEPT)) => {}
+            // (Nothing there to choose from.)
+            What::Do(Move::Targets(v)) if v.iter().all(|(_, v)| v.is_empty()) => {
                 self.state().loose.push((Loose::Answer, what))
             }
             // (An answer nobody asks for: what was done and what is true is compared.)

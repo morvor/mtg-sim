@@ -93,6 +93,33 @@ fn single(o: &Object) -> Res<(&str, &Value)> {
     }
 }
 
+/// An object and which of its faces is meant: "$x A Face", "A Card A Face".
+fn faced(s: &str) -> (String, Option<String>) {
+    if s.starts_with('$') {
+        return match s.split_once(' ') {
+            Some((r, f)) => (r.to_string(), Some(f.to_string())),
+            None => (s.to_string(), None),
+        };
+    }
+    for (i, _) in s.match_indices(' ') {
+        let (name, face) = (&s[..i], &s[i + 1..]);
+        let bare = name.split('#').next().unwrap_or(name);
+        let card = mtg_engine::card::CardDb::global().get(bare);
+        if card.is_some_and(|c| c.faces.iter().any(|f| f.chars.name == face)) {
+            return (name.to_string(), Some(face.to_string()));
+        }
+    }
+    (s.to_string(), None)
+}
+
+/// An object and the procedure by which it's turned face up, where there are several (CR
+/// 701.40c): "$x Morph".
+fn procedure(s: &str) -> Option<(&str, String)> {
+    let (r, w) = s.rsplit_once(' ')?;
+    let all = ["Morph", "Megamorph", "Disguise", "Manifest", "Cloak"];
+    all.contains(&w).then(|| (r, w.to_lowercase()))
+}
+
 /// "FirstStrike" as "first strike".
 pub fn words(s: &str) -> String {
     let mut out = String::new();
@@ -681,8 +708,17 @@ impl Reader {
                 let (r, n) = last_number(rest);
                 return Ok(Move::Activate(one(r)?, n, c));
             }
-            "PlayLand" => return Ok(Move::PlayLand(one(rest)?, c)),
-            "Cast" => return Ok(Move::Cast(one(rest)?, c)),
+            "PlayLand" | "Cast" => {
+                let (r, face) = faced(rest);
+                let c = Choices {
+                    face: face.or(c.face.clone()),
+                    ..c
+                };
+                return Ok(match verb {
+                    "Cast" => Move::Cast(one(&r)?, c),
+                    _ => Move::PlayLand(one(&r)?, c),
+                });
+            }
             "Pass" => return Ok(Move::Pass),
             "Unlock" => {
                 // (The object, then the name of the half.)
@@ -695,6 +731,11 @@ impl Reader {
             }
             v => return Err(format!("take {v}")),
         };
+        let (rest, way) = match procedure(rest) {
+            Some((r, w)) if of == Special::TurnFaceUp => (r, Some(w)),
+            _ => (rest, None),
+        };
+        let c = Choices { way, ..c };
         Ok(Move::Special(of, Some(one(rest)?), c))
     }
 

@@ -84,6 +84,9 @@ pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// What a question for a target instead of another one begins with.
 const ANOTHER_TARGET: &str = "New target instead of ";
 
+/// Marks targets that a copy keeps: whether to change each may be asked, or not.
+pub const KEPT: &str = "kept: ";
+
 /// The question whether to choose new targets for a copy at all.
 const NEW_TARGETS: &str = "Choose new targets for the copy?";
 
@@ -701,7 +704,24 @@ impl State {
                 })?;
                 Some(fits(Answer::Index(i)))
             }
+            Decision::ChooseOption {
+                prompt, options, ..
+            } if prompt.starts_with("Turn it face up by paying") => {
+                let way = c.way.take()?;
+                let mana = matches!(way.as_str(), "manifest" | "cloak");
+                let is = |o: &String| o.contains("mana cost") == mana;
+                Some(fits(Answer::Index(options.iter().position(is)?)))
+            }
+            Decision::ChooseOption { options, .. }
+                if c.face.as_ref().is_some_and(|f| options.iter().any(|o| same_word(o, f))) =>
+            {
+                let f = c.face.take()?;
+                Some(fits(Answer::Index(options.iter().position(|o| same_word(o, &f))?)))
+            }
             Decision::ChooseOption { options, .. } => {
+                // (A group for each ability, empty where there's no choice of mana.)
+                let empty = c.yields.iter().take_while(|y| y.is_empty()).count();
+                c.yields.drain(..empty);
                 let one = c.yields.first()?.chars().next()?;
                 let i = mana_option(options, &one.to_string())?;
                 let y = &mut c.yields[0];
@@ -802,6 +822,14 @@ impl State {
             }
             [i] => return Ok(vec![*i]),
             _ => {}
+        }
+        // (A question for each player: "(for P2)".)
+        let seat = text.rsplit_once("(for P").and_then(|(_, n)| n.strip_suffix(')'));
+        if let Some(n) = seat {
+            let end = format!("#player{n}");
+            if let Some(i) = could.iter().find(|i| slots[**i].0.ends_with(&end)) {
+                return Ok(vec![*i]);
+            }
         }
         // Several could be meant: the one with a number, else the one whose name says what the
         // text does.
@@ -986,6 +1014,11 @@ impl State {
                     }
                     None => vec![],
                 };
+                let here = format!("{KEPT}{source:?} ");
+                let other = |n: &String| n.starts_with(KEPT) && !n.starts_with(&here);
+                if slots.iter().all(|(n, _)| other(n)) {
+                    return Fit::No;
+                }
                 let mut rest = slots.clone();
                 let mut next = None;
                 for (_, v) in &mut rest {
@@ -1009,6 +1042,12 @@ impl State {
                     }
                 }
                 rest.retain(|(_, v)| !v.is_empty());
+                for (n, v) in &mut rest {
+                    let is = |r: &Ref| self.names.find(g, r).is_some_and(|e| now.contains(&e));
+                    if v.iter().all(is) && !n.starts_with(KEPT) {
+                        *n = format!("{here}{n}");
+                    }
+                }
                 // (What stays may be asked about after this one.)
                 let kept = rest.iter().flat_map(|(_, v)| v).count();
                 let rest = (kept > 0 && now.len() > 1).then_some(Move::Targets(rest));
@@ -1055,7 +1094,7 @@ impl State {
                 Fit::No
             }
             (Decision::ChooseTargets { .. }, Move::Targets(slots)) => {
-                if slots.is_empty() {
+                if slots.iter().all(|(n, _)| n.starts_with(KEPT)) {
                     return Fit::No;
                 }
                 match self.slot(g, slots, d) {
@@ -1437,6 +1476,8 @@ impl State {
                 Some(What::Refuse(Move::Say(u, Said::Pick(w)))) if *u == t => {
                     let w = self.picked(g, w).unwrap_or_default();
                     if w.iter().all(|e| candidates.contains(e)) {
+                        // (Only our question knows whether these go together.)
+                        self.unread_left = Some("a refusal within a choice of several".into());
                         break;
                     }
                     more.1.push(later);
