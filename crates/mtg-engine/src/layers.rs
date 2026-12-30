@@ -614,11 +614,15 @@ impl Game {
                         // applied this way: the characteristic-defining abilities of what
                         // it copies that define a characteristic they set aren't copied
                         // (CR 707.9d; a 1/1 Soul Separator copy of Sage of Ancient Lore).
-                        if crate::copy_rules::is_double_faced_token(self, *t) {
+                        let double_faced_token = crate::copy_rules::is_double_faced_token(self, *t);
+                        if double_faced_token {
                             crate::copy::drop_overridden_cdas(&mut c, mods);
                         }
                         for m in mods {
                             apply_mod(&mut c, m, self, &ctx, *t);
+                        }
+                        if double_faced_token {
+                            drop_pt_of_noncreature_copy(&mut c, &before);
                         }
                         drop_ungainable_subtypes(&mut c, &before);
                         self.objects[t.0 as usize].chars = c;
@@ -901,14 +905,7 @@ impl Game {
             }
             apply_mod(&mut v, m, self, ctx, t);
         }
-        // A copy exception can't give power and toughness to a copy that isn't a
-        // creature in its copiable values when what it copies has none (a Vehicle
-        // copying a land that became a creature, "except it's 4/3", is 0/0 once
-        // crewed; CR 208.3, Mindlink Mech rulings).
-        if !v.is(CardType::Creature) && values.power.is_none() && values.toughness.is_none() {
-            v.power = None;
-            v.toughness = None;
-        }
+        drop_pt_of_noncreature_copy(&mut v, &values);
         drop_ungainable_subtypes(&mut v, &values);
         v
     }
@@ -3035,6 +3032,18 @@ pub(crate) fn copied_link(link: u16, effect: u32) -> u16 {
     // 0x4000 to 0x7ffd: below haunt's and the pregame links (`kw::haunt::HAUNT_LINK`,
     // `ability::PREGAME_LINK`).
     0x4000 | ((link as u32 * 131 + effect * 37) % 0x3ffe) as u16
+}
+
+/// A copy exception can't give power and toughness to a copy that isn't a creature in its
+/// copiable values when what it copies (`orig`) has none: a Vehicle copying a land that became
+/// a creature, "except it's 4/3", is 0/0 once crewed (CR 208.3; Mindlink Mech's ruling, "a copy
+/// effect can't set the power and toughness of a permanent if being a creature isn't part of
+/// that permanent's copiable characteristics").
+fn drop_pt_of_noncreature_copy(c: &mut Characteristics, orig: &Characteristics) {
+    if !c.is(CardType::Creature) && orig.power.is_none() && orig.toughness.is_none() {
+        c.power = None;
+        c.toughness = None;
+    }
 }
 
 /// CR 205.3d: an object can't gain a subtype that doesn't correspond to one of its types.

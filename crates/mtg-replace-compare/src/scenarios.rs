@@ -632,6 +632,49 @@ pub fn all() -> Vec<Scenario> {
                 cast(t, P0, "Thought Scour", "Island", 1, &[pl(P1)]);
             },
         },
+        // A copy of a spell is neither a card nor a token (CR 108.2, 707.10): it goes to the
+        // graveyard under "a card or token", as under "a card" (Wheel of Sun and Moon's
+        // ruling; weekly run of Dec 26, a prepare spell's copy with Rest in Peace).
+        Scenario {
+            name: "rest_in_peace_copy_of_a_prepare_spell",
+            mirrors: "rulings: a copy of a spell isn't exiled instead of going to a graveyard",
+            run: |t| {
+                t.battlefield(P1, "Rest in Peace");
+                let bird = t.enter(P0, "Fatehold Chronologist // Peer Review");
+                let copy = t.obj_now(bird).prepared.expect("prepared");
+                t.lands(P0, "Plains", 5);
+                t.lands(P0, "Island", 5);
+                t.g.turn.priority = Some(P0);
+                t.cast(P0, copy).go();
+                t.resolve();
+            },
+        },
+        Scenario {
+            name: "festival_of_embers_twincast_copy",
+            mirrors: "rulings: a copy of a spell isn't exiled instead of going to a graveyard",
+            run: |t| {
+                t.battlefield(P0, "Festival of Embers");
+                t.lands(P0, "Mountain", 1);
+                let shock = t.hand(P0, "Shock");
+                t.g.turn.priority = Some(P0);
+                let shock = t.cast(P0, shock).target(pl(P1)).go();
+                cast(t, P0, "Twincast", "Island", 2, &[o(shock)]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "leyline_of_the_void_twincast_copy",
+            mirrors: "rulings: a copy of a spell isn't exiled instead of going to a graveyard",
+            run: |t| {
+                t.battlefield(P1, "Leyline of the Void");
+                t.lands(P0, "Mountain", 1);
+                let shock = t.hand(P0, "Shock");
+                t.g.turn.priority = Some(P0);
+                let shock = t.cast(P0, shock).target(pl(P1)).go();
+                cast(t, P0, "Twincast", "Island", 2, &[o(shock)]);
+                t.resolve_all();
+            },
+        },
         Scenario {
             name: "leyline_of_the_void_discard_both",
             mirrors: "cards_zones::leyline_of_the_void_rulings",

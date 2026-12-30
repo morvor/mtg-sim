@@ -57,6 +57,10 @@ fn the_sides_agree_where_the_rules_are_plain() {
         "clone_copies_a_clone_and_then_a_bear",
         // ... and that a creature is every creature type.
         "circle_of_solace_and_a_creature_of_every_type",
+        // (A copy of a spell is neither a card nor a token.)
+        "rest_in_peace_copy_of_a_prepare_spell",
+        "festival_of_embers_twincast_copy",
+        "leyline_of_the_void_twincast_copy",
         // `dig-chosen-then-rest-separate-moves`: "put one into your hand and the rest into
         // your graveyard" is one move on both sides.
         "underrealm_lich_draw",
