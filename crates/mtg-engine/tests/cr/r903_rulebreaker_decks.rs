@@ -8,6 +8,7 @@ use mtg_engine::commander_rules::object_color_identity;
 use mtg_engine::deck::{check_commander, check_format_legality, DeckProblem};
 use mtg_engine::game::GameConfig;
 use mtg_engine::kw::partner::check_commander_deck;
+use mtg_engine::oracle::render::compare::check_card;
 use mtg_engine::testing::*;
 use mtg_engine::types::*;
 use mtg_engine::*;
@@ -457,4 +458,23 @@ fn other_kinds_of_cards() {
         "Island",
     ];
     assert_eq!(kept_out(&snow, &cards, "Plains"), ["Island"]);
+}
+
+#[test]
+fn the_words_come_back_from_the_compiled_form() {
+    // (The round trip of the abilities: what they change is all in the compiled form.)
+    cr!("903.5e");
+    for name in [MAULAR, GRIZZLEGOM, TOLABOW, WHTZ] {
+        let r = check_card(&supported(name));
+        assert!(r.pass, "{r:?}");
+    }
+    for text in [
+        "A deck with this commander can have Angel, artifact creature, and Aura cards with mana value 3 of any color identity.",
+        "A deck with this commander can have noncreature artifact cards with mana value 2 or less of any color identity and any snow land cards.",
+        "If ~ is your commander, the color identity of enchantment cards in your deck can include two colors of your choice not in your commander's color identity.",
+        "If ~ is your commander, your deck has no maximum deck size.",
+    ] {
+        let r = check_card(&commander("Test Rulebreaker", "{W}", &text.replace('~', "Test Rulebreaker")));
+        assert!(r.pass, "{r:?}");
+    }
 }

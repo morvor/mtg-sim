@@ -1,8 +1,7 @@
 //! Commander (CR 903): color identity (CR 903.4), the deck-construction rules that
 //! depend on it (CR 903.5c, 903.5d, 903.12e) and a commander's abilities that change them
-//! (CR 903.5e), a commander's color chosen before the game
-//! (CR 903.4b), bringing cards into a Commander game from outside it (CR 903.11), and
-//! "your commander" (CR 903.3d, 903.3e).
+//! (CR 903.5e), a commander's color chosen before the game (CR 903.4b), bringing cards into a
+//! Commander game from outside it (CR 903.11), and "your commander" (CR 903.3d, 903.3e).
 
 use crate::ability::*;
 use crate::card::CardDef;

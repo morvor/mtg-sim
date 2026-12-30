@@ -11,6 +11,7 @@ use mtg_engine::card::{card, CardDef};
 use mtg_engine::events::MoveCause;
 use mtg_engine::game::GameConfig;
 use mtg_engine::object::Zone;
+use mtg_engine::oracle::render::compare::check_card;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -79,6 +80,9 @@ fn sahirs_eminence_ability_is_the_one_tested_here() {
         format!("{ability:?}"),
         format!("{:?}", triggered(&visitor()))
     );
+    // Its words come back from the compiled form.
+    let r = check_card(&visitor());
+    assert!(r.pass, "{r:?}");
 }
 
 #[test]
