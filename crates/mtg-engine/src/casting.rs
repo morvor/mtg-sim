@@ -3338,7 +3338,7 @@ impl Game {
         // Paying its cost, the spell causes what the payment does (`Game::event_cause`).
         let outer = self.perform(Some(crate::event_causes::Performing {
             obj: Some(id),
-            by: p,
+            by: Some(p),
             paying: true,
         }));
         let whole = total.mana.clone();
@@ -3380,7 +3380,7 @@ impl Game {
         let prev_otherwise = std::mem::replace(&mut self.paid_otherwise, paid_otherwise.clone());
         let outer = self.perform(Some(crate::event_causes::Performing {
             obj: Some(id),
-            by: p,
+            by: Some(p),
             paying: true,
         }));
         let paid = self.pay_total_cost(p, &total, Some(id), &spend, &ctx);
@@ -4630,7 +4630,7 @@ impl Game {
             let performing = |paying| {
                 Some(crate::event_causes::Performing {
                     obj: None,
-                    by: p,
+                    by: Some(p),
                     paying,
                 })
             };
@@ -4883,7 +4883,7 @@ impl Game {
         // Paying its cost, the ability causes what the payment does (`Game::event_cause`).
         let performing = Some(crate::event_causes::Performing {
             obj: Some(id),
-            by: p,
+            by: Some(p),
             paying: true,
         });
         let outer = self.perform(performing);
@@ -6582,9 +6582,14 @@ impl Game {
                         self, p, src, prompt, part, filter, cands, n, later, ctx,
                     )
                 };
+                let mut discarded = 0;
                 for c in pick {
                     paid.objects.push(c);
-                    self.discard_for_cost(p, c, src);
+                    discarded += usize::from(self.discard_for_cost(p, c, src).is_some());
+                }
+                if *random {
+                    let what = crate::random_acts::DISCARDED_AT_RANDOM;
+                    crate::random_acts::acted(self, p, what, src, discarded);
                 }
             }
             CostPart::DiscardHand => {

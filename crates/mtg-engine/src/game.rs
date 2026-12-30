@@ -195,6 +195,10 @@ pub struct Player {
     /// (with shared team turns, each player on the active team takes the turn, CR 805.4).
     #[serde(default)]
     pub turns_taken: u32,
+    /// The number of extra turns this player has begun this game (CR 500.7), counted as
+    /// `turns_taken` is: not those skipped (CR 614.10).
+    #[serde(default)]
+    pub extra_turns_begun: u32,
     pub speed_increased_this_turn: bool,
     /// Commander(s) owned by this player (the card objects' current ids are tracked by
     /// `is_commander` on objects).
@@ -252,6 +256,7 @@ impl Player {
             mulligans: 0,
             speed: None,
             turns_taken: 0,
+            extra_turns_begun: 0,
             speed_increased_this_turn: false,
             commander_names: vec![],
             commander_damage: BTreeMap::new(),

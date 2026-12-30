@@ -161,6 +161,7 @@ impl KeywordRules for Assist {
                 // to cast this spell").
                 if let Some(si) = g.objects[spell.0 as usize].stack.as_mut() {
                     si.cast.mana_spent.extend(paid.mana_spent.iter().cloned());
+                    si.cast.assisted_by = Some(helper);
                 }
                 g.log(|g| format!("{helper} assists with {n} mana for {}", g.describe(spell)));
             }

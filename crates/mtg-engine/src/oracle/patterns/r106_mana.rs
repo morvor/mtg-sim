@@ -516,6 +516,12 @@ fn mana_spent_trigger(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>>
         Some(_) => return None,
         None => (spell_s, false),
     };
+    // "to cast an Aura spell this turn": not in a later one, if the mana lasts.
+    let (spell_s, this_turn) = match spell_s.strip_suffix(" this turn") {
+        Some(s) if !on_abilities => (s, true),
+        Some(_) => return None,
+        None => (spell_s, false),
+    };
     let spell_s = spell_s
         .strip_prefix("a ")
         .or_else(|| spell_s.strip_prefix("an "))
@@ -534,7 +540,11 @@ fn mana_spent_trigger(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>>
         // "a Dragon creature spell": a second narrowing noun.
         crate::oracle::patterns::mana_restrictions::spell_alternatives(spell_s)?
     };
-    let spell_filter = Filter::and(vec![f, Filter::Spell]);
+    let mut spell_filter = vec![f, Filter::Spell];
+    if this_turn {
+        spell_filter.push(Filter::Custom(crate::kw::history_7::THIS_TURN.into()));
+    }
+    let spell_filter = Filter::and(spell_filter);
     let body = match end(eff_s) {
         "copy that spell and you may choose new targets for the copy" if !on_abilities => {
             Body::effect(Effect::CopySpell {
@@ -578,7 +588,8 @@ fn mana_spent_trigger(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>>
             abilities: on_abilities,
             additional: false,
         };
-        act.is_mana_ability = act.body.targets.is_empty();
+        // (A loyalty ability is never a mana ability, CR 605.1a.)
+        act.is_mana_ability = act.body.targets.is_empty() && !act.is_loyalty;
         out.push(AbilityDef::new(AbilityKind::Activated(act), block));
     }
     Some(out)

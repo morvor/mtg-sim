@@ -414,6 +414,10 @@ pub(crate) fn put_counters(g: &mut Game, v: &[Effect], ctx: &mut Ctx) {
         }
         placed += n;
     }
+    // "If you put two or more +1/+1 counters on creatures this way": all of them, as many as
+    // were put after replacement effects.
+    ctx.nums
+        .insert(crate::kw::counters_put_this_way::HOW_MANY, placed.into());
     // "Put a coin counter on this artifact. When you do, ..." (CR 603.12): whether any counter
     // was put.
     ctx.set_done(placed > 0, started);

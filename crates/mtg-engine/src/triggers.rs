@@ -835,6 +835,7 @@ impl Game {
                     // number of events for events without an amount (objects entering, ...).
                     info.amount = g.iter().map(|i| i.amount).sum();
                     info.amounts = g.iter().map(|i| i.amount).collect();
+                    info.recipients = crate::event_causes::damaged(trigger, &g);
                     info.counters = crate::event_causes::counters_together(&g);
                     // Die rolls always have an amount: their result, which a planar die roll
                     // doesn't have (CR 706.7).
@@ -3517,7 +3518,7 @@ impl Game {
         }
         let outer = self.perform(Some(crate::event_causes::Performing {
             obj: None,
-            by: t.controller,
+            by: Some(t.controller),
             paying: false,
         }));
         self.exec(&body.effect, &mut ctx);

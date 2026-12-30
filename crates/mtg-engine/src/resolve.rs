@@ -1541,10 +1541,18 @@ impl Game {
                     .as_ref()
                     .map(|sel| self.resolve_sel(sel, ctx))
                     .unwrap_or_default();
-                let mut changed = false;
+                let (mut changed, mut selected) = (false, 0);
                 for o in self.resolve_objects(what, ctx) {
-                    changed |= crate::target_rules::reselect_at_random(self, o, &except);
+                    changed |= crate::target_rules::reselect_at_random(
+                        self,
+                        o,
+                        &except,
+                        &mut selected,
+                    );
                 }
+                // Whoever performs the instruction selects them, all at once.
+                let act = crate::random_acts::TARGETS_AT_RANDOM;
+                crate::random_acts::acted(self, ctx.controller, act, ctx.source, selected);
                 ctx.prev_happened = changed;
             }
             Effect::BecomeCopy { what, of, duration } => {
@@ -1928,11 +1936,11 @@ impl Game {
                     .into_iter()
                     .flat_map(|(p, pick)| pick.into_iter().map(move |c| (p, c)))
                     .collect();
-                for n in self
-                    .discard_together(&cards, ctx.source)
-                    .into_iter()
-                    .flatten()
-                {
+                let done = self.discard_together(&cards, ctx.source);
+                if *random {
+                    crate::random_acts::discarded(self, &cards, &done, ctx.source);
+                }
+                for n in done.into_iter().flatten() {
                     discarded.push(Entity::Object(n));
                 }
                 self.end_apnap_choices(round);

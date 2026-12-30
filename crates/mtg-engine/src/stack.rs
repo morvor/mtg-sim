@@ -201,6 +201,8 @@ impl Game {
                     vec![]
                 } else {
                     let k = self.random_range(0, available.len() as u32 - 1) as usize;
+                    let modes = crate::random_acts::MODES_AT_RANDOM;
+                    crate::random_acts::acted(self, controller, modes, Some(id), 1);
                     vec![available[k]]
                 }
             } else {
@@ -414,6 +416,7 @@ impl Game {
             ctx.targets = cm.targets.clone();
             cm.divided = self.choose_divisions(specs, &cm.targets, ctx, id);
         }
+        crate::random_acts::targets_chosen(self, controller, id, &specs, &chosen);
         // Targets become targets: "becomes the target" triggers (CR 601.2c, 603.3d).
         let mut became: Vec<Entity> = Vec::new();
         for cm in &chosen {

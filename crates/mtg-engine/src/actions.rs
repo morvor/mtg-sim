@@ -1278,7 +1278,19 @@ impl Game {
                 self.perform_draw(player);
             }
             ReplEvent::GainLife { player, amount } => self.perform_gain_life(player, amount),
-            ReplEvent::LoseLife { player, amount, .. } => self.perform_lose_life(player, amount),
+            ReplEvent::LoseLife {
+                player,
+                amount,
+                from_damage,
+            } => {
+                // What a player loses to damage, the rules cause (CR 120.3a).
+                let rules = crate::event_causes::Performing::RULES;
+                let outer = from_damage.then(|| self.perform(Some(rules)));
+                self.perform_lose_life(player, amount);
+                if let Some(outer) = outer {
+                    self.perform(outer);
+                }
+            }
             ReplEvent::AddCounters {
                 target, ref kind, ..
             }
