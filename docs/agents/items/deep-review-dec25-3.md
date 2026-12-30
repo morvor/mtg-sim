@@ -17,6 +17,19 @@ Same rules and abbreviations as deep-review-dec24.md, -dec25.md and -dec25-2.md.
 - **125 `an-if-about-the-cards-of-one-permanent-is-asked-of-each`: as the engine has it** (91%): only the Spirit gets a counter. The rule's first wording, "those actions are taken upon each of them" (https://archive.ormos.uk/en/articles/feature/2016/07-08-eldritch-moon-release-notes); Ikoria's release notes on Essence Flux's kind of effect;
   Cranial Insertion 4331. Likely only (60%), say so and leave it provisional: when both cards qualify, Splash Portal's "draw a card" happens once.
 
+Done, Dec 30 (branch wip/deep-review-dec25-3). 123 and 124 weren't touched: they wait for the user.
+- **128**: the entry is now `that-much-damage-of-magma-pummeler-is-the-counters-removed`; the engine changed, the test turned round and joined by two (damage that can't be prevented; several sources at once: one prevention and one trigger, 510.2, 615.13).
+- **The pool, for "that many/much" of a reflexive trigger** (every card with "When you do" or "When ... this way"). Two engine bugs, both fixed:
+  - *Craig Boone, Novac Guard*: "has Craig Boone deal that much damage to them" was the number of attackers; it's the damage he would deal the creature, his quest counters.
+  - *Augusta, Order Returned*: the nonland cards exiled were counted as the reflexive ability resolved, so one that had left exile since wasn't counted; they are counted as it triggers.
+- The rest are as they were, with the number the engine uses: *Seasoned Cryomancer* the nonland cards discarded; *Borborygmos and Fblthp* (twice), *Loamcrafter Faun*, *Miasma Demon* the cards discarded; *Specter of Mortality* the cards exiled; *Nyssa of Traken* the artifacts sacrificed, for the targets and the draw (ruling
+  2023-10-13); *Yotia Declares War* the artifacts tapped; *Swashbuckler Extraordinaire*, *Ravenous Rotbelly* the permanents sacrificed; *Territorial Aetherkite* the {E} paid; *Leyline Tyrant* the {R} paid; *Hawkeye, Master Marksman*, *Tranquil Frillback* and the five Adversaries the times the cost was paid; *Phyrexian Vindicator*, *New Way Forward*, *Samite
+  Ministration* the damage prevented; *Surtland Flinger* twice the creature's power; *Unleash the Inferno* the excess damage; *Black Panther, Wakandan King* (an "if", not a trigger) the counters taken off the land. Two had a second number in reach and are registered: `twice-that-many-of-an-adversary-is-the-times-paid` (decided, the
+  Japanese card) and `counters-moved-are-those-taken-off` (provisional: no source).
+- **127, 126, 125**: settled with the sources above, each opened. The Splash Portal point is the entry `one-card-drawn-though-both-cards-of-the-permanent-qualify` (provisional, 60%). Cranial Insertion 3937 shows one trigger for six counters of *one* kind only, and 4331's "any further instructions are applied to each card
+  individually" speaks rather against drawing once; both entries say so.
+- Not done: `docs/verified-cards.tsv` keeps its tiers for Magma Pummeler, Craig Boone and Augusta until the next refresh.
+
 ## For the user (asked Dec 25)
 - **123 `madness-card-found-only-where-its-ability-put-it`**: recommended to change (67%): found once the madness ability has resolved, whoever moved the card; not before. Either way the entry's "The exceptions of 400.7 are each for a move by the ability or rule they name" isn't true of 400.7k. Sources: the bulletin of Apr 28, 2017
   (https://archive.ormos.uk/en/articles/feature/2017/04-28-amonkhet-update-bulletincomprehensive-rules-changes); Shadow of the Grave's ruling (2017-04-18); Nathan Long, May 4, 2017 (https://apps.magicjudges.org/forum/topic/34954/); Tabak, Sep 18, 2025, on mayhem (https://bsky.app/profile/wotcmatt.bsky.social/post/3lz3l2gzxg22h),

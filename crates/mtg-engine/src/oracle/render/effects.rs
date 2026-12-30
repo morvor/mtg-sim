@@ -6900,16 +6900,18 @@ impl Renderer<'_> {
             (else_empty, cond, then)
         {
             let removed = crate::oracle::patterns::results_5::REMOVED_THIS_WAY;
-            if let [Effect::StoreValue { var, value: Value::Prev }, Effect::Reflexive { body }] =
-                v.as_slice()
+            if let [Effect::StoreValue {
+                var,
+                value: Value::Prev,
+            }, Effect::Reflexive { body }] = v.as_slice()
             {
-              if *var == removed {
-                let b = self.in_event_scope(|r| r.body(body));
-                return format!(
-                    "when one or more counters are removed from ~ this way, {}",
-                    lower_first(&b)
-                );
-              }
+                if *var == removed {
+                    let b = self.in_event_scope(|r| r.body(body));
+                    return format!(
+                        "when one or more counters are removed from ~ this way, {}",
+                        lower_first(&b)
+                    );
+                }
             }
         }
         // "When one or more cards are milled this way, ...": a reflexive trigger for the

@@ -275,7 +275,12 @@ fn a_dredged_draw_isnt_a_card_drawn_this_way() {
         t.answer_choose(P0, &[Entity::Object(giant)]);
         t.attack(&[(fox, Entity::Player(P1))], &[]);
         let put = t.named_on_battlefield("Hill Giant").len();
-        assert_eq!(put, usize::from(replaced), "{dredge} {lich}\n{}", t.dump_log());
+        assert_eq!(
+            put,
+            usize::from(replaced),
+            "{dredge} {lich}\n{}",
+            t.dump_log()
+        );
         assert_eq!(t.hand_size(P0), hand + 1 - put, "{dredge} {lich}");
     }
 }

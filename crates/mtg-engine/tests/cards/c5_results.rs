@@ -130,7 +130,10 @@ fn magma_pummeler_deals_as_much_damage_as_counters_were_removed() {
         t.lands(P1, "Mountain", x as usize + 1);
         let blaze = t.hand(P1, "Blaze");
         t.set_step(P1, Step::PrecombatMain);
-        t.cast(P1, blaze).x(damage).target(Entity::Object(pummeler)).go();
+        t.cast(P1, blaze)
+            .x(damage)
+            .target(Entity::Object(pummeler))
+            .go();
         t.resolve();
         // All of the damage is prevented.
         if counters > x {
@@ -140,7 +143,11 @@ fn magma_pummeler_deals_as_much_damage_as_counters_were_removed() {
             assert!(!t.on_battlefield(pummeler));
         }
         t.resolve_all();
-        assert_eq!(t.life(P1), 20 - dealt, "{counters} counters, {damage} damage");
+        assert_eq!(
+            t.life(P1),
+            20 - dealt,
+            "{counters} counters, {damage} damage"
+        );
     }
 }
 
