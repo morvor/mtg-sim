@@ -3423,3 +3423,19 @@ All S, and older than the item.
   targets that are alike count as mandatory, but not the choice of which of two identical permanents to keep, so the game goes on to the action limit
   (`mtg-sim --every-card --from 3234 --count 1 --game 0 --max-turns 30`: over 60 s, so the sweep reports it as slow). Older than the item: the sweep's
   decks change with the card pool, and this one now has the Queen on both sides with nothing else to assimilate.
+
+## Register entries that rest on tumblr.com or tappedout.net (engine-fixes-dec25-1)
+
+These sites shut out Anthropic's crawler, so nothing new is read there. Every other citation of them was dropped from the register; these two stay until another source is found
+(both readings were decided by the user and stand on their own reasons too).
+
+- **`cyclopean-tomb-land-choice`** (tumblr.com, two posts of Sept 11, 2014): the only answer found on a land whose mire counters are already gone, that removing none doesn't follow the
+  instruction. Without it: 608.2d and the "you must remove a mire counter" of the ruling of 2008-08-01, which is outdated for the number of counters. Searched Dec 30: the judge forum,
+  Cranial Insertion, the judge blogs, magic.wizards.com, the Usenet rules group and the open web; Board Games Stack Exchange's API refused the search (too many requests from the address).
+- **`other-than-damaged-and-equipped-creature`** (tappedout.net, a player's answer of July 14, 2015): the only answer found on Kusari-Gama's first half, that the damaged blocker isn't dealt the
+  damage again. Without it: the rulings of Sigil of Valor and Public Execution, on "other" in the same position. Nothing was ever found on the second half. Searched Dec 23 and Dec 30:
+  the same places, and Board Games Stack Exchange's API (one question on the card, on another point).
+
+Two entries lost their strongest outside source and stand on a weaker one: `encoding-ends-as-the-creature-phases-out` (now Eli Shiffrin's answer in Cranial Insertion, 2013, and 702.26b and
+702.26f) and `more-loyalty-activations-add-up` (The Chain Veil's and Oath of Teferi's own rulings; none has the two together). `crates/mtg-replace-ref/README.md` (its reading on damage that can't be
+prevented) still quotes a tumblr.com post beside the rules and rulings that carry the reading; a clean-room agent can drop it.
