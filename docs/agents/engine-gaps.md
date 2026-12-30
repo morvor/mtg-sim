@@ -3436,6 +3436,22 @@ These sites shut out Anthropic's crawler, so nothing new is read there. Every ot
   damage again. Without it: the rulings of Sigil of Valor and Public Execution, on "other" in the same position. Nothing was ever found on the second half. Searched Dec 23 and Dec 30:
   the same places, and Board Games Stack Exchange's API (one question on the card, on another point).
 
-Two entries lost their strongest outside source and stand on a weaker one: `encoding-ends-as-the-creature-phases-out` (now Eli Shiffrin's answer in Cranial Insertion, 2013, and 702.26b and
-702.26f) and `more-loyalty-activations-add-up` (The Chain Veil's and Oath of Teferi's own rulings; none has the two together). `crates/mtg-replace-ref/README.md` (its reading on damage that can't be
-prevented) still quotes a tumblr.com post beside the rules and rulings that carry the reading; a clean-room agent can drop it.
+These lost the only outside answer to their very question, or the strongest one, and stand on what's named here (the review, Dec 30, looked again for others):
+
+- **`encoding-ends-as-the-creature-phases-out`** (decided by the sources): Eli Shiffrin's answer in Cranial Insertion, 2013, with 702.26b and 702.26f. The dropped answer said that the rules manager had
+  confirmed it.
+- **`conditional-attack-requirements-in-force`** (decided by the sources), for War's Toll with a limit of two attackers: Isaac King's way to count the requirements; no other answer has the pair.
+- **`more-loyalty-activations-add-up`** (decided by a worker): the rulings of The Chain Veil and Oath of Teferi, and two answers by Nathan Long that tell the two kinds of effect apart. None has the
+  two cards together.
+- **`damage-life-loss-per-source`** (decided by the user): 120.4d's second example and Ob Nixilis's ruling. The rules manager's own words, that combat damage is a single event (2015), were found only
+  on the dropped page.
+- **`land-play-replaced-into-another-zone`** (decided by the user): Wizards' note on Horn of Greed (2026) and David DeLaney (1999) make the special action the test. A land that ends up in another
+  zone is only in RulesGuru question 147, and perhaps in a forum answer on Lotus Vale seen through a search.
+- **`could-block-judged-as-the-exchange-happens`** (decided by the user), for menace: Sorrow's Path's ruling, which counts evasion abilities, as menace is (702.111a).
+- **`random-reselection-same-target`** (decided by the user): 603.2e, which a rules NetRep applied to becoming a target (2018). Wizards' Scourge FAQ (2003) leaves the question open.
+- **`per-player-required-targets`** (decided by the user), for spells: 601.2c and Mass Mutiny's errata and ruling. An aside in Cranial Insertion (2025) speaks the other way.
+- **`phyrexian-symbol-colored-reduction`** and **`phyrexian-symbol-announced-as-life-isnt-reduced`** (decided by the user): 107.4f, 118.7c and 601.2b, Ragemonger's ruling on hybrid symbols, and an
+  article by a retired judge (2025).
+
+`crates/mtg-replace-ref/README.md` (its reading on damage that can't be prevented) still quotes a tumblr.com post beside the rules and rulings that carry the reading. That citation is left for the
+next clean-room agent there: only one may edit the crate, and another session (replace-ref-614-16) was changing it on Dec 30.
