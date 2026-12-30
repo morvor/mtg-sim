@@ -966,6 +966,9 @@ impl<'a> Engine<'a> {
             (Pattern::CreateTokens { controller }, Event::CreateTokens { controller: c, .. }) => {
                 rel_matches(*controller, *c, cx.you)
             }
+            (Pattern::Mill { player }, Event::Mill { player: p, count }) => {
+                *count > 0 && rel_matches(*player, *p, cx.you)
+            }
             (Pattern::Tap { object }, Event::Tap { object: o })
             | (Pattern::Untap { object }, Event::Untap { object: o }) => {
                 self.object_matches(object, *o, ev, cx)
@@ -1362,12 +1365,13 @@ impl<'a> Engine<'a> {
     ) {
         held.extend(hold_set_life(&mut now));
         // The cards an event takes from the top of a library are settled as
-        // it replaces another, before the step's next event is looked at.
+        // it replaces another, before the step's next event is looked at, unless an effect
+        // applies to it ("If an opponent would mill one or more cards").
         let mut evs = vec![];
         for q in now {
             match q.ev {
                 Event::Mill { .. } | Event::ExileTop { .. }
-                    if self.restricted_by(&q.ev).is_none() =>
+                    if self.restricted_by(&q.ev).is_none() && self.offered(&q).is_empty() =>
                 {
                     evs.extend(self.expand(&q))
                 }
@@ -2963,7 +2967,9 @@ impl<'a> Engine<'a> {
                         // This effect puts them now, whatever did before (README reading 5).
                         *by_effect = true;
                     }
-                    Event::CreateTokens { count, .. } => *count = f(*count),
+                    Event::CreateTokens { count, .. } | Event::Mill { count, .. } => {
+                        *count = f(*count)
+                    }
                     // "If you would gain life, you gain twice that much life instead."
                     Event::GainLife { amount, .. }
                     | Event::LoseLife { amount, .. }
@@ -4155,6 +4161,10 @@ impl<'a> Engine<'a> {
                 .into_iter()
                 .collect(),
             Template::ExileTop { player, count } => vec![Event::ExileTop {
+                player: pl(self, *player),
+                count: amt(self, *count),
+            }],
+            Template::Mill { player, count } => vec![Event::Mill {
                 player: pl(self, *player),
                 count: amt(self, *count),
             }],

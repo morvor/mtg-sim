@@ -151,6 +151,13 @@ pub enum Pattern {
         #[serde(default)]
         controller: PlayerRel,
     },
+    /// A player milling one or more cards (The Water Crystal, Bruvac the Grandiloquent), as many
+    /// as the instruction says, however many there are. Not an `exile_top`, nor cards put into a
+    /// graveyard otherwise.
+    Mill {
+        #[serde(default)]
+        player: PlayerRel,
+    },
     Tap {
         #[serde(default)]
         object: ObjFilter,
@@ -348,6 +355,10 @@ pub enum Template {
         to: Zone,
     },
     ExileTop {
+        player: PlayerExpr,
+        count: AmountExpr,
+    },
+    Mill {
         player: PlayerExpr,
         count: AmountExpr,
     },
@@ -572,15 +583,17 @@ pub enum Action {
         /// was applied to, which differs for damage that can't be prevented. Over damage dealt at the
         /// same time a resolved effect's happens once, with the total, or once for each
         /// recipient if it refers to it (`event_recipient` etc.); a static ability's once for
-        /// each recipient. Damage that can't be prevented counts as damage it applies to, but
-        /// not in the amount (README reading 26).
+        /// each recipient (one worded about a source: `prevent_each`). Damage that can't be
+        /// prevented counts as damage it applies to, but not in the amount (README reading 26).
         #[serde(default)]
         then: Vec<Template>,
     },
-    /// `prevent`, but the additional effect happens for each damage event it prevents
-    /// rather than once for the damage dealt at the same time: "If a
-    /// source would deal damage to you, prevent that damage and put an incarnation counter
-    /// on ~" (Nine Lives's ruling: "If more than one source deals damage to you at once,
+    /// `prevent` for a static ability worded about what deals the damage, "If a source (a
+    /// spell, a creature ...) would deal damage to ..., prevent that damage and ..." (The
+    /// Mindskinner, Hostility, Nine Lives): the additional effect happens once for each source
+    /// and each recipient, an event of its own each time, one after another (README reading
+    /// 26), whether or not the damage can be prevented. "If a source would deal damage to you,
+    /// prevent that damage and put an incarnation counter on ~" (Nine Lives's ruling: "If more than one source deals damage to you at once,
     /// prevent the damage from each of them and put that many incarnation counters on Nine
     /// Lives"; Ironscale Hydra's: "only one +1/+1 counter ... per creature whose combat
     /// damage is prevented").
@@ -617,7 +630,7 @@ pub enum Action {
     LifeFloor {
         floor: i64,
     },
-    /// Counters, tokens, or life gained or lost: `count * multiply / divide + add`, the
+    /// Counters, tokens, cards milled, or life gained or lost: `count * multiply / divide + add`, the
     /// division rounded down ("half that many ..., rounded down", Vorinclex), never below
     /// 0. A `divide` of 0 is 1. Of counters several players put at the same time, a pattern
     /// with `by` changes the parts of the players it names, each rounded on its own, any other
@@ -992,6 +1005,7 @@ impl Template {
             | Template::Discard { player: who, .. }
             | Template::MoveChosen { player: who, .. }
             | Template::ExileTop { player: who, .. }
+            | Template::Mill { player: who, .. }
             | Template::LookAtTopPutOneInHand { player: who, .. }
             | Template::WinGame { player: who }
             | Template::LoseGame { player: who }

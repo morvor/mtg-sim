@@ -19,6 +19,7 @@ mod counter_parts;
 mod cr614;
 mod cr615;
 mod cr616;
+mod each_source;
 mod enter_choices;
 mod in_order;
 mod ixidron;

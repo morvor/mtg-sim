@@ -362,11 +362,11 @@ library's cards that are entering aren't milled or exiled (614.13b).
      **provisional** reading of the project: no rule or ruling in `data/` has an example.
      The other reading: the cost still puts its two counters, and only Pir's one is an
      effect's, so 4 in all.
-   - *It is enough that the effect applies.* One that leaves the number as it was ("one counter is
-     put on it instead", of one) has replaced the event with another of the same size, and
+   - *It is enough that the effect applies.* One that leaves the number as it was ("one counter
+     is put on it instead", of one) has replaced the event with another of the same size, and
      puts that. This is the reference's own reading; no card does it to counters on a permanent.
-     The other reading: the counters are an effect's only if it changed how many there are.
-     If it leaves no counters, there is no event.
+     The other reading: the counters are an effect's only if it changed how many there are. If it
+     leaves no counters, there is no event.
    - *Tokens and counters that replace something else, or are the additional effect of a
      prevention effect*, are an effect's, whatever they replace (614.16): a turn-based
      draw replaced by a token (Words of Wilding), combat damage by counters (Phytohydra), Vigor's
@@ -763,21 +763,21 @@ library's cards that are entering aren't milled or exiled (614.13b).
     - **"If your life total would be reduced to 0 or less, instead ... your life total becomes 3"**
       (Enduring Angel; pattern `life_reduced`):
       - *It looks at what the whole step does to the life total*, and applies if the total goes
-        down and ends at 0 or less. All that the player gains and loses counts, from damage or not,
-        paying life included (reading 33), as the other effects on it leave it: Boon Reflection's
-        double, no gain if players can't gain life, Tainted Remedy's loss instead of a gain. 120.4d's Worship
-        example measures the damage event so (reading 23), and so does Cranial Insertion of February 5,
-        2007 (https://www.cranial-insertion.com/article/108) for Fortune Thief (as the
-        work item gives it; the article isn't in `data/`).
+        down and ends at 0 or less. All that the player gains and loses counts, from damage or
+        not, paying life included (reading 33), as the other effects on it leave it: Boon
+        Reflection's double, no gain if players can't gain life, Tainted Remedy's loss instead of
+        a gain. 120.4d's Worship example measures the damage event so (reading 23), and so does
+        Cranial Insertion of February 5, 2007 (https://www.cranial-insertion.com/article/108) for
+        Fortune Thief (as the work item gives it; the article isn't in `data/`).
       - *It applies once, and replaces everything the player would lose in the step*, not each loss
         by itself. The life they gain in it is still gained, and other things see it. At 5 life,
         7 damage taken and 2 life gained from lifelink are [gain 2, lose 4], and the total is
         **3**, not 5 (owner's decision). A loss of another player's is another event.
-      - *Of several effects that could replace a loss* the player chooses one (616.1), and the loop goes on with
-        what it leaves (616.1f): with Worship too, the choice is offered once, and Worship leaves
-        a total of 1, which isn't 0 or less; with a second Enduring Angel the total is 3. As
-        long as another effect applies to any of the losses, the player can choose it before
-        the Angel's.
+      - *Of several effects that could replace a loss* the player chooses one (616.1), and the
+        loop goes on with what it leaves (616.1f): with Worship too, the choice is offered once,
+        and Worship leaves a total of 1, which isn't 0 or less; with a second Enduring Angel the
+        total is 3. As long as another effect applies to any of the losses, the player can choose
+        it before the Angel's.
       - *The gain or loss to get to 3 is open to other effects, but not to the same one again
         (614.5), nor to one that has applied to any of the losses replaced*. At 2 life with
         Tainted Remedy the 1 life is lost instead, and the total is 1; if the Remedy had made a
@@ -826,14 +826,35 @@ library's cards that are entering aren't milled or exiled (614.13b).
       deal of 3, not of 2 and 1, is this reference's reading of them, with 615.13. The other
       side: 616.1 has each player or permanent's controller apply the effect to their own
       damage, and no ruling adds up two recipients' amounts.
-    - *A static ability* ("If damage would be dealt to this creature", Undergrowth
-      Champion, Oathsworn Knight, the Phantoms): once for each recipient, for the damage from
-      all sources ("its prevention effect will apply once to all that damage"). No rule or
-      ruling counts the additional effects of one over several recipients; Vigor's counters
-      ("on that creature") have to be per recipient, and 615.10 has a static ability "apply
-      separately to damage from other applicable events". For Hostility (one spell damaging
-      two opponents) 615.13 could as well make it once; the tokens are as many either way.
-      "If a source would deal damage" (Nine Lives, `prevent_each`): once for each source.
+    - *A static ability about what is dealt damage* (`prevent`; "If damage would be dealt to this
+      creature", Undergrowth Champion, Oathsworn Knight, the Phantoms): once for each recipient,
+      for the damage from all sources ("its prevention effect will apply once to all that
+      damage"). No rule or ruling counts the additional effects of one over several recipients;
+      Vigor's counters ("on that creature") have to be per recipient, and 615.10 has a static
+      ability "apply separately to damage from other applicable events".
+    - *A static ability about what deals damage* (`prevent_each`; "If a source / a spell / a
+      creature ... would deal damage to ..., prevent that damage and ...": The Mindskinner,
+      Hostility, Nine Lives, Ironscale Hydra, Swans of Bryn Argoll): **once for each source and
+      each recipient, each time an event of its own**, one after another in the order the damage
+      events were worked out. The Mindskinner's controller has a source deal 2 damage to one
+      opponent as another deals 3 to a second, or one source deal 2 and 3 to them: each opponent
+      mills two cards, and then three. One spell damaging two opponents makes Hostility's tokens
+      twice.
+      - *For each source and each recipient* is settled by rulings on the same words: "1 damage
+        from each of those sources to each of those planeswalkers is prevented" (Djeru, With Eyes
+        Open, 2017-07-14), Plated Pegasus "will prevent 1 damage that the spell would deal to
+        each of them" (2006-09-25), "you may prevent X damage that source would deal to each of
+        those players. The choice for each player is made separately" (Battletide Alchemist,
+        2008-04-01), with Nine Lives' ("prevent the damage from each of them") and Ironscale
+        Hydra's. It is what reading 32's table has.
+      - *That each is an event of its own*, not one event together, no rule or ruling says: the
+        project owner decided it (Dec 25, 2026). It shows with effects that add to each: The
+        Water Crystal ("that many cards plus four instead") makes the millings 6 and 7, not one
+        of 9, and Peregrin Took adds a Food each time.
+      - Life the effect has a player gain is a gain for each, in the damage's event (reading 23).
+      - The Mindskinner's ruling (2024-09-20), of two of them, "will be replaced only once with that
+        opponent milling that many cards", isn't the card's text, "each opponent mills"; the
+        reference takes "only once" from it, and who mills from the text.
     - *Damage that can't be prevented* (615.12) changes none of this: the effect is applied to
       it, prevents none of it, and its additional effect happens as often as it would for
       damage that can be prevented. So "If damage would be dealt to this creature" applies
@@ -863,8 +884,8 @@ library's cards that are entering aren't milled or exiled (614.13b).
       2009-10-01, and Leyline of Punishment, 2010-08-15), so that the Tiger would lose a counter
       for each source of such damage, and one more for all the damage prevented at the same
       time. Those rulings are general and older than Undergrowth Champion's. They still fit the
-      wording "If a source would deal damage" (Nine Lives, Ironscale Hydra): once for each
-      source, whether or not its damage can be prevented.
+      wording "If a source would deal damage" (Nine Lives, Ironscale Hydra, The Mindskinner): once
+      for each source and recipient, whether or not its damage can be prevented.
     - Whatever the kind, an additional effect about the recipient ("that creature":
       `event_recipient`, `event_player`, `event_object`) happens for each recipient, and one
       about the source of damage to a player (`event_object` is then the source;
@@ -873,7 +894,10 @@ library's cards that are entering aren't milled or exiled (614.13b).
     is reading 32; this one is about how often the additional effect happens.
     (Until replace-ref-update it was once for each recipient, for every kind but
     `prevent_each`. Until user-decisions-dec23-d a static ability's was once for each source
-    of damage that can't be prevented.)
+    of damage that can't be prevented. Until replace-ref-614-16 this reading had `prevent_each`
+    for "If a source would deal damage" once for each source, said nothing of its
+    recipients, and counted Hostility among the static abilities with an effect once for each
+    recipient, over all sources; `prevent_each` itself did as it does now.)
 
 27. **A prevention effect's additional effect is a new event, and may be part of a loop.**
     614.5 gives an effect "only one opportunity to affect an event or any modified events that
@@ -1216,8 +1240,8 @@ life instead", CR 614.1a, Boon Reflection's and Rhox Faithmender's rulings;
 `Template::SetLife` ("your life total becomes N", CR 119.5) and `Template::MoveAll`
 (everything a player owns in some zones, permanents whoever controls them: Lich's
 Mirror's rulings; `cards_zones::lich_s_mirror_moves_what_its_controller_owns_draws_seven_and_sets_life`);
-`Action::PreventEach` (a prevention whose additional effect happens for each damage event
-it prevents: "If a source would deal damage to you, prevent that damage. Put an
+`Action::PreventEach` (a prevention whose additional effect happens for each source and
+recipient of the damage it applies to, reading 26: "If a source would deal damage to you, prevent that damage. Put an
 incarnation counter on ~", Nine Lives's and Ironscale Hydra's rulings;
 `cr615::r615_5_a_source_wording_prevention_puts_a_counter_for_each_source`). Fixed by
 nversion-replacement-3: `prevent`'s additional effect (CR 615.5) happens once for all the
@@ -1391,6 +1415,32 @@ Added by replace-ref-614-16:
   0, "amount": 10}, {"kind": "lose_life", "player": 0, "amount": 4}]` leaves P0 at 10,
   whatever the order. In a group it is, as before, the `gain_life` or `lose_life` it takes.
 
+- **"If a source you control would deal damage to an opponent, prevent that damage and ..."**
+  (The Mindskinner, Hostility; CR 615.5, 615.10; readings 26 and 32; `each_source`): the action
+  `prevent_each` is the one for these words, as for Nine Lives. Its additional effect happens for
+  each source and each recipient, each in a group of its own after the damage's. `prevent`, for a
+  static ability, is for "If damage would be dealt to ..." (once for each recipient, over all
+  sources), and for resolved spells and abilities. ("each_source" in a `prevent`'s `once_for`
+  still does as `prevent_each`.) The Mindskinner, with the new template `{"kind": "mill",
+  "player": ..., "count": ...}`:
+
+  ```json
+  {"id": 1, "source": 20, "controller": 0, "origin": {"kind": "static"},
+   "pattern": {"kind": "damage", "source": {"controller": "you"}, "recipient": {"player": "opponent"}},
+   "action": {"kind": "prevent_each", "amount": "all", "then": [
+     {"kind": "for_each", "players": "each_opponent",
+      "template": {"kind": "mill", "player": "each", "count": "event_damage"}}]}}
+  ```
+
+  Hostility's count is `"event_amount"` ("for each 1 damage prevented this way", reading 28).
+- **Effects on milling** (The Water Crystal, Bruvac the Grandiloquent; CR 614.1a, 701.17a;
+  `each_source`): the pattern `{"kind": "mill", "player": "opponent"}` (default: any player)
+  matches a `mill` of one or more cards, counted as instructed, however many there are, and
+  `modify_count` changes its `count`: The Water Crystal's is `{"kind": "modify_count",
+  "multiply": 1, "add": 4}`. The player who mills chooses among several. Neither `exile_top` nor
+  another way into a graveyard is a `mill`. A `mill` that replaces another event is offered to
+  these effects too.
+
 ### Counters several players put
 
 Added by user-decisions-dec23-d (reading 6; tests in `counter_parts`).
@@ -1504,6 +1554,8 @@ event. A "can't" effect stops only those players' parts (each `ignored` on its o
 - 101.4d (restarting APNAP order); team play; "as though" effects.
 - Face-down permanents beyond reading 30: entering face down (708.3), being turned face up,
   and which cards can't be turned face down.
+- Peregrin Took's Food (reading 26) is a different token from those created: `modify_count` can only
+  make one more of the same.
 - Amounts that are a multiple or a part of the damage ("mill twice that many cards", Angel of
   Suffering; "half that many", Sokrates, Athenian Teacher), and what counts the counters
   really removed (Bloatfly Swarm's rad counters, Magma Pummeler's triggered ability).
