@@ -29,6 +29,7 @@ mod mimeoplasm;
 mod once_or_each;
 mod paying_life;
 mod prevention_loops;
+mod put_by_an_effect;
 mod simultaneous;
 mod that_many;
 mod worked_out_first;

@@ -68,8 +68,9 @@ in the source:
   face up, cast, the characteristics it would have
   there, choices; for another destination the counters it is put there with,
   `with_counters`), `damage` (source, recipient, amount, combat, preventable),
-  `gain_life`, `lose_life` (`from_damage`), `pay_life`, `put_counters` (`by_effect`, the
-  player putting them `by`, or `parts` when several players do, reading 6),
+  `gain_life`, `lose_life` (`from_damage`), `pay_life`, `put_counters` (`by_effect`, default
+  true: false for counters put as a cost, by a turn-based action or as a result of damage,
+  reading 5; the player putting them `by`, or `parts` when several players do, reading 6),
   `remove_counters`,
   `mark_damage`, `draw`, `create_tokens`, `tap`, `untap`, `turn_face_down`,
   `remove_all_damage`,
@@ -329,14 +330,52 @@ library's cards that are entering aren't milled or exiled (614.13b).
    possible: Lotus Vale with one untapped land sacrificed it. Each part of a cost was judged
    by itself, and an object that can't be sacrificed could be chosen, the cost then counting
    as paid.)
-5. **Counters from damage and "if an effect would put counters"** (614.16). -1/-1 and
-   poison counters that are the result of damage aren't put "by an effect", whether the
-   damage is combat damage or dealt by a resolving spell or ability (Doubling Season
-   doubles neither): Selesnya Loft Gardens' ruling (2012-06-01), on the same wording,
-   "Any -1/-1 counters that are placed on a creature because of wither or infect are
-   also not doubled." Wordings without "an effect" (Hardened Scales, Vizier of Remedies)
-   see both. (Until nversion-replacement-2 the reference doubled those of noncombat
-   damage; the ruling was found by the comparison.)
+5. **"If an effect would put counters": counters that no effect puts, until one changes them**
+   (614.16; `effect_only`, and `by_effect` of a `put_counters` event).
+   - *Not put by an effect:* counters put as a cost (Doubling Season's ruling on loyalty
+     abilities: "those counters are put on as a cost, not as an effect"), by a turn-based
+     action (a Saga's lore counter at the beginning of the main phase, 703.4f, 715.3c), and
+     -1/-1 and poison counters that are the result of damage, whether the
+     damage is combat damage or dealt by a resolving spell or ability: Selesnya Loft Gardens'
+     ruling (2012-06-01), on the same wording, "Any -1/-1 counters that are placed on a
+     creature because of wither or infect are also not doubled." Doubling Season doubles none of
+     them. Wordings without "an effect" (Hardened Scales, Vizier of Remedies) see all of them.
+     Counters a permanent enters with are an effect's (614.1c: loyalty 306.5b, defense 310.4b, a
+     Saga's first lore counter 715.3a).
+   - *Once another replacement effect has changed how many there are, that effect puts them*: all
+     of them, not only those it added. 614.16's effects "also apply if another
+     replacement or prevention effect does so, even if the original event being modified wasn't
+     itself an effect", and what a replacement effect replaced "never happens. A modified event
+     occurs instead" (614.6). So Doubling Season, not applicable to the original event, becomes
+     applicable to the changed one (616.1f, 616.2). It isn't among the options before
+     that: a +2 loyalty ability with Pir, Imaginative Rascal ("that many plus one ... instead")
+     puts (2 + 1) x 2 = 6 counters, and nothing is chosen; 3 wither damage to a creature with
+     Vizier of Remedies puts (3 - 1) x 2 = 4. It rests on a rules manager's answer for the first
+     of these (Nathan Long, Magic Rules NetRep, July 2018,
+     https://apps.magicjudges.org/forum/topic/44425/; quoted from the work item, not in `data/`):
+     "Normally, Doubling Season cannot apply to a cost, since a cost is not an effect. But if
+     another replacement effect (like Pir's ability) applies, Doubling Season can now apply to
+     that event and can double the counters. ... it ends up gaining six counters". This is a
+     **provisional** reading of the project: no rule or ruling in `data/` has an example.
+     The other reading: the cost still puts its two counters, and only Pir's one is an
+     effect's, so 4 in all.
+   - *It is enough that the effect applies.* One that leaves the number as it was ("one counter is
+     put on it instead", of one) has replaced the event with another of the same size, and
+     puts that. This is the reference's own reading; no card does it to counters on a permanent.
+     The other reading: the counters are an effect's only if it changed how many there are.
+     If it leaves no counters, there is no event.
+   - *Tokens and counters that replace something else, or are the additional effect of a
+     prevention effect*, are an effect's, whatever they replace (614.16): a turn-based
+     draw replaced by a token (Words of Wilding), combat damage by counters (Phytohydra), Vigor's
+     counters. No cost or turn-based action creates tokens (nor has any card in `data/` such a
+     cost), so a `create_tokens` pattern stands for "if an effect would create" as well as for
+     "if one or more tokens would be created", and looks at no `by_effect`.
+   - Counters on a player aren't "on a permanent", whoever or whatever puts them.
+   - For counters of several players see reading 6.
+
+   (Until nversion-replacement-2 the reference doubled the counters of noncombat
+   damage; the ruling was found by the comparison. Until replace-ref-614-16 counters that
+   weren't put by an effect at first never were, whatever changed their number.)
 6. **Damage results are aggregated, and counters several players put are one event with a
    part for each player.** The life loss of one player from damage dealt at the same time is
    one event; so are the counters of one kind it has put on one creature or player, the
@@ -362,6 +401,29 @@ library's cards that are entering aren't milled or exiled (614.13b).
      The owner decided this for the counters an entering creature gets. For all other
      counters it is a **provisional** reading: no rule or ruling says in whose part it is
      made, and it matters only if an effect that asks who puts them applies afterwards.
+   - *Whose counters an effect puts afterwards* (614.16, reading 5): those of every part
+     the effect applied to.
+     - An effect that asks who puts them changes only the parts of the players it names. Those are
+       an effect's from then on; the other players' are still what they were, the result of
+       damage say. With P1's Innkeeper's Talent ("If you would put one or more counters
+       ..."), P1's 2 and P2's 3 wither damage to P0's creature are 4 counters of an effect and 3 of
+       damage, and P0's Doubling Season makes them 8 and 3.
+     - An effect that doesn't ask replaces the whole event, so it puts all of the counters,
+       every player's: also those of a part that it left as it was because the fixed change
+       was made in another's. With Vizier of Remedies, P1's 2 and P2's 3 become 1 and 3 (or 2 and
+       2), all put by Vizier's effect, and Doubling Season doubles both parts. This is the
+       reference's own reading. For it: the effect speaks of all the counters together
+       ("that many -1/-1 counters minus one are put on it instead"), applies once to the one
+       event, and that event never happens (614.6), so nothing of it is still the result of
+       damage; Vizier's ruling has it see the counters without regard to which creature they come
+       from; and it is how reading 5 treats one player's counters, those not added included. In
+       which part the change is made is only a way to keep count of who puts how many. The other
+       reading: only the part the change is made in is an effect's (2 and 3, or 2 and 4).
+     - Doubling Season itself, and any `effect_only` pattern, then applies to the parts an effect
+       puts and leaves the rest, still once per event (614.5): a part that becomes an effect's
+       after Doubling Season has been applied to another isn't doubled any more. With P1's
+       Vorinclex (P1's part doubled, P2's halved to 1), P0's creature gets 6, 9 or 10 counters,
+       depending on the order.
 
    A part reduced to nothing is gone: that player puts no counters, no change can be made in
    their part any more, and an event left with one part is that player's ordinary event.
@@ -1242,6 +1304,17 @@ Added by engine-fixes-dec24-2 (reading 32; CR 614.5, 614.6, 616.1, 616.1f, 700.1
   616.1g; `paying_life`). No new input. In `groups` a payment whose loss an effect changed is a
   `lose_life`.
 
+Added by replace-ref-614-16:
+
+- **"If an effect would put", of counters whose number another effect has changed** (CR 614.16,
+  616.1f, 616.2; readings 5 and 6; `put_by_an_effect`), with the rulings of Doubling Season and
+  Selesnya Loft Gardens on what isn't an effect: no new pattern or action. A pattern with
+  `"effect_only": true` matches a `put_counters` event if an effect puts at least one part of it, and
+  the effect then applies to those parts. `by_effect` of a part, and of the events in the output, is
+  under "Counters several players put" below. Doubling Season's second ability: `{"kind":
+  "put_counters", "on": {"object": {"controller": "you", "zone": "battlefield"}}, "effect_only":
+  true}` with `{"kind": "modify_count", "multiply": 2, "add": 0}`.
+
 ### Counters several players put
 
 Added by user-decisions-dec23-d (reading 6; tests in `counter_parts`).
@@ -1257,7 +1330,16 @@ counters:
 - With `parts`, `amount` may be left out; it's set to their sum, and `by` to null, whatever
   the input says. Entries of the same player are added up, entries of 0 dropped, and the rest
   put in the order of the players' ids. If one entry is left, the event is the same as one
-  without `parts` and with that `by` and `amount`.
+  without `parts` and with that `by`, `amount` and `by_effect`.
+- An entry may say whether an effect puts that player's counters, `"by_effect": true` or `false`
+  (added by replace-ref-614-16; readings 5 and 6). Left out, the event's own `by_effect` holds for
+  it, which in turn is true if left out. Entries of the same player are put by an effect
+  only if each of them is:
+
+  ```json
+  {"kind": "put_counters", "target": {"object": 10}, "counter": "-1/-1", "by_effect": false,
+   "parts": [{"by": 1, "amount": 4, "by_effect": true}, {"by": 2, "amount": 3}]}
+  ```
 - Without `parts`, an event is one player's, as before. **Separate `put_counters` events of a
   step are never joined**, whoever puts them: each is an event of its own, to which every
   effect can apply (an effect's several instructions, Winding Constrictor's ruling). A caller
@@ -1274,7 +1356,8 @@ Counters that effects add as it enters (`enter_with_counters` and the like) are 
 player `counters_by` names for the kind, else by the permanent's controller (122.6a). They go
 into that player's part if the kind has `counter_parts` (a list of one part is allowed, and
 says that only those counters are that player's). A kind without `counter_parts` is all put
-by one player, as before.
+by one player, as before. An effect puts all of them (reading 5): a part's `by_effect` is ignored
+here, and never in the output.
 
 **Damage.** The reference joins the poison counters, and the -1/-1 counters, that all the
 damage of a step has put on one player or creature, and gives them the parts itself. They
@@ -1287,9 +1370,18 @@ nothing. A caller who gives the toxic counters as events must leave `chars.toxic
 **Output.** In `groups`, `applications`, `ignored` and a decision's `about`, a
 `put_counters` event of two or more players has `parts` in the order of the players' ids,
 `amount` their sum and `"by": null`. An event of one player has no `parts` field, and
-`by` (as given: null if the input didn't say). An entering permanent's `enter.counter_parts`
-has every kind given with parts, also when one part is left; a kind of which nothing is left
-is in neither map. `state` has the totals.
+`by` (as given: null if the input didn't say).
+
+Every `put_counters` event has `by_effect`, true if an effect puts all of the counters: that is
+so after a `modify_count` that applied to an event the input or damage gave as `"by_effect": false`
+(reading 5). A part has a `by_effect` only if effects put some of the parts and not others: the
+event's is then false, the parts an effect puts have `"by_effect": true`, and the others have no
+such field, exactly as in the JSON above. So an event is never given as true with parts that are
+false. The `applications` record of an effect has the event before it applied, with the
+`by_effect` it had then.
+
+An entering permanent's `enter.counter_parts` has every kind given with parts, also when one part
+is left; a kind of which nothing is left is in neither map. `state` has the totals.
 
 **The choice.** Each time a fixed change can be made in two or more parts, a decision follows
 the `apply_effect` decision for that effect, if there was one:

@@ -586,10 +586,8 @@ impl<'a> Engine<'a> {
         if let Some(parts) = z.enter.counter_parts.get(kind) {
             return parts.clone();
         }
-        vec![CounterPart {
-            by: self.enter_putter(z, kind),
-            amount: z.enter.counters.get(kind).copied().unwrap_or(0),
-        }]
+        let n = z.enter.counters.get(kind).copied().unwrap_or(0);
+        vec![CounterPart::new(self.enter_putter(z, kind), n)]
     }
 
     /// An effect has a permanent enter with `n` more counters of a kind.
@@ -597,10 +595,7 @@ impl<'a> Engine<'a> {
         let c = z.enter.counters.entry(kind.into()).or_default();
         *c = c.saturating_add(n);
         if let Some(mut parts) = z.enter.counter_parts.get(kind).cloned() {
-            parts.push(CounterPart {
-                by: self.enter_putter(z, kind),
-                amount: n,
-            });
+            parts.push(CounterPart::new(self.enter_putter(z, kind), n));
             z.enter.set_parts(kind, &parts);
         }
     }
@@ -885,15 +880,19 @@ impl<'a> Engine<'a> {
                     ..
                 },
             ) => {
+                let applies = |by: PlayerId, by_effect: bool| {
+                    (!effect_only || by_effect) && by_rel.is_none_or(|r| rel_matches(r, by, cx.you))
+                };
                 counter.as_ref().is_none_or(|c| c == k)
-                    && (!effect_only || *by_effect)
-                    && by_rel.is_none_or(|r| {
-                        if parts.is_empty() {
-                            let by = by.unwrap_or_else(|| self.holder_player(*target));
-                            return rel_matches(r, by, cx.you);
-                        }
-                        parts.iter().any(|p| rel_matches(r, p.by, cx.you))
-                    })
+                    && if parts.is_empty() {
+                        let by = by.unwrap_or_else(|| self.holder_player(*target));
+                        applies(by, *by_effect)
+                    } else {
+                        // One player's part is enough (README readings 5 and 6).
+                        parts
+                            .iter()
+                            .any(|p| applies(p.by, p.by_effect.unwrap_or(*by_effect)))
+                    }
                     && self.recipient_matches(on, *target, ev, cx)
             }
             (
@@ -2147,7 +2146,7 @@ impl<'a> Engine<'a> {
     // ------------------------------------------------------ parts of counters
 
     /// Which parts of the counters several players put a pattern matches: with `by`, those of
-    /// the players it names.
+    /// the players it names; with `effect_only`, those an effect puts.
     fn matching_parts(&self, pat: &Pattern, ev: &Event, cx: Ctx) -> Vec<bool> {
         let Event::PutCounters { parts, .. } = ev else {
             return vec![];
@@ -2208,8 +2207,9 @@ impl<'a> Engine<'a> {
 
     /// `modify_count` on counters several players put, `about` (README reading 6). `each`: the
     /// effect asks who puts them, and changes each of the parts that `hits` marks. Otherwise it
-    /// changes the total once. What isn't a change of each part (a fixed number, or what the
-    /// parts lose by being rounded separately) is made in one of them, of `chooser`'s choice.
+    /// changes the total of those parts once. What isn't a change of each part (a fixed number,
+    /// or what the parts lose by being rounded separately) is made in one of them, of
+    /// `chooser`'s choice.
     fn modify_parts(
         &mut self,
         about: &Event,
@@ -2218,7 +2218,10 @@ impl<'a> Engine<'a> {
         (multiply, divide, add): (u32, u32, i64),
         chooser: PlayerId,
     ) -> Vec<CounterPart> {
-        let Event::PutCounters { parts, .. } = about else {
+        let Event::PutCounters {
+            parts, by_effect, ..
+        } = about
+        else {
             return vec![];
         };
         let scale = |n: i128| n * i128::from(multiply) / i128::from(divide.max(1));
@@ -2264,11 +2267,18 @@ impl<'a> Engine<'a> {
             change = (*n).min(0);
             *n = (*n).max(0);
         }
+        // The effect puts all the parts it applies to, not only what it adds (CR 614.6, 614.16;
+        // README reading 5), whichever part a fixed change was made in.
+        let put = |((by, n), (part, hit)): ((PlayerId, i128), (&CounterPart, &bool))| {
+            let was = part.by_effect.unwrap_or(*by_effect);
+            CounterPart {
+                by_effect: Some(*hit || was),
+                ..CounterPart::new(by, u32::try_from(n).unwrap_or(u32::MAX))
+            }
+        };
         new.into_iter()
-            .map(|(by, n)| CounterPart {
-                by,
-                amount: u32::try_from(n).unwrap_or(u32::MAX),
-            })
+            .zip(parts.iter().zip(hits))
+            .map(put)
             .collect()
     }
 
@@ -2772,7 +2782,13 @@ impl<'a> Engine<'a> {
                     }
                 }
                 match &mut p.ev {
-                    Event::PutCounters { amount, .. } => *amount = f(*amount),
+                    Event::PutCounters {
+                        amount, by_effect, ..
+                    } => {
+                        *amount = f(*amount);
+                        // This effect puts them now, whatever did before (README reading 5).
+                        *by_effect = true;
+                    }
                     Event::CreateTokens { count, .. } => *count = f(*count),
                     // "If you would gain life, you gain twice that much life instead."
                     Event::GainLife { amount, .. }
@@ -4673,10 +4689,8 @@ impl<'a> Engine<'a> {
             let src = self.known(*source);
             let kw = |k: &str| src.is_some_and(|o| o.chars.has_keyword(k));
             // The source's controller puts the counters (CR 120.3b, 120.3d).
-            let part = |amount: u32| CounterPart {
-                by: src.map(|o| o.controller_or_owner()).unwrap_or(0),
-                amount,
-            };
+            let by = src.map(|o| o.controller_or_owner()).unwrap_or(0);
+            let part = |amount: u32| CounterPart::new(by, amount);
             match recipient {
                 Target::Player(p) => {
                     if kw("infect") {
@@ -4739,7 +4753,8 @@ impl<'a> Engine<'a> {
             // Counters that are the result of damage (CR 120.3b, 120.3d) aren't put by an
             // effect (CR 614.16), whether the damage is combat damage or not: Selesnya Loft
             // Gardens' ruling (2012-06-01), "Any -1/-1 counters that are placed on a
-            // creature because of wither or infect are also not doubled."
+            // creature because of wither or infect are also not doubled." (Until another
+            // effect changes their number, README reading 5.)
             let mut ev = Event::PutCounters {
                 target: t,
                 counter: k,

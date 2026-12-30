@@ -25,20 +25,37 @@ pub enum Target {
 pub struct CounterPart {
     pub by: PlayerId,
     pub amount: u32,
+    /// Whether an effect puts these (CR 614.16). Left out: as the event's `by_effect` says.
+    /// Of counters a permanent enters with it means nothing: an effect puts them all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_effect: Option<bool>,
+}
+
+impl CounterPart {
+    pub fn new(by: PlayerId, amount: u32) -> Self {
+        CounterPart {
+            by,
+            amount,
+            by_effect: None,
+        }
+    }
 }
 
 /// One part for each player who puts counters, in the order of the players' ids; players who
-/// put none have no part.
-pub(crate) fn tidy_parts(parts: &[CounterPart]) -> Vec<CounterPart> {
-    let mut by_player: BTreeMap<PlayerId, u32> = BTreeMap::new();
+/// put none have no part. Each says whether an effect puts it, `by_effect` standing for what a
+/// given part leaves out; a player's several parts are an effect's only if each of them is.
+fn tidy_parts(parts: &[CounterPart], by_effect: bool) -> Vec<CounterPart> {
+    let mut by_player: BTreeMap<PlayerId, (u32, bool)> = BTreeMap::new();
     for p in parts.iter().filter(|p| p.amount > 0) {
-        let n = by_player.entry(p.by).or_default();
+        let (n, effect) = by_player.entry(p.by).or_insert((0, true));
         *n = n.saturating_add(p.amount);
+        *effect &= p.by_effect.unwrap_or(by_effect);
     }
-    by_player
-        .into_iter()
-        .map(|(by, amount)| CounterPart { by, amount })
-        .collect()
+    let part = |(by, (amount, effect))| CounterPart {
+        by_effect: Some(effect),
+        ..CounterPart::new(by, amount)
+    };
+    by_player.into_iter().map(part).collect()
 }
 
 pub(crate) fn total(parts: &[CounterPart]) -> u32 {
@@ -197,7 +214,9 @@ pub enum Event {
         #[serde(default)]
         amount: u32,
         /// Put by an effect (a resolving spell or ability, or a replacement or prevention
-        /// effect), not as a cost (CR 614.16).
+        /// effect), not as a cost, by a turn-based action or as a result of damage (CR 614.16).
+        /// A replacement effect that changes the number puts them from then on (README reading
+        /// 5). With `parts`: what holds for the parts that don't say.
         #[serde(default = "yes")]
         by_effect: bool,
         /// The player putting them (Vorinclex, Monstrous Raider). Left out: the player
@@ -332,16 +351,28 @@ fn one() -> u32 {
 }
 
 impl Event {
-    /// Set the parts of a `put_counters` event, and with them its amount and `by`. One part
-    /// is an event of that player's; without any, it's nothing.
+    /// Set the parts of a `put_counters` event, and with them its amount, `by` and
+    /// `by_effect`. One part is an event of that player's; without any, it's nothing. If an
+    /// effect puts some parts and not others, `by_effect` is false and the former say so.
     pub(crate) fn set_parts(&mut self, new: &[CounterPart]) {
         let Event::PutCounters {
-            amount, by, parts, ..
+            amount,
+            by_effect,
+            by,
+            parts,
+            ..
         } = self
         else {
             return;
         };
-        let new = tidy_parts(new);
+        let mut new = tidy_parts(new, *by_effect);
+        let effects = |p: &CounterPart| p.by_effect == Some(true);
+        if !new.is_empty() {
+            *by_effect = new.iter().all(effects);
+        }
+        for p in &mut new {
+            p.by_effect = p.by_effect.filter(|e| *e && !*by_effect);
+        }
         *amount = total(&new);
         *by = match &new[..] {
             [one] => Some(one.by),
@@ -418,7 +449,10 @@ impl Event {
 impl EnterStatus {
     /// Set who puts how many counters of a kind, and with that their number.
     pub(crate) fn set_parts(&mut self, kind: &str, parts: &[CounterPart]) {
-        let parts = tidy_parts(parts);
+        let mut parts = tidy_parts(parts, true);
+        for p in &mut parts {
+            p.by_effect = None;
+        }
         if parts.is_empty() {
             self.counters.remove(kind);
             self.counter_parts.remove(kind);
@@ -544,7 +578,7 @@ impl Event {
     pub fn put_counters_by(target: Target, counter: &str, parts: &[(PlayerId, u32)]) -> Event {
         let parts: Vec<CounterPart> = parts
             .iter()
-            .map(|&(by, amount)| CounterPart { by, amount })
+            .map(|&(by, amount)| CounterPart::new(by, amount))
             .collect();
         let mut ev = Event::put_counters(target, counter, 0);
         ev.set_parts(&parts);

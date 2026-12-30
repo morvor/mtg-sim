@@ -402,7 +402,7 @@ fn entering(s: &mut S, put: &[(PlayerId, u32)]) {
     let Event::ZoneChange(mut z) = Event::enter(11, Zone::Graveyard, P0) else {
         unreachable!()
     };
-    let parts = put.iter().map(|&(by, amount)| CounterPart { by, amount });
+    let parts = put.iter().map(|&(by, amount)| CounterPart::new(by, amount));
     z.enter
         .counter_parts
         .insert("+1/+1".into(), parts.collect());
@@ -479,14 +479,14 @@ fn counters_for_the_other_exiled_card_are_a_part() {
     let mut s = mimeoplasm();
     vorinclex(&mut s, 2, 40, P1);
     if let Event::ZoneChange(z) = &mut s.input.steps[0][0] {
-        let part = CounterPart { by: P1, amount: 1 };
+        let part = CounterPart::new(P1, 1);
         z.enter.counter_parts.insert("+1/+1".into(), vec![part]);
     }
     s.script(vec![yes(), pick_object(20)]);
     let out = s.run();
     let enter = entered(&out, 10).enter;
     assert_eq!(enter.copy_of, Some(20));
-    let parts = [(P0, 2), (P1, 2)].map(|(by, amount)| CounterPart { by, amount });
+    let parts = [(P0, 2), (P1, 2)].map(|(by, amount)| CounterPart::new(by, amount));
     assert_eq!(enter.counter_parts["+1/+1"], parts);
     assert_eq!(count(&out, Target::Object(10), "+1/+1"), 4);
 }
@@ -508,10 +508,11 @@ fn json_forms_of_parts() {
   "policy": {"scripted": [{"value": {"player": 2}}]}
 }"#;
     let out: serde_json::Value = serde_json::from_str(&run_json(input).unwrap()).unwrap();
+    // `by_effect` is true: the effect that changed the number puts them all (README reading 5).
     assert_eq!(
         out["groups"][0][0],
         serde_json::json!({"kind": "put_counters", "target": {"object": 10}, "counter": "-1/-1",
-            "amount": 3, "by_effect": false, "by": null,
+            "amount": 3, "by_effect": true, "by": null,
             "parts": [{"by": 1, "amount": 2}, {"by": 2, "amount": 1}]})
     );
     assert_eq!(out["decisions"][0]["kind"], "counter_part");
