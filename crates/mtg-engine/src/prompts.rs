@@ -1067,6 +1067,11 @@ fn texts(d: &mut Decision) -> Vec<&mut String> {
         | Decision::ChooseOption {
             prompt, options: v, ..
         } => std::iter::once(prompt).chain(v).collect(),
+        Decision::ChoosePayment {
+            prompt, options, ..
+        } => std::iter::once(prompt)
+            .chain(options.iter_mut().map(|o| &mut o.text))
+            .collect(),
         Decision::Priority { .. }
         | Decision::Mulligan { .. }
         | Decision::PutOnBottom { .. }
@@ -1842,6 +1847,11 @@ fn object(g: &Game, viewer: PlayerId, id: ObjectId) -> Option<String> {
     } else {
         name.to_string()
     })
+}
+
+/// The name of the spell or the object `source` that a cost is paid for, if `viewer` may see it.
+pub(crate) fn payment_for(g: &Game, viewer: PlayerId, source: ObjectId) -> Option<String> {
+    name_of_source(g, viewer, &Ctx::new(Some(source), viewer))
 }
 
 /// The name of the object whose ability `ctx` performs, if `viewer` may see it.

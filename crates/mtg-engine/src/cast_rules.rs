@@ -8,6 +8,7 @@ use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::mana::{ManaCost, ManaSymbol};
+use crate::mana_abilities::price::{at_the_least, Price};
 use crate::object::{Characteristics, Zone};
 use crate::types::{ObjectId, PlayerId};
 
@@ -563,22 +564,23 @@ pub(crate) fn payable_with_taps(
         None => payable(g, cost),
         Some(f) => {
             let cands = tappable(g, p, src, &f, cost);
+            let payable = |g: &Game, c: &Cost| payable(g, c).then(Price::default);
             default_taps(g, p, cost, &cands, payable).is_some()
         }
     }
 }
 
 /// The default choice of the permanents among `cands` to tap rather than pay mana of `cost`
-/// (`default-cost-helpers`, as for improvise): none if the cost can be paid otherwise; else
-/// permanents (preferring ones that couldn't be tapped or sacrificed for their own mana now)
-/// until the rest is `payable` with them tapped (CR 601.2g–h), or as many of them as leave one
-/// that is. `None` if there's none.
+/// (`default-cost-helpers`, as for improvise): none if permanents tapped for mana pay the cost; else
+/// permanents (preferring ones that couldn't be tapped or sacrificed for their own mana now), as
+/// many as have the rest paid at the lowest `price` ([`at_the_least`]) with them tapped (CR
+/// 601.2g–h), or as many of them as leave one that can be paid. `None` if there's none.
 fn default_taps(
     g: &Game,
     p: PlayerId,
     cost: &Cost,
     cands: &[ObjectId],
-    payable: impl Fn(&Game, &Cost) -> bool,
+    price: impl Fn(&Game, &Cost) -> Option<Price>,
 ) -> Option<Vec<ObjectId>> {
     let without = |n: usize| {
         let mut c = cost.clone();
@@ -586,37 +588,39 @@ fn default_taps(
         c
     };
     // Not even if they could be tapped for mana too: none.
-    if !payable(g, &without(cands.len())) {
+    if price(g, &without(cands.len())).is_none() {
         return None;
     }
-    let payable = |set: &[ObjectId]| {
+    let price = |set: &[ObjectId]| {
         let mut then = g.clone();
         for o in set {
             then.objects[o.0 as usize].tapped = true;
         }
         then.paid_otherwise.extend_from_slice(set);
-        payable(&then, &without(set.len()))
+        price(&then, &without(set.len()))
     };
     let for_mana = crate::mana_abilities::used_up_for_mana(g, p);
     let mut order = cands.to_vec();
     order.sort_by_key(|c| for_mana.contains(c));
     let max = (mana_count(cost) as usize).min(order.len());
-    let first = (0..=max).map(|n| order[..n].to_vec()).find(|s| payable(s));
-    first.or_else(|| crate::kw::convoke::sets(g, &order, max).find(|s| payable(s)))
+    let ways = (0..=max).filter_map(|n| Some((order[..n].to_vec(), price(&order[..n])?)));
+    let fewest = at_the_least(g, ways);
+    let mut others = crate::kw::convoke::sets(g, &order, max);
+    fewest.or_else(|| others.find(|s| price(s).is_some()))
 }
 
 /// As `p` pays the total cost of activating `a` of `src` (CR 602.2b, 601.2h): they may tap
 /// permanents rather than pay mana of it ([`CostRule::TapRatherThanPayMana`]), at most one
 /// for each mana in the total cost (CR 602.1e); what they pay that way is taken out of
-/// `cost`. `spendable`: whether the mana left of it can be paid with mana that may be spent on
-/// it; by default they tap permanents that leave such mana, if there are any.
+/// `cost`. `spendable`: the price of the mana left of it, paid with mana that may be spent on it, if
+/// that can be; by default they tap permanents that leave such mana, if there are any.
 pub(crate) fn pay_activation_otherwise(
     g: &mut Game,
     p: PlayerId,
     src: ObjectId,
     a: &Ability,
     cost: &mut Cost,
-    spendable: impl Fn(&Game, &Cost) -> bool,
+    spendable: impl Fn(&Game, &Cost) -> Option<Price>,
 ) {
     let Some(f) = tap_rather_than_pay(a) else {
         return;
@@ -654,8 +658,10 @@ pub(crate) fn pay_activation_otherwise(
             ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
             let payable =
                 |g: &Game, c: &Cost| g.can_pay_cost_optimistic_in(p, c, Some(src), &chars, &ctx);
-            default_taps(g, p, cost, &cands, |g, c| payable(g, c) && spendable(g, c))
-                .or_else(|| default_taps(g, p, cost, &cands, payable))
+            let roughly = |g: &Game, c: &Cost| payable(g, c).then(Price::default);
+            let strictly = |g: &Game, c: &Cost| spendable(g, c).filter(|_| payable(g, c));
+            default_taps(g, p, cost, &cands, strictly)
+                .or_else(|| default_taps(g, p, cost, &cands, roughly))
                 .unwrap_or_else(|| cands[..max as usize].to_vec())
         }
     };

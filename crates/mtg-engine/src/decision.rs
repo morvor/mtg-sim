@@ -216,6 +216,27 @@ pub enum Decision {
     Surveil { cards: Vec<ObjectId> },
     /// Choose which replacement/prevention effect to apply first (CR 616.1). Answer `Index`.
     ChooseReplacement { options: Vec<String> },
+    /// Choose which mana abilities pay a mana cost (CR 601.2g), where every way costs more than
+    /// permanents tapped for mana. Answer `Index`; by default the first one, the cheapest
+    /// (register `automatic-mana-payment`).
+    ChoosePayment {
+        /// What's paid for: the spell, the source of the ability, or what asks for the cost.
+        source: Option<ObjectId>,
+        prompt: String,
+        options: Vec<PaymentOption>,
+    },
+}
+
+/// A way to pay a mana cost ([`Decision::ChoosePayment`]), by what it costs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PaymentOption {
+    /// "1 damage from Caves of Koilos", "sacrifice Blood Pet".
+    pub text: String,
+    /// The life it costs: the life paid and lost and the damage dealt.
+    pub life: u32,
+    /// The objects it sacrifices, exiles, discards, taps or untaps, or whose counters it removes
+    /// or adds: of those that are alike, one. (Not where the player then chooses among several.)
+    pub takes: Vec<ObjectId>,
 }
 
 /// A player's answer to a [`Decision`].

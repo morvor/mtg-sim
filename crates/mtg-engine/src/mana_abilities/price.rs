@@ -1,0 +1,184 @@
+//! What a payment costs the player beyond permanents tapped for mana, compared: which payment is
+//! made if they aren't asked or don't say (register `automatic-mana-payment`).
+//!
+//! In this order, the first that differs decides:
+//!
+//! 1. whether the damage and the life bring the player to 0 life or less;
+//! 2. how many abilities sacrifice, exile or discard something that doesn't exist for that;
+//! 3. the life paid and lost and the damage taken;
+//! 4. how many use up what's made for its mana (Treasure, Lotus Petal: [`of_itself`]);
+//! 5. how many take something else: counters, energy, tapping or untapping other permanents;
+//! 6. how many creatures are tapped rather than lands.
+//!
+//! So Treasures come before damage, damage before any other sacrifice, and a sacrifice before
+//! damage that would kill.
+
+use super::{ManaSource, Plan};
+use crate::ability::*;
+use crate::game::Game;
+use crate::keywords::KeywordKind;
+use crate::object::GameObject;
+use crate::types::*;
+
+/// What activating a mana ability takes besides life ([`ManaSource::cost_rank`]): a land's {T}.
+pub(crate) const TAPS_LAND: u8 = 0;
+/// A creature's {T}, which it could attack or block with.
+pub(crate) const TAPS_CREATURE: u8 = 1;
+/// Counters, energy, or tapping or untapping other permanents.
+pub(crate) const TAKES_OTHERWISE: u8 = 2;
+/// Its own permanent, made for that ([`of_itself`]).
+pub(crate) const USES_UP: u8 = 3;
+/// (Life, or damage: not a rank but a [`level`] of its own.)
+pub(crate) const COSTS_LIFE: u8 = 4;
+/// Something else sacrificed, exiled or discarded.
+pub(crate) const GIVES_UP: u8 = 5;
+
+/// What deals damage to a player who activates a mana ability, or has them lose life.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Harm {
+    pub by: ObjectId,
+    pub amount: u32,
+    /// Damage, not loss of life.
+    pub damage: bool,
+    /// Once a triggered ability resolves (City of Brass), not as the mana is made.
+    pub later: bool,
+}
+
+/// What a payment, or part of one, costs, the dearest first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Price {
+    /// It brings the player to 0 life or less.
+    pub lethal: bool,
+    given_up: usize,
+    life: u32,
+    used_up: usize,
+    otherwise: usize,
+    creatures: usize,
+}
+
+impl Price {
+    /// Of one activation that costs so much `life` and has the `rank`.
+    pub fn with(life: u32, rank: u8) -> Price {
+        let of = |r: u8| usize::from(rank == r);
+        Price {
+            lethal: false,
+            given_up: of(GIVES_UP),
+            life,
+            used_up: of(USES_UP),
+            otherwise: of(TAKES_OTHERWISE),
+            creatures: of(TAPS_CREATURE),
+        }
+    }
+
+    pub fn of_life(life: u32) -> Price {
+        Price::with(life, TAPS_LAND)
+    }
+
+    pub fn add(&mut self, other: Price) {
+        self.lethal |= other.lethal;
+        self.given_up += other.given_up;
+        self.life += other.life;
+        self.used_up += other.used_up;
+        self.otherwise += other.otherwise;
+        self.creatures += other.creatures;
+    }
+
+    /// Whether it's only permanents tapped for mana.
+    pub fn only_taps(self) -> bool {
+        self.beyond_tapping() == Price::default()
+    }
+
+    /// But for the creatures tapped for mana.
+    fn beyond_tapping(self) -> Price {
+        Price {
+            creatures: 0,
+            ..self
+        }
+    }
+
+    /// Of the payment `plan` made by `p`.
+    pub fn of(g: &Game, p: PlayerId, plan: &Plan) -> Price {
+        let mut price = Price::of_life(plan.symbol_life);
+        for (s, _) in plan.iter() {
+            price.add(Price::with(life_of(s), s.cost_rank));
+        }
+        let gained: u32 = plan.iter().map(|(s, _)| s.gains).sum();
+        let left = i64::from(g.player(p).life) + i64::from(gained);
+        price.lethal = price.life > 0 && i64::from(price.life) >= left;
+        price
+    }
+}
+
+/// The life and the damage an activation of `s` costs.
+fn life_of(s: &ManaSource) -> u32 {
+    s.life + s.damage + s.harm
+}
+
+/// Whether the payment only taps permanents for their mana (and spends what's in the pool).
+pub(crate) fn is_trivial(plan: &Plan) -> bool {
+    plan.symbol_life == 0 && plan.iter().all(|(s, _)| level(s) <= TAPS_CREATURE)
+}
+
+/// How dear the mana of `s` is, by the dearest of what it takes: one of the ranks, or
+/// [`COSTS_LIFE`].
+pub(crate) fn level(s: &ManaSource) -> u8 {
+    match life_of(s) {
+        0 => s.cost_rank,
+        _ => s.cost_rank.max(COSTS_LIFE),
+    }
+}
+
+/// How dear using up `o` for its own mana is: [`USES_UP`] if that's what it's there for, as a
+/// Treasure or a Lotus Petal is, otherwise [`GIVES_UP`]. (Not a creature, nor a land, nor what
+/// has another use: an ability that doesn't use it up, or an effect while it's there.)
+pub(crate) fn of_itself(o: &GameObject) -> u8 {
+    let itself = |f: &Filter| matches!(f, Filter::Source);
+    let for_that = |a: &Ability| match &a.kind {
+        AbilityKind::Activated(act) => {
+            let parts = &act.cost.parts;
+            let gone = |c: &CostPart| matches!(c, CostPart::SacrificeSelf | CostPart::ExileSelf);
+            parts.iter().any(gone) || super::sacrifices_itself(&act.body.effect)
+        }
+        // "When this artifact is put into a graveyard from the battlefield, draw a card."
+        AbilityKind::Triggered(t) => match &t.trigger {
+            TriggerCond::EntersBattlefield(f)
+            | TriggerCond::LeavesBattlefield(f)
+            | TriggerCond::Dies(f)
+            | TriggerCond::ZoneChange { filter: f, .. } => itself(f),
+            _ => false,
+        },
+        AbilityKind::Static(_) => false,
+        AbilityKind::Keyword(k) => !matches!(
+            k.kind,
+            KeywordKind::Equip | KeywordKind::Crew | KeywordKind::Enchant
+        ),
+        AbilityKind::Spell(_) | AbilityKind::Unsupported(_) => true,
+    };
+    let there_for_that =
+        !o.is_creature() && !o.chars.is_land() && o.chars.abilities.iter().all(for_that);
+    match there_for_that {
+        true => USES_UP,
+        false => GIVES_UP,
+    }
+}
+
+/// The first of `ways`, each with the price of the payment it leaves, at the lowest one; none is
+/// tried after one that leaves only permanents to tap for mana. So what pays for part of a cost
+/// by being tapped or exiled (convoke, improvise, delve) does so by default before a Treasure is
+/// sacrificed or life paid, but not before a land is tapped (register `default-cost-helpers`).
+pub(crate) fn at_the_least<T>(
+    g: &Game,
+    ways: impl IntoIterator<Item = (T, Price)>,
+) -> Option<T> {
+    let mut best: Option<(T, Price)> = None;
+    for (way, price) in ways {
+        let price = price.beyond_tapping();
+        if best.as_ref().is_none_or(|(_, least)| price < *least) {
+            best = Some((way, price));
+        }
+        if price.only_taps() || g.special.short_search {
+            break;
+        }
+    }
+    best.map(|(way, _)| way)
+}

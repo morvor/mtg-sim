@@ -50,6 +50,8 @@ pub enum DecisionKind {
     Order,
     Number,
     Replacement,
+    /// Which payment of a mana cost is made (`Decision::ChoosePayment`).
+    Payment,
     Scry,
     Surveil,
     OptionalCost,
@@ -75,6 +77,7 @@ fn kind_of(d: &Decision) -> DecisionKind {
         Decision::Order { .. } => DecisionKind::Order,
         Decision::ChooseNumber { .. } => DecisionKind::Number,
         Decision::ChooseReplacement { .. } => DecisionKind::Replacement,
+        Decision::ChoosePayment { .. } => DecisionKind::Payment,
         Decision::Scry { .. } => DecisionKind::Scry,
         Decision::Surveil { .. } => DecisionKind::Surveil,
         Decision::OptionalCost { .. } => DecisionKind::OptionalCost,

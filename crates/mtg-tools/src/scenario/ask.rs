@@ -164,6 +164,7 @@ fn misfit(d: &Decision, a: &Answer) -> Option<&'static str> {
             | Decision::ChooseReplacement { options },
             Answer::Index(i),
         ) => *i < options.len(),
+        (Decision::ChoosePayment { options, .. }, Answer::Index(i)) => *i < options.len(),
         (Decision::OptionalCost { min, max, .. }, Answer::Number(n)) => {
             *n >= *min as i64 && max.is_none_or(|m| *n <= m as i64)
         }
@@ -1031,6 +1032,11 @@ impl Script {
                         Answer::Default
                     }
                 }
+            }
+            // (Other engines tap permanents for mana one by one: the default stands.)
+            Decision::ChoosePayment { prompt, .. } => {
+                self.note(g, p, format!("payment not answered: {prompt}"));
+                Answer::Default
             }
             Decision::ChooseReplacement { options } => match self.option(g, p, None, options) {
                 Some(i) => Answer::Index(i),

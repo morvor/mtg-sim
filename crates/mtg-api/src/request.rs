@@ -142,6 +142,14 @@ pub struct OptionView {
     /// characteristics (the observation doesn't show it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card: Option<Box<CardView>>,
+    /// Payments: the life this one costs, paid or lost, and the damage dealt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub life: Option<u32>,
+    /// Payments: the objects this one sacrifices, exiles, discards, taps or untaps, or whose
+    /// counters it removes or adds; of those that are alike, one. Not where the player chooses
+    /// among several afterwards.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub takes: Vec<u32>,
 }
 
 /// A decision for an agent: everything it needs to answer.
@@ -162,7 +170,7 @@ pub struct Request {
     /// "choose_x", "casting_method", "optional_cost", "targets", "divide", "yes_no",
     /// "choose", "order", "choose_option", "choose_number", "name_card",
     /// "declare_attackers", "declare_blockers", "assign_combat_damage", "scry",
-    /// "surveil", "replacement".
+    /// "surveil", "replacement", "payment".
     pub kind: String,
     pub prompt: String,
     /// The spell, ability or permanent the decision is about.
@@ -404,6 +412,7 @@ fn decision_source(d: &Decision) -> Option<ObjectId> {
         | Decision::ChooseEntities { source, .. }
         | Decision::ChooseOption { source, .. }
         | Decision::ChooseNumber { source, .. }
+        | Decision::ChoosePayment { source, .. }
         | Decision::NameCard { source, .. } => *source,
         Decision::AssignCombatDamage { creature, .. } => Some(*creature),
         _ => None,
@@ -434,6 +443,7 @@ pub fn decision_kind(d: &Decision) -> &'static str {
         Decision::Scry { .. } => "scry",
         Decision::Surveil { .. } => "surveil",
         Decision::ChooseReplacement { .. } => "replacement",
+        Decision::ChoosePayment { .. } => "payment",
     }
 }
 
@@ -882,6 +892,18 @@ pub fn prepare(
                 AnswerSpec::ChooseOne,
                 text_options(options),
             ),
+            Decision::ChoosePayment { prompt, options, .. } => {
+                let view = |(index, o): (usize, &mtg_engine::decision::PaymentOption)| OptionView {
+                    index,
+                    text: o.text.clone(),
+                    life: Some(o.life),
+                    takes: o.takes.iter().filter_map(|x| visible_id(g, viewer, *x)).collect(),
+                    ..Default::default()
+                };
+                let views: Vec<OptionView> = options.iter().enumerate().map(view).collect();
+                let pay = (0..options.len()).map(Payload::Index).collect();
+                (prompt.clone(), AnswerSpec::ChooseOne, (views, pay))
+            }
         };
     let source = decision_source(decision);
     let request = Request {

@@ -5,7 +5,8 @@
 //! (CR 601.2h). Several instances are redundant (CR 702.126c): the payment is offered once
 //! per spell.
 
-use super::convoke::{could_be_enough, payable_once_tapped, sets};
+use super::convoke::{could_be_enough, price_once_tapped, sets};
+use crate::mana_abilities::price::at_the_least;
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
 use crate::casting::Illegal;
@@ -38,11 +39,11 @@ fn granter(g: &Game, p: PlayerId, spell: ObjectId, cands: &[ObjectId]) -> Option
     cands.iter().copied().find(|c| all && pool.contains(c))
 }
 
-/// The default choice: no artifacts if the mana can be paid otherwise; else artifacts (preferring
+/// The default choice: no artifacts if permanents tapped for mana pay all of it; else artifacts (preferring
 /// ones that can't pay for the spell another way: one that gives it improvise, [`granter`], then
-/// those that couldn't be tapped or sacrificed for their own mana now) until the rest can be paid
-/// ([`payable_once_tapped`], `strictly` or not), or as many of them as leave one that can. `Err`
-/// if there's none: as many as may be tapped.
+/// those that couldn't be tapped or sacrificed for their own mana now), as many as have the rest
+/// paid at the lowest price ([`at_the_least`], [`price_once_tapped`], `strictly` or not), or as many
+/// of them as leave one that can be paid. `Err` if there's none: as many as may be tapped.
 fn default_choice(
     g: &Game,
     p: PlayerId,
@@ -58,21 +59,21 @@ fn default_choice(
     let granter = granter(g, p, spell, &order);
     order.sort_by_key(|c| Some(*c) != granter);
     // The artifacts in `set` tapped: no mana ability may then tap, sacrifice or exile them
-    // (CR 601.2g–h, `convoke::payable_once_tapped`).
+    // (CR 601.2g–h, `convoke::price_once_tapped`).
     let payable = |set: &[ObjectId]| {
         let mut c = cost.clone();
         if let Some(m) = c.mana.as_mut() {
             m.reduce_generic(set.len() as u32);
         }
-        payable_once_tapped(g, p, spell, &c, set, KeywordKind::Improvise, strictly)
+        price_once_tapped(g, p, spell, &c, set, KeywordKind::Improvise, strictly, true)
     };
     let max = (generic as usize).min(order.len());
     // Without enough of them for any choice, none is tried.
     if !could_be_enough(g, p, spell, cost, cands) {
         return Err(order[..max].to_vec());
     }
-    let first = (0..=max).map(|n| &order[..n]).find(|set| payable(set));
-    if let Some(set) = first {
+    let ways = (0..=max).filter_map(|n| Some((&order[..n], payable(&order[..n])?)));
+    if let Some(set) = at_the_least(g, ways) {
         return Ok(set.to_vec());
     }
     if g.special.short_search {
@@ -80,7 +81,7 @@ fn default_choice(
     }
     // A mana ability needs one of the first artifacts (a Mox pays the {U}, and the Powerstone
     // after it, whose mana can't be spent on the spell, should be tapped).
-    let found = sets(g, &order, max).find(|set| payable(set));
+    let found = sets(g, &order, max).find(|set| payable(set).is_some());
     found.ok_or_else(|| order[..max].to_vec())
 }
 

@@ -31,6 +31,8 @@ use crate::events::MoveCause;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, SpendContext};
+use crate::mana_abilities::payments::choose_of;
+use crate::mana_abilities::price::{at_the_least, Price};
 use crate::mana_abilities::{activate_plan, looking_ahead, not_needed, payable_by, Plan};
 use crate::object::{CastMethod, Characteristics, Zone};
 use crate::payment_rules;
@@ -74,14 +76,22 @@ impl KeywordRules for Delve {
         let chars = g.obj(spell).chars.clone();
         let method = cast_method(g, spell);
         let there = cards_to_spare(g, p, spell, cost).len() as u32;
-        let with_fed = |n| plan_with_fed_cards(g, p, spell, &chars, &method, cost, n, false);
-        let ahead = with_fed(there)
-            .or_else(|| plan_with_cards_there(g, p, spell, &chars, &method, cost, there))
-            .or_else(|| fewer_there(g, p, spell, &chars, &method, there).find_map(with_fed));
-        if let Some(ahead) = ahead {
+        let ahead = |g: &Game| {
+            let with_fed = |n| plan_with_fed_cards(g, p, spell, &chars, &method, cost, n, false);
+            with_fed(there)
+                .or_else(|| plan_with_cards_there(g, p, spell, &chars, &method, cost, there))
+                .or_else(|| fewer_there(g, p, spell, &chars, &method, there).find_map(with_fed))
+        };
+        if let Some(first) = ahead(g) {
+            // (What's activated now is asked about now, and then it's all of the payment.)
+            let now = first.until > 0 || first.counts_cards(g, p, spell);
+            let (ahead, chosen) = match (now, &cost.mana) {
+                (true, Some(m)) => choose_of(g, p, m, Some(spell), first, |a| &a.plan, ahead),
+                _ => (first, None),
+            };
             let all = ahead.plan.len();
-            let counts_cards = ahead.counts_cards(g, p, spell);
-            let until = if counts_cards { all } else { ahead.until };
+            let whole = chosen.is_some() || ahead.counts_cards(g, p, spell);
+            let until = if whole { all } else { ahead.until };
             let enough = |_: &Game, activated| activated == until;
             activate_plan(g, p, &ahead.plan, &ahead.spend, Some(spell), enough);
         }
@@ -441,8 +451,14 @@ fn plan_with_fed_cards(
     })
 }
 
+/// A payment that exiles so many cards for delve, with what its mana costs.
+fn priced(g: &Game, p: PlayerId, way: (u32, Ahead)) -> ((u32, Ahead), Price) {
+    let price = Price::of(g, p, &way.1.plan);
+    (way, price)
+}
+
 /// The payment of `spell`'s total cost `cost` that exiles for delve as few as it can do with of
-/// the `there` cards that may be, if it needs some: none of its mana abilities has to be
+/// the `there` cards that may be ([`at_the_least`]), if it needs some: none of its mana abilities has to be
 /// activated first unless one counts them.
 fn plan_with_cards_there(
     g: &Game,
@@ -460,7 +476,8 @@ fn plan_with_cards_there(
     }
     let spend = spend_context(g, p, spell, chars, method, cost, KeywordKind::Delve);
     let exiling = |n: u32| Some((n, plan_exiling(g, p, spell, cost, m, &spend, n)?));
-    let (n, ahead) = (0..=max).find_map(exiling)?;
+    let ways = (0..=max).filter_map(exiling);
+    let (n, ahead) = at_the_least(g, ways.map(|way| priced(g, p, way)))?;
     (n > 0).then_some(ahead)
 }
 
@@ -498,9 +515,9 @@ fn plan_exiling(
     })
 }
 
-/// The default choice: no cards if the cost can be paid otherwise; else the fewest of
-/// `cards`, the first ones that the mana abilities paying the rest don't need, that make the rest
-/// payable, judged as the payment will be (`spend`), or failing that roughly (what restricts mana
+/// The default choice: no cards if permanents tapped for mana pay the cost; else the fewest of
+/// `cards`, the first ones that the mana abilities paying the rest don't need, that have the rest
+/// paid at the lowest price ([`at_the_least`]), judged as the payment will be (`spend`), or failing that roughly (what restricts mana
 /// ignored: something else may help pay, or the permission the spell is cast with may allow more).
 fn default_choice(
     g: &Game,
@@ -519,7 +536,8 @@ fn default_choice(
         let rest = Cost::mana(less(m, *k));
         g.can_pay_cost_optimistic(p, &rest, Some(spell), &g.obj(spell).chars)
     };
-    let k = match (0..=max).find_map(planned) {
+    let ways = (0..=max).filter_map(planned);
+    let k = match at_the_least(g, ways.map(|way| priced(g, p, way))) {
         Some((k, ahead)) => {
             // (But for delve itself.)
             let mut with = ahead.spend;
