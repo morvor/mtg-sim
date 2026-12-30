@@ -1160,6 +1160,8 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   says it makes a copy), so `repl_class` ranks it with the copy effects (616.1c): with Essence of the Wild, its
   controller chooses either copy effect first (The Mimeoplasm's first: an Essence with the counters). Tests:
   `tests/cr/r616_001c_mimeoplasm_is_a_copy_effect.rs`.
+  (Since deep-review-dec25-2, Dec 25: an Essence without them, by the user's decision;
+  register `enters-with-if-it-copied-lost-to-a-later-copy-effect`.)
 - **GI03. Hardened Scales adds one counter per player putting counters as a creature enters (tribute).**
   `actions.rs` `perform_move` merges the counters a permanent enters with by kind and by the player who puts them
   (CR 122.6a: "If an object enters the battlefield with counters on it, the effect causing the object to be given
@@ -3423,3 +3425,14 @@ All S, and older than the item.
   targets that are alike count as mandatory, but not the choice of which of two identical permanents to keep, so the game goes on to the action limit
   (`mtg-sim --every-card --from 3234 --count 1 --game 0 --max-turns 30`: over 60 s, so the sweep reports it as slow). Older than the item: the sweep's
   decks change with the card pool, and this one now has the Queen on both sides with nothing else to assimilate.
+
+## Left by deep-review-dec25-2 (Dec 25)
+
+- **Counters that go with the creation of a token copy, when a later copy effect applies to the token** (XS; a question for the register, not a bug by the
+  letter). Littjara Mirrorlake ("Create a token that's a copy of target creature you control, except it enters with an additional +1/+1 counter on it.") and
+  Ochre Jelly (the second sentence: "The token enters with half that many +1/+1 counters on it") under Essence of the Wild: the token enters as an Essence and
+  keeps the counters. CR 707.9e speaks of "replacement effects that generate copy effects", which these aren't, and the user's decision of Dec 25 is about
+  those (`enters-with-if-it-copied-lost-to-a-later-copy-effect` says so under Affects); no source on tokens was looked for.
+- **Counters that go with a copy effect and depend on what is copied aren't compared with the reference** (S; the comparison's, not the engine's): the
+  reference's input has a fixed number and kind, so groups with Spark Double, Moritte of the Frost, Dominion Saboteur or Undercover Operative are counted as
+  skipped (`crates/mtg-replace-compare/README.md`). The number for the choice made could be taken from the log once the copy is chosen.
