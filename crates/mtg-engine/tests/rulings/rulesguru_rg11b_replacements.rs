@@ -12,8 +12,9 @@ use crate::rulesguru_common::*;
 use crate::rulesguru_rg07_common::*;
 use crate::rulesguru_rg08_common::*;
 use mtg_engine::decision::Answer;
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
-use mtg_engine::object::Zone;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -159,7 +160,11 @@ fn altered_ego_under_essence_of_the_wild_is_no_copy_of_the_ceratops() {
     );
     rulesguru!(606);
     for first in [0, 1] {
-        let mut t = game(&["Essence of the Wild", "Altered Ego", "Quakestrider Ceratops"]);
+        let mut t = game(&[
+            "Essence of the Wild",
+            "Altered Ego",
+            "Quakestrider Ceratops",
+        ]);
         t.battlefield(P0, "Essence of the Wild");
         let ceratops = t.battlefield(P1, "Quakestrider Ceratops");
         let ego = t.hand(P0, "Altered Ego");
@@ -172,6 +177,32 @@ fn altered_ego_under_essence_of_the_wild_is_no_copy_of_the_ceratops() {
         assert_eq!(t.obj_now(ego).chars.name, "Essence of the Wild", "{first}");
         assert_eq!(t.pt(ego), (6, 6), "{first}");
         assert_eq!(t.counters(ego, "+1/+1"), 0, "{first}");
+    }
+}
+
+#[test]
+fn hooded_hydra_gets_eleven_or_twelve_counters_under_an_opponents_primal_vigor() {
+    cr!("614.1e", "616.1", "616.1f", "708.11");
+    ruling!(
+        "Primal Vigor",
+        "It doesn't matter who controls the tokens or the creature that the +1/+1 counters are being placed on."
+    );
+    rulesguru!(617);
+    for (first, counters) in [("Hardened Scales", 12), ("Primal Vigor", 11)] {
+        let mut t = game(&["Hooded Hydra", "Hardened Scales", "Primal Vigor"]);
+        t.battlefield(P0, "Hardened Scales");
+        t.battlefield(P1, "Primal Vigor");
+        let hydra = t.hand(P0, "Hooded Hydra");
+        add_mana(&mut t, P0, "CCC");
+        t.cast(P0, hydra)
+            .method(CastMethod::FaceDown(KeywordKind::Morph))
+            .go();
+        t.resolve_all();
+        let hydra = t.g.current(hydra);
+        add_mana(&mut t, P0, "GGCCC");
+        prefer_replacement(&mut t, P0, first);
+        assert!(crate::r_s11_common::turn_face_up(&mut t, P0, hydra));
+        assert_eq!(t.counters(hydra, "+1/+1"), counters, "{first} first");
     }
 }
 
@@ -291,7 +322,12 @@ fn umbra_armor_applies_before_anger_of_the_gods_exiles() {
         "Umbra armor's effect is applied no matter why the enchanted creature would be destroyed: because it's been dealt lethal damage"
     );
     rulesguru!(899);
-    let mut t = game(&["Dross Crocodile", "Crab Umbra", "Anger of the Gods", "Murder"]);
+    let mut t = game(&[
+        "Dross Crocodile",
+        "Crab Umbra",
+        "Anger of the Gods",
+        "Murder",
+    ]);
     let crocodile = t.battlefield(P1, "Dross Crocodile");
     let umbra = attach_new(&mut t, P1, "Crab Umbra", crocodile);
     let anger = t.hand(P0, "Anger of the Gods");
@@ -459,8 +495,8 @@ fn a_mountain_makes_green_or_black_with_hall_of_gemstone_and_contamination() {
         prefer_replacement(&mut t, P0, first);
         t.g.turn.priority = Some(P0);
         t.activate(P0, mountain, 0, &[]).unwrap();
-        let mana = [ManaType::B, ManaType::G, ManaType::R]
-            .map(|m| crate::r_s24_common::pool(&t, P0, m));
+        let mana =
+            [ManaType::B, ManaType::G, ManaType::R].map(|m| crate::r_s24_common::pool(&t, P0, m));
         assert_eq!(mana, [u32::from(black), u32::from(!black), 0], "{first}");
     }
 }

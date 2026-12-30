@@ -164,10 +164,7 @@ fn polukranos_under_unbound_flourishing(x: i64) -> (u32, usize, u32) {
 #[test]
 fn a_copied_monstrosity_makes_polukranos_monstrous_once() {
     cr!("701.37a", "701.37b", "707.10");
-    ruling!(
-        "Unbound Flourishing",
-        "The copy has the same value of X."
-    );
+    ruling!("Unbound Flourishing", "The copy has the same value of X.");
     rulesguru!(1047);
     assert_eq!(polukranos_under_unbound_flourishing(2), (2, 1, 2));
 }
@@ -289,6 +286,29 @@ fn glasspool_mimic_turns_over_but_stays_a_copy_of_hinterland_hermit() {
         types(&mut t, mimic),
         "Creature — Human Rogue Shapeshifter Werewolf"
     );
+}
+
+#[test]
+fn stronghold_arena_triggers_for_each_of_two_players_dealt_damage() {
+    cr!("603.2c", "510.2");
+    ruling!(
+        "Stronghold Arena",
+        "Stronghold Arena's last ability triggers once for each opponent that creatures you control dealt combat damage to, regardless of how many creatures were dealing that damage."
+    );
+    rulesguru!(2506);
+    let mut t = game_of(3, &["Stronghold Arena"]);
+    t.battlefield(P0, "Stronghold Arena");
+    let bears = [(); 3].map(|_| t.battlefield(P0, "Grizzly Bears"));
+    let [p1, p2] = [P1, P2].map(Entity::Player);
+    fight(
+        &mut t,
+        &[(bears[0], p1), (bears[1], p2), (bears[2], p2)],
+        P1,
+        &[],
+    );
+    t.settle();
+    assert_eq!((t.life(P1), t.life(P2)), (18, 16));
+    assert_eq!(waiting(&t), 2);
 }
 
 #[test]

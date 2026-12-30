@@ -3423,3 +3423,11 @@ All S, and older than the item.
   targets that are alike count as mandatory, but not the choice of which of two identical permanents to keep, so the game goes on to the action limit
   (`mtg-sim --every-card --from 3234 --count 1 --game 0 --max-turns 30`: over 60 s, so the sweep reports it as slow). Older than the item: the sweep's
   decks change with the card pool, and this one now has the Queen on both sides with nothing else to assimilate.
+
+## Left by rulesguru-6 (second half) (Dec 30)
+
+- **Nine questions not fetched**: 4200, 6477, 6514, 6670, 6886, 7167, 7233, 7419 and 7758 (the site refused further requests, HTTP 429). They stay
+  `open` in `docs/rulesguru/index.tsv` and in batch `rg-11`.
+- **Effects on a token creation as a whole aren't asked again once an effect has the token enter under another player's control** (a judgment call, register
+  `entering-control-change-changes-whose-control-its-created-under`): with Gather Specimens cast by a player who controls Doubling Season or Divine
+  Visitation, an opponent's token enters under that player's control neither doubled nor as an Angel. No official answer was found.
