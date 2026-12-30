@@ -358,6 +358,7 @@ fn config(b: &Board) -> GameConfig {
         },
         brawl: b.rules.brawl,
         ante: b.rules.ante,
+        starting_player_skips_draw: Some(false),
         teams,
         player_ranges: b
             .players
@@ -588,7 +589,7 @@ impl Runner {
                 }
             }
             let new = self.g.turn.stage == Stage::Begin;
-            if new && begun && self.state().queues.values().all(Vec::is_empty)
+            if new && begun && self.spent()
                 || self.g.turn.number > self.last_turn
                 || self.over()
             {
@@ -611,6 +612,15 @@ impl Runner {
         self.fail("the game is stuck".into());
     }
 
+    /// Whether nothing is left of the timeline but answers for steps that are past.
+    fn spent(&self) -> bool {
+        let now = key(&self.g, 0);
+        let past = |k: &Key| (k.0, k.1) < (now.0, now.1);
+        let answer = |e: &Entry| matches!(e.what, What::Do(Move::Say(..)));
+        let s = self.state();
+        s.queues.iter().all(|(k, q)| q.is_empty() || past(k) && q.iter().all(answer))
+    }
+
     /// What the timeline says that the game never came to.
     fn left(&mut self) {
         let queues = std::mem::take(&mut self.state().queues);
@@ -626,8 +636,8 @@ impl Runner {
         let said = std::mem::take(&mut self.state().sources);
         lock(&self.state().mana).clear();
         let (turn, n) = self.seen;
+        let from = if turn == self.g.turn.number { n } else { 0 };
         let g = &self.g;
-        let from = if turn == g.turn.number { n } else { 0 };
         let used: Vec<ObjectId> = g.turn_events[from.min(g.turn_events.len())..]
             .iter()
             .chain(&g.events)
@@ -637,9 +647,25 @@ impl Runner {
                 _ => None,
             })
             .collect();
-        for id in said {
-            if !used.contains(&id) && !g.obj(id).tapped && exists(g, id) {
-                let who = self.state().names.show(g, Entity::Object(id));
+        for (p, id) in said {
+            if used.contains(&id) || self.g.obj(id).tapped || !exists(&self.g, id) {
+                continue;
+            }
+            // (More than the cost took: the mana stays in the pool.)
+            let can = self.g.activatable_abilities(p);
+            let mut own = can.iter().filter(|(s, a)| *s == id && a.is_mana_ability());
+            let made = match (own.next(), own.next()) {
+                (Some((source, a)), None) => {
+                    let a = Action::Activate {
+                        source: *source,
+                        ability: a.uid,
+                    };
+                    self.g.perform_action(p, a).is_ok()
+                }
+                _ => false,
+            };
+            if !made {
+                let who = self.state().names.show(&self.g, Entity::Object(id));
                 self.fail(format!("{who} isn't used for mana"));
             }
         }
@@ -737,6 +763,13 @@ impl Runner {
         let (t, step, p) = k;
         let what = brief(&format!("T{t} {step:?} P{p} {w:?}"), 200);
         match w {
+            // (Nobody can attack or block, or must anyway.)
+            What::Do(Move::Attack(v)) if v.is_empty() => {
+                self.state().loose.push((Loose::Answer, what))
+            }
+            What::Do(Move::Block(v)) if v.is_empty() => {
+                self.state().loose.push((Loose::Answer, what))
+            }
             // (An answer nobody asks for: what was done and what is true is compared.)
             What::Do(Move::Say(_, said)) => {
                 let mut s = self.state();
@@ -1075,7 +1108,13 @@ impl Runner {
             }
             // (The answers it used up are of this attempt.)
             s.queues = after.queues;
-            match (done, after.impossible) {
+            // (Said for it and not asked for: it isn't done as said.)
+            let left = after.doing.map(|d| d.left).filter(|c| {
+                let t = c.targets.as_ref().is_some_and(|t| !t.is_empty());
+                t || c.slots.iter().any(|(_, v)| !v.is_empty()) || c.modes.is_some() || c.x.is_some()
+            });
+            let why = after.impossible.or(left.map(|c| format!("never asked for {c:?}")));
+            match (done, why) {
                 (_, Some(e)) => how = e,
                 (Err(e), None) => how = e.0,
                 (Ok(()), None) => {

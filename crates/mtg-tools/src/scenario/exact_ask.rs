@@ -57,7 +57,7 @@ pub struct State {
     pub unread: Option<String>,
     pub mana: Arc<Mutex<ManaFrom>>,
     /// The sources said for payments since the last priority, which must all be used.
-    pub sources: Vec<ObjectId>,
+    pub sources: Vec<(PlayerId, ObjectId)>,
     /// Whether what was answered begins a payment.
     pub pay: bool,
     /// Whether the entry being compared is of what must be refused.
@@ -151,6 +151,7 @@ fn ours(d: &Decision) -> Option<Vec<Answer>> {
             "permission you're using",
             "Choose an additional cost to pay",
             "Tap or untap ",
+            "Pay the activation cost or an alternative cost",
         ]
         .iter()
         .any(|p| prompt.contains(p)) =>
@@ -159,6 +160,10 @@ fn ours(d: &Decision) -> Option<Vec<Answer>> {
         }
         Decision::ChooseX { min, max, .. } => {
             v.extend((*min..=(*max).min(min + 5)).map(Answer::Number));
+        }
+        // (The number of those paid says it for all of them.)
+        Decision::OptionalCost { name, .. } if name.contains('#') && !name.ends_with("#1") => {
+            return Some(vec![Answer::Bool(false)]);
         }
         Decision::YesNo { prompt, .. } if retargets(prompt) => {}
         Decision::YesNo { prompt, .. } if prompt.starts_with("Cast it face down as a ") => {
@@ -526,13 +531,13 @@ impl State {
                 let v: Vec<ObjectId> = self
                     .sources
                     .iter()
-                    .copied()
+                    .map(|(_, id)| *id)
                     .filter(|id| candidates.contains(&Entity::Object(*id)) && !makes(*id))
                     .collect();
                 if v.is_empty() {
                     return None;
                 }
-                self.sources.retain(|id| !v.contains(id));
+                self.sources.retain(|(_, id)| !v.contains(id));
                 Some(fits(Answer::Entities(v.into_iter().map(Entity::Object).collect())))
             }
             Decision::ChooseModes { .. } => {
@@ -985,8 +990,28 @@ impl State {
                 }
             }
             (Decision::YesNo { prompt, .. }, m) => self.yes_no(g, k, prompt, m),
-            (Decision::OptionalCost { repeatable, .. }, Move::Say(t, said)) => {
+            (
+                Decision::OptionalCost {
+                    repeatable, name, ..
+                },
+                Move::Say(t, said),
+            ) => {
+                let any = name.contains("any number of");
                 let n = match (t, said) {
+                    // (How many it will be is said for each of them again.)
+                    (Topic::X, Said::Number(n)) if any => *n,
+                    (Topic::Choose | Topic::Sacrifice, Said::Pick(v)) if any => {
+                        let rest = (!v.is_empty()).then(|| m.clone());
+                        return legal(Answer::Number(v.len() as i64), rest);
+                    }
+                    (Topic::OptionalCost, Said::Number(n)) if !*repeatable && *n > 1 => {
+                        let rest = Move::Say(*t, Said::Number(n - 1));
+                        return legal(Answer::Bool(true), Some(rest));
+                    }
+                    // ("conspire#2": of several alike.)
+                    (Topic::Choose | Topic::Sacrifice, _) if name.contains('#') => {
+                        return Fit::No
+                    }
                     (Topic::OptionalCost, Said::Number(n)) => *n,
                     (Topic::OptionalCost | Topic::May, Said::Yes) => 1,
                     (Topic::OptionalCost | Topic::May, Said::No) => 0,
@@ -1035,10 +1060,14 @@ impl State {
                 Decision::Scry { cards } | Decision::Surveil { cards },
                 Move::Say(Topic::Look, Said::Split(away, top)),
             ) => {
-                let away: Vec<ObjectId> = match self.picked(g, away) {
+                // (Said from the top down; ours go to the bottom one by one.)
+                let mut away: Vec<ObjectId> = match self.picked(g, away) {
                     Ok(v) => v.iter().filter_map(|e| e.object()).collect(),
                     Err(e) => return Fit::Illegal(e),
                 };
+                if matches!(d, Decision::Scry { .. }) {
+                    away.reverse();
+                }
                 let mut on_top: Vec<ObjectId> = match self.picked(g, top) {
                     Ok(v) => v.iter().filter_map(|e| e.object()).collect(),
                     Err(e) => return Fit::Illegal(e),
@@ -1146,7 +1175,7 @@ impl State {
         if let Some(e) = misfit(d, &a) {
             return Fit::Illegal(format!("{e}: {}", brief(&format!("{a:?} for {d:?}"), 400)));
         }
-        self.also = used;
+        self.also.extend(used);
         Fit::Yes(a, rest)
     }
 
@@ -1164,6 +1193,12 @@ impl State {
                     self.pay_from(g, k, c.mana.as_deref().unwrap_or(&[]));
                 }
                 yes(*b)
+            }
+            // (What they do is the answer.)
+            Move::AttackTarget(_) | Move::Targets(_)
+                if prompt.starts_with("Do what you may do?") =>
+            {
+                Fit::Yes(Answer::Bool(true), Some(m.clone()))
             }
             // (Paid from the sources said after it.)
             Move::Say(Topic::ManaSource, _) if prompt.starts_with("Activate mana abilities") => {
@@ -1258,9 +1293,10 @@ impl State {
                 _ => self.fail(g, format!("no source of mana {r:?}")),
             }
         }
-        self.sources.extend(ids.iter().copied());
+        let p = PlayerId(k.2 as u8);
+        self.sources.extend(ids.iter().map(|id| (p, *id)));
         let mut m = lock(&self.mana);
-        m.entry(PlayerId(k.2 as u8)).or_default().extend(ids);
+        m.entry(p).or_default().extend(ids);
     }
 
     fn option(&mut self, g: &Game, d: &Decision, options: &[String], m: &Move) -> Fit {
@@ -1295,6 +1331,10 @@ impl State {
             }
         };
         match m {
+            // (Endure: whether it's paid for in counters.)
+            Move::Pay(b, _) if matches!(options, [a, _] if a.starts_with("Put ") && a.ends_with(" counters on it")) => {
+                Fit::Yes(Answer::Index(usize::from(!*b)), None)
+            }
             Move::Pay(b, _) => yes(*b),
             Move::Say(t, said) => match said {
                 Said::Unread(_) => Fit::No,
@@ -1500,7 +1540,7 @@ impl State {
                 more[i].clone()
             }
         };
-        self.also = used;
+        self.also.extend(used);
         Fit::Yes(Answer::Attackers(decl), None)
     }
 

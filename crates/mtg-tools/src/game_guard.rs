@@ -368,11 +368,18 @@ pub(crate) fn play<T: Send + 'static>(
             }
         }
     });
-    if spawned.is_err() {
+    let Ok(thread) = spawned else {
         RUNNING.fetch_sub(1, Ordering::SeqCst);
         return Err(Failed::Lost);
+    };
+    let result = rx.recv_timeout(limit);
+    if !matches!(result, Err(RecvTimeoutError::Timeout)) {
+        // The thread is done. Waiting for its end, rather than letting go of it when it
+        // starts, also keeps clear of a race in glibc: detaching a thread that is just
+        // ending reads its freed stack.
+        let _ = thread.join();
     }
-    match rx.recv_timeout(limit) {
+    match result {
         Ok(Ok(r)) => Ok(r),
         Ok(Err(m)) => Err(Failed::Panicked(m)),
         Err(RecvTimeoutError::Disconnected) => Err(Failed::Lost),
