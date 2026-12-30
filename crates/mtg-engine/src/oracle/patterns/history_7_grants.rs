@@ -149,16 +149,29 @@ fn next_spell_has_undaunted(l: &str, _b: &mut Builder) -> Option<Effect> {
         )],
         expires: Duration::EndOfTurn,
     };
+    // "artifact creature spell": both types; the rest is the next spell grammar's.
+    let such = |phrase: &str| {
+        let quality = phrase
+            .strip_suffix(" spell you cast this turn")
+            .and_then(super::k702_038_051::spell_quality);
+        match quality {
+            Some(mut parts) => {
+                parts.push(Filter::Spell);
+                Some(Filter::and(parts))
+            }
+            None => next_spell(phrase, ""),
+        }
+    };
     if let Some((a, r)) = r.split_once(" and the next ") {
-        let first = next_spell(&format!("{a} you cast this turn"), "")?;
-        let second = next_spell(r, " have undaunted")?;
+        let first = such(&format!("{a} you cast this turn"))?;
+        let second = such(r.strip_suffix(" have undaunted")?)?;
         let with = Filter::Custom(crate::next_spell::SAME_AS_THE_ONE_BEFORE.into());
         return Some(Effect::seq(vec![
             waiting(first),
             waiting(Filter::and(vec![second, with])),
         ]));
     }
-    Some(waiting(next_spell(r, " has undaunted")?))
+    Some(waiting(such(r.strip_suffix(" has undaunted")?)?))
 }
 
 inventory::submit! { EffectPattern { name: "history 7: the next [A] spell (and the next [B] spell) you cast this turn have undaunted", priority: 100, parse: next_spell_has_undaunted } }

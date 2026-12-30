@@ -986,6 +986,10 @@ fn ability_source<'a>(s: &'a str, conds: &mut Vec<Condition>) -> Option<(Filter,
         Some(p) => (p, true),
         None => (phrase, false),
     };
+    // "of a source with the chosen name": whatever it is and wherever.
+    if phrase.starts_with("source ") && !theirs {
+        return Some((super::etb_choices_refs::chosen_object_phrase(phrase)?, rest));
+    }
     let (f, plural, tail) = parse_object_phrase(phrase)?;
     if plural || !end(tail).is_empty() {
         return None;
@@ -998,8 +1002,7 @@ fn ability_source<'a>(s: &'a str, conds: &mut Vec<Condition>) -> Option<(Filter,
     }
     // "of a creature" is of a permanent (CR 109.2); "of a card in your graveyard" names
     // its zone.
-    // "of a source with the chosen name": whatever it is and wherever.
-    let f = if f.zone().is_some() || phrase.starts_with("source ") {
+    let f = if f.zone().is_some() {
         f
     } else {
         Filter::and(vec![Filter::Permanent, f])

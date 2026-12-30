@@ -187,6 +187,8 @@ fn put_there_onto_the_battlefield(l: &str, b: &mut Builder) -> Option<Effect> {
     let (head, r) = l.split_once(PUT_THERE)?;
     let r = r
         .strip_prefix("their library this turn ")
+        // After "for each opponent,": the same words with "that player's".
+        .or_else(|| r.strip_prefix("that player's library this turn "))
         .or_else(|| r.strip_prefix("a library this turn "))?;
     if !r.starts_with("onto the battlefield") || !head.ends_with(" graveyard") {
         return None;

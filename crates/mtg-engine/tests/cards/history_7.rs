@@ -35,6 +35,9 @@ fn guinan(with: &[&str], n: usize) -> (usize, Vec<u32>) {
     for w in with {
         t.battlefield(P0, w);
     }
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::PrecombatMain);
+    let hand = t.hand_size(P0);
     let new: Vec<_> = (0..n).map(|_| t.enter(P0, "Grizzly Bears")).collect();
     // An opponent's creature that entered this turn isn't yours.
     let theirs = t.enter(P1, "Grizzly Bears");
@@ -43,7 +46,7 @@ fn guinan(with: &[&str], n: usize) -> (usize, Vec<u32>) {
     t.resolve_all();
     assert_eq!(t.counters(old, P1P1) + t.counters(theirs, P1P1), 0);
     let each = new.iter().map(|c| t.counters(*c, P1P1)).collect();
-    (t.hand_size(P0), each)
+    (t.hand_size(P0) - hand, each)
 }
 
 #[test]
@@ -79,7 +82,7 @@ fn faeries(t: &TestGame) -> usize {
 
 #[test]
 fn la_forge_counts_permanents_you_put_counters_on() {
-    cr!("122.6", "122.6a", "122.6b", "400.7");
+    cr!("122.6", "122.6a", "400.7");
     supported("La Forge, Thoughtful as Ever");
     let mut t = TestGame::new(2);
     let l = t.battlefield(P0, "La Forge, Thoughtful as Ever");
@@ -239,10 +242,10 @@ fn all_good_things_gains_life_if_the_exiled_cards_share_a_card_type() {
     // A supertype or a subtype isn't a card type.
     assert_eq!(all_good_things(&["Isamaru, Hound of Konda", "Karakas"], 0), 0);
     assert_eq!(all_good_things(&["Bitterblossom", "Faerie Seer"], 0), 0);
-    // Two cards, one, or none.
+    // Two cards, one, or none (the one exiled has left).
     assert_eq!(all_good_things(&["Shock", "Lightning Bolt"], 0), 10);
     assert_eq!(all_good_things(&["Shock"], 0), 10);
-    assert_eq!(all_good_things(&[], 0), 10);
+    assert_eq!(all_good_things(&["Shock"], 1), 10);
     // Only those still in exile.
     assert_eq!(all_good_things(&["Forest", "Shock", "Opt"], 1), 10);
 }
@@ -553,7 +556,7 @@ fn matoc_combat_damage_by_several_creatures() {
     t.answer(
         P0,
         DecisionKind::Damage,
-        Answer::Damage(vec![(bear.into(), 2), (P1.into(), 4)]),
+        Answer::Numbers(vec![2, 4]),
     );
     t.attack(&[(giant, P1.into())], &[(bear, giant)]);
     t.resolve_all();
@@ -644,7 +647,8 @@ fn the_madcap_jester_plays_what_the_opponents_exiled() {
     assert!(t.cast(P0, bears).try_go().is_err(), "in combat");
     t.advance_to(P0, Step::PostcombatMain);
     t.play_land(P0, forest).unwrap();
-    t.g.objects[t.g.current(forest).0 as usize].tapped = true;
+    let f = t.g.current(forest);
+    t.g.objects[f.0 as usize].tapped = true;
     t.cast(P0, bears).go();
     t.resolve_all();
     assert!(t.on_battlefield(bears) && t.on_battlefield(forest));
@@ -681,6 +685,7 @@ fn the_madcap_jester_whose_spell_whose_library() {
     assert!(can(&mut t, bears));
     assert!(!can(&mut t, opt));
     // Until the end of your next turn.
+    t.advance_to(P1, Step::PrecombatMain);
     t.advance_to(P0, Step::PrecombatMain);
     assert!(can(&mut t, bears));
     t.advance_to(P1, Step::PrecombatMain);

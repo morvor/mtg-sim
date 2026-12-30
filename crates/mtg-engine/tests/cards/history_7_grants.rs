@@ -108,8 +108,8 @@ fn glava_an_activated_ability_with_x() {
     // The targets were chosen: one.
     let mut t = glava();
     let m = t.battlefield(P0, "Magus of the Candelabra");
-    let a = t.battlefield(P0, "Karakas");
-    let b = t.battlefield(P0, "Karakas");
+    let a = t.battlefield(P0, "Wastes");
+    let b = t.battlefield(P0, "Wastes");
     for l in [a, b] {
         t.g.objects[l.0 as usize].tapped = true;
     }
@@ -174,6 +174,7 @@ fn glava_not_other_spells_costs_and_abilities() {
     assert_eq!(t.stack_len(), 1);
     // An opponent's spell.
     let mut t = glava();
+    t.advance_to(P1, Step::PrecombatMain);
     rich(&mut t, P1);
     let c = t.hand(P1, "Endless One");
     t.cast(P1, c).x(1).go();
@@ -222,7 +223,7 @@ fn chira() -> (TestGame, ObjectId) {
 /// Treasure.
 fn times(t: &TestGame, c: ObjectId) -> u32 {
     let treasures: Vec<_> = t
-        .named_on_battlefield("Treasure")
+        .named_on_battlefield("Treasure Token")
         .into_iter()
         .map(|o| t.g.obj(o))
         .collect();
@@ -317,16 +318,22 @@ fn chira_coins_and_dice() {
     cr!("705.1", "706.1", "603.2c");
     let (mut t, c) = chira();
     let flip = custom_artifact("{T}: Flip a coin. If you win the flip, you gain 1 life.");
-    let flips = custom_artifact("{T}: Flip three coins. You gain 1 life for each heads.");
     let roll = custom_artifact("{T}: Roll two d6. You gain 1 life.");
     let mut n = 0;
-    for d in [flip.clone(), flips, roll] {
+    for d in [flip.clone(), roll] {
         let id = t.custom(P0, d, Zone::Battlefield);
         t.activate(P0, id, 0, &[]).unwrap();
         t.resolve_all();
         n += 1;
         assert_eq!(times(&t, c), n);
     }
+    // Three coins at once.
+    let trap = t.battlefield(P0, "Goblin Traprunner");
+    t.advance_to(P0, Step::BeginningOfCombat);
+    declare(&mut t, &[(trap, P1.into())]);
+    t.advance_to(P0, Step::DeclareAttackers);
+    t.resolve_all();
+    assert_eq!(times(&t, c), 3);
     // Two coins, one ignored: one flip instruction.
     t.battlefield(P0, "Krark's Thumb");
     let id = t.custom(P0, flip.clone(), Zone::Battlefield);
@@ -437,8 +444,8 @@ fn miss_highwater_a_contract_and_what_it_leaves() {
             "Serra Angel",
             "Servant of the Scale",
             "Sol Ring",
-            "Soldier",
-            "Soldier",
+            "Soldier Token",
+            "Soldier Token",
         ]
     );
     assert_eq!(t.hand_size(P0), hand + 1, "Elvish Visionary entered");
@@ -545,9 +552,7 @@ fn yume_both_draw_if_another_player_paid() {
     // On another player's turn the first spell has none.
     t.advance_to(P1, Step::PrecombatMain);
     let had = hands(&t);
-    let c = t.hand(P0, "Shock");
-    t.cast(P0, c).target(P1).go();
-    t.resolve_all();
+    play(&mut t, P0, "Shock", Some(P1.into()));
     assert_eq!((help(&t), hands(&t)), (before, had));
 }
 
