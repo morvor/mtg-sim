@@ -6575,7 +6575,8 @@ impl Game {
                     use rand::seq::SliceRandom;
                     let mut c = cands.clone();
                     c.shuffle(&mut self.rng);
-                    c.into_iter().take(n as usize).collect()
+                    c.truncate(n as usize);
+                    self.objects_picked_at_random(p, &cands, c)
                 } else {
                     let prompt = "Choose cards to discard (cost)";
                     crate::cost_order::choose(

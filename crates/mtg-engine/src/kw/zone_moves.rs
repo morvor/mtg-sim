@@ -32,8 +32,10 @@ impl KeywordRules for ZoneMoves {
         use rand::seq::SliceRandom;
         let mut pool: Vec<Entity> = ctx.vars.get(&RANDOM_POOL).cloned().unwrap_or_default();
         let n = ctx.nums.get(&RANDOM_COUNT).copied().unwrap_or(0).max(0) as usize;
+        let from = pool.clone();
         pool.shuffle(&mut g.rng);
         pool.truncate(n);
+        let pool = g.picked_at_random(ctx.controller, &from, pool);
         ctx.vars.insert(RANDOM_PICK, pool);
         true
     }

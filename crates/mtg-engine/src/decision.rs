@@ -319,9 +319,32 @@ impl Answer {
     }
 }
 
+/// Something no player decides, which happens to or for a player ([`Agent::chance`]).
+#[derive(Clone, Debug)]
+pub enum Chance {
+    /// The order of a shuffled library (CR 701.24a), all of it. Answer `Entities`, the top
+    /// card first.
+    Shuffle { library: Vec<ObjectId> },
+    /// The natural result of a die (CR 706.2). Answer `Number`.
+    Die { sides: u32 },
+    /// Whether a coin comes up heads (CR 705.1). Answer `Bool`.
+    Coin,
+    /// `n` of these are chosen at random. Answer `Entities`.
+    Pick { from: Vec<Entity>, n: usize },
+    /// One of these numbers is chosen at random. Answer `Number`.
+    Number { from: Vec<i64> },
+}
+
 /// Something that makes decisions for a player.
 pub trait Agent: Send {
     fn decide(&mut self, game: &Game, player: PlayerId, decision: &Decision) -> Answer;
+
+    /// How something left to chance turns out ([`Chance`]), for the agents of scripted games: a
+    /// loaded die or a stacked shuffle. `None`, what every other agent says, leaves it to
+    /// chance, as does an answer that can't be the outcome.
+    fn chance(&mut self, _game: &Game, _player: PlayerId, _event: &Chance) -> Option<Answer> {
+        None
+    }
 
     /// `decision` has one possible answer, so the engine made it for `player` and doesn't ask
     /// (register `questions-only-for-a-choice`).

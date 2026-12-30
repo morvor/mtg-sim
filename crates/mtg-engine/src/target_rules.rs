@@ -549,7 +549,9 @@ pub fn reselect_at_random(g: &mut Game, id: ObjectId, except: &[Entity]) -> bool
             continue;
         }
         let k = g.random_range(0, cands.len() as u32 - 1) as usize;
-        cur[i.cm].targets[i.slot][i.pos] = cands[k];
+        let controller = g.obj(id).controller;
+        let picked = g.picked_at_random(controller, &cands, vec![cands[k]]);
+        cur[i.cm].targets[i.slot][i.pos] = picked[0];
         retype(g, &body, &mut cur[i.cm], &orig[i.cm]);
     }
     let changed: Vec<Instance> = instances

@@ -103,6 +103,7 @@ impl KeywordRules for RevealAtRandom {
             if hand.is_empty() || n == 0 {
                 continue;
             }
+            let whole = hand.clone();
             if n == 1 {
                 use rand::Rng;
                 let card = hand[g.rng_for(p).gen_range(0..hand.len())];
@@ -112,6 +113,7 @@ impl KeywordRules for RevealAtRandom {
                 hand.shuffle(g.rng_for(p));
                 hand.truncate(n);
             }
+            let hand = g.objects_picked_at_random(p, &whole, hand);
             crate::reveal::reveal_in(g, p, &hand, Some(ctx));
             revealed.extend(hand.into_iter().map(Entity::Object));
         }

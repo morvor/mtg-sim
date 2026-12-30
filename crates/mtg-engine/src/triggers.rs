@@ -3234,11 +3234,14 @@ impl Game {
                         crate::prompts::ability(&self.obj(t.source).chars.name, &t.ability.text)
                     })
                     .collect();
-                self.ask_order(
+                self.special.ordering = mine.iter().map(|t| t.source).collect();
+                let order = self.ask_order(
                     p,
                     "Order triggered abilities (first = bottom of stack)",
                     names,
-                )
+                );
+                self.special.ordering.clear();
+                order
             } else {
                 vec![0]
             };

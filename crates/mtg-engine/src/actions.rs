@@ -619,11 +619,14 @@ impl Game {
                         _ => String::new(),
                     })
                     .collect();
-                self.ask_order(
+                self.special.ordering = mine.iter().filter_map(|k| moved(&entries[*k])).collect();
+                let order = self.ask_order(
                     p,
                     "Order objects entering the battlefield (first = oldest)",
                     names,
-                )
+                );
+                self.special.ordering.clear();
+                order
             } else {
                 (0..mine.len()).collect()
             };
@@ -3133,7 +3136,11 @@ impl Game {
                 .collect();
             let order: Vec<usize> = if mine.len() >= 2 {
                 let names = mine.iter().map(|(o, _)| self.describe(*o)).collect();
-                self.ask_order(p, "Order objects becoming attached (first = oldest)", names)
+                self.special.ordering = mine.iter().map(|(o, _)| *o).collect();
+                let prompt = "Order objects becoming attached (first = oldest)";
+                let order = self.ask_order(p, prompt, names);
+                self.special.ordering.clear();
+                order
             } else {
                 (0..mine.len()).collect()
             };

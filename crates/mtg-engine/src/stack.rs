@@ -1383,7 +1383,7 @@ impl Game {
                 self.sort_apnap(&mut v);
                 v.shuffle(&mut self.rng);
                 v.truncate(most as usize);
-                v
+                self.picked_at_random(ctx.controller, &cands, v)
             } else {
                 self.ask_targets(
                     chooser,

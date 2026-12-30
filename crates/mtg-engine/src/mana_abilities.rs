@@ -2887,7 +2887,14 @@ fn sources_inner(
     if g.special.pool_only == Some(p) {
         return out;
     }
+    let only = g.special.mana_from.as_ref().and_then(|m| {
+        let m = m.lock().unwrap_or_else(|e| e.into_inner());
+        m.get(&p).cloned()
+    });
     for o in g.permanents().chain(cards_with_mana_abilities(g, p)) {
+        if only.as_ref().is_some_and(|v| !v.contains(&o.id)) {
+            continue;
+        }
         let reserved = Some(o.id) == reserve;
         if reserved && !reserve_may_tap || Some(o.id) == casting || newly_there(g, o.id) {
             continue;

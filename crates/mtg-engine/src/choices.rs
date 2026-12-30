@@ -698,9 +698,10 @@ pub fn pick_at_random(
         .filter(|o| !crate::zones::changing_zones_with_entering(g, *o))
         .collect();
     g.sort_objects_apnap(&mut cands);
+    let from = cands.clone();
     cands.shuffle(&mut g.rng);
     cands.truncate(n);
-    cands
+    g.objects_picked_at_random(ctx.controller, &from, cands)
 }
 
 /// `Effect::Custom` names for secret choices ("secretly choose an opponent", "each player

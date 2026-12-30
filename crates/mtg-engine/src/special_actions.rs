@@ -48,6 +48,9 @@ pub struct KeywordMark {
     pub mana_cost_reduced_by: Option<u32>,
 }
 
+/// See [`SpecialState::mana_from`].
+pub type ManaFrom = std::collections::BTreeMap<PlayerId, Vec<ObjectId>>;
+
 /// Special-action state kept by the game.
 #[derive(Clone, Debug, Default)]
 pub struct SpecialState {
@@ -91,6 +94,14 @@ pub struct SpecialState {
     /// the player of a mana ability performed again as an illegal action is reversed
     /// (`kept_mana_abilities::perform_again`).
     pub pool_only: Option<PlayerId>,
+    /// The sources whose mana abilities a player may activate to pay costs, by player, where a
+    /// scripted game says which: no others are planned or activated for a payment
+    /// (`mana_abilities::sources_inner`). Shared, so that an agent can say it as it's asked
+    /// whether to pay.
+    pub mana_from: Option<std::sync::Arc<std::sync::Mutex<ManaFrom>>>,
+    /// What the items of the question being asked are, in their order, where their texts may
+    /// be alike: the sources of abilities to be put in order.
+    pub ordering: Vec<ObjectId>,
     /// While the default X is looked for with many permanents that convoke or improvise could tap
     /// (`default_x::greatest_paid`): those try only their usual choices, and a payment is given
     /// up after few steps.

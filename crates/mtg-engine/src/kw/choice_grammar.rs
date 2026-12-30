@@ -3,6 +3,7 @@
 //! (CR 608.2d) and the qualifiers that describe what may be chosen.
 
 use super::{KeywordRegistration, KeywordRules};
+use crate::decision::{Answer, Chance};
 use crate::eval::Ctx;
 use crate::events::Event;
 use crate::game::Game;
@@ -162,6 +163,8 @@ impl KeywordRules for ChoiceGrammar {
                 .map(|p| Entity::Player(*p))
                 .into_iter()
                 .collect();
+            let from: Vec<Entity> = players.iter().map(|p| Entity::Player(*p)).collect();
+            let pick = g.picked_at_random(ctx.controller, &from, pick);
             ctx.prev_happened = !pick.is_empty();
             ctx.chosen_player = pick.first().and_then(|e| e.player());
             ctx.set_var(var, pick);
@@ -219,6 +222,13 @@ impl KeywordRules for ChoiceGrammar {
                 return true;
             };
             if let Some(n) = nums.choose(&mut g.rng).copied() {
+                let from = nums.iter().map(|n| i64::from(*n)).collect();
+                let loaded = g.loaded_chance(ctx.controller, Chance::Number { from });
+                let n = match loaded {
+                    Some(Answer::Number(k)) => nums.iter().copied().find(|x| i64::from(*x) == k),
+                    _ => None,
+                }
+                .unwrap_or(n);
                 ctx.nums.insert(var, n as i64);
                 ctx.set_prev_value(n as i64);
                 // "As ~ enters, choose 2, 3, or 4 at random." (Haktos the Unscarred): the

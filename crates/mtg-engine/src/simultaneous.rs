@@ -1528,9 +1528,10 @@ fn plan_effect(
             let k = k.min(hand.len() as u32);
             let cards = if *random {
                 use rand::seq::SliceRandom;
-                let mut h = hand;
+                let mut h = hand.clone();
                 h.shuffle(g.rng_for(q));
-                h.into_iter().take(k as usize).collect()
+                h.truncate(k as usize);
+                g.objects_picked_at_random(q, &hand, h)
             } else if crate::discard_rules::no_choice(filter, n, k, &hand) {
                 hand
             } else {

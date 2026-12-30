@@ -13,7 +13,7 @@
 //! numerical result (CR 706.7); see [`planar_die_rolled`].
 
 use crate::ability::*;
-use crate::decision::{Answer, Decision};
+use crate::decision::{Answer, Chance, Decision};
 use crate::eval::Ctx;
 use crate::events::Event;
 use crate::game::Game;
@@ -323,17 +323,25 @@ impl RolledDie {
 fn natural(g: &mut Game, p: PlayerId, sides: u32) -> i64 {
     let sides = sides.max(1);
     let own = g.dice.loaded_for.get_mut(&p).and_then(VecDeque::pop_front);
-    match own.or_else(|| g.dice.loaded.pop_front()) {
-        Some(v) => v.clamp(1, sides) as i64,
-        None => g.random_range(1, sides) as i64,
+    if let Some(v) = own.or_else(|| g.dice.loaded.pop_front()) {
+        return v.clamp(1, sides) as i64;
+    }
+    let rolled = g.random_range(1, sides) as i64;
+    match g.loaded_chance(p, Chance::Die { sides }) {
+        Some(Answer::Number(n)) if (1..=i64::from(sides)).contains(&n) => n,
+        _ => rolled,
     }
 }
 
 /// A coin flip: heads or tails with equal likelihood (CR 705.1).
-fn coin(g: &mut Game) -> bool {
-    match g.dice.loaded_coins.pop_front() {
-        Some(h) => h,
-        None => g.random_range(0, 1) == 1,
+fn coin(g: &mut Game, p: PlayerId) -> bool {
+    if let Some(heads) = g.dice.loaded_coins.pop_front() {
+        return heads;
+    }
+    let heads = g.random_range(0, 1) == 1;
+    match g.loaded_chance(p, Chance::Coin) {
+        Some(Answer::Bool(b)) => b,
+        _ => heads,
     }
 }
 
@@ -753,7 +761,7 @@ fn call_and_flip(
         ) == 0
     });
     let extra = extra_coins(g, p);
-    let flips: Vec<bool> = (0..=extra).map(|_| coin(g)).collect();
+    let flips: Vec<bool> = (0..=extra).map(|_| coin(g, p)).collect();
     (call, flips)
 }
 

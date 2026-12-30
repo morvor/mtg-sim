@@ -46,6 +46,7 @@ impl KeywordRules for LookAtRandom {
             }
             use rand::Rng;
             let card = hand[g.rng_for(p).gen_range(0..hand.len())];
+            let card = g.objects_picked_at_random(p, &hand, vec![card])[0];
             g.log(|g| format!("{viewer} looks at {} in {p}'s hand", g.describe(card)));
             crate::zones::allow_look(g, viewer, card);
             seen.push(Entity::Object(card));

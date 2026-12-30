@@ -358,7 +358,7 @@ fn take(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
                 let mut v = cands.clone();
                 v.shuffle(&mut g.rng);
                 v.truncate(n);
-                v
+                g.objects_picked_at_random(p, &cands, v)
             } else {
                 // Without "up to"/"may", as many as possible must be chosen.
                 let min = if up_to { 0 } else { n };

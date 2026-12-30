@@ -3,7 +3,7 @@
 use crate::ability::*;
 use crate::card::CardDef;
 use crate::combat::CombatState;
-use crate::decision::{Agent, Answer, Decision, PassiveAgent};
+use crate::decision::{Agent, Answer, Chance, Decision, PassiveAgent};
 use crate::events::Event;
 use crate::mana::ManaPool;
 use crate::object::*;
@@ -1916,12 +1916,84 @@ impl Game {
         let mut lib = std::mem::take(&mut self.players[p.idx()].library);
         lib.shuffle(self.rng_for(p));
         self.players[p.idx()].library = lib;
+        self.stack_library(p);
         crate::reveal::reordered(self, p, &revealed);
         crate::zones::library_shuffled(self, p);
         // CR 701.23h: a search of this library is over.
         crate::search_rules::library_shuffled(self, p);
         // "For as long as that card remains on top of your library" ends.
         crate::cast_rules::library_shuffled(self, p);
+    }
+
+    /// Puts `p`'s shuffled library in the order the agent of a scripted game says.
+    fn stack_library(&mut self, p: PlayerId) {
+        let library = self.players[p.idx()].library.clone();
+        let shuffled = Chance::Shuffle {
+            library: library.clone(),
+        };
+        if let Some(Answer::Entities(v)) = self.loaded_chance(p, shuffled) {
+            let order: Vec<ObjectId> = v.iter().rev().filter_map(|e| e.object()).collect();
+            let sorted = |v: &[ObjectId]| {
+                let mut v = v.to_vec();
+                v.sort_unstable();
+                v
+            };
+            if sorted(&order) == sorted(&library) {
+                self.players[p.idx()].library = order;
+            }
+        }
+    }
+
+    /// How a scripted game's agent says something left to chance turns out
+    /// ([`crate::decision::Agent::chance`]).
+    pub(crate) fn loaded_chance(&mut self, p: PlayerId, event: Chance) -> Option<Answer> {
+        if self.dirty {
+            self.recompute();
+        }
+        let agents = self.agents.clone();
+        let mut guard = agents.0.lock().ok()?;
+        let answer = guard.get_mut(p.idx())?.chance(self, p, &event)?;
+        let exists = answer.names_only_existing(self.objects.len(), self.players.len());
+        exists.then_some(answer)
+    }
+
+    /// `picked`, chosen at random among `from` for `p`, or what the agent of a scripted game
+    /// says is.
+    pub(crate) fn picked_at_random(
+        &mut self,
+        p: PlayerId,
+        from: &[Entity],
+        picked: Vec<Entity>,
+    ) -> Vec<Entity> {
+        let (from, n) = (from.to_vec(), picked.len());
+        let within = |v: &[Entity], from: &[Entity]| {
+            let distinct = (1..v.len()).all(|i| !v[..i].contains(&v[i]));
+            v.len() == n && distinct && v.iter().all(|e| from.contains(e))
+        };
+        let event = Chance::Pick {
+            from: from.clone(),
+            n,
+        };
+        match n > 0 && !from.is_empty() {
+            true => match self.loaded_chance(p, event) {
+                Some(Answer::Entities(v)) if within(&v, &from) => v,
+                _ => picked,
+            },
+            false => picked,
+        }
+    }
+
+    /// [`Self::picked_at_random`] of objects.
+    pub(crate) fn objects_picked_at_random(
+        &mut self,
+        p: PlayerId,
+        from: &[ObjectId],
+        picked: Vec<ObjectId>,
+    ) -> Vec<ObjectId> {
+        let entities = |v: &[ObjectId]| v.iter().map(|o| Entity::Object(*o)).collect::<Vec<_>>();
+        let (from, picked) = (entities(from), entities(&picked));
+        let v = self.picked_at_random(p, &from, picked);
+        v.iter().filter_map(|e| e.object()).collect()
     }
 
     pub fn random_range(&mut self, lo: u32, hi_inclusive: u32) -> u32 {
