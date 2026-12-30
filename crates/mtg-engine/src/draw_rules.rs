@@ -173,6 +173,7 @@ fn acted_on(e: &Effect) -> [Option<&Sel>; 2] {
     match e {
         Effect::Move { what, .. }
         | Effect::Exile { what, .. }
+        | Effect::ExileUntil { what, .. }
         | Effect::Store { sel: what, .. }
         | Effect::AddCounters { what, .. }
         | Effect::RemoveCounters { what, .. }
@@ -281,8 +282,13 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
         return true;
     };
     // (A life gain that's one part of what's offered "simply has no effect", Leyline of
-    // Punishment's rulings.)
-    if !matches!(first, Effect::GainLife { .. }) && !can_choose(g, first, ctx) {
+    // Punishment's rulings; nor does the untapping of "you may untap it and remove it from
+    // combat", Gustcloak Harrier, for a creature that's untapped already.)
+    if !matches!(
+        first,
+        Effect::GainLife { .. } | Effect::Tap { .. } | Effect::Untap { .. }
+    ) && !can_choose(g, first, ctx)
+    {
         return false;
     }
     // What the later instructions call "it" or "them".
@@ -327,6 +333,32 @@ pub(crate) fn could_untap(g: &Game, o: ObjectId) -> bool {
     x.tapped && !x.phased_out && !crate::prohibitions::object_cant(g, o, ObjectAction::Untapped)
 }
 
+/// Whether the instruction `e` to tap or untap certain permanents ("tap or untap target
+/// permanent", "untap this creature") can be carried out for any of them: only an untapped
+/// permanent can be tapped, and only a tapped one untapped (CR 701.26a–b; [`could_untap`]).
+/// `None` if it's another instruction, or if which permanents isn't settled yet.
+pub(crate) fn can_tap_or_untap(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
+    let (what, tap) = match e {
+        Effect::Tap { what } => (what, true),
+        Effect::Untap { what } => (what, false),
+        _ => return None,
+    };
+    if !matches!(
+        what,
+        Sel::Target(_) | Sel::This | Sel::AttachedTo | Sel::TriggerObject | Sel::Var(_)
+    ) {
+        return None;
+    }
+    let able = |o: ObjectId| match tap {
+        true => !g.obj(o).tapped && !g.obj(o).phased_out,
+        false => could_untap(g, o),
+    };
+    Some(g.eval_sel(what, ctx).into_iter().any(|x| match x {
+        Entity::Object(o) => g.is_live(o) && able(o),
+        Entity::Player(_) => false,
+    }))
+}
+
 /// Whether a player may choose to have `e` performed (a "you may draw" choice, or a cost
 /// that includes drawing cards): not if it would have a player draw more cards than an
 /// effect lets them draw — including any card at all for a player who can't draw cards
@@ -364,7 +396,9 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     .all(|p| draws_left(g, p).is_none_or(|left| n <= left))
         }
         Effect::Seq(v) => in_order(g, v, ctx),
-        Effect::ChooseOne { options, .. } => options.iter().any(|(_, e)| can_choose(g, e, ctx)),
+        Effect::ChooseOne { options, .. } => options.iter().any(|(label, e)| {
+            can_choose(g, e, ctx) && !crate::impossible_options::is_impossible(g, label, e, ctx)
+        }),
         // CR 608.2d: a player can't choose an impossible option. "You may look at (reveal)
         // the top card of your library" with no card there can't be chosen, so "if you do"
         // is false (Counterbalance with an empty library).
@@ -454,6 +488,9 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
             let there = g.objects_matching(f, ctx);
             there.is_empty() || there.into_iter().any(|o| could_untap(g, o))
         }
+        // The same of a single permanent: "you may untap target creature" (Beacon Hawk), "you
+        // may untap this creature" (Nettle Sentinel).
+        Effect::Tap { .. } | Effect::Untap { .. } => can_tap_or_untap(g, e, ctx).unwrap_or(true),
         // "You may discard two cards" / "you may discard a creature card": enough such
         // cards in hand (CR 701.9a: only cards can be discarded).
         Effect::Discard {
