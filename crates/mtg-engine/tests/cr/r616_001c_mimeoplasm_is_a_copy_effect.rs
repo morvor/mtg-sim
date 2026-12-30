@@ -129,10 +129,9 @@ fn the_mimeoplasms_counters_are_lost_if_the_clone_it_copies_copies_something() {
     cr!("707.5", "707.9e", "616.1f");
     interp!("enters-with-if-it-copied-lost-to-a-later-copy-effect");
     supported("Clone");
-    for (copies, name, counters, pt) in [
-        (true, "Craw Wurm", 0, (6, 4)),
-        (false, "Clone", 3, (3, 3)),
-    ] {
+    for (copies, name, counters, pt) in
+        [(true, "Craw Wurm", 0, (6, 4)), (false, "Clone", 3, (3, 3))]
+    {
         let mut t = TestGame::new(2);
         let wurm = t.battlefield(P1, "Craw Wurm");
         let clone = t.graveyard(P1, "Clone");

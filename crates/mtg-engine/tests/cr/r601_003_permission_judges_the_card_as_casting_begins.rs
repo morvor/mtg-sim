@@ -69,7 +69,11 @@ fn a_permission_by_power_counts_the_card_among_those_in_the_graveyard() {
         ("Tarmogoyf", vec!["Island"], None),
         // "Other creature cards": 1/1 in the graveyard as on the stack, and 2/2.
         ("Boneyard Mycodrax", vec!["Grizzly Bears"], Some((1, 1))),
-        ("Boneyard Mycodrax", vec!["Grizzly Bears", "Hill Giant"], None),
+        (
+            "Boneyard Mycodrax",
+            vec!["Grizzly Bears", "Hill Giant"],
+            None,
+        ),
         // "Leonardo gets +1/+0 for each other creature you control." isn't
         // characteristic-defining: 1/3 but on the battlefield (CR 113.6).
         ("Leonardo, Big Brother", vec!["Grizzly Bears"], Some((1, 3))),
@@ -135,16 +139,28 @@ fn another_set_of_characteristics_is_judged_in_place_of_the_cards() {
         // A 3/3, 1/1 prototyped.
         ("Combat Thresher", vec![prototype], vec![CastMethod::Normal]),
         // A 2/2 face down, which Leonardo doesn't permit.
-        ("Abzan Guide", vec![], vec![CastMethod::Normal, morph.clone()]),
+        (
+            "Abzan Guide",
+            vec![],
+            vec![CastMethod::Normal, morph.clone()],
+        ),
         // A 1/1 with a sorcery as its Adventure.
         (
             "Cheeky House-Mouse // Squeak By",
             vec![CastMethod::Normal],
             vec![CastMethod::Half(1)],
         ),
-        // A 1/1 as a creature spell; bestowed it's none.
-        ("Leafcrown Dryad", vec![], vec![CastMethod::Normal, bestow.clone()]),
-        ("Nyxborn Eidolon", vec![], vec![bestow.clone()]),
+        // A 2/2, a 2/1 and a 1/1 as creature spells; bestowed they're none.
+        (
+            "Leafcrown Dryad",
+            vec![],
+            vec![CastMethod::Normal, bestow.clone()],
+        ),
+        (
+            "Nyxborn Eidolon",
+            vec![CastMethod::Normal],
+            vec![bestow.clone()],
+        ),
         ("Hopeful Eidolon", vec![CastMethod::Normal], vec![bestow]),
     ] {
         let mut t = game(&["Leonardo, Sewer Samurai", "Grizzly Bears"]);
@@ -222,7 +238,11 @@ fn a_type_the_card_has_only_in_the_graveyard_counts_as_casting_begins() {
         let spell = cast(&mut t, giant, "Hill Giant");
         assert_eq!(spell, ashes.then_some((3, 3)), "{ashes} {mycosynth}");
         if ashes {
-            assert!(!t.g.obj(*t.g.stack.last().unwrap()).chars.has_subtype("Zombie"));
+            assert!(!t
+                .g
+                .obj(*t.g.stack.last().unwrap())
+                .chars
+                .has_subtype("Zombie"));
         }
     }
 }

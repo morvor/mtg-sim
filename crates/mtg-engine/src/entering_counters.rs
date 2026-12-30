@@ -235,9 +235,10 @@ impl Game {
                 Some(copied),
                 &m.etb.copy_extras,
             );
-            let added = extra.added.into_iter().map(|(k, n)| {
-                (COPY_EXCEPTION_CLASS, k, n, COPY_EXTRA_TEXT.to_string())
-            });
+            let added = extra
+                .added
+                .into_iter()
+                .map(|(k, n)| (COPY_EXCEPTION_CLASS, k, n, COPY_EXTRA_TEXT.to_string()));
             let by_abilities = extra
                 .by_abilities
                 .into_iter()
