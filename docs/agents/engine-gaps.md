@@ -3421,5 +3421,8 @@ All S, and older than the item.
   two Borg Queens, Perfection Manifest that an opponent owns: the legend rule puts one into the opponent's graveyard, and the other one's trigger has to
   assimilate it from there, forever (104.4b, 733.4: a draw, when no other creature card is there to be chosen). `game_end.rs` (`note_decision`) lets a choice of
   targets that are alike count as mandatory, but not the choice of which of two identical permanents to keep, so the game goes on to the action limit
-  (`mtg-sim --every-card --from 3234 --count 1 --game 0 --max-turns 30`: over 60 s, so the sweep reports it as slow). Older than the item: the sweep's
-  decks change with the card pool, and this one now has the Queen on both sides with nothing else to assimilate.
+  (`mtg-sim --every-card --from 3234 --count 1 --games-per-card 8 --max-turns 30 --slow 5 --timeout 60`: games 0 and 1 are stopped, so the sweep reports
+  her as slow). Older than cards7-trek: on the code before it (e7cc8e8a, where she's card 3232) the same command stops games 5 and 6 in the same loop (game 5
+  alone ends after 277 s), and the loop set up by hand (a player's own Queen enters while they control one of an opponent's two and the other is in that
+  opponent's graveyard) goes on on both, for as long as it's played (12,000 steps). The sweep plays two games for each card, and which two changes with
+  the pool: neither of the old code's was one of those.
