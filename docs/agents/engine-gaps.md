@@ -3436,3 +3436,7 @@ All S, and older than the item.
 - **Counters that go with a copy effect and depend on what is copied aren't compared with the reference** (S; the comparison's, not the engine's): the
   reference's input has a fixed number and kind, so groups with Spark Double, Moritte of the Frost, Dominion Saboteur or Undercover Operative are counted as
   skipped (`crates/mtg-replace-compare/README.md`). The number for the choice made could be taken from the log once the copy is chosen.
+- **The order of Channel Harm among the effects on damage to one creature** (S; found by `scripts/replace_compare.sh`'s random damage boards on Dec 30, not looked
+  into, and in code the item didn't touch): `mtg-replace-compare damage 2026123017101 1 --orders`. Hill Giant deals 4 damage at once with its other damage to
+  Typhoid Rats, which have a shield counter, Heart of Light and Channel Harm's prevention on them; the damage Channel Harm deals afterwards ("equal to the damage
+  prevented this way") differs with the order the effects are listed in for the same boards (1 or 3 damage to the Rats). The script exits 1 for it.
