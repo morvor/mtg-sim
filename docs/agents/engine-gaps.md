@@ -2882,9 +2882,14 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   rulebreaker abilities (legal nowhere) stay unsupported.
   **Done (cards7-deck, Dec 30)** for the printed ones: a mana value, "any land cards", colors chosen for some kinds of
   cards, no maximum deck size (`commander_rules::DeckRule`).
-- **Commander Draft with boosters other than Commander Masters'** (903.13f, S; found by cards7-deck, Dec 30): the release
-  notes of Mystery Booster Commander Edition let its drafts, too, treat one-color commanders as having partner; the CR
-  names only Commander Masters, and `check_commander_draft_deck` follows it.
+- **Commander Draft with Mystery Booster Commander Edition's boosters** (903.13f; found by cards7-deck, Dec 30): the CR names
+  only Commander Masters, but the set's release notes ("Game Variant: Commander Draft") give its drafts two rules.
+  **Done (cards7-deck's review, Dec 30):** commanders of one or fewer colors are considered to have partner
+  (`check_commander_draft_deck` with `MYSTERY_BOOSTER_COMMANDER`).
+  **Open** (M): a player with a two-color deck and one commander of one of its colors (or none of either color) may add the
+  color (or two) to the deck's color identity; it's on an emblem in the command zone, which "a color in your commander's color
+  identity" (Command Tower) sees. That needs the colors as a parameter of the deck check and in `commanders_identity`, and a
+  game whose player has no commander.
 
 ## Left by leftovers-dec23-1 (Dec 23)
 

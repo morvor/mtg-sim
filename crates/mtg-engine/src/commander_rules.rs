@@ -215,7 +215,7 @@ pub fn basic_land_type_problems(
     let mut problems = Vec::new();
     let mut brawl_types: Vec<String> = Vec::new();
     for c in cards {
-        if basic_land_types(c).is_empty() || commander_allows(commander, c) {
+        if basic_land_types(c).is_empty() || any_mana_allowed(commander, c) {
             continue;
         }
         if brawl_basic_exception(c, &identity, brawl) {
@@ -256,8 +256,9 @@ pub const COMMANDER_DECK: &str = "commander deck:";
 pub enum DeckRule {
     /// "A deck with this commander can have Angel cards of any color identity" (Seluma,
     /// Light of Aysen): a card of one of these kinds may be in the deck whatever its color
-    /// identity. (One with a basic land type too, whatever mana it could produce: register
-    /// `rulebreaker-cards-of-any-color-identity-with-basic-land-types`.)
+    /// identity (CR 903.5c). It says nothing of the mana a card with a basic land type could
+    /// produce, so that rule (CR 903.5d) stays: register
+    /// `rulebreaker-cards-of-any-color-identity-with-basic-land-types`.
     AnyColorIdentity(Vec<CardKind>),
     /// "... can have any basic land cards", "... any land cards" (Grizzlegom, Hurloon Hero):
     /// neither a card's color identity (CR 903.5c) nor the mana it could produce (CR 903.5d)
@@ -382,18 +383,38 @@ pub fn no_maximum_deck_size(commander: &CardDef) -> bool {
     deck_rules(commander).contains(&DeckRule::NoMaximumSize)
 }
 
-/// CR 903.5e: whether an ability of `commander` that applies because it's the deck's
-/// commander lets `card` be in the deck whatever its color identity and the mana it could
-/// produce (CR 903.5c, 903.5d).
-fn commander_allows(commander: &CardDef, card: &CardDef) -> bool {
+/// CR 903.5e: whether `card` is of one of the kinds that `which` finds in the abilities of
+/// `commander`, which apply because it's the deck's commander.
+fn commander_allows(
+    commander: &CardDef,
+    card: &CardDef,
+    which: impl Fn(&DeckRule) -> Option<&[CardKind]>,
+) -> bool {
     let rules = deck_rules(commander);
-    if rules.is_empty() {
+    let kinds: Vec<&CardKind> = rules.iter().filter_map(which).flatten().collect();
+    if kinds.is_empty() {
         return false;
     }
     let c = crate::kw::partner::characteristics_outside_the_game(card);
-    rules.iter().any(|r| match r {
-        DeckRule::AnyColorIdentity(of) | DeckRule::Any(of) => of.iter().any(|k| k.matches(&c)),
-        DeckRule::ChosenColors { .. } | DeckRule::NoMaximumSize => false,
+    kinds.iter().any(|k| k.matches(&c))
+}
+
+/// Whether the commander lets `card` be in the deck whatever its color identity (CR 903.5c).
+fn any_color_identity_allowed(commander: &CardDef, card: &CardDef) -> bool {
+    commander_allows(commander, card, |r| match r {
+        DeckRule::AnyColorIdentity(of) | DeckRule::Any(of) => Some(of),
+        DeckRule::ChosenColors { .. } | DeckRule::NoMaximumSize => None,
+    })
+}
+
+/// Whether the commander lets `card`, one with a basic land type, be in the deck whatever
+/// mana it could produce (CR 903.5d).
+fn any_mana_allowed(commander: &CardDef, card: &CardDef) -> bool {
+    commander_allows(commander, card, |r| match r {
+        DeckRule::Any(of) => Some(of),
+        DeckRule::AnyColorIdentity(_) | DeckRule::ChosenColors { .. } | DeckRule::NoMaximumSize => {
+            None
+        }
     })
 }
 
@@ -439,7 +460,7 @@ pub fn color_identity_problems<'a>(
         let ci = color_identity(card);
         if ci.union(identity) == identity
             || brawl_basic_exception(card, &identity, brawl)
-            || commander_allows(commander, card)
+            || any_color_identity_allowed(commander, card)
         {
             continue;
         }
@@ -706,19 +727,21 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &Ctx) -> bool {
 // --- Commander Draft (CR 903.13) ------------------------------------------------------
 
 /// Set codes of the draft boosters that give Commander Draft players extra options
-/// (CR 903.13e, 903.13f).
+/// (CR 903.13e, 903.13f; Mystery Booster Commander Edition by its release notes of Aug 3,
+/// 2026, "Game Variant: Commander Draft").
 pub const COMMANDER_LEGENDS: &str = "cmr";
 pub const COMMANDER_MASTERS: &str = "cmm";
 pub const BALDURS_GATE: &str = "clb";
+pub const MYSTERY_BOOSTER_COMMANDER: &str = "mbc";
 
 /// Checks a Commander Draft deck (CR 903.13f): the Commander deck construction rules
 /// (CR 903.5) except that the deck must contain at least 60 cards with no maximum, it may
 /// include any number of cards from the player's card pool with the same name, and with
-/// Commander Masters boosters any card that can be a commander by itself and whose color
-/// identity has one or fewer colors is considered to have partner. `deck` includes the
-/// commanders; `pool` is the player's card pool; `sets` are the codes of the draft
-/// boosters used. A player may add up to two cards named The Prismatic Piper (with
-/// Commander Legends or Commander Masters boosters) or Faceless One (with Battle for
+/// Commander Masters or Mystery Booster Commander Edition boosters any card that can be a
+/// commander by itself and whose color identity has one or fewer colors is considered to have
+/// partner. `deck` includes the commanders; `pool` is the player's card pool; `sets` are the
+/// codes of the draft boosters used. A player may add up to two cards named The Prismatic Piper
+/// (with Commander Legends or Commander Masters boosters) or Faceless One (with Battle for
 /// Baldur's Gate boosters) to their pool, but only as their commanders (CR 903.13e).
 pub fn check_commander_draft_deck(
     deck: &[Arc<CardDef>],
@@ -733,13 +756,15 @@ pub fn check_commander_draft_deck(
     let mut problems = Vec::new();
     let refs: Vec<&CardDef> = commanders.iter().map(|c| c.as_ref()).collect();
     // Each of the two has partner: its own, or the one it's considered to have.
-    let masters_partners = sets.contains(&COMMANDER_MASTERS)
+    let considered_partners = [COMMANDER_MASTERS, MYSTERY_BOOSTER_COMMANDER]
+        .iter()
+        .any(|s| sets.contains(s))
         && refs.len() == 2
         && refs.iter().all(|c| {
             (can_be_commander(c, false) && color_identity(c).count() <= 1)
                 || partner_abilities(&c.front().chars).contains(&PartnerAbility::Partner)
         });
-    if !masters_partners {
+    if !considered_partners {
         if let Some(reason) = commanders_problem(&refs) {
             problems.push(DeckProblem::InvalidCommanders { reason });
         }

@@ -399,7 +399,7 @@ fn every_card_must_be_within_the_commanders_color_identity() {
 }
 
 /// A land card with basic land types and no rules text.
-pub fn typed_land(name: &str, types: &str) -> Arc<CardDef> {
+fn typed_land(name: &str, types: &str) -> Arc<CardDef> {
     Arc::new(oracle_card(name, &format!("Land — {types}"), "", None, ""))
 }
 

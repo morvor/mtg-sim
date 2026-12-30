@@ -4,6 +4,7 @@
 
 use crate::r100_common::*;
 use mtg_engine::card::{card, CardDef};
+use mtg_engine::decision::{Action, SpecialAction};
 use mtg_engine::game::GameConfig;
 use mtg_engine::object::Zone;
 use mtg_engine::subgame::{self, Subgame};
@@ -103,6 +104,43 @@ fn a_commander_is_a_card_of_the_starting_deck() {
             assert!(t.obj(land).tapped);
         }
         assert_eq!(cost(&mut t, P0, whtz), mana, "{others} other cards");
+    }
+}
+
+#[test]
+fn a_companion_and_the_size_of_the_deck() {
+    // Yorion, Sky Nomad: "Companion — Your starting deck contains at least twenty cards more
+    // than the minimum deck size", which is still 100 in Commander, though Whtz's deck has no
+    // maximum. The companion isn't a card of the starting deck, not even once it's in the game.
+    cr!("702.139a", "702.139b", "903.5a", "903.5e", "103.2a");
+    for (size, companion) in [(119, false), (120, true), (199, true)] {
+        let mut deck = fillers(size - 1);
+        deck.push(card(WHTZ));
+        let config = GameConfig {
+            starting_player: Some(P0),
+            skip_mulligans: true,
+            ..GameConfig::commander_game()
+        };
+        let mut t = pregame(config, vec![deck, fillers(100)]);
+        assert!(t.g.designate_commander(P0, WHTZ));
+        let yorion = t.g.add_to_sideboard(P0, vec![card("Yorion, Sky Nomad")])[0];
+        t.answer_choose(P0, &[Entity::Object(yorion)]);
+        t.g.start();
+        assert_eq!(
+            t.g.companion_of(P0),
+            companion.then_some(yorion),
+            "{size} cards"
+        );
+        if size == 199 {
+            to_main(&mut t, P0);
+            t.lands(P0, "Plains", 3);
+            t.g.turn.priority = Some(P0);
+            let to_hand = SpecialAction::CompanionToHand { card: yorion };
+            t.g.perform_action(P0, Action::Special(to_hand)).unwrap();
+            assert!(t.in_hand(P0, "Yorion, Sky Nomad"));
+            let whtz = t.battlefield(P0, WHTZ);
+            assert_eq!(cost(&mut t, P0, whtz), 3);
+        }
     }
 }
 

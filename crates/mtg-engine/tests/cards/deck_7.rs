@@ -4,6 +4,7 @@
 //! `tests/cr/r113_006b_triggers_only_if_command_zone.rs`.
 
 use super::structure_seed_common::{count_subtype, declare, go_to, subtype_ids, supported};
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -24,26 +25,28 @@ fn maular_doubles_power_and_toughness_of_big_attackers() {
     let serpent = t.battlefield(P0, "Bladecoil Serpent");
     // {4}{W}{W}, 6/6.
     let titan = t.battlefield(P0, "Sun Titan");
-    // {5}{U}{U}, 5/5, with a +1/+1 counter.
+    // {5}{U}{U}, 5/5.
     let sphinx = t.battlefield(P0, "Sphinx of the Final Word");
-    t.g.objects[sphinx.0 as usize]
-        .counters
-        .insert("+1/+1".into(), 1);
+    let counters = |t: &mut TestGame, n: u32| {
+        let c = &mut t.g.objects[sphinx.0 as usize].counters;
+        c.insert("+1/+1".into(), n);
+        t.g.dirty = true;
+        t.g.recompute();
+    };
     let all = [maular, serpent, titan, sphinx];
     declare(&mut t, &all.map(|a| (a, Entity::Player(P1))));
     t.advance_to_step(Step::DeclareAttackers);
     t.settle();
+    assert_eq!(t.stack_len(), 2);
+    // What's doubled is its power and toughness as the ability resolves: 6/6.
+    counters(&mut t, 1);
     t.resolve_all();
     assert_eq!(t.pt(maular), (20, 20));
     assert_eq!(t.pt(sphinx), (12, 12));
     assert_eq!(t.pt(serpent), (5, 4));
     assert_eq!(t.pt(titan), (6, 6));
-    // "+X/+X", not a new base: a counter put on it later adds 1.
-    t.g.objects[sphinx.0 as usize]
-        .counters
-        .insert("+1/+1".into(), 2);
-    t.g.dirty = true;
-    t.g.recompute();
+    // "+X/+Y", not a new base: a counter put on it later adds 1.
+    counters(&mut t, 2);
     assert_eq!(t.pt(sphinx), (13, 13));
     t.advance_to(P1, Step::Upkeep);
     assert_eq!(t.pt(maular), (10, 10));
@@ -114,12 +117,24 @@ fn tolabow_makes_otters_for_instants_and_sorceries() {
     t.settle();
     t.resolve_all();
     assert_eq!((count_subtype(&t, P0, "Otter"), t.pt(otter)), (3, (2, 2)));
+    // It's created even if the spell is countered meanwhile.
+    t.lands(P1, "Island", 2);
+    let opt = t.hand(P0, "Opt");
+    let opt = t.cast(P0, opt).go();
+    t.settle();
+    let counterspell = t.hand(P1, "Counterspell");
+    t.cast(P1, counterspell).target(opt).go();
+    t.resolve();
+    assert_eq!(t.g.find_in_zone(Zone::Graveyard(P0), "Opt").len(), 2);
+    assert_eq!(count_subtype(&t, P0, "Otter"), 3);
+    t.resolve_all();
+    assert_eq!(count_subtype(&t, P0, "Otter"), 4);
     t.lands(P1, "Mountain", 1);
     let shock = t.hand(P1, "Shock");
     t.cast(P1, shock).target(P0).go();
     t.settle();
     t.resolve_all();
-    assert_eq!(count_subtype(&t, P0, "Otter"), 3);
+    assert_eq!(count_subtype(&t, P0, "Otter"), 4);
 }
 
 #[test]

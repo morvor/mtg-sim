@@ -177,3 +177,83 @@ fn a_phased_out_one_does_not_trigger() {
         assert_eq!(t.life(P0), life);
     }
 }
+
+#[test]
+fn an_ability_about_creatures_dying_looks_back() {
+    // "Whenever a creature dies, ...": on the battlefield it dies with two others and sees all
+    // three (CR 603.10a: it still existed right before that); in the command zone it sees the
+    // two; in a graveyard none.
+    cr!("113.6b", "603.10a");
+    let text = "Whenever a creature dies, Test Mourner deals 1 damage to you. This ability triggers only if Test Mourner is in the command zone or on the battlefield.";
+    let mourner = Arc::new(oracle_card(
+        "Test Mourner",
+        "Legendary Creature — Human",
+        "{1}{B}{B}",
+        Some((3, 3)),
+        text,
+    ));
+    for (zone, deaths) in [
+        (Zone::Battlefield, 3),
+        (Zone::Command, 2),
+        (Zone::Graveyard(P0), 0),
+    ] {
+        let mut t = TestGame::with_config(2, GameConfig::commander_game());
+        t.place_def(P0, mourner.clone(), zone);
+        t.battlefield(P0, "Grizzly Bears");
+        t.battlefield(P1, "Grizzly Bears");
+        t.set_step(P1, Step::PrecombatMain);
+        t.lands(P1, "Plains", 4);
+        let wrath = t.hand(P1, "Wrath of God");
+        t.cast(P1, wrath).go();
+        t.resolve_all();
+        assert_eq!(t.life(P0), 40 - deaths, "{zone:?}");
+    }
+}
+
+#[test]
+fn an_ability_about_its_own_phasing_out_looks_back() {
+    // Teferi's Imp's "Whenever this creature phases out, discard a card" (CR 603.10b), with the
+    // zones the ability triggers from.
+    cr!("113.6b", "603.10b");
+    let def = oracle_card(
+        "Test Imp",
+        "Legendary Creature — Imp",
+        "{2}{U}",
+        Some((1, 1)),
+        "Whenever Test Imp phases out, Test Imp deals 1 damage to you. This ability triggers only if Test Imp is in the command zone or on the battlefield.",
+    );
+    let mut t = TestGame::with_config(2, GameConfig::commander_game());
+    let imp = t.custom(P0, def, Zone::Battlefield);
+    t.lands(P0, "Island", 2);
+    let ripple = t.hand(P0, "Reality Ripple");
+    t.cast(P0, ripple).target(imp).go();
+    t.resolve_all();
+    assert!(t.obj_now(imp).phased_out);
+    assert_eq!(t.life(P0), 39);
+}
+
+#[test]
+fn a_copy_has_the_ability_and_a_creature_without_abilities_does_not() {
+    cr!("113.6b", "707.2", "613.1f");
+    // P1's Clone as a copy of it: each deals 1 damage to its own controller.
+    let (mut t, c) = setup(Zone::Battlefield);
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Island", 4);
+    let clone = t.hand(P1, "Clone");
+    t.answer_yes(P1, true);
+    t.answer_choose(P1, &[Entity::Object(c)]);
+    t.cast(P1, clone).go();
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Test Visitor").len(), 2);
+    for (p, life) in [(P0, (39, 40)), (P1, (39, 39))] {
+        assert_eq!(upkeep(&mut t, p), 1);
+        t.resolve_all();
+        assert_eq!((t.life(P0), t.life(P1)), life);
+    }
+    // Humility: creatures lose all abilities, but a card in the command zone keeps its own.
+    for (zone, triggers) in [(Zone::Battlefield, 0), (Zone::Command, 1)] {
+        let (mut t, _) = setup(zone);
+        t.battlefield(P1, "Humility");
+        assert_eq!(upkeep(&mut t, P0), triggers, "{zone:?}");
+    }
+}
