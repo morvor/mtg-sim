@@ -526,6 +526,14 @@ fn move_again(
     cause: MoveCause,
     by: Option<PlayerId>,
 ) {
+    if r.made.contains_key(&new) {
+        // One of the cards of a melded or merged permanent, which left with it.
+        if let Zone::Library(p) = to {
+            r.libraries.insert(p);
+        }
+        r.kept += 1;
+        return;
+    }
     let Some(obj) = r.map(g, old) else {
         return;
     };
@@ -564,6 +572,10 @@ fn move_again(
     );
     if let Some(n) = moved {
         r.made.insert(new, n);
+        // Each card of a melded or merged permanent leaves with it (CR 713.8, 731.3).
+        let cards = |g: &Game, o| g.merges.left_together.get(&o).cloned().unwrap_or_default();
+        let theirs = cards(r.attempted, new).into_iter();
+        r.made.extend(theirs.zip(cards(g, n)));
         r.moved.insert(old, obj);
         r.kept += 1;
         if face_down {

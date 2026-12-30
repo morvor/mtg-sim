@@ -3217,6 +3217,7 @@ fn set_by_the_engine(v: i64) -> bool {
         transform_rules::TRANSFORMED_THIS_WAY,
         zone_move_grammar::RANDOM_PICK,
         zones::COST_EXILED,
+        zones::COST_EXILED_PERMANENTS,
         zones::COST_MOVED,
         zones::COST_MOVED_SELF,
         zones::COST_RETURNED,

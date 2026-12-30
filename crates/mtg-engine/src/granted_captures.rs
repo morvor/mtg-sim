@@ -83,16 +83,8 @@ fn substitute(v: &mut serde_json::Value, g: &Game, ctx: &Ctx) {
                             *v = serde_json::to_value(PlayerRef::Player(p)).unwrap_or(J::Null);
                         }
                     } else {
-                        let ids: Vec<ObjectId> = match ctx.vars.get(&var) {
-                            Some(e) => e
-                                .iter()
-                                .filter_map(|x| x.object())
-                                .map(|o| g.current(o))
-                                .collect(),
-                            None => last_linked_exile(g, ctx).into_iter().collect(),
-                        };
-                        *v =
-                            serde_json::to_value(Sel::All(Filter::Objects(ids))).unwrap_or(J::Null);
+                        let cards = Sel::All(Filter::Objects(exiled(g, ctx)));
+                        *v = serde_json::to_value(cards).unwrap_or(J::Null);
                     }
                     return;
                 }
@@ -108,18 +100,13 @@ fn substitute(v: &mut serde_json::Value, g: &Game, ctx: &Ctx) {
     }
 }
 
-/// The card the resolving ability most recently exiled with its source (CR 607.2a): the
-/// last object linked to the source's ability that is in exile now. (Tokens the ability
-/// created are linked too, but aren't in exile.)
-fn last_linked_exile(g: &Game, ctx: &Ctx) -> Option<ObjectId> {
-    let src = ctx.source?;
-    g.obj(src)
-        .linked
-        .get(&ctx.link)?
-        .iter()
-        .rev()
-        .map(|o| g.current(*o))
-        .find(|o| g.is_live(*o) && g.obj(*o).zone == crate::object::Zone::Exile)
+/// "The exiled card" as the effect resolving in `ctx` creates the grant: the cards that
+/// effect stored in [`CAPTURED_EXILED`], or that a cost paid as it resolves exiled
+/// (`cost_effects::note_paid`), followed to where they are now (CR 400.7).
+fn exiled(g: &Game, ctx: &Ctx) -> Vec<ObjectId> {
+    let stored = ctx.vars.get(&CAPTURED_EXILED).into_iter().flatten();
+    let cards = stored.filter_map(|e| e.object()).map(|o| g.current(o));
+    cards.collect()
 }
 
 /// The link of an ability a token copy gets from its creating effect's exceptions that
@@ -192,9 +179,8 @@ pub fn confine_to_created(mods: &[Modification]) -> Vec<Modification> {
 }
 
 /// Records, on the tokens `created` by the effect resolving in `ctx`, the cards that
-/// effect exiled for a confined granted ability ([`confine_to_created`]): the objects it
-/// stored in [`CAPTURED_EXILED`] (followed to where they are now, CR 400.7), or else the
-/// card its source's ability exiled last. Only tokens with such an ability keep them.
+/// effect exiled for a confined granted ability ([`confine_to_created`], [`exiled`]). Only
+/// tokens with such an ability keep them.
 pub fn keep_created_exiled(g: &mut Game, ctx: &Ctx, created: &[ObjectId]) {
     let keeps: Vec<ObjectId> = created
         .iter()
@@ -211,14 +197,7 @@ pub fn keep_created_exiled(g: &mut Game, ctx: &Ctx, created: &[ObjectId]) {
     if keeps.is_empty() {
         return;
     }
-    let exiled: Vec<ObjectId> = match ctx.vars.get(&CAPTURED_EXILED) {
-        Some(e) => e
-            .iter()
-            .filter_map(|x| x.object())
-            .map(|o| g.current(o))
-            .collect(),
-        None => last_linked_exile(g, ctx).into_iter().collect(),
-    };
+    let exiled = exiled(g, ctx);
     for t in keeps {
         let linked = g.objects[t.0 as usize]
             .linked

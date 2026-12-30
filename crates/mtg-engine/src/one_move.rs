@@ -329,12 +329,18 @@ pub(crate) fn note(g: &mut Game, inner: &Effect, part: &mut Part, moved: Moved, 
         }
         g.link_to_creator(ctx, &entered);
     }
-    // What each became, without those that didn't move: "it" is a card put somewhere.
+    // What each became (each card of a melded or merged permanent, CR 713.8c, 731.3c), without
+    // those that didn't move: "it" is a card put somewhere.
+    let moved = olds.iter().filter_map(|o| became.get(o).copied().flatten());
+    crate::merge::found_moved(g, moved.collect(), ctx);
     let follow = |v: &[Entity]| -> Vec<Entity> {
         v.iter()
-            .filter_map(|e| match e.object().and_then(|o| became.get(&o)) {
-                Some(new) => new.map(Entity::Object),
-                None => Some(*e),
+            .flat_map(|e| match e.object().and_then(|o| became.get(&o)) {
+                Some(new) => crate::merge::found_all(g, new.iter().copied().collect())
+                    .into_iter()
+                    .map(Entity::Object)
+                    .collect(),
+                None => vec![*e],
             })
             .collect()
     };

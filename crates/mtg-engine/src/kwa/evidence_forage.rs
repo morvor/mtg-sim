@@ -312,7 +312,8 @@ impl KeywordActionRules for CollectEvidence {
     }
 }
 
-/// The cards an instruction to collect evidence can't exile (its `what`).
+/// The cards an instruction to collect evidence can't exile (its `what`: "exile it and collect
+/// evidence 4"), each of them if that was a melded or merged permanent (CR 713.8c, 731.3c).
 fn excluded(g: &Game, a: &Args, ctx: &Ctx) -> Vec<ObjectId> {
     if matches!(a.what, Sel::None) {
         return vec![];
@@ -320,7 +321,7 @@ fn excluded(g: &Game, a: &Args, ctx: &Ctx) -> Vec<ObjectId> {
     g.eval_sel(a.what, ctx)
         .into_iter()
         .filter_map(|e| e.object())
-        .map(|o| g.current(o))
+        .flat_map(|o| crate::merge::found_objects(g, g.current(o)))
         .collect()
 }
 

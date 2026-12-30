@@ -233,16 +233,10 @@ fn follow_it(g: &Game, ctx: &mut Ctx) {
     if ctx.nums.remove(&crate::replacement::FOLLOW_IT).is_none() {
         return;
     }
-    if let Some(it) = ctx.vars.get_mut(&vars::IT) {
-        let now = it.iter().flat_map(|e| match e {
-            Entity::Object(o) => crate::merge::found_objects(g, g.current(*o))
-                .into_iter()
-                .map(Entity::Object)
-                .collect(),
-            p => vec![*p],
-        });
-        *it = now.collect();
-    }
+    let it = ctx.vars.get(&vars::IT).into_iter().flatten();
+    let now = it.filter_map(|e| e.object()).map(|o| g.current(o));
+    let now = crate::merge::found_moved(g, now.collect(), ctx);
+    ctx.set_var(vars::IT, now.into_iter().map(Entity::Object).collect());
 }
 
 /// Performs `e`, or its step `step` if it's a sequence with a step that deals damage: what

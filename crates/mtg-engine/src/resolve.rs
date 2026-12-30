@@ -785,9 +785,9 @@ impl Game {
                 let (moved, started) = self.move_objects_started(moves);
                 let mut res: Vec<ObjectId> = moved.into_iter().flatten().collect();
                 res.extend(stayed);
-                crate::zones::note_source_moved(ctx, what, &res);
                 // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
                 let mut res = crate::merge::found_moved(self, res, ctx);
+                crate::zones::note_source_moved(ctx, what, &res);
                 if to.zone == ZoneKind::Battlefield && !crate::one_move::note_entering(self, &res) {
                     // A card put somewhere else instead (Containment Priest, CR 614.6)
                     // didn't enter: "it" refers only to what's on the battlefield.
@@ -4708,7 +4708,7 @@ impl Game {
     pub(crate) fn link_to_creator(&mut self, ctx: &Ctx, objs: &[ObjectId]) {
         let Some(src) = ctx.source else { return };
         for o in objs {
-            if *o == src || self.current(src) == *o || !self.is_live(*o) {
+            if *o == src || crate::merge::came_from(self, *o, src) || !self.is_live(*o) {
                 continue;
             }
             self.objects[src.0 as usize]

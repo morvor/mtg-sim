@@ -345,6 +345,11 @@ pub const COST_MOVED_SELF: Var = vars::USER + 133;
 /// objects they became in exile ("the exiled card", CR 400.7j). Other objects the cost
 /// moved (sacrificed permanents, discarded cards) aren't among them.
 pub const COST_EXILED: Var = vars::USER + 131;
+/// The permanents an exile cost of the spell or ability being resolved exiled, as they last
+/// existed on the battlefield: "the exiled creature's mana value" (Food Chain) is the
+/// creature's (CR 608.2h), not that of the card or cards it became ("the exiled creature, not
+/// the exiled card", Curie, Emergent Intelligence's ruling).
+pub const COST_EXILED_PERMANENTS: Var = vars::USER + 134;
 /// "The exiled card" exiled from a graveyard, for its power or toughness: the card as it
 /// last existed in the graveyard (CR 608.2h, 113.7a; the rulings of Dread Defiler, Scour
 /// the Desert, Young Deathclaws and Ritual of the Returned; interpretation
@@ -439,11 +444,13 @@ pub fn record_cost_moved(
         let now = g.current(*o);
         (now != *o && g.is_live(now) && public(g.obj(now).zone)).then_some(Entity::Object(now))
     };
-    // Each of its cards if it was a melded or merged permanent (CR 713.8c, 731.3c).
-    let cards_in = |o: &ObjectId, public: &dyn Fn(Zone) -> bool| -> Vec<Entity> {
-        let now = now_in(o, public).and_then(|e| e.object());
-        let cards = now.map(|now| crate::merge::found_objects(g, now));
-        cards.into_iter().flatten().map(Entity::Object).collect()
+    // Each of its cards if it was a melded or merged permanent (CR 713.8c, 731.3c), which may
+    // be in different zones (a commander put into the command zone instead, CR 903.9c).
+    let cards_in = |o: &ObjectId, zone: &dyn Fn(Zone) -> bool| -> Vec<Entity> {
+        let now = g.current(*o);
+        let mut cards = crate::merge::found_objects(g, now);
+        cards.retain(|c| now != *o && g.is_live(*c) && zone(g.obj(*c).zone));
+        cards.into_iter().map(Entity::Object).collect()
     };
     // (A card milled as a cost that a replacement effect revealed and put into a hidden
     // zone is recorded as it last existed: `Game::mill_seen`, the only library cards a cost
@@ -525,18 +532,21 @@ pub fn record_cost_moved(
     exiled.extend(by_action);
     if !exiled.is_empty() {
         vars.insert(COST_EXILED, exiled);
+        let permanents = paid.exiled.iter().filter(|o| {
+            g.obj(**o).zone == Zone::Battlefield && !cards_in(o, &|z| z == Zone::Exile).is_empty()
+        });
+        let permanents: Vec<Entity> = permanents.map(|o| Entity::Object(*o)).collect();
+        vars.insert(COST_EXILED_PERMANENTS, permanents);
     }
     // Permanents a "return [a permanent] to its owner's hand" cost returned ("unless that
-    // land had a nonbasic land type"), as they last existed on the battlefield (CR
-    // 608.2h): the card in the hand is hidden and a new object.
+    // land had a nonbasic land type"), as they last existed on the battlefield (CR 608.2h: the
+    // card in the hand is hidden and a new object), though their owner may have put a commander
+    // into the command zone instead (CR 903.9b): the cost was paid all the same (CR 118.11).
     let returned: Vec<Entity> = paid
         .objects
         .iter()
-        .filter(|o| g.obj(**o).zone == Zone::Battlefield)
-        .filter(|o| {
-            let now = g.current(**o);
-            now != **o && g.is_live(now) && matches!(g.obj(now).zone, Zone::Hand(_))
-        })
+        .filter(|o| g.obj(**o).zone == Zone::Battlefield && !g.is_live(**o))
+        .filter(|o| !paid.sacrificed.contains(o) && !paid.exiled.contains(o))
         .map(|o| Entity::Object(*o))
         .collect();
     if !returned.is_empty() {
@@ -719,6 +729,15 @@ pub fn cost_exiled_text(cost: &Cost, effect: &str) -> Option<String> {
         }
     }
     changed.then_some(text)
+}
+
+/// What "that creature" of [`cost_exiled_text`] is: the permanent itself where a
+/// characteristic of "the exiled creature" is asked for, else what it became in exile.
+pub fn cost_exiled_referent(effect: &str) -> Var {
+    match effect.contains("the exiled creature's ") {
+        true => COST_EXILED_PERMANENTS,
+        false => COST_EXILED,
+    }
 }
 
 /// The card types of cards that can't leave the command zone (CR 400.4b).

@@ -191,6 +191,14 @@ fn it_objects(ctx: &Ctx) -> Vec<ObjectId> {
         .unwrap_or_default()
 }
 
+/// The source as it is now, wherever it went: each of its cards if it was a melded or merged
+/// permanent (CR 713.8c, 731.3c).
+fn this_now(g: &Game, ctx: &Ctx) -> Vec<ObjectId> {
+    let now = ctx.source.map(|s| crate::merge::found_objects(g, g.current(s)));
+    let now = now.into_iter().flatten();
+    now.filter(|o| g.is_live(*o)).collect()
+}
+
 /// Performs an ante-related `Effect::Custom`, if `name` is one.
 pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
     match name {
@@ -206,22 +214,17 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
         }
         ANTE_THIS => {
             ctx.prev_happened = false;
-            let Some(src) = ctx.source.map(|s| g.current(s)) else {
-                return true;
-            };
-            if !g.is_live(src) || g.obj(src).zone == Zone::Ante {
-                return true;
+            for o in this_now(g, ctx) {
+                // CR 407.4: only its owner can ante it.
+                if g.obj(o).zone != Zone::Ante {
+                    ctx.prev_happened |= ante(g, ctx.controller, o, ctx.source).is_some();
+                }
             }
-            // CR 407.4: only its owner can ante it.
-            let new = ante(g, ctx.controller, src, ctx.source);
-            ctx.prev_happened = new.is_some();
             true
         }
         OTHER_ANTE_CARDS_TO_GRAVEYARD => {
             let p = ctx.controller;
-            // (Each card, if it was a merged permanent: CR 731.3c.)
-            let src = ctx.source.map(|s| g.current(s));
-            let this = src.map_or(vec![], |s| crate::merge::found_objects(g, s));
+            let this = this_now(g, ctx);
             let cards: Vec<ObjectId> = g
                 .ante
                 .iter()
@@ -258,33 +261,27 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
             if !ctx.source.is_some_and(|s| object_is_ante_card(g, s)) {
                 return true;
             }
-            let Some(src) = ctx.source.map(|s| g.current(s)) else {
-                return true;
-            };
+            let this = this_now(g, ctx);
             let you = ctx.controller;
             for o in it_objects(ctx) {
                 let o = g.current(o);
-                if !g.is_live(o) || o == src {
+                if !g.is_live(o) || this.contains(&o) {
                     continue;
                 }
                 let them = g.obj(o).owner;
-                set_owner(g, src, them);
+                for t in &this {
+                    set_owner(g, *t, them);
+                }
                 set_owner(g, o, you);
             }
             true
         }
         EXILED_THIS_TO_GRAVEYARD => {
-            let Some(src) = ctx.source.map(|s| g.current(s)) else {
-                return true;
-            };
-            if g.is_live(src) && g.obj(src).zone == Zone::Exile {
-                let owner = g.obj(src).owner;
-                g.move_object(
-                    src,
-                    Zone::Graveyard(owner),
-                    MoveCause::Effect,
-                    Some(ctx.controller),
-                );
+            for o in this_now(g, ctx) {
+                if g.obj(o).zone == Zone::Exile {
+                    let to = Zone::Graveyard(g.obj(o).owner);
+                    g.move_object(o, to, MoveCause::Effect, Some(ctx.controller));
+                }
             }
             true
         }
@@ -324,12 +321,12 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
                     ..base.clone()
                 })
                 .collect();
-            if let Some(src) = ctx.source.map(|s| g.current(s)).filter(|s| g.is_live(*s)) {
-                let owner = g.obj(src).owner;
-                if g.obj(src).zone != Zone::Graveyard(owner) {
+            for obj in this_now(g, ctx) {
+                let to = Zone::Graveyard(g.obj(obj).owner);
+                if g.obj(obj).zone != to {
                     moves.push(MoveEv {
-                        obj: src,
-                        to: Zone::Graveyard(owner),
+                        obj,
+                        to,
                         ..base.clone()
                     });
                 }
@@ -392,12 +389,16 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
 }
 
 /// Changes an object's owner (CR 108.3: only the rules for ante care, 407.3). A card in
-/// a graveyard, hand or library stays where it is until an instruction moves it.
+/// a graveyard, hand or library stays where it is until an instruction moves it. The owner
+/// of a melded or merged permanent owns each of its cards.
 fn set_owner(g: &mut Game, obj: ObjectId, p: PlayerId) {
     if g.obj(obj).owner == p {
         return;
     }
-    g.objects[obj.0 as usize].owner = p;
+    let cards = crate::merge::physical_components(g, obj);
+    for o in cards.into_iter().chain([obj]) {
+        g.objects[o.0 as usize].owner = p;
+    }
     g.log(|g| format!("{p} becomes the owner of {}", g.describe(obj)));
     g.dirty = true;
 }
@@ -415,7 +416,7 @@ pub fn exchange_ownership(g: &mut Game, ctx: &Ctx) -> bool {
     if !object_is_ante_card(g, source) {
         return false;
     }
-    let src = g.current(source);
+    let this = this_now(g, ctx);
     let others: Vec<ObjectId> = it_objects(ctx)
         .into_iter()
         .map(|o| g.current(o))
@@ -424,14 +425,16 @@ pub fn exchange_ownership(g: &mut Game, ctx: &Ctx) -> bool {
     let [other] = others[..] else {
         return false;
     };
-    if !g.is_live(src) || other == src {
+    if this.is_empty() || this.contains(&other) {
         return false;
     }
-    let (a, b) = (g.obj(src).owner, g.obj(other).owner);
+    let (a, b) = (g.obj(this[0]).owner, g.obj(other).owner);
     if a == b {
         return false;
     }
-    set_owner(g, src, b);
+    for t in this {
+        set_owner(g, t, b);
+    }
     set_owner(g, other, a);
     true
 }

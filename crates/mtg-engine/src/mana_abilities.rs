@@ -2697,10 +2697,11 @@ fn limited_by_objects_only(a: &Ability, act: &ActivatedAbility, total: &Cost) ->
 
 /// The variables through which a mana ability's effect refers to the objects its cost
 /// took ("the sacrificed land", "the exiled creature", CR 400.7j; "that land", untapped).
-const COST_OBJECT_VARS: [Var; 5] = [
+const COST_OBJECT_VARS: [Var; 6] = [
     vars::SACRIFICED,
     crate::cost_sets::COST_UNTAPPED,
     crate::zones::COST_EXILED,
+    crate::zones::COST_EXILED_PERMANENTS,
     crate::zones::COST_MOVED,
     crate::discard_rules::DISCARDED,
 ];

@@ -731,6 +731,19 @@ pub fn is_card_of(g: &Game, s: ObjectId, id: ObjectId) -> bool {
     cards.is_some_and(|v| v.contains(&id))
 }
 
+/// Whether the object `id` is one that `s` became, however often it has changed zones since:
+/// any of its cards if `s` was a melded or merged permanent (CR 400.7, 713.8, 731.3).
+pub fn came_from(g: &Game, id: ObjectId, s: ObjectId) -> bool {
+    let mut before = g.obj(id).prev;
+    while let Some(o) = before {
+        if o == s {
+            return true;
+        }
+        before = g.obj(o).prev;
+    }
+    false
+}
+
 /// The cards that melded and merged permanents moved by the spell or ability became
 /// ([`found_moved`]).
 pub(crate) const MOVED_AS_ONE: Var = vars::USER + 43_504;

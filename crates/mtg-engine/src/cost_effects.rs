@@ -216,6 +216,14 @@ pub fn note_paid(g: &mut Game, cost: &crate::ability::Cost, ctx: &mut Ctx) {
             .collect();
         ctx.set_var(crate::ability::vars::TAPPED, tapped);
     }
+    // "you may pay {1} and exile it. If you do, create a ... token. It gains "... return the
+    // exiled card ..."" (Timothar, Baron of Bats): the cards it exiled, each card of what was
+    // one permanent (CR 713.8c, 731.3c).
+    let mut exiled = std::collections::BTreeMap::new();
+    crate::zones::record_cost_moved(g, &paid, &mut exiled);
+    if let Some(exiled) = exiled.remove(&crate::zones::COST_EXILED) {
+        ctx.set_var(crate::granted_captures::CAPTURED_EXILED, exiled);
+    }
     let discards = cost
         .parts
         .iter()

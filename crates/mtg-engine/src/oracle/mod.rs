@@ -683,7 +683,8 @@ fn parse_activated(cost_s: &str, eff_s: &str, full: &str, ctx: &CompileContext) 
             let eff_text = sac_text.as_deref().unwrap_or(eff_text);
             match crate::zones::cost_exiled_text(&cost, eff_text) {
                 Some(text) => {
-                    effects::parse_body_with_it(&text, ctx, Sel::Var(crate::zones::COST_EXILED))
+                    let it = crate::zones::cost_exiled_referent(eff_text);
+                    effects::parse_body_with_it(&text, ctx, Sel::Var(it))
                 }
                 // "{U}, Exile the top card of your library: If it's a snow land card, ...":
                 // "it" would be the exiled card, but the effect has no referent for it

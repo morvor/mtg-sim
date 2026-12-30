@@ -2776,8 +2776,9 @@ pub fn apply_mod(
         Modification::AddAbility(a) => {
             // An ability a card gave itself before it changed zones ("you may exile ~. If
             // you do, it gains \"... if ~ is exiled ...\"", Cosima) is its own, from the
-            // object it is now.
-            let from = ctx.source.map(|s| if g.current(s) == _target { _target } else { s });
+            // object it is now: of each card if it was a melded or merged permanent.
+            let its_own = |s: &ObjectId| !g.is_live(*s) && crate::merge::came_from(g, _target, *s);
+            let from = ctx.source.map(|s| if its_own(&s) { _target } else { s });
             c.abilities.push(acquired_ability(g, a, from, _target))
         }
         // Replaced by the ability itself as the effect is created (`Game::fix_mods`).

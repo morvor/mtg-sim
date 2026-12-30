@@ -401,13 +401,13 @@ impl Game {
             }
         }
         self.entering = prev_entering;
-        crate::zones::face_down_exiled(
-            self,
-            face_down_exiles
-                .into_iter()
-                .filter_map(|(i, src)| out[i].map(|o| (o, src)))
-                .collect(),
-        );
+        // (Each card of a melded or merged permanent, CR 713.8, 731.3.)
+        let cards = |(i, src): (usize, Option<ObjectId>)| {
+            let cards = out[i].map(|o| crate::merge::found_objects(self, o));
+            cards.into_iter().flatten().map(move |o| (o, src))
+        };
+        let face_down = face_down_exiles.into_iter().flat_map(cards).collect();
+        crate::zones::face_down_exiled(self, face_down);
         if let Some(outer_kept) = outer_kept {
             self.zones.performing_before = outer_kept;
         }
