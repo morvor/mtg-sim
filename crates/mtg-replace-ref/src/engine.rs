@@ -21,8 +21,11 @@
 //!    the objects it moves as it enters). That is done once every event of the step has been
 //!    through the loop, all of it together, before the permanents enter (README reading 12).
 //! 4. The results of the damage that will be dealt (120.3, 120.4c) go through the loop
-//!    last. The events that end it unreplaced happen together (one output group, zone
-//!    changes last), then what follows them (draws, "then", 615.5), as steps of their own.
+//!    after the rest; then the losses of life of a player with an effect that asks what the
+//!    step makes of their life total ([`Pattern::LifeReduced`]); and last "your life total
+//!    becomes N", which counts all of it (README reading 25). The events that end it
+//!    unreplaced happen together (one output group, zone changes last), then what follows
+//!    them (draws, "then", 615.5), as steps of their own.
 //!
 //! The effects of static abilities (and "can't" effects) that apply to a step are those
 //! whose sources were there as the step was proposed (614.4); see [`Frame`].
@@ -1378,7 +1381,8 @@ impl<'a> Engine<'a> {
         held.extend(hold_set_life(&mut now));
         // The cards an event takes from the top of a library are settled as it replaces
         // another, before the player's next event in the step is looked at: now, or, if an
-        // effect applies to it ("If an opponent would mill one or more cards"), as their next.
+        // effect applies to it ("If an opponent would mill one or more cards") or to one
+        // before it in the sequence, as their next.
         let mut evs = vec![];
         let mut next = vec![];
         for q in now {
@@ -1386,7 +1390,7 @@ impl<'a> Engine<'a> {
                 Event::Mill { .. } | Event::ExileTop { .. }
                     if self.restricted_by(&q.ev).is_none() =>
                 {
-                    if self.offered(&q).is_empty() {
+                    if next.is_empty() && self.offered(&q).is_empty() {
                         evs.extend(self.expand(&q));
                     } else {
                         next.push(q);

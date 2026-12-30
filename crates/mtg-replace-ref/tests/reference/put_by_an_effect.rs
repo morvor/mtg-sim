@@ -588,10 +588,19 @@ fn adrix_and_nev(s: &mut S) {
 #[test]
 fn tokens_created_as_a_cost() {
     cr!("614.16", "118.12", "702.24a", "616.1f", "118.11");
+    ruling!(
+        "B.O.B. (Bevy of Beebles)",
+        "such cards apply only to effects and not costs"
+    );
+    ruling!(
+        "B.O.B. (Bevy of Beebles)",
+        "first loyalty ability would cause you to create two Beebles"
+    );
     // P1 pays for Varchild's War-Riders: "Cumulative upkeep—Have an opponent create a 1/1 red
     // Survivor creature token." No effect creates it, so P0's Doubling Season alone doesn't
-    // double it. Adrix and Nev do, and from then on an effect does: 4 with both, and nothing for
-    // P0 to choose. A token an effect creates is doubled by each from the start.
+    // double it, as the first ruling has it. Adrix and Nev, worded as the second one's Primal
+    // Vigor, do, and from then on an effect creates them: 4 with both, and nothing for P0 to
+    // choose. A token an effect creates is doubled by each from the start.
     for (by_effect, season, adrix, n, choice) in [
         (false, true, false, 1, vec![]),
         (false, false, true, 2, vec![]),

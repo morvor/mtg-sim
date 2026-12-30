@@ -600,7 +600,7 @@ fn a_resolved_effect_about_that_player_happens_once_for_each() {
 
 #[test]
 fn milling_with_an_effect_on_it_takes_its_cards_in_turn() {
-    cr!("614.6", "616.1f", "701.17a");
+    cr!("608.2c", "614.6", "616.1f", "701.17a");
     // P1 would be dealt 2 damage and gain 3 life at the same time: instead they mill 2 cards and
     // exile the top 3 of their library. The first of the two in the step takes the first cards,
     // also with The Water Crystal, for which the 2 are 6.
@@ -653,6 +653,35 @@ fn milling_with_an_effect_on_it_takes_its_cards_in_turn() {
                 .collect();
             assert_eq!(went, expected, "{crystal} {damage_first}");
             assert_eq!(zone_changes(&out).len(), milled + 3);
+        }
+    }
+    // Two instructions of one effect (608.2c), "instead you mill a card, then exile the top card
+    // of your library", and the other way round: 1 card milled, or 5 with the Crystal.
+    let (player, count) = (PlayerExpr::You, AmountExpr::Fixed(1));
+    let mill = Template::Mill { player, count };
+    let exile = Template::ExileTop { player, count };
+    for (crystal, milled) in [(false, 1), (true, 5)] {
+        for (events, exiled) in [
+            (vec![mill.clone(), exile.clone()], milled),
+            (vec![exile.clone(), mill.clone()], 0),
+        ] {
+            let mut s = game();
+            if crystal {
+                milling_more(&mut s, MORE, modify(1, 4));
+            }
+            let pattern = Pattern::GainLife {
+                player: PlayerRel::You,
+            };
+            let action = Action::ReplaceWith { events };
+            s.eff(Effect::resolved(SECOND, None, P1, pattern, action));
+            s.step(vec![Event::GainLife {
+                player: P1,
+                amount: 3,
+                source: None,
+            }]);
+            let out = s.run();
+            assert_eq!(zone_of(&out, 2000 + exiled), Zone::Exile, "{crystal}");
+            assert_eq!(zone_changes(&out).len() as u32, milled + 1);
         }
     }
 }

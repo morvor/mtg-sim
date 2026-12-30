@@ -419,3 +419,77 @@ fn json_forms_of_instructions_in_order_and_of_removing_counters() {
     assert_eq!(out["state"]["players"][0]["life"], 10);
     assert_eq!(out["state"]["objects"][0]["zone"], "exile");
 }
+
+/// The README's JSON: its `json` blocks, and the code that begins like an object or a list, but
+/// for what only shows a form (`{"effect": id}`, `{"kind": "reveal", "filter": {...}}`).
+fn json_of_the_readme() -> Vec<(String, serde_json::Value)> {
+    let mut found = vec![];
+    for (i, text) in include_str!("../../README.md").split("```").enumerate() {
+        if i % 2 == 1 {
+            let block = text.strip_prefix("json").map(str::trim);
+            // One is a field by itself.
+            found.extend(block.map(|b| match b.starts_with('"') {
+                true => format!("{{{b}}}"),
+                false => b.to_owned(),
+            }));
+        } else {
+            let code = text.split('`').skip(1).step_by(2);
+            found.extend(
+                code.filter(|c| c.starts_with(['{', '[']))
+                    .map(str::to_owned),
+            );
+        }
+    }
+    let parsed = found.into_iter().filter_map(|text| {
+        let value = serde_json::from_str(&text);
+        let form = ["...", ": <", " | "].iter().any(|m| text.contains(m));
+        let example = text.contains(r#""kind""#) && !form;
+        assert!(value.is_ok() || !example, "{text}: {value:?}");
+        Some((text, value.ok()?))
+    });
+    parsed.collect()
+}
+
+/// Whether `v` is a `T`, with no field that a `T` doesn't have.
+fn is<T: serde::Serialize + serde::de::DeserializeOwned>(v: &serde_json::Value) -> bool {
+    fn within(part: &serde_json::Value, whole: &serde_json::Value) -> bool {
+        if let (Some(p), Some(w)) = (part.as_object(), whole.as_object()) {
+            p.iter()
+                .all(|(k, v)| w.get(k).is_some_and(|w| within(v, w)))
+        } else if let (Some(p), Some(w)) = (part.as_array(), whole.as_array()) {
+            p.len() == w.len() && p.iter().zip(w).all(|(p, w)| within(p, w))
+        } else {
+            part == whole
+        }
+    }
+    let typed = serde_json::from_value::<T>(v.clone());
+    typed.is_ok_and(|t| within(v, &serde_json::to_value(t).unwrap()))
+}
+
+#[test]
+fn json_examples_in_the_readme_are_in_the_format() {
+    let examples = json_of_the_readme();
+    assert!(examples.len() > 40, "{}", examples.len());
+    for (text, v) in &examples {
+        let forms = [
+            is::<Input>(v),
+            is::<Effect>(v),
+            is::<Restriction>(v),
+            is::<Pattern>(v),
+            is::<Action>(v),
+            is::<Template>(v),
+            is::<Condition>(v),
+            is::<Event>(v),
+            is::<Vec<Event>>(v),
+            is::<EnterStatus>(&v["enter"]),
+            is::<Vec<Zone>>(v),
+            is::<Decision>(v),
+            is::<Answer>(v),
+            is::<OptionValue>(v),
+        ];
+        assert!(forms.contains(&true), "{text}");
+    }
+    // A field that the format doesn't have is found.
+    let typo = serde_json::json!({"kind": "mill", "player": 0, "number": 1, "count": 1});
+    assert!(!is::<Event>(&typo));
+}

@@ -281,6 +281,14 @@ fn each_players_losses_are_their_own() {
     let out = s.run();
     assert_eq!(applied(&out), vec![(OTHER, loses(P1, 4))]);
     assert_eq!([P0, P1].map(|p| life(&out, p)), [2, 3]);
+    // Nor does P0, with a second Angel, wait for the choice P1 has: "If [P1] would lose life, they
+    // lose twice that much life instead", or their Angel's effect.
+    let mut s = angels(5, 4);
+    let becomes_1 = vec![becomes(1)];
+    s.eff(instead(SECOND, P0, reduced(PlayerRel::You), becomes_1));
+    s.eff(modify(THIRD, losing(PlayerRel::Is(P1), None), 2, 0));
+    s.step(vec![loses(P0, 9), loses(P1, 4)]);
+    assert_eq!(choosers(&s.run()), vec![P0, P1]);
 
     // "If a player's life total would be reduced to 0 or less, instead it becomes 1" (no such
     // card): once for each player.
@@ -453,6 +461,25 @@ fn a_life_total_set_to_0_or_more_than_once() {
     assert_eq!(applied(&out), vec![(OTHER, lose(4)), (ANGEL, lose(8))]);
     assert_eq!(changes(&out), vec![-2]);
     assert_eq!(life(&out, P0), 3);
+    // "Instead your life total becomes 5, you lose 7 life and your life total becomes 10" (no such
+    // card): the last settles it, so the 7 are only lost.
+    let mut s = at(8);
+    let seven = Template::LoseLife {
+        player: YOU,
+        amount: AmountExpr::Fixed(7),
+    };
+    let pattern = Pattern::GainLife {
+        player: PlayerRel::You,
+    };
+    let events = vec![becomes(5), seven, becomes(10)];
+    s.eff(instead(OTHER, P0, pattern, events));
+    s.step(vec![gain(1)]);
+    let out = s.run();
+    assert_eq!(out.applied(), vec![OTHER]);
+    let mut changed = changes(&out);
+    changed.sort();
+    assert_eq!(changed, vec![-7, -3, 12]);
+    assert_eq!(life(&out, P0), 10);
 }
 
 #[test]
