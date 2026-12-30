@@ -83,6 +83,10 @@ pub struct State {
     pub doing: Option<Doing>,
     /// In an attempt at something refused: why it can't be done.
     pub impossible: Option<String>,
+    /// Who is asked now.
+    pub asked: usize,
+    /// The question that was last answered, if that was with a yes to an offer.
+    pub agreed: Option<String>,
     pub failures: Vec<String>,
     pub loose: Vec<(Loose, String)>,
     pub trace: Vec<String>,
@@ -116,6 +120,9 @@ pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// What a question for a target instead of another one begins with.
 const ANOTHER_TARGET: &str = "New target instead of ";
+
+/// The question which land to tap for what another player is made to cast.
+const LAND_TO_TAP: &str = "Choose a land to tap for mana";
 
 /// Marks targets that a copy keeps: whether to change each may be asked, or not.
 pub const KEPT: &str = "kept: ";
@@ -175,6 +182,29 @@ fn one_declaration(g: &Game, d: &Decision) -> Option<Answer> {
     }
 }
 
+/// The answer to a question that asks again for what was agreed to: casting the only spell
+/// that an offer is for.
+fn confirms(agreed: &str, d: &Decision) -> Option<Answer> {
+    let casts = |p: &str| p.contains("cast ") || p.starts_with("Cast ");
+    match d {
+        Decision::ChooseEntities {
+            prompt,
+            candidates,
+            min: 0,
+            max: 1,
+            ..
+        } if casts(agreed) && casts(prompt) && candidates.len() == 1 => {
+            Some(Answer::Entities(candidates.clone()))
+        }
+        Decision::YesNo { prompt, .. }
+            if casts(agreed) && prompt.starts_with("Cast this card without paying") =>
+        {
+            Some(Answer::Bool(true))
+        }
+        _ => None,
+    }
+}
+
 /// What the questions about choosing new targets begin with.
 fn retargets(prompt: &str) -> bool {
     prompt == NEW_TARGETS
@@ -211,6 +241,9 @@ fn ours(d: &Decision) -> Option<Vec<Answer>> {
             "Choose an additional cost to pay",
             "Tap or untap ",
             "Pay the activation cost or an alternative cost",
+            "Choose what to cast",
+            "Choose which spell to cast",
+            "Choose the permanent the ability triggers for",
         ]
         .iter()
         .any(|p| prompt.contains(p)) =>
@@ -223,6 +256,22 @@ fn ours(d: &Decision) -> Option<Vec<Answer>> {
         // (The number of those paid says it for all of them.)
         Decision::OptionalCost { name, .. } if name.contains('#') && !name.ends_with("#1") => {
             return Some(vec![Answer::Bool(false)]);
+        }
+        // (Whether it's paid is seen from what pays the rest.)
+        Decision::OptionalCost {
+            name,
+            repeatable: false,
+            ..
+        } if name.starts_with("pay ") && name.contains(" life (") => {
+            v = vec![Answer::Bool(false), Answer::Bool(true)];
+        }
+        Decision::ChooseEntities {
+            prompt, candidates, ..
+        } if prompt.contains("permission you're using") => {
+            v = candidates
+                .iter()
+                .map(|e| Answer::Entities(vec![*e]))
+                .collect();
         }
         Decision::YesNo { prompt, .. } if retargets(prompt) => {}
         Decision::YesNo { prompt, .. } if prompt.starts_with("Cast it face down as a ") => {
@@ -280,11 +329,54 @@ fn every_answer(d: &Decision) -> Option<Vec<Answer>> {
     (v.len() <= 8).then_some(v)
 }
 
+/// The words of a text, "SacrificeFood" being two.
+fn words_of(s: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![String::new()];
+    let mut small = false;
+    for c in s.chars() {
+        if !c.is_alphanumeric() || c.is_uppercase() && small {
+            out.push(String::new());
+        }
+        small = c.is_lowercase();
+        if c.is_alphanumeric() {
+            out.last_mut().into_iter().for_each(|w| w.extend(c.to_lowercase()));
+        }
+    }
+    out.retain(|w| !w.is_empty());
+    out
+}
+
+/// The type of mana of which this is the word: options are letters.
+fn same_letter(options: &[String], word: &str) -> Option<usize> {
+    let all = [
+        ("white", "W"),
+        ("blue", "U"),
+        ("black", "B"),
+        ("red", "R"),
+        ("green", "G"),
+        ("colorless", "C"),
+    ];
+    let l = all.iter().find(|(w, _)| w.eq_ignore_ascii_case(word))?.1;
+    options.iter().position(|o| o == l)
+}
+
 /// Whether a question is what pays a part of a cost in mana's place.
 fn pays_with(prompt: &str) -> bool {
     let p = prompt.to_lowercase();
     let ways = ["convoke", "improvise", "waterbend", "delve"];
     ways.iter().any(|w| p.contains(w))
+}
+
+/// Whether an entry says whom a creature attacks, for a question of an effect about that.
+fn attacks(d: &Decision, w: &What) -> bool {
+    let (What::Do(Move::AttackTarget(_)) | What::Refuse(Move::AttackTarget(_))) = w else {
+        return false;
+    };
+    match d {
+        Decision::ChooseEntities { prompt, .. } => prompt.contains(" is attacking"),
+        Decision::YesNo { prompt, .. } => prompt.contains("reselect "),
+        _ => false,
+    }
 }
 
 /// The answer to a question that has only one.
@@ -311,7 +403,22 @@ fn one_way(d: &Decision) -> Option<Answer> {
         {
             Answer::Number(*min)
         }
-        Decision::ChooseOption { options, .. } if options.len() == 1 => Answer::Index(0),
+        Decision::ChooseOption { options, .. } if options.iter().all(|o| *o == options[0]) => {
+            Answer::Index(0)
+        }
+        // CR 702.19b: what's lethal comes first.
+        Decision::AssignCombatDamage {
+            amount,
+            recipients,
+            lethal,
+            trample: true,
+            lethal_counting_later: None,
+            ..
+        } if matches!(recipients.as_slice(), [Entity::Object(_), _])
+            && lethal.first().is_some_and(|l| amount <= l) =>
+        {
+            Answer::Numbers(vec![*amount as i64, 0])
+        }
         _ => return None,
     })
 }
@@ -520,6 +627,8 @@ impl State {
             return Answer::Default;
         }
         let me = self.speaker(g, me, d);
+        self.asked = me;
+        let agreed = self.agreed.take();
         if let Some(a) = self.of_action(g, me, d) {
             return a;
         }
@@ -531,7 +640,18 @@ impl State {
             Some(_) => Ask::OneWay,
             None => Ask::Open,
         };
-        if let Some(a) = self.scheduled(g, me, d, ask).or(only) {
+        let again = match only {
+            None => agreed.and_then(|p| confirms(&p, d)),
+            _ => None,
+        };
+        let ask = match again {
+            Some(_) => Ask::OneWay,
+            None => ask,
+        };
+        if let Some(a) = self.scheduled(g, me, d, ask).or(only).or(again) {
+            if let (Decision::YesNo { prompt, .. }, Answer::Bool(true)) = (d, &a) {
+                self.agreed = Some(prompt.clone());
+            }
             return a;
         }
         self.unanswered(g, me, d)
@@ -948,6 +1068,8 @@ impl State {
                                 Ref::TriggerOf(of) | Ref::AbilityOf(of) => is(of),
                                 _ => false,
                             };
+                            // (Whom a creature is made to attack is said of the creature.)
+                            let of = of || attacks(d, &e.what);
                             if !of && !is(r) {
                                 continue;
                             }
@@ -1035,6 +1157,13 @@ impl State {
                     x = n;
                 }
                 out.push(g.current(id));
+            }
+        }
+        // (A spell that is countered unless its controller pays.)
+        if let Decision::YesNo { prompt, .. } = d {
+            if let Some((_, of)) = prompt.split_once(" counter ") {
+                let is = |id: &ObjectId| of.starts_with(g.obj(*id).chars.name.as_str());
+                out.extend(g.stack.iter().copied().filter(is));
             }
         }
         out.into_iter().map(Entity::Object).collect()
@@ -1195,7 +1324,18 @@ impl State {
                     }
                     _ => false,
                 };
+                let taps = match d {
+                    Decision::ChooseEntities { prompt, .. } => prompt.starts_with(LAND_TO_TAP),
+                    _ => false,
+                };
                 match said {
+                    Said::Nothing if taps && *t == Topic::ManaSource => {
+                        legal(Answer::Entities(vec![]), None)
+                    }
+                    Said::Pick(v) if taps && *t == Topic::ManaSource => match self.picked(g, v) {
+                        Err(e) => Fit::Illegal(e),
+                        Ok(v) => legal(Answer::Entities(v), None),
+                    },
                     Said::Split(..) | Said::Amounts(_) if pays => Fit::No,
                     _ if matches!(
                         t,
@@ -1276,6 +1416,9 @@ impl State {
             (Decision::ChooseEntities { min: 0, .. }, Move::Pay(false, _)) => {
                 legal(Answer::Entities(vec![]), None)
             }
+            (Decision::ChooseEntities { min: 0, .. }, Move::Pay(true, c)) if c.mana.is_none() => {
+                self.fit(g, k, i, d, &Move::Say(Topic::May, Said::Yes))
+            }
             (Decision::ChooseEntities { .. }, Move::AttackTarget(r)) => {
                 match self.picked(g, std::slice::from_ref(r)) {
                     Err(e) => Fit::Illegal(e),
@@ -1328,6 +1471,14 @@ impl State {
                 Decision::ChooseNumber { .. },
                 Move::Say(Topic::Number | Topic::X | Topic::OptionalCost, Said::Number(n)),
             ) => legal(Answer::Number(*n), None),
+            // (How many, then how they're divided.)
+            (
+                Decision::ChooseNumber { prompt, .. },
+                Move::Say(Topic::Divide, Said::Amounts(v)),
+            ) if prompt.contains("distribute") => {
+                let n = v.iter().map(|(_, n)| *n as i64).sum();
+                legal(Answer::Number(n), Some(m.clone()))
+            }
             (Decision::NameCard { prompt, .. }, Move::Say(Topic::Word, Said::Word(w))) => {
                 let of = mtg_engine::choices::naming_filter(prompt);
                 match mtg_engine::choices::valid_card_name(w, of) {
@@ -1582,6 +1733,25 @@ impl State {
                 self.pay = true;
                 yes(true)
             }
+            // (A bid, or a number of cards that may be none: which is the next answer.)
+            Move::Say(Topic::Number, Said::Number(n))
+                if prompt.starts_with("Top the high bid")
+                    || prompt.contains("choose a number")
+                    || prompt.contains("draw up to ") =>
+            {
+                match *n > 0 {
+                    true => Fit::Yes(Answer::Bool(true), Some(m.clone())),
+                    false => yes(false),
+                }
+            }
+            // (Abundance: a kind instead of the draw, or none.)
+            Move::Say(Topic::Word, Said::Nothing) => yes(false),
+            Move::Say(Topic::Word, Said::Word(w))
+                if prompt.starts_with("Apply: ")
+                    && prompt.to_lowercase().contains(&w.to_lowercase()) =>
+            {
+                Fit::Yes(Answer::Bool(true), Some(m.clone()))
+            }
             // (A cost paid any number of times, asked for one by one: how often.)
             Move::Say(Topic::Number, Said::Number(n)) if prompt.starts_with("Pay {") => {
                 if *n <= 0 {
@@ -1690,19 +1860,24 @@ impl State {
             let w = match w.to_lowercase().as_str() {
                 "over" => "on top",
                 "payslife" => "life",
+                "holds" => "yes",
+                "doesnothold" => "no",
                 _ => w,
             };
             let exact = options.iter().position(|o| same_word(o, w));
-            let w = w.to_lowercase();
             exact.or_else(|| {
+                // ("SacrificeFood"; "artifacts" where the option is "artifact".)
+                let want = words_of(w);
+                let same = |a: &String, b: &String| {
+                    a == b || a.strip_suffix('s') == Some(b) || b.strip_suffix('s') == Some(a)
+                };
                 let has = |o: &String| {
-                    o.to_lowercase()
-                        .split(|c: char| !c.is_alphanumeric())
-                        .any(|x| x == w)
+                    let own = words_of(o);
+                    want.iter().all(|w| own.iter().any(|x| same(x, w)))
                 };
                 let mut v = (0..options.len()).filter(|i| has(&options[*i]));
                 let first = v.next()?;
-                v.next().is_none().then_some(first)
+                (v.next().is_none() && !want.is_empty()).then_some(first)
             })
         };
         let yes = |b: bool| {
@@ -1712,7 +1887,48 @@ impl State {
                 _ => Fit::No,
             }
         };
+        let prompt = match d {
+            Decision::ChooseOption { prompt, .. } => prompt.as_str(),
+            _ => "",
+        };
         match m {
+            // ("You may put it onto the battlefield instead.")
+            Move::Say(Topic::May, said @ (Said::Yes | Said::No))
+                if prompt.starts_with("Choose where to put the found card")
+                    && options.len() == 2 =>
+            {
+                let hand = options.iter().position(|o| o.contains("hand"));
+                at(hand.map(|h| if *said == Said::No { h } else { 1 - h }), "")
+            }
+            // (Two at once, said one after the other.)
+            Move::Say(Topic::Word, Said::Word(w)) if prompt == "Choose colors" => {
+                let k = key(g, self.asked);
+                let q = self.queues.get(&k).map(Vec::as_slice).unwrap_or(&[]);
+                let two = |e: &Entry| match &e.what {
+                    What::Do(Move::Say(Topic::Word, Said::Word(x))) if x != w => Some(x.clone()),
+                    _ => None,
+                };
+                let next = q.iter().enumerate().find_map(|(j, e)| Some((j, two(e)?)));
+                let Some((j, x)) = next else {
+                    return Fit::No;
+                };
+                let both = word(&format!("{w} {x}"));
+                if both.is_some() {
+                    self.also.push(j);
+                }
+                at(both, "two colors")
+            }
+            // ("first strike and lifelink", asked for one by one.)
+            Move::Say(Topic::Word, Said::Word(w)) if prompt.contains(" of ") && w.contains(" and ") => {
+                let (a, rest) = w.split_once(" and ").unwrap_or((w, ""));
+                match word(a) {
+                    None => Fit::No,
+                    Some(i) => {
+                        let rest = Move::Say(Topic::Word, Said::Word(rest.to_string()));
+                        Fit::Yes(Answer::Index(i), Some(rest))
+                    }
+                }
+            }
             // (Endure: whether it's paid for in counters.)
             Move::Pay(b, _) if matches!(options, [a, _] if a.starts_with("Put ") && a.ends_with(" counters on it")) => {
                 Fit::Yes(Answer::Index(usize::from(!*b)), None)
@@ -1747,6 +1963,12 @@ impl State {
                     self.pile(g, options, v)
                 }
                 Said::Word(w) if *t == Topic::ManaType => at(mana_option(options, w), w),
+                Said::Word(w) if options.iter().all(|o| matches!(o.as_str(), "W" | "U" | "B" | "R" | "G" | "C")) => {
+                    match same_letter(options, w) {
+                        None => Fit::No,
+                        i => at(i, w),
+                    }
+                }
                 Said::Word(w) => match (word(w), options.len()) {
                     (None, _) => Fit::No,
                     (i, _) => at(i, w),
@@ -1762,9 +1984,22 @@ impl State {
                     _ => Fit::No,
                 },
                 Said::Pick(v) if matches!(t, Topic::Choose | Topic::Vote | Topic::Copy) => {
+                    // (A half that is named, not the card.)
+                    if let [Ref::Named(n, 1)] = v.as_slice() {
+                        if let Some(i) = word(n) {
+                            return at(Some(i), n);
+                        }
+                    }
                     let Ok(e) = self.picked(g, v) else {
                         return Fit::No;
                     };
+                    if let [Entity::Object(o)] = e.as_slice() {
+                        let o = g.obj(*o);
+                        let whose = format!("{:?}'s {}", o.controller, o.chars.name);
+                        if let Some(i) = options.iter().position(|x| *x == whose) {
+                            return at(Some(i), "");
+                        }
+                    }
                     match e.as_slice() {
                         [e] => {
                             let name = match e {
