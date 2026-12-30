@@ -289,6 +289,13 @@ fn each_players_losses_are_their_own() {
     s.eff(modify(THIRD, losing(PlayerRel::Is(P1), None), 2, 0));
     s.step(vec![loses(P0, 9), loses(P1, 4)]);
     assert_eq!(choosers(&s.run()), vec![P0, P1]);
+    // P1's life total also becomes 10, which settles it: what P1 loses isn't asked about, though
+    // what P0 loses just before it is.
+    let mut s = angels(5, 4);
+    s.step(vec![loses(P0, 9), loses(P1, 2), sets(P1, 10)]);
+    let out = s.run();
+    assert_eq!(applied(&out), vec![(ANGEL, loses(P0, 9))]);
+    assert_eq!([P0, P1].map(|p| life(&out, p)), [3, 10]);
 
     // "If a player's life total would be reduced to 0 or less, instead it becomes 1" (no such
     // card): once for each player.
