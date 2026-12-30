@@ -4,6 +4,7 @@
 //! this way" is about you, so a draw another player made in your place isn't one of yours.
 
 use mtg_engine::decision::Answer;
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -217,6 +218,7 @@ fn a_dredged_draw_isnt_a_card_drawn_this_way() {
             t.hand(P0, "Hill Giant");
         }
         t.answer_yes(P0, dredge);
+        t.answer_yes(P0, false);
         let library = t.library_size(P0);
         t.cast(P0, excavation).go();
         t.resolve_all();
@@ -232,15 +234,18 @@ fn a_dredged_draw_isnt_a_card_drawn_this_way() {
         let replaced = dredge || lich;
         let mut t = TestGame::new(2);
         t.lands(P0, "Mountain", 2);
-        t.graveyard(P0, "Necroplasm");
         if lich {
             t.battlefield(P0, "Underrealm Lich");
+        } else {
+            t.graveyard(P0, "Necroplasm");
         }
         let torres = t.battlefield(P0, "B'Elanna Torres, Scrapper");
         t.library_top(P0, "Ornithopter");
         // Revealing the card, then dredging or not.
         t.answer_yes(P0, true);
-        t.answer_yes(P0, dredge);
+        if !lich {
+            t.answer_yes(P0, dredge);
+        }
         t.activate(P0, torres, 0, &[]).unwrap();
         t.resolve_all();
         assert_eq!(t.hand_size(P0), 1, "{dredge} {lich}");
@@ -251,9 +256,10 @@ fn a_dredged_draw_isnt_a_card_drawn_this_way() {
 
         // Mr. Foxglove: P1 has one card more, so P0 draws one.
         let mut t = TestGame::new(2);
-        t.graveyard(P0, "Necroplasm");
         if lich {
             t.battlefield(P0, "Underrealm Lich");
+        } else {
+            t.graveyard(P0, "Necroplasm");
         }
         let fox = t.battlefield(P0, "Mr. Foxglove");
         let giant = t.hand(P0, "Hill Giant");
@@ -262,7 +268,9 @@ fn a_dredged_draw_isnt_a_card_drawn_this_way() {
             t.hand(P1, "Llanowar Elves");
         }
         let hand = t.hand_size(P0);
-        t.answer_yes(P0, dredge);
+        if !lich {
+            t.answer_yes(P0, dredge);
+        }
         t.answer_yes(P0, true);
         t.answer_choose(P0, &[Entity::Object(giant)]);
         t.attack(&[(fox, Entity::Player(P1))], &[]);
