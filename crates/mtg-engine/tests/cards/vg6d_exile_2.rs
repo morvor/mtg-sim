@@ -397,6 +397,16 @@ fn something_enters_or_leaves_and_something_is_exiled() {
     ]);
 }
 
+/// `id` is destroyed or returned to its owner's hand (or would be).
+fn dying_or_bounced(t: &mut TestGame, id: ObjectId, dies: bool) {
+    if dies {
+        t.g.destroy(id, None);
+    } else {
+        t.g.move_object(id, Zone::Hand(P0), MoveCause::Effect, None);
+    }
+    t.resolve_all();
+}
+
 /// "Whenever a source you control deals noncombat damage to an opponent, you may exile that
 /// many cards from the top of your library. You may play those cards this turn."
 fn courage(n: &str) {
@@ -412,22 +422,26 @@ fn courage(n: &str) {
     pings_n(t, h, pl(P2), 0);
     strikes(t, P1, &[g], 0);
     fresh(t);
-    let v = stack_library(t, P0, &["Divination", "Forest", "Shock"]);
-    t.g.deal_damage(g, pl(P2), 2, false);
-    stacked(t, 1, "a source dealt 2 damage");
+    let v = stack_library(t, P0, &["Divination", "Forest", "Shock", "Memnite"]);
+    t.g.deal_damage(g, pl(P2), 3, false);
+    stacked(t, 1, "a source dealt 3 damage");
     let mut f = fork(t);
     res_may(&mut f, false, &[]);
-    res_may(t, true, &["Divination@L0 -> X", "Forest@L0 -> X"]);
-    assert!(v[..2]
+    res_may(
+        t,
+        true,
+        &["Divination@L0 -> X", "Forest@L0 -> X", "Shock@L0 -> X"],
+    );
+    assert!(v[..3]
         .iter()
         .all(|c| playable(t, P0, *c) && !playable(t, P1, *c)));
     costs(t, P0, v[0], &[ManaType::C, ManaType::C, ManaType::U]);
-    assert!(!playable(t, P0, v[2]));
+    assert!(!playable(t, P0, v[3]));
     t.advance_to(P0, Step::PostcombatMain);
     assert!(playable(t, P0, v[0]));
     // (Not a permission that lasts until P0's next turn, or for P1's.)
     t.advance_to(P1, Step::PrecombatMain);
-    assert!(!playable(t, P0, v[0]));
+    assert!(!playable(t, P0, v[2]), "an instant");
     fresh(t);
     assert!(!playable(t, P0, v[0]) && !playable(t, P0, v[1]));
     // A source that isn't a permanent.
@@ -463,8 +477,9 @@ fn damage_or_a_spell_cast_exiles_cards_to_play_or_a_permanent_for_a_while() {
             res1(t, &["Hill Giant@0 -> B1"]);
             stacked(t, 1, "the spell");
             t.resolve_all();
+            casts(t, P0, "Sol Ring", &[], 0);
             t.answer_targets(P0, &[]);
-            cast_n(t, P0, "Memnite", &[], 1);
+            cast_n(t, P0, "Savannah Lions", &[], 1);
             res1(t, &[]);
         }),
         // "Whenever you cast a historic spell, return target nonland permanent card from your
@@ -490,10 +505,22 @@ fn damage_or_a_spell_cast_exiles_cards_to_play_or_a_permanent_for_a_while() {
                 f.clear_answers();
                 f.resolve_all();
                 if s == "Memnite" {
+                    // All of it lasts, should the exiling at the end step be countered, and
+                    // whether or not Moira and Teshar are there.
+                    let f2 = &mut fork(f);
+                    trigger_at(f2, P0, Step::End, 1);
+                    counter_top(f2);
+                    let m = f2.named_on_battlefield(n)[0];
+                    vanish(f2, m);
+                    fresh(f2);
+                    fresh(f2);
+                    assert!(kw(f2, a[0], K::Haste));
+                    goes(f2, a[0], Zone::Library(P0), 0);
+                    assert_eq!(f2.zone(a[0]), Zone::Exile);
                     until_end_of(f, P0, &["Hill Giant@0 -> X"]);
                 } else {
                     let g = f.g.current(a[0]);
-                    moves(f, g, Zone::Hand(P0));
+                    dying_or_bounced(f, g, s == "History of Benalia");
                     assert_eq!(f.zone(g), Zone::Exile);
                 }
             }
@@ -507,21 +534,22 @@ fn damage_or_a_spell_cast_exiles_cards_to_play_or_a_permanent_for_a_while() {
         ("Wiccan, Rising Magician", |t, n| {
             cr!("603.7b", "400.7");
             let (a, b) = (zoo(t, P0), zoo(t, P1));
-            let g = t.battlefield(P0, "Hill Giant");
-            give(t, g, P1);
+            let g = t.battlefield(P1, "Hill Giant");
+            give(t, g, P0);
             token(t, P1);
             t.battlefield(P0, n);
             casts(t, P0, "Memnite", &[], 0);
+            casts(&mut fork(t), P0, "Savannah Lions", &[], 0);
             p1_casts(t, "Divination", &[], 0);
             let m = t.named_on_battlefield("Memnite")[0];
             aim(t, g);
             cast_n(t, P0, "Divination", &[], 1);
             let of = |z: &Zoo| vec![z.bear, z.ring, z.seal, z.jace];
             offered(t, &objs(&[of(&a), of(&b), vec![g, m]].concat()));
-            res1(t, &["Hill Giant@1 -> X"]);
+            res1(t, &["Hill Giant@0 -> X"]);
             stacked(t, 1, "the spell");
             t.resolve_all();
-            until_end_of(t, P0, &["Hill Giant@X -> B0"]);
+            until_end_of(t, P0, &["Hill Giant@X -> B1"]);
         }),
         // "Whenever you cast your second spell each turn, exile cards from the top of your
         // library until you exile a nonland card. You may cast that card without paying its mana
@@ -614,6 +642,17 @@ fn damage_or_a_spell_cast_exiles_cards_to_play_or_a_permanent_for_a_while() {
             assert!(!playable(t, P0, c));
             fresh(t);
             assert!(!playable(t, P0, c));
+            // An instant in P1's turn.
+            let i = t.hand(P0, "Shock");
+            t.g.discard(P0, i, None);
+            stacked(t, 1, "P0 discarded a card");
+            res_may(t, true, &["Shock@G0 -> X"]);
+            assert!(playable(t, P0, i) && !playable(t, P1, i));
+            {
+                let f = &mut fork(t);
+                f.advance_to(P1, Step::PrecombatMain);
+                assert!(!playable(f, P0, i));
+            }
             let l = t.hand(P0, "Forest");
             t.g.discard(P0, l, None);
             stacked(t, 1, "P0 discarded a card");
@@ -637,6 +676,9 @@ fn damage_or_a_spell_cast_exiles_cards_to_play_or_a_permanent_for_a_while() {
             for _ in 0..6 {
                 t.hand(P0, "Forest");
             }
+            for _ in 0..12 {
+                t.hand(P1, "Forest");
+            }
             trigger_at(t, P0, Step::Draw, 1);
             // With 8 cards, then with 9.
             let mut f = fork(t);
@@ -645,6 +687,7 @@ fn damage_or_a_spell_cast_exiles_cards_to_play_or_a_permanent_for_a_while() {
             t.hand(P0, "Forest");
             let mut f = fork(t);
             res_may(&mut f, false, &["Filler@L0 -> H0"]);
+            t.hand(P0, "Forest");
             res_may(t, true, &["Filler@L0 -> H0", "?@X -> B0"]);
             assert_eq!(t.obj_now(bears).chars.name, "Grizzly Bears");
         }),
@@ -713,6 +756,8 @@ fn attacking_exiles() {
             let (b, g) = (t.battlefield(P0, n), t.battlefield(P0, "Hill Giant"));
             let m = t.battlefield(P2, "Memnite");
             attack_as(t, &[(g, pl(P2))], 0);
+            t.advance_to(P0, Step::DeclareBlockers);
+            stacked(t, 0, "another creature isn't blocked");
             end_combat(t);
             {
                 let f = &mut fork(t);
@@ -848,6 +893,7 @@ fn attacking_exiles() {
             cr!("508.4", "603.8", "611.2a");
             let a = yard(t, P0);
             yard(t, P1);
+            let w = t.graveyard(P0, "Craw Wurm");
             let o = t.battlefield(P0, n);
             // Not a legendary Vampire of P0's.
             t.battlefield(P1, "Drana, Kalastria Bloodchief");
@@ -858,11 +904,12 @@ fn attacking_exiles() {
             fresh(t);
             aim(t, a[0]);
             attack_n(t, &[o], 1);
-            offered(t, &[obj(a[0])]);
+            offered(t, &objs(&[a[0], w]));
             res(t, &["Hill Giant@G0 -> B0 tapped attacking"]);
             t.advance_to(P0, Step::CombatDamage);
             assert_eq!(lives(t), [20, 20 - 2 - 3 - 3], "it deals combat damage");
             // It lasts.
+            fresh(t);
             fresh(t);
             let mut f = fork(t);
             let d = f.battlefield(P0, "Drana, Kalastria Bloodchief");
@@ -913,6 +960,7 @@ fn attacking_exiles() {
                     v.iter().filter(|x| tapped(f, **x)).count()
                 };
                 assert_eq!(paid("Plains"), 2, "for its mana cost");
+                assert_eq!(choice_bounds(f), (0, 1), "one spell");
                 entity_choices(f, P0).pop().expect("P0 chooses a card")
             };
             let two = [own[0], own[1]].map(|c| t.g.current(c));
@@ -978,8 +1026,8 @@ fn attacking_exiles() {
         ("Mistmeadow Vanisher", |t, n| {
             cr!("701.26a", "603.7b", "400.7");
             let (a, b) = (zoo(t, P0), zoo(t, P1));
-            let g = t.battlefield(P0, "Hill Giant");
-            give(t, g, P1);
+            let g = t.battlefield(P1, "Hill Giant");
+            give(t, g, P0);
             token(t, P1);
             let v = t.battlefield(P0, n);
             t.g.tap(a.bear);
@@ -989,12 +1037,12 @@ fn attacking_exiles() {
             stacked(t, 1, "it became tapped");
             let of = |z: &Zoo| vec![z.bear, z.ring, z.seal, z.jace];
             offered_n(t, (0, 1), &objs(&[of(&a), of(&b), vec![g, v]].concat()));
-            res(t, &["Hill Giant@1 -> X"]);
+            res(t, &["Hill Giant@0 -> X"]);
             t.g.tap(v);
             stacked(t, 0, "it was tapped already");
             t.g.untap(v);
             stacked(t, 0, "it became untapped");
-            until_end_of(t, P0, &["Hill Giant@X -> B0"]);
+            until_end_of(t, P0, &["Hill Giant@X -> B1"]);
             fresh(t);
             t.answer_targets(P0, &[]);
             attack_n(t, &[v], 1);

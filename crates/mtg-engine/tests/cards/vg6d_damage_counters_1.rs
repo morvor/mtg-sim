@@ -53,7 +53,7 @@ fn entering_or_a_step_or_combat_deals_damage() {
                     assert_eq!(dealt(f, q, pl(P1)), 1);
                     assert!(surveils(f).is_empty());
                 } else {
-                    f.resolve_all();
+                    res(f, &[]);
                     assert_eq!(surveils(f), [1]);
                     assert_eq!(lives(f), [20, 20, 20]);
                     assert!(only_p0_looks(f));
@@ -146,6 +146,7 @@ fn entering_or_a_step_or_combat_deals_damage() {
             let g = enters(t, P0, n, 0);
             enters(t, P0, "Grizzly Bears", 0);
             enters(t, P1, "Munitions Enthusiast", 0);
+            jump(t, P1);
             for c in ["Chancellor Gorkon", "Goblin Piker", "Munitions Enthusiast"] {
                 enters_n(t, c, 1);
                 res(t, &["P1 life -1", "P2 life -1"]);
@@ -238,7 +239,7 @@ fn entering_puts_counters() {
             vanish(t, c);
             came_mode(t, n, 1, &[], &[0, 1]);
             pick_color(t, "red");
-            t.resolve();
+            res(t, &[]);
             assert_eq!(options(t), ["w", "u", "b", "r", "g"]);
             let pool = |p: PlayerId| &t.g.player(p).mana_pool;
             assert_eq!((pool(P0).count(ManaType::R), pool(P0).total()), (2, 2));
@@ -280,6 +281,7 @@ fn entering_puts_counters() {
             assert!(tapped(t, l));
             vanish(t, l);
             enters(t, P0, "Plains", 0);
+            jump(t, P1);
             aim(t, g);
             let l = enters_n(t, n, 1);
             assert!(!tapped(t, l));
@@ -300,6 +302,8 @@ fn entering_puts_counters() {
             enters(t, P1, "Memnite", 0);
             enters(t, P0, "Sol Ring", 0);
             add(t, s, "quest", 3);
+            add(t, s, "charge", 2);
+            jump(t, P1);
             let m = enters_n(t, "Memnite", 1);
             {
                 let f = &mut fork(t);
@@ -336,10 +340,12 @@ fn entering_puts_counters() {
             t.battlefield(P0, n);
             enters(t, P1, "Forest", 0);
             enters(t, P0, "Sol Ring", 0);
+            jump(t, P1);
             aim(t, a.bear);
             enters_n(t, "Forest", 1);
             offered(t, &objs(&[a.bear, v]));
             grow(t, &[(a.bear, 1)], &[]);
+            jump(t, P0);
             aim(t, v);
             let l = t.hand(P0, "Forest");
             t.play_land(P0, l).expect("a land is played");
@@ -355,10 +361,12 @@ fn entering_puts_counters() {
             let c = t.battlefield(P0, n);
             enters(t, P1, "Desert", 0);
             enters(t, P0, "Sol Ring", 0);
+            jump(t, P1);
             aim(t, b.bear);
             enters_n(t, "Forest", 1);
             offered(t, &objs(&[a.bear, b.bear, c]));
             grow(t, &[(b.bear, 1)], &[]);
+            jump(t, P0);
             aim(t, a.bear);
             enters_n(t, "Desert", 1);
             let kws = ["vigilance", "hexproof", "haste"].map(|k| format!("Grizzly Bears@0 +{k}"));
@@ -469,6 +477,7 @@ fn at_the_beginning_of_a_phase_or_step_counters() {
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             let s = t.battlefield(P0, n);
             plus(t, s, 2);
+            add(t, s, "charge", 1);
             jump(t, P1);
             quiet(t, P1, Step::BeginningOfCombat);
             aim(t, b.bear);
@@ -625,7 +634,10 @@ fn something_dies_or_is_activated_or_cast_or_drawn_counters() {
             jump(t, P0);
             act(t, P0, g, "put three", &[]).expect("the exhaust ability");
             stacked(t, 2, "P0 activated an exhaust ability");
-            t.resolve();
+            res1(
+                t,
+                &["Adrenaline Jockey@0 +1/+1=1", "Adrenaline Jockey@0 4/4"],
+            );
             assert_eq!((p1(t, j), p1(t, g)), (1, 0), "it resolves first");
             grow(t, &[(g, 3)], &[]);
         }),
@@ -708,6 +720,15 @@ fn attacking_or_combat_damage_puts_counters() {
             aim(t, v);
             attack_n(t, &[g, m], 1);
             offered(t, &objs(&[j, g, m, k, v]));
+            {
+                // More than 8.
+                let f = &mut fork(t);
+                f.resolve_all();
+                end_combat(f);
+                f.battlefield(P0, "Craw Wurm");
+                fresh(f);
+                attack_n(f, &[g], 1);
+            }
             vanish(t, j);
             grow(t, &[(v, 1)], &[]);
             // P1 attacks.
@@ -768,6 +789,7 @@ fn attacking_or_combat_damage_puts_counters() {
             let v = ["Hill Giant", "Grizzly Bears", "Memnite"].map(|c| t.battlefield(P0, c));
             let j = t.battlefield(P1, "Jace Beleren");
             t.battlefield(P1, "Hill Giant");
+            p1_attacks_quietly(&mut fork(t), t.named_on_battlefield("Hill Giant")[1]);
             let mine = objs(&[m, v[0], v[1], v[2]]);
             {
                 let f = &mut fork(t);
@@ -806,6 +828,7 @@ fn attacking_or_combat_damage_puts_counters() {
             let b = t.battlefield(P0, "Grizzly Bears");
             let v = t.battlefield(P1, "Hill Giant");
             plus(t, v, 2);
+            add(t, v, "charge", 1);
             let begin = |t: &mut TestGame| {
                 // "At the beginning of combat on your turn, put a +1/+1 counter on target
                 // creature."
