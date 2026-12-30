@@ -19,3 +19,11 @@ Same rules and abbreviations as deep-review-dec24.md and -dec25.md. Goes with wi
    `enters-with-if-it-copied-lost-to-a-later-copy-effect`: decided; add The Mimeoplasm to it. tests/cr/r616_001c_mimeoplasm_is_a_copy_effect.rs: with Essence of the Wild applied after it, a 6/6 without counters (the two cards are still exiled). Look for other cards of the kind. For: Shiffrin, July 3, 2019 ("copying something else wipes out
    the other bonuses of the first copy effect."); Nathan Long, JF 50139 (May 14, 2019). Against: 707.9e says "exception". The replacement reference by a clean-room subagent.
 3. **72 `entering-counters-dont-count-as-it-enters`: kept, "Unresolvable".** Add Tabak's posts against it: Mar 28, 2025 (3llhhg2cd2227, 3llhhsddirc27, 3llfmdffaes2a and what follows it), May 19 (3lpkg5qhyjc2b: "Rules team is considering"), June 9, 2025 (3lr62irj2522c: no update).
+
+## Done, Dec 25
+All of it.
+- 117 and 118 settled from outside sources, 122's note rewritten in `subtype-gained-only-if-it-corresponds-as-the-effect-begins`, with two Kaito tests (`tests/rulings/subtype_gain_as_effect_begins.rs`). Dunks' post for 117 is about another subject (what "as though" makes so) and is cited as an analogy only.
+- 121: `spell_preview::characteristics_as_begun` judges a permission by the card where it is; the entry lists what is read from where. Not in the user's question: a type the card has only in the graveyard counts the same way (Ashes of the Fallen with Gisa and Geralf). No other permission in the card pool changes: the two others that name power are about the top of a library, whose cards no card's power counts.
+- 119: The Mimeoplasm's counters are its copy effect's (`copy_rules::CopyExtra`), lost to a later one; no other card is worded so. The reference (3d47bd3f) and `crates/mtg-replace-compare` say the same, with nine scenarios. Left: a token's counters, and counters that depend on what is copied in the comparison (docs/agents/engine-gaps.md, "Left by deep-review-dec25-2").
+- 72 kept, "Unresolvable", with Tabak's posts.
+- Every source quoted was opened; none was refused. The two articles of Eli Shiffrin were read on archive.ormos.uk (guessed addresses on magic.wizards.com gave 404).
