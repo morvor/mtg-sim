@@ -159,6 +159,7 @@ fn exact_amounts_of_life_and_damage() {
             "you lose exactly 1 life this turn",
             "a spell or ability you control causes you to gain exactly 1 poison",
             "a source you control deals damage, if at least one permanent or player was dealt exactly 0 of that damage",
+            "~ deals combat damage to a player, if at least one permanent or player was dealt exactly 2 of that damage",
             "a source you control deals damage, if at least two players were dealt exactly 2 of that damage",
             "a source you control deals damage, if each permanent or player was dealt exactly 2 of that damage",
         ],

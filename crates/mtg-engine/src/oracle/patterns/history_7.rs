@@ -166,18 +166,14 @@ fn history(c: &str) -> Option<Condition> {
 /// "at least one permanent or player was dealt exactly 2 of that damage", as the condition of
 /// an ability that triggers on a source dealing damage.
 pub(crate) fn of_that_damage(c: &str, trigger: &TriggerCond) -> Option<Condition> {
-    fn damage(t: &TriggerCond) -> bool {
-        match t {
-            TriggerCond::DealsDamage { .. } => true,
-            TriggerCond::Batched { trigger, .. } | TriggerCond::Where { trigger, .. } => {
-                damage(trigger)
-            }
-            _ => false,
-        }
-    }
+    // The damage one source deals at one time, to however many: a batch whose recipients the
+    // event remembers (`event_causes::damaged`).
+    let TriggerCond::Batched { trigger, .. } = trigger else {
+        return None;
+    };
     let n = end(c).strip_prefix("at least one permanent or player was dealt exactly ")?;
     let (n, r) = parse_number(n)?;
-    if r.trim_start() != "of that damage" || !damage(trigger) {
+    if r.trim_start() != "of that damage" || !matches!(**trigger, TriggerCond::DealsDamage { .. }) {
         return None;
     }
     let n = u32::try_from(n.as_const()?).ok().filter(|n| *n > 0)?;

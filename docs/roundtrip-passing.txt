@@ -553,6 +553,7 @@ Alirios, Enraptured
 Alisaie Leveilleur
 Alistair, the Brigadier
 Alive // Well
+All Good Things...
 All Suns' Dawn
 All That Glitters
 All of History, All at Once
@@ -4140,6 +4141,7 @@ Chimeric Staff
 Chimil, the Inner Sun
 Chimney Imp
 Chimney Rabble
+Chira, All In
 Chisei, Heart of Oceans
 Chishiro, the Shattered Blade
 Chiss-Goria, Forge Tyrant
@@ -8778,6 +8780,7 @@ Firewing Phoenix
 Firja's Retribution
 Firja, Judge of Valor
 Firmament Sage
+First Contact
 First Day of Class
 First Family
 First Responder
@@ -10073,6 +10076,7 @@ Glasses of Urza
 Glasspool Mimic // Glasspool Shore
 Glasswing Grace // Age-Graced Chapel
 Glassworks // Shattered Yard
+Glava, Five-Advents Mage
 Glaze Fiend
 Gleam of Authority
 Gleam of Battle
@@ -10988,6 +10992,7 @@ Guildsworn Prowler
 Guile
 Guiltfeeder
 Guilty Conscience
+Guinan, Ancient Advisor
 Guise of Fire
 Gul Dukat, Colonial Prefect
 Gulf Squid
@@ -11052,6 +11057,7 @@ Gyrus, Waker of Corpses
 Gysahl Greens
 H.E.R.B.I.E. Scout Unit
 H.E.R.B.I.E., Lovable Robot
+H.M.S. Bounty, Unlikely Timeship
 HELIOS One
 HULK SMASH!
 HYDRA Assault Robot
@@ -13238,6 +13244,7 @@ Kagemaro's Clutch
 Kagemaro, First to Suffer
 Kaheera, the Orphanguard
 Kaho, Minamo Historian
+Kai Winn, Faithless Leader
 Kaijin of the Vanishing Touch
 Kain, Traitorous Dragoon
 Kairi, the Swirling Sky
@@ -14003,6 +14010,7 @@ Kytheon's Tactics
 Kíli the Resourceful
 L'Rell, Fierce Visionary
 La Forge, Perceptive Engineer
+La Forge, Thoughtful as Ever
 La'An Noonien-Singh, Security
 Lab Rats
 Laboratory Brute
@@ -15433,6 +15441,7 @@ Match the Odds
 Mathas, Fiend Seeker
 Mathemagics
 Mathise, Surge Channeler
+Matoc, Lavamancer
 Matopi Golem
 Matoya, Archon Elder
 Matsu-Tribe Birdstalker
@@ -16016,6 +16025,7 @@ Mishra, Tamer of Mak Fawa
 Misinformation
 Misleading Motes
 Misleading Signpost
+Miss Highwater
 Misshapen Fiend
 Mission Briefing
 Misstep
@@ -25627,6 +25637,7 @@ The Long Reach of Night // Animus of Night's Reach
 The Lord of the Eagles
 The Lost and the Damned
 The Lunar Whale
+The Madcap Jester
 The Magic Mirror
 The Mana Rig
 The Mary Janes
@@ -25751,6 +25762,7 @@ The Wasp, Winsome Avenger
 The Watcher in the Water
 The Water Crystal
 The Weatherseed Treaty
+The Weaver King
 The Whizzer, Classic Speedster
 The Wind Crystal
 The Witch's Vanity
@@ -28101,6 +28113,7 @@ Vulture, Feathered Fiend
 Vulture, Scheming Scavenger
 Vulturous Aven
 Vulturous Zombie
+Võx, Child of the Collective
 Wail of War
 Wail of the Forgotten
 Wail of the Nim
@@ -29265,6 +29278,7 @@ Yuffie, Materia Hunter
 Yuki-Onna
 Yukora, the Prisoner
 Yuma, Proud Protector
+Yume, Chronicler of Valor
 Yuna's Decision
 Yuna, Hope of Spira
 Yuriko, Blade of the Mighty
