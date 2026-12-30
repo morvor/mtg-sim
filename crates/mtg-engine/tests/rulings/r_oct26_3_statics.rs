@@ -9,7 +9,7 @@ use crate::r_s02_common::{can_cast, can_play_land};
 use crate::r_s03_common::respond;
 use crate::r_s04_common::{add_mana, can_cycle};
 use crate::r_s05_common::{enter, move_to};
-use crate::r_s06_common::has_kw;
+use crate::r_s06_common::{attach_new, give_control, has_kw};
 use crate::r_s08_common::is_tapped;
 use crate::r_s21_common::genesis_wave;
 use crate::r_s24_common::enter_together;
@@ -53,6 +53,26 @@ fn warp_speed_is_ordered_with_a_lands_own_enters_tapped() {
         assert_eq!(choices[0].len(), 2, "{choices:?}");
         assert!(t.on_battlefield(gate));
         assert_eq!(is_tapped(&t, gate), tapped);
+    }
+    // Sacred Foundry: "you may pay 2 life. If you don't, it enters tapped." With Warp Speed's
+    // effect applied last, it enters untapped though P0 doesn't pay.
+    for (warp_first, pay, tapped) in [
+        (true, false, true),
+        (true, true, false),
+        (false, false, false),
+    ] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Warp Speed");
+        let foundry = t.hand(P0, "Sacred Foundry");
+        if warp_first {
+            respond(&mut t, P0, |g, d| pick_replacement(g, d, "Warp Speed"));
+        } else {
+            respond(&mut t, P0, |g, d| pick_replacement(g, d, "Sacred Foundry"));
+        }
+        t.answer_yes(P0, pay);
+        t.play_land(P0, foundry).unwrap();
+        assert_eq!(is_tapped(&t, foundry), tapped);
+        assert_eq!(t.life(P0), if pay { 18 } else { 20 });
     }
     // Without Warp Speed, or for an opponent's land: tapped, with nothing to choose.
     for warp in [None, Some(P1)] {
@@ -247,8 +267,54 @@ fn the_citys_human_that_phased_out_stops_nothing() {
 }
 
 #[test]
+fn a_permanent_with_the_citys_ability_needs_the_ability() {
+    cr!("702.26a", "613.1f", "611.3a");
+    // "Once there are no permanents with the ability "Permanents can't phase in" on the
+    // battlefield": it's the ability that counts, not the token. Disciple of Caelus Nin has
+    // it too, so without the Human nothing phases in either.
+    supported("Disciple of Caelus Nin");
+    let (mut t, [bears, giant, _], human) = city();
+    let disciple = t.battlefield(P0, "Disciple of Caelus Nin");
+    dies(&mut t, human);
+    t.advance_to(P1, Step::Upkeep);
+    assert!(!phased_in(&t, giant));
+    dies(&mut t, disciple);
+    t.advance_to(P0, Step::Upkeep);
+    assert!(phased_in(&t, bears) && !phased_in(&t, giant));
+    // With Humility ("All creatures lose all abilities"), the Human stops nothing.
+    let (mut t, [_, giant, ingot], human) = city();
+    t.battlefield(P0, "Humility");
+    t.advance_to(P1, Step::Upkeep);
+    assert!(phased_in(&t, human) && phased_in(&t, giant) && phased_in(&t, ingot));
+}
+
+#[test]
+fn whats_attached_comes_back_with_what_the_city_phased_out() {
+    cr!("702.26g", "702.26h", "702.26i");
+    // P1's Bonesplitter, an artifact, on P0's Grizzly Bears, and P1's Aura: they phase out
+    // with it, indirectly, and in with it, in P0's untap step.
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let splitter = attach_new(&mut t, P1, "Bonesplitter", e(bears));
+    let aura = attach_new(&mut t, P1, "Unholy Strength", e(bears));
+    let other = t.battlefield(P1, "Bonesplitter");
+    t.enter(P0, CITY);
+    t.resolve_all();
+    let all = [bears, splitter, aura, other];
+    assert!(all.iter().all(|i| !phased_in(&t, *i)));
+    let human = tokens(&t, P0)[0];
+    dies(&mut t, human);
+    t.advance_to(P1, Step::Upkeep);
+    assert!(phased_in(&t, other));
+    assert!([bears, splitter, aura].iter().all(|i| !phased_in(&t, *i)));
+    t.advance_to(P0, Step::Upkeep);
+    assert!(all.iter().all(|i| phased_in(&t, *i)));
+    assert_eq!(t.pt(bears), (6, 3));
+}
+
+#[test]
 fn the_citys_last_chapter_sacrifices_any_creature_token() {
-    cr!("701.21a", "608.2c", "608.2d");
+    cr!("701.21a", "608.2c");
     ruling!(
         "The City on the Edge of Forever",
         "The chapter III ability isn't optional. You must sacrifice a creature token if you control one as that ability resolves, but it doesn't necessarily have to be the one created by the chapter I ability."
@@ -351,7 +417,7 @@ fn surveils(t: &TestGame, id: ObjectId) -> usize {
 
 #[test]
 fn nogs_changes_last() {
-    cr!("611.2a", "205.1b", "613.4b");
+    cr!("611.2a", "205.1a", "613.4b", "400.7");
     ruling!(
         "Nog, Ambitious Cadet",
         "None of Nog's activated abilities have a duration. If one of them resolves, it will remain in effect until the game ends, Nog leaves the battlefield, or some subsequent effect changes his characteristics, whichever comes first."
@@ -447,7 +513,7 @@ fn nogs_type_is_checked_as_each_ability_resolves() {
 
 #[test]
 fn nog_may_be_a_rogue_or_scout_in_any_way() {
-    cr!("205.1b", "205.3m", "613.7");
+    cr!("205.1a", "205.3m", "613.7a");
     ruling!(
         "Nog, Ambitious Cadet",
         "Nog's second ability checks whether he's a Rogue, and his last ability checks whether he's a Scout. It doesn't matter how he became the appropriate creature type or if he has any creature types other than the one being checked for."
@@ -512,9 +578,16 @@ fn nogs_graveyard_lands_are_played_at_the_usual_times() {
     t.set_step(P0, Step::PostcombatMain);
     t.play_land(P0, thicket).unwrap();
     assert!(t.on_battlefield(thicket));
-    // An opponent's graveyard isn't "your graveyard".
+    // "Your graveyard" is that of the player who controls Nog, also if that changes.
     let theirs = t.graveyard(P1, "Forest");
-    assert!(!can_play_land(&mut t, P0, theirs));
+    let mine = t.graveyard(P0, "Forest");
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::PrecombatMain);
+    assert!(can_play_land(&mut t, P0, mine) && !can_play_land(&mut t, P0, theirs));
+    give_control(&mut t, nog, P1);
+    assert!(!can_play_land(&mut t, P0, mine));
+    t.set_step(P1, Step::PrecombatMain);
+    assert!(can_play_land(&mut t, P1, theirs) && !can_play_land(&mut t, P1, mine));
 }
 
 #[test]

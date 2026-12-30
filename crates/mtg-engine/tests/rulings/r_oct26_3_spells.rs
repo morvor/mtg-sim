@@ -7,6 +7,7 @@ use crate::r_oct26_3_common::*;
 use crate::r_p007_common::player_hexproof;
 use crate::r_s01_common::{attack_with, supported, tokens};
 use crate::r_s02_common::{can_cast, target_candidates};
+use crate::r_s03_common::respond;
 use crate::r_s04_common::{add_mana, untapped_lands};
 use crate::r_s05_common::enter;
 use crate::r_s06_common::{attach_new, attached_to};
@@ -85,6 +86,21 @@ fn live_long_and_prosper_gains_or_loses_the_difference() {
         // "Draw cards equal to the number of cards in your hand."
         assert_eq!(t.hand_size(P0), 4);
     }
+}
+
+#[test]
+fn live_long_and_prosper_doubles_a_teams_life_total() {
+    cr!("701.10d", "810.9", "810.9a");
+    // "Your life total" is the team's: P0 gains as much as the team has.
+    let mut t = TestGame::with_config(
+        4,
+        mtg_engine::game::GameConfig::two_headed_giant(vec![0, 0, 1, 1]),
+    );
+    let life = t.life(P0);
+    cast_new(&mut t, P0, "Live Long and Prosper", &[]);
+    t.resolve_all();
+    assert_eq!((t.life(P0), t.life(P1)), (2 * life, 2 * life));
+    assert_eq!(life_events(&t), [(P0, i64::from(life))]);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -321,6 +337,15 @@ fn a_marooned_creature_can_be_the_target_of_a_beamed_up_spell() {
 // Costs
 // ---------------------------------------------------------------------------------------
 
+/// Chooses a flying counter where the kinds of counters to choose from have one.
+fn flying_first(_: &mtg_engine::game::Game, d: &Decision) -> Option<Answer> {
+    let Decision::ChooseOption { options, .. } = d else {
+        return None;
+    };
+    let flying = options.iter().position(|o| o.contains("flying"))?;
+    Some(Answer::Index(flying))
+}
+
 #[test]
 fn data_removes_three_counters_of_any_kinds_from_any_creatures() {
     cr!("118.3", "602.2b", "122.1");
@@ -355,18 +380,20 @@ fn data_removes_three_counters_of_any_kinds_from_any_creatures() {
     assert_eq!((plus1(&t, theirs), t.counters(ingot, "charge")), (3, 3));
     t.resolve_all();
     assert_eq!(t.hand_size(P0), 1);
-    // With more counters than needed, the player chooses which: two kinds from one creature
-    // and one from another.
+    // With more counters than needed, the player chooses which: one of each kind from one
+    // creature and one from another, leaving a stun counter and a +1/+1 counter.
     put_counters(&mut t, stunned, "stun", 2);
     put_counters(&mut t, stunned, "flying", 1);
     put_counters(&mut t, grown, counters::PLUS1, 2);
     add_mana(&mut t, P0, ManaType::C, 1);
-    let total = |t: &TestGame| {
-        t.counters(stunned, "stun") + t.counters(stunned, "flying") + plus1(t, grown)
-    };
-    assert_eq!(total(&t), 5);
+    for from in [stunned, grown, stunned] {
+        t.answer_choose(P0, &[e(from)]);
+    }
+    respond(&mut t, P0, flying_first);
     t.activate(P0, data, 0, &[]).unwrap();
-    assert_eq!(total(&t), 2);
+    assert_eq!(t.counters(stunned, "stun"), 1);
+    assert_eq!(t.counters(stunned, "flying"), 0);
+    assert_eq!(plus1(&t, grown), 1);
 }
 
 #[test]
@@ -377,20 +404,22 @@ fn red_alert_costs_less_only_if_you_are_attacked() {
         "The cost reduction ability of Red Alert! doesn't apply if creatures are attacking only planeswalkers you control and/or battles you're protecting."
     );
     supported("Red Alert!");
-    // Whom each of P1's two attackers attacks: 0 for P0, 1 for P0's planeswalker, 2 for the
-    // Siege P0 protects; and whether Red Alert! costs {R} rather than {2}{R}.
+    // Whom each of P1's attackers attacks: 0 for P0, 1 for P0's planeswalker, 2 for the Siege
+    // P0 protects, 3 for P2; and whether Red Alert! costs {R} rather than {2}{R}.
     for (attacks, less) in [
         (vec![0], true),
         (vec![1], false),
         (vec![2], false),
         (vec![1, 2], false),
         (vec![1, 0], true),
+        (vec![3], false),
+        (vec![3, 1, 0], true),
         (vec![], false),
     ] {
-        let mut t = TestGame::new(2);
+        let mut t = TestGame::new(3);
         let walker = t.battlefield(P0, "Chandra Nalaar");
         let siege = siege(&mut t, P1, P0);
-        let whom = [YOU, e(walker), e(siege)];
+        let whom = [YOU, e(walker), e(siege), Entity::Player(P2)];
         let attackers: Vec<(ObjectId, Entity)> = attacks
             .iter()
             .map(|a| (t.battlefield(P1, "Grizzly Bears"), whom[*a]))

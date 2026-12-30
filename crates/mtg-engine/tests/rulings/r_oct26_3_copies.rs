@@ -112,6 +112,16 @@ fn replicator_copies_what_the_token_copies() {
     let token = token_copy(&mut t, P0, giant)[0];
     let copy = replicate(&mut t, token);
     assert_printed(&t, copy, "Hill Giant", red(), Some((3, 3)), false);
+    // An exception to a copy is copied as well: Mirror Universe Intrusion's Hill Giant with
+    // menace.
+    let mut t = TestGame::new(2);
+    let giant = t.battlefield(P1, "Hill Giant");
+    cast_new(&mut t, P0, "Mirror Universe Intrusion", &[e(giant)]);
+    t.resolve_all();
+    let token = tokens(&t, P0)[0];
+    let copy = replicate(&mut t, token);
+    assert_printed(&t, copy, "Hill Giant", red(), Some((3, 3)), false);
+    assert!(has_kw(&t, copy, KeywordKind::Menace));
     // A Wolf token that has become a copy of a card, until end of turn (Cytoshape).
     let mut t = TestGame::new(2);
     let wolf = wolf_token(&mut t, P0);
@@ -386,7 +396,7 @@ fn tribbles_that_became_a_copy_are_copied_as_that() {
 
 #[test]
 fn tribbles_tokens_make_more_tribbles() {
-    cr!("707.2", "111.10");
+    cr!("707.2", "707.2a");
     ruling!(
         "Troubling Tribbles",
         "The token copy is born pregnant . . . that is, it will have Troubling Tribbles's abilities, including the ability that creates token copies of itself."

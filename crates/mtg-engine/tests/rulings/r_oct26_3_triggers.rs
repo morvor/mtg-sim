@@ -7,7 +7,7 @@ use crate::r_oct26_1_common::{e, named, plus1};
 use crate::r_oct26_3_common::*;
 use crate::r_s01_common::{attack_with, supported, tokens};
 use crate::r_s03_common::to_blockers;
-use crate::r_s04_common::{add_mana, top_of_stack};
+use crate::r_s04_common::{add_mana, top_of_stack, untapped_lands};
 use crate::r_s05_common::{enter, move_to, tokens_with_subtype};
 use crate::r_s06_common::has_kw;
 use crate::r_s08_common::is_tapped;
@@ -207,7 +207,7 @@ fn power_shrinks(
 
 #[test]
 fn the_total_power_is_checked_only_as_you_attack() {
-    cr!("508.1", "508.3a", "603.2");
+    cr!("508.3d", "603.2", "608.2h");
     ruling!(
         "La'An Noonien-Singh, Security",
         "it doesn't matter what the total power of creatures you control is when La'An Noonien-Singh's ability resolves. The target creature still won't be able to block this turn."
@@ -254,7 +254,7 @@ fn the_total_power_is_checked_only_as_you_attack() {
 #[test]
 fn the_total_power_counts_whats_true_once_attackers_are_declared() {
     // "... at the time you finished declaring attackers" (the rulings above).
-    cr!("508.1k", "508.3a", "603.2");
+    cr!("508.1k", "508.3d", "107.1b");
     for (card, others, makes_8) in [
         // La'An (4) and a Hill Giant (3): 7.
         ("La'An Noonien-Singh, Security", "Hill Giant", "Craw Wurm"),
@@ -287,6 +287,31 @@ fn the_total_power_counts_whats_true_once_attackers_are_declared() {
                 abilities_from(&t, source).len(),
                 usize::from(oriflamme),
                 "{card}"
+            );
+        }
+        // A negative power counts as what it is (CR 107.1b): with a Grizzly Bears whose power
+        // is -3 besides, the total is 7 + 4 (another creature) - 3.
+        for (shrunk, triggers) in [(false, true), (true, true), (true, false)] {
+            let mut t = TestGame::new(2);
+            let source = t.battlefield(P0, card);
+            let other = t.battlefield(P0, others);
+            if triggers {
+                t.battlefield(P0, "Serra Angel");
+            } else {
+                t.battlefield(P0, "Hill Giant");
+            }
+            t.battlefield(P1, "Grizzly Bears");
+            let bears = t.battlefield(P0, "Grizzly Bears");
+            if shrunk {
+                cast_new(&mut t, P1, "Hydrosurge", &[e(bears)]);
+                t.resolve_all();
+                assert_eq!(t.pt(bears).0, -3);
+            }
+            attack_with(&mut t, &[(other, FOE)]);
+            assert_eq!(
+                abilities_from(&t, source).len(),
+                usize::from(triggers),
+                "{card}, {shrunk}"
             );
         }
     }
@@ -724,7 +749,15 @@ fn support_missions_counters_are_looked_up_if_its_gone() {
         if leaves {
             dies(&mut t, mission);
         }
+        if quests == 7 {
+            // It comes back, a new object, which gets no counter.
+            move_to(&mut t, mission, Zone::Battlefield);
+        }
         t.resolve_all();
+        if quests == 7 {
+            assert!(t.on_battlefield(mission));
+            assert_eq!(t.counters(mission, "quest"), 0);
+        }
         // "instead": one event with all of the counters.
         assert_eq!(counter_events(&t, bears), vec![n], "{quests} {leaves}");
         assert_eq!(plus1(&t, bears), n);
@@ -759,7 +792,15 @@ fn vengeance_missions_counters_are_looked_up_if_its_gone() {
         if leaves {
             dies(&mut t, mission);
         }
+        if quests == 9 {
+            // It comes back, a new object, which gets no counter.
+            move_to(&mut t, mission, Zone::Battlefield);
+        }
         t.resolve_all();
+        if quests == 9 {
+            assert!(t.on_battlefield(mission));
+            assert_eq!(t.counters(mission, "quest"), 0);
+        }
         assert_eq!(t.life(P1), 20 - lost, "{quests} {leaves}");
         assert_eq!(t.life(P0), 20);
         if !leaves {
@@ -770,7 +811,7 @@ fn vengeance_missions_counters_are_looked_up_if_its_gone() {
 
 #[test]
 fn the_holodeck_exiles_nothing_if_it_leaves_first() {
-    cr!("610.3", "611.2b");
+    cr!("610.3", "610.3b");
     ruling!(
         "Malfunctioning Holodeck",
         "If Malfunctioning Holodeck leaves the battlefield before its triggered ability resolves, the target permanent won't be exiled."
@@ -855,6 +896,7 @@ fn sylvia_tilly_targets_once_the_cost_is_paid() {
         t.resolve_all();
         assert_eq!(plus1(&t, tilly), 0);
         assert_eq!(t.graveyard_size(P0), usize::from(card));
+        assert_eq!(untapped_lands(&t, P0), 1);
     }
 }
 
@@ -974,7 +1016,7 @@ fn the_measure_of_a_man_returns_every_card_its_first_chapter_exiled() {
 
 #[test]
 fn the_measure_of_a_man_gains_life_with_no_exiled_card() {
-    cr!("608.2d", "101.3");
+    cr!("101.3", "608.2c");
     ruling!(
         "The Measure of a Man",
         "If The Measure of a Man's third chapter ability resolves but there are no exiled cards, you'll still gain 2 life."
