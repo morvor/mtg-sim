@@ -477,7 +477,16 @@ fn otherwise(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     }
     // "Otherwise, put it into your hand.": "it" is what the condition is about, not what
     // the instruction it governed (which didn't happen) produced.
-    let subject = super::conditions_this_way::cond_subject(cond);
+    let mut subject = super::conditions_this_way::cond_subject(cond);
+    // "If that card is a land card, destroy that creature. Otherwise, it gets +3/+3 until end
+    // of turn." (Paroxysm): what gets power or a keyword is the creature the instruction names,
+    // not the revealed card.
+    if r.starts_with("it gets ") || r.starts_with("it gains ") {
+        let acts_on = |x: &Sel| format!("{then:?}").contains(&format!("what: {x:?}"));
+        if let Some(sel) = b.trigger_object.clone().filter(acts_on) {
+            subject = Some(sel);
+        }
+    }
     // "that much life": the amount of life the instruction the condition governs would
     // have gained or lost.
     let much = r.contains("that much life");

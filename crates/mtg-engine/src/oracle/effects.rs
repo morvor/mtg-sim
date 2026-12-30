@@ -84,7 +84,7 @@ pub struct Builder<'c> {
     /// is that token even where "it" is still something else (see
     /// `patterns::created_token_delayed_unless`).
     pub it_at_creation: Option<Sel>,
-    /// The object of the trigger event this body is the effect of: "that creature" after a
+    /// The object the trigger condition is about: "that creature" after a
     /// condition about something that can't be one ("If a card is exiled this way, that
     /// creature gains ...").
     pub trigger_object: Option<Sel>,
@@ -322,7 +322,7 @@ pub fn parse_trigger_body(
     if matches!(it, Sel::TriggerSpell) {
         b.named.push(("that spell".into(), Sel::TriggerSpell));
     }
-    if matches!(it, Sel::TriggerObject | Sel::TriggerLki) {
+    if matches!(it, Sel::TriggerObject | Sel::TriggerLki | Sel::AttachedTo) {
         b.trigger_object = Some(it.clone());
     }
     b.it = it;

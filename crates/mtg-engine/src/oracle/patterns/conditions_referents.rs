@@ -122,6 +122,15 @@ pub fn leading_if(l: &str, b: &mut Builder) -> Option<Effect> {
             b.it = sel;
         }
     }
+    // "... that player reveals the top card of their library. If that card is a land card,
+    // destroy that creature. Otherwise, it gets +3/+3 until end of turn." (Paroxysm): what is
+    // called "that card" isn't "that creature", which the trigger condition is about; it's
+    // named last, so "it" is that creature from here on.
+    if c.starts_with("that card is ") && rest.contains("that creature") {
+        if let Some(sel) = b.trigger_object.clone() {
+            b.it = sel;
+        }
+    }
     // "~ deals damage equal to the number of counters on it": whether "it" is the
     // sentence's subject or the condition's object is ambiguous.
     if rest.starts_with("~ ")
