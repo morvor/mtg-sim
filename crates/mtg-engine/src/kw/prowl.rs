@@ -90,12 +90,13 @@ fn prowl_option(g: &Game, p: PlayerId, card: ObjectId, cost: &Cost) -> Option<Ca
     let o = g.obj(card);
     let mut opt = CastOption::normal(FaceState::Front);
     opt.method = CastMethod::Keyword(KeywordKind::Prowl);
-    let chars = crate::spell_preview::spell_characteristics(g, p, card, &opt);
-    if o.zone != Zone::Hand(p)
-        && (!g.permitted_cards(p).contains(&card) || !g.permission_allows(p, card, &chars, false))
-    {
-        return None;
+    if o.zone != Zone::Hand(p) {
+        let begun = crate::spell_preview::characteristics_as_begun(g, p, card, &opt);
+        if !g.permitted_cards(p).contains(&card) || !g.permission_allows(p, card, &begun, false) {
+            return None;
+        }
     }
+    let chars = crate::spell_preview::spell_characteristics(g, p, card, &opt);
     if !prowl_condition(g, p, &chars) {
         return None;
     }

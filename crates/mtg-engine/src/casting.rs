@@ -1106,7 +1106,7 @@ impl Game {
             // the terms of the permission it uses, see `permissions.rs`).
             if !in_hand {
                 out.retain(|opt| {
-                    let chars = crate::spell_preview::spell_characteristics(self, p, card, opt);
+                    let chars = crate::spell_preview::characteristics_as_begun(self, p, card, opt);
                     self.permission_allows_with(p, card, &chars, false, true)
                 });
             }
@@ -2591,6 +2591,12 @@ impl Game {
         } else {
             Vec::new()
         };
+        // What the permission it's cast with was judged by (CR 601.3), before the card moves.
+        let as_begun = opt
+            .permission
+            .as_ref()
+            .filter(|c| c.qualities.is_some())
+            .map(|_| crate::spell_preview::characteristics_as_begun(self, p, card, opt));
         // A keyword an effect gives the card only with the characteristics of the inset
         // spell it's cast as, and it's cast with (CR 601.3e: Lier's flashback for Stomp),
         // which the spell keeps (CR 400.7g; see `keep_granted_casting_keyword`).
@@ -3097,9 +3103,11 @@ impl Game {
             ));
         }
         // The permission it's cast with must allow the spell as proposed: "a permanent
-        // spell with mana value 2 or less" with the value chosen for X (CR 601.3e).
-        if let Some(c) = &opt.permission {
-            let mut as_proposed = proposed.clone();
+        // spell with mana value 2 or less" with the value chosen for X (CR 601.3e). What
+        // wasn't chosen is as it was when the casting began: a creature card with power 1
+        // may have become a bigger spell by leaving the graveyard, or the other way round.
+        if let (Some(c), Some(begun)) = (&opt.permission, as_begun) {
+            let mut as_proposed = crate::spell_preview::with_changes(&chars, &proposed, begun);
             if let Some(m) = as_proposed.mana_cost.as_mut() {
                 *m = m.with_x(x.max(0) as u32);
             }

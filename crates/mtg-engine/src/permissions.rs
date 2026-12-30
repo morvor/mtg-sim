@@ -7,7 +7,9 @@
 //! permission to play cards with certain qualities from a zone ("You may play lands from
 //! your graveyard", a `PlayPermission`), or a rule or ability that is its own permission
 //! (flashback, foretell, a commander in the command zone, ...). The permission is checked
-//! against the characteristics the card would have as it's played (CR 601.3e).
+//! against the card where it is, as the player begins to play it (CR 601.3), with the
+//! characteristics it would be played with (CR 601.3e;
+//! [`crate::spell_preview::characteristics_as_begun`]).
 //!
 //! When several permissions allow it, the player announces which one they're using as they
 //! begin to play the card (CR 601.2, 305.1; Muldrotha, the Gravetide ruling). That is part
@@ -582,7 +584,7 @@ pub fn attach(
         {
             continue;
         }
-        let chars = crate::spell_preview::spell_characteristics(g, p, card, &opt);
+        let chars = crate::spell_preview::characteristics_as_begun(g, p, card, &opt);
         for perm in allowing(g, p, card, &chars, false) {
             // "as an Adventure": only that way (CR 716.3).
             if perm.terms.cast_face.is_some_and(|f| f != opt.face) {
@@ -872,11 +874,12 @@ fn matches_for_some_x(
 const MAX_X_CONSIDERED: u32 = 30;
 
 /// Whether the permission `perm` the card `card` is being cast with still allows the
-/// spell it became as proposed, which has the characteristics `proposed` (with the value
-/// chosen for X in its mana cost): its qualities are judged with the choices made in the
-/// proposal, such as its mana value with that X (CR 601.2e, 601.3e; Lurrus of the
-/// Dream-Den ruling), and otherwise as the card was where it was cast from. A permission
-/// for that card allows it however it's proposed. `p` is the player casting it.
+/// spell it became as proposed: its qualities are judged with the choices made in the
+/// proposal, such as its mana value with the value chosen for X (CR 601.2e, 601.3e; Lurrus of
+/// the Dream-Den ruling), and otherwise as the card was where it was cast from, whose
+/// characteristics `proposed` has but for those choices (register
+/// `permission-judges-defined-power-on-the-stack`). A permission for that card allows it
+/// however it's proposed. `p` is the player casting it.
 pub fn still_allows(
     g: &Game,
     p: PlayerId,
