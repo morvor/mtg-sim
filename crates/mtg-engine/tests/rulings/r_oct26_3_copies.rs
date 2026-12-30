@@ -395,6 +395,21 @@ fn tribbles_that_became_a_copy_are_copied_as_that() {
 }
 
 #[test]
+fn tribbles_turned_face_down_are_copied_as_a_face_down_creature() {
+    cr!("707.2", "708.2", "708.2a");
+    // Ixidron enters with the ability on the stack: "turn all other nontoken creatures face
+    // down". The copiable values are then a 2/2 creature's without a name or abilities.
+    let (mut t, tribbles) = tribbles_in_upkeep();
+    enter(&mut t, P1, "Ixidron");
+    assert_eq!(t.pt(tribbles), (2, 2));
+    t.resolve_all();
+    let made = tokens(&t, P0);
+    assert_eq!(made.len(), 1);
+    assert_printed(&t, made[0], "", ColorSet::NONE, Some((2, 2)), true);
+    assert!(t.obj(made[0]).chars.abilities.is_empty());
+}
+
+#[test]
 fn tribbles_tokens_make_more_tribbles() {
     cr!("707.2", "707.2a");
     ruling!(

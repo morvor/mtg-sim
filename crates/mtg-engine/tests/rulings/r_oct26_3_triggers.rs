@@ -715,7 +715,20 @@ fn sulu_checks_what_entered_as_he_becomes_tapped() {
             assert_eq!(t.hand_size(P0), hand + n, "{card} {p} {then}");
         }
     }
-    // One that enters once Sulu is tapped is too late; so is one that entered last turn.
+    // What it was as it entered counts, not what it has become since (CR 608.2i).
+    for (enters, becomes, n) in [
+        ("Mind Stone", "Bonesplitter", 0),
+        ("Bonesplitter", "Mind Stone", 1),
+    ] {
+        let mut t = TestGame::new(2);
+        let sulu = t.battlefield(P0, "Sulu, Space Swashbuckler");
+        let of = t.battlefield(P1, becomes);
+        let thing = enter(&mut t, P0, enters);
+        crate::r_s17_common::become_copy(&mut t, thing, of);
+        attack_with(&mut t, &[(sulu, FOE)]);
+        assert_eq!(abilities_from(&t, sulu).len(), n, "{enters}");
+    }
+    // One that enters once Sulu is tapped is too late; so is one that entered before.
     let mut t = TestGame::new(2);
     let sulu = t.battlefield(P0, "Sulu, Space Swashbuckler");
     t.battlefield(P0, "Bonesplitter");
@@ -807,6 +820,45 @@ fn vengeance_missions_counters_are_looked_up_if_its_gone() {
             assert_eq!(t.counters(mission, "quest"), quests + 1);
         }
     }
+}
+
+#[test]
+fn a_source_that_phased_out_is_looked_up_as_it_last_was() {
+    // A phased-out permanent is treated as though it doesn't exist: its abilities use its
+    // last known information as if it had left (register `phased-out-source-still-acts`).
+    cr!("702.26b", "608.2h");
+    interp!("phased-out-source-still-acts");
+    let phase_out = |t: &mut TestGame, id: ObjectId| {
+        cast_new(t, P1, "Reality Ripple", &[e(id)]);
+        t.resolve();
+        assert!(!phased_in(t, id));
+    };
+    // Reality Ripple's target is an "artifact, creature, or land": Mycosynth Lattice makes
+    // the Missions artifacts.
+    for (quests, n) in [(4, 1), (5, 2)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P1, "Mycosynth Lattice");
+        let mission = t.battlefield(P0, "Support Mission");
+        put_counters(&mut t, mission, "quest", quests);
+        let bears = enter(&mut t, P0, "Grizzly Bears");
+        phase_out(&mut t, mission);
+        t.resolve_all();
+        assert_eq!(plus1(&t, bears), n);
+        // It got no quest counter.
+        t.advance_to(P1, Step::Upkeep);
+        t.advance_to(P0, Step::Upkeep);
+        assert!(phased_in(&t, mission));
+        assert_eq!(t.counters(mission, "quest"), quests);
+    }
+    let mut t = TestGame::new(2);
+    let picard = t.battlefield(P0, "Picard, Leading by Example");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    put_counters(&mut t, picard, counters::PLUS1, 1);
+    add_mana(&mut t, P0, ManaType::C, 1);
+    t.activate(P0, picard, 0, &[e(bears)]).unwrap();
+    phase_out(&mut t, picard);
+    t.resolve_all();
+    assert_eq!(t.pt(bears), (5, 5));
 }
 
 #[test]

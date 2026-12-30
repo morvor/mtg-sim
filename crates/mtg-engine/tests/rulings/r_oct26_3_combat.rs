@@ -105,8 +105,7 @@ fn a_creature_that_loses_double_strike_between_the_steps_deals_damage_once() {
     );
     supported("Primary Unimatrix Adjunct");
     for leaves in [true, false] {
-        // Memnite (artifact) attacks with Grizzly Bears, and Ornithopter's bigger cousin on
-        // the other side, Darksteel Myr, isn't involved: P1's creature blocks nothing.
+        // Memnite, an artifact creature, attacks with Grizzly Bears.
         let mut t = TestGame::new(2);
         let adjunct = t.battlefield(P0, "Primary Unimatrix Adjunct");
         let memnite = t.battlefield(P0, "Memnite");
@@ -125,7 +124,18 @@ fn a_creature_that_loses_double_strike_between_the_steps_deals_damage_once() {
         // strike.
         assert_eq!(t.life(P1), if leaves { 17 } else { 16 });
     }
-    // A blocker too: P1's Memnite blocks a Wall-sized attacker.
+    // One that has double strike again as the normal step begins does deal damage in it.
+    let mut t = TestGame::new(2);
+    let adjunct = t.battlefield(P0, "Primary Unimatrix Adjunct");
+    let memnite = t.battlefield(P0, "Memnite");
+    attack_with(&mut t, &[(memnite, FOE)]);
+    t.advance_to(P0, Step::FirstStrikeDamage);
+    destroy(&mut t, adjunct);
+    assert!(!has_kw(&t, memnite, KeywordKind::DoubleStrike));
+    crate::r_s05_common::enter(&mut t, P0, "Primary Unimatrix Adjunct");
+    t.advance_to(P0, Step::EndOfCombat);
+    assert_eq!(t.life(P1), 18);
+    // A blocker too: P1's Darksteel Myr (a 1/2 with a +1/+1 counter) blocks Craw Wurm.
     for leaves in [true, false] {
         let mut t = TestGame::new(2);
         let adjunct = t.battlefield(P1, "Primary Unimatrix Adjunct");

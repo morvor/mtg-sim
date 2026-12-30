@@ -683,7 +683,7 @@ fn mr_spock_and_thought_reflection_quadruple_draws() {
 
 #[test]
 fn the_player_who_draws_orders_mr_spocks_effect_with_others() {
-    cr!("616.1", "616.1e", "616.1f", "702.52a");
+    cr!("614.5", "616.1", "616.1e", "616.1f", "616.1g", "702.52a");
     ruling!(
         "Mr. Spock, Science Officer",
         "If two or more replacement effects would apply to a card-drawing ability, the player who's drawing the card chooses the order in which to apply them."
@@ -707,6 +707,19 @@ fn the_player_who_draws_orders_mr_spocks_effect_with_others() {
         assert_eq!((t.hand_size(P0), t.hand_size(P1)), (0, stolen));
         assert!(!replacement_choices_since(&t, P0, from).is_empty());
         assert!(replacement_choices_since(&t, P1, from).is_empty());
+    }
+    // P1's Alms Collector: "If an opponent would draw two or more cards, instead you and that
+    // player each draw a card." It applies to the two cards of Mr. Spock's effect, which can't
+    // be applied again (CR 614.5); with Harmonize's three it applies first (CR 616.1g), and
+    // Mr. Spock's to the card P0 is left with.
+    supported("Alms Collector");
+    for (spell, mine) in [("Accumulated Knowledge", 1), ("Harmonize", 2)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, SPOCK);
+        t.battlefield(P1, "Alms Collector");
+        cast_new(&mut t, P0, spell, &[]);
+        t.resolve_all();
+        assert_eq!((t.hand_size(P0), t.hand_size(P1)), (mine, 1), "{spell}");
     }
     // Dredge, which replaces the draw as well: applied first, nothing is left to double.
     // After Mr. Spock's, it replaces one of the two draws.
