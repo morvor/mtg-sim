@@ -6,7 +6,7 @@
 //! The tests use a creature with this ability alone, and Sahir's is compared with it.
 
 use crate::r703_common::oracle_card;
-use mtg_engine::ability::{AbilityKind, FunctionZone};
+use mtg_engine::ability::{AbilityKind, FunctionZone, Modification, StaticEffect};
 use mtg_engine::card::{card, CardDef};
 use mtg_engine::events::MoveCause;
 use mtg_engine::game::GameConfig;
@@ -182,8 +182,9 @@ fn a_phased_out_one_does_not_trigger() {
 fn an_ability_about_creatures_dying_looks_back() {
     // "Whenever a creature dies, ...": on the battlefield it dies with two others and sees all
     // three (CR 603.10a: it still existed right before that); in the command zone it sees the
-    // two; in a graveyard none.
-    cr!("113.6b", "603.10a");
+    // two; in a graveyard none. Whether they're destroyed as a spell resolves or as state-based
+    // actions are performed.
+    cr!("113.6b", "603.10a", "704.5g");
     let text = "Whenever a creature dies, Test Mourner deals 1 damage to you. This ability triggers only if Test Mourner is in the command zone or on the battlefield.";
     let mourner = Arc::new(oracle_card(
         "Test Mourner",
@@ -197,16 +198,21 @@ fn an_ability_about_creatures_dying_looks_back() {
         (Zone::Command, 2),
         (Zone::Graveyard(P0), 0),
     ] {
-        let mut t = TestGame::with_config(2, GameConfig::commander_game());
-        t.place_def(P0, mourner.clone(), zone);
-        t.battlefield(P0, "Grizzly Bears");
-        t.battlefield(P1, "Grizzly Bears");
-        t.set_step(P1, Step::PrecombatMain);
-        t.lands(P1, "Plains", 4);
-        let wrath = t.hand(P1, "Wrath of God");
-        t.cast(P1, wrath).go();
-        t.resolve_all();
-        assert_eq!(t.life(P0), 40 - deaths, "{zone:?}");
+        for (sweep, land, lands) in [
+            ("Wrath of God", "Plains", 4),
+            ("Sweltering Suns", "Mountain", 3),
+        ] {
+            let mut t = TestGame::with_config(2, GameConfig::commander_game());
+            t.place_def(P0, mourner.clone(), zone);
+            t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P1, "Grizzly Bears");
+            t.set_step(P1, Step::PrecombatMain);
+            t.lands(P1, land, lands);
+            let sweep = t.hand(P1, sweep);
+            t.cast(P1, sweep).go();
+            t.resolve_all();
+            assert_eq!(t.life(P0), 40 - deaths, "{zone:?}");
+        }
     }
 }
 
@@ -256,4 +262,30 @@ fn a_copy_has_the_ability_and_a_creature_without_abilities_does_not() {
         t.battlefield(P1, "Humility");
         assert_eq!(upkeep(&mut t, P0), triggers, "{zone:?}");
     }
+}
+
+#[test]
+fn a_spell_given_the_ability_keeps_it_as_a_permanent() {
+    // It functions on the battlefield, so it continues to apply to the permanent the spell
+    // becomes. (Chief Engineer's "Artifact spells you cast have ...", with this ability in place
+    // of convoke.)
+    cr!("113.6b", "400.7b");
+    let mut giver = (*card("Chief Engineer")).clone();
+    let ability = Arc::make_mut(&mut giver.faces[0].chars.abilities[0]);
+    let AbilityKind::Static(s) = &mut ability.kind else {
+        panic!("{ability:?}");
+    };
+    let StaticEffect::Continuous { mods, .. } = &mut s.effect else {
+        panic!("{s:?}");
+    };
+    let given = visitor().faces[0].chars.abilities[0].clone();
+    *mods = vec![Modification::AddAbility(given)];
+    let mut t = TestGame::new(2);
+    t.place_def(P0, Arc::new(giver), Zone::Battlefield);
+    let memnite = t.hand(P0, "Memnite");
+    t.cast(P0, memnite).go();
+    t.resolve_all();
+    assert_eq!(upkeep(&mut t, P0), 1);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 19);
 }

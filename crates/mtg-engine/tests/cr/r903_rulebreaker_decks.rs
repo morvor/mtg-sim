@@ -3,10 +3,11 @@
 
 use crate::r703_common::oracle_card;
 use crate::r903_commander_decks::{colors, deck, has, outside_identity};
+use mtg_engine::ability::{AbilityDef, AbilityKind, Cmp};
 use mtg_engine::card::{card, CardDef};
 use mtg_engine::commander_rules::{
-    check_commander_draft_deck, may_bring_in, object_color_identity, COMMANDER_LEGENDS,
-    MYSTERY_BOOSTER_COMMANDER,
+    check_commander_draft_deck, deck_rules_ability, may_bring_in, object_color_identity, CardKind,
+    DeckRule, COMMANDER_LEGENDS, MYSTERY_BOOSTER_COMMANDER,
 };
 use mtg_engine::deck::{check_commander, check_format_legality, DeckProblem};
 use mtg_engine::game::GameConfig;
@@ -635,5 +636,55 @@ fn the_words_come_back_from_the_compiled_form() {
     ] {
         let r = check_card(&commander("Test Rulebreaker", "{W}", &text.replace('~', "Test Rulebreaker")));
         assert!(r.pass, "{r:?}");
+    }
+    // A form that changes something else doesn't pass for the card's words.
+    let kinds = |of: &[(&str, Option<(Cmp, u32)>)]| -> Vec<CardKind> {
+        let kind = |(words, mana_value): &(&str, _)| CardKind::parse(words, *mana_value).unwrap();
+        of.iter().map(kind).collect()
+    };
+    let basics = || DeckRule::Any(kinds(&[("basic land", None)]));
+    let spells = [("instant", None), ("sorcery", None)];
+    let big = |cmp| [("creature", Some((cmp, 7)))];
+    for (name, rules) in [
+        (
+            TOLABOW,
+            vec![
+                DeckRule::ChosenColors {
+                    colors: 2,
+                    of: kinds(&spells),
+                },
+                basics(),
+            ],
+        ),
+        (
+            TOLABOW,
+            vec![
+                DeckRule::ChosenColors {
+                    colors: 1,
+                    of: kinds(&[spells[0], ("sorcery", Some((Cmp::Le, 3)))]),
+                },
+                basics(),
+            ],
+        ),
+        (
+            TOLABOW,
+            vec![DeckRule::AnyColorIdentity(kinds(&spells)), basics()],
+        ),
+        (MAULAR, vec![DeckRule::Any(kinds(&big(Cmp::Ge))), basics()]),
+        (
+            MAULAR,
+            vec![DeckRule::AnyColorIdentity(kinds(&big(Cmp::Le))), basics()],
+        ),
+        (
+            GRIZZLEGOM,
+            vec![DeckRule::AnyColorIdentity(kinds(&[("land", None)]))],
+        ),
+        (WHTZ, vec![DeckRule::Any(kinds(&[("land", None)]))]),
+    ] {
+        let mut def = (*supported(name)).clone();
+        let ability = &mut def.faces[0].chars.abilities[0];
+        let kind = AbilityKind::Static(deck_rules_ability(&rules).unwrap());
+        *ability = AbilityDef::new(kind, ability.text.clone());
+        assert!(!check_card(&def).pass, "{name}: {rules:?}");
     }
 }
