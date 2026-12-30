@@ -46,7 +46,7 @@ tiers.
 | `sba.rs` | State-based actions (CR 704) and the settle loop (CR 117.5) |
 | `stack.rs` | Targets (CR 115), modes, resolution (CR 608), countering |
 | `casting.rs` | Casting (CR 601), activation (CR 602/605/606), costs (CR 118), legal actions, land play |
-| `mana.rs`, `mana_abilities.rs`, `mana_abilities/filters.rs` | Mana, costs, pools, payment solver, auto-tapping; payments with a mana ability that itself costs mana |
+| `mana.rs`, `mana_abilities.rs`, `mana_abilities/filters.rs`, `mana_abilities/price.rs`, `mana_abilities/payments.rs` | Mana, costs, pools, payment solver, auto-tapping; payments with a mana ability that itself costs mana; what a payment costs beside tapped permanents, and which one the player is asked for (`Decision::ChoosePayment`) |
 | `combat.rs` | Combat (CR 506–511), evasion, requirements/restrictions, damage assignment |
 | `turn.rs` | Turn structure, steps, priority loop, main game loop |
 | `keyword_impls.rs` | Hook points for keywords + a few built-in keyword expansions |

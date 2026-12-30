@@ -3102,6 +3102,7 @@ Two errors in Grand Melee, both older than the item, that its review found by re
 - **Answered by the user, Dec 24 (items/mana-payment-question.md): a creature is sacrificed rather than 1 damage taken.** Disfigure with Caves of Koilos and Blood Pet sacrifices
   Blood Pet, as `automatic-mana-payment` has it ("abilities that deal damage to the player, like a pain land's colored mana, after those that don't").
   Should the damage come before a sacrifice (Treasures apart)?
+  **Done (mana-payment-question, Dec 30):** it does, and the player is asked (`mana_abilities/price.rs`, `mana_abilities/payments.rs`).
 - **Questions still put clumsily** (S; `prompts.rs`; the game itself is right): Change of Plans ("You may for each of Mistform Wall, you may have it
   phases out."), Stronghold Gambit ("... the least mana value among the creature cards among it among the creature cards among it ..."), Order of
   Succession and Winnowing ("each permanent among it ..."), Obzedat, Ghost Council ("under that player's control" for its owner's).
@@ -3305,6 +3306,7 @@ All S, and older than the item.
   them; `default-cost-helpers`: "none if the mana can be paid otherwise"). Stoke the Flames with two Mountains, Mana Confluence, Lotus Petal and two
   Goblin Pikers costs a life and the Petal, though tapping the two Goblins costs nothing; Hooting Mandrills with four cards in the graveyard likewise.
   A player who answers the question ("Tap creatures to convoke") pays as they like.
+  **Done (mana-payment-question, Dec 30):** they're used where that costs less (`price::at_the_least`).
 - **Two such keywords that must each leave something for mana** (XS; the review; `kw::settle_payment`): a spell with several of convoke, improvise, delve
   and assist is paid for with them one after another, each judged as if there were no others, in the first order that works (`default-cost-helpers`).
   Stoke the Flames with Inspiring Statuary ("Nonartifact spells you cast have improvise."), Grizzly Bears, Birds of Paradise and Mox Ruby can be paid for
@@ -3352,6 +3354,7 @@ All S, and older than the item.
   whatever the rest takes. {U}{R}{1} with a Mountain, Izzet and Golgari Signet, Ashnod's Altar and Memnite sacrifices the Memnite. (Where several
   are planned, nothing is taken unless it has to be. One of them alone is used where that costs less, since engine-fixes-dec24-2, Dec 25: {3} with
   two Mountains, Izzet Signet and Skirk Prospector no longer sacrifices the Prospector.)
+  **Done (mana-payment-question, Dec 30):** several are planned too where that costs less.
 - **Life paid for mana counts as gone with Ashiok, Wicked Manipulator.** **Fixed (property-tests-3, Dec 25):** "If you would pay life while your
   library has at least that many cards in it, exile that many cards from the top of your library instead." So at 1 life two Mana Confluences pay
   for Night's Whisper (119.4), and Bitter Triumph isn't listed at 3 life with two Caves of Koilos, whose damage leaves 2
@@ -3423,3 +3426,14 @@ All S, and older than the item.
   targets that are alike count as mandatory, but not the choice of which of two identical permanents to keep, so the game goes on to the action limit
   (`mtg-sim --every-card --from 3234 --count 1 --game 0 --max-turns 30`: over 60 s, so the sweep reports it as slow). Older than the item: the sweep's
   decks change with the card pool, and this one now has the Queen on both sides with nothing else to assimilate.
+
+## Left by mana-payment-question (Dec 30)
+
+- **What's sacrificed to feed another part of the cost isn't named among a payment's prices** (S; `mana_abilities/payments.rs`): where delve, escape or a
+  part that exiles cards from the graveyard counts on the card of a permanent sacrificed for its mana, the payments offered are those that leave such a
+  card, each by what its mana costs, but not what the part then exiles.
+- **What convoke, improvise and delve pay is settled before the payments are offered** (S-M): the player is asked first what to tap or exile, then which
+  payment is made of the rest. One question with both ("tap Goblin Piker" beside "1 life for Mana Confluence") would need creatures, artifacts and
+  cards as sources beside the mana abilities.
+- **A payment that takes one of several objects doesn't say which** (XS): a mana ability that sacrifices one of many creatures (Ashnod's Altar) is offered
+  as such, and which one is asked as it's activated, as it is without the question.

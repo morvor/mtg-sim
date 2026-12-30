@@ -425,6 +425,27 @@ fn a_tax_to_attack_asks() {
     assert_eq!(t.life(P0), 19);
 }
 
+/// Archangel of Tithes: "As long as this creature is attacking, creatures can't block unless their
+/// controller pays {1} for each of those creatures."
+#[test]
+fn a_tax_to_block_asks_the_defending_player() {
+    cr!("509.1d", "509.1e", "509.1f", "605.3a");
+    interp!("automatic-mana-payment");
+    let mut t = main_phase();
+    let archangel = t.battlefield(P0, "Archangel of Tithes");
+    let attacker = t.battlefield(P0, "Grizzly Bears");
+    let petal = petal_and_city(&mut t, P1);
+    let blocker = t.battlefield(P1, "Hill Giant");
+    t.answer(P1, DecisionKind::Payment, Answer::Index(1));
+    let attacks = [archangel, attacker].map(|a| (a, Entity::Player(P1)));
+    t.attack(&attacks, &[(blocker, attacker)]);
+    assert!(!t.on_battlefield(attacker), "{}", t.dump_log());
+    assert_eq!(asked_once(&t, P1), [PETAL, CITY]);
+    assert!(t.on_battlefield(petal));
+    // 3 from the Archangel, and 1 from City of Brass.
+    assert_eq!(t.life(P1), 16);
+}
+
 #[test]
 fn a_cost_paid_as_a_spell_resolves_asks_whoever_pays() {
     cr!("118.12", "605.3a", "608.2d");
