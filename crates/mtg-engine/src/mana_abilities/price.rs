@@ -162,23 +162,61 @@ pub(crate) fn of_itself(o: &GameObject) -> u8 {
     }
 }
 
-/// The first of `ways`, each with the price of the payment it leaves, at the lowest one; none is
-/// tried after one that leaves only permanents to tap for mana. So what pays for part of a cost
-/// by being tapped or exiled (convoke, improvise, delve) does so by default before a Treasure is
-/// sacrificed or life paid, but not before a land is tapped (register `default-cost-helpers`).
+/// The more of these ways there are, the fewer of them are tried ([`at_the_least`]).
+const EACH_WAY: usize = 8;
+
+/// The first of so many `ways` that leaves a payment at the lowest price, as `planned` gives it
+/// for each (with the game to plan it in); none is tried after one that leaves only permanents to
+/// tap for mana. So what pays for part of a cost by being tapped or exiled (convoke, improvise,
+/// delve) does so by default before a Treasure is sacrificed or life paid, but not before a land is
+/// tapped (register `default-cost-helpers`). Each way taps or exiles one more than the one before
+/// it, so that the rest costs less, if anything: of many, those that show where it does are tried.
+/// Once there's a payment, a cheaper one is looked for more quickly.
 pub(crate) fn at_the_least<T>(
     g: &Game,
-    ways: impl IntoIterator<Item = (T, Price)>,
+    ways: usize,
+    mut planned: impl FnMut(&Game, usize) -> Option<(T, Price)>,
 ) -> Option<T> {
-    let mut best: Option<(T, Price)> = None;
-    for (way, price) in ways {
-        let price = price.beyond_tapping();
-        if best.as_ref().is_none_or(|(_, least)| price < *least) {
-            best = Some((way, price));
+    let mut planned = |g: &Game, i: usize| {
+        let (way, price) = planned(g, i)?;
+        Some((way, price.beyond_tapping()))
+    };
+    let (first, mut best) = (0..ways).find_map(|i| Some((i, planned(g, i)?)))?;
+    if best.1 == Price::default() || g.special.short_search {
+        return Some(best.0);
+    }
+    let mut g = g.clone();
+    g.special.short_search = true;
+    let others = first + 1..ways;
+    if others.len() <= EACH_WAY {
+        for i in others {
+            match planned(&g, i) {
+                Some(way) if way.1 < best.1 => best = way,
+                _ => continue,
+            }
+            if best.1 == Price::default() {
+                break;
+            }
         }
-        if price.only_taps() || g.special.short_search {
-            break;
+        return Some(best.0);
+    }
+    // The last one that pays, or nearly (some may be needed for their mana), and then the first
+    // as cheap as that.
+    let back = |n: &usize| Some(n * 2);
+    let from_the_end = std::iter::successors(Some(1), back).take_while(|n| *n <= others.len());
+    let last = from_the_end.map(|n| ways - n);
+    let found = last.into_iter().find_map(|i| Some((i, planned(&g, i)?)));
+    let Some((mut there, way)) = found.filter(|(_, way)| way.1 < best.1) else {
+        return Some(best.0);
+    };
+    best = way;
+    let mut dearer = first;
+    while there - dearer > 1 {
+        let i = dearer + (there - dearer) / 2;
+        match planned(&g, i).filter(|way| way.1 <= best.1) {
+            Some(way) => (there, best) = (i, way),
+            None => dearer = i,
         }
     }
-    best.map(|(way, _)| way)
+    Some(best.0)
 }

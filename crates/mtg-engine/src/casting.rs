@@ -2241,7 +2241,8 @@ impl Game {
             source: Some(card),
             ..Default::default()
         };
-        crate::mana_abilities::pay_mana(self, p, &m, &spend, Some(card))
+        let pay = |g: &mut Game| crate::mana_abilities::pay_mana(g, p, &m, &spend, Some(card));
+        crate::mana_abilities::payments::of_one_cost(self, pay)
             .map(|_| ())
             .ok_or_else(|| Illegal("can't pay the land's mana cost".into()))
     }
@@ -5826,11 +5827,9 @@ impl Game {
         spend: &SpendContext,
         ctx: &Ctx,
     ) -> Result<PaidCost, Illegal> {
-        // (Which payment of its mana the player chose is this cost's own.)
-        let outer = self.special.payment_chosen.take();
-        let paid = self.pay_total_cost_in_some_order(p, cost, src, spend, ctx);
-        self.special.payment_chosen = outer;
-        paid
+        crate::mana_abilities::payments::of_one_cost(self, |g| {
+            g.pay_total_cost_in_some_order(p, cost, src, spend, ctx)
+        })
     }
 
     /// Takes back an attempt to pay a cost, whose parts are then paid in another order: with the

@@ -60,7 +60,7 @@ fn default_choice(
     order.sort_by_key(|c| Some(*c) != granter);
     // The artifacts in `set` tapped: no mana ability may then tap, sacrifice or exile them
     // (CR 601.2g–h, `convoke::price_once_tapped`).
-    let payable = |set: &[ObjectId]| {
+    let payable = |g: &Game, set: &[ObjectId]| {
         let mut c = cost.clone();
         if let Some(m) = c.mana.as_mut() {
             m.reduce_generic(set.len() as u32);
@@ -72,8 +72,8 @@ fn default_choice(
     if !could_be_enough(g, p, spell, cost, cands) {
         return Err(order[..max].to_vec());
     }
-    let ways = (0..=max).filter_map(|n| Some((&order[..n], payable(&order[..n])?)));
-    if let Some(set) = at_the_least(g, ways) {
+    let first = |g: &Game, n: usize| Some((&order[..n], payable(g, &order[..n])?));
+    if let Some(set) = at_the_least(g, max + 1, first) {
         return Ok(set.to_vec());
     }
     if g.special.short_search {
@@ -81,7 +81,7 @@ fn default_choice(
     }
     // A mana ability needs one of the first artifacts (a Mox pays the {U}, and the Powerstone
     // after it, whose mana can't be spent on the spell, should be tapped).
-    let found = sets(g, &order, max).find(|set| payable(set).is_some());
+    let found = sets(g, &order, max).find(|set| payable(g, set).is_some());
     found.ok_or_else(|| order[..max].to_vec())
 }
 

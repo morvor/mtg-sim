@@ -591,7 +591,7 @@ fn default_taps(
     if price(g, &without(cands.len())).is_none() {
         return None;
     }
-    let price = |set: &[ObjectId]| {
+    let price = |g: &Game, set: &[ObjectId]| {
         let mut then = g.clone();
         for o in set {
             then.objects[o.0 as usize].tapped = true;
@@ -603,10 +603,10 @@ fn default_taps(
     let mut order = cands.to_vec();
     order.sort_by_key(|c| for_mana.contains(c));
     let max = (mana_count(cost) as usize).min(order.len());
-    let ways = (0..=max).filter_map(|n| Some((order[..n].to_vec(), price(&order[..n])?)));
-    let fewest = at_the_least(g, ways);
+    let first = |g: &Game, n: usize| Some((order[..n].to_vec(), price(g, &order[..n])?));
+    let fewest = at_the_least(g, max + 1, first);
     let mut others = crate::kw::convoke::sets(g, &order, max);
-    fewest.or_else(|| others.find(|s| price(s).is_some()))
+    fewest.or_else(|| others.find(|s| price(g, s).is_some()))
 }
 
 /// As `p` pays the total cost of activating `a` of `src` (CR 602.2b, 601.2h): they may tap

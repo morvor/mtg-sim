@@ -71,14 +71,14 @@ fn a_filter_land_is_used_rather_than_a_dearer_payment() {
         (names(&["Fetid Heath", "Plains"]), vec![], 0)
     );
     // Nor does a filter help that pays only the {1} (Azorius Signet: "{1}, {T}: Add {W}{U}."):
-    // life pays for the {B/P}, or Blood Pet.
+    // life pays for the {B/P}, before Blood Pet is sacrificed for it.
     assert_eq!(
         paid("Vault Skirge", &["Wastes", "Azorius Signet"]),
         (names(&["Wastes"]), vec![], 2)
     );
     assert_eq!(
         paid("Vault Skirge", &["Wastes", "Azorius Signet", "Blood Pet"]),
-        (names(&["Wastes"]), names(&["Blood Pet"]), 0)
+        (names(&["Wastes"]), vec![], 2)
     );
     // What pays for the filter land isn't dearer in another way: {W}{W} for 1 life with Mana
     // Confluence's mana for it, not for a creature sacrificed instead of the 2 life without it.
@@ -144,13 +144,12 @@ fn one_permanent_is_sacrificed_rather_than_two() {
         paid(whisper, &["Blood Pet", "Blood Pet", "Blood Vassal", brass]),
         (vec![], vassal.clone(), 0)
     );
-    // Two rather than one and another point of damage, or of life, where a land that deals one
-    // pays the {G} of {1}{B}{G} anyway.
+    // One and another point of damage, or of life, rather than two, where a land that deals one
+    // pays the {G} of {1}{B}{G} anyway: what the player survives comes before a sacrifice.
     for second in [brass, "Mana Confluence"] {
         let board = [brass, second, "Blood Pet", "Blood Pet"];
         let (_, gone, life) = paid("Varolz, the Scar-Striped", &board);
-        let pets = names(&["Blood Pet", "Blood Pet"]);
-        assert_eq!((gone, life), (pets, 1), "{second}");
+        assert_eq!((gone, life), (names(&["Blood Pet"]), 2), "{second}");
     }
     // A land that pays half of it: one either way.
     let (tapped, gone, _) = paid(whisper, &["Wastes", "Blood Pet", "Blood Pet"]);
@@ -190,11 +189,11 @@ fn the_damage_a_land_deals_as_it_becomes_tapped_is_a_price_of_its_mana() {
         ),
         (names(&["Savannah", "Scrubland"]), vec![], 0)
     );
-    // Something else has to be given up here, but not that too ({W}{B}{B}).
+    // Something else has to be given up here ({W}{B}{B}): the damage, before the Pet.
     let board = ["Scrubland", "Savannah", "City of Brass", "Blood Pet"];
     assert_eq!(
         paid("Souls of the Faultless", &board),
-        (names(&["Savannah", "Scrubland"]), names(&["Blood Pet"]), 0)
+        (names(&["City of Brass", "Savannah", "Scrubland"]), vec![], 1)
     );
     // It's used rather than a sacrifice where Caves of Koilos is, and only there.
     let beside_a_pet = |land: &str| {

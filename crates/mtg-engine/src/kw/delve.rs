@@ -451,12 +451,6 @@ fn plan_with_fed_cards(
     })
 }
 
-/// A payment that exiles so many cards for delve, with what its mana costs.
-fn priced(g: &Game, p: PlayerId, way: (u32, Ahead)) -> ((u32, Ahead), Price) {
-    let price = Price::of(g, p, &way.1.plan);
-    (way, price)
-}
-
 /// The payment of `spell`'s total cost `cost` that exiles for delve as few as it can do with of
 /// the `there` cards that may be ([`at_the_least`]), if it needs some: none of its mana abilities has to be
 /// activated first unless one counts them.
@@ -475,9 +469,13 @@ fn plan_with_cards_there(
         return None;
     }
     let spend = spend_context(g, p, spell, chars, method, cost, KeywordKind::Delve);
-    let exiling = |n: u32| Some((n, plan_exiling(g, p, spell, cost, m, &spend, n)?));
-    let ways = (0..=max).filter_map(exiling);
-    let (n, ahead) = at_the_least(g, ways.map(|way| priced(g, p, way)))?;
+    let exiling = |g: &Game, n: usize| {
+        let n = n as u32;
+        let ahead = plan_exiling(g, p, spell, cost, m, &spend, n)?;
+        let price = Price::of(g, p, &ahead.plan);
+        Some(((n, ahead), price))
+    };
+    let (n, ahead) = at_the_least(g, max as usize + 1, exiling)?;
     (n > 0).then_some(ahead)
 }
 
@@ -531,13 +529,17 @@ fn default_choice(
     let Some(m) = cost.mana.as_ref() else {
         return Vec::new();
     };
-    let planned = |k: u32| Some((k, plan_exiling(g, p, spell, cost, m, spend, k)?));
+    let planned = |g: &Game, k: usize| {
+        let k = k as u32;
+        let ahead = plan_exiling(g, p, spell, cost, m, spend, k)?;
+        let price = Price::of(g, p, &ahead.plan);
+        Some(((k, ahead), price))
+    };
     let roughly = |k: &u32| {
         let rest = Cost::mana(less(m, *k));
         g.can_pay_cost_optimistic(p, &rest, Some(spell), &g.obj(spell).chars)
     };
-    let ways = (0..=max).filter_map(planned);
-    let k = match at_the_least(g, ways.map(|way| priced(g, p, way))) {
+    let k = match at_the_least(g, max as usize + 1, planned) {
         Some((k, ahead)) => {
             // (But for delve itself.)
             let mut with = ahead.spend;

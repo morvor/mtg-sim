@@ -21,7 +21,7 @@ use mtg_api::agent::GameOver;
 use mtg_api::events::EventView;
 use mtg_api::request::{PresentOptions, SUPPORTED_ANSWER_VERSIONS};
 use mtg_api::{prepare, JsonAnswer, Request, PROTOCOL_VERSION};
-use mtg_engine::decision::Decision;
+use mtg_engine::decision::{Decision, PaymentOption};
 use mtg_engine::testing::*;
 use mtg_engine::*;
 use serde_json::Value;
@@ -572,6 +572,25 @@ fn decisions(t: &mut TestGame) -> Vec<(&'static str, Decision)> {
                 options: vec!["first effect".into(), "second effect".into()],
             },
         ),
+        (
+            "payment",
+            Decision::ChoosePayment {
+                source: Some(elf),
+                prompt: "Choose how to pay {B} for Disfigure".into(),
+                options: vec![
+                    PaymentOption {
+                        text: "1 damage from Caves of Koilos".into(),
+                        life: 1,
+                        takes: vec![],
+                    },
+                    PaymentOption {
+                        text: "sacrifice Craw Wurm".into(),
+                        life: 0,
+                        takes: vec![wurm],
+                    },
+                ],
+            },
+        ),
     ]
 }
 
@@ -646,6 +665,7 @@ fn the_engine_still_sends_every_field_of_v1_requests() {
         "scry",
         "surveil",
         "replacement",
+        "payment",
     ] {
         assert!(kinds.contains(k) || write, "no saved request of kind {k}");
     }

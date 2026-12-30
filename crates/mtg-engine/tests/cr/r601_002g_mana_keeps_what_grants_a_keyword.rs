@@ -35,13 +35,16 @@ fn another_creature_is_sacrificed_for_a_spell_teval_gives_delve() {
 fn another_creature_is_sacrificed_for_a_spell_chief_engineer_gives_convoke() {
     cr!("601.2g", "601.2h", "702.51a");
     interp!("automatic-mana-payment");
+    interp!("default-cost-helpers");
     ruling!(
         "Dazzling Theater // Prop Room",
         "If you sacrifice Dazzling Theater while casting a creature spell (to activate a mana ability, for example), the spell won't have convoke when you pay its costs unless it has convoke some other way."
     );
     supported("Chief Engineer");
     // Sharding Sphinx ({4}{U}{U}) with "Artifact spells you cast have convoke.": two Fugitive
-    // Wizards are tapped for {U}{U}, and Ashnod's Altar makes the {4}.
+    // Wizards are tapped for {U}{U}, the Engineer and one Bear for {2}, and Ashnod's Altar makes
+    // the rest with the other Bear: one creature sacrificed rather than two (register
+    // `default-cost-helpers`).
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Ashnod's Altar");
     let wizards = [(); 2].map(|_| t.battlefield(P0, "Fugitive Wizard"));
@@ -52,7 +55,8 @@ fn another_creature_is_sacrificed_for_a_spell_chief_engineer_gives_convoke() {
     t.cast(P0, sphinx).go();
     assert!(wizards.iter().all(|w| is_tapped(&t, *w)));
     assert!(t.on_battlefield(engineer));
-    assert!(!bears.iter().any(|b| t.on_battlefield(*b)));
+    let left = bears.iter().filter(|b| t.on_battlefield(**b));
+    assert_eq!(left.map(|b| is_tapped(&t, *b)).collect::<Vec<_>>(), [true]);
     // The ruling's case: Dazzling Theater ("Creature spells you cast have convoke."), a tapped
     // creature with Opalescence. Horned Turtle ({2}{U}) can't be cast with the Theater
     // sacrificed for {C}{C} and the Wizard tapped for {U}, since the spell no longer has

@@ -449,12 +449,13 @@ pub(crate) fn choose_tapped(
         }
     }
     let tapped = tapped.or_else(|| {
-        let numbers = numbers(g, p, n, &cands).into_iter();
-        let ways = numbers.filter_map(|(k, _)| {
+        let numbers = numbers(g, p, n, &cands);
+        let tapping = |g: &Game, i: usize| {
+            let k = numbers[i].0;
             let (left, price) = with(g, &cands, k)?;
             Some(((k, left), price))
-        });
-        let (k, left) = at_the_least(g, ways)?;
+        };
+        let (k, left) = at_the_least(g, numbers.len(), tapping)?;
         Some(with(g, &cands[..k], k).map_or(left, |(first, _)| first))
     })?;
     Some(Waterbent {

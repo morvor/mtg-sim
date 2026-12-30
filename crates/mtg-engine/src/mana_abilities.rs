@@ -24,7 +24,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 mod filters;
-pub(crate) mod payments;
+pub mod payments;
 pub(crate) mod price;
 
 /// A mana ability the player could activate to help pay a cost, or one use of a special
@@ -1573,7 +1573,8 @@ pub fn pay_mana_cost_of_less(
     let Some(m) = ways.into_iter().next() else {
         return false;
     };
-    pay_mana(g, p, &m, &mana_cost_of_spend(src, ctx), None).is_some()
+    let spend = mana_cost_of_spend(src, ctx);
+    payments::of_one_cost(g, |g| pay_mana(g, p, &m, &spend, None)).is_some()
 }
 
 /// Fixes the value of X in a cost paid while a spell or ability resolves ("you may pay

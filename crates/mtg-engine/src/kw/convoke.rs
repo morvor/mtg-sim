@@ -432,12 +432,12 @@ fn default_choice(
     let Some(m) = cost.mana.as_ref() else {
         return Ok(vec![]);
     };
-    let payable = |rest: &ManaCost, tapped: &[ObjectId]| {
+    let payable = |g: &Game, rest: &ManaCost, tapped: &[ObjectId]| {
         let mut c = cost.clone();
         c.mana = Some(rest.clone());
         price_once_tapped(g, p, spell, &c, tapped, KeywordKind::Convoke, strictly, true)
     };
-    let none = payable(m, &[]);
+    let none = payable(g, m, &[]);
     if none.is_some_and(|price| price.only_taps()) {
         return Ok(vec![]);
     }
@@ -450,20 +450,28 @@ fn default_choice(
         let paying = order.iter().zip(assign).filter(|(_, a)| a.is_some());
         return Err(paying.map(|(c, _)| *c).collect());
     }
+    // One creature more each time, and what's left to pay with them tapped.
+    let most = slots(m).0.len();
     let mut chosen: Vec<ObjectId> = Vec::new();
-    let more = order.iter().filter_map(|c| {
-        let mut trial = chosen.clone();
-        trial.push(*c);
-        let (rest, assign) = remaining_for(g, p, spell, cost, m, &trial);
-        // Only creatures that pay something are worth tapping.
-        if assign.iter().any(|a| a.is_none()) {
-            return None;
+    let mut ways = vec![(m.clone(), Vec::new())];
+    for c in &order {
+        if chosen.len() == most {
+            break;
         }
-        chosen = trial;
-        Some((chosen.clone(), payable(&rest, &chosen)?))
-    });
-    let none = none.map(|price| (Vec::new(), price));
-    if let Some(set) = at_the_least(g, none.into_iter().chain(more)) {
+        chosen.push(*c);
+        let (rest, assign) = remaining_for(g, p, spell, cost, m, &chosen);
+        // Only creatures that pay something are worth tapping.
+        match assign.iter().all(|a| a.is_some()) {
+            true => ways.push((rest, chosen.clone())),
+            false => drop(chosen.pop()),
+        }
+    }
+    let tapping = |g: &Game, i: usize| {
+        let (rest, chosen) = &ways[i];
+        let price = if i == 0 { none } else { payable(g, rest, chosen) };
+        Some((chosen.clone(), price?))
+    };
+    if let Some(set) = at_the_least(g, ways.len(), tapping) {
         return Ok(set);
     }
     if g.special.short_search {
@@ -473,11 +481,11 @@ fn default_choice(
     // (Ashnod's Altar sacrificing a white creature for {2} while two red ones convoke
     // {R}{R}). Leave out as few as possible, or tap others in their place (Llanowar Elves for
     // {G}, and Utopia Tree makes the {W}).
-    let most = order.len().min(slots(m).0.len());
+    let most = order.len().min(most);
     let fewer = sets(g, &chosen, chosen.len().saturating_sub(1));
     let found = fewer.chain(sets(g, &order, most)).find(|set| {
         let (rest, assign) = remaining_for(g, p, spell, cost, m, set);
-        assign.iter().all(|a| a.is_some()) && payable(&rest, set).is_some()
+        assign.iter().all(|a| a.is_some()) && payable(g, &rest, set).is_some()
     });
     found.ok_or(chosen)
 }

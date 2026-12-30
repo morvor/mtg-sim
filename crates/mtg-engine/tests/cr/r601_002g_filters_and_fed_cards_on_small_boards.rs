@@ -4,7 +4,8 @@
 //! player's graveyard, for a part of it or for delve: the card of a permanent sacrificed for its
 //! own mana may be one of them, also of one that paid a filter's cost. Mana that costs life and
 //! Phyrexian symbols compete for the same life. A cost that's offered is paid by default, and if
-//! a part of it lacks cards, with as few permanents sacrificed for their mana as it needs. What
+//! a part of it lacks cards, giving up as little for its mana as it needs, in the order of the
+//! register's `automatic-mana-payment` ([`Given`]). What
 //! each permanent makes is written out by hand ([`ways`], [`filter`]) and every combination is
 //! tried; nothing of the engine's payment planner is used. MTG_FED_SEED and MTG_FED_BOARDS try
 //! other boards.
@@ -56,6 +57,21 @@ fn gone(makes: &[Types]) -> Way {
         ..way(makes)
     }
 }
+
+/// What a payment gives up, the dearest first (register `automatic-mana-payment`): how many
+/// permanents that aren't made for their mana, how much life, and how many that are.
+type Given = (usize, i32, usize);
+
+/// Those neither creatures nor lands that do nothing but make mana by being sacrificed or exiled
+/// (register `made-for-its-mana`). Skull of Ramos can be tapped for it too.
+const MADE_FOR_MANA: [&str; 6] = [
+    "Lotus Petal",
+    "Ether",
+    "Black Lotus",
+    "Chromatic Star",
+    "Guild Globe",
+    "Kaleidostone",
+];
 
 /// The permanents on the boards.
 const SOURCES: [&str; 28] = [
@@ -577,27 +593,32 @@ impl Board {
         self.each_payable(filters, allowed, &mut |_| false)
     }
 
-    /// The fewest permanents that mana abilities of their own sacrifice in a payment the
-    /// engine plans, if there's one.
-    fn fewest_sacrificed(&self) -> Option<usize> {
-        let mut fewest: Option<usize> = None;
+    /// The least that mana abilities give up in a payment the engine plans, if there's one.
+    fn least_given(&self) -> Option<Given> {
+        let mut least: Option<Given> = None;
         for f in self.filters() {
             self.each_payable(&f, Ways::Planned, &mut |n| {
-                fewest = Some(fewest.map_or(n, |m| m.min(n)));
-                n > 0
+                least = Some(least.map_or(n, |m| m.min(n)));
+                n > (0, 0, 0)
             });
         }
-        fewest
+        least
     }
 
-    /// Tries every way to use the mana abilities with `filters` in this order; `more`, given how
-    /// many permanents one that pays sacrifices for their own mana, says whether to look on.
-    /// Whether one pays.
+    /// What giving up these permanents for their mana costs, with so much life.
+    fn given(&self, gone: impl Iterator<Item = usize>, life: i32) -> Given {
+        let (made, others): (Vec<usize>, Vec<usize>) =
+            gone.partition(|i| MADE_FOR_MANA.contains(&self.perms[*i].name));
+        (others.len(), life, made.len())
+    }
+
+    /// Tries every way to use the mana abilities with `filters` in this order; `more`, given what
+    /// one that pays gives up, says whether to look on. Whether one pays.
     fn each_payable(
         &self,
         filters: &[usize],
         allowed: Ways,
-        more: &mut dyn FnMut(usize) -> bool,
+        more: &mut dyn FnMut(Given) -> bool,
     ) -> bool {
         let all: Vec<Vec<Way>> = (0..self.perms.len())
             .map(|i| {
@@ -633,9 +654,9 @@ impl Board {
             if self.pays_with(filters, &used, allowed) {
                 found = true;
                 let by_filter = filters.iter().filter(|f| filter(self.perms[**f].name).2);
-                let by_filter = by_filter.count();
-                let by_own = used.iter().filter(|w| w.fed || w.exiled).count();
-                if !more(by_own + by_filter) {
+                let by_own = (0..used.len()).filter(|i| used[*i].fed || used[*i].exiled);
+                let life = used.iter().map(|w| w.life).sum();
+                if !more(self.given(by_filter.copied().chain(by_own), life)) {
                     return true;
                 }
             }
@@ -912,7 +933,7 @@ fn a_cost_is_offered_exactly_when_mana_filters_and_the_cards_fed_pay_for_it() {
     let first = from_env("MTG_FED_SEED").unwrap_or(1);
     let boards = from_env("MTG_FED_BOARDS").unwrap_or(200);
     // Those that need the card of what paid for the first of two filters, or need two filters to
-    // sacrifice only one permanent.
+    // give up the least.
     let found = match from_env("MTG_FED_SEED") {
         None => vec![2002890, 2003907, 4002875],
         Some(_) => vec![],
@@ -939,10 +960,10 @@ fn a_cost_is_offered_exactly_when_mana_filters_and_the_cards_fed_pay_for_it() {
         }
         let (without_filter, without_cards) =
             (b.payable_with(&[], Ways::Planned), b.payable(Ways::Unfed));
-        // Where the cards there don't do for the part that exiles some, as few permanents are
-        // sacrificed for their mana as a payment needs.
-        let fewest = (planned && !b.altar && !b.delve && b.short_of_cards())
-            .then(|| b.fewest_sacrificed())
+        // Where the cards there don't do for the part that exiles some, as little is given up for
+        // mana as a payment needs.
+        let least = (planned && !b.altar && !b.delve && b.short_of_cards())
+            .then(|| b.least_given())
             .flatten();
         if let Err(e) = b.pay() {
             wrong.push(format!("not paid, {e}: {on}"));
@@ -950,9 +971,13 @@ fn a_cost_is_offered_exactly_when_mana_filters_and_the_cards_fed_pay_for_it() {
         }
         paid += 1;
         more += !planned as u32;
-        let sacrificed = b.perms.iter().filter(|x| !b.t.on_battlefield(x.id)).count();
-        if let Some(n) = fewest.filter(|n| sacrificed > *n) {
-            wrong.push(format!("{sacrificed} permanents sacrificed, not {n}: {on}"));
+        let gone = (0..b.perms.len()).filter(|i| !b.t.on_battlefield(b.perms[*i].id));
+        let given = b.given(gone, b.life - b.t.life(P0));
+        // (Not how much life, nor what it saves, where 2 life may have paid for a symbol.)
+        let or_life = b.symbols.iter().any(|s| s.or_life);
+        let known = |x: Given| if or_life { (x.0, 0, 0) } else { x };
+        if let Some(n) = least.filter(|n| known(given) > known(*n)) {
+            wrong.push(format!("{given:?} given up, not {n:?}: {on}"));
         }
         if planned {
             filtered += !without_filter as u32;

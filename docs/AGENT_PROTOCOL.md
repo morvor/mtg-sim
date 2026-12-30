@@ -178,6 +178,7 @@ Fields that would be empty, false, zero or absent are omitted throughout.
 | `scry` | `split` (top / bottom) | The cards looked at (CR 701.22). |
 | `surveil` | `split` (top / graveyard) | The cards looked at (CR 701.25). |
 | `replacement` | `choose_one` | Replacement or prevention effects, to choose which applies first (CR 616.1). |
+| `payment` | `choose_one` | Ways to pay a mana cost (CR 601.2g), each by what it costs ("1 damage from Caves of Koilos", "sacrifice Blood Pet"), the default first. Asked only if no way just taps permanents for mana (or spends the pool), and more than one is found. The options have `life` and `takes`. The engine then activates the mana abilities of the one chosen. |
 
 ### Options
 
@@ -199,6 +200,10 @@ Each option has `index` and `text`, and, depending on the decision:
   each combat if able", goad); a declaration must obey as many requirements as possible.
 * `group`, `group_max`, `target` (attackers and blockers), `lethal` and `lethal_counting_later` (combat damage),
   `cost` (pawprint modes), `value` (yes/no).
+* `life`, `takes` (payments): the life the payment costs (paid, lost or as damage), and the ids of
+  the objects it sacrifices, exiles, discards, taps or untaps, or whose counters it removes or
+  adds: of several that are alike, one, and none where the player chooses among several
+  afterwards.
 
 Example (`declare_attackers`, from the same game):
 
@@ -570,3 +575,8 @@ Compatible additions to version 1:
   controlling another player sees what that player chose in secret. A choice of two things
   (Greymond, Avacyn's Stalwart) is shown whole, not by its first alone, and one that found
   nothing to choose as "nothing".
+* 2026-12-30: a new `kind`, `payment`, with the option fields `life` and `takes`: which mana
+  abilities pay a cost where every way to pay costs something besides tapping permanents for
+  mana. The engine chose by itself before. By default (`{"default": true}`) it takes the first
+  option, in this order: what's made for its mana (a Treasure), then damage and life the player
+  survives, then anything else sacrificed, exiled or discarded.

@@ -504,6 +504,15 @@ pub(crate) fn each_payment<T>(
     all
 }
 
+/// Pays one cost: a payment the player chooses for it is this cost's own, asked about once
+/// ([`crate::special_actions::SpecialState::payment_chosen`]).
+pub(crate) fn of_one_cost<R>(g: &mut Game, pay: impl FnOnce(&mut Game) -> R) -> R {
+    let outer = g.special.payment_chosen.take();
+    let paid = pay(g);
+    g.special.payment_chosen = outer;
+    paid
+}
+
 /// The payment of the mana `cost` that `p` makes, of those there are beside `planned` (which is
 /// planned with `spend`, [`plan_by_payer`]): the one they choose, if every one costs more than
 /// permanents tapped for mana and they differ in what they cost; and whether that was so.

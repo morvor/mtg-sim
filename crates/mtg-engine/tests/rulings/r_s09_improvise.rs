@@ -163,6 +163,7 @@ fn tapped_equipment_still_applies_battle_at_the_bridge() {
 #[test]
 fn an_artifact_tapped_or_sacrificed_for_mana_cant_also_improvise() {
     cr!("702.126a", "601.2g", "601.2h");
+    interp!("default-cost-helpers");
     ruling!(
         "Reverse Engineer",
         "If an artifact you control has a mana ability with {T} in the cost, activating that ability while casting a spell with improvise will result in the artifact being tapped when you pay the spell's costs. You won't be able to tap it again for improvise."
@@ -191,10 +192,24 @@ fn an_artifact_tapped_or_sacrificed_for_mana_cant_also_improvise() {
     let re = t.hand(P0, "Reverse Engineer");
     assert!(t.cast(P0, re).try_go().is_err());
     assert_eq!(t.zone(re), Zone::Hand(P0));
-    assert_eq!(with_subtype(&t, P0, "Treasure").len(), 1);
+    let treasure = with_subtype(&t, P0, "Treasure");
+    assert_eq!(treasure.len(), 1);
+    // With another Ornithopter it's tapped for improvise by default, rather than sacrificed
+    // (register `default-cost-helpers`).
     t.battlefield(P0, "Ornithopter");
     t.cast(P0, re).go();
+    assert!(t.obj_now(treasure[0]).tapped);
+    // It's sacrificed where its mana is needed, for the second {U}, and three others are tapped.
+    let mut t = TestGame::new(2);
+    create_token(&mut t, P0, "Treasure");
+    let orn = artifacts(&mut t, P0, 2);
+    t.lands(P0, "Island", 1);
+    let re = t.hand(P0, "Reverse Engineer");
+    assert!(t.cast(P0, re).try_go().is_err());
+    let more = t.battlefield(P0, "Ornithopter");
+    t.cast(P0, re).go();
     assert!(with_subtype(&t, P0, "Treasure").is_empty());
+    assert_eq!(tapped(&t, &[orn[0], orn[1], more]), 3);
 }
 
 #[test]
