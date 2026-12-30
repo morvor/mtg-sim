@@ -42,9 +42,20 @@ pub fn same_word(a: &str, b: &str) -> bool {
 pub struct Names {
     pub players: Vec<String>,
     pub labels: BTreeMap<String, ObjectId>,
+    /// Cards that count as newer than their number says: the number after which they were
+    /// renewed, and their place among those renewed with them.
+    renewed: BTreeMap<ObjectId, (u32, usize)>,
 }
 
 impl Names {
+    /// These cards, reordered in a library where they were seen, count as new from now on.
+    pub fn renewed(&mut self, g: &Game, cards: &[ObjectId]) {
+        let after = g.objects.last().map_or(0, |o| o.id.0);
+        let cards = cards.iter().enumerate();
+        self.renewed
+            .extend(cards.map(|(i, o)| (*o, (after, i + 1))));
+    }
+
     /// A reference to the very object.
     pub fn id(e: &Entity) -> Ref {
         match e {
@@ -101,11 +112,12 @@ impl Names {
             Ref::Named(n, i) => {
                 let want = slug(n);
                 let nth = (*i as usize).checked_sub(1)?;
-                g.objects
-                    .iter()
-                    .filter(|o| exists(g, o.id) && is_card(g, o.id, &want))
-                    .map(|o| o.id)
-                    .nth(nth)?
+                let of = g.objects.iter().map(|o| o.id);
+                let mut of: Vec<ObjectId> = of
+                    .filter(|o| exists(g, *o) && is_card(g, *o, &want))
+                    .collect();
+                of.sort_by_key(|o| self.renewed.get(o).copied().unwrap_or((o.0, 0)));
+                *of.get(nth)?
             }
             Ref::Gone(n, i) => {
                 let want = slug(n);
@@ -234,7 +246,8 @@ const MOST_WAYS: usize = 64;
 /// has no such question, it's played with each answer until one fits all it says; the
 /// question is noted. `Err`: it can't be set up, or asks for something the format has no words for.
 pub fn play(t: &Timeline, progress: Arc<Progress>) -> Result<run::Outcome, String> {
-    let (mut first, ways, unread) = play_once(t, &progress, vec![])?;
+    let (mut best, ways, unread) = play_once(t, &progress, vec![])?;
+    let mut notes: Vec<String> = Vec::new();
     let mut next: Vec<Vec<usize>> = Vec::new();
     let add = |next: &mut Vec<Vec<usize>>, picks: &[usize], ways: &[usize]| {
         for i in picks.len()..ways.len() {
@@ -246,29 +259,45 @@ pub fn play(t: &Timeline, progress: Arc<Progress>) -> Result<run::Outcome, Strin
             }
         }
     };
-    if !first.failures.is_empty() {
+    if !best.failures.is_empty() {
         add(&mut next, &[], &ways);
     }
+    // (What is told of a failure is of the way that has the fewest.)
+    let mut how: Vec<usize> = Vec::new();
+    let brief = |f: &[String]| brief(f.first().map_or("", String::as_str), 300);
     let mut i = 0;
     while i < next.len().min(MOST_WAYS) {
         let picks = next[i].clone();
         i += 1;
-        let Ok((out, ways, _)) = play_once(t, &progress, picks.clone()) else {
-            continue;
+        let (out, ways, _) = match play_once(t, &progress, picks.clone()) {
+            Ok(x) => x,
+            Err(e) => {
+                notes.push(format!("played otherwise {picks:?}: can't be: {e}"));
+                continue;
+            }
         };
         if out.failures.is_empty() {
             return Ok(out);
         }
-        let why = brief(&out.failures[0], 300);
-        first
-            .notes
-            .push(format!("played otherwise {picks:?}: {why}"));
         add(&mut next, &picks, &ways);
+        let (picks, out) = match out.failures.len() < best.failures.len() {
+            true => (
+                std::mem::replace(&mut how, picks),
+                std::mem::replace(&mut best, out),
+            ),
+            false => (picks, out),
+        };
+        let why = brief(&out.failures);
+        notes.push(format!("played otherwise {picks:?}: {why}"));
     }
     // (What went wrong may be for want of an answer the format has no words for.)
-    unread
-        .filter(|_| !first.failures.is_empty())
-        .map_or(Ok(first), Err)
+    match unread.filter(|_| !best.failures.is_empty()) {
+        Some(e) => Err(e),
+        None => {
+            best.notes.extend(notes);
+            Ok(best)
+        }
+    }
 }
 
 /// Plays it with these answers to what only this engine asks; also how many answers each such
@@ -1083,6 +1112,7 @@ impl Runner {
         let what = brief(&format!("{m:?}"), 200);
         let who = self.state().names.players[p.idx()].clone();
         let found = self.actions(p, m);
+
         let action = match found {
             Err(e) => return self.give_up(p, format!("{who} can't {what}: {e}")),
             Ok(v) => match v.len() {

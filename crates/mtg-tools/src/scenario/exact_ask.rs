@@ -12,8 +12,9 @@ use super::Step;
 use crate::game_guard::Progress;
 use mtg_engine::combat;
 use mtg_engine::decision::{Agent, Answer, Chance, Decision};
+use mtg_engine::events::Event;
 use mtg_engine::game::Game;
-use mtg_engine::object::{ObjKind, StackKind};
+use mtg_engine::object::{ObjKind, StackKind, Zone};
 use mtg_engine::special_actions::ManaFrom;
 use mtg_engine::types::{Entity, ObjectId, PlayerId};
 use std::collections::BTreeMap;
@@ -660,6 +661,8 @@ impl State {
                         }
                         fits(Answer::Entities(e))
                     }
+                    // (Targets that have to be those aren't always said.)
+                    Err(_) if one_way(d).is_some() => return None,
                     Err(e) => Err(e),
                 })
             }
@@ -693,6 +696,15 @@ impl State {
                 let x = c.x.take()?;
                 Some(fits(Answer::Number(x)))
             }
+            // (As often as the X said for it.)
+            Decision::OptionalCost {
+                name,
+                repeatable: true,
+                ..
+            } if name.contains("one or more") => {
+                let x = c.x.take()?;
+                Some(fits(Answer::Number(x)))
+            }
             Decision::ChooseCastingMethod { options, .. } => {
                 let way = c.way.take()?;
                 let i = options.iter().position(|o| {
@@ -721,6 +733,10 @@ impl State {
             Decision::ChooseOption { options, .. } => {
                 // (A group for each ability, empty where there's no choice of mana.)
                 let empty = c.yields.iter().take_while(|y| y.is_empty()).count();
+                if empty > 0 && empty == c.yields.len() {
+                    // (The mana of no mana: any will do.)
+                    return mana_option(options, "G").map(|i| Ok(Answer::Index(i)));
+                }
                 c.yields.drain(..empty);
                 let one = c.yields.first()?.chars().next()?;
                 let i = mana_option(options, &one.to_string())?;
@@ -1915,6 +1931,17 @@ impl State {
                                 .push((Loose::Chance, format!("where {who} is shuffled to")));
                             order.push(*o);
                         }
+                    }
+                    // CR 701.20d–e: cards that were looked at are new objects once reordered. Here
+                    // they keep their number, so what a name and a number mean is noted.
+                    let seen = |e: &Event| {
+                        let of = order.first().map(|o| g.obj(*o).zone);
+                        matches!(e, Event::Searched { library, .. } if of == Some(Zone::Library(*library)))
+                    };
+                    let seen = matches!(c, Chance::Bottom { .. })
+                        || g.turn_events.iter().chain(&g.events).any(seen);
+                    if seen {
+                        self.names.renewed(g, &order);
                     }
                     Answer::Entities(order.into_iter().map(Entity::Object).collect())
                 }
