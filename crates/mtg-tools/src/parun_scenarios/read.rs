@@ -520,7 +520,7 @@ impl Reader {
                 let n = n.map(|n| count(n).map(|n| n as usize)).transpose()?;
                 Move::Activate(self.reference(field(o, "object")?)?, n, self.choices(o)?)
             }
-            "PlayLand" => Move::PlayLand(self.reference(x)?),
+            "PlayLand" => Move::PlayLand(self.reference(x)?, Choices::default()),
             "Take" => self.take(object(x)?)?,
             "Attack" => Move::Attack(self.references(x)?),
             "ChooseAttackTarget" => Move::AttackTarget(self.named(x)?),
@@ -571,7 +571,7 @@ impl Reader {
                 if o.get("unoffered").is_some_and(|u| u == true) {
                     return Err("an answer that wasn't offered".into());
                 }
-                return self.answer(prompt, with, source);
+                return self.answer(prompt, with);
             }
             k => return Err(format!("do {k}")),
         }))
@@ -660,7 +660,7 @@ impl Reader {
                 let (r, n) = last_number(rest);
                 return Ok(Move::Activate(one(r)?, n, c));
             }
-            "PlayLand" => return Ok(Move::PlayLand(one(rest)?)),
+            "PlayLand" => return Ok(Move::PlayLand(one(rest)?, c)),
             "Cast" => return Ok(Move::Cast(one(rest)?, c)),
             "Pass" => return Ok(Move::Pass),
             "Unlock" => {
@@ -678,8 +678,7 @@ impl Reader {
     }
 
     /// An answer to one of their prompts.
-    fn answer(&self, prompt: &str, v: &Value, source: &mut Option<Ref>) -> Res<Option<Move>> {
-        let _ = &source;
+    fn answer(&self, prompt: &str, v: &Value) -> Res<Option<Move>> {
         let pick = |t: Topic| Ok::<_, String>(Move::Say(t, Said::Pick(self.many(v)?)));
         let one = |t: Topic| Ok::<_, String>(Move::Say(t, self.maybe_one(v)?));
         let say = |t: Topic, s: Said| Move::Say(t, s);
@@ -814,19 +813,15 @@ impl Reader {
                 }
                 Move::Targets(slots)
             }
-            // How many targets there will be: the targets themselves say it, unless it's none.
             "AnnounceTargets" => {
                 let mut slots = Vec::new();
                 for s in list(Some(v))? {
                     match list(Some(s))? {
-                        [n, k] if k == 0 => slots.push((text(n)?.to_string(), vec![])),
-                        _ => {}
+                        [n, k] => slots.push((text(n)?.to_string(), count(k)?)),
+                        _ => return Err("a number of targets".into()),
                     }
                 }
-                if slots.is_empty() {
-                    return Ok(None);
-                }
-                Move::Targets(slots)
+                Move::TargetCounts(slots)
             }
             "ChooseAttackTarget" => Move::AttackTarget(self.recipient(v)?),
             "ChooseDivision" | "ChooseDistribution" => {

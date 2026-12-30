@@ -227,10 +227,55 @@ struct Runner {
     last_turn: u32,
 }
 
-/// Plays `t`. `Err`: it can't be set up, or asks for something the format has no words for.
+/// How often a scenario is played with other answers to what only this engine asks.
+const MOST_WAYS: usize = 64;
+
+/// Plays `t`. Where the engine asks something the scenario says nothing about, as its source
+/// has no such question, it's played with each answer until one fits all it says; the
+/// question is noted. `Err`: it can't be set up, or asks for something the format has no words for.
 pub fn play(t: &Timeline, progress: Arc<Progress>) -> Result<run::Outcome, String> {
+    let (first, ways) = play_once(t, &progress, vec![])?;
+    let mut next: Vec<Vec<usize>> = Vec::new();
+    let add = |next: &mut Vec<Vec<usize>>, picks: &[usize], ways: &[usize]| {
+        for i in picks.len()..ways.len() {
+            for a in 1..ways[i] {
+                let mut p = picks.to_vec();
+                p.resize(i, 0);
+                p.push(a);
+                next.push(p);
+            }
+        }
+    };
+    if !first.failures.is_empty() {
+        add(&mut next, &[], &ways);
+    }
+    let mut i = 0;
+    while i < next.len().min(MOST_WAYS) {
+        let picks = next[i].clone();
+        i += 1;
+        let Ok((out, ways)) = play_once(t, &progress, picks.clone()) else {
+            continue;
+        };
+        if out.failures.is_empty() {
+            return Ok(out);
+        }
+        add(&mut next, &picks, &ways);
+    }
+    Ok(first)
+}
+
+/// Plays it with these answers to what only this engine asks; also how many answers each such
+/// question has.
+fn play_once(
+    t: &Timeline,
+    progress: &Arc<Progress>,
+    picks: Vec<usize>,
+) -> Result<(run::Outcome, Vec<usize>), String> {
     let b = &t.board;
-    let mut state = State::default();
+    let mut state = State {
+        picks,
+        ..State::default()
+    };
     state.names.players = b.players.iter().map(|p| p.name.clone()).collect();
     state.dungeons = b.players.iter().map(|p| p.dungeons.clone()).collect();
     for e in &t.entries {
@@ -251,7 +296,7 @@ pub fn play(t: &Timeline, progress: Arc<Progress>) -> Result<run::Outcome, Strin
     let mut r = Runner {
         g,
         state,
-        progress,
+        progress: progress.clone(),
         seen: (0, 0),
         last_turn: t.entries.iter().map(|e| e.turn).max().unwrap_or(b.turn),
     };
@@ -274,25 +319,22 @@ pub fn play(t: &Timeline, progress: Arc<Progress>) -> Result<run::Outcome, Strin
     if let Some(u) = s.unread.or(left) {
         return Err(u);
     }
-    if t.end.is_empty() && !t.entries.iter().any(|e| says_something(&e.what)) {
+    if t.end.is_empty() && t.entries.is_empty() {
         s.failures.push("nothing is checked".into());
     }
     let log = r.g.log.iter().map(|l| format!("T{} {}", l.turn, l.text));
-    Ok(run::Outcome {
+    let out = run::Outcome {
         failures: s.failures,
         notes: vec![],
         loose: s.loose,
         trace: s.trace,
         log: log.collect(),
-    })
+    };
+    Ok((out, s.ways))
 }
 
 /// What a fact's error begins with if the runner can't compare it.
 const UNREADABLE: &str = "unreadable: ";
-
-fn says_something(w: &What) -> bool {
-    matches!(w, What::Check(_) | What::Refuse(_))
-}
 
 fn config(b: &Board) -> GameConfig {
     let commander = b.rules.brawl || b.players.iter().any(|p| pieces(p).any(|(_, x)| x.commander));
@@ -513,9 +555,16 @@ impl Runner {
         g.turn.step = step;
         g.turn.stage = Stage::Begin;
         let all = TurnState::default_schedule();
-        let i = all.iter().position(|s| *s == step).unwrap_or(0);
-        g.turn.step_log = all[..i].to_vec();
-        g.turn.schedule = all[i + 1..].to_vec();
+        // (It's what comes after the untap step.)
+        let (before, after) = match all.iter().position(|s| *s == step) {
+            None => (vec![], all),
+            Some(i) => {
+                let past = std::iter::once(Step::Untap).chain(all[..i].iter().copied());
+                (past.collect(), all[i + 1..].to_vec())
+            }
+        };
+        g.turn.step_log = before;
+        g.turn.schedule = after;
         g.turn.upkeeps = u32::from(step > Step::Upkeep);
         g.turn.main_phases = u32::from(step > Step::PrecombatMain);
         g.turn.combat_phases = u32::from(step > Step::BeginningOfCombat);
@@ -600,6 +649,10 @@ impl Runner {
     /// `p` has priority: the checks that are next, then what they do next.
     fn priority(&mut self, p: PlayerId) {
         self.unused_sources();
+        let done = self.state().doing.take();
+        if let Some(d) = done {
+            self.unused(&d.what, d.left);
+        }
         let decider = mtg_engine::player_control::decider(&self.g, p);
         // A player who concedes does it themselves (CR 724.6).
         let own = key(&self.g, p.idx());
@@ -629,19 +682,23 @@ impl Runner {
                 }
                 s.queues.get_mut(&k).and_then(|q| {
                     let i = q.iter().position(|e| takes_priority(&e.what))?;
-                    Some(q.remove(i))
+                    let e = q.remove(i);
+                    Some((e, i))
                 })
             };
             if entry.is_none() && self.skip_answers(&k) {
                 continue;
             }
-            match entry.map(|e| e.what) {
+            let before = entry.as_ref().map_or(0, |(_, i)| *i);
+            match entry.map(|(e, _)| e.what) {
                 None | Some(What::Do(Move::Pass) | What::Check(_)) => {
                     self.g.take_action(p, Action::Pass);
                     return;
                 }
                 Some(What::Do(m)) => {
+                    let n = self.state().queues.get(&k).map_or(0, Vec::len);
                     self.take(p, &k, &m);
+                    self.declined(&k, before, n);
                     return;
                 }
                 Some(What::Refuse(m)) => self.refuse(p, &k, &m),
@@ -722,7 +779,7 @@ impl Runner {
             e.ok_or_else(|| format!("{r:?} isn't there"))
         };
         Ok(match m {
-            Move::PlayLand(r) => {
+            Move::PlayLand(r, _) => {
                 let id = find(&self.g, r)?;
                 let all = self.g.legal_actions(p);
                 all.into_iter()
@@ -849,10 +906,36 @@ impl Runner {
             .collect())
     }
 
+    /// Optional costs that the scenario says aren't paid and the game didn't offer (they can't
+    /// be paid): what was said ahead of the action, `before` entries of `n`.
+    fn declined(&mut self, k: &Key, before: usize, n: usize) {
+        let mut s = self.state();
+        let Some(q) = s.queues.get_mut(k) else {
+            return;
+        };
+        let used = n.saturating_sub(q.len());
+        let left = before.saturating_sub(used).min(q.len());
+        let no = |w: &What| {
+            matches!(
+                w,
+                What::Do(Move::Say(
+                    Topic::OptionalCost,
+                    Said::No | Said::Nothing | Said::Number(0)
+                ))
+            )
+        };
+        for i in (0..left).rev() {
+            if no(&q[i].what) {
+                q.remove(i);
+            }
+        }
+    }
+
     /// Begins an action: what its player says for it, and the sources they pay from.
     fn begin(&mut self, k: &Key, m: &Move, refused: bool) -> Choices {
         let c = match m {
             Move::Cast(_, c)
+            | Move::PlayLand(_, c)
             | Move::Activate(_, _, c)
             | Move::ManaAbility(_, _, c)
             | Move::Special(_, _, c) => c.clone(),
@@ -867,11 +950,13 @@ impl Runner {
 
     fn doing(&mut self, k: &Key, m: &Move, mut c: Choices, refused: bool) {
         c.mana = None;
+        let aimed = c.targets.is_some() || !c.slots.is_empty();
         let what = brief(&format!("{m:?}"), 200);
         self.state().doing = Some(Doing {
             player: k.2,
             what,
             left: c,
+            aimed,
             refused,
         });
     }
@@ -889,11 +974,10 @@ impl Runner {
                     return self.give_up(p, format!("{who} can't {what}; could: {could}"));
                 }
                 1 => v[0].clone(),
-                _ => {
-                    self.state().unread = Some("an action that could be several".into());
-                    let t = format!("{what} could be {v:?}");
-                    self.state().trace.push(t);
-                    return;
+                n => {
+                    let t = brief(&format!("{what} could be {v:?}"), 400);
+                    let i = self.state().way(n, t);
+                    v[i].clone()
                 }
             },
         };
@@ -901,16 +985,16 @@ impl Runner {
         self.state().trace.push(at);
         self.doing(k, m, c, false);
         let done = self.g.perform_action(p, action);
-        let left = self.state().doing.take().map(|d| d.left);
         match done {
+            // (What is said for it is also for the abilities it triggers.)
             Ok(()) => {
                 self.g.turn.passes = 0;
                 self.g.turn.priority = Some(p);
-                if let Some(l) = left {
-                    self.unused(&what, l);
-                }
             }
-            Err(e) => self.give_up(p, format!("{who} can't {what}: {}", e.0)),
+            Err(e) => {
+                self.state().doing = None;
+                self.give_up(p, format!("{who} can't {what}: {}", e.0))
+            }
         }
     }
 
@@ -1117,11 +1201,20 @@ impl Runner {
 
 /// The activated abilities of an object, mana abilities included: its own, those given to it,
 /// then those its keywords stand for.
+/// What a basic land type gives (CR 305.6) isn't among them unless it's all there is.
 fn activated(g: &Game, id: ObjectId) -> Vec<Ability> {
-    let all = g.obj(id).chars.abilities.iter();
-    all.filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
-        .cloned()
-        .collect()
+    let c = &g.obj(id).chars;
+    let all = c.abilities.iter();
+    let all = all.filter(|a| matches!(a.kind, AbilityKind::Activated(_)));
+    let intrinsic = |a: &&Ability| {
+        let types = [("Plains", "W"), ("Island", "U"), ("Swamp", "B"), ("Mountain", "R"), ("Forest", "G")];
+        let of = types.iter().filter(|(t, _)| c.has_subtype(t));
+        let mut texts = of.map(|(_, m)| format!("{{T}}: Add {{{m}}}."));
+        texts.any(|t| *a.text == *t)
+    };
+    let (last, mut first): (Vec<&Ability>, Vec<&Ability>) = all.partition(intrinsic);
+    first.extend(last);
+    first.into_iter().cloned().collect()
 }
 
 fn face_index(f: &FaceState) -> usize {

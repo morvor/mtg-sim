@@ -159,7 +159,7 @@ pub enum Move {
     // With priority.
     Pass,
     Concede,
-    PlayLand(Ref),
+    PlayLand(Ref, Choices),
     Cast(Ref, Choices),
     /// The ability at that place among the object's activated abilities (from 0): the printed
     /// and given ones first, then those of keywords. Without a place, its only one.
@@ -174,6 +174,9 @@ pub enum Move {
     Block(Vec<(Ref, Vec<Ref>)>),
     AssignDamage(Vec<(Ref, u32)>),
     // Answers.
+    /// How many targets there will be, each number for the target(s) of one name; the targets
+    /// themselves are said after it where there's a choice.
+    TargetCounts(Vec<(String, u32)>),
     Targets(Vec<(String, Vec<Ref>)>),
     Say(Topic, Said),
     /// Pays a cost offered, or not.
