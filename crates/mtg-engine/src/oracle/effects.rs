@@ -276,6 +276,19 @@ pub fn parse_body_with_it(text: &str, ctx: &CompileContext, it: Sel) -> Option<B
     })
 }
 
+/// Parses a body in which the phrase `name` ("that card") means `sel` (e.g. the card an
+/// activated ability's cost sacrificed, CR 400.7j).
+pub fn parse_body_naming(text: &str, ctx: &CompileContext, name: &str, sel: Sel) -> Option<Body> {
+    let mut b = Builder::new(ctx);
+    b.named.push((name.to_string(), sel));
+    let effect = parse_effect_text(text.trim(), &mut b)?;
+    Some(Body {
+        targets: b.targets,
+        effect,
+        modal: None,
+    })
+}
+
 /// Parses a body inside a triggered ability (pronouns refer to the trigger object).
 pub fn parse_trigger_body(
     text: &str,

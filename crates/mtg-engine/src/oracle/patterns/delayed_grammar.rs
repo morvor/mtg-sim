@@ -1196,6 +1196,20 @@ fn referent_subject(s: &str, b: &mut Builder) -> Option<(Sel, Filter)> {
         let f = Filter::and(vec![f, Filter::In(Box::new(Sel::Var(REFERENT)))]);
         return Some((Sel::Var(vars::DAMAGED), f));
     }
+    // "a creature that fought this way": the creatures the latest fight instruction had
+    // fight (none if they didn't, CR 701.14b), of that kind.
+    if let Some(r) = s
+        .strip_prefix("a ")
+        .or_else(|| s.strip_prefix("an "))
+        .and_then(|r| r.strip_suffix(" that fought this way"))
+    {
+        let (f, plural, rest) = parse_object_phrase(r)?;
+        if plural || !rest.trim().is_empty() {
+            return None;
+        }
+        let f = Filter::and(vec![f, Filter::In(Box::new(Sel::Var(REFERENT)))]);
+        return Some((Sel::Var(vars::FOUGHT), f));
+    }
     // "a creature dealt damage by that creature": what the referent dealt damage to this
     // turn.
     if let Some((noun, by)) = s

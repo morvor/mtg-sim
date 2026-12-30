@@ -1076,6 +1076,12 @@ fn while_it_has_counter(l: &str, b: &mut Builder) -> Option<Effect> {
             format!("{subject} {rest}")
         }
     };
+    // "Each of those creatures has "At the beginning of your upkeep, ..."": the verb, not
+    // the words of the quoted ability.
+    let clause = match clause.split_once(" has \"") {
+        Some((subject, quote)) if !subject.contains('"') => format!("{subject} gains \"{quote}"),
+        _ => clause,
+    };
     let clause = clause.replace(" and has ", " and gains ");
     let mut e = crate::oracle::effects::parse_clause(&format!("{clause} until end of turn"), b)?;
     if with_duration(&mut e, &Duration::WhileAffectedHasCounter(kind)) == 0 {

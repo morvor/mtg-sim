@@ -2139,6 +2139,19 @@ pub fn cost_sacrificed_text(cost: &Cost, effect: &str) -> Option<String> {
     changed.then_some(text)
 }
 
+/// Whether "that card" in the effect of an ability with this cost is the card of the one
+/// permanent the cost sacrifices ("Sacrifice another nontoken creature: Return that card
+/// to the battlefield ..."): not when the effect mentions another card.
+pub fn cost_sacrificed_card(cost: &Cost, effect: &str) -> bool {
+    let mut sacs = cost.parts.iter().filter_map(|p| match p {
+        CostPart::Sacrifice { count, .. } => Some(matches!(count, Value::Const(1))),
+        _ => None,
+    });
+    let one = sacs.next() == Some(true) && sacs.next().is_none();
+    let text = effect.to_lowercase();
+    one && text.contains("that card") && !text.replace("that card", "").contains("card")
+}
+
 /// "Sacrifice a creature. You gain life equal to that creature's toughness.", "you may
 /// sacrifice another creature. If you do, ... where X is that creature's power": after one
 /// player sacrifices one permanent, "that creature" (as it last existed) is the sacrificed
