@@ -1931,17 +1931,29 @@ impl Game {
         let shuffled = Chance::Shuffle {
             library: library.clone(),
         };
-        if let Some(Answer::Entities(v)) = self.loaded_chance(p, shuffled) {
-            let order: Vec<ObjectId> = v.iter().rev().filter_map(|e| e.object()).collect();
-            let sorted = |v: &[ObjectId]| {
-                let mut v = v.to_vec();
-                v.sort_unstable();
-                v
-            };
-            if sorted(&order) == sorted(&library) {
-                self.players[p.idx()].library = order;
-            }
+        if let Some(mut order) = self.loaded_order(p, shuffled, &library) {
+            order.reverse();
+            self.players[p.idx()].library = order;
         }
+    }
+
+    /// The order of `cards` the agent of a scripted game says, if it names each of them once.
+    pub(crate) fn loaded_order(
+        &mut self,
+        p: PlayerId,
+        event: Chance,
+        cards: &[ObjectId],
+    ) -> Option<Vec<ObjectId>> {
+        let Some(Answer::Entities(v)) = self.loaded_chance(p, event) else {
+            return None;
+        };
+        let order: Vec<ObjectId> = v.iter().filter_map(|e| e.object()).collect();
+        let sorted = |v: &[ObjectId]| {
+            let mut v = v.to_vec();
+            v.sort_unstable();
+            v
+        };
+        (sorted(&order) == sorted(cards)).then_some(order)
     }
 
     /// How a scripted game's agent says something left to chance turns out

@@ -187,6 +187,7 @@ pub(crate) fn collect_evidence_without(
     let chosen = if valid {
         picked
     } else {
+        g.special.choices_changed += 1;
         // Fall back to the cards with the highest mana values (the fewest cards), or to those
         // that leave the most for other evidence.
         let mut chosen = fewest_cards(g, &gy, n);

@@ -2,7 +2,7 @@
 //! looking at the top N cards, and revealing until.
 
 use crate::ability::*;
-use crate::decision::{Answer, Decision};
+use crate::decision::{Answer, Chance, Decision};
 use crate::eval::Ctx;
 use crate::events::Event;
 use crate::game::Game;
@@ -163,11 +163,17 @@ fn tell_position(g: &mut Game, p: PlayerId, cards: &[ObjectId], pos: LibraryPosi
 
 /// `cards` in a random order, for an instruction to put them on the bottom of `p`'s
 /// library in a random order: with that player's randomness, as their library is shuffled
-/// ([`Game::rng_for`]).
-pub(crate) fn random_order<T: Clone>(g: &mut Game, p: PlayerId, cards: &[T]) -> Vec<T> {
+/// ([`Game::rng_for`]), or as the agent of a scripted game says ([`Chance::Bottom`]).
+pub(crate) fn random_order(g: &mut Game, p: PlayerId, cards: &[ObjectId]) -> Vec<ObjectId> {
     use rand::seq::SliceRandom;
     let mut order = cards.to_vec();
     order.shuffle(g.rng_for(p));
+    if cards.len() > 1 {
+        let cards = cards.to_vec();
+        if let Some(said) = g.loaded_order(p, Chance::Bottom { cards }, &order) {
+            return said;
+        }
+    }
     order
 }
 

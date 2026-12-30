@@ -99,9 +99,12 @@ pub struct Player {
     pub exile: Vec<Piece>,
     pub command: Vec<Piece>,
     pub ante: Vec<Piece>,
+    /// Planar and scheme decks, the top card first.
+    pub decks: Vec<Piece>,
     /// The dungeons they may venture into, if that isn't any.
     pub dungeons: Option<Vec<String>>,
-    pub sideboard: Vec<String>,
+    /// What they own outside the game (CR 400.11).
+    pub outside: Vec<Piece>,
 }
 
 /// A card (or a token that is a copy of it) with its state.
@@ -161,8 +164,9 @@ pub enum Move {
     Concede,
     PlayLand(Ref, Choices),
     Cast(Ref, Choices),
-    /// The ability at that place among the object's activated abilities (from 0): the printed
-    /// and given ones first, then those of keywords. Without a place, its only one.
+    /// The ability at that place among all the object's activated abilities, mana abilities
+    /// included (from 0): the printed and given ones first, then those of keywords, last those
+    /// of basic land types. Without a place, its only one.
     Activate(Ref, Option<usize>, Choices),
     /// The mana ability, by its place likewise.
     ManaAbility(Ref, Option<usize>, Choices),
@@ -295,6 +299,9 @@ pub enum Place {
     Command,
     Stack,
     Ante,
+    /// A planar or scheme deck.
+    Deck,
+    Outside,
 }
 
 /// What is true.
@@ -363,6 +370,8 @@ pub enum Outcome {
 pub struct Offer {
     pub what: String,
     pub object: Option<Ref>,
+    /// Which of its faces (or doors), where it could be several.
+    pub face: Option<String>,
     /// Which of its abilities, where it has several to offer.
     pub index: Option<usize>,
 }

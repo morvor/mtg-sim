@@ -829,10 +829,16 @@ pub fn order_simultaneous(g: &mut Game, finals: &mut [(usize, ReplEvent)]) {
         };
         if pos == Some(LibraryPosition::BottomRandom) {
             // "In a random order": nobody chooses.
-            let all: Vec<usize> = (0..slots.len()).collect();
+            let moved = |e: &ReplEvent| match e {
+                ReplEvent::Move(m) => Some(m.obj),
+                _ => None,
+            };
+            let all: Vec<ObjectId> = events.iter().filter_map(|(_, e)| moved(e)).collect();
             let order = crate::library::random_order(g, owner, &all);
-            for (k, i) in slots.iter().enumerate() {
-                finals[*i] = events[order[k]].clone();
+            for (i, o) in slots.iter().zip(order) {
+                if let Some(e) = events.iter().find(|(_, e)| moved(e) == Some(o)) {
+                    finals[*i] = e.clone();
+                }
             }
             continue;
         }

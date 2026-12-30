@@ -325,8 +325,14 @@ pub enum Chance {
     /// The order of a shuffled library (CR 701.24a), all of it. Answer `Entities`, the top
     /// card first.
     Shuffle { library: Vec<ObjectId> },
+    /// The order in which cards are put on the bottom of a library "in a random order": all of
+    /// them, the one that ends up at the very bottom first. Answer `Entities`.
+    Bottom { cards: Vec<ObjectId> },
     /// The natural result of a die (CR 706.2). Answer `Number`.
     Die { sides: u32 },
+    /// The face the planar die shows (CR 901.3a). Answer `Number`: 1 the Planeswalker symbol, 2
+    /// chaos, up to 6 a blank ([`crate::planechase::face_for`]).
+    PlanarDie,
     /// Whether a coin comes up heads (CR 705.1). Answer `Bool`.
     Coin,
     /// `n` of these are chosen at random. Answer `Entities`.

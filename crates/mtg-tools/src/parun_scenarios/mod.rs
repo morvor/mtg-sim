@@ -5,12 +5,17 @@
 //!
 //! `docs/parun-scenarios/README.md` says how to use it and what the index records.
 
+mod areas;
 pub mod read;
+#[cfg(test)]
+mod tests;
 
-use crate::scenario::batch::{play_all, report, Index, Options, Play};
-use crate::scenario::exact;
+use crate::scenario::ask::brief;
+use crate::scenario::batch::{play_all, report, Fate, Index, Options, Play};
+use crate::scenario::timeline::Timeline;
+use crate::scenario::{exact, perturb};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 const USAGE: &str =
     "usage: mtg-tools parun-scenarios <checkout> [--only TEXT]... [--first N] [--jobs N] \
@@ -79,7 +84,62 @@ pub fn run(args: &[String]) {
         }
         return;
     }
+    if let Some(most) = o.perturb {
+        return perturbed(&o, &ids, most, Arc::new(load));
+    }
     let one: Arc<Play> = Arc::new(move |i, progress| exact::play(&load(i)?, progress));
     let (fates, details) = play_all(&ids, one, &o);
     report(&o, &INDEX, &fates, &details);
+    if ids.len() > 1 {
+        println!("\n{}", areas::table(&fates));
+    }
+}
+
+/// Plays what passes again with one thing it says changed, `most` times each, and reports the
+/// changes nothing noticed.
+fn perturbed(
+    o: &Options,
+    ids: &[String],
+    most: usize,
+    load: Arc<dyn Fn(usize) -> Result<Timeline, String> + Send + Sync>,
+) {
+    let tally: Arc<Mutex<perturb::Tally>> = Arc::default();
+    let sum = tally.clone();
+    let one: Arc<Play> = Arc::new(move |i, progress| {
+        let t = load(i)?;
+        let first = exact::play(&t, progress.clone())?;
+        if !first.failures.is_empty() {
+            return Err("doesn't pass".into());
+        }
+        let mut out = crate::scenario::run::Outcome::default();
+        for c in perturb::changes(&t, most, i) {
+            let passes = exact::play(&c.timeline, progress.clone());
+            let passes = passes.is_ok_and(|o| o.failures.is_empty());
+            let mut sum = sum.lock().unwrap_or_else(|e| e.into_inner());
+            let n = sum.entry(c.kind.clone()).or_default();
+            n.0 += 1;
+            if passes {
+                n.1 += 1;
+                let what = brief(&c.what, 200);
+                out.failures
+                    .push(format!("{} changed, unnoticed: {what}", c.kind));
+            }
+        }
+        Ok(out)
+    });
+    let (fates, details) = play_all(ids, one, o);
+    for (id, f) in &fates {
+        if matches!(f, Fate::Failed(_)) {
+            println!(
+                "## {id}\n{}",
+                details.get(id).map(String::as_str).unwrap_or("")
+            );
+        }
+    }
+    let passed = fates.values().filter(|f| !matches!(f, Fate::Refused(_)));
+    println!("{} passing scenarios changed", passed.count());
+    print!(
+        "{}",
+        perturb::table(&tally.lock().unwrap_or_else(|e| e.into_inner()))
+    );
 }

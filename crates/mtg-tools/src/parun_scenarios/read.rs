@@ -15,7 +15,10 @@ pub fn read(text: &str) -> Res<Timeline> {
     if o.contains_key("game") {
         return Err("starts with a game's setup".into());
     }
-    let board = o.get("board").and_then(Value::as_object).ok_or("no board")?;
+    let board = o
+        .get("board")
+        .and_then(Value::as_object)
+        .ok_or("no board")?;
     let board = read_board(board)?;
     let names: Vec<String> = board.players.iter().map(|p| p.name.clone()).collect();
     let r = Reader { names };
@@ -72,7 +75,8 @@ fn field<'a>(o: &'a Object, k: &str) -> Res<&'a Value> {
 }
 
 fn object(v: &Value) -> Res<&Object> {
-    v.as_object().ok_or_else(|| format!("no object: {}", kind(v)))
+    v.as_object()
+        .ok_or_else(|| format!("no object: {}", kind(v)))
 }
 
 /// `{"type": "Named", "value": ...}`.
@@ -331,11 +335,27 @@ fn read_player(s: &Object, who: &dyn Fn(&Value) -> Res<usize>) -> Res<Player> {
             // (The order of a graveyard is always kept here.)
             "graveyardOrder" => {}
             "sideDecks" => {
-                let kinds = match v {
-                    Value::Object(o) => o.keys().next().cloned(),
-                    _ => None,
-                };
-                return Err(format!("side deck {}", kinds.unwrap_or_default()));
+                for d in list(Some(v))? {
+                    let d = object(d)?;
+                    let kind = d.get("key").and_then(Value::as_str).unwrap_or("");
+                    if !matches!(kind, "Planar" | "Scheme") {
+                        return Err(format!("side deck {kind}"));
+                    }
+                    p.decks
+                        .extend(pieces(d.get("value").unwrap_or(&Value::Null))?);
+                }
+            }
+            "outsideTheGame" => {
+                for c in list(Some(v))? {
+                    let c = object(c)?;
+                    let card = text(c.get("key").unwrap_or(&Value::Null))?;
+                    for _ in 0..count(c.get("value").unwrap_or(&Value::Null))? {
+                        p.outside.push(Piece {
+                            card: card.to_string(),
+                            ..Piece::default()
+                        });
+                    }
+                }
             }
             k => return Err(format!("seat: {k}")),
         }
@@ -555,14 +575,15 @@ impl Reader {
                 Move::Pay(pays, self.choices(o)?)
             }
             "OrderTriggers" => Move::Say(Topic::OrderTriggers, Said::Ordered(self.references(x)?)),
-            "OrderTimestamps" => {
-                Move::Say(Topic::OrderObjects, Said::Ordered(self.references(x)?))
-            }
+            "OrderTimestamps" => Move::Say(Topic::OrderObjects, Said::Ordered(self.references(x)?)),
             "ChooseCopyTarget" => Move::Say(Topic::Copy, self.maybe_one(x)?),
             "ChooseWordSwap" => {
                 let o = object(x)?;
                 let word = |k: &str| Ok::<_, String>(swap_word(field(o, k)?)?.to_string());
-                Move::Say(Topic::WordSwap, Said::Words(vec![word("from")?, word("to")?]))
+                Move::Say(
+                    Topic::WordSwap,
+                    Said::Words(vec![word("from")?, word("to")?]),
+                )
             }
             "Answer" => {
                 let o = object(x)?;
@@ -697,13 +718,35 @@ impl Reader {
             }
             "ChooseDiscard" | "ChooseAnyNumberToDiscard" => pick(Topic::Discard)?,
             "Search" => pick(Topic::Search)?,
-            "ChooseCardFromAmong" | "ChoosePermanent" | "ChooseCardInHand"
-            | "ChooseCardInGraveyard" | "ChooseDamageSource" | "ChooseAttachment"
-            | "ChooseOpponent" | "ChoosePlayer" | "ChooseLegend" | "ChooseRingBearer"
-            | "ChooseBlight" | "ChooseAmass" | "ChooseBolster" | "ChooseProtector"
-            | "ChooseEnlist" | "ChooseEncode" | "ChooseBehold" | "ChooseRevealOnEntry"
-            | "ChooseAssistant" | "ChooseCounterRemoval" | "ChooseActivePlayer"
+            "ChooseCardFromAmong"
+            | "ChoosePermanent"
+            | "ChooseCardInHand"
+            | "ChooseCardInGraveyard"
+            | "ChooseDamageSource"
+            | "ChooseAttachment"
+            | "ChooseOpponent"
+            | "ChoosePlayer"
+            | "ChooseLegend"
+            | "ChooseRingBearer"
+            | "ChooseBlight"
+            | "ChooseAmass"
+            | "ChooseBolster"
+            | "ChooseProtector"
+            | "ChooseEnlist"
+            | "ChooseEncode"
+            | "ChooseBehold"
+            | "ChooseRevealOnEntry"
+            | "ChooseAssistant"
+            | "ChooseCounterRemoval"
+            | "ChooseActivePlayer"
             | "ChooseRerolledDie" => one(Topic::Choose)?,
+            "ChooseOfferedCastSpell" => match v {
+                Value::Null => say(Topic::Choose, Said::Nothing),
+                v => match list(Some(v))? {
+                    [card, ..] => say(Topic::Choose, Said::Pick(vec![self.recipient(card)?])),
+                    _ => unread(),
+                },
+            },
             "ChooseCopyTarget" => one(Topic::Copy)?,
             "ChooseDefender" => one(Topic::Defender)?,
             "ChooseAnyNumberOfPermanents"
@@ -771,14 +814,30 @@ impl Reader {
             "ChooseManaSource" | "ChooseExtraManaSource" => one(Topic::ManaSource)?,
             "ChooseModes" => say(Topic::Modes, Said::Indices(indices(v)?)),
             "ChooseX" => say(Topic::X, Said::Number(number(v)?)),
-            "ChooseNumber" | "ChoosePaidEnergy" | "ChooseReadAheadChapter"
+            "ChooseNumber"
+            | "ChoosePaidEnergy"
+            | "ChooseReadAheadChapter"
             | "ChooseAssistAmount" => say(Topic::Number, Said::Number(number(v)?)),
-            "ChooseColor" | "ChooseCardName" | "ChooseCreatureType" | "ChooseWord"
-            | "ChooseCardType" | "ChooseBasicLandType" | "ChooseLandType"
-            | "ChoosePlaneswalkerType" | "ChooseNonbasicLandType" | "ChooseParity"
-            | "ChooseMutateSide" | "ChooseClash" | "ChooseLibraryEnd" | "ChooseHalf"
-            | "ChooseConjuredCard" | "ChooseGuess" | "ChooseLandOrNonland" | "ChooseForage"
-            | "AnnouncePhyrexianPayment" | "ChooseCoinResult" => match v {
+            "ChooseColor"
+            | "ChooseCardName"
+            | "ChooseCreatureType"
+            | "ChooseWord"
+            | "ChooseCardType"
+            | "ChooseBasicLandType"
+            | "ChooseLandType"
+            | "ChoosePlaneswalkerType"
+            | "ChooseNonbasicLandType"
+            | "ChooseParity"
+            | "ChooseMutateSide"
+            | "ChooseClash"
+            | "ChooseLibraryEnd"
+            | "ChooseHalf"
+            | "ChooseConjuredCard"
+            | "ChooseGuess"
+            | "ChooseLandOrNonland"
+            | "ChooseForage"
+            | "AnnouncePhyrexianPayment"
+            | "ChooseCoinResult" => match v {
                 Value::Null => say(Topic::Word, Said::Nothing),
                 Value::String(s) => say(Topic::Word, Said::Word(s.clone())),
                 v => say(Topic::Word, Said::Word(tagged(v)?.0.to_string())),
@@ -913,7 +972,10 @@ impl Reader {
                 Fact::Blockers(self.reference(field(o, "attacker")?)?, b)
             }
             "Defenders" => {
-                let p: Res<_> = list(o.get("players"))?.iter().map(|p| self.player(p)).collect();
+                let p: Res<_> = list(o.get("players"))?
+                    .iter()
+                    .map(|p| self.player(p))
+                    .collect();
                 Fact::Defenders(p?)
             }
             "Monarch" => match o.keys().all(|k| k == "player") {
@@ -981,6 +1043,11 @@ impl Reader {
                         "Activate" | "ActivateManaAbility" => last_number(rest),
                         _ => (rest, None),
                     };
+                    // "$x A Face"
+                    let (r, face) = match r.split_once(' ') {
+                        Some((x, f)) if x.starts_with('$') => (x, Some(f.to_string())),
+                        _ => (r, None),
+                    };
                     let object = match r.is_empty() {
                         true => None,
                         false => Some(self.reference_in(r)?),
@@ -988,6 +1055,7 @@ impl Reader {
                     out.push(Offer {
                         what: w.to_string(),
                         object,
+                        face,
                         index: n,
                     });
                 }
@@ -1050,7 +1118,10 @@ fn keyword(v: &Value) -> Res<String> {
         if o.get("spares").is_some_and(|s| !s.is_null()) {
             return Err("keyword Protection with an exception".into());
         }
-        return Ok(format!("protection from {}", quality(field(o, "quality")?)?));
+        return Ok(format!(
+            "protection from {}",
+            quality(field(o, "quality")?)?
+        ));
     }
     if k == "Hexproof" {
         return Ok(format!("hexproof from {}", quality(x)?));
@@ -1073,8 +1144,12 @@ fn keyword(v: &Value) -> Res<String> {
         return Ok(format!("{name} {n}"));
     }
     let c = o.get("cost").and_then(Value::as_object).unwrap_or(o);
-    let parts = c.get("components").is_some_and(|c| !c.is_null() && *c != Value::Array(vec![]));
-    let extra = o.keys().any(|k| k != "cost" && k != "mana" && !o[k].is_null());
+    let parts = c
+        .get("components")
+        .is_some_and(|c| !c.is_null() && *c != Value::Array(vec![]));
+    let extra = o
+        .keys()
+        .any(|k| k != "cost" && k != "mana" && !o[k].is_null());
     match c.get("mana").and_then(cost) {
         Some(m) if !parts && !extra => Ok(format!("{name} {m}")),
         _ => Err(format!("keyword {k} of another form")),

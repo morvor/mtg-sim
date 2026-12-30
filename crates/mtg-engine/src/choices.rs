@@ -127,19 +127,19 @@ pub(crate) fn make_choice_or(
                 Some(CardType::ALL[i.min(CardType::ALL.len() - 1)]);
         }
         ChoiceKind::CardName | ChoiceKind::CardNameFiltered(_) => {
+            let filter = match kind {
+                ChoiceKind::CardNameFiltered(f) => Some(f.as_str()),
+                _ => None,
+            };
             let name = match g.ask(
                 p,
                 Decision::NameCard {
                     source: Some(src),
-                    prompt: "Name a card".into(),
+                    prompt: naming_prompt(filter),
                 },
             ) {
                 Answer::Text(t) => t.trim().to_string(),
                 _ => String::new(),
-            };
-            let filter = match kind {
-                ChoiceKind::CardNameFiltered(f) => Some(f.as_str()),
-                _ => None,
             };
             // An invalid answer names nothing (the choice stays undefined, CR 607.5a).
             let name = if valid_card_name(&name, filter) {
@@ -639,6 +639,20 @@ pub const DOESNT_REMOVE_SOURCE: &str = "doesn't remove source";
 /// The bound form of [`DOESNT_REMOVE_SOURCE`] for a particular object.
 pub fn doesnt_remove_marker(src: crate::types::ObjectId) -> SmolStr {
     SmolStr::new(format!("doesn't remove #{}", src.0))
+}
+
+/// The question for a card name, which says the restriction on it (`valid_card_name`).
+pub fn naming_prompt(filter: Option<&str>) -> String {
+    match filter {
+        None => "Name a card".into(),
+        Some(f) => format!("Name a card ({f})"),
+    }
+}
+
+/// The restriction a question of [`naming_prompt`] says.
+pub fn naming_filter(prompt: &str) -> Option<&str> {
+    let (_, f) = prompt.split_once('(')?;
+    f.strip_suffix(')')
 }
 
 /// Whether `name` is the name of a real card (any face) satisfying the restriction of a

@@ -99,6 +99,10 @@ pub struct SpecialState {
     /// (`mana_abilities::sources_inner`). Shared, so that an agent can say it as it's asked
     /// whether to pay.
     pub mana_from: Option<std::sync::Arc<std::sync::Mutex<ManaFrom>>>,
+    /// How many choices of several objects have been changed so far as what was chosen didn't
+    /// go together or wasn't enough (`target_groups::complete_group`, a total to reach): a
+    /// scripted game sees by it that something else was done than its script says.
+    pub choices_changed: u32,
     /// What the items of the question being asked are, in their order, where their texts may
     /// be alike: the sources of abilities to be put in order.
     pub ordering: Vec<ObjectId>,

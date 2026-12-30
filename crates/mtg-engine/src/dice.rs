@@ -321,13 +321,17 @@ impl RolledDie {
 
 /// A natural result of an N-sided die: equally likely outcomes 1..=N (CR 706.1a, 706.1b).
 fn natural(g: &mut Game, p: PlayerId, sides: u32) -> i64 {
+    natural_of(g, p, sides, Chance::Die { sides })
+}
+
+fn natural_of(g: &mut Game, p: PlayerId, sides: u32, die: Chance) -> i64 {
     let sides = sides.max(1);
     let own = g.dice.loaded_for.get_mut(&p).and_then(VecDeque::pop_front);
     if let Some(v) = own.or_else(|| g.dice.loaded.pop_front()) {
         return v.clamp(1, sides) as i64;
     }
     let rolled = g.random_range(1, sides) as i64;
-    match g.loaded_chance(p, Chance::Die { sides }) {
+    match g.loaded_chance(p, die) {
         Some(Answer::Number(n)) if (1..=i64::from(sides)).contains(&n) => n,
         _ => rolled,
     }
@@ -690,7 +694,7 @@ pub fn roll_planar_natural(g: &mut Game, p: PlayerId) -> u32 {
         .count();
     let choosers = take_next_roll_extras(g, p);
     let mut rolls: Vec<i64> = (0..=extra + choosers.len())
-        .map(|_| natural(g, p, 6))
+        .map(|_| natural_of(g, p, 6, Chance::PlanarDie))
         .collect();
     // "... and you choose one of those rolls to ignore" (CR 706.6).
     for c in choosers {

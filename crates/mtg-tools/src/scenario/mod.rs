@@ -12,6 +12,9 @@ pub mod ask;
 pub mod batch;
 pub mod exact;
 pub mod exact_ask;
+#[cfg(test)]
+mod exact_tests;
+pub mod perturb;
 pub mod run;
 #[cfg(test)]
 mod tests;

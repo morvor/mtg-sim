@@ -1195,6 +1195,7 @@ pub(crate) fn complete_group(
         kept.push(e);
         if !fits(g, &kept) {
             kept.pop();
+            g.special.choices_changed += 1;
         }
     }
     while kept.len() < size {

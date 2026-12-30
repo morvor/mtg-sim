@@ -293,6 +293,7 @@ pub fn pay_total_power(
     let chosen = if total(g, &answer) >= need && leaves(&answer) {
         answer
     } else {
+        g.special.choices_changed += 1;
         fewest
     };
     if total(g, &chosen) < need {

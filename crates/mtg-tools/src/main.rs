@@ -86,10 +86,10 @@ mod stack_diff;
 mod structure_coverage;
 mod verified;
 
+mod parun_scenarios;
 mod roundtrip;
 mod roundtrip_mutate;
 mod roundtrip_probe;
-mod parun_scenarios;
 mod scenario;
 mod xmage_tests;
 
