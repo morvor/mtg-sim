@@ -2,6 +2,7 @@
 //! say it can be replaced) and emits events.
 
 use crate::ability::*;
+use crate::created_entry::TokenCreation;
 use crate::eval::Ctx;
 use crate::events::{Event, LookbackSnapshot, MoveCause};
 use crate::game::*;
@@ -2822,17 +2823,28 @@ impl Game {
         let before = self.objects.len();
         let log = crate::replace_log::batch_begin();
         let outer = std::mem::take(&mut self.creation_choices);
-        let evs = self.replace(ReplEvent::CreateTokens {
+        let creation = ReplEvent::CreateTokens {
             controller,
             spec: Box::new(spec),
             count,
             source,
-        });
+        };
+        let evs = self.replace_noting_applied(creation, None);
         self.creation_choices = outer;
         let log = crate::replace_log::batch_end(&log);
         crate::replace_log::batch_performed(&log);
-        for e in evs {
-            self.execute_repl_event(e);
+        for (e, applied) in evs {
+            match &e {
+                ReplEvent::CreateTokens { spec, source, .. } => {
+                    let creation = TokenCreation {
+                        spec: spec.clone(),
+                        source: *source,
+                        applied,
+                    };
+                    self.with_creation(creation, |g| g.execute_repl_event(e))
+                }
+                _ => self.execute_repl_event(e),
+            }
         }
         self.run_post_replacement_effects();
         crate::replace_log::followup_end(self, log);
@@ -2927,7 +2939,7 @@ impl Game {
             };
             std::mem::swap(&mut self.creation_choices, &mut choices[k]);
             let replaced = if earlier_kinds[k].1.is_empty() {
-                self.replace(ev.clone())
+                self.replace_noting_applied(ev.clone(), None)
             } else {
                 let earlier = earlier_kinds[k].1.clone();
                 self.replace_later_token_kind(ev.clone(), &earlier)
@@ -2937,20 +2949,28 @@ impl Game {
             earlier_kinds[k].1.extend(
                 replaced
                     .iter()
+                    .map(|(e, _)| e)
                     .filter(|e| matches!(e, ReplEvent::CreateTokens { .. }))
                     .cloned(),
             );
-            for e in replaced {
+            for (e, applied) in replaced {
                 match e {
                     ReplEvent::CreateTokens {
                         controller,
                         spec,
                         count,
-                        ..
+                        source,
                     } => {
-                        for _ in 0..count {
-                            moves.push((controller, self.token_entry(controller, &spec)));
-                        }
+                        let creation = TokenCreation {
+                            spec: spec.clone(),
+                            source,
+                            applied,
+                        };
+                        self.with_creation(creation, |g| {
+                            for _ in 0..count {
+                                moves.push((controller, g.token_entry(controller, &spec)));
+                            }
+                        });
                     }
                     e => self.execute_repl_event(e),
                 }
@@ -3019,6 +3039,7 @@ impl Game {
             attach_to: self.token_attach.flatten(),
             attach_specified: self.token_attach.is_some(),
             counters: self.token_counters.clone(),
+            creation: self.token_creation.clone(),
             ..Default::default()
         };
         if let Some(src) = spec.copy_of {

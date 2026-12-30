@@ -67,6 +67,7 @@ pub mod counter_rules;
 pub mod counters_together;
 pub mod counts_as_named;
 pub mod create_rules;
+pub mod created_entry;
 pub mod custom;
 pub mod damage_together;
 pub mod decision;

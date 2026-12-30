@@ -102,6 +102,8 @@ pub struct EtbInfo {
     /// if that object or player is undefined (`attach_to` is then `None`, CR 301.5e,
     /// 303.4i). Unset with no `attach_to`, an Aura's controller chooses (CR 303.4f).
     pub attach_specified: bool,
+    /// For a token being created: its creation (`created_entry.rs`).
+    pub creation: Option<Arc<crate::created_entry::TokenCreation>>,
     /// Effects to perform right after it is put onto the battlefield, before its
     /// zone-change event is emitted: (source ability ctx, effect). ("As this enters"
     /// replacement effects run earlier, while the replacement applies; see
@@ -840,7 +842,7 @@ impl Game {
         &mut self,
         ev: ReplEvent,
         earlier: &[ReplEvent],
-    ) -> Vec<ReplEvent> {
+    ) -> Vec<(ReplEvent, Vec<ReplKey>)> {
         let mut applied: Vec<ReplKey> = self.repl_context.last().cloned().unwrap_or_default();
         if self.dirty {
             self.recompute();
@@ -856,8 +858,8 @@ impl Game {
         }
         let log = crate::replace_log::begin(self, &ev, "later_tokens");
         let out = self.atomically(|g| g.replace_rec(ev, applied, 0, Stage::All, None, None));
-        let out: Vec<ReplEvent> = out.into_iter().map(|(e, _)| e).collect();
-        crate::replace_log::end(self, log, &out);
+        let events: Vec<ReplEvent> = out.iter().map(|(e, _)| e.clone()).collect();
+        crate::replace_log::end(self, log, &events);
         out
     }
 
@@ -1053,6 +1055,7 @@ impl Game {
                     // now (Clone entering as a Rescuer Sphinx that returns Grumgully keeps
                     // Grumgully's counter as a Sphinx; `entry-effects-of-a-leaving-source`).
                     entry.extend(still_applying);
+                    entry.extend(crate::created_entry::control_changes(self, &m, &applied));
                     snap = Some(Rc::new(EntrySnapshot {
                         obj: m.obj,
                         copy_of: m.etb.copy_of,

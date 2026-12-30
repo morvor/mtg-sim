@@ -910,6 +910,9 @@ pub struct Game {
     /// While tokens are being created that "enter with" counters (incubate, CR 701.53a):
     /// the counters each of them enters with (CR 122.6).
     pub token_counters: Vec<(CounterKind, u32)>,
+    /// While a creation's tokens are put onto the battlefield: that creation
+    /// (`created_entry.rs`).
+    pub(crate) token_creation: Option<Arc<crate::created_entry::TokenCreation>>,
     /// While tokens are being created attacking ("tapped and attacking"; myriad's
     /// "attacking that player or a planeswalker they control", CR 702.116a): what each of
     /// them may attack, chosen by its controller separately for each token as it's
@@ -1112,6 +1115,7 @@ impl Game {
             process_pass: None,
             token_attach: None,
             token_counters: vec![],
+            token_creation: None,
             token_attack_options: vec![],
             kwa: Default::default(),
             kw_state: Default::default(),
