@@ -125,7 +125,7 @@ impl Agent for ScriptedPlayer {
 }
 
 /// Why the game can't take `a` as the answer to `d`, if it can't.
-fn misfit(d: &Decision, a: &Answer) -> Option<&'static str> {
+pub(super) fn misfit(d: &Decision, a: &Answer) -> Option<&'static str> {
     let within = |n: usize, min: u32, max: u32| n >= min as usize && n <= max as usize;
     let distinct = |v: &[Entity]| (1..v.len()).all(|i| !v[..i].contains(&v[i]));
     let ok = match (d, a) {

@@ -9,10 +9,14 @@
 //! question the engine asks, which needn't be the question the source's engine asks.
 
 pub mod ask;
+pub mod batch;
+pub mod exact;
+pub mod exact_ask;
 pub mod run;
 #[cfg(test)]
 mod tests;
 pub mod text;
+pub mod timeline;
 
 use serde::{Deserialize, Serialize};
 

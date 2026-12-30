@@ -44,6 +44,10 @@ pub enum Loose {
     Nothing,
     /// A check before the game, or anything after its end.
     Outside,
+    /// A question the scenario doesn't know of, answered as the engine does by default.
+    Question,
+    /// Something left to chance that the scenario doesn't say.
+    Chance,
 }
 
 impl std::fmt::Display for Loose {
@@ -53,6 +57,8 @@ impl std::fmt::Display for Loose {
             Loose::Declaration => "an illegal attack or block",
             Loose::Nothing => "a check of nothing",
             Loose::Outside => "something before the game or after its end",
+            Loose::Question => "a question only this engine asks",
+            Loose::Chance => "something left to chance",
         })
     }
 }
@@ -216,9 +222,9 @@ struct Runner {
     chapters: Vec<mtg_engine::game::PendingTrigger>,
 }
 
-type Checked = Result<(), String>;
+pub(super) type Checked = Result<(), String>;
 
-fn same<T: PartialEq + std::fmt::Debug>(what: String, want: T, got: T) -> Checked {
+pub(super) fn same<T: PartialEq + std::fmt::Debug>(what: String, want: T, got: T) -> Checked {
     if want == got {
         Ok(())
     } else {

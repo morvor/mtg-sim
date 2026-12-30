@@ -14,7 +14,7 @@ use crate::scenario::{
     Table, Target, When, Where,
 };
 use mtg_engine::keywords::KeywordKind;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -2213,17 +2213,6 @@ fn keyword(v: &Value) -> R<String> {
         true => Ok(name),
         false => refused,
     }
-}
-
-/// How many tests each construct stops, most first.
-pub fn by_construct<'a>(refusals: impl Iterator<Item = &'a str>) -> Vec<(u32, String)> {
-    let mut m: BTreeMap<String, u32> = BTreeMap::new();
-    for r in refusals {
-        *m.entry(r.to_string()).or_default() += 1;
-    }
-    let mut v: Vec<(u32, String)> = m.into_iter().map(|(k, n)| (n, k)).collect();
-    v.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    v
 }
 
 #[cfg(test)]
