@@ -189,7 +189,6 @@ fn power_shrinks(
     if tapped {
         t.g.tap(source);
     }
-    assert!(t.pt(source).0 + 6 + 2 >= 8);
     if let Some(target) = target(bears, giant) {
         t.answer_targets(P0, &[e(target)]);
     }
@@ -988,14 +987,26 @@ fn wesley_crushers_ability_needs_two_legal_modes() {
             library - if other_creature { 2 } else { 0 }
         );
     }
-    // With Wesley Crusher there, he is a target himself.
+    // With Wesley Crusher there, he is a target himself, for "can't be blocked": his mana value
+    // is more than 2, and there's no noncreature spell to counter.
     let mut t = TestGame::new(2);
     let from = t.asked().len();
     let wesley = enter(&mut t, P0, "Wesley Crusher, Starfleet Cadet");
     assert_eq!(abilities_from(&t, wesley).len(), 1);
-    assert!(t.offered_since(from).iter().any(|(p, d)| *p == P0
-        && matches!(d, Decision::ChooseModes { min: 2, max: 2, .. })
-        || matches!(d, Decision::ChooseTargets { .. })));
+    let modes: Vec<_> = t
+        .offered_since(from)
+        .iter()
+        .filter_map(|(p, d)| match d {
+            Decision::ChooseModes {
+                min,
+                max,
+                available,
+                ..
+            } if *p == P0 => Some((*min, *max, available.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(modes, [(2, 2, vec![2, 3])]);
 }
 
 #[test]

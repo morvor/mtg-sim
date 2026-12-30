@@ -179,7 +179,7 @@ fn make_it_so_does_what_it_can_with_one_legal_target() {
     };
     let mut t = TestGame::new(2);
     let (available, officers, drawn) = modes(&mut t);
-    assert!(available.is_none_or(|a| a == [1]));
+    assert_eq!(available, Some(vec![1]));
     assert_eq!((officers, drawn), (1, 2));
 }
 
