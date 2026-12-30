@@ -249,7 +249,7 @@ fn grindstone_repeats_on_an_empty_library_before_hostility_is_shuffled_in() {
 
 #[test]
 fn the_only_card_selective_adaptation_can_choose_is_put_onto_the_battlefield() {
-    cr!("608.2c", "608.2d", "701.23b");
+    cr!("608.2c", "608.2d");
     rulesguru!(2091);
     let mut t = game(&["Selective Adaptation", "Desert Drake"]);
     let mut cards = ["Island"; 7];
@@ -483,7 +483,7 @@ fn a_party_of_two_lowers_shatterskull_minotaurs_cost_by_two() {
 
 #[test]
 fn erebos_returned_by_animate_dead_is_no_creature_and_is_sacrificed() {
-    cr!("704.5m", "303.4c", "702.5c", "608.2c");
+    cr!("704.5m", "303.4c", "702.5a", "608.2c");
     ruling!(
         "Animate Dead",
         "It will be put into the graveyard as a state-based action, causing its delayed triggered ability to trigger. When the trigger resolves, if the creature's still on the battlefield, its controller will sacrifice it."

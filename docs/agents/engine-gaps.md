@@ -3426,8 +3426,5 @@ All S, and older than the item.
 
 ## Left by rulesguru-6 (second half) (Dec 30)
 
-- **Nine questions not fetched**: 4200, 6477, 6514, 6670, 6886, 7167, 7233, 7419 and 7758 (the site refused further requests, HTTP 429). They stay
+- **Eight questions not fetched**: 6477, 6514, 6670, 6886, 7167, 7233, 7419 and 7758 (the site refused further requests, HTTP 429). They stay
   `open` in `docs/rulesguru/index.tsv` and in batch `rg-11`.
-- **Effects on a token creation as a whole aren't asked again once an effect has the token enter under another player's control** (a judgment call, register
-  `entering-control-change-changes-whose-control-its-created-under`): with Gather Specimens cast by a player who controls Doubling Season or Divine
-  Visitation, an opponent's token enters under that player's control neither doubled nor as an Angel. No official answer was found.

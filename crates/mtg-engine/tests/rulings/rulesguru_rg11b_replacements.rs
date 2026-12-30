@@ -11,7 +11,7 @@ use crate::r_s35_common::load_dice;
 use crate::rulesguru_common::*;
 use crate::rulesguru_rg07_common::*;
 use crate::rulesguru_rg08_common::*;
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, Zone};
@@ -24,15 +24,26 @@ fn o(id: ObjectId) -> Entity {
     Entity::Object(id)
 }
 
+/// How many times `p` was asked which replacement or prevention effect to apply.
+fn orders(t: &TestGame, p: PlayerId) -> usize {
+    asked_of(t, p, 0, |d| matches!(d, Decision::ChooseReplacement { .. }))
+}
+
 #[test]
-fn a_token_taken_by_gather_specimens_is_taken_back_by_crafty_cutpurse() {
-    cr!("616.1f", "616.2", "614.5", "701.7a");
-    interp!("entering-control-change-changes-whose-control-its-created-under");
+fn crafty_cutpurse_doesnt_take_back_a_token_taken_by_gather_specimens() {
+    cr!("111.2", "616.1f", "616.1g");
     rulesguru!(526);
-    // Cutpurse's effect doesn't apply to P0's own token until Gather Specimens has had it
-    // enter under P1's control.
-    for (cutpurse, whose) in [(true, P0), (false, P1)] {
-        let mut t = game(&["Sprout", "Gather Specimens", "Crafty Cutpurse"]);
+    // Sprout's token is created under P0's control, so P0's Cutpurse, whose effect is on
+    // tokens created under an opponent's control, has nothing to change; Gather Specimens
+    // then changes only under whose control it enters. (RulesGuru has Cutpurse's effect
+    // become applicable by that.)
+    for cutpurse in [true, false] {
+        let mut t = game(&[
+            "Sprout",
+            "Gather Specimens",
+            "Crafty Cutpurse",
+            "Secrets of the Key",
+        ]);
         let sprout = t.hand(P0, "Sprout");
         cast_for(&mut t, P0, sprout, "G", &[]);
         let specimens = t.hand(P1, "Gather Specimens");
@@ -42,27 +53,37 @@ fn a_token_taken_by_gather_specimens_is_taken_back_by_crafty_cutpurse() {
             cast_for(&mut t, P0, c, "UCCC", &[]);
         }
         t.resolve_all();
-        let saprolings = [P0, P1].map(|p| with_subtype(&t, p, "Saproling").len());
-        assert_eq!(saprolings, [P0, P1].map(|p| usize::from(p == whose)));
+        let controlled = |t: &TestGame, kind| [P0, P1].map(|p| with_subtype(t, p, kind).len());
+        assert_eq!(controlled(&t, "Saproling"), [0, 1], "{cutpurse}");
+        // P1's own is created under P0's control if Cutpurse's effect is there, and taken
+        // all the same as it enters.
+        cast_out(&mut t, P1, "Sprout", "G", &[]);
+        assert_eq!(controlled(&t, "Saproling"), [0, 2], "{cutpurse}");
+        // A Clue is no creature: P0 keeps it.
+        cast_out(&mut t, P1, "Secrets of the Key", "U", &[]);
+        let clues = if cutpurse { [1, 0] } else { [0, 1] };
+        assert_eq!(controlled(&t, "Clue"), clues, "{cutpurse}");
     }
 }
 
 #[test]
-fn crafty_cutpurse_takes_back_a_token_whose_entry_was_changed_only_once() {
-    cr!("616.1f", "616.2", "614.5", "701.7a", "616.1g");
-    interp!("entering-control-change-changes-whose-control-its-created-under");
+fn effects_on_whose_control_a_token_is_created_under_come_before_those_on_whose_it_enters_under() {
+    cr!("616.1b", "616.1f", "616.1g", "614.5");
+    ruling!(
+        "Crafty Cutpurse",
+        "Crafty Cutpurse’s replacement effect is applied before any other replacement effects that would also modify how the token enters the battlefield."
+    );
     rulesguru!(526);
     // P0 creates a token in each case; both players' effects are there before.
     for (cutpurses, specimens, whose) in [
-        // P1's Cutpurse has it created under P1's control, P0's Specimens has it enter
-        // under P0's; P1's Cutpurse was applied to that creation already.
+        // Created under P1's control, it enters under P0's.
         (vec![P1], vec![P0], P0),
-        // P1's Cutpurse, P0's Specimens, then P1's Specimens.
+        // The same, and P1's Specimens takes it again.
         (vec![P1], vec![P0, P1], P1),
-        // P1's Cutpurse, then P0's, before the token enters; then P1's Specimens.
+        // P1's Cutpurse, then P0's: created under P0's control, it enters under P1's.
         (vec![P0, P1], vec![P1], P1),
-        // P1's Specimens, then P0's Cutpurse or Specimens, whichever P1 chooses: the other
-        // no longer applies.
+        // P0's Cutpurse has nothing to change, before P1's Specimens or after it; P0's
+        // Specimens does.
         (vec![P0], vec![P0, P1], P0),
     ] {
         let mut t = game(&["Sprout", "Gather Specimens", "Crafty Cutpurse"]);
@@ -77,8 +98,11 @@ fn crafty_cutpurse_takes_back_a_token_whose_entry_was_changed_only_once() {
         let saprolings = [P0, P1].map(|p| with_subtype(&t, p, "Saproling").len());
         let expected = [P0, P1].map(|p| usize::from(p == whose));
         assert_eq!(saprolings, expected, "{cutpurses:?} {specimens:?}");
+        // One effect at a time was applicable.
+        let asked = [P0, P1].map(|p| orders(&t, p));
+        assert_eq!(asked, [0, 0], "{cutpurses:?} {specimens:?}");
     }
-    // Tokens of several kinds, created by one instruction.
+    // Tokens of several kinds, created by one instruction: copies of all three creatures.
     let mut t = game(&["Clone Legion", "Gather Specimens", "Crafty Cutpurse"]);
     t.battlefield(P0, "Gray Ogre");
     t.battlefield(P0, "Craw Wurm");
@@ -88,7 +112,34 @@ fn crafty_cutpurse_takes_back_a_token_whose_entry_was_changed_only_once() {
     let legion = t.hand(P0, "Clone Legion");
     cast_for(&mut t, P0, legion, "UUCCCCCCC", &[Entity::Player(P0)]);
     t.resolve_all();
-    assert_eq!([P0, P1].map(|p| tokens(&t, p).len()), [3, 0]);
+    assert_eq!([P0, P1].map(|p| tokens(&t, p).len()), [0, 3]);
+}
+
+#[test]
+fn crafty_cutpurse_doesnt_take_back_a_copy_of_xantcha() {
+    cr!("111.2", "616.1g", "614.12");
+    ruling!(
+        "Xantcha, Sleeper Agent",
+        "the player who creates the token is its owner, not the player under whose control it enters the battlefield."
+    );
+    // Her own effect has the copy enter under an opponent's control; it's still created
+    // under P0's.
+    let mut t = game(&[
+        "Xantcha, Sleeper Agent",
+        "Cackling Counterpart",
+        "Crafty Cutpurse",
+    ]);
+    let xantcha = t.battlefield(P0, "Xantcha, Sleeper Agent");
+    t.enter(P0, "Crafty Cutpurse");
+    t.resolve_all();
+    let counterpart = t.hand(P0, "Cackling Counterpart");
+    cast_for(&mut t, P0, counterpart, "UUC", &[o(xantcha)]);
+    t.resolve_all();
+    assert!(tokens(&t, P0).is_empty());
+    let copy = tokens(&t, P1);
+    assert_eq!(copy.len(), 1);
+    assert_eq!(t.obj_now(copy[0]).chars.name, "Xantcha, Sleeper Agent");
+    assert_eq!(t.obj_now(copy[0]).owner, P0);
 }
 
 #[test]
@@ -174,6 +225,7 @@ fn altered_ego_under_essence_of_the_wild_is_no_copy_of_the_ceratops() {
         add_mana(&mut t, P0, "GUCCCC");
         t.cast(P0, ego).x(2).go();
         t.resolve_all();
+        assert_eq!(orders(&t, P0), 1, "{first}");
         assert_eq!(t.obj_now(ego).chars.name, "Essence of the Wild", "{first}");
         assert_eq!(t.pt(ego), (6, 6), "{first}");
         assert_eq!(t.counters(ego, "+1/+1"), 0, "{first}");
@@ -420,6 +472,7 @@ fn fathom_feeder_is_dealt_one_damage_by_torrent_of_lava_in_either_order() {
         t.resolve();
         t.answer(P1, DecisionKind::Replacement, Answer::Index(first));
         t.resolve_all();
+        assert_eq!(orders(&t, P1), 1, "{first}");
         // 4 less 1, less half rounded up; or 4 less half, less 1.
         assert_eq!(dealt_to(&t, o(feeder)), [1], "{first}");
     }
@@ -436,7 +489,7 @@ fn containment_priest_exiles_arixmethes_whichever_effect_is_applied_first() {
     rulesguru!(1520);
     // (RulesGuru has the player choose: with the slumber counters applied first it would be
     // a land, which the Priest lets in.)
-    for first in [0, 1, 2] {
+    for first in ["Containment Priest", "Arixmethes"] {
         let mut t = game(&[
             "Necromantic Summons",
             "Arixmethes, Slumbering Isle",
@@ -448,16 +501,17 @@ fn containment_priest_exiles_arixmethes_whichever_effect_is_applied_first() {
         }
         let arixmethes = t.graveyard(P0, "Arixmethes, Slumbering Isle");
         let summons = t.hand(P0, "Necromantic Summons");
-        t.answer(P0, DecisionKind::Replacement, Answer::Index(first));
+        prefer_replacement(&mut t, P0, first);
         cast_for(&mut t, P0, summons, "BCCCC", &[o(arixmethes)]);
         t.resolve_all();
+        assert_eq!(orders(&t, P0), 1, "{first}");
         assert_eq!(t.zone(arixmethes), Zone::Exile, "{first}");
     }
 }
 
 #[test]
 fn a_manifested_cloudskate_turned_up_has_no_fade_counters() {
-    cr!("702.32a", "614.1c", "701.40a", "708.11");
+    cr!("702.32a", "614.1c", "701.40a", "708.8");
     rulesguru!(1606);
     let mut t = game(&["Ethereal Ambush", "Cloudskate"]);
     let skate = stack_library(&mut t, P0, &["Cloudskate", "Forest"])[0];
@@ -480,7 +534,7 @@ fn a_manifested_cloudskate_turned_up_has_no_fade_counters() {
 
 #[test]
 fn a_mountain_makes_green_or_black_with_hall_of_gemstone_and_contamination() {
-    cr!("616.1", "616.1f", "614.5", "106.12a");
+    cr!("616.1", "616.1f", "614.5", "106.12b");
     rulesguru!(1713);
     for (first, black) in [("Hall of Gemstone", true), ("Contamination", false)] {
         let mut t = game(&["Hall of Gemstone", "Contamination"]);
