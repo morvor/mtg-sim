@@ -331,7 +331,7 @@ pub enum Event {
         to: Zone,
     },
     /// The player's life total becomes `amount`: they gain or lose the necessary amount of
-    /// life (CR 119.5), worked out when this instruction is carried out.
+    /// life (CR 119.5), worked out after everything else in the step (README reading 25).
     SetLife {
         player: PlayerId,
         amount: u32,

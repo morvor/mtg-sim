@@ -25,6 +25,7 @@ mod ixidron;
 mod json;
 mod leaving_the_game;
 mod life_floor;
+mod life_reduced;
 mod mimeoplasm;
 mod once_or_each;
 mod paying_life;

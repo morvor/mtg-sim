@@ -129,7 +129,9 @@ pub fn run(input: &Input) -> Outcome {
         split_off: vec![],
         side: vec![],
         owed: vec![],
-        lineage_life: vec![],
+        step_life: vec![],
+        settled_losses: vec![],
+        foreseen: None,
         barred: vec![],
         requiring: None,
     };
@@ -360,9 +362,15 @@ struct Engine<'a> {
     side: Vec<Replacing>,
     /// What the entering permanents worked out so far need done before they enter.
     owed: Vec<Vec<Vec<Pending>>>,
-    /// For each `run_events` running, what the events of each lineage worked out so far do
-    /// to the life totals (see [`Event::SetLife`]).
-    lineage_life: Vec<BTreeMap<(usize, PlayerId), i64>>,
+    /// For each `run_events` running, what the events worked out so far do to the life totals
+    /// (see [`Event::SetLife`] and [`Pattern::LifeReduced`]).
+    step_life: Vec<BTreeMap<PlayerId, i64>>,
+    /// For each `run_events` running, the life lost as it will happen, unless an effect that
+    /// asks what becomes of the life total replaces all of it (see [`Engine::life_watched`]).
+    settled_losses: Vec<Vec<Pending>>,
+    /// The player whose losses are being worked out, and the life total the step leaves them
+    /// with as things stand.
+    foreseen: Option<(PlayerId, i64)>,
     /// Choices that kept a loop going, which their player can't make again (CR 733.3).
     barred: Vec<Decision>,
     /// The object whose effect is being applied, which requires the choices made for it (CR
@@ -864,6 +872,14 @@ impl<'a> Engine<'a> {
             (Pattern::LoseLife { .. }, Event::PayLife { .. }) => {
                 loss_in_payment(ev).is_some_and(|loss| self.pattern_matches(pat, &loss, cx))
             }
+            // The step takes the total down, whatever it was (README reading 25).
+            (Pattern::LifeReduced { player, to }, _) => match (life_lost(ev), self.foreseen) {
+                (Some((p, n)), Some((q, total))) if p == q && n > 0 => {
+                    let life = self.state.player(p).map_or(0, |x| x.life);
+                    rel_matches(*player, p, cx.you) && total <= *to && total < life
+                }
+                _ => false,
+            },
             (
                 Pattern::PutCounters {
                     on,
@@ -1344,10 +1360,7 @@ impl<'a> Engine<'a> {
         queue: &mut VecDeque<Pending>,
         pushed: &mut Vec<ObjectId>,
     ) {
-        let rest = split_at_set_life(&mut now);
-        if !rest.is_empty() {
-            held.push_back(rest);
-        }
+        held.extend(hold_set_life(&mut now));
         // The cards an event takes from the top of a library are settled as
         // it replaces another, before the step's next event is looked at.
         let mut evs = vec![];
@@ -1381,19 +1394,27 @@ impl<'a> Engine<'a> {
                 }
             }
         }
+        // "Your life total becomes N", with what the same sequence does after it: carried out
+        // when all else that the step does to life totals is known (CR 119.5, 608.2c).
+        let mut held: VecDeque<Vec<Pending>> = hold_set_life(&mut pend).into();
         self.note_entering(&pend, &mut pushed);
 
         self.thens.push(vec![]);
         self.damage_life.push(BTreeMap::new());
-        self.lineage_life.push(BTreeMap::new());
+        self.step_life.push(BTreeMap::new());
+        self.settled_losses.push(vec![]);
         let outer_gains = std::mem::take(&mut self.gains);
         let mut happens: Vec<Event> = vec![];
         let mut later: Vec<Vec<Pending>> = vec![];
-        // The rest of a sequence, from an instruction that sets a life total on: carried out
-        // when what the instructions before it do is known (CR 608.2c).
-        let mut held: VecDeque<Vec<Pending>> = Default::default();
+        // The losses of life of players with an effect that asks what the step does to their
+        // life total: worked out when all else that it does is known, all of them together.
+        let mut losses: Vec<Pending> = vec![];
+        let mut losses_only = false;
         // The additional effects the damage dealt comes from.
-        let chain = pend.iter().find_map(|p| p.chain.clone());
+        let chain = pend
+            .iter()
+            .chain(held.iter().flatten())
+            .find_map(|p| p.chain.clone());
         // Draws are performed one at a time, one player after another (CR 121.2, 121.2c):
         // what replaces one of several isn't simultaneous with the others.
         let several_draws = pend.iter().filter(|p| p.is_draw()).count() > 1;
@@ -1417,6 +1438,20 @@ impl<'a> Engine<'a> {
                         continue;
                     }
                 }
+                let watched = self.life_watched(&p);
+                if watched {
+                    losses_only &= queue.iter().all(|q| self.life_watched(q));
+                    if !losses_only {
+                        losses.push(p);
+                        continue;
+                    }
+                }
+                // "Becomes N" settles it, whatever is lost before.
+                let becomes = |q: &Pending| match (life_lost(&p.ev), &q.ev) {
+                    (Some((player, _)), Event::SetLife { player: x, .. }) => player == *x,
+                    _ => false,
+                };
+                let foresee = watched && !held.iter().flatten().any(becomes);
                 let rest: Vec<Event> = queue.iter().map(|p| p.ev.clone()).collect();
                 let to_move = rest
                     .iter()
@@ -1430,7 +1465,8 @@ impl<'a> Engine<'a> {
                     f.to_move = to_move;
                 }
                 let one_of_several_draws = several_draws && p.is_draw();
-                let res = self.resolve(p, &mut queue);
+                let res = self.resolve(p, &mut queue, foresee);
+                self.foreseen = None;
                 for q in std::mem::take(&mut self.split_off).into_iter().rev() {
                     queue.push_front(q);
                 }
@@ -1474,12 +1510,19 @@ impl<'a> Engine<'a> {
                         }
                         later.append(&mut p.after);
                     }
+                    Resolution::Happens(mut p) if watched => {
+                        self.note_life(&p, 1);
+                        later.append(&mut p.after);
+                        if let Some(l) = self.settled_losses.last_mut() {
+                            l.push(p);
+                        }
+                    }
                     Resolution::Happens(mut p) => {
                         self.note_move(&p.ev, p.lineage);
                         if p.of_result && matches!(p.ev, Event::Damage { .. }) {
                             had.extend(&p.applied);
                         }
-                        self.note_life(&p);
+                        self.note_life(&p, 1);
                         if !p.costs.is_empty() {
                             let enters =
                                 p.ev.entering().is_some() && self.restricted_by(&p.ev).is_none();
@@ -1512,15 +1555,7 @@ impl<'a> Engine<'a> {
                     }
                 }
             }
-            if let Some(mut now) = held.pop_front() {
-                let rest = split_at_set_life(&mut now);
-                if !rest.is_empty() {
-                    held.push_front(rest);
-                }
-                self.note_entering(&now, &mut pushed);
-                self.join(&mut queue, now);
-                continue;
-            }
+            losses_only = false;
             // How everything in the step happens has been worked out. What the entering
             // permanents need done is done now, all of it at the same time (Thunder-Thrash
             // Elder's ruling: "All creatures devoured this way are sacrificed at the same
@@ -1558,7 +1593,21 @@ impl<'a> Engine<'a> {
             // So does the life a prevention effect has a player gain (120.4d's example).
             let gains = self.prevention_gains();
             if results.is_empty() && gains.is_empty() {
-                break;
+                if !losses.is_empty() {
+                    self.join(&mut queue, std::mem::take(&mut losses));
+                    losses_only = true;
+                    continue;
+                }
+                let Some(mut now) = held.pop_front() else {
+                    break;
+                };
+                let rest = split_at_set_life(&mut now);
+                if !rest.is_empty() {
+                    held.push_front(rest);
+                }
+                self.note_entering(&now, &mut pushed);
+                self.join(&mut queue, now);
+                continue;
             }
             let results = results.into_iter().map(|ev| Pending {
                 applied: had.clone(),
@@ -1584,7 +1633,11 @@ impl<'a> Engine<'a> {
         }
 
         self.damage_life.pop();
-        self.lineage_life.pop();
+        self.step_life.pop();
+        let losses = self.settled_losses.pop().unwrap_or_default();
+        if !self.game_over {
+            happens.extend(losses.into_iter().map(|p| p.ev));
+        }
         self.gains = outer_gains;
 
         // The events happen.
@@ -1914,9 +1967,100 @@ impl<'a> Engine<'a> {
         out
     }
 
-    /// Note what an event that will happen does to a life total: for its lineage, and, if it
-    /// is a part of the step's damage event, for that.
-    fn note_life(&mut self, p: &Pending) {
+    /// Whether an effect asks what the step does to the life total that this event takes life
+    /// from ("if your life total would be reduced to 0 or less"), and could replace the event.
+    fn life_watched(&self, p: &Pending) -> bool {
+        let Some((player, 1..)) = life_lost(&p.ev) else {
+            return false;
+        };
+        self.restricted_by(&p.ev).is_none()
+            && self.effects.iter().any(|e| {
+                // Is there such an effect at all?
+                if p.applied.contains(&e.id) || !e.pattern.watches_life(|_| true) {
+                    return false;
+                }
+                self.origin_active(&e.origin, e.source, &p.ev)
+                    .is_some_and(|this| {
+                        let you = self.effect_you(e.controller, &e.origin, this, &p.ev);
+                        e.pattern.watches_life(|r| rel_matches(r, player, you))
+                    })
+            })
+    }
+
+    /// The life total the step leaves this player with, as things stand: what is settled, `p`,
+    /// and the losses still in the queue.
+    fn foresee(&self, p: &Pending, queue: &VecDeque<Pending>) -> Option<(PlayerId, i64)> {
+        let (player, _) = life_lost(&p.ev)?;
+        let mut total = self.life_so_far(player);
+        for q in std::iter::once(p).chain(queue) {
+            match life_lost(&q.ev) {
+                Some((x, n)) if x == player && self.restricted_by(&q.ev).is_none() => {
+                    total = total.saturating_sub(i64::from(n));
+                }
+                _ => {}
+            }
+        }
+        Some((player, total))
+    }
+
+    /// A player's life total after what is settled of the step.
+    fn life_so_far(&self, player: PlayerId) -> i64 {
+        let life = self.state.player(player).map_or(0, |x| x.life);
+        let net = self.step_life.last().and_then(|l| l.get(&player));
+        life.saturating_add(net.copied().unwrap_or(0))
+    }
+
+    /// An effect that asks what the step does to a life total replaces everything the player
+    /// loses in it (README reading 25): make `p` one loss of all that. The effects already
+    /// applied to any of it get no new opportunity (CR 614.5).
+    fn all_life_lost(&mut self, p: &mut Pending, eff: EffectId, queue: &mut VecDeque<Pending>) {
+        let Some((player, mut lost)) = life_lost(&p.ev) else {
+            return;
+        };
+        let same = |q: &Pending| {
+            life_lost(&q.ev).is_some_and(|(x, _)| x == player) && !q.applied.contains(&eff)
+        };
+        let queued = std::mem::take(queue);
+        let (mut others, left): (Vec<_>, Vec<_>) = queued.into_iter().partition(same);
+        queue.extend(left);
+        if let Some(l) = self.settled_losses.last_mut() {
+            let (settled, left): (Vec<_>, Vec<_>) = std::mem::take(l).into_iter().partition(same);
+            *l = left;
+            for q in &settled {
+                self.note_life(q, -1);
+            }
+            others.extend(settled);
+        }
+        if others.is_empty() {
+            return;
+        }
+        let by_damage = |e: &Event| {
+            matches!(
+                e,
+                Event::LoseLife {
+                    from_damage: true,
+                    ..
+                }
+            )
+        };
+        let mut from_damage = by_damage(&p.ev);
+        for mut q in others {
+            lost = lost.saturating_add(life_lost(&q.ev).map_or(0, |(_, n)| n));
+            from_damage &= by_damage(&q.ev);
+            p.applied.append(&mut q.applied);
+            p.after.append(&mut q.after);
+            p.of_damage |= q.of_damage;
+        }
+        p.ev = Event::LoseLife {
+            player,
+            amount: lost,
+            from_damage,
+        };
+    }
+
+    /// Note (`sign` 1) what an event that will happen does to a life total, in the step and, if
+    /// it is a part of the step's damage event, in that; or that it won't after all (-1).
+    fn note_life(&mut self, p: &Pending, sign: i64) {
         let change = match &p.ev {
             Event::GainLife { player, amount, .. } => Some((*player, i64::from(*amount))),
             Event::LoseLife { player, amount, .. } | Event::PayLife { player, amount } => {
@@ -1925,8 +2069,8 @@ impl<'a> Engine<'a> {
             _ => None,
         };
         if let (Some((player, n)), None) = (change, self.restricted_by(&p.ev)) {
-            if let Some(l) = self.lineage_life.last_mut() {
-                *l.entry((p.lineage, player)).or_default() += n;
+            if let Some(l) = self.step_life.last_mut() {
+                *l.entry(player).or_default() += sign * n;
             }
         }
         let (player, n) = match &p.ev {
@@ -1940,7 +2084,7 @@ impl<'a> Engine<'a> {
         };
         if self.restricted_by(&p.ev).is_none() {
             if let Some(l) = self.damage_life.last_mut() {
-                *l.entry(player).or_default() += n;
+                *l.entry(player).or_default() += sign * n;
             }
         }
     }
@@ -1964,7 +2108,14 @@ impl<'a> Engine<'a> {
         }
     }
 
-    fn resolve(&mut self, mut p: Pending, queue: &mut VecDeque<Pending>) -> Resolution {
+    /// `foresee`: it is one of the losses of life that are all that is left of the step, so what
+    /// becomes of the life total can be told.
+    fn resolve(
+        &mut self,
+        mut p: Pending,
+        queue: &mut VecDeque<Pending>,
+        foresee: bool,
+    ) -> Resolution {
         // A zone change of an object that isn't in that zone (any more) never happens:
         // replacement effects have nothing to replace (CR 614.7, 400.7). Neither does a
         // second one of an object another event of the step moves (CR 400.6; Hyena Umbra's
@@ -2001,7 +2152,27 @@ impl<'a> Engine<'a> {
             let rest: Vec<Event> = queue.iter().map(|q| q.ev.clone()).collect();
             let rest = rest.as_slice();
             let no_player = self.has_no_player(&p.ev);
+            self.foreseen = if foresee {
+                self.foresee(&p, queue)
+            } else {
+                None
+            };
             let mut cands = self.offered(&p);
+            if let Some((player, _)) = self.foreseen {
+                // An effect that asks what becomes of the life total replaces all the losses at
+                // once, so the player may apply those on another of them first (CR 616.1).
+                let watches =
+                    |(i, _): &(usize, Ctx)| self.effects[*i].pattern.watches_life(|_| true);
+                if !cands.is_empty() && cands.iter().all(watches) {
+                    let other = queue.iter().position(|q| {
+                        life_lost(&q.ev).is_some_and(|(x, _)| x == player)
+                            && !self.offered(q).iter().all(watches)
+                    });
+                    if let Some(i) = other {
+                        return Resolution::After(i + 1, p);
+                    }
+                }
+            }
             // CR 616.1g: an effect on an event contained within another can't be chosen
             // until one on the containing event has been. A destruction contains the zone
             // change it is (701.8a, worded as 701.7a has creating a token put it onto the
@@ -2072,6 +2243,9 @@ impl<'a> Engine<'a> {
                     Some((now, then)) => return Resolution::Replaced(now, then),
                     None => continue,
                 }
+            }
+            if self.foreseen.is_some() && eff.pattern.watches_life(|_| true) {
+                self.all_life_lost(&mut p, eff.id, queue);
             }
             p.applied.insert(eff.id);
             let before = p.ev.clone();
@@ -3993,6 +4167,9 @@ impl<'a> Engine<'a> {
             Template::WinGame { player } => vec![Event::WinGame {
                 player: pl(self, *player),
             }],
+            Template::LoseGame { player } => vec![Event::LoseGame {
+                player: pl(self, *player),
+            }],
             Template::SetLife { player, amount } => vec![Event::SetLife {
                 player: pl(self, *player),
                 amount: amt(self, *amount),
@@ -4235,16 +4412,9 @@ impl<'a> Engine<'a> {
                 amount,
                 source,
             } => {
-                // CR 119.5: the necessary amount of life is gained or lost, what the
-                // sequence's earlier instructions do in this step counted.
-                let life = self.state.player(*player).map_or(0, |x| x.life);
-                let earlier = self
-                    .lineage_life
-                    .last()
-                    .and_then(|l| l.get(&(p.lineage, *player)))
-                    .copied()
-                    .unwrap_or(0);
-                let change = i64::from(*amount).saturating_sub(life.saturating_add(earlier));
+                // CR 119.5: the necessary amount of life is gained or lost "to end up with the
+                // new total", all else that the step does to it counted (README reading 25).
+                let change = i64::from(*amount).saturating_sub(self.life_so_far(*player));
                 let n = u32::try_from(change.unsigned_abs()).unwrap_or(u32::MAX);
                 let ev = match change {
                     0 => return vec![],
@@ -4975,6 +5145,23 @@ fn split_at_set_life(seq: &mut Vec<Pending>) -> Vec<Pending> {
         .skip(1)
         .position(|q| matches!(q.ev, Event::SetLife { .. }));
     i.map_or(vec![], |i| seq.split_off(i + 1))
+}
+
+/// Take the events that set a life total out of a list, each with the events after it of the
+/// same sequence.
+fn hold_set_life(evs: &mut Vec<Pending>) -> Vec<Vec<Pending>> {
+    let mut held: Vec<Vec<Pending>> = vec![];
+    for p in std::mem::take(evs) {
+        let sequence = held
+            .iter_mut()
+            .find(|h| h.first().is_some_and(|f| f.lineage == p.lineage));
+        match sequence {
+            Some(h) => h.push(p),
+            None if matches!(p.ev, Event::SetLife { .. }) => held.push(vec![p]),
+            None => evs.push(p),
+        }
+    }
+    held
 }
 
 /// What of a sequence that replaces an event is part of its step (CR 614.6): up to the

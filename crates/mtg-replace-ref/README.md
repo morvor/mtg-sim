@@ -176,7 +176,10 @@ For each step:
    and defense counters removed, lifelink), and the life a prevention effect has a player gain (120.4d's example; reading 23), are
    part of the same event: they go through steps 1–3 last, so the effects that exist as
    the step happens modify them (Ali from Cairo destroyed at the same time still
-   applies). The surviving events happen together, as one group, the zone changes
+   applies). After those come the losses of life of a player with an effect on what the step
+   makes of their life total ("If your life total would be reduced to 0 or less"), all
+   together, and last what a "your life total becomes N" needs, with what its text has after
+   it (reading 25). The surviving events happen together, as one group, the zone changes
    last (damage to a creature destroyed at the same time is dealt); restrictions are
    checked against the game before any of them. Then what follows the step happens, each
    as a step of its own, to which the effects that exist by then apply: the draws, what a
@@ -743,13 +746,60 @@ library's cards that are entering aren't milled or exiled (614.13b).
     (119.5) given what the instructions before it did: at 0 life with Lich's Mirror, and
     Words of Worship replacing one of the seven draws, the player gains 5, then 15.
     `move_all` moves what is in the zones then, cards just drawn included.
-    - Without a draw before it, `set_life` stays a part of the step (reading 3), and counts
-      what the earlier instructions of its sequence do in the step, but not the step's other
-      events, which are simultaneous with it.
+    - **The total is N after everything else its step does to it.** Without a draw before it,
+      `set_life` stays a part of the step (reading 3). It is worked out last, and counts the
+      earlier instructions of its sequence and all of the step's other gains and losses, those
+      that are results of damage included, as the effects on them leave them. Only what its own
+      sequence has after it comes on top ("your life total becomes 20 and you gain 3 life": 23).
+      The project owner decided this (Dec 25, 2026) for Enduring Angel, on 119.5's words "to end
+      up with the new total"; that it holds for every `set_life` is the reference's own extension.
+      Of several in one step, each is worked out after the one before it, so the last decides.
+      Lich's Mirror's comes after its seven draws, so in a step of its own (121.7), and nothing
+      changes for it.
+    - **The necessary gain or loss is one like any other** (119.5), to which effects apply:
+      Boon Reflection makes the 1 life that is necessary at 2 life 2, and the total 4 (its
+      ruling: at 3 life, "becomes 10" makes 17); if players can't gain life, it stays 2. So N is
+      what the event aims at, not always the outcome.
+    - **"If your life total would be reduced to 0 or less, instead ... your life total becomes 3"**
+      (Enduring Angel; pattern `life_reduced`):
+      - *It looks at what the whole step does to the life total*, and applies if the total goes
+        down and ends at 0 or less. All that the player gains and loses counts, from damage or not,
+        paying life included (reading 33), as the other effects on it leave it: Boon Reflection's
+        double, no gain if players can't gain life, Tainted Remedy's loss instead of a gain. 120.4d's Worship
+        example measures the damage event so (reading 23), and so does Cranial Insertion of February 5,
+        2007 (https://www.cranial-insertion.com/article/108) for Fortune Thief (as the
+        work item gives it; the article isn't in `data/`).
+      - *It applies once, and replaces everything the player would lose in the step*, not each loss
+        by itself. The life they gain in it is still gained, and other things see it. At 5 life,
+        7 damage taken and 2 life gained from lifelink are [gain 2, lose 4], and the total is
+        **3**, not 5 (owner's decision). A loss of another player's is another event.
+      - *Of several effects that could replace a loss* the player chooses one (616.1), and the loop goes on with
+        what it leaves (616.1f): with Worship too, the choice is offered once, and Worship leaves
+        a total of 1, which isn't 0 or less; with a second Enduring Angel the total is 3. As
+        long as another effect applies to any of the losses, the player can choose it before
+        the Angel's.
+      - *The gain or loss to get to 3 is open to other effects, but not to the same one again
+        (614.5), nor to one that has applied to any of the losses replaced*. At 2 life with
+        Tainted Remedy the 1 life is lost instead, and the total is 1; if the Remedy had made a
+        life gain of the step one of the losses replaced, the 1 life is gained: 3.
+      - *A life total that is 0 or less already* can be reduced further, so the effect applies:
+        at 0 life, 2 lost makes 3. It doesn't if more is gained than lost. This is the
+        reference's own reading of "reduced to 0 or less". The other: as for Fortune Thief (reading
+        23), the total has to be more than 0 before.
+      - *Costs paid as a permanent enters* are paid before the rest of the step (reading 12), as an
+        event of their own: the effect looks at the total after the payment by itself, then at the rest.
+      - *Another "becomes N" in the same step* settles the total, so the effect doesn't look at
+        what is lost besides it, only at the loss that this N itself takes. No card
+        does both at once; the reference's own reading.
+      - The model doesn't transform anything. "Then if this creature didn't transform this way, you
+        lose the game" is for the caller, who knows whether it can: `lose_game` after the `set_life`.
     - `move_all` after another instruction, and `set_life` after damage dealt by an earlier
       one, follow the step instead: an object moves only once in a step, and the
       results of damage are worked out last. This is the reference's own arrangement.
-    (Until replace-ref-update both were worked out as the replacement effect was applied.)
+    (Until replace-ref-update both were worked out as the replacement effect was applied. Until
+    replace-ref-614-16 `set_life` counted "what the earlier instructions of its sequence do in
+    the step, but not the step's other events, which are simultaneous with it", which would have
+    made the example's total 5, and there was no `life_reduced`.)
 
 26. **How often a prevention effect's additional effect happens** (615.5) for damage dealt
     at the same time. Its amount is always all the damage it's about that was prevented.
@@ -1104,7 +1154,10 @@ library's cards that are entering aren't milled or exiled (614.13b).
 
     "If your life total would be reduced to 0 or less, instead ..." (Enduring Angel) doesn't say
     "lose", but paying life is subtracting it from the life total (118.3b, 119.4), so it is
-    about payments too. The model has no condition for it.
+    about payments too (pattern `life_reduced`, reading 25). It is an effect on the loss, not on
+    paying: 2 life paid for Breeding Pool at 2 life become a gain of 1, and the land enters
+    untapped. What it replaces is a `pay_life` if that is all the player loses, else one
+    `lose_life` of all of it.
     (Until engine-fixes-dec24-2's second change to this crate, effects on losing life, and
     "can't lose life", ignored payments, and `modify_count` did nothing to a payment.)
 
@@ -1114,7 +1167,7 @@ CR 614.1–614.13 (614.1a–d kinds, 614.4 timing, 614.5, 614.6, 614.7/614.7a, 6
 regeneration, 614.9 redirection, 614.10 skips and 614.10a–b, 614.11/614.11a draws,
 614.12 and 614.12a–c, 614.13 and 614.13a–b), 614.15 self-replacement, 614.16, 614.17/614.17c/614.17d;
 615.1 through 615.13; 616.1, 616.1a–g, 616.2; and the replacement effects of counters
-(122.1c–d, 122.1h, 122.6a), 119.7, 119.10, 120.3–120.4, 121.2/121.4/121.6, 306.5b, 310.4b,
+(122.1c–d, 122.1h, 122.6a), 119.5, 119.7, 119.10, 120.3–120.4, 121.2/121.4/121.6, 306.5b, 310.4b,
 121.1, 121.7 and 122.2 (added by replace-ref-update), 701.4a (behold), 701.8, 701.19, 701.20b, 702.89a (umbra armor), 707.2.
 
 Tests: every example in CR 614–616 (`cr_example!`), the rules above (`cr!`), and the
@@ -1315,6 +1368,29 @@ Added by replace-ref-614-16:
   "put_counters", "on": {"object": {"controller": "you", "zone": "battlefield"}}, "effect_only":
   true}` with `{"kind": "modify_count", "multiply": 2, "add": 0}`.
 
+- **"If your life total would be reduced to 0 or less, instead ..."** (Enduring Angel; CR 119.5,
+  120.4d, 614.5, 616.1f; reading 25; `life_reduced`): pattern `{"kind": "life_reduced", "player":
+  "you", "to": 0}` (default: any player, 0). It matches the player's `lose_life` and `pay_life`
+  events when the step as a whole takes their total down, to `to` or less. In a step in which a
+  player with such an effect loses life, those losses are worked out after everything else. The
+  effect's action then replaces one event, `{"kind": "lose_life", "player": 0, "amount": <all they
+  would lose>, "from_damage": <true if all of it is>}`, which is what `applications` has and what
+  `event_amount` counts (a single loss or payment stays as it is). Before it applies,
+  `applications` and `decisions` name the losses one by one. Enduring Angel:
+
+  ```json
+  {"id": 1, "source": 10, "controller": 0, "origin": {"kind": "static"},
+   "pattern": {"kind": "life_reduced", "player": "you", "to": 0},
+   "action": {"kind": "replace_with", "events": [
+     {"kind": "set_life", "player": "you", "amount": {"fixed": 3}}]}}
+  ```
+
+  If it can't transform (a token, a single-faced copy: its ruling of 2021-09-24), the events end
+  with the new template `{"kind": "lose_game", "player": "you"}`.
+- **`set_life` counts everything else in its step** (reading 25): `[{"kind": "set_life", "player":
+  0, "amount": 10}, {"kind": "lose_life", "player": 0, "amount": 4}]` leaves P0 at 10,
+  whatever the order. In a group it is, as before, the `gain_life` or `lose_life` it takes.
+
 ### Counters several players put
 
 Added by user-decisions-dec23-d (reading 6; tests in `counter_parts`).
@@ -1451,7 +1527,8 @@ event. A "can't" effect stops only those players' parts (each `ignored` on its o
   permanent entering transformed has (701.27j, 712.11a; the caller gives `enter.chars`
   only for the face as proposed). ("Can't enter the battlefield" effects, 614.17d, were
   added by nversion-replacement-4.)
-- "If your life total would be reduced to 0 or less" (Enduring Angel; reading 33).
+- Of Enduring Angel (reading 25): transforming it, whether it can, and what it is afterwards; and
+  life totals shared by a team, for this and every other effect on life.
 - "Enchanted permanent": the model has no attachments; an Aura's effect names the
   permanent it enchants (`{"is": id}`).
 

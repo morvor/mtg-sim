@@ -113,6 +113,16 @@ pub enum Pattern {
         #[serde(default)]
         player: PlayerRel,
     },
+    /// "If your life total would be reduced to `to` or less" (Enduring Angel): the step as a
+    /// whole takes the player's life total down to that or less, life lost any way (also by
+    /// paying it) and life gained counted. The effect replaces everything the player would lose
+    /// in the step, once; to its action the event is one loss of all that life. README reading 25.
+    LifeReduced {
+        #[serde(default)]
+        player: PlayerRel,
+        #[serde(default)]
+        to: i64,
+    },
     /// Counters being put on a player or object, including counters a permanent would
     /// enter with (CR 122.6).
     PutCounters {
@@ -348,9 +358,13 @@ pub enum Template {
     WinGame {
         player: PlayerExpr,
     },
+    LoseGame {
+        player: PlayerExpr,
+    },
     /// "Your life total becomes N": the player gains or loses the necessary amount of
-    /// life (CR 119.5); nothing if it's already N. The amount is worked out when the
-    /// instruction is carried out, after the ones before it (608.2c; README reading 25).
+    /// life (CR 119.5); nothing if it's already N. The amount is worked out when everything
+    /// else its step does to that life total is known, but for what the instructions after it
+    /// do (608.2c; README reading 25).
     SetLife {
         player: PlayerExpr,
         amount: AmountExpr,
@@ -980,6 +994,7 @@ impl Template {
             | Template::ExileTop { player: who, .. }
             | Template::LookAtTopPutOneInHand { player: who, .. }
             | Template::WinGame { player: who }
+            | Template::LoseGame { player: who }
             | Template::SetLife { player: who, .. }
             | Template::MoveAll { player: who, .. }
             | Template::Reveal { player: who, .. } => Some(*who),
@@ -1096,6 +1111,14 @@ impl RecipientFilter {
 }
 
 impl Pattern {
+    /// Whether it asks what becomes of this life total ([`Pattern::LifeReduced`]).
+    pub(crate) fn watches_life(&self, player: impl Fn(PlayerRel) -> bool + Copy) -> bool {
+        match self {
+            Pattern::AnyOf { patterns } => patterns.iter().any(|p| p.watches_life(player)),
+            Pattern::LifeReduced { player: rel, .. } => player(*rel),
+            _ => false,
+        }
+    }
     pub fn enters(object: ObjFilter) -> Pattern {
         Pattern::ZoneChange {
             object,
