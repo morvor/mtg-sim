@@ -633,6 +633,8 @@ fn the_words_come_back_from_the_compiled_form() {
         "A deck with this commander can have noncreature artifact cards with mana value 2 or less of any color identity and any snow land cards.",
         "If ~ is your commander, the color identity of enchantment cards in your deck can include two colors of your choice not in your commander's color identity.",
         "If ~ is your commander, your deck has no maximum deck size.",
+        "If ~ is your commander, your deck can have Angel cards of any color identity and any basic land cards.",
+        "If ~ is your commander, your deck can have any land cards.",
     ] {
         let r = check_card(&commander("Test Rulebreaker", "{W}", &text.replace('~', "Test Rulebreaker")));
         assert!(r.pass, "{r:?}");

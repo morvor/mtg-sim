@@ -9,6 +9,8 @@
 //!   color of your choice not in your commander's color identity[, and your deck can have any
 //!   basic land cards]." (Tolabow, Loch Rascal)
 //! - "A deck with this commander has no maximum deck size." (Whtz, the Bibliophile)
+//!
+//! "If ~ is your commander, your deck ..." says the same as "A deck with this commander ...".
 
 use super::AbilityPattern;
 use crate::ability::*;
@@ -57,7 +59,7 @@ fn any_cards(s: &str) -> Option<DeckRule> {
     card_kinds(s.strip_prefix("any ")?).map(DeckRule::Any)
 }
 
-/// After "a deck with this commander ".
+/// After "a deck with this commander " or "if ~ is your commander, your deck ".
 fn deck_with_this_commander(r: &str) -> Option<Vec<DeckRule>> {
     if r == "has no maximum deck size" {
         return Some(vec![DeckRule::NoMaximumSize]);
@@ -75,8 +77,8 @@ fn deck_with_this_commander(r: &str) -> Option<Vec<DeckRule>> {
 
 /// After "if ~ is your commander, ".
 fn if_your_commander(r: &str) -> Option<Vec<DeckRule>> {
-    if r == "your deck has no maximum deck size" {
-        return Some(vec![DeckRule::NoMaximumSize]);
+    if let Some(r) = r.strip_prefix("your deck ") {
+        return deck_with_this_commander(r);
     }
     let r = r.strip_prefix("the color identity of ")?;
     let (cards, r) = r.split_once(" in your deck can include ")?;
@@ -122,7 +124,12 @@ mod tests {
     fn what_a_commanders_deck_can_have() {
         let basics = || DeckRule::Any(vec![kind("basic land", None)]);
         let parse = |s: &str| deck_rules(s).unwrap_or_else(|| panic!("{s}"));
-        let can = |s: &str| parse(&format!("A deck with this commander can have {s}."));
+        let can = |s: &str| {
+            let rules = parse(&format!("A deck with this commander can have {s}."));
+            let other = format!("If ~ is your commander, your deck can have {s}.");
+            assert_eq!(parse(&other), rules, "{other}");
+            rules
+        };
         for (text, rules) in [
             (
                 "creature cards with mana value 7 or greater of any color identity and any basic land cards",
@@ -179,6 +186,8 @@ mod tests {
             "If ~ is your commander, the color identity of instant cards in your deck can include two color of your choice not in your commander's color identity.",
             "If ~ is your commander, the color identity of instant cards in your deck can include one color of your choice not in your commander's color identity and any basic land cards.",
             "If ~ is in your deck, your deck has no maximum deck size.",
+            "If ~ is your commander, your deck can have any number of Angel cards.",
+            "If ~ is your commander, your deck can have Angel cards.",
         ] {
             assert_eq!(deck_rules(text), None, "{text}");
         }

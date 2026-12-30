@@ -47,20 +47,20 @@ impl Renderer<'_> {
             _ => None,
         };
         let m = self.me();
+        let deck =
+            format!("{{alt:a deck with this commander|if {m} is your commander, your deck}}");
         Some(match rules {
-            [DeckRule::NoMaximumSize] => format!(
-                "{{alt:a deck with this commander has no maximum deck size|if {m} is your commander, your deck has no maximum deck size}}"
-            ),
+            [DeckRule::NoMaximumSize] => format!("{deck} has no maximum deck size"),
             [DeckRule::AnyColorIdentity(k), rest @ ..] => {
                 let and = any(rest)?.map_or(String::new(), |a| format!(" and {a}"));
                 format!(
-                    "a deck with this commander can have {} of any color identity{and}",
+                    "{deck} can have {} of any color identity{and}",
                     card_kinds(k)?
                 )
             }
             [DeckRule::ChosenColors { colors, of }, rest @ ..] => {
-                let and = any(rest)?
-                    .map_or(String::new(), |a| format!(", and your deck can have {a}"));
+                let and =
+                    any(rest)?.map_or(String::new(), |a| format!(", and your deck can have {a}"));
                 let n = number_word(*colors as i32);
                 let color = if *colors == 1 { "color" } else { "colors" };
                 format!(
@@ -68,7 +68,7 @@ impl Renderer<'_> {
                     card_kinds(of)?
                 )
             }
-            rest => format!("a deck with this commander can have {}", any(rest)??),
+            rest => format!("{deck} can have {}", any(rest)??),
         })
     }
 
