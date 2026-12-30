@@ -5,7 +5,7 @@
 
 pub use super::vg4a_common::{fork, last_modes, modes, modes_asked};
 pub use super::vg4b_common::{die_rolls, mutate, only, only_of, roll, saddle, treasures};
-pub use super::vg4f_common::{choices, one_at, quiet};
+pub use super::vg4f_common::choices;
 pub use super::vg6_common::*;
 
 use mtg_engine::object::StackKind;
@@ -66,6 +66,13 @@ pub fn discards_n(t: &mut TestGame, p: PlayerId, ids: &[ObjectId], n: usize) {
     t.resolve_all();
 }
 
+/// `step` of `p`'s turn begins; exactly one ability triggers and resolves.
+#[track_caller]
+pub fn one_at(t: &mut TestGame, p: PlayerId, step: Step) {
+    trigger_at(t, p, step, 1);
+    t.resolve_all();
+}
+
 /// Everything that is asked, for a failing case's message.
 pub fn log(t: &TestGame) -> String {
     let asked = t.offered().into_iter();
@@ -121,4 +128,112 @@ pub fn last_asked(t: &TestGame) -> PlayerId {
     };
     let v = t.offered();
     v.iter().rev().find(|(_, d)| choice(d)).expect("a choice").0
+}
+
+/// Nothing changes for a player (`change`).
+pub const NO: [i32; 4] = [0; 4];
+/// A player draws a card, and nothing else (`change`).
+pub const D1: [i32; 4] = [0, 1, -1, 0];
+/// A player draws a card and loses 1 life (`change`).
+pub const D1L1: [i32; 4] = [-1, 1, -1, 0];
+/// A player discards a card and draws one (`change`).
+pub const LOOT: [i32; 4] = [0, 0, -1, 1];
+
+/// How `f` changes each player's life total, hand, library and graveyard.
+pub fn doing<R>(t: &mut TestGame, f: impl FnOnce(&mut TestGame) -> R) -> Vec<[i32; 4]> {
+    let old = have_now(t);
+    f(t);
+    change(t, &old)
+}
+
+/// `step` of `p`'s turn begins, the next one if it's that step now; exactly `n` abilities
+/// trigger and stay on the stack.
+#[track_caller]
+pub fn trigger_at(t: &mut TestGame, p: PlayerId, step: Step, n: usize) {
+    if (t.g.turn.active, t.g.turn.step) == (p, step) {
+        t.resolve_all();
+        let next = (p.0 + 1) % t.g.players.len() as u8;
+        t.advance_to(PlayerId(next), Step::Upkeep);
+    }
+    t.advance_to(p, step);
+    t.settle();
+    assert_eq!(t.stack_len(), n, "abilities triggered in {p:?}'s {step:?}");
+}
+
+/// Nothing triggers as `step` of `p`'s turn begins.
+#[track_caller]
+pub fn quiet(t: &mut TestGame, p: PlayerId, step: Step) {
+    trigger_at(t, p, step, 0);
+}
+
+/// What resolving everything on the stack changes.
+pub fn outcome(t: &mut TestGame) -> Vec<[i32; 4]> {
+    doing(t, |t| t.resolve_all())
+}
+
+/// Exactly `n` abilities trigger as `step` of `p`'s turn begins; what resolving them changes.
+#[track_caller]
+pub fn step_does(t: &mut TestGame, p: PlayerId, step: Step, n: usize) -> Vec<[i32; 4]> {
+    trigger_at(t, p, step, n);
+    outcome(t)
+}
+
+/// The Saga `id` gets its lore counter number `k`: exactly chapter `k` triggers (its targets
+/// may be queued) and stays on the stack.
+pub fn chapter(t: &mut TestGame, id: ObjectId, k: u32) {
+    let c = &mut t.g.objects[id.0 as usize].counters;
+    c.insert("lore".into(), k - 1);
+    put(t, id, "lore", 1);
+    stacked(t, 1, "a chapter ability");
+}
+
+/// Every card in each of `p`'s hand.
+pub fn hand_now(t: &TestGame, p: PlayerId) -> Vec<ObjectId> {
+    t.g.player(p).hand.clone()
+}
+
+/// Whether the cards last offered as a choice are exactly `ids`, from `min` to `max` of them.
+#[track_caller]
+pub fn offered_cards(t: &TestGame, (min, max): (u32, u32), ids: &[ObjectId]) {
+    let want: Vec<Entity> = ids.iter().map(|i| obj(*i)).collect();
+    let c = last_offered(t);
+    assert!(exactly(&c, &want), "offered {c:?}, not {want:?}");
+    assert_eq!(choice_bounds(t), (min, max));
+}
+
+/// P0's graveyard, hand and library.
+pub const GY: Zone = Zone::Graveyard(P0);
+pub const HAND: Zone = Zone::Hand(P0);
+pub const LIB: Zone = Zone::Library(P0);
+
+/// Creates a predefined token ("Treasure", "Clue", ...) under `p`'s control; what that
+/// triggers waits.
+pub fn token(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
+    use mtg_engine::ability::{Effect, PlayerRef, Value};
+    let before = all_tokens(t, p);
+    let effect = Effect::CreateToken {
+        spec: mtg_engine::tokens_predefined::predefined(name).expect("a predefined token"),
+        count: Value::c(1),
+        controller: PlayerRef::You,
+        tapped: false,
+        attacking: false,
+    };
+    t.g.exec(&effect, &mut mtg_engine::eval::Ctx::new(None, p));
+    t.g.recompute();
+    let new = |i: &ObjectId| !before.contains(i);
+    all_tokens(t, p).into_iter().find(new).expect("a token")
+}
+
+/// The (min, max) of every target choice so far, in order.
+pub use super::vg4d_common::bounds as all_bounds;
+
+/// Whether P0 has looked at `p`'s hand.
+pub fn looked_at_hand(t: &TestGame, p: PlayerId) -> bool {
+    t.dump_log().contains(&format!("{P0} looks at {p}'s hand"))
+}
+
+/// It's P1's main phase, and P0 may cast spells as though they had flash.
+pub fn with_flash_in_their_turn(t: &mut TestGame) {
+    t.battlefield(P0, "Vedalken Orrery");
+    jump(t, P1);
 }
