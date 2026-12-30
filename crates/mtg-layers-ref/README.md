@@ -416,7 +416,7 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
    layer 4.) "Even if its condition stops holding" goes beyond 613.6's words ("even if the
    ability generating the effect is removed"): debatable, rarely reachable. The engine takes
    the same reading (register `started-effect-continues-after-its-condition-stops`,
-   provisional; nversion-layers-2).
+   decided; nversion-layers-2).
 3. **Abilities granted in layer 6** generate effects in layer 6 itself (they appear as soon as
    the granting effect has applied, 613.8c) and in layer 7, but not in layers 1–5, which are
    finished. Layers are applied once, in order; 613.8 dependencies are only within a layer.
@@ -441,7 +441,7 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
    the other reading applies a dependent effect immediately after the last effect it depends
    on, ahead of independent effects with earlier timestamps (C, A, B), which matters when A
    and B are independent but order-sensitive (613.9). The engine takes the same reading
-   (register `dependent-effect-waits-without-jumping-ahead`, provisional).
+   (register `dependent-effect-waits-without-jumping-ahead`, decided).
    (b) 613.8b doesn't say what happens when a member of a loop also depends on an effect
    outside the loop. Here a loop starts as soon as its oldest remaining member depends on
    nothing outside it: a younger member's dependency on an outside effect doesn't hold back
