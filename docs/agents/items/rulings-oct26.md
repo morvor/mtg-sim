@@ -38,3 +38,13 @@ Read first:
 - Teferi's Reproach (cards7-combat): 15 texts, on protection from everything, a life total that can't change and phasing, for another player.
 - The Ur-Sphinx (cards7-libraries): 2 texts, a Sphinx that enters attacking and casting the milled cards as the ability resolves.
 - Niv-Mizzet, Ghost Counsel (cards7-libraries): 1 text, one trigger for each creature with lifelink.
+
+## Left open by rulings-notes-1
+
+None: all 160 notes of N01 and N02 are cited.
+
+One note's words don't match its card: Bruce Banner // The Incredible Hulk, `3b3c2076`. It speaks of several +1/+1 counters where the Oracle text (and
+the card's text in the same release notes) puts one on him. It looks like a leftover of an earlier version of the card. What it is about (the Hulk is
+gone, so he gets no counters, and the additional combat phase comes all the same) agrees with the card and is tested in `r_notes1_combat.rs`; another
+test there has him get one counter. `docs/RULING_DISCREPANCIES.md` takes only rulings that are in `data/`, quoted verbatim, so the note goes there once
+Scryfall has it.

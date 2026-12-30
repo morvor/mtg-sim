@@ -14,8 +14,10 @@
 //! discarded or sacrificed (Remorseless Punishment's ruling: "The player can’t choose to
 //! discard two cards unless they have at least two cards in hand."), dealing damage to a
 //! permanent to be chosen when there is none (Curse of the Pierced Heart's "a planeswalker
-//! that player controls", whose words are what the instruction is done to) — besides bookkeeping
-//! (`Store`, `Noop`). Anything else is treated as possible (register
+//! that player controls", whose words are what the instruction is done to), exiling a card or
+//! permanent for a time when there is none to choose or the chosen target is illegal (Cloak and
+//! Dagger, Entwined's "a nonland card from their hand or the chosen creature") — besides
+//! bookkeeping (`Store`, `Noop`). Anything else is treated as possible (register
 //! `impossible-choice-options-not-offered`).
 
 use crate::ability::*;
@@ -30,6 +32,8 @@ fn impossible(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
             for x in v {
                 match x {
                     Effect::Store { .. } | Effect::StoreValue { .. } | Effect::Noop => {}
+                    Effect::Custom(n)
+                        if n == crate::kw::hand_graveyard_actions::RECORD_THAT_MANY => {}
                     x if impossible(g, x, ctx) => any = true,
                     _ => return false,
                 }
@@ -77,6 +81,13 @@ fn impossible(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
             to: Sel::Choose { filter, .. },
             ..
         } => g.objects_matching(filter, ctx).is_empty(),
+        // "Exile a nonland card from their hand or the chosen creature until ~ leaves the
+        // battlefield": nothing to choose, or an illegal target (CR 608.2b).
+        Effect::ExileUntil { what, .. } => match what {
+            Sel::Choose { filter, .. } => g.objects_matching(filter, ctx).is_empty(),
+            Sel::Target(_) => g.eval_sel(what, ctx).is_empty(),
+            _ => false,
+        },
         _ => false,
     }
 }
@@ -92,6 +103,8 @@ fn names_its_instruction(label: &str) -> bool {
         first.as_str(),
         "discard" | "discards" | "sacrifice" | "sacrifices"
     ) || label.starts_with("a planeswalker ")
+        || label.starts_with("the chosen ")
+        || (first == "a" && label.contains(" card from "))
 }
 
 /// The indices of the options of an `Effect::ChooseOne` its chooser may choose now: those
