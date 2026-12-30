@@ -825,7 +825,7 @@ fn in_words(g: &Game, p: PlayerId, x: &Part, names: &[(String, String)]) -> Stri
             };
             match n {
                 1 => format!("{} {}{from}", verb(how), of(to)),
-                n => format!("{} {n} of {}{from}", verb(how), of(to)),
+                n => format!("{} {n} × {}{from}", verb(how), of(to)),
             }
         }
         What::SomeOf { how, of: some } => {
