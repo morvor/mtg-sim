@@ -366,7 +366,9 @@ pub(crate) fn price_once_tapped(
         Some(Price::of(g, p, &plan))
     };
     let rests = super::left_by_those_after(g, p, spell, cost);
-    let mut prices = rests.iter().filter_map(|(rest, taken)| payable(rest, taken));
+    let mut prices = rests
+        .iter()
+        .filter_map(|(rest, taken)| payable(rest, taken));
     match priced {
         true => prices.min(),
         false => prices.next(),
@@ -435,7 +437,16 @@ fn default_choice(
     let payable = |g: &Game, rest: &ManaCost, tapped: &[ObjectId]| {
         let mut c = cost.clone();
         c.mana = Some(rest.clone());
-        price_once_tapped(g, p, spell, &c, tapped, KeywordKind::Convoke, strictly, true)
+        price_once_tapped(
+            g,
+            p,
+            spell,
+            &c,
+            tapped,
+            KeywordKind::Convoke,
+            strictly,
+            true,
+        )
     };
     let none = payable(g, m, &[]);
     if none.is_some_and(|price| price.only_taps()) {
@@ -468,7 +479,11 @@ fn default_choice(
     }
     let tapping = |g: &Game, i: usize| {
         let (rest, chosen) = &ways[i];
-        let price = if i == 0 { none } else { payable(g, rest, chosen) };
+        let price = if i == 0 {
+            none
+        } else {
+            payable(g, rest, chosen)
+        };
         Some((chosen.clone(), price?))
     };
     if let Some(set) = at_the_least(g, ways.len(), tapping) {

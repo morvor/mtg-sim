@@ -714,8 +714,10 @@ impl WithFilter<'_> {
         })?;
         // The activations of the whole payment, in order.
         let symbol_life = rest.symbol_life;
-        let (with_f, rest): (Vec<_>, Vec<_>) =
-            rest.acts.into_iter().partition(|(s, _)| same_ability(s, self.f));
+        let (with_f, rest): (Vec<_>, Vec<_>) = rest
+            .acts
+            .into_iter()
+            .partition(|(s, _)| same_ability(s, self.f));
         let unused = || {
             let f = once_paid(&then.ways).into_iter().next();
             f.filter(|_| self.anyway).map(|f| (f, Vec::new()))

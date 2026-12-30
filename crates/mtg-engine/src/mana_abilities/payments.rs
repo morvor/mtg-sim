@@ -55,13 +55,22 @@ enum How {
 #[derive(Clone, Debug, PartialEq)]
 enum What {
     /// Damage dealt by the object (`damage`), or life lost to it.
-    Harm { by: Thing, damage: bool },
+    Harm {
+        by: Thing,
+        damage: bool,
+    },
     /// Life paid.
     Life,
     Energy,
-    Does { how: How, to: Thing },
+    Does {
+        how: How,
+        to: Thing,
+    },
     /// Some of these, which the player then chooses.
-    SomeOf { how: How, of: Vec<ObjectId> },
+    SomeOf {
+        how: How,
+        of: Vec<ObjectId>,
+    },
 }
 
 /// One of the things a payment costs, and how much of it.
@@ -209,7 +218,10 @@ impl Things {
             out.add(What::Energy, s.energy);
             for h in &s.harmed_by {
                 let name = g.obj(h.by).chars.name.to_string();
-                let by = Thing { key: name, id: h.by };
+                let by = Thing {
+                    key: name,
+                    id: h.by,
+                };
                 let damage = h.damage;
                 out.add(What::Harm { by, damage }, h.amount);
             }
@@ -247,7 +259,11 @@ impl Things {
                 out.add(What::Does { how, to }, n);
             }
             if s.sac_count > 0 {
-                some.push((takes(&s.ability, s.sac_count), s.sac_pool.clone(), s.sac_count));
+                some.push((
+                    takes(&s.ability, s.sac_count),
+                    s.sac_pool.clone(),
+                    s.sac_count,
+                ));
             }
             if s.tap_count > 0 {
                 some.push((How::Tap, s.tap_pool.clone(), s.tap_count));
@@ -309,7 +325,11 @@ fn takes(a: &Ability, n: usize) -> How {
         CostPart::Forage => Some(How::Exile),
         _ => None,
     };
-    act.cost.parts.iter().find_map(how).unwrap_or(How::Sacrifice)
+    act.cost
+        .parts
+        .iter()
+        .find_map(how)
+        .unwrap_or(How::Sacrifice)
 }
 
 /// The parts of a cost, each kind of thing once.
@@ -360,7 +380,12 @@ fn key_of(g: &Game, id: ObjectId) -> String {
             (
                 (&o.chars, o.zone, o.is_token(), o.owner, o.controller),
                 (&o.counters, o.tapped, o.face_down, o.damage, &attached),
-                (o.attached_to, o.is_commander, &o.choices, combat_role(g, id)),
+                (
+                    o.attached_to,
+                    o.is_commander,
+                    &o.choices,
+                    combat_role(g, id)
+                ),
                 (o.is_creature() && o.summoning_sick, &o.goaded_by),
             )
         )

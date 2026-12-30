@@ -193,7 +193,11 @@ fn the_damage_a_land_deals_as_it_becomes_tapped_is_a_price_of_its_mana() {
     let board = ["Scrubland", "Savannah", "City of Brass", "Blood Pet"];
     assert_eq!(
         paid("Souls of the Faultless", &board),
-        (names(&["City of Brass", "Savannah", "Scrubland"]), vec![], 1)
+        (
+            names(&["City of Brass", "Savannah", "Scrubland"]),
+            vec![],
+            1
+        )
     );
     // It's used rather than a sacrifice where Caves of Koilos is, and only there.
     let beside_a_pet = |land: &str| {

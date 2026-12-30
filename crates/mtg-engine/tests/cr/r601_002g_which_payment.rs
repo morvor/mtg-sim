@@ -92,7 +92,10 @@ fn a_pain_land_or_a_creature_sacrificed_for_mana() {
         assert_eq!(asked_once(&t, P0), [DAMAGE, PET]);
         let options = &offered(&t)[0].1;
         assert_eq!((options[0].life, options[0].takes.as_slice()), (1, &[][..]));
-        assert_eq!((options[1].life, options[1].takes.as_slice()), (0, &[pet][..]));
+        assert_eq!(
+            (options[1].life, options[1].takes.as_slice()),
+            (0, &[pet][..])
+        );
         assert_eq!(t.obj_now(caves).tapped, paid == 0);
         assert_eq!(t.on_battlefield(pet), paid == 0);
         assert_eq!(t.life(P0), if paid == 0 { 19 } else { 20 });
@@ -229,7 +232,11 @@ fn a_payment_only_several_mana_abilities_that_cost_mana_make_is_no_question() {
 #[test]
 fn payments_that_cost_the_same_are_one() {
     cr!("601.2g");
-    interp!("automatic-mana-payment", "questions-only-for-a-choice", "payments-offered");
+    interp!(
+        "automatic-mana-payment",
+        "questions-only-for-a-choice",
+        "payments-offered"
+    );
     // One payment, or two that nothing tells apart: no question.
     for permanents in [
         &["Caves of Koilos"][..],
@@ -393,9 +400,7 @@ fn turning_a_creature_face_up_asks() {
     let morph = t.g.current(morph);
     t.battlefield(P0, "Wastes");
     let petal = petal_and_city(&mut t, P0);
-    let up = SpecialAction::TurnFaceUp {
-        obj: morph,
-    };
+    let up = SpecialAction::TurnFaceUp { obj: morph };
     t.g.take_action(P0, Action::Special(up));
     t.g.recompute();
     assert_eq!(t.obj_now(morph).name(), "Willbender", "{}", t.dump_log());
@@ -482,10 +487,15 @@ fn a_payment_tried_in_another_order_is_asked_about_once() {
 #[test]
 fn which_payment_and_whether_the_mana_comes_last_are_one_question() {
     cr!("601.2g", "601.2h", "613.4c");
-    interp!("automatic-mana-payment", "mana-paid-last-asked-where-unspent-mana-counts");
+    interp!(
+        "automatic-mana-payment",
+        "mana-paid-last-asked-where-unspent-mana-counts"
+    );
     let orders = |t: &TestGame| {
-        let options = |d: &Decision| matches!(d, Decision::ChooseOption { prompt, .. }
-            if prompt.contains("order to pay"));
+        let options = |d: &Decision| {
+            matches!(d, Decision::ChooseOption { prompt, .. }
+            if prompt.contains("order to pay"))
+        };
         t.asked().iter().filter(|(_, d)| options(d)).count()
     };
     // Mana in the pool that pays for everything, with a permanent that counts it: only the order
@@ -511,7 +521,12 @@ fn which_payment_and_whether_the_mana_comes_last_are_one_question() {
     // It does, but the creature card to exile from the graveyard is a creature sacrificed for
     // mana (Vault Robber: "{1}, {T}, Exile a creature card from your graveyard"): the payments
     // and the order in one question.
-    for (k, left) in [(0, "Wild Cantor"), (1, "Wild Cantor"), (2, "Blood Pet"), (3, "Blood Pet")] {
+    for (k, left) in [
+        (0, "Wild Cantor"),
+        (1, "Wild Cantor"),
+        (2, "Blood Pet"),
+        (3, "Blood Pet"),
+    ] {
         let mut t = main_phase();
         t.battlefield(P0, "Omnath, Locus of Mana");
         let robber = t.battlefield(P0, "Vault Robber");
@@ -533,7 +548,10 @@ fn which_payment_and_whether_the_mana_comes_last_are_one_question() {
         );
         assert_eq!(t.named_on_battlefield("Treasure Token").len(), 1);
         assert_eq!(t.named_on_battlefield(left).len(), 1);
-        assert_eq!(t.named_on_battlefield("Blood Pet").len(), usize::from(k > 1));
+        assert_eq!(
+            t.named_on_battlefield("Blood Pet").len(),
+            usize::from(k > 1)
+        );
     }
 }
 

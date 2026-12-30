@@ -14,10 +14,10 @@ use crate::replacement::ReplEvent;
 use crate::rule_statics::payment::CostOf;
 use crate::types::*;
 pub(crate) use filters::plan_tapping;
-use price::Price;
 use filters::{
     counted_later, plan_with_cheaper_filter, plan_with_filters, planned_infos, units_for_cost,
 };
+use price::Price;
 use std::borrow::Cow;
 use std::cell::{Ref, RefCell};
 use std::collections::HashMap;
@@ -5269,9 +5269,8 @@ fn cheapest<'a>(
         survives: false,
     };
     let solve = |search: Search| solved(&search, STEPS_FOR_LESS);
-    let not_just_tapped = |s: usize| {
-        planner.life_or_damage(s) > 0 || planner.rank[s] > price::TAPS_CREATURE
-    };
+    let not_just_tapped =
+        |s: usize| planner.life_or_damage(s) > 0 || planner.rank[s] > price::TAPS_CREATURE;
     let costly: Vec<bool> = (0..sources).map(not_just_tapped).collect();
     let mut used = costly.iter().zip(&planner.in_use);
     if planner.symbol_life > 0 || used.any(|(more, n)| *more && *n > 0) {
