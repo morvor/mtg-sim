@@ -42,6 +42,8 @@ pub struct Doing {
 #[derive(Clone, Default)]
 pub struct State {
     pub names: Names,
+    /// The dungeons each player brought, if that is said.
+    pub dungeons: Vec<Option<Vec<String>>>,
     pub queues: BTreeMap<Key, Vec<Entry>>,
     pub doing: Option<Doing>,
     /// In an attempt at something refused: why it can't be done.
@@ -56,10 +58,51 @@ pub struct State {
     pub sources: Vec<ObjectId>,
     /// Entries used along with the one that fits, by their places.
     also: Vec<usize>,
+    /// An answer the format has no words for that nobody asked for.
+    pub unread_left: Option<String>,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The question whether to choose new targets for a copy at all.
+const NEW_TARGETS: &str = "Choose new targets for the copy?";
+
+/// The answer to a question that has only one.
+fn one_way(d: &Decision) -> Option<Answer> {
+    Some(match d {
+        Decision::ChooseTargets {
+            candidates, min, ..
+        }
+        | Decision::ChooseEntities {
+            candidates, min, ..
+        } if candidates.len() <= *min as usize => Answer::Entities(candidates.clone()),
+        Decision::ChooseTargets { max: 0, .. } | Decision::ChooseEntities { max: 0, .. } => {
+            Answer::Entities(vec![])
+        }
+        Decision::ChooseModes {
+            available,
+            min,
+            allow_repeat: false,
+            pawprint_budget: None,
+            ..
+        } if available.len() == *min as usize => Answer::Indices(available.clone()),
+        Decision::ChooseX { min, max, .. } | Decision::ChooseNumber { min, max, .. }
+            if min == max =>
+        {
+            Answer::Number(*min)
+        }
+        Decision::ChooseOption { options, .. } if options.len() == 1 => Answer::Index(0),
+        _ => return None,
+    })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ask {
+    Open,
+    /// There's one answer only: the timeline may not say it.
+    OneWay,
 }
 
 /// How an entry answers a question.
@@ -116,7 +159,7 @@ impl Agent for ExactPlayer {
         self.progress.see(g, p);
         let mut s = lock(&self.state);
         // (What a player says where there is one choice only is that choice.)
-        let used = s.scheduled(g, self.seat, d, false);
+        let used = s.scheduled(g, self.seat, d, Ask::OneWay);
         let line = format!(
             "T{} {:?} P{} only choice {} (said: {used:?})",
             g.turn.number,
@@ -196,18 +239,43 @@ impl State {
         if let Some(a) = self.of_action(g, me, d) {
             return a;
         }
-        if let Some(a) = self.scheduled(g, me, d, true) {
+        // (What can be answered in one way only isn't asked for in the timeline's terms.)
+        let only = one_way(d).or_else(|| self.own_dungeon(me, d));
+        let ask = match only {
+            Some(_) => Ask::OneWay,
+            None => Ask::Open,
+        };
+        if let Some(a) = self.scheduled(g, me, d, ask).or(only) {
             return a;
         }
         self.unanswered(g, me, d)
+    }
+
+    /// The one dungeon the player brought.
+    fn own_dungeon(&self, me: usize, d: &Decision) -> Option<Answer> {
+        let Decision::ChooseOption { options, .. } = d else {
+            return None;
+        };
+        let own = self.dungeons.get(me)?.as_ref()?;
+        let is = |n: &str| own.iter().any(|o| same_word(o, n));
+        let all = mtg_engine::dungeons::STANDARD_DUNGEONS;
+        if !options.iter().all(|o| all.contains(&o.as_str())) {
+            return None;
+        }
+        let mut v = (0..options.len()).filter(|i| is(&options[*i]));
+        let one = v.next()?;
+        v.next().is_none().then_some(Answer::Index(one))
     }
 
     fn unanswered(&mut self, g: &Game, me: usize, d: &Decision) -> Answer {
         // What only this engine asks: the order of things the sources of scenarios don't
         // think matters, and which mana pays for what.
         let ours = match d {
-            Decision::Order { .. } => true,
-            Decision::ChooseOption { prompt, .. } => prompt.contains("How will you pay"),
+            Decision::Order { .. } | Decision::ChooseReplacement { .. } => true,
+            Decision::ChooseOption { prompt, .. } => {
+                prompt.contains("How will you pay") || prompt.contains("permission you're using")
+            }
+            Decision::YesNo { prompt, .. } => prompt == NEW_TARGETS,
             _ => false,
         };
         let what = brief(&format!("{d:?}"), 300);
@@ -305,9 +373,12 @@ impl State {
                     return None;
                 }
                 Some(match self.slot(g, &c.slots, d) {
-                    Ok(i) => {
-                        let (_, r) = c.slots.remove(i);
-                        let e = r.iter().filter_map(|r| self.names.find(g, r)).collect();
+                    Ok(n) => {
+                        let mut e = Vec::new();
+                        for i in n.into_iter().rev() {
+                            let (_, r) = c.slots.remove(i);
+                            e.splice(0..0, r.iter().filter_map(|r| self.names.find(g, r)));
+                        }
                         fits(Answer::Entities(e))
                     }
                     Err(e) => Err(e),
@@ -346,13 +417,13 @@ impl State {
         }
     }
 
-    /// Which of the named targets a question asks for.
+    /// Which of the named targets a question asks for (several, if it asks for all at once).
     fn slot(
         &mut self,
         g: &Game,
         slots: &[(String, Vec<Ref>)],
         d: &Decision,
-    ) -> Result<usize, String> {
+    ) -> Result<Vec<usize>, String> {
         let Decision::ChooseTargets {
             text,
             candidates,
@@ -374,13 +445,28 @@ impl State {
             .collect();
         match could.as_slice() {
             [] => {
+                let can = |r: &Ref| {
+                    let e = self.names.find(g, r);
+                    e.is_some_and(|e| candidates.contains(&e))
+                };
+                let mut all: Vec<usize> = Vec::new();
+                let mut n = 0;
+                for (i, (_, r)) in slots.iter().enumerate() {
+                    if n + r.len() <= *max as usize && r.iter().all(can) {
+                        all.push(i);
+                        n += r.len();
+                    }
+                }
+                if all.len() > 1 && n >= *min as usize {
+                    return Ok(all);
+                }
                 return Err(format!(
                     "can't target {:?} ({})",
                     slots[0],
                     brief(text, 80)
-                ))
+                ));
             }
-            [i] => return Ok(*i),
+            [i] => return Ok(vec![*i]),
             _ => {}
         }
         // Several could be meant: the one with a number, else the one whose name says what the
@@ -396,7 +482,7 @@ impl State {
         if nth.iter().all(Option::is_some) && nth.iter().any(|n| n != &nth[0]) {
             let first = could.iter().zip(&nth).min_by_key(|(_, n)| **n);
             if let Some((i, _)) = first {
-                return Ok(*i);
+                return Ok(vec![*i]);
             }
         }
         let t = text.to_lowercase();
@@ -406,7 +492,7 @@ impl State {
             .filter(|i| slot_says(&slots[*i].0, &t))
             .collect();
         match fits.as_slice() {
-            [i] => Ok(*i),
+            [i] => Ok(vec![*i]),
             _ => {
                 // The rest of the slots' names may rule out all but one.
                 let names: Vec<&str> = could.iter().map(|i| slots[*i].0.as_str()).collect();
@@ -417,14 +503,18 @@ impl State {
     }
 
     /// Takes the answer of the first entry of the moment that fits: one for this source, then
-    /// one for no source in particular. (`required`: a refusal must be of what is asked now.)
-    fn scheduled(&mut self, g: &Game, me: usize, d: &Decision, required: bool) -> Option<Answer> {
+    /// one for no source in particular.
+    fn scheduled(&mut self, g: &Game, me: usize, d: &Decision, ask: Ask) -> Option<Answer> {
         let k = key(g, me);
+        let required = ask == Ask::Open;
         let about = self.about(g, d);
         let mut refused: Option<Option<Topic>> = None;
         let mut illegal: Vec<String> = Vec::new();
         'again: loop {
-            let n = self.queues.get(&k).map_or(0, Vec::len);
+            let q = self.queues.get(&k).map(Vec::as_slice).unwrap_or(&[]);
+            // (Before the player's next action, if this may be no question of the timeline's.)
+            let next = q.iter().position(|e| takes_priority(&e.what));
+            let n = next.filter(|_| !required).unwrap_or(q.len());
             for own in [true, false] {
                 for i in 0..n {
                     let e = self.queues[&k][i].clone();
@@ -443,7 +533,11 @@ impl State {
                         What::Refuse(m) => (m, true),
                     };
                     self.also.clear();
-                    match (self.fit(g, &k, i, d, m), refuse) {
+                    let fit = match self.fit(g, &k, i, d, m) {
+                        Fit::No if refuse && says_it(d, m) => Fit::Illegal(format!("{m:?}")),
+                        f => f,
+                    };
+                    match (fit, refuse) {
                         (Fit::No, _) => {}
                         (Fit::Illegal(w), true) => {
                             self.queues.get_mut(&k)?.remove(i);
@@ -527,9 +621,12 @@ impl State {
                 }
                 match self.slot(g, slots, d) {
                     Err(e) => Fit::Illegal(e),
-                    Ok(j) => {
+                    Ok(n) => {
                         let mut rest = slots.clone();
-                        let (_, r) = rest.remove(j);
+                        let mut r = Vec::new();
+                        for j in n.into_iter().rev() {
+                            r.splice(0..0, rest.remove(j).1);
+                        }
                         match self.picked(g, &r) {
                             Err(e) => Fit::Illegal(e),
                             Ok(v) => legal(
@@ -572,6 +669,28 @@ impl State {
                     Said::Nothing if *min == 0 => legal(Answer::Entities(vec![]), None),
                     Said::No if *t == Topic::May && *min == 0 && !targets => {
                         legal(Answer::Entities(vec![]), None)
+                    }
+                    // "You may ... one of them": which, if there is a choice, is the next answer.
+                    Said::Yes if matches!(t, Topic::May | Topic::OptionalCost) && *min == 0 && !targets => {
+                        let q = self.queues.get(k).cloned().unwrap_or_default();
+                        for (j, e) in q.iter().enumerate().skip(i + 1) {
+                            if takes_priority(&e.what) {
+                                break;
+                            }
+                            let What::Do(m @ Move::Say(_, Said::Pick(_))) = &e.what else {
+                                continue;
+                            };
+                            if let Fit::Yes(a, rest) = self.fit(g, k, j, d, m) {
+                                if rest.is_none() {
+                                    self.also.push(j);
+                                    return Fit::Yes(a, None);
+                                }
+                            }
+                        }
+                        match candidates.as_slice() {
+                            [one] => legal(Answer::Entities(vec![*one]), None),
+                            _ => Fit::No,
+                        }
                     }
                     Said::Pick(v) => {
                         let v = match self.picked(g, v) {
@@ -768,6 +887,9 @@ impl State {
     fn yes_no(&mut self, g: &Game, k: &Key, prompt: &str, m: &Move) -> Fit {
         let yes = |b: bool| Fit::Yes(Answer::Bool(b), None);
         match m {
+            Move::Targets(_) if prompt == NEW_TARGETS => {
+                Fit::Yes(Answer::Bool(true), Some(m.clone()))
+            }
             Move::Pay(b, c) => {
                 if *b {
                     self.pay_from(g, k, c.mana.as_deref().unwrap_or(&[]));
@@ -811,6 +933,7 @@ impl State {
                     // (What is chosen is the next answer.)
                     false => Fit::Yes(Answer::Bool(true), Some(m.clone())),
                 },
+                (Topic::Copy, Said::Word(_)) => Fit::No,
                 (Topic::Word, Said::Word(w)) => {
                     let p = prompt.to_lowercase();
                     let w = w.to_lowercase();
@@ -900,6 +1023,18 @@ impl State {
                 Said::No if *t == Topic::CallCoin => at(word("tails"), "tails"),
                 Said::Yes => yes(true),
                 Said::No => yes(false),
+                // (The word replaced, then the word that replaces it.)
+                Said::Words(v) if *t == Topic::WordSwap => match v.split_first() {
+                    None => Fit::No,
+                    Some((w, rest)) => match word(w) {
+                        None => Fit::Illegal(format!("{w:?} isn't among the words")),
+                        Some(i) => Fit::Yes(
+                            Answer::Index(i),
+                            (!rest.is_empty())
+                                .then(|| Move::Say(*t, Said::Words(rest.to_vec()))),
+                        ),
+                    },
+                },
                 Said::Word(w) if *t == Topic::ManaType => at(mana_option(options, w), w),
                 Said::Word(w) => match (word(w), options.len()) {
                     (None, _) => Fit::No,
@@ -1038,7 +1173,20 @@ impl State {
     fn chance(&mut self, g: &Game, c: &Chance) -> Option<Answer> {
         let k = key(g, g.turn.active.idx());
         let q = self.queues.get(&k)?.clone();
+        let mut gone = 0;
         for (i, e) in q.iter().enumerate() {
+            let i = i - gone;
+            if let (Chance::Pick { from, .. }, What::Refuse(Move::Say(Topic::Random, Said::Pick(v)))) =
+                (c, &e.what)
+            {
+                let v = self.picked(g, v).unwrap_or_default();
+                if v.iter().any(|e| from.contains(e)) && !v.is_empty() {
+                    self.fail(g, format!("isn't refused: {:?}", e.what));
+                }
+                self.queues.get_mut(&k)?.remove(i);
+                gone += 1;
+                continue;
+            }
             let What::Do(Move::Say(t, said)) = &e.what else {
                 continue;
             };
@@ -1074,6 +1222,7 @@ impl State {
                         continue;
                     }
                     let mut used = vec![i];
+                    let q = self.queues.get(&k).cloned().unwrap_or_default();
                     for (j, e) in q.iter().enumerate().skip(i + 1) {
                         if v.len() >= *n {
                             break;
@@ -1108,6 +1257,15 @@ impl State {
             format!("{} {}", self.at(g), brief(&format!("{c:?}"), 100)),
         ));
         None
+    }
+}
+
+/// Whether an answer is of the kind a question asks for, though it isn't an answer to it.
+fn says_it(d: &Decision, m: &Move) -> bool {
+    let Move::Say(_, said) = m else { return false };
+    match d {
+        Decision::ChooseOption { .. } | Decision::NameCard { .. } => matches!(said, Said::Word(_)),
+        _ => false,
     }
 }
 

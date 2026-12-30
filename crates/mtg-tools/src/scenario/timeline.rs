@@ -99,6 +99,8 @@ pub struct Player {
     pub exile: Vec<Piece>,
     pub command: Vec<Piece>,
     pub ante: Vec<Piece>,
+    /// The dungeons they may venture into, if that isn't any.
+    pub dungeons: Option<Vec<String>>,
     pub sideboard: Vec<String>,
 }
 

@@ -327,8 +327,7 @@ fn read_player(s: &Object, who: &dyn Fn(&Value) -> Res<usize>) -> Res<Player> {
             "exile" => p.exile = pieces(v)?,
             "command" => p.command = pieces(v)?,
             "ante" => p.ante = pieces(v)?,
-            // (Every dungeon is there for each player here.)
-            "dungeons" => {}
+            "dungeons" => p.dungeons = Some(texts(v)?),
             // (The order of a graveyard is always kept here.)
             "graveyardOrder" => {}
             "sideDecks" => {

@@ -185,6 +185,10 @@ fn is_card(g: &Game, id: ObjectId, want: &str) -> bool {
     if o.kind == ObjKind::StackAbility {
         return false;
     }
+    // (An emblem has no name; it's told by what it comes from.)
+    if let (ObjKind::Emblem, Some((by, _))) = (o.kind, o.created_by) {
+        return format!("{}emblem", slug(&g.obj(by).chars.name)) == want;
+    }
     let is = |n: &str| {
         let s = slug(n);
         s == want || o.kind == ObjKind::Token && format!("{s}token") == want
@@ -201,6 +205,9 @@ fn has_name(g: &Game, id: ObjectId, name: &str) -> bool {
     let o = g.obj(id);
     let want = slug(name);
     let c = &o.chars;
+    if o.kind == ObjKind::Emblem {
+        return is_card(g, id, &want);
+    }
     slug(&c.name) == want
         || c.names().any(|n| {
             let n = slug(n);
@@ -225,6 +232,7 @@ pub fn play(t: &Timeline, progress: Arc<Progress>) -> Result<run::Outcome, Strin
     let b = &t.board;
     let mut state = State::default();
     state.names.players = b.players.iter().map(|p| p.name.clone()).collect();
+    state.dungeons = b.players.iter().map(|p| p.dungeons.clone()).collect();
     for e in &t.entries {
         let k = (e.turn, e.step, e.player);
         state.queues.entry(k).or_default().push(e.clone());
@@ -261,7 +269,9 @@ pub fn play(t: &Timeline, progress: Arc<Progress>) -> Result<run::Outcome, Strin
             }
         }
     }
-    if let Some(u) = s.unread {
+    // (What went wrong may be for want of an answer we can't read.)
+    let left = s.unread_left.filter(|_| !s.failures.is_empty());
+    if let Some(u) = s.unread.or(left) {
         return Err(u);
     }
     if t.end.is_empty() && !t.entries.iter().any(|e| says_something(&e.what)) {
@@ -557,14 +567,7 @@ impl Runner {
         let queues = std::mem::take(&mut self.state().queues);
         for ((t, step, p), q) in queues {
             for e in q {
-                let what = brief(&format!("T{t} {step:?} P{p} {:?}", e.what), 200);
-                match &e.what {
-                    // (An answer nobody asks for: what was done and what is true is compared.)
-                    What::Do(Move::Say(..) | Move::Pay(..)) => {
-                        self.state().loose.push((Loose::Answer, what))
-                    }
-                    _ => self.fail(format!("never came to {what}")),
-                }
+                self.never_asked(&(t, step, p), &e.what);
             }
         }
     }
@@ -629,6 +632,9 @@ impl Runner {
                     Some(q.remove(i))
                 })
             };
+            if entry.is_none() && self.skip_answers(&k) {
+                continue;
+            }
             match entry.map(|e| e.what) {
                 None | Some(What::Do(Move::Pass) | What::Check(_)) => {
                     self.g.take_action(p, Action::Pass);
@@ -640,6 +646,49 @@ impl Runner {
                 }
                 Some(What::Refuse(m)) => self.refuse(p, &k, &m),
             }
+        }
+    }
+
+    /// With nothing on the stack and nothing more to be done in the step, the answers next in
+    /// the player's queue are to questions the game didn't ask. (What is checked after them
+    /// is still to be compared.)
+    fn skip_answers(&mut self, k: &Key) -> bool {
+        if !self.g.stack.is_empty() {
+            return false;
+        }
+        let mut s = self.state();
+        let step = s.queues.range((k.0, k.1, 0)..=(k.0, k.1, usize::MAX));
+        if step.flat_map(|(_, q)| q).any(|e| takes_priority(&e.what)) {
+            return false;
+        }
+        let Some(q) = s.queues.get_mut(k) else {
+            return false;
+        };
+        let n = q.iter().position(|e| matches!(e.what, What::Check(_)));
+        let left: Vec<Entry> = match n {
+            Some(n) if n > 0 => q.drain(..n).collect(),
+            _ => return false,
+        };
+        drop(s);
+        for e in left {
+            self.never_asked(k, &e.what);
+        }
+        true
+    }
+
+    fn never_asked(&mut self, k: &Key, w: &What) {
+        let (t, step, p) = k;
+        let what = brief(&format!("T{t} {step:?} P{p} {w:?}"), 200);
+        match w {
+            // (An answer nobody asks for: what was done and what is true is compared.)
+            What::Do(Move::Say(_, said)) => {
+                let mut s = self.state();
+                if let Said::Unread(p) = said {
+                    s.unread_left = Some(format!("answer {p}"));
+                }
+                s.loose.push((Loose::Answer, what))
+            }
+            _ => self.fail(format!("never came to {what}")),
         }
     }
 
@@ -984,8 +1033,85 @@ impl Runner {
         fact(&self.g, names, f)
     }
 
-    fn offered(&mut self, _p: usize, _want: &[Offer], _names: &Names) -> Checked {
-        Err(format!("{UNREADABLE}view Offered"))
+    /// What a player may do with priority, by what it is and its object.
+    fn offered(&mut self, seat: usize, want: &[Offer], names: &Names) -> Checked {
+        let p = PlayerId(seat as u8);
+        let mut got: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
+        let none = String::new;
+        let mut add = |what: &str, of: Option<String>, n: Option<usize>| {
+            let v = got.entry((what.to_string(), of.unwrap_or_else(none)));
+            v.or_default().extend(n);
+        };
+        // (Our actions, but for the pass that is always there.)
+        add("Pass", None, None);
+        let actions = self.g.legal_actions(p);
+        let show = |g: &Game, id: ObjectId| Some(names.show(g, Entity::Object(id)));
+        for a in &actions {
+            match a {
+                Action::PlayLand { card } => add("PlayLand", show(&self.g, *card), None),
+                Action::Cast { card, .. } => add("Cast", show(&self.g, *card), None),
+                Action::Special(s) => {
+                    let what = match s {
+                        SpecialAction::TurnFaceUp { .. } => "TurnFaceUp",
+                        SpecialAction::Suspend { .. } => "Suspend",
+                        SpecialAction::Foretell { .. } => "Foretell",
+                        SpecialAction::Plot { .. } => "Plot",
+                        SpecialAction::RollPlanarDie => "RollPlanarDie",
+                        SpecialAction::CompanionToHand { .. } => "PutCompanionIntoHand",
+                        SpecialAction::Other { name, .. }
+                            if name.starts_with(mtg_engine::rooms::UNLOCK_ACTION) =>
+                        {
+                            "Unlock"
+                        }
+                        _ => "another special action",
+                    };
+                    let of = s.object().filter(|_| what != "PutCompanionIntoHand");
+                    add(what, of.and_then(|o| show(&self.g, o)), None)
+                }
+                _ => {}
+            }
+        }
+        for (id, a) in self.g.activatable_abilities(p) {
+            if a.is_mana_ability() {
+                add("ActivateManaAbility", show(&self.g, id), None);
+            } else {
+                let i = activated(&self.g, id).iter().position(|x| x.uid == a.uid);
+                add("Activate", show(&self.g, id), i);
+            }
+        }
+        let mut wanted: BTreeMap<(String, String), Vec<Option<usize>>> = BTreeMap::new();
+        for o in want {
+            let of = match &o.object {
+                None => none(),
+                Some(r) => match names.find(&self.g, r) {
+                    Some(e) => names.show(&self.g, e),
+                    None => return Err(format!("{r:?} isn't there")),
+                },
+            };
+            let v = wanted.entry((o.what.clone(), of)).or_default();
+            v.push(o.index);
+        }
+        let mut wrong = Vec::new();
+        for (k, v) in &wanted {
+            match got.get(k) {
+                None => wrong.push(format!("not offered: {} {}", k.0, k.1)),
+                Some(n) if k.0 == "Activate" => {
+                    let named: Vec<usize> = v.iter().flatten().copied().collect();
+                    let same = sorted(named.clone()) == sorted(n.clone());
+                    if n.len() != v.len() || !named.is_empty() && !same {
+                        wrong.push(format!("abilities of {}: expected {v:?}, got {n:?}", k.1));
+                    }
+                }
+                Some(_) => {}
+            }
+        }
+        for k in got.keys().filter(|k| !wanted.contains_key(k)) {
+            wrong.push(format!("offered: {} {}", k.0, k.1));
+        }
+        match wrong.is_empty() {
+            true => Ok(()),
+            false => Err(format!("offers of {}: {}", names.players[seat], wrong.join("; "))),
+        }
     }
 }
 
