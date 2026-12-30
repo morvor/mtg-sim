@@ -295,9 +295,8 @@ fn undead_alchemist(s: &mut S, eff: EffectId) {
     let zombie = ObjFilter::any()
         .subtype("Zombie")
         .controlled_by(PlayerRel::You);
-    // The model has no instruction to mill "that many": `exile_top` stands for it.
     let action = Action::ReplaceWith {
-        events: vec![Template::ExileTop {
+        events: vec![Template::Mill {
             player: PlayerExpr::EventPlayer,
             count: AmountExpr::EventAmount,
         }],
@@ -319,18 +318,19 @@ fn a_zombie_wording_is_applied_to_each_zombies_damage() {
         (&[2, 1], 2, 7),
         (&[2, 2], 5, 4),
     ];
-    for (script, cards, bubbled) in cases {
+    for (script, milled, bubbled) in cases {
         let mut s = game();
         let bubble = force_bubble(&mut s, 1);
         undead_alchemist(&mut s, 2);
-        s.library(P0, 100, 10);
+        let library = s.library(P0, 100, 10);
         s.step(hits(&[(A, ME, 2), (B, ME, 3), (C, ME, 4)]));
         s.script(script.iter().map(|e| pick_effect(*e)).collect());
         let out = s.run();
         assert_eq!(asked(&out), vec![vec![1, 2], vec![1, 2]], "{script:?}");
         assert!(out.decisions.iter().all(|d| d.chooser == P0));
-        let left = out.state.player(P0).unwrap().library.len() as u32;
-        assert_eq!(10 - left, cards, "{script:?}");
+        let there = |c: &&ObjectId| zone_of(&out, **c) == Zone::Graveyard;
+        let cards = library.iter().filter(there).count() as u32;
+        assert_eq!(cards, milled, "{script:?}");
         assert_eq!(counters(&out, bubble, "depletion"), bubbled, "{script:?}");
         // All the counters are put as one event.
         let puts = |e: &&Event| matches!(e, Event::PutCounters { .. });

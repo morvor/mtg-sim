@@ -116,7 +116,8 @@ pub enum Pattern {
     /// "If your life total would be reduced to `to` or less" (Enduring Angel): the step as a
     /// whole takes the player's life total down to that or less, life lost any way (also by
     /// paying it) and life gained counted. The effect replaces everything the player would lose
-    /// in the step, once; to its action the event is one loss of all that life. README reading 25.
+    /// in the step, once; to its action the event is one loss of all that life. A restriction's
+    /// matches nothing. README reading 25.
     LifeReduced {
         #[serde(default)]
         player: PlayerRel,
@@ -150,6 +151,10 @@ pub enum Pattern {
     CreateTokens {
         #[serde(default)]
         controller: PlayerRel,
+        /// "If an effect would create ..." (CR 614.16): not tokens created as a cost (Varchild's
+        /// War-Riders' cumulative upkeep), unless another effect has changed how many.
+        #[serde(default)]
+        effect_only: bool,
     },
     /// A player milling one or more cards (The Water Crystal, Bruvac the Grandiloquent), as many
     /// as the instruction says, however many there are. Not an `exile_top`, nor cards put into a
@@ -592,11 +597,10 @@ pub enum Action {
     /// spell, a creature ...) would deal damage to ..., prevent that damage and ..." (The
     /// Mindskinner, Hostility, Nine Lives): the additional effect happens once for each source
     /// and each recipient, an event of its own each time, one after another (README reading
-    /// 26), whether or not the damage can be prevented. "If a source would deal damage to you,
-    /// prevent that damage and put an incarnation counter on ~" (Nine Lives's ruling: "If more than one source deals damage to you at once,
-    /// prevent the damage from each of them and put that many incarnation counters on Nine
-    /// Lives"; Ironscale Hydra's: "only one +1/+1 counter ... per creature whose combat
-    /// damage is prevented").
+    /// 26), whether or not the damage can be prevented. Nine Lives' ruling: "If more than one
+    /// source deals damage to you at once, prevent the damage from each of them and put that
+    /// many incarnation counters on Nine Lives"; Ironscale Hydra's: "only one +1/+1 counter ...
+    /// per creature whose combat damage is prevented".
     PreventEach {
         amount: PreventAmount,
         #[serde(default)]
@@ -1131,6 +1135,17 @@ impl Pattern {
             Pattern::AnyOf { patterns } => patterns.iter().any(|p| p.watches_life(player)),
             Pattern::LifeReduced { player: rel, .. } => player(*rel),
             _ => false,
+        }
+    }
+    /// The pattern of a "can't" effect: whether an event can happen isn't judged by what the
+    /// step makes of a life total (no card says so), so `life_reduced` matches nothing there.
+    pub(crate) fn of_restriction(self) -> Pattern {
+        match self {
+            Pattern::LifeReduced { .. } => Pattern::AnyOf { patterns: vec![] },
+            Pattern::AnyOf { patterns } => Pattern::AnyOf {
+                patterns: patterns.into_iter().map(Self::of_restriction).collect(),
+            },
+            other => other,
         }
     }
     pub fn enters(object: ObjFilter) -> Pattern {

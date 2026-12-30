@@ -112,10 +112,14 @@ impl Outcome {
 
 /// Run the reference on an input.
 pub fn run(input: &Input) -> Outcome {
+    let restrictions = input.restrictions.iter().cloned().map(|r| Restriction {
+        pattern: r.pattern.of_restriction(),
+        ..r
+    });
     let mut e = Engine {
         state: input.state.clone(),
         effects: input.effects.clone(),
-        restrictions: input.restrictions.clone(),
+        restrictions: restrictions.collect(),
         policy: &input.policy,
         next_answer: 0,
         out: Outcome::default(),
@@ -963,9 +967,17 @@ impl<'a> Engine<'a> {
                 rel_matches(*player, *p, cx.you)
                     && !(*except_first_in_own_draw_step && self.is_first_draw_in_own_draw_step(*p))
             }
-            (Pattern::CreateTokens { controller }, Event::CreateTokens { controller: c, .. }) => {
-                rel_matches(*controller, *c, cx.you)
-            }
+            (
+                Pattern::CreateTokens {
+                    controller,
+                    effect_only,
+                },
+                Event::CreateTokens {
+                    controller: c,
+                    by_effect,
+                    ..
+                },
+            ) => (!effect_only || *by_effect) && rel_matches(*controller, *c, cx.you),
             (Pattern::Mill { player }, Event::Mill { player: p, count }) => {
                 *count > 0 && rel_matches(*player, *p, cx.you)
             }
@@ -1364,21 +1376,29 @@ impl<'a> Engine<'a> {
         pushed: &mut Vec<ObjectId>,
     ) {
         held.extend(hold_set_life(&mut now));
-        // The cards an event takes from the top of a library are settled as
-        // it replaces another, before the step's next event is looked at, unless an effect
-        // applies to it ("If an opponent would mill one or more cards").
+        // The cards an event takes from the top of a library are settled as it replaces
+        // another, before the player's next event in the step is looked at: now, or, if an
+        // effect applies to it ("If an opponent would mill one or more cards"), as their next.
         let mut evs = vec![];
+        let mut next = vec![];
         for q in now {
             match q.ev {
                 Event::Mill { .. } | Event::ExileTop { .. }
-                    if self.restricted_by(&q.ev).is_none() && self.offered(&q).is_empty() =>
+                    if self.restricted_by(&q.ev).is_none() =>
                 {
-                    evs.extend(self.expand(&q))
+                    if self.offered(&q).is_empty() {
+                        evs.extend(self.expand(&q));
+                    } else {
+                        next.push(q);
+                    }
                 }
                 _ => evs.push(q),
             }
         }
         self.note_entering(&evs, pushed);
+        for q in next.into_iter().rev() {
+            queue.push_front(q);
+        }
         self.join(queue, evs);
     }
 
@@ -1413,6 +1433,7 @@ impl<'a> Engine<'a> {
         // The losses of life of players with an effect that asks what the step does to their
         // life total: worked out when all else that it does is known, all of them together.
         let mut losses: Vec<Pending> = vec![];
+        // Such losses are all that is left of the step.
         let mut losses_only = false;
         // The additional effects the damage dealt comes from.
         let chain = pend
@@ -1443,12 +1464,10 @@ impl<'a> Engine<'a> {
                     }
                 }
                 let watched = self.life_watched(&p);
-                if watched {
-                    losses_only &= queue.iter().all(|q| self.life_watched(q));
-                    if !losses_only {
-                        losses.push(p);
-                        continue;
-                    }
+                losses_only &= watched && queue.iter().all(|q| self.life_watched(q));
+                if watched && !losses_only {
+                    losses.push(p);
+                    continue;
                 }
                 // "Becomes N" settles it, whatever is lost before.
                 let becomes = |q: &Pending| match (life_lost(&p.ev), &q.ev) {
@@ -1535,11 +1554,8 @@ impl<'a> Engine<'a> {
                         later.append(&mut p.after);
                         happens.push(p.ev);
                     }
-                    Resolution::Replaced(mut now, mut then) if one_of_several_draws => {
-                        while !now.is_empty() {
-                            let rest = split_at_set_life(&mut now);
-                            later.push(std::mem::replace(&mut now, rest));
-                        }
+                    Resolution::Replaced(now, mut then) if one_of_several_draws => {
+                        later.push(now);
                         later.append(&mut then);
                     }
                     Resolution::Replaced(now, mut then) => {
@@ -1559,7 +1575,6 @@ impl<'a> Engine<'a> {
                     }
                 }
             }
-            losses_only = false;
             // How everything in the step happens has been worked out. What the entering
             // permanents need done is done now, all of it at the same time (Thunder-Thrash
             // Elder's ruling: "All creatures devoured this way are sacrificed at the same
@@ -1992,15 +2007,13 @@ impl<'a> Engine<'a> {
     }
 
     /// The life total the step leaves this player with, as things stand: what is settled, `p`,
-    /// and the losses still in the queue.
+    /// and the losses still in the queue (all of them watched, so they can happen).
     fn foresee(&self, p: &Pending, queue: &VecDeque<Pending>) -> Option<(PlayerId, i64)> {
         let (player, _) = life_lost(&p.ev)?;
         let mut total = self.life_so_far(player);
         for q in std::iter::once(p).chain(queue) {
             match life_lost(&q.ev) {
-                Some((x, n)) if x == player && self.restricted_by(&q.ev).is_none() => {
-                    total = total.saturating_sub(i64::from(n));
-                }
+                Some((x, n)) if x == player => total = total.saturating_sub(i64::from(n)),
                 _ => {}
             }
         }
@@ -2065,31 +2078,22 @@ impl<'a> Engine<'a> {
     /// Note (`sign` 1) what an event that will happen does to a life total, in the step and, if
     /// it is a part of the step's damage event, in that; or that it won't after all (-1).
     fn note_life(&mut self, p: &Pending, sign: i64) {
-        let change = match &p.ev {
-            Event::GainLife { player, amount, .. } => Some((*player, i64::from(*amount))),
-            Event::LoseLife { player, amount, .. } | Event::PayLife { player, amount } => {
-                Some((*player, -i64::from(*amount)))
-            }
-            _ => None,
-        };
-        if let (Some((player, n)), None) = (change, self.restricted_by(&p.ev)) {
-            if let Some(l) = self.step_life.last_mut() {
-                *l.entry(player).or_default() += sign * n;
-            }
-        }
-        let (player, n) = match &p.ev {
-            Event::GainLife { player, amount, .. } if p.of_damage => (*player, i64::from(*amount)),
+        let (player, n, in_damage) = match p.ev {
+            Event::GainLife { player, amount, .. } => (player, i64::from(amount), p.of_damage),
             Event::LoseLife {
                 player,
                 amount,
-                from_damage: true,
-            } => (*player, -i64::from(*amount)),
+                from_damage,
+            } => (player, -i64::from(amount), from_damage),
+            Event::PayLife { player, amount } => (player, -i64::from(amount), false),
             _ => return,
         };
-        if self.restricted_by(&p.ev).is_none() {
-            if let Some(l) = self.damage_life.last_mut() {
-                *l.entry(player).or_default() += sign * n;
-            }
+        if self.restricted_by(&p.ev).is_some() {
+            return;
+        }
+        let of_damage = in_damage.then(|| self.damage_life.last_mut()).flatten();
+        for net in self.step_life.last_mut().into_iter().chain(of_damage) {
+            *net.entry(player).or_default() += sign * n;
         }
     }
 
@@ -2162,21 +2166,6 @@ impl<'a> Engine<'a> {
                 None
             };
             let mut cands = self.offered(&p);
-            if let Some((player, _)) = self.foreseen {
-                // An effect that asks what becomes of the life total replaces all the losses at
-                // once, so the player may apply those on another of them first (CR 616.1).
-                let watches =
-                    |(i, _): &(usize, Ctx)| self.effects[*i].pattern.watches_life(|_| true);
-                if !cands.is_empty() && cands.iter().all(watches) {
-                    let other = queue.iter().position(|q| {
-                        life_lost(&q.ev).is_some_and(|(x, _)| x == player)
-                            && !self.offered(q).iter().all(watches)
-                    });
-                    if let Some(i) = other {
-                        return Resolution::After(i + 1, p);
-                    }
-                }
-            }
             // CR 616.1g: an effect on an event contained within another can't be chosen
             // until one on the containing event has been. A destruction contains the zone
             // change it is (701.8a, worded as 701.7a has creating a token put it onto the
@@ -2188,13 +2177,27 @@ impl<'a> Engine<'a> {
             {
                 cands.retain(|(i, _)| on_destruction(&self.effects[*i].pattern));
             }
-            // So does paying life contain losing it (README reading 33).
-            if let Some(loss) = loss_in_payment(&p.ev) {
-                let on_payment = |(i, cx): &(usize, Ctx)| {
-                    !self.pattern_matches(&self.effects[*i].pattern, &loss, *cx)
-                };
-                if cands.iter().any(on_payment) {
-                    cands.retain(on_payment);
+            // So does paying life contain losing it.
+            self.payment_first(&p.ev, &mut cands);
+            if let Some((player, _)) = self.foreseen {
+                // An effect that asks what becomes of the life total replaces all the losses at
+                // once. So the player may apply those on another of them first (CR 616.1), and
+                // those on paying it come first (616.1g).
+                let watches =
+                    |(i, _): &(usize, Ctx)| self.effects[*i].pattern.watches_life(|_| true);
+                if cands.iter().any(watches) {
+                    let nothing_else = cands.iter().all(watches);
+                    let other = queue.iter().position(|q| {
+                        let mut offered = match life_lost(&q.ev) {
+                            Some((x, _)) if x == player => self.offered(q),
+                            _ => return false,
+                        };
+                        self.payment_first(&q.ev, &mut offered)
+                            || nothing_else && !offered.iter().all(watches)
+                    });
+                    if let Some(i) = other {
+                        return Resolution::After(i + 1, p);
+                    }
                 }
             }
             if cands.is_empty() {
@@ -2319,6 +2322,21 @@ impl<'a> Engine<'a> {
                 }
             }
         }
+    }
+
+    /// CR 616.1g: a payment of life contains the loss of it, so of the effects that apply to
+    /// one, those on paying (if there are any) come before those on the loss (README reading 33).
+    fn payment_first(&self, ev: &Event, cands: &mut Vec<(usize, Ctx)>) -> bool {
+        let Some(loss) = loss_in_payment(ev) else {
+            return false;
+        };
+        let on_payment =
+            |(i, cx): &(usize, Ctx)| !self.pattern_matches(&self.effects[*i].pattern, &loss, *cx);
+        let any = cands.iter().any(on_payment);
+        if any {
+            cands.retain(on_payment);
+        }
+        any
     }
 
     // ------------------------------------------------------ parts of counters
@@ -2961,15 +2979,21 @@ impl<'a> Engine<'a> {
                 }
                 match &mut p.ev {
                     Event::PutCounters {
-                        amount, by_effect, ..
+                        amount: n,
+                        by_effect,
+                        ..
+                    }
+                    | Event::CreateTokens {
+                        count: n,
+                        by_effect,
+                        ..
                     } => {
-                        *amount = f(*amount);
-                        // This effect puts them now, whatever did before (README reading 5).
+                        *n = f(*n);
+                        // This effect puts or creates them now, whatever did before (CR 614.16;
+                        // README reading 5).
                         *by_effect = true;
                     }
-                    Event::CreateTokens { count, .. } | Event::Mill { count, .. } => {
-                        *count = f(*count)
-                    }
+                    Event::Mill { count, .. } => *count = f(*count),
                     // "If you would gain life, you gain twice that much life instead."
                     Event::GainLife { amount, .. }
                     | Event::LoseLife { amount, .. }
@@ -4664,11 +4688,13 @@ impl<'a> Engine<'a> {
                 Some(ev)
             }
             Event::GainLife { player, amount, .. } => {
-                self.state.player_mut(*player)?.life += *amount as i64;
+                let life = &mut self.state.player_mut(*player)?.life;
+                *life = life.saturating_add(i64::from(*amount));
                 Some(ev)
             }
             Event::LoseLife { player, amount, .. } | Event::PayLife { player, amount } => {
-                self.state.player_mut(*player)?.life -= *amount as i64;
+                let life = &mut self.state.player_mut(*player)?.life;
+                *life = life.saturating_sub(i64::from(*amount));
                 Some(ev)
             }
             Event::PutCounters {

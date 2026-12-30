@@ -107,6 +107,7 @@ fn peregrin_took(s: &mut S) {
     s.creature(41, P0, "Peregrin Took", 2, 3);
     let pattern = Pattern::CreateTokens {
         controller: PlayerRel::You,
+        effect_only: false,
     };
     s.eff(Effect::static_ability(MORE, 41, P0, pattern, modify(1, 1)));
 }
@@ -440,4 +441,218 @@ fn json_forms_of_the_mindskinner_and_the_water_crystal() {
         out["applications"][1]["event"],
         serde_json::json!({"kind": "mill", "player": 1, "count": 2})
     );
+}
+
+#[test]
+fn only_the_damage_the_wording_names_is_prevented() {
+    cr!("615.5", "614.9", "616.1", "615.7");
+    // One source damages P1 and P1's planeswalker, 2 and 3. The Mindskinner's wording names
+    // opponents only: they mill 2 and four more, and the planeswalker loses 3 loyalty.
+    let game = |step: Vec<Event>| {
+        let mut s = game();
+        mindskinner(&mut s, PREVENT, 20);
+        milling_more(&mut s, MORE, modify(1, 4));
+        s.bf(50, P1, chars("Planeswalker", &[Planeswalker]));
+        s.obj(50).counters.insert("loyalty".into(), 9);
+        s.step(step);
+        s
+    };
+    let walker = Target::Object(50);
+    let both = vec![dealt(A, TO_P1, 2, true), dealt(A, walker, 3, true)];
+    let out = game(both.clone()).run();
+    assert_eq!(millings(&out), vec![[6, 6]]);
+    assert_eq!(damage_dealt(&out), vec![(A, walker, 3)]);
+    // If P1 has the planeswalker's damage dealt to them instead: before The Mindskinner's effect
+    // applies it's one source's 5 damage to one player; after, 3 more damage of its own.
+    for (first, expected) in [(SECOND, vec![[9, 9]]), (PREVENT, vec![[6, 6], [7, 7]])] {
+        let mut s = game(both.clone());
+        let pattern = Pattern::damage(ObjFilter::any(), RecipientFilter::object(ObjFilter::is(50)));
+        let to_me = Action::Redirect { to: TO_P1 };
+        s.eff(Effect::resolved(SECOND, None, P1, pattern, to_me));
+        s.script(vec![pick_effect(first)]);
+        let out = s.run();
+        assert_eq!(millings(&out), expected);
+        assert_eq!(out.decisions.len(), 1);
+        assert!(damage_dealt(&out).is_empty());
+    }
+    // P1 has a shield of 1: used first, 2 of the 3 damage are left for The Mindskinner's effect;
+    // after it nothing is, and the shield is still there.
+    for (first, expected, shield) in [(SECOND, [6, 6], 0), (PREVENT, [7, 7], 1)] {
+        let mut s = game(vec![dealt(A, TO_P1, 3, true)]);
+        s.eff(prevent_next(SECOND, P1, TO_P1, 1));
+        s.script(vec![pick_effect(first)]);
+        let out = s.run();
+        assert_eq!(millings(&out), vec![expected]);
+        let left = out.effects.iter().find(|e| e.id == SECOND).unwrap().shield;
+        assert_eq!(left, Some(shield));
+    }
+}
+
+#[test]
+fn several_instructions_of_a_source_wording_are_followed_in_order() {
+    cr!("615.5", "608.2c", "701.17a");
+    // "If a source would deal damage to an opponent, prevent that damage. That player mills that
+    // many cards, then exiles their graveyard" (no such card): the cards just milled are exiled.
+    // From one source and then the other: those of the second are still milled after the first
+    // graveyard is exiled, and exiled in their turn. As for a wording that happens once.
+    let you = PlayerExpr::EventPlayer;
+    let then = vec![
+        Template::Mill {
+            player: you,
+            count: AmountExpr::EventDamage,
+        },
+        Template::MoveAll {
+            player: you,
+            zones: vec![Zone::Graveyard],
+            to: Zone::Exile,
+        },
+    ];
+    let amount = PreventAmount::All;
+    let each = Action::PreventEach {
+        amount,
+        then: then.clone(),
+    };
+    for (action, sizes) in [
+        (each, vec![2, 2, 3, 3]),
+        (Action::Prevent { amount, then }, vec![5, 5]),
+    ] {
+        let mut s = game();
+        let pattern = to_an_opponent(ObjFilter::any());
+        s.eff(Effect::resolved(PREVENT, None, P0, pattern, action));
+        s.step(vec![dealt(A, TO_P1, 2, true), dealt(B, TO_P1, 3, true)]);
+        let out = s.run();
+        let groups: Vec<usize> = out.groups.iter().map(Vec::len).collect();
+        assert_eq!(groups, sizes);
+        let theirs = |o: &&Object| o.owner == P1 && o.zone == Zone::Exile;
+        assert_eq!(out.state.objects.iter().filter(theirs).count(), 5);
+    }
+}
+
+#[test]
+fn life_gained_for_each_source_and_recipient() {
+    cr!("615.5", "120.4d", "614.1a");
+    // "... prevent that damage and you gain that much life" (no such card), with "If you would
+    // gain life, you gain that much life plus 1 instead": 2, 3 and 1 are 3, 4 and 2, all in the
+    // damage event.
+    let mut s = game();
+    let action = Action::PreventEach {
+        amount: PreventAmount::All,
+        then: vec![Template::GainLife {
+            player: PlayerExpr::You,
+            amount: AmountExpr::EventAmount,
+        }],
+    };
+    let pattern = to_an_opponent(ObjFilter::any());
+    s.eff(Effect::resolved(PREVENT, None, P0, pattern, action));
+    let pattern = Pattern::GainLife {
+        player: PlayerRel::You,
+    };
+    s.eff(Effect::resolved(MORE, None, P0, pattern, modify(1, 1)));
+    s.step(vec![
+        dealt(A, TO_P1, 2, true),
+        dealt(A, TO_P2, 3, true),
+        dealt(B, TO_P1, 1, true),
+    ]);
+    let out = s.run();
+    let mut gained: Vec<u32> = out.events().iter().map(|e| e.amount()).collect();
+    gained.sort();
+    assert_eq!(gained, vec![2, 3, 4]);
+    assert_eq!(out.groups.len(), 1);
+    assert_eq!(life(&out, P0), 29);
+}
+
+#[test]
+fn a_resolved_effect_about_that_player_happens_once_for_each() {
+    cr!("615.5", "104.3e");
+    // "Prevent all damage that would be dealt to your opponents this turn. A player mills a card
+    // for each 1 damage to them prevented this way", or "... loses the game if damage to them is
+    // prevented this way" (no such cards): once for each player, whatever the sources. The 3 and
+    // 5 cards are 7 and 9 with The Water Crystal.
+    let run = |then: Template| {
+        let mut s = game();
+        let action = Action::Prevent {
+            amount: PreventAmount::All,
+            then: vec![then],
+        };
+        let pattern = to_an_opponent(ObjFilter::any());
+        s.eff(Effect::resolved(PREVENT, None, P0, pattern, action));
+        milling_more(&mut s, MORE, modify(1, 4));
+        s.step(vec![
+            dealt(A, TO_P1, 2, true),
+            dealt(A, TO_P2, 5, true),
+            dealt(B, TO_P1, 1, true),
+        ]);
+        s.run()
+    };
+    let that_player = PlayerExpr::EventPlayer;
+    let out = run(Template::Mill {
+        player: that_player,
+        count: AmountExpr::EventAmount,
+    });
+    assert_eq!(millings(&out), vec![[7, 0], [0, 9]]);
+    let out = run(Template::LoseGame {
+        player: that_player,
+    });
+    let lost = |p| out.state.player(p).unwrap().lost;
+    assert_eq!([P0, P1, P2].map(lost), [false, true, true]);
+    assert!(out.state.player(P0).unwrap().won);
+}
+
+#[test]
+fn milling_with_an_effect_on_it_takes_its_cards_in_turn() {
+    cr!("614.6", "616.1f", "701.17a");
+    // P1 would be dealt 2 damage and gain 3 life at the same time: instead they mill 2 cards and
+    // exile the top 3 of their library. The first of the two in the step takes the first cards,
+    // also with The Water Crystal, for which the 2 are 6.
+    for (crystal, milled) in [(false, 2), (true, 6)] {
+        for damage_first in [true, false] {
+            let mut s = game();
+            if crystal {
+                milling_more(&mut s, MORE, modify(1, 4));
+            }
+            let that_player = PlayerExpr::EventPlayer;
+            let count = AmountExpr::EventAmount;
+            let mills = Template::Mill {
+                player: that_player,
+                count,
+            };
+            let exiles = Template::ExileTop {
+                player: that_player,
+                count,
+            };
+            let gains = Pattern::GainLife {
+                player: PlayerRel::Opponent,
+            };
+            for (id, pattern, instead) in [
+                (PREVENT, to_an_opponent(ObjFilter::any()), mills),
+                (SECOND, gains, exiles),
+            ] {
+                let events = vec![instead];
+                let action = Action::ReplaceWith { events };
+                s.eff(Effect::resolved(id, None, P0, pattern, action));
+            }
+            let mut step = vec![
+                dealt(A, TO_P1, 2, true),
+                Event::GainLife {
+                    player: P1,
+                    amount: 3,
+                    source: None,
+                },
+            ];
+            if !damage_first {
+                step.reverse();
+            }
+            s.step(step);
+            let out = s.run();
+            // From the top: where the first cards went, and the next.
+            let mut expected = vec![Zone::Graveyard; milled];
+            let at = if damage_first { milled } else { 0 };
+            expected.splice(at..at, [Zone::Exile; 3]);
+            let went: Vec<Zone> = (2000..2000 + milled as u32 + 3)
+                .map(|c| zone_of(&out, c))
+                .collect();
+            assert_eq!(went, expected, "{crystal} {damage_first}");
+            assert_eq!(zone_changes(&out).len(), milled + 3);
+        }
+    }
 }

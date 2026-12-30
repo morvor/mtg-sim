@@ -82,6 +82,54 @@ fn json_omitted_filters_match_anything() {
 }
 
 #[test]
+fn json_huge_life_totals_and_counters_dont_panic() {
+    cr!("119.5");
+    // Life totals at the ends of their range, with a gain, a loss and a payment of the largest
+    // amount; "your life total becomes 3", as near as one gain or loss gets; and a permanent that
+    // enters with the most counters of two kinds.
+    let most = i64::from(u32::MAX);
+    for (before, after, near_3) in [
+        (i64::MAX, i64::MAX - 2 * most, i64::MAX - most),
+        (i64::MIN, i64::MIN, i64::MIN + most),
+        (0, -most, 3),
+    ] {
+        let mut s = S::new(2);
+        s.player(P0).life = before;
+        let amount = u32::MAX;
+        s.step(vec![Event::GainLife {
+            player: P0,
+            amount,
+            source: None,
+        }]);
+        s.step(vec![Event::LoseLife {
+            player: P0,
+            amount,
+            from_damage: false,
+        }]);
+        s.step(vec![Event::PayLife { player: P0, amount }]);
+        assert_eq!(life(&s.run(), P0), after);
+        s.input.steps = vec![vec![Event::SetLife {
+            player: P0,
+            amount: 3,
+            source: None,
+        }]];
+        assert_eq!(life(&s.run(), P0), near_3);
+    }
+    let mut s = S::new(2);
+    s.add(10, P0, Zone::Stack, creature_chars("Hydra", 1, 1));
+    let mut ev = Event::resolve_permanent(10, P0);
+    if let Event::ZoneChange(z) = &mut ev {
+        for kind in ["+1/+1", "charge"] {
+            z.enter.counters.insert(kind.into(), u32::MAX);
+        }
+    }
+    assert_eq!(ev.amount(), u32::MAX);
+    s.step(vec![ev]);
+    let out = s.run();
+    assert_eq!(entered(&out, 10).enter.counters["charge"], u32::MAX);
+}
+
+#[test]
 fn json_huge_numbers_dont_panic() {
     cr!("614.5");
     // Amounts and ids at the top of their range saturate instead of overflowing: two

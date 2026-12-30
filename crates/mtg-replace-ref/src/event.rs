@@ -252,6 +252,7 @@ pub enum Event {
         count: u32,
         #[serde(default)]
         token: TokenSpec,
+        /// Created by an effect, not as a cost (CR 614.16), as `put_counters`' `by_effect`.
         #[serde(default = "yes")]
         by_effect: bool,
     },
@@ -405,7 +406,10 @@ impl Event {
             | Event::MarkDamage { amount, .. } => *amount,
             Event::Draw { count, .. } | Event::CreateTokens { count, .. } => *count,
             Event::Mill { count, .. } | Event::ExileTop { count, .. } => *count,
-            Event::ZoneChange(z) => z.enter.counters.values().sum(),
+            Event::ZoneChange(z) => {
+                let counters = z.enter.counters.values();
+                counters.fold(0, |n, k| n.saturating_add(*k))
+            }
             _ => 0,
         }
     }

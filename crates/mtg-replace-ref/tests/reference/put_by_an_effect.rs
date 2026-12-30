@@ -574,6 +574,166 @@ fn combat_damage_replaced_or_prevented_with_counters_or_tokens() {
     }
 }
 
+/// Adrix and Nev, Twincasters: "If one or more tokens would be created under your control, twice
+/// that many of those tokens are created instead."
+fn adrix_and_nev(s: &mut S) {
+    s.creature(25, P0, "Adrix and Nev, Twincasters", 2, 2);
+    let pattern = Pattern::CreateTokens {
+        controller: PlayerRel::You,
+        effect_only: false,
+    };
+    s.eff(Effect::static_ability(OTHER, 25, P0, pattern, modify(2, 0)));
+}
+
+#[test]
+fn tokens_created_as_a_cost() {
+    cr!("614.16", "118.12", "702.24a", "616.1f", "118.11");
+    // P1 pays for Varchild's War-Riders: "Cumulative upkeep—Have an opponent create a 1/1 red
+    // Survivor creature token." No effect creates it, so P0's Doubling Season alone doesn't
+    // double it. Adrix and Nev do, and from then on an effect does: 4 with both, and nothing for
+    // P0 to choose. A token an effect creates is doubled by each from the start.
+    for (by_effect, season, adrix, n, choice) in [
+        (false, true, false, 1, vec![]),
+        (false, false, true, 2, vec![]),
+        (false, true, true, 4, vec![]),
+        (true, true, false, 2, vec![]),
+        (true, false, true, 2, vec![]),
+        (true, true, true, 4, vec![vec![TOKENS, OTHER]]),
+    ] {
+        let mut s = game(2, Creature);
+        if !season {
+            s.input.effects.clear();
+        }
+        if adrix {
+            adrix_and_nev(&mut s);
+        }
+        s.step(vec![Event::CreateTokens {
+            controller: P0,
+            count: 1,
+            token: TokenSpec {
+                chars: creature_chars("Survivor", 1, 1),
+                ..Default::default()
+            },
+            by_effect,
+        }]);
+        let out = s.run();
+        assert_eq!(tokens(&out), n, "{by_effect} {season} {adrix}");
+        assert_eq!(asked(&out), choice);
+        // What happens says whether an effect creates them.
+        let says = |e: &Event| match e {
+            Event::CreateTokens { by_effect, .. } => Some(*by_effect),
+            _ => None,
+        };
+        let said: Vec<bool> = out.events().into_iter().filter_map(says).collect();
+        assert_eq!(said, vec![by_effect || adrix]);
+    }
+}
+
+#[test]
+fn three_effects_on_the_counters_two_players_put() {
+    cr!("614.16", "616.1", "616.1e", "616.1f");
+    // P1's 2 and P2's 3 wither damage. P0's Doubling Season, P1's Innkeeper's Talent (P1's part
+    // only) and Vizier of Remedies or Pir: one less or one more, in the part P0 chooses. That
+    // comes before the other two, after both or between them. Doubling Season can be chosen as
+    // soon as an effect puts some of the counters, and doubles those.
+    let [talent, season] = [OTHER, SEASON].map(pick_effect);
+    for (fixed, part, amounts) in [
+        (VIZIER, P1, [[4, 6], [7, 3], [6, 6]]),
+        (VIZIER, P2, [[8, 4], [8, 2], [8, 4]]),
+        (PIR, P1, [[12, 6], [9, 3], [10, 6]]),
+        (PIR, P2, [[8, 8], [8, 4], [8, 8]]),
+    ] {
+        let (fix, part) = (pick_effect(fixed), in_part_of(part));
+        for (script, second, [ones, twos]) in [
+            ([&fix, &part, &season], OTHER, amounts[0]),
+            ([&fix, &part, &talent], OTHER, amounts[0]),
+            ([&talent, &season, &part], fixed, amounts[1]),
+            ([&talent, &fix, &part], fixed, amounts[2]),
+        ] {
+            let mut s = withered(3);
+            if fixed == VIZIER {
+                vizier(&mut s, VIZIER, 23, P0);
+            } else {
+                pir(&mut s);
+            }
+            innkeepers_talent(&mut s, OTHER, 24, P1);
+            s.step(vec![Event::damage(31, IT, 2), Event::damage(32, IT, 3)]);
+            s.script(script.map(Clone::clone).to_vec());
+            let out = s.run();
+            let expected = vec![(P1, ones, true), (P2, twos, true)];
+            assert_eq!(put(&out), expected, "{script:?}");
+            assert_eq!(asked(&out), vec![vec![fixed, OTHER], vec![SEASON, second]]);
+        }
+    }
+}
+
+#[test]
+fn a_part_halved_to_nothing_leaves_the_other_as_it_was() {
+    cr!("614.16", "616.1f", "614.7");
+    // 1 and 1 wither damage, with P1's Vorinclex: P1's is doubled, P2's halved to nothing. If
+    // that comes first, what is left is still a result of damage, until P1's is doubled.
+    for script in [vec![DOUBLE, SEASON], vec![DOUBLE, HALVE], vec![HALVE]] {
+        let mut s = withered(3);
+        vorinclex(&mut s, DOUBLE, 22, P1);
+        s.step(vec![Event::damage(31, IT, 1), Event::damage(32, IT, 1)]);
+        s.script(script.iter().map(|e| pick_effect(*e)).collect());
+        let out = s.run();
+        assert_eq!(put(&out), vec![(P1, 4, true)], "{script:?}");
+        assert_eq!(asked(&out).len(), script.len());
+        if script == [HALVE] {
+            assert_eq!(out.applied(), vec![HALVE, DOUBLE, SEASON]);
+        }
+    }
+}
+
+#[test]
+fn two_doubling_seasons_once_an_effect_puts_them() {
+    cr!("614.16", "614.5", "616.1e");
+    ruling!(
+        "Doubling Season",
+        "If there are two Doubling Seasons on the battlefield"
+    );
+    // A +2 loyalty ability with Pir: 3, and then each of them doubles.
+    let mut s = game(2, Planeswalker);
+    pir(&mut s);
+    doubling_season(&mut s, 11, 26, P0);
+    s.step(vec![not_an_effect("loyalty", 2)]);
+    let out = s.run();
+    assert_eq!(count(&out, IT, "loyalty"), 12);
+    assert_eq!(asked(&out), vec![vec![SEASON, 12]]);
+}
+
+#[test]
+fn json_forms_of_tokens_created_as_a_cost() {
+    cr!("614.16");
+    // `effect_only` is left out for "If one or more tokens would be created".
+    let run = |effect_only: &str, by_effect: &str| -> serde_json::Value {
+        let input = format!(
+            r#"{{
+  "state": {{"players": [{{"id": 0}}, {{"id": 1}}], "objects": []}},
+  "effects": [{{"id": 1, "controller": 0, "origin": {{"kind": "resolved"}},
+               "pattern": {{"kind": "create_tokens", "controller": "you"{effect_only}}},
+               "action": {{"kind": "modify_count", "multiply": 2, "add": 0}}}}],
+  "steps": [[{{"kind": "create_tokens", "controller": 0, "count": 1{by_effect}}}]]
+}}"#
+        );
+        let out = run_json(&input).unwrap();
+        let out: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let mut events = out["groups"][0].as_array().unwrap().clone();
+        events.retain(|e| e["kind"] == "create_tokens");
+        serde_json::json!([events[0]["count"], events[0]["by_effect"]])
+    };
+    let (effects, cost) = (r#", "effect_only": true"#, r#", "by_effect": false"#);
+    for (effect_only, by_effect, expected) in [
+        (effects, cost, serde_json::json!([1, false])),
+        ("", cost, serde_json::json!([2, true])),
+        (effects, "", serde_json::json!([2, true])),
+        ("", "", serde_json::json!([2, true])),
+    ] {
+        assert_eq!(run(effect_only, by_effect), expected);
+    }
+}
+
 #[test]
 fn json_forms_of_parts_an_effect_puts() {
     cr!("614.16");

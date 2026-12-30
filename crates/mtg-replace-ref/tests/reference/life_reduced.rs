@@ -11,7 +11,7 @@ const OTHER: EffectId = 2;
 const SECOND: EffectId = 3;
 const ME: Target = Target::Player(P0);
 
-fn becomes(n: u32) -> Template {
+pub fn becomes(n: u32) -> Template {
     Template::SetLife {
         player: PlayerExpr::You,
         amount: AmountExpr::Fixed(n),
@@ -21,7 +21,7 @@ fn becomes(n: u32) -> Template {
 /// Enduring Angel: "If your life total would be reduced to 0 or less, instead transform this
 /// creature and your life total becomes 3. Then if this creature didn't transform this way, you
 /// lose the game." (The model doesn't transform it.)
-fn enduring_angel(s: &mut S, eff: EffectId, id: ObjectId, events: Vec<Template>) {
+pub fn enduring_angel(s: &mut S, eff: EffectId, id: ObjectId, events: Vec<Template>) {
     s.creature(id, P0, "Enduring Angel", 3, 3);
     let pattern = Pattern::LifeReduced {
         player: PlayerRel::You,
@@ -33,7 +33,7 @@ fn enduring_angel(s: &mut S, eff: EffectId, id: ObjectId, events: Vec<Template>)
 
 /// P0 at `life`, with Enduring Angel and a creature with lifelink (20), and a creature of P1's
 /// (30).
-fn at(life: i64) -> S {
+pub fn at(life: i64) -> S {
     let mut s = S::new(2);
     s.player(P0).life = life;
     enduring_angel(&mut s, ANGEL, 10, vec![becomes(3)]);
@@ -44,7 +44,7 @@ fn at(life: i64) -> S {
 }
 
 /// Combat damage: `hit` to P0, and `linked` dealt by the creature with lifelink.
-fn combat(hit: u32, linked: u32) -> Vec<Event> {
+pub fn combat(hit: u32, linked: u32) -> Vec<Event> {
     let mut evs = vec![];
     if hit > 0 {
         evs.push(Event::combat_damage(30, ME, hit));
@@ -55,7 +55,7 @@ fn combat(hit: u32, linked: u32) -> Vec<Event> {
     evs
 }
 
-fn lose(amount: u32) -> Event {
+pub fn lose(amount: u32) -> Event {
     Event::LoseLife {
         player: P0,
         amount,
@@ -63,7 +63,7 @@ fn lose(amount: u32) -> Event {
     }
 }
 
-fn gain(amount: u32) -> Event {
+pub fn gain(amount: u32) -> Event {
     Event::GainLife {
         player: P0,
         amount,
@@ -72,7 +72,7 @@ fn gain(amount: u32) -> Event {
 }
 
 /// P0's gains (positive) and losses of life.
-fn changes(out: &Outcome) -> Vec<i64> {
+pub fn changes(out: &Outcome) -> Vec<i64> {
     let change = |e: &Event| match e {
         Event::GainLife {
             player: P0, amount, ..
@@ -86,15 +86,15 @@ fn changes(out: &Outcome) -> Vec<i64> {
     out.events().into_iter().filter_map(change).collect()
 }
 
-fn asked(out: &Outcome) -> Vec<Vec<OptionValue>> {
+pub fn asked(out: &Outcome) -> Vec<Vec<OptionValue>> {
     out.decisions.iter().map(|d| d.options.clone()).collect()
 }
 
-fn between(ids: &[EffectId]) -> Vec<OptionValue> {
+pub fn between(ids: &[EffectId]) -> Vec<OptionValue> {
     ids.iter().map(|e| OptionValue::Effect(*e)).collect()
 }
 
-fn twice(pattern: Pattern) -> Effect {
+pub fn twice(pattern: Pattern) -> Effect {
     let action = Action::ModifyCount {
         multiply: 2,
         divide: 1,
@@ -105,7 +105,7 @@ fn twice(pattern: Pattern) -> Effect {
 
 /// Bloodletter of Aclazotz on P1's turn: "If an opponent would lose life during your turn, they
 /// lose twice that much life instead."
-fn bloodletter(s: &mut S) {
+pub fn bloodletter(s: &mut S) {
     s.eff(twice(Pattern::LoseLife {
         player: PlayerRel::Opponent,
         from_damage: None,
@@ -114,7 +114,7 @@ fn bloodletter(s: &mut S) {
 
 /// P1's Tainted Remedy: "If an opponent would gain life, that player loses that much life
 /// instead."
-fn tainted_remedy(s: &mut S) {
+pub fn tainted_remedy(s: &mut S) {
     s.bf(31, P1, chars("Tainted Remedy", &[Enchantment]));
     let pattern = Pattern::GainLife {
         player: PlayerRel::Opponent,
