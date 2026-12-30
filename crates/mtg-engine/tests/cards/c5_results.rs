@@ -100,32 +100,106 @@ fn danse_macabre_adds_the_toughness_of_the_creature_you_sacrificed() {
     assert!(t.on_battlefield(t.g.current(bears)));
 }
 
+/// P0's Magma Pummeler with `counters` +1/+1 counters, whose ability will target P1; `extra`
+/// is on the battlefield too.
+fn pummeler(counters: u32, extra: &[&str]) -> (TestGame, ObjectId) {
+    supported("Magma Pummeler");
+    let mut t = TestGame::new(2);
+    for name in extra {
+        t.battlefield(P1, name);
+    }
+    let pummeler = t.battlefield(P0, "Magma Pummeler");
+    t.g.add_counters(Entity::Object(pummeler), "+1/+1", counters, None);
+    t.answer_targets(P0, &[Entity::Player(P1)]);
+    (t, pummeler)
+}
+
 #[test]
-fn magma_pummeler_deals_the_prevented_damage_when_counters_are_removed() {
+fn magma_pummeler_deals_as_much_damage_as_counters_were_removed() {
     cr!("603.12", "615.5");
-    interp!("that-much-damage-of-magma-pummeler-is-the-damage-prevented");
+    interp!("that-much-damage-of-magma-pummeler-is-the-counters-removed");
     ruling!(
         "Magma Pummeler",
         "Its reflexive triggered ability still triggers and it will still deal that much damage to any target"
     );
-    supported("Magma Pummeler");
-    for (counters, bolt, left) in [(3, "Shock", 1), (2, "Lightning Bolt", 0)] {
-        let mut t = TestGame::new(2);
-        let pummeler = t.battlefield(P0, "Magma Pummeler");
-        t.g.add_counters(Entity::Object(pummeler), "+1/+1", counters, None);
-        t.lands(P1, "Mountain", 1);
-        let spell = t.hand(P1, bolt);
-        t.answer_targets(P0, &[Entity::Player(P1)]);
-        t.cast(P1, spell).target(Entity::Object(pummeler)).go();
-        t.resolve_all();
-        let dealt = if bolt == "Shock" { 2 } else { 3 };
-        assert_eq!(t.life(P1), 20 - dealt, "{bolt}");
-        if left > 0 {
-            assert_eq!(t.counters(pummeler, "+1/+1"), left);
+    // The counters, the damage that would be dealt, and the damage the ability deals: the
+    // number of counters removed, which is the smaller of the two.
+    for (counters, damage, dealt) in [(3, 2, 2), (3, 3, 3), (2, 3, 2), (5, 13, 5), (1, 13, 1)] {
+        let (mut t, pummeler) = pummeler(counters, &[]);
+        let x = damage as u32;
+        t.lands(P1, "Mountain", x as usize + 1);
+        let blaze = t.hand(P1, "Blaze");
+        t.set_step(P1, Step::PrecombatMain);
+        t.cast(P1, blaze).x(damage).target(Entity::Object(pummeler)).go();
+        t.resolve();
+        // All of the damage is prevented.
+        if counters > x {
+            assert_eq!(t.g.obj(pummeler).damage, 0);
+            assert_eq!(t.counters(pummeler, "+1/+1"), counters - x);
         } else {
             assert!(!t.on_battlefield(pummeler));
         }
+        t.resolve_all();
+        assert_eq!(t.life(P1), 20 - dealt, "{counters} counters, {damage} damage");
     }
+}
+
+#[test]
+fn magma_pummeler_counts_the_counters_removed_for_damage_that_cant_be_prevented() {
+    cr!("603.12", "615.12");
+    interp!("that-much-damage-of-magma-pummeler-is-the-counters-removed");
+    // Leyline of Punishment: "Damage can't be prevented." The counters are removed all the
+    // same (as Bloatfly Swarm's ruling of 2024-03-08 says of the same words). (9, 3): it's
+    // a 6/6 with 3 damage marked on it afterwards.
+    for (counters, dealt) in [(9, 3), (3, 3), (2, 2)] {
+        let (mut t, pummeler) = pummeler(counters, &["Leyline of Punishment"]);
+        t.lands(P1, "Mountain", 1);
+        let bolt = t.hand(P1, "Lightning Bolt");
+        t.cast(P1, bolt).target(Entity::Object(pummeler)).go();
+        t.resolve();
+        if counters == 9 {
+            assert_eq!(t.g.obj(pummeler).damage, 3);
+            assert_eq!(t.counters(pummeler, "+1/+1"), 6);
+        } else {
+            assert!(!t.on_battlefield(pummeler));
+        }
+        t.resolve_all();
+        assert_eq!(t.life(P1), 20 - dealt, "{counters} counters");
+    }
+}
+
+#[test]
+fn magma_pummeler_triggers_once_for_all_the_damage_dealt_at_once() {
+    cr!("603.12", "615.5", "615.12a", "510.2");
+    interp!("that-much-damage-of-magma-pummeler-is-the-counters-removed");
+    interp!("prevention-additional-effect-once-for-unpreventable-damage");
+    // "If damage would be dealt to this creature" is about all the damage dealt to it at the
+    // same time, so it's applied once: one removal of the five counters for the 4 + 3 damage,
+    // and one ability, whether all, none or some of it can be prevented (Excruciator:
+    // "Damage that would be dealt by this creature can't be prevented.").
+    for (extra, first) in [
+        (&[][..], "Serra Angel"),
+        (&["Leyline of Punishment"], "Serra Angel"),
+        (&[], "Excruciator"),
+    ] {
+        let (mut t, pummeler) = pummeler(5, extra);
+        let hits = [(first, 4), ("Hill Giant", 3)];
+        let hits = hits.map(|(n, x)| (t.battlefield(P1, n), Entity::Object(pummeler), x));
+        t.g.deal_damage_batch(hits.to_vec(), true);
+        t.g.settle();
+        assert_eq!(t.g.stack.len(), 1, "{extra:?} {first}");
+        t.resolve_all();
+        assert_eq!(t.life(P1), 15, "{extra:?} {first}");
+    }
+    // First-strike damage and regular damage aren't dealt at the same time: White Knight's 2
+    // damage removes two of the three counters, then Grizzly Bears' 2 damage the last one.
+    let (mut t, pummeler) = pummeler(3, &[]);
+    t.answer_targets(P0, &[Entity::Player(P1)]);
+    let blocks = ["White Knight", "Grizzly Bears"].map(|n| (t.battlefield(P1, n), pummeler));
+    t.attack(&[(pummeler, Entity::Player(P1))], &blocks);
+    t.resolve_all();
+    assert!(!t.on_battlefield(pummeler));
+    assert_eq!(t.life(P1), 17);
 }
 
 #[test]
