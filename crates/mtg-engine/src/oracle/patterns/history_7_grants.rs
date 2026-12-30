@@ -136,6 +136,24 @@ fn x_becomes(l: &str, b: &mut Builder) -> Option<Effect> {
 
 inventory::submit! { EffectPattern { name: "history 7: have the value of X become N", priority: 100, parse: x_becomes } }
 
+/// Refuses "have the value of X become 5" and "double the value of X" in an ability that
+/// triggers on anything but a spell being cast or an ability being activated.
+pub(crate) fn check_whose_x(e: &Effect, trigger: &TriggerCond) -> Option<()> {
+    fn puts_it_on_the_stack(t: &TriggerCond) -> bool {
+        match t {
+            TriggerCond::CastSpell { .. } | TriggerCond::AbilityActivated { .. } => true,
+            TriggerCond::AnyOf(v) => v.iter().all(puts_it_on_the_stack),
+            TriggerCond::Where { trigger, .. } | TriggerCond::FirstTimeEachTurn(trigger) => {
+                puts_it_on_the_stack(trigger)
+            }
+            _ => false,
+        }
+    }
+    let json = serde_json::to_string(e).ok()?;
+    let changes_x = json.contains(h7::SET_X) || json.contains(crate::kw::double_x::DOUBLE_X);
+    (!changes_x || puts_it_on_the_stack(trigger)).then_some(())
+}
+
 /// "the next [A] spell you cast this turn has undaunted", "the next [A] spell and the next [B]
 /// spell you cast this turn have undaunted": an effect waiting for each (CR 611.2f). With
 /// "have", a spell that is both has it once (register `next-a-and-next-b-spell-have-it-once`);
@@ -192,10 +210,10 @@ fn first_spell_and_when_you_cast_it(block: &str, ctx: &CompileContext) -> Option
         return None;
     }
     let (cond, eff) = tail.split_once(", ")?;
-    let cond = crate::oracle::statics::parse_condition(&cond.to_lowercase(), ctx)?;
-    if !matches!(&cond, Condition::Custom(n) if n == h7::WAS_HELPED) {
+    if cond != "another player spent mana to cast it" {
         return None;
     }
+    let cond = Condition::Custom(h7::WAS_HELPED.into());
     let (trigger, it, _) =
         parse_trigger_condition("whenever you cast your first spell during each of your turns")?;
     let helper = PlayerRef::Each(PlayerFilter::History(Box::new(Condition::Custom(

@@ -209,7 +209,9 @@ fn all_good_things(exile: &[&str], gone: usize) -> i32 {
     }
     let lore = t.counters(saga, "lore");
     if lore < 3 {
-        t.g.objects[saga.0 as usize].counters.insert("lore".into(), 3);
+        t.g.objects[saga.0 as usize]
+            .counters
+            .insert("lore".into(), 3);
         t.g.dirty = true;
     }
     let before = t.life(P0);
@@ -240,7 +242,10 @@ fn all_good_things_gains_life_if_the_exiled_cards_share_a_card_type() {
         0
     );
     // A supertype or a subtype isn't a card type.
-    assert_eq!(all_good_things(&["Isamaru, Hound of Konda", "Karakas"], 0), 0);
+    assert_eq!(
+        all_good_things(&["Isamaru, Hound of Konda", "Karakas"], 0),
+        0
+    );
     assert_eq!(all_good_things(&["Bitterblossom", "Faerie Seer"], 0), 0);
     // Two cards, one, or none (the one exiled has left).
     assert_eq!(all_good_things(&["Shock", "Lightning Bolt"], 0), 10);
@@ -350,7 +355,10 @@ fn hms_bounty_takes_an_extra_turn_until_you_have_begun_one() {
     // Another player's extra turn isn't yours.
     play(&mut t, P0, "Time Warp", Some(P1.into()));
     bounty_attacks(&mut t, b);
-    assert!(next_turn_is_p0s(&mut t), "the most recently created is first");
+    assert!(
+        next_turn_is_p0s(&mut t),
+        "the most recently created is first"
+    );
     bounty_attacks(&mut t, b);
     assert!(!next_turn_is_p0s(&mut t), "you've begun one");
     t.advance_to(P0, Step::Upkeep);
@@ -391,9 +399,17 @@ fn hms_bounty_remembers_through_copies_of_the_game_and_forgets_in_a_new_one() {
     assert_eq!(copy.player(P0).extra_turns_begun, 1);
     bounty_attacks(&mut t, b);
     // A subgame, and a game restarted, have no history.
-    assert_eq!(subgame::begin(&mut t.g.clone()).game.player(P0).extra_turns_begun, 0);
+    assert_eq!(
+        subgame::begin(&mut t.g.clone())
+            .game
+            .player(P0)
+            .extra_turns_begun,
+        0
+    );
     let k = t.battlefield(P0, "Karn Liberated");
-    t.g.objects[k.0 as usize].counters.insert("loyalty".into(), 14);
+    t.g.objects[k.0 as usize]
+        .counters
+        .insert("loyalty".into(), 14);
     t.advance_to(P0, Step::PostcombatMain);
     t.activate(P0, k, 2, &[]).unwrap();
     t.g.resolve_top();
@@ -424,12 +440,21 @@ fn sahir_one_damage_triggers_once_and_the_second_resolution_draws() {
     let b = t.battlefield(P0, "City of Brass");
     let c = t.battlefield(P0, "City of Brass");
     tap(&mut t, P0, a);
-    assert_eq!((t.life(P0), t.counters(s, P1P1), t.hand_size(P0)), (19, 1, 0));
+    assert_eq!(
+        (t.life(P0), t.counters(s, P1P1), t.hand_size(P0)),
+        (19, 1, 0)
+    );
     tap(&mut t, P0, b);
-    assert_eq!((t.life(P0), t.counters(s, P1P1), t.hand_size(P0)), (18, 2, 1));
+    assert_eq!(
+        (t.life(P0), t.counters(s, P1P1), t.hand_size(P0)),
+        (18, 2, 1)
+    );
     // The third time isn't the second.
     tap(&mut t, P0, c);
-    assert_eq!((t.life(P0), t.counters(s, P1P1), t.hand_size(P0)), (17, 3, 1));
+    assert_eq!(
+        (t.life(P0), t.counters(s, P1P1), t.hand_size(P0)),
+        (17, 3, 1)
+    );
     // The count starts again each turn.
     t.advance_to(P1, Step::PrecombatMain);
     let hand = t.hand_size(P0);
@@ -553,11 +578,7 @@ fn matoc_combat_damage_by_several_creatures() {
     let mut t = matoc();
     let giant = t.battlefield(P0, "Craw Giant");
     let bear = t.battlefield(P1, "Grizzly Bears");
-    t.answer(
-        P0,
-        DecisionKind::Damage,
-        Answer::Numbers(vec![2, 4]),
-    );
+    t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![2, 4]));
     t.attack(&[(giant, P1.into())], &[(bear, giant)]);
     t.resolve_all();
     assert_eq!((t.life(P1), exiled(&t)), (16, 1));
@@ -736,5 +757,7 @@ fn kai_winn_spells_and_abilities_with_the_chosen_name() {
     t.resolve_all();
     assert_eq!(t.life(P1), 15, "2 for cycling, 3 for Kai Winn");
     let asked = t.asked();
-    assert!(asked.iter().any(|(p, d)| *p == P0 && matches!(d, Decision::NameCard { .. })));
+    assert!(asked
+        .iter()
+        .any(|(p, d)| *p == P0 && matches!(d, Decision::NameCard { .. })));
 }

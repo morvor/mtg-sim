@@ -3167,6 +3167,7 @@ fn set_by_the_engine(v: i64) -> bool {
         cost_sets::COST_UNTAPPED,
         counter_if_it_would_destroy::DESTROYED,
         dice::RESULT,
+        kw::counters_put_this_way::HOW_MANY,
         dice::NATURAL,
         dice::DOUBLES,
         dice::WINS,

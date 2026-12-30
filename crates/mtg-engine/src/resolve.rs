@@ -1543,12 +1543,8 @@ impl Game {
                     .unwrap_or_default();
                 let (mut changed, mut selected) = (false, 0);
                 for o in self.resolve_objects(what, ctx) {
-                    changed |= crate::target_rules::reselect_at_random(
-                        self,
-                        o,
-                        &except,
-                        &mut selected,
-                    );
+                    changed |=
+                        crate::target_rules::reselect_at_random(self, o, &except, &mut selected);
                 }
                 // Whoever performs the instruction selects them, all at once.
                 let act = crate::random_acts::TARGETS_AT_RANDOM;

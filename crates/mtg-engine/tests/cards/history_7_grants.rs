@@ -62,7 +62,10 @@ fn glava_a_permanent_spell_enters_with_five() {
     let yes_no = |t: &TestGame, from| {
         let all = t.asked();
         let after = &all[from..];
-        after.iter().filter(|(_, d)| matches!(d, Decision::YesNo { .. })).count()
+        after
+            .iter()
+            .filter(|(_, d)| matches!(d, Decision::YesNo { .. }))
+            .count()
     };
     assert_eq!(yes_no(&t, before), 0);
     // It is on the next turn; declined, it's offered again.
@@ -376,12 +379,11 @@ fn lose(t: &mut TestGame, p: PlayerId) {
 }
 
 fn p0_tokens(t: &TestGame) -> Vec<String> {
-    let mut v: Vec<String> = t
-        .g
-        .permanents()
-        .filter(|o| o.controller == P0 && o.is_token())
-        .map(|o| o.chars.name.to_string())
-        .collect();
+    let mut v: Vec<String> =
+        t.g.permanents()
+            .filter(|o| o.controller == P0 && o.is_token())
+            .map(|o| o.chars.name.to_string())
+            .collect();
     v.sort();
     v
 }
@@ -540,9 +542,11 @@ fn yume_both_draw_if_another_player_paid() {
     let c = t.hand(P0, "Hill Giant");
     helper_chooses(&mut t, P2, 1);
     let help = |t: &TestGame| {
-        asked(t, P0, |d| {
-            matches!(d, Decision::ChooseEntities { prompt, .. } if prompt.contains("assist"))
-        })
+        asked(
+            t,
+            P0,
+            |d| matches!(d, Decision::ChooseEntities { prompt, .. } if prompt.contains("assist")),
+        )
     };
     let before = help(&t);
     t.cast(P0, c).go();
@@ -614,7 +618,10 @@ fn yume_the_spell_can_be_gone_and_only_generic_mana_is_paid() {
     let k = t.hand(P1, "Counterspell");
     t.cast(P1, k).target(s).go();
     t.resolve_all();
-    assert_eq!((t.hand_size(P0), t.hand_size(P1)), (hands.0 + 1, hands.1 + 1));
+    assert_eq!(
+        (t.hand_size(P0), t.hand_size(P1)),
+        (hands.0 + 1, hands.1 + 1)
+    );
     // {1}{G} played with mana of any type: only {1} is generic.
     let mut t = yume(2);
     t.battlefield(P0, "The Madcap Jester");
@@ -626,9 +633,11 @@ fn yume_the_spell_can_be_gone_and_only_generic_mana_is_paid() {
     helper_chooses(&mut t, P1, 1);
     let bears = t.g.current(bears);
     t.cast(P0, bears).go();
-    let of_one = asked(&t, P1, |d| {
-        matches!(d, Decision::ChooseNumber { prompt, max: 1, .. } if prompt.contains("the 1 generic"))
-    });
+    let of_one = asked(
+        &t,
+        P1,
+        |d| matches!(d, Decision::ChooseNumber { prompt, max: 1, .. } if prompt.contains("the 1 generic")),
+    );
     assert_eq!(of_one, 1);
 }
 

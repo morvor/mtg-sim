@@ -151,6 +151,7 @@ fn parse_triggered_at(
             };
             let parsed = super::statics::parse_condition(c, ctx).or_else(|| {
                 super::patterns::that_player_conditions::that_player_condition(c, &cond_player)
+                    .or_else(|| super::patterns::history_7::of_that_damage(c, &trigger))
             });
             // A condition read as being about the triggering object ("if it had counters
             // on it", CR 603.10a; "if it doesn't have the same name as another creature
@@ -327,6 +328,8 @@ fn parse_triggered_at(
     // "look at that many cards from the top of your library": only a trigger with an
     // amount (damage dealt, creatures attacking) gives "that many" a meaning.
     super::patterns::dig_grammar::check_that_many(&body.effect, &trigger)?;
+    // "have the value of X become 5": X of the spell or ability put on the stack.
+    super::patterns::history_7_grants::check_whose_x(&body.effect, &trigger)?;
     // "Whenever a permanent other than a basic land enters, destroy all other permanents
     // with that name": with no name chosen, "that name" is the triggering object's.
     super::patterns::basic_effects_targets::that_name_of_trigger_object(

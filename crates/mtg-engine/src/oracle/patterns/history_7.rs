@@ -19,7 +19,9 @@
 //!
 //! The others are in `history_7_grants.rs`.
 
-use super::{ConditionPattern, EffectPattern, FilterSuffixPattern, FollowupPattern, TriggerPattern};
+use super::{
+    ConditionPattern, EffectPattern, FilterSuffixPattern, FollowupPattern, TriggerPattern,
+};
 use crate::ability::*;
 use crate::kw::history_7 as h7;
 use crate::oracle::effects::{parse_sentence, Builder};
@@ -140,9 +142,7 @@ fn history(c: &str) -> Option<Condition> {
     let custom = |n: &str| Some(Condition::Custom(n.into()));
     match c {
         "this spell is the first spell you've cast this game"
-        | "~ is the first spell you've cast this game" => {
-            return custom(h7::FIRST_SPELL_THIS_GAME)
-        }
+        | "~ is the first spell you've cast this game" => return custom(h7::FIRST_SPELL_THIS_GAME),
         "all cards exiled with ~ share a card type"
         | "all cards exiled with this saga share a card type" => {
             return custom(h7::SHARE_A_CARD_TYPE)
@@ -151,18 +151,7 @@ fn history(c: &str) -> Option<Condition> {
         "you haven't begun an extra turn this game" => {
             return Some(Condition::Not(Box::new(custom(h7::BEGUN_AN_EXTRA_TURN)?)))
         }
-        "another player spent mana to cast it" | "another player spent mana to cast that spell" => {
-            return custom(h7::WAS_HELPED)
-        }
         _ => {}
-    }
-    if let Some(n) = c.strip_prefix("at least one permanent or player was dealt exactly ") {
-        let (n, r) = parse_number(n)?;
-        if r.trim_start() != "of that damage" {
-            return None;
-        }
-        let n = u32::try_from(n.as_const()?).ok().filter(|n| *n > 0)?;
-        return Some(h7::dealt_of_that_damage(n));
     }
     // "you control a Whale and haven't begun an extra turn this game"
     let a = c.strip_suffix(" and haven't begun an extra turn this game")?;
@@ -172,6 +161,27 @@ fn history(c: &str) -> Option<Condition> {
     let first = parse_condition_free(a)?;
     let second = history("you haven't begun an extra turn this game")?;
     Some(Condition::And(vec![first, second]))
+}
+
+/// "at least one permanent or player was dealt exactly 2 of that damage", as the condition of
+/// an ability that triggers on a source dealing damage.
+pub(crate) fn of_that_damage(c: &str, trigger: &TriggerCond) -> Option<Condition> {
+    fn damage(t: &TriggerCond) -> bool {
+        match t {
+            TriggerCond::DealsDamage { .. } => true,
+            TriggerCond::Batched { trigger, .. } | TriggerCond::Where { trigger, .. } => {
+                damage(trigger)
+            }
+            _ => false,
+        }
+    }
+    let n = end(c).strip_prefix("at least one permanent or player was dealt exactly ")?;
+    let (n, r) = parse_number(n)?;
+    if r.trim_start() != "of that damage" || !damage(trigger) {
+        return None;
+    }
+    let n = u32::try_from(n.as_const()?).ok().filter(|n| *n > 0)?;
+    Some(h7::dealt_of_that_damage(n))
 }
 
 inventory::submit! { ConditionPattern { name: "history 7: this game's history and the trigger event's", priority: 100, parse: history } }
@@ -319,9 +329,7 @@ fn subject(t: &str) -> Option<(PlayerRel, String)> {
 fn at_random(t: &str) -> Option<Parsed> {
     let (who, act) = subject(end(t))?;
     let c = match act.as_str() {
-        "discard one or more cards at random" => {
-            random::trigger(random::DISCARDED_AT_RANDOM, who)
-        }
+        "discard one or more cards at random" => random::trigger(random::DISCARDED_AT_RANDOM, who),
         "select one or more targets at random" | "choose one or more targets at random" => {
             random::trigger(random::TARGETS_AT_RANDOM, who)
         }

@@ -975,11 +975,16 @@ fn ability_source<'a>(s: &'a str, conds: &mut Vec<Condition>) -> Option<(Filter,
     }
     let x = s.strip_prefix("a ").or_else(|| s.strip_prefix("an "))?;
     // The object phrase ends where a qualifier of the ability begins.
-    let cut = ["with {t} in", "with {x} in", "without {t} in", "that isn't a mana ability"]
-        .iter()
-        .filter_map(|q| x.find(q))
-        .min()
-        .unwrap_or(x.len());
+    let cut = [
+        "with {t} in",
+        "with {x} in",
+        "without {t} in",
+        "that isn't a mana ability",
+    ]
+    .iter()
+    .filter_map(|q| x.find(q))
+    .min()
+    .unwrap_or(x.len());
     let (phrase, rest) = (x[..cut].trim_end(), &x[cut..]);
     // "an artifact they control": controlled by the player activating it.
     let (phrase, theirs) = match phrase.strip_suffix(" they control") {

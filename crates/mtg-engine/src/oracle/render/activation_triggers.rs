@@ -260,6 +260,13 @@ impl Renderer<'_> {
                     ));
                 }
                 let kind = ability_kind(cond)?;
+                // (A mana ability can have {X} in its cost too: said whether those count.)
+                let with_x = "an ability with {X} in its activation cost";
+                let kind = if kind == with_x && !*include_mana {
+                    "an ability with {X} in its activation cost that isn't a mana ability"
+                } else {
+                    kind
+                };
                 let vp = match source {
                     Filter::Any | Filter::Permanent => format!("activate {kind}"),
                     Filter::Source => {
