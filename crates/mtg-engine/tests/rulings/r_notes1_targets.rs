@@ -27,7 +27,7 @@ fn dodge(t: &mut TestGame, id: ObjectId, leaves: bool) {
 
 #[test]
 fn a_spell_whose_only_target_is_illegal_does_nothing_else() {
-    cr!("608.2b", "115.7");
+    cr!("608.2b");
     release_note!("Cruel Alliance", "25c63733");
     release_note!("Depower", "e99ec192");
     release_note!("Hour of Defeat", "b35d57aa");
@@ -79,7 +79,7 @@ fn a_spell_whose_only_target_is_illegal_does_nothing_else() {
 
 #[test]
 fn hulk_smash_needs_both_targets_of_its_last_mode() {
-    cr!("608.2b", "608.2d", "700.2", "120.1");
+    cr!("608.2b");
     release_note!("HULK SMASH!", "ca0f54c7");
     const SMASH: &str = "HULK SMASH!";
     supported(SMASH);
@@ -131,7 +131,7 @@ fn hulk_smash_needs_both_targets_of_its_last_mode() {
 
 #[test]
 fn avengers_disassembled_does_nothing_without_its_land() {
-    cr!("608.2b", "701.8b", "702.12b", "701.23a");
+    cr!("608.2b", "702.12b", "701.23a");
     release_note!("Avengers Disassembled", "2ee40b9b");
     const DISASSEMBLED: &str = "Avengers Disassembled";
     supported(DISASSEMBLED);
@@ -229,7 +229,7 @@ fn take(t: &mut TestGame, creature: bool) {
 
 #[test]
 fn what_cloak_and_dagger_exiled_returns_as_they_leave() {
-    cr!("610.3", "610.3a", "400.7", "110.2");
+    cr!("610.3", "610.3c", "400.7");
     release_note!("Cloak and Dagger, Entwined", "85790cf0");
     // The creature: under its owner's control. It is P2's, which P1 controlled.
     let Cloak {
@@ -268,7 +268,7 @@ fn what_cloak_and_dagger_exiled_returns_as_they_leave() {
 
 #[test]
 fn cloak_and_dagger_gone_exile_nothing_but_the_hand_is_revealed() {
-    cr!("610.3b", "608.2h");
+    cr!("610.3b");
     release_note!("Cloak and Dagger, Entwined", "bf3e66d2");
     for creature in [true, false] {
         let Cloak {
@@ -337,6 +337,25 @@ fn cloak_and_dagger_do_what_they_can_with_the_legal_target() {
     t.resolve();
     assert_eq!(t.zone(giant), Zone::Exile);
     assert_eq!(t.asked().len(), from + 1);
+    // No nonland card in the hand and no legal creature: the hand is revealed, and there is
+    // nothing P0 may exile (CR 608.2d).
+    let Cloak {
+        mut t,
+        giant,
+        bolt,
+        land,
+        ..
+    } = cloak(3);
+    move_to(&mut t, bolt, Zone::Graveyard(P1));
+    t.hand(P1, "Forest");
+    give_control(&mut t, giant, P2);
+    take(&mut t, true);
+    let from = t.asked().len();
+    t.resolve();
+    assert!(revealed(&t));
+    assert_eq!(t.asked().len(), from);
+    assert!(t.on_battlefield(giant));
+    assert_eq!(t.zone(land), Zone::Hand(P1));
     // Both illegal: nothing.
     let Cloak {
         mut t, giant, bolt, ..

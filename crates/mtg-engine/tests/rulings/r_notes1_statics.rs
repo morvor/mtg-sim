@@ -4,7 +4,7 @@
 use crate::r_notes1_common::*;
 use crate::r_p021_common::{giant_growth, has_subtype};
 use crate::r_s01_common::supported;
-use crate::r_s02_common::{can_activate, create_token, destroy};
+use crate::r_s02_common::{can_activate, create_token, destroy, target_candidates};
 use crate::r_s04_common::crew;
 use crate::r_s05_common::enter;
 use crate::r_s06_common::{attach_new, attached_to, damage, give_control, has_kw};
@@ -82,6 +82,15 @@ fn kid_loki_knows_who_put_the_counters_and_when() {
     assert_eq!(hexproof(&t), [true, false, false, false]);
     give_control(&mut t, stolen, P0);
     assert_eq!(hexproof(&t), [true, false, true, false]);
+    // P1's Shock can't target those two.
+    let from = t.asked().len();
+    cast_rich(&mut t, P1, "Shock", &[P1.into()]);
+    let offered = target_candidates(&t, P1, from).concat();
+    assert_eq!(
+        [mine, by_p1, stolen, plain].map(|c| offered.contains(&e(c))),
+        [false, true, false, true]
+    );
+    t.resolve_all();
     // The counters needn't be there still.
     t.g.objects[mine.0 as usize].counters.clear();
     t.g.recompute();
@@ -198,7 +207,7 @@ const ICE: &str = "Frozen in Ice";
 
 #[test]
 fn a_creature_frozen_in_ice_cant_be_untapped_for_a_cost_or_by_choice() {
-    cr!("614.17b", "614.17c", "118.3", "118.12", "122.1d");
+    cr!("614.17b", "614.17c", "118.3", "118.12", "608.2d", "122.1d");
     release_note!("Frozen in Ice", "7c162365");
     supported(ICE);
     supported("Halo Fountain");
@@ -225,6 +234,26 @@ fn a_creature_frozen_in_ice_cant_be_untapped_for_a_cost_or_by_choice() {
     t.g.tap(other);
     t.activate(P0, fountain, 0, &[]).unwrap();
     assert!(!tapped(&t, other) && tapped(&t, frozen));
+    // An additional cost of a spell (no card has one that untaps something).
+    let thaw = crate::r_s01_common::custom_card(
+        "Thaw",
+        "Instant",
+        "{W}",
+        None,
+        "As an additional cost to cast this spell, untap a tapped creature you control.\nDraw a card.",
+    );
+    for ice in [true, false] {
+        let mut t = TestGame::new(2);
+        let giant = t.battlefield(P0, "Hill Giant");
+        t.g.tap(giant);
+        if ice {
+            attach_new(&mut t, P1, ICE, giant);
+        }
+        let card = t.custom(P0, thaw.clone(), mtg_engine::object::Zone::Hand(P0));
+        rich(&mut t, P0);
+        assert_eq!(t.cast(P0, card).try_go().is_err(), ice);
+        assert_eq!(tapped(&t, giant), ice);
+    }
     // Soldevi Golem: "At the beginning of your upkeep, you may untap target tapped creature an
     // opponent controls. If you do, untap this creature."
     for ice in [true, false] {
@@ -242,7 +271,9 @@ fn a_creature_frozen_in_ice_cant_be_untapped_for_a_cost_or_by_choice() {
         t.advance_to(P0, Step::Upkeep);
         t.settle();
         assert_eq!(waiting(&t, golem), 1);
+        let from = t.asked().len();
         t.resolve_all();
+        assert_eq!(yes_no(&t, P0, from).len(), usize::from(!ice));
         assert_eq!(tapped(&t, giant), ice);
         assert_eq!(tapped(&t, golem), ice, "{}", t.dump_log());
     }

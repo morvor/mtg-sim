@@ -41,7 +41,7 @@ const LUKE: &str = "Luke Cage, Power Man";
 
 #[test]
 fn a_creature_attacks_alone_if_no_other_was_declared() {
-    cr!("506.5", "508.3a", "506.4", "805.10");
+    cr!("506.5", "508.3a", "506.4", "805.10b");
     release_note!("Black Widow, Double Agent", "a2fac360");
     release_note!("HYDRA Infiltration", "1266dd1e");
     release_note!("Luke Cage, Power Man", "9a6990f4");
@@ -130,7 +130,7 @@ const CROWD: &str = "Crowd of True Believers";
 
 #[test]
 fn attacking_alone_is_about_the_attackers_there_are_now() {
-    cr!("506.5", "506.4", "508.4", "805.10");
+    cr!("506.5", "506.4", "805.10b");
     release_note!("Crowd of True Believers", "73154e60");
     release_note!("Crowd of True Believers", "fb87a0df");
     supported(CROWD);
@@ -314,7 +314,7 @@ const ATTUMA: &str = "Attuma, Atlantean Warlord";
 
 #[test]
 fn attuma_triggers_for_each_player_attacked_by_declared_merfolk() {
-    cr!("508.3", "603.2c", "508.4");
+    cr!("508.3a", "603.2c", "508.4");
     release_note!("Attuma, Atlantean Warlord", "89e25b02");
     release_note!("Attuma, Atlantean Warlord", "bff888a7");
     supported(ATTUMA);
@@ -425,7 +425,7 @@ fn combats(t: &mut TestGame) -> u32 {
 
 #[test]
 fn the_hulk_is_enraged_once_by_simultaneous_damage() {
-    cr!("603.2c", "207.2c", "510.2", "506.1");
+    cr!("603.2c", "510.2", "500.8");
     release_note!("Bruce Banner // The Incredible Hulk", "8173273e");
     let mut t = TestGame::new(2);
     let id = hulk(&mut t);
@@ -462,6 +462,9 @@ fn the_hulk_is_enraged_once_by_simultaneous_damage() {
 fn the_hulk_brings_another_combat_phase_though_he_is_gone() {
     cr!("608.2h", "704.5g", "500.8", "113.7a");
     release_note!("Bruce Banner // The Incredible Hulk", "3b3c2076");
+    // The note counts the +1/+1 counters otherwise than the card, which gives him one (tested
+    // above, where he survives).
+    interp!("ruling-contradicting-oracle-gives-way");
     // Lethal damage as he attacks; or some damage, and he is returned to his owner's hand in
     // response; or the same though he isn't attacking.
     for (lethal, attacking) in [(true, true), (false, true), (true, false), (false, false)] {
@@ -494,7 +497,7 @@ fn the_hulk_brings_another_combat_phase_though_he_is_gone() {
 
 #[test]
 fn the_kingpin_changes_only_the_combat_damage_assigned() {
-    cr!("510.1a", "208.1", "120.3");
+    cr!("510.1a");
     release_note!("The Kingpin of Crime", "77db890e");
     const KINGPIN: &str = "The Kingpin of Crime";
     supported(KINGPIN);

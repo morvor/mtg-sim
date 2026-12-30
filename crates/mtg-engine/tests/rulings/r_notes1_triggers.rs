@@ -373,7 +373,7 @@ fn she_hulk_deals_the_damage_once_each_turn_if_her_controller_wants() {
         let hulk = she_hulk(&mut t);
         let wurms: Vec<ObjectId> = (0..2).map(|_| t.battlefield(P0, "Craw Wurm")).collect();
         let source = t.battlefield(P1, "Hill Giant");
-        // 1 and 2 damage at once to two creatures.
+        // 2 damage at once to each of two creatures.
         t.answer_targets(P0, &[P1.into()]);
         t.answer_targets(P0, &[P1.into()]);
         t.g.deal_damage_batch(
@@ -401,7 +401,7 @@ fn she_hulk_deals_the_damage_once_each_turn_if_her_controller_wants() {
 
 #[test]
 fn she_hulk_deals_the_damage_though_she_is_gone() {
-    cr!("608.2h", "113.7a", "603.10");
+    cr!("608.2h", "113.7a");
     release_note!("Jennifer Walters // The Sensational She-Hulk", "6af8fb72");
     // She is dealt 9 damage and dies (6/6); or she leaves with the ability on the stack.
     for lethal in [true, false] {
@@ -430,7 +430,7 @@ fn she_hulk_deals_the_damage_though_she_is_gone() {
 
 #[test]
 fn she_hulk_deals_the_total_of_simultaneous_damage() {
-    cr!("120.3", "510.2", "603.2c");
+    cr!("510.2", "603.2c");
     release_note!("Jennifer Walters // The Sensational She-Hulk", "8bce99a1");
     // A Craw Wurm blocked by a Hill Giant and a Grizzly Bears: 5 damage, one ability.
     let mut t = TestGame::new(2);
@@ -580,7 +580,7 @@ fn an_artifact_villain_is_one_villain_and_or_artifact() {
 
 const HULKLING: &str = "Hulkling, Burgeoning Bruiser";
 
-/// P0's Hulkling (2/3) sees a 0/0 with +1/+1 counters or a creature of the given size enter.
+/// A creature with the given power and toughness enters under `p`'s control.
 fn sized(t: &mut TestGame, p: PlayerId, (pow, tou): (i32, i32)) -> ObjectId {
     let def = crate::r_s01_common::custom_card(
         "Someone",
@@ -618,7 +618,7 @@ fn hulkling_compares_power_with_power_and_toughness_with_toughness() {
         t.resolve_all();
         assert_eq!(plus1(&t, hulkling), triggers as u32, "{size:?}");
     }
-    // Compared with Hulkling as he is: 4/5, or 0/3.
+    // Compared with Hulkling as he is: 4/5, or 1/2.
     for (change, size, triggers) in [(2i32, (4, 5), 0), (2, (5, 1), 1), (-1, (2, 1), 1)] {
         let mut t = TestGame::new(2);
         let hulkling = t.battlefield(P0, HULKLING);
@@ -632,7 +632,7 @@ fn hulkling_compares_power_with_power_and_toughness_with_toughness() {
 
 #[test]
 fn hulkling_compares_again_as_the_ability_resolves() {
-    cr!("603.4", "603.10", "608.2h", "122.6a");
+    cr!("603.4", "608.2h", "614.1c");
     release_note!("Hulkling, Burgeoning Bruiser", "495ad3e6");
     release_note!("Hulkling, Burgeoning Bruiser", "4f301d42");
     release_note!("Hulkling, Burgeoning Bruiser", "b739e778");
@@ -698,8 +698,8 @@ fn hulkling_grown_by_one_ability_may_be_too_big_for_the_next() {
     cr!("603.2c", "603.4");
     release_note!("Hulkling, Burgeoning Bruiser", "e4cbdd8b");
     supported(HULKLING);
-    // Two 3/3s together: 3/4 after the first ability, and the second does nothing. Of a 3/3
-    // and a 6/4, the second still counts when it resolves second.
+    // Two 3/3s together: he is 3/4 after the first ability, and the second does nothing. With two
+    // 6/4s the second still finds a greater power.
     for (names, both) in [
         (["Hill Giant", "Hill Giant"], false),
         (["Craw Wurm", "Craw Wurm"], true),
@@ -743,15 +743,11 @@ fn heroic_feast_triggers_once_for_each_time_life_is_gained() {
     // Two creatures with lifelink deal damage at the same time: life is gained twice.
     let mut t = TestGame::new(2);
     let feast = t.battlefield(P0, FEAST);
-    let links = [
-        t.battlefield(P0, "Ajani's Pridemate"),
+    let hawks = [
         t.battlefield(P0, "Healer's Hawk"),
         t.battlefield(P0, "Healer's Hawk"),
     ];
-    t.g.deal_damage_batch(
-        vec![(links[1], P1.into(), 1), (links[2], P1.into(), 1)],
-        true,
-    );
+    t.g.deal_damage_batch(hawks.map(|h| (h, P1.into(), 1)).to_vec(), true);
     t.g.flush_events();
     t.settle();
     assert_eq!(waiting(&t, feast), 2);
@@ -1072,7 +1068,7 @@ fn nobody_acts_between_the_discard_and_the_counter_of_a_connive() {
 
 #[test]
 fn a_creature_that_is_gone_still_connives() {
-    cr!("701.50b", "701.50d");
+    cr!("701.50b", "701.50f");
     release_note!("A.I.M. Scientists", "da379fa2");
     const AIM: &str = "A.I.M. Scientists";
     // Glorious Purpose: "Whenever a creature you control connives, put a +1/+1 counter on that
@@ -1138,7 +1134,7 @@ fn captain_americas_toughness_is_looked_at_once_even_when_he_is_gone() {
 
 #[test]
 fn klaw_has_the_whole_of_a_small_hand_revealed() {
-    cr!("608.2d", "101.3");
+    cr!("101.3", "609.3");
     release_note!("Klaw, Sonic Subjugator", "dd9a759f");
     const KLAW: &str = "Klaw, Sonic Subjugator";
     supported(KLAW);
@@ -1178,7 +1174,7 @@ fn klaw_has_the_whole_of_a_small_hand_revealed() {
 
 #[test]
 fn a_condition_for_activating_isnt_looked_at_again() {
-    cr!("602.5b", "602.2", "601.2", "608.2b", "117.1b");
+    cr!("602.1b", "602.2", "602.5");
     release_note!("Arnim Zola, Bio-Fanatic", "9421440d");
     release_note!("Baxter Building", "35d7a768");
     release_note!("Baxter Building", "64eb11ff");

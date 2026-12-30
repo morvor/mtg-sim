@@ -503,7 +503,7 @@ fn copies_of_a_linked_ability_are_linked_to_the_same_second_ability() {
 
 #[test]
 fn a_copied_ability_wasnt_activated_and_didnt_trigger_additional_times() {
-    cr!("707.10", "707.10e", "603.2d");
+    cr!("707.10", "603.2d");
     release_note!("Echo, Perceptive Prodigy", "d1265dbc");
     release_note!("Scientist Supreme of A.I.M.", "d1265dbc");
     release_note!("Echo, Perceptive Prodigy", "35a8b444");
@@ -682,7 +682,7 @@ fn fin_fang_foom_triggers_once_however_many_artifacts_and_lands_are_targeted() {
 
 #[test]
 fn loki_compares_with_his_power_as_the_spell_is_cast() {
-    cr!("608.2h", "603.7c", "603.4");
+    cr!("603.2", "603.7b", "608.2h");
     release_note!("Loki Laufeyson", "d66111d7");
     supported("Loki Laufeyson");
     // Loki is 2/1. Divination has mana value 3: copied once he has a +1/+1 counter as it is

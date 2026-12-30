@@ -133,7 +133,7 @@ fn a_power_up_ability_whose_targets_are_all_illegal_is_used_up() {
 
 #[test]
 fn a_power_up_ability_without_targets_does_what_it_can_once_its_source_is_gone() {
-    cr!("608.2h", "115.10a");
+    cr!("113.7a", "115.10a", "609.3");
     release_note!("Bold Biochemist", "cdb0519d");
     supported("Bold Biochemist");
     // "Put a +1/+1 counter on this creature and draw two cards."
@@ -155,28 +155,25 @@ fn a_power_up_ability_without_targets_does_what_it_can_once_its_source_is_gone()
 
 #[test]
 fn hulk_reduces_only_the_generic_mana_of_a_power_up_cost() {
-    cr!("118.7", "118.7c", "702.193b");
+    cr!("118.7a", "601.2f", "602.2b");
     release_note!("Hulk, Gamma Goliath", "08ea0911");
-    supported("Hulk, Gamma Goliath");
     // "Power-up abilities of other creatures you control cost {3} less to activate."
-    // Ultron Drone's {6} becomes {3}; a power-up ability with only colored mana costs all of it.
-    let colors = crate::r_s01_common::custom_card(
-        "Five Alarm",
-        "Creature — Human Hero",
-        "{W}{U}{B}{R}{G}",
-        Some((2, 2)),
-        "Power-up — {W}{U}{B}{R}{G}: Put a +1/+1 counter on this creature.",
-    );
+    // Ultron Drone's {6} becomes {3}; Nick Fury's {W}{U}{B}{R}{G} stays what it is.
+    const FURY: &str = "Nick Fury, Agent of S.H.I.E.L.D.";
+    for name in ["Hulk, Gamma Goliath", "Ultron Drone", FURY] {
+        supported(name);
+    }
     let mut t = TestGame::new(2);
-    let hulk = old(&mut t, P0, "Hulk, Gamma Goliath");
     let drone = old(&mut t, P0, "Ultron Drone");
-    let five = t.custom(P0, colors, mtg_engine::object::Zone::Battlefield);
-    t.g.objects[five.0 as usize].entered_turn = 1;
+    assert!(!payable(&mut t, P0, drone, "CCCCC"));
+    let hulk = old(&mut t, P0, "Hulk, Gamma Goliath");
+    let fury = old(&mut t, P0, FURY);
     assert!(payable(&mut t, P0, drone, "CCC"));
     assert!(!payable(&mut t, P0, drone, "CC"));
-    assert!(payable(&mut t, P0, five, "WUBRG"));
-    assert!(!payable(&mut t, P0, five, "WUBR"));
-    assert!(!payable(&mut t, P0, five, "WUBRC"));
+    assert!(payable(&mut t, P0, fury, "WUBRG"));
+    for short in ["UBRG", "WBRG", "WURG", "WUBG", "WUBR", "WUBRC"] {
+        assert!(!payable(&mut t, P0, fury, short), "{short}");
+    }
     // His own ({6}{R}{G}) isn't reduced.
     assert!(payable(&mut t, P0, hulk, "CCCCCCRG"));
     assert!(!payable(&mut t, P0, hulk, "CCCCCRG"));
@@ -186,7 +183,7 @@ fn hulk_reduces_only_the_generic_mana_of_a_power_up_cost() {
 
 const STRIKE: &str = "Helicarrier Strike";
 
-/// P1's 5/5 attacks P0, who has two 2/2s and a 1/1 and can block. Returns P1's attacker and
+/// P1's 4/4 attacks P0, who has two 2/2s and a 1/1 and can block. Returns P1's attacker and
 /// P0's creatures.
 fn under_attack(t: &mut TestGame) -> (ObjectId, [ObjectId; 3]) {
     supported(STRIKE);
@@ -245,7 +242,7 @@ fn a_spell_whose_teamwork_cost_was_paid_was_cast_using_teamwork_and_only_once() 
     for n in [1, 3] {
         let mut t = TestGame::new(2);
         let (attacker, mine) = under_attack(&mut t);
-        // Air Elemental is a 4/4: another toughness keeps the damage on it.
+        // (With a counter the 4/4 outlives the damage, which can then be counted.)
         grow(&mut t, P1, attacker, 1);
         let from = t.asked().len();
         strike(&mut t, attacker, &mine[..n]);
@@ -265,6 +262,7 @@ fn a_permanent_with_teamwork_put_onto_the_battlefield_has_no_cost_to_pay() {
     cr!("702.194a", "601.2b");
     release_note!("Helicarrier Strike", "590fde82");
     supported("Quantum Reduction");
+    // Helicarrier Strike is an instant, so the only permanent with teamwork stands in for it:
     // Quantum Reduction (an Aura with teamwork 2), returned from the graveyard by an effect.
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");

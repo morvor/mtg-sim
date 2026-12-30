@@ -90,8 +90,11 @@ fn only_the_player_is_controlled_and_they_pay_their_own_costs() {
     cr!("724.3", "724.5a");
     release_note!("Construct a Cosmic Cube", "e7b8ca2a");
     release_note!("Construct a Cosmic Cube", "3fcf532d");
+    supported("Prodigal Pyromancer");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
+    // "{T}: This creature deals 1 damage to any target."
+    let pinger = old(&mut t, P1, "Prodigal Pyromancer");
     let theirs = t.battlefield(P1, "Mountain");
     let mine = t.lands(P0, "Mountain", 2);
     let bolts = [t.hand(P1, "Lightning Bolt"), t.hand(P1, "Lightning Bolt")];
@@ -108,8 +111,9 @@ fn only_the_player_is_controlled_and_they_pay_their_own_costs() {
     act_for_p1(&mut t, cast(bolts[0]));
     let spell = *t.g.stack.last().expect("cast");
     assert_eq!(t.g.obj(spell).controller, P1);
-    assert_eq!(t.g.obj(bears).controller, P1);
-    assert_eq!(t.g.obj(theirs).controller, P1);
+    for permanent in [bears, pinger, theirs] {
+        assert_eq!(t.g.obj(permanent).controller, P1);
+    }
     assert_eq!(t.g.turn.active, P1);
     assert!(tapped(&t, theirs));
     assert!(mine.iter().all(|m| !tapped(&t, *m)));
@@ -123,6 +127,21 @@ fn only_the_player_is_controlled_and_they_pay_their_own_costs() {
         .any(|a| matches!(a, Action::Activate { source, .. } if mine.contains(source))));
     t.resolve_all();
     assert_eq!(t.life(P1), 17);
+    // An ability activated for P1 is P1's, and P0 can't activate it for themselves.
+    let ability = t.obj_now(pinger).chars.abilities[0].uid;
+    let ping = Action::Activate {
+        source: pinger,
+        ability,
+    };
+    t.g.turn.priority = Some(P0);
+    assert!(!t.g.legal_actions(P0).contains(&ping));
+    t.g.turn.priority = Some(P1);
+    t.answer_targets(P0, &[P1.into()]);
+    act_for_p1(&mut t, ping);
+    let activated = *t.g.stack.last().expect("activated");
+    assert_eq!(t.g.obj(activated).controller, P1);
+    t.resolve_all();
+    assert_eq!((t.life(P0), t.life(P1)), (20, 16));
     // The other way around: P0's own Bolt is paid for with P0's lands, not with P1's
     // (untapped again).
     t.advance_to(P1, Step::PrecombatMain);
@@ -135,10 +154,6 @@ fn only_the_player_is_controlled_and_they_pay_their_own_costs() {
     t.g.untap(mine[0]);
     t.g.recompute();
     assert!(t.g.legal_actions(P0).contains(&cast(my_bolt)));
-    // P0 doesn't control P1's Bears: they can't block for P0 or attack on P0's next turn.
-    t.advance_to(P0, Step::BeginningOfCombat);
-    assert!(!crate::r_s02_common::can_attack(&mut t, bears));
-    assert_eq!(decider(&t.g, P1), P1);
 }
 
 #[test]
@@ -195,6 +210,7 @@ fn the_controller_sees_the_cards_in_the_game_the_player_sees() {
             method: CastMethod::Normal,
         },
     );
+    t.answer_yes(P0, true);
     t.answer_choose(P0, &[e(outside)]);
     t.resolve_all();
     assert_eq!(t.zone(outside), Zone::Outside(P1));
@@ -310,7 +326,7 @@ fn the_controller_can_make_only_legal_choices_that_are_the_players_to_make() {
     crate::r_s06_common::attach_new(&mut t, P2, "Pacifism", calm);
     let warcraft = t.hand(P2, "Master Warcraft");
     cube(&mut t);
-    // A sorcery in the upkeep: not castable, whoever decides.
+    // A sorcery in the upkeep: not castable, whoever decides. In the main phase it is.
     t.advance_to(P1, Step::Upkeep);
     let divination = Action::Cast {
         card: sorcery,
@@ -318,8 +334,12 @@ fn the_controller_can_make_only_legal_choices_that_are_the_players_to_make() {
     };
     act_for_p1(&mut t, divination.clone());
     assert!(t.g.stack.is_empty());
-    // One land a turn.
+    assert_eq!(t.zone(sorcery), Zone::Hand(P1));
     t.advance_to(P1, Step::PrecombatMain);
+    act_for_p1(&mut t, divination);
+    assert_eq!(t.g.stack.len(), 1);
+    t.resolve_all();
+    // One land a turn.
     act_for_p1(&mut t, Action::PlayLand { card: lands[0] });
     assert!(t.on_battlefield(lands[0]));
     act_for_p1(&mut t, Action::PlayLand { card: lands[1] });
@@ -347,19 +367,23 @@ fn the_controller_can_make_only_legal_choices_that_are_the_players_to_make() {
             && g.turn.stage == Stage::Priority));
     assert!(t.g.is_attacking(bears));
     assert!(!t.g.is_attacking(giant));
-    // Without it, P0 can't have the Pacified Wurm attack.
-    let mut t = TestGame::new(2);
-    let calm = t.battlefield(P1, "Craw Wurm");
-    crate::r_s06_common::attach_new(&mut t, P0, "Pacifism", calm);
-    cube(&mut t);
-    t.advance_to(P1, Step::BeginningOfCombat);
-    t.answer(
-        P0,
-        DecisionKind::Attackers,
-        Answer::Attackers(vec![(calm, P0.into())]),
-    );
-    t.advance_to(P1, Step::End);
-    assert_eq!(t.life(P0), 20);
+    // Without it, P0 can have the 6/4 Wurm attack, but not once it's Pacified.
+    for pacified in [false, true] {
+        let mut t = TestGame::new(2);
+        let wurm = t.battlefield(P1, "Craw Wurm");
+        if pacified {
+            crate::r_s06_common::attach_new(&mut t, P0, "Pacifism", wurm);
+        }
+        cube(&mut t);
+        t.advance_to(P1, Step::BeginningOfCombat);
+        t.answer(
+            P0,
+            DecisionKind::Attackers,
+            Answer::Attackers(vec![(wurm, P0.into())]),
+        );
+        t.advance_to(P1, Step::End);
+        assert_eq!(t.life(P0), if pacified { 20 } else { 14 });
+    }
 }
 
 #[test]

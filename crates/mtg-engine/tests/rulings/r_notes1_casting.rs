@@ -6,7 +6,6 @@ use crate::r_notes1_common::*;
 use crate::r_s01_common::{attack_with, stack_library, supported};
 use crate::r_s02_common::{can_activate, can_play_land, create_token, destroy};
 use crate::r_s05_common::{enter, move_to};
-use crate::r_s06_common::activate_containing;
 use crate::r_s07_common::cast_methods;
 use crate::r_s25_common::cast_new;
 use mtg_engine::decision::Decision;
@@ -84,8 +83,12 @@ fn hybrid_symbols_that_are_black_count_for_zemo() {
         ),
     ] {
         let mut t = TestGame::new(2);
-        let (zemo, _) = zemo(&mut t, &cards);
+        let (zemo, ids) = zemo(&mut t, &cards);
         assert_eq!(can_activate(&mut t, P0, zemo), enough, "{cards:?}");
+        if enough {
+            boast(&mut t, zemo, &ids, &[&[]]);
+            assert_eq!(t.stack_len(), 1);
+        }
     }
 }
 
@@ -250,11 +253,11 @@ fn a_second_boast_copies_only_the_cards_exiled_for_it() {
 
 #[test]
 fn cosmic_cube_casts_from_among_the_six_as_its_ability_resolves() {
-    cr!("608.2g", "117.1a", "202.3b");
+    cr!("608.2g", "117.1a");
     release_note!("Cosmic Cube", "16c940b8");
-    // Attacking with an Air Elemental (power 4) and a Bears: Divination (3) and Hill Giant (4)
-    // can be cast, in the declare attackers step; Craw Wurm (6) and the land can't.
-    for cast in ["Divination", "Hill Giant", ""] {
+    // Attacking with an Air Elemental (power 4) and a Bears: Divination (3), Hill Giant (4) or
+    // Opt (1) can be cast, in the declare attackers step; Craw Wurm (6) and the lands can't.
+    for cast in [Some("Divination"), Some("Hill Giant"), None] {
         supported("Cosmic Cube");
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Cosmic Cube");
@@ -274,22 +277,14 @@ fn cosmic_cube_casts_from_among_the_six_as_its_ability_resolves() {
         let bears = t.battlefield(P0, "Grizzly Bears");
         attack_with(&mut t, &[(air, P1.into()), (bears, P1.into())]);
         assert_eq!(t.stack_len(), 1);
-        let want: &[&str] = if cast.is_empty() { &[] } else { &[cast] };
-        let want: Vec<&'static str> = want
-            .iter()
-            .map(|n| {
-                if *n == "Divination" {
-                    "Divination"
-                } else {
-                    "Hill Giant"
-                }
-            })
-            .collect();
+        let want: Vec<&'static str> = cast.into_iter().collect();
         let picks = picks(&mut t, P0, &[&want]);
         t.resolve();
-        let offered = picks.lock().unwrap().seen.clone();
-        assert_eq!(offered[0].len(), 3, "{offered:?}");
-        assert!(!offered[0].contains(&e(six[2])) && !offered[0].contains(&e(six[3])));
+        let mut offered = picks.lock().unwrap().seen[0].clone();
+        offered.sort();
+        let mut three = [six[0], six[1], six[4]].map(e);
+        three.sort();
+        assert_eq!(offered, three);
         assert_eq!(stack_names(&t), want);
         t.resolve_all();
         // What wasn't cast is in the library again, not castable later in the turn.
@@ -310,7 +305,7 @@ fn cosmic_cube_casts_from_among_the_six_as_its_ability_resolves() {
 
 #[test]
 fn black_widow_lets_the_exiled_card_be_cast_at_its_usual_time_for_its_cost() {
-    cr!("601.3", "307.1", "118.8", "609.4b");
+    cr!("601.3", "307.1", "609.4b");
     release_note!("Black Widow, Super Spy", "c65e42c0");
     const WIDOW: &str = "Black Widow, Super Spy";
     supported(WIDOW);
@@ -348,7 +343,7 @@ fn black_widow_lets_the_exiled_card_be_cast_at_its_usual_time_for_its_cost() {
         t.cast(P0, spell).go();
         assert_eq!(mana_left(&t, P0), if card == "Opt" { 2 } else { 0 });
         t.resolve_all();
-        // The land isn't hers to play, and the permission ends with the turn.
+        // The land exiled on the way can't be played.
         assert!(!can_play_land(&mut t, P0, cards[0]));
     }
     // Taking the counter instead: no casting.
@@ -620,7 +615,7 @@ fn a_land_put_onto_the_battlefield_isnt_played() {
 
 #[test]
 fn sneak_is_for_your_declare_blockers_step_only() {
-    cr!("702.190a", "506.4b");
+    cr!("702.190a", "702.190b", "506.4");
     release_note!("Elektra, Daughter of the Hand", "406fec7d");
     const ELEKTRA: &str = "Elektra, Daughter of the Hand";
     supported(ELEKTRA);
@@ -656,7 +651,7 @@ fn sneak_is_for_your_declare_blockers_step_only() {
     assert!(tapped(&t, elektra) && t.g.is_attacking(t.g.current(elektra)));
     t.resolve_all();
     assert!(!t.on_battlefield(theirs));
-    // The combat damage step is too late, and so is an opponent's declare blockers step.
+    // The combat damage step is too late.
     let mut t = TestGame::new(2);
     let free = t.battlefield(P0, "Llanowar Elves");
     let elektra = t.hand(P0, ELEKTRA);
@@ -665,30 +660,27 @@ fn sneak_is_for_your_declare_blockers_step_only() {
         cast_methods(t, P0, elektra).contains(&sneak)
     };
     attack_with(&mut t, &[(free, P1.into())]);
+    t.advance_to(P0, Step::DeclareBlockers);
+    assert!(can(&mut t));
     t.advance_to(P0, Step::CombatDamage);
     assert!(!can(&mut t));
+    // On an opponent's turn P0 has no attacker, so there is nothing to return for the cost: an
+    // unblocked attacker of P1's that P0 has gained control of would have left combat.
     let mut t = TestGame::new(2);
     let theirs = t.battlefield(P1, "Grizzly Bears");
-    let mine = t.battlefield(P0, "Llanowar Elves");
     let elektra = t.hand(P0, ELEKTRA);
-    let can = |t: &mut TestGame| {
-        only_mana(t, P0, "BBB");
-        cast_methods(t, P0, elektra).contains(&sneak)
-    };
     t.set_step(P1, Step::BeginningOfCombat);
     attack_with(&mut t, &[(theirs, P0.into())]);
-    t.answer(
-        P0,
-        DecisionKind::Blockers,
-        Answer::Blockers(vec![(mine, theirs)]),
-    );
     t.advance_to(P1, Step::DeclareBlockers);
-    assert!(!can(&mut t));
+    crate::r_s06_common::give_control(&mut t, theirs, P0);
+    assert!(!t.g.is_attacking(theirs));
+    only_mana(&mut t, P0, "BBB");
+    assert!(!cast_methods(&mut t, P0, elektra).contains(&sneak));
 }
 
 #[test]
 fn captain_mar_vell_counts_spells_cast_before_he_came() {
-    cr!("601.3b", "702.8a");
+    cr!("609.4", "702.8a");
     release_note!("Captain Mar-Vell, Space-Born", "f076bd62");
     const MARVELL: &str = "Captain Mar-Vell, Space-Born";
     supported(MARVELL);
@@ -723,6 +715,15 @@ fn captain_mar_vell_counts_spells_cast_before_he_came() {
         t.advance_to(P0, Step::Upkeep);
         assert_eq!(can(&mut t), [false; 2]);
     }
+    // In response to P1's spell.
+    let mut t = TestGame::new(2);
+    t.set_step(P1, Step::PrecombatMain);
+    t.battlefield(P0, MARVELL);
+    cast_rich(&mut t, P1, "Opt", &[]);
+    let bears = cast_rich(&mut t, P0, "Grizzly Bears", &[]);
+    t.resolve();
+    assert!(t.on_battlefield(bears));
+    assert_eq!(stack_names(&t), ["Opt"]);
 }
 
 // --- Modal double-faced cards --------------------------------------------------------------------
@@ -780,7 +781,7 @@ fn only_the_face_being_cast_is_looked_at() {
 
 #[test]
 fn elsewhere_the_card_has_only_its_front_face() {
-    cr!("712.8a", "712.11", "712.7");
+    cr!("712.6a", "712.6e", "712.11");
     release_note!("Bruce Banner // The Incredible Hulk", "12548710");
     const BANNER: &str = "Bruce Banner // The Incredible Hulk";
     let mut t = TestGame::new(2);
@@ -863,22 +864,27 @@ fn mana_that_cant_be_spent_on_nonartifact_spells_pays_for_everything_else() {
             }
             assert_eq!(mana_left(t, P0), 2);
         };
-        let mut t = TestGame::new(2);
-        start(&mut t);
-        // Artifact spells; not {2}{U} or {2}{G} for a nonartifact one, with a {U} and a {G} more.
-        let stone = t.hand(P0, "Mind Stone");
-        let artifact_creature = t.hand(P0, "Bronze Sable");
-        let peek = t.hand(P0, "Divination");
-        let bears = t.hand(P0, "Centaur Courser");
-        assert!(castable(&mut t, P0, stone) && castable(&mut t, P0, artifact_creature));
-        t.g.players[0]
-            .mana_pool
-            .add_type(mtg_engine::mana::ManaType::U, 1);
-        t.g.players[0]
-            .mana_pool
-            .add_type(mtg_engine::mana::ManaType::G, 1);
-        assert!(t.cast(P0, peek).try_go().is_err());
-        assert!(t.cast(P0, bears).try_go().is_err());
+        // Artifact spells ({2}), a creature among them; not {2}{U} or {2}{G} for a nonartifact
+        // one, with a {U} or a {G} more.
+        for (card, more, ok) in [
+            ("Mind Stone", None, true),
+            ("Bronze Sable", None, true),
+            ("Divination", Some(mtg_engine::mana::ManaType::U), false),
+            (
+                "Centaur Courser",
+                Some(mtg_engine::mana::ManaType::G),
+                false,
+            ),
+        ] {
+            let mut t = TestGame::new(2);
+            start(&mut t);
+            if let Some(color) = more {
+                t.g.players[0].mana_pool.add_type(color, 1);
+            }
+            let spell = t.hand(P0, card);
+            assert_eq!(t.cast(P0, spell).try_go().is_ok(), ok, "{card}");
+            assert_eq!(mana_left(&t, P0), if ok { 0 } else { 3 }, "{card}");
+        }
         // Abilities of a land and of an artifact.
         let mut t = TestGame::new(2);
         start(&mut t);
@@ -936,29 +942,56 @@ fn a_hero_source_is_any_object_that_is_a_hero() {
             tap_for_mana(t, tower, 1);
         }
     };
-    let mut t = TestGame::new(2);
-    let mirror = t.battlefield(P0, "Barkform Harvester");
-    let rod = t.battlefield(P0, "Jayemdae Tome");
-    let bold = t.battlefield(P0, "Bold Biochemist");
-    let dead = t.graveyard(P0, "White Tiger, Amulet Keeper");
-    let hero = t.hand(P0, "White Tiger, Amulet Keeper");
-    let changeling = t.hand(P0, "Woodland Changeling");
-    let bear = t.hand(P0, "Runeclaw Bear");
-    // Four green mana from Towers.
-    towers(&mut t, 7, 4);
-    // Changeling permanents and spells, a Hero card in the graveyard ("{3}{G}, Exile this card
-    // from your graveyard: ..."), Hero spells.
-    t.graveyard(P0, "Island");
-    assert!(can_activate(&mut t, P0, mirror));
-    assert!(can_activate(&mut t, P0, dead));
-    assert!(castable(&mut t, P0, hero) && castable(&mut t, P0, changeling));
-    // Not an artifact, a Human who isn't a Hero, or a Bear.
-    assert!(t.activate(P0, rod, 0, &[]).is_err());
-    assert!(activate_containing(&mut t, P0, bold, "draw two cards").is_err());
-    assert!(t.cast(P0, bear).try_go().is_err());
-    t.activate(P0, dead, 0, &[]).unwrap();
-    assert_eq!(mana_left(&t, P0), 3);
-    assert_eq!(t.zone(dead), Zone::Exile);
+    // What P0 does with seven mana: activates an ability of a permanent with changeling, of a
+    // Hero card in the graveyard ("{3}{G}, Exile this card from your graveyard: ..."), or of a
+    // changeling card in hand (P1's Homing Sliver: "Each Sliver card in each player's hand has
+    // slivercycling {3}."), or casts a Hero or a changeling. Mana from Towers doesn't pay for the
+    // abilities of an artifact, of a Human who isn't a Hero or of a Sliver card, nor for a Bear.
+    supported("Homing Sliver");
+    let (activates, casts) = (false, true);
+    for (name, zone, cast, hero) in [
+        ("Barkform Harvester", Zone::Battlefield, activates, true),
+        (
+            "White Tiger, Amulet Keeper",
+            Zone::Graveyard(P0),
+            activates,
+            true,
+        ),
+        ("Woodland Changeling", Zone::Hand(P0), activates, true),
+        ("White Tiger, Amulet Keeper", Zone::Hand(P0), casts, true),
+        ("Woodland Changeling", Zone::Hand(P0), casts, true),
+        ("Jayemdae Tome", Zone::Battlefield, activates, false),
+        ("Bold Biochemist", Zone::Battlefield, activates, false),
+        ("Plated Sliver", Zone::Hand(P0), activates, false),
+        ("Runeclaw Bear", Zone::Hand(P0), casts, false),
+    ] {
+        supported(name);
+        let (color, plain) = match name {
+            "Bold Biochemist" => (1, "UUUUUUU"),
+            _ => (4, "GGGGGGG"),
+        };
+        for from_towers in [true, false] {
+            let mut t = TestGame::new(2);
+            t.battlefield(P1, "Homing Sliver");
+            let island = t.graveyard(P0, "Island");
+            let id = t.place_def(P0, mtg_engine::card::card(name), zone);
+            if from_towers {
+                towers(&mut t, 7, color);
+            } else {
+                only_mana(&mut t, P0, plain);
+            }
+            let done = if cast {
+                t.cast(P0, id).try_go().is_ok()
+            } else if name == "Barkform Harvester" {
+                t.activate(P0, id, 0, &[e(island)]).is_ok()
+            } else {
+                t.activate(P0, id, 0, &[]).is_ok()
+            };
+            assert_eq!(done, hero || !from_towers, "{name} {cast} {from_towers}");
+            assert_eq!(t.stack_len(), usize::from(done), "{name}");
+            assert_eq!(mana_left(&t, P0) == 7, !done, "{name}");
+        }
+    }
     // A Hero that lost its creature types is no Hero. Amoeboid Changeling: "{T}: Target creature
     // loses all creature types until end of turn."
     let mut t = TestGame::new(2);
@@ -969,6 +1002,8 @@ fn a_hero_source_is_any_object_that_is_a_hero() {
     t.resolve_all();
     towers(&mut t, 2, 4);
     assert!(t.activate(P0, lad, 0, &[]).is_err());
+    only_mana(&mut t, P0, "GG");
+    t.activate(P0, lad, 0, &[]).unwrap();
 }
 
 #[test]
