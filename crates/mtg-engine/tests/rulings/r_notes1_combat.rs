@@ -521,7 +521,7 @@ fn the_kingpin_changes_only_the_combat_damage_assigned() {
         assert_eq!(t.life(P1), 20 - kingpins - 3 - 6);
     }
     // HULK SMASH!: "Target creature you control deals damage equal to its power to target
-    // creature an opponent controls." One damage, and Crew or teamwork would count 1 as well.
+    // creature an opponent controls." One damage.
     let (mut t, kingpin) = start(true);
     let theirs = t.battlefield(P1, "Craw Wurm");
     let smash = t.hand(P0, "HULK SMASH!");

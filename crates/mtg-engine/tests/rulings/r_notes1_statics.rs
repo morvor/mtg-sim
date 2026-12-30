@@ -477,8 +477,8 @@ fn i_am_iron_man_crews_nothing_and_leaves_the_other_types() {
     crew(&mut t, P0, ark, &[bears]);
     t.resolve();
     assert_eq!(waiting(&t, ark), 1);
-    // Other types stay: an Equipment, an enchantment creature God (with Theros's
-    // supertype), a land creature.
+    // Other types stay: an Equipment, an enchantment creature, a land creature, a Treasure, a
+    // legendary creature.
     for (name, types, subtypes) in [
         ("Bonesplitter", vec![CardType::Artifact], vec!["Equipment"]),
         (
