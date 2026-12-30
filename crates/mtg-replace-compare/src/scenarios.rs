@@ -647,6 +647,8 @@ pub fn all() -> Vec<Scenario> {
                 t.g.turn.priority = Some(P0);
                 t.cast(P0, copy).go();
                 t.resolve();
+                // (Nothing applies to that; a card is exiled.)
+                bolt(t, P0, pl(P1));
             },
         },
         Scenario {
