@@ -93,6 +93,11 @@ pub fn is_sequencing(e: &Effect) -> bool {
             // the battlefield ..., then exile them again": the returned creatures' enters
             // abilities trigger, Lae'zel's Acrobatics' rulings).
             | Effect::RollDice(_)
+            // A coin flip and what winning, losing, heads or tails does (CR 705.2): the flip is
+            // done before those instructions ("Flip a coin. If you win the flip, destroy all
+            // creatures with power 2 or less.": a creature with "whenever a player wins a coin
+            // flip" was still there when the flip was won).
+            | Effect::FlipCoins(_)
     )
 }
 
