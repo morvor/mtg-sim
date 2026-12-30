@@ -155,7 +155,7 @@ fn a_creature_that_loses_double_strike_between_the_steps_deals_damage_once() {
 
 #[test]
 fn pet_sehlat_needs_another_attacker_anywhere() {
-    cr!("508.1b", "508.1c");
+    cr!("506.5", "508.1b", "508.1c");
     ruling!(
         "Pet Sehlat",
         "Although Pet Sehlat can't attack alone, other attacking creatures don't have to attack the same player, planeswalker, or battle. For example, Pet Sehlat could attack an opponent and another creature could attack a planeswalker that opponent controls."
@@ -184,7 +184,7 @@ fn pet_sehlat_needs_another_attacker_anywhere() {
 
 #[test]
 fn pet_sehlat_keeps_attacking_when_the_other_attacker_is_gone() {
-    cr!("508.1c", "506.4");
+    cr!("506.4", "506.5", "508.1c");
     ruling!(
         "Pet Sehlat",
         "Pet Sehlat can be declared as an attacker only if another creature is declared as an attacker at the same time. Once it's attacking, removing the other creature won't cause Pet Sehlat to stop attacking."

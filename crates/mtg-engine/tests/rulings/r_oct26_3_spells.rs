@@ -161,8 +161,8 @@ fn make_it_so_does_what_it_can_with_one_legal_target() {
         assert_eq!(t.hand_size(P0), 0);
         assert_eq!(t.graveyard_size(P0), 1);
     }
-    // With no player to target or no permanent of your own,
-    // only the second mode can be chosen.
+    // With no player to target or no permanent of your own, only the second mode can be
+    // chosen.
     let modes = |t: &mut TestGame| {
         let from = t.asked().len();
         let spell = t.hand(P0, "Make It So");
@@ -177,10 +177,21 @@ fn make_it_so_does_what_it_can_with_one_legal_target() {
         t.resolve_all();
         (available, tokens(t, P0).len(), t.hand_size(P0))
     };
+    for has_permanent in [false, true] {
+        let mut t = TestGame::new(2);
+        if has_permanent {
+            // "You have shroud." (P0, with a permanent to target); "You have hexproof." (P1)
+            t.battlefield(P0, "True Believer");
+            t.battlefield(P1, "Leyline of Sanctity");
+        }
+        let (available, officers, drawn) = modes(&mut t);
+        assert_eq!(available, Some(vec![1]), "{has_permanent}");
+        assert_eq!((officers, drawn), (1, 2));
+    }
+    // With both, either mode can be chosen.
     let mut t = TestGame::new(2);
-    let (available, officers, drawn) = modes(&mut t);
-    assert_eq!(available, Some(vec![1]));
-    assert_eq!((officers, drawn), (1, 2));
+    t.battlefield(P0, "True Believer");
+    assert_eq!(modes(&mut t).0, Some(vec![0, 1]));
 }
 
 #[test]

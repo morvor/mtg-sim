@@ -7,13 +7,15 @@ use crate::r_p020_common::entered_as_riftwatcher;
 use crate::r_p021_common::{assert_printed, dressed_giant, red};
 use crate::r_p023_common::{assert_wolf, dressed_wolf, wolf_token};
 use crate::r_s01_common::{attack_with, supported, tokens};
-use crate::r_s04_common::{add_mana, next_upkeep};
+use crate::r_s04_common::{add_mana, next_upkeep, top_of_stack};
 use crate::r_s05_common::enter;
 use crate::r_s06_common::{attach_new, attached_to, has_kw};
 use crate::r_s08_common::is_tapped;
 use crate::r_s10_common::attacking;
 use crate::r_s17_common::{become_copy, token_copy};
-use crate::r_s25_common::{abilities_from, cast_new, lands_for_cost, legendary, name_now};
+use crate::r_s25_common::{
+    abilities_from, cast_new, lands_for_cost, legendary, name_now, targets_of,
+};
 use crate::r_s26_common::{dress_up, fresh, modify_until_eot, new_tokens};
 use crate::r_s27_common::{prodigy_copy_has_x_0, prodigy_x3};
 use crate::r_s29_common::put_counters;
@@ -54,7 +56,10 @@ fn mirror_universe_intrusion_copies_whats_printed_with_menace() {
             t.lands(P0, "Swamp", 1);
         }
         let card = t.hand(P0, "Mirror Universe Intrusion");
-        t.cast(P0, card).kicked(kicked).target(giant).go();
+        // Kicked, it targets an opponent, not a creature.
+        let target = if kicked { FOE } else { e(giant) };
+        t.cast(P0, card).kicked(kicked).target(target).go();
+        assert_eq!(targets_of(&t, top_of_stack(&t)), vec![target]);
         t.resolve_all();
         let made = tokens(&t, P0);
         assert_eq!(made.len(), if kicked { 2 } else { 1 });
@@ -78,6 +83,68 @@ fn mirror_universe_intrusion_copies_whats_printed_with_menace() {
         let token = named(&t, P0, "Hill Giant")[0];
         let copy = token_copy(&mut t, P0, token)[0];
         assert!(has_kw(&t, copy, KeywordKind::Menace));
+    }
+}
+
+#[test]
+fn mirror_universe_intrusion_copies_a_token_and_a_copy() {
+    cr!("111.3", "707.2", "707.3", "707.9a");
+    ruling!(
+        "Mirror Universe Intrusion",
+        "If a copied creature is a token, the token that's created copies the original characteristics of that token as stated by the effect that created that token, with the listed exception."
+    );
+    ruling!(
+        "Mirror Universe Intrusion",
+        "If a copied creature is copying something else, then the token enters as whatever that creature copied, with the listed exception."
+    );
+    for kicked in [false, true] {
+        for of_token in [false, true] {
+            if kicked && of_token {
+                continue;
+            }
+            // P1's Wolf token and their Grizzly Bears that copy P0's Serra Angel, both
+            // changed in the ways a copy doesn't copy.
+            let mut t = TestGame::new(2);
+            let angel = t.battlefield(P0, "Serra Angel");
+            let bears = t.battlefield(P1, "Grizzly Bears");
+            become_copy(&mut t, bears, angel);
+            dress_up(&mut t, bears);
+            let wolf = dressed_wolf(&mut t, P1);
+            lands_for_cost(&mut t, P0, "Mirror Universe Intrusion");
+            if kicked {
+                t.lands(P0, "Island", 5);
+                t.lands(P0, "Swamp", 1);
+            }
+            let card = t.hand(P0, "Mirror Universe Intrusion");
+            let target = match (kicked, of_token) {
+                (true, _) => FOE,
+                (_, true) => e(wolf),
+                _ => e(bears),
+            };
+            t.cast(P0, card).kicked(kicked).target(target).go();
+            t.resolve_all();
+            let (wolves, angels) = (named(&t, P0, "Wolf"), tokens(&t, P0));
+            let angels: Vec<ObjectId> = (angels.into_iter())
+                .filter(|i| !wolves.contains(i))
+                .collect();
+            assert_eq!(wolves.len(), usize::from(kicked || of_token));
+            assert_eq!(angels.len(), usize::from(kicked || !of_token));
+            for w in wolves {
+                assert_wolf(&t, w, true, true);
+                assert!(fresh(&t, w) && has_kw(&t, w, KeywordKind::Menace));
+            }
+            for a in angels {
+                let white = ColorSet::single(Color::White);
+                assert_printed(&t, a, "Serra Angel", white, Some((4, 4)), true);
+                for k in [
+                    KeywordKind::Flying,
+                    KeywordKind::Vigilance,
+                    KeywordKind::Menace,
+                ] {
+                    assert!(has_kw(&t, a, k), "{k:?}");
+                }
+            }
+        }
     }
 }
 
@@ -193,7 +260,7 @@ fn replicators_token_has_and_uses_the_enters_abilities() {
 
 #[test]
 fn replicator_copies_the_tokens_original_characteristics() {
-    cr!("707.2", "111.4", "508.4");
+    cr!("707.2", "111.3");
     ruling!(
         "Replicator",
         "The token copies the original characteristics of the target token as stated by the effect that created it (unless that token is copying something else; see below). It doesn't copy whether that token is tapped or untapped, whether it has any counters on it, or any Auras or Equipment attached to it, or any non-copy effects that have changed its types, color, power and toughness, and so on. Notably, the token you create won't be attacking, even if the original token is."
@@ -320,7 +387,7 @@ fn tribbles_in_upkeep() -> (TestGame, ObjectId) {
 
 #[test]
 fn tribbles_that_left_are_copied_as_they_last_were() {
-    cr!("608.2h", "707.2", "608.2i");
+    cr!("608.2h", "707.2");
     ruling!(
         "Troubling Tribbles",
         "If Troubling Tribbles leaves the battlefield before its last ability resolves, the token will still enter as a copy of Troubling Tribbles, using its copiable values from when it was last on the battlefield."

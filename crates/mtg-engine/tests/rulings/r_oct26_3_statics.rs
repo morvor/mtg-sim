@@ -4,7 +4,7 @@
 use crate::r_oct26_1_common::{e, named};
 use crate::r_oct26_3_common::*;
 use crate::r_p001_common::replacement_choices_since;
-use crate::r_s01_common::{attack_with, supported, tokens};
+use crate::r_s01_common::{supported, tokens};
 use crate::r_s02_common::{can_cast, can_play_land};
 use crate::r_s03_common::respond;
 use crate::r_s04_common::{add_mana, can_cycle};
@@ -12,7 +12,6 @@ use crate::r_s05_common::{enter, move_to};
 use crate::r_s06_common::{attach_new, give_control, has_kw};
 use crate::r_s08_common::is_tapped;
 use crate::r_s21_common::genesis_wave;
-use crate::r_s24_common::enter_together;
 use crate::r_s25_common::{abilities_from, cast_new};
 use crate::r_s30_common::pick_replacement;
 use mtg_engine::decision::{Answer, Decision};
@@ -290,7 +289,7 @@ fn a_permanent_with_the_citys_ability_needs_the_ability() {
 
 #[test]
 fn whats_attached_comes_back_with_what_the_city_phased_out() {
-    cr!("702.26g", "702.26h", "702.26i");
+    cr!("702.26g", "702.26h");
     // P1's Bonesplitter, an artifact, on P0's Grizzly Bears, and P1's Aura: they phase out
     // with it, indirectly, and in with it, in P0's untap step.
     let mut t = TestGame::new(2);
@@ -376,44 +375,6 @@ fn the_citys_last_chapter_sacrifices_any_creature_token() {
 // ---------------------------------------------------------------------------------------
 // Nog, Ambitious Cadet
 // ---------------------------------------------------------------------------------------
-
-const NOG: &str = "Nog, Ambitious Cadet";
-
-/// P0 activates Nog's `n`th activated ability (0: "If Nog is a Rogue, ...", 1: "If Nog is a
-/// Scout, ..."); it stays on the stack.
-fn use_nog(t: &mut TestGame, nog: ObjectId, n: usize) {
-    add_mana(t, P0, ManaType::C, if n == 0 { 1 } else { 3 });
-    t.activate(P0, nog, n, &[]).unwrap();
-}
-
-/// Nog with both of his activated abilities resolved, the first and then the second.
-fn officer_nog() -> (TestGame, ObjectId) {
-    supported(NOG);
-    let mut t = TestGame::new(2);
-    let nog = t.battlefield(P0, NOG);
-    use_nog(&mut t, nog, 0);
-    t.resolve_all();
-    use_nog(&mut t, nog, 1);
-    t.resolve_all();
-    (t, nog)
-}
-
-fn types(t: &TestGame, id: ObjectId) -> Vec<String> {
-    let o = t.obj_now(id);
-    o.chars.subtypes.iter().map(|s| s.to_string()).collect()
-}
-
-/// How many abilities "Whenever Nog becomes tapped, surveil 2." he has.
-fn surveils(t: &TestGame, id: ObjectId) -> usize {
-    let abilities = &t.obj_now(id).chars.abilities;
-    abilities
-        .iter()
-        .filter(|a| {
-            matches!(a.kind, mtg_engine::ability::AbilityKind::Triggered(_))
-                && a.text.contains("becomes tapped")
-        })
-        .count()
-}
 
 #[test]
 fn nogs_changes_last() {
@@ -545,7 +506,7 @@ fn nog_may_be_a_rogue_or_scout_in_any_way() {
 
 #[test]
 fn nogs_graveyard_lands_are_played_at_the_usual_times() {
-    cr!("116.2a", "305.1", "305.2a", "305.3");
+    cr!("116.2a", "305.1", "305.3");
     ruling!(
         "Nog, Ambitious Cadet",
         "The ability \"You may play lands from your graveyard\" doesn't change the times when you can play those land cards. You can still play lands only during your main phase when you have priority and the stack is empty. It also doesn't allow you to activate abilities (such as cycling) of land cards in your graveyard."
@@ -623,8 +584,6 @@ fn nogs_additional_land_adds_to_exploration() {
 // ---------------------------------------------------------------------------------------
 // Mr. Spock, Science Officer: "If you would draw a card, draw two cards instead."
 // ---------------------------------------------------------------------------------------
-
-const SPOCK: &str = "Mr. Spock, Science Officer";
 
 #[test]
 fn mr_spock_doubles_each_of_several_draws() {

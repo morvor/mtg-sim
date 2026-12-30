@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 use mtg_engine::events::Event;
+use mtg_engine::mana::ManaType;
 use mtg_engine::testing::*;
 use mtg_engine::types::*;
 use mtg_engine::*;
@@ -76,4 +77,45 @@ pub fn life_events(t: &TestGame) -> Vec<(PlayerId, i64)> {
             _ => None,
         })
         .collect()
+}
+
+pub const SPOCK: &str = "Mr. Spock, Science Officer";
+
+pub const NOG: &str = "Nog, Ambitious Cadet";
+
+/// P0 activates Nog's `n`th activated ability (0: "If Nog is a Rogue, ...", 1: "If Nog is a
+/// Scout, ..."); it stays on the stack.
+pub fn use_nog(t: &mut TestGame, nog: ObjectId, n: usize) {
+    crate::r_s04_common::add_mana(t, P0, ManaType::C, if n == 0 { 1 } else { 3 });
+    t.activate(P0, nog, n, &[]).unwrap();
+}
+
+/// Nog with both of his activated abilities resolved, the first and then the second.
+pub fn officer_nog() -> (TestGame, ObjectId) {
+    crate::r_s01_common::supported(NOG);
+    let mut t = TestGame::new(2);
+    let nog = t.battlefield(P0, NOG);
+    use_nog(&mut t, nog, 0);
+    t.resolve_all();
+    use_nog(&mut t, nog, 1);
+    t.resolve_all();
+    (t, nog)
+}
+
+/// The subtypes `id` has.
+pub fn types(t: &TestGame, id: ObjectId) -> Vec<String> {
+    let o = t.obj_now(id);
+    o.chars.subtypes.iter().map(|s| s.to_string()).collect()
+}
+
+/// How many abilities "Whenever Nog becomes tapped, surveil 2." he has.
+pub fn surveils(t: &TestGame, id: ObjectId) -> usize {
+    let abilities = &t.obj_now(id).chars.abilities;
+    abilities
+        .iter()
+        .filter(|a| {
+            matches!(a.kind, mtg_engine::ability::AbilityKind::Triggered(_))
+                && a.text.contains("becomes tapped")
+        })
+        .count()
 }

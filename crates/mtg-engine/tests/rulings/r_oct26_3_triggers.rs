@@ -18,7 +18,7 @@ use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::game::GameConfig;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
-use mtg_engine::object::Zone;
+use mtg_engine::object::{ObjKind, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -28,9 +28,19 @@ use mtg_engine::*;
 // "Whenever ... casts ..." and "becomes the target": the ability resolves first.
 // ---------------------------------------------------------------------------------------
 
+/// How the spell or ability that caused a trigger leaves the stack in response to it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Leaves {
+    No,
+    Countered,
+    /// Returned to its owner's hand without being countered (a spell).
+    Returned,
+}
+
 /// `source`'s ability has triggered from `cause` (a spell or an ability on the stack): it
-/// resolves (`done` holds) with `cause` still on the stack, and also when `cause` is
-/// countered in response with `counter` (by no spell or ability if it's empty).
+/// resolves (`done` holds) with `cause` still on the stack, also when `cause` is countered in
+/// response with `counter`, and when a spell is returned to its owner's hand with
+/// Unsubstantiate (both by no spell or ability if `counter` is empty).
 fn resolves_first(
     card: &str,
     counter: &str,
@@ -38,28 +48,44 @@ fn resolves_first(
     done: impl Fn(&TestGame, ObjectId) -> bool,
 ) {
     supported(card);
-    for countered in [false, true] {
+    for leaves in [Leaves::No, Leaves::Countered, Leaves::Returned] {
         let mut t = TestGame::new(2);
         let (source, cause) = setup(&mut t);
         t.settle();
         assert_eq!(abilities_from(&t, source), vec![top_of_stack(&t)], "{card}");
         assert_eq!(t.stack_len(), 2, "{card}");
         assert!(!done(&t, source), "{card}");
-        if countered {
-            if counter.is_empty() {
+        let is_spell = t.obj(cause).kind != ObjKind::StackAbility;
+        match leaves {
+            Leaves::No => {}
+            Leaves::Countered if counter.is_empty() => {
                 assert!(t.g.counter(cause, None));
                 t.settle();
-            } else {
+            }
+            Leaves::Countered => {
                 cast_new(&mut t, P1, counter, &[e(cause)]);
                 t.resolve();
             }
-            assert!(!t.g.stack.contains(&cause), "{card}");
-            assert_eq!(t.stack_len(), 1, "{card}");
+            // "Return target spell or creature to its owner's hand."
+            Leaves::Returned if is_spell => {
+                let owner = t.obj(cause).owner;
+                if counter.is_empty() {
+                    move_to(&mut t, cause, Zone::Hand(owner));
+                } else {
+                    cast_new(&mut t, P1, "Unsubstantiate", &[e(cause)]);
+                    t.resolve();
+                }
+                assert_eq!(t.zone(cause), Zone::Hand(owner), "{card}");
+            }
+            Leaves::Returned => continue,
         }
+        let stays = leaves == Leaves::No;
+        assert_eq!(t.g.stack.contains(&cause), stays, "{card}");
+        assert_eq!(t.stack_len(), 1 + usize::from(stays), "{card}");
         t.resolve();
-        assert!(done(&t, source), "{card}, countered: {countered}");
-        assert_eq!(t.g.stack.contains(&cause), !countered, "{card}");
-        assert_eq!(t.stack_len(), usize::from(!countered), "{card}");
+        assert!(done(&t, source), "{card}, {leaves:?}");
+        assert_eq!(t.g.stack.contains(&cause), stays, "{card}");
+        assert_eq!(t.stack_len(), usize::from(stays), "{card}");
     }
 }
 
@@ -608,7 +634,7 @@ fn x_is_counted_once_as_the_ability_resolves() {
 
 #[test]
 fn picards_power_is_checked_as_the_ability_resolves() {
-    cr!("608.2h", "608.2i", "113.7a");
+    cr!("113.7a", "608.2h");
     ruling!(
         "Picard, Leading by Example",
         "The value of X is calculated only once, as Picard's ability resolves. If Picard is no longer on the battlefield at that time, use his power as he last existed on the battlefield to determine the value of X."
@@ -739,7 +765,7 @@ fn sulu_checks_what_entered_as_he_becomes_tapped() {
 
 #[test]
 fn support_missions_counters_are_looked_up_if_its_gone() {
-    cr!("608.2h", "608.2i", "113.7a");
+    cr!("113.7a", "608.2h");
     ruling!(
         "Support Mission",
         "If Support Mission isn't on the battlefield as its ability resolves, use the number of quest counters it had on it before it left the battlefield to determine whether or not you put two +1/+1 counters on the creature, noting that you won't be able to put another quest counter on Support Mission for that time the ability resolves."
@@ -781,7 +807,7 @@ fn support_missions_counters_are_looked_up_if_its_gone() {
 
 #[test]
 fn vengeance_missions_counters_are_looked_up_if_its_gone() {
-    cr!("608.2h", "608.2i", "113.7a");
+    cr!("113.7a", "608.2h");
     ruling!(
         "Vengeance Mission",
         "If Vengeance Mission isn't on the battlefield as its ability resolves, use the number of quest counters it had on it before it left the battlefield to determine whether or not the opponent loses 2 life, noting that you won't be able to put another quest counter on it for that time the ability resolves."
@@ -849,15 +875,19 @@ fn a_source_that_phased_out_is_looked_up_as_it_last_was() {
         assert!(phased_in(&t, mission));
         assert_eq!(t.counters(mission, "quest"), quests);
     }
+    // Picard is a 4/4 with a counter under Glorious Anthem, which doesn't affect him any more
+    // while he's phased out: his power as he last existed is 4, not 3.
     let mut t = TestGame::new(2);
+    t.battlefield(P0, "Glorious Anthem");
     let picard = t.battlefield(P0, "Picard, Leading by Example");
     let bears = t.battlefield(P0, "Grizzly Bears");
     put_counters(&mut t, picard, counters::PLUS1, 1);
+    assert_eq!((t.pt(picard), t.pt(bears)), ((4, 4), (3, 3)));
     add_mana(&mut t, P0, ManaType::C, 1);
     t.activate(P0, picard, 0, &[e(bears)]).unwrap();
     phase_out(&mut t, picard);
     t.resolve_all();
-    assert_eq!(t.pt(bears), (5, 5));
+    assert_eq!(t.pt(bears), (7, 7));
 }
 
 #[test]
@@ -1042,7 +1072,7 @@ fn the_doctor_puts_no_counters_with_an_illegal_target() {
 
 #[test]
 fn the_measure_of_a_man_returns_every_card_its_first_chapter_exiled() {
-    cr!("607.2a", "707.10", "715.2b");
+    cr!("607.2a", "607.3", "707.10", "715.2b");
     ruling!(
         "The Measure of a Man",
         "If The Measure of a Man's first chapter ability exiled more than one permanent (usually because the ability was copied), its third chapter ability will return all of the exiled cards to the battlefield under their owners' control."
