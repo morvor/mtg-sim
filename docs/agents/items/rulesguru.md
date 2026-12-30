@@ -45,6 +45,10 @@ one every 6 seconds, one id a request, so nothing more was sent. The other 20 (b
 The coordinator, Dec 25: try them again on Dec 26 at the earliest, with the next batch: 20 questions a request, at most one request a minute; at another
 429, stop for that day and report it. The same pace holds for every later batch. (The merge left four engine bugs to this item, not five: xmage-tests-1 had one first.)
 
+rg-08's other 20 and the first 33 of rg-11, up to id 525 (rulesguru-6, Dec 30): 50 agree, 1 covered, 2 differ (521, 525: who creates the tokens Gather
+Specimens takes, provisional `who-creates-a-token-that-enters-under-another-players-control`), 0 outdated.
+One engine bug, met while testing 338: Panglacial Wurm could be cast from below the top four cards an Aven Mindcensor leaves the search.
+
 For each question, in this order:
 1. Read the question and work out the answer from the CR in data/, the Oracle texts and the rulings **before** reading RulesGuru's.
 2. Write the test, asserting the answer the rules give (`cr!`, `ruling!`, `rulesguru!`), **before** running the engine on it. Never fit
