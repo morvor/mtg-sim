@@ -1288,8 +1288,8 @@ life instead", CR 614.1a, Boon Reflection's and Rhox Faithmender's rulings;
 (everything a player owns in some zones, permanents whoever controls them: Lich's
 Mirror's rulings; `cards_zones::lich_s_mirror_moves_what_its_controller_owns_draws_seven_and_sets_life`);
 `Action::PreventEach` (a prevention whose additional effect happens for each source and
-recipient of the damage it applies to, reading 26: "If a source would deal damage to you, prevent that damage. Put an
-incarnation counter on ~", Nine Lives's and Ironscale Hydra's rulings;
+recipient of the damage it applies to, reading 26: "If a source would deal damage to you,
+prevent that damage. Put an incarnation counter on ~", Nine Lives's and Ironscale Hydra's rulings;
 `cr615::r615_5_a_source_wording_prevention_puts_a_counter_for_each_source`). Fixed by
 nversion-replacement-3: `prevent`'s additional effect (CR 615.5) happens once for all the
 damage it prevents to one recipient at the same time, not once per damage event
