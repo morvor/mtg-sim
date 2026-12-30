@@ -357,7 +357,11 @@ impl Tx<'_> {
             if crate::kw::prototype::is_prototyped(o) {
                 return Err("prototype".into());
             }
-            if o.chars.has_subtype("Room") || o.base.has_subtype("Room") {
+            // (Also what copies or is merged with one: it has the halves, `rooms.rs`.)
+            if o.chars.has_subtype("Room")
+                || o.base.has_subtype("Room")
+                || crate::rooms::room_card(g, id).is_some()
+            {
                 return Err("room".into());
             }
             if o.phased_out_indirectly && !o.phased_out {

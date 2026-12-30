@@ -238,6 +238,7 @@ fn instructions(body: &Effect) -> Vec<Instruction> {
         Effect::Seq(v) if !crate::trigger_timing::creates_tokens_together(v) => v.clone(),
         e => vec![e.clone()],
     };
+    let list = list.into_iter().flat_map(each_players_instructions);
     let mut out: Vec<Instruction> = Vec::new();
     let mut pending: Vec<Effect> = Vec::new();
     for e in list {
@@ -284,6 +285,43 @@ fn instructions(body: &Effect) -> Vec<Instruction> {
         ins.tokens_apart = refers[i + 1..].iter().any(|r| *r);
     }
     out
+}
+
+/// What a body has the player it's performed for do ("each opponent may draw a card and create a
+/// ... token": those who accepted), as separate instructions if none of them refers to another:
+/// each is performed for all those players before the next (CR 608.2e), so their tokens are
+/// created together (Tempt with Bunnies).
+fn each_players_instructions(e: Effect) -> Vec<Effect> {
+    match e {
+        Effect::AsPlayer {
+            who: who @ PlayerRef::Iterated,
+            effect,
+        } => match *effect {
+            Effect::Seq(v)
+                if v.iter().all(|e| {
+                    matches!(
+                        e,
+                        Effect::Draw { .. }
+                            | Effect::CreateToken { .. }
+                            | Effect::GainLife { .. }
+                            | Effect::LoseLife { .. }
+                    )
+                }) =>
+            {
+                v.into_iter()
+                    .map(|e| Effect::AsPlayer {
+                        who: who.clone(),
+                        effect: Box::new(e),
+                    })
+                    .collect()
+            }
+            other => vec![Effect::AsPlayer {
+                who,
+                effect: Box::new(other),
+            }],
+        },
+        e => vec![e],
+    }
 }
 
 /// Whether `e` reads the variable `var` (`{"Var": n}` in its serialized form: `Sel::Var`,

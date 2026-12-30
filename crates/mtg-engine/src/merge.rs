@@ -156,6 +156,17 @@ fn refresh(g: &mut Game, id: ObjectId) {
         .iter()
         .flat_map(|c| component_chars(g, *c).abilities)
         .collect();
+    // A Room beneath the topmost component gives the merged permanent its halves (`rooms.rs`).
+    base.room_beneath = comps[1..].iter().find_map(|c| {
+        let o = g.obj(*c);
+        let printed = match (&o.card, o.kind) {
+            (Some(card), ObjKind::Card) => Some(crate::card::PrintedCard(card.clone())),
+            _ => o.base.printed.clone(),
+        };
+        printed
+            .filter(|p| crate::rooms::is_room_card(&p.0))
+            .or(o.base.room_beneath.clone())
+    });
     let t = g.obj(top);
     let (card, kind, face, face_down) = (t.card.clone(), t.kind, t.face, t.face_down);
     let o = &mut g.objects[id.0 as usize];

@@ -127,8 +127,29 @@ pub fn uses_toughness(kw: KeywordKind) -> SmolStr {
     SmolStr::new(format!("tap_total_power:{}:toughness", kw.name()))
 }
 
-/// Whether `creature` may be tapped to pay a [`CostPart::TapTotalPower`] cost for `kw`.
-pub fn can_be_tapped_for(g: &Game, kw: KeywordKind, creature: ObjectId) -> bool {
+/// Whether an effect about crewing Vehicles, or saddling Mounts, says something about a crew or
+/// saddle ability of `permanent`: only if it's a Vehicle (CR 702.122b, 702.122d) or a Mount, not
+/// another permanent that has the ability (a Mount that lost that creature type).
+fn is_what_is_paid_for(g: &Game, kw: KeywordKind, permanent: Option<ObjectId>) -> bool {
+    let subtype = match kw {
+        KeywordKind::Crew => "Vehicle",
+        KeywordKind::Saddle => "Mount",
+        _ => return true,
+    };
+    permanent.is_none_or(|p| g.obj(p).chars.has_subtype(subtype))
+}
+
+/// Whether `creature` may be tapped to pay a [`CostPart::TapTotalPower`] cost for `kw` of
+/// `permanent`.
+pub fn can_be_tapped_for(
+    g: &Game,
+    kw: KeywordKind,
+    creature: ObjectId,
+    permanent: Option<ObjectId>,
+) -> bool {
+    if !is_what_is_paid_for(g, kw, permanent) {
+        return true;
+    }
     let cant = cant_tap_for(kw);
     !g.statics.customs.iter().any(|(src, _, name)| {
         *name == cant && g.obj(*src).attached_to == Some(Entity::Object(creature))
@@ -160,6 +181,9 @@ pub fn power_for(
     permanent: Option<ObjectId>,
 ) -> i64 {
     let o = g.obj(creature);
+    if !is_what_is_paid_for(g, kw, permanent) {
+        return o.power() as i64;
+    }
     let own = g.statics.customs.iter();
     let mut names: Vec<(Timestamp, SmolStr)> = own
         .filter(|(src, ..)| *src == creature)
@@ -200,7 +224,14 @@ pub fn power_for(
 }
 
 /// Creatures `p` could tap to pay a total-power cost for `kw` with `filter`.
-fn candidates(g: &Game, p: PlayerId, filter: &Filter, kw: KeywordKind, ctx: &Ctx) -> Vec<ObjectId> {
+fn candidates(
+    g: &Game,
+    p: PlayerId,
+    src: Option<ObjectId>,
+    filter: &Filter,
+    kw: KeywordKind,
+    ctx: &Ctx,
+) -> Vec<ObjectId> {
     g.objects_matching(filter, ctx)
         .into_iter()
         .filter(|o| {
@@ -208,7 +239,7 @@ fn candidates(g: &Game, p: PlayerId, filter: &Filter, kw: KeywordKind, ctx: &Ctx
             ob.controller == p
                 && ob.zone == Zone::Battlefield
                 && !ob.tapped
-                && can_be_tapped_for(g, kw, *o)
+                && can_be_tapped_for(g, kw, *o, src)
         })
         .collect()
 }
@@ -223,7 +254,7 @@ pub(crate) fn with_power(
     kw: KeywordKind,
     ctx: &Ctx,
 ) -> Vec<(ObjectId, i64)> {
-    let mut all = candidates(g, p, filter, kw, ctx)
+    let mut all = candidates(g, p, src, filter, kw, ctx)
         .into_iter()
         .map(|c| (c, power_for(g, kw, c, src)))
         .collect::<Vec<_>>();
@@ -264,7 +295,7 @@ pub fn pay_total_power(
     let need = g.eval_value(power, ctx);
     let left = TapsLeft::of(g, p, later, src, ctx);
     let leaves = |v: &[ObjectId]| left.as_ref().is_none_or(|left| left.payable_without(v));
-    let mut cands = candidates(g, p, filter, kw, ctx);
+    let mut cands = candidates(g, p, src, filter, kw, ctx);
     cands.retain(|c| leaves(&[*c]));
     let total =
         |g: &Game, v: &[ObjectId]| -> i64 { v.iter().map(|c| power_for(g, kw, *c, src)).sum() };

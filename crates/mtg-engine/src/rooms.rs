@@ -8,7 +8,11 @@
 //!
 //! The halves and the static abilities of the shared type line are part of the copiable
 //! values (CR 709.5, 709.5b): [`Characteristics::printed`] carries the halves, and the locks
-//! apply after copy effects according to each permanent's own designations.
+//! apply after copy effects according to each permanent's own designations. A merged permanent
+//! with a Room beneath its topmost component has those static abilities too (CR 702.140e,
+//! [`Characteristics::room_beneath`]): it isn't a Room, but it has the abilities of the
+//! unlocked half only, and its locked half can be unlocked (CR 709.5e speaks of permanents with
+//! locked halves, not of Rooms).
 
 use crate::card::{CardDef, Layout};
 use crate::casting::Illegal;
@@ -48,8 +52,9 @@ pub struct RoomState {
 fn room_of(c: &Characteristics) -> Option<Arc<CardDef>> {
     c.printed
         .as_ref()
+        .filter(|p| is_room_card(&p.0))
+        .or(c.room_beneath.as_ref())
         .map(|p| p.0.clone())
-        .filter(|card| is_room_card(card))
 }
 
 /// Whether a card is a split card with a shared type line: a permanent card with two
@@ -69,10 +74,17 @@ pub fn room_card(g: &Game, id: ObjectId) -> Option<Arc<CardDef>> {
     room_of(&g.obj(id).copiable)
 }
 
-/// Whether `id` is a face-up permanent with a shared type line.
-pub fn is_room(g: &Game, id: ObjectId) -> bool {
+/// Whether `id` is a face-up permanent with a shared type line, and so with halves (it need not
+/// be a Room: Machine God's Effigy as a copy of one is only an artifact, a creature merged
+/// with one only a creature).
+pub fn has_halves(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
     o.zone == Zone::Battlefield && !o.face_down && room_card(g, id).is_some()
+}
+
+/// Whether `id` is a Room permanent with halves.
+pub fn is_room(g: &Game, id: ObjectId) -> bool {
+    has_halves(g, id) && g.obj(id).chars.has_subtype("Room")
 }
 
 /// The unlocked designations of `id` (left, right).
@@ -85,9 +97,9 @@ pub fn unlocked(g: &Game, id: ObjectId) -> [bool; 2] {
         .unwrap_or_default()
 }
 
-/// The locked halves of a Room permanent.
+/// The locked halves of a permanent with a shared type line.
 pub fn locked_halves(g: &Game, id: ObjectId) -> Vec<usize> {
-    if !is_room(g, id) {
+    if !has_halves(g, id) {
         return vec![];
     }
     let u = unlocked(g, id);
@@ -158,6 +170,20 @@ fn remove_locked_halves(c: &mut Characteristics, card: &CardDef, u: [bool; 2]) {
     );
 }
 
+/// Removes from the characteristics `c` of a merged permanent the abilities of each locked half
+/// of the Room `card` beneath its topmost component; its name, mana cost and types are the
+/// topmost component's (CR 731.2a).
+fn remove_locked_halves_beneath(c: &mut Characteristics, card: &CardDef, u: [bool; 2]) {
+    for (face, _) in card.faces.iter().zip(u).filter(|(_, unlocked)| !unlocked) {
+        for a in &face.chars.abilities {
+            // By its text: a copy of the merged permanent has copies of the abilities.
+            if let Some(i) = c.abilities.iter().rposition(|b| b.text == a.text) {
+                c.abilities.remove(i);
+            }
+        }
+    }
+}
+
 /// The shared type line's static abilities remove the name, mana cost and rules text of
 /// each locked half of a Room permanent (CR 709.5). They're part of its copiable values,
 /// so they apply to a copy of a Room according to the copy's own unlocked designations
@@ -168,12 +194,20 @@ pub fn apply_locks(g: &mut Game, live: &[ObjectId]) {
         if o.zone != Zone::Battlefield || o.face_down {
             continue;
         }
-        let Some(card) = room_of(&o.chars) else {
+        let room = |p: &crate::card::PrintedCard| is_room_card(&p.0).then(|| p.0.clone());
+        let on_top = o.chars.printed.as_ref().and_then(room);
+        let beneath = o.chars.room_beneath.as_ref().and_then(room);
+        if on_top.is_none() && beneath.is_none() {
             continue;
-        };
+        }
         let u = unlocked(g, *id);
         let mut c = std::mem::take(&mut g.objects[id.0 as usize].chars);
-        remove_locked_halves(&mut c, &card, u);
+        if let Some(card) = beneath {
+            remove_locked_halves_beneath(&mut c, &card, u);
+        }
+        if let Some(card) = on_top {
+            remove_locked_halves(&mut c, &card, u);
+        }
         g.objects[id.0 as usize].chars = c;
     }
 }
@@ -199,7 +233,8 @@ pub fn unlock(g: &mut Game, id: ObjectId, half: usize, by: PlayerId) -> bool {
         obj: Some(id),
         amount: half as i32,
     });
-    if fully {
+    // ("Whenever you fully unlock a Room", not another permanent with a shared type line.)
+    if fully && is_room(g, id) {
         g.emit(Event::Custom {
             name: SmolStr::new(FULLY_UNLOCKED),
             player: Some(by),
@@ -228,7 +263,7 @@ pub fn door_timestamp(g: &Game, id: ObjectId, uid: u64) -> Option<Timestamp> {
 /// Removes the unlocked designation of `half` (CR 709.5g). Returns false if that half
 /// wasn't unlocked.
 pub fn lock(g: &mut Game, id: ObjectId, half: usize) -> bool {
-    if half > 1 || !is_room(g, id) || !unlocked(g, id)[half] {
+    if half > 1 || !has_halves(g, id) || !unlocked(g, id)[half] {
         return false;
     }
     if let Some(u) = g.special.rooms.unlocked.get_mut(&id) {
@@ -390,7 +425,7 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &crate::eval::Ctx) -> bool {
         .map(|v| v.iter().filter_map(|e| e.object()).collect())
         .unwrap_or_default();
     for id in rooms {
-        if !g.is_live(id) || !is_room(g, id) {
+        if !g.is_live(id) || !has_halves(g, id) {
             continue;
         }
         let Some(card) = room_card(g, id) else {

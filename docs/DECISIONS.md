@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (204): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (82): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; or outside sources (a judge's or a rules manager's answer) settled it ("Settled from outside sources, <date>"), which the user can overrule; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (111): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (34): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (35): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
 - [Ruling discrepancies](#ruling-discrepancies) (101): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (17): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-431 register entries: 204 decided by the user, 82 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 34 provisional, 0 needing a source line.
+432 register entries: 204 decided by the user, 82 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 35 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -1051,6 +1051,9 @@ None.
 
 Awaiting the user.
 
+- **`merged-permanent-with-a-room-has-its-halves`**: A permanent with a Room beneath its topmost component has the Room's halves, and its locked half can be unlocked, though it's no Room (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#merged-permanent-with-a-room-has-its-halves-a-permanent-with-a-room-beneath-its-topmost-component-has-the-rooms-halves-and-its-locked-half-can-be-unlocked-though-its-no-room))
+  - Question: Gemrazer mutates onto Bottomless Pool // Locker Room, a creature with only its left half unlocked. The merged permanent has Gemrazer's name, mana cost and types. Which of the Room's abilities does it have, and may its controller unlock the other half?
+  - Reading proposed: Provisional (work item wizards-answers-1, Dec 30). It has the abilities of the unlocked half only, and its controller may pay the mana cost printed on the locked half ({4}{U}) to unlock it. Effects about Rooms don't apply to it: Keys to the House can't target it, and "whenever you fully unlock a Room" doesn't trigger. …
 - **`toughness-rather-than-power-as-though-greater`**: A creature that stations or crews using its toughness counts its toughness as it is, though its power counts as greater or multiplied (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#toughness-rather-than-power-as-though-greater-a-creature-that-stations-or-crews-using-its-toughness-counts-its-toughness-as-it-is-though-its-power-counts-as-greater-or-multiplied))
   - Question: Sulu with toughness greater than his power stations a Spacecraft while you control Tapestry Warden. Is the number of counters his toughness, or three times it?
   - Reading proposed: Provisional (work item cards7-statics, Dec 24). His toughness. "As though his power were tripled" changes what his power counts as, and the Warden has the station ability use another characteristic in its place (702.184c): his power, tripled or not, isn't what is counted. …

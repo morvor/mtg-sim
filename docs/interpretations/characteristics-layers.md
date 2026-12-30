@@ -87,6 +87,18 @@ Judgment calls about how characteristics are determined (CR 604.3, 613). Format 
 - Code: `crates/mtg-engine/src/rooms.rs` (`RoomState::unlocked_at`, `door_timestamp`); `crates/mtg-engine/src/layers.rs` (`static_timestamp`, `collect_statics`, `compute_player_effects`).
 - Tests: `tests/rulings/r_p010_misc.rs` (`steaming_sauna_and_null_profusion_apply_in_timestamp_order`); `tests/rulings/r_p010_layers.rs` (`porcelain_gallery_unlocked_later_sets_base_pt_after_earlier_effects`: a layer-7b door, and a door locked and unlocked again).
 
+## merged-permanent-with-a-room-has-its-halves: A permanent with a Room beneath its topmost component has the Room's halves, and its locked half can be unlocked, though it's no Room
+- Kind: interpretation
+- Status: provisional
+- Rules: 709.5 "... A shared type line on such an object represents two static abilities that function on the battlefield. ... These abilities, as well as which half of that permanent a characteristic is in, are part of that object’s copiable values." / 709.5e "A player who controls a permanent that has one or more locked halves may pay the mana cost of a locked half of that permanent to give that permanent the appropriate unlocked designation. ..." / 702.140e "A mutated permanent has all abilities of each card and token that represents it. ..." / 731.2a "A merged permanent has only the characteristics of its topmost component, unless otherwise specified by the effect that caused them to merge. ..."
+- Question: Gemrazer mutates onto Bottomless Pool // Locker Room, a creature with only its left half unlocked. The merged permanent has Gemrazer's name, mana cost and types. Which of the Room's abilities does it have, and may its controller unlock the other half?
+- Decision: Provisional (work item wizards-answers-1, Dec 30). It has the abilities of the unlocked half only, and its controller may pay the mana cost printed on the locked half ({4}{U}) to unlock it. Effects about Rooms don't apply to it: Keys to the House can't target it, and "whenever you fully unlock a Room" doesn't trigger. A copy of a Room that is only an artifact (Machine God's Effigy) is treated alike.
+- Alternatives: It has the abilities of both halves, or those of the locked half can't be gained any more, since the permanent has no such mana cost.
+- Why: The shared type line's two static abilities are abilities of the Room, so the merged permanent has them, and 709.5e speaks of a permanent with locked halves, not of a Room. Matt Tabak of Wizards, Mar 31, 2025, says both (https://bsky.app/profile/wotcmatt.bsky.social/post/3llozcqdgtc27, https://bsky.app/profile/wotcmatt.bsky.social/post/3llp7xludpk2x), after a no in between, and wants the rules clarified.
+- Affects: the Rooms (Duskmourn) made creatures and mutated onto, or copied by an effect that changes their types.
+- Code: `crates/mtg-engine/src/rooms.rs` (`has_halves`, `remove_locked_halves_beneath`); `crates/mtg-engine/src/merge.rs` (`refresh`).
+- Tests: `tests/rulings/wizards_copies_and_rooms.rs` (`the_locked_half_of_a_room_under_a_mutated_creature_can_be_unlocked`).
+
 ## star-without-defining-ability-is-zero: A printed * whose power- or toughness-defining ability is gone counts as 0, so Tarmogoyf's */1+* is 0/1
 - Kind: interpretation
 - Status: decided

@@ -12,8 +12,11 @@ use crate::types::ObjectId;
 
 /// The value of X for mana value purposes: the number chosen for it while the object is
 /// on the stack, 0 anywhere else (CR 202.3e).
-fn x_for(o: &GameObject) -> u32 {
-    if o.zone == Zone::Stack {
+/// A permanent an "as [this] enters" effect is being applied to is judged as it would exist on
+/// the battlefield (CR 614.12): X is 0 (Thunderous Velocipede with a Feral Hydra cast with X).
+fn x_for(g: &Game, o: &GameObject) -> u32 {
+    let entering = g.zones.recording_entry.as_ref().map(|r| r.entering);
+    if o.zone == Zone::Stack && entering != Some(o.id) {
         o.stack.as_ref().and_then(|s| s.x).unwrap_or(0).max(0) as u32
     } else {
         0
@@ -33,7 +36,7 @@ pub fn is_copying(g: &Game, id: ObjectId) -> bool {
 /// or those it would have as a spell, CR 601.3e).
 pub fn mana_value_with(g: &Game, id: ObjectId, c: &Characteristics) -> u32 {
     let o = g.obj(id);
-    let x = x_for(o);
+    let x = x_for(g, o);
     if let Some(mc) = &c.mana_cost {
         return mc.mana_value_with_x(x);
     }

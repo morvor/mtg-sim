@@ -85,6 +85,7 @@ fn unlock_a_door(g: &mut Game, ctx: &mut Ctx) {
         .permanents()
         .filter(|o| o.controller == p)
         .map(|o| o.id)
+        .filter(|id| crate::rooms::is_room(g, *id))
         .filter(|id| !crate::rooms::locked_halves(g, *id).is_empty())
         .collect();
     ctx.prev_happened = false;

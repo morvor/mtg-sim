@@ -309,6 +309,7 @@ impl CardDef {
                     interchangeable_names: Default::default(),
                     all_creature_types: false,
                     printed: None,
+                    room_beneath: None,
                 },
                 unsupported: compiled.unsupported,
                 manual: compiled.manual,
