@@ -1,0 +1,175 @@
+//! CR 113.6b: the eminence ability of Sahir, Visitor in Darkness: "Eminence — At the beginning
+//! of your upkeep, Sahir deals 1 damage to you. This ability triggers only if Sahir is in the
+//! command zone or on the battlefield." Unlike the other eminence abilities it has no
+//! intervening "if" clause (CR 603.4): where Sahir is matters only as it triggers.
+//!
+//! The tests use a creature with this ability alone, and Sahir's is compared with it.
+
+use crate::r703_common::oracle_card;
+use mtg_engine::ability::{AbilityKind, FunctionZone};
+use mtg_engine::card::{card, CardDef};
+use mtg_engine::events::MoveCause;
+use mtg_engine::game::GameConfig;
+use mtg_engine::object::Zone;
+use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
+use mtg_engine::*;
+use std::sync::Arc;
+
+const EMINENCE: &str = "Eminence — At the beginning of your upkeep, ~ deals 1 damage to you. This ability triggers only if ~ is in the command zone or on the battlefield.";
+
+fn visitor() -> Arc<CardDef> {
+    Arc::new(oracle_card(
+        "Test Visitor",
+        "Legendary Creature — Human Wizard",
+        "{1}{B}{B}",
+        Some((3, 3)),
+        &EMINENCE.replace('~', "Test Visitor"),
+    ))
+}
+
+/// A Commander game with the creature in `zone`, owned by P0, their commander.
+fn setup(zone: Zone) -> (TestGame, ObjectId) {
+    let mut t = TestGame::with_config(2, GameConfig::commander_game());
+    let c = t.place_def(P0, visitor(), zone);
+    t.g.objects[c.0 as usize].is_commander = true;
+    t.g.players[0].commander_names.push("Test Visitor".into());
+    (t, c)
+}
+
+fn move_to(t: &mut TestGame, id: ObjectId, zone: Zone) {
+    let id = t.g.current(id);
+    // (Its owner leaves it there rather than in the command zone.)
+    t.answer_yes(P0, false);
+    t.g.move_object(id, zone, MoveCause::Effect, None);
+    t.settle();
+    assert_eq!(t.zone(id), zone);
+}
+
+/// To `p`'s next upkeep: how many abilities are on the stack.
+fn upkeep(t: &mut TestGame, p: PlayerId) -> usize {
+    t.advance_to(p, Step::Upkeep);
+    t.settle();
+    t.stack_len()
+}
+
+#[test]
+fn sahirs_eminence_ability_is_the_one_tested_here() {
+    cr!("113.6b", "207.2c");
+    let sahir = card("Sahir, Visitor in Darkness");
+    assert!(
+        !sahir
+            .unsupported_text()
+            .iter()
+            .any(|t| t.contains("Eminence")),
+        "{:?}",
+        sahir.unsupported_text()
+    );
+    let triggered = |c: &CardDef| {
+        let a = c.faces[0].chars.abilities[0].clone();
+        match &a.kind {
+            AbilityKind::Triggered(t) => t.clone(),
+            k => panic!("{k:?}"),
+        }
+    };
+    let ability = triggered(&sahir);
+    assert_eq!(ability.zone, FunctionZone::BattlefieldOrCommand);
+    assert!(ability.intervening_if.is_none());
+    assert_eq!(
+        format!("{ability:?}"),
+        format!("{:?}", triggered(&visitor()))
+    );
+}
+
+#[test]
+fn it_triggers_from_the_command_zone_and_the_battlefield_only() {
+    cr!("113.6b");
+    for (zone, triggers) in [
+        (Zone::Command, true),
+        (Zone::Battlefield, true),
+        (Zone::Graveyard(P0), false),
+        (Zone::Exile, false),
+        (Zone::Hand(P0), false),
+        (Zone::Library(P0), false),
+    ] {
+        let (mut t, _) = setup(zone);
+        // Only in its controller's upkeep.
+        assert_eq!(upkeep(&mut t, P1), 0, "{zone:?}");
+        assert_eq!(upkeep(&mut t, P0), usize::from(triggers), "{zone:?}");
+        t.resolve_all();
+        let life = t.life(P0);
+        assert_eq!(
+            (life, t.life(P1)),
+            (40 - i32::from(triggers), 40),
+            "{zone:?}"
+        );
+    }
+}
+
+#[test]
+fn where_it_is_as_the_ability_resolves_does_not_matter() {
+    // It isn't an intervening "if" clause: only an "if" that directly follows the trigger
+    // condition is checked again (CR 603.4), and the creature deals the damage by its last
+    // known information (CR 113.7a).
+    cr!("603.4", "113.7a", "608.2h");
+    for from in [Zone::Command, Zone::Battlefield] {
+        for to in [Zone::Hand(P0), Zone::Graveyard(P0), Zone::Exile] {
+            let (mut t, c) = setup(from);
+            assert_eq!(upkeep(&mut t, P0), 1);
+            move_to(&mut t, c, to);
+            t.resolve_all();
+            assert_eq!(t.life(P0), 39, "{from:?} to {to:?}");
+        }
+    }
+    // It has lifelink by its last known information too: 1 life lost, 1 gained.
+    let (mut t, c) = setup(Zone::Battlefield);
+    let link = t.battlefield(P0, "Basilisk Collar");
+    t.g.attach(link, Entity::Object(c));
+    t.g.recompute();
+    assert_eq!(upkeep(&mut t, P0), 1);
+    move_to(&mut t, c, Zone::Graveyard(P0));
+    t.resolve_all();
+    assert_eq!(t.life(P0), 40);
+    // By contrast, Arahbo's "if Arahbo is in the command zone or on the battlefield" is
+    // checked again: `tests/rulings/r_s05_eminence.rs`.
+}
+
+#[test]
+fn its_controller_is_dealt_the_damage() {
+    // On the battlefield that's whoever controls it (CR 109.5).
+    cr!("109.5");
+    let (mut t, c) = setup(Zone::Battlefield);
+    t.lands(P1, "Island", 4);
+    t.set_step(P1, Step::PrecombatMain);
+    let magic = t.hand(P1, "Control Magic");
+    t.cast(P1, magic).target(c).go();
+    t.resolve_all();
+    assert_eq!(t.obj_now(c).controller, P1);
+    assert_eq!(upkeep(&mut t, P0), 0);
+    assert_eq!(upkeep(&mut t, P1), 1);
+    t.resolve_all();
+    assert_eq!((t.life(P0), t.life(P1)), (40, 39));
+}
+
+#[test]
+fn a_phased_out_one_does_not_trigger() {
+    // P0 has two upkeep steps (Paradox Haze); it phases out during the first one.
+    cr!("702.26b", "113.6b");
+    for (phases_out, life) in [(false, 38), (true, 39)] {
+        let (mut t, c) = setup(Zone::Battlefield);
+        let haze = t.battlefield(P0, "Paradox Haze");
+        t.g.objects[haze.0 as usize].attached_to = Some(Entity::Player(P0));
+        assert_eq!(upkeep(&mut t, P0), 2, "the Haze's ability and its own");
+        t.resolve_all();
+        assert_eq!(t.life(P0), 39);
+        if phases_out {
+            t.lands(P0, "Island", 2);
+            let ripple = t.hand(P0, "Reality Ripple");
+            t.cast(P0, ripple).target(c).go();
+            t.resolve_all();
+            assert!(t.obj_now(c).phased_out);
+        }
+        t.advance_to(P0, Step::Draw);
+        assert_eq!(t.life(P0), life);
+    }
+}

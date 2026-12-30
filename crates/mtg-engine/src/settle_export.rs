@@ -1433,12 +1433,14 @@ impl Tx<'_> {
             let zones = match t.zone {
                 FunctionZone::Battlefield if on_bf => json!([]),
                 FunctionZone::Command if o.zone == Zone::Command => json!([]),
+                FunctionZone::BattlefieldOrCommand if on_bf || o.zone == Zone::Command => json!([]),
                 FunctionZone::Graveyard if on_bf || matches!(o.zone, Zone::Graveyard(_)) => {
                     json!(["graveyard"])
                 }
-                FunctionZone::Battlefield | FunctionZone::Command | FunctionZone::Graveyard => {
-                    continue
-                }
+                FunctionZone::Battlefield
+                | FunctionZone::Command
+                | FunctionZone::BattlefieldOrCommand
+                | FunctionZone::Graveyard => continue,
                 z => {
                     self.untranslated
                         .push((id, label(a), format!("functions from {z:?}")));

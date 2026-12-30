@@ -359,6 +359,9 @@ pub enum FunctionZone {
     /// Functions in its owner's graveyard and in exile ("Return ~ from your graveyard or
     /// from exile to the battlefield", CR 113.6m).
     GraveyardOrExile,
+    /// Functions on the battlefield and in the command zone ("This ability triggers only if ~
+    /// is in the command zone or on the battlefield", CR 113.6b).
+    BattlefieldOrCommand,
     /// Functions everywhere except the given zone, even outside the game (an ability that
     /// states which zones it doesn't function in, CR 113.6c).
     AnywhereExcept(ZoneKind),

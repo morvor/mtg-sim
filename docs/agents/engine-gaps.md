@@ -2880,6 +2880,11 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 - **Other rulebreaker wordings** (903.5e): only "A deck with this commander can have [types] cards of any color
   identity[ and any basic land cards]" compiles (`oracle/patterns/r903_commander_deck.rs`); other playtest
   rulebreaker abilities (legal nowhere) stay unsupported.
+  **Done (cards7-deck, Dec 30)** for the printed ones: a mana value, "any land cards", colors chosen for some kinds of
+  cards, no maximum deck size (`commander_rules::DeckRule`).
+- **Commander Draft with boosters other than Commander Masters'** (903.13f, S; found by cards7-deck, Dec 30): the release
+  notes of Mystery Booster Commander Edition let its drafts, too, treat one-color commanders as having partner; the CR
+  names only Commander Masters, and `check_commander_draft_deck` follows it.
 
 ## Left by leftovers-dec23-1 (Dec 23)
 

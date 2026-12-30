@@ -929,7 +929,11 @@ impl Renderer<'_> {
         if let Some(s) = self.graveyard_order_condition(c) {
             return s;
         }
-        if let Some(s) = self.compare_terms(c).or_else(|| self.trek_condition(c)) {
+        if let Some(s) = self
+            .compare_terms(c)
+            .or_else(|| self.trek_condition(c))
+            .or_else(|| self.starting_deck_condition(c))
+        {
             return s;
         }
         if let Some(v) = self.vote_condition(c) {

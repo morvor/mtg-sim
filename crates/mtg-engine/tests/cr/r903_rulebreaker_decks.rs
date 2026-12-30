@@ -1,0 +1,460 @@
+//! CR 903.5e: the deck-construction abilities of a commander (rulebreaker) of cards7-deck, and
+//! what they leave as it is.
+
+use crate::r703_common::oracle_card;
+use crate::r903_commander_decks::{colors, deck, has, outside_identity};
+use mtg_engine::card::{card, CardDef};
+use mtg_engine::commander_rules::object_color_identity;
+use mtg_engine::deck::{check_commander, check_format_legality, DeckProblem};
+use mtg_engine::game::GameConfig;
+use mtg_engine::kw::partner::check_commander_deck;
+use mtg_engine::testing::*;
+use mtg_engine::types::*;
+use mtg_engine::*;
+use std::sync::Arc;
+
+const MAULAR: &str = "Maular, the Next Evolution";
+const GRIZZLEGOM: &str = "Grizzlegom, Hurloon Hero";
+const TOLABOW: &str = "Tolabow, Loch Rascal";
+const WHTZ: &str = "Whtz, the Bibliophile";
+
+fn supported(name: &str) -> Arc<CardDef> {
+    let c = card(name);
+    assert!(c.is_fully_supported(), "{:?}", c.unsupported_text());
+    c
+}
+
+/// The problems of a 100-card deck of `commander`, the cards named, and basic lands `land`.
+fn problems(commander: &Arc<CardDef>, cards: &[&str], land: &str) -> Vec<DeckProblem> {
+    let extra = cards.iter().map(|n| card(n)).collect();
+    check_commander(&deck(commander, extra, land), commander, &[], false)
+}
+
+/// Which of `cards` a deck of `commander` can't have, each tried in a deck of its own.
+fn kept_out<'a>(commander: &Arc<CardDef>, cards: &[&'a str], land: &str) -> Vec<&'a str> {
+    let mut out = cards.to_vec();
+    out.retain(|c| !problems(commander, &[c], land).is_empty());
+    out
+}
+
+/// A legendary creature with the deck-construction ability `text`.
+fn commander(name: &str, cost: &str, text: &str) -> Arc<CardDef> {
+    let c = oracle_card(name, "Legendary Creature — Human", cost, Some((1, 1)), text);
+    assert!(c.is_fully_supported(), "{:?}", c.unsupported_text());
+    Arc::new(c)
+}
+
+#[test]
+fn creature_cards_of_a_mana_value_of_any_color_identity() {
+    // Maular (green): "Rulebreaker — A deck with this commander can have creature cards with
+    // mana value 7 or greater of any color identity and any basic land cards."
+    cr!("903.5e", "202.3e", "202.3f", "202.3g", "712.6a", "716.4", "719.4");
+    release_note!("Maular, the Next Evolution", "61ae5c84");
+    let maular = supported(MAULAR);
+    let allowed = [
+        "Blightsteel Colossus",
+        "Sphinx of the Final Word",
+        // {5}{W}{W}, its Adventure {3}{W}{W}.
+        "Realm-Cloaked Giant",
+        // {7}, though its prototype mana cost is {2}{W}.
+        "Combat Thresher",
+        // {5}{G/U}{G/U}, a modal double-faced card with a land on its back.
+        "Drowner of Truth",
+        // {2/W}{2/U}{2/B}{2/R}{2/G}: 10.
+        "Reaper King",
+        // {4}{B/P}{B/P}{B/P}: 7.
+        "K'rrik, Son of Yawgmoth",
+        // Green cards of any kind, and other colors' basic lands.
+        "Llanowar Elves",
+        "Overwhelming Stampede",
+        "Plains",
+        "Snow-Covered Island",
+    ];
+    assert_eq!(kept_out(&maular, &allowed, "Forest"), [""; 0]);
+    let not_allowed = [
+        // Mana value 6.
+        "Sun Titan",
+        // {X}{6}: X is 0.
+        "Bladecoil Serpent",
+        // Its Adventure costs {5}{U}{U}, the creature {3}{U}.
+        "Galvanic Giant",
+        // Its back face costs {5}{B}{R}, the creature {1}{B}.
+        "Valki, God of Lies",
+        // {7}, but only its back face is a creature.
+        "Elbrus, the Binding Blade",
+        // Not a creature card.
+        "Time Stretch",
+        // A land card, but not a basic one.
+        "Tundra",
+        "Azorius Guildgate",
+    ];
+    assert_eq!(kept_out(&maular, &not_allowed, "Forest"), not_allowed);
+    // Leading another deck, it changes nothing there.
+    let isamaru = card("Isamaru, Hound of Konda");
+    let p = problems(
+        &isamaru,
+        &["Blightsteel Colossus", "Massacre Wurm"],
+        "Plains",
+    );
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(outside_identity(&p, "Massacre Wurm"));
+}
+
+#[test]
+fn a_rulebreaking_commander_does_nothing_as_another_card_of_the_deck() {
+    // "The effect of a card's rulebreaker ability applies only if that card is designated as
+    // your deck's commander ..."
+    cr!("903.5e");
+    release_note!("Seluma, Light of Aysen", "78b1217f");
+    let titania = card("Titania, Protector of Argoth");
+    let cards = [
+        MAULAR,
+        "Blightsteel Colossus",
+        "Sphinx of the Final Word",
+        "Island",
+    ];
+    let p = problems(&titania, &cards, "Forest");
+    assert!(outside_identity(&p, "Sphinx of the Final Word"));
+    assert!(
+        p.contains(&DeckProblem::ManaOutsideColorIdentity {
+            name: "Island".into()
+        }),
+        "{p:?}"
+    );
+    let krenko = card("Krenko, Mob Boss");
+    let d = deck(&krenko, vec![card(WHTZ), card("Mountain")], "Mountain");
+    let mut big = d.clone();
+    big.push(card("Mountain"));
+    for (d, too_many) in [(d, false), (big, true)] {
+        let p = check_commander(&d, &krenko, &[], false);
+        assert_eq!(
+            has(&p, |p| matches!(p, DeckProblem::TooManyCards { .. })),
+            too_many
+        );
+    }
+}
+
+#[test]
+fn any_land_cards() {
+    // Grizzlegom (red-green): "Rulebreaker — A deck with this commander can have any land
+    // cards."
+    cr!("903.5e", "712.6a");
+    let grizzlegom = supported(GRIZZLEGOM);
+    let allowed = [
+        "Plains",
+        "Snow-Covered Swamp",
+        // Nonbasic, with basic land types (CR 903.5d): blue and white mana, black and blue.
+        "Tundra",
+        "Watery Grave",
+        // Without them.
+        "Azorius Guildgate",
+        "Urborg, Tomb of Yawgmoth",
+        // The land is the front face, whatever is on the back.
+        "Westvale Abbey",
+        "Hengegate Pathway",
+        // A land card with an Adventure.
+        "Midgar, City of Mako",
+        // A land that's something else too.
+        "Seat of the Synod",
+    ];
+    assert_eq!(kept_out(&grizzlegom, &allowed, "Mountain"), [""; 0]);
+    let not_allowed = [
+        "Counterspell",
+        // The land is only the back face: a sorcery card.
+        "Sea Gate Restoration",
+        "Search for Azcanta",
+        "Wall of Omens",
+    ];
+    assert_eq!(kept_out(&grizzlegom, &not_allowed, "Mountain"), not_allowed);
+}
+
+#[test]
+fn a_rulebreaker_ability_leaves_the_other_rules_alone() {
+    // "Rulebreaker abilities don't affect any format-specific deckbuilding restrictions other
+    // than ones they explicitly mention": one of each card but basic lands, exactly 100 cards.
+    cr!("903.5e", "903.5a", "903.5b", "113.6n");
+    release_note!("Seluma, Light of Aysen", "ce634409");
+    let grizzlegom = supported(GRIZZLEGOM);
+    let p = problems(&grizzlegom, &["Tundra", "Tundra"], "Plains");
+    assert_eq!(
+        p,
+        [DeckProblem::TooManyCopies {
+            name: "Tundra".into(),
+            have: 2,
+            max: 1
+        }]
+    );
+    let mut d = deck(&grizzlegom, vec![card("Tundra")], "Plains");
+    d.push(card("Plains"));
+    assert_eq!(
+        check_commander(&d, &grizzlegom, &[], false),
+        [DeckProblem::TooManyCards {
+            have: 101,
+            max: 100
+        }]
+    );
+    // Nor whether a card is legal in the format: Tolarian Academy is banned.
+    let d = deck(&grizzlegom, vec![card("Tolarian Academy")], "Plains");
+    assert!(check_commander(&d, &grizzlegom, &[], false).is_empty());
+    let p = check_format_legality(&d, &[], "commander");
+    assert!(
+        matches!(p.as_slice(), [DeckProblem::NotLegalInFormat { name, .. }] if name == "Tolarian Academy"),
+        "{p:?}"
+    );
+}
+
+#[test]
+fn one_chosen_color_for_the_instants_and_sorceries_of_the_deck() {
+    // Tolabow (blue): "Rulebreaker — If Tolabow is your commander, the color identity of
+    // instant and sorcery cards in your deck can include one color of your choice not in your
+    // commander's color identity, and your deck can have any basic land cards."
+    cr!("903.5e", "903.4d", "709.4", "712.6a", "716.4");
+    release_note!("Tolabow, Loch Rascal", "ba42e708");
+    release_note!("Tolabow, Loch Rascal", "3d55d243");
+    let tolabow = supported(TOLABOW);
+    let fine = |cards: &[&str]| {
+        let p = problems(&tolabow, cards, "Mountain");
+        assert!(p.is_empty(), "{cards:?}: {p:?}");
+    };
+    // With green chosen; with red. A sorcery with a land on its back is a sorcery card, and a
+    // split card has the colors of both halves.
+    fine(&[
+        "Giant Growth",
+        "Memory's Journey",
+        "Counterspell",
+        "Give // Take",
+        "Forest",
+    ]);
+    fine(&[
+        "Lightning Bolt",
+        "Mystic Retrieval",
+        "Fire // Ice",
+        "Shatterskull Smashing",
+    ]);
+    // One color for the whole deck: with a green and two red cards, red leaves out the green one.
+    let p = problems(
+        &tolabow,
+        &["Giant Growth", "Lightning Bolt", "Mystic Retrieval"],
+        "Island",
+    );
+    assert_eq!(
+        p,
+        [DeckProblem::OutsideColorIdentity {
+            name: "Giant Growth".into()
+        }]
+    );
+    // Whatever color is chosen, a card with two others is out, and so is one that isn't an
+    // instant or sorcery card: a creature card whose Adventure or back face is one included.
+    let out = [
+        "Wild Hunger",
+        "Ancient Grudge",
+        "Wear // Tear",
+        "Goblin Guide",
+        "Bonecrusher Giant",
+        "Torrent Sculptor",
+        "Shivan Reef",
+    ];
+    assert_eq!(kept_out(&tolabow, &out, "Island"), out);
+    // The chosen color is no part of the commander's color identity: it's still blue in the game.
+    let mut t = TestGame::with_config(2, GameConfig::commander_game());
+    let c = t.command(P0, TOLABOW);
+    t.g.objects[c.0 as usize].is_commander = true;
+    assert_eq!(object_color_identity(&t.g, c), Some(colors(&[Color::Blue])));
+}
+
+#[test]
+fn the_chosen_color_with_two_commanders() {
+    // The color is one that isn't in the combined color identity of the two (CR 702.124c).
+    cr!("903.5e", "702.124c");
+    let tolabow = supported(TOLABOW);
+    let red = Arc::new(oracle_card(
+        "Test Red Partner",
+        "Legendary Creature — Human",
+        "{R}",
+        Some((1, 1)),
+        "Partner",
+    ));
+    for pair in [[&tolabow, &red], [&red, &tolabow]] {
+        let pair = pair.map(Arc::clone);
+        let problems = |cards: &[&str]| {
+            let mut d = deck(&pair[0], cards.iter().map(|c| card(c)).collect(), "Forest");
+            *d.last_mut().unwrap() = pair[1].clone();
+            // (Tolabow has no partner ability: that is the first problem.)
+            let mut p = check_commander_deck(&d, &pair, &[], false);
+            assert!(matches!(p.remove(0), DeckProblem::InvalidCommanders { .. }));
+            p
+        };
+        // Red is in it (a red creature card is fine), so the color is another one: green, for
+        // a red-green card.
+        assert_eq!(
+            problems(&["Wild Hunger", "Lightning Bolt", "Goblin Guide"]),
+            []
+        );
+        // Or white, but then the red-green card is out.
+        assert_eq!(problems(&["Lightning Helix", "Swords to Plowshares"]), []);
+        assert_eq!(problems(&["Wild Hunger", "Swords to Plowshares"]).len(), 1);
+    }
+}
+
+#[test]
+fn chosen_colors_in_other_numbers() {
+    cr!("903.5e");
+    let ability = |n: &str, of: &str| {
+        format!("If ~ is your commander, the color identity of {of} cards in your deck can include {n} of your choice not in your commander's color identity.")
+    };
+    // Two colors, for one kind of cards.
+    let two = commander("Test Two", "{U}", &ability("two colors", "instant"));
+    assert!(
+        problems(
+            &two,
+            &["Lightning Bolt", "Giant Growth", "Lightning Helix"],
+            "Island"
+        )
+        .len()
+            == 1
+    );
+    assert!(problems(&two, &["Lightning Bolt", "Ancient Grudge"], "Island").is_empty());
+    assert_eq!(
+        kept_out(&two, &["Divination", "Lava Spike"], "Island"),
+        ["Lava Spike"]
+    );
+    // All five colors already: there is none to choose, and nothing to leave out.
+    let five = commander(
+        "Test Five",
+        "{W}{U}{B}{R}{G}",
+        &ability("one color", "instant"),
+    );
+    assert!(problems(&five, &["Wild Hunger", "Ancient Grudge"], "Island").is_empty());
+    // Four: only the fifth.
+    let four = commander(
+        "Test Four",
+        "{W}{U}{B}{R}",
+        &ability("two colors", "instant"),
+    );
+    assert!(problems(&four, &["Ancient Grudge", "Lightning Helix"], "Island").is_empty());
+    // Two abilities, one color each: an instant card may have both colors, a sorcery card only
+    // the second one.
+    let both = commander(
+        "Test Both",
+        "{U}",
+        &format!(
+            "{}\n{}",
+            ability("one color", "instant"),
+            ability("one color", "instant and sorcery")
+        ),
+    );
+    assert!(problems(&both, &["Ancient Grudge", "Lava Spike"], "Island").is_empty());
+    assert_eq!(
+        problems(
+            &both,
+            &["Ancient Grudge", "Lava Spike", "Rampant Growth"],
+            "Island"
+        ),
+        [DeckProblem::OutsideColorIdentity {
+            name: "Lava Spike".into()
+        }]
+    );
+}
+
+#[test]
+fn no_maximum_deck_size() {
+    // Whtz (white-blue): "Rulebreaker — A deck with this commander has no maximum deck size."
+    cr!("903.5e", "903.5a", "903.5b", "903.5c", "903.5d", "903.12d");
+    let whtz = supported(WHTZ);
+    let size = |n: usize, brawl: bool| {
+        let mut d = vec![whtz.clone()];
+        d.resize(n, card("Island"));
+        check_commander(&d, &whtz, &[], brawl)
+    };
+    for n in [100, 101, 200, 1000] {
+        assert_eq!(size(n, false), [], "{n} cards");
+    }
+    // The minimum is still 100, and 60 in Brawl.
+    let too_few = |have, min| [DeckProblem::TooFewCards { have, min }];
+    assert_eq!(size(99, false), too_few(99, 100));
+    assert_eq!(size(59, true), too_few(59, 60));
+    assert_eq!(size(61, true), []);
+    // So are the other rules, whatever the size.
+    let mut d = vec![whtz.clone()];
+    d.extend(["Opt", "Opt", "Lightning Bolt", "Mountain"].map(card));
+    d.resize(250, card("Plains"));
+    let p = check_commander(&d, &whtz, &[], false);
+    // (The Mountain is both red and a source of red mana.)
+    assert_eq!(p.len(), 4, "{p:?}");
+    assert!(has(
+        &p,
+        |p| matches!(p, DeckProblem::TooManyCopies { name, have: 2, max: 1 } if name == "Opt")
+    ));
+    assert!(outside_identity(&p, "Lightning Bolt"));
+    assert!(p.contains(&DeckProblem::ManaOutsideColorIdentity {
+        name: "Mountain".into()
+    }));
+    // As one of two commanders, whichever is named first.
+    let isamaru = card("Isamaru, Hound of Konda");
+    for pair in [
+        [isamaru.clone(), whtz.clone()],
+        [whtz.clone(), isamaru.clone()],
+    ] {
+        let mut d = pair.to_vec();
+        d.resize(150, card("Plains"));
+        let p = check_commander_deck(&d, &pair, &[], false);
+        assert!(
+            !has(&p, |p| matches!(p, DeckProblem::TooManyCards { .. })),
+            "{p:?}"
+        );
+    }
+}
+
+#[test]
+fn cards_of_any_color_identity_with_a_basic_land_type() {
+    // Dryad Arbor (a green Forest) with "Dryad cards of any color identity": it may be in the
+    // deck, though it could produce green mana (CR 903.5d).
+    cr!("903.5e", "903.5d");
+    interp!("rulebreaker-cards-of-any-color-identity-with-basic-land-types");
+    let of = |types: &str| {
+        commander(
+            "Test Rulebreaker",
+            "{W}",
+            &format!("A deck with this commander can have {types} cards of any color identity."),
+        )
+    };
+    let cards = ["Dryad Arbor", "Gaea's Protector", "Forest"];
+    assert_eq!(
+        kept_out(&of("Dryad"), &cards, "Plains"),
+        ["Gaea's Protector", "Forest"]
+    );
+    // Any other card with a basic land type still follows the rule.
+    assert_eq!(kept_out(&of("Elf"), &cards, "Plains"), cards);
+}
+
+#[test]
+fn other_kinds_of_cards() {
+    cr!("903.5e", "202.3d", "709.4b", "709.4c");
+    let can = |what: &str| {
+        commander(
+            "Test Rulebreaker",
+            "{W}",
+            &format!("A deck with this commander can have {what}."),
+        )
+    };
+    // A split card's mana value is of both halves (Fire // Ice: {1}{R} and {1}{U}).
+    let cards = ["Fire // Ice", "Lightning Bolt", "Shivan Dragon"];
+    let four = can("instant cards with mana value 4 of any color identity");
+    assert_eq!(kept_out(&four, &cards, "Plains"), cards[1..]);
+    let low = can("instant and creature cards with mana value 3 or less of any color identity");
+    assert_eq!(
+        kept_out(&low, &cards, "Plains"),
+        ["Fire // Ice", "Shivan Dragon"]
+    );
+    let non = can("noncreature artifact cards of any color identity");
+    let cards = ["Executioner's Capsule", "Baleful Strix"];
+    assert_eq!(kept_out(&non, &cards, "Plains"), ["Baleful Strix"]);
+    let snow = can("any snow land and Equipment cards");
+    let cards = [
+        "Snow-Covered Island",
+        "Volatile Fjord",
+        "Embercleave",
+        "Island",
+    ];
+    assert_eq!(kept_out(&snow, &cards, "Plains"), ["Island"]);
+}
