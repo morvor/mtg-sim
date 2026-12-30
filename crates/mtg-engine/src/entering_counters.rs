@@ -40,12 +40,15 @@ const DEFENSE_KEY: u64 = u64::MAX - 310;
 const LORE_KEY: u64 = u64::MAX - 715;
 /// The counters a copy effect's exceptions have it enter with: this minus their position.
 const COPY_EXTRA_KEY: u64 = u64::MAX - 7_090;
+/// What they're called, after the name of what it enters as.
+pub const COPY_EXTRA_TEXT: &str = "enters with the counters that go with its copy effect";
 
 /// The class (`repl_class`) of an "enters with" effect: any of those that apply may be chosen
 /// (CR 616.1e).
 const ENTERS_WITH_CLASS: u8 = ANY_CLASS;
 /// The class of the counters a copy effect's own exception adds ("except it enters with an
-/// additional +1/+1 counter on it"): they're part of that effect (CR 707.9e), so they're
+/// additional +1/+1 counter on it"), or that go with it otherwise ("it enters as a copy ... with a
+/// number of additional +1/+1 counters on it", The Mimeoplasm): they're part of that effect (CR 707.9e), so they're
 /// there once no other copy effect is left to apply, before any effect of the class above.
 const COPY_EXCEPTION_CLASS: u8 = BACK_FACE_CLASS;
 
@@ -233,8 +236,7 @@ impl Game {
                 &m.etb.copy_extras,
             );
             let added = extra.added.into_iter().map(|(k, n)| {
-                let text = "enters with the counters its copy effect's exception adds";
-                (COPY_EXCEPTION_CLASS, k, n, text.to_string())
+                (COPY_EXCEPTION_CLASS, k, n, COPY_EXTRA_TEXT.to_string())
             });
             let by_abilities = extra
                 .by_abilities
