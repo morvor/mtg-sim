@@ -1146,7 +1146,11 @@ impl Game {
                 };
                 cmp.eval(n as i64, self.eval_value(v, ctx))
             }
-            Filter::HasAbilities => !c.has_no_abilities(),
+            // CR 305.6: a Dryad Arbor card has an ability in a library or a graveyard too.
+            Filter::HasAbilities => {
+                !c.has_no_abilities()
+                    || o.zone != Zone::Battlefield && crate::layers::has_intrinsic_mana_ability(c)
+            }
             Filter::Source => ctx.source == Some(id),
             // "Another": not the source, nor the card it became after it left, or any of the
             // cards ("When ~ dies, return another target artifact card from your graveyard").

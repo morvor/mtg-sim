@@ -3111,6 +3111,17 @@ pub fn arc_chars(c: Characteristics) -> Arc<Characteristics> {
     Arc::new(c)
 }
 
+/// Whether an object with `chars` is a land with a basic land type, which has that type's
+/// intrinsic mana ability wherever it is (CR 305.6). On the battlefield the layer system has
+/// given it the ability, or an effect has taken it away.
+pub fn has_intrinsic_mana_ability(chars: &Characteristics) -> bool {
+    chars.is_land()
+        && chars
+            .subtypes
+            .iter()
+            .any(|s| intrinsic_mana_ability(s).is_some())
+}
+
 /// The intrinsic "{T}: Add [mana]" ability of a basic land type (CR 305.6).
 pub fn intrinsic_mana_ability(land_type: &str) -> Option<Ability> {
     use crate::mana::ManaType;

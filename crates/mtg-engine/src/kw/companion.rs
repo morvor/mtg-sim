@@ -32,12 +32,7 @@ pub const HAS_ACTIVATED_ABILITY: &str = "companion:has an activated ability";
 fn has_activated_ability(g: &Game, id: ObjectId) -> bool {
     let chars = &g.obj(id).chars;
     // CR 305.6: a land with a basic land type has its intrinsic mana ability.
-    if chars.is_land()
-        && chars
-            .subtypes
-            .iter()
-            .any(|s| crate::layers::intrinsic_mana_ability(s).is_some())
-    {
+    if crate::layers::has_intrinsic_mana_ability(chars) {
         return true;
     }
     chars.abilities.iter().any(|a| match &a.kind {
