@@ -2362,6 +2362,9 @@ impl Game {
         // The last instruction's events are checked for triggers before the spell leaves
         // the stack (CR 603.2, 608.2n).
         self.action_boundary();
+        // So is the state it made, before the spell is put into a graveyard (Immortal Coil,
+        // when the spell exiled the last card there).
+        self.momentary_state();
         for a in &o.chars.abilities {
             if matches!(a.kind, AbilityKind::Spell(_)) {
                 crate::structure::record(a, &o.chars.name, "resolved");

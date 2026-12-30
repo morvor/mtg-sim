@@ -213,6 +213,10 @@ pub fn check_untils(g: &mut Game) {
     if done.is_empty() {
         return;
     }
+    // CR 603.8: the return comes "immediately after" the event (CR 610.3, 610.4), so the
+    // game state between the two is one that state triggers see (Porphyry Nodes, when
+    // Banisher Priest, holding a creature, is the last one to leave).
+    g.momentary_state();
     let mut moves: Vec<MoveEv> = Vec::new();
     let mut phase_in: Vec<(ObjectId, UntilEffect)> = Vec::new();
     for u in done {
