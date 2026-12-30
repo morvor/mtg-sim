@@ -487,6 +487,33 @@ fn an_if_about_a_returned_creature_is_asked_of_each_of_its_cards() {
 }
 
 #[test]
+fn only_the_creature_card_of_a_melded_creature_returns_with_a_counter() {
+    cr!("713.8c");
+    interp!("an-if-about-the-cards-of-one-permanent-is-asked-of-each");
+    // Teferi's Time Twist: "Exile target permanent you control. Return that card to the
+    // battlefield under its owner's control at the beginning of the next end step. If it
+    // enters as a creature, it enters with an additional +1/+1 counter on it." Hanweir
+    // Battlements is a land card.
+    let mut t = TestGame::new(2);
+    let whole = township(&mut t, P0);
+    resolve_at(
+        &mut t,
+        P0,
+        "Teferi's Time Twist",
+        &["Island", "Island"],
+        whole,
+    );
+    t.advance_to(P0, Step::End);
+    t.settle();
+    t.resolve_all();
+    for (name, counters) in [("Hanweir Garrison", 1), ("Hanweir Battlements", 0)] {
+        let back = t.named_on_battlefield(name);
+        assert_eq!(back.len(), 1, "{name}");
+        assert_eq!(t.counters(back[0], counters::PLUS1), counters, "{name}");
+    }
+}
+
+#[test]
 fn a_card_is_drawn_once_though_both_cards_of_the_creature_are_birds() {
     cr!("731.3c");
     interp!("one-card-drawn-though-both-cards-of-the-permanent-qualify");

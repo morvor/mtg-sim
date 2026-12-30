@@ -25,9 +25,14 @@ Done, Dec 30 (branch wip/deep-review-dec25-3). 123 and 124 weren't touched: they
 - The rest are as they were, with the number the engine uses: *Seasoned Cryomancer* the nonland cards discarded; *Borborygmos and Fblthp* (twice), *Loamcrafter Faun*, *Miasma Demon* the cards discarded; *Specter of Mortality* the cards exiled; *Nyssa of Traken* the artifacts sacrificed, for the targets and the draw (ruling
   2023-10-13); *Yotia Declares War* the artifacts tapped; *Swashbuckler Extraordinaire*, *Ravenous Rotbelly* the permanents sacrificed; *Territorial Aetherkite* the {E} paid; *Leyline Tyrant* the {R} paid; *Hawkeye, Master Marksman*, *Tranquil Frillback* and the five Adversaries the times the cost was paid; *Phyrexian Vindicator*, *New Way Forward*, *Samite
   Ministration* the damage prevented; *Surtland Flinger* twice the creature's power; *Unleash the Inferno* the excess damage; *Black Panther, Wakandan King* (an "if", not a trigger) the counters taken off the land. Two had a second number in reach and are registered: `twice-that-many-of-an-adversary-is-the-times-paid` (decided, the
-  Japanese card) and `counters-moved-are-those-taken-off` (provisional: no source).
+  Japanese card) and `counters-moved-are-those-taken-off` (decided, Wizards' release notes on the card).
 - **127, 126, 125**: settled with the sources above, each opened. The Splash Portal point is the entry `one-card-drawn-though-both-cards-of-the-permanent-qualify` (provisional, 60%). Cranial Insertion 3937 shows one trigger for six counters of *one* kind only, and 4331's "any further instructions are applied to each card
   individually" speaks rather against drawing once; both entries say so.
+- **Review, Dec 30.** `counters-moved-are-those-taken-off` was provisional; Wizards' release notes on Black Panther (`8b69f754`, not among Scryfall's rulings) settle it as the engine has it. The search of the pool had looked for "that many/much"; for the other wordings of such a number ("for each card discarded this way", "the number of cards
+  revealed this way"):
+  - *Invasion of Tarkir*, *Seasoned Pyromancer*, *Pyretic Charge*, *Mog, Moogle Warrior*: a card revealed or discarded this way wasn't counted once it had moved on (cycled while the reflexive ability is on the stack; returned by dredge in the draw between the discard and the count). An engine bug, fixed for every such count (608.2i; `eval.rs`, `moved_on_since`).
+  - "That much damage" or "that much life" right after "sacrifice any number of" or "discard" was the amount of the trigger's event, which has none, so 0: *Kharasha Foothills*, *Asmoranomardicadaistinaculdacar's Kitchen*, *Groaaaaag, Hungry Monster*, *Caldera Breaker* (all deferred cards). It's the number of the instruction before it now, where the event has no
+    amount; a "that much" with no number to refer to isn't compiled (`that_much_of_condition.rs`; before, only after "at the beginning of").
 - Not done: `docs/verified-cards.tsv` keeps its tiers for Magma Pummeler, Craig Boone and Augusta until the next refresh.
 
 ## For the user (asked Dec 25)

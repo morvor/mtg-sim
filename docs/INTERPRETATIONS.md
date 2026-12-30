@@ -8,7 +8,7 @@ Every rules judgment call the engine makes has an entry: an **interpretation** (
 
 | Kind | Decided | Provisional |
 |---|---:|---:|
-| interpretation | 330 | 31 |
+| interpretation | 331 | 30 |
 | deviation | 17 | 1 |
 | policy | 55 | 0 |
 
@@ -83,9 +83,6 @@ Every rules judgment call the engine makes has an entry: an **interpretation** (
 - **one-mana-minimum-counts-the-mana-announced** (interpretation, [stack-casting-costs](interpretations/stack-casting-costs.md)): "Can't reduce the mana in that cost to less than one mana" doesn't count a Phyrexian symbol paid with 2 life as mana
   - Question: Training Grounds makes abilities of creatures cost {2} less, and "can't reduce the mana in that cost to less than one mana". Hex Parasite's ability costs {X}{B/P}. With X = 2, what does a player pay who pays 2 life for {B/P}: 2 life alone (the {B/P} counts as the one mana), or {1} and 2 life?
   - Decision: Provisional (work item property-tests-3, Dec 24). {1} and 2 life. How each Phyrexian symbol is paid is announced before the total cost is determined, and life isn't mana, so the mana in that cost is {2} then, and the reduction leaves {1}. A symbol announced as mana is the one mana: {B}. When the choice is left to the automatic payment, the engine takes the first of these that can be paid: a symbol paid with mana, then life for all of them with the {1}.
-- **counters-moved-are-those-taken-off** (interpretation, [triggers-durations](interpretations/triggers-durations.md)): "If one or more +1/+1 counters are moved this way, you gain that much life" counts the counters taken off the first object, not those put on the second
-  - Question: The land has three +1/+1 counters, and Hardened Scales has four put on the creature. Is "that much" three or four?
-  - Decision: Provisional (work item deep-review-dec25-3, Dec 30). Three. The counters moved are those that were on the land; the fourth was never on it.
 - **no-spells-cast-last-turn-without-a-last-turn** (interpretation, [triggers-durations](interpretations/triggers-durations.md)): "If no spells were cast last turn" isn't true in a game's first turn
   - Question: A Werewolf is on the battlefield in the upkeep of the game's first turn (Karn Liberated restarted the game with it in exile, or an effect put it there before the first turn). No turn came before. Were no spells cast last turn?
   - Decision: Provisional (work item xmage-tests-2, Dec 25). No: with no last turn the condition isn't true, and the ability doesn't trigger. A turn without spells after that first one counts as usual.
@@ -464,7 +461,7 @@ Entries whose question no current rule, ruling or official answer settles (their
 | `choose-for-each-player-distinct-objects` | Nihiloor's choices "for each opponent" are of different creatures | interpretation | decided | [triggers-durations](interpretations/triggers-durations.md) |
 | `choosing-targets-includes-changing-them` | "Whenever a player chooses one or more targets" triggers on targets chosen as a spell or ability is put onto the stack and on a player changing them | interpretation | decided | [triggers-durations](interpretations/triggers-durations.md) |
 | `copied-ability-duration-starts-as-the-copy-is-created` | The "for as long as" durations of a copy of an ability start as the copy is put onto the stack, not with the original's | interpretation | decided | [triggers-durations](interpretations/triggers-durations.md) |
-| `counters-moved-are-those-taken-off` | "If one or more +1/+1 counters are moved this way, you gain that much life" counts the counters taken off the first object, not those put on the second | interpretation | provisional | [triggers-durations](interpretations/triggers-durations.md) |
+| `counters-moved-are-those-taken-off` | "If one or more +1/+1 counters are moved this way, you gain that much life" counts the counters taken off the first object, not those put on the second | interpretation | decided | [triggers-durations](interpretations/triggers-durations.md) |
 | `counters-of-several-kinds-put-at-once` | The counters one instruction puts are put at the same time, whatever their kinds and on however many objects: "whenever you put one or more counters on [something]" triggers once for them | interpretation | decided | [triggers-durations](interpretations/triggers-durations.md) |
 | `delayed-abilities-arent-abilities-of-permanents` | A delayed triggered ability isn't one of the "abilities of permanents" that trigger-modifying statics name | interpretation | decided | [triggers-durations](interpretations/triggers-durations.md) |
 | `delayed-ability-created-with-nothing-to-do` | "Return that card at the beginning of the next end step" creates its delayed ability even when nothing was exiled or made | interpretation | provisional | [triggers-durations](interpretations/triggers-durations.md) |

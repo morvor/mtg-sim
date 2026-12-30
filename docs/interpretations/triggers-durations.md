@@ -222,12 +222,12 @@ effects created by resolving spells and abilities (CR 603, 610, 611). Format and
 
 ## counters-moved-are-those-taken-off: "If one or more +1/+1 counters are moved this way, you gain that much life" counts the counters taken off the first object, not those put on the second
 - Kind: interpretation
-- Status: provisional
+- Status: decided
 - Rules: 122.5 "If an effect says to “move” a counter, it means to remove that counter from the object it’s currently on and put it onto a second object. ..." / 614.6 "If an event is replaced, it never happens. A modified event occurs instead, which may in turn trigger abilities. ..." / Black Panther, Wakandan King: "{3}: Move all +1/+1 counters from target land you control onto target creature. If one or more +1/+1 counters are moved this way, you gain that much life and draw a card."
 - Question: The land has three +1/+1 counters, and Hardened Scales has four put on the creature. Is "that much" three or four?
-- Decision: Provisional (work item deep-review-dec25-3, Dec 30). Three. The counters moved are those that were on the land; the fourth was never on it.
+- Decision: Settled from outside sources, Dec 30 (Wizards' release notes on the card). Registered by work item deep-review-dec25-3. Three. The counters moved are those that were on the land; the fourth was never on it.
 - Alternatives: Four, the counters put on the creature by the move.
-- Why: 122.5 speaks of moving "that counter", one that is on the first object. Hardened Scales changes how many counters are put, not how many are moved. Searched on Dec 30: the card has no ruling, a web search found nothing, and the Japanese card (https://gatherer.wizards.com/MAR/ja-jp/87/black-panther-wakandan-king) is as open as the English ("その個数", that number of counters).
+- Why: Wizards' release notes answer it for this card (Marvel Super Heroes, June 12, 2026, https://magic.wizards.com/en/news/feature/marvel-super-heroes-release-notes, read Dec 30; the note is `8b69f754` in docs/release-notes/index.tsv, and Scryfall doesn't have it as a ruling): where a replacement effect has more counters put on the creature than were taken off the land, the life gained is the number taken off the land. 122.5 says the same: what is moved is "that counter", one that is on the first object, and Hardened Scales changes how many are put, not how many are moved. The Japanese card (https://gatherer.wizards.com/MAR/ja-jp/87/black-panther-wakandan-king) is as open as the English ("その個数", that number of counters). The note was found by this item's review.
 - Affects: Black Panther, Wakandan King.
 - Code: `crates/mtg-engine/src/resolve.rs` (`Effect::MoveCounters`).
 - Tests: `tests/cr/r603_012_that_many_of_a_reflexive_trigger.rs` (`black_panther_counts_the_counters_moved_not_the_counters_put`).

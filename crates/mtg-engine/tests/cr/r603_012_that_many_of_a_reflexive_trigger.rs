@@ -62,24 +62,59 @@ fn tainted_adversary_counts_the_times_the_cost_was_paid_not_the_counters_put() {
 fn black_panther_counts_the_counters_moved_not_the_counters_put() {
     cr!("122.5", "608.2c", "614.6");
     interp!("counters-moved-are-those-taken-off");
+    release_note!("Black Panther, Wakandan King", "8b69f754");
+    release_note!("Black Panther, Wakandan King", "1d95b77f");
     // Not a reflexive trigger, but the same two numbers: "Move all +1/+1 counters from target
     // land you control onto target creature. If one or more +1/+1 counters are moved this way,
     // you gain that much life and draw a card." Three counters are taken off the land;
-    // Hardened Scales puts four on the creature.
-    let mut t = TestGame::new(2);
-    t.battlefield(P0, "Hardened Scales");
-    let panther = t.battlefield(P0, "Black Panther, Wakandan King");
-    let land = t.battlefield(P0, "Forest");
-    let bears = t.battlefield(P0, "Grizzly Bears");
-    t.g.add_counters(Entity::Object(land), "+1/+1", 3, None);
-    let on_land = t.counters(land, "+1/+1");
-    t.lands(P0, "Plains", 3);
-    let targets = [land, bears].map(Entity::Object);
-    t.activate(P0, panther, 0, &targets).unwrap();
-    t.resolve_all();
-    assert_eq!(t.counters(land, "+1/+1"), 0);
-    assert_eq!(t.counters(bears, "+1/+1"), on_land + 1);
-    assert_eq!(t.life(P0), 20 + i32::try_from(on_land).unwrap());
+    // Hardened Scales puts four on the creature, and Primal Vigor six.
+    for (more, put) in [("Hardened Scales", 4), ("Primal Vigor", 6)] {
+        let mut t = TestGame::new(2);
+        let panther = t.battlefield(P0, "Black Panther, Wakandan King");
+        let land = t.battlefield(P0, "Forest");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        t.g.add_counters(Entity::Object(land), "+1/+1", 3, None);
+        t.battlefield(P0, more);
+        t.lands(P0, "Plains", 3);
+        let hand = t.hand_size(P0);
+        let targets = [land, bears].map(Entity::Object);
+        t.activate(P0, panther, 0, &targets).unwrap();
+        t.resolve_all();
+        assert_eq!(t.counters(land, "+1/+1"), 0, "{more}");
+        assert_eq!(t.counters(bears, "+1/+1"), put, "{more}");
+        assert_eq!(t.life(P0), 23, "{more}");
+        assert_eq!(t.hand_size(P0), hand + 1, "{more}");
+    }
+}
+
+#[test]
+fn black_panther_moves_nothing_onto_the_same_permanent_or_without_a_target() {
+    cr!("122.5", "608.2b");
+    release_note!("Black Panther, Wakandan King", "e397056c");
+    release_note!("Black Panther, Wakandan King", "01605286");
+    // One creature land as both targets; then the land, or the creature, is gone as the ability
+    // resolves.
+    for gone in [None, Some(0), Some(1)] {
+        let mut t = TestGame::new(2);
+        let panther = t.battlefield(P0, "Black Panther, Wakandan King");
+        let arbor = t.battlefield(P0, "Dryad Arbor");
+        t.g.add_counters(Entity::Object(arbor), "+1/+1", 3, None);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        t.lands(P0, "Plains", 3);
+        let hand = t.hand_size(P0);
+        let targets = [arbor, if gone.is_none() { arbor } else { bears }];
+        t.activate(P0, panther, 0, &targets.map(Entity::Object))
+            .unwrap();
+        if let Some(i) = gone {
+            t.g.destroy(targets[i], None);
+        }
+        t.resolve_all();
+        if gone != Some(0) {
+            assert_eq!(t.counters(arbor, "+1/+1"), 3, "{gone:?}");
+        }
+        assert_eq!(t.counters(bears, "+1/+1"), 0, "{gone:?}");
+        assert_eq!((t.life(P0), t.hand_size(P0)), (20, hand), "{gone:?}");
+    }
 }
 
 #[test]
@@ -106,27 +141,74 @@ fn craig_boone_offers_as_much_damage_as_he_would_deal_the_creature() {
     }
 }
 
+/// Makes `card` its owner's commander, in a Commander game.
+fn make_commander(t: &mut TestGame, card: ObjectId) {
+    t.g.config.variant = mtg_engine::game::Variant::Commander;
+    t.g.obj_mut(card).is_commander = true;
+}
+
 #[test]
 fn augusta_counts_a_card_that_has_left_exile_since() {
-    cr!("603.12", "400.7");
+    cr!("603.12", "608.2i", "903.9a");
     // "... each player exiles a card from their graveyard. When one or more nonland cards are
     // exiled this way, put that many +1/+1 counters on target attacking creature." Two were
-    // exiled; one is put into the graveyard before the ability resolves (Pull from Eternity:
-    // "Put target face-up exiled card into its owner's graveyard.").
-    let mut t = TestGame::new(2);
-    let augusta = t.battlefield(P0, "Augusta, Order Returned");
-    t.lands(P1, "Plains", 1);
-    let pull = t.hand(P1, "Pull from Eternity");
-    t.graveyard(P0, "Grizzly Bears");
-    t.graveyard(P1, "Shock");
-    t.answer_targets(P0, &[Entity::Object(augusta)]);
-    declare_attackers(&mut t, &[augusta]);
-    t.resolve();
-    t.settle();
-    assert_eq!(t.stack_len(), 1);
-    let shock = t.g.find_in_zone(Zone::Exile, "Shock")[0];
-    t.cast(P1, pull).target(Entity::Object(shock)).go();
-    t.resolve_all();
-    assert!(t.in_graveyard(P1, "Shock"));
-    assert_eq!(t.counters(augusta, "+1/+1"), 2);
+    // exiled; one has left exile as the ability resolves: put into the graveyard by Pull from
+    // Eternity ("Put target face-up exiled card into its owner's graveyard."), or, a commander,
+    // into the command zone by its owner before the ability was even put on the stack.
+    for commander in [false, true] {
+        let mut t = TestGame::new(2);
+        let augusta = t.battlefield(P0, "Augusta, Order Returned");
+        t.lands(P1, "Plains", 1);
+        let pull = t.hand(P1, "Pull from Eternity");
+        t.graveyard(P0, "Grizzly Bears");
+        let isamaru = t.graveyard(P1, "Isamaru, Hound of Konda");
+        if commander {
+            make_commander(&mut t, isamaru);
+            t.answer_yes(P1, true);
+        }
+        t.answer_targets(P0, &[Entity::Object(augusta)]);
+        declare_attackers(&mut t, &[augusta]);
+        t.resolve();
+        t.settle();
+        assert_eq!(t.stack_len(), 1);
+        if commander {
+            assert_eq!(t.zone(isamaru), Zone::Command);
+        } else {
+            assert_eq!(t.zone(isamaru), Zone::Exile);
+            let exiled = Entity::Object(t.g.current(isamaru));
+            t.cast(P1, pull).target(exiled).go();
+        }
+        t.resolve_all();
+        assert_ne!(t.zone(isamaru), Zone::Exile);
+        assert_eq!(t.counters(augusta, "+1/+1"), 2, "{commander}");
+    }
+}
+
+#[test]
+fn invasion_of_tarkir_counts_a_card_that_has_left_the_hand_since() {
+    cr!("603.12", "608.2i");
+    // "When this Siege enters, reveal any number of Dragon cards from your hand. When you do,
+    // this Siege deals X plus 2 damage to any other target, where X is the number of cards
+    // revealed this way." Two were revealed; Eternal Dragon is cycled ("Plainscycling {2}")
+    // before the ability resolves.
+    for cycled in [false, true] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Plains", 2);
+        let dragons = ["Eternal Dragon", "Shivan Dragon"].map(|n| t.hand(P0, n));
+        t.answer_choose(P0, &dragons.map(Entity::Object));
+        t.answer_targets(P0, &[Entity::Player(P1)]);
+        t.enter(P0, "Invasion of Tarkir");
+        t.resolve();
+        assert_eq!(t.stack_len(), 1);
+        if cycled {
+            t.g.turn.priority = Some(P0);
+            let able = t.g.activatable_abilities(P0);
+            let mut able = able.iter().filter(|(card, _)| *card == dragons[0]);
+            let (_, cycling) = able.find(|(_, a)| a.text == "Cycling").unwrap();
+            t.g.activate_ability(P0, dragons[0], cycling.uid).unwrap();
+        }
+        t.resolve_all();
+        assert_eq!(t.in_graveyard(P0, "Eternal Dragon"), cycled);
+        assert_eq!(t.life(P1), 16, "{cycled}");
+    }
 }
