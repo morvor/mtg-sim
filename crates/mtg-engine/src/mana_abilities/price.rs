@@ -200,17 +200,24 @@ pub(crate) fn at_the_least<T>(
         }
         return Some(best.0);
     }
-    // The last one that pays, or nearly (some may be needed for their mana), and then the first
-    // as cheap as that.
-    let back = |n: &usize| Some(n * 2);
-    let from_the_end = std::iter::successors(Some(1), back).take_while(|n| *n <= others.len());
-    let last = from_the_end.map(|n| ways - n);
-    let found = last.into_iter().find_map(|i| Some((i, planned(&g, i)?)));
-    let Some((mut there, way)) = found.filter(|(_, way)| way.1 < best.1) else {
+    // One of the last that pay (their mana abilities may need some of what's tapped): the last,
+    // or one halfway to it, given up after two that don't.
+    let (mut paid, mut unpaid, mut given_up) = (first, ways, 0);
+    let dearest = best.1;
+    let mut i = ways - 1;
+    while i > paid && given_up < 2 {
+        match planned(&g, i) {
+            Some(way) if way.1 < best.1 => (paid, best) = (i, way),
+            Some(_) => paid = i,
+            None => (unpaid, given_up) = (i, given_up + 1),
+        }
+        i = paid + (unpaid - paid) / 2;
+    }
+    if best.1 == dearest {
         return Some(best.0);
-    };
-    best = way;
-    let mut dearer = first;
+    }
+    // The first as cheap as that.
+    let (mut there, mut dearer) = (paid, first);
     while there - dearer > 1 {
         let i = dearer + (there - dearer) / 2;
         match planned(&g, i).filter(|way| way.1 <= best.1) {
