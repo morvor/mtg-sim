@@ -44,6 +44,7 @@ fn seasoned_cryomancer_counts_the_nonland_cards_among_the_two_discarded() {
 #[test]
 fn tainted_adversary_counts_the_times_the_cost_was_paid_not_the_counters_put() {
     cr!("603.12", "603.12a", "614.6");
+    interp!("twice-that-many-of-an-adversary-is-the-times-paid");
     // "When you pay this cost one or more times, put that many +1/+1 counters on this creature,
     // then create twice that many 2/2 black Zombie creature tokens with decayed." Hardened
     // Scales makes the two counters three; the cost was still paid twice.
@@ -60,6 +61,7 @@ fn tainted_adversary_counts_the_times_the_cost_was_paid_not_the_counters_put() {
 #[test]
 fn black_panther_counts_the_counters_moved_not_the_counters_put() {
     cr!("122.5", "608.2c", "614.6");
+    interp!("counters-moved-are-those-taken-off");
     // Not a reflexive trigger, but the same two numbers: "Move all +1/+1 counters from target
     // land you control onto target creature. If one or more +1/+1 counters are moved this way,
     // you gain that much life and draw a card." Three counters are taken off the land;

@@ -208,6 +208,30 @@ effects created by resolving spells and abilities (CR 603, 610, 611). Format and
 - Code: `crates/mtg-engine/src/triggers.rs` (the `TriggerCond::AbilityTriggered` arm of `trigger_matches_ctx`; `Game::tag_triggering_event`, `Game::matched_zone_left`, `Game::matched_leaving_as_it_entered`, used by `detect_triggers`, `check_batch_triggers` and `Game::additional_triggers`); `crates/mtg-engine/src/delayed_batches.rs` (`triggered_by_batch`'s `entering_off`: delayed "one or more" abilities); `crates/mtg-engine/src/kw/torpor.rs` (`suppressed_for`'s `left_zone`); `crates/mtg-engine/src/events.rs` (`TriggeringEvent`); `crates/mtg-engine/src/resolve.rs` (`Effect::Reflexive` clears the parent's event kind).
 - Tests: `tests/cr/r603_audit_stack.rs` (`an_ability_triggering_on_enters_abilities_sees_every_wording_of_them`, `an_attack_trigger_of_an_enters_or_attacks_ability_isnt_an_entering_trigger`, `an_enters_from_a_graveyard_ability_is_caused_by_the_permanent_entering`, `strict_proctor_doesnt_tax_a_leaves_your_graveyard_ability_on_a_reanimation`, `strict_proctor_judges_which_of_several_trigger_events_matched_a_reanimation`, `strict_proctor_doesnt_count_an_ability_that_matched_a_card_leaving_any_zone`, `torpor_orb_and_its_family_dont_stop_a_leaves_your_graveyard_ability_on_a_reanimation`, `panharmonicon_yarok_and_elesh_norn_dont_double_a_leaves_your_graveyard_ability`, `a_single_leaves_your_graveyard_ability_is_judged_like_a_one_or_more_one`, `an_enters_from_a_graveyard_ability_is_still_doubled_or_stopped_on_a_reanimation`, `torpor_orb_judges_delayed_abilities_by_the_trigger_event_that_matched`, `aboleth_spawn_and_firebender_ascension_judge_the_trigger_event_that_matched`); `tests/cr/r603_audit_reflexive.rs` (`a_reflexive_ability_of_an_enters_ability_isnt_caused_by_the_permanent_entering`).
 
+## twice-that-many-of-an-adversary-is-the-times-paid: "Put that many +1/+1 counters on this creature, then create twice that many tokens" is about the times the cost was paid both times
+- Kind: interpretation
+- Status: decided
+- Rules: 603.12a "... if a resolving spell or ability includes a choice to pay a cost multiple times and creates a triggered ability that triggers when that payment is made, paying that cost one or more times causes the reflexive triggered ability to trigger only once." / 614.6 "If an event is replaced, it never happens. A modified event occurs instead, which may in turn trigger abilities. ..." / Tainted Adversary: "When this creature enters, you may pay {2}{B} any number of times. When you pay this cost one or more times, put that many +1/+1 counters on this creature, then create twice that many 2/2 black Zombie creature tokens with decayed."
+- Question: You pay Tainted Adversary's cost twice while you control Hardened Scales, so three +1/+1 counters are put on it instead of two. Is "twice that many" twice the times the cost was paid (four Zombies), or twice the counters put (six)?
+- Decision: Settled from outside sources, Dec 30 (the Japanese card). Registered by work item deep-review-dec25-3. Four: "that many" is the number of times the cost was paid, both times.
+- Alternatives: Six, the number of the instruction just before ("that many +1/+1 counters").
+- Why: The Japanese card (https://gatherer.wizards.com/MID/ja-jp/124/tainted-adversary, read Dec 30) says "その回数の２倍の数の", twice that number of times (回 counts times; counters would be 個). The trigger event is what gives the amount, as in `that-much-damage-of-magma-pummeler-is-the-counters-removed`; and the other Adversaries' "then up to that many target ..." is chosen before any counter is put, so it can't be the counters. The card's rulings don't say, and a web search found nothing on it.
+- Affects: Tainted Adversary; the same reading for Primal, Spectral and Bloodthirsty Adversary.
+- Code: `crates/mtg-engine/src/ability.rs` (`Effect::PayAnyNumberOfTimes`, which sets X for the reflexive ability).
+- Tests: `tests/cr/r603_012_that_many_of_a_reflexive_trigger.rs` (`tainted_adversary_counts_the_times_the_cost_was_paid_not_the_counters_put`).
+
+## counters-moved-are-those-taken-off: "If one or more +1/+1 counters are moved this way, you gain that much life" counts the counters taken off the first object, not those put on the second
+- Kind: interpretation
+- Status: provisional
+- Rules: 122.5 "If an effect says to “move” a counter, it means to remove that counter from the object it’s currently on and put it onto a second object. ..." / 614.6 "If an event is replaced, it never happens. A modified event occurs instead, which may in turn trigger abilities. ..." / Black Panther, Wakandan King: "{3}: Move all +1/+1 counters from target land you control onto target creature. If one or more +1/+1 counters are moved this way, you gain that much life and draw a card."
+- Question: The land has three +1/+1 counters, and Hardened Scales has four put on the creature. Is "that much" three or four?
+- Decision: Provisional (work item deep-review-dec25-3, Dec 30). Three. The counters moved are those that were on the land; the fourth was never on it.
+- Alternatives: Four, the counters put on the creature by the move.
+- Why: 122.5 speaks of moving "that counter", one that is on the first object. Hardened Scales changes how many counters are put, not how many are moved. Searched on Dec 30: the card has no ruling, a web search found nothing, and the Japanese card (https://gatherer.wizards.com/MAR/ja-jp/87/black-panther-wakandan-king) is as open as the English ("その個数", that number of counters).
+- Affects: Black Panther, Wakandan King.
+- Code: `crates/mtg-engine/src/resolve.rs` (`Effect::MoveCounters`).
+- Tests: `tests/cr/r603_012_that_many_of_a_reflexive_trigger.rs` (`black_panther_counts_the_counters_moved_not_the_counters_put`).
+
 ## reflexive-trigger-per-specified-token: "Create [tokens]. When you do, ..." triggers once for each time the specified tokens were created, and not for tokens created instead
 - Kind: interpretation
 - Status: decided
