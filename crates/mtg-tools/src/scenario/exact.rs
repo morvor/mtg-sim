@@ -741,6 +741,11 @@ impl Runner {
         }
         let done = self.state().doing.take();
         if let Some(d) = done {
+            if let Some(m) = d.not_made(&self.g) {
+                // (The engine makes mana of any type for a cost that any pays.)
+                let what = format!("{}: no {m} is made for it", d.what);
+                self.state().loose.push((Loose::Answer, what));
+            }
             self.unused(&d.what, d.left);
         }
         let decider = mtg_engine::player_control::decider(&self.g, p);
@@ -1098,7 +1103,10 @@ impl Runner {
         c.mana = None;
         let aimed = c.targets.is_some() || !c.slots.is_empty();
         let what = brief(&format!("{m:?}"), 200);
+        let since = (self.g.turn.number, self.g.turn_events.len());
         self.state().doing = Some(Doing {
+            made: c.yields.concat(),
+            since,
             player: k.2,
             what,
             left: c,
@@ -1112,7 +1120,6 @@ impl Runner {
         let what = brief(&format!("{m:?}"), 200);
         let who = self.state().names.players[p.idx()].clone();
         let found = self.actions(p, m);
-
         let action = match found {
             Err(e) => return self.give_up(p, format!("{who} can't {what}: {e}")),
             Ok(v) => match v.len() {
@@ -1183,9 +1190,6 @@ impl Runner {
         if c.cost_order.is_some() {
             open("the order of the costs");
         }
-        if !c.yields.is_empty() {
-            open("the mana made");
-        }
         let left = Choices {
             targets: c.targets.filter(|t| !t.is_empty()),
             slots: c.slots.into_iter().filter(|(_, v)| !v.is_empty()).collect(),
@@ -1232,6 +1236,7 @@ impl Runner {
             // (The answers it used up are of this attempt.)
             s.queues = after.queues;
             // (Said for it and not asked for: it isn't done as said.)
+            let made = after.doing.as_ref().and_then(|d| d.not_made(&copy));
             let left = after.doing.map(|d| d.left).filter(|c| {
                 let t = c.targets.as_ref().is_some_and(|t| !t.is_empty());
                 t || c.slots.iter().any(|(_, v)| !v.is_empty())
@@ -1241,6 +1246,13 @@ impl Runner {
             let why = after
                 .impossible
                 .or(left.map(|c| format!("never asked for {c:?}")));
+            // (Nothing asks for the mana to make, so whether it could be that isn't known.)
+            let made = made.filter(|_| why.is_none() && done.is_ok());
+            let why = why.or(made.map(|m| {
+                let e = format!("no {m} is made for it");
+                s.loose.push((Loose::Answer, format!("{what}: {e}")));
+                e
+            }));
             match (done, why) {
                 (_, Some(e)) => how = e,
                 (Err(e), None) => how = e.0,

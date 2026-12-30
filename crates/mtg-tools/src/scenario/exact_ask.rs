@@ -12,6 +12,7 @@ use super::Step;
 use crate::game_guard::Progress;
 use mtg_engine::combat;
 use mtg_engine::decision::{Agent, Answer, Chance, Decision};
+use mtg_engine::eval::Ctx;
 use mtg_engine::events::Event;
 use mtg_engine::game::Game;
 use mtg_engine::object::{ObjKind, StackKind, Zone};
@@ -40,6 +41,37 @@ pub struct Doing {
     /// Whether the action's targets are said (one that isn't named has none).
     pub aimed: bool,
     pub refused: bool,
+    /// The mana that mana abilities make for it, a letter each, and since which event of which
+    /// turn.
+    pub made: String,
+    pub since: (u32, usize),
+}
+
+impl Doing {
+    /// The mana said that no mana ability has made for it.
+    pub fn not_made(&self, g: &Game) -> Option<String> {
+        if self.since.0 != g.turn.number {
+            return None;
+        }
+        let from = self.since.1.min(g.turn_events.len());
+        let mut made: Vec<char> = Vec::new();
+        for e in g.turn_events[from..].iter().chain(&g.events) {
+            if let Event::ManaAbilityAdded { mana, .. } = e {
+                made.extend(mana.iter().flat_map(|m| format!("{m:?}").chars().next()));
+            }
+        }
+        let said = self.made.chars();
+        let missing: String = said
+            .filter(|c| match made.iter().position(|m| m == c) {
+                Some(i) => {
+                    made.swap_remove(i);
+                    false
+                }
+                None => true,
+            })
+            .collect();
+        (!missing.is_empty()).then_some(missing)
+    }
 }
 
 #[derive(Clone, Default)]
@@ -114,18 +146,28 @@ fn one_declaration(g: &Game, d: &Decision) -> Option<Answer> {
     match d {
         Decision::DeclareAttackers { options } => {
             let mut v = ways(options)?.into_iter();
-            let mut v = v
-                .by_ref()
-                .filter(|w| combat::attack_declaration_legal(g, options, w));
+            let pays = |(id, to): &(ObjectId, Entity)| {
+                let p = g.obj(*id).controller;
+                combat::required_attack_cost(g, *id, *to)
+                    .is_none_or(|c| g.can_pay_cost(p, &c, Some(*id), &Ctx::new(Some(*id), p)))
+            };
+            let mut v = v.by_ref().filter(|w| {
+                combat::attack_declaration_legal(g, options, w) && w.iter().all(pays)
+            });
             let one = v.next()?;
             v.next().is_none().then_some(Answer::Attackers(one))
         }
         // (One attacker for each blocker: more is a choice anyway.)
         Decision::DeclareBlockers { options } => {
             let mut v = ways(options)?.into_iter();
-            let mut v = v
-                .by_ref()
-                .filter(|w| combat::block_declaration_legal(g, options, w));
+            let pays = |(id, to): &(ObjectId, ObjectId)| {
+                let p = g.obj(*id).controller;
+                combat::block_cost_for(g, *id, &[*to])
+                    .is_none_or(|c| g.can_pay_cost(p, &c, Some(*id), &Ctx::new(Some(*id), p)))
+            };
+            let mut v = v.by_ref().filter(|w| {
+                combat::block_declaration_legal(g, options, w) && w.iter().all(pays)
+            });
             let one = v.next()?;
             v.next().is_none().then_some(Answer::Blockers(one))
         }
