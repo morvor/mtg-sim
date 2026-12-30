@@ -1740,6 +1740,7 @@ Balduvian Rage
 Balduvian Shaman
 Balduvian Trading Post
 Balduvian War-Makers
+Balefang the Unslayable
 Balefire Dragon
 Balefire Liege
 Baleful Ammit
@@ -13295,6 +13296,7 @@ Kami of the Waning Moon
 Kami's Flare
 Kang Prime
 Kang the Conqueror
+Kang, Suspicious Captain
 Kang, Temporal Tyrant
 Kangee's Lieutenant
 Kangee, Aerie Keeper
@@ -13683,6 +13685,7 @@ Kitsune Palliator
 Kitsune Riftwalker
 Kitsune's Technique
 Kitsune, Dragon's Daughter
+Kitt Kanto, Mayhem Diva
 Kiyomaro, First to Stand
 Kjeldoran Dead
 Kjeldoran Elite Guard
@@ -15600,6 +15603,7 @@ Merchant of Truth
 Merchant of Venom
 Merchant of the Vale // Haggle
 Merchant's Dockhand
+Merciful Mandate
 Merciless Enforcers
 Merciless Eternal
 Merciless Eviction
@@ -17443,6 +17447,7 @@ Old Stickfingers
 Old Thrush
 Old-Growth Dryads
 Old-Growth Educator
+Olinda the Oblivious
 Oliphaunt
 Olivia Voldaren
 Olivia's Attendants
@@ -18080,6 +18085,7 @@ Pay No Heed
 Peace Strider
 Peace Talks
 Peace and Quiet
+Peace in Our Time
 Peace of Mind
 Peacekeeper
 Peacewalker Colossus
@@ -21826,6 +21832,7 @@ Select for Inspection
 Selective Memory
 Selective Snare
 Selenia, Dark Angel
+Selenia, the Cursed Heart
 Selesnya Charm
 Selesnya Cluestone
 Selesnya Eulogist
@@ -24924,6 +24931,7 @@ Séance Board
 T'Chaka, Venerable King
 T'Challa, the Black Panther
 T'Pol, Vulcan Representative
+T'Pring, Never Parted
 T-45 Power Armor
 TARDIS
 TCRI Building
@@ -25196,6 +25204,7 @@ Teferi's Moat
 Teferi's Protege
 Teferi's Puzzle Box
 Teferi's Realm
+Teferi's Reproach
 Teferi's Response
 Teferi's Sentinel
 Teferi's Talent
@@ -25598,6 +25607,7 @@ The Great Henge
 The Great Mound
 The Grey Havens
 The Grim Captain's Locker
+The Guardian of Forever
 The Haunt of Hightower
 The Holodeck
 The Horus Heresy
@@ -26810,6 +26820,7 @@ Tusked Colossodon
 Tuskeri Firewalker
 Tuskguard Captain
 Tuvasa the Sunlit
+Tuvok, Chief Tactical Officer
 Tuya Bearclaw
 Tweeze
 Twenty-Toed Toad
@@ -26898,6 +26909,7 @@ Tyvar, Jubilant Brawler
 Tyvar, the Pummeler
 U.S.Agent, John Walker
 U.S.S. Cerritos, Following Up
+U.S.S. Defiant, Mirror Migrant
 U.S.S. Defiant, Tough Little Ship
 U.S.S. Discovery, at Black Alert
 U.S.S. Enterprise-A, Free Spirit

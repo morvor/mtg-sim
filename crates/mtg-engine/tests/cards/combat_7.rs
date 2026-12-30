@@ -291,8 +291,13 @@ fn kang_goads_nothing_if_it_or_the_target_is_gone_first() {
 /// P1 attacks with creatures; P0 casts Tuvok with flash, choosing `targets`. Its enters
 /// ability (if it triggered) is on the stack.
 fn tuvok(t: &mut TestGame, attack: &[(ObjectId, Entity)], targets: &[ObjectId]) {
+    tuvok_at(t, P1, attack, targets);
+}
+
+/// The same with `p` attacking.
+fn tuvok_at(t: &mut TestGame, p: PlayerId, attack: &[(ObjectId, Entity)], targets: &[ObjectId]) {
     supported("Tuvok, Chief Tactical Officer");
-    declare(t, P1, attack);
+    declare(t, p, attack);
     casts(t, P0, "Tuvok, Chief Tactical Officer", None);
     t.answer_targets(P0, &targets.iter().map(|o| ob(*o)).collect::<Vec<_>>());
     t.resolve();
@@ -410,6 +415,44 @@ fn tuvok_after_a_trigger_that_targets_the_old_defending_players_creature() {
         assert_eq!(attacks_now(&t), vec![(master, pl(now))]);
         assert_eq!(t.obj_now(bears).tapped, !redirect);
     }
+}
+
+#[test]
+fn tuvok_offers_only_the_attackers_opponents_and_what_is_theirs() {
+    cr!("508.7c", "805.10a", "310.9b");
+    // Two-Headed Giant: P0 and P1 against P2 and P3. P2's creature attacks P0, who flashes in
+    // Tuvok. The attacking team's players and planeswalkers aren't options, nor a battle P3
+    // protects; P1, P1's planeswalker and a battle P1 protects are.
+    let mut t = TestGame::with_config(4, GameConfig::two_headed_giant(vec![0, 0, 1, 1]));
+    let bears = t.battlefield(P2, "Grizzly Bears");
+    let karn = t.battlefield(P1, "Karn Liberated");
+    let theirs = t.battlefield(P3, "Karn Liberated");
+    let ours = t.battlefield(P2, "Invasion of Zendikar");
+    let enemy = t.battlefield(P0, "Invasion of Zendikar");
+    t.g.objects[ours.0 as usize].choices.player = Some(P1);
+    t.g.objects[enemy.0 as usize].choices.player = Some(P3);
+    for x in [ours, enemy] {
+        t.g.add_counters(ob(x), "defense", 3, None);
+    }
+    t.g.recompute();
+    tuvok_at(&mut t, P2, &[(bears, pl(P0))], &[bears]);
+    let from = t.asked().len();
+    t.answer_choose(P0, &[ob(ours)]);
+    t.resolve_all();
+    let offered = t.asked()[from..]
+        .iter()
+        .find_map(|(p, d)| match d {
+            Decision::ChooseEntities { candidates, .. } if *p == P0 => Some(candidates.clone()),
+            _ => None,
+        })
+        .expect("a choice");
+    for x in [pl(P1), ob(karn), ob(ours)] {
+        assert!(offered.contains(&x), "{x:?} in {offered:?}");
+    }
+    for x in [pl(P2), pl(P3), ob(theirs), ob(enemy)] {
+        assert!(!offered.contains(&x), "{x:?} in {offered:?}");
+    }
+    assert_eq!(attacks_now(&t), vec![(bears, ob(ours))]);
 }
 
 #[test]
