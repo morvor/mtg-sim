@@ -104,6 +104,7 @@ fn entering_or_a_step_or_combat_deals_damage() {
             t.resolve();
             assert_eq!(t.zone(a.seal), Zone::Graveyard(P0));
             stacked(t, 1, "a permanent was sacrificed");
+            assert_eq!(yn(t), 1, "one question");
             let of = entity_choices(t, P0).pop().expect("P0 chooses");
             assert!(exactly(&of, &objs(&[a.bear, a.ring, a.seal, a.jace])));
             offered(
@@ -552,6 +553,7 @@ fn at_the_beginning_of_a_phase_or_step_counters() {
             was.diff(t, &["Forest@G0 -> X", "Wastes@0 tapped"]);
             chose(t, P0, (1, 1), &objs(&g));
             stacked(t, 1, "P0 did");
+            assert_eq!(yn(t), 1, "one question");
             offered(t, &objs(&[a.bear, b.bear, s]));
             grow(t, &[(b.bear, 1)], &[]);
             only_asked_p0(t);

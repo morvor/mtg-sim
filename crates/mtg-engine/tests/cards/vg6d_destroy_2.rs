@@ -602,6 +602,7 @@ fn when_you_do_something_as_it_enters_destroy_or_when_an_aura_falls_off() {
             aim(t, b.jace);
             t.resolve();
             stacked(t, 1, "P0 sacrificed one");
+            assert_eq!(yn(t), 1, "one question");
             chose(t, P0, (1, 1), &objs(&[a.bear, o]));
             assert_eq!(t.zone(o), Zone::Graveyard(P0));
             offered(t, &objs(&[b.bear, b.ring, b.seal, b.jace]));

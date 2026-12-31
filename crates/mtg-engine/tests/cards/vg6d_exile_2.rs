@@ -381,6 +381,7 @@ fn something_enters_or_leaves_and_something_is_exiled() {
             t.answer_choose(P0, &[obj(a.bear)]);
             t.resolve();
             stacked(t, 1, "P0 did");
+            assert_eq!(yn(t), 1, "one question");
             let of = entity_choices(t, P0).pop().expect("P0 chooses");
             assert_eq!(names(t, &of), ["Goblin Piker", "Grizzly Bears"]);
             assert_eq!(t.zone(a.bear), Zone::Exile);

@@ -778,6 +778,18 @@ fn it_enters_and_exiles_for_good() {
             only_asked_p0(t);
             let of = entity_choices(t, P0).pop().expect("P0 chooses");
             assert_eq!(of.len(), 2, "not the Forest");
+            assert_eq!(choice_bounds(t), (0, 1), "a card");
+            assert_eq!(yn(t), 0, "P0 only chooses a card or none");
+            assert!(t
+                .g
+                .log
+                .iter()
+                .any(|l| l.text.contains("P0 looks at P2's hand")));
+            assert!(!t
+                .g
+                .log
+                .iter()
+                .any(|l| l.text.contains("looks at P1's hand")));
             assert_eq!(t.hand_size(P2), 3);
             assert!(!was_revealed(t, s), "P0 only looks");
             let of = names(t, &of);
