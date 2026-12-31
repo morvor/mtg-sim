@@ -88,7 +88,7 @@ tla-15	agrees	tests/rulings/ntr_tla_effects.rs::a_production_of_war_balloon_neve
 tla-16	agrees	tests/rulings/ntr_tla_effects.rs::crashing_wave_puts_counters_on_a_creature_that_became_an_illegal_target	counters distributed among creatures that aren't targeted reach one that became an illegal target (608.2b, 608.2d)
 tla-17	differs	tests/rulings/ntr_tla_casting.rs::what_iroh_gives_flashback; interp:cast-from-graveyard-grant-stays-on-the-spell; interp:leaving-the-stack-exile-among-other-replacements	the set has the flashback end with Iroh and the spell go to the graveyard (611.3b); here it's exiled (400.7g), as Iroh's own ruling says (2025-10-02) and Kess's of a permanent that has left (2019-06-14): provisional entry. The rest agrees: the Adventure can be cast, and its player chooses which effect exiles it (716.3a, 616.1)
 tla-18	agrees	tests/rulings/ntr_tla_effects.rs::a_copy_made_after_aang_transformed_can_transform_him_again	a copy made after the transformation transforms it again, the original doesn't (701.27g)
-tla-19	differs	tests/rulings/ntr_tla_casting.rs::both_ways_to_cast_the_card_hama_exiled; interp:cost-by-its-mana-value-is-the-spells	the set fixes X at the mana value of the card in exile (611.2d); here it's that of the spell, as Magic's rules manager said of the same words on Amped Raptor (Sept 24, 2026); open for Hama: provisional entry
+tla-19	differs	tests/rulings/ntr_tla_casting.rs::both_ways_to_cast_the_card_hama_exiled; interp:cost-by-its-mana-value-is-the-spells	the set fixes X at the mana value of the card in exile (611.2d); here it's that of the spell, as Matt Tabak of Wizards said of the same words on Amped Raptor (Sept 24, 2026); open for Hama: provisional entry
 tmt-1	open		
 tmt-2	open		
 tmt-3	open		

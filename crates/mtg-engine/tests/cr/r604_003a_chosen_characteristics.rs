@@ -146,6 +146,10 @@ fn a_copy_given_its_color_and_types_isnt_the_chosen_ones_as_well() {
 #[test]
 fn a_copy_given_its_types_isnt_also_those_an_ability_adds() {
     cr!("707.9d", "604.3a");
+    ruling!(
+        "Machine God's Effigy",
+        "will not copy any types (such as creature or enchantment) or non-artifact subtypes (such as Phyrexian or Elf) that creature had"
+    );
     for name in [
         "The Scarab God",
         "Phyrexian Metamorph",
@@ -172,13 +176,13 @@ fn a_copy_given_its_types_isnt_also_those_an_ability_adds() {
     let copy = t.enter(P0, "Phyrexian Metamorph");
     assert_eq!(subtypes(&mut t, copy), types);
 
-    // Machine God's Effigy: "... except it's an artifact [...]. (It's not a creature.)": that's
-    // about card types, another characteristic (CR 109.3), so changeling is copied.
+    // Machine God's Effigy: "... except it's an artifact and it has "{T}: Add {U}." (It's not a
+    // creature.)": it doesn't copy the creature types, so neither what gives them all.
     let changeling = t.battlefield(P1, "Woodland Changeling");
     t.answer_choose(P0, &[Entity::Object(changeling)]);
     let effigy = t.enter(P0, "Machine God's Effigy");
     let chars = &t.obj_now(effigy).chars;
     assert_eq!(chars.name, "Woodland Changeling");
     assert!(!chars.card_types.contains(CardType::Creature));
-    assert!(chars.has_keyword(KeywordKind::Changeling));
+    assert!(!chars.has_keyword(KeywordKind::Changeling));
 }

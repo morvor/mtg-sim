@@ -549,8 +549,10 @@ pub fn drop_overridden_cdas(
         .iter()
         .any(|m| matches!(m, Modification::SetColors(_) | Modification::KeepsOwnColor));
     let sets_subtypes = exceptions.iter().any(|m| match m {
-        Modification::RemoveAllCreatureTypes => true,
-        Modification::SetTypes { subtypes, .. } => !subtypes.is_empty(),
+        // "except it's an artifact" (Machine God's Effigy) gives the subtypes along with the
+        // card types: it "will not copy any types (such as creature or enchantment) or
+        // non-artifact subtypes".
+        Modification::RemoveAllCreatureTypes | Modification::SetTypes { .. } => true,
         // "except it's a legendary Alien".
         Modification::Custom { name, .. } => {
             name.starts_with(crate::kw::copy_exception_mods::ONLY_SUBTYPES)
