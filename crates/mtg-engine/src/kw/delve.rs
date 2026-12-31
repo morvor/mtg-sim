@@ -88,6 +88,7 @@ impl KeywordRules for Delve {
             let all = |_: &Game, _| false;
             let ways = Ways {
                 plan: &|a: &Ahead| &a.plan,
+                others: &|_: &Game| Vec::new(),
                 again: &|g: &Game, _: &Ahead| ahead(g),
                 make: &|g: &mut Game, a: &Ahead| {
                     activate_plan(g, p, &a.plan, &a.spend, Some(spell), all)?;
@@ -97,7 +98,7 @@ impl KeywordRules for Delve {
                 fed: false,
             };
             let (ahead, chosen) = match (now, &cost.mana) {
-                (true, Some(m)) => choose(g, p, m, Some(spell), first, Vec::new(), &ways),
+                (true, Some(m)) => choose(g, p, m, Some(spell), first, &ways),
                 _ => (first, None),
             };
             let all = ahead.plan.len();
@@ -487,7 +488,7 @@ fn plan_with_cards_there(
         let price = Price::of(g, p, &ahead.plan, &ahead.spend);
         Some(((n, ahead), price))
     };
-    let (n, ahead) = at_the_least(g, max as usize + 1, exiling)?;
+    let (n, ahead) = at_the_least(g, p, max as usize + 1, exiling)?;
     (n > 0).then_some(ahead)
 }
 
@@ -551,7 +552,7 @@ fn default_choice(
         let rest = Cost::mana(less(m, *k));
         g.can_pay_cost_optimistic(p, &rest, Some(spell), &g.obj(spell).chars)
     };
-    let k = match at_the_least(g, max as usize + 1, planned) {
+    let k = match at_the_least(g, p, max as usize + 1, planned) {
         Some((k, ahead)) => {
             // (But for delve itself.)
             let mut with = ahead.spend;

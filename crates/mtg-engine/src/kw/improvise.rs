@@ -73,7 +73,7 @@ fn default_choice(
         return Err(order[..max].to_vec());
     }
     let first = |g: &Game, n: usize| Some((&order[..n], payable(g, &order[..n])?));
-    if let Some(set) = at_the_least(g, max + 1, first) {
+    if let Some(set) = at_the_least(g, p, max + 1, first) {
         return Ok(set.to_vec());
     }
     if g.special.short_search {

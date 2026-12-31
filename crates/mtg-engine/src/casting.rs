@@ -5998,21 +5998,24 @@ impl Game {
                     // CR 601.2g-h: a permanent sacrificed for this mana first may be one of
                     // the cards an "exile ... from your graveyard" part then takes (Vault
                     // Robber with a Reckless Barbarian).
-                    let mut ways = Vec::new();
-                    if together && !m.is_zero() {
-                        let chars = src.map(|s| g.obj(s).chars.clone()).unwrap_or_default();
-                        let without = SpendContext {
-                            cost_needs: without_needs,
-                            ..spend.clone()
-                        };
-                        ways = crate::cost_order::ways_to_spend_with_fed_cards(
-                            g, p, m, &parts, src, &chars, &without, reserve, ctx,
-                        );
+                    if !together || m.is_zero() {
+                        return crate::mana_abilities::pay_mana(g, p, m, spend, reserve);
                     }
-                    if ways.is_empty() {
-                        ways.push(spend.clone());
-                    }
-                    crate::mana_abilities::pay_mana_one_way(g, p, m, &ways, reserve)
+                    let chars = src.map(|s| g.obj(s).chars.clone()).unwrap_or_default();
+                    let without = SpendContext {
+                        cost_needs: without_needs,
+                        ..spend.clone()
+                    };
+                    let fed = crate::cost_order::spend_with_fed_cards(
+                        g, p, m, &parts, src, &chars, &without, reserve, ctx,
+                    );
+                    let way = fed.as_ref().unwrap_or(spend);
+                    let others = |g: &Game| {
+                        crate::cost_order::other_ways_with_fed_cards(
+                            g, p, m, &parts, src, &chars, &without, reserve, ctx, way,
+                        )
+                    };
+                    crate::mana_abilities::pay_mana_one_way(g, p, m, (way, &others), reserve)
                 })
                 .ok_or_else(|| Illegal("can't pay mana".into()))?;
             if tapped
@@ -6168,19 +6171,21 @@ impl Game {
             ..paid.clone()
         };
         let together = parts.iter().any(|c| crate::cost_order::judged_together(c));
-        let mut ways = Vec::new();
-        if together {
-            ways = crate::cost_order::ways_to_spend_with_fed_cards(
+        let fed = together.then(|| {
+            crate::cost_order::spend_with_fed_cards(
                 self, p, m, &parts, src, &chars, &without, reserve, ctx,
-            );
-        }
-        if ways.is_empty() {
-            ways.push(paid);
-        }
-        if !crate::mana_abilities::payments::activates_for_the_rest(self, p, &ways[0]) {
+            )
+        });
+        let way = fed.flatten().unwrap_or(paid);
+        if !crate::mana_abilities::payments::activates_for_the_rest(self, p, &way) {
             return Ok(ask_order(self));
         }
-        crate::mana_abilities::activate_and_order(self, p, m, &ways, reserve, ask_order)
+        let others = |g: &Game| {
+            crate::cost_order::other_ways_with_fed_cards(
+                g, p, m, &parts, src, &chars, &without, reserve, ctx, &way,
+            )
+        };
+        crate::mana_abilities::activate_and_order(self, p, m, (&way, &others), reserve, ask_order)
             .ok_or_else(|| Illegal("can't pay mana".into()))
     }
 

@@ -29,8 +29,11 @@ use crate::events::MoveCause;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::kwa::evidence_forage::{enough_evidence, foods};
-use crate::mana::{CostNeed, FedFirst, FedToDelve, ManaCost, ManaSymbol, SpendContext};
-use crate::mana_abilities::{cards_with_mana_abilities, needs_met, payable_by, plan_payment_by};
+use crate::mana::{CostNeed, FedFirst, FedToDelve, ManaCost, ManaSymbol, ManaType, SpendContext};
+use crate::mana_abilities::price::Price;
+use crate::mana_abilities::{
+    cards_with_mana_abilities, needs_met, payable_by, plan_payment_by, symbol_units,
+};
 use crate::object::{Characteristics, FaceState, GameObject, Zone};
 use crate::replacement::{EtbInfo, MoveEv, ReplEvent};
 use crate::rule_statics::payment::CostOf;
@@ -797,11 +800,12 @@ pub(crate) fn spend_with_fed_cards(
     })
 }
 
-/// [`spend_with_fed_cards`], as the cost is paid: if a permanent has to be chosen to be sacrificed
-/// for its card to be exiled ([`fed_by_choice`]), one for each that can be, for the player to
-/// choose. Empty if there's no such payment.
+/// The other ways there are to pay the cost [`spend_with_fed_cards`] found one `way` for, if it
+/// sacrifices a permanent for its card to be exiled: for each permanent that could be chosen for a
+/// mana ability that sacrifices one, the one that costs least ([`fed_by_choice`]). The player
+/// chooses, as the cost is paid.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn ways_to_spend_with_fed_cards(
+pub(crate) fn other_ways_with_fed_cards(
     g: &Game,
     p: PlayerId,
     need: &ManaCost,
@@ -811,11 +815,14 @@ pub(crate) fn ways_to_spend_with_fed_cards(
     spend: &SpendContext,
     reserve: Option<ObjectId>,
     ctx: &Ctx,
+    way: &SpendContext,
 ) -> Vec<SpendContext> {
-    match spend_with_own_cards(g, p, need, parts, src, chars, spend, reserve, ctx) {
-        Some(way) => vec![way],
-        None => fed_by_choice(g, p, need, parts, src, chars, spend, reserve, ctx, true),
+    if way.fed.needed.is_empty() && way.fed.first.is_none() {
+        return Vec::new();
     }
+    let mut ways = fed_by_choice(g, p, need, parts, src, chars, spend, reserve, ctx, true);
+    ways.retain(|w| w.fed.first != way.fed.first);
+    ways
 }
 
 /// The most ways to choose a permanent for a mana ability that sacrifices one that are tried
@@ -830,7 +837,8 @@ const MAX_FED_WAYS: usize = 60;
 /// before that if the rest of the cost needs it. Tried only when there's no other payment, with
 /// one such permanent, where its card is the last one the cost lacks: each try plays out the
 /// sacrifice on a copy of the game. (An ability exists independently of its source once it's
-/// been activated, CR 113.7a.) The first way found, or one for `each` permanent.
+/// been activated, CR 113.7a.) The first way found, or for `each` permanent the one that costs
+/// least: which mana the ability makes may decide what else is needed.
 #[allow(clippy::too_many_arguments)]
 fn fed_by_choice(
     g: &Game,
@@ -865,11 +873,18 @@ fn fed_by_choice(
     if objects.is_empty() {
         return Vec::new();
     }
-    let ways = crate::mana_abilities::ways_to_feed(g, p, spend, reserve, &objects);
+    let mut ways = crate::mana_abilities::ways_to_feed(g, p, spend, reserve, &objects);
     // Whether the mana could be paid at all, before trying them.
     if ways.is_empty() || !payable_by(g, p, need, spend, reserve) {
         return Vec::new();
     }
+    // (Those that make mana of a type the cost names first.)
+    let named = need
+        .symbols
+        .iter()
+        .filter(|s| !matches!(s, ManaSymbol::Generic(_)));
+    let named: Vec<ManaType> = named.flat_map(|s| symbol_units(*s)).flatten().collect();
+    ways.sort_by_key(|w| !w.types.iter().any(|t| named.contains(t)));
     let with = |first: FedFirst| {
         if put_elsewhere(g, p, first.object, MoveCause::Sacrifice) {
             return None;
@@ -884,20 +899,38 @@ fn fed_by_choice(
         }
         let mut spend = spend.clone();
         spend.fed.first = Some(first);
-        spend_with_own_cards(&now, p, need, parts, src, chars, &spend, reserve, ctx)
+        let way = spend_with_own_cards(&now, p, need, parts, src, chars, &spend, reserve, ctx)?;
+        if !each {
+            return Some((way, Price::default()));
+        }
+        let plan = plan_payment_by(&now, p, need, &way, reserve)?;
+        let price = Price::of(&now, p, &plan, &way);
+        Some((way, price))
     };
-    let mut out: Vec<SpendContext> = Vec::new();
+    let mut out: Vec<(SpendContext, Price)> = Vec::new();
     for first in ways.into_iter().take(MAX_FED_WAYS) {
-        let sacrificed = |s: &SpendContext| s.fed.first.as_ref().map(|f| f.object);
-        if out.iter().any(|s| sacrificed(s) == Some(first.object)) {
+        let object = first.object;
+        let sacrifices_it = |(way, _): &(SpendContext, Price)| {
+            let first = way.fed.first.as_ref();
+            first.is_some_and(|f| f.object == object)
+        };
+        let known = out.iter().position(sacrifices_it);
+        if known.is_some_and(|k| out[k].1.only_taps()) {
             continue;
         }
-        out.extend(with(first));
-        if !each && !out.is_empty() {
+        let Some(way) = with(first) else {
+            continue;
+        };
+        match known {
+            Some(k) if way.1 < out[k].1 => out[k] = way,
+            Some(_) => {}
+            None => out.push(way),
+        }
+        if !each {
             break;
         }
     }
-    out
+    out.into_iter().map(|(way, _)| way).collect()
 }
 
 /// [`spend_with_fed_cards`] with permanents sacrificed only for their own mana.

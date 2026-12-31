@@ -14,7 +14,7 @@
 //! So Treasures come before damage, damage before any other sacrifice, and a sacrifice before
 //! damage that would kill.
 
-use super::{ManaSource, Plan};
+use super::{ManaSource, Plan, StepsLeft};
 use crate::ability::*;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
@@ -169,15 +169,21 @@ pub(crate) fn of_itself(o: &GameObject) -> u8 {
 /// The more of these ways there are, the fewer of them are tried ([`at_the_least`]).
 const EACH_WAY: usize = 8;
 
-/// The first of so many `ways` that leaves a payment at the lowest price, as `planned` gives it
-/// for each (with the game to plan it in); none is tried after one that leaves only permanents to
-/// tap for mana. So what pays for part of a cost by being tapped or exiled (convoke, improvise,
-/// delve) does so by default before a Treasure is sacrificed or life paid, but not before a land is
-/// tapped (register `default-cost-helpers`). Each way taps or exiles one more than the one before
-/// it, so that the rest costs less, if anything: of many, those that show where it does are tried.
-/// Once there's a payment, a cheaper one is looked for more quickly.
+/// How many symbols are tried for each of the ways after the first that can be, and for all of them
+/// ([`StepsLeft`]).
+const STEPS_FOR_A_WAY: usize = 400;
+const STEPS_FOR_WAYS: usize = 2000;
+
+/// The first of so many `ways` that leaves a payment `p` can make at the lowest price, as `planned`
+/// gives it for each (with the game to plan it in); none is tried after one that leaves only
+/// permanents to tap for mana. So what pays for part of a cost by being tapped or exiled (convoke,
+/// improvise, delve) does so by default before a Treasure is sacrificed or life paid, but not before
+/// a land is tapped (register `default-cost-helpers`). Each way taps or exiles one more than the one
+/// before it, so that the rest costs less, if anything: of many, those that show where it does are
+/// tried. Once there's a payment, a cheaper one is looked for more quickly.
 pub(crate) fn at_the_least<T>(
     g: &Game,
+    p: PlayerId,
     ways: usize,
     mut planned: impl FnMut(&Game, usize) -> Option<(T, Price)>,
 ) -> Option<T> {
@@ -185,47 +191,56 @@ pub(crate) fn at_the_least<T>(
         let (way, price) = planned(g, i)?;
         Some((way, price.beyond_tapping()))
     };
+    let free = Price::default();
     let (first, mut best) = (0..ways).find_map(|i| Some((i, planned(g, i)?)))?;
-    if best.1 == Price::default() || g.special.short_search {
+    if best.1 == free || g.special.short_search {
         return Some(best.0);
     }
     let mut g = g.clone();
     g.special.short_search = true;
+    let steps = StepsLeft::new(&g, p, STEPS_FOR_WAYS);
+    let for_each = StepsLeft::new(&g, p, STEPS_FOR_A_WAY).left();
+    let mut planned = |i: usize| {
+        let some = steps.some(for_each);
+        let had = some.left();
+        g.special.steps_left = Some(some.clone());
+        let way = planned(&g, i);
+        steps.take(had - some.left(), false);
+        way
+    };
     let others = first + 1..ways;
     if others.len() <= EACH_WAY {
         for i in others {
-            match planned(&g, i) {
-                Some(way) if way.1 < best.1 => best = way,
-                _ => continue,
-            }
-            if best.1 == Price::default() {
+            if best.1 == free || steps.left() == 0 {
                 break;
+            }
+            if let Some(way) = planned(i).filter(|way| way.1 < best.1) {
+                best = way;
             }
         }
         return Some(best.0);
     }
-    // One of the last that pay (their mana abilities may need some of what's tapped): the last,
-    // or one halfway to it, given up after two that don't.
-    let (mut paid, mut unpaid, mut given_up) = (first, ways, 0);
-    let dearest = best.1;
+    // One of the last that pay (their mana abilities may need some of what's tapped), and the first
+    // that's as cheap: after the last known to be dearer.
+    let (mut paid, mut unpaid) = (first, ways);
+    let (mut dearer, mut cheapest) = (first, first);
     let mut i = ways - 1;
-    while i > paid && given_up < 2 {
-        match planned(&g, i) {
-            Some(way) if way.1 < best.1 => (paid, best) = (i, way),
-            Some(_) => paid = i,
-            None => (unpaid, given_up) = (i, given_up + 1),
+    while i > paid && best.1 != free && steps.left() > 0 {
+        match planned(i) {
+            Some(way) => {
+                if way.1 < best.1 {
+                    (dearer, cheapest, best) = (paid, i, way);
+                }
+                paid = i;
+            }
+            None => unpaid = i,
         }
         i = paid + (unpaid - paid) / 2;
     }
-    if best.1 == dearest {
-        return Some(best.0);
-    }
-    // The first as cheap as that.
-    let (mut there, mut dearer) = (paid, first);
-    while there - dearer > 1 {
-        let i = dearer + (there - dearer) / 2;
-        match planned(&g, i).filter(|way| way.1 <= best.1) {
-            Some(way) => (there, best) = (i, way),
+    while cheapest - dearer > 1 && steps.left() > 0 {
+        let i = dearer + (cheapest - dearer) / 2;
+        match planned(i).filter(|way| way.1 <= best.1) {
+            Some(way) => (cheapest, best) = (i, way),
             None => dearer = i,
         }
     }

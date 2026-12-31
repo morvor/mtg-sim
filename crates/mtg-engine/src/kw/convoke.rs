@@ -362,8 +362,7 @@ pub(crate) fn price_once_tapped(
             any_payment: !priced,
             ..super::spend_context(g, p, spell, &chars, &method, cost, by)
         };
-        let (plan, spend) =
-            super::plan_leaving(g, p, spell, cost, m, &spend, by, taken.to_vec())?;
+        let (plan, spend) = super::plan_leaving(g, p, spell, cost, m, &spend, by, taken.to_vec())?;
         Some(Price::of(g, p, &plan, &spend))
     };
     let rests = super::left_by_those_after(g, p, spell, cost);
@@ -487,7 +486,7 @@ fn default_choice(
         };
         Some((chosen.clone(), price?))
     };
-    if let Some(set) = at_the_least(g, ways.len(), tapping) {
+    if let Some(set) = at_the_least(g, p, ways.len(), tapping) {
         return Ok(set);
     }
     if g.special.short_search {

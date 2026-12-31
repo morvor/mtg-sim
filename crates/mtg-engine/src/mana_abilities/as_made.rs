@@ -8,11 +8,12 @@
 //! same once the payment is really made.
 //!
 //! A payment costs the life paid and lost and the damage dealt to the player, energy, the counters
-//! that costs remove and put, what's sacrificed, exiled and discarded, and what's tapped and
-//! untapped other than for its own mana, unless it's given up too. What the effects of mana
-//! abilities do besides isn't a cost: the counters they put or remove, cards milled later, life
-//! others gain.
+//! that costs remove and put, what's sacrificed, exiled and discarded, what's tapped and untapped
+//! other than for its own mana, and what a mana ability has become of its own permanent later
+//! ([`super::later`]), unless it's given up too. What the effects of mana abilities do besides
+//! isn't a cost: the counters they put or remove, cards milled later, life others gain.
 
+use super::later::{self, Later};
 use super::*;
 use crate::decision::{Answer, Decision};
 use crate::events::{CounterOrigin, Event, MoveCause};
@@ -51,12 +52,18 @@ pub(super) enum How {
     Untap,
     Remove(CounterKind),
     Put(CounterKind),
+    Later(Later),
 }
 
 impl How {
     /// Whether the object is gone then.
-    fn gives_up(&self) -> bool {
+    fn is_gone(&self) -> bool {
         matches!(self, How::Sacrifice | How::Exile | How::Discard)
+    }
+
+    /// Whether that's nothing more for an object that's gone too.
+    fn is_moot(&self) -> bool {
+        matches!(self, How::Tap | How::Later(_))
     }
 }
 
@@ -64,7 +71,10 @@ impl How {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum What {
     /// Damage dealt (`damage`), or life lost, by the object of that name.
-    Harm { by: Option<String>, damage: bool },
+    Harm {
+        by: Option<String>,
+        damage: bool,
+    },
     /// Life paid.
     Life,
     Energy,
@@ -74,7 +84,10 @@ pub(super) enum What {
     /// Evidence that much collected (CR 701.59a): the player chooses the cards.
     Evidence(u32),
     /// Something done to one of these objects: the player chooses which.
-    Does { how: How, to: Vec<Thing> },
+    Does {
+        how: How,
+        to: Vec<Thing>,
+    },
 }
 
 /// One of the things a payment costs, and how much of it.
@@ -115,7 +128,8 @@ pub(super) fn no_more(a: &[Part], b: &[Part]) -> bool {
     };
     // (Each of the first's has one of the second's of its own: `whose` it is.)
     let mut whose = vec![None; b.len()];
-    a.len() <= b.len() && (0..a.len()).all(|i| matched(i, &fits, &mut vec![false; b.len()], &mut whose))
+    a.len() <= b.len()
+        && (0..a.len()).all(|i| matched(i, &fits, &mut vec![false; b.len()], &mut whose))
 }
 
 /// What's done to objects, once for each.
@@ -228,13 +242,18 @@ fn events_so_far(g: &Game) -> usize {
     g.turn_events.len() + new.filter(|e| !matches!(e, Event::BatchBoundary)).count()
 }
 
-/// The parts of the cost of the mana ability `uid` of `source`.
-fn cost_parts(g: &Game, (source, uid): (ObjectId, u64)) -> &[CostPart] {
+/// The mana ability `uid` of `source`, if it still has it.
+fn mana_ability(g: &Game, (source, uid): (ObjectId, u64)) -> Option<&ActivatedAbility> {
     let of = g.obj(source).chars.abilities.iter().find(|a| a.uid == uid);
-    match of.map(|a| &a.kind) {
-        Some(AbilityKind::Activated(act)) => &act.cost.parts,
-        _ => &[],
+    match &of?.kind {
+        AbilityKind::Activated(act) => Some(act),
+        _ => None,
     }
+}
+
+/// The parts of its cost.
+fn cost_parts(g: &Game, ability: (ObjectId, u64)) -> &[CostPart] {
+    mana_ability(g, ability).map_or(&[], |act| &act.cost.parts)
 }
 
 /// How many events of the turn there had been, and activations, as a payment began to be made.
@@ -381,15 +400,24 @@ impl<'a> Before<'a> {
                     // {C}{C}." may take itself.)
                     let itself = |c: &CostPart| matches!(c, CostPart::Tap | CostPart::Untap);
                     if ability.is_some_and(|a| cost_parts(then, a).iter().any(itself)) {
-                        let own = |d: &Done| {
-                            d.id == *source && matches!(d.how, How::Tap | How::Untap)
-                        };
+                        let own =
+                            |d: &Done| d.id == *source && matches!(d.how, How::Tap | How::Untap);
                         if let Some(k) = done.iter().rposition(own) {
                             let taps = done.remove(k).how == How::Tap;
                             let creature = then.obj(*source).is_creature();
                             price.creatures += usize::from(taps && creature);
                         }
                     }
+                    let effect = ability.and_then(|a| mana_ability(then, a));
+                    let later = effect.and_then(|a| later::of(then.obj(*source), &a.body.effect));
+                    done.extend(later.map(|later| Done {
+                        how: How::Later(later),
+                        id: *source,
+                        from: there,
+                        n: 1,
+                        after,
+                        cost_of: ability,
+                    }));
                     resolving = Some(*source);
                 }
                 Event::Custom { name, .. } if name == crate::casting::MANA_ABILITY_RESOLVED => {
@@ -505,19 +533,19 @@ impl<'a> Before<'a> {
         price: &mut Price,
     ) {
         let g = self.g;
-        let given_up = |o: ObjectId| {
-            let gone = |d: &Done| d.how.gives_up() && self.before(then, d.id) == o;
+        let is_gone = |o: ObjectId| {
+            let gone = |d: &Done| d.how.is_gone() && self.before(then, d.id) == o;
             done.iter().any(gone)
         };
         for d in &done {
             let o = self.before(then, d.id);
             let there = d.from == Zone::Battlefield && self.was_there(o);
-            match d.how.gives_up() {
-                true if there && price::of_itself(g.obj(o)) == price::USES_UP => price.used_up += 1,
-                true => price.given_up += 1,
-                // (What's given up can be tapped before that.)
-                false if d.how == How::Tap && given_up(o) => {}
-                false => price.otherwise += 1,
+            match &d.how {
+                how if how.is_moot() && is_gone(o) => {}
+                How::Later(later) => price.add(Price::with(0, later.rank())),
+                how if !how.is_gone() => price.otherwise += 1,
+                _ if there && price::of_itself(g.obj(o)) == price::USES_UP => price.used_up += 1,
+                _ => price.given_up += 1,
             }
         }
         let evidence: Vec<_> = done
@@ -525,7 +553,8 @@ impl<'a> Before<'a> {
             .filter(|d| self.evidence(then, d).is_some())
             .map(|d| (d.id, d.cost_of))
             .collect();
-        let mut collected = Vec::new();
+        // Which abilities the player chooses the evidence for, and the cards it may be.
+        let (mut collected, mut from) = (Vec::new(), BTreeSet::new());
         // Each with those the player could choose for it, whatever they choose before.
         let mut some: Vec<Chosen> = Vec::new();
         let mut all: Vec<(How, ObjectId, Zone, u32)> = Vec::new();
@@ -535,23 +564,27 @@ impl<'a> Before<'a> {
             let is_it = |x: &ObjectId| *x == d.id || Some(*x) == then.obj(d.id).prev;
             let by = |c: &Choice| c.after <= d.after && c.n > 0 && c.of.iter().any(is_it);
             let by = choices.iter().rposition(by);
-            // (All of the cards that evidence is collected from may be needed for it.)
+            // (All of the cards that evidence may be collected from may be needed for it.)
             if let Some(n) = self.evidence(then, &d) {
                 let among = |c: &&Choice| c.after <= d.after && c.of.iter().any(is_it);
-                let from = choices.iter().rfind(among).map_or(0, |c| c.of.len());
+                let cards = choices.iter().rfind(among).map_or(&[][..], |c| &c.of);
                 let taken = |x: &&(ObjectId, Option<(ObjectId, u64)>)| x.1 == d.cost_of;
-                if evidence.iter().filter(taken).count() < from {
-                    if collected.last() != Some(&d.cost_of) {
-                        collected.push(d.cost_of);
-                        parts.add(What::Evidence(n), 1);
-                    }
-                    continue;
+                if evidence.iter().filter(taken).count() >= cards.len() {
+                    all.push((d.how, o, d.from, d.n));
+                } else if collected.last() != Some(&d.cost_of) {
+                    collected.push(d.cost_of);
+                    from.extend(cards.iter().map(|x| self.before(then, *x)));
+                    parts.add(What::Evidence(n), 1);
                 }
+                continue;
             }
             let mut of = BTreeSet::from([o]);
             if let Some(by) = by {
                 choices[by].n -= 1;
                 of.extend(choices[by].of.iter().map(|x| self.before(then, *x)));
+            }
+            if d.how == How::Exile && d.from != Zone::Battlefield {
+                of.extend(from.iter().filter(|x| self.could_be(then, &d, **x)));
             }
             for s in &some {
                 let other = by.is_none() || s.by != by;
@@ -592,14 +625,17 @@ impl<'a> Before<'a> {
         while let Some(k) = some.iter().position(|s| as_many(s, &some)) {
             let s = some.swap_remove(k);
             some.retain(|x| !x.within(&s));
-            for x in some.iter_mut().filter(|x| (&x.how, x.from) == (&s.how, s.from)) {
+            for x in some
+                .iter_mut()
+                .filter(|x| (&x.how, x.from) == (&s.how, s.from))
+            {
                 x.of.retain(|o| !s.of.contains(o));
             }
             all.extend(s.of.into_iter().map(|o| (s.how.clone(), o, s.from, 1)));
         }
-        let given_up = |o: ObjectId| all.iter().any(|(h, x, ..)| *x == o && h.gives_up());
+        let is_gone = |o: ObjectId| all.iter().any(|(h, x, ..)| *x == o && h.is_gone());
         for (how, o, from, n) in &all {
-            if *how == How::Tap && given_up(*o) {
+            if how.is_moot() && is_gone(*o) {
                 continue;
             }
             let to = vec![self.thing(then, *o, *from)];
@@ -646,7 +682,8 @@ impl<'a> Before<'a> {
                 | (CostPart::UntapTapped { filter, .. }, How::Untap) => filter,
                 _ => return false,
             };
-            self.g.matches(o, &crate::cost_order::anywhere(filter), &ctx)
+            self.g
+                .matches(o, &crate::cost_order::anywhere(filter), &ctx)
         })
     }
 

@@ -263,10 +263,14 @@ impl Taken {
     }
 
     /// Those of `sources` that can pay for it: no other takes the permanent, nor is another
-    /// ability of the one that does used, nor one left for the rest.
+    /// ability of the one that does used, nor one left for the rest. (That one takes no other: the
+    /// rest of the payment may need it.)
     pub(super) fn sources(&self, sources: Vec<ManaSource>) -> Vec<ManaSource> {
-        let can = |s: ManaSource| {
+        let can = |mut s: ManaSource| {
             if (s.obj, s.ability.uid) == self.by {
+                if s.sac_count == 1 {
+                    s.sac_pool.retain(|o| *o == self.obj);
+                }
                 Some(s)
             } else if s.obj == self.by.0 || self.left.contains(&s.obj) {
                 None
@@ -849,9 +853,19 @@ fn begun_and_rest(
 }
 
 /// What each of the planned activations `plan` takes, then what the other parts of the cost
-/// being paid take, once the mana abilities are activated.
+/// being paid take, once the mana abilities are activated. The player chooses the evidence that one
+/// collects ([`SacInfo::or_others`]), unless one that costs mana comes later: that may count the
+/// cards in the graveyard (Crypt of Agadeem).
 pub(super) fn planned_infos(g: &Game, plan: &Plan, spend: &SpendContext) -> Vec<SacInfo> {
-    let mut infos: Vec<SacInfo> = plan.iter().map(|(s, _)| s.sac_info()).collect();
+    let info = |k: usize| {
+        let costs_mana = |(s, _): &(ManaSource, _)| s.mana.is_some();
+        let s = &plan[k].0;
+        SacInfo {
+            or_others: s.collects_evidence() && !plan[k..].iter().any(costs_mana),
+            ..s.sac_info()
+        }
+    };
+    let mut infos: Vec<SacInfo> = (0..plan.len()).map(info).collect();
     infos.extend(need_infos(g, spend));
     infos
 }
@@ -904,9 +918,8 @@ fn once_cost_paid(
             if k == paying && apart.is_none() {
                 before = pool(&now);
             }
-            let keep = kept_for_later(&now, &infos[k..]);
-            let given_up = given_up(&plan[k + 1..], &infos[k + 1..]);
-            activate_planned(&mut now, p, &plan[k], (keep, given_up), before, reserve)
+            let rest = Rest::of(&now, &plan[k..], &infos[k..]);
+            activate_planned(&mut now, p, &plan[k], rest, before, reserve)
         })
     })?;
     if now.dirty {

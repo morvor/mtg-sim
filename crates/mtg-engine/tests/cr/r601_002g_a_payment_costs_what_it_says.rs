@@ -1,11 +1,12 @@
 //! CR 601.2g-h: every payment offered for a cost can be made, and costs what it says, no more and
-//! no less: the life lost, the damage and what deals it, the energy, and what's sacrificed,
-//! exiled, discarded, tapped, untapped and given or taken counters. On random boards of permanents
-//! with mana abilities of every wording in the card pool, and what their costs take, a spell is
-//! cast once with each of the payments it's offered, and what happens is compared with the
-//! option's text, its `life` and the objects it `takes`. The first is also the one made by default
-//! and for an answer that isn't an option. The player is asked once, and never while what they can
-//! cast is judged. MTG_SAYS_SEED and MTG_SAYS_BOARDS try other boards.
+//! no less: the life lost, the damage and what deals it, the energy, what's sacrificed, exiled,
+//! discarded, tapped, untapped and given or taken counters, and what won't untap, returns to a hand
+//! or changes control for it. On random boards of permanents with mana abilities of every wording
+//! in the card pool, and what their costs take, a spell is cast once with each of the payments it's
+//! offered, and what happens is compared with the option's text, its `life` and the objects it
+//! `takes`. The first is also the one made by default and for an answer that isn't an option. The
+//! player is asked once, and never while what they can cast is judged. MTG_SAYS_SEED and
+//! MTG_SAYS_BOARDS try other boards.
 
 use crate::r105_util::card_from_text;
 use mtg_engine::ability::*;
@@ -76,8 +77,10 @@ fn pool() -> [Vec<String>; 2] {
             let there = !matches!(act.zone, FunctionZone::Hand | FunctionZone::Graveyard);
             if act.is_mana_ability && there && seen.insert(a.text.to_string()) {
                 let (cost, effect) = a.text.split_once(':').unwrap_or(("", &a.text));
+                let words = ["damage", "lose", "acrifice", "life"];
                 let more = cost.trim() != "{T}"
-                    || ["damage", "lose", "acrifice", "life"].iter().any(|w| effect.contains(w));
+                    || words.iter().any(|w| effect.contains(w))
+                    || later(&a.text).is_some();
                 let of = &mut out[usize::from(!more)];
                 if !of.contains(&sc.name) {
                     of.push(sc.name.clone());
@@ -88,8 +91,25 @@ fn pool() -> [Vec<String>; 2] {
     out
 }
 
+/// What a mana ability of that text has become of its own permanent later, in the word the options
+/// have for it.
+fn later(text: &str) -> Option<&'static str> {
+    let is = |(words, what): &(&str, &'static str)| text.contains(words).then_some(*what);
+    let each = [
+        ("doesn't untap during your next untap step", "leave"),
+        // ("... doesn't untap during your untap step if it has a depletion counter on it.")
+        ("Put a depletion counter on", "leave"),
+        (
+            "During your next untap step, as you untap your permanents, return",
+            "return",
+        ),
+        ("An opponent gains control of", "give"),
+    ];
+    each.iter().find_map(is)
+}
+
 /// What makes mana at the usual prices, so that there are several ways to pay.
-const USUAL: [&str; 14] = [
+const USUAL: [&str; 16] = [
     "Blood Pet",
     "Caves of Koilos",
     "City of Brass",
@@ -104,6 +124,8 @@ const USUAL: [&str; 14] = [
     "Gemstone Mine",
     "Springleaf Drum",
     "Aether Hub",
+    "Thalakos Lowlands",
+    "Veldt",
 ];
 
 /// What the costs of mana abilities take.
@@ -207,7 +229,7 @@ fn summed(all: impl IntoIterator<Item = Done>) -> Vec<Done> {
     out
 }
 
-const VERBS: [&str; 9] = [
+const VERBS: [&str; 12] = [
     "collect ",
     "pay ",
     "lose ",
@@ -217,6 +239,9 @@ const VERBS: [&str; 9] = [
     "tap ",
     "untap ",
     "put ",
+    "leave ",
+    "return ",
+    "give ",
 ];
 
 /// The parts of an option's text: "1 damage from Caves of Koilos and sacrifice Blood Pet".
@@ -231,9 +256,9 @@ fn parts(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let (mut start, mut i) = (0, 0);
     while i < text.len() {
-        let and = [", and ", ", ", " and "].iter().find(|and| {
-            text[i..].starts_with(**and) && begins(&text[i + and.len()..])
-        });
+        let and = [", and ", ", ", " and "]
+            .iter()
+            .find(|and| text[i..].starts_with(**and) && begins(&text[i + and.len()..]));
         match and {
             Some(and) => {
                 out.push(&text[start..i]);
@@ -261,7 +286,7 @@ fn plain(text: &str) -> String {
 /// What a part of an option's text says: what's done, to which, by a text that has the names, or to
 /// any (`None`), and to how many.
 fn said(part: &str) -> (String, Option<String>, u32) {
-    let part = plain(part);
+    let part = plain(part).replacen("give an opponent ", "give ", 1);
     let number = |s: &str| match s {
         "a" | "one" => Some(1),
         s => s.parse::<u32>().ok(),
@@ -281,11 +306,19 @@ fn said(part: &str) -> (String, Option<String>, u32) {
         ("collect", _) => return ("exile".into(), None, 1),
         ("remove" | "put", of) => {
             let (kind, of) = of.split_once(" counter").expect("counters");
-            return (format!("{first} {kind}"), Some(of.into()), number(n).expect(n));
+            return (
+                format!("{first} {kind}"),
+                Some(of.into()),
+                number(n).expect(n),
+            );
         }
         _ => {}
     }
-    let any = |s: &str| ["card", "cards"].iter().any(|c| s.split(' ').next() == Some(c));
+    let any = |s: &str| {
+        ["card", "cards"]
+            .iter()
+            .any(|c| s.split(' ').next() == Some(c))
+    };
     let which = match number(n) {
         Some(_) if any(of) || of.ends_with(" permanents") => None,
         _ => Some(rest.to_string()),
@@ -343,15 +376,22 @@ fn differs(text: &str, other: Option<(&str, u32)>, before: u32, done: &[Done]) -
     }
     // (What's given up can be tapped first.)
     let gone = |d: &Done| {
-        let given_up = |x: &&&Done| ["sacrifice", "exile"].contains(&x.what.as_str()) && x.to == d.to;
+        let given_up =
+            |x: &&&Done| ["sacrifice", "exile"].contains(&x.what.as_str()) && x.to == d.to;
         done.iter().filter(given_up).count()
     };
-    let left = || (done.iter().zip(&whose)).filter(|(_, by)| by.is_none()).map(|(d, _)| *d);
+    let left = || {
+        (done.iter().zip(&whose))
+            .filter(|(_, by)| by.is_none())
+            .map(|(d, _)| *d)
+    };
     let evidence = text.contains("collect evidence");
     let more = |d: &&Done| {
-        let as_many = left().filter(|x| (&x.what, &x.to) == (&d.what, &d.to)).count();
+        let as_many = left()
+            .filter(|x| (&x.what, &x.to) == (&d.what, &d.to))
+            .count();
         match d.what.as_str() {
-            "tap" => as_many > gone(d),
+            "tap" | "leave" | "return" | "give" => as_many > gone(d),
             "exile" => !evidence,
             _ => true,
         }
@@ -397,7 +437,10 @@ impl Agent for Pays {
                 let answer = self.others.decide(g, p, d);
                 let mut d = format!("{d:?}");
                 d.truncate(300);
-                self.other.lock().unwrap().push(format!("{d} => {answer:?}"));
+                self.other
+                    .lock()
+                    .unwrap()
+                    .push(format!("{d} => {answer:?}"));
                 answer
             }
         }
@@ -445,17 +488,19 @@ fn cast(board: &Game, spell: ObjectId, answer: Answer, others: Option<u64>) -> C
         } = ev
         {
             let activated = g.history.activated.last().map(|(_, _, uid)| *uid);
-            let mut costs = (g.obj(*source).chars.abilities.iter()).filter_map(|a| match &a.kind {
-                AbilityKind::Activated(act) if Some(a.uid) == activated => Some(&act.cost.parts),
-                _ => None,
-            });
+            let o = g.obj(*source);
+            let of = o.chars.abilities.iter().find(|a| Some(a.uid) == activated);
             let taps = |c: &CostPart| matches!(c, CostPart::Tap | CostPart::Untap);
             let own = |d: &Done| d.own == Some(*source);
-            if let Some(k) = seen.iter().rposition(own) {
-                if costs.any(|c| c.iter().any(taps)) {
-                    seen.remove(k);
-                }
+            let taps = of.is_some_and(|a| match &a.kind {
+                AbilityKind::Activated(act) => act.cost.parts.iter().any(taps),
+                _ => false,
+            });
+            if let Some(k) = seen.iter().rposition(own).filter(|_| taps) {
+                seen.remove(k);
             }
+            let what = of.and_then(|a| later(&a.text));
+            seen.extend(what.map(|what| done(what, &o.chars.name, 1)));
         }
         match ev {
             Event::AbilityActivated { is_mana: true, .. } => *resolving = true,
@@ -572,7 +617,11 @@ fn board(
     t.set_step(P0, Step::PrecombatMain);
     let symbols = 1 + r.below(3);
     let mut cost: String = (0..symbols)
-        .map(|_| *r.of(&["{B}", "{B}", "{W}", "{R}", "{G}", "{U}", "{C}", "{B/P}", "{W/B}"]))
+        .map(|_| {
+            *r.of(&[
+                "{B}", "{B}", "{W}", "{R}", "{G}", "{U}", "{C}", "{B/P}", "{W/B}",
+            ])
+        })
         .collect();
     let generic = r.below(3);
     if generic > 0 {
@@ -655,7 +704,9 @@ fn a_payment_costs_what_it_says() {
                 let [options] = &c.asked[..] else {
                     if !random || c.asked.len() > 1 {
                         let asked = c.asked.len();
-                        wrong.push(format!("asked {asked} times: option {k} of {texts:?}: {on}"));
+                        wrong.push(format!(
+                            "asked {asked} times: option {k} of {texts:?}: {on}"
+                        ));
                     }
                     continue;
                 };

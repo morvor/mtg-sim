@@ -141,6 +141,13 @@ impl Agent for AssistedAgent {
     }
 }
 
+/// A [`sandbox`] to try an action in where payments are the default ones: no others are looked for.
+fn trial(g: &Game, agent: impl Fn(PlayerId) -> Box<dyn Agent>) -> Game {
+    let mut copy = sandbox(g, agent);
+    copy.special.tried_out = true;
+    copy
+}
+
 /// Whether `p` can take `action` now and complete it, if the others do their part: tried on a
 /// copy of the game, first with the engine's default choices, then with the cheapest ones,
 /// then with those and every optional cost paid, then with another player's help (assist),
@@ -151,12 +158,12 @@ pub fn can_take(g: &Game, p: PlayerId, action: &Action) -> bool {
         Action::Pass | Action::Concede => return true,
         _ => {}
     }
-    let mut copy = sandbox(g, |_| Box::new(PassiveAgent));
+    let mut copy = trial(g, |_| Box::new(PassiveAgent));
     if copy.perform_action(p, action.clone()).is_ok() {
         return true;
     }
     for optional_costs in [false, true] {
-        let mut copy = sandbox(g, |q| {
+        let mut copy = trial(g, |q| {
             if q == p {
                 Box::new(CheapestAgent { optional_costs })
             } else {
@@ -167,7 +174,7 @@ pub fn can_take(g: &Game, p: PlayerId, action: &Action) -> bool {
             return true;
         }
     }
-    let mut copy = sandbox(g, |_| Box::new(AssistedAgent));
+    let mut copy = trial(g, |_| Box::new(AssistedAgent));
     if copy.perform_action(p, action.clone()).is_ok() {
         return true;
     }
@@ -182,7 +189,7 @@ pub fn can_take(g: &Game, p: PlayerId, action: &Action) -> bool {
     let mut nth = 0;
     while nth < most {
         let candidates = Arc::new(AtomicUsize::new(0));
-        let mut copy = sandbox(g, |q| {
+        let mut copy = trial(g, |q| {
             if q == p {
                 let candidates = candidates.clone();
                 Box::new(TargetingAgent { nth, candidates })

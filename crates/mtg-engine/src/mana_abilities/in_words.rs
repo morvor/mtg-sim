@@ -1,6 +1,7 @@
 //! The payments offered to a player ([`super::payments`]) in words: what each costs.
 
 use super::as_made::{attached, combat_role, How, Part, Thing, What};
+use super::later::Later;
 use super::*;
 use crate::decision::PaymentOption;
 use crate::oracle::render::join_list;
@@ -35,15 +36,20 @@ pub(super) fn options(g: &Game, p: PlayerId, each: &[&[Part]]) -> Vec<PaymentOpt
     each.iter().map(option).collect()
 }
 
+/// Whether the cards `to`, one of which is taken, are named: not those of a hand or graveyard.
+fn are_named(to: &[Thing]) -> bool {
+    to.len() == 1 || to[0].from == Zone::Battlefield
+}
+
 /// How the objects of `parts` are named, by what they are ([`Thing`]): with what tells those of
-/// one name apart.
+/// one name apart, if they're taken from the same zone.
 fn names<'a>(g: &Game, parts: impl Iterator<Item = &'a Part>) -> Vec<(Arc<str>, String)> {
     let mut things: Vec<&Thing> = Vec::new();
     for x in parts {
         let What::Does { to, .. } = &x.what else {
             continue;
         };
-        for t in to {
+        for t in to.iter().filter(|_| are_named(to)) {
             if !things.contains(&t) {
                 things.push(t);
             }
@@ -52,7 +58,8 @@ fn names<'a>(g: &Game, parts: impl Iterator<Item = &'a Part>) -> Vec<(Arc<str>, 
     let traits = |t: &Thing| t.id.map_or(Vec::new(), |id| traits(g, id));
     let named = |t: &&Thing| {
         let own = t.name.clone();
-        let alike: Vec<&&Thing> = things.iter().filter(|x| x.name == own).collect();
+        let alike = |x: &&&Thing| (&x.name, x.from) == (&own, t.from);
+        let alike: Vec<&&Thing> = things.iter().filter(alike).collect();
         if alike.len() < 2 {
             return own;
         }
@@ -86,11 +93,6 @@ fn traits(g: &Game, id: ObjectId) -> Vec<String> {
     say(role == Some(false), "blocking");
     say(o.damage > 0, "damaged");
     say(o.is_creature() && o.summoning_sick, "new this turn");
-    match o.zone {
-        Zone::Hand(_) => say(true, "in your hand"),
-        Zone::Graveyard(_) => say(true, "in your graveyard"),
-        _ => {}
-    }
     let counters = o.counters.iter().filter(|(_, n)| **n > 0);
     out.extend(counters.map(|(kind, n)| match n {
         1 => format!("with a {kind} counter"),
@@ -148,6 +150,10 @@ fn in_words(p: PlayerId, x: &Part, names: &[(Arc<str>, String)]) -> String {
         n => format!("{n} {kind} counters"),
     };
     let one = &to[0];
+    let each = match n {
+        1 => of(one),
+        n => format!("{n} × {}", of(one)),
+    };
     let verb = match how {
         How::Sacrifice => "sacrifice",
         How::Exile => "exile",
@@ -156,6 +162,15 @@ fn in_words(p: PlayerId, x: &Part, names: &[(Arc<str>, String)]) -> String {
         How::Untap => "untap",
         How::Remove(kind) => return format!("remove {} from {}", counters(kind), of(one)),
         How::Put(kind) => return format!("put {} on {}", counters(kind), of(one)),
+        How::Later(Later::StaysTapped) => {
+            return format!("leave {each} tapped in your next untap step");
+        }
+        How::Later(Later::Returns) => {
+            return format!("return {each} to its owner's hand in your next untap step");
+        }
+        How::Later(Later::GivenAway) => {
+            return format!("give an opponent {each} at the beginning of the next end step");
+        }
     };
     let from = match (one.from, how) {
         (Zone::Hand(_), How::Discard) | (Zone::Battlefield, _) => "",
@@ -163,12 +178,9 @@ fn in_words(p: PlayerId, x: &Part, names: &[(Arc<str>, String)]) -> String {
         _ => " from your graveyard",
     };
     if to.len() == 1 {
-        return match n {
-            1 => format!("{verb} {}{from}", of(one)),
-            n => format!("{verb} {n} × {}{from}", of(one)),
-        };
+        return format!("{verb} {each}{from}");
     }
-    if one.from != Zone::Battlefield {
+    if !are_named(to) {
         return match n {
             1 => format!("{verb} a card{from}"),
             n => format!("{verb} {n} cards{from}"),

@@ -7,9 +7,10 @@
 //! mana, it's made, and nothing here is done. Otherwise others are looked for by planning again
 //! with less of what a payment found so far uses ([`Limits`]), one kind of mana ability at a time,
 //! the cheapest payment first: one that doesn't cost all that another does uses less of something,
-//! so none is left out but for the bounds ([`MAX_PLANS`], [`MAX_OFFERED`]). What each costs is seen
-//! by making it on a copy of the game ([`super::as_made`]), and one that can't be made isn't
-//! offered, nor one that costs all that another does and more.
+//! so none is left out but for the bounds ([`MAX_PLANS`], [`MAX_STEPS`], [`MAX_OFFERED`]), and
+//! then the question says that there may be others. What each costs is seen by making it on a copy
+//! of the game ([`super::as_made`]), and one that can't be made isn't offered, nor one that costs
+//! all that another does and more.
 //!
 //! The payment chosen is then made as it was on the copy. Not asked while a mana ability that's
 //! activated for a payment is itself paid for: that was planned with it.
@@ -22,11 +23,16 @@ use super::*;
 use crate::decision::{Answer, Decision, PaymentOption};
 use std::sync::Arc;
 
-/// How many more payments are planned for one cost, at most (register `payments-offered`).
+/// How many more payments are planned for one cost, at most (register `payments-offered`), and how
+/// many symbols are tried for all of them ([`StepsLeft`]).
 const MAX_PLANS: usize = 40;
+const MAX_STEPS: usize = 5000;
 
 /// The most payments offered (register `payments-offered`).
 pub const MAX_OFFERED: usize = 10;
+
+/// What the question says where not every payment there may be is offered.
+pub const MAY_BE_OTHERS: &str = " (there may be other ways)";
 
 /// What a payment may use, where others are known ([`each_payment`]).
 #[derive(Clone, Debug, Default)]
@@ -149,7 +155,11 @@ fn cost_alone(g: &Game, p: PlayerId, kinds: &Kinds, s: &ManaSource) -> String {
         let by = g.obj(h.by).chars.name.to_string();
         (by, h.amount, h.damage)
     });
-    let own = s.sacrifices().then(|| kinds.of(g, s.obj));
+    let later = match &s.ability.kind {
+        AbilityKind::Activated(act) => later::of(g.obj(s.obj), &act.body.effect),
+        _ => None,
+    };
+    let own = (s.sacrifices() || later.is_some()).then(|| kinds.of(g, s.obj));
     let mut ctx = Ctx::new(Some(s.obj), p);
     if let Some(x) = s.x {
         (ctx.x, ctx.x_defined) = (x as i32, true);
@@ -177,9 +187,18 @@ fn cost_alone(g: &Game, p: PlayerId, kinds: &Kinds, s: &ManaSource) -> String {
     };
     let counters: Vec<_> = parts.iter().filter_map(counters).collect();
     let others: Vec<_> = parts.iter().filter_map(others).collect();
-    let takes = (others, s.sac_count, among(&s.sac_pool), s.tap_count, among(&s.tap_pool));
+    let takes = (
+        others,
+        s.sac_count,
+        among(&s.sac_pool),
+        s.tap_count,
+        among(&s.tap_pool),
+    );
     let harms: Vec<_> = harms.collect();
-    format!("{:?}", ((s.life, s.energy, harms), (own, counters), takes))
+    format!(
+        "{:?}",
+        ((s.life, s.energy, harms), (own, later, counters), takes)
+    )
 }
 
 /// A payment found, and what it costs.
@@ -189,10 +208,19 @@ pub(crate) struct Found<T> {
     price: Price,
 }
 
+/// The payments a player may choose among for a cost, the default first.
+pub(crate) struct Offered<T> {
+    pub payments: Vec<Found<T>>,
+    /// There may be others, not looked for or not offered.
+    more: bool,
+}
+
 /// How the payments of a mana cost are planned and made, each a `T`.
 pub(crate) struct Ways<'a, T> {
     /// The mana abilities one activates.
     pub plan: &'a dyn Fn(&T) -> &Plan,
+    /// Others that are known besides the first.
+    pub others: &'a dyn Fn(&Game) -> Vec<T>,
     /// Plans another like it, for what the game's [`Limits`] allow.
     pub again: &'a dyn Fn(&Game, &T) -> Option<T>,
     /// Makes one, up to the mana being spent.
@@ -213,22 +241,25 @@ struct Next<T> {
 }
 
 /// The payments that differ in what they cost `p`, the default first: `first`, the cheapest that
-/// was planned, the `others` like it that are known, and what's planned beside them (`ways`). Only
-/// `first` if it only taps permanents for mana, or another that does.
+/// was planned, the others that are known, and what's planned beside them (`ways`). Only `first` if
+/// it only taps permanents for mana, or another that does.
 pub(crate) fn each_payment<T: Clone>(
     g: &Game,
     p: PlayerId,
     first: T,
-    others: Vec<T>,
     ways: &Ways<T>,
-) -> Vec<Found<T>> {
+) -> Offered<T> {
     let free = |payment: T| {
         let (costs, price) = (Vec::new(), Price::default());
-        vec![Found {
+        let payments = vec![Found {
             payment,
             costs,
             price,
-        }]
+        }];
+        Offered {
+            payments,
+            more: false,
+        }
     };
     let trivial = !ways.fed && price::is_trivial((ways.plan)(&first));
     if trivial || g.special.short_search {
@@ -237,31 +268,30 @@ pub(crate) fn each_payment<T: Clone>(
     let kinds = Kinds::default();
     let mut then = g.clone();
     then.special.short_search = true;
-    let mut again = |like: &T, limits: Limits| {
-        then.special.payment_limits = limits;
-        (ways.again)(&then, like)
-    };
     let unlimited = Limits {
         kinds: kinds.clone(),
         ..Default::default()
     };
     if !ways.fed {
-        let only_tapping = Limits {
+        then.special.payment_limits = Limits {
             only_tapping: true,
             symbol_life: Some(0),
             ..unlimited.clone()
         };
-        if let Some(payment) = again(&first, only_tapping) {
+        if let Some(payment) = (ways.again)(&then, &first) {
             return free(payment);
         }
     }
     let before = Before::new(g, p, kinds.clone());
+    let made = |payment: &T| before.cost_of(ways.life_needed, |g| (ways.make)(g, payment));
+    if g.special.tried_out && made(&first).is_some() {
+        return free(first);
+    }
     let mut all: Vec<Found<T>> = Vec::new();
     // Makes a payment to see what it costs, for the player to choose if there's none like it. (One
     // that can't be made may have others beside it.)
     let mut found = |payment: &T| {
-        let made = before.cost_of(ways.life_needed, |g| (ways.make)(g, payment));
-        let Some((costs, price)) = made else {
+        let Some((costs, price)) = made(payment) else {
             return Price::default();
         };
         let same = |f: &Found<T>| no_more(&f.costs, &costs) && no_more(&costs, &f.costs);
@@ -275,7 +305,8 @@ pub(crate) fn each_payment<T: Clone>(
         price
     };
     let mut left: Vec<Next<T>> = Vec::new();
-    for (from, payment) in std::iter::once(first.clone()).chain(others).enumerate() {
+    let known = std::iter::once(first.clone()).chain((ways.others)(g));
+    for (from, payment) in known.enumerate() {
         left.push(Next {
             price: found(&payment),
             payment,
@@ -283,38 +314,52 @@ pub(crate) fn each_payment<T: Clone>(
             from,
         });
     }
+    let steps = StepsLeft::new(g, p, MAX_STEPS);
+    then.special.steps_left = Some(steps.clone());
     let mut tried: Vec<(usize, Limits)> = Vec::new();
+    let mut more = false;
     while let Some(at) = (0..left.len()).min_by_key(|k| left[*k].price) {
         let next = left.remove(at);
         for limits in next.limits.fewer(g, p, (ways.plan)(&next.payment)) {
             let known = |(from, t): &(usize, Limits)| *from == next.from && t.same(&limits);
-            if tried.len() == MAX_PLANS || tried.iter().any(known) {
+            if tried.iter().any(known) {
                 continue;
             }
+            if tried.len() == MAX_PLANS || steps.left() == 0 {
+                more = true;
+                break;
+            }
             tried.push((next.from, limits.clone()));
-            if let Some(payment) = again(&next.payment, limits.clone()) {
-                left.push(Next {
+            then.special.payment_limits = limits.clone();
+            match (ways.again)(&then, &next.payment) {
+                Some(payment) => left.push(Next {
                     price: found(&payment),
                     payment,
                     limits,
                     from: next.from,
-                });
+                }),
+                None => more |= steps.was_cut_short(),
             }
+            steps.was_cut_short();
         }
     }
     if all.is_empty() {
         return free(first);
     }
     all.sort_by_key(|f| f.price);
-    let more = |f: &Found<T>| {
+    let dearer = |f: &Found<T>| {
         let less = |o: &Found<T>| no_more(&o.costs, &f.costs) && !no_more(&f.costs, &o.costs);
         all.iter().any(less)
     };
-    let more: Vec<bool> = all.iter().map(more).collect();
-    let mut more = more.into_iter();
-    all.retain(|_| !more.next().unwrap_or(false));
+    let dearer: Vec<bool> = all.iter().map(dearer).collect();
+    let mut dearer = dearer.into_iter();
+    all.retain(|_| !dearer.next().unwrap_or(false));
+    more |= all.len() > MAX_OFFERED;
     all.truncate(MAX_OFFERED);
-    all
+    Offered {
+        payments: all,
+        more,
+    }
 }
 
 /// Pays one cost: a payment the player chooses for it is this cost's own, asked about once
@@ -326,26 +371,25 @@ pub(crate) fn of_one_cost<R>(g: &mut Game, pay: impl FnOnce(&mut Game) -> R) -> 
     paid
 }
 
-/// The payment `p` makes of the mana `cost` of `source`, of `first`, the `others` like it and those
-/// there are beside them ([`each_payment`]): the one they choose, if they differ in what they cost;
-/// and what it costs then.
+/// The payment `p` makes of the mana `cost` of `source`, of `first` and those there are beside it
+/// ([`each_payment`]): the one they choose, if they differ in what they cost; and what it costs
+/// then.
 pub(crate) fn choose<T: Clone>(
     g: &mut Game,
     p: PlayerId,
     cost: &ManaCost,
     source: Option<ObjectId>,
     first: T,
-    others: Vec<T>,
     ways: &Ways<T>,
 ) -> (T, Option<Vec<Part>>) {
-    let mut found = each_payment(g, p, first, others, ways);
-    let (k, _) = ask(g, p, cost, source, &found, false);
-    let several = found.len() > 1;
-    let chosen = found.swap_remove(k);
+    let mut offered = each_payment(g, p, first, ways);
+    let (k, _) = ask(g, p, cost, source, &offered, false);
+    let several = offered.payments.len() > 1;
+    let chosen = offered.payments.swap_remove(k);
     (chosen.payment, several.then_some(chosen.costs))
 }
 
-/// Asks `p` which of the payments `found` they make, if there are several, for the mana `cost` of
+/// Asks `p` which of the payments `offered` they make, if there are several, for the mana `cost` of
 /// `source`; the first by default. With `order`, also whether they pay the mana after the other
 /// parts of the cost (`true`): one question for both. Asked once for a cost whose parts are then
 /// tried in another order ([`crate::special_actions::SpecialState::payment_chosen`]).
@@ -354,9 +398,10 @@ pub(super) fn ask<T>(
     p: PlayerId,
     cost: &ManaCost,
     source: Option<ObjectId>,
-    found: &[Found<T>],
+    offered: &Offered<T>,
     order: bool,
 ) -> (usize, bool) {
+    let found = &offered.payments;
     if found.len() < 2 {
         return (0, false);
     }
@@ -377,10 +422,13 @@ pub(super) fn ask<T>(
         options = options.iter().flat_map(with).collect();
     }
     let what = source.and_then(|s| crate::prompts::payment_for(g, p, s));
-    let prompt = match what {
+    let mut prompt = match what {
         Some(what) => format!("Choose how to pay {cost} for {what}"),
         None => format!("Choose how to pay {cost}"),
     };
+    if offered.more {
+        prompt += MAY_BE_OTHERS;
+    }
     let n = options.len();
     let decision = Decision::ChoosePayment {
         source,

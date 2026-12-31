@@ -455,7 +455,7 @@ pub(crate) fn choose_tapped(
             let (left, price) = with(g, &cands, k)?;
             Some(((k, left), price))
         };
-        let (k, left) = at_the_least(g, numbers.len(), tapping)?;
+        let (k, left) = at_the_least(g, p, numbers.len(), tapping)?;
         Some(with(g, &cands[..k], k).map_or(left, |(first, _)| first))
     })?;
     Some(Waterbent {

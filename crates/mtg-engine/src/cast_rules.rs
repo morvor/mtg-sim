@@ -604,7 +604,7 @@ fn default_taps(
     order.sort_by_key(|c| for_mana.contains(c));
     let max = (mana_count(cost) as usize).min(order.len());
     let first = |g: &Game, n: usize| Some((order[..n].to_vec(), price(g, &order[..n])?));
-    let fewest = at_the_least(g, max + 1, first);
+    let fewest = at_the_least(g, p, max + 1, first);
     let mut others = crate::kw::convoke::sets(g, &order, max);
     fewest.or_else(|| others.find(|s| price(g, s).is_some()))
 }
