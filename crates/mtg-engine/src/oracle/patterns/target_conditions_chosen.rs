@@ -59,6 +59,10 @@ fn quality(q: &str) -> Option<Filter> {
 /// permanent you control": the instruction's one target is checked as it resolves.
 fn instruction_if_its(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
+    // (What's asked of the spell it's cast as isn't asked of the target.)
+    if super::permission_grammar::casts_such_a_spell(l) {
+        return None;
+    }
     let at = l.find(" if it's ").or_else(|| l.find(" if it is "))?;
     let (x, conds) = (&l[..at], &l[at + " if ".len()..]);
     let mut filters = Vec::new();

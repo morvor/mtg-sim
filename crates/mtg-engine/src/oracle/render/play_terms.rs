@@ -7,40 +7,49 @@
 use super::nouns::Det;
 use super::*;
 
-/// `If { [x] isn't a land, [cast-only permission for x] }`: a land can't be cast (CR
-/// 305.9), so the check says nothing a permission to cast doesn't say.
-/// Also `[x] is in exile and isn't a land`: the permission is for the card as long as
-/// it's exiled (the `bool`).
-fn cast_only_of<'a>(e: &'a Effect, x: &Sel) -> Option<(PlayTerms, &'a Effect, bool)> {
-    let Effect::If {
-        cond: Condition::SelMatches(s, cond),
-        then,
-        otherwise,
-    } = e
-    else {
-        return None;
-    };
+/// Whether the check `cond` on a card says nothing that a permission to cast it doesn't say: it
+/// isn't a land, or is still in exile (`true`).
+fn checks_only_a_cast(cond: &Filter) -> Option<bool> {
     let not_land = |f: &Filter| matches!(f, Filter::Not(l) if matches!(l.as_ref(), Filter::Type(CardType::Land)));
-    let in_exile = match cond {
-        f if not_land(f) => false,
+    match cond {
+        f if not_land(f) => Some(false),
         // "You may cast ~ for as long as it remains exiled": a permission to cast.
-        Filter::InZone(ZoneKind::Exile) => true,
+        Filter::InZone(ZoneKind::Exile) => Some(true),
         Filter::And(v)
             if v.len() == 2
                 && v.iter().any(not_land)
                 && v.iter()
                     .any(|f| matches!(f, Filter::InZone(ZoneKind::Exile))) =>
         {
-            true
+            Some(true)
         }
+        _ => None,
+    }
+}
+
+/// `If { [x] isn't a land, [cast-only permission for x] }`: a land can't be cast (CR
+/// 305.9), so the check says nothing a permission to cast doesn't say.
+/// Also `[x] is in exile and isn't a land`: the permission is for the card as long as
+/// it's exiled (the `bool`), and the permission with a rule for spending mana on it alone.
+fn cast_only_of<'a>(e: &'a Effect, x: &Sel) -> Option<(PlayTerms, &'a Effect, bool)> {
+    let (then, in_exile) = match e {
+        Effect::If {
+            cond: Condition::SelMatches(s, cond),
+            then,
+            otherwise,
+        } => {
+            let same = format!("{s:?}") == format!("{x:?}");
+            if !same || !matches!(otherwise.as_ref(), Effect::Noop) {
+                return None;
+            }
+            (then.as_ref(), checks_only_a_cast(cond)?)
+        }
+        Effect::Seq(_) => (e, false),
         _ => return None,
     };
-    if !matches!(otherwise.as_ref(), Effect::Noop) || format!("{s:?}") != format!("{x:?}") {
-        return None;
-    }
     // "..., and mana of any type can be spent to cast it": the permission and a rule for
     // spending mana on that card, the terms said together.
-    let (with_terms, any_type) = match then.as_ref() {
+    let (with_terms, any_type) = match then {
         Effect::Seq(v) => match v.as_slice() {
             [w, Effect::SpendAnyTypeMana {
                 who: PlayerRef::You,

@@ -59,6 +59,10 @@ fn that_creatures(l: &str, b: &mut Builder) -> Option<Effect> {
         return None;
     }
     let before = end(l);
+    // ("You may cast that card if that spell's mana value is 4 or less": that spell isn't it.)
+    if super::permission_grammar::casts_such_a_spell(before) {
+        return None;
+    }
     let mut s = that_possessives_to_its(before);
     if s == before {
         return None;

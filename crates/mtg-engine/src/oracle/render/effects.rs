@@ -7446,10 +7446,6 @@ impl Renderer<'_> {
         if *count != 1 && !many {
             return None;
         }
-        // "Any number of red instant and/or sorcery cards": asked of the cards, not of the
-        // spells (Chandra Ablaze).
-        let of_cards = crate::oracle::patterns::permission_grammar::asked_of_the_cards(filter);
-        let filter = of_cards.unwrap_or(filter);
         // "from among them": a group an earlier instruction exiled or looked at (a card
         // that left exile or the library is a new object, not one of them, CR 400.7, so
         // "in exile" goes unsaid).
@@ -7493,7 +7489,7 @@ impl Renderer<'_> {
         };
         let spell_noun = |r: &mut Self, f: &Filter, det: super::nouns::Det| {
             let n = r.noun_det(f, det);
-            match n.find(" card").filter(|_| of_cards.is_none()) {
+            match n.find(" card") {
                 Some(i) if n[i + 5..].is_empty() || n[i + 5..].starts_with(' ') => {
                     format!("{} spell{}", &n[..i], &n[i + 5..])
                 }

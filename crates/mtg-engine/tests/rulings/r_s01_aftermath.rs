@@ -109,9 +109,11 @@ fn off_the_stack_a_split_card_combines_both_halves() {
 #[test]
 fn cascade_skips_a_split_card_whose_combined_mana_value_is_too_high() {
     cr!("709.4", "702.85a");
+    // (What the ruling goes on to say, of an effect that "allows you to cast a card with mana value
+    // 2", is outdated: docs/RULING_DISCREPANCIES.md.)
     ruling!(
         "Consign // Oblivion",
-        "This means that if an effect allows you to cast a card with mana value 2 from your hand, you can't cast Destined."
+        "While not on the stack, the characteristics of a split card are the combination of its two halves."
     );
     let mut t = TestGame::new(2);
     // Consign alone has mana value 2, but the card's mana value is 7: not less than 4.

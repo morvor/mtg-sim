@@ -49,6 +49,16 @@ impl Renderer<'_> {
         if !named || asked.is_empty() {
             return None;
         }
+        // "... if its mana value is odd" (Yennett, Cryptic Sovereign).
+        use crate::oracle::patterns::zone_move_grammar::{EVEN_MANA_VALUE, ODD_MANA_VALUE};
+        if let [Filter::Custom(n)] = asked.as_slice() {
+            for (name, parity) in [(ODD_MANA_VALUE, "odd"), (EVEN_MANA_VALUE, "even")] {
+                if n == name {
+                    let cond = format!("its mana value is {parity}");
+                    return Some((self.sel(cards, Case::Obj), cond));
+                }
+            }
+        }
         let only_mana_value = matches!(asked.as_slice(), [Filter::ManaValue(..)]);
         let spell = self.spell_noun(&Filter::and(asked), Det::A);
         let cond = match spell.strip_prefix("a spell with mana value ") {

@@ -187,11 +187,16 @@ impl Game {
                 self.exec(effect, ctx);
                 ctx.prev_chosen = ctx.prev_happened;
             }
-            // "You may cast the copies": with several cards, the player chooses for each
-            // whether to cast it (none, one, or all of them; Starfield Vocalist ruling).
+            // "You may cast the copies", "... the other cards" (Emergent Ultimatum), "... up to
+            // one target instant card and/or up to one target sorcery card" (Finale of Promise):
+            // with several cards, the player chooses for each whether to cast it (none, one, or
+            // all of them; Starfield Vocalist ruling).
             Effect::May { effect, .. }
-                if matches!(&**effect, Effect::CastCard { what: what @ Sel::Var(_), optional: false, .. }
-                    if self.resolve_objects(what, ctx).len() > 1) =>
+                if matches!(&**effect, Effect::CastCard {
+                        what: what @ (Sel::Var(_) | Sel::All(_) | Sel::Union(_)),
+                        optional: false,
+                        ..
+                    } if self.resolve_objects(what, ctx).len() > 1) =>
             {
                 if let Effect::CastCard {
                     who, what, free, ..

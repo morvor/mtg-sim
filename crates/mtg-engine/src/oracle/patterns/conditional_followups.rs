@@ -41,6 +41,10 @@ fn if_condition_continuation(l: &str, prev: &mut Effect, b: &mut Builder) -> boo
     if x.ends_with(" instead") || x.starts_with("instead ") || matches!(prev, Effect::Noop) {
         return false;
     }
+    // (What's asked of the spell a card is cast as isn't a condition on what's there now.)
+    if super::permission_grammar::casts_such_a_spell(l) {
+        return false;
+    }
     let Some(cond) = crate::oracle::statics::parse_condition(c, b.ctx)
         .or_else(|| super::conditions_referents::parse_condition_with(c, b))
     else {
@@ -173,7 +177,7 @@ fn trailing_if(l: &str, b: &mut Builder) -> Option<Effect> {
     // "You may cast the exiled card without paying its mana cost if it's an instant spell with
     // mana value 2 or less", "... if that spell's mana value is 8 or less": asked of the spell
     // it would be cast as (CR 601.3e), not of the card now (`permission_grammar.rs`).
-    if x.contains("cast ") && super::permission_grammar::asked_of_the_spell(c).is_some() {
+    if super::permission_grammar::casts_such_a_spell(l) {
         return None;
     }
     let original = c;

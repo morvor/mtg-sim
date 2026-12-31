@@ -102,7 +102,7 @@ pub fn leading_if(l: &str, b: &mut Builder) -> Option<Effect> {
     if rest.ends_with(" instead") || rest.starts_with("instead ") {
         return None;
     }
-    if it_is_source_by_default(c, b) {
+    if it_is_source_by_default(c, b) || super::permission_grammar::casts_such_a_spell(l) {
         return None;
     }
     let cond = parse_condition_with(c, b)?;

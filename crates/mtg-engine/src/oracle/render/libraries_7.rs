@@ -430,7 +430,6 @@ impl Renderer<'_> {
         &mut self,
         abilities: &[Ability],
     ) -> Option<(usize, String)> {
-        use crate::oracle::patterns::permission_grammar as grammar;
         let [a, b, ..] = abilities else { return None };
         let (AbilityKind::Static(sa), AbilityKind::Static(sb)) = (&a.kind, &b.kind) else {
             return None;
@@ -443,20 +442,14 @@ impl Renderer<'_> {
         if (pa.zone, pb.zone) != (ZoneKind::Outside, ZoneKind::Graveyard) {
             return None;
         }
-        // (Each asks the quality of the cards in its own zone, as they are there.)
-        let cards = |p: &PlayPermission| {
-            let what = grammar::asked_of_the_cards(&p.what)?;
-            let mut p = p.clone();
-            (p.what, p.zone) = (grammar::besides_zone(what), ZoneKind::Graveyard);
-            Some(p)
-        };
-        let (pa, pb) = (&cards(pa)?, &cards(pb)?);
+        let mut same = pa.clone();
+        same.zone = ZoneKind::Graveyard;
         let once = Condition::And(vec![
             Condition::YourTurn,
             crate::kw::once_each_turn_cast::once_unused(""),
         ]);
         let when = |s: &StaticAbility| format!("{:?}", s.condition);
-        if format!("{pa:?}") != format!("{pb:?}")
+        if format!("{same:?}") != format!("{pb:?}")
             || when(sa) != when(sb)
             || when(sa) != format!("{:?}", Some(once))
             || !matches!(pa.who, PlayerRel::You)

@@ -11,10 +11,11 @@
 //! be cast as exactly those: also when the card itself doesn't have the characteristics, and
 //! not as another even if the card does.
 //!
-//! What an effect asks of the card ("cast any number of red instant and/or sorcery cards",
-//! Chandra Ablaze) is asked of the card as it is where it is (register
-//! `cast-a-card-with-a-quality-judges-the-card`), in the filter as being one of the cards that
-//! match (`Filter::In(Sel::All(..))`).
+//! Words about the card ask the same: "cast any number of red instant and/or sorcery cards"
+//! (Chandra Ablaze) is as if it said "spells" (register
+//! `cast-a-card-with-a-quality-judges-each-spell`). What's asked before the card may be cast ("If
+//! it's red, you may cast it this turn", Chandra, Dressed to Kill), or of a target ("cast target
+//! instant card"), is a condition on the card or a target like any other.
 
 use crate::ability::{Effect, Filter, Sel, TargetGroup, TotalStat, ZoneKind};
 use crate::casting::{
@@ -229,9 +230,10 @@ pub fn cards_to_play(
     // CR 601.3: only what the player could begin to play now is a choice; the spell's own
     // timing restrictions ("Cast this spell only during combat") still apply while the effect
     // resolves (CR 608.2g), as do its costs (a mandatory additional cost that can't be paid,
-    // Bankrupt in Blood with one creature). Its targets are judged as it's cast: a later spell
-    // may target one cast earlier (Twincast after Lightning Strike).
-    let now = found.into_iter().filter_map(|c| c.now(g, p, false));
+    // Bankrupt in Blood with one creature) and its targets (CR 601.2c). Those of one of several
+    // spells are judged as it's cast: it may target one cast earlier (Twincast after Lightning
+    // Strike).
+    let now = found.into_iter().filter_map(|c| c.now(g, p, n == 1));
     found = now.collect();
     let mut cands: Vec<ObjectId> = found.iter().map(|c| c.card).collect();
     // CR 724.4: a controlled player can't be made to choose cards from outside the game.

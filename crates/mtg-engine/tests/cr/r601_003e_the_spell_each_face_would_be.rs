@@ -5,8 +5,9 @@
 //! Adventure (CR 716.3a), an omen card and its Omen (CR 721.3a), each face of a modal
 //! double-faced card (CR 712.8c), a prototype card and its prototype (CR 719.3a). The card can
 //! be cast as those that qualify, also if the card as it is (a split card's combined mana
-//! value, CR 202.3d) doesn't, and not as another, even if the card does. What an effect asks of
-//! the card ("an instant or sorcery card") is asked of the card as it is.
+//! value, CR 202.3d) doesn't, and not as another, even if the card does. An effect that lets
+//! "an instant or sorcery card" be cast asks the same; one that asks something of a card first
+//! ("If it's red, you may cast it") asks it of the card as it is.
 
 use mtg_engine::decision::{Action, Answer, Decision, SpecialAction};
 use mtg_engine::keywords::KeywordKind;
@@ -67,6 +68,11 @@ const CARDS: &[(&str, Spells)] = &[
         "Blitz Automaton",
         &[("Blitz Automaton", 7), ("Blitz Automaton", 3)],
     ),
+    // A transforming double-faced card is cast with its front face up (CR 712.8).
+    (
+        "Delver of Secrets // Insectile Aberration",
+        &[("Delver of Secrets", 1)],
+    ),
     // A preparation card can't be cast as what's in its inset frame (CR 723.3).
     ("Encouraging Aviator // Jump", &[("Encouraging Aviator", 3)]),
     // {X}{R}; no mana cost (CR 202.3a); an ordinary card.
@@ -93,9 +99,11 @@ const INSTANTS_AND_SORCERIES: &[&str] = &[
     "Ancestral Vision",
 ];
 
-/// A game in which every spell of [`CARDS`] has a legal target.
+/// A game in which every spell of [`CARDS`] has a legal target. (Shock, in exile, is none of the
+/// cards an effect names.)
 fn board() -> TestGame {
     let mut t = TestGame::new(2);
+    t.exile(P0, "Shock");
     t.battlefield(P0, "Runeclaw Bear");
     t.battlefield(P1, "Craw Wurm");
     t.battlefield(P1, "Ornithopter");
@@ -153,7 +161,8 @@ fn questions(t: &TestGame, from: usize) -> Vec<String> {
         .collect();
     q.retain(|q| {
         let q = q.to_lowercase();
-        q.contains("cast ") || q.contains("play ")
+        // (Not whether to reveal it first: Powerbalance.)
+        (q.contains("cast ") || q.contains("play ")) && !q.starts_with("you may reveal")
     });
     q
 }
@@ -232,6 +241,44 @@ fn around(spells: Spells) -> Vec<u32> {
     v.sort();
     v.dedup();
     v
+}
+
+/// What a card can be cast as with an effect that lets it be cast: from anywhere but a graveyard,
+/// not the half with aftermath (CR 702.127a), and only from its owner's hand both halves of a
+/// card with fuse (CR 702.102a).
+#[test]
+fn the_spells_a_card_can_be_cast_as() {
+    cr!("709.3", "712.8", "712.8b", "716.3", "719.3", "721.3", "723.3", "702.102a", "702.127a");
+    for (card, spells) in CARDS {
+        for zone in [
+            Zone::Exile,
+            Zone::Graveyard(P0),
+            Zone::Hand(P0),
+            Zone::Hand(P1),
+        ] {
+            let mut t = board();
+            let c = match zone {
+                Zone::Graveyard(p) => t.graveyard(p, card),
+                Zone::Hand(p) => t.hand(p, card),
+                _ => t.exile(P0, card),
+            };
+            t.g.recompute();
+            let ways = mtg_engine::casting::ways_to_cast(&t.g, P0, c);
+            let spell = |way| {
+                let chars = t.g.option_characteristics(c, way);
+                let mv = chars.mana_cost.as_ref().map_or(0, |m| m.mana_value());
+                format!("{} {mv}", chars.name)
+            };
+            let got: Vec<String> = ways.iter().map(spell).collect();
+            let mut want = those(spells, |_| true);
+            match (*card, zone) {
+                ("Cut // Ribbons", Zone::Graveyard(_)) => want.push("Ribbons 2".into()),
+                ("Wear // Tear", Zone::Hand(P0)) => want.push("Wear // Tear 3".into()),
+                _ => (),
+            }
+            assert_eq!(got, want, "{card}, {zone:?}");
+        }
+    }
 }
 
 // --- "if the spell's mana value is ...", of a card exiled from the library --------------------
@@ -438,7 +485,7 @@ fn solstice_in(
 
 #[test]
 fn a_spell_that_cant_be_cast_isnt_offered_and_the_card_goes_to_the_hand() {
-    cr!("601.2c", "601.3", "608.2d", "118.8", "118.9d", "601.2f");
+    cr!("601.2c", "601.3", "601.3a", "608.2d", "118.8", "118.9d", "601.2f");
     ruling!(
         "Solstice Revelations",
         "If the card has any mandatory additional costs, such as sacrificing a creature, those must be paid to cast the card."
@@ -477,6 +524,19 @@ fn a_spell_that_cant_be_cast_isnt_offered_and_the_card_goes_to_the_hand() {
     };
     assert_eq!(taxed(true), ["Bonecrusher Giant 3"]);
     assert_eq!(taxed(false), ["Bonecrusher Giant 3", "Stomp 2"]);
+    // "Your opponents can't cast spells with even mana values", "... from anywhere other than
+    // their hands".
+    let under = |who: &str, card: &str| {
+        let theirs = |t: &mut TestGame| {
+            t.battlefield(P1, who);
+        };
+        castable(&|| solstice_in(&theirs, 9, card), hand)
+    };
+    let giant = "Bonecrusher Giant // Stomp";
+    assert_eq!(under("Void Winnower", giant), ["Bonecrusher Giant 3"]);
+    assert_eq!(under("Void Winnower", "Assault // Battery"), ["Assault 1"]);
+    assert_eq!(under("Void Winnower", "Grizzly Bears"), none);
+    assert_eq!(under("Drannith Magistrate", giant), none);
 }
 
 #[test]
@@ -570,6 +630,47 @@ fn a_spell_with_lesser_mana_value_or_less_than_the_number_of_artifacts() {
             (t, c)
         };
         each_card("artifacts", &rashmi, &|_, mv| mv < n, Zone::Exile);
+    }
+}
+
+/// Rashmi and Ragavan: "exile the top card of target opponent's library ... Then you may cast the
+/// exiled card without paying its mana cost if it's a spell with ...": not a card the ability
+/// exiled on an earlier turn, which is still in exile.
+#[test]
+fn the_exiled_card_is_the_one_exiled_now() {
+    cr!("400.7j", "601.3e", "608.2d");
+    ruling!(
+        "Rashmi and Ragavan",
+        "If you don’t cast the card at all, it remains exiled."
+    );
+    for (second, want) in [("Forest", vec![]), ("Elvish Mystic", vec!["Elvish Mystic"])] {
+        let mut t = board();
+        t.battlefield(P0, "Rashmi and Ragavan");
+        for _ in 0..4 {
+            t.battlefield(P0, "Mox Sapphire");
+        }
+        t.set_step(P0, Step::PrecombatMain);
+        let trigger = |t: &mut TestGame, card: &str| {
+            let c = t.library_top(P1, card);
+            t.answer_targets(P0, &[P1.into()]);
+            cast(t, "Hill Giant");
+            assert_eq!(t.stack_len(), 2, "the ability triggered");
+            let from = t.asked().len();
+            t.answer_yes(P0, false);
+            t.g.resolve_top();
+            t.resolve_all();
+            assert_eq!(t.zone(c), Zone::Exile);
+            questions(t, from)
+        };
+        let first = trigger(&mut t, "Grizzly Bears");
+        assert_eq!(first, ["Cast Grizzly Bears without paying its mana cost?"]);
+        t.advance_to(P1, Step::End);
+        t.advance_to(P0, Step::PrecombatMain);
+        let want: Vec<String> = want
+            .iter()
+            .map(|c| format!("Cast {c} without paying its mana cost?"))
+            .collect();
+        assert_eq!(trigger(&mut t, second), want, "{second}");
     }
 }
 
@@ -966,10 +1067,120 @@ fn a_spell_with_a_mana_value_from_among_several_cards() {
                 .collect();
         assert_eq!(on_stack, ["Blitz Automaton", door]);
         assert_eq!(t.g.mana_value_of(t.g.stack[0]), 3);
-        let options = questions(&t, from).into_iter().filter(|q| q.contains(": "));
-        let options: Vec<String> = options.collect();
+        let options = questions(&t, from).into_iter();
+        let options: Vec<String> = options.filter(|q| q.starts_with("Choose what")).collect();
         assert_eq!(options.len(), 1, "{options:?}");
         assert!(options[0].contains("Cramped Vents") && options[0].contains("Access Maze"));
+    }
+}
+
+/// "You may cast the other cards", "you may cast up to one target instant card and/or up to one
+/// target sorcery card": each of them or not, and only those that can be cast are asked about.
+/// Spectral Arcanist: "When this creature enters, you may cast an instant or sorcery spell with
+/// mana value less than or equal to the number of Spirits you control from a graveyard without
+/// paying its mana cost": nothing is asked when there's no such spell.
+#[test]
+fn a_spell_with_a_mana_value_from_a_graveyard() {
+    cr!("601.3e", "608.2d", "709.3a", "716.3a", "721.3a", "702.127a");
+    for (card, spells) in CARDS {
+        for spirits in 1..=4 {
+            let arcanist = || {
+                let mut t = board();
+                for _ in 1..spirits {
+                    t.battlefield(P0, "Will-o'-the-Wisp");
+                }
+                let c = t.graveyard(P0, card);
+                t.enter(P0, "Spectral Arcanist");
+                t.settle();
+                assert_eq!(t.stack_len(), 1, "its ability triggered");
+                (t, c)
+            };
+            let ok = |(n, mv): &(&str, u32)| INSTANTS_AND_SORCERIES.contains(n) && *mv <= spirits;
+            let mut want = those(spells, ok);
+            if card.starts_with("Cut") && spirits >= 2 {
+                want.push("Ribbons 2".into());
+            }
+            let got = castable(&arcanist, Zone::Graveyard(P0));
+            assert_eq!(got, want, "{card}, {spirits} Spirits");
+        }
+    }
+}
+
+#[test]
+fn each_of_several_cards_may_be_cast_or_not() {
+    cr!("608.2g", "608.2d", "601.2c");
+    ruling!(
+        "Emergent Ultimatum",
+        "If you wish to cast any exiled cards, you do so as part of the resolution of Emergent Ultimatum."
+    );
+    ruling!(
+        "Finale of Promise",
+        "first you cast the target instant card and/or the target sorcery card in either order"
+    );
+    // What P0 is asked, answering as `answers` say, and the spells then on the stack.
+    let run = |setup: &dyn Fn() -> TestGame, answers: [bool; 2]| {
+        let mut t = setup();
+        let from = t.asked().len();
+        for yes in answers {
+            t.answer_yes(P0, yes);
+        }
+        t.g.resolve_top();
+        let mut asked = questions(&t, from);
+        asked.retain(|q| q.starts_with("Cast "));
+        let name = |s: &ObjectId| t.g.obj(*s).chars.name.to_string();
+        (asked, t.g.stack.iter().map(name).collect::<Vec<_>>())
+    };
+    let ultimatum = |third: &'static str| {
+        move || {
+            let mut t = TestGame::new(2);
+            t.g.players[0].library.clear();
+            let cards = ["Grizzly Bears", "Elvish Mystic", third].map(|c| t.library_top(P0, c));
+            // P1 chooses the first; it's shuffled into the library.
+            t.answer_choose(P0, &cards.map(Entity::Object));
+            t.answer_choose_moved(P1, &[cards[0].into()]);
+            cast(&mut t, "Emergent Ultimatum");
+            t
+        }
+    };
+    let finale = |instant: &'static str| {
+        move || {
+            let mut t = TestGame::new(2);
+            let cards = [instant, "Divination"].map(|c| t.graveyard(P0, c));
+            let s = t.hand(P0, "Finale of Promise");
+            mana(&mut t, 6);
+            let c = t.cast(P0, s).x(3);
+            c.target(cards[0]).target(cards[1]).go();
+            no_mana(&mut t);
+            t
+        }
+    };
+    let both: [(&dyn Fn() -> TestGame, [&str; 2]); 2] = [
+        (&ultimatum("Divination"), ["Elvish Mystic", "Divination"]),
+        (&finale("Lightning Bolt"), ["Lightning Bolt", "Divination"]),
+    ];
+    for (setup, cards) in both {
+        for answers in [[true, true], [true, false], [false, true], [false, false]] {
+            let (asked, spells) = run(setup, answers);
+            assert_eq!(
+                asked,
+                cards.map(|c| format!("Cast {c} without paying its mana cost?"))
+            );
+            let want = cards.into_iter().zip(answers).filter(|(_, yes)| *yes);
+            assert_eq!(spells, want.map(|(c, _)| c).collect::<Vec<_>>());
+        }
+    }
+    // Nothing for Naturalize to target: it's the other card alone.
+    let one: [(&dyn Fn() -> TestGame, &str); 2] = [
+        (&ultimatum("Naturalize"), "Elvish Mystic"),
+        (&finale("Naturalize"), "Divination"),
+    ];
+    for (setup, card) in one {
+        let (asked, spells) = run(setup, [true, true]);
+        assert_eq!(
+            asked,
+            [format!("Cast {card} without paying its mana cost?")]
+        );
+        assert_eq!(spells, [card]);
     }
 }
 
@@ -1315,6 +1526,72 @@ fn a_permission_for_a_cost_taken_from_the_spell() {
     }
 }
 
+/// "You may cast a spell from your hand by paying life equal to its mana value rather than paying
+/// its mana cost" and the like, as a rule for the spells a player casts.
+#[test]
+fn a_rule_for_a_cost_taken_from_the_spell() {
+    cr!("601.3e", "118.9", "118.9c", "601.2f", "702.102a", "709.3a", "712.8c", "716.3a", "719.3a");
+    // How each card's rule is set up, and where the card it's used for is.
+    let access_maze = |card: &str| {
+        let mut t = board();
+        let room = t.battlefield(P0, "Cramped Vents // Access Maze");
+        mtg_engine::rooms::unlock(&mut t.g, room, 1, P0);
+        t.set_step(P0, Step::PrecombatMain);
+        let c = t.hand(P0, card);
+        (t, c)
+    };
+    // "Once during each of your turns, you may cast an enchantment spell by paying life ..."
+    let demon = |card: &str| {
+        let mut t = board();
+        t.battlefield(P0, "Demon of Fate's Design");
+        t.set_step(P0, Step::PrecombatMain);
+        let c = t.hand(P0, card);
+        (t, c)
+    };
+    // "Rather than pay the mana cost of the next spell you cast this turn, you may pay life ..."
+    let bloodcaster = |card: &str| {
+        let mut t = board();
+        let b = t.battlefield(P0, "Marshland Bloodcaster");
+        t.set_step(P0, Step::PrecombatMain);
+        mana(&mut t, 2);
+        t.activate(P0, b, 0, &[]).unwrap();
+        t.g.resolve_top();
+        no_mana(&mut t);
+        let c = t.hand(P0, card);
+        (t, c)
+    };
+    // "You may play lands and cast spells from the top of your library. If you cast a spell this
+    // way, pay life ..."
+    let citadel = |card: &str| {
+        let mut t = board();
+        t.battlefield(P0, "Bolas's Citadel");
+        t.set_step(P0, Step::PrecombatMain);
+        let c = t.library_top(P0, card);
+        (t, c)
+    };
+    type Setup<'a> = &'a dyn Fn(&str) -> (TestGame, ObjectId);
+    let enchantment = |name: &str| ["Cramped Vents", "Access Maze"].contains(&name);
+    let rules: [(&str, Setup, bool, bool); 4] = [
+        ("Access Maze", &access_maze, false, true),
+        ("Demon of Fate's Design", &demon, true, true),
+        ("Marshland Bloodcaster", &bloodcaster, false, true),
+        ("Bolas's Citadel", &citadel, false, false),
+    ];
+    for (rule, setup, enchantments, from_hand) in rules {
+        for (card, spells) in CARDS {
+            let life =
+                |t: &TestGame, mv: u32| assert_eq!(t.life(P0), 20 - mv as i32, "{rule}: {card}");
+            let mut want = those(spells, |(n, _)| !enchantments || enchantment(n));
+            // (Both halves, from the hand.)
+            if card.starts_with("Wear") && from_hand && !enchantments {
+                want.push("Wear // Tear 3".into());
+            }
+            let got = cast_each_way(&|| setup(card), &life);
+            assert_eq!(got, want, "{rule}: {card}");
+        }
+    }
+}
+
 // --- Continuous effects on the spell ----------------------------------------------------------
 
 /// "Any continuous effects that would apply to that object once it had those characteristics"
@@ -1350,25 +1627,56 @@ fn continuous_effects_on_the_spell_count() {
         };
         assert_eq!(castable(&anrakyr, Zone::Hand(P0)), want);
     }
+    // Maskwood Nexus: "Creatures you control are every creature type. The same is true for
+    // creature spells you control and creature cards you own that aren't on the battlefield."
+    // West Coast Expansion: "Draw X cards. If X is 5 or more, you may cast a Hero spell from
+    // your hand without paying its mana cost."
+    for nexus in [false, true] {
+        let expansion = || {
+            let mut t = board();
+            if nexus {
+                t.battlefield(P0, "Maskwood Nexus");
+            }
+            for _ in 0..5 {
+                t.library_top(P0, "Forest");
+            }
+            let c = t.hand(P0, "Bonecrusher Giant // Stomp");
+            let s = t.hand(P0, "West Coast Expansion");
+            mana(&mut t, 7);
+            t.cast(P0, s).x(5).go();
+            no_mana(&mut t);
+            (t, c)
+        };
+        let want: &[&str] = match nexus {
+            true => &["Bonecrusher Giant 3"],
+            false => &[],
+        };
+        assert_eq!(castable(&expansion, Zone::Hand(P0)), want);
+    }
 }
 
-// --- What's asked of the card -----------------------------------------------------------------
+// --- "Cast a [quality] card" -------------------------------------------------------------------
 
+/// The red instant and sorcery spells of [`CARDS`].
+const RED: &[&str] = &[
+    "Fire",
+    "Assault",
+    "Wear",
+    "Cut",
+    "Stomp",
+    "Shatterskull Smashing",
+    "Blaze",
+];
+
+/// "When Garruk's Horde says that you may cast the top card of your library if it's a creature
+/// card, we don't really mean that. ... We really mean that you may cast the top card of your
+/// library if you cast it as a creature spell." (Eli Shiffrin, April 10, 2020.)
 #[test]
-fn a_quality_of_the_card_is_asked_of_the_card_as_it_is() {
-    cr!("601.3e", "709.4", "709.4c", "716.4", "712.8", "202.3d");
-    interp!("cast-a-card-with-a-quality-judges-the-card");
-    ruling!(
-        "Cut // Ribbons",
-        "This means that if an effect allows you to cast a card with mana value 2 from your hand, you can't cast Destined."
-    );
-    ruling!(
-        "Cut // Ribbons",
-        "If another effect allows you to cast a split card with aftermath from a graveyard, you may cast either half."
-    );
-    // Chandra Ablaze: "Cast any number of red instant and/or sorcery cards from your
-    // graveyard": Fire // Ice is one, whichever half is cast; Bonecrusher Giant isn't, also
-    // for its Adventure.
+fn a_quality_of_the_card_to_cast_is_asked_of_each_spell() {
+    cr!("601.3e", "709.3a", "712.8c", "716.3a", "719.3a", "721.3a");
+    interp!("cast-a-card-with-a-quality-judges-each-spell");
+    // Chandra Ablaze: "Cast any number of red instant and/or sorcery cards from your graveyard
+    // without paying their mana costs."
     let ablaze = |card: &str| {
         let mut t = board();
         let chandra = t.battlefield(P0, "Chandra Ablaze");
@@ -1377,43 +1685,18 @@ fn a_quality_of_the_card_is_asked_of_the_card_as_it_is() {
         t.activate(P0, chandra, 2, &[]).unwrap();
         (t, c)
     };
-    let red_card = [
-        "Fire // Ice",
-        "Assault // Battery",
-        "Wear // Tear",
-        "Cut // Ribbons",
-        "Shatterskull Smashing // Shatterskull, the Hammer Pass",
-        "Blaze",
-    ];
     for (card, spells) in CARDS {
-        let mut want = those(spells, |_| red_card.contains(card));
-        if card.starts_with("Cut") {
-            want.push("Ribbons 2".into());
-        }
         let got = castable(&|| ablaze(card), Zone::Graveyard(P0));
-        assert_eq!(got, want, "{card}");
-    }
-    // Taster of Wares: "If an instant or sorcery card is exiled this way, you may cast it for
-    // as long as you control this creature".
-    let such_card = |card: &str| {
-        let ways = CARDS.iter().find(|(c, _)| *c == card).unwrap().1;
-        INSTANTS_AND_SORCERIES.contains(&ways[0].0)
-    };
-    for (card, spells) in CARDS {
-        let mut t = board();
-        let c = t.hand(P1, card);
-        t.answer_targets(P0, &[P1.into()]);
-        t.enter(P0, "Taster of Wares");
-        t.settle();
-        t.g.resolve_top();
-        assert_eq!(t.zone(c), Zone::Exile);
-        let want = those(spells, |(n, _)| such_card(card) && *n != "Ancestral Vision");
-        assert_eq!(may_cast(&mut t, c), want, "Taster of Wares: {card}");
+        let want = those(spells, |(n, _)| RED.contains(n));
+        assert_eq!(got, want, "Chandra Ablaze: {card}");
     }
     // Summon: Esper Valigarmanda: "II — ... You may cast an instant or sorcery card exiled with
-    // this Saga, and mana of any type can be spent to cast that spell": both halves of a card
-    // that is both, each for its own cost.
-    for (card, spells) in CARDS.iter().filter(|(c, _)| such_card(c)) {
+    // this Saga, and mana of any type can be spent to cast that spell": each half for its own
+    // cost.
+    for (card, spells) in CARDS {
+        if !INSTANTS_AND_SORCERIES.contains(&spells[0].0) {
+            continue;
+        }
         let esper = || {
             let mut t = board();
             let c = t.graveyard(P1, card);
@@ -1424,24 +1707,217 @@ fn a_quality_of_the_card_is_asked_of_the_card_as_it_is() {
             t.g.add_counters(saga.into(), "lore", 1, None);
             t.settle();
             assert_eq!(t.stack_len(), 1, "chapter II");
+            t.answer(P0, DecisionKind::X, Answer::Number(0));
             (t, c)
         };
         let want = those(spells, |(n, _)| *n != "Ancestral Vision");
         assert_eq!(castable(&esper, Zone::Exile), want, "Valigarmanda: {card}");
     }
     // The Holodeck: "you may play a permanent card you own from outside the game or from your
-    // graveyard": in the graveyard, a modal double-faced card has only its front face's
-    // characteristics (CR 712.8a), so one with an instant in front isn't a permanent card.
+    // graveyard": also the land on the back of Shatterskull Smashing.
     for (card, spells) in CARDS {
         let mut t = board();
         t.battlefield(P0, "The Holodeck");
         let c = t.graveyard(P0, card);
-        let mut want = those(spells, |_| !such_card(card));
+        let mut want = those(spells, |(n, _)| !INSTANTS_AND_SORCERIES.contains(n));
         if card.starts_with("Cut") {
             // (With its own ability, CR 702.127a.)
             want.push("Ribbons 2".into());
         }
         assert_eq!(may_cast(&mut t, c), want, "The Holodeck: {card}");
-        assert!(t.play_land(P0, c).is_err(), "{card}");
+        let land = t.play_land(P0, c).is_ok();
+        assert_eq!(land, card.starts_with("Shatterskull"), "{card}");
+    }
+}
+
+/// Yennett's ability is on the stack, with `card` on top of P0's library.
+fn yennett(card: &str) -> (TestGame, ObjectId) {
+    let mut t = board();
+    let y = t.battlefield(P0, "Yennett, Cryptic Sovereign");
+    let c = t.library_top(P0, card);
+    let attack = Answer::Attackers(vec![(y, P1.into())]);
+    t.answer(P0, DecisionKind::Attackers, attack);
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.advance_to(P0, Step::DeclareAttackers);
+    t.settle();
+    assert_eq!(t.stack_len(), 1, "Yennett's ability triggered");
+    (t, c)
+}
+
+/// "Reveal the top card of your library. You may cast it without paying its mana cost if its
+/// mana value is odd. If you don't cast it, draw a card."
+#[test]
+fn yennett_asks_whether_the_mana_value_of_each_spell_is_odd() {
+    cr!("601.3e", "202.3d", "709.3a", "712.8c", "716.3a", "719.3a", "721.3a");
+    interp!("yennett-asks-the-mana-value-of-the-spell");
+    for (card, spells) in CARDS {
+        let got = castable(&|| yennett(card), Zone::Hand(P0));
+        let want = those(spells, |(_, mv)| mv % 2 == 1);
+        assert_eq!(got, want, "{card}");
+    }
+}
+
+/// "If it's red, you may cast it this turn" (Chandra, Dressed to Kill), "If an instant or
+/// sorcery card is exiled this way, you may cast it for as long as you control this creature"
+/// (Taster of Wares): asked before there's a permission, of the card in exile; then it may be
+/// cast as anything it could be.
+#[test]
+fn a_quality_asked_before_the_permission_is_asked_of_the_card() {
+    cr!("601.3e", "709.4", "709.4b", "709.4c", "712.6a", "716.4", "719.4", "721.4");
+    interp!("cast-a-card-with-a-quality-judges-each-spell");
+    ruling!(
+        "Chandra, Dressed to Kill",
+        "If the card is red, but the spell that card becomes somehow isn’t red, you may still cast it."
+    );
+    let red_card = [
+        "Fire // Ice",
+        "Assault // Battery",
+        "Wear // Tear",
+        "Cut // Ribbons",
+        "Bonecrusher Giant // Stomp",
+        "Shatterskull Smashing // Shatterskull, the Hammer Pass",
+        "Blaze",
+    ];
+    for (card, spells) in CARDS {
+        let mut t = board();
+        let chandra = t.battlefield(P0, "Chandra, Dressed to Kill");
+        let c = t.library_top(P0, card);
+        t.activate(P0, chandra, 1, &[]).unwrap();
+        t.resolve_all();
+        assert_eq!(t.zone(c), Zone::Exile);
+        let want = those(spells, |_| red_card.contains(card));
+        assert_eq!(may_cast(&mut t, c), want, "Chandra: {card}");
+    }
+    for (card, spells) in CARDS {
+        let mut t = board();
+        let c = t.hand(P1, card);
+        t.answer_targets(P0, &[P1.into()]);
+        t.enter(P0, "Taster of Wares");
+        t.settle();
+        t.g.resolve_top();
+        assert_eq!(t.zone(c), Zone::Exile);
+        let such_card = INSTANTS_AND_SORCERIES.contains(&spells[0].0);
+        let want = those(spells, |(n, _)| such_card && *n != "Ancestral Vision");
+        assert_eq!(may_cast(&mut t, c), want, "Taster of Wares: {card}");
+    }
+}
+
+/// The compiled effect of a sorcery with the text `text`, or `None` if it isn't understood.
+fn compiled(text: &str) -> Option<String> {
+    use mtg_engine::card::Layout;
+    use mtg_engine::oracle::{compile, CompileContext};
+    let type_line = TypeLine::parse("Sorcery");
+    let ctx = CompileContext {
+        card_name: "Probe",
+        full_name: "Probe",
+        type_line: &type_line,
+        layout: Layout::Normal,
+        face_index: 0,
+        keywords: &[],
+        power: None,
+        toughness: None,
+    };
+    let c = compile(text, &ctx);
+    let kinds = c.abilities.iter().map(|a| format!("{:?}", a.kind));
+    c.unsupported.is_empty().then(|| kinds.collect())
+}
+
+/// Every way to ask something of the spell is read as that, whatever the order of the words;
+/// what the engine wouldn't do exactly isn't understood, rather than read as asked of the card.
+#[test]
+fn each_wording_that_names_the_spell_is_about_the_spell() {
+    cr!("601.3e", "202.3e", "608.2h");
+    let exile = |rest: &str| compiled(&format!("Exile the top card of your library. {rest}"));
+    let free = "You may cast that card without paying its mana cost";
+    for (amount, conditions) in [
+        (
+            "4 or less",
+            vec![
+                "the spell's mana value is 4 or less",
+                "that spell's mana value is 4 or less",
+                "the resulting spell's mana value is 4 or less",
+                "it's a spell with mana value 4 or less",
+            ],
+        ),
+        (
+            "Mountains",
+            vec![
+                "the spell's mana value is less than or equal to the number of Mountains you control",
+                "that spell's mana value is equal to or less than the number of Mountains you control",
+                "it's a spell with mana value less than or equal to the number of Mountains you control",
+            ],
+        ),
+    ] {
+        let first = exile(&format!("{free} if {}.", conditions[0]));
+        assert!(first.is_some(), "{amount}");
+        for c in conditions {
+            assert_eq!(exile(&format!("{free} if {c}.")), first, "{c}");
+            let r = free.replacen("You", "you", 1);
+            assert_eq!(exile(&format!("If {c}, {r}.")), first, "{c}, first");
+        }
+    }
+    // A permission that lasts: a number is the same whenever it's read.
+    let turn = "You may cast that card this turn";
+    let such = exile(&format!(
+        "{turn} if it's a spell with mana value 4 or less."
+    ));
+    assert!(such.is_some());
+    let that = exile(&format!("{turn} if that spell's mana value is 4 or less."));
+    assert_eq!(that, such);
+    // Words about the card after the cast ask the spell too; before it, the card.
+    for (of_the_card, of_the_spell) in [
+        (
+            "that card's mana value is 4 or less",
+            "that spell's mana value is 4 or less",
+        ),
+        (
+            "its mana value is 4 or less",
+            "that spell's mana value is 4 or less",
+        ),
+        (
+            "it's an instant or sorcery card",
+            "it's an instant or sorcery spell",
+        ),
+        ("that card is a creature card", "it's a creature spell"),
+        ("it's red", "it's a red spell"),
+    ] {
+        for (cast, before) in [
+            (turn, "you may cast that card this turn"),
+            (free, "you may cast that card without paying its mana cost"),
+        ] {
+            let after = exile(&format!("{cast} if {of_the_card}."));
+            assert!(after.is_some(), "{of_the_card}");
+            let spell = exile(&format!("{cast} if {of_the_spell}."));
+            assert_eq!(after, spell, "{of_the_card}");
+            let first = exile(&format!("If {of_the_card}, {before}."));
+            assert!(first.is_some() && first != after, "{of_the_card}, first");
+        }
+    }
+    for text in [
+        // For its mana cost, {X} would have to be kept within the amount.
+        "You may cast that card if that spell's mana value is 4 or less.",
+        "You may cast that card if it's a spell with mana value 4 or less.",
+        "If that spell's mana value is 4 or less, you may cast that card.",
+        // Read now, or whenever the card is cast?
+        "You may cast that card this turn if that spell's mana value is less than the number of Mountains you control.",
+        // A land that's played isn't a spell.
+        "You may play that card this turn if that spell's mana value is 4 or less.",
+        "If it's an instant spell, you may play that card this turn.",
+        // (No card asks for a spell that isn't something.)
+        "You may cast that card without paying its mana cost if it isn't a creature card.",
+        // Not of a card named as such, among others.
+        "You may cast an instant card from among them without paying its mana cost.",
+        // An amount that changes with what the spell is.
+        "You may cast that card without paying its mana cost if the spell's mana value is less than its power.",
+    ] {
+        assert_eq!(exile(text), None, "{text}");
+    }
+    for text in [
+        "You may cast target card from your graveyard without paying its mana cost if it's an instant spell.",
+        "You may cast target card from your graveyard without paying its mana cost if that spell's mana value is 3 or less.",
+        "You may cast an instant card from your hand without paying its mana cost.",
+        "You may cast a spell with mana value 3 or less from your hand.",
+    ] {
+        assert_eq!(compiled(text), None, "{text}");
     }
 }
