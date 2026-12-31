@@ -290,6 +290,9 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
             true
         }
         Effect::AddCounters { what, .. } => !matches!(what, Sel::Choose { .. }),
+        Effect::MoveCounters { .. }
+        | Effect::PutCountersOf { .. }
+        | Effect::PutEventCounters { .. } => true,
         _ => false,
     };
     if !may_do_nothing && !can_choose(g, first, ctx) {
@@ -337,27 +340,21 @@ pub(crate) fn could_untap(g: &Game, o: ObjectId) -> bool {
     x.tapped && !x.phased_out && !crate::prohibitions::object_cant(g, o, ObjectAction::Untapped)
 }
 
-/// The objects an instruction does something to that are still there (or that it can find where
-/// the event or an earlier instruction moved them, CR 400.7e, 400.7j), if which objects those
+/// The objects and players an instruction does something to that are still there (or that it can
+/// find where the event or an earlier instruction moved them, CR 400.7e, 400.7j), if which those
 /// are is settled before it's carried out: a target, this object, one the text spoke of before.
 /// (Not for an object that is entering the battlefield, which isn't there yet.)
-fn settled(g: &Game, what: &Sel, ctx: &Ctx) -> Option<Vec<ObjectId>> {
+fn settled(g: &Game, what: &Sel, ctx: &Ctx) -> Option<Vec<Entity>> {
     let named = matches!(
         what,
-        Sel::Target(_)
-            | Sel::This
-            | Sel::AttachedTo
-            | Sel::TriggerObject
-            | Sel::TriggerOtherObject
-            | Sel::Var(_)
-    );
+        Sel::Target(_) | Sel::This | Sel::AttachedTo | Sel::TriggerObject | Sel::TriggerOtherObject
+    ) || matches!(what, Sel::Var(v) if ctx.vars.contains_key(v));
     let named = (named && ctx.entering.is_none()).then(|| g.eval_sel(what, ctx))?;
     let followed = named
         .into_iter()
         .map(|x| g.follow_zone_change_trigger_object(x, ctx))
         .collect();
-    let there = g.all_present_entities(g.found_after_moves(followed, ctx));
-    there.into_iter().map(|x| x.object()).collect()
+    Some(g.all_present_entities(g.found_after_moves(followed, ctx)))
 }
 
 /// Whether the instruction `e` to tap or untap certain permanents ("tap or untap target
@@ -377,23 +374,66 @@ pub(crate) fn can_tap_or_untap(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> 
         }
         false => could_untap(g, o),
     };
-    Some(settled(g, what, ctx)?.into_iter().any(able))
+    let there = settled(g, what, ctx)?;
+    Some(there.into_iter().filter_map(|x| x.object()).any(able))
 }
 
-/// Whether the instruction `e` to put counters on certain objects can put one on any of them: not
-/// on one that "can't have counters put on it" (Blossombind, Solemnity). `None` if it's
-/// another instruction, or if which objects isn't settled yet.
+/// Whether the instruction `e` to put or move counters onto certain objects or players can put
+/// one on any of them: not on one that "can't have counters put on it" (Blossombind, Solemnity), and
+/// none can be moved from an object that has none or is gone (CR 122.5). `None` if it's another
+/// instruction, or if which objects isn't settled yet.
 pub(crate) fn can_put_counters(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
-    let Effect::AddCounters { what, kind, .. } = e else {
-        return None;
+    let able = |x: &Entity, kind: &str| !crate::counter_rules::counters_prevented_on(g, *x, kind);
+    // Of that kind, or of the kinds on the object the instruction speaks of.
+    let kinds = |kind: &Option<CounterKind>, on: Option<ObjectId>| -> Option<Vec<CounterKind>> {
+        if kind.is_some() {
+            return Some(kind.iter().cloned().collect());
+        }
+        let there = g.obj(on?).counters.iter().filter(|(_, n)| **n > 0);
+        Some(there.map(|(k, _)| k.clone()).collect())
     };
-    let objects = match what {
-        // "On each creature you control", if there are any.
-        Sel::All(f) => Some(g.objects_matching(f, ctx)).filter(|v| !v.is_empty()),
-        _ => settled(g, what, ctx),
-    };
-    let able = |o: ObjectId| !crate::counter_rules::counters_prevented(g, o, kind);
-    Some(objects?.into_iter().any(able))
+    match e {
+        Effect::AddCounters { what, kind, .. }
+        | Effect::DistributeCounters {
+            among: what, kind, ..
+        } => {
+            let on = match what {
+                // "On each creature you control", if there are any.
+                Sel::All(_) => Some(g.eval_sel(what, ctx)).filter(|v| !v.is_empty()),
+                _ => settled(g, what, ctx),
+            };
+            Some(on?.iter().any(|x| able(x, kind)))
+        }
+        // "You may move a +1/+1 counter from this creature onto it" (graft).
+        Effect::MoveCounters { from, to, kind, .. } => {
+            let (from, to) = (settled(g, from, ctx)?, settled(g, to, ctx)?);
+            let from = from.first().and_then(|x| x.object());
+            let (Some(from), Some(&to)) = (from, to.first()) else {
+                return Some(false);
+            };
+            let can = |k: &CounterKind| crate::counter_rules::can_move_counter(g, from, to, k);
+            Some(kinds(kind, Some(from))?.iter().any(can))
+        }
+        // "You may put its +1/+1 counters on target artifact creature" (modular).
+        Effect::PutCountersOf { from, to, kind } => {
+            let from = g.eval_sel(from, ctx).into_iter().find_map(|x| x.object());
+            let (kinds, to) = (kinds(kind, from)?, settled(g, to, ctx)?);
+            Some(to.iter().any(|x| kinds.iter().any(|k| able(x, k))))
+        }
+        // "You may put the same number and kind of counters on Captain Marvel."
+        Effect::PutEventCounters { to, .. } => {
+            let (kinds, to) = (&ctx.event.as_ref()?.counters, settled(g, to, ctx)?);
+            Some(to.iter().any(|x| kinds.iter().any(|(k, _)| able(x, k))))
+        }
+        // "You may get {E}{E}" (Synth Eradicator).
+        Effect::AddPlayerCounters { who, kind, .. } => {
+            let players = g.eval_players(who, ctx);
+            Some(players.into_iter().any(|p| able(&Entity::Player(p), kind)))
+        }
+        // "You may distribute five +1/+1 counters among any number of target creatures" (Jugan).
+        Effect::Custom(name) => crate::counter_rules::divided_counters_possible(g, name, ctx),
+        _ => None,
+    }
 }
 
 /// Whether a player may choose to have `e` performed (a "you may draw" choice, or a cost
@@ -424,6 +464,11 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
     if !acted_on(e).into_iter().flatten().all(enough) {
         return false;
     }
+    // "You may put a +1/+1 counter on this creature" (Algae Gharial) isn't offered if it can't
+    // have counters put on it ("that player can't choose to do so", Blossombind ruling).
+    if let Some(able) = can_put_counters(g, e, ctx) {
+        return able;
+    }
     match e {
         Effect::Draw { who, n } => {
             let n = g.eval_value(n, ctx).max(0) as u32;
@@ -432,7 +477,23 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     .into_iter()
                     .all(|p| draws_left(g, p).is_none_or(|left| n <= left))
         }
-        Effect::Seq(v) => in_order(g, v, ctx),
+        // "You may move any number of +1/+1 counters from this creature onto other creatures":
+        // while there's one of them for which something can be done.
+        Effect::ForEach {
+            sel: sel @ Sel::All(_),
+            var,
+            effect,
+        } => {
+            let there = g.eval_sel(sel, ctx);
+            let able = |x: &Entity| {
+                let mut ctx = ctx.clone();
+                ctx.vars.insert(*var, vec![*x]);
+                !crate::impossible_options::impossible(g, effect, &ctx)
+            };
+            there.is_empty() || there.iter().any(able)
+        }
+        // (Nor a series in which there's nothing that can be done.)
+        Effect::Seq(v) => in_order(g, v, ctx) && !crate::impossible_options::impossible(g, e, ctx),
         Effect::ChooseOne { options, .. } => options.iter().any(|(label, e)| {
             can_choose(g, e, ctx) && !crate::impossible_options::is_impossible(g, label, e, ctx)
         }),
@@ -540,9 +601,6 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
         // The same of a single permanent: "you may untap target creature" (Beacon Hawk), "you
         // may untap this creature" (Nettle Sentinel).
         Effect::Tap { .. } | Effect::Untap { .. } => can_tap_or_untap(g, e, ctx).unwrap_or(true),
-        // Nor "you may put a +1/+1 counter on this creature" (Algae Gharial) if it can't
-        // have counters put on it ("that player can't choose to do so", Blossombind ruling).
-        Effect::AddCounters { .. } => can_put_counters(g, e, ctx).unwrap_or(true),
         // "You may discard two cards" / "you may discard a creature card": enough such
         // cards in hand (CR 701.9a: only cards can be discarded).
         Effect::Discard {
@@ -569,14 +627,41 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
         Effect::RemoveCounters { what, kind, n } => {
             let all = matches!(n, Value::Const(i32::MAX));
             let n = g.eval_value(n, ctx).max(0) as u32;
-            let count = |c: &std::collections::BTreeMap<CounterKind, u32>| match kind {
-                Some(k) => c.get(k.as_str()).copied().unwrap_or(0),
-                None => c.values().sum(),
+            let count = |x: Entity| -> u32 {
+                let there = crate::counter_rules::removable_counters(g, x, kind.as_ref());
+                there.iter().map(|(_, n)| n).sum()
             };
-            g.eval_sel(what, ctx).into_iter().all(|e| match e {
-                Entity::Object(o) => g.is_live(o) && (all || count(&g.obj(o).counters) >= n),
-                Entity::Player(p) => all || count(&g.player(p).counters) >= n,
-            })
+            (g.eval_sel(what, ctx).into_iter())
+                .all(|x| x.object().is_none_or(|o| g.is_live(o)) && (all || count(x) >= n))
+        }
+        // "You may remove three quest counters from among permanents you control": with that many
+        // there. (Moved onto something, CR 122.5: with one that can be.)
+        Effect::CountersFromAmong {
+            from,
+            to,
+            kind,
+            min,
+            each_missing_kind: false,
+            ..
+        } => {
+            let known = |what: &Sel| match what {
+                Sel::All(_) => Some(g.eval_sel(what, ctx)),
+                _ => settled(g, what, ctx),
+            };
+            let Some(from) = known(from) else {
+                return true;
+            };
+            let to = match to.as_ref().map(known) {
+                None => None,
+                Some(None) => return true,
+                Some(Some(there)) => match there.first() {
+                    Some(to) => Some(*to),
+                    None => return false,
+                },
+            };
+            let there = crate::kw::counter_groups::to_take(g, &from, to, kind.as_ref());
+            let n: i64 = there.iter().map(|(_, _, n)| i64::from(*n)).sum();
+            n >= g.eval_value(min, ctx) && (to.is_none() || n > 0)
         }
         // Named effects a keyword implements (e.g. exiling craft materials, CR 702.167a).
         Effect::Custom(name) => crate::kw::custom_effect_possible(g, name, ctx).unwrap_or(true),

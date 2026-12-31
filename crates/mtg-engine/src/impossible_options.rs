@@ -21,7 +21,8 @@
 //! untap"; Frozen in Ice), putting a counter on what can't have it (Jinxed Choker's "put a
 //! charge counter on this artifact or remove one from it" under Solemnity; with none to remove
 //! the compiled effect offers no choice) or can't have that kind (Reluctant Role Model's "a
-//! flying, lifelink, or +1/+1 counter" and Blightbeetle), turning a face-up creature face up
+//! flying, lifelink, or +1/+1 counter" and Blightbeetle), moving one from what has none or onto
+//! what can't have it (`draw_rules::can_put_counters`), turning a face-up creature face up
 //! (Experimental Lab), returning one of no cards or unlocking one of no locked doors (Ghostly
 //! Dancers) — besides bookkeeping (`Store`, `Noop`). Anything else is treated as possible
 //! (register `impossible-choice-options-not-offered`).
@@ -32,13 +33,22 @@ use crate::game::Game;
 use crate::types::Entity;
 
 /// Whether `e` is known to be impossible to perform now (see the module docs).
-fn impossible(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
+pub(crate) fn impossible(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
+    // "Put a charge counter on this artifact or remove one from it".
+    if crate::draw_rules::can_put_counters(g, e, ctx) == Some(false) {
+        return true;
+    }
     match e {
         Effect::Seq(v) => {
             let mut any = false;
             for x in v {
                 match x {
                     Effect::Store { .. } | Effect::StoreValue { .. } | Effect::Noop => {}
+                    // "Move any number of counters": how many.
+                    Effect::Choose {
+                        kind: ChoiceKind::Number { .. },
+                        ..
+                    } => {}
                     Effect::Custom(n)
                         if n == crate::kw::hand_graveyard_actions::RECORD_THAT_MANY => {}
                     x if impossible(g, x, ctx) => any = true,
@@ -99,8 +109,6 @@ fn impossible(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
         Effect::Tap { .. } | Effect::Untap { .. } => {
             crate::draw_rules::can_tap_or_untap(g, e, ctx) == Some(false)
         }
-        // "Put a charge counter on this artifact or remove one from it".
-        Effect::AddCounters { .. } => crate::draw_rules::can_put_counters(g, e, ctx) == Some(false),
         // "Return an enchantment card from your graveyard to your hand or unlock a locked door
         // of a Room you control": no such card; no such door.
         Effect::Move {

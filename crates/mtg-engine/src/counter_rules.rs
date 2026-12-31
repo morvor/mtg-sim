@@ -65,6 +65,25 @@ pub fn counters_prevented(g: &Game, obj: ObjectId, kind: &str) -> bool {
             }))
 }
 
+/// Whether counters of `kind` can't be put on `target`, an object ([`counters_prevented`]) or a
+/// player: "players can't get counters" (Solemnity), "you can't get poison counters".
+pub fn counters_prevented_on(g: &Game, target: Entity, kind: &str) -> bool {
+    match target {
+        Entity::Object(o) => counters_prevented(g, o, kind),
+        Entity::Player(_) => {
+            crate::multiplayer::two_headed::cant_get_counters(g, target, kind)
+                || g.would_be_prevented(&ReplEvent::AddCounters {
+                    target,
+                    kind: kind.into(),
+                    n: 1,
+                    source: None,
+                    by: None,
+                    origin: crate::events::CounterOrigin::Effect,
+                })
+        }
+    }
+}
+
 /// [`counters_prevented`] for an object about to enter the battlefield under
 /// `controller` ("as it enters" choices: tribute, riot), judged as it would exist on the
 /// battlefield (CR 614.12): "Counters can't be put on creatures" (Solemnity) stops them
@@ -359,11 +378,27 @@ pub fn counter_limits(g: &Game, id: ObjectId) -> Vec<(CounterKind, u32)> {
     out
 }
 
+/// Whether a counter of a kind can be moved from one object to another (CR 122.5). It can't if
+/// they're the same object, the first doesn't have such a counter or can't have it removed,
+/// either is no longer on the battlefield or is phased out (CR 702.26b), or the second can't
+/// have such counters put on it.
+pub fn can_move_counter(g: &Game, from: ObjectId, to: Entity, kind: &str) -> bool {
+    let there = |o: ObjectId| {
+        g.is_live(o)
+            && g.obj(o).zone == Zone::Battlefield
+            && !crate::kw::phasing::is_phased_out(g, o)
+    };
+    to != Entity::Object(from)
+        && there(from)
+        && g.obj(from).counter(kind) > 0
+        && !crate::game_rules::counters_cant_be_removed(g, Entity::Object(from), kind)
+        && to.object().is_none_or(there)
+        && !counters_prevented_on(g, to, kind)
+}
+
 /// CR 122.5: moves up to `n` counters of a kind from one object to another: removes them
-/// from the first and puts them on the second. If either isn't possible — the objects are
-/// the same object, the first doesn't have such a counter, either is no longer on the
-/// battlefield or is phased out (CR 702.26b), or the second can't have such counters put
-/// on it — no counter is moved. Returns the number moved.
+/// from the first and puts them on the second. If either isn't possible
+/// ([`can_move_counter`]), no counter is moved. Returns the number moved.
 pub fn move_counters(g: &mut Game, from: ObjectId, to: Entity, kind: &str, n: u32) -> u32 {
     move_counters_by(g, from, to, kind, n, None)
 }
@@ -379,21 +414,8 @@ pub fn move_counters_by(
     n: u32,
     source: Option<ObjectId>,
 ) -> u32 {
-    if to == Entity::Object(from)
-        || !g.is_live(from)
-        || g.obj(from).zone != Zone::Battlefield
-        || crate::kw::phasing::is_phased_out(g, from)
-    {
+    if !can_move_counter(g, from, to, kind) {
         return 0;
-    }
-    if let Entity::Object(t) = to {
-        if !g.is_live(t)
-            || g.obj(t).zone != Zone::Battlefield
-            || crate::kw::phasing::is_phased_out(g, t)
-            || counters_prevented(g, t, kind)
-        {
-            return 0;
-        }
     }
     let k = g.obj(from).counter(kind).min(n);
     if k == 0 {
@@ -434,6 +456,19 @@ pub const DIVIDED_COUNTERS: &str = "divided-counters:";
 /// The custom effect name for distributing counters of `kind` among the targets in `slot`.
 pub fn divided_counters_effect(slot: u8, kind: &str) -> SmolStr {
     SmolStr::from(format!("{DIVIDED_COUNTERS}{slot}:{kind}"))
+}
+
+/// Whether any of the counters of a [`divided_counters_effect`] can be put on its target. `None`
+/// if `name` is another effect.
+pub(crate) fn divided_counters_possible(
+    g: &Game,
+    name: &str,
+    ctx: &crate::eval::Ctx,
+) -> Option<bool> {
+    let (slot, kind) = name.strip_prefix(DIVIDED_COUNTERS)?.split_once(':')?;
+    let targets = ctx.targets.get(slot.parse::<usize>().ok()?)?;
+    let there = g.all_present_entities(targets.iter().copied());
+    Some((there.into_iter()).any(|t| !counters_prevented_on(g, t, kind)))
 }
 
 /// "Distribute two +1/+1 counters among one or two target creatures" (CR 601.2d): each
@@ -479,6 +514,21 @@ fn counters_of(g: &Game, target: Entity) -> Vec<(CounterKind, u32)> {
         .collect()
 }
 
+/// The counters on an object or player that can be removed from it (CR 608.2d; Fear of Sleep
+/// Paralysis: "Stun counters can't be removed from permanents your opponents control."), or only
+/// those of `kind`.
+pub fn removable_counters(
+    g: &Game,
+    target: Entity,
+    kind: Option<&CounterKind>,
+) -> Vec<(CounterKind, u32)> {
+    let mut there = counters_of(g, target);
+    there.retain(|(k, _)| {
+        kind.is_none_or(|x| x == k) && !crate::game_rules::counters_cant_be_removed(g, target, k)
+    });
+    there
+}
+
 /// "Remove N counters from [target]" with no kind named, or "remove N [kind] counters"
 /// (`kind`): N counters in all (every one if it has N or fewer). Where it has counters of
 /// several kinds and N is fewer than it has, `chooser` (the controller of the spell or
@@ -491,10 +541,7 @@ pub fn remove_chosen_counters(
     chooser: PlayerId,
     source: Option<ObjectId>,
 ) -> u32 {
-    let mut present: Vec<(CounterKind, u32)> = counters_of(g, target)
-        .into_iter()
-        .filter(|(k, _)| kind.is_none_or(|x| x == k))
-        .collect();
+    let mut present = removable_counters(g, target, kind);
     let have: u32 = present.iter().map(|(_, c)| c).sum();
     let mut plan: Vec<(CounterKind, u32)> = Vec::new();
     if have <= n || present.len() <= 1 {
@@ -542,11 +589,8 @@ pub fn remove_up_to_counters(
     chooser: PlayerId,
     source: Option<ObjectId>,
 ) -> u32 {
-    let have: u32 = counters_of(g, target)
-        .iter()
-        .filter(|(k, _)| kind.is_none_or(|x| x == k))
-        .map(|(_, c)| c)
-        .sum();
+    let there = removable_counters(g, target, kind);
+    let have: u32 = there.iter().map(|(_, c)| c).sum();
     let most = max.map_or(have, |m| m.min(have));
     if most == 0 {
         return 0;
