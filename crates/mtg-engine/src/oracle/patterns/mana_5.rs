@@ -533,7 +533,7 @@ mod tests {
         ] {
             let a = spells_with_mana_from(l, l, ctx).unwrap_or_else(|| panic!("{l}"));
             let s = format!("{a:?}");
-            assert!(s.contains("spent some:source"), "{l}: {s}");
+            assert!(s.contains("spent some:permanent type"), "{l}: {s}");
         }
         // Not a spell group: refused.
         assert!(spells_with_mana_from(
