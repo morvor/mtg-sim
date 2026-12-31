@@ -42,8 +42,16 @@ entry is reworded, `state-between-the-parts-of-one-modified-event` is new and pr
 ## question-sets-1 (B, sections 1-3): Name the Rule and No Mercy
 110 and 64 questions, whole. Extend rulesguru-1's index, macro and coverage command to several sources (one macro naming the source) instead of adding a macro for each. Then question-sets-2 and on: the Stack Exchange dump
 (archive.org; 1,279 questions whose answers quote only current rule text first), leaving out what RulesGuru has.
+Done, Dec 31: Name the Rule's `spm` and `tla` (44): 41 agree, 3 differ. spm-22 is evidence against `subtype-gained-only-if-it-corresponds-as-the-effect-begins`, which the user decided (the entry has it: older
+official answers agree with the set, Wizards' rulings of 2023 say otherwise); tla-17 and tla-19 wait on two provisional entries, `cast-from-graveyard-grant-stays-on-the-spell` and `cost-by-its-mana-value-is-the-spells`.
 
-## turing-machine-1 (C, section 3): the forced game
+## turing-machine-1 (C, section 3): the forced game — done
+Done: `docs/turing-machine/README.md`. **The normal test run plays 44 steps, not hundreds**: four tapes of 11 steps each (333 turns), which use the whole program between them; one halts. The 301 steps in a row (2,345 turns) are only
+played when asked for (`MTG_TURING_STEPS=301`, 2 minutes in a release build), as a step takes 2 seconds in a debug build. The game found no rules bug; the blank symbol's type (Cephalid) no longer exists, so an Octopus stands for it. The review found
+two older bugs next to the engine's shortcut the item changed: spells that could be cast weren't offered (Strangling Soot against Umbra Stalker, Wilt in the Heat from the graveyard).
+Left: nobody runs the long tape regularly (a scheduled run could, docs/CI.md); each casting copies the whole game to be undone (`docs/agents/engine-gaps.md`); Wheel of Sun and Moon, Wild Evocation, Vigor and Coalition Victory still lack the
+round trip.
+
 Build the paper's position directly, run it for hundreds of steps, and compare with a small simulator of the (2,18) machine after each: every token's type, size, color, controller and tapped state. Check each card's current Oracle text
 against the paper's (2018 wording) first. The game runs on its own test, bounded to about a minute.
 

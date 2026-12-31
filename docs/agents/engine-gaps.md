@@ -3479,3 +3479,10 @@ These lost the only outside answer to their very question, or the strongest one,
 
 `crates/mtg-replace-ref/README.md` (its reading on damage that can't be prevented) still quotes a tumblr.com post beside the rules and rulings that carry the reading. That citation is left for the
 next clean-room agent there: only one may edit the crate, and another session (replace-ref-614-16) was changing it on Dec 30.
+
+## Left by turing-machine-1 (Dec 31): the cost of undoing a casting
+
+- **Each casting copies the whole game in order to be undone** (M, speed only; `cast_with_option` in `casting.rs`, CR 734.1). The copy has every object that ever existed (`Game::objects` never shrinks, as each zone
+  change makes a new one) and the whole log, so it grows with the length of the game. In the forced game of `docs/turing-machine/README.md` (release build) one takes 3.7 ms after 50 steps of the machine (2,200 objects) and
+  26.5 ms after 300 (9,400 objects); with 3.5 castings a step that's 93 of a step's 490 ms by then (13 of 60 stacks sampled there were in it), and over half of what a step has slowed down (340 ms at the start). An ordinary
+  game has far fewer objects: its decks' cards and one more for each zone change. Objects behind an `Arc`, copied as they change, would make every copy of the game cheap, those of the castability checks (`with_card_gone`, `spell_characteristics`) too.
