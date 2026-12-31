@@ -1851,6 +1851,15 @@ impl Runner {
         if let Fact::Offered(p, want) = f {
             return self.offered(*p, want, names);
         }
+        if let Fact::Attackers(want) = f {
+            let now = attackers(&self.g, names, want, false);
+            if now.is_ok() || attackers(&self.g, names, want, true).is_err() {
+                return now;
+            }
+            let what = format!("{want:?}");
+            self.state().loose.push((Loose::Record, what));
+            return Ok(());
+        }
         fact(&self.g, names, f)
     }
 
@@ -2458,19 +2467,7 @@ pub(super) fn fact(g: &Game, names: &Names, f: &Fact) -> Checked {
             let s = |e: Option<Entity>| e.map(|e| names.show(g, e));
             same(format!("{} attached to", show(id)), s(want), s(got))
         }
-        Fact::Attackers(want) => {
-            let mut w = Vec::new();
-            for (a, t) in want {
-                w.push((show(of(a)?), names.show(g, entity(t)?)));
-            }
-            let mut got = Vec::new();
-            for a in g.attackers() {
-                let t = g.combat.as_ref().and_then(|c| c.attack_target(a));
-                let t = t.map(|t| names.show(g, t)).unwrap_or_default();
-                got.push((show(a), t));
-            }
-            same("attackers".into(), sorted(w), sorted(got))
-        }
+        Fact::Attackers(want) => attackers(g, names, want, false),
         Fact::Blockers(a, want) => {
             let id = of(a)?;
             let c = g.combat.as_ref();
@@ -2499,7 +2496,15 @@ pub(super) fn fact(g: &Game, names: &Names, f: &Fact) -> Checked {
             alike(g, names, "the stack", want, &got, true)
         }
         Fact::Zone(p, z, want) => {
-            let ids = zone(g, seat(*p), *z);
+            let ids = match z {
+                // (Here their own, whoever controls them.)
+                Place::Battlefield => {
+                    let all = g.battlefield.iter().copied();
+                    all.filter(|id| g.obj(*id).owner == seat(*p) && !g.obj(*id).phased_out)
+                        .collect()
+                }
+                _ => zone(g, seat(*p), *z),
+            };
             let order = matches!(z, Place::Library | Place::Graveyard | Place::Stack);
             let what = format!("{} {z:?}", names.players[*p]);
             alike(g, names, &what, want, &ids, order)
@@ -2602,6 +2607,27 @@ pub(super) fn fact(g: &Game, names: &Names, f: &Fact) -> Checked {
 }
 
 /// What a player has in a zone, in its order.
+/// The attackers and what each attacks, or for one that attacks nothing any more what it did
+/// (`before`).
+fn attackers(g: &Game, names: &Names, want: &[(Ref, Ref)], before: bool) -> Checked {
+    let there = |r: &Ref| {
+        let e = names.find(g, r);
+        e.ok_or_else(|| format!("{r:?} isn't there"))
+    };
+    let mut w = Vec::new();
+    for (a, t) in want {
+        w.push((names.show(g, there(a)?), names.show(g, there(t)?)));
+    }
+    let mut got = Vec::new();
+    let all = g.combat.iter().flat_map(|c| &c.attackers);
+    for a in all.filter(|a| g.attackers().contains(&a.id)) {
+        let t = a.target.or(a.original_target.filter(|_| before));
+        let t = t.map(|t| names.show(g, t)).unwrap_or_default();
+        got.push((names.show(g, Entity::Object(a.id)), t));
+    }
+    same("attackers".into(), sorted(w), sorted(got))
+}
+
 fn zone(g: &Game, p: PlayerId, z: Place) -> Vec<ObjectId> {
     let x = &g.players[p.idx()];
     let owned = |v: &[ObjectId]| {

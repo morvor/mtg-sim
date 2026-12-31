@@ -165,15 +165,35 @@ fn tell_position(g: &mut Game, p: PlayerId, cards: &[ObjectId], pos: LibraryPosi
 /// library in a random order: with that player's randomness, as their library is shuffled
 /// ([`Game::rng_for`]), or as the agent of a scripted game says ([`Chance::Bottom`]).
 pub(crate) fn random_order(g: &mut Game, p: PlayerId, cards: &[ObjectId]) -> Vec<ObjectId> {
+    let (order, _) = at_random(g, p, cards);
+    order
+}
+
+/// [`random_order`] for cards that go to the bottom one after the other, each below the one
+/// before it.
+pub(crate) fn random_order_of_moves(
+    g: &mut Game,
+    p: PlayerId,
+    cards: &[ObjectId],
+) -> Vec<ObjectId> {
+    let (mut order, said) = at_random(g, p, cards);
+    if said {
+        order.reverse();
+    }
+    order
+}
+
+/// A random order of `cards`, and whether the agent of a scripted game said it.
+fn at_random(g: &mut Game, p: PlayerId, cards: &[ObjectId]) -> (Vec<ObjectId>, bool) {
     use rand::seq::SliceRandom;
     let mut order = cards.to_vec();
     order.shuffle(g.rng_for(p));
     if cards.len() > 1 {
         if let Some(said) = g.loaded_order(p, |cards| Chance::Bottom { cards }, cards) {
-            return said;
+            return (said, true);
         }
     }
-    order
+    (order, false)
 }
 
 /// Puts cards already followed ([`in_library_now`]) on the bottom, with what was true of

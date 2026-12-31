@@ -72,6 +72,9 @@ pub enum Loose {
     Alike,
     /// What is left of an answer that names more than was asked for.
     Rest,
+    /// What an attacker attacked that is no longer attacked (CR 506.4c), which the scenario's
+    /// program keeps on record.
+    Record,
     /// Which of several replacement effects applies first, or to which of the things that enter
     /// together theirs do first, that one of the two doesn't ask.
     Effects,
@@ -96,6 +99,7 @@ impl std::fmt::Display for Loose {
             Loose::Refusal => "a refusal of what isn't there",
             Loose::Alike => "one of several alike",
             Loose::Rest => "an answer that names more than is asked for",
+            Loose::Record => "what is no longer attacked",
             Loose::Effects => "which effect applies first only one side asks for",
         })
     }

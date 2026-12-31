@@ -834,7 +834,7 @@ pub fn order_simultaneous(g: &mut Game, finals: &mut [(usize, ReplEvent)]) {
                 _ => None,
             };
             let all: Vec<ObjectId> = events.iter().filter_map(|(_, e)| moved(e)).collect();
-            let order = crate::library::random_order(g, owner, &all);
+            let order = crate::library::random_order_of_moves(g, owner, &all);
             for (i, o) in slots.iter().zip(order) {
                 if let Some(e) = events.iter().find(|(_, e)| moved(e) == Some(o)) {
                     finals[*i] = e.clone();

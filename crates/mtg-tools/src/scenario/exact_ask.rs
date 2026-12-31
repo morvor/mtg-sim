@@ -2771,19 +2771,21 @@ impl State {
                     Ok(v) => v.iter().filter_map(|e| e.object()).collect(),
                     Err(e) => return Fit::Illegal(e),
                 };
-                if on_top.is_empty() {
-                    on_top = cards
-                        .iter()
-                        .filter(|c| !away.contains(c))
-                        .copied()
-                        .collect();
-                }
+                // (What isn't named stays on top, below what is.)
+                let named: Vec<ObjectId> = away.iter().chain(&on_top).copied().collect();
+                on_top.extend(cards.iter().filter(|c| !named.contains(c)));
                 let mut all: Vec<ObjectId> = away.iter().chain(&on_top).copied().collect();
                 let mut want = cards.clone();
                 all.sort_unstable();
                 want.sort_unstable();
                 match all == want {
-                    true => Fit::Yes(Answer::Split(on_top, away), None),
+                    true => {
+                        if !self.refusing {
+                            let down: Vec<ObjectId> = away.iter().rev().copied().collect();
+                            self.names.renewed(g, &down);
+                        }
+                        Fit::Yes(Answer::Split(on_top, away), None)
+                    }
                     false => Fit::Illegal(format!("{m:?} isn't of the cards looked at")),
                 }
             }
@@ -3393,6 +3395,25 @@ impl State {
             v.extend(more.0);
             used.extend(more.1);
         }
+        // (Each yes after that is to one more thing, of which there was only one to choose.)
+        if !may.is_empty() && v.len() + may.len() <= max as usize {
+            let new: Vec<Entity> = candidates
+                .iter()
+                .filter(|e| !v.contains(e))
+                .copied()
+                .collect();
+            let all = match new.len() <= MOST_SUBSETS {
+                true => subsets(&new, may.len()),
+                false => vec![],
+            };
+            if !all.is_empty() && all.len() < MOST_SUBSETS {
+                let what = format!("which {} more are chosen", may.len());
+                if let Some(n) = self.another_way(all.len() + 1, what).checked_sub(1) {
+                    v.extend(&all[n]);
+                    used.extend(may);
+                }
+            }
+        }
         if let Decision::ChooseEntities { prompt, .. } = d {
             if pays_with(prompt) && !v.is_empty() && !self.refusing && self.also.is_empty() {
                 self.pays_too(g, prompt, candidates, max, &mut v);
@@ -3489,8 +3510,12 @@ impl State {
         let yes = |b: bool| Fit::Yes(Answer::Bool(b), None);
         match m {
             Move::Targets(_) if retargets(prompt) => Fit::Yes(Answer::Bool(true), Some(m.clone())),
+            // (There that isn't asked if there is no other target: it's about what comes next.)
             Move::Say(Topic::May, Said::Yes) if retargets(prompt) => {
-                Fit::Yes(Answer::Bool(true), None)
+                match self.another_way(2, format!("whether the yes is to {prompt:?}")) {
+                    0 => yes(true),
+                    _ => Fit::No,
+                }
             }
             Move::Pay(true, c) if self.refusing && !self.could_pay(g, k, prompt, c) => {
                 Fit::Illegal(format!("{prompt} can't be paid from {:?}", c.mana))
@@ -3660,6 +3685,10 @@ impl State {
         for r in said {
             match self.source_of_mana(g, r, &ids) {
                 Some(o) => ids.push(o),
+                None if self.trying() => {
+                    self.impossible
+                        .get_or_insert(format!("no source of mana {r:?}"));
+                }
                 None => self.fail(g, format!("no source of mana {r:?}")),
             }
         }
@@ -4099,13 +4128,17 @@ impl State {
             .map(|o| g.obj(o).base.name.to_string())
             .collect();
         names.sort();
+        let down = |o: &str| {
+            let of = o
+                .split_once(": ")
+                .and_then(|x| x.1.strip_prefix("face-down pile of "));
+            let n = of.and_then(|n| n.split(' ').next());
+            !cards.is_empty() && n == Some(cards.len().to_string().as_str())
+        };
         let is = |o: &String| {
             let of = o.split_once(": ").map_or("", |x| x.1);
             if cards.is_empty() {
                 return of == "(empty)";
-            }
-            if let Some(n) = of.strip_prefix("face-down pile of ") {
-                return n.split(' ').next() == Some(cards.len().to_string().as_str());
             }
             // (A name may have a comma in it.)
             let mut want = names.join(", ");
@@ -4115,9 +4148,11 @@ impl State {
             need.sort_unstable();
             have == need
         };
-        let mut fit = (0..options.len()).filter(|i| is(&options[*i]));
-        match (fit.next(), fit.next()) {
-            (Some(i), None) => Fit::Yes(Answer::Index(i), None),
+        // (The one that isn't seen, if they aren't those of one that is.)
+        let seen: Vec<usize> = (0..options.len()).filter(|i| is(&options[*i])).collect();
+        let hidden = (0..options.len()).filter(|i| down(&options[*i]));
+        match (seen.as_slice(), hidden.collect::<Vec<_>>().as_slice()) {
+            ([i], _) | ([], [i]) => Fit::Yes(Answer::Index(*i), None),
             _ => Fit::Illegal(format!("which of {options:?} is {v:?}")),
         }
     }
@@ -4426,6 +4461,12 @@ impl State {
                             }
                         }
                     }
+                    // (The last one there is isn't chosen at random.)
+                    if v.len() < *n && from.len() == *n {
+                        let left = from.iter().filter(|e| !v.contains(e)).copied();
+                        let left: Vec<Entity> = left.collect();
+                        v.extend(left);
+                    }
                     if v.len() != *n {
                         self.fail(g, format!("{n} are chosen at random, {} said", v.len()));
                         return None;
@@ -4449,6 +4490,23 @@ impl State {
             format!("{} {}", self.at(g), brief(&format!("{c:?}"), 100)),
         ));
         None
+    }
+}
+
+/// How many ways to choose several things at once are tried.
+const MOST_SUBSETS: usize = 12;
+
+/// Every choice of `n` of these.
+fn subsets(of: &[Entity], n: usize) -> Vec<Vec<Entity>> {
+    match (n, of) {
+        (0, _) => vec![vec![]],
+        (_, []) => vec![],
+        (_, [first, rest @ ..]) => {
+            let mut all = subsets(rest, n - 1);
+            all.iter_mut().for_each(|v| v.insert(0, *first));
+            all.extend(subsets(rest, n));
+            all
+        }
     }
 }
 
