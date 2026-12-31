@@ -743,7 +743,9 @@ fn the_sides_agree_on_life_paid() {
 fn damage_on_boards_at_random_agrees_in_any_order() {
     let cards = damage::cards();
     let (mut agree, mut all_ways) = (0, 0);
-    for seed in 0..200 {
+    // (The last: whether Channel Harm dealt its damage before a shield counter was removed for the
+    // same damage depended on the order it was given in, not on a choice; register `rider-order`.)
+    for seed in (0..200).chain([2026123017101]) {
         let (dealt, compared) = damage::compared(seed, &cards);
         for c in compared {
             agree += usize::from(matches!(c.status, Status::Agree));

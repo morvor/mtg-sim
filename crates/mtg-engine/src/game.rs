@@ -810,10 +810,9 @@ pub struct Game {
     /// (`Game::rider_scope`).
     pub rider_floor: usize,
     /// While simultaneous damage events are being replaced: the additional instructions of
-    /// the prevention effects applied to them, one per prevention effect (keyed as in
-    /// `prevention::damage_prevented`), for all the damage it was applied to, whether or not
-    /// it could be prevented (CR 615.5, 615.12a, 615.13).
-    pub prevention_followups: Option<Vec<(u64, crate::eval::Ctx, Effect)>>,
+    /// the prevention effects applied to them, one per prevention effect, for all the damage it
+    /// was applied to, whether or not it could be prevented (CR 615.5, 615.12a, 615.13).
+    pub prevention_followups: Option<Vec<crate::prevention::Followup>>,
     /// While simultaneous damage events are being replaced: how much damage each
     /// [`ReplacementAction::PreventPerSource`] effect (keyed as in
     /// `prevention::damage_prevented`) has prevented from each source so far, and how much

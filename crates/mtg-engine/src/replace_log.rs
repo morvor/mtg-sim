@@ -1121,8 +1121,8 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
         ..Default::default()
     };
     // A permanent that may enter as a copy of a card in a graveyard or in exile (Body
-    // Double, Echoing Deeps, The Mimeoplasm): those cards, with their own replacement abilities (what a copy
-    // of one has, CR 707.2, 614.12).
+    // Double, Echoing Deeps, The Mimeoplasm): those cards, with their own replacement
+    // abilities (what a copy of one has, CR 707.2, 614.12).
     let copies = rec.entering.as_ref().is_some_and(|e| {
         e.repls.iter().any(|r| {
             r.def.get("action").is_some_and(|a| {
