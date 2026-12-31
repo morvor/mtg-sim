@@ -478,41 +478,48 @@ fn a_step_begins_or_a_chapter_and_something_is_destroyed() {
         }),
         // "III — Gigaflare — Destroy target permanent. Exile Bahamut, then return it to the
         // battlefield (front face up)."
-        ("Dion, Bahamut's Dominant", |t, n| {
-            cr!("714.2b", "714.4", "712.14", "608.2b");
-            ruling!("Dion, Bahamut's Dominant", "If the target permanent is an illegal target when Bahamut's third chapter ability tries to resolve, it won't resolve and none of its effects will happen.");
-            let theirs = zoo(t, P1);
-            let c = back_face(t, P0, n);
-            assert_eq!(t.obj(c).chars.name, "Bahamut, Warden of Light");
-            lore(t, c, 2);
-            t.advance_to(P1, Step::Upkeep);
-            aim(t, theirs.land);
-            t.advance_to(P0, Step::PrecombatMain);
-            stacked(t, 1, "chapter III");
-            assert_eq!(t.counters(c, "lore"), 3);
-            offered(
-                t,
-                &objs(&[
-                    c,
-                    theirs.bear,
-                    theirs.ring,
-                    theirs.seal,
-                    theirs.land,
-                    theirs.jace,
-                ]),
-            );
-            let mut f = fork(t);
-            res1(t, &["Forest@1 -> G1", "Bahamut, Warden of Light@0 -> B0"]);
-            let d = t.g.current(c);
-            assert_eq!(t.obj(d).chars.name, n, "front face up");
-            assert_eq!((t.pt(d), t.counters(d, "lore")), ((3, 3), 0));
-            assert!(t.g.exile.is_empty() && plain(t, d) && whose(t, d) == P0);
-            // Dion's own ability: it entered.
-            stacked(t, 1, "Dion entered");
-            // The target is gone: Bahamut is sacrificed.
-            vanish(&mut f, theirs.land);
-            res(&mut f, &["Bahamut, Warden of Light@0 -> G0"]);
-        }),
+        (
+            "Dion, Bahamut's Dominant // Bahamut, Warden of Light",
+            |t, n| {
+                cr!("715.2b", "715.4", "712.11", "608.2b");
+                ruling!("Dion, Bahamut's Dominant", "If the target permanent is an illegal target when Bahamut's third chapter ability tries to resolve, it won't resolve and none of its effects will happen.");
+                let theirs = zoo(t, P1);
+                let c = back_face(t, P0, n);
+                assert_eq!(t.obj(c).chars.name, "Bahamut, Warden of Light");
+                lore(t, c, 2);
+                t.advance_to(P1, Step::Upkeep);
+                aim(t, theirs.land);
+                t.advance_to(P0, Step::PrecombatMain);
+                stacked(t, 1, "chapter III");
+                assert_eq!(t.counters(c, "lore"), 3);
+                offered(
+                    t,
+                    &objs(&[
+                        c,
+                        theirs.bear,
+                        theirs.ring,
+                        theirs.seal,
+                        theirs.land,
+                        theirs.jace,
+                    ]),
+                );
+                let mut f = fork(t);
+                res1(t, &["Forest@1 -> G1", "Bahamut, Warden of Light@0 -> B0"]);
+                let d = t.g.current(c);
+                assert_eq!(
+                    t.obj(d).chars.name,
+                    "Dion, Bahamut's Dominant",
+                    "front face up"
+                );
+                assert_eq!((t.pt(d), t.counters(d, "lore")), ((3, 3), 0));
+                assert!(t.g.exile.is_empty() && plain(t, d) && whose(t, d) == P0);
+                // Dion's own ability: it entered.
+                stacked(t, 1, "Dion entered");
+                // The target is gone: Bahamut is sacrificed.
+                vanish(&mut f, theirs.land);
+                res(&mut f, &["Bahamut, Warden of Light@0 -> G0"]);
+            },
+        ),
     ]);
 }
 

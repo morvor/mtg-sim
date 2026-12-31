@@ -459,7 +459,7 @@ fn damage_or_a_spell_cast_exiles_cards_to_play_or_a_permanent_for_a_while() {
     cr!("603.2");
     cases(&[
         ("Thor, Guardian of Midgard", |_, n| courage(n)),
-        ("Virtue of Courage", |_, n| courage(n)),
+        ("Virtue of Courage // Embereth Blaze", |_, n| courage(n)),
         // "Whenever you cast a creature spell, exile up to one other target creature you
         // control, then return that card to the battlefield under its owner's control."
         ("Flickering Hound", |t, n| {

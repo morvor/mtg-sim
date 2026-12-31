@@ -36,28 +36,42 @@ fn at_the_beginning_of_a_step_exile() {
         // "At the beginning of combat on your turn, return up to one target artifact or creature
         // card from your graveyard to the battlefield. It gains haste. Exile it at the beginning
         // of the next end step."
-        ("Ayara, Widow of the Realm", |t, n| {
-            cr!("507.1", "603.7b", "702.10b");
-            back_face(t, P0, n);
-            let (a, _) = (yard(t, P0), yard(t, P1));
-            t.graveyard(P0, "Honor of the Pure");
-            let mut f = fork(t);
-            aim(t, a.giant);
-            trigger_at(t, P0, Step::BeginningOfCombat, 1);
-            offered_n(t, (0, 1), &objs(&[a.giant, a.ring]));
-            res(t, &["Hill Giant@G0 -> B0"]);
-            assert!(kw(t, a.giant, K::Haste));
-            until_end_of(t, P0, &["Hill Giant@0 -> X"]);
-            quiet(t, P1, Step::BeginningOfCombat);
-            aim(t, a.ring);
-            trigger_at(t, P0, Step::BeginningOfCombat, 1);
-            res(t, &["Sol Ring@G0 -> B0"]);
-            assert!(kw(t, a.ring, K::Haste));
-            until_end_of(t, P0, &["Sol Ring@0 -> X"]);
-            f.answer_targets(P0, &[]);
-            trigger_at(&mut f, P0, Step::BeginningOfCombat, 1);
-            res(&mut f, &[]);
-        }),
+        (
+            "Ayara, Widow of the Realm // Ayara, Furnace Queen",
+            |t, n| {
+                cr!("507.1", "603.7b", "702.10b");
+                back_face(t, P0, n);
+                let (a, _) = (yard(t, P0), yard(t, P1));
+                t.graveyard(P0, "Honor of the Pure");
+                let mut f = fork(t);
+                aim(t, a.giant);
+                trigger_at(t, P0, Step::BeginningOfCombat, 1);
+                offered_n(t, (0, 1), &objs(&[a.giant, a.ring]));
+                res(t, &["Hill Giant@G0 -> B0"]);
+                assert!(kw(t, a.giant, K::Haste));
+                {
+                    // Were the exiling countered, it would keep haste.
+                    let f = &mut fork(t);
+                    trigger_at(f, P0, Step::End, 1);
+                    counter_top(f);
+                    let c = f.named_on_battlefield("Ayara, Furnace Queen")[0];
+                    vanish(f, c);
+                    fresh(f);
+                    fresh(f);
+                    assert!(kw(f, a.giant, K::Haste));
+                }
+                until_end_of(t, P0, &["Hill Giant@0 -> X"]);
+                quiet(t, P1, Step::BeginningOfCombat);
+                aim(t, a.ring);
+                trigger_at(t, P0, Step::BeginningOfCombat, 1);
+                res(t, &["Sol Ring@G0 -> B0"]);
+                assert!(kw(t, a.ring, K::Haste));
+                until_end_of(t, P0, &["Sol Ring@0 -> X"]);
+                f.answer_targets(P0, &[]);
+                trigger_at(&mut f, P0, Step::BeginningOfCombat, 1);
+                res(&mut f, &[]);
+            },
+        ),
         // "When this enchantment enters, search your library for up to five land cards that have
         // different names, exile them, then shuffle. At the beginning of your end step, choose a
         // card at random exiled with this enchantment and put it onto the battlefield tapped."
@@ -205,7 +219,7 @@ fn at_the_beginning_of_a_step_exile() {
         }),
         // "III — Put all creature cards from all graveyards onto the battlefield under your
         // control. Exile this Saga, then return it to the battlefield (front face up)."
-        ("Sheoldred", |_, n| {
+        ("Sheoldred // The True Scriptures", |_, n| {
             cr!("715.2b", "110.2a", "712.11");
             let t = &mut TestGame::new(3);
             let s = back_face(t, P0, n);
@@ -235,7 +249,8 @@ fn at_the_beginning_of_a_step_exile() {
         // haste. Exile it at the beginning of your next end step."
         ("Haunted House", |t, n| {
             cr!("702.159a", "701.52a", "603.7b", "702.10b");
-            t.battlefield(P0, n);
+            let h = t.battlefield(P0, n);
+            let wurm = t.graveyard(P0, "Craw Wurm");
             let (a, _) = (yard(t, P0), yard(t, P1));
             let roll = |t: &mut TestGame, p: PlayerId, r: u32, n: usize| {
                 t.g.dice.loaded.push_back(r);
@@ -249,11 +264,12 @@ fn at_the_beginning_of_a_step_exile() {
             jump(t, P1);
             aim(t, a.giant);
             roll(t, P0, 6, 1);
-            offered(t, &objs(&[a.giant]));
+            offered(t, &objs(&[a.giant, wurm]));
             res(t, &["Hill Giant@G0 -> B0"]);
             assert!(kw(t, a.giant, K::Haste));
             quiet(t, P1, Step::End);
             next_main(t, P0);
+            vanish(t, h);
             assert!(kw(t, a.giant, K::Haste));
             until_end_of(t, P0, &["Hill Giant@0 -> X"]);
         }),
@@ -986,9 +1002,10 @@ fn it_enters_and_exiles_for_a_while() {
             let t = &mut TestGame::new(3);
             yard(t, P0);
             let (b, c) = (yard(t, P1), yard(t, P2));
+            let wurm = t.graveyard(P2, "Craw Wurm");
             // (In P1's turn.)
             let q = came_at(t, n, &[obj(c.giant)]);
-            offered(t, &objs(&[b.giant, c.giant]));
+            offered(t, &objs(&[b.giant, c.giant, wurm]));
             res(t, &["Hill Giant@G2 -> B0"]);
             assert!(kw(t, c.giant, K::Haste));
             quiet(t, P1, Step::End);

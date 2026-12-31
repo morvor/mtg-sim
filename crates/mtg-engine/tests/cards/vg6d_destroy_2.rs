@@ -128,7 +128,7 @@ fn it_enters_and_destroys_a_target_creature_with_a_quality() {
         }),
         // "When this creature enters, destroy target creature you don't control that was dealt
         // damage this turn."
-        ("Covert Cutpurse", |t, n| {
+        ("Covert Cutpurse // Covetous Geist", |t, n| {
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             let g = t.battlefield(P1, "Hill Giant");
             hits(t, a.ring, obj(a.bear), 1);
@@ -147,7 +147,7 @@ fn it_enters_and_destroys_a_target_creature_with_a_quality() {
         }),
         // "When this Siege enters, destroy target non-Elf creature an opponent controls with
         // power X or less, where X is the number of lands you control."
-        ("Invasion of Lorwyn", |t, n| {
+        ("Invasion of Lorwyn // Winnowing Forces", |t, n| {
             cr!("608.2b");
             zoo(t, P0);
             let ls = t.lands(P0, "Plains", 2);
