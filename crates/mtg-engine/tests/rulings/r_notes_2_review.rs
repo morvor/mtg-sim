@@ -9,7 +9,7 @@ use crate::r_s01_common::{supported, tokens};
 use crate::r_s02_common::{can_activate, can_cast, destroy};
 use crate::r_s04_common::{add_mana, is_creature, next_upkeep};
 use crate::r_s05_common::{colors, enter, move_to};
-use crate::r_s06_common::{activate_containing, attach_new, attached_to, has_kw};
+use crate::r_s06_common::{activate_containing, attach_new, attached_to, give_control, has_kw};
 use crate::r_s08_common::mana_value;
 use crate::r_s13_common::{commander, commander_game};
 use crate::r_s17_common::{name_of, token_copy};
@@ -825,4 +825,102 @@ fn the_wondrous_wasp_phases_out() {
     next_upkeep(&mut t, P0);
     assert!(t.on_battlefield(wasp) && !t.obj(wasp).phased_out);
     assert!(has_kw(&t, angel, KeywordKind::Flying));
+}
+
+#[test]
+fn a_power_up_ability_that_another_player_activated() {
+    // "Activate this ability only once" goes on for the permanent under a new controller, whose
+    // Wonder Man allows one more time.
+    cr!("602.5b", "702.193a");
+    for wonder_man in [false, true] {
+        let mut t = TestGame::new(2);
+        let stature = t.battlefield(P0, "Stature, Size Shifter");
+        let power_up = |t: &mut TestGame, p: PlayerId| {
+            add_mana(t, p, ManaType::U, 3);
+            t.answer(p, DecisionKind::X, Answer::Number(1));
+            let ok = activate_containing(t, p, stature, "+1/+1 counter").is_ok();
+            t.clear_answers();
+            t.resolve_all();
+            ok
+        };
+        assert!(power_up(&mut t, P0));
+        give_control(&mut t, stature, P1);
+        if wonder_man {
+            t.battlefield(P1, "Wonder Man, Hollywood Hero");
+        }
+        assert_eq!(power_up(&mut t, P1), wonder_man);
+        assert!(!power_up(&mut t, P1));
+        assert_eq!(plus1(&t, stature), 1 + u32::from(wonder_man));
+    }
+}
+
+#[test]
+fn shang_chi_and_other_abilities_that_need_haste() {
+    // {Q} as well as {T}, and those of a permanent that is a creature only for now.
+    cr!("602.5a", "302.6");
+    supported("Merrow Grimeblotter");
+    for shang in [false, true] {
+        let mut t = TestGame::new(2);
+        if shang {
+            t.battlefield(P0, "Shang-Chi, Master of Kung Fu");
+        }
+        let merrow = t.battlefield_sick(P0, "Merrow Grimeblotter");
+        t.g.tap(merrow);
+        add_mana(&mut t, P0, ManaType::U, 2);
+        t.g.recompute();
+        assert_eq!(can_activate(&mut t, P0, merrow), shang);
+        let vault = t.battlefield_sick(P0, "Mutavault");
+        add_mana(&mut t, P0, ManaType::C, 1);
+        activate_containing(&mut t, P0, vault, "becomes a 2/2").unwrap();
+        t.resolve_all();
+        assert!(is_creature(&t, vault));
+        assert_eq!(
+            activate_containing(&mut t, P0, vault, "Add {C}").is_ok(),
+            shang
+        );
+    }
+}
+
+#[test]
+fn world_war_hulks_first_chapter_copied_is_about_one_spell() {
+    // Both abilities are about the next such spell, the same one.
+    cr!("611.2f", "707.10");
+    supported("Strionic Resonator");
+    let mut t = TestGame::new(2);
+    let resonator = t.battlefield(P0, "Strionic Resonator");
+    let hulk = enter(&mut t, P0, "World War Hulk");
+    t.settle();
+    let chapter = abilities_of(&t, hulk)[0];
+    add_mana(&mut t, P0, ManaType::C, 2);
+    t.activate(P0, resonator, 0, &[e(chapter)]).unwrap();
+    t.resolve();
+    assert_eq!(t.stack_len(), 2);
+    t.resolve_all();
+    let (giant, wurm) = (t.hand(P0, "Hill Giant"), t.hand(P0, "Craw Wurm"));
+    t.cast(P0, giant).method(CastMethod::Free).go();
+    t.resolve_all();
+    assert!(!can_cast(&mut t, P0, wurm, CastMethod::Free));
+}
+
+#[test]
+fn black_panther_moves_counters_and_fewer_are_put() {
+    // Vorinclex: "If an opponent would put one or more counters on a permanent or player, they
+    // put half that many ... instead, rounded down." The life is the number removed.
+    cr!("122.5", "614.1a", "608.2c");
+    supported("Vorinclex, Monstrous Raider");
+    for (removed, put) in [(3, 1), (4, 2)] {
+        let mut t = TestGame::new(2);
+        let forest = t.battlefield(P0, "Forest");
+        let giant = t.battlefield(P0, "Hill Giant");
+        put_counters(&mut t, forest, "+1/+1", removed);
+        t.battlefield(P1, "Vorinclex, Monstrous Raider");
+        let panther = t.battlefield(P0, "Black Panther, Wakandan King");
+        add_mana(&mut t, P0, ManaType::C, 3);
+        let library = t.library_size(P0);
+        t.activate(P0, panther, 0, &[e(forest), e(giant)]).unwrap();
+        t.resolve_all();
+        assert_eq!((plus1(&t, forest), plus1(&t, giant)), (0, put));
+        assert_eq!(t.life(P0), 20 + removed as i32);
+        assert_eq!(library - t.library_size(P0), 1);
+    }
 }
