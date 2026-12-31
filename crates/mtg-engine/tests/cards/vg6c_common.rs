@@ -3,7 +3,7 @@
 
 #![allow(dead_code)]
 
-pub use super::vg4a_common::{fork, is_tok, last_modes, made, made1, made_by, modes, only_asked};
+pub use super::vg4a_common::{is_tok, last_modes, made1, made_by, modes};
 pub use super::vg4b_common::die_rolls;
 pub use super::vg6_common::*;
 use mtg_engine::ability::LibraryPosition;
