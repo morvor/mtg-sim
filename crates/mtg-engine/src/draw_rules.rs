@@ -284,8 +284,7 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
     // (A life gain that's one part of what's offered "simply has no effect", Leyline of
     // Punishment's rulings; nor does the untapping of "you may untap it and remove it from
     // combat", Gustcloak Harrier, for a creature that's untapped already, or a counter put on
-    // what can't have it. What an "if" among them will do isn't known yet, nor what can be cast
-    // after the instructions before that one.)
+    // what can't have it. What an "if" among them will do isn't known yet.)
     let may_do_nothing = match first {
         Effect::GainLife { .. } | Effect::Tap { .. } | Effect::Untap { .. } | Effect::If { .. } => {
             true
@@ -294,7 +293,6 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
         Effect::MoveCounters { .. }
         | Effect::PutCountersOf { .. }
         | Effect::PutEventCounters { .. } => true,
-        Effect::CastCard { .. } | Effect::PlayCard { .. } => true,
         _ => false,
     };
     if !may_do_nothing && !can_choose(g, first, ctx) {
@@ -593,12 +591,6 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
         // not if none of their lands has one that can be activated (CR 118.3).
         Effect::ActivateManaAbilities { who, filter } => {
             crate::mana_abilities::can_activate_one_of_each(g, who, filter, ctx)
-        }
-        // "You may cast the copy without paying its mana cost": not if it couldn't be cast now
-        // (no legal target, a prohibition), nor "a spell with mana value 2 or less from your
-        // hand" with none there (CR 601.3).
-        Effect::CastCard { .. } | Effect::PlayCard { .. } => {
-            crate::spell_choice::possible(g, e, ctx)
         }
         // "You may untap all lands you control. If you do, ..." (Innocuous Researcher): not
         // if every one of them is already untapped (CR 701.26b), or can't become untapped.

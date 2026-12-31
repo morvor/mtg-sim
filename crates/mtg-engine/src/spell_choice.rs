@@ -17,7 +17,7 @@
 //! it's red, you may cast it this turn", Chandra, Dressed to Kill), or of a target ("cast target
 //! instant card"), is a condition on the card or a target like any other.
 
-use crate::ability::{Effect, Filter, PlayerRef, Sel, TargetGroup, TotalStat, ZoneKind};
+use crate::ability::{Effect, Filter, PlayerRef, Sel, TargetGroup, TotalStat, Value, ZoneKind};
 use crate::casting::{
     cast_in_one_of, castable_ways, mana_value_as, resolution_ways, CastOption, NamedWay,
 };
@@ -177,11 +177,26 @@ impl Playable {
     }
 }
 
-/// Whether the instruction `e` itself has the player `may` choose what to cast or play, if
-/// anything: up to so many of the cards the choice is among, or each card or not. Then they
-/// aren't asked first whether they want to.
-pub fn chooses_what_to_cast(g: &Game, may: &PlayerRef, e: &Effect, ctx: &Ctx) -> bool {
-    let by = match e {
+/// How "you may [cast that card]" (`e`), said to the player `may`, is carried out: they're asked
+/// of each card whether to cast it, or which of the cards a choice is among, if any, and only of
+/// what they can cast (CR 608.2d), so not first whether they want to. The terms a card is cast
+/// with count for whether it can be ("cast the copy by paying {3} rather than paying its mana
+/// cost", Blue Mage's Cane; "..., and mana of any type can be spent to cast that spell",
+/// Tinybones, the Pickpocket). `None` if `e` isn't such an instruction.
+pub fn offered(g: &Game, may: &PlayerRef, e: &Effect, ctx: &Ctx) -> Option<Effect> {
+    let mut e = e.clone();
+    let by = match &mut e {
+        Effect::WithPlayTerms { effect, .. } => {
+            **effect = offered(g, may, effect, ctx)?;
+            return Some(e);
+        }
+        Effect::Seq(v) => {
+            let [Effect::SpendAnyTypeMana { .. }, cast] = &mut v[..] else {
+                return None;
+            };
+            *cast = offered(g, may, cast, ctx)?;
+            return Some(e);
+        }
         Effect::CastCard {
             who,
             what,
@@ -195,41 +210,25 @@ pub fn chooses_what_to_cast(g: &Game, may: &PlayerRef, e: &Effect, ctx: &Ctx) ->
             ..
         } => match what {
             Sel::Choose {
-                up_to: true,
                 chooser,
+                count,
+                up_to,
                 ..
-            } => chooser,
-            _ if *optional => who,
-            _ => return false,
+            } => {
+                if !*up_to && !matches!(count, Value::Const(1)) {
+                    return None;
+                }
+                *up_to = true;
+                chooser
+            }
+            _ => {
+                *optional = true;
+                who
+            }
         },
-        _ => return false,
+        _ => return None,
     };
-    g.eval_player(by, ctx) == g.eval_player(may, ctx)
-}
-
-/// Whether at least one card could be cast, or played, now as the instruction `e` to do so
-/// lets its player: they can't choose to do what's impossible (CR 608.2d).
-pub fn possible(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
-    let (who, what, free, lands) = match e {
-        Effect::CastCard {
-            who, what, free, ..
-        } => (who, what, *free, false),
-        Effect::PlayCard {
-            who, what, free, ..
-        } => (who, what, *free, true),
-        _ => return true,
-    };
-    let p = g.eval_player(who, ctx).unwrap_or(ctx.controller);
-    let cards = playable(g, p, what, lands, free, ctx).unwrap_or_else(|| {
-        let as_anything = |card| Playable {
-            card,
-            ways: resolution_ways(g, p, card, free),
-            land: lands,
-        };
-        let cards = g.eval_sel_objects(what, ctx).into_iter();
-        cards.map(as_anything).collect()
-    });
-    cards.into_iter().any(|c| c.now(g, p, true).is_some())
+    (g.eval_player(by, ctx) == g.eval_player(may, ctx)).then_some(e)
 }
 
 /// Resolves the selection `what` of the cards an effect lets `p` cast, or play (`lands`: as

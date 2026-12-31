@@ -289,7 +289,7 @@ fn geode_golem_casts_your_commander_paying_only_the_tax() {
         .insert("Hill Giant".into(), 1);
     // The {2} tax only.
     let lands = t.lands(P0, "Mountain", 2);
-    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[giant.into()]);
     t.set_step(P0, Step::BeginningOfCombat);
     t.attack(&[(golem, Entity::Player(P1))], &[]);
     t.resolve_all();

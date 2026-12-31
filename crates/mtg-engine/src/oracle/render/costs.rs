@@ -312,7 +312,7 @@ impl Renderer<'_> {
                     // "pay an amount of {E} equal to that creature's power" (a number
                     // that isn't just X).
                     if !matches!(other, Value::X | Value::Var(_)) {
-                        format!("pay {{alt:{s} {{E}}|an amount of {{E}} equal to {s}}}")
+                        format!("pay {{alt:an amount of {{E}} equal to {s}|{s} {{E}}}}")
                     } else {
                         format!("pay {s} {{E}}")
                     }
@@ -326,7 +326,7 @@ impl Renderer<'_> {
                     // "pay an amount of {E} equal to that creature's power" (a number
                     // that isn't just X).
                     if !matches!(other, Value::X | Value::Var(_)) {
-                        format!("pay {{alt:{s} {{E}}|an amount of {{E}} equal to {s}}}")
+                        format!("pay {{alt:an amount of {{E}} equal to {s}|{s} {{E}}}}")
                     } else {
                         format!("pay {s} {{E}}")
                     }

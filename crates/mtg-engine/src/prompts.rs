@@ -697,12 +697,35 @@ fn known_card(g: &Game, p: PlayerId, card: ObjectId) -> Option<String> {
     object(g, p, card).or_else(hidden)
 }
 
-fn whether(act: &str, what: &str, free: bool) -> String {
-    let how = match free {
-        true => " without paying its mana cost",
-        false => "",
-    };
-    format!("{act} {what}{how}?")
+/// How a card is cast as an effect resolves, if not for its mana cost alone: "without paying its
+/// mana cost", "and pay {3} rather than pay its mana cost" (an amount that depends on the spell is
+/// given if it's the same in each of `ways`), "and pay {R}{R} in addition to its other costs",
+/// "for {2} less".
+fn how_cast(g: &Game, ways: &[CastOption], free: bool) -> String {
+    let pays = |c: &Cost| cost_as_instruction(c).replace("this card's", "its");
+    let mut how = String::new();
+    if free {
+        how = format!(" {}", crate::casting::FREE);
+    } else if let Some(cost) = crate::permissions::resolution_alt_cost(g) {
+        let mut each: Vec<String> = ways
+            .iter()
+            .filter_map(|w| w.alt_cost.as_ref())
+            .map(pays)
+            .collect();
+        each.dedup();
+        let cost = match &each[..] {
+            [one] => one.clone(),
+            _ => pays(&cost),
+        };
+        how = format!(" and {cost} rather than pay its mana cost");
+    }
+    if let Some(extra) = &g.resolution_extra_cost {
+        how += &format!(" and {} in addition to its other costs", pays(extra));
+    }
+    match g.resolution_cost_reduction {
+        0 => how,
+        n => format!("{how} for {{{n}}} less"),
+    }
 }
 
 /// Whether to cast `card`, in one of `ways`: "Cast Bonecrusher Giant without paying its mana
@@ -719,7 +742,7 @@ pub(crate) fn whether_to_cast(
         (Some(name), _) => name,
         (None, _) => "this card".into(),
     };
-    whether("Cast", &what, free)
+    format!("Cast {what}{}?", how_cast(g, ways, free))
 }
 
 /// Whether to play `card`, as a land (`land`) or cast in one of `ways`: "Play Shatterskull
@@ -736,9 +759,12 @@ pub(crate) fn whether_to_play(
     match known_card(g, p, card) {
         _ if !land => whether_to_cast(g, p, card, ways, free),
         Some(_) if ways.is_empty() => {
-            whether("Play", &g.land_face_characteristics(card).name, false)
+            format!("Play {}?", g.land_face_characteristics(card).name)
         }
-        name => whether("Play", &name.unwrap_or_else(|| "this card".into()), free),
+        name => {
+            let what = name.unwrap_or_else(|| "this card".into());
+            format!("Play {what}{}?", how_cast(g, ways, free))
+        }
     }
 }
 

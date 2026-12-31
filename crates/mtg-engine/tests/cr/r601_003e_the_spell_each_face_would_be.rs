@@ -1495,8 +1495,8 @@ fn a_spell_or_none_is_one_question() {
         t.advance_to(P0, Step::Upkeep);
         t.settle();
         let cards: Vec<Entity> = hand.iter().map(|c| t.hand(P0, c).into()).collect();
-        let named = |c: &&Entity| Some(t.g.obj(c.object().unwrap()).def.name.as_str()) == choose;
-        let chosen: Vec<Entity> = cards.iter().filter(named).copied().collect();
+        let chosen = hand.iter().zip(&cards).filter(|(c, _)| Some(**c) == choose);
+        let chosen: Vec<Entity> = chosen.map(|(_, card)| *card).collect();
         t.answer_choose(P0, &chosen);
         let from = t.asked().len();
         t.g.resolve_top();
@@ -1516,7 +1516,9 @@ fn a_spell_or_none_is_one_question() {
             .collect();
         let of = |v: &[usize]| v.iter().map(|&i| cards[i]).collect::<Vec<Entity>>();
         let scries = t.asked().split_off(from).into_iter();
-        let scries = scries.filter(|(_, d)| matches!(d, Decision::Scry { .. })).count();
+        let scries = scries
+            .filter(|(_, d)| matches!(d, Decision::Scry { .. }))
+            .count();
         let questions = questions(&t, from).len();
         if questions > 0 {
             assert_eq!(offered, [(0, 1, of(&[0, 1]))], "{choose:?}");
@@ -1528,6 +1530,194 @@ fn a_spell_or_none_is_one_question() {
     assert_eq!(upkeep(&hand, Some(cosima)), (1, omenkeel, 0));
     assert_eq!(upkeep(&hand, None), (1, None, 1));
     assert_eq!(upkeep(&[giant, "Fire // Ice"], None), (0, None, 1));
+}
+
+/// "You may cast it" for another cost, for more, for less or with mana of any type is offered only
+/// if that can be paid, as the spells it can be paid for, and says what is paid.
+#[test]
+fn a_cast_for_another_cost_is_offered_if_it_can_be_paid() {
+    cr!("608.2d", "601.2f", "601.2g", "601.2h", "601.3e", "118.9", "118.14", "716.3a");
+    cr!("702.127a", "707.12");
+    let yes_or_no = |t: &TestGame, from: usize| -> Vec<String> {
+        let asked = t.asked().split_off(from).into_iter();
+        let prompts = asked.filter_map(|(p, d)| match d {
+            Decision::YesNo { prompt, .. } if p == P0 => Some(prompt),
+            _ => None,
+        });
+        prompts.collect()
+    };
+    let nothing = Vec::<String>::new();
+    // What P0 is asked as `attacker` attacks P1, with that many of the lands.
+    let attacks = |mut t: TestGame, attacker: ObjectId, land: &str, lands: usize| {
+        t.lands(P0, land, lands);
+        t.set_step(P0, Step::BeginningOfCombat);
+        let from = t.asked().len();
+        t.attack(&[(attacker, P1.into())], &[]);
+        t.resolve_all();
+        yes_or_no(&t, from)
+    };
+    // Blue Mage's Cane: "exile up to one target instant or sorcery card from defending player's
+    // graveyard. If you do, copy it. You may cast the copy by paying {3} rather than paying its
+    // mana cost." Ribbons can't be cast from exile.
+    let cane = |lands: usize| {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let cane = t.battlefield(P0, "Blue Mage's Cane");
+        t.g.attach(cane, bears.into());
+        t.settle();
+        let cut = t.graveyard(P1, "Cut // Ribbons");
+        t.answer_targets(P0, &[cut.into()]);
+        attacks(t, bears, "Island", lands)
+    };
+    let cut = "Cast Cut and pay {3} rather than pay its mana cost?";
+    assert_eq!((cane(3), cane(2)), (vec![cut.into()], nothing.clone()));
+    // Tinybones: "you may cast target nonland permanent card from that player's graveyard, and
+    // mana of any type can be spent to cast that spell": {2}{R} for the Giant, {1}{R} for Stomp.
+    let tinybones = |lands: usize| {
+        let mut t = TestGame::new(2);
+        let tinybones = t.battlefield(P0, "Tinybones, the Pickpocket");
+        let giant = t.graveyard(P1, "Bonecrusher Giant // Stomp");
+        t.answer_targets(P0, &[giant.into()]);
+        attacks(t, tinybones, "Island", lands)
+    };
+    assert_eq!(tinybones(3), ["Cast Bonecrusher Giant?"]);
+    assert_eq!(tinybones(2), ["Cast Stomp?"]);
+    assert_eq!(tinybones(1), nothing);
+    // Ogre Battlecaster: "by paying {R}{R} in addition to its other costs".
+    let ogre = |lands: usize| {
+        let mut t = TestGame::new(2);
+        let ogre = t.battlefield(P0, "Ogre Battlecaster");
+        let shock = t.graveyard(P0, "Shock");
+        t.answer_targets(P0, &[shock.into()]);
+        attacks(t, ogre, "Mountain", lands)
+    };
+    let shock = "Cast Shock and pay {R}{R} in addition to its other costs?";
+    assert_eq!((ogre(3), ogre(2)), (vec![shock.into()], nothing.clone()));
+    // God-Eternal Kefnet: "copy that card and you may cast the copy. That copy costs {2} less to
+    // cast."
+    let kefnet = |lands: usize| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "God-Eternal Kefnet");
+        t.library_top(P0, "Divination");
+        t.lands(P0, "Island", lands);
+        t.answer_yes(P0, true); // reveal it
+        t.g.draw_cards(P0, 1);
+        t.settle();
+        let from = t.asked().len();
+        t.resolve_all();
+        yes_or_no(&t, from)
+    };
+    let divination = "Cast Divination for {2} less?";
+    assert_eq!(
+        (kefnet(1), kefnet(0)),
+        (vec![divination.into()], nothing.clone())
+    );
+    // Amped Raptor: "you get {E}{E}. ... You may cast that card by paying an amount of {E} equal
+    // to its mana value rather than paying its mana cost."
+    let raptor = |energy: u32| {
+        let mut t = TestGame::new(2);
+        t.g.add_counters(P0.into(), "energy", energy, None);
+        t.library_top(P0, "Bonecrusher Giant // Stomp");
+        cast(&mut t, "Amped Raptor");
+        let from = t.asked().len();
+        t.resolve_all();
+        yes_or_no(&t, from)
+    };
+    let stomp = "Cast Stomp and pay {E}{E} rather than pay its mana cost?";
+    let giant = "Cast Bonecrusher Giant and pay an amount of {E} equal to its mana value rather \
+                 than pay its mana cost?";
+    assert_eq!(
+        (raptor(0), raptor(1)),
+        (vec![stomp.into()], vec![giant.into()])
+    );
+    // Wizard's Spellbook: "Copy that card. You may cast the copy." for {1}{U}. Whether to activate
+    // mana abilities is a question only for a spell that must be cast if able: Wild Evocation's
+    // ("reveals a card at random from their hand. ... the player casts it without paying its mana
+    // cost if able"), under Thalia ("Noncreature spells cost {1} more to cast").
+    let spellbook = |lands: usize| {
+        let mut t = TestGame::new(2);
+        let book = t.battlefield(P0, "Wizard's Spellbook");
+        let anticipate = t.graveyard(P1, "Anticipate");
+        t.lands(P0, "Island", lands);
+        t.g.dice.loaded.extend([1]);
+        t.set_step(P0, Step::PrecombatMain);
+        t.activate(P0, book, 0, &[anticipate.into()]).unwrap();
+        let from = t.asked().len();
+        t.resolve_all();
+        yes_or_no(&t, from)
+    };
+    assert_eq!(
+        (spellbook(2), spellbook(1)),
+        (vec!["Cast Anticipate?".into()], nothing)
+    );
+    // Nor for a spell chosen from among several, or none: Spectral Arcanist's ("you may cast an
+    // instant or sorcery spell with mana value less than or equal to the number of Spirits you
+    // control from a graveyard without paying its mana cost").
+    let arcanist = |lands: usize| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P1, "Thalia, Guardian of Thraben");
+        t.lands(P0, "Island", lands);
+        let opt = t.graveyard(P0, "Opt");
+        let from = t.asked().len();
+        t.answer_choose(P0, &[opt.into()]);
+        t.enter(P0, "Spectral Arcanist");
+        t.settle();
+        t.resolve();
+        (top_spell(&t), yes_or_no(&t, from))
+    };
+    assert_eq!(arcanist(1), (Some("Opt 1".to_string()), vec![]));
+    assert_eq!(arcanist(0), (None, vec![]));
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Thalia, Guardian of Thraben");
+    t.battlefield(P1, "Wild Evocation");
+    t.lands(P0, "Island", 1);
+    t.hand(P0, "Opt");
+    t.advance_to(P1, Step::Upkeep);
+    let from = t.asked().len();
+    t.advance_to(P0, Step::Upkeep);
+    t.resolve_all();
+    let mana = "Activate mana abilities to pay for this spell?";
+    assert_eq!(yes_or_no(&t, from), [mana]);
+}
+
+/// "..., and mana of any type can be spent to cast that spell" is about the spell cast then, not
+/// about the card cast in some other way later in the turn.
+#[test]
+fn mana_of_any_type_is_only_for_the_spell_cast_this_way() {
+    cr!("118.14", "608.2g", "702.34a");
+    // Quistis Trepe: "When Quistis Trepe enters, you may cast target instant or sorcery card from a
+    // graveyard, and mana of any type can be spent to cast that spell."
+    let quistis = |cast_now: bool| {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.lands(P0, "Island", 1);
+        let bolt = t.graveyard(P0, "Lightning Bolt");
+        t.answer_targets(P0, &[bolt.into()]);
+        t.answer_yes(P0, cast_now);
+        t.enter(P0, "Quistis Trepe");
+        t.settle();
+        t.resolve();
+        (t, bolt)
+    };
+    let (t, _) = quistis(true);
+    assert_eq!(top_spell(&t).as_deref(), Some("Lightning Bolt 1"));
+    let (mut t, bolt) = quistis(false);
+    assert_eq!(top_spell(&t), None);
+    // Snapcaster Mage: "When Snapcaster Mage enters, target instant or sorcery card in your
+    // graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost."
+    t.answer_targets(P0, &[bolt.into()]);
+    t.enter(P0, "Snapcaster Mage");
+    t.settle();
+    t.resolve_all();
+    let flashback = CastMethod::Keyword(KeywordKind::Flashback);
+    let cast = t
+        .cast(P0, bolt)
+        .method(flashback.clone())
+        .target(P1)
+        .try_go();
+    assert!(cast.is_err());
+    t.lands(P0, "Mountain", 1);
+    t.cast(P0, bolt).method(flashback).target(P1).go();
 }
 
 /// "You may cast the other cards", "you may cast up to one target instant card and/or up to one

@@ -175,42 +175,18 @@ impl Game {
                     self.exec(otherwise, ctx);
                 }
             }
-            // "[You may] cast any number of the copies without paying their mana costs" (Eye
-            // of the Storm): choosing whether to cast each of them is the choice; "you may cast
-            // a spell with mana value 8 or less from your hand" (Marvo, Deep Operative):
-            // choosing one, or none.
+            // "You may cast that card", "... any number of the copies" (Eye of the Storm), "... a
+            // spell with mana value 8 or less from your hand" (Marvo, Deep Operative): choosing
+            // whether to cast each, or which one, if any, is the choice (for "the other cards" too,
+            // Emergent Ultimatum; Starfield Vocalist ruling).
             Effect::May { who, effect }
-                if crate::spell_choice::chooses_what_to_cast(self, who, effect, ctx) =>
+                if crate::spell_choice::offered(self, who, effect, ctx).is_some() =>
             {
-                self.exec(effect, ctx);
+                if let Some(cast) = crate::spell_choice::offered(self, who, effect, ctx) {
+                    self.exec(&cast, ctx);
+                }
                 ctx.prev_chosen = ctx.prev_happened;
                 crate::once_each_turn::offered(self, ctx, ctx.prev_happened);
-            }
-            // "You may cast the copies", "... the other cards" (Emergent Ultimatum), "... up to
-            // one target instant card and/or up to one target sorcery card" (Finale of Promise):
-            // with several cards, the player chooses for each whether to cast it (none, one, or
-            // all of them; Starfield Vocalist ruling).
-            Effect::May { effect, .. }
-                if matches!(&**effect, Effect::CastCard {
-                        what: what @ (Sel::Var(_) | Sel::All(_) | Sel::Union(_)),
-                        optional: false,
-                        ..
-                    } if self.resolve_objects(what, ctx).len() > 1) =>
-            {
-                if let Effect::CastCard {
-                    who, what, free, ..
-                } = &**effect
-                {
-                    let each = Effect::CastCard {
-                        who: who.clone(),
-                        what: what.clone(),
-                        free: *free,
-                        optional: true,
-                    };
-                    self.exec(&each, ctx);
-                    ctx.prev_happened = true;
-                    ctx.prev_chosen = true;
-                }
             }
             Effect::May { who, effect } => {
                 let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
@@ -2620,9 +2596,11 @@ impl Game {
                             continue;
                         }
                     }
+                    // Whether it's cast "if able", not because the player chose to.
+                    let required = !*optional && !matches!(what, Sel::Choose { up_to: true, .. });
                     // CR 118.8c: casting "if able" isn't required when the spell has a
                     // mandatory additional cost involving hidden cards with a quality.
-                    if !*optional && crate::cost_rules::may_decline_cast_if_able(self, p, o) {
+                    if required && crate::cost_rules::may_decline_cast_if_able(self, p, o) {
                         continue;
                     }
                     let method = if *free {
@@ -2630,10 +2608,8 @@ impl Game {
                     } else {
                         CastMethod::Normal
                     };
-                    let prev = std::mem::replace(
-                        &mut self.special.casting_if_able,
-                        (!*optional).then_some(p),
-                    );
+                    let prev =
+                        std::mem::replace(&mut self.special.casting_if_able, required.then_some(p));
                     let mut r = crate::casting::cast_during_resolution_as(
                         self,
                         p,
@@ -2664,6 +2640,12 @@ impl Game {
                         cast.push(Entity::Object(spell));
                     }
                 }
+                // "..., and mana of any type can be spent to cast that spell" (Quistis Trepe) is
+                // about the spell cast now, not the card cast later in some other way.
+                self.special.any_type_mana.retain(|(q, o, d, src, _)| {
+                    let this_way = *q == p && *src == ctx.source && objs.contains(o);
+                    !(this_way && matches!(d, Duration::EndOfTurn))
+                });
                 // "You may cast ... If you do, ...": whether a spell was cast.
                 ctx.prev_happened = !cast.is_empty();
                 if *optional {

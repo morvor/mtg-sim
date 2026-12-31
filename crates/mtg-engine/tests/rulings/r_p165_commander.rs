@@ -470,7 +470,7 @@ fn geode_golem_triggers_even_if_dealt_lethal_damage_at_the_same_time() {
     let c = commander_in_zone(&mut t, P0, "Grizzly Bears");
     let giant = t.battlefield(P1, "Hill Giant");
     // Trample: 3 to the Hill Giant, 2 to P1; the Giant deals 3 to the Golem.
-    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[c.into()]);
     let life = t.life(P1);
     let golem = golem_hits(&mut t, Some(giant));
     assert_eq!(life - t.life(P1), 2);
@@ -498,7 +498,7 @@ fn geode_golem_can_cast_a_commander_that_returned_before_it_resolves() {
     t.settle();
     let in_zone = t.g.find_in_zone(Zone::Command, "Grizzly Bears");
     assert_eq!(in_zone.len(), 1);
-    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[in_zone[0].into()]);
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
 }
@@ -522,25 +522,24 @@ fn geode_golem_free_cast_still_pays_the_commander_tax_and_only_during_resolution
     golem_hits(&mut t, None);
     // In the combat damage step (not a main phase), during the resolution.
     assert_eq!(t.g.turn.step, Step::CombatDamage);
-    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[c.into()]);
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
     assert!(lands.iter().all(|l| t.obj_now(*l).tapped));
     assert_eq!(casts(&t, P0, "Grizzly Bears"), 2);
-    let _ = c;
     // Without the mana for the tax, it can't be cast.
     let mut t = commander_game(2);
     let c = commander_in_zone(&mut t, P0, "Grizzly Bears");
     set_casts(&mut t, P0, "Grizzly Bears", 1);
     golem_hits(&mut t, None);
-    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[c.into()]);
     t.resolve_all();
     assert_eq!(t.zone(c), Zone::Command);
     // Declining during the resolution: it can't be cast for free later.
     let mut t = commander_game(2);
     let c = commander_in_zone(&mut t, P0, "Grizzly Bears");
     golem_hits(&mut t, None);
-    t.answer_yes(P0, false);
+    t.answer_choose(P0, &[]);
     t.resolve_all();
     assert_eq!(t.zone(c), Zone::Command);
     t.advance_to(P0, Step::PostcombatMain);

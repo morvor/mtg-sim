@@ -35,13 +35,13 @@ fn zemo(t: &mut TestGame, cards: &[&str]) -> (ObjectId, Vec<ObjectId>) {
 
 /// P0 activates the boast ability exiling `cards`, and will cast the copies with the names
 /// `cast`, in order. It hasn't resolved.
-fn boast(t: &mut TestGame, zemo: ObjectId, cards: &[ObjectId], cast: &[&[&'static str]]) {
+fn boast(t: &mut TestGame, zemo: ObjectId, cards: &[ObjectId], cast: &[&[&'static str]]) -> Picks {
     t.answer(P0, DecisionKind::X, Answer::Number(cards.len() as i64));
     let exiled: Vec<Entity> = cards.iter().map(|c| e(*c)).collect();
     t.answer_choose(P0, &exiled);
     t.activate(P0, zemo, 0, &[]).expect("boast");
     assert!(cards.iter().all(|c| t.zone(*c) == Zone::Exile));
-    picks(t, P0, cast);
+    picks(t, P0, cast)
 }
 
 fn stack_names(t: &TestGame) -> Vec<String> {
@@ -194,17 +194,28 @@ fn a_free_copy_has_x_zero_no_alternative_cost_and_its_additional_costs() {
     assert!(!t.on_battlefield(wurm));
     assert_eq!(t.life(P0), 23);
     // Titania ("As an additional cost to cast this spell, discard a card or pay {2}"): with
-    // neither a card nor mana the copy can't be cast, try as they might; a card is discarded for it.
+    // neither a card nor mana the copy can't be cast, so it isn't offered; a card is discarded
+    // for it.
+    const TITANIA: &str = "Titania, Rugged Rumbler";
     for card in [false, true] {
         let mut t = TestGame::new(2);
-        let (z, cards) = with(&mut t, "Titania, Rugged Rumbler");
+        let (z, cards) = with(&mut t, TITANIA);
         if card {
             t.hand(P0, "Island");
         }
-        boast(&mut t, z, &cards, &[&["Titania, Rugged Rumbler"], &[], &[]]);
+        let cast: &[&[&str]] = if card {
+            &[&[TITANIA], &[], &[]]
+        } else {
+            &[&[]]
+        };
+        let picks = boast(&mut t, z, &cards, cast);
         only_mana(&mut t, P0, "");
         t.resolve();
         t.clear_answers();
+        let is_titania =
+            |c: &Entity| matches!(c, Entity::Object(o) if t.g.obj(*o).chars.name == TITANIA);
+        let offered = picks.lock().unwrap().seen.iter().flatten().any(is_titania);
+        assert_eq!(offered, card);
         t.resolve_all();
         let titania = t.named_on_battlefield("Titania, Rugged Rumbler");
         assert_eq!(titania.len(), usize::from(card));
