@@ -51,8 +51,10 @@ Property 13 is part of `hidden`, and 14 of `payment`. `--kind` plays properties 
 `--property`, one of them) in games of that variant.
 
 `copies` takes `--from N --count M` (cards of the pool sorted by name) or `--card NAME`;
-`copies-dynamic` checks every `--stride`th card (default 100) from `--from`; `hidden`,
-`payment` and `damage` check `--games` cases from `--seed` (`--only G` replays case G).
+`copies-dynamic` checks every `--stride`th card (default 100) from `--from`; `hidden`, `actions`,
+`payment` and `damage` check `--games` cases from `--seed` (`--only G` replays case G). With
+`--random-pool FILE` the random decks of `hidden` and `actions` are drawn from the cards FILE names
+(one per line), so that cards about the same rules meet more often.
 Each violation is printed with the command that reproduces it. `MTG_COPY_DEBUG=1` prints
 both games' outcomes and logs for a dynamic copy check (`--card NAME`),
 `MTG_DAMAGE_DEBUG=1` every assignment a combat damage case compares, and `MTG_EXACT_BOARD=1`
@@ -588,6 +590,8 @@ Each was fixed, with a regression test citing the rules:
 | payment (14), the review of the merge with engine-fixes-dec24-2, on random boards | By default a creature was tapped to harmonize a spell for nothing, where its total cost has no generic mana to take off (Lightning Bolt, given harmonize) | 601.2f, 702.180a | none is tapped by default if the total cost stays as it is (`kw/chosen_permanent.rs`, `picks_for`) | `tests/cr/property_tests_3_merge.rs` |
 | actions (9), the runs after the merge with engine-fixes-dec24-2: a fault of the check | An Aura spell that "can't choose an untapped permanent" (Dream Leash) was reported as castable with only untapped permanents there | 601.2c, 303.4a | the check reads that sentence as part of what the Aura may target | `an_aura_spell_that_needs_a_tapped_permanent_isnt_missed_without_one` (mtg-api) |
 | actions (9), the review of the merge with engine-fixes-dec24-2 | A spell that may be cast as though it had flash "if it targets a commander" (Timely Ward) or "a permanent you control" (Flash Photography) was offered at instant speed with no such target that would be legal, and the cast was reversed | 601.2e, 601.3, 601.3b | beginning it that way takes a target of that kind that's legal now or once the card has left its zone (`spell_costs::could_be_proposed_with`) | `flash_for_a_target_is_offered_only_where_there_is_such_a_target`, `flash_for_a_permanent_you_control_is_offered_only_with_one_that_can_be_a_target`, `flash_for_a_target_counts_one_that_may_be_a_target_once_the_card_has_left_its_zone` |
+| actions (9), the review of deep-review-dec25-2, on random decks of cards with permissions to cast: a fault of the check | An Aura cast with disturb (Katilda, Dawnhart Martyr) that has no creature to enchant, as the only one there had protection from white, was reported as unexplained: the check read the front face's text | 303.4a, 601.2c, 702.16b, 702.146a | the back face's characteristics are read (`exact.rs`, `candidates`) | `exact.rs`, `an_aura_spell_cast_with_disturb_isnt_missed_without_a_creature_to_enchant` |
+| actions (9), the review of deep-review-dec25-2: a fault of the check | A face-down Exit Specialist that can't be turned face up under Humility, as it would have no disguise ability face up, was reported as unexplained | 116.2b, 702.37e, 702.168d | something that takes abilities is a possible reason (`exact.rs`) | `exact.rs`, `a_creature_that_loses_its_disguise_isnt_missed_as_one_to_turn_face_up` |
 
 Not bugs in the rules, but found and handled by the properties:
 
