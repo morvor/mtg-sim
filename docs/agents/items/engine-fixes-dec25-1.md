@@ -7,7 +7,8 @@ After engine-fixes-dec24-2. Each with a regression test on real cards; strike it
    card is in counts, and only if it bears on casting (not a maximum hand size, or what a discard is replaced with), and one copy of the game serves all the cards of a position: 0.7%, 1.2%, 1.7 to 1.8 times.
 2. **Done (Dec 31).** ~~From the same: Proft, Sinister Mastermind fell from verified to round-trip ("never legal to cast" in two seeded sweep games): does the sweep's deck builder need cards that fill the graveyard for "cast this spell only if" cards? List how many cards are in that case.~~ One card: only Proft can't be cast before a graveyard is full. The other cards with "cast this spell only" or "can't cast this spell
    unless" and a graveyard are the aftermath halves (cast from there anyway) and Grim Wanderer (a creature died), all cast in the sweep. Proft's decks get Stitcher's Supplier, Mire Triton and Gorging Vulture
-   (`HELPERS`), and a test asks for such helpers for any later card of the kind. Swept again, Proft is cast and all its abilities are used. The tier file's 21 other cards "never legal to cast" want a target of
+   (`HELPERS`), and a test asks for such helpers for any later card of the kind. Swept again, Proft is cast and all its abilities are used: verified again
+   (tier file refreshed the incremental way, Dec 31). The tier file's 21 other cards "never legal to cast" want a target of
    another color, a land type or the like, and don't pass the round trip or the structure check either: Aang's Defense, Active Volcano, Coral Net, Corrupted Roots, Cryoclasm, Curse of the Cabal, Cut the
    Earthly Bond, Deathmark, Decomposition, Decree of Annihilation, Enchantment Alteration, Glyph of Doom, Guttural Response, Not of This World, Radiant Purge, Sowing Salt, Spreading Algae, Stir the Grave,
    Super-Skrull, Teferi's Response, Venomous Vines.
