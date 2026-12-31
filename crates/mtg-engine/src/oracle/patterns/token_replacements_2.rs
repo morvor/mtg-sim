@@ -1,5 +1,7 @@
 //! Token-creation replacements II (CR 614.1a, 111.10): the tokens an event would create
 //! are other tokens instead, keeping how many and how they're created (tapped, attacking).
+//! They ask who would create the tokens, under whoever's control
+//! (`ReplacementEvent::TokensCreatedBy`).
 //!
 //! * "If you would create a Fish token, create a 3/3 blue Shark creature token instead."
 //!   (Fisher's Talent).
@@ -114,7 +116,10 @@ fn would_create_instead(l: &str, text: &str, _ctx: &CompileContext) -> Option<Ve
         }
         return Some(static_ability(
             replacement(
-                ReplacementEvent::CreateTokens(PlayerFilter::You),
+                ReplacementEvent::TokensCreatedBy {
+                    who: PlayerFilter::You,
+                    tokens: Filter::Any,
+                },
                 ReplacementAction::TokensInsteadOf { specs, each: false },
                 optional,
             ),
@@ -128,7 +133,7 @@ fn would_create_instead(l: &str, text: &str, _ctx: &CompileContext) -> Option<Ve
     let (kinds, rest) = r.split_once(" token, ")?;
     let kinds = token_kinds(kinds)?;
     let tokens = kinds_filter(&kinds)?;
-    let event = ReplacementEvent::CreateTokensMatching {
+    let event = ReplacementEvent::TokensCreatedBy {
         who: PlayerFilter::You,
         tokens,
     };
@@ -172,8 +177,7 @@ fn would_create_instead(l: &str, text: &str, _ctx: &CompileContext) -> Option<Ve
 inventory::submit! { StaticPattern { name: "token replacements 2: if you would create [kind] tokens, other tokens instead", priority: 70, parse: would_create_instead } }
 
 /// `Condition::Custom` name: the token-creation event being replaced is the first its
-/// player would perform this turn (no token has been created under their control this
-/// turn yet).
+/// player would perform this turn (they haven't created a token this turn yet).
 pub const FIRST_TOKENS: &str = "token replacements:first token creation this turn";
 
 /// "[As long as ~ is attached to a creature, ]the first time you would create one or more
@@ -242,7 +246,10 @@ fn first_time_copies(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ab
     Some(static_ability(
         replacement(
             ReplacementEvent::Where {
-                event: Box::new(ReplacementEvent::CreateTokens(PlayerFilter::You)),
+                event: Box::new(ReplacementEvent::TokensCreatedBy {
+                    who: PlayerFilter::You,
+                    tokens: Filter::Any,
+                }),
                 cond: first,
             },
             action,

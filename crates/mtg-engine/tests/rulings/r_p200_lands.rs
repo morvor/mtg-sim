@@ -293,8 +293,8 @@ fn homeward_path_returns_cards_and_tokens_to_their_owners() {
     give_control(&mut t, mine, P1);
     let theirs = t.battlefield(P1, "Hill Giant");
     give_control(&mut t, theirs, P0);
-    // P0's Beast Within on P1's land: the Beast token is created under P1's control, so P1
-    // owns it, though P0's spell made it. P0 then steals it.
+    // P0's Beast Within on P1's land: "Its controller creates a 3/3 green Beast creature
+    // token.", so P1 owns it, though P0's spell told them to. P0 then steals it.
     let land = t.battlefield(P1, "Forest");
     let bw = t.hand(P0, "Beast Within");
     mana(&mut t, P0, ManaType::G, 1);

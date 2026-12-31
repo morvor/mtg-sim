@@ -359,6 +359,9 @@ pub enum FunctionZone {
     /// Functions in its owner's graveyard and in exile ("Return ~ from your graveyard or
     /// from exile to the battlefield", CR 113.6m).
     GraveyardOrExile,
+    /// Functions on the battlefield and in the command zone ("This ability triggers only if ~
+    /// is in the command zone or on the battlefield", CR 113.6b).
+    BattlefieldOrCommand,
     /// Functions everywhere except the given zone, even outside the game (an ability that
     /// states which zones it doesn't function in, CR 113.6c).
     AnywhereExcept(ZoneKind),
@@ -2502,6 +2505,9 @@ pub enum Duration {
     WhileCondition(Condition),
     /// Indefinitely (e.g. "gain control of target creature").
     Permanent,
+    /// "until it becomes unattached": what attaching an Equipment with reconfigure to a
+    /// creature does to it (CR 702.151b), ended as it becomes unattached (`kw/reconfigure.rs`).
+    UntilUnattached,
     /// For as long as the affected objects are face down: characteristics an effect lists
     /// for a permanent it turns face down ("Turn target creature face down. It becomes a
     /// 2/2 Cyberman artifact creature.", CR 708.2a) stop applying once it's turned face up.
@@ -3053,7 +3059,7 @@ pub enum ReplacementEvent {
         by: Option<PlayerRel>,
         effect_only: bool,
     },
-    /// One or more tokens would be created under a player's control.
+    /// One or more tokens would be created under a player's control, whoever creates them.
     CreateTokens(PlayerFilter),
     /// An effect would create one or more tokens under a player's control ("If an effect
     /// would create one or more tokens under your control", Doubling Season): not tokens
@@ -3065,6 +3071,12 @@ pub enum ReplacementEvent {
     /// The tokens' characteristics are those they're created with, before any continuous
     /// effects apply to them (CR 701.7b; see `create_rules.rs`).
     CreateTokensMatching { who: PlayerFilter, tokens: Filter },
+    /// A player matching `who` would create one or more tokens matching `tokens` ("If you
+    /// would create one or more tokens", "If you would create a Food token"), under
+    /// whoever's control: an effect that has them created under another player's control
+    /// (Crafty Cutpurse) doesn't change who creates, and so owns, them (CR 111.2; register
+    /// `who-creates-a-token-that-enters-under-another-players-control`).
+    TokensCreatedBy { who: PlayerFilter, tokens: Filter },
     /// A permanent would be destroyed.
     Destroy(Filter),
     /// Would lose the game.

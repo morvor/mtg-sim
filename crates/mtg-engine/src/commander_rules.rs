@@ -1,7 +1,7 @@
 //! Commander (CR 903): color identity (CR 903.4), the deck-construction rules that
-//! depend on it (CR 903.5c, 903.5d, 903.12e), a commander's color chosen before the game
-//! (CR 903.4b), bringing cards into a Commander game from outside it (CR 903.11), and
-//! "your commander" (CR 903.3d, 903.3e).
+//! depend on it (CR 903.5c, 903.5d, 903.12e) and a commander's abilities that change them
+//! (CR 903.5e), a commander's color chosen before the game (CR 903.4b), bringing cards into a
+//! Commander game from outside it (CR 903.11), and "your commander" (CR 903.3d, 903.3e).
 
 use crate::ability::*;
 use crate::card::CardDef;
@@ -9,9 +9,10 @@ use crate::deck::DeckProblem;
 use crate::eval::Ctx;
 use crate::game::{Game, Variant};
 use crate::mana::{ManaSymbol, ManaType};
-use crate::object::{ObjKind, Zone};
+use crate::object::{Characteristics, ObjKind, Zone};
 use crate::replacement::MoveEv;
 use crate::types::*;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 /// `Value::Custom` name: "the greatest mana value among your commanders" (CR 903.3e).
@@ -214,7 +215,7 @@ pub fn basic_land_type_problems(
     let mut problems = Vec::new();
     let mut brawl_types: Vec<String> = Vec::new();
     for c in cards {
-        if basic_land_types(c).is_empty() || commander_allows_any_identity(commander, c) {
+        if basic_land_types(c).is_empty() || any_mana_allowed(commander, c) {
             continue;
         }
         if brawl_basic_exception(c, &identity, brawl) {
@@ -244,37 +245,115 @@ pub fn basic_land_type_problems(
 
 // --- Deck construction abilities of the commander (CR 903.5e) -------------------------
 
-/// `StaticEffect::Custom` prefix of a commander's deck-construction ability that lets the
-/// deck have certain cards of any color identity (rulebreaker: "A deck with this commander
-/// can have Angel cards of any color identity and any basic land cards.", Seluma, Light of
-/// Aysen). The rest is the groups of card types and subtypes, lowercase words separated by
-/// spaces, the groups by `|` ("artifact creature|equipment"): a card with every word of
-/// one group may be in the deck. [`ANY_BASIC_LANDS`] follows when basic land cards may be
-/// too.
-pub const ANY_IDENTITY: &str = "commander deck:any color identity:";
-/// The suffix of an [`ANY_IDENTITY`] ability for "and any basic land cards".
-pub const ANY_BASIC_LANDS: &str = ";any basic land cards";
+/// `StaticEffect::Custom` prefix of a commander's deck-construction ability (the ability
+/// word rulebreaker; CR 903.5e, 113.6n). The rest is its [`DeckRule`]s as JSON.
+pub const COMMANDER_DECK: &str = "commander deck:";
 
-/// Whether `card` has every card type or subtype word of `group` outside the game, where a
-/// changeling card is every creature type (CR 113.6a, 702.73a) and Grist an Insect creature
-/// (113.6c).
-fn has_type_words(card: &CardDef, group: &str) -> bool {
-    let c = crate::kw::partner::characteristics_outside_the_game(card);
-    group.split(' ').filter(|w| !w.is_empty()).all(|w| {
-        CardType::from_word(w).is_some_and(|t| c.is(t))
-            || subtype_from_lowercase(w).is_some_and(|s| c.has_subtype(s))
-    })
+/// What a deck-construction ability of the deck's commander changes (CR 903.5e). It changes
+/// only what it says: the other rules (one card of each name, 903.5b; exactly 100 cards,
+/// 903.5a; ...) still apply.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DeckRule {
+    /// "A deck with this commander can have Angel cards of any color identity" (Seluma,
+    /// Light of Aysen): a card of one of these kinds may be in the deck whatever its color
+    /// identity (CR 903.5c). It says nothing of the mana a card with a basic land type could
+    /// produce, so that rule (CR 903.5d) stays: register
+    /// `rulebreaker-cards-of-any-color-identity-with-basic-land-types`.
+    AnyColorIdentity(Vec<CardKind>),
+    /// "... can have any basic land cards", "... any land cards" (Grizzlegom, Hurloon Hero):
+    /// neither a card's color identity (CR 903.5c) nor the mana it could produce (CR 903.5d)
+    /// keeps a card of one of these kinds out of the deck.
+    Any(Vec<CardKind>),
+    /// "The color identity of instant and sorcery cards in your deck can include one color of
+    /// your choice not in your commander's color identity" (Tolabow, Loch Rascal): the
+    /// colors, `colors` of them, are chosen once for the whole deck as it's built.
+    ChosenColors { colors: u8, of: Vec<CardKind> },
+    /// "... has no maximum deck size" (Whtz, the Bibliophile; CR 903.5a).
+    NoMaximumSize,
 }
 
-/// The rest of an [`ANY_IDENTITY`] ability's name, if `a` is one.
-fn any_identity_ability(a: &Ability) -> Option<&str> {
+/// A kind of cards a [`DeckRule`] is about: "artifact creature cards", "nonbasic land cards",
+/// "creature cards with mana value 7 or greater".
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardKind {
+    /// Card types, supertypes and subtypes in lowercase, each perhaps after "non": a card
+    /// must have every one of them.
+    pub words: Vec<String>,
+    pub mana_value: Option<(Cmp, u32)>,
+}
+
+/// Whether a word of a [`CardKind`] is a card type, supertype or subtype.
+fn is_type_word(w: &str) -> bool {
+    CardType::from_word(w).is_some()
+        || Supertype::from_word(w).is_some()
+        || subtype_from_lowercase(w).is_some()
+}
+
+impl CardKind {
+    /// The kind `words` ("artifact creature", in lowercase) with a mana value. `None` if a
+    /// word isn't a card type, supertype or subtype.
+    pub fn parse(words: &str, mana_value: Option<(Cmp, u32)>) -> Option<CardKind> {
+        let ok = |w: &str| is_type_word(w) || w.strip_prefix("non").is_some_and(is_type_word);
+        words.split(' ').all(ok).then(|| CardKind {
+            words: words.split(' ').map(str::to_string).collect(),
+            mana_value,
+        })
+    }
+
+    /// Whether `c`, a card's characteristics outside the game
+    /// ([`characteristics_outside_the_game`](crate::kw::partner::characteristics_outside_the_game)),
+    /// are of this kind. Its mana value there has X as 0 (CR 202.3e).
+    fn matches(&self, c: &Characteristics) -> bool {
+        let has = |w: &str| {
+            CardType::from_word(w).is_some_and(|t| c.is(t))
+                || Supertype::from_word(w).is_some_and(|t| c.supertypes.contains(t))
+                || subtype_from_lowercase(w).is_some_and(|s| c.has_subtype(s))
+        };
+        self.words.iter().all(
+            |w| match w.strip_prefix("non").filter(|_| !is_type_word(w)) {
+                Some(w) => !has(w),
+                None => has(w),
+            },
+        ) && self
+            .mana_value
+            .is_none_or(|(cmp, n)| cmp.eval(c.mana_value() as i64, n as i64))
+    }
+}
+
+/// The static ability for `rules`. It functions before the game begins (CR 113.6n), not in
+/// any zone of the game.
+pub fn deck_rules_ability(rules: &[DeckRule]) -> Option<StaticAbility> {
+    let json = serde_json::to_string(rules).ok()?;
+    let mut s = StaticAbility::new(StaticEffect::Custom(
+        format!("{COMMANDER_DECK}{json}").into(),
+    ));
+    s.zone = FunctionZone::Anywhere;
+    Some(s)
+}
+
+/// The [`DeckRule`]s in a `StaticEffect::Custom` name, if it's one of those.
+pub fn deck_rules_named(name: &str) -> Option<Vec<DeckRule>> {
+    serde_json::from_str(name.strip_prefix(COMMANDER_DECK)?).ok()
+}
+
+fn deck_rules_of(a: &Ability) -> Option<Vec<DeckRule>> {
     match &a.kind {
         AbilityKind::Static(s) => match &s.effect {
-            StaticEffect::Custom(n) => n.strip_prefix(ANY_IDENTITY),
+            StaticEffect::Custom(n) => deck_rules_named(n),
             _ => None,
         },
         _ => None,
     }
+}
+
+/// What `commander`'s abilities change about the deck it leads (CR 903.5e).
+fn deck_rules(commander: &CardDef) -> Vec<DeckRule> {
+    let abilities = &commander.front().chars.abilities;
+    abilities
+        .iter()
+        .filter_map(deck_rules_of)
+        .flatten()
+        .collect()
 }
 
 /// The deck's commanders as one card for the deck checks: the first commander with the
@@ -290,7 +369,7 @@ pub fn combined_commander(commanders: &[Arc<CardDef>]) -> Option<CardDef> {
             .chars
             .abilities
             .iter()
-            .filter(|a| any_identity_ability(a).is_some())
+            .filter(|a| deck_rules_of(a).is_some())
             .cloned()
             .collect();
         combined.faces[0].chars.abilities.extend(extra);
@@ -298,33 +377,134 @@ pub fn combined_commander(commanders: &[Arc<CardDef>]) -> Option<CardDef> {
     Some(combined)
 }
 
-/// The [`ANY_IDENTITY`] abilities of `commander`: (groups, basic lands too).
-fn any_identity_abilities(commander: &CardDef) -> Vec<(Vec<String>, bool)> {
-    commander
-        .front()
-        .chars
-        .abilities
-        .iter()
-        .filter_map(any_identity_ability)
-        .map(|rest| {
-            let (groups, basics) = match rest.strip_suffix(ANY_BASIC_LANDS) {
-                Some(g) => (g, true),
-                None => (rest, false),
-            };
-            (groups.split('|').map(str::to_string).collect(), basics)
+/// Whether an ability of `commander` says the deck it leads has no maximum deck size (CR
+/// 903.5a, 903.5e).
+pub fn no_maximum_deck_size(commander: &CardDef) -> bool {
+    deck_rules(commander).contains(&DeckRule::NoMaximumSize)
+}
+
+/// CR 903.5e: whether `card` is of one of the kinds that `which` finds in the abilities of
+/// `commander`, which apply because it's the deck's commander.
+fn commander_allows(
+    commander: &CardDef,
+    card: &CardDef,
+    which: impl Fn(&DeckRule) -> Option<&[CardKind]>,
+) -> bool {
+    let rules = deck_rules(commander);
+    let kinds: Vec<&CardKind> = rules.iter().filter_map(which).flatten().collect();
+    if kinds.is_empty() {
+        return false;
+    }
+    let c = crate::kw::partner::characteristics_outside_the_game(card);
+    kinds.iter().any(|k| k.matches(&c))
+}
+
+/// Whether the commander lets `card` be in the deck whatever its color identity (CR 903.5c).
+fn any_color_identity_allowed(commander: &CardDef, card: &CardDef) -> bool {
+    commander_allows(commander, card, |r| match r {
+        DeckRule::AnyColorIdentity(of) | DeckRule::Any(of) => Some(of),
+        DeckRule::ChosenColors { .. } | DeckRule::NoMaximumSize => None,
+    })
+}
+
+/// Whether the commander lets `card`, one with a basic land type, be in the deck whatever
+/// mana it could produce (CR 903.5d).
+fn any_mana_allowed(commander: &CardDef, card: &CardDef) -> bool {
+    commander_allows(commander, card, |r| match r {
+        DeckRule::Any(of) => Some(of),
+        DeckRule::AnyColorIdentity(_) | DeckRule::ChosenColors { .. } | DeckRule::NoMaximumSize => {
+            None
+        }
+    })
+}
+
+/// The sets of `n` of the colors `of` (all of them if there are fewer), in color order.
+fn color_choices(of: ColorSet, n: u32) -> Vec<ColorSet> {
+    let n = n.min(of.count());
+    (0..1u32 << Color::ALL.len())
+        .map(|bits| {
+            let mut s = ColorSet::NONE;
+            for (i, c) in Color::ALL.into_iter().enumerate() {
+                if bits & (1 << i) != 0 {
+                    s.insert(c);
+                }
+            }
+            s
         })
+        .filter(|s| s.count() == n && s.union(of) == of)
         .collect()
 }
 
-/// CR 903.5e: whether an ability of `commander` that applies because it's the deck's
-/// commander lets `card` be in the deck whatever its color identity (and, for a basic
-/// land card, whatever mana its basic land types produce, CR 903.5d).
-pub fn commander_allows_any_identity(commander: &CardDef, card: &CardDef) -> bool {
-    any_identity_abilities(commander)
+/// CR 903.5c: the cards whose color identity isn't within the commander's, except those an
+/// ability of the commander lets into the deck (CR 903.5e) and Brawl's basic lands for a
+/// colorless commander (CR 903.12e). A color its player chooses for the deck (Tolabow, Loch
+/// Rascal) is the one that leaves the fewest such cards (the first, in the order white, blue,
+/// black, red, green, among equals): the deck breaks the rule only if every choice does.
+pub fn color_identity_problems<'a>(
+    cards: impl IntoIterator<Item = (&'a str, &'a CardDef)>,
+    commander: &CardDef,
+    brawl: bool,
+) -> Vec<DeckProblem> {
+    let identity = color_identity(commander);
+    let chosen: Vec<(u8, Vec<CardKind>)> = deck_rules(commander)
         .into_iter()
-        .any(|(groups, basics)| {
-            (basics && is_basic_land(card)) || groups.iter().any(|g| has_type_words(card, g))
+        .filter_map(|r| match r {
+            DeckRule::ChosenColors { colors, of } => Some((colors, of)),
+            _ => None,
         })
+        .collect();
+    // Each card outside the identity: its name, its colors, and which of the choices of
+    // colors are about it.
+    let mut outside: Vec<(&str, ColorSet, Vec<bool>)> = Vec::new();
+    for (name, card) in cards {
+        let ci = color_identity(card);
+        if ci.union(identity) == identity
+            || brawl_basic_exception(card, &identity, brawl)
+            || any_color_identity_allowed(commander, card)
+        {
+            continue;
+        }
+        let about = if chosen.is_empty() {
+            vec![]
+        } else {
+            let c = crate::kw::partner::characteristics_outside_the_game(card);
+            let of = |(_, of): &(u8, Vec<CardKind>)| of.iter().any(|k| k.matches(&c));
+            chosen.iter().map(of).collect()
+        };
+        outside.push((name, ci, about));
+    }
+    let mut others = ColorSet::NONE;
+    for c in Color::ALL.into_iter().filter(|c| !identity.contains(*c)) {
+        others.insert(c);
+    }
+    // Every way to choose the colors, one set for each ability that has some chosen.
+    let mut choices: Vec<Vec<ColorSet>> = vec![vec![]];
+    for (n, _) in &chosen {
+        let sets = color_choices(others, *n as u32);
+        choices = choices
+            .iter()
+            .flat_map(|c| sets.iter().map(|s| [c.as_slice(), &[*s]].concat()))
+            .collect();
+    }
+    let left = |choice: &Vec<ColorSet>| -> Vec<&str> {
+        let fits = |ci: ColorSet, about: &[bool]| {
+            let mut may = identity;
+            for (set, _) in choice.iter().zip(about).filter(|(_, about)| **about) {
+                may = may.union(*set);
+            }
+            ci.union(may) == may
+        };
+        let not_in = outside.iter().filter(|(_, ci, about)| !fits(*ci, about));
+        not_in.map(|(name, _, _)| *name).collect()
+    };
+    choices
+        .iter()
+        .map(left)
+        .min_by_key(|names| names.len())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|name| DeckProblem::OutsideColorIdentity { name: name.into() })
+        .collect()
 }
 
 // --- Cards from outside the game (CR 903.11) ----------------------------------------
@@ -547,19 +727,21 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &Ctx) -> bool {
 // --- Commander Draft (CR 903.13) ------------------------------------------------------
 
 /// Set codes of the draft boosters that give Commander Draft players extra options
-/// (CR 903.13e, 903.13f).
+/// (CR 903.13e, 903.13f; Mystery Booster Commander Edition by its release notes of Aug 3,
+/// 2026, "Game Variant: Commander Draft").
 pub const COMMANDER_LEGENDS: &str = "cmr";
 pub const COMMANDER_MASTERS: &str = "cmm";
 pub const BALDURS_GATE: &str = "clb";
+pub const MYSTERY_BOOSTER_COMMANDER: &str = "mbc";
 
 /// Checks a Commander Draft deck (CR 903.13f): the Commander deck construction rules
 /// (CR 903.5) except that the deck must contain at least 60 cards with no maximum, it may
 /// include any number of cards from the player's card pool with the same name, and with
-/// Commander Masters boosters any card that can be a commander by itself and whose color
-/// identity has one or fewer colors is considered to have partner. `deck` includes the
-/// commanders; `pool` is the player's card pool; `sets` are the codes of the draft
-/// boosters used. A player may add up to two cards named The Prismatic Piper (with
-/// Commander Legends or Commander Masters boosters) or Faceless One (with Battle for
+/// Commander Masters or Mystery Booster Commander Edition boosters any card that can be a
+/// commander by itself and whose color identity has one or fewer colors is considered to have
+/// partner. `deck` includes the commanders; `pool` is the player's card pool; `sets` are the
+/// codes of the draft boosters used. A player may add up to two cards named The Prismatic Piper
+/// (with Commander Legends or Commander Masters boosters) or Faceless One (with Battle for
 /// Baldur's Gate boosters) to their pool, but only as their commanders (CR 903.13e).
 pub fn check_commander_draft_deck(
     deck: &[Arc<CardDef>],
@@ -574,13 +756,15 @@ pub fn check_commander_draft_deck(
     let mut problems = Vec::new();
     let refs: Vec<&CardDef> = commanders.iter().map(|c| c.as_ref()).collect();
     // Each of the two has partner: its own, or the one it's considered to have.
-    let masters_partners = sets.contains(&COMMANDER_MASTERS)
+    let considered_partners = [COMMANDER_MASTERS, MYSTERY_BOOSTER_COMMANDER]
+        .iter()
+        .any(|s| sets.contains(s))
         && refs.len() == 2
         && refs.iter().all(|c| {
             (can_be_commander(c, false) && color_identity(c).count() <= 1)
                 || partner_abilities(&c.front().chars).contains(&PartnerAbility::Partner)
         });
-    if !masters_partners {
+    if !considered_partners {
         if let Some(reason) = commanders_problem(&refs) {
             problems.push(DeckProblem::InvalidCommanders { reason });
         }
@@ -633,16 +817,11 @@ pub fn check_commander_draft_deck(
     let Some(combined) = combined_commander(commanders) else {
         return problems;
     };
-    let identity = color_identity(&combined);
-    for c in &cards {
-        if color_identity(c).union(identity) != identity
-            && !commander_allows_any_identity(&combined, c)
-        {
-            problems.push(DeckProblem::OutsideColorIdentity {
-                name: c.name.to_string(),
-            });
-        }
-    }
+    problems.extend(color_identity_problems(
+        cards.iter().map(|c| (c.name.as_str(), c.as_ref())),
+        &combined,
+        false,
+    ));
     problems.extend(basic_land_type_problems(&cards, &combined, false));
     problems
 }
