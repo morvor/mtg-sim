@@ -556,7 +556,7 @@ fn source_of(d: &Decision) -> Option<ObjectId> {
 }
 
 /// The object an ability on the stack is of, or the object itself.
-fn behind(g: &Game, id: ObjectId) -> ObjectId {
+pub(super) fn behind(g: &Game, id: ObjectId) -> ObjectId {
     match g.obj(id).stack.as_ref().map(|s| &s.kind) {
         Some(StackKind::Activated { source, .. } | StackKind::Triggered { source, .. }) => *source,
         _ => id,

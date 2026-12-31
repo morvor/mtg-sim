@@ -699,6 +699,14 @@ impl Reader {
             "Foretell" => Special::Foretell,
             "Suspend" => Special::Suspend,
             "Plot" => Special::Plot,
+            // (Which of several alike is a number after the object.)
+            "EndEffect" => {
+                let (r, _) = last_number(rest);
+                return Ok(Move::Special(Special::EndEffect, Some(one(r)?), c));
+            }
+            "Ignore" => Special::Ignore,
+            "DiscardFromHand" => Special::Discard,
+            "PayLifeForMana" => return Ok(Move::Special(Special::PayLifeForMana, None, c)),
             "RollPlanarDie" => return Ok(Move::Special(Special::RollPlanarDie, None, c)),
             "ActivateManaAbility" => {
                 let (r, n) = last_number(rest);
@@ -1081,7 +1089,7 @@ impl Reader {
                         return Err("an offer with details".into());
                     }
                     let (r, n) = match w {
-                        "Activate" | "ActivateManaAbility" => last_number(rest),
+                        "Activate" | "ActivateManaAbility" | "EndEffect" => last_number(rest),
                         _ => (rest, None),
                     };
                     // "$x A Face"

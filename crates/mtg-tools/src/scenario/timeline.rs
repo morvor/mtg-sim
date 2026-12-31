@@ -197,6 +197,14 @@ pub enum Special {
     Unlock(Option<String>),
     RollPlanarDie,
     Companion,
+    /// To end what an effect does, or stop what it will do (CR 116.2c).
+    EndEffect,
+    /// To ignore a static ability for the turn (CR 116.2d).
+    Ignore,
+    /// To discard the card, which itself allows it (CR 116.2e).
+    Discard,
+    /// Mana for life, as an effect allows.
+    PayLifeForMana,
 }
 
 /// What goes with an action: what its player says as they take it.

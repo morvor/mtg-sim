@@ -953,7 +953,17 @@ impl Runner {
                 self.abilities(p, id, *n, true)?
             }
             Move::Special(s, r, _) => {
-                let id = r.as_ref().map(|r| find(&self.g, r)).transpose()?;
+                let id = match (s, r) {
+                    // (What made the effect may be gone.)
+                    (Special::EndEffect, Some(r)) => {
+                        let e = self.state().names.find_ever(&self.g, r);
+                        Some(match e.and_then(|e| e.object()) {
+                            Some(o) => self.g.current(o),
+                            None => find(&self.g, r)?,
+                        })
+                    }
+                    _ => r.as_ref().map(|r| find(&self.g, r)).transpose()?,
+                };
                 let all = self.g.legal_actions(p);
                 all.into_iter()
                     .filter(|a| match a {
@@ -989,9 +999,39 @@ impl Runner {
                     }),
                 }
             }
-            _ => false,
+            _ => {
+                let (of, object) = self.allowed(a);
+                return of.as_ref() == Some(s) && object == id;
+            }
         };
         kind && a.object() == id
+    }
+
+    /// What a special action does that an ability or an effect allows, and the object that is
+    /// named for it.
+    fn allowed(&self, a: &SpecialAction) -> (Option<Special>, Option<ObjectId>) {
+        let g = &self.g;
+        match a {
+            SpecialAction::Static { source, .. } => {
+                let of = match g.obj(*source).zone {
+                    Zone::Hand(_) => Special::Discard,
+                    _ => Special::Ignore,
+                };
+                (Some(of), Some(*source))
+            }
+            SpecialAction::Offer { id } => {
+                let offer = g.special.offers.iter().find(|o| o.id == *id);
+                match offer {
+                    Some(o) if o.def.mana_timing => (Some(Special::PayLifeForMana), None),
+                    Some(o) => {
+                        let of = o.ctx.source.map(|s| super::exact_ask::behind(g, s));
+                        (Some(Special::EndEffect), of.map(|s| g.current(s)))
+                    }
+                    None => (None, None),
+                }
+            }
+            _ => (None, None),
+        }
     }
 
     /// The ways to cast a card that a move may mean.
@@ -1366,9 +1406,16 @@ impl Runner {
                         {
                             "Unlock"
                         }
-                        _ => "another special action",
+                        _ => match self.allowed(s).0 {
+                            Some(Special::EndEffect) => "EndEffect",
+                            Some(Special::Ignore) => "Ignore",
+                            Some(Special::Discard) => "DiscardFromHand",
+                            Some(Special::PayLifeForMana) => "PayLifeForMana",
+                            _ => "another special action",
+                        },
                     };
-                    let of = s.object().filter(|_| what != "PutCompanionIntoHand");
+                    let of = self.allowed(s).1.or_else(|| s.object());
+                    let of = of.filter(|_| what != "PutCompanionIntoHand");
                     add(what, of.and_then(|o| show(&self.g, o)), None)
                 }
                 _ => {}
