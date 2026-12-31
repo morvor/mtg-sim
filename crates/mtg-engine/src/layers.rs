@@ -571,26 +571,44 @@ impl Game {
         // Prototyped spells and permanents (CR 719.3b).
         crate::kw::prototype::prototyped_characteristics(self, &live);
 
-        // Layer 1a: copy effects (CR 707), in timestamp order: those of resolved spells
-        // and abilities, and those of static abilities (`static_copy.rs`).
+        // Layer 1a: copiable effects (CR 613.2a), in timestamp order: the copy effects (CR
+        // 707) of resolved spells and abilities, those of static abilities (`static_copy.rs`),
+        // and what merging with other objects makes of a permanent (CR 731.2a).
         let static_copies = crate::static_copy::collect(self, &live);
+        let merges = crate::merge::merges(self, &live);
+        #[derive(PartialEq, Eq, PartialOrd, Ord)]
+        enum Origin {
+            Effect,
+            Static,
+            Merge,
+        }
         // (Those of one timestamp in the order they were made, whatever the order of the list.)
-        let mut copy_effects: Vec<(Timestamp, bool, u32, usize)> = self
+        let mut copiable_effects: Vec<(Timestamp, Origin, u32, usize)> = self
             .effects
             .iter()
             .enumerate()
             .filter(|(_, e)| e.layer1.is_some())
-            .map(|(i, e)| (e.timestamp, false, e.id, i))
+            .map(|(i, e)| (e.timestamp, Origin::Effect, e.id, i))
             .chain(
                 static_copies
                     .iter()
                     .enumerate()
-                    .map(|(i, c)| (c.timestamp, true, c.source.0, i)),
+                    .map(|(i, c)| (c.timestamp, Origin::Static, c.source.0, i)),
+            )
+            .chain(
+                merges
+                    .iter()
+                    .enumerate()
+                    .map(|(i, m)| (m.at, Origin::Merge, m.component.0, i)),
             )
             .collect();
-        copy_effects.sort();
-        for (_, is_static, _, i) in copy_effects {
-            if is_static {
+        copiable_effects.sort();
+        for (at, origin, _, i) in copiable_effects {
+            if origin == Origin::Merge {
+                crate::merge::apply_merge(self, &merges[i]);
+                continue;
+            }
+            if origin == Origin::Static {
                 let c = &static_copies[i];
                 let eff_id = crate::static_copy::link_effect_id(c.source);
                 for t in &c.affected {
@@ -603,6 +621,7 @@ impl Game {
                             Some(c.source),
                             c.controller,
                         );
+                        crate::merge::cover_copy(self, *t, at);
                     }
                 }
                 continue;
@@ -616,19 +635,27 @@ impl Game {
                 for t in targets {
                     if self.is_live(*t) {
                         let before = self.objects[t.0 as usize].chars.clone();
-                        let mut c = before.clone();
-                        // A double-faced token copy's copy exceptions (CR 707.8a) are
+                        let own = crate::merge::own_component(self, *t);
+                        // A double-faced copy's copy exceptions (CR 707.8a, 707.10g) are
                         // applied this way: the characteristic-defining abilities of what
                         // it copies that define a characteristic they set aren't copied
                         // (CR 707.9d; a 1/1 Soul Separator copy of Sage of Ancient Lore).
-                        if crate::copy_rules::is_double_faced_token(self, *t) {
-                            crate::copy::drop_overridden_cdas(&mut c, mods);
-                        }
-                        for m in mods {
-                            apply_mod(&mut c, m, self, &ctx, *t);
-                        }
-                        drop_ungainable_subtypes(&mut c, &before);
+                        let c = if crate::copy_rules::is_double_faced_copy(self, own) {
+                            let mut c = self.with_copy_exceptions(before, mods, &ctx, *t, None);
+                            if let Some(p) = c.printed.as_mut() {
+                                p.note_changes(mods.iter().cloned());
+                            }
+                            c
+                        } else {
+                            let mut c = before.clone();
+                            for m in mods {
+                                apply_mod(&mut c, m, self, &ctx, *t);
+                            }
+                            drop_ungainable_subtypes(&mut c, &before);
+                            c
+                        };
                         self.objects[t.0 as usize].chars = c;
+                        crate::merge::cover_copy(self, *t, at);
                     }
                 }
                 continue;
@@ -641,6 +668,7 @@ impl Game {
                     continue;
                 }
                 self.apply_copy_values(*t, values, exceptions, eff.id, eff.source, eff.controller);
+                crate::merge::cover_copy(self, *t, at);
             }
         }
 
@@ -863,16 +891,13 @@ impl Game {
         source: Option<ObjectId>,
         controller: PlayerId,
     ) {
+        let ctx = Ctx::new(source, controller);
         // A flipped permanent copying a flip card has its alternative
         // characteristics, an unflipped one its normal ones, whatever the status of what
         // it copies (CR 707.3, 110.5c).
-        let v = if self.objects[t.0 as usize].flipped {
-            crate::flip::flipped_copy_values(values).unwrap_or_else(|| values.clone())
-        } else {
-            crate::flip::unflipped_copy_values(values).unwrap_or_else(|| values.clone())
-        };
+        let v = crate::flip::copy_values_by_status(self, values, t, &ctx)
+            .unwrap_or_else(|| values.clone());
         let own_color = self.objects[t.0 as usize].chars.colors;
-        let ctx = Ctx::new(source, controller);
         self.objects[t.0 as usize].chars =
             self.copied_with_exceptions(v, exceptions, eff_id, &ctx, t, Some(own_color));
     }
@@ -889,12 +914,34 @@ impl Game {
         t: ObjectId,
         own_color: Option<ColorSet>,
     ) -> Characteristics {
-        let values = v.clone();
         v.abilities = v
             .abilities
             .iter()
             .map(|a| copied_ability(a, eff_id))
             .collect();
+        let own_color = own_color.unwrap_or(v.colors);
+        let mut v = self.with_copy_exceptions(v, exceptions, ctx, t, Some(own_color));
+        if let Some(p) = v.printed.as_mut() {
+            p.copied = true;
+            p.note_changes(exceptions.iter().map(|m| match m {
+                Modification::KeepsOwnColor => Modification::SetColors(own_color),
+                m => m.clone(),
+            }));
+        }
+        v
+    }
+
+    /// The values `values` with the exceptions of one copy effect applied (CR 707.9b, 707.9d);
+    /// for the other parameters see [`Game::copied_with_exceptions`].
+    pub(crate) fn with_copy_exceptions(
+        &self,
+        values: Characteristics,
+        exceptions: &[Modification],
+        ctx: &Ctx,
+        t: ObjectId,
+        own_color: Option<ColorSet>,
+    ) -> Characteristics {
+        let mut v = values.clone();
         crate::copy::drop_overridden_cdas(&mut v, exceptions);
         for m in exceptions {
             // "except it doesn't copy that creature's color": the object retains the color

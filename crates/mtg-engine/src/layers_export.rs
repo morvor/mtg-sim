@@ -363,6 +363,29 @@ impl Tx<'_> {
             if o.phased_out_indirectly && !o.phased_out {
                 return Err("phasing".into());
             }
+            // What merging makes of a permanent is a copiable effect with a timestamp of its own
+            // (CR 731.2a, 613.2a), exported as part of the printed characteristics: only right
+            // while no other copiable effect applies before it.
+            let copiable = |e: &&ContinuousEffect| {
+                e.layer1.is_some() && matches!(&e.affected, Affected::Objects(v) if v.contains(&id))
+            };
+            if let Some(at) = crate::merge::last_merge(g, id) {
+                let copied = g.effects.iter().filter(copiable).any(|e| e.timestamp < at);
+                let copies = |s: &ObjectId| crate::static_copy::makes_copies(g.obj(*s));
+                if copied || self.ids.iter().any(copies) {
+                    return Err("merged after a copy effect".into());
+                }
+            }
+            // A double-faced copy of a double-faced copy, each made with exceptions (CR 707.3,
+            // 707.8a): each one's are exported as a copy of the printed values with them.
+            let made = |e: &&ContinuousEffect| {
+                copiable(e) && matches!(e.layer1, Some(Layer1::Copiable(_)))
+            };
+            if crate::copy_rules::is_double_faced_copy(g, id)
+                && g.effects.iter().filter(made).count() > 1
+            {
+                return Err("double-faced copy of a copy with exceptions".into());
+            }
             if o.is_spell() {
                 // Text changes keywords make on their own spells (overload, bestow; applied
                 // after layer 3, `kw::spell_text_changes`): not modelled.
@@ -553,9 +576,9 @@ impl Tx<'_> {
             let Affected::Objects(v) = &e.affected else {
                 continue;
             };
-            // A double-faced token copy's exceptions (CR 707.8a): exported as a copy effect
+            // A double-faced copy's exceptions (CR 707.8a, 707.10g): exported as a copy effect
             // with those exceptions (`resolved_effect`), so the reference applies 707.9d.
-            if crate::copy_rules::is_double_faced_token(g, id) {
+            if crate::copy_rules::is_double_faced_copy(g, id) {
                 continue;
             }
             if !v.contains(&id) {
@@ -2502,13 +2525,13 @@ impl Tx<'_> {
                 }
                 m.insert("mods".into(), J::Array(mods));
             }
-            // A double-faced token created as a copy "except ..." (CR 707.8a): a copy of its
-            // own values with those exceptions, so the reference decides which of its
-            // characteristic-defining abilities the exceptions override (CR 707.9d).
+            // A double-faced token or spell made as a copy "except ..." (CR 707.8a, 707.10g): a
+            // copy of its own values with those exceptions, so the reference decides which of
+            // its characteristic-defining abilities the exceptions override (CR 707.9d).
             Some(Layer1::Copiable(mods)) => {
                 let target = match &e.affected {
                     Affected::Objects(v) => v.iter().copied().find(|o| {
-                        self.ids.contains(o) && crate::copy_rules::is_double_faced_token(g, *o)
+                        self.ids.contains(o) && crate::copy_rules::is_double_faced_copy(g, *o)
                     }),
                     _ => None,
                 };

@@ -12,7 +12,7 @@
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
-use crate::object::{Characteristics, Zone};
+use crate::object::{Characteristics, GameObject, Zone};
 use crate::types::*;
 use std::sync::Arc;
 
@@ -75,6 +75,15 @@ pub(crate) fn values_for(
         }
     }
     None
+}
+
+/// Whether the object `o` has a static ability whose effect copies.
+pub(crate) fn makes_copies(o: &GameObject) -> bool {
+    o.chars.abilities.iter().any(|a| {
+        matches!(&a.kind, AbilityKind::Static(s) if matches!(&s.effect,
+            StaticEffect::Continuous { mods, .. }
+                if mods.iter().any(|m| matches!(m, Modification::CopyOf(_)))))
+    })
 }
 
 /// The static copy effects of the permanents in `live` that apply now, locking in the

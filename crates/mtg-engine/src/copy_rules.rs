@@ -456,46 +456,46 @@ pub fn copy_with_target(
 /// CR 707.8a: a token that's a copy of a double-faced permanent or card is a
 /// double-faced token with both faces, entering with the face up that the original has
 /// up. Returns the face it should enter with when `src` is such an object whose copiable
-/// values are those of its card (no other copy effect applies to it): the token then takes
-/// each face's characteristics from the card instead of a single set of copied values.
+/// values are those of its card (no other copy effect applies to it), perhaps with the
+/// exceptions of the copy effect that made it (a double-faced token, a copy of a double-faced
+/// spell): the token then takes each face's characteristics from the card, with those
+/// exceptions ([`copied_changes`]), instead of a single set of copied values. A merged
+/// permanent isn't a double-faced permanent (CR 731.2i).
 pub fn double_faced_copy_face(g: &Game, src: ObjectId) -> Option<FaceState> {
     let o = g.obj(src);
-    let card = o.card.as_ref()?;
-    let transforming = matches!(
-        card.layout,
-        crate::card::Layout::Transform
-            | crate::card::Layout::ModalDfc
-            | crate::card::Layout::DoubleFacedToken
-            | crate::card::Layout::Battle
-    );
-    if !transforming || card.faces.len() < 2 || o.face_down {
+    if !has_two_faces(o) || o.face_down || crate::merge::is_merged(g, src) {
         return None;
     }
-    let face = match o.face {
+    // Only if no copy effect changed its copiable values.
+    if o.copiable.printed.as_ref().is_some_and(|p| p.copied) {
+        return None;
+    }
+    Some(match o.face {
         FaceState::Back => FaceState::Back,
         _ => FaceState::Front,
-    };
-    // Only if no copy effect changed its copiable values.
-    let printed = card.characteristics(face);
-    (o.copiable.name == printed.name && o.copiable.abilities.len() == printed.abilities.len())
-        .then_some(face)
+    })
 }
 
-/// Whether the object is a double-faced token: a token copy of a double-faced object
-/// (CR 707.8a) or a double-faced token made with its own characteristics.
-pub fn is_double_faced_token(g: &Game, id: ObjectId) -> bool {
+/// The exceptions of the copy effects that made `src` what it is, each effect's as one entry
+/// of the list: they're part of what a copy of it copies (CR 707.3), on each of its faces.
+pub fn copied_changes(g: &Game, src: ObjectId) -> Vec<std::sync::Arc<[Modification]>> {
+    let printed = g.obj(src).copiable.printed.as_ref();
+    printed.map(|p| p.changes.clone()).unwrap_or_default()
+}
+
+/// Whether the object is represented by a double-faced card or a double-faced copy of one.
+fn has_two_faces(o: &crate::object::GameObject) -> bool {
+    o.card
+        .as_ref()
+        .is_some_and(|card| card.faces.len() >= 2 && card.layout.is_double_faced())
+}
+
+/// Whether the object is a double-faced token, a token copy of a double-faced object (CR
+/// 707.8a) among them, or a copy of a double-faced spell (CR 707.10g): the exceptions of the
+/// copy effect that made it hold for each of its faces.
+pub fn is_double_faced_copy(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
-    o.kind == ObjKind::Token
-        && o.card.as_ref().is_some_and(|card| {
-            card.faces.len() >= 2
-                && matches!(
-                    card.layout,
-                    crate::card::Layout::Transform
-                        | crate::card::Layout::ModalDfc
-                        | crate::card::Layout::DoubleFacedToken
-                        | crate::card::Layout::Battle
-                )
-        })
+    matches!(o.kind, ObjKind::Token | ObjKind::SpellCopy) && has_two_faces(o)
 }
 
 /// What "a copy of [phrase]" refers to when the phrase names the object the ability

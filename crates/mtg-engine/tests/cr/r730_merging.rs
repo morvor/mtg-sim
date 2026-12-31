@@ -27,12 +27,13 @@ fn mutate_gemrazer(t: &mut TestGame, p: PlayerId, target: ObjectId, on_top: bool
     mutate_with(t, p, "Gemrazer", target, on_top);
 }
 
-/// `p` casts a mutating creature card (Gemrazer or Dreamtail Heron: "Flying; Mutate
-/// {3}{U}; Whenever this creature mutates, draw a card.") for its mutate cost onto
-/// `target`, and it resolves.
+/// `p` casts a mutating creature card (Gemrazer, Auspicious Starrix or Dreamtail Heron:
+/// "Flying; Mutate {3}{U}; Whenever this creature mutates, draw a card.") for its mutate cost
+/// onto `target`, and it resolves.
 pub fn mutate_with(t: &mut TestGame, p: PlayerId, name: &str, target: ObjectId, on_top: bool) {
     let gem = t.hand(p, name);
     let (colored, ty, generic) = match name {
+        "Auspicious Starrix" => (1, ManaType::G, 5),
         "Dreamtail Heron" => (1, ManaType::U, 3),
         _ => (2, ManaType::G, 1),
     };

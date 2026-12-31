@@ -60,7 +60,7 @@ pub fn inset(g: &Game, id: ObjectId) -> Option<Inset> {
     if o.face_down || on_stack_as(g, id).is_some() {
         return None;
     }
-    let printed = o.chars.printed.as_ref().map(|p| &p.0);
+    let printed = o.chars.printed.as_ref().map(|p| &p.card);
     // Cards whose characteristics aren't computed (in a library) are their own card.
     let uncomputed = matches!(o.zone, Zone::Library(_) | Zone::Nowhere);
     let card = printed.or(o.card.as_ref().filter(|_| uncomputed))?;

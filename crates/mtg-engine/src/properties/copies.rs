@@ -183,7 +183,7 @@ fn values(c: &Characteristics, names: &[&str]) -> Values {
             "printed card",
             c.printed
                 .as_ref()
-                .map(|p| p.0.name.to_string())
+                .map(|p| p.card.name.to_string())
                 .unwrap_or_default(),
         ),
     ])
@@ -193,7 +193,7 @@ fn values(c: &Characteristics, names: &[&str]) -> Values {
 /// them, CR 709.5b, 716.2b).
 fn printed_values(def: &Arc<CardDef>, face: FaceState, names: &[&str]) -> Values {
     let mut c = def.characteristics(face);
-    c.printed = Some(crate::card::PrintedCard(def.clone()));
+    c.printed = Some(crate::card::PrintedCard::new(def.clone()));
     values(&c, names)
 }
 

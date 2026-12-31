@@ -41,7 +41,7 @@ pub fn take_initiative(g: &mut Game, p: PlayerId) {
 fn prepare_card(g: &Game, o: ObjectId) -> Option<std::sync::Arc<crate::card::CardDef>> {
     let ob = g.obj(o);
     let card = match &ob.copiable.printed {
-        Some(p) => Some(p.0.clone()),
+        Some(p) => Some(p.card.clone()),
         // Characteristics not computed (a card in a library): its own card.
         None if matches!(ob.zone, Zone::Library(_) | Zone::Nowhere) => ob.card.clone(),
         None => None,

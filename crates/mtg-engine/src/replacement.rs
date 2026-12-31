@@ -162,6 +162,28 @@ pub struct EntersAs {
     pub only_if: Option<Filter>,
 }
 
+/// A copiable effect the permanent `obj` enters with, whose timestamp it gets as it enters
+/// ([`EtbInfo::entry_effects`]).
+fn entry_layer1(
+    g: &Game,
+    id: u32,
+    obj: ObjectId,
+    controller: PlayerId,
+    layer1: Layer1,
+) -> ContinuousEffect {
+    ContinuousEffect {
+        id,
+        source: Some(obj),
+        controller,
+        timestamp: 0,
+        duration: Duration::Permanent,
+        affected: Affected::Objects(vec![obj]),
+        mods: vec![],
+        layer1: Some(layer1),
+        created_turn: g.turn.number,
+    }
+}
+
 impl EtbInfo {
     /// Before a later "enter as a copy" replacement gives it the copy effect it enters with:
     /// what has applied to its copiable values so far applies before that one (see
@@ -176,6 +198,24 @@ impl EtbInfo {
         }
         self.as_enters_effects.clear();
         self.copiable_mods.clear();
+    }
+
+    /// The double-faced token `obj` is a copy of an object that the exceptions `changes` of
+    /// earlier copy effects had made what it was (CR 707.3, 707.8a), each effect's as one entry:
+    /// they apply before anything else that's to apply to its copiable values.
+    pub(crate) fn changed_before(
+        &mut self,
+        g: &mut Game,
+        obj: ObjectId,
+        controller: PlayerId,
+        changes: &[Arc<[Modification]>],
+    ) {
+        for mods in changes {
+            let id = g.new_effect_id();
+            let change = Layer1::Copiable(mods.to_vec());
+            self.before_copy
+                .push(entry_layer1(g, id, obj, controller, change));
+        }
     }
 
     /// It enters as a copy: the value of X chosen for the spell it was isn't that of the
@@ -204,17 +244,7 @@ impl EtbInfo {
         obj: ObjectId,
         controller: PlayerId,
     ) -> Vec<(ContinuousEffect, bool)> {
-        let layer1 = |id: u32, layer1: Layer1| ContinuousEffect {
-            id,
-            source: Some(obj),
-            controller,
-            timestamp: 0,
-            duration: Duration::Permanent,
-            affected: Affected::Objects(vec![obj]),
-            mods: vec![],
-            layer1: Some(layer1),
-            created_turn: g.turn.number,
-        };
+        let layer1 = |id: u32, layer1: Layer1| entry_layer1(g, id, obj, controller, layer1);
         let onto_it = |e: &ContinuousEffect| {
             let mut e = e.clone();
             e.affected = Affected::Objects(vec![obj]);
@@ -3836,7 +3866,7 @@ impl Game {
                 let mut c = ctx.clone();
                 c.event = Some(event_info_of(&ev));
                 self.repl_context.push(applied.to_vec());
-                self.rider_scope(|g| g.exec(&effect, &mut c));
+                self.rider_scope(|g| crate::reveal::until_done(g, |g| g.exec(&effect, &mut c)));
                 self.repl_context.pop();
                 vec![ev]
             }
@@ -3948,7 +3978,7 @@ impl Game {
         let outer_statics =
             (!crate::draw_rules::draws_cards(effect)).then(|| self.open_batch_statics(true));
         self.repl_context.push(applied.to_vec());
-        self.rider_scope(|g| g.exec(effect, c));
+        self.rider_scope(|g| crate::reveal::until_done(g, |g| g.exec(effect, c)));
         self.repl_context.pop();
         if let Some(outer) = outer_statics {
             self.close_batch_statics(outer);

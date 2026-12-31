@@ -769,7 +769,7 @@ pub fn replace_multiple_draws(g: &mut Game, p: PlayerId, n: u32) -> Option<Vec<O
             let mut ctx_applied = applied;
             ctx_applied.push(key);
             g.repl_context.push(ctx_applied);
-            g.exec(&effect, &mut ctx);
+            crate::reveal::until_done(g, |g| g.exec(&effect, &mut ctx));
             g.repl_context.pop();
             Some(vec![])
         }

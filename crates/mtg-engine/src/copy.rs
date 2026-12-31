@@ -317,7 +317,9 @@ pub(crate) fn uncreate_copy(g: &mut Game, copy: ObjectId, events_before: usize) 
 /// Makes `mods` exceptions of the copy effect that created the spell copy `copy`
 /// ("except the copy isn't legendary", CR 707.9b): a copy effect on it that copies its
 /// own copiable values with those exceptions, lasting for as long as it exists (a copy
-/// of a permanent spell keeps its copiable values as it becomes a token, CR 608.3f).
+/// of a permanent spell keeps its copiable values as it becomes a token, CR 608.3f). They
+/// hold for both faces of a copy of a double-faced spell (CR 707.10g), whose characteristics
+/// stay those of the face it has up.
 pub fn add_copy_exceptions(
     g: &mut Game,
     copy: ObjectId,
@@ -327,7 +329,14 @@ pub fn add_copy_exceptions(
     if mods.is_empty() {
         return;
     }
-    let values = g.obj(copy).copiable.clone();
+    let layer1 = if crate::copy_rules::is_double_faced_copy(g, copy) {
+        crate::game::Layer1::Copiable(mods.to_vec())
+    } else {
+        crate::game::Layer1::Copy {
+            values: Box::new(g.obj(copy).copiable.clone()),
+            exceptions: mods.to_vec(),
+        }
+    };
     let id = g.new_effect_id();
     let timestamp = g.new_timestamp();
     let created_turn = g.turn.number;
@@ -339,10 +348,7 @@ pub fn add_copy_exceptions(
         duration: crate::ability::Duration::Permanent,
         affected: crate::game::Affected::Objects(vec![copy]),
         mods: vec![],
-        layer1: Some(crate::game::Layer1::Copy {
-            values: Box::new(values),
-            exceptions: mods.to_vec(),
-        }),
+        layer1: Some(layer1),
         created_turn,
     });
     g.dirty = true;

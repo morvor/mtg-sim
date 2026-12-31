@@ -3031,7 +3031,14 @@ impl Game {
     ) -> MoveEv {
         let tok = self.create_token_object(spec.chars.clone(), creator);
         if let Some(card) = &spec.card {
-            self.objects[tok.0 as usize].card = Some(card.clone());
+            // (A merged permanent isn't double-faced, whatever its topmost component is, CR
+            // 731.2i, so neither is a copy of it, CR 707.8a.)
+            let merged = spec
+                .copy_of
+                .is_some_and(|o| crate::merge::is_merged(self, o));
+            if !(merged && card.layout.is_double_faced()) {
+                self.objects[tok.0 as usize].card = Some(card.clone());
+            }
         }
         let mut etb = EtbInfo {
             tapped: spec.tapped,
@@ -3047,6 +3054,10 @@ impl Game {
                 // characteristics come from the same face of the card.
                 Some(face) if spec.card.is_some() => {
                     etb.face = Some(face);
+                    // What it copies may have been made with exceptions too (CR 707.3): they
+                    // applied before this copy effect's.
+                    let earlier = crate::copy_rules::copied_changes(self, src);
+                    etb.changed_before(self, tok, controller, &earlier);
                     etb.copiable_mods = spec.copy_exceptions.clone();
                 }
                 _ => {

@@ -48,7 +48,7 @@ pub struct RoomState {
 fn room_of(c: &Characteristics) -> Option<Arc<CardDef>> {
     c.printed
         .as_ref()
-        .map(|p| p.0.clone())
+        .map(|p| p.card.clone())
         .filter(|card| is_room_card(card))
 }
 
