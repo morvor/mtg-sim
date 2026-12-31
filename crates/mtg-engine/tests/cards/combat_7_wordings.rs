@@ -705,6 +705,22 @@ fn aura_curse_tokens_and_life_loss_of_the_enchanted_player() {
     );
 }
 
+/// `def` round-trips, and no longer does with the first `from` of its compiled abilities
+/// replaced by `to`.
+fn changed_form_reads_differently(def: &CardDef, from: &str, to: &str) {
+    let name = &def.name;
+    let passes = |d: &CardDef| mtg_engine::oracle::render::compare::check_card(d).pass;
+    assert!(passes(def), "{name}");
+    let all: Vec<_> = def.faces[0].chars.abilities.iter().cloned().collect();
+    let json = serde_json::to_value(&all).unwrap().to_string();
+    assert!(json.contains(from), "{name}: {from} in {json}");
+    let json = json.replacen(from, to, 1);
+    let all: Vec<mtg_engine::ability::Ability> = serde_json::from_str(&json).unwrap();
+    let mut changed = def.clone();
+    changed.faces[0].chars.abilities = all.into_iter().collect();
+    assert!(!passes(&changed), "{name}: {from} -> {to}");
+}
+
 #[test]
 fn the_cards_words_are_said_only_for_the_cards_compiled_form() {
     cr!("608.2c");
@@ -766,20 +782,34 @@ fn the_cards_words_are_said_only_for_the_cards_compiled_form() {
         ),
         ("The Guardian of Forever", r#""End""#, r#""Upkeep""#),
     ] {
-        let mut def = (*mtg_engine::card::card(name)).clone();
-        assert!(
-            mtg_engine::oracle::render::compare::check_card(&def).pass,
-            "{name}"
-        );
-        let all: Vec<_> = def.faces[0].chars.abilities.iter().cloned().collect();
-        let json = serde_json::to_value(&all).unwrap().to_string();
-        assert!(json.contains(from), "{name}: {from} in {json}");
-        let json = json.replacen(from, to, 1);
-        let all: Vec<mtg_engine::ability::Ability> = serde_json::from_str(&json).unwrap();
-        def.faces[0].chars.abilities = all.into_iter().collect();
-        assert!(
-            !mtg_engine::oracle::render::compare::check_card(&def).pass,
-            "{name}: {from} -> {to}"
-        );
+        changed_form_reads_differently(&mtg_engine::card::card(name), from, to);
+    }
+    // The Unluckiest Planeswalker's last ability (its first isn't compiled by this item).
+    let def = custom_card(
+        "Unlucky Drill",
+        "Legendary Planeswalker",
+        None,
+        "−3: Discard your hand, then draw cards equal to twice the number of Auras you control. For each Aura attached to you, attach it to an opponent of your choice.",
+    );
+    for (from, to) in [
+        (
+            "attach each to a player:opponent",
+            "attach each to a player:player",
+        ),
+        (
+            r#"{"AttachedToAnyOf":{"Players":"You"}}"#,
+            r#"{"AttachedToAnyOf":{"Players":"EachOpponent"}}"#,
+        ),
+        (
+            r#"{"Subtype":"Aura"},{"AttachedToAnyOf""#,
+            r#"{"Subtype":"Curse"},{"AttachedToAnyOf""#,
+        ),
+        (r#"{"Const":2},{"Count""#, r#"{"Const":3},{"Count""#),
+        (
+            r#""DiscardHand":{"who":"You"}"#,
+            r#""DiscardHand":{"who":"EachOpponent"}"#,
+        ),
+    ] {
+        changed_form_reads_differently(&def, from, to);
     }
 }

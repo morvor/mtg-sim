@@ -141,23 +141,6 @@ impl Renderer<'_> {
                     "for each of them, you may reselect which player or permanent that creature is attacking".into()
                 })
             }
-            // "For each Aura attached to you, attach it to an opponent of your choice."
-            Effect::Seq(v) => {
-                let [Effect::Store {
-                    var: ATTACHING,
-                    sel: Sel::All(f),
-                }, Effect::Custom(n)] = v.as_slice()
-                else {
-                    return None;
-                };
-                let to = match n.strip_prefix(ATTACH_TO_PLAYER)? {
-                    "opponent" => "an opponent",
-                    "player" => "a player",
-                    _ => return None,
-                };
-                let what = self.noun(f, Num::One);
-                Some(format!("for each {what}, attach it to {to} of your choice"))
-            }
             // "Each of those creatures has "..." for as long as it has an odor counter on
             // it": the targets chosen one for each opponent.
             Effect::Modify {
@@ -175,6 +158,28 @@ impl Renderer<'_> {
             }
             _ => None,
         }
+    }
+
+    /// Instructions said together: (the text, how many instructions). "For each Aura attached
+    /// to you, attach it to an opponent of your choice."
+    pub(crate) fn combat7_seq(&mut self, v: &[Effect]) -> Option<(String, usize)> {
+        let [Effect::Store {
+            var: ATTACHING,
+            sel: Sel::All(f),
+        }, Effect::Custom(n), ..] = v
+        else {
+            return None;
+        };
+        let to = match n.strip_prefix(ATTACH_TO_PLAYER)? {
+            "opponent" => "an opponent",
+            "player" => "a player",
+            _ => return None,
+        };
+        let what = self.noun(f, Num::One);
+        Some((
+            format!("for each {what}, attach it to {to} of your choice"),
+            2,
+        ))
     }
 
     /// "Create a legendary black Aura Curse enchantment token named ~'s Curse attached to

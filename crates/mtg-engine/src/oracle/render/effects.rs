@@ -5617,6 +5617,7 @@ impl Renderer<'_> {
                 .or_else(|| self.pairs_seq(v, i))
                 .or_else(|| self.cards7_seq(v, i))
                 .or_else(|| self.libraries7_seq(v, i))
+                .or_else(|| self.combat7_seq(&v[i..]))
             {
                 parts.push(s);
                 i += used;
