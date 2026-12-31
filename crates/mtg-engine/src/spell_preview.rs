@@ -137,32 +137,23 @@ fn own_effects_on_the_stack(c: &Characteristics) -> bool {
 
 /// Whether a static ability of a permanent (or an object in the command zone), or an effect of
 /// a resolved spell or ability, may read the cards of a hand, a library or a graveyard: a card
-/// leaving one to be cast may change the permanents then (CR 601.2a). What only replaces a move
-/// between zones (Rest in Peace) or sets a maximum hand size (Reliquary Tower) names those zones
-/// too, but changes nothing of what a spell being cast has to go by.
+/// leaving one to be cast may change the permanents then (CR 601.2a), or what the spell's costs
+/// can be paid with.
 pub(crate) fn zones_read_in_play(g: &Game) -> bool {
     std::thread_local! {
         /// The answer for each ability, by its uid.
         static READS: std::cell::RefCell<std::collections::HashMap<u64, bool>> =
             std::cell::RefCell::new(std::collections::HashMap::new());
     }
-    let reads = |text: String| {
-        ["Hand", "Hellbent", "Graveyard", "Library"]
-            .iter()
-            .any(|z| text.contains(z))
-    };
     let ability_reads = |a: &Ability| {
         let AbilityKind::Static(s) = &a.kind else {
             return false;
         };
-        if about_moves_or_hand_size(&s.effect) {
-            return false;
-        }
         READS.with_borrow_mut(|m| {
             if m.len() > 50_000 {
                 m.clear();
             }
-            *m.entry(a.uid).or_insert_with(|| reads(format!("{s:?}")))
+            *m.entry(a.uid).or_insert_with(|| static_reads_zones(s))
         })
     };
     g.battlefield
@@ -171,23 +162,55 @@ pub(crate) fn zones_read_in_play(g: &Game) -> bool {
         .any(|id| g.obj(*id).chars.abilities.iter().any(ability_reads))
         || g.effects
             .iter()
-            .any(|e| !fixed_effect(e) && reads(format!("{e:?}")))
+            .any(|e| !fixed_effect(e) && names_zones(&format!("{e:?}")))
 }
 
-/// Whether a static ability only replaces a move between zones or says how many cards a player
-/// may keep in hand.
-fn about_moves_or_hand_size(e: &StaticEffect) -> bool {
-    match e {
-        StaticEffect::Replacement(d) => matches!(
-            d.event,
-            ReplacementEvent::ZoneChange { .. } | ReplacementEvent::Dies(_)
-        ),
-        StaticEffect::PlayerEffect { effect, .. } => matches!(
-            effect,
-            PlayerModification::MaxHandSize(_) | PlayerModification::HandSizeDelta(_)
-        ),
-        _ => false,
-    }
+/// Whether `text`, an ability or effect written out, names a hand, a library or a graveyard, also
+/// in the name of a custom value or condition ("chroma:graveyard:B", Umbra Stalker).
+fn names_zones(text: &str) -> bool {
+    [
+        "Hand",
+        "hand",
+        "Hellbent",
+        "hellbent",
+        "Graveyard",
+        "graveyard",
+        "Librar",
+        "librar",
+    ]
+    .iter()
+    .any(|z| text.contains(z))
+}
+
+/// Whether a static ability may read the cards of those zones, or how many there are.
+///
+/// Some only name the zones. A maximum hand size (Reliquary Tower) matters in the cleanup step
+/// alone (CR 402.2, 514.1), whatever it depends on. An effect that replaces a move between zones
+/// (Rest in Peace) names those the object would go from and to and the one it goes to instead.
+/// Such an effect can decide whether a spell can be paid for (a creature sacrificed for mana is
+/// exiled for delve only if it gets to the graveyard, `cost_order::put_elsewhere`), so when it
+/// applies, to what, and what else happens still count.
+fn static_reads_zones(s: &StaticAbility) -> bool {
+    let effect = match &s.effect {
+        StaticEffect::PlayerEffect {
+            effect: PlayerModification::MaxHandSize(_) | PlayerModification::HandSizeDelta(_),
+            ..
+        } => return false,
+        StaticEffect::Replacement(d) => {
+            let mut d = d.clone();
+            if let ReplacementEvent::ZoneChange { from, to, .. } = &mut d.event {
+                (*from, *to) = (None, None);
+            }
+            if let ReplacementAction::MoveInstead(to)
+            | ReplacementAction::RevealAndMoveInstead(to) = &mut d.action
+            {
+                to.zone = ZoneKind::Exile;
+            }
+            format!("{d:?}")
+        }
+        e => format!("{e:?}"),
+    };
+    names_zones(&effect) || (s.condition.as_ref()).is_some_and(|c| names_zones(&format!("{c:?}")))
 }
 
 /// Whether an effect of a resolved spell or ability plainly reads nothing: it changes given objects
@@ -233,22 +256,38 @@ mod tests {
     use super::zones_read_in_play;
     use crate::testing::{TestGame, P0, P1};
 
-    /// Permanents that name a hand, a library or a graveyard only to replace moves or to set
-    /// a maximum hand size don't read them; one that counts their cards does.
-    #[test]
-    fn replaced_moves_and_hand_sizes_read_no_zone() {
+    /// Whether the zones are read with these permanents in play.
+    fn read_by(names: &[&str]) -> bool {
         let mut t = TestGame::new(2);
-        for name in ["Rest in Peace", "Wheel of Sun and Moon", "Reliquary Tower"] {
+        for name in names {
             t.battlefield(P0, name);
         }
-        t.battlefield(P1, "Recycle");
-        assert!(!zones_read_in_play(&t.g));
-        // Maro's power and toughness are the number of cards in its controller's hand.
-        let mut with_maro = TestGame::new(2);
-        with_maro.battlefield(P1, "Maro");
-        assert!(zones_read_in_play(&with_maro.g));
-        // An effect of a resolved spell: +1/+1 until end of turn reads nothing.
-        let bears = t.battlefield(P0, "Grizzly Bears");
+        zones_read_in_play(&t.g)
+    }
+
+    /// Permanents that name a hand, a library or a graveyard only to replace moves or to set
+    /// a maximum hand size don't read them, whatever that size depends on; those that count their
+    /// cards do, also where the engine's own names say so (Umbra Stalker, Isleback Spawn).
+    #[test]
+    fn replaced_moves_and_hand_sizes_read_no_zone() {
+        assert!(!read_by(&[
+            "Rest in Peace",
+            "Wheel of Sun and Moon",
+            "Blightsteel Colossus",
+            "Reliquary Tower",
+            "Recycle",
+            "Winter, Misanthropic Guide",
+        ]));
+        for reader in ["Maro", "Tarmogoyf", "Umbra Stalker", "Isleback Spawn"] {
+            assert!(read_by(&[reader]), "{reader}");
+        }
+    }
+
+    /// An effect of a resolved spell that's fixed (+3/+3 until end of turn) reads nothing.
+    #[test]
+    fn a_fixed_effect_reads_no_zone() {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P1, "Grizzly Bears");
         let growth = t.hand(P0, "Giant Growth");
         t.lands(P0, "Forest", 1);
         t.cast(P0, growth).target(bears).go();
