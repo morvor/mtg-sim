@@ -2781,7 +2781,6 @@ impl Game {
             }
             Effect::WithPlayTerms { terms, effect } => {
                 // The permissions the effect gives come with the terms.
-                let terms = &crate::permissions::fix_amounts(self, terms, ctx);
                 let before = self.play_grants.len();
                 // Spells cast as the effect resolves are cast with the terms too.
                 crate::permissions::with_resolution_terms(self, terms, |g| g.exec(effect, ctx));

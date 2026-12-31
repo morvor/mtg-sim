@@ -809,25 +809,24 @@ fn strip_from<'a>(s: &'a str, p: &mut Perm) -> Option<(From, &'a str)> {
 /// graveyard": the cost, in the imperative.
 fn gerund_cost(s: &str) -> Option<Cost> {
     // "you may cast that card by paying an amount of {E} equal to its mana value" (Amped
-    // Raptor), "you may cast the exiled card ... by waterbending {X} ..., where X is its mana
-    // value" (Hama, the Bloodbender): the card's as the effect resolves, whatever spell it's
-    // cast as (CR 611.2d; `permissions::fix_amounts`; register
-    // `cost-by-the-exiled-cards-mana-value`).
-    let its_mana_value = Value::ManaValueOf(Box::new(Sel::Var(vars::IT)));
+    // Raptor): energy relative to the spell, whichever half or face is cast (see
+    // `permissions::spell_relative_cost`; register `cost-by-its-mana-value-is-the-spells`).
+    // "you may cast the exiled card ... by waterbending {X} ..., where X is its mana value"
+    // (Hama, the Bloodbender): the waterbend cost relative to the spell (CR 701.67a).
     if s == "waterbending {x} where x is its mana value" {
         return Some(
             Cost::free().with(CostPart::Effect(Box::new(Effect::KeywordAction {
                 action: KeywordAction::Waterbend,
                 who: PlayerRef::You,
                 what: Sel::None,
-                n: its_mana_value,
+                n: Value::ManaValueOf(Box::new(Sel::This)),
             }))),
         );
     }
     if s == "paying an amount of {e} equal to its mana value" {
         return Some(Cost {
             mana: None,
-            parts: vec![CostPart::PayEnergy(its_mana_value)],
+            parts: vec![CostPart::PayEnergy(Value::ManaValueOf(Box::new(Sel::This)))],
         });
     }
     let mut parts = Vec::new();

@@ -7,8 +7,9 @@
 //! `permissions::choose_cast_permission`; register `permission-choice-always-asked`). In
 //! the player's own hand, where the rules let them cast the card, an effect's permission is
 //! offered with the card's own way only if it changes how it's cast. A cost a permission
-//! sets relative to the exiled card ("waterbending {X} ..., where X is its mana value") is
-//! fixed as the permission is given (`permissions::fix_amounts`, CR 611.2d). Written for survivors of the
+//! sets relative to the spell ("waterbending {X} ..., where X is its mana value") is the
+//! spell's: for a split card, that of the half cast, not the card's combined mana value
+//! where it is (`permissions::spell_relative_cost`, CR 709.3a). Written for survivors of the
 //! November 2026 mutation run of `permissions.rs` (docs/MUTATION.md).
 
 use mtg_engine::decision::{Action, Answer};
@@ -272,17 +273,20 @@ fn an_escape_creature_with_muldrotha_offers_both_and_the_chosen_permission_is_us
     }
 }
 
-/// Kills the arm for an `Effect::KeywordAction` cost deleted in `permissions::with_values`, and
-/// the guard on "its mana value" there: Hama, the Bloodbender's permission lets P0 cast the card
-/// it exiled "by waterbending {X} rather than paying its mana cost, where X is its mana value".
-/// It exiles Fire // Ice, whose mana value in exile is that of its two halves combined, 4 (CR
-/// 709.4b). That's the X, determined as Hama's ability resolves (CR 611.2d), also for Fire, a
-/// spell with mana value 2 (CR 709.3a). (Until question-sets-1, Dec 31, this test had the X be
-/// that of the half cast.) An Island and Hama to tap can't pay it; three Islands and Hama can.
+/// Kills `permissions.rs:598:21` (in `permissions::spell_relative_cost`, the arm for an
+/// `Effect::KeywordAction` cost deleted) and `583:38` with `false` (the guard `matches!(**s,
+/// Sel::This)` of "its mana value": no amount is given for the spell). Hama, the Bloodbender's
+/// permission lets P0 cast the card it exiled "by waterbending {X} rather than paying its mana
+/// cost, where X is its mana value". It exiles Fire // Ice, whose mana value in exile is that
+/// of its two halves combined, 4 (CR 709.4b); cast as Fire it's a spell with mana value 2
+/// (CR 709.3a), and that's the X. With either mutant the X stays "its mana value", read as the
+/// spell is paid for (on the stack: 2, so the payment itself doesn't change), but read for the
+/// card in exile (4) when the engine judges whether P0 can begin to cast it: with an Island
+/// and Hama to tap, P0 can pay {2} but not {4}, so the cast isn't among P0's legal actions.
 #[test]
-fn hama_waterbends_the_mana_value_the_split_card_had_in_exile() {
-    cr!("709.4b", "709.3a", "701.67a", "118.9", "611.2d");
-    interp!("cost-by-the-exiled-cards-mana-value");
+fn hama_waterbends_the_mana_value_of_the_half_cast_from_a_split_card() {
+    cr!("709.4b", "709.3a", "701.67a", "118.9");
+    interp!("cost-by-its-mana-value-is-the-spells");
     ruling!(
         "Fire // Ice",
         "A split card's characteristics are a combination of its two halves while it is not on the stack"
@@ -301,22 +305,21 @@ fn hama_waterbends_the_mana_value_the_split_card_had_in_exile() {
     let exiled = t.g.current(fire_ice);
     assert_eq!(t.zone(exiled), Zone::Exile, "{}", t.dump_log());
     assert_eq!(t.g.mana_value_of(exiled), 4);
-    // Fire (or Ice) for waterbend {4}.
+    let island = t.battlefield(P0, "Island");
+    // Fire (or Ice) for waterbend {2}: the Island and Hama pay it.
     let pay = CastMethod::Alternative(mtg_engine::casting::PERMISSION_COST);
-    let cast = Action::Cast {
-        card: exiled,
-        method: pay.clone(),
-    };
-    let mut islands = vec![t.battlefield(P0, "Island")];
-    t.g.turn.priority = Some(P0);
-    assert!(!t.g.legal_actions(P0).contains(&cast));
-    islands.extend(t.lands(P0, "Island", 2));
     t.g.turn.priority = Some(P0);
     let actions = t.g.legal_actions(P0);
-    assert!(actions.contains(&cast), "{actions:?}");
+    assert!(
+        actions.contains(&Action::Cast {
+            card: exiled,
+            method: pay.clone()
+        }),
+        "{actions:?}"
+    );
     let fire = t.cast(P0, exiled).method(pay).target(P1).go();
     assert_eq!(t.obj(fire).chars.name, "Fire");
-    assert!(islands.iter().all(|i| t.obj_now(*i).tapped));
+    assert!(t.obj_now(island).tapped);
     assert!(t.obj_now(hama).tapped);
     t.resolve_all();
     assert_eq!(t.life(P1), 18);

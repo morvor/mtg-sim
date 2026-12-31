@@ -244,7 +244,7 @@ fn harmonizing_a_spell_with_a_waterbend_cost() {
 
 #[test]
 fn what_solstice_revelations_finds_and_what_can_be_cast() {
-    cr!("608.2g", "202.3", "712.6a", "118.8", "716.4", "604.3");
+    cr!("608.2g", "202.3", "601.3e", "712.6a", "712.8c", "118.8", "716.4", "113.6");
     question!("name-the-rule", "tla-8");
     const GWEN: &str = "Gwen Stacy // Ghost-Spider";
     const LINDBLUM: &str = "Lindblum, Industrial Regency // Mage Siege";
@@ -332,8 +332,12 @@ fn diaochans_ability_when_the_combat_phases_are_skipped() {
 
 #[test]
 fn what_iroh_gives_flashback() {
-    cr!("716.3a", "716.3d", "702.34a", "601.3e", "616.1", "400.7g", "611.3b");
-    interp!("cast-from-graveyard-grant-ends-with-its-source");
+    cr!("716.3a", "716.3d", "702.34a", "601.3e", "616.1", "400.7g");
+    ruling!(
+        "Iroh, Grand Lotus",
+        "A spell cast using flashback will always be exiled afterward, whether it resolves, is countered, or leaves the stack in some other way."
+    );
+    interp!("cast-from-graveyard-grant-stays-on-the-spell");
     interp!("leaving-the-stack-exile-among-other-replacements");
     question!("name-the-rule", "tla-17");
     const ZANARKAND: &str = "Zanarkand, Ancient Metropolis // Lasting Fayth";
@@ -353,21 +357,11 @@ fn what_iroh_gives_flashback() {
     t.resolve_all();
     assert_eq!(t.zone(iroh), Zone::Hand(P0));
     assert_eq!(t.hand_size(P0), hand + 2);
-    // The flashback that Iroh gave the spell went with Iroh.
-    assert_eq!(t.zone(basics), Zone::Graveyard(P0));
-    // While Iroh stays, it's exiled; so is Lasting Fayth, but P0 may have it exiled as an
-    // Adventure instead, and then play the land.
-    let mut t = game(&["Iroh, Grand Lotus", "Boomerang Basics"]);
-    t.battlefield(P0, "Iroh, Grand Lotus");
-    let basics = t.graveyard(P0, "Boomerang Basics");
-    let crab = t.battlefield(P0, "Shorecomber Crab");
-    add_mana(&mut t, P0, "C");
-    t.cast(P0, basics)
-        .method(flashback.clone())
-        .target(crab)
-        .go();
-    t.resolve_all();
+    // The flashback that Iroh gave the card stayed on the spell though Iroh left (the published
+    // answer has it put into the graveyard).
     assert_eq!(t.zone(basics), Zone::Exile);
+    // Lasting Fayth is exiled too, but P0 may have it exiled as an Adventure instead, and then
+    // play the land.
     for adventure in [true, false] {
         let mut t = game(&["Iroh, Grand Lotus", ZANARKAND]);
         t.battlefield(P0, "Iroh, Grand Lotus");
@@ -389,9 +383,9 @@ fn what_iroh_gives_flashback() {
 }
 
 #[test]
-fn both_halves_of_the_card_hama_exiled_for_their_own_mana_value() {
-    cr!("716.3a", "716.4", "118.9b", "202.3", "611.2d", "701.67a");
-    interp!("cost-by-the-exiled-cards-mana-value");
+fn both_ways_to_cast_the_card_hama_exiled() {
+    cr!("716.3a", "716.4", "118.9b", "202.3", "701.67a");
+    interp!("cost-by-its-mana-value-is-the-spells");
     ruling!(
         "Hama, the Bloodbender",
         "You may only cast a spell this way by paying the waterbend cost."
@@ -414,22 +408,60 @@ fn both_halves_of_the_card_hama_exiled_for_their_own_mana_value() {
         (t, promise)
     };
     let waterbend = CastMethod::Alternative(PERMISSION_COST);
-    // The names of the spells the card can be cast as with this much mana.
-    let castable = |mana: &str| {
-        let mut names = [0, 1].map(|way| {
-            let (mut t, promise) = start(mana);
-            t.answer(P0, DecisionKind::Option, Answer::Index(way));
-            let spell = t.cast(P0, promise).method(waterbend.clone()).try_go();
-            spell.map_or("".into(), |s| name_of(&t, s))
-        });
-        names.sort();
-        names
-    };
+    // Each is cast by waterbending its own mana value, 2 and 3 (the published answer has both
+    // cost the 2 of the card in exile): what the card can be cast as with this much mana.
     let (promise, rebirth) = ("Promise of Aclazotz", "Foul Rebirth");
-    assert_eq!(castable("C"), ["", ""]);
-    assert_eq!(castable("CC"), [rebirth, promise]);
+    for (mana, castable) in [
+        ("C", vec![]),
+        ("CC", vec![promise]),
+        ("CCC", vec![promise, rebirth]),
+    ] {
+        let (mut t, card) = start(mana);
+        let methods = cast_methods(&mut t, P0, card);
+        assert_eq!(methods, vec![waterbend.clone(); castable.len()], "{mana}");
+        for (way, name) in castable.into_iter().enumerate() {
+            let (mut t, card) = start(mana);
+            t.answer(P0, DecisionKind::Option, Answer::Index(way));
+            let spell = t.cast(P0, card).method(waterbend.clone()).go();
+            assert_eq!(name_of(&t, spell), name);
+        }
+    }
     // Not for its mana cost.
-    let (mut t, promise) = start("CCB");
-    let methods = cast_methods(&mut t, P0, promise);
+    let (mut t, card) = start("CCB");
+    let methods = cast_methods(&mut t, P0, card);
     assert!(methods.iter().all(|m| *m == waterbend), "{methods:?}");
+}
+
+/// Magic's rules manager on what "its mana value" refers to there (Sept 24, 2026; the link is in
+/// the register).
+#[test]
+fn amped_raptor_and_either_half_of_a_split_card() {
+    cr!("709.3a", "709.4b", "118.9", "107.14", "608.2g");
+    interp!("cost-by-its-mana-value-is-the-spells");
+    ruling!(
+        "Wear // Tear",
+        "On the stack, a split spell that hasn't been fused has only that half's characteristics and mana value."
+    );
+    for (half, name, energy_left) in [(0, "Wear", 0), (1, "Tear", 1)] {
+        let mut t = game(&["Amped Raptor", "Wear // Tear"]);
+        let artifact = t.battlefield(P1, "Sol Ring");
+        let enchantment = t.battlefield(P1, "Glorious Anthem");
+        let card = t.library_top(P0, "Wear // Tear");
+        let raptor = t.hand(P0, "Amped Raptor");
+        add_mana(&mut t, P0, "RR");
+        t.cast(P0, raptor).go();
+        t.answer_yes(P0, true);
+        t.answer(P0, DecisionKind::Option, Answer::Index(half));
+        t.resolve_all();
+        // The card's mana value is 3 in exile, more than the two energy the Raptor gave.
+        assert_eq!(
+            t.zone(card),
+            Zone::Graveyard(P0),
+            "{name}: {}",
+            t.dump_log()
+        );
+        assert_eq!(t.g.player(P0).counter("energy"), energy_left, "{name}");
+        let left = [artifact, enchantment].map(|p| t.on_battlefield(p));
+        assert_eq!(left, [name != "Wear", name != "Tear"], "{name}");
+    }
 }
