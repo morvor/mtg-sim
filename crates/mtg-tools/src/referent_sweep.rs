@@ -1044,6 +1044,7 @@ fn zone_rows(a: &AbilityDef, kind: &'static str, zone: &str, base: &Row) -> Vec<
         (Some("Graveyard"), "GraveyardOrExile") | (Some("Exile"), "GraveyardOrExile") => {
             String::new()
         }
+        (Some("Command"), "BattlefieldOrCommand") => String::new(),
         (Some(_), "Anywhere") if explained.is_some() => String::new(),
         (Some(t), z) => format!("text-{t}-ast-{z}"),
     };

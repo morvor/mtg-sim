@@ -6,6 +6,10 @@
 //! (CR 603.4) checked as it would trigger and as it resolves. An object that changed
 //! zones is a new object (CR 400.7): if the source left the zone it was in, the ability
 //! does nothing as it resolves.
+//!
+//! "This ability triggers only if [this] is in the command zone or on the battlefield" (Sahir,
+//! Visitor in Darkness) is no such clause: that ability functions in those two zones
+//! (`FunctionZone::BattlefieldOrCommand`) and nothing is checked as it resolves.
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::eval::Ctx;

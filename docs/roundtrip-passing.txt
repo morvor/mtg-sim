@@ -10852,6 +10852,7 @@ Grizzled Angler // Grisly Anglerfish
 Grizzled Leotau
 Grizzled Outcasts // Krallenhorde Wantons
 Grizzled Outrider
+Grizzlegom, Hurloon Hero
 Grizzly Bears
 Grizzly Fate
 Grizzly Ghoul
@@ -15448,6 +15449,7 @@ Matzalantli, the Great Door // The Core
 Mauhúr, Uruk-hai Captain
 Maul Splicer
 Maul of the Skyclaves
+Maular, the Next Evolution
 Maulfist Doorbuster
 Maulfist Revolutionary
 Maulfist Squad
@@ -26273,6 +26275,7 @@ Toil // Trouble
 Toil to Renown
 Toils of Night and Day
 Tokka & Rahzar, Unsupervised
+Tolabow, Loch Rascal
 Tolaria West
 Tolarian Academy
 Tolarian Contempt
@@ -28661,6 +28664,7 @@ Whiteout
 Whitesun's Passage
 Whitewater Naiads
 Whoosh!
+Whtz, the Bibliophile
 Wibbly-wobbly, Timey-wimey
 Wiccan, Rising Magician
 Wiccan, Young Avenger

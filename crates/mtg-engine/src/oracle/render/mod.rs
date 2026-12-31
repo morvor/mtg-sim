@@ -37,6 +37,7 @@ mod custom_extra;
 mod custom_filters;
 mod custom_more;
 mod custom_nodes;
+mod deck_7;
 mod delayed_spell_copy;
 mod dig;
 mod draft_terms;

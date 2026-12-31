@@ -12,20 +12,20 @@ Every ability of every supported card (paper, legal in some format, fully unders
 
 | | Count | Exercised | % |
 |---|---:|---:|---:|
-| Distinct structures | 29302 | 25661 | 87.6% |
-| Card abilities (card, structure) | 60891 | 57171 | 93.9% |
-| Supported cards with abilities (structure-verified) | 32253 | 29459 | 91.3% |
+| Distinct structures | 29298 | 25657 | 87.6% |
+| Card abilities (card, structure) | 60873 | 57153 | 93.9% |
+| Supported cards with abilities (structure-verified) | 32246 | 29452 | 91.3% |
 
-32618 of 32722 cards are supported (365 of them have no abilities).
+32611 of 32722 cards are supported (365 of them have no abilities).
 
 | Kind | Structures | Exercised | % |
 |---|---:|---:|---:|
 | activated | 5941 | 5238 | 88.2% |
 | keyword | 468 | 446 | 95.3% |
 | mana | 435 | 433 | 99.5% |
-| spell | 5480 | 5279 | 96.3% |
-| static | 5007 | 4650 | 92.9% |
-| triggered | 11971 | 9615 | 80.3% |
+| spell | 5478 | 5277 | 96.3% |
+| static | 5011 | 4654 | 92.9% |
+| triggered | 11965 | 9609 | 80.3% |
 
 ## Unexercised structures by number of cards (top 100)
 
