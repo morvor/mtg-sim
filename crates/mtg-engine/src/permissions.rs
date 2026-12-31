@@ -284,6 +284,12 @@ pub fn allowing(
         return vec![];
     }
     let o = g.obj(card);
+    // CR 406.3b, 601.3f: a face-down card in exile can be played only by a player who may look
+    // at it, whatever permission they have (register
+    // `face-down-exiled-card-played-only-by-who-may-look`).
+    if o.zone == Zone::Exile && o.face_down && !crate::zones::may_look(g, p, card) {
+        return vec![];
+    }
     let mut out = Vec::new();
     // Grants from resolved effects name specific cards ("you may play that card").
     for (i, gr) in g.play_grants.iter().enumerate() {
@@ -332,13 +338,9 @@ pub fn allowing(
         });
         free_option(g, card, chars, land, &ctx, &mut out);
     }
-    // CR 601.3f, 406.3b: a face-down card in exile can be cast because of a permission to
-    // cast spells "with certain qualities" only by a player who may look at it (and then
-    // only if the resulting spell has those qualities).
-    let hidden = o.zone == Zone::Exile && o.face_down && !crate::zones::may_look(g, p, card);
     for (i, (src, ctl, perm, once, link, ability)) in g.statics.play_permissions.iter().enumerate()
     {
-        if hidden || (land && !perm.lands) || (!land && !perm.spells) {
+        if (land && !perm.lands) || (!land && !perm.spells) {
             continue;
         }
         let mut ctx = Ctx::new(Some(*src), *ctl);

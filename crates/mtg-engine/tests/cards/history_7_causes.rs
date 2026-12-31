@@ -9,7 +9,7 @@ use super::history_7_grants::{chira, custom_artifact, times};
 use super::libraries_7::{casts, find_all, rich};
 use super::structure_seed_common::{block, count_named, declare};
 use mtg_engine::ability::{Ability, AbilityKind};
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Action, Answer};
 use mtg_engine::events::{Event, MoveCause};
 use mtg_engine::game::GameConfig;
 use mtg_engine::keywords::KeywordKind;
@@ -93,7 +93,8 @@ fn chira_costs_with_dice_and_cards_discarded_at_random() {
 
 #[test]
 fn chira_each_of_several_flips_or_rolls_one_after_another() {
-    cr!("603.2c", "705.2", "706.2", "608.2f");
+    cr!("603.2c", "705.2", "706.2", "608.2f", "702.24a");
+    interp!("cost-for-each-age-counter-is-one-event");
     ruling!(
         "Edgar, King of Figaro",
         "If an effect tells you to flip multiple coins at once"
@@ -149,7 +150,7 @@ fn chira_each_of_several_flips_or_rolls_one_after_another() {
     t.resolve_all();
     assert!(!t.on_battlefield(bears));
     assert_eq!((flips(&t, P0), times(&t, c)), (3, 3));
-    // Each age counter's cost is a flip of its own.
+    // A coin for each of two age counters, at once (702.24a).
     let (mut t, c) = chira();
     let m = t.battlefield(P0, "Karplusan Minotaur");
     put(&mut t, m, "age", 1);
@@ -157,9 +158,11 @@ fn chira_each_of_several_flips_or_rolls_one_after_another() {
     t.advance_to(P0, Step::Upkeep);
     t.answer_yes(P0, true);
     t.resolve_all();
-    assert_eq!((flips(&t, P0), times(&t, c)), (2, 2));
-    // A coin for each of two creatures, at once (608.2f).
+    assert_eq!((flips(&t, P0), times(&t, c)), (2, 1));
+    // For each of two creatures, at once (608.2f): with Edgar you win both.
     let (mut t, c) = chira();
+    t.battlefield(P0, "Edgar, King of Figaro");
+    t.g.dice.loaded_coins.extend([false; 2]);
     let giants = [P0, P0, P1, P1].map(|p| t.battlefield(p, "Hill Giant"));
     t.advance_to(P0, Step::BeginningOfCombat);
     declare(&mut t, &[(giants[0], P1.into()), (giants[1], P1.into())]);
@@ -171,6 +174,11 @@ fn chira_each_of_several_flips_or_rolls_one_after_another() {
     t.advance_to(P0, Step::DeclareBlockers);
     play(&mut t, P0, "Fighting Chance", None);
     assert_eq!((flips(&t, P0), times(&t, c)), (2, 1));
+    t.advance_to(P0, Step::EndOfCombat);
+    assert_eq!(
+        giants.map(|g| t.on_battlefield(g)),
+        [true, true, false, false]
+    );
     // Five coins at once.
     let (mut t, c) = chira();
     let ral = t.battlefield(P0, "Ral Zarek");
@@ -796,6 +804,56 @@ fn the_madcap_jester_cards_searched_for_and_after_it_left() {
     use_artifact(&mut t, P1, "{T}: Exile the top card of your library.", &[]);
     t.resolve();
     assert_eq!(t.stack_len(), 0);
+}
+
+/// Permission to play a card that's exiled face down is worth nothing to a player who may not
+/// look at it: Grimoire Thief lets its controller look, Doomsday Excruciator no one. (Matt Tabak
+/// of Wizards on these cards, Aug 3, 2026: docs/wizards-answers/index.tsv, 3ms6r2mea722o.)
+#[test]
+fn the_madcap_jester_cards_exiled_face_down() {
+    cr!("406.3", "406.3a", "406.3b");
+    interp!("face-down-exiled-card-played-only-by-who-may-look");
+    for looks in [true, false] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "The Madcap Jester");
+        let cards = ["Opt", "Grizzly Bears", "Island"].map(|n| t.library_top(P1, n));
+        let thief = t.battlefield(P0, "Grimoire Thief");
+        if looks {
+            t.answer_targets(P0, &[P1.into()]);
+            t.g.tap(thief);
+            t.settle();
+            t.resolve_all();
+        } else {
+            t.lands(P0, "Swamp", 6);
+            play(&mut t, P0, "Doomsday Excruciator", None);
+        }
+        rich(&mut t, P0);
+        for c in cards.map(|c| t.g.current(c)) {
+            assert_eq!((t.zone(c), t.g.obj(c).face_down), (Zone::Exile, true));
+            let given = t.g.play_grants.iter().filter(|g| g.object == c).count();
+            assert_eq!(given, 1, "the Jester's ability triggered");
+        }
+        let offered = |t: &mut TestGame| {
+            let actions = t.g.legal_actions(P0);
+            cards.map(|c| {
+                let now = t.g.current(c);
+                actions.iter().any(|a| {
+                    matches!(a, Action::Cast { card, .. } | Action::PlayLand { card }
+                        if *card == now)
+                })
+            })
+        };
+        assert_eq!(offered(&mut t), [looks; 3]);
+        assert_eq!(castable(&mut t, cards[0]), looks);
+        assert_eq!(castable(&mut t, cards[1]), looks);
+        // A player who was allowed to look may go on looking, with the Thief gone.
+        t.g.move_object(thief, Zone::Exile, MoveCause::Effect, None);
+        t.settle();
+        assert_eq!(offered(&mut t), [looks; 3]);
+        let island = t.g.current(cards[2]);
+        assert_eq!(t.play_land(P0, island).is_ok(), looks);
+        assert_eq!(t.on_battlefield(island), looks);
+    }
 }
 
 // --- La Forge, First Contact, The Weaver King, H.M.S. Bounty ----------------------------------

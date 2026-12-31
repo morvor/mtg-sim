@@ -66,7 +66,7 @@ impl Renderer<'_> {
 
     /// A player-performed action: (who, verb phrase in base form, whether "you" stays as
     /// the subject when it's the controller, e.g. "you gain 3 life").
-    fn actor_vp(&mut self, e: &Effect) -> Option<(PlayerRef, String, bool)> {
+    pub(super) fn actor_vp(&mut self, e: &Effect) -> Option<(PlayerRef, String, bool)> {
         Some(match e {
             Effect::Draw { who, n } => {
                 let (c, w) = self.counted(n, "card");

@@ -4,7 +4,7 @@
 use super::libraries_7::{casts, find_all, rich};
 use super::structure_seed_common::{declare, supported};
 use mtg_engine::decision::{Answer, Decision};
-use mtg_engine::object::Zone;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -554,6 +554,30 @@ fn sahir_life_lost_to_your_spells_and_abilities() {
     // Your source, dealing 1 to another player.
     play(&mut t, P0, "Gut Shot", Some(P1.into()));
     assert_eq!(t.counters(s, P1P1), 3);
+}
+
+/// Life paid for an alternative cost. (Jess Dunks of Wizards on this and on a fetch land, Aug 11,
+/// 2026: docs/wizards-answers/index.tsv, 3mst4m652l22f.)
+#[test]
+fn sahir_life_paid_for_an_alternative_cost() {
+    cr!("119.4", "118.9", "603.2");
+    interp!("modified-event-caused-only-by-a-resolving-spell-or-ability");
+    let (mut t, s) = sahir();
+    let shock = casts(&mut t, P1, "Shock", Some(P1.into()));
+    let force = t.hand(P0, "Force of Will");
+    t.hand(P0, "Opt");
+    let ways = t.cast_options(P0, force).into_iter().map(|o| o.method);
+    let alternative = |m: &CastMethod| matches!(m, CastMethod::Alternative(_));
+    let way = ways
+        .into_iter()
+        .find(alternative)
+        .expect("1 life and a blue card");
+    t.cast(P0, force).method(way).target(shock).go();
+    t.settle();
+    assert_eq!((t.life(P0), t.stack_len()), (19, 3));
+    t.resolve_all();
+    assert_eq!(t.counters(s, P1P1), 1);
+    assert_eq!((t.life(P0), t.life(P1)), (19, 20));
 }
 
 #[test]
