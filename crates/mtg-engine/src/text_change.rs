@@ -393,7 +393,7 @@ pub fn take_full_text(c: &mut Characteristics, of: &Characteristics) {
 /// effects aren't part of the rules text, CR 612.3). Returns the per-object modification
 /// lists, or `None` if the modifications don't ask for an exchange of two objects.
 pub fn exchange_mods(
-    g: &Game,
+    g: &mut Game,
     objs: &[crate::types::ObjectId],
     mods: &[Modification],
     ts: crate::types::Timestamp,
@@ -401,12 +401,12 @@ pub fn exchange_mods(
     if !mods.iter().any(|m| matches!(m, Modification::ExchangeText)) || objs.len() != 2 {
         return None;
     }
-    let text = |o: crate::types::ObjectId| {
+    let mut text = |o: crate::types::ObjectId| {
         let c = &g.obj(o).copiable;
-        Modification::SetText {
-            abilities: crate::ability_origin::acquired_text(&c.abilities, ts),
-            text: SmolStr::new(&*c.rules_text),
-        }
+        let text = SmolStr::new(&*c.rules_text);
+        let abilities = c.abilities.clone();
+        let abilities = crate::ability_origin::acquired_text(g, &abilities, ts);
+        Modification::SetText { abilities, text }
     };
     let rest: Vec<Modification> = mods
         .iter()

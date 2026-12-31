@@ -1478,12 +1478,13 @@ impl Tx<'_> {
     /// A chosen value of the ability's source: `{"chosen": key}` when it's the object's own
     /// choice (exported with it), the value itself for a linked choice.
     fn choice_ref(&self, ctx: &Ctx, key: &str) -> Option<J> {
-        if self.g.linked_choice(ctx).is_some() {
+        if self.g.linked_choice(ctx).is_some() || ctx.link != 0 {
             // A choice linked to the ability (CR 607.2d): exported with the object under
-            // "<key>#<link>", so a text change doesn't rewrite it (Glamerdye's ruling).
+            // "<key>#<link>", so a text change doesn't rewrite it (Glamerdye's ruling). If none
+            // was made for it, the object lacks that key, which matches nothing (CR 607.5a).
             return Some(json!({ "chosen": format!("{key}#{}", ctx.link) }));
         }
-        // Nothing chosen: a key the object lacks, which matches nothing (CR 607.5a).
+        // No link: whatever was chosen for the object (`Game::source_choices`).
         Some(json!({ "chosen": key }))
     }
 
@@ -2066,7 +2067,7 @@ impl Tx<'_> {
             Modification::AllCreatureNames => json!("all_creature_names"),
             // Each other color word becomes the chosen color's (the choice isn't text).
             Modification::ColorWordsToChosen => {
-                let Some(to) = ctx.source.and_then(|s| g.obj(s).choices.color) else {
+                let Some(to) = g.source_choices(ctx).and_then(|c| c.color) else {
                     return Ok(None);
                 };
                 let swaps: Vec<J> = Color::ALL
@@ -2080,6 +2081,16 @@ impl Tx<'_> {
                 return Err("full text in an ability granted to several objects".into())
             }
             Modification::FullTextOf(sel) => match g.eval_sel_objects(sel, ctx).first() {
+                // The object with a card's text has its choices under other links than the
+                // card's abilities have on the card (`ability_origin::abilities_of_card`).
+                Some(t)
+                    if self
+                        .chars(&g.obj(*t).base, *t)?
+                        .to_string()
+                        .contains("\"chosen\"") =>
+                {
+                    return Err("full text that refers to a choice".into())
+                }
                 Some(t) if self.ids.contains(t) => json!({ "full_text": { "of": oid(*t) } }),
                 Some(_) => return Err("full text of an object not exported".into()),
                 None => return Ok(None),

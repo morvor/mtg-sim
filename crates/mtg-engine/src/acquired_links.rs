@@ -8,7 +8,8 @@
 //! anew each time characteristics are computed, so the links it gives must be the same
 //! each time. They're allocated per object that acquires them: the first time an object
 //! acquires ability link `l` from a given source (and, for "has all activated abilities
-//! of", a given granter), it gets the object's next link from [`ACQUIRED_LINK_BASE`]
+//! of", a given granter; for "has the full text of", from that card), it gets the object's
+//! next link from [`ACQUIRED_LINK_BASE`]
 //! (0x8000 to 0xbfff), which it keeps for as long as it's that object (CR 400.7: a new
 //! object starts over). Abilities acquired together with the same link stay linked to
 //! each other; acquired from another source, or by another effect, they get another link.
@@ -44,6 +45,9 @@ pub enum LinkKey {
         from: ObjectId,
         link: u16,
     },
+    /// An ability with link `link` of the card `card`, whose full text the object has
+    /// (`Modification::FullTextOf`, `ability_origin`).
+    FullText { card: ObjectId, link: u16 },
 }
 
 #[derive(Clone, Debug, Default)]

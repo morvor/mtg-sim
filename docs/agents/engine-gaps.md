@@ -3446,3 +3446,12 @@ All S, and older than the item.
   cards from your graveyard to your hand, then discard a card. You gain 1 life for each card returned this way." gains 1 life however many were returned:
   "returned this way" is read as what the last instruction that moved cards moved (`vars::IT`), whatever that instruction does. The pool's cards with another
   instruction between the two are read right.
+
+## Left by the review of deep-review-dec30, part 2 (Dec 31), older than the item
+
+- **An earlier copy's choice still counts for three things** (S; 607.5a). When a permanent becomes a copy of something once more, or has another card's text,
+  nothing was chosen for its new abilities; static, triggered and activated abilities go by that (`linked_statics.rs`, `Game::source_choices`). These read
+  whatever was chosen last for the object by any of its abilities: what mana "of the chosen type" or "of the chosen color" may be spent on (`bind_restriction`
+  and `bind_chosen` in `mana_abilities.rs`: Cavern of Souls), "Spend only mana of the chosen color to activate this ability" (`chosen_color_spend` in
+  `payment_rules.rs`), and a number chosen at random or paid as life as it entered (the fallback in `Game::chosen_number`; `kw/choice_grammar.rs` and
+  `kw/pay_any_amount_of_life.rs` don't keep it under their ability's link). A permanent that became a copy only once is right.

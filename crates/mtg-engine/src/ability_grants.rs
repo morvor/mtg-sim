@@ -159,11 +159,13 @@ fn links_in_use(g: &Game) -> std::collections::HashSet<u16> {
     }
     used.extend(g.delayed_triggers.iter().map(|d| d.ctx.link));
     used.extend(g.saved_ctx.values().map(|c| c.link));
-    for e in &g.effects {
-        for m in &e.mods {
-            if let Modification::AddAbility(a) = m {
-                used.insert(a.link);
+    for m in g.effects.iter().flat_map(|e| &e.mods) {
+        match m {
+            Modification::AddAbility(a) => used.extend([a.link]),
+            Modification::SetText { abilities, .. } => {
+                used.extend(abilities.iter().map(|a| a.link));
             }
+            _ => {}
         }
     }
     used

@@ -130,6 +130,7 @@ mod life_payments;
 pub mod life_totals;
 pub mod limited_basics;
 pub mod linked_notes;
+mod linked_statics;
 pub mod liveness;
 pub mod lookback_reads;
 pub mod mana;

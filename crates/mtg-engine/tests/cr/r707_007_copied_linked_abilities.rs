@@ -5,6 +5,8 @@
 //! (`mtg_engine::properties::copies::check_dynamic`, docs/PROPERTIES.md): each of these
 //! worked on the original and not on a copy.
 
+use crate::r200_common::name_card;
+use crate::r300_common::can_cast;
 use mtg_engine::decision::Answer;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -153,4 +155,135 @@ fn a_copy_of_an_ante_card_has_its_ante_text() {
     t.resolve_all();
     assert_eq!(t.zone(c), Zone::Ante);
     assert_eq!(t.hand_size(P0), 1);
+}
+
+/// Ixalan's Binding: "When this enchantment enters, exile target nonland permanent an opponent
+/// controls until this enchantment leaves the battlefield." and "Your opponents can't cast spells
+/// with the same name as the exiled card."
+#[test]
+fn a_copys_restriction_names_the_card_the_copy_exiled() {
+    cr!("707.7", "607.2a", "607.5");
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let (another, elves) = (t.hand(P1, "Grizzly Bears"), t.hand(P1, "Llanowar Elves"));
+    t.lands(P1, "Forest", 2);
+    // The one copied exiled nothing.
+    let binding = t.battlefield(P0, "Ixalan's Binding");
+    t.answer_yes(P0, true);
+    t.answer_targets(P0, &[Entity::Object(bears)]);
+    let copy = copy_of(&mut t, "Copy Enchantment", binding);
+    t.resolve_all();
+    assert_eq!(t.zone(bears), Zone::Exile);
+    t.advance_to(P1, Step::PrecombatMain);
+    assert!(!can_cast(&mut t, P1, another));
+    assert!(can_cast(&mut t, P1, elves));
+    t.g.destroy(copy, None);
+    t.settle();
+    assert_eq!(t.zone(bears), Zone::Battlefield);
+    assert!(can_cast(&mut t, P1, another));
+}
+
+/// Semblance Anvil: "Imprint — When this artifact enters, you may exile a nonland card from your
+/// hand." and "Spells you cast that share a card type with the exiled card cost {2} less to cast."
+#[test]
+fn a_copys_cost_reduction_goes_by_the_card_the_copy_exiled() {
+    cr!("707.7", "607.2a", "601.2f");
+    let mut t = TestGame::new(2);
+    let anvil = t.battlefield(P0, "Semblance Anvil");
+    let bolt = t.hand(P0, "Lightning Bolt");
+    // An instant for {3}{U} and a sorcery for {2}{U}.
+    let (instant, sorcery) = (t.hand(P0, "Fact or Fiction"), t.hand(P0, "Divination"));
+    t.lands(P0, "Island", 2);
+    t.answer_choose(P0, &[Entity::Object(anvil)]);
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(bolt)]);
+    t.enter(P0, "Sculpting Steel");
+    t.resolve_all();
+    assert_eq!(t.zone(bolt), Zone::Exile);
+    assert!(can_cast(&mut t, P0, instant));
+    assert!(!can_cast(&mut t, P0, sorcery));
+}
+
+/// Monastery Siege: "As this enchantment enters, choose Khans or Dragons." and "• Dragons — Spells
+/// your opponents cast that target you or a permanent you control cost {2} more to cast."
+#[test]
+fn a_copy_of_a_siege_has_the_ability_chosen_for_it() {
+    cr!("707.7", "607.2d", "614.12a");
+    ruling!(
+        "Monastery Siege",
+        "its controller will make a new choice for that Siege"
+    );
+    for (choice, extra) in [("Khans", false), ("Dragons", true)] {
+        let mut t = TestGame::new(2);
+        let siege = t.battlefield(P0, "Monastery Siege");
+        t.answer_choose(P0, &[Entity::Object(siege)]);
+        let chosen = Answer::Index(usize::from(choice == "Dragons"));
+        t.answer(P0, DecisionKind::Option, chosen);
+        t.enter(P0, "Copy Enchantment");
+        let shock = t.hand(P1, "Shock");
+        t.lands(P1, "Mountain", 1);
+        let cast = t.cast_with(P1, shock, &[Entity::Player(P0)]);
+        assert_eq!(cast.is_err(), extra, "{choice}: {cast:?}");
+    }
+}
+
+/// A Vesuvan Doppelganger that entered as a copy of Meddling Mage ("As this creature enters, choose
+/// a nonland card name." and "Spells with the chosen name can't be cast.") becomes a copy of
+/// Meddling Mage once more: no name was chosen for the abilities it has now.
+#[test]
+fn the_name_chosen_for_one_copy_isnt_chosen_for_the_next() {
+    cr!("607.5a", "607.5", "707.7");
+    let mut t = TestGame::new(2);
+    let mage = t.battlefield(P1, "Meddling Mage");
+    let shock = t.hand(P0, "Shock");
+    t.lands(P0, "Mountain", 1);
+    name_card(&mut t, P0, "Shock");
+    let copy = copy_of(&mut t, "Vesuvan Doppelganger", mage);
+    assert_eq!(t.obj_now(copy).chars.name, "Meddling Mage");
+    assert!(!can_cast(&mut t, P0, shock));
+    // "At the beginning of your upkeep, you may have this creature become a copy of target
+    // creature, except it doesn't copy that creature's color and it has this ability."
+    t.advance_to(P1, Step::PrecombatMain);
+    t.answer_targets(P0, &[Entity::Object(mage)]);
+    t.answer_yes(P0, true);
+    t.advance_to(P0, Step::PrecombatMain);
+    assert_eq!(t.obj_now(copy).chars.name, "Meddling Mage");
+    assert!(can_cast(&mut t, P0, shock));
+}
+
+/// Likewise for "As Pramikon enters, choose left or right." and "Each player may attack only the
+/// nearest opponent in the chosen direction and planeswalkers controlled by that opponent."
+#[test]
+fn the_direction_chosen_for_one_copy_isnt_chosen_for_the_next() {
+    cr!("607.5a", "607.5", "707.7");
+    ruling!(
+        "Pramikon, Sky Rampart",
+        "If no choice was made for Pramikon"
+    );
+    let config = game::GameConfig {
+        attack_multiple_players: true,
+        ..Default::default()
+    };
+    let mut t = TestGame::with_config(3, config);
+    // (No direction was chosen for the one copied.)
+    let pramikon = t.battlefield(P1, "Pramikon, Sky Rampart");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let attackable = |t: &mut TestGame| {
+        t.g.recompute();
+        let options = combat::attack_options(&t.g);
+        let of = options.into_iter().find(|(c, _)| *c == bears);
+        of.map(|(_, whom)| whom).unwrap_or_default()
+    };
+    let (left, right) = (Entity::Player(P1), Entity::Player(P2));
+    t.advance_to(P0, Step::BeginningOfCombat);
+    assert_eq!(attackable(&mut t), vec![left, right]);
+    let chosen = Answer::Index(1);
+    t.answer(P0, DecisionKind::Option, chosen);
+    copy_of(&mut t, "Vesuvan Doppelganger", pramikon);
+    assert_eq!(attackable(&mut t), vec![right]);
+    t.advance_to(P2, Step::PrecombatMain);
+    t.answer_targets(P0, &[Entity::Object(pramikon)]);
+    t.answer_yes(P0, true);
+    t.advance_to(P0, Step::BeginningOfCombat);
+    assert_eq!(attackable(&mut t), vec![left, right]);
 }

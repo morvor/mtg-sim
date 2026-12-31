@@ -308,6 +308,8 @@ fn an_ability_a_new_copys_static_ability_grants_is_new() {
     }
 }
 
+/// Koh has the abilities of the card chosen last. (Matt Tabak, for Wizards, Nov 18, 2025:
+/// https://bsky.app/profile/wotcmatt.bsky.social/post/3m5wbgvfgkk2z.)
 #[test]
 fn koh_choosing_the_same_card_again_has_the_same_abilities_again() {
     cr!("602.5c", "607.2d", "613.1f");
@@ -341,6 +343,127 @@ fn koh_choosing_the_same_card_again_has_the_same_abilities_again() {
     choose(&mut t, b);
     assert!(!uses(&mut t, P0, koh, PUMP));
     assert_eq!(t.pt(koh), (10, 10));
+}
+
+/// So it is with an ability that can be activated only once at all. Mimeoplasm, Revered One: "As
+/// Mimeoplasm enters, exile up to X creature cards from your graveyard. It enters with three +1/+1
+/// counters on it for each creature card exiled this way." and "{2}: Mimeoplasm becomes a copy of
+/// target creature card exiled with it, except it's 0/0 and has this ability." (Matt Tabak, for
+/// Wizards, Jan 30, 2025: https://bsky.app/profile/wotcmatt.bsky.social/post/3lgygpv72kk2y.)
+#[test]
+fn an_exhaust_ability_copied_again_can_be_activated_again() {
+    cr!("702.177a", "707.2", "113.2c");
+    interp!("once-each-turn-the-same-ability-again");
+    supported("Mimeoplasm, Revered One");
+    supported("Skystreak Engineer");
+    let mut t = TestGame::new(2);
+    let engineer = t.graveyard(P0, "Skystreak Engineer");
+    let bears = t.graveyard(P0, "Grizzly Bears");
+    t.lands(P0, "Forest", 1);
+    t.lands(P0, "Swamp", 1);
+    t.lands(P0, "Island", 21);
+    let card = t.hand(P0, "Mimeoplasm, Revered One");
+    t.answer(P0, DecisionKind::X, Answer::Number(2));
+    t.answer_choose(P0, &[Entity::Object(engineer), Entity::Object(bears)]);
+    t.cast(P0, card).go();
+    t.resolve_all();
+    let mimeoplasm = t.named_on_battlefield("Mimeoplasm, Revered One")[0];
+    assert_eq!(t.counters(mimeoplasm, counters::PLUS1), 6);
+    let copies = |t: &mut TestGame, name: &str| {
+        let card = t.g.find_in_zone(Zone::Exile, name)[0];
+        t.answer_targets(P0, &[Entity::Object(card)]);
+        assert!(uses(t, P0, mimeoplasm, "becomes a copy"));
+    };
+    // Skystreak Engineer: "Exhaust — {4}{U}: Put two +1/+1 counters on this creature."
+    for activated in 1..=2 {
+        copies(&mut t, "Skystreak Engineer");
+        assert!(uses(&mut t, P0, mimeoplasm, "Exhaust"));
+        assert!(!uses(&mut t, P0, mimeoplasm, "Exhaust"));
+        assert_eq!(t.counters(mimeoplasm, counters::PLUS1), 6 + 2 * activated);
+        copies(&mut t, "Grizzly Bears");
+        assert_eq!(has(&mut t, mimeoplasm, "Exhaust"), 0);
+    }
+}
+
+/// Taskmaster, Mercenary Mimic: "At the beginning of your first main phase, until your next turn,
+/// Taskmaster becomes a copy of up to one target creature on the battlefield or creature card in a
+/// graveyard, except ..." Nick Fury's power-up ability, "{W}{U}{B}{R}{G}: Put two +1/+1 counters on
+/// Nick Fury, then ..." (Tabak, June 22, 2026:
+/// https://bsky.app/profile/wotcmatt.bsky.social/post/3movfyabirk2e.)
+#[test]
+fn a_power_up_ability_copied_again_can_be_activated_again() {
+    cr!("702.193a", "707.2", "113.2c");
+    interp!("once-each-turn-the-same-ability-again");
+    supported("Taskmaster, Mercenary Mimic");
+    supported("Nick Fury, Agent of S.H.I.E.L.D.");
+    let mut t = TestGame::new(2);
+    let taskmaster = t.battlefield(P0, "Taskmaster, Mercenary Mimic");
+    let fury = t.battlefield(P0, "Nick Fury, Agent of S.H.I.E.L.D.");
+    for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+        t.lands(P0, land, 2);
+    }
+    // The original's own is activated first; it says nothing about the copies'.
+    assert!(uses(&mut t, P0, fury, "Power-up"));
+    for turn in 1..=2 {
+        t.advance_to(P1, Step::PrecombatMain);
+        t.answer_targets(P0, &[Entity::Object(fury)]);
+        t.advance_to(P0, Step::PrecombatMain);
+        t.resolve_all();
+        assert_eq!(has(&mut t, taskmaster, "Power-up"), 1);
+        assert!(uses(&mut t, P0, taskmaster, "Power-up"), "turn {turn}");
+        assert!(!uses(&mut t, P0, taskmaster, "Power-up"));
+        assert_eq!(t.counters(taskmaster, counters::PLUS1), 2 * turn);
+        assert!(!uses(&mut t, P0, fury, "Power-up"));
+    }
+}
+
+/// Koh, on the other hand, has the abilities of a card it had before: an exhaust ability that was
+/// activated, and one that has triggered this turn. (Tabak, Nov 7, 2025:
+/// https://bsky.app/profile/wotcmatt.bsky.social/post/3m52pxwboc22z and
+/// https://bsky.app/profile/wotcmatt.bsky.social/post/3m52mek5tt22z.)
+#[test]
+fn koh_choosing_a_card_again_resets_neither_exhaust_nor_a_limited_trigger() {
+    cr!("702.177a", "602.5c", "613.1f");
+    interp!("once-each-turn-the-same-ability-again");
+    supported("Baron Bertram Graywater");
+    let mut t = TestGame::new(2);
+    let koh = t.battlefield(P0, "Koh, the Face Stealer");
+    t.lands(P0, "Island", 5);
+    t.lands(P0, "Plains", 4);
+    let mut exiled = |name: &str| {
+        let creature = t.battlefield(P1, name);
+        t.g.destroy(creature, None);
+        t.answer_yes(P0, true);
+        t.resolve_all();
+        t.g.find_in_zone(Zone::Exile, name)[0]
+    };
+    let engineer = exiled("Skystreak Engineer");
+    // Baron Bertram Graywater: "Whenever one or more tokens you control enter, create a 1/1 black
+    // Vampire Rogue creature token with lifelink. This ability triggers only once each turn."
+    let baron = exiled("Baron Bertram Graywater");
+    let choose = |t: &mut TestGame, c: ObjectId| {
+        t.answer_choose(P0, &[Entity::Object(c)]);
+        assert!(uses(t, P0, koh, "Choose a creature card"));
+    };
+    let tokens = |t: &TestGame, name: &str| {
+        let on = |name: &str| t.named_on_battlefield(name).len();
+        on(name) + on(&format!("{name} Token"))
+    };
+    choose(&mut t, engineer);
+    assert!(uses(&mut t, P0, koh, "Exhaust"));
+    choose(&mut t, engineer);
+    assert!(!uses(&mut t, P0, koh, "Exhaust"));
+    for _ in 0..2 {
+        choose(&mut t, baron);
+        // Raise the Alarm: "Create two 1/1 white Soldier creature tokens."
+        let alarm = t.hand(P0, "Raise the Alarm");
+        t.cast(P0, alarm).go();
+        t.resolve_all();
+        assert_eq!(tokens(&t, "Vampire Rogue"), 1);
+        choose(&mut t, engineer);
+        assert!(!uses(&mut t, P0, koh, "Exhaust"), "another card in between");
+    }
+    assert_eq!(tokens(&t, "Soldier"), 4);
 }
 
 #[test]
@@ -446,6 +569,9 @@ pub fn exile(t: &mut TestGame, card: ObjectId) {
     moves(t, card, Zone::Exile);
 }
 
+/// (Tabak on the same card, Jan 1, 2026: https://bsky.app/profile/wotcmatt.bsky.social/post/3mbfggeq37c2s;
+/// Jess Dunks, also for Wizards, on another one or a new object, Feb 4, 2026:
+/// https://bsky.app/profile/wotcjess.bsky.social/post/3me2xekzf6c2i.)
 #[test]
 fn volraths_shapeshifter_with_the_same_card_on_top_again() {
     cr!("602.5c", "612.6");
