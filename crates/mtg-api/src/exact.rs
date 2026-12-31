@@ -1398,6 +1398,9 @@ pub fn check(g: &Game, p: PlayerId, sum: &mut Summary) -> Vec<Finding> {
             } else {
                 take(game, p, &c.action, tries)
             };
+            // (It may need a certain target, which none of those tries chose: "as though it had
+            // flash if it targets a permanent you control".)
+            let any = any || listed && can_take(game, p, &c.action);
             *taken = any;
             if listed {
                 sum.by_default += u64::from(by_default);
@@ -1691,6 +1694,26 @@ mod tests {
             let found = check(&t.g, P0, &mut Summary::default());
             assert!(found.is_empty(), "{creature:?}");
         }
+    }
+
+    /// Flash Photography: "You may cast this spell as though it had flash if it targets a permanent
+    /// you control." Of the many permanents it could target only one lets it be cast now.
+    #[test]
+    fn a_spell_that_only_one_of_many_targets_lets_be_cast_isnt_reported_as_impossible() {
+        cr!("601.2c", "601.3b");
+        let mut t = TestGame::new(2);
+        for _ in 0..35 {
+            t.battlefield(P1, "Grizzly Bears");
+        }
+        let own = t.battlefield(P0, "Hill Giant");
+        let card = t.hand(P0, "Flash Photography");
+        t.set_step(P1, Step::Upkeep);
+        t.g.turn.priority = Some(P0);
+        let found = check(&t.g, P0, &mut Summary::default());
+        let found: Vec<_> = found.iter().map(|f| (f.kind, &f.subject)).collect();
+        assert!(found.is_empty(), "{found:?}");
+        enrich(&mut t.g, P0);
+        t.cast(P0, card).target(own).go();
     }
 
     /// Humility: "All creatures lose all abilities and have base power and toughness 1/1." Face up,
