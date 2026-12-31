@@ -19,6 +19,36 @@ fn grow(t: &mut TestGame, who: &[(ObjectId, u32)], more: &[&str]) -> Snap {
     res(t, &want)
 }
 
+/// The cards `names` enter for P0 at the same time (Eerie Ultimatum returns them from P0's
+/// graveyard; the lands that paid for it are gone by then), and exactly `n` abilities trigger.
+#[track_caller]
+fn at_once(t: &mut TestGame, names: &[&str], n: usize) -> Vec<ObjectId> {
+    let had = t.g.battlefield.clone();
+    let cs: Vec<ObjectId> = names.iter().map(|c| t.graveyard(P0, c)).collect();
+    t.answer_choose(P0, &objs(&cs));
+    cast_n(t, P0, "Eerie Ultimatum", &[], 0);
+    for l in t.g.battlefield.clone() {
+        if !had.contains(&l) {
+            vanish(t, l);
+        }
+    }
+    t.resolve();
+    stacked(t, n, "they entered");
+    let v: Vec<ObjectId> = cs.iter().map(|c| t.g.current(*c)).collect();
+    assert!(v.iter().all(|c| t.on_battlefield(*c)), "{names:?} entered");
+    v
+}
+
+/// Who has drawn each of the last `n` cards drawn this turn.
+fn drew(t: &TestGame, n: usize) -> Vec<PlayerId> {
+    let of = |e: &Event| match e {
+        Event::Drew { player, .. } => Some(*player),
+        _ => None,
+    };
+    let v: Vec<PlayerId> = t.g.turn_events.iter().filter_map(of).collect();
+    v[v.len() - n..].to_vec()
+}
+
 /// Puts `k` more counters of the kind `kind` on `id` (setup), in response to what's on the stack.
 fn add(t: &mut TestGame, id: ObjectId, kind: &str, k: u32) {
     t.g.add_counters(obj(id), kind, k, None);
@@ -32,10 +62,16 @@ fn entering_or_a_step_or_combat_deals_damage() {
         // "When this land enters untapped, choose one — • This land deals 1 damage to each
         // opponent. • Surveil 1."
         ("Quark's Bar", |_, n| {
-            cr!("700.2b", "701.25a");
+            cr!("700.2b", "701.25a", "608.2h");
+            ruling!("Quark's Bar", "those other lands are not counted when determining if this land enters tapped or untapped");
             let t = &mut TestGame::new(3);
             t.lands(P0, "Forest", 1);
             t.lands(P1, "Forest", 2);
+            {
+                let f = &mut fork(t);
+                let v = at_once(f, &[n, "Taiga", "Desert"], 0);
+                assert!(tapped(f, v[0]) && !tapped(f, v[1]));
+            }
             // It enters tapped; then with two other lands.
             let q = enters(t, P0, n, 0);
             assert!(tapped(t, q));
@@ -49,9 +85,13 @@ fn entering_or_a_step_or_combat_deals_damage() {
                 assert!(!tapped(f, q));
                 assert_eq!(last_modes(f), (vec![0, 1], 1, 1), "choose one");
                 if m == 0 {
-                    res(f, &["P1 life -1", "P2 life -1"]);
-                    assert_eq!(dealt(f, q, pl(P1)), 1);
-                    assert!(surveils(f).is_empty());
+                    // It deals the damage though it has left the battlefield.
+                    let g = &mut fork_answered(f);
+                    vanish(g, q);
+                    for f in [f, g] {
+                        res(f, &["P1 life -1", "P2 life -1"]);
+                        assert_eq!(dealt(f, q, pl(P1)), 1);
+                    }
                 } else {
                     res(f, &[]);
                     assert_eq!(surveils(f), [1]);
@@ -62,8 +102,16 @@ fn entering_or_a_step_or_combat_deals_damage() {
         }),
         // "I, II, III — Each player draws a card. This Saga deals 2 damage to each player."
         ("Year of Hell", |_, n| {
-            cr!("715.2b", "715.4", "101.4");
+            cr!("715.2b", "715.4", "121.2c");
             let t = &mut TestGame::new(3);
+            {
+                // In P1's turn.
+                let f = &mut fork(t);
+                next_main(f, P1);
+                enters_n(f, n, 1);
+                f.resolve_all();
+                assert_eq!(drew(f, 3), [P1, P2, P0], "in turn order");
+            }
             let s = enters_n(t, n, 1);
             let all = [
                 "Filler@L0 -> H0",
@@ -74,7 +122,8 @@ fn entering_or_a_step_or_combat_deals_damage() {
                 "P2 life -2",
             ];
             res(t, &all);
-            assert_eq!(dealt(t, s, pl(P0)), 2);
+            assert_eq!(drew(t, 3), [P0, P1, P2], "in turn order");
+            assert_eq!([P0, P1, P2].map(|p| dealt(t, s, pl(p))), [2, 2, 2]);
             quiet(t, P1, Step::PrecombatMain);
             trigger_at(t, P0, Step::PrecombatMain, 1);
             res(t, &all);
@@ -84,39 +133,49 @@ fn entering_or_a_step_or_combat_deals_damage() {
         }),
         // "When this creature enters, you may sacrifice another nonland permanent. When you do,
         // this creature deals 2 damage to any target."
-        ("Dahar Master", |_, n| {
-            cr!("603.12", "701.21a", "115.4");
+        ("Dahar Master", |t, n| {
+            cr!("603.12", "701.21a", "115.4", "608.2d");
             ruling!(
                 "Dahar Master",
                 "You don't choose a target for Dahar Master's ability at the time it triggers."
             );
-            let t = &mut TestGame::new(2);
             let (a, b) = (zoo(t, P0), zoo(t, P1));
-            let d = enters_n(t, n, 1);
+            let g = t.battlefield(P1, "Hill Giant");
+            give(t, g, P0);
+            let k = token(t, P0);
+            let d = came(t, n);
             assert_eq!(aimed(t), 0, "no target yet");
-            let mut f = fork(t);
-            may_sac(&mut f, None);
-            f.resolve();
-            stacked(&mut f, 0, "P0 didn't");
-            assert!(f.on_battlefield(a.seal) && f.on_battlefield(a.bear));
-            may_sac(t, Some(a.seal));
+            {
+                let f = &mut fork(t);
+                res1_may(f, false, &[]);
+                stacked(f, 0, "P0 didn't");
+                // Only a land is left.
+                let f = &mut fork(t);
+                for x in [a.bear, a.ring, a.seal, a.jace, g, k] {
+                    vanish(f, x);
+                }
+                res(f, &[]);
+            }
+            t.answer_choose(P0, &[obj(a.seal)]);
             t.answer_targets(P0, &[pl(P1)]);
-            t.resolve();
-            assert_eq!(t.zone(a.seal), Zone::Graveyard(P0));
+            res1_may(t, true, &["Seal of Cleansing@0 -> G0"]);
+            chose(
+                t,
+                P0,
+                (1, 1),
+                &objs(&[a.bear, a.ring, a.seal, a.jace, g, k]),
+            );
             stacked(t, 1, "a permanent was sacrificed");
-            assert_eq!(yn(t), 1, "one question");
-            let of = entity_choices(t, P0).pop().expect("P0 chooses");
-            assert!(exactly(&of, &objs(&[a.bear, a.ring, a.seal, a.jace])));
             offered(
                 t,
                 &[
-                    objs(&[a.bear, a.jace, b.bear, b.jace, d]),
+                    objs(&[a.bear, a.jace, b.bear, b.jace, g, k, d]),
                     vec![pl(P0), pl(P1)],
                 ]
                 .concat(),
             );
             res(t, &["P1 life -2"]);
-            enters(t, P0, "Memnite", 0);
+            assert_eq!(dealt(t, d, pl(P1)), 2);
         }),
         // "Whenever a land an opponent controls with the same name as the exiled card enters,
         // this creature deals 2 damage to that player."
@@ -124,21 +183,35 @@ fn entering_or_a_step_or_combat_deals_damage() {
             cr!("607.2a", "201.2a");
             let t = &mut TestGame::new(3);
             let v = t.battlefield(P1, "Forest");
-            // (Another one that has exiled nothing.)
+            // (Another one that has exiled nothing, and a card something else has exiled.)
             t.battlefield(P1, n);
+            t.exile(P1, "Island");
             aim(t, v);
             let p = enters(t, P0, n, 1);
             assert_eq!(t.zone(v), Zone::Exile);
             enters(t, P0, "Forest", 0);
             enters(t, P2, "Island", 0);
             enters(t, P2, "Taiga", 0);
+            enters_from(t, P1, "Forest");
+            stacked(t, 0, "P0 controls it");
             for (q, want) in [(P2, "P2 life -2"), (P1, "P1 life -2")] {
+                jump(t, q);
                 let l = t.hand(q, "Forest");
                 t.g.move_object(l, Zone::Battlefield, MoveCause::Effect, None);
                 stacked(t, 1, "a Forest entered");
+                // "That player" controlled it as it entered.
+                let f = &mut fork(t);
+                give(f, t.g.current(l), P0);
+                res(f, &[want]);
                 res(t, &[want]);
                 assert_eq!(dealt(t, p, pl(q)), 2);
             }
+            // A token, and a card of P0's.
+            copy_token(t, P1, "Forest");
+            stacked(t, 1, "a token entered");
+            enters_under(t, P0, P2, "Forest");
+            stacked(t, 2, "a card of P0's entered");
+            res(t, &["P1 life -2", "P2 life -2"]);
         }),
         // "Whenever another Klingon or Warrior you control enters, this creature deals 1 damage
         // to each opponent."
@@ -146,14 +219,16 @@ fn entering_or_a_step_or_combat_deals_damage() {
             let t = &mut TestGame::new(3);
             let g = enters(t, P0, n, 0);
             enters(t, P0, "Grizzly Bears", 0);
-            enters(t, P1, "Munitions Enthusiast", 0);
             jump(t, P1);
+            enters(t, P1, "Munitions Enthusiast", 0);
             for c in ["Chancellor Gorkon", "Goblin Piker", "Munitions Enthusiast"] {
                 enters_n(t, c, 1);
                 res(t, &["P1 life -1", "P2 life -1"]);
             }
-            assert_eq!(dealt(t, g, pl(P1)), 3);
+            // Another one, which doesn't see itself.
             enters_n(t, n, 1);
+            res(t, &["P1 life -1", "P2 life -1"]);
+            assert_eq!(dealt(t, g, pl(P1)), 4);
         }),
         // "Whenever you cast a noncreature spell, Crystal deals X damage to each opponent, where
         // X is the number of colors that spell is."
@@ -169,8 +244,13 @@ fn entering_or_a_step_or_combat_deals_damage() {
                 ("Honor of the Pure", 1),
                 ("Lightning Helix", 2),
                 ("Maelstrom Nexus", 5),
+                // ("This card has no color.")
+                ("Kozilek's Return", 0),
             ] {
                 let f = &mut fork(t);
+                if x == 2 {
+                    jump(f, P1);
+                }
                 let at: &[Entity] = if x == 2 { &[pl(P0)] } else { &[] };
                 let s = cast_n(f, P0, s, at, 1);
                 let g = &mut fork(f);
@@ -200,6 +280,9 @@ fn entering_or_a_step_or_combat_deals_damage() {
                 t.resolve_all();
             }
             assert_eq!(dealt(t, r, pl(P2)), 4);
+            jump(t, P1);
+            cast_n(t, P0, "Opt", &[], 1);
+            res1(t, &["P1 life -2", "P2 life -2"]);
         }),
         // "Seek out — Whenever you draw your second card each turn, Ro Laren deals 2 damage to
         // each opponent."
@@ -240,11 +323,8 @@ fn entering_puts_counters() {
             vanish(t, c);
             came_mode(t, n, 1, &[], &[0, 1]);
             pick_color(t, "red");
-            res(t, &[]);
+            res(t, &["P0 mana R=2"]);
             assert_eq!(options(t), ["w", "u", "b", "r", "g"]);
-            let pool = |p: PlayerId| &t.g.player(p).mana_pool;
-            assert_eq!((pool(P0).count(ManaType::R), pool(P0).total()), (2, 2));
-            assert_eq!(pool(P1).total(), 0);
         }),
         // "When this creature enters, choose one — • Put a +1/+1 counter on target creature. It
         // gains vigilance until end of turn. • Draw a card if you control a permanent with a
@@ -253,19 +333,32 @@ fn entering_puts_counters() {
             cr!("700.2b", "611.2a", "608.2c");
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             plus(t, b.bear, 1);
+            let g = t.battlefield(P1, "Hill Giant");
+            give(t, g, P0);
+            let k = token(t, P0);
             // (A Jace Beleren has loyalty counters.)
             vanish(t, a.jace);
             let m = came_mode(t, n, 1, &[], &[0, 1]);
+            for (x, kind) in [
+                (a.ring, "charge"),
+                (a.land, "charge"),
+                (g, "-1/-1"),
+                (k, "+1/+1"),
+            ] {
+                let f = &mut fork(t);
+                add(f, x, kind, 1);
+                res(f, &["Filler@L0 -> H0"]);
+            }
             {
                 let f = &mut fork(t);
-                add(f, a.ring, "charge", 1);
-                res(f, &["Filler@L0 -> H0"]);
+                add(f, m, "+1/+1", 1);
+                res_here(f, &["Filler@L0 -> H0"]);
             }
             res(t, &[]);
             vanish(t, m);
             jump(t, P1);
             let m = came_mode(t, n, 0, &[obj(a.bear)], &[0, 1]);
-            offered(t, &objs(&[a.bear, b.bear, m]));
+            offered(t, &objs(&[a.bear, b.bear, g, k, m]));
             let s = grow(t, &[(a.bear, 1)], &["Grizzly Bears@0 +vigilance"]);
             s.fades(t, &["Grizzly Bears@0 +1/+1=1", "Grizzly Bears@0 3/3"]);
         }),
@@ -273,15 +366,32 @@ fn entering_puts_counters() {
         ("Idyllic Grange", |t, n| {
             cr!("614.1c");
             ruling!("Idyllic Grange", "As these lands are entering the battlefield, they check for lands that are already on the battlefield.");
+            ruling!("Idyllic Grange", "If another effect puts these lands onto the battlefield tapped, they enter tapped, even if you control enough lands");
             let (a, _) = (zoo(t, P0), zoo(t, P1));
             let g = t.battlefield(P1, "Hill Giant");
             give(t, g, P0);
             t.lands(P0, "Plains", 2);
             t.lands(P1, "Plains", 3);
+            {
+                let f = &mut fork(t);
+                let v = at_once(f, &[n, "Plains", "Savannah"], 0);
+                assert!(tapped(f, v[0]) && !tapped(f, v[1]));
+            }
             let l = enters(t, P0, n, 0);
             assert!(tapped(t, l));
             vanish(t, l);
             enters(t, P0, "Plains", 0);
+            {
+                // "Search your library for a Plains, Island, Swamp, or Mountain card, put it
+                // onto the battlefield tapped, then shuffle."
+                let f = &mut fork(t);
+                let l = f.library_top(P0, n);
+                f.answer_choose(P0, &[obj(l)]);
+                cast_n(f, P0, "Farseek", &[], 0);
+                f.resolve();
+                assert!(f.on_battlefield(l) && tapped(f, l));
+                stacked(f, 0, "it entered tapped");
+            }
             jump(t, P1);
             aim(t, g);
             let l = enters_n(t, n, 1);
@@ -335,12 +445,20 @@ fn entering_puts_counters() {
                 "Roaring Earth",
                 "A landfall ability triggers whenever a land you control enters for any reason."
             );
+            ruling!(
+                "Roaring Earth",
+                "A landfall ability doesn't trigger if a permanent already on the battlefield becomes a land."
+            );
             let (a, _) = (zoo(t, P0), zoo(t, P1));
             let v = t.battlefield(P0, "Debris Beetle");
             t.battlefield(P1, "Debris Beetle");
             t.battlefield(P0, n);
             enters(t, P1, "Forest", 0);
             enters(t, P0, "Sol Ring", 0);
+            // "Enchanted permanent is a colorless Forest land."
+            let f = &mut fork(t);
+            casts(f, P0, "Song of the Dryads", &[obj(a.ring)], 0);
+            assert!(f.obj_now(a.ring).is(CardType::Land));
             jump(t, P1);
             aim(t, a.bear);
             enters_n(t, "Forest", 1);
@@ -357,7 +475,7 @@ fn entering_puts_counters() {
         // creature. If that land is a Desert, that creature gains vigilance, hexproof, and haste
         // until end of turn."
         ("Chani, Blade of Sietch Tabr", |t, n| {
-            cr!("611.2a", "608.2c");
+            cr!("611.2a", "608.2c", "608.2h");
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             let c = t.battlefield(P0, n);
             enters(t, P1, "Desert", 0);
@@ -369,9 +487,24 @@ fn entering_puts_counters() {
             grow(t, &[(b.bear, 1)], &[]);
             jump(t, P0);
             aim(t, a.bear);
-            enters_n(t, "Desert", 1);
             let kws = ["vigilance", "hexproof", "haste"].map(|k| format!("Grizzly Bears@0 +{k}"));
-            let s = grow(t, &[(a.bear, 1)], &kws.each_ref().map(|k| &k[..]));
+            let kws = kws.each_ref().map(|k| &k[..]);
+            // A card of P1's, a token, and one that has left the battlefield since.
+            for i in 0..3 {
+                let f = &mut fork_answered(t);
+                let l = match i {
+                    0 => enters_from(f, P1, "Desert"),
+                    1 => copy_token(f, P0, "Desert"),
+                    _ => f.enter(P0, "Desert"),
+                };
+                stacked(f, 1, "a Desert entered");
+                if i == 2 {
+                    vanish(f, l);
+                }
+                grow(f, &[(a.bear, 1)], &kws);
+            }
+            enters_n(t, "Desert", 1);
+            let s = grow(t, &[(a.bear, 1)], &kws);
             s.fades(t, &["Grizzly Bears@0 +1/+1=1", "Grizzly Bears@0 3/3"]);
         }),
         // "Whenever Picard enters or attacks, put two +1/+1 counters on another target creature
@@ -386,8 +519,10 @@ fn entering_puts_counters() {
             offered(t, &objs(&[a.bear, g]));
             grow(t, &[(g, 2)], &[]);
             enters(t, P0, "Memnite", 0);
+            let w = twin(t, p);
+            stacked(t, 0, "one that looks like Picard entered");
             fresh(t);
-            attack_n(t, &[a.bear], 0);
+            attack_n(t, &[a.bear, w], 0);
             end_combat(t);
             fresh(t);
             aim(t, a.bear);
@@ -405,7 +540,7 @@ fn at_the_beginning_of_a_phase_or_step_counters() {
         // their library, then draws a card. For each nonland card revealed this way, put a +1/+1
         // counter on Ambassador K'Ehleyr."
         ("Ambassador K'Ehleyr", |_, n| {
-            cr!("101.4", "608.2c", "701.20a");
+            cr!("101.4", "121.2c", "608.2c", "701.20a");
             ruling!("Ambassador K'Ehleyr", "Except in some very unusual cases, the card each player reveals is the one they'll draw.");
             let t = &mut TestGame::new(3);
             let k = t.battlefield(P0, n);
@@ -424,6 +559,7 @@ fn at_the_beginning_of_a_phase_or_step_counters() {
             }
             grow(t, &[(k, 2)], &drawn);
             assert_eq!(revealed_by(t), [P0, P1, P2]);
+            assert_eq!(drew(t, 3), [P0, P1, P2]);
             quiet(t, P0, Step::PostcombatMain);
         }),
         // "At the beginning of combat on your turn, put a +1/+1 counter on target creature you
@@ -474,13 +610,20 @@ fn at_the_beginning_of_a_phase_or_step_counters() {
         // "At the beginning of combat on your turn, you may move a +1/+1 counter from this
         // creature onto target creature."
         ("Steel Dromedary", |t, n| {
-            cr!("122.5", "608.2h");
+            cr!("122.5", "608.2d");
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             let s = t.battlefield(P0, n);
             plus(t, s, 2);
             add(t, s, "charge", 1);
             jump(t, P1);
             quiet(t, P1, Step::BeginningOfCombat);
+            {
+                // Onto itself: there's nothing P0 may do.
+                let f = &mut fork(t);
+                aim(f, s);
+                trigger_at(f, P0, Step::BeginningOfCombat, 1);
+                res(f, &[]);
+            }
             aim(t, b.bear);
             trigger_at(t, P0, Step::BeginningOfCombat, 1);
             offered(t, &objs(&[a.bear, b.bear, s]));
@@ -490,11 +633,7 @@ fn at_the_beginning_of_a_phase_or_step_counters() {
                 // None to move.
                 let f = &mut fork(t);
                 f.g.remove_counters(obj(s), "+1/+1", 2);
-                f.answer_yes(P0, true);
-                let was = snap(f);
-                f.resolve();
-                was.diff(f, &[]);
-                assert_eq!(p1(f, b.bear), 0);
+                res(f, &[]);
             }
             res_may(
                 t,
@@ -529,31 +668,21 @@ fn at_the_beginning_of_a_phase_or_step_counters() {
                 if card {
                     f.graveyard(P0, "Shock");
                 }
-                f.answer_yes(P0, true);
-                let was = snap(f);
-                f.resolve();
-                was.diff(f, &[]);
+                res(f, &[]);
                 stacked(f, 0, "it can't be paid");
             }
             t.lands(P0, "Wastes", 2);
             let g = ["Shock", "Forest"].map(|c| t.graveyard(P0, c));
             {
                 let f = &mut fork(t);
-                f.answer_yes(P0, false);
-                let was = snap(f);
-                f.resolve();
-                was.diff(f, &[]);
+                res1_may(f, false, &[]);
                 stacked(f, 0, "P0 didn't");
             }
-            t.answer_yes(P0, true);
             t.answer_choose(P0, &[obj(g[1])]);
             aim(t, b.bear);
-            let was = snap(t);
-            t.resolve();
-            was.diff(t, &["Forest@G0 -> X", "Wastes@0 tapped"]);
+            res1_may(t, true, &["Forest@G0 -> X", "Wastes@0 tapped"]);
             chose(t, P0, (1, 1), &objs(&g));
             stacked(t, 1, "P0 did");
-            assert_eq!(yn(t), 1, "one question");
             offered(t, &objs(&[a.bear, b.bear, s]));
             grow(t, &[(b.bear, 1)], &[]);
             only_asked_p0(t);
@@ -570,23 +699,15 @@ fn at_the_beginning_of_a_phase_or_step_counters() {
             let j = t.battlefield(P0, n);
             plus(t, j, 1);
             add(t, j, "charge", 2);
-            let g = |t: &TestGame| {
-                let q = &t.g.player(P0).mana_pool;
-                assert_eq!(q.total(), q.count(ManaType::G));
-                assert!(t.g.player(P1).mana_pool.is_empty());
-                q.total()
-            };
             quiet(t, P0, Step::PostcombatMain);
             quiet(t, P1, Step::PrecombatMain);
             trigger_at(t, P0, Step::PrecombatMain, 1);
             {
                 let f = &mut fork(t);
                 vanish(f, j);
-                res(f, &[]);
-                assert_eq!(g(f), 3);
+                res(f, &["P0 mana G=3"]);
             }
-            grow(t, &[(j, 1)], &[]);
-            assert_eq!(g(t), 4);
+            grow(t, &[(j, 1)], &["P0 mana G=4"]);
         }),
     ]);
 }
@@ -605,6 +726,13 @@ fn something_dies_or_is_activated_or_cast_or_drawn_counters() {
             let ring = t.battlefield(P0, "Sol Ring");
             goes(t, v[0], Zone::Exile, 0);
             goes(t, ring, Zone::Graveyard(P0), 0);
+            {
+                // Two at the same time.
+                let f = &mut fork(t);
+                vanish(f, x);
+                f.g.destroy_all(vec![v[1], v[2]], None, false);
+                stacked(f, 1, "only once");
+            }
             // The other one sees it die; it doesn't see itself.
             die_n(t, x, 1);
             grow(t, &[(b, 1)], &[]);
@@ -620,11 +748,16 @@ fn something_dies_or_is_activated_or_cast_or_drawn_counters() {
         ("Adrenaline Jockey", |t, n| {
             cr!("702.177a", "602.2b");
             ruling!("Adrenaline Jockey", "If an ability triggers whenever you activate an exhaust ability, that ability resolves before the exhaust ability resolves.");
+            ruling!("Adrenaline Jockey", "Exhaust abilities can be activated any time you could normally activate an ability.");
+            ruling!(
+                "Adrenaline Jockey",
+                "it becomes a new object so its exhaust ability can be activated again"
+            );
             let j = t.battlefield(P0, n);
             let g = t.battlefield(P0, "Greenbelt Guardian");
             let h = t.battlefield(P1, "Greenbelt Guardian");
             for p in [P0, P1] {
-                t.lands(p, "Forest", 5);
+                t.lands(p, "Forest", 9);
             }
             act(t, P0, g, "target creature gains", &[obj(g)]).expect("its other ability");
             stacked(t, 1, "not an exhaust ability");
@@ -633,7 +766,7 @@ fn something_dies_or_is_activated_or_cast_or_drawn_counters() {
             act(t, P1, h, "put three", &[]).expect("P1's exhaust ability");
             stacked(t, 1, "P1's");
             t.resolve_all();
-            jump(t, P0);
+            // P0's, in P1's turn.
             act(t, P0, g, "put three", &[]).expect("the exhaust ability");
             stacked(t, 2, "P0 activated an exhaust ability");
             res1(
@@ -642,6 +775,13 @@ fn something_dies_or_is_activated_or_cast_or_drawn_counters() {
             );
             assert_eq!((p1(t, j), p1(t, g)), (1, 0), "it resolves first");
             grow(t, &[(g, 3)], &[]);
+            // "Activate only once." But it leaves and comes back.
+            act(t, P0, g, "put three", &[]).expect_err("once");
+            moves_only(t, g, Zone::Exile);
+            let g = put_in(t, g, 0);
+            act(t, P0, g, "put three", &[]).expect("another object's");
+            stacked(t, 2, "P0 activated an exhaust ability again");
+            grow(t, &[(j, 1), (g, 3)], &[]);
         }),
         // "Whenever you cast a Lesson, Saga, or Shrine spell, put a +1/+1 counter on another
         // target creature you control."
@@ -650,6 +790,7 @@ fn something_dies_or_is_activated_or_cast_or_drawn_counters() {
             let (a, _) = (zoo(t, P0), zoo(t, P1));
             let g = t.battlefield(P1, "Hill Giant");
             give(t, g, P0);
+            let m = t.battlefield(P0, "Memnite");
             t.battlefield(P0, n);
             casts(t, P0, "Divination", &[], 0);
             casts(t, P0, "Honor of the Pure", &[], 0);
@@ -663,7 +804,7 @@ fn something_dies_or_is_activated_or_cast_or_drawn_counters() {
                 let f = &mut fork(t);
                 aim(f, g);
                 cast_n(f, P0, s, &[], 1);
-                offered(f, &objs(&[a.bear, g]));
+                offered(f, &objs(&[a.bear, g, m]));
                 res1(f, &["Hill Giant@0 +1/+1=1", "Hill Giant@0 4/4"]);
                 stacked(f, 1, "the spell");
             }
@@ -825,6 +966,10 @@ fn attacking_or_combat_damage_puts_counters() {
             cr!("702.171b", "701.10e");
             ruling!("Ornery Tumblewagg", "To double the number of +1/+1 counters on a permanent, put a number of +1/+1 counters on it equal to the number it already has.");
             ruling!("Ornery Tumblewagg", "will trigger only if that creature was saddled when it was declared as an attacker");
+            ruling!(
+                "Ornery Tumblewagg",
+                "Creatures with saddle can attack or block as normal even if they"
+            );
             let w = t.battlefield(P0, n);
             let g = t.battlefield(P0, "Hill Giant");
             let b = t.battlefield(P0, "Grizzly Bears");
@@ -865,14 +1010,26 @@ fn attacking_or_combat_damage_puts_counters() {
             let t = &mut TestGame::new(3);
             let k = t.battlefield(P0, n);
             let g = t.battlefield(P0, "Hill Giant");
-            zoo(t, P2);
+            let w = twin(t, k);
+            let z = zoo(t, P2);
             t.lands(P2, "Taiga", 2);
             t.lands(P1, "Forest", 1);
             t.lands(P0, "Forest", 4);
+            // A token land, and one of P1's.
+            copy_token(t, P2, "Forest");
+            let l = t.battlefield(P1, "Forest");
+            give(t, l, P2);
+            life_is(t, P2, 60);
             pings_n(t, k, pl(P2), 0);
             pings_n(t, g, pl(P2), 0);
-            strikes(t, P2, &[k, g], 1);
-            grow(t, &[(k, 3)], &[]);
+            {
+                let f = &mut fork(t);
+                attack_as(f, &[(k, obj(z.jace)), (g, pl(P2)), (w, pl(P2))], 0);
+                end_combat(f);
+                assert!(!f.on_battlefield(z.jace), "combat damage to a planeswalker");
+            }
+            strikes(t, P2, &[k, g, w], 1);
+            grow(t, &[(k, 5)], &[]);
             strikes_me(t, k, 1);
             grow(t, &[(k, 4)], &[]);
         }),
