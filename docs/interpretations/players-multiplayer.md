@@ -413,3 +413,15 @@ Format and kinds: `docs/agents/items/interpretation-register.md`; index:
 - Affects: no printed combination: Maular, Seluma, The Everforger, The Unluckiest Planeswalker and Valko Indorian name no kind of card with a basic land type (Dryad Arbor is a creature card of mana value 0).
 - Code: `crates/mtg-engine/src/commander_rules.rs` (`any_color_identity_allowed`, `any_mana_allowed`, `basic_land_type_problems`).
 - Tests: `tests/cr/r903_rulebreaker_decks.rs` (`cards_of_any_color_identity_with_a_basic_land_type`).
+
+## mystery-booster-commander-draft-partners: In a Commander Draft with Mystery Booster Commander Edition's boosters, an eligible commander of one color or none is considered to have partner
+- Kind: deviation
+- Status: decided
+- Rules: 903.13f "Commander Draft deck construction follows the same rules as Commander deck construction (see rule 903.5) with three exceptions: ... (3) If the draft contained draft boosters from Commander Masters, any card which can be a player’s commander by itself and whose color identity includes one or fewer colors is considered to have the partner ability for the purposes of deckbuilding. (See rule 702.124, “Partner.”)"
+- Question: The rule names only Commander Masters. Mystery Booster Commander Edition's release notes say of a draft with its boosters: "you can treat any eligible commander that has one or fewer colors in its color identity and doesn't already have partner as though it has partner". Does that hold, though the rule doesn't name the set?
+- Decision: Settled from outside sources, Dec 30 (Wizards' release notes of the set, Aug 3, 2026, "Game Variant: Commander Draft"). Yes, just as with Commander Masters.
+- Alternatives: The letter of 903.13f: two commanders of a deck from such a draft must have partner, or another ability of that kind, themselves.
+- Why: The release notes are the rules Wizards gives for playing this product, and 903.13e and 903.13f are a list of such rules set by set, which nothing in the rules contradicts. Another rule of theirs isn't supported yet: a color that a player may add to the deck's color identity (docs/agents/engine-gaps.md).
+- Affects: the deck check for a Commander Draft with these boosters. Constructed Commander decks aren't concerned.
+- Code: `crates/mtg-engine/src/commander_rules.rs` (`MYSTERY_BOOSTER_COMMANDER`, `check_commander_draft_deck`).
+- Tests: `tests/cr/r903_rulebreaker_decks.rs` (`two_rulebreaking_commanders_in_a_commander_draft`).

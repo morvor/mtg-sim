@@ -426,6 +426,7 @@ fn two_rulebreaking_commanders_in_a_commander_draft() {
     // in its color identity can be treated as though it had partner. What either commander's
     // ability says of "your commander" is true of both (CR 702.124e).
     cr!("903.5e", "903.13f", "702.124c", "702.124e");
+    interp!("mystery-booster-commander-draft-partners");
     let check = |commanders: [&str; 2], cards: &[&str], set: &str| {
         let commanders = commanders.map(card);
         let mut d = commanders.to_vec();
