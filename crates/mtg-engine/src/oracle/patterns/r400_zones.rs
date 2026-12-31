@@ -185,7 +185,7 @@ fn graveyard_from_anywhere(l: &str, text: &str, _ctx: &CompileContext) -> Option
     let filter = match what {
         "~" => Filter::Source,
         "a card" => Filter::Card,
-        "a card or token" => Filter::Any,
+        "a card or token" => Filter::Or(vec![Filter::Card, Filter::Token]),
         "an instant or sorcery card" => Filter::and(vec![
             Filter::Card,
             Filter::Or(vec![
