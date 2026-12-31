@@ -634,10 +634,19 @@ fn at_the_beginning_of_your_end_step() {
             only_may(t, P0, 3);
             // The creature is a token.
             next_main(t, P0);
-            token_enters(t, P0, "Craw Wurm", 0);
+            let token = token_enters(t, P0, "Craw Wurm", 0);
             t.answer_yes(P0, true);
             step_n(t, P0, Step::End, 1);
             life_is(t, &[26, 20]);
+            // It's the Nurturer itself.
+            vanish(t, token);
+            next_main(t, P0);
+            step_n(t, P0, Step::End, 0);
+            t.g.add_counters(obj(c), "+1/+1", 4, None);
+            t.answer_yes(P0, true);
+            next_main(t, P0);
+            step_n(t, P0, Step::End, 1);
+            life_is(t, &[28, 20]);
         }),
         // "At the beginning of your end step, if you control no untapped lands, you gain 2
         // life."

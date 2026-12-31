@@ -137,6 +137,7 @@ fn a_saga_a_cast_a_cycling() {
             // Other spells while it's on the stack.
             cast_n(&mut t, P0, "Reach Through Mists", &[], 0);
             cast_n(&mut t, P1, "Reach Through Mists", &[], 0);
+            cast_n(&mut t, P0, "Shimmer Myr", &[], 0);
             t.resolve_all();
             life_is(&t, &[26, 17, 17]);
             // P1's card, cast by P0 in P1's turn.

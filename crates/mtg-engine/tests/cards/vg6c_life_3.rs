@@ -627,20 +627,24 @@ fn an_opponent_does_something() {
             casts_on_turn(&mut t, P2, "Falkenrath Reaver", &[], 1);
             resolves_lost(&mut t, c);
             life_is(&t, &[22, 20, 20]);
+            // Another one in the same turn.
+            cast_n(&mut t, P2, "Falkenrath Reaver", &[], 1);
+            t.resolve_all();
+            life_is(&t, &[24, 20, 20]);
             // The same name, but not a Vampire.
             let b = t.battlefield(P2, "Grizzly Bears");
             aim(&mut t, b);
             enters(&mut t, P0, n, 1);
             casts_on_turn(&mut t, P1, "Grizzly Bears", &[], 0);
             t.resolve_all();
-            life_is(&t, &[22, 20, 20]);
+            life_is(&t, &[24, 20, 20]);
             // A Vampire of two colors.
             let v = t.battlefield(P2, "Tithe Drinker");
             aim(&mut t, v);
             enters(&mut t, P0, n, 1);
             casts_on_turn(&mut t, P1, "Tithe Drinker", &[], 1);
             t.resolve_all();
-            life_is(&t, &[24, 20, 20]);
+            life_is(&t, &[26, 20, 20]);
             unasked(&t);
         }),
         // "Whenever an opponent casts a white spell, that player loses 1 life and you gain 1
@@ -1250,6 +1254,17 @@ fn a_creature_attacks_or_blocks() {
             // P1 has it back as the ability resolves.
             resolves_lost(&mut t, c);
             assert_eq!(lives(&t), [before[0] + 2, before[1], before[2] - 2]);
+            // Twice in one turn.
+            next_main(&mut t, P0);
+            for (again, p) in [(false, P2), (true, P1)] {
+                aim_at(&mut t, p);
+                charge_or_again(&mut t, again, c, P1);
+                let mut want = lives(&t);
+                want[0] += 2;
+                want[p.idx()] -= 2;
+                t.resolve_all();
+                assert_eq!(lives(&t), want);
+            }
             // Another creature blocks.
             let d = t.battlefield(P0, "Hill Giant");
             next_main(&mut t, P1);
@@ -1394,6 +1409,14 @@ fn it_attacks() {
             assert_eq!(mana(t, P0), (3, 3));
             t.advance_to(P1, Step::Upkeep);
             assert_eq!(mana(t, P0), (0, 0), "until end of turn");
+            // Twice in one turn.
+            next_main(t, P0);
+            tap_for(t, P0, c, "Crew", &[w]).expect("crewed");
+            for (again, gained) in [(false, 3), (true, 6)] {
+                charge_or_again(t, again, c, P1);
+                t.resolve_all();
+                assert_eq!(life_moved(t)[0], (gained, 0));
+            }
             unasked(t);
         }),
         // Angelic Enforcer: "Whenever this creature attacks, double your life total."
@@ -1413,6 +1436,14 @@ fn it_attacks() {
             life_is(t, &[14, theirs]);
             assert_eq!(life_moved(t)[0], (7, 0), "gained");
             assert_eq!(t.pt(c), (14, 14));
+            // Twice in one turn.
+            set_life(t, P1, 100);
+            next_main(t, P0);
+            for (again, life) in [(false, 28), (true, 56)] {
+                charge_or_again(t, again, c, P1);
+                t.resolve_all();
+                assert_eq!(t.life(P0), life);
+            }
             // A negative life total becomes twice as negative.
             t.battlefield(P0, "Platinum Angel");
             next_main(t, P0);
@@ -1439,7 +1470,7 @@ fn it_attacks() {
             let aura = t.battlefield(P0, "Rancor");
             attach(&mut t, aura, c);
             attach(&mut t, e[3], b);
-            set_life(&mut t, P1, 50);
+            set_life(&mut t, P1, 100);
             charge_n(&mut t, &[c], P1, 0);
             next_main(&mut t, P0);
             for e in &e[..3] {
@@ -1452,6 +1483,14 @@ fn it_attacks() {
             // P1 has him back as the ability resolves.
             resolves_lost(&mut t, c);
             assert_eq!(lives(&t), [before[0] + 3, before[1] - 3, before[2] - 3]);
+            // Twice in one turn.
+            next_main(&mut t, P0);
+            for again in [false, true] {
+                charge_or_again(&mut t, again, c, P1);
+                let before = lives(&t);
+                t.resolve_all();
+                assert_eq!(lives(&t), [before[0] + 3, before[1] - 3, before[2] - 3]);
+            }
             next_main(&mut t, P0);
             let before = lives(&t);
             charge_n(&mut t, &[c], P1, 1);
@@ -1481,6 +1520,16 @@ fn it_attacks() {
                 life_is(t, &[life, 20]);
                 assert_eq!(die_rolls(t), [(P0, 20)]);
             }
+            // Twice in one turn.
+            next_main(t, P0);
+            for (again, roll, gain) in [(false, 9, 1), (true, 20, 5)] {
+                t.g.dice.loaded.push_back(roll);
+                charge_or_again(t, again, c, P1);
+                t.resolve_all();
+                life += gain;
+                assert_eq!(t.life(P0), life);
+            }
+            assert_eq!(die_rolls(t), [(P0, 20); 2]);
             unasked(t);
         }),
         // "Whenever this creature attacks, you lose 1 life and this creature endures 1. (Put a
@@ -1502,6 +1551,12 @@ fn it_attacks() {
                 assert_eq!(all_tokens(t, P0).len(), i);
                 assert_eq!(n1(t, b), 0);
             }
+            // Once more in the same turn.
+            attacks_again(t, &[(c, pl(P1))], 1);
+            pick(t, 0);
+            t.resolve_all();
+            assert_eq!(life_moved(t)[0], (0, 2));
+            assert_eq!((n1(t, c), all_tokens(t, P0).len()), (2, 1));
             // P1 controls it as the ability resolves: P0 loses the life, but it's the creature's
             // controller who chooses, and whose token it is.
             next_main(t, P0);
@@ -1511,12 +1566,12 @@ fn it_attacks() {
             t.resolve_all();
             assert_eq!(life_moved(t), [(0, 1), (0, 0)]);
             made_by(t, P1, 1, "1/1 white Spirit creature");
-            assert_eq!((n1(t, c), all_tokens(t, P0).len()), (1, 1));
+            assert_eq!((n1(t, c), all_tokens(t, P0).len()), (2, 1));
             give(t, c, P0);
             next_main(t, P0);
             charge_n(t, &[c], P1, 1);
             moves(t, c, Zone::Exile);
-            assert_eq!(t.life(P0), 16);
+            assert_eq!(t.life(P0), 15);
             made_by(t, P0, 2, "1/1 white Spirit creature");
         }),
         // "Whenever this creature or enchanted creature attacks, defending player loses 2 life."
@@ -1533,6 +1588,15 @@ fn it_attacks() {
             assert!(whose(&t, c) == P1 && !t.g.is_attacking(c));
             t.resolve_all();
             life_is(&t, &[20, 20, 18]);
+            // Twice in one turn, two different players.
+            next_main(&mut t, P0);
+            for (again, p) in [(false, P2), (true, P1)] {
+                charge_or_again(&mut t, again, c, p);
+                let mut want = lives(&t);
+                want[p.idx()] -= 2;
+                t.resolve_all();
+                assert_eq!(lives(&t), want);
+            }
             // Bestowed on a creature of another player's: the player it attacks loses 2 life, and
             // that can be you.
             let mut t = three();

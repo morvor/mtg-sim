@@ -624,11 +624,17 @@ fn you_cast_a_spell() {
                 );
                 only_may(&t, P0, 2);
             }
-            // A spell with flash in P1's turn, twice; P1 has the land back the first time.
+            // In P1's turn, a spell with flash and P1's card, cast by P0; P1 has the land back the
+            // first time.
             let (mut t, c, yes) = with(n, &h);
-            jump(&mut t, P1);
+            let s = grasped(&mut t, "Pentavus");
+            t.lands(P0, "Wastes", 7);
             for back in [true, false] {
-                cast_n(&mut t, P0, "Ancient Stone Idol", &[], 1);
+                if back {
+                    cast_n(&mut t, P0, "Ancient Stone Idol", &[], 1);
+                } else {
+                    cast_it(&mut t, s, 1);
+                }
                 t.answer_yes(P0, true);
                 if back {
                     give(&mut t, c, P1);
@@ -687,12 +693,15 @@ fn you_cast_a_spell() {
                 assert_eq!(t.stack_len(), 1, "before the spell");
                 t.resolve_all();
             }
-            // An instant and a Spirit of two colors in P1's turn (Vedalken Orrery), with P1's
+            // P1's cards, an instant and a Spirit of two colors, cast by P0 in P1's turn, with P1's
             // Tallowisp back under P1's control.
-            t.battlefield(P0, "Vedalken Orrery");
-            jump(&mut t, P1);
-            for s in ["Path of Anger's Flame", "Empyrean Eagle"] {
-                cast_n(&mut t, P0, s, &[], 1);
+            for (s, land) in [
+                ("Path of Anger's Flame", "Mountain"),
+                ("Empyrean Eagle", "Tundra"),
+            ] {
+                let s = grasped(&mut t, s);
+                t.lands(P0, land, 3);
+                cast_it(&mut t, s, 1);
                 give(&mut t, c, P1);
                 t.answer_yes(P0, true);
                 let yes = left(&t, P0, &yes);
@@ -760,7 +769,17 @@ fn you_cast_a_spell() {
                 t.resolve_all();
                 give(&mut t, c, P0);
             }
-            only_may(&t, P0, 13);
+            // P1's card, cast by P0: it's still P0's zones that are searched.
+            let yes = t.library_top(P0, "Ornithopter");
+            let s = grasped(&mut t, "Ornithopter");
+            t.library_top(P1, "Ornithopter");
+            cast_it(&mut t, s, 1);
+            for _ in 0..2 {
+                t.answer_yes(P0, true);
+            }
+            seek(&mut t, P0, &[yes], &[0], &h);
+            assert_eq!(t.stack_len(), 1, "before the spell");
+            only_may(&t, P0, 15);
         }),
     ]);
 }
@@ -1048,6 +1067,15 @@ fn combat_damage_to_a_player() {
             hits_home(&mut t, v[0]);
             let yes = left(&t, P0, &yes);
             seek(&mut t, P0, &yes, &[0], &LAND);
+            // Kodama itself, once it's modified.
+            set_life(&mut t, P1, 20);
+            next_main(&mut t, P0);
+            hits(&mut t, P1, &[kodama], 0);
+            t.g.add_counters(obj(kodama), "charge", 1, None);
+            next_main(&mut t, P0);
+            hits(&mut t, P1, &[kodama], 1);
+            let yes = left(&t, P0, &yes);
+            seek(&mut t, P0, &yes, &[], &LAND);
             unasked(&t);
         }),
         // "Whenever enchanted creature deals combat damage to a player, you may search your

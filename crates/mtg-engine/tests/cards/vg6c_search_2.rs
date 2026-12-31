@@ -593,8 +593,13 @@ fn a_cost_or_a_choice_first() {
             declines(&mut t);
             vanish(&mut t, c);
             assert!(t.on_battlefield(l) && t.on_battlefield(lander));
-            // (P1's card is one of P0's lands too.)
+            // (P1's card is one of P0's lands too, and P1's token one of P0's Landers.)
             lent(&mut t, "Forest");
+            jump(&mut t, P1);
+            cast_resolve(&mut t, P1, "Sami's Curiosity", &[]);
+            let stolen = all_tokens(&t, P1)[0];
+            give(&mut t, stolen, P0);
+            jump(&mut t, P0);
             for (sac, take) in [(l, vec![0, 2]), (lander, vec![0])] {
                 let c = arrives(&mut t, n);
                 t.answer_yes(P0, true);
@@ -603,7 +608,8 @@ fn a_cost_or_a_choice_first() {
                 let yes = left(&t, P0, &yes);
                 let could: Vec<_> =
                     t.g.permanents()
-                        .filter(|o| o.controller == P0 && (o.is(CardType::Land) || o.id == lander))
+                        .filter(|o| o.controller == P0)
+                        .filter(|o| o.is(CardType::Land) || [lander, stolen].contains(&o.id))
                         .map(|o| o.id)
                         .collect();
                 seek(&mut t, P0, &yes, &take, &h);
@@ -687,7 +693,7 @@ fn a_condition_or_an_unusual_search() {
         // "When this creature enters, each player may search their library for a basic land card,
         // reveal it, put it into their hand, then shuffle."
         ("Jungle Wayfinder", |_, n| {
-            cr!("101.4", "701.23i", "701.23b");
+            cr!("101.4", "608.2d", "701.23i", "701.23b");
             let mut t = three();
             let ids = [P0, P1, P2].map(|p| {
                 seed(&mut t, p, BASIC.no);
@@ -727,6 +733,17 @@ fn a_condition_or_an_unusual_search() {
                 put_is(&t, p, ids[i][1], Put::Hand);
             }
             assert_eq!([P0, P1, P2].map(|p| t.hand_size(p)), [2, 1, 1]);
+            // P1 and P2 can't search, so they can't choose to, nor do they shuffle.
+            t.battlefield(P0, "Stranglehold");
+            arrives(&mut t, n);
+            for p in [P0, P1, P2] {
+                t.answer_yes(p, true);
+            }
+            t.answer_choose(P0, &[]);
+            let ev = t.g.turn_events.len();
+            t.resolve();
+            assert_eq!([P0, P1, P2].map(|p| asked_yes(&t, p)), [3, 2, 2]);
+            assert_eq!(searches(&t, ev), (vec![(P0, P0)], vec![P0]));
             t.battlefield(P0, n);
             only_itself(&mut t);
         }),

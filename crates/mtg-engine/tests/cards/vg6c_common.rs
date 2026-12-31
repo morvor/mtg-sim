@@ -303,6 +303,17 @@ pub fn attacks_again(t: &mut TestGame, attackers: &[(ObjectId, Entity)], n: usiz
     assert_eq!(t.g.turn.number, turn, "the same turn");
 }
 
+/// `c`, P0's, attacks `p` alone, for the first time this turn or `again` ([`attacks_again`]);
+/// exactly one ability triggers, and stays on the stack.
+#[track_caller]
+pub fn charge_or_again(t: &mut TestGame, again: bool, c: ObjectId, p: PlayerId) {
+    if again {
+        attacks_again(t, &[(c, pl(p))], 1);
+    } else {
+        attack_as(t, &[(c, pl(p))], 1);
+    }
+}
+
 /// Moves `id` to `z`; what's on the stack stays there.
 pub fn moves_only(t: &mut TestGame, id: ObjectId, z: Zone) {
     let cur = t.g.current(id);
