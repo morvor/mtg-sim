@@ -471,6 +471,27 @@ pub fn boards() -> Vec<(&'static str, Build)> {
                 t.battlefield(P0, "Opalescence");
             },
         ),
+        (
+            "reading 11: a land that has changeling as a copy, animated",
+            |t| {
+                // Dominion Infiltration's token ("a copy of that creature, except it has
+                // changeling") of an animated Treetop Village is a land that "{1}{G}: This land
+                // becomes a 3/3 green Ape creature ..." makes a creature later.
+                let village = t.battlefield(P1, "Treetop Village");
+                t.lands(P1, "Forest", 2);
+                t.activate(P1, village, 1, &[]).expect("animated");
+                t.resolve_all();
+                t.lands(P0, "Mountain", 4);
+                let s = t.hand(P0, "Dominion Infiltration");
+                t.cast(P0, s).x(1).target(village).go();
+                t.resolve_all();
+                let copy = t.g.permanents().find(|o| o.is_token()).map(|o| o.id);
+                t.lands(P0, "Forest", 2);
+                t.activate(P0, copy.expect("the token"), 1, &[])
+                    .expect("animated");
+                t.resolve_all();
+            },
+        ),
         ("Glorious Anthem and counters", |t| {
             let b = t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P0, "Glorious Anthem");
