@@ -3457,5 +3457,8 @@ All S, and older than the item.
   attached to it" (Become Brutes) should create them at the same time (CR 608.2f), as every other "for each" instruction's tokens are now. What a token is
   attached to as it enters is one field for the whole creation (`Game::token_attach`), so `simultaneous.rs` doesn't plan `Effect::CreateTokenAttached`.
   They're looked at together for triggers all the same, and no Role changes how another enters (CR 614.12), so no card in the pool is known to show it.
+- **Tokens created one after another, a number of times, have no bound** (S): `tokens-made-at-once-capped` is about one creation. "Investigate that many
+  times" (Piper Wright, Publick Reporter; Lonis, Genetics Expert), "populate X times" (Full Flowering) and "incubate 3 X times" (Progenitor Exarch) are a
+  creation each time, so with a number in the millions the engine goes on until time or memory is up. Found by reading, not played.
 - **A token that isn't a creature is asked what it attacks** (XS, the question only): the Food that Peregrin Took adds to tapped and attacking tokens is
   asked about as they are, though it never attacks (CR 506.3a), and so is any other permanent that isn't a creature put onto the battlefield attacking.
