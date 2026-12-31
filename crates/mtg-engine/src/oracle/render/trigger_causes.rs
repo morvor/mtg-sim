@@ -99,8 +99,13 @@ impl Renderer<'_> {
             return None;
         }
         // "When ~ enters during the declare attackers step".
-        if matches!(cond, Condition::Phase(_)) {
-            let c = self.condition(cond);
+        if let Condition::Phase(phase) = cond {
+            // "During combat": the condition alone is worded either way ("if it's a combat
+            // phase").
+            let c = match phase {
+                PhaseCond::Combat => "it's combat".to_string(),
+                _ => self.condition(cond),
+            };
             if let Some(rest) = c.strip_prefix("it's ") {
                 if !rest.contains(['{', '|', '}']) {
                     let (s, vp) = self.trigger_event_parts(trigger);

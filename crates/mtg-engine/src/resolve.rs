@@ -944,6 +944,7 @@ impl Game {
                     let mut fought = vec![a, b];
                     fought.dedup();
                     self.emit_fought(&fought);
+                    crate::procedures::note_fought(ctx, fought);
                 }
             }
             Effect::AddCounters { .. } => {

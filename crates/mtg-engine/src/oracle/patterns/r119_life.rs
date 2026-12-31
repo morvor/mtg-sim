@@ -5,7 +5,7 @@
 
 use super::{EffectPattern, StaticPattern};
 use crate::ability::*;
-use crate::oracle::effects::Builder;
+use crate::oracle::effects::{parse_clause, Builder};
 use crate::oracle::phrases::{end, parse_number, parse_player};
 use crate::oracle::CompileContext;
 
@@ -111,35 +111,36 @@ fn life_cant_change(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ab
 /// "[Until your next turn, ]your life total can't change[ and you gain protection from
 /// everything]" (Teferi's Protection, Flare of Fortitude): you can neither gain nor lose
 /// life (CR 119.7, 119.8) for as long as stated, and the rest of the sentence lasts as
-/// long; with no duration stated, for the rest of the game (CR 611.2a). A leading duration
-/// over a longer sentence ("Until end of turn, your life total can't change, and
-/// permanents you control gain hexproof and indestructible.") is the "leading duration"
-/// pattern's: it gives the duration to each part, which this parses without one.
+/// long; with no duration stated, for the rest of the game (CR 611.2a). The parts can come
+/// in the other order ("Until your next turn, you gain protection from everything and your
+/// life total can't change."), and the duration last ("Your life total can't change this
+/// turn."). A leading duration over a longer sentence ("Until end of turn, your life total
+/// can't change, and permanents you control gain hexproof and indestructible.") is the
+/// "leading duration" pattern's: it gives the duration to each part, which this parses
+/// without one.
 fn life_cant_change_for(l: &str, b: &mut Builder) -> Option<Effect> {
+    const CANT_CHANGE: &str = "your life total can't change";
     let l = end(l);
-    let (duration, text, r) = [
-        (
-            "until your next turn, ",
-            Duration::UntilYourNextTurn,
-            " until your next turn",
-        ),
-        (
-            "until end of turn, ",
-            Duration::EndOfTurn,
-            " until end of turn",
-        ),
-    ]
-    .into_iter()
-    .find_map(|(p, d, t)| l.strip_prefix(p).map(|r| (d, t, r)))
-    .unwrap_or((Duration::Permanent, "", l));
-    let (first, rest) = match r.split_once(" and ") {
-        Some((a, c)) => (a, Some(c)),
-        None => (r, None),
+    let durations = [
+        (Duration::UntilYourNextTurn, "until your next turn"),
+        (Duration::EndOfTurn, "until end of turn"),
+        (Duration::EndOfTurn, "this turn"),
+    ];
+    let leading = durations.iter().find_map(|(d, t)| {
+        let r = l.strip_prefix(t)?.strip_prefix(", ")?;
+        Some((d.clone(), format!(" {t}"), r))
+    });
+    let trailing = || {
+        durations.iter().find_map(|(d, t)| {
+            let r = l.strip_suffix(t)?.strip_suffix(' ')?;
+            (r == CANT_CHANGE).then(|| (d.clone(), String::new(), r))
+        })
     };
-    if first != "your life total can't change" {
-        return None;
-    }
-    let mut effects: Vec<Effect> = [
+    let (duration, text, r) =
+        leading
+            .or_else(trailing)
+            .unwrap_or((Duration::Permanent, String::new(), l));
+    let life = [
         Restriction::CantGainLife(PlayerFilter::You),
         Restriction::CantLoseLife(PlayerFilter::You),
     ]
@@ -147,13 +148,21 @@ fn life_cant_change_for(l: &str, b: &mut Builder) -> Option<Effect> {
     .map(|restriction| Effect::AddRestriction {
         restriction,
         duration: duration.clone(),
-    })
-    .collect();
-    if let Some(rest) = rest {
-        effects.push(crate::oracle::effects::parse_clause(
-            &format!("{rest}{text}"),
-            b,
-        )?);
+    });
+    let mut effects: Vec<Effect> = Vec::new();
+    if let Some(rest) = r.strip_prefix(CANT_CHANGE) {
+        effects.extend(life);
+        if !rest.is_empty() {
+            let rest = rest.strip_prefix(" and ")?;
+            effects.push(parse_clause(&format!("{rest}{text}"), b)?);
+        }
+    } else {
+        let first = r
+            .strip_suffix(CANT_CHANGE)
+            .and_then(|r| r.strip_suffix(" and "))
+            .filter(|_| !text.is_empty())?;
+        effects.push(parse_clause(&format!("{first}{text}"), b)?);
+        effects.extend(life);
     }
     Some(Effect::seq(effects))
 }

@@ -35,7 +35,7 @@ Read first:
 
 18 texts of three cards that aren't supported yet; whoever makes the card playable takes its rulings (`python3 scripts/rulings_batches.py card "Name"`):
 
-- Teferi's Reproach (cards7-combat): 15 texts, on protection from everything, a life total that can't change and phasing, for another player.
+- Teferi's Reproach (cards7-combat): 15 texts, on protection from everything, a life total that can't change and phasing, for another player. **Cited by cards7-combat (Dec 31).**
 - The Ur-Sphinx (cards7-libraries): 2 texts, a Sphinx that enters attacking and casting the milled cards as the ability resolves.
 - Niv-Mizzet, Ghost Counsel (cards7-libraries): 1 text, one trigger for each creature with lifelink.
 
@@ -83,4 +83,4 @@ Resistance; its mana value stays 3.
 2 texts of one card that isn't supported yet; whoever makes the card playable takes its rulings:
 
 - Peace in Our Time (cards7-combat): 2 texts, the intervening "if" checked at the beginning of the upkeep and again on resolution, and the counters it had
-  when it was last on the battlefield if it left in response.
+  when it was last on the battlefield if it left in response. **Cited by cards7-combat (Dec 31).**
