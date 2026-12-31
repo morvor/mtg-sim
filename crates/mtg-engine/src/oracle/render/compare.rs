@@ -2118,7 +2118,8 @@ fn in_a_delayed_effect(before: &str) -> bool {
 /// `lead` right after "Choose `target`." is that target, and nothing else it could be: the
 /// noun and the number are the target's, and for a bare pronoun the instruction has no
 /// earlier clause that acts on, or makes, something else ("Create a 1/1 white Soldier
-/// creature token and put a +1/+1 counter on it": the token).
+/// creature token and put a +1/+1 counter on it": the token). "For each of them, ..." says how
+/// often something is done, and what is done names the target.
 fn names_the_target(target: &str, lead: &str, word: &str) -> bool {
     let several = target.starts_with("any number of ")
         || target.starts_with("up to ")
@@ -2133,7 +2134,7 @@ fn names_the_target(target: &str, lead: &str, word: &str) -> bool {
         return !several && target.contains(noun);
     }
     let fits = match word {
-        "each of them" => several,
+        "each of them" => several && !lead.ends_with("for "),
         "them" => several || player,
         _ => !several && !player,
     };
@@ -3117,6 +3118,11 @@ mod tests {
             (
                 "Choose target creature. Sacrifice an artifact, then exile it.",
                 "Sacrifice an artifact, then exile target creature.",
+            ),
+            // How often something is done, not to what.
+            (
+                "Choose up to two target creatures. For each of them, draw a card.",
+                "For up to two target creatures, draw a card.",
             ),
             // Not the target's noun or number.
             (

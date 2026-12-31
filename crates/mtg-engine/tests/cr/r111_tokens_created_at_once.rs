@@ -449,6 +449,37 @@ fn the_clues_of_players_investigating_together_enter_at_the_same_time() {
     assert!(!t.obj_now(clue).tapped, "{}", t.dump_log());
 }
 
+/// Each of them has investigated, and nobody else: "Whenever you investigate for the first time
+/// each turn" (Erdwal Illuminator) triggers for the one who isn't No Witnesses' controller, before
+/// the Illuminator is destroyed with the rest.
+#[test]
+fn each_of_the_players_investigating_together_has_investigated() {
+    cr!("101.4", "603.2", "701.16a");
+    supported("No Witnesses");
+    supported("Erdwal Illuminator");
+    let mut t = TestGame::new(3);
+    t.battlefield(P0, "Grizzly Bears");
+    t.battlefield(P1, "Erdwal Illuminator");
+    t.lands(P0, "Plains", 4);
+    t.set_step(P0, Step::PrecombatMain);
+    let spell = t.hand(P0, "No Witnesses");
+    t.cast(P0, spell).go();
+    t.resolve_all();
+    let clues = |p| {
+        let named = t.named_on_battlefield("Clue Token");
+        named
+            .iter()
+            .filter(|c| t.g.obj(**c).controller == p)
+            .count()
+    };
+    assert_eq!(
+        [clues(P0), clues(P1), clues(P2)],
+        [1, 2, 0],
+        "{}",
+        t.dump_log()
+    );
+}
+
 /// The tokens of every kind a creation became get their timestamps in one order, which their
 /// controller chooses (CR 613.7m): here the Treasure is the oldest, then the Food.
 #[test]
