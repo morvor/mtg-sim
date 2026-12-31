@@ -10,7 +10,7 @@
 //! values (CR 709.5, 709.5b): [`Characteristics::printed`] carries the halves, and the locks
 //! apply after copy effects according to each permanent's own designations.
 
-use crate::card::{CardDef, Layout};
+use crate::card::{CardDef, Layout, PrintedCard};
 use crate::casting::Illegal;
 use crate::decision::{Action, SpecialAction};
 use crate::events::Event;
@@ -48,7 +48,7 @@ pub struct RoomState {
 fn room_of(c: &Characteristics) -> Option<Arc<CardDef>> {
     c.printed
         .as_ref()
-        .map(|p| p.card.clone())
+        .map(|p| p.0.clone())
         .filter(|card| is_room_card(card))
 }
 
@@ -94,10 +94,43 @@ pub fn locked_halves(g: &Game, id: ObjectId) -> Vec<usize> {
     (0..2).filter(|i| !u[*i]).collect()
 }
 
+/// The copiable values `values` are those of a copy "except ..." of a Room (`copied` gives the
+/// copy's values from those copied): colors the exceptions give it aren't of either half's mana
+/// cost, so it has them whichever halves are locked (CR 707.9b, 709.5; Anikthea's black Zombie
+/// copy of a Room). They're kept as its color indicator, and its halves add their own only if
+/// the exceptions leave it "its other colors". Does nothing for another card.
+pub fn except_colors(
+    values: &mut Characteristics,
+    copied: impl Fn(Characteristics) -> Characteristics,
+) {
+    let Some(card) = room_of(values) else {
+        return;
+    };
+    let with = |colors| {
+        let c = Characteristics::default();
+        copied(Characteristics { colors, ..c }).colors
+    };
+    let (given, keeps_others) = (with(ColorSet::NONE), with(ColorSet::ALL) == ColorSet::ALL);
+    if keeps_others {
+        if !given.is_colorless() {
+            let own = values.color_indicator.unwrap_or(ColorSet::NONE);
+            values.color_indicator = Some(own.union(given));
+        }
+        return;
+    }
+    values.color_indicator = Some(given);
+    let mut card = CardDef::clone(&card);
+    for half in &mut card.faces {
+        half.chars.colors = ColorSet::NONE;
+    }
+    values.printed = Some(PrintedCard(Arc::new(card)));
+}
+
 /// Removes from the characteristics `c` of a Room permanent the name, mana cost and rules
 /// text of each locked half (CR 709.5): it has the combined characteristics of its
-/// unlocked halves. Its types are the shared type line (CR 709.5a). Abilities it has
-/// from elsewhere (e.g. a copy effect's exceptions) are kept.
+/// unlocked halves. Its types are the shared type line (CR 709.5a). What it has from
+/// elsewhere, a copy effect's exceptions, is kept: abilities, a name of its own (Absorbing Man
+/// as a copy of a Room) and colors ([`except_colors`]).
 fn remove_locked_halves(c: &mut Characteristics, card: &CardDef, u: [bool; 2]) {
     if card.faces.len() != 2 {
         return;
@@ -106,13 +139,16 @@ fn remove_locked_halves(c: &mut Characteristics, card: &CardDef, u: [bool; 2]) {
         .filter(|i| u[*i])
         .map(|i| &card.faces[i].chars)
         .collect();
-    c.name = SmolStr::new(
-        halves
-            .iter()
-            .map(|h| h.name.as_str())
-            .collect::<Vec<_>>()
-            .join(" // "),
-    );
+    let names = card.faces.iter().map(|f| f.chars.name.as_str());
+    if c.name.split(" // ").eq(names) {
+        c.name = SmolStr::new(
+            halves
+                .iter()
+                .map(|h| h.name.as_str())
+                .collect::<Vec<_>>()
+                .join(" // "),
+        );
+    }
     c.mana_cost = if halves.is_empty() {
         None
     } else {
@@ -124,12 +160,12 @@ fn remove_locked_halves(c: &mut Characteristics, card: &CardDef, u: [bool; 2]) {
         }
         Some(cost)
     };
-    // Its colors come from its (remaining) mana cost (CR 202.2).
-    if c.color_indicator.is_none() {
-        c.colors = halves
-            .iter()
-            .fold(ColorSet::NONE, |acc, h| acc.union(h.colors));
-    }
+    // Its colors come from its (remaining) mana cost (CR 202.2) and the exceptions.
+    c.colors = halves
+        .iter()
+        .fold(c.color_indicator.unwrap_or(ColorSet::NONE), |acc, h| {
+            acc.union(h.colors)
+        });
     // The halves' abilities come first, the left half's then the right half's (as in the
     // combined characteristics, CR 709.4c), in the same order when copied.
     let n = [

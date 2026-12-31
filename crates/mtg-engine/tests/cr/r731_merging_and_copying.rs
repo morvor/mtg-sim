@@ -58,6 +58,16 @@ fn clone_of(t: &mut TestGame, what: ObjectId) -> ObjectId {
 
 /// `p`'s new token that's a copy of `of`.
 fn token_copy(t: &mut TestGame, p: PlayerId, of: ObjectId) -> ObjectId {
+    token_copy_except(t, p, of, vec![])
+}
+
+/// `p`'s new token that's a copy of `of`, except as `mods` say.
+fn token_copy_except(
+    t: &mut TestGame,
+    p: PlayerId,
+    of: ObjectId,
+    mods: Vec<Modification>,
+) -> ObjectId {
     let before = t.g.battlefield.clone();
     let copy = Effect::CreateTokenCopy {
         of: Sel::Target(0),
@@ -65,7 +75,7 @@ fn token_copy(t: &mut TestGame, p: PlayerId, of: ObjectId) -> ObjectId {
         controller: PlayerRef::You,
         tapped: false,
         attacking: false,
-        mods: vec![],
+        mods,
     };
     run(t, p, copy, &[of]);
     let new = |id: &&ObjectId| !before.contains(id);
@@ -79,6 +89,7 @@ fn token_copy(t: &mut TestGame, p: PlayerId, of: ObjectId) -> ObjectId {
 #[test]
 fn what_merges_with_a_copy_applies_after_the_copy_effect() {
     cr!("731.2a", "613.2a", "702.140e", "731.2d");
+    interp!("merging-adds-to-what-an-earlier-copy-effect-made");
     for (token, on_top) in [(false, true), (false, false), (true, true), (true, false)] {
         let mut t = TestGame::new(2);
         let angel = t.battlefield(P1, "Serra Angel");
@@ -126,6 +137,7 @@ fn what_merges_with_a_copy_applies_after_the_copy_effect() {
 #[test]
 fn merges_and_copy_effects_apply_in_the_order_they_happened() {
     cr!("731.2a", "613.2a", "702.140e", "707.4", "514.2");
+    interp!("merging-adds-to-what-an-earlier-copy-effect-made");
     for on_top in [true, false] {
         let mut t = TestGame::new(2);
         let bears = t.battlefield(P0, "Grizzly Bears");
@@ -171,6 +183,7 @@ fn merges_and_copy_effects_apply_in_the_order_they_happened() {
 #[test]
 fn what_merges_with_a_primal_clay_applies_after_its_choice() {
     cr!("731.2a", "613.2a", "702.140e", "614.12");
+    interp!("merging-adds-to-what-an-earlier-copy-effect-made");
     let choices: [((i32, i32), &[KeywordKind]); 3] =
         [((3, 3), &[]), ((2, 2), &[Flying]), ((1, 6), &[Defender])];
     for (choice, (pt, chosen)) in choices.into_iter().enumerate() {
@@ -432,5 +445,90 @@ fn a_melded_permanent_on_top_of_mutating_cards() {
             assert!(t.in_graveyard(P0, name), "{name}");
         }
         assert_eq!(t.zone(host), Zone::Graveyard(P0));
+    }
+}
+
+/// A judge's answers (a tournament report of June 6, 2025,
+/// https://blogs.magicjudges.org/tobireports/2025/06/06/2025-05-10-face-to-face-tour-stop-winnipeg/)
+/// on Cloudpiercer ("Reach; Whenever this creature mutates, you may discard a card. If you do,
+/// draw a card.") put under a Shifting Woodland that its delirium ability has made a copy of
+/// Storm Crow until end of turn: the Crow gets reach and the discard ability; the land has them
+/// too once the copy effect has ended; and a later copy effect overwrites them.
+#[test]
+fn a_creature_under_a_land_that_is_a_creature_as_a_copy() {
+    cr!("731.2a", "613.2a", "702.140a", "702.140e", "731.2c", "514.2");
+    interp!("merging-adds-to-what-an-earlier-copy-effect-made");
+    let mut t = TestGame::new(2);
+    let woodland = t.battlefield(P0, "Shifting Woodland");
+    let crow = t.graveyard(P0, "Storm Crow");
+    for name in ["Shock", "Divination", "Memnite"] {
+        t.graveyard(P0, name);
+    }
+    // Its only activated ability that has a target: "{2}{G}{G}: This land becomes a copy of
+    // target permanent card in your graveyard until end of turn."
+    let becomes_a_crow = |t: &mut TestGame| {
+        t.g.players[0].mana_pool.add_type(ManaType::G, 4);
+        t.activate(P0, woodland, 1, &[Entity::Object(crow)])
+            .unwrap();
+        t.resolve_all();
+        assert_eq!(looks(t, woodland), expect("Storm Crow", (1, 2), &[Flying]));
+        assert_eq!(t.obj(woodland).chars.abilities.len(), 1);
+    };
+    becomes_a_crow(&mut t);
+    let discarded = t.hand(P0, "Hill Giant");
+    let hand = t.hand_size(P0);
+    t.answer_yes(P0, true);
+    mutate_with(&mut t, P0, "Cloudpiercer", woodland, false);
+    let crow_with_reach = expect("Storm Crow", (1, 2), &[Flying, Reach]);
+    assert_eq!(looks(&t, woodland), crow_with_reach);
+    assert_eq!(t.obj(woodland).chars.abilities.len(), 4);
+    assert_eq!(t.zone(discarded), Zone::Graveyard(P0));
+    assert_eq!(t.hand_size(P0), hand);
+    t.advance_to(P1, Step::Upkeep);
+    let o = t.obj(woodland);
+    assert_eq!(o.chars.name.as_str(), "Shifting Woodland");
+    assert!(o.is(CardType::Land) && !o.is(CardType::Creature));
+    assert!(o.has_keyword(Reach) && !o.has_keyword(Flying));
+    // The land's three and Cloudpiercer's.
+    assert_eq!(o.chars.abilities.len(), 6);
+    becomes_a_crow(&mut t);
+}
+
+/// The exceptions a double-faced token was made with belong to each of its faces (707.8a,
+/// 707.9b), so to the component it is once something has merged with it: Gemrazer on top of a
+/// 1/1 copy of Screeching Bat is 4/4, and under it the token is 1/1 with either face up.
+#[test]
+fn a_token_made_with_exceptions_keeps_them_to_itself_as_a_component() {
+    cr!("731.2a", "731.2i", "613.2a", "707.8a", "707.9b", "707.9d");
+    interp!("merging-adds-to-what-an-earlier-copy-effect-made");
+    for on_top in [true, false] {
+        let mut t = TestGame::new(2);
+        let bat = t.battlefield(P0, "Screeching Bat");
+        let one = || Some(Value::c(1));
+        let token = token_copy_except(&mut t, P0, bat, vec![Modification::SetPT(one(), one())]);
+        assert_eq!(
+            looks(&t, token),
+            expect("Screeching Bat", (1, 1), &[Flying])
+        );
+        mutate_with(&mut t, P0, "Gemrazer", token, on_top);
+        let sides = [
+            ("Screeching Bat", &[Flying, Reach, Trample][..]),
+            ("Stalking Vampire", &[Reach, Trample][..]),
+        ];
+        for (n, (name, keywords)) in sides.into_iter().enumerate() {
+            if n == 1 {
+                let what = Sel::Target(0);
+                run(&mut t, P0, Effect::Transform { what }, &[token]);
+            }
+            let (name, pt) = if on_top {
+                ("Gemrazer", (4, 4))
+            } else {
+                (name, (1, 1))
+            };
+            let copy = token_copy(&mut t, P1, token);
+            for id in [token, copy] {
+                assert_eq!(looks(&t, id), expect(name, pt, keywords), "{on_top}");
+            }
+        }
     }
 }

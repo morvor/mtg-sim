@@ -366,25 +366,16 @@ impl Tx<'_> {
             // What merging makes of a permanent is a copiable effect with a timestamp of its own
             // (CR 731.2a, 613.2a), exported as part of the printed characteristics: only right
             // while no other copiable effect applies before it.
-            let copiable = |e: &&ContinuousEffect| {
-                e.layer1.is_some() && matches!(&e.affected, Affected::Objects(v) if v.contains(&id))
-            };
             if let Some(at) = crate::merge::last_merge(g, id) {
-                let copied = g.effects.iter().filter(copiable).any(|e| e.timestamp < at);
+                let copiable = |e: &ContinuousEffect| {
+                    e.layer1.is_some()
+                        && e.timestamp < at
+                        && matches!(&e.affected, Affected::Objects(v) if v.contains(&id))
+                };
                 let copies = |s: &ObjectId| crate::static_copy::makes_copies(g.obj(*s));
-                if copied || self.ids.iter().any(copies) {
+                if g.effects.iter().any(copiable) || self.ids.iter().any(copies) {
                     return Err("merged after a copy effect".into());
                 }
-            }
-            // A double-faced copy of a double-faced copy, each made with exceptions (CR 707.3,
-            // 707.8a): each one's are exported as a copy of the printed values with them.
-            let made = |e: &&ContinuousEffect| {
-                copiable(e) && matches!(e.layer1, Some(Layer1::Copiable(_)))
-            };
-            if crate::copy_rules::is_double_faced_copy(g, id)
-                && g.effects.iter().filter(made).count() > 1
-            {
-                return Err("double-faced copy of a copy with exceptions".into());
             }
             if o.is_spell() {
                 // Text changes keywords make on their own spells (overload, bestow; applied
@@ -429,13 +420,16 @@ impl Tx<'_> {
             for m in &e.mods {
                 self.note_mod_keywords(m);
             }
-            if let Some(Layer1::Copy { values, exceptions }) = &e.layer1 {
-                for a in &values.abilities {
-                    self.note_keywords(a);
-                }
-                for m in exceptions {
-                    self.note_mod_keywords(m);
-                }
+            let (values, exceptions) = match &e.layer1 {
+                Some(Layer1::Copy { values, exceptions }) => (&values.abilities[..], exceptions),
+                Some(Layer1::FaceExceptions(exceptions)) => (&[][..], exceptions),
+                _ => continue,
+            };
+            for a in values {
+                self.note_keywords(a);
+            }
+            for m in exceptions {
+                self.note_mod_keywords(m);
             }
         }
         let mana_change = |m: &Modification| {
@@ -544,31 +538,12 @@ impl Tx<'_> {
 
     // ----- objects -----
 
-    fn object(&mut self, id: ObjectId) -> Result<J, Skip> {
+    /// The characteristics of the object's face with what "as [this] enters" abilities that set
+    /// power and toughness made of it (CR 613.2a): part of the copiable values, exported as if
+    /// they were printed, when no copy effect applied before them.
+    fn as_entered(&self, id: ObjectId) -> Result<Characteristics, Skip> {
         let g = self.g;
-        let o = g.obj(id);
-        let zone = zone_name(o.zone).ok_or("zone")?;
-        let mut m = Map::new();
-        m.insert("id".into(), json!(oid(id)));
-        m.insert("owner".into(), json!(o.owner.0));
-        if matches!(o.zone, Zone::Battlefield | Zone::Stack) {
-            m.insert("controller".into(), json!(o.base_controller.0));
-        }
-        m.insert("zone".into(), json!(zone));
-        m.insert("timestamp".into(), json!(o.timestamp));
-        if o.kind == ObjKind::Token {
-            m.insert("token".into(), json!(true));
-        }
-        // A face-down card outside the battlefield and the stack (exiled face down, a card
-        // in an Attraction or planar deck) has no characteristics (CR 406.3a, 708.2).
-        let exiled_face_down = o.face_down && !matches!(o.zone, Zone::Battlefield | Zone::Stack);
-        let mut base = if exiled_face_down {
-            Characteristics::default()
-        } else {
-            o.base.clone()
-        };
-        // "As [this] enters" P/T (CR 613.2a): part of the copiable values. Baked into the
-        // printed values when no copy effect applied before it.
+        let mut base = g.obj(id).base.clone();
         for (i, e) in g.effects.iter().enumerate() {
             let Some(Layer1::Copiable(mods)) = &e.layer1 else {
                 continue;
@@ -576,17 +551,15 @@ impl Tx<'_> {
             let Affected::Objects(v) = &e.affected else {
                 continue;
             };
-            // A double-faced copy's exceptions (CR 707.8a, 707.10g): exported as a copy effect
-            // with those exceptions (`resolved_effect`), so the reference applies 707.9d.
-            if crate::copy_rules::is_double_faced_copy(g, id) {
-                continue;
-            }
             if !v.contains(&id) {
                 continue;
             }
             let earlier_copy = g.effects.iter().enumerate().any(|(j, f)| {
                 j != i
-                    && matches!(f.layer1, Some(Layer1::Copy { .. }))
+                    && matches!(
+                        f.layer1,
+                        Some(Layer1::Copy { .. } | Layer1::FaceExceptions(_))
+                    )
                     && matches!(&f.affected, Affected::Objects(w) if w.contains(&id))
                     && (f.timestamp, j) < (e.timestamp, i)
             });
@@ -631,6 +604,32 @@ impl Tx<'_> {
                 }
             }
         }
+        Ok(base)
+    }
+
+    fn object(&mut self, id: ObjectId) -> Result<J, Skip> {
+        let g = self.g;
+        let o = g.obj(id);
+        let zone = zone_name(o.zone).ok_or("zone")?;
+        let mut m = Map::new();
+        m.insert("id".into(), json!(oid(id)));
+        m.insert("owner".into(), json!(o.owner.0));
+        if matches!(o.zone, Zone::Battlefield | Zone::Stack) {
+            m.insert("controller".into(), json!(o.base_controller.0));
+        }
+        m.insert("zone".into(), json!(zone));
+        m.insert("timestamp".into(), json!(o.timestamp));
+        if o.kind == ObjKind::Token {
+            m.insert("token".into(), json!(true));
+        }
+        // A face-down card outside the battlefield and the stack (exiled face down, a card
+        // in an Attraction or planar deck) has no characteristics (CR 406.3a, 708.2).
+        let exiled_face_down = o.face_down && !matches!(o.zone, Zone::Battlefield | Zone::Stack);
+        let base = if exiled_face_down {
+            Characteristics::default()
+        } else {
+            self.as_entered(id)?
+        };
         m.insert("printed".into(), self.chars(&base, id)?);
         let mut counters = Vec::new();
         for (k, n) in &o.counters {
@@ -2525,20 +2524,34 @@ impl Tx<'_> {
                 }
                 m.insert("mods".into(), J::Array(mods));
             }
-            // A double-faced token or spell made as a copy "except ..." (CR 707.8a, 707.10g): a
-            // copy of its own values with those exceptions, so the reference decides which of
-            // its characteristic-defining abilities the exceptions override (CR 707.9d).
-            Some(Layer1::Copiable(mods)) => {
-                let target = match &e.affected {
-                    Affected::Objects(v) => v.iter().copied().find(|o| {
-                        self.ids.contains(o) && crate::copy_rules::is_double_faced_copy(g, *o)
-                    }),
-                    _ => None,
+            Some(Layer1::Copiable(_)) => return Ok(None), // baked into `printed`
+            // A double-faced token created as a copy "except ..." (CR 707.8a), or a copy of a
+            // double-faced spell (CR 707.10g): a copy of its own face's values with those
+            // exceptions, so the reference decides what they come to (the characteristic-
+            // defining abilities they override, CR 707.9d; the power and toughness a
+            // noncreature face doesn't get).
+            Some(Layer1::FaceExceptions(mods)) => {
+                let Some(target) = single else {
+                    return Ok(None);
                 };
-                let Some(target) = target else {
-                    return Ok(None); // baked into `printed`
-                };
-                let mut v = g.obj(target).base.clone();
+                let mut v = self.as_entered(target)?;
+                for f in &g.effects {
+                    let Some(Layer1::FaceExceptions(before)) = &f.layer1 else {
+                        continue;
+                    };
+                    if !matches!(&f.affected, Affected::Objects(w) if w.contains(&target)) {
+                        continue;
+                    }
+                    // What a copy "except ..." of such a copy copies has the first one's
+                    // exceptions: they're in the values the last effect is exported with.
+                    match (f.timestamp, f.id).cmp(&(e.timestamp, e.id)) {
+                        std::cmp::Ordering::Greater => return Ok(None),
+                        std::cmp::Ordering::Less => {
+                            v = g.with_copy_exceptions(v, before, &ctx, target, None);
+                        }
+                        std::cmp::Ordering::Equal => {}
+                    }
+                }
                 let ex = self.copy_exceptions(&mut v, mods, &ctx, target)?;
                 let mut copy = Map::new();
                 copy.insert("values".into(), self.chars(&v, target)?);

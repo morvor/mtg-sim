@@ -14,12 +14,12 @@
 //! [`found_objects`]). Stickers on it stay with only one of the objects it becomes, chosen by
 //! its owner (CR 123.5c).
 
-use crate::ability::{vars, Condition, Effect, Filter, LibraryPosition, Modification, Sel, Var};
+use crate::ability::{vars, Condition, Effect, Filter, LibraryPosition, Sel, Var};
 use crate::card::{CardDb, CardDef};
 use crate::copy_rules::asks_for_cards;
 use crate::eval::Ctx;
 use crate::events::{Event, MoveCause};
-use crate::game::Game;
+use crate::game::{ContinuousEffect, Game};
 use crate::object::{Characteristics, EventInfo, FaceState, GameObject, ObjKind, Zone};
 use crate::replacement::{EtbInfo, MoveEv};
 use crate::types::*;
@@ -159,7 +159,7 @@ fn is_covered(g: &Game, id: ObjectId, c: ObjectId) -> bool {
 fn contribution(g: &Game, id: ObjectId, c: ObjectId) -> Characteristics {
     let mut chars = component_chars(g, c);
     let o = g.obj(c);
-    chars.printed = o.card.clone().map(crate::card::PrintedCard::new);
+    chars.printed = o.card.clone().map(crate::card::PrintedCard);
     crate::kw::prototype::component_characteristics(o, &mut chars);
     if is_covered(g, id, c) {
         chars.abilities.clear();
@@ -215,16 +215,18 @@ pub(crate) fn merges(g: &mut Game, live: &[ObjectId]) -> Vec<Merge> {
 pub(crate) fn apply_merge(g: &mut Game, m: &Merge) {
     let added = contribution(g, m.permanent, m.component);
     let was = std::mem::take(&mut g.objects[m.permanent.0 as usize].chars);
-    let (mut chars, under) = if m.on_top {
+    let (top, under) = if m.on_top {
         (added, was.abilities)
     } else {
         (was, added.abilities)
     };
-    // A copy of the permanent has them with either side of a flip card (CR 707.3).
-    if let Some(p) = chars.printed.as_mut() {
-        p.note_changes(under.iter().cloned().map(Modification::AddAbility));
-    }
-    chars.abilities.extend(under);
+    let with_those_under = |mut c: Characteristics| {
+        c.abilities.extend(under.iter().cloned());
+        c
+    };
+    let mut chars = with_those_under(top);
+    // (A copy of the permanent has them whichever side of a flip card on top it uses, CR 707.3.)
+    crate::flip::except_both_sides(&mut chars, with_those_under);
     g.objects[m.permanent.0 as usize].chars = chars;
 }
 
@@ -237,17 +239,6 @@ pub(crate) fn cover_copy(g: &mut Game, id: ObjectId, at: Timestamp) {
     if top.is_some_and(|c| is_covered(g, id, c)) {
         g.objects[id.0 as usize].chars.abilities.clear();
     }
-}
-
-/// The component the merged permanent `id` was before anything merged with it; `id` itself if
-/// nothing has.
-pub(crate) fn own_component(g: &Game, id: ObjectId) -> ObjectId {
-    let comps = &g.obj(id).merged_with;
-    if times_merged(g, id) == 0 {
-        return id;
-    }
-    let own = comps.iter().find(|c| g.obj(**c).merged_at.is_none());
-    own.copied().unwrap_or(id)
 }
 
 /// How many objects have merged with the permanent `id` (CR 731.2). A melded permanent's own
@@ -487,7 +478,9 @@ pub fn with_components(g: &Game, objs: Vec<ObjectId>) -> Vec<ObjectId> {
 /// object is that a melded or merged permanent became as it left the battlefield ("If it's a
 /// Spirit, put a +1/+1 counter on it"): an effect that finds that object finds each of its
 /// cards and does the same for each (CR 713.8c, 731.3c), so it's asked of each, and "it" then
-/// means those it's true of. (Register `an-if-about-the-cards-of-one-permanent-is-asked-of-each`.)
+/// means those it's true of. What isn't done with "it" ("draw a card") is done once. (Register
+/// `an-if-about-the-cards-of-one-permanent-is-asked-of-each`,
+/// `one-card-drawn-though-both-cards-of-the-permanent-qualify`.)
 /// Returns false, having done nothing, if `cond` isn't about several such cards.
 pub(crate) fn if_for_each(
     g: &mut Game,
@@ -1044,10 +1037,12 @@ pub fn mutate(g: &mut Game, spell: ObjectId, target: ObjectId) {
     s.zone = Zone::Nowhere;
     s.next = Some(target);
     // CR 702.140f: effects that modified the mutating creature spell (from resolved spells
-    // and abilities, CR 400.7a) modify the mutated permanent. The copy effect that made a copy
-    // of a spell what it is ("except it isn't legendary", Double Major) made the component what
-    // it is (`new_component`), not the permanent.
-    for e in g.effects.iter_mut().filter(|e| e.layer1.is_none()) {
+    // and abilities, CR 400.7a) modify the mutated permanent. (The exceptions a copy of a spell
+    // was made with are part of its copiable values, so of the component it is now, not of the
+    // whole permanent: CR 707.9b, 731.2a.)
+    let is_copy = g.obj(spell).kind != ObjKind::Card;
+    let of_component = |e: &ContinuousEffect| is_copy && e.layer1.is_some();
+    for e in g.effects.iter_mut().filter(|e| !of_component(e)) {
         if let crate::game::Affected::Objects(v) = &mut e.affected {
             for x in v.iter_mut().filter(|x| **x == spell) {
                 *x = target;
@@ -1272,6 +1267,8 @@ pub fn meld_effect(g: &mut Game, result_name: &str, ctx: &Ctx) {
     };
     let a = g.move_object(src, Zone::Exile, MoveCause::Effect, Some(p));
     let b = g.move_object(partner, Zone::Exile, MoveCause::Effect, Some(p));
+    // "Exile them, then meld them": two instructions (CR 608.2c, 701.42a).
+    g.sequential_step();
     if let (Some(a), Some(b)) = (a, b) {
         meld(g, a, b, result, p);
     }
@@ -1313,6 +1310,8 @@ fn meld_attacking_pair(g: &mut Game, enters_attacking: bool, ctx: &Ctx) {
     };
     let a = g.move_object(src, Zone::Exile, MoveCause::Effect, Some(p));
     let b = g.move_object(partner, Zone::Exile, MoveCause::Effect, Some(p));
+    // "Exile them, then meld them": two instructions (CR 608.2c, 701.42a).
+    g.sequential_step();
     if let (Some(a), Some(b)) = (a, b) {
         meld_entering(g, a, b, result, p, enters_attacking);
     }

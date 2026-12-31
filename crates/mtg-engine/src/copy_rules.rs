@@ -11,7 +11,7 @@
 
 use crate::ability::*;
 use crate::eval::Ctx;
-use crate::game::{Game, Layer1};
+use crate::game::{Affected, ContinuousEffect, Game, Layer1};
 use crate::object::*;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -455,47 +455,54 @@ pub fn copy_with_target(
 
 /// CR 707.8a: a token that's a copy of a double-faced permanent or card is a
 /// double-faced token with both faces, entering with the face up that the original has
-/// up. Returns the face it should enter with when `src` is such an object whose copiable
-/// values are those of its card (no other copy effect applies to it), perhaps with the
-/// exceptions of the copy effect that made it (a double-faced token, a copy of a double-faced
-/// spell): the token then takes each face's characteristics from the card, with those
-/// exceptions ([`copied_changes`]), instead of a single set of copied values. A merged
-/// permanent isn't a double-faced permanent (CR 731.2i).
+/// up: that face of `src`, `None` if `src` isn't such an object (a merged permanent isn't one,
+/// CR 731.2i). The same goes for a copy of a double-faced spell (CR 707.10g).
 pub fn double_faced_copy_face(g: &Game, src: ObjectId) -> Option<FaceState> {
     let o = g.obj(src);
-    if !has_two_faces(o) || o.face_down || crate::merge::is_merged(g, src) {
-        return None;
-    }
-    // Only if no copy effect changed its copiable values.
-    if o.copiable.printed.as_ref().is_some_and(|p| p.copied) {
-        return None;
-    }
-    Some(match o.face {
+    let card = o.card.as_ref()?;
+    let double_faced = card.layout.is_double_faced() && card.faces.len() >= 2;
+    (double_faced && !o.face_down && o.merged_with.is_empty()).then_some(match o.face {
         FaceState::Back => FaceState::Back,
         _ => FaceState::Front,
     })
 }
 
-/// The exceptions of the copy effects that made `src` what it is, each effect's as one entry
-/// of the list: they're part of what a copy of it copies (CR 707.3), on each of its faces.
-pub fn copied_changes(g: &Game, src: ObjectId) -> Vec<std::sync::Arc<[Modification]>> {
-    let printed = g.obj(src).copiable.printed.as_ref();
-    printed.map(|p| p.changes.clone()).unwrap_or_default()
+/// Whether a copy of `src`, a double-faced object, takes the characteristics of each of its
+/// faces from the card, with the changes of [`face_effects`] (CR 707.8a, 707.10g), instead of
+/// a single set of copied values. Not when a copy effect gives `src` the values of something
+/// else, which are then those of both its faces.
+pub fn has_values_of_its_faces(g: &Game, src: ObjectId) -> bool {
+    let changes = g.obj(src).copiable_changes.as_deref();
+    double_faced_copy_face(g, src).is_some() && !changes.is_some_and(|c| c.is_copy)
 }
 
-/// Whether the object is represented by a double-faced card or a double-faced copy of one.
-fn has_two_faces(o: &crate::object::GameObject) -> bool {
-    o.card
-        .as_ref()
-        .is_some_and(|card| card.faces.len() >= 2 && card.layout.is_double_faced())
-}
-
-/// Whether the object is a double-faced token, a token copy of a double-faced object (CR
-/// 707.8a) among them, or a copy of a double-faced spell (CR 707.10g): the exceptions of the
-/// copy effect that made it hold for each of its faces.
-pub fn is_double_faced_copy(g: &Game, id: ObjectId) -> bool {
-    let o = g.obj(id);
-    matches!(o.kind, ObjKind::Token | ObjKind::SpellCopy) && has_two_faces(o)
+/// The effects that give `copy`, a double-faced copy of `src` ([`has_values_of_its_faces`]),
+/// the copiable values of both its faces: the changes both faces of `src` have, as it last
+/// existed if it's gone (the exceptions it was itself copied with, what "as ... enters"
+/// abilities made of it: CR 608.2h, 707.2, 707.3), then the exceptions `mods` of the copy
+/// effect making it (CR 707.9b). They're applied in that order, each on its own, and have no
+/// ids yet.
+pub fn face_effects(
+    g: &Game,
+    src: ObjectId,
+    copy: ObjectId,
+    mods: &[Modification],
+) -> Vec<ContinuousEffect> {
+    let had = g.obj(src).copiable_changes.as_deref();
+    let had = had.map(|c| c.changes.clone()).unwrap_or_default();
+    let exceptions = (!mods.is_empty()).then(|| Layer1::FaceExceptions(mods.to_vec()));
+    let effect = |layer1| ContinuousEffect {
+        id: 0,
+        source: Some(copy),
+        controller: g.obj(copy).controller,
+        timestamp: 0,
+        duration: Duration::Permanent,
+        affected: Affected::Objects(vec![copy]),
+        mods: vec![],
+        layer1: Some(layer1),
+        created_turn: g.turn.number,
+    };
+    had.into_iter().chain(exceptions).map(effect).collect()
 }
 
 /// What "a copy of [phrase]" refers to when the phrase names the object the ability

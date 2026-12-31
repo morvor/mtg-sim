@@ -81,12 +81,12 @@ pub struct EtbInfo {
     /// becoming a copy of a creature, which Essence of the Wild then has enter as a copy of
     /// itself, CR 616.2) and the `copiable_mods` it had by then. They're created too, with
     /// earlier timestamps, so they apply again if the later one ends (CR 613.2a, 707.2; a
-    /// face-down Body Double is then a face-down Vesuvan Shapeshifter). See
-    /// [`EtbInfo::entry_effects`].
+    /// face-down Body Double is then a face-down Vesuvan Shapeshifter). For a double-faced
+    /// token copy, what makes it a copy: the changes to both its faces (CR 707.8a;
+    /// `copy_rules::face_effects`). See [`EtbInfo::entry_effects`].
     pub before_copy: Vec<ContinuousEffect>,
     /// Modifications to its copiable values from "as this enters" abilities that set
-    /// power and toughness (CR 707.2), applied after any copy effect it enters with, and the
-    /// exceptions of a double-faced token copy, which hold for both its faces (CR 707.8a).
+    /// power and toughness (CR 707.2), applied after any copy effect it enters with.
     pub copiable_mods: Vec<Modification>,
     pub face_down: Option<KeywordKind>,
     /// The way it's put onto the battlefield face down when that isn't a keyword
@@ -162,28 +162,6 @@ pub struct EntersAs {
     pub only_if: Option<Filter>,
 }
 
-/// A copiable effect the permanent `obj` enters with, whose timestamp it gets as it enters
-/// ([`EtbInfo::entry_effects`]).
-fn entry_layer1(
-    g: &Game,
-    id: u32,
-    obj: ObjectId,
-    controller: PlayerId,
-    layer1: Layer1,
-) -> ContinuousEffect {
-    ContinuousEffect {
-        id,
-        source: Some(obj),
-        controller,
-        timestamp: 0,
-        duration: Duration::Permanent,
-        affected: Affected::Objects(vec![obj]),
-        mods: vec![],
-        layer1: Some(layer1),
-        created_turn: g.turn.number,
-    }
-}
-
 impl EtbInfo {
     /// Before a later "enter as a copy" replacement gives it the copy effect it enters with:
     /// what has applied to its copiable values so far applies before that one (see
@@ -198,24 +176,6 @@ impl EtbInfo {
         }
         self.as_enters_effects.clear();
         self.copiable_mods.clear();
-    }
-
-    /// The double-faced token `obj` is a copy of an object that the exceptions `changes` of
-    /// earlier copy effects had made what it was (CR 707.3, 707.8a), each effect's as one entry:
-    /// they apply before anything else that's to apply to its copiable values.
-    pub(crate) fn changed_before(
-        &mut self,
-        g: &mut Game,
-        obj: ObjectId,
-        controller: PlayerId,
-        changes: &[Arc<[Modification]>],
-    ) {
-        for mods in changes {
-            let id = g.new_effect_id();
-            let change = Layer1::Copiable(mods.to_vec());
-            self.before_copy
-                .push(entry_layer1(g, id, obj, controller, change));
-        }
     }
 
     /// It enters as a copy: the value of X chosen for the spell it was isn't that of the
@@ -244,7 +204,17 @@ impl EtbInfo {
         obj: ObjectId,
         controller: PlayerId,
     ) -> Vec<(ContinuousEffect, bool)> {
-        let layer1 = |id: u32, layer1: Layer1| entry_layer1(g, id, obj, controller, layer1);
+        let layer1 = |id: u32, layer1: Layer1| ContinuousEffect {
+            id,
+            source: Some(obj),
+            controller,
+            timestamp: 0,
+            duration: Duration::Permanent,
+            affected: Affected::Objects(vec![obj]),
+            mods: vec![],
+            layer1: Some(layer1),
+            created_turn: g.turn.number,
+        };
         let onto_it = |e: &ContinuousEffect| {
             let mut e = e.clone();
             e.affected = Affected::Objects(vec![obj]);

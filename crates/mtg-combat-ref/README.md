@@ -438,7 +438,7 @@ earlier treatment of costs of {0}.
    Debatable: the other reading takes the maximum over cost-free declarations only, so a
    creature whose cost is paid ignores its requirements. The engine agrees for attacks
    (`attack-requirements-once-a-cost-is-paid`, decided) and, since nversion-combat-2, for
-   blocks (`block-requirements-once-a-cost-is-paid`, provisional).
+   blocks (`block-requirements-once-a-cost-is-paid`, decided).
 2. **Counting requirements.** Each instance counts once: two "attacks each combat if able"
    on one creature are two requirements. Lure's "all creatures able to block it do so" is
    one requirement per creature the declaring player controls ("[that creature] blocks it");
@@ -464,7 +464,7 @@ earlier treatment of costs of {0}.
    declared to block puts no requirement on that creature. Debatable: the other reading
    counts the blocks the band spreads ("blocking any creature in a band blocks the entire
    band", Benalish Hero ruling). The engine takes the same reading
-   (`band-requirements-on-declared-pairs`, provisional; nversion-combat-2).
+   (`band-requirements-on-declared-pairs`, decided; nversion-combat-2).
 5. **Deathtouch from another source (702.2c, 702.19b).** A creature counts as assigned lethal
    damage if any source with deathtouch assigns it nonzero damage in the step, not only the
    trampler itself. Debatable: the other reading counts only the trampler's own deathtouch.
@@ -481,7 +481,7 @@ earlier treatment of costs of {0}.
    player. "As though it weren't blocked" stays available, decided by the defending player
    (Thorn Elemental ruling). Debatable: the other reading keeps trample, letting the
    defending player assign the excess to themselves; the engine takes that one
-   (`banding-assigner-may-trample-over`, provisional; nversion-combat-2).
+   (`banding-assigner-may-trample-over`, decided; nversion-combat-2).
 8. **Who "the defending player" is for 702.22j** with several defending players: that
    attacking creature's defending player (508.5, 805.10e: banding refers to the attacking
    creature and a defending player), who controls the blocking creature with banding, or
@@ -773,11 +773,11 @@ cargo run --release -p mtg-tools -- combat-diff --snapshots target/csnap
 # --brawl (varied attack and block declarations), --turns T
 ```
 
-Where the engine's registered readings differ from this crate's: reading 7 (trample under
-702.22j) is `banding-assigner-may-trample-over` in `docs/interpretations/combat.md`
-(provisional); reading 6 for an attacker whose damage banding gives the defending player is
-`banded-attackers-damage-counts-for-trample` (provisional, the engine counts that damage for
-the attacking player's tramplers); reading 1 for blocks is
-`block-requirements-once-a-cost-is-paid` (provisional, the engine agrees); a tax that comes
+The engine's registered reading differs from this crate's on reading 7 (trample under
+702.22j): `banding-assigner-may-trample-over` in `docs/interpretations/combat.md` (decided).
+It agrees on reading 6 for an attacker whose damage banding gives the defending player
+(`banded-attackers-damage-comes-after-the-attacking-players`, decided: the attacking player
+assigns first and can't count that damage for trample) and on reading 1 for blocks
+(`block-requirements-once-a-cost-is-paid`, decided); a tax that comes
 to {0} is a cost to the engine (`combat-tax-of-zero-is-a-cost`, decided), and since
 nversion-combat-3 this crate agrees (reading 26, from the War Tax and War Cadence rulings).

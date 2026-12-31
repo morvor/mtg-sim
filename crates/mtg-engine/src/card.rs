@@ -1,6 +1,6 @@
 //! Card definitions built from Scryfall oracle data, and the card database.
 
-use crate::ability::{Ability, Modification};
+use crate::ability::Ability;
 use crate::mana::{ManaCost, ManaType};
 use crate::object::{Characteristics, FaceState};
 use crate::oracle;
@@ -96,48 +96,11 @@ impl Layout {
 /// faces and alternative characteristics are part of the copiable values (CR 709.5b,
 /// 716.2b, 721.2b, 723.2b).
 #[derive(Clone)]
-pub struct PrintedCard {
-    pub card: Arc<CardDef>,
-    /// How the characteristics differ from the card's: the exceptions of each copy effect that
-    /// made them (CR 707.9), in the order the effects applied. They change the card's other
-    /// side too, which these characteristics don't show: a flip card's normal or alternative
-    /// characteristics (CR 707.3, 710.2), a double-faced card's other face (CR 707.8a). Noted
-    /// only for cards that have another side ([`PrintedCard::note_changes`]).
-    pub changes: Vec<Arc<[Modification]>>,
-    /// The object has them from a copy effect that applies to it, whatever face or side it has
-    /// up; a double-faced token copy has the card's own faces (CR 707.8a), like the card.
-    pub copied: bool,
-}
-
-impl PrintedCard {
-    pub fn new(card: Arc<CardDef>) -> Self {
-        PrintedCard {
-            card,
-            changes: Vec::new(),
-            copied: false,
-        }
-    }
-
-    /// Whether it's a flip card.
-    pub fn is_flip(&self) -> bool {
-        self.card.layout == Layout::Flip && self.card.faces.len() > 1
-    }
-
-    /// Notes that `mods` changed the characteristics, all of them by one effect.
-    pub fn note_changes(&mut self, mods: impl IntoIterator<Item = Modification>) {
-        if !(self.is_flip() || self.card.layout.is_double_faced()) {
-            return;
-        }
-        let mods: Arc<[Modification]> = mods.into_iter().collect();
-        if !mods.is_empty() {
-            self.changes.push(mods);
-        }
-    }
-}
+pub struct PrintedCard(pub Arc<CardDef>);
 
 impl std::fmt::Debug for PrintedCard {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "PrintedCard({})", self.card.name)
+        write!(f, "PrintedCard({})", self.0.name)
     }
 }
 
@@ -149,7 +112,7 @@ pub fn mark_printed(g: &mut crate::game::Game, live: &[ObjectId]) {
         if o.face_down {
             continue;
         }
-        o.chars.printed = o.card.clone().map(PrintedCard::new);
+        o.chars.printed = o.card.clone().map(PrintedCard);
     }
 }
 

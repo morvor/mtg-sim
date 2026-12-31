@@ -11,13 +11,13 @@
 //! "Flip [this permanent]" is the custom effect [`crate::merge::FLIP`], compiled in
 //! `oracle/patterns/r730_flip.rs`.
 
-use crate::card::Layout;
-use crate::eval::Ctx;
+use crate::card::{CardDef, Layout, PrintedCard};
 use crate::events::Event;
 use crate::game::Game;
 use crate::object::{Characteristics, FaceState, Zone};
 use crate::types::*;
 use smol_str::SmolStr;
+use std::sync::Arc;
 
 /// `Event::Custom` name: a permanent flipped (`obj`).
 pub const FLIPPED: &str = "flipped";
@@ -25,13 +25,13 @@ pub const FLIPPED: &str = "flipped";
 /// The flip card whose characteristics the permanent `id` has: its own card, or the flip
 /// card it's a copy of (a Dimir Doppelganger that became a copy of Jushi Apprentice can
 /// flip: CR 110.5c, 707.3).
-fn flip_card_of(g: &Game, id: ObjectId) -> Option<std::sync::Arc<crate::card::CardDef>> {
+fn flip_card_of(g: &Game, id: ObjectId) -> Option<Arc<CardDef>> {
     let o = g.obj(id);
     let c = o
         .chars
         .printed
         .as_ref()
-        .map(|p| p.card.clone())
+        .map(|p| p.0.clone())
         .or_else(|| o.card.clone())?;
     (c.layout == Layout::Flip && c.faces.len() > 1).then_some(c)
 }
@@ -49,40 +49,68 @@ pub fn can_flip(g: &Game, id: ObjectId) -> bool {
         && flip_card_of(g, id).is_some()
 }
 
-/// The copiable values the permanent `t` gets from a copy effect copying `values`, those of a
-/// flip card, as modified by its own status (CR 707.3): a flipped permanent has the card's
-/// alternative characteristics (CR 710.2) with its color and mana cost (CR 710.1c), an
-/// unflipped one its normal ones, whichever of them the copied object uses (an unflipped
-/// Vesuvan Doppelganger that copies a flipped flip card "will copy both "sides" of that card
-/// but use the unflipped side", its ruling). The exceptions of the copy effects that made the
-/// copied object what it is hold for both sides ([`crate::card::PrintedCard::changes`]; a copy
-/// of Planet Shore Leave copying Akki Lavarunner is an artifact creature, and flips into an
-/// artifact creature). `None` if `values` aren't a flip card's.
-pub fn copy_values_by_status(
-    g: &Game,
-    values: &Characteristics,
-    t: ObjectId,
-    ctx: &Ctx,
-) -> Option<Characteristics> {
-    let printed = values.printed.as_ref().filter(|p| p.is_flip())?;
-    let side = if g.obj(t).flipped {
-        FaceState::Flipped
-    } else {
-        FaceState::Front
-    };
-    let mut c = printed.card.characteristics(side);
-    for changes in &printed.changes {
-        c = g.with_copy_exceptions(c, changes, ctx, t, None);
+/// The copiable values a flipped permanent gets from a copy effect copying `values`
+/// (CR 707.3: the copied information as modified by the copy's status): a copy of an
+/// unflipped flip card has that card's alternative characteristics (CR 710.2), with the
+/// flip card's color and mana cost (CR 710.1c). `None` if `values` aren't a flip card's.
+pub fn flipped_copy_values(values: &Characteristics) -> Option<Characteristics> {
+    let card = &values.printed.as_ref()?.0;
+    if card.layout != Layout::Flip || card.faces.len() < 2 {
+        return None;
     }
+    let mut c = card.characteristics(FaceState::Flipped);
     c.printed = values.printed.clone();
     Some(c)
+}
+
+/// The copiable values an unflipped permanent gets from a copy effect copying `values`,
+/// the values of a flipped flip card (CR 707.3, 110.5b): the flip card's normal
+/// characteristics, since the copy's status is unflipped (an unflipped Vesuvan
+/// Doppelganger that copies a flipped flip card "will copy both "sides" of that card but
+/// use the unflipped side", its ruling). `None` if `values` aren't a flipped flip card's.
+pub fn unflipped_copy_values(values: &Characteristics) -> Option<Characteristics> {
+    let card = &values.printed.as_ref()?.0;
+    if card.layout != Layout::Flip || card.faces.len() < 2 {
+        return None;
+    }
+    if values.name != card.characteristics(FaceState::Flipped).name {
+        return None;
+    }
+    let mut c = card.characteristics(FaceState::Front);
+    c.printed = values.printed.clone();
+    Some(c)
+}
+
+/// The copiable values `values` are those of a copy "except ..." of a flip card: `copied`
+/// gives the copy's values from those copied, and the exceptions are part of them whichever
+/// side of the card the copy uses (CR 707.9b, 710.1c), so an object copying it has them on both
+/// sides too (CR 707.3; see [`flipped_copy_values`], [`unflipped_copy_values`]). Does nothing
+/// for another card.
+pub fn except_both_sides(
+    values: &mut Characteristics,
+    copied: impl Fn(Characteristics) -> Characteristics,
+) {
+    let Some(PrintedCard(card)) = &values.printed else {
+        return;
+    };
+    if card.layout != Layout::Flip || card.faces.len() < 2 {
+        return;
+    }
+    let mut both = CardDef::clone(card);
+    for (i, side) in [FaceState::Front, FaceState::Flipped]
+        .into_iter()
+        .enumerate()
+    {
+        both.faces[i].chars = copied(card.characteristics(side));
+    }
+    values.printed = Some(PrintedCard(Arc::new(both)));
 }
 
 /// Flips the permanent `id` (CR 710): it keeps being the same object with the flipped
 /// status, and has its alternative characteristics from now on. Returns false if it
 /// can't flip (not a flip card, or already flipped: CR 710.4). A permanent that's a copy
 /// of a flip card only gets the flipped status: the copy effect applies it
-/// ([`copy_values_by_status`]), and it keeps it as it copies other objects (CR 110.5c).
+/// ([`flipped_copy_values`]), and it keeps it as it copies other objects (CR 110.5c).
 pub fn flip(g: &mut Game, id: ObjectId) -> bool {
     if crate::merge::is_merged(g, id) {
         // CR 731.2h: a merged permanent flips its flip-card components. One that has a flip
