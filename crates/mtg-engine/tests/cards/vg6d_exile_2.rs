@@ -465,6 +465,8 @@ fn something_enters_or_leaves_and_something_is_exiled() {
             t.answer_targets(P0, &[pl(P1)]);
             let nm = t.hand(P0, "Fear of Missing Out");
             put_in(t, nm, 2);
+            t.answer_targets(P0, &[pl(P1)]);
+            enters_n(t, "Gloom Pangolin", 1);
         }),
         // "Whenever this creature or another Warrior you control enters, you may exile target
         // creature card from a graveyard. If you do, you gain 1 life."

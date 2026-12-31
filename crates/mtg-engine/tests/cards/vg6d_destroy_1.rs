@@ -208,9 +208,10 @@ fn a_creature_enters_choose_one_with_a_destruction_2() {
                     let of = entity_choices(t, P1).pop().expect("P1 chooses");
                     assert!(exactly(&of, &objs(&[o1, tok])));
                 }
-                // Another creature enters, and one cast with an X of its own.
+                // Other creatures enter (Memnite is historic too), one cast with an X of its own.
                 let asked = modes_asked(t);
                 enters(t, P0, "Watchwolf", 0);
+                enters(t, P0, "Memnite", 0);
                 let e = t.hand(P0, "Endless One");
                 t.lands(P0, "Wastes", 2);
                 t.cast(P0, e).x(2).go();
@@ -564,6 +565,7 @@ fn a_step_begins_or_a_chapter_and_something_is_destroyed() {
                 assert_eq!(t.obj(c).chars.name, "Bahamut, Warden of Light");
                 lore(t, c, 2);
                 t.advance_to(P1, Step::Upkeep);
+                tap(t, theirs.ring);
                 aim(t, theirs.land);
                 t.advance_to(P0, Step::PrecombatMain);
                 stacked(t, 1, "chapter III");
