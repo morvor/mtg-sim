@@ -299,6 +299,9 @@ pub fn check_untils(g: &mut Game) {
     if !moves.is_empty() {
         g.move_objects(moves);
     }
+    // The state the return makes is one too, whatever the next instruction or state-based
+    // action does to what came back.
+    g.momentary_state();
 }
 
 /// [`Duration::UntilSpellCast`]: effects that last "until a player casts a creature spell"
