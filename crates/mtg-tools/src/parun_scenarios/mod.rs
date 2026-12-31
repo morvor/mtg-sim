@@ -111,6 +111,11 @@ fn perturbed(
         if !first.failures.is_empty() {
             return Err("doesn't pass".into());
         }
+        // (What only this engine asks is tried each way, so a change may fit another way.)
+        let open = match first.loose.is_empty() {
+            true => "",
+            false => " (the pass leaves something open)",
+        };
         let mut out = crate::scenario::run::Outcome::default();
         for c in perturb::changes(&t, most, i) {
             let passes = exact::play(&c.timeline, progress.clone());
@@ -122,7 +127,7 @@ fn perturbed(
                 n.1 += 1;
                 let what = brief(&c.what, 200);
                 out.failures
-                    .push(format!("{} changed, unnoticed: {what}", c.kind));
+                    .push(format!("{} changed, unnoticed{open}: {what}", c.kind));
             }
         }
         Ok(out)

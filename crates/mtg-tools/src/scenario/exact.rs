@@ -859,7 +859,10 @@ impl Runner {
         let answer = |e: &Entry| matches!(e.what, What::Do(Move::Say(..)));
         let n = q.iter().take_while(|e| answer(e)).count();
         let checked = q.get(n).is_some_and(|e| matches!(e.what, What::Check(_)));
-        if n == 0 || !checked || s.another_way(2) == 0 {
+        // (What becomes of the mana of an action taken back is asked at once.)
+        let past = |e: &Entry| matches!(e.what, What::Do(Move::Say(Topic::ReverseMana, _)));
+        let past = q.iter().take(n).all(past);
+        if n == 0 || !checked || (!past && s.another_way(2) == 0) {
             return false;
         }
         let left: Vec<Entry> = s
