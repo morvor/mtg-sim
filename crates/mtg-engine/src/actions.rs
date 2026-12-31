@@ -1544,6 +1544,17 @@ impl Game {
         cards: &[(PlayerId, ObjectId)],
         source: Option<ObjectId>,
     ) -> Vec<Option<ObjectId>> {
+        self.discard_set_aside(cards, source, false)
+    }
+
+    /// [`Game::discard_together`] with `set_aside`: whether these are cards that several players
+    /// chose, which are revealed as they're discarded ([`crate::discard_rules::chosen`]).
+    pub(crate) fn discard_set_aside(
+        &mut self,
+        cards: &[(PlayerId, ObjectId)],
+        source: Option<ObjectId>,
+        set_aside: bool,
+    ) -> Vec<Option<ObjectId>> {
         let mut out = vec![None; cards.len()];
         // The player whose spell or ability makes them discard: none when discarding pays a
         // cost of casting a spell or activating an ability. "Spells and abilities your
@@ -1571,13 +1582,12 @@ impl Game {
         if moves.is_empty() {
             return out;
         }
-        if let Some(recorded) = crate::entry_actions::discarded(self, &moves, cause) {
+        if let Some(recorded) = crate::entry_actions::discarded(self, &moves, cause, set_aside) {
             for (i, card) in moved.into_iter().zip(recorded) {
                 out[i] = card;
             }
             return out;
         }
-        let set_aside = crate::discard_rules::set_aside(self, &moves);
         let shown: Vec<bool> = moves
             .iter()
             .map(|m| set_aside || crate::reveal::is_revealed(self, m.obj))

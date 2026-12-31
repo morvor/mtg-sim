@@ -880,9 +880,11 @@ enum Plan {
         what: Vec<(ObjectId, PlayerId)>,
         chosen: Option<Effect>,
     },
+    /// Cards to discard; `chosen`: whether the player chose them ([`crate::discard_rules::chosen`]).
     Discard {
         player: PlayerId,
         cards: Vec<ObjectId>,
+        chosen: bool,
     },
     /// Permanents to destroy, destroyed together with the other parts' (CR 608.2f).
     Destroy {
@@ -1233,6 +1235,7 @@ fn plan_choice_cost(
         _ => Plan::Discard {
             player: q,
             cards: pick,
+            chosen: true,
         },
     }
 }
@@ -1545,7 +1548,11 @@ fn plan_effect(
             // CR 101.4a: cards chosen in a hand stay face down until discarded.
             g.record_apnap_choice(q, cards.clone());
             earlier.used(q, &cards);
-            Plan::Discard { player: q, cards }
+            Plan::Discard {
+                player: q,
+                cards,
+                chosen: crate::discard_rules::chosen(filter, n, *random),
+            }
         }
         Effect::DealDamage { source, amount, to } => {
             let multi = matches!(source, Sel::All(_) | Sel::Union(_));
@@ -2674,14 +2681,25 @@ fn perform_plans(
     // Discards: the chosen cards, once everyone has chosen, at the same time (CR 701.9a,
     // 404.3).
     let mut discards: Vec<(usize, (PlayerId, ObjectId))> = Vec::new();
+    // (Set aside until everyone has chosen, whether or not the others discard any.)
+    let mut asked: BTreeSet<PlayerId> = frames.frames.iter().filter_map(Frame::player).collect();
+    let mut set_aside = true;
     for (i, plan) in plans.iter().enumerate() {
-        if let Some(Plan::Discard { player, cards }) = plan {
+        if let Some(Plan::Discard {
+            player,
+            cards,
+            chosen,
+        }) = plan
+        {
             discards.extend(cards.iter().map(|c| (i, (*player, *c))));
+            asked.insert(*player);
+            set_aside &= *chosen;
         }
     }
+    set_aside &= asked.len() > 1;
     if !discards.is_empty() {
         let cards: Vec<(PlayerId, ObjectId)> = discards.iter().map(|(_, pc)| *pc).collect();
-        let res = g.discard_together(&cards, ctx.source);
+        let res = g.discard_set_aside(&cards, ctx.source, set_aside);
         for ((i, _), n) in discards.into_iter().zip(res) {
             if let Some(n) = n {
                 out[i].discarded.push(n);

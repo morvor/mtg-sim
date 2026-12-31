@@ -66,10 +66,12 @@ pub enum EntryAct {
         obj: ObjectId,
         by: PlayerId,
     },
-    /// A player discards a card. `cause`: the player whose spell or ability has them do it.
+    /// A player discards a card. `cause`: the player whose spell or ability has them do it;
+    /// `set_aside`: as for [`Game::discard_set_aside`].
     Discard {
         m: Box<MoveEv>,
         cause: Option<PlayerId>,
+        set_aside: bool,
     },
     /// An object is exiled, returned to a hand, put into a graveyard, ...
     Move(Box<MoveEv>),
@@ -228,11 +230,12 @@ pub(crate) fn sacrificed(
 }
 
 /// Cards discarded while an effect is applied to how an object enters (the moves of
-/// [`Game::discard_together`], for `cause`): recorded, and answered as moving them would.
+/// [`Game::discard_set_aside`], for `cause`): recorded, and answered as moving them would.
 pub(crate) fn discarded(
     g: &mut Game,
     moves: &[MoveEv],
     cause: Option<PlayerId>,
+    set_aside: bool,
 ) -> Option<Vec<Option<ObjectId>>> {
     if !recording(g) {
         return None;
@@ -242,7 +245,12 @@ pub(crate) fn discarded(
         let ok = !crate::zones::changing_zones_with_entering(g, m.obj);
         if ok {
             let m = Box::new(m.clone());
-            record(g, [EntryAct::Discard { m, cause }]);
+            let act = EntryAct::Discard {
+                m,
+                cause,
+                set_aside,
+            };
+            record(g, [act]);
         }
         out.push(ok.then_some(m.obj));
     }
@@ -411,8 +419,12 @@ pub(crate) fn perform(g: &mut Game, actions: Vec<EntryAction>, finals: &mut [(us
     for a in &actions {
         match a {
             EntryAct::Sacrifice { obj, by } => sacrifices.push((*obj, *by)),
-            EntryAct::Discard { m, cause } if g.can_move(m.obj) => {
-                discards.push((moves.len(), *cause));
+            EntryAct::Discard {
+                m,
+                cause,
+                set_aside,
+            } if g.can_move(m.obj) => {
+                discards.push((moves.len(), *cause, *set_aside));
                 moves.push((**m).clone());
             }
             EntryAct::Move(m) if g.can_move(m.obj) => moves.push((**m).clone()),
@@ -423,22 +435,16 @@ pub(crate) fn perform(g: &mut Game, actions: Vec<EntryAction>, finals: &mut [(us
     let first = together.len();
     together.append(&mut moves);
     if !together.is_empty() {
-        let set_aside = crate::discard_rules::set_aside(g, &together);
         let was: Vec<(ObjectId, Option<PlayerId>, bool)> = together
             .iter()
-            .map(|m| {
-                (
-                    m.obj,
-                    m.by,
-                    set_aside || crate::reveal::is_revealed(g, m.obj),
-                )
-            })
+            .map(|m| (m.obj, m.by, crate::reveal::is_revealed(g, m.obj)))
             .collect();
         let since = g.events.len();
         let news = g.move_objects(together);
         g.note_sacrificed(&sacrificed);
-        for (i, cause) in discards {
+        for (i, cause, set_aside) in discards {
             if let (Some(card), (old, Some(player), shown)) = (news[first + i], was[first + i]) {
+                let shown = shown || set_aside;
                 let known = crate::discard_rules::known(g, old, card, shown, since);
                 g.emit(Event::Discarded {
                     player,

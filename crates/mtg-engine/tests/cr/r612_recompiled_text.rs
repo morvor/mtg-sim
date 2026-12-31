@@ -75,7 +75,7 @@ fn replaced(card: &ScryfallCard, from: &str, to: &str) -> ScryfallCard {
 }
 
 /// The differences for one word, as (card, difference).
-fn differences(from: &str, to: &str) -> Vec<(String, String)> {
+pub fn differences(from: &str, to: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for card in mtg_data::cards().iter() {
         if !card.is_playable_card() || card.out_of_scope_reason().is_some() {
@@ -113,7 +113,7 @@ fn differences(from: &str, to: &str) -> Vec<(String, String)> {
 }
 
 /// Differences that are none of the text changes' making.
-fn is_expected(card: &str, difference: &str) -> bool {
+pub fn is_expected(card: &str, difference: &str) -> bool {
     // Names aren't changed (CR 612.2), nor are the words an ability is known by ("Khans" or
     // "Dragons", anchor words). The replaced text has them replaced.
     let names = ["Named: ", ".names[", ".Choose.kind.Word["];

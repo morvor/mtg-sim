@@ -1895,11 +1895,13 @@ impl Game {
                 // face down (CR 101.4a) — then the cards are discarded.
                 let round = self.apnap_choices.len();
                 let mut picks: Vec<(PlayerId, Vec<ObjectId>)> = Vec::new();
-                let requests = self
+                let requests: Vec<(PlayerId, ())> = self
                     .eval_players(who, ctx)
                     .into_iter()
                     .map(|p| (p, ()))
                     .collect();
+                let set_aside =
+                    requests.len() > 1 && crate::discard_rules::chosen(filter, n, *random);
                 let rctx: &Ctx = ctx;
                 self.apnap_round(requests, |g, p, ()| {
                     // Only cards can be discarded (CR 701.9a, 108.2): a token returned to a
@@ -1934,7 +1936,7 @@ impl Game {
                     .flat_map(|(p, pick)| pick.into_iter().map(move |c| (p, c)))
                     .collect();
                 for n in self
-                    .discard_together(&cards, ctx.source)
+                    .discard_set_aside(&cards, ctx.source, set_aside)
                     .into_iter()
                     .flatten()
                 {
