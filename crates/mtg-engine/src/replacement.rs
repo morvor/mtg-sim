@@ -373,6 +373,10 @@ pub enum ReplEvent {
         parts: Vec<(crate::event_causes::CounterPut, u32)>,
     },
     CreateTokens {
+        /// The player who creates them, and so owns them (CR 111.2).
+        creator: PlayerId,
+        /// Under whose control they're created: the creator's, unless an effect says
+        /// otherwise (Crafty Cutpurse).
         controller: PlayerId,
         spec: Box<TokenCreate>,
         count: u32,
@@ -2622,6 +2626,23 @@ impl Game {
                         tokens,
                     )
             }
+            (
+                ReplacementEvent::TokensCreatedBy { who, tokens },
+                ReplEvent::CreateTokens {
+                    creator,
+                    controller,
+                    count,
+                    spec,
+                    ..
+                },
+            ) => {
+                *count > 0
+                    && self.player_filter_matches(who, *creator, ctx)
+                    && crate::create_rules::token_chars_match(
+                        &crate::create_rules::created_characteristics(self, spec, *controller),
+                        tokens,
+                    )
+            }
             (ReplacementEvent::Destroy(f), ReplEvent::Destroy { obj, .. }) => {
                 locked_ok(*obj) && self.matches(*obj, f, ctx)
             }
@@ -3321,6 +3342,7 @@ impl Game {
             (
                 ReplacementAction::EnterUnderControl(r),
                 ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec,
                     count,
@@ -3328,9 +3350,11 @@ impl Game {
                 },
             ) => {
                 // "each token that would be created under an opponent's control this turn
-                // is created under your control instead" (Crafty Cutpurse).
+                // is created under your control instead" (Crafty Cutpurse): the same
+                // player creates it.
                 let controller = self.eval_player(&r, &ctx).unwrap_or(controller);
                 vec![ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec,
                     count,
@@ -3464,6 +3488,7 @@ impl Game {
             (
                 ReplacementAction::PlusTokens { spec, count },
                 ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec: tokens,
                     count: n,
@@ -3471,6 +3496,7 @@ impl Game {
                 },
             ) => {
                 let original = ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec: tokens,
                     count: n,
@@ -3499,6 +3525,7 @@ impl Game {
                 vec![
                     original,
                     ReplEvent::CreateTokens {
+                        creator,
                         controller,
                         spec: Box::new(plus),
                         count: more,
@@ -3509,6 +3536,7 @@ impl Game {
             (
                 ReplacementAction::TokensInsteadOf { specs, each },
                 ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec: tokens,
                     count,
@@ -3536,6 +3564,7 @@ impl Game {
                 chosen
                     .iter()
                     .map(|spec| ReplEvent::CreateTokens {
+                        creator,
                         controller,
                         spec: Box::new(TokenCreate {
                             chars: crate::tokens::token_characteristics_in(self, spec, &ctx),
@@ -3553,6 +3582,7 @@ impl Game {
             (
                 ReplacementAction::TokenCopiesInstead { of, choose },
                 ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec: tokens,
                     count,
@@ -3589,6 +3619,7 @@ impl Game {
                     (None, None) => None,
                 };
                 let original = ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec: tokens,
                     count,
@@ -3601,6 +3632,7 @@ impl Game {
                     return vec![original];
                 };
                 vec![ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec: Box::new(TokenCreate {
                         chars: self.obj(t).copiable.clone(),
@@ -3617,6 +3649,7 @@ impl Game {
             (
                 ReplacementAction::TokensInstead { spec },
                 ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec: tokens,
                     count,
@@ -3634,6 +3667,7 @@ impl Game {
                     copy_exceptions: vec![],
                 };
                 vec![ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec: Box::new(instead),
                     count,
@@ -4162,11 +4196,13 @@ fn scale_event(ev: ReplEvent, f: impl Fn(u32) -> u32) -> ReplEvent {
             origin: crate::events::CounterOrigin::Effect,
         },
         ReplEvent::CreateTokens {
+            creator,
             controller,
             spec,
             count,
             source,
         } => ReplEvent::CreateTokens {
+            creator,
             controller,
             spec,
             count: f(count),
@@ -4291,10 +4327,9 @@ pub fn event_info_of(ev: &ReplEvent) -> EventInfo {
             }
             e.amount = signed(event_amount(ev).unwrap_or(0));
         }
-        ReplEvent::CreateTokens {
-            controller, count, ..
-        } => {
-            e.player = Some(*controller);
+        ReplEvent::CreateTokens { creator, count, .. } => {
+            // (The player who creates them: "the first time you would create ... tokens".)
+            e.player = Some(*creator);
             e.amount = signed(*count);
         }
         ReplEvent::Destroy { obj, .. } => e.object = Some(*obj),

@@ -143,14 +143,6 @@ impl Renderer<'_> {
     fn replacement_7(&mut self, def: &ReplacementDef) -> Option<String> {
         use ReplacementAction as A;
         match (&def.event, &def.action) {
-            // "If you would create one or more tokens, you may create that many Clue tokens
-            // instead."
-            (ReplacementEvent::CreateTokens(PlayerFilter::You), A::TokensInstead { spec })
-                if def.optional =>
-            {
-                let (d, tail) = self.token_desc(spec);
-                Some(format!("If you would create one or more tokens, you may create that many {d} tokens{tail} instead."))
-            }
             // "Each nontoken creature you control that wasn't cast from your hand enters
             // with two additional +1/+1 counters on it."
             (ReplacementEvent::EntersBattlefield(f), A::AsEnters(e)) => match e.as_ref() {

@@ -408,14 +408,17 @@ pub(crate) fn check_commander_cards(
             min: size,
         });
     }
-    if cards.len() > size {
+    // (CR 903.5e: unless the commander says there's no maximum.)
+    if cards.len() > size && !crate::commander_rules::no_maximum_deck_size(commander) {
         problems.push(DeckProblem::TooManyCards {
             have: cards.len(),
             max: size,
         });
     }
     let names = NameEquivalence::default();
-    for (name, (n, c)) in counts(cards.iter().copied(), &names) {
+    let by_name = counts(cards.iter().copied(), &names);
+    for (name, (n, c)) in &by_name {
+        let n = *n;
         // Singleton, other than basic lands (CR 903.5b) and cards whose own ability says
         // otherwise (CR 113.6n).
         let max = if is_basic_land(c) {
@@ -432,21 +435,13 @@ pub(crate) fn check_commander_cards(
                 });
             }
         }
-        // CR 903.5c: every color in its color identity is in the commander's — except
-        // Brawl's basic lands for a colorless commander (CR 903.12e).
-        let identity = crate::commander_rules::color_identity(commander);
-        if crate::commander_rules::brawl_basic_exception(c, &identity, brawl)
-            || crate::commander_rules::commander_allows_any_identity(commander, c)
-        {
-            continue;
-        }
-        let ci = crate::commander_rules::color_identity(c);
-        if ci.union(identity) != identity {
-            problems.push(DeckProblem::OutsideColorIdentity {
-                name: name.to_string(),
-            });
-        }
     }
+    // CR 903.5c: every color in a card's color identity is in the commander's.
+    problems.extend(crate::commander_rules::color_identity_problems(
+        by_name.iter().map(|(name, (_, c))| (*name, c.as_ref())),
+        commander,
+        brawl,
+    ));
     // CR 903.5d, 903.12e: cards with basic land types.
     problems.extend(crate::commander_rules::basic_land_type_problems(
         &cards, commander, brawl,

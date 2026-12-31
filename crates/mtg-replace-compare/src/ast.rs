@@ -438,7 +438,13 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
             },
             false,
         ),
-        ReplacementEvent::CreateTokens(p) => (
+        // The reference tells no creator from the player under whose control the tokens are
+        // created: they're the same but for Crafty Cutpurse, whose effect isn't translated.
+        ReplacementEvent::CreateTokens(p)
+        | ReplacementEvent::TokensCreatedBy {
+            who: p,
+            tokens: Filter::Any,
+        } => (
             Pattern::CreateTokens {
                 controller: player_filter(p)?,
             },
