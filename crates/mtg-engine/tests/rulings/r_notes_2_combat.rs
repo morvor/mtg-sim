@@ -129,7 +129,7 @@ fn spy_kit_looks_at_the_creatures_declared_as_attackers() {
 
 #[test]
 fn a_creature_that_was_legally_blocked_stays_blocked() {
-    cr!("509.1b", "509.1h", "509.1c");
+    cr!("509.1b", "509.1h");
     release_note!("Speed, Young Avenger", "42e8227d");
     release_note!("Stature, Size Shifter", "fc4fb20a");
     supported("Speed, Young Avenger");
@@ -167,7 +167,7 @@ fn a_creature_that_was_legally_blocked_stays_blocked() {
         assert_eq!(t.obj_now(wall).damage, 2);
     }
     // Stature with two counters is blocked; then her power is 1 or 0.
-    for shrink in ["Disfigure", "Sorceress Queen"] {
+    for shrink in ["Disfigure", "counters removed"] {
         let mut t = TestGame::new(2);
         let stature = t.battlefield(P0, "Stature, Size Shifter");
         let wall = t.battlefield(P1, "Wall of Stone");
@@ -203,7 +203,7 @@ fn a_creature_that_was_legally_blocked_stays_blocked() {
 
 #[test]
 fn red_guardian_finds_a_creature_whatever_became_of_what_it_damaged() {
-    cr!("120.6", "608.2i", "603.3d", "800.4a");
+    cr!("400.7", "608.2i", "603.3d", "800.4a");
     release_note!("Red Guardian, Super-Soldier", "7ad6fd99");
     supported("Red Guardian, Super-Soldier");
     #[derive(Clone, Copy, Debug, PartialEq)]

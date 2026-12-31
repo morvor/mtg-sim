@@ -270,7 +270,7 @@ fn secret_invasions_creature_is_what_the_exiled_creature_was_as_printed() {
             color(Color::Blue),
             (3, 2),
         ),
-        // A land that an effect made a creature: a land again.
+        // A land creature.
         (
             |t| {
                 let f = t.battlefield(P1, "Dryad Arbor");
@@ -508,7 +508,7 @@ fn shuris_artifact_copies_what_was_printed_on_the_second() {
 
 #[test]
 fn shuris_ability_needs_both_artifacts() {
-    cr!("608.2b", "707.4");
+    cr!("608.2b");
     release_note!("Shuri, Wakandan Inventor", "8b78f229");
     // Which targets have become illegal: under another player's control, or gone.
     for (a_lost, b_lost) in [(true, false), (false, true), (true, true)] {
@@ -665,6 +665,7 @@ fn a_clone_card_in_a_graveyard_is_only_a_clone() {
 fn taskmaster_stays_himself_without_a_legal_target() {
     cr!("608.2b", "115.6");
     release_note!("Taskmaster, Mercenary Mimic", "2911f2b5");
+    let himself = color(Color::Blue).union(color(Color::Black));
     for in_graveyard in [false, true] {
         let mut t = TestGame::new(2);
         let v = if in_graveyard {
@@ -683,14 +684,21 @@ fn taskmaster_stays_himself_without_a_legal_target() {
             },
         );
         t.resolve_all();
-        is_now(
-            &t,
-            task,
-            TASKMASTER,
-            color(Color::Blue).union(color(Color::Black)),
-            (3, 5),
-        );
+        is_now(&t, task, TASKMASTER, himself, (3, 5));
     }
+    // With no target chosen ("up to one"), his ability isn't targeted: it resolves, and there is
+    // nothing for him to copy.
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Hill Giant");
+    let task = t.battlefield(P0, TASKMASTER);
+    t.set_step(P0, Step::Draw);
+    t.answer_targets(P0, &[]);
+    t.advance_to(P0, Step::PrecombatMain);
+    t.settle();
+    let ability = abilities_of(&t, task)[0];
+    assert!(crate::r_s25_common::targets_of(&t, ability).is_empty());
+    t.resolve_all();
+    is_now(&t, task, TASKMASTER, himself, (3, 5));
 }
 
 // ---------------------------------------------------------------------------------------
@@ -726,7 +734,7 @@ fn ultron_game() -> TestGame {
 
 #[test]
 fn ultrons_token_copies_what_was_printed_on_the_artifact() {
-    cr!("707.2", "707.9f", "702.122a", "301.5d");
+    cr!("707.2", "608.2c", "702.122a", "301.5b", "110.5b");
     release_note!("Ultron, Artificial Malevolence", "255cc51f");
     // The artifact is dressed up before the ability resolves: tapped, two +1/+1 counters,
     // an Equipment, and other colors.
@@ -907,7 +915,7 @@ fn sundering_growth_creates_a_token_that_enters_as_the_copied_one_would() {
 
 #[test]
 fn extinction_event_and_the_mana_value_of_tokens() {
-    cr!("202.3a", "202.3b", "707.2", "111.3");
+    cr!("202.3", "202.3a", "707.2", "111.3");
     release_note!("Extinction Event", "df193941");
     supported("Extinction Event");
     // "Zero is even": a Soldier token's 0. A copy of Hill Giant ({3}{R}) is 4, also as a
@@ -931,7 +939,7 @@ fn extinction_event_and_the_mana_value_of_tokens() {
 fn an_attached_aura_doesnt_follow_the_copy() {
     // Taskmaster copies a creature an Aura is attached to: the Aura stays where it is, and
     // what it does isn't copied.
-    cr!("707.2", "303.4a");
+    cr!("707.2");
     release_note!("Taskmaster, Mercenary Mimic", "9bdc4b5f");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");

@@ -47,6 +47,8 @@ fn mole_mans_lands_are_played_when_any_land_could_be() {
     let main = |t: &mut TestGame, id| can_play_land(t, P0, id);
     assert!(main(&mut t, forest) && main(&mut t, thicket));
     assert!(!main(&mut t, foreign) && !main(&mut t, spell));
+    // Only lands: a creature card that costs {0} stays where it is.
+    assert!(!can_cast(&mut t, P0, spell, CastMethod::Normal));
     // Cycling {G} works only from the hand.
     add_mana(&mut t, P0, ManaType::G, 2);
     assert!(!can_cycle(&mut t, P0, thicket));
@@ -384,6 +386,19 @@ fn mana_for_abilities_of_a_kind_of_source_works_in_every_zone() {
             assert_eq!(used, want, "{name}, hideout: {hideout}");
         }
     }
+    // A Villain card in the graveyard: Morbius the Living Vampire's "{U}{B}, Exile this card
+    // from your graveyard: Look at the top three cards of your library. ..."
+    supported("Morbius the Living Vampire");
+    let mut t = TestGame::new(2);
+    let morbius = t.graveyard(P0, "Morbius the Living Vampire");
+    for color in [Color::Blue, Color::Black] {
+        assert!(t.activate(P0, morbius, 0, &[]).is_err());
+        let hideout = t.battlefield(P0, "Villainous Hideout");
+        name_a_color(&mut t, color);
+        activate_containing(&mut t, P0, hideout, "any").unwrap();
+    }
+    t.activate(P0, morbius, 0, &[]).unwrap();
+    assert_eq!(t.zone(morbius), Zone::Exile);
 }
 
 #[test]
@@ -576,6 +591,31 @@ fn delve_pays_for_generic_mana_only() {
         } else {
             assert_eq!(t.graveyard_size(P0), 9);
         }
+    }
+    // Nor can more cards be exiled than there is generic mana to pay for: six, or seven with
+    // the Sphere.
+    for sphere in [false, true] {
+        let mut t = TestGame::new(2);
+        if sphere {
+            t.battlefield(P1, "Sphere of Resistance");
+        }
+        let most = 6 + usize::from(sphere);
+        let yard: Vec<Entity> = (0..9).map(|_| e(t.graveyard(P0, "Forest"))).collect();
+        add_mana(&mut t, P0, ManaType::U, 2);
+        let dig = t.hand(P0, "Dig Through Time");
+        let from = t.asked().len();
+        t.answer_choose(P0, &yard[..most + 1]);
+        t.cast(P0, dig).go();
+        let offered: Vec<u32> = t
+            .offered_since(from)
+            .iter()
+            .filter_map(|(_, d)| match d {
+                Decision::ChooseEntities { max, .. } => Some(*max),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(offered, [most as u32]);
+        assert_eq!(t.graveyard_size(P0), 9 - most);
     }
 }
 
@@ -787,8 +827,44 @@ fn a_creature_that_cant_become_untapped_cant_be_untapped_for_a_cost() {
         assert!(untap_for_it(&mut t), "{name}");
         assert!(!tapped(&t, c));
     }
-    // A resolving effect that lets a player untap it: Soldevi Golem's "you may untap target tapped creature an
-    // opponent controls. If you do, untap this creature.", whose choice isn't available.
+    // "Untap a tapped creature you control" as a cost (Halo Fountain: "{W}, {T}, Untap a
+    // tapped creature you control: Create a 1/1 ..."): only another one will do. The same for
+    // an additional cost of a spell.
+    supported("Halo Fountain");
+    let spell = crate::r_s01_common::custom_card(
+        "Wake-Up Call",
+        "Instant",
+        "{W}",
+        None,
+        "As an additional cost to cast this spell, untap a tapped creature you control.\nYou gain 3 life.",
+    );
+    let spell = std::sync::Arc::new(spell);
+    for as_spell in [false, true] {
+        for with_another in [false, true] {
+            let mut t = TestGame::new(2);
+            let giant = t.battlefield(P1, "Hill Giant");
+            let fountain = t.battlefield(P1, "Halo Fountain");
+            webbed(&mut t, giant);
+            let another = t.battlefield(P1, "Grizzly Bears");
+            if with_another {
+                t.g.tap(another);
+            }
+            t.set_step(P1, Step::PrecombatMain);
+            add_mana(&mut t, P1, ManaType::W, 1);
+            let ok = if as_spell {
+                let c = t.place_def(P1, spell.clone(), Zone::Hand(P1));
+                t.cast(P1, c).try_go().is_ok()
+            } else {
+                activate_containing(&mut t, P1, fountain, "Untap a tapped creature").is_ok()
+            };
+            assert_eq!(ok, with_another, "spell: {as_spell}");
+            assert!(tapped(&t, giant));
+            assert!(!tapped(&t, another));
+        }
+    }
+    // A resolving effect that lets a player untap it: Soldevi Golem's "you may untap target
+    // tapped creature an opponent controls. If you do, untap this creature.", whose choice
+    // isn't available.
     supported("Soldevi Golem");
     for webbed_giant in [false, true] {
         let mut t = TestGame::new(2);

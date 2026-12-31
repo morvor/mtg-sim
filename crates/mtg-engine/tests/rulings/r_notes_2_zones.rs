@@ -5,8 +5,8 @@
 use crate::r_notes_2_common::{abilities_of, hurt};
 use crate::r_oct26_1_common::{cast_resolve, e, named, plus1};
 use crate::r_oct26_3_common::{gain, FOE};
-use crate::r_s01_common::{attack_with, supported, tokens, with_subtype};
-use crate::r_s02_common::{create_token, destroy, target_candidates};
+use crate::r_s01_common::{attack_with, supported, tokens, watch, with_subtype};
+use crate::r_s02_common::{can_cast, create_token, destroy, target_candidates};
 use crate::r_s04_common::{add_mana, next_upkeep};
 use crate::r_s05_common::{enter, move_to};
 use crate::r_s06_common::{activate_containing, attach_new, give_control, has_kw};
@@ -16,7 +16,7 @@ use crate::r_s29_common::put_counters;
 use mtg_engine::decision::Decision;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
-use mtg_engine::object::Zone;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -62,16 +62,27 @@ fn recruited(t: &mut TestGame, card: &str, transform: bool) -> (ObjectId, bool) 
 
 #[test]
 fn nick_furys_double_faced_recruit_enters_front_face_up() {
-    cr!("712.14", "701.27a", "603.2", "603.3");
+    cr!("712.11", "701.27a", "603.2", "603.3");
     release_note!("Nick Fury, Agent of S.H.I.E.L.D.", "50a86a6b");
     // Dowsing Dagger // Lost Vale: "When this Equipment enters, target opponent creates two
     // 0/2 ... tokens". It has entered with its front face up, so this triggers whether or not
-    // it's transformed, and goes on the stack once Nick Fury's ability has finished.
+    // it's transformed, and goes on the stack once Nick Fury's ability has finished. So does
+    // Reckless Fireweaver's "Whenever an artifact you control enters, ...".
     for transform in [false, true] {
         let mut t = TestGame::new(2);
+        let weaver = t.battlefield(P0, "Reckless Fireweaver");
         t.answer_targets(P0, &[FOE]);
+        // As the choice is made, Nick Fury's ability is alone on the stack.
+        let seen = watch(
+            &mut t,
+            P0,
+            |d| matches!(d, Decision::YesNo { .. }),
+            |g| (g.stack.len(), g.permanents().count()),
+        );
         let (dagger, offered) = recruited(&mut t, "Dowsing Dagger // Lost Vale", transform);
         assert!(offered);
+        assert_eq!(*seen.lock().unwrap(), [(1, 3)]);
+        assert_eq!(abilities_of(&t, weaver).len(), 1);
         let face = if transform {
             "Lost Vale"
         } else {
@@ -82,12 +93,32 @@ fn nick_furys_double_faced_recruit_enters_front_face_up() {
         assert!(tokens(&t, P1).is_empty());
         t.resolve_all();
         assert_eq!(with_subtype(&t, P1, "Plant").len(), 2, "{face}");
+        assert_eq!(t.life(P1), 19);
+    }
+    // A card with one face, and none at all: nothing to choose.
+    for card in ["Bonesplitter", "Forest"] {
+        let mut t = TestGame::new(2);
+        let c = t.library_top(P0, card);
+        let fury = t.battlefield(P0, "Nick Fury, Agent of S.H.I.E.L.D.");
+        for ty in [ManaType::W, ManaType::U, ManaType::B, ManaType::R] {
+            add_mana(&mut t, P0, ty, 1);
+        }
+        add_mana(&mut t, P0, ManaType::G, 1);
+        activate_containing(&mut t, P0, fury, "Put two +1/+1").unwrap();
+        t.answer_choose(P0, &[e(c)]);
+        let from = t.asked().len();
+        t.resolve_all();
+        assert_eq!(t.on_battlefield(c), card == "Bonesplitter");
+        let asked = t.offered_since(from);
+        assert!(!asked
+            .iter()
+            .any(|(_, d)| matches!(d, Decision::YesNo { .. })));
     }
 }
 
 #[test]
 fn at_night_a_card_with_daybound_enters_back_face_up_and_stays_so() {
-    cr!("702.145b", "702.145c", "712.14", "701.27");
+    cr!("702.145b", "702.145e", "712.11", "608.2d");
     release_note!("Nick Fury, Agent of S.H.I.E.L.D.", "e45b385a");
     // With Maskwood Nexus ("... The same is true for creature cards you own that aren't on
     // the battlefield"), Infestation Expert, a Werewolf with daybound, is a Hero card. Its
@@ -96,8 +127,11 @@ fn at_night_a_card_with_daybound_enters_back_face_up_and_stays_so() {
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Maskwood Nexus");
         t.g.day = Some(day);
-        let (expert, _) = recruited(&mut t, "Infestation Expert // Infested Werewolf", transform);
-        // A permanent with daybound or nightbound transforms only that way (702.145b, e).
+        let (expert, offered) =
+            recruited(&mut t, "Infestation Expert // Infested Werewolf", transform);
+        // A permanent with daybound or nightbound transforms only that way (702.145b, e), so
+        // transforming it isn't there to be chosen, by day or night.
+        assert!(!offered, "day: {day}");
         let face = if day {
             "Infestation Expert"
         } else {
@@ -462,7 +496,7 @@ fn shadow_blocks_and_is_blocked_only_by_shadow() {
 
 #[test]
 fn voidwalker_exiles_the_cards_opponents_own_whoever_controls_them() {
-    cr!("614.1a", "404.2", "700.4", "111.7", "603.10a");
+    cr!("614.1a", "400.3", "700.4", "111.7", "603.10a");
     release_note!("Dauthi Voidwalker", "b9130705");
     // Blood Artist: "Whenever this creature or another creature dies, target player
     // loses 1 life and you gain 1 life."
@@ -633,7 +667,7 @@ fn no_counters_move_with_an_illegal_target_or_onto_the_same_permanent() {
 
 #[test]
 fn the_monster_role_token() {
-    cr!("111.10m", "111.10", "303.7");
+    cr!("111.10k", "111.10", "303.7");
     release_note!("Monstrous Rage", "5a548881");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -676,6 +710,15 @@ fn a_player_with_protection_from_everything() {
     t.resolve_all();
     assert_eq!(t.life(P0), 20);
     assert_eq!(t.zone(bolt), Zone::Graveyard(P1));
+    let another = t.battlefield(P1, "Curse of Opulence");
+    assert!(!t.g.attach(another, p0), "nor can a new one be attached");
+    move_to(&mut t, another, Zone::Exile);
+    // A life total that can't change can't pay for anything: Gitaxian Probe's {U/P} is only {U}.
+    let probe = t.hand(P0, "Gitaxian Probe");
+    assert!(!can_cast(&mut t, P0, probe, CastMethod::Normal));
+    add_mana(&mut t, P0, ManaType::U, 1);
+    assert!(can_cast(&mut t, P0, probe, CastMethod::Normal));
+    move_to(&mut t, probe, Zone::Exile);
     let shock = t.hand(P1, "Shock");
     add_mana(&mut t, P1, ManaType::R, 1);
     let from = t.asked().len();
@@ -711,7 +754,7 @@ fn a_player_with_protection_from_everything() {
 
 #[test]
 fn alicia_checks_for_the_spell_as_combat_begins() {
-    cr!("603.4", "507.1", "603.6d");
+    cr!("603.4", "603.2b");
     release_note!("Alicia Masters, Skilled Sculptor", "b32ac6be");
     supported("Alicia Masters, Skilled Sculptor");
     #[derive(Clone, Copy, Debug, PartialEq)]

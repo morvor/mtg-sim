@@ -93,7 +93,7 @@ fn finish_plan(t: &mut TestGame, plan: ObjectId, needed: u32) {
 
 #[test]
 fn a_plan_that_is_gone_isnt_sacrificed_but_the_rest_happens() {
-    cr!("608.2c", "701.21a", "603.6a");
+    cr!("608.2c", "701.21a", "122.7");
     release_note!("Political Triumph", "7dd0a859");
     release_note!("Robot Domination", "52cbd8ab");
     for card in ["Political Triumph", "Robot Domination"] {
@@ -182,7 +182,7 @@ fn an_effect_that_lasts_until_the_permanent_leaves_doesnt_begin_once_it_has() {
 
 #[test]
 fn super_soldier_serums_equipment_stays_where_it_is_without_the_creature() {
-    cr!("608.2c", "701.3b", "701.3c");
+    cr!("608.2c", "701.3a", "701.3b");
     release_note!("Super-Soldier Serum", "6d54631d");
     supported("Super-Soldier Serum");
     for gone in [false, true] {
@@ -319,7 +319,7 @@ fn viv_visions_power_matters_only_as_her_ability_resolves() {
         (2, None, false, true),
         // Raised and lowered in response.
         (0, Some("Giant Growth"), false, true),
-        (2, Some("Hydroblast"), false, true),
+        (4, Some("Disfigure"), false, true),
         (2, Some("Disfigure"), false, false),
         // Her power as she last existed on the battlefield.
         (0, None, true, false),
@@ -336,7 +336,7 @@ fn viv_visions_power_matters_only_as_her_ability_resolves() {
             1,
             "it triggers whatever her power"
         );
-        if let Some(name) = response.filter(|n| *n != "Hydroblast") {
+        if let Some(name) = response {
             cast_new(&mut t, P1, name, &[e(viv)]);
             t.resolve();
         }
@@ -354,7 +354,7 @@ fn viv_visions_power_matters_only_as_her_ability_resolves() {
 
 #[test]
 fn war_machine_gives_his_power_once() {
-    cr!("608.2h", "611.2c");
+    cr!("608.2h", "611.2d");
     release_note!("War Machine, Legacy of Iron", "8cf76753");
     release_note!("War Machine, Legacy of Iron", "dda5f50f");
     supported("War Machine, Legacy of Iron");
@@ -435,7 +435,7 @@ fn whiplash_counts_his_equipment_once() {
 
 #[test]
 fn squirrel_girl_counts_the_squirrels_once() {
-    cr!("608.2h", "111.2", "701.7b");
+    cr!("608.2h", "701.7a", "614.16");
     release_note!("The Unbeatable Squirrel Girl", "cd58c09e");
     supported("The Unbeatable Squirrel Girl");
     // She's a Squirrel too. With one token there are two: two more, not one after another.
@@ -461,7 +461,7 @@ fn squirrel_girl_counts_the_squirrels_once() {
 
 #[test]
 fn hyde_removes_a_counter_from_a_creature_chosen_on_resolution() {
-    cr!("608.2d", "115.10a", "608.2c", "122.1");
+    cr!("608.2d", "115.10a", "608.2c", "118.12");
     release_note!("Mister Hyde, Monster Within", "e52a2140");
     supported("Mister Hyde, Monster Within");
     // The second mode: no target, and no choice as it's put on the stack. The creature that

@@ -91,7 +91,7 @@ fn doubler(t: &mut TestGame, card: &str, power: i32) -> ObjectId {
 
 #[test]
 fn each_mjolnir_doubles_the_damage_again() {
-    cr!("616.1f", "701.10g", "120.8");
+    cr!("616.1f", "701.10g");
     release_note!("Mjölnir, Hammer of Thor", "418804c4");
     supported("Prodigal Pyromancer");
     for hammers in 1..=3u32 {
@@ -166,7 +166,7 @@ fn whoever_is_dealt_the_damage_orders_doubling_and_prevention() {
 
 #[test]
 fn combat_damage_is_assigned_before_it_is_doubled() {
-    cr!("510.1c", "702.19b", "616.1", "701.10g");
+    cr!("510.1c", "702.19b", "601.2d", "701.10g");
     release_note!("Mjölnir, Hammer of Thor", "2939738f");
     release_note!("Wolverine, Best There Is", "0ae3eed6");
     // A 5/5 with trample blocked by Grizzly Bears: 2 and 3 are assigned, 4 and 6 dealt.
@@ -267,7 +267,7 @@ fn mjolnir_can_be_equipped_only_to_a_worthy_creature() {
 
 #[test]
 fn another_effect_can_attach_mjolnir_to_an_unworthy_creature() {
-    cr!("701.3a", "702.6a", "301.5c");
+    cr!("701.3a", "702.6c");
     release_note!("Mjölnir, Hammer of Thor", "2dfcefb0");
     supported("Super-Soldier Serum");
     let mut t = TestGame::new(2);
@@ -292,7 +292,7 @@ fn another_effect_can_attach_mjolnir_to_an_unworthy_creature() {
 
 #[test]
 fn fierce_fighters_healing_doesnt_use_the_stack() {
-    cr!("614.1a", "614.4", "701.69a");
+    cr!("614.1a", "614.6", "701.69a", "120.8");
     release_note!("Wolverine, Fierce Fighter", "afd8d4ca");
     release_note!("Wolverine, Fierce Fighter", "90371f9d");
     supported("Wolverine, Fierce Fighter");

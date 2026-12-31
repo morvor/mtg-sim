@@ -411,7 +411,7 @@ fn hand_size_effects_apply_in_timestamp_order() {
 
 #[test]
 fn the_ten_rings_draws_the_difference_whatever_that_becomes() {
-    cr!("121.2", "614.11", "608.2h");
+    cr!("121.2", "614.11", "608.2h", "603.4");
     release_note!("The Ten Rings", "58bc2ee5");
     supported("Thought Reflection");
     // (cards in hand, Thought Reflections, cards drawn)
@@ -431,8 +431,24 @@ fn the_ten_rings_draws_the_difference_whatever_that_becomes() {
         assert_eq!(t.hand_size(P0), hand + drawn, "{hand} {reflections}");
         assert_eq!(t.library_size(P0), 30 - drawn);
     }
-    // Ten or more as the end step begins: it doesn't trigger. Ten by the time it resolves:
-    // no card is drawn.
+    // Fewer than ten as the end step begins, and cards drawn in response: the difference is
+    // what it is as the ability resolves, or nothing with ten or more by then.
+    for (hand, in_response, drawn) in [(8, 1, 1), (8, 2, 0), (8, 3, 0)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "The Ten Rings");
+        for _ in 0..hand {
+            t.hand(P0, "Forest");
+        }
+        t.advance_to(P0, Step::End);
+        t.settle();
+        assert_eq!(t.stack_len(), 1);
+        draw(&mut t, P0, in_response);
+        t.resolve_all();
+        let all = (in_response + drawn) as usize;
+        assert_eq!(t.hand_size(P0), hand + all, "{hand} {in_response}");
+        assert_eq!(t.library_size(P0), 30 - all);
+    }
+    // Ten or more as the end step begins: it doesn't trigger.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "The Ten Rings");
     for _ in 0..10 {

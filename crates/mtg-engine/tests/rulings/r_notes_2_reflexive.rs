@@ -25,7 +25,7 @@ use mtg_engine::*;
 
 #[test]
 fn red_hulks_damage_is_a_second_ability_with_its_own_target() {
-    cr!("603.12", "603.12a", "603.3d", "120.3");
+    cr!("603.12", "603.3d", "608.2h", "115.4");
     release_note!("Red Hulk", "ceece1d3");
     supported("Red Hulk");
     let mut t = TestGame::new(2);
@@ -53,7 +53,7 @@ fn red_hulks_damage_is_a_second_ability_with_its_own_target() {
 
 #[test]
 fn red_hulk_deals_no_damage_unless_he_gets_a_counter() {
-    cr!("603.12", "704.5g", "608.2h", "614.1");
+    cr!("603.12", "704.5g", "608.2h", "614.17");
     release_note!("Red Hulk", "61e22356");
     // Lethal damage: he's gone, and the ability resolves without doing anything. Likewise
     // when he can't have counters.
@@ -127,7 +127,7 @@ fn rewrite_historys_cards_are_targeted_after_the_sacrifice() {
 
 #[test]
 fn speeds_target_is_chosen_once_the_mana_is_paid() {
-    cr!("603.12", "118.12", "603.3d");
+    cr!("603.12", "603.3d", "509.1b");
     release_note!("Speed, Young Avenger", "1cbf47b5");
     supported("Speed, Young Avenger");
     for pay in [false, true] {
@@ -173,7 +173,7 @@ fn speeds_target_is_chosen_once_the_mana_is_paid() {
 
 #[test]
 fn spider_man_taps_before_the_creature_is_chosen() {
-    cr!("603.12", "603.3d", "506.4", "508.1k");
+    cr!("603.12", "603.3d", "508.1k");
     release_note!("Spider-Man, To the Rescue", "87585538");
     supported("Spider-Man, To the Rescue");
     let mut t = TestGame::new(2);
@@ -249,13 +249,17 @@ fn the_wrecking_crew_does_each_thing_once_in_the_printed_order() {
     // X = 6: at most four modes, and the same one can't be chosen twice.
     let mut t = TestGame::new(2);
     t.hand(P0, "Forest");
+    // (No token to destroy: the third isn't available.)
     let offered = crew(&mut t, 6, &[1]);
-    assert!(
-        offered.iter().all(|(n, max)| *n <= 4 && *max <= 4),
-        "{offered:?}"
-    );
+    assert_eq!(offered, [(3, 3)]);
     t.resolve_all();
-    assert_eq!(t.life(P1), 18, "only once");
+    assert_eq!(t.life(P1), 18);
+    let mut t = TestGame::new(2);
+    create_token(&mut t, P1, "Soldier");
+    let offered = crew(&mut t, 6, &[1, 1]);
+    assert_eq!(offered, [(4, 4)]);
+    t.resolve_all();
+    assert!(t.life(P1) >= 18, "at most once");
 
     // Modes three and four, however they're announced: the token is destroyed, and P1 then
     // sacrifices another creature.
@@ -277,7 +281,7 @@ fn the_wrecking_crew_does_each_thing_once_in_the_printed_order() {
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
     let offered = crew(&mut t, 1, &[1, 3]);
-    assert!(offered.iter().all(|(_, max)| *max == 1), "{offered:?}");
+    assert_eq!(offered, [(3, 1)]);
     t.resolve_all();
     assert!(t.life(P1) == 20 || t.on_battlefield(bears), "not both");
 }
