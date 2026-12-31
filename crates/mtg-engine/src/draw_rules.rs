@@ -405,14 +405,22 @@ pub(crate) fn can_put_counters(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> 
             Some(on?.iter().any(|x| able(x, kind)))
         }
         // "You may move a +1/+1 counter from this creature onto it" (graft).
-        Effect::MoveCounters { from, to, kind, .. } => {
+        Effect::MoveCounters { from, to, kind, n } => {
             let (from, to) = (settled(g, from, ctx)?, settled(g, to, ctx)?);
             let from = from.first().and_then(|x| x.object());
             let (Some(from), Some(&to)) = (from, to.first()) else {
                 return Some(false);
             };
             let can = |k: &CounterKind| crate::counter_rules::can_move_counter(g, from, to, k);
-            Some(kinds(kind, Some(from))?.iter().any(can))
+            let kinds = kinds(kind, Some(from))?;
+            // "You may move all counters from The Ozolith onto target creature": all or none
+            // of them, so each kind must be movable (its ruling; register
+            // `moving-all-counters-needs-each-to-be-movable`).
+            let all = kind.is_none() && n.is_none();
+            Some(match all {
+                true => !kinds.is_empty() && kinds.iter().all(can),
+                false => kinds.iter().any(can),
+            })
         }
         // "You may put its +1/+1 counters on target artifact creature" (modular).
         Effect::PutCountersOf { from, to, kind } => {
