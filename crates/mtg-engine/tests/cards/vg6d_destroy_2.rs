@@ -24,9 +24,17 @@ fn it_enters_and_destroys_a_target_creature_with_a_quality() {
             // One attacks without tapping, and one is tapped without attacking.
             let v = t.battlefield(P1, "Serra Angel");
             tap(t, z.bear);
-            attack_n(t, &[g, d, v], 0);
+            // (A token too, with an indestructible counter.)
+            let k = copy_token(t, P1, "Grinning Demon");
+            add(t, k, "indestructible", 1);
+            attack_n(t, &[g, d, v, k], 0);
+            {
+                let f = &mut fork(t);
+                came_at(f, n, &[obj(k)]);
+                res(f, &["Grinning Demon@1 -> gone"]);
+            }
             came_at(t, n, &[obj(g)]);
-            offered(t, &objs(&[g, d, v]));
+            offered(t, &objs(&[g, d, v, k]));
             may_regenerate(t, g);
             res(t, &["Hill Giant@1 -> G1"]);
             // A Demon, attacking and untapped.
@@ -560,6 +568,7 @@ fn it_enters_and_destroys_all_of_a_kind() {
                 let t = &mut TestGame::new(k);
                 let theirs = zoo(t, P1);
                 zoo(t, P0);
+                t.battlefield(P1, "Watchwolf");
                 for p in [P0, P1] {
                     t.graveyard(p, "Hill Giant");
                     t.graveyard(p, "Forest");
@@ -581,7 +590,11 @@ fn it_enters_and_destroys_all_of_a_kind() {
                     );
                 } else {
                     may_regenerate(t, theirs.bear);
-                    let want = ["Grizzly Bears@0 -> G0", "Grizzly Bears@1 -> G1"];
+                    let want = [
+                        "Grizzly Bears@0 -> G0",
+                        "Grizzly Bears@1 -> G1",
+                        "Watchwolf@1 -> G1",
+                    ];
                     tokens_alike(t, &want);
                     res(t, &want);
                 }
@@ -642,6 +655,9 @@ fn when_you_do_something_as_it_enters_destroy_or_when_an_aura_falls_off() {
             cr!("701.21a");
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             let o = t.battlefield(P0, "Ornithopter");
+            // (P0 controls a token and P1's Giant too.)
+            let (tok, g) = (token(t, P0), t.battlefield(P1, "Hill Giant"));
+            give(t, g, P0);
             let k = came(t, n);
             let mut f = fork(t);
             may_sac(&mut f, None);
@@ -659,14 +675,14 @@ fn when_you_do_something_as_it_enters_destroy_or_when_an_aura_falls_off() {
                 jump(&mut f, P1);
                 f.resolve();
                 stacked(&mut f, 1, "P0 sacrificed one");
-                chose(&f, P0, (1, 1), &objs(&[a.bear, o]));
+                chose(&f, P0, (1, 1), &objs(&[a.bear, o, tok, g]));
                 res(&mut f, &["Jace Beleren@1 -> G1"]);
                 only_asked_p0(&f);
             }
             t.resolve();
             stacked(t, 1, "P0 sacrificed one");
             assert_eq!(yn(t), 1, "one question");
-            chose(t, P0, (1, 1), &objs(&[a.bear, o]));
+            chose(t, P0, (1, 1), &objs(&[a.bear, o, tok, g]));
             assert_eq!(t.zone(o), Zone::Graveyard(P0));
             offered(t, &objs(&[b.bear, b.ring, b.seal, b.jace]));
             may_regenerate(t, b.jace);

@@ -49,12 +49,6 @@ fn drew(t: &TestGame, n: usize) -> Vec<PlayerId> {
     v[v.len() - n..].to_vec()
 }
 
-/// Puts `k` more counters of the kind `kind` on `id` (setup), in response to what's on the stack.
-fn add(t: &mut TestGame, id: ObjectId, kind: &str, k: u32) {
-    t.g.add_counters(obj(id), kind, k, None);
-    t.settle();
-}
-
 #[test]
 fn entering_or_a_step_or_combat_deals_damage() {
     cr!("120.3a", "603.2");
@@ -83,7 +77,11 @@ fn entering_or_a_step_or_combat_deals_damage() {
                 jump(f, p);
                 modes(f, &[m]);
                 f.answer(P0, DecisionKind::Surveil, Answer::Entities(vec![]));
-                let q = enters_from(f, p, n);
+                let q = if p == P0 {
+                    enters_n(f, n, 1)
+                } else {
+                    enters_from(f, p, n)
+                };
                 stacked(f, 1, "it entered");
                 assert!(!tapped(f, q));
                 assert_eq!(last_modes(f), (vec![0, 1], 1, 1), "choose one");

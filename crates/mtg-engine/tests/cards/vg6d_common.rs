@@ -5,7 +5,7 @@
 
 #![allow(dead_code)]
 
-pub use super::vg4a_common::{fork, last_modes, modes, offered_choice};
+pub use super::vg4a_common::{fork, last_modes, modes, modes_asked, offered_choice};
 pub use super::vg4b_common::{mode_choices, yn};
 pub use super::vg4e_common::{names, revealed_by, stack_library, was_revealed};
 pub use super::vg4f_common::{dealt, lore, one_at, p1, plus, quiet};
@@ -325,10 +325,11 @@ impl Snap {
 
 /// A copy of the game before an ability resolves, in which "you" (the player who controls the
 /// ability, CR 109.5) is neither the player whose turn it is (outside combat) nor the owner or
-/// controller of the permanent the ability is from: it has changed hands since it triggered.
+/// controller of the permanent or spell the ability is from: it has changed hands since it
+/// triggered.
 struct Another {
     t: TestGame,
-    /// What the permanents the abilities are from are called.
+    /// What the permanents and spells the abilities are from are called.
     from: Vec<String>,
 }
 
@@ -346,7 +347,7 @@ impl Another {
         for a in f.g.stack.clone() {
             let kind = f.g.obj(a).stack.as_ref().map(|s| s.kind.clone());
             if let Some(StackKind::Triggered { source, .. }) = kind {
-                if f.g.battlefield.contains(&source) {
+                if f.g.battlefield.contains(&source) || f.g.stack.contains(&source) {
                     from.push(format!("{}@", f.obj_now(source).chars.name));
                     let p = next_player(&f, f.g.obj(a).controller);
                     let o = f.g.obj_mut(source);
@@ -806,6 +807,12 @@ pub fn objs(ids: &[ObjectId]) -> Vec<Entity> {
 /// turn, it isn't"), casting Regenerate.
 pub fn shield(t: &mut TestGame, id: ObjectId) {
     cast_resolve(t, P1, "Regenerate", &[obj(id)]);
+}
+
+/// Puts `k` more counters of the kind `kind` on `id` (setup), in response to what's on the stack.
+pub fn add(t: &mut TestGame, id: ObjectId, kind: &str, k: u32) {
+    t.g.add_counters(obj(id), kind, k, None);
+    t.settle();
 }
 
 /// A 1/1 white Soldier creature token of `p`'s (one of the two of a Raise the Alarm; the other

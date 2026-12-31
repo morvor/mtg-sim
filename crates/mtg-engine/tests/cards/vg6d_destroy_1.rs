@@ -209,12 +209,14 @@ fn a_creature_enters_choose_one_with_a_destruction_2() {
                     assert!(exactly(&of, &objs(&[o1, tok])));
                 }
                 // Another creature enters, and one cast with an X of its own.
+                let asked = modes_asked(t);
                 enters(t, P0, "Watchwolf", 0);
                 let e = t.hand(P0, "Endless One");
                 t.lands(P0, "Wastes", 2);
                 t.cast(P0, e).x(2).go();
                 t.resolve();
                 stacked(t, 0, "another creature entered");
+                assert_eq!(modes_asked(t), asked, "no modes to choose");
             }
             // Discarding comes first: with no card in hand the one drawn is kept.
             let t = &mut TestGame::new(2);
@@ -249,7 +251,13 @@ fn a_creature_enters_choose_one_with_a_destruction_2() {
             for x in [bident, god] {
                 vanish(t, x);
             }
-            // Only the second mode.
+            // Only the second mode: P0 controls a token and P1's Mystic, and P1 P0's Vanguard.
+            token(t, P0);
+            let v = [(P1, "Elvish Mystic", P0), (P0, "Elite Vanguard", P1)];
+            for (owner, name, p) in v {
+                let c = t.battlefield(owner, name);
+                give(t, c, p);
+            }
             my_main2(t);
             came_mode(t, n, 1, &[], &[1]);
             let s = res(
@@ -257,6 +265,8 @@ fn a_creature_enters_choose_one_with_a_destruction_2() {
                 &[
                     "4x Ghastly Death Tyrant@0 +deathtouch",
                     "Grizzly Bears@0 +deathtouch",
+                    "Soldier Token@0 +deathtouch",
+                    "Elvish Mystic@0 +deathtouch",
                 ],
             );
             let late = t.enter(P0, "Hill Giant");
@@ -277,10 +287,22 @@ fn a_creature_enters_choose_one_with_a_destruction_2() {
             res(t, &["Grizzly Bears@1 -> G1"]);
             t.battlefield(P1, "Ornithopter");
             let factory = t.battlefield(P1, "Mishra's Factory");
+            // (P1 controls a token and P0's Phantom Monster too.)
+            token(t, P1);
+            let m = t.battlefield(P0, "Phantom Monster");
+            give(t, m, P1);
             my_main2(t);
             came_mode(t, n, 1, &[pl(P1)], &[0, 1]);
             offered(t, &[pl(P0), pl(P1)]);
-            let s = res(t, &["Hill Giant@1 1/1", "Ornithopter@1 -> G1"]);
+            let s = res(
+                t,
+                &[
+                    "Hill Giant@1 1/1",
+                    "Phantom Monster@1 1/1",
+                    "Ornithopter@1 -> G1",
+                    "Soldier Token@1 -> gone",
+                ],
+            );
             let late = t.enter(P1, "Hill Giant");
             t.g.recompute();
             assert_eq!(t.pt(late), (3, 3), "it entered later");
@@ -340,13 +362,13 @@ fn a_creature_enters_choose_one_with_a_destruction_2() {
             res(t, &["Seal of Cleansing@1 -> G1"]);
             // Spells: a creature spell of each player's, and an instant.
             jump(t, P1);
-            let theirs = cast_n(t, P1, "Hill Giant", &[], 0);
+            let theirs = cast_n(t, P1, "Watchwolf", &[], 0);
             let mine = pay(t, P0, "Ambush Viper");
             let mine = t.cast(P0, mine).go();
             cast_n(t, P1, "Shock", &[pl(P0)], 0);
             came_mode(t, n, 2, &[obj(theirs)], &[0, 1, 2]);
             offered(t, &objs(&[theirs, mine]));
-            res1(t, &["Hill Giant@S -> G1"]);
+            res1(t, &["Watchwolf@S -> G1"]);
         }),
         // "When this creature enters, choose one — • This creature gains haste until end of
         // turn. • Destroy target artifact or enchantment."
@@ -422,9 +444,10 @@ fn a_step_begins_or_a_chapter_and_something_is_destroyed() {
             cr!("603.12", "608.2b");
             let c = t.battlefield(P0, n);
             let sanctum = t.battlefield(P0, "Sanctum of Calm Waters");
-            t.battlefield(P0, "Sanctum of Stone Fangs");
+            let fangs = t.battlefield(P0, "Sanctum of Stone Fangs");
             t.battlefield(P1, "Sanctum of Shattered Heights");
             let theirs = zoo(t, P1);
+            let small = t.battlefield(P1, "Memnite");
             let g = t.battlefield(P1, "Hill Giant");
             t.battlefield(P1, "Kraken Hatchling");
             // (Not a creature: a 3/3 Vehicle.)
@@ -438,6 +461,13 @@ fn a_step_begins_or_a_chapter_and_something_is_destroyed() {
             assert_eq!(untapped(&f, P0, "Wastes"), 2);
             assert_eq!(aimed(&f), 0, "no ability triggered");
             quiet(&mut f, P1, Step::End);
+            // Paid with no Shrine left: X is 0, and no creature has toughness 0 or less.
+            let mut f = fork(t);
+            for x in [c, sanctum, fangs] {
+                vanish(&mut f, x);
+            }
+            res_may(&mut f, true, &["Wastes@0 tapped"]);
+            assert_eq!(aimed(&f), 0, "no legal target");
             // Paid: three Shrines (an opponent's doesn't count).
             assert_eq!(aimed(t), 0, "the target is chosen later");
             aim(t, g);
@@ -445,7 +475,7 @@ fn a_step_begins_or_a_chapter_and_something_is_destroyed() {
             t.resolve();
             stacked(t, 1, "P0 paid");
             assert_eq!((yn(t), untapped(t, P0, "Wastes")), (1, 1), "for {{1}}");
-            offered(t, &objs(&[c, theirs.bear, g, mine]));
+            offered(t, &objs(&[c, theirs.bear, g, mine, small]));
             may_regenerate(t, g);
             let mut f = fork(t);
             res_here(t, &["Hill Giant@1 -> G1"]);
@@ -690,13 +720,15 @@ fn the_enchanted_creature_is_targeted_or_turned_up_or_the_card_is_cast_or_cycled
             cycle(t, "Eternal Dragon", &["Wastes", "Wastes"]);
             assert_eq!(t.stack_len(), 1, "another card was cycled");
             t.resolve_all();
-            cycle(
-                t,
-                n,
-                &[
-                    "Plains", "Plains", "Wastes", "Wastes", "Wastes", "Wastes", "Wastes", "Wastes",
-                ],
-            );
+            let cost = [["Plains"; 2], ["Wastes"; 2], ["Wastes"; 2], ["Wastes"; 2]].concat();
+            {
+                // In P1's turn too.
+                let f = &mut fork(t);
+                jump(f, P1);
+                cycle(f, n, &cost);
+                assert_eq!(f.stack_len(), 2, "it was cycled");
+            }
+            cycle(t, n, &cost);
             assert_eq!(t.stack_len(), 2, "it was cycled");
             let want = [
                 "Sol Ring@0 -> G0",
@@ -733,6 +765,14 @@ fn it_becomes_monstrous_or_dies_and_something_is_destroyed() {
             becomes_monstrous(t, "Nessian Asp", &[], 0);
             t.lands(P0, "Forest", 12);
             aim(t, drake);
+            {
+                // (In P1's turn too.)
+                let f = &mut fork_answered(t);
+                jump(f, P1);
+                act(f, P0, c, "monstrosity", &[]).expect("monstrosity");
+                f.resolve();
+                stacked(f, 1, "it became monstrous");
+            }
             act(t, P0, c, "monstrosity", &[]).expect("monstrosity");
             t.resolve();
             stacked(t, 1, "it became monstrous");
@@ -763,6 +803,13 @@ fn it_becomes_monstrous_or_dies_and_something_is_destroyed() {
             vanish(&mut f, c);
             res(&mut f, &[]);
             aim(t, g);
+            {
+                // (In P1's turn too.)
+                let f = &mut fork_answered(t);
+                f.g.turn.active = P1;
+                f.resolve();
+                stacked(f, 1, "it became monstrous");
+            }
             t.resolve();
             stacked(t, 1, "it became monstrous");
             offered(t, &objs(&[z.bear, g]));

@@ -228,9 +228,11 @@ fn a_permanent_enters_or_a_land_is_tapped_and_something_is_destroyed() {
                 res(t, &[&format!("{c}@{0} -> G{0}", p.0)]);
             }
             // A token, and a Djinn of P1's under P0's control.
-            copy_token(t, P0, "Mahamoti Djinn");
-            stacked(t, 1, "a token entered");
-            res(t, &["Mahamoti Djinn@0 -> gone"]);
+            for c in ["Mahamoti Djinn", "Serendib Efreet"] {
+                copy_token(t, P0, c);
+                stacked(t, 1, "a token entered");
+                res(t, &[&format!("{c}@0 -> gone")]);
+            }
             enters_from(t, P1, "Serendib Efreet");
             stacked(t, 1, "P1's Efreet entered under P0's control");
             res(t, &["Serendib Efreet@0 -> G1"]);
