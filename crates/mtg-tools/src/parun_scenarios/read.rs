@@ -530,6 +530,8 @@ impl Reader {
             player: self.player(field(o, "player")?)?,
             what: What::Do(Move::Pass),
             source,
+            named: false,
+            part: false,
         };
         if let Some(c) = o.get("check") {
             e.what = What::Check(self.fact(c)?);
@@ -540,6 +542,8 @@ impl Reader {
             (None, Some(m)) => (true, m),
             _ => return Err("an entry of another kind".into()),
         };
+        let prompt = m.get("Answer").and_then(|a| a.get("prompt"));
+        e.named = prompt.is_some_and(|p| p != "ChooseOptional");
         let Some(m) = self.a_move(m, &mut e.source)? else {
             return Ok(None);
         };
@@ -689,6 +693,8 @@ impl Reader {
                         (t, _) => return Err(format!("cost offer {t}")),
                     })
                 }
+                // (The format has no such keys, and ignores what it doesn't know.)
+                "player" | "keyword" | "index" | "sacrifice" | "tap" | "taps" => {}
                 k => return Err(format!("choice {k}")),
             }
         }
@@ -763,7 +769,94 @@ impl Reader {
         let one = |t: Topic| Ok::<_, String>(Move::Say(t, self.maybe_one(v)?));
         let say = |t: Topic, s: Said| Move::Say(t, s);
         let unread = || Move::Say(Topic::Other, Said::Unread(prompt.to_string()));
+        // (A place, or all of them in a new order.)
+        let places = |t: Topic| {
+            let v = match v {
+                Value::Null => return Ok(say(t, Said::Nothing)),
+                Value::Array(_) => indices(v)?,
+                v => vec![count(v)? as usize],
+            };
+            Ok::<_, String>(say(t, Said::Places(prompt.to_string(), v)))
+        };
         Ok(Some(match prompt {
+            "ChooseReplacement" => places(Topic::Replacement)?,
+            "ChooseCost" => places(Topic::Cost)?,
+            "ChooseClause" | "ChooseDieResult" | "ChooseRoom" | "ChooseEntryOption"
+            | "ChooseLearn" | "ChooseDungeon" | "ChooseTokenKind" | "ChooseManaYield" => {
+                places(Topic::Option)?
+            }
+            "ChooseHeldPermission" => places(Topic::Permission)?,
+            "ChoosePlayPermission" => match v {
+                Value::Null => say(Topic::Permission, Said::Nothing),
+                v => match list(Some(v))? {
+                    [by, ..] => say(Topic::Permission, Said::Pick(vec![self.reference(by)?])),
+                    _ => return Err("a permission".into()),
+                },
+            },
+            "OrderTriggers" => places(Topic::OrderTriggers)?,
+            "OrderTimestamps" | "OrderEntries" => places(Topic::OrderObjects)?,
+            "OrderForEach"
+            | "OrderComponentCards"
+            | "OrderManaActivations"
+            | "ArrangeLibraryArrivals"
+            | "ArrangeLibraryCards" => places(Topic::Order)?,
+            "ArrangeGraveyardCards" if v.is_array() => places(Topic::Order)?,
+            "AnnounceHybridHalf" | "ChooseHybridHalf" => {
+                let half = match tagged(v)? {
+                    ("Generic", _) => "PaysGeneric".into(),
+                    _ => mana_type(v)?.to_string(),
+                };
+                say(Topic::Symbol, Said::Word(half))
+            }
+            "AnnouncePhyrexianPayment" | "AnnounceHybridPayment" => {
+                say(Topic::Symbol, Said::Word(text(v)?.to_string()))
+            }
+            "ChooseSearchZones" => {
+                // (What has no zone is outside the game.)
+                let zone = |z: &Value| match z {
+                    Value::Null => Ok("Outside".to_string()),
+                    z => text(z).map(str::to_string),
+                };
+                let v = list(Some(v))?.iter().map(zone).collect::<Res<_>>()?;
+                say(Topic::Zones, Said::Words(v))
+            }
+            "ChooseLoopMembers" => pick(Topic::Members)?,
+            "ChooseTimeTravel" => {
+                let one = |x: &Value| match list(Some(x))? {
+                    [r, how] => Ok((self.recipient(r)?, u32::from(how == "Add"))),
+                    _ => Err("time travel".to_string()),
+                };
+                let v = list(Some(v))?.iter().map(one).collect::<Res<_>>()?;
+                say(Topic::Time, Said::Amounts(v))
+            }
+            // (Counted from 0; a random number is from 1.)
+            "RandomClause" => say(Topic::Random, Said::Number(number(v)? + 1)),
+            "ChooseCounterRemovalAmong"
+            | "ChooseCounterRemovalAtLeast"
+            | "ChooseCounterRemovalUpTo" => say(Topic::Counters, Said::Amounts(self.amounts(v)?)),
+            "ChoosePlacedCounter"
+            | "ChoosePlacedCounterOrNone"
+            | "ChooseEntryCounter"
+            | "ChooseAnotherCounter"
+            | "ChooseCopiedCounter"
+            | "ChooseMovedCounter"
+            | "ChooseMovedCounterOrNone" => match v {
+                Value::Null => say(Topic::Word, Said::Nothing),
+                Value::String(s) => say(Topic::Word, Said::Word(words(s))),
+                v => say(Topic::Word, Said::Word(counter(v)?)),
+            },
+            "ChooseDesignation" => {
+                let s = text(v)?;
+                let s = s.strip_suffix("Sector").unwrap_or(s);
+                say(Topic::Word, Said::Word(s.to_string()))
+            }
+            "ChooseCombatDamageMeasure" => say(Topic::Word, Said::Word(words(text(v)?))),
+            // (Not to take what is offered beside the mana of a payment.)
+            "PayLifeForMana" if v == "Declines" => say(Topic::MoreMana, Said::Nothing),
+            "DeclareBands" => {
+                let bands = list(Some(v))?.iter().map(|b| self.many(b));
+                say(Topic::Bands, Said::Groups(bands.collect::<Res<_>>()?))
+            }
             "Shuffle" => pick(Topic::Shuffle)?,
             "RollDie" => say(Topic::Die, Said::Number(number(v)?)),
             "FlipCoin" => say(Topic::Coin, heads(v)?),
@@ -797,9 +890,11 @@ impl Reader {
             | "ChooseRevealOnEntry"
             | "ChooseAssistant"
             | "ChooseCounterRemoval"
-            | "ChooseActivePlayer"
             | "ChooseRerolledDie" => one(Topic::Choose)?,
-            "ChooseOfferedCastSpell" => match v {
+            // (Who of a team is asked or comes first.)
+            "ChooseActivePlayer" => one(Topic::Order)?,
+            // (The card, and as what it's cast.)
+            "ChooseOfferedCastSpell" | "CastWhileSearching" => match v {
                 Value::Null => say(Topic::Choose, Said::Nothing),
                 v => match list(Some(v))? {
                     [card, ..] => say(Topic::Choose, Said::Pick(vec![self.recipient(card)?])),
@@ -870,7 +965,8 @@ impl Reader {
                 Said::Yes => Move::Pay(true, Choices::default()),
                 _ => Move::Pay(false, Choices::default()),
             },
-            "ChooseManaSource" | "ChooseExtraManaSource" => one(Topic::ManaSource)?,
+            "ChooseManaSource" => one(Topic::ManaSource)?,
+            "ChooseExtraManaSource" => one(Topic::MoreMana)?,
             "ChooseModes" => say(Topic::Modes, Said::Indices(indices(v)?)),
             "ChooseX" => say(Topic::X, Said::Number(number(v)?)),
             "ChooseNumber"
@@ -895,7 +991,6 @@ impl Reader {
             | "ChooseGuess"
             | "ChooseLandOrNonland"
             | "ChooseForage"
-            | "AnnouncePhyrexianPayment"
             | "ChooseCoinResult" => match v {
                 Value::Null => say(Topic::Word, Said::Nothing),
                 Value::String(s) => say(Topic::Word, Said::Word(s.clone())),

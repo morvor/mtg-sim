@@ -407,6 +407,7 @@ impl KeywordRules for Craft {
             let chosen = if valid(g, &chosen, &m, ctx) {
                 chosen
             } else {
+                g.special.choices_changed += 1;
                 default
             };
             let moves: Vec<MoveEv> = chosen

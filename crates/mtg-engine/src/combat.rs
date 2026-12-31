@@ -5657,8 +5657,15 @@ pub(crate) fn blocks_by_random_piles(
             let j = g.random_range(0, i as u32) as usize;
             order.swap(i, j);
         }
-        for (pile, &ai) in piles.iter().zip(&order) {
-            let a = attackers[ai];
+        // (One pile after another, each to one of the attackers left.)
+        let mut order: Vec<ObjectId> = order.iter().map(|i| attackers[*i]).collect();
+        for i in 0..k {
+            let a = g.objects_picked_at_random(p, &order[i..], vec![order[i]])[0];
+            if let Some(j) = order.iter().position(|x| *x == a) {
+                order.swap(i, j);
+            }
+        }
+        for (pile, &a) in piles.iter().zip(&order) {
             let able: Vec<ObjectId> = pile
                 .iter()
                 .copied()

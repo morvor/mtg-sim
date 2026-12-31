@@ -65,6 +65,7 @@ impl Game {
             max,
         );
         if !fits(self, &chosen) {
+            self.special.choices_changed += 1;
             chosen.clear();
         }
         // Permanents untap unless an effect stops them: fill up to the limits.

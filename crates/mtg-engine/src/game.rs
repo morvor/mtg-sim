@@ -1927,24 +1927,35 @@ impl Game {
 
     /// Puts `p`'s shuffled library in the order the agent of a scripted game says.
     fn stack_library(&mut self, p: PlayerId) {
-        let library = self.players[p.idx()].library.clone();
-        let shuffled = Chance::Shuffle {
-            library: library.clone(),
-        };
-        if let Some(mut order) = self.loaded_order(p, shuffled, &library) {
+        if !self.chance_is_scripted(p) {
+            return;
+        }
+        let cards = self.players[p.idx()].library.clone();
+        if let Some(mut order) = self.loaded_order(p, |cards| Chance::Shuffle { cards }, &cards) {
             order.reverse();
             self.players[p.idx()].library = order;
         }
+    }
+
+    /// Whether `p`'s agent says how things left to chance turn out. (Not while an agent
+    /// decides: what happens in the copies of the game it tries things in is no part of the
+    /// scripted game.)
+    fn chance_is_scripted(&self, p: PlayerId) -> bool {
+        let agents = self.agents.0.try_lock();
+        agents.is_ok_and(|a| a.get(p.idx()).is_some_and(|a| a.scripts_chance()))
     }
 
     /// The order of `cards` the agent of a scripted game says, if it names each of them once.
     pub(crate) fn loaded_order(
         &mut self,
         p: PlayerId,
-        event: Chance,
+        event: impl FnOnce(Vec<ObjectId>) -> Chance,
         cards: &[ObjectId],
     ) -> Option<Vec<ObjectId>> {
-        let Some(Answer::Entities(v)) = self.loaded_chance(p, event) else {
+        if !self.chance_is_scripted(p) {
+            return None;
+        }
+        let Some(Answer::Entities(v)) = self.loaded_chance(p, event(cards.to_vec())) else {
             return None;
         };
         let order: Vec<ObjectId> = v.iter().filter_map(|e| e.object()).collect();
@@ -1959,6 +1970,9 @@ impl Game {
     /// How a scripted game's agent says something left to chance turns out
     /// ([`crate::decision::Agent::chance`]).
     pub(crate) fn loaded_chance(&mut self, p: PlayerId, event: Chance) -> Option<Answer> {
+        if !self.chance_is_scripted(p) {
+            return None;
+        }
         if self.dirty {
             self.recompute();
         }
@@ -1977,21 +1991,37 @@ impl Game {
         from: &[Entity],
         picked: Vec<Entity>,
     ) -> Vec<Entity> {
-        let (from, n) = (from.to_vec(), picked.len());
-        let within = |v: &[Entity], from: &[Entity]| {
+        let n = picked.len();
+        // (All there are, in some order, or some of them.)
+        if n == 0 || from.len() < 2 || !self.chance_is_scripted(p) {
+            return picked;
+        }
+        let within = |v: &[Entity]| {
             let distinct = (1..v.len()).all(|i| !v[..i].contains(&v[i]));
             v.len() == n && distinct && v.iter().all(|e| from.contains(e))
         };
         let event = Chance::Pick {
-            from: from.clone(),
+            from: from.to_vec(),
             n,
         };
-        match n > 0 && !from.is_empty() {
-            true => match self.loaded_chance(p, event) {
-                Some(Answer::Entities(v)) if within(&v, &from) => v,
-                _ => picked,
-            },
-            false => picked,
+        match self.loaded_chance(p, event) {
+            Some(Answer::Entities(v)) if within(&v) => v,
+            _ => picked,
+        }
+    }
+
+    /// `drawn`, one of the numbers `from` chosen at random for `p`, or the one the agent of a
+    /// scripted game says is.
+    pub(crate) fn number_at_random(&mut self, p: PlayerId, from: &[i64], drawn: i64) -> i64 {
+        if from.len() < 2 {
+            return drawn;
+        }
+        let event = Chance::Number {
+            from: from.to_vec(),
+        };
+        match self.loaded_chance(p, event) {
+            Some(Answer::Number(n)) if from.contains(&n) => n,
+            _ => drawn,
         }
     }
 

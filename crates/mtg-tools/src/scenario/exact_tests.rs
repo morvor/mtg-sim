@@ -57,6 +57,8 @@ fn at(step: Step, player: usize, what: What) -> Entry {
         player,
         what,
         source: None,
+        named: false,
+        part: false,
     }
 }
 
@@ -326,8 +328,10 @@ fn a_change_is_noticed() {
     let first = play(&t, Default::default()).expect("a timeline that can be played");
     passes(&first);
     let all = perturb::changes(&t, usize::MAX, 0);
-    // (All but the pass.)
-    assert_eq!(all.len(), t.entries.len() + t.end.len() - 1);
+    // (All but the pass; an action is refused, left out, and given another target.)
+    let act = |e: &&Entry| matches!(e.what, What::Do(Move::Cast(..)));
+    let acts = t.entries.iter().filter(act).count();
+    assert_eq!(all.len(), t.entries.len() + t.end.len() - 1 + 2 * acts);
     for c in all {
         let o = play(&c.timeline, Default::default());
         let unnoticed = o.is_ok_and(|o| o.failures.is_empty());

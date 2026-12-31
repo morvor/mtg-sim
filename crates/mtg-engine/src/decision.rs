@@ -322,9 +322,9 @@ impl Answer {
 /// Something no player decides, which happens to or for a player ([`Agent::chance`]).
 #[derive(Clone, Debug)]
 pub enum Chance {
-    /// The order of a shuffled library (CR 701.24a), all of it. Answer `Entities`, the top
-    /// card first.
-    Shuffle { library: Vec<ObjectId> },
+    /// The order of a shuffled library or face-down pile (CR 701.24a), or of a graveyard
+    /// reordered at random, all of it. Answer `Entities`, the top card first.
+    Shuffle { cards: Vec<ObjectId> },
     /// The order in which cards are put on the bottom of a library "in a random order": all of
     /// them, the one that ends up at the very bottom first. Answer `Entities`.
     Bottom { cards: Vec<ObjectId> },
@@ -337,7 +337,8 @@ pub enum Chance {
     Coin,
     /// `n` of these are chosen at random. Answer `Entities`.
     Pick { from: Vec<Entity>, n: usize },
-    /// One of these numbers is chosen at random. Answer `Number`.
+    /// One of these numbers is chosen at random; a mode, a pile or a kind of counter is the
+    /// number of its place among all there are, the first 1. Answer `Number`.
     Number { from: Vec<i64> },
 }
 
@@ -345,9 +346,17 @@ pub enum Chance {
 pub trait Agent: Send {
     fn decide(&mut self, game: &Game, player: PlayerId, decision: &Decision) -> Answer;
 
-    /// How something left to chance turns out ([`Chance`]), for the agents of scripted games: a
-    /// loaded die or a stacked shuffle. `None`, what every other agent says, leaves it to
-    /// chance, as does an answer that can't be the outcome.
+    /// Whether this agent says how things left to chance turn out ([`Agent::chance`]): only
+    /// then is it asked.
+    fn scripts_chance(&self) -> bool {
+        false
+    }
+
+    /// How something left to chance in the course of a game turns out ([`Chance`]), for the
+    /// agents of scripted games ([`Agent::scripts_chance`]): a loaded die or a stacked shuffle.
+    /// `None` leaves it to chance, as does an answer that can't be the outcome. What is random
+    /// before a game begins (who goes first, the order of the decks in the command zone) isn't
+    /// asked about, the libraries' order is.
     fn chance(&mut self, _game: &Game, _player: PlayerId, _event: &Chance) -> Option<Answer> {
         None
     }

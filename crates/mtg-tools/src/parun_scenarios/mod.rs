@@ -111,24 +111,31 @@ fn perturbed(
         if !first.failures.is_empty() {
             return Err("doesn't pass".into());
         }
-        // (What only this engine asks is tried each way, so a change may fit another way.)
-        let open = match first.loose.is_empty() {
-            true => "",
-            false => " (the pass leaves something open)",
-        };
         let mut out = crate::scenario::run::Outcome::default();
         for c in perturb::changes(&t, most, i) {
-            let passes = exact::play(&c.timeline, progress.clone());
-            let passes = passes.is_ok_and(|o| o.failures.is_empty());
+            let changed = exact::play(&c.timeline, progress.clone());
+            let changed = changed.ok().filter(|o| o.failures.is_empty());
             let mut sum = sum.lock().unwrap_or_else(|e| e.into_inner());
             let n = sum.entry(c.kind.clone()).or_default();
             n.0 += 1;
-            if passes {
-                n.1 += 1;
-                let what = brief(&c.what, 200);
-                out.failures
-                    .push(format!("{} changed, unnoticed{open}: {what}", c.kind));
-            }
+            let Some(changed) = changed else { continue };
+            // (What the pass leaves open that it didn't before.)
+            let mut was = first.loose.clone();
+            let more = changed.loose.iter().find(|x| {
+                let i = was.iter().position(|y| y == *x);
+                i.map(|i| was.swap_remove(i)).is_none()
+            });
+            let what = brief(&c.what, 200);
+            out.failures.push(match more {
+                Some((kind, _)) => {
+                    n.1 += 1;
+                    format!("{}: passes, open: {kind}: {what}", c.kind)
+                }
+                None => {
+                    n.2 += 1;
+                    format!("{}: passes unnoticed: {what}", c.kind)
+                }
+            });
         }
         Ok(out)
     });

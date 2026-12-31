@@ -95,9 +95,9 @@ pub struct SpecialState {
     /// (`kept_mana_abilities::perform_again`).
     pub pool_only: Option<PlayerId>,
     /// The sources whose mana abilities a player may activate to pay costs, by player, where a
-    /// scripted game says which: no others are planned or activated for a payment
-    /// (`mana_abilities::sources_inner`). Shared, so that an agent can say it as it's asked
-    /// whether to pay.
+    /// scripted game says which: no others are planned or activated for a payment, and none more
+    /// often than it's listed (`mana_abilities::sources_inner`). Shared, so that an agent can say
+    /// it as it's asked whether to pay.
     pub mana_from: Option<std::sync::Arc<std::sync::Mutex<ManaFrom>>>,
     /// How many choices of several objects have been changed so far as what was chosen didn't
     /// go together or wasn't enough (`target_groups::complete_group`, a total to reach): a

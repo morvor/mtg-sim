@@ -139,7 +139,9 @@ pub fn ante_at_start(g: &mut Game) {
             continue;
         }
         let i = g.rng.gen_range(0..n);
-        let card = g.players[p.idx()].library.remove(i);
+        let library = g.player(p).library.clone();
+        let card = g.objects_picked_at_random(p, &library, vec![library[i]])[0];
+        g.players[p.idx()].library.retain(|c| *c != card);
         let new = g.create_incarnation(card, Zone::Ante);
         g.ante.push(new);
         g.log(|g| format!("{p} antes {}", g.describe(new)));

@@ -148,6 +148,12 @@ pub struct Entry {
     pub what: What,
     /// Of what the question is, or for which object.
     pub source: Option<Ref>,
+    /// Whether an answer is to a question of a certain name, and to no other in the same words.
+    #[serde(default)]
+    pub named: bool,
+    /// Whether it's what is left of an answer of which a question has used something.
+    #[serde(default)]
+    pub part: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -250,6 +256,8 @@ pub enum Topic {
     /// The cards to put on the bottom (or into a graveyard), then those left on top.
     Look,
     ManaSource,
+    /// A further source, though the cost can be paid already.
+    MoreMana,
     ManaType,
     Modes,
     X,
@@ -275,6 +283,27 @@ pub enum Topic {
     Commander,
     ReverseMana,
     CostOrder,
+    /// Which effect replaces the event next (CR 616.1).
+    Replacement,
+    /// Which of several costs is paid.
+    Cost,
+    /// Which of several things an effect lets a player choose from happens.
+    Option,
+    /// How a symbol of a cost that can be paid in several ways is paid (CR 601.2b).
+    Symbol,
+    /// Which zones to search.
+    Zones,
+    /// How many counters come off what.
+    Counters,
+    /// Which of the players or objects an effect goes over it's done for.
+    Members,
+    /// The permission by which a card is played (CR 601.3).
+    Permission,
+    /// Which permanents and suspended cards get a time counter (1) or lose one (0) in time
+    /// travel (CR 701.56a).
+    Time,
+    /// The bands of the attacking creatures (CR 702.22c).
+    Bands,
     Other,
 }
 
@@ -290,11 +319,15 @@ pub enum Said {
     /// Some go one way, the others the other.
     Split(Vec<Ref>, Vec<Ref>),
     Amounts(Vec<(Ref, u32)>),
+    Groups(Vec<Vec<Ref>>),
     Word(String),
     Words(Vec<String>),
     Indices(Vec<usize>),
     /// The objects in order, all of them.
     Ordered(Vec<Ref>),
+    /// The places (from 0) of what is chosen, or of all in their new order, in the list the
+    /// question named gives in its own source: what is at a place is only known by its order.
+    Places(String, Vec<usize>),
     /// Something the format has no words for. It says nothing as long as the game doesn't ask
     /// for it; a question only it could answer can't be played.
     Unread(String),

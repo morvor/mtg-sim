@@ -2892,7 +2892,9 @@ fn sources_inner(
         m.get(&p).cloned()
     });
     for o in g.permanents().chain(cards_with_mana_abilities(g, p)) {
-        if only.as_ref().is_some_and(|v| !v.contains(&o.id)) {
+        let times = |v: &Vec<ObjectId>| v.iter().filter(|x| **x == o.id).count();
+        let repeats = repeats.min(only.as_ref().map_or(repeats, times));
+        if repeats == 0 && only.is_some() {
             continue;
         }
         let reserved = Some(o.id) == reserve;

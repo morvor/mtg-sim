@@ -2,18 +2,20 @@
 //! questions; here are the board, the players' actions, and the facts.
 
 use super::ask::brief;
-use super::exact_ask::{key, lock, takes_priority, Doing, ExactPlayer, Key, State, KEPT};
+use super::exact_ask::{
+    events, key, lock, made_mana, takes_priority, Doing, ExactPlayer, Key, State, KEPT,
+};
 use super::run::{self, find_card, same, Checked, Loose};
 use super::timeline::{Outcome as End, *};
-use super::{text, Step};
+use super::{text, ways, Step};
 use crate::game_guard::Progress;
-use mtg_engine::ability::{Ability, AbilityKind};
-use mtg_engine::card::{CardDb, CardDef, Layout};
+use mtg_engine::ability::{Ability, AbilityKind, CostPart, Value};
+use mtg_engine::card::{CardDef, Layout};
 use mtg_engine::decision::{Action, Agent, SpecialAction};
 use mtg_engine::events::Event;
 use mtg_engine::game::{AttackSide, Game, GameConfig, GameResult, Variant};
 use mtg_engine::keywords::{Keyword, KeywordKind};
-use mtg_engine::mana::ManaType;
+use mtg_engine::mana::{ManaSymbol, ManaType};
 use mtg_engine::object::{CastMethod, FaceState, ObjKind, StackInfo, StackKind, Zone};
 use mtg_engine::turn::{Stage, TurnState};
 use mtg_engine::types::*;
@@ -85,6 +87,50 @@ impl Names {
             Entity::Object(o) if !matches!(r, Ref::Gone(..)) && !exists(g, o) => None,
             e => Some(e),
         }
+    }
+
+    /// The permanent and its door that "Copy Enchantment Roaring Furnace" names: a copy of a
+    /// Room, by the name of its card.
+    fn door(&self, g: &Game, r: &Ref) -> Option<(ObjectId, String)> {
+        let Ref::Named(n, i) = r else {
+            return None;
+        };
+        if self.find(g, r).is_some() {
+            return None;
+        }
+        n.match_indices(' ').find_map(|(at, _)| {
+            let of = Ref::Named(n[..at].to_string(), *i);
+            let room = self.find(g, &of)?.object()?;
+            let faces = &mtg_engine::rooms::room_card(g, room)?.faces;
+            let half = &n[at + 1..];
+            let is = |f: &mtg_engine::card::FaceDef| same_word(&f.chars.name, half);
+            faces.iter().any(is).then(|| (room, half.to_string()))
+        })
+    }
+
+    /// An offer with its object as it's found now: what a spell whose effect can be ended has
+    /// become, and the permanent whose door is named with it.
+    fn offer(&self, g: &Game, o: &Offer) -> Offer {
+        let mut o = o.clone();
+        let Some(r) = &o.object else { return o };
+        if o.what == "EndEffect" {
+            let was = self.find_ever(g, r).and_then(|e| e.object());
+            o.object = was.map(|x| Ref::Id(g.current(x).0));
+        } else if o.what == "Unlock" {
+            if let Some((room, half)) = self.door(g, r) {
+                o.object = Some(Ref::Id(room.0));
+                o.face = Some(half);
+            }
+        }
+        o
+    }
+
+    /// How many objects there are of cards with that name.
+    pub fn how_many(&self, g: &Game, name: &str) -> usize {
+        let want = slug(name);
+        let of = g.objects.iter().map(|o| o.id);
+        of.filter(|o| exists(g, *o) && is_card(g, *o, &want))
+            .count()
     }
 
     /// What a reference names, though it may have left.
@@ -235,8 +281,6 @@ struct Runner {
     g: Game,
     state: Arc<Mutex<State>>,
     progress: Arc<Progress>,
-    /// How many events of the turn had happened at the last priority.
-    seen: (u32, usize),
     last_turn: u32,
 }
 
@@ -245,14 +289,16 @@ const MOST_WAYS: usize = 64;
 
 /// Plays `t`. Where the engine asks something the scenario says nothing about, as its source
 /// has no such question, it's played with each answer until one fits all it says; the
-/// question is noted. `Err`: it can't be set up, or asks for something the format has no words for.
+/// question is noted, and so is that the answer was found by trying. `Err`: it can't be set
+/// up, or asks for something the format has no words for.
 pub fn play(t: &Timeline, progress: Arc<Progress>) -> Result<run::Outcome, String> {
-    let (mut best, ways, unread) = play_once(t, &progress, vec![])?;
+    let first = play_once(t, &progress, vec![])?;
+    let unread = first.unread.clone();
     let mut notes: Vec<String> = Vec::new();
     let mut next: Vec<Vec<usize>> = Vec::new();
-    let add = |next: &mut Vec<Vec<usize>>, picks: &[usize], ways: &[usize]| {
+    let add = |next: &mut Vec<Vec<usize>>, picks: &[usize], ways: &[(usize, String)]| {
         for i in picks.len()..ways.len() {
-            for a in 1..ways[i] {
+            for a in 1..ways[i].0 {
                 let mut p = picks.to_vec();
                 p.resize(i, 0);
                 p.push(a);
@@ -260,63 +306,161 @@ pub fn play(t: &Timeline, progress: Arc<Progress>) -> Result<run::Outcome, Strin
             }
         }
     };
-    if !best.failures.is_empty() {
-        add(&mut next, &[], &ways);
+    if !first.fits() {
+        add(&mut next, &[], &first.ways);
     }
-    // (What is told of a failure is of the way that has the fewest.)
-    let mut how: Vec<usize> = Vec::new();
+    // (What is told of a failure is of the way that got the farthest.)
+    let mut best = first;
     let brief = |f: &[String]| brief(f.first().map_or("", String::as_str), 300);
     let mut i = 0;
     while i < next.len().min(MOST_WAYS) {
         let picks = next[i].clone();
         i += 1;
-        let (out, ways, _) = match play_once(t, &progress, picks.clone()) {
+        let other = match play_once(t, &progress, picks.clone()) {
             Ok(x) => x,
             Err(e) => {
                 notes.push(format!("played otherwise {picks:?}: can't be: {e}"));
                 continue;
             }
         };
-        if out.failures.is_empty() {
-            return Ok(out);
+        if other.fits() {
+            return other.tried(t, &progress);
         }
-        add(&mut next, &picks, &ways);
-        let (picks, out) = match out.failures.len() < best.failures.len() {
-            true => (
-                std::mem::replace(&mut how, picks),
-                std::mem::replace(&mut best, out),
-            ),
-            false => (picks, out),
+        add(&mut next, &picks, &other.ways);
+        let of = |p: &Played| (p.left, p.out.failures.len(), p.spare);
+        let other = match of(&other) < of(&best) {
+            true => std::mem::replace(&mut best, other),
+            false => other,
         };
-        let why = brief(&out.failures);
-        notes.push(format!("played otherwise {picks:?}: {why}"));
+        let why = brief(&other.out.failures);
+        notes.push(format!("played otherwise {:?}: {why}", other.picks));
+    }
+    if best.out.failures.is_empty() {
+        return best.tried(t, &progress);
     }
     // (What went wrong may be for want of an answer the format has no words for.)
-    match unread.filter(|_| !best.failures.is_empty()) {
+    match unread {
         Some(e) => Err(e),
         None => {
-            best.notes.extend(notes);
-            Ok(best)
+            best.out.notes.extend(notes);
+            Ok(best.out)
         }
     }
 }
 
-/// Plays it with these answers to what only this engine asks; also how many answers each such
-/// question has, and the first of its answers that the format has no words for.
-fn play_once(
+/// How playing it once went.
+struct Played {
+    out: run::Outcome,
+    /// The answers given to what only this engine asks.
+    picks: Vec<usize>,
+    /// How many answers each such question has, and what it is.
+    ways: Vec<(usize, String)>,
+    /// How many answers were said that nothing here had a use for: sources of mana, where it may
+    /// have been paid in another way, and what is left of answers that named more than was asked
+    /// for, which may have been meant for all at once.
+    spare: usize,
+    /// How much of the timeline was left when something went wrong first.
+    left: usize,
+    /// The first of its answers that the format has no words for.
+    unread: Option<String>,
+    /// The sets of targets that must be refused, but that no question refused alone.
+    sets: Vec<(Key, What)>,
+}
+
+impl Played {
+    fn fits(&self) -> bool {
+        self.out.failures.is_empty() && self.spare == 0
+    }
+
+    /// Plays it once more for each set of targets that must be refused, and notes which answers
+    /// weren't the first to be tried.
+    fn tried(self, t: &Timeline, progress: &Arc<Progress>) -> Result<run::Outcome, String> {
+        let mut out = self.out;
+        for (k, w) in &self.sets {
+            let what = brief(&format!("T{} {:?} P{} {w:?}", k.0, k.1, k.2), 200);
+            match refused_alone(t, progress, &self.picks, k, w)? {
+                true => out
+                    .trace
+                    .push(format!("refused, played on its own: {what}")),
+                false => out.failures.push(format!("isn't refused: {what}")),
+            }
+        }
+        for (i, (n, what)) in self.picks.iter().zip(&self.ways) {
+            if *i > 0 {
+                let what = format!("answer {} of {n}: {what}", i + 1);
+                out.loose.push((Loose::Tried, what));
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// Whether a set of targets is refused when it's the answer: each question for some of them
+/// allows its own, unless those said for the others are no targets then. `Err`: that can't be
+/// told.
+fn refused_alone(
     t: &Timeline,
     progress: &Arc<Progress>,
-    picks: Vec<usize>,
-) -> Result<(run::Outcome, Vec<usize>, Option<String>), String> {
+    picks: &[usize],
+    k: &Key,
+    w: &What,
+) -> Result<bool, String> {
+    let What::Refuse(m) = w else {
+        return Ok(false);
+    };
+    let mut alone = t.clone();
+    alone.end.clear();
+    // (Up to that answer, which is the last.)
+    let at = |e: &Entry| (e.turn, e.step, e.player);
+    let Some(i) = t.entries.iter().position(|e| at(e) == *k && e.what == *w) else {
+        return Ok(false);
+    };
+    let mut n = 0;
+    alone.entries.retain(|e| {
+        n += 1;
+        n - 1 <= i || at(e) != *k && (e.turn, e.step) <= (k.0, k.1)
+    });
+    alone.entries[i].what = What::Do(m.clone());
+    let fails = play_once(&alone, progress, picks.to_vec())?.out.failures;
+    let no_target = |f: &String| NO_TARGET.iter().any(|why| f.contains(why));
+    match fails.iter().any(no_target) {
+        true => Ok(true),
+        false if fails.is_empty() => Ok(false),
+        false => Err("a refusal of several targets at once".into()),
+    }
+}
+
+/// What is said of an answer that names what can't be a target.
+const NO_TARGET: [&str; 2] = ["can't target ", " can't be a new target"];
+
+/// Plays it with these answers to what only this engine asks.
+fn play_once(t: &Timeline, progress: &Arc<Progress>, picks: Vec<usize>) -> Result<Played, String> {
     let b = &t.board;
     let mut state = State {
-        picks,
+        picks: picks.clone(),
         ..State::default()
     };
     state.names.players = b.players.iter().map(|p| p.name.clone()).collect();
     state.dungeons = b.players.iter().map(|p| p.dungeons.clone()).collect();
+    // (Mana isn't paid in steps here, so nobody can stop in the middle: what follows is right
+    // only by chance.)
+    let stops = |e: &Entry| {
+        matches!(
+            e.what,
+            What::Do(Move::Say(Topic::ManaSource, Said::Nothing))
+        )
+    };
+    if t.entries.iter().any(stops) {
+        state.unread_left = Some("a payment that is given up".into());
+    }
     for e in &t.entries {
         let k = (e.turn, e.step, e.player);
+        // (Nothing here asks for that order.)
+        if let What::Do(Move::Say(Topic::CostOrder, _)) = &e.what {
+            let what = format!("T{} {:?} P{} {:?}", k.0, k.1, k.2, e.what);
+            state.loose.push((Loose::Costs, brief(&what, 200)));
+            continue;
+        }
         state.queues.entry(k).or_default().push(e.clone());
     }
     let state = Arc::new(Mutex::new(state));
@@ -334,7 +478,6 @@ fn play_once(
         g,
         state,
         progress: progress.clone(),
-        seen: (0, 0),
         last_turn: t.entries.iter().map(|e| e.turn).max().unwrap_or(b.turn),
     };
     r.g.logging = true;
@@ -343,7 +486,9 @@ fn play_once(
     let mut s = lock(&r.state).clone();
     if s.unread.is_none() && s.failures.is_empty() {
         for f in &t.end {
-            if let Err(e) = r.check(f, &s.names) {
+            let same = r.check(f, &s.names);
+            s.compared(f, &same);
+            if let Err(e) = same {
                 match e.strip_prefix(UNREADABLE) {
                     Some(e) => s.unread = Some(e.to_string()),
                     None => s.failures.push(format!("at the end: {e}")),
@@ -358,6 +503,7 @@ fn play_once(
         s.failures.push("nothing is checked".into());
     }
     let log = r.g.log.iter().map(|l| format!("T{} {}", l.turn, l.text));
+    let rests = s.loose.iter().filter(|(k, _)| *k == Loose::Rest).count();
     let out = run::Outcome {
         failures: s.failures,
         notes: vec![],
@@ -365,8 +511,19 @@ fn play_once(
         trace: s.trace,
         log: log.collect(),
     };
-    Ok((out, s.ways, s.unread_left))
+    Ok(Played {
+        out,
+        picks,
+        ways: s.ways,
+        spare: s.spare + rests,
+        left: s.left,
+        unread: s.unread_left,
+        sets: s.sets,
+    })
 }
+
+/// What is said where an object doesn't have as many activated abilities as a move means.
+const NO_ABILITY: &str = "activated abilities, not";
 
 /// What a fact's error begins with if the runner can't compare it.
 const UNREADABLE: &str = "unreadable: ";
@@ -689,7 +846,12 @@ impl Runner {
                 }
             }
             let new = self.g.turn.stage == Stage::Begin;
-            if new && begun && self.spent() || self.g.turn.number > self.last_turn || self.over() {
+            let missed = self.state().over;
+            if new && begun && self.spent()
+                || self.g.turn.number > self.last_turn
+                || self.over()
+                || missed
+            {
                 self.left();
                 return;
             }
@@ -704,6 +866,7 @@ impl Runner {
                     continue;
                 }
             }
+            self.state().lend(&self.g);
             self.g.advance();
         }
         self.fail("the game is stuck".into());
@@ -726,60 +889,68 @@ impl Runner {
 
     /// What the timeline says that the game never came to.
     fn left(&mut self) {
+        self.state().not_barred(&self.g);
         let queues = std::mem::take(&mut self.state().queues);
         for ((t, step, p), q) in queues {
-            for e in q {
-                self.never_asked(&(t, step, p), &e.what);
-            }
+            self.never_asked(&(t, step, p), &q);
         }
     }
 
-    /// The sources said for payments that made no mana.
-    fn unused_sources(&mut self) {
-        let said = std::mem::take(&mut self.state().sources);
-        lock(&self.state().mana).clear();
-        let (turn, n) = self.seen;
-        let from = if turn == self.g.turn.number { n } else { 0 };
-        let g = &self.g;
-        let used: Vec<ObjectId> = g.turn_events[from.min(g.turn_events.len())..]
-            .iter()
-            .chain(&g.events)
-            .filter_map(|e| match e {
-                Event::ManaAbilityAdded { obj, .. } | Event::TappedForMana { obj, .. } => {
-                    Some(*obj)
-                }
-                Event::ManaAdded { source, .. } => *source,
-                _ => None,
-            })
-            .collect();
+    /// The payments since the last priority are over: the sources said for them that made no
+    /// mana, and those that did though nobody said so.
+    fn paid(&mut self) {
+        let (said, since, mut known) = {
+            let mut s = self.state();
+            // (What has been used of a player's answers is done with.)
+            s.lend(&self.g);
+            let since = s.seen.1 * usize::from(s.seen.0 == self.g.turn.number);
+            let said = std::mem::take(&mut s.sources);
+            let known = std::mem::take(&mut s.paid);
+            s.no_payment();
+            s.no_more(&self.g);
+            (said, since, known)
+        };
+        let used = made_mana(&self.g, since);
+        known.extend(said.iter().map(|(_, id)| *id));
         for (p, id) in said {
             if used.contains(&id) || self.g.obj(id).tapped || !exists(&self.g, id) {
                 continue;
             }
             // (More than the cost took: the mana stays in the pool.)
-            let can = self.g.activatable_abilities(p);
-            let mut own = can.iter().filter(|(s, a)| *s == id && a.is_mana_ability());
-            let made = match (own.next(), own.next()) {
-                (Some((source, a)), None) => {
-                    let a = Action::Activate {
-                        source: *source,
-                        ability: a.uid,
-                    };
-                    self.g.perform_action(p, a).is_ok()
+            let made = makes_mana(&mut self.g, p, id);
+            let who = self.state().names.show(&self.g, Entity::Object(id));
+            match made {
+                true => {
+                    let mut s = self.state();
+                    s.spare += 1;
+                    let what = format!("the payment has no use for {who}");
+                    s.loose.push((Loose::Mana, what));
                 }
-                _ => false,
-            };
-            if !made {
-                let who = self.state().names.show(&self.g, Entity::Object(id));
-                self.fail(format!("{who} isn't used for mana"));
+                false => self.fail(format!("{who} isn't used for mana")),
             }
         }
-        self.seen = (self.g.turn.number, self.g.turn_events.len());
+        let g = &self.g;
+        let all = g.turn_events.iter().chain(&g.events).skip(since);
+        let mut others: Vec<ObjectId> = all
+            .filter_map(|e| match e {
+                Event::ManaAbilityAdded { obj, .. } if !known.contains(obj) => Some(*obj),
+                _ => None,
+            })
+            .collect();
+        others.dedup();
+        let mut s = self.state();
+        for id in others {
+            let who = s.names.show(g, Entity::Object(id));
+            let what = format!("nobody said that {who} makes mana");
+            s.loose.push((Loose::Mana, what));
+        }
+        s.seen = (g.turn.number, events(g));
     }
 
     /// `p` has priority: the checks that are next, then what they do next.
     fn priority(&mut self, p: PlayerId) {
-        self.unused_sources();
+        self.paid();
+        self.state().not_barred(&self.g);
         let not_aimed = self.state().not_aimed(&self.g);
         if let Some(e) = not_aimed {
             self.fail(e);
@@ -787,9 +958,16 @@ impl Runner {
         let done = self.state().doing.take();
         if let Some(d) = done {
             if let Some(m) = d.not_made(&self.g) {
-                // (The engine makes mana of any type for a cost that any pays.)
                 let what = format!("{}: no {m} is made for it", d.what);
-                self.state().loose.push((Loose::Answer, what));
+                // (Of what it could make as it was activated, its cost may have taken some.)
+                let some = m
+                    .chars()
+                    .all(|c| d.made.matches(c).count() > m.matches(c).count());
+                match d.mana && !some {
+                    true => self.fail(what),
+                    // (The engine makes mana of any type for a cost that any pays.)
+                    false => self.state().loose.push((Loose::Mana, what)),
+                }
             }
             self.unused(&d.what, d.left);
         }
@@ -813,6 +991,10 @@ impl Runner {
             return;
         }
         let k = key(&self.g, decider.idx());
+        // (The targets that a copy keeps are asked about no more.)
+        if let Some(q) = self.state().queues.get_mut(&k) {
+            q.retain(|e| !matches!(&e.what, What::Do(m) if keeps_all(m)));
+        }
         loop {
             self.checks(&k);
             if self.skip_asked(&k) {
@@ -823,8 +1005,15 @@ impl Runner {
                 if s.unread.is_some() {
                     return;
                 }
-                s.queues.get_mut(&k).and_then(|q| {
+                let State { queues, passed, .. } = &mut *s;
+                queues.get_mut(&k).and_then(|q| {
                     let i = q.iter().position(|e| takes_priority(&e.what))?;
+                    let check = |e: &Entry| match &e.what {
+                        What::Check(f) => !matches!(f, Fact::Question(_)),
+                        _ => false,
+                    };
+                    let behind = q[..i].iter().position(check).unwrap_or(0);
+                    passed.extend(q[..behind].iter().map(|e| (k, e.what.clone())));
                     let e = q.remove(i);
                     Some((e, i))
                 })
@@ -841,10 +1030,10 @@ impl Runner {
                 Some(What::Do(m)) => {
                     let n = self.state().queues.get(&k).map_or(0, Vec::len);
                     self.take(p, &k, &m);
-                    self.declined(&k, before, n);
+                    self.declined(&k, &m, before, n, false);
                     return;
                 }
-                Some(What::Refuse(m)) => self.refuse(p, &k, &m),
+                Some(What::Refuse(m)) => self.refuse(p, &k, &m, before),
             }
         }
     }
@@ -857,13 +1046,19 @@ impl Runner {
         let Some(q) = s.queues.get(k) else {
             return false;
         };
-        let answer = |e: &Entry| matches!(e.what, What::Do(Move::Say(..)));
+        // (No target at all isn't asked for where there's none.)
+        let answer = |e: &Entry| match &e.what {
+            What::Do(Move::Say(..)) => true,
+            What::Do(Move::Targets(v)) => v.iter().all(|(_, v)| v.is_empty()),
+            _ => false,
+        };
         let n = q.iter().take_while(|e| answer(e)).count();
         let checked = q.get(n).is_some_and(|e| matches!(e.what, What::Check(_)));
         // (What becomes of the mana of an action taken back is asked at once.)
         let past = |e: &Entry| matches!(e.what, What::Do(Move::Say(Topic::ReverseMana, _)));
         let past = q.iter().take(n).all(past);
-        if n == 0 || !checked || (!past && s.another_way(2) == 0) {
+        let asked_no_more = |s: &mut State| s.another_way(2, "whether they're asked for".into());
+        if n == 0 || !checked || (!past && asked_no_more(&mut s) == 0) {
             return false;
         }
         let left: Vec<Entry> = s
@@ -871,9 +1066,7 @@ impl Runner {
             .get_mut(k)
             .map_or(vec![], |q| q.drain(..n).collect());
         drop(s);
-        for e in left {
-            self.never_asked(k, &e.what);
-        }
+        self.never_asked(k, &left);
         true
     }
 
@@ -907,45 +1100,136 @@ impl Runner {
             _ => return false,
         };
         drop(s);
-        for e in left {
-            self.never_asked(k, &e.what);
-        }
+        self.never_asked(k, &left);
         true
     }
 
-    fn never_asked(&mut self, k: &Key, w: &What) {
+    /// Something the timeline says that the game never asked for or came to.
+    fn never_asked(&mut self, k: &Key, left: &[Entry]) {
+        for (i, e) in left.iter().enumerate() {
+            // (Which player makes the mana, and which it is.)
+            let mana = |e: &Entry| match &e.what {
+                What::Do(Move::Say(_, Said::Places(p, _))) => p == "ChooseManaYield",
+                _ => false,
+            };
+            let own = match &e.what {
+                What::Do(Move::Say(Topic::Choose, Said::Pick(v))) => match v.as_slice() {
+                    [r] => self.state().is_seat(&self.g, r, k.2),
+                    _ => false,
+                },
+                _ => false,
+            };
+            match own && left.get(i + 1).is_some_and(mana) {
+                true => {
+                    let what = brief(&format!("who makes the mana: {:?}", e.what), 200);
+                    self.state().loose.push((Loose::Payment, what));
+                }
+                false => self.not_asked(k, e),
+            }
+        }
+    }
+
+    fn not_asked(&mut self, k: &Key, e: &Entry) {
+        let w = &e.what;
         let (t, step, p) = k;
         let what = brief(&format!("T{t} {step:?} P{p} {w:?}"), 200);
-        match w {
+        if self.state().is_used(k, w) {
+            self.state().trace.push(format!("used before: {what}"));
+            return;
+        }
+        if let What::Do(Move::Say(_, Said::Unread(p))) = w {
+            self.state().unread_left = Some(format!("answer {p}"));
+        }
+        if self.state().passed.iter().any(|(at, x)| at == k && x == w) {
+            return self.fail(format!(
+                "a check waited for this, which nobody asked: {what}"
+            ));
+        }
+        // (A question with one answer didn't allow this one, and no other came after it.)
+        let other = {
+            let s = self.state();
+            let is = |(at, m, _): &&(Key, What, String)| at == k && m == w;
+            s.contradicted.iter().find(is).map(|x| x.2.clone())
+        };
+        if let Some(why) = other {
+            self.fail(format!("the only answer isn't the one said: {why}"));
+            return;
+        }
+        let kind = match w {
             // (Nobody can attack or block, or must anyway.)
-            What::Do(Move::Attack(v)) if v.is_empty() => {
-                self.state().loose.push((Loose::Answer, what))
-            }
-            What::Do(Move::Block(v)) if v.is_empty() => {
-                self.state().loose.push((Loose::Answer, what))
-            }
-            What::Do(Move::Targets(v)) if v.iter().all(|(n, _)| n.starts_with(KEPT)) => {}
+            What::Do(Move::Attack(v)) if v.is_empty() => Loose::Answer,
+            What::Do(Move::Block(v)) if v.is_empty() => Loose::Answer,
+            What::Do(m) if keeps_all(m) => return,
             // (Not asked here, or in other words: it isn't compared, so nothing is said of it.)
             What::Check(Fact::Question(_)) => {
                 let mut s = self.state();
                 if s.failures.is_empty() {
                     s.unread = Some("view Prompt of a question that isn't asked here".into());
                 }
+                return;
             }
             // (Nothing there to choose from.)
-            What::Do(Move::Targets(v)) if v.iter().all(|(_, v)| v.is_empty()) => {
-                self.state().loose.push((Loose::Answer, what))
-            }
+            What::Do(Move::Targets(v)) if v.iter().all(|(_, v)| v.is_empty()) => Loose::Answer,
             // (An answer nobody asks for: what was done and what is true is compared.)
-            What::Do(Move::Say(_, said)) => {
-                let mut s = self.state();
-                if let Said::Unread(p) = said {
-                    s.unread_left = Some(format!("answer {p}"));
+            What::Do(Move::Say(t, said)) => match (t, said) {
+                // (What is left of an answer used for each of several questions.)
+                (Topic::Members, Said::Pick(v)) if v.is_empty() => return,
+                (Topic::Bands, Said::Groups(v)) => match v.is_empty() {
+                    true => return,
+                    false => return self.fail(format!("never came to {what}")),
+                },
+                (Topic::Time | Topic::Counters, Said::Amounts(v)) if v.is_empty() => return,
+                (_, Said::Unread(p)) => match ways::pays(p) {
+                    true => Loose::Payment,
+                    false => Loose::Answer,
+                },
+                // (Nothing beyond the cost is paid here.)
+                (Topic::MoreMana, Said::Nothing) => return,
+                (Topic::ManaSource, Said::Nothing) => Loose::Payment,
+                (Topic::ManaSource | Topic::MoreMana, _) => Loose::Mana,
+                (Topic::Symbol | Topic::Cost, _) => Loose::Payment,
+                (Topic::Option, Said::Places(p, _)) if p == "ChooseManaYield" => Loose::Payment,
+                // (Which effect applies first to what enters together: a choice we don't have.)
+                (Topic::OrderObjects, Said::Places(p, _)) if p == "OrderEntries" => Loose::Effects,
+                (Topic::Replacement, _) => Loose::Effects,
+                (Topic::Shuffle | Topic::Random, _) => Loose::Chance,
+                (Topic::Order | Topic::OrderObjects, _) => Loose::Order,
+                (Topic::OrderTriggers, _) => Loose::Triggers,
+                // (What was found has been moved: nobody had to be asked about it.)
+                (Topic::Search, Said::Pick(v)) if self.moved(v) => Loose::Answer,
+                // (What a mana ability of a source costs, which is part of the payment.)
+                (Topic::Counters, Said::Amounts(v)) if self.state().pays(&self.g, v) => {
+                    Loose::Payment
                 }
-                s.loose.push((Loose::Answer, what))
-            }
-            _ => self.fail(format!("never came to {what}")),
-        }
+                // (One after another, each has been asked about.)
+                (Topic::Time | Topic::Members | Topic::Counters, _) if chooses(*t, said) => {
+                    return self.fail(format!("nobody asked for this choice: {what}"))
+                }
+                _ if e.part => Loose::Rest,
+                _ if chooses(*t, said) => {
+                    return self.fail(format!("nobody asked for this choice: {what}"))
+                }
+                _ => Loose::Answer,
+            },
+            _ => return self.fail(format!("never came to {what}")),
+        };
+        self.state().loose.push((kind, what));
+    }
+
+    /// Whether these objects have all left where they were when they were said, or are where all
+    /// can see them.
+    fn moved(&self, v: &[Ref]) -> bool {
+        let s = self.state();
+        let gone = |r: &Ref| match r {
+            Ref::Id(n) => self.g.current(ObjectId(*n)) != ObjectId(*n),
+            r => match s.names.find(&self.g, r) {
+                Some(Entity::Object(o)) => {
+                    !matches!(self.g.obj(o).zone, Zone::Library(_) | Zone::Hand(_))
+                }
+                _ => false,
+            },
+        };
+        !v.is_empty() && v.iter().all(gone)
     }
 
     fn checks(&mut self, k: &Key) {
@@ -965,7 +1249,9 @@ impl Runner {
             };
             let What::Check(f) = c else { return };
             let names = self.state().names.clone();
-            if let Err(e) = self.check(&f, &names) {
+            let same = self.check(&f, &names);
+            self.state().compared(&f, &same);
+            if let Err(e) = same {
                 match e.strip_prefix(UNREADABLE) {
                     Some(e) => self.state().unread = Some(e.to_string()),
                     None => self.fail(e),
@@ -1002,6 +1288,7 @@ impl Runner {
                 self.abilities(p, id, *n, true)?
             }
             Move::Special(s, r, _) => {
+                let door = r.as_ref().and_then(|r| names.door(&self.g, r));
                 let id = match (s, r) {
                     // (What made the effect may be gone.)
                     (Special::EndEffect, Some(r)) => {
@@ -1011,7 +1298,15 @@ impl Runner {
                             None => find(&self.g, r)?,
                         })
                     }
+                    (Special::Unlock(None), Some(_)) if door.is_some() => {
+                        door.as_ref().map(|(room, _)| *room)
+                    }
                     _ => r.as_ref().map(|r| find(&self.g, r)).transpose()?,
+                };
+                let half = door.map(|(_, half)| Special::Unlock(Some(half)));
+                let s = match (s, &half) {
+                    (Special::Unlock(None), Some(half)) => half,
+                    _ => s,
                 };
                 let all = self.g.legal_actions(p);
                 all.into_iter()
@@ -1112,9 +1407,29 @@ impl Runner {
                 _ => w.is_empty(),
             });
         }
+        // (The mana cost paid, of those there are: its own or an alternative one.)
+        if let Some(cost) = &c.cost {
+            let options = self.g.cast_options(p, id);
+            let is = |m: &CastMethod| {
+                let mut of = options.iter().filter(|o| o.method == *m);
+                of.any(|o| {
+                    let own = card.as_ref().and_then(|c| c.faces.get(face_index(&o.face)));
+                    let own = own.and_then(|f| f.chars.mana_cost.clone());
+                    let mana = match &o.alt_cost {
+                        Some(c) => c.mana.clone(),
+                        None => own,
+                    };
+                    same_cost(&mana.unwrap_or_default().to_string(), cost)
+                })
+            };
+            if v.iter().any(|(m, _)| is(m)) {
+                v.retain(|(m, _)| is(m));
+            }
+        }
         if v.len() > 1 && c.way.is_none() {
             // (Nothing says how it's cast: as cards are.)
-            if v.iter().any(|(m, _)| matches!(m, CastMethod::Normal)) && c.cost.is_none() {
+            let said = c.cost.is_some() || self.state().says_cost(&key(&self.g, p.idx()));
+            if v.iter().any(|(m, _)| matches!(m, CastMethod::Normal)) && !said {
                 v.retain(|(m, _)| matches!(m, CastMethod::Normal));
             }
         }
@@ -1129,25 +1444,31 @@ impl Runner {
         n: Option<usize>,
         mana: bool,
     ) -> Result<Vec<Action>, String> {
-        let own: Vec<Ability> = activated(&self.g, id);
+        let own = activated(&self.g, id);
         let one = match n {
             None => None,
             Some(n) => Some(own.get(n).cloned().ok_or_else(|| {
                 let name = &self.g.obj(id).chars.name;
-                format!(
-                    "{name} has {} activated abilities, not {}",
-                    own.len(),
-                    n + 1
-                )
+                format!("{name} has {} {NO_ABILITY} {}", own.len(), n + 1)
             })?),
+        };
+        // (One of the costs it can be activated for may be said.)
+        let one = match one {
+            Some(of) if of.len() > 1 => {
+                let cost = self.state().which_cost(&key(&self.g, p.idx()));
+                match cost.and_then(|j| of.get(j).cloned()) {
+                    Some(a) => Some(vec![a]),
+                    None => Some(of),
+                }
+            }
+            one => one,
         };
         let can = self.g.activatable_abilities(p);
         Ok(can
             .into_iter()
             .filter(|(s, a)| {
-                *s == id
-                    && a.is_mana_ability() == mana
-                    && one.as_ref().is_none_or(|o| o.uid == a.uid)
+                let is = |of: &Vec<Ability>| of.iter().any(|o| o.uid == a.uid);
+                *s == id && a.is_mana_ability() == mana && one.as_ref().is_none_or(is)
             })
             .map(|(source, a)| Action::Activate {
                 source,
@@ -1157,28 +1478,41 @@ impl Runner {
     }
 
     /// Optional costs that the scenario says aren't paid and the game didn't offer (they can't
-    /// be paid): what was said ahead of the action, `before` entries of `n`.
-    fn declined(&mut self, k: &Key, before: usize, n: usize) {
+    /// be paid): what was said ahead of the action, `before` entries of `n`. If the action was
+    /// refused, they may be paid too: that they can't be is why.
+    fn declined(&mut self, k: &Key, m: &Move, before: usize, n: usize, refused: bool) {
+        // (What is said next is of this spell as well, if it has such a cost.)
+        let kicked = |f: &mtg_engine::card::FaceDef| f.chars.rules_text.contains("icker {");
+        let kicked = |c: &CardDef| c.faces.iter().any(kicked);
+        let card = match m {
+            Move::Cast(r, _) if !refused => self.state().names.find_ever(&self.g, r),
+            _ => None,
+        };
+        let card = card.and_then(|e| self.g.obj(e.object()?).card.clone());
         let mut s = self.state();
         let Some(q) = s.queues.get_mut(k) else {
             return;
         };
         let used = n.saturating_sub(q.len());
-        let left = before.saturating_sub(used).min(q.len());
-        let no = |w: &What| {
-            matches!(
-                w,
-                What::Do(Move::Say(
-                    Topic::OptionalCost,
-                    Said::No | Said::Nothing | Said::Number(0)
-                ))
-            )
+        let mut left = before.saturating_sub(used).min(q.len());
+        if card.is_some_and(|c| kicked(&c)) {
+            let now = q[left..].iter().take_while(|e| !takes_priority(&e.what));
+            left += now.count();
+        }
+        let no = |w: &What| match w {
+            What::Do(Move::Say(Topic::OptionalCost, said)) => {
+                refused || matches!(said, Said::No | Said::Nothing | Said::Number(0))
+            }
+            _ => false,
         };
+        let mut gone = Vec::new();
         for i in (0..left).rev() {
             if no(&q[i].what) {
-                q.remove(i);
+                gone.push(brief(&format!("{:?}", q.remove(i).what), 200));
             }
         }
+        let gone = gone.into_iter().map(|w| (Loose::Payment, w));
+        s.loose.extend(gone);
     }
 
     /// Begins an action: what its player says for it, and the sources they pay from.
@@ -1192,17 +1526,23 @@ impl Runner {
             _ => Choices::default(),
         };
         let mut s = self.state();
-        if !refused || c.mana.is_some() {
-            s.pay_from(&self.g, k, c.mana.as_deref().unwrap_or(&[]));
+        match &c.mana {
+            Some(v) => s.pay_from(&self.g, k, v),
+            None if refused => {}
+            // (The sources are the next answers, or the mana is in the pool.)
+            None => {
+                s.pay_from(&self.g, k, &[]);
+                s.lend(&self.g);
+            }
         }
         c
     }
 
     fn doing(&mut self, k: &Key, m: &Move, mut c: Choices, refused: bool) {
-        c.mana = None;
+        let pays = c.mana.take().is_some();
         let aimed = c.targets.is_some() || !c.slots.is_empty();
         let what = brief(&format!("{m:?}"), 200);
-        let since = (self.g.turn.number, self.g.turn_events.len());
+        let since = (self.g.turn.number, events(&self.g));
         self.state().doing = Some(Doing {
             made: c.yields.concat(),
             since,
@@ -1211,17 +1551,72 @@ impl Runner {
             left: c,
             aimed,
             refused,
+            pays,
+            mana: matches!(m, Move::ManaAbility(..)),
         });
+    }
+
+    /// Tries an action in a copy of the game, with a copy of what is said: how that went, and
+    /// what is left to say. (What it asks for that isn't said makes it impossible.)
+    fn attempt(
+        &mut self,
+        p: PlayerId,
+        k: &Key,
+        m: &Move,
+        c: &Choices,
+        a: Action,
+    ) -> (Game, State, Result<(), String>) {
+        let before = self.state().clone();
+        let sources = lock(&before.mana).clone();
+        self.doing(k, m, c.clone(), true);
+        let state = self.state.clone();
+        let progress = self.progress.clone();
+        let mut copy = mtg_api::legal::sandbox(&self.g, |q| {
+            Box::new(ExactPlayer {
+                seat: q.idx(),
+                state: state.clone(),
+                progress: progress.clone(),
+            })
+        });
+        let done = copy.perform_action(p, a).map_err(|e| e.0);
+        {
+            let mut s = self.state();
+            if let Some(e) = s.not_aimed(&copy) {
+                s.impossible.get_or_insert(e);
+            }
+        }
+        let after = std::mem::replace(&mut *self.state(), before);
+        *lock(&self.state().mana) = sources;
+        (copy, after, done)
+    }
+
+    /// Of the mana abilities that a move may mean, those that make the mana it says.
+    fn makes(&mut self, p: PlayerId, k: &Key, m: &Move, c: &Choices, v: &mut Vec<Action>) {
+        if v.len() < 2 || !matches!(m, Move::ManaAbility(..)) || c.yields.concat().is_empty() {
+            return;
+        }
+        let mut fit = v.clone();
+        fit.retain(|a| {
+            let (copy, after, done) = self.attempt(p, k, m, c, a.clone());
+            let made = after.doing.as_ref().map(|d| d.not_made(&copy).is_none());
+            done.is_ok() && made == Some(true)
+        });
+        if !fit.is_empty() {
+            *v = fit;
+        }
     }
 
     fn take(&mut self, p: PlayerId, k: &Key, m: &Move) {
         let c = self.begin(k, m, false);
         let what = brief(&format!("{m:?}"), 200);
         let who = self.state().names.players[p.idx()].clone();
-        let found = self.actions(p, m);
+        let mut found = self.actions(p, m);
+        if let Ok(v) = &mut found {
+            self.makes(p, k, m, &c, v);
+        }
         let action = match found {
             Err(e) => return self.give_up(p, format!("{who} can't {what}: {e}")),
-            Ok(v) => match v.len() {
+            Ok(mut v) => match v.len() {
                 0 => {
                     let could = self.could(p);
                     return self.give_up(p, format!("{who} can't {what}; could: {could}"));
@@ -1229,7 +1624,18 @@ impl Runner {
                 1 => v[0].clone(),
                 n => {
                     let t = brief(&format!("{what} could be {v:?}"), 400);
-                    let i = self.state().way(n, t);
+                    let mut s = self.state();
+                    // (Which of the costs may be said by its place.)
+                    let kind = match (m, s.which_cost(k)) {
+                        (_, Some(j)) => {
+                            let j = j.min(n - 1);
+                            v[..=j].rotate_right(1);
+                            Loose::Listed
+                        }
+                        (Move::Cast(..), None) => Loose::Payment,
+                        _ => Loose::Question,
+                    };
+                    let i = s.way(n, kind, t);
                     v[i].clone()
                 }
             },
@@ -1282,12 +1688,8 @@ impl Runner {
 
     /// What was said for an action and never asked for.
     fn unused(&mut self, what: &str, c: Choices) {
-        let open = |x: &str| {
-            let t = format!("{what}: {x}");
-            self.state().loose.push((Loose::Answer, t));
-        };
         if c.cost_order.is_some() {
-            open("the order of the costs");
+            self.state().loose.push((Loose::Costs, what.to_string()));
         }
         let left = Choices {
             targets: c.targets.filter(|t| !t.is_empty()),
@@ -1301,32 +1703,53 @@ impl Runner {
         }
     }
 
+    /// The first of the sources said for an action, done in a copy of the game, that made no mana
+    /// for it and can't after it.
+    fn unusable(
+        &mut self,
+        p: PlayerId,
+        mut copy: Game,
+        m: &Move,
+        said: &[(PlayerId, ObjectId)],
+    ) -> Option<ObjectId> {
+        let before = self.state().clone();
+        let since = before.seen.1 * usize::from(before.seen.0 == copy.turn.number);
+        let own = match m {
+            Move::ManaAbility(r, ..) => before.names.find(&self.g, r).and_then(|e| e.object()),
+            _ => None,
+        };
+        // (An object whose mana ability is the action itself has made mana for that.)
+        let made = |g: &Game, id: ObjectId| {
+            let all = g.turn_events.iter().chain(&g.events).skip(since);
+            let is = |e: &&Event| matches!(e, Event::ManaAbilityAdded { obj, .. } if *obj == id);
+            all.filter(is).count() > usize::from(own == Some(id))
+        };
+        let mut left = said.iter().map(|(_, id)| *id);
+        let id = left.find(|id| !made(&copy, *id) && !makes_mana(&mut copy, p, *id));
+        *self.state() = before;
+        id
+    }
+
     /// The game must not let `p` do this: it isn't offered, or can't be completed as said.
-    fn refuse(&mut self, p: PlayerId, k: &Key, m: &Move) {
+    fn refuse(&mut self, p: PlayerId, k: &Key, m: &Move, before: usize) {
+        let n = self.state().queues.get(k).map_or(0, Vec::len);
         let c = self.begin(k, m, true);
         let what = brief(&format!("{m:?}"), 200);
-        let found = self.actions(p, m).unwrap_or_default();
         let mut how = "it isn't offered".to_string();
-        for a in found {
-            let before = self.state().clone();
-            self.doing(k, m, c.clone(), true);
-            let state = self.state.clone();
-            let progress = self.progress.clone();
-            let mut copy = mtg_api::legal::sandbox(&self.g, |q| {
-                Box::new(ExactPlayer {
-                    seat: q.idx(),
-                    state: state.clone(),
-                    progress: progress.clone(),
-                })
-            });
-            let done = copy.perform_action(p, a);
-            {
-                let mut s = self.state();
-                if let Some(e) = s.not_aimed(&copy) {
-                    s.impossible.get_or_insert(e);
-                }
+        let found = match self.actions(p, m) {
+            Ok(v) => v,
+            // (An object can have lost an ability, or never had one there.)
+            Err(e) if e.contains(NO_ABILITY) => {
+                how = e;
+                let t = format!("{what}: {how}");
+                self.state().loose.push((Loose::Refusal, t));
+                vec![]
             }
-            let after = std::mem::replace(&mut *self.state(), before);
+            Err(e) => return self.fail(format!("{what} can't be refused: {e}")),
+        };
+        let tried = !found.is_empty();
+        for a in found {
+            let (copy, after, done) = self.attempt(p, k, m, &c, a);
             let mut s = self.state();
             if after.unread.is_some() {
                 s.unread = after.unread;
@@ -1349,38 +1772,55 @@ impl Runner {
             let made = made.filter(|_| why.is_none() && done.is_ok());
             let why = why.or(made.map(|m| {
                 let e = format!("no {m} is made for it");
-                s.loose.push((Loose::Answer, format!("{what}: {e}")));
+                s.loose.push((Loose::Mana, format!("{what}: {e}")));
                 e
             }));
             match (done, why) {
                 (_, Some(e)) => how = e,
-                (Err(e), None) => how = e.0,
+                (Err(e), None) => how = e,
                 (Ok(()), None) => {
                     drop(s);
+                    if let Some(id) = self.unusable(p, copy, m, &after.sources) {
+                        let mut s = self.state();
+                        let who = s.names.show(&self.g, Entity::Object(id));
+                        how = format!("{who} can't be used along with the others");
+                        s.loose.push((Loose::Mana, format!("{what}: {how}")));
+                        continue;
+                    }
                     self.fail(format!("isn't refused: {what}"));
                     return;
                 }
             }
         }
+        if tried {
+            self.declined(k, m, before, n, true);
+        }
         let mut s = self.state();
         s.trace.push(format!("refused, as said: {what} ({how})"));
         s.sources.clear();
-        lock(&s.mana).clear();
-        // (The mana abilities of an action that is reversed are reversed with it, CR 734.1:
-        // keeping them is something the attempt here can't do.)
+        s.no_payment();
+        // (The mana abilities of an action that is reversed are reversed with it, CR 734.1, each
+        // if the player says so: keeping them is something the attempt here can't do.)
+        let mut paid = c.mana.as_ref().map_or(0, Vec::len);
+        let mut keeps = false;
         if let Some(q) = s.queues.get_mut(k) {
-            let next = q.iter().position(|e| !matches!(e.what, What::Check(_)));
-            let keeps = next.and_then(|i| match &q[i].what {
-                What::Do(Move::Say(Topic::ReverseMana, s)) => {
-                    let keep = *s == Said::No;
-                    q.remove(i);
-                    Some(keep)
+            while let Some(i) = q.iter().position(|e| !matches!(e.what, What::Check(_))) {
+                match &q[i].what {
+                    What::Do(Move::Say(Topic::ReverseMana, s)) => keeps |= *s == Said::No,
+                    // (Asked in the words of any other choice whether to do something.)
+                    What::Do(Move::Say(Topic::May, s @ (Said::Yes | Said::No)))
+                        if i == 0 && paid > 0 && q[i].source.is_none() && !q[i].named =>
+                    {
+                        paid -= 1;
+                        keeps |= *s == Said::No;
+                    }
+                    _ => break,
                 }
-                _ => None,
-            });
-            if keeps == Some(true) {
-                s.unread = Some("mana abilities kept after a reversal".into());
+                q.remove(i);
             }
+        }
+        if keeps {
+            s.unread = Some("mana abilities kept after a reversal".into());
         }
     }
 
@@ -1396,7 +1836,17 @@ impl Runner {
 
     /// What a player may do with priority, by what it is and its object.
     fn offered(&mut self, seat: usize, want: &[Offer], names: &Names) -> Checked {
+        // (Another player's are those they'll have when they get priority.)
         let p = PlayerId(seat as u8);
+        let whose = self.g.turn.priority.replace(p);
+        let same = self.offered_now(seat, want, names);
+        self.g.turn.priority = whose;
+        same
+    }
+
+    fn offered_now(&mut self, seat: usize, want: &[Offer], names: &Names) -> Checked {
+        let p = PlayerId(seat as u8);
+        let want: Vec<Offer> = want.iter().map(|o| names.offer(&self.g, o)).collect();
         let mut got: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
         let none = String::new;
         let mut add = |what: &str, of: Option<String>, n: Option<usize>| {
@@ -1492,12 +1942,18 @@ impl Runner {
                     ability: a.uid,
                 };
                 listed.entry(k).or_default().push(act);
-                let i = activated(&self.g, id).iter().position(|x| x.uid == a.uid);
+                let own = activated(&self.g, id);
+                let i = own.iter().position(|v| v.iter().any(|x| x.uid == a.uid));
                 add("Activate", show(&self.g, id), i);
             }
         }
+        // (An ability with a choice of costs is one of several here.)
+        for (_, v) in got.iter_mut().filter(|(k, _)| k.0 == "Activate") {
+            v.sort_unstable();
+            v.dedup();
+        }
         let mut wanted: BTreeMap<(String, String), Vec<Option<usize>>> = BTreeMap::new();
-        for o in want {
+        for o in &want {
             let of = match &o.object {
                 None => none(),
                 Some(r) => match names.find(&self.g, r) {
@@ -1509,7 +1965,7 @@ impl Runner {
             v.push(o.index);
         }
         let mut wrong = Vec::new();
-        for o in want {
+        for o in &want {
             let (Some(f), Some(r)) = (&o.face, &o.object) else {
                 continue;
             };
@@ -1568,10 +2024,25 @@ impl Runner {
     }
 }
 
+/// Activates the only mana ability of an object that can be activated: whether that was done.
+fn makes_mana(g: &mut Game, p: PlayerId, id: ObjectId) -> bool {
+    let can = g.activatable_abilities(p);
+    let mut own = can.iter().filter(|(s, a)| *s == id && a.is_mana_ability());
+    let (Some((source, a)), None) = (own.next(), own.next()) else {
+        return false;
+    };
+    let a = Action::Activate {
+        source: *source,
+        ability: a.uid,
+    };
+    g.perform_action(p, a).is_ok()
+}
+
 /// The activated abilities of an object, mana abilities included: its own, those given to it,
-/// then those its keywords stand for.
+/// then those its keywords stand for. An ability with a choice of costs ("Equip {2} or {B}") is
+/// one for each here: those are together.
 /// What a basic land type gives (CR 305.6) isn't among them unless it's all there is.
-fn activated(g: &Game, id: ObjectId) -> Vec<Ability> {
+fn activated(g: &Game, id: ObjectId) -> Vec<Vec<Ability>> {
     let c = &g.obj(id).chars;
     let all = c.abilities.iter();
     let all = all.filter(|a| matches!(a.kind, AbilityKind::Activated(_)));
@@ -1589,7 +2060,153 @@ fn activated(g: &Game, id: ObjectId) -> Vec<Ability> {
     };
     let (last, mut first): (Vec<&Ability>, Vec<&Ability>) = all.partition(intrinsic);
     first.extend(last);
-    first.into_iter().cloned().collect()
+    let mut out: Vec<Vec<Ability>> = Vec::new();
+    for a in first {
+        let one = |v: &&mut Vec<Ability>| {
+            same_effect(&v[0], a) && one_printed(&c.rules_text, &v[0].text, &a.text)
+        };
+        match out.iter_mut().find(one) {
+            Some(v) => v.push(a.clone()),
+            None => out.push(vec![a.clone()]),
+        }
+    }
+    // (Those of keywords aren't numbered as printed.)
+    let of: Vec<usize> = (0..out.len())
+        .filter(|i| keyword_place(&out[*i][0]).is_some())
+        .collect();
+    let mut kept: Vec<Vec<Ability>> = of.iter().map(|i| std::mem::take(&mut out[*i])).collect();
+    kept.sort_by_key(|v| keyword_place(&v[0]));
+    for (i, v) in of.into_iter().zip(kept) {
+        out[i] = v;
+    }
+    out
+}
+
+/// The keywords that stand for activated abilities, in the order the scenarios' program has
+/// them: those of permanents, of cards in a hand and in a graveyard, each mostly by their rules.
+const ACTIVATED_KEYWORDS: [&str; 19] = [
+    "equip",
+    "fortify",
+    "level up",
+    "outlast",
+    "crew",
+    "reconfigure",
+    "craft",
+    "saddle",
+    "station",
+    "transfigure",
+    "cycling",
+    "ninjutsu",
+    "reinforce",
+    "transmute",
+    "unearth",
+    "embalm",
+    "eternalize",
+    "scavenge",
+    "encore",
+];
+
+/// Where a keyword's activated ability is among those of an object's keywords in the scenarios:
+/// by the keyword, then by its cost ("Equip {1}" before "Equip {4}", "Crew 2" before "Crew 3"),
+/// then by what it's for ("Forestcycling" before "Mountaincycling"). `None`: it's no keyword's.
+fn keyword_place(a: &Ability) -> Option<(usize, Vec<(u8, u32)>, String)> {
+    let AbilityKind::Activated(x) = &a.kind else {
+        return None;
+    };
+    if a.text.contains(": ") {
+        return None;
+    }
+    let t = a.text.to_lowercase();
+    let is = |k: &&str| t.starts_with(*k) || *k == "cycling" && t.contains("cycling");
+    let i = ACTIVATED_KEYWORDS.iter().position(|k| is(&k))?;
+    let power = x.cost.parts.iter().find_map(|p| match p {
+        CostPart::TapTotalPower {
+            power: Value::Const(n),
+            ..
+        } => Some((0, *n as u32)),
+        _ => None,
+    });
+    let mana = x.cost.mana.iter().flat_map(|m| &m.symbols);
+    let mana = mana.map(|s| match s {
+        ManaSymbol::Generic(n) => (0, *n),
+        ManaSymbol::Colored(c) => (1, *c as u32),
+        ManaSymbol::Colorless => (1, 9),
+        ManaSymbol::X => (9, 0),
+        _ => (2, 0),
+    });
+    // (All cycling abilities are named alike: they differ in what they search for.)
+    Some((
+        i,
+        power.into_iter().chain(mana).collect(),
+        format!("{:?}", x.body),
+    ))
+}
+
+/// Whether two activated abilities differ in nothing but what they cost and their text.
+fn same_effect(a: &Ability, b: &Ability) -> bool {
+    match (&a.kind, &b.kind) {
+        (AbilityKind::Activated(a), AbilityKind::Activated(b)) => {
+            let what = |a: &mtg_engine::ability::ActivatedAbility| {
+                format!("{:?} {:?}", a.body, a.condition)
+            };
+            what(a) == what(b)
+        }
+        _ => false,
+    }
+}
+
+/// Whether two activated abilities are one with a choice of costs in the printed text:
+/// "{3}, {T} or {U}, {T}: ...", "Equip {2} or {B}".
+fn one_printed(printed: &str, a: &str, b: &str) -> bool {
+    match (a.split_once(": "), b.split_once(": ")) {
+        (Some((cost, does)), Some((_, too))) => {
+            let costs = || printed.lines().filter_map(|l| Some(l.split_once(": ")?.0));
+            does == too && costs().all(|c| c != cost) && costs().any(|c| c.contains(" or "))
+        }
+        (None, None) => {
+            let word = |t: &str| t.split([' ', '—']).next().unwrap_or("").to_string();
+            let lines = printed.lines().map(|l| l.split(" (").next().unwrap_or(l));
+            let mut lines = lines.filter(|l| word(l) == word(a));
+            let one = lines.next().is_some_and(|l| l.contains(" or "));
+            word(a) == word(b) && one && lines.next().is_none()
+        }
+        _ => false,
+    }
+}
+
+/// Whether an answer names something, or how many, where nothing or none could have been said:
+/// a choice of the scenario's player. (Whether to do something at all, and with which permission,
+/// is seen from what is done.)
+fn chooses(t: Topic, said: &Said) -> bool {
+    match said {
+        Said::Pick(v) | Said::Ordered(v) => !v.is_empty() && t != Topic::Permission,
+        Said::Number(n) => *n > 0,
+        Said::Amounts(v) => v.iter().any(|(_, n)| *n > 0),
+        // ("Protection from artifacts or from the color of your choice": which color is said.)
+        Said::Word(w) => !w.contains("of your choice"),
+        Said::Words(v) => !v.is_empty() && t != Topic::Zones,
+        Said::Places(..) => t == Topic::Option,
+        Said::Indices(v) => !v.is_empty(),
+        Said::Split(a, b) => !a.is_empty() || !b.is_empty(),
+        Said::Groups(v) => !v.is_empty(),
+        Said::Yes | Said::No | Said::Nothing | Said::Unread(_) => false,
+    }
+}
+
+/// Whether these are the targets of a copy that has them already.
+fn keeps_all(m: &Move) -> bool {
+    matches!(m, Move::Targets(v) if !v.is_empty() && v.iter().all(|(n, _)| n.starts_with(KEPT)))
+}
+
+/// Whether two mana costs are the same, whatever the order of their symbols.
+pub fn same_cost(a: &str, b: &str) -> bool {
+    let symbols = |s: &str| {
+        let all = s.split_inclusive('}').filter(|x| *x != "{0}");
+        let mut v: Vec<String> = all.map(str::to_string).collect();
+        v.sort();
+        v
+    };
+    symbols(a) == symbols(b)
 }
 
 fn face_index(f: &FaceState) -> usize {
@@ -2057,10 +2674,4 @@ fn qualified(k: KeywordKind) -> bool {
         k,
         KeywordKind::Hexproof | KeywordKind::Protection | KeywordKind::Banding
     )
-}
-
-/// Whether the data has the card, to tell a name that is wrong from one that isn't there.
-#[allow(dead_code)]
-fn known(name: &str) -> bool {
-    CardDb::global().get(name).is_some()
 }

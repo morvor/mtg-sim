@@ -169,8 +169,7 @@ pub(crate) fn random_order(g: &mut Game, p: PlayerId, cards: &[ObjectId]) -> Vec
     let mut order = cards.to_vec();
     order.shuffle(g.rng_for(p));
     if cards.len() > 1 {
-        let cards = cards.to_vec();
-        if let Some(said) = g.loaded_order(p, Chance::Bottom { cards }, &order) {
+        if let Some(said) = g.loaded_order(p, |cards| Chance::Bottom { cards }, cards) {
             return said;
         }
     }

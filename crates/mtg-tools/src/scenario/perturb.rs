@@ -1,14 +1,22 @@
 //! Whether a pass means something: a timeline that passes is played again with one thing it
-//! says changed (a number off by one, tapped for untapped, a name left out of a list, an action
-//! that is refused said to be done or the other way round), which must fail. What passes all the
-//! same is something the runner doesn't compare.
+//! says changed.
+//!
+//! What it says is true is made false (a number off by one, tapped for untapped, a name left out
+//! of a list, an action that is refused said to be done or the other way round), which must
+//! fail: what passes all the same is something the runner doesn't compare.
+//!
+//! What its players do is changed too (a move or an answer left out, another target, no for
+//! yes). That mostly fails, as something is asked that nobody answers, can't be done, or comes
+//! out otherwise; what passes all the same is something nobody asks for here (the pass leaves it
+//! open then), or something no check of the timeline depends on.
 
-use super::timeline::{Asked, Fact, Move, Outcome, Ref, Timeline, What};
+use super::timeline::{Asked, Choices, Fact, Move, Outcome, Piece, Ref, Said, Timeline, What};
 use super::Step;
 use std::collections::BTreeMap;
 
-/// How often each kind of change was tried, and how often nothing noticed it.
-pub type Tally = BTreeMap<String, (usize, usize)>;
+/// How often each kind of change was tried, how often it passed leaving more open than before,
+/// and how often nothing noticed it.
+pub type Tally = BTreeMap<String, (usize, usize, usize)>;
 
 /// `t` with one thing changed: what kind of thing it is, what was changed, and the result.
 pub struct Changed {
@@ -19,42 +27,51 @@ pub struct Changed {
 
 /// Up to `most` ways to change `t`, spread over everything it says; `seed` says where to begin.
 pub fn changes(t: &Timeline, most: usize, seed: usize) -> Vec<Changed> {
-    let entries = t.entries.len();
-    let all = entries + t.end.len();
-    let mut out: Vec<Changed> = Vec::new();
-    if all == 0 {
-        return out;
+    let mut all: Vec<(String, Change)> = Vec::new();
+    for (i, e) in t.entries.iter().enumerate() {
+        let of = what(&e.what, t).into_iter();
+        all.extend(of.map(|(kind, w)| (kind, Change::Entry(i, w))));
     }
-    // A step with no factor in common with the number of things visits each once.
-    let step = (1 + seed % all..).find(|s| gcd(*s, all) == 1).unwrap_or(1);
-    for k in 0..all {
-        if out.len() == most {
-            break;
-        }
-        let i = (seed + k * step) % all;
-        let mut timeline = t.clone();
-        let made = match i.checked_sub(entries) {
-            Some(j) => {
-                let was = &t.end[j];
-                fact(was, t).map(|f| {
-                    timeline.end[j] = f;
-                    (kind(was), format!("{was:?}"))
-                })
-            }
-            None => what(&t.entries[i].what, t).map(|(kind, w)| {
-                timeline.entries[i].what = w;
-                (kind, format!("{:?}", t.entries[i].what))
-            }),
-        };
-        if let Some((kind, what)) = made {
-            out.push(Changed {
+    for (j, f) in t.end.iter().enumerate() {
+        all.extend(fact(f, t).map(|x| (kind(f), Change::End(j, x))));
+    }
+    let n = all.len();
+    if n == 0 {
+        return vec![];
+    }
+    // A step with no factor in common with the number of changes makes each once.
+    let step = (1 + seed % n..).find(|s| gcd(*s, n) == 1).unwrap_or(1);
+    let chosen = (0..n.min(most)).map(|k| &all[(seed + k * step) % n]);
+    chosen
+        .map(|(kind, c)| {
+            let mut timeline = t.clone();
+            let what = match c {
+                Change::Entry(i, w) => {
+                    match w {
+                        Some(w) => timeline.entries[*i].what = w.clone(),
+                        None => drop(timeline.entries.remove(*i)),
+                    }
+                    format!("{:?}", t.entries[*i].what)
+                }
+                Change::End(j, f) => {
+                    timeline.end[*j] = f.clone();
+                    format!("{:?}", t.end[*j])
+                }
+            };
+            let kind = kind.clone();
+            Changed {
                 kind,
                 what,
                 timeline,
-            });
-        }
-    }
-    out
+            }
+        })
+        .collect()
+}
+
+/// The entry at that place replaced or left out, or the fact at the end replaced.
+enum Change {
+    Entry(usize, Option<What>),
+    End(usize, Fact),
 }
 
 fn gcd(a: usize, b: usize) -> usize {
@@ -71,7 +88,8 @@ fn kind(f: &Fact) -> String {
     s[..end].to_string()
 }
 
-fn what(w: &What, t: &Timeline) -> Option<(String, What)> {
+/// The ways to change an entry, each with its name; nothing: it's left out.
+fn what(w: &What, t: &Timeline) -> Vec<(String, Option<What>)> {
     // (Passing may be refused, or not, for no reason a scenario is about.)
     let action = |m: &Move| {
         matches!(
@@ -83,10 +101,116 @@ fn what(w: &What, t: &Timeline) -> Option<(String, What)> {
                 | Move::Special(..)
         )
     };
-    Some(match w {
-        What::Check(f) => (kind(f), What::Check(fact(f, t)?)),
-        What::Do(m) if action(m) => ("an action refused".into(), What::Refuse(m.clone())),
-        What::Refuse(m) if action(m) => ("a refusal done".into(), What::Do(m.clone())),
+    match w {
+        What::Check(f) => fact(f, t)
+            .map(|x| (kind(f), Some(What::Check(x))))
+            .into_iter()
+            .collect(),
+        What::Do(m) if action(m) => {
+            let refused = ("an action refused".into(), Some(What::Refuse(m.clone())));
+            let mut out = vec![refused, ("an action left out".into(), None)];
+            out.extend(chosen(m, t).map(|m| ("another target".into(), Some(What::Do(m)))));
+            out
+        }
+        What::Refuse(m) if action(m) => {
+            vec![("a refusal done".into(), Some(What::Do(m.clone())))]
+        }
+        What::Do(Move::Pass | Move::Concede) | What::Refuse(_) => vec![],
+        What::Do(m) => {
+            let mut out = vec![("an answer left out".into(), None)];
+            out.extend(other(m, t).map(|m| ("another answer".into(), Some(What::Do(m)))));
+            out
+        }
+    }
+}
+
+/// The action with another of its targets.
+fn chosen(m: &Move, t: &Timeline) -> Option<Move> {
+    let mut m = m.clone();
+    let (Move::PlayLand(_, c)
+    | Move::Cast(_, c)
+    | Move::Activate(_, _, c)
+    | Move::ManaAbility(_, _, c)
+    | Move::Special(_, _, c)) = &mut m
+    else {
+        return None;
+    };
+    let Choices { targets, slots, .. } = c;
+    let slots = slots.iter_mut().map(|(_, v)| v);
+    let mut all = targets.iter_mut().chain(slots).flatten();
+    all.any(|r| retarget(r, t)).then_some(m)
+}
+
+/// Another player for a player, for an object another one of the same zone as the game begins.
+fn retarget(r: &mut Ref, t: &Timeline) -> bool {
+    let players = &t.board.players;
+    let Ref::Label(l) = &*r else { return false };
+    if let Some(i) = players.iter().position(|p| p.name == *l) {
+        *r = Ref::Label(players[(i + 1) % players.len()].name.clone());
+        return players.len() > 1;
+    }
+    let zones: [fn(&super::timeline::Player) -> &Vec<Piece>; 4] = [
+        |p| &p.battlefield,
+        |p| &p.graveyard,
+        |p| &p.hand,
+        |p| &p.exile,
+    ];
+    for of in zones {
+        let all: Vec<&String> = players
+            .iter()
+            .flat_map(of)
+            .filter_map(|p| p.label.as_ref())
+            .collect();
+        if let Some(i) = all.iter().position(|x| *x == l) {
+            let next = all[(i + 1) % all.len()].clone();
+            *r = Ref::Label(next);
+            return all.len() > 1;
+        }
+    }
+    false
+}
+
+/// Another answer to the same question.
+fn other(m: &Move, t: &Timeline) -> Option<Move> {
+    let fewer = |v: &Vec<Ref>| {
+        let mut v = v.clone();
+        v.pop().map(|_| v)
+    };
+    Some(match m {
+        Move::Attack(v) => Move::Attack(fewer(v)?),
+        Move::Block(v) => {
+            let mut v = v.clone();
+            v.pop()?;
+            Move::Block(v)
+        }
+        Move::AttackTarget(r) => {
+            let mut r = r.clone();
+            retarget(&mut r, t).then_some(())?;
+            Move::AttackTarget(r)
+        }
+        Move::Targets(slots) => {
+            let mut slots = slots.clone();
+            let mut all = slots.iter_mut().flat_map(|(_, v)| v);
+            all.any(|r| retarget(r, t)).then_some(())?;
+            Move::Targets(slots)
+        }
+        Move::Pay(b, c) => Move::Pay(!b, c.clone()),
+        Move::Say(topic, said) => {
+            let said = match said {
+                Said::Yes => Said::No,
+                Said::No => Said::Yes,
+                Said::Number(n) => Said::Number(n + 1),
+                Said::Pick(v) => Said::Pick(fewer(v)?),
+                Said::Split(a, b) if a != b => Said::Split(b.clone(), a.clone()),
+                Said::Ordered(v) if v.len() > 1 => Said::Ordered(v.iter().rev().cloned().collect()),
+                Said::Places(p, v) if v.len() == 1 => {
+                    Said::Places(p.clone(), vec![usize::from(v[0] == 0)])
+                }
+                Said::Indices(v) if v.len() == 1 => Said::Indices(vec![usize::from(v[0] == 0)]),
+                _ => return None,
+            };
+            Move::Say(*topic, said)
+        }
         _ => return None,
     })
 }
@@ -206,12 +330,13 @@ fn fact(f: &Fact, t: &Timeline) -> Option<Fact> {
 
 /// The tally as a table, and its totals.
 pub fn table(tally: &Tally) -> String {
-    let mut out = String::from("changes tried  unnoticed  of what\n");
-    let (mut a, mut b) = (0, 0);
-    for (k, (n, un)) in tally {
-        out += &format!("{n:>13}  {un:>9}  {k}\n");
+    let mut out = String::from("changes tried  left open  unnoticed  of what\n");
+    let (mut a, mut b, mut c) = (0, 0, 0);
+    for (k, (n, open, un)) in tally {
+        out += &format!("{n:>13}  {open:>9}  {un:>9}  {k}\n");
         a += n;
-        b += un;
+        b += open;
+        c += un;
     }
-    out + &format!("{a:>13}  {b:>9}  in all\n")
+    out + &format!("{a:>13}  {b:>9}  {c:>9}  in all\n")
 }

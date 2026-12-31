@@ -510,7 +510,10 @@ pub fn perform(g: &mut Game, action: &PileAction, ctx: &mut Ctx) {
             let i = if *at_random {
                 // Each pile has an equal chance of being chosen.
                 use rand::Rng;
-                g.rng.gen_range(0..piles.len())
+                let i = g.rng.gen_range(0..piles.len()) as i64 + 1;
+                let from: Vec<i64> = (1..=piles.len() as i64).collect();
+                let p = owner.unwrap_or(ctx.controller);
+                g.number_at_random(p, &from, i) as usize - 1
             } else {
                 let p = one_player(g, chooser, picked_by.as_ref(), ctx);
                 let labels = piles
@@ -561,6 +564,10 @@ pub fn perform(g: &mut Game, action: &PileAction, ctx: &mut Ctx) {
             use rand::seq::SliceRandom;
             let mut order = pile_objs.clone();
             order.shuffle(&mut g.rng);
+            let p = ctx.controller;
+            let shuffled = |cards| crate::decision::Chance::Shuffle { cards };
+            let loaded = g.loaded_order(p, shuffled, &pile_objs);
+            let order = loaded.unwrap_or(order);
             let id = g.zones.next_pile;
             g.zones.next_pile += 1;
             g.zones.piles.retain(|(o, _)| !pile_objs.contains(o));

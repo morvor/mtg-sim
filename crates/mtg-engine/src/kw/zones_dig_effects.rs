@@ -68,7 +68,9 @@ impl KeywordRules for ZonesDigEffects {
                     use rand::seq::SliceRandom;
                     let mut v = cards.clone();
                     v.shuffle(&mut g.rng);
-                    v
+                    let random = |cards| crate::decision::Chance::Shuffle { cards };
+                    let top_first = g.loaded_order(p, random, &cards);
+                    top_first.map_or(v, |o| o.into_iter().rev().collect())
                 } else {
                     let top_first: Vec<ObjectId> = cards.iter().rev().copied().collect();
                     let names = top_first.iter().map(|c| g.describe(*c)).collect();

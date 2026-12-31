@@ -201,7 +201,9 @@ impl Game {
                     vec![]
                 } else {
                     let k = self.random_range(0, available.len() as u32 - 1) as usize;
-                    vec![available[k]]
+                    let from: Vec<i64> = available.iter().map(|i| *i as i64 + 1).collect();
+                    let n = self.number_at_random(controller, &from, from[k]);
+                    vec![n as usize - 1]
                 }
             } else {
                 let chooser = if matches!(modal.chooser, ModeChooser::Opponent) {
@@ -1408,9 +1410,10 @@ impl Game {
                     &mut |g, mut c, lo, hi| {
                         if spec.random {
                             use rand::seq::SliceRandom;
+                            let from = c.clone();
                             c.shuffle(&mut g.rng);
                             c.truncate(hi as usize);
-                            return c;
+                            return g.picked_at_random(chooser, &from, c);
                         }
                         g.ask_targets(chooser, stack_obj, &spec.text, c, lo, (hi, hi), None)
                     },

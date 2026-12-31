@@ -20,6 +20,7 @@ pub mod run;
 mod tests;
 pub mod text;
 pub mod timeline;
+mod ways;
 
 use serde::{Deserialize, Serialize};
 

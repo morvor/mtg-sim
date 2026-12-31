@@ -240,7 +240,12 @@ impl KeywordActionRules for Manifest {
                         })
                     {
                         use rand::seq::SliceRandom;
+                        let pile = cards.clone();
                         cards.shuffle(&mut g.rng);
+                        let shuffled = |cards| crate::decision::Chance::Shuffle { cards };
+                        if let Some(v) = g.loaded_order(p, shuffled, &pile) {
+                            cards = v;
+                        }
                     }
                     for c in cards {
                         // One at a time (CR 701.40e, 701.58e).

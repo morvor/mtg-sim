@@ -263,6 +263,8 @@ impl KeywordRules for CounterGroups {
                 .filter(|i| !have.contains(&kinds[*i]))
                 .collect();
             let pick = missing.choose(&mut g.rng).map_or(0, |i| *i as i64 + 1);
+            let from: Vec<i64> = missing.iter().map(|i| *i as i64 + 1).collect();
+            let pick = g.number_at_random(ctx.controller, &from, pick);
             ctx.nums.insert(var, pick);
             ctx.prev_happened = pick > 0;
             return true;

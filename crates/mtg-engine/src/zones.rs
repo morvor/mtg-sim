@@ -1551,7 +1551,9 @@ pub fn choose_objects_together(
             Some((_, _, members)) if !members.is_empty() => {
                 use rand::Rng;
                 let i = g.rng.gen_range(0..members.len());
-                out.push(members.remove(i));
+                let c = g.objects_picked_at_random(p, members, vec![members[i]])[0];
+                members.retain(|m| *m != c);
+                out.push(c);
             }
             _ => out.push(c),
         }

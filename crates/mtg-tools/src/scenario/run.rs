@@ -48,6 +48,33 @@ pub enum Loose {
     Question,
     /// Something left to chance that the scenario doesn't say.
     Chance,
+    // Of the runner of exact scenarios (`exact.rs`), which plays a scenario with one answer
+    // after another to what it doesn't say.
+    /// An answer that was found by trying: the scenario fails with the one given first.
+    Tried,
+    /// The order of things, which the scenario's program or this engine leaves alone.
+    Order,
+    /// Likewise of triggered abilities that aren't alike.
+    Triggers,
+    /// How a cost is paid (with which half of a symbol, which of several costs, with what
+    /// beside mana), which one of the two doesn't ask.
+    Payment,
+    /// An answer that is a place in a list of the scenario's own program: what is there is
+    /// taken to be what is there in this engine's list.
+    Listed,
+    /// The order in which the parts of a cost are paid, which this engine doesn't ask for.
+    Costs,
+    /// A source of mana that a payment here has no use for, or uses though nobody said so.
+    Mana,
+    /// Something refused that isn't there to be refused.
+    Refusal,
+    /// An object known by its name: which of several of that name it is doesn't agree.
+    Alike,
+    /// What is left of an answer that names more than was asked for.
+    Rest,
+    /// Which of several replacement effects applies first, or to which of the things that enter
+    /// together theirs do first, that one of the two doesn't ask.
+    Effects,
 }
 
 impl std::fmt::Display for Loose {
@@ -59,6 +86,17 @@ impl std::fmt::Display for Loose {
             Loose::Outside => "something before the game or after its end",
             Loose::Question => "a question only this engine asks",
             Loose::Chance => "something left to chance",
+            Loose::Tried => "an answer found by trying",
+            Loose::Order => "an order only one side asks for",
+            Loose::Triggers => "an order of different triggers only one side asks for",
+            Loose::Payment => "a way to pay only one side asks for",
+            Loose::Listed => "an answer known by its place in a list",
+            Loose::Costs => "the order of the costs",
+            Loose::Mana => "a source of mana only one side uses",
+            Loose::Refusal => "a refusal of what isn't there",
+            Loose::Alike => "one of several alike",
+            Loose::Rest => "an answer that names more than is asked for",
+            Loose::Effects => "which effect applies first only one side asks for",
         })
     }
 }
