@@ -87,54 +87,24 @@ fn cast_one_free(
     ask_yes_no: bool,
 ) {
     let p = ctx.controller;
-    // CR 702.61a: no spell can be cast while a spell with split second is on the stack.
-    if g.split_second_on_stack() {
-        return;
-    }
     g.recompute();
-    let mut options = Vec::new();
-    for card in cards.into_iter().filter(|c| g.is_live(*c)) {
-        for (label, opt) in crate::casting::free_cast_options(g, p, card, ok) {
-            options.push((card, label, opt));
+    let live = cards.into_iter().filter(|c| g.is_live(*c));
+    let offers = live.map(|c| (c, crate::casting::free_cast_options(g, p, c, ok)));
+    let offers: Vec<_> = offers.collect();
+    let spell = if ask_yes_no {
+        let Some((card, ways)) = offers.into_iter().find(|(_, ways)| !ways.is_empty()) else {
+            return;
+        };
+        if !g.ask_yes_no(p, Some(card), "Cast it without paying its mana cost?", true) {
+            return;
         }
-    }
-    let mut castable: Vec<ObjectId> = Vec::new();
-    for (card, _, _) in &options {
-        if !castable.contains(card) {
-            castable.push(*card);
-        }
-    }
-    let card = if ask_yes_no {
-        match castable.first() {
-            Some(c) if g.ask_yes_no(p, Some(*c), "Cast it without paying its mana cost?", true) => {
-                *c
-            }
-            _ => return,
-        }
+        crate::casting::cast_in_one_of(g, p, card, ways, "Choose what to cast").ok()
     } else {
         // Choosing none (the default) is declining: it's "you may".
         let prompt = "Cast one of them without paying its mana cost (or none)";
-        match g.ask_objects(p, ctx.source, prompt, castable, 0, 1).first() {
-            Some(c) => *c,
-            None => return,
-        }
+        crate::spell_choice::cast_one_of(g, p, ctx.source, prompt, offers)
     };
-    let mut ways: Vec<_> = options
-        .into_iter()
-        .filter(|(c, _, _)| *c == card)
-        .map(|(_, label, opt)| (label, opt))
-        .collect();
-    if ways.is_empty() {
-        return;
-    }
-    let i = if ways.len() > 1 {
-        let labels = ways.iter().map(|(n, _)| format!("Cast {n}")).collect();
-        g.ask_option(p, Some(card), "Choose what to cast", labels)
-    } else {
-        0
-    };
-    let (_, opt) = ways.swap_remove(i.min(ways.len() - 1));
-    if let Ok(spell) = g.cast_with_option(p, card, opt) {
+    if let Some(spell) = spell {
         ctx.prev_happened = true;
         // CR 400.7h: other parts of the effect can find the spell cast this way.
         ctx.set_var(vars::IT, vec![Entity::Object(spell)]);

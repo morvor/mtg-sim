@@ -680,6 +680,10 @@ pub(crate) fn taking(filter: &Filter, count: usize, up_to: bool, to: &Destinatio
 /// The name of `card`, which `p` may play, if they know it: also one exiled face down that
 /// they may look at (CR 406.3).
 pub(crate) fn playable_card(g: &Game, p: PlayerId, card: ObjectId) -> String {
+    known_card(g, p, card).unwrap_or_else(|| "this card".into())
+}
+
+fn known_card(g: &Game, p: PlayerId, card: ObjectId) -> Option<String> {
     let hidden = || {
         let o = g
             .try_obj(card)
@@ -690,20 +694,37 @@ pub(crate) fn playable_card(g: &Game, p: PlayerId, card: ObjectId) -> String {
             .filter(|_| may)
             .map(|c| c.front().chars.name.to_string())
     };
-    object(g, p, card)
-        .or_else(hidden)
-        .unwrap_or_else(|| "this card".into())
+    object(g, p, card).or_else(hidden)
 }
 
-/// Whether to `act` ("cast", "play") with `card`: "Cast Lightning Bolt without paying its
-/// mana cost?".
+/// Whether to `act` ("play") with `card`: "Play Lightning Bolt without paying its mana cost?".
 pub(crate) fn whether_to(g: &Game, p: PlayerId, act: &str, card: ObjectId, free: bool) -> String {
-    let what = playable_card(g, p, card);
+    whether(act, &playable_card(g, p, card), free)
+}
+
+fn whether(act: &str, what: &str, free: bool) -> String {
     let how = match free {
         true => " without paying its mana cost",
         false => "",
     };
     format!("{act} {what}{how}?")
+}
+
+/// Whether to cast `card`, in one of `ways`: "Cast Bonecrusher Giant without paying its mana
+/// cost?", or by the name of the only spell it could be: "Cast Stomp ...?".
+pub(crate) fn whether_to_cast(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    ways: &[CastOption],
+    free: bool,
+) -> String {
+    let what = match (known_card(g, p, card), ways) {
+        (Some(_), [way]) => crate::casting::name_as(g, card, way).to_string(),
+        (Some(name), _) => name,
+        (None, _) => "this card".into(),
+    };
+    whether("Cast", &what, free)
 }
 
 /// What the serialized choice `c` is of, if it's of "any number of them": up to all of them.
@@ -1031,7 +1052,11 @@ pub fn cast_method(m: &CastMethod) -> String {
 
 /// One of the ways to cast `card`: "Cast Mulldrifter (Evoke {2}{U})".
 pub(crate) fn cast_as(g: &Game, card: ObjectId, o: &CastOption) -> String {
-    let (name, mut way) = (&g.obj(card).chars.name, cast_method(&o.method));
+    let name = match o.method {
+        CastMethod::FaceDown(_) => g.characteristics_to_cast(card).name,
+        _ => g.face_characteristics(card, o.face).name,
+    };
+    let mut way = cast_method(&o.method);
     if o.prototyped {
         let prototype = crate::keywords::KeywordKind::Prototype.name();
         way = format!("{prototype}, {way}");

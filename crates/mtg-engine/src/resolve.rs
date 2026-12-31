@@ -2557,11 +2557,11 @@ impl Game {
             } => {
                 let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
                 let mut cast: Vec<Entity> = Vec::new();
-                // CR 601.3e: a choice of "a spell with [characteristics]" considers the
-                // spell each card could become, and it's cast as such.
-                let chosen = crate::spell_choice::choose_cards_to_cast(self, what, *free, ctx);
+                // CR 601.3e: "a spell with [characteristics]" is asked of each spell a card
+                // could become, and it's cast as one of those.
+                let chosen = crate::spell_choice::cards_to_play(self, p, what, false, *free, ctx);
                 let mut objs: Vec<ObjectId> = match &chosen {
-                    Some(v) => v.iter().map(|(o, _)| *o).collect(),
+                    Some(v) => v.iter().map(|c| c.card).collect(),
                     None => self.resolve_objects(what, ctx),
                 };
                 // A card put into a hidden zone can't be found (CR 400.7j).
@@ -2583,14 +2583,29 @@ impl Game {
                 let limit = crate::spell_choice::total_mana_value_limit(self, what, ctx);
                 let mut spent = 0i64;
                 for (k, o) in objs.clone().into_iter().enumerate() {
+                    let of = |x: &ObjectId| chosen.as_ref()?.iter().find(|c| c.card == *x).cloned();
+                    // The ways it may be cast in, if the effect asks something of the spell.
+                    let mut only = of(&o).map(|c| c.ways);
+                    if let (Some(limit), Some(c)) = (limit, of(&o)) {
+                        let later: Vec<_> = objs[k + 1..].iter().filter_map(of).collect();
+                        let ways =
+                            crate::spell_choice::ways_within_total(self, limit, spent, &c, &later);
+                        only = Some(ways);
+                    }
                     // A card that can't be cast now (its own "cast only during combat",
                     // a prohibition, no legal target) isn't offered (CR 608.2g, 601.3).
-                    if *optional && !crate::casting::could_cast_during_resolution(self, p, o, *free)
-                    {
-                        continue;
-                    }
-                    let prompt = || crate::prompts::whether_to(self, p, "Cast", o, *free);
-                    if let Some(prompt) = optional.then(prompt) {
+                    if *optional {
+                        let ways = crate::casting::castable_during_resolution(
+                            self,
+                            p,
+                            o,
+                            *free,
+                            only.as_deref(),
+                        );
+                        if ways.is_empty() {
+                            continue;
+                        }
+                        let prompt = crate::prompts::whether_to_cast(self, p, o, &ways, *free);
                         if !self.ask_yes_no(p, Some(o), &prompt, true) {
                             continue;
                         }
@@ -2605,31 +2620,6 @@ impl Game {
                     } else {
                         CastMethod::Normal
                     };
-                    let faces_of = |x: ObjectId| {
-                        chosen
-                            .as_ref()
-                            .and_then(|v| v.iter().find(|(y, _)| *y == x))
-                            .map(|(_, f)| f.clone())
-                    };
-                    let mut only = faces_of(o);
-                    if let (Some(limit), Some(f)) = (limit, only.as_ref()) {
-                        let later: Vec<_> = objs[k + 1..]
-                            .iter()
-                            .filter_map(|x| faces_of(*x).map(|f| (*x, f)))
-                            .collect();
-                        let f = crate::spell_choice::faces_within_total(
-                            self,
-                            limit,
-                            spent,
-                            o,
-                            f.clone(),
-                            &later,
-                        );
-                        if f.is_empty() {
-                            continue;
-                        }
-                        only = Some(f);
-                    }
                     let prev = std::mem::replace(
                         &mut self.special.casting_if_able,
                         (!*optional).then_some(p),
@@ -2684,7 +2674,13 @@ impl Game {
             } => {
                 let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
                 let mut played = false;
-                let mut cards = self.resolve_objects(what, ctx);
+                // CR 601.3e: "a spell with mana value 3 or less" is asked of each spell a card
+                // could become ("play a land or cast a spell with ...": of its land face too).
+                let chosen = crate::spell_choice::cards_to_play(self, p, what, true, *free, ctx);
+                let mut cards: Vec<ObjectId> = match &chosen {
+                    Some(v) => v.iter().map(|c| c.card).collect(),
+                    None => self.resolve_objects(what, ctx),
+                };
                 // Several cards ("the exiled card" of a hideaway ability that triggered
                 // twice, CR 607.3): the player plays them one after another, in an order
                 // they choose.
@@ -2697,13 +2693,20 @@ impl Game {
                     cards = order.into_iter().map(|i| cards[i]).collect();
                 }
                 for o in cards {
-                    let prompt = || crate::prompts::whether_to(self, p, "Play", o, *free);
-                    if let Some(prompt) = optional.then(prompt) {
+                    let only = chosen.as_ref().and_then(|v| v.iter().find(|c| c.card == o));
+                    if *optional {
+                        // (A card that can't be played now isn't offered.)
+                        let (land, ways) = crate::casting::playable_as(self, p, o, *free, only);
+                        if !land && ways.is_empty() {
+                            continue;
+                        }
+                        let prompt = crate::prompts::whether_to(self, p, "Play", o, *free);
                         if !self.ask_yes_no(p, Some(o), &prompt, true) {
                             continue;
                         }
                     }
-                    played |= crate::casting::play_during_resolution(self, p, o, *free).is_ok();
+                    let r = crate::casting::play_during_resolution(self, p, o, *free, only);
+                    played |= r.is_ok();
                 }
                 // "You may play that card without paying its mana cost. If you don't, ...":
                 // whether a card was played.

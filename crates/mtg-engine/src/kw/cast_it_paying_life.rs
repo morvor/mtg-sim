@@ -10,12 +10,13 @@
 //! parsed in
 //! `oracle/patterns/cast_it_paying_life.rs`.
 
+use super::cast_paying_life::ways_paying_life;
 use super::{KeywordRegistration, KeywordRules};
-use crate::ability::{vars, Cost, CostPart, Value};
+use crate::ability::vars;
+use crate::casting::NamedWay;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
-use crate::object::CastMethod;
 use crate::types::{Entity, ObjectId};
 
 /// The `Effect::Custom` name.
@@ -34,56 +35,34 @@ impl KeywordRules for CastItPayingLife {
         if name != CAST_IT_PAYING_LIFE {
             return false;
         }
-        let cards: Vec<ObjectId> = ctx.var_objects(vars::IT);
-        cast_paying_life(g, ctx, cards);
+        ctx.prev_happened = false;
+        g.recompute();
+        let Some((card, ways)) = offer(g, ctx) else {
+            return true;
+        };
+        let p = ctx.controller;
+        let spell = crate::casting::cast_in_one_of(g, p, card, ways, "Choose which spell to cast");
+        if let Ok(spell) = spell {
+            ctx.prev_happened = true;
+            // CR 400.7h: other parts of the effect can find the spell cast this way.
+            ctx.set_var(vars::IT, vec![Entity::Object(spell)]);
+        }
         true
+    }
+
+    /// "You may cast that card by paying life": not if it couldn't be cast (CR 608.2d).
+    fn custom_effect_possible(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
+        (name == CAST_IT_PAYING_LIFE)
+            .then(|| offer(g, ctx).is_some_and(|(_, ways)| !ways.is_empty()))
     }
 }
 
-fn cast_paying_life(g: &mut Game, ctx: &mut Ctx, cards: Vec<ObjectId>) {
-    let p = ctx.controller;
-    ctx.prev_happened = false;
-    // CR 702.61a: no spell can be cast while a spell with split second is on the stack.
-    if g.split_second_on_stack() {
-        return;
-    }
-    g.recompute();
-    let Some(card) = cards.into_iter().find(|c| g.is_live(*c)) else {
-        return;
-    };
-    let mut ways: Vec<_> = crate::casting::free_cast_options(g, p, card, |_| true)
-        .into_iter()
-        .map(|(label, mut opt)| {
-            let chars = g.option_characteristics(card, &opt);
-            let mv = chars
-                .mana_cost
-                .as_ref()
-                .map_or(0, |m| m.mana_value_with_x(0));
-            if opt.method == CastMethod::Free {
-                opt.method = CastMethod::Alternative(PAY_LIFE_METHOD);
-            }
-            opt.alt_cost = Some(Cost::free().with(CostPart::PayLife(Value::c(mv as i32))));
-            (label, opt)
-        })
-        .collect();
-    if ways.is_empty() {
-        return;
-    }
-    let i = if ways.len() > 1 {
-        let labels = ways
-            .iter()
-            .map(|(label, _)| format!("Cast {label}"))
-            .collect();
-        g.ask_option(p, Some(card), "Choose which spell to cast", labels)
-    } else {
-        0
-    };
-    let (_, opt) = ways.swap_remove(i.min(ways.len() - 1));
-    if let Ok(spell) = g.cast_with_option(p, card, opt) {
-        ctx.prev_happened = true;
-        // CR 400.7h: other parts of the effect can find the spell cast this way.
-        ctx.set_var(vars::IT, vec![Entity::Object(spell)]);
-    }
+/// The card, with the ways the controller could cast it (none if they can't).
+fn offer(g: &Game, ctx: &Ctx) -> Option<(ObjectId, Vec<NamedWay>)> {
+    let cards = ctx.var_objects(vars::IT);
+    let card = cards.into_iter().find(|c| g.is_live(*c))?;
+    let ways = ways_paying_life(g, ctx.controller, card, PAY_LIFE_METHOD, |_| true);
+    Some((card, ways))
 }
 
 inventory::submit! { KeywordRegistration(&CastItPayingLife) }

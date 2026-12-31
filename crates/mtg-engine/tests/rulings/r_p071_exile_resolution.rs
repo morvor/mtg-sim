@@ -428,10 +428,22 @@ fn gix_plays_cards_as_it_resolves_and_lands_only_with_a_land_play_in_your_turn()
         t.answer(P0, DecisionKind::X, Answer::Number(2));
         t.answer_choose(P0, &[o(d1), o(d2)]);
         t.activate(P0, gix, 0, &[Entity::Player(P1)]).unwrap();
-        t.answer_choose_moved(P0, &[o(lib[0]), o(lib[1])]);
+        // Forest is a choice only when it can be played.
+        let cards = [o(lib[1]), o(lib[0])];
+        t.answer_choose_moved(P0, &cards[..if when == 0 { 2 } else { 1 }]);
         t.answer_yes(P0, true);
         t.answer_yes(P0, true);
+        let from = t.asked().len();
         t.resolve_all();
+        let offered = t
+            .asked()
+            .split_off(from)
+            .into_iter()
+            .find_map(|(_, d)| match d {
+                Decision::ChooseEntities { candidates, .. } => Some(candidates.len()),
+                _ => None,
+            });
+        assert_eq!(offered, Some(if when == 0 { 2 } else { 1 }), "{when}");
         // Divination was cast either way.
         assert!(t.in_graveyard(P1, "Divination"), "{when}: {}", t.dump_log());
         if when == 0 {

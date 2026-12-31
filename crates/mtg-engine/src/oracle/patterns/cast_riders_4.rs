@@ -87,15 +87,18 @@ fn f_when_you_cast_that_spell(l: &str, prev: &mut Effect, b: &mut Builder) -> bo
     true
 }
 
-/// "If you don't cast it this way, you may cast it this turn." (Rashmi and Ragavan): after
-/// "you may cast it", "if you don't" (whether the spell was cast as the effect resolved).
+/// "If you don't cast it this way, you may cast it this turn." (Rashmi and Ragavan), "If you
+/// don't cast that card this way, put it into your hand." (Solstice Revelations): after "you
+/// may cast it", "if you don't" (whether the spell was cast as the effect resolved).
 fn f_if_you_dont_cast_it_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l).trim();
-    let reworded = if let Some(r) = l.strip_prefix("if you don't cast it this way, ") {
-        format!("if you don't, {r}")
-    } else {
+    let rest = (l.strip_prefix("if you don't cast "))
+        .and_then(|r| r.strip_prefix("it").or_else(|| r.strip_prefix("that card")))
+        .map(|r| r.strip_prefix(" this way").unwrap_or(r));
+    let Some(r) = rest.and_then(|r| r.strip_prefix(", ")) else {
         return false;
     };
+    let reworded = format!("if you don't, {r}");
     if !ends_casting(prev) {
         return false;
     }

@@ -1906,7 +1906,7 @@ inventory::submit! { FollowupPattern { name: "that spell (exiled first) and that
 /// "Target opponent chooses X cards from their hand. Look at those cards. You may cast a
 /// spell from among them without paying its mana cost." (Extract Brain): looking at the
 /// chosen cards changes nothing in the game (the engine has no hidden information to
-/// reveal); casting a spell from among them is casting one of those cards.
+/// reveal); the spell is cast from among them where they still are, in that player's hand.
 fn look_at_the_chosen_cards(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l);
     let raw = crate::oracle::raw_text().to_lowercase();
@@ -1916,18 +1916,21 @@ fn look_at_the_chosen_cards(l: &str, prev: &mut Effect, b: &mut Builder) -> bool
     if l == "look at those cards" {
         return b.named.iter().any(|(n, _)| n == "those cards");
     }
-    let Some(rest) = l.strip_prefix("you may cast a spell from among them ") else {
+    if !l.starts_with("you may cast a spell from among them ") {
+        return false;
+    }
+    let those = b.named.iter().rev().find(|(n, _)| n == "those cards");
+    let Some((_, those)) = those else {
         return false;
     };
-    let t = format!("you may cast one of those cards {rest}");
-    match crate::oracle::effects::parse_sentence(&t, b) {
-        Some(e) => {
-            let old = std::mem::replace(prev, Effect::Noop);
-            *prev = Effect::seq(vec![old, e]);
-            true
-        }
-        None => false,
-    }
+    let cast = super::permission_grammar::parse(l)
+        .and_then(|p| super::permission_grammar::to_effect(&p, Some(ZoneKind::Hand), b.ctx))
+        .and_then(|e| super::delayed_grammar::replace_sel(&e, &Sel::Var(vars::IT), those));
+    let Some(cast) = cast else {
+        return false;
+    };
+    *prev = Effect::seq(vec![std::mem::take(prev), cast]);
+    true
 }
 
 inventory::submit! { FollowupPattern { name: "look at those cards (chosen from a hand), cast a spell from among them", priority: 140, apply: look_at_the_chosen_cards } }

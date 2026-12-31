@@ -130,6 +130,11 @@ pub struct Perm {
     pub also_from: Option<From>,
     /// "You may cast any number of spells from among them".
     pub any_number: bool,
+    /// The class is one of cards ("red instant and/or sorcery cards", "an instant or sorcery
+    /// card exiled with ~"), not of spells: the quality is asked of the card as it is where it
+    /// is, and one that has it may be cast as anything it could be cast as (register
+    /// `cast-a-card-with-a-quality-judges-the-card`).
+    pub of_cards: bool,
     /// The cards are named "the exiled card(s)" (in a static ability, the cards exiled
     /// with the source, CR 607.2a).
     pub exiled_named: bool,
@@ -173,47 +178,14 @@ impl Perm {
         let Some(c) = &self.cond_text else {
             return Some(terms);
         };
-        if let Some(q) = c.strip_prefix("it's ").filter(|q| {
-            q.ends_with(" spell")
-                || q.ends_with(" spells")
-                || q.contains(" spell with mana value ")
-                || q.contains(" spells with mana value ")
-        }) {
-            let (f, _, rest) = class_phrase(q)?;
-            if !rest.trim().is_empty() {
+        // (Each spell the card could be cast as is judged, not the card, CR 601.3e.)
+        if let Some(q) = asked_of_the_spell(c) {
+            // An amount that changes ("the number of Mountains you control") is read as the
+            // effect resolves (CR 608.2h).
+            if self.duration.is_some() && !c.starts_with("it's ") {
                 return None;
             }
-            terms.what = Some(match terms.what.take() {
-                Some(w) => Filter::and(vec![w, f]),
-                None => f,
-            });
-            return Some(terms);
-        }
-        // "... if that spell's mana value is equal to or less than [value]" (Commander
-        // Spock): a quality of the spell cast as the effect resolves (CR 601.3e), not of the
-        // card. (A number, "8 or less", and "the spell's mana value" are read elsewhere, with
-        // what follows if it isn't cast.)
-        if let Some(r) = c.strip_prefix("that spell's mana value is ") {
-            let (cmp, v) = [
-                ("equal to or less than ", Cmp::Le),
-                ("less than or equal to ", Cmp::Le),
-                ("less than ", Cmp::Lt),
-            ]
-            .iter()
-            .find_map(|(p, cmp)| r.strip_prefix(p).map(|v| (*cmp, v)))?;
-            if self.duration.is_some() {
-                return None;
-            }
-            // (An amount that doesn't name the spell or a target.)
-            if !v.starts_with("the number of ") || v.split(' ').any(|w| matches!(w, "it" | "its")) {
-                return None;
-            }
-            let mut b = Builder::new(ctx);
-            let (v, rest) = crate::oracle::statics::parse_value_phrase(v, &mut b)?;
-            if !end(&rest).is_empty() || !b.targets.is_empty() {
-                return None;
-            }
-            let q = Filter::ManaValue(cmp, Box::new(v));
+            let q = spell_quality(&q, ctx)?;
             terms.what = Some(match terms.what.take() {
                 Some(w) => Filter::and(vec![w, q]),
                 None => q,
@@ -271,6 +243,140 @@ impl Perm {
         });
         Some(terms)
     }
+}
+
+/// Whether what may be cast is named as cards ("red instant and/or sorcery cards from your
+/// graveyard"), not as spells ([`Perm::of_cards`]).
+fn names_cards(r: &str) -> bool {
+    let what = r.split(" from ").next().unwrap_or(r);
+    what.split(' ').any(|w| matches!(w, "card" | "cards"))
+}
+
+/// What the condition "if [c]" on casting a card asks of the spell it would be, as a phrase for
+/// a class of spells: "it's an instant spell with mana value 2 or less", "that spell's mana
+/// value is 8 or less" ("a spell with mana value 8 or less"). `None` if it's about something
+/// else.
+pub(crate) fn asked_of_the_spell(c: &str) -> Option<String> {
+    if let Some(q) = c.strip_prefix("it's ") {
+        let spell = q.ends_with(" spell")
+            || q.ends_with(" spells")
+            || q.contains(" spell with ")
+            || q.contains(" spells with ");
+        return spell.then(|| q.to_string());
+    }
+    let of_the_spell = ["that spell's ", "the spell's ", "the resulting spell's "];
+    let r = of_the_spell.iter().find_map(|s| c.strip_prefix(s))?;
+    let v = r.strip_prefix("mana value is ")?;
+    let v = v.replacen("equal to or less than ", "less than or equal to ", 1);
+    Some(format!("a spell with mana value {v}"))
+}
+
+/// The class of spells `q` ("an instant spell with mana value 2 or less") that a spell cast as
+/// the effect resolves must be one of.
+fn spell_quality(q: &str, ctx: &CompileContext) -> Option<Filter> {
+    // "... if it's a spell with lesser mana value" (Rashmi, Eternities Crafter): lesser than
+    // the spell that triggered the ability.
+    for (tail, cmp) in [
+        (" with lesser mana value", Cmp::Lt),
+        (" with equal or lesser mana value", Cmp::Le),
+    ] {
+        if let Some(q) = q.strip_suffix(tail) {
+            if !crate::oracle::raw_text()
+                .to_lowercase()
+                .starts_with("whenever you cast ")
+            {
+                return None;
+            }
+            let (f, _, rest) = class_phrase(q).filter(|(_, single, _)| *single)?;
+            let than = Value::ManaValueOf(Box::new(Sel::TriggerSpell));
+            return end(rest)
+                .is_empty()
+                .then(|| Filter::and(vec![f, Filter::ManaValue(cmp, Box::new(than))]));
+        }
+    }
+    // (An amount that doesn't name the spell, or the card.)
+    let words = |s: &str| s.split(' ').any(|w| matches!(w, "it" | "its" | "it's"));
+    if words(q) {
+        return None;
+    }
+    if let Some((f, _, rest)) = class_phrase(q) {
+        if end(rest).trim().is_empty() {
+            return Some(f);
+        }
+    }
+    // An amount the phrase for an object doesn't take: "less than or equal to the number of
+    // differently named lands you control".
+    let v = q.strip_prefix("a spell with mana value ")?;
+    let (cmp, v) = [("less than or equal to ", Cmp::Le), ("less than ", Cmp::Lt)]
+        .iter()
+        .find_map(|(p, cmp)| v.strip_prefix(p).map(|v| (*cmp, v)))?;
+    let mut b = Builder::new(ctx);
+    let (v, rest) = crate::oracle::statics::parse_value_phrase(v, &mut b)?;
+    if !end(&rest).is_empty() || !b.targets.is_empty() {
+        return None;
+    }
+    Some(Filter::ManaValue(cmp, Box::new(v)))
+}
+
+/// Whether the permission's class `what` asks a characteristic of the cards as they are,
+/// whatever they're cast as ([`Perm::of_cards`]). One that doesn't is of any cards ("cards you
+/// own"), or of spells, asked of the spell each card would be (CR 601.3e).
+fn asks_of_cards(p: &Perm, what: &Filter) -> bool {
+    // (What isn't a characteristic is the same whatever a card is cast as.)
+    fn any_card(f: &Filter) -> bool {
+        match f {
+            Filter::Card
+            | Filter::OwnedBy(_)
+            | Filter::HasCounter(_)
+            | Filter::FaceDown
+            | Filter::InZone(_) => true,
+            Filter::Not(x) => matches!(**x, Filter::Type(CardType::Land)) || any_card(x),
+            Filter::And(v) => v.iter().all(any_card),
+            _ => false,
+        }
+    }
+    p.of_cards && !any_card(what)
+}
+
+/// One of the cards that match `f` as they are, whatever they're cast as.
+fn one_of_the_cards(f: Filter) -> Filter {
+    Filter::In(Box::new(Sel::All(f)))
+}
+
+/// The cards `f` asks for as they are (see [`one_of_the_cards`]), if it does.
+pub(crate) fn asked_of_the_cards(f: &Filter) -> Option<&Filter> {
+    match f {
+        Filter::In(cards) => match cards.as_ref() {
+            Sel::All(f) => Some(f),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// `f` without the zone the cards are in.
+pub(crate) fn besides_zone(f: &Filter) -> Filter {
+    match f {
+        Filter::And(v) => {
+            let v = v.iter().filter(|x| !matches!(x, Filter::InZone(_)));
+            Filter::and(v.cloned().collect())
+        }
+        f => f.clone(),
+    }
+}
+
+/// Whether the class of spells `f` is one of spells with some mana value.
+fn asks_mana_value(f: &Filter) -> bool {
+    fn walk(v: &serde_json::Value) -> bool {
+        match v {
+            serde_json::Value::Object(m) => m
+                .iter()
+                .any(|(k, v)| matches!(k.as_str(), "ManaValue" | "TotalAtMost") || walk(v)),
+            serde_json::Value::Array(a) => a.iter().any(walk),
+            _ => false,
+        }
+    }
+    serde_json::to_value(f).is_ok_and(|v| walk(&v))
 }
 
 /// Leading phrases: durations, turn limits, conditions on turns.
@@ -1224,6 +1330,7 @@ pub fn parse(l: &str) -> Option<Perm> {
     } else if p.any_number && p.spells && !p.lands && !r.contains(" spell") {
         // "cast any number of red instant and/or sorcery cards from your graveyard",
         // "cast any number of cards exiled with ~".
+        p.of_cards = names_cards(r);
         if let Some((f, single, owned, x)) = linked_cards(r) {
             p.obj = Obj::Class { what: f, single };
             p.from = Some(From::Linked { owned });
@@ -1298,6 +1405,7 @@ pub fn parse(l: &str) -> Option<Perm> {
         };
         rest = x;
     } else if let Some((f, single, owned, x)) = linked_cards(r) {
+        p.of_cards = names_cards(r);
         p.obj = Obj::Class { what: f, single };
         p.from = Some(From::Linked { owned });
         rest = x;
@@ -1332,6 +1440,7 @@ pub fn parse(l: &str) -> Option<Perm> {
         };
         let (head, _) = body.split_once(" from ")?;
         let f = object_filter(head)?;
+        p.of_cards = true;
         p.obj = Obj::Class { what: f, single };
         rest = &body[head.len()..];
     }
@@ -1568,6 +1677,19 @@ pub fn to_effect(p: &Perm, zone: Option<ZoneKind>, ctx: &CompileContext) -> Opti
         Who::EachPlayer | Who::Active => return None,
     };
     let mut terms = p.terms_with_condition(ctx)?;
+    // A spell cast as the effect resolves for its mana cost would need an X that keeps its mana
+    // value within what's asked (CR 601.3e): no card asks for that.
+    let class = match &p.obj {
+        Obj::Class { what, .. } => Some(what),
+        _ => None,
+    };
+    if p.duration.is_none()
+        && !p.free
+        && terms.alt_cost.is_none()
+        && (class.into_iter().chain(&terms.what)).any(asks_mana_value)
+    {
+        return None;
+    }
     if p.who != Who::You && !p.dur_grantee {
         terms.controller_duration = p.duration.as_ref().is_some_and(said_of_a_player);
     }
@@ -1839,7 +1961,11 @@ fn class_cast_now(p: &Perm, what: Filter, single: bool, terms: &PlayTerms) -> Op
     if p.from != Some(From::Exile) && p.zone_filter.is_some() {
         return None;
     }
-    let filter = Filter::and(vec![zone, what]);
+    let of_cards = asks_of_cards(p, &what);
+    let mut filter = Filter::and(vec![zone, what]);
+    if of_cards {
+        filter = one_of_the_cards(filter);
+    }
     let choose = Sel::Choose {
         chooser: PlayerRef::You,
         filter: filter.clone(),
@@ -1928,6 +2054,10 @@ fn referent_effect(
     mut terms: PlayTerms,
 ) -> Option<Effect> {
     let cast_only = !p.lands;
+    // ("Cast an instant card from among them": no card says it.)
+    if quality.as_ref().is_some_and(|q| asks_of_cards(p, q)) {
+        return None;
+    }
     // Cards looked at in a library can be cast only as the effect resolves.
     if zone == ZoneKind::Library && p.duration.is_some() {
         return None;
@@ -2083,6 +2213,7 @@ fn class_permission_from(
     what: Filter,
     terms: PlayTerms,
 ) -> Option<PlayPermission> {
+    let of_cards = asks_of_cards(p, &what);
     // "from among cards you own in exile with croak counters on them".
     let what = match (&p.zone_filter, from) {
         (Some(f), From::Exile | From::Graveyard | From::AnyGraveyard) => {
@@ -2142,6 +2273,10 @@ fn class_permission_from(
     if !p.spells && (p.free || terms.flash || terms.extra_cost.is_some()) {
         return None;
     }
+    let what = match of_cards {
+        true => one_of_the_cards(Filter::and(vec![what, Filter::InZone(zone)])),
+        false => what,
+    };
     Some(PlayPermission {
         who: PlayerRel::You,
         zone,
@@ -2413,8 +2548,8 @@ pub(crate) fn followup(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         (None, l)
     };
     // "If an instant or sorcery card is exiled this way, you may cast it ..." (Taster of
-    // Wares): the permission is for the exiled card only if it has that quality (as a
-    // spell, it must have it, CR 601.3e).
+    // Wares): there's a permission only if the exiled card has that quality, as the card it
+    // is in exile; it may then be cast as anything it could be cast as.
     let (quality, rest) = match rest
         .strip_prefix("if an ")
         .or_else(|| rest.strip_prefix("if a "))
@@ -2449,15 +2584,15 @@ pub(crate) fn followup(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         }
         p.cond_text = Some(c);
     }
-    if let Some(q) = quality {
-        if !matches!(p.obj, Obj::Referent { limit: None }) {
-            return false;
+    let cond = match quality {
+        Some(q) => {
+            if !matches!(p.obj, Obj::Referent { limit: None }) || cond.is_some() {
+                return false;
+            }
+            Some(Condition::SelMatches(Sel::Var(vars::IT), q))
         }
-        p.terms.what = Some(match p.terms.what.take() {
-            Some(w) => Filter::and(vec![w, q]),
-            None => q,
-        });
-    }
+        None => cond,
+    };
     if p.who == Who::They {
         if super::oracle_hardening_referents::is_no_player_referent(&b.it_player)
             || matches!(b.it_player, PlayerRef::You)
@@ -2697,6 +2832,10 @@ fn target_effect(p: &Perm, b: &mut Builder) -> Option<Effect> {
         return None;
     }
     let mut terms = p.terms_with_condition(b.ctx)?;
+    // ("... if it's an instant spell": no card asks that of a target.)
+    if terms.what.is_some() {
+        return None;
+    }
     let first = b.targets.len();
     let (sel, rest) = crate::oracle::effects::object_ref(phrase, b)?;
     // A card target in a graveyard or exile, not a permanent or a spell.

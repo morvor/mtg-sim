@@ -776,7 +776,8 @@ pub fn playable_lands(g: &Game, p: PlayerId) -> Vec<ObjectId> {
 /// See [`KeywordRules::cast_options_with_any_cost`].
 pub fn cast_options_with_any_cost(g: &Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
     let mut out = Vec::new();
-    for kw in &distinct_kinds(&g.obj(card).chars) {
+    // (A card exiled face down is turned face up as it's cast, CR 406.3a.)
+    for kw in &distinct_kinds(&g.characteristics_to_cast(card)) {
         for r in impls_for(kw.kind) {
             out.extend(r.cast_options_with_any_cost(g, p, card, kw));
         }

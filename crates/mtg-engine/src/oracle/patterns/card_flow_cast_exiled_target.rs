@@ -1,16 +1,16 @@
 //! "Exile target noncreature, nonland card from your graveyard. Until the end of your next
 //! turn, you may cast that card." (Practiced Scrollsmith), "... You may cast it this
 //! turn.": a permission to cast the exiled card (a new object, CR 400.7) for a while,
-//! paying its costs and following the normal timing rules (CR 601.2, 307.1). Only a card
-//! that isn't a land can be cast (CR 305.9): an exiled land card gets no permission. "...
-//! you may cast that card and you may spend mana as though it were mana of any color to
-//! cast that spell" (Hurl Through Hell): the permission comes with that (CR 609.4b).
+//! paying its costs and following the normal timing rules (CR 601.2, 307.1). A land can't be
+//! cast (CR 305.9), but a land card with an Adventure (one that was a creature, Hurl Through
+//! Hell) can be cast as that (CR 716.3). "... you may cast that card and you may spend mana as
+//! though it were mana of any color to cast that spell" (Hurl Through Hell): the permission
+//! comes with that (CR 609.4b).
 
 use super::FollowupPattern;
 use crate::ability::*;
 use crate::oracle::effects::Builder;
 use crate::oracle::phrases::end;
-use crate::types::CardType;
 
 /// Whether the effect ends by exiling the targeted cards face up.
 fn ends_with_exiling_targets(e: &Effect) -> bool {
@@ -66,30 +66,22 @@ fn may_cast_exiled_target(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool 
     if !ends_with_exiling_targets(prev) {
         return false;
     }
-    let card = Sel::Var(CARD);
     let each = Effect::ForEach {
         sel: Sel::Var(vars::IT),
         var: CARD,
-        effect: Box::new(Effect::If {
-            cond: Condition::SelMatches(
-                card.clone(),
-                Filter::Not(Box::new(Filter::Type(CardType::Land))),
-            ),
-            // A permission to cast it, not to play a land (CR 305.9).
-            then: Box::new(Effect::WithPlayTerms {
-                terms: PlayTerms {
-                    spells_only: true,
-                    spend_as_any_color: any_color,
-                    ..Default::default()
-                },
-                effect: Box::new(Effect::GrantPlayPermission {
-                    who: PlayerRef::You,
-                    what: card,
-                    duration,
-                    free: false,
-                }),
+        // A permission to cast it, not to play a land (CR 305.9).
+        effect: Box::new(Effect::WithPlayTerms {
+            terms: PlayTerms {
+                spells_only: true,
+                spend_as_any_color: any_color,
+                ..Default::default()
+            },
+            effect: Box::new(Effect::GrantPlayPermission {
+                who: PlayerRef::You,
+                what: Sel::Var(CARD),
+                duration,
+                free: false,
             }),
-            otherwise: Box::new(Effect::Noop),
         }),
     };
     *prev = Effect::seq(vec![std::mem::take(prev), each]);

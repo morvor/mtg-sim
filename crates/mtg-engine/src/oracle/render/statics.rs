@@ -1279,9 +1279,19 @@ impl Renderer<'_> {
     }
 
     pub(crate) fn play_permission(&mut self, pp: &PlayPermission) -> String {
+        use crate::oracle::patterns::permission_grammar as grammar;
         // Only a library and a graveyard are kept in order (CR 401.2, 404.2).
         if pp.top_only && !matches!(pp.zone, ZoneKind::Library | ZoneKind::Graveyard) {
             return self.gap("the top card of a zone without an order");
+        }
+        // "Play a permanent card" asks it of the card as it is where it is (The Holodeck).
+        if let Some(f) = grammar::asked_of_the_cards(&pp.what) {
+            if !pp.lands {
+                return self.gap("a permission to cast cards, not spells, of a class");
+            }
+            let mut q = pp.clone();
+            q.what = grammar::besides_zone(f);
+            return self.play_permission(&q);
         }
         if let Some(s) = self.one_play_permission(pp) {
             return s;

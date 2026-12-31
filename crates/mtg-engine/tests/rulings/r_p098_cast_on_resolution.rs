@@ -259,26 +259,33 @@ fn chandra_acolyte_of_flame_pays_the_cost_or_an_alternative_cost() {
     assert_eq!(t.hand_size(P0), 2);
     assert_eq!(tapped_lands(&t, P0), 3);
     assert!(t.in_exile("Divination"));
-    // Invigorate for its alternative cost ("If you control a Forest, rather than pay this
-    // spell's mana cost, you may have an opponent gain 3 life").
-    let mut t = TestGame::new(2);
-    let chandra = t.battlefield(P0, "Chandra, Acolyte of Flame");
-    let inv = t.graveyard(P0, "Invigorate");
-    t.battlefield(P0, "Forest");
-    let bears = t.battlefield(P0, "Grizzly Bears");
-    t.answer_yes(P0, true);
-    t.answer(P0, DecisionKind::Option, Answer::Index(1));
-    t.answer_targets(P0, &[obj(bears)]);
-    let from = t.asked().len();
-    t.activate(P0, chandra, 2, &[obj(inv)])
-        .expect("activate -2");
-    t.resolve_all();
-    let methods = method_choices(&t, from);
-    assert_eq!(methods.len(), 1, "{methods:?}");
-    assert_eq!(methods[0].len(), 2, "{methods:?}");
-    assert_eq!(t.pt(bears), (6, 6));
-    assert_eq!(t.life(P1), 23);
-    assert_eq!(tapped_lands(&t, P0), 0);
+    // Invigorate ({2}{G}) for its alternative cost ("If you control a Forest, rather than pay
+    // this spell's mana cost, you may have an opponent gain 3 life"): chosen, or the only way
+    // when one Forest is all P0 has.
+    for forests in [3, 1] {
+        let mut t = TestGame::new(2);
+        let chandra = t.battlefield(P0, "Chandra, Acolyte of Flame");
+        let inv = t.graveyard(P0, "Invigorate");
+        t.lands(P0, "Forest", forests);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        t.answer_yes(P0, true);
+        t.answer(P0, DecisionKind::Option, Answer::Index(1));
+        t.answer_targets(P0, &[obj(bears)]);
+        let from = t.asked().len();
+        t.activate(P0, chandra, 2, &[obj(inv)])
+            .expect("activate -2");
+        t.resolve_all();
+        let methods = method_choices(&t, from);
+        if forests == 3 {
+            assert_eq!(methods.len(), 1, "{methods:?}");
+            assert_eq!(methods[0].len(), 2, "{methods:?}");
+        } else {
+            assert_eq!(methods, Vec::<Vec<String>>::new());
+        }
+        assert_eq!(t.pt(bears), (6, 6));
+        assert_eq!(t.life(P1), 23);
+        assert_eq!(tapped_lands(&t, P0), 0);
+    }
 }
 
 #[test]

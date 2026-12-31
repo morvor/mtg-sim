@@ -42,18 +42,19 @@ fn cast_it_if(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     if !end(tail).trim().is_empty() {
         return false;
     }
-    let top = Sel::TopOfLibrary(PlayerRef::You, Value::c(1));
+    // Each spell the card could be cast as is judged, not the card (CR 601.3e).
+    let what = Sel::All(Filter::and(vec![
+        Filter::In(Box::new(Sel::TopOfLibrary(PlayerRef::You, Value::c(1)))),
+        Filter::InZone(ZoneKind::Library),
+        quality,
+    ]));
     *prev = Effect::seq(vec![
         prev.clone(),
-        Effect::If {
-            cond: Condition::SelMatches(top.clone(), quality),
-            then: Box::new(Effect::CastCard {
-                who: PlayerRef::You,
-                what: top,
-                free: true,
-                optional: true,
-            }),
-            otherwise: Box::new(Effect::Noop),
+        Effect::CastCard {
+            who: PlayerRef::You,
+            what,
+            free: true,
+            optional: true,
         },
     ]);
     true

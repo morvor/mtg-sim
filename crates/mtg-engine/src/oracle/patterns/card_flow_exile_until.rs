@@ -11,7 +11,6 @@ use crate::ability::*;
 use crate::oracle::effects::Builder;
 use crate::oracle::patterns::{EffectPattern, FollowupPattern};
 use crate::oracle::phrases::end;
-use crate::types::CardType;
 
 inventory::submit! {
     EffectPattern { name: "card_flow: exile cards from the top of a library until exiling a [card]", priority: 90, parse: exile_until }
@@ -182,24 +181,13 @@ fn may_cast_that_card(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     if !ends_with_exile_until(prev) {
         return false;
     }
-    let card = Sel::Var(vars::IT);
-    let grant = Effect::If {
-        cond: Condition::SelMatches(
-            card.clone(),
-            Filter::Not(Box::new(Filter::Type(CardType::Land))),
-        ),
-        // A permission to cast it, not to play a land (CR 305.9).
-        then: Box::new(
-            Effect::GrantPlayPermission {
-                who: PlayerRef::You,
-                what: card,
-                duration: Duration::EndOfTurn,
-                free,
-            }
-            .cast_only(),
-        ),
-        otherwise: Box::new(Effect::Noop),
+    // A permission to cast it, not to play a land (CR 305.9).
+    let grant = Effect::GrantPlayPermission {
+        who: PlayerRef::You,
+        what: Sel::Var(vars::IT),
+        duration: Duration::EndOfTurn,
+        free,
     };
-    *prev = Effect::seq(vec![std::mem::take(prev), grant]);
+    *prev = Effect::seq(vec![std::mem::take(prev), grant.cast_only()]);
     true
 }

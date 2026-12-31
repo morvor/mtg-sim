@@ -2,14 +2,13 @@
 //! remains exiled, and mana of any type can be spent to cast it." (Cruelclaw's Heist): a
 //! permission to cast the exiled card (a new object, CR 400.7) that lasts while it stays
 //! in exile, and mana of any type can be spent to cast it (CR 118.14; see
-//! `conditional_followups.rs` for the condition). Only a card that isn't a land can be
-//! cast (CR 305.9): an exiled land card gets no permission.
+//! `conditional_followups.rs` for the condition). A land can't be cast (CR 305.9), but a land
+//! card with an Adventure can be cast as that (CR 716.3).
 
 use super::FollowupPattern;
 use crate::ability::*;
 use crate::oracle::effects::Builder;
 use crate::oracle::phrases::end;
-use crate::types::CardType;
 
 /// Whether the effect ends by exiling cards face up.
 fn ends_with_exile(e: &Effect) -> bool {
@@ -43,7 +42,7 @@ fn may_cast_while_exiled(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     if !ends_with_exile(prev) {
         return false;
     }
-    // Each exiled card that isn't a land: a land card is played, never cast (CR 305.9).
+    // Each exiled card.
     let card = Sel::Var(CARD);
     // A permission to cast it, not to play a land (CR 305.9).
     let mut grant = vec![Effect::WithPlayTerms {
@@ -63,18 +62,14 @@ fn may_cast_while_exiled(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     if any_type {
         grant.push(Effect::SpendAnyTypeMana {
             who: PlayerRef::You,
-            what: card.clone(),
+            what: card,
             duration: Duration::Permanent,
         });
     }
     let each = Effect::ForEach {
         sel: Sel::Var(vars::IT),
         var: CARD,
-        effect: Box::new(Effect::If {
-            cond: Condition::SelMatches(card, Filter::Not(Box::new(Filter::Type(CardType::Land)))),
-            then: Box::new(Effect::seq(grant)),
-            otherwise: Box::new(Effect::Noop),
-        }),
+        effect: Box::new(Effect::seq(grant)),
     };
     *prev = Effect::seq(vec![std::mem::take(prev), each]);
     true

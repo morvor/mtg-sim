@@ -342,8 +342,6 @@ impl Renderer<'_> {
     }
 
     /// "Draw a card for every five creature types among ...".
-    /// "You may cast that card without paying its mana cost if that spell's mana value is less
-    /// than or equal to the number of ...".
     pub(crate) fn trek_effect(&mut self, e: &Effect) -> Option<String> {
         match e {
             Effect::Draw {
@@ -355,26 +353,6 @@ impl Renderer<'_> {
                 Some(format!(
                     "draw a card for every {} {things}",
                     number_word(*n)
-                ))
-            }
-            Effect::CastCard {
-                who: PlayerRef::You,
-                what: Sel::All(Filter::And(v)),
-                free: true,
-                optional: true,
-            } => {
-                // (Just revealed there: "that card" anywhere else is another one.)
-                let [it, Filter::InZone(ZoneKind::Library), Filter::ManaValue(Cmp::Le, n)] =
-                    v.as_slice()
-                else {
-                    return None;
-                };
-                if !is_in(it, vars::IT) || !matches!(n.as_ref(), Value::DistinctNames(_)) {
-                    return None;
-                }
-                let n = self.value(n);
-                Some(format!(
-                    "you may cast that card without paying its mana cost if that spell's mana value is less than or equal to {n}"
                 ))
             }
             // With no duration (CR 611.2a).

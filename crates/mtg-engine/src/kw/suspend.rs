@@ -278,7 +278,7 @@ pub fn cast_suspended(g: &mut Game, ctx: &mut Ctx) {
         return;
     }
     // (A land, exiled as a creature by the spell Suspend, is played as a land if it can be.)
-    let Ok(Some(spell)) = crate::casting::play_during_resolution(g, p, card, true) else {
+    let Ok(Some(spell)) = crate::casting::play_during_resolution(g, p, card, true, None) else {
         return;
     };
     if g.obj(spell).chars.is(CardType::Creature) {

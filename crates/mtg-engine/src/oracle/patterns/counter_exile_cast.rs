@@ -4,13 +4,13 @@
 //! Spellsnatcher; Spelljack: "You may play it ..."): the countered card, found in exile
 //! (CR 400.7j), may be cast by the ability's controller while it stays there, only
 //! without paying its mana cost — no other alternative cost, such as casting it face
-//! down, can be used (CR 118.9a). A land card is played, never cast (CR 305.9).
+//! down, can be used (CR 118.9a). "Cast" isn't to play a land (CR 305.9), but a land card
+//! whose Adventure was countered can be cast as that again (CR 716.3).
 
 use super::FollowupPattern;
 use crate::ability::*;
 use crate::oracle::effects::Builder;
 use crate::oracle::phrases::end;
-use crate::types::CardType;
 
 /// Whether the effect counters a spell and exiles it instead of putting it into a
 /// graveyard.
@@ -45,10 +45,6 @@ fn may_cast_countered_card(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool
     let card = Sel::Var(CARD);
     // The countered card, if it's in exile (a spell that wasn't exiled — e.g. not a
     // permanent spell — gets nothing).
-    let mut filter = vec![Filter::InZone(ZoneKind::Exile)];
-    if !lands {
-        filter.push(Filter::Not(Box::new(Filter::Type(CardType::Land))));
-    }
     let grant = Effect::GrantPlayPermission {
         who: PlayerRef::You,
         what: card.clone(),
@@ -62,7 +58,7 @@ fn may_cast_countered_card(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool
         sel: Sel::Var(vars::IT),
         var: CARD,
         effect: Box::new(Effect::If {
-            cond: Condition::SelMatches(card, Filter::and(filter)),
+            cond: Condition::SelMatches(card, Filter::InZone(ZoneKind::Exile)),
             then: Box::new(grant),
             otherwise: Box::new(Effect::Noop),
         }),

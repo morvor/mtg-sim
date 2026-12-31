@@ -281,8 +281,12 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
         return true;
     };
     // (A life gain that's one part of what's offered "simply has no effect", Leyline of
-    // Punishment's rulings.)
-    if !matches!(first, Effect::GainLife { .. }) && !can_choose(g, first, ctx) {
+    // Punishment's rulings. What can be cast depends on the instructions before that one.)
+    let judged = !matches!(
+        first,
+        Effect::GainLife { .. } | Effect::CastCard { .. } | Effect::PlayCard { .. }
+    );
+    if judged && !can_choose(g, first, ctx) {
         return false;
     }
     // What the later instructions call "it" or "them".
@@ -447,6 +451,12 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
         // not if none of their lands has one that can be activated (CR 118.3).
         Effect::ActivateManaAbilities { who, filter } => {
             crate::mana_abilities::can_activate_one_of_each(g, who, filter, ctx)
+        }
+        // "You may cast the copy without paying its mana cost": not if it couldn't be cast now
+        // (no legal target, a prohibition), nor "a spell with mana value 2 or less from your
+        // hand" with none there (CR 601.3).
+        Effect::CastCard { .. } | Effect::PlayCard { .. } => {
+            crate::spell_choice::possible(g, e, ctx)
         }
         // "You may untap all lands you control. If you do, ..." (Innocuous Researcher): not
         // if every one of them is already untapped (CR 701.26b), or can't become untapped.

@@ -28,6 +28,9 @@ fn there_theyre_their_halves_with_mana_value_2_or_less_can_be_cast() {
     // ({1}{U}) have mana value 1 and 2; Their ({2}{U}) has 3.
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
+    // There: "Exile target creature you control, ...": not the Bears, which the Sword gives
+    // protection from blue.
+    let giant = t.battlefield(P0, "Hill Giant");
     crate::r_s06_common::attach_new(&mut t, P0, "Sword of Once and Future", bears);
     let lib = stack_library(&mut t, P0, &["Forest", "Forest"]);
     t.answer(P0, DecisionKind::Surveil, Answer::Split(lib, vec![]));
@@ -35,7 +38,7 @@ fn there_theyre_their_halves_with_mana_value_2_or_less_can_be_cast() {
     choose_named_when_offered(&mut t, P0, THERE);
     // They're: "Up to three target creatures can't be blocked this turn."
     t.answer(P0, DecisionKind::Option, Answer::Index(1));
-    t.answer_targets(P0, &[Entity::Object(bears)]);
+    t.answer_targets(P0, &[Entity::Object(giant)]);
     attack_p1_unblocked(&mut t, bears);
     let offered: Vec<Vec<String>> = t
         .asked()

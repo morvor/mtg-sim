@@ -2,6 +2,8 @@
 //! without paying its mana cost. Put the rest on the bottom of your library in a random
 //! order.": the cards looked at that are still in the library after the cast.
 
+use super::nouns::Det;
+use super::players::Case;
 use super::*;
 
 /// The group a cast instruction chooses its card from (`In(Var(x))`).
@@ -26,6 +28,38 @@ pub(crate) fn cast_group(e: &Effect) -> Option<Var> {
 }
 
 impl Renderer<'_> {
+    /// "You may cast that card without paying its mana cost if that spell's mana value is 8 or
+    /// less" (Breaching Dragonstorm), "... if it's an instant or sorcery spell" (Galvanoth):
+    /// cards that earlier instructions moved, looked at or revealed, and what's asked of the
+    /// spells they'd be cast as (CR 601.3e). Returns the cards and the condition.
+    pub(crate) fn cast_if_the_spell(&mut self, what: &Sel) -> Option<(String, String)> {
+        let Sel::All(Filter::And(v)) = what else {
+            return None;
+        };
+        let [Filter::In(cards), Filter::InZone(_), asked @ ..] = v.as_slice() else {
+            return None;
+        };
+        let named = match cards.as_ref() {
+            Sel::Var(v) => *v == vars::IT,
+            Sel::TopOfLibrary(PlayerRef::You, Value::Const(1)) => true,
+            _ => false,
+        };
+        let asked = asked.iter().filter(|f| !matches!(f, Filter::Card));
+        let asked: Vec<Filter> = asked.cloned().collect();
+        if !named || asked.is_empty() {
+            return None;
+        }
+        let only_mana_value = matches!(asked.as_slice(), [Filter::ManaValue(..)]);
+        let spell = self.spell_noun(&Filter::and(asked), Det::A);
+        let cond = match spell.strip_prefix("a spell with mana value ") {
+            Some(n) if only_mana_value => {
+                format!("{{alt:that spell's mana value is {n}|it's {spell}}}")
+            }
+            _ => format!("it's {spell}"),
+        };
+        Some((self.sel(cards, Case::Obj), cond))
+    }
+
     /// "Put the rest on the bottom of your library in a random order", after a cast from
     /// among the cards an earlier instruction looked at (`v[i]` is the move).
     pub(crate) fn rest_after_cast(&mut self, v: &[Effect], i: usize) -> Option<(String, usize)> {

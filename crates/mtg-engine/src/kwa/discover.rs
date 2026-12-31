@@ -48,29 +48,12 @@ pub fn discover(g: &mut Game, p: PlayerId, n: u32, ctx: &mut Ctx) -> Option<Obje
         // It may be cast as any face or half whose spell would have mana value N or less
         // (X is 0): a split card's halves, an adventurer card's creature or Adventure, a
         // modal double-faced card's faces, each judged on its own (never fused).
-        let mut options = crate::casting::free_cast_options(g, p, card, |mv| mv <= n);
-        let choice = if options.is_empty()
-            || g.split_second_on_stack()
-            || !g.ask_yes_no(
-                p,
-                Some(card),
-                "Discover: cast it without paying its mana cost?",
-                true,
-            ) {
-            None
-        } else if options.len() == 1 {
-            Some(0)
-        } else {
-            let labels = options
-                .iter()
-                .map(|(name, _)| format!("Cast {name}"))
-                .collect();
-            Some(g.ask_option(p, Some(card), "Choose what to cast", labels))
-        };
-        let spell = choice.and_then(|i| {
-            let (_, opt) = options.swap_remove(i.min(options.len() - 1));
-            g.cast_with_option(p, card, opt).ok()
-        });
+        let ways = crate::casting::free_cast_options(g, p, card, |mv| mv <= n);
+        let prompt = "Discover: cast it without paying its mana cost?";
+        let cast = !ways.is_empty() && g.ask_yes_no(p, Some(card), prompt, true);
+        let spell = cast
+            .then(|| crate::casting::cast_in_one_of(g, p, card, ways, "Choose what to cast").ok())
+            .flatten();
         discovered = match spell {
             Some(s) => Some(s),
             None if g.is_live(card) && g.obj(card).zone == Zone::Exile => {

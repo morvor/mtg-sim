@@ -5852,6 +5852,36 @@ impl Renderer<'_> {
                     continue;
                 }
             }
+            // "You may cast that card without paying its mana cost if ... If you don't cast that
+            // card this way, put it into your hand.": whether it was cast (CR 608.2c).
+            if let (
+                Some(
+                    cast @ Effect::CastCard {
+                        who: PlayerRef::You,
+                        optional: true,
+                        ..
+                    },
+                ),
+                Some(Effect::If {
+                    cond: Condition::Not(c),
+                    then,
+                    otherwise,
+                }),
+            ) = (v.get(i), v.get(i + 1))
+            {
+                if matches!(c.as_ref(), Condition::PrevHappened)
+                    && matches!(otherwise.as_ref(), Effect::Noop)
+                {
+                    let c = self.effect(cast);
+                    let t = self.effect(then);
+                    parts.push(c);
+                    parts.push(format!(
+                        "{{alt:if you don't|if you don't cast it|if you don't cast it this way}}, {t}"
+                    ));
+                    i += 2;
+                    continue;
+                }
+            }
             // "Look at the top four cards ... You may reveal a land card from among them and
             // put it into your hand. ... If you didn't put a card into your hand this way,
             // proliferate.": whether the dig took a card (CR 608.2c).
@@ -7416,6 +7446,10 @@ impl Renderer<'_> {
         if *count != 1 && !many {
             return None;
         }
+        // "Any number of red instant and/or sorcery cards": asked of the cards, not of the
+        // spells (Chandra Ablaze).
+        let of_cards = crate::oracle::patterns::permission_grammar::asked_of_the_cards(filter);
+        let filter = of_cards.unwrap_or(filter);
         // "from among them": a group an earlier instruction exiled or looked at (a card
         // that left exile or the library is a new object, not one of them, CR 400.7, so
         // "in exile" goes unsaid).
@@ -7459,7 +7493,7 @@ impl Renderer<'_> {
         };
         let spell_noun = |r: &mut Self, f: &Filter, det: super::nouns::Det| {
             let n = r.noun_det(f, det);
-            match n.find(" card") {
+            match n.find(" card").filter(|_| of_cards.is_none()) {
                 Some(i) if n[i + 5..].is_empty() || n[i + 5..].starts_with(' ') => {
                     format!("{} spell{}", &n[..i], &n[i + 5..])
                 }
@@ -7765,6 +7799,16 @@ impl Renderer<'_> {
         free: bool,
         optional: bool,
     ) -> String {
+        if let Some((w, cond)) = self.cast_if_the_spell(what) {
+            let p = self.player(who, Case::Subj);
+            let may = if optional { "may " } else { "" };
+            let free = if free {
+                " without paying its mana cost"
+            } else {
+                ""
+            };
+            return format!("{p} {may}{verb} {w}{free} if {cond}");
+        }
         let w = self.sel(what, Case::Obj);
         // "You may cast instant and sorcery spells with mana value X or less from among
         // them": as many as you like (Epic Experiment).

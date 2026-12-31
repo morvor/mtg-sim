@@ -50,7 +50,7 @@ fn face_down_exile_cards_compile() {
     ]);
     // "You may cast the exiled card ... if it's an instant spell with mana value 2 or
     // less": a card exiled face down has no characteristics (CR 406.3a); the quality is
-    // that of the spell it would become (CR 601.3e, `spell_choice::matching_faces`; see
+    // that of the spell it would become (CR 601.3e, `spell_choice::matching_ways`; see
     // `tests/cards/resolution_casts.rs`).
     assert!(card("Discover the Impossible")
         .unsupported_text()

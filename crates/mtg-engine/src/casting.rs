@@ -200,6 +200,177 @@ pub fn face_method(face: FaceState) -> CastMethod {
     }
 }
 
+/// The ways an effect that lets `p` cast `card` as it resolves (CR 608.2g) lets them cast it,
+/// each another spell: with each face or half it can be cast with ([`castable_faces`]), as a
+/// prototyped spell (CR 719.3), and as both halves of a split card with fuse in `p`'s hand
+/// (CR 702.102a). Not one a keyword's rule prohibits from where the card is (an aftermath half
+/// from anywhere but a graveyard, CR 702.127a). What an effect asks of the spell is asked of
+/// each alone (CR 601.3e; `spell_choice.rs`).
+pub fn ways_to_cast(g: &Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
+    let mut ways: Vec<CastOption> = Vec::new();
+    for face in castable_faces(g, card) {
+        let mut way = CastOption::normal(face);
+        way.method = face_method(face);
+        ways.push(way);
+        if face == FaceState::Front {
+            ways.extend(crate::kw::cast_options_with_any_cost(g, p, card));
+        }
+    }
+    if fusable_from_hand(g, p, card) {
+        let mut fused = CastOption::normal(FaceState::Fused);
+        fused.method = CastMethod::Keyword(KeywordKind::Fuse);
+        ways.push(fused);
+    }
+    ways.retain(|way| {
+        let chars = g.option_characteristics(card, way);
+        // (A land can't be cast, CR 305.9.)
+        !chars.is_land() && !crate::kw::cast_prohibited(g, p, card, &chars)
+    });
+    for way in &mut ways {
+        way.any_time = true;
+    }
+    ways
+}
+
+/// The mana value of the spell `card` would be cast as with `way`, X being 0 (CR 107.3b,
+/// 202.3e).
+pub fn mana_value_as(g: &Game, card: ObjectId, way: &CastOption) -> u32 {
+    mana_value_at_0(&g.option_characteristics(card, way))
+}
+
+/// The name of the spell `card` would be cast as with `way`: "Stomp", "Blitz Automaton
+/// (prototype)"; a card cast face down by its own name.
+pub fn name_as(g: &Game, card: ObjectId, way: &CastOption) -> smol_str::SmolStr {
+    let named = |name, how| smol_str::SmolStr::new(format!("{name} ({how})"));
+    match (&way.method, way.tag) {
+        (CastMethod::FaceDown(_), _) => named(g.characteristics_to_cast(card).name, "face down"),
+        (_, Some(tag)) => named(g.option_characteristics(card, way).name, tag),
+        _ => g.option_characteristics(card, way).name,
+    }
+}
+
+/// Whether two ways of casting a card are the same one: the same face, prototyped or not, for
+/// the same kind of cost.
+fn same_way(a: &CastOption, b: &CastOption) -> bool {
+    a.face == b.face && a.method == b.method && a.prototyped == b.prototyped
+}
+
+/// The ways `p` could cast `card` while an effect resolves, each with its costs: without
+/// paying its mana cost (`free`); for the effect's "rather than" cost ("You may cast it by
+/// paying {1} rather than paying its mana cost", Jadzi, CR 118.9); or for its mana cost or an
+/// alternative cost (evoke; morph, face down); each with the effect's additional cost ("by
+/// paying {R}{R} in addition to its other costs", CR 601.2b). Costs relative to the spell
+/// ("life equal to its mana value") are those of the spell cast that way.
+pub fn resolution_ways(g: &Game, p: PlayerId, card: ObjectId, free: bool) -> Vec<CastOption> {
+    let mut ways = ways_to_cast(g, p, card);
+    let plain = |way: &CastOption| matches!(way.method, CastMethod::Normal | CastMethod::Half(_));
+    if free {
+        for way in &mut ways {
+            if plain(way) {
+                way.method = CastMethod::Free;
+            }
+            way.alt_cost = Some(Cost::free());
+        }
+    } else if let Some(cost) = crate::permissions::resolution_alt_cost(g) {
+        for way in &mut ways {
+            let mv = mana_value_as(g, card, way);
+            if plain(way) {
+                way.method = CastMethod::Alternative(PERMISSION_COST);
+            }
+            way.alt_cost = Some(crate::permissions::spell_relative_cost(&cost, mv));
+        }
+    } else {
+        // CR 601.2b: an alternative cost the card has instead of its mana cost.
+        let others = resolution_alternative_costs(g, p, card);
+        ways.extend(others.into_iter().map(|mut o| {
+            o.any_time = true;
+            o
+        }));
+    }
+    if let Some(extra) = g.resolution_extra_cost.clone() {
+        for way in &mut ways {
+            let e = crate::permissions::spell_relative_cost(&extra, mana_value_as(g, card, way));
+            way.extra_cost = Some(match way.extra_cost.take() {
+                Some(mut c) => {
+                    add_cost(&mut c, &e);
+                    c
+                }
+                None => e,
+            });
+        }
+    }
+    ways
+}
+
+/// Those of `ways` in which `p` could begin to cast `card` while a spell or ability resolves
+/// (CR 608.2g): the timing permissions of its types are ignored, but its own restrictions
+/// ("Cast this spell only during combat"), prohibitions, mandatory additional costs ("As an
+/// additional cost to cast this spell, sacrifice two creatures") and, with `targets`, the need
+/// for legal targets aren't (CR 601.3, 601.2c). A card chosen among several to cast during one
+/// resolution may target a spell cast before it (Twincast after Lightning Strike, Plargg and
+/// Nassari's ruling), so its targets are judged as it's cast rather than as it's chosen.
+pub fn castable_ways(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    mut ways: Vec<CastOption>,
+    targets: bool,
+) -> Vec<CastOption> {
+    ways.retain(|way| g.can_begin_cast_checking(p, card, way, targets));
+    ways
+}
+
+/// The way `p` chooses to cast `card` in, of `ways`: first which face or half (CR 709.3,
+/// 712.8b, 716.3, 721.3), then how, if that could be cast in several ways (prototyped, for an
+/// alternative cost). Only the ways it could be cast in now are offered, if there are any.
+fn choose_way(
+    g: &mut Game,
+    p: PlayerId,
+    card: ObjectId,
+    mut ways: Vec<CastOption>,
+) -> Result<CastOption, Illegal> {
+    if ways.len() > 1 {
+        let now = castable_ways(g, p, card, ways.clone(), true);
+        if !now.is_empty() {
+            ways = now;
+        }
+    }
+    let mut faces: Vec<FaceState> = Vec::new();
+    for way in &ways {
+        if !faces.contains(&way.face) {
+            faces.push(way.face);
+        }
+    }
+    if faces.len() > 1 {
+        let name = |f: &FaceState| format!("Cast {}", g.face_characteristics(card, *f).name);
+        let names = faces.iter().map(name).collect();
+        let k = g.ask_option(p, Some(card), "Choose what to cast", names);
+        let face = faces[k.min(faces.len() - 1)];
+        ways.retain(|way| way.face == face);
+    }
+    if ways.len() > 1 {
+        let name = |way: &CastOption| match way.method {
+            CastMethod::Normal
+            | CastMethod::Free
+            | CastMethod::Half(_)
+            | CastMethod::Alternative(PERMISSION_COST) => {
+                format!("Cast {}", g.option_characteristics(card, way).name)
+            }
+            // (Prototyped isn't an alternative cost, CR 719.3: the effect gives any it has.)
+            CastMethod::Keyword(KeywordKind::Prototype) => {
+                let mut way = way.clone();
+                way.alt_cost = None;
+                crate::prompts::cast_as(g, card, &way)
+            }
+            _ => crate::prompts::cast_as(g, card, way),
+        };
+        let names = ways.iter().map(name).collect();
+        let k = g.ask_option(p, Some(card), "Choose how to cast it", names);
+        return Ok(ways.swap_remove(k.min(ways.len() - 1)));
+    }
+    ways.pop().ok_or_else(|| Illegal("it can't be cast".into()))
+}
+
 /// The face or half `p` chooses to cast `card` with (CR 709.3, 712.8b, 716.3, 721.3).
 pub(crate) fn choose_face_to_cast(
     g: &mut Game,
@@ -256,147 +427,91 @@ pub fn cast_during_resolution(
 /// paying its mana cost"): a land as a land, if `p` can play one now (CR 305.2b, 305.3), and
 /// a card that's either a land or a spell, as they choose: a modal double-faced card one of
 /// whose faces is a land (CR 712.8b, 712.9) or a land card with an Adventure (CR 716.3).
-/// Returns the spell, if they cast one.
+/// `only`, if given, is what the effect's words let it be played as. Returns the spell, if
+/// they cast one.
 pub fn play_during_resolution(
     g: &mut Game,
     p: PlayerId,
     card: ObjectId,
     free: bool,
+    only: Option<&crate::spell_choice::Playable>,
 ) -> Result<Option<ObjectId>, Illegal> {
-    // (A face-down card, e.g. exiled with hideaway, is played face up.)
-    let front = g.face_characteristics(card, FaceState::Front);
-    let mut spells = castable_faces(g, card).into_iter();
-    let spell = spells.find_map(|f| {
-        let c = g.face_characteristics(card, f);
-        (!c.is_land()).then_some(c.name)
-    });
-    let Some(spell) = spell else {
-        return g.play_land_during_resolution(p, card).map(|()| None);
-    };
-    if g.check_land_play_during_resolution(p, card).is_ok() {
+    let (land, ways) = playable_as(g, p, card, free, only);
+    if land {
+        // (A face-down card, e.g. exiled with hideaway, is played face up.)
+        let front = g.face_characteristics(card, FaceState::Front);
         let land = match front.is_land() {
             true => front.name,
             false => g.face_characteristics(card, FaceState::Back).name,
         };
-        let ways = vec![format!("Cast {spell}"), format!("Play {land}")];
-        if !could_cast_during_resolution(g, p, card, free)
-            || g.ask_option(p, Some(card), "Choose how to play it", ways) == 1
+        let spell = ways.first().map(|way| name_as(g, card, way));
+        let either = |spell| vec![format!("Cast {spell}"), format!("Play {land}")];
+        if spell
+            .map(either)
+            .is_none_or(|v| g.ask_option(p, Some(card), "Choose how to play it", v) == 1)
         {
             return g.play_land_during_resolution(p, card).map(|()| None);
         }
     }
-    let method = if free {
-        CastMethod::Free
-    } else {
-        CastMethod::Normal
-    };
-    cast_during_resolution(g, p, card, method).map(Some)
+    let way = choose_way(g, p, card, ways)?;
+    g.cast_with_option(p, card, way).map(Some)
+}
+
+/// What `p` could play `card` as now, while an effect that lets them resolves: a land, and
+/// the spells they could begin to cast it as (see [`castable_ways`]).
+pub fn playable_as(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    free: bool,
+    only: Option<&crate::spell_choice::Playable>,
+) -> (bool, Vec<CastOption>) {
+    let land = only.is_none_or(|o| o.land) && g.check_land_play_during_resolution(p, card).is_ok();
+    let ways = resolution_ways_of(g, p, card, free, only.map(|o| o.ways.as_slice()));
+    (land, castable_ways(g, p, card, ways, true))
+}
+
+/// [`resolution_ways`], of `only`, if given: those with the characteristics the effect asks
+/// for (CR 601.3e).
+fn resolution_ways_of(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    free: bool,
+    only: Option<&[CastOption]>,
+) -> Vec<CastOption> {
+    let mut ways = resolution_ways(g, p, card, free);
+    if let Some(only) = only {
+        ways.retain(|way| only.iter().any(|o| same_way(o, way)));
+    }
+    ways
 }
 
 /// `Event::Custom` name: the activated mana ability of `obj` that `player` activated
 /// resolved, producing `amount` mana.
 pub const MANA_ABILITY_RESOLVED: &str = "mana ability resolved";
 
-/// Whether `p` could begin casting `card` while an effect resolves (CR 608.2g): the
-/// timing permissions of its types are ignored, but the card's own restrictions ("Cast
-/// this spell only during combat"), prohibitions and the need for legal targets aren't
-/// (CR 601.3, 601.2c). Costs aren't judged, so an offer isn't withheld for want of mana.
-/// A "you may cast it" effect doesn't offer a card this says can't be cast (rulings of
-/// Rashmi, Eternities Crafter and Sunbird's Invocation). `free`: without paying its mana
-/// cost.
-pub fn could_cast_during_resolution(g: &mut Game, p: PlayerId, card: ObjectId, free: bool) -> bool {
-    castable_faces(g, card)
-        .into_iter()
-        .any(|face| could_cast_face_during_resolution(g, p, card, face, free, true))
-}
-
-/// Whether `p` could begin to cast `card` as `face` while a spell or ability resolves (CR
-/// 608.2g) in one of the ways [`cast_during_resolution_as`] would offer: no prohibition
-/// and its costs payable (CR 601.3), the mandatory additional costs among them ("As an
-/// additional cost to cast this spell, sacrifice two creatures"), and with `targets` its
-/// targets available (CR 601.2c). A card chosen among several to cast during one
-/// resolution may target a spell cast before it (Twincast after Lightning Strike, Plargg
-/// and Nassari's ruling), so its targets are judged as it's cast rather than as it's
-/// chosen.
-pub fn could_cast_face_during_resolution(
-    g: &mut Game,
+/// The ways `p` could begin casting `card` in while an effect resolves that lets them cast it
+/// (CR 608.2g; of `only`, if given), its targets judged too. A "you may cast it" effect
+/// doesn't offer a card that has none (rulings of Rashmi, Eternities Crafter and Sunbird's
+/// Invocation). Whether they have the mana isn't judged exactly, so an offer isn't withheld
+/// for want of it. `free`: without paying its mana cost.
+pub fn castable_during_resolution(
+    g: &Game,
     p: PlayerId,
     card: ObjectId,
-    face: FaceState,
     free: bool,
-    targets: bool,
-) -> bool {
-    // A land card can't be cast (CR 305.9).
-    if g.split_second_on_stack() || g.face_characteristics(card, face).is_land() {
-        return false;
-    }
-    resolution_cast_options(g, p, card, face, free)
-        .iter()
-        .any(|opt| g.can_begin_cast_checking(p, card, opt, targets))
-}
-
-/// The ways `p` could cast `card` as `face` while an effect resolves, as
-/// [`cast_during_resolution_as`] offers them: without paying its mana cost (`free`); for
-/// the effect's "rather than" cost ("You may cast it by paying {1} rather than paying its
-/// mana cost", Jadzi, CR 118.9); or for its mana cost, one of its own alternative costs
-/// (evoke) or another way to cast it (prototyped, CR 719.3); each with the effect's
-/// additional cost ("by paying {R}{R} in addition to its other costs", CR 601.2b).
-fn resolution_cast_options(
-    g: &mut Game,
-    p: PlayerId,
-    card: ObjectId,
-    face: FaceState,
-    free: bool,
+    only: Option<&[CastOption]>,
 ) -> Vec<CastOption> {
-    let mut base = CastOption::normal(face);
-    base.method = face_method(face);
-    base.any_time = true;
-    let mv = g
-        .face_characteristics(card, face)
-        .mana_cost
-        .as_ref()
-        .map_or(0, |m| m.mana_value_with_x(0));
-    let mut opts = Vec::new();
-    if free {
-        base.alt_cost = Some(Cost::free());
-        opts.push(base);
-    } else if let Some(cost) = crate::permissions::resolution_alt_cost(g) {
-        base.alt_cost = Some(crate::permissions::spell_relative_cost(&cost, mv));
-        if matches!(base.method, CastMethod::Normal | CastMethod::Half(_)) {
-            base.method = CastMethod::Alternative(PERMISSION_COST);
-        }
-        opts.push(base);
-    } else {
-        opts.push(base);
-        if face == FaceState::Front {
-            let mut others = crate::kw::cast_options_with_any_cost(g, p, card);
-            others.extend(resolution_alternative_costs(g, p, card));
-            for mut o in others {
-                o.any_time = true;
-                opts.push(o);
-            }
-        }
-    }
-    if let Some(extra) = g.resolution_extra_cost.clone() {
-        let e = crate::permissions::spell_relative_cost(&extra, mv);
-        for o in &mut opts {
-            o.extra_cost = Some(match o.extra_cost.take() {
-                Some(mut c) => {
-                    add_cost(&mut c, &e);
-                    c
-                }
-                None => e.clone(),
-            });
-        }
-    }
-    opts
+    let ways = resolution_ways_of(g, p, card, free, only);
+    castable_ways(g, p, card, ways, true)
 }
 
 /// The most mana casting `card` could take for `p`, cast as an effect resolves for its costs
 /// ([`cast_during_resolution`]), if that's known before it's cast: `None` if it could depend
 /// on choices made then ({X}, optional additional costs, splice, costs of modes, an increase
 /// for its targets).
-pub fn most_mana_to_cast(g: &mut Game, p: PlayerId, card: ObjectId) -> Option<u32> {
+pub fn most_mana_to_cast(g: &Game, p: PlayerId, card: ObjectId) -> Option<u32> {
     let increase = |c: &CostChange| {
         !matches!(
             c,
@@ -421,8 +536,8 @@ pub fn most_mana_to_cast(g: &mut Game, p: PlayerId, card: ObjectId) -> Option<u3
         return None;
     }
     let mut most = 0;
-    for face in castable_faces(g, card) {
-        let chars = g.face_characteristics(card, face);
+    for way in resolution_ways(g, p, card, false) {
+        let chars = g.option_characteristics(card, &way);
         let varies = chars.abilities.iter().any(|a| match &a.kind {
             AbilityKind::Static(s) => {
                 matches!(&s.effect, StaticEffect::CostModifier(cm) if increase(&cm.change))
@@ -437,9 +552,7 @@ pub fn most_mana_to_cast(g: &mut Game, p: PlayerId, card: ObjectId) -> Option<u3
         if varies {
             return None;
         }
-        let opts = resolution_cast_options(g, p, card, face, false);
-        let each = |opt| crate::kw::chosen_permanent::with_each(g, p, card, &chars, opt);
-        for opt in opts.iter().flat_map(each) {
+        for opt in crate::kw::chosen_permanent::with_each(g, p, card, &chars, &way) {
             let own = match &opt.alt_cost {
                 Some(c) => c.mana.as_ref(),
                 None => chars.mana_cost.as_ref(),
@@ -456,200 +569,128 @@ pub fn most_mana_to_cast(g: &mut Game, p: PlayerId, card: ObjectId) -> Option<u3
     Some(most)
 }
 
-/// Like [`cast_during_resolution`], cast as one of the faces or halves `only` (those with
-/// the characteristics the effect allows, CR 601.3e), if given.
+/// Like [`cast_during_resolution`], in one of the ways `only` (those with the characteristics
+/// the effect allows, CR 601.3e), if given.
 pub fn cast_during_resolution_as(
     g: &mut Game,
     p: PlayerId,
     card: ObjectId,
     method: CastMethod,
-    only: Option<&[FaceState]>,
+    only: Option<&[CastOption]>,
 ) -> Result<ObjectId, Illegal> {
     // CR 702.61a: while a spell with split second is on the stack, no other spell can be
     // cast, even as part of a resolving ability's effect.
     if g.split_second_on_stack() {
         return Err(Illegal("a spell with split second is on the stack".into()));
     }
-    let face = choose_face_to_cast(g, p, card, only);
-    let mut opt = CastOption::normal(face);
-    opt.method = face_method(face);
-    // Ways to cast it that aren't alternative costs (e.g. prototyped, CR 719.3), which
-    // keep their own method; fused (CR 702.102a) too.
-    let mut keyword_way = face == FaceState::Fused;
-    if keyword_way {
-        opt.method = CastMethod::Keyword(KeywordKind::Fuse);
-    }
-    if face == FaceState::Front {
-        let mut others = crate::kw::cast_options_with_any_cost(g, p, card);
-        if !others.is_empty() {
-            let mut names = vec![format!("Cast {}", g.obj(card).chars.name)];
-            let way = |o: &CastOption| crate::prompts::cast_as(g, card, o);
-            names.extend(others.iter().map(way));
-            let k = g.ask_option(p, Some(card), "Choose how to cast it", names);
-            if k > 0 && k <= others.len() {
-                opt = others.swap_remove(k - 1);
-                keyword_way = true;
-            }
-        }
-    }
-    // CR 608.2g, 601.2b: a spell cast with its costs paid while an effect resolves may be
-    // cast for an alternative cost the card has (evoke, emerge, ...) rather than its mana
-    // cost.
-    if method == CastMethod::Normal
-        && !keyword_way
-        && face == FaceState::Front
-        && crate::permissions::resolution_alt_cost(g).is_none()
-    {
-        let mut alts = resolution_alternative_costs(g, p, card);
-        if !alts.is_empty() {
-            let mut names = vec![format!("Cast {}", g.obj(card).chars.name)];
-            let way = |o: &CastOption| crate::prompts::cast_as(g, card, o);
-            names.extend(alts.iter().map(way));
-            let k = g.ask_option(p, Some(card), "Choose how to cast it", names);
-            if k > 0 && k <= alts.len() {
-                opt = alts.swap_remove(k - 1);
-            }
-        }
-    }
-    opt.any_time = true;
-    // "You may cast that card by paying {1} rather than paying its mana cost" (CR 118.9).
-    if let Some(cost) = crate::permissions::resolution_alt_cost(g)
-        .filter(|_| method == CastMethod::Normal && opt.alt_cost.is_none())
-    {
-        let mv = g
-            .face_characteristics(card, face)
-            .mana_cost
-            .as_ref()
-            .map_or(0, |m| m.mana_value_with_x(0));
-        opt.alt_cost = Some(crate::permissions::spell_relative_cost(&cost, mv));
-        if matches!(opt.method, CastMethod::Normal | CastMethod::Half(_)) {
-            opt.method = CastMethod::Alternative(PERMISSION_COST);
-        }
-    }
-    if method == CastMethod::Free {
-        if !keyword_way {
-            opt.method = CastMethod::Free;
-        }
-        opt.alt_cost = Some(Cost::free());
-    }
-    // "by paying {R}{R} in addition to its other costs" (CR 601.2b, 601.2f).
-    if let Some(extra) = g.resolution_extra_cost.clone() {
-        let mv = g
-            .face_characteristics(card, face)
-            .mana_cost
-            .as_ref()
-            .map_or(0, |m| m.mana_value_with_x(0));
-        let e = crate::permissions::spell_relative_cost(&extra, mv);
-        opt.extra_cost = Some(match opt.extra_cost.take() {
-            Some(mut c) => {
-                add_cost(&mut c, &e);
-                c
-            }
-            None => e,
-        });
-    }
-    // A land can't be cast, even by an effect that lets a player cast cards (CR 305.9).
-    if g.option_characteristics(card, &opt).is_land() {
-        return Err(Illegal("a land can't be cast".into()));
-    }
-    g.cast_with_option(p, card, opt)
+    let ways = resolution_ways_of(g, p, card, method == CastMethod::Free, only);
+    let way = choose_way(g, p, card, ways)?;
+    g.cast_with_option(p, card, way)
 }
 
 /// The alternative costs `card` could be cast for by `p` while an effect lets them cast it
 /// during its resolution: those its abilities offer wherever it is, as if an effect let
 /// them cast it from there (CR 608.2g, 601.2b, 118.9).
 pub(crate) fn resolution_alternative_costs(
-    g: &mut Game,
+    g: &Game,
     p: PlayerId,
     card: ObjectId,
 ) -> Vec<CastOption> {
-    let turn = g.turn.number;
+    let mut g = g.clone();
     g.play_grants.push(PlayGrant {
         player: p,
         object: card,
         duration: Duration::EndOfTurn,
         free: false,
         source: None,
-        turn,
+        turn: g.turn.number,
         terms: PlayTerms::default(),
     });
-    let alts: Vec<CastOption> = g
-        .cast_options(p, card)
-        .into_iter()
-        .filter(|o| {
-            matches!(
-                o.method,
-                CastMethod::Alternative(_) | CastMethod::Keyword(_)
-            ) && o.alt_cost.is_some()
-        })
-        // The effect is the permission it's cast with.
-        .map(|mut o| {
-            o.permission = None;
-            o
-        })
-        .collect();
-    // The permission pushed above (finding the options doesn't change the grants).
-    g.play_grants.pop();
+    // (Casting a card face down with morph or disguise is for an alternative cost too, CR
+    // 702.37c, 702.168b.)
+    let mut alts = g.cast_options(p, card);
+    alts.retain(|o| {
+        matches!(
+            o.method,
+            CastMethod::Alternative(_) | CastMethod::Keyword(_) | CastMethod::FaceDown(_)
+        ) && o.alt_cost.is_some()
+    });
+    // The effect is the permission it's cast with.
+    for o in &mut alts {
+        o.permission = None;
+    }
     alts
 }
 
-/// The ways `card` could be cast without paying its mana cost as a spell whose mana value
-/// satisfies `ok` (X is 0, CR 107.3b): one per face or half it could be cast as, with the
-/// name it would have. For "cast it without paying its mana cost if the resulting spell's
-/// mana value is N or less" (cascade, CR 702.85a; discover, CR 701.57a). Not a face a
-/// keyword's rule prohibits `p` from casting from where the card is (e.g. aftermath,
-/// CR 702.127a). Ways to cast it that aren't alternative costs are offered too, e.g. as a
-/// prototyped spell (CR 719.3), named with the way ("Blitz Automaton (prototype)").
+/// A way of casting a card, with the name of the spell it would be.
+pub type NamedWay = (smol_str::SmolStr, CastOption);
+
+/// The ways `p` could cast `card` as an effect resolves for the alternative cost that `cost`
+/// gives a spell with its characteristics (`None`: a spell like that can't be cast this way):
+/// "without paying its mana cost if the resulting spell's mana value is N or less" (cascade,
+/// CR 702.85a; discover, CR 701.57a), "by paying life equal to the spell's mana value". Each of
+/// [`ways_to_cast`] is judged alone (CR 601.3e). Only those `p` could begin to cast now
+/// ([`castable_ways`], with `targets`), with the method `method` unless they have their own.
+pub fn ways_to_cast_for(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    targets: bool,
+    method: CastMethod,
+    cost: impl Fn(&Characteristics) -> Option<Cost>,
+) -> Vec<NamedWay> {
+    let for_cost = |mut way: CastOption| {
+        let chars = crate::spell_preview::spell_characteristics(g, p, card, &way);
+        way.alt_cost = Some(cost(&chars)?);
+        if matches!(way.method, CastMethod::Normal | CastMethod::Half(_)) {
+            way.method = method.clone();
+        }
+        Some(way)
+    };
+    let ways = ways_to_cast(g, p, card).into_iter().filter_map(for_cost);
+    let ways = castable_ways(g, p, card, ways.collect(), targets);
+    let named = |way| (name_as(g, card, &way), way);
+    ways.into_iter().map(named).collect()
+}
+
+/// [`ways_to_cast_for`] no mana cost, as a spell whose mana value satisfies `ok` (X is 0, CR
+/// 107.3b).
 pub fn free_cast_options(
     g: &Game,
     p: PlayerId,
     card: ObjectId,
     ok: impl Fn(u32) -> bool,
-) -> Vec<(smol_str::SmolStr, CastOption)> {
-    let mut opts = Vec::new();
-    for face in castable_faces(g, card)
-        .into_iter()
-        .filter(|f| !crate::kw::cast_prohibited(g, p, card, &g.face_characteristics(card, *f)))
-    {
-        let mut opt = CastOption::normal(face);
-        opt.method = CastMethod::Free;
-        opts.push(opt);
-        if face == FaceState::Front {
-            opts.extend(crate::kw::cast_options_with_any_cost(g, p, card));
+) -> Vec<NamedWay> {
+    ways_to_cast_for(g, p, card, true, CastMethod::Free, |c| {
+        ok(mana_value_at_0(c)).then(Cost::free)
+    })
+}
+
+/// Casts `card` in one of `ways`, the one `p` chooses if there are several (`prompt`).
+pub fn cast_in_one_of(
+    g: &mut Game,
+    p: PlayerId,
+    card: ObjectId,
+    mut ways: Vec<NamedWay>,
+    prompt: &str,
+) -> Result<ObjectId, Illegal> {
+    let i = match ways.len() {
+        0 => return Err(Illegal("it can't be cast".into())),
+        1 => 0,
+        _ => {
+            let labels = ways.iter().map(|(name, _)| format!("Cast {name}"));
+            let labels = labels.collect();
+            g.ask_option(p, Some(card), prompt, labels)
         }
-    }
-    // CR 702.102a: a split card with fuse cast from its caster's hand may be cast as both
-    // halves, a fused split spell with the combined mana value (CR 702.102b).
-    let o = g.obj(card);
-    if o.zone == Zone::Hand(p)
-        && o.chars.has_keyword(KeywordKind::Fuse)
-        && o.card
-            .as_ref()
-            .is_some_and(|d| d.layout == crate::card::Layout::Split)
-        && !crate::kw::cast_prohibited(g, p, card, &g.face_characteristics(card, FaceState::Fused))
-    {
-        let mut f = CastOption::normal(FaceState::Fused);
-        f.method = CastMethod::Keyword(KeywordKind::Fuse);
-        opts.push(f);
-    }
-    opts.into_iter()
-        .filter_map(|mut opt| {
-            opt.alt_cost = Some(Cost::free());
-            opt.any_time = true;
-            let chars = g.option_characteristics(card, &opt);
-            let mv = chars
-                .mana_cost
-                .as_ref()
-                .map_or(0, |m| m.mana_value_with_x(0));
-            let name = match opt.tag {
-                Some(way) if opt.method != CastMethod::Free => {
-                    smol_str::SmolStr::new(format!("{} ({way})", chars.name))
-                }
-                _ => chars.name.clone(),
-            };
-            (!chars.is_land() && ok(mv)).then_some((name, opt))
-        })
-        .collect()
+    };
+    let (_, way) = ways.swap_remove(i.min(ways.len() - 1));
+    g.cast_with_option(p, card, way)
+}
+
+/// The mana value of a spell with the characteristics `chars`, X being 0.
+pub fn mana_value_at_0(chars: &Characteristics) -> u32 {
+    let cost = chars.mana_cost.as_ref();
+    cost.map_or(0, |m| m.mana_value_with_x(0))
 }
 
 /// The characteristics of the spell that a card with `chars` (whose X is 0, CR 202.3e) would
@@ -830,9 +871,10 @@ impl Game {
 
     /// Characteristics of the face a card would be played with as a land.
     fn land_face_characteristics(&self, c: ObjectId) -> Characteristics {
-        let o = self.obj(c);
-        if o.chars.is_land() {
-            o.chars.clone()
+        // (A face-down card outside the battlefield is played face up.)
+        let front = self.characteristics_to_cast(c);
+        if front.is_land() {
+            front
         } else {
             self.face_characteristics(c, FaceState::Back)
         }
@@ -948,6 +990,13 @@ impl Game {
                 d.layout == crate::card::Layout::ModalDfc
                     && d.faces.get(1).is_some_and(|f| f.chars.is_land())
             })
+    }
+
+    /// Whether `c` can be played as a land that matches `f` (a modal double-faced card as its
+    /// land face, CR 712.8b).
+    pub(crate) fn matches_as_a_land(&self, c: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
+        self.card_has_land_face(c)
+            && matches_with_chars(self, c, &self.land_face_characteristics(c), f, ctx)
     }
 
     /// Cards in zones other than hand that the player may be able to play because of
@@ -1268,7 +1317,7 @@ impl Game {
     }
 
     /// [`Game::can_begin_cast`], judging the spell's targets only with `targets` (see
-    /// [`could_cast_face_during_resolution`]).
+    /// [`castable_ways`]).
     pub(crate) fn can_begin_cast_checking(
         &self,
         p: PlayerId,
@@ -2261,7 +2310,7 @@ impl Game {
     }
 
     /// Whether [`Game::play_land_during_resolution`] could play `card` now.
-    fn check_land_play_during_resolution(
+    pub(crate) fn check_land_play_during_resolution(
         &self,
         p: PlayerId,
         card: ObjectId,

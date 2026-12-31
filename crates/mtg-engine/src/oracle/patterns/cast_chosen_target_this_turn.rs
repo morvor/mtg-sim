@@ -2,13 +2,12 @@
 //! (Emry, Lurker of the Loch; Silas Renn, Seeker Adept): a permission to cast the chosen
 //! card until end of turn, paying its costs and following the timing rules. The
 //! permission is for that object: it ends if the card leaves the graveyard (CR 400.7).
-//! It lets the card be cast, never played as a land (CR 305.9): a land card gets none.
+//! It lets the card be cast, never played as a land (CR 305.9).
 
 use super::FollowupPattern;
 use crate::ability::*;
 use crate::oracle::effects::Builder;
 use crate::oracle::phrases::end;
-use crate::types::CardType;
 
 /// Whether the filter describes cards ("target artifact card in your graveyard").
 fn is_card(f: &Filter) -> bool {
@@ -31,24 +30,13 @@ fn may_cast_that_card_this_turn(l: &str, prev: &mut Effect, b: &mut Builder) -> 
     if !is_card {
         return false;
     }
-    let card = Sel::Target(0);
-    *prev = Effect::If {
-        cond: Condition::SelMatches(
-            card.clone(),
-            Filter::Not(Box::new(Filter::Type(CardType::Land))),
-        ),
-        // A permission to cast it, not to play a land (CR 305.9).
-        then: Box::new(
-            Effect::GrantPlayPermission {
-                who: PlayerRef::You,
-                what: card,
-                duration: Duration::EndOfTurn,
-                free: false,
-            }
-            .cast_only(),
-        ),
-        otherwise: Box::new(Effect::Noop),
+    let grant = Effect::GrantPlayPermission {
+        who: PlayerRef::You,
+        what: Sel::Target(0),
+        duration: Duration::EndOfTurn,
+        free: false,
     };
+    *prev = grant.cast_only();
     true
 }
 

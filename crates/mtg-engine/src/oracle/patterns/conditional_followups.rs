@@ -170,24 +170,12 @@ fn trailing_if(l: &str, b: &mut Builder) -> Option<Effect> {
             otherwise: Box::new(Effect::Noop),
         });
     }
-    // "You may cast the exiled card without paying its mana cost if it's an instant spell
-    // with mana value 2 or less", "you may cast it if it's a creature spell": the card,
-    // which isn't a spell yet, is checked for the qualities the spell would have (a spell
-    // is a card on the stack, CR 112.1).
-    let as_card;
-    let c = if x.contains("cast ")
-        && c.starts_with("it's ")
-        && (c.ends_with(" spell") || c.contains(" spell with "))
-    {
-        // Not of a card exiled face down (it has no characteristics there).
-        if super::dig_grammar::exiled_face_down(b) {
-            return None;
-        }
-        as_card = c.replacen(" spell", " card", 1);
-        as_card.as_str()
-    } else {
-        c
-    };
+    // "You may cast the exiled card without paying its mana cost if it's an instant spell with
+    // mana value 2 or less", "... if that spell's mana value is 8 or less": asked of the spell
+    // it would be cast as (CR 601.3e), not of the card now (`permission_grammar.rs`).
+    if x.contains("cast ") && super::permission_grammar::asked_of_the_spell(c).is_some() {
+        return None;
+    }
     let original = c;
     // "You may put the exiled card onto the battlefield if it's a creature card" (The
     // Creation of Avacyn): "it" is the card exiled with the source that the instruction
@@ -423,6 +411,20 @@ pub(crate) fn group_condition_run(effects: &mut Vec<Effect>) {
     }
 }
 
+/// Whether the effect ends by letting a card be cast as it resolves if the spell it would be
+/// has some quality ("if that spell's mana value is 8 or less").
+fn ends_casting_such_a_spell(e: &Effect) -> bool {
+    match e {
+        Effect::Seq(v) => v.last().is_some_and(ends_casting_such_a_spell),
+        Effect::CastCard {
+            what,
+            optional: true,
+            ..
+        } => crate::spell_choice::asks_of_the_spell(what),
+        _ => false,
+    }
+}
+
 /// "Otherwise, [instruction]." after a conditional instruction ("You lose life equal to
 /// that card's mana value if ~ isn't saddled. Otherwise, each opponent loses that much
 /// life.", Caustic Bronco): what happens if the condition doesn't hold.
@@ -460,6 +462,23 @@ fn otherwise(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         }
         _ => vec![],
     };
+    // "You may cast that card without paying its mana cost if the spell's mana value is 3 or
+    // less. Otherwise, put it into your hand." (Bre of Clan Stoutarm): "otherwise" is if it
+    // isn't cast, for whatever reason.
+    if ends_casting_such_a_spell(prev) {
+        let first_new = b.targets.len();
+        let Some(e) = crate::oracle::effects::parse_clause(r, b) else {
+            b.targets.truncate(first_new);
+            return false;
+        };
+        let not_cast = Effect::If {
+            cond: Condition::Not(Box::new(Condition::PrevHappened)),
+            then: Box::new(e),
+            otherwise: Box::new(Effect::Noop),
+        };
+        *prev = Effect::seq(vec![std::mem::take(prev), not_cast]);
+        return true;
+    }
     let last = match prev {
         Effect::Seq(v) => v.last_mut(),
         other => Some(other),

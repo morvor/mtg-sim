@@ -121,7 +121,7 @@ impl KeywordRules for CastForKeywordCost {
 
 /// The way to cast `card` from `p`'s hand for its keyword `k`'s alternative cost, as an
 /// effect lets them cast it during its resolution (CR 608.2g, 118.9).
-fn keyword_way(g: &mut Game, p: PlayerId, card: ObjectId, k: KeywordKind) -> Option<CastOption> {
+fn keyword_way(g: &Game, p: PlayerId, card: ObjectId, k: KeywordKind) -> Option<CastOption> {
     crate::casting::resolution_alternative_costs(g, p, card)
         .into_iter()
         .find(|o| o.method == CastMethod::Keyword(k))

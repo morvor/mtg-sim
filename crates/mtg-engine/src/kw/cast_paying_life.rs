@@ -12,11 +12,12 @@
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::{vars, Cost, CostPart, Value, ZoneKind};
+use crate::casting::NamedWay;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
-use crate::object::CastMethod;
-use crate::types::{CardType, Entity, ObjectId};
+use crate::object::{CastMethod, Characteristics};
+use crate::types::{CardType, Entity, ObjectId, PlayerId};
 
 const PREFIX: &str = "cast paying life equal to its mana value:";
 /// The `CastMethod::Alternative` id of paying life equal to the spell's mana value.
@@ -68,16 +69,41 @@ impl KeywordRules for CastPayingLife {
         cast_paying_life(g, ctx, &zones, kind);
         true
     }
+
+    /// "You may cast ... by paying life": not if no such spell could be cast (CR 608.2d).
+    fn custom_effect_possible(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
+        let (zones, kind) = parse_name(name)?;
+        let offers = offers(g, ctx, &zones, kind);
+        Some(offers.iter().any(|(_, ways)| !ways.is_empty()))
+    }
 }
 
-fn cast_paying_life(g: &mut Game, ctx: &mut Ctx, zones: &[ZoneKind], kind: Option<CardType>) {
+/// The ways `p` could cast `card` as a spell that `ok` allows by paying life equal to the
+/// spell's mana value (each face's, or the prototyped spell's, own: CR 601.3e).
+pub fn ways_paying_life(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    method: u64,
+    ok: impl Fn(&Characteristics) -> bool,
+) -> Vec<NamedWay> {
+    let life = |c: &Characteristics| {
+        let life = Value::c(crate::casting::mana_value_at_0(c) as i32);
+        ok(c).then(|| Cost::free().with(CostPart::PayLife(life)))
+    };
+    let method = CastMethod::Alternative(method);
+    crate::casting::ways_to_cast_for(g, p, card, true, method, life)
+}
+
+/// The cards in `zones` with the ways each could be cast as an `kind` spell (none for a card
+/// that can't).
+fn offers(
+    g: &Game,
+    ctx: &Ctx,
+    zones: &[ZoneKind],
+    kind: Option<CardType>,
+) -> Vec<(ObjectId, Vec<NamedWay>)> {
     let p = ctx.controller;
-    ctx.prev_happened = false;
-    // CR 702.61a: no spell can be cast while a spell with split second is on the stack.
-    if g.split_second_on_stack() {
-        return;
-    }
-    g.recompute();
     let mut cards: Vec<ObjectId> = Vec::new();
     for z in zones {
         match z {
@@ -85,58 +111,19 @@ fn cast_paying_life(g: &mut Game, ctx: &mut Ctx, zones: &[ZoneKind], kind: Optio
             _ => cards.extend(g.player(p).hand.iter().copied()),
         }
     }
-    let mut options = Vec::new();
-    for card in cards {
-        for (label, mut opt) in crate::casting::free_cast_options(g, p, card, |_| true) {
-            let chars = g.option_characteristics(card, &opt);
-            if kind.is_some_and(|k| !chars.card_types.contains(k)) {
-                continue;
-            }
-            let mv = chars
-                .mana_cost
-                .as_ref()
-                .map_or(0, |m| m.mana_value_with_x(0));
-            if opt.method == CastMethod::Free {
-                opt.method = CastMethod::Alternative(PAY_LIFE_METHOD);
-            }
-            opt.alt_cost = Some(Cost::free().with(CostPart::PayLife(Value::c(mv as i32))));
-            options.push((card, label, opt));
-        }
-    }
-    let mut choices: Vec<ObjectId> = Vec::new();
-    for (card, _, _) in &options {
-        if !choices.contains(card) {
-            choices.push(*card);
-        }
-    }
+    let ok = |c: &Characteristics| kind.is_none_or(|k| c.card_types.contains(k));
+    let ways = |c| ways_paying_life(g, p, c, PAY_LIFE_METHOD, ok);
+    cards.into_iter().map(|c| (c, ways(c))).collect()
+}
+
+fn cast_paying_life(g: &mut Game, ctx: &mut Ctx, zones: &[ZoneKind], kind: Option<CardType>) {
+    ctx.prev_happened = false;
+    g.recompute();
+    let offers = offers(g, ctx, zones, kind);
     // Choosing none (the default) is declining: it's "you may".
     let prompt = "Cast a spell by paying life equal to its mana value (or none)";
-    let Some(card) = g
-        .ask_objects(p, ctx.source, prompt, choices, 0, 1)
-        .into_iter()
-        .next()
-    else {
-        return;
-    };
-    let mut ways: Vec<_> = options
-        .into_iter()
-        .filter(|(c, _, _)| *c == card)
-        .map(|(_, label, opt)| (label, opt))
-        .collect();
-    if ways.is_empty() {
-        return;
-    }
-    let i = if ways.len() > 1 {
-        let labels = ways
-            .iter()
-            .map(|(label, _)| format!("Cast {label}"))
-            .collect();
-        g.ask_option(p, Some(card), "Choose which spell to cast", labels)
-    } else {
-        0
-    };
-    let (_, opt) = ways.swap_remove(i.min(ways.len() - 1));
-    if let Ok(spell) = g.cast_with_option(p, card, opt) {
+    let p = ctx.controller;
+    if let Some(spell) = crate::spell_choice::cast_one_of(g, p, ctx.source, prompt, offers) {
         ctx.prev_happened = true;
         // CR 400.7h: other parts of the effect can find the spell cast this way.
         ctx.set_var(vars::IT, vec![Entity::Object(spell)]);

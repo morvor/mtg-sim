@@ -69,11 +69,7 @@ fn cheaper_options(g: &Game, p: PlayerId, card: ObjectId, mv: u32) -> Vec<(Strin
     crate::casting::free_cast_options(g, p, card, |v| v < mv)
         .into_iter()
         .map(|(name, opt)| {
-            let spell_mv = g
-                .option_characteristics(card, &opt)
-                .mana_cost
-                .as_ref()
-                .map_or(0, |m| m.mana_value_with_x(0));
+            let spell_mv = crate::casting::mana_value_as(g, card, &opt);
             (format!("Cast {name} (mana value {spell_mv})"), opt)
         })
         .collect()
