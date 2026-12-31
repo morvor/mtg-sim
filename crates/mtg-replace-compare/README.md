@@ -127,7 +127,7 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    apply.
    A copy of a spell or card is neither a card nor a token (CR 108.2, 707.10): the reference,
    which only tells tokens from the rest, is given it as a token with a subtype of its own that
-   "a card or token" (Rest in Peace, Festival of Embers) leaves out
+   "a card or token" (Rest in Peace, Festival of Embers, Necrodominance, Hades) leaves out
    (`translate::card_or_token`; engine-fixes-dec25-1, before which a prepare spell's copy was
    exiled there).
    A destruction (`destroy`, lethal damage) is logged as a batch of its own, the zone

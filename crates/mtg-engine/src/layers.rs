@@ -554,6 +554,7 @@ impl Game {
         for id in &live {
             let o = &mut self.objects[id.0 as usize];
             o.chars = o.base.clone();
+            o.copiable_changes = None;
             o.controller = o.base_controller;
         }
         // Face-up planes and phenomena are controlled by the planar controller (CR 901.6).
@@ -604,40 +605,37 @@ impl Game {
             let Affected::Objects(targets) = &eff.affected else {
                 continue;
             };
-            if let Some(Layer1::Copiable(mods)) = &eff.layer1 {
-                let ctx = Ctx::new(eff.source, eff.controller);
-                for t in targets {
-                    if self.is_live(*t) {
-                        let before = self.objects[t.0 as usize].chars.clone();
-                        let mut c = before.clone();
-                        // A double-faced token copy's copy exceptions (CR 707.8a) are
-                        // applied this way: the characteristic-defining abilities of what
-                        // it copies that define a characteristic they set aren't copied
-                        // (CR 707.9d; a 1/1 Soul Separator copy of Sage of Ancient Lore).
-                        let double_faced_token = crate::copy_rules::is_double_faced_token(self, *t);
-                        if double_faced_token {
-                            crate::copy::drop_overridden_cdas(&mut c, mods);
-                        }
-                        for m in mods {
-                            apply_mod(&mut c, m, self, &ctx, *t);
-                        }
-                        if double_faced_token {
-                            drop_pt_of_noncreature_copy(&mut c, &before);
-                        }
-                        drop_ungainable_subtypes(&mut c, &before);
-                        self.objects[t.0 as usize].chars = c;
-                    }
-                }
-                continue;
-            }
-            let Some(Layer1::Copy { values, exceptions }) = &eff.layer1 else {
+            let Some(layer1) = &eff.layer1 else {
                 continue;
             };
+            let ctx = Ctx::new(eff.source, eff.controller);
             for t in targets {
                 if !self.is_live(*t) {
                     continue;
                 }
-                self.apply_copy_values(*t, values, exceptions, eff.id, eff.source, eff.controller);
+                let before = || self.objects[t.0 as usize].chars.clone();
+                let c = match layer1 {
+                    Layer1::Copy { values, exceptions } => {
+                        let (id, source) = (eff.id, eff.source);
+                        self.apply_copy_values(*t, values, exceptions, id, source, eff.controller);
+                        continue;
+                    }
+                    Layer1::Copiable(mods) => {
+                        let (before, mut c) = (before(), before());
+                        for m in mods {
+                            apply_mod(&mut c, m, self, &ctx, *t);
+                        }
+                        drop_ungainable_subtypes(&mut c, &before);
+                        c
+                    }
+                    Layer1::FaceExceptions(mods) => {
+                        self.with_copy_exceptions(before(), mods, &ctx, *t, None)
+                    }
+                };
+                let o = &mut self.objects[t.0 as usize];
+                o.chars = c;
+                let made = o.copiable_changes.get_or_insert_default();
+                made.changes.push(layer1.clone());
             }
         }
 
@@ -870,8 +868,10 @@ impl Game {
         };
         let own_color = self.objects[t.0 as usize].chars.colors;
         let ctx = Ctx::new(source, controller);
-        self.objects[t.0 as usize].chars =
-            self.copied_with_exceptions(v, exceptions, eff_id, &ctx, t, Some(own_color));
+        let v = self.copied_with_exceptions(v, exceptions, eff_id, &ctx, t, Some(own_color));
+        let o = &mut self.objects[t.0 as usize];
+        o.chars = v;
+        o.copiable_changes.get_or_insert_default().is_copy = true;
     }
 
     /// The copiable values `v` of a copy effect with its exceptions applied, which are part of
@@ -879,19 +879,40 @@ impl Game {
     /// is no copy yet; `own_color`: the colors the copy has without the effect.
     pub(crate) fn copied_with_exceptions(
         &self,
-        mut v: Characteristics,
+        v: Characteristics,
         exceptions: &[Modification],
         eff_id: u32,
         ctx: &Ctx,
         t: ObjectId,
         own_color: Option<ColorSet>,
     ) -> Characteristics {
+        let copied = |mut v: Characteristics| {
+            v.abilities = v
+                .abilities
+                .iter()
+                .map(|a| copied_ability(a, eff_id))
+                .collect();
+            self.with_copy_exceptions(v, exceptions, ctx, t, own_color)
+        };
+        let mut v = copied(v);
+        if !exceptions.is_empty() {
+            crate::flip::except_both_sides(&mut v, copied);
+            crate::rooms::except_colors(&mut v, copied);
+        }
+        v
+    }
+
+    /// The copied values `v` as changed by the copy effect's exceptions (CR 707.9b): see
+    /// [`Game::copied_with_exceptions`].
+    pub(crate) fn with_copy_exceptions(
+        &self,
+        mut v: Characteristics,
+        exceptions: &[Modification],
+        ctx: &Ctx,
+        t: ObjectId,
+        own_color: Option<ColorSet>,
+    ) -> Characteristics {
         let values = v.clone();
-        v.abilities = v
-            .abilities
-            .iter()
-            .map(|a| copied_ability(a, eff_id))
-            .collect();
         crate::copy::drop_overridden_cdas(&mut v, exceptions);
         for m in exceptions {
             // "except it doesn't copy that creature's color": the object retains the color

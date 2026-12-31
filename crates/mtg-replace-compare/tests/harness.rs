@@ -60,6 +60,8 @@ fn the_sides_agree_where_the_rules_are_plain() {
         // (A copy of a spell is neither a card nor a token.)
         "rest_in_peace_copy_of_a_prepare_spell",
         "festival_of_embers_twincast_copy",
+        "necrodominance_twincast_copy",
+        "hades_twincast_copy",
         "leyline_of_the_void_twincast_copy",
         // `dig-chosen-then-rest-separate-moves`: "put one into your hand and the rest into
         // your graveyard" is one move on both sides.
