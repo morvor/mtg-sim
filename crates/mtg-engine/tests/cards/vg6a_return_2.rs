@@ -46,7 +46,8 @@ fn it_enters_and_returns_something() {
         ("Layla Hassan", |_, n| {
             cr!("700.6", "603.2c", "510.2");
             let t = &mut TestGame::new(3);
-            let [_, _, ring, kira, saga] = bury(
+            // (A legendary sorcery is historic too.)
+            let [_, _, ring, kira, saga, karn] = bury(
                 t,
                 [
                     "Grizzly Bears",
@@ -54,12 +55,13 @@ fn it_enters_and_returns_something() {
                     "Sol Ring",
                     "Kira, Great Glass-Spinner",
                     "Niko Defies Destiny",
+                    "Karn's Temporal Sundering",
                 ],
             );
             t.graveyard(P1, "Sol Ring");
             aim(t, saga);
             let l = arrives_on_loan(t, n);
-            tgt(t, &[ring, kira, saga]);
+            tgt(t, &[ring, kira, saga, karn]);
             ruling!(
                 "Layla Hassan",
                 "A card, spell, or permanent is historic if it has the legendary supertype, the artifact card type, or the Saga subtype."
@@ -81,7 +83,7 @@ fn it_enters_and_returns_something() {
             vanish(t, wall);
             aim(t, kira);
             strikes_n(t, &[(royal, pl(P1)), (widow, pl(P1))], 1);
-            tgt(t, &[ring, kira]);
+            tgt(t, &[ring, kira, karn]);
             does(t, &[To(kira, HAND)]);
             // One hits P1 and one, a token, P2: twice.
             let token = copy_token(t, royal, 0);
@@ -92,9 +94,10 @@ fn it_enters_and_returns_something() {
             all_do(t, &[To(ring, HAND)]);
             // Combat damage that Layla herself, untapped, deals to P0 counts too.
             let card = t.graveyard(P0, n);
+            aim(t, card);
             t.g.deal_damage(l, pl(P0), 1, true);
             stacked(t, 1, "she dealt combat damage to P0");
-            tgt(t, &[card]);
+            tgt(t, &[karn, card]);
             does(t, &[To(card, HAND)]);
         }),
         // "When Brinelin enters and whenever you cast a spell with mana value 6 or greater, you
@@ -108,6 +111,7 @@ fn it_enters_and_returns_something() {
             let token = one_token(t, P1);
             let land = t.battlefield(P1, "Forest");
             tap(t, land);
+            land_token(t, P1);
             t.battlefield(P1, "Forest");
             aim(t, bears);
             t.answer_yes(P0, true);
@@ -423,6 +427,7 @@ fn it_enters_and_a_condition_is_true() {
             let ring = t.battlefield(P0, "Sol Ring");
             tap(t, ring);
             t.battlefield(P1, "Forest");
+            land_token(t, P1);
             let token = one_token(t, P1);
             enters(t, P0, n, 0);
             let first = t.named_on_battlefield(n)[0];
@@ -520,8 +525,10 @@ fn it_enters_and_a_condition_is_true() {
                 "Bortuk Bonerattle",
                 "Domain abilities count the number of basic land types among lands you control, not how many lands you control or how many of any type."
             );
-            // Forest, Swamp (which pay for it) and Plains: three.
-            t.lands(P0, "Plains", 2);
+            // Forest, Swamp and Plains: three.
+            for l in ["Forest", "Swamp", "Plains", "Plains"] {
+                t.battlefield(P0, l);
+            }
             ruling!(
                 "Bortuk Bonerattle",
                 "Land types other than basic land types (such as Desert) don't contribute to domain abilities."

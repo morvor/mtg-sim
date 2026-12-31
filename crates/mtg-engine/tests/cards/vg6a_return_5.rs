@@ -10,7 +10,7 @@ fn it_attacks() {
         // "Whenever equipped creature attacks, you may return a land you control to its owner's
         // hand. If you do, the creature gets +2/+2 until end of turn."
         ("Slab Hammer", |t, n| {
-            cr!("603.5", "608.2d", "611.2a");
+            cr!("603.5", "608.2d", "611.2a", "111.7");
             let h = on_loan(t, n);
             let c = t.battlefield(P0, "Savannah Lions");
             attach(t, h, c);
@@ -32,17 +32,21 @@ fn it_attacks() {
             assert_eq!(t.pt(c), (4, 3));
             next_main(t, P1);
             assert_eq!(t.pt(c), (2, 1));
-            // The equipped creature is an opponent's: P0 still chooses.
+            // The equipped creature is an opponent's: P0 still chooses, and may return a token.
             give(t, c, P1);
             next_main(t, P0);
+            t.enter(P0, "Overlord of the Hauntwoods");
+            t.resolve_all();
+            let everywhere = all_tokens(t, P0)[0];
             next_main(t, P1);
             attack_n(t, &[c], 1);
             // And the creature that attacked gets +2/+2, whatever is equipped by then.
             let other = t.battlefield(P0, "Hill Giant");
             attach(t, h, other);
             t.answer_yes(P0, true);
-            take(t, P0, &[a]);
-            does(t, &[Asks(P0), To(a, HAND), Pt(c, 4, 3)]);
+            take(t, P0, &[everywhere]);
+            does(t, &[Asks(P0), To(everywhere, Zone::Nowhere), Pt(c, 4, 3)]);
+            picked_from(t, P0, (1, 1), &[a, everywhere]);
         }),
         // "Whenever you attack, up to one target attacking creature can't be blocked this turn.
         // Return that creature to its owner's hand at the beginning of the next end step."
@@ -134,7 +138,7 @@ fn it_attacks() {
             aim(t, a);
             attacks_1(t, d);
             tgt(t, &[a, b, c]);
-            does(t, &[To(a, FIELD), Taps(a), Attacks(a)]);
+            does_lent(t, d, &[To(a, FIELD), Taps(a), Attacks(a)]);
             attacks_again(t, d);
         }),
         // "Whenever Julian Bashir attacks, return target creature card with mana value X or less
@@ -168,7 +172,7 @@ fn it_attacks() {
             aim(t, c);
             attacks_1(t, j);
             tgt(t, &[b, c, d]);
-            does(t, &[To(c, FIELD)]);
+            does_lent(t, j, &[To(c, FIELD)]);
             attacks_again(t, j);
             // Power 2; 1 as it resolves; then 2 as it last existed on the battlefield.
             with_p1p1_on(t, j, 1);
@@ -215,7 +219,7 @@ fn it_attacks() {
             let w = t.battlefield(P0, "Watchwolf");
             attack_n(t, &[v, w], 1);
             tgt(t, &[a, b, c]);
-            does(t, &[To(c, HAND)]);
+            does_lent(t, v, &[To(c, HAND)]);
             attacks_again(t, v);
             next_main(t, P0);
             let [x, y] = ["Hill Giant", "Shimmer Myr"].map(|c| t.battlefield(P0, c));
@@ -230,7 +234,7 @@ fn it_attacks() {
             aim(t, b);
             attacks_1(t, e);
             tgt(t, &[a, b, c]);
-            does(t, &[To(b, FIELD)]);
+            does_lent(t, e, &[To(b, FIELD)]);
             attacks_again(t, e);
         }),
         // "Whenever this Vehicle attacks, return up to one target artifact card from your
@@ -249,7 +253,7 @@ fn it_attacks() {
                 aims(t, &pick);
                 attack_n(t, &[v], 1);
                 tgt_n(t, (0, 1), &[a, b, c]);
-                does(t, &went);
+                does_lent(t, v, &went);
                 attacks_again(t, v);
             }
             next_main(t, P0);
@@ -334,7 +338,7 @@ fn it_attacks() {
                 tgt(t, &[a, b, c]);
                 t.answer_yes(P0, yes);
                 if yes {
-                    does(t, &[Asks(P0), To(c, HAND)]);
+                    does_lent(t, e, &[Asks(P0), To(c, HAND)]);
                     attacks_again(t, e);
                 } else {
                     does(t, &[Asks(P0)]);
@@ -469,7 +473,7 @@ fn it_enters_or_attacks() {
             aim(t, c);
             attacks_1(t, r);
             tgt(t, &[b, c]);
-            does(t, &[To(c, HAND)]);
+            does_lent(t, r, &[To(c, HAND)]);
             attacks_again(t, r);
         }),
         // "Whenever Loran or another legendary creature you control enters, return target
@@ -492,6 +496,14 @@ fn it_enters_or_attacks() {
             aim(t, a);
             enters_on_loan(t, "Sivitri Scarzam");
             stacked(t, 1, "P1's card entered under P0's control");
+            does(t, &[To(a, HAND)]);
+            // Voja, a legendary creature token.
+            moves(t, a, GRAVE);
+            let elf = t.battlefield(P0, "Tolsimir Wolfblood");
+            aim(t, a);
+            act(t, P0, elf, "Create", &[]).expect("a token");
+            t.resolve();
+            stacked(t, 1, "a legendary creature token was created");
             does(t, &[To(a, HAND)]);
         }),
     ]);
@@ -519,6 +531,7 @@ fn it_deals_combat_damage_to_a_player() {
             connects(t, c, pl(P1));
             tgt(t, &[a, b]);
             does(t, &[To(a, FIELD)]);
+            give(t, c, P0);
             next_main(t, P1);
             next_main(t, P0);
             let siege = t.enter(P0, "Invasion of Zendikar");
@@ -641,6 +654,7 @@ fn it_deals_combat_damage_to_a_player() {
             tgt_n(t, (0, 2), &all);
             does(t, &[To(bears, HAND), To(land, Zone::Hand(P2))]);
             // "That player" isn't always the defending player.
+            give(t, c, P0);
             t.g.deal_damage(c, pl(P0), 1, true);
             stacked(t, 1, "it dealt combat damage to its controller");
             let v: Vec<ObjectId> = t.g.battlefield.iter().copied().collect();
@@ -717,29 +731,22 @@ fn it_mutates() {
             t.graveyard(P1, "Memnite");
             ruling!("Necropanther", "X is considered to be 0.");
             let cost = ["Wastes", "Wastes", "Swamp", "Plains"];
-            mutates_twice(t, n, &cost, |t, k| {
-                let pick = [c, a][k];
+            mutates_thrice(t, n, &cost, |t, k| {
+                let pick = [c, a, b][k];
                 aim(t, pick);
-                (
-                    pick,
-                    FIELD,
-                    if k == 0 {
-                        vec![a, b, c, d]
-                    } else {
-                        vec![a, b, d]
-                    },
-                )
+                let all = [vec![a, b, c, d], vec![a, b, d], vec![b, d]];
+                (pick, FIELD, all[k].clone())
             });
         }),
         // "Whenever this creature mutates, return target instant or sorcery card from your
         // graveyard to your hand."
         ("Lore Drakkis", |t, n| {
-            let [a, b, _] = bury(t, ["Terminate", "Divination", "Sol Ring"]);
+            let [a, b, c, _] = bury(t, ["Terminate", "Divination", "Opt", "Sol Ring"]);
             t.graveyard(P1, "Shock");
-            mutates_twice(t, n, &["Island", "Mountain"], |t, k| {
-                let pick = [b, a][k];
+            mutates_thrice(t, n, &["Island", "Mountain"], |t, k| {
+                let pick = [b, a, c][k];
                 aim(t, pick);
-                (pick, HAND, if k == 0 { vec![a, b] } else { vec![a] })
+                (pick, HAND, [vec![a, b, c], vec![a, c], vec![c]][k].clone())
             });
         }),
         // "Whenever this creature mutates, return target permanent card from your graveyard to
@@ -752,10 +759,10 @@ fn it_mutates() {
             );
             t.graveyard(P1, "Memnite");
             let cost = ["Wastes", "Wastes", "Swamp", "Forest"];
-            mutates_twice(t, n, &cost, |t, k| {
-                let pick = [b, a][k];
+            mutates_thrice(t, n, &cost, |t, k| {
+                let pick = [b, a, c][k];
                 aim(t, pick);
-                (pick, HAND, if k == 0 { vec![a, b, c] } else { vec![a, c] })
+                (pick, HAND, [vec![a, b, c], vec![a, c], vec![c]][k].clone())
             });
         }),
         // "Whenever this creature mutates, you may return target creature an opponent controls to
@@ -791,6 +798,12 @@ fn it_mutates() {
                 mutates(t, "Dreamtail Heron", &heron, host, true, 2);
                 clear_stack(t);
             }
+            // P1's creature, which P0 controls, and P1 casts the Heron: "you" is P0.
+            let host = on_loan(t, n);
+            aim(t, wolf);
+            owner_mutates(t, host, 2);
+            t.answer_yes(P0, true);
+            all_do(t, &[Asks(P0), To(wolf, Zone::Hand(P2)), Draws(P0, 1)]);
         }),
     ]);
 }
@@ -798,9 +811,9 @@ fn it_mutates() {
 /// `n` enters: nothing triggers. Another creature mutates while it's there: only that one's own
 /// ability. Then `n` mutates onto a creature, and Dreamtail Heron onto the result, and each time
 /// its ability returns the card `aim` names (and aims at) to the zone, of the legal targets it
-/// names.
+/// names. The third time it's P1's `n`, and P1 who casts the Heron.
 #[track_caller]
-fn mutates_twice(
+fn mutates_thrice(
     t: &mut TestGame,
     n: &str,
     cost: &[&str],
@@ -825,5 +838,11 @@ fn mutates_twice(
     mutates(t, "Dreamtail Heron", &heron, host, true, 2);
     tgt(t, &all);
     give(t, host, P1);
+    all_do(t, &[To(c, z), Draws(P0, 1)]);
+    // P1's creature, which P0 controls, and P1 casts the Heron: "you" is P0.
+    let host = on_loan(t, n);
+    let (c, z, all) = aims_at(t, 2);
+    owner_mutates(t, host, 2);
+    tgt(t, &all);
     all_do(t, &[To(c, z), Draws(P0, 1)]);
 }

@@ -280,9 +280,10 @@ fn an_end_step_begins() {
             next_main(t, P1);
             let l = t.battlefield(P1, "Barren Moor");
             tap(t, l);
-            // (P1's Island is untapped again: three.)
+            land_token(t, P1);
+            // (P1's Island is untapped again, and there's a land token: four.)
             trigger_at(t, P1, Step::End, 1);
-            does(t, &[Ctr(m, "charge", 3)]);
+            does(t, &[Ctr(m, "charge", 4)]);
             let l = t.battlefield(P0, "Barren Moor");
             next_main(t, P0);
             tap(t, l);
@@ -328,7 +329,8 @@ fn an_end_step_begins() {
             put(t, c, "-1/-1", 2);
             put(t, c, "charge", 1);
             trigger_at(t, P0, Step::End, 0);
-            let e = t.graveyard(P0, "Elvish Mystic");
+            // An instant is an Elf card too.
+            let e = t.graveyard(P0, "Eyeblight's Ending");
             ends(t, 0, 1);
             vanish(t, e);
             does(t, &[]);
@@ -578,6 +580,9 @@ fn an_upkeep_or_draw_step_begins() {
             let c = table(t);
             t.battlefield(P1, "Highborn Vampire");
             t.battlefield(P1, "Diregraf Captain");
+            // (A black token, too.)
+            let black = t.battlefield(P0, "Highborn Vampire");
+            copy_token(t, black, 0);
             for x in [c.mine[1], c.mine[2], c.theirs[2]] {
                 put(t, x, "charge", 1);
             }

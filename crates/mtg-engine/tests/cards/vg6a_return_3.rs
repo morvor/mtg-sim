@@ -283,12 +283,14 @@ fn it_enters_and_a_target_card_in_a_graveyard_is_returned() {
         // your hand."
         ("Elena, Turk Recruit", |t, n| {
             cr!("700.6");
-            let [ring, kira, saga, _, _, _] = bury(
+            // (A legendary sorcery is historic too.)
+            let [ring, kira, saga, karn, _, _, _] = bury(
                 t,
                 [
                     "Sol Ring",
                     "Kira, Great Glass-Spinner",
                     "Niko Defies Destiny",
+                    "Karn's Temporal Sundering",
                     "Black Widow, Natasha Romanoff",
                     "Royal Assassin",
                     "Watchwolf",
@@ -297,7 +299,7 @@ fn it_enters_and_a_target_card_in_a_graveyard_is_returned() {
             t.graveyard(P1, "Sol Ring");
             aim(t, saga);
             arrives(t, n);
-            tgt(t, &[ring, kira, saga]);
+            tgt(t, &[ring, kira, saga, karn]);
             does(t, &[To(saga, HAND)]);
         }),
         // "When this enchantment enters, return target nonland permanent card with mana value 3
@@ -377,15 +379,16 @@ fn it_enters_and_a_target_card_in_a_graveyard_is_returned() {
         // "When this creature enters, return up to X target Zombie cards from your graveyard to
         // the battlefield, where X is the number of opponents you have."
         ("Rot Hulk", |_, n| {
-            cr!("102.2", "806.1", "115.6");
+            cr!("102.2", "806.1", "115.6", "304.4", "702.73a");
             for players in [2, 3] {
                 let t = &mut TestGame::new(players);
-                let [a, b, c, _] = bury(
+                let [a, b, c, inversion, _] = bury(
                     t,
                     [
                         "Warpath Ghoul",
                         "Those Who Serve",
                         "Diregraf Captain",
+                        "Nameless Inversion",
                         "Watchwolf",
                     ],
                 );
@@ -394,12 +397,16 @@ fn it_enters_and_a_target_card_in_a_graveyard_is_returned() {
                 let pick = &[a, b][..k as usize];
                 aims(t, pick);
                 let h = arrives(t, n);
-                tgt_n(t, (0, k), &[a, b, c]);
+                tgt_n(t, (0, k), &[a, b, c, inversion]);
                 does(t, &pick.iter().map(|x| To(*x, FIELD)).collect::<Vec<_>>());
                 vanish(t, h);
-                aims(t, &[]);
-                comes(t, n);
-                does(t, &[]);
+                // No target; and an instant with changeling, which can't enter the battlefield.
+                for pick in [vec![], vec![inversion]] {
+                    aims(t, &pick);
+                    let h = comes(t, n);
+                    does(t, &[]);
+                    vanish(t, h);
+                }
             }
         }),
         // "When this creature enters, you may return target card with awaken from your graveyard
@@ -520,6 +527,7 @@ fn it_enters_and_permanents_are_returned() {
             tap(t, ring);
             let wolf = t.battlefield(P1, "Watchwolf");
             let token = one_token(t, P1);
+            land_token(t, P1);
             t.battlefield(P0, "Forest");
             t.battlefield(P1, "Barren Moor");
             t.graveyard(P1, "Memnite");
@@ -565,6 +573,7 @@ fn it_enters_and_permanents_are_returned() {
             tap(t, ring);
             let token = one_token(t, P1);
             give(t, token, P0);
+            land_token(t, P0);
             let land = on_loan(t, "Forest");
             tap(t, land);
             t.battlefield(P0, "Forest");
@@ -770,12 +779,21 @@ fn it_exploits_is_turned_face_up_or_leaves() {
         // "When this creature is turned face up, return all Zombie cards from all graveyards to
         // their owners' hands."
         ("Infernal Caretaker", |t, n| {
-            cr!("702.37e", "708.8", "708.7");
-            let [a, b, _] = bury(t, ["Diregraf Captain", "Rot Hulk", "Watchwolf"]);
+            cr!("702.37e", "708.8", "708.7", "702.73a");
+            // (An instant with changeling is a Zombie card.)
+            let [a, b, c, _] = bury(
+                t,
+                [
+                    "Diregraf Captain",
+                    "Rot Hulk",
+                    "Nameless Inversion",
+                    "Watchwolf",
+                ],
+            );
             let x = t.graveyard(P1, "Warpath Ghoul");
             t.graveyard(P1, "Memnite");
             t.battlefield(P1, "Warpath Ghoul");
-            let c = face_down(t, n, K::Morph);
+            let caretaker = face_down(t, n, K::Morph);
             ruling!(
                 "Infernal Caretaker",
                 "It will not trigger on being revealed or on leaving the battlefield."
@@ -784,8 +802,10 @@ fn it_exploits_is_turned_face_up_or_leaves() {
             t.g.destroy(d, None);
             stacked(t, 0, "it left the battlefield");
             enters(t, P0, n, 0);
-            turn_up(t, c, &["Swamp", "Wastes", "Wastes", "Wastes"], 1);
-            does(t, &[To(a, HAND), To(b, HAND), To(x, Zone::Hand(P1))]);
+            turn_up(t, caretaker, &["Swamp", "Wastes", "Wastes", "Wastes"], 1);
+            let mut want = [a, b, c].map(|c| To(c, HAND)).to_vec();
+            want.push(To(x, Zone::Hand(P1)));
+            does(t, &want);
         }),
         // "When this creature is turned face up, return target noncreature, nonland card from
         // your graveyard to your hand."

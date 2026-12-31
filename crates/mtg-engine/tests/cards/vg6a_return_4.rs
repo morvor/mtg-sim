@@ -77,7 +77,7 @@ fn something_enters_while_it_is_in_the_graveyard() {
                         enters_on_loan(t, "Gnarled Mass")
                     };
                     stacked(t, 1, "a Spirit entered");
-                    leaves_or_changes_sides(t, e, token);
+                    leaves_or_changes_sides(t, e, !token);
                 },
             );
             // On the battlefield it doesn't trigger.
@@ -328,7 +328,10 @@ fn something_happens_while_it_is_in_the_graveyard_2() {
                 "Afterburner Expert",
                 "that ability resolves before the exhaust ability resolves."
             );
+            // (Whoever controls what has the exhaust ability by then.)
             jump(t, P1);
+            vanish(t, theirs);
+            give(t, mine, P1);
             top_does(t, &[To(s, FIELD)]);
             t.resolve_all();
         }),

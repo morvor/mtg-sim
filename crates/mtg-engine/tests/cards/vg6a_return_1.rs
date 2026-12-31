@@ -140,6 +140,7 @@ fn it_enters_or_dies_and_modes_are_chosen() {
             let k = on_loan(t, n);
             let other = all_tokens(t, P1)[1];
             vanish(t, other);
+            land_token(t, P1);
             // Mana value 4 + 2 = 6.
             mode(t, 0);
             aims(t, &[giant, bears]);
@@ -366,6 +367,7 @@ fn a_combat_or_main_phase_or_an_end_step_begins() {
             let p = t.graveyard(P0, n);
             t.graveyard(P0, "Wall of Wood");
             t.lands(P0, "Mountain", 2);
+            t.lands(P1, "Mountain", 2);
             t.battlefield(P0, "Centaur Courser");
             t.battlefield(P1, "Craw Wurm");
             trigger_at(t, P0, COMBAT, 0);
@@ -470,12 +472,16 @@ fn a_combat_or_main_phase_or_an_end_step_begins() {
             let mine = t.battlefield(P0, "Forest");
             let lent = t.battlefield(P1, "Island");
             give(t, lent, P0);
+            let token = land_token(t, P0);
             t.battlefield(P0, "Sol Ring");
             t.battlefield(P1, "Mountain");
             take(t, P0, &[lent]);
             trigger_at(t, P0, Step::End, 1);
-            does(t, &[To(lent, Zone::Hand(P1)), Pt(z, 1, 3)]);
-            picked_from(t, P0, (1, 1), &[mine, lent]);
+            does(t, &[To(lent, Zone::Hand(P1)), Pt(z, 2, 3)]);
+            picked_from(t, P0, (1, 1), &[mine, lent, token]);
+            take(t, P0, &[token]);
+            ends(t, 0, 1);
+            does(t, &[To(token, Zone::Nowhere), Pt(z, 1, 3)]);
             ends(t, 0, 1);
             does(t, &[To(mine, HAND), Pt(z, 0, 3)]);
             ends(t, 0, 1);
@@ -689,6 +695,7 @@ fn an_upkeep_begins() {
             cr!("603.4", "113.6m", "603.5", "603.3d");
             t.battlefield(P0, n);
             t.lands(P0, "Forest", 4);
+            t.lands(P1, "Forest", 4);
             let [bears, _] = bury(t, ["Memnite", "Sol Ring"]);
             upkeeps(t, 0, 0);
             let g = t.graveyard(P0, n);
@@ -1053,10 +1060,11 @@ fn it_is_cast_or_cycled() {
             // P1's card, which P0 casts.
             jump(t, P0);
             let b = theirs_to_cast(t, P0, n, 7);
-            aim(t, human);
-            t.answer_yes(P0, false);
+            moves(t, angel, GRAVE);
+            aim(t, angel);
+            t.answer_yes(P0, true);
             cast_card_as(t, P0, b, CastMethod::Normal, &[], 1);
-            top_does(t, &[Asks(P0)]);
+            top_does(t, &[Asks(P0), To(angel, FIELD)]);
         }),
         // "When you cast this spell, you may return target instant or sorcery card from your
         // graveyard to your hand."
@@ -1231,7 +1239,7 @@ fn a_chapter_a_visit_or_a_door() {
         // "When you unlock this door, mill four cards, then return up to two permanent cards
         // from among them to your hand."
         ("Greenhouse // Rickety Gazebo", |t, n| {
-            cr!("709.5h", "709.5e", "701.17a");
+            cr!("709.5h", "709.5e", "701.17a", "701.17c");
             let r = on_loan(t, n);
             t.graveyard(P0, "Hill Giant");
             t.library_top(P0, "Savannah Lions");
@@ -1273,6 +1281,14 @@ fn a_chapter_a_visit_or_a_door() {
             let [a, b, c, d] = stack_lib(t, ["Forest", "Shock", "Memnite", "Divination"]);
             take(t, P0, &[c]);
             does(t, &[To(a, GRAVE), To(b, GRAVE), To(c, HAND), To(d, GRAVE)]);
+            // The milled cards are found in exile too.
+            t.battlefield(P1, "Leyline of the Void");
+            let r = on_loan(t, n);
+            let [a, b, c, d] = stack_lib(t, ["Forest", "Shock", "Memnite", "Divination"]);
+            open_door(t, r, 1, &cost, 1);
+            take(t, P0, &[a, c]);
+            let exiled = |c| To(c, Zone::Exile);
+            does(t, &[To(a, HAND), exiled(b), To(c, HAND), exiled(d)]);
         }),
         // "When you unlock this door, return all creature cards from your graveyard to the
         // battlefield."
