@@ -169,6 +169,9 @@ fn fact(f: &Fact, t: &Timeline) -> Option<Fact> {
         Fact::Day(d) => Fact::Day(Some(!d.unwrap_or(false))),
         Fact::RingBearer(o, p) => Fact::RingBearer(o.clone(), maybe(p)),
         Fact::Protector(o, p) => Fact::Protector(o.clone(), maybe(p)),
+        Fact::PlayerDesignations(p, v) => {
+            Fact::PlayerDesignations(*p, less(v, "CitysBlessing"))
+        }
         Fact::Designations(o, v) => Fact::Designations(o.clone(), less(v, "Monstrous")),
         Fact::Result(None) => Fact::Result(Some(Outcome::Drawn)),
         Fact::Result(Some(_)) => Fact::Result(None),

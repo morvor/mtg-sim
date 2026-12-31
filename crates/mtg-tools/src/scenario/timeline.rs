@@ -32,6 +32,8 @@ pub enum Ref {
     /// The object with that id, the player of that seat: what the runner has already found.
     Id(u32),
     Seat(usize),
+    /// What has no source (the monarch's ability), where what is put in order is named.
+    NoSource,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -360,6 +362,8 @@ pub enum Fact {
     RingBearer(Ref, Option<usize>),
     Protector(Ref, Option<usize>),
     Designations(Ref, Vec<String>),
+    /// All of a player's designations that last.
+    PlayerDesignations(usize, Vec<String>),
     /// The game's result: who won, the team that did, or `None` for a draw; the outer `None`:
     /// it isn't over.
     Result(Option<Outcome>),

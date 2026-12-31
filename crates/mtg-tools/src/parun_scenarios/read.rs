@@ -63,7 +63,10 @@ fn text(v: &Value) -> Res<&str> {
 }
 
 fn number(v: &Value) -> Res<i64> {
-    v.as_i64().ok_or_else(|| format!("no number: {}", kind(v)))
+    // (Some are written `20.0`.)
+    let whole = |x: f64| (x.fract() == 0.0 && x.abs() < 1e15).then_some(x as i64);
+    let n = v.as_i64().or_else(|| v.as_f64().and_then(whole));
+    n.ok_or_else(|| format!("no number: {}", kind(v)))
 }
 
 fn count(v: &Value) -> Res<u32> {
@@ -601,7 +604,14 @@ impl Reader {
                 }
                 Move::Pay(pays, self.choices(o)?)
             }
-            "OrderTriggers" => Move::Say(Topic::OrderTriggers, Said::Ordered(self.references(x)?)),
+            "OrderTriggers" => {
+                let one = |x: &Value| match x {
+                    Value::Null => Ok(Ref::NoSource),
+                    x => self.reference(x),
+                };
+                let v = list(Some(x))?.iter().map(one).collect::<Res<_>>()?;
+                Move::Say(Topic::OrderTriggers, Said::Ordered(v))
+            }
             "OrderTimestamps" => Move::Say(Topic::OrderObjects, Said::Ordered(self.references(x)?)),
             "ChooseCopyTarget" => Move::Say(Topic::Copy, self.maybe_one(x)?),
             "ChooseWordSwap" => {
@@ -1080,6 +1090,9 @@ impl Reader {
                 },
                 _ => return Err("a result".into()),
             }),
+            "Designations" if o.contains_key("player") => {
+                Fact::PlayerDesignations(player()?, texts(is)?)
+            }
             "Designations" => Fact::Designations(obj()?, texts(is)?),
             "Offered" => {
                 let mut out = Vec::new();

@@ -2321,10 +2321,15 @@ impl State {
             return Fit::No;
         }
         let of = &g.special.ordering;
-        let mut out: Vec<usize> = Vec::new();
+        // (What has no source is what the others leave.)
+        let mut found: Vec<Option<usize>> = Vec::new();
         for r in v {
+            if matches!(r, Ref::NoSource) {
+                found.push(None);
+                continue;
+            }
             let e = self.names.find_ever(g, r).and_then(|e| e.object());
-            let free = |i: &usize| !out.contains(i);
+            let free = |i: &usize| !found.contains(&Some(*i));
             let i = if of.len() == items.len() {
                 // (What has left is known by what it was or by what it became.)
                 let is = |a: ObjectId, b: ObjectId| a == b || g.current(a) == g.current(b);
@@ -2338,10 +2343,13 @@ impl State {
                     .find(|i| name.as_ref().is_some_and(|n| same_word(&items[*i], n)))
             };
             match i {
-                Some(i) => out.push(i),
+                Some(i) => found.push(Some(i)),
                 None => return Fit::Illegal(format!("{r:?} isn't among {items:?}")),
             }
         }
+        let mut rest = (0..items.len()).filter(|i| !found.contains(&Some(*i)));
+        let out = found.iter().filter_map(|i| i.or_else(|| rest.next()));
+        let out: Vec<usize> = out.collect();
         Fit::Yes(Answer::Indices(out), None)
     }
 

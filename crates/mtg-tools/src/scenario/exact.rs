@@ -147,6 +147,7 @@ impl Names {
                     }
                 }
             }
+            Ref::NoSource => return None,
             Ref::Stack(n) => {
                 let i = g.stack.len().checked_sub(*n as usize)?;
                 *g.stack.get(i)?
@@ -1846,6 +1847,16 @@ pub(super) fn fact(g: &Game, names: &Names, f: &Fact) -> Checked {
             let id = of(r)?;
             let got = mtg_engine::battle::protector(g, id);
             same(format!("{} protector", show(id)), p.map(seat), got)
+        }
+        Fact::PlayerDesignations(p, want) => {
+            if want.iter().any(|w| w != "CitysBlessing") {
+                return unreadable("a designation of a player");
+            }
+            let got = g.players[*p].has_citys_blessing;
+            match got == !want.is_empty() {
+                true => Ok(()),
+                false => Err(format!("the city's blessing: expected {want:?}, got {got}")),
+            }
         }
         Fact::Designations(r, want) => {
             let id = of(r)?;
