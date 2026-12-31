@@ -8,6 +8,7 @@
 use crate::r_oct26_1_common::e;
 use crate::r_oct26_2_common::named_lands;
 use crate::r_oct26_3_common::{dies, YOU};
+use crate::r_oct26_4_common::shore_leave;
 use crate::r_p023_common::enter_copying;
 use crate::r_p114_common::{commander_game_n, commander_on_battlefield};
 use crate::r_p143_common::set_library;
@@ -298,13 +299,6 @@ fn two_rights_of_vengeance() {
     }
 }
 
-/// `P0`'s Shore Leave Planet becomes a copy of `of` until end of turn.
-fn planet_copies(t: &mut TestGame, planet: ObjectId, of: ObjectId) {
-    add_mana(t, P0, ManaType::U, 5);
-    t.activate(P0, planet, 1, &[e(of)]).unwrap();
-    t.resolve_all();
-}
-
 /// A face-down creature is copied as the nameless 2/2 it is (707.2), a transformed one as its
 /// back face, with mana value 0 (202.3b); the Planet is neither face down nor double-faced.
 #[test]
@@ -317,7 +311,7 @@ fn shore_leave_planet_copies_the_face_thats_up() {
     // "As this creature enters, turn all other nontoken creatures face down."
     t.enter(P0, "Ixidron");
     t.settle();
-    planet_copies(&mut t, planet, giant);
+    shore_leave(&mut t, planet, giant);
     let o = t.obj_now(planet);
     assert!(o.chars.name.is_empty() && o.chars.mana_cost.is_none() && !o.face_down);
     assert!(o.is(CardType::Artifact) && o.is(CardType::Creature) && !o.is(CardType::Land));
@@ -327,7 +321,7 @@ fn shore_leave_planet_copies_the_face_thats_up() {
     let mut t = TestGame::new(2);
     let planet = t.battlefield(P0, PLANET);
     let delver = enter_transformed(&mut t, P0, "Delver of Secrets");
-    planet_copies(&mut t, planet, delver);
+    shore_leave(&mut t, planet, delver);
     for _ in 0..2 {
         assert_eq!(&*t.obj_now(planet).chars.name, "Insectile Aberration");
         assert_eq!(t.pt(planet), (3, 2));
@@ -347,7 +341,7 @@ fn shore_leave_planet_after_a_day_as_a_creature() {
     let planet = t.battlefield(P0, "Shore Leave Planet");
     let triskelion = t.enter(P0, "Triskelion");
     assert_eq!(t.pt(triskelion), (4, 4));
-    planet_copies(&mut t, planet, triskelion);
+    shore_leave(&mut t, planet, triskelion);
     assert_eq!(t.pt(planet), (1, 1));
     let blade = attach_new(&mut t, P0, "Bonesplitter", e(planet));
     put_counters(&mut t, planet, counters::PLUS1, 2);
@@ -358,7 +352,7 @@ fn shore_leave_planet_after_a_day_as_a_creature() {
     assert_eq!(t.counters(planet, counters::PLUS1), 2);
     t.advance_to(P0, Step::PrecombatMain);
     let giant = t.battlefield(P0, "Hill Giant");
-    planet_copies(&mut t, planet, giant);
+    shore_leave(&mut t, planet, giant);
     assert_eq!(t.pt(planet), (5, 5));
 }
 

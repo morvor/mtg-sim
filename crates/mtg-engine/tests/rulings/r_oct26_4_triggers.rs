@@ -227,8 +227,7 @@ fn a_teammates_life_isnt_chapels() {
     gain(&mut t, P1, 3);
     assert_eq!((t.life(P0), t.life(P1)), (team + 3, team + 3));
     assert_eq!(t.stack_len(), 0);
-    // "Each player gains 4 life" (Rain of Riches is no such card; Congregate can choose either
-    // teammate): only the player who gains it counts.
+    // Congregate: "Target player gains 2 life for each creature on the battlefield." (Chapel.)
     for (who, n) in [(P1, 0), (P0, 2)] {
         cast_new(&mut t, P0, "Congregate", &[Entity::Player(who)]);
         t.resolve_all();
@@ -430,7 +429,7 @@ const KIRK: &str = "Kirk, Enterprising Captain";
 
 #[test]
 fn kirk_checks_the_total_power_only_as_he_attacks() {
-    cr!("508.1m", "603.2", "603.2e");
+    cr!("508.1m", "508.2a", "603.2");
     ruling!(
         "Kirk, Enterprising Captain",
         "If creatures you controlled had total power 8 or greater at the time you finished declaring attackers, it doesn't matter what the total power of creatures you control is when Kirk's ability resolves. You'll still exile the top card of your library and have permission to play it this turn."

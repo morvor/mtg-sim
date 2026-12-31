@@ -8,7 +8,7 @@ use crate::r_oct26_2_common::{asked_for_targets, can_respond, named_lands};
 use crate::r_oct26_3_common::{dies, FOE};
 use crate::r_oct26_4_common::could_attack;
 use crate::r_p114_common::commander_on_battlefield;
-use crate::r_p143_common::set_library;
+use crate::r_p143_common::{library_top_first, set_library};
 use crate::r_s01_common::{
     asked_since, attack_with, block_and_finish, stack_library, supported, tokens, watch,
 };
@@ -20,7 +20,7 @@ use crate::r_s06_common::{activate_containing, attach_new, give_control};
 use crate::r_s08_common::is_tapped;
 use crate::r_s10_common::{attacking, blocking};
 use crate::r_s24_common::choose_creature_type;
-use crate::r_s25_common::{abilities_from, cast_new, targets_of};
+use crate::r_s25_common::{abilities_from, cast_new, name_now, targets_of};
 use crate::r_s29_common::put_counters;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::facedown::can_look_at;
@@ -31,6 +31,8 @@ use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
 use mtg_engine::*;
+use rand::SeedableRng;
+use std::collections::BTreeSet;
 
 const P2E: Entity = Entity::Player(P2);
 
@@ -249,6 +251,7 @@ fn cards_q_exiled_stay_in_exile() {
         for id in &top[..3] {
             let id = t.g.current(*id);
             if t.zone(id) == Zone::Exile {
+                assert!(!t.obj(id).face_down && can_look_at(&t.g, P1, id));
                 assert!(!can_play_land(&mut t, P0, id));
                 assert!(!can_cast(&mut t, P0, id, CastMethod::Normal));
             }
@@ -509,58 +512,90 @@ fn spock_counts_as_his_ability_resolves() {
 // Data, Exploring Humanity: "Seek out — ... discover 4."
 // ---------------------------------------------------------------------------------------
 
+/// The parts of the discovered card that could be chosen as what to cast, if there was a choice.
+fn parts_offered(t: &TestGame, from: usize) -> Vec<Vec<String>> {
+    let offered = |d| match d {
+        Decision::ChooseOption {
+            prompt, options, ..
+        } if prompt.contains("what to cast") => Some(options),
+        _ => None,
+    };
+    let asked = asked_since(t, from).into_iter();
+    asked.filter_map(|(_, d)| offered(d)).collect()
+}
+
 #[test]
 fn data_casts_either_part_of_a_card_that_has_mana_value_4_or_less() {
-    cr!("701.57a", "716.3", "709.4", "712.11");
+    cr!("701.57a", "716.3", "721.3", "709.3", "709.4", "712.8b");
     const DATA: &str = "Data, Exploring Humanity";
+    // "{T}, Exile a creature card from your graveyard: Discover X, where X is the mana value of
+    // the exiled card. Activate only as a sorcery."
+    const ELLIE_AND_ALAN: &str = "Ellie and Alan, Paleontologists";
     ruling!(
         "Data, Exploring Humanity",
         "If you discover an adventurer card, omen card, split card, or modal double-faced card, you might be able to cast that card with either set of characteristics depending on the effect's discover value. For example, if you discover 4 and reveal Galvanic Giant (an adventurer card from Wilds of Eldraine with a mana value of 4), you could cast Galvanic Giant, but not Storm Reading (its Adventure, which has a mana value of 7). If you discover 7 and reveal Galvanic Giant, you could cast either Galvanic Giant or Storm Reading."
     );
     supported(DATA);
-    // The card on top of the library and what can be cast (empty: no choice between parts).
-    for (card, parts) in [
-        ("Galvanic Giant", vec![]),
-        ("Fire // Ice", vec!["Cast Fire", "Cast Ice"]),
+    supported(ELLIE_AND_ALAN);
+    // The card on top of the library, its parts, and how many of them (from the first) can be
+    // cast with discover 4 and with discover 7.
+    let cards: [(&str, &[&str], usize, usize); 6] = [
+        ("Galvanic Giant", &["Galvanic Giant", "Storm Reading"], 1, 2),
+        ("Fire // Ice", &["Fire", "Ice"], 2, 2),
         (
             "Scavenger Regent",
-            vec!["Cast Scavenger Regent", "Cast Exude Toxin"],
+            &["Scavenger Regent", "Exude Toxin"],
+            2,
+            2,
         ),
-        // Tibalt's mana value is 7; Toralf's Hammer's is 2.
-        ("Valki, God of Lies", vec![]),
+        // (Mana value 2, and 7.)
+        (
+            "Valki, God of Lies",
+            &["Valki, God of Lies", "Tibalt, Cosmic Impostor"],
+            1,
+            2,
+        ),
         (
             "Toralf, God of Fury",
-            vec!["Cast Toralf, God of Fury", "Cast Toralf's Hammer"],
+            &["Toralf, God of Fury", "Toralf's Hammer"],
+            2,
+            2,
         ),
         // The back face is a land: it isn't cast.
-        ("Kazandu Mammoth", vec![]),
-    ] {
-        let mut t = TestGame::new(2);
-        t.battlefield(P0, DATA);
-        stack_library(&mut t, P0, &["Island", "Island", "Forest", card]);
-        let id = t.g.players[0].library[t.library_size(P0) - 4];
-        t.answer_yes(P0, true);
-        let from = t.asked().len();
-        t.g.draw_cards(P0, 2);
-        t.g.flush_events();
-        t.resolve();
-        let choices: Vec<Vec<String>> = asked_since(&t, from)
-            .into_iter()
-            .filter_map(|(_, d)| match d {
-                Decision::ChooseOption {
-                    prompt, options, ..
-                } if prompt.contains("what to cast") => Some(options),
-                _ => None,
-            })
-            .collect();
-        if parts.is_empty() {
-            assert!(choices.is_empty(), "{card}: {choices:?}");
-        } else {
-            assert_eq!(choices, vec![parts], "{card}");
+        ("Kazandu Mammoth", &["Kazandu Mammoth"], 1, 1),
+    ];
+    for (card, parts, with_4, with_7) in cards {
+        for (discover, castable) in [(4, with_4), (7, with_7)] {
+            for (i, part) in parts[..castable].iter().enumerate() {
+                let mut t = TestGame::new(2);
+                t.battlefield(P1, "Hill Giant");
+                t.answer_yes(P0, true);
+                t.answer(P0, DecisionKind::Option, Answer::Index(i));
+                let from = t.asked().len();
+                if discover == 4 {
+                    t.battlefield(P0, DATA);
+                    stack_library(&mut t, P0, &["Island", "Island", "Forest", card]);
+                    t.g.draw_cards(P0, 2);
+                    t.g.flush_events();
+                } else {
+                    let both = t.battlefield(P0, ELLIE_AND_ALAN);
+                    // {4}{G}{G}{G}
+                    t.graveyard(P0, "Pelakka Wurm");
+                    stack_library(&mut t, P0, &["Forest", card]);
+                    t.activate(P0, both, 0, &[]).unwrap();
+                }
+                t.resolve();
+                let case = format!("{card}: {part} with discover {discover}");
+                let options = parts[..castable].iter().map(|p| format!("Cast {p}"));
+                let choice = vec![options.collect::<Vec<_>>()];
+                let expected = if castable == 1 { vec![] } else { choice };
+                assert_eq!(parts_offered(&t, from), expected, "{case}");
+                let spell = *t.g.stack.last().expect(&case);
+                assert_eq!(t.obj(spell).chars.name, *part, "{case}");
+                let printed = &t.obj(spell).card.as_ref().unwrap().name;
+                assert!(printed.starts_with(card), "{case}: {printed}");
+            }
         }
-        // (The first part is what the default casts.)
-        assert_eq!(t.zone(id), Zone::Stack, "{card}");
-        t.resolve_all();
     }
 }
 
@@ -616,7 +651,7 @@ fn top_revealed(g: &Game) -> bool {
 
 #[test]
 fn siskos_next_card_isnt_revealed_until_the_spell_is_cast() {
-    cr!("401.5", "601.2i", "305.1");
+    cr!("401.5", "601.2i", "305.1", "614.12a", "602.2b");
     const SISKO: &str = "Benjamin Sisko, Besieged";
     ruling!(
         "Benjamin Sisko, Besieged",
@@ -642,8 +677,44 @@ fn siskos_next_card_isnt_revealed_until_the_spell_is_cast() {
     assert!(top_revealed(&t.g));
     t.resolve_all();
     assert_eq!(t.pt(t.named_on_battlefield("Endless One")[0]), (2, 2));
+    // "As an additional cost to cast this spell, sacrifice a creature.": as it's paid.
+    let choice = |d: &Decision| matches!(d, Decision::ChooseEntities { .. });
+    let top = |g: &Game| (top_revealed(g), g.library_top(P0));
+    let mut t = TestGame::new(2);
+    let next = t.library_top(P0, "Hill Giant");
+    let demon = t.library_top(P0, "Demon of Catastrophes");
+    t.battlefield(P0, SISKO);
+    let memnite = t.battlefield(P0, "Memnite");
+    t.lands(P0, "Swamp", 4);
+    let seen = watch(&mut t, P0, choice, top);
+    t.answer_choose(P0, &[e(memnite)]);
+    t.cast(P0, demon).go();
+    assert_eq!(*seen.lock().unwrap(), vec![(false, Some(next))]);
+    assert!(!t.on_battlefield(memnite) && top_revealed(&t.g));
+    // An ability whose cost changes the top card, Sinister Concoction: "{B}, Pay 1 life, Mill a
+    // card, Discard a card, Sacrifice this enchantment: Destroy target creature." The card to
+    // discard is chosen before the first is milled, and the next is revealed after all is paid.
+    let mut t = TestGame::new(2);
+    let next = t.library_top(P0, "Hill Giant");
+    let milled = t.library_top(P0, "Craw Wurm");
+    t.battlefield(P0, SISKO);
+    let concoction = t.battlefield(P0, "Sinister Concoction");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    for name in ["Shock", "Opt"] {
+        t.hand(P0, name);
+    }
+    t.lands(P0, "Swamp", 1);
+    let seen = watch(&mut t, P0, choice, top);
+    t.activate(P0, concoction, 0, &[e(bears)]).unwrap();
+    assert_eq!(*seen.lock().unwrap(), vec![(true, Some(milled))]);
+    assert_eq!(t.zone(milled), Zone::Graveyard(P0));
+    assert_eq!(
+        (top_revealed(&t.g), t.g.library_top(P0)),
+        (true, Some(next))
+    );
     // A land played from the top: "As this land enters, choose a creature type" is chosen before
-    // it enters (CR 614.12a), while it's still the top card. The next one is revealed after that.
+    // it enters (CR 614.12a), while it's still the top card, which was revealed before. The next
+    // one is revealed after that.
     let mut t = TestGame::new(2);
     let next = t.library_top(P0, "Hill Giant");
     let cavern = t.library_top(P0, "Cavern of Souls");
@@ -657,10 +728,11 @@ fn siskos_next_card_isnt_revealed_until_the_spell_is_cast() {
     );
     let cavern = t.g.current(cavern);
     t.play_land(P0, cavern).unwrap();
-    let during = seen.lock().unwrap().clone();
-    assert_eq!(during.len(), 1);
-    assert_ne!(during[0].1, Some(next));
-    assert!(top_revealed(&t.g));
+    assert_eq!(*seen.lock().unwrap(), vec![(true, Some(cavern))]);
+    assert_eq!(
+        (top_revealed(&t.g), t.g.library_top(P0)),
+        (true, Some(next))
+    );
 }
 
 // ---------------------------------------------------------------------------------------
@@ -761,7 +833,13 @@ fn each_optimization_annex_adds_a_charge_counter() {
             t.resolve_all();
             let expected = if x == 0 { 0 } else { 2 + n };
             assert_eq!(charge(&t, card), expected, "{n}");
-            // P1's, with the same X, doesn't get more.
+        }
+        // Tumble Magnet: "This artifact enters with three charge counters on it." P1's doesn't
+        // get more.
+        for (p, expected) in [(P0, 3 + n), (P1, 3)] {
+            let magnet = t.enter(p, "Tumble Magnet");
+            t.settle();
+            assert_eq!(charge(&t, magnet), expected, "{n}");
         }
         // Jefferies Tube: "{2}, {T}: Put two charge counters on target artifact." P0's artifact
         // gets more whoever puts them; P1's artifact doesn't.
@@ -864,7 +942,7 @@ fn chekov_replaces_each_draw_or_not() {
 
 #[test]
 fn chekov_finding_nothing_or_an_empty_library() {
-    cr!("614.11", "121.4", "704.5b", "608.2d");
+    cr!("614.11", "121.4", "704.5b", "608.2d", "701.20d");
     ruling!(
         "Pavel Chekov, First Posting",
         "If no card of the chosen type is found in your library, you don't get a card. You'll just randomize your library after revealing each of the cards in it."
@@ -874,22 +952,25 @@ fn chekov_finding_nothing_or_an_empty_library() {
         "If your library is empty, you can still choose to replace card draws with Pavel Chekov's effect. You won't put any cards into your hand, but you won't draw a card and thus won't lose the game for drawing a card while your library is empty."
     );
     let names = ["Shock", "Grizzly Bears", "Sol Ring", "Hill Giant"];
-    let mut t = TestGame::new(2);
-    t.battlefield(P0, CHEKOV);
-    set_library(&mut t, P0, &names);
-    navigate(&mut t, LAND);
-    t.g.draw_cards(P0, 1);
-    t.settle();
-    assert_eq!(t.hand_size(P0), 0);
-    assert_eq!(t.library_size(P0), 4);
-    for n in names {
-        assert_eq!(
-            t.g.find_in_zone(Zone::Library(P0), n).len(),
-            1,
-            "{n} left the library"
-        );
+    let mut orders = BTreeSet::new();
+    for seed in 0..8 {
+        let mut t = TestGame::new(2);
+        t.g.rng = rand_chacha::ChaCha8Rng::seed_from_u64(seed);
+        t.battlefield(P0, CHEKOV);
+        let revealed = set_library(&mut t, P0, &names);
+        navigate(&mut t, LAND);
+        t.g.draw_cards(P0, 1);
+        t.settle();
+        assert_eq!(t.hand_size(P0), 0);
+        let library = library_top_first(&t, P0);
+        // Each was revealed: reordered, it's a new object (CR 701.20d).
+        assert!(library.iter().all(|id| !revealed.contains(id)));
+        let mut order: Vec<String> = library.iter().map(|id| name_now(&t, *id)).collect();
+        orders.insert(order.clone());
+        order.sort();
+        assert_eq!(order, ["Grizzly Bears", "Hill Giant", "Shock", "Sol Ring"]);
     }
-    // They were all revealed, so all are new objects at the bottom.
+    assert!(orders.len() > 1, "never in another order");
     // An empty library: the draw can be replaced (either kind), or lose the game.
     for replaced in [Some(LAND), Some(NONLAND), None] {
         let mut t = TestGame::new(2);
@@ -956,7 +1037,8 @@ fn planet_killer_attacks_if_it_can_for_free() {
         Free,
         Tapped,
         Sick,
-        Defender,
+        /// "Enchanted creature can't attack or block."
+        Pacified,
         /// "Creatures can't attack you unless their controller pays {2} ..."
         Propaganda,
     }
@@ -965,7 +1047,7 @@ fn planet_killer_attacks_if_it_can_for_free() {
             Case::Free,
             Case::Tapped,
             Case::Sick,
-            Case::Defender,
+            Case::Pacified,
             Case::Propaganda,
         ] {
             let mut t = TestGame::new(players);
@@ -979,8 +1061,7 @@ fn planet_killer_attacks_if_it_can_for_free() {
                 Case::Tapped => {
                     t.g.tap(killer);
                 }
-                Case::Defender => {
-                    // "Enchanted creature ... can't attack or block."
+                Case::Pacified => {
                     attach_new(&mut t, P1, "Pacifism", e(killer));
                 }
                 Case::Propaganda => {

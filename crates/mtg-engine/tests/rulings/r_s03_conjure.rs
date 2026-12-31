@@ -79,10 +79,16 @@ fn conjured_cards_needn_t_come_from_the_deck_or_obey_deck_building_limits() {
         "Oracle of the Alpha",
         "The “Power Nine” are Ancestral Recall, Black Lotus, Mox Emerald, Mox Jet, Mox Pearl, Mox Ruby, Mox Sapphire, Timetwister, and Time Walk."
     );
+    ruling!(
+        "Oracle of the Alpha",
+        "You might think Yargle, Glutton of Urborg is part of the “Power Nine” because he has a power of 9. You would be wrong, but we encourage you not to debate this in front of Yargle."
+    );
     // Oracle of the Alpha: "When Oracle of the Alpha enters the battlefield, conjure the
     // Power Nine into your library, then shuffle." None of them is in P0's deck.
     supported("Oracle of the Alpha");
     let mut t = TestGame::new(2);
+    let yargle = t.battlefield(P0, "Yargle, Glutton of Urborg");
+    assert_eq!(t.pt(yargle), (9, 3));
     let before = t.library_size(P0);
     t.enter(P0, "Oracle of the Alpha");
     t.resolve_all();
@@ -102,6 +108,7 @@ fn conjured_cards_needn_t_come_from_the_deck_or_obey_deck_building_limits() {
         assert_eq!(found.len(), 1, "{name}");
         assert_eq!(t.obj(found[0]).owner, P0);
     }
+    assert!(in_library(&t, P0, "Yargle, Glutton of Urborg").is_empty());
 }
 
 #[test]

@@ -469,10 +469,11 @@ fn temporal_tribulation_brings_back_new_objects() {
         put_counters(&mut t, giant, counters::PLUS1, 2);
         put_counters(&mut t, land, counters::CHARGE, 1);
         t.g.tap(land);
+        // (Whichever is the first target.)
         if flashback {
             let card = t.graveyard(P0, TRIBULATION);
             add_mana(&mut t, P0, ManaType::U, 6);
-            t.answer_targets(P0, &[e(giant), e(land)]);
+            t.answer_targets(P0, &[e(land), e(giant)]);
             t.cast(P0, card)
                 .method(CastMethod::Keyword(KeywordKind::Flashback))
                 .go();
@@ -497,7 +498,8 @@ fn temporal_tribulation_brings_back_new_objects() {
         t.resolve_all();
         assert!(t.on_battlefield(giant) && t.on_battlefield(land));
         assert!(t.g.current(giant) != exiled && t.g.current(giant) != giant);
-        assert_eq!(t.obj_now(land).controller, P1);
+        let controllers = [giant, land].map(|id| t.obj_now(id).controller);
+        assert_eq!(controllers, [P0, P1]);
         assert_eq!((plus1(&t, giant), t.pt(giant)), (0, (3, 3)));
         assert_eq!(t.counters(land, counters::CHARGE), 0);
         assert!(!is_tapped(&t, land));

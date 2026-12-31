@@ -4,7 +4,7 @@
 use crate::r_oct26_1_common::{e, named, plus1};
 use crate::r_oct26_2_common::named_lands;
 use crate::r_oct26_3_common::{dies, siege, FOE};
-use crate::r_oct26_4_common::could_attack;
+use crate::r_oct26_4_common::{could_attack, jurati_copies, reg_copies, shore_leave, JURATI};
 use crate::r_p020_common::{entered_as_riftwatcher, RIFTWATCHER};
 use crate::r_p021_common::{assert_printed, dressed_giant, red};
 use crate::r_p023_common::{assert_wolf, dressed_wolf, enter_copying};
@@ -229,7 +229,7 @@ fn no_creature_to_target_means_no_token() {
 
 #[test]
 fn an_illegal_target_means_no_token() {
-    cr!("608.2b", "115.6");
+    cr!("608.2b");
     ruling!(
         "Giant Space Amoeba",
         "Similarly, if the ability does trigger, but the target creature is an illegal target as the ability tries to resolve, the ability won't resolve and none of its effects will happen. You won't create a token copy in that case either."
@@ -272,14 +272,6 @@ fn the_amoebas_ability_after_its_controller_changes() {
 // ---------------------------------------------------------------------------------------
 
 const PLANET: &str = "Shore Leave Planet";
-
-/// P0's Planet becomes a copy of `of`; the ability resolves, and what it causes.
-fn shore_leave(t: &mut TestGame, planet: ObjectId, of: ObjectId) {
-    add_mana(t, P0, ManaType::U, 5);
-    // The first activated ability is "{T}: Add {U}."
-    t.activate(P0, planet, 1, &[e(of)]).unwrap();
-    t.resolve_all();
-}
 
 /// `id` has the exceptions: not legendary, an artifact and a Robot besides the creature types,
 /// and no longer a land.
@@ -604,25 +596,6 @@ fn colossal_clone_master_enters_as_the_copy() {
 // damage to a player, create a token that's a copy of target artifact token you control."
 // ---------------------------------------------------------------------------------------
 
-const JURATI: &str = "Jurati, Cordial Queen";
-
-/// P0's Jurati deals combat damage to P1, and her ability copies the token `of`. Returns the
-/// new tokens.
-fn jurati_copies(t: &mut TestGame, of: ObjectId) -> Vec<ObjectId> {
-    supported(JURATI);
-    let jurati = t.battlefield(P0, JURATI);
-    attack_with(t, &[(jurati, FOE)]);
-    t.answer_targets(P0, &[e(of)]);
-    let before = t.g.battlefield.clone();
-    t.advance_to(P0, Step::CombatDamage);
-    t.settle();
-    let ability = abilities_from(t, jurati);
-    assert_eq!(ability.len(), 1);
-    assert_eq!(targets_of(t, ability[0]), vec![e(of)]);
-    t.resolve_all();
-    new_tokens(t, P0, &before)
-}
-
 /// P0's 1/1 colorless Borg artifact creature token, from Stratagem Emulator.
 fn borg_token(t: &mut TestGame) -> ObjectId {
     let before = t.g.battlefield.clone();
@@ -730,18 +703,6 @@ fn juratis_ability_needs_an_artifact_token() {
 // ---------------------------------------------------------------------------------------
 
 const REG: &str = "Reg Barclay, Fidgety Fantasist";
-
-/// P0 draws two cards with Reg Barclay, whose ability copies `of`. Returns the new token.
-fn reg_copies(t: &mut TestGame, of: ObjectId) -> ObjectId {
-    let before = t.g.battlefield.clone();
-    t.answer_targets(P0, &[e(of)]);
-    t.g.draw_cards(P0, 2);
-    t.g.flush_events();
-    t.resolve_all();
-    let made = new_tokens(t, P0, &before);
-    assert_eq!(made.len(), 1);
-    made[0]
-}
 
 #[test]
 fn reg_barclay_copies_whats_printed() {
