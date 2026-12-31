@@ -170,6 +170,8 @@ pub struct State {
     pub timed: Vec<String>,
     /// Every source of mana the timeline has named.
     pub sourced: Vec<ObjectId>,
+    /// What had its player search last, if an answer has said all that is found.
+    pub searched: Option<(Key, ObjectId)>,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -1133,6 +1135,14 @@ impl State {
     }
 
     fn unanswered(&mut self, g: &Game, me: usize, d: &Decision) -> Answer {
+        // (Asked here for each place or kind of card.)
+        let of = source_of(d).map(|o| (key(g, me), o));
+        if of.is_some() && of == self.searched && searches(d) {
+            let none = Answer::Entities(vec![]);
+            if unfit(g, d, &none).is_none() {
+                return none;
+            }
+        }
         // What only this engine asks: the order of things the sources of scenarios don't
         // think matters, and which mana pays for what.
         let what = brief(&format!("{d:?}"), 300);
@@ -1716,6 +1726,10 @@ impl State {
                                 let m = brief(&format!("{m:?}"), 200);
                                 self.fail(g, format!("what was refused is answered by {m}"));
                             }
+                            if matches!(m, Move::Say(Topic::Search, _)) && searches(d) {
+                                let of = source_of(d).filter(|_| rest.is_none());
+                                self.searched = of.map(|o| (k, o));
+                            }
                             let mut gone = std::mem::take(&mut self.also);
                             // (What came with it was worth waiting for.)
                             self.passed.retain(|(at, _)| *at != k);
@@ -2241,6 +2255,17 @@ impl State {
                 }
                 Fit::No
             }
+            // (A vote for a card without a label.)
+            (
+                Decision::ChooseEntities { candidates, .. },
+                Move::Say(Topic::Vote, Said::Word(w)),
+            ) => {
+                let named = |e: &&Entity| e.object().is_some_and(|o| g.obj(o).chars.name == *w);
+                match candidates.iter().filter(named).collect::<Vec<_>>()[..] {
+                    [e] => legal(Answer::Entities(vec![*e]), None),
+                    _ => Fit::No,
+                }
+            }
             (Decision::ChooseTargets { .. }, Move::Targets(slots)) => {
                 if slots.iter().all(|(n, _)| n.starts_with(KEPT)) {
                     return Fit::No;
@@ -2381,6 +2406,17 @@ impl State {
                             && !targets =>
                     {
                         let q = self.queues.get(k).cloned().unwrap_or_default();
+                        // (An answer before it may say what is chosen here.)
+                        let says = |e: &Entry| {
+                            let What::Do(Move::Say(_, Said::Pick(v))) = &e.what else {
+                                return false;
+                            };
+                            let v = self.picked(g, v).unwrap_or_default();
+                            !v.is_empty() && v.iter().all(|e| candidates.contains(e))
+                        };
+                        if q[..i].iter().any(says) {
+                            return Fit::No;
+                        }
                         for (j, e) in q.iter().enumerate().skip(i + 1) {
                             if takes_priority(&e.what) {
                                 break;
@@ -2430,7 +2466,10 @@ impl State {
                         // (What helps to pay for a spell is said with its mana.)
                         let helps = matches!(d, Decision::ChooseEntities { prompt, .. }
                             if pays_with(prompt));
-                        if helps && !v.iter().all(|e| candidates.contains(e)) {
+                        if helps
+                            && (!v.iter().all(|e| candidates.contains(e))
+                                || self.another_way(2, format!("whether {v:?} helps to pay")) == 1)
+                        {
                             return Fit::No;
                         }
                         let all = candidates.len() <= *min as usize;
@@ -3248,9 +3287,20 @@ impl State {
             return self.all_cast(g, k, i, d, v, candidates);
         }
         let within = v.iter().filter(|e| candidates.contains(e)).count();
+        // (What is found in one place after the other, or of one kind after the other, is one
+        // answer there.)
+        let found = t == Topic::Search && !self.refusing;
+        if found && within == 0 && min == 0 && !v.is_empty() {
+            let what = format!("whether {v:?} is what another search finds");
+            if self.another_way(2, what) == 1 {
+                let after = v.iter().map(Names::id).collect();
+                let rest = Some(Move::Say(t, Said::Pick(after)));
+                return Fit::Yes(Answer::Entities(vec![]), rest);
+            }
+        }
         if within < v.len()
             && within >= (min as usize).max(1)
-            && v.len() > max as usize
+            && (v.len() > max as usize || found)
             && !self.refusing
             && matches!(d, Decision::ChooseEntities { .. })
         {
@@ -3442,6 +3492,9 @@ impl State {
             Move::Say(Topic::May, Said::Yes) if retargets(prompt) => {
                 Fit::Yes(Answer::Bool(true), None)
             }
+            Move::Pay(true, c) if self.refusing && !self.could_pay(g, k, prompt, c) => {
+                Fit::Illegal(format!("{prompt} can't be paid from {:?}", c.mana))
+            }
             Move::Pay(b, c) => {
                 if let Some(v) = c.mana.as_ref().filter(|_| *b) {
                     self.pay_from(g, k, v);
@@ -3525,6 +3578,14 @@ impl State {
                     Topic::Choose | Topic::Copy | Topic::Search | Topic::Sacrifice | Topic::Discard,
                     Said::Pick(v),
                 ) => match v.is_empty() {
+                    // (It may be the answer for the first of several: none from this graveyard.)
+                    true if !self.refusing && self.picks_more(k, *t) => {
+                        let what = "whether none is chosen at all".to_string();
+                        match self.another_way(2, what) {
+                            0 => yes(false),
+                            _ => Fit::Yes(Answer::Bool(true), Some(m.clone())),
+                        }
+                    }
                     true => yes(false),
                     false if v.iter().all(|r| self.in_words(g, prompt, r)) => yes(true),
                     // (What is chosen is the next answer.)
@@ -3555,6 +3616,42 @@ impl State {
             },
             _ => Fit::No,
         }
+    }
+
+    /// Whether the player's next answers to such a question choose something after one that
+    /// chooses nothing.
+    fn picks_more(&self, k: &Key, t: Topic) -> bool {
+        let q = self.queues.get(k).map(Vec::as_slice).unwrap_or(&[]);
+        let now = q.iter().take_while(|e| !takes_priority(&e.what));
+        let mut picks = now.filter_map(|e| match &e.what {
+            What::Do(Move::Say(x, Said::Pick(v))) if *x == t => Some(v.is_empty()),
+            _ => None,
+        });
+        picks.next() == Some(true) && picks.any(|none| !none)
+    }
+
+    /// Whether a cost asked for ("Pay {3}?") can be paid with what the player has and the
+    /// sources said.
+    fn could_pay(&self, g: &Game, k: &Key, prompt: &str, c: &Choices) -> bool {
+        let Some(v) = &c.mana else {
+            return true;
+        };
+        let cost = prompt.find('{').map(|i| &prompt[i..]);
+        let end = |s: &&str| s.find(|c: char| !"{}/".contains(c) && !c.is_alphanumeric());
+        let cost = cost.map(|s| &s[..end(&s).unwrap_or(s.len())]);
+        let Some((cost, _)) = cost.and_then(mtg_engine::oracle::costs::parse_cost) else {
+            return true;
+        };
+        let mut ids: Vec<ObjectId> = Vec::new();
+        for r in v {
+            ids.extend(self.source_of_mana(g, r, &ids));
+        }
+        let p = PlayerId(k.2 as u8);
+        let mut copy = g.clone();
+        let from = [(p, ids)].into_iter().collect();
+        copy.special.mana_from = Some(Arc::new(Mutex::new(from)));
+        let ctx = mtg_engine::eval::Ctx::new(None, p);
+        copy.can_pay_cost(p, &cost, None, &ctx)
     }
 
     /// The player pays from these sources and no others.

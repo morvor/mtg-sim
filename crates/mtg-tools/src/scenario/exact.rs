@@ -430,6 +430,10 @@ fn refused_alone(
     }
 }
 
+/// The mana abilities of an action that is reversed aren't reversed with it (CR 734.1): an
+/// action begins here only if it can be taken.
+const KEPT_MANA: &str = "mana abilities kept after a reversal";
+
 /// What is said of an answer that names what can't be a target.
 const NO_TARGET: [&str; 2] = ["can't target ", " can't be a new target"];
 
@@ -450,8 +454,11 @@ fn play_once(t: &Timeline, progress: &Arc<Progress>, picks: Vec<usize>) -> Resul
             What::Do(Move::Say(Topic::ManaSource, Said::Nothing))
         )
     };
+    let keeps = |e: &Entry| matches!(e.what, What::Do(Move::Say(Topic::ReverseMana, Said::No)));
     if t.entries.iter().any(stops) {
         state.unread_left = Some("a payment that is given up".into());
+    } else if t.entries.iter().any(keeps) {
+        state.unread_left = Some(KEPT_MANA.into());
     }
     for e in &t.entries {
         let k = (e.turn, e.step, e.player);
@@ -1804,6 +1811,19 @@ impl Runner {
         let mut paid = c.mana.as_ref().map_or(0, Vec::len);
         let mut keeps = false;
         if let Some(q) = s.queues.get_mut(k) {
+            // (What is said before that is what those abilities cost.)
+            let now = q.iter().take_while(|e| !takes_priority(&e.what));
+            let of = |e: &Entry| matches!(e.what, What::Do(Move::Say(Topic::ReverseMana, _)));
+            let mut cost = now
+                .collect::<Vec<_>>()
+                .iter()
+                .position(|e| of(e))
+                .unwrap_or(0);
+            q.retain(|e| {
+                let gone = cost > 0 && matches!(e.what, What::Do(Move::Say(..)));
+                cost = cost.saturating_sub(1);
+                !gone
+            });
             while let Some(i) = q.iter().position(|e| !matches!(e.what, What::Check(_))) {
                 match &q[i].what {
                     What::Do(Move::Say(Topic::ReverseMana, s)) => keeps |= *s == Said::No,
@@ -1820,7 +1840,7 @@ impl Runner {
             }
         }
         if keeps {
-            s.unread = Some("mana abilities kept after a reversal".into());
+            s.unread = Some(KEPT_MANA.into());
         }
     }
 
@@ -1865,8 +1885,18 @@ impl Runner {
             let (what, card, face) = match a {
                 Action::PlayLand { card } => ("PlayLand", *card, None),
                 Action::Cast { card, method } => {
+                    if let CastMethod::FaceDown(k) = method {
+                        let k = match k {
+                            KeywordKind::Disguise => DISGUISED,
+                            _ => MORPHED,
+                        };
+                        let of = names.show(&self.g, Entity::Object(*card));
+                        let v = faces.entry(("Cast".to_string(), of)).or_default();
+                        v.push((k.to_string(), a.clone()));
+                    }
                     let options = self.g.cast_options(p, *card);
                     let of = options.iter().find(|o| o.method == *method);
+                    let of = of.filter(|_| !matches!(method, CastMethod::FaceDown(_)));
                     ("Cast", *card, of.map(|o| face_index(&o.face)))
                 }
                 Action::Special(SpecialAction::Other { name, obj: Some(o) }) => {
@@ -1980,17 +2010,44 @@ impl Runner {
                 if !of.iter().any(|(x, _)| *x == slug(f)) {
                     wrong.push(format!("not offered: {} {} ({f})", k.0, k.1));
                 }
+                // (Said without a face, it's the front one.)
+                let card = e.object().and_then(|o| self.g.obj(o).card.as_ref());
+                let front = card
+                    .and_then(|c| c.faces.first())
+                    .map(|f| slug(&f.chars.name));
                 let said = |x: &str| {
                     let mut of = want
                         .iter()
                         .filter(|w| w.what == o.what && w.object == o.object);
-                    of.any(|w| w.face.as_ref().is_some_and(|f| slug(f) == *x))
+                    of.any(|w| match &w.face {
+                        Some(f) => slug(f) == *x,
+                        None => front.as_deref() == Some(x),
+                    })
                 };
                 for (x, a) in of.iter().filter(|(x, _)| !said(x)) {
                     if mtg_api::legal::can_take(&self.g, p, a) {
                         wrong.push(format!("offered: {} {} ({x})", k.0, k.1));
                     }
                 }
+            }
+        }
+        // (That a card may be cast face down is said only where it may be cast face up too.)
+        let named = |o: &Offer| o.what == "Cast" && o.face.is_none();
+        for o in want.iter().filter(|o| named(o)) {
+            let same = |w: &&Offer| w.what == o.what && w.object == o.object;
+            let Some(e) = o.object.as_ref().and_then(|r| names.find(&self.g, r)) else {
+                continue;
+            };
+            if want.iter().filter(same).count() > 1 {
+                continue;
+            }
+            let k = (o.what.clone(), names.show(&self.g, e));
+            let of = faces.get(&k).map(Vec::as_slice).unwrap_or(&[]);
+            let is_down = |x: &str| [MORPHED, DISGUISED].contains(&x);
+            let (down, up): (Vec<_>, Vec<_>) = of.iter().partition(|(x, _)| is_down(x));
+            let can = |(_, a): &&(String, Action)| mtg_api::legal::can_take(&self.g, p, a);
+            if let Some((x, _)) = down.into_iter().find(can).filter(|_| up.iter().any(can)) {
+                wrong.push(format!("offered: {} {} ({x})", k.0, k.1));
             }
         }
         for (k, v) in &wanted {
@@ -2023,6 +2080,10 @@ impl Runner {
         }
     }
 }
+
+/// What an offer to cast a card face down says in place of a face.
+const MORPHED: &str = "morphed";
+const DISGUISED: &str = "disguised";
 
 /// Activates the only mana ability of an object that can be activated: whether that was done.
 fn makes_mana(g: &mut Game, p: PlayerId, id: ObjectId) -> bool {
@@ -2063,7 +2124,8 @@ fn activated(g: &Game, id: ObjectId) -> Vec<Vec<Ability>> {
     let mut out: Vec<Vec<Ability>> = Vec::new();
     for a in first {
         let one = |v: &&mut Vec<Ability>| {
-            same_effect(&v[0], a) && one_printed(&c.rules_text, &v[0].text, &a.text)
+            let one = |b: &Ability| one_printed(&c.rules_text, &b.text, &a.text);
+            same_effect(&v[0], a) && (one(&v[0]) || only_elsewhere(&v[0], a))
         };
         match out.iter_mut().find(one) {
             Some(v) => v.push(a.clone()),
@@ -2150,6 +2212,18 @@ fn same_effect(a: &Ability, b: &Ability) -> bool {
                 format!("{:?} {:?}", a.body, a.condition)
             };
             what(a) == what(b)
+        }
+        _ => false,
+    }
+}
+
+/// Whether two activated abilities are one that works in two zones (commander ninjutsu, CR
+/// 702.49d).
+fn only_elsewhere(a: &Ability, b: &Ability) -> bool {
+    match (&a.kind, &b.kind) {
+        (AbilityKind::Activated(x), AbilityKind::Activated(y)) => {
+            let costs = [&x.cost, &y.cost].map(|c| format!("{c:?}"));
+            x.zone != y.zone && a.text == b.text && costs[0] == costs[1]
         }
         _ => false,
     }
