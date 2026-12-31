@@ -124,8 +124,11 @@ fn turned_face_up_or_leaves_or_is_dealt_damage_and_destroys() {
             );
             shield(t, l);
             let c = enters(t, P0, n, 0);
-            vanish(t, b.bear);
-            stacked(t, 0, "another creature left");
+            // (Of an earlier turn and of this one.)
+            for x in [b.bear, t.battlefield(P0, "Memnite")] {
+                vanish(t, x);
+                stacked(t, 0, "another creature left");
+            }
             for z in [Zone::Exile, Zone::Hand(P0), Zone::Graveyard(P0)] {
                 let f = &mut fork(t);
                 aim(f, l);

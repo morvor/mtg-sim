@@ -198,9 +198,11 @@ fn at_the_beginning_of_a_step_exile() {
             for x in [a.bear, g, b.land, b.jace] {
                 tap(t, x);
             }
+            // (Artifacts: a tapped and an untapped one.)
+            let stone = t.battlefield(P1, "Mind Stone");
             aim(t, g);
             let s = enters_n(t, n, 1);
-            offered(t, &objs(&[b.ring, b.seal, g]));
+            offered(t, &objs(&[b.ring, stone, b.seal, g]));
             let mut f = fork(t);
             res(t, &["Hill Giant@1 -> X"]);
             let mut left = fork(&f);
@@ -961,8 +963,10 @@ fn it_enters_and_exiles_for_a_while() {
             let d = t.battlefield(P0, "Trained Armodon");
             give(t, d, P1);
             t.battlefield(P1, "Hill Giant");
+            // (Artifacts: a tapped and an untapped one.)
+            let stone = t.battlefield(P1, "Mind Stone");
             let c = came_at(t, n, &[obj(d)]);
-            offered(t, &objs(&[b.bear, b.ring, d]));
+            offered(t, &objs(&[b.bear, b.ring, stone, d]));
             let mut f = fork(t);
             res(t, &["Trained Armodon@1 -> X"]);
             fresh(t);

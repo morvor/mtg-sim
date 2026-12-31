@@ -266,6 +266,8 @@ fn it_enters_and_destroys_a_target_creature_with_a_quality() {
             for x in [a.bear, b.ring, g] {
                 tap(t, x);
             }
+            // (Untapped, and it entered this turn.)
+            t.battlefield(P1, "Runeclaw Bear");
             let m = t.battlefield(P0, "Memnite");
             let k = soldiers(t, P0)[0];
             enters(t, P0, n, 0);
@@ -624,6 +626,8 @@ fn when_you_do_something_as_it_enters_destroy_or_when_an_aura_falls_off() {
             let a = zoo(t, P0);
             tap(t, a.land);
             let (b, c) = (zoo(t, P1), zoo(t, P2));
+            // (P1 could pay {2} too.)
+            untap(t, b.ring);
             t.lands(P0, "Wastes", 3);
             came(t, n);
             assert_eq!(aimed(t), 0, "no target yet");
