@@ -3494,3 +3494,31 @@ next clean-room agent there: only one may edit the crate, and another session (r
   change makes a new one) and the whole log, so it grows with the length of the game. In the forced game of `docs/turing-machine/README.md` (release build) one takes 3.7 ms after 50 steps of the machine (2,200 objects) and
   26.5 ms after 300 (9,400 objects); with 3.5 castings a step that's 93 of a step's 490 ms by then (13 of 60 stacks sampled there were in it), and over half of what a step has slowed down (340 ms at the start). An ordinary
   game has far fewer objects: its decks' cards and one more for each zone change. Objects behind an `Arc`, copied as they change, would make every copy of the game cheap, those of the castability checks (`with_card_gone`, `spell_characteristics`) too.
+
+## Left by wizards-answers-1 (Dec 31): engine changes its research confirmed, not made yet
+
+Each was worked out by an investigator and checked by a skeptic against the CR, the rulings and the posts of Wizards' rules people (`docs/wizards-answers/index.tsv`, nearly all with status `open`; T = Tabak, D = Dunks,
+`https://bsky.app/profile/<handle>/post/<id>`). None goes against a reading the user decided. How sure the skeptic was stands in brackets. The item goes on with them (its part 3B) before the remaining test batches.
+
+- **The monarch's successor** (96%; 726.4, T 3lyyfndvqa222): the next player in turn order who *can* become the monarch does; `successor()` (`monarch_initiative.rs`) asks only who is still in the game, so nobody does after Jared
+  Carthalion, True Heir stopped the first one. No monarch only if nobody can. The initiative has no such words: leave it.
+- **Magar of the Magic Strings** (96%; 707.12, T 3lo4ybiaee22h): the copy is created in the graveyard and cast from there, not from outside the game (`NamedCopy::LastKnown`, `copy_rules.rs`). Garth One-Eye (707.13) stays. The last
+  sentence of the Why of `copy-of-a-card-that-left-is-made-where-it-was` then has to be updated, not its decision.
+- **The Celestial Toymaker** (94%; T 3m4bxtifvh22r, 3n5525w26nc2f): grouping nothing into empty piles doesn't count, a single pile does. No event for empty piles (`piles.rs`, Camouflage and Raging River in `combat.rs`); seven cards report
+  none for the one pile they make: Triumph of Saint Katherine, Mangara's Tome, Parallel Thoughts, Ghastly Conscription, Jeskai Infiltrator, Expose the Culprit, Become Anonymous.
+- **Avatar Aang airbending himself** (94%; 603.10, D 3me2ww3jow22i): his ability triggers, looking back (`kwa/bending.rs`, `triggers.rs`), once for several permanents.
+- **Permanents that lose their abilities as they enter** (95%; 306.5b, 715.3a, 614.12, T 3lkhnngao7c2b): a creature Saga or planeswalker entering under Humility or Dress Down gets no lore or loyalty counters, nor does Urza's Saga named by
+  Alpine Moon. Judged on the permanent as it would exist, so Yixlid Jailer doesn't matter; Spark Rupture, Kaito and `entering-counters-dont-count-as-it-enters` stay. Urza's Saga under Blood Moon: none either (91%, beyond the letter of
+  305.7; T 3mrutlxv4lc2l and D 3mcuw2wojq22h lean the other way and have to be named).
+- **Caged Sun with Crumbling Vestige** (97%; 605.1b): the Sun hears a land's ability that uses the stack and adds mana of the chosen color, too (Crumbling Vestige, Branch of Vitu-Ghazi; an activated ability of a land that isn't a mana
+  ability), and its own trigger is then a mana ability. `Event::ManaAbilityAdded` is emitted for mana abilities only. Never emit it for triggered *mana* abilities: the Sun as a land would trigger itself, with the postponed loops.
+- **Volrath's Shapeshifter** (93%; T 3lbcom5m5wv2m, D 3me2xekzf6c2i): another card on top of the graveyard, even of the same name, gives new instances of its abilities (once each turn, chosen names). The same card on top again: kept,
+  provisional (65%; D 3me3fl3nu4c23 finds the rules unclear).
+- **A copied miracle trigger** (92%; D 3mkwc5mxop22i, T 3metgbplyok25, both of whom dislike it): the controller of a copy may cast the card from the hand of its owner (`kw/miracle.rs` wants it in the controller's hand). What a countered
+  original does to the copy is unsettled: left out.
+- **Raphael, Tag Team Tough** (88%; T 3mgbhek6yis2a): "to a player for the first time each turn" is counted for each player damaged; the batched wording (Stensia) stays.
+- **Promising Stairs with Spy Kit** (85%; T 3ma75yubdwc2b): the names a Room with an unlocked door has from Spy Kit count (`kw/room_door_names.rs`), only for permanents that are Rooms.
+- Provisional: **Heartwood Dryad with Aether Web** can't block creatures with shadow (75%; T 3lku3wcriqk2y), **Archmage Ascension under Stranglehold** can't replace a draw with a search (65%, for searches only: the
+  rulings of Solemnity, Suncleanser, Blightbeetle and Blossombind let a player choose a replacement that can't be carried out, and have to be named).
+- Entries and tests without an engine change: Koh, the Face Stealer (98%); Corpse Augur with dredge (90%); Savage Beating outside combat (75%; its row says `out-of-scope`); Arena of Glory under Damping Sphere (95%); a note for The Madcap Jester; and
+  Dunks' post in `impossible-choice-options-not-offered` and `unenterable-aura-not-chosen` quoted whole (D 3mfdd6vejtk24: "That seems like an oversight to me that we should fix").
