@@ -525,7 +525,8 @@ fn no_maximum_deck_size() {
     d.extend(["Opt", "Opt", "Lightning Bolt", "Mountain"].map(card));
     d.resize(250, card("Plains"));
     let p = check_commander(&d, &whtz, &[], false);
-    // (The Mountain is both red and a source of red mana.)
+    // (The Mountain is named for two rules: the data gives it a red color identity, and it could
+    // produce red mana.)
     assert_eq!(p.len(), 4, "{p:?}");
     assert!(has(
         &p,
