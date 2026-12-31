@@ -811,11 +811,18 @@ fn the_position() -> &'static Position {
 
 /// Plays the tape's steps with the engine, comparing at the end of every turn.
 fn play(t: &Tape) {
-    // While the engine's games are being recorded for a clean-room reference (docs/CI.md), a
-    // few steps are plenty: each has some 150 records of a big table.
-    let recorded = ["LAYERS", "COMBAT", "COSTS", "SETTLE", "STACK"]
-        .iter()
-        .any(|k| std::env::var_os(format!("MTG_{k}_SNAPSHOT")).is_some());
+    // While the engine's games are being recorded for a clean-room reference (docs/CI.md), one
+    // step is plenty: a step has some 150 records of a big table (8 MB of the replacement log).
+    let recorded = [
+        "MTG_REPLACE_LOG",
+        "MTG_LAYERS_SNAPSHOT",
+        "MTG_COMBAT_SNAPSHOT",
+        "MTG_COSTS_SNAPSHOT",
+        "MTG_SETTLE_SNAPSHOT",
+        "MTG_STACK_SNAPSHOT",
+    ]
+    .iter()
+    .any(|k| std::env::var_os(k).is_some());
     let steps = if recorded { t.steps.min(1) } else { t.steps };
     let mut run = Run::new(the_position(), Machine::new(t.cells), t.from);
     let before = run.turns;

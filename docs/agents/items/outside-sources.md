@@ -42,8 +42,11 @@ The three accounts through Bluesky's public API (no account needed). (1) Every r
 (archive.org; 1,279 questions whose answers quote only current rule text first), leaving out what RulesGuru has.
 
 ## turing-machine-1 (C, section 3): the forced game — done
-Done: `docs/turing-machine/README.md`. No rules bug found; the blank symbol's type (Cephalid) no longer exists, so an Octopus stands for it. Left: hundreds of steps only run when asked for
-(`MTG_TURING_STEPS`), as a step takes 2 seconds in a debug build; the four compiled cards still lack the round trip.
+Done: `docs/turing-machine/README.md`. **The normal test run plays 44 steps, not hundreds**: four tapes of 11 steps each (333 turns), which use the whole program between them; one halts. The 301 steps in a row (2,345 turns) are only
+played when asked for (`MTG_TURING_STEPS=301`, 2 minutes in a release build), as a step takes 2 seconds in a debug build. The game found no rules bug; the blank symbol's type (Cephalid) no longer exists, so an Octopus stands for it. The review found
+two older bugs next to the engine's shortcut the item changed: spells that could be cast weren't offered (Strangling Soot against Umbra Stalker, Wilt in the Heat from the graveyard).
+Left: nobody runs the long tape regularly (a scheduled run could, docs/CI.md); each casting copies the whole game to be undone (`docs/agents/engine-gaps.md`); Wheel of Sun and Moon, Wild Evocation, Vigor and Coalition Victory still lack the
+round trip.
 
 Build the paper's position directly, run it for hundreds of steps, and compare with a small simulator of the (2,18) machine after each: every token's type, size, color, controller and tapped state. Check each card's current Oracle text
 against the paper's (2018 wording) first. The game runs on its own test, bounded to about a minute.
