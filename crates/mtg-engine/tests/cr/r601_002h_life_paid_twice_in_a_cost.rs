@@ -120,6 +120,39 @@ fn whenever_you_lose_life_triggers_once_for_both_symbols() {
     }
 }
 
+/// Drivnod, Carnage Dominus: "{B/P}{B/P}, Exile three creature cards from your graveyard: ..."
+#[test]
+fn two_phyrexian_symbols_of_an_activation_cost_are_one_payment_of_life() {
+    const DRIVNOD: &str = "Drivnod, Carnage Dominus";
+    cr!("107.4f", "119.4", "602.2b");
+    interp!("phyrexian-symbols-of-a-cost-one-life-payment");
+    supported(DRIVNOD);
+    for ways in [
+        [LIFE, LIFE],
+        [EITHER, EITHER],
+        [LIFE, EITHER],
+        [EITHER, LIFE],
+    ] {
+        // (Life, cards in the library, what's left; not at all with 3 life.)
+        for (life, library, expected) in [
+            (20, 3, Some((16, 3))),
+            (20, 4, Some((20, 0))),
+            (3, 10, None),
+        ] {
+            let mut t = main_phase(&[ASHIOK], library);
+            t.g.players[0].life = life;
+            for _ in 0..3 {
+                t.graveyard(P0, "Grizzly Bears");
+            }
+            let drivnod = t.battlefield(P0, DRIVNOD);
+            announce(&mut t, &ways);
+            let done = t.activate(P0, drivnod, 0, &[]).is_ok();
+            let left = done.then(|| left(&t));
+            assert_eq!(left, expected, "{life} life, {library} cards, {ways:?}");
+        }
+    }
+}
+
 /// K'rrik, Son of Yawgmoth: "For each {B} in a cost, you may pay 2 life rather than pay that
 /// mana." That life is part of the same payment.
 #[test]
@@ -328,6 +361,38 @@ fn symbols_left_to_the_automatic_payment_are_paid_in_the_order_chosen_too() {
         let what = format!("{swamps} Swamps, {library} cards, {life} life");
         assert_eq!(orders(&t).len(), asked, "{what}");
         assert_eq!(left(&t), expected, "{what}");
+    }
+}
+
+/// Two cards in the library: 4 life for Dismember's symbols and the additional 3 are lost in
+/// either order, 7 life. (As three payments of 2, 2 and 3 life, the first would exile the cards,
+/// and 6 life would do.)
+#[test]
+fn a_target_is_offered_if_there_is_life_for_the_symbols_in_one_payment_and_for_it() {
+    cr!("107.4f", "119.4", "601.2c", "601.2h");
+    interp!("phyrexian-symbols-of-a-cost-one-life-payment");
+    interp!("unaffordable-choices-arent-offered");
+    for ways in [
+        [LIFE, LIFE],
+        [EITHER, EITHER],
+        [LIFE, EITHER],
+        [EITHER, LIFE],
+    ] {
+        for (life, ok) in [(5, false), (6, false), (7, true)] {
+            let mut t = main_phase(&[ASHIOK, "Wastes"], 2);
+            t.battlefield(P1, "Grizzly Bears");
+            let terror = t.battlefield(P1, "Terror of the Peaks");
+            t.g.players[0].life = life;
+            let dismember = t.hand(P0, "Dismember");
+            announce(&mut t, &ways);
+            t.answer_targets(P0, &[Entity::Object(terror)]);
+            let cast = t.cast(P0, dismember).try_go().is_ok();
+            assert_eq!(
+                (could_target(&t, terror), cast),
+                (ok, ok),
+                "{ways:?}, {life} life"
+            );
+        }
     }
 }
 

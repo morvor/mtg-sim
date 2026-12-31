@@ -384,7 +384,13 @@ pub(crate) fn announced_as_life(g: &Game, stack_obj: Option<ObjectId>) -> usize 
         .count()
 }
 
-/// The same with which symbol it is ([`phyrexian_colors`]).
+/// The life its controller announced they'd pay for Phyrexian symbols of the cost of `announced`
+/// ([`as_announced`]; [`crate::mana::SpendContext::life_announced`]).
+pub(crate) fn life_announced(g: &Game, announced: ObjectId) -> u32 {
+    2 * announced_as_life(g, Some(announced)) as u32
+}
+
+/// [`announced_phyrexian`], with which symbol it is ([`phyrexian_colors`]).
 fn phyrexian_announcement(g: &Game, stack_obj: Option<ObjectId>, k: u16) -> Option<(i64, usize)> {
     let v = g
         .obj(stack_obj?)

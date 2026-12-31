@@ -420,9 +420,7 @@ impl<'a> TargetCosts<'a> {
                 Paying::Ability(a) => {
                     let ctx =
                         crate::activation_costs::with_ability_targets(g, a.ctx.clone(), Some(a.id));
-                    let announced = |c| crate::cost_rules::as_announced(g, a.id, c);
-                    let costs = costs.into_iter().map(announced).collect();
-                    g.activation_payable(a.p, a.src, a.a, a.chars, costs, &ctx)
+                    g.activation_payable(a.p, a.src, a.a, a.chars, costs, Some(a.id), &ctx)
                 }
             };
             self.seen.borrow_mut().insert(key, ok);
