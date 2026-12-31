@@ -2,7 +2,7 @@
 //! only in literal parameters share a structure; abilities that differ in a semantic choice
 //! don't.
 
-use mtg_engine::ability::{Ability, AbilityKind};
+use mtg_engine::ability::{Ability, AbilityDef, AbilityKind};
 use mtg_engine::card::{abilities_of, card, Layout};
 use mtg_engine::oracle::{compile, CompileContext};
 use mtg_engine::structure::fingerprint;
@@ -138,9 +138,14 @@ fn a_copied_once_each_turn_permission_has_the_printed_structure() {
     t.answer_choose(P0, &[Entity::Object(karador)]);
     let clone = t.enter(P0, "Clone");
     let of = |id: ObjectId| -> Vec<Ability> { t.obj_now(id).chars.abilities.clone() };
+    // (Copied abilities are linked only to each other, with a number of their own.)
     let structures = |a: &[Ability]| -> Vec<String> {
         let own = ["Karador, Ghost Chieftain", "Karador"];
-        a.iter().map(|a| fingerprint(a, &own)).collect()
+        let unlinked = |a: &Ability| AbilityDef {
+            link: 0,
+            ..AbilityDef::clone(a)
+        };
+        a.iter().map(|a| fingerprint(&unlinked(a), &own)).collect()
     };
     let uids = |a: &[Ability]| -> Vec<u64> { a.iter().map(|a| a.uid).collect() };
     let (printed, copied) = (of(karador), of(clone));
