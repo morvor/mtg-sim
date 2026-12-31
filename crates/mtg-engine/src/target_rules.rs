@@ -540,7 +540,7 @@ pub fn reselect_at_random(
             continue;
         };
         let ctx = ctx_at(g, id, &cur, *i);
-        let cands: Vec<Entity> = g
+        let mut cands: Vec<Entity> = g
             .legal_target_candidates(spec, &ctx, id)
             .into_iter()
             .filter(|c| *c != Entity::Object(id) && !except.contains(c))
@@ -554,6 +554,7 @@ pub fn reselect_at_random(
         if cands.is_empty() {
             continue;
         }
+        g.sort_apnap(&mut cands);
         let k = g.random_range(0, cands.len() as u32 - 1) as usize;
         *selected += 1;
         cur[i.cm].targets[i.slot][i.pos] = cands[k];
