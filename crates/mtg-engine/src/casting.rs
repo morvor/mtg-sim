@@ -5513,7 +5513,9 @@ impl Game {
             {
                 false
             }
-            CostPart::DiscardSelf => so.is_some_and(|o| o.zone == Zone::Hand(p)),
+            CostPart::DiscardSelf => {
+                so.is_some_and(|o| o.zone == Zone::Hand(p) && !self.token_that_left(o.id))
+            }
             CostPart::Discard { filter, count, .. } => {
                 let n = self.eval_value(count, ctx).max(0) as usize;
                 let cands: Vec<ObjectId> = self
@@ -5529,7 +5531,7 @@ impl Game {
                 crate::target_groups::can_choose_together(self, filter, &cands, n, ctx)
             }
             CostPart::DiscardHand => true,
-            CostPart::ExileSelf => so.is_some(),
+            CostPart::ExileSelf => so.is_some_and(|o| !self.token_that_left(o.id)),
             CostPart::Exile {
                 filter,
                 zone,
@@ -6985,6 +6987,8 @@ impl Game {
                 // Counters it puts are put as a cost, not by an effect (CR 118, 602.2b).
                 c.paying_cost = true;
                 let restricted = crate::cost_effects::as_paid(self, e, &c);
+                // CR 119.7: "an opponent gains 1 life" isn't done with an opponent who can't.
+                crate::draw_rules::leave_possible_players(self, e, &mut c);
                 self.exec(restricted.as_ref().unwrap_or(e), &mut c);
                 // "Unattach an Equipment from ~": the Equipment ("that Equipment's mana
                 // value") and what it was attached to.

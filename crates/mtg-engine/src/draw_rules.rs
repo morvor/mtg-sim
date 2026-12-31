@@ -191,6 +191,46 @@ fn acted_on(e: &Effect) -> [Option<&Sel>; 2] {
 /// for the effect that asks for it (`choices::choose`).
 pub const PLAYERS_LEFT: Var = vars::USER + 6062;
 
+/// The players a cost action that starts with the choice of one can be done with: "an
+/// opponent gains 1 life" only with one who can gain life (CR 119.7). None for any other
+/// action.
+pub(crate) fn players_for_cost(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<PlayerId>> {
+    let Effect::Seq(v) = e else {
+        return None;
+    };
+    let (
+        Effect::Choose {
+            who,
+            kind: kind @ (ChoiceKind::Opponent | ChoiceKind::Player),
+        },
+        rest,
+    ) = v.split_first()?
+    else {
+        return None;
+    };
+    let mut left = players_possible(g, who, kind, rest, ctx);
+    left.retain(|p| {
+        let mut ctx = ctx.clone();
+        ctx.chosen_player = Some(*p);
+        let mut rest = rest.iter();
+        rest.all(|e| crate::life_totals::cost_life_gain_possible(g, e, &ctx))
+    });
+    Some(left)
+}
+
+/// Leaves the choice of a player that the cost action `e` starts with, each time it's done,
+/// to those it can be done with ([`PLAYERS_LEFT`]).
+pub(crate) fn leave_possible_players(g: &Game, e: &Effect, ctx: &mut Ctx) {
+    let e = match e {
+        Effect::Repeat { effect, .. } => effect,
+        e => e,
+    };
+    if let Some(left) = players_for_cost(g, e, ctx) {
+        let left = left.into_iter().map(Entity::Player).collect();
+        ctx.vars.insert(PLAYERS_LEFT, left);
+    }
+}
+
 /// The instructions `e` of a "you may" the player chose to do, whose first choice (of an
 /// object or a player) offers only what the rest can be done with, as a player can't choose
 /// an impossible option (CR 608.2d): an Equipment some Samurai can have attached
@@ -364,6 +404,10 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     .all(|p| draws_left(g, p).is_none_or(|left| n <= left))
         }
         Effect::Seq(v) => in_order(g, v, ctx),
+        // (A cost's action, chosen for each time.)
+        Effect::Repeat { effect, .. } if crate::simultaneous::chosen_action(effect) => {
+            can_choose(g, effect, ctx)
+        }
         Effect::ChooseOne { options, .. } => options.iter().any(|(_, e)| can_choose(g, e, ctx)),
         // CR 608.2d: a player can't choose an impossible option. "You may look at (reveal)
         // the top card of your library" with no card there can't be chosen, so "if you do"

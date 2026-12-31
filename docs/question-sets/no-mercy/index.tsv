@@ -1,65 +1,65 @@
 id	status	ref	note
-1-1	open		
-1-2	open		
-1-3	open		
-1-4	open		
-1-5	open		
-1-6	open		
-1-7	open		
-1-8	open		
-1-9	open		
-1-10	open		
-1-11	open		
-1-12	open		
-1-13	open		
-1-14	open		
-1-15	open		
-1-16	open		
-1-17	open		
-1-18	open		
-1-19	open		
-1-20	open		
-2-1	open		
-2-2	open		
-2-3	open		
-2-4	open		
-2-5	open		
-2-6	open		
-2-7	open		
-2-8	open		
-2-9	open		
-2-10	open		
-2-11	open		
-2-12	open		
-2-13	open		
-2-14	open		
-2-15	open		
-2-16	open		
-2-17	open		
-2-18	open		
-2-19	open		
-2-20	open		
-3-1	open		
-3-2	open		
-3-3	open		
-3-4	open		
-3-5	open		
-3-6	open		
-3-7	open		
-3-8	open		
-3-9	open		
-3-10	open		
-3-11	open		
-3-12	open		
-3-13	open		
-3-14	open		
-3-15	open		
-4-1	open		
-4-2	open		
-4-3	open		
-4-4	open		
-4-5	open		
-4-6	open		
-4-7	open		
-4-8	open		
-4-9	open		
+1-1	out-of-scope		The size of a printed card: nothing an engine plays out.
+1-2	outdated	tests/rulings/no_mercy_casting.rs::illusionary_mask_with_a_double_faced_card_and_with_a_land_creature	The set says a double-faced card can't be cast face down. It can since Fate Reforged (Jan 2015), which added the rule that is now 712.12. On the land creature without a mana cost the set, the rules and the engine agree.
+1-3	agrees	tests/rulings/no_mercy_casting.rs::fist_of_suns_pays_for_both_halves_of_a_fused_spell	One alternative cost covers both halves of the fused spell (118.9, 702.102c).
+1-4	agrees	tests/rulings/no_mercy_combat_and_permanents.rs::a_garrison_made_an_equipment_leaves_its_land_before_anyone_can_act	It becomes an Equipment as Bludgeon Brawl arrives and comes off the land with the next state-based actions (704.5n), before anyone has priority.
+1-5	agrees	tests/rulings/no_mercy_combat_and_permanents.rs::a_creature_exiled_by_flickerform_with_a_bestowed_aura	Only Flickerform returns attached; the bestow card comes back as a creature.
+1-6	agrees	tests/rulings/no_mercy_combat_and_permanents.rs::detention_sphere_exiles_both_kinds_of_wurm_tokens_and_no_worm	The name is the subtypes plus "Token" (111.4): both Wurms, no Worm.
+1-7	covered	tests/rulings/r_p031_misc.rs::essence_of_the_wild_wins_over_clone_and_printed_enters_abilities	Either order of the two copy effects ends as Essence of the Wild.
+1-8	outdated	tests/rulings/no_mercy_replacements.rs::bears_that_will_be_warriors_enter_with_bramblewood_paragons_counter	The set says no counter: the old 614.12 left out continuous effects from other sources. Since Ixalan (Sept 2017) it counts those that already exist and would apply to the permanent; Conspiracy's ruling of 2017-09-29 names this pair.
+1-9	covered	tests/rulings/rulesguru_entering.rs::a_devoured_sunwing_still_taps_the_creature_entering_with_the_devourer; interp:entry-effects-of-a-leaving-source	The set agrees with the decided entry.
+1-10	covered	tests/rulings/rulesguru_rg07_zone_triggers.rs::compost_destroyed_with_the_black_cards_and_tokens_arent_cards	No triggers: it doesn't look back (603.6c, 603.10a).
+1-11	agrees	tests/rulings/no_mercy_copies_and_layers.rs::a_gargantuan_copying_tarmogoyf_has_no_abilities	The defining ability isn't copied (707.9d), so the ability-less copy is 9/9.
+1-12	agrees	tests/rulings/no_mercy_casting.rs::a_forecast_ability_isnt_activated_in_a_second_upkeep_of_the_turn	Once each turn, however many upkeeps the turn has (702.57b).
+1-13	outdated	tests/rulings/no_mercy_copies_and_layers.rs::a_werewolf_that_became_the_back_face_of_another_transforms_into_it	The set says no trigger, as the name didn't change. Since Shadows over Innistrad (Apr 2016) "transforms into" asks only what the permanent is right after it transforms (now 701.27f), so the ability triggers.
+1-14	agrees	tests/rulings/no_mercy_casting.rs::a_returned_token_of_a_spirit_guide_makes_no_mana	The engine let the token's controller exile it from the hand for mana (111.8): fixed.
+1-15	agrees	tests/rulings/no_mercy_replacements.rs::a_sphere_used_beforehand_under_chains_pays_for_a_vanquisher_only_with_an_elf_on_top	Same outcome for another reason: since The Hobbit (Aug 2026) the ability that draws isn't a mana ability (605.1a), so it can't be activated during casting at all; the set lets it be, with the drawn card face down.
+1-16	agrees	tests/rulings/no_mercy_copies_and_layers.rs::heliod_turned_into_a_weird_short_of_devotion_is_no_creature	Devotion counts though the ability is gone (613.6): red, no creature, no creature type.
+1-17	covered	tests/rulings/rulesguru_characteristics.rs::duplicant_doesnt_see_the_exiled_cards_counters	1/1: the exiled card's counters apply in layer 7c, after Duplicant's 7b.
+1-18	agrees	tests/rulings/no_mercy_casting.rs::volcanic_offerings_second_targets_are_the_opponents_choice	The opponent chooses their two targets and may repeat the first ones (601.2c).
+1-19	agrees	tests/rulings/no_mercy_replacements.rs::doubling_season_goes_before_or_after_the_counter_bloodied_ghost_enters_with; interp:entering-counter-modifiers-after-enters-with	The set agrees with the decided entry: the doubling may come first.
+1-20	covered	tests/rulings/rulesguru_replacements.rs::hooded_hydra_turned_up_gets_eleven_or_twelve_counters	With the set's own update (Ixalan, Sept 2017: counters a permanent enters or is turned face up with are put there by an effect). Its first answer had the doubling not apply.
+2-1	agrees	tests/rulings/no_mercy_combat_and_permanents.rs::a_bird_without_flying_can_be_blocked_by_bears	No flying printed, so anything can block it (509.1b, 702.9b).
+2-2	out-of-scope		How the rules document letters its rules: nothing an engine plays out.
+2-3	agrees	tests/rulings/no_mercy_combat_and_permanents.rs::city_in_a_bottle_leaves_mountains_alone	City in a Bottle's printing list leaves basic Mountain alone. The part about swapping printings during a tournament is policy.
+2-4	differs	tests/rulings/no_mercy_combat_and_permanents.rs::copies_of_a_wolf_of_the_hunt_under_another_name_make_no_band	The set reads the name in "bands with other creatures named" as a reference to the object itself, replaced by a copy's own name (201.5b). It asks for creatures with that name: Mirror-Mad Phantasm's ruling (2011-09-22) has a Necrotic Ooze with its ability still look for "a card named Mirror-Mad Phantasm".
+2-5	agrees	tests/rulings/no_mercy_copies_and_layers.rs::a_mutavault_mutated_by_an_aura_phases_back_in_with_it	The Aura's effect lasts through phasing (702.26g), so the permanent is still an artifact creature and keeps it.
+2-6	outdated	tests/rulings/no_mercy_combat_and_permanents.rs::a_phasing_germ_takes_its_batterskull_and_curses_along_and_back	The set has a token cease to exist as it phases out. Since Commander 2017 (Aug 2017) tokens continue to exist while phased out (702.26d).
+2-7	outdated	tests/rulings/no_mercy_combat_and_permanents.rs::a_phasing_germ_takes_its_batterskull_and_curses_along_and_back	As 2-6: the token phases in again (since Commander 2017, Aug 2017), and what phased out with it does too.
+2-8	covered	tests/rulings/engine_fixes_dec23_3.rs::two_comeuppances_answering_each_other_end_the_game_in_a_draw	Each prevention deals new damage, a mandatory loop: a draw (104.4b).
+2-9	covered	tests/rulings/rulesguru_layers.rs::protection_an_untapped_pristine_angel_has_is_older_than_its_loss	Only protection from black is lost, by timestamp; the ability that grants them is older (613.7a).
+2-10	agrees	tests/rulings/no_mercy_replacements.rs::the_active_players_laboratory_maniac_wins_first	The active player draws first (121.2c), so wins first.
+2-11	outdated	tests/rulings/no_mercy_casting.rs::selvala_cant_be_activated_to_pay_for_a_spell	Not castable either way, but the set has the ability activated during casting and not undone. Since The Hobbit (Aug 2026) it isn't a mana ability (605.1a; Selvala's ruling of 2026-08-05).
+2-12	outdated	tests/rulings/no_mercy_copies_and_layers.rs::an_angler_that_becomes_a_soulflayer_didnt_exile_its_cards_with_that_delve_ability	The set gives the copy the abilities of the cards its own delve exiled, as delve and the ability asking weren't linked then (a forum moderator's answer, Feb 10, 2015, https://apps.magicjudges.org/forum/post/103473/). Linked since Modern Horizons 2 (June 2021: 607.2p, now 607.2q), and abilities acquired together are linked only to each other (607.5). The engine gave the abilities too, and took them from a Soulflayer whose cards had left exile: both fixed.
+2-13	agrees	tests/rulings/no_mercy_replacements.rs::tempt_with_glory_with_two_additive_effects_for_two_opponents; interp:for-each-tokens-counters-life-one-event	The set agrees with the decided entry.
+2-14	agrees	tests/rulings/no_mercy_combat_and_permanents.rs::moonmist_doesnt_transform_a_manifested_delver_made_human	A face-down double-faced permanent can't transform (712.12a).
+2-15	agrees	tests/rulings/no_mercy_replacements.rs::a_borrowed_lichs_mirror_and_ten_poison_counters_draw_the_game	The borrowed Mirror stays and replaces the loss forever: a draw (104.4b).
+2-16	agrees	tests/rulings/no_mercy_casting.rs::a_replicate_cost_paid_with_the_djinn_sacrificed_to_the_same_spell_copies_nothing	Replicate can be paid for, but its trigger looks for the ability once the Djinn is gone (601.2h-i).
+2-17	covered	tests/cr/r608_examples.rs::clone_copying_dryad_arbor_under_worms_of_the_earth_goes_to_the_graveyard	A land can't enter, so the copy goes to the graveyard (614.17d).
+2-18	agrees	tests/rulings/no_mercy_copies_and_layers.rs::conversion_waits_for_blood_moon_once_there_is_a_land_it_makes_a_mountain	Conversion depends on Blood Moon only once that makes another Mountain (613.8a): Mountain at first, then Plains.
+2-19	differs	tests/rulings/no_mercy_copies_and_layers.rs::a_gideon_that_was_a_vampire_is_one_when_he_is_a_creature_again; interp:subtype-gained-only-if-it-corresponds-as-the-effect-begins	The set applies the two type effects in timestamp order, so the type stays gone. The decided entry follows Wizards' later ruling on Terror of Towashi (2023-04-14): the type is back once it's a creature again. Recorded there as evidence against.
+2-20	agrees	tests/rulings/no_mercy_copies_and_layers.rs::wayward_angel_at_threshold_under_humility	Black (613.6) and 4/4; the abilities threshold gives depend on the timestamps.
+3-1	outdated	tests/rulings/no_mercy_casting.rs::spellskite_may_target_the_spheres_ability_to_no_effect	The set says no, a mana ability. Since The Hobbit (Aug 2026) an ability that draws a card isn't one (605.1a), so it uses the stack and can be the target, to no effect.
+3-2	agrees	tests/rulings/no_mercy_combat_and_permanents.rs::a_cumulative_upkeep_paid_in_life_is_one_life_gain_for_each_opponent; interp:a-costs-instructions-are-separate-events; interp:for-each-tokens-counters-life-one-event	The engine had one life gain for each age counter: fixed.
+3-3	covered	tests/rulings/rulesguru_rg07_zone_triggers.rs::immortal_coil_triggers_while_living_death_resolves	The state trigger sees the graveyard empty in the middle of the resolution (603.8).
+3-4	agrees	tests/rulings/no_mercy_copies_and_layers.rs::a_clone_painted_white_on_the_stack_enters_as_a_white_devoid_creature	White: devoid applies first in layer 5 (613.3), and the effect follows the spell to the permanent (400.7a).
+3-5	agrees	tests/rulings/no_mercy_replacements.rs::sindbads_draw_replaced_by_two_draws_discards_nothing	With the draw replaced, the rest of the instruction isn't applied (614.11b).
+3-6	agrees	tests/rulings/no_mercy_copies_and_layers.rs::stealing_the_older_control_aura_steals_the_creature	The older control effect depends on the one that takes its Aura (613.8a-b).
+3-7	agrees	tests/rulings/no_mercy_copies_and_layers.rs::volraths_shapeshifter_becomes_whichever_milled_card_is_put_on_top	The owner arranges the two cards (404.3): a Clone on top kills it, a Shapeshifter doesn't.
+3-8	agrees	tests/rulings/no_mercy_combat_and_permanents.rs::animate_dead_brings_back_a_progenitus_it_cant_enchant	Legal to cast; the Aura falls off, and the sacrificed creature is shuffled into its library.
+3-9	agrees	tests/rulings/no_mercy_combat_and_permanents.rs::a_blocker_sacrificed_for_mana_to_pay_for_the_blocks_doesnt_block	Three blockers are paid for, and the one sacrificed for mana doesn't become a blocker (509.1g).
+3-10	agrees	tests/rulings/no_mercy_casting.rs::ways_to_hack_more_islands_for_tidewalker	Changing the spell's own word counts most; each way to change a word is asserted.
+3-11	agrees	tests/rulings/no_mercy_copies_and_layers.rs::a_licid_made_an_enchantment_in_response_becomes_an_aura_that_gives_nothing_yet	The Aura stays attached and gives nothing until its lost ability returns (613.7).
+3-12	outdated	tests/rulings/rulesguru_characteristics.rs::a_token_name_that_is_also_a_card_name_matches_every_creature_name	The set has it depend on whether the card is legal in the format. Since Guilds of Ravnica (Oct 2018) every nonlegendary creature card of the Oracle reference counts (612.7).
+3-13	outdated	tests/rulings/no_mercy_copies_and_layers.rs::a_copy_of_an_illusion_token_isnt_named_like_the_split_card	The set finds the split card, which then stays in the library. Since Innistrad: Crimson Vow (Nov 2021) the token's name ends in "Token" (111.4), so no card has the name.
+3-14	covered	tests/rulings/rulesguru_replacements.rs::two_chains_of_mephistopheles_leave_sylvan_library_nothing_to_put_back	Both draws become mills, so nothing drawn is left to put back.
+3-15	agrees	tests/rulings/no_mercy_replacements.rs::an_opponents_elixir_has_its_controller_shuffle_both_libraries; interp:shuffle-into-owners-library-by-the-instructions-player	One player shuffles both libraries, so only that player is dealt damage.
+4-1	covered	tests/rulings/rulesguru_replacements.rs::enduring_renewal_with_keranos_and_sindbad	The replaced draw leaves nothing to discard, and a card drawn after all is the first of the turn.
+4-2	agrees	tests/rulings/no_mercy_copies_and_layers.rs::cards_manifested_as_copies_of_whisperwood_elemental	Face-down copies are plain 2/2s (708.10) and are turned up for the card's own mana cost (701.40b).
+4-3	agrees	tests/rulings/no_mercy_replacements.rs::two_progenituses_discarded_together_are_two_shuffles	Two replaced discards are two shuffles (701.24f).
+4-4	covered	tests/rulings/rulesguru_entering.rs::dearly_departed_is_human_enough_only_if_it_is_one_on_the_battlefield	What it would be on the battlefield counts (614.12): no Human, no counter.
+4-5	agrees	tests/rulings/no_mercy_casting.rs::spellskite_takes_every_target_of_a_confluence_one_activation_each	Each mode has a target of its own (700.2d), so each takes an activation.
+4-6	outdated	tests/rulings/no_mercy_casting.rs::fiery_confluences_damage_to_each_opponent_stays_off_their_planeswalkers	The set redirects the damage to a planeswalker. That redirection was removed with Dominaria (Apr 2018; 306.7).
+4-7	agrees	tests/rulings/no_mercy_casting.rs::a_necromancy_played_by_a_hideaway_land_stays	It wasn't cast with its own permission, so nothing makes its controller sacrifice it.
+4-8	outdated	tests/rulings/no_mercy_casting.rs::a_terminus_drawn_from_a_sphere_costs_white_once_trinisphere_is_smelted	The set has the card drawn while the other spell is cast. Since The Hobbit (Aug 2026) the ability that draws isn't a mana ability (605.1a), so it's activated beforehand, and that spell can be cast with the miracle trigger on the stack.
+4-9	differs	tests/rulings/no_mercy_combat_and_permanents.rs::the_active_player_may_decline_to_pay_for_an_attack_another_player_chose; interp:combat-tax-of-zero-is-a-cost	The set has the player pay with mana already in the pool. The decided entry has them free to decline, as Odric, Master Tactician's ruling (2012-07-01) says of blocks. Recorded there as evidence against.

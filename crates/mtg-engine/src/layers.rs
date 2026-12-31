@@ -2527,7 +2527,13 @@ pub fn keywords_of(g: &Game, kinds: &[KeywordKind], from: &Filter, ctx: &Ctx) ->
     let mut out = Vec::new();
     // Alternatives may be in different zones ("a creature you control or a card in your
     // hand").
+    let was_exiled = |f: &Filter| matches!(f, Filter::Custom(n) if n == crate::kw::delve::WAS_EXILED_WITH_ITS_DELVE);
     let objects: Vec<ObjectId> = match from {
+        // Cards that "were exiled", wherever they are now, as they were in exile.
+        Filter::And(v) if v.iter().any(was_exiled) => crate::kw::delve::were_exiled(g, ctx)
+            .into_iter()
+            .filter(|o| g.matches(*o, from, ctx))
+            .collect(),
         Filter::Or(v) => v.iter().flat_map(|f| g.objects_matching(f, ctx)).collect(),
         f => g.objects_matching(f, ctx),
     };

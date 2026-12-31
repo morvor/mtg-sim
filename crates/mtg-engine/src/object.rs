@@ -305,6 +305,11 @@ pub struct CastInfo {
     /// exile: the cards "exiled with it".
     #[serde(default)]
     pub delved: Vec<ObjectId>,
+    /// The links of the delve abilities the spell had as those were exiled: an ability that
+    /// asks what was "exiled with this creature's delve ability" is linked to one of them (CR
+    /// 607.2q), or to a delve ability it was acquired with (CR 607.5).
+    #[serde(default)]
+    pub delve_links: Vec<u16>,
     /// How many Phyrexian mana symbols of its cost its caster paid 2 life for rather than
     /// mana (CR 107.4f; compleated, CR 702.150a).
     #[serde(default)]

@@ -42,6 +42,22 @@ use std::collections::BTreeSet;
 /// the permanent was) whose cast information the context refers to.
 pub const EXILED_WITH_IT: &str = "delve:exiled with it";
 
+/// `Filter::Custom`: a card that "was exiled with this creature's delve ability"
+/// (Soulflayer), wherever it is now, by the delve ability linked to the ability that asks (CR
+/// 607.2q). The objects are found with [`were_exiled`].
+pub const WAS_EXILED_WITH_ITS_DELVE: &str = "delve:was exiled with its delve ability";
+
+/// The cards exiled to pay for the spell the source was with the delve ability linked to the
+/// ability `ctx` is about, as they are, or last were, in exile. None by a delve ability that
+/// was acquired later, together with the ability asking (CR 607.5): Gurmag Angler that becomes
+/// a copy of Soulflayer exiled its cards with its own delve ability.
+pub fn were_exiled(g: &Game, ctx: &Ctx) -> Vec<ObjectId> {
+    match g.cast_info(ctx) {
+        Some(c) if c.delve_links.contains(&ctx.link) => c.delved.clone(),
+        _ => Vec::new(),
+    }
+}
+
 /// The generic mana in a mana cost.
 fn generic(m: &ManaCost) -> u32 {
     m.symbols
@@ -140,6 +156,8 @@ impl KeywordRules for Delve {
         if chosen.is_empty() {
             return Ok(());
         }
+        let delve = |a: &&Ability| matches!(&a.kind, AbilityKind::Keyword(k) if k.kind == KeywordKind::Delve);
+        let links = chars.abilities.iter().filter(delve).map(|a| a.link).collect();
         let exiled = exile(g, p, spell, &chosen);
         let mut rest = m.clone();
         rest.reduce_generic(exiled.len() as u32);
@@ -153,6 +171,7 @@ impl KeywordRules for Delve {
         });
         if let Some(si) = g.objects[spell.0 as usize].stack.as_mut() {
             si.cast.delved.extend(exiled);
+            si.cast.delve_links = links;
         }
         Ok(())
     }
@@ -196,7 +215,11 @@ impl KeywordRules for Delve {
     }
 
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> Option<bool> {
-        (name == EXILED_WITH_IT).then(|| g.cast_info(ctx).is_some_and(|c| c.delved.contains(&id)))
+        match name {
+            EXILED_WITH_IT => Some(g.cast_info(ctx).is_some_and(|c| c.delved.contains(&id))),
+            WAS_EXILED_WITH_ITS_DELVE => Some(were_exiled(g, ctx).contains(&id)),
+            _ => None,
+        }
     }
 }
 

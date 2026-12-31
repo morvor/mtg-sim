@@ -531,15 +531,17 @@ impl Game {
     /// Whether an object can be moved to a zone: it's a current object in some zone, or a
     /// newly created object (a token or card) that hasn't been put anywhere yet.
     pub fn can_move(&self, id: ObjectId) -> bool {
+        !self.token_that_left(id) && (self.is_live(id) || self.is_new_object(id))
+    }
+
+    /// Whether `id` is a token that has left the battlefield: it stays where it is until it
+    /// ceases to exist (CR 111.7, 111.8), so it can't be exiled or discarded to pay a cost
+    /// either. (A copy of a permanent spell on the stack becomes a token as it resolves, CR
+    /// 111.13.)
+    pub(crate) fn token_that_left(&self, id: ObjectId) -> bool {
         let o = self.obj(id);
-        // A token that has left the battlefield stays where it is (CR 111.8). (A copy of a
-        // permanent spell on the stack becomes a token as it resolves, CR 111.13.)
-        if o.kind == ObjKind::Token
+        o.kind == ObjKind::Token
             && !matches!(o.zone, Zone::Battlefield | Zone::Nowhere | Zone::Stack)
-        {
-            return false;
-        }
-        self.is_live(id) || self.is_new_object(id)
     }
 
     /// Whether `id` is a newly created object (a token or card) that hasn't been put

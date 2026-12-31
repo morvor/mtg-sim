@@ -445,6 +445,8 @@ impl Game {
                     .or_else(|| crate::for_each_events::each_action_once(times, effect, n))
                 {
                     self.exec(&once, ctx);
+                } else if ctx.paying_cost && n > 1 && crate::simultaneous::chosen_action(effect) {
+                    crate::simultaneous::repeat_at_once(self, n, effect, ctx);
                 } else {
                     for _ in 0..n {
                         self.exec(effect, ctx);

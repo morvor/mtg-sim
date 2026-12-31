@@ -145,6 +145,40 @@ pub fn for_each_object(g: &mut Game, objects: Vec<Entity>, var: Var, body: &Effe
     run(g, frames, body, ctx);
 }
 
+/// Whether `e` is one action whose player or object is chosen as it's performed ("an opponent
+/// gains 1 life", "have an opponent create a token", "put a +1/+1 counter on a creature an
+/// opponent controls"): done several times by one instruction, each time's choice is made
+/// first and the action is then performed for all of them at once ([`repeat_at_once`]).
+pub(crate) fn chosen_action(e: &Effect) -> bool {
+    match e {
+        Effect::AddCounters { what, .. } => has_choice(what),
+        Effect::Seq(v) => matches!(
+            v.as_slice(),
+            [
+                Effect::Choose { .. },
+                Effect::GainLife { .. }
+                    | Effect::CreateToken {
+                        attacking: false,
+                        ..
+                    }
+            ]
+        ),
+        _ => false,
+    }
+}
+
+/// Performs a [`chosen_action`] `times` times as one instruction: a cumulative upkeep's cost
+/// for each age counter, paid as one cost (CR 702.24a; Matt Tabak of Wizards on "Flip a
+/// coin", in the register's `a-costs-instructions-are-separate-events`). Life it has one
+/// player gain is one life gain, tokens for one player one creation, and counters on one
+/// permanent one placement (`for-each-tokens-counters-life-one-event`).
+pub(crate) fn repeat_at_once(g: &mut Game, times: i64, body: &Effect, ctx: &mut Ctx) {
+    let items = (0..times).map(|_| Item::Player(ctx.controller)).collect();
+    let mut frames = Frames::new(g, items, None, ctx);
+    frames.repeated = true;
+    run(g, frames, body, ctx);
+}
+
 /// The player named as making the choice in a "for each object" body that starts with
 /// one ("its owner chooses ...", "its owner puts it on their choice of ...", "return it to its
 /// owner's hand unless that player pays {3}").
@@ -593,6 +627,8 @@ struct Frames {
     as_player: bool,
     /// For objects: who orders each player's objects (CR 608.2f).
     order: Option<crate::per_object_order::ObjectOrder>,
+    /// One action done several times at once ([`repeat_at_once`]).
+    repeated: bool,
 }
 
 /// What `ctx` held when a player's instruction began.
@@ -655,6 +691,7 @@ impl Frames {
             iter: ctx.iter_player,
             as_player: as_player.is_some(),
             order: None,
+            repeated: false,
         }
     }
 
@@ -1234,8 +1271,6 @@ fn plan_choice_cost(
     }
 }
 
-/// The objects a player chose to put counters on, until the counters are put on them.
-const PLANNED_COUNTERS: Var = vars::USER + 10_141;
 /// The objects a player chose to create token copies of, until the tokens are created.
 const PLANNED_TOKEN_COPIES: Var = vars::USER + 10_142;
 /// The permanents a player chose to tap or untap, until they are.
@@ -1753,12 +1788,13 @@ fn plan_effect(
             let chosen = g.resolve_sel(&what, ctx);
             let objs: Vec<ObjectId> = chosen.iter().filter_map(|e| e.object()).collect();
             note_choice(g, &what, &objs, ctx);
-            ctx.vars.insert(PLANNED_COUNTERS, chosen);
-            Plan::Exec(Effect::AddCounters {
-                what: Sel::Var(PLANNED_COUNTERS),
+            // (Players who chose the same permanent put them on it as one event.)
+            Plan::Counters {
+                how: crate::event_causes::CounterPut::of(ctx),
+                what: chosen,
                 kind: kind.clone(),
-                n: Value::Const(g.eval_value(n, ctx) as i32),
-            })
+                n: g.eval_value(n, ctx).max(0) as u32,
+            }
         }
         // "Each friend creates a token that's a copy of a creature they control": the
         // creature is chosen now, and the tokens are created at the same time once every
@@ -1951,7 +1987,7 @@ fn perform_instruction(
         let before = frames.enter(i, ctx);
         let p = frames.frames[i].player();
         let early = match &ins.action {
-            Some(a) => ins.pre.is_empty() || plannable(g, a, ctx, p),
+            Some(a) => frames.repeated || ins.pre.is_empty() || plannable(g, a, ctx, p),
             None => true,
         };
         frames.leave(i, ctx, before, true);

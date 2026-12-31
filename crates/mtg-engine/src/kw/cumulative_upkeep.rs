@@ -182,6 +182,13 @@ pub fn scaled(part: &CostPart, n: i64) -> Option<CostPart> {
                 who: who.clone(),
                 duration: duration.clone(),
             })),
+            // "An opponent gains 1 life" (Wall of Shards), "Put a +1/+1 counter on a creature
+            // an opponent controls" (Sheltering Ancient): chosen for each repetition (its
+            // rulings), all of them one payment.
+            e if crate::simultaneous::chosen_action(e) => CostPart::Effect(Box::new(Effect::Repeat {
+                times: Value::c(n as i32),
+                effect: Box::new(e.clone()),
+            })),
             _ => return None,
         },
         _ => return None,

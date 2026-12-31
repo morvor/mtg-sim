@@ -675,7 +675,8 @@ inventory::submit! { EffectPattern { name: "referents 5: until end of turn, gain
 /// "If a creature card with flying was exiled with ~'s delve ability, ~ has flying. The
 /// same is true for first strike, double strike, ... and vigilance." (Soulflayer): each
 /// listed keyword, with its variants, that a creature card exiled to pay for its delve
-/// (CR 702.66; `CastInfo::delved`, which the permanent keeps) has in exile (Soulflayer
+/// (CR 702.66; `CastInfo::delved`, which the permanent keeps) has, or last had, in exile
+/// ("was exiled": it needn't be there anymore) (Soulflayer
 /// rulings: abilities a card would grant itself don't count, and "hexproof from white"
 /// is gained as that variant).
 fn delve_exiled_keywords(
@@ -705,8 +706,7 @@ fn delve_exiled_keywords(
             from: Filter::and(vec![
                 Filter::Card,
                 Filter::Type(crate::types::CardType::Creature),
-                Filter::InZone(ZoneKind::Exile),
-                Filter::Custom(crate::kw::delve::EXILED_WITH_IT.into()),
+                Filter::Custom(crate::kw::delve::WAS_EXILED_WITH_ITS_DELVE.into()),
             ]),
         }],
     };

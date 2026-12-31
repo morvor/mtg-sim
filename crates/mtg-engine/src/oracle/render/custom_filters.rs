@@ -114,6 +114,9 @@ pub(crate) fn custom_rel(name: &str) -> Option<CustomQuality> {
         crate::kw::basic_effects::BLOCKED_BY_SOURCE_THIS_TURN => rel("~it blocked this turn"),
         // CR 608.2b: the source as it last existed ("target creature ~ is blocking").
         crate::kw::basic_effects::BLOCKED_BY_SOURCE_LKI => rel("~ is blocking"),
+        crate::kw::delve::WAS_EXILED_WITH_ITS_DELVE => {
+            rel("that was exiled with ~'s delve ability")
+        }
         crate::kw::delve::EXILED_WITH_IT => Some(RelInExile("exiled with ~it".into())),
         crate::attach::ENCHANTED_BY_YOUR_AURA => {
             rel("{alt:that are enchanted by Auras you control|that's enchanted by an Aura you control|enchanted by an Aura you control}")

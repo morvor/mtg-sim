@@ -18,6 +18,9 @@ use crate::types::*;
 /// judge it.
 pub fn payable(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
     match e {
+        // The same choice several times ("Put a +1/+1 counter on a creature an opponent
+        // controls" for each age counter).
+        Effect::Repeat { effect, .. } => payable(g, effect, ctx),
         Effect::Move {
             what: Sel::TopOfLibrary(who, n),
             ..
@@ -243,6 +246,12 @@ pub fn note_paid(g: &mut Game, cost: &crate::ability::Cost, ctx: &mut Ctx) {
 /// you control" can be performed only on a permanent that can have that counter put on
 /// it (CR 118.3; Tatterkite, Solemnity), so the others can't be chosen. `None`: `e` as is.
 pub fn as_paid(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Effect> {
+    if let Effect::Repeat { times, effect } = e {
+        return as_paid(g, effect, ctx).map(|e| Effect::Repeat {
+            times: times.clone(),
+            effect: Box::new(e),
+        });
+    }
     let Effect::AddCounters {
         what:
             Sel::Choose {
