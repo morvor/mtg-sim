@@ -11,7 +11,7 @@ Sections:
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (111): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
 - [Provisional](#provisional) (33): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
-- [Ruling discrepancies](#ruling-discrepancies) (102): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
+- [Ruling discrepancies](#ruling-discrepancies) (103): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (17): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
@@ -1190,9 +1190,9 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | misattached | 13 | 0 | 0 | 0 | 13 |
 | inconsistent | 7 | 3 | 0 | 1 | 11 |
 | outdated | 43 | 1 | 0 | 1 | 45 |
-| narrower than stated | 9 | 1 | 0 | 0 | 10 |
+| narrower than stated | 10 | 1 | 0 | 0 | 11 |
 | misleading | 2 | 1 | 0 | 0 | 3 |
-| all | 93 | 7 | 0 | 2 | 102 |
+| all | 94 | 7 | 0 | 2 | 103 |
 
 ### Template error (15)
 
@@ -1308,7 +1308,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Volrath's Shapeshifter: "those characteristics are not acquired"](RULING_DISCREPANCIES.md#volraths-shapeshifter-those-characteristics-are-not-acquired) | decided | Volrath's Shapeshifter | 2004-10-04 |
 | [Rulings before Core Set 2019: a token's owner is "the player under whose control it entered"](RULING_DISCREPANCIES.md#rulings-before-core-set-2019-a-tokens-owner-is-the-player-under-whose-control-it-entered) | open for review | Homeward Path, Chaos Warp, Fresh Meat and 6 more | 2011-06-01 to 2018-03-16 (8 dates) |
 
-### Narrower than stated (10)
+### Narrower than stated (11)
 
 | Entry | Status | Card | Ruling date |
 |---|---|---|---|
@@ -1322,6 +1322,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Nissa's Encouragement: "You could even find none" with a listed card in the graveyard](RULING_DISCREPANCIES.md#nissas-encouragement-you-could-even-find-none-with-a-listed-card-in-the-graveyard) | open for review | Nissa's Encouragement | 2017-07-14 |
 | [Unstable Footing and Leyline of Punishment: additional effects "applied only once per source of damage"](RULING_DISCREPANCIES.md#unstable-footing-and-leyline-of-punishment-additional-effects-applied-only-once-per-source-of-damage) | decided | Unstable Footing, Leyline of Punishment | 2009-10-01, 2010-08-15 |
 | [Season of the Witch: "every creature that could have been declared as an attacker" for untapped ones](RULING_DISCREPANCIES.md#season-of-the-witch-every-creature-that-could-have-been-declared-as-an-attacker-for-untapped-ones) | open for review | Season of the Witch | 2013-09-20 |
+| [The City on the Edge of Forever: "each phased-out permanent will phase in", without Disciple of Caelus Nin's exception](RULING_DISCREPANCIES.md#the-city-on-the-edge-of-forever-each-phased-out-permanent-will-phase-in-without-disciple-of-caelus-nins-exception) | open for review | The City on the Edge of Forever | 2026-10-07 |
 
 ### Misleading (3)
 

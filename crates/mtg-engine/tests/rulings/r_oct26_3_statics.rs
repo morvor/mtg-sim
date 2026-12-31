@@ -288,6 +288,99 @@ fn a_permanent_with_the_citys_ability_needs_the_ability() {
 }
 
 #[test]
+fn what_oubliette_phased_out_stays_out_if_the_human_is_there_as_oubliette_leaves() {
+    cr!("101.2", "502.1", "608.2c", "610.4", "610.4a", "702.26a");
+    // P0's Oubliette phases out P1's Craw Wurm "until this enchantment leaves the
+    // battlefield". Immediately after it leaves, a second effect phases the Wurm in, once. If
+    // the Human is there then, it can't; and P1's untap steps don't phase the Wurm in either,
+    // though they do P1's Hill Giant and Darksteel Ingot, which chapter I phased out, once the
+    // Human is gone. (Disciple of Caelus Nin, with the same ability, has a ruling that says
+    // so; the City's "each phased-out permanent will phase in" leaves it out:
+    // docs/RULING_DISCREPANCIES.md.)
+    for name in ["Oubliette", "Planar Cleansing", "Austere Command"] {
+        supported(name);
+    }
+    for human_leaves in ["first", "together", "right after", "later"] {
+        let (mut t, [_, giant, ingot], human) = city();
+        // Without the Saga, the Human isn't sacrificed.
+        let saga = named(&t, P0, CITY)[0];
+        move_to(&mut t, saga, Zone::Exile);
+        let wurm = t.battlefield(P1, "Craw Wurm");
+        t.answer_targets(P0, &[e(wurm)]);
+        let oubliette = enter(&mut t, P0, "Oubliette");
+        t.resolve_all();
+        // Which of the three are phased in: the Wurm, the Giant, the Ingot.
+        let there = |t: &TestGame| [wurm, giant, ingot].map(|i| phased_in(t, i));
+        assert_eq!(there(&t), [false; 3]);
+        match human_leaves {
+            "first" => {
+                dies(&mut t, human);
+                // The Wurm waits for Oubliette to leave, whether or not the Human is there.
+                t.advance_to(P1, Step::Upkeep);
+                assert_eq!(there(&t), [false, true, true]);
+                dies(&mut t, oubliette);
+            }
+            "together" => {
+                cast_new(&mut t, P0, "Planar Cleansing", &[]);
+                t.resolve_all();
+            }
+            "right after" => {
+                // "Destroy all enchantments", then "Destroy all creatures with mana value 3 or
+                // less": the Human is still there between the two. (The Wurm costs more.)
+                crate::r_s25_common::lands_for_cost(&mut t, P0, "Austere Command");
+                let command = t.hand(P0, "Austere Command");
+                t.cast(P0, command).modes(&[1, 2]).go();
+                t.resolve_all();
+            }
+            _ => dies(&mut t, oubliette),
+        }
+        assert!(!t.on_battlefield(oubliette));
+        assert_eq!(t.on_battlefield(human), human_leaves == "later");
+        if matches!(human_leaves, "first" | "together") {
+            // Nothing stops the second effect. "Tap that creature as it phases in this way."
+            let others = human_leaves == "first";
+            assert_eq!(there(&t), [true, others, others], "{human_leaves}");
+            assert!(is_tapped(&t, wurm));
+            t.advance_to(P1, Step::Upkeep);
+            assert_eq!(there(&t), [true; 3], "{human_leaves}");
+            continue;
+        }
+        assert_eq!(there(&t), [false; 3], "{human_leaves}");
+        if human_leaves == "later" {
+            // The rest of the turn, and untap steps with the Human there.
+            t.advance_to(P0, Step::End);
+            assert_eq!(there(&t), [false; 3]);
+            for p in [P1, P0, P1] {
+                t.advance_to(p, Step::Upkeep);
+                assert_eq!(there(&t), [false; 3], "{p}");
+            }
+            // As the Human leaves, the second effect isn't tried again.
+            dies(&mut t, human);
+            assert_eq!(there(&t), [false; 3]);
+        }
+        // The Human is gone.
+        for _ in 0..2 {
+            t.advance_to(P0, Step::Upkeep);
+            t.advance_to(P1, Step::Upkeep);
+            assert_eq!(there(&t), [false, true, true], "{human_leaves}");
+        }
+        // "Other effects may cause it to phase in": that isn't "this way", so it's untapped.
+        cast_new(&mut t, P1, "Time and Tide", &[]);
+        t.resolve_all();
+        assert_eq!(there(&t), [true; 3], "{human_leaves}");
+        assert!(!is_tapped(&t, wurm));
+        // Phased out again, by an effect without an "until", it's like any other permanent.
+        cast_new(&mut t, P1, "Reality Ripple", &[e(wurm)]);
+        t.resolve_all();
+        assert_eq!(there(&t), [false, true, true]);
+        t.advance_to(P0, Step::Upkeep);
+        assert_eq!(there(&t), [false, true, true]);
+        t.advance_to(P1, Step::Upkeep);
+        assert_eq!(there(&t), [true; 3], "{human_leaves}");
+    }
+}
+
+#[test]
 fn whats_attached_comes_back_with_what_the_city_phased_out() {
     cr!("702.26g", "702.26h");
     // P1's Bonesplitter, an artifact, on P0's Grizzly Bears, and P1's Aura: they phase out
