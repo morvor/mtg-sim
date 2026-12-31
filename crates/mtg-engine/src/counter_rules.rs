@@ -375,29 +375,38 @@ pub fn move_counters_by(
     n: u32,
     source: Option<ObjectId>,
 ) -> u32 {
-    if to == Entity::Object(from)
-        || !g.is_live(from)
-        || g.obj(from).zone != Zone::Battlefield
-        || crate::kw::phasing::is_phased_out(g, from)
-    {
-        return 0;
-    }
-    if let Entity::Object(t) = to {
-        if !g.is_live(t)
-            || g.obj(t).zone != Zone::Battlefield
-            || crate::kw::phasing::is_phased_out(g, t)
-            || counters_prevented(g, t, kind)
-        {
-            return 0;
-        }
-    }
     let k = g.obj(from).counter(kind).min(n);
-    if k == 0 {
+    if k == 0 || !can_be_moved(g, from, to, kind) {
         return 0;
     }
     let removed = g.remove_counters(Entity::Object(from), kind, k);
     g.add_counters(to, kind, removed, source);
     removed
+}
+
+/// Whether a counter of the kind can be moved from the one object to the other (CR 122.5; see
+/// [`move_counters`]).
+fn can_be_moved(g: &Game, from: ObjectId, to: Entity, kind: &str) -> bool {
+    let there = |o: ObjectId| {
+        g.is_live(o)
+            && g.obj(o).zone == Zone::Battlefield
+            && !crate::kw::phasing::is_phased_out(g, o)
+    };
+    to != Entity::Object(from)
+        && there(from)
+        && g.obj(from).counter(kind) > 0
+        && match to {
+            Entity::Object(o) => there(o) && !counters_prevented(g, o, kind),
+            Entity::Player(_) => true,
+        }
+}
+
+/// Whether some counter (of the kind, if it's given) can be moved from the one object to the
+/// other: "you may move a counter from it onto ..." is no option otherwise (CR 122.5, 608.2d).
+pub fn some_can_be_moved(g: &Game, from: ObjectId, to: Entity, kind: Option<&str>) -> bool {
+    let kinds = g.obj(from).counters.keys();
+    let mut of = kinds.filter(|k| kind.is_none_or(|x| x == k.as_str()));
+    of.any(|k| can_be_moved(g, from, to, k))
 }
 
 /// CR 122.8, 122.9: "put [its] counters on [another object]" when the object with the

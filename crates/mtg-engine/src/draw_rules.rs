@@ -5,8 +5,7 @@
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
-use crate::object::Characteristics;
-use crate::object::EventInfo;
+use crate::object::{Characteristics, EventInfo, Zone};
 use crate::replacement::ReplKey;
 use crate::types::*;
 
@@ -281,9 +280,11 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
         return true;
     };
     // (A life gain or loss that's one part of what's offered "simply has no effect", Leyline
-    // of Punishment's and Platinum Emperion's rulings.)
-    if !matches!(first, Effect::GainLife { .. } | Effect::LoseLife { .. })
-        && !can_choose(g, first, ctx)
+    // of Punishment's and Platinum Emperion's rulings; and one part may depend on another.)
+    if !matches!(
+        first,
+        Effect::GainLife { .. } | Effect::LoseLife { .. } | Effect::If { .. }
+    ) && !can_choose(g, first, ctx)
     {
         return false;
     }
@@ -346,7 +347,7 @@ fn is_source_or_next(f: &Filter) -> bool {
 fn could_destroy(g: &Game, o: ObjectId) -> bool {
     let x = g.obj(o);
     g.is_live(o)
-        && x.zone == crate::object::Zone::Battlefield
+        && x.zone == Zone::Battlefield
         && !x.phased_out
         && !x.has_keyword(crate::keywords::KeywordKind::Indestructible)
 }
@@ -357,8 +358,8 @@ fn could_destroy(g: &Game, o: ObjectId) -> bool {
 /// (CR 121.2b, 121.3, 121.3a). A player with no cards in their library may still choose
 /// to draw (CR 121.3). The same goes for the other actions a player can't choose unless
 /// they can perform them in full (CR 118.3, 118.12, 608.2d): milling, discarding,
-/// sacrificing, destroying, exiling or moving chosen cards, beholding, putting or removing
-/// counters.
+/// sacrificing, destroying, exiling or moving chosen cards, beholding, putting, removing or
+/// moving counters, or what's offered only if a condition holds.
 pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
     // Doing something to N objects the player chooses ("put two cards your opponents own
     // from exile into their owners' graveyards", "put a -1/-1 counter on a creature you
@@ -389,6 +390,19 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     .all(|p| draws_left(g, p).is_none_or(|left| n <= left))
         }
         Effect::Seq(v) => in_order(g, v, ctx),
+        // CR 608.2d: "you may destroy target creature if it's tapped" (Deathbringer Liege), "you
+        // may exile that card from your graveyard" (Containment Construct): only if that's so.
+        // (About the cards of one permanent it's asked of each, see `merge::if_for_each`.)
+        Effect::If {
+            cond,
+            then,
+            otherwise,
+        } => {
+            let holds = g.eval_cond(cond, ctx);
+            let part = if holds { then } else { otherwise };
+            !g.merges.left_together.is_empty()
+                || !matches!(**part, Effect::Noop) && can_choose(g, part, ctx)
+        }
         Effect::ChooseOne { options, .. } => options.iter().any(|(_, e)| can_choose(g, e, ctx)),
         // CR 608.2d: a player can't choose an impossible option. "You may look at (reveal)
         // the top card of your library" with no card there can't be chosen, so "if you do"
@@ -476,11 +490,25 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
             objs.into_iter().any(|o| could_destroy(g, o))
         }
         // "You may exile it and collect evidence 4" (Lamplight Phoenix), "you may exile this
-        // card from your graveyard" (Kozilek's Return): while it's still there (CR 118.3).
+        // card from your graveyard" (Kozilek's Return), "you may return ~ to its owner's hand"
+        // (Aetherplasm): while it's still there (CR 118.3). "You may tap it" (Gitaxian
+        // Anatomist): while it's untapped (CR 701.26a).
         Effect::Exile {
             what: Sel::This | Sel::TriggerObject | Sel::TriggerLki,
             ..
-        } => crate::cost_effects::payable(g, e, ctx).unwrap_or(true),
+        }
+        | Effect::Move {
+            what:
+                Sel::This
+                | Sel::TriggerObject
+                | Sel::TriggerOtherObject
+                | Sel::TriggerLki
+                | Sel::TriggerSpell,
+            ..
+        }
+        | Effect::Tap { what: Sel::This } => {
+            crate::cost_effects::payable(g, e, ctx).unwrap_or(true)
+        }
         Effect::Exile {
             what: Sel::All(f), ..
         } if is_source_or_next(f) => !g.objects_matching(f, ctx).is_empty(),
@@ -538,6 +566,21 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
             g.eval_sel(what, ctx).into_iter().all(|e| match e {
                 Entity::Object(o) => g.is_live(o) && (all || count(&g.obj(o).counters) >= n),
                 Entity::Player(p) => all || count(&g.player(p).counters) >= n,
+            })
+        }
+        // CR 122.5: "you may move a +1/+1 counter from this creature onto target creature"
+        // (Steel Dromedary): not with none on it, onto itself, or onto one that can't have it.
+        // ("Any number" can be none.)
+        Effect::MoveCounters {
+            from,
+            to,
+            kind,
+            n: None | Some(Value::Const(_)),
+        } => {
+            let from = g.eval_sel_objects(from, ctx).into_iter().next();
+            let to = g.eval_sel(to, ctx).into_iter().next();
+            from.zip(to).is_some_and(|(from, to)| {
+                crate::counter_rules::some_can_be_moved(g, from, to, kind.as_deref())
             })
         }
         // Named effects a keyword implements (e.g. exiling craft materials, CR 702.167a).

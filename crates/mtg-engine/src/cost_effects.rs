@@ -51,9 +51,6 @@ pub fn payable(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
                 .into_iter()
                 .all(|p| !g.player(p).graveyard.is_empty()),
         ),
-        Effect::Move {
-            what: Sel::This, ..
-        } => Some(ctx.source.is_some_and(|s| g.is_live(s))),
         Effect::Unattach { what: Sel::This } => {
             Some(ctx.source.is_some_and(|s| can_be_unattached(g, s)))
         }
@@ -117,32 +114,23 @@ pub fn payable(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
                     }),
             )
         }
-        // "You may pay {1} and exile it": the object must still be there to be exiled — a
-        // card a dies trigger is about can be found in the graveyard (CR 400.7, 603.10a),
-        // as the exile itself finds it (`Game::resolve_sel`).
+        // "You may pay {1} and exile it": the object must still be there to be exiled.
         Effect::Exile {
             what: what @ (Sel::This | Sel::TriggerObject | Sel::TriggerLki | Sel::Target(_)),
             ..
-        } => {
-            let follow = matches!(what, Sel::This | Sel::TriggerLki);
-            let there = |e: Entity| {
-                let found = match follow {
-                    true => g.follow_zone_change_trigger_object(e, ctx),
-                    false => e,
-                };
-                // (Of a melded or merged permanent, any of the cards it became, though the
-                // token it was has ceased to exist: CR 713.8c, 731.3c.)
-                let objs = match found.object() {
-                    Some(o) if found != e => crate::merge::found_objects(g, o),
-                    o => o.into_iter().collect(),
-                };
-                (objs.into_iter())
-                    .flat_map(|o| g.found_to_move(what, o, ctx))
-                    .any(|o| g.is_live(o))
-            };
-            let objs = g.eval_sel(what, ctx);
-            Some(!objs.is_empty() && objs.into_iter().all(there))
         }
+        // "You may return ~ to its owner's hand" (Aetherplasm), "you may put it on the bottom of
+        // its owner's library" (Neera, Wild Mage), "you may return that card to the battlefield"
+        // (Necroskitter).
+        | Effect::Move {
+            what:
+                what @ (Sel::This
+                | Sel::TriggerObject
+                | Sel::TriggerOtherObject
+                | Sel::TriggerLki
+                | Sel::TriggerSpell),
+            ..
+        } => Some(there_to_move(g, what, ctx)),
         // "Return a basic land card from your graveyard to your hand", "exile a creature
         // card from your graveyard": as many objects as it names must be there, and
         // together if they must be ("two cards from a single graveyard", Jötun Grunt).
@@ -191,6 +179,30 @@ pub fn payable(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
         }
         _ => None,
     }
+}
+
+/// Whether what `what` refers to is still there to be exiled or put somewhere: a card a dies
+/// trigger is about can be found in the graveyard (CR 400.7, 603.10a), as the instruction itself
+/// finds it ([`Game::resolve_sel`]).
+fn there_to_move(g: &Game, what: &Sel, ctx: &Ctx) -> bool {
+    let follow = matches!(what, Sel::This | Sel::TriggerLki);
+    let there = |e: Entity| {
+        let found = match follow {
+            true => g.follow_zone_change_trigger_object(e, ctx),
+            false => e,
+        };
+        // (Of a melded or merged permanent, any of the cards it became, though the token it was
+        // has ceased to exist: CR 713.8c, 731.3c.)
+        let objs = match found.object() {
+            Some(o) if found != e => crate::merge::found_objects(g, o),
+            o => o.into_iter().collect(),
+        };
+        (objs.into_iter())
+            .flat_map(|o| g.found_to_move(what, o, ctx))
+            .any(|o| g.is_live(o) || g.entry_being_replaced(o))
+    };
+    let objs = g.eval_sel(what, ctx);
+    !objs.is_empty() && objs.into_iter().all(there)
 }
 
 /// After a cost paid as an effect resolved ("you may pay {1} and discard a card. If you do,
