@@ -22,7 +22,8 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    replacement, prevention and "can't" effects that exist, the event,
    each step of the pipeline (the effects of the class chosen among, CR 616.1a–e; the
    chooser; the pick; whether the player was asked; an optional effect declined), the
-   decisions made, and the events that came out. (Not an event that no effect could apply
+   effects that damage came too late for (`Record::too_late`), the decisions made, and the
+   events that came out. (Not an event that no effect could apply
    to: none exists, and no permanent enters with it that might bring one.) Events replaced
    as one simultaneous zone change (`move_objects`) or one batch of damage
    (`deal_damage_batch`) share a `batch`;
@@ -222,8 +223,8 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    waiting for Pariah's; there the redirection comes with the choice that it's waited for,
    `compare::ordered_what_was_waited_for`), since deep-review-dec30 a replacement effect used
    before a redirection that brings more damage (Phytohydra's before Pariah's on it), which
-   ours doesn't apply to that damage (614.5) and the reference does
-   (`compare::used_before_more_came`), and the same players choosing among the same effects in other
+   ours doesn't apply to that damage (614.5; the log says so, `Record::too_late`) and the
+   reference does (`compare::used_before_more_came`), and the same players choosing among the same effects in other
    questions, with choices of theirs in the reference that come to what ours came to
    (`compare::among_the_same`, `compare::another_outcome`),
    `effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it`),
@@ -299,7 +300,8 @@ simultaneous event compared as one step, what's done instead of part of it inclu
   reading `shield-divided-among-recipients`: ours asks for it before anything else); with
   `--all-choices` what the damage can come to by any of their choices is compared with what it can
   in the reference, but for what dividing a shield between two sources comes to (ours has a player
-  put them in order); three kinds of boards it reports are known: with two activations of Warrior
+  put them in order); four kinds of boards it reports are known: with a replacement effect that
+  damage came too late for (614.5, above); with two activations of Warrior
   en-Kor's ability (one event in ours, `compare::joined_lots`), with one source's damage to
   one recipient of which only a part was doubled before the rest was dealt there instead (an
   effect that adds 2, or halves, applies to each part in ours, CR 614.5, and once to both there),

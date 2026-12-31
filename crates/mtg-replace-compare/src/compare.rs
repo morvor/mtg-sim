@@ -681,8 +681,8 @@ struct Differences<'a> {
     /// was applied to several lots of one source's damage at once ([`joined_lots`]), or what it
     /// waited for had a choice of its own ([`ordered_what_was_waited_for`]).
     waited_for_damage: bool,
-    /// A replacement effect was used before more damage came, which it isn't applied to in ours
-    /// ([`used_before_more_came`]).
+    /// A replacement effect was used before damage it could be applied to came, and isn't applied to
+    /// that in ours ([`used_before_more_came`]).
     used_before_more: bool,
     /// Damage dealt at the same time, and the players chose among the same effects
     /// ([`among_the_same`]).
@@ -982,24 +982,12 @@ fn ordered_what_was_waited_for(g: &Group, t: &Translated) -> bool {
     g.steps().any(|s| s.asked && s.cands.iter().any(first))
 }
 
-/// Whether ours used a replacement effect on all of the damage to something when an effect that
-/// would have more dealt to it could still come first (Phytohydra's, not Pariah's on it): it has had
+/// Whether ours didn't apply a replacement effect to damage dealt to something else than it was to
+/// be, though it could be applied to it: used before (Phytohydra's, before Pariah's on it), it had
 /// its one opportunity to affect the damage dealt at that time (CR 614.5; the same entry of the
-/// register), so that it isn't applied to what comes. The reference takes that for another event.
-fn used_before_more_came(g: &Group, t: &Translated) -> bool {
-    g.steps().filter(|s| !s.declined).any(|s| {
-        let picked = s.cands.get(s.picked).filter(|c| !c.on_other_damage);
-        let id = picked.and_then(|c| t.effect_of(c));
-        let effect = t.input.effects.iter().find(|e| Some(e.id) == id);
-        s.cands.iter().any(|c| c.on_other_damage)
-            && effect.is_some_and(|e| {
-                let prevents = matches!(
-                    e.action,
-                    r::Action::Prevent { .. } | r::Action::PreventEach { .. }
-                );
-                !prevents && e.shield.is_none() && !e.damage_extent().each_source
-            })
-    })
+/// register). The reference takes that damage for another event, and applies it.
+fn used_before_more_came(g: &Group) -> bool {
+    g.all().any(|r| !r.too_late.is_empty())
 }
 
 /// Whether ours has several effects on "the next N damage" (two of Warrior en-Kor's) deal some of
@@ -2655,7 +2643,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 || not_offered
                 || joined_lots(g, &t)
                 || ordered_what_was_waited_for(g, &t),
-            used_before_more: used_before_more_came(g, &t),
+            used_before_more: used_before_more_came(g),
             findings: &findings,
             ours: &ours_v,
             theirs: &theirs_v,
