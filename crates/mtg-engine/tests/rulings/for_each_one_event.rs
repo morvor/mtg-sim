@@ -10,7 +10,7 @@ use mtg_engine::events::Event;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::types::counters;
+use mtg_engine::types::{counters, subtype_lists};
 use mtg_engine::*;
 
 fn foods(t: &TestGame, p: PlayerId) -> usize {

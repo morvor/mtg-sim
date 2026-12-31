@@ -59,7 +59,7 @@ fn tokens_worked_out_together_enter_as_they_do_each_on_its_own() {
         &'static [&'static str],
         usize,
     );
-    let boards: [Board; 12] = [
+    let boards: [Board; 13] = [
         (
             &[
                 "Academy Manufactor",
@@ -113,6 +113,18 @@ fn tokens_worked_out_together_enter_as_they_do_each_on_its_own() {
             "Raise the Alarm",
             &[],
             4,
+        ),
+        // The Treasure enters as it's created, the Squirrel after it with a counter.
+        (
+            &[
+                "Chatterfang, Squirrel General",
+                "Renata, Called to the Hunt",
+            ],
+            &[],
+            ("Mountain", 1),
+            "Strike It Rich",
+            &[],
+            2,
         ),
         // No creature can enter.
         (

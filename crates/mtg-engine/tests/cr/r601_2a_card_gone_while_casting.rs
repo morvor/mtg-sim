@@ -4,6 +4,8 @@
 //! again on one copy of the game, each taken out and put back in turn (`card_gone.rs`).
 
 use mtg_engine::decision::Action;
+use mtg_engine::keywords::KeywordKind;
+use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -221,7 +223,8 @@ fn a_card_whose_mana_symbols_are_counted_in_a_graveyard_is_gone_from_it() {
         assert_eq!(t.pt(stalker), (rituals + 1, rituals + 1));
         assert_eq!(castable(&mut t, &[soot]), [could], "{rituals}");
         if could {
-            t.cast(P0, soot).target(stalker).go();
+            let flashback = CastMethod::Keyword(KeywordKind::Flashback);
+            t.cast(P0, soot).method(flashback).target(stalker).go();
             t.resolve();
             assert!(!t.on_battlefield(stalker));
         }

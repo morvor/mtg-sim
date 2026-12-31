@@ -3449,6 +3449,6 @@ All S, and older than the item.
 - **Role tokens that one instruction creates for several creatures enter one after another** (XS): "for each of them, create a Monster Role token
   attached to it" (Become Brutes) should create them at the same time (CR 608.2f), as every other "for each" instruction's tokens are now. What a token is
   attached to as it enters is one field for the whole creation (`Game::token_attach`), so `simultaneous.rs` doesn't plan `Effect::CreateTokenAttached`.
-  Nothing on a Role sees another enter; only a token copy made instead (Moonlit Meditation on a creature with constellation) could tell.
+  They're looked at together for triggers all the same, and no Role changes how another enters (CR 614.12), so no card in the pool is known to show it.
 - **A token that isn't a creature is asked what it attacks** (XS, the question only): the Food that Peregrin Took adds to tapped and attacking tokens is
   asked about as they are, though it never attacks (CR 506.3a), and so is any other permanent that isn't a creature put onto the battlefield attacking.
