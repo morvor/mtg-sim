@@ -516,21 +516,16 @@ pub(crate) fn with_waterbend_generic<T>(cost: &mut Cost, with: impl FnOnce(&mut 
     if n == 0 {
         return with(cost);
     }
-    let own = cost.mana.clone();
+    let no_mana = cost.mana.is_none();
     let mana = cost.mana.get_or_insert_with(ManaCost::default);
     mana.add(&ManaCost::generic(n));
-    let whole = mana.clone();
     let done = with(cost);
-    if cost.mana.as_ref() == Some(&whole) {
-        cost.mana = own;
-        return done;
-    }
     let mut left = 0;
     if let Some(mana) = cost.mana.as_mut() {
         left = mana.generic_amount().min(n);
         mana.reduce_generic(left);
     }
-    if own.is_none() && cost.mana.as_ref().is_some_and(|m| m.is_zero()) {
+    if no_mana && cost.mana.as_ref().is_some_and(|m| m.is_zero()) {
         cost.mana = None;
     }
     reduce_waterbend_generic(cost, n - left);

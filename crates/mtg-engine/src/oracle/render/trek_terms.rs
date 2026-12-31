@@ -359,10 +359,18 @@ impl Renderer<'_> {
             }
             Effect::CastCard { .. } => {
                 let (cmp, n) = free_cast_by_mana_value(e)?;
+                // "... if it's a spell with lesser mana value" (Rashmi, Eternities Crafter): than
+                // the spell that was cast.
+                let than_that_spell = matches!((cmp, n), (Cmp::Lt, Value::ManaValueOf(s))
+                    if matches!(s.as_ref(), Sel::TriggerSpell));
                 let n = self.value(n);
                 let q = super::nouns::cmp_phrase(cmp, &n);
+                let q = match than_that_spell {
+                    true => "it's a spell with lesser mana value".to_string(),
+                    false => format!("{{alt:that spell's mana value is|the spell's mana value is|it's a spell with mana value}} {q}"),
+                };
                 Some(format!(
-                    "you may cast that card without paying its mana cost if {{alt:that spell's mana value is|the spell's mana value is|it's a spell with mana value}} {q}"
+                    "you may cast that card without paying its mana cost if {q}"
                 ))
             }
             // With no duration (CR 611.2a).

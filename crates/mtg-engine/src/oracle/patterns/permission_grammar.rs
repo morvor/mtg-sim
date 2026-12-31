@@ -1532,20 +1532,6 @@ fn referent_zone(prev: Option<&Effect>, b: &Builder) -> Option<ZoneKind> {
     }
 }
 
-/// Where the last instruction of `prev` but for those creating tokens moved cards, if to exile.
-fn exiled_before_tokens(prev: &Effect) -> Option<ZoneKind> {
-    let Effect::Seq(v) = prev else {
-        return None;
-    };
-    let last = v
-        .iter()
-        .rposition(|e| !matches!(e, Effect::CreateToken { .. }))?;
-    match moved(&v[last]) {
-        Moved::Cards(ZoneKind::Exile) if last + 1 < v.len() => Some(ZoneKind::Exile),
-        _ => None,
-    }
-}
-
 /// Whether a filter or cost mentions X (the X of the ability, which a permission lasting
 /// beyond its resolution couldn't know).
 fn mentions_x<T: serde::Serialize>(t: &T) -> bool {
@@ -2520,12 +2506,7 @@ pub(crate) fn followup(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
             p.cond_text = None;
         }
     }
-    let mut zone = referent_zone(Some(prev), b);
-    // "Exile the top card of target opponent's library and create a Treasure token. Then you may
-    // cast the exiled card ..." (Rashmi and Ragavan): not the token.
-    if zone.is_none() && p.exiled_named && p.duration.is_none() {
-        zone = exiled_before_tokens(prev);
-    }
+    let zone = referent_zone(Some(prev), b);
     if !matches!(p.obj, Obj::Referent { .. }) && p.from != Some(From::AmongReferent) {
         return false;
     }

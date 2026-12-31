@@ -7,6 +7,7 @@
 //! `tests/rulings/ntr_spm_characteristics.rs`.
 
 use mtg_engine::decision::Answer;
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::testing::*;
 use mtg_engine::types::*;
 use mtg_engine::*;
@@ -139,4 +140,45 @@ fn a_copy_given_its_color_and_types_isnt_the_chosen_ones_as_well() {
     choose_type(&mut t, "Goblin");
     let copy = t.enter(P0, "Phyrexian Metamorph");
     assert_eq!(subtypes(&mut t, copy), ["Goblin", "Shapeshifter"]);
+}
+
+/// Tajuru Paragon: "Tajuru Paragon is also a Cleric, Rogue, Warrior, and Wizard."
+#[test]
+fn a_copy_given_its_types_isnt_also_those_an_ability_adds() {
+    cr!("707.9d", "604.3a");
+    for name in [
+        "The Scarab God",
+        "Phyrexian Metamorph",
+        "Tajuru Paragon",
+        "Machine God's Effigy",
+    ] {
+        supported(name);
+    }
+    // "... except it's a 4/4 black Zombie."
+    let mut t = TestGame::new(2);
+    let god = t.battlefield(P0, "The Scarab God");
+    let dead = t.graveyard(P0, "Tajuru Paragon");
+    let types = ["Cleric", "Elf", "Rogue", "Warrior", "Wizard"];
+    assert_eq!(subtypes(&mut t, dead), types);
+    t.lands(P0, "Watery Grave", 4);
+    t.activate(P0, god, 0, &[Entity::Object(dead)]).unwrap();
+    t.resolve_all();
+    let token = t.named_on_battlefield("Tajuru Paragon")[0];
+    assert_eq!(subtypes(&mut t, token), ["Zombie"]);
+
+    // "... except it's an artifact in addition to its other types."
+    let paragon = t.battlefield(P1, "Tajuru Paragon");
+    t.answer_choose(P0, &[Entity::Object(paragon)]);
+    let copy = t.enter(P0, "Phyrexian Metamorph");
+    assert_eq!(subtypes(&mut t, copy), types);
+
+    // Machine God's Effigy: "... except it's an artifact [...]. (It's not a creature.)": that's
+    // about card types, another characteristic (CR 109.3), so changeling is copied.
+    let changeling = t.battlefield(P1, "Woodland Changeling");
+    t.answer_choose(P0, &[Entity::Object(changeling)]);
+    let effigy = t.enter(P0, "Machine God's Effigy");
+    let chars = &t.obj_now(effigy).chars;
+    assert_eq!(chars.name, "Woodland Changeling");
+    assert!(!chars.card_types.contains(CardType::Creature));
+    assert!(chars.has_keyword(KeywordKind::Changeling));
 }

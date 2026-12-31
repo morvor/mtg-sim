@@ -172,3 +172,35 @@ fn delve_pays_for_a_waterbend_cost_that_is_an_additional_cost() {
         }
     }
 }
+
+/// Foggy Swamp Visions ({1}{B}{B}, "As an additional cost to cast this spell, waterbend {X}.")
+/// with delve: the card exiled pays for the {1}, and two creatures for the waterbend {2}.
+#[test]
+fn what_delve_pays_leaves_the_waterbend_cost_for_creatures() {
+    cr!("601.2f", "701.67b", "702.66a");
+    ruling!(
+        "Foggy Swamp Visions",
+        "you may tap an untapped artifact or creature you control rather than pay one generic mana in that total cost any number of times up to a maximum of the amount of generic mana in the waterbend component"
+    );
+    for (cards, castable) in [(1, true), (0, false)] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let teval = t.battlefield(P0, "Teval, Arbiter of Virtue");
+        t.g.tap(teval);
+        for _ in 0..cards {
+            t.graveyard(P0, "Island");
+        }
+        let dead = [0; 2].map(|_| Entity::Object(t.graveyard(P1, "Grizzly Bears")));
+        t.lands(P0, "Swamp", 2);
+        for _ in 0..2 {
+            t.battlefield(P0, "Hill Giant");
+        }
+        let visions = t.hand(P0, "Foggy Swamp Visions");
+        let cast = t.cast(P0, visions).x(2).targets(&dead).try_go();
+        assert_eq!(cast.is_ok(), castable, "{cards} cards");
+        if castable {
+            assert_eq!(t.graveyard_size(P0), 0);
+            assert!(t.g.permanents().all(|o| o.tapped));
+        }
+    }
+}

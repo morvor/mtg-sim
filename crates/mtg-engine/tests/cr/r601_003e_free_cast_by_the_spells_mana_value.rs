@@ -81,3 +81,25 @@ fn rashmi_and_ragavan_cast_only_the_card_just_exiled_as_a_cheap_enough_spell() {
         assert_eq!(t.zone(earlier), Zone::Exile);
     }
 }
+
+/// Solstice Revelations: "... You may cast that card without paying its mana cost if the spell's
+/// mana value is less than the number of Mountains you control. If you don't cast that card this
+/// way, put it into your hand."
+#[test]
+fn solstice_revelations_casts_the_adventure_if_its_cheaper_than_the_number_of_mountains() {
+    cr!("601.3e", "716.3a", "202.3");
+    for (mountains, stomped) in [(3, true), (2, false)] {
+        let mut t = main_phase();
+        t.lands(P0, "Mountain", mountains);
+        t.lands(P0, "Island", 1);
+        let giant = t.library_top(P0, GIANT);
+        let revelations = t.hand(P0, "Solstice Revelations");
+        t.answer_yes(P0, true);
+        t.answer_targets(P0, &[Entity::Player(P1)]);
+        t.cast(P0, revelations).go();
+        t.resolve_all();
+        let zone = if stomped { Zone::Exile } else { Zone::Hand(P0) };
+        assert_eq!(t.zone(t.g.current(giant)), zone, "{mountains}");
+        assert_eq!(t.life(P1), if stomped { 18 } else { 20 });
+    }
+}

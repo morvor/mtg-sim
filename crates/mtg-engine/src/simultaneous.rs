@@ -302,9 +302,6 @@ fn run(g: &mut Game, mut frames: Frames, body: &Effect, offer: Option<&Offer>, c
         }
     }
     crate::shortcuts::restore_unless_mark(ctx, outer);
-    if offer.is_some() {
-        frames.frames.retain(|f| f.actor.is_some());
-    }
     frames.finish(ctx);
 }
 
@@ -1214,6 +1211,21 @@ fn plannable(g: &Game, e: &Effect, ctx: &Ctx, p: Option<PlayerId>) -> bool {
     }
 }
 
+/// Whether `e`, done with what each player chose just before, is done by each of them in turn
+/// once all have chosen (CR 101.4): "each player may reveal any number of creature cards from
+/// their hand" (Kamahl's Summons: the later players don't know the cards, CR 101.4a), "each
+/// player may draw up to two cards" (Truce; CR 121.2c). But "each player draws up to seven cards",
+/// which isn't `offered` to them, is done by one player after another, each choosing and drawing
+/// before the next chooses (Diminishing Returns' ruling).
+fn once_all_chose(e: &Effect, offered: bool) -> bool {
+    use crate::kw::reveal_from_hand::{REVEAL_CHOSEN, REVEAL_CHOSEN_ANY};
+    match e {
+        Effect::Draw { n, .. } => offered && matches!(n, Value::Chosen),
+        Effect::Custom(name) => name == REVEAL_CHOSEN || name == REVEAL_CHOSEN_ANY,
+        _ => false,
+    }
+}
+
 /// Whether `step` only puts cards already looked at or revealed somewhere.
 fn puts_somewhere(step: &DigStep) -> bool {
     matches!(step, DigStep::Take { .. } | DigStep::Rest { .. })
@@ -1364,6 +1376,14 @@ fn plan_effect(
 ) -> Plan {
     match e {
         Effect::Noop => Plan::Nothing,
+        // (The source keeps only the last number chosen.)
+        Effect::Draw {
+            who,
+            n: n @ Value::Chosen,
+        } => Plan::Exec(Effect::Draw {
+            who: who.clone(),
+            n: Value::Const(g.eval_value(n, ctx) as i32),
+        }),
         Effect::OneMove(inner) if p.is_some() => {
             Plan::OneMove((**inner).clone(), crate::one_move::record(g, inner, ctx))
         }
@@ -2068,7 +2088,9 @@ fn perform_instruction(
         let before = frames.enter(i, ctx);
         let p = frames.frames[i].player();
         let early = match &ins.action {
-            Some(a) => ins.pre.is_empty() || plannable(g, a, ctx, p),
+            Some(a) => {
+                ins.pre.is_empty() || once_all_chose(a, offer.is_some()) || plannable(g, a, ctx, p)
+            }
             None => true,
         };
         frames.leave(i, ctx, before, true);
