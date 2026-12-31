@@ -21,7 +21,7 @@
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
 use crate::eval::Ctx;
-use crate::game::{Affected, ContinuousEffect, Game, Layer1};
+use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::types::*;
 use smol_str::SmolStr;
@@ -198,26 +198,7 @@ fn apply_copy_exceptions(
             _ => {}
         }
     }
-    let id = g.new_effect_id();
-    let timestamp = g.new_timestamp();
-    let created_turn = g.turn.number;
-    g.effects.push(ContinuousEffect {
-        id,
-        source: Some(copy),
-        controller,
-        timestamp,
-        duration: Duration::Permanent,
-        affected: Affected::Objects(vec![copy]),
-        mods: vec![],
-        layer1: Some(Layer1::Copy {
-            values: Box::new(values),
-            exceptions: vec![],
-        }),
-        created_turn,
-    });
-    crate::copy::keep_links(g, copy, id);
-    g.dirty = true;
-    g.recompute();
+    crate::copy::copied_as(g, copy, controller, values, &[]);
 }
 
 inventory::submit! { KeywordRegistration(&Casualty) }

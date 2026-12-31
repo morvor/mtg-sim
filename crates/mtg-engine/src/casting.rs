@@ -158,9 +158,13 @@ pub const PERMISSION_COST: u64 = u64::MAX - 0x5045524d;
 /// modal double-faced card (CR 712.8b); a copy of such a card too (CR 709.3c). Faces
 /// that are lands can't be cast (CR 305.9). A preparation card is cast only normally
 /// (CR 723.3). A face-down card outside the battlefield (a foretold card, CR 702.143a) is
-/// turned face up as it's cast, with any of these.
+/// turned face up as it's cast, with any of these. None of a token that left the
+/// battlefield: it isn't a card, and can't be put onto the stack (CR 601.2a, 111.8).
 pub fn castable_faces(g: &Game, card: ObjectId) -> Vec<FaceState> {
     use crate::card::Layout;
+    if g.token_that_left(card) {
+        return vec![];
+    }
     let o = g.obj(card);
     let faces = match o.card.as_ref().map(|d| (d.layout, d.faces.len())) {
         // A split card with three halves too (There // They're // Their).
@@ -1004,9 +1008,9 @@ impl Game {
     /// Ways a card can be cast by this player from where it is, each with the permission
     /// it uses if an effect's permission is needed or chosen for it (CR 601.2, 601.3; see
     /// `permissions.rs`). None for a player or object that doesn't exist (the check of
-    /// [`Game::cast_spell`]).
+    /// [`Game::cast_spell`]), nor for a token that left the battlefield ([`castable_faces`]).
     pub fn cast_options(&self, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
-        if self.check_actor_and_object(p, card).is_err() {
+        if self.check_actor_and_object(p, card).is_err() || self.token_that_left(card) {
             return vec![];
         }
         let all = self.permitted_cast_options(p, card);
@@ -2277,7 +2281,8 @@ impl Game {
         if self.player_restricted(p, |r| matches!(r, Restriction::CantPlayLands(_))) {
             return Err(Illegal("can't play lands".into()));
         }
-        if !self.is_live(card) || !self.card_has_land_face(card) {
+        let is_card = self.is_live(card) && !self.token_that_left(card);
+        if !is_card || !self.card_has_land_face(card) {
             return Err(Illegal("not a land card".into()));
         }
         if self.land_play_prohibited(p, card) {
@@ -2527,6 +2532,9 @@ impl Game {
         card: ObjectId,
         opt: CastOption,
     ) -> Result<ObjectId, Illegal> {
+        if self.token_that_left(card) {
+            return Err(Illegal("a token that left the battlefield".into()));
+        }
         // A spell cast while another spell or ability resolves ignores only the timing
         // permissions based on its card type (CR 608.2g); its own "Cast this spell only
         // ..." restrictions still apply (CR 601.3).
@@ -5657,28 +5665,9 @@ impl Game {
                 })
             }
             CostPart::ExertSelf => so.is_some(),
-            CostPart::CollectEvidence(n) => {
-                // Not the card being cast: it's on the stack by the time costs are paid
-                // (CR 601.2a; Conspiracy Unraveler ruling).
-                let total: u32 = self
-                    .player(p)
-                    .graveyard
-                    .iter()
-                    .filter(|c| Some(**c) != src)
-                    .map(|c| self.mana_value_of(*c))
-                    .sum();
-                total >= *n
-            }
+            CostPart::CollectEvidence(n) => self.evidence_there(p, src) >= i64::from(*n),
             CostPart::CollectEvidenceOf(v) => {
-                let n = self.eval_value(v, ctx).max(0) as u32;
-                let total: u32 = self
-                    .player(p)
-                    .graveyard
-                    .iter()
-                    .filter(|c| Some(**c) != src)
-                    .map(|c| self.mana_value_of(*c))
-                    .sum();
-                total >= n
+                self.evidence_there(p, src) >= self.eval_value(v, ctx)
             }
             CostPart::Forage => {
                 let (cards, foods) = crate::kwa::evidence_forage::forageable(self, p, ctx);
@@ -5778,6 +5767,17 @@ impl Game {
             }
             _ => self.cost_zone_cards(p, zone),
         }
+    }
+
+    /// The total mana value of the cards in `p`'s graveyard, to collect evidence for a cost of
+    /// `src`: not the card being cast, which is on the stack by the time costs are paid (CR
+    /// 601.2a; Conspiracy Unraveler ruling), nor a token that's still there (CR 108.2b).
+    fn evidence_there(&self, p: PlayerId, src: Option<ObjectId>) -> i64 {
+        let cards = self.player(p).graveyard.iter();
+        cards
+            .filter(|c| Some(**c) != src && !self.token_that_left(**c))
+            .map(|c| i64::from(self.mana_value_of(*c)))
+            .sum()
     }
 
     fn cost_zone_cards(&self, p: PlayerId, zone: ZoneKind) -> Vec<ObjectId> {
@@ -6992,10 +6992,9 @@ impl Game {
                 c.controller = p;
                 // Counters it puts are put as a cost, not by an effect (CR 118, 602.2b).
                 c.paying_cost = true;
-                let restricted = crate::cost_effects::as_paid(self, e, &c);
                 // CR 119.7: "an opponent gains 1 life" isn't done with an opponent who can't.
                 crate::draw_rules::leave_possible_players(self, e, &mut c);
-                self.exec(restricted.as_ref().unwrap_or(e), &mut c);
+                self.exec(e, &mut c);
                 // "Unattach an Equipment from ~": the Equipment ("that Equipment's mana
                 // value") and what it was attached to.
                 if let Some(v) = c.vars.get(&crate::zones::UNATTACHED) {

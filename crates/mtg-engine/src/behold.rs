@@ -16,14 +16,12 @@ use crate::types::*;
 /// The name recorded in `CastInfo::paid` when a behold cost was paid.
 pub const BEHOLD: &str = "behold";
 
-/// Objects `p` could behold: [quality] cards in their hand and [quality] permanents they
-/// control (CR 701.4a).
+/// Objects `p` could behold: [quality] cards in their hand (not a token returned to it) and
+/// [quality] permanents they control (CR 701.4a, 108.2b).
 pub fn candidates(g: &Game, p: PlayerId, quality: &Filter, ctx: &Ctx) -> Vec<ObjectId> {
     let mut out: Vec<ObjectId> = g
-        .player(p)
-        .hand
-        .iter()
-        .copied()
+        .cards_in_hand(p)
+        .into_iter()
         // Not a spell whose cost this is: it's on the stack as costs are paid (CR 601.2a).
         .filter(|c| crate::casting::cost_may_use_source(*c, ctx.source, ctx))
         .filter(|c| g.matches(*c, quality, ctx))

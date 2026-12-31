@@ -84,6 +84,7 @@ impl KeywordRules for ManaGrammarRules {
             .player(p)
             .graveyard
             .iter()
+            .filter(|o| !g.token_that_left(**o))
             .filter_map(|o| g.obj(*o).chars.mana_cost.as_ref())
             .map(|m| {
                 m.symbols

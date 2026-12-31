@@ -242,49 +242,6 @@ pub fn note_paid(g: &mut Game, cost: &crate::ability::Cost, ctx: &mut Ctx) {
     ctx.set_var(crate::discard_rules::DISCARDED, discarded);
 }
 
-/// The cost action `e` as it's performed to pay a cost: "put a counter on a [permanent]
-/// you control" can be performed only on a permanent that can have that counter put on
-/// it (CR 118.3; Tatterkite, Solemnity), so the others can't be chosen. `None`: `e` as is.
-pub fn as_paid(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Effect> {
-    if let Effect::Repeat { times, effect } = e {
-        return as_paid(g, effect, ctx).map(|e| Effect::Repeat {
-            times: times.clone(),
-            effect: Box::new(e),
-        });
-    }
-    let Effect::AddCounters {
-        what:
-            Sel::Choose {
-                chooser,
-                filter,
-                count,
-                up_to,
-                store,
-            },
-        kind,
-        n,
-    } = e
-    else {
-        return None;
-    };
-    let ok: Vec<_> = g
-        .objects_matching(filter, ctx)
-        .into_iter()
-        .filter(|o| !crate::counter_rules::counters_prevented(g, *o, kind))
-        .collect();
-    Some(Effect::AddCounters {
-        what: Sel::Choose {
-            chooser: chooser.clone(),
-            filter: Filter::and(vec![filter.clone(), Filter::Objects(ok)]),
-            count: count.clone(),
-            up_to: *up_to,
-            store: store.clone(),
-        },
-        kind: kind.clone(),
-        n: n.clone(),
-    })
-}
-
 /// Whether `o` is attached to something still there: an Equipment stays attached to a
 /// creature that a mana ability sacrificed until state-based actions are checked (CR
 /// 704.5n), but it can only be attached to, and unattached from, something on the

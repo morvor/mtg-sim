@@ -5,9 +5,10 @@
 
 use super::r601_audit_common::{add_mana, supported};
 use mtg_engine::card::card;
-use mtg_engine::decision::Decision;
+use mtg_engine::decision::{Action, Decision};
+use mtg_engine::events::MoveCause;
 use mtg_engine::mana::ManaType;
-use mtg_engine::object::Zone;
+use mtg_engine::object::{CastMethod, ObjKind, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -27,6 +28,16 @@ fn with_token(p: PlayerId) -> (TestGame, ObjectId) {
     t.set_step(P0, Step::PrecombatMain);
     let token = token.expect("a token");
     (t, token)
+}
+
+/// `name` on the battlefield under `p`'s control: a token with its characteristics, or the card.
+fn permanent(t: &mut TestGame, p: PlayerId, name: &str, is_token: bool) -> ObjectId {
+    supported(name);
+    let it = t.battlefield(p, name);
+    if is_token {
+        t.g.objects[it.0 as usize].kind = ObjKind::Token;
+    }
+    it
 }
 
 /// P0 casts `name` from their hand with mana `symbols`, and it resolves.
@@ -88,6 +99,110 @@ fn a_returned_token_pays_for_nothing() {
             assert_eq!(kept, another, "{source}: {}", t.dump_log());
             assert!(!t.in_hand(P1, "Island"));
         }
+    }
+}
+
+#[test]
+fn a_returned_token_isnt_cast() {
+    cr!("111.8", "108.2b", "601.2a");
+    ruling!(
+        "Baral's Expertise",
+        "The card that you cast may be an artifact or creature that was returned to your hand by this spell."
+    );
+    let (mut t, _) = with_token(P0);
+    let bears = permanent(&mut t, P0, "Grizzly Bears", true);
+    let returned = [bears, t.battlefield(P0, "Hill Giant")].map(Entity::Object);
+    let from = t.asked().len();
+    t.answer_targets(P0, &returned);
+    cast(&mut t, "Baral's Expertise", "CCCUU", &[]);
+    assert_eq!(offered(&t, P0, from), [["Hill Giant"]]);
+    // Nor by an effect that names no card in a hand: "you may cast that card".
+    let bears = permanent(&mut t, P0, "Grizzly Bears", true);
+    let bears =
+        t.g.move_object(bears, Zone::Hand(P0), MoveCause::Effect, None);
+    let bears = bears.expect("a token in hand");
+    let cast = mtg_engine::casting::cast_during_resolution(&mut t.g, P0, bears, CastMethod::Free);
+    assert!(cast.is_err(), "{}", t.dump_log());
+}
+
+#[test]
+fn a_returned_token_isnt_revealed_or_beheld() {
+    cr!("108.2b", "701.4a", "702.38a");
+    // Aetherplasm returns to a hand, and a creature card with amplify is put onto the
+    // battlefield from it. (Maskwood Nexus: they share creature types.)
+    supported("Canopy Crawler");
+    for is_token in [true, false] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P1, "Maskwood Nexus");
+        let plasm = permanent(&mut t, P1, "Aetherplasm", is_token);
+        let crawler = t.hand(P1, "Canopy Crawler");
+        t.hand(P1, "Grizzly Bears");
+        let wurm = t.battlefield(P0, "Craw Wurm");
+        t.answer_yes(P1, true);
+        t.answer_yes(P1, true);
+        t.answer_choose(P1, &[Entity::Object(crawler)]);
+        let from = t.asked().len();
+        t.attack(&[(wurm, Entity::Player(P1))], &[(plasm, wurm)]);
+        t.resolve_all();
+        let mut cards = vec!["Canopy Crawler", "Grizzly Bears", "Aetherplasm"];
+        cards.truncate(if is_token { 2 } else { 3 });
+        assert_eq!(offered(&t, P1, from), [&cards[..], &cards[1..]]);
+    }
+    // Baral's Expertise returns a Dragon, and a spell is cast for which its player may behold
+    // one.
+    for is_token in [true, false] {
+        let (mut t, _) = with_token(P0);
+        let dragon = permanent(&mut t, P0, "Shivan Dragon", is_token);
+        let exhale = t.hand(P0, "Dispelling Exhale");
+        t.answer_targets(P0, &[Entity::Object(dragon)]);
+        t.answer_choose(P0, &[Entity::Object(exhale)]);
+        let from = t.asked().len();
+        cast(&mut t, "Baral's Expertise", "CCCUU", &[]);
+        let asked = t.asked().split_off(from).into_iter();
+        let optional = asked.filter(|(_, d)| matches!(d, Decision::OptionalCost { .. }));
+        assert_eq!(optional.count(), usize::from(!is_token));
+        assert_eq!(t.obj(t.current(exhale)).zone, Zone::Graveyard(P0));
+    }
+}
+
+#[test]
+fn a_returned_token_cant_be_cast_or_cycled() {
+    cr!("111.8", "601.2a", "118.3", "702.29a");
+    // (It's gone before a player has priority: the state a resolving spell leaves is asked.)
+    for is_token in [true, false] {
+        let mut t = TestGame::new(2);
+        let it = permanent(&mut t, P0, "Winged Shepherd", is_token);
+        let returned = t.g.move_object(it, Zone::Hand(P0), MoveCause::Effect, None);
+        t.set_step(P0, Step::PrecombatMain);
+        add_mana(&mut t, P0, ManaType::W, 6);
+        let of_it = |a: &Action| match a {
+            Action::Cast { card, .. } => Some(*card) == returned,
+            Action::Activate { source, .. } => Some(*source) == returned,
+            _ => false,
+        };
+        let ways = t.g.legal_actions(P0).into_iter().filter(of_it).count();
+        assert_eq!(ways, if is_token { 0 } else { 2 });
+    }
+}
+
+#[test]
+fn a_token_in_a_graveyard_isnt_counted_among_its_cards() {
+    cr!("111.7", "108.2b");
+    // "The number of creature cards in your graveyard", "the number of black mana symbols in the
+    // mana costs of cards in your graveyard", until state-based actions are checked.
+    for is_token in [true, false] {
+        let mut t = TestGame::new(2);
+        let counting = ["Boneyard Wurm", "Umbra Stalker"].map(|name| {
+            supported(name);
+            t.battlefield(P0, name)
+        });
+        t.graveyard(P0, "Hypnotic Specter");
+        let it = permanent(&mut t, P0, "Hypnotic Specter", is_token);
+        t.g.move_object(it, Zone::Graveyard(P0), MoveCause::Effect, None);
+        t.g.recompute();
+        let cards = if is_token { 1 } else { 2 };
+        let sizes = counting.map(|c| t.pt(c));
+        assert_eq!(sizes, [cards, 2 * cards].map(|n| (n, n)));
     }
 }
 
@@ -167,6 +282,41 @@ fn returned_tokens_arent_among_the_cards_chosen_in_a_hand() {
     assert_eq!(offered(&t, P0, from), [["Craw Wurm"]], "{}", t.dump_log());
     assert_eq!(t.zone(wurm), Zone::Hand(P0));
     assert_eq!(t.hand_size(P0), 1);
+}
+
+#[test]
+fn a_permanent_card_put_onto_the_battlefield_from_a_hand_isnt_a_returned_token() {
+    cr!("111.8", "108.2b", "614.12");
+    ruling!(
+        "Flood of Tears",
+        "the permanent card you put onto the battlefield may be one of the cards returned to your hand this way"
+    );
+    ruling!(
+        "Realm Seekers",
+        "If Realm Seekers enters the battlefield directly from a player's hand without being cast, it counts itself when determining the value of X."
+    );
+    supported("Realm Seekers");
+    let (mut t, token) = with_token(P0);
+    for _ in 0..3 {
+        t.battlefield(P0, "Memnite");
+    }
+    let seekers = t.hand(P0, "Realm Seekers");
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(token)]);
+    t.answer_choose(P0, &[Entity::Object(seekers)]);
+    let from = t.asked().len();
+    cast(&mut t, "Flood of Tears", "CCCCUU", &[]);
+    let mut cards = offered(&t, P0, from);
+    cards[0].sort();
+    let returned = ["Craw Wurm", "Memnite", "Memnite", "Memnite"];
+    let mut all = returned.to_vec();
+    all.push("Realm Seekers");
+    assert_eq!(cards, [all]);
+    // Five cards in all hands as it enters.
+    let entered = t.named_on_battlefield("Realm Seekers");
+    let counters: Vec<u32> = entered.iter().map(|o| t.counters(*o, "+1/+1")).collect();
+    assert_eq!(counters, [5], "{}", t.dump_log());
+    assert_eq!(t.hand_size(P0), returned.len());
 }
 
 #[test]

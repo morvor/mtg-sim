@@ -71,6 +71,25 @@ fn tokens_chosen_for_each_age_counter_are_one_creation_for_each_player() {
 }
 
 #[test]
+fn a_creature_that_cant_get_counters_isnt_chosen_for_any_age_counter() {
+    cr!("118.3", "702.24a", "122.1");
+    ruling!(
+        "Tatterkite",
+        "You can't pay a cost that includes putting a counter on Tatterkite."
+    );
+    for (age, bears) in [(1, false), (3, false), (3, true)] {
+        let mut t = TestGame::new(2);
+        let kite = Entity::Object(t.battlefield(P1, "Tatterkite"));
+        let bears = bears.then(|| t.battlefield(P1, "Grizzly Bears"));
+        let kept = pay(&mut t, "Sheltering Ancient", age, &[kite; 3]);
+        assert_eq!(kept, bears.is_some(), "{age}: {}", t.dump_log());
+        if let Some(bears) = bears {
+            assert_eq!(t.counters(bears, "+1/+1"), age);
+        }
+    }
+}
+
+#[test]
 fn an_opponent_who_cant_gain_life_isnt_chosen_to_gain_it() {
     cr!("119.7", "118.3", "702.24a");
     ruling!(
@@ -174,12 +193,10 @@ fn the_cards_put_back_for_all_age_counters_leave_the_graveyard_at_once() {
         t.advance_to(P1, Step::Upkeep);
         t.advance_to(P0, Step::Upkeep);
         t.settle();
-        if payable {
-            t.answer_yes(P0, true);
-            for two in choices {
-                let two: Vec<Entity> = two.iter().map(|c| Entity::Object(*c)).collect();
-                t.answer_choose(P0, &two);
-            }
+        t.answer_yes(P0, true);
+        for two in choices {
+            let two: Vec<Entity> = two.iter().map(|c| Entity::Object(*c)).collect();
+            t.answer_choose(P0, &two);
         }
         t.resolve_all();
         assert_eq!(t.on_battlefield(it), payable, "{}", t.dump_log());

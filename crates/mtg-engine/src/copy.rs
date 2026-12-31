@@ -324,10 +324,20 @@ pub fn add_copy_exceptions(
     controller: PlayerId,
     mods: &[crate::ability::Modification],
 ) {
-    if mods.is_empty() {
-        return;
+    if !mods.is_empty() {
+        copied_as(g, copy, controller, g.obj(copy).copiable.clone(), mods);
     }
-    let values = g.obj(copy).copiable.clone();
+}
+
+/// A copy effect on the spell copy `copy`, for as long as it exists, with the copiable `values`
+/// and the exceptions `mods` ([`add_copy_exceptions`]).
+pub(crate) fn copied_as(
+    g: &mut Game,
+    copy: ObjectId,
+    controller: PlayerId,
+    values: crate::object::Characteristics,
+    mods: &[crate::ability::Modification],
+) {
     let id = g.new_effect_id();
     let timestamp = g.new_timestamp();
     let created_turn = g.turn.number;
@@ -354,7 +364,7 @@ pub fn add_copy_exceptions(
 /// under the links its abilities have through `effect`, the copy effect it's created with
 /// ([`crate::layers::copied_ability`]): the cards exiled to pay the original's costs are those
 /// "exiled with" the copy too, and with the token it becomes (Gorex, the Tombshell; CR 607.2q).
-pub(crate) fn keep_links(g: &mut Game, copy: ObjectId, effect: u32) {
+fn keep_links(g: &mut Game, copy: ObjectId, effect: u32) {
     let copied = |link: &u16| crate::layers::copied_link(*link, effect);
     let o = &mut g.objects[copy.0 as usize];
     let cards: Vec<_> = o

@@ -51,7 +51,7 @@ pub const WAS_EXILED_WITH_ITS_DELVE: &str = "delve:was exiled with its delve abi
 /// the ability `ctx` is about, as they are, or last were, in exile. None by a delve ability that
 /// was acquired later, together with the ability asking (CR 607.5): Gurmag Angler that becomes
 /// a copy of Soulflayer exiled its cards with its own delve ability. The ability of a copy of
-/// the spell finds those exiled for the original (CR 707.10, [`crate::copy::keep_links`]).
+/// the spell finds those exiled for the original (CR 707.10, `copy::keep_links`).
 pub fn were_exiled(g: &Game, ctx: &Ctx) -> Vec<ObjectId> {
     match g.cast_info(ctx) {
         Some(c) if c.delve_links.contains(&ctx.link) => c.delved.clone(),

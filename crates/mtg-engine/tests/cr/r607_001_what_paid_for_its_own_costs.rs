@@ -474,3 +474,17 @@ fn a_copied_spells_token_finds_the_cards_exiled_for_the_original() {
         );
     }
 }
+
+#[test]
+fn a_copied_spells_token_counts_the_type_chosen_for_the_original() {
+    cr!("707.10", "607.2d", "608.3f");
+    // "As an additional cost to cast this spell, choose a creature type."
+    let mut t = main_phase(&["Raging Goblin", "Raging Goblin", "Grizzly Bears"]);
+    let types = &mtg_engine::types::subtype_lists().creature;
+    let goblin = types.iter().position(|x| x == "Goblin").expect("a type");
+    t.answer(P0, DecisionKind::Option, Answer::Index(goblin));
+    let name = "Caller of the Hunt";
+    for it in copied(&mut t, name, "CCG", Answer::Bool(true), &[]) {
+        assert_eq!(t.pt(it), (2, 2), "{}", t.dump_log());
+    }
+}

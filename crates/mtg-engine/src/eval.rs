@@ -1532,9 +1532,11 @@ impl Game {
                     .collect();
             }
         }
+        // (What a text finds in a hand, a library, a graveyard or exile are cards, and a token
+        // that left the battlefield isn't one, CR 108.2b, 111.7.)
         let there = |id: &ObjectId| {
             let new = ctx.arrived_meanwhile.as_ref();
-            new.is_none_or(|new| !new.contains(&id.0))
+            new.is_none_or(|new| !new.contains(&id.0)) && !self.token_that_left(*id)
         };
         // "All cards from target player's hand and graveyard": several zones.
         if f.zone().is_none() {

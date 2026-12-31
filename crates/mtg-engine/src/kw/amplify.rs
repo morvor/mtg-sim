@@ -50,11 +50,10 @@ impl KeywordRules for Amplify {
         };
         let p = ctx.controller;
         let shares = Filter::SharesCreatureType(Box::new(Sel::This));
+        // (Not a token returned to that hand, which isn't a card, CR 108.2b: Aetherplasm.)
         let cands: Vec<Entity> = g
-            .player(p)
-            .hand
-            .iter()
-            .copied()
+            .cards_in_hand(p)
+            .into_iter()
             .filter(|c| *c != this && !g.entering.contains(c) && g.matches(*c, &shares, ctx))
             .map(Entity::Object)
             .collect();
