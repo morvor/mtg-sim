@@ -4,6 +4,7 @@
 //! this way" is about you, so a draw another player made in your place isn't one of yours.
 
 use mtg_engine::decision::Answer;
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -194,6 +195,93 @@ fn whether_you_drew_a_card_this_way() {
         t.resolve_all();
         assert_eq!(t.hand_size(P0), drawn, "{other}\n{}", t.dump_log());
         assert_eq!(t.counters(torres, "+1/+1"), counters, "{other}");
+    }
+}
+
+#[test]
+fn a_dredged_draw_isnt_a_card_drawn_this_way() {
+    cr!("614.6", "614.11", "702.52a", "608.2c");
+    interp!("cards-drawn-this-way-whoever-drew-them");
+    interp!("put-a-card-this-way-asks-where-it-went");
+    ruling!(
+        "Ancient Excavation",
+        "The number of cards drawn this way might not be equal to the number of cards in your hand (for example, if you apply Necroplasm’s dredge ability instead of drawing one of those cards)."
+    );
+    // Ancient Excavation with two other cards in hand: Necroplasm (dredge 2) returns instead of
+    // the first draw, the second card is drawn, and one card is discarded.
+    for (dredge, drawn) in [(false, 2), (true, 1)] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Underground Sea", 4);
+        t.graveyard(P0, "Necroplasm");
+        let excavation = t.hand(P0, "Ancient Excavation");
+        for _ in 0..2 {
+            t.hand(P0, "Hill Giant");
+        }
+        t.answer_yes(P0, dredge);
+        t.answer_yes(P0, false);
+        let library = t.library_size(P0);
+        t.cast(P0, excavation).go();
+        t.resolve_all();
+        let milled = if dredge { 2 } else { 0 };
+        assert_eq!(library - t.library_size(P0), drawn + milled, "{dredge}");
+        // Two cards came to the hand either way, and `drawn` were discarded.
+        assert_eq!(t.hand_size(P0), 4 - drawn, "{dredge}");
+    }
+    // "If you don't draw a card this way" (B'Elanna Torres, Scrapper, with an artifact card
+    // revealed) and "If you didn't draw cards this way" (Mr. Foxglove): a draw replaced by
+    // dredge, or by Underrealm Lich's "put one into your hand", isn't one.
+    for (dredge, lich) in [(false, false), (true, false), (false, true)] {
+        let replaced = dredge || lich;
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Mountain", 2);
+        if lich {
+            t.battlefield(P0, "Underrealm Lich");
+        } else {
+            t.graveyard(P0, "Necroplasm");
+        }
+        let torres = t.battlefield(P0, "B'Elanna Torres, Scrapper");
+        t.library_top(P0, "Ornithopter");
+        // Revealing the card, then dredging or not.
+        t.answer_yes(P0, true);
+        if !lich {
+            t.answer_yes(P0, dredge);
+        }
+        t.activate(P0, torres, 0, &[]).unwrap();
+        t.resolve_all();
+        assert_eq!(t.hand_size(P0), 1, "{dredge} {lich}");
+        let counters = if replaced { 2 } else { 0 };
+        assert_eq!(t.counters(torres, "+1/+1"), counters, "{dredge} {lich}");
+        let dredged = t.g.find_in_zone(Zone::Hand(P0), "Necroplasm").len();
+        assert_eq!(dredged, usize::from(dredge), "{lich}");
+
+        // Mr. Foxglove: P1 has one card more, so P0 draws one.
+        let mut t = TestGame::new(2);
+        if lich {
+            t.battlefield(P0, "Underrealm Lich");
+        } else {
+            t.graveyard(P0, "Necroplasm");
+        }
+        let fox = t.battlefield(P0, "Mr. Foxglove");
+        let giant = t.hand(P0, "Hill Giant");
+        t.advance_to(P0, Step::PrecombatMain);
+        while t.hand_size(P1) < t.hand_size(P0) + 1 {
+            t.hand(P1, "Llanowar Elves");
+        }
+        let hand = t.hand_size(P0);
+        if !lich {
+            t.answer_yes(P0, dredge);
+        }
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[Entity::Object(giant)]);
+        t.attack(&[(fox, Entity::Player(P1))], &[]);
+        let put = t.named_on_battlefield("Hill Giant").len();
+        assert_eq!(
+            put,
+            usize::from(replaced),
+            "{dredge} {lich}\n{}",
+            t.dump_log()
+        );
+        assert_eq!(t.hand_size(P0), hand + 1 - put, "{dredge} {lich}");
     }
 }
 

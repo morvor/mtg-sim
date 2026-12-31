@@ -801,18 +801,16 @@ fn dragon_roost_makes_a_flying_dragon() {
 
 #[test]
 fn puppeteer_taps_or_untaps_target_creature() {
-    cr!("602.2", "701.26a", "701.26b");
-    // "{U}, {T}: You may tap or untap target creature."
+    cr!("602.2", "608.2d", "701.26a", "701.26b");
+    // "{U}, {T}: You may tap or untap target creature." Only one of the two is possible, so
+    // P0 chooses only whether to do it.
     supported("Puppeteer");
-    // (tapped before, chosen option (0 tap, 1 untap), "you may" accepted, tapped after)
-    for (tapped, choice, may, after) in [
-        (false, 0, true, true),
-        (true, 1, true, false),
-        (true, 1, false, true),
-        (false, 0, false, false),
-        // Choosing to untap an untapped creature does nothing (no toggling).
-        (false, 1, true, false),
-        (true, 0, true, true),
+    // (tapped before, "you may" accepted, tapped after)
+    for (tapped, may, after) in [
+        (false, true, true),
+        (true, true, false),
+        (true, false, true),
+        (false, false, false),
     ] {
         let mut t = TestGame::new(2);
         let p = t.battlefield(P0, "Puppeteer");
@@ -825,12 +823,17 @@ fn puppeteer_taps_or_untaps_target_creature() {
         t.lands(P0, "Island", 1);
         act(&mut t, P0, p, "tap or untap", &[Entity::Object(bears)]).unwrap();
         assert!(t.obj_now(p).tapped);
-        t.answer(P0, DecisionKind::Option, Answer::Index(choice));
         t.answer_yes(P0, may);
+        let from = t.asked().len();
         t.resolve_all();
-        let case = format!("tapped {tapped}, choice {choice}, may {may}");
+        let case = format!("tapped {tapped}, may {may}");
         assert_eq!(t.obj_now(bears).tapped, after, "{case}");
         assert_eq!(t.obj_now(other).tapped, tapped, "{case}");
+        let asked = t.asked()[from..].to_vec();
+        assert!(
+            !(asked.iter()).any(|(_, d)| matches!(d, Decision::ChooseOption { .. })),
+            "{case}"
+        );
     }
 }
 
