@@ -137,6 +137,11 @@ fn something_leaves_the_battlefield() {
             dying(&mut t, v[1], 1);
             only_players(&t, &[P1, P2]);
             life_is(&t, &[20, 20, 19]);
+            // One of two colors.
+            let gold = t.battlefield(P0, "Skullbriar, the Walking Grave");
+            aim_at(&mut t, P1);
+            dying(&mut t, gold, 1);
+            life_is(&t, &[20, 19, 19]);
             dying(&mut t, c, 0);
             unasked(&t);
         }),
@@ -699,6 +704,7 @@ fn you_do_something() {
             stacked(t, 2, "another loyalty ability");
             t.resolve_all();
             life_is(t, &[22, 19]);
+            t.advance_to(P0, Step::PostcombatMain);
             t.play_land(P0, third).expect("one more");
             let third = t.hand(P0, "Forest");
             assert!(t.play_land(P0, third).is_err(), "only one more");
@@ -920,11 +926,13 @@ fn a_creature_attacks_or_blocks() {
             let c = t.battlefield(P0, n);
             let v = ["Rumbling Baloth", "Craw Wurm", "Hill Giant", "Hill Giant"]
                 .map(|c| t.battlefield(P0, c));
+            let small =
+                ["Isamaru, Hound of Konda", "Boros Swiftblade"].map(|c| t.battlefield(P0, c));
             let a = t.battlefield(P1, "Craw Wurm");
             t.battlefield(P1, "Craw Wurm");
             // It has power 6, but isn't a creature.
             t.battlefield(P0, "Colossal Plow");
-            charge_n(t, &[v[0]], P1, 0);
+            charge_n(t, &[v[0], small[0], small[1]], P1, 0);
             next_main(t, P0);
             charge_n(t, &[c], P1, 1);
             t.resolve_all();
@@ -932,7 +940,7 @@ fn a_creature_attacks_or_blocks() {
             assert_eq!(life_moved(t)[1].0, 0);
             next_main(t, P1);
             charge_n(t, &[a], P0, 0);
-            block_n(t, &[(v[3], a)], 0);
+            block_n(t, &[(v[3], a), (small[0], a), (small[1], a)], 0);
             next_main(t, P1);
             untap(t, c);
             let a = t.battlefield(P1, "Craw Wurm");
@@ -1046,6 +1054,9 @@ fn it_attacks() {
             let mut t = three();
             let c = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
+            let dog = t.battlefield(P0, "Isamaru, Hound of Konda");
+            let worn = t.battlefield(P0, "Rancor");
+            attach(&mut t, worn, dog);
             let e: Vec<_> = (0..4).map(|_| t.battlefield(P0, "Bonesplitter")).collect();
             let aura = t.battlefield(P0, "Rancor");
             attach(&mut t, aura, c);
@@ -1056,7 +1067,7 @@ fn it_attacks() {
             for e in &e[..3] {
                 attach(&mut t, *e, c);
             }
-            charge_n(&mut t, &[b], P1, 0);
+            charge_n(&mut t, &[b, dog], P1, 0);
             next_main(&mut t, P0);
             let before = lives(&t);
             charge_n(&mut t, &[c], P1, 1);
