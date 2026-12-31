@@ -27,12 +27,12 @@
 //! batch of the others (`Game::do_instead`, [`Game::do_waiting_instead`]).
 //!
 //! An atomic action that itself consists of steps the rules perform one after another
-//! (amass: create an Army, then put counters on it, CR 701.47a) calls
-//! [`Game::sequential_step`] between them. Conversely, code that performs several
+//! (amass: create an Army, then put counters on it, CR 701.47a; connive: draw, then discard,
+//! CR 701.50a) calls [`Game::sequential_step`] between them. Conversely, code that performs several
 //! instructions as one simultaneous event (each player doing something at the same time)
 //! runs them inside [`Game::atomically`], so that no trigger check happens between them.
 
-use crate::ability::{vars, Effect};
+use crate::ability::{vars, Effect, KeywordAction};
 use crate::game::Game;
 
 /// Bookkeeping for when trigger events are checked.
@@ -64,8 +64,14 @@ impl Clone for TriggerTiming {
 /// (CR 608.2c) rather than performing an action itself: the instructions inside it are
 /// separate actions, each checked for triggers when it's done.
 pub fn is_sequencing(e: &Effect) -> bool {
-    if let Effect::Seq(v) = e {
-        return !happens_together(v);
+    match e {
+        Effect::Seq(v) => return !happens_together(v),
+        // A villainous choice is between instructions, all of them performed for one player
+        // before the next faces it (CR 701.55a, 701.55d): the token one player chose to give
+        // entered while the next still had the creature they sacrifice.
+        Effect::KeywordActionEx(s) => return s.action == KeywordAction::VillainousChoice,
+        Effect::Procedure(p) => return p.is_sequence(),
+        _ => {}
     }
     matches!(
         e,

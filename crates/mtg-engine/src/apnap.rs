@@ -282,12 +282,13 @@ pub fn keep_and_sacrifice_rest(
     });
     // The counters come first, at the same time for all the players, each of whom puts
     // their own (CR 608.2e, 122.6): a permanent among "the rest" still affects them
-    // (Vorinclex, Monstrous Raider).
+    // (Vorinclex, Monstrous Raider), and its abilities trigger (CR 603.2).
     if let Some(kind) = counter {
         for (o, p) in &all_kept {
             let how = crate::event_causes::CounterPut::by_player(*p, ctx);
             g.put_counters(Entity::Object(*o), kind, 1, how);
         }
+        g.sequential_step();
         if g.dirty {
             g.recompute();
         }
