@@ -4,7 +4,7 @@
 
 use crate::r_notes1_common::*;
 use crate::r_s01_common::{supported, tokens};
-use mtg_engine::ability::StepKind;
+use mtg_engine::ability::{AbilityKind, StepKind};
 use mtg_engine::decision::{Action, Agent, Decision};
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::player_control::{can_see, decider};
@@ -142,6 +142,19 @@ fn only_the_player_is_controlled_and_they_pay_their_own_costs() {
     assert_eq!(t.g.obj(activated).controller, P1);
     t.resolve_all();
     assert_eq!((t.life(P0), t.life(P1)), (20, 16));
+    // "Pay 4 life: This creature gains indestructible until end of turn.": 4 of P1's life.
+    let vanguard = t.battlefield(P1, "Adanto Vanguard");
+    let ability = (t.obj_now(vanguard).chars.abilities.iter())
+        .find(|a| matches!(a.kind, AbilityKind::Activated(_)))
+        .expect("an activated ability")
+        .uid;
+    let pay = Action::Activate {
+        source: vanguard,
+        ability,
+    };
+    act_for_p1(&mut t, pay);
+    assert_eq!((t.life(P0), t.life(P1)), (20, 12));
+    t.resolve_all();
     // The other way around: P0's own Bolt is paid for with P0's lands, not with P1's
     // (untapped again).
     t.advance_to(P1, Step::PrecombatMain);

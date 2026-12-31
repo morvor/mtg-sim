@@ -292,6 +292,21 @@ fn being_harnessed_isnt_copied_and_stays_while_the_stone_is_something_else() {
     assert!(!flickers(&t, copy) && flickers(&t, stone));
     harness(&mut t, P1, copy);
     assert!(flickers(&t, copy));
+    // So is a Sol Ring that becomes a copy of it where it is (Saheeli, below).
+    let mut t = TestGame::new(2);
+    let stone = t.battlefield(P0, STONE);
+    harness(&mut t, P0, stone);
+    let ring = t.battlefield(P0, "Sol Ring");
+    t.battlefield(P0, "Mirror Gallery");
+    let saheeli = t.battlefield(P0, "Saheeli, Sublime Artificer");
+    t.answer_targets(P0, &[e(ring)]);
+    t.answer_targets(P0, &[e(stone)]);
+    activate_containing(&mut t, P0, saheeli, "becomes a copy").unwrap();
+    t.resolve_all();
+    assert_eq!(t.obj_now(ring).chars.name, STONE);
+    assert!(!flickers(&t, ring) && flickers(&t, stone));
+    harness(&mut t, P0, ring);
+    assert!(flickers(&t, ring));
     // Saheeli: "−2: Target artifact you control becomes a copy of another target artifact or
     // creature you control until end of turn". As a Sol Ring it has no ∞ ability; as The Soul
     // Stone, which nobody harnessed, it has that one's at once, being harnessed itself.
@@ -639,6 +654,38 @@ fn a_copy_was_paid_for_as_the_spell_was() {
             for c in theirs {
                 assert_eq!(t.on_battlefield(c), !teamwork, "{copier}");
             }
+        }
+        // Beast Mode ({1}{G}, teamwork 1) looks at it as it resolves: "Target creature gets
+        // +2/+2 and gains trample until end of turn. Also put a +1/+1 counter on that creature
+        // if this spell was cast using teamwork." Both do, or neither.
+        for teamwork in [true, false] {
+            let mut t = TestGame::new(2);
+            let by = t.battlefield(P0, copier);
+            let jug = t.battlefield(P0, "Juggernaut");
+            let team = t.battlefield(P0, "Hill Giant");
+            rich(&mut t, P0);
+            if copier == "Loki Laufeyson" {
+                activate_containing(&mut t, P0, by, "next cast").unwrap();
+                t.resolve();
+            }
+            let beast = t.hand(P0, "Beast Mode");
+            t.answer_choose(P0, &[e(team)]);
+            t.cast(P0, beast).kicked(teamwork).target(jug).go();
+            t.clear_answers();
+            t.settle();
+            assert_eq!(waiting(&t, by), 1, "{copier}");
+            if copier == "Cosmic Crucible" {
+                t.answer_yes(P0, true);
+            }
+            t.answer_yes(P0, false);
+            t.resolve();
+            assert_eq!(spell_copies(&t).len(), 1, "{copier}");
+            t.resolve();
+            assert_eq!(plus1(&t, jug), u32::from(teamwork), "{copier}: the copy");
+            t.resolve_all();
+            assert_eq!(plus1(&t, jug), 2 * u32::from(teamwork), "{copier}");
+            let n = 4 + 2 * i32::from(teamwork);
+            assert_eq!(t.pt(jug), (5 + n, 3 + n), "{copier}");
         }
     }
 }

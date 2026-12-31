@@ -95,11 +95,12 @@ fn kid_loki_knows_who_put_the_counters_and_when() {
     t.g.objects[mine.0 as usize].counters.clear();
     t.g.recompute();
     assert_eq!(plus1(&t, mine), 0);
+    assert_eq!(hexproof(&t), [true, false, true, false]);
     // Only while Kid Loki is there, and only this turn.
     give_control(&mut t, loki, P1);
     assert_eq!(hexproof(&t), [false; 4]);
     give_control(&mut t, loki, P0);
-    assert!(hexproof(&t)[2]);
+    assert_eq!(hexproof(&t), [true, false, true, false]);
     t.advance_to(P1, Step::Upkeep);
     t.g.recompute();
     assert_eq!(hexproof(&t), [false; 4]);

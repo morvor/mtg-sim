@@ -284,6 +284,8 @@ fn cloak_and_dagger_gone_exile_nothing_but_the_hand_is_revealed() {
         assert!(revealed(&t), "{:?}", t.turn_events);
         assert!(t.on_battlefield(giant));
         assert!([bolt, land].iter().all(|c| t.zone(*c) == Zone::Hand(P1)));
+        // Not even to return at once: they're the objects they were (CR 400.7).
+        assert!([giant, bolt, land].iter().all(|c| t.g.is_live(*c)));
         assert_eq!(t.g.exile.len(), 0);
     }
 }
