@@ -285,17 +285,14 @@ fn night_market_lookout_triggers_only_when_it_actually_becomes_tapped() {
         "If an effect attempts to tap it, but it was already tapped at the time, this ability won't trigger."
     );
     supported("Night Market Lookout");
-    supported("Twiddle");
+    supported("Frost Breath");
     let mut t = TestGame::new(2);
     let lookout = t.battlefield(P0, "Night Market Lookout");
     tap(&mut t, lookout);
     t.resolve_all();
     assert_eq!((t.life(P0), t.life(P1)), (21, 19));
-    // Twiddle: "You may tap or untap target artifact, creature, or land." Tapping it
-    // again does nothing.
-    cast_new(&mut t, P0, "Twiddle", &[obj(lookout)]);
-    t.answer_yes(P0, true);
-    t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    // Frost Breath: "Tap up to two target creatures. ..." Tapping it again does nothing.
+    cast_new(&mut t, P1, "Frost Breath", &[obj(lookout)]);
     t.resolve_all();
     assert!(tapped(&t, lookout));
     assert_eq!((t.life(P0), t.life(P1)), (21, 19));
