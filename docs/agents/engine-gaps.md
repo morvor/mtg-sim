@@ -3295,7 +3295,7 @@ All S, and older than the item.
 - **A mana ability's amount that depends on the characteristics of a creature that counts the zone a spell is cast from** (Vhal, Candlekeep Researcher
   with a toughness set by the cards in a graveyard) still counts the card while castability is judged: the layers know no card about to be cast. The cast
   is then reversed (`castability-is-optimistic`). The same for Mul Daya Channelers' mana ability while the land card on top of the library is itself
-  what's cast (Zoetic Cavern face down, with Future Sight). `Game::with_card_gone` has what the permanents are without the card, but
+  what's cast (Zoetic Cavern face down, with Future Sight). `card_gone::CardGone` has what the permanents are without the card, but
   `can_begin_cast_checking` (`casting.rs`) asks it only when the game as it is says no: a card can be cast if either says so.
 - **A cost with improvise and mana of any type** (a monocolored hybrid symbol under "mana of any type can be spent"): the symbol becomes one paid with any
   one mana, so its {2} isn't offered to improvise, delve or assist. Only a missing way to pay, where every land already pays with one mana.
@@ -3495,3 +3495,10 @@ These lost the only outside answer to their very question, or the strongest one,
 
 `crates/mtg-replace-ref/README.md` (its reading on damage that can't be prevented) still quotes a tumblr.com post beside the rules and rulings that carry the reading. That citation is left for the
 next clean-room agent there: only one may edit the crate, and another session (replace-ref-614-16) was changing it on Dec 30.
+
+## Left by turing-machine-1 (Dec 31): the cost of undoing a casting
+
+- **Each casting copies the whole game in order to be undone** (M, speed only; `cast_with_option` in `casting.rs`, CR 734.1). The copy has every object that ever existed (`Game::objects` never shrinks, as each zone
+  change makes a new one) and the whole log, so it grows with the length of the game. In the forced game of `docs/turing-machine/README.md` (release build) one takes 3.7 ms after 50 steps of the machine (2,200 objects) and
+  26.5 ms after 300 (9,400 objects); with 3.5 castings a step that's 93 of a step's 490 ms by then (13 of 60 stacks sampled there were in it), and over half of what a step has slowed down (340 ms at the start). An ordinary
+  game has far fewer objects: its decks' cards and one more for each zone change. Objects behind an `Arc`, copied as they change, would make every copy of the game cheap, those of the castability checks (`CardGone`, `spell_characteristics`) too.
