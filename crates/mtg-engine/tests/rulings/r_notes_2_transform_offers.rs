@@ -1,0 +1,312 @@
+//! "You may transform it" and "you may convert it" for a permanent that wouldn't: a player can't
+//! choose what's impossible (CR 608.2d), so nothing is asked and "if you do" and "when you do"
+//! find nothing done. Found reviewing item rulings-notes-2 (Nick Fury's recruits with daybound).
+//! Also merged permanents, which what stops a permanent from transforming stops too.
+
+use crate::r_notes_2_common::abilities_of;
+use crate::r_oct26_1_common::{cast_resolve, e};
+use crate::r_oct26_3_common::{gain, FOE};
+use crate::r_s01_common::{attack_with, supported};
+use crate::r_s04_common::add_mana;
+use crate::r_s05_common::enter;
+use crate::r_s06_common::{activate_containing, attached_to};
+use crate::r_s17_common::{become_copy, enter_transformed, name_of};
+use mtg_engine::decision::Decision;
+use mtg_engine::mana::ManaType;
+use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
+use mtg_engine::types::*;
+use mtg_engine::*;
+
+fn asked_yes_no(t: &TestGame, from: usize) -> bool {
+    let asked = t.offered_since(from);
+    let yes_no = |(_, d): &(PlayerId, Decision)| matches!(d, Decision::YesNo { .. });
+    asked.iter().any(yes_no)
+}
+
+/// `of`, or (`copy`) P0's Hill Giant, a card with one face, that is a copy of it and is kept as
+/// the legend rule applies.
+fn itself_or_a_copy(t: &mut TestGame, of: ObjectId, copy: bool) -> ObjectId {
+    if !copy {
+        return of;
+    }
+    let (giant, name) = (t.battlefield(P0, "Hill Giant"), name_of(t, of));
+    t.answer_choose(P0, &[e(giant)]);
+    become_copy(t, giant, of);
+    assert_eq!(name_of(t, giant), name);
+    t.clear_answers();
+    giant
+}
+
+#[test]
+fn a_copy_of_aang_on_a_single_faced_card_gives_nothing() {
+    cr!("608.2d", "701.27d");
+    let name = "Avatar Aang // Aang, Master of Elements";
+    supported(name);
+    for copy in [false, true] {
+        let mut t = TestGame::new(2);
+        let aang = enter_transformed(&mut t, P0, name);
+        let aang = itself_or_a_copy(&mut t, aang, copy);
+        t.set_step(P0, Step::PostcombatMain);
+        t.advance_to(P1, Step::Upkeep);
+        t.settle();
+        assert_eq!(abilities_of(&t, aang).len(), 1);
+        let (from, hand) = (t.asked().len(), t.hand_size(P0));
+        t.answer_yes(P0, true);
+        t.resolve_all();
+        assert_eq!(asked_yes_no(&t, from), !copy, "{}", t.dump_log());
+        let n = if copy { 0 } else { 4 };
+        assert_eq!((t.life(P0), t.life(P1)), (20 + n, 20 - n));
+        assert_eq!(t.hand_size(P0), hand + n as usize);
+        let now = if copy {
+            "Aang, Master of Elements"
+        } else {
+            "Avatar Aang"
+        };
+        assert_eq!(name_of(&t, aang), now);
+        assert_eq!(crate::r_oct26_1_common::plus1(&t, aang), n as u32);
+    }
+}
+
+#[test]
+fn a_copy_of_megatron_on_a_single_faced_card_gives_no_mana() {
+    cr!("608.2d", "701.28d");
+    let name = "Megatron, Tyrant // Megatron, Destructive Force";
+    supported(name);
+    for copy in [false, true] {
+        let mut t = TestGame::new(2);
+        let megatron = t.battlefield(P0, name);
+        itself_or_a_copy(&mut t, megatron, copy);
+        cast_resolve(&mut t, P0, "Lightning Bolt", &[FOE]);
+        let from = t.asked().len();
+        t.answer_yes(P0, true);
+        t.advance_to(P0, Step::PostcombatMain);
+        t.resolve_all();
+        assert_eq!(asked_yes_no(&t, from), !copy);
+        let mana = t.g.player(P0).mana_pool.total();
+        assert_eq!(mana, if copy { 0 } else { 3 });
+    }
+}
+
+#[test]
+fn a_copy_of_ratchet_on_a_single_faced_card_returns_no_artifact() {
+    // "When you do, return target artifact card ... from your graveyard".
+    cr!("608.2d", "701.28d", "603.12");
+    let name = "Ratchet, Field Medic // Ratchet, Rescue Racer";
+    supported(name);
+    for copy in [false, true] {
+        let mut t = TestGame::new(2);
+        let ratchet = t.battlefield(P0, name);
+        let ratchet = itself_or_a_copy(&mut t, ratchet, copy);
+        let ingot = t.graveyard(P0, "Darksteel Ingot");
+        gain(&mut t, P0, 3);
+        assert_eq!(abilities_of(&t, ratchet).len(), 1);
+        t.answer_yes(P0, true);
+        t.answer_targets(P0, &[e(ingot)]);
+        let from = t.asked().len();
+        t.resolve_all();
+        assert_eq!(asked_yes_no(&t, from), !copy);
+        assert_eq!(t.on_battlefield(ingot), !copy, "{}", t.dump_log());
+    }
+}
+
+#[test]
+fn a_copy_of_soul_seizer_on_a_single_faced_card_isnt_attached() {
+    cr!("608.2d", "701.27d");
+    let name = "Soul Seizer // Ghastly Haunting";
+    supported(name);
+    for copy in [false, true] {
+        let mut t = TestGame::new(2);
+        let seizer = t.battlefield(P0, name);
+        let seizer = itself_or_a_copy(&mut t, seizer, copy);
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.answer_targets(P0, &[e(bears)]);
+        attack_with(&mut t, &[(seizer, FOE)]);
+        t.advance_to(P0, Step::CombatDamage);
+        t.settle();
+        let from = t.asked().len();
+        assert_eq!(abilities_of(&t, seizer).len(), 1);
+        t.answer_yes(P0, true);
+        t.resolve_all();
+        assert_eq!(asked_yes_no(&t, from), !copy);
+        assert_eq!(attached_to(&t, seizer), (!copy).then_some(e(bears)));
+        assert!(t.on_battlefield(seizer), "{}", t.dump_log());
+        let controller = if copy { P1 } else { P0 };
+        assert_eq!(t.obj_now(bears).controller, controller);
+    }
+}
+
+#[test]
+fn vildin_pack_alpha_and_werewolves_that_cant_transform() {
+    cr!("608.2d", "701.27d", "702.145b");
+    ruling!(
+        "Bird Admirer // Wing Shredder",
+        "can't transform via any means other than their daybound and nightbound abilities"
+    );
+    supported("Geier Reach Bandit // Vildin-Pack Alpha");
+    for (card, back) in [
+        ("Village Ironsmith // Ironfang", Some("Ironfang")),
+        // It has daybound.
+        ("Bird Admirer // Wing Shredder", None),
+        // A card with one face.
+        ("Werewolf Pack Leader", None),
+    ] {
+        supported(card);
+        let mut t = TestGame::new(2);
+        let alpha = enter_transformed(&mut t, P0, "Geier Reach Bandit // Vildin-Pack Alpha");
+        // (Its own ability, as it entered as a Werewolf.)
+        t.answer_yes(P0, false);
+        t.resolve_all();
+        assert_eq!(name_of(&t, alpha), "Vildin-Pack Alpha");
+        t.clear_answers();
+        let wolf = enter(&mut t, P0, card);
+        assert_eq!(abilities_of(&t, alpha).len(), 1, "{card}");
+        let from = t.asked().len();
+        t.answer_yes(P0, true);
+        t.resolve_all();
+        assert_eq!(asked_yes_no(&t, from), back.is_some(), "{card}");
+        let front = card.split(" // ").next().unwrap();
+        assert_eq!(name_of(&t, wolf), back.unwrap_or(front));
+    }
+}
+
+#[test]
+fn thraben_sentry_isnt_offered_a_second_transformation() {
+    // Two creatures die at once: the second ability finds that the Sentry has transformed since
+    // it was put onto the stack.
+    cr!("608.2d", "701.27g");
+    let mut t = TestGame::new(2);
+    let sentry = t.battlefield(P0, "Thraben Sentry // Thraben Militia");
+    let others = ["Grizzly Bears", "Hill Giant"].map(|n| t.battlefield(P0, n));
+    t.g.destroy_all(others.to_vec(), None, false);
+    t.g.flush_events();
+    t.settle();
+    assert_eq!(abilities_of(&t, sentry).len(), 2);
+    let from = t.asked().len();
+    for _ in 0..2 {
+        t.answer_yes(P0, true);
+    }
+    t.resolve();
+    assert_eq!(name_of(&t, sentry), "Thraben Militia");
+    assert!(asked_yes_no(&t, from));
+    let from = t.asked().len();
+    t.resolve_all();
+    assert!(!asked_yes_no(&t, from));
+    assert_eq!(name_of(&t, sentry), "Thraben Militia");
+    // Declined the first time, it may transform the second.
+    let mut t = TestGame::new(2);
+    let sentry = t.battlefield(P0, "Thraben Sentry // Thraben Militia");
+    let others = ["Grizzly Bears", "Hill Giant"].map(|n| t.battlefield(P0, n));
+    t.g.destroy_all(others.to_vec(), None, false);
+    t.g.flush_events();
+    t.settle();
+    t.answer_yes(P0, false);
+    t.answer_yes(P0, true);
+    t.resolve();
+    assert_eq!(name_of(&t, sentry), "Thraben Sentry");
+    t.resolve();
+    assert_eq!(name_of(&t, sentry), "Thraben Militia");
+}
+
+#[test]
+fn nick_fury_transforms_a_modal_recruit_only_into_a_permanent() {
+    cr!("608.2d", "701.27a", "701.27e");
+    // (Maskwood Nexus makes the creature cards in his library Heroes.)
+    for (card, back, can) in [
+        (
+            "Halvar, God of Battle // Sword of the Realms",
+            "Sword of the Realms",
+            true,
+        ),
+        (
+            "Augmenter Pugilist // Echoing Equation",
+            "Echoing Equation",
+            false,
+        ),
+    ] {
+        supported(card);
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Maskwood Nexus");
+        let c = t.library_top(P0, card);
+        let fury = t.battlefield(P0, "Nick Fury, Agent of S.H.I.E.L.D.");
+        for ty in [
+            ManaType::W,
+            ManaType::U,
+            ManaType::B,
+            ManaType::R,
+            ManaType::G,
+        ] {
+            add_mana(&mut t, P0, ty, 1);
+        }
+        activate_containing(&mut t, P0, fury, "Put two +1/+1").unwrap();
+        t.answer_choose(P0, &[e(c)]);
+        t.answer_yes(P0, true);
+        let from = t.asked().len();
+        t.resolve_all();
+        assert_eq!(asked_yes_no(&t, from), can, "{card}");
+        let front = card.split(" // ").next().unwrap();
+        assert_eq!(name_of(&t, c), if can { back } else { front });
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Merged permanents.
+// ---------------------------------------------------------------------------------------
+
+/// P0's Wing Shredder (Bird Admirer at night, with nightbound), merged with a Gemrazer that is on
+/// top of it or under it.
+fn shredder_and_gemrazer(t: &mut TestGame, on_top: bool) -> ObjectId {
+    t.g.set_day(false);
+    let shredder = t.battlefield(P0, "Bird Admirer // Wing Shredder");
+    t.settle();
+    assert_eq!(name_of(t, shredder), "Wing Shredder");
+    t.set_step(P0, Step::PrecombatMain);
+    crate::rulesguru_common::mutate_onto(t, P0, "Gemrazer", "GGC", shredder, on_top);
+    shredder
+}
+
+/// Which of the keyword's two halves the permanent has.
+fn bound(t: &TestGame, id: ObjectId) -> Vec<String> {
+    let kws = t.obj_now(id).chars.keywords();
+    let text = kws.filter_map(|k| k.text.as_ref().map(|x| x.to_string()));
+    let text = text.map(|x| x.to_lowercase());
+    text.filter(|x| x.ends_with("bound")).collect()
+}
+
+#[test]
+fn a_merged_permanent_with_nightbound_transforms_only_by_day_and_night() {
+    cr!("702.145b", "702.145e", "702.140e", "731.2i");
+    interp!("merged-permanent-turns-with-day-and-night");
+    for on_top in [false, true] {
+        let mut t = TestGame::new(2);
+        let it = shredder_and_gemrazer(&mut t, on_top);
+        let (night, day) = match on_top {
+            true => ("Gemrazer", "Gemrazer"),
+            false => ("Wing Shredder", "Bird Admirer"),
+        };
+        assert_eq!(name_of(&t, it), night);
+        assert_eq!(bound(&t, it), ["nightbound"]);
+        // Neither Waxing Moon ("Transform up to one target Werewolf you control") nor another
+        // effect turns it.
+        if !on_top {
+            cast_resolve(&mut t, P0, "Waxing Moon", &[e(it)]);
+        }
+        assert!(!mtg_engine::dfc::transform(&mut t.g, it));
+        t.g.recompute();
+        assert_eq!(name_of(&t, it), night);
+        assert_eq!(bound(&t, it), ["nightbound"]);
+        // Day and night do, back and forth.
+        for (is_day, name, has) in [
+            (true, day, "daybound"),
+            (false, night, "nightbound"),
+            (true, day, "daybound"),
+        ] {
+            t.g.set_day(is_day);
+            t.settle();
+            t.g.recompute();
+            assert_eq!(name_of(&t, it), name);
+            assert_eq!(bound(&t, it), [has]);
+        }
+        assert!(!mtg_engine::dfc::transform(&mut t.g, it));
+    }
+}

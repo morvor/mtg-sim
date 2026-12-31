@@ -529,6 +529,58 @@ pub fn removable_counters(
     there
 }
 
+/// How many counters of `kind` (of any kind without one) can be removed from `o`, as a cost
+/// too: not those that can't be removed from it (CR 118.3, 614.17b).
+pub fn removable_from(g: &Game, o: ObjectId, kind: Option<&CounterKind>) -> u32 {
+    let stays = |k: &str| crate::game_rules::counters_cant_be_removed(g, Entity::Object(o), k);
+    let there = &g.obj(o).counters;
+    match kind {
+        Some(k) => match there.get(k) {
+            Some(n) if *n > 0 && !stays(k) => *n,
+            _ => 0,
+        },
+        None => (there.iter())
+            .filter(|(k, n)| **n > 0 && !stays(k))
+            .map(|(_, n)| *n)
+            .sum(),
+    }
+}
+
+/// "Remove a counter from a creature you control" (Mister Hyde, Monster Within): the choice
+/// `what` (of something with a counter on it) without the permanents that have fewer than `n`
+/// counters of `kind` that can be removed, an impossible choice (CR 608.2d): one whose only
+/// counter is a stun counter, while an opponent controls Fear of Sleep Paralysis.
+pub fn removable_choice<'a>(
+    g: &Game,
+    what: &'a Sel,
+    kind: Option<&CounterKind>,
+    n: u32,
+) -> std::borrow::Cow<'a, Sel> {
+    use std::borrow::Cow;
+    let Sel::Choose {
+        chooser,
+        filter,
+        count,
+        up_to,
+        store,
+    } = what
+    else {
+        return Cow::Borrowed(what);
+    };
+    let too_few = |o: &&GameObject| !o.counters.is_empty() && removable_from(g, o.id, kind) < n;
+    let unable: Vec<ObjectId> = g.permanents().filter(too_few).map(|o| o.id).collect();
+    if unable.is_empty() {
+        return Cow::Borrowed(what);
+    }
+    Cow::Owned(Sel::Choose {
+        chooser: chooser.clone(),
+        filter: Filter::and(vec![filter.clone(), Filter::not(Filter::Objects(unable))]),
+        count: count.clone(),
+        up_to: *up_to,
+        store: *store,
+    })
+}
+
 /// "Remove N counters from [target]" with no kind named, or "remove N [kind] counters"
 /// (`kind`): N counters in all (every one if it has N or fewer). Where it has counters of
 /// several kinds and N is fewer than it has, `chooser` (the controller of the spell or

@@ -346,10 +346,7 @@ fn most_times_payable(g: &Game, card: ObjectId, p: PlayerId, name: &str) -> i64 
             count,
         } = part
         {
-            let on = |o: ObjectId| match kind {
-                Some(k) => g.obj(o).counter(k),
-                None => g.obj(o).counters.values().sum(),
-            };
+            let on = |o: ObjectId| crate::counter_rules::removable_from(g, o, kind.as_ref());
             let all: u32 = g.objects_matching(filter, &ctx).into_iter().map(on).sum();
             times = times.min(i64::from(all) / g.eval_value(count, &ctx).max(1));
         } else if let Some(need) = crate::cost_needs::need_of(g, p, part, Some(card), &ctx) {

@@ -283,12 +283,19 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
     };
     // (A life gain that's one part of what's offered "simply has no effect", Leyline of
     // Punishment's rulings; nor does the untapping of "you may untap it and remove it from
-    // combat", Gustcloak Harrier, for a creature that's untapped already, or a counter put on
-    // what can't have it. What an "if" among them will do isn't known yet.)
+    // combat", Gustcloak Harrier, for a creature that's untapped already, a counter put on
+    // what can't have it, or the transforming of "you may remove those counters and transform
+    // it", Primal Amulet, for a copy of it. What an "if" among them will do isn't known yet.)
     let may_do_nothing = match first {
-        Effect::GainLife { .. } | Effect::Tap { .. } | Effect::Untap { .. } | Effect::If { .. } => {
-            true
+        Effect::GainLife { .. }
+        | Effect::Tap { .. }
+        | Effect::Untap { .. }
+        | Effect::Transform { .. }
+        | Effect::KeywordAction {
+            action: KeywordAction::Convert,
+            ..
         }
+        | Effect::If { .. } => true,
         Effect::AddCounters { what, .. } => !matches!(what, Sel::Choose { .. }),
         Effect::MoveCounters { .. }
         | Effect::PutCountersOf { .. }
@@ -374,6 +381,14 @@ pub(crate) fn can_tap_or_untap(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> 
         }
         false => could_untap(g, o),
     };
+    let there = settled(g, what, ctx)?;
+    Some(there.into_iter().filter_map(|x| x.object()).any(able))
+}
+
+/// Whether the instruction to transform or convert `what` would do that to any of them
+/// ([`crate::transform_rules::would_transform`]). `None` if which permanents isn't settled yet.
+pub(crate) fn can_transform_any(g: &Game, what: &Sel, ctx: &Ctx) -> Option<bool> {
+    let able = |o: ObjectId| crate::transform_rules::would_transform(g, o, ctx);
     let there = settled(g, what, ctx)?;
     Some(there.into_iter().filter_map(|x| x.object()).any(able))
 }
@@ -601,6 +616,9 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
         // The same of a single permanent: "you may untap target creature" (Beacon Hawk), "you
         // may untap this creature" (Nettle Sentinel).
         Effect::Tap { .. } | Effect::Untap { .. } => can_tap_or_untap(g, e, ctx).unwrap_or(true),
+        // "You may transform it": not a permanent that can't, such as one with daybound (Nick
+        // Fury, Agent of S.H.I.E.L.D.) or a copy of a double-faced card on a card with one face.
+        Effect::Transform { what } => can_transform_any(g, what, ctx).unwrap_or(true),
         // "You may discard two cards" / "you may discard a creature card": enough such
         // cards in hand (CR 701.9a: only cards can be discarded).
         Effect::Discard {
@@ -631,7 +649,14 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                 let there = crate::counter_rules::removable_counters(g, x, kind.as_ref());
                 there.iter().map(|(_, n)| n).sum()
             };
-            (g.eval_sel(what, ctx).into_iter())
+            // (Of "a permanent you control", one with that many.)
+            let each = if all { 1 } else { n.max(1) };
+            enough(&crate::counter_rules::removable_choice(
+                g,
+                what,
+                kind.as_ref(),
+                each,
+            )) && (g.eval_sel(what, ctx).into_iter())
                 .all(|x| x.object().is_none_or(|o| g.is_live(o)) && (all || count(x) >= n))
         }
         // "You may remove three quest counters from among permanents you control": with that many
