@@ -16,7 +16,7 @@ use mtg_engine::types::*;
 use mtg_engine::*;
 use std::sync::Arc;
 
-fn colors(cs: &[Color]) -> ColorSet {
+pub fn colors(cs: &[Color]) -> ColorSet {
     let mut s = ColorSet::NONE;
     for c in cs {
         s.insert(*c);
@@ -25,7 +25,7 @@ fn colors(cs: &[Color]) -> ColorSet {
 }
 
 /// A Commander deck: the commander, `extra`, and basic lands up to 100 cards.
-fn deck(commander: &Arc<CardDef>, extra: Vec<Arc<CardDef>>, land: &str) -> Vec<Arc<CardDef>> {
+pub fn deck(commander: &Arc<CardDef>, extra: Vec<Arc<CardDef>>, land: &str) -> Vec<Arc<CardDef>> {
     let mut d = vec![commander.clone()];
     let n = 99 - extra.len();
     d.extend(extra);
@@ -33,11 +33,11 @@ fn deck(commander: &Arc<CardDef>, extra: Vec<Arc<CardDef>>, land: &str) -> Vec<A
     d
 }
 
-fn has<F: Fn(&DeckProblem) -> bool>(problems: &[DeckProblem], f: F) -> bool {
+pub fn has<F: Fn(&DeckProblem) -> bool>(problems: &[DeckProblem], f: F) -> bool {
     problems.iter().any(f)
 }
 
-fn outside_identity(problems: &[DeckProblem], name: &str) -> bool {
+pub fn outside_identity(problems: &[DeckProblem], name: &str) -> bool {
     has(
         problems,
         |p| matches!(p, DeckProblem::OutsideColorIdentity { name: n } if n == name),

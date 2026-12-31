@@ -10,8 +10,8 @@ The site's terms (docs/rulesguru/README.md): never commit a question's or an ans
 so DIR can't be inside the repository. A request asks for up to 20 questions, the next ones the
 site has from the first id still wanted on, and only those asked for are kept. --rules (sections
 or rules the batch's questions cite) has the site leave out the others, so that fewer requests
-are needed. One request a minute; it stops when the site refuses one (after an HTTP 429, wait for
-another day), and skips files DIR already has.
+are needed. One request a minute; it stops when the site refuses one (after an HTTP 429 it
+refuses to run again with this DIR that day: DIR/refused has the date), and skips files DIR already has.
 """
 import argparse
 import json
@@ -65,6 +65,10 @@ def request(settings):
 
 def fetch(out, ids, rules):
     out.mkdir(parents=True, exist_ok=True)
+    refused = out / "refused"
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    if refused.exists() and refused.read_text().strip() == today:
+        sys.exit(f"the site refused a request today ({today}, UTC): try another day")
     known = index_ids()
     left = sorted(i for i in set(ids) if not (out / f"{i}.json").exists())
     failed, last = [], None
@@ -84,6 +88,7 @@ def fetch(out, ids, rules):
         })
         last = time.monotonic()
         if code in ("401", "403", "429"):
+            refused.write_text(today + "\n")
             sys.exit(f"the site refused the request from {first} on (HTTP {code}): stopping, "
                      f"{len(left)} left: {' '.join(map(str, left))}")
         try:
