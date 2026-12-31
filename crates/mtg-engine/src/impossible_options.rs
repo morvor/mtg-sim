@@ -18,9 +18,11 @@
 //! permanent for a time when there is none to choose or the chosen target is illegal (Cloak and
 //! Dagger, Entwined's "a nonland card from their hand or the chosen creature"), tapping a tapped
 //! permanent, untapping one that's untapped or "can't become untapped" (Pestermite's "tap or
-//! untap"; Frozen in Ice), turning a face-up creature face up (Experimental Lab), returning one
-//! of no cards or unlocking one of no locked doors (Ghostly Dancers) — besides bookkeeping
-//! (`Store`, `Noop`). Anything else is treated as possible (register
+//! untap"; Frozen in Ice), putting a counter on what can't have it (Jinxed Choker's "put a
+//! charge counter on this artifact or remove one from it" under Solemnity; with none to remove
+//! the compiled effect offers no choice), turning a face-up creature face up (Experimental
+//! Lab), returning one of no cards or unlocking one of no locked doors (Ghostly Dancers) —
+//! besides bookkeeping (`Store`, `Noop`). Anything else is treated as possible (register
 //! `impossible-choice-options-not-offered`).
 
 use crate::ability::*;
@@ -96,6 +98,8 @@ fn impossible(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
         Effect::Tap { .. } | Effect::Untap { .. } => {
             crate::draw_rules::can_tap_or_untap(g, e, ctx) == Some(false)
         }
+        // "Put a charge counter on this artifact or remove one from it".
+        Effect::AddCounters { .. } => crate::draw_rules::can_put_counters(g, e, ctx) == Some(false),
         // "Return an enchantment card from your graveyard to your hand or unlock a locked door
         // of a Room you control": no such card; no such door.
         Effect::Move {
@@ -138,6 +142,7 @@ fn names_its_instruction(label: &str) -> bool {
             | "turn"
             | "return"
             | "unlock"
+            | "put"
     ) || label.starts_with("a planeswalker ")
         || label.starts_with("the chosen ")
         || (first == "a" && label.contains(" card from "))

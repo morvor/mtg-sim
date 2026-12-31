@@ -928,7 +928,7 @@ fn start_more(t: &mut TestGame) {
 }
 
 #[test]
-fn a_hero_source_is_any_object_that_is_a_hero() {
+fn mana_for_heroes_pays_for_abilities_of_hero_and_changeling_cards_in_any_zone() {
     cr!("106.6", "109.2c", "702.73a");
     release_note!("Avengers Tower", "9f7b44bd");
     supported("Avengers Tower");

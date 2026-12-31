@@ -264,7 +264,7 @@ fn a_plan_that_isnt_sacrificed_does_nothing_more() {
 }
 
 #[test]
-fn plan_is_an_enchantment_type_with_no_abilities_of_its_own() {
+fn a_plan_has_only_the_abilities_it_was_printed_with() {
     cr!("205.3h");
     release_note!("Construct a Cosmic Cube", "2ee85e19");
     for name in [

@@ -173,7 +173,6 @@ fn acted_on(e: &Effect) -> [Option<&Sel>; 2] {
     match e {
         Effect::Move { what, .. }
         | Effect::Exile { what, .. }
-        | Effect::ExileUntil { what, .. }
         | Effect::Store { sel: what, .. }
         | Effect::AddCounters { what, .. }
         | Effect::RemoveCounters { what, .. }
@@ -283,12 +282,14 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
     };
     // (A life gain that's one part of what's offered "simply has no effect", Leyline of
     // Punishment's rulings; nor does the untapping of "you may untap it and remove it from
-    // combat", Gustcloak Harrier, for a creature that's untapped already.)
-    if !matches!(
-        first,
-        Effect::GainLife { .. } | Effect::Tap { .. } | Effect::Untap { .. }
-    ) && !can_choose(g, first, ctx)
-    {
+    // combat", Gustcloak Harrier, for a creature that's untapped already, or a counter put on
+    // what can't have it.)
+    let may_do_nothing = match first {
+        Effect::GainLife { .. } | Effect::Tap { .. } | Effect::Untap { .. } => true,
+        Effect::AddCounters { what, .. } => !matches!(what, Sel::Choose { .. }),
+        _ => false,
+    };
+    if !may_do_nothing && !can_choose(g, first, ctx) {
         return false;
     }
     // What the later instructions call "it" or "them".
@@ -333,6 +334,32 @@ pub(crate) fn could_untap(g: &Game, o: ObjectId) -> bool {
     x.tapped && !x.phased_out && !crate::prohibitions::object_cant(g, o, ObjectAction::Untapped)
 }
 
+/// The objects an instruction does something to that are still there (or that the ability can
+/// find where they went, CR 400.7e), if which objects those are is settled before it's carried
+/// out: a target, this object, one the text spoke of before. (Not for an object that is entering
+/// the battlefield, which isn't there yet.)
+fn settled(g: &Game, what: &Sel, ctx: &Ctx) -> Option<Vec<ObjectId>> {
+    let named = matches!(
+        what,
+        Sel::Target(_)
+            | Sel::This
+            | Sel::AttachedTo
+            | Sel::TriggerObject
+            | Sel::TriggerOtherObject
+            | Sel::Var(_)
+    );
+    let found = (named && ctx.entering.is_none()).then(|| g.eval_sel(what, ctx))?;
+    let mut objects = Vec::new();
+    for x in found {
+        match g.follow_zone_change_trigger_object(x, ctx) {
+            Entity::Object(o) if g.is_live(o) => objects.push(o),
+            Entity::Object(_) => {}
+            Entity::Player(_) => return None,
+        }
+    }
+    Some(objects)
+}
+
 /// Whether the instruction `e` to tap or untap certain permanents ("tap or untap target
 /// permanent", "untap this creature") can be carried out for any of them: only an untapped
 /// permanent can be tapped, and only a tapped one untapped (CR 701.26a–b; [`could_untap`]).
@@ -343,20 +370,27 @@ pub(crate) fn can_tap_or_untap(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> 
         Effect::Untap { what } => (what, false),
         _ => return None,
     };
-    if !matches!(
-        what,
-        Sel::Target(_) | Sel::This | Sel::AttachedTo | Sel::TriggerObject | Sel::Var(_)
-    ) {
-        return None;
-    }
     let able = |o: ObjectId| match tap {
         true => !g.obj(o).tapped && !g.obj(o).phased_out,
         false => could_untap(g, o),
     };
-    Some(g.eval_sel(what, ctx).into_iter().any(|x| match x {
-        Entity::Object(o) => g.is_live(o) && able(o),
-        Entity::Player(_) => false,
-    }))
+    Some(settled(g, what, ctx)?.into_iter().any(able))
+}
+
+/// Whether the instruction `e` to put counters on certain objects can put one on any of them: not
+/// on one that "can't have counters put on it" (Blossombind, Solemnity). `None` if it's
+/// another instruction, or if which objects isn't settled yet.
+pub(crate) fn can_put_counters(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
+    let Effect::AddCounters { what, kind, .. } = e else {
+        return None;
+    };
+    let objects = match what {
+        // "On each creature you control", if there are any.
+        Sel::All(f) => Some(g.objects_matching(f, ctx)).filter(|v| !v.is_empty()),
+        _ => settled(g, what, ctx),
+    };
+    let able = |o: ObjectId| !crate::counter_rules::counters_prevented(g, o, kind);
+    Some(objects?.into_iter().any(able))
 }
 
 /// Whether a player may choose to have `e` performed (a "you may draw" choice, or a cost
@@ -491,6 +525,9 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
         // The same of a single permanent: "you may untap target creature" (Beacon Hawk), "you
         // may untap this creature" (Nettle Sentinel).
         Effect::Tap { .. } | Effect::Untap { .. } => can_tap_or_untap(g, e, ctx).unwrap_or(true),
+        // Nor "you may put a +1/+1 counter on this creature" (Algae Gharial) if it can't
+        // have counters put on it ("that player can't choose to do so", Blossombind ruling).
+        Effect::AddCounters { .. } => can_put_counters(g, e, ctx).unwrap_or(true),
         // "You may discard two cards" / "you may discard a creature card": enough such
         // cards in hand (CR 701.9a: only cards can be discarded).
         Effect::Discard {
