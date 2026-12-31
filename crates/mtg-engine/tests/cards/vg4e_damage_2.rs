@@ -762,7 +762,6 @@ fn deals_damage_to_an_opponent_or_to_anything() {
             let k = connect_with(t, &[(c, pl(P1))], &[(w, c), (w2, c)]);
             assert_eq!((damage(t, w), damage(t, w2)), (3, 1));
             assert_eq!(k, 1);
-            t.answer_yes(P0, true);
             t.answer_choose(P0, &[obj(four)]);
             t.resolve();
             t.settle();
@@ -772,7 +771,7 @@ fn deals_damage_to_an_opponent_or_to_anything() {
                 &[obj(four), obj(less)],
                 &[no[0], no[1], no[2], old, theirs].map(obj),
             );
-            assert_eq!((yes_asked(t, P0), choice_max(t, P0)), (1, 1), "a spell");
+            assert_eq!((yes_asked(t, P0), choice_max(t, P0)), (0, 1), "a spell");
             assert_eq!(t.g.obj(t.g.stack[0]).chars.name.as_str(), "Concentrate");
             assert_eq!(t.stack_len(), 2, "and prowess: it was cast");
             t.resolve_all();
@@ -790,19 +789,16 @@ fn deals_damage_to_an_opponent_or_to_anything() {
             let g = t.battlefield(P0, "Hill Giant");
             assert_eq!(fires(&mut t, g, pl(P1), 4, true), 0, "another creature's");
             assert_eq!(fires(&mut t, c, pl(P1), 3, true), 1);
-            t.answer_yes(P0, true);
             t.answer_choose(P0, &[obj(four)]);
             t.resolve_all();
             t.clear_answers();
             assert_eq!(t.zone(four), Zone::Hand(P0), "mana value 4 > 3");
             assert_eq!((t.hand_size(P0), t.stack_len()), (4, 0), "nothing was cast");
             assert_eq!(connect(&mut t, &[c]), 1);
-            let q = yes_asked(&t, P0);
-            t.answer_yes(P0, false);
             t.answer_choose(P0, &[]);
             t.resolve_all();
             t.clear_answers();
-            assert_eq!(yes_asked(&t, P0), q + 1);
+            offered_choice(&t, &[obj(four)], &[]);
             assert_eq!(t.zone(four), Zone::Hand(P0), "declined");
             assert_eq!(t.life(P1), 20 - 4 - 4 - 3 - 4);
         }),

@@ -41,10 +41,8 @@ fn buster_hits(t: &mut TestGame, name: &str, cast: bool) -> ObjectId {
     crate::r_s06_common::attach_new(t, P0, "Buster Sword", obj(bears));
     assert_eq!(t.pt(bears), (5, 4));
     let card = t.library_top(P0, name);
-    t.answer_yes(P0, cast);
-    if cast {
-        t.answer_choose_moved(P0, &[obj(card)]);
-    }
+    let chosen = [obj(card)];
+    t.answer_choose_moved(P0, if cast { &chosen } else { &[] });
     t.set_step(P0, Step::BeginningOfCombat);
     t.attack(&[(bears, pl(P1))], &[]);
     t.resolve_all();
@@ -80,7 +78,6 @@ fn buster_swords_and_gandalfs_free_casts_happen_then_or_not_at_all() {
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Gandalf, Party Guest");
     let ponder = t.hand(P0, "Ponder");
-    t.answer_yes(P0, true);
     t.answer_choose(P0, &[obj(ponder)]);
     t.set_step(P0, Step::PrecombatMain);
     t.advance_to(P0, Step::BeginningOfCombat);
@@ -92,7 +89,7 @@ fn buster_swords_and_gandalfs_free_casts_happen_then_or_not_at_all() {
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Gandalf, Party Guest");
     let ponder = t.hand(P0, "Ponder");
-    t.answer_yes(P0, false);
+    t.answer_choose(P0, &[]);
     t.set_step(P0, Step::PrecombatMain);
     t.advance_to(P0, Step::BeginningOfCombat);
     t.resolve_all();

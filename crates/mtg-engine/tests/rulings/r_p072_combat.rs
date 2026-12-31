@@ -463,7 +463,6 @@ fn glamdring_casts_during_resolution_ignoring_timing() {
     let div = t.hand(P0, "Divination");
     attack_with(&mut t, &[(giant, Entity::Player(P1))]);
     no_blocks(&mut t);
-    t.answer_yes(P0, true);
     t.answer_choose(P0, &[Entity::Object(div)]);
     t.advance_to(P0, Step::FirstStrikeDamage);
     t.resolve_all();

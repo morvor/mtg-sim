@@ -1475,6 +1475,61 @@ fn a_spell_with_a_mana_value_from_a_graveyard() {
     }
 }
 
+/// "You may cast a spell with [a quality]" from among several cards is one question: which one,
+/// if any.
+#[test]
+fn a_spell_or_none_is_one_question() {
+    cr!("608.2c", "608.2d", "608.2g", "601.3e", "712.8c", "716.3a");
+    // In Search of Greatness: "At the beginning of your upkeep, you may cast a permanent spell
+    // from your hand with mana value equal to 1 plus the greatest mana value among other
+    // permanents you control without paying its mana cost. If you don't, scry 1." With Llanowar
+    // Elves that's 2: not Bonecrusher Giant (3), and Stomp (2) is no permanent spell.
+    let valki = "Valki, God of Lies // Tibalt, Cosmic Impostor";
+    let cosima = "Cosima, God of the Voyage // The Omenkeel";
+    let giant = "Bonecrusher Giant // Stomp";
+    let upkeep = |hand: &[&str], choose: Option<&str>| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "In Search of Greatness");
+        t.battlefield(P0, "Llanowar Elves");
+        t.set_step(P0, Step::Untap);
+        t.advance_to(P0, Step::Upkeep);
+        t.settle();
+        let cards: Vec<Entity> = hand.iter().map(|c| t.hand(P0, c).into()).collect();
+        let named = |c: &&Entity| Some(t.g.obj(c.object().unwrap()).def.name.as_str()) == choose;
+        let chosen: Vec<Entity> = cards.iter().filter(named).copied().collect();
+        t.answer_choose(P0, &chosen);
+        let from = t.asked().len();
+        t.g.resolve_top();
+        let offered: Vec<(u32, u32, Vec<Entity>)> = t
+            .asked()
+            .split_off(from)
+            .into_iter()
+            .filter_map(|(_, d)| match d {
+                Decision::ChooseEntities {
+                    candidates,
+                    min,
+                    max,
+                    ..
+                } => Some((min, max, candidates)),
+                _ => None,
+            })
+            .collect();
+        let of = |v: &[usize]| v.iter().map(|&i| cards[i]).collect::<Vec<Entity>>();
+        let scries = t.asked().split_off(from).into_iter();
+        let scries = scries.filter(|(_, d)| matches!(d, Decision::Scry { .. })).count();
+        let questions = questions(&t, from).len();
+        if questions > 0 {
+            assert_eq!(offered, [(0, 1, of(&[0, 1]))], "{choose:?}");
+        }
+        (questions, top_spell(&t), scries)
+    };
+    let hand = [valki, cosima, giant, "Fire // Ice"];
+    let omenkeel = Some("The Omenkeel 2".to_string());
+    assert_eq!(upkeep(&hand, Some(cosima)), (1, omenkeel, 0));
+    assert_eq!(upkeep(&hand, None), (1, None, 1));
+    assert_eq!(upkeep(&[giant, "Fire // Ice"], None), (0, None, 1));
+}
+
 /// "You may cast the other cards", "you may cast up to one target instant card and/or up to one
 /// target sorcery card": each of them or not, and only those that can be cast are asked about.
 #[test]

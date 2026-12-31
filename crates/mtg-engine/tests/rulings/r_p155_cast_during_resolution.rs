@@ -103,7 +103,6 @@ fn counterpoint_casts_from_the_graveyard_as_it_resolves_ignoring_type_timing() {
     let courser = t.graveyard(P0, "Centaur Courser");
     t.set_step(P1, Step::PrecombatMain);
     let giant = cast(&mut t, P1, "Hill Giant", "3R", &[]);
-    t.answer_yes(P0, true);
     t.answer_choose(P0, &[obj(bears)]);
     cast(&mut t, P0, "Counterpoint", "3UB", &[obj(giant)]);
     t.resolve();

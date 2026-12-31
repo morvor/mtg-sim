@@ -123,7 +123,6 @@ fn spells_on_the_stack_use_the_chosen_x_for_their_mana_value() {
     mana(&mut t, P1, "3R");
     let fb = t.cast(P1, fb).x(3).target(pl(P0)).go();
     let from = t.asked().len();
-    t.answer_yes(P0, true);
     t.answer_choose(P0, &[obj(giant)]);
     cast(&mut t, P0, "Counterpoint", "3UB", &[obj(fb)]);
     t.resolve_all();

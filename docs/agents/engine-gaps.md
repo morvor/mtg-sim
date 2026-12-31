@@ -3418,8 +3418,7 @@ All S, and older than the item.
   (`oracle/patterns/zone_move_grammar.rs`) reads the choice and drops it.
 - **Questions put clumsily** (S; the game itself is right): with two Scottys the two beam me up abilities of a card are two options with the same words; a land
   card put onto the battlefield from the library is asked about as "You may return ... to the battlefield tapped" (Commander Spock); Commander Spock asks
-  whether to put Dryad Arbor onto the battlefield under Grafdigger's Cage (it stays on top and is drawn, whatever the answer); 14 cards that let a player cast
-  one spell of a kind (Glamdring, Marvo, Deep Operative; `May` around a choice of up to one) ask whether to cast one, and then which, or none.
+  whether to put Dryad Arbor onto the battlefield under Grafdigger's Cage (it stays on top and is drawn, whatever the answer).
 - **The legend rule's choice hides a loop from the loop watch** (S; belongs to the loops work the user set aside, `verification-plan.md`). A player controls
   two Borg Queens, Perfection Manifest that an opponent owns: the legend rule puts one into the opponent's graveyard, and the other one's trigger has to
   assimilate it from there, forever (104.4b, 733.4: a draw, when no other creature card is there to be chosen). `game_end.rs` (`note_decision`) lets a choice of

@@ -398,7 +398,6 @@ fn in_search_of_greatness_with_only_lands() {
     t.hand(P0, "Grizzly Bears");
     t.set_step(P0, Step::Untap);
     t.answer_choose(P0, &[obj(elves)]);
-    t.answer_yes(P0, true);
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
     assert!(t.on_battlefield(t.g.current(elves)));

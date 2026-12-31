@@ -17,7 +17,7 @@
 //! it's red, you may cast it this turn", Chandra, Dressed to Kill), or of a target ("cast target
 //! instant card"), is a condition on the card or a target like any other.
 
-use crate::ability::{Effect, Filter, Sel, TargetGroup, TotalStat, ZoneKind};
+use crate::ability::{Effect, Filter, PlayerRef, Sel, TargetGroup, TotalStat, ZoneKind};
 use crate::casting::{
     cast_in_one_of, castable_ways, mana_value_as, resolution_ways, CastOption, NamedWay,
 };
@@ -175,6 +175,36 @@ impl Playable {
         self.land &= g.check_land_play_during_resolution(p, self.card).is_ok();
         (self.land || !self.ways.is_empty()).then_some(self)
     }
+}
+
+/// Whether the instruction `e` itself has the player `may` choose what to cast or play, if
+/// anything: up to so many of the cards the choice is among, or each card or not. Then they
+/// aren't asked first whether they want to.
+pub fn chooses_what_to_cast(g: &Game, may: &PlayerRef, e: &Effect, ctx: &Ctx) -> bool {
+    let by = match e {
+        Effect::CastCard {
+            who,
+            what,
+            optional,
+            ..
+        }
+        | Effect::PlayCard {
+            who,
+            what,
+            optional,
+            ..
+        } => match what {
+            Sel::Choose {
+                up_to: true,
+                chooser,
+                ..
+            } => chooser,
+            _ if *optional => who,
+            _ => return false,
+        },
+        _ => return false,
+    };
+    g.eval_player(by, ctx) == g.eval_player(may, ctx)
 }
 
 /// Whether at least one card could be cast, or played, now as the instruction `e` to do so

@@ -176,16 +176,15 @@ impl Game {
                 }
             }
             // "[You may] cast any number of the copies without paying their mana costs" (Eye
-            // of the Storm): choosing whether to cast each of them is the choice.
-            Effect::May { effect, .. }
-                if matches!(
-                    &**effect,
-                    Effect::CastCard { optional: true, .. }
-                        | Effect::PlayCard { optional: true, .. }
-                ) =>
+            // of the Storm): choosing whether to cast each of them is the choice; "you may cast
+            // a spell with mana value 8 or less from your hand" (Marvo, Deep Operative):
+            // choosing one, or none.
+            Effect::May { who, effect }
+                if crate::spell_choice::chooses_what_to_cast(self, who, effect, ctx) =>
             {
                 self.exec(effect, ctx);
                 ctx.prev_chosen = ctx.prev_happened;
+                crate::once_each_turn::offered(self, ctx, ctx.prev_happened);
             }
             // "You may cast the copies", "... the other cards" (Emergent Ultimatum), "... up to
             // one target instant card and/or up to one target sorcery card" (Finale of Promise):

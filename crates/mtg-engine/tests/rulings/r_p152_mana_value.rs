@@ -539,7 +539,6 @@ fn counterpoint_still_lets_you_cast_if_the_spell_cant_be_countered() {
     crate::r_s25_common::lands_for_cost(&mut t, P0, "Counterpoint");
     let cp = t.hand(P0, "Counterpoint");
     t.answer_targets(P0, &[obj(decay)]);
-    t.answer_yes(P0, true);
     t.answer_choose(P0, &[obj(shock)]);
     t.answer_targets(P0, &[Entity::Player(P1)]);
     t.cast_with(P0, cp, &[]).expect("Counterpoint");

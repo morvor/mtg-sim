@@ -217,7 +217,6 @@ fn in_search_of_greatness_casts_a_battle_spell() {
     let invasion = t.hand(P0, "Invasion of Segovia");
     let ogre = t.hand(P0, "Gray Ogre");
     let sorcery = t.hand(P0, "Divination");
-    t.answer_yes(P0, true);
     t.answer_choose(P0, &[obj(invasion)]);
     t.answer_choose(P0, &[Entity::Player(P1)]); // the Siege's protector
     let from = t.asked().len();

@@ -280,8 +280,8 @@ fn lady_octopus_casts_the_spell_as_the_ability_resolves_or_not_at_all() {
         let octo = t.battlefield(P0, "Lady Octopus, Inspired Inventor");
         put_counters(&mut t, octo, "ingenuity", 2);
         let stone = t.hand(P0, "Mind Stone");
-        t.answer_yes(P0, cast);
-        t.answer_choose(P0, &[Entity::Object(stone)]);
+        let chosen = [Entity::Object(stone)];
+        t.answer_choose(P0, if cast { &chosen } else { &[] });
         let uid = crate::r_s27_common::ability_containing(&mut t, octo, "cast");
         t.g.turn.priority = Some(P0);
         assert!(t.g.activate_ability(P0, octo, uid).is_ok());

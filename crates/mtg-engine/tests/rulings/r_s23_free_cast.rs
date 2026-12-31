@@ -1425,7 +1425,6 @@ fn kiora_free_spell_resolves_first_ignoring_timing_with_x_zero() {
 fn fevered_suspicion(t: &mut TestGame, cast: &[&str]) {
     give_mana_for(t, P0, "Fevered Suspicion");
     let card = t.hand(P0, "Fevered Suspicion");
-    t.answer_yes(P0, true);
     choose_named_once(t, P0, cast);
     t.cast(P0, card).go();
     t.resolve();

@@ -58,7 +58,6 @@ fn arcanist_place(t: &mut TestGame, name: &str) -> ObjectId {
 fn arcanist_run(t: &mut TestGame, card: ObjectId, answers: &dyn Fn(&mut TestGame)) {
     // A second Spirit: P0 may cast a spell with mana value 2 or less.
     t.battlefield(P0, "Spectral Arcanist");
-    t.answer_yes(P0, true);
     t.answer_choose(P0, &[obj(card)]);
     answers(t);
     t.enter(P0, "Spectral Arcanist");
@@ -97,7 +96,6 @@ fn spectral_arcanist_cast_now_or_never() {
     );
     let mut t = TestGame::new(2);
     let bolt = t.graveyard(P1, "Lightning Bolt");
-    t.answer_yes(P0, false);
     t.answer_choose(P0, &[]);
     t.enter(P0, "Spectral Arcanist");
     t.resolve_all();
