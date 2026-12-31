@@ -6,6 +6,9 @@
 pub use super::vg4a_common::{fork, last_modes, made, made1, modes, only_asked};
 pub use super::vg4b_common::die_rolls;
 pub use super::vg6_common::*;
+use mtg_engine::ability::LibraryPosition;
+use mtg_engine::card::card;
+use mtg_engine::replacement::{EtbInfo, MoveEv};
 
 /// The main phase of P0's turn in a three-player game.
 pub fn three() -> TestGame {
@@ -150,6 +153,91 @@ pub fn only_itself(t: &mut TestGame) {
     }
 }
 
+/// A new `name` that P1 owns, on the battlefield under P0's control.
+pub fn lent(t: &mut TestGame, name: &str) -> ObjectId {
+    let c = t.battlefield(P1, name);
+    give(t, c, P0);
+    c
+}
+
+/// A new `name` that P1 owns enters under P0's control.
+pub fn enters_lent(t: &mut TestGame, name: &str) -> ObjectId {
+    let obj = t.g.create_card_object(card(name), P1, Zone::Nowhere);
+    let etb = EtbInfo {
+        controller: Some(P0),
+        ..Default::default()
+    };
+    let m = MoveEv {
+        obj,
+        to: Zone::Battlefield,
+        pos: LibraryPosition::Top,
+        cause: MoveCause::Effect,
+        by: Some(P0),
+        etb,
+        source: None,
+    };
+    t.g.move_object_ev(m).expect("it enters")
+}
+
+/// In P1's turn (a jump to it) a new `name` that P1 owns enters under P0's control, exactly `n`
+/// abilities trigger, and P1 gains control of it before any of them resolves. An ability of
+/// its own is still P0's, who controlled it as the ability triggered, and "you" in it is P0:
+/// not the permanent's owner or controller, nor the player whose turn it is.
+#[track_caller]
+pub fn borrowed(t: &mut TestGame, name: &str, n: usize) -> ObjectId {
+    cr!("109.5", "113.8");
+    jump(t, P1);
+    let c = enters_lent(t, name);
+    stacked(t, n, &format!("P1's {name} entered under P0's control"));
+    give(t, c, P1);
+    c
+}
+
+/// `p` makes a token that's a copy of a creature of theirs named `name` (Cackling
+/// Counterpart), which is gone then: exactly `n` abilities trigger as the token enters, and
+/// resolve.
+#[track_caller]
+pub fn token_enters(t: &mut TestGame, p: PlayerId, name: &str, n: usize) -> ObjectId {
+    let c = t.battlefield(p, name);
+    let before = all_tokens(t, p);
+    cast_n(t, p, "Cackling Counterpart", &[obj(c)], 0);
+    t.resolve();
+    stacked(t, n, &format!("a token copy of {name} entered for {p:?}"));
+    t.resolve_all();
+    vanish(t, c);
+    let all = all_tokens(t, p).into_iter();
+    let new: Vec<_> = all.filter(|x| !before.contains(x)).collect();
+    assert_eq!(new.len(), 1, "a token");
+    new[0]
+}
+
+/// P0 attacks with `attackers` once more in the same turn (Relentless Assault): exactly `n`
+/// abilities trigger. They stay on the stack.
+#[track_caller]
+pub fn attacks_again(t: &mut TestGame, attackers: &[(ObjectId, Entity)], n: usize) {
+    let turn = t.g.turn.number;
+    t.advance_to(P0, Step::PostcombatMain);
+    cast_resolve(t, P0, "Relentless Assault", &[]);
+    attack_as(t, attackers, n);
+    assert_eq!(t.g.turn.number, turn, "the same turn");
+}
+
+/// Moves `id` to `z`; what's on the stack stays there.
+pub fn moves_only(t: &mut TestGame, id: ObjectId, z: Zone) {
+    let cur = t.g.current(id);
+    t.g.move_object(cur, z, MoveCause::Effect, None);
+    t.settle();
+    assert_eq!(t.zone(id), z);
+}
+
+/// The objects whose events made the abilities on the stack trigger, sorted.
+pub fn triggered_by(t: &TestGame) -> Vec<ObjectId> {
+    let of = |i: &ObjectId| t.g.obj(*i).stack.as_ref()?.event.as_ref()?.object;
+    let mut v: Vec<_> = t.g.stack.iter().filter_map(of).collect();
+    v.sort();
+    v
+}
+
 /// The life each player gained and lost this turn.
 pub fn life_moved(t: &TestGame) -> Vec<(u32, u32)> {
     let h = &t.g.history;
@@ -283,8 +371,10 @@ pub fn seek_in(
     then: Option<Entity>,
 ) {
     let taken: Vec<ObjectId> = take.iter().map(|i| yes[*i]).collect();
-    let v: Vec<Entity> = taken.iter().map(|i| obj(*i)).collect();
-    t.answer_choose(who, &v);
+    if !yes.is_empty() {
+        let v: Vec<Entity> = taken.iter().map(|i| obj(*i)).collect();
+        t.answer_choose(who, &v);
+    }
     if let Some(e) = then {
         t.answer_choose(who, &[e]);
     }
@@ -403,6 +493,11 @@ pub fn enter_seek(n: &str, may: bool, h: Hunt) -> TestGame {
 pub fn enter_seek_in(mut t: TestGame, n: &str, may: bool, h: Hunt) -> TestGame {
     let yes = stock(&mut t, &h);
     let asked = rounds(&mut t, &yes, may, &h, |t| Some(arrives(t, n)));
+    borrowed_seek(&mut t, n, &yes, &h, |t| {
+        if may {
+            t.answer_yes(P0, true);
+        }
+    });
     arrives(&mut t, n);
     if may {
         declines(&mut t);
@@ -410,8 +505,50 @@ pub fn enter_seek_in(mut t: TestGame, n: &str, may: bool, h: Hunt) -> TestGame {
         t.resolve();
     }
     only_itself(&mut t);
-    only_may(&t, P0, asked + may as usize);
+    only_may(&t, P0, asked + 2 * may as usize);
     t
+}
+
+/// One more time in P1's turn with a permanent P1 owns and has back before its ability
+/// resolves ([`borrowed`]): P0, once they've answered `first`, searches their own library
+/// and finds a new `h.yes[0]` among what's left there of `yes`. It's P0's turn again then.
+#[track_caller]
+pub fn borrowed_seek(
+    t: &mut TestGame,
+    n: &str,
+    yes: &[ObjectId],
+    h: &Hunt,
+    first: impl FnOnce(&mut TestGame),
+) {
+    let mut yes = left(t, P0, yes);
+    yes.push(t.library_top(P0, h.yes[0]));
+    let c = borrowed(t, n, 1);
+    first(t);
+    seek(t, P0, &yes, &[yes.len() - 1], h);
+    vanish(t, c);
+    jump(t, P0);
+}
+
+/// "When ~ enters, [you may] search your library for ...": put into the library before the
+/// ability resolves, `n` is a new object there and found like any other card that matches.
+#[track_caller]
+pub fn finds_itself(n: &str, may: bool, put: Put, reveal: bool) {
+    cr!("400.7", "701.23a");
+    let mut t = three();
+    let c = arrives(&mut t, n);
+    moves_only(&mut t, c, Zone::Library(P0));
+    let c = t.g.current(c);
+    if may {
+        t.answer_yes(P0, true);
+    }
+    let h = Hunt {
+        yes: &[],
+        no: &[],
+        n: (0, 1),
+        put,
+        reveal,
+    };
+    seek(&mut t, P0, &[c], &[0], &h);
 }
 
 /// What `n`'s ability searches for (`yes`, the cards in P0's library that match `h`), each time

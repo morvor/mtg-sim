@@ -201,14 +201,6 @@ fn as_a_step_begins() {
     ]);
 }
 
-/// Moves `id` to `z`; what's on the stack stays there.
-fn moves_only(t: &mut TestGame, id: ObjectId, z: Zone) {
-    let cur = t.g.current(id);
-    t.g.move_object(cur, z, MoveCause::Effect, None);
-    t.settle();
-    assert_eq!(t.zone(id), z);
-}
-
 #[test]
 fn when_it_is_put_into_a_graveyard() {
     cr!("603.6c", "603.10a", "701.23a", "701.23b", "701.24a");

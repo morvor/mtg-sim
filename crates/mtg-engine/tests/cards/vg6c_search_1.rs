@@ -13,7 +13,7 @@ fn cards_go_to_the_hand() {
         // "When Lo and Li enter, search your library for a Lesson or Noble card, reveal it, put it
         // into your hand, then shuffle."
         ("Lo and Li, Twin Tutors", |_, n| {
-            cr!("702.73a", "308.1");
+            cr!("702.73a", "308.2");
             let h = Hunt {
                 yes: &[
                     "Containment Breach",
@@ -62,7 +62,7 @@ fn cards_go_to_the_hand() {
                 reveal: true,
             };
             let t = enter_seek(n, false, h);
-            life_is(&t, &[26, 20, 20]);
+            life_is(&t, &[28, 20, 20]);
         }),
         // "When this artifact enters, search your library for a basic Plains, Swamp, or Forest
         // card, reveal it, put it into your hand, then shuffle."
@@ -123,6 +123,7 @@ fn cards_go_to_the_hand() {
                 reveal: true,
             };
             enter_seek(n, true, h);
+            finds_itself(n, true, Put::Hand, true);
         }),
         // "When this creature enters, you may search your library for a creature card with mana
         // value 6 or greater, reveal it, put it into your hand, then shuffle."
@@ -149,6 +150,7 @@ fn cards_go_to_the_hand() {
                     "Isamaru, Hound of Konda",
                     "Flagstones of Trokair",
                     "Jace Beleren",
+                    "Karn's Temporal Sundering",
                 ],
                 no: &["Grizzly Bears", "Sol Ring", "Forest"],
                 n: (0, 1),
@@ -199,7 +201,7 @@ fn cards_go_to_the_hand() {
             cr!("202.3");
             ruling!("Treasure Mage", "X is considered to be 0");
             let h = Hunt {
-                yes: &["Wurmcoil Engine", "Platinum Angel"],
+                yes: &["Wurmcoil Engine", "Sphinx of the Steel Wind"],
                 no: &["Gilded Lotus", "Craw Wurm", "Chalice of the Void"],
                 n: (0, 1),
                 put: Put::Hand,
@@ -211,7 +213,11 @@ fn cards_go_to_the_hand() {
         // reveal it, put it into your hand, then shuffle."
         ("Shrine Steward", |_, n| {
             let h = Hunt {
-                yes: &["Pacifism", "Sanctum of Tranquil Light"],
+                yes: &[
+                    "Pacifism",
+                    "Unflinching Courage",
+                    "Sanctum of Tranquil Light",
+                ],
                 no: &["Intangible Virtue", "Bonesplitter", "Grizzly Bears"],
                 n: (0, 1),
                 put: Put::Hand,
@@ -223,7 +229,7 @@ fn cards_go_to_the_hand() {
         // it, put it into your hand, then shuffle."
         ("Stoneforge Mystic", |_, n| {
             let h = Hunt {
-                yes: &["Bonesplitter", "Runed Crown"],
+                yes: &["Bonesplitter", "Behemoth Sledge", "Runed Crown"],
                 no: &["Sol Ring", "TARDIS", "Pacifism"],
                 n: (0, 1),
                 put: Put::Hand,
@@ -235,7 +241,7 @@ fn cards_go_to_the_hand() {
         // card, reveal it, put it into your hand, then shuffle."
         ("Deadeye Quartermaster", |_, n| {
             let h = Hunt {
-                yes: &["Bonesplitter", "TARDIS"],
+                yes: &["Bonesplitter", "War Balloon", "TARDIS"],
                 no: &["Sol Ring", "Memnite", "Pacifism"],
                 n: (0, 1),
                 put: Put::Hand,
@@ -249,7 +255,7 @@ fn cards_go_to_the_hand() {
             cr!("202.3");
             ruling!("Micromancer", "X is considered to be 0");
             let h = Hunt {
-                yes: &["Shock", "Lava Spike", "Blaze"],
+                yes: &["Shock", "Make Your Mark", "Lava Spike", "Blaze"],
                 no: &["Night's Whisper", "Evermind", "Savannah Lions", "Sol Ring"],
                 n: (0, 1),
                 put: Put::Hand,
@@ -338,7 +344,7 @@ fn cards_go_elsewhere() {
                 yes: &[
                     "Memnite",
                     "Sol Ring",
-                    "Bonesplitter",
+                    "Swooping Lookout",
                     "TARDIS",
                     "Ornithopter",
                 ],
@@ -379,7 +385,12 @@ fn cards_go_elsewhere() {
         // disturb, put it into your graveyard, then shuffle."
         ("Phantom Carriage", |_, n| {
             let h = Hunt {
-                yes: &["Think Twice", "Lunarch Veteran", "Strike It Rich"],
+                yes: &[
+                    "Think Twice",
+                    "Angelfire Ignition",
+                    "Lunarch Veteran",
+                    "Strike It Rich",
+                ],
                 no: &["Divination", "Proven Combatant", "Grizzly Bears"],
                 n: (0, 1),
                 put: Put::Yard,
@@ -391,7 +402,7 @@ fn cards_go_elsewhere() {
         // eternalize or embalm, put that card into your graveyard, then shuffle."
         ("Vizier of the Anointed", |_, n| {
             let h = Hunt {
-                yes: &["Angel of Sanctions", "Proven Combatant"],
+                yes: &["Angel of Sanctions", "Aven Wind Guide", "Proven Combatant"],
                 no: &["Embalmed Brawler", "Lunarch Veteran", "Think Twice"],
                 n: (0, 1),
                 put: Put::Yard,
@@ -410,6 +421,7 @@ fn cards_go_elsewhere() {
                 reveal: false,
             };
             enter_seek(n, true, h);
+            finds_itself(n, true, Put::Yard, false);
         }),
         // "When this creature enters, you may search your library for a Forest card, put that card
         // onto the battlefield, then shuffle."
@@ -453,12 +465,13 @@ fn cards_go_elsewhere() {
                 reveal: true,
             };
             enter_seek(n, true, h);
+            finds_itself(n, true, Put::Top, true);
         }),
         // "When this creature enters, you may search your library for an artifact card, put it
         // into your graveyard, then shuffle."
         ("Goblin Engineer", |_, n| {
             let h = Hunt {
-                yes: &["Memnite", "Sol Ring"],
+                yes: &["Memnite", "Swooping Lookout", "Sol Ring"],
                 no: &["Grizzly Bears", "Intangible Virtue", "Forest"],
                 n: (0, 1),
                 put: Put::Yard,
@@ -471,7 +484,7 @@ fn cards_go_elsewhere() {
         ("Moon-Blessed Cleric", |_, n| {
             cr!("701.24b");
             let h = Hunt {
-                yes: &["Pacifism", "Sanctum of Tranquil Light"],
+                yes: &["Pacifism", "Sterling Grove", "Sanctum of Tranquil Light"],
                 no: &["Sol Ring", "Grizzly Bears", "Shock"],
                 n: (0, 1),
                 put: Put::Top,
@@ -484,7 +497,7 @@ fn cards_go_elsewhere() {
         ("Godo, Bandit Warlord", |_, n| {
             cr!("110.2a");
             let h = Hunt {
-                yes: &["Bonesplitter", "Thinking Cap"],
+                yes: &["Bonesplitter", "Behemoth Sledge", "Thinking Cap"],
                 no: &["Sol Ring", "TARDIS", "Pacifism"],
                 n: (0, 1),
                 put: Put::Field,
@@ -500,6 +513,7 @@ fn cards_go_elsewhere() {
                 yes: &[
                     "Wandering Ones",
                     "Crib Swap",
+                    "Empyrean Eagle",
                     "Thief of Hope",
                     "Kodama of the West Tree",
                 ],
@@ -509,6 +523,7 @@ fn cards_go_elsewhere() {
                 reveal: false,
             };
             enter_seek(n, true, h);
+            finds_itself(n, true, Put::Yard, false);
         }),
         // "When this creature enters, you gain 2 life. You may search your library for a basic
         // land card, reveal it, then shuffle and put that card on top."
@@ -522,7 +537,7 @@ fn cards_go_elsewhere() {
                 reveal: true,
             };
             let t = enter_seek(n, true, h);
-            life_is(&t, &[28, 20, 20]);
+            life_is(&t, &[30, 20, 20]);
         }),
     ]);
 }

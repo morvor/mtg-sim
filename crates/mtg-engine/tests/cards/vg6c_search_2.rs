@@ -17,7 +17,7 @@ const BASIC: Hunt = Hunt {
 /// "When this land enters, sacrifice it. When you do, search your library for a basic [three
 /// types] card, put it onto the battlefield tapped, then shuffle and you gain 1 life."
 fn hideout(n: &str, yes: &[&str], no: &[&str]) {
-    cr!("603.12", "701.23b", "119.3");
+    cr!("603.12", "701.21a", "701.23b", "119.3");
     let mut t = three();
     let h = Hunt {
         yes,
@@ -37,6 +37,23 @@ fn hideout(n: &str, yes: &[&str], no: &[&str]) {
         life_is(&t, &[21 + i as i32, 20, 20]);
         assert_eq!(t.stack_len(), 0);
     }
+    // P1's land under P0's control, in P1's turn: P0 sacrifices it and searches.
+    jump(&mut t, P1);
+    let c = enters_lent(&mut t, n);
+    stacked(&mut t, 1, "it entered");
+    no_search(&mut t);
+    assert_eq!(t.zone(c), Zone::Graveyard(P1));
+    stacked(&mut t, 1, "P0 sacrificed it");
+    let mut yes = left(&t, P0, &yes);
+    yes.push(t.library_top(P0, h.yes[0]));
+    seek(&mut t, P0, &yes, &[yes.len() - 1], &h);
+    life_is(&t, &[25, 20, 20]);
+    // Once P1 has it back, P0 can't sacrifice it.
+    let c = borrowed(&mut t, n, 1);
+    no_search(&mut t);
+    assert!(t.on_battlefield(c));
+    stacked(&mut t, 0, "it wasn't sacrificed");
+    jump(&mut t, P0);
     // It's gone as it would be sacrificed, and another land enters.
     let c = arrives(&mut t, n);
     vanish(&mut t, c);
@@ -45,7 +62,7 @@ fn hideout(n: &str, yes: &[&str], no: &[&str]) {
     enters(&mut t, P0, "Forest", 0);
     enters(&mut t, P0, "Sol Ring", 0);
     assert!(t.on_battlefield(c));
-    life_is(&t, &[24, 20, 20]);
+    life_is(&t, &[25, 20, 20]);
     unasked(&t);
 }
 
@@ -140,7 +157,12 @@ fn wide(n: &str, may: bool, h: Hunt) {
     vanish(&mut t, c);
     start(&mut t, true);
     seek_in(&mut t, P0, Some(P0), &yes, &[], &h, None);
-    only_may(&t, P0, asked + 4 * each);
+    borrowed_seek(&mut t, n, &yes, &h, |t| {
+        for _ in 0..each {
+            t.answer_yes(P0, true);
+        }
+    });
+    only_may(&t, P0, asked + 5 * each);
     t.battlefield(P0, n);
     only_itself(&mut t);
 }
@@ -183,7 +205,12 @@ fn the_library_and_or_other_zones() {
                 n,
                 false,
                 Hunt {
-                    yes: &["Memnite", "TARDIS", "Chalice of the Void"],
+                    yes: &[
+                        "Memnite",
+                        "Swooping Lookout",
+                        "TARDIS",
+                        "Chalice of the Void",
+                    ],
                     no: &["Runed Crown", "Grizzly Bears", "Forest"],
                     ..BASIC
                 },
@@ -235,10 +262,10 @@ fn the_library_and_or_other_zones() {
             declines(&mut t);
             vanish(&mut t, o);
             // `glass` and `cap` are found, in all three zones or without the library.
-            let mut find = |t: &mut TestGame,
-                            library: bool,
-                            take: [Option<ObjectId>; 2],
-                            of: [&[ObjectId]; 2]| {
+            let find = |t: &mut TestGame,
+                        library: bool,
+                        take: [Option<ObjectId>; 2],
+                        of: [&[ObjectId]; 2]| {
                 let o = arrives(t, n);
                 t.answer_yes(P0, true);
                 t.answer_yes(P0, library);
@@ -272,7 +299,6 @@ fn the_library_and_or_other_zones() {
             find(&mut t, true, [Some(lib[0]), None], of);
             let of = [&[yard[0]][..], &[hand[1], lib[1]][..]];
             find(&mut t, true, [None, Some(lib[1])], of);
-            only_may(&t, P0, 7);
             assert_eq!(
                 (
                     t.named_on_battlefield(g).len(),
@@ -280,6 +306,20 @@ fn the_library_and_or_other_zones() {
                 ),
                 (2, 2)
             );
+            // P1's, in P1's turn, and P1 has it back.
+            let cap = t.library_top(P0, c);
+            borrowed(&mut t, n, 1);
+            for _ in 0..2 {
+                t.answer_yes(P0, true);
+            }
+            t.answer_choose(P0, &[]);
+            t.answer_choose(P0, &[obj(cap)]);
+            let ev = t.g.turn_events.len();
+            t.resolve();
+            put_is(&t, P0, cap, Put::Field);
+            assert_eq!(searches(&t, ev), (vec![(P0, P0)], vec![P0]));
+            jump(&mut t, P0);
+            only_may(&t, P0, 9);
             t.battlefield(P0, n);
             only_itself(&mut t);
         }),
@@ -287,7 +327,7 @@ fn the_library_and_or_other_zones() {
         // Rune card and put it onto the battlefield attached to this Equipment. If you search
         // your library this way, shuffle."
         ("Runed Crown", |_, n| {
-            cr!("303.4f", "110.2a");
+            cr!("701.3a", "303.4i", "110.2a");
             let mut t = three();
             let h = Hunt {
                 put: Put::Field,
@@ -326,7 +366,29 @@ fn the_library_and_or_other_zones() {
                 // Nothing is drawn of what's still to be found.
                 t.g.stack.clear();
             }
-            only_may(&t, P0, 9);
+            // P1's Crown, back under P1's control: P0's Rune is attached to it all the same.
+            let v = [yes[0], t.library_top(P0, "Rune of Might")];
+            let crown = borrowed(&mut t, n, 1);
+            for _ in 0..2 {
+                t.answer_yes(P0, true);
+            }
+            seek_in(&mut t, P0, Some(P0), &v, &[1], &h, None);
+            assert!(attached(&t, t.g.current(v[1]), crown), "attached to it");
+            t.g.stack.clear();
+            jump(&mut t, P0);
+            // Without the Crown the Rune stays where it is.
+            let crown = arrives(&mut t, n);
+            vanish(&mut t, crown);
+            for _ in 0..2 {
+                t.answer_yes(P0, true);
+            }
+            t.answer_choose(P0, &[obj(v[0])]);
+            let ev = t.g.turn_events.len();
+            t.resolve();
+            assert_eq!(t.zone(v[0]), Zone::Library(P0));
+            assert_eq!(searches(&t, ev), (vec![(P0, P0)], vec![P0]));
+            stacked(&mut t, 0, "no Rune entered");
+            only_may(&t, P0, 13);
             t.battlefield(P0, n);
             only_itself(&mut t);
         }),
@@ -364,7 +426,11 @@ fn a_cost_or_a_choice_first() {
                 let yes = left(&t, P0, &yes);
                 seek(&mut t, P0, &yes, &take, &h);
             }
+            mode(&mut t, 0);
+            borrowed_seek(&mut t, n, &yes, &h, |_| {});
+            finds_itself(n, false, Put::Top, true);
             let f = t.battlefield(P1, "Forest");
+            tap(&mut t, f);
             let aura = t.battlefield(P2, "Intangible Virtue");
             mode(&mut t, 1);
             // P1 controls P2's enchantment: it goes to its owner's library.
@@ -389,7 +455,12 @@ fn a_cost_or_a_choice_first() {
             discards_to_seek(
                 n,
                 Hunt {
-                    yes: &["Pacifism", "Sanctum of Tranquil Light", "Bitterblossom"],
+                    yes: &[
+                        "Pacifism",
+                        "Sterling Grove",
+                        "Sanctum of Tranquil Light",
+                        "Bitterblossom",
+                    ],
                     no: &["Sol Ring", "Grizzly Bears", "Forest"],
                     ..BASIC
                 },
@@ -416,7 +487,11 @@ fn a_cost_or_a_choice_first() {
                     "{{G}} was paid"
                 );
             }
-            only_may(&t, P0, 3);
+            borrowed_seek(&mut t, n, &yes, &BASIC, |t| {
+                t.answer_yes(P0, true);
+            });
+            assert_eq!((tapped_of(&t, &f), tapped(&t, s)), (3, false));
+            only_may(&t, P0, 4);
             // No {G}.
             for l in f {
                 tap(&mut t, l);
@@ -436,6 +511,7 @@ fn a_cost_or_a_choice_first() {
             cr!("118.12", "107.3f", "202.3", "110.2a");
             let mut t = three();
             let h = Hunt {
+                yes: &["Bone Saw"],
                 put: Put::Field,
                 reveal: false,
                 ..BASIC
@@ -444,7 +520,12 @@ fn a_cost_or_a_choice_first() {
             let e = seed(
                 &mut t,
                 P0,
-                &["Bone Saw", "Bonesplitter", "Swiftfoot Boots", "Runed Crown"],
+                &[
+                    "Bone Saw",
+                    "Bonesplitter",
+                    "Seraphic Greatsword",
+                    "Runed Crown",
+                ],
             );
             let w = t.lands(P0, "Wastes", 5);
             let x = |t: &mut TestGame, x: i64| {
@@ -466,7 +547,12 @@ fn a_cost_or_a_choice_first() {
             t.answer_yes(P0, true);
             seek(&mut t, P0, &e[..1], &[0], &h);
             assert_eq!(tapped_of(&t, &w), 3);
-            only_may(&t, P0, 4);
+            borrowed_seek(&mut t, n, &e[..2], &h, |t| {
+                t.answer(P0, DecisionKind::X, Answer::Number(1));
+                t.answer_yes(P0, true);
+            });
+            assert_eq!(tapped_of(&t, &w), 4);
+            only_may(&t, P0, 5);
             t.clear_answers();
             t.battlefield(P0, n);
             only_itself(&mut t);
@@ -525,7 +611,14 @@ fn a_cost_or_a_choice_first() {
                     .count(),
                 2
             );
-            only_may(&t, P0, before + 3);
+            // A land found before is sacrificed.
+            let land = t.g.current(yes[0]);
+            borrowed_seek(&mut t, n, &yes, &h, |t| {
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[obj(land)]);
+            });
+            assert_eq!(t.zone(land), Zone::Graveyard(P0));
+            only_may(&t, P0, before + 4);
             t.battlefield(P0, n);
             only_itself(&mut t);
         }),
@@ -560,7 +653,13 @@ fn discards_to_seek(n: &str, h: Hunt) {
         assert_eq!((t.hand_size(P0), t.hand_size(P1)), (size, 1));
         vanish(&mut t, c);
     }
-    only_may(&t, P0, 3);
+    borrowed_seek(&mut t, n, &yes, &h, |t| {
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[obj(hand[2])]);
+    });
+    assert_eq!(t.zone(hand[2]), Zone::Graveyard(P0));
+    assert_eq!((t.hand_size(P0), t.hand_size(P1)), (2, 1));
+    only_may(&t, P0, 4);
     t.battlefield(P0, n);
     only_itself(&mut t);
     // Without a card there's nothing to discard.
@@ -629,9 +728,9 @@ fn a_condition_or_an_unusual_search() {
             let mut t = three();
             let h = Hunt {
                 yes: &[
+                    "Survivors' Encampment",
                     "Sunscorched Desert",
                     "Desert of the Glorified",
-                    "Survivors' Encampment",
                 ],
                 no: &["Wastes", "Desert Twister", "Grizzly Bears"],
                 put: Put::Tapped,
@@ -640,7 +739,8 @@ fn a_condition_or_an_unusual_search() {
             };
             let yes = stock(&mut t, &h);
             enters(&mut t, P0, n, 0);
-            t.battlefield(P0, "Forest");
+            // (P1 owns P0's land.)
+            lent(&mut t, "Forest");
             t.battlefield(P1, "Forest");
             t.battlefield(P2, "Forest");
             enters(&mut t, P0, n, 0);
@@ -656,11 +756,14 @@ fn a_condition_or_an_unusual_search() {
             no_search(&mut t);
             enters(&mut t, P0, n, 0);
             // Both opponents control more.
-            t.lands(P1, "Forest", 9);
+            t.lands(P1, "Forest", 12);
             t.lands(P2, "Forest", 9);
             arrives(&mut t, n);
             let yes = left(&t, P0, &yes);
-            seek(&mut t, P0, &yes, &[1], &h);
+            seek(&mut t, P0, &yes, &[0], &h);
+            // P0 has fewer than P2, but P1, whose turn it is, doesn't.
+            assert_eq!([P1, P2].map(|p| count_named(&t, p, "Forest")), [13, 13]);
+            borrowed_seek(&mut t, n, &yes, &h, |_| {});
             unasked(&t);
             t.battlefield(P0, n);
             only_itself(&mut t);
@@ -668,7 +771,7 @@ fn a_condition_or_an_unusual_search() {
         // "When Iname as One enters, if you cast it from your hand, you may search your library
         // for a Spirit permanent card, put it onto the battlefield, then shuffle."
         ("Iname as One", |_, n| {
-            cr!("603.4", "701.23b", "110.2a", "110.4b");
+            cr!("603.4", "701.23b", "110.2a", "110.4a", "702.73a");
             ruling!("Iname as One", "Effects that put Iname onto the battlefield don't cause its \"enters\" ability to trigger");
             ruling!(
                 "Iname as One",
@@ -679,7 +782,12 @@ fn a_condition_or_an_unusual_search() {
                 "will still trigger as long as you cast that creature spell from your hand"
             );
             let h = Hunt {
-                yes: &["Wandering Ones", "Kodama of the West Tree", "Thief of Hope"],
+                yes: &[
+                    "Wandering Ones",
+                    "Empyrean Eagle",
+                    "Kodama of the West Tree",
+                    "Thief of Hope",
+                ],
                 no: &["Crib Swap", "Grizzly Bears", "Forest"],
                 put: Put::Field,
                 reveal: false,
@@ -689,7 +797,7 @@ fn a_condition_or_an_unusual_search() {
             let yes = stock(&mut t, &h);
             let c = enters(&mut t, P0, n, 0);
             vanish(&mut t, c);
-            for take in [None, Some(vec![1]), Some(vec![])] {
+            for take in [None, Some(vec![2]), Some(vec![])] {
                 cast_n(&mut t, P0, n, &[], 0);
                 t.resolve();
                 stacked(&mut t, 1, "it entered, cast from the hand");
@@ -712,10 +820,34 @@ fn a_condition_or_an_unusual_search() {
             t.resolve();
             assert!(t.on_battlefield(k));
             stacked(&mut t, 0, "cast from the command zone");
-            // Another creature cast from the hand.
-            cast_n(&mut t, P0, "Grizzly Bears", &[], 0);
+            // Another creature of its colors cast from the hand.
+            cast_n(&mut t, P0, "Skullbriar, the Walking Grave", &[], 0);
             t.resolve();
             stacked(&mut t, 0, "another creature entered");
+            // Cast as though it had flash in P1's turn, and P1 gains control of it.
+            let mut t = three();
+            let yes = stock(&mut t, &h);
+            t.battlefield(P0, "Vedalken Orrery");
+            jump(&mut t, P1);
+            cast_n(&mut t, P0, n, &[], 0);
+            t.resolve();
+            stacked(&mut t, 1, "it entered, cast from the hand");
+            let c = t.named_on_battlefield(n)[0];
+            give(&mut t, c, P1);
+            t.answer_yes(P0, true);
+            seek(&mut t, P0, &yes, &[1], &h);
+            // Put into the library in response, it's found there itself.
+            jump(&mut t, P0);
+            cast_n(&mut t, P0, n, &[], 0);
+            t.resolve();
+            stacked(&mut t, 1, "it entered, cast from the hand");
+            let c = *t.named_on_battlefield(n).last().unwrap();
+            assert_eq!(whose(&t, c), P0);
+            moves_only(&mut t, c, Zone::Library(P0));
+            t.answer_yes(P0, true);
+            let mut yes = left(&t, P0, &yes);
+            yes.push(t.g.current(c));
+            seek(&mut t, P0, &yes, &[yes.len() - 1], &h);
             // Cast from the hand, a Clone enters as a copy of P1's.
             let mut t = three();
             let yes = stock(&mut t, &h);
@@ -743,6 +875,11 @@ fn a_condition_or_an_unusual_search() {
             let any = all_of(&t, P0);
             seek(&mut t, P0, &any, &[31], &h);
             assert_eq!(t.hand_size(P0), 1);
+            borrowed(&mut t, n, 1);
+            let any = all_of(&t, P0);
+            seek(&mut t, P0, &any, &[30], &h);
+            jump(&mut t, P0);
+            assert_eq!([P0, P1, P2].map(|p| t.hand_size(p)), [2, 0, 0]);
             unasked(&t);
             t.battlefield(P0, n);
             only_itself(&mut t);
@@ -754,6 +891,7 @@ fn a_condition_or_an_unusual_search() {
             let mut t = three();
             // (And Lava Spike, which `enter_seek` puts there.)
             t.graveyard(P0, "Shock");
+            t.graveyard(P0, "Make Your Mark");
             t.graveyard(P0, "Grizzly Bears");
             t.graveyard(P1, "Divination");
             t.hand(P0, "Reach Through Mists");
@@ -762,7 +900,7 @@ fn a_condition_or_an_unusual_search() {
                 n,
                 false,
                 Hunt {
-                    yes: &["Lava Spike", "Shock", "Shock"],
+                    yes: &["Lava Spike", "Make Your Mark", "Shock", "Shock"],
                     no: &["Grizzly Bears", "Divination", "Reach Through Mists"],
                     ..BASIC
                 },
@@ -789,11 +927,11 @@ fn a_condition_or_an_unusual_search() {
             for take in [[Some(1), Some(2)], [None, Some(3)], [Some(0), None]] {
                 let c = arrives(&mut t, n);
                 t.answer_yes(P0, true);
-                for x in take {
-                    let v: Vec<_> = x.iter().map(|x: &usize| obj(ids[*x])).collect();
+                let of = [left(&t, P0, &ids[..2]), left(&t, P0, &ids[2..])];
+                for x in take.iter().zip(&of).filter(|x| !x.1.is_empty()) {
+                    let v: Vec<_> = x.0.iter().map(|x: &usize| obj(ids[*x])).collect();
                     t.answer_choose(P0, &v);
                 }
-                let of = [left(&t, P0, &ids[..2]), left(&t, P0, &ids[2..])];
                 let (from, ev) = (t.offered().len(), t.g.turn_events.len());
                 t.resolve();
                 let made = choices(&t, P0, from);
@@ -815,7 +953,17 @@ fn a_condition_or_an_unusual_search() {
                 vanish(&mut t, c);
             }
             assert_eq!(t.hand_size(P0), 4);
-            only_may(&t, P0, 4);
+            // P1's, in P1's turn, and P1 has it back.
+            let dog = t.library_top(P0, "Alpine Watchdog");
+            borrowed(&mut t, n, 1);
+            t.answer_yes(P0, true);
+            t.answer_choose(P0, &[obj(dog)]);
+            let ev = t.g.turn_events.len();
+            t.resolve();
+            put_is(&t, P0, dog, Put::Hand);
+            assert_eq!(searches(&t, ev), (vec![(P0, P0)], vec![P0]));
+            jump(&mut t, P0);
+            only_may(&t, P0, 5);
             t.battlefield(P0, n);
             only_itself(&mut t);
         }),
