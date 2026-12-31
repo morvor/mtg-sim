@@ -1196,6 +1196,20 @@ fn referent_subject(s: &str, b: &mut Builder) -> Option<(Sel, Filter)> {
         let f = Filter::and(vec![f, Filter::In(Box::new(Sel::Var(REFERENT)))]);
         return Some((Sel::Var(vars::DAMAGED), f));
     }
+    // "a creature that fought this way": the creatures that fought as the text said (none
+    // if they didn't, CR 701.14b), of that kind.
+    if let Some(r) = s
+        .strip_prefix("a ")
+        .or_else(|| s.strip_prefix("an "))
+        .and_then(|r| r.strip_suffix(" that fought this way"))
+    {
+        let (f, plural, rest) = parse_object_phrase(r)?;
+        if plural || !rest.trim().is_empty() {
+            return None;
+        }
+        let f = Filter::and(vec![f, Filter::In(Box::new(Sel::Var(REFERENT)))]);
+        return Some((Sel::Var(vars::FOUGHT), f));
+    }
     // "a creature dealt damage by that creature": what the referent dealt damage to this
     // turn.
     if let Some((noun, by)) = s
@@ -1898,6 +1912,8 @@ inventory::submit! { EffectPattern { name: "delayed grammar: exile [objects] unt
 /// this way"), recorded right after it (each time, for an instruction each player
 /// performs).
 const EXILED_THIS_WAY: Var = vars::USER + 6403;
+/// How many such cards the ability had exiled as its reflexive ability triggered.
+const COUNT_EXILED_THIS_WAY: Var = vars::USER + 6406;
 
 /// Puts `store` right after the last instruction of `e` that `is`, through sequences,
 /// optional and conditional parts and per-player repetitions. Returns whether it found
@@ -2006,7 +2022,7 @@ fn f_when_exiled_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         return false;
     };
     let effect = if uses_x {
-        match amount_is(&effect, &Value::CountSel(Box::new(found.clone()))) {
+        match amount_is(&effect, &Value::Var(COUNT_EXILED_THIS_WAY)) {
             Some(e) => e,
             None => return false,
         }
@@ -2022,15 +2038,24 @@ fn f_when_exiled_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     if !store_after_last(&mut new_prev, &is_exile, &store) {
         return false;
     }
+    let mut then = Effect::Reflexive {
+        body: Box::new(Body {
+            targets: sub.targets,
+            effect,
+            modal: None,
+        }),
+    };
+    if uses_x {
+        // Counted as it triggers: a card that has left exile since was exiled all the same.
+        let count = Effect::StoreValue {
+            var: COUNT_EXILED_THIS_WAY,
+            value: Value::CountSel(Box::new(found.clone())),
+        };
+        then = Effect::seq(vec![count, then]);
+    }
     let reflexive = Effect::If {
         cond: Condition::SelNonEmpty(found),
-        then: Box::new(Effect::Reflexive {
-            body: Box::new(Body {
-                targets: sub.targets,
-                effect,
-                modal: None,
-            }),
-        }),
+        then: Box::new(then),
         otherwise: Box::new(Effect::Noop),
     };
     *prev = Effect::seq(vec![new_prev, reflexive]);

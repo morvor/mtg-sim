@@ -5,7 +5,7 @@ use super::{KeywordRegistration, KeywordRules};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
-use crate::types::ObjectId;
+use crate::types::{ObjectId, PlayerId};
 
 /// `Filter::Custom`: an object whose power is of the quality (odd or even) chosen by the
 /// linked ability (CR 208, 607.2d). An object with no power has none of either quality;
@@ -58,6 +58,10 @@ impl KeywordRules for Choices4 {
         true
     }
 
+    fn custom_effect_possible(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
+        (name == UNLOCK_A_DOOR).then(|| !rooms_with_a_locked_door(g, ctx.controller).is_empty())
+    }
+
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> Option<bool> {
         if name != POWER_OF_CHOSEN_QUALITY {
             return None;
@@ -76,18 +80,21 @@ impl KeywordRules for Choices4 {
 
 inventory::submit! { KeywordRegistration(&Choices4) }
 
+fn rooms_with_a_locked_door(g: &Game, p: PlayerId) -> Vec<ObjectId> {
+    g.permanents()
+        .filter(|o| o.controller == p)
+        .map(|o| o.id)
+        .filter(|id| crate::rooms::is_room(g, *id))
+        .filter(|id| !crate::rooms::locked_halves(g, *id).is_empty())
+        .collect()
+}
+
 fn unlock_a_door(g: &mut Game, ctx: &mut Ctx) {
     let p = ctx.controller;
     if g.dirty {
         g.recompute();
     }
-    let rooms: Vec<ObjectId> = g
-        .permanents()
-        .filter(|o| o.controller == p)
-        .map(|o| o.id)
-        .filter(|id| crate::rooms::is_room(g, *id))
-        .filter(|id| !crate::rooms::locked_halves(g, *id).is_empty())
-        .collect();
+    let rooms = rooms_with_a_locked_door(g, p);
     ctx.prev_happened = false;
     if rooms.is_empty() {
         return;
