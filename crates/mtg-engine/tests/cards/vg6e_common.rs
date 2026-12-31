@@ -976,8 +976,9 @@ pub fn tap_or_untap(t: &mut TestGame, x: ObjectId) {
         let line = turned(g, x, !from);
         let act = |t: &mut TestGame| {
             t.answer(P0, DecisionKind::Option, Answer::Index(from as usize));
+            let from = t.offered().len();
             res1_may(t, true, &[&line]);
-            only_asked_p0(t);
+            assert!(since(t, from).iter().all(|(p, _)| *p == P0), "P0 decides");
         };
         act(g);
         if from == was {
@@ -1040,4 +1041,104 @@ pub fn combats_left(t: &TestGame) -> usize {
         k += 1;
         f.advance_to(p, Step::EndOfCombat);
     }
+}
+
+/// "You may tap [the target]" (`down`) or "you may untap [it]", which is `x`: P0 does or
+/// doesn't; if it's already so, nothing happens.
+#[track_caller]
+pub fn may_turn(t: &mut TestGame, x: ObjectId, down: bool) {
+    cr!("701.26a", "701.26b", "603.5");
+    {
+        let f = &mut fork_answered(t);
+        put_down(f, &[x], down);
+        let was = snap(f);
+        f.answer_yes(P0, true);
+        f.resolve();
+        was.diff(f, &[]);
+    }
+    put_down(t, &[x], !down);
+    res1_may(&mut fork_answered(t), false, &[]);
+    let line = turned(t, x, down);
+    let from = t.offered().len();
+    res1_may(t, true, &[&line]);
+    assert!(since(t, from).iter().all(|(p, _)| *p == P0), "P0 decides");
+}
+
+/// "Tap [the target]", which is `x` (see [`turns`]).
+#[track_caller]
+pub fn taps(t: &mut TestGame, x: ObjectId) {
+    turns(t, &[x], true, &[]);
+}
+
+/// For each of `xs`: `trigger` makes exactly one ability of P0's trigger that targets it, one
+/// of exactly those that `legal` lists, and `act` checks what it does as it resolves. What
+/// else is on the stack resolves after that.
+#[track_caller]
+pub fn aims(
+    t: &mut TestGame,
+    xs: &[ObjectId],
+    legal: &dyn Fn(&TestGame) -> Vec<Entity>,
+    trigger: &mut dyn FnMut(&mut TestGame),
+    act: fn(&mut TestGame, ObjectId),
+) {
+    for x in xs {
+        t.answer_targets(P0, &[obj(*x)]);
+        trigger(t);
+        offered_n(t, (1, 1), &legal(t));
+        act(t, *x);
+        t.resolve_all();
+        t.clear_answers();
+    }
+}
+
+/// Who has goaded `x`.
+pub fn goaders(t: &TestGame, x: ObjectId) -> Vec<PlayerId> {
+    t.obj_now(x).goaded_by.clone()
+}
+
+/// As [`res1`], but only in this game: for an ability to do with whose turn it is.
+#[track_caller]
+pub fn res1_here(t: &mut TestGame, want: &[&str]) {
+    let (was, k) = (snap(t), t.stack_len());
+    let asked = |t: &TestGame| {
+        let all = t.offered().into_iter();
+        all.filter(|(_, d)| matches!(d, Decision::YesNo { .. }))
+            .count()
+    };
+    let before = asked(t);
+    t.resolve();
+    assert_eq!(asked(t), before, "a question");
+    assert_eq!(t.stack_len(), k - 1, "one ability resolved");
+    was.diff(t, want);
+}
+
+/// As [`turns`], but only in this game (see [`res1_here`]).
+#[track_caller]
+pub fn turns_here(t: &mut TestGame, xs: &[ObjectId], down: bool) {
+    cr!("701.26a", "701.26b");
+    put_down(t, xs, !down);
+    let mut lines: Vec<String> = xs.iter().map(|x| turned(t, *x, down)).collect();
+    if lines.len() == 2 && lines[0] == lines[1] {
+        lines = vec![format!("2x {}", lines[0])];
+    }
+    res1_here(t, &lines.iter().map(|l| l.as_str()).collect::<Vec<_>>());
+}
+
+/// The turn's next combat phase comes, and `a` attacks P1 alone: exactly `n` abilities trigger.
+#[track_caller]
+pub fn attacks_next(t: &mut TestGame, a: ObjectId, n: usize) {
+    let (p, turn) = (t.g.turn.active, t.g.turn.number);
+    let a = t.g.current(a);
+    t.advance_to(p, Step::BeginningOfCombat);
+    t.answer(
+        p,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(a, pl(P1))]),
+    );
+    t.advance_to(p, Step::DeclareAttackers);
+    assert!(
+        t.g.turn.number == turn && t.g.is_attacking(a),
+        "it attacks again this turn"
+    );
+    stacked(t, n, "it attacked in the next combat phase");
 }

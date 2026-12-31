@@ -816,15 +816,6 @@ fn vg6e_tap_when_an_aura_enters() {
     ]);
 }
 
-/// As [`turns`] for the untapping or tapping of `xs` by an ability to do with whose turn it is.
-#[track_caller]
-fn turns_here(t: &mut TestGame, xs: &[ObjectId], down: bool) {
-    cr!("701.26a", "701.26b");
-    put_down(t, xs, !down);
-    let lines: Vec<String> = xs.iter().map(|x| turned(t, *x, down)).collect();
-    res_here(t, &lines.iter().map(|l| l.as_str()).collect::<Vec<_>>());
-}
-
 /// As [`turns`] for one creature, `x`, tapped by an ability with a choice after that.
 #[track_caller]
 fn turns_choosing(t: &mut TestGame, x: ObjectId, also: &[&str]) {
