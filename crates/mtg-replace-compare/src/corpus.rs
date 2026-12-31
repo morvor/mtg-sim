@@ -124,7 +124,8 @@ pub fn effects(
             "graveyard",
             st(
                 id(),
-                Pattern::to_graveyard(ObjFilter::any()),
+                // "A card or token": not a copy of a spell.
+                Pattern::to_graveyard(crate::translate::card_or_token()),
                 exile_instead.clone(),
             ),
         )],

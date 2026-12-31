@@ -11,12 +11,13 @@
 //! "Flip [this permanent]" is the custom effect [`crate::merge::FLIP`], compiled in
 //! `oracle/patterns/r730_flip.rs`.
 
-use crate::card::Layout;
+use crate::card::{CardDef, Layout, PrintedCard};
 use crate::events::Event;
 use crate::game::Game;
 use crate::object::{Characteristics, FaceState, Zone};
 use crate::types::*;
 use smol_str::SmolStr;
+use std::sync::Arc;
 
 /// `Event::Custom` name: a permanent flipped (`obj`).
 pub const FLIPPED: &str = "flipped";
@@ -24,7 +25,7 @@ pub const FLIPPED: &str = "flipped";
 /// The flip card whose characteristics the permanent `id` has: its own card, or the flip
 /// card it's a copy of (a Dimir Doppelganger that became a copy of Jushi Apprentice can
 /// flip: CR 110.5c, 707.3).
-fn flip_card_of(g: &Game, id: ObjectId) -> Option<std::sync::Arc<crate::card::CardDef>> {
+fn flip_card_of(g: &Game, id: ObjectId) -> Option<Arc<CardDef>> {
     let o = g.obj(id);
     let c = o
         .chars
@@ -78,6 +79,31 @@ pub fn unflipped_copy_values(values: &Characteristics) -> Option<Characteristics
     let mut c = card.characteristics(FaceState::Front);
     c.printed = values.printed.clone();
     Some(c)
+}
+
+/// The copiable values `values` are those of a copy "except ..." of a flip card: `copied`
+/// gives the copy's values from those copied, and the exceptions are part of them whichever
+/// side of the card the copy uses (CR 707.9b, 710.1c), so an object copying it has them on both
+/// sides too (CR 707.3; see [`flipped_copy_values`], [`unflipped_copy_values`]). Does nothing
+/// for another card.
+pub fn except_both_sides(
+    values: &mut Characteristics,
+    copied: impl Fn(Characteristics) -> Characteristics,
+) {
+    let Some(PrintedCard(card)) = &values.printed else {
+        return;
+    };
+    if card.layout != Layout::Flip || card.faces.len() < 2 {
+        return;
+    }
+    let mut both = CardDef::clone(card);
+    for (i, side) in [FaceState::Front, FaceState::Flipped]
+        .into_iter()
+        .enumerate()
+    {
+        both.faces[i].chars = copied(card.characteristics(side));
+    }
+    values.printed = Some(PrintedCard(Arc::new(both)));
 }
 
 /// Flips the permanent `id` (CR 710): it keeps being the same object with the flipped

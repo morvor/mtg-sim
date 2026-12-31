@@ -176,6 +176,10 @@ pub fn filter(f: &Filter, cx: &Cx, entering: bool) -> Option<ObjFilter> {
         {
             o.controller = Some(PlayerRel::You);
         }
+        // "A card or token" (Festival of Embers): anything but a copy of a spell.
+        Filter::Or(v) if matches!(v.as_slice(), [Filter::Card, Filter::Token]) => {
+            o = crate::translate::card_or_token();
+        }
         Filter::Or(v) => {
             // Only a list of card types, of subtypes or of colors.
             let parts: Vec<ObjFilter> = v

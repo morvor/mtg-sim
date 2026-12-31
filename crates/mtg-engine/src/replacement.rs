@@ -81,12 +81,12 @@ pub struct EtbInfo {
     /// becoming a copy of a creature, which Essence of the Wild then has enter as a copy of
     /// itself, CR 616.2) and the `copiable_mods` it had by then. They're created too, with
     /// earlier timestamps, so they apply again if the later one ends (CR 613.2a, 707.2; a
-    /// face-down Body Double is then a face-down Vesuvan Shapeshifter). See
-    /// [`EtbInfo::entry_effects`].
+    /// face-down Body Double is then a face-down Vesuvan Shapeshifter). For a double-faced
+    /// token copy, what makes it a copy: the changes to both its faces (CR 707.8a;
+    /// `copy_rules::face_effects`). See [`EtbInfo::entry_effects`].
     pub before_copy: Vec<ContinuousEffect>,
     /// Modifications to its copiable values from "as this enters" abilities that set
-    /// power and toughness (CR 707.2), applied after any copy effect it enters with, and the
-    /// exceptions of a double-faced token copy, which hold for both its faces (CR 707.8a).
+    /// power and toughness (CR 707.2), applied after any copy effect it enters with.
     pub copiable_mods: Vec<Modification>,
     pub face_down: Option<KeywordKind>,
     /// The way it's put onto the battlefield face down when that isn't a keyword
