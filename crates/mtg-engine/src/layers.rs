@@ -460,7 +460,12 @@ impl Game {
             return obj.zone.kind() != Some(z) && !obj.phased_out;
         }
         match obj.zone {
-            Zone::Battlefield => zone == FunctionZone::Battlefield && !obj.phased_out,
+            Zone::Battlefield => {
+                matches!(
+                    zone,
+                    FunctionZone::Battlefield | FunctionZone::BattlefieldOrCommand
+                ) && !obj.phased_out
+            }
             Zone::Stack => zone == FunctionZone::Stack,
             Zone::Hand(_) => zone == FunctionZone::Hand,
             Zone::Graveyard(_) => {
@@ -469,8 +474,10 @@ impl Game {
             Zone::Exile => zone == FunctionZone::Exile || zone == FunctionZone::GraveyardOrExile,
             Zone::Library(_) => zone == FunctionZone::Library,
             Zone::Command => {
-                zone == FunctionZone::Command
-                    || (zone == FunctionZone::Battlefield && self.command_object_functions(obj))
+                matches!(
+                    zone,
+                    FunctionZone::Command | FunctionZone::BattlefieldOrCommand
+                ) || (zone == FunctionZone::Battlefield && self.command_object_functions(obj))
             }
             _ => false,
         }
