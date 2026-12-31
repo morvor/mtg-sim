@@ -75,7 +75,7 @@ In a debug build a step takes about 2.2 seconds (400 computations of a table of 
 In a release build a step takes 0.36 seconds at first and 0.48 after 200 steps. What still grows is the copy of the game each casting keeps in order to be undone (`cast_with_option`, CR 734.1): once a turn, with every
 object that ever existed (29 more a step, as each zone change makes a new one).
 
-When the suite's games are recorded for the clean-room comparisons (`MTG_SETTLE_SNAPSHOT` and the like), each tape plays one step.
+When the suite's games are recorded for the clean-room comparisons (`MTG_SETTLE_SNAPSHOT` and the like), each tape plays one step. The settle, stack, layers and costs references agree with all of those records.
 
 ## Mismatches
 
