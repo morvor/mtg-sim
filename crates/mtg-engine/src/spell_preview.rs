@@ -137,7 +137,9 @@ fn own_effects_on_the_stack(c: &Characteristics) -> bool {
 
 /// Whether a static ability of a permanent (or an object in the command zone), or an effect of
 /// a resolved spell or ability, may read the cards of a hand, a library or a graveyard: a card
-/// leaving one to be cast may change the permanents then (CR 601.2a).
+/// leaving one to be cast may change the permanents then (CR 601.2a). What only replaces a move
+/// between zones (Rest in Peace) or sets a maximum hand size (Reliquary Tower) names those zones
+/// too, but changes nothing of what a spell being cast has to go by.
 pub(crate) fn zones_read_in_play(g: &Game) -> bool {
     std::thread_local! {
         /// The answer for each ability, by its uid.
@@ -153,6 +155,9 @@ pub(crate) fn zones_read_in_play(g: &Game) -> bool {
         let AbilityKind::Static(s) = &a.kind else {
             return false;
         };
+        if about_moves_or_hand_size(&s.effect) {
+            return false;
+        }
         READS.with_borrow_mut(|m| {
             if m.len() > 50_000 {
                 m.clear();
@@ -164,7 +169,47 @@ pub(crate) fn zones_read_in_play(g: &Game) -> bool {
         .iter()
         .chain(g.command.iter())
         .any(|id| g.obj(*id).chars.abilities.iter().any(ability_reads))
-        || g.effects.iter().any(|e| reads(format!("{e:?}")))
+        || g.effects
+            .iter()
+            .any(|e| !fixed_effect(e) && reads(format!("{e:?}")))
+}
+
+/// Whether a static ability only replaces a move between zones or says how many cards a player
+/// may keep in hand.
+fn about_moves_or_hand_size(e: &StaticEffect) -> bool {
+    match e {
+        StaticEffect::Replacement(d) => matches!(
+            d.event,
+            ReplacementEvent::ZoneChange { .. } | ReplacementEvent::Dies(_)
+        ),
+        StaticEffect::PlayerEffect { effect, .. } => matches!(
+            effect,
+            PlayerModification::MaxHandSize(_) | PlayerModification::HandSizeDelta(_)
+        ),
+        _ => false,
+    }
+}
+
+/// Whether an effect of a resolved spell or ability plainly reads nothing: it changes given objects
+/// in a way fixed when it began, for a time that depends on nothing. (A quick answer for the
+/// common ones: writing an effect out to look for the zones it reads takes much longer.)
+fn fixed_effect(e: &crate::game::ContinuousEffect) -> bool {
+    let fixed = |m: &Modification| {
+        matches!(
+            m,
+            Modification::ChangeText { .. }
+                | Modification::AddTypes(_)
+                | Modification::AddSubtypes(_)
+                | Modification::SetColors(_)
+                | Modification::AddColors(_)
+                | Modification::SetChosenColors
+                | Modification::ModifyPT(Value::Const(_), Value::Const(_))
+        )
+    };
+    matches!(e.affected, crate::game::Affected::Objects(_))
+        && matches!(e.duration, Duration::Permanent | Duration::EndOfTurn)
+        && e.layer1.is_none()
+        && e.mods.iter().all(fixed)
 }
 
 /// Whether a filter of affected objects can match spells.
@@ -180,5 +225,35 @@ fn mentions_spells(f: &Filter) -> bool {
         | Filter::StackTargets(_) => true,
         Filter::And(v) | Filter::Or(v) => v.iter().any(mentions_spells),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::zones_read_in_play;
+    use crate::testing::{TestGame, P0, P1};
+
+    /// Permanents that name a hand, a library or a graveyard only to replace moves or to set
+    /// a maximum hand size don't read them; one that counts their cards does.
+    #[test]
+    fn replaced_moves_and_hand_sizes_read_no_zone() {
+        let mut t = TestGame::new(2);
+        for name in ["Rest in Peace", "Wheel of Sun and Moon", "Reliquary Tower"] {
+            t.battlefield(P0, name);
+        }
+        t.battlefield(P1, "Recycle");
+        assert!(!zones_read_in_play(&t.g));
+        // Maro's power and toughness are the number of cards in its controller's hand.
+        let mut with_maro = TestGame::new(2);
+        with_maro.battlefield(P1, "Maro");
+        assert!(zones_read_in_play(&with_maro.g));
+        // An effect of a resolved spell: +1/+1 until end of turn reads nothing.
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let growth = t.hand(P0, "Giant Growth");
+        t.lands(P0, "Forest", 1);
+        t.cast(P0, growth).target(bears).go();
+        t.resolve_all();
+        assert_eq!(t.pt(bears), (5, 5));
+        assert!(!t.g.effects.is_empty() && !zones_read_in_play(&t.g));
     }
 }
