@@ -559,9 +559,12 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
             .push("the keyword's ability functions in another zone"),
         None if cost.is_none() => r.soft.push("where a keyword's ability functions"),
         None if o.zone == Zone::Battlefield => {
-            if works_in(Some(ZoneKind::Graveyard)) || works_in(Some(ZoneKind::Hand)) {
-                r.soft
-                    .push("it may function only in a hand or graveyard (113.6m)");
+            // ("Put ~ onto the battlefield from the command zone.")
+            if works_in(Some(ZoneKind::Graveyard))
+                || works_in(Some(ZoneKind::Hand))
+                || text.contains("~ onto the battlefield from the command zone")
+            {
+                r.soft.push("it may function only in another zone (113.6m)");
             }
         }
         None if o.zone == Zone::Command || works_in(here) => {
@@ -1672,6 +1675,36 @@ mod tests {
             let on = format!("{step:?} of {active:?}");
             assert_eq!(t.g.legal_actions(P0).contains(&shoot), allowed, "{on}");
             assert!(check(&t.g, P0, &mut Summary::default()).is_empty(), "{on}");
+        }
+    }
+
+    /// Derevi, Empyrial Tactician: "{1}{G}{W}{U}: Put Derevi onto the battlefield from the command
+    /// zone." On the battlefield that ability doesn't function.
+    #[test]
+    fn an_ability_that_functions_in_the_command_zone_isnt_missed_on_the_battlefield() {
+        cr!("113.6m", "602.2");
+        ruling!(
+            "Derevi, Empyrial Tactician",
+            "only when it is in the command zone"
+        );
+        for command in [true, false] {
+            let mut t = TestGame::new(2);
+            for land in ["Forest", "Plains", "Island", "Wastes"] {
+                t.battlefield(P0, land);
+            }
+            let derevi = if command {
+                t.command(P0, "Derevi, Empyrial Tactician")
+            } else {
+                t.battlefield(P0, "Derevi, Empyrial Tactician")
+            };
+            t.set_step(P0, Step::PrecombatMain);
+            t.g.turn.priority = Some(P0);
+            let actions = t.g.legal_actions(P0);
+            let its =
+                |a: &Action| matches!(a, Action::Activate { source, .. } if *source == derevi);
+            assert_eq!(actions.iter().any(its), command);
+            let found = check(&t.g, P0, &mut Summary::default());
+            assert!(found.is_empty(), "{command}: {found:?}");
         }
     }
 

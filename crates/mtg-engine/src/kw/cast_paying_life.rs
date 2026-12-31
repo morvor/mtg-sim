@@ -95,8 +95,8 @@ pub fn ways_paying_life(
     crate::casting::ways_to_cast_for(g, p, card, true, method, life)
 }
 
-/// The cards in `zones` with the ways each could be cast as an `kind` spell (none for a card
-/// that can't).
+/// The cards in `zones` with the ways each could be cast as a spell of type `kind` (none for a
+/// card that can't).
 fn offers(
     g: &Game,
     ctx: &Ctx,
