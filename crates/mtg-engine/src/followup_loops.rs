@@ -234,9 +234,9 @@ fn follow_it(g: &Game, ctx: &mut Ctx) {
         return;
     }
     let it = ctx.vars.get(&vars::IT).into_iter().flatten();
-    let now = it.filter_map(|e| e.object()).map(|o| g.current(o));
-    let now = crate::merge::found_moved(g, now.collect(), ctx);
-    ctx.set_var(vars::IT, now.into_iter().map(Entity::Object).collect());
+    let now = it.filter_map(|e| e.object());
+    let now = now.flat_map(|o| crate::merge::current_objects(g, o));
+    ctx.set_var(vars::IT, now.map(Entity::Object).collect());
 }
 
 /// Performs `e`, or its step `step` if it's a sequence with a step that deals damage: what

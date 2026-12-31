@@ -423,10 +423,7 @@ impl KeywordRules for Craft {
                 .collect();
             let exiled: Vec<ObjectId> = g.move_objects(moves).into_iter().flatten().collect();
             // (Each of a melded or merged permanent's cards: CR 713.8c, 731.3c.)
-            let exiled = crate::merge::found_all(g, exiled)
-                .into_iter()
-                .filter(|o| g.obj(*o).zone == Zone::Exile)
-                .collect();
+            let exiled = crate::merge::found_all(g, exiled);
             g.objects[src.0 as usize].linked.insert(CRAFT_LINK, exiled);
             return true;
         }
@@ -441,7 +438,7 @@ impl KeywordRules for Craft {
         // battlefield transformed (CR 712.11a).
         let first = g.obj(src).next.unwrap_or(src);
         let mut cards = crate::merge::found_objects(g, first);
-        cards.retain(|c| g.is_live(*c) && g.obj(*c).zone == Zone::Exile);
+        cards.retain(|c| g.is_live(*c));
         let double_faced = |g: &Game, c: ObjectId| {
             let def = g.obj(c).card.as_ref();
             def.and_then(|d| d.back()).is_some()

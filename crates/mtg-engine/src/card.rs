@@ -185,6 +185,17 @@ impl CardDef {
     /// Characteristics for the given face state (CR 709.4 for split cards, 712.6 for
     /// double-faced cards, 716.4 for adventurers, 710 for flip cards).
     pub fn characteristics(&self, face: FaceState) -> Characteristics {
+        let mut c = self.of_face(face);
+        if self.layout == Layout::Flip {
+            c.sides = Some(crate::flip::Sides::of(|flipped| match flipped {
+                true => self.of_face(FaceState::Flipped),
+                false => self.of_face(FaceState::Front),
+            }));
+        }
+        c
+    }
+
+    fn of_face(&self, face: FaceState) -> Characteristics {
         match (self.layout, face) {
             (_, FaceState::Back) if self.faces.len() > 1 => self.faces[1].chars.clone(),
             (_, FaceState::Half(i)) if (i as usize) < self.faces.len() => {
@@ -309,6 +320,7 @@ impl CardDef {
                     interchangeable_names: Default::default(),
                     all_creature_types: false,
                     printed: None,
+                    sides: None,
                 },
                 unsupported: compiled.unsupported,
                 manual: compiled.manual,

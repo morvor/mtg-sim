@@ -55,6 +55,10 @@ pub struct Characteristics {
     /// Adventure, Omen or prepare spell (CR 716.2b, 721.2b, 723.2b).
     #[serde(skip)]
     pub printed: Option<crate::card::PrintedCard>,
+    /// What these are unflipped and flipped, if they come from a flip card: part of the copiable
+    /// values too (CR 707.3, 710.2).
+    #[serde(skip)]
+    pub sides: Option<crate::flip::Sides>,
 }
 
 impl Characteristics {

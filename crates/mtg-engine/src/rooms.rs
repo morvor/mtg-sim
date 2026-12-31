@@ -41,6 +41,9 @@ pub struct RoomState {
     /// When each door of a Room permanent was last unlocked after it entered: that
     /// half's static abilities begin to apply then (`interp!("room-door-unlock-timestamp")`).
     pub unlocked_at: BTreeMap<ObjectId, [Timestamp; 2]>,
+    /// The half that each printed ability (by its uid) of the Rooms that have been on the
+    /// battlefield is in, as part of its copiable values (CR 709.5).
+    pub halves: BTreeMap<u64, usize>,
 }
 
 /// The split card with a shared type line whose halves the characteristics `c` represent
@@ -95,9 +98,8 @@ pub fn locked_halves(g: &Game, id: ObjectId) -> Vec<usize> {
 }
 
 /// Removes from the characteristics `c` of a Room permanent the name, mana cost and rules
-/// text of each locked half (CR 709.5): it has the combined characteristics of its
-/// unlocked halves. Its types are the shared type line (CR 709.5a). Abilities it has
-/// from elsewhere (e.g. a copy effect's exceptions) are kept.
+/// text of each locked half (CR 709.5) but for its abilities: it has the combined
+/// characteristics of its unlocked halves. Its types are the shared type line (CR 709.5a).
 fn remove_locked_halves(c: &mut Characteristics, card: &CardDef, u: [bool; 2]) {
     if card.faces.len() != 2 {
         return;
@@ -130,24 +132,6 @@ fn remove_locked_halves(c: &mut Characteristics, card: &CardDef, u: [bool; 2]) {
             .iter()
             .fold(ColorSet::NONE, |acc, h| acc.union(h.colors));
     }
-    // The halves' abilities come first, the left half's then the right half's (as in the
-    // combined characteristics, CR 709.4c), in the same order when copied.
-    let n = [
-        card.faces[0].chars.abilities.len(),
-        card.faces[1].chars.abilities.len(),
-    ];
-    if c.abilities.len() >= n[0] + n[1] {
-        let rest = c.abilities.split_off(n[0] + n[1]);
-        let right = c.abilities.split_off(n[0]);
-        let left = std::mem::take(&mut c.abilities);
-        if u[0] {
-            c.abilities.extend(left);
-        }
-        if u[1] {
-            c.abilities.extend(right);
-        }
-        c.abilities.extend(rest);
-    }
     c.rules_text = Arc::from(
         halves
             .iter()
@@ -161,21 +145,48 @@ fn remove_locked_halves(c: &mut Characteristics, card: &CardDef, u: [bool; 2]) {
 /// The shared type line's static abilities remove the name, mana cost and rules text of
 /// each locked half of a Room permanent (CR 709.5). They're part of its copiable values,
 /// so they apply to a copy of a Room according to the copy's own unlocked designations
-/// (CR 709.5b). Called as characteristics are computed, after copy effects.
+/// (CR 709.5b). A merged permanent has them along with the other abilities of a Room that's
+/// beneath its topmost component, so the abilities of locked halves are gone there too (CR
+/// 702.140e; register `locked-halves-of-a-room-beneath-stay-locked`). Called as characteristics
+/// are computed, after copy effects.
 pub fn apply_locks(g: &mut Game, live: &[ObjectId]) {
     for id in live {
         let o = &g.objects[id.0 as usize];
-        if o.zone != Zone::Battlefield || o.face_down {
+        let room = room_of(&o.chars);
+        if o.zone != Zone::Battlefield
+            || o.face_down
+            || room.is_none() && g.special.rooms.halves.is_empty()
+        {
             continue;
         }
-        let Some(card) = room_of(&o.chars) else {
-            continue;
-        };
         let u = unlocked(g, *id);
         let mut c = std::mem::take(&mut g.objects[id.0 as usize].chars);
-        remove_locked_halves(&mut c, &card, u);
+        note_halves(g, &c);
+        if let Some(card) = room {
+            remove_locked_halves(&mut c, &card, u);
+        }
+        c.abilities
+            .retain(|a| half_of(g, a.uid).is_none_or(|half| u[half]));
         g.objects[id.0 as usize].chars = c;
     }
+}
+
+/// Notes which half each ability of the Room that has the characteristics `c` is in.
+pub(crate) fn note_halves(g: &mut Game, c: &Characteristics) {
+    let Some(card) = room_of(c) else {
+        return;
+    };
+    for (half, face) in card.faces.iter().enumerate() {
+        let uids = face.chars.abilities.iter().map(|a| (a.uid, half));
+        g.special.rooms.halves.extend(uids);
+    }
+}
+
+/// The half of a Room that the ability with `uid` is in, of the Room itself or of a copy; `None`
+/// if it isn't one of a Room's.
+fn half_of(g: &Game, uid: u64) -> Option<usize> {
+    let halves = &g.special.rooms.halves;
+    halves.get(&crate::layers::copied_from(uid)).copied()
 }
 
 /// Gives a Room permanent the unlocked designation of `half`, as `by` unlocks it
@@ -216,12 +227,7 @@ pub fn unlock(g: &mut Game, id: ObjectId, half: usize, by: PlayerId) -> bool {
 /// `interp!("room-door-unlock-timestamp")`). `None` for other abilities.
 pub fn door_timestamp(g: &Game, id: ObjectId, uid: u64) -> Option<Timestamp> {
     let at = g.special.rooms.unlocked_at.get(&id)?;
-    let card = room_card(g, id)?;
-    let half = card
-        .faces
-        .iter()
-        .take(2)
-        .position(|f| f.chars.abilities.iter().any(|a| a.uid == uid))?;
+    let half = half_of(g, uid)?;
     Some(at[half]).filter(|ts| *ts > 0)
 }
 

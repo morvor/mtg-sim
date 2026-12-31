@@ -19,12 +19,13 @@
 //!   transform; the current rule doesn't.)
 
 use crate::ability::*;
-use crate::card::Layout;
+use crate::card::{CardDef, Layout};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::object::*;
 use crate::types::*;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// When each permanent last transformed.
 #[derive(Clone, Debug, Default)]
@@ -50,6 +51,27 @@ fn transforming_layout(l: Layout) -> bool {
     l.is_double_faced()
 }
 
+/// The double-faced card that `o` is, or is a double-faced token copy of (CR 712.1, 707.8a).
+pub fn double_faced_card(o: &GameObject) -> Option<&Arc<CardDef>> {
+    let double_faced = |c: &&Arc<CardDef>| transforming_layout(c.layout) && c.faces.len() >= 2;
+    o.card.as_ref().filter(double_faced)
+}
+
+/// The face the double-faced card or token `o` turns up as the permanent it represents, alone or
+/// with others, transforms; `None` if it isn't one (CR 701.27d), or if that's an instant or
+/// sorcery face (CR 701.27e).
+pub fn other_face(o: &GameObject) -> Option<FaceState> {
+    let card = double_faced_card(o)?;
+    let (face, i) = match o.face {
+        FaceState::Front => (FaceState::Back, 1),
+        FaceState::Back => (FaceState::Front, 0),
+        _ => return None,
+    };
+    let types = &card.faces[i].chars.card_types;
+    let spell = types.contains(CardType::Instant) || types.contains(CardType::Sorcery);
+    (!spell).then_some(face)
+}
+
 /// Whether the permanent `id` can transform now (CR 701.27a, 701.27d, 701.27e).
 pub fn can_transform(g: &Game, id: ObjectId) -> bool {
     can_transform_by(g, id, false)
@@ -71,20 +93,19 @@ pub fn can_transform_by(g: &Game, id: ObjectId, day_night: bool) -> bool {
     if crate::kwa::convert::cant_transform(g, id) {
         return false;
     }
-    let Some(card) = o.card.as_ref() else {
-        return false;
-    };
-    if !transforming_layout(card.layout) || card.faces.len() < 2 {
-        return false;
-    }
-    let new_face = match o.face {
-        FaceState::Front => 1,
-        FaceState::Back => 0,
-        _ => return false,
-    };
-    // CR 701.27e: not into an instant or sorcery face.
-    let types = &card.faces[new_face].chars.card_types;
-    !types.contains(CardType::Instant) && !types.contains(CardType::Sorcery)
+    // (A merged permanent, if one of its components can: CR 731.2i.)
+    let cards = crate::merge::represented_by(g, id);
+    cards.iter().any(|c| other_face(g.obj(*c)).is_some())
+}
+
+/// Whether the permanent `id` has `face`, the front or the back one, up as a double-faced card or
+/// token that can turn to its other face. A merged permanent has if its components that can turn
+/// have (register `merged-permanent-has-the-face-up-that-its-component-has`).
+pub fn has_face_up(g: &Game, id: ObjectId, face: FaceState) -> bool {
+    let cards = crate::merge::represented_by(g, id);
+    let can_turn = |c: &&GameObject| other_face(c).is_some();
+    let mut faces = cards.iter().map(|c| g.obj(*c)).filter(can_turn);
+    faces.next().is_some_and(|c| c.face == face) && faces.all(|c| c.face == face)
 }
 
 /// Whether `id` is represented by a double-faced card or a double-faced token, or by a

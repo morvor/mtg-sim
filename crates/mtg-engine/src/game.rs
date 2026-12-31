@@ -1413,10 +1413,10 @@ impl Game {
     /// countered or returned to its owner's hand and then cast again.
     pub fn is_permanent_of(&self, permanent: ObjectId, spell: ObjectId) -> bool {
         let (p, s) = (self.obj(permanent), self.obj(spell));
-        s.zone == Zone::Stack
-            && s.next == Some(permanent)
-            && p.zone == Zone::Battlefield
-            && p.cast.is_some()
+        let entered = s.zone == Zone::Stack && p.cast.is_some();
+        // (A mutating creature spell, which merged with it: CR 702.140f.)
+        let merged = s.zone == Zone::Nowhere && s.stack.is_some();
+        s.next == Some(permanent) && p.zone == Zone::Battlefield && (entered || merged)
     }
 
     /// Whether the object is still the same object in the given zone (CR 400.7).
@@ -1463,7 +1463,8 @@ impl Game {
 
     /// Creates a new object that is the next incarnation of `old` in `zone` (CR 400.7).
     pub(crate) fn create_incarnation(&mut self, old: ObjectId, zone: Zone) -> ObjectId {
-        let o = self.obj(old).clone();
+        // (A merged or melded permanent becomes the first of its cards.)
+        let o = self.obj(crate::merge::first_to_leave(self, old)).clone();
         let mut n = GameObject::new(ObjectId(0), o.kind, o.owner, zone, o.base.clone());
         n.card = o.card.clone();
         n.face = match o.face {
@@ -1494,7 +1495,7 @@ impl Game {
         self.objects[old.0 as usize].next = Some(id);
         crate::stickers::follow(self, old, id, zone);
         crate::rooms::entering(self, old, id, zone);
-        crate::merge::incarnation(self, old, id);
+        crate::merge::entering(self, old, id);
         crate::rule_statics::counters_remain::follow(self, old, id, zone);
         id
     }

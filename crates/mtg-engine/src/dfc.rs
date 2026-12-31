@@ -3,7 +3,6 @@
 use crate::ability::*;
 use crate::events::Event;
 use crate::game::Game;
-use crate::object::*;
 use crate::types::*;
 
 /// Transforms a double-faced permanent (CR 701.27a). Returns true if it transformed.
@@ -19,28 +18,23 @@ pub fn transform_by_day_night(g: &mut Game, id: ObjectId) -> bool {
 }
 
 fn transform_by(g: &mut Game, id: ObjectId, day_night: bool) -> bool {
-    // CR 731.2i: a merged permanent's double-faced components transform.
-    if crate::merge::is_merged(g, id) {
-        return crate::merge::transform_merged(g, id);
-    }
     // CR 701.27d, 701.27e, 713.1c, 712.12a: otherwise nothing happens.
     if !crate::transform_rules::can_transform_by(g, id, day_night) {
         return false;
     }
-    let o = g.obj(id);
-    let Some(card) = o.card.clone() else {
-        return false;
-    };
-    let new_face = if o.face == FaceState::Back {
-        FaceState::Front
-    } else {
-        FaceState::Back
-    };
     let ts = g.new_timestamp();
-    let ob = &mut g.objects[id.0 as usize];
-    ob.face = new_face;
-    ob.base = card.characteristics(new_face);
-    ob.timestamp = ts; // CR 613.7g
+    if crate::merge::is_merged(g, id) {
+        crate::merge::transform(g, id);
+    } else {
+        let ob = &mut g.objects[id.0 as usize];
+        let turned = crate::transform_rules::other_face(ob);
+        if let (Some(face), Some(card)) = (turned, &ob.card) {
+            ob.face = face;
+            ob.base = card.characteristics(face);
+        }
+        // CR 613.7g: a double-faced permanent. A merged one never is (CR 731.2i).
+        ob.timestamp = ts;
+    }
     g.dirty = true;
     crate::transform_rules::record(g, id, ts);
     as_transforms(g, id);

@@ -24,6 +24,7 @@ use crate::ability::*;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::object::*;
+use crate::transform_rules::has_face_up;
 use crate::types::*;
 
 pub struct Daybound;
@@ -73,9 +74,9 @@ fn transform_to_match(g: &mut Game) -> bool {
     };
     let ids: Vec<ObjectId> = g
         .permanents()
-        .filter(|o| {
-            (!day && o.face == FaceState::Front && has_daybound(o))
-                || (day && o.face == FaceState::Back && has_nightbound(o))
+        .filter(|o| match day {
+            true => has_nightbound(o) && has_face_up(g, o.id, FaceState::Back),
+            false => has_daybound(o) && has_face_up(g, o.id, FaceState::Front),
         })
         .map(|o| o.id)
         .collect();

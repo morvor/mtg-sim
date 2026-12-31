@@ -22,75 +22,73 @@ use std::sync::Arc;
 /// `Event::Custom` name: a permanent flipped (`obj`).
 pub const FLIPPED: &str = "flipped";
 
-/// Whether the permanent `id` can flip: any that hasn't yet (CR 710.4), whatever its card, since
-/// being flipped is a status (CR 110.5, 110.5c), unless it's phased out (it can't be affected,
-/// CR 702.26b).
+/// Whether the permanent `id` can flip: any that hasn't yet (CR 710.4), whatever its card and
+/// whether it's face up or face down, since being flipped is a status (CR 110.5, 110.5c), unless
+/// it's phased out (it can't be affected, CR 702.26b).
 fn can_flip(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
-    g.is_live(id) && o.zone == Zone::Battlefield && !o.phased_out && !o.face_down && !o.flipped
+    g.is_live(id) && o.zone == Zone::Battlefield && !o.phased_out && !o.flipped
 }
 
-/// The copiable values `values` of a flip card as a permanent that copies them has them, `flipped`
-/// or not (CR 707.3: the copied information as modified by the copy's status): the flip card's
-/// alternative characteristics if the copy is flipped, its normal ones if it isn't, whichever of
-/// them what it copies has (CR 110.5c, 710.2; an unflipped Vesuvan Doppelganger that copies a
-/// flipped flip card "will copy both "sides" of that card but use the unflipped side", its
-/// ruling). What it has besides stays: its color and mana cost (CR 710.1c), the abilities of what's
-/// merged with it (CR 731.2a), what another copy effect's exceptions gave it (CR 707.9b). `None`
-/// if they aren't a flip card's, or are the ones wanted.
-pub fn copied_side(values: &Characteristics, flipped: bool) -> Option<Characteristics> {
-    let card = values.printed.as_ref().map(|p| &p.0).filter(is_flip_card)?;
-    let normal = card.characteristics(FaceState::Front);
-    let alternative = card.characteristics(FaceState::Flipped);
-    let (used, other) = match flipped {
-        true => (alternative, normal),
-        false => (normal, alternative),
-    };
-    if values.name == used.name {
-        return None;
+/// The copiable values of a flip card, or of a permanent that contains one, as they are unflipped
+/// and flipped (CR 710.2, 731.2h; [`Characteristics::sides`]). A copy has both and uses those of
+/// its own status, whichever of them what it copies has (CR 110.5c, 707.3): an unflipped Vesuvan
+/// Doppelganger that copies a flipped flip card "will copy both "sides" of that card but use the
+/// unflipped side" (its ruling).
+#[derive(Clone)]
+pub struct Sides(Arc<[Characteristics; 2]>);
+
+impl std::fmt::Debug for Sides {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Sides({:?}, {:?})", self.0[0].name, self.0[1].name)
     }
-    let mut c = values.clone();
-    if c.name == other.name {
-        c.name = used.name.clone();
+}
+
+impl Sides {
+    /// `side(flipped)`: the values as they are unflipped or flipped.
+    pub(crate) fn of(side: impl Fn(bool) -> Characteristics) -> Sides {
+        Sides(Arc::new([side(false), side(true)]))
     }
-    if c.rules_text == other.rules_text {
-        c.rules_text = used.rules_text.clone();
+}
+
+/// The copiable values `values` as a permanent has them that's flipped, or isn't.
+pub(crate) fn side(values: &Characteristics, flipped: bool) -> Characteristics {
+    match &values.sides {
+        Some(Sides(both)) => Characteristics {
+            printed: values.printed.clone(),
+            sides: values.sides.clone(),
+            ..both[usize::from(flipped)].clone()
+        },
+        None => values.clone(),
     }
-    if (c.power, c.toughness) == (other.power, other.toughness) {
-        (c.power, c.toughness) = (used.power, used.toughness);
+}
+
+/// Makes a change to the copiable values `values` of a permanent that's `flipped` or isn't, and to
+/// what they are with the other status: that's as much part of them (CR 707.9b).
+/// `change(values, flipped)` makes it to the values with one status.
+pub(crate) fn change(
+    values: &mut Characteristics,
+    flipped: bool,
+    change: impl Fn(&mut Characteristics, bool),
+) {
+    if values.sides.is_some() {
+        let both = Sides::of(|flipped| {
+            let mut side = side(values, flipped);
+            side.sides = None;
+            change(&mut side, flipped);
+            side
+        });
+        values.sides = Some(both);
+        *values = side(values, flipped);
+    } else {
+        change(values, flipped);
     }
-    // Its type line, with the types it has "in addition to its other types".
-    let types = |c: u16, o: u16, u: u16| if c & o == o { c & !o | u } else { c };
-    c.card_types.0 = types(c.card_types.0, other.card_types.0, used.card_types.0);
-    let [now, o, u] = [&c, &other, &used].map(|x| u16::from(x.supertypes.0));
-    c.supertypes.0 = types(now, o, u) as u8;
-    if other.subtypes.iter().all(|s| c.subtypes.contains(s)) {
-        c.subtypes.retain(|s| !other.subtypes.contains(s));
-        for s in &used.subtypes {
-            if !c.subtypes.contains(s) {
-                c.subtypes.push(s.clone());
-            }
-        }
-    }
-    // Its text box, then the other abilities.
-    let mut others = std::mem::take(&mut c.abilities);
-    for a in &other.abilities {
-        if let Some(i) = others.iter().position(|b| b.text == a.text) {
-            others.remove(i);
-        }
-    }
-    c.abilities = used.abilities;
-    c.abilities
-        .retain(|a| !others.iter().any(|b| b.text == a.text));
-    c.abilities.extend(others);
-    Some(c)
 }
 
 /// Flips the permanent `id` (CR 710): it keeps being the same object with the flipped
 /// status, and a flip card has its alternative characteristics from now on. Returns false if
 /// it can't flip. A permanent that's a copy of a flip card only gets the flipped status: the
-/// copy effect applies it ([`copied_side`]), and it keeps it as it copies other objects
-/// (CR 110.5c).
+/// copy effect applies it ([`side`]), and it keeps it as it copies other objects (CR 110.5c).
 pub fn flip(g: &mut Game, id: ObjectId) -> bool {
     if !can_flip(g, id) {
         return false;

@@ -14,7 +14,7 @@ use crate::object::*;
 use crate::types::*;
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock, Mutex};
 
 /// A fast hasher for the layer system's bookkeeping maps, whose keys are small integers
 /// (effect keys, object ids, ability uids): the default SipHash took a fifth of the time
@@ -889,8 +889,7 @@ impl Game {
         // A flipped permanent copying a flip card has its alternative
         // characteristics, an unflipped one its normal ones, whatever the status of what
         // it copies (CR 707.3, 110.5c).
-        let flipped = self.objects[t.0 as usize].flipped;
-        let v = crate::flip::copied_side(values, flipped).unwrap_or_else(|| values.clone());
+        let v = crate::flip::side(values, self.obj(t).flipped);
         let own_color = self.objects[t.0 as usize].chars.colors;
         let ctx = Ctx::new(source, controller);
         self.objects[t.0 as usize].chars =
@@ -909,34 +908,36 @@ impl Game {
         t: ObjectId,
         own_color: Option<ColorSet>,
     ) -> Characteristics {
-        let values = v.clone();
-        v.abilities = v
-            .abilities
-            .iter()
-            .map(|a| copied_ability(a, eff_id))
-            .collect();
-        crate::copy::drop_overridden_cdas(&mut v, exceptions);
-        for m in exceptions {
-            // "except it doesn't copy that creature's color": the object retains the color
-            // it has without this copy effect (CR 707.9c), its own as modified by the copy
-            // effects applied before this one (layer 1a in timestamp order, CR 613.2a,
-            // 613.7), worked out again each time, so an earlier copy effect that ends
-            // stops coloring it (CR 613.1, 514.2).
-            if matches!(m, Modification::KeepsOwnColor) {
-                v.colors = own_color.unwrap_or(v.colors);
-                continue;
+        crate::flip::change(&mut v, self.obj(t).flipped, |v, _| {
+            let values = v.clone();
+            v.abilities = v
+                .abilities
+                .iter()
+                .map(|a| copied_ability(a, eff_id))
+                .collect();
+            crate::copy::drop_overridden_cdas(v, exceptions);
+            for m in exceptions {
+                // "except it doesn't copy that creature's color": the object retains the color
+                // it has without this copy effect (CR 707.9c), its own as modified by the copy
+                // effects applied before this one (layer 1a in timestamp order, CR 613.2a,
+                // 613.7), worked out again each time, so an earlier copy effect that ends
+                // stops coloring it (CR 613.1, 514.2).
+                if matches!(m, Modification::KeepsOwnColor) {
+                    v.colors = own_color.unwrap_or(v.colors);
+                    continue;
+                }
+                apply_mod(v, m, self, ctx, t);
             }
-            apply_mod(&mut v, m, self, ctx, t);
-        }
-        // A copy exception can't give power and toughness to a copy that isn't a
-        // creature in its copiable values when what it copies has none (a Vehicle
-        // copying a land that became a creature, "except it's 4/3", is 0/0 once
-        // crewed; CR 208.3, Mindlink Mech rulings).
-        if !v.is(CardType::Creature) && values.power.is_none() && values.toughness.is_none() {
-            v.power = None;
-            v.toughness = None;
-        }
-        drop_ungainable_subtypes(&mut v, &values);
+            // A copy exception can't give power and toughness to a copy that isn't a
+            // creature in its copiable values when what it copies has none (a Vehicle
+            // copying a land that became a creature, "except it's 4/3", is 0/0 once
+            // crewed; CR 208.3, Mindlink Mech rulings).
+            if !v.is(CardType::Creature) && values.power.is_none() && values.toughness.is_none() {
+                v.power = None;
+                v.toughness = None;
+            }
+            drop_ungainable_subtypes(v, &values);
+        });
         v
     }
 
@@ -2804,8 +2805,8 @@ pub fn apply_mod(
             // An ability a card gave itself before it changed zones ("you may exile ~. If
             // you do, it gains \"... if ~ is exiled ...\"", Cosima) is its own, from the
             // object it is now: of each card if it was a melded or merged permanent.
-            let its_own = |s: &ObjectId| !g.is_live(*s) && crate::merge::came_from(g, _target, *s);
-            let from = ctx.source.map(|s| if its_own(&s) { _target } else { s });
+            let its_own = |s| crate::merge::came_from(g, _target, s);
+            let from = ctx.source.map(|s| if its_own(s) { _target } else { s });
             c.abilities.push(acquired_ability(g, a, from, _target))
         }
         // Replaced by the ability itself as the effect is created (`Game::fix_mods`).
@@ -3042,19 +3043,40 @@ fn resolve_chosen(f: &Filter, g: &Game, ctx: &Ctx) -> Option<Filter> {
     })
 }
 
+/// The abilities that copy effects gave, by the uid of the ability copied and the effect, and the
+/// uid of the ability that each is a copy of.
+#[derive(Default)]
+struct Copied {
+    made: HashMap<(u64, u32), Ability>,
+    of: HashMap<u64, u64>,
+}
+
+static COPIED: LazyLock<Mutex<Copied>> = LazyLock::new(Default::default);
+
 /// Abilities an object has because of a copy effect are linked to each other, not to
 /// abilities the object had from another copy effect (CR 607.5, 607.5a). Cached so their
 /// identity is stable across recomputation.
 pub(crate) fn copied_ability(a: &Ability, effect: u32) -> Ability {
-    use std::sync::{Mutex, OnceLock};
-    static CACHE: OnceLock<Mutex<HashMap<(u64, u32), Ability>>> = OnceLock::new();
-    let m = CACHE.get_or_init(Default::default);
-    let mut g = m.lock().unwrap();
-    g.entry((a.uid, effect))
+    let mut c = COPIED.lock().unwrap();
+    let Copied { made, of } = &mut *c;
+    made.entry((a.uid, effect))
         .or_insert_with(|| {
-            AbilityDef::with_link(a.kind.clone(), a.text.clone(), copied_link(a.link, effect))
+            let link = copied_link(a.link, effect);
+            let copy = AbilityDef::with_link(a.kind.clone(), a.text.clone(), link);
+            of.insert(copy.uid, a.uid);
+            copy
         })
         .clone()
+}
+
+/// The uid of the printed ability that the ability with `uid` is a copy of ([`copied_ability`],
+/// also of a copy); `uid` itself if it's no copy.
+pub(crate) fn copied_from(mut uid: u64) -> u64 {
+    let c = COPIED.lock().unwrap();
+    while let Some(of) = c.of.get(&uid) {
+        uid = *of;
+    }
+    uid
 }
 
 /// The link id an ability with link `link` has when an object has it through the copy

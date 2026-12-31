@@ -172,12 +172,10 @@ fn may_look_at_opponents_face_down(g: &Game, p: PlayerId) -> bool {
 /// `Event::Custom` name of a face-down object being revealed to all players (CR 708.9).
 pub const REVEALED: &str = "face-down object revealed";
 
-/// Reveals a face-down object (and the face-down components of a merged permanent) to all
+/// Reveals a face-down object, or each face-down component of a merged permanent, to all
 /// players (CR 708.9).
 pub fn reveal(g: &mut Game, id: ObjectId) {
-    let mut objs = vec![id];
-    objs.extend(g.obj(id).merged_with.iter().copied());
-    for o in objs {
+    for o in crate::merge::represented_by(g, id) {
         if !g.obj(o).face_down {
             continue;
         }
@@ -197,21 +195,16 @@ pub fn reveal(g: &mut Game, id: ObjectId) {
     }
 }
 
-/// CR 708.9: a face-down permanent leaving the battlefield, or a face-down spell leaving
-/// the stack for a zone other than the battlefield, is revealed as it moves.
+/// CR 708.9: a face-down permanent or component leaving the battlefield, or a face-down spell
+/// leaving the stack for a zone other than the battlefield, is revealed as it moves.
 pub fn moving(g: &mut Game, id: ObjectId, to: Zone) {
-    let o = g.obj(id);
-    let from = o.zone;
-    let merged_face_down = o.merged_with.iter().any(|c| g.obj(*c).face_down);
-    if !(o.face_down || merged_face_down) || to == from {
-        return;
-    }
+    let from = g.obj(id).zone;
     let reveals = match from {
         Zone::Battlefield => true,
         Zone::Stack => to != Zone::Battlefield,
         _ => false,
     };
-    if reveals {
+    if reveals && to != from {
         reveal(g, id);
     }
 }

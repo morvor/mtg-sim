@@ -575,7 +575,7 @@ fn move_again(
     let face_down = to == Zone::Exile && after.face_down;
     let top = crate::ability::LibraryPosition::Top;
     let others = r.library_of_others(new).filter(|z| *z != to);
-    g.merges.commander_split = others.map(|z| (z, top));
+    g.merges.commander_split = others.map(|z| (obj, z));
     let moved = g.perform_move(
         MoveEv {
             obj,
@@ -588,7 +588,6 @@ fn move_again(
         },
         lookback,
     );
-    g.merges.commander_split = None;
     if let Some(n) = moved {
         r.made.insert(new, n);
         // Each card of a melded or merged permanent leaves with it (CR 713.8, 731.3).

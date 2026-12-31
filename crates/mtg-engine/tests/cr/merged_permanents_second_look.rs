@@ -997,7 +997,7 @@ fn to_combat(t: &mut TestGame) {
 
 /// `creature` becomes a copy of `copied` until end of turn (Cytoshape: "Choose a nonlegendary
 /// creature on the battlefield. Target creature becomes a copy of that creature ...").
-fn cytoshape(t: &mut TestGame, creature: ObjectId, copied: ObjectId) {
+pub fn cytoshape(t: &mut TestGame, creature: ObjectId, copied: ObjectId) {
     t.lands(P0, "Breeding Pool", 3);
     let spell = t.hand(P0, "Cytoshape");
     t.answer_choose(P0, &[obj(copied)]);

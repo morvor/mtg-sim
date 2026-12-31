@@ -115,9 +115,9 @@ impl KeywordRules for Haunt {
     }
 }
 
-/// "Exile it haunting target creature": the card (still in the graveyard it was put
-/// into) is exiled and haunts the target; each of the cards a melded or merged permanent
-/// became does (CR 713.8c, 731.3c).
+/// "Exile it haunting target creature": the card, still where it was put, is exiled and haunts
+/// the target; each of the cards a melded or merged permanent became does (CR 713.8c, 731.3c),
+/// also one that a replacement effect has exiled already (CR 731.3e, 406.7).
 fn exile_haunting(g: &mut Game, ctx: &mut Ctx) {
     let Some(card) = ctx.event.as_ref().and_then(|e| e.object) else {
         return;
@@ -130,10 +130,9 @@ fn exile_haunting(g: &mut Game, ctx: &mut Ctx) {
     else {
         return;
     };
-    // (Each of a merged permanent's cards: CR 731.3c.)
     let moves: Vec<MoveEv> = crate::merge::found_objects(g, card)
         .into_iter()
-        .filter(|c| g.is_live(*c) && matches!(g.obj(*c).zone, Zone::Graveyard(_)))
+        .filter(|c| g.is_live(*c))
         .map(|c| MoveEv {
             obj: c,
             to: Zone::Exile,

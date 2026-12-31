@@ -569,8 +569,8 @@ fn removed(pool: &[ObjectId], count: usize) -> CostNeed {
 
 /// Those of `pool` that a graveyard-exile part with `filter` (without its zone,
 /// [`anywhere`]) could exile once `part` has discarded or sacrificed them: the cards that go
-/// to `p`'s own graveyard (a token ceases to exist, CR 111.7; another player's card goes to
-/// that player's, CR 400.3) and aren't put somewhere else instead ([`put_elsewhere`]). None
+/// to `p`'s own graveyard (another player's card goes to that player's, CR 400.3) and aren't
+/// put somewhere else instead ([`put_elsewhere`]). None
 /// for a cost paid as a permanent enters: what it discards or sacrifices leaves along with
 /// the permanent's entering, so it can't be exiled for that too (CR 614.13a).
 fn fed(
@@ -591,7 +591,6 @@ fn fed(
                 && !put_elsewhere(g, p, *c, MoveCause::Discard);
         }
         o.owner == p
-            && !o.is_token()
             && matches_as_card(g, o, filter, ctx)
             && !put_elsewhere(g, p, *c, MoveCause::Sacrifice)
     };
@@ -646,25 +645,29 @@ pub(crate) fn put_elsewhere(g: &Game, p: PlayerId, o: ObjectId, cause: MoveCause
 /// (CR 712.6a), not what effects make of it on the battlefield (a land that's a creature
 /// this turn isn't a creature card, a copy isn't a card like what it copies, CR 400.7). What
 /// effects do to cards in graveyards isn't looked for. A melded or merged permanent does if one
-/// of the cards it will be does (CR 713.8, 731.3).
+/// of the cards it will be does ([`cards_it_will_be`]).
 pub(crate) fn matches_as_card(g: &Game, o: &GameObject, f: &Filter, ctx: &Ctx) -> bool {
-    let cards = crate::merge::physical_components(g, o.id);
-    if !cards.is_empty() {
-        let mut cards = cards.iter().map(|c| g.obj(*c)).filter(|c| !c.is_token());
-        return cards.any(|c| matches_as_card(g, c, f, ctx));
-    }
-    let Some(card) = &o.card else {
-        return g.matches(o.id, f, ctx);
-    };
-    let chars = card.characteristics(FaceState::Front);
-    crate::casting::matches_with_chars_as(g, o.id, &chars, false, f, ctx)
+    cards_it_will_be(g, o).any(|c| {
+        let Some(card) = &c.card else {
+            return g.matches(c.id, f, ctx);
+        };
+        let chars = card.characteristics(FaceState::Front);
+        crate::casting::matches_with_chars_as(g, c.id, &chars, false, f, ctx)
+    })
+}
+
+/// The cards the permanent `o` will be in the graveyard: each that represents it if it's a melded
+/// or merged one (CR 713.8, 731.3), even one with a token on top. A token is none (CR 111.7).
+fn cards_it_will_be<'a>(g: &'a Game, o: &GameObject) -> impl Iterator<Item = &'a GameObject> {
+    let parts = crate::merge::represented_by(g, o.id).into_iter();
+    parts.map(|c| g.obj(c)).filter(|c| !c.is_token())
 }
 
 /// The permanents whose card their own mana ability would put into `p`'s graveyard
 /// ("Sacrifice this creature: Add {B}{B}."), where another way of paying the same cost can
-/// exile it (delve, or an "exile [cards] from your graveyard" part): nontoken permanents `p`
-/// owns (a token isn't a card and ceases to exist, CR 111.7; a card goes to its owner's
-/// graveyard, CR 400.3) that nothing would put somewhere else instead ([`put_elsewhere`]).
+/// exile it (delve, or an "exile [cards] from your graveyard" part): permanents `p` owns (a
+/// card goes to its owner's graveyard, CR 400.3) that will be a card there
+/// ([`cards_it_will_be`]) and that nothing would put somewhere else instead ([`put_elsewhere`]).
 /// Left out, so that a payment that needs them isn't offered (register
 /// `default-cost-helpers`): an ability that costs mana itself (Chromatic Star), and, for
 /// delve, a permanent chosen for an ability that sacrifices any of a kind (Phyrexian Altar;
@@ -680,8 +683,8 @@ pub(crate) fn sacrificed_for_own_mana(g: &Game, p: PlayerId) -> Vec<ObjectId> {
         .filter(|o| {
             o.controller == p
                 && o.owner == p
-                && !o.is_token()
                 && o.chars.abilities.iter().any(sacrifices_itself)
+                && cards_it_will_be(g, o).next().is_some()
         })
         .map(|o| o.id)
         .filter(|o| !g.cant_be_sacrificed(*o) && !put_elsewhere(g, p, *o, MoveCause::Sacrifice))
@@ -833,9 +836,9 @@ fn fed_by_choice(
             continue;
         }
         let f = anywhere(filter);
-        let cards = g.permanents().filter(|o| {
-            o.controller == p && o.owner == p && !o.is_token() && matches_as_card(g, o, &f, ctx)
-        });
+        let cards = g
+            .permanents()
+            .filter(|o| o.controller == p && o.owner == p && matches_as_card(g, o, &f, ctx));
         objects.extend(cards.map(|o| o.id));
     }
     if objects.is_empty() {

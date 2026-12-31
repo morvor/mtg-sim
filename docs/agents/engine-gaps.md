@@ -3440,9 +3440,6 @@ All S, and older than the item.
 
 ## Left by merged-permanents-second-look (Dec 31)
 
-- **A copy of a merged permanent whose flip card is under other cards** (XS): a copy of a permanent that flipped keeps what the flip card itself had been given before
-  (`flip::copied_side`), but only if the flip card is the permanent's topmost component. For the fix: the copy effect would have to carry the layer 1 effects
-  of each component, not the result.
 - **Two cards of one merged permanent for one cost** (XS): a merged creature sacrificed for mana while a spell is cast can pay "exile a card from your
   graveyard" of the same cost with one of its cards (`cost_order.rs`), but a cost that exiles two or more cards isn't offered when it needs two of them.
 - **A merged permanent of the main game brought into a subgame** (XS; no ruling): each of its cards is outside the subgame (CR 730.4), and a wish finds the one
@@ -3451,3 +3448,8 @@ All S, and older than the item.
 - **What agents are told of a merged or melded permanent** (S; `crates/mtg-api`): an observation doesn't name the cards that represent the permanent
   (`view.rs`, `ObjectView`), though everyone may know them, and the move of each card but the first is told as "moved from nowhere", without its name if it
   goes to a hidden zone (`events.rs`). `hidden.rs`'s `exchange` doesn't consider the components of a face-down permanent.
+- **Two planes' abilities don't compile** (XS each; found while looking for cards that move or stop merged permanents). Bad Wolf Bay's "cards can't enter from
+  exile this turn": the "can't enter the battlefield" grammar (`oracle/patterns/r600_resolution.rs`, `cant_enter`) knows graveyards and libraries only; the
+  engine itself can keep a card, or the two cards of a meld pair, from entering from exile. Terminus, End of the Line's "each player puts all creatures they
+  control on the bottom of their deck in a random order": "deck" for library. (A melded or merged permanent's cards put there in a random order still end up
+  next to each other, in a random order among themselves: `merge.rs`, `order_in`.)

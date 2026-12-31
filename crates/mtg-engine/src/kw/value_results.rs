@@ -312,7 +312,7 @@ pub(crate) fn add_event_object(
         TriggerCond::DealsDamage { .. } => info.other.or(info.object),
         _ => info.spell.or(info.object),
     };
-    for o in crate::merge::with_components(g, o.into_iter().collect()) {
+    for o in crate::merge::found_all(g, o.into_iter().collect()) {
         if !out.contains(&o) {
             out.push(o);
         }

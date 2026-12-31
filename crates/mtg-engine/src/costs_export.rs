@@ -1040,6 +1040,11 @@ fn export_permanent(
             Err(e) => omitted.push(e),
         }
     }
+    // To the reference, a token leaves no card for another part of the cost.
+    let parts = crate::merge::physical_components(g, o.id);
+    if o.is_token() && parts.iter().any(|c| !g.obj(*c).is_token()) {
+        omitted.push("a card merged with a token on top".into());
+    }
     let counters: Map<String, J> = o
         .counters
         .iter()

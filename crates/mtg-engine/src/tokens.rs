@@ -50,6 +50,7 @@ pub fn token_characteristics(spec: &TokenSpec) -> Characteristics {
         interchangeable_names: Default::default(),
         all_creature_types: false,
         printed: None,
+        sides: None,
     }
 }
 

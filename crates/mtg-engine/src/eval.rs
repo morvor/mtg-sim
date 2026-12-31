@@ -1977,25 +1977,21 @@ impl Game {
 
     /// The objects of a "one or more" trigger event for information about them: a permanent
     /// that left the battlefield as it last existed there ("the total power of those
-    /// creatures", CR 603.10a, 608.2h), once if it was several cards (CR 731.3c), unless the
-    /// ability saw its card in the zone it went to.
+    /// creatures", CR 603.10a, 608.2h), unless the ability saw its card in the zone it went
+    /// to. (Of a melded or merged permanent's cards, the event is about the first.)
     fn as_they_left(&self, found: Vec<Entity>, ctx: &Ctx) -> Vec<Entity> {
         let Some(event) = ctx.event.as_ref().filter(|e| e.lki.is_some()) else {
             return found;
         };
-        let mut out: Vec<Entity> = Vec::new();
-        for e in found {
+        let as_it_left = |e: Entity| {
             let left = e
                 .object()
                 .filter(|o| !event.seen_in_new_zone.contains(o))
                 .and_then(|o| self.obj(o).prev)
                 .filter(|p| self.obj(*p).zone == Zone::Battlefield);
-            let e = left.map_or(e, Entity::Object);
-            if !out.contains(&e) {
-                out.push(e);
-            }
-        }
-        out
+            left.map_or(e, Entity::Object)
+        };
+        found.into_iter().map(as_it_left).collect()
     }
 
     /// The objects of [`Game::info_sel`] without what the effect moved to a hidden zone

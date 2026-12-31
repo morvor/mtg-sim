@@ -217,7 +217,7 @@ impl Game {
                 // covers moves a replacement effect redirected to the battlefield, and
                 // entries a replacement modified (CR 614.17d: check the permanent as it
                 // would exist, taking those replacements into account).
-                let e = match e {
+                match e {
                     ReplEvent::Move(mut mv) => {
                         mv.to = crate::zones::owners_zone(self, mv.obj, mv.to);
                         if mv.to == Zone::Battlefield && self.cant_enter(&mv)
@@ -237,14 +237,14 @@ impl Game {
                         }
                         // CR 800.4b, 800.4d.
                         started[i] |= !crate::multiplayer::stays_in_zone(self, &mv);
-                        ReplEvent::Move(mv)
+                        let moves = crate::merge::moves_of(self, mv);
+                        finals.extend(moves.into_iter().map(|mv| (i, ReplEvent::Move(mv))));
                     }
                     other => {
                         started[i] = true;
-                        other
+                        finals.push((i, other));
                     }
-                };
-                finals.push((i, e));
+                }
             }
             // What an object that won't enter would have used is there for the others.
             if !crate::entry_actions::enters(&finals, m.obj) {
@@ -3024,9 +3024,13 @@ impl Game {
         spec: &TokenCreate,
     ) -> MoveEv {
         let tok = self.create_token_object(spec.chars.clone(), creator);
-        if let Some(card) = &spec.card {
-            self.objects[tok.0 as usize].card = Some(card.clone());
-        }
+        // (A merged permanent isn't double-faced, whatever its components are, so neither is a
+        // token that's a copy of it: CR 731.2i, 707.8a.)
+        let merged = |o| !crate::merge::components(self, o).is_empty();
+        let one_face = spec.copy_of.is_some_and(merged);
+        let card = spec.card.clone();
+        let card = card.filter(|c| !(one_face && c.layout.is_double_faced()));
+        self.objects[tok.0 as usize].card = card.clone();
         let mut etb = EtbInfo {
             tapped: spec.tapped,
             controller: Some(controller),
@@ -3039,7 +3043,7 @@ impl Game {
             match crate::copy_rules::double_faced_copy_face(self, src) {
                 // CR 707.8a: a double-faced token, with the same face up; each face's
                 // characteristics come from the same face of the card.
-                Some(face) if spec.card.is_some() => {
+                Some(face) if card.is_some() => {
                     etb.face = Some(face);
                     etb.copiable_mods = spec.copy_exceptions.clone();
                 }

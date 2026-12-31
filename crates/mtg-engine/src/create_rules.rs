@@ -20,12 +20,15 @@ pub fn created_characteristics(
     spec: &TokenCreate,
     controller: PlayerId,
 ) -> Characteristics {
+    // (A token that's a copy of a flipped permanent isn't flipped, CR 110.5b, 707.3.)
     match spec.copy_of {
         Some(of) if !spec.copy_exceptions.is_empty() => {
             let ctx = Ctx::new(Some(of), controller);
-            g.copied_with_exceptions(spec.chars.clone(), &spec.copy_exceptions, 0, &ctx, of, None)
+            let (values, exceptions) = (spec.chars.clone(), &spec.copy_exceptions);
+            let values = g.copied_with_exceptions(values, exceptions, 0, &ctx, of, None);
+            crate::flip::side(&values, false)
         }
-        _ => spec.chars.clone(),
+        _ => crate::flip::side(&spec.chars, false),
     }
 }
 
