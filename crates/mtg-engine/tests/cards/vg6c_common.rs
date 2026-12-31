@@ -3,7 +3,7 @@
 
 #![allow(dead_code)]
 
-pub use super::vg4a_common::{fork, is_tok, last_modes, made, made1, modes, only_asked};
+pub use super::vg4a_common::{fork, is_tok, last_modes, made, made1, made_by, modes, only_asked};
 pub use super::vg4b_common::die_rolls;
 pub use super::vg6_common::*;
 use mtg_engine::ability::LibraryPosition;
@@ -16,7 +16,7 @@ pub fn three() -> TestGame {
 }
 
 /// Puts a Treasure token onto the battlefield under `p`'s control.
-pub fn treasure(t: &mut TestGame, p: PlayerId) -> ObjectId {
+pub fn new_treasure(t: &mut TestGame, p: PlayerId) -> ObjectId {
     let spec = mtg_engine::tokens::predefined("Treasure").expect("a predefined token");
     let token = mtg_engine::replacement::TokenCreate {
         chars: mtg_engine::tokens::token_characteristics(&spec),

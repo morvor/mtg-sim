@@ -22,7 +22,7 @@ fn something_leaves_the_battlefield() {
         ("Nadier's Nightblade", |_, n| {
             cr!("111.1", "111.7");
             let mut t = three();
-            t.battlefield(P0, n);
+            let c = lent(&mut t, n);
             let mine = soldiers(&mut t, P0);
             let theirs = soldiers(&mut t, P1);
             let bears = t.battlefield(P0, "Grizzly Bears");
@@ -32,13 +32,24 @@ fn something_leaves_the_battlefield() {
             life_is(&t, &[21, 19, 19]);
             goes(&mut t, mine[1], Zone::Hand(P0), 1);
             life_is(&t, &[22, 18, 18]);
+            // A token that P1 owns, in P1's turn, where P1 has the Nightblade back as the ability
+            // resolves.
+            jump(&mut t, P1);
+            give(&mut t, theirs[1], P0);
+            destroyed(&mut t, theirs[1]);
+            resolves_lost(&mut t, c);
+            life_is(&t, &[23, 17, 17]);
+            // A token copy of it: both of them see it go.
+            let token = token_enters(&mut t, P0, n, 0);
+            dying(&mut t, token, 2);
+            life_is(&t, &[25, 15, 15]);
             unasked(&t);
         }),
         // "Whenever an artifact you control is put into a graveyard from the battlefield, you may
         // pay {1}. If you do, you gain 1 life."
         ("Tablet of Epityr", |t, n| {
             cr!("118.12");
-            let tablet = t.battlefield(P0, n);
+            let tablet = lent(t, n);
             let a: Vec<_> = (0..3).map(|_| t.battlefield(P0, "Memnite")).collect();
             let theirs = t.battlefield(P1, "Memnite");
             let bears = t.battlefield(P0, "Grizzly Bears");
@@ -58,6 +69,20 @@ fn something_leaves_the_battlefield() {
             may_pay(t, false, &w, 1);
             life_is(t, &[21, 20]);
             only_may(t, P0, 2);
+            // P1's artifact in P1's turn, where P1 has the Tablet back as the ability resolves;
+            // and a token.
+            jump(t, P1);
+            let a = lent(t, "Memnite");
+            destroyed(t, a);
+            give(t, tablet, P1);
+            may_pay(t, true, &w, 1);
+            give(t, tablet, P0);
+            life_is(t, &[22, 20]);
+            let gold = new_treasure(t, P0);
+            destroyed(t, gold);
+            may_pay(t, true, &w, 1);
+            life_is(t, &[23, 20]);
+            only_may(t, P0, 4);
             // Itself, without mana.
             for l in &w {
                 tap(t, *l);
@@ -66,13 +91,13 @@ fn something_leaves_the_battlefield() {
             stacked(t, 1, "itself");
             t.answer_yes(P0, true);
             t.resolve_all();
-            life_is(t, &[21, 20]);
+            life_is(t, &[23, 20]);
         }),
         // "Whenever another creature or artifact you control is put into a graveyard from the
         // battlefield, each opponent loses 1 life."
         ("Marionette Apprentice", |_, n| {
             let mut t = three();
-            let me = t.battlefield(P0, n);
+            let me = lent(&mut t, n);
             let v = [
                 "Grizzly Bears",
                 "Sol Ring",
@@ -97,13 +122,27 @@ fn something_leaves_the_battlefield() {
             let c = t.hand(P0, "Memnite");
             t.g.discard(P0, c, None);
             stacked(&mut t, 0, "from a hand");
+            // Tokens; and P1's cards in P1's turn, where P1 has the Apprentice back as the
+            // abilities resolve.
+            for id in [new_treasure(&mut t, P0), soldiers(&mut t, P0)[0]] {
+                dying(&mut t, id, 1);
+            }
+            life_is(&t, &[20, 15, 15]);
+            jump(&mut t, P1);
+            for card in ["Sol Ring", "Grizzly Bears"] {
+                let id = lent(&mut t, card);
+                destroyed(&mut t, id);
+                resolves_lost(&mut t, me);
+            }
+            life_is(&t, &[20, 13, 13]);
             dying(&mut t, me, 0);
             unasked(&t);
         }),
         // Luminous Phantom: "Whenever another creature you control leaves the battlefield, you
         // gain 1 life."
         ("Lunarch Veteran // Luminous Phantom", |t, n| {
-            let c = back_face(t, P0, n);
+            let c = back_face(t, P1, n);
+            give(t, c, P0);
             let v = ["Grizzly Bears", "Memnite", "Sol Ring"].map(|c| t.battlefield(P0, c));
             let theirs = t.battlefield(P1, "Memnite");
             dying(t, theirs, 0);
@@ -112,21 +151,31 @@ fn something_leaves_the_battlefield() {
             life_is(t, &[21, 20]);
             goes(t, v[1], Zone::Hand(P0), 1);
             life_is(t, &[22, 20]);
-            goes(t, c, Zone::Hand(P0), 0);
+            // A token; and P1's card in P1's turn, where P1 has the Phantom back as the ability
+            // resolves.
+            let token = soldiers(t, P0)[0];
+            dying(t, token, 1);
+            life_is(t, &[23, 20]);
+            jump(t, P1);
+            let id = lent(t, "Grizzly Bears");
+            destroyed(t, id);
+            resolves_lost(t, c);
+            life_is(t, &[24, 20]);
+            goes(t, c, Zone::Hand(P1), 0);
             // Leaving at the same time, it sees the other go.
             let c = back_face(t, P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             t.g.destroy_all(vec![c, b], None, false);
             stacked(t, 1, "both at once");
             t.resolve_all();
-            life_is(t, &[23, 20]);
+            life_is(t, &[25, 20]);
             unasked(t);
         }),
         // "Whenever another Zombie you control dies, target opponent loses 1 life."
         ("Diregraf Captain", |_, n| {
             cr!("603.3d", "700.4");
             let mut t = three();
-            let c = t.battlefield(P0, n);
+            let c = lent(&mut t, n);
             let v =
                 ["Scathe Zombies", "Scathe Zombies", "Grizzly Bears"].map(|c| t.battlefield(P0, c));
             let theirs = t.battlefield(P1, "Scathe Zombies");
@@ -142,14 +191,24 @@ fn something_leaves_the_battlefield() {
             aim_at(&mut t, P1);
             dying(&mut t, gold, 1);
             life_is(&t, &[20, 19, 19]);
+            // A token; and P1's card, in P1's turn.
+            let token = token_enters(&mut t, P0, "Scathe Zombies", 0);
+            aim_at(&mut t, P1);
+            dying(&mut t, token, 1);
+            life_is(&t, &[20, 18, 19]);
+            jump(&mut t, P1);
+            let id = lent(&mut t, "Scathe Zombies");
+            aim_at(&mut t, P2);
+            dying(&mut t, id, 1);
+            life_is(&t, &[20, 18, 18]);
             dying(&mut t, c, 0);
             unasked(&t);
         }),
         // "Whenever one or more land cards are put into your graveyard from anywhere, you gain 2
         // life."
         ("Titania, Voice of Gaea", |t, n| {
-            cr!("603.2c");
-            t.battlefield(P0, n);
+            cr!("108.2b", "603.2c");
+            let c = lent(t, n);
             let f = t.battlefield(P0, "Forest");
             let theirs = t.battlefield(P1, "Forest");
             dying(t, theirs, 0);
@@ -161,15 +220,15 @@ fn something_leaves_the_battlefield() {
             stacked(t, 1, "two land cards were discarded");
             t.resolve_all();
             life_is(t, &[24, 20]);
-            let c = t.hand(P0, "Grizzly Bears");
-            t.g.discard(P0, c, None);
+            let bears = t.hand(P0, "Grizzly Bears");
+            t.g.discard(P0, bears, None);
             stacked(t, 0, "a nonland card");
             // A land card that goes elsewhere.
             let f = t.battlefield(P0, "Forest");
             goes(t, f, Zone::Hand(P0), 0);
             // From a library.
-            let c = t.library_top(P0, "Forest");
-            t.g.move_object(c, Zone::Graveyard(P0), MoveCause::Mill, None);
+            let f = t.library_top(P0, "Forest");
+            t.g.move_object(f, Zone::Graveyard(P0), MoveCause::Mill, None);
             stacked(t, 1, "from the library");
             t.resolve_all();
             life_is(t, &[26, 20]);
@@ -181,6 +240,15 @@ fn something_leaves_the_battlefield() {
             give(t, f, P0);
             dying(t, f, 0);
             life_is(t, &[28, 20]);
+            // A token isn't a card.
+            let token = token_enters(t, P0, "Dryad Arbor", 0);
+            dying(t, token, 0);
+            // A green card, in P1's turn, where P1 has Titania back as the ability resolves.
+            jump(t, P1);
+            let arbor = t.battlefield(P0, "Dryad Arbor");
+            destroyed(t, arbor);
+            resolves_lost(t, c);
+            life_is(t, &[30, 20]);
             unasked(t);
         }),
     ]);
@@ -207,25 +275,41 @@ fn another_permanent_enters() {
             aim_at(&mut t, P1);
             enters(&mut t, P0, "Culling Drone", 1);
             life_is(&t, &[20, 19, 19]);
+            // A token; and P1's card, in P1's turn.
+            aim_at(&mut t, P1);
+            token_enters(&mut t, P0, "Memnite", 1);
+            aim_at(&mut t, P2);
+            borrowed(&mut t, "Memnite", 1);
+            t.resolve_all();
+            life_is(&t, &[20, 18, 18]);
             unasked(&t);
         }),
         // "Whenever another creature you control enters, you gain 1 life and get {E} (an energy
         // counter)."
         ("Guide of Souls", |t, n| {
             cr!("107.14", "122.1");
-            enters(t, P0, n, 0);
+            let c = enters_lent(t, n);
+            stacked(t, 0, "it entered");
             enters(t, P0, "Sol Ring", 0);
             enters(t, P1, "Memnite", 0);
             enters(t, P0, "Grizzly Bears", 1);
             enters(t, P0, "Memnite", 1);
             life_is(t, &[22, 20]);
             assert_eq!([P0, P1].map(|p| energy(t, p)), [2, 0]);
+            // A token; and P1's creature in P1's turn, where P1 has both cards back as the
+            // ability resolves.
+            token_enters(t, P0, "Memnite", 1);
+            borrowed(t, "Memnite", 1);
+            resolves_lost(t, c);
+            life_is(t, &[24, 20]);
+            assert_eq!([P0, P1].map(|p| energy(t, p)), [4, 0]);
             unasked(t);
         }),
         // "Whenever another creature you control enters, you lose 1 life and add {B}."
         ("Davvol, Evincar of Rath", |t, n| {
             cr!("106.4", "605.5a");
-            enters(t, P0, n, 0);
+            let c = enters_lent(t, n);
+            stacked(t, 0, "it entered");
             enters(t, P0, "Sol Ring", 0);
             enters(t, P1, "Memnite", 0);
             enters(t, P0, "Grizzly Bears", 1);
@@ -238,6 +322,15 @@ fn another_permanent_enters() {
             enters(t, P0, "Memnite", 1);
             life_is(t, &[18, 20]);
             assert_eq!(mana(t, P0), (2, 2));
+            // A token; and P1's creature in P1's turn, where P1 has both cards back as the
+            // ability resolves.
+            token_enters(t, P0, "Memnite", 1);
+            life_is(t, &[17, 20]);
+            t.g.player_mut(P0).mana_pool.empty();
+            borrowed(t, "Memnite", 1);
+            resolves_lost(t, c);
+            life_is(t, &[16, 20]);
+            assert_eq!([mana(t, P0), mana(t, P1)], [(1, 1), (0, 0)]);
             unasked(t);
         }),
         // "Whenever this creature or another Ally you control enters, you may have target player
@@ -252,10 +345,10 @@ fn another_permanent_enters() {
             t.battlefield(P0, "Expedition Envoy");
             t.battlefield(P1, "Expedition Envoy");
             aim_at(&mut t, P2);
-            t.enter(P0, n);
+            let c = enters_lent(&mut t, n);
             stacked(&mut t, 1, "it entered");
             only_players(&t, &[P0, P1, P2]);
-            t.battlefield(P0, "Expedition Envoy");
+            lent(&mut t, "Expedition Envoy");
             t.answer_yes(P0, true);
             t.resolve_all();
             life_is(&t, &[20, 20, 17]);
@@ -269,18 +362,41 @@ fn another_permanent_enters() {
             t.answer_yes(P0, false);
             enters(&mut t, P0, "Expedition Envoy", 1);
             life_is(&t, &[20, 16, 17]);
-            only_may(&t, P0, 3);
+            // A token: P0 controls the Diabolist, four Envoys, the token and what it copied.
+            aim_at(&mut t, P2);
+            t.answer_yes(P0, true);
+            token_enters(&mut t, P0, "Expedition Envoy", 1);
+            life_is(&t, &[20, 16, 10]);
+            // P1's Ally of two colors enters tapped under P0's control in P1's turn, and P1 has
+            // it and the Diabolist back as the ability resolves: P0 controls five Allies, P1 four.
+            t.battlefield(P1, "Imposing Sovereign");
+            aim_at(&mut t, P1);
+            t.answer_yes(P0, true);
+            borrowed(&mut t, "Veteran Warleader", 1);
+            resolves_lost(&mut t, c);
+            life_is(&t, &[20, 11, 10]);
+            only_may(&t, P0, 5);
         }),
         // "Whenever this creature or another artifact you control enters, each opponent loses 1
         // life and you gain 1 life."
         ("Pactdoll Terror", |_, n| {
             let mut t = three();
-            enters(&mut t, P0, n, 1);
+            let c = enters_lent(&mut t, n);
+            stacked(&mut t, 1, "it entered");
+            t.resolve_all();
             life_is(&t, &[21, 19, 19]);
             enters(&mut t, P0, "Grizzly Bears", 0);
             enters(&mut t, P1, "Sol Ring", 0);
             enters(&mut t, P0, "Sol Ring", 1);
             life_is(&t, &[22, 18, 18]);
+            token_enters(&mut t, P0, "Memnite", 1);
+            life_is(&t, &[23, 17, 17]);
+            // P1's artifact of two colors enters tapped under P0's control in P1's turn, and P1
+            // has it and the Terror back as the ability resolves.
+            t.battlefield(P1, "Imposing Sovereign");
+            borrowed(&mut t, "Tidehollow Strix", 1);
+            resolves_lost(&mut t, c);
+            life_is(&t, &[24, 16, 16]);
             unasked(&t);
         }),
         // "Harbinger of Despair — Whenever this creature or another nontoken artifact you
@@ -289,7 +405,7 @@ fn another_permanent_enters() {
         ("Psychomancer", |_, n| {
             cr!("603.6c", "603.10a", "603.3d");
             let mut t = three();
-            let c = t.battlefield(P0, n);
+            let c = lent(&mut t, n);
             let v =
                 ["Memnite", "Memnite", "Memnite", "Grizzly Bears"].map(|c| t.battlefield(P0, c));
             let theirs = t.battlefield(P1, "Memnite");
@@ -323,14 +439,45 @@ fn another_permanent_enters() {
             let ring = t.hand(P0, "Sol Ring");
             goes(&mut t, ring, Zone::Exile, 0);
             life_is(&t, &[23, 18, 19]);
+            // Tapped artifacts of two colors, P1's, there since the last turn, in P1's turn,
+            // where P1 has the Psychomancer back as the abilities resolve; and P1's token.
+            let v = [0, 1].map(|_| lent(&mut t, "Tidehollow Strix"));
+            for id in v {
+                tap(&mut t, id);
+            }
+            let gold = [0, 1].map(|_| new_treasure(&mut t, P1));
+            for id in gold {
+                give(&mut t, id, P0);
+            }
+            next_main(&mut t, P1);
+            dying(&mut t, gold[0], 0);
+            goes(&mut t, gold[1], Zone::Exile, 0);
+            aim_at(&mut t, P2);
+            destroyed(&mut t, v[0]);
+            resolves_lost(&mut t, c);
+            life_is(&t, &[24, 18, 18]);
+            aim_at(&mut t, P1);
+            moves_only(&mut t, v[1], Zone::Exile);
+            stacked(&mut t, 1, "it was exiled");
+            resolves_lost(&mut t, c);
+            life_is(&t, &[25, 17, 18]);
             aim_at(&mut t, P2);
             goes(&mut t, c, Zone::Exile, 1);
-            life_is(&t, &[24, 18, 18]);
+            life_is(&t, &[26, 17, 17]);
             aim_at(&mut t, P2);
             let c = t.battlefield(P0, n);
             dying(&mut t, c, 1);
-            life_is(&t, &[25, 18, 17]);
+            life_is(&t, &[27, 17, 16]);
             unasked(&t);
+            // A token copy of it is "this creature". (What it copied is exiled: two abilities.)
+            let mut t = three();
+            let token = token_enters(&mut t, P0, n, 0);
+            stacked(&mut t, 2, "the nontoken one was exiled");
+            t.resolve_all();
+            let before = lives(&t);
+            aim_at(&mut t, P1);
+            dying(&mut t, token, 1);
+            assert_eq!(lives(&t), [before[0] + 1, before[1] - 1, before[2]]);
         }),
     ]);
 }
@@ -341,9 +488,13 @@ fn an_opponent_does_something() {
     cases(&[
         // "Whenever an Island an opponent controls becomes tapped, you may gain 1 life."
         ("Thoughtleech", |_, n| {
-            cr!("603.2e", "603.5", "701.26a");
+            cr!("603.2e", "603.5", "701.26a", "305.7");
             let mut t = three();
-            t.battlefield(P0, n);
+            // A token that Spreading Seas makes an Island.
+            let arbor = token_enters(&mut t, P1, "Dryad Arbor", 0);
+            let seas = t.battlefield(P1, "Spreading Seas");
+            attach(&mut t, seas, arbor);
+            let c = lent(&mut t, n);
             let mine = t.battlefield(P0, "Island");
             let f = t.battlefield(P1, "Forest");
             let i = t.battlefield(P1, "Tropical Island");
@@ -366,7 +517,14 @@ fn an_opponent_does_something() {
             stacked(&mut t, 1, "an opponent's Island became tapped");
             t.resolve_all();
             life_is(&t, &[21, 20, 20]);
-            only_may(&t, P0, 2);
+            // In P1's turn, where P1 has the enchantment back as the ability resolves.
+            jump(&mut t, P1);
+            t.answer_yes(P0, true);
+            t.g.tap(arbor);
+            stacked(&mut t, 1, "an opponent's Island became tapped");
+            resolves_lost(&mut t, c);
+            life_is(&t, &[22, 20, 20]);
+            only_may(&t, P0, 3);
         }),
         // "Whenever an opponent casts a creature spell, that player loses 2 life unless they pay
         // {2}."
@@ -415,7 +573,7 @@ fn an_opponent_does_something() {
         // "Whenever an opponent casts a spell with mana value 2 or less, you gain 2 life."
         ("Solarium Sentry", |t, n| {
             cr!("202.3");
-            t.battlefield(P0, n);
+            let c = lent(t, n);
             casts(t, P0, "Shock", &[pl(P0)], 0);
             life_is(t, &[18, 20]);
             casts_on_turn(t, P1, "Gray Ogre", &[], 0);
@@ -430,6 +588,9 @@ fn an_opponent_does_something() {
             jump(t, P0);
             casts(t, P1, "Shock", &[pl(P1)], 1);
             life_is(t, &[24, 16]);
+            cast_n(t, P1, "Shock", &[pl(P1)], 1);
+            resolves_lost(t, c);
+            life_is(t, &[26, 14]);
             unasked(t);
         }),
         // "When this enchantment enters, exile target creature an opponent controls with mana
@@ -441,7 +602,9 @@ fn an_opponent_does_something() {
             let mut t = three();
             let v = t.battlefield(P1, "Falkenrath Reaver");
             aim(&mut t, v);
-            enters(&mut t, P0, n, 1);
+            let c = enters_lent(&mut t, n);
+            stacked(&mut t, 1, "it entered");
+            t.resolve_all();
             assert_eq!(t.zone(v), Zone::Exile);
             // Another Vampire, exiled otherwise.
             t.exile(P1, "Highborn Vampire");
@@ -453,8 +616,9 @@ fn an_opponent_does_something() {
             // Yours.
             casts_on_turn(&mut t, P0, "Falkenrath Reaver", &[], 0);
             t.resolve_all();
+            // P1 has the enchantment back as the ability resolves.
             casts_on_turn(&mut t, P2, "Falkenrath Reaver", &[], 1);
-            t.resolve_all();
+            resolves_lost(&mut t, c);
             life_is(&t, &[22, 20, 20]);
             // The same name, but not a Vampire.
             let b = t.battlefield(P2, "Grizzly Bears");
@@ -463,6 +627,13 @@ fn an_opponent_does_something() {
             casts_on_turn(&mut t, P1, "Grizzly Bears", &[], 0);
             t.resolve_all();
             life_is(&t, &[22, 20, 20]);
+            // A Vampire of two colors.
+            let v = t.battlefield(P2, "Tithe Drinker");
+            aim(&mut t, v);
+            enters(&mut t, P0, n, 1);
+            casts_on_turn(&mut t, P1, "Tithe Drinker", &[], 1);
+            t.resolve_all();
+            life_is(&t, &[24, 20, 20]);
             unasked(&t);
         }),
         // "Whenever an opponent casts a white spell, that player loses 1 life and you gain 1
@@ -470,7 +641,7 @@ fn an_opponent_does_something() {
         ("Yawgmoth's Edict", |_, n| {
             cr!("105.2");
             let mut t = three();
-            t.battlefield(P0, n);
+            let c = lent(&mut t, n);
             casts(&mut t, P0, "Savannah Lions", &[], 0);
             casts_on_turn(&mut t, P2, "Gray Ogre", &[], 0);
             t.resolve_all();
@@ -479,9 +650,9 @@ fn an_opponent_does_something() {
             assert_eq!(t.stack_len(), 1, "before the spell");
             life_is(&t, &[21, 20, 19]);
             t.resolve_all();
-            // Not in their own turn.
+            // Not in their own turn; and P1 has the enchantment back as the ability resolves.
             cast_n(&mut t, P1, "Raise the Alarm", &[], 1);
-            t.resolve_all();
+            resolves_lost(&mut t, c);
             life_is(&t, &[22, 19, 19]);
             unasked(&t);
         }),
@@ -490,7 +661,12 @@ fn an_opponent_does_something() {
         ("The Frightful Four", |_, n| {
             cr!("202.3", "608.2i");
             let mut t = three();
+            // The first one was cast before it was there: the second isn't the first.
+            casts_on_turn(&mut t, P2, "Sol Ring", &[], 0);
+            t.resolve_all();
             t.battlefield(P0, n);
+            casts(&mut t, P2, "Divination", &[], 0);
+            next_main(&mut t, P0);
             casts(&mut t, P0, "Divination", &[], 0);
             // A creature spell first doesn't matter.
             casts_on_turn(&mut t, P2, "Memnite", &[], 0);
@@ -530,7 +706,9 @@ fn you_cast_a_spell() {
                 "Staff of the Death Magus",
                 "Most nonbasic lands don’t have basic land types"
             );
-            t.battlefield(P0, n);
+            let s = grasped(t, "Terminate");
+            jump(t, P0);
+            let c = lent(t, n);
             casts(t, P0, "Divination", &[], 0);
             p1_casts(t, "Night's Whisper", &[], 0);
             enters(t, P0, "Scathe Zombies", 0);
@@ -544,6 +722,21 @@ fn you_cast_a_spell() {
             t.resolve_all();
             enters(t, P0, "Underground Sea", 1);
             life_is(t, &[22, 18]);
+            // P1's cards in P1's turn, an instant of two colors and a land; P1 has the Staff back
+            // as the abilities resolve.
+            jump(t, P1);
+            let bears = t.battlefield(P1, "Grizzly Bears");
+            t.lands(P0, "Badlands", 2);
+            cast_card_as(t, P0, s, CastMethod::Normal, &[obj(bears)], 1);
+            resolves_lost(t, c);
+            life_is(t, &[23, 18]);
+            borrowed(t, "Swamp", 1);
+            resolves_lost(t, c);
+            life_is(t, &[24, 18]);
+            // A token that's a Swamp as it enters: each land is one (Urborg).
+            t.battlefield(P1, "Urborg, Tomb of Yawgmoth");
+            token_enters(t, P0, "Dryad Arbor", 1);
+            life_is(t, &[25, 18]);
             unasked(t);
         }),
         // "Whenever you cast a blue spell or an Island you control enters, you gain 1 life."
@@ -553,7 +746,7 @@ fn you_cast_a_spell() {
                 "Staff of the Mind Magus",
                 "any land with the appropriate basic land type"
             );
-            t.battlefield(P0, n);
+            let c = lent(t, n);
             casts(t, P0, "Gray Ogre", &[], 0);
             p1_casts(t, "Divination", &[], 0);
             enters(t, P0, "Wandering Ones", 0);
@@ -566,6 +759,28 @@ fn you_cast_a_spell() {
             t.resolve_all();
             enters(t, P0, "Tropical Island", 1);
             life_is(t, &[22, 20]);
+            // P1's cards in P1's turn, an instant of two colors and a land; P1 has the Staff back
+            // as the abilities resolve.
+            let s = grasped(t, "Recoil");
+            let bears = t.battlefield(P1, "Grizzly Bears");
+            t.lands(P0, "Underground Sea", 3);
+            cast_card_as(t, P0, s, CastMethod::Normal, &[obj(bears)], 1);
+            resolves_lost(t, c);
+            life_is(t, &[23, 20]);
+            borrowed(t, "Island", 1);
+            resolves_lost(t, c);
+            life_is(t, &[24, 20]);
+            // A token that's an Island as it enters: all lands are.
+            t.battlefield(P1, "Stormtide Leviathan");
+            let arbor = t.battlefield(P0, "Dryad Arbor");
+            // (The blue spell isn't cast by the player who controls the Staff.)
+            give(t, c, P1);
+            cast_n(t, P0, "Cackling Counterpart", &[obj(arbor)], 0);
+            give(t, c, P0);
+            t.resolve();
+            stacked(t, 1, "a token that's an Island entered");
+            t.resolve_all();
+            life_is(t, &[25, 20]);
             unasked(t);
         }),
         // "Heroic — Whenever you cast a spell that targets this creature, each opponent loses 1
@@ -577,7 +792,7 @@ fn you_cast_a_spell() {
                 "Heroic abilities will resolve before the spell that caused them to trigger"
             );
             let mut t = three();
-            let c = t.battlefield(P0, n);
+            let c = lent(&mut t, n);
             let b = board(&mut t);
             casts(&mut t, P0, "Giant Growth", &[obj(b.mine)], 0);
             casts(&mut t, P1, "Giant Growth", &[obj(c)], 0);
@@ -595,6 +810,13 @@ fn you_cast_a_spell() {
             t.resolve_all();
             casts(&mut t, P0, "Giant Growth", &[obj(c)], 1);
             life_is(&t, &[24, 18, 18]);
+            // P1's card of two colors in P1's turn, where P1 has the Hero back as the ability
+            // resolves.
+            let s = grasped(&mut t, "Colossal Might");
+            t.lands(P0, "Taiga", 2);
+            cast_card_as(&mut t, P0, s, CastMethod::Normal, &[obj(c)], 1);
+            resolves_lost(&mut t, c);
+            life_is(&t, &[26, 17, 17]);
             unasked(&t);
         }),
         // "Whenever you cast a Spirit or Arcane spell, target opponent loses 1 life and you gain
@@ -602,7 +824,7 @@ fn you_cast_a_spell() {
         ("Thief of Hope", |_, n| {
             cr!("603.3d", "205.3m");
             let mut t = three();
-            t.battlefield(P0, n);
+            let c = lent(&mut t, n);
             no_spiritcraft(&mut t);
             aim_at(&mut t, P2);
             cast_n(&mut t, P0, "Reach Through Mists", &[], 1);
@@ -613,12 +835,25 @@ fn you_cast_a_spell() {
             aim_at(&mut t, P1);
             casts(&mut t, P0, "Wandering Ones", &[], 1);
             life_is(&t, &[22, 19, 19]);
+            // P1's cards, the second of two colors, in P1's turn, where P1 has the Thief back as
+            // the abilities resolve.
+            for (card, land, k, p) in [
+                ("Reach Through Mists", "Island", 1, P2),
+                ("Empyrean Eagle", "Tundra", 3, P1),
+            ] {
+                let s = grasped(&mut t, card);
+                t.lands(P0, land, k);
+                aim_at(&mut t, p);
+                cast_it(&mut t, s, 1);
+                resolves_lost(&mut t, c);
+            }
+            life_is(&t, &[24, 18, 18]);
             unasked(&t);
         }),
         // "Whenever you cast an artifact spell, you may pay {1}. If you do, you gain 3 life."
         ("Lifesmith", |t, n| {
             cr!("118.12");
-            t.battlefield(P0, n);
+            let c = lent(t, n);
             casts(t, P0, "Gray Ogre", &[], 0);
             p1_casts(t, "Sol Ring", &[], 0);
             enters(t, P0, "Sol Ring", 0);
@@ -632,12 +867,26 @@ fn you_cast_a_spell() {
             life_is(t, &[23, 20]);
             t.resolve_all();
             only_may(t, P0, 2);
+            // P1's card of two colors in P1's turn, where P1 has Lifesmith back as the ability
+            // resolves.
+            let s = grasped(t, "Tidehollow Strix");
+            t.lands(P0, "Underground Sea", 2);
+            cast_it(t, s, 1);
+            for l in t.g.battlefield.clone() {
+                tap(t, l);
+            }
+            let w = t.lands(P0, "Wastes", 1);
+            give(t, c, P1);
+            may_pay(t, true, &w, 1);
+            give(t, c, P0);
+            t.resolve_all();
+            life_is(t, &[26, 20]);
             for l in t.g.battlefield.clone() {
                 tap(t, l);
             }
             casts_on_turn(t, P0, "Ornithopter", &[], 1);
             may_pay(t, true, &w, 0);
-            life_is(t, &[23, 20]);
+            life_is(t, &[26, 20]);
         }),
         // "Repartee — Whenever you cast an instant or sorcery spell that targets a creature, each
         // opponent loses 1 life and you gain 1 life."
@@ -648,7 +897,7 @@ fn you_cast_a_spell() {
                 "It resolves even if that spell is countered or otherwise leaves the stack"
             );
             let mut t = three();
-            t.battlefield(P0, n);
+            let c = lent(&mut t, n);
             let b = board(&mut t);
             casts(&mut t, P0, "Lava Spike", &[pl(P0)], 0);
             casts(&mut t, P0, "Pacifism", &[obj(b.theirs)], 0);
@@ -662,6 +911,18 @@ fn you_cast_a_spell() {
             life_is(&t, &[18, 19, 19]);
             casts(&mut t, P0, "Flame Slash", &[obj(b.theirs)], 1);
             life_is(&t, &[19, 18, 18]);
+            // The Poet itself; and a token.
+            casts(&mut t, P0, "Giant Growth", &[obj(c)], 1);
+            let token = soldiers(&mut t, P2)[0];
+            casts(&mut t, P0, "Giant Growth", &[obj(token)], 1);
+            life_is(&t, &[21, 16, 16]);
+            // P1's card of two colors in P1's turn, where P1 has the Poet back as the ability
+            // resolves.
+            let s = grasped(&mut t, "Colossal Might");
+            t.lands(P0, "Taiga", 2);
+            cast_card_as(&mut t, P0, s, CastMethod::Normal, &[obj(b.mine)], 1);
+            resolves_lost(&mut t, c);
+            life_is(&t, &[22, 15, 15]);
             unasked(&t);
         }),
     ]);
@@ -675,7 +936,7 @@ fn you_do_something() {
         // land this turn."
         ("Way of the Paradox", |t, n| {
             cr!("606.2", "305.2", "602.2");
-            t.battlefield(P0, n);
+            let c = lent(t, n);
             let jace = t.battlefield(P0, "Jace Beleren");
             let theirs = t.battlefield(P1, "Jace Beleren");
             let tim = t.battlefield(P0, "Prodigal Sorcerer");
@@ -708,12 +969,29 @@ fn you_do_something() {
             t.play_land(P0, third).expect("one more");
             let third = t.hand(P0, "Forest");
             assert!(t.play_land(P0, third).is_err(), "only one more");
-            unasked(t);
+            // In P1's turn with P1's planeswalker, and P1 has the enchantment back as the ability
+            // resolves: the additional land isn't P1's.
+            next_main(t, P1);
+            let emperor = enters_lent(t, "The Wandering Emperor");
+            act(t, P0, emperor, "Samurai", &[]).expect("a loyalty ability");
+            stacked(t, 2, "you activated a loyalty ability");
+            resolves_lost(t, c);
+            life_is(t, &[23, 19]);
+            let lands = [0, 1].map(|_| t.hand(P1, "Forest"));
+            t.play_land(P1, lands[0]).expect("the land for the turn");
+            assert!(t.play_land(P1, lands[1]).is_err());
             // Only this turn.
             next_main(t, P0);
             t.play_land(P0, third).expect("the land for the turn");
-            let c = t.hand(P0, "Forest");
-            assert!(t.play_land(P0, c).is_err());
+            let land = t.hand(P0, "Forest");
+            assert!(t.play_land(P0, land).is_err());
+            // A tapped planeswalker from an earlier turn.
+            tap(t, vraska);
+            act(t, P0, vraska, "Pirate", &[]).expect("a loyalty ability");
+            stacked(t, 2, "another loyalty ability");
+            t.resolve_all();
+            life_is(t, &[24, 19]);
+            unasked(t);
         }),
         // "Seek out — Whenever you draw your second card each turn, you gain 4 life."
         ("Dr. Pulaski, Cynical Clinician", |t, n| {
@@ -723,7 +1001,7 @@ fn you_do_something() {
                 "doesn't need to have been under your control when the first card is drawn"
             );
             draws_n(t, P0, 1, 0);
-            t.battlefield(P0, n);
+            let c = lent(t, n);
             draws_n(t, P1, 3, 0);
             draws_n(t, P0, 1, 1);
             life_is(t, &[24, 20]);
@@ -731,7 +1009,9 @@ fn you_do_something() {
             // Each turn, not only yours.
             next_turn(t);
             draws_n(t, P0, 1, 0);
-            draws_n(t, P0, 2, 1);
+            t.g.draw_cards(P0, 2);
+            stacked(t, 1, "P0 drew two cards more");
+            resolves_lost(t, c);
             life_is(t, &[28, 20]);
             unasked(t);
         }),
@@ -744,7 +1024,7 @@ fn you_do_something() {
         ("Scheming Aspirant", |_, n| {
             cr!("701.34a");
             let mut t = three();
-            t.battlefield(P0, n);
+            let c = lent(&mut t, n);
             cast_n(&mut t, P1, "Steady Progress", &[], 0);
             t.resolve();
             stacked(&mut t, 0, "an opponent proliferated");
@@ -754,8 +1034,12 @@ fn you_do_something() {
             stacked(&mut t, 1, "you proliferated");
             t.resolve_all();
             life_is(&t, &[22, 18, 18]);
+            // In P1's turn, where P1 has the Aspirant back as the ability resolves.
+            jump(&mut t, P1);
             cast_n(&mut t, P0, "Steady Progress", &[], 0);
-            t.resolve_all();
+            t.resolve();
+            stacked(&mut t, 1, "you proliferated again");
+            resolves_lost(&mut t, c);
             life_is(&t, &[24, 16, 16]);
             unasked(&t);
         }),
@@ -766,7 +1050,7 @@ fn you_do_something() {
 fn dilemma(n: &str, k: i32) {
     cr!("700.2", "700.2a", "700.2b");
     let mut t = three();
-    t.battlefield(P0, n);
+    let c = lent(&mut t, n);
     let life = |i: i32| [20 + i * k, 20 - i * k, 20 - i * k];
     // A spell without modes, and an opponent's modal spell.
     casts(&mut t, P0, "Divination", &[], 0);
@@ -798,6 +1082,14 @@ fn dilemma(n: &str, k: i32) {
     let mut want = life(3);
     want[0] += 3;
     life_is(&t, &want);
+    // In P1's turn, where P1 has the permanent back as the ability resolves.
+    jump(&mut t, P1);
+    mode(&mut t, 2);
+    cast_n(&mut t, P0, "Izzet Charm", &[], 1);
+    resolves_lost(&mut t, c);
+    let mut want = life(4);
+    want[0] += 3;
+    life_is(&t, &want);
     unasked(&t);
 }
 
@@ -810,7 +1102,7 @@ fn a_creature_attacks_or_blocks() {
         ("HYDRA Infiltration", |_, n| {
             cr!("506.5", "603.3d");
             let mut t = three();
-            t.battlefield(P0, n);
+            let hydra = lent(&mut t, n);
             let b = board(&mut t);
             let c = t.battlefield(P0, "Hill Giant");
             aim_at(&mut t, P2);
@@ -822,13 +1114,30 @@ fn a_creature_attacks_or_blocks() {
             charge_n(&mut t, &[b.theirs], P0, 0);
             next_main(&mut t, P0);
             charge_n(&mut t, &[b.mine, c], P1, 0);
+            // A token; then, once more that turn, P1's card with vigilance. P1 has the
+            // enchantment and that creature back as the abilities resolve.
+            let token = soldiers(&mut t, P0)[0];
+            let alert = lent(&mut t, "Alert Shu Infantry");
+            next_main(&mut t, P0);
+            let before = lives(&t);
+            aim_at(&mut t, P2);
+            charge_n(&mut t, &[token], P1, 1);
+            resolves_lost(&mut t, hydra);
+            assert_eq!(lives(&t), [before[0] + 1, before[1], before[2] - 1]);
+            aim_at(&mut t, P2);
+            attacks_again(&mut t, &[(alert, pl(P1))], 1);
+            give(&mut t, alert, P1);
+            resolves_lost(&mut t, hydra);
+            // (The token dealt P1 1 damage.)
+            assert_eq!(lives(&t), [before[0] + 2, before[1] - 1, before[2] - 2]);
             unasked(&t);
         }),
         // "Whenever a creature you control with defender blocks, you may gain 2 life."
         ("Perimeter Captain", |t, n| {
-            cr!("509.1i", "603.5", "702.3b");
-            let c = t.battlefield(P0, n);
-            let wall = t.battlefield(P0, "Wall of Stone");
+            cr!("509.1i", "603.5");
+            // P1's card, and a token.
+            let c = lent(t, n);
+            let wall = token_enters(t, P0, "Wall of Stone", 0);
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Wall of Stone");
             let a: Vec<_> = (0..3).map(|_| t.battlefield(P1, "Memnite")).collect();
@@ -841,7 +1150,7 @@ fn a_creature_attacks_or_blocks() {
             block_n(t, &[(c, a[0]), (wall, a[1]), (b, a[2])], 2);
             t.answer_yes(P0, true);
             t.answer_yes(P0, false);
-            t.resolve_all();
+            resolves_lost(t, c);
             life_is(t, &[22, 20]);
             only_may(t, P0, 2);
         }),
@@ -851,23 +1160,47 @@ fn a_creature_attacks_or_blocks() {
             cr!("508.5", "802.2a");
             let mut t = three();
             // It's an Insect itself.
-            let c = t.battlefield(P0, n);
-            let slug = t.battlefield(P0, "Catacomb Slug");
-            let beetle = t.battlefield(P0, "Dune Beetle");
-            let leech = t.battlefield(P0, "Jorubai Murk Lurker");
-            let worm = t.battlefield(P0, "Reef Worm");
+            let c = lent(&mut t, n);
+            let names = [
+                "Catacomb Slug",
+                "Dune Beetle",
+                "Jorubai Murk Lurker",
+                "Reef Worm",
+            ];
+            let v = names.map(|x| lent(&mut t, x));
             let bears = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Dune Beetle");
+            // Attacking doesn't tap them.
+            t.battlefield(P0, "Serra's Blessing");
             let at = [
-                (slug, pl(P2)),
-                (beetle, pl(P2)),
-                (leech, pl(P2)),
-                (worm, pl(P1)),
+                (v[0], pl(P2)),
+                (v[1], pl(P2)),
+                (v[2], pl(P2)),
+                (v[3], pl(P1)),
                 (bears, pl(P2)),
             ];
             attack_as(&mut t, &at, 4);
-            t.resolve_all();
+            // P1 has Fumulus back as the abilities resolve.
+            resolves_lost(&mut t, c);
             life_is(&t, &[24, 19, 17]);
+            // Token copies. P1 gains control of one, which stops attacking: the defending player
+            // is still the one it attacked.
+            let v = names.map(|x| token_enters(&mut t, P0, x, 0));
+            next_main(&mut t, P0);
+            let before = lives(&t);
+            let at = [
+                (v[0], pl(P1)),
+                (v[1], pl(P1)),
+                (v[2], pl(P1)),
+                (v[3], pl(P2)),
+            ];
+            attack_as(&mut t, &at, 4);
+            cast_n(&mut t, P1, "Ray of Command", &[obj(v[3])], 0);
+            t.resolve();
+            assert!(whose(&t, v[3]) == P1 && !t.g.is_attacking(v[3]));
+            assert_eq!(t.stack_len(), 4);
+            t.resolve_all();
+            assert_eq!(lives(&t), [before[0] + 4, before[1] - 3, before[2] - 1]);
             next_main(&mut t, P0);
             charge_n(&mut t, &[bears], P1, 0);
             next_main(&mut t, P1);
@@ -884,20 +1217,21 @@ fn a_creature_attacks_or_blocks() {
         ("Vraska's Conquistador", |_, n| {
             cr!("509.1i", "603.4", "603.3d");
             let mut t = three();
-            let c = t.battlefield(P0, n);
+            let c = lent(&mut t, n);
             let b = board(&mut t);
             t.battlefield(P0, "Jace Beleren");
             t.battlefield(P1, "Vraska, Relic Seeker");
             charge_n(&mut t, &[c], P1, 0);
             next_main(&mut t, P0);
-            let v = t.battlefield(P0, "Vraska, Relic Seeker");
+            let v = lent(&mut t, "Vraska, Relic Seeker");
             charge_n(&mut t, &[b.mine], P1, 0);
             next_main(&mut t, P0);
             let before = lives(&t);
             aim_at(&mut t, P2);
             charge_n(&mut t, &[c], P1, 1);
             only_players(&t, &[P1, P2]);
-            t.resolve_all();
+            // P1 has it back as the ability resolves.
+            resolves_lost(&mut t, c);
             assert_eq!(lives(&t), [before[0] + 2, before[1], before[2] - 2]);
             // Another creature blocks.
             let d = t.battlefield(P0, "Hill Giant");
@@ -917,13 +1251,27 @@ fn a_creature_attacks_or_blocks() {
             // The planeswalker is gone as it would resolve.
             moves(&mut t, v, Zone::Exile);
             assert_eq!(lives(&t), before);
+            // Another one is there as it blocks, and P1 has it back as the ability resolves.
+            let c = lent(&mut t, n);
+            t.battlefield(P0, "Vraska, Relic Seeker");
+            next_main(&mut t, P1);
+            let theirs = t.battlefield(P1, "Hill Giant");
+            charge_n(&mut t, &[theirs], P0, 0);
+            let before = lives(&t);
+            aim_at(&mut t, P2);
+            block_n(&mut t, &[(c, theirs)], 1);
+            resolves_lost(&mut t, c);
+            assert_eq!(lives(&t), [before[0] + 2, before[1], before[2] - 2]);
             unasked(&t);
         }),
         // "Whenever Atlas attacks or blocks, you gain 1 life for each creature you control with
         // power 4 or greater."
         ("Atlas, Sizable Stooge", |t, n| {
             cr!("509.1i", "608.2h");
-            let c = t.battlefield(P0, n);
+            let c = lent(t, n);
+            // P1's card and a token count too.
+            lent(t, "Craw Wurm");
+            token_enters(t, P0, "Craw Wurm", 0);
             let v = ["Rumbling Baloth", "Craw Wurm", "Hill Giant", "Hill Giant"]
                 .map(|c| t.battlefield(P0, c));
             let small =
@@ -936,7 +1284,11 @@ fn a_creature_attacks_or_blocks() {
             next_main(t, P0);
             charge_n(t, &[c], P1, 1);
             t.resolve_all();
-            assert_eq!(t.life(P0), 23);
+            assert_eq!(t.life(P0), 25);
+            // Once more that turn, where P1 has Atlas back as the ability resolves.
+            attacks_again(t, &[(c, pl(P1))], 1);
+            resolves_lost(t, c);
+            assert_eq!(t.life(P0), 29);
             assert_eq!(life_moved(t)[1].0, 0);
             next_main(t, P1);
             charge_n(t, &[a], P0, 0);
@@ -946,22 +1298,23 @@ fn a_creature_attacks_or_blocks() {
             let a = t.battlefield(P1, "Craw Wurm");
             charge_n(t, &[a], P0, 0);
             block_n(t, &[(c, a), (v[2], a)], 1);
-            // Itself gone, only two are left.
+            // Itself gone, only four are left.
             moves(t, c, Zone::Exile);
-            assert_eq!(t.life(P0), 25);
+            assert_eq!(t.life(P0), 33);
             unasked(t);
         }),
         // "Whenever this creature attacks or blocks, you lose 1 life if you don't control a
         // Demon."
         ("Takenuma Bleeder", |t, n| {
             cr!("509.1i", "608.2c");
-            let c = t.battlefield(P0, n);
+            let c = lent(t, n);
             let b = board(t);
             t.battlefield(P1, "Renegade Demon");
             charge_n(t, &[b.mine], P1, 0);
             next_main(t, P0);
             charge_n(t, &[c], P1, 1);
-            t.resolve_all();
+            // P1 has it back as the ability resolves.
+            resolves_lost(t, c);
             assert_eq!(life_moved(t)[..2], [(0, 1), (0, 0)]);
             next_main(t, P1);
             untap(t, b.mine);
@@ -975,11 +1328,16 @@ fn a_creature_attacks_or_blocks() {
             block_n(t, &[(c, b.theirs), (b.mine, b.theirs)], 1);
             t.resolve_all();
             assert_eq!(t.life(P0), 18);
-            // It triggers with a Demon too.
+            // It triggers with a Demon too: P1's card, then a token.
             let c = t.battlefield(P0, n);
             next_main(t, P0);
-            t.battlefield(P0, "Renegade Demon");
+            let demon = lent(t, "Renegade Demon");
             charge_n(t, &[c], P1, 1);
+            t.resolve_all();
+            assert_eq!(t.life(P0), 18);
+            vanish(t, demon);
+            token_enters(t, P0, "Renegade Demon", 0);
+            attacks_again(t, &[(c, pl(P1))], 1);
             t.resolve_all();
             assert_eq!(t.life(P0), 18);
             unasked(t);
@@ -995,7 +1353,7 @@ fn it_attacks() {
         // you don't lose this mana as steps and phases end."
         ("Colossal Plow", |t, n| {
             cr!("106.4", "500.5", "605.5a");
-            let c = t.battlefield(P0, n);
+            let c = lent(t, n);
             let w = t.battlefield(P0, "Craw Wurm");
             let b = t.battlefield(P0, "Grizzly Bears");
             let mana = |t: &TestGame, p| {
@@ -1008,7 +1366,8 @@ fn it_attacks() {
             tap_for(t, P0, c, "Crew", &[w]).expect("crewed");
             t.g.player_mut(P0).mana_pool.add_type(ManaType::R, 1);
             charge_n(t, &[c], P1, 1);
-            t.resolve_all();
+            // P1 has it back as the ability resolves.
+            resolves_lost(t, c);
             assert_eq!(life_moved(t), [(3, 0), (0, 0)]);
             assert_eq!([mana(t, P0), mana(t, P1)], [(3, 3), (0, 0)]);
             t.g.player_mut(P0).mana_pool.add_type(ManaType::R, 1);
@@ -1023,7 +1382,8 @@ fn it_attacks() {
         // Angelic Enforcer: "Whenever this creature attacks, double your life total."
         ("Enduring Angel // Angelic Enforcer", |t, n| {
             cr!("701.10d", "107.1b");
-            let c = back_face(t, P0, n);
+            let c = back_face(t, P1, n);
+            give(t, c, P0);
             let b = t.battlefield(P0, "Grizzly Bears");
             set_life(t, P0, 7);
             charge_n(t, &[b], P1, 0);
@@ -1031,7 +1391,8 @@ fn it_attacks() {
             next_main(t, P0);
             charge_n(t, &[c], P1, 1);
             let theirs = t.life(P1);
-            t.resolve_all();
+            // P1 has it back as the ability resolves.
+            resolves_lost(t, c);
             life_is(t, &[14, theirs]);
             assert_eq!(life_moved(t)[0], (7, 0), "gained");
             assert_eq!(t.pt(c), (14, 14));
@@ -1052,7 +1413,7 @@ fn it_attacks() {
         ("Whiplash, Vengeful Engineer", |_, n| {
             cr!("603.4", "301.5", "608.2h");
             let mut t = three();
-            let c = t.battlefield(P0, n);
+            let c = lent(&mut t, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             let dog = t.battlefield(P0, "Isamaru, Hound of Konda");
             let worn = t.battlefield(P0, "Rancor");
@@ -1071,7 +1432,8 @@ fn it_attacks() {
             next_main(&mut t, P0);
             let before = lives(&t);
             charge_n(&mut t, &[c], P1, 1);
-            t.resolve_all();
+            // P1 has him back as the ability resolves.
+            resolves_lost(&mut t, c);
             assert_eq!(lives(&t), [before[0] + 3, before[1] - 3, before[2] - 3]);
             next_main(&mut t, P0);
             let before = lives(&t);
@@ -1087,8 +1449,9 @@ fn it_attacks() {
         // life. 20 | You gain 5 life."
         ("Sylvan Shepherd", |t, n| {
             cr!("706.1a", "706.3a");
-            let c = t.battlefield(P0, n);
-            let b = t.battlefield(P0, "Grizzly Bears");
+            let c = lent(t, n);
+            // Another creature with vigilance.
+            let b = t.battlefield(P0, "Alert Shu Infantry");
             charge_n(t, &[b], P1, 0);
             let mut life = 20;
             for (roll, gain) in [(1, 1), (9, 1), (10, 2), (19, 2), (20, 5)] {
@@ -1096,7 +1459,7 @@ fn it_attacks() {
                 set_life(t, P1, 20);
                 t.g.dice.loaded.push_back(roll);
                 charge_n(t, &[c], P1, 1);
-                t.resolve_all();
+                resolves_lost(t, c);
                 life += gain;
                 life_is(t, &[life, 20]);
                 assert_eq!(die_rolls(t), [(P0, 20)]);
@@ -1122,23 +1485,39 @@ fn it_attacks() {
                 assert_eq!(all_tokens(t, P0).len(), i);
                 assert_eq!(n1(t, b), 0);
             }
+            // P1 controls it as the ability resolves: P0 loses the life, but it's the creature's
+            // controller who chooses, and whose token it is.
+            next_main(t, P0);
+            charge_n(t, &[c], P1, 1);
+            give(t, c, P1);
+            t.answer(P1, DecisionKind::Option, Answer::Index(1));
+            t.resolve_all();
+            assert_eq!(life_moved(t), [(0, 1), (0, 0)]);
+            made_by(t, P1, 1, "1/1 white Spirit creature");
+            assert_eq!((n1(t, c), all_tokens(t, P0).len()), (1, 1));
+            give(t, c, P0);
             next_main(t, P0);
             charge_n(t, &[c], P1, 1);
             moves(t, c, Zone::Exile);
-            assert_eq!(t.life(P0), 17);
-            made(t, P0, 2, "1/1 white Spirit creature");
+            assert_eq!(t.life(P0), 16);
+            made_by(t, P0, 2, "1/1 white Spirit creature");
         }),
         // "Whenever this creature or enchanted creature attacks, defending player loses 2 life."
         ("Spiteful Returned", |_, n| {
             cr!("508.5", "802.2a", "702.103b");
             let mut t = three();
-            let c = t.battlefield(P0, n);
+            let c = lent(&mut t, n);
             let b = board(&mut t);
             attack_as(&mut t, &[(c, pl(P2)), (b.mine, pl(P1))], 1);
+            // P1 has it back as the ability resolves: it's no longer attacking, but P2 is still
+            // the defending player.
+            cast_n(&mut t, P1, "Ray of Command", &[obj(c)], 0);
+            t.resolve();
+            assert!(whose(&t, c) == P1 && !t.g.is_attacking(c));
             t.resolve_all();
             life_is(&t, &[20, 20, 18]);
-            // Bestowed on a creature of another player's, attacking you: you're the defending
-            // player.
+            // Bestowed on a creature of another player's: the player it attacks loses 2 life, and
+            // that can be you.
             let mut t = three();
             let b = board(&mut t);
             t.lands(P0, "Swamp", 4);
@@ -1149,11 +1528,22 @@ fn it_attacks() {
             let aura = t.g.current(card);
             assert!(attached(&t, aura, b.theirs) && !t.obj(aura).is_creature());
             charge_n(&mut t, &[b.mine], P1, 0);
-            next_main(&mut t, P1);
-            let before = lives(&t);
-            charge_n(&mut t, &[b.theirs], P2, 1);
-            t.resolve_all();
-            assert_eq!(lives(&t), [before[0], before[1], before[2] - 2]);
+            // (The second attack doesn't tap it; the third attacker is a token.)
+            let token = soldiers(&mut t, P1)[0];
+            for (i, a, p) in [(0, b.theirs, P2), (1, b.theirs, P0), (2, token, P2)] {
+                next_main(&mut t, P1);
+                if i == 1 {
+                    t.battlefield(P1, "Serra's Blessing");
+                }
+                if i == 2 {
+                    attach(&mut t, aura, a);
+                }
+                let mut want = lives(&t);
+                want[p.idx()] -= 2;
+                charge_n(&mut t, &[a], p, 1);
+                t.resolve_all();
+                assert_eq!(lives(&t), want);
+            }
             unasked(&t);
         }),
         // "Whenever this creature mutates, you gain 4 life."
@@ -1168,9 +1558,15 @@ fn it_attacks() {
             pick(t, 0);
             t.resolve();
             stacked(t, 1, "it mutated");
+            // P1 controls it as the ability resolves.
+            let pile = t.g.current(c);
+            give(t, pile, P1);
             t.resolve_all();
             life_is(t, &[24, 20]);
-            // Under another one it still has the ability.
+            give(t, pile, P0);
+            // Under another one it still has the ability; it mutates in P1's turn.
+            t.battlefield(P0, "Vedalken Orrery");
+            jump(t, P1);
             t.lands(P0, "Plains", 4);
             let host = t.battlefield(P0, "Grizzly Bears");
             let c = t.hand(P0, n);

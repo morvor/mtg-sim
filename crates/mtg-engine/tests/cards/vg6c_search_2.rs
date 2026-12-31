@@ -436,7 +436,7 @@ fn a_cost_or_a_choice_first() {
             give(&mut t, aura, P1);
             // A token too, and what was there before this turn.
             next_main(&mut t, P0);
-            let gold = treasure(&mut t, P2);
+            let gold = new_treasure(&mut t, P2);
             mode(&mut t, 1);
             aim(&mut t, aura);
             arrives(&mut t, n);
