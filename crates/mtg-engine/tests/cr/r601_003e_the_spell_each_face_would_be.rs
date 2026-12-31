@@ -9,6 +9,7 @@
 //! "an instant or sorcery card" be cast asks the same; one that asks something of a card first
 //! ("If it's red, you may cast it") asks it of the card as it is.
 
+use crate::r105_util::card_from_text;
 use mtg_engine::decision::{Action, Answer, Decision, SpecialAction};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
@@ -1832,7 +1833,9 @@ fn what_a_spell_costs_is_taken_from_the_spell_its_cast_as() {
         }
     }
     // Amped Raptor: "you get {E}{E}. Then ... You may cast that card by paying an amount of
-    // {E} equal to its mana value rather than paying its mana cost."
+    // {E} equal to its mana value rather than paying its mana cost." (So Matt Tabak of Wizards on
+    // Wear // Tear, Sept 24, 2026,
+    // https://bsky.app/profile/wotcmatt.bsky.social/post/3mwbqf6r7622n.)
     for more in [0, 5] {
         let raptor = |card: &str| {
             let mut t = board();
@@ -1960,10 +1963,11 @@ fn may_cast(t: &mut TestGame, card: ObjectId) -> Vec<String> {
 }
 
 /// "Until your next turn, you may cast it if it's an instant or sorcery spell", "For as long as
-/// it remains exiled, you may cast it if it's a creature spell".
+/// it remains exiled, you may cast it if it's a creature spell", "you may cast a permanent spell
+/// with mana value 2 or less from your graveyard".
 #[test]
 fn a_permission_for_a_card_that_is_such_a_spell() {
-    cr!("601.3e", "601.3f", "406.3b", "716.3a", "719.3a", "712.8c", "118.6");
+    cr!("601.3e", "601.3f", "406.3b", "716.3a", "719.3a", "712.8c", "118.6", "702.37c", "702.168b");
     ruling!(
         "Giant Killer // Chop Down",
         "if Giant Killer is exiled with the last ability of Vivien, Champion of the Wilds, you can't cast it as Chop Down"
@@ -2003,6 +2007,31 @@ fn a_permission_for_a_card_that_is_such_a_spell() {
             those(spells, creature),
             "Vivien: {card}"
         );
+
+        let mut t = board();
+        t.battlefield(P0, "Lurrus of the Dream-Den");
+        let c = t.graveyard(P0, card);
+        let mut want = those(spells, |(name, mv)| {
+            !INSTANTS_AND_SORCERIES.contains(name) && *mv <= 2
+        });
+        // (By its own aftermath.)
+        if *card == "Cut // Ribbons" {
+            want.push("Ribbons 2".into());
+        }
+        assert_eq!(may_cast(&mut t, c), want, "Lurrus: {card}");
+    }
+    // Face down it's a creature spell with mana value 0, a land card with disguise or morph too
+    // (so Matt Tabak of Wizards, Feb 3, 2025,
+    // https://bsky.app/profile/wotcmatt.bsky.social/post/3lhcajlwl4c2j).
+    for (card, want) in [
+        ("Branch of Vitu-Ghazi", &[" 0"][..]),
+        ("Exalted Angel", &[" 0"]),
+        ("Forest", &[]),
+    ] {
+        let mut t = board();
+        t.battlefield(P0, "Lurrus of the Dream-Den");
+        let c = t.graveyard(P0, card);
+        assert_eq!(may_cast(&mut t, c), want, "Lurrus: {card}");
     }
 }
 
@@ -2067,6 +2096,176 @@ fn a_land_cards_adventure_can_be_cast_with_a_permission_to_cast_the_card() {
     t.g.resolve_top();
     assert_eq!(t.zone(c), Zone::Exile);
     assert_eq!(may_cast(&mut t, c), siege);
+}
+
+/// "Each instant and sorcery card in your graveyard that's exactly two colors has jump-start",
+/// "nonland permanent cards in your graveyard have retrace": a card is cast that way as each
+/// spell that would have the quality. So Jess Dunks of Wizards on Niv-Mizzet, Supreme with the
+/// first two cards (Feb 4, 2026,
+/// https://bsky.app/profile/wotcjess.bsky.social/post/3me2xmhckxs2i) and on Six with an
+/// Adventure or an Omen (April 12, 2026, .../post/3mjcy4r3zis2b).
+#[test]
+fn a_keyword_that_cards_with_a_quality_have_is_asked_of_each_spell() {
+    cr!("601.3e", "709.3a", "712.8c", "716.3a", "721.3a", "702.133a", "702.81a");
+    let of = |who: &str, card: &str, want: &[&str]| {
+        let mut t = board();
+        t.battlefield(P0, who);
+        // (To discard for jump-start or retrace.)
+        t.hand(P0, "Forest");
+        let c = t.graveyard(P0, card);
+        assert_eq!(may_cast(&mut t, c), want, "{who}: {card}");
+    };
+    // A card of three colors, each half of two; one of two colors, each half of one.
+    let niv = "Niv-Mizzet, Supreme";
+    of(niv, "Fuss // Bother", &["Fuss 3", "Bother 6"]);
+    of(niv, "Fire // Ice", &[]);
+    of(niv, "Terminate", &["Terminate 2"]);
+    of(
+        "Six",
+        "Bonecrusher Giant // Stomp",
+        &["Bonecrusher Giant 3"],
+    );
+    of(
+        "Six",
+        "Whirlwing Stormbrood // Dynamic Soar",
+        &["Whirlwing Stormbrood 5"],
+    );
+    of(
+        "Six",
+        "Valki, God of Lies // Tibalt, Cosmic Impostor",
+        &["Valki, God of Lies 2", "Tibalt, Cosmic Impostor 7"],
+    );
+    of(
+        "Six",
+        "Shatterskull Smashing // Shatterskull, the Hammer Pass",
+        &[],
+    );
+}
+
+/// What an effect says of the cards a spell is chosen among is asked of each card as it is where
+/// it is, and there a land card with an Adventure is a land card (CR 716.4): it isn't among "the
+/// nonland cards exiled this way" (so Matt Tabak of Wizards on Etali, June 6, 2025,
+/// https://bsky.app/profile/wotcmatt.bsky.social/post/3lqvq6xc2kc2u), nor the card at which
+/// cascade, discover and the like stop (May 11, 2025, .../post/3lownahasjc25). It's among "the
+/// other cards exiled this way".
+#[test]
+fn a_land_card_with_an_adventure_is_no_nonland_card() {
+    cr!("716.4", "601.3e", "701.57a", "702.85a");
+    ruling!(
+        "Lindblum, Industrial Regency // Mage Siege",
+        "An adventurer card uses only its non-Adventure characteristics in every zone except the stack"
+    );
+    const LINDBLUM: &str = "Lindblum, Industrial Regency // Mage Siege";
+    // On top of each library: Lindblum, a land with morph, and then a creature card.
+    let libraries = |t: &mut TestGame| {
+        [(P0, "Grizzly Bears"), (P1, "Hill Giant")].map(|(p, creature)| {
+            let creature = t.library_top(p, creature);
+            t.library_top(p, "Zoetic Cavern");
+            (t.library_top(p, LINDBLUM), creature)
+        })
+    };
+    // The cards `p` was offered in a choice since the log of questions was `from` long.
+    let offered = |t: &TestGame, p: PlayerId, from: usize| -> Vec<String> {
+        let asked = t.asked().split_off(from).into_iter();
+        let cards = asked.filter_map(|(q, d)| match d {
+            Decision::ChooseEntities { candidates, .. } if q == p => Some(candidates),
+            _ => None,
+        });
+        let name = |e: Entity| match e {
+            Entity::Object(o) => t.g.obj(o).chars.name.to_string(),
+            e => format!("{e:?}"),
+        };
+        let mut names: Vec<String> = cards.flatten().map(name).collect();
+        names.sort();
+        names
+    };
+    // The same words after an effect that exiles any cards.
+    let made_up = |t: &mut TestGame, cards: &str| {
+        let text = format!(
+            "Exile the top three cards of your library. You may cast any number of spells from \
+             among {cards} exiled this way without paying their mana costs."
+        );
+        let def = card_from_text("Made Up", "{R}", "Sorcery", None, &text);
+        let s = t.custom(P0, def, Zone::Hand(P0));
+        mana(t, 1);
+        t.cast(P0, s).go();
+        no_mana(t);
+    };
+    let lands = "Lindblum, Industrial Regency";
+    // "You may cast any number of spells from among the nonland cards exiled this way."
+    let begin: [(&str, &dyn Fn(&mut TestGame), &[&str]); 4] = [
+        (
+            "Etali, Primal Conqueror // Etali, Primal Sickness",
+            &|t| {
+                t.enter(P0, "Etali, Primal Conqueror // Etali, Primal Sickness");
+            },
+            &["Grizzly Bears", "Hill Giant"],
+        ),
+        // "... from among those nonland cards" of each opponent.
+        (
+            "Fevered Suspicion",
+            &|t| cast(t, "Fevered Suspicion"),
+            &["Hill Giant"],
+        ),
+        (
+            "nonland cards",
+            &|t| made_up(t, "the nonland cards"),
+            &["Grizzly Bears"],
+        ),
+        (
+            "cards",
+            &|t| made_up(t, "the cards"),
+            &["Grizzly Bears", lands],
+        ),
+    ];
+    for (who, begin, want) in begin {
+        let mut t = board();
+        libraries(&mut t);
+        begin(&mut t);
+        t.settle();
+        let from = t.asked().len();
+        t.g.resolve_top();
+        assert!(t.in_exile(lands), "{who}");
+        assert_eq!(offered(&t, P0, from), want, "{who}");
+    }
+    // Plargg and Nassari: "An opponent chooses a nonland card exiled this way. You may cast up to
+    // two spells from among the other cards exiled this way".
+    let mut t = board();
+    t.battlefield(P0, "Plargg and Nassari");
+    t.advance_to(P1, Step::End);
+    let [(lindblum, _), (_, giant)] = libraries(&mut t);
+    t.answer_choose_moved(P1, &[giant.into()]);
+    t.answer_choose_moved(P0, &[lindblum.into()]);
+    let from = t.asked().len();
+    t.advance_to(P0, Step::Upkeep);
+    t.settle();
+    t.g.resolve_top();
+    assert_eq!(offered(&t, P1, from), ["Grizzly Bears", "Hill Giant"]);
+    assert_eq!(offered(&t, P0, from), ["Grizzly Bears", lands, lands]);
+    assert_eq!(top_spell(&t).as_deref(), Some("Mage Siege 3"));
+    // "Exile cards from the top of your library until you exile a nonland card": the creature
+    // card, though Mage Siege would qualify too.
+    let begin: [(&str, &dyn Fn(&mut TestGame)); 3] = [
+        ("Solstice Revelations", &|t| {
+            t.lands(P0, "Mountain", 4);
+            cast(t, "Solstice Revelations");
+        }),
+        ("Bloodbraid Elf", &|t| cast(t, "Bloodbraid Elf")),
+        ("Trumpeting Carnosaur", &|t| {
+            t.enter(P0, "Trumpeting Carnosaur");
+        }),
+    ];
+    for (who, begin) in begin {
+        let mut t = board();
+        libraries(&mut t);
+        begin(&mut t);
+        t.settle();
+        let from = t.asked().len();
+        t.answer_yes(P0, true);
+        t.g.resolve_top();
+        assert_eq!(questions(&t, from).len(), 1, "{who}");
+        assert_eq!(top_spell(&t).as_deref(), Some("Grizzly Bears 2"), "{who}");
+    }
 }
 
 /// Casts the card of `setup` in each way P0 could begin to cast it now, each in a game of its
@@ -2422,6 +2621,105 @@ fn a_quality_asked_before_the_permission_is_asked_of_the_card() {
         let such_card = INSTANTS_AND_SORCERIES.contains(&spells[0].0);
         let want = those(spells, |(n, _)| such_card && *n != "Ancestral Vision");
         assert_eq!(may_cast(&mut t, c), want, "Taster of Wares: {card}");
+    }
+}
+
+/// A target is a card (CR 109.2a), and what's asked of it is asked of the card where it is: an
+/// adventurer card in a graveyard is no instant card (so Matt Tabak of Wizards on Emet-Selch,
+/// July 1, 2025, https://bsky.app/profile/wotcmatt.bsky.social/post/3lswnz36fes2a). Once it's
+/// chosen, it, or a copy of it, may be cast as anything it could be, now or later (Sept 23, 2025,
+/// on Shiko and a modal double-faced card, .../post/3lzjxcxybgc2c).
+#[test]
+fn a_card_targeted_for_its_quality_can_be_cast_as_any_spell_it_could_be() {
+    cr!(
+        "109.2a", "115.1", "601.3e", "603.3d", "707.12", "709.4", "712.6a", "712.8b", "716.4",
+        "721.4"
+    );
+    // "Whenever one or more opponents lose life, you may cast target instant or sorcery card
+    // from your graveyard."
+    for (card, spells) in CARDS {
+        let emet = || {
+            let mut t = board();
+            t.battlefield(P0, "Emet-Selch of the Third Seat");
+            let c = t.graveyard(P0, card);
+            mana(&mut t, 7);
+            t.answer(P0, DecisionKind::X, Answer::Number(0));
+            t.g.lose_life(P1, 1);
+            t.settle();
+            (t, c)
+        };
+        let such_card = INSTANTS_AND_SORCERIES.contains(&spells[0].0);
+        assert_eq!(emet().0.stack_len(), such_card as usize, "{card}");
+        if !such_card {
+            continue;
+        }
+        let mut want = those(spells, |(n, _)| *n != "Ancestral Vision");
+        // (Its aftermath lets it be cast only from a graveyard.)
+        if *card == "Cut // Ribbons" {
+            want.push("Ribbons 2".into());
+        }
+        assert_eq!(castable(&emet, Zone::Graveyard(P0)), want, "{card}");
+    }
+    // "You may cast target creature card in a graveyard this turn."
+    for (card, spells) in CARDS {
+        let mut t = board();
+        let lich = t.battlefield(P0, "Havengul Lich");
+        let c = t.graveyard(P1, card);
+        mana(&mut t, 1);
+        let creature_card =
+            !INSTANTS_AND_SORCERIES.contains(&spells[0].0) && spells[0].0 != "Cramped Vents";
+        let activated = t.activate(P0, lich, 0, &[c.into()]);
+        assert_eq!(activated.is_ok(), creature_card, "Havengul Lich: {card}");
+        if creature_card {
+            t.g.resolve_top();
+        }
+        let want = those(spells, |_| creature_card);
+        assert_eq!(may_cast(&mut t, c), want, "Havengul Lich: {card}");
+    }
+    // "Exile target nonland card with mana value 3 or less from your graveyard. Copy it, then you
+    // may cast the copy without paying its mana cost."
+    let small = [
+        "Wear // Tear",
+        "Giant Killer // Chop Down",
+        "Bonecrusher Giant // Stomp",
+        "Valki, God of Lies // Tibalt, Cosmic Impostor",
+        "Cosima, God of the Voyage // The Omenkeel",
+        "Shatterskull Smashing // Shatterskull, the Hammer Pass",
+        "Delver of Secrets // Insectile Aberration",
+        "Encouraging Aviator // Jump",
+        "Blaze",
+        "Ancestral Vision",
+        "Grizzly Bears",
+        "Gwen Stacy // Ghost-Spider",
+    ];
+    let gwen: (&str, Spells) = (
+        "Gwen Stacy // Ghost-Spider",
+        &[("Gwen Stacy", 2), ("Ghost-Spider", 5)],
+    );
+    for (card, spells) in CARDS.iter().chain([&gwen]) {
+        let want = those(spells, |_| small.contains(card));
+        let mut got = Vec::new();
+        for i in 0..want.len().max(1) {
+            let mut t = board();
+            t.graveyard(P0, card);
+            t.enter(P0, "Shiko, Paragon of the Way");
+            t.settle();
+            if t.stack_len() == 0 {
+                break;
+            }
+            let from = t.asked().len();
+            t.answer_yes(P0, true);
+            t.answer(P0, DecisionKind::Option, Answer::Index(i));
+            t.g.resolve_top();
+            got.extend(top_spell(&t));
+            let ways = t.asked().split_off(from).into_iter();
+            let ways = ways.filter_map(|(_, d)| match d {
+                Decision::ChooseOption { options, .. } => Some(options.len()),
+                _ => None,
+            });
+            assert_eq!(ways.max().unwrap_or(1), want.len(), "{card}");
+        }
+        assert_eq!(got, want, "{card}");
     }
 }
 

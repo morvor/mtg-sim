@@ -123,7 +123,7 @@ pub struct Perm {
     /// sorcery spell", a quality of the spell).
     pub cond_text: Option<String>,
     /// "from among cards you own in exile with dream counters on them": which cards in the
-    /// zone.
+    /// zone; "from among the nonland cards exiled this way": which of them.
     pub zone_filter: Option<Filter>,
     /// "from your hand or the top of your library", "from your graveyard or from exile":
     /// a second zone.
@@ -577,12 +577,15 @@ fn referent(s: &str) -> Option<(Option<u32>, &str)> {
     None
 }
 
+/// Etali, Primal Conqueror: those of the exiled cards that are nonland cards (see
+/// [`strip_from`]).
+const NONLAND_EXILED: &str = "the nonland cards exiled this way";
+
 /// "from among [referent]".
 fn among_referent(s: &str) -> Option<&str> {
     let r = s.strip_prefix(" from among ")?;
     for w in [
-        // (Etali, Primal Conqueror: the spells cast from among them are nonland anyway.)
-        "the nonland cards exiled this way",
+        NONLAND_EXILED,
         "the cards exiled this way",
         "cards exiled this way",
         "cards revealed this way",
@@ -746,6 +749,11 @@ fn linked_cards(s: &str) -> Option<(Filter, bool, bool, &str)> {
 /// The zone after the object.
 fn strip_from<'a>(s: &'a str, p: &mut Perm) -> Option<(From, &'a str)> {
     if let Some(r) = among_referent(s) {
+        // Asked of each card as it is in exile (CR 716.4), not of the spell it would be: a land
+        // card with an Adventure isn't among them.
+        if s[" from among ".len()..].starts_with(NONLAND_EXILED) {
+            p.zone_filter = Some(Filter::not(Filter::Type(CardType::Land)));
+        }
         return Some((From::AmongReferent, r));
     }
     // "from among cards you own in exile with dream counters on them", "from among cards
@@ -1726,7 +1734,11 @@ pub fn to_effect(p: &Perm, zone: Option<ZoneKind>, ctx: &CompileContext) -> Opti
         Obj::Class { what, single } if p.from == Some(From::AmongReferent) => {
             let zone = zone?;
             let limit = if *single { Some(1) } else { p.count };
-            referent_effect(p, who, it, zone, limit, Some(what.clone()), terms)
+            let among = match &p.zone_filter {
+                Some(f) => Sel::Matching(Box::new(it), f.clone()),
+                None => it,
+            };
+            referent_effect(p, who, among, zone, limit, Some(what.clone()), terms)
         }
         Obj::Class { what, single } => {
             if p.who != Who::You || p.look {
@@ -2017,7 +2029,7 @@ fn class_cast_now(p: &Perm, what: Filter, single: bool, terms: &PlayTerms) -> Op
 
 /// The cards a spell is chosen among as the effect resolves ("you may cast a spell from
 /// among them"), remembered before any is cast.
-const AMONG: Var = vars::USER + 4601;
+pub(crate) const AMONG: Var = vars::USER + 4601;
 
 /// Whether the effect remembers the cards it chooses among in [`AMONG`].
 fn stores_among(e: &Effect) -> bool {

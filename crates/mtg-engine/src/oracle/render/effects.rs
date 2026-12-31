@@ -1593,6 +1593,15 @@ impl Renderer<'_> {
                     self.var_defs.push((*var, sel.clone(), false));
                     String::new()
                 }
+                // "... from among the nonland cards exiled this way" (Etali, Primal Conqueror):
+                // said with the cast.
+                Sel::Matching(of, _)
+                    if matches!(of.as_ref(), Sel::Var(_))
+                        && *var == crate::oracle::patterns::permission_grammar::AMONG =>
+                {
+                    self.var_defs.push((*var, sel.clone(), false));
+                    String::new()
+                }
                 // Remembering something already named (a target, the object itself, an
                 // earlier remembered group): bookkeeping that later mentions refer to as
                 // "it"/"them".
@@ -7551,8 +7560,21 @@ impl Renderer<'_> {
             Some(r) if many => format!("{{opt:any number of}} {r}"),
             _ => n,
         };
-        let n = if group.is_some() {
-            let among = "from among {alt:them|those cards|the exiled cards|cards exiled this way}";
+        let n = if let Some(group) = group {
+            let of_a_kind = self.var_defs.iter().rev().find_map(|(v, s, _)| match s {
+                Sel::Matching(_, f) if *v == group => {
+                    Some(Filter::and(vec![f.clone(), Filter::Card]))
+                }
+                _ => None,
+            });
+            let among = match of_a_kind {
+                Some(f) => {
+                    let kind = self.noun_det(&f, super::nouns::Det::Plural);
+                    format!("from among the {kind} exiled this way")
+                }
+                None => "from among {alt:them|those cards|the exiled cards|cards exiled this way}"
+                    .into(),
+            };
             // "cast a spell from among them with mana value less than or equal to ..."
             // (Cosmic Cube): the quality after the cards.
             match n.split_once(" with ") {
