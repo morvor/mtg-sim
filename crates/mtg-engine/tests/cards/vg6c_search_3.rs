@@ -1047,7 +1047,7 @@ fn combat_damage_to_a_player() {
             stacked(&mut t, 0, "no damage to a player");
             hits_home(&mut t, v[0]);
             let yes = left(&t, P0, &yes);
-            seek(&mut t, P0, &yes, &[], &LAND);
+            seek(&mut t, P0, &yes, &[0], &LAND);
             unasked(&t);
         }),
         // "Whenever enchanted creature deals combat damage to a player, you may search your
@@ -1242,6 +1242,9 @@ fn it_is_dealt_damage() {
                     "Karplusan Forest",
                     "Wastes",
                     "Swamp",
+                    "Mountain",
+                    "Island",
+                    "Plains",
                 ],
                 no: &["Grizzly Bears", "Sol Ring", "Shock"],
                 n: (0, 2),

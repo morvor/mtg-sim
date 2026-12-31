@@ -430,17 +430,19 @@ fn a_cost_or_a_choice_first() {
             borrowed_seek(&mut t, n, &yes, &h, |_| {});
             finds_itself(n, false, Put::Top, true);
             let f = t.battlefield(P1, "Forest");
-            tap(&mut t, f);
             let aura = t.battlefield(P2, "Intangible Virtue");
             // P1 controls P2's enchantment: it goes to its owner's library.
             give(&mut t, aura, P1);
-            // A token too, and what was there before this turn.
+            // A token too, but not a creature token, and what was there before this turn.
             next_main(&mut t, P0);
+            tap(&mut t, f);
+            soldiers(&mut t, P1);
+            let lands = ["Wastes", "Plains"].map(|c| t.named_on_battlefield(c)[0]);
             let gold = new_treasure(&mut t, P2);
             mode(&mut t, 1);
             aim(&mut t, aura);
             arrives(&mut t, n);
-            only_targets(&t, &[b.ring, f, aura, gold]);
+            only_targets(&t, &[b.ring, f, aura, lands[0], lands[1], gold]);
             no_search(&mut t);
             assert_eq!(t.g.player(P2).library[0], t.g.current(aura));
             assert!(t.on_battlefield(b.ring) && t.on_battlefield(f));
@@ -490,6 +492,8 @@ fn a_cost_or_a_choice_first() {
                     "{{G}} was paid"
                 );
             }
+            // P1 could pay too.
+            t.battlefield(P1, "Forest");
             borrowed_seek(&mut t, n, &yes, &BASIC, |t| {
                 t.answer_yes(P0, true);
             });
@@ -589,6 +593,8 @@ fn a_cost_or_a_choice_first() {
             declines(&mut t);
             vanish(&mut t, c);
             assert!(t.on_battlefield(l) && t.on_battlefield(lander));
+            // (P1's card is one of P0's lands too.)
+            lent(&mut t, "Forest");
             for (sac, take) in [(l, vec![0, 2]), (lander, vec![0])] {
                 let c = arrives(&mut t, n);
                 t.answer_yes(P0, true);
@@ -840,6 +846,7 @@ fn a_condition_or_an_unusual_search() {
             give(&mut t, c, P1);
             t.answer_yes(P0, true);
             seek(&mut t, P0, &yes, &[1], &h);
+            only_may(&t, P0, 1);
             // Put into the library in response, it's found there itself.
             jump(&mut t, P0);
             cast_n(&mut t, P0, n, &[], 0);

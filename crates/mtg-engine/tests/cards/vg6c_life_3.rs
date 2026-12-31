@@ -69,8 +69,9 @@ fn something_leaves_the_battlefield() {
             may_pay(t, false, &w, 1);
             life_is(t, &[21, 20]);
             only_may(t, P0, 2);
-            // P1's artifact in P1's turn, where P1 has the Tablet back as the ability resolves;
-            // and a token.
+            // P1's artifact in P1's turn, where P1 has the Tablet back as the ability resolves
+            // (and could pay, too); and a token.
+            t.lands(P1, "Wastes", 2);
             jump(t, P1);
             let a = lent(t, "Memnite");
             destroyed(t, a);
@@ -470,14 +471,20 @@ fn another_permanent_enters() {
             life_is(&t, &[27, 17, 16]);
             unasked(&t);
             // A token copy of it is "this creature". (What it copied is exiled: two abilities.)
-            let mut t = three();
-            let token = token_enters(&mut t, P0, n, 0);
-            stacked(&mut t, 2, "the nontoken one was exiled");
-            t.resolve_all();
-            let before = lives(&t);
-            aim_at(&mut t, P1);
-            dying(&mut t, token, 1);
-            assert_eq!(lives(&t), [before[0] + 1, before[1] - 1, before[2]]);
+            for exiled in [false, true] {
+                let mut t = three();
+                let token = token_enters(&mut t, P0, n, 0);
+                stacked(&mut t, 2, "the nontoken one was exiled");
+                t.resolve_all();
+                let before = lives(&t);
+                aim_at(&mut t, P1);
+                if exiled {
+                    goes(&mut t, token, Zone::Exile, 1);
+                } else {
+                    dying(&mut t, token, 1);
+                }
+                assert_eq!(lives(&t), [before[0] + 1, before[1] - 1, before[2]]);
+            }
         }),
     ]);
 }
