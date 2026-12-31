@@ -156,6 +156,9 @@ pub struct ObjSnap {
     /// A spell another player gained control of than the one who controls it by default
     /// (CR 110.2b).
     pub taken: bool,
+    /// An instruction to transform it would (CR 701.27a, 701.27d: a double-faced permanent, not a token
+    /// that isn't one or a permanent that "can't transform").
+    pub can_transform: bool,
     /// Its abilities' texts (only for an entering permanent as it would exist).
     pub texts: Vec<String>,
     /// Its static replacement abilities (for an entering permanent as it would exist, and
@@ -390,6 +393,10 @@ pub struct NestedSnap {
     pub results: Vec<EvSnap>,
 }
 
+fn yes() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub enum EvSnap {
     Move {
@@ -451,6 +458,10 @@ pub enum EvSnap {
         types: Vec<String>,
         tapped: bool,
         copy_of: Option<u32>,
+        /// Whether an effect creates them, rather than the payment of a cost (CR 614.16).
+        /// (Records from before this was recorded don't say.)
+        #[serde(default = "yes")]
+        by_effect: bool,
     },
     Destroy {
         obj: u32,
@@ -1429,6 +1440,7 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
             crate::object::ObjKind::CardCopy | crate::object::ObjKind::SpellCopy
         ),
         taken: o.zone == Zone::Stack && o.controller != o.base_controller,
+        can_transform: o.zone == Zone::Battlefield && crate::transform_rules::can_transform(g, id),
         texts: vec![],
         repls: vec![],
     }
@@ -1633,8 +1645,10 @@ pub fn ev_snap(g: &Game, ev: &ReplEvent) -> EvSnap {
             controller,
             spec,
             count,
+            by_effect,
             ..
         } => EvSnap::CreateTokens {
+            by_effect: *by_effect,
             controller: controller.0,
             count: *count,
             name: spec.chars.name.to_string(),

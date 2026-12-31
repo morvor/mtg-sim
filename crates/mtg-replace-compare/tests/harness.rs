@@ -217,10 +217,9 @@ fn doubling_season_doesnt_double_counters_from_damage_on_either_side() {
 }
 
 /// The loyalty counter of a +1 ability's cost, which Vorinclex makes two: an effect puts them
-/// then, and Doubling Season applies (CR 614.16). The reference doesn't have that yet, so that
-/// event is skipped, with that reason; without Doubling Season it agrees.
+/// then, and Doubling Season applies (CR 614.16).
 #[test]
-fn a_cost_another_effect_changed_isnt_compared_with_doubling_season() {
+fn a_cost_another_effect_changed_agrees_with_doubling_season() {
     for season in [false, true] {
         let (_, recs) = capture("loyalty_cost", || {
             let mut t = TestGame::new(2);
@@ -240,37 +239,33 @@ fn a_cost_another_effect_changed_isnt_compared_with_doubling_season() {
             .map(|c| c.status)
             .filter(|s| !matches!(s, Status::Trivial))
             .collect();
-        let as_expected = |s: &Status| match s {
-            Status::Skipped(why) => season && why.contains("614.16"),
-            s => !season && matches!(s, Status::Agree),
-        };
         assert!(
-            !st.is_empty() && st.iter().all(as_expected),
+            !st.is_empty() && st.iter().all(|s| matches!(s, Status::Agree)),
             "{season}: {st:?}"
         );
     }
 }
 
-/// The same for the counters of a cost, of damage and of several players' damage at once: these
-/// scenarios wait for docs/agents/items/replace-ref-614-16.md, which has the sides agree.
-const WAITING_FOR_THE_END_OF_614_16: [&str; 5] = [
-    "doubling_season_and_vorinclex_with_a_loyalty_cost",
-    "doubling_season_and_vizier_of_remedies_with_combat_wither",
-    "infect_damage_of_two_opponents_innkeepers_talent_and_doubling_season",
-    "infect_damage_of_two_opponents_doubling_season_between_vorinclexs_effects",
-    "infect_blockers_of_two_teammates_winding_constrictor_and_doubling_season",
-];
+/// All that `name` compares agrees, and none of it is skipped.
+fn agrees_in_all(name: &str) {
+    let st = statuses(name);
+    assert!(
+        !st.is_empty() && st.iter().all(|s| matches!(s, Status::Agree)),
+        "{name}: {st:?}"
+    );
+}
 
+/// The same for the counters of a cost, of damage and of several players' damage at once.
 #[test]
-fn scenarios_with_the_end_of_614_16_arent_compared_yet() {
-    for name in WAITING_FOR_THE_END_OF_614_16 {
-        let st = statuses(name);
-        let because = |s: &Status| matches!(s, Status::Skipped(why) if why.contains("614.16"));
-        assert!(st.iter().any(because), "{name}: {st:?}");
-        assert!(
-            st.iter().all(|s| because(s) || matches!(s, Status::Agree)),
-            "{name}: {st:?}"
-        );
+fn the_sides_agree_on_counters_no_effect_put_until_one_changed_how_many() {
+    for name in [
+        "doubling_season_and_vorinclex_with_a_loyalty_cost",
+        "doubling_season_and_vizier_of_remedies_with_combat_wither",
+        "infect_damage_of_two_opponents_innkeepers_talent_and_doubling_season",
+        "infect_damage_of_two_opponents_doubling_season_between_vorinclexs_effects",
+        "infect_blockers_of_two_teammates_winding_constrictor_and_doubling_season",
+    ] {
+        agrees_in_all(name);
     }
 }
 
@@ -392,7 +387,7 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
                 }
             }
         }
-        if !compared && !WAITING_FOR_THE_END_OF_614_16.contains(&s.name) {
+        if !compared {
             nothing_compared.push(s.name);
         }
     }

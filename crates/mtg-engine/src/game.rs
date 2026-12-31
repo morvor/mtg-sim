@@ -907,6 +907,9 @@ pub struct Game {
     /// While tokens are being created "attached to" an object or player: what they enter
     /// attached to (`Some(None)`: an undefined object or player), CR 303.4f–i, 301.5e.
     pub token_attach: Option<Option<Entity>>,
+    /// Whether the instruction being performed is paying a cost (`Ctx::paying_cost`):
+    /// tokens it creates aren't created by an effect (CR 118, 614.16).
+    pub(crate) tokens_as_cost: bool,
     /// While tokens are being created that "enter with" counters (incubate, CR 701.53a):
     /// the counters each of them enters with (CR 122.6).
     pub token_counters: Vec<(CounterKind, u32)>,
@@ -1111,6 +1114,7 @@ impl Game {
             library_return_was_a_choice: false,
             process_pass: None,
             token_attach: None,
+            tokens_as_cost: false,
             token_counters: vec![],
             token_attack_options: vec![],
             kwa: Default::default(),

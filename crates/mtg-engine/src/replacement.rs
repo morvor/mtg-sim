@@ -377,6 +377,11 @@ pub enum ReplEvent {
         spec: Box<TokenCreate>,
         count: u32,
         source: Option<ObjectId>,
+        /// Whether an effect creates them, rather than the payment of a cost ("Cumulative
+        /// upkeep—Have an opponent create ...", CR 118): what "if an effect would create one
+        /// or more tokens" asks. A replacement effect that changed the event makes it an
+        /// effect's (CR 614.16).
+        by_effect: bool,
     },
     Destroy {
         obj: ObjectId,
@@ -2606,6 +2611,16 @@ impl Game {
                     controller, count, ..
                 },
             ) => *count > 0 && self.player_filter_matches(pf, *controller, ctx),
+            // CR 614.16: tokens created as a cost aren't an effect's.
+            (
+                ReplacementEvent::CreateTokensByEffect(pf),
+                ReplEvent::CreateTokens {
+                    controller,
+                    count,
+                    by_effect: true,
+                    ..
+                },
+            ) => *count > 0 && self.player_filter_matches(pf, *controller, ctx),
             (
                 ReplacementEvent::CreateTokensMatching { who, tokens },
                 ReplEvent::CreateTokens {
@@ -3325,6 +3340,7 @@ impl Game {
                     spec,
                     count,
                     source,
+                    ..
                 },
             ) => {
                 // "each token that would be created under an opponent's control this turn
@@ -3335,6 +3351,7 @@ impl Game {
                     spec,
                     count,
                     source,
+                    by_effect: true,
                 }]
             }
             (ReplacementAction::EnterUnderControl(r), ReplEvent::Move(mut m)) => {
@@ -3468,6 +3485,7 @@ impl Game {
                     spec: tokens,
                     count: n,
                     source,
+                    ..
                 },
             ) => {
                 let original = ReplEvent::CreateTokens {
@@ -3475,6 +3493,7 @@ impl Game {
                     spec: tokens,
                     count: n,
                     source,
+                    by_effect: true,
                 };
                 let mut c = ctx.clone();
                 c.event = Some(event_info_of(&original));
@@ -3503,6 +3522,7 @@ impl Game {
                         spec: Box::new(plus),
                         count: more,
                         source,
+                        by_effect: true,
                     },
                 ]
             }
@@ -3513,6 +3533,7 @@ impl Game {
                     spec: tokens,
                     count,
                     source,
+                    ..
                 },
             ) => {
                 let chosen: Vec<TokenSpec> = if each {
@@ -3547,6 +3568,7 @@ impl Game {
                         }),
                         count,
                         source,
+                        by_effect: true,
                     })
                     .collect()
             }
@@ -3557,6 +3579,7 @@ impl Game {
                     spec: tokens,
                     count,
                     source,
+                    by_effect,
                 },
             ) => {
                 let mut c = ctx.clone();
@@ -3593,6 +3616,7 @@ impl Game {
                     spec: tokens,
                     count,
                     source,
+                    by_effect,
                 };
                 let Some(t) = target else {
                     return vec![original];
@@ -3612,6 +3636,7 @@ impl Game {
                     }),
                     count,
                     source,
+                    by_effect: true,
                 }]
             }
             (
@@ -3621,6 +3646,7 @@ impl Game {
                     spec: tokens,
                     count,
                     source,
+                    ..
                 },
             ) => {
                 // The tokens' characteristics are entirely replaced; how the effect creates
@@ -3638,6 +3664,7 @@ impl Game {
                     spec: Box::new(instead),
                     count,
                     source,
+                    by_effect: true,
                 }]
             }
             (
@@ -4166,11 +4193,13 @@ fn scale_event(ev: ReplEvent, f: impl Fn(u32) -> u32) -> ReplEvent {
             spec,
             count,
             source,
+            by_effect: _,
         } => ReplEvent::CreateTokens {
             controller,
             spec,
             count: f(count),
             source,
+            by_effect: true,
         },
         ReplEvent::Action {
             kind,

@@ -1381,6 +1381,7 @@ fn event_reach(e: &ReplacementEvent, has: &dyn Fn(Ev) -> bool) -> (Reach, Option
         | ReplacementEvent::PutCountersBy { .. }
         | ReplacementEvent::PutCountersMatching { .. }
         | ReplacementEvent::CreateTokens(_)
+        | ReplacementEvent::CreateTokensByEffect(_)
         | ReplacementEvent::CreateTokensMatching { .. }
         | ReplacementEvent::ProduceMana(_) => (Reach::Payment, None),
         // Tokens without abilities enter the battlefield in the middle of a payment; "as ~

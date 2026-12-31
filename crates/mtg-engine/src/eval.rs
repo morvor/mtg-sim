@@ -148,7 +148,8 @@ pub struct Ctx {
     #[serde(skip)]
     pub repl_applied: Vec<crate::replacement::ReplKey>,
     /// The effects performed with this context are paying a cost (CR 118, 602.2b): counters
-    /// they put aren't put by an effect ([`crate::events::CounterOrigin::Cost`]).
+    /// they put aren't put by an effect ([`crate::events::CounterOrigin::Cost`]), nor are the
+    /// tokens they create an effect's (CR 614.16).
     #[serde(default)]
     pub paying_cost: bool,
     /// The costs paid with this context are those of casting a spell or activating an

@@ -270,6 +270,8 @@ fn ours(e: &EvSnap, rec: &Record) -> Option<N> {
         EvSnap::LoseGame { player } => N::LoseGame {
             player: *player as u32,
         },
+        // (Milling is compared as the cards it moves.)
+        EvSnap::Action { kind, .. } if kind == "Mill" => return None,
         EvSnap::Action { kind, .. } => N::Other(kind.clone()),
         EvSnap::None => return None,
     })
@@ -494,15 +496,16 @@ fn theirs(e: &Event, state: &r::GameState) -> Option<N> {
         },
         Event::WinGame { player } => N::WinGame { player: *player },
         Event::LoseGame { player } => N::LoseGame { player: *player },
-        // (A creation is compared as the tokens entering; damage marked, counters removed,
-        // tapping and regeneration's removal of damage and from combat as the game
-        // afterwards, `end_state_*`.)
+        // (A creation is compared as the tokens entering, milling as the cards moving; damage
+        // marked, counters removed, tapping and regeneration's removal of damage and from
+        // combat as the game afterwards, `end_state_*`.)
         Event::MarkDamage { .. }
         | Event::RemoveCounters { .. }
         | Event::Tap { .. }
         | Event::Untap { .. }
         | Event::RemoveAllDamage { .. }
         | Event::RemoveFromCombat { .. }
+        | Event::Mill { .. }
         | Event::CreateTokens { .. } => return None,
         other => N::Other(format!("{other:?}")),
     })
@@ -2028,37 +2031,6 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 return c;
             }
         }
-    }
-    // "If an effect would put one or more counters" (Doubling Season) applies to the counters
-    // of a cost, of damage or of a turn-based action once another effect has changed how many
-    // are put (CR 614.16). The reference goes by what the event was at first, until
-    // docs/agents/items/replace-ref-614-16.md is done.
-    let needs_an_effect = |c: &CandSnap| {
-        let id = t.effect_of(c);
-        t.input.effects.iter().any(|e| {
-            Some(e.id) == id
-                && matches!(
-                    e.pattern,
-                    r::Pattern::PutCounters {
-                        effect_only: true,
-                        ..
-                    }
-                )
-        })
-    };
-    let by_no_effect = |e: &EvSnap| match e {
-        EvSnap::AddCounters { origin, .. } => origin != "Effect",
-        EvSnap::AddCountersTogether { parts, .. } => parts.iter().any(|p| p.2 != "Effect"),
-        _ => false,
-    };
-    if g.all().any(|rec| {
-        by_no_effect(&rec.event) && rec.steps.iter().flat_map(|s| &s.cands).any(needs_an_effect)
-    }) {
-        c.status = Status::Skipped(
-            "counters no effect would put, changed by another effect (CR 614.16; not yet in the reference)"
-                .into(),
-        );
-        return c;
     }
     // A destruction: our pipeline replaces the destruction (regeneration, shield counters,
     // CR 701.19, 122.1c) apart from the zone change it becomes, which follows from it (the

@@ -218,6 +218,7 @@ pub fn effects(
                     id(),
                     Pattern::CreateTokens {
                         controller: PlayerRel::You,
+                        effect_only: true,
                     },
                     Action::ModifyCount {
                         divide: 1,

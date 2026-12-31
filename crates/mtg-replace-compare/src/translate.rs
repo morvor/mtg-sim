@@ -478,15 +478,25 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
             kind,
             parts,
         } => {
-            let each = parts.iter().map(|(by, n, _)| Some((u32::from((*by)?), *n)));
+            // (Each says whether an effect puts it: all or none, but after an effect on one
+            // player's only, CR 614.16.)
+            let each = parts.iter().map(|(by, n, origin)| {
+                Some(r::CounterPart {
+                    by_effect: Some(origin == "Effect"),
+                    ..r::CounterPart::new(u32::from((*by)?), *n)
+                })
+            });
             let Some(each) = each.collect::<Option<Vec<_>>>() else {
                 return Err("counters no player puts, with some a player does".into());
             };
-            let mut e = Event::put_counters_by(target(*t), kind, &each);
-            if let Event::PutCounters { by_effect, .. } = &mut e {
-                *by_effect = parts.iter().all(|p| p.2 == "Effect");
+            Event::PutCounters {
+                by: None,
+                target: target(*t),
+                counter: kind.clone(),
+                amount: each.iter().map(|p| p.amount).sum(),
+                by_effect: parts.iter().all(|p| p.2 == "Effect"),
+                parts: each,
             }
-            e
         }
         EvSnap::CreateTokens {
             controller,
@@ -495,6 +505,7 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
             types,
             tapped,
             copy_of,
+            by_effect,
         } => Event::CreateTokens {
             controller: *controller as u32,
             count: *count,
@@ -508,7 +519,7 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
                 tapped: *tapped,
                 attacking: false,
             },
-            by_effect: true,
+            by_effect: *by_effect,
         },
         EvSnap::Destroy {
             obj,
@@ -528,6 +539,15 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
         }
         EvSnap::LoseGame { player } => Event::LoseGame {
             player: *player as u32,
+        },
+        EvSnap::Action {
+            kind,
+            player,
+            amount,
+            ..
+        } if kind == "Mill" => Event::Mill {
+            player: *player as u32,
+            count: *amount,
         },
         EvSnap::Action { kind, .. } => return Err(format!("keyword-action event ({kind})")),
         EvSnap::None => return Err("no event".into()),
@@ -1032,7 +1052,11 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                             .and_then(|o| o.attached_to);
                         crate::ast::restriction(
                             &x,
-                            &crate::ast::Cx { src, attached },
+                            &crate::ast::Cx {
+                                src,
+                                attached,
+                                can_transform: None,
+                            },
                             r.objects.as_deref(),
                         )
                     })
@@ -1300,6 +1324,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
         let cx = crate::ast::Cx {
             src: o.id,
             attached: o.attached_to,
+            can_transform: Some(o.can_transform),
         };
         next += 1;
         // A "can't" effect our ability language says as a prevention (CR 614.17).
@@ -1342,20 +1367,8 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
             if let Origin::Static { zones, .. } = &mut e.origin {
                 *zones = vec![zone(&o.zone)];
             }
-            // "If a source (a creature) would deal damage ..., prevent that damage and
-            // [do something]": the rest happens for each source's damage (Nine Lives's and
-            // Ironscale Hydra's rulings), where "If damage would be dealt to ..." happens
-            // once for all of it (Phantom Tiger's).
             let text = parts[0].text.to_lowercase();
-            if text.contains("if a source would deal") || text.contains("if a creature would deal")
-            {
-                if let r::Action::Prevent { amount, then } = &e.action {
-                    e.action = r::Action::PreventEach {
-                        amount: *amount,
-                        then: then.clone(),
-                    };
-                }
-            }
+            crate::ast::prevent_each(&mut e, &text);
             crate::ast::once_for(&mut e, &text);
             let e = e.named(&o.name);
             for (i, st) in parts.iter().enumerate() {
@@ -1433,6 +1446,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                 &crate::ast::Cx {
                     src: o.id,
                     attached: None,
+                    can_transform: None,
                 },
                 crate::ast::From::Static,
             ) else {
@@ -1537,6 +1551,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                 let cx = crate::ast::Cx {
                     src: holder,
                     attached: None,
+                    can_transform: None,
                 };
                 next += 1;
                 if let [def] = defs.as_slice() {
@@ -1659,6 +1674,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                 let cx = crate::ast::Cx {
                     src: holder,
                     attached: None,
+                    can_transform: None,
                 };
                 next += 1;
                 let Some(eff) = crate::ast::def_of(def).and_then(|d| {
@@ -1697,6 +1713,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
             let cx = crate::ast::Cx {
                 src: i.source.unwrap_or(0),
                 attached: None,
+                can_transform: None,
             };
             let mut e = crate::ast::effect(
                 &def,

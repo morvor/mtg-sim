@@ -44,6 +44,8 @@ impl Game {
         // it, for the abilities linked to it (CR 607.2a): by its link, however they're
         // exiled ("search your library for seven cards, exile them", a dig).
         let prev_link = std::mem::replace(&mut self.current_link, ctx.link);
+        // Tokens the payment of a cost creates aren't created by an effect (CR 614.16).
+        let as_cost = std::mem::replace(&mut self.tokens_as_cost, ctx.paying_cost);
         // (What an instruction stores for later ones isn't an instruction of its own; "Put the
         // rest on the bottom of your library" comes between putting a card into your hand and
         // "If you didn't put a card into your hand this way".)
@@ -71,6 +73,7 @@ impl Game {
         }
         self.asking = asking;
         self.current_link = prev_link;
+        self.tokens_as_cost = as_cost;
     }
 
     /// Performs step `i` of the sequence `v` (`outer`: `shortcuts::mark_unless`). Whether

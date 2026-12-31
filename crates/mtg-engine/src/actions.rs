@@ -2827,6 +2827,7 @@ impl Game {
             spec: Box::new(spec),
             count,
             source,
+            by_effect: !self.tokens_as_cost,
         });
         self.creation_choices = outer;
         let log = crate::replace_log::batch_end(&log);
@@ -2915,6 +2916,7 @@ impl Game {
                 spec: Box::new(spec),
                 count,
                 source,
+                by_effect: !self.tokens_as_cost,
             };
             let key: CreationKey = (controller, source, group);
             let k = match earlier_kinds.iter().position(|(c, _)| *c == key) {

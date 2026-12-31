@@ -3055,6 +3055,11 @@ pub enum ReplacementEvent {
     },
     /// One or more tokens would be created under a player's control.
     CreateTokens(PlayerFilter),
+    /// An effect would create one or more tokens under a player's control ("If an effect
+    /// would create one or more tokens under your control", Doubling Season): not tokens
+    /// created as a cost, unless another replacement effect has changed the event (CR
+    /// 614.16).
+    CreateTokensByEffect(PlayerFilter),
     /// One or more tokens with the characteristics described by `tokens` would be created
     /// under a player's control ("If one or more creature tokens would be created ...").
     /// The tokens' characteristics are those they're created with, before any continuous

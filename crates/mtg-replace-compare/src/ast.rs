@@ -17,7 +17,7 @@ use mtg_engine::ability::{
 use mtg_engine::types::{CardType as ACardType, Color as AColor};
 use mtg_replace_ref::{
     Action, AmountExpr, CardType, Chars, ChoiceSet, Color, Effect, EffectId, ObjExpr, ObjFilter,
-    Origin, Pattern, PlayerExpr, PlayerRel, PreventAmount, RecipientExpr, RecipientFilter, Step,
+    Origin, Pattern, PlayerExpr, PlayerRel, PlayersExpr, PreventAmount, RecipientExpr, RecipientFilter, Step,
     Template, TokenSpec, Zone,
 };
 
@@ -28,6 +28,9 @@ pub struct Cx {
     pub src: u32,
     /// The object the source is attached to ("enchanted creature").
     pub attached: Option<u32>,
+    /// Whether an instruction to transform the source would, if known: the reference has no
+    /// transforming, so what depends on it is said here.
+    pub can_transform: Option<bool>,
 }
 
 /// Where the effect comes from.
@@ -437,6 +440,34 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
         ReplacementEvent::CreateTokens(p) => (
             Pattern::CreateTokens {
                 controller: player_filter(p)?,
+                effect_only: false,
+            },
+            false,
+        ),
+        // "If an effect would create one or more tokens under your control" (CR 614.16).
+        ReplacementEvent::CreateTokensByEffect(p) => (
+            Pattern::CreateTokens {
+                controller: player_filter(p)?,
+                effect_only: true,
+            },
+            false,
+        ),
+        // "If your life total would be reduced to 0 or less" (Enduring Angel).
+        ReplacementEvent::LifeReducedTo { who, to } => (
+            Pattern::LifeReduced {
+                player: player_filter(who)?,
+                to: i64::from(*to),
+            },
+            false,
+        ),
+        // "If an opponent would mill one or more cards" (The Water Crystal).
+        ReplacementEvent::Action {
+            kind: ab::ReplaceableAction::Mill,
+            who,
+            objects: None,
+        } => (
+            Pattern::Mill {
+                player: player_filter(who)?,
             },
             false,
         ),
@@ -521,6 +552,11 @@ impl Env {
     fn amount(&self, v: &Value) -> Option<AmountExpr> {
         Some(match v {
             Value::EventAmount => AmountExpr::EventAmount,
+            // "Prevent that damage. Each opponent mills that many cards": the damage, whether or
+            // not it could be prevented (CR 615.12).
+            Value::Var(mtg_engine::prevention::THAT_DAMAGE) if self.damage => {
+                AmountExpr::EventDamage
+            }
             Value::Var(x) => self.vars.iter().find(|(k, _)| k == x)?.1,
             _ => AmountExpr::Fixed(fixed(v)?),
         })
@@ -563,6 +599,32 @@ impl Env {
                 player: self.player(who)?,
                 amount: self.amount(n)?,
             }],
+            // "Each opponent mills that many cards" (The Mindskinner).
+            AEffect::Mill {
+                who: PlayerRef::EachOpponent,
+                n,
+            } if matches!(self.you, PlayerExpr::You) => vec![Template::ForEach {
+                players: PlayersExpr::EachOpponent,
+                template: Box::new(Template::Mill {
+                    player: PlayerExpr::Each,
+                    count: self.amount(n)?,
+                }),
+            }],
+            AEffect::Mill { who, n } => vec![Template::Mill {
+                player: self.player(who)?,
+                count: self.amount(n)?,
+            }],
+            // "For each 1 damage prevented this way, create a 3/1 red Elemental Shaman creature
+            // token with haste." (Hostility): that many tokens.
+            AEffect::Repeat { times, effect } if creates_one(effect) => {
+                let count = self.amount(times)?;
+                let mut out = self.templates(effect)?;
+                let [Template::CreateTokens { count: n, .. }] = out.as_mut_slice() else {
+                    return None;
+                };
+                *n = count;
+                out
+            }
             AEffect::Exile {
                 what,
                 face_down: false,
@@ -629,6 +691,7 @@ impl Env {
                     &Cx {
                         src: 0,
                         attached: None,
+                        can_transform: None,
                     },
                     false,
                 )
@@ -655,7 +718,7 @@ impl Env {
                 controller,
                 tapped: false,
                 attacking: false,
-            } if spec.abilities.is_empty() => vec![Template::CreateTokens {
+            } if only_keywords(spec) => vec![Template::CreateTokens {
                 controller: self.player(controller)?,
                 count: self.amount(count)?,
                 token: token_spec(spec)?,
@@ -663,6 +726,53 @@ impl Env {
             _ => return None,
         })
     }
+}
+
+/// Whether `e` creates one token.
+fn creates_one(e: &AEffect) -> bool {
+    matches!(e, AEffect::CreateToken { count, .. } if fixed(count) == Some(1))
+}
+
+/// Whether a token has no abilities but keywords (the reference is told those it looks at,
+/// [`token_spec`]).
+fn only_keywords(s: &ab::TokenSpec) -> bool {
+    s.abilities
+        .iter()
+        .all(|a| matches!(a.kind, ab::AbilityKind::Keyword(_)))
+}
+
+/// What Enduring Angel's effect does instead: "transform this creature and your life total
+/// becomes 3. Then if this creature didn't transform this way, you lose the game." The
+/// reference has no transforming (no event, and it doesn't look at what the permanent is
+/// afterwards), so the last sentence is there if the permanent can't.
+fn life_becomes(e: &AEffect, cx: &Cx) -> Option<Vec<Template>> {
+    let AEffect::Seq(v) = e else { return None };
+    let [AEffect::Transform { what: Sel::This }, life @ AEffect::SetLife { .. }, AEffect::If {
+        cond: ab::Condition::Not(c),
+        then,
+        otherwise,
+    }] = v.as_slice()
+    else {
+        return None;
+    };
+    let transformed = matches!(c.as_ref(), ab::Condition::SelMatches(Sel::This, Filter::In(s))
+        if matches!(s.as_ref(), Sel::Var(mtg_engine::transform_rules::TRANSFORMED_THIS_WAY)));
+    let loses = matches!(
+        then.as_ref(),
+        AEffect::LoseGame {
+            who: PlayerRef::You
+        }
+    );
+    if !transformed || !loses || !matches!(otherwise.as_ref(), AEffect::Noop) {
+        return None;
+    }
+    let mut out = templates(life, false)?;
+    if !cx.can_transform? {
+        out.push(Template::LoseGame {
+            player: PlayerExpr::You,
+        });
+    }
+    Some(out)
 }
 
 /// The zones of "[all the cards in] your hand, your graveyard, all permanents you own":
@@ -745,7 +855,7 @@ pub fn action(
     let damage = matches!(pat, Pattern::Damage { .. });
     let counting = matches!(
         pat,
-        Pattern::PutCounters { .. } | Pattern::CreateTokens { .. }
+        Pattern::PutCounters { .. } | Pattern::CreateTokens { .. } | Pattern::Mill { .. }
     ) || matches!(pat, Pattern::ZoneChange { to, .. } if to == &[Zone::Battlefield]);
     let life = matches!(pat, Pattern::GainLife { .. } | Pattern::LoseLife { .. });
     let mut shield = None;
@@ -781,6 +891,7 @@ pub fn action(
                 &Cx {
                     src: 0,
                     attached: None,
+                    can_transform: None,
                 },
                 false,
             )?,
@@ -919,6 +1030,11 @@ pub fn action(
             multiply: 1,
             add: i64::from(fixed(v)?),
         },
+        ReplacementAction::Instead(e) if matches!(pat, Pattern::LifeReduced { .. }) => {
+            Action::ReplaceWith {
+                events: life_becomes(e, cx)?,
+            }
+        }
         ReplacementAction::Instead(e) => Action::ReplaceWith {
             events: templates(e, damage)?,
         },
@@ -1001,6 +1117,7 @@ fn optional_cost(v: &[AEffect]) -> Option<Vec<Template>> {
     let cx = Cx {
         src: 0,
         attached: None,
+        can_transform: None,
     };
     cost.parts
         .iter()
@@ -1149,6 +1266,27 @@ pub fn effect(
     Some(e)
 }
 
+/// Whether a static ability's effect, by its `text` in lower case, is about a source dealing
+/// damage ("If a source you control would deal damage to an opponent"), not something being
+/// dealt damage.
+fn about_a_source(text: &str) -> bool {
+    text.contains("would deal") && !text.contains("would be dealt")
+}
+
+/// "If a source (a spell, a creature) would deal damage ..., prevent that damage and [do
+/// something]": the rest happens for each source's damage to each recipient (Nine Lives's,
+/// Ironscale Hydra's and The Mindskinner's rulings; the reference's reading 26), where "If
+/// damage would be dealt to ..." happens once for all of it (Phantom Tiger's). By the words of a
+/// static ability's `text` in lower case.
+pub fn prevent_each(e: &mut Effect, text: &str) {
+    if let (true, Action::Prevent { amount, then }) = (about_a_source(text), &e.action) {
+        e.action = Action::PreventEach {
+            amount: *amount,
+            then: then.clone(),
+        };
+    }
+}
+
 /// What damage dealt at the same time a static ability's effect is applied to at once, by the
 /// words of its `text` in lower case (the reference's reading 32): "if a source would deal
 /// damage to you" is each source's, "if damage would be dealt to you", all of it. Said only
@@ -1162,7 +1300,7 @@ pub fn once_for(e: &mut Effect, text: &str) {
     {
         return;
     }
-    let each_source = text.contains("would deal") && !text.contains("would be dealt");
+    let each_source = about_a_source(text);
     let usual = e.damage_extent();
     if usual.each_source != each_source {
         e.once_for = Some(mtg_replace_ref::OnceFor {
