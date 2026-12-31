@@ -1,4 +1,4 @@
-//! CR 608.2d, 118.3, 118.12: "you may [do something to an object]. If you do, ..." when that
+//! CR 608.2d, 118.12, 614.17b: "you may [do something to an object]. If you do, ..." when that
 //! can't happen — the object has left the battlefield, can't transform, can't have counters put
 //! on it, can't change hands, is untapped already — isn't offered, so nothing follows, and what
 //! happens "if you don't" does.
@@ -130,7 +130,7 @@ fn what_has_left_isnt_offered_to_become_a_copy() {
 /// to any target."
 #[test]
 fn a_counter_that_cant_be_put_isnt_offered() {
-    cr!("608.2d", "118.12", "122.6");
+    cr!("608.2d", "118.12", "614.17b");
     ruling!(
         "Sphinx-Bone Wand",
         "you won’t be able to put a charge counter on it. As a result, it won’t deal damage."
@@ -171,7 +171,7 @@ fn c_on_stack(t: &TestGame) -> ObjectId {
 /// you don't, you may play that card this turn."
 #[test]
 fn counters_a_player_cant_get_arent_offered() {
-    cr!("608.2d", "118.12", "122.1");
+    cr!("608.2d", "118.12", "614.17b");
     for solemnity in [false, true] {
         let mut t = TestGame::new(2);
         let synth = t.battlefield(P0, "Synth Eradicator");
@@ -200,7 +200,7 @@ fn counters_a_player_cant_get_arent_offered() {
 /// If you do, untap it and it gains haste until end of turn."
 #[test]
 fn what_cant_change_hands_isnt_offered_to() {
-    cr!("608.2d", "118.12", "101.2");
+    cr!("608.2d", "118.12", "614.17b");
     for beast in [false, true] {
         let mut t = TestGame::new(2);
         t.set_step(P1, Step::End);
@@ -224,7 +224,7 @@ fn what_cant_change_hands_isnt_offered_to() {
 
 #[test]
 fn what_is_done_to_itself_isnt_offered_once_it_has_left() {
-    cr!("608.2d", "400.7", "701.3b", "701.26b");
+    cr!("608.2d", "400.7", "701.26b");
     for left in [false, true] {
         // "Whenever this creature attacks, you may have it get +4/+0 until end of turn. If you
         // do, sacrifice it at the beginning of the next end step."
