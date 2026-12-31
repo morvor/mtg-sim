@@ -892,6 +892,7 @@ fn it_attacks_and_something_may_be_done_to_draw() {
             t.battlefield(P0, "Hill Giant");
             t.battlefield(P0, "Sol Ring");
             t.battlefield(P1, "Memnite");
+            t.battlefield(P1, "Memnite");
             t.hand(P1, "Forest");
             for c in ["Forest", "Shock"] {
                 t.hand(P0, c);
