@@ -3,8 +3,9 @@
 //! his own entering to apply, though the exchange is carried out only as he enters; and an
 //! exchange of text boxes gives each object the text the other one had, with the changes made to
 //! it. Matt Tabak, Apr 1, 2025 (https://bsky.app/profile/wotcmatt.bsky.social/post/3llrpz4yyyc22):
-//! "DP will have his new text box in time for his own new enters abilities ... to apply"; May 9,
-//! 2025 (https://bsky.app/profile/wotcmatt.bsky.social/post/3loqwxgid6c2i), of Containment Priest's
+//! "DP will have his new text box in time for his own new enters abilities and possibly
+//! additional enters replacements to apply."; May 9, 2025
+//! (https://bsky.app/profile/wotcmatt.bsky.social/post/3loqwxgid6c2i), of Containment Priest's
 //! effect applied first: "The event is complete." Nathan Long, Cranial Insertion, May 5, 2025
 //! (https://www.cranial-insertion.com/article/4392), on Phyrexian Revoker, changed texts and two
 //! Deadpools.
@@ -33,6 +34,15 @@ fn has_angels(t: &TestGame, o: ObjectId) -> bool {
     [KeywordKind::Flying, KeywordKind::Vigilance]
         .iter()
         .all(|k| t.obj_now(o).has_keyword(*k))
+}
+
+/// How often P0 was asked whether to exchange text boxes.
+fn exchanges_asked(t: &TestGame) -> usize {
+    asked_count(
+        t,
+        P0,
+        |d| matches!(d, Decision::YesNo { prompt, .. } if prompt.contains("exchanges text boxes")),
+    )
 }
 
 /// Deadpool enters under P0's control and exchanges his text box with `other`'s.
@@ -93,27 +103,165 @@ fn deadpool_exiled_instead_of_entering_exchanges_nothing() {
     cr!("614.6", "616.1e", "701.12a");
     interp!("replaced-entry-does-nothing-as-it-enters");
     interp!("text-box-exchanged-as-it-enters-counts-for-its-entering");
+    interp!("simultaneous-entries-ordered-by-controller");
     // Containment Priest: "If a nontoken creature would enter and it wasn't cast, exile it
-    // instead." Whether P0 applies that first or Deadpool's effect with the Grizzly Bears.
+    // instead." Whether P0 applies that first or Deadpool's effect, with the Grizzly Bears or the
+    // Priest itself. (That it exiles him though he'd have its text box by then is the third entry's;
+    // Matt Tabak, May 8, 2025, says he'd enter with it:
+    // https://bsky.app/profile/wotcmatt.bsky.social/post/3lop3ouirbk2w.)
     supported("Containment Priest");
     supported("Reanimate");
     supported(DEADPOOL);
-    let exiled = outcomes(|picks| {
+    for with_the_priest in [false, true] {
+        let exiled = outcomes(|picks| {
+            let mut t = TestGame::new(2);
+            let priest = t.battlefield(P1, "Containment Priest");
+            let bears = t.battlefield(P0, "Grizzly Bears");
+            let other = if with_the_priest { priest } else { bears };
+            let text = texts(&t, other);
+            let deadpool = t.graveyard(P0, DEADPOOL);
+            pick_replacements(&mut t, P0, picks);
+            t.answer_yes(P0, true);
+            t.answer_choose(P0, &[obj(other)]);
+            cast_resolve(&mut t, P0, "Reanimate", &[obj(deadpool)]);
+            assert_eq!(t.zone(deadpool), Zone::Exile, "{}", t.dump_log());
+            assert_eq!(texts(&t, other), text);
+            let exchanged = exchanges_asked(&t);
+            (t, exchanged)
+        });
+        // Asked whether to exchange only when his effect is applied first.
+        assert_eq!(exiled, [0, 1].into(), "{with_the_priest}");
+    }
+}
+
+#[test]
+fn deadpool_is_exiled_by_the_primeval_spawn_text_he_takes() {
+    cr!("614.6", "614.12", "616.2");
+    interp!("text-box-exchanged-as-it-enters-counts-for-its-entering");
+    // Primeval Spawn: "If this creature would enter and it wasn't cast or no mana was spent to cast
+    // it, exile it instead." With that text box Deadpool is exiled as Reanimate returns him, and
+    // has exchanged nothing; cast for mana, he enters with it.
+    supported("Primeval Spawn");
+    for cast in [false, true] {
         let mut t = TestGame::new(2);
-        t.battlefield(P1, "Containment Priest");
-        let bears = t.battlefield(P0, "Grizzly Bears");
-        let deadpool = t.graveyard(P0, DEADPOOL);
-        pick_replacements(&mut t, P0, picks);
+        let spawn = t.battlefield(P1, "Primeval Spawn");
+        let text = texts(&t, spawn);
         t.answer_yes(P0, true);
-        t.answer_choose(P0, &[obj(bears)]);
-        cast_resolve(&mut t, P0, "Reanimate", &[obj(deadpool)]);
-        assert_eq!(t.zone(deadpool), Zone::Exile, "{}", t.dump_log());
-        assert_eq!(texts(&t, bears), "");
-        let exchanged = asked_count(&t, P0, |d| matches!(d, Decision::YesNo { .. }));
-        (t, exchanged)
-    });
-    // Asked whether to exchange only when his effect is applied first.
-    assert_eq!(exiled, [0, 1].into());
+        t.answer_choose(P0, &[obj(spawn)]);
+        let deadpool = if cast {
+            cast_resolve(&mut t, P0, DEADPOOL, &[])
+        } else {
+            let card = t.graveyard(P0, DEADPOOL);
+            cast_resolve(&mut t, P0, "Reanimate", &[obj(card)]);
+            card
+        };
+        assert_eq!(exchanges_asked(&t), 1, "{}", t.dump_log());
+        if cast {
+            assert_eq!(t.zone(deadpool), Zone::Battlefield, "{}", t.dump_log());
+            assert_eq!(texts(&t, deadpool), text);
+            assert!(has_deadpools(&t, spawn));
+        } else {
+            assert_eq!(t.zone(deadpool), Zone::Exile, "{}", t.dump_log());
+            assert_eq!(texts(&t, spawn), text);
+        }
+    }
+}
+
+#[test]
+fn deadpool_keeps_the_text_of_the_creature_he_devours_or_returns() {
+    cr!("614.12", "701.12h", "702.82a");
+    interp!("text-box-exchanged-as-it-enters-counts-for-its-entering");
+    // Mycoloth: "Devour 2". Rescuer Sphinx: "As this creature enters, you may return a nonland
+    // permanent you control to its owner's hand. If you do, this creature enters with a +1/+1
+    // counter on it." That can be the very creature whose text box he takes: it's gone before he
+    // enters, and he has it all the same.
+    for (name, counters, zone) in [
+        ("Mycoloth", 2, Zone::Graveyard(P0)),
+        ("Rescuer Sphinx", 1, Zone::Hand(P0)),
+    ] {
+        supported(name);
+        let mut t = TestGame::new(2);
+        let other = t.battlefield(P0, name);
+        let text = texts(&t, other);
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[obj(other)]);
+        // (For the Sphinx's effect.)
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[obj(other)]);
+        let deadpool = t.enter(P0, DEADPOOL);
+        t.settle();
+        assert_eq!(t.zone(other), zone, "{name}: {}", t.dump_log());
+        assert_eq!(t.counters(deadpool, PLUS1), counters, "{name}");
+        assert_eq!(texts(&t, deadpool), text, "{name}");
+        assert_eq!(exchanges_asked(&t), 1, "{name}");
+    }
+}
+
+#[test]
+fn another_deadpools_effect_applies_in_turn() {
+    cr!("614.5", "616.1f", "616.2");
+    interp!("text-box-exchanged-as-it-enters-counts-for-its-entering");
+    // P0's Deadpool, or a Clone as a copy of P1's, exchanges with P1's. The effect in the text box
+    // he gets isn't the one that was applied: he may exchange that text box with the Grizzly
+    // Bears'.
+    let game = || {
+        let mut t = TestGame::new(2);
+        t.answer_yes(P1, false);
+        let theirs = t.enter(P1, DEADPOOL);
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        (t, theirs, bears)
+    };
+    for name in [DEADPOOL, "Clone"] {
+        let (mut t, theirs, bears) = game();
+        if name == "Clone" {
+            t.answer_choose(P0, &[obj(theirs)]);
+        }
+        for other in [theirs, bears] {
+            t.answer_yes(P0, true);
+            t.answer_choose(P0, &[obj(other)]);
+        }
+        let entering = t.enter(P0, name);
+        t.settle();
+        assert_eq!(exchanges_asked(&t), 2, "{name}: {}", t.dump_log());
+        assert_eq!(texts(&t, entering), "", "{name}");
+        assert!(has_deadpools(&t, theirs) && has_deadpools(&t, bears));
+    }
+    // Exchanging with P1's twice gives him back his own text box, whose effect has been applied.
+    let (mut t, theirs, _) = game();
+    for _ in 0..3 {
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[obj(theirs)]);
+    }
+    let deadpool = t.enter(P0, DEADPOOL);
+    t.settle();
+    assert_eq!(exchanges_asked(&t), 2, "{}", t.dump_log());
+    assert!(has_deadpools(&t, deadpool) && has_deadpools(&t, theirs));
+}
+
+#[test]
+fn a_text_box_that_has_him_enter_as_a_copy_is_still_exchanged_for_his_own() {
+    cr!("616.2", "701.12h", "613.1a", "613.1c");
+    interp!("text-box-exchanged-as-it-enters-counts-for-its-entering");
+    // Quicksilver Gargantuan: "You may have this creature enter as a copy of any creature on the
+    // battlefield, except it's 7/7." With its text box Deadpool enters as a copy of the Serra Angel,
+    // over which he has that text box; the Gargantuan has the one he had, not the Angel's.
+    supported("Quicksilver Gargantuan");
+    let mut t = TestGame::new(2);
+    let gargantuan = t.battlefield(P1, "Quicksilver Gargantuan");
+    let text = texts(&t, gargantuan);
+    let angel = t.battlefield(P1, "Serra Angel");
+    t.answer_yes(P0, true);
+    for other in [gargantuan, angel] {
+        t.answer_choose(P0, &[obj(other)]);
+    }
+    let deadpool = t.enter(P0, DEADPOOL);
+    t.settle();
+    let name = |o: ObjectId| t.obj_now(o).chars.name.to_string();
+    assert_eq!(name(deadpool), "Serra Angel", "{}", t.dump_log());
+    assert_eq!(t.pt(deadpool), (7, 7));
+    assert_eq!(texts(&t, deadpool), text);
+    assert!(has_deadpools(&t, gargantuan) && !has_angels(&t, gargantuan));
+    assert!(has_angels(&t, angel));
 }
 
 #[test]
@@ -218,7 +366,8 @@ fn a_deadpool_entering_with_another_takes_the_text_as_the_first_left_it() {
     cr!("614.12", "701.12h");
     interp!("text-box-exchanged-as-it-enters-counts-for-its-entering");
     // Two tokens, both choosing a Servant of the Scale: only the first enters with the counter its
-    // text box gives; the second has Deadpool's text box, whose effect has been applied.
+    // text box gives; the second has Deadpool's text box from the first (whose effect P0 doesn't
+    // apply in turn).
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Mirror Gallery");
     let servant = t.battlefield(P1, "Servant of the Scale");
@@ -291,9 +440,10 @@ fn a_text_exchange_outlasts_the_copy_effect_it_came_from() {
     interp!("as-enters-choice-outlasts-the-copy-effect");
     // Cursed Mirror ("As this artifact enters, you may have it become a copy of any creature on the
     // battlefield until end of turn, except it has haste.") as a copy of P1's Deadpool exchanges with
-    // the Grizzly Bears. Once it's a copy no more, it still has the Bears' empty text box, and the
-    // Bears Deadpool's. Matt Tabak, May 2, 2025
-    // (https://bsky.app/profile/wotcmatt.bsky.social/post/3lo7wtupbqs2g).
+    // the Grizzly Bears. Once it's a copy no more, it still has the Bears' empty text box (Matt
+    // Tabak, May 2, 2025: https://bsky.app/profile/wotcmatt.bsky.social/post/3lo7wtupbqs2g), and
+    // the Bears Deadpool's ("Kind of a guess though", the same day:
+    // https://bsky.app/profile/wotcmatt.bsky.social/post/3lo7xykjrqs2g).
     supported("Cursed Mirror");
     let mut t = TestGame::new(2);
     t.answer_yes(P1, false);

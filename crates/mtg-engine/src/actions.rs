@@ -238,6 +238,7 @@ impl Game {
                         }
                         // CR 800.4b, 800.4d.
                         started[i] |= !crate::multiplayer::stays_in_zone(self, &mv);
+                        crate::text_change::settle_exchanges(self, &mut mv);
                         ReplEvent::Move(mv)
                     }
                     other => {

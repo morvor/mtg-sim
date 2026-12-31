@@ -1715,8 +1715,21 @@ impl Game {
                     }
                     _ => chars.map_or(&o.chars.abilities, |c| &c.abilities),
                 };
+                // Those it would have on the battlefield with the text box it's to exchange its
+                // own for ("If ~ would enter and it wasn't cast, exile it instead", Primeval
+                // Spawn's, taken by Deadpool, Trading Card; CR 616.2).
+                let exchanged: &[Ability] = match &self.entering_chars {
+                    Some((o, c))
+                        if *o == m.obj
+                            && scope == CandScope::NotEntry
+                            && crate::text_change::exchanges_text(m) =>
+                    {
+                        &c.abilities
+                    }
+                    _ => &[],
+                };
                 let entering_ctx = Ctx::new(Some(m.obj), self.entering_controller(m));
-                for a in abilities.iter().chain(derived.iter()) {
+                for a in abilities.iter().chain(derived.iter()).chain(exchanged) {
                     if let AbilityKind::Static(s) = &a.kind {
                         // A conditional one ("If you attacked this turn, you may have ~
                         // enter as a copy ...") applies only if its condition is true as
@@ -2250,12 +2263,15 @@ impl Game {
             layer1,
             created_turn,
         };
-        let given = self.zones.texts_as_they_enter.clone().unwrap_or_default();
-        for x in given.into_iter().filter(|x| x.entering != id) {
-            self.effects.push(made(next_ts(), x.to, x.mods, None));
+        let noted = self.zones.texts_as_they_enter.clone().unwrap_or_default();
+        for x in noted.into_iter().filter(|x| x.entering != id) {
+            let timestamp = next_ts();
+            for (to, mods) in x.parts.into_iter().filter(|(to, _)| *to != x.entering) {
+                self.effects.push(made(timestamp, to, mods, None));
+            }
         }
-        for (c, e) in m.etb.as_enters.iter() {
-            if let Some(parts) = crate::text_change::exchange_as_it_enters(self, id, c, e) {
+        for (n, (c, e)) in m.etb.as_enters.iter().enumerate() {
+            if let Some(parts) = crate::text_change::exchange_as_it_enters(self, id, n, c, e) {
                 let timestamp = next_ts();
                 for (to, mods) in parts {
                     self.effects.push(made(timestamp, to, mods, None));
