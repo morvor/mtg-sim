@@ -411,6 +411,7 @@ fn a_partner_with_creature_partners_only_with_its_partner_and_keeps_being_a_comm
         "Evie Frye",
         "To have two commanders, both must have the partner ability or corresponding “partner with” abilities as the game begins. A creature with a “partner with” ability can’t partner with any creature other than its designated partner. Losing a partner ability during the game doesn’t cause either to cease to be your commander."
     );
+    release_note!("Akroma, Vision of Ixidor", "09750f04");
     supported("Humility");
     for (a, b, other) in [
         (
@@ -457,14 +458,34 @@ fn a_partner_with_creature_partners_only_with_its_partner_and_keeps_being_a_comm
             assert!(t.g.obj(ids[0]).is_commander);
         }
     }
-    // Pippin loses its partner ability (Humility: "All creatures lose all abilities and
+    // Akroma has partner itself: with another creature that has it, and with no one else.
+    assert!(can_pair("Akroma, Vision of Ixidor", "Krark, the Thumbless"));
+    assert!(!can_pair("Akroma, Vision of Ixidor", "Pippin, Warden of Isengard"));
+    assert!(!can_pair("Akroma, Vision of Ixidor", "Isamaru, Hound of Konda"));
+    // Pippin or Akroma loses its partner ability (Humility: "All creatures lose all abilities and
     // have base power and toughness 1/1.") but is still a commander: it can go to the
     // command zone, and it's taxed as a commander.
+    for (name, partner, cost) in [
+        (
+            "Pippin, Warden of Isengard",
+            "Merry, Warden of Isengard",
+            &[("Swamp", 1), ("Forest", 1)][..],
+        ),
+        (
+            "Akroma, Vision of Ixidor",
+            "Krark, the Thumbless",
+            &[("Plains", 7)][..],
+        ),
+    ] {
+    let lands = |t: &mut TestGame| {
+        for (land, n) in cost {
+            t.lands(P0, land, *n);
+        }
+    };
     let mut t = commander_game();
-    let pippin = commander(&mut t, P0, "Pippin, Warden of Isengard");
-    commander(&mut t, P0, "Merry, Warden of Isengard");
-    t.lands(P0, "Swamp", 1);
-    t.lands(P0, "Forest", 1);
+    let pippin = commander(&mut t, P0, name);
+    commander(&mut t, P0, partner);
+    lands(&mut t);
     t.cast(P0, pippin).go();
     t.resolve_all();
     t.battlefield(P1, "Humility");
@@ -477,11 +498,11 @@ fn a_partner_with_creature_partners_only_with_its_partner_and_keeps_being_a_comm
     t.settle();
     assert_eq!(t.zone(pippin), Zone::Command);
     assert!(t.obj_now(pippin).is_commander);
-    t.lands(P0, "Swamp", 1);
-    t.lands(P0, "Forest", 1);
+    lands(&mut t);
     assert!(!castable(&mut t, P0, pippin, CastMethod::Normal));
     t.lands(P0, "Wastes", 2);
     assert!(castable(&mut t, P0, pippin, CastMethod::Normal));
+    }
 }
 
 #[test]
@@ -519,9 +540,11 @@ fn two_commanders_combined_color_identity() {
         "Bebop, Skull & Crossbones",
         "If Bebop, Skull and Crossbones and Rocksteady, Mutant Marauder are your commanders, your deck may contain cards with black and/or green in their color identities, but not white, blue, or red."
     );
+    release_note!("Akroma, Vision of Ixidor", "c968d2e6");
     supported("Owen Grady, Raptor Trainer");
     supported("Evie Frye");
-    let pairs: [(&str, &str, &str); 7] = [
+    let pairs: [(&str, &str, &str); 8] = [
+        ("Akroma, Vision of Ixidor", "Krark, the Thumbless", "WR"),
         ("Khorvath Brightflame", "Sylvia Brightspear", "WR"),
         ("Haldan, Avid Arcanist", "Pako, Arcane Retriever", "URG"),
         ("Frodo, Adventurous Hobbit", "Sam, Loyal Attendant", "WBG"),
