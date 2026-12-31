@@ -1540,7 +1540,13 @@ impl Game {
     /// event that matched a card put onto the battlefield from another zone is the card
     /// leaving that zone (`base`: the ability's context) isn't caused to trigger by the
     /// permanent entering: "If a permanent entering causes ..." (Panharmonicon, Yarok,
-    /// Elesh Norn) doesn't count it (`ability-triggered-cause-is-the-event`).
+    /// Elesh Norn) doesn't count it (`ability-triggered-cause-is-the-event`). Nor is an ability
+    /// that triggers on a card being put into a zone "from anywhere" caused to trigger by the
+    /// permanent leaving the battlefield (Gandalf the White): it's never a
+    /// leaves-the-battlefield ability (CR 603.6c,
+    /// `from-anywhere-isnt-caused-by-leaving-the-battlefield`). A creature dying does cause it
+    /// to trigger (Teysa Karlov, Drivnod); as it doesn't look back in time, only the effects
+    /// that apply immediately after the event count.
     pub(crate) fn additional_triggers(
         &self,
         src: ObjectId,
@@ -1550,15 +1556,23 @@ impl Game {
         lookback: Option<&LookbackSnapshot>,
     ) -> usize {
         let left_zone = self.matched_leaving_as_it_entered(trigger, base, ev);
+        let put_somewhere = matches!(
+            ev,
+            Event::ZoneChange {
+                from: Zone::Battlefield,
+                ..
+            }
+        ) && self.matched_only(trigger, base, ev, puts_from_anywhere);
         let effects: Vec<&(ObjectId, PlayerId, StaticEffect)> = match lookback {
             Some(lb)
-                if matches!(
-                    ev,
-                    Event::ZoneChange {
-                        from: Zone::Battlefield,
-                        ..
-                    }
-                ) =>
+                if !put_somewhere
+                    && matches!(
+                        ev,
+                        Event::ZoneChange {
+                            from: Zone::Battlefield,
+                            ..
+                        }
+                    ) =>
             {
                 lb.additional_triggers.iter().collect()
             }
@@ -1578,6 +1592,10 @@ impl Game {
                                 // The card leaving a zone as it enters isn't a permanent
                                 // entering.
                                 && !(left_zone && !self.matched_zone_left(cond, &ctx, ev))
+                                && !(put_somewhere
+                                    && self.matched_only(cond, &ctx, ev, |c| {
+                                        matches!(c, TriggerCond::LeavesBattlefield(_))
+                                    }))
                         })
                 }
                 _ => false,
@@ -3828,15 +3846,26 @@ impl Game {
     /// leaving: one that matched the entering makes the permanent entering a cause of the
     /// ability triggering, whichever comes first in its text.
     fn matched_zone_left(&self, t: &TriggerCond, base: &Ctx, ev: &Event) -> bool {
+        self.matched_only(t, base, ev, leaves_a_zone)
+    }
+
+    /// Whether every trigger condition of `t` that matched `ev` is of the kind `is`.
+    fn matched_only(
+        &self,
+        t: &TriggerCond,
+        base: &Ctx,
+        ev: &Event,
+        is: fn(&TriggerCond) -> bool,
+    ) -> bool {
         match t {
-            // (Most abilities name no leaving: their conditions aren't matched again.)
-            TriggerCond::AnyOf(v) if !v.iter().any(names_zone_left) => false,
+            // (Most abilities name none of the kind: their conditions aren't matched again.)
+            TriggerCond::AnyOf(v) if !v.iter().any(|c| names(c, is)) => false,
             TriggerCond::AnyOf(v) => {
                 let mut matched = v
                     .iter()
                     .filter(|c| !self.trigger_matches_ctx(c, base, ev).is_empty())
                     .peekable();
-                matched.peek().is_some() && matched.all(|c| self.matched_zone_left(c, base, ev))
+                matched.peek().is_some() && matched.all(|c| self.matched_only(c, base, ev, is))
             }
             TriggerCond::Where { trigger: c, .. }
             | TriggerCond::Batched { trigger: c, .. }
@@ -3845,22 +3874,41 @@ impl Game {
             | TriggerCond::UntilYourNextTurn(c)
             | TriggerCond::ThisCombat(c)
             | TriggerCond::ForAsLongAs(c, _)
-            | TriggerCond::Noncombat(c) => self.matched_zone_left(c, base, ev),
-            TriggerCond::ZoneChange {
-                from: Some(_),
-                to: None,
-                ..
-            } => true,
-            _ => false,
+            | TriggerCond::Noncombat(c) => self.matched_only(c, base, ev, is),
+            c => is(c),
         }
     }
 }
 
-/// Whether some trigger condition of `t` is about an object leaving a zone (an origin and no
-/// destination), the only kind [`Game::matched_zone_left`] can find to have matched.
-fn names_zone_left(t: &TriggerCond) -> bool {
+/// About an object leaving a zone: an origin and no destination.
+fn leaves_a_zone(t: &TriggerCond) -> bool {
+    matches!(
+        t,
+        TriggerCond::ZoneChange {
+            from: Some(_),
+            to: None,
+            ..
+        }
+    )
+}
+
+/// About an object being put into a zone "from anywhere": a destination and no origin.
+fn puts_from_anywhere(t: &TriggerCond) -> bool {
+    matches!(
+        t,
+        TriggerCond::ZoneChange {
+            from: None,
+            to: Some(_),
+            ..
+        }
+    )
+}
+
+/// Whether some trigger condition of `t` is of the kind `is`, one that
+/// [`Game::matched_only`] can find to have matched.
+fn names(t: &TriggerCond, is: fn(&TriggerCond) -> bool) -> bool {
     match t {
-        TriggerCond::AnyOf(v) => v.iter().any(names_zone_left),
+        TriggerCond::AnyOf(v) => v.iter().any(|c| names(c, is)),
         TriggerCond::Where { trigger: c, .. }
         | TriggerCond::Batched { trigger: c, .. }
         | TriggerCond::FirstTimeEachTurn(c)
@@ -3868,13 +3916,8 @@ fn names_zone_left(t: &TriggerCond) -> bool {
         | TriggerCond::UntilYourNextTurn(c)
         | TriggerCond::ThisCombat(c)
         | TriggerCond::ForAsLongAs(c, _)
-        | TriggerCond::Noncombat(c) => names_zone_left(c),
-        TriggerCond::ZoneChange {
-            from: Some(_),
-            to: None,
-            ..
-        } => true,
-        _ => false,
+        | TriggerCond::Noncombat(c) => names(c, is),
+        c => is(c),
     }
 }
 
