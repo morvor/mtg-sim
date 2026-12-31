@@ -285,23 +285,11 @@ impl Game {
                     }
                     // "You may exile your hand. If you do, ...": exiling a whole set of
                     // cards is a choice the player can make even when the set is empty,
-                    // and "if you do" follows that choice (CR 118.12; Herigast ruling). The
-                    // ability's own card isn't a set: gone from the graveyard, it can't be
-                    // exiled ("you may exile this card from your graveyard").
+                    // and "if you do" follows that choice (CR 118.12; Herigast ruling).
                     fn exiles_whole_set(e: &Effect) -> bool {
-                        let own = |f: &Filter| match f {
-                            Filter::And(v) => v.iter().any(|f| {
-                                matches!(f, Filter::Custom(c)
-                                    if c == crate::kw::hand_graveyard_actions::SOURCE_OR_NEXT)
-                            }),
-                            _ => false,
-                        };
                         match e {
                             Effect::Exile {
-                                what: Sel::All(f), ..
-                            } => !own(f),
-                            Effect::Exile {
-                                what: Sel::Union(_),
+                                what: Sel::All(_) | Sel::Union(_),
                                 ..
                             } => true,
                             Effect::Seq(v) => v.first().is_some_and(exiles_whole_set),

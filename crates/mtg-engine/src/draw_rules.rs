@@ -280,9 +280,11 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
     let Some((first, rest)) = v.split_first() else {
         return true;
     };
-    // (A life gain that's one part of what's offered "simply has no effect", Leyline of
-    // Punishment's rulings.)
-    if !matches!(first, Effect::GainLife { .. }) && !can_choose(g, first, ctx) {
+    // (A life gain or loss that's one part of what's offered "simply has no effect", Leyline
+    // of Punishment's and Platinum Emperion's rulings.)
+    if !matches!(first, Effect::GainLife { .. } | Effect::LoseLife { .. })
+        && !can_choose(g, first, ctx)
+    {
         return false;
     }
     // What the later instructions call "it" or "them".
@@ -327,13 +329,36 @@ pub(crate) fn could_untap(g: &Game, o: ObjectId) -> bool {
     x.tapped && !x.phased_out && !crate::prohibitions::object_cant(g, o, ObjectAction::Untapped)
 }
 
+/// Whether `f` is the ability's own card, or what it became ("this card" in a graveyard).
+fn is_source_or_next(f: &Filter) -> bool {
+    let own = |f: &Filter| {
+        matches!(f, Filter::Custom(c)
+            if c == crate::kw::hand_graveyard_actions::SOURCE_OR_NEXT)
+    };
+    match f {
+        Filter::And(v) => v.iter().any(own),
+        f => own(f),
+    }
+}
+
+/// Whether the permanent can be destroyed: not one with indestructible (CR 702.12b). One that
+/// would regenerate can be, as far as a cost is concerned (CR 118.11, 701.19a).
+fn could_destroy(g: &Game, o: ObjectId) -> bool {
+    let x = g.obj(o);
+    g.is_live(o)
+        && x.zone == crate::object::Zone::Battlefield
+        && !x.phased_out
+        && !x.has_keyword(crate::keywords::KeywordKind::Indestructible)
+}
+
 /// Whether a player may choose to have `e` performed (a "you may draw" choice, or a cost
 /// that includes drawing cards): not if it would have a player draw more cards than an
 /// effect lets them draw — including any card at all for a player who can't draw cards
 /// (CR 121.2b, 121.3, 121.3a). A player with no cards in their library may still choose
 /// to draw (CR 121.3). The same goes for the other actions a player can't choose unless
 /// they can perform them in full (CR 118.3, 118.12, 608.2d): milling, discarding,
-/// sacrificing, exiling or moving chosen cards, beholding, putting or removing counters.
+/// sacrificing, destroying, exiling or moving chosen cards, beholding, putting or removing
+/// counters.
 pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
     // Doing something to N objects the player chooses ("put two cards your opponents own
     // from exile into their owners' graveyards", "put a -1/-1 counter on a creature you
@@ -433,6 +458,32 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
             let players = g.eval_players(who, ctx);
             players.is_empty() || players.into_iter().any(|p| !g.cant_gain_life(p))
         }
+        // CR 614.17b: nor "you may have target player lose 3 life" for a player who can't lose
+        // life (Ob Nixilis, the Fallen with Platinum Emperion), unless it's 0.
+        Effect::LoseLife { who, n } => {
+            let players = g.eval_players(who, ctx);
+            players.is_empty()
+                || g.eval_value(n, ctx) <= 0
+                || players.into_iter().any(|p| !g.cant_lose_life(p))
+        }
+        // Nor "you may destroy target artifact" for one with indestructible (Floral Spuzzem);
+        // of several, those that can be destroyed are (Terastodon).
+        Effect::Destroy {
+            what: what @ (Sel::Target(_) | Sel::This | Sel::TriggerObject | Sel::AttachedTo),
+            ..
+        } => {
+            let objs = g.eval_sel_objects(what, ctx);
+            objs.into_iter().any(|o| could_destroy(g, o))
+        }
+        // "You may exile it and collect evidence 4" (Lamplight Phoenix), "you may exile this
+        // card from your graveyard" (Kozilek's Return): while it's still there (CR 118.3).
+        Effect::Exile {
+            what: Sel::This | Sel::TriggerObject | Sel::TriggerLki,
+            ..
+        } => crate::cost_effects::payable(g, e, ctx).unwrap_or(true),
+        Effect::Exile {
+            what: Sel::All(f), ..
+        } if is_source_or_next(f) => !g.objects_matching(f, ctx).is_empty(),
         // "You may sacrifice ~" (or the Equipment that gives the ability, Trickster's
         // Talisman): while it's still there, under that player's control.
         Effect::SacrificeObjects { what }

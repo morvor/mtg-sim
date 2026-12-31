@@ -125,19 +125,23 @@ pub fn payable(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
             ..
         } => {
             let follow = matches!(what, Sel::This | Sel::TriggerLki);
-            let objs: Vec<_> = g
-                .eval_sel(what, ctx)
-                .into_iter()
-                .map(|e| {
-                    if follow {
-                        g.follow_zone_change_trigger_object(e, ctx)
-                    } else {
-                        e
-                    }
-                })
-                .filter_map(|e| e.object())
-                .collect();
-            Some(!objs.is_empty() && objs.iter().all(|o| g.is_live(*o)))
+            let there = |e: Entity| {
+                let found = match follow {
+                    true => g.follow_zone_change_trigger_object(e, ctx),
+                    false => e,
+                };
+                // (Of a melded or merged permanent, any of the cards it became, though the
+                // token it was has ceased to exist: CR 713.8c, 731.3c.)
+                let objs = match found.object() {
+                    Some(o) if found != e => crate::merge::found_objects(g, o),
+                    o => o.into_iter().collect(),
+                };
+                (objs.into_iter())
+                    .flat_map(|o| g.found_to_move(what, o, ctx))
+                    .any(|o| g.is_live(o))
+            };
+            let objs = g.eval_sel(what, ctx);
+            Some(!objs.is_empty() && objs.into_iter().all(there))
         }
         // "Return a basic land card from your graveyard to your hand", "exile a creature
         // card from your graveyard": as many objects as it names must be there, and
