@@ -168,7 +168,7 @@ const DELIVER: &str = "Deliver from Chaos";
 
 #[test]
 fn deliver_from_chaos_uses_the_permanents_last_mana_value() {
-    cr!("608.2h", "202.3b", "202.3d", "707.2");
+    cr!("608.2h", "202.3b", "707.2");
     ruling!(
         "Deliver from Chaos",
         "Use the mana value of the exiled permanent as it last existed on the battlefield to determine the value of X."
@@ -542,7 +542,7 @@ fn temporal_tribulation_brings_back_new_objects() {
 
 #[test]
 fn collective_override_asks_no_one_while_its_cast() {
-    cr!("601.2b", "117.1a");
+    cr!("601.2b");
     // Seen from the decision about the modes: the spell is on the stack already, with no
     // player able to act.
     let mut t = commander_game_n(2);

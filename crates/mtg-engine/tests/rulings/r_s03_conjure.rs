@@ -75,6 +75,10 @@ fn conjured_cards_needn_t_come_from_the_deck_or_obey_deck_building_limits() {
     assert_eq!(in_library(&t, P0, "Lightning Bolt").len(), 8);
     assert_eq!(t.library_size(P0), before + 4);
 
+    ruling!(
+        "Oracle of the Alpha",
+        "The “Power Nine” are Ancestral Recall, Black Lotus, Mox Emerald, Mox Jet, Mox Pearl, Mox Ruby, Mox Sapphire, Timetwister, and Time Walk."
+    );
     // Oracle of the Alpha: "When Oracle of the Alpha enters the battlefield, conjure the
     // Power Nine into your library, then shuffle." None of them is in P0's deck.
     supported("Oracle of the Alpha");
