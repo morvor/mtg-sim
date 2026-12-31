@@ -3276,8 +3276,8 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   is for all of it, which would matter only if two spells dealt damage at the same time.
 - **What follows damage prevented in two lots happens once** (XS; the review of chunk 3): if a player has Vigor's effect prevent what a creature with
   Pariah on it is dealt itself, and then what Pariah has dealt to it instead of to them, the counters for both lots are put at once (`prevention_followups`
-  are merged by effect and recipient over a batch of damage), so Hardened Scales adds one. Phytohydra's effect, which isn't a prevention, gets one for
-  each lot.
+  are merged by effect and recipient over a batch of damage), so Hardened Scales adds one. (Phytohydra's effect, which isn't a prevention, isn't applied
+  to the second lot: 614.5, deep-review-dec30.)
 - **Zur's Weirding's question doesn't name the card** (XS; wording only): "Pay 2 life? If you do, put it into its owner's graveyard", "it" being the card
   the player who would draw has revealed.
 - **A slow game of the every-card sweep** (S; older): Battletide Alchemist's game 0 (`mtg-sim --every-card --from 2264 --count 1 --game 0`) has hundreds of
@@ -3446,3 +3446,10 @@ All S, and older than the item.
   cards from your graveyard to your hand, then discard a card. You gain 1 life for each card returned this way." gains 1 life however many were returned:
   "returned this way" is read as what the last instruction that moved cards moved (`vars::IT`), whatever that instruction does. The pool's cards with another
   instruction between the two are read right.
+
+## Left by deep-review-dec30, part 1, and its review (Dec 31)
+
+- **The clean-room replacement reference applies a replacement effect again to what a redirection brings after it** (S; `crates/mtg-replace-ref`, for a
+  clean-room agent: the brief is in `docs/agents/items/replace-ref-614-16.md`). By 614.5 it has had its one opportunity (register
+  `effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it`). Until then `mtg-replace-compare` counts such boards at that reading, and only where
+  the engine's log says that an effect which could be applied was left out (`Record::too_late`, `compare::used_before_more_came`).

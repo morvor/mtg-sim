@@ -36,3 +36,19 @@ run `scripts/replace_compare.sh`.
 ## Also for the clean-room agent (from deep-review-dec25, Dec 25)
 Readings 25 and 26 of the reference (life gained on top of a replaced life total: 5; prevention once per opponent) differ from what the user decided for `life-total-reduced-by-an-event-replaced-once` (it ends at 3) and
 `prevention-of-a-sources-damage-happens-for-each` (once for each source and each opponent, each an event of its own): the coordinator or the worker states both in rules terms from the register before giving them to the clean-room agent.
+
+## Also for the clean-room agent (from deep-review-dec30, Dec 31)
+One opportunity for damage dealt at the same time (CR 614.5; reading 32 of the reference has the rest). A replacement effect that applies once to all the damage dealt to something at one time (Phytohydra: "If damage
+would be dealt to this creature, put that many +1/+1 counters on it instead.") and that its player applies first has had its one opportunity to affect the damage dealt at that time. If another effect then has other
+damage of that time dealt to the same thing instead of something else (Pariah on the Phytohydra: "All damage that would be dealt to you is dealt to enchanted creature instead."), the first one isn't applied to what
+comes. John Carter on Wizards' site, Nov 5, 2005 (https://archive.ormos.uk/en/articles/saturdayschool/2005/11-05-turning-of-the-leaves), on Pariah's Shield and Phytohydra in that order: the player's damage goes to
+the Hydra "(which the Hydra's replacement won't apply to)". A prevention effect used first is applied again to what comes (616.1f; 615.12a excepts only damage that can't be prevented), and so is a shield with
+something left (615.7).
+
+Tests: 3 damage to the player and 2 to the Phytohydra at the same time. Pariah's effect first: 5 counters and no damage; Phytohydra's first: 2 counters and 3 damage. Undergrowth Champion with two +1/+1 counters ("If
+damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage and remove a +1/+1 counter from this creature.") in its place: nothing is dealt in either order. Two Palisade Giants
+("All damage that would be dealt to you and other permanents you control is dealt to this creature instead."), 3 damage to the player and 4 to one of them: all 7 are dealt to one Giant, the other than the one whose
+effect was put first.
+
+Then (not clean-room): `Record::too_late` in `crates/mtg-engine/src/replace_log.rs`, `used_before_more_came` in `crates/mtg-replace-compare/src/compare.rs` and what its README says of it can go, and
+`a_replacement_effect_used_before_a_redirection_is_that_reading` in `tests/harness.rs` expects agreement.
