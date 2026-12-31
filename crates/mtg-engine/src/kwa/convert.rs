@@ -49,6 +49,11 @@ impl KeywordActionRules for Convert {
         // "Convert it. If you do, ..." (CR 701.28d–f: it may not convert).
         ctx.prev_happened = converted;
     }
+
+    // "You may convert it": not one that can't convert (CR 608.2d).
+    fn can_choose(&self, g: &Game, a: &Args, ctx: &Ctx) -> bool {
+        crate::offers::can_turn_over(g, a.what, ctx).unwrap_or(true)
+    }
 }
 
 inventory::submit! { KeywordActionRegistration(&Convert) }

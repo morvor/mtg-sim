@@ -23,11 +23,7 @@ pub fn possible(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
     let there = |o: ObjectId| g.is_live(o) && !g.obj(o).phased_out;
     let in_play = |o: ObjectId| there(o) && g.obj(o).zone == Zone::Battlefield;
     match e {
-        // A double-faced permanent that hasn't transformed since the ability was put onto the
-        // stack (CR 701.27d, 701.27g; Aang, Master of Elements).
-        Effect::Transform { what } => one(g, what, ctx, &|o| {
-            can_transform(g, o) && ability_may_transform(g, o, ctx)
-        }),
+        Effect::Transform { what } => can_turn_over(g, what, ctx),
         // (Gogo, Mysterious Mime; Magitek Scythe.)
         Effect::BecomeCopy { what, .. }
         | Effect::BecomeCopyExcept { what, .. }
@@ -58,13 +54,24 @@ pub fn possible(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
     }
 }
 
-/// Whether an object `what` refers to is `fit`, if it names what's meant one by one.
+/// Whether one that `what` refers to can transform or convert: a double-faced permanent that
+/// hasn't since the ability was put onto the stack (CR 701.27d, 701.27g, 701.28d, 701.28f;
+/// Aang, Master of Elements, Megatron, Tyrant).
+pub fn can_turn_over(g: &Game, what: &Sel, ctx: &Ctx) -> Option<bool> {
+    one(g, what, ctx, &|o| {
+        can_transform(g, o) && ability_may_transform(g, o, ctx)
+    })
+}
+
+/// Whether an object `what` refers to is `fit`, if it names what's meant one by one. (This
+/// module doesn't judge what's done to a player.)
 fn one(g: &Game, what: &Sel, ctx: &Ctx, fit: &dyn Fn(ObjectId) -> bool) -> Option<bool> {
     let named = matches!(
         what,
         Sel::This | Sel::TriggerObject | Sel::TriggerOtherObject | Sel::AttachedTo | Sel::Target(_)
     );
-    named.then(|| g.eval_sel_objects(what, ctx).into_iter().any(fit))
+    let ok = |e: Entity| e.object().is_none_or(fit);
+    named.then(|| g.eval_sel(what, ctx).into_iter().any(ok))
 }
 
 /// Whether the player can get counters of the kind.

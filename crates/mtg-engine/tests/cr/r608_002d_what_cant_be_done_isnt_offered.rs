@@ -74,6 +74,36 @@ fn what_cant_transform_isnt_offered_to_transform() {
     }
 }
 
+/// "At the beginning of each of your postcombat main phases, you may convert Megatron. If you
+/// do, add {C} for each 1 life your opponents have lost this turn."
+#[test]
+fn what_cant_convert_isnt_offered_to_convert() {
+    cr!("608.2d", "701.28d", "701.28f");
+    for how in ["there", "left", "converted since", "single-faced"] {
+        let mut t = TestGame::new(2);
+        let megatron = t.battlefield(P0, "Megatron, Tyrant");
+        if how == "single-faced" {
+            t.answer_yes(P0, true);
+            t.answer_choose(P0, &[obj(megatron)]);
+            t.enter(P0, "Sakashima the Impostor");
+            leaves(&mut t, megatron);
+        }
+        t.advance_to(P0, Step::PrecombatMain);
+        t.g.lose_life(P1, 3);
+        t.advance_to(P0, Step::PostcombatMain);
+        t.settle();
+        match how {
+            "left" => leaves(&mut t, megatron),
+            "converted since" => assert!(mtg_engine::dfc::transform(&mut t.g, megatron)),
+            _ => {}
+        }
+        let there = how == "there";
+        assert_eq!(asked(&mut t), usize::from(there), "{how}");
+        let mana = t.g.player(P0).mana_pool.total();
+        assert_eq!(mana, if there { 3 } else { 0 }, "{how}");
+    }
+}
+
 /// "At the beginning of combat on your turn, you may have Gogo become a copy of another target
 /// creature you control until end of turn, except its name is Gogo, Mysterious Mime. If you do,
 /// Gogo and that creature each get +2/+0 and gain haste until end of turn ..."
