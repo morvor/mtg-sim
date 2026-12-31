@@ -9241,7 +9241,12 @@ impl Renderer<'_> {
         // "becomes a 3/3 Elemental creature with flying" collects these.
         let mut becomes = Becomes::default();
         let mut where_clauses: Vec<String> = Vec::new();
+        // "Have devoid" is played as "have devoid and are colorless" (`granted_devoid`).
+        let devoid = crate::oracle::patterns::granted_devoid::gives_devoid(mods);
         for m in mods {
+            if devoid && matches!(m, Modification::SetColors(c) if c.is_colorless()) {
+                continue;
+            }
             // Where the "is a ..." part goes when the parts are written in the order of
             // the modifications (see `BECOMES`).
             let contributes = matches!(

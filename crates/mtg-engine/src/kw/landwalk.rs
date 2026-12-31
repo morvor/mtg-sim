@@ -40,12 +40,18 @@ pub const HAS_LANDWALK: &str = "has landwalk:";
 
 /// Whether the object has the landwalk ability `which` ("islandwalk").
 pub fn has_landwalk(g: &Game, id: crate::types::ObjectId, which: &str) -> bool {
-    g.obj(id).chars.keywords().any(|k| {
+    landwalks(g, id, which) > 0
+}
+
+/// How many landwalk abilities `which` the object has.
+pub fn landwalks(g: &Game, id: crate::types::ObjectId, which: &str) -> usize {
+    let is = |k: &&crate::keywords::Keyword| {
         k.kind == KeywordKind::Landwalk
             && k.text
                 .as_deref()
                 .is_some_and(|t| is_kind_of(&t.to_lowercase(), which))
-    })
+    };
+    g.obj(id).chars.keywords().filter(is).count()
 }
 
 pub struct LandwalkRules;

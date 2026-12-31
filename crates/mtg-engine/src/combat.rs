@@ -4886,7 +4886,8 @@ pub fn combat_timing_ok(g: &Game, t: CombatTiming) -> bool {
 
 /// Whether the card's own "cast this spell only ..." restrictions allow casting it now
 /// (CR 506.8, 601.3), as they must again once it's on the stack (CR 601.2e, 601.6), where it
-/// doesn't count among the cards of the zone it was cast from.
+/// doesn't count among the cards of the zone it was cast from and effects may have changed its
+/// words (CR 612.1; Talara's Battalion with Swirl the Mists).
 pub fn spell_cast_restrictions_ok(
     g: &Game,
     p: PlayerId,
@@ -4897,9 +4898,20 @@ pub fn spell_cast_restrictions_ok(
         AbilityKind::Static(s) => match &s.effect {
             StaticEffect::CastOnlyIf(c) => {
                 let begun = Ctx::new(Some(card), p);
+                if g.obj(card).zone == Zone::Stack {
+                    return g.eval_cond(c, &begun);
+                }
                 let mut proposed = begun.clone();
-                proposed.casting_card = (g.obj(card).zone != Zone::Stack).then_some(card);
-                g.eval_cond(c, &begun) && g.eval_cond(c, &proposed)
+                proposed.casting_card = Some(card);
+                let own = crate::text_change::unchanged(a);
+                let own = match &own.kind {
+                    AbilityKind::Static(s) => match &s.effect {
+                        StaticEffect::CastOnlyIf(own) => own,
+                        _ => c,
+                    },
+                    _ => c,
+                };
+                g.eval_cond(own, &begun) && g.eval_cond(c, &proposed)
             }
             _ => true,
         },

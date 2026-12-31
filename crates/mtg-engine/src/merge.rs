@@ -35,6 +35,20 @@ pub struct MergeState {
     /// A merged or melded commander is being put into the command zone instead of into
     /// this zone: its components that aren't commanders go there instead (CR 903.9c).
     pub commander_split: Option<(Zone, LibraryPosition)>,
+    /// How each merged permanent came to be, oldest first ([`apply_merge`]).
+    pub steps: BTreeMap<ObjectId, Vec<MergeStep>>,
+}
+
+/// An object merged with a permanent: a copiable effect whose timestamp is the time they
+/// merged (CR 731.2a), applied in layer 1a among the copy effects that apply to it (CR
+/// 613.2a).
+#[derive(Clone, Copy, Debug)]
+pub struct MergeStep {
+    pub timestamp: Timestamp,
+    /// The component that represented the permanent, for the first of them.
+    own: Option<ObjectId>,
+    component: ObjectId,
+    on_top: bool,
 }
 
 /// `Event::Custom` name: a spell merged with a creature as a resolving mutating creature
@@ -176,11 +190,70 @@ fn refresh(g: &mut Game, id: ObjectId) {
     g.dirty = true;
 }
 
+/// The merges of the permanents that a copy effect older than one of them also applies to
+/// (`oldest`: that of each permanent's first copiable effect): how each came to be is then
+/// worked out in timestamp order ([`apply_merge`]). Otherwise [`refresh`] has done it all.
+pub fn merges_among_copies(
+    g: &Game,
+    oldest: &BTreeMap<ObjectId, Timestamp>,
+) -> Vec<(ObjectId, MergeStep)> {
+    let mut out = Vec::new();
+    for (id, first) in oldest {
+        let Some(steps) = g.merges.steps.get(id) else {
+            continue;
+        };
+        if steps.last().is_some_and(|s| s.timestamp > *first) {
+            out.extend(steps.iter().map(|s| (*id, *s)));
+        }
+    }
+    out
+}
+
+/// The permanent `id` before it first merged, for [`apply_merge`]: its own component's
+/// characteristics.
+pub fn before_merging(g: &Game, step: &MergeStep) -> Option<Characteristics> {
+    step.own.map(|c| component_chars(g, c))
+}
+
+/// CR 731.2a, 702.140e: what `now`, a permanent's copiable characteristics just before `step`,
+/// are after it: those of whichever is on top, with the abilities of both.
+pub fn apply_merge(g: &Game, step: &MergeStep, now: &Characteristics) -> Characteristics {
+    let added = component_chars(g, step.component);
+    let (mut top, under) = if step.on_top {
+        (added, now.clone())
+    } else {
+        (now.clone(), added)
+    };
+    top.abilities.extend(under.abilities);
+    top
+}
+
 /// Whether `id` contains a component that's a double-faced card or token (CR 731.2j).
 fn has_double_faced_component(g: &Game, id: ObjectId) -> bool {
     physical_components(g, id)
         .iter()
         .any(|c| double_faced_card(g.obj(*c)).is_some())
+}
+
+/// The face up of the merged permanent `id`'s topmost double-faced component for which `has`
+/// holds of its abilities: that of a daybound or nightbound ability of the permanent, which
+/// turns its double-faced components (CR 702.145b, 731.2i). `None` for any other permanent.
+pub fn component_face(
+    g: &Game,
+    id: ObjectId,
+    has: impl Fn(&Characteristics) -> bool,
+) -> Option<FaceState> {
+    if g.obj(id).merged_with.is_empty() {
+        return None;
+    }
+    physical_components(g, id)
+        .into_iter()
+        .filter(|c| double_faced_card(g.obj(*c)).is_some())
+        .find(|c| has(&component_chars(g, *c)))
+        .map(|c| match g.obj(c).face {
+            FaceState::Back => FaceState::Back,
+            _ => FaceState::Front,
+        })
 }
 
 /// `Effect::Custom` name: "flip [this permanent]" (CR 710).
@@ -526,10 +599,19 @@ pub fn count_moved(g: &Game, sel: &Sel, found: &[Entity], ctx: &Ctx) -> usize {
 pub fn merge(g: &mut Game, obj: ObjectId, target: ObjectId, on_top: bool) {
     let comp = new_component(g, obj);
     let t = g.obj(target);
+    let mut first = None;
     if t.merged_with.is_empty() || t.face == FaceState::Melded {
         let own = new_component(g, target);
         g.objects[target.0 as usize].merged_with = vec![own];
+        first = Some(own);
     }
+    let step = MergeStep {
+        timestamp: g.new_timestamp(),
+        own: first,
+        component: comp,
+        on_top,
+    };
+    g.merges.steps.entry(target).or_default().push(step);
     // CR 731.2h: a flip card merged into a flipped permanent uses its alternative
     // characteristics.
     if g.obj(target).face == FaceState::Flipped && is_flip_card(g, comp) {
@@ -562,13 +644,14 @@ fn mark_commander(g: &mut Game, id: ObjectId) {
 
 /// Called as the object `new` is created for `old` (CR 400.7). A merged or melded
 /// permanent leaving the battlefield becomes its first component (the others follow in
-/// [`after_leaving`]); a melded permanent entering keeps its components.
-pub fn incarnation(g: &mut Game, old: ObjectId, new: ObjectId) {
+/// [`after_leaving`]); a melded permanent entering keeps its components, and one that a
+/// replacement effect puts into another zone instead is put there as its two cards.
+pub fn incarnation(g: &mut Game, old: ObjectId, new: ObjectId, zone: Zone) {
     let o = g.obj(old);
     if o.merged_with.is_empty() {
         return;
     }
-    if o.zone == Zone::Battlefield {
+    if o.zone == Zone::Battlefield || never_melded(o, zone) {
         let Some(first) = physical_components(g, old).first().copied() else {
             return;
         };
@@ -592,6 +675,23 @@ pub fn incarnation(g: &mut Game, old: ObjectId, new: ObjectId) {
         n.merged_with = comps;
         n.face = face;
     }
+}
+
+/// The zone `o` is in: for the permanent two cards are being melded into, which isn't anywhere
+/// yet, the exile zone its cards enter from (CR 701.42a; an instruction that melds cards exiles
+/// them first).
+pub fn zone_from(o: &GameObject) -> Zone {
+    match (o.zone, o.face) {
+        (Zone::Nowhere, FaceState::Melded) => Zone::Exile,
+        (zone, _) => zone,
+    }
+}
+
+/// Whether the cards being melded into `o` are put into `zone` instead of entering the
+/// battlefield: only a permanent is represented by two cards (CR 713.1), so they're put
+/// there as the two cards they are.
+pub fn never_melded(o: &GameObject, zone: Zone) -> bool {
+    o.zone == Zone::Nowhere && o.face == FaceState::Melded && zone != Zone::Battlefield
 }
 
 /// CR 731.3: after the merged or melded permanent `old` left the battlefield as `new`,
@@ -1092,11 +1192,7 @@ fn meld_pair(
         .battlefield
         .iter()
         .copied()
-        .filter(|x| {
-            *x != src
-                && owned_and_controlled(*x)
-                && g.obj(*x).chars.name.eq_ignore_ascii_case(&partner)
-        })
+        .filter(|x| *x != src && owned_and_controlled(*x) && g.obj(*x).chars.has_name(&partner))
         .collect();
     (!partners.is_empty()).then_some((result, partners))
 }

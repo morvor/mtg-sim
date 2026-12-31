@@ -273,7 +273,7 @@ fn mixed_granted_abilities(normalized: &str, ctx: &CompileContext) -> Option<Vec
 /// Whether every self-reference of a quoted ability (normalized) is the card's name:
 /// without the name, its raw text has none ("this creature" would be the object that has
 /// the ability).
-fn quote_only_names_card(normalized: &str, ctx: &CompileContext) -> bool {
+pub(crate) fn quote_only_names_card(normalized: &str, ctx: &CompileContext) -> bool {
     let raw = crate::oracle::raw_text();
     let tl = TypeLine::default();
     let anonymous = CompileContext {
@@ -287,10 +287,11 @@ fn quote_only_names_card(normalized: &str, ctx: &CompileContext) -> bool {
         toughness: None,
     };
     let bare = |s: &str| s.trim().trim_end_matches(',').to_string();
-    quoted_segments(&raw).into_iter().any(|q| {
-        bare(&crate::oracle::normalize(q, ctx)) == bare(normalized)
-            && !crate::oracle::normalize(q, &anonymous).contains('~')
-    })
+    normalized.contains('~')
+        && quoted_segments(&raw).into_iter().any(|q| {
+            bare(&crate::oracle::normalize(q, ctx)) == bare(normalized)
+                && !crate::oracle::normalize(q, &anonymous).contains('~')
+        })
 }
 
 /// Whether a quoted activated ability (normalized) names the card only in its cost, and

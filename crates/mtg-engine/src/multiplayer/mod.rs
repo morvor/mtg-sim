@@ -295,6 +295,15 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
         })
     };
     g.effects.retain(|e| !gives_control(&e.mods));
+    // (Such as one that would have creatures enter under that player's control, Gather
+    // Specimens.)
+    let mut replacements = std::mem::take(&mut g.replacements);
+    replacements.retain(|r| {
+        let ctx = crate::eval::Ctx::new(r.source, r.controller);
+        !matches!(&r.def.action, crate::ability::ReplacementAction::EnterUnderControl(q)
+            if g.eval_player(q, &ctx) == Some(p))
+    });
+    g.replacements = replacements;
     // ... and effects that give them control of players (CR 800.4a, 800.4b).
     g.player_control.active.retain(|e| e.controller != p);
     g.player_control.pending.retain(|e| e.controller != p);

@@ -41,7 +41,7 @@ impl OnceAction {
 
     /// Where the source keeps the players who took it.
     fn key(&self) -> u64 {
-        self.uid | DONE_ONCE
+        crate::text_change::root_uid(self.uid) | DONE_ONCE
     }
 
     /// The player's bit in the value kept there (only 32 players have one of their own).

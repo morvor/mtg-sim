@@ -45,6 +45,23 @@ pub fn no_choice(filter: &Filter, n: &Value, k: u32, cards: &[ObjectId]) -> bool
     all && k as usize == cards.len()
 }
 
+/// Whether the cards about to be discarded were chosen by several players and set aside face down
+/// (CR 101.4a): they are then "revealed and discarded at once" (Creeping Dread's ruling, and those
+/// of other cards that have each player or opponent discard). Hands discarded whole are chosen by
+/// nobody.
+pub fn set_aside(g: &Game, moves: &[crate::replacement::MoveEv]) -> bool {
+    let mut of: Vec<(PlayerId, usize)> = Vec::new();
+    for m in moves {
+        let Some(p) = m.by else { continue };
+        match of.iter_mut().find(|x| x.0 == p) {
+            Some(x) => x.1 += 1,
+            None => of.push((p, 1)),
+        }
+    }
+    of.len() > 1
+        && (of.iter().all(|x| x.1 == 1) || of.iter().any(|x| x.1 < g.player(x.0).hand.len()))
+}
+
 /// What is known of a card discarded from a hand, where it was `old`, that became `card`: by
 /// the spell or ability that had it discarded, by abilities that trigger on it, and as they
 /// resolve. That's `card` itself, unless a replacement effect put it into a hidden zone: the

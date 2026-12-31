@@ -52,6 +52,22 @@ pub fn that_damage_as_event_amount(e: &Effect) -> Effect {
         .unwrap_or_else(|| e.clone())
 }
 
+/// Whether a prevention effect's additional instruction (CR 615.5) is an ability that triggers
+/// "when damage is prevented this way" (Phyrexian Vindicator), and none was: the damage couldn't
+/// be prevented (CR 615.12, 615.13). ("When one or more counters are removed from this creature
+/// this way", Magma Pummeler, is about what an instruction before it did.)
+pub fn waits_for_prevention(e: &Effect, ctx: &Ctx) -> bool {
+    let when = match e {
+        Effect::If {
+            cond: Condition::SelMatches(..),
+            then,
+            ..
+        } => then,
+        e => e,
+    };
+    matches!(when, Effect::Reflexive { .. }) && ctx.event.as_ref().is_some_and(|e| e.amount == 0)
+}
+
 /// Whether a prevention effect's additional instruction (CR 615.5) is about the object the
 /// damage would have been dealt to ("put a +1/+1 counter on that creature for each 1
 /// damage prevented this way"): applied to simultaneous damage to several objects, it
@@ -564,6 +580,9 @@ pub fn source_candidates(g: &Game) -> Vec<ObjectId> {
                 }
             }
         }
+        for x in crate::referred_objects::by_stack_object(g, s) {
+            push(x, &mut out);
+        }
     }
     for r in &g.replacements {
         if let Some(s) = r.source {
@@ -583,6 +602,9 @@ pub fn source_candidates(g: &Game) -> Vec<ObjectId> {
     for d in &g.delayed_triggers {
         if let Some(s) = d.source {
             push(s, &mut out);
+        }
+        for x in crate::referred_objects::by_delayed_trigger(g, d) {
+            push(x, &mut out);
         }
     }
     for c in g.command.clone() {

@@ -18,6 +18,8 @@ const PER_TURN: u64 = 1 << 61;
 /// Whether the triggered ability `uid` of `src` may trigger once more under `limit`; if
 /// so, counts the triggering.
 pub fn try_trigger(g: &mut Game, src: ObjectId, uid: u64, limit: TriggerLimit) -> bool {
+    // (A text change doesn't make it another ability.)
+    let uid = crate::text_change::root_uid(uid);
     let o = &mut g.objects[src.0 as usize];
     let (n, max) = match limit {
         TriggerLimit::Once => (o.triggers_ever.entry(uid).or_insert(0), 1),

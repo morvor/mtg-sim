@@ -53,9 +53,10 @@ pub fn is_revealed(g: &Game, card: ObjectId) -> bool {
     g.is_live(card)
         && matches!(o.zone, Zone::Hand(_))
         && g.turn.step == Step::Upkeep
-        && o.chars.abilities.iter().any(|a| {
-            is_forecast(a) && o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) > 0
-        })
+        && o.chars
+            .abilities
+            .iter()
+            .any(|a| is_forecast(a) && o.times_activated_this_turn(a.uid) > 0)
 }
 
 pub struct Forecast;

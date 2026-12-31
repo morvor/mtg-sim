@@ -168,6 +168,11 @@ pub struct ZoneState {
     /// the others, after them (one event: CR 614.6, 704.3).
     #[serde(skip)]
     pub regenerated_instead: Option<Vec<ObjectId>>,
+    /// While replaced losses of the game are applied, as for [`Self::sba_moves`]: what is done
+    /// instead of the other state-based actions moves these too ("destroy this Aura" of umbra
+    /// armor), with where they'd be put.
+    #[serde(skip)]
+    pub sba_instead_moves: Vec<(ObjectId, Zone)>,
     /// During a state-based action check: the bestowed Auras the check found attached to
     /// an illegal object or player (one still there), which become unattached and cease to
     /// be bestowed with the check's other actions (CR 702.103f, 704.3).
@@ -180,19 +185,25 @@ pub struct ZoneState {
 /// creature" replacement of a simultaneous loss): its controller, or its owner if it has
 /// none, chooses which to apply.
 pub(crate) fn contradictory_moves(g: &mut Game, moves: Vec<MoveEv>) -> Vec<MoveEv> {
-    if g.zones.sba_moves.is_empty() {
+    if g.zones.sba_moves.is_empty() && g.zones.sba_instead_moves.is_empty() {
         return moves;
     }
     moves
         .into_iter()
-        .map(|m| {
-            let Some(i) = g.zones.sba_moves.iter().position(|s| s.obj == m.obj) else {
-                return m;
+        .filter_map(|m| {
+            let sba = g.zones.sba_moves.iter().position(|s| s.obj == m.obj);
+            let sba = sba.map(|i| g.zones.sba_moves.remove(i));
+            let instead = &mut g.zones.sba_instead_moves;
+            let to = match &sba {
+                Some(sba) => sba.to,
+                None => match instead.iter().position(|(o, _)| *o == m.obj) {
+                    Some(i) => instead.remove(i).1,
+                    None => return Some(m),
+                },
             };
-            let sba = g.zones.sba_moves.remove(i);
-            let sba_to = owners_zone(g, sba.obj, sba.to);
+            let sba_to = owners_zone(g, m.obj, to);
             if sba_to == m.to {
-                return m;
+                return Some(m);
             }
             let o = g.obj(m.obj);
             let who = match o.zone {
@@ -206,13 +217,50 @@ pub(crate) fn contradictory_moves(g: &mut Game, moves: Vec<MoveEv>) -> Vec<MoveE
                 crate::prompts::moved_to(sba_to)
             );
             if g.ask_yes_no(who, Some(m.obj), &q, true) {
-                m
-            } else {
-                g.zones.sba_moves_chosen.push(m.obj);
-                MoveEv { to: sba_to, ..sba }
+                return Some(m);
             }
+            // (What's done instead of a state-based action comes with it, after this.)
+            let sba = sba?;
+            g.zones.sba_moves_chosen.push(m.obj);
+            Some(MoveEv { to: sba_to, ..sba })
         })
         .collect()
+}
+
+/// The objects what's done instead of some events moves, that no one chooses, and where: the
+/// Aura destroyed or sacrificed instead of the permanent it's attached to.
+pub(crate) fn moved_instead(g: &Game, waiting: &[Instead]) -> Vec<(ObjectId, Zone)> {
+    fn of(g: &Game, e: &Effect, ctx: &Ctx, out: &mut Vec<(ObjectId, Zone)>) {
+        let (what, exiled) = match e {
+            Effect::Seq(v) => return v.iter().for_each(|e| of(g, e, ctx, out)),
+            Effect::Destroy { what, .. } | Effect::SacrificeObjects { what } => (what, false),
+            Effect::Exile { what, .. } => (what, true),
+            _ => return,
+        };
+        if !matches!(what, Sel::This | Sel::TriggerObject) {
+            return;
+        }
+        for o in g.eval_sel_objects(what, ctx) {
+            let stays = matches!(e, Effect::Destroy { .. })
+                && g.obj(o)
+                    .chars
+                    .has_keyword(crate::keywords::KeywordKind::Indestructible);
+            if g.is_live(o) && !stays {
+                let to = match exiled {
+                    true => Zone::Exile,
+                    false => Zone::Graveyard(g.obj(o).owner),
+                };
+                out.push((o, to));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for w in waiting {
+        if let Some(e) = &w.effect {
+            of(g, e, &w.ctx, &mut out);
+        }
+    }
+    out
 }
 
 /// `Event::Custom` name: the top card of a player's library became revealed (CR 401.5).

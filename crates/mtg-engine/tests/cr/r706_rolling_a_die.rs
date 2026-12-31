@@ -458,7 +458,11 @@ fn results_stored_on_a_permanent_and_rerolled() {
     let centaur = t.enter(P0, "Centaur of Attention");
     t.resolve_all();
     assert_eq!(
-        t.g.dice.stored.get(&centaur).cloned().unwrap_or_default(),
+        t.g.dice
+            .stored
+            .get(&(centaur, 0))
+            .cloned()
+            .unwrap_or_default(),
         vec![(6, 1), (6, 1), (6, 3), (6, 3), (6, 4)]
     );
     t.g.recompute();
@@ -475,13 +479,25 @@ fn results_stored_on_a_permanent_and_rerolled() {
     t.set_step(P0, Step::PrecombatMain);
     to_step_start(&mut t, P0, Step::BeginningOfCombat);
     t.resolve_all();
-    let mut stored = t.g.dice.stored.get(&centaur).cloned().unwrap_or_default();
+    let mut stored =
+        t.g.dice
+            .stored
+            .get(&(centaur, 0))
+            .cloned()
+            .unwrap_or_default();
     stored.sort();
     assert_eq!(stored, vec![(6, 1), (6, 1), (6, 1), (6, 1), (6, 6)]);
     // Rerolling is rolling: three six-sided dice were rolled.
     assert_eq!(results(&t)[5..], [1, 1, 6]);
     t.g.recompute();
     assert_eq!(t.pt(centaur), (7, 7));
+}
+
+/// How many results are stored on a permanent, by any of its abilities.
+fn stored_on(t: &TestGame, o: ObjectId) -> usize {
+    let o = t.g.current(o);
+    let of = t.g.dice.stored.iter().filter(|((on, _), _)| *on == o);
+    of.map(|(_, v)| v.len()).sum()
 }
 
 #[test]
@@ -505,8 +521,8 @@ fn abilities_that_store_and_refer_to_stored_results_are_linked() {
     assert_eq!(t.pt(centaur), (4, 4));
     assert_eq!(t.pt(clone), (6, 6));
     assert_eq!(
-        t.g.dice.stored.get(&t.g.current(clone)).map(Vec::len),
-        Some(5)
+        [clone, centaur].map(|o| stored_on(&t, o)),
+        [5, 5],
+        "each has its own"
     );
-    assert_eq!(t.g.dice.stored.get(&centaur).map(Vec::len), Some(5));
 }

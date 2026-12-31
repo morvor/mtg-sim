@@ -1132,13 +1132,17 @@ impl Game {
 
     fn empty_mana_pools(&mut self) {
         // CR 500.5, 703.4q; effects that keep unspent mana or change what's lost
-        // (`mana_abilities::empty_pool`).
+        // (`mana_abilities::empty_unspent_pool`).
         if self.dirty {
             self.recompute();
         }
+        // All pools empty at the same time, and so the life it costs is lost.
+        let mut lost = Vec::new();
         for p in self.player_ids() {
-            crate::mana_abilities::empty_pool(self, p);
+            let life = crate::mana_abilities::empty_unspent_pool(self, p);
+            lost.push((p, -i64::from(life)));
         }
+        self.change_life_together(&lost);
     }
 
     /// Removes continuous effects whose duration matches.

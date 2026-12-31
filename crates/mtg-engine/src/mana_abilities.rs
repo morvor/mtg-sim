@@ -1782,6 +1782,15 @@ fn custom_mods(g: &Game, p: PlayerId) -> Vec<smol_str::SmolStr> {
 /// if a replacement effect applies ("that mana becomes colorless instead", CR 614.1a),
 /// the mana that would be lost stays as that type instead.
 pub fn empty_pool(g: &mut Game, p: PlayerId) {
+    let life = empty_unspent_pool(g, p);
+    if life > 0 {
+        g.lose_life(p, life);
+    }
+}
+
+/// [`empty_pool`], but returns how much life losing the mana makes `p` lose (`mana_burn`), for
+/// the caller to take.
+pub(crate) fn empty_unspent_pool(g: &mut Game, p: PlayerId) -> u32 {
     let mods = custom_mods(g, p);
     let keep_all = mods.iter().any(|m| m == KEEP_UNSPENT_MANA);
     let kept: Vec<ManaType> = ManaType::ALL
@@ -1820,7 +1829,7 @@ pub fn empty_pool(g: &mut Game, p: PlayerId) {
             }
         }
         g.dirty = true;
-        return;
+        return 0;
     }
     let before = pool.mana.len();
     pool.mana.retain(|m| stays(m) || kept.contains(&m.ty));
@@ -1828,8 +1837,9 @@ pub fn empty_pool(g: &mut Game, p: PlayerId) {
     // Statics may count unspent mana (see `kw/unspent_mana_value.rs`).
     g.dirty |= lost > 0;
     // "A player losing unspent mana causes that player to lose that much life."
-    if lost > 0 && crate::kw::mana_grammar::mana_burn(g, p) {
-        g.lose_life(p, lost as u32);
+    match lost > 0 && crate::kw::mana_grammar::mana_burn(g, p) {
+        true => lost as u32,
+        false => 0,
     }
 }
 
@@ -2632,15 +2642,15 @@ fn repeat_bound(
     }
     let left = |used: u32, max: i64| (max - used as i64).max(0) as usize;
     if let Some(max) = act.max_per_turn {
-        let used = o.activations_this_turn.get(&a.uid).copied().unwrap_or(0);
+        let used = o.times_activated_this_turn(a.uid);
         n = n.min(left(used, max as i64));
     }
     if let Some(v) = &act.max_per_turn_value {
-        let used = o.activations_this_turn.get(&a.uid).copied().unwrap_or(0);
+        let used = o.times_activated_this_turn(a.uid);
         n = n.min(left(used, g.eval_value(v, &ctx)));
     }
     if let Some(max) = act.max_total {
-        let used = o.activations.get(&a.uid).copied().unwrap_or(0);
+        let used = o.times_activated(a.uid);
         n = n.min(left(used, max as i64));
     }
     n.max(1)
@@ -3211,18 +3221,18 @@ fn sources_inner(
                     }
                 }
                 if let Some(max) = act.max_per_turn {
-                    if o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) >= max {
+                    if o.times_activated_this_turn(a.uid) >= max {
                         ok = false;
                     }
                 }
                 if let Some(v) = &act.max_per_turn_value {
                     let max = g.eval_value(v, &cx());
-                    if o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) as i64 >= max {
+                    if o.times_activated_this_turn(a.uid) as i64 >= max {
                         ok = false;
                     }
                 }
                 if let Some(max) = act.max_total {
-                    if o.activations.get(&a.uid).copied().unwrap_or(0) >= max {
+                    if o.times_activated(a.uid) >= max {
                         ok = false;
                     }
                 }

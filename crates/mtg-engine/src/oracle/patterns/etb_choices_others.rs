@@ -665,9 +665,15 @@ fn copy_exceptions(s: &str, ctx: &CompileContext) -> Option<Vec<Modification>> {
         if let Some(r) = lower.strip_prefix("it has \"") {
             let close = r.find('"')?;
             let inner = &rest["it has \"".len().."it has \"".len() + close];
-            for a in crate::oracle::parse_ability(inner, ctx)? {
+            // "{2}{U}{U}: Return Sakashima the Impostor to its owner's hand ...": the card the
+            // copy effect is of, also for a copy of the copy (CR 201.5a).
+            let names_card = super::statics::quote_only_names_card(inner, ctx);
+            for mut a in crate::oracle::parse_ability(inner, ctx)? {
                 if matches!(a.kind, AbilityKind::Unsupported(_)) {
                     return None;
+                }
+                if names_card {
+                    a = crate::granted_by::refer_to_granter(&a)?;
                 }
                 out.push(Modification::AddAbility(a));
             }

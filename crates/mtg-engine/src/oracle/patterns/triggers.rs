@@ -426,12 +426,12 @@ fn parse_at(r: &str) -> Option<Parsed> {
             if let Some(t) = tail.strip_prefix("of ") {
                 if let Some(rest) = attached_controller(t) {
                     if rest.trim().is_empty() {
-                        // "that creature" is the enchanted creature.
+                        // "that creature" is the creature enchanted as it triggers.
                         let (c, _, p) = beginning_of(
                             step,
                             Whose::Player(PlayerRef::ControllerOf(Box::new(Sel::AttachedTo))),
                         );
-                        return Some((c, Sel::AttachedTo, p));
+                        return Some((c, Sel::TriggerObject, p));
                     }
                 }
             }

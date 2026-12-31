@@ -118,7 +118,10 @@ fn last_prevention(e: &mut Effect) -> Option<&mut ReplacementDef> {
 /// damage prevented is.
 fn source_quality(s: &str) -> Option<Filter> {
     let s = s.strip_prefix("a ").or_else(|| s.strip_prefix("an "))?;
-    let s = s.strip_suffix(" source").unwrap_or(s);
+    let (s, any_zone) = match s.strip_suffix(" source") {
+        Some(s) => (s, true),
+        None => (s, false),
+    };
     let mut alts = Vec::new();
     for w in s.split(" or ") {
         let w = w.trim();
@@ -129,7 +132,11 @@ fn source_quality(s: &str) -> Option<Filter> {
                 if plural || !end(tail).is_empty() || matches!(f, Filter::Any) {
                     return None;
                 }
-                f
+                // "A creature" is a permanent (CR 109.2), "a creature source" isn't always.
+                match any_zone || f.zone().is_some() {
+                    true => f,
+                    false => Filter::and(vec![f, Filter::InZone(ZoneKind::Battlefield)]),
+                }
             }
         };
         alts.push(f);

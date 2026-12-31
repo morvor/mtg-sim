@@ -238,7 +238,7 @@ impl KeywordRules for Gift {
         let Some(kind) = name.strip_prefix(GIVE).and_then(GiftKind::parse) else {
             return false;
         };
-        let to = g.cast_info(ctx).and_then(|c| promised_to(&c.paid));
+        let to = g.payments(ctx).and_then(|c| promised_to(&c.paid));
         let Some(to) = to else {
             return true;
         };

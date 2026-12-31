@@ -484,6 +484,8 @@ impl Game {
     pub fn chosen_number(&self, ctx: &Ctx) -> Option<i32> {
         let linked = self.linked_choice(ctx).and_then(|c| c.number);
         match (linked, &ctx.choices_then) {
+            // (Not one an ability acquired together with others isn't linked to, CR 607.5a.)
+            (None, None) if self.acquired_together(ctx.link) => None,
             (None, None) => ctx.source.and_then(|s| self.obj(s).choices.number),
             _ => linked,
         }
@@ -903,6 +905,12 @@ impl Game {
             Filter::Any => true,
             Filter::And(v) => v.iter().all(|x| self.matches_view(view, id, x, ctx)),
             Filter::Or(v) => v.iter().any(|x| self.matches_view(view, id, x, ctx)),
+            // "without mana value of the chosen quality": with no choice made for it, that does
+            // nothing (CR 607.5a).
+            Filter::Not(x) if matches!(**x, Filter::ManaValueOfChosenQuality) => {
+                self.linked_choice(ctx).is_some_and(|c| c.text.is_some())
+                    && !self.matches_view(view, id, x, ctx)
+            }
             Filter::Not(x) => !self.matches_view(view, id, x, ctx),
             Filter::Type(t) => c.card_types.contains(*t),
             Filter::Supertype(s) => c.supertypes.contains(*s),
@@ -940,7 +948,7 @@ impl Game {
                         && o.last_attached_to
                             .is_some_and(|e| left(&e) && hosts.contains(&e)))
             }
-            Filter::InZone(z) => o.zone.kind() == Some(*z),
+            Filter::InZone(z) => crate::merge::zone_from(o).kind() == Some(*z),
             // Only permanents have status (CR 110.5d).
             Filter::Tapped => view.zone(self, id) == Zone::Battlefield && o.tapped,
             Filter::Untapped => view.zone(self, id) == Zone::Battlefield && !o.tapped,
@@ -1530,8 +1538,16 @@ impl Game {
             (Some(before), ZoneKind::Battlefield) => before.to_vec(),
             _ => self.objects_in_zone_kind(zone),
         };
+        // An object about to enter is on the battlefield only hypothetically (CR 614.12):
+        // counting permanents ("as long as you control three or more artifacts", Rusted Relic)
+        // doesn't count it. (A condition about the object itself is still about it.)
+        let about_it = |f: &Filter| match f {
+            Filter::And(v) => v.iter().any(|f| matches!(f, Filter::Source)),
+            f => matches!(f, Filter::Source),
+        };
+        let not_there = (self.about_to_enter).filter(|_| !about_it(f));
         ids.into_iter()
-            .filter(|id| there(id) && self.matches(*id, f, ctx))
+            .filter(|id| Some(*id) != not_there && there(id) && self.matches(*id, f, ctx))
             .collect()
     }
 
@@ -2199,6 +2215,7 @@ impl Game {
                 for o in self
                     .permanents()
                     .filter(|o| o.controller == ctx.controller && o.chars.is_land())
+                    .filter(|o| self.about_to_enter != Some(o.id))
                 {
                     for s in &o.chars.subtypes {
                         if is_basic_land_type(s) {
@@ -2273,7 +2290,10 @@ impl Game {
                 .map(|s| {
                     self.obj(s)
                         .triggers_this_turn
-                        .get(&(ctx.ability_uid | crate::triggers::turn_keys::RESOLVED))
+                        .get(
+                            &(crate::text_change::root_uid(ctx.ability_uid)
+                                | crate::triggers::turn_keys::RESOLVED),
+                        )
                         .copied()
                         .unwrap_or(0) as i64
                 })
@@ -2358,7 +2378,7 @@ impl Game {
             }),
             Value::ManaSpent => self.cast_info(ctx).map_or(0, |c| c.mana_spent.len() as i64),
             Value::Chosen => self.chosen_number(ctx).unwrap_or(0) as i64,
-            Value::TimesKicked => self.cast_info(ctx).map_or(0, |c| c.times_kicked as i64),
+            Value::TimesKicked => self.payments(ctx).map_or(0, |c| c.times_kicked as i64),
             Value::Speed(r) => self
                 .eval_player(r, ctx)
                 .and_then(|p| self.player(p).speed)
@@ -2421,6 +2441,23 @@ impl Game {
                 crate::kw::value_results::events_this_turn(self, cond, *tally, ctx)
             }
         }
+    }
+
+    /// [`Game::cast_info`] for what was paid as the object was cast ("if it was kicked", "if
+    /// its evoke cost was paid"), which an ability refers to only for a cost of the ability
+    /// it's linked to (CR 607.2i): an ability the object has from a copy effect or another
+    /// object's text box came with another ability that lets a cost be paid, and nobody
+    /// paid that one (CR 607.5, 702.33e). (A copy of a spell, which wasn't cast, was created
+    /// with its abilities and with what was paid for the spell, CR 707.10.)
+    pub fn payments<'a>(&'a self, ctx: &'a Ctx) -> Option<&'a CastInfo> {
+        let cast = self.cast_info(ctx)?;
+        (!cast.was_cast || !self.acquired_together(ctx.link)).then_some(cast)
+    }
+
+    /// Whether abilities with this link are ones a copy effect or an exchange of text boxes
+    /// gave an object together, linked only to each other (CR 607.5).
+    pub fn acquired_together(&self, link: u16) -> bool {
+        crate::layers::is_copied_link(link) || self.text_box_links.contains_key(&link)
     }
 
     /// How the spell was cast, for "if it was kicked", "if you cast it", "mana spent to
@@ -2503,7 +2540,7 @@ impl Game {
             Condition::NotYourTurn => !self.is_active_player(ctx.controller),
             // For a permanent's abilities, how the permanent was cast (CR 607.2i).
             Condition::CostPaid(name) => self
-                .cast_info(ctx)
+                .payments(ctx)
                 .is_some_and(|c| c.paid.iter().any(|p| p == name)),
             Condition::WasCast => self.cast_info(ctx).is_some_and(|c| c.was_cast),
             Condition::ByYou(c) => {

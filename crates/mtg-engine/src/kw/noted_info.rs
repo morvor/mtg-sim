@@ -71,13 +71,14 @@ pub fn noted_types(g: &Game, obj: ObjectId) -> Vec<SmolStr> {
         .collect()
 }
 
-/// The numbers noted for `obj` during turn `turn`.
-pub fn noted_numbers(g: &Game, obj: ObjectId, turn: u32) -> Vec<i64> {
+/// The numbers noted for `obj` during turn `turn` by the ability with the link `link`
+/// (CR 607.2e, 607.5).
+pub fn noted_numbers(g: &Game, obj: ObjectId, link: u16, turn: u32) -> Vec<i64> {
     noted(g, obj)
         .into_iter()
         .filter_map(|w| {
-            let (t, n) = w.strip_prefix('#')?.split_once(':')?;
-            (t.parse::<u32>().ok()? == turn).then(|| n.parse().ok())?
+            let (of, n) = w.strip_prefix('#')?.split_once(':')?;
+            (of == format!("{turn}/{link}")).then(|| n.parse().ok())?
         })
         .collect()
 }
@@ -156,7 +157,7 @@ impl KeywordRules for NotedInfo {
         if name == GREATEST_NOTED_THIS_TURN {
             let src = ctx.source?;
             return Some(
-                noted_numbers(g, src, g.turn.number)
+                noted_numbers(g, src, ctx.link, g.turn.number)
                     .into_iter()
                     .max()
                     .unwrap_or(0),
@@ -208,7 +209,19 @@ impl KeywordRules for NotedInfo {
         let mv = g.obj(new).chars.mana_value() as i64;
         let turn = g.turn.number;
         for s in noters {
-            note(g, s, SmolStr::new(format!("#{turn}:{mv}")));
+            let noting = |a: &Ability| {
+                matches!(&a.kind, AbilityKind::Static(st)
+                    if matches!(&st.effect, StaticEffect::Custom(n) if n == NOTE_EXILED_MANA_VALUES))
+            };
+            let abilities = &g.obj(s).chars.abilities;
+            let links: std::collections::BTreeSet<u16> = abilities
+                .iter()
+                .filter(|a| noting(a))
+                .map(|a| a.link)
+                .collect();
+            for link in links {
+                note(g, s, SmolStr::new(format!("#{turn}/{link}:{mv}")));
+            }
             g.dirty = true;
         }
     }

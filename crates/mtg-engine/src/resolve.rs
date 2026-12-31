@@ -211,10 +211,12 @@ impl Game {
             Effect::May { who, effect } => {
                 let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
                 // CR 121.2b, 121.3: a player can't choose to draw more cards than they may.
-                let yes = crate::draw_rules::can_choose(self, effect, ctx) && {
-                    let prompt = crate::prompts::may(self, p, effect, ctx);
-                    self.ask_yes_no(p, ctx.source, &prompt, true)
-                };
+                let yes = crate::draw_rules::can_choose(self, effect, ctx)
+                    && crate::impossible_options::can_be_done(self, p, effect, ctx)
+                    && {
+                        let prompt = crate::prompts::may(self, p, effect, ctx);
+                        self.ask_yes_no(p, ctx.source, &prompt, true)
+                    };
                 ctx.prev_happened = yes;
                 let mut taken = yes;
                 let offer = match yes {
@@ -1402,7 +1404,9 @@ impl Game {
                 if let Some(attacker) = blocked {
                     {
                         let now = ctx.vars.get(&vars::CREATED).cloned();
-                        let created: Vec<ObjectId> = if now == created_before {
+                        // (With no creation of its own, it's about the tokens just created.)
+                        let none = now == created_before && !matches!(**effect, Effect::Noop);
+                        let created: Vec<ObjectId> = if none {
                             vec![]
                         } else {
                             now.map(|v| v.iter().filter_map(|e| e.object()).collect())
@@ -2686,6 +2690,7 @@ impl Game {
                 let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
                 let mut played = false;
                 let mut cards = self.resolve_objects(what, ctx);
+                cards.retain(|o| !crate::copy_rules::left_the_stack(self, *o));
                 // Several cards ("the exiled card" of a hideaway ability that triggered
                 // twice, CR 607.3): the player plays them one after another, in an order
                 // they choose.

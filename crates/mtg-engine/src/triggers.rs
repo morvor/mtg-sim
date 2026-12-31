@@ -189,27 +189,6 @@ pub fn looks_back(cond: &TriggerCond, ev: &Event) -> bool {
     }
 }
 
-/// Whether a damage source description names objects by a subtype without saying
-/// "spell", "card", or "source" ("an Archer you control", "a Goblin or Orc you control"):
-/// it means a permanent (CR 109.2), so a kindred spell with that subtype dealing damage
-/// doesn't match it (Greatbow Doyen ruling).
-fn describes_permanents(f: &Filter) -> bool {
-    match f {
-        Filter::Subtype(_) => true,
-        Filter::Or(v) => !v.is_empty() && v.iter().all(describes_permanents),
-        Filter::And(v) => {
-            v.iter().any(describes_permanents)
-                && !v.iter().any(|x| {
-                    matches!(
-                        x,
-                        Filter::Spell | Filter::SpellOnStack | Filter::Card | Filter::InZone(_)
-                    )
-                })
-        }
-        _ => false,
-    }
-}
-
 /// Whether an ability with this trigger condition can look back in time for some event
 /// (the conditions [`looks_back`] and `phase_out_trigger` accept, CR 603.10; keep them in
 /// step): only such an ability's intervening "if" is checked, as it triggers, against how
@@ -904,7 +883,7 @@ impl Game {
                     if t.once_per_turn {
                         let n = self.objects[src.0 as usize]
                             .triggers_this_turn
-                            .entry(a.uid)
+                            .entry(crate::text_change::root_uid(a.uid))
                             .or_insert(0);
                         if *n > 0 {
                             continue;
@@ -1241,7 +1220,7 @@ impl Game {
                         .unwrap_or(0)
                         > 0
                 };
-                if t.once_per_turn && counted(self, a.uid) {
+                if t.once_per_turn && counted(self, crate::text_change::root_uid(a.uid)) {
                     continue;
                 }
                 // CR 603.2h: "Do this only once each turn" — triggers only if the action
@@ -1254,7 +1233,7 @@ impl Game {
                 if t.once_per_turn {
                     *self.objects[src.0 as usize]
                         .triggers_this_turn
-                        .entry(a.uid)
+                        .entry(crate::text_change::root_uid(a.uid))
                         .or_insert(0) += 1;
                 }
                 // CR 603.2d: effects may make an ability trigger additional times — not one
@@ -1603,6 +1582,15 @@ impl Game {
         ev: &Event,
     ) -> Vec<EventInfo> {
         let mut infos = self.trigger_event_infos(cond, base, ev);
+        // "At the beginning of the upkeep of enchanted creature's controller, ... that
+        // creature": the one it was attached to then, though it's moved before the ability
+        // resolves (CR 608.2k; Aggression's ruling).
+        if at_beginning_of_hosts_step(cond) {
+            let host = base.source.and_then(|s| self.obj(s).attached_to);
+            for i in &mut infos {
+                i.object = i.object.or(host.and_then(|h| h.object()));
+            }
+        }
         // Who controlled the event's objects as it triggered: "that player" of "Whenever a
         // creature an opponent controls enters, that player ..." is that opponent even if
         // the creature changes control before the ability resolves
@@ -2058,8 +2046,7 @@ impl Game {
                 },
             ) => {
                 if (*combat_only && !combat)
-                    || !self.matches(*s, source, &ctx)
-                    || (self.obj(*s).zone == Zone::Stack && describes_permanents(source))
+                    || !crate::game_rules::is_described_source(self, *s, source, &ctx)
                 {
                     return none();
                 }
@@ -2714,24 +2701,8 @@ impl Game {
                     ability, source, ..
                 },
             ) => {
-                let chapter_ok = !*final_chapter || {
-                    let final_n = crate::saga::final_chapter(self.obj(*source));
-                    match self.obj(*ability).stack.as_deref().map(|s| &s.kind) {
-                        Some(StackKind::Triggered { ability: a, .. }) => match &a.kind {
-                            AbilityKind::Triggered(t) => match &t.trigger {
-                                TriggerCond::Custom(n) => {
-                                    n.strip_prefix("chapter:").is_some_and(|ns| {
-                                        ns.split(',')
-                                            .any(|x| x.trim().parse::<u32>().ok() == final_n)
-                                    })
-                                }
-                                _ => false,
-                            },
-                            _ => false,
-                        },
-                        _ => false,
-                    }
-                };
+                let chapter_ok = !*final_chapter
+                    || crate::saga::is_final_chapter_ability(self, *source, *ability);
                 if chapter_ok && self.matches(*source, f, &ctx) {
                     one(EventInfo {
                         object: Some(self.current(*source)),
@@ -3044,7 +3015,7 @@ impl Game {
                 continue;
             };
             // Doesn't trigger again until it has resolved / left the stack.
-            let key = (src, a.uid);
+            let key = (src, crate::text_change::root_uid(a.uid));
             if self.state_triggers_active.contains(&key) {
                 continue;
             }
@@ -3085,7 +3056,7 @@ impl Game {
             let TriggerCond::StateOf(f) = &t.trigger else {
                 continue;
             };
-            let key = (src, a.uid);
+            let key = (src, crate::text_change::root_uid(a.uid));
             if self.state_triggers_active.contains(&key) {
                 continue;
             }
@@ -3130,7 +3101,8 @@ impl Game {
         a: &Ability,
         event: EventInfo,
     ) -> Vec<PendingTrigger> {
-        self.state_triggers_active.insert((src, a.uid));
+        let key = (src, crate::text_change::root_uid(a.uid));
+        self.state_triggers_active.insert(key);
         let additional = self
             .statics
             .other
@@ -3323,6 +3295,7 @@ impl Game {
         key: (ObjectId, u64),
         id: Option<ObjectId>,
     ) {
+        let key = (key.0, crate::text_change::root_uid(key.1));
         if self.state_triggers_active.contains(&key) && !self.state_trigger_waits(key, id) {
             self.state_triggers_active.remove(&key);
         }
@@ -3334,7 +3307,7 @@ impl Game {
         let elsewhere = crate::multiplayer::grand_melee::other_stacks(self);
         self.pending_triggers
             .iter()
-            .any(|t| (t.source, t.ability.uid) == key)
+            .any(|t| (t.source, crate::text_change::root_uid(t.ability.uid)) == key)
             || (self.stack.iter().copied().chain(elsewhere))
                 .any(|s| Some(s) != but && self.triggered_key(s) == Some(key))
     }
@@ -3345,7 +3318,7 @@ impl Game {
         let si = self.obj(id).stack.as_deref()?;
         match &si.kind {
             StackKind::Triggered { source, ability } if si.window.from.is_none() => {
-                Some((*source, ability.uid))
+                Some((*source, crate::text_change::root_uid(ability.uid)))
             }
             _ => None,
         }
@@ -3515,7 +3488,7 @@ impl Game {
         // CR 605.4a: it resolves now; count it like a resolution from the stack.
         if let Some(o) = self.objects.get_mut(t.source.0 as usize) {
             *o.triggers_this_turn
-                .entry(t.ability.uid | turn_keys::RESOLVED)
+                .entry(crate::text_change::root_uid(t.ability.uid) | turn_keys::RESOLVED)
                 .or_insert(0) += 1;
         }
         let outer = self.perform(Some(crate::event_causes::Performing {
@@ -3881,4 +3854,14 @@ pub(crate) fn on_sacrifice(t: &TriggerCond) -> bool {
         TriggerCond::AnyOf(ts) => ts.iter().all(on_sacrifice),
         _ => false,
     }
+}
+
+/// "At the beginning of the [step] of enchanted creature's controller".
+fn at_beginning_of_hosts_step(cond: &TriggerCond) -> bool {
+    let TriggerCond::Where { trigger, cond } = cond else {
+        return false;
+    };
+    matches!(**trigger, TriggerCond::BeginningOf { .. })
+        && matches!(cond, Condition::PlayerMatches(PlayerRef::ControllerOf(s), PlayerFilter::Active)
+            if matches!(**s, Sel::AttachedTo))
 }

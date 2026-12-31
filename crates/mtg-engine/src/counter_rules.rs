@@ -219,8 +219,12 @@ pub fn stun_instead_of_untap(g: &mut Game, obj: ObjectId) -> bool {
 /// [permanent] you control", CR 107.6, 118.3). A stun counter's replacement effect
 /// replaces the untap with removing the counter, which still pays the cost (CR 122.1d);
 /// but when its stun counters can't be removed, neither happens, so the cost can't be
-/// paid (ruling on Fear of Sleep Paralysis).
+/// paid (ruling on Fear of Sleep Paralysis). Nor can it with a permanent that "can't become
+/// untapped" (CR 614.17b).
 pub fn can_untap_for_cost(g: &Game, obj: ObjectId) -> bool {
+    if crate::prohibitions::object_cant(g, obj, ObjectAction::Untapped) {
+        return false;
+    }
     g.obj(obj).counter(counters::STUN) == 0
         || !crate::game_rules::counters_cant_be_removed(g, Entity::Object(obj), counters::STUN)
 }

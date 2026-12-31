@@ -112,8 +112,7 @@ impl KeywordRules for GameRules4 {
         }
         use crate::linked_notes::{LinkKey, Noted};
         let turn = g.turn.number;
-        let done = g.obj(src).activations_this_turn.get(&ctx.ability_uid);
-        let done = done.copied().unwrap_or(0);
+        let done = g.obj(src).times_activated_this_turn(ctx.ability_uid);
         let key = LinkKey::rule(MORE_LOYALTY_ROWS);
         g.linked_notes.retain(&key, |r| r[0] == Noted::Turn(turn));
         g.linked_notes.push(

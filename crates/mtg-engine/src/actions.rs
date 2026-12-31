@@ -111,8 +111,30 @@ impl Game {
                 m
             })
             .collect();
-        // CR 400.6: an object a state-based action is moving at the same time.
-        let mut moves = crate::zones::contradictory_moves(self, moves);
+        // CR 400.6: an object a state-based action is moving at the same time. (One that goes
+        // where that action puts it doesn't move here.)
+        let all: Vec<ObjectId> = moves.iter().map(|m| m.obj).collect();
+        let moves = crate::zones::contradictory_moves(self, moves);
+        let left: Vec<ObjectId> = moves.iter().map(|m| m.obj).collect();
+        let (moved, started) = self.move_objects_there(moves, arranged);
+        if left.len() == all.len() {
+            return (moved, started);
+        }
+        let of = |o: &ObjectId| left.iter().position(|x| x == o);
+        (
+            all.iter().map(|o| moved[of(o)?]).collect(),
+            all.iter()
+                .map(|o| of(o).is_some_and(|i| started[i]))
+                .collect(),
+        )
+    }
+
+    /// [`Game::move_objects_arranging`], once it's settled which of them move.
+    fn move_objects_there(
+        &mut self,
+        mut moves: Vec<MoveEv>,
+        arranged: Vec<Arrangement>,
+    ) -> (Vec<Option<ObjectId>>, Vec<bool>) {
         // The objects one instruction moves to several places move together (`one_move.rs`),
         // and what an effect being applied to how a permanent enters has players move moves
         // as the permanent enters (`entry_actions.rs`).
@@ -1256,7 +1278,7 @@ impl Game {
                 from: host,
             });
         }
-        if from == Zone::Battlefield {
+        if from == Zone::Battlefield || crate::merge::never_melded(self.obj(old_id), m.to) {
             // CR 731.3: the other components of a merged or melded permanent.
             crate::merge::after_leaving(self, old_id, new_id, &m);
         }
@@ -1555,9 +1577,10 @@ impl Game {
             }
             return out;
         }
+        let set_aside = crate::discard_rules::set_aside(self, &moves);
         let shown: Vec<bool> = moves
             .iter()
-            .map(|m| crate::reveal::is_revealed(self, m.obj))
+            .map(|m| set_aside || crate::reveal::is_revealed(self, m.obj))
             .collect();
         let since = self.events.len();
         let news = self.move_objects(moves);
@@ -1700,12 +1723,12 @@ impl Game {
         if !self.is_in_zone(obj, Zone::Battlefield) || !o.tapped || o.phased_out {
             return false;
         }
-        // CR 122.1d: a stun counter's replacement effect.
-        if crate::counter_rules::stun_instead_of_untap(self, obj) {
+        // "can't become untapped": then a stun counter doesn't replace it either (CR 614.17c).
+        if crate::prohibitions::object_cant(self, obj, ObjectAction::Untapped) {
             return false;
         }
-        // "can't become untapped".
-        if crate::prohibitions::object_cant(self, obj, ObjectAction::Untapped) {
+        // CR 122.1d: a stun counter's replacement effect.
+        if crate::counter_rules::stun_instead_of_untap(self, obj) {
             return false;
         }
         self.objects[obj.0 as usize].tapped = false;
@@ -2513,6 +2536,7 @@ impl Game {
             .flatten()
             .map(|(_, c, e)| (c, e))
             .collect();
+        followups.retain(|(c, e)| !crate::prevention::waits_for_prevention(e, c));
         let prevention_gains = crate::life_totals::take_prevention_gains(self, &mut followups);
         self.post_replacement_effects.extend(followups);
         crate::prevention::merge_prevention_events(self, first_event);
@@ -3033,6 +3057,11 @@ impl Game {
                     etb.copiable_mods = spec.copy_exceptions.clone();
                 }
                 _ => {
+                    // A copy of a merged permanent has one face, whatever cards represent
+                    // that permanent (CR 707.8a, 731.2i).
+                    if crate::merge::is_merged(self, src) {
+                        self.objects[tok.0 as usize].card = None;
+                    }
                     etb.copy_of = Some(src);
                     etb.copy_exceptions = spec.copy_exceptions.clone();
                     // Its copiable values are fixed as the token is created (CR 111.10,

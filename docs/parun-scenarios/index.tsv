@@ -6159,7 +6159,7 @@ cast/cr-707-10-a-copy-of-a-spell-with-glacial-ray-spliced-on-deals-its-2-to-a-ne
 cast/cr-707-10-a-copy-of-a-spliced-spell-has-the-spliced-text	pass		open: an answer nobody asked for
 cast/cr-707-10-a-double-major-copy-of-a-dashed-scout-attacks-and-is-returned	pass		open: a question only this engine asks
 cast/cr-707-10-a-double-major-copy-of-a-squadded-brigade-makes-its-own-token	pass		
-cast/cr-707-10-a-double-major-copy-of-a-web-slung-scarlet-spider-was-not-cast-using-web-slinging	fail		T1 PrecombatMain Scarlet Spider, Ben Reilly [12] power/toughness: expected 4/3, …
+cast/cr-707-10-a-double-major-copy-of-a-web-slung-scarlet-spider-was-not-cast-using-web-slinging	parun-wrong		707.10: the copy has the costs paid for the spell (Double Major's ruling), so its web-slinging cost counts as paid (702.194b)
 cast/cr-707-2-400-7-a-clone-of-a-dashed-scout-and-the-scout-flickered-neither-have-haste-nor-return	pass		open: a question only this engine asks
 cast/cr-707-2-a-clone-of-a-paid-mage-makes-no-token	pass		
 cast/cr-707-2-a-graveyard-card-that-is-a-copy-is-priced-at-the-copy-s-mana-cost	untranslated		no card "Synthetic Mirror of the Fallen"
@@ -7893,7 +7893,7 @@ combat/cr-613-11-tapestry-warden-compares-power-and-toughness-after-characterist
 combat/cr-613-1f-a-flier-that-loses-flying-to-sky-tether-may-no	pass		
 combat/cr-613-1f-hammerheim-takes-both-landwalks-and-the-hag-can-be	pass		
 combat/cr-613-7-a-humility-older-than-the-suspect-leaves-rule-701-60c-s-ability-in-plac	pass		
-combat/cr-613-7-a-humility-younger-than-the-suspect-removes-it	fail		T1 DeclareAttackers $suspect (Goblin Piker) "menace": expected 0, got 1
+combat/cr-613-7-a-humility-younger-than-the-suspect-removes-it	differs	interp:suspected-abilities-dated-from-becoming-suspected	
 combat/cr-702-10b-a-hasty-creature-and-a-sick-one-in-the-same-declaration	pass		
 combat/cr-702-111b-a-declaration-in-which-one-creature-blocks-a	pass		
 combat/cr-702-111b-a-lone-goblin-piker-is-not-asked-to-block-a-boggart-brute-so-declining-is-the	pass		
@@ -9997,15 +9997,15 @@ cr-113-6k-titanbones-discarded-into-the-command-zone-gains-three-life	pass
 cr-115-7e-a-target-kept-among-new-ones-is-not-targeted-anew-though-its-types-changed	pass		open: an answer nobody asked for, a question only this engine asks
 cr-118-11-mirror-mad-phantasm-kept-in-the-command-zone-still-reveals	pass		open: a question only this engine asks
 cr-118-11-scion-of-the-ur-dragon-copies-a-dragon-rest-in-peace-exiled	pass		
-cr-118-12-doubling-season-does-not-double-cyclone-sire-s-counters	fail		T1 PrecombatMain +1/+1 counters on $forest (Forest): expected 3, got 6
-cr-118-12-doubling-season-does-not-double-thought-gorger-s-counters	fail		T1 BeginningOfCombat +1/+1 counters on Thought Gorger [18]: expected 3, got 6
+cr-118-12-doubling-season-does-not-double-cyclone-sire-s-counters	differs	interp:cost-paid-as-an-ability-resolves-is-also-its-effect	
+cr-118-12-doubling-season-does-not-double-thought-gorger-s-counters	differs	interp:cost-paid-as-an-ability-resolves-is-also-its-effect	
 cr-118-12-library-of-leng-does-not-reach-argentum-masticore-s-discard	pass		
-cr-118-12-library-of-leng-does-not-reach-disciple-of-deceit-s-discard	fail		T1 Upkeep $found (Gray Ogre) isn't among ChooseEntities { source: Some(ObjectId(…
-cr-118-12-library-of-leng-does-not-reach-fable-of-the-mirror-breaker-s-discard	fail		T1 PrecombatMain alice is asked YesNo { source: Some(ObjectId(1)), prompt: "Appl…
-cr-118-12-library-of-leng-does-not-reach-kindle-the-carnage-s-discard	fail		T1 PrecombatMain alice is asked YesNo { source: Some(ObjectId(8)), prompt: "You …
+cr-118-12-library-of-leng-does-not-reach-disciple-of-deceit-s-discard	differs	interp:cost-paid-as-an-ability-resolves-is-also-its-effect	
+cr-118-12-library-of-leng-does-not-reach-fable-of-the-mirror-breaker-s-discard	differs	interp:cost-paid-as-an-ability-resolves-is-also-its-effect	
+cr-118-12-library-of-leng-does-not-reach-kindle-the-carnage-s-discard	harness		our game goes on asking whether to repeat the process with an empty hand, which does nothing
 cr-118-12-library-of-leng-does-not-reach-molten-tail-masticore-s-discard	pass		
-cr-118-12-library-of-leng-does-not-reach-neheb-dreadhorde-champion-s-discard	fail		T1 CombatDamage alice is asked YesNo { source: Some(ObjectId(1)), prompt: "Apply…
-cr-118-12-library-of-leng-does-not-reach-u-s-s-enterprise-c-s-discard	fail		T1 PrecombatMain alice is asked YesNo { source: Some(ObjectId(0)), prompt: "Appl…
+cr-118-12-library-of-leng-does-not-reach-neheb-dreadhorde-champion-s-discard	differs	interp:cost-paid-as-an-ability-resolves-is-also-its-effect	
+cr-118-12-library-of-leng-does-not-reach-u-s-s-enterprise-c-s-discard	differs	interp:cost-paid-as-an-ability-resolves-is-also-its-effect	
 cr-118-12-library-of-leng-does-not-reach-wolf-of-devils-breach-s-discard	pass		
 cr-118-12-mirror-mad-phantasm-killed-in-response-reveals-nothing	untranslated		view Witnessed
 cr-118-12-thought-gorger-killed-before-its-trigger-resolves-discards-nothing	pass		
@@ -10876,7 +10876,7 @@ damage-replacement/cr-615-13-another-card-s-prevention-of-the-same-4-on-the-same
 damage-replacement/cr-615-13-another-card-s-prevention-of-the-same-4-on-the-same-creature-is-not-th--control	pass		open: an answer nobody asked for, a question only this engine asks
 damage-replacement/cr-615-13-control-without-spider-punk-the-prevented-3-fires-the-vindicator-s-trigger-and-r	pass		
 damage-replacement/cr-615-13-no-prevention-no-trigger-the-same-damage-lands-and-the-squire-stays-a-1-1	pass		
-damage-replacement/cr-615-13-one-application-over-two-attackers-fires-once-naming-both	fail		T1 CombatDamage the stack: expected [TriggerOf(Named("Judgment of Alexander", 1)…
+damage-replacement/cr-615-13-one-application-over-two-attackers-fires-once-naming-both	differs	interp:prevented-from-a-creature-triggers-for-each-creature	
 damage-replacement/cr-615-13-one-prevention-effect-across-two-simultaneous-events-fires-the-ability-once	pass		
 damage-replacement/cr-615-13-someone-else-s-prevention-fires-the-squire-but-only-for-damage-to-a-player	pass		
 damage-replacement/cr-615-13-the-other-disjunct-a-red-source-gains-the-life-too	pass		
@@ -14056,7 +14056,7 @@ entry-replacement/cr-608-2h-a-doll-that-has-left-still-damages-the-chosen-player
 entry-replacement/cr-608-2i-the-damage-is-this-turn-s-the-handoff-clears-it	pass		
 entry-replacement/cr-610-3-an-orb-of-dreams-freed-by-overlaid-terrain-s-sacrifice-does-not-tap-the-terrain	pass		open: a question only this engine asks
 entry-replacement/cr-610-4-an-imposing-sovereign-freed-by-overlaid-terrain-s-sacrifice-does-not-tap-the-terrain	pass		open: a question only this engine asks
-entry-replacement/cr-611-2a-a-land-is-no-forest-to-heart-of-yavimaya-once-another-takes-gaea-s-liege	fail		T1 PrecombatMain alice is asked ChooseEntities { source: Some(ObjectId(5)), prom…
+entry-replacement/cr-611-2a-a-land-is-no-forest-to-heart-of-yavimaya-once-another-takes-gaea-s-liege	differs	interp:entries-worked-out-before-anything-moves	
 entry-replacement/cr-611-2a-a-land-is-no-forest-to-heart-of-yavimaya-once-devouring-hellion-takes-gaea-s-liege	pass		open: a question only this engine asks (4 times)
 entry-replacement/cr-611-2b-a-land-sin-took-the-flood-counter-from-is-no-island-to-soldevi-excavations	pass		open: an answer nobody asked for, a question only this engine asks (3 times)
 entry-replacement/cr-612-2-122-1-hacked-island-swamp-the-two-rows-merge-into-one	untranslated		counter of Hexproof
@@ -14092,7 +14092,7 @@ entry-replacement/cr-614-12b-devouring-hellion-may-not-take-the-ashaya-heart-of-
 entry-replacement/cr-614-12b-devouring-hellion-may-not-take-the-gaea-s-liege-heart-of-yavimaya-needs	untranslated		answer OrderTimestamps
 entry-replacement/cr-614-12b-sin-may-not-take-the-flood-counter-soldevi-excavations-needs	pass		open: an answer nobody asked for (2 times), a question only this engine asks (2 times)
 entry-replacement/cr-614-12b-sin-may-take-counters-from-the-forest-heart-of-yavimaya-then-sacrifices	pass		open: an answer nobody asked for (2 times), a question only this engine asks (2 times)
-entry-replacement/cr-614-12b-the-first-lake-of-the-dead-may-not-take-the-urborg-the-second-needs	fail		T1 PrecombatMain alice is asked ChooseEntities { source: Some(ObjectId(3)), prom…
+entry-replacement/cr-614-12b-the-first-lake-of-the-dead-may-not-take-the-urborg-the-second-needs	differs	interp:entries-worked-out-before-anything-moves	
 entry-replacement/cr-614-13a-sutured-ghoul-victimized-beside-thunder-thrash-elder-can-t-exile-what-it-devoured	untranslated		an answer that wasn't offered
 entry-replacement/cr-614-16-doubling-season-does-not-reach-a-player-s-counters	pass		
 entry-replacement/cr-614-17a-rescuer-sphinx-returning-solemnity-enters-without-a-counter	pass		
@@ -14147,8 +14147,8 @@ entry-replacement/cr-616-1-foggy-swamp-visions-clone-copy-applied-first-copies-b
 entry-replacement/cr-616-1-grizzly-bears-enter-before-sin-strips-master-biomancer	pass		open: an answer nobody asked for (3 times), a question only this engine asks (2 times)
 entry-replacement/cr-616-1-grizzly-bears-enter-before-sin-strips-master-biomancer--control	untranslated		answer OrderTimestamps
 entry-replacement/cr-616-1-ixidron-and-a-clone-exhumed-together-apply-in-apnap-order	pass		
-entry-replacement/cr-616-1-ixidron-and-a-clone-of-two-nonactive-players-exhumed-together-apply-in-turn-order	fail		T2 PrecombatMain alice "Grizzly Bears" in Battlefield: expected 0, got 1
-entry-replacement/cr-616-1-ixidron-and-a-clone-returning-together-apply-in-apnap-order	fail		T3 PrecombatMain bob "Grizzly Bears" in Battlefield: expected 0, got 1
+entry-replacement/cr-616-1-ixidron-and-a-clone-of-two-nonactive-players-exhumed-together-apply-in-turn-order	differs	interp:entries-worked-out-before-anything-moves	
+entry-replacement/cr-616-1-ixidron-and-a-clone-returning-together-apply-in-apnap-order	differs	interp:entries-worked-out-before-anything-moves	
 entry-replacement/cr-616-1-ixidron-and-a-clone-returning-together-apply-in-apnap-order--control	pass		
 entry-replacement/cr-616-1-ixidron-and-carrion-crow-victimized-together-raise-no-order	pass		open: an answer nobody asked for, a question only this engine asks
 entry-replacement/cr-616-1-mirror-match-warden-copy-applied-first-counts-bears-elder-copy-devours	pass		open: an answer nobody asked for (3 times)
@@ -15066,9 +15066,9 @@ face-down/cr-603-10a-the-witness-destroyed-alongside-it-still-draws	untranslated
 face-down/cr-603-2-a-face-up-skirk-marauder-does-not-fire-off-the-other-one-turning-face-up	pass		
 face-down/cr-608-2d-the-engine-does-not-pick-and-cr-708-3-the-manifested-card-s-enters-abi	pass		
 face-down/cr-613-4c-turning-one-face-up-drops-the-whisperer-by-two	pass		
-face-down/cr-613-7f-turning-face-down-restamps-the-permanent-after-a-removal-that-had-wiped-its-grant	fail		T1 PrecombatMain $suspect () "menace": expected 1, got 0
+face-down/cr-613-7f-turning-face-down-restamps-the-permanent-after-a-removal-that-had-wiped-its-grant	differs	interp:suspected-abilities-dated-from-becoming-suspected	
 face-down/cr-613-7f-turning-face-down-restamps-the-permanent-after-a-removal-that-had-wiped-its-grant-2	pass		
-face-down/cr-613-7f-turning-face-up-restamps-the-permanent-after-a-removal-that-had-wiped-its-grant	fail		T1 PrecombatMain $suspect (Repeat Offender) "menace": expected 1, got 0
+face-down/cr-613-7f-turning-face-up-restamps-the-permanent-after-a-removal-that-had-wiped-its-grant	differs	interp:suspected-abilities-dated-from-becoming-suspected	
 face-down/cr-613-7f-turning-face-up-restamps-the-permanent-after-a-removal-that-had-wiped-its-grant-2	pass		open: an answer nobody asked for
 face-down/cr-614-12-a-creature-entering-beside-ixidron-enters-face-up	pass		
 face-down/cr-614-12-two-creatures-out-make-the-clause-true-for-both-so-the-row-taps-both	untranslated		no card "Synthetic Encircling Net"
@@ -22952,7 +22952,7 @@ life-replacement/cr-120-4c-a-simultaneous-life-gain-keeps-the-same-event-off-the
 life-replacement/cr-120-4c-angel-s-grace-does-not-shield-a-player-life-loss-took-to-0	pass		
 life-replacement/cr-120-4c-damage-is-not-a-payment-so-the-row-does-not-see-it	pass		
 life-replacement/cr-120-4c-elderscale-wurm-reads-the-life-before-a-lifelink-gain-from-the-same-damage	pass		
-life-replacement/cr-120-4c-elderscale-wurm-reads-the-life-before-tainted-remedy-s-loss-from-the-same-damage	fail		T1 EndOfCombat bob life: expected 6, got 5
+life-replacement/cr-120-4c-elderscale-wurm-reads-the-life-before-tainted-remedy-s-loss-from-the-same-damage	differs	interp:life-total-reduced-by-an-event-replaced-once	
 life-replacement/cr-120-4c-the-damage-road-proposes-its-loss-once-and-the-row-resizes-it-once	untranslated		view DamageDealt
 life-replacement/cr-120-4c-worship-does-not-shield-a-player-already-below-1-life	pass		
 life-replacement/cr-120-4d-damage-that-does-not-reach-the-floor-is-left-alone	pass		
@@ -22964,7 +22964,7 @@ life-replacement/cr-510-2-two-simultaneous-hits-still-leave-exactly-1	pass
 life-replacement/cr-604-2-with-no-creature-worship-s-clause-is-inactive-and-the-whole-3-lands	pass		
 life-replacement/cr-609-1-rain-of-gore-turns-a-lifelink-gain-from-its-controller-s-fight-spell-into-a-loss	pass		
 life-replacement/cr-609-1-rain-of-gore-turns-a-spell-s-gain-for-its-caster-into-a-loss-but-not-another-player-s	pass		
-life-replacement/cr-614-1-rain-of-gore-turns-the-gain-words-of-worship-substitutes-for-a-draw-step-draw-into-a	fail		T2 Draw alice life: expected 15, got 25
+life-replacement/cr-614-1-rain-of-gore-turns-the-gain-words-of-worship-substitutes-for-a-draw-step-draw-into-a	differs	interp:modified-event-caused-only-by-a-resolving-spell-or-ability	
 life-replacement/cr-614-10-plagiarize-takes-the-target-player-s-draws-and-nobody-else-s	pass		
 life-replacement/cr-614-10-plagiarize-takes-the-target-player-s-draws-and-nobody-else-s--control	pass		
 life-replacement/cr-614-11-an-empty-library-still-gets-the-life-and-no-failed-draw-is-recorded	pass		
@@ -24646,8 +24646,8 @@ mana/cr-613-11-upwelling-is-symmetric-an-opponent-s-unspent-mana-is-kept-too	pas
 mana/cr-613-11-upwelling-keeps-its-controller-s-unspent-mana	pass		
 mana/cr-613-1f-humility-strips-dryad-arbor-s-cr-305-6-mana-ability	pass		
 mana/cr-613-1f-humility-strips-dryad-arbor-s-cr-305-6-mana-ability-control	pass		
-mana/cr-613-1f-pili-pala-does-not-tap-again-once-ashnod-s-altar-sacrifices-citanul-hierophants	fail		T1 PrecombatMain offers of alice: not offered: Cast $wolf (Watchwolf)
-mana/cr-613-1f-sacrificing-sludge-monster-frees-a-slimed-llanowar-elves-to-pay	fail		T1 PrecombatMain offers of alice: not offered: Cast $growth (Giant Growth)
+mana/cr-613-1f-pili-pala-does-not-tap-again-once-ashnod-s-altar-sacrifices-citanul-hierophants	engine-gap	docs/agents/engine-gaps.md	a payment whose sacrifice takes away another source's mana ability
+mana/cr-613-1f-sacrificing-sludge-monster-frees-a-slimed-llanowar-elves-to-pay	engine-gap	docs/agents/engine-gaps.md	a payment whose sacrifice gives back another source's mana ability
 mana/cr-614-17-empowered-autogenerator-under-solemnity-counts-no-new-counter	pass		
 mana/cr-614-17b-bob-s-tapped-dryad-arbor-under-blossombind-can-t-be-untapped-to-pay-t	fail		T1 PrecombatMain offers of alice: offered: ActivateManaAbility $explorers (Benth…
 mana/cr-614-17b-bob-s-tapped-dryad-arbor-under-blossombind-can-t-be-untapped-to-pay-t--control	pass		
@@ -24655,12 +24655,12 @@ mana/cr-614-1a-empowered-autogenerator-under-doubling-season-adds-two-more	pass
 mana/cr-614-1c-hickory-woodlot-enters-tapped-with-two-depletion-counters	pass		open: an answer nobody asked for
 mana/cr-614-1c-workhorse-enters-with-four-1-1-counters-so-it	pass		
 mana/cr-614-5-enduring-angel-replaces-both-teammates-losses-for-the-unspent-mana-one-step-takes	fail		T1 BeginningOfCombat carol life: expected 31, got 33
-mana/cr-614-6-gaea-s-cradle-taps-before-the-pale-curtain-samurai-is-sacrificed	fail		T1 PrecombatMain offers of alice: not offered: Cast $spell (Gurmag Angler)
+mana/cr-614-6-gaea-s-cradle-taps-before-the-pale-curtain-samurai-is-sacrificed	engine-gap	docs/agents/engine-gaps.md	a payment whose sacrifice changes what another source makes
 mana/cr-614-6-gaea-s-cradle-taps-before-the-pale-curtain-samurai-is-sacrificed--control	pass		
-mana/cr-614-6-gurmag-angler-delves-what-follows-the-pale-curtain-samurai	fail		T1 PrecombatMain offers of alice: not offered: Cast $spell (Gurmag Angler)
+mana/cr-614-6-gurmag-angler-delves-what-follows-the-pale-curtain-samurai	engine-gap	docs/agents/engine-gaps.md	a payment whose sacrifice adds cards to delve
 mana/cr-614-6-gurmag-angler-delves-what-follows-the-pale-curtain-samurai--control	pass		
 mana/cr-614-6-gurmag-angler-delves-what-follows-the-pale-curtain-samurai--tower-control	pass		
-mana/cr-614-6-the-pale-curtain-samurai-and-not-memnite-feeds-three-tree-city	fail		T1 PrecombatMain offers of alice: not offered: Cast $spell (Gurmag Angler)
+mana/cr-614-6-the-pale-curtain-samurai-and-not-memnite-feeds-three-tree-city	engine-gap	docs/agents/engine-gaps.md	a payment whose sacrifice changes what another source makes
 mana/cr-614-6-the-pale-curtain-samurai-and-not-memnite-feeds-three-tree-city--control	pass		
 mana/cr-615-1-a-prevented-ancient-tomb-leaves-the-life-for-dismember	pass		open: a question only this engine asks (2 times)
 mana/cr-616-1-the-mana-named-stands-where-empowered-autogenerator-s-counters-make-it	pass		open: an answer nobody asked for, a question only this engine asks
@@ -26406,7 +26406,7 @@ move-counter/cr-608-2d-the-may-is-not-put-when-the-artifact-bears-no-counter	fai
 move-counter/cr-608-2d-the-may-is-not-put-when-the-artifact-bears-no-counter--control	pass		open: a question only this engine asks
 move-counter/cr-608-2f-the-counters-gathered-off-many-permanents-arrive-as-one-placement-per-kind	untranslated		unsupported card "Takesies"
 move-counter/cr-608-2f-the-whole-sweep-arrives-as-one-placement-per-kind-not-one-per-giver	untranslated		view Asked
-move-counter/cr-614-16-an-opponent-s-vorinclex-halves-the-whole-batch-once	fail		at the end: alice life: expected 21, got 23
+move-counter/cr-614-16-an-opponent-s-vorinclex-halves-the-whole-batch-once	differs	interp:counters-moved-counted-as-removed	
 move-counter/cr-702-26b-an-artifact-phased-out-in-response-to-its-own-trigger-moves-nothing	fail		T1 PrecombatMain alice is asked YesNo { source: Some(ObjectId(11)), prompt: "You…
 move-counter/every-kind-on-the-first-creature-crosses-at-once-whole-tally-and-all	pass		open: an answer nobody asked for, a question only this engine asks (2 times)
 move-counter/one-counter-of-each-of-two-kinds-crosses-on-one-answer	untranslated		answer ChooseMovedCounters
@@ -28284,7 +28284,7 @@ out-of-the-tombs/cr-108-2b-out-of-the-tombs-replaces-draws-from-a-library-holdin
 out-of-the-tombs/cr-608-2d-out-of-the-tombs-offers-no-creature-card-that-can-t-enter	pass		
 out-of-the-tombs/cr-614-11-out-of-the-tombs-returns-a-chosen-creature-for-each-draw-from-an-empty-library	pass		
 out-of-the-tombs/cr-614-11a-out-of-the-tombs-return-sacrificed-to-land-equilibrium-is-there-for-the-next-draw	fail		T1 PrecombatMain alice is asked ChooseEntities { source: Some(ObjectId(6)), prom…
-out-of-the-tombs/cr-614-6-out-of-the-tombs-return-containment-priest-exiles-loses-alice-the-game	fail		at the end: the result: expected Some([PlayerId(1)]), got None
+out-of-the-tombs/cr-614-6-out-of-the-tombs-return-containment-priest-exiles-loses-alice-the-game	differs	interp:if-you-do-holds-though-the-action-was-replaced	"if you can't" isn't met: the card was moved, to exile instead
 out-of-the-tombs/out-of-the-tombs-mills-as-many-cards-as-its-eon-counters-then-returns-a-milled-creature	pass		open: a question only this engine asks
 out-of-the-way-costs-two-less-at-a-green-permanent-bounces-it-and-draws	pass		open: an answer nobody asked for (2 times)
 out-of-time-untaps-and-phases-out-every-creature-and-counts-them	pass		
@@ -29171,8 +29171,8 @@ plague-fiend-destroys-a-creature-it-damages-unless-that-creatures-controller-pay
 plague-mare-shrinks-opponents-creatures-and-evades-white-blockers	pass		
 plague-nurse-gives-each-other-toxic-creature-toxic-one-once-each-turn	pass		
 plague-of-vermin/cr-608-2c-plague-of-vermin-repeats-until-no-one-pays-life	pass		open: a question only this engine asks (3 times)
-plague-of-vermin/cr-614-6-plague-of-vermin-counts-no-life-paid-where-ashiok-exiles-cards-instead	fail		T1 PrecombatMain alice is asked ChooseNumber { source: Some(ObjectId(17)), promp…
-plague-of-vermin/cr-614-6-plague-of-vermin-counts-the-doubled-loss-bloodletter-of-aclazotz-makes	fail		T1 PrecombatMain bob "Rat Token" in Battlefield: expected 6, got 3
+plague-of-vermin/cr-614-6-plague-of-vermin-counts-no-life-paid-where-ashiok-exiles-cards-instead	differs	interp:life-paid-is-the-payment-chosen	
+plague-of-vermin/cr-614-6-plague-of-vermin-counts-the-doubled-loss-bloodletter-of-aclazotz-makes	differs	interp:life-paid-is-the-payment-chosen	
 plague-rats-counts-every-plague-rats-on-the-battlefield	pass		
 plague-reaver-exiled-by-leyline-of-the-void-still-returns-at-their-next-upkeep	pass		open: an answer nobody asked for
 plague-reaver-exiled-from-the-graveyard-before-their-next-upkeep-stays-exiled	pass		open: an answer nobody asked for
@@ -29274,7 +29274,7 @@ planechase/cr-608-2c-walking-to-mojave-desert-gives-a-snake-to-the-player-whose-
 planechase/cr-610-4-unyaro-phases-every-creature-out-until-a-player-planeswalks	untranslated		unsupported card "Unyaro"
 planechase/cr-614-12a-ambush-commander-on-jund-devours-none-of-the-forests-it-will-animate	untranslated		keyword Devour of another form
 planechase/cr-614-12a-ambush-commander-on-jund-devours-none-of-the-forests-it-will-animate--control	untranslated		keyword Devour of another form
-planechase/cr-614-1a-susan-foreman-rearranges-the-top-two-planar-cards-before-a-planeswalk	fail		T1 PrecombatMain alice Command: expected [Label("naya")], got ["Panopticon [6]"]
+planechase/cr-614-1a-susan-foreman-rearranges-the-top-two-planar-cards-before-a-planeswalk	harness		their choice is the card kept on top; ours is what goes to the bottom
 planechase/cr-614-1a-susan-foreman-rearranges-the-top-two-planar-cards-before-a-planeswalk--control	pass		
 planechase/cr-614-5-two-ichor-elixirs-add-two-planar-dice-and-ignore-two	untranslated		view Prompt ChooseDieResult
 planechase/cr-701-31c-susan-foreman-arranges-the-planeswalk-a-plane-s-departing-owner-causes	fail		T1 BeginningOfCombat bob Command: expected [Label("naya")], got ["$tz (Tazeem)"]
@@ -29883,7 +29883,7 @@ player-effect/cr-613-1f-the-song-reaches-only-noncreature-artifacts-so-a-creatur
 player-effect/cr-613-6-the-song-s-set-is-fixed-at-layer-4-so-the-medallion-it-animates-loses-its-discount	pass		
 player-effect/cr-613-7-a-humility-earlier-than-nerd-rage-leaves-the-granted-ability-so-bob-kee	pass		
 player-effect/cr-613-7-a-humility-later-than-nerd-rage-takes-the-granted-ability-so-bob-discar	pass		open: a question only this engine asks
-player-effect/cr-613-8b-an-evolution-on-the-piker-waits-for-the-edgewalker-s-text	fail		T1 PrecombatMain offers of alice: not offered: Cast $zombie (Whipstitched Zombie…
+player-effect/cr-613-8b-an-evolution-on-the-piker-waits-for-the-edgewalker-s-text	differs	interp:text-changes-dont-depend-on-each-other	
 player-effect/cr-614-17a-goblin-welder-sacrificing-platinum-emperion-lets-no-life-be-paid	pass		
 player-effect/cr-614-17d-platinum-emperion-entering-beside-temple-garden-lets-its-life-be-paid	pass		
 player-effect/cr-616-1-the-player-controlling-the-searcher-chooses-which-opposition-agent-s-exile-applies	fail		T1 PrecombatMain carol is asked ChooseOption { source: Some(ObjectId(10)), promp…
@@ -30566,13 +30566,13 @@ projection/cr-305-7-613-8-blood-moon-strips-urborg-to-a-blood-moon-older	pass
 projection/cr-305-7-613-8a-rootpath-purifier-first-urborg-blood-moon-older	pass		
 projection/cr-305-7-613-8a-rootpath-purifier-first-urborg-keeps-urborg-older	pass		
 projection/cr-305-7-a-blood-moon-d-creature-land-keeps-its-creature-types	pass		
-projection/cr-305-7-blood-moon-strips-an-ashaya-animated-blood-moon-older	fail		T1 PrecombatMain $token (Culling Drone) subtypes: expected ["Eldrazi", "Drone"],…
-projection/cr-305-7-blood-moon-strips-an-ashaya-animated-slivdrazi-older	fail		T1 PrecombatMain $token (Culling Drone) subtypes: expected ["Eldrazi", "Drone"],…
+projection/cr-305-7-blood-moon-strips-an-ashaya-animated-blood-moon-older	parun-wrong		613.8b: Blood Moon depends on Ashaya, which makes it a land, so it waits; then it is one of the nonbasic lands that become Mountains and lose their abilities, having started to apply (613.6)
+projection/cr-305-7-blood-moon-strips-an-ashaya-animated-slivdrazi-older	parun-wrong		613.8b: Blood Moon depends on Ashaya and waits for it, whatever the timestamps
 projection/cr-305-7-blood-moon-strips-an-ashaya-animated-slivdrazi-so--control	pass		
 projection/cr-305-7-conversion-turns-mountains-into-plains	pass		
 projection/cr-305-7-convincing-mirage-strips-urborg-s-ability-so-no-land-is-a	pass		
 projection/cr-305-7-song-of-the-dryads-strips-an-urborg-a-newer-one-with-the-stars-makes-no-land	pass		
-projection/cr-305-7-song-of-the-dryads-strips-an-urborg-an-older-oko-made-an-elk	fail		T1 PrecombatMain $urborg (Urborg, Tomb of Yawgmoth) subtypes: expected ["Forest"…
+projection/cr-305-7-song-of-the-dryads-strips-an-urborg-an-older-oko-made-an-elk	differs	interp:subtypes-removed-with-a-card-type-stay-removed-once-it-returns	
 projection/cr-305-7-volraths-shapeshifter-as-magus-of-the-moon-strips-urborg-and-reliquary-tower	pass		open: a question only this engine asks
 projection/cr-305-7-zhao-with-a-conqueror-counter-ends-galerider-sliver-for-escaped-shapeshifter	pass		
 projection/cr-305-7-zhao-with-a-conqueror-counter-ends-yavimaya-for-kird-ape	pass		
@@ -30642,7 +30642,7 @@ projection/cr-612-6-the-shapeshifter-as-silent-arbiter-bounds-the-attack--contro
 projection/cr-612-6-the-shapeshifter-has-the-full-text-of-the-top-card-of-its-controller-s	pass		
 projection/cr-612-6-the-shapeshifter-has-the-full-text-of-the-top-card-of-its-controller-s--ping	pass		
 projection/cr-612-6-the-shapeshifter-loses-anafenza-s-text-once-the-bolt-tops-the-graveyard	pass		
-projection/cr-612-6-two-hacks-rewrite-the-shapeshifter-s-glacial-crasher-gate-once	fail		T1 DeclareAttackers alice is asked DeclareAttackers { options: [(ObjectId(0), [P…
+projection/cr-612-6-two-hacks-rewrite-the-shapeshifter-s-glacial-crasher-gate-once	differs	interp:text-changes-dont-depend-on-each-other	
 projection/cr-612-6-two-hacks-rewrite-the-shapeshifter-s-glacial-crasher-gate-once--control	pass		
 projection/cr-612-6-volraths-shapeshifter-as-shapeshifter-chooses-and-reads-its-own-number	pass		
 projection/cr-612-6-with-a-noncreature-card-on-top-the-shapeshifter-is-its-printed-0-1	pass		
@@ -30690,8 +30690,8 @@ projection/cr-613-7a-rune-of-flight-s-grant-takes-its-later-timestamp-over-a-sec
 projection/cr-613-7a-without-the-grant-the-same-piker-is-a-frog-and-nothing-else	pass		
 projection/cr-613-7c-a-counter-put-on-after-humility-grants-flying	pass		
 projection/cr-613-7c-a-counter-put-on-before-humility-loses-flying	pass		
-projection/cr-613-8a-a-forest-one-with-the-stars-made-no-land-keeps-its-ability-under-a-jinx-to-forest	fail		T1 PrecombatMain alice can't Activate(Label("sapseep"), Some(0), Choices { targe…
-projection/cr-613-8a-a-land-one-with-the-stars-made-no-land-keeps-its-ability-under-jinx	fail		T1 PrecombatMain $forest (Forest) subtypes: expected ["Forest", "Swamp"], got ["…
+projection/cr-613-8a-a-forest-one-with-the-stars-made-no-land-keeps-its-ability-under-a-jinx-to-forest	differs	interp:land-type-set-in-timestamp-order-with-what-makes-the-land	
+projection/cr-613-8a-a-land-one-with-the-stars-made-no-land-keeps-its-ability-under-jinx	differs	interp:land-type-set-in-timestamp-order-with-what-makes-the-land	
 projection/cr-613-8a-a-p-t-defining-ability-reads-the-power-another-one-defines	untranslated		no card "Synthetic Echoing Mimic"
 projection/cr-613-8a-an-island-in-addition-waits-for-the-newer-ashaya-that-makes-it-a-land	pass		
 projection/cr-613-8a-ashaya-makes-zhao-a-land-in-its-own-mountain-ashaya-older	pass		
@@ -30704,7 +30704,7 @@ projection/cr-613-8a-duplicant-waits-for-a-later-maskwood-nexus-on-the-card-it-e
 projection/cr-613-8a-every-creature-type-waits-for-the-newer-march-that-makes-its-target-a-creature	pass		
 projection/cr-613-8a-evil-presence-on-an-ashaya-animated-harbinger-of-the-seas-ends-it	pass		
 projection/cr-613-8a-imagecrafter-waits-for-the-newer-march-that-makes-its-target-a-creature	pass		
-projection/cr-613-8a-jinx-waits-for-the-newer-ashaya-that-makes-its-target-a-land	fail		T1 PrecombatMain $bears (Grizzly Bears) subtypes: expected ["Bear", "Island"], g…
+projection/cr-613-8a-jinx-waits-for-the-newer-ashaya-that-makes-its-target-a-land	differs	interp:land-type-set-in-timestamp-order-with-what-makes-the-land	
 projection/cr-613-8a-new-new-york-s-vehicle-waits-for-the-newer-encroaching-mycosynth	untranslated		unsupported card "New New York"
 projection/cr-613-8a-psychic-paper-waits-for-the-newer-living-plane-that-makes-its-host-a-creature	pass		
 projection/cr-613-8a-song-of-the-dryads-ends-dryad-of-the-ilysian-grove-so-conversion-spares-urborg	pass		
@@ -30715,12 +30715,12 @@ projection/cr-613-8a-spreading-seas-on-an-ashaya-animated-magus-of-the-moon-ends
 projection/cr-613-8a-two-ashayas-each-apply-before-an-older-blood-moon	pass		
 projection/cr-613-8a-urborg-makes-every-land-a-swamp-so-kormus-bell--control	pass		
 projection/cr-613-8a-urborg-makes-every-land-a-swamp-so-kormus-bell-animates	pass		
-projection/cr-613-8b-a-hack-on-the-piker-waits-for-armored-galleon-s	fail		T1 DeclareAttackers $piker (Goblin Piker) can't attack
-projection/cr-613-8b-a-hack-on-the-piker-waits-for-armored-galleon-s-island	fail		T1 DeclareAttackers alice is asked DeclareAttackers { options: [(ObjectId(1), [P…
-projection/cr-613-8b-a-hack-on-the-piker-waits-for-kird-ape-s-text	fail		T1 PrecombatMain $piker (Goblin Piker) power/toughness: expected 3/3, got 2/1
-projection/cr-613-8b-a-swap-waits-for-the-later-one-that-makes-its-word	fail		T1 PrecombatMain $hag (Stalker Hag) "islandwalk": expected 2, got 1
-projection/cr-613-8b-a-text-change-waits-for-the-exchange-that-gives-it-a-word	fail		T1 PrecombatMain $piker (Goblin Piker) "islandwalk": expected 1, got 0
-projection/cr-613-8b-an-earlier-text-change-waits-for-the-later-one-it-depends-on	fail		T1 PrecombatMain $wraith (Bog Wraith) "forestwalk": expected 1, got 0
+projection/cr-613-8b-a-hack-on-the-piker-waits-for-armored-galleon-s	differs	interp:text-changes-dont-depend-on-each-other	
+projection/cr-613-8b-a-hack-on-the-piker-waits-for-armored-galleon-s-island	differs	interp:text-changes-dont-depend-on-each-other	
+projection/cr-613-8b-a-hack-on-the-piker-waits-for-kird-ape-s-text	differs	interp:text-changes-dont-depend-on-each-other	
+projection/cr-613-8b-a-swap-waits-for-the-later-one-that-makes-its-word	differs	interp:text-changes-dont-depend-on-each-other	
+projection/cr-613-8b-a-text-change-waits-for-the-exchange-that-gives-it-a-word	differs	interp:text-changes-dont-depend-on-each-other	
+projection/cr-613-8b-an-earlier-text-change-waits-for-the-later-one-it-depends-on	differs	interp:text-changes-dont-depend-on-each-other	
 projection/cr-613-8b-armored-galleon-s-hack-and-the-exchange-loop-back-to-timestamp-order	fail		T1 DeclareAttackers isn't refused: Attack([Label("spy")])
 projection/cr-613-8b-ashaya-animates-the-piker-and-blood-moon-blood-moon-older	pass		
 projection/cr-613-8b-ashaya-animates-the-piker-and-blood-moon-then-ashaya-older	pass		
@@ -30884,12 +30884,12 @@ psychic-battle/cr-603-2-115-7d-psychic-battle-lets-the-greatest-mana-value-s-rev
 psychic-battle/cr-603-2-psychic-battle-leaves-the-target-unchanged-on-a-tie	pass		
 psychic-battle/cr-603-2c-psychic-battle-triggers-once-for-a-spell-s-two-targets	pass		
 psychic-battle/cr-603-3d-603-2-psychic-battle-ignores-scab-clan-giant-s-random-target	fail		T1 PrecombatMain the stack: expected [TriggerOf(Named("Scab-Clan Giant", 1))], g…
-psychic-battle/cr-707-10c-603-2-psychic-battle-triggers-on-a-copy-s-kept-targets	fail		T1 PrecombatMain the stack: expected [TriggerOf(Label("pb")), Named("Lightning B…
+psychic-battle/cr-707-10c-603-2-psychic-battle-triggers-on-a-copy-s-kept-targets	differs	interp:choosing-targets-includes-changing-them	keeping a copy's targets chooses none
 psychic-battle/cr-707-10c-603-2-psychic-battle-triggers-on-a-target-chosen-for-transcantation-s-copy	untranslated		unsupported card "Transcantation"
 psychic-battle/cr-707-10d-603-2-psychic-battle-ignores-precursor-golem-s-copies	pass		open: an answer nobody asked for, a question only this engine asks
 psychic-battle/cr-707-10e-603-2-psychic-battle-ignores-frontline-heroism-s-copy-at-its-one-token	pass		
 psychic-battle/cr-707-10e-603-2-psychic-battle-triggers-on-beamsplitter-mage-s-chosen-creature	untranslated		answer ChooseLoopMembers
-psychic-battle/cr-707-10e-603-2-psychic-battle-triggers-on-frontline-heroism-s-copy-at-a-chosen-token	fail		T1 PrecombatMain the stack: expected [TriggerOf(Label("pb")), Named("Moment of T…
+psychic-battle/cr-707-10e-603-2-psychic-battle-triggers-on-frontline-heroism-s-copy-at-a-chosen-token	differs	interp:choosing-targets-includes-changing-them	a copy made to target something has its target set by the effect, which chooses none
 psychic-corrosion-mills-each-opponent-two-per-card-drawn	pass		open: a question only this engine asks (5 times)
 psychic-frog-draws-discards-for-a-counter-and-exiles-three-to-fly	pass		
 psychic-frog-draws-for-a-creature-planeswalker-its-combat-damage-killed	pass		
@@ -32329,11 +32329,11 @@ replacement/cr-109-5-corpsejack-menace-does-not-double-an-opponent-s-counters	pa
 replacement/cr-111-3-604-2-a-copy-of-the-brute-beside-a-demon-has-no-ability-yet-so-the-ledger-adds-none	untranslated		no card "Synthetic Minting Ledger"
 replacement/cr-111-3-a-copy-of-the-initiate-has-its-transform-ability-so-the-ledger-adds-one	untranslated		no card "Synthetic Minting Ledger"
 replacement/cr-118-12-bob-s-chains-of-mephistopheles-discard-in-alice-s-baral-draw-is-an-effect-so-her	pass		
-replacement/cr-118-12-doubling-season-does-not-double-a-blight-paid-as-the-trigger-resolves	fail		T1 PrecombatMain -1/-1 counters on $wall (Wall of Stone): expected 1, got 2
-replacement/cr-118-12-doubling-season-does-not-double-endure-s-counter	fail		T1 PrecombatMain +1/+1 counters on Fortress Kin-Guard [5]: expected 1, got 2
+replacement/cr-118-12-doubling-season-does-not-double-a-blight-paid-as-the-trigger-resolves	differs	interp:cost-paid-as-an-ability-resolves-is-also-its-effect	
+replacement/cr-118-12-doubling-season-does-not-double-endure-s-counter	differs	interp:cost-paid-as-an-ability-resolves-is-also-its-effect	
 replacement/cr-118-12-doubling-season-does-not-double-goldberry-s-move	untranslated		answer ChooseMovedCountersAtLeastOne
-replacement/cr-118-12-doubling-season-does-not-double-grub-s-blight	fail		T1 DeclareBlockers -1/-1 counters on $wall (Wall of Stone): expected 1, got 2
-replacement/cr-118-12-doubling-season-does-not-double-sphinx-bone-wand-s-charge-counter	fail		T1 PrecombatMain charge counters on $wand (Sphinx-Bone Wand): expected 1, got 2
+replacement/cr-118-12-doubling-season-does-not-double-grub-s-blight	differs	interp:cost-paid-as-an-ability-resolves-is-also-its-effect	
+replacement/cr-118-12-doubling-season-does-not-double-sphinx-bone-wand-s-charge-counter	differs	interp:cost-paid-as-an-ability-resolves-is-also-its-effect	
 replacement/cr-119-4-at-2-life-the-payment-is-illegal-so-sea-gate-reborn-enters-tapped	pass		
 replacement/cr-119-4-at-4-life-the-payment-is-legal-so-sea-gate-reborn-enters-untapped	pass		
 replacement/cr-119-4-breathstealers-crypt-discards-a-drawn-creature-card-unasked-at-2-life	untranslated		view Asked
@@ -32347,7 +32347,7 @@ replacement/cr-301-5e-with-no-creature-to-attach-to-the-blade-enters-unattached	
 replacement/cr-305-7-an-ashaya-animated-blood-moon-d-corpsejack-menace-doubles-nothing	pass		
 replacement/cr-504-1-alhammarret-s-archive-doubles-every-draw-but-the-first-in-alice-s-draw-step	pass		
 replacement/cr-504-1-chains-of-mephistopheles-spares-no-draw-of-bob-s-in-alice-s-draw-step	pass		
-replacement/cr-504-1-chains-of-mephistopheles-takes-alice-s-think-twice-draw-after-she-dredged-her-normal	fail		T2 Draw alice Hand: expected [Named("Darkblast", 1), Named("Swamp", 1)], got ["$…
+replacement/cr-504-1-chains-of-mephistopheles-takes-alice-s-think-twice-draw-after-she-dredged-her-normal	differs	interp:first-draw-in-draw-step-is-a-card-drawn	
 replacement/cr-504-1-zur-s-weirding-s-unpaid-draw-is-alice-s-normal-draw-so-chains-of-mephistopheles-spares	pass		
 replacement/cr-604-2-unkicked-neither-rewrite-applies-no-flying-and-a-1-1	pass		
 replacement/cr-608-2e-words-of-wind-has-each-player-return-a-permanent-in-place-of-its-controller-s-draw	pass		
@@ -32459,7 +32459,7 @@ replacement/cr-701-19c-whole-cards-terror-kills-an-uthden-troll-that-just-regene
 replacement/cr-701-3a-a-creature-the-blade-could-not-be-attached-to-is-not-offered	pass		
 replacement/cr-701-68b-grub-is-not-offered-a-blight-solemnity-forbids	pass		
 replacement/cr-701-8a-a-murder-on-the-enchanted-creature-destroys-the-aura-instead	pass		
-replacement/cr-702-33f-kicked-with-r-only-degavolver-has-first-strike-and-no-quoted-ability	fail		T1 PrecombatMain Degavolver [15] power/toughness: expected 2/2, got 1/1
+replacement/cr-702-33f-kicked-with-r-only-degavolver-has-first-strike-and-no-quoted-ability	harness		the sources named pay for the {R} kicker only, so we ask about that one alone, and take the answer about the other for it
 replacement/cr-702-52a-declining-the-dredge-leaves-the-draw-standing	pass		
 replacement/cr-702-82a-declining-the-sacrifice-enters-the-printed-1-1	pass		
 replacement/cr-702-82a-devour-3-gives-three-1-1-counters-per-creature-sacrificed	pass		open: a question only this engine asks
@@ -32467,7 +32467,7 @@ replacement/cr-702-82b-declining-the-sacrifice-enters-a-0-0-that-dies	pass
 replacement/cr-702-82b-devour-x-puts-the-devoured-count-on-itself-for-each-devoured-creature	pass		open: a question only this engine asks
 replacement/cr-702-82c-declining-the-sacrifice-enters-the-printed-2-2	pass		
 replacement/cr-702-82c-devour-artifact-1-offers-the-artifacts-and-not-the-creatures	pass		open: a question only this engine asks
-replacement/cr-702-89a-hyena-umbra-s-destruction-replacement-spares-its-creature-and-the-marked-damage	fail		T1 PrecombatMain alice Graveyard: expected [Named("Hyena Umbra", 1), Named("War …
+replacement/cr-702-89a-hyena-umbra-s-destruction-replacement-spares-its-creature-and-the-marked-damage	differs		404.3: the owner orders the cards put into their graveyard at the same time; the scenario has them one way
 replacement/cr-704-3-a-rest-in-peace-buried-by-an-sba-pass-still-exiles-that-pass-s-other-victim	pass		
 replacement/cr-704-3-a-rest-in-peace-the-pass-buries-still-exiles-what-the-pass-destroys-cr-704-5g	pass		
 replacement/cr-704-5b-abundance-declined-over-an-empty-library-loses-alice-the-game	pass		
@@ -39492,7 +39492,7 @@ text-change/cr-612-1-an-evolved-new-blood-replaces-with-the-new-type	fail		T1 Pr
 text-change/cr-612-1-an-evolved-tomb-of-aclazotz-casts-a-creature-as-the-new-type	pass		
 text-change/cr-612-1-an-evolved-whipgrass-entangler-counts-goblins	pass		open: an answer nobody asked for (3 times)
 text-change/cr-612-1-new-blood-steals-a-goblin-chieftain-and-makes-it-a-vampire-lord	untranslated		view Prompt ChooseWordSwap
-text-change/cr-612-10-horobi-s-whisper-spliced-under-swirl-the-mists-kills-the-raiders-and-spares-the-bears	fail		T1 PrecombatMain bob "Bog Raiders" in Graveyard: expected 1, got 0
+text-change/cr-612-10-horobi-s-whisper-spliced-under-swirl-the-mists-kills-the-raiders-and-spares-the-bears	differs	interp:text-changes-dont-depend-on-each-other	the text splice adds is newer than the word change, which doesn't wait for it
 text-change/cr-612-2-a-sleight-aphotic-wisps-makes-the-bears-white-instead-of-black	pass		
 text-change/cr-612-2-a-sleight-of-mind-answered-with-a-land-type-leaves-the-wraith-swampwalking	untranslated		an answer that wasn't offered
 text-change/cr-612-2-a-sleight-of-mind-turns-protection-from-black-into-green-but-a-clone-keeps-it	pass		
@@ -39513,7 +39513,7 @@ text-change/cr-612-2-sleighted-quarum-trench-gnomes-leave-white-mana-alone	fail	
 text-change/cr-612-2-sleighted-sunglasses-of-urza-spend-blue-mana-as-though-it-were-red	fail		T1 PrecombatMain alice can't Cast(Label("bolt"), Choices { targets: Some([Label(…
 text-change/cr-612-2-swirl-the-mists-naming-green-lets-terror-kill-the-paladin-and-spare-the-bears	pass		
 text-change/cr-702-16h-a-sleighted-spectra-ward-keeps-protection-from-each-color-whole	fail		T1 PrecombatMain alice is asked ChooseTargets { source: ObjectId(9), text: "targ…
-text-change/cr-702-47b-horobi-s-whisper-under-swirl-the-mists-is-offered-at-a-lone-black-creature	fail		T1 PrecombatMain bob "Bog Raiders" in Graveyard: expected 1, got 0
+text-change/cr-702-47b-horobi-s-whisper-under-swirl-the-mists-is-offered-at-a-lone-black-creature	differs	interp:text-changes-dont-depend-on-each-other	the text splice adds is newer than the word change, which doesn't wait for it
 text-change/wood-elemental-hacked-from-forest-to-island-counts-no-islands-sacrificed	pass		open: a question only this engine asks
 teyo-diamondblade-mage-gives-deathtouch-and-a-counter-matching-a-creature-or-planeswalker	pass		
 teyo-geometric-tactician/teyo-a-goaded-creature-attacks-the-goader-when-that-is-the-only-player-it-may	pass		
@@ -41028,8 +41028,8 @@ transform/cr-603-4-the-upkeep-triggers-read-what-each-player-cast-last-turn	pass
 transform/cr-603-5-603-12-declining-the-may-converts-nothing-and-returns	pass		
 transform/cr-608-2d-a-clone-of-aang-master-of-elements-is-not-offered-the-transform	fail		T3 Upkeep bob is asked YesNo { source: Some(ObjectId(21)), prompt: "You may tran…
 transform/cr-608-2f-two-thallids-turned-at-once-trigger-once-each	pass		
-transform/cr-613-7g-transforming-restamps-the-permanent-past-a-removal-that-had-wiped-its-grant	fail		T1 DeclareAttackers $suspect (Daybreak Ranger) "menace": expected 0, got 1
-transform/cr-613-7g-transforming-restamps-the-permanent-past-a-removal-that-had-wiped-its-grant--control	fail		T1 DeclareAttackers $suspect (Daybreak Ranger) "menace": expected 0, got 1
+transform/cr-613-7g-transforming-restamps-the-permanent-past-a-removal-that-had-wiped-its-grant	differs	interp:suspected-abilities-dated-from-becoming-suspected	
+transform/cr-613-7g-transforming-restamps-the-permanent-past-a-removal-that-had-wiped-its-grant--control	differs	interp:suspected-abilities-dated-from-becoming-suspected	
 transform/cr-700-4-the-same-ability-s-other-limb-fires-when-it-dies	pass		
 transform/cr-701-27a-the-gargoyle-s-own-6-turns-it-over-and-every-reader-sees-the-back-face	pass		
 transform/cr-701-27a-transforming-twice-returns-the-permanent-to-its-front-face	pass		
@@ -44843,7 +44843,7 @@ zone-change/cr-110-2-the-control-a-land-carol-owns-but-bob-controls-is-charged-t
 zone-change/cr-111-8-flicker-of-fate-cannot-bring-back-a-token-it-exiled	pass		
 zone-change/cr-113-7-draws-the-power-of-the-target-rather-than-of-the-sorcery	pass		
 zone-change/cr-115-angelic-edict-may-exile-an-enchantment-non-creature-permanent	pass		
-zone-change/cr-118-12-library-of-leng-does-not-reach-tweeze-s-discard-a-cost	fail		T1 PrecombatMain alice is asked YesNo { source: Some(ObjectId(0)), prompt: "Appl…
+zone-change/cr-118-12-library-of-leng-does-not-reach-tweeze-s-discard-a-cost	differs	interp:cost-paid-as-an-ability-resolves-is-also-its-effect	
 zone-change/cr-118-12a-carol-pays-5-life-so-the-discarded-creature-stays-in-the-graveyard	pass		open: something left to chance
 zone-change/cr-119-3-sign-in-blood-makes-the-player-it-targets-draw-two-and-lose-two-life	pass		
 zone-change/cr-119-3-stronghold-discipline-charges-each-player-for-their-own-creatures	pass		
@@ -44921,7 +44921,7 @@ zone-change/cr-611-2a-elkin-bottle-s-card-stays-castable-into-alice-s-next-turn-
 zone-change/cr-611-2a-grinning-totem-s-card-is-not-castable-in-alice-s-upkeep-and-goes-to-bo	pass		
 zone-change/cr-614-1a-library-of-leng-declined-leaves-the-discard-in-the-graveyard-and-psych	pass		
 zone-change/cr-614-6-a-graveyard-card-redirected-back-into-its-graveyard-does-not-leave-it	untranslated		no card "Synthetic Exile Diversion"
-zone-change/cr-614-6-progenitus-milled-is-shuffled-and-never-put-into-a-library	fail		T1 PrecombatMain shuffle: Swamp [12] isn't among the cards
+zone-change/cr-614-6-progenitus-milled-is-shuffled-and-never-put-into-a-library	harness		they shuffle the library with the other cards being milled still in it; ours puts those into the graveyard first, and it comes to the same
 zone-change/cr-614-6-without-synthetic-exile-diversion-a-graveyard-card-exiled-leaves-it	pass		
 zone-change/cr-700-4-murder-does-nothing-to-an-indestructible-creature-destroy-move	pass		
 zone-change/cr-701-10d-doubling-a-life-total-leaves-the-target-at-twice-its-own-total-as-a-life-gain	pass		
@@ -45000,7 +45000,7 @@ zone-replacement/cr-613-1f-the-necrobloom-gives-a-land-card-in-a-graveyard-dredg
 zone-replacement/cr-613-1f-yixlid-jailer-leaves-darkblast-no-dredge	pass		
 zone-replacement/cr-613-1f-yixlid-jailer-leaves-darkblast-no-dredge--control	pass		open: a question only this engine asks
 zone-replacement/cr-613-1f-yixlid-jailer-leaves-dearly-departed-no-counter-to-give	pass		
-zone-replacement/cr-614-6-a-darksteel-colossus-milled-under-yixlid-jailer-is-shuffled-in	fail		T1 PrecombatMain shuffle: Plains [11] isn't among the cards
+zone-replacement/cr-614-6-a-darksteel-colossus-milled-under-yixlid-jailer-is-shuffled-in	harness		they shuffle the library with the other cards being milled still in it; ours puts those into the graveyard first, and it comes to the same
 zone-replacement/cr-701-20a-the-redirect-reveals-the-card-it-moves	untranslated		view Witnessed
 zone-replacement/cr-701-20a-the-redirect-reveals-the-card-it-moves--control	untranslated		view Witnessed
 zone-replacement/cr-701-24a-the-redirect-shuffles-the-library-it-moved-the-card-into	pass		

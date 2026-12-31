@@ -124,6 +124,13 @@ const ANOTHER_TARGET: &str = "New target instead of ";
 /// The question which land to tap for what another player is made to cast.
 const LAND_TO_TAP: &str = "Choose a land to tap for mana";
 
+/// The targets of a spell or ability on the stack.
+fn current_targets(g: &Game, id: ObjectId) -> Vec<Entity> {
+    let chosen = g.obj(id).stack.as_ref().map(|s| &s.chosen);
+    let all = chosen.into_iter().flatten().flat_map(|m| &m.targets);
+    all.flatten().copied().collect()
+}
+
 /// Marks targets that a copy keeps: whether to change each may be asked, or not.
 pub const KEPT: &str = "kept: ";
 
@@ -757,6 +764,24 @@ impl State {
         let objects = |v: &[ObjectId]| v.iter().map(|o| Entity::Object(*o)).collect::<Vec<_>>();
         Some(match (d, a) {
             (Decision::ChooseEntities { prompt, .. }, _) if pays_with(prompt) => return None,
+            // (To keep the target is no choice of a new one here.)
+            (
+                Decision::ChooseTargets {
+                    source,
+                    text,
+                    candidates,
+                    ..
+                },
+                Asked::Among { of, .. },
+            ) if text.starts_with(ANOTHER_TARGET) => {
+                let now = current_targets(g, *source);
+                let of_now = |r: &Ref| {
+                    let e = self.names.find(g, r);
+                    e.is_some_and(|e| now.contains(&e) && !candidates.contains(&e))
+                };
+                let new: Vec<Ref> = of.iter().filter(|r| !of_now(r)).cloned().collect();
+                compare("what may be chosen", &new, candidates)
+            }
             (
                 Decision::ChooseEntities {
                     candidates,
@@ -1292,6 +1317,8 @@ impl State {
         let about = self.about(g, d);
         let mut refused: Option<Option<Topic>> = None;
         let mut illegal: Vec<String> = Vec::new();
+        // (An attack or block that isn't legal, then declared anew: CR 733.1.)
+        let mut tried: Vec<usize> = Vec::new();
         'again: loop {
             let q = self.queues.get(&k).map(Vec::as_slice).unwrap_or(&[]);
             // (Before the player's next action, if this may be no question of the timeline's.)
@@ -1344,7 +1371,12 @@ impl State {
                             self.impossible = Some(w);
                             return Some(Answer::Default);
                         }
-                        (Fit::Illegal(w), false) => illegal.push(w),
+                        (Fit::Illegal(w), false) => {
+                            if matches!(m, Move::Attack(_) | Move::Block(_)) {
+                                tried.push(i);
+                            }
+                            illegal.push(w)
+                        }
                         // (What is refused is the choice that comes after this one.)
                         (Fit::Yes(_, Some(_)), true) => {}
                         (Fit::Yes(..), true) if required => {
@@ -1364,6 +1396,9 @@ impl State {
                                 self.fail(g, format!("what was refused is answered by {m}"));
                             }
                             let mut gone = std::mem::take(&mut self.also);
+                            if matches!(m, Move::Attack(_) | Move::Block(_)) {
+                                gone.append(&mut tried);
+                            }
                             let q = self.queues.get_mut(&k)?;
                             match rest {
                                 Some(m) => q[i].what = What::Do(m),
@@ -1428,6 +1463,24 @@ impl State {
             None => Fit::Yes(a, rest),
             Some(e) => Fit::Illegal(format!("{e}: {}", brief(&format!("{m:?} for {d:?}"), 400))),
         };
+        // (What to attach something to; any other choice of an object is another question.)
+        let host;
+        let m = match (d, m) {
+            (Decision::ChooseEntities { prompt, .. }, Move::Say(Topic::Attach, said)) => {
+                if !["enchant", "attach"].iter().any(|w| prompt.contains(w)) {
+                    return Fit::No;
+                }
+                host = Move::Say(Topic::Choose, said.clone());
+                &host
+            }
+            // (What is tapped to pay isn't what is copied.)
+            (Decision::ChooseEntities { prompt, .. }, Move::Say(Topic::Copy, _))
+                if pays_with(prompt) =>
+            {
+                return Fit::No;
+            }
+            (_, m) => m,
+        };
         match (d, m) {
             (
                 Decision::ChooseTargets {
@@ -1439,13 +1492,7 @@ impl State {
                 Move::Targets(slots),
             ) if text.starts_with(ANOTHER_TARGET) => {
                 // One target after another; one that is named again stays.
-                let now: Vec<Entity> = match g.obj(*source).stack.as_ref() {
-                    Some(s) => {
-                        let all = s.chosen.iter().flat_map(|m| &m.targets);
-                        all.flatten().copied().collect()
-                    }
-                    None => vec![],
-                };
+                let now = current_targets(g, *source);
                 let here = format!("{KEPT}{source:?} ");
                 let other = |n: &String| n.starts_with(KEPT) && !n.starts_with(&here);
                 if slots.iter().all(|(n, _)| other(n)) {
@@ -1574,7 +1621,11 @@ impl State {
                     Decision::ChooseEntities { prompt, .. } => prompt.starts_with(LAND_TO_TAP),
                     _ => false,
                 };
+                // (What is returned isn't what is sacrificed.)
+                let returns = matches!(d, Decision::ChooseEntities { prompt, .. }
+                    if prompt.starts_with("Return "));
                 match said {
+                    _ if returns && *t == Topic::Sacrifice => Fit::No,
                     Said::Nothing if taps && *t == Topic::ManaSource => {
                         legal(Answer::Entities(vec![]), None)
                     }
@@ -1885,6 +1936,15 @@ impl State {
                 None => Fit::Yes(Answer::Entities(now), rest),
                 Some(e) => Fit::Illegal(e.to_string()),
             };
+        }
+        // (Of several with one name, the number says which: another number than here when the
+        // cards were exiled before the choice there and are still to be here.)
+        for e in v.iter_mut().filter(|e| !candidates.contains(e)) {
+            let name = |e: &Entity| Some(super::exact::printed_name(g, e.object()?));
+            let mut same = candidates.iter().filter(|c| name(c) == name(e));
+            if let (Some(c), None) = (same.next(), same.next()) {
+                *e = *c;
+            }
         }
         if let Some(e) = v.iter().find(|e| !candidates.contains(e)) {
             return Fit::Illegal(format!(
@@ -2260,8 +2320,10 @@ impl State {
                     };
                     if let [Entity::Object(o)] = e.as_slice() {
                         let o = g.obj(*o);
-                        let whose = format!("{:?}'s {}", o.controller, o.chars.name);
-                        if let Some(i) = options.iter().position(|x| *x == whose) {
+                        let name = &o.chars.name;
+                        let whose = format!("{:?}'s {name}", o.controller);
+                        let of = format!("P{}'s {name}", o.controller.idx());
+                        if let Some(i) = options.iter().position(|x| *x == whose || *x == of) {
                             return at(Some(i), "");
                         }
                     }
@@ -2353,6 +2415,7 @@ impl State {
                 (0..items.len())
                     .filter(free)
                     .find(|i| e.is_some_and(|e| is(of[*i], e)))
+                    .or_else(|| self.names.entering(g, of, r).filter(free))
             } else {
                 let name = e.map(|e| g.obj(e).chars.name.to_string());
                 (0..items.len())

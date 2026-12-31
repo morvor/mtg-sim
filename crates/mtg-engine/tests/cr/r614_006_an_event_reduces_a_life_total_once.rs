@@ -405,3 +405,25 @@ fn a_life_total_that_cant_change_isnt_reduced() {
     assert_eq!([t.life(P0), t.life(P1)], [5, 22]);
     assert!(!transformed(&t, angel));
 }
+
+/// Both teammates' unspent mana is lost as the step ends (CR 703.4q), and under Yurlok of Scorch
+/// Thrash so is their life, at the same time: 3 each at 4 life is one reduction, to be replaced.
+#[test]
+fn life_lost_with_teammates_unspent_mana_is_one_reduction() {
+    cr!("703.4q", "810.9", "614.6", "119.5");
+    interp!("life-total-reduced-by-an-event-replaced-once");
+    let mut t = team_at(4);
+    let angel = t.battlefield(P0, ANGEL);
+    t.battlefield(P2, "Yurlok of Scorch Thrash");
+    t.battlefield(P2, "Exquisite Blood");
+    let theirs = t.life(P2);
+    for p in [P0, P1] {
+        let pool = &mut t.g.players[p.idx()].mana_pool;
+        pool.add_type(mtg_engine::mana::ManaType::R, 3);
+    }
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 3);
+    assert!(transformed(&t, angel));
+    assert_eq!(t.life(P2), theirs + 1);
+}

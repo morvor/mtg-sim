@@ -4,6 +4,7 @@ use crate::ability::{Ability, AbilityKind, ZoneKind};
 use crate::card::CardDef;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::mana::{ManaCost, ManaType};
+use crate::text_change::root_uid;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
@@ -49,6 +50,10 @@ pub struct Characteristics {
     /// can have it (CR 205.3d).
     #[serde(default)]
     pub all_creature_types: bool,
+    /// An effect had it lose all abilities (layer 6), the intrinsic ones the rules give it with
+    /// the rest: a planeswalker's "enters with loyalty counters" (CR 306.5b, 310.4b, 715.3a).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lost_all_abilities: bool,
     /// The card these characteristics come from, with all its halves, faces and
     /// alternative characteristics. It's part of the copiable values: a copy of a Room has
     /// both doors (CR 709.5b), a copy of an adventurer, omen or preparation card has its
@@ -690,7 +695,7 @@ pub struct GameObject {
     pub next: Option<ObjectId>,
     /// Turn number this object entered its current zone.
     pub entered_turn: u32,
-    /// Times each activated ability (by uid) has been activated this turn.
+    /// Times each activated ability (by uid, [`root_uid`]) has been activated this turn.
     pub activations_this_turn: BTreeMap<u64, u32>,
     /// Of those, the activations of loyalty abilities (CR 606.3): an ability it has lost
     /// since counts too.
@@ -832,6 +837,19 @@ pub fn etb_trigger_cast_info(
 }
 
 impl GameObject {
+    /// How often the ability `uid` has been activated this turn. (A text change doesn't make
+    /// it another ability: CR 602.5b.)
+    pub fn times_activated_this_turn(&self, uid: u64) -> u32 {
+        let n = self.activations_this_turn.get(&root_uid(uid));
+        n.copied().unwrap_or(0)
+    }
+
+    /// How often the ability `uid` has been activated since this object came into existence.
+    pub fn times_activated(&self, uid: u64) -> u32 {
+        let n = self.activations.get(&root_uid(uid));
+        n.copied().unwrap_or(0)
+    }
+
     /// Marks `amount` damage dealt by `source` (CR 120.3e, 120.6).
     pub fn mark_damage(&mut self, source: ObjectId, amount: u32) {
         self.damage = self.damage.saturating_add(amount);

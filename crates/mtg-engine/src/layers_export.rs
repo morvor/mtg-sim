@@ -544,6 +544,14 @@ impl Tx<'_> {
         } else {
             o.base.clone()
         };
+        // (The reference takes a merged permanent as what merging made it, CR 731.2a, before any
+        // other copiable effect.)
+        let applies = |e: &crate::game::ContinuousEffect| {
+            e.layer1.is_some() && matches!(&e.affected, Affected::Objects(v) if v.contains(&id))
+        };
+        if g.merges.steps.contains_key(&id) && g.effects.iter().any(applies) {
+            return Err("a merged permanent that a copiable effect applies to".into());
+        }
         // "As [this] enters" P/T (CR 613.2a): part of the copiable values. Baked into the
         // printed values when no copy effect applied before it.
         for (i, e) in g.effects.iter().enumerate() {

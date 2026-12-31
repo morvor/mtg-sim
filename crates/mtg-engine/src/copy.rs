@@ -502,6 +502,21 @@ pub fn has_chosen_targets(g: &Game, id: ObjectId) -> bool {
     })
 }
 
+/// Whether one of the abilities is a characteristic-defining ability that defines the object's
+/// color (CR 604.3; devoid, CR 702.114a, included).
+pub fn defines_color(abilities: &[crate::ability::Ability]) -> bool {
+    use crate::ability::{AbilityKind, Modification, StaticEffect};
+    abilities.iter().any(|a| match &a.kind {
+        AbilityKind::Static(s) if s.is_cda => matches!(
+            &s.effect,
+            StaticEffect::Continuous { mods, .. }
+                if mods.iter().any(|m| matches!(m, Modification::SetColors(_)))
+        ),
+        AbilityKind::Keyword(k) => k.kind == crate::keywords::KeywordKind::Devoid,
+        _ => false,
+    })
+}
+
 /// CR 707.9d: when a copy effect provides specific values for a characteristic (its
 /// exceptions set power and toughness, colors, or creature types) or doesn't copy it (the
 /// copy retains its own color), the copied object's characteristic-defining abilities that

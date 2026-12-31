@@ -334,6 +334,15 @@ fn share_keyword_timestamp(st: &mut LayerState, id: ObjectId, kw: u64, derived: 
     };
 }
 
+/// What generates a copiable effect of layer 1a (CR 613.2a), in the order they're applied
+/// in if they have one timestamp.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum CopiableEffect {
+    Resolved,
+    Static,
+    Merge,
+}
+
 /// Counter kinds that grant keyword abilities (CR 122.1b).
 pub const KEYWORD_COUNTERS: [&str; 15] = [
     "flying",
@@ -393,6 +402,32 @@ std::thread_local! {
     /// The controllers of permanents before the characteristics computation in progress.
     static CONTROL_BEFORE: std::cell::RefCell<Option<std::collections::BTreeMap<ObjectId, PlayerId>>> =
         const { std::cell::RefCell::new(None) };
+}
+
+/// The rules text of an object (CR 207.1) as the abilities it's compiled to and as words.
+pub(crate) type RulesText = (Vec<Ability>, std::sync::Arc<str>);
+
+fn rules_text(c: &Characteristics) -> RulesText {
+    (c.abilities.clone(), c.rules_text.clone())
+}
+
+thread_local! {
+    /// While [`rules_texts`] is at work: each object's rules text after layer 3.
+    static RULES_TEXTS: std::cell::RefCell<Option<std::collections::BTreeMap<ObjectId, RulesText>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The rules text each of `objs` has: with the text-changing effects that apply to it (layer
+/// 3), without the abilities effects grant it, which aren't part of it (CR 612.3).
+pub(crate) fn rules_texts(g: &mut Game, objs: &[ObjectId]) -> Vec<RulesText> {
+    let outer = RULES_TEXTS.with(|t| t.replace(Some(Default::default())));
+    g.compute_characteristics_now(false);
+    let texts = RULES_TEXTS.with(|t| t.replace(outer)).unwrap_or_default();
+    let of = |o: &ObjectId| {
+        let text = texts.get(o).cloned();
+        text.unwrap_or_else(|| rules_text(&g.obj(*o).copiable))
+    };
+    objs.iter().map(of).collect()
 }
 
 impl Game {
@@ -567,23 +602,60 @@ impl Game {
         // Layer 1a: copy effects (CR 707), in timestamp order: those of resolved spells
         // and abilities, and those of static abilities (`static_copy.rs`).
         let static_copies = crate::static_copy::collect(self, &live);
+        // Merging is one too (CR 731.2a), for a permanent an older one applies to.
+        let mut oldest = std::collections::BTreeMap::new();
+        if !self.merges.steps.is_empty() {
+            let resolved = self
+                .effects
+                .iter()
+                .filter(|e| e.layer1.is_some())
+                .filter_map(|e| match &e.affected {
+                    Affected::Objects(v) => Some((e.timestamp, v)),
+                    _ => None,
+                });
+            let statics = static_copies.iter().map(|c| (c.timestamp, &c.affected));
+            for (ts, objs) in resolved.chain(statics) {
+                for o in objs {
+                    let first = oldest.entry(*o).or_insert(ts);
+                    *first = ts.min(*first);
+                }
+            }
+        }
+        let merges = crate::merge::merges_among_copies(self, &oldest);
+        for (id, step) in &merges {
+            if let Some(own) = crate::merge::before_merging(self, step) {
+                self.objects[id.0 as usize].chars = own;
+            }
+        }
         // (Those of one timestamp in the order they were made, whatever the order of the list.)
-        let mut copy_effects: Vec<(Timestamp, bool, u32, usize)> = self
+        let mut copy_effects: Vec<(Timestamp, CopiableEffect, u32, usize)> = self
             .effects
             .iter()
             .enumerate()
             .filter(|(_, e)| e.layer1.is_some())
-            .map(|(i, e)| (e.timestamp, false, e.id, i))
+            .map(|(i, e)| (e.timestamp, CopiableEffect::Resolved, e.id, i))
             .chain(
                 static_copies
                     .iter()
                     .enumerate()
-                    .map(|(i, c)| (c.timestamp, true, c.source.0, i)),
+                    .map(|(i, c)| (c.timestamp, CopiableEffect::Static, c.source.0, i)),
+            )
+            .chain(
+                merges
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (id, s))| (s.timestamp, CopiableEffect::Merge, id.0, i)),
             )
             .collect();
         copy_effects.sort();
-        for (_, is_static, _, i) in copy_effects {
-            if is_static {
+        for (_, kind, _, i) in copy_effects {
+            if kind == CopiableEffect::Merge {
+                let (id, step) = &merges[i];
+                let merged = crate::merge::apply_merge(self, step, &self.obj(*id).chars);
+                self.objects[id.0 as usize].chars = merged;
+                continue;
+            }
+            if kind == CopiableEffect::Static {
                 let c = &static_copies[i];
                 let eff_id = crate::static_copy::link_effect_id(c.source);
                 for t in &c.affected {
@@ -694,6 +766,14 @@ impl Game {
             if layer == Layer::L3Text {
                 // Text changes keywords make on their own spells (overload, CR 702.96c).
                 crate::kw::spell_text_changes(self, &live);
+                RULES_TEXTS.with(|t| {
+                    if let Some(t) = t.borrow_mut().as_mut() {
+                        t.extend(
+                            live.iter()
+                                .map(|id| (*id, rules_text(&self.obj(*id).chars))),
+                        );
+                    }
+                });
             }
             if layer == Layer::L2Control {
                 // CR 313.5, 314.5, 315.6: vanguards, schemes and conspiracies are
@@ -1846,7 +1926,25 @@ impl Game {
             .iter()
             .filter(|m| m.layer() == layer && !is_cant_have(m))
         {
-            let before = self.obj(t).chars.abilities.len();
+            if sets_land_type(m)
+                && !self.obj(t).chars.is(CardType::Land)
+                && !mods.iter().any(makes_land)
+            {
+                // Setting a land's subtype does nothing to what's no land as the effect applies
+                // (CR 205.3d, 305.7): a "target land" that has become a copy of a creature keeps
+                // its abilities.
+                continue;
+            }
+            // (Another object's rules text is created with its abilities, whatever the object
+            // had.)
+            let text = matches!(
+                m,
+                Modification::SetText { .. } | Modification::FullTextOf(_)
+            );
+            let before = match text {
+                true => 0,
+                false => self.obj(t).chars.abilities.len(),
+            };
             self.apply_mod_to(t, m, ctx);
             // A granted keyword's timestamp is shared by the abilities it stands for
             // (see `derived_statics`).
@@ -1859,7 +1957,7 @@ impl Game {
                     | Modification::AddKeywordsOf { .. }
                     | Modification::AddAbilitiesOf { .. }
             );
-            if !trial && grants {
+            if !trial && (grants || text) {
                 let after = self.obj(t).chars.abilities.len();
                 for k in before..after {
                     let uid = self.obj(t).chars.abilities[k].uid;
@@ -2606,6 +2704,12 @@ pub fn apply_mod(
         // Becomes `SetText` for each object as the effect is created.
         Modification::ExchangeText => {}
         Modification::SetText { abilities, text } => {
+            // (The colors printed on a card whose text defines them are those its text gives
+            // it: without that text, they're its mana cost's and color indicator's, CR 202.2.)
+            if crate::copy::defines_color(&c.abilities) {
+                let cost = c.mana_cost.as_ref().map_or(ColorSet::NONE, |m| m.colors());
+                c.colors = cost.union(c.color_indicator.unwrap_or(ColorSet::NONE));
+            }
             c.abilities = abilities.clone();
             c.rules_text = std::sync::Arc::from(text.as_str());
         }
@@ -2884,7 +2988,10 @@ pub fn apply_mod(
             !matches!(&a.kind, AbilityKind::Keyword(kw)
                 if kw.kind == *kind && crate::keywords::has_quality(kw, quality.as_ref()))
         }),
-        Modification::RemoveAllAbilities => c.abilities.clear(),
+        Modification::RemoveAllAbilities => {
+            c.abilities.clear();
+            c.lost_all_abilities = true;
+        }
         Modification::CantHaveKeyword(k) => c
             .abilities
             .retain(|a| !matches!(&a.kind, AbilityKind::Keyword(kw) if kw.kind == *k)),
@@ -2966,6 +3073,20 @@ pub fn acquired_ability(
         .clone()
 }
 
+/// Whether `m` sets the land type of a land to a basic one (CR 305.7).
+fn sets_land_type(m: &Modification) -> bool {
+    matches!(
+        m,
+        Modification::SetBasicLandType(_) | Modification::SetChosenBasicLandType
+    )
+}
+
+/// Whether `m` makes an object a land.
+fn makes_land(m: &Modification) -> bool {
+    matches!(m, Modification::SetTypes { types, .. } | Modification::AddTypes(types)
+        if types.contains(&CardType::Land))
+}
+
 /// Whether a selection is of the cards linked to an ability ("the exiled card").
 fn names_linked(sel: &Sel) -> bool {
     fn within(f: &Filter) -> bool {
@@ -3035,6 +3156,11 @@ pub(crate) fn copied_link(link: u16, effect: u32) -> u16 {
     // 0x4000 to 0x7ffd: below haunt's and the pregame links (`kw::haunt::HAUNT_LINK`,
     // `ability::PREGAME_LINK`).
     0x4000 | ((link as u32 * 131 + effect * 37) % 0x3ffe) as u16
+}
+
+/// Whether `link` is one [`copied_link`] gives.
+pub(crate) fn is_copied_link(link: u16) -> bool {
+    (0x4000..0x4000 + 0x3ffe).contains(&link)
 }
 
 /// CR 205.3d: an object can't gain a subtype that doesn't correspond to one of its types.

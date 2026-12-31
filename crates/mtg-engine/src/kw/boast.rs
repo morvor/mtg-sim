@@ -73,12 +73,7 @@ impl KeywordRules for Boast {
         if !is_boast(a) {
             return true;
         }
-        let used = g
-            .obj(src)
-            .activations_this_turn
-            .get(&a.uid)
-            .copied()
-            .unwrap_or(0);
+        let used = g.obj(src).times_activated_this_turn(a.uid);
         used < boasts_per_turn(g, src)
     }
 

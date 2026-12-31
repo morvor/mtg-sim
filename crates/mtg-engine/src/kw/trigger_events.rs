@@ -142,40 +142,10 @@ impl KeywordRules for TriggerEvents {
             return Some(vec![]);
         };
         let (ability, source) = (&ability, &source);
-        let chapters = |t: &crate::ability::TriggerCond| -> Vec<u32> {
-            match t {
-                crate::ability::TriggerCond::Custom(n) => n
-                    .strip_prefix("chapter:")
-                    .map(|r| r.split(',').filter_map(|x| x.trim().parse().ok()).collect())
-                    .unwrap_or_default(),
-                _ => vec![],
-            }
-        };
         let saga = g.obj(*source);
-        if saga.controller != ctl || !saga.chars.has_subtype("Saga") {
-            return Some(vec![]);
-        }
-        let final_chapter = saga
-            .chars
-            .abilities
-            .iter()
-            .filter_map(|a| match &a.kind {
-                crate::ability::AbilityKind::Triggered(t) => chapters(&t.trigger).into_iter().max(),
-                _ => None,
-            })
-            .max();
-        let si = g.obj(*ability).stack.as_deref();
-        let this_chapters = si.and_then(|si| match &si.kind {
-            crate::object::StackKind::Triggered { ability: a, .. } => match &a.kind {
-                crate::ability::AbilityKind::Triggered(t) => Some(chapters(&t.trigger)),
-                _ => None,
-            },
-            _ => None,
-        });
-        let ok = match (final_chapter, this_chapters) {
-            (Some(f), Some(v)) => v.contains(&f),
-            _ => false,
-        };
+        let ok = saga.controller == ctl
+            && saga.chars.has_subtype("Saga")
+            && crate::saga::is_final_chapter_ability(g, *source, *ability);
         Some(if ok {
             vec![crate::object::EventInfo {
                 object: Some(*source),

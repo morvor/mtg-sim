@@ -193,7 +193,7 @@ fn stored(t: &TestGame, id: ObjectId) -> Vec<i64> {
     let mut v: Vec<i64> =
         t.g.dice
             .stored
-            .get(&id)
+            .get(&(id, 0))
             .cloned()
             .unwrap_or_default()
             .into_iter()
@@ -235,7 +235,7 @@ fn centaur_of_attention_rerolls_replace_stored_results_even_ones_kept_before() {
     // A later turn: reroll the 2, 3 and 4, kept last time; each new result replaces one.
     t.answer_yes(P0, true);
     load_dice(&mut t, &[5, 5, 6]);
-    let order: Vec<i64> = t.g.dice.stored[&centaur].iter().map(|r| r.1).collect();
+    let order: Vec<i64> = t.g.dice.stored[&(centaur, 0)].iter().map(|r| r.1).collect();
     for r in order {
         t.answer_yes(P0, matches!(r, 2..=4));
     }

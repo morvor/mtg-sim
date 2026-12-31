@@ -115,6 +115,18 @@ fn faced(s: &str) -> (String, Option<String>) {
     (s.to_string(), None)
 }
 
+/// An object without a label and the half of a Room it is a copy of: "Copy Enchantment Torture
+/// Pit".
+fn named_half(s: &str) -> Option<(&str, &str)> {
+    let db = mtg_engine::card::CardDb::global();
+    let known = |n: &str| db.get(n.split('#').next().unwrap_or(n)).is_some();
+    if known(s) {
+        return None;
+    }
+    let mut at = s.match_indices(' ').map(|(i, _)| (&s[..i], &s[i + 1..]));
+    at.find(|(name, half)| known(name) && known(half))
+}
+
 /// An object and the procedure by which it's turned face up, where there are several (CR
 /// 701.40c): "$x Morph".
 fn procedure(s: &str) -> Option<(&str, String)> {
@@ -727,6 +739,14 @@ impl Reader {
                 return Ok(Move::Activate(one(r)?, n, c));
             }
             "PlayLand" | "Cast" => {
+                // (Not a face, but face down: "$x Morphed".)
+                let down = [" Morphed", " Disguised"]
+                    .iter()
+                    .find_map(|w| rest.strip_suffix(w));
+                if let (Some(r), "Cast") = (down, verb) {
+                    let face_down = Some(true);
+                    return Ok(Move::Cast(one(r)?, Choices { face_down, ..c }));
+                }
                 let (r, face) = faced(rest);
                 let c = Choices {
                     face: face.or(c.face.clone()),
@@ -742,7 +762,7 @@ impl Reader {
                 // (The object, then the name of the half.)
                 let (r, half) = match rest.strip_prefix('$') {
                     Some(_) => rest.split_once(' ').unwrap_or((rest, "")),
-                    None => (rest, ""),
+                    None => named_half(rest).unwrap_or((rest, "")),
                 };
                 let half = (!half.is_empty()).then(|| half.to_string());
                 return Ok(Move::Special(Special::Unlock(half), Some(one(r)?), c));
@@ -782,7 +802,6 @@ impl Reader {
             | "ChooseCardInHand"
             | "ChooseCardInGraveyard"
             | "ChooseDamageSource"
-            | "ChooseAttachment"
             | "ChooseOpponent"
             | "ChoosePlayer"
             | "ChooseLegend"
@@ -806,6 +825,7 @@ impl Reader {
                     _ => unread(),
                 },
             },
+            "ChooseAttachment" => one(Topic::Attach)?,
             "ChooseCopyTarget" => one(Topic::Copy)?,
             "ChooseDefender" => one(Topic::Defender)?,
             "ChooseAnyNumberOfPermanents"

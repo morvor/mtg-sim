@@ -205,6 +205,56 @@ pub fn damage_source_matches(g: &Game, source: ObjectId, f: &Filter, ctx: &Ctx) 
     crate::casting::matches_with_chars(g, source, &chars, f, ctx)
 }
 
+/// Whether `source` is what `f` describes as what would deal damage ("if a creature you control
+/// would deal damage"), see [`damage_source_matches`].
+pub fn is_replaced_source(g: &Game, source: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
+    damage_source_matches(g, source, f, ctx)
+        && (g.obj(source).on_battlefield()
+            || damage_source_matches(g, source, &not_a_permanent(f), ctx))
+}
+
+/// `Filter::Custom` name: the description of a source of damage says "source" ("artifact sources
+/// you control"), so that it means one in any zone (CR 109.2c), not a permanent.
+pub const A_SOURCE: &str = "described as a source";
+
+/// The description `f` of what deals damage, for something that isn't a permanent: a card type or
+/// subtype in it without the word "card", "spell" or "source" means a permanent (CR 109.2), so it
+/// describes none. An Archer card channeled from a hand isn't "an Archer", nor is a kindred spell
+/// with that subtype (Greatbow Doyen's ruling). A particular object can be anything.
+fn not_a_permanent(f: &Filter) -> Filter {
+    match f {
+        Filter::Type(t) if t.is_permanent_type() => Filter::Or(vec![]),
+        Filter::Subtype(_) => Filter::Or(vec![]),
+        Filter::Or(v) => Filter::Or(v.iter().map(not_a_permanent).collect()),
+        Filter::And(v)
+            if !v.iter().any(|x| match x {
+                Filter::Spell | Filter::SpellOnStack | Filter::Card => true,
+                Filter::InZone(_) | Filter::In(_) => true,
+                Filter::Custom(n) => n == A_SOURCE,
+                _ => false,
+            }) =>
+        {
+            Filter::And(v.iter().map(not_a_permanent).collect())
+        }
+        _ => f.clone(),
+    }
+}
+
+/// Marks the description of a source of damage that says "source", if that matters.
+pub(crate) fn said_to_be_a_source(f: Filter) -> Filter {
+    if format!("{:?}", not_a_permanent(&f)) == format!("{f:?}") {
+        return f;
+    }
+    Filter::and(vec![f, Filter::Custom(A_SOURCE.into())])
+}
+
+/// Whether `source`, which dealt damage, is what `f` describes ("whenever a creature deals
+/// damage").
+pub fn is_described_source(g: &Game, source: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
+    g.matches(source, f, ctx)
+        && (g.obj(source).on_battlefield() || g.matches(source, &not_a_permanent(f), ctx))
+}
+
 /// Whether counters of `kind` can't be removed from `target`
 /// ([`GameRule::CountersCantBeRemoved`]).
 pub fn counters_cant_be_removed(g: &Game, target: Entity, kind: &str) -> bool {

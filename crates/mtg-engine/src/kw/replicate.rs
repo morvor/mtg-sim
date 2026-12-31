@@ -110,7 +110,7 @@ impl KeywordRules for Replicate {
         };
         let paid = cost_name(i);
         Some(
-            g.cast_info(ctx)
+            g.payments(ctx)
                 .map_or(0, |c| c.paid.iter().filter(|p| **p == paid).count() as i64),
         )
     }

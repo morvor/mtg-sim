@@ -195,17 +195,15 @@ fn sole_controller(g: &Game, objs: &[ObjectId]) -> Option<PlayerId> {
     objs.iter().all(|o| g.obj(*o).controller == c).then_some(c)
 }
 
-/// [`Effect::ExchangeControl`] (CR 701.12a, 701.12b). Two equal selections name two
-/// objects chosen together ("two target creatures controlled by different players").
-pub fn exchange(g: &mut Game, a: &Sel, b: &Sel, ctx: &mut Ctx) {
-    // Whether it happened is what "If you do" / "If you don't or can't make an exchange"
-    // ask about.
-    ctx.prev_happened = false;
+/// The two sides of an exchange of control and their controllers, or `None` if no part of it
+/// would happen (CR 701.12a, 701.12b). Two equal selections name two objects chosen together
+/// ("two target creatures controlled by different players").
+fn sides(g: &mut Game, a: &Sel, b: &Sel, ctx: &mut Ctx) -> Option<[(Vec<ObjectId>, PlayerId); 2]> {
     let same = serde_json::to_string(a).ok() == serde_json::to_string(b).ok();
     let (xs, ys) = if same {
         let both = distinct(g.resolve_objects(a, ctx));
         if both.len() != 2 {
-            return;
+            return None;
         }
         (vec![both[0]], vec![both[1]])
     } else {
@@ -217,22 +215,38 @@ pub fn exchange(g: &mut Game, a: &Sel, b: &Sel, ctx: &mut Ctx) {
         (xs, ys)
     };
     if xs.is_empty() || xs.len() != ys.len() {
-        return;
+        return None;
     }
     if !xs.iter().chain(&ys).all(|o| exchangeable(g, *o)) {
-        return;
+        return None;
     }
     let (Some(ca), Some(cb)) = (sole_controller(g, &xs), sole_controller(g, &ys)) else {
-        return;
+        return None;
     };
     if ca == cb {
-        return;
+        return None;
     }
     // CR 701.12a: if one of the players can't gain control of their side (Guardian Beast),
     // no part of the exchange occurs.
     if xs.iter().any(|o| cant_gain(g, *o, cb)) || ys.iter().any(|o| cant_gain(g, *o, ca)) {
-        return;
+        return None;
     }
+    Some([(xs, ca), (ys, cb)])
+}
+
+/// Whether the exchange [`exchange`] makes could be made now, of objects already chosen.
+pub(crate) fn can_exchange(g: &mut Game, a: &Sel, b: &Sel, ctx: &Ctx) -> bool {
+    sides(g, a, b, &mut ctx.clone()).is_some()
+}
+
+/// [`Effect::ExchangeControl`] (CR 701.12a, 701.12b).
+pub fn exchange(g: &mut Game, a: &Sel, b: &Sel, ctx: &mut Ctx) {
+    // Whether it happened is what "If you do" / "If you don't or can't make an exchange"
+    // ask about.
+    ctx.prev_happened = false;
+    let Some([(xs, ca), (ys, cb)]) = sides(g, a, b, ctx) else {
+        return;
+    };
     for (objs, to) in [(xs, cb), (ys, ca)] {
         let grant = Grant {
             changed: objs.len(),

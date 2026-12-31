@@ -1149,6 +1149,17 @@ impl Game {
                 }
             }
         }
+        // CR 601.2a, 612.1: the spell's text is what tells its alternative costs, with the
+        // text changes that apply to spells (Force of Will with Swirl the Mists).
+        if crate::spell_preview::spell_effects_in_play(self) {
+            for opt in &mut out {
+                if opt.alt_cost.is_some() || opt.extra_cost.is_some() {
+                    let chars = crate::spell_preview::spell_characteristics(self, p, card, opt);
+                    let costs = opt.alt_cost.iter_mut().chain(&mut opt.extra_cost);
+                    costs.for_each(|c| crate::text_change::reword_cost(c, &chars));
+                }
+            }
+        }
         // Lands can't be cast (CR 305.9); nor can a card in a way a keyword's rule
         // prohibits, whatever choices its proposal would make (e.g. aftermath,
         // CR 702.127a).
@@ -3886,20 +3897,20 @@ impl Game {
             }
         }
         if let Some(max) = act.max_per_turn {
-            if o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) >= max {
+            if o.times_activated_this_turn(a.uid) >= max {
                 return false;
             }
         }
         // "Activate no more times each turn than [value]" (CR 602.5b).
         if let Some(v) = &act.max_per_turn_value {
             let max = self.eval_value(v, &Ctx::new(Some(src), p));
-            if o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) as i64 >= max {
+            if o.times_activated_this_turn(a.uid) as i64 >= max {
                 return false;
             }
         }
         // "Activate only once": over the object's existence (CR 400.7).
         if let Some(max) = act.max_total {
-            if o.activations.get(&a.uid).copied().unwrap_or(0) >= max {
+            if o.times_activated(a.uid) >= max {
                 return false;
             }
         }
@@ -5025,12 +5036,14 @@ impl Game {
     /// over the object's existence ("Activate only once", CR 702.177a).
     fn record_activation(&mut self, p: PlayerId, src: ObjectId, uid: u64) {
         let loyalty = self.is_loyalty_uid(src, uid);
+        // (A text change doesn't make it another ability: CR 602.5b.)
+        let counted = crate::text_change::root_uid(uid);
         let o = &mut self.objects[src.0 as usize];
-        *o.activations_this_turn.entry(uid).or_insert(0) += 1;
+        *o.activations_this_turn.entry(counted).or_insert(0) += 1;
         if loyalty {
-            *o.loyalty_activations_this_turn.entry(uid).or_insert(0) += 1;
+            *o.loyalty_activations_this_turn.entry(counted).or_insert(0) += 1;
         }
-        *o.activations.entry(uid).or_insert(0) += 1;
+        *o.activations.entry(counted).or_insert(0) += 1;
         self.history.activated.push((p, src, uid));
     }
 

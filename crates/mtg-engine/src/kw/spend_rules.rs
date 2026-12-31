@@ -12,8 +12,8 @@ use crate::keywords::KeywordKind;
 use crate::mana::{ManaType, SpendRules};
 use crate::types::*;
 
-const AS_PREFIX: &str = "spend rules:as though:";
-const COLORLESS_PREFIX: &str = "spend rules:only as though colorless:";
+pub(crate) const AS_PREFIX: &str = "spend rules:as though:";
+pub(crate) const COLORLESS_PREFIX: &str = "spend rules:only as though colorless:";
 
 fn letters(types: &[ManaType]) -> String {
     types

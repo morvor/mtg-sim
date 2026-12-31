@@ -857,7 +857,7 @@ impl KeywordRules for PlayerControlRules {
             .map(|s| own_optional_costs(g, s))
             .unwrap_or_default();
         let paid = g
-            .cast_info(ctx)
+            .payments(ctx)
             .is_some_and(|c| c.paid.iter().any(|p| own.contains(p)));
         Some(paid)
     }

@@ -1061,6 +1061,9 @@ fn plannable(g: &Game, e: &Effect, ctx: &Ctx, p: Option<PlayerId>) -> bool {
         // copies are created at the same time (CR 608.2f, 614.12). Whoever chooses what's
         // copied, the same object can be copied again.
         Effect::CreateTokenCopy { .. } => true,
+        // "For each creature attacking you ..., create a token that's a copy of that creature
+        // and that's blocking that creature" (Mirror Match): so are these.
+        e if blocking_copies(e).is_some() => true,
         // "Each foe chooses one untapped creature they control, then taps the rest"
         // (Regna's Sanction): the players choose in turn, then the permanents are all
         // tapped together (CR 101.4, 608.2e).
@@ -1269,10 +1272,12 @@ fn plan_effect(
         Effect::May { who, effect } => {
             let asker = g.eval_player(who, ctx).unwrap_or(ctx.controller);
             // CR 121.2b, 121.3: a player can't choose to draw more cards than they may.
-            let yes = crate::draw_rules::can_choose(g, effect, ctx) && {
-                let prompt = crate::prompts::may(g, asker, effect, ctx);
-                g.ask_yes_no(asker, ctx.source, &prompt, true)
-            };
+            let yes = crate::draw_rules::can_choose(g, effect, ctx)
+                && crate::impossible_options::can_be_done(g, asker, effect, ctx)
+                && {
+                    let prompt = crate::prompts::may(g, asker, effect, ctx);
+                    g.ask_yes_no(asker, ctx.source, &prompt, true)
+                };
             ctx.prev_happened = yes;
             if yes {
                 // "Do this only once each turn." (as `Game::exec` notes it).
@@ -1821,6 +1826,21 @@ fn plan_effect(
                 apart: false,
             }
         }
+        e if blocking_copies(e).is_some() => {
+            let Some((copy, blocking)) = blocking_copies(e) else {
+                return Plan::Nothing;
+            };
+            // (They're put into the block once they've all been created.)
+            let block = Effect::TokensJoinCombat {
+                effect: Box::new(Effect::Noop),
+                attacking: None,
+                blocking: Some(blocking.clone()),
+            };
+            match plan(g, copy, ctx, p, earlier) {
+                Plan::Exec(_) => Plan::Exec(e.clone()),
+                plan => Plan::Then(Box::new(plan), vec![block]),
+            }
+        }
         // "Any player may have ~ deal 5 damage to them" (and the note that a player did):
         // one action with what records it, planned like the action alone, so the damage is
         // dealt to every player who chose it at once (CR 101.4, 608.2f; one life gain event
@@ -1888,6 +1908,28 @@ fn plan_effect(
             _ => Plan::Exec(e.clone()),
         },
         other => Plan::Exec(other.clone()),
+    }
+}
+
+/// "Create a token that's a copy of [a creature] and that's blocking [a creature]": the
+/// creation, and what the token blocks.
+fn blocking_copies(e: &Effect) -> Option<(&Effect, &Sel)> {
+    match e {
+        Effect::TokensJoinCombat {
+            effect,
+            attacking: None,
+            blocking: Some(blocking),
+        } if matches!(
+            &**effect,
+            Effect::CreateTokenCopy {
+                attacking: false,
+                ..
+            }
+        ) =>
+        {
+            Some((effect, blocking))
+        }
+        _ => None,
     }
 }
 
@@ -2053,6 +2095,14 @@ fn perform_instruction(
             g.batch_hold = hold;
         }
         process_done |= individual;
+        // Its steps are events one after another, not one simultaneous event: what a
+        // replacement effect has a player do after one of them ("puts that land onto the
+        // battlefield then sacrifices a land", Land Equilibrium) comes before the next step
+        // ("then puts the rest on the bottom"; CR 608.2c, 614.6).
+        let hold = g.batch_hold;
+        if individual {
+            g.batch_hold = 0;
+        }
         match plans[i].take() {
             None => {
                 // The whole instruction, for this player, in turn (CR 608.2f).
@@ -2072,6 +2122,7 @@ fn perform_instruction(
                 frames.leave(i, ctx, before, false);
             }
         }
+        g.batch_hold = hold;
         for e in &records[i] {
             frames.run(g, i, e, ctx);
         }

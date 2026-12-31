@@ -491,7 +491,8 @@ fn sources_noun(s: &str, pre: &mut Vec<Effect>) -> Option<Filter> {
         }
         _ => return None,
     }
-    Some(Filter::and(parts))
+    let f = Filter::and(parts);
+    Some(crate::game_rules::said_to_be_a_source(f))
 }
 
 /// The source of damage. The whole text must be understood.

@@ -460,6 +460,15 @@ impl Renderer<'_> {
             }
         };
         Some(match name {
+            n2 if n2.starts_with(crate::custom::COLOR_WORD_SPENT) => {
+                let l = &n2[crate::custom::COLOR_WORD_SPENT.len()..];
+                format!(
+                    "at least {} {} mana was spent to cast {}",
+                    number_word(min),
+                    color_of_letter(l).unwrap_or(l),
+                    self.me()
+                )
+            }
             n2 if n2.starts_with("mana_spent_of:") && min >= 1 => {
                 let l = &n2["mana_spent_of:".len()..];
                 if min == 1 {

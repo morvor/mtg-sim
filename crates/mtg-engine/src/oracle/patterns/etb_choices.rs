@@ -1347,7 +1347,7 @@ fn more_conditions(c: &str) -> Option<Condition> {
                 "colorless" => 'C',
                 _ => return None,
             };
-            Value::Custom(format!("mana_spent_of:{letter}").into())
+            Value::Custom(format!("{}{letter}", crate::custom::COLOR_WORD_SPENT).into())
         };
         return Some(Condition::Compare(v, Cmp::Ge, n));
     }

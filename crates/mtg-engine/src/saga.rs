@@ -50,6 +50,20 @@ pub fn final_chapter(o: &GameObject) -> Option<u32> {
     chapter_numbers(o).into_iter().max()
 }
 
+/// Whether `ability`, an ability of the Saga `saga` that triggered, is its final chapter
+/// ability (CR 715.2e). "I, II, III—[Effect]" is three chapter abilities (CR 715.2c): it's
+/// the one of the chapter that triggered it.
+pub fn is_final_chapter_ability(g: &Game, saga: ObjectId, ability: ObjectId) -> bool {
+    let Some(si) = g.obj(ability).stack.as_deref() else {
+        return false;
+    };
+    let crate::object::StackKind::Triggered { ability: a, .. } = &si.kind else {
+        return false;
+    };
+    let chapter = si.event.as_ref().map(|e| e.amount as u32);
+    is_chapter(a) && chapter.is_some() && chapter == final_chapter(g.obj(saga))
+}
+
 /// Whether the Saga has read ahead (CR 702.155).
 pub fn has_read_ahead(o: &GameObject) -> bool {
     o.chars.has_keyword(KeywordKind::ReadAhead)

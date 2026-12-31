@@ -143,7 +143,8 @@ fn source_phrase(s: &str) -> Option<Filter> {
             parts.push(Filter::ControlledBy(rel));
         }
         parts.extend(quality);
-        return Some(Filter::and(parts));
+        let f = Filter::and(parts);
+        return Some(crate::game_rules::said_to_be_a_source(f));
     }
     let (f, plural, rest) = parse_object_phrase(r)?;
     if plural || !end(rest).is_empty() {

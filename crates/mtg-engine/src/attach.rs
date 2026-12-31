@@ -539,6 +539,18 @@ fn aura_entry_hosts(g: &Game, id: ObjectId) -> Vec<Entity> {
 /// the battlefield doesn't offer it ("you can't choose to put it onto the battlefield at
 /// all").
 pub(crate) fn could_enter_unspecified(g: &mut Game, id: ObjectId, controller: PlayerId) -> bool {
+    could_enter_attached(g, id, Some(controller), None)
+}
+
+/// Whether the card could be put onto the battlefield, under `controller`'s control if that's
+/// said, and attached to `host` if it's said what to (`Some(None)`: something that isn't there).
+pub(crate) fn could_enter_attached(
+    g: &mut Game,
+    id: ObjectId,
+    controller: Option<PlayerId>,
+    host: Option<Option<Entity>>,
+) -> bool {
+    let controller = controller.unwrap_or(g.obj(id).owner);
     let mut mv = MoveEv {
         obj: id,
         to: Zone::Battlefield,
@@ -549,6 +561,10 @@ pub(crate) fn could_enter_unspecified(g: &mut Game, id: ObjectId, controller: Pl
         source: None,
     };
     mv.etb.controller = Some(controller);
+    if let Some(host) = host {
+        mv.etb.attach_specified = true;
+        mv.etb.attach_to = host;
+    }
     !g.cant_enter(&mv) && !aura_cant_enter(g, &mv)
 }
 

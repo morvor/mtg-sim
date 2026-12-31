@@ -423,9 +423,16 @@ pub(crate) fn perform(g: &mut Game, actions: Vec<EntryAction>, finals: &mut [(us
     let first = together.len();
     together.append(&mut moves);
     if !together.is_empty() {
+        let set_aside = crate::discard_rules::set_aside(g, &together);
         let was: Vec<(ObjectId, Option<PlayerId>, bool)> = together
             .iter()
-            .map(|m| (m.obj, m.by, crate::reveal::is_revealed(g, m.obj)))
+            .map(|m| {
+                (
+                    m.obj,
+                    m.by,
+                    set_aside || crate::reveal::is_revealed(g, m.obj),
+                )
+            })
             .collect();
         let since = g.events.len();
         let news = g.move_objects(together);

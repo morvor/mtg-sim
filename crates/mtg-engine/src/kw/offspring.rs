@@ -109,7 +109,7 @@ impl KeywordRules for Offspring {
         };
         let paid = cost_name(i);
         Some(
-            g.cast_info(ctx)
+            g.payments(ctx)
                 .is_some_and(|c| c.was_cast && c.paid.iter().any(|p| *p == paid)),
         )
     }

@@ -87,6 +87,20 @@ impl Names {
         }
     }
 
+    /// Which of `of`, objects about to enter, a number after those that exist means: with two
+    /// Humans, "Human#3" is the first Human token entering.
+    pub fn entering(&self, g: &Game, of: &[ObjectId], r: &Ref) -> Option<usize> {
+        let Ref::Named(n, i) = r else {
+            return None;
+        };
+        let want = slug(n);
+        let there = g.objects.iter().map(|o| o.id);
+        let there = there.filter(|o| exists(g, *o) && is_card(g, *o, &want));
+        let nth = (*i as usize).checked_sub(1 + there.count())?;
+        let new = |i: &usize| !exists(g, of[*i]) && is_card(g, of[*i], &want);
+        (0..of.len()).filter(new).nth(nth)
+    }
+
     /// What a reference names, though it may have left.
     pub fn find_ever(&self, g: &Game, r: &Ref) -> Option<Entity> {
         let on_stack = |of: &Ref, triggered: bool| {
@@ -116,7 +130,13 @@ impl Names {
                 let mut of: Vec<ObjectId> = of
                     .filter(|o| exists(g, *o) && is_card(g, *o, &want))
                     .collect();
-                of.sort_by_key(|o| self.renewed.get(o).copied().unwrap_or((o.0, 0)));
+                // (A permanent was created as the spell it was.)
+                let new = |o: &ObjectId| {
+                    let was = g.obj(*o).prev.filter(|p| was_spell(g, *p));
+                    was.filter(|_| g.obj(*o).zone == Zone::Battlefield)
+                        .unwrap_or(*o)
+                };
+                of.sort_by_key(|o| self.renewed.get(o).copied().unwrap_or((new(o).0, 0)));
                 *of.get(nth)?
             }
             Ref::Gone(n, i) => {
@@ -192,6 +212,14 @@ fn exists(g: &Game, id: ObjectId) -> bool {
     g.is_live(id) && !matches!(g.obj(id).zone, Zone::Nowhere)
 }
 
+/// The name of an object's card, or the one a token or copy was made with.
+pub fn printed_name(g: &Game, id: ObjectId) -> &str {
+    let o = g.obj(id);
+    o.card
+        .as_ref()
+        .map_or(o.base.name.as_str(), |c| c.name.as_str())
+}
+
 /// Whether the object's card (or what a token is printed with) has a face of that name.
 fn is_card(g: &Game, id: ObjectId, want: &str) -> bool {
     let o = g.obj(id);
@@ -242,6 +270,11 @@ struct Runner {
 
 /// How often a scenario is played with other answers to what only this engine asks.
 const MOST_WAYS: usize = 64;
+
+/// Whether these are targets a copy or a changed spell kept ([`KEPT`]).
+fn kept(targets: &[(String, Vec<Ref>)]) -> bool {
+    targets.iter().all(|(n, _)| n.starts_with(KEPT))
+}
 
 /// Plays `t`. Where the engine asks something the scenario says nothing about, as its source
 /// has no such question, it's played with each answer until one fits all it says; the
@@ -699,7 +732,12 @@ impl Runner {
                 if self.over() {
                     continue;
                 }
-                if let Some(p) = self.g.turn.priority {
+                if let Some(mut p) = self.g.turn.priority {
+                    // (CR 800.4j: without an active player, the next one has it.)
+                    if !self.g.player(p).in_game() {
+                        p = self.g.next_player(p);
+                        self.g.turn.priority = Some(p);
+                    }
                     self.priority(p);
                     continue;
                 }
@@ -924,7 +962,7 @@ impl Runner {
             What::Do(Move::Block(v)) if v.is_empty() => {
                 self.state().loose.push((Loose::Answer, what))
             }
-            What::Do(Move::Targets(v)) if v.iter().all(|(n, _)| n.starts_with(KEPT)) => {}
+            What::Do(Move::Targets(v)) if kept(v) => {}
             // (Not asked here, or in other words: it isn't compared, so nothing is said of it.)
             What::Check(Fact::Question(_)) => {
                 let mut s = self.state();
@@ -953,6 +991,14 @@ impl Runner {
             let c = {
                 let mut s = self.state();
                 match s.queues.get_mut(k) {
+                    // (Targets that stayed, which no question was about.)
+                    Some(q)
+                        if matches!(q.first(), Some(e)
+                            if matches!(&e.what, What::Do(Move::Targets(v)) if kept(v))) =>
+                    {
+                        q.remove(0);
+                        continue;
+                    }
                     // (What a question allows is seen when it's asked.)
                     Some(q)
                         if matches!(q.first(), Some(e) if matches!(&e.what, What::Check(f)
@@ -1405,7 +1451,10 @@ impl Runner {
         };
         // (Our actions, but for the pass that is always there.)
         add("Pass", None, None);
+        // (What the player could do with priority, who has it or not.)
+        let outer = self.g.turn.priority.replace(p);
         let actions = self.g.legal_actions(p);
+        self.g.turn.priority = outer;
         let show = |g: &Game, id: ObjectId| Some(names.show(g, Entity::Object(id)));
         // The faces they're for, and what the engine lists: whether it can be done is found
         // out only for what isn't expected.
@@ -1808,7 +1857,17 @@ pub(super) fn fact(g: &Game, names: &Names, f: &Fact) -> Checked {
             alike(g, names, "the stack", want, &got, true)
         }
         Fact::Zone(p, z, want) => {
-            let ids = zone(g, seat(*p), *z);
+            let ids = match z {
+                // (Parun lists what is on the battlefield by owner.)
+                Place::Battlefield => {
+                    let there = g.battlefield.iter().copied();
+                    let own = |id: &ObjectId| g.obj(*id).owner == seat(*p);
+                    there
+                        .filter(|id| own(id) && !g.obj(*id).phased_out)
+                        .collect()
+                }
+                _ => zone(g, seat(*p), *z),
+            };
             let order = matches!(z, Place::Library | Place::Graveyard | Place::Stack);
             let what = format!("{} {z:?}", names.players[*p]);
             alike(g, names, &what, want, &ids, order)
@@ -2019,8 +2078,7 @@ fn keywords(g: &Game, id: ObjectId, want: &str) -> Result<u32, String> {
         }));
     }
     if w.ends_with("walk") {
-        let has = mtg_engine::kw::landwalk::has_landwalk(g, id, &w);
-        return Ok(u32::from(has));
+        return Ok(mtg_engine::kw::landwalk::landwalks(g, id, &w) as u32);
     }
     for (head, kind) in [
         ("protection from ", KeywordKind::Protection),

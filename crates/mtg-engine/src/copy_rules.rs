@@ -460,6 +460,10 @@ pub fn copy_with_target(
 /// each face's characteristics from the card instead of a single set of copied values.
 pub fn double_faced_copy_face(g: &Game, src: ObjectId) -> Option<FaceState> {
     let o = g.obj(src);
+    // A merged permanent isn't double-faced (CR 731.2i).
+    if crate::merge::is_merged(g, src) {
+        return None;
+    }
     let card = o.card.as_ref()?;
     let transforming = matches!(
         card.layout,
@@ -776,4 +780,12 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
         ctx.set_var(vars::IT, order.into_iter().map(|i| items[i]).collect());
     }
     true
+}
+
+/// Whether `id` is a copy of a spell that has left the stack (exiled instead of being
+/// countered, Guile): it isn't a card (CR 707.10a), so "you may play that card" offers
+/// nothing, and it ceases to exist (CR 704.5e).
+pub(crate) fn left_the_stack(g: &Game, id: ObjectId) -> bool {
+    let o = g.obj(id);
+    !o.is_card() && o.zone != Zone::Stack && o.prev.is_some_and(|p| g.obj(p).zone == Zone::Stack)
 }

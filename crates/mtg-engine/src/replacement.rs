@@ -2250,6 +2250,7 @@ impl Game {
                 });
             }
         }
+        let prev = self.about_to_enter.replace(id);
         self.compute_characteristics(false);
         if let Some((i, f, said)) = only_if {
             if self.matches(id, f, &Ctx::new(said.source, said.controller)) {
@@ -2260,6 +2261,7 @@ impl Game {
         self.statics.replacements = saved_statics.replacements.clone();
         self.statics.restrictions = saved_statics.restrictions.clone();
         let r = f(self);
+        self.about_to_enter = prev;
         self.objects[id.0 as usize] = saved_obj;
         self.battlefield = saved_bf;
         if let (Some(l), Some(saved)) = (self.zone_list_mut(from), saved_list) {
@@ -2425,7 +2427,7 @@ impl Game {
                 if *amount == 0 || (*combat_only && !combat) {
                     return false;
                 }
-                if !crate::game_rules::damage_source_matches(self, *s, source, ctx) {
+                if !crate::game_rules::is_replaced_source(self, *s, source, ctx) {
                     return false;
                 }
                 match target {
@@ -3071,6 +3073,7 @@ impl Game {
                             }
                             None => list.push((key, c, e)),
                         },
+                        None if crate::prevention::waits_for_prevention(&e, &c) => {}
                         None => self.post_replacement_effects.push((c, e)),
                     }
                 }

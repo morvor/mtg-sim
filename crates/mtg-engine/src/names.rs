@@ -108,9 +108,14 @@ pub fn originally_printed_in(set: &str, name: &str) -> bool {
         .is_some_and(|l| l.contains(&norm(name)))
 }
 
-/// Whether an object has a name originally printed in the named expansion (CR 206.3).
+/// Whether an object has a name originally printed in the named expansion (CR 206.3). One
+/// with all names of nonlegendary creature cards (CR 612.7) has those of the list.
 pub fn has_name_originally_printed_in(c: &Characteristics, set: &str) -> bool {
     c.names().any(|n| originally_printed_in(set, n))
+        || c.all_creature_names
+            && originally_printed_lists()
+                .get(&norm(set))
+                .is_some_and(|l| l.iter().any(|n| c.has_name(n)))
 }
 
 /// Whether the Comprehensive Rules list the names originally printed in the named

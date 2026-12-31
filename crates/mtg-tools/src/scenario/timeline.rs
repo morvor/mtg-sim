@@ -246,6 +246,8 @@ pub enum Topic {
     Search,
     /// A permanent, a card, a player ... of those a text describes.
     Choose,
+    /// What to attach something to.
+    Attach,
     Proliferate,
     /// The cards to put on the bottom (or into a graveyard), then those left on top.
     Look,

@@ -136,7 +136,8 @@ pub struct DiceState {
     /// What the next coin flips will show (true = heads).
     pub loaded_coins: VecDeque<bool>,
     /// Results stored on permanents (CR 706.8a): (kind of die, value) per object.
-    pub stored: BTreeMap<ObjectId, Vec<(u32, i64)>>,
+    /// By the link of the ability that stored them (CR 706.8c, 607.5).
+    pub stored: BTreeMap<(ObjectId, u16), Vec<(u32, i64)>>,
     /// Once-each-turn die-roll modifiers used: (source, modifier index, turn).
     pub used: Vec<(ObjectId, usize, u32)>,
     /// (source, permanent): permanents an effect of the source phased out until an event
@@ -409,7 +410,7 @@ pub fn roll(g: &mut Game, spec: &DieRoll, ctx: &mut Ctx) {
             }
             if let Some(sel) = &spec.store_on {
                 for o in g.resolve_objects(sel, ctx) {
-                    let v = g.dice.stored.entry(o).or_default();
+                    let v = g.dice.stored.entry((o, ctx.link)).or_default();
                     v.extend(results.iter().map(|r| (spec.sides, *r)));
                 }
             }
@@ -942,7 +943,7 @@ pub fn custom_value(g: &Game, name: &str, ctx: &Ctx) -> Option<i64> {
                 .and_then(|v| v.first().copied())
                 .and_then(|e| e.object())
                 .or(ctx.source)?;
-            let stored = g.dice.stored.get(&obj)?;
+            let stored = g.dice.stored.get(&(obj, ctx.link))?;
             let mut counts: BTreeMap<i64, i64> = BTreeMap::new();
             for (_, v) in stored {
                 *counts.entry(*v).or_insert(0) += 1;
@@ -1010,7 +1011,12 @@ fn reroll_stored(g: &mut Game, ctx: &mut Ctx) {
         return;
     };
     let p = ctx.controller;
-    let stored = g.dice.stored.get(&src).cloned().unwrap_or_default();
+    let stored = g
+        .dice
+        .stored
+        .get(&(src, ctx.link))
+        .cloned()
+        .unwrap_or_default();
     let mut keep: Vec<(u32, i64)> = Vec::new();
     let mut reroll: BTreeMap<u32, u32> = BTreeMap::new();
     for (i, (sides, v)) in stored.iter().enumerate() {
@@ -1026,7 +1032,7 @@ fn reroll_stored(g: &mut Game, ctx: &mut Ctx) {
             keep.push((sides, d.result()));
         }
     }
-    g.dice.stored.insert(src, keep);
+    g.dice.stored.insert((src, ctx.link), keep);
     g.dirty = true;
 }
 

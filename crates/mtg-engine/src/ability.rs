@@ -5650,7 +5650,8 @@ pub enum Effect {
     },
     /// "Create a 1/1 ... token that's tapped and attacking that player" (`attacking`: the
     /// tokens attack that player, CR 508.4), "create a 1/1 ... token that's blocking that
-    /// creature" (`blocking`: the tokens `effect` creates block that creature, CR 509.4).
+    /// creature" (`blocking`: the tokens `effect` creates, or the tokens just created if it's
+    /// `Noop`, block that creature, CR 509.4).
     TokensJoinCombat {
         effect: Box<Effect>,
         attacking: Option<PlayerRef>,

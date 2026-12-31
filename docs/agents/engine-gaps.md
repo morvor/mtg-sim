@@ -3423,3 +3423,17 @@ All S, and older than the item.
   targets that are alike count as mandatory, but not the choice of which of two identical permanents to keep, so the game goes on to the action limit
   (`mtg-sim --every-card --from 3234 --count 1 --game 0 --max-turns 30`: over 60 s, so the sweep reports it as slow). Older than the item: the sweep's
   decks change with the card pool, and this one now has the Queen on both sides with nothing else to assimilate.
+
+## Left by parun-scenarios-1, part 2a (Dec 31)
+
+- **A payment whose costs change what the others can pay with isn't found** (M; the family of "a mana ability's cost takes ..." above; index rows `mana/cr-613-1f-*`
+  and `mana/cr-614-6-*` with status `engine-gap`). 601.2g lets the player activate mana abilities in any order, each done before the next. The planner knows what each
+  source makes, and what is there to tap, sacrifice or exile, as the payment begins; so it doesn't see that a sacrifice takes away a mana ability another
+  permanent was given (Citanul Hierophants to Ashnod's Altar) or gives one back (Sludge Monster), that a legendary creature sacrificed late leaves its count
+  for Gaea's Cradle or Three Tree City until then, or that what is sacrificed can be delved. Overestimates are reversed (734.1); underestimates aren't offered.
+- **What an ability that needs a choice, a hidden card or an "if you do" would add isn't always worked out for "could produce"** (M; 106.7; 21 `reflecting-pool-*`
+  rows of the index, left `fail` for the later parts of the item, none judged). `could_produce_of` in `mana_abilities.rs` reads the effect without resolving it, so with
+  lands that are also such permanents (Ashaya, Soul of the Wild) Reflecting Pool misses an amount that follows from an earlier instruction (Bounty of the Luxa's and
+  Ventifact Bottle's counters removed, Cheering Crowd's counter put on it, a creature sacrificed for Fire Lord Ozai, cards discarded for Neheb), a target's qualities
+  (Klothys, Carpet of Flowers), how often the ability has resolved this turn (Omnath, Soulbright Flamekin), and cards nobody has seen (Metalworker, Charmed Pendant).
+  Resolving the ability on a copy of the game with each choice would cover them all.

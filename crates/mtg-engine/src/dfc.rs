@@ -21,6 +21,10 @@ pub fn transform_by_day_night(g: &mut Game, id: ObjectId) -> bool {
 fn transform_by(g: &mut Game, id: ObjectId, day_night: bool) -> bool {
     // CR 731.2i: a merged permanent's double-faced components transform.
     if crate::merge::is_merged(g, id) {
+        // (Not by anything else than its daybound or nightbound ability, CR 702.145b.)
+        if !day_night && crate::kw::daybound::transforms_only_by_day_night(g, id) {
+            return false;
+        }
         return crate::merge::transform_merged(g, id);
     }
     // CR 701.27d, 701.27e, 713.1c, 712.12a: otherwise nothing happens.

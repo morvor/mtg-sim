@@ -47,7 +47,9 @@ pub fn record_number(g: &mut Game, src: ObjectId, n: i32) {
 fn key(g: &Game, stack_obj: ObjectId) -> (ObjectId, u64) {
     match g.obj(stack_obj).stack.as_ref().map(|s| &s.kind) {
         Some(StackKind::Activated { source, ability })
-        | Some(StackKind::Triggered { source, ability }) => (*source, ability.uid),
+        | Some(StackKind::Triggered { source, ability }) => {
+            (*source, crate::text_change::root_uid(ability.uid))
+        }
         _ => (stack_obj, 0),
     }
 }
@@ -66,7 +68,10 @@ pub fn may_choose(
     let turn = g.turn.number;
     !g.modal_history
         .chosen
-        .get(&uid.map_or_else(|| key(g, obj), |uid| (obj, uid)))
+        .get(&uid.map_or_else(
+            || key(g, obj),
+            |uid| (obj, crate::text_change::root_uid(uid)),
+        ))
         .is_some_and(|v| v.iter().any(|(m, t)| *m == i && (!this_turn || *t == turn)))
 }
 

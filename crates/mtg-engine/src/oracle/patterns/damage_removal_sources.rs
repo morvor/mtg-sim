@@ -297,15 +297,19 @@ fn p_prevent_all_from_source(l: &str, b: &mut Builder) -> Option<Effect> {
 inventory::submit! { EffectPattern { name: "damage_removal: prevent all damage from a source of your choice", priority: 45, parse: p_prevent_all_from_source } }
 
 /// "all damage that would be dealt this turn to [recipient] by a source of your choice
-/// is dealt to [target] instead" (the new recipient is locked in as the effect is
+/// is dealt to [target] instead", also "... to [recipient] this turn by ..." (the new recipient is locked in as the effect is
 /// created; damage isn't redirected to it if it's no longer a creature, planeswalker,
 /// or battle on the battlefield, CR 614.9).
 fn p_redirect_all_from_source(l: &str, b: &mut Builder) -> Option<Effect> {
     let saved = b.targets.len();
     let parsed = (|| {
-        let r = l.strip_prefix("all damage that would be dealt this turn to ")?;
+        let r = l.strip_prefix("all damage that would be dealt ")?;
+        let (r, by) = match r.strip_prefix("this turn to ") {
+            Some(r) => (r, "by "),
+            None => (r.strip_prefix("to ")?, "this turn by "),
+        };
         let (to, r) = recipient(r, b)?;
-        let r = r.trim_start().strip_prefix("by ")?;
+        let r = r.trim_start().strip_prefix(by)?;
         let (source, r) = chosen_source(r)?;
         let r = r.trim_start().strip_prefix("is dealt to ")?;
         let act = action(&format!("that damage is dealt to {r}"), b)?;

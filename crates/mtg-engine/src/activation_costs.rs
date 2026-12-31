@@ -711,14 +711,16 @@ pub fn loyalty_activation_left(
         .filter(|(uid, _)| o.loyalty_activations_this_turn.contains_key(uid))
         .map(|(uid, n)| (*uid, *n))
         .collect();
-    *total.entry(a.uid).or_insert(0) += 1;
+    *total
+        .entry(crate::text_change::root_uid(a.uid))
+        .or_insert(0) += 1;
     let uncovered: u32 = total
         .into_iter()
         .map(|(uid, n)| {
             // The latest allowances first: they cover only the latest activations.
             let covered = extra
                 .iter()
-                .filter(|x| x.ability == uid)
+                .filter(|x| crate::text_change::root_uid(x.ability) == uid)
                 .fold(0, |c, x| c + x.n.min(n.saturating_sub(x.after + c)));
             n - covered
         })

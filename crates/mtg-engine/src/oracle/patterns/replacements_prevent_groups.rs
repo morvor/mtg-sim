@@ -100,7 +100,8 @@ fn plural_sources(s: &str) -> Option<(Filter, &str)> {
     if let Some(rel) = rel {
         parts.push(Filter::ControlledBy(rel));
     }
-    Some((Filter::and(parts), rest))
+    let f = Filter::and(parts);
+    Some((crate::game_rules::said_to_be_a_source(f), rest))
 }
 
 /// Targets named by a one-shot clause ("by target attacking creature with flying"): their

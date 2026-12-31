@@ -38,3 +38,47 @@ fn cards_discarded_together_go_to_the_graveyard_in_the_order_their_owner_chooses
     // Either card can end up on top.
     assert_ne!(tops[0], tops[1]);
 }
+
+/// Cards several players choose to discard at the same time are set aside, then "revealed and
+/// discarded at once": Library of Leng puts one on top of the library that everyone has seen, so
+/// what it was counts (CR 701.9c is about one that wasn't revealed).
+#[test]
+fn cards_set_aside_by_several_players_are_revealed_as_they_are_discarded() {
+    cr!("701.9c", "101.4a");
+    ruling!(
+        "Creeping Dread",
+        "all of those cards are revealed and discarded at once"
+    );
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Creeping Dread");
+    t.battlefield(P1, "Library of Leng");
+    t.hand(P0, "Hill Giant");
+    t.hand(P0, "Shock");
+    t.hand(P1, "Grizzly Bears");
+    t.hand(P1, "Island");
+    let choose = |t: &TestGame, p: PlayerId, name: &str| {
+        let hand = &t.g.player(p).hand;
+        *hand.iter().find(|c| t.obj(**c).chars.name == name).unwrap()
+    };
+    let (giant, bears) = (
+        choose(&t, P0, "Hill Giant"),
+        choose(&t, P1, "Grizzly Bears"),
+    );
+    t.answer(
+        P0,
+        DecisionKind::Entities,
+        Answer::Entities(vec![Entity::Object(giant)]),
+    );
+    t.answer(
+        P1,
+        DecisionKind::Entities,
+        Answer::Entities(vec![Entity::Object(bears)]),
+    );
+    t.answer_yes(P1, true);
+    t.advance_to(P0, Step::Upkeep);
+    t.settle();
+    t.resolve_all();
+    let top = *t.g.player(P1).library.last().unwrap();
+    assert_eq!(t.obj(top).chars.name.as_str(), "Grizzly Bears");
+    assert_eq!(t.life(P1), 17, "{}", t.dump_log());
+}

@@ -64,7 +64,7 @@ impl KeywordRules for WebSlinging {
         if name != RETURNED_MANA_VALUE {
             return None;
         }
-        let cast = g.cast_info(ctx)?;
+        let cast = g.payments(ctx)?;
         if !cast.paid.iter().any(|x| x == WEB_SLINGING) {
             return Some(0);
         }

@@ -308,6 +308,7 @@ impl CardDef {
                     all_creature_names: false,
                     interchangeable_names: Default::default(),
                     all_creature_types: false,
+                    lost_all_abilities: false,
                     printed: None,
                 },
                 unsupported: compiled.unsupported,

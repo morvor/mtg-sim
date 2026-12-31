@@ -12,6 +12,11 @@ use crate::types::*;
 /// every zone, CR 702.29b).
 pub const HAS_NONMANA_ACTIVATED_ABILITY: &str = "has_nonmana_activated_ability";
 
+/// `Value::Custom` prefix before a letter: how much of that mana was spent to cast the source,
+/// with the type named by its word ("at least three white mana"), which a text change can
+/// change (CR 612.1). `mana_spent_of:` is the same for a mana symbol ("{W}{W}").
+pub const COLOR_WORD_SPENT: &str = "mana spent, by its color word:";
+
 /// A spell that was cast (CR 601.2i), including a copy of a card cast by an effect
 /// (CR 707.12), unlike a copy put onto the stack (CR 707.10): "a spell you've cast".
 pub const WAS_CAST: &str = "was_cast";
@@ -73,6 +78,9 @@ pub fn custom_filter(g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> bool {
         return b;
     }
     // "If an effect causes you to discard a card" (CR 701.9).
+    if name == crate::game_rules::A_SOURCE {
+        return true;
+    }
     if let Some(b) = crate::discard_rules::custom_filter(g, name, id, ctx) {
         return b;
     }
@@ -226,7 +234,10 @@ pub fn custom_value(g: &Game, name: &str, ctx: &Ctx) -> i64 {
             .sum();
     }
     // "mana_spent_of:U": amount of mana of one type spent to cast it (adamant).
-    if let Some(t) = name.strip_prefix("mana_spent_of:") {
+    if let Some(t) = name
+        .strip_prefix("mana_spent_of:")
+        .or_else(|| name.strip_prefix(COLOR_WORD_SPENT))
+    {
         let Some(t) = t
             .chars()
             .next()

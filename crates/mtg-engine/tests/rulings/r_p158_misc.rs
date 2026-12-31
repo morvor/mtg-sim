@@ -242,7 +242,7 @@ fn talent_of_the_telepath_casts_from_the_revealed_cards_and_the_rest_go_to_their
 
 #[test]
 fn shepherds_returning_an_aura_choose_what_it_enchants_without_targeting() {
-    cr!("303.4f", "303.4g", "702.11b", "702.16c");
+    cr!("303.4f", "303.4g", "608.2d", "702.11b", "702.16c");
     ruling!(
         "Emeria Shepherd",
         "If you return an Aura to the battlefield this way, you choose what it will enchant as it enters the battlefield. This doesn't target any player or permanent, so you could attach an Aura to a permanent with hexproof controlled by an opponent, for example. If there's nothing the Aura can legally enchant, it stays in the graveyard."
@@ -293,9 +293,10 @@ fn shepherds_returning_an_aura_choose_what_it_enchants_without_targeting() {
         t.battlefield(P0, "Emeria Shepherd");
         let target = creature.map(|c| t.battlefield(P1, c));
         let aura = t.graveyard(P0, "Betrayal");
-        t.answer_yes(P0, true);
         t.answer_targets(P0, &[obj(aura)]);
-        t.answer_yes(P0, true);
+        // (With nothing the Aura can enchant, P0 can't choose the battlefield, CR 608.2d, and
+        // declines to return it to their hand.)
+        t.answer_yes(P0, attached);
         let plains = t.hand(P0, "Plains");
         t.play_land(P0, plains).expect("land");
         t.resolve_all();

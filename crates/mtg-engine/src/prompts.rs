@@ -165,6 +165,12 @@ pub(crate) fn follow<'a>(
     outer
 }
 
+/// What the players who accept an offer to each of them ("each player may ...") do first, for
+/// [`PlayerRef::Iterated`], as the offer is made.
+pub(crate) fn offered_to_each(g: &Game, ctx: &Ctx) -> Option<Effect> {
+    g.asking.then(ctx).map(|t| t.effect.clone())
+}
+
 /// Before `e` is performed: notes it if players choose objects for it. Returns the notes to
 /// put back when it's done.
 pub(crate) fn begin(g: &mut Game, e: &Effect, ctx: &Ctx) -> Asking {

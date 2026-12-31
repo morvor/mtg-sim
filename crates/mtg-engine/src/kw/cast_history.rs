@@ -249,12 +249,9 @@ impl KeywordRules for CastHistory {
 
     fn custom_value(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<i64> {
         if name == TIMES_ACTIVATED {
-            let n = ctx.source.and_then(|s| {
-                g.obj(s)
-                    .activations_this_turn
-                    .get(&ctx.ability_uid)
-                    .copied()
-            });
+            let n = ctx
+                .source
+                .map(|s| g.obj(s).times_activated_this_turn(ctx.ability_uid));
             return Some(n.unwrap_or(0) as i64);
         }
         let r = name.strip_prefix(SPENT)?;

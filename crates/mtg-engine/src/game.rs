@@ -894,6 +894,9 @@ pub struct Game {
     /// on the battlefield, which "if [a permanent] would enter" effects check (CR 614.12;
     /// `Game::replace_rec`).
     pub(crate) entering_chars: Option<(ObjectId, Box<Characteristics>)>,
+    /// The object on the battlefield only hypothetically now, to see how it would exist
+    /// there (CR 614.12; `Game::with_hypothetical_entry`).
+    pub(crate) about_to_enter: Option<ObjectId>,
     /// While a process milling a library is about to repeat forever (CR 733.3,
     /// `kw/mill_until.rs`): a card's owner can't choose the replacement effect that puts it
     /// back into the library over one that puts it elsewhere.
@@ -975,6 +978,9 @@ pub struct Game {
     pub fresh_links: crate::ability_grants::FreshLinks,
     /// The links objects acquired from continuously reevaluated effects (CR 607.5).
     pub acquired_links: crate::acquired_links::AcquiredLinks,
+    /// The links abilities got as an effect exchanged text boxes (CR 607.5, 612.5), with the
+    /// object whose text it was and the link they had there.
+    pub text_box_links: std::collections::BTreeMap<u16, (ObjectId, u16)>,
     /// Every event, for observers outside the engine (off unless enabled).
     pub event_feed: crate::event_feed::EventFeed,
     /// Watches every event as it's processed, with the game as it is then (see
@@ -1107,6 +1113,7 @@ impl Game {
             step_start_actions: vec![],
             entering: vec![],
             entering_chars: None,
+            about_to_enter: None,
             must_not_return_to_library: false,
             library_return_was_a_choice: false,
             process_pass: None,
@@ -1139,6 +1146,7 @@ impl Game {
             linked_notes: Default::default(),
             fresh_links: Default::default(),
             acquired_links: Default::default(),
+            text_box_links: Default::default(),
             event_feed: Default::default(),
             observer: None,
             timing: Default::default(),
@@ -1494,7 +1502,7 @@ impl Game {
         self.objects[old.0 as usize].next = Some(id);
         crate::stickers::follow(self, old, id, zone);
         crate::rooms::entering(self, old, id, zone);
-        crate::merge::incarnation(self, old, id);
+        crate::merge::incarnation(self, old, id, zone);
         crate::rule_statics::counters_remain::follow(self, old, id, zone);
         id
     }

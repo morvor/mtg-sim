@@ -602,8 +602,10 @@ impl Game {
             let losers: Vec<PlayerId> = losers.into_iter().collect();
             crate::multiplayer::departed::note(self, &losers);
             self.zones.sba_moves = moves.clone();
+            self.zones.sba_instead_moves = crate::zones::moved_instead(self, &waiting);
             losses = self.offer_losses(&losers);
             self.zones.sba_moves.clear();
+            self.zones.sba_instead_moves.clear();
             // An object the replacement moved instead wasn't destroyed or sacrificed.
             let chosen = std::mem::take(&mut self.zones.sba_moves_chosen);
             let moved_instead = |g: &Game, id: &ObjectId| !g.is_live(*id) && !chosen.contains(id);

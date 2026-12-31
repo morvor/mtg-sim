@@ -23,7 +23,7 @@ impl KeywordRules for UntapReplacement {
         &[]
     }
 
-    fn untap_step(&self, g: &mut Game, _active: PlayerId, to_untap: &mut Vec<ObjectId>) {
+    fn untap_step(&self, g: &mut Game, active: PlayerId, to_untap: &mut Vec<ObjectId>) {
         let effects: Vec<UntapEffect> = g
             .statics
             .replacements
@@ -44,7 +44,10 @@ impl KeywordRules for UntapReplacement {
         if effects.is_empty() {
             return;
         }
-        let candidates = to_untap.clone();
+        // Both wordings speak of the untap step of the permanent's controller: one that untaps
+        // in another player's (Seedborn Muse) isn't affected.
+        let mut candidates = to_untap.clone();
+        candidates.retain(|id| g.obj(*id).controller == active);
         for id in candidates {
             if !would_untap(g, id, &effects) {
                 to_untap.retain(|x| *x != id);

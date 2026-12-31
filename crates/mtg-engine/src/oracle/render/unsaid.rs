@@ -2854,6 +2854,11 @@ fn roles_of(trigger: &J) -> BTreeSet<&'static str> {
     ]) {
         r.extend(["TriggerObject", "TriggerLki"]);
     }
+    // "At the beginning of the upkeep of enchanted creature's controller": the event's object is
+    // that creature (`triggers.rs`, `at_beginning_of_hosts_step`).
+    if mentions(trigger, "AttachedTo") {
+        r.insert("TriggerObject");
+    }
     if has(&[
         "AttackDifferentPlayers",
         "Attacks",

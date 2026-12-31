@@ -184,7 +184,10 @@ impl Game {
             instance: None,
         };
         let mut out: Vec<Candidate> = Vec::new();
-        if o.is(CardType::Planeswalker) {
+        // Those abilities are lost with the others: Gideon Blackblade entering under Humility
+        // on his controller's turn, a creature, has no loyalty counters (CR 613.1f, 614.12).
+        let intrinsic = !o.chars.lost_all_abilities;
+        if intrinsic && o.is(CardType::Planeswalker) {
             // A printed loyalty of X: the X of the spell that became it (CR 107.3m; a copy
             // of a spell has the original's, 707.10), 0 if it didn't enter as a spell
             // resolving.
@@ -203,7 +206,7 @@ impl Game {
                 ));
             }
         }
-        if o.is(CardType::Battle) {
+        if intrinsic && o.is(CardType::Battle) {
             let defense = o.chars.defense.map_or(0, |d| d as i64);
             if defense > 0 {
                 out.push(effect(
@@ -216,7 +219,7 @@ impl Game {
             }
         }
         // (The number for a Saga with read ahead is chosen as the effect is applied.)
-        if crate::saga::entering_lore(self, m.obj).is_some() {
+        if intrinsic && crate::saga::entering_lore(self, m.obj).is_some() {
             out.push(effect(
                 LORE_KEY,
                 ENTERS_WITH_CLASS,
