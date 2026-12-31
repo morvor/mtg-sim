@@ -135,7 +135,7 @@ impl KeywordRules for Prototype {
             // A permission to cast it looks at the characteristics it would have
             // (CR 601.3e, 719.3a). Casting it prototyped isn't an alternative cost, so a
             // permission to cast it without paying its mana cost counts (see below).
-            let chars = crate::spell_preview::characteristics_as_begun(g, p, card, &opt);
+            let chars = crate::spell_preview::spell_characteristics(g, p, card, &opt);
             if !g.permitted_cards(p).contains(&card)
                 || !g.permission_allows_with(p, card, &chars, false, true)
             {

@@ -6,10 +6,11 @@
 //! card", a [`crate::casting::PlayGrant`]), a static ability's or a resolved effect's
 //! permission to play cards with certain qualities from a zone ("You may play lands from
 //! your graveyard", a `PlayPermission`), or a rule or ability that is its own permission
-//! (flashback, foretell, a commander in the command zone, ...). The permission is checked
-//! against the card where it is, as the player begins to play it (CR 601.3), with the
-//! characteristics it would be played with (CR 601.3e;
-//! [`crate::spell_preview::characteristics_as_begun`]).
+//! (flashback, foretell, a commander in the command zone, ...). The qualities it asks of a
+//! spell are checked against the card where it is, as the player begins to cast it, with the
+//! characteristics it would be cast with (CR 601.3, 601.3e;
+//! [`crate::spell_preview::characteristics_as_begun`]), and against the spell once it's
+//! proposed (CR 601.2e, 601.6; [`crate::spell_preview::characteristics_as_proposed`]).
 //!
 //! When several permissions allow it, the player announces which one they're using as they
 //! begin to play the card (CR 601.2, 305.1; Muldrotha, the Gravetide ruling). That is part
@@ -584,8 +585,13 @@ pub fn attach(
         {
             continue;
         }
-        let chars = crate::spell_preview::characteristics_as_begun(g, p, card, &opt);
-        for perm in allowing(g, p, card, &chars, false) {
+        let begun = crate::spell_preview::characteristics_as_begun(g, p, card, &opt);
+        let spell = crate::spell_preview::characteristics_as_proposed(g, p, card, &opt);
+        for perm in allowing(g, p, card, &begun, false) {
+            // A cast the proposed spell would make illegal isn't offered (CR 601.2e, 601.6).
+            if !could_allow(g, p, &perm, card, &spell) {
+                continue;
+            }
             // "as an Adventure": only that way (CR 716.3).
             if perm.terms.cast_face.is_some_and(|f| f != opt.face) {
                 continue;
@@ -610,7 +616,7 @@ pub fn attach(
             if is_own && !changes_the_way && g.obj(card).zone == Zone::Hand(p) {
                 continue;
             }
-            if let Some(o) = with_permission(&chars, &opt, perm) {
+            if let Some(o) = with_permission(&spell, &opt, perm) {
                 out.push(o);
             }
         }
@@ -874,10 +880,9 @@ fn matches_for_some_x(
 const MAX_X_CONSIDERED: u32 = 30;
 
 /// Whether the permission `perm` the card `card` is being cast with still allows the
-/// spell it became as proposed: its qualities are judged with the choices made in the
-/// proposal, such as its mana value with the value chosen for X (CR 601.2e, 601.3e; Lurrus of
-/// the Dream-Den ruling), and otherwise as the card was where it was cast from, whose
-/// characteristics `proposed` has but for those choices (register
+/// spell it became as proposed, which has the characteristics `proposed`, with `x` as the
+/// value chosen for the {X} in its mana cost (CR 202.3e): if it doesn't, the player is no
+/// longer allowed to cast it (CR 601.2e, 601.6; Lurrus of the Dream-Den ruling, register
 /// `permission-judges-defined-power-on-the-stack`). A permission for that card allows it
 /// however it's proposed. `p` is the player casting it.
 pub fn still_allows(
@@ -886,16 +891,40 @@ pub fn still_allows(
     perm: &CastPermission,
     card: ObjectId,
     proposed: &Characteristics,
+    x: i64,
 ) -> bool {
-    match &perm.qualities {
-        Some((f, src, ctl)) => {
-            let mut ctx = Ctx::new(*src, *ctl);
-            // As the permission was judged (see [`allowing`]).
-            ctx.iter_player = Some(p);
-            matches_with_chars(g, card, proposed, f, &ctx)
+    spell_has(perm, p, |f, ctx| {
+        let mut chars = proposed.clone();
+        if let Some(m) = chars.mana_cost.as_mut() {
+            *m = m.with_x(x.max(0) as u32);
         }
-        None => true,
-    }
+        matches_with_chars(g, card, &chars, f, ctx)
+    })
+}
+
+/// Whether the permission `perm` would still allow the spell `spell` that `p` would propose
+/// `card` as ([`still_allows`]), for some value of X.
+fn could_allow(
+    g: &Game,
+    p: PlayerId,
+    perm: &CastPermission,
+    card: ObjectId,
+    spell: &Characteristics,
+) -> bool {
+    spell_has(perm, p, |f, ctx| {
+        matches_for_some_x(g, card, spell, f, ctx, false)
+    })
+}
+
+/// Whether `has` holds of the qualities `perm` asks of a spell `p` casts, if it asks for any,
+/// in the context the permission was judged in (see [`allowing`]).
+fn spell_has(perm: &CastPermission, p: PlayerId, has: impl Fn(&Filter, &Ctx) -> bool) -> bool {
+    perm.qualities.as_ref().is_none_or(|(f, src, ctl)| {
+        let mut ctx = Ctx::new(*src, *ctl);
+        ctx.link = perm.link;
+        ctx.iter_player = Some(p);
+        has(f, &ctx)
+    })
 }
 
 /// The mana a spell cast with the permission `perm` asks for: "you may spend mana as

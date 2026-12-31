@@ -9,11 +9,12 @@
 //! spell's: [`spell_characteristics`] then computes them on a copy of the game with the
 //! card put on the stack the way it would be cast (CR 601.2a), all layers applied.
 //!
-//! Whether an effect permits casting "creature spells with power or toughness 1 or less" from a
-//! graveyard is judged as the player begins to cast the card, so by the card where it is
-//! (CR 601.3), but for what CR 601.3a-f has considered: the choices to be made, the other set of
-//! characteristics it would be cast with, and the effects that would apply to it then.
-//! [`characteristics_as_begun`] gives those characteristics.
+//! An effect's permission to cast "creature spells with power or toughness 1 or less" from a
+//! graveyard is judged twice. As the player begins to cast the card, it's judged by the card
+//! where it is (CR 601.3), but for what CR 601.3a-f has considered: the choices to be made, the
+//! other set of characteristics it would be cast with, and the effects that would apply to it
+//! then ([`characteristics_as_begun`]). Once the spell is proposed, it's judged by the spell
+//! (CR 601.2e, 601.6; [`characteristics_as_proposed`]). `permissions.rs` asks both.
 
 use crate::ability::*;
 use crate::casting::CastOption;
@@ -38,6 +39,14 @@ pub fn spell_characteristics(
     {
         return printed;
     }
+    on_the_stack(g, p, card, opt)
+}
+
+/// The characteristics of `card` on the stack as the spell `p` casts with `opt`, with every
+/// effect that applies to it there, and the keyword it's cast with if an effect gave it that
+/// one (CR 400.7g).
+fn on_the_stack(g: &Game, p: PlayerId, card: ObjectId, opt: &CastOption) -> Characteristics {
+    let granted_keyword = g.granted_casting_keyword(card, opt);
     let mut h = g.clone();
     // CR 601.2a, as `cast_inner` does: the card moves to the stack (a new object).
     let from = h.obj(card).zone;
@@ -82,6 +91,7 @@ pub fn spell_characteristics(
     // Effects waiting for the next spell apply to it as it's put on the stack (CR 601.2a).
     crate::next_spell::spell_put_on_stack(&mut h, id, p);
     h.recompute();
+    h.keep_granted_casting_keyword(id, granted_keyword);
     h.obj(id).chars.clone()
 }
 
@@ -185,6 +195,58 @@ pub fn characteristics_as_begun(
     c
 }
 
+/// The characteristics `card` would have as the spell `p` proposes with `opt`, but for the
+/// choices made for it (CR 601.2a): [`spell_characteristics`], without what effects on the cards
+/// of the zone it's cast from make of it there. A card that Ashes of the Fallen makes a Zombie
+/// in a graveyard isn't a Zombie spell, and one that Yixlid Jailer takes the abilities of there
+/// has them on the stack. By these a permission to cast spells with certain qualities is judged
+/// again (CR 601.2e, 601.6; [`characteristics_as_begun`]), and targets and costs are found.
+pub fn characteristics_as_proposed(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    opt: &CastOption,
+) -> Characteristics {
+    without_effects_where_it_is(g, p, card, opt)
+        .unwrap_or_else(|| spell_characteristics(g, p, card, opt))
+}
+
+/// [`characteristics_as_proposed`], if an effect on the cards of the zone `card` is cast from may
+/// make them differ from [`spell_characteristics`].
+pub(crate) fn without_effects_where_it_is(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    opt: &CastOption,
+) -> Option<Characteristics> {
+    (g.obj(card).zone != Zone::Stack && cast_as_it_is(g, card, opt) && reached_where_it_is(g, card))
+        .then(|| on_the_stack(g, p, card, opt))
+}
+
+/// [`without_effects_where_it_is`] for `card` cast normally.
+pub(crate) fn cast_normally(g: &Game, p: PlayerId, card: ObjectId) -> Option<Characteristics> {
+    without_effects_where_it_is(g, p, card, &CastOption::normal(FaceState::Front))
+}
+
+/// The abilities `card` would have as the spell `spell` ([`cast_normally`]) that an effect takes
+/// from the cards where it is ("Cards in graveyards lose all abilities."). As the first step of
+/// casting it is to move it to the stack, its alternative costs apply all the same (CR 113.6d,
+/// 601.2a; Yixlid Jailer's ruling), though none of them lets it be cast from there: without
+/// another effect that may let `p` do so, they're left out as of no use.
+pub(crate) fn abilities_regained(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    spell: Option<&Characteristics>,
+) -> Vec<Ability> {
+    let Some(spell) = spell.filter(|_| crate::permissions::may_be_permitted(g, p, card)) else {
+        return vec![];
+    };
+    let there = &g.obj(card).chars.abilities;
+    let gone = |a: &&Ability| !there.iter().any(|b| b.uid == a.uid);
+    spell.abilities.iter().filter(gone).cloned().collect()
+}
+
 /// Whether `card` is a face-up card (or copy) that would be cast with `opt` as what it is where
 /// it is, not with a face, half or face-down characteristics of its own.
 fn cast_as_it_is(g: &Game, card: ObjectId, opt: &CastOption) -> bool {
@@ -221,7 +283,7 @@ fn characteristics_where_it_is(g: &Game, card: ObjectId, opt: &CastOption) -> Ch
         || cast_as_it_is(g, card, opt)
         || !(defines_its_own(&c)
             || crate::keyword_impls::derives_ability_functioning_everywhere(&c.abilities)
-            || zone.kind().is_some_and(|z| reaches_cards_in(g, z)))
+            || reached_where_it_is(g, card))
     {
         return c;
     }
@@ -235,15 +297,18 @@ fn characteristics_where_it_is(g: &Game, card: ObjectId, opt: &CastOption) -> Ch
 }
 
 /// Whether a static ability of a permanent (or an object in the command zone), or an effect of
-/// a resolved spell or ability, may change the characteristics of cards in the zone `z`.
-fn reaches_cards_in(g: &Game, z: ZoneKind) -> bool {
+/// a resolved spell or ability, may change the characteristics of `card` in the zone it's in.
+fn reached_where_it_is(g: &Game, card: ObjectId) -> bool {
+    let Some(z) = g.obj(card).zone.kind() else {
+        return false;
+    };
     let reaches = |f: &Filter| {
         f.zone() == Some(z)
             || crate::eval::alternative_zones_or_battlefield(f).is_some_and(|v| v.contains(&z))
     };
     g.effects.iter().any(|e| match &e.affected {
         Affected::Filter(f) => reaches(f),
-        Affected::Objects(v) => v.iter().any(|o| g.obj(*o).zone.kind() == Some(z)),
+        Affected::Objects(v) => v.contains(&card),
     }) || g.battlefield.iter().chain(g.command.iter()).any(|id| {
         continuous_statics(&g.obj(*id).chars).any(
             |s| matches!(&s.effect, StaticEffect::Continuous { affected, .. } if reaches(affected)),
@@ -253,7 +318,7 @@ fn reaches_cards_in(g: &Game, z: ZoneKind) -> bool {
 
 /// `c` with what turned `from` into `to`: the colors, types and abilities it added added, those
 /// it removed removed, and the name, mana cost, power and toughness it changed changed.
-pub(crate) fn with_changes(
+fn with_changes(
     from: &Characteristics,
     to: &Characteristics,
     mut c: Characteristics,

@@ -56,7 +56,7 @@ impl KeywordRules for Morph {
                 && g.permission_allows(
                     p,
                     card,
-                    &crate::spell_preview::characteristics_as_begun(g, p, card, &opt),
+                    &crate::spell_preview::spell_characteristics(g, p, card, &opt),
                     false,
                 ));
         if allowed {

@@ -90,14 +90,15 @@ fn prowl_option(g: &Game, p: PlayerId, card: ObjectId, cost: &Cost) -> Option<Ca
     let o = g.obj(card);
     let mut opt = CastOption::normal(FaceState::Front);
     opt.method = CastMethod::Keyword(KeywordKind::Prowl);
-    if o.zone != Zone::Hand(p) {
-        let begun = crate::spell_preview::characteristics_as_begun(g, p, card, &opt);
-        if !g.permitted_cards(p).contains(&card) || !g.permission_allows(p, card, &begun, false) {
-            return None;
-        }
-    }
     let chars = crate::spell_preview::spell_characteristics(g, p, card, &opt);
-    if !prowl_condition(g, p, &chars) {
+    if o.zone != Zone::Hand(p)
+        && (!g.permitted_cards(p).contains(&card) || !g.permission_allows(p, card, &chars, false))
+    {
+        return None;
+    }
+    // "Any of this spell's creature types": not one the card is given only where it is.
+    let spell = crate::spell_preview::characteristics_as_proposed(g, p, card, &opt);
+    if !prowl_condition(g, p, &spell) {
         return None;
     }
     super::set_alternative_keyword_cost(g, p, KeywordKind::Prowl, cost, &mut opt);
@@ -130,7 +131,8 @@ impl KeywordRules for Prowl {
         {
             return vec![];
         }
-        let as_spell = super::with_granted_spell_keywords(g, p, card, &o.chars);
+        let normally = CastOption::normal(FaceState::Front);
+        let as_spell = crate::spell_preview::characteristics_as_proposed(g, p, card, &normally);
         let Some(cost) = as_spell
             .keywords()
             .find(|k| k.kind == KeywordKind::Prowl)
