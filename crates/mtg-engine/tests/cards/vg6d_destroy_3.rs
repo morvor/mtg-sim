@@ -634,6 +634,11 @@ fn attacking_or_blocking_destroys() {
             res_may_here(&mut f, false, &[]);
             end_combat(&mut f);
             assert_eq!(lives(&f), [20, 20, 15], "2 and 3");
+            // A second combat in the turn.
+            once_more(&mut f, &[s]);
+            attack_as(&mut f, &[(s, pl(P2))], 0);
+            f.advance_to(P0, Step::DeclareBlockers);
+            stacked(&mut f, 1, "it wasn't blocked again");
             // It's gone already, or another player's: P0 can't sacrifice it.
             let mut f = fork(t);
             vanish(&mut f, s);
@@ -708,6 +713,16 @@ fn attacking_or_blocking_destroys() {
                 "Guardian Lions@1 -> G1",
             ];
             res(t, &gone);
+            // It blocks again in the turn (one without the Kami's damage).
+            let mut f = fork(t);
+            once_more(&mut f, &[]);
+            let d2 = f.battlefield(P1, "Trained Armodon");
+            attack_as(&mut f, &[(d2, pl(P0))], 0);
+            block_n(&mut f, &[(s2, d2)], 1);
+            res(&mut f, &[]);
+            f.advance_to(P1, Step::EndOfCombat);
+            stacked(&mut f, 1, "end of that combat");
+            res(&mut f, &["Trained Armodon@1 -> G1"]);
             // Only at the end of that combat.
             let mut f = fork(t);
             jump(&mut f, P1);
@@ -1003,6 +1018,8 @@ fn casting_a_spell_destroys() {
             t.resolve();
             assert_eq!(t.pt(c), (7, 6));
             assert!(t.on_battlefield(b.bear));
+            // A second spell in the turn.
+            cast_n(t, P0, "Giant Growth", &[obj(c)], 1);
         }),
         // "Whenever you cast a Spirit or Arcane spell, destroy all permanents with that spell's
         // mana value."
