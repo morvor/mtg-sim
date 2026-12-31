@@ -935,12 +935,10 @@ pub fn pings_n(t: &mut TestGame, id: ObjectId, to: Entity, n: usize) {
 /// if from `p`'s hand).
 #[track_caller]
 pub fn cast_n(t: &mut TestGame, p: PlayerId, name: &str, at: &[Entity], n: usize) -> ObjectId {
-    if n > 0 {
-        let mut f = fork_answered(t);
-        let c = pay(&mut f, p, name);
-        f.g.obj_mut(c).owner = next_player(t, p);
-        cast_card_as(&mut f, p, c, CastMethod::Normal, at, n);
-    }
+    let mut f = fork_answered(t);
+    let c = pay(&mut f, p, name);
+    f.g.obj_mut(c).owner = next_player(t, p);
+    cast_card_as(&mut f, p, c, CastMethod::Normal, at, n);
     super::vg4g_common::cast_n(t, p, name, at, n)
 }
 

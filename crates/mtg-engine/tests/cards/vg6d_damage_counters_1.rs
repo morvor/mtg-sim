@@ -143,13 +143,17 @@ fn entering_or_a_step_or_combat_deals_damage() {
             let g = t.battlefield(P1, "Hill Giant");
             give(t, g, P0);
             let k = token(t, P0);
+            // (Lands: a token and one of P1's too.)
+            copy_token(t, P0, "Forest");
+            let l = t.battlefield(P1, "Island");
+            give(t, l, P0);
             let d = came(t, n);
             assert_eq!(aimed(t), 0, "no target yet");
             {
                 let f = &mut fork(t);
                 res1_may(f, false, &[]);
                 stacked(f, 0, "P0 didn't");
-                // Only a land is left.
+                // Only lands are left.
                 let f = &mut fork(t);
                 for x in [a.bear, a.ring, a.seal, a.jace, g, k] {
                     vanish(f, x);
@@ -262,6 +266,10 @@ fn entering_or_a_step_or_combat_deals_damage() {
                 moves_only(g, s, Zone::Graveyard(P0));
                 res1(g, &want);
             }
+            for s in ["Honor of the Pure", "Opt"] {
+                casts(t, P0, s, &[], 1);
+            }
+            assert_eq!(dealt(t, c, pl(P2)), 2, "1 and 1");
         }),
         // "Whenever you cast a spell, this creature deals 2 damage to each opponent."
         ("Invasion of Karsus // Refraction Elemental", |_, n| {
@@ -808,6 +816,11 @@ fn something_dies_or_is_activated_or_cast_or_drawn_counters() {
                 res1(f, &["Hill Giant@0 +1/+1=1", "Hill Giant@0 4/4"]);
                 stacked(f, 1, "the spell");
             }
+            for _ in 0..2 {
+                aim(t, m);
+                casts(t, P0, "Environmental Sciences", &[], 1);
+            }
+            assert_eq!(t.pt(m), (3, 3), "each time");
         }),
         // "Seek out — Whenever you draw your second card each turn, put a +1/+1 counter on each
         // of up to three target creatures."
