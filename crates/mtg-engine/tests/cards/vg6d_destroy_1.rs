@@ -523,6 +523,14 @@ fn a_step_begins_or_a_chapter_and_something_is_destroyed() {
                 }
                 trigger_at(t, P0, Step::Upkeep, 1);
                 assert!(voters(t).is_empty(), "before it resolves");
+                {
+                    // P1's card, which P0 controls.
+                    let f = &mut fork_answered(t);
+                    let portal = f.named_on_battlefield(n)[0];
+                    f.g.obj_mut(portal).owner = P1;
+                    f.resolve_all();
+                    assert_eq!(voters(f), [P0, P1, P2][..k], "in turn order from P0");
+                }
                 if blown {
                     may_regenerate(t, z.bear);
                     let want = [
@@ -875,6 +883,13 @@ fn it_becomes_monstrous_or_dies_and_something_is_destroyed() {
             }
             for e in [z.land, b] {
                 aim(t, e);
+            }
+            {
+                // P1's card, which P0 controlled.
+                let f = &mut fork_answered(t);
+                f.g.obj_mut(r).owner = P1;
+                die_n(f, r, 1);
+                res(f, &["Forest@1 -> G1", "Hill Giant@G0 -> B0"]);
             }
             die_n(t, r, 1);
             nth_offer(

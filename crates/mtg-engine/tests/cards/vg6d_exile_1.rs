@@ -992,6 +992,13 @@ fn it_enters_and_exiles_for_a_while() {
             assert!(!playable(f, P0, a.giant));
             let c = came_at(t, n, &[obj(a.shock)]);
             offered(t, &a.all());
+            {
+                // P1's card, which P0 controls.
+                let f = &mut fork(t);
+                f.g.obj_mut(c).owner = P1;
+                res(f, &["Shock@G0 -> X"]);
+                assert!(playable(f, P0, a.shock) && !playable(f, P1, a.shock));
+            }
             res(t, &["Shock@G0 -> X"]);
             assert!(playable(t, P0, a.shock) && !playable(t, P1, a.shock));
             costs(t, P0, a.shock, &[ManaType::R]);

@@ -577,8 +577,16 @@ fn it_enters_and_destroys_all_of_a_kind() {
                 for (i, v) in votes.iter().enumerate() {
                     vote(t, PlayerId(i as u8), *v);
                 }
-                came(t, n);
+                let m = came(t, n);
                 assert!(voters(t).is_empty(), "before it resolves");
+                {
+                    // P1 owns and controls Magister by then.
+                    let f = &mut fork_answered(t);
+                    f.g.obj_mut(m).owner = P1;
+                    give(f, m, P1);
+                    f.resolve_all();
+                    assert_eq!(voters(f), [P0, P1, P2][..k], "in turn order from P0");
+                }
                 if grace {
                     res(
                         t,

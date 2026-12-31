@@ -811,6 +811,15 @@ fn damage_or_a_spell_cast_exiles_cards_to_play_or_a_permanent_for_a_while() {
             let c = t.hand(P0, "Divination");
             t.g.discard(P0, c, None);
             stacked(t, 1, "P0 discarded a card");
+            {
+                // P1 owns and controls the Construct by then.
+                let f = &mut fork(t);
+                let k = f.named_on_battlefield(n)[0];
+                f.g.obj_mut(k).owner = P1;
+                give(f, k, P1);
+                res_may(f, true, &["Divination@G0 -> X"]);
+                assert!(playable(f, P0, c) && !playable(f, P1, c));
+            }
             let mut f = fork(t);
             res_may(&mut f, false, &[]);
             assert!(!playable(&f, P0, c));
@@ -1309,15 +1318,15 @@ fn attacking_exiles() {
                 res_may(f, false, &[]);
                 assert!(!ready(f));
             }
-            // Eight of the ten.
-            f.answer_choose(P0, &objs(&v[..8]));
+            // Eight of the ten (not the first eight).
+            f.answer_choose(P0, &objs(&v[2..]));
             res_may(
                 &mut f,
                 true,
                 &[
-                    "Forest@G0 -> X",
                     "6x Shock@G0 -> X",
                     "Taiga@G0 -> X",
+                    "Hill Giant@G0 -> X",
                     "new Ancestral Recall@X",
                 ],
             );
@@ -1330,11 +1339,7 @@ fn attacking_exiles() {
             end_combat(&mut f);
             fresh(&mut f);
             attack_n(&mut f, &[e], 1);
-            res_may(
-                &mut f,
-                true,
-                &["6x Forest@G0 -> X", "Hill Giant@G0 -> X", "Shock@G0 -> X"],
-            );
+            res_may(&mut f, true, &["7x Forest@G0 -> X", "Shock@G0 -> X"]);
             assert_eq!(f.obj_now(e).prepared, Some(copy));
         }),
         // "Whenever this creature becomes tapped, exile up to one target nonland, nontoken
