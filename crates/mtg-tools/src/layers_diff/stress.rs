@@ -584,6 +584,39 @@ pub fn boards() -> Vec<(&'static str, Build)> {
                 }
             },
         ),
+        // engine-fixes-dec25-1: a token copy of a double-faced artifact that's a creature only by
+        // Ensoul Artifact, "except it's 1/1", has no power and toughness to copy (208.3; the
+        // nightly run's seed 4000861, with Toralf's Hammer and Echoing Assault).
+        ("Endless Evil on an animated Treasure Map", |t| {
+            let map = t.battlefield(P0, "Treasure Map // Treasure Cove");
+            let ensoul = t.battlefield(P0, "Ensoul Artifact");
+            attach(t, ensoul, map);
+            let evil = t.battlefield(P0, "Endless Evil");
+            attach(t, evil, map);
+            t.set_step(P0, Step::Untap);
+            t.advance_to(P0, Step::Upkeep);
+            t.resolve_all();
+            assert_eq!(t.named_on_battlefield("Treasure Map").len(), 2);
+        }),
+        // Its review: a 1/1 red Balloon copy of a token copy that's a 4/4 Construct in addition to
+        // its other types, both of a double-faced artifact (707.3, 707.8a). Both tokens are
+        // sacrificed at the next end step, so all of it happens in one turn.
+        ("The Jolly Balloon Man on Mishra's Warform", |t| {
+            let map = t.battlefield(P0, "Treasure Map // Treasure Cove");
+            t.battlefield(P0, "Mishra, Eminent One");
+            let balloon_man = t.battlefield(P0, "The Jolly Balloon Man");
+            t.answer_targets(P0, &[Entity::Object(map)]);
+            t.set_step(P0, Step::PrecombatMain);
+            t.advance_to(P0, Step::BeginningOfCombat);
+            t.resolve_all();
+            let warform = t.named_on_battlefield("Mishra's Warform")[0];
+            t.advance_to(P0, Step::PostcombatMain);
+            t.lands(P0, "Wastes", 1);
+            t.activate(P0, balloon_man, 0, &[Entity::Object(warform)])
+                .expect("The Jolly Balloon Man's ability");
+            t.resolve_all();
+            assert_eq!(t.named_on_battlefield("Mishra's Warform").len(), 2);
+        }),
         // rulesguru-rg08: "lands with the chosen name", with two names chosen (607.2d).
         ("Petrified Hamlet and the names Yarok had it choose", |t| {
             t.battlefield(P0, "Yarok, the Desecrated");

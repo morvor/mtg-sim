@@ -142,3 +142,27 @@ fn a_copied_spells_token_finds_the_cards_the_original_delved() {
         assert_eq!(counters, [2, 2], "{major}: {}", t.dump_log());
     }
 }
+
+#[test]
+fn a_copy_of_a_spells_copy_finds_the_cards_the_original_delved() {
+    cr!("707.10", "707.3", "607.2q", "702.66a", "608.3f");
+    let mut t = main_phase();
+    let mut spell = delve(
+        &mut t,
+        "Soulflayer",
+        "BBCC",
+        ["Wind Drake", "Thraben Valiant"],
+    );
+    for _ in 0..2 {
+        cast(&mut t, "Double Major", "GU", &[spell]);
+        t.resolve();
+        spell = *t.g.stack.last().expect("the copy");
+    }
+    t.resolve_all();
+    let all = t.named_on_battlefield("Soulflayer");
+    assert_eq!(all.len(), 3, "{}", t.dump_log());
+    for it in all {
+        let has = |k| t.obj(it).has_keyword(k);
+        assert!(has(KeywordKind::Flying) && has(KeywordKind::Vigilance));
+    }
+}

@@ -21,7 +21,7 @@
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
 use crate::eval::Ctx;
-use crate::game::Game;
+use crate::game::{Game, Layer1};
 use crate::keywords::{Keyword, KeywordKind};
 use crate::types::*;
 use smol_str::SmolStr;
@@ -140,7 +140,7 @@ impl KeywordRules for Casualty {
         let mut all = vec![first];
         all.extend(crate::copy::additional_copies(g, spell, ctx.controller));
         for copy in all.iter().copied() {
-            apply_copy_exceptions(g, copy, exceptions, x, ctx.controller);
+            apply_copy_exceptions(g, copy, exceptions, x);
         }
         // CR 405.3: put onto the stack at the same time, in the order their controller
         // chooses.
@@ -180,13 +180,7 @@ impl KeywordRules for Casualty {
 }
 
 /// Gives the copy `copy` of a casualty spell the exceptions (CR 707.9).
-fn apply_copy_exceptions(
-    g: &mut Game,
-    copy: ObjectId,
-    exceptions: &str,
-    x: i32,
-    controller: PlayerId,
-) {
+fn apply_copy_exceptions(g: &mut Game, copy: ObjectId, exceptions: &str, x: i32) {
     let mut values = g.obj(copy).copiable.clone();
     for e in exceptions.split(',') {
         match e {
@@ -198,7 +192,12 @@ fn apply_copy_exceptions(
             _ => {}
         }
     }
-    crate::copy::copied_as(g, copy, controller, values, &[]);
+    let copied = Layer1::Copy {
+        values: Box::new(values),
+        exceptions: vec![],
+    };
+    crate::copy::add_layer1(g, copy, copied);
+    g.recompute();
 }
 
 inventory::submit! { KeywordRegistration(&Casualty) }

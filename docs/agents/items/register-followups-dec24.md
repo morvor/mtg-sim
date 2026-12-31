@@ -11,4 +11,4 @@ Start only when user-decisions-dec23-d has landed. No reading changes.
    removed entry `banded-attackers-damage-counts-for-trample`.
 Points 1-4 go with deep-review-dec24.md, in the same session; point 5 with the next session that has a clean-room subagent.
 
-Points 1, 2 and 4: done with deep-review-dec24, Dec 25 (rul-008, rul-020 and rul-027 had been done before; under point 2, only item 101, `automatic-mana-payment`, waits, for its own item). Point 5 is open.
+Points 1, 2 and 4: done with deep-review-dec24, Dec 25 (rul-008, rul-020 and rul-027 had been done before; under point 2, only item 101, `automatic-mana-payment`, waits, for its own item). Point 5 was done with engine-fixes-dec25-1.

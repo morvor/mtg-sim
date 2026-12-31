@@ -133,7 +133,7 @@ pub fn copy_spell_except(
     mods: &[crate::ability::Modification],
 ) -> Option<ObjectId> {
     let id = copy_spell_quiet(g, spell, controller)?;
-    add_copy_exceptions(g, id, controller, mods);
+    add_copy_exceptions(g, id, mods);
     let before = chosen_targets(g, id);
     if new_targets && has_chosen_targets(g, id) {
         let keep = g.ask(
@@ -275,6 +275,7 @@ pub fn copy_spell_quiet(g: &mut Game, spell: ObjectId, controller: PlayerId) -> 
     }
     // Cards spliced onto the spell were choices made while casting it (CR 702.47).
     crate::splice::copy_splices(g, spell, id);
+    copy_changes(g, &orig, id);
     // A copy of a prepare spell is one too (CR 723.3d).
     crate::designations::spell_copied(g, spell, id);
     g.dirty = true;
@@ -297,6 +298,49 @@ pub fn copy_spell_quiet(g: &mut Game, spell: ObjectId, controller: PlayerId) -> 
     Some(id)
 }
 
+/// The copy `copy` of the spell `orig`, with its card and face, has its copiable values (CR
+/// 707.2, 707.3): where `orig` is itself a copy put onto the stack with exceptions, those are
+/// part of them (a copy of Fork's copy is red too, CR 707.9b).
+fn copy_changes(g: &mut Game, orig: &GameObject, copy: ObjectId) {
+    use crate::game::Layer1;
+    let Some(made) = orig.copiable_changes.as_deref() else {
+        return;
+    };
+    let effects = if made.is_copy {
+        vec![Layer1::Copy {
+            values: Box::new(orig.copiable.clone()),
+            exceptions: vec![],
+        }]
+    } else {
+        made.changes.clone()
+    };
+    for layer1 in effects {
+        add_layer1(g, copy, layer1);
+    }
+}
+
+/// Adds a layer 1 effect of its own to the spell copy `copy`, which lasts for as long as it
+/// exists, as the token it becomes too.
+pub(crate) fn add_layer1(g: &mut Game, copy: ObjectId, layer1: crate::game::Layer1) {
+    let id = g.new_effect_id();
+    let timestamp = g.new_timestamp();
+    if matches!(layer1, crate::game::Layer1::Copy { .. }) {
+        keep_links(g, copy, id);
+    }
+    g.effects.push(crate::game::ContinuousEffect {
+        id,
+        source: Some(copy),
+        controller: g.obj(copy).controller,
+        timestamp,
+        duration: crate::ability::Duration::Permanent,
+        affected: crate::game::Affected::Objects(vec![copy]),
+        mods: vec![],
+        layer1: Some(layer1),
+        created_turn: g.turn.number,
+    });
+    g.dirty = true;
+}
+
 /// Undoes [`copy_spell_quiet`] for a copy that turns out not to be created (CR 707.10e: its
 /// specified target isn't a legal target for it): it leaves the stack with everything
 /// putting it there set up (keep this in step with `copy_spell_quiet`), and the events
@@ -317,46 +361,23 @@ pub(crate) fn uncreate_copy(g: &mut Game, copy: ObjectId, events_before: usize) 
 /// Makes `mods` exceptions of the copy effect that created the spell copy `copy`
 /// ("except the copy isn't legendary", CR 707.9b): a copy effect on it that copies its
 /// own copiable values with those exceptions, lasting for as long as it exists (a copy
-/// of a permanent spell keeps its copiable values as it becomes a token, CR 608.3f).
-pub fn add_copy_exceptions(
-    g: &mut Game,
-    copy: ObjectId,
-    controller: PlayerId,
-    mods: &[crate::ability::Modification],
-) {
-    if !mods.is_empty() {
-        copied_as(g, copy, controller, g.obj(copy).copiable.clone(), mods);
+/// of a permanent spell keeps its copiable values as it becomes a token, CR 608.3f). A copy
+/// of a double-faced spell has them on both its faces (CR 707.10g).
+pub fn add_copy_exceptions(g: &mut Game, copy: ObjectId, mods: &[crate::ability::Modification]) {
+    use crate::game::Layer1;
+    if mods.is_empty() {
+        return;
     }
-}
-
-/// A copy effect on the spell copy `copy`, for as long as it exists, with the copiable `values`
-/// and the exceptions `mods` ([`add_copy_exceptions`]).
-pub(crate) fn copied_as(
-    g: &mut Game,
-    copy: ObjectId,
-    controller: PlayerId,
-    values: crate::object::Characteristics,
-    mods: &[crate::ability::Modification],
-) {
-    let id = g.new_effect_id();
-    let timestamp = g.new_timestamp();
-    let created_turn = g.turn.number;
-    g.effects.push(crate::game::ContinuousEffect {
-        id,
-        source: Some(copy),
-        controller,
-        timestamp,
-        duration: crate::ability::Duration::Permanent,
-        affected: crate::game::Affected::Objects(vec![copy]),
-        mods: vec![],
-        layer1: Some(crate::game::Layer1::Copy {
-            values: Box::new(values),
-            exceptions: mods.to_vec(),
-        }),
-        created_turn,
-    });
-    keep_links(g, copy, id);
-    g.dirty = true;
+    let exceptions = mods.to_vec();
+    let layer1 = if crate::copy_rules::has_values_of_its_faces(g, copy) {
+        Layer1::FaceExceptions(exceptions)
+    } else {
+        Layer1::Copy {
+            values: Box::new(g.obj(copy).copiable.clone()),
+            exceptions,
+        }
+    };
+    add_layer1(g, copy, layer1);
     g.recompute();
 }
 

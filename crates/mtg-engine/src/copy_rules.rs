@@ -11,7 +11,7 @@
 
 use crate::ability::*;
 use crate::eval::Ctx;
-use crate::game::{Game, Layer1};
+use crate::game::{Affected, ContinuousEffect, Game, Layer1};
 use crate::object::*;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -455,47 +455,54 @@ pub fn copy_with_target(
 
 /// CR 707.8a: a token that's a copy of a double-faced permanent or card is a
 /// double-faced token with both faces, entering with the face up that the original has
-/// up. Returns the face it should enter with when `src` is such an object whose copiable
-/// values are those of its card (no other copy effect applies to it): the token then takes
-/// each face's characteristics from the card instead of a single set of copied values.
+/// up: that face of `src`, `None` if `src` isn't such an object (a merged permanent isn't one,
+/// CR 731.2i). The same goes for a copy of a double-faced spell (CR 707.10g).
 pub fn double_faced_copy_face(g: &Game, src: ObjectId) -> Option<FaceState> {
     let o = g.obj(src);
     let card = o.card.as_ref()?;
-    let transforming = matches!(
-        card.layout,
-        crate::card::Layout::Transform
-            | crate::card::Layout::ModalDfc
-            | crate::card::Layout::DoubleFacedToken
-            | crate::card::Layout::Battle
-    );
-    if !transforming || card.faces.len() < 2 || o.face_down {
-        return None;
-    }
-    let face = match o.face {
+    let double_faced = card.layout.is_double_faced() && card.faces.len() >= 2;
+    (double_faced && !o.face_down && o.merged_with.is_empty()).then_some(match o.face {
         FaceState::Back => FaceState::Back,
         _ => FaceState::Front,
-    };
-    // Only if no copy effect changed its copiable values.
-    let printed = card.characteristics(face);
-    (o.copiable.name == printed.name && o.copiable.abilities.len() == printed.abilities.len())
-        .then_some(face)
+    })
 }
 
-/// Whether the object is a double-faced token: a token copy of a double-faced object
-/// (CR 707.8a) or a double-faced token made with its own characteristics.
-pub fn is_double_faced_token(g: &Game, id: ObjectId) -> bool {
-    let o = g.obj(id);
-    o.kind == ObjKind::Token
-        && o.card.as_ref().is_some_and(|card| {
-            card.faces.len() >= 2
-                && matches!(
-                    card.layout,
-                    crate::card::Layout::Transform
-                        | crate::card::Layout::ModalDfc
-                        | crate::card::Layout::DoubleFacedToken
-                        | crate::card::Layout::Battle
-                )
-        })
+/// Whether a copy of `src`, a double-faced object, takes the characteristics of each of its
+/// faces from the card, with the changes of [`face_effects`] (CR 707.8a, 707.10g), instead of
+/// a single set of copied values. Not when a copy effect gives `src` the values of something
+/// else, which are then those of both its faces.
+pub fn has_values_of_its_faces(g: &Game, src: ObjectId) -> bool {
+    let changes = g.obj(src).copiable_changes.as_deref();
+    double_faced_copy_face(g, src).is_some() && !changes.is_some_and(|c| c.is_copy)
+}
+
+/// The effects that give `copy`, a double-faced copy of `src` ([`has_values_of_its_faces`]),
+/// the copiable values of both its faces: the changes both faces of `src` have, as it last
+/// existed if it's gone (the exceptions it was itself copied with, what "as ... enters"
+/// abilities made of it: CR 608.2h, 707.2, 707.3), then the exceptions `mods` of the copy
+/// effect making it (CR 707.9b). They're applied in that order, each on its own, and have no
+/// ids yet.
+pub fn face_effects(
+    g: &Game,
+    src: ObjectId,
+    copy: ObjectId,
+    mods: &[Modification],
+) -> Vec<ContinuousEffect> {
+    let had = g.obj(src).copiable_changes.as_deref();
+    let had = had.map(|c| c.changes.clone()).unwrap_or_default();
+    let exceptions = (!mods.is_empty()).then(|| Layer1::FaceExceptions(mods.to_vec()));
+    let effect = |layer1| ContinuousEffect {
+        id: 0,
+        source: Some(copy),
+        controller: g.obj(copy).controller,
+        timestamp: 0,
+        duration: Duration::Permanent,
+        affected: Affected::Objects(vec![copy]),
+        mods: vec![],
+        layer1: Some(layer1),
+        created_turn: g.turn.number,
+    };
+    had.into_iter().chain(exceptions).map(effect).collect()
 }
 
 /// What "a copy of [phrase]" refers to when the phrase names the object the ability
