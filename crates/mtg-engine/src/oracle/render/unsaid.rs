@@ -3320,7 +3320,16 @@ fn quality_chosen(kind: &J, text: &str, out: &mut Vec<String>) {
     let chosen = any(kind, &|x| {
         is(x, "Choose").is_some_and(|c| c.get("kind").is_some())
     });
-    if says && !chosen && !text.contains("mana") {
+    // (A deck's colors are chosen as it's built, CR 903.5e.)
+    let deck = any(kind, &|x| {
+        is(x, "Custom").and_then(J::as_str).is_some_and(|n| {
+            crate::commander_rules::deck_rules_named(n).is_some_and(|rules| {
+                use crate::commander_rules::DeckRule::ChosenColors;
+                rules.iter().any(|r| matches!(r, ChosenColors { .. }))
+            })
+        })
+    });
+    if says && !chosen && !deck && !text.contains("mana") {
         out.push("a color or type of your choice that isn't chosen".into());
     }
 }

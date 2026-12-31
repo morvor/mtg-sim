@@ -1117,7 +1117,10 @@ impl Game {
                 for a in &ob.chars.abilities {
                     if let AbilityKind::Triggered(t) = &a.kind {
                         if phase_out_trigger(&t.trigger)
-                            && t.zone == FunctionZone::Battlefield
+                            && matches!(
+                                t.zone,
+                                FunctionZone::Battlefield | FunctionZone::BattlefieldOrCommand
+                            )
                             && !sources.iter().any(|(s, _, x)| *s == o && x.uid == a.uid)
                         {
                             sources.push((o, ob.controller, a.clone()));

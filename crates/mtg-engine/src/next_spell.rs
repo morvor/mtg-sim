@@ -555,13 +555,17 @@ pub fn cast_grant_needs(
 /// `Modification::AddKeywordOwnCost`); not convoke, cascade or flash.
 fn functions_on_battlefield(m: &Modification) -> bool {
     fn ability(a: &Ability) -> bool {
-        match &a.kind {
-            AbilityKind::Activated(x) => x.zone == FunctionZone::Battlefield,
-            AbilityKind::Triggered(t) => t.zone == FunctionZone::Battlefield,
-            AbilityKind::Static(s) => s.zone == FunctionZone::Battlefield,
-            AbilityKind::Keyword(k) => keyword(k),
-            AbilityKind::Spell(_) | AbilityKind::Unsupported(_) => false,
-        }
+        let zone = match &a.kind {
+            AbilityKind::Activated(x) => x.zone,
+            AbilityKind::Triggered(t) => t.zone,
+            AbilityKind::Static(s) => s.zone,
+            AbilityKind::Keyword(k) => return keyword(k),
+            AbilityKind::Spell(_) | AbilityKind::Unsupported(_) => return false,
+        };
+        matches!(
+            zone,
+            FunctionZone::Battlefield | FunctionZone::BattlefieldOrCommand
+        )
     }
     fn keyword(k: &crate::keywords::Keyword) -> bool {
         crate::kw::derived(k).iter().any(ability)

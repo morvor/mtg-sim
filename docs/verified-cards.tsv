@@ -35,6 +35,8 @@
 # Swept: 497 cards, every-card report target/every-card-partial.tsv written 2026-12-25 (a partial sweep, merged over the carried-over results)
 # Swept: 46 cards, every-card report target/every-card-partial.tsv written 2026-12-25 (a partial sweep, merged over the carried-over results)
 # Swept: 868 cards, every-card report target/every-card-partial.tsv written 2026-12-25 (a partial sweep, merged over the carried-over results)
+# Swept: 4 cards, every-card report target/every-card-partial.tsv written 2026-12-30 (a partial sweep, merged over the carried-over results)
+# Swept: 7 cards, every-card report target/every-card-partial.tsv written 2026-12-31 (a partial sweep, merged over the carried-over results)
 # Swept: 253 cards, every-card report target/every-card-partial.tsv written 2026-12-31 (a partial sweep, merged over the carried-over results)
 name	tier	failed	notes
 "Lifetime" Pass Holder	compiled	round-trip; structure (1 of 3 unexercised)	
@@ -12046,7 +12048,7 @@ Grizzled Leotau	verified
 Grizzled Outcasts // Krallenhorde Wantons	verified		
 Grizzled Outrider	verified		
 Grizzled Wolverine	compiled	round-trip	
-Grizzlegom, Hurloon Hero	unsupported	compiled (1 unsupported)	
+Grizzlegom, Hurloon Hero	verified		
 Grizzly Bears	verified		
 Grizzly Fate	verified		
 Grizzly Ghoul	verified		
@@ -17155,7 +17157,7 @@ Matzalantli, the Great Door // The Core	verified
 Mauhúr, Uruk-hai Captain	verified		
 Maul Splicer	verified		
 Maul of the Skyclaves	verified		
-Maular, the Next Evolution	unsupported	compiled (1 unsupported)	
+Maular, the Next Evolution	verified		
 Maulfist Doorbuster	verified		
 Maulfist Revolutionary	verified		
 Maulfist Squad	verified		
@@ -29154,7 +29156,7 @@ Toil to Renown	verified
 Toils of Night and Day	verified		
 Tokka & Rahzar, Terrible Twos	compiled	round-trip	
 Tokka & Rahzar, Unsupervised	verified		
-Tolabow, Loch Rascal	unsupported	compiled (1 unsupported)	
+Tolabow, Loch Rascal	verified		
 Tolaria	compiled	round-trip; structure (1 of 2 unexercised)	
 Tolaria West	verified		
 Tolarian Academy	verified		
@@ -31794,7 +31796,7 @@ Whiteout	round-trip	structure (2 of 2 unexercised)
 Whitesun's Passage	verified		
 Whitewater Naiads	round-trip	structure (1 of 1 unexercised)	
 Whoosh!	verified		
-Whtz, the Bibliophile	unsupported	compiled (2 unsupported)	
+Whtz, the Bibliophile	verified		
 Wibbly-wobbly, Timey-wimey	verified		
 Wiccan, Rising Magician	round-trip	structure (1 of 2 unexercised)	
 Wiccan, Young Avenger	round-trip	structure (1 of 1 unexercised)	

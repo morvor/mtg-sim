@@ -133,7 +133,6 @@ Abilities written directly in the ability AST (`crates/mtg-engine/src/cards/`), 
 | 1 | Choose target opponent. Until that player's next turn, they gain protection from everything and their life total can't change. All nonland permanents they control phase out. |
 | 1 | During the draft, you may turn ~ face down. If you do, look at any unopened booster pack in the draft or any booster pack not being looked at by another player. |
 | 1 | During the draft, you may turn ~ face down. If you do, look at the next card drafted by a player of your choice. |
-| 1 | Eminence — At the beginning of your upkeep, ~ deals N damage to you. This ability triggers only if ~ is in the command zone or on the battlefield. |
 | 1 | Enchanted creature gets +N/+N for each name sticker on ~ with eight or more letters. |
 | 1 | Enchanted creature gets +N/+N for each name sticker on ~ with seven or fewer letters. |
 | 1 | Equipped creature gets +N/+N and has all abilities of ability stickers on ~. |
