@@ -355,6 +355,7 @@ fn necropotence_and_madness() {
     for order in [vec![0, 1], vec![1, 0]] {
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Necropotence");
+        t.lands(P0, "Mountain", 1);
         let f = t.hand(P0, "Fiery Temper");
         t.answer(P0, DecisionKind::Order, Answer::Indices(order));
         t.answer_yes(P0, false);

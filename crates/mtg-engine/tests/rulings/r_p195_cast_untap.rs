@@ -498,6 +498,7 @@ fn anje_madness_discard_draws_last() {
     supported("Fiery Temper");
     let mut t = TestGame::new(2);
     let a = t.battlefield(P0, "Anje Falkenrath");
+    t.lands(P0, "Mountain", 1);
     let ft = t.hand(P0, "Fiery Temper");
     let hand = t.hand_size(P0);
     t.answer_choose(P0, &[obj(ft)]);

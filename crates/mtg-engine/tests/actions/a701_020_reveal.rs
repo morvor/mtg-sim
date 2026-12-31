@@ -78,6 +78,7 @@ fn a_card_whose_reveal_triggers_an_ability_stays_revealed_until_that_ability_lea
     let mut t = TestGame::new(2);
     // Miracle: "You may reveal this card from your hand as you draw it ... When you reveal
     // this card this way, you may cast it by paying [its miracle cost]."
+    t.lands(P0, "Mountain", 1);
     let wrath = t.library_top(P0, "Thunderous Wrath");
     t.answer_yes(P0, true); // reveal it
     t.g.draw_cards(P0, 1);

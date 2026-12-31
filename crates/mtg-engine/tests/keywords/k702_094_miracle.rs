@@ -133,6 +133,7 @@ fn a_miracle_card_that_left_the_hand_cant_be_cast() {
 fn a_revealed_miracle_card_stays_revealed_until_its_ability_resolves() {
     cr!("702.94b");
     let mut t = TestGame::new(2);
+    t.lands(P0, "Island", 2);
     t.library_top(P0, "Temporal Mastery");
     t.answer_yes(P0, true); // reveal
     t.answer_yes(P0, false); // don't cast it
@@ -203,6 +204,7 @@ fn the_miracle_card_is_still_drawn() {
     let mut t = TestGame::new(2);
     // Psychosis Crawler: "Whenever you draw a card, each opponent loses 1 life."
     t.battlefield(P0, "Psychosis Crawler");
+    t.lands(P0, "Island", 2);
     t.library_top(P0, "Temporal Mastery");
     t.answer_yes(P0, true); // reveal
     t.answer_yes(P0, false); // don't cast

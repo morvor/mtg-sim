@@ -121,6 +121,7 @@ fn a_card_discarded_into_exile_still_counts_as_discarded() {
     empty_hand(&mut t, P0);
     let haven = t.battlefield(P0, "Drake Haven");
     let dragoon = t.battlefield(P0, "Olivia's Dragoon");
+    t.lands(P0, "Mountain", 1);
     let temper = t.hand(P0, "Fiery Temper");
     // "Discard a card: ~ gains flying until end of turn": paid with Fiery Temper.
     t.answer_choose(P0, &[Entity::Object(temper)]);

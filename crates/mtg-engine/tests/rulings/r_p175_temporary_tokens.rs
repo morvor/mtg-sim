@@ -225,6 +225,7 @@ fn chandra_discards_and_draws_counting_madness_cards() {
     // A madness card (exiled instead) and a Grizzly Bears: three cards drawn.
     let mut t = TestGame::new(2);
     let c = t.battlefield(P0, "Chandra, Flamecaller");
+    t.lands(P0, "Mountain", 1);
     t.hand(P0, "Fiery Temper");
     t.hand(P0, "Grizzly Bears");
     t.answer_yes(P0, false);

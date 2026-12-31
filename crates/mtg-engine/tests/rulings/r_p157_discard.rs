@@ -181,6 +181,7 @@ fn falkenrath_gorger_gone_the_discarded_card_is_still_found_after_madness() {
     let mut t = TestGame::new(2);
     let gorger = t.battlefield(P0, "Falkenrath Gorger");
     let wall = t.battlefield(P0, "Pitchstone Wall");
+    t.lands(P0, "Swamp", 2);
     let v = t.hand(P0, "Vampire Interloper");
     t.answer(
         P0,

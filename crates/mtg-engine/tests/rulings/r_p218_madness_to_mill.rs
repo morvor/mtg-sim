@@ -62,6 +62,7 @@ fn anjes_ravager_madness_choice_comes_after_drawing() {
     supported("Fiery Temper");
     let mut t = TestGame::new(2);
     let ravager = t.battlefield(P0, "Anje's Ravager");
+    t.lands(P0, "Mountain", 1);
     t.hand(P0, "Fiery Temper");
     t.hand(P0, "Forest");
     stack_library(&mut t, P0, &["Island", "Island", "Island"]);
@@ -92,6 +93,7 @@ fn emrakul_discarded_goes_to_exile_then_cast_or_graveyard() {
         .is_empty());
     // Declining: it goes to the graveyard.
     let mut t = TestGame::new(2);
+    add_mana(&mut t, P0, ManaType::C, 6);
     let emrakul = t.hand(P0, "Emrakul, the World Anew");
     discard(&mut t, P0, emrakul);
     assert!(t.in_exile("Emrakul, the World Anew"));
