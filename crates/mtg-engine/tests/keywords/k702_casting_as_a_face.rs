@@ -359,6 +359,7 @@ fn a_discarded_card_another_effect_moved_from_exile_isnt_found() {
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Pitchstone Wall");
         let imp = t.battlefield(P0, "Putrid Imp");
+        t.lands(P0, "Mountain", 1);
         let temper = t.hand(P0, "Fiery Temper");
         t.answer_choose(P0, &[temper.into()]);
         t.answer(P0, DecisionKind::Order, Answer::Indices(vec![0, 1]));

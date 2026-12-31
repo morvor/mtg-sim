@@ -9,7 +9,8 @@
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
-use crate::casting::CastOption;
+use crate::cast_faces::ways_for_keyword;
+use crate::casting::{may_cast_in_one_of, CastOption};
 use crate::eval::Ctx;
 use crate::events::{Event, MoveCause};
 use crate::game::Game;
@@ -183,23 +184,13 @@ pub fn cast_madness(g: &mut Game, ctx: &mut Ctx, key: &str) {
         return;
     }
     let owner = g.obj(card).owner;
-    let name = g.obj(card).chars.name.clone();
-    if g.ask_yes_no(
-        owner,
-        Some(card),
-        &format!("Cast {name} for its madness cost?"),
-        true,
-    ) {
-        // "Its owner may cast it": as any face or half it could be cast as.
-        let mut opt = crate::cast_faces::choose_way_to_cast(g, owner, card, None);
-        opt.method = CastMethod::Keyword(KeywordKind::Madness);
-        opt.alt_cost = madness_cost(g, card, &opt, key);
-        // Timing permissions based on card type don't apply (CR 702.35 rulings).
-        opt.any_time = true;
-        opt.tag = Some(MADNESS);
-        if g.cast_with_option(owner, card, opt).is_ok() {
-            return;
-        }
+    // "Its owner may cast it": as any face or half it could be cast as. Timing permissions based
+    // on card type don't apply (CR 702.35 rulings).
+    let ways = ways_for_keyword(g, owner, card, (KeywordKind::Madness, MADNESS), |way| {
+        madness_cost(g, card, way, key)
+    });
+    if may_cast_in_one_of(g, owner, card, ways, "Cast", "for its madness cost").is_some() {
+        return;
     }
     if g.is_live(card) && g.obj(card).zone == Zone::Exile {
         let new = g.move_object_ev(MoveEv {

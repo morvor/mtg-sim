@@ -15,6 +15,7 @@
 //!   [`kvars::DISCOVERED`].
 
 use super::*;
+use crate::casting::FREE;
 use crate::events::MoveCause;
 
 /// `Event::Custom` name reported when a player discovers; the amount is N.
@@ -49,11 +50,7 @@ pub fn discover(g: &mut Game, p: PlayerId, n: u32, ctx: &mut Ctx) -> Option<Obje
         // (X is 0): a split card's halves, an adventurer card's creature or Adventure, a
         // modal double-faced card's faces, each judged on its own (never fused).
         let ways = crate::casting::free_cast_options(g, p, card, |mv| mv <= n);
-        let prompt = "Discover: cast it without paying its mana cost?";
-        let cast = !ways.is_empty() && g.ask_yes_no(p, Some(card), prompt, true);
-        let spell = cast
-            .then(|| crate::casting::cast_in_one_of(g, p, card, ways, "Choose what to cast").ok())
-            .flatten();
+        let spell = crate::casting::may_cast_in_one_of(g, p, card, ways, "Discover: cast", FREE);
         discovered = match spell {
             Some(s) => Some(s),
             None if g.is_live(card) && g.obj(card).zone == Zone::Exile => {

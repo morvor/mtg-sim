@@ -697,11 +697,6 @@ fn known_card(g: &Game, p: PlayerId, card: ObjectId) -> Option<String> {
     object(g, p, card).or_else(hidden)
 }
 
-/// Whether to `act` ("play") with `card`: "Play Lightning Bolt without paying its mana cost?".
-pub(crate) fn whether_to(g: &Game, p: PlayerId, act: &str, card: ObjectId, free: bool) -> String {
-    whether(act, &playable_card(g, p, card), free)
-}
-
 fn whether(act: &str, what: &str, free: bool) -> String {
     let how = match free {
         true => " without paying its mana cost",
@@ -725,6 +720,26 @@ pub(crate) fn whether_to_cast(
         (None, _) => "this card".into(),
     };
     whether("Cast", &what, free)
+}
+
+/// Whether to play `card`, as a land (`land`) or cast in one of `ways`: "Play Shatterskull
+/// Smashing without paying its mana cost?". If it can't be a land, or can only be one, the
+/// question says so: "Cast Stomp ...?", "Play Shatterskull, the Hammer Pass?".
+pub(crate) fn whether_to_play(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    land: bool,
+    ways: &[CastOption],
+    free: bool,
+) -> String {
+    match known_card(g, p, card) {
+        _ if !land => whether_to_cast(g, p, card, ways, free),
+        Some(_) if ways.is_empty() => {
+            whether("Play", &g.land_face_characteristics(card).name, false)
+        }
+        name => whether("Play", &name.unwrap_or_else(|| "this card".into()), free),
+    }
 }
 
 /// What the serialized choice `c` is of, if it's of "any number of them": up to all of them.

@@ -371,47 +371,6 @@ fn choose_way(
     ways.pop().ok_or_else(|| Illegal("it can't be cast".into()))
 }
 
-/// The face or half `p` chooses to cast `card` with (CR 709.3, 712.8b, 716.3, 721.3).
-pub(crate) fn choose_face_to_cast(
-    g: &mut Game,
-    p: PlayerId,
-    card: ObjectId,
-    only: Option<&[FaceState]>,
-) -> FaceState {
-    let mut faces = castable_faces(g, card);
-    // CR 702.102a: a split card with fuse cast from its caster's hand may be cast as both
-    // halves, also while an effect lets them cast it (CR 608.2g).
-    if fusable_from_hand(g, p, card) {
-        faces.push(FaceState::Fused);
-    }
-    // Only the faces an effect lets the player cast (CR 601.3e).
-    if let Some(only) = only {
-        faces.retain(|f| only.contains(f));
-    }
-    // Not a face a keyword's rule prohibits casting from here (e.g. aftermath,
-    // CR 702.127a).
-    let allowed: Vec<FaceState> = faces
-        .iter()
-        .copied()
-        .filter(|f| !crate::kw::cast_prohibited(g, p, card, &g.face_characteristics(card, *f)))
-        .collect();
-    if !allowed.is_empty() {
-        faces = allowed;
-    }
-    match faces.len() {
-        0 => FaceState::Front,
-        1 => faces[0],
-        _ => {
-            let names = faces
-                .iter()
-                .map(|f| format!("Cast {}", g.face_characteristics(card, *f).name))
-                .collect();
-            let k = g.ask_option(p, Some(card), "Choose what to cast", names);
-            faces[k.min(faces.len() - 1)]
-        }
-    }
-}
-
 /// Casts a card during the resolution of a spell or ability (CR 608.2g). No player
 /// receives priority afterward.
 pub fn cast_during_resolution(
@@ -438,12 +397,7 @@ pub fn play_during_resolution(
 ) -> Result<Option<ObjectId>, Illegal> {
     let (land, ways) = playable_as(g, p, card, free, only);
     if land {
-        // (A face-down card, e.g. exiled with hideaway, is played face up.)
-        let front = g.face_characteristics(card, FaceState::Front);
-        let land = match front.is_land() {
-            true => front.name,
-            false => g.face_characteristics(card, FaceState::Back).name,
-        };
+        let land = g.land_face_characteristics(card).name;
         let spell = ways.first().map(|way| name_as(g, card, way));
         let either = |spell| vec![format!("Cast {spell}"), format!("Play {land}")];
         if spell
@@ -687,6 +641,32 @@ pub fn cast_in_one_of(
     g.cast_with_option(p, card, way)
 }
 
+/// How a card is cast for no mana cost, for [`may_cast_in_one_of`].
+pub(crate) const FREE: &str = "without paying its mana cost";
+
+/// Asks `p`, who may cast `card` as an ability resolves, whether to, if there's a way they could
+/// begin to: "{ask} Bonecrusher Giant {how}?", or by the name of the only spell it could be if
+/// there's one ("Cast Stomp without paying its mana cost?"); and casts it in the one of `ways`
+/// they choose.
+pub(crate) fn may_cast_in_one_of(
+    g: &mut Game,
+    p: PlayerId,
+    card: ObjectId,
+    ways: Vec<NamedWay>,
+    ask: &str,
+    how: &str,
+) -> Option<ObjectId> {
+    let what = match ways.as_slice() {
+        [] => return None,
+        [(name, _)] => name.to_string(),
+        _ => crate::prompts::playable_card(g, p, card),
+    };
+    if !g.ask_yes_no(p, Some(card), &format!("{ask} {what} {how}?"), true) {
+        return None;
+    }
+    cast_in_one_of(g, p, card, ways, "Choose what to cast").ok()
+}
+
 /// The mana value of a spell with the characteristics `chars`, X being 0.
 pub fn mana_value_at_0(chars: &Characteristics) -> u32 {
     let cost = chars.mana_cost.as_ref();
@@ -870,8 +850,8 @@ impl Game {
     }
 
     /// Characteristics of the face a card would be played with as a land.
-    fn land_face_characteristics(&self, c: ObjectId) -> Characteristics {
-        // (A face-down card outside the battlefield is played face up.)
+    pub(crate) fn land_face_characteristics(&self, c: ObjectId) -> Characteristics {
+        // (A face-down card, e.g. exiled with hideaway, is played face up.)
         let front = self.characteristics_to_cast(c);
         if front.is_land() {
             front

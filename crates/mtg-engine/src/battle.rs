@@ -1,7 +1,7 @@
 //! Battles (CR 310): protectors, defense, and the Siege's intrinsic ability.
 
 use crate::ability::*;
-use crate::casting::CastOption;
+use crate::casting::{may_cast_in_one_of, name_as, CastOption, FREE};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::object::{CastMethod, FaceState, Zone};
@@ -228,18 +228,12 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
     if !dfc || g.obj(card).zone != Zone::Exile {
         return true;
     }
-    if !g.ask_yes_no(
-        p,
-        Some(card),
-        "Cast it transformed without paying its mana cost?",
-        true,
-    ) {
-        return true;
-    }
-    let mut opt = CastOption::normal(FaceState::Back);
-    opt.any_time = true;
-    opt.method = CastMethod::Free;
-    opt.alt_cost = Some(Cost::free());
-    let _ = g.cast_with_option(p, card, opt);
+    let mut way = CastOption::normal(FaceState::Back);
+    way.any_time = true;
+    way.method = CastMethod::Free;
+    way.alt_cost = Some(Cost::free());
+    let mut ways = vec![(name_as(g, card, &way), way)];
+    ways.retain(|(_, way)| g.can_begin_cast_checking(p, card, way, true));
+    may_cast_in_one_of(g, p, card, ways, "Cast", FREE);
     true
 }

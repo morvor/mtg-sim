@@ -11,7 +11,7 @@
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
-use crate::casting::CastOption;
+use crate::casting::FREE;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
@@ -93,21 +93,11 @@ impl KeywordRules for Rebound {
         if !g.is_live(card) || g.obj(card).zone != Zone::Exile {
             return true;
         }
-        let prompt = format!(
-            "Cast {} from exile without paying its mana cost?",
-            g.describe(card)
-        );
-        if !g.ask_yes_no(p, Some(card), &prompt, true) {
-            return true;
-        }
         // CR 702.88b: an alternative cost; timing restrictions based on its card type are
-        // ignored as it's cast during the ability's resolution (CR 608.2g).
-        let face = crate::casting::choose_face_to_cast(g, p, card, None);
-        let mut opt = CastOption::normal(face);
-        opt.method = CastMethod::Free;
-        opt.alt_cost = Some(Cost::free());
-        opt.any_time = true;
-        let _ = g.cast_with_option(p, card, opt);
+        // ignored as it's cast during the ability's resolution (CR 608.2g). As any face or half
+        // it can be cast as now; if there's none, it stays in exile.
+        let ways = crate::casting::free_cast_options(g, p, card, |_| true);
+        crate::casting::may_cast_in_one_of(g, p, card, ways, "Cast", FREE);
         true
     }
 }

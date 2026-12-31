@@ -22,6 +22,7 @@
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::{vars, Sel, Value};
+use crate::casting::FREE;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
@@ -95,10 +96,7 @@ fn cast_one_free(
         let Some((card, ways)) = offers.into_iter().find(|(_, ways)| !ways.is_empty()) else {
             return;
         };
-        if !g.ask_yes_no(p, Some(card), "Cast it without paying its mana cost?", true) {
-            return;
-        }
-        crate::casting::cast_in_one_of(g, p, card, ways, "Choose what to cast").ok()
+        crate::casting::may_cast_in_one_of(g, p, card, ways, "Cast", FREE)
     } else {
         // Choosing none (the default) is declining: it's "you may".
         let prompt = "Cast one of them without paying its mana cost (or none)";

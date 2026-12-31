@@ -5,6 +5,8 @@
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
+use crate::cast_faces::ways_for_keyword;
+use crate::casting::{may_cast_in_one_of, CastOption};
 use crate::eval::Ctx;
 use crate::game::{Game, PendingTrigger};
 use crate::keywords::KeywordKind;
@@ -138,27 +140,19 @@ fn cast_miracle(g: &mut Game, ctx: &mut Ctx, k: usize, own: Option<u32>) {
     let Some(cost) = had.and_then(|c| miracle_costs(c).into_iter().nth(k)) else {
         return;
     };
-    let mut faces = crate::casting::castable_faces(g, card);
-    if crate::casting::fusable_from_hand(g, p, card) {
-        faces.push(FaceState::Fused);
-    }
-    if faces.is_empty() || !g.ask_yes_no(p, Some(card), "Cast it for its miracle cost?", true) {
-        return;
-    }
-    let mut opt = crate::cast_faces::choose_way_to_cast(g, p, card, Some(&faces));
-    opt.method = CastMethod::Keyword(KeywordKind::Miracle);
-    let as_drawn = opt.face == FaceState::Front && !opt.prototyped;
-    opt.alt_cost = Some(match own.filter(|_| !as_drawn) {
-        None => cost,
-        Some(n) => {
-            let mut m = crate::cast_faces::mana_cost_as(g, card, &opt);
-            m.reduce_generic(n);
-            Cost::mana(m)
-        }
-    });
-    opt.any_time = true;
-    opt.tag = Some("miracle");
-    let _ = g.cast_with_option(p, card, opt);
+    let of_way = |way: &CastOption| {
+        let as_drawn = way.face == FaceState::Front && !way.prototyped;
+        Some(match own.filter(|_| !as_drawn) {
+            None => cost.clone(),
+            Some(n) => {
+                let mut m = crate::cast_faces::mana_cost_as(g, card, way);
+                m.reduce_generic(n);
+                Cost::mana(m)
+            }
+        })
+    };
+    let ways = ways_for_keyword(g, p, card, (KeywordKind::Miracle, "miracle"), of_way);
+    may_cast_in_one_of(g, p, card, ways, "Cast", "for its miracle cost");
 }
 
 inventory::submit! { KeywordRegistration(&Miracle) }

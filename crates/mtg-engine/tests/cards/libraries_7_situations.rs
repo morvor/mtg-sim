@@ -392,7 +392,7 @@ fn the_ur_sphinx_casts_milled_cards_from_wherever_they_went() {
     }
 }
 
-/// A card that can't be cast now isn't offered (Dispel: "Counter target instant spell."), but it's
+/// A card that can't be cast now isn't offered (Dispel: "Counter target instant spell."), but it is
 /// once it can be; and one whose casting is reversed isn't the player's one card.
 #[test]
 fn the_ur_sphinx_tries_another_card_when_one_cant_be_cast() {

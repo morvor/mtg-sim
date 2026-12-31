@@ -2705,7 +2705,8 @@ impl Game {
                         if !land && ways.is_empty() {
                             continue;
                         }
-                        let prompt = crate::prompts::whether_to(self, p, "Play", o, *free);
+                        let prompt =
+                            crate::prompts::whether_to_play(self, p, o, land, &ways, *free);
                         if !self.ask_yes_no(p, Some(o), &prompt, true) {
                             continue;
                         }

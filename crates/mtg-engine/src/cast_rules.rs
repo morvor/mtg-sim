@@ -692,12 +692,15 @@ pub fn searching_library(g: &mut Game, searcher: PlayerId, seen: &[ObjectId]) {
                 crate::structure::record(a, &name, "static");
             }
         }
-        if !g.ask_yes_no(
-            searcher,
-            Some(c),
-            &format!("Cast {name} from your library?"),
-            false,
-        ) {
+        // (A card that can't be cast now isn't offered.)
+        if crate::casting::castable_during_resolution(g, searcher, c, false, None).is_empty()
+            || !g.ask_yes_no(
+                searcher,
+                Some(c),
+                &format!("Cast {name} from your library?"),
+                false,
+            )
+        {
             continue;
         }
         let _ = crate::casting::cast_during_resolution_as(

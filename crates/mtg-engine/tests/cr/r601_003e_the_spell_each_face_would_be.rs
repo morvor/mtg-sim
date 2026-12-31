@@ -485,7 +485,7 @@ fn solstice_in(
 
 #[test]
 fn a_spell_that_cant_be_cast_isnt_offered_and_the_card_goes_to_the_hand() {
-    cr!("601.2c", "601.3", "601.3a", "608.2d", "118.8", "118.9d", "601.2f");
+    cr!("601.2c", "601.3", "601.3a", "608.2d", "118.8", "118.9d", "601.2f", "702.61a");
     ruling!(
         "Solstice Revelations",
         "If the card has any mandatory additional costs, such as sacrificing a creature, those must be paid to cast the card."
@@ -537,6 +537,22 @@ fn a_spell_that_cant_be_cast_isnt_offered_and_the_card_goes_to_the_hand() {
     assert_eq!(under("Void Winnower", "Assault // Battery"), ["Assault 1"]);
     assert_eq!(under("Void Winnower", "Grizzly Bears"), none);
     assert_eq!(under("Drannith Magistrate", giant), none);
+    // Rashmi: "Whenever you cast your first spell each turn, reveal the top card of your library.
+    // You may cast it without paying its mana cost if it's a spell with lesser mana value." None
+    // can be cast while a spell with split second is on the stack.
+    let first = |spell: &str| {
+        let setup = || {
+            let mut t = board();
+            t.battlefield(P0, "Rashmi, Eternities Crafter");
+            let c = t.library_top(P0, "Elvish Mystic");
+            cast(&mut t, spell);
+            assert_eq!(t.stack_len(), 2, "Rashmi's ability triggered");
+            (t, c)
+        };
+        castable(&setup, hand)
+    };
+    assert_eq!(first("Sudden Shock"), none);
+    assert_eq!(first("Lightning Strike"), ["Elvish Mystic 1"]);
 }
 
 #[test]
@@ -936,6 +952,361 @@ fn a_spell_an_effect_finds_isnt_offered_if_it_cant_be_cast() {
     };
     assert_eq!(powerbalance("Craw Wurm"), ["Chop Down 3"]);
     assert_eq!(powerbalance("Grizzly Bears"), Vec::<String>::new());
+}
+
+/// What P0 is asked about casting or playing something as the top object of the stack resolves,
+/// saying yes each time.
+fn asks(t: &mut TestGame) -> Vec<String> {
+    let from = t.asked().len();
+    t.g.resolve_top();
+    questions(t, from)
+}
+
+#[test]
+fn the_question_names_the_only_thing_the_card_can_be_played_as() {
+    cr!("608.2d", "601.3e", "701.57a", "702.85a", "712.8c", "716.3a", "305.2b", "701.18b");
+    // Bonecrusher Giant has mana value 3 and Stomp 2; "You can't cast creature spells" (Steel
+    // Golem, once the creature with the ability was cast) leaves Stomp.
+    let found = |creature: &str, enters: bool| {
+        let mut t = TestGame::new(2);
+        t.library_top(P0, "Bonecrusher Giant // Stomp");
+        cast(&mut t, creature);
+        if enters {
+            t.g.resolve_top();
+            t.settle();
+        }
+        t.battlefield(P0, "Steel Golem");
+        asks(&mut t)
+    };
+    assert_eq!(
+        found("Geological Appraiser", true),
+        ["Discover: cast Stomp without paying its mana cost?"]
+    );
+    assert_eq!(
+        found("Bloodbraid Elf", false),
+        ["Cast Stomp without paying its mana cost?"]
+    );
+    // Powerbalance, for a spell with mana value 3: Chop Down, not Giant Killer (1).
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Craw Wurm");
+    t.battlefield(P0, "Powerbalance");
+    t.library_top(P0, "Giant Killer // Chop Down");
+    let s = t.hand(P1, "Divination");
+    t.lands(P1, "Island", 3);
+    t.set_step(P1, Step::PrecombatMain);
+    t.cast(P1, s).go();
+    t.settle();
+    assert_eq!(
+        asks(&mut t),
+        ["Cast Chop Down without paying its mana cost?"]
+    );
+    // Djinn of Wishes: "Reveal the top card of your library. You may play that card without
+    // paying its mana cost. If you don't, exile it." With no land played this turn, or one.
+    let wish = |card: &str, lands_played: u32| {
+        let mut t = TestGame::new(2);
+        let djinn = t.enter(P0, "Djinn of Wishes");
+        let c = t.library_top(P0, card);
+        mana(&mut t, 2);
+        t.activate(P0, djinn, 0, &[]).unwrap();
+        no_mana(&mut t);
+        t.g.player_mut(P0).lands_played_this_turn = lands_played;
+        let q = asks(&mut t);
+        (q.join(" / "), t.zone(c))
+    };
+    let (stack, land, exile) = (Zone::Stack, Zone::Battlefield, Zone::Exile);
+    let bears = "Cast Grizzly Bears without paying its mana cost?";
+    assert_eq!(wish("Grizzly Bears", 0), (bears.into(), stack));
+    assert_eq!(wish("Forest", 0), ("Play Forest?".into(), land));
+    assert_eq!(wish("Forest", 1), (String::new(), exile));
+    // A modal double-faced card with a land on its back, and a land with an Adventure.
+    let smashing = "Shatterskull Smashing // Shatterskull, the Hammer Pass";
+    let either = "Play Shatterskull Smashing without paying its mana cost? / Choose how to play \
+                  it: Cast Shatterskull Smashing, Play Shatterskull, the Hammer Pass";
+    assert_eq!(wish(smashing, 0), (either.into(), stack));
+    let cast = "Cast Shatterskull Smashing without paying its mana cost?";
+    assert_eq!(wish(smashing, 1), (cast.into(), stack));
+    let lindblum = "Lindblum, Industrial Regency // Mage Siege";
+    let either = "Play Lindblum, Industrial Regency without paying its mana cost? / Choose how \
+                  to play it: Cast Mage Siege, Play Lindblum, Industrial Regency";
+    assert_eq!(wish(lindblum, 0), (either.into(), stack));
+    let cast = "Cast Mage Siege without paying its mana cost?";
+    assert_eq!(wish(lindblum, 1), (cast.into(), stack));
+    // "Counter target spell unless its controller pays {1}": there's no spell to target.
+    let jwari = "Jwari Disruption // Jwari Ruins";
+    assert_eq!(wish(jwari, 0), ("Play Jwari Ruins?".into(), land));
+    assert_eq!(wish(jwari, 1), (String::new(), exile));
+}
+
+/// Where a keyword's ability lets the player cast "it", they're asked only if they can, by the
+/// name of the only spell it could be if there's one.
+#[test]
+fn a_keywords_ability_offers_only_spells_that_can_be_cast() {
+    cr!("608.2d", "601.3", "601.2h", "702.35a", "702.62a", "702.88a", "702.94a", "310.12b");
+    ruling!(
+        "Staggershock",
+        "If you are unable to cast a card from exile this way, or you choose not to, nothing happens when the delayed triggered ability resolves. The card remains exiled for the rest of the game"
+    );
+    let (stack, exile) = (Zone::Stack, Zone::Exile);
+    let nothing = String::new();
+    // P1's Drannith Magistrate: "Your opponents can't cast spells from anywhere other than their
+    // hands."
+    let magistrate = |t: &mut TestGame, there: bool| {
+        if there {
+            t.battlefield(P1, "Drannith Magistrate");
+        }
+    };
+    // What P0 is asked in their next upkeep, and where `card` is then.
+    let next_upkeep = |t: &mut TestGame, card: ObjectId| {
+        t.advance_to(P1, Step::Upkeep);
+        t.advance_to(P0, Step::Upkeep);
+        let from = t.asked().len();
+        t.resolve_all();
+        (questions(t, from).join(" / "), t.zone(card))
+    };
+    // Suspend: "When the last time counter is removed from this card, if it's exiled, you may
+    // play it without paying its mana cost if able. If you don't, it remains exiled."
+    let suspended = |there: bool| {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Mountain", 1);
+        let bolt = t.hand(P0, "Rift Bolt");
+        let suspend = Action::Special(SpecialAction::Suspend { card: bolt });
+        t.g.turn.priority = Some(P0);
+        t.g.perform_action(P0, suspend).unwrap();
+        magistrate(&mut t, there);
+        next_upkeep(&mut t, bolt)
+    };
+    let bolt = "Cast Rift Bolt without paying its mana cost?";
+    assert_eq!(suspended(false), (bolt.into(), Zone::Graveyard(P0)));
+    assert_eq!(suspended(true), (nothing.clone(), exile));
+    // Rebound: "at the beginning of your next upkeep, you may cast this card from exile without
+    // paying its mana cost."
+    let rebounds = |there: bool| {
+        let mut t = TestGame::new(2);
+        let shock = t.hand(P0, "Staggershock");
+        mana(&mut t, 1);
+        t.cast(P0, shock).target(P1).go();
+        t.resolve_all();
+        magistrate(&mut t, there);
+        next_upkeep(&mut t, shock)
+    };
+    let shock = "Cast Staggershock without paying its mana cost?";
+    assert_eq!(rebounds(false), (shock.into(), Zone::Graveyard(P0)));
+    assert_eq!(rebounds(true), (nothing.clone(), exile));
+    // Given to Cut // Ribbons, whose other half can't be cast from exile (CR 702.127a).
+    let cut = |creatures: usize| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Cast Through Time");
+        for _ in 0..creatures {
+            t.battlefield(P1, "Grizzly Bears");
+        }
+        let cut = t.hand(P0, "Cut // Ribbons");
+        mana(&mut t, 1);
+        t.cast(P0, cut).method(CastMethod::Half(0)).go();
+        t.resolve_all();
+        next_upkeep(&mut t, cut)
+    };
+    let again = "Cast Cut without paying its mana cost?";
+    assert_eq!(cut(2), (again.into(), Zone::Graveyard(P0)));
+    assert_eq!(cut(1), (nothing.clone(), exile));
+    // Madness {R}: "its owner may cast it by paying [cost] rather than paying its mana cost. If
+    // that player doesn't, they put this card into their graveyard."
+    let discarded = |lands: usize| {
+        let mut t = TestGame::new(2);
+        let imp = t.battlefield(P0, "Putrid Imp");
+        t.lands(P0, "Mountain", lands);
+        let temper = t.hand(P0, "Fiery Temper");
+        t.answer_choose(P0, &[temper.into()]);
+        t.activate(P0, imp, 0, &[]).unwrap();
+        t.settle();
+        (asks(&mut t).join(" / "), t.zone(temper))
+    };
+    let temper = "Cast Fiery Temper for its madness cost?";
+    assert_eq!(discarded(1), (temper.into(), stack));
+    assert_eq!(discarded(0), (nothing.clone(), Zone::Graveyard(P0)));
+    // Miracle {R}, and miracle {2} given by Lorehold, the Historian.
+    let drawn = |giver: Option<&str>, card: &str, lands: usize, theirs: &[&str]| {
+        let mut t = TestGame::new(2);
+        if let Some(giver) = giver {
+            t.battlefield(P0, giver);
+        }
+        for permanent in theirs {
+            t.battlefield(P1, permanent);
+        }
+        t.lands(P0, "Mountain", lands);
+        let c = t.library_top(P0, card);
+        t.answer_yes(P0, true); // reveal it
+        t.g.draw_cards(P0, 1);
+        t.settle();
+        assert_eq!(t.stack_len(), 1, "its miracle ability triggered");
+        (asks(&mut t).join(" / "), t.zone(c))
+    };
+    let wrath = "Cast Thunderous Wrath for its miracle cost?";
+    assert_eq!(
+        drawn(None, "Thunderous Wrath", 1, &[]),
+        (wrath.into(), stack)
+    );
+    assert_eq!(
+        drawn(None, "Thunderous Wrath", 0, &[]),
+        (nothing.clone(), Zone::Hand(P0))
+    );
+    let lorehold = |theirs: &[&str]| {
+        let giver = Some("Lorehold, the Historian");
+        drawn(giver, "Wear // Tear", 2, theirs)
+    };
+    let wear = "Cast Wear for its miracle cost?";
+    assert_eq!(lorehold(&["Ornithopter"]), (wear.into(), stack));
+    let any = "Cast Wear // Tear for its miracle cost? / Choose what to cast: Cast Wear, Cast \
+               Tear, Cast Wear // Tear";
+    assert_eq!(
+        lorehold(&["Ornithopter", "Glorious Anthem"]),
+        (any.into(), stack)
+    );
+    // A defeated Siege: "exile it, then you may cast it transformed without paying its mana cost".
+    let defeated = |there: bool| {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let siege = t.enter(P0, "Invasion of Innistrad // Deluge of the Dead");
+        t.resolve_all();
+        magistrate(&mut t, there);
+        t.g.deal_damage(bears, siege.into(), 5, false);
+        t.settle();
+        assert_eq!(t.stack_len(), 1, "its last defense counter was removed");
+        (asks(&mut t).join(" / "), t.zone(siege))
+    };
+    let deluge = "Cast Deluge of the Dead without paying its mana cost?";
+    assert_eq!(defeated(false), (deluge.into(), stack));
+    assert_eq!(defeated(true), (nothing, exile));
+}
+
+/// So too where another effect's words let a player cast a card: only cards that can be cast are
+/// offered.
+#[test]
+fn an_effect_offers_only_cards_that_can_be_cast() {
+    cr!("608.2d", "601.3", "601.2h", "118.9", "701.23a", "708.4");
+    // The Face of Boe: "You may cast a spell with suspend from your hand. If you do, pay its
+    // suspend cost rather than its mana cost.": {R} for Rift Bolt, {U} for Ancestral Vision.
+    let boe = |lands: &[&str]| -> Vec<String> {
+        let mut t = TestGame::new(2);
+        let boe = t.battlefield(P0, "The Face of Boe");
+        t.hand(P0, "Rift Bolt");
+        t.hand(P0, "Ancestral Vision");
+        t.hand(P0, "Shock");
+        for land in lands {
+            t.lands(P0, land, 1);
+        }
+        t.activate(P0, boe, 0, &[]).unwrap();
+        let from = t.asked().len();
+        t.g.resolve_top();
+        let offered = t.asked().split_off(from).into_iter().find_map(|(_, d)| {
+            let Decision::ChooseEntities { candidates, .. } = d else {
+                return None;
+            };
+            let cards = candidates.iter().filter_map(|c| c.object());
+            Some(cards.map(|c| t.obj(c).chars.name.to_string()).collect())
+        });
+        offered.unwrap_or_default()
+    };
+    assert_eq!(
+        boe(&["Island", "Mountain"]),
+        ["Rift Bolt", "Ancestral Vision"]
+    );
+    assert_eq!(boe(&["Mountain"]), ["Rift Bolt"]);
+    assert_eq!(boe(&["Forest"]), Vec::<String>::new());
+    // Panglacial Wurm ({5}{G}{G}): "While you're searching your library, you may cast this card
+    // from your library."
+    let wurm = |forests: usize| {
+        let mut t = TestGame::new(2);
+        t.library_top(P0, "Forest");
+        t.library_top(P0, "Panglacial Wurm");
+        t.lands(P0, "Forest", forests);
+        let growth = t.hand(P0, "Rampant Growth");
+        t.cast(P0, growth).go();
+        asks(&mut t)
+    };
+    assert_eq!(wurm(9), ["Cast Panglacial Wurm from your library?"]);
+    assert_eq!(wurm(8), Vec::<String>::new());
+    // Illusionary Mask: "you may cast that card face down as a 2/2 creature spell without paying
+    // its mana cost", though not while "You can't cast creature spells".
+    let mask = |golem: bool| {
+        let mut t = TestGame::new(2);
+        let mask = t.battlefield(P0, "Illusionary Mask");
+        let ogre = t.hand(P0, "Gray Ogre");
+        t.lands(P0, "Mountain", 3);
+        if golem {
+            t.battlefield(P0, "Steel Golem");
+        }
+        t.answer(P0, DecisionKind::X, Answer::Number(3));
+        t.answer_choose(P0, &[ogre.into()]);
+        t.activate(P0, mask, 0, &[]).unwrap();
+        (asks(&mut t), t.zone(ogre))
+    };
+    let face_down = "Cast it face down as a 2/2 creature spell?";
+    assert_eq!(mask(false), (vec![face_down.into()], Zone::Stack));
+    assert_eq!(mask(true), (vec![], Zone::Hand(P0)));
+}
+
+/// Ripple: "you may cast any of those cards with the same name as this spell without paying their
+/// mana costs", with Thrumming Stone ("Spells you cast have ripple 4.").
+#[test]
+fn ripple_casts_any_half_of_a_card_with_the_spells_name() {
+    cr!("702.60a", "709.4a", "201.2a", "716.4", "601.3e");
+    interp!("ripple-casts-any-half-of-a-card-with-the-name");
+    ruling!(
+        "Thrumming Stone",
+        "If you cast half of a split card (for example, Hit) and reveal another one of those split cards when the ripple ability resolves (for example, Hit // Run), you may cast either half of that split card (Hit or Run) without paying its mana cost."
+    );
+    let front = CastMethod::Normal;
+    let ripple = |t: &mut TestGame, card: &str, method: &CastMethod, revealed: &str| {
+        t.battlefield(P0, "Thrumming Stone");
+        let c = t.library_top(P0, revealed);
+        let s = t.hand(P0, card);
+        mana(t, 7);
+        t.cast(P0, s).method(method.clone()).go();
+        no_mana(t);
+        t.settle();
+        assert_eq!(t.stack_len(), 2, "ripple triggered");
+        t.answer_yes(P0, true); // reveal the cards
+        c
+    };
+    let cast = |card: &str, method: &CastMethod, revealed: &str| {
+        let setup = || {
+            let mut t = board();
+            let c = ripple(&mut t, card, method, revealed);
+            (t, c)
+        };
+        castable(&setup, Zone::Library(P0))
+    };
+    // A split card has both names, whichever half was cast; an adventurer card and a modal
+    // double-faced card only that of their front, which lets them be cast as either all the same.
+    let half = CastMethod::Half;
+    let ice = "Fire // Ice";
+    assert_eq!(cast(ice, &half(0), ice), ["Fire 2", "Ice 2"]);
+    assert_eq!(cast(ice, &half(1), ice), ["Fire 2", "Ice 2"]);
+    let giant = "Bonecrusher Giant // Stomp";
+    let either = ["Bonecrusher Giant 3", "Stomp 2"];
+    assert_eq!(cast(giant, &front, giant), either);
+    let valki = "Valki, God of Lies // Tibalt, Cosmic Impostor";
+    let either = ["Valki, God of Lies 2", "Tibalt, Cosmic Impostor 7"];
+    assert_eq!(cast(valki, &front, valki), either);
+    // Their other face can be cast as a spell with its name.
+    assert_eq!(cast(giant, &half(1), giant), ["Stomp 2"]);
+    assert_eq!(cast(valki, &half(1), valki), ["Tibalt, Cosmic Impostor 7"]);
+    // Another card isn't offered.
+    assert_eq!(cast("Shock", &front, "Shock"), ["Shock 1"]);
+    assert_eq!(cast("Shock", &front, giant), Vec::<String>::new());
+    // Nor is one that can't be cast: "Your opponents can't cast spells from anywhere other than
+    // their hands."
+    for (there, want) in [
+        (false, vec!["Cast Stomp without paying its mana cost?"]),
+        (true, vec![]),
+    ] {
+        let mut t = TestGame::new(2);
+        ripple(&mut t, giant, &half(1), giant);
+        if there {
+            t.battlefield(P1, "Drannith Magistrate");
+        }
+        assert_eq!(asks(&mut t), want);
+    }
 }
 
 /// Twinning Glass: "You may cast a spell from your hand without paying its mana cost if it has

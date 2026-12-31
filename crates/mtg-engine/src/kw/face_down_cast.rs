@@ -159,18 +159,16 @@ impl KeywordRules for FaceDownCast {
         if !g.is_live(card) || g.obj(card).zone != Zone::Hand(p) {
             return true;
         }
-        if !g.ask_yes_no(
-            p,
-            Some(card),
-            "Cast it face down as a 2/2 creature spell?",
-            true,
-        ) {
-            return true;
-        }
         let mut opt = CastOption::normal(FaceState::Front);
         opt.method = CastMethod::FaceDown(KeywordKind::Morph);
         opt.alt_cost = Some(crate::ability::Cost::free());
         opt.any_time = true;
+        let prompt = "Cast it face down as a 2/2 creature spell?";
+        if !g.can_begin_cast_checking(p, card, &opt, true)
+            || !g.ask_yes_no(p, Some(card), prompt, true)
+        {
+            return true;
+        }
         if let Ok(spell) = g.cast_with_option(p, card, opt) {
             ctx.vars
                 .insert(crate::ability::vars::IT, vec![Entity::Object(spell)]);

@@ -20,7 +20,7 @@
 
 use crate::ability::{AbilityKind, Cost, Filter, Modification, StaticEffect, ZoneKind};
 use crate::card::CardDef;
-use crate::casting::{castable_faces, CastOption};
+use crate::casting::{castable_faces, name_as, ways_to_cast, CastOption, NamedWay};
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::object::*;
@@ -261,23 +261,28 @@ pub fn for_each_face(g: &Game, card: ObjectId, opt: CastOption) -> Vec<CastOptio
         .collect()
 }
 
-/// The way `p` chooses to cast `card` as an effect lets them cast "it": as one of its faces
-/// or halves (of `only`, if given), and a prototype card normally or as a prototyped spell
-/// (CR 719.3).
-pub fn choose_way_to_cast(
-    g: &mut Game,
+/// The ways `p` could cast `card` now as the ability of its keyword `k` that lets them cast "it"
+/// resolves (madness, CR 702.35a; miracle, CR 702.94a), recorded as `tag`: as each of the spells
+/// it could be ([`ways_to_cast`]), for what `cost` says that one costs.
+pub fn ways_for_keyword(
+    g: &Game,
     p: PlayerId,
     card: ObjectId,
-    only: Option<&[FaceState]>,
-) -> CastOption {
-    let mut opt = CastOption::normal(crate::casting::choose_face_to_cast(g, p, card, only));
-    if prototype_of(g, card).is_some() {
-        let name = format!("Cast {}", g.obj(card).chars.name);
-        let prototyped = format!("{name} ({})", crate::kw::prototype::PROTOTYPE);
-        let ways = vec![name, prototyped];
-        opt.prototyped = g.ask_option(p, Some(card), "Choose how to cast it", ways) == 1;
-    }
-    opt
+    (k, tag): (KeywordKind, &'static str),
+    cost: impl Fn(&CastOption) -> Option<Cost>,
+) -> Vec<NamedWay> {
+    let for_it = |mut way: CastOption| {
+        let name = name_as(g, card, &way);
+        // (Prototyped isn't an alternative cost, so it goes with the keyword's, CR 719.3.)
+        way.prototyped = way.method == CastMethod::Keyword(KeywordKind::Prototype);
+        way.alt_cost = cost(&way);
+        way.method = CastMethod::Keyword(k);
+        way.tag = Some(tag);
+        (name, way)
+    };
+    let ways = ways_to_cast(g, p, card).into_iter().map(for_it);
+    ways.filter(|(_, way)| g.can_begin_cast_checking(p, card, way, true))
+        .collect()
 }
 
 /// The mana cost `card` has cast as `opt` has it (which face, whether prototyped), for a

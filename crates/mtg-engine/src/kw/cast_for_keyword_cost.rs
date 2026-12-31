@@ -14,7 +14,10 @@
 //! [`supported`].
 
 use super::{KeywordRegistration, KeywordRules};
-use crate::casting::CastOption;
+use crate::casting::{
+    castable_ways, name_as, resolution_alternative_costs, ways_to_cast_for, NamedWay,
+    PERMISSION_COST,
+};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
@@ -68,63 +71,35 @@ impl KeywordRules for CastForKeywordCost {
             return false;
         };
         let p = ctx.controller;
-        ctx.prev_happened = false;
-        // Suspend's cost is paid as an alternative cost; another keyword's way of casting
-        // the card is used (`supported`).
-        let own_way = k != KeywordKind::Suspend;
         let hand = g.player(p).hand.clone();
-        let mut with: Vec<(ObjectId, crate::ability::Cost)> = Vec::new();
-        for c in hand {
-            let Some(kw) = g.obj(c).chars.keywords().find(|x| x.kind == k).cloned() else {
-                continue;
-            };
-            if own_way && keyword_way(g, p, c, k).is_none() {
-                continue;
-            }
-            with.push((c, kw.cost.unwrap_or_default()));
-        }
-        let cards: Vec<ObjectId> = with.iter().map(|(c, _)| *c).collect();
+        let offers = hand.into_iter().map(|c| (c, ways(g, p, c, k))).collect();
         let prompt = format!("Cast a spell with {} for its {} cost?", k.name(), k.name());
-        let Some(card) = g
-            .ask_objects(p, ctx.source, &prompt, cards.clone(), 0, 1)
-            .first()
-            .copied()
-            .filter(|c| cards.contains(c))
-        else {
-            return true;
-        };
-        if own_way {
-            let cast = match keyword_way(g, p, card, k) {
-                // CR 702.61a: not while a spell with split second is on the stack.
-                Some(_) if g.split_second_on_stack() => false,
-                Some(mut opt) => {
-                    opt.any_time = true;
-                    g.cast_with_option(p, card, opt).is_ok()
-                }
-                None => false,
-            };
-            ctx.prev_happened = cast;
-            return true;
-        }
-        let cost = with
-            .into_iter()
-            .find(|(c, _)| *c == card)
-            .map(|(_, cost)| cost)
-            .unwrap_or_default();
-        let saved = g.resolution_alt_cost.replace(cost);
-        let cast = crate::casting::cast_during_resolution_as(g, p, card, CastMethod::Normal, None);
-        g.resolution_alt_cost = saved;
-        ctx.prev_happened = cast.is_ok();
+        let spell = crate::spell_choice::cast_one_of(g, p, ctx.source, &prompt, offers);
+        ctx.prev_happened = spell.is_some();
         true
     }
 }
 
-/// The way to cast `card` from `p`'s hand for its keyword `k`'s alternative cost, as an
-/// effect lets them cast it during its resolution (CR 608.2g, 118.9).
-fn keyword_way(g: &Game, p: PlayerId, card: ObjectId, k: KeywordKind) -> Option<CastOption> {
-    crate::casting::resolution_alternative_costs(g, p, card)
-        .into_iter()
-        .find(|o| o.method == CastMethod::Keyword(k))
+/// The ways `p` could cast `card` from their hand now for its keyword `k`'s cost, as an effect
+/// lets them cast it during its resolution (CR 608.2g, 118.9): that keyword's own way of casting
+/// it, or, for suspend, whose cost is only paid, as any spell it could be.
+fn ways(g: &Game, p: PlayerId, card: ObjectId, k: KeywordKind) -> Vec<NamedWay> {
+    let Some(kw) = g.obj(card).chars.keywords().find(|x| x.kind == k) else {
+        return vec![];
+    };
+    if k == KeywordKind::Suspend {
+        let cost = kw.cost.clone().unwrap_or_default();
+        let method = CastMethod::Alternative(PERMISSION_COST);
+        return ways_to_cast_for(g, p, card, true, method, |_| Some(cost.clone()));
+    }
+    let mut own = resolution_alternative_costs(g, p, card);
+    own.retain(|way| way.method == CastMethod::Keyword(k));
+    for way in &mut own {
+        way.any_time = true;
+    }
+    let castable = castable_ways(g, p, card, own, true);
+    let named = |way| (name_as(g, card, &way), way);
+    castable.into_iter().map(named).collect()
 }
 
 inventory::submit! { KeywordRegistration(&CastForKeywordCost) }

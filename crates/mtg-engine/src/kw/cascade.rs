@@ -14,7 +14,7 @@
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
-use crate::casting::CastOption;
+use crate::casting::{free_cast_options, mana_value_as, may_cast_in_one_of, NamedWay, FREE};
 use crate::eval::Ctx;
 use crate::events::MoveCause;
 use crate::game::Game;
@@ -62,19 +62,6 @@ impl KeywordRules for Cascade {
     }
 }
 
-/// The ways `card` could be cast as a spell with mana value less than `mv` (CR 702.85a:
-/// "if the resulting spell's mana value is less"), without paying its mana cost: one per
-/// face or half it could be cast as, with a description.
-fn cheaper_options(g: &Game, p: PlayerId, card: ObjectId, mv: u32) -> Vec<(String, CastOption)> {
-    crate::casting::free_cast_options(g, p, card, |v| v < mv)
-        .into_iter()
-        .map(|(name, opt)| {
-            let spell_mv = crate::casting::mana_value_as(g, card, &opt);
-            (format!("Cast {name} (mana value {spell_mv})"), opt)
-        })
-        .collect()
-}
-
 fn cascade(g: &mut Game, ctx: &mut Ctx) {
     let p = ctx.controller;
     // "This spell": as it last existed on the stack if it has left it (it still cascades
@@ -111,23 +98,21 @@ fn cascade(g: &mut Game, ctx: &mut Ctx) {
     // CR 702.85b: actions taken "as you cascade".
     as_you_cascade(g, p, &exiled);
     if let Some(card) = hit.filter(|c| g.is_live(*c) && g.obj(*c).zone == Zone::Exile) {
-        let mut options = cheaper_options(g, p, card, mv);
-        if !options.is_empty() {
-            let mut labels: Vec<String> = options.iter().map(|(l, _)| l.clone()).collect();
-            labels.push("Don't cast it".into());
-            let i = if labels.len() == 2 {
-                let prompt = format!("Cast {} without paying its mana cost?", g.describe(card));
-                if g.ask_yes_no(p, Some(card), &prompt, true) {
-                    0
-                } else {
-                    1
-                }
-            } else {
-                g.ask_option(p, Some(card), "Cascade: cast the exiled card?", labels)
+        // "If the resulting spell's mana value is less than this spell's mana value": one way for
+        // each face or half it could be cast as.
+        let mut ways = free_cast_options(g, p, card, |v| v < mv);
+        if ways.len() == 1 {
+            may_cast_in_one_of(g, p, card, ways, "Cast", FREE);
+        } else if !ways.is_empty() {
+            let label = |(name, way): &NamedWay| {
+                format!("Cast {name} (mana value {})", mana_value_as(g, card, way))
             };
-            if i < options.len() {
-                let (_, opt) = options.swap_remove(i);
-                let _ = g.cast_with_option(p, card, opt);
+            let mut labels: Vec<String> = ways.iter().map(label).collect();
+            labels.push("Don't cast it".into());
+            let i = g.ask_option(p, Some(card), "Cascade: cast the exiled card?", labels);
+            if i < ways.len() {
+                let (_, way) = ways.swap_remove(i);
+                let _ = g.cast_with_option(p, card, way);
             }
         }
     }

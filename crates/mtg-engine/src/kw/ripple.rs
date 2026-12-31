@@ -8,6 +8,7 @@
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
+use crate::casting::{may_cast_in_one_of, ways_to_cast_for, FREE};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
@@ -73,17 +74,17 @@ fn ripple(g: &mut Game, n: u32, ctx: &mut Ctx) {
     crate::reveal::reveal_in(g, p, &revealed, Some(ctx));
     for card in revealed.clone() {
         let card = crate::zones::revealed_again(g, card);
-        let same_name = g.obj(card).chars.shares_name_with(&spell_chars);
-        if !same_name || g.obj(card).zone != Zone::Library(p) {
+        if g.obj(card).zone != Zone::Library(p) {
             continue;
         }
-        let prompt = format!(
-            "Cast {} without paying its mana cost?",
-            g.obj(card).chars.name
-        );
-        if g.ask_yes_no(p, Some(card), &prompt, true) {
-            let _ = crate::casting::cast_during_resolution(g, p, card, CastMethod::Free);
-        }
+        // A card with the spell's name may be cast as any of its faces or halves (Hit // Run as
+        // Run, for Hit: Thrumming Stone's ruling), another only as a spell with it (Bonecrusher
+        // Giant as Stomp, for Stomp). Register `ripple-casts-any-half-of-a-card-with-the-name`.
+        let named = g.obj(card).chars.shares_name_with(&spell_chars);
+        let ways = ways_to_cast_for(g, p, card, true, CastMethod::Free, |c| {
+            (named || c.shares_name_with(&spell_chars)).then(Cost::free)
+        });
+        may_cast_in_one_of(g, p, card, ways, "Cast", FREE);
     }
     let rest: Vec<_> = revealed
         .into_iter()

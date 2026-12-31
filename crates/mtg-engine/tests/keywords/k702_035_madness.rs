@@ -300,6 +300,7 @@ fn a_madness_card_that_isnt_cast_can_be_found_in_the_graveyard_afterward() {
     let mut t = TestGame::new(2);
     empty_hand(&mut t, P0);
     let wall = t.battlefield(P0, "Pitchstone Wall");
+    t.lands(P0, "Mountain", 1);
     t.hand(P0, "Fiery Temper");
     t.answer(P0, DecisionKind::Order, Answer::Indices(vec![0, 1]));
     mind_rot_p0(&mut t);
@@ -319,6 +320,7 @@ fn a_madness_card_that_isnt_cast_can_be_found_in_the_graveyard_afterward() {
     let mut t = TestGame::new(2);
     empty_hand(&mut t, P0);
     let wall = t.battlefield(P0, "Pitchstone Wall");
+    t.lands(P0, "Mountain", 1);
     t.hand(P0, "Fiery Temper");
     t.answer(P0, DecisionKind::Order, Answer::Indices(vec![1, 0]));
     mind_rot_p0(&mut t);
