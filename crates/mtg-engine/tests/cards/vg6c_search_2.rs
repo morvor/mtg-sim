@@ -432,12 +432,15 @@ fn a_cost_or_a_choice_first() {
             let f = t.battlefield(P1, "Forest");
             tap(&mut t, f);
             let aura = t.battlefield(P2, "Intangible Virtue");
-            mode(&mut t, 1);
             // P1 controls P2's enchantment: it goes to its owner's library.
             give(&mut t, aura, P1);
+            // A token too, and what was there before this turn.
+            next_main(&mut t, P0);
+            let gold = treasure(&mut t, P2);
+            mode(&mut t, 1);
             aim(&mut t, aura);
             arrives(&mut t, n);
-            only_targets(&t, &[b.ring, f, aura]);
+            only_targets(&t, &[b.ring, f, aura, gold]);
             no_search(&mut t);
             assert_eq!(t.g.player(P2).library[0], t.g.current(aura));
             assert!(t.on_battlefield(b.ring) && t.on_battlefield(f));
@@ -810,6 +813,7 @@ fn a_condition_or_an_unusual_search() {
                     }
                 }
                 let c = t.named_on_battlefield(n)[0];
+                enters(&mut t, P0, "Skullbriar, the Walking Grave", 0);
                 vanish(&mut t, c);
             }
             only_may(&t, P0, 3);

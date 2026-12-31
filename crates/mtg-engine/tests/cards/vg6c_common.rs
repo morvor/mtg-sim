@@ -3,7 +3,7 @@
 
 #![allow(dead_code)]
 
-pub use super::vg4a_common::{fork, last_modes, made, made1, modes, only_asked};
+pub use super::vg4a_common::{fork, is_tok, last_modes, made, made1, modes, only_asked};
 pub use super::vg4b_common::die_rolls;
 pub use super::vg6_common::*;
 use mtg_engine::ability::LibraryPosition;
@@ -13,6 +13,29 @@ use mtg_engine::replacement::{EtbInfo, MoveEv};
 /// The main phase of P0's turn in a three-player game.
 pub fn three() -> TestGame {
     TestGame::new(3)
+}
+
+/// Puts a Treasure token onto the battlefield under `p`'s control.
+pub fn treasure(t: &mut TestGame, p: PlayerId) -> ObjectId {
+    let spec = mtg_engine::tokens::predefined("Treasure").expect("a predefined token");
+    let token = mtg_engine::replacement::TokenCreate {
+        chars: mtg_engine::tokens::token_characteristics(&spec),
+        card: None,
+        tapped: false,
+        attacking: None,
+        copy_of: None,
+        copy_exceptions: vec![],
+    };
+    t.g.create_tokens(p, token, 1, None)[0]
+}
+
+/// Combat damage of `src`, P0's, is dealt to P0 in P1's turn (a blocker's, redirected, say):
+/// exactly one ability triggers.
+#[track_caller]
+pub fn hits_home(t: &mut TestGame, src: ObjectId) {
+    jump(t, P1);
+    t.g.deal_damage(src, pl(P0), 1, true);
+    stacked(t, 1, "its combat damage was dealt to P0");
 }
 
 /// Every player's life total, in turn order, is what `want` says.
@@ -193,6 +216,64 @@ pub fn borrowed(t: &mut TestGame, name: &str, n: usize) -> ObjectId {
     c
 }
 
+/// `n`'s enters ability (its answers are queued) once more, in P1's turn and with P1, whose
+/// card it is, controlling it again as the ability resolves ([`borrowed`]). It's exiled then
+/// and P0's turn again.
+#[track_caller]
+pub fn once_borrowed(t: &mut TestGame, n: &str) {
+    let c = borrowed(t, n, 1);
+    t.resolve_all();
+    vanish(t, c);
+    jump(t, P0);
+}
+
+/// In P1's turn (a jump) P0, who may cast spells as though they had flash (Vedalken Orrery),
+/// takes a new `name` out of P1's library (Praetor's Grasp): P1's card, which P0 may cast.
+#[track_caller]
+pub fn grasped(t: &mut TestGame, name: &str) -> ObjectId {
+    if t.named_on_battlefield("Vedalken Orrery").is_empty() {
+        t.battlefield(P0, "Vedalken Orrery");
+    }
+    jump(t, P1);
+    let c = t.library_top(P1, name);
+    t.answer_choose(P0, &[obj(c)]);
+    cast_resolve(t, P0, "Praetor's Grasp", &[pl(P1)]);
+    let c = t.g.current(c);
+    assert_eq!((t.zone(c), t.obj(c).owner), (Zone::Exile, P1));
+    c
+}
+
+/// The permanent spell `s` of P0's, P1's card, resolves; exactly one ability triggers, and P1
+/// has the permanent as the ability resolves.
+#[track_caller]
+pub fn lands_with_p1(t: &mut TestGame, s: ObjectId) {
+    cr!("109.5", "113.8");
+    t.resolve();
+    stacked(t, 1, "it entered");
+    let c = t.g.current(s);
+    give(t, c, P1);
+    t.resolve_all();
+}
+
+/// What has triggered resolves with `c`, its source, under the control of P1, who owns it;
+/// then P0 controls it once more. The ability is P0's all the same, and so is "you" in it.
+#[track_caller]
+pub fn resolves_lost(t: &mut TestGame, c: ObjectId) {
+    cr!("109.5", "113.8");
+    assert_eq!((t.obj_now(c).owner, whose(t, c)), (P1, P0));
+    give(t, c, P1);
+    t.resolve_all();
+    give(t, c, P0);
+}
+
+/// [`step_n`], with P1 controlling `c`, the source, as what triggered resolves
+/// ([`resolves_lost`]).
+#[track_caller]
+pub fn step_lost(t: &mut TestGame, c: ObjectId, p: PlayerId, step: Step, n: usize) {
+    trigger_at(t, p, step, n);
+    resolves_lost(t, c);
+}
+
 /// `p` makes a token that's a copy of a creature of theirs named `name` (Cackling
 /// Counterpart), which is gone then: exactly `n` abilities trigger as the token enters, and
 /// resolve.
@@ -230,9 +311,13 @@ pub fn moves_only(t: &mut TestGame, id: ObjectId, z: Zone) {
     assert_eq!(t.zone(id), z);
 }
 
-/// The objects whose events made the abilities on the stack trigger, sorted.
+/// The objects whose events made the abilities on the stack trigger (for damage dealt to a
+/// player, its sources), sorted.
 pub fn triggered_by(t: &TestGame) -> Vec<ObjectId> {
-    let of = |i: &ObjectId| t.g.obj(*i).stack.as_ref()?.event.as_ref()?.object;
+    let of = |i: &ObjectId| {
+        let e = t.g.obj(*i).stack.as_ref()?.event.as_ref()?;
+        e.object.or(e.other)
+    };
     let mut v: Vec<_> = t.g.stack.iter().filter_map(of).collect();
     v.sort();
     v

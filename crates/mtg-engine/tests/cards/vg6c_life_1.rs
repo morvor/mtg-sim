@@ -7,24 +7,31 @@ use super::vg6c_common::*;
 
 #[test]
 fn at_the_beginning_of_combat() {
-    cr!("507.2", "603.4", "611.2c", "514.2");
+    cr!("603.2b", "603.4", "611.2c", "514.2");
     cases(&[
         // "At the beginning of each combat, if you have at least 10 life more than your
         // starting life total, creatures you control get +2/+2 and gain vigilance until end
         // of turn."
         ("Doctor Strange, Surgeon", |t, n| {
             cr!("103.4");
-            t.battlefield(P0, n);
+            let c = lent(t, n);
             let b = board(t);
+            // Strange itself, a creature of P1's that P0 controls, and a token.
+            let bear = lent(t, "Grizzly Bears");
+            let token = soldiers(t, P0)[0];
             set_life(t, P0, 29);
             set_life(t, P1, 40);
             combat_n(t, P0, 0);
             // An opponent's combat too, at exactly 10 more.
             set_life(t, P0, 30);
             set_life(t, P1, 20);
-            combat_n(t, P1, 1);
+            trigger_at(t, P1, COMBAT, 1);
+            resolves_lost(t, c);
             is(t, b.mine, (4, 4), &[K::Vigilance]);
+            is(t, bear, (4, 4), &[K::Vigilance]);
+            is(t, token, (3, 3), &[K::Vigilance]);
             is(t, b.theirs, (3, 3), &[]);
+            is(t, c, (2, 5), &[K::Lifelink]);
             assert!(!t.obj_now(b.ring).has_keyword(K::Vigilance));
             let late = t.battlefield(P0, "Hill Giant");
             t.g.recompute();
@@ -34,7 +41,15 @@ fn at_the_beginning_of_combat() {
             set_life(t, P0, 37);
             combat_n(t, P0, 1);
             is(t, b.theirs, (3, 3), &[]);
-            wears_off(t, b.mine, (4, 4), (2, 2), &[K::Vigilance]);
+            is(t, c, (4, 7), &[K::Lifelink, K::Vigilance]);
+            // The turn's other combat too.
+            let turn = t.g.turn.number;
+            t.advance_to(P0, Step::PostcombatMain);
+            cast_resolve(t, P0, "Relentless Assault", &[]);
+            combat_n(t, P0, 1);
+            assert_eq!(t.g.turn.number, turn);
+            is(t, c, (6, 9), &[K::Lifelink, K::Vigilance]);
+            wears_off(t, b.mine, (6, 6), (2, 2), &[K::Vigilance]);
             // It triggers, but the condition is false as it would resolve.
             trigger_at(t, P0, COMBAT, 1);
             set_life(t, P0, 29);
@@ -65,7 +80,7 @@ fn at_the_beginning_of_an_upkeep_that_player() {
         ("Dark Suspicions", |_, n| {
             cr!("107.1b", "608.2h");
             let mut t = three();
-            t.battlefield(P0, n);
+            let c = lent(&mut t, n);
             hand_of(&mut t, P0, 2);
             hand_of(&mut t, P1, 0);
             // Fewer cards than you: they don't gain life.
@@ -76,7 +91,7 @@ fn at_the_beginning_of_an_upkeep_that_player() {
             trigger_at(&mut t, P2, Step::Upkeep, 1);
             // Counted as it resolves.
             hand_of(&mut t, P2, 5);
-            t.resolve_all();
+            resolves_lost(&mut t, c);
             life_is(&t, &[20, 20, 17]);
             step_n(&mut t, P0, Step::Upkeep, 0);
             unasked(&t);
@@ -123,7 +138,7 @@ fn at_the_beginning_of_an_upkeep_that_player() {
             cr!("118.12", "701.21a");
             let game = |bears: &[PlayerId]| {
                 let mut t = three();
-                let e = t.battlefield(P0, n);
+                let e = lent(&mut t, n);
                 t.battlefield(P1, "Sol Ring");
                 for p in bears {
                     t.battlefield(*p, "Grizzly Bears");
@@ -133,10 +148,17 @@ fn at_the_beginning_of_an_upkeep_that_player() {
             // They sacrifice one of their creatures.
             let (mut t, e) = game(&[P0, P1, P1, P2]);
             let giant = t.battlefield(P1, "Hill Giant");
+            // One of them is P0's card, two are tokens.
+            let lion = t.battlefield(P0, "Savannah Lions");
+            give(&mut t, lion, P1);
+            let tokens = soldiers(&mut t, P1);
             let theirs = [
                 t.named_on_battlefield("Grizzly Bears")[1],
                 t.named_on_battlefield("Grizzly Bears")[2],
                 giant,
+                lion,
+                tokens[0],
+                tokens[1],
             ];
             t.answer_yes(P1, true);
             t.answer_choose(P1, &[obj(giant)]);
@@ -152,7 +174,7 @@ fn at_the_beginning_of_an_upkeep_that_player() {
             t.answer_yes(P2, false);
             step_n(&mut t, P2, Step::Upkeep, 1);
             life_is(&t, &[20, 20, 15]);
-            assert_eq!(t.zone(e), Zone::Graveyard(P0), "you sacrifice it");
+            assert_eq!(t.zone(e), Zone::Graveyard(P1), "you sacrifice it");
             assert_eq!([P0, P1, P2].map(|p| asked_yes(&t, p)), [0, 1, 1]);
             assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 4);
             // A player without a creature can't sacrifice one.
@@ -172,6 +194,12 @@ fn at_the_beginning_of_an_upkeep_that_player() {
             step_n(&mut t, P0, Step::Upkeep, 1);
             life_is(&t, &[15, 20, 20]);
             assert!(!t.on_battlefield(e));
+            // P1 has it back: you can't sacrifice it.
+            let (mut t, e) = game(&[P1]);
+            t.answer_yes(P1, false);
+            step_lost(&mut t, e, P1, Step::Upkeep, 1);
+            life_is(&t, &[20, 15, 20]);
+            assert!(t.on_battlefield(e));
         }),
         // "At the beginning of the upkeep of enchanted enchantment's controller, that player
         // loses 2 life unless they pay {2}."
@@ -233,39 +261,51 @@ fn at_the_beginning_of_your_upkeep() {
             let host = t.battlefield(P2, "Hill Giant");
             give(&mut t, host, P1);
             let ring = t.battlefield(P1, "Sol Ring");
+            tap(&mut t, ring);
+            let soldier = soldiers(&mut t, P1);
+            vanish(&mut t, soldier[1]);
             t.battlefield(P1, "Forest");
+            t.battlefield(P1, "Dryad Arbor");
             t.battlefield(P0, "Memnite");
             t.battlefield(P2, "Memnite");
-            let aura = back_face(&mut t, P0, n);
+            // The Aura is P1's card.
+            let aura = back_face(&mut t, P1, n);
+            give(&mut t, aura, P0);
             attach(&mut t, aura, host);
             t.answer_choose(P1, &[obj(ring)]);
             step_n(&mut t, P1, Step::Upkeep, 0);
             step_n(&mut t, P2, Step::Upkeep, 0);
             step_n(&mut t, P0, Step::Upkeep, 1);
-            assert!(exactly(&last_offered(&t), &[obj(host), obj(ring)]));
+            assert!(exactly(
+                &last_offered(&t),
+                &[host, ring, soldier[0]].map(obj)
+            ));
             assert_eq!(choice_bounds(&t), (1, 1));
             assert_eq!(t.zone(ring), Zone::Graveyard(P1));
             life_is(&t, &[20, 19, 20]);
             assert_eq!(count_named(&t, P1, "Forest"), 1);
             assert!(t.on_battlefield(host) && t.on_battlefield(aura));
             // The enchanted creature itself is all that's left.
+            vanish(&mut t, soldier[0]);
             step_n(&mut t, P1, Step::Upkeep, 0);
             step_n(&mut t, P0, Step::Upkeep, 1);
             assert_eq!(t.zone(host), Zone::Graveyard(P2));
             life_is(&t, &[20, 18, 20]);
             assert_eq!(t.named_on_battlefield("Memnite").len(), 2);
             assert_eq!(count_named(&t, P1, "Forest"), 1, "not a land");
+            assert_eq!(count_named(&t, P1, "Dryad Arbor"), 1, "nor this one");
             unasked(&t);
         }),
         // "At the beginning of your upkeep, if you have seven or more cards in hand, you gain
         // 4 life."
         ("Ivory Crane Netsuke", |t, n| {
             cr!("603.4");
-            t.battlefield(P0, n);
+            let c = lent(t, n);
             hand_of(t, P0, 7);
             hand_of(t, P1, 7);
             step_n(t, P1, Step::Upkeep, 0);
-            step_n(t, P0, Step::Upkeep, 1);
+            hand_of(t, P1, 2);
+            step_lost(t, c, P0, Step::Upkeep, 1);
             life_is(t, &[24, 20]);
             next_main(t, P1);
             hand_of(t, P0, 6);
@@ -281,7 +321,7 @@ fn at_the_beginning_of_your_upkeep() {
         // "At the beginning of your upkeep, you gain 1 life for each card in your hand."
         ("Venser's Journal", |t, n| {
             cr!("608.2h");
-            t.battlefield(P0, n);
+            let c = lent(t, n);
             hand_of(t, P0, 3);
             hand_of(t, P1, 5);
             step_n(t, P1, Step::Upkeep, 0);
@@ -289,25 +329,34 @@ fn at_the_beginning_of_your_upkeep() {
             hand_of(t, P0, 4);
             t.resolve_all();
             life_is(t, &[24, 20]);
+            next_main(t, P1);
+            hand_of(t, P0, 2);
+            step_lost(t, c, P0, Step::Upkeep, 1);
+            life_is(t, &[26, 20]);
             unasked(t);
         }),
         // "At the beginning of your upkeep, you lose 2 life if you don't control an Ogre."
         ("Scourge of Numai", |t, n| {
             cr!("608.2c");
-            t.battlefield(P0, n);
+            let c = lent(t, n);
             t.battlefield(P1, "Gray Ogre");
             step_n(t, P1, Step::Upkeep, 0);
-            step_n(t, P0, Step::Upkeep, 1);
+            step_lost(t, c, P0, Step::Upkeep, 1);
             life_is(t, &[18, 20]);
             // The "if" comes last: it triggers whatever you control, and only looks as it
             // resolves.
             next_main(t, P1);
-            let ogre = t.battlefield(P0, "Gray Ogre");
+            let ogre = lent(t, "Gray Ogre");
             step_n(t, P0, Step::Upkeep, 1);
             life_is(t, &[18, 20]);
             next_main(t, P1);
             trigger_at(t, P0, Step::Upkeep, 1);
             moves(t, ogre, Zone::Exile);
+            life_is(t, &[16, 20]);
+            // A token.
+            next_main(t, P1);
+            token_enters(t, P0, "Gray Ogre", 0);
+            step_n(t, P0, Step::Upkeep, 1);
             life_is(t, &[16, 20]);
             unasked(t);
         }),
@@ -331,7 +380,7 @@ fn at_the_beginning_of_a_main_phase() {
                 "you can choose to put the counters on a 1/1 creature you control"
             );
             ruling!("Gutsplitter Gang", "you can't choose to blight");
-            let gang = t.battlefield(P0, n);
+            let gang = lent(t, n);
             let b = board(t);
             let small = t.battlefield(P0, "Memnite");
             step_n(t, P0, Step::PostcombatMain, 0);
@@ -353,19 +402,24 @@ fn at_the_beginning_of_a_main_phase() {
             life_is(t, &[20, 20]);
             step_n(t, P1, Step::PrecombatMain, 0);
             t.answer_yes(P0, false);
-            step_n(t, P0, Step::PrecombatMain, 1);
+            step_lost(t, gang, P0, Step::PrecombatMain, 1);
             life_is(t, &[17, 20]);
             assert_eq!(pts(t, [gang, b.mine, b.theirs]), [(4, 4), (2, 2), (3, 3)]);
+            // P1 has it back: the counters go on another creature of P0's.
+            step_n(t, P1, Step::PrecombatMain, 0);
+            t.answer_yes(P0, true);
+            step_lost(t, gang, P0, Step::PrecombatMain, 1);
+            assert_eq!(t.zone(b.mine), Zone::Graveyard(P0));
+            assert_eq!(pts(t, [gang, b.theirs]), [(4, 4), (3, 3)]);
+            life_is(t, &[17, 20]);
             // Without a creature, you can't.
             step_n(t, P1, Step::PrecombatMain, 0);
             trigger_at(t, P0, Step::PrecombatMain, 1);
-            for c in [gang, b.mine] {
-                vanish(t, c);
-            }
+            vanish(t, gang);
             t.answer_yes(P0, true);
             t.resolve_all();
             life_is(t, &[14, 20]);
-            only_may(t, P0, 3);
+            only_may(t, P0, 4);
         }),
         // "Survival — At the beginning of your second main phase, if this creature is tapped,
         // you gain 2 life."
@@ -380,7 +434,7 @@ fn at_the_beginning_of_a_main_phase() {
                 "Cautious Survivor",
                 "use its tapped or untapped status as it last existed on the battlefield"
             );
-            let c = t.battlefield(P0, n);
+            let c = lent(t, n);
             let main2 = Step::PostcombatMain;
             t.battlefield(P0, "Grizzly Bears");
             step_n(t, P0, main2, 0);
@@ -388,7 +442,7 @@ fn at_the_beginning_of_a_main_phase() {
             step_n(t, P1, main2, 0);
             next_main(t, P0);
             tap(t, c);
-            step_n(t, P0, main2, 1);
+            step_lost(t, c, P0, main2, 1);
             life_is(t, &[22, 20]);
             next_main(t, P0);
             tap(t, c);
@@ -408,7 +462,7 @@ fn at_the_beginning_of_a_main_phase() {
 
 #[test]
 fn at_the_beginning_of_your_end_step() {
-    cr!("513.1a", "119.3");
+    cr!("603.2b", "119.3");
     cases(&[
         // "At the beginning of your end step, choose one — • Feed — Target opponent loses life
         // equal to the amount of life they lost this turn. • Friends — You gain life equal to
@@ -417,7 +471,7 @@ fn at_the_beginning_of_your_end_step() {
             cr!("603.3c", "700.2b", "608.2i");
             for m in [0, 1] {
                 let mut t = three();
-                t.battlefield(P0, n);
+                let c = lent(&mut t, n);
                 t.g.lose_life(P1, 2);
                 t.g.lose_life(P1, 1);
                 t.g.gain_life(P1, 9);
@@ -428,7 +482,7 @@ fn at_the_beginning_of_your_end_step() {
                 life_is(&t, &[17, 26, 15]);
                 mode(&mut t, m);
                 aim_at(&mut t, P1);
-                step_n(&mut t, P0, Step::End, 1);
+                step_lost(&mut t, c, P0, Step::End, 1);
                 one_of_two(&t);
                 if m == 0 {
                     only_players(&t, &[P1, P2]);
@@ -452,11 +506,13 @@ fn at_the_beginning_of_your_end_step() {
         // "At the beginning of your end step, each opponent loses 1 life and you gain 1 life."
         ("Dogged Pursuit", |_, n| {
             let mut t = three();
-            t.battlefield(P0, n);
+            let c = lent(&mut t, n);
             step_n(&mut t, P0, Step::End, 1);
             life_is(&t, &[21, 19, 19]);
             step_n(&mut t, P1, Step::End, 0);
             step_n(&mut t, P2, Step::End, 0);
+            step_lost(&mut t, c, P0, Step::End, 1);
+            life_is(&t, &[22, 18, 18]);
             unasked(&t);
         }),
         // "At the beginning of your end step, each opponent loses life equal to the number of
@@ -465,16 +521,16 @@ fn at_the_beginning_of_your_end_step() {
             cr!("608.2h");
             let mut t = three();
             // A Zombie Cat is counted once.
-            let olag = t.battlefield(P0, n);
-            let ready = [
-                "Savannah Lions",
-                "Prowling Caracal",
-                "Warpath Ghoul",
-                "Grizzly Bears",
+            // One is P1's card, one a token.
+            let mut tapped = vec![
+                lent(&mut t, "Prowling Caracal"),
+                token_enters(&mut t, P0, "Warpath Ghoul", 0),
+                t.battlefield(P0, "Savannah Lions"),
             ];
-            for c in ready.into_iter().chain(["Grizzly Bears"; 2]) {
-                let c = t.battlefield(P0, c);
-                tap(&mut t, c);
+            let olag = lent(&mut t, n);
+            tapped.extend((0..3).map(|_| t.battlefield(P0, "Grizzly Bears")));
+            for c in &tapped {
+                tap(&mut t, *c);
             }
             tap(&mut t, olag);
             t.battlefield(P0, "Savannah Lions");
@@ -486,6 +542,14 @@ fn at_the_beginning_of_your_end_step() {
             step_n(&mut t, P0, Step::End, 1);
             life_is(&t, &[20, 16, 16]);
             step_n(&mut t, P1, Step::End, 0);
+            // Without Olag and Miau, which P1 has back.
+            next_main(&mut t, P0);
+            tap(&mut t, olag);
+            for c in &tapped[1..] {
+                tap(&mut t, *c);
+            }
+            step_lost(&mut t, olag, P0, Step::End, 1);
+            life_is(&t, &[20, 14, 14]);
             unasked(&t);
         }),
         // "Toxic Spores — At the beginning of your end step, if a permanent you controlled left
@@ -493,7 +557,7 @@ fn at_the_beginning_of_your_end_step() {
         ("Vrock", |_, n| {
             cr!("603.4");
             let mut t = three();
-            t.battlefield(P0, n);
+            let c0 = lent(&mut t, n);
             let theirs = t.battlefield(P1, "Grizzly Bears");
             let mine = t.battlefield(P1, "Forest");
             give(&mut t, mine, P0);
@@ -512,6 +576,12 @@ fn at_the_beginning_of_your_end_step() {
             moves(&mut t, x, Zone::Exile);
             step_n(&mut t, P1, Step::End, 0);
             step_n(&mut t, P0, Step::End, 0);
+            // A token; and P1 has Vrock back as the ability resolves.
+            next_main(&mut t, P0);
+            let token = soldiers(&mut t, P0)[0];
+            moves(&mut t, token, Zone::Exile);
+            step_lost(&mut t, c0, P0, Step::End, 1);
+            life_is(&t, &[20, 14, 14]);
             unasked(&t);
         }),
         // "At the beginning of your end step, if you control a creature with power 5 or
@@ -527,16 +597,16 @@ fn at_the_beginning_of_your_end_step() {
                 "Sunseed Nurturer",
                 "will trigger a maximum of once per turn"
             );
-            t.battlefield(P0, n);
+            let c = lent(t, n);
             t.battlefield(P0, "Leatherback Baloth");
             t.battlefield(P0, "Colossal Plow");
             t.battlefield(P1, "Spined Wurm");
             step_n(t, P0, Step::End, 0);
-            let w = t.battlefield(P0, "Spined Wurm");
+            let w = lent(t, "Spined Wurm");
             let w2 = t.battlefield(P0, "Craw Wurm");
             step_n(t, P1, Step::End, 0);
             t.answer_yes(P0, true);
-            step_n(t, P0, Step::End, 1);
+            step_lost(t, c, P0, Step::End, 1);
             life_is(t, &[22, 20]);
             next_main(t, P0);
             t.answer_yes(P0, false);
@@ -558,16 +628,22 @@ fn at_the_beginning_of_your_end_step() {
             t.resolve_all();
             life_is(t, &[24, 20]);
             only_may(t, P0, 3);
+            // The creature is a token.
+            next_main(t, P0);
+            token_enters(t, P0, "Craw Wurm", 0);
+            t.answer_yes(P0, true);
+            step_n(t, P0, Step::End, 1);
+            life_is(t, &[26, 20]);
         }),
         // "At the beginning of your end step, if you control no untapped lands, you gain 2
         // life."
         ("Well of Life", |t, n| {
             cr!("603.4");
-            t.battlefield(P0, n);
+            let c = lent(t, n);
             t.battlefield(P0, "Sol Ring");
             t.battlefield(P1, "Forest");
             // No lands at all.
-            step_n(t, P0, Step::End, 1);
+            step_lost(t, c, P0, Step::End, 1);
             life_is(t, &[22, 20]);
             step_n(t, P1, Step::End, 0);
             next_main(t, P0);
@@ -586,14 +662,29 @@ fn at_the_beginning_of_your_end_step() {
             untap(t, f[0]);
             t.resolve_all();
             life_is(t, &[24, 20]);
+            // An untapped land that's P1's card, or a token.
+            for i in [0, 1] {
+                next_main(t, P0);
+                let land = [
+                    |t: &mut TestGame| lent(t, "Plains"),
+                    |t: &mut TestGame| token_enters(t, P0, "Dryad Arbor", 0),
+                ][i](t);
+                for l in t.g.battlefield.clone() {
+                    if l != land {
+                        tap(t, l);
+                    }
+                }
+                step_n(t, P0, Step::End, 0);
+                vanish(t, land);
+            }
             unasked(t);
         }),
         // "At the beginning of your end step, if this creature is untapped, you lose 3 life."
         ("Nim Abomination", |t, n| {
             cr!("603.4", "608.2h");
-            let c = t.battlefield(P0, n);
+            let c = lent(t, n);
             t.battlefield(P0, "Grizzly Bears");
-            step_n(t, P0, Step::End, 1);
+            step_lost(t, c, P0, Step::End, 1);
             life_is(t, &[17, 20]);
             step_n(t, P1, Step::End, 0);
             next_main(t, P0);
@@ -614,12 +705,16 @@ fn at_the_beginning_of_your_end_step() {
         // "At the beginning of your end step, you lose 2 life for each card in your hand."
         ("Demonic Lore", |t, n| {
             cr!("608.2h");
-            t.battlefield(P0, n);
+            let c = lent(t, n);
             hand_of(t, P0, 3);
             hand_of(t, P1, 1);
             step_n(t, P0, Step::End, 1);
             life_is(t, &[14, 20]);
             step_n(t, P1, Step::End, 0);
+            next_main(t, P0);
+            hand_of(t, P0, 2);
+            step_lost(t, c, P0, Step::End, 1);
+            life_is(t, &[10, 20]);
             unasked(t);
         }),
     ]);
