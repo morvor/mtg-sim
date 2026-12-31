@@ -434,7 +434,6 @@ Quantifiers that may be left out but never stand for one another (`OPTIONAL_QUAN
 | 2 | oracle `it` vs rendered `that player` | Pumpkin Bombs; The Fall of Kroog |
 | 2 | oracle `it` vs rendered `~` | Slumbering Trudge; Crown of Doom |
 | 2 | oracle `itself` vs rendered `~` | Psionic Entity; Reckless Embermage |
-| 2 | oracle `may cast any number of` vs rendered `{opt:may} cast {opt:any number of} spell from` | Fevered Suspicion; Etali, Primal Conqueror // Etali, Primal Sickness |
 | 2 | oracle `may cast up to 2` vs rendered `cast up to 2 nonland` | Collected Conjuring; Doom Reigns Supreme |
 | 2 | oracle `may put any number of` vs rendered `{opt:may} put any number of` | Nashi, Searcher in the Dark; Blex, Vexing Pest // Search for Blex |
 | 2 | oracle `of it with that name` vs rendered `card with {alt:the chosen name\|that name} {alt:from among it\|revealed this way} to` | Desperate Research; Wood Sage |
@@ -575,6 +574,7 @@ Quantifiers that may be left out but never stand for one another (`OPTIONAL_QUAN
 | 1 | oracle `2 time where x is` vs rendered `where x is the number` | Glistening Dawn |
 | 1 | oracle `2 time x card from` vs rendered `the top 2 time x` | Stargaze |
 | 1 | oracle `2` vs rendered `a extra turn after this` | Time Stretch |
+| 1 | oracle `2` vs rendered `turn skip your next` | Eater of Days |
 
 ## Sample mismatches
 
