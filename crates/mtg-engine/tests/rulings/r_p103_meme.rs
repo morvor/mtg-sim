@@ -149,55 +149,57 @@ fn bone_flute_affects_only_creatures_there_as_it_resolves() {
     assert_eq!(t.pt(late), (2, 2));
 }
 
-/// P0 casts Twiddle at `target`; returns the number of Twiddle's tap/untap choices asked
-/// before it resolves and after.
-fn twiddle(
-    t: &mut TestGame,
-    target: ObjectId,
-    choice: usize,
-    between: fn(&mut TestGame),
-) -> (usize, usize) {
+/// P0 casts Twiddle at `target`, which P1 may tap in response, and answers `yes` when asked
+/// whether to do what it offers. Returns the number of questions about that asked before it
+/// resolves and after: one as it resolves, since a permanent can't be both tapped and untapped.
+fn twiddle(t: &mut TestGame, target: ObjectId, yes: bool, response: bool) -> (usize, usize) {
     supported("Twiddle");
-    let options = |t: &TestGame, from: usize| {
+    let questions = |t: &TestGame, from: usize| {
         t.asked()[from..]
             .iter()
             .filter(|(p, d)| {
                 *p == P0
                     && matches!(
                         d,
-                        Decision::ChooseOption { .. } | Decision::ChooseModes { .. }
+                        Decision::YesNo { .. }
+                            | Decision::ChooseOption { .. }
+                            | Decision::ChooseModes { .. }
                     )
             })
             .count()
     };
     let from = t.asked().len();
-    t.answer(P0, DecisionKind::Option, Answer::Index(choice));
+    t.answer_yes(P0, yes);
     cast_new(t, P0, "Twiddle", &[obj(target)]);
-    let before = options(t, from);
-    between(t);
+    let before = questions(t, from);
+    if response {
+        t.g.tap(target);
+    }
     let from = t.asked().len();
     t.resolve();
-    (before, options(t, from))
+    (before, questions(t, from))
 }
 
 #[test]
 fn twiddle_chooses_tap_or_untap_as_it_resolves() {
-    cr!("608.2d", "700.2");
+    cr!("608.2d", "700.2", "701.26a", "701.26b");
     ruling!(
         "Twiddle",
         "The decision whether or not to tap or untap is made on resolution. This is not a modal spell."
     );
-    let mut t = TestGame::new(2);
-    let bears = t.battlefield(P1, "Grizzly Bears");
-    let (before, after) = twiddle(&mut t, bears, 0, |_| {});
-    assert_eq!((before, after), (0, 1));
-    assert!(t.obj_now(bears).tapped);
-    // Untap.
-    let mut t = TestGame::new(2);
-    let bears = t.battlefield(P1, "Grizzly Bears");
-    t.g.tap(bears);
-    twiddle(&mut t, bears, 1, |_| {});
-    assert!(!t.obj_now(bears).tapped);
+    // The Bears are untapped, tapped, or tapped only in response to Twiddle.
+    for (tapped, response) in [(false, false), (true, false), (false, true)] {
+        for yes in [true, false] {
+            let mut t = TestGame::new(2);
+            let bears = t.battlefield(P1, "Grizzly Bears");
+            if tapped {
+                t.g.tap(bears);
+            }
+            assert_eq!(twiddle(&mut t, bears, yes, response), (0, 1));
+            let before = tapped || response;
+            assert_eq!(t.obj_now(bears).tapped, before != yes);
+        }
+    }
 }
 
 #[test]
@@ -209,11 +211,9 @@ fn twiddle_doesnt_toggle() {
     );
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
-    // P0 means to tap the Bears; P1 taps them first.
-    twiddle(&mut t, bears, 0, |t| {
-        let b = t.named_on_battlefield("Grizzly Bears")[0];
-        t.g.tap(b);
-    });
+    // P0 means to tap the Bears; P1 taps them first. They could only be untapped then, which P0
+    // needn't do.
+    twiddle(&mut t, bears, false, true);
     assert!(t.obj_now(bears).tapped);
 }
 
