@@ -1136,6 +1136,8 @@ pub fn meld_effect(g: &mut Game, result_name: &str, ctx: &Ctx) {
     };
     let a = g.move_object(src, Zone::Exile, MoveCause::Effect, Some(p));
     let b = g.move_object(partner, Zone::Exile, MoveCause::Effect, Some(p));
+    // "Exile them, then meld them": two instructions (CR 608.2c, 701.42a).
+    g.sequential_step();
     if let (Some(a), Some(b)) = (a, b) {
         meld(g, a, b, result, p);
     }
@@ -1177,6 +1179,8 @@ fn meld_attacking_pair(g: &mut Game, enters_attacking: bool, ctx: &Ctx) {
     };
     let a = g.move_object(src, Zone::Exile, MoveCause::Effect, Some(p));
     let b = g.move_object(partner, Zone::Exile, MoveCause::Effect, Some(p));
+    // "Exile them, then meld them": two instructions (CR 608.2c, 701.42a).
+    g.sequential_step();
     if let (Some(a), Some(b)) = (a, b) {
         meld_entering(g, a, b, result, p, enters_attacking);
     }

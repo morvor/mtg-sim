@@ -19,12 +19,14 @@ pub mod decisions;
 pub mod discrepancies;
 pub mod interpretations;
 pub mod other_engines;
+pub mod outside_index;
 pub mod release_notes;
 pub mod rules;
 pub mod rulesguru;
 pub mod rulings;
 pub mod scryfall;
 pub mod tags;
+pub mod wizards_answers;
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
