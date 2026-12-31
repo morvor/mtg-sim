@@ -90,9 +90,13 @@ in, and one copy for all the cards of a position).
 | 100 with random verified decks, seed 1 (45,250) | 1.34 – 1.38 s of 40 s (3.4%), 3,865 copies | 0.28 – 0.33 s of 41 – 45 s (0.7%), 758 taken out, 427 of them on a copy at hand |
 | 40 with random decks of 178 creatures that read hands or graveyards (8,055) | 3.28 – 3.37 s of 52 – 54 s (6.3%), 6,553 copies | 0.58 s of 50 s (1.2%), 1,532 taken out, 1,013 on a copy at hand |
 
-The games were the same with and without the check. `legal_actions/main_phase` has nothing to
-look at again: 1.13 – 1.31 ms in all three ways. `main_phase_zones_read`: 1.11 – 1.20 ms without the
-check, 2.14 – 2.56 ms as it was (1.9 – 2.3 times as long), 1.96 – 2.03 ms now (1.7 – 1.8 times).
+The games were the same with and without the check, which seldom finds anything (its review: two
+spells castable after all in 40 games with decks of 577 cards that read those zones in any way).
+Since the review counts what reads a zone from the stack and cards in exile too, 886 cards are taken
+out in the 100 random games, not 758.
+`legal_actions/main_phase` has nothing to look at again: 1.13 – 1.31 ms in all three ways.
+`main_phase_zones_read`: 1.11 – 1.20 ms without the check, 2.14 – 2.56 ms as it was (1.9 – 2.3 times
+as long), 1.96 – 2.03 ms now (1.7 – 1.8 times).
 
 *Many tokens at once.* Tokens that are alike are worked out once (`alike_tokens.rs`), and the
 abilities that may trigger are listed once for events between which nothing happens, so the time grows

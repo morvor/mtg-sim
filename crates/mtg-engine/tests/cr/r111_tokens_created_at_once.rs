@@ -418,6 +418,37 @@ fn the_tokens_each_player_creates_enter_at_the_same_time() {
     assert!(!t.obj_now(plant).tapped, "{}", t.dump_log());
 }
 
+/// "Each player who controls the most creatures investigates." (No Witnesses): they too do so at
+/// the same time, so the Manglehorn ("Artifacts your opponents control enter tapped.") that the
+/// first player creates instead of a Clue isn't there yet as the second player's enters.
+#[test]
+fn the_clues_of_players_investigating_together_enter_at_the_same_time() {
+    cr!("101.4", "614.12", "701.16a");
+    interp!("sequential-investigations-are-separate-events");
+    for name in ["No Witnesses", "Mirrormind Crown", "Manglehorn"] {
+        supported(name);
+    }
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Grizzly Bears");
+    let theirs = t.battlefield(P1, "Manglehorn");
+    let crown = t.battlefield(P0, "Mirrormind Crown");
+    assert!(t.g.attach(crown, Entity::Object(theirs)));
+    t.lands(P0, "Plains", 4);
+    t.set_step(P0, Step::PrecombatMain);
+    let spell = t.hand(P0, "No Witnesses");
+    t.cast(P0, spell).go();
+    t.answer_yes(P0, true);
+    t.resolve();
+    // (The Manglehorns have been destroyed with every other creature.)
+    assert!(t.named_on_battlefield("Manglehorn").is_empty());
+    let clues = t.named_on_battlefield("Clue Token");
+    let [clue] = clues[..] else {
+        panic!("{clues:?}: {}", t.dump_log());
+    };
+    assert_eq!(t.g.obj(clue).controller, P1);
+    assert!(!t.obj_now(clue).tapped, "{}", t.dump_log());
+}
+
 /// The tokens of every kind a creation became get their timestamps in one order, which their
 /// controller chooses (CR 613.7m): here the Treasure is the oldest, then the Food.
 #[test]

@@ -1809,6 +1809,31 @@ fn plan_effect(
                 attack_options,
             }
         }
+        // "Each player who controls the most creatures investigates" (No Witnesses): each creates
+        // a Clue at the same time as the others (CR 101.4, 701.16a). (Those of a player who
+        // investigates several times are created one after another.)
+        Effect::KeywordAction {
+            action: KeywordAction::Investigate,
+            who,
+            n,
+            ..
+        } if g.eval_value(n, ctx) == 1 && g.eval_players(who, ctx).len() == 1 => {
+            let investigating = g.eval_players(who, ctx);
+            let clue = |q: &PlayerId| crate::keyword_actions::clue(*q, ctx.source);
+            let clues = Plan::Tokens {
+                tokens: investigating.iter().filter_map(clue).collect(),
+                as_creation: false,
+                apart: false,
+                attack_options: vec![],
+            };
+            let noted = Effect::AsPlayer {
+                who: who.clone(),
+                effect: Box::new(Effect::Custom(
+                    crate::keyword_actions::HAS_INVESTIGATED.into(),
+                )),
+            };
+            Plan::Then(Box::new(clues), vec![noted])
+        }
         // "For each opponent, create a tapped token that's a copy of the exiled card attacking
         // that opponent" (Mardu Siegebreaker): created at the same time as the other parts'
         // tokens (CR 608.2f), but what a part's tokens attack is part of what they're created
