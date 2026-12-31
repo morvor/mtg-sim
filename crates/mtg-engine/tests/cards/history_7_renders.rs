@@ -197,6 +197,7 @@ fn spells_and_abilities_put_on_the_stack() {
                 r#""source":{"And":["Permanent","ChosenName"]}"#,
             ),
             (r#""include_mana":true"#, r#""include_mana":false"#),
+            (r#"["Spell","ChosenName"]"#, r#"["Card","ChosenName"]"#),
         ],
     );
     only_its_own(
@@ -220,6 +221,9 @@ fn spells_and_abilities_put_on_the_stack() {
                 r#""intervening_if":null"#,
             ),
             (r#""kind":"Assist""#, r#""kind":"Convoke""#),
+            // Not something else of yours than a spell.
+            (r#"{"And":["Spell",{"Con"#, r#"{"And":["Card",{"Con"#),
+            (r#"{"And":["Spell",{"Con"#, r#"{"And":[{"Con"#),
         ],
     );
     only_its_own(

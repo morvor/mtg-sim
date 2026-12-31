@@ -7,6 +7,7 @@ use super::history_7_grants::{contract, glava, highwater, lose, p0_tokens, untap
 use super::libraries_7::{asked, rich};
 use super::structure_seed_common::{count_named, declare};
 use mtg_engine::decision::{Action, Answer, Decision};
+use mtg_engine::game::GameConfig;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
@@ -379,7 +380,7 @@ fn yume_a_spell_with_assist_of_its_own_has_it_twice() {
 
 #[test]
 fn yume_the_player_who_helped_has_left_and_two_yumes() {
-    cr!("800.4a", "608.2h", "702.132a", "603.2c");
+    cr!("800.4a", "608.2h", "702.132a", "603.2c", "102.3");
     // P2 has lost the game before the ability resolves: you still draw.
     let mut t = yume(3);
     let c = t.hand(P0, "Craw Wurm");
@@ -400,6 +401,17 @@ fn yume_the_player_who_helped_has_left_and_two_yumes() {
     t.resolve_all();
     assert_eq!(t.counters(s, P1P1), 4);
     assert_eq!(hands_and_lands(&t), [(1, 8), (1, 6)]);
+    // A teammate is another player, and the opponents get nothing.
+    let mut t = TestGame::with_config(4, GameConfig::two_headed_giant(vec![0, 0, 1, 1]));
+    t.battlefield(P0, "Yume, Chronicler of Valor");
+    t.lands(P0, "Forest", 3);
+    t.lands(P1, "Forest", 4);
+    let c = t.hand(P0, "Craw Wurm");
+    helps(&mut t, P1, 3);
+    t.cast(P0, c).go();
+    t.resolve_all();
+    assert!(t.on_battlefield(c));
+    assert_eq!(hands_and_lands(&t), [(1, 0), (1, 1), (0, 0), (0, 0)]);
     // Two Yumes: two abilities trigger. With one other player, one can be chosen.
     let mut t = yume(2);
     t.battlefield(P0, "Mirror Gallery");

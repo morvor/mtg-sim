@@ -620,14 +620,15 @@ fn node(j: &J, path: &Path, kind: &J, text: &str, out: &mut Vec<String>) {
     }
     // "Sliver spells you cast have cascade": a copy of a card can be cast, and that spell is
     // no card (CR 112.1b, 108.2). ("Spells with the chosen name can't be cast" lets it be, by a
-    // ruling on Conjurer's Ban.)
+    // ruling on Conjurer's Ban, but not "casts a spell with the chosen name".)
     let a_spell = |f: &J| {
         f == "Spell" || f == "SpellOnStack" || is(f, "InZone").is_some_and(|z| z == "Stack")
     };
     let of_spells = is(j, "And")
         .filter(|v| list(v).iter().any(a_spell))
         .map(|_| j);
-    let described = described_spells(j).filter(|f| !with_a_chosen_name(f));
+    let forbidden = j.get("CantCast").is_some();
+    let described = described_spells(j).filter(|f| !(forbidden && with_a_chosen_name(f)));
     if [of_spells, described]
         .into_iter()
         .flatten()

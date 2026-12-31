@@ -93,7 +93,7 @@ fn chira_costs_with_dice_and_cards_discarded_at_random() {
 
 #[test]
 fn chira_each_of_several_flips_or_rolls_one_after_another() {
-    cr!("603.2c", "705.2", "706.2");
+    cr!("603.2c", "705.2", "706.2", "608.2f");
     ruling!(
         "Edgar, King of Figaro",
         "If an effect tells you to flip multiple coins at once"
@@ -120,6 +120,35 @@ fn chira_each_of_several_flips_or_rolls_one_after_another() {
     play(&mut t, P0, "Mana Clash", Some(P1.into()));
     let n = flips(&t, P0);
     assert_eq!((flips(&t, P1), times(&t, c)), (n, n));
+    // "You decide whether to flip again", for twice the stakes; then it's the opponent's to say.
+    let (mut t, c) = chira();
+    t.g.dice.loaded_coins.extend([true, true, false]);
+    t.answer_yes(P0, true);
+    t.answer_yes(P0, true);
+    t.answer_yes(P1, false);
+    play(&mut t, P0, "Game of Chaos", Some(P1.into()));
+    assert_eq!((t.life(P0), t.life(P1)), (19, 21));
+    assert_eq!((flips(&t, P0), times(&t, c)), (3, 3));
+    // "That many times or until you lose a flip, whichever comes first".
+    let (mut t, c) = chira();
+    t.g.dice.loaded_coins.extend([true; 3]);
+    t.answer(P0, DecisionKind::Number, Answer::Number(3));
+    play(&mut t, P0, "Squee's Revenge", None);
+    assert_eq!(t.hand_size(P0), 6);
+    assert_eq!((flips(&t, P0), times(&t, c)), (3, 3));
+    // "Unless you pay {3} and repeat this process".
+    let (mut t, c) = chira();
+    rich(&mut t, P0);
+    t.g.dice.loaded_coins.extend([false, false, true]);
+    let scales = t.battlefield(P0, "Crooked Scales");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.answer_yes(P0, true);
+    t.answer_yes(P0, true);
+    t.activate(P0, scales, 0, &[bears.into(), c.into()])
+        .unwrap();
+    t.resolve_all();
+    assert!(!t.on_battlefield(bears));
+    assert_eq!((flips(&t, P0), times(&t, c)), (3, 3));
     // Each age counter's cost is a flip of its own.
     let (mut t, c) = chira();
     let m = t.battlefield(P0, "Karplusan Minotaur");
@@ -129,6 +158,19 @@ fn chira_each_of_several_flips_or_rolls_one_after_another() {
     t.answer_yes(P0, true);
     t.resolve_all();
     assert_eq!((flips(&t, P0), times(&t, c)), (2, 2));
+    // A coin for each of two creatures, at once (608.2f).
+    let (mut t, c) = chira();
+    let giants = [P0, P0, P1, P1].map(|p| t.battlefield(p, "Hill Giant"));
+    t.advance_to(P0, Step::BeginningOfCombat);
+    declare(&mut t, &[(giants[0], P1.into()), (giants[1], P1.into())]);
+    block(
+        &mut t,
+        P1,
+        &[(giants[2], giants[0]), (giants[3], giants[1])],
+    );
+    t.advance_to(P0, Step::DeclareBlockers);
+    play(&mut t, P0, "Fighting Chance", None);
+    assert_eq!((flips(&t, P0), times(&t, c)), (2, 1));
     // Five coins at once.
     let (mut t, c) = chira();
     let ral = t.battlefield(P0, "Ral Zarek");
