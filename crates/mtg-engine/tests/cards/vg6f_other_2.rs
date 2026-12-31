@@ -36,6 +36,7 @@ fn tokens_at_the_beginning_of_a_step() {
         // It gains haste until end of turn. Sacrifice it at the beginning of the next end step."
         ("Gray and Adira, Forever Joined", |t, n| {
             cr!("603.4", "707.9b", "603.7a", "701.21a");
+            ruling!("Gray and Adira, Forever Joined", "copies exactly what was printed on the original creature and nothing else, with the listed exception");
             let c = t.battlefield(P0, n);
             let j = t.battlefield(P0, "Jedit Ojanen");
             add(t, j, "+1/+1", 2);
@@ -606,6 +607,10 @@ fn tokens_as_a_spell_is_cast_or_a_card_is_drawn() {
         // token with firebending 1."
         ("Fire Nation Occupation", |_, n| {
             cr!("702.189a");
+            ruling!(
+                "Fire Nation Occupation",
+                "Firebending abilities aren't mana abilities. They use the stack"
+            );
             ruling!(
                 "Fire Nation Occupation",
                 "\"Firebending N\" is a keyword that represents the ability"
@@ -1299,6 +1304,7 @@ fn keywords_as_a_spell_is_cast_or_a_card_is_drawn_or_discarded() {
         // turn."
         ("Pitiless Vizier", |t, n| {
             cr!("702.29d", "701.9a");
+            ruling!("Pitiless Vizier", "An ability that triggers whenever you “cycle or discard” a card triggers only once if you cycle a card.");
             let c = t.battlefield(P0, n);
             t.battlefield(P0, "Hill Giant");
             discards_n(t, P1, &["Shock"], 0);
@@ -1364,6 +1370,7 @@ fn keywords_as_a_spell_is_cast_or_a_card_is_drawn_or_discarded() {
         // flying, double strike, vigilance, and haste until end of turn."
         ("Tom Paris, Risk-Taker", |t, n| {
             cr!("121.2", "611.2c");
+            ruling!("Tom Paris, Risk-Taker", "A permanent with a seek out ability doesn't need to have been under your control when the first card is drawn for its ability to trigger.");
             have_all(t, P0, ["Grizzly Bears", "Sol Ring"]);
             t.battlefield(P1, "Craw Wurm");
             draws_n(t, P0, 1, 0);

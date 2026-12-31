@@ -745,7 +745,9 @@ pub fn blocks_next_turn(t: &TestGame, attacker: ObjectId, blocker: ObjectId) {
     next_main(f, P1);
     untap(f, attacker);
     untap(f, blocker);
-    attack_n(f, &[attacker], 0);
+    super::vg4g_common::declare(f, &[(attacker, pl(P0))]);
+    f.advance_to(P1, Step::DeclareAttackers);
+    assert!(f.g.is_attacking(attacker));
     let options = mtg_engine::combat::block_options(&f.g, &[P0]);
     assert!(
         mtg_engine::combat::block_declaration_legal(&f.g, &options, &[(blocker, attacker)]),

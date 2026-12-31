@@ -98,6 +98,7 @@ fn a_player_pays_as_a_permanent_enters_or_a_step_begins() {
         // "When this creature enters, you may pay {2}. If you don't, blight 2."
         ("Chaos Spewer", |t, n| {
             cr!("603.6a", "701.68a");
+            ruling!("Chaos Spewer", "If you can't place -1/-1 counters on any creatures you control (probably because you control no creatures), you can't choose to blight.");
             ruling!("Chaos Spewer", "The creature you choose to put -1/-1 counters on doesn't have to have enough toughness to survive the process.");
             let [b, m] = have_all(t, P0, ["Colossal Dreadmaw", "Memnite"]);
             t.battlefield(P0, "Sol Ring");

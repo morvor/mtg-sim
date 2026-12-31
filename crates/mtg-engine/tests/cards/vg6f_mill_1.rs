@@ -388,6 +388,10 @@ fn at_the_beginning_of_a_step_a_player_mills_or_you_scry_or_surveil() {
         // 1. (You descended if a permanent card was put into your graveyard from anywhere.)"
         ("Ruin-Lurker Bat", |t, n| {
             cr!("603.4", "700.11", "701.22a");
+            ruling!(
+                "Ruin-Lurker Bat",
+                "These cards don't need to have been under your control at the time you descended"
+            );
             ruling!("Ruin-Lurker Bat", "Tokens are not cards, and while tokens are put into the graveyard before ceasing to exist, that action doesn't count as a player having descended.");
             ruling!(
                 "Ruin-Lurker Bat",

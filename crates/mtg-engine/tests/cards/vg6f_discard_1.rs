@@ -540,6 +540,10 @@ fn it_enters_and_players_discard() {
         // cards."
         ("Caligo Skin-Witch", |_, n| {
             cr!("702.33d", "603.4", "101.4", "701.9b");
+            ruling!(
+                "Caligo Skin-Witch",
+                "If a spell's kicker cost was paid, the spell is \"kicked.\""
+            );
             ruling!("Caligo Skin-Witch", "If you put a permanent with a kicker ability onto the battlefield without casting it, you can't kick it.");
             let t = &mut TestGame::new(3);
             let b = in_hand(t, P1, ["Forest", "Shock", "Memnite"]);
@@ -956,6 +960,12 @@ fn a_spell_is_cast_and_a_player_discards() {
             in_hand(t, P0, ["Forest", "Shock"]);
             let x = in_hand(t, P1, ["Forest", "Shock"]);
             let y = in_hand(t, P2, ["Forest", "Shock"]);
+            {
+                let f = &mut fork(t);
+                let e = f.battlefield(P0, "Leonin Scimitar");
+                attach(f, e, b);
+                casts(f, P0, "Giant Growth", &[obj(b)], 0);
+            }
             casts(t, P0, "Giant Growth", &[obj(b)], 0);
             jump(t, P1);
             casts(t, P1, "Giant Growth", &[obj(c)], 0);

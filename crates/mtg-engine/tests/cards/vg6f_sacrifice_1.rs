@@ -139,7 +139,8 @@ fn at_the_beginning_of_your_upkeep_sacrifice_this_or_another_permanent() {
                 res(f, &[]);
             }
             vanish(t, k);
-            let r = t.battlefield(P1, "Sol Ring");
+            // (It doesn't untap.)
+            let r = t.battlefield(P1, "Grim Monolith");
             give(t, r, P0);
             tap(t, r);
             only_mine(t, Step::Upkeep, 1);
@@ -489,7 +490,7 @@ fn a_creature_attacks_or_blocks_and_something_is_sacrificed() {
         }),
         // "Defender, flying. When this creature blocks, sacrifice it at end of combat."
         ("Stoic Ephemera", |t, n| {
-            cr!("509.3a", "603.7a", "511.2");
+            cr!("509.3a", "603.7a", "511.2", "701.21a");
             let c = t.battlefield(P0, n);
             let g = t.battlefield(P0, "Hill Giant");
             let (w, v) = (
@@ -511,6 +512,12 @@ fn a_creature_attacks_or_blocks_and_something_is_sacrificed() {
             assert!(!t.on_battlefield(w));
             t.advance_to(P1, Step::EndOfCombat);
             stacked(t, 1, "at end of combat");
+            {
+                // P0 can't sacrifice what P1 controls.
+                let f = &mut fork(t);
+                give(f, c, P1);
+                res_here(f, &[]);
+            }
             res(t, &["Stoic Ephemera@0 -> G0"]);
         }),
         // "Whenever this creature attacks, sacrifice it unless you sacrifice an Island."
@@ -552,7 +559,10 @@ fn a_creature_attacks_or_blocks_and_something_is_sacrificed() {
             assert!(!legal_block(t, &[(theirs, c)]) && legal_block(t, &[(theirs, v[0])]));
             {
                 let f = &mut fork(t);
+                f.clear_answers();
+                blocks_next_turn(f, c, theirs);
                 another_combat(f, &[c]);
+                f.answer_yes(P0, false);
                 assert!(!could_block(f, c, theirs), "the whole turn");
             }
             end_combat(t);
@@ -660,6 +670,10 @@ fn a_permanent_enters_and_each_opponent_or_player_sacrifices() {
         // sacrifices a permanent of their choice."
         ("Storm Fleet Arsonist", |_, n| {
             cr!("603.4", "603.3d", "508.1a");
+            ruling!(
+                "Storm Fleet Arsonist",
+                "That creature doesn't have to still be on the battlefield."
+            );
             let t = &mut TestGame::new(3);
             let g = t.battlefield(P0, "Hill Giant");
             let (b, c) = (zoo(t, P1), zoo(t, P2));
@@ -841,6 +855,7 @@ fn it_enters_and_is_sacrificed_unless() {
             }
             t.battlefield(P0, n);
             enters(t, P0, "Memnite", 0);
+            enters(t, P0, "Grizzly Bears", 0);
         }),
     ]);
 }
@@ -983,7 +998,7 @@ fn a_permanent_leaves_the_battlefield_and_a_player_sacrifices() {
                 goes(f, k, Zone::Exile, 0);
                 die_n(f, c, 0);
             }
-            let k = t.battlefield(P0, "Grizzly Bears");
+            let k = t.battlefield(P0, "Watchwolf");
             let e = t.battlefield(P0, "Basilisk Collar");
             attach(t, e, k);
             t.g.recompute();
@@ -1085,6 +1100,12 @@ fn a_spell_is_cast_or_a_second_card_drawn_and_a_player_sacrifices() {
             let a = zoo(t, P0);
             let (b, d) = (zoo(t, P1), zoo(t, P2));
             let g = t.battlefield(P1, "Memnite");
+            {
+                let f = &mut fork(t);
+                let e = f.battlefield(P0, "Leonin Scimitar");
+                attach(f, e, a.bear);
+                casts(f, P0, "Giant Growth", &[obj(a.bear)], 0);
+            }
             casts(t, P0, "Giant Growth", &[obj(a.bear)], 0);
             jump(t, P1);
             casts(t, P1, "Giant Growth", &[obj(c)], 0);

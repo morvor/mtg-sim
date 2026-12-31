@@ -20,6 +20,12 @@ fn an_equipped_or_saddled_creature_attacks_and_you_scry_or_surveil() {
                 t.battlefield(P0, "Hill Giant"),
             );
             let e = t.battlefield(P0, n);
+            {
+                // (Modified by a counter.)
+                let f = &mut fork(t);
+                add(f, b, "+1/+1", 1);
+                attack_n(f, &[b], 0);
+            }
             attack_n(t, &[b], 0);
             end_combat(t);
             next_main(t, P0);
@@ -96,7 +102,11 @@ fn an_equipped_or_saddled_creature_attacks_and_you_scry_or_surveil() {
                 let f = &mut fork(t);
                 tap_for(f, P0, c, "Saddle", &[g]).expect("saddle 2");
                 f.resolve_all();
-                attack_n(f, &[m], 0);
+                attack_n(&mut fork(f), &[m], 0);
+                // Both are saddled: the Bighorn's own ability.
+                f.g.obj_mut(m).saddled = true;
+                f.g.dirty = true;
+                attack_n(f, &[m], 1);
             }
             tap_for(t, P0, c, "Saddle", &[g]).expect("saddle 2");
             t.resolve_all();
@@ -346,11 +356,13 @@ fn you_attack_or_a_spell_is_cast_and_creatures_change_and_you_look_at_cards() {
                 t.battlefield(P0, "Grizzly Bears"),
                 t.battlefield(P0, "Hill Giant"),
             );
-            t.battlefield(P0, "Craw Wurm");
+            let home = t.battlefield(P0, "Craw Wurm");
+            tap(t, home);
+            let v = t.battlefield(P0, "Alaborn Grenadier");
             let theirs = t.battlefield(P1, "Craw Wurm");
             aim(t, g);
-            attack_n(t, &[b, g], 1);
-            offered(t, &objs(&[b, g]));
+            attack_n(t, &[b, g, v], 1);
+            offered(t, &objs(&[b, g, v]));
             res(t, &["Hill Giant@0 4/3"]);
             {
                 let f = &mut fork(t);
@@ -625,7 +637,7 @@ fn you_draw_a_card_or_the_ring_tempts_you() {
             jump(t, P1);
             tempts_n(t, P1, Some(theirs), 0);
             jump(t, P0);
-            let b = t.battlefield(P0, "Grizzly Bears");
+            let b = t.battlefield(P0, "Watchwolf");
             tempts_n(t, P0, Some(c), 0);
             for _ in 0..2 {
                 tempts_n(t, P0, Some(b), 1);
@@ -659,7 +671,8 @@ fn a_creature_attacks_and_cards_are_milled() {
             cr!("701.17c", "608.2d");
             let c = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Jedit Ojanen");
-            attack_n(t, &[b], 0);
+            let o = t.battlefield(P0, "Grizzly Bears");
+            attack_n(t, &[b, o], 0);
             end_combat(t);
             next_main(t, P0);
             t.graveyard(P0, "Swamp");
@@ -696,10 +709,16 @@ fn a_creature_attacks_and_cards_are_milled() {
             let c = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Jedit Ojanen");
             t.graveyard(P0, "Memnite");
-            attack_n(t, &[b], 0);
+            let o = t.battlefield(P0, "Grizzly Bears");
+            attack_n(t, &[b, o], 0);
             end_combat(t);
             next_main(t, P0);
-            let lib = ["Smuggler's Copter", "Memnite", "Sol Ring", "Memnite"];
+            let lib = [
+                "Smuggler's Copter",
+                "Sphinx Summoner",
+                "Sol Ring",
+                "Memnite",
+            ];
             let v = stack_library(t, P0, &lib);
             attack_n(t, &[c, b], 1);
             let f = &mut fork(t);
@@ -708,11 +727,11 @@ fn a_creature_attacks_and_cards_are_milled() {
                 t,
                 &[
                     "Smuggler's Copter@L0 -> H0",
-                    "Memnite@L0 -> G0",
+                    "Sphinx Summoner@L0 -> G0",
                     "Sol Ring@L0 -> G0",
                 ],
             );
-            chose_among(t, P0, (0, 1), &["Smuggler's Copter", "Memnite"]);
+            chose_among(t, P0, (0, 1), &["Smuggler's Copter", "Sphinx Summoner"]);
             assert_eq!(
                 went(t, "Smuggler's Copter"),
                 [Zone::Graveyard(P0), Zone::Hand(P0)]
@@ -836,7 +855,13 @@ fn a_creature_attacks_and_cards_are_milled() {
             end_combat(t);
             next_main(t, P0);
             attack_n(t, &[c, a.bear], 1);
-            res_may(&mut fork(t), false, &[]);
+            {
+                let f = &mut fork(t);
+                let looks = looks_so_far(f);
+                res_may(f, false, &[]);
+                assert_eq!(looks_so_far(f), looks, "nothing was sacrificed");
+            }
+            tap(t, a.ring);
             {
                 let f = &mut fork(t);
                 f.answer_choose(P0, &[obj(a.bear)]);
@@ -908,7 +933,9 @@ fn a_creature_becomes_tapped_or_enters_or_attacks_and_cards_are_looked_at_or_mil
                 t.graveyard(P1, k);
                 t.graveyard(P1, k);
             }
+            let o = t.battlefield(P0, "Grizzly Bears");
             taps_n(t, b, 0);
+            taps_n(t, o, 0);
             t.answer_targets(P0, &[pl(P2)]);
             taps_n(t, c, 1);
             offered(t, &[pl(P0), pl(P1), pl(P2)]);
