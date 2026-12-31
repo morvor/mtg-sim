@@ -2,26 +2,33 @@
 //! cards: draws that can't happen or that two effects would replace (Pavel Chekov), shield
 //! counters and phased-out creatures (Join the Collective), tokens, commanders and back faces
 //! that are exiled for a while (Temporal Tribulation), phasing (Spock, Collective Override),
-//! and two copies of Right of Vengeance.
+//! two copies of Right of Vengeance, copies of face-down and double-faced creatures (Shore
+//! Leave Planet, Colossal Clone Master, Reg Barclay), and what Benjamin Sisko casts.
 
 use crate::r_oct26_1_common::e;
-use crate::r_oct26_3_common::YOU;
+use crate::r_oct26_2_common::named_lands;
+use crate::r_oct26_3_common::{dies, YOU};
+use crate::r_p023_common::enter_copying;
 use crate::r_p114_common::{commander_game_n, commander_on_battlefield};
 use crate::r_p143_common::set_library;
 use crate::r_s01_common::{attack_with, tokens, with_subtype};
+use crate::r_s02_common::{can_cast, can_play_land};
 use crate::r_s03_common::respond;
 use crate::r_s04_common::{add_mana, top_of_stack};
 use crate::r_s05_common::enter;
-use crate::r_s06_common::attach_new;
-use crate::r_s17_common::{enter_transformed, token_copy};
+use crate::r_s06_common::{attach_new, attached_to, has_kw};
+use crate::r_s17_common::{enter_transformed, token_copy, transform};
 use crate::r_s25_common::{cast_new, lands_for_cost};
-use crate::r_s26_common::modes_on_stack;
+use crate::r_s26_common::{modes_on_stack, new_tokens};
+use crate::r_s29_common::put_counters;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keyword_impls::{phase_in, phase_out};
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
-use mtg_engine::object::Zone;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::*;
 use mtg_engine::*;
 
 const CHEKOV: &str = "Pavel Chekov, First Posting";
@@ -288,5 +295,209 @@ fn two_rights_of_vengeance() {
         t.resolve_all();
         assert_eq!(t.on_battlefield(bears), indestructible);
         assert_eq!(with_subtype(&t, P0, "Klingon").len(), 2);
+    }
+}
+
+/// `P0`'s Shore Leave Planet becomes a copy of `of` until end of turn.
+fn planet_copies(t: &mut TestGame, planet: ObjectId, of: ObjectId) {
+    add_mana(t, P0, ManaType::U, 5);
+    t.activate(P0, planet, 1, &[e(of)]).unwrap();
+    t.resolve_all();
+}
+
+/// A face-down creature is copied as the nameless 2/2 it is (707.2), a transformed one as its
+/// back face, with mana value 0 (202.3b); the Planet is neither face down nor double-faced.
+#[test]
+fn shore_leave_planet_copies_the_face_thats_up() {
+    cr!("707.2", "707.8", "202.3b", "701.27d", "708.2");
+    const PLANET: &str = "Shore Leave Planet";
+    let mut t = TestGame::new(2);
+    let planet = t.battlefield(P0, PLANET);
+    let giant = t.battlefield(P0, "Hill Giant");
+    // "As this creature enters, turn all other nontoken creatures face down."
+    t.enter(P0, "Ixidron");
+    t.settle();
+    planet_copies(&mut t, planet, giant);
+    let o = t.obj_now(planet);
+    assert!(o.chars.name.is_empty() && o.chars.mana_cost.is_none() && !o.face_down);
+    assert!(o.is(CardType::Artifact) && o.is(CardType::Creature) && !o.is(CardType::Land));
+    assert!(o.chars.has_subtype("Robot") && o.chars.abilities.is_empty());
+    assert_eq!((t.pt(planet), o.chars.colors), ((2, 2), ColorSet::NONE));
+    // Insectile Aberration, the back face of Delver of Secrets.
+    let mut t = TestGame::new(2);
+    let planet = t.battlefield(P0, PLANET);
+    let delver = enter_transformed(&mut t, P0, "Delver of Secrets");
+    planet_copies(&mut t, planet, delver);
+    for _ in 0..2 {
+        assert_eq!(&*t.obj_now(planet).chars.name, "Insectile Aberration");
+        assert_eq!(t.pt(planet), (3, 2));
+        assert_eq!(t.g.mana_value_of(planet), 0);
+        assert_eq!(t.g.mana_value_of(delver), 1);
+        // Told to transform, it doesn't.
+        transform(&mut t, planet);
+    }
+}
+
+/// What the Planet got as a creature stays on it as a land (205.1a), apart from Equipment.
+/// Copying doesn't make it enter: no counters for Triskelion.
+#[test]
+fn shore_leave_planet_after_a_day_as_a_creature() {
+    cr!("704.5n", "205.1a", "707.4", "614.12");
+    let mut t = TestGame::new(2);
+    let planet = t.battlefield(P0, "Shore Leave Planet");
+    let triskelion = t.enter(P0, "Triskelion");
+    assert_eq!(t.pt(triskelion), (4, 4));
+    planet_copies(&mut t, planet, triskelion);
+    assert_eq!(t.pt(planet), (1, 1));
+    let blade = attach_new(&mut t, P0, "Bonesplitter", e(planet));
+    put_counters(&mut t, planet, counters::PLUS1, 2);
+    assert_eq!(t.pt(planet), (5, 3));
+    t.advance_to(P1, Step::Upkeep);
+    assert!(t.obj_now(planet).is(CardType::Land) && t.on_battlefield(blade));
+    assert_eq!(attached_to(&t, blade), None);
+    assert_eq!(t.counters(planet, counters::PLUS1), 2);
+    t.advance_to(P0, Step::PrecombatMain);
+    let giant = t.battlefield(P0, "Hill Giant");
+    planet_copies(&mut t, planet, giant);
+    assert_eq!(t.pt(planet), (5, 5));
+}
+
+/// The ability the Clone Master has defines its power and toughness, not those of the creature
+/// it copies: Lhurgoyf's one ability, and Yavimaya Kavu's two ("power is equal to the number of
+/// red creatures on the battlefield", "toughness ... green creatures").
+#[test]
+fn colossal_clone_master_copies_a_creature_with_a_defined_power() {
+    cr!("707.9d", "604.3", "707.9a", "613.4a");
+    interp!("copy-exception-ability-defining-power-and-toughness");
+    for (name, own) in [("Lhurgoyf", (2, 3)), ("Yavimaya Kavu", (1, 1))] {
+        let mut t = TestGame::new(2);
+        let lands = named_lands(&mut t, P0, 5);
+        // Two creature cards in graveyards.
+        t.graveyard(P0, "Memnite");
+        t.graveyard(P1, "Memnite");
+        let theirs = t.battlefield(P1, name);
+        t.g.recompute();
+        assert_eq!(t.pt(theirs), own);
+        let copy = enter_copying(&mut t, P0, "Colossal Clone Master", theirs);
+        assert_eq!(&*t.obj_now(copy).chars.name, name);
+        assert_eq!(t.pt(copy), (5, 5), "{name}");
+        // So do a Clone of it (P1 controls two lands) and a token copy of it.
+        named_lands(&mut t, P1, 2);
+        let clone = enter_copying(&mut t, P1, "Clone", copy);
+        let token = token_copy(&mut t, P0, copy)[0];
+        dies(&mut t, lands[4]);
+        assert_eq!(
+            (t.pt(copy), t.pt(token), t.pt(clone)),
+            ((4, 4), (4, 4), (2, 2))
+        );
+    }
+}
+
+/// A token copy of a double-faced permanent has both faces, each with the exceptions (707.8a).
+#[test]
+fn reg_barclays_token_has_both_faces() {
+    cr!("707.8a", "707.9a", "707.9b");
+    for back in [false, true] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Reg Barclay, Fidgety Fantasist");
+        let delver = if back {
+            enter_transformed(&mut t, P0, "Delver of Secrets")
+        } else {
+            t.battlefield(P0, "Delver of Secrets")
+        };
+        let before = t.g.battlefield.clone();
+        t.answer_targets(P0, &[e(delver)]);
+        t.g.draw_cards(P0, 2);
+        t.g.flush_events();
+        t.resolve_all();
+        let token = new_tokens(&t, P0, &before)[0];
+        for now_back in [back, !back] {
+            let (name, pt) = if now_back {
+                ("Insectile Aberration", (3, 2))
+            } else {
+                ("Delver of Secrets", (1, 1))
+            };
+            let o = t.obj_now(token);
+            assert_eq!((&*o.chars.name, t.pt(token)), (name, pt));
+            assert!(o.is(CardType::Artifact) && o.chars.has_subtype("Illusion"));
+            assert!(has_kw(&t, token, KeywordKind::Haste), "{name}");
+            transform(&mut t, token);
+        }
+    }
+}
+
+/// Without a land card the whole library is revealed and put back; a commander that has left
+/// gets no counter, but the cards are revealed all the same.
+#[test]
+fn janice_rand_without_a_land_or_a_commander() {
+    cr!("608.2c", "101.3");
+    for (land, leaves) in [(false, false), (true, false), (true, true)] {
+        let mut t = commander_game_n(2);
+        t.battlefield(P0, "Janice Rand, Essential Aide");
+        let own = commander_on_battlefield(&mut t, P0, "Isamaru, Hound of Konda");
+        let library = [
+            "Shock",
+            "Hill Giant",
+            if land { "Forest" } else { "Sol Ring" },
+        ];
+        set_library(&mut t, P0, &library);
+        attack_with(&mut t, &[(own, Entity::Player(P1))]);
+        if leaves {
+            t.answer_yes(P0, false);
+            dies(&mut t, own);
+        }
+        t.resolve_all();
+        assert_eq!(t.library_size(P0), if land { 2 } else { 3 });
+        assert_eq!(t.named_on_battlefield("Forest").len(), usize::from(land));
+        assert_eq!(t.counters(own, counters::PLUS1), u32::from(!leaves));
+    }
+}
+
+/// "You may play lands and cast creature spells from the top of your library": what counts is
+/// the spell as it would be cast.
+#[test]
+fn what_sisko_casts_from_the_top() {
+    cr!("601.3e", "702.103b", "708.4", "716.3", "712.9", "305.1");
+    for (card, method, can) in [
+        ("Hill Giant", CastMethod::Normal, true),
+        ("Memnite", CastMethod::Normal, true),
+        ("Shock", CastMethod::Normal, false),
+        ("Sol Ring", CastMethod::Normal, false),
+        ("Willbender", CastMethod::Normal, true),
+        ("Willbender", CastMethod::FaceDown(KeywordKind::Morph), true),
+        ("Boon Satyr", CastMethod::Normal, true),
+        (
+            "Boon Satyr",
+            CastMethod::Keyword(KeywordKind::Bestow),
+            false,
+        ),
+        ("Bonecrusher Giant", CastMethod::Normal, true),
+        ("Bonecrusher Giant", CastMethod::Half(1), false),
+        ("Kazandu Mammoth", CastMethod::Normal, true),
+        ("Dryad Arbor", CastMethod::Normal, false),
+    ] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Benjamin Sisko, Besieged");
+        t.lands(P0, "Command Tower", 1);
+        for land in ["Forest", "Island", "Mountain", "Plains", "Swamp"] {
+            t.lands(P0, land, 3);
+        }
+        let id = t.library_top(P0, card);
+        assert_eq!(
+            can_cast(&mut t, P0, id, method.clone()),
+            can,
+            "{card} {method:?}"
+        );
+    }
+    for (card, can) in [
+        ("Forest", true),
+        ("Dryad Arbor", true),
+        ("Kazandu Mammoth", true),
+        ("Hill Giant", false),
+    ] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Benjamin Sisko, Besieged");
+        let id = t.library_top(P0, card);
+        assert_eq!(can_play_land(&mut t, P0, id), can, "{card}");
     }
 }

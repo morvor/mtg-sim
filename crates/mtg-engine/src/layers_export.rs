@@ -2623,7 +2623,13 @@ impl Tx<'_> {
                         .collect();
                     set.insert("supertypes".into(), json!(left));
                 }
-                Modification::AddAbility(a) => add_abilities.push(self.ability(a, target, false)?),
+                Modification::AddAbility(a) => {
+                    // One that defines power and toughness replaces what the copied object
+                    // has for that (this engine's reading of 707.9d, which the reference
+                    // applies to specific values only).
+                    crate::copy::drop_overridden_cdas(values, std::slice::from_ref(m));
+                    add_abilities.push(self.ability(a, target, false)?);
+                }
                 Modification::AddKeyword(k) => {
                     let a = AbilityDef {
                         uid: 0,

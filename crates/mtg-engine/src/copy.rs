@@ -502,11 +502,30 @@ pub fn has_chosen_targets(g: &Game, id: ObjectId) -> bool {
     })
 }
 
+/// Whether a copy exception gives the copy a characteristic-defining ability that defines both
+/// its power and its toughness ("except it has "This creature's power and toughness are each
+/// equal to ..."").
+fn adds_pt_cda(m: &crate::ability::Modification) -> bool {
+    use crate::ability::{AbilityKind, Modification, StaticEffect};
+    let Modification::AddAbility(a) = m else {
+        return false;
+    };
+    let AbilityKind::Static(s) = &a.kind else {
+        return false;
+    };
+    let StaticEffect::Continuous { mods, .. } = &s.effect else {
+        return false;
+    };
+    s.is_cda && (mods.iter()).any(|m| matches!(m, Modification::CdaPT(Some(_), Some(_))))
+}
+
 /// CR 707.9d: when a copy effect provides specific values for a characteristic (its
 /// exceptions set power and toughness, colors, or creature types) or doesn't copy it (the
 /// copy retains its own color), the copied object's characteristic-defining abilities that
 /// define that characteristic aren't copied, and for color neither is its color indicator.
-/// Exceptions that only add types ("in addition to its other types") don't count.
+/// Exceptions that only add types ("in addition to its other types") don't count. One that
+/// gives the copy an ability defining its power and toughness (Colossal Clone Master) provides
+/// them too (register `copy-exception-ability-defining-power-and-toughness`).
 pub fn drop_overridden_cdas(
     v: &mut crate::object::Characteristics,
     exceptions: &[crate::ability::Modification],
@@ -515,7 +534,7 @@ pub fn drop_overridden_cdas(
     use crate::keywords::KeywordKind;
     let sets_pt = exceptions
         .iter()
-        .any(|m| matches!(m, Modification::SetPT(Some(_), Some(_))));
+        .any(|m| matches!(m, Modification::SetPT(Some(_), Some(_))) || adds_pt_cda(m));
     let sets_color = exceptions
         .iter()
         .any(|m| matches!(m, Modification::SetColors(_) | Modification::KeepsOwnColor));
