@@ -196,7 +196,7 @@ fn an_ability_that_triggers_on_cards_milled_sees_all_the_players_cards() {
 
 #[test]
 fn a_card_milled_with_an_opponents_sees_it_milled_whoever_mills_first() {
-    cr!("608.2f", "603.6", "701.17a");
+    cr!("608.2f", "603.10", "701.17a");
     ruling!(
         "Infesting Radroach",
         "If Infesting Radroach is milled at the same time an opponent mills a nonland card (for example, because of the activated ability of Raul, Trouble Shooter), Infesting Radroach's ability will trigger."

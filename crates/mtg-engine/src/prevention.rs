@@ -889,6 +889,40 @@ pub fn order_for_shields(g: &mut Game, events: &mut [(ObjectId, Entity, u32)], c
     }
 }
 
+/// Whether a static effect prevents each 1 damage dealt to a permanent only as long as counters
+/// on it last ("For each 1 damage that would be dealt to ~, if it has a +1/+1 counter on it,
+/// remove a +1/+1 counter from it and prevent that 1 damage.", Rock Hydra), and which of
+/// `damage`, dealt to it at the same time, it prevents can matter: there's more than the
+/// counters are for, or another effect applies too. The permanent's controller chooses, as for a
+/// shield (register `counters-that-prevent-each-1-damage-chosen-like-a-shield`).
+fn counters_run_out(g: &Game, damage: &[ReplEvent]) -> bool {
+    use crate::replacement::{event_amount, CandScope};
+    let limit = |d: &ReplacementDef| match &d.action {
+        ReplacementAction::PreventAndThen(v, _) => v.clone(),
+        _ => None,
+    };
+    if !(g.statics.replacements.iter()).any(|r| limit(&r.4).is_some()) {
+        return false;
+    }
+    let effects: Vec<_> = (damage.iter())
+        .map(|ev| g.replacement_candidates(ev, &[], CandScope::All))
+        .collect();
+    let mut static_ones = effects.iter().flatten().filter(|c| c.instance.is_none());
+    static_ones.any(|c| {
+        let Some(limit) = limit(&c.def) else {
+            return false;
+        };
+        let counters = g.eval_value(&limit, &Ctx::new(c.source, c.controller));
+        let on: Vec<usize> = (0..damage.len())
+            .filter(|i| effects[*i].iter().any(|x| x.key == c.key))
+            .collect();
+        let amounts = on.iter().filter_map(|i| event_amount(&damage[*i]));
+        let total: i64 = amounts.map(i64::from).sum();
+        let others = on.iter().any(|i| effects[*i].len() > 1);
+        on.len() > 1 && counters > 0 && (total > counters || others)
+    })
+}
+
 /// The order in which a shield is applied to `damage`, which `to` would be dealt at the same
 /// time, as that player or the permanent's controller chooses ([`order_for_shields`]). `None` if
 /// there's no shield that would apply to two or more of the events.
@@ -904,7 +938,7 @@ pub(crate) fn order_of_damage(
                 .count()
                 >= 2
     });
-    if !shielded {
+    if !shielded && !counters_run_out(g, damage) {
         return None;
     }
     let chooser = match to {

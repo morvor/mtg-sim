@@ -85,6 +85,17 @@ const CREATURES: [&str; 9] = [
     "Phantom Warrior",
 ];
 
+/// Creatures whose own prevention effect lasts while they have +1/+1 counters, of which there's
+/// one on many boards: what it does as well can meet what another effect does.
+const WITH_COUNTERS: [&str; 6] = [
+    "Undergrowth Champion",
+    "Oathsworn Knight",
+    "Ugin's Conjurant",
+    "Magma Pummeler",
+    "Phantom Centaur",
+    "Rock Hydra",
+];
+
 /// A sequence of numbers that depends on where it starts only (SplitMix64).
 struct Numbers(u64);
 
@@ -249,10 +260,15 @@ impl Board {
             shares_a_shield: false,
         };
         let mut counters = Numbers(seed.rotate_left(32));
-        for _ in 0..1 + n.below(4) {
+        let mut chosen: Vec<(PlayerId, String)> = (0..1 + n.below(4))
             // (More of P0's than of P1's: several one player chooses among.)
-            let p = n.one_of(&[P0, P0, P1]);
-            let name = n.one_of(cards);
+            .map(|_| (n.one_of(&[P0, P0, P1]), n.one_of(cards)))
+            .collect();
+        if counters.below(4) == 0 {
+            let p = counters.one_of(&[P0, P0, P1]);
+            chosen.push((p, counters.one_of(&WITH_COUNTERS).to_string()));
+        }
+        for (p, name) in chosen {
             let c = b.t.battlefield(p, &name);
             b.effects.push(format!("{p} {name}"));
             let chars = &b.t.g.obj(c).chars;
