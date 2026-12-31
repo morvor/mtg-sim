@@ -4,6 +4,7 @@
 
 use crate::r_oct26_1_common::{cast_resolve, e, named};
 use crate::r_oct26_2_common::*;
+use crate::r_p163_common::reveals;
 use crate::r_s01_common::{attack_with, stack_library, supported};
 use crate::r_s02_common::{can_activate, can_cast, can_play_land, create_token, destroy};
 use crate::r_s04_common::{add_mana, hand_names};
@@ -808,21 +809,26 @@ fn hit_it_doesnt_mill() {
 }
 
 #[test]
-fn hit_it_puts_a_land_whenever_there_is_one() {
-    cr!("608.2c", "608.2d");
+fn hit_it_reveals_five_cards_and_puts_a_land_whenever_there_is_one() {
+    cr!("608.2c", "608.2d", "701.20a");
     ruling!(
         "Hit It!",
-        "If there is at least one land card among the top five cards of your library, you must put one onto the battlefield."
+        "Hit It! has received a minor update to its Oracle wording to specify the cards are revealed in the last ability. The corrected wording appears above. If there is at least one land card among the top five cards of your library, you must put one onto the battlefield."
     );
     for lands in [0, 1, 2] {
         let mut t = TestGame::new(2);
         let mut names = vec!["Shock"; 5];
         names[1..1 + lands].fill("Forest");
-        stack_library(&mut t, P0, &names);
+        let mut top = stack_library(&mut t, P0, &names);
         // P0 would rather put none.
         t.answer_choose(P0, &[]);
         enter(&mut t, P0, "Hit It!");
+        assert_eq!(reveals(&t, P0), []);
         t.resolve_all();
+        let mut revealed = reveals(&t, P0);
+        revealed.sort();
+        top.sort();
+        assert_eq!(revealed, top, "{}", t.dump_log());
         let put = lands.min(1);
         assert_eq!(named(&t, P0, "Forest").len(), put, "{}", t.dump_log());
         assert_eq!(t.graveyard_size(P0), 5 - put);
@@ -841,6 +847,7 @@ fn khaan_exiles_the_creature_whatever_kills_it_this_turn() {
     #[derive(Debug, Clone, Copy, PartialEq)]
     enum Death {
         Lethal,
+        Undamaged,
         Destroyed,
         Sacrificed,
         NoToughness,
@@ -850,6 +857,7 @@ fn khaan_exiles_the_creature_whatever_kills_it_this_turn() {
     use Death::*;
     for how in [
         Lethal,
+        Undamaged,
         Destroyed,
         Sacrificed,
         NoToughness,
@@ -857,20 +865,24 @@ fn khaan_exiles_the_creature_whatever_kills_it_this_turn() {
         Bounced,
     ] {
         let mut t = TestGame::new(2);
-        // Hill Giant (3/3): twice 1, or twice 2.
+        // Hill Giant (3/3): twice 1, twice 2, or with X = 0 no damage at all.
         let giant = t.battlefield(P1, "Hill Giant");
-        let x = if how == Lethal { 2 } else { 1 };
+        let x = match how {
+            Lethal => 2,
+            Undamaged => 0,
+            _ => 1,
+        };
         add_mana(&mut t, P0, ManaType::R, 1 + x);
         let s = t.hand(P0, KHAAN);
         t.cast(P0, s).x(x.into()).target(giant).go();
         t.resolve_all();
         if how != Lethal {
-            assert_eq!(t.obj_now(giant).damage, 2);
+            assert_eq!(t.obj_now(giant).damage, 2 * x);
             assert!(t.on_battlefield(giant));
         }
         match how {
             Lethal => {}
-            Destroyed => cast_resolve(&mut t, P0, "Murder", &[e(giant)]),
+            Undamaged | Destroyed => cast_resolve(&mut t, P0, "Murder", &[e(giant)]),
             // "Target player sacrifices a creature of their choice."
             Sacrificed => cast_resolve(&mut t, P0, "Diabolic Edict", &[P1.into()]),
             NoToughness => put_counters(&mut t, giant, counters::MINUS1, 3),

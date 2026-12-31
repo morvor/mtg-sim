@@ -5,11 +5,12 @@
 use crate::r_oct26_1_common::{cast_resolve, e, named};
 use crate::r_oct26_2_common::*;
 use crate::r_s01_common::{supported, tokens};
-use crate::r_s02_common::{can_activate, can_cast};
+use crate::r_s02_common::{can_activate, can_cast, can_play_land};
 use crate::r_s04_common::add_mana;
 use crate::r_s05_common::enter;
+use crate::r_s08_common::legal_cast_methods;
 use mtg_engine::ability::AbilityKind;
-use mtg_engine::decision::Decision;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
@@ -287,6 +288,69 @@ fn at_zero_or_less_life_you_can_pay_no_life_but_zero() {
     assert_eq!((t.life(P0), t.hand_size(P0)), (-6, 1));
     assert_eq!(officers(&t, P0), 10);
     assert!(!t.has_lost(P0));
+}
+
+/// Costs and effects that take "half your life" or "any amount of life": at 0 or less life
+/// they come to 0, which can be paid.
+#[test]
+fn at_zero_or_less_life_half_of_it_or_any_amount_is_zero() {
+    cr!("119.4", "119.4b", "107.1b", "118.3b");
+    ruling!(
+        "Georgiou, Terran Emperor",
+        "If you're at 0 or less life, you can't pay any amount of life except 0."
+    );
+    ruling!(
+        "Lurking Evil",
+        "If you have zero or negative life, half your life is zero, so it costs nothing to use the ability."
+    );
+    supported("Murderous Betrayal");
+    supported("Minion of the Wastes");
+    supported("Bolas's Citadel");
+    for life in [0, -3, 5] {
+        let ok = life > 0;
+        // "{B}{B}, Pay half your life, rounded up: Destroy target nonblack creature. It can't
+        // be regenerated." and "Pay half your life, rounded up: This enchantment becomes a 4/4
+        // Phyrexian Horror creature with flying."
+        let half = if ok { life - 3 } else { life };
+        let mut t = terran(life);
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        let betrayal = t.battlefield(P0, "Murderous Betrayal");
+        add_mana(&mut t, P0, ManaType::B, 2);
+        t.activate(P0, betrayal, 0, &[e(bears)]).unwrap();
+        t.resolve_all();
+        assert_eq!((t.life(P0), t.zone(bears)), (half, Zone::Graveyard(P1)));
+        let mut t = terran(life);
+        let evil = t.battlefield(P0, "Lurking Evil");
+        t.activate(P0, evil, 0, &[]).unwrap();
+        t.resolve_all();
+        assert_eq!((t.life(P0), t.pt(evil)), (half, (4, 4)));
+        // "As this creature enters, pay any amount of life. Minion of the Wastes's power and
+        // toughness are each equal to the life paid as it entered.": 2 of 5, or 0.
+        let mut t = terran(life);
+        let from = t.asked().len();
+        t.answer(P0, DecisionKind::Number, Answer::Number(2));
+        let minion = enter(&mut t, P0, "Minion of the Wastes");
+        let most = t.offered_since(from).iter().find_map(|(_, d)| match d {
+            Decision::ChooseNumber { min: 0, max, .. } => Some(*max),
+            _ => None,
+        });
+        assert_eq!(most, Some(life.max(0).into()));
+        assert_eq!(t.life(P0), if ok { life - 2 } else { life });
+        assert_eq!(t.on_battlefield(minion), ok);
+        // "You may play lands and cast spells from the top of your library. If you cast a spell
+        // this way, pay life equal to its mana value rather than pay its mana cost."
+        let mut t = terran(life);
+        t.battlefield(P0, "Bolas's Citadel");
+        for (card, mana_value) in [("Ornithopter", 0), ("Llanowar Elves", 1), ("Craw Wurm", 6)] {
+            let top = t.library_top(P0, card);
+            t.settle();
+            let castable = !legal_cast_methods(&mut t, P0, top).is_empty();
+            assert_eq!(castable, mana_value <= life.max(0), "{card} at {life}");
+        }
+        let top = t.library_top(P0, "Forest");
+        t.settle();
+        assert!(can_play_land(&mut t, P0, top));
+    }
 }
 
 #[test]
