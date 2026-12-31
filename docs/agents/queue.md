@@ -9,10 +9,8 @@ parun-scenarios-1 (outside-sources) | rulings-oct26-4 (rulings-oct26) | rulings-
 Landed: cards7-deck (78dcb4e4), rulings-oct26-3 (8694a77e), rulesguru-6 (c036598b, 9faee0e8), rulings-oct26-2 (bb2e9b01), cards7-combat (807a04e5), rulings-notes-1 (6cb24704)
 
 
-Research by the coordinator: 155-160 (items/user-list-dec23.md): an investigator, then a skeptic.
-
 ## Next, in order
-deep-review-dec31 (once the coordinator says its research is checked);
+deep-review-dec31 (after deep-review-dec30 lands; best with the user's answers);
 rulings-notes-4 (rulings-oct26); rulesguru-7 and on (one batch each, one session at a time, with rg-11's 8 left first; not before Dec 31, 22:30 UTC: the site refused on Dec 30); xmage-tests-3, seventeen-lands-1, card-votes-1 (outside-sources);
 roundtrip-pairs-7 (to be written); register updates from the research; the tier refresh after round 7 (docs/verified-cards.tsv, CARD_COVERAGE.md); benchmarks after the planner changes.
 LAST: final-decision-review.
