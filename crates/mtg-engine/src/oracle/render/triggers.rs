@@ -341,6 +341,13 @@ impl Renderer<'_> {
             }
             None => {}
         }
+        // CR 113.6b (Sahir, Visitor in Darkness).
+        if t.zone == FunctionZone::BattlefieldOrCommand {
+            let m = self.me();
+            s.push_str(&format!(
+                " This ability triggers only if {m} is in the command zone or on the battlefield."
+            ));
+        }
         if t.cant_be_countered {
             s.push_str(" This ability can't be countered.");
         }
