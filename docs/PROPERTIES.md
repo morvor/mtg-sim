@@ -188,11 +188,12 @@ other copy effects, face-down status and "as ... enters" abilities that set them
 707.4 (becoming a copy), 707.5 (entering as a copy: its own "as this enters" abilities
 apply), 707.7 (linked abilities stay linked on the copy), 707.8–707.8a (double-faced
 permanents: the face that's up; a token copy is double-faced with the same face up),
-707.9 (exceptions), 707.10 (a copy of a spell: its characteristics and every choice made
-for it), 707.10f (a copy of a permanent spell becomes a token).
+707.9 (exceptions, which are copiable values of the copy: 707.9b), 707.10 (a copy of a
+spell: its characteristics and every choice made for it), 707.10f (a copy of a permanent
+spell becomes a token).
 
 **The static check** (`properties::copies::check_card`), for every fully supported card
-(the pool `mtg-sim --every-card` uses: real paper playable cards, one per name; 31,310 at
+(the pool `mtg-sim --every-card` uses: real paper playable cards, one per name; 33,092 at
 the latest run).
 For a permanent card, with each face that can be up (the front, the back of a
 double-faced card, a flip card flipped):
@@ -206,6 +207,14 @@ double-faced card, a flip card flipped):
   whichever can copy what the original is now) have the original's copiable values, as
   modified by the copy's status (CR 707.3, 110.5b): the copy is unflipped, so a copy of a
   flipped flip card has the card's normal characteristics;
+* a token copy of it with exceptions (`properties::copies_of_copies`; "except it's 1/1", and
+  "except its name is Someone Else, and it's a 4/4 green Spirit creature with flying in
+  addition to its other types") has the printed values as those exceptions change them, worked
+  out without the engine — a face that isn't a creature gets no power and toughness (the
+  rulings of Mindlink Mech and Quicksilver Gargantuan) — and a token copy of that token, and
+  for a flip card or a Room a creature that becomes a copy of it, have what that token has
+  (CR 707.3); and so it is again once each is turned over: the double-faced token transforms,
+  the flip card flips, both doors of the Room are unlocked (CR 707.8a, 709.5, 710.1c);
 * cast with plenty of mana on a board with something to target, a copy of the spell
   (`copy::copy_spell`) has the spell's copiable values and every choice — modes and
   targets, X, times kicked, costs paid, the casting method, the objects that paid its
@@ -219,13 +228,15 @@ abilities by their structural fingerprints (`structure::fingerprint`), in order 
 which abilities share a link compared as a partition, since a copy's links are its own.
 
 **Allowed differences.** A token copy is a token. A copy effect's own exceptions (CR
-707.9): the cards used here have none. A copy that may itself enter as a copy of
+707.9): the cards used here have none, except in the check of exceptions, whose expected values
+leave out the abilities, the color indicator and the card the values come from (those are
+compared from the first copy on). A copy that may itself enter as a copy of
 something (a token copy of a Clone) doesn't. A copy of a card whose "as this enters"
 ability sets characteristics ("it becomes your choice of a 3/3 creature with flying,
 ...") makes its own choice as it enters, on top of the copied values ("there will be two
 copy effects", Corrupted Shapeshifter's rulings; CR 707.2): for those cards the power,
 toughness, abilities, types, subtypes and colors aren't compared. Cards that can't be
-copied this way in the fixture are counted (about 745: spells that can't be cast there, Auras
+copied this way in the fixture are counted (714: spells that can't be cast there, Auras
 with nothing they could enchant).
 
 **The dynamic check** (`properties::copies::check_dynamic`): the same script with the
@@ -241,9 +252,9 @@ status, counters, power and toughness, damage and attachment; the stack. Once th
 leaves the battlefield in both games the comparison stops (the copy was a different card,
 or a token, from then on); if it leaves in only one, that's a difference.
 
-**Scope.** `cargo test` checks every 20th card of the pool statically (1,558 cards,
-11 s in a debug build) and the dynamic check on every 300th (104 cards); `mtg-sim`
-checks the whole pool, both ways.
+**Scope.** `cargo test` checks every 20th card of the pool statically (1,658 cards, 14,837
+copies, under a minute in a debug build) and the dynamic check on every 300th (104 cards);
+`mtg-sim` checks the whole pool, both ways.
 
 ## 6. Hidden information stays hidden
 
@@ -499,6 +510,9 @@ Each was fixed, with a regression test citing the rules:
 | seat | Vanguards (and conspiracies) received their start-of-game timestamps in the command zone's order, the vanguards' in seat order | 613.7i, 613.7j, 613.7m | in APNAP order (`variants::begin_game`) | `tests/cr/r609_613_variant_timestamps.rs` (`vanguards_get_their_timestamps_in_apnap_order`) |
 | copies | The exceptions of a Clone-like card's own "enter as a copy ..., except ..." applied to a copy effect it entered with otherwise: a token copy of Callidus Assassin that copied nothing as it entered had its "destroy" trigger, and so did a Clone copying it that declined the copied choice | 707.9a, 707.5, 614.12 | the exceptions belong to the copy effect the next enter-as-copy replacement creates, and are dropped if it copies nothing (`EtbInfo::own_copy_exceptions`) | `tests/cr/r707_009_copy_exceptions_and_values.rs` |
 | copies | A copy's values were read as it entered, after its own copied "as this enters" ability had changed the original: a token copy of Ixidron was a face-down 2/2 | 707.2, 614.12a | the values are fixed as the copy is determined (`EtbInfo::copy_values`); interpretation `copy-values-fixed-when-determined` | same file |
+| copies | A token copy of a double-faced token that was itself made "except it's 1/1" lost the exceptions or had one face on both sides; a copy of a flip card's copy lost them once it flipped | 707.3, 707.8a, 707.9b, 710.1c | what copy effects made of both faces is kept with the copiable values (`GameObject::copiable_changes`), and a flip card's copy carries both its sides so changed (`flip::except_both_sides`) | `tests/rulings/copies_of_excepted_copies.rs` |
+| copies | A 1/1 token copy of a double-faced permanent had that power and toughness on a face that's no creature | 707.9b, 208.3, 208.5 | dropped for each face, as for any copy that's no creature | `tests/rulings/noncreature_copies_of_double_faced_permanents.rs` |
+| copies | A copy of a Room lost the name or the colors its copy effect's exceptions gave it while a door was locked | 709.5, 707.9b | those are of neither half (`rooms::except_colors`; register `room-copy-exceptions-belong-to-no-door`) | `tests/rulings/room_copies_with_exceptions.rs` |
 | copies (dynamic) | A permanent entering as a copy applied the copied values' own abilities as its "as this enters" effects, with their links rather than the links they have on the copy: a Clone of Tyrannical Pitlord didn't give the chosen creature +3/+3 | 707.7, 607.2d, 614.12 | the copy effect's id is given as the copy is determined (`EtbInfo::copy_effect`), and the copied abilities are the candidates | `tests/cr/r707_007_copied_linked_abilities.rs` |
 | copies (dynamic) | An activated ability's targets and conditions were checked without its link: a Clone of Gelatinous Cube couldn't activate Dissolve on the card it exiled | 607.2a, 602.2b | `Game::can_activate` evaluates with the ability's link | same file |
 | copies (dynamic) | Delayed and reflexive triggered abilities had link 0, not the link of the ability that created them: a copy of Identity Thief never returned the card it exiled (as any delayed trigger of an ability with a link would) | 603.7c, 603.12, 607.2a | they have the creating ability's link | same file |
@@ -717,7 +731,9 @@ Properties 5–8, at 87fd708 (`--jobs 3`):
 | payment | 200,000 boards (`--seed 5`) | 73,216 payable | 0 | 32 s |
 | damage | 20,000 combats (`--seed 5`), 285 skipped | 234,851 joint assignments | 0 | 23 s |
 
-Properties 9–14 were built later: "Runs of properties 9–14" below.
+Properties 9–14 were built later: "Runs of properties 9–14" below. The copies with exceptions,
+and the copies of those, joined property 5 on Dec 31 (engine-fixes-dec25-1): 291,157 copies of all
+33,092 cards (714 not made in the fixture), 0 violations, 70 s.
 
 ### Runs of properties 9–14 (property-tests-3, Dec 24–26)
 
