@@ -3096,8 +3096,11 @@ impl Game {
         }
         etb.attacking = spec.attacking;
         // CR 508.4: each token's controller chooses what it attacks as it's created.
-        if spec.attacking.is_some() && self.token_attack_options.len() > 1 {
-            let options = self.token_attack_options.clone();
+        let options = (spec.attacking)
+            .and_then(|at| (self.token_attack_options.iter()).find(|o| o.contains(&at)))
+            .cloned()
+            .unwrap_or_default();
+        if options.len() > 1 {
             etb.attacking = self
                 .ask_entities(
                     controller,

@@ -913,9 +913,10 @@ pub struct Game {
     /// While tokens are being created attacking ("tapped and attacking"; myriad's
     /// "attacking that player or a planeswalker they control", CR 702.116a): what each of
     /// them may attack, chosen by its controller separately for each token as it's
-    /// created (CR 508.4), also for tokens an effect such as Parallel Lives adds. The
-    /// first is the default. Empty otherwise.
-    pub token_attack_options: Vec<Entity>,
+    /// created (CR 508.4), also for tokens an effect such as Parallel Lives adds. A token
+    /// may attack what's listed with what its creation says it attacks, the default (myriad
+    /// has a list for each opponent). Empty otherwise.
+    pub token_attack_options: Vec<Vec<Entity>>,
     /// State kept by keyword actions (CR 701): see `kwa/`.
     pub kwa: crate::kwa::KwaState,
     /// State kept by keyword abilities' rules (CR 702): see `kw/keyword_state.rs`.

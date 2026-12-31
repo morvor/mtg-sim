@@ -32,8 +32,9 @@
 //! * life gained or lost: each amount is determined before anyone's life total changes,
 //!   and the life the instruction has one player gain is one life gain event;
 //! * the tokens they create are created together, the same tokens for the same player as
-//!   one creation (unless a later instruction refers to each one's tokens, which are then
-//!   each one's own creation: `Instruction::tokens_apart`), and the counters put on
+//!   one creation (unless each one's attack that player, or a later instruction refers to
+//!   each one's: they're then each one's own creation, `Instruction::tokens_apart`), and
+//!   the counters put on
 //!   objects no one chooses are put on each object as one event, with a part for each
 //!   player putting them ("for each opponent, you create a token", "for each opponent who
 //!   does, put a +1/+1 counter on each creature you control": one instruction, one event;
@@ -924,9 +925,12 @@ enum Plan {
         /// Planned from a plain creation instruction, recorded as `Effect::CreateToken`
         /// records it ("that many", "if you do").
         as_creation: bool,
-        /// This part's tokens are its own ([`Instruction::tokens_apart`]): created at the
-        /// same time as the other parts', but not combined with them.
+        /// This part's tokens are its own ([`Instruction::tokens_apart`], or they attack its
+        /// player): created at the same time as the other parts', but not combined with them.
         apart: bool,
+        /// What tokens that enter attacking may attack, each its controller's choice as it's
+        /// created (CR 508.4; `Game::token_attack_options`).
+        attack_options: Vec<Entity>,
     },
     /// Life the player gains, gained with what the other players' parts gain them: one
     /// life gain event for each player (`for_each_events`).
@@ -1236,8 +1240,6 @@ fn plan_choice_cost(
 
 /// The objects a player chose to put counters on, until the counters are put on them.
 const PLANNED_COUNTERS: Var = vars::USER + 10_141;
-/// The objects a player chose to create token copies of, until the tokens are created.
-const PLANNED_TOKEN_COPIES: Var = vars::USER + 10_142;
 /// The permanents a player chose to tap or untap, until they are.
 const PLANNED_TAPPED: Var = vars::USER + 10_145;
 /// The cards a player chose to exile until something happens, until they're exiled.
@@ -1772,32 +1774,18 @@ fn plan_effect(
             attacking,
             mods,
         } => {
-            let chosen = g.resolve_sel(of, ctx);
+            let sources = crate::copy_rules::token_copy_sources(g, of, ctx);
             // A choice of what to copy is known to the players choosing after its chooser
             // (CR 101.4b); copies of objects nobody chose are no one's choice.
             if has_choice(of) {
                 let mut by = Vec::new();
                 choosers(g, of, ctx, &mut by);
                 if let Some(c) = by.first() {
-                    let objs = chosen.iter().filter_map(|e| e.object()).collect();
-                    g.record_apnap_choice(*c, objs);
+                    g.record_apnap_choice(*c, sources.clone());
                 }
             }
-            ctx.vars.insert(PLANNED_TOKEN_COPIES, chosen);
-            if *attacking {
-                // What each token attacks is chosen as it's created: in turn.
-                return Plan::Exec(Effect::CreateTokenCopy {
-                    of: Sel::Var(PLANNED_TOKEN_COPIES),
-                    count: count.clone(),
-                    controller: controller.clone(),
-                    tapped: *tapped,
-                    attacking: *attacking,
-                    mods: mods.clone(),
-                });
-            }
             let n = crate::token_limit::amount_created(g, count, ctx);
-            let sources =
-                crate::copy_rules::token_copy_sources(g, &Sel::Var(PLANNED_TOKEN_COPIES), ctx);
+            let attack_options = g.token_attack_targets(*attacking, ctx);
             let players = g.eval_players(controller, ctx);
             let fixed = g.fix_mods(&crate::granted_captures::confine_to_created(mods), ctx);
             let mut tokens = Vec::new();
@@ -1807,7 +1795,7 @@ fn plan_effect(
                         chars: g.obj(*s).copiable.clone(),
                         card: g.obj(*s).card.clone(),
                         tapped: *tapped,
-                        attacking: None,
+                        attacking: attack_options.first().copied(),
                         copy_of: Some(*s),
                         copy_exceptions: fixed.clone(),
                     };
@@ -1818,7 +1806,37 @@ fn plan_effect(
                 tokens,
                 as_creation: false,
                 apart: false,
+                attack_options,
             }
+        }
+        // "For each opponent, create a tapped token that's a copy of the exiled card attacking
+        // that opponent" (Mardu Siegebreaker): created at the same time as the other parts'
+        // tokens (CR 608.2f), but what a part's tokens attack is part of what they're created
+        // as, so they're a creation of their own (register
+        // `for-each-tokens-counters-life-one-event`).
+        Effect::TokensJoinCombat {
+            effect,
+            attacking: Some(at),
+            blocking: None,
+        } if attacking_creation(effect).is_some() => {
+            let (before, create) = attacking_creation(effect).expect("just checked");
+            let saved = ctx.vars.remove(&crate::tokens::TOKEN_DEFENDER);
+            let at = g.eval_player(at, ctx).map(Entity::Player);
+            ctx.set_var(crate::tokens::TOKEN_DEFENDER, at.into_iter().collect());
+            for e in before {
+                g.exec(e, ctx);
+            }
+            let mut plan = plan(g, create, ctx, p, earlier);
+            match saved {
+                Some(v) => ctx.set_var(crate::tokens::TOKEN_DEFENDER, v),
+                None => {
+                    ctx.vars.remove(&crate::tokens::TOKEN_DEFENDER);
+                }
+            }
+            if let Plan::Tokens { apart, .. } = &mut plan {
+                *apart = true;
+            }
+            plan
         }
         // "Any player may have ~ deal 5 damage to them" (and the note that a player did):
         // one action with what records it, planned like the action alone, so the damage is
@@ -1876,13 +1894,16 @@ fn plan_effect(
                 n: k,
             }
         }
-        Effect::CreateToken {
-            attacking: false, ..
-        } => match token_plan(g, e, ctx) {
-            Some(Plan::Tokens { tokens, .. }) => Plan::Tokens {
+        Effect::CreateToken { .. } => match token_plan(g, e, ctx) {
+            Some(Plan::Tokens {
+                tokens,
+                attack_options,
+                ..
+            }) => Plan::Tokens {
                 tokens,
                 as_creation: true,
                 apart: false,
+                attack_options,
             },
             _ => Plan::Exec(e.clone()),
         },
@@ -1890,21 +1911,52 @@ fn plan_effect(
     }
 }
 
+/// The creation in "create ... tapped and attacking that player [or a planeswalker they
+/// control]" (`e`, the effect of an [`Effect::TokensJoinCombat`]), after what adds the
+/// planeswalkers to what may be attacked.
+fn attacking_creation(e: &Effect) -> Option<(&[Effect], &Effect)> {
+    let (before, create) = match e {
+        Effect::Seq(v) => match v.as_slice() {
+            [before @ .., create]
+                if (before.iter()).all(|e| {
+                    matches!(e, Effect::Custom(c)
+                    if c == crate::kw::token_creation_rules::OR_THEIR_PLANESWALKERS)
+                }) =>
+            {
+                (before, create)
+            }
+            _ => return None,
+        },
+        e => (&[][..], e),
+    };
+    matches!(
+        create,
+        Effect::CreateToken {
+            attacking: true,
+            ..
+        } | Effect::CreateTokenCopy {
+            attacking: true,
+            ..
+        }
+    )
+    .then_some((before, create))
+}
+
 /// The tokens "[create tokens] unless [a player pays]" creates when the player declines:
-/// created with the other players' actions (CR 101.4), as [`Plan::Tokens`]. Only tokens
-/// that don't enter attacking (what those attack is chosen as they're created).
+/// created with the other players' actions (CR 101.4), as [`Plan::Tokens`].
 fn token_plan(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Plan> {
     let Effect::CreateToken {
         spec,
         count,
         controller,
         tapped,
-        attacking: false,
+        attacking,
     } = e
     else {
         return None;
     };
     let n = crate::token_limit::amount_created(g, count, ctx);
+    let attack_options = g.token_attack_targets(*attacking, ctx);
     let tokens = g
         .eval_players(controller, ctx)
         .into_iter()
@@ -1913,7 +1965,7 @@ fn token_plan(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Plan> {
                 chars: crate::tokens::token_characteristics_in(g, spec, ctx),
                 card: crate::tokens::predefined_card(spec),
                 tapped: *tapped,
-                attacking: None,
+                attacking: attack_options.first().copied(),
                 copy_of: None,
                 copy_exceptions: vec![],
             };
@@ -1924,6 +1976,7 @@ fn token_plan(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Plan> {
         tokens,
         as_creation: false,
         apart: false,
+        attack_options,
     })
 }
 
@@ -1986,7 +2039,7 @@ fn perform_instruction(
             plan = *inner;
         }
         if let Plan::Tokens { apart, .. } = &mut plan {
-            *apart = ins.tokens_apart;
+            *apart |= ins.tokens_apart;
         }
         plans[i] = Some(plan);
     }
@@ -2544,13 +2597,16 @@ fn perform_plans(
     let mut tokens = Vec::new();
     let mut created_by = Vec::new();
     let mut groups = Vec::new();
+    let mut attack_options = Vec::new();
     for (i, plan) in plans.iter().enumerate() {
         if let Some(Plan::Tokens {
             tokens: these,
             apart,
+            attack_options: theirs,
             ..
         }) = plan
         {
+            attack_options.push(theirs.clone());
             for t in these {
                 tokens.push(t.clone());
                 created_by.push(i);
@@ -2559,7 +2615,9 @@ fn perform_plans(
         }
     }
     if !tokens.is_empty() {
+        let outer = std::mem::replace(&mut g.token_attack_options, attack_options);
         let made = g.create_tokens_in_groups(tokens, &groups);
+        g.token_attack_options = outer;
         for (i, made) in created_by.into_iter().zip(made) {
             out[i].created.extend(made);
         }

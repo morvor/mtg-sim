@@ -230,7 +230,7 @@ pub struct EntryMods {
 /// whose cards are counted without it.
 fn being_cast_from(g: &Game, ctx: &Ctx, zone: Zone) -> i64 {
     i64::from(ctx.casting_card.is_some_and(|c| {
-        // (It may have been taken off the zone's list already, see `Game::with_card_gone`.)
+        // (It may have been taken off the zone's list already, see `card_gone.rs`.)
         g.obj(c).zone == zone && g.zone_objects(zone).contains(&c)
     }))
 }
@@ -2373,8 +2373,10 @@ impl Game {
                 crate::aggregates::distinct_among(self, *what, sel, ctx)
             }
             Value::OverPlayers(op, f, v) => crate::aggregates::over_players(self, *op, f, v, ctx),
-            Value::Sum(v) => v.iter().map(|x| self.eval_value(x, ctx)).sum(),
-            Value::Diff(a, b) => self.eval_value(a, ctx) - self.eval_value(b, ctx),
+            Value::Sum(v) => (v.iter())
+                .map(|x| self.eval_value(x, ctx))
+                .fold(0, i64::saturating_add),
+            Value::Diff(a, b) => (self.eval_value(a, ctx)).saturating_sub(self.eval_value(b, ctx)),
             Value::Mul(a, b) => (self.eval_value(a, ctx)).saturating_mul(self.eval_value(b, ctx)),
             Value::Div(a, d, up) => {
                 let n = self.eval_value(a, ctx);

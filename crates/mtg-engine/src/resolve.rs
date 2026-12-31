@@ -1154,18 +1154,33 @@ impl Game {
                 let one_controller = players.len() == 1;
                 let creates = !players.is_empty();
                 let mut created = Vec::new();
-                let mut specified: Option<Characteristics> = None;
-                for p in players {
-                    let tc = TokenCreate {
-                        chars: crate::tokens::token_characteristics_in(self, spec, ctx),
-                        card: crate::tokens::predefined_card(spec),
-                        tapped: *tapped,
-                        attacking: None,
-                        copy_of: None,
-                        copy_exceptions: vec![],
-                    };
-                    specified.get_or_insert_with(|| tc.chars.clone());
-                    created.extend(self.create_tokens_maybe_attacking(p, tc, n, *attacking, ctx));
+                let specified = crate::tokens::token_characteristics_in(self, spec, ctx);
+                let tc = TokenCreate {
+                    chars: specified.clone(),
+                    card: crate::tokens::predefined_card(spec),
+                    tapped: *tapped,
+                    attacking: None,
+                    copy_of: None,
+                    copy_exceptions: vec![],
+                };
+                match players.as_slice() {
+                    [] => {}
+                    [p] => {
+                        created = self.create_tokens_maybe_attacking(*p, tc, n, *attacking, ctx);
+                    }
+                    // "Each player creates a 1/1 green Plant creature token" (Grismold, the
+                    // Dreadsower): at the same time (CR 101.4).
+                    several => {
+                        let options = self.token_attack_targets(*attacking, ctx);
+                        let together = (several.iter())
+                            .map(|p| {
+                                let mut tc = tc.clone();
+                                tc.attacking = options.first().copied();
+                                (*p, tc, n, ctx.source)
+                            })
+                            .collect();
+                        created = self.create_tokens_together_attacking(together, options);
+                    }
                 }
                 self.link_to_creator(ctx, &created);
                 ctx.set_prev_value(created.len() as i64);
@@ -1177,12 +1192,10 @@ impl Game {
                 let as_specified = created
                     .iter()
                     .filter(|t| {
-                        specified.as_ref().is_some_and(|c| {
-                            let o = &self.obj(**t).copiable;
-                            o.name == c.name
-                                && o.card_types == c.card_types
-                                && o.subtypes == c.subtypes
-                        })
+                        let o = &self.obj(**t).copiable;
+                        o.name == specified.name
+                            && o.card_types == specified.card_types
+                            && o.subtypes == specified.subtypes
                     })
                     .count() as u32;
                 // "If you do" asks only whether the player created tokens at all, whatever a
@@ -1274,7 +1287,8 @@ impl Game {
                 let sources = crate::copy_rules::token_copy_sources(self, of, ctx);
                 let players = self.eval_players(controller, ctx);
                 let fixed = self.fix_mods(&crate::granted_captures::confine_to_created(mods), ctx);
-                let mut created = Vec::new();
+                // What each attacks is chosen as it's created (CR 508.4).
+                let options = self.token_attack_targets(*attacking, ctx);
                 let mut together = Vec::new();
                 for p in players {
                     for s in &sources {
@@ -1282,23 +1296,20 @@ impl Game {
                             chars: self.obj(*s).copiable.clone(),
                             card: self.obj(*s).card.clone(),
                             tapped: *tapped,
-                            attacking: None,
+                            attacking: options.first().copied(),
                             copy_of: Some(*s),
                             copy_exceptions: fixed.clone(),
                         };
-                        if *attacking {
-                            // What each attacks is chosen as it's created.
-                            created.extend(self.create_tokens_maybe_attacking(p, tc, n, true, ctx));
-                        } else {
-                            together.push((p, tc, n, ctx.source));
-                        }
+                        together.push((p, tc, n, ctx.source));
                     }
                 }
                 // "For each creature target player controls, create a token that's a copy
-                // of that creature" (Clone Legion): the tokens all enter at the same time
-                // (CR 608.2f, 614.12), so none of them sees another enter.
+                // of that creature" (Clone Legion; Mirror-Style Master, tapped and attacking):
+                // the tokens all enter at the same time (CR 608.2f, 614.12), so none of them
+                // sees another enter.
+                let mut created = Vec::new();
                 if !together.is_empty() {
-                    created.extend(self.create_tokens_together(together).into_iter().flatten());
+                    created = self.create_tokens_together_attacking(together, options);
                 }
                 // "tokens created with ~" (CR 607.1d), as for other created tokens.
                 self.link_to_creator(ctx, &created);
@@ -4412,7 +4423,7 @@ impl Game {
     /// token is created (including any more an effect such as Parallel Lives adds), its
     /// controller chooses what it's attacking (CR 508.4), by default what the source is
     /// attacking (see [`Self::attack_target_for_new_attacker`]).
-    fn create_tokens_maybe_attacking(
+    pub(crate) fn create_tokens_maybe_attacking(
         &mut self,
         p: PlayerId,
         mut spec: TokenCreate,
@@ -4422,6 +4433,34 @@ impl Game {
     ) -> Vec<ObjectId> {
         if !attacking {
             return self.create_tokens(p, spec, n, ctx.source);
+        }
+        let options = self.token_attack_targets(attacking, ctx);
+        spec.attacking = options.first().copied();
+        let prev = std::mem::replace(&mut self.token_attack_options, vec![options]);
+        let out = self.create_tokens(p, spec, n, ctx.source);
+        self.token_attack_options = prev;
+        out
+    }
+
+    /// Creates the tokens of `batch` at the same time ([`Game::create_tokens_together`]), those
+    /// that enter attacking attacking one of `options`, their controller's choice for each (CR
+    /// 508.4).
+    fn create_tokens_together_attacking(
+        &mut self,
+        batch: Vec<(PlayerId, TokenCreate, u32, Option<ObjectId>)>,
+        options: Vec<Entity>,
+    ) -> Vec<ObjectId> {
+        let outer = std::mem::replace(&mut self.token_attack_options, vec![options]);
+        let created = self.create_tokens_together(batch).concat();
+        self.token_attack_options = outer;
+        created
+    }
+
+    /// What tokens created attacking may attack (none unless `attacking`), the default first
+    /// (see [`Self::create_tokens_maybe_attacking`]).
+    pub(crate) fn token_attack_targets(&self, attacking: bool, ctx: &Ctx) -> Vec<Entity> {
+        if !attacking {
+            return vec![];
         }
         let preferred = self
             .combat
@@ -4433,11 +4472,7 @@ impl Game {
         if let Some(ds) = ctx.vars.get(&crate::tokens::TOKEN_DEFENDER) {
             options.retain(|t| ds.contains(t));
         }
-        spec.attacking = options.first().copied();
-        let prev = std::mem::replace(&mut self.token_attack_options, options);
-        let out = self.create_tokens(p, spec, n, ctx.source);
-        self.token_attack_options = prev;
-        out
+        options
     }
 
     /// What a creature put onto the battlefield attacking attacks when the effect doesn't

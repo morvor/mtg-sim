@@ -19,7 +19,7 @@
 //! its own, as the log records each: that's also how the tests compare the two
 //! (`tests/cr/r111_tokens_created_at_once.rs`).
 
-use crate::ability::{AbilityKind, Modification, StaticEffect};
+use crate::ability::{Ability, AbilityKind, Modification, StaticEffect};
 use crate::game::Game;
 use crate::object::{Characteristics, ObjKind, Zone};
 use crate::replacement::{EtbInfo, MoveEv, ReplEvent};
@@ -128,9 +128,11 @@ fn moment(g: &Game) -> Moment {
 }
 
 /// Whether the move puts a token just made onto the battlefield, with nothing but what an
-/// effect that creates tokens gives them (`Game::token_entry`).
+/// effect that creates tokens gives them (`Game::token_entry`). (All that a permanent can enter
+/// with is named, for anything new to be thought of here and in [`alike`].)
 fn is_new_token(g: &Game, m: &MoveEv) -> bool {
     let EtbInfo {
+        // What nothing gives a token as it's made.
         exiled_as_it_entered,
         counters_by,
         own_copy_exceptions,
@@ -138,13 +140,37 @@ fn is_new_token(g: &Game, m: &MoveEv) -> bool {
         own_copy_extras,
         before_copy,
         face_down,
+        face_down_way: _,
         transformed,
         blocking,
         as_enters,
         as_enters_effects,
         cast,
         with_mods,
-        ..
+        // Compared by `alike`.
+        tapped: _,
+        counters: _,
+        controller: _,
+        copy_of: _,
+        copy_exceptions: _,
+        copy_values: _,
+        copiable_mods: _,
+        attacking: _,
+        attach_to: _,
+        attach_specified: _,
+        face: _,
+        // The copy effect's id, and what is noted once its counters are worked out.
+        copy_effect: _,
+        counters_settled: _,
+        // Of cards put into a library, exiled or moved with others.
+        arranged_by: _,
+        then_shuffled: _,
+        exiled_with: _,
+        shuffled_by: _,
+        owners_shuffle: _,
+        shuffled_along: _,
+        still_shuffled: _,
+        link: _,
     } = &m.etb;
     m.to == Zone::Battlefield
         && g.obj(m.obj).kind == ObjKind::Token
@@ -202,34 +228,50 @@ fn alike(g: &Game, a: &MoveEv, b: &MoveEv) -> bool {
 
 /// Whether the characteristics are the same, abilities included (the same ones, by their uid).
 fn same(a: &Characteristics, b: &Characteristics) -> bool {
-    let printed = |c: &Characteristics| {
-        c.printed
-            .as_ref()
-            .map(|p| format!("{p:?}"))
-            .unwrap_or_default()
-    };
-    a.name == b.name
-        && a.mana_cost == b.mana_cost
-        && a.color_indicator == b.color_indicator
-        && a.colors == b.colors
-        && a.supertypes == b.supertypes
-        && a.card_types == b.card_types
-        && a.subtypes == b.subtypes
-        && a.abilities.len() == b.abilities.len()
-        && a.abilities
-            .iter()
-            .zip(&b.abilities)
-            .all(|(x, y)| x.uid == y.uid)
-        && (a.power, a.toughness, a.loyalty, a.defense)
-            == (b.power, b.toughness, b.loyalty, b.defense)
-        && a.loyalty_is_x == b.loyalty_is_x
-        && a.hand_modifier == b.hand_modifier
-        && a.life_modifier == b.life_modifier
-        && a.rules_text == b.rules_text
-        && a.all_creature_names == b.all_creature_names
-        && a.interchangeable_names == b.interchangeable_names
-        && a.all_creature_types == b.all_creature_types
-        && printed(a) == printed(b)
+    let Characteristics {
+        name,
+        mana_cost,
+        color_indicator,
+        colors,
+        supertypes,
+        card_types,
+        subtypes,
+        abilities,
+        power,
+        toughness,
+        loyalty,
+        loyalty_is_x,
+        defense,
+        hand_modifier,
+        life_modifier,
+        rules_text,
+        all_creature_names,
+        interchangeable_names,
+        all_creature_types,
+        printed,
+    } = a;
+    let from = |p: &Option<crate::card::PrintedCard>| p.as_ref().map(|p| format!("{p:?}"));
+    let uids = |v: &[Ability]| v.iter().map(|a| a.uid).collect::<Vec<_>>();
+    *name == b.name
+        && *mana_cost == b.mana_cost
+        && *color_indicator == b.color_indicator
+        && *colors == b.colors
+        && *supertypes == b.supertypes
+        && *card_types == b.card_types
+        && *subtypes == b.subtypes
+        && uids(abilities) == uids(&b.abilities)
+        && *power == b.power
+        && *toughness == b.toughness
+        && *loyalty == b.loyalty
+        && *loyalty_is_x == b.loyalty_is_x
+        && *defense == b.defense
+        && *hand_modifier == b.hand_modifier
+        && *life_modifier == b.life_modifier
+        && *rules_text == b.rules_text
+        && *all_creature_names == b.all_creature_names
+        && *interchangeable_names == b.interchangeable_names
+        && *all_creature_types == b.all_creature_types
+        && from(printed) == from(&b.printed)
 }
 
 /// Whether nothing is done as the token enters but putting it there: no counters, nothing it's

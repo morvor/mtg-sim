@@ -4,7 +4,7 @@
 //! creation, one putting of counters on each object and one life gain, whatever shape the
 //! instruction compiles to, so an additive replacement effect applies to it once.
 
-use crate::r_s01_common::{custom_card, stack_library, supported, with_subtype};
+use crate::r_s01_common::{attack_with, custom_card, stack_library, supported, with_subtype};
 use mtg_engine::decision::Answer;
 use mtg_engine::events::Event;
 use mtg_engine::object::Zone;
@@ -355,6 +355,85 @@ fn clone_legions_copies_of_different_creatures_are_one_creation() {
     assert_eq!(mine("Grizzly Bears"), 1, "{}", t.dump_log());
     assert_eq!(mine("Hill Giant"), 1);
     assert_eq!(foods(&t, P0), 1, "{}", t.dump_log());
+}
+
+/// "Whenever this creature attacks, for each attacking modified creature you control, create a
+/// tapped and attacking token that's a copy of that creature." (Mirror-Style Master): one
+/// creation too, though what each of the tokens attacks is chosen as it's created. Grizzly
+/// Bears and Soul Warden ("Whenever another creature enters, you gain 1 life."), each with a
+/// +1/+1 counter, attack with the Master: with Peregrin Took one Food, and the copy of Soul
+/// Warden sees the Bears enter with it.
+#[test]
+fn mirror_style_masters_attacking_copies_of_different_creatures_are_one_creation() {
+    cr!("608.2f", "614.1a", "508.4", "603.6a");
+    interp!("for-each-tokens-counters-life-one-event");
+    ruling!(
+        "Mirror-Style Master",
+        "All of the tokens enter the battlefield at the same time."
+    );
+    supported("Mirror-Style Master");
+    let mut t = TestGame::new(3);
+    t.battlefield(P0, "Peregrin Took");
+    let master = t.battlefield(P0, "Mirror-Style Master");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let warden = t.battlefield(P0, "Soul Warden");
+    for c in [bears, warden] {
+        t.g.add_counters(Entity::Object(c), counters::PLUS1, 1, None);
+    }
+    t.set_step(P0, Step::BeginningOfCombat);
+    // The Bears are sent at P1, as the Food would be if it were a creature, the Warden at P2.
+    for p in [P1, P1, P2] {
+        t.answer_choose(P0, &[Entity::Player(p)]);
+    }
+    let there = Entity::Player(P1);
+    attack_with(&mut t, &[(master, there), (bears, there), (warden, there)]);
+    t.resolve_all();
+    let combat = t.g.combat.as_ref().expect("combat");
+    let mut sent = Vec::new();
+    for name in ["Grizzly Bears", "Soul Warden"] {
+        let copies = t.named_on_battlefield(name);
+        let [_, copy] = copies[..] else {
+            panic!("{copies:?}");
+        };
+        assert!(t.obj_now(copy).tapped);
+        sent.push(combat.attack_target(copy));
+    }
+    assert_eq!(sent, [P1, P2].map(|p| Some(Entity::Player(p))));
+    assert_eq!(foods(&t, P0), 1, "{}", t.dump_log());
+    assert_eq!(t.life(P0), 20 + 2 + 1);
+}
+
+/// "Whenever this creature attacks, for each opponent, create a tapped token that's a copy of
+/// the exiled card attacking that opponent." (Mardu Siegebreaker): what each token attacks is
+/// part of what it's created as, so each opponent's is a creation of its own (with Peregrin
+/// Took, a Food for each), but they're all created at the same time: of three copies of Soul
+/// Warden, each sees the other two enter.
+#[test]
+fn tokens_sent_at_each_opponent_are_created_at_the_same_time() {
+    cr!("608.2f", "614.1a", "508.4", "603.6a");
+    interp!("for-each-tokens-counters-life-one-event");
+    ruling!(
+        "Soul Warden",
+        "If this creature enters at the same time as one or more other creatures, its ability will trigger for each of those other creatures."
+    );
+    supported("Mardu Siegebreaker");
+    let mut t = TestGame::new(4);
+    t.battlefield(P0, "Peregrin Took");
+    let warden = t.battlefield(P0, "Soul Warden");
+    t.answer_targets(P0, &[Entity::Object(warden)]);
+    let siegebreaker = t.enter(P0, "Mardu Siegebreaker");
+    t.resolve_all();
+    assert!(t.in_exile("Soul Warden"));
+    let life = t.life(P0);
+    attack_with(&mut t, &[(siegebreaker, Entity::Player(P1))]);
+    t.resolve_all();
+    let combat = t.g.combat.as_ref().expect("combat");
+    let sent: Vec<_> = (t.named_on_battlefield("Soul Warden").iter())
+        .map(|w| combat.attack_target(*w))
+        .collect();
+    assert_eq!(sent, [P1, P2, P3].map(|p| Some(Entity::Player(p))));
+    assert_eq!(foods(&t, P0), 3, "{}", t.dump_log());
+    assert_eq!(t.life(P0), life + 3 * 2);
 }
 
 #[test]

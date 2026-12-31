@@ -2,11 +2,13 @@
 //! replacement effects made (CR 614.12, 701.7a), and tokens that are alike are worked out once
 //! (`alike_tokens.rs`), which changes nothing.
 
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::layers::computations;
 use mtg_engine::properties::agent::full_text;
 use mtg_engine::replace_log;
 use mtg_engine::testing::*;
 use mtg_engine::token_limit::MAX_TOKENS;
+use mtg_engine::turn::Step;
 use mtg_engine::*;
 
 fn supported(name: &str) {
@@ -195,6 +197,231 @@ fn tokens_worked_out_together_enter_as_they_do_each_on_its_own() {
             "{mine:?}: {shared} computations, {each} each on its own"
         );
     }
+}
+
+/// Plays a situation with the tokens that are alike worked out together, and again with each on
+/// its own: the two games are the same. Returns the first.
+fn played_either_way(play: impl Fn() -> TestGame) -> TestGame {
+    let t = play();
+    let (u, _) = replace_log::capture("each on its own", &play);
+    assert_eq!(full_text(&t.g), full_text(&u.g));
+    t
+}
+
+/// Tokens with something of their own: what each attacks, Roles attached to one creature,
+/// counters each enters with, planeswalkers, copies of several tokens.
+#[test]
+fn tokens_that_enter_with_more_are_worked_out_like_each_on_its_own() {
+    cr!("614.12", "508.4", "122.6", "306.5b", "303.7a", "704.5z");
+    ruling!(
+        "Anointed Procession",
+        "then apply those abilities individually for each one."
+    );
+    ruling!(
+        "Doubling Season",
+        "Doubling Season affects permanents that enter with counters."
+    );
+    for name in [
+        "Dalkovan Packbeasts",
+        "Monstrous Rage",
+        "Eyes of Gitaxias",
+        "Jace, Cunning Castaway",
+        "Rhys the Redeemed",
+        "Raise the Alarm",
+    ] {
+        supported(name);
+    }
+    // Mobilize 3 and as many again, sent at three things.
+    let t = played_either_way(|| {
+        let mut t = TestGame::new(3);
+        t.battlefield(P0, "Anointed Procession");
+        let ox = t.battlefield(P0, "Dalkovan Packbeasts");
+        let jace = t.battlefield(P2, "Jace, Cunning Castaway");
+        t.advance_to(P0, Step::BeginningOfCombat);
+        let attack = Answer::Attackers(vec![(ox, Entity::Player(P1))]);
+        t.answer(P0, DecisionKind::Attackers, attack);
+        let there = [Entity::Object(jace), Entity::Player(P1), Entity::Player(P2)];
+        for at in there.iter().chain(&there) {
+            t.answer_choose(P0, &[*at]);
+        }
+        t.advance_to(P0, Step::DeclareBlockers);
+        t
+    });
+    let combat = t.g.combat.as_ref().expect("combat");
+    let mut attacked: Vec<_> = (t.named_on_battlefield("Warrior Token").iter())
+        .map(|w| combat.attack_target(*w))
+        .collect();
+    assert_eq!(attacked.len(), 6);
+    assert_eq!(attacked[..3], attacked[3..]);
+    attacked.truncate(3);
+    attacked.dedup();
+    assert_eq!(attacked.len(), 3);
+    // Two Monster Roles on one creature: the newer one stays.
+    let rage = ("Mountain", 1);
+    let t = played_either_way(|| {
+        let mine = ["Anointed Procession", "Grizzly Bears"];
+        let mut t = cast_among(&mine, &[], rage, "Monstrous Rage", &["Grizzly Bears"]);
+        t.resolve_all();
+        t
+    });
+    assert_eq!(t.g.history.tokens_created[&P0], 2);
+    assert_eq!(t.named_on_battlefield("Monster").len(), 1);
+    assert_eq!(t.pt(t.named_on_battlefield("Grizzly Bears")[0]), (5, 3));
+    // Incubate 3: two Incubators, each with twice the counters.
+    let t = played_either_way(|| {
+        let mine = ["Doubling Season"];
+        let mut t = cast_among(&mine, &[], ("Island", 3), "Eyes of Gitaxias", &[]);
+        t.resolve_all();
+        t
+    });
+    let incubators = t.named_on_battlefield("Incubator Token");
+    assert_eq!(incubators.len(), 2);
+    assert!(incubators.iter().all(|i| t.counters(*i, "+1/+1") == 6));
+    // Two planeswalkers, and as many again, each with twice the loyalty of a Jace.
+    let t = played_either_way(|| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Doubling Season");
+        let jace = t.battlefield(P0, "Jace, Cunning Castaway");
+        t.g.obj_mut(jace).counters.insert("loyalty".into(), 5);
+        t.advance_to(P0, Step::PrecombatMain);
+        t.activate(P0, jace, 2, &[]).expect("-5");
+        t.resolve_all();
+        t
+    });
+    let jaces = t.named_on_battlefield("Jace, Cunning Castaway");
+    assert_eq!(jaces.len(), 4);
+    assert!(jaces.iter().all(|j| t.counters(*j, "loyalty") == 6));
+    // A copy of each of four tokens, and as many again.
+    let t = played_either_way(|| {
+        let mine = ["Anointed Procession", "Rhys the Redeemed"];
+        let mut t = cast_among(&mine, &[], ("Plains", 8), "Raise the Alarm", &[]);
+        t.resolve_all();
+        t.advance_to(P0, Step::PrecombatMain);
+        let rhys = t.named_on_battlefield("Rhys the Redeemed")[0];
+        t.activate(P0, rhys, 1, &[]).expect("copies");
+        t.resolve_all();
+        t
+    });
+    assert_eq!(t.named_on_battlefield("Soldier Token").len(), 12);
+}
+
+/// Tokens an opponent creates under a player's control ("each token that would be created under
+/// an opponent's control this turn is created under your control instead"): the opponent's
+/// Academy Manufactor applies, as they still create the token (and own what's made, CR 111.2),
+/// and so does what doubles the player's tokens; all of them enter in one event.
+#[test]
+fn tokens_created_under_another_players_control_enter_together() {
+    cr!("111.2", "614.12", "603.2c", "616.1");
+    ruling!(
+        "Crafty Cutpurse",
+        "Crafty Cutpurse’s replacement effect is applied before any other replacement effects that would also modify how the token enters the battlefield."
+    );
+    for name in ["Crafty Cutpurse", "Cloakwood Swarmkeeper"] {
+        supported(name);
+    }
+    let t = played_either_way(|| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Cloakwood Swarmkeeper");
+        t.battlefield(P0, "Anointed Procession");
+        t.battlefield(P1, "Academy Manufactor");
+        t.lands(P1, "Mountain", 1);
+        t.advance_to(P1, Step::PrecombatMain);
+        t.enter(P0, "Crafty Cutpurse");
+        t.resolve_all();
+        let strike = t.hand(P1, "Strike It Rich");
+        t.cast(P1, strike).go();
+        t.resolve_all();
+        t
+    });
+    for kind in ["Clue Token", "Food Token", "Treasure Token"] {
+        let made = t.named_on_battlefield(kind);
+        assert_eq!(made.len(), 2, "{kind}");
+        for o in made {
+            assert_eq!((t.obj_now(o).controller, t.obj_now(o).owner), (P0, P1));
+        }
+    }
+    let keeper = t.named_on_battlefield("Cloakwood Swarmkeeper")[0];
+    assert_eq!(t.counters(keeper, "+1/+1"), 1);
+}
+
+/// Creatures entering together see each other enter: of five copies of Soul Warden and the five
+/// Squirrels Chatterfang adds, each copy triggers for the nine others, and the Warden there
+/// before for all ten.
+#[test]
+fn tokens_created_together_see_each_other_enter() {
+    cr!("603.6a", "603.2c", "707.2");
+    ruling!(
+        "Soul Warden",
+        "If this creature enters at the same time as one or more other creatures, its ability will trigger for each of those other creatures."
+    );
+    let t = played_either_way(|| {
+        let mut t = cast_among(
+            &["Soul Warden", "Chatterfang, Squirrel General"],
+            &[],
+            ("Island", 9),
+            "Rite of Replication",
+            &["Soul Warden"],
+        );
+        t.resolve_all();
+        t
+    });
+    assert_eq!(t.named_on_battlefield("Soul Warden").len(), 6);
+    assert_eq!(t.named_on_battlefield("Squirrel Token").len(), 5);
+    assert_eq!(t.life(P0), 20 + 10 + 5 * 9);
+}
+
+/// "At the beginning of your end step, each player creates a 1/1 green Plant creature token."
+/// (Grismold, the Dreadsower): the players create them at the same time, so the Soul Warden the
+/// second player creates instead (Mirrormind Crown) sees the first player's Plant enter.
+#[test]
+fn the_tokens_each_player_creates_enter_at_the_same_time() {
+    cr!("101.4", "603.6a");
+    ruling!(
+        "Soul Warden",
+        "If this creature enters at the same time as one or more other creatures, its ability will trigger for each of those other creatures."
+    );
+    for name in ["Grismold, the Dreadsower", "Mirrormind Crown"] {
+        supported(name);
+    }
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Grismold, the Dreadsower");
+    let warden = t.battlefield(P1, "Soul Warden");
+    let crown = t.battlefield(P1, "Mirrormind Crown");
+    assert!(t.g.attach(crown, Entity::Object(warden)));
+    t.answer_yes(P1, true);
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Plant Token").len(), 1);
+    assert_eq!(t.named_on_battlefield("Soul Warden").len(), 2);
+    // The equipped Warden saw the Plant and the other Warden enter, that one the Plant.
+    assert_eq!(t.life(P1), 23, "{}", t.dump_log());
+}
+
+/// The tokens of every kind a creation became get their timestamps in one order, which their
+/// controller chooses (CR 613.7m): here the Treasure is the oldest, then the Food.
+#[test]
+fn the_tokens_of_a_creation_are_put_in_one_order() {
+    cr!("613.7m", "614.1a");
+    let mut t = cast_among(
+        &["Academy Manufactor"],
+        &[],
+        ("Mountain", 1),
+        "Strike It Rich",
+        &[],
+    );
+    t.answer(P0, DecisionKind::Order, Answer::Indices(vec![2, 1, 0]));
+    let from = t.asked().len();
+    t.resolve();
+    let orders: Vec<usize> = (t.asked()[from..].iter())
+        .filter_map(|(_, d)| match d {
+            Decision::Order { items, .. } => Some(items.len()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(orders, [3]);
+    let since = |kind: &str| t.obj_now(t.named_on_battlefield(kind)[0]).timestamp;
+    assert!(since("Treasure Token") < since("Food Token"));
+    assert!(since("Food Token") < since("Clue Token"));
 }
 
 /// Of the tokens one creation makes, none affects how another enters: a creature entering at
