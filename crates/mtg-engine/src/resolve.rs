@@ -915,7 +915,6 @@ impl Game {
                         fighters(self, b, ctx).first().copied(),
                     ),
                 };
-                ctx.set_var(vars::FOUGHT, vec![]);
                 if let (Some(a), Some(b)) = (a, b) {
                     let pa = self.obj(a).power().max(0) as u32;
                     let pb = self.obj(b).power().max(0) as u32;
@@ -945,10 +944,7 @@ impl Game {
                     let mut fought = vec![a, b];
                     fought.dedup();
                     self.emit_fought(&fought);
-                    ctx.set_var(
-                        vars::FOUGHT,
-                        fought.into_iter().map(Entity::Object).collect(),
-                    );
+                    crate::procedures::note_fought(ctx, fought);
                 }
             }
             Effect::AddCounters { .. } => {

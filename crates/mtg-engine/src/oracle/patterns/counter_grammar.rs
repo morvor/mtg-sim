@@ -1062,27 +1062,24 @@ fn while_it_has_counter(l: &str, b: &mut Builder) -> Option<Effect> {
         }
         (clause.to_string(), has_counter_on_it(c)?)
     };
+    // The words of a quoted ability stay as they are.
+    let (own, quoted) = clause.split_at(clause.find('"').unwrap_or(clause.len()));
     // The state the object is in ("is", "'s", "has") as an effect that begins now.
-    let clause = if let Some(r) = clause.strip_prefix("it's ") {
+    let own = if let Some(r) = own.strip_prefix("it's ") {
         format!("it becomes {r}")
     } else {
-        let (subject, rest) = clause
-            .split_once(" is ")
-            .map(|(s, r)| (s.to_string(), format!("becomes {r}")))
-            .unwrap_or_else(|| (String::new(), clause.clone()));
-        if subject.is_empty() {
-            clause.clone()
-        } else {
-            format!("{subject} {rest}")
+        match own.split_once(" is ") {
+            Some((subject, r)) => format!("{subject} becomes {r}"),
+            None => own.to_string(),
         }
     };
-    // "Each of those creatures has "At the beginning of your upkeep, ..."": the verb, not
-    // the words of the quoted ability.
-    let clause = match clause.split_once(" has \"") {
-        Some((subject, quote)) if !subject.contains('"') => format!("{subject} gains \"{quote}"),
-        _ => clause,
+    // "Each of those creatures has "At the beginning of your upkeep, ..."".
+    let own = match own.strip_suffix(" has ") {
+        Some(subject) if !quoted.is_empty() => format!("{subject} gains "),
+        _ => own,
     };
-    let clause = clause.replace(" and has ", " and gains ");
+    let own = own.replace(" and has ", " and gains ");
+    let clause = format!("{own}{quoted}");
     let mut e = crate::oracle::effects::parse_clause(&format!("{clause} until end of turn"), b)?;
     if with_duration(&mut e, &Duration::WhileAffectedHasCounter(kind)) == 0 {
         return None;

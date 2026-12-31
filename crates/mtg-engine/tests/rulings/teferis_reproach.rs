@@ -86,7 +86,7 @@ fn what_is_attached_to_a_permanent_phases_out_and_in_with_it() {
 
 #[test]
 fn an_event_replaced_by_gaining_life_is_replaced_by_nothing() {
-    cr!("119.10", "614.1a", "614.11");
+    cr!("614.1a", "614.6", "614.11", "614.17");
     ruling!(
         "Teferi's Reproach",
         "Effects that replace an event with having that player gain life (like Words of Worship's effect does) or having them lose life will apply and end up replacing the event with nothing."
@@ -108,7 +108,7 @@ fn an_event_replaced_by_gaining_life_is_replaced_by_nothing() {
 
 #[test]
 fn a_replacement_of_that_player_gaining_life_cant_apply() {
-    cr!("119.10", "614.1a", "119.7");
+    cr!("119.7", "614.17c");
     ruling!(
         "Teferi's Reproach",
         "Effects that would replace having that player gain life with some other event won't be able to be applied because it's impossible for them to gain life. The same is true for effects that would replace having them lose life with some other event."
@@ -204,7 +204,7 @@ fn a_token_phases_in_as_its_controllers_next_untap_step_begins() {
 
 #[test]
 fn that_players_life_total_isnt_exchanged() {
-    cr!("119.7", "119.8", "701.12b");
+    cr!("119.7", "119.8", "701.12a", "701.12c");
     ruling!(
         "Teferi's Reproach",
         "If an effect would cause that player to exchange life totals with another player, the exchange won't happen. Neither player's life total changes."
@@ -228,7 +228,7 @@ fn that_players_life_total_isnt_exchanged() {
 
 #[test]
 fn that_players_life_total_isnt_set() {
-    cr!("119.5", "119.10");
+    cr!("119.5", "614.17", "101.3");
     ruling!(
         "Teferi's Reproach",
         "If an effect would set that player's life total to a certain number that's different than their current life total, that part of the effect won't do anything."
@@ -240,6 +240,13 @@ fn that_players_life_total_isnt_set() {
     reproach(&mut t);
     cast_resolve(&mut t, P0, "Repay in Kind", &[]);
     assert_eq!((t.life(P0), t.life(P1), t.life(P2)), (5, 20, 5));
+    // Arbiter of Knollridge: "each player's life total becomes the highest life total among
+    // all players."
+    let mut t = TestGame::new(3);
+    set_life(&mut t, P2, 30);
+    reproach(&mut t);
+    cast_resolve(&mut t, P0, "Arbiter of Knollridge", &[]);
+    assert_eq!((t.life(P0), t.life(P1), t.life(P2)), (30, 20, 30));
 }
 
 /// P1 takes P0's Grizzly Bears with Act of Treason on P1's turn; then P0 casts Teferi's
@@ -367,7 +374,7 @@ fn damage_that_cant_be_prevented_has_its_other_effects() {
 
 #[test]
 fn spells_that_would_change_that_players_life_total_still_resolve() {
-    cr!("119.10", "608.2c");
+    cr!("101.3", "614.17", "608.2c");
     ruling!(
         "Teferi's Reproach",
         "Spells and abilities that would normally cause that player to gain or lose life still resolve while their life total can't change, but the life-gain or life-loss part simply has no effect."
@@ -453,7 +460,7 @@ fn phased_out_permanents_do_nothing_and_cant_be_chosen() {
 
 #[test]
 fn protection_from_everything_means_three_things() {
-    cr!("702.16b", "702.16c", "702.16e", "704.5m", "303.4c");
+    cr!("702.16b", "702.16c", "702.16e", "702.16j", "704.5m", "303.4c");
     release_note!("Teferi's Reproach", "b2c2a043");
     let mut t = TestGame::new(2);
     let curse = attach_new(&mut t, P0, "Curse of Vitality", Entity::Player(P1));

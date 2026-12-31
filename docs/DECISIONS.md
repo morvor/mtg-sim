@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (204): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (82): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; or outside sources (a judge's or a rules manager's answer) settled it ("Settled from outside sources, <date>"), which the user can overrule; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (111): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (34): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (35): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
 - [Ruling discrepancies](#ruling-discrepancies) (101): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (17): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-431 register entries: 204 decided by the user, 82 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 34 provisional, 0 needing a source line.
+432 register entries: 204 decided by the user, 82 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 35 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -1059,6 +1059,9 @@ Awaiting the user.
 - **`a-color-no-permanent-has-isnt-the-most-common`**: A color no permanent has isn't "the most common color" or tied for it, even when every permanent is colorless (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#a-color-no-permanent-has-isnt-the-most-common-a-color-no-permanent-has-isnt-the-most-common-color-or-tied-for-it-even-when-every-permanent-is-colorless))
   - Question: Thran Lens ("All permanents are colorless.") is on the battlefield, so no permanent has a color. Is white tied for most common with the other four, at zero, so that Ruham Djinn gets -2/-2?
   - Reading proposed: Provisional (review of deep-review-dec25, Dec 25). No: Ruham Djinn is 5/5. A color is the most common, or tied for it, only if a permanent has it.
+- **`goaded-again-by-the-same-player-for-longer`**: A creature the same player goaded twice stays goaded until the later of the two ends (interpretation, [combat](interpretations/combat.md#goaded-again-by-the-same-player-for-longer-a-creature-the-same-player-goaded-twice-stays-goaded-until-the-later-of-the-two-ends))
+  - Question: Most goading ends at the goading player's next turn, but some effects goad for longer: "goaded for as long as you control Kang", "goaded for the rest of the game", an Aura's "enchanted creature ... is goaded". …
+  - Reading proposed: Provisional (review of cards7-combat, Dec 31). No: each effect lasts as long as it says, and the creature is goaded by that player as long as either does. It counts once, as one goading player with one set of requirements. …
 - **`enters-with-if-it-copied-lost-to-a-later-copy-effect`**: "If you do, it enters with ..." after "you may have this creature enter as a copy" doesn't happen if another copy effect is applied after that one (interpretation, [copy](interpretations/copy.md#enters-with-if-it-copied-lost-to-a-later-copy-effect-if-you-do-it-enters-with--after-you-may-have-this-creature-enter-as-a-copy-doesnt-happen-if-another-copy-effect-is-applied-after-that-one))
   - Question: Dominion Saboteur enters as a copy of a Clone that copied nothing and has two +1/+1 counters on it, and the ability it copied then has it enter as a copy of a Hill Giant. Does it enter with two +1/+1 counters?
   - Reading proposed: Provisional (work item cards7-statics, Dec 24). No. The second sentence says in other words what Altered Ego's exception says, an additional effect of the replacement effect that has it enter as a copy, and is lost like it (707.9e). …

@@ -1196,8 +1196,8 @@ fn referent_subject(s: &str, b: &mut Builder) -> Option<(Sel, Filter)> {
         let f = Filter::and(vec![f, Filter::In(Box::new(Sel::Var(REFERENT)))]);
         return Some((Sel::Var(vars::DAMAGED), f));
     }
-    // "a creature that fought this way": the creatures the latest fight instruction had
-    // fight (none if they didn't, CR 701.14b), of that kind.
+    // "a creature that fought this way": the creatures that fought as the text said (none
+    // if they didn't, CR 701.14b), of that kind.
     if let Some(r) = s
         .strip_prefix("a ")
         .or_else(|| s.strip_prefix("an "))

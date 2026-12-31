@@ -1,6 +1,7 @@
 //! cards7-combat: combat and effects on players (`oracle/patterns/combat_7.rs`), each card
 //! played. Teferi's Reproach's rulings are in `tests/rulings/teferis_reproach.rs`, neutral
-//! wordings of the grammar in `combat_7_wordings.rs`.
+//! wordings of the grammar in `combat_7_wordings.rs`, further situations in
+//! `combat_7_review.rs`.
 
 use super::combat2_common::{attacks_now, controller, declare, legal_attack};
 use super::libraries_7::{activate, asked, casts};
@@ -14,20 +15,20 @@ use mtg_engine::turn::{Stage, Step};
 use mtg_engine::types::*;
 use mtg_engine::*;
 
-fn pl(p: PlayerId) -> Entity {
+pub fn pl(p: PlayerId) -> Entity {
     Entity::Player(p)
 }
 
-fn ob(id: ObjectId) -> Entity {
+pub fn ob(id: ObjectId) -> Entity {
     Entity::Object(id)
 }
 
-fn phased_out(t: &TestGame, id: ObjectId) -> bool {
+pub fn phased_out(t: &TestGame, id: ObjectId) -> bool {
     t.obj_now(id).phased_out
 }
 
 /// `p` gains control of `id` for good.
-fn give(t: &mut TestGame, id: ObjectId, p: PlayerId) {
+pub fn give(t: &mut TestGame, id: ObjectId, p: PlayerId) {
     use mtg_engine::ability::{Duration, Effect, PlayerRef, Sel};
     let mut ctx = mtg_engine::eval::Ctx::new(None, p);
     ctx.targets = vec![vec![ob(t.g.current(id))]];
@@ -43,13 +44,13 @@ fn give(t: &mut TestGame, id: ObjectId, p: PlayerId) {
     t.settle();
 }
 
-fn phase_out(t: &mut TestGame, id: ObjectId) {
+pub fn phase_out(t: &mut TestGame, id: ObjectId) {
     mtg_engine::keyword_impls::phase_out(&mut t.g, vec![id]);
     t.g.recompute();
     t.settle();
 }
 
-fn destroy(t: &mut TestGame, id: ObjectId) {
+pub fn destroy(t: &mut TestGame, id: ObjectId) {
     let id = t.g.current(id);
     t.g.destroy(id, None);
     t.settle();
@@ -82,7 +83,7 @@ fn after_combat(t: &mut TestGame) -> Step {
 // --- Balefang the Unslayable ---------------------------------------------------------
 
 /// P0's Balefang enters with P1 as the target: P1's Baneslayer Angel tokens.
-fn balefang(t: &mut TestGame) -> (ObjectId, Vec<ObjectId>) {
+pub fn balefang(t: &mut TestGame) -> (ObjectId, Vec<ObjectId>) {
     supported("Balefang the Unslayable");
     t.answer_targets(P0, &[pl(P1)]);
     let b = t.enter(P0, "Balefang the Unslayable");
@@ -188,7 +189,7 @@ fn balefang_stops_everyones_life_gain() {
 // --- Kang, Suspicious Captain --------------------------------------------------------
 
 /// P0's Kang enters with `target` as the target; its ability is on the stack.
-fn kang(t: &mut TestGame, target: ObjectId) -> ObjectId {
+pub fn kang(t: &mut TestGame, target: ObjectId) -> ObjectId {
     supported("Kang, Suspicious Captain");
     t.answer_targets(P0, &[ob(target)]);
     let k = t.enter(P0, "Kang, Suspicious Captain");
@@ -290,7 +291,7 @@ fn kang_goads_nothing_if_it_or_the_target_is_gone_first() {
 
 /// P1 attacks with creatures; P0 casts Tuvok with flash, choosing `targets`. Its enters
 /// ability (if it triggered) is on the stack.
-fn tuvok(t: &mut TestGame, attack: &[(ObjectId, Entity)], targets: &[ObjectId]) {
+pub fn tuvok(t: &mut TestGame, attack: &[(ObjectId, Entity)], targets: &[ObjectId]) {
     tuvok_at(t, P1, attack, targets);
 }
 
@@ -472,7 +473,7 @@ fn tuvok_outside_the_declare_attackers_step_doesnt_trigger() {
 // --- T'Pring, Never Parted -----------------------------------------------------------
 
 /// P0's T'Pring enters choosing `mine` and `theirs`; the ability is on the stack.
-fn tpring(t: &mut TestGame, mine: ObjectId, theirs: ObjectId) -> ObjectId {
+pub fn tpring(t: &mut TestGame, mine: ObjectId, theirs: ObjectId) -> ObjectId {
     supported("T'Pring, Never Parted");
     t.answer_targets(P0, &[ob(mine)]);
     t.answer_targets(P0, &[ob(theirs)]);
@@ -586,8 +587,8 @@ fn tpring_isnt_the_creature_you_choose() {
 
 // --- Merciful Mandate ----------------------------------------------------------------
 
-/// P1 attacks P0 with a Hill Giant that P0's Grizzly Bears (tapped until then) may block:
-/// P0 casts Merciful Mandate in P1's declare attackers step.
+/// P1 attacks P0 with two creatures, one of which P0 blocks: P0 casts Merciful Mandate in
+/// the declare blockers step, in response to a spell of P1's.
 #[test]
 fn merciful_mandate_ends_the_combat_phase_in_order() {
     cr!("725.2", "725.2b", "725.2c", "725.2d", "725.2e", "500.5a");
@@ -707,22 +708,21 @@ fn merciful_mandate_with_the_second_main_phase_skipped() {
         casts(&mut t, P0, "Merciful Mandate", None);
         t.answer_yes(P0, true);
         t.resolve_all();
+        // The steps in which a player gets priority in the rest of this turn (none does in
+        // the cleanup step).
         let turn = t.g.turn.number;
         let mut steps = Vec::new();
         for _ in 0..200 {
+            t.g.advance();
             if t.g.turn.number != turn {
                 break;
             }
-            t.g.advance();
-            // (The players don't get priority in the cleanup step.)
             if t.g.turn.stage == Stage::Priority && steps.last() != Some(&t.g.turn.step) {
                 steps.push(t.g.turn.step);
             }
         }
-        // The next turn begins after a cleanup step in which nobody got priority.
         assert_eq!(t.g.turn.number, turn + 1);
-        let next = Step::Upkeep;
-        steps.retain(|s| *s != next);
+        assert_eq!(t.g.turn.active, P0);
         let expected = if skip_end { vec![] } else { vec![Step::End] };
         assert_eq!(steps, expected, "skip_end: {skip_end}");
     }
@@ -781,18 +781,17 @@ fn merciful_mandate_outside_combat_or_declined_only_untaps() {
 
 // --- Peace in Our Time ---------------------------------------------------------------
 
-fn peace(t: &mut TestGame) -> ObjectId {
+pub fn peace(t: &mut TestGame) -> ObjectId {
     supported("Peace in Our Time");
     t.battlefield(P0, "Peace in Our Time")
 }
 
 #[test]
 fn peace_in_our_time_a_player_who_draws_cant_attack() {
-    cr!("507.1", "508.1c", "611.2c", "608.2c");
+    cr!("603.2b", "508.1c", "611.2c", "608.2c");
     let mut t = TestGame::new(3);
     let e = peace(&mut t);
     let bears = t.battlefield(P1, "Grizzly Bears");
-    let mine = t.battlefield(P0, "Hill Giant");
     t.set_step(P1, Step::PrecombatMain);
     t.advance_to(P1, Step::BeginningOfCombat);
     let hand = t.hand_size(P1);
@@ -819,7 +818,6 @@ fn peace_in_our_time_a_player_who_draws_cant_attack() {
     assert!(legal_attack(&mut t, &[(theirs, pl(P0))]));
     t.advance_to(P1, Step::BeginningOfCombat);
     assert!(legal_attack(&mut t, &[(bears, pl(P0)), (late, pl(P2))]));
-    let _ = mine;
 }
 
 #[test]
@@ -1074,10 +1072,10 @@ fn uss_defiant_with_no_target_and_with_an_illegal_one() {
 
 // --- Selenia, the Cursed Heart -------------------------------------------------------
 
-const CURSE: &str = "Selenia's Curse";
+pub const CURSE: &str = "Selenia's Curse";
 
 /// P0's Selenia dies with P1 as the target: the Curse token.
-fn selenia_dies(t: &mut TestGame, s: ObjectId) -> Option<ObjectId> {
+pub fn selenia_dies(t: &mut TestGame, s: ObjectId) -> Option<ObjectId> {
     supported("Selenia, the Cursed Heart");
     let before = t.named_on_battlefield(CURSE);
     t.answer_targets(P0, &[pl(P1)]);
@@ -1151,7 +1149,28 @@ fn selenia_doubles_life_gained_and_two_double_it_twice() {
 
 #[test]
 fn selenias_curse_with_a_player_who_cant_be_enchanted() {
-    cr!("303.4i", "702.16c", "608.2b");
+    cr!("303.4i", "702.16b", "702.16c", "608.2b");
+    // P1 has protection from enchantments, so Selenia's ability can target them (its source
+    // was a creature) but a Curse can't enchant them: the token isn't created.
+    let mut t = TestGame::new(2);
+    let s = t.battlefield(P0, "Selenia, the Cursed Heart");
+    let ward = super::combat_7_wordings::custom_card(
+        "Ward Drill",
+        "Artifact",
+        None,
+        "You have protection from enchantments.",
+    );
+    t.custom(P1, ward, Zone::Battlefield);
+    t.answer_targets(P0, &[pl(P1)]);
+    destroy(&mut t, s);
+    assert_eq!(t.stack_len(), 1);
+    t.resolve_all();
+    assert!(t.named_on_battlefield(CURSE).is_empty());
+    assert!(!t
+        .g
+        .turn_events
+        .iter()
+        .any(|e| matches!(e, Event::TokenCreated { .. })));
     // P1 gains protection from everything in response (Teferi's Protection): the target is
     // illegal, so the ability doesn't resolve and there's no token.
     let mut t = TestGame::new(2);
@@ -1166,7 +1185,7 @@ fn selenias_curse_with_a_player_who_cant_be_enchanted() {
 
 #[test]
 fn a_copy_of_selenia_makes_the_same_curse() {
-    cr!("707.2", "111.3", "201.5b", "704.5j");
+    cr!("707.2", "111.3", "111.4", "704.5j");
     // P0's Clone copies P1's Selenia and dies first: its Curse is named "Selenia's Curse"
     // too (a name in the ability's text), so a second one of P0's meets the legend rule.
     let mut t = TestGame::new(2);
@@ -1205,10 +1224,10 @@ fn two_curses_on_one_player_double_twice() {
 
 // --- Olinda the Oblivious -------------------------------------------------------------
 
-const ODOR: &str = "odor";
+pub const ODOR: &str = "odor";
 
 /// P0's Olinda enters choosing one creature of each opponent's, and its ability resolves.
-fn olinda(t: &mut TestGame, targets: &[ObjectId]) -> ObjectId {
+pub fn olinda(t: &mut TestGame, targets: &[ObjectId]) -> ObjectId {
     supported("Olinda the Oblivious");
     for x in targets {
         t.answer_targets(P0, &[ob(*x)]);
@@ -1222,7 +1241,7 @@ fn olinda(t: &mut TestGame, targets: &[ObjectId]) -> ObjectId {
 }
 
 /// How many abilities trigger at the beginning of `p`'s next upkeep; they resolve.
-fn upkeep(t: &mut TestGame, p: PlayerId) -> usize {
+pub fn upkeep(t: &mut TestGame, p: PlayerId) -> usize {
     t.advance_to(t.g.turn.active, Step::End);
     t.advance_to(p, Step::Upkeep);
     t.settle();
@@ -1321,7 +1340,7 @@ fn olindas_ability_triggers_once_with_several_counters() {
 
 #[test]
 fn olinda_when_no_counter_can_be_put_gives_nothing() {
-    cr!("611.2b", "614.16");
+    cr!("611.2b", "614.17");
     // Solemnity: "Counters can't be put on artifacts, creatures, enchantments, or lands."
     supported("Solemnity");
     let mut t = TestGame::new(2);
@@ -1349,7 +1368,7 @@ fn unlucky() -> CardDef {
 }
 
 /// P0 activates it, choosing the players `to` in turn, and it resolves.
-fn unload(t: &mut TestGame, to: &[PlayerId]) {
+pub fn unload(t: &mut TestGame, to: &[PlayerId]) {
     let w = t.custom(P0, unlucky(), Zone::Battlefield);
     t.g.add_counters(ob(w), "loyalty", 3, None);
     assert!(activate(t, P0, w, &[]));
@@ -1359,14 +1378,14 @@ fn unload(t: &mut TestGame, to: &[PlayerId]) {
     t.resolve_all();
 }
 
-fn curse_on(t: &mut TestGame, p: PlayerId, name: &str, on: PlayerId) -> ObjectId {
+pub fn curse_on(t: &mut TestGame, p: PlayerId, name: &str, on: PlayerId) -> ObjectId {
     supported(name);
     let c = t.battlefield(p, name);
     assert!(t.g.attach(c, pl(on)));
     c
 }
 
-fn on(t: &TestGame, id: ObjectId) -> Option<Entity> {
+pub fn on(t: &TestGame, id: ObjectId) -> Option<Entity> {
     t.obj_now(id).attached_to
 }
 
@@ -1420,7 +1439,7 @@ fn unluckiest_chooses_only_opponents_the_aura_can_enchant() {
 
 #[test]
 fn unluckiest_discards_and_draws_before_the_auras_move() {
-    cr!("608.2c", "107.1", "701.3a");
+    cr!("608.2c", "608.2h", "701.3a");
     // The whole last ability, on a card of its own.
     let def = super::combat_7_wordings::custom_card(
         "Unlucky Drill",
@@ -1447,7 +1466,7 @@ fn unluckiest_discards_and_draws_before_the_auras_move() {
 // --- The Guardian of Forever ----------------------------------------------------------
 
 /// P0 activates The Guardian of Forever sacrificing `what`; its ability resolves.
-fn guardian(t: &mut TestGame, what: ObjectId) {
+pub fn guardian(t: &mut TestGame, what: ObjectId) {
     supported("The Guardian of Forever");
     let g = t
         .named_on_battlefield("The Guardian of Forever")

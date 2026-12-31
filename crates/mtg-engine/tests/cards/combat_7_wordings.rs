@@ -88,6 +88,13 @@ fn ob(id: ObjectId) -> Entity {
 /// Puts a creature with `text` onto the battlefield under P0's control, through a real
 /// zone change; its abilities resolve.
 fn enter(t: &mut TestGame, text: &str) -> ObjectId {
+    let id = entering(t, text);
+    t.resolve_all();
+    t.g.current(id)
+}
+
+/// The same, with its abilities still on the stack.
+fn entering(t: &mut TestGame, text: &str) -> ObjectId {
     let def = custom_card("Drill", "Creature — Human", Some((1, 1)), text);
     let id = t.custom(P0, def, Zone::Hand(P0));
     t.g.move_object(
@@ -97,8 +104,18 @@ fn enter(t: &mut TestGame, text: &str) -> ObjectId {
         Some(P0),
     );
     t.settle();
-    t.resolve_all();
     t.g.current(id)
+}
+
+/// P0 casts an instant or sorcery with `text`, with `targets`, and it resolves.
+fn casting(t: &mut TestGame, type_line: &str, text: &str, targets: &[Entity]) {
+    let def = custom_card("Drill", type_line, None, text);
+    let c = t.custom(P0, def, Zone::Hand(P0));
+    for x in targets {
+        t.answer_targets(P0, &[*x]);
+    }
+    t.cast(P0, c).go();
+    t.resolve_all();
 }
 
 #[test]
@@ -144,8 +161,14 @@ fn a_player_who_cant_attack_is_a_player_the_text_named() {
             "Target player draws two cards. That player can't attack or block this turn.",
             "Target player discards a card. They can't block this turn.",
             "Target opponent draws a card. Creatures they control can't attack this turn.",
+            "Target opponent draws a card for each creature you control. They can't attack this turn.",
+            "Target opponent reveals their hand. They can't attack this turn.",
         ],
         &[
+            // "They" could be what the player did something to.
+            "Target opponent untaps all creatures they control. They can't attack this turn.",
+            "Target opponent taps two creatures they control. They can't attack this turn.",
+            "Target opponent sacrifices two creatures. They can't attack this turn.",
             // Nobody named, and durations the pattern doesn't know.
             "That player can't attack this turn.",
             "Target opponent draws a card. They can't attack you this turn and next turn.",
@@ -214,18 +237,173 @@ fn until_that_players_next_turn_reads_only_effects_on_that_player() {
             "Choose target opponent. Until that player's next turn, you gain protection from everything.",
         ],
     );
-    // What else "they" do is done by that player.
-    let mut t = TestGame::new(2);
-    let def = custom_card(
-        "Drill",
-        "Instant",
-        None,
-        "Choose target opponent. Until that player's next turn, they gain protection from everything and draw a card.",
+    // What else "they" do is done by that player, and what "you" do by you. Life lost after
+    // the life total can't change isn't lost.
+    const SAFE: &str = "they gain protection from everything";
+    const FIXED: &str = "their life total can't change";
+    for (first, second, hands, life) in [
+        (SAFE, "draw a card", (0, 1), (20, 20)),
+        (SAFE, "you draw a card", (1, 0), (20, 20)),
+        (SAFE, "gain 3 life", (0, 0), (20, 23)),
+        (SAFE, "lose 3 life", (0, 0), (20, 17)),
+        (FIXED, "you gain 3 life", (0, 0), (23, 20)),
+        (FIXED, "they lose 3 life", (0, 0), (20, 20)),
+    ] {
+        let mut t = TestGame::new(2);
+        let text =
+            format!("Choose target opponent. Until that player's next turn, {first} and {second}.");
+        casting(&mut t, "Instant", &text, &[pl(P1)]);
+        assert_eq!((t.hand_size(P0), t.hand_size(P1)), hands, "{text}");
+        assert_eq!((t.life(P0), t.life(P1)), life, "{text}");
+    }
+}
+
+#[test]
+fn a_verb_after_and_is_the_players_the_sentence_is_about() {
+    cr!("608.2c");
+    // "They lose 2 life and draw a card": they draw. Where that isn't read ("for each
+    // creature you control" counts yours, not those of the player who draws), it isn't
+    // taken for an instruction to you.
+    only(
+        "Sorcery",
+        &[
+            "Target opponent draws a card. They lose 2 life and discard a card.",
+            "Target opponent draws a card. They lose 2 life and you draw a card for each creature you control.",
+        ],
+        &[
+            "Choose target opponent. Until that player's next turn, they gain protection from everything and draw a card for each creature you control.",
+            "Choose target opponent. They gain 3 life and draw a card for each creature you control.",
+            "Target opponent draws a card. They lose 2 life and draw a card for each creature you control.",
+            "Target opponent draws a card. They lose 2 life, then draw a card for each creature you control.",
+            "Target opponent sacrifices a creature. They lose 2 life and create a Treasure token for each creature you control.",
+            "Target opponent may draw a card. If they do, they lose 2 life and draw a card for each creature you control.",
+        ],
     );
-    let c = t.custom(P0, def, Zone::Hand(P0));
-    t.cast(P0, c).target(pl(P1)).go();
-    t.resolve_all();
-    assert_eq!((t.hand_size(P0), t.hand_size(P1)), (0, 1));
+    for (second, hands) in [("draw a card", (0, 1)), ("you draw a card", (1, 0))] {
+        let mut t = TestGame::new(2);
+        let text = format!("Target opponent gains 2 life. They lose 3 life and {second}.");
+        casting(&mut t, "Sorcery", &text, &[pl(P1)]);
+        assert_eq!((t.hand_size(P0), t.hand_size(P1)), hands, "{text}");
+        assert_eq!((t.life(P0), t.life(P1)), (20, 19), "{text}");
+    }
+}
+
+#[test]
+fn a_duration_said_first_is_the_whole_sentences() {
+    cr!("611.2a");
+    // Not read with the second effect lasting for the rest of the game.
+    only(
+        "Instant",
+        &[
+            "Until end of turn, target creature you control gets +1/+1 and gains trample.",
+            "Until your next turn, you gain protection from everything and your life total can't change.",
+        ],
+        &[
+            "Until end of turn, target creature gains hexproof and you gain hexproof.",
+            "Until end of turn, you gain hexproof and gain control of target creature.",
+            "Until your next turn, draw a card and your life total can't change.",
+            "Until your next turn, creatures you control gain vigilance and you gain protection from everything.",
+        ],
+    );
+}
+
+#[test]
+fn a_life_total_that_cant_change_for_a_while() {
+    cr!("119.7", "119.8", "611.2a", "514.2");
+    // Whose, and for how many turns (P0's, P1's, P0's next).
+    for (text, whose, turns) in [
+        ("Your life total can't change this turn.", P0, 1),
+        ("This turn, your life total can't change.", P0, 1),
+        ("Until end of turn, your life total can't change.", P0, 1),
+        ("Your life total can't change until your next turn.", P0, 2),
+        (
+            "Until your next turn, you gain protection from everything and your life total can't change.",
+            P0,
+            2,
+        ),
+        (
+            "Choose target opponent. Their life total can't change this turn.",
+            P1,
+            1,
+        ),
+        (
+            "Choose target opponent. Until end of turn, their life total can't change.",
+            P1,
+            1,
+        ),
+        (
+            "Target opponent draws a card. That player's life total can't change this turn.",
+            P1,
+            1,
+        ),
+    ] {
+        let mut t = TestGame::new(2);
+        let targets: &[Entity] = if whose == P1 { &[pl(P1)] } else { &[] };
+        casting(&mut t, "Instant", text, targets);
+        for turn in 1..=3 {
+            if turn > 1 {
+                t.advance_to(if turn == 2 { P1 } else { P0 }, Step::Upkeep);
+            }
+            for p in [P0, P1] {
+                let changes = p != whose || turn > turns;
+                t.g.gain_life(p, 3);
+                assert_eq!(t.life(p), 20 + 3 * i32::from(changes), "{text} {turn} {p}");
+                t.g.lose_life(p, 3);
+                assert_eq!(t.life(p), 20, "{text} {turn} {p}");
+            }
+        }
+    }
+    // Nobody named, or a duration that isn't a player's to count.
+    only(
+        "Instant",
+        &[],
+        &[
+            "Their life total can't change this turn.",
+            "Choose target opponent. Their life total can't change until your next turn.",
+            "Choose target opponent. Their life total can't change.",
+        ],
+    );
+}
+
+#[test]
+fn a_grant_while_it_has_a_counter_keeps_the_words_of_the_ability() {
+    cr!("611.2b", "113.10");
+    // "Is" and "and has" inside the quotes are the granted ability's own words.
+    let grant = |what: &str| {
+        format!("When this creature enters, put an odor counter on target creature. {what} for as long as it has an odor counter on it.")
+    };
+    const ATTACKING: &str =
+        "\"As long as this creature is attacking, it gets +1/+1 and has first strike\"";
+    let read = [
+        grant(&format!("It has {ATTACKING}")),
+        grant(&format!("That creature gets +1/+1 and has {ATTACKING}")),
+        grant(&format!(
+            "It's a Zombie in addition to its other types and has {ATTACKING}"
+        )),
+        grant("It has \"At the beginning of your upkeep, if this creature is tapped, you lose 2 life\""),
+    ];
+    let refused = [
+        // Another object's counter.
+        "When this creature enters, put an odor counter on target creature. It has \"At the beginning of your upkeep, you lose 2 life\" for as long as this creature has an odor counter on it.".to_string(),
+    ];
+    let r: Vec<&str> = read.iter().map(String::as_str).collect();
+    let n: Vec<&str> = refused.iter().map(String::as_str).collect();
+    only("Creature — Human", &r, &n);
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.answer_targets(P0, &[ob(bears)]);
+    enter(&mut t, &read[0]);
+    assert_eq!(t.counters(bears, "odor"), 1);
+    let first_strike = |t: &TestGame| {
+        t.obj_now(bears)
+            .has_keyword(keywords::KeywordKind::FirstStrike)
+    };
+    assert_eq!((t.pt(bears), first_strike(&t)), ((2, 2), false));
+    declare(&mut t, P0, &[(bears, pl(P1))]);
+    assert_eq!((t.pt(bears), first_strike(&t)), ((3, 3), true));
+    t.g.remove_counters(ob(bears), "odor", 1);
+    t.settle();
+    assert_eq!((t.pt(bears), first_strike(&t)), ((2, 2), false));
 }
 
 #[test]
@@ -353,11 +531,17 @@ fn that_card_after_sacrificing_one_as_a_cost_is_the_sacrificed_card() {
         &[
             "{4}, Sacrifice another creature: Return that card to its owner's hand.",
             "{4}, Sacrifice another creature: Exile that card.",
+            "{T}, Pay 2 life, Sacrifice a creature: Return that card to its owner's hand.",
+            "{4}, Sacrifice another creature: Return the sacrificed card to the battlefield under its owner's control at the beginning of the next end step.",
+            "Sacrifice another creature: Return the sacrificed card to its owner's hand and draw a card.",
         ],
         &[
             // Two cards, or a card the effect itself names.
             "{4}, Sacrifice two creatures: Return that card to its owner's hand.",
+            "{4}, Sacrifice X creatures: Return the sacrificed card to its owner's hand.",
             "{4}, Discard a card: Return that card to the battlefield under its owner's control.",
+            "Sacrifice a creature, Discard a card: Return that card to its owner's hand.",
+            "Sacrifice a creature: You may cast that card.",
         ],
     );
     let mut t = TestGame::new(2);
@@ -379,6 +563,33 @@ fn that_card_after_sacrificing_one_as_a_cost_is_the_sacrificed_card() {
     t.resolve_all();
     assert!(t.on_battlefield(me) && t.on_battlefield(giant));
     assert_eq!(t.zone(bears), Zone::Hand(P0));
+    // Costs that move another card: "the sacrificed card" is still that one, and "that
+    // card" the card the cost named last.
+    for (cost, what, returned) in [
+        ("Discard a card", "the sacrificed card", "Grizzly Bears"),
+        (
+            "Exile a card from your graveyard",
+            "that card",
+            "Hill Giant",
+        ),
+    ] {
+        let mut t = TestGame::new(2);
+        let text =
+            format!("Sacrifice another creature, {cost}: Return {what} to its owner's hand.");
+        let def = custom_card("Drill", "Creature — Human", Some((1, 1)), &text);
+        let me = t.custom(P0, def, Zone::Battlefield);
+        t.battlefield(P0, "Grizzly Bears");
+        if cost.starts_with("Discard") {
+            t.hand(P0, "Hill Giant");
+        } else {
+            t.graveyard(P0, "Hill Giant");
+        }
+        t.activate(P0, me, 0, &[]).unwrap();
+        t.resolve_all();
+        assert_eq!(t.hand_size(P0), 1, "{text}");
+        assert!(t.in_hand(P0, returned), "{text}");
+        assert!(t.on_battlefield(me), "{text}");
+    }
 }
 
 #[test]
@@ -408,15 +619,24 @@ fn phasing_out_with_a_target() {
         ],
         &["When this creature enters, it and target player phase out."],
     );
-    // One target gone, no other: the source stays (the whole ability doesn't resolve).
-    let mut t = TestGame::new(2);
-    let bears = t.battlefield(P0, "Grizzly Bears");
-    t.answer_targets(P0, &[ob(bears)]);
-    let me = enter(
-        &mut t,
-        "When this creature enters, it and target creature you control phase out.",
-    );
-    assert!(t.obj_now(me).phased_out && t.obj_now(bears).phased_out);
+    // With its only target gone the ability doesn't resolve, and the source stays too.
+    for gone in [false, true] {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        t.answer_targets(P0, &[ob(bears)]);
+        let me = entering(
+            &mut t,
+            "When this creature enters, it and target creature you control phase out.",
+        );
+        assert_eq!(t.stack_len(), 1);
+        if gone {
+            t.g.destroy(bears, None);
+        }
+        t.resolve_all();
+        assert_eq!(t.obj_now(me).phased_out, !gone);
+        assert_eq!(t.on_battlefield(bears), !gone);
+        assert_eq!(t.obj_now(bears).phased_out, !gone);
+    }
 }
 
 #[test]
@@ -496,6 +716,12 @@ fn the_cards_words_are_said_only_for_the_cards_compiled_form() {
             r#"{"Union":["This",{"Target":0}]}"#,
             r#"{"Target":0}"#,
         ),
+        (
+            "The Guardian of Forever",
+            r#"{"OwnerOf":{"Var":9}}"#,
+            r#""You""#,
+        ),
+        ("The Guardian of Forever", r#""End""#, r#""Upkeep""#),
     ] {
         let mut def = (*mtg_engine::card::card(name)).clone();
         assert!(

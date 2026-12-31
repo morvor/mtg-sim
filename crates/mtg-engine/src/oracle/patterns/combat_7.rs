@@ -9,7 +9,7 @@
 //! * "they can't attack this turn" about a player (Peace in Our Time): a rule for that
 //!   player, so it binds creatures they come to control later too (CR 611.2c);
 //! * "until that player's next turn, they gain protection from everything and their life
-//!   total can't change" (Teferi's Reproach);
+//!   total can't change" (Teferi's Reproach), and "their life total can't change this turn";
 //! * "for each Aura attached to you, attach it to an opponent of your choice" (The
 //!   Unluckiest Planeswalker; CR 701.3).
 
@@ -62,6 +62,19 @@ fn have_fight_each_other(l: &str, b: &mut Builder) -> Option<Effect> {
 
 inventory::submit! { EffectPattern { name: "combat 7: have [two objects] fight each other", priority: 80, parse: have_fight_each_other } }
 
+/// Whether `raw` names several creatures or permanents before `clause` in the same
+/// paragraph: "they" could be those ("Target opponent untaps all creatures they control.
+/// They can't attack this turn."), whoever acted on them.
+fn objects_named_before(raw: &str, clause: &str) -> bool {
+    raw.lines().any(|p| {
+        p.split_once(clause).is_some_and(|(before, _)| {
+            before
+                .split(|c: char| !c.is_alphabetic())
+                .any(|w| matches!(w, "creatures" | "permanents" | "planeswalkers" | "tokens"))
+        })
+    })
+}
+
 /// The player "they" or "that player" names: a player other than you that the text named
 /// earlier, and for "they" no group of objects it could mean instead.
 fn named_player(b: &Builder, they: bool) -> Option<PlayerRef> {
@@ -90,6 +103,9 @@ fn player_cant_attack(l: &str, b: &mut Builder) -> Option<Effect> {
         _ => return None,
     };
     let who = named_player(b, they)?;
+    if they && objects_named_before(&crate::oracle::raw_text().to_lowercase(), end(l)) {
+        return None;
+    }
     Some(Effect::AddRestriction {
         restriction: restriction(Filter::and(vec![
             Filter::creature(),
@@ -119,6 +135,45 @@ fn until_own_next_turn(e: &Effect) -> bool {
         } => true,
         _ => false,
     }
+}
+
+/// What the player does at once, said after what they gain ("they gain protection from
+/// everything and draw a card"): the verb alone, whose subject is still that player. An
+/// instruction to someone else ("and you draw a card") is another clause, and what other
+/// objects get for that long ("and creatures they control gain hexproof") isn't read.
+fn also_does(then: &str, b: &mut Builder) -> Option<Effect> {
+    let then = then.strip_prefix("they ").unwrap_or(then);
+    if !["discard ", "draw ", "gain ", "lose ", "mill "]
+        .iter()
+        .any(|v| then.starts_with(v))
+    {
+        return None;
+    }
+    // A number, not one counted from a player the words would mean differently for the
+    // player performing it ("draw a card for each creature you control").
+    parse_clause(then, b).filter(|e| {
+        matches!(
+            e,
+            Effect::Draw {
+                who: PlayerRef::You,
+                n: Value::Const(_)
+            } | Effect::GainLife {
+                who: PlayerRef::You,
+                n: Value::Const(_)
+            } | Effect::LoseLife {
+                who: PlayerRef::You,
+                n: Value::Const(_)
+            } | Effect::Mill {
+                who: PlayerRef::You,
+                n: Value::Const(_)
+            } | Effect::Discard {
+                who: PlayerRef::You,
+                n: Value::Const(_),
+                random: false,
+                filter: Filter::Any,
+            }
+        )
+    })
 }
 
 /// "until that player's next turn, they gain protection from everything and their life
@@ -160,11 +215,9 @@ fn until_that_players_next_turn(l: &str, b: &mut Builder) -> Option<Effect> {
             effects.push(e);
             continue;
         }
-        // "..., they gain protection from everything and draw a card": something else they
-        // do, not an instruction to you.
         let (first, then) = c.rsplit_once(" and ")?;
         effects.push(parse_clause(&timed(first), b).filter(until_own_next_turn)?);
-        effects.push(parse_clause(then, b)?);
+        effects.push(also_does(then, b)?);
     }
     Some(Effect::AsPlayer {
         who,
@@ -173,6 +226,35 @@ fn until_that_players_next_turn(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 inventory::submit! { EffectPattern { name: "combat 7: until that player's next turn, they gain [abilities] and their life total can't change", priority: 60, parse: until_that_players_next_turn } }
+
+/// "their life total can't change this turn", "until end of turn, that player's life total
+/// can't change": the same instruction for "you", performed for the player the text named
+/// (CR 119.7, 119.8).
+fn that_players_life_cant_change(l: &str, b: &mut Builder) -> Option<Effect> {
+    let l = end(l);
+    let whose = |s: &str| {
+        ["their", "that player's"]
+            .iter()
+            .any(|w| s.strip_suffix(" life total can't change") == Some(*w))
+    };
+    let this_turn = match l.strip_prefix("until end of turn, ") {
+        Some(r) => whose(r),
+        None => [" this turn", " until end of turn"]
+            .iter()
+            .any(|d| l.strip_suffix(d).is_some_and(whose)),
+    };
+    if !this_turn {
+        return None;
+    }
+    let who = named_player(b, false)?;
+    let effect = parse_clause("until end of turn, your life total can't change", b)?;
+    Some(Effect::AsPlayer {
+        who,
+        effect: Box::new(effect),
+    })
+}
+
+inventory::submit! { EffectPattern { name: "combat 7: that player's life total can't change this turn", priority: 100, parse: that_players_life_cant_change } }
 
 /// "for each [Aura attached to you], attach it to an opponent of your choice".
 fn attach_each_to_an_opponent(l: &str, _b: &mut Builder) -> Option<Effect> {
