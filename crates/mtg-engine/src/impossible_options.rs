@@ -14,22 +14,43 @@
 //! discarded or sacrificed (Remorseless Punishment's ruling: "The player can’t choose to
 //! discard two cards unless they have at least two cards in hand."), dealing damage to a
 //! permanent to be chosen when there is none (Curse of the Pierced Heart's "a planeswalker
-//! that player controls", whose words are what the instruction is done to) — besides bookkeeping
-//! (`Store`, `Noop`). Anything else is treated as possible (register
-//! `impossible-choice-options-not-offered`).
+//! that player controls", whose words are what the instruction is done to), exiling a card or
+//! permanent for a time when there is none to choose or the chosen target is illegal (Cloak and
+//! Dagger, Entwined's "a nonland card from their hand or the chosen creature"), tapping a tapped
+//! permanent, untapping one that's untapped or "can't become untapped" (Pestermite's "tap or
+//! untap"; Frozen in Ice), putting a counter on what can't have it (Jinxed Choker's "put a
+//! charge counter on this artifact or remove one from it" under Solemnity; with none to remove
+//! the compiled effect offers no choice) or can't have that kind (Reluctant Role Model's "a
+//! flying, lifelink, or +1/+1 counter" and Blightbeetle), moving one from what has none or onto
+//! what can't have it (`draw_rules::can_put_counters`), turning a face-up creature face up
+//! (Experimental Lab), returning one of no cards or unlocking one of no locked doors (Ghostly
+//! Dancers) — besides bookkeeping (`Store`, `Noop`). Anything else is treated as possible
+//! (register `impossible-choice-options-not-offered`).
 
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
+use crate::types::Entity;
 
 /// Whether `e` is known to be impossible to perform now (see the module docs).
-fn impossible(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
+pub(crate) fn impossible(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
+    // "Put a charge counter on this artifact or remove one from it".
+    if crate::draw_rules::can_put_counters(g, e, ctx) == Some(false) {
+        return true;
+    }
     match e {
         Effect::Seq(v) => {
             let mut any = false;
             for x in v {
                 match x {
                     Effect::Store { .. } | Effect::StoreValue { .. } | Effect::Noop => {}
+                    // "Move any number of counters": how many.
+                    Effect::Choose {
+                        kind: ChoiceKind::Number { .. },
+                        ..
+                    } => {}
+                    Effect::Custom(n)
+                        if n == crate::kw::hand_graveyard_actions::RECORD_THAT_MANY => {}
                     x if impossible(g, x, ctx) => any = true,
                     _ => return false,
                 }
@@ -77,6 +98,37 @@ fn impossible(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
             to: Sel::Choose { filter, .. },
             ..
         } => g.objects_matching(filter, ctx).is_empty(),
+        // "Exile a nonland card from their hand or the chosen creature until ~ leaves the
+        // battlefield": nothing to choose, or an illegal target (CR 608.2b).
+        Effect::ExileUntil { what, .. } => match what {
+            Sel::Choose { filter, .. } => g.objects_matching(filter, ctx).is_empty(),
+            Sel::Target(_) => g.eval_sel(what, ctx).is_empty(),
+            _ => false,
+        },
+        // "Tap or untap target permanent" (CR 701.26a–b).
+        Effect::Tap { .. } | Effect::Untap { .. } => {
+            crate::draw_rules::can_tap_or_untap(g, e, ctx) == Some(false)
+        }
+        // "Return an enchantment card from your graveyard to your hand or unlock a locked door
+        // of a Room you control": no such card; no such door.
+        Effect::Move {
+            what:
+                Sel::Choose {
+                    filter,
+                    up_to: false,
+                    ..
+                },
+            ..
+        }
+        | Effect::TurnFaceUp {
+            what: Sel::Choose { filter, .. },
+        } => g.objects_matching(filter, ctx).is_empty(),
+        // "Turn that creature face up or put a +1/+1 counter on it": a face-up creature.
+        Effect::TurnFaceUp { what } => (g.eval_sel(what, ctx).into_iter())
+            .all(|x| !matches!(x, Entity::Object(o) if g.is_live(o) && g.obj(o).face_down)),
+        Effect::Custom(name) => {
+            crate::kw::custom_effect_possible(g, name, ctx).is_some_and(|able| !able)
+        }
         _ => false,
     }
 }
@@ -90,18 +142,39 @@ fn names_its_instruction(label: &str) -> bool {
     let first = label.split_whitespace().next().unwrap_or("").to_lowercase();
     matches!(
         first.as_str(),
-        "discard" | "discards" | "sacrifice" | "sacrifices"
+        "discard"
+            | "discards"
+            | "sacrifice"
+            | "sacrifices"
+            | "tap"
+            | "untap"
+            | "turn"
+            | "return"
+            | "unlock"
+            | "put"
     ) || label.starts_with("a planeswalker ")
+        || label.starts_with("the chosen ")
+        || (first == "a" && label.contains(" card from "))
+        // "Put a flying, lifelink, or +1/+1 counter on it".
+        || label.ends_with(" counter")
+        || label.ends_with(" counters")
+}
+
+/// Whether the option `label` of an `Effect::ChooseOne`, which does `e`, is known to be
+/// impossible now (see the module docs).
+pub(crate) fn is_impossible(g: &Game, label: &str, e: &Effect, ctx: &Ctx) -> bool {
+    names_its_instruction(label) && impossible(g, e, ctx)
 }
 
 /// The indices of the options of an `Effect::ChooseOne` its chooser may choose now: those
 /// not known to be impossible, or all of them if every one is (CR 608.2d; then the chosen
-/// one does as much as it can, CR 609.3).
+/// one does as much as it can, CR 609.3). If nothing has to be chosen ("you may ..."), the
+/// choice isn't offered then (`draw_rules::can_choose`).
 pub fn choosable(g: &Game, options: &[(String, Effect)], ctx: &Ctx) -> Vec<usize> {
     let ok: Vec<usize> = (0..options.len())
         .filter(|i| {
             let (label, e) = &options[*i];
-            !(names_its_instruction(label) && impossible(g, e, ctx))
+            !is_impossible(g, label, e, ctx)
         })
         .collect();
     if ok.is_empty() {
