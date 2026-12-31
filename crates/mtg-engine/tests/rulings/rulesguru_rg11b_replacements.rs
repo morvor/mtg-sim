@@ -11,6 +11,7 @@ use crate::r_s35_common::load_dice;
 use crate::rulesguru_common::*;
 use crate::rulesguru_rg07_common::*;
 use crate::rulesguru_rg08_common::*;
+use crate::rulesguru_rg11a_common::all_tokens;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
@@ -24,6 +25,17 @@ fn o(id: ObjectId) -> Entity {
     Entity::Object(id)
 }
 
+/// Who controls and who owns each token of the kind `kind`, P0's first.
+fn held(t: &TestGame, kind: &str) -> Vec<(PlayerId, PlayerId)> {
+    let all = all_tokens(t).into_iter();
+    let mut v: Vec<_> = all
+        .filter(|(name, ..)| name.starts_with(kind))
+        .map(|(_, controller, owner)| (controller, owner))
+        .collect();
+    v.sort();
+    v
+}
+
 /// How many times `p` was asked which replacement or prevention effect to apply.
 fn orders(t: &TestGame, p: PlayerId) -> usize {
     asked_of(t, p, 0, |d| matches!(d, Decision::ChooseReplacement { .. }))
@@ -32,6 +44,7 @@ fn orders(t: &TestGame, p: PlayerId) -> usize {
 #[test]
 fn crafty_cutpurse_doesnt_take_back_a_token_taken_by_gather_specimens() {
     cr!("111.2", "616.1f", "616.1g");
+    interp!("crafty-cutpurse-doesnt-return-a-token-gather-specimens-takes");
     rulesguru!(526);
     // Sprout's token is created under P0's control, so P0's Cutpurse, whose effect is on
     // tokens created under an opponent's control, has nothing to change; Gather Specimens
@@ -53,22 +66,23 @@ fn crafty_cutpurse_doesnt_take_back_a_token_taken_by_gather_specimens() {
             cast_for(&mut t, P0, c, "UCCC", &[]);
         }
         t.resolve_all();
-        let controlled = |t: &TestGame, kind| [P0, P1].map(|p| with_subtype(t, p, kind).len());
-        assert_eq!(controlled(&t, "Saproling"), [0, 1], "{cutpurse}");
+        assert_eq!(held(&t, "Saproling"), [(P1, P0)], "{cutpurse}");
         // P1's own is created under P0's control if Cutpurse's effect is there, and taken
         // all the same as it enters.
         cast_out(&mut t, P1, "Sprout", "G", &[]);
-        assert_eq!(controlled(&t, "Saproling"), [0, 2], "{cutpurse}");
+        assert_eq!(held(&t, "Saproling"), [(P1, P0), (P1, P1)], "{cutpurse}");
         // A Clue is no creature: P0 keeps it.
         cast_out(&mut t, P1, "Secrets of the Key", "U", &[]);
-        let clues = if cutpurse { [1, 0] } else { [0, 1] };
-        assert_eq!(controlled(&t, "Clue"), clues, "{cutpurse}");
+        let holder = if cutpurse { P0 } else { P1 };
+        assert_eq!(held(&t, "Clue"), [(holder, P1)], "{cutpurse}");
     }
 }
 
 #[test]
 fn effects_on_whose_control_a_token_is_created_under_come_before_those_on_whose_it_enters_under() {
-    cr!("616.1b", "616.1f", "616.1g", "614.5");
+    cr!("111.2", "616.1b", "616.1f", "616.1g", "614.5");
+    interp!("who-creates-a-token-that-enters-under-another-players-control");
+    interp!("crafty-cutpurse-doesnt-return-a-token-gather-specimens-takes");
     ruling!(
         "Crafty Cutpurse",
         "Crafty Cutpurse’s replacement effect is applied before any other replacement effects that would also modify how the token enters the battlefield."
@@ -95,9 +109,8 @@ fn effects_on_whose_control_a_token_is_created_under_come_before_those_on_whose_
             respond(&mut t, *p, "Gather Specimens", "UUUCCC", &[]);
         }
         cast_out(&mut t, P0, "Sprout", "G", &[]);
-        let saprolings = [P0, P1].map(|p| with_subtype(&t, p, "Saproling").len());
-        let expected = [P0, P1].map(|p| usize::from(p == whose));
-        assert_eq!(saprolings, expected, "{cutpurses:?} {specimens:?}");
+        let got = held(&t, "Saproling");
+        assert_eq!(got, [(whose, P0)], "{cutpurses:?} {specimens:?}");
         // One effect at a time was applicable.
         let asked = [P0, P1].map(|p| orders(&t, p));
         assert_eq!(asked, [0, 0], "{cutpurses:?} {specimens:?}");
@@ -112,12 +125,13 @@ fn effects_on_whose_control_a_token_is_created_under_come_before_those_on_whose_
     let legion = t.hand(P0, "Clone Legion");
     cast_for(&mut t, P0, legion, "UUCCCCCCC", &[Entity::Player(P0)]);
     t.resolve_all();
-    assert_eq!([P0, P1].map(|p| tokens(&t, p).len()), [0, 3]);
+    assert_eq!(held(&t, ""), [(P1, P0); 3]);
 }
 
 #[test]
 fn crafty_cutpurse_doesnt_take_back_a_copy_of_xantcha() {
     cr!("111.2", "616.1g", "614.12");
+    interp!("crafty-cutpurse-doesnt-return-a-token-gather-specimens-takes");
     ruling!(
         "Xantcha, Sleeper Agent",
         "the player who creates the token is its owner, not the player under whose control it enters the battlefield."
@@ -135,11 +149,8 @@ fn crafty_cutpurse_doesnt_take_back_a_copy_of_xantcha() {
     let counterpart = t.hand(P0, "Cackling Counterpart");
     cast_for(&mut t, P0, counterpart, "UUC", &[o(xantcha)]);
     t.resolve_all();
-    assert!(tokens(&t, P0).is_empty());
-    let copy = tokens(&t, P1);
-    assert_eq!(copy.len(), 1);
-    assert_eq!(t.obj_now(copy[0]).chars.name, "Xantcha, Sleeper Agent");
-    assert_eq!(t.obj_now(copy[0]).owner, P0);
+    let copy = ("Xantcha, Sleeper Agent".to_string(), P1, P0);
+    assert_eq!(all_tokens(&t), [copy]);
 }
 
 #[test]
