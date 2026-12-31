@@ -7,15 +7,15 @@ Every judgment call the engine makes about the rules (a reading of an ambiguous 
 Sections:
 
 - [Decided by the user](#decided-by-the-user) (204): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
-- [Decided by the sources](#decided-by-the-sources) (83): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; or outside sources (a judge's or a rules manager's answer) settled it ("Settled from outside sources, <date>"), which the user can overrule; one line each, with that basis.
+- [Decided by the sources](#decided-by-the-sources) (84): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; or outside sources (a judge's or a rules manager's answer) settled it ("Settled from outside sources, <date>"), which the user can overrule; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (111): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (35): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (36): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
-- [Ruling discrepancies](#ruling-discrepancies) (101): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
+- [Ruling discrepancies](#ruling-discrepancies) (102): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (17): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-433 register entries: 204 decided by the user, 83 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 35 provisional, 0 needing a source line.
+435 register entries: 204 decided by the user, 84 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 36 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -886,6 +886,7 @@ The basis is the entry's sentence that names the source.
 - **`prevented-this-way-once-per-instance`**: A one-use prevention effect's "... the damage prevented this way" happens once for all the damage it prevents at the same time ([replacement-prevention](interpretations/replacement-prevention.md#prevented-this-way-once-per-instance-a-one-use-prevention-effects--the-damage-prevented-this-way-happens-once-for-all-the-damage-it-prevents-at-the-same-time)). Basis: Decided by the sources (settled from outside sources, Dec 23): John Carter, then rules manager, on Awe Strike with Heartless Hidetsugu, which damages both players, Feb 26, 2005, https://archive.ormos.uk/en/articles/saturdayschool/2005/02-26-almost-gone …
 - **`replacement-effects-modify-an-exchange-of-zones`**: A replacement effect that sends the cards of an exchanged zone elsewhere doesn't stop the exchange ([replacement-prevention](interpretations/replacement-prevention.md#replacement-effects-modify-an-exchange-of-zones-a-replacement-effect-that-sends-the-cards-of-an-exchanged-zone-elsewhere-doesnt-stop-the-exchange)). Basis: Settled from outside sources, Dec 24 (by structure: 701.12d has an exchange of zones work as the others do, and the answers on life totals).
 - **`conditional-entry-of-an-instruction-judged-after-copy-effects`**: "It enters with two additional +1/+1 counters on it if it's a creature", said of what an instruction puts onto the battlefield, asks what a copy enters as ([replacement-prevention](interpretations/replacement-prevention.md#conditional-entry-of-an-instruction-judged-after-copy-effects-it-enters-with-two-additional-11-counters-on-it-if-its-a-creature-said-of-what-an-instruction-puts-onto-the-battlefield-asks-what-a-copy-enters-as)). Basis: Decided by the rulings of The First Tyrannic War (2022-10-07), Teferi's Time Twist (2019-05-03) and Turntimber Symbiosis (2020-09-25), Dec 25 (the review of work item cards7-trek; the engine judged it before copy effects until then).
+- **`who-creates-a-token-that-enters-under-another-players-control`**: The player told to create a token creates and owns it, whoever gets it; under whose control it's created and under whose control it enters are two further facts ([replacement-prevention](interpretations/replacement-prevention.md#who-creates-a-token-that-enters-under-another-players-control-the-player-told-to-create-a-token-creates-and-owns-it-whoever-gets-it-under-whose-control-its-created-and-under-whose-control-it-enters-are-two-further-facts)). Basis: Decided by the rulings (Divine Visitation, 2018-10-05, and the five later ones with the same words; Worldwalker Helm, 2024-04-12; Chatterfang, 2025-01-24) and by the rules manager's note on 111.2 (July 6, 2018); work item rulesguru-6, Dec 30.
 - **`division-names-the-cost-payment-first`**: An amount to divide that a cost sets is divided once the player has said what pays the cost, before it is paid ([stack-casting-costs](interpretations/stack-casting-costs.md#division-names-the-cost-payment-first-an-amount-to-divide-that-a-cost-sets-is-divided-once-the-player-has-said-what-pays-the-cost-before-it-is-paid)). Basis: Decided by the rule 601.5 and the sources, Dec 23 (work item research-settled-2; from Nov 4 the engine divided after the costs were paid).
 - **`flash-permission-conditions-judged-as-casting-begins`**: An effect's condition for casting a spell as though it had flash is judged as the player begins to cast it ([stack-casting-costs](interpretations/stack-casting-costs.md#flash-permission-conditions-judged-as-casting-begins-an-effects-condition-for-casting-a-spell-as-though-it-had-flash-is-judged-as-the-player-begins-to-cast-it)). Basis: Decided by the sources (Nov 20, work item ruling-conflicts-13, upheld by its review): Swift Reckoning's 2018 ruling to the contrary is outdated by 601.4a (now 601.6a), added by the CR effective 2022-04-29; it is exempt in that part (`docs/rulings-exemptions/rulings-P011.tsv`) and logged as outdated in `docs/RULING_DISCREPANCIES.md`.
 - **`choice-in-an-activation-cost-is-made-with-the-modes`**: A choice the activation cost asks for ("Choose flying, first strike, trample, or shadow") is made before targets ([stack-casting-costs](interpretations/stack-casting-costs.md#choice-in-an-activation-cost-is-made-with-the-modes-a-choice-the-activation-cost-asks-for-choose-flying-first-strike-trample-or-shadow-is-made-before-targets)). Basis: Decided by the sources (settled from outside sources, Dec 23): the question itself, on Phyrexian Splicer, Aaron Stevenson, Cranial Insertion, June 22, 2009, https://www.cranial-insertion.com/article/234: "The abilities you're possibly yoinking from one creature to another are modes for the ability, and you choose a spell or ability's modes before you choose its targets."
@@ -1114,6 +1115,9 @@ Awaiting the user.
 - **`first-time-you-would-draw-replaced-by-a-draw`**: The draw that a replacement effect's instructions have in place of "the first time you would draw a card each turn" is still that first time for another such effect (interpretation, [replacement-prevention](interpretations/replacement-prevention.md#first-time-you-would-draw-replaced-by-a-draw-the-draw-that-a-replacement-effects-instructions-have-in-place-of-the-first-time-you-would-draw-a-card-each-turn-is-still-that-first-time-for-another-such-effect))
   - Question: You own two commander creatures and control Scion of Halaster, so each has the ability. The first time you would draw a card this turn, one of them applies: you look at two cards, put one into your graveyard, "then draw a card". …
   - Reading proposed: Provisional (work item xmage-tests-2, Dec 25). Yes: each ability applies once, two cards go to the graveyard and you draw one. If the instructions have several draws in place of the one (Reed Richards's "you draw four cards instead"), only the first of them is.
+- **`crafty-cutpurse-doesnt-return-a-token-gather-specimens-takes`**: A token you create that an opponent's Gather Specimens takes doesn't come back through your own Crafty Cutpurse (interpretation, [replacement-prevention](interpretations/replacement-prevention.md#crafty-cutpurse-doesnt-return-a-token-gather-specimens-takes-a-token-you-create-that-an-opponents-gather-specimens-takes-doesnt-come-back-through-your-own-crafty-cutpurse))
+  - Question: P0's Crafty Cutpurse has entered this turn ("each token that would be created under an opponent's control this turn is created under your control instead"), P1 has cast Gather Specimens ("If a creature would enter the battlefield under an opponent's control this turn, it enters under your control instead."), and P0 creates a creature token. …
+  - Reading proposed: Provisional (work item rulesguru-6, Dec 30). No: P1 controls the token, which P0 created and owns. It would be created under P0's own control, so Crafty Cutpurse never applies, and Gather Specimens changes only under whose control it enters. …
 - **`one-card-each-player-milled-cast-one-at-a-time`**: The Ur-Sphinx's controller casts the milled cards in any order, choosing each once the one before is on the stack (interpretation, [stack-casting-costs](interpretations/stack-casting-costs.md#one-card-each-player-milled-cast-one-at-a-time-the-ur-sphinxs-controller-casts-the-milled-cards-in-any-order-choosing-each-once-the-one-before-is-on-the-stack))
   - Question: "For each player, you may cast a card that player milled": are the spells cast in APNAP order of the players who milled the cards (608.2f), or in the caster's order (608.2g)? And is the second card chosen before or after the first is cast?
   - Reading proposed: Provisional. In the caster's order. They choose any castable card milled this way, cast it, then choose among the cards of the players none of whose cards they've cast yet, until they stop. A card whose casting can't be completed isn't that player's one card. …
@@ -1188,10 +1192,10 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | copying error | 5 | 0 | 0 | 0 | 5 |
 | misattached | 13 | 0 | 0 | 0 | 13 |
 | inconsistent | 7 | 3 | 0 | 1 | 11 |
-| outdated | 42 | 1 | 0 | 1 | 44 |
+| outdated | 43 | 1 | 0 | 1 | 45 |
 | narrower than stated | 9 | 1 | 0 | 0 | 10 |
 | misleading | 2 | 1 | 0 | 0 | 3 |
-| all | 92 | 7 | 0 | 2 | 101 |
+| all | 93 | 7 | 0 | 2 | 102 |
 
 ### Template error (15)
 
@@ -1257,7 +1261,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Rootweaver Druid: its opponents put their lands onto the battlefield one after another](RULING_DISCREPANCIES.md#rootweaver-druid-its-opponents-put-their-lands-onto-the-battlefield-one-after-another) | decided | Rootweaver Druid | 2020-11-10 |
 | [Círdan the Shipwright: the players without votes put their permanents onto the battlefield one after another](RULING_DISCREPANCIES.md#círdan-the-shipwright-the-players-without-votes-put-their-permanents-onto-the-battlefield-one-after-another) | decided | Círdan the Shipwright | 2023-06-16 |
 
-### Outdated (44)
+### Outdated (45)
 
 | Entry | Status | Card | Ruling date |
 |---|---|---|---|
@@ -1305,6 +1309,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Swift Reckoning: "you need two other instant and/or sorcery cards" to cast it from a graveyard as though it had flash](RULING_DISCREPANCIES.md#swift-reckoning-you-need-two-other-instant-andor-sorcery-cards-to-cast-it-from-a-graveyard-as-though-it-had-flash) | open for review | Swift Reckoning | 2018-12-07 |
 | [Settle the Wreckage: a commander that "didn't end up in exile"](RULING_DISCREPANCIES.md#settle-the-wreckage-a-commander-that-didnt-end-up-in-exile) | open for review | Settle the Wreckage | 2017-09-29, 2026-06-29 |
 | [Volrath's Shapeshifter: "those characteristics are not acquired"](RULING_DISCREPANCIES.md#volraths-shapeshifter-those-characteristics-are-not-acquired) | decided | Volrath's Shapeshifter | 2004-10-04 |
+| [Rulings before Core Set 2019: a token's owner is "the player under whose control it entered"](RULING_DISCREPANCIES.md#rulings-before-core-set-2019-a-tokens-owner-is-the-player-under-whose-control-it-entered) | open for review | Homeward Path, Chaos Warp, Fresh Meat and 6 more | 2011-06-01 to 2018-03-16 (8 dates) |
 
 ### Narrower than stated (10)
 
