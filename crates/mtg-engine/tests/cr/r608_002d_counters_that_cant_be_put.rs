@@ -5,6 +5,7 @@
 //! review of item rulings-notes-1, beside "you may untap" (`r608_002d_tap_or_untap_one_permanent.rs`):
 //! Blossombind's ruling is about both.
 
+use crate::r506_common::custom_card;
 use crate::r603_audit_common::supported;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -165,6 +166,45 @@ fn you_may_put_a_counter_isnt_offered_for_what_cant_have_it() {
 }
 
 #[test]
+fn you_may_put_a_counter_on_a_card_the_ability_can_find() {
+    cr!("608.2d", "400.7e", "400.7j");
+    // The card in the graveyard, or the one the ability has just exiled itself, can have a
+    // counter. But it can't be tapped: it's no permanent (CR 110.1, 701.26a).
+    for (text, zone, can) in [
+        (
+            "When this creature dies, you may put a time counter on it.",
+            Zone::Graveyard(P0),
+            true,
+        ),
+        (
+            "When this creature dies, exile it. You may put a time counter on it.",
+            Zone::Exile,
+            true,
+        ),
+        (
+            "When this creature dies, you may tap it.",
+            Zone::Graveyard(P0),
+            false,
+        ),
+    ] {
+        let mut t = TestGame::new(2);
+        let def = custom_card("Test Shade", "Creature — Shade", Some((2, 2)), text);
+        let shade = t.custom(P0, def, Zone::Battlefield);
+        t.g.destroy(shade, None);
+        t.settle();
+        assert_eq!(t.stack_len(), 1, "{text}");
+        let from = t.asked().len();
+        t.answer_yes(P0, true);
+        t.resolve();
+        assert_eq!(asked(&t, from), (usize::from(can), 0), "{text}");
+        let shade = t.g.current(shade);
+        assert_eq!(t.zone(shade), zone, "{text}");
+        assert_eq!(t.counters(shade, "time"), u32::from(can), "{text}");
+        assert!(!t.obj_now(shade).tapped, "{text}");
+    }
+}
+
+#[test]
 fn a_counter_that_cant_be_put_isnt_one_of_the_things_to_choose_from() {
     cr!("608.2d", "614.17");
     interp!("impossible-choice-options-not-offered");
@@ -206,6 +246,77 @@ fn a_counter_that_cant_be_put_isnt_one_of_the_things_to_choose_from() {
     assert_eq!(asked(&t, from), (0, 0));
     assert!(!t.obj_now(bears).face_down);
     assert_eq!(t.counters(bears, counters::PLUS1), 0);
+}
+
+#[test]
+fn a_kind_of_counter_that_cant_be_put_isnt_one_of_the_kinds_to_choose_from() {
+    cr!("608.2d", "614.17");
+    interp!("impossible-choice-options-not-offered");
+    interp!("questions-only-for-a-choice");
+    ruling!(
+        "Blightbeetle",
+        "If a resolving spell or ability says that a player may put +1/+1 counters on that creature, that player can’t choose to do so."
+    );
+    // Blightbeetle: "Creatures your opponents control can't have +1/+1 counters put on them."
+    supported("Blightbeetle");
+    // The options P0 has been offered since decision `from`.
+    let options = |t: &TestGame, from: usize| -> Vec<Vec<String>> {
+        (t.asked()[from..].iter())
+            .filter_map(|(p, d)| match d {
+                Decision::ChooseOption { options, .. } if *p == P0 => Some(options.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    // Reluctant Role Model: "At the beginning of your second main phase, if this creature is
+    // tapped, put a flying, lifelink, or +1/+1 counter on it."
+    supported("Reluctant Role Model");
+    // Elspeth Conquers Death: "III — Return target creature or planeswalker card from your
+    // graveyard to the battlefield. Put a +1/+1 counter or a loyalty counter on it."
+    supported("Elspeth Conquers Death");
+    // Whose Blightbeetle it is, if there's one.
+    for beetle in [None, Some(P0), Some(P1)] {
+        let mut t = TestGame::new(2);
+        if let Some(p) = beetle {
+            t.battlefield(p, "Blightbeetle");
+        }
+        let model = t.battlefield(P0, "Reluctant Role Model");
+        t.g.tap(model);
+        t.set_step(P0, Step::EndOfCombat);
+        t.advance_to(P0, Step::PostcombatMain);
+        t.settle();
+        assert_eq!(t.stack_len(), 1);
+        let from = t.asked().len();
+        t.answer(P0, DecisionKind::Option, Answer::Index(1));
+        t.resolve();
+        let mut want = vec!["flying counter", "lifelink counter", "+1/+1 counter"];
+        if beetle == Some(P1) {
+            want.pop();
+        }
+        assert_eq!(options(&t, from), vec![want], "{beetle:?}");
+        assert_eq!(t.counters(model, "lifelink"), 1, "{beetle:?}");
+        // With only the loyalty counter possible there's nothing to choose.
+        let mut t = TestGame::new(2);
+        if let Some(p) = beetle {
+            t.battlefield(p, "Blightbeetle");
+        }
+        let bears = t.graveyard(P0, "Grizzly Bears");
+        let saga = t.battlefield(P0, "Elspeth Conquers Death");
+        t.g.obj_mut(saga).counters.insert("lore".into(), 2);
+        t.set_step(P0, Step::Draw);
+        t.answer_targets(P0, &[e(bears)]);
+        t.advance_to(P0, Step::PrecombatMain);
+        t.settle();
+        assert_eq!(t.stack_len(), 1);
+        let from = t.asked().len();
+        t.resolve();
+        let one = beetle == Some(P1);
+        let want = vec![vec!["+1/+1 counter", "loyalty counter"]; usize::from(!one)];
+        assert_eq!(options(&t, from), want, "{beetle:?}");
+        assert!(t.on_battlefield(bears));
+        assert_eq!(t.counters(bears, counters::PLUS1), u32::from(!one));
+        assert_eq!(t.counters(bears, "loyalty"), u32::from(one));
+    }
 }
 
 #[test]

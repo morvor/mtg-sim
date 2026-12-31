@@ -7,6 +7,7 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::object::Characteristics;
 use crate::object::EventInfo;
+use crate::object::Zone;
 use crate::replacement::ReplKey;
 use crate::types::*;
 
@@ -334,10 +335,10 @@ pub(crate) fn could_untap(g: &Game, o: ObjectId) -> bool {
     x.tapped && !x.phased_out && !crate::prohibitions::object_cant(g, o, ObjectAction::Untapped)
 }
 
-/// The objects an instruction does something to that are still there (or that the ability can
-/// find where they went, CR 400.7e), if which objects those are is settled before it's carried
-/// out: a target, this object, one the text spoke of before. (Not for an object that is entering
-/// the battlefield, which isn't there yet.)
+/// The objects an instruction does something to that are still there (or that it can find where
+/// the event or an earlier instruction moved them, CR 400.7e, 400.7j), if which objects those
+/// are is settled before it's carried out: a target, this object, one the text spoke of before.
+/// (Not for an object that is entering the battlefield, which isn't there yet.)
 fn settled(g: &Game, what: &Sel, ctx: &Ctx) -> Option<Vec<ObjectId>> {
     let named = matches!(
         what,
@@ -348,16 +349,13 @@ fn settled(g: &Game, what: &Sel, ctx: &Ctx) -> Option<Vec<ObjectId>> {
             | Sel::TriggerOtherObject
             | Sel::Var(_)
     );
-    let found = (named && ctx.entering.is_none()).then(|| g.eval_sel(what, ctx))?;
-    let mut objects = Vec::new();
-    for x in found {
-        match g.follow_zone_change_trigger_object(x, ctx) {
-            Entity::Object(o) if g.is_live(o) => objects.push(o),
-            Entity::Object(_) => {}
-            Entity::Player(_) => return None,
-        }
-    }
-    Some(objects)
+    let named = (named && ctx.entering.is_none()).then(|| g.eval_sel(what, ctx))?;
+    let followed = named
+        .into_iter()
+        .map(|x| g.follow_zone_change_trigger_object(x, ctx))
+        .collect();
+    let there = g.all_present_entities(g.found_after_moves(followed, ctx));
+    there.into_iter().map(|x| x.object()).collect()
 }
 
 /// Whether the instruction `e` to tap or untap certain permanents ("tap or untap target
@@ -371,7 +369,10 @@ pub(crate) fn can_tap_or_untap(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> 
         _ => return None,
     };
     let able = |o: ObjectId| match tap {
-        true => !g.obj(o).tapped && !g.obj(o).phased_out,
+        true => {
+            let x = g.obj(o);
+            x.zone == Zone::Battlefield && !x.tapped && !x.phased_out
+        }
         false => could_untap(g, o),
     };
     Some(settled(g, what, ctx)?.into_iter().any(able))

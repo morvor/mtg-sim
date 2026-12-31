@@ -20,10 +20,11 @@
 //! permanent, untapping one that's untapped or "can't become untapped" (Pestermite's "tap or
 //! untap"; Frozen in Ice), putting a counter on what can't have it (Jinxed Choker's "put a
 //! charge counter on this artifact or remove one from it" under Solemnity; with none to remove
-//! the compiled effect offers no choice), turning a face-up creature face up (Experimental
-//! Lab), returning one of no cards or unlocking one of no locked doors (Ghostly Dancers) —
-//! besides bookkeeping (`Store`, `Noop`). Anything else is treated as possible (register
-//! `impossible-choice-options-not-offered`).
+//! the compiled effect offers no choice) or can't have that kind (Reluctant Role Model's "a
+//! flying, lifelink, or +1/+1 counter" and Blightbeetle), turning a face-up creature face up
+//! (Experimental Lab), returning one of no cards or unlocking one of no locked doors (Ghostly
+//! Dancers) — besides bookkeeping (`Store`, `Noop`). Anything else is treated as possible
+//! (register `impossible-choice-options-not-offered`).
 
 use crate::ability::*;
 use crate::eval::Ctx;
@@ -146,6 +147,9 @@ fn names_its_instruction(label: &str) -> bool {
     ) || label.starts_with("a planeswalker ")
         || label.starts_with("the chosen ")
         || (first == "a" && label.contains(" card from "))
+        // "Put a flying, lifelink, or +1/+1 counter on it".
+        || label.ends_with(" counter")
+        || label.ends_with(" counters")
 }
 
 /// Whether the option `label` of an `Effect::ChooseOne`, which does `e`, is known to be

@@ -599,4 +599,41 @@ fn iron_man_armor_becomes_a_creature_and_comes_off() {
     t.resolve_all();
     assert!(has_subtype(&t, armor, "Frog") && has_subtype(&t, armor, "Equipment"));
     assert!(!has_subtype(&t, armor, "Hero"));
+    // A creature type it has already goes. Mizzium Transreliquat ("{1}{U}{R}: This artifact
+    // becomes a copy of target artifact, except it has this ability."), a copy of the Armor,
+    // turns into Obsidian Battle-Axe (Kindred Artifact — Warrior Equipment) with the Armor's
+    // ability on the stack.
+    supported("Mizzium Transreliquat");
+    supported("Obsidian Battle-Axe");
+    let mut t = TestGame::new(2);
+    let armor = t.battlefield(P0, ARMOR);
+    let axe = t.battlefield(P0, "Obsidian Battle-Axe");
+    let copy = t.battlefield(P0, "Mizzium Transreliquat");
+    let become_copy = |t: &mut TestGame, of: ObjectId| {
+        rich(t, P0);
+        t.answer_targets(P0, &[e(of)]);
+        let text = "except it has this ability";
+        crate::r_s06_common::activate_containing(t, P0, copy, text).unwrap();
+    };
+    become_copy(&mut t, armor);
+    t.resolve();
+    rich(&mut t, P0);
+    crate::r_s06_common::activate_containing(&mut t, P0, copy, "isn't a creature").unwrap();
+    become_copy(&mut t, axe);
+    t.resolve();
+    let subtypes = |t: &TestGame| {
+        let mut types: Vec<String> = (t.obj_now(copy).chars.subtypes.iter())
+            .map(|s| s.to_string())
+            .collect();
+        types.sort();
+        types
+    };
+    assert_eq!(subtypes(&t), ["Equipment", "Warrior"]);
+    assert!(!t.obj_now(copy).is(CardType::Creature));
+    t.resolve();
+    assert_eq!(subtypes(&t), ["Construct", "Equipment", "Hero"]);
+    let o = t.obj_now(copy);
+    for ty in [CardType::Kindred, CardType::Artifact, CardType::Creature] {
+        assert!(o.is(ty), "{ty:?}");
+    }
 }
