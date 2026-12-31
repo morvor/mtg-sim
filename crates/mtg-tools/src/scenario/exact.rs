@@ -14,7 +14,7 @@ use mtg_engine::events::Event;
 use mtg_engine::game::{AttackSide, Game, GameConfig, GameResult, Variant};
 use mtg_engine::keywords::{Keyword, KeywordKind};
 use mtg_engine::mana::ManaType;
-use mtg_engine::object::{CastMethod, FaceState, ObjKind, StackKind, Zone};
+use mtg_engine::object::{CastMethod, FaceState, ObjKind, StackInfo, StackKind, Zone};
 use mtg_engine::turn::{Stage, TurnState};
 use mtg_engine::types::*;
 use std::collections::BTreeMap;
@@ -457,9 +457,6 @@ impl Runner {
     }
 
     fn set_up(&mut self, b: &Board) -> Result<(), String> {
-        if !b.stack.is_empty() {
-            return Err("a board with a spell on the stack".into());
-        }
         if b.rules.shared_team_life && !b.rules.two_headed_giant {
             return Err("a shared life total without Two-Headed Giant".into());
         }
@@ -507,6 +504,9 @@ impl Runner {
         g.initiative = b.initiative.map(|i| PlayerId(i as u8));
         g.dirty = true;
         self.take_up_turn(b);
+        for (owner, x) in &b.stack {
+            self.place_spell(PlayerId(*owner as u8), x)?;
+        }
         let g = &mut self.g;
         g.recompute();
         // None of this happened in the game.
@@ -515,6 +515,40 @@ impl Runner {
         g.turn_events.clear();
         g.history = Default::default();
         g.log.clear();
+        Ok(())
+    }
+
+    /// A spell that was on the stack before anything happened: it hasn't been cast, and
+    /// nothing was chosen for it.
+    fn place_spell(&mut self, owner: PlayerId, x: &Piece) -> Result<(), String> {
+        let id = self.place(owner, Place::Stack, x)?;
+        if let Some(l) = &x.label {
+            self.state().names.labels.insert(l.clone(), id);
+        }
+        let g = &mut self.g;
+        g.objects[id.0 as usize].stack = Some(Box::new(StackInfo {
+            kind: StackKind::Spell,
+            chosen: vec![],
+            x: None,
+            cast: Default::default(),
+            event: None,
+            source_lki: None,
+            chosen_values: Default::default(),
+            source_attached_to: None,
+            window: Default::default(),
+        }));
+        if !g.stack.contains(&id) {
+            g.stack.push(id);
+        }
+        g.dirty = true;
+        g.recompute();
+        let body = g.spell_body(id);
+        if body.modal.is_some() || !body.targets.is_empty() || g.obj(id).chars.has_subtype("Aura") {
+            return Err("a spell with choices placed on the stack".into());
+        }
+        if let Some(s) = g.objects[id.0 as usize].stack.as_mut() {
+            s.chosen = vec![Default::default()];
+        }
         Ok(())
     }
 
@@ -529,7 +563,7 @@ impl Runner {
             Place::Command | Place::Deck => Zone::Command,
             Place::Outside => Zone::Outside(owner),
             Place::Ante => Zone::Ante,
-            Place::Stack => return Err("a card placed on the stack".into()),
+            Place::Stack => Zone::Stack,
         };
         let face = match &x.face {
             None => FaceState::Front,
