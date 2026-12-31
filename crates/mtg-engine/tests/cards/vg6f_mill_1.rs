@@ -397,7 +397,7 @@ fn at_the_beginning_of_a_step_a_player_mills_or_you_scry_or_surveil() {
             {
                 // Twice, before the Bat was there, from the hand and from the library.
                 let f = &mut fork(t);
-                discards(f, P0, &["Forest"]);
+                discards_n(f, P0, &["Forest"], 0);
                 stack_library(f, P0, &["Hill Giant"]);
                 f.g.mill(P0, 1);
                 for c in gy(f, P0) {
@@ -418,7 +418,7 @@ fn at_the_beginning_of_a_step_a_player_mills_or_you_scry_or_surveil() {
             // P1's, and a permanent card of P0's in exile.
             let k = token(t, P0);
             dying(t, k, 0);
-            discards(t, P0, &["Divination"]);
+            discards_n(t, P0, &["Divination"], 0);
             let r = t.battlefield(P1, "Sol Ring");
             give(t, r, P0);
             goes(t, r, Zone::Graveyard(P1), 0);
@@ -732,7 +732,7 @@ fn a_permanent_enters_and_players_lose_life_mill_scry_or_surveil() {
             for c in ["Shock", "Shock", "Shock", "Shock", "Shock", "Shock"] {
                 t.graveyard(P0, c);
             }
-            for c in ["Opt", "Electrolyze", "Forest"] {
+            for c in ["Opt", "Electrolyze", "Hill Giant"] {
                 t.graveyard(P1, c);
             }
             let f = &mut fork(t);

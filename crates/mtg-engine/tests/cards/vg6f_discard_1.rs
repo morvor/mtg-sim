@@ -42,6 +42,7 @@ fn at_the_beginning_of_a_step_a_player_discards() {
             in_hand(t, P2, ["Forest", "Shock"]);
             let z = zoo(t, P2);
             let all = [z.bear, z.ring, z.seal, z.land, z.jace];
+            tap(t, z.ring);
             {
                 let f = &mut fork(t);
                 trigger_at(f, P0, Step::End, 1);
@@ -130,6 +131,12 @@ fn at_the_beginning_of_a_step_a_player_discards() {
         ("Ragged Recluse // Odious Witch", |t, n| {
             cr!("603.4", "701.27a");
             let c = t.battlefield(P0, n);
+            for k in ["Forest", "Shock", "Watchwolf"] {
+                // One card, whatever it is.
+                let f = &mut fork(t);
+                discards(f, P0, &[k]);
+                trigger_at(f, P0, Step::End, 1);
+            }
             discards(t, P1, &["Shock"]);
             let r = t.battlefield(P0, "Sol Ring");
             goes(t, r, Zone::Graveyard(P0), 0);
@@ -206,9 +213,9 @@ fn at_the_beginning_of_a_step_a_player_discards() {
             t.resolve_all();
             attack_n(t, &[a], 0);
             assert!(!legal_block(t, &[(x, a)]) && legal_block(t, &[(y, a)]));
-            end_combat(t);
+            blocks_next_turn(t, a, x);
             // The whole turn, and no longer.
-            jump(t, P0);
+            another_combat(t, &[]);
             t.answer_yes(P0, false);
             attack_n(t, &[b], 0);
             assert!(!legal_block(t, &[(x, b)]));
@@ -412,7 +419,15 @@ fn it_dies_or_is_cycled_and_players_discard() {
                 t.graveyard(p, "Sol Ring");
                 t.graveyard(p, "Jace Beleren");
             }
+            {
+                // Another legendary creature dies.
+                let f = &mut fork(t);
+                f.battlefield(P0, n);
+                let j = f.battlefield(P0, "Jedit Ojanen");
+                die_n(f, j, 0);
+            }
             let k = t.graveyard(P2, "Woodland Changeling");
+            let more = [t.graveyard(P0, "Watchwolf"), t.graveyard(P1, "Memnite")];
             let m = t.graveyard(P2, "Craw Wurm");
             {
                 let f = &mut fork(t);
@@ -438,6 +453,7 @@ fn it_dies_or_is_cycled_and_players_discard() {
                 .collect();
             assert_eq!(want.len(), 2);
             want.push(m);
+            want.extend(more);
             offered(t, &objs(&want));
             res(t, &["Craw Wurm@G2 -> B0", "P0 life -2"]);
         }),
@@ -447,8 +463,7 @@ fn it_dies_or_is_cycled_and_players_discard() {
             cr!("702.29c", "603.3d", "701.9b");
             ruling!("Resounding Scream", "The triggered ability will resolve before you draw a card from the cycling ability.");
             let t = &mut TestGame::new(3);
-            discards(t, P0, &[n]);
-            stacked(t, 0, "it was discarded, not cycled");
+            discards_n(t, P0, &[n], 0);
             casts(t, P0, n, &[pl(P1)], 0);
             let lands = |t: &mut TestGame| {
                 t.lands(P0, "Wastes", 5);
@@ -529,6 +544,7 @@ fn it_enters_and_players_discard() {
             let t = &mut TestGame::new(3);
             let b = in_hand(t, P1, ["Forest", "Shock", "Memnite"]);
             let c = in_hand(t, P2, ["Forest", "Shock", "Memnite"]);
+            in_hand(t, P0, ["Forest", "Shock", "Memnite"]);
             enters(t, P0, n, 0);
             t.lands(P0, "Swamp", 6);
             for kicked in [false, true] {
@@ -559,6 +575,7 @@ fn it_enters_and_players_discard() {
                 (["Plains", "Plains", "Plains"], 0),
                 (["Plains", "Mountain", "Wastes"], 0),
                 (["Plains", "Swamp", "Wastes"], 1),
+                (["Swamp", "Swamp", "Plains"], 1),
             ] {
                 let f = &mut fork(t);
                 have_all(f, P0, lands);
@@ -572,6 +589,7 @@ fn it_enters_and_players_discard() {
                     let h = in_hand(f, P2, ["Forest", "Shock"]);
                     in_hand(f, P1, ["Forest", "Shock"]);
                     edicts(f, &[(P2, &h, &[h[1]])], &[]);
+                    enters(f, P0, "Memnite", 0);
                 }
             }
         }),
@@ -599,7 +617,9 @@ fn it_enters_and_players_discard() {
                 let f = &mut fork(t);
                 robs(f, P2, (&[h[1], h[3]], &[]), (0, 1), false, &[]);
             }
+            let log = t.g.log.len();
             robs(t, P2, (&[h[1], h[3]], &[h[3]]), (0, 1), false, &[]);
+            assert_eq!(looks_since(t, log), ["P0 looks at P2's hand"]);
         }),
         // "When this creature enters, sacrifice it unless you discard a noncreature card."
         ("Drekavac", |t, n| {
@@ -708,6 +728,11 @@ fn it_enters_and_players_discard() {
                 "You may choose not to sacrifice any creatures for the Devour ability."
             );
             let t = &mut TestGame::new(3);
+            {
+                let f = &mut fork(t);
+                f.battlefield(P0, n);
+                enters(f, P0, "Memnite", 0);
+            }
             let v = have_all(t, P0, ["Grizzly Bears", "Memnite", "Hill Giant"]);
             let h = in_hand(t, P2, ["Forest", "Shock", "Memnite", "Swamp"]);
             in_hand(t, P1, ["Forest", "Shock", "Memnite", "Swamp"]);
@@ -736,7 +761,7 @@ fn it_enters_and_players_discard() {
         ("Klaw, Sonic Subjugator", |_, n| {
             cr!("603.3d", "701.20a", "701.9b", "608.2h");
             let t = &mut TestGame::new(3);
-            for c in ["Grizzly Bears", "Hill Giant", "Shock"] {
+            for c in ["Watchwolf", "Memnite", "Shock"] {
                 t.graveyard(P0, c);
             }
             t.graveyard(P1, "Grizzly Bears");
@@ -838,6 +863,8 @@ fn a_spell_is_cast_and_a_player_discards() {
             cast_n(t, P0, "Savannah Lions", &[], 1);
             counter_below(t);
             edicts(t, &[(P0, &a, &[a[1]])], &[]);
+            // Each time.
+            cast_n(t, P0, "Grizzly Bears", &[], 1);
         }),
         // "Whenever a player casts a spell, that player discards X cards, where X is the number
         // of cards in all graveyards with the same name as that spell."
@@ -880,6 +907,8 @@ fn a_spell_is_cast_and_a_player_discards() {
             t.answer_choose(P2, &objs(&c[1..4]));
             res1(t, &["Shock@H2 -> G2", "Opt@H2 -> G2", "Swamp@H2 -> G2"]);
             assert_eq!(choices_since(t, from), [(P2, (3, 3), c.to_vec())]);
+            // Each time.
+            cast_n(t, P2, "Shock", &[pl(P1)], 1);
         }),
         // "Whenever an opponent casts a green spell, you may pay {B}{B}. If you do, look at that
         // player's hand and choose a card from it. The player discards that card."
@@ -904,10 +933,14 @@ fn a_spell_is_cast_and_a_player_discards() {
             t.lands(P0, "Swamp", 1);
             res_may(&mut fork(t), false, &[]);
             let (from, events) = (t.asked().len(), t.g.turn_events.len());
+            let log = t.g.log.len();
             t.answer_choose(P0, &[obj(c[0])]);
             res_may(t, true, &["Forest@H2 -> G2", "2x Swamp@0 tapped"]);
+            assert_eq!(looks_since(t, log), ["P0 looks at P2's hand"]);
             assert_eq!(choices_since(t, from), [(P0, (1, 1), c.to_vec())]);
             assert_eq!(shown_since(t, events), [], "P0 looks at it");
+            // Each time.
+            cast_n(t, P2, "Watchwolf", &[], 1);
         }),
         // "Heroic — Whenever you cast a spell that targets this creature, each opponent discards
         // a card."
@@ -1005,6 +1038,16 @@ fn it_attacks_or_blocks_or_isnt_blocked_and_a_player_discards() {
             in_hand(t, P1, ["Forest", "Shock"]);
             attack_n(&mut fork(t), &[z.bear], 0);
             {
+                // Another multicolored legendary creature attacks, and blocks.
+                let f = &mut fork(t);
+                let j = f.battlefield(P0, "Jedit Ojanen");
+                attack_n(&mut fork(f), &[j], 0);
+                let w = f.battlefield(P1, "Craw Wurm");
+                jump(f, P1);
+                attack_n(f, &[w], 0);
+                block_n(f, &[(j, w)], 0);
+            }
+            {
                 // They block, once.
                 let f = &mut fork(t);
                 next_main(f, P1);
@@ -1053,6 +1096,11 @@ fn it_attacks_or_blocks_or_isnt_blocked_and_a_player_discards() {
             t.advance_to(P0, Step::DeclareBlockers);
             stacked(t, 1, "it wasn't blocked");
             edicts(t, &[(P2, &h, &[h[1]])], &[]);
+            // Each time.
+            another_combat(t, &[c]);
+            attack_as(t, &[(c, pl(P2))], 0);
+            t.advance_to(P0, Step::DeclareBlockers);
+            stacked(t, 1, "another attack");
         }),
         // "Whenever this creature attacks, you may sacrifice an artifact or discard a card. If
         // you do, this creature gets +2/+0 until end of turn."
@@ -1108,7 +1156,14 @@ fn it_attacks_or_blocks_or_isnt_blocked_and_a_player_discards() {
             attack_as(t, &[(c, pl(P2)), (b, pl(P2))], 0);
             block_n(&mut fork(t), &[(x, b)], 0);
             block_n(t, &[(x, c), (y, c)], 1);
+            in_hand(t, P0, ["Shock", "Shock"]);
+            in_hand(t, P1, ["Shock", "Shock"]);
             at_random(t, P2, 1, &[], &[]);
+            // Each time.
+            jump(t, P0);
+            untap(t, c);
+            attack_as(t, &[(c, pl(P2))], 0);
+            block_n(t, &[(y, c)], 1);
         }),
     ]);
 }
@@ -1146,6 +1201,8 @@ fn it_becomes_a_target_or_untapped_and_a_player_discards() {
             let h = in_hand(t, P0, ["Forest", "Dryad Arbor"]);
             res_may(&mut fork(t), false, &["Cursed Monstrosity@0 -> G0"]);
             may_edicts(t, &[(P0, &h, &[h[1]])], &[]);
+            // Each time.
+            cast_n(t, P0, "Giant Growth", &[obj(c)], 1);
         }),
         // "Inspired — Whenever this creature becomes untapped, each opponent discards a card,
         // then each opponent mills a card."
@@ -1159,7 +1216,7 @@ fn it_becomes_a_target_or_untapped_and_a_player_discards() {
             ruling!("Siren of the Silent Song", "If an inspired ability triggers during your untap step, the ability will be put on the stack at the beginning of your upkeep.");
             let t = &mut TestGame::new(3);
             let c = enters(t, P0, n, 0);
-            let b = t.battlefield(P0, "Grizzly Bears");
+            let b = t.battlefield(P0, "Watchwolf");
             in_hand(t, P0, ["Forest", "Shock"]);
             {
                 let f = &mut fork(t);
@@ -1190,6 +1247,10 @@ fn it_becomes_a_target_or_untapped_and_a_player_discards() {
                 let g = t.g.player(p).graveyard.clone();
                 assert_eq!(names(t, &objs(&g[..1])), [d]);
             }
+            // Each time.
+            taps_n(t, c, 0);
+            t.g.untap(c);
+            stacked(t, 1, "it became untapped again");
         }),
     ]);
 }

@@ -123,7 +123,7 @@ fn permanents_leave_the_battlefield_and_you_scry_or_surveil_1() {
             }
             die_together(t, &[b.bear, b.ring], 0);
             goes(t, a.ring, Zone::Hand(P0), 0);
-            discards(t, P0, &["Memnite"]);
+            discards_n(t, P0, &["Memnite"], 0);
             let r = t.battlefield(P0, "Sol Ring");
             {
                 // The creature alone (a token too), the artifact alone, and the Seer itself.
@@ -150,7 +150,7 @@ fn permanents_leave_the_battlefield_and_you_scry_or_surveil_1() {
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             die_together(t, &[b.bear, b.ring], 0);
             goes(t, b.land, Zone::Hand(P1), 0);
-            discards(t, P0, &["Memnite"]);
+            discards_n(t, P0, &["Memnite"], 0);
             let h = t.graveyard(P0, "Forest");
             goes(t, h, Zone::Exile, 0);
             let k = token_named(t, P0, "Food");

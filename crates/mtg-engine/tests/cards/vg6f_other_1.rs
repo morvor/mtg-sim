@@ -20,40 +20,47 @@ fn a_player_pays_as_a_permanent_enters_or_a_step_begins() {
     cases(&[
         // "At the beginning of your upkeep, you may pay {2}{B}{B}. If you do, transform this
         // creature."
+        // (The back face's ability is the same.)
         ("Screeching Bat // Stalking Vampire", |t, n| {
             cr!("603.2b", "701.27a");
-            let c = t.battlefield(P0, n);
-            only_mine(t, Step::Upkeep, 1);
-            t.lands(P0, "Wastes", 3);
-            t.lands(P0, "Swamp", 1);
-            // {B}{B}: P0 can't.
-            res(&mut fork(t), &[]);
-            t.lands(P0, "Swamp", 1);
-            res_may(&mut fork(t), false, &[]);
-            t.lands(P0, "Swamp", 1);
-            let w = t.named_on_battlefield("Wastes");
-            tap(t, w[0]);
-            t.answer_yes(P0, true);
-            let f = &mut fork(t);
-            for s in f.named_on_battlefield("Swamp")[1..].to_vec() {
-                tap(f, s);
-            }
-            res(f, &[]);
-            t.clear_answers();
-            let s = t.named_on_battlefield("Swamp")[0];
-            tap(t, s);
-            res_may(
-                t,
-                true,
-                &[
-                    "2x Swamp@0 tapped",
-                    "2x Wastes@0 tapped",
+            t.battlefield(P0, n);
+            t.battlefield(P0, "Grizzly Bears");
+            for side in [
+                [
                     "Screeching Bat@0 -flying",
                     "Screeching Bat@0 5/5",
                     "Screeching Bat@0 back",
                 ],
-            );
-            assert_eq!(t.obj_now(c).chars.name, "Stalking Vampire");
+                [
+                    "Stalking Vampire@0 +flying",
+                    "Stalking Vampire@0 2/2",
+                    "Stalking Vampire@0 not back",
+                ],
+            ] {
+                only_mine(t, Step::Upkeep, 1);
+                {
+                    // Three mana; {B} once only; P0 can't pay.
+                    let f = &mut fork(t);
+                    f.lands(P0, "Wastes", 1);
+                    f.lands(P0, "Swamp", 2);
+                    res(f, &[]);
+                    let f = &mut fork(t);
+                    f.lands(P0, "Wastes", 3);
+                    f.lands(P0, "Swamp", 1);
+                    res(f, &[]);
+                }
+                t.lands(P0, "Wastes", 2);
+                t.lands(P0, "Swamp", 2);
+                res_may(&mut fork(t), false, &[]);
+                let paid = ["2x Swamp@0 tapped", "2x Wastes@0 tapped"];
+                res_may(t, true, &[&side[..], &paid[..]].concat());
+                for l in ["Swamp", "Wastes"] {
+                    for l in t.named_on_battlefield(l) {
+                        vanish(t, l);
+                    }
+                }
+                next_main(t, P1);
+            }
         }),
         // "When this creature enters, you may pay {1}{G}. If you do, proliferate."
         ("Venomous Brutalizer", |t, n| {
@@ -86,6 +93,7 @@ fn a_player_pays_as_a_permanent_enters_or_a_step_begins() {
                 ],
             );
             chose(t, P0, (0, 4), &[obj(r), obj(m), obj(b), pl(P1)]);
+            only_asked_p0(t);
         }),
         // "When this creature enters, you may pay {2}. If you don't, blight 2."
         ("Chaos Spewer", |t, n| {
@@ -169,6 +177,8 @@ fn a_player_pays_as_a_permanent_enters_or_a_step_begins() {
                     "Wastes@0 tapped",
                 ],
             );
+            // Each time.
+            enters_n(t, "Watchwolf", 1);
         }),
         // "Whenever another creature you control enters, you may pay {2}. If you do,
         // proliferate."
@@ -204,6 +214,9 @@ fn a_player_pays_as_a_permanent_enters_or_a_step_begins() {
                 ],
             );
             chose(t, P0, (0, 2), &[obj(r), pl(P1)]);
+            only_asked_p0(t);
+            // Each time.
+            enters_n(t, "Watchwolf", 1);
         }),
         // "Whenever you discard a card, you may pay {1}. If you do, amass Zombies 2."
         ("Lazotep Chancellor", |t, n| {
@@ -211,8 +224,7 @@ fn a_player_pays_as_a_permanent_enters_or_a_step_begins() {
             ruling!("Lazotep Chancellor", "If that Army isn't already a Zombie, it becomes a Zombie in addition to its other types.");
             t.battlefield(P0, n);
             t.battlefield(P1, "Woodland Changeling");
-            discards(t, P1, &["Shock"]);
-            stacked(t, 0, "P1 discarded a card");
+            discards_n(t, P1, &["Shock"], 0);
             let k = t.hand(P0, "Shock");
             goes(t, k, Zone::Graveyard(P0), 0);
             jump(t, P1);
@@ -287,7 +299,7 @@ fn a_spell_is_countered_unless_a_player_pays() {
                 stacked(f, 2, "another card was cycled");
                 discards(f, P0, &[n]);
             }
-            let b = cast_n(t, P0, "Shock", &[pl(P1)], 0);
+            let b = cast_n(t, P0, "Lightning Helix", &[pl(P1)], 0);
             aim(t, a);
             cycles(t, n);
             stacked(t, 4, "P0 cycled it");
@@ -295,6 +307,12 @@ fn a_spell_is_countered_unless_a_player_pays() {
             // P1 can't pay.
             top_who(&mut fork(t), &[(P0, true)], &["Divination@S -> G1"]);
             wastes(t, P1, 1);
+            {
+                // Its controller, not its owner.
+                let f = &mut fork(t);
+                f.g.obj_mut(a).owner = P0;
+                top_who(f, &[(P0, true), (P1, false)], &["Divination@S -> G0"]);
+            }
             top_who(&mut fork(t), &[(P0, false)], &[]);
             top_who(
                 &mut fork(t),
@@ -313,7 +331,7 @@ fn a_spell_is_countered_unless_a_player_pays() {
             jump(t, P1);
             let a = cast_n(t, P1, "Divination", &[], 0);
             turn_up(t, P0, o, &["Island"], 1);
-            let b = cast_n(t, P0, "Shock", &[pl(P1)], 0);
+            let b = cast_n(t, P0, "Lightning Helix", &[pl(P1)], 0);
             wastes(t, P0, 3);
             aim(t, a);
             turn_up(
@@ -327,6 +345,12 @@ fn a_spell_is_countered_unless_a_player_pays() {
             wastes(t, P1, 2);
             top_who(&mut fork(t), &[], &["Divination@S -> G1"]);
             wastes(t, P1, 1);
+            {
+                // Its controller, not its owner.
+                let f = &mut fork(t);
+                f.g.obj_mut(a).owner = P0;
+                top_who(f, &[(P1, false)], &["Divination@S -> G0"]);
+            }
             top_who(&mut fork(t), &[(P1, false)], &["Divination@S -> G1"]);
             top_who(t, &[(P1, true)], &["3x Wastes@1 tapped"]);
         }),
@@ -366,6 +390,8 @@ fn a_spell_is_countered_unless_a_player_pays() {
             wastes(t, P2, 1);
             top_who(&mut fork(t), &[(P2, false)], &["Memnite@S -> G2"]);
             top_who(t, &[(P2, true)], &["3x Wastes@2 tapped"]);
+            // Each time.
+            cast_n(t, P2, "Shock", &[pl(P1)], 1);
         }),
         // "Whenever an opponent casts a spell, counter it unless that player pays {1}."
         ("Chancellor of the Annex", |_, n| {
@@ -443,6 +469,13 @@ fn you_may_pay_and_a_creature_cant_block_or_be_blocked() {
                 jump(f, P0);
                 attack_n(f, &[g], 0);
                 assert!(!legal_block(f, &[(x, g)]) && legal_block(f, &[(y, g)]));
+                blocks_next_turn(f, g, x);
+                another_combat(f, &[g]);
+                attack_n(f, &[g], 0);
+                assert!(!legal_block(f, &[(x, g)]), "the whole turn");
+                end_combat(f);
+                // Each time.
+                cast_n(f, P0, "Shock", &[pl(P1)], 1);
             }
         }),
         // "Haste. Whenever you cast a noncreature spell, you may pay {1}. When you do, target
@@ -462,10 +495,13 @@ fn you_may_pay_and_a_creature_cant_block_or_be_blocked() {
             wastes(t, P0, 1);
             pays_when(t, &["Wastes@0 tapped"], a, &[a, c, x]);
             res(t, &[]);
+            // Each time.
+            cast_n(&mut fork(t), P0, "Leonin Scimitar", &[], 1);
             attack_n(t, &[a, b], 0);
             let can =
                 |t: &mut TestGame| [(x, a), (y, a), (y, b)].map(|(d, a)| legal_block(t, &[(d, a)]));
             assert_eq!(can(t), [true, false, true]);
+            blocks_next_turn(t, a, y);
             another_combat(t, &[a, b]);
             attack_n(t, &[a, b], 0);
             assert_eq!(can(t), [true, false, true], "the whole turn");
@@ -486,6 +522,11 @@ fn you_may_pay_and_a_creature_cant_block_or_be_blocked() {
             wastes(t, P2, 4);
             wastes(t, P1, 3);
             attack_n(&mut fork(t), &[g], 0);
+            {
+                let f = &mut fork(t);
+                attack_as(f, &[(c, pl(P2)), (g, pl(P1))], 1);
+                res_who(f, &[(P2, true)], &["4x Wastes@2 tapped"]);
+            }
             attack_as(t, &[(c, pl(P1)), (g, pl(P1))], 1);
             let can = |t: &mut TestGame| [c, g].map(|a| legal_block(t, &[(w, a)]));
             {
@@ -524,6 +565,11 @@ fn you_may_pay_and_a_creature_cant_block_or_be_blocked() {
             let [x, y] = have_all(t, P1, ["Hill Giant", "Craw Wurm"]);
             t.battlefield(P1, "Leonin Scimitar");
             attack_n(&mut fork(t), &[g], 0);
+            {
+                let f = &mut fork(t);
+                let j = f.battlefield(P0, "Jedit Ojanen");
+                attack_n(f, &[j], 0);
+            }
             attack_n(t, &[c, g], 1);
             res(&mut fork(t), &[]);
             wastes(t, P0, 1);
@@ -531,6 +577,7 @@ fn you_may_pay_and_a_creature_cant_block_or_be_blocked() {
             res(t, &[]);
             let can = |t: &mut TestGame| [x, y].map(|b| legal_block(t, &[(b, g)]));
             assert_eq!(can(t), [false, true]);
+            blocks_next_turn(t, g, x);
             another_combat(t, &[g]);
             attack_n(t, &[g], 0);
             assert_eq!(can(t), [false, true], "the whole turn");
@@ -544,23 +591,34 @@ fn you_may_pay_and_a_creature_cant_block_or_be_blocked() {
         ("Passenger Ferry", |t, n| {
             cr!("508.3a", "603.12");
             let c = t.battlefield(P0, n);
-            let [a, b, h, o] = have_all(
+            let [a, b, h, j, v] = have_all(
                 t,
                 P0,
-                ["Grizzly Bears", "Hill Giant", "Craw Wurm", "Ogre Warrior"],
+                [
+                    "Grizzly Bears",
+                    "Hill Giant",
+                    "Craw Wurm",
+                    "Jedit Ojanen",
+                    "Serra Angel",
+                ],
             );
             let w = t.battlefield(P1, "Craw Wurm");
-            attack_n(&mut fork(t), &[a], 0);
+            {
+                let f = &mut fork(t);
+                let m = f.battlefield(P0, "Memnite");
+                attack_n(f, &[a, m, j], 0);
+            }
             crew(t, c, &[h]);
-            attack_n(t, &[c, a, b], 1);
-            let _ = o;
+            t.g.player_mut(P1).life = 90;
+            attack_n(t, &[c, a, b, j, v], 1);
             wastes(t, P0, 1);
             res(&mut fork(t), &[]);
             t.battlefield(P0, "Island");
-            pays_when(t, &["Island@0 tapped"], a, &[a, b]);
+            pays_when(t, &["Island@0 tapped"], a, &[a, b, j, v]);
             res(t, &[]);
             let can = |t: &mut TestGame| [a, b].map(|x| legal_block(t, &[(w, x)]));
             assert_eq!(can(t), [false, true]);
+            blocks_next_turn(t, a, w);
             another_combat(t, &[a, b]);
             attack_n(t, &[a, b], 0);
             assert_eq!(can(t), [false, true], "the whole turn");
@@ -601,6 +659,12 @@ fn spells_cost_less_this_turn() {
                 price(t, P0, "Hill Giant", "CCCR");
                 price(t, P0, "Intangible Virtue", "CW");
                 casts(t, P0, "Memnite", &[], 0);
+            }
+            {
+                // The whole turn.
+                let f = &mut fork(t);
+                f.advance_to(P0, Step::PostcombatMain);
+                price(f, P0, "Jedit Ojanen", "CCWWU");
             }
             {
                 let f = &mut fork(t);
@@ -682,6 +746,15 @@ fn spells_cost_less_this_turn() {
             price(t, P0, "Hill Giant", "CCCR");
             {
                 let f = &mut fork(t);
+                for w in f.named_on_battlefield("Wastes") {
+                    vanish(f, w);
+                }
+                let m = f.hand(P0, "Alpha Myr");
+                f.g.player_mut(P0).mana_pool.add_type(ManaType::C, 1);
+                assert!(!playable_as_is(f, P0, m), "a colorless spell");
+            }
+            {
+                let f = &mut fork(t);
                 f.battlefield(P1, "Vedalken Orrery");
                 assert_eq!(face_down_for(f, P1), [false, false, true]);
             }
@@ -729,7 +802,15 @@ fn you_may_pay_and_copy_a_spell() {
             let c = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             let g = t.battlefield(P1, "Hill Giant");
+            for other in ["Memnite", "Jedit Ojanen"] {
+                let f = &mut fork(t);
+                let o = f.battlefield(P0, other);
+                casts(f, P0, "Giant Growth", &[obj(o)], 0);
+            }
             casts(&mut fork(t), P0, "Giant Growth", &[obj(b)], 0);
+            // A player too.
+            let both = [pl(P0), obj(c)];
+            casts(&mut fork(t), P0, "Searing Blaze", &both, 0);
             casts(&mut fork(t), P0, "Holy Strength", &[obj(c)], 0);
             casts(&mut fork(t), P0, "Divination", &[], 0);
             // It and another creature.
@@ -766,6 +847,8 @@ fn you_may_pay_and_copy_a_spell() {
             assert_eq!((t.pt(c), t.pt(b)), ((2, 3), (5, 5)));
             t.resolve();
             assert_eq!((t.pt(c), t.pt(b)), ((5, 6), (5, 5)));
+            // Each time.
+            cast_n(t, P0, "Giant Growth", &[obj(c)], 1);
         }),
     ]);
 }

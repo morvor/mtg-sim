@@ -56,7 +56,7 @@ fn tokens_at_the_beginning_of_a_step() {
                 f.advance_to(P0, Step::PrecombatMain);
                 quiet(f, P0, COMBAT);
             }
-            casts(t, P0, "Leonin Scimitar", &[], 0);
+            casts(t, P0, "Divination", &[], 0);
             aim(t, j);
             trigger_at(t, P0, COMBAT, 1);
             offered(t, &objs(&[c, j, m]));
@@ -181,7 +181,9 @@ fn tokens_at_the_beginning_of_a_step() {
                 f.set_step(P1, Step::End);
                 quiet(f, P0, Step::Upkeep);
             }
+            let asked = asked_yes(t, P0);
             t.resolve();
+            assert_eq!(asked_yes(t, P0), asked, "no choice");
             assert!(t.has_lost(P0) && !t.has_lost(P1));
         }),
         // "At the beginning of your upkeep, create a 2/1 red Goblin creature token with haste.
@@ -230,8 +232,9 @@ fn tokens_as_the_permanent_dies_or_leaves() {
             cr!("700.4", "107.1b");
             ruling!("Stratagem Emulator", "Use Stratagem Emulator's power as it last existed on the battlefield to determine the value of X.");
             let c = t.battlefield(P0, n);
-            let b = t.battlefield(P0, "Alpha Myr");
+            let [b, g] = have_all(t, P0, ["Alpha Myr", "Grizzly Bears"]);
             die_n(t, b, 0);
+            die_n(t, g, 0);
             goes(&mut fork(t), c, Zone::Exile, 0);
             let borg = |t: &mut TestGame, k: usize| {
                 let spec = "1/1 colorless Borg artifact creature";
@@ -301,7 +304,7 @@ fn tokens_as_the_permanent_dies_or_leaves() {
             let v = gy(t, P0);
             let theirs = gy(t, P1)[0];
             goes(t, theirs, Zone::Exile, 0);
-            discards(t, P0, &["Shock"]);
+            discards_n(t, P0, &["Shock"], 0);
             let x = t.exile(P0, "Shock");
             goes(t, x, Zone::Hand(P0), 0);
             let illusion = |t: &mut TestGame| {
@@ -378,6 +381,14 @@ fn tokens_as_a_permanent_enters() {
                 &[],
             )[0];
             assert!(attached(t, r, b));
+            {
+                // Its own ability.
+                let f = &mut fork(t);
+                goes(&mut fork(f), r, Zone::Exile, 0);
+                die_n(&mut fork(f), g, 0);
+                die_n(f, r, 1);
+                res(f, &["P1 life -1"]);
+            }
         }),
         // "Strange new worlds — When this creature enters, create X 1/1 red Officer creature
         // tokens, where X is the number of differently named lands you control."
@@ -423,7 +434,8 @@ fn tokens_as_a_permanent_enters() {
                 &["new Food Token@0", "new Food Token@1", "new Food Token@2"],
             );
             for p in [P0, P1, P2] {
-                only_of(t, p, 1, FOOD, &[]);
+                let k = only_of(t, p, 1, FOOD, &[])[0];
+                cracks(t, k);
             }
         }),
         // "When this enchantment enters, you may blight 1. If you do, create two 1/1 black and red
@@ -461,10 +473,14 @@ fn tokens_as_a_permanent_enters() {
             enters_n(t, "Forest", 1);
             t.resolve_all();
             let w = t.battlefield(P1, "Craw Wurm");
-            let m = t.battlefield(P0, "Hill Giant");
+            let m = t.battlefield(P0, "Watchwolf");
+            let l = token(t, P0);
             jump(t, P1);
             attack_as(t, &[(w, pl(P0))], 0);
-            assert_eq!([k, m].map(|b| p0_could_block(t, b, w)), [false, true]);
+            assert_eq!(
+                [k, m, l].map(|b| p0_could_block(t, b, w)),
+                [false, true, true]
+            );
             end_combat(t);
             next_main(t, P0);
             attack_n(t, &[k], 0);
@@ -534,7 +550,8 @@ fn tokens_as_a_spell_is_cast_or_a_card_is_drawn() {
                 for s in ["Divination", "Leonin Scimitar"] {
                     cast_n(t, p, s, &[], 1);
                     counter_below(t);
-                    makes(t, 1, "new Food Token@0", FOOD, &[]);
+                    let k = makes(t, 1, "new Food Token@0", FOOD, &[])[0];
+                    cracks(t, k);
                 }
             }
         }),
@@ -692,7 +709,8 @@ fn tokens_as_a_spell_is_cast_or_a_card_is_drawn() {
                 t.g.draw_cards(P0, 1);
                 stacked(t, 1, "the second card");
                 let new = "new Treasure Token@0 tapped";
-                makes(t, 2, new, &format!("tapped {TREASURE}"), &[]);
+                let k = makes(t, 2, new, &format!("tapped {TREASURE}"), &[])[0];
+                cracks(t, k);
                 draws_n(t, P0, 2, 0);
                 next_main(t, p);
                 draws_n(t, P0, if p == P0 { 0 } else { 1 }, 0);
@@ -760,6 +778,21 @@ fn tokens_in_combat() {
                 attack_as(f, &[(a, pl(P1)), (b, pl(P2)), (g, pl(P2))], 0);
                 f.advance_to(P0, Step::CombatDamage);
                 stacked(f, 2, "damage to two players");
+            }
+            {
+                // To P0 themselves; and in P1's turn.
+                let f = &mut fork(t);
+                f.g.deal_damage(a, pl(P0), 2, true);
+                stacked(f, 1, "a player, P0");
+                counter_top(f);
+                jump(f, P1);
+                aim(f, e);
+                f.g.deal_damage(a, pl(P2), 2, true);
+                stacked(f, 1, "in P1's turn");
+                offered_as_they_are(f, (1, 1), &objs(&[e, o]));
+                let s = snap(f);
+                f.resolve();
+                s.diff(f, &["new Food Token@0"]);
             }
             aim(t, e);
             attack_as(t, &[(a, pl(P1))], 0);
@@ -848,9 +881,11 @@ fn tokens_in_combat() {
                     "Woodland Changeling",
                 ],
             );
-            t.battlefield(P0, "Ogre Warrior");
+            let home = t.battlefield(P0, "Ogre Warrior");
             t.battlefield(P1, "Ogre Warrior");
-            attack_as(&mut fork(t), &[(a, pl(P1))], 0);
+            let [j, v] = have_all(t, P0, ["Jedit Ojanen", "Alaborn Grenadier"]);
+            attack_as(&mut fork(t), &[(a, pl(P1)), (j, pl(P1))], 0);
+            tap(t, home);
             let faeries = |t: &mut TestGame, k: usize| {
                 makes(
                     t,
@@ -872,11 +907,12 @@ fn tokens_in_combat() {
                 (m, pl(P2)),
                 (x, pl(P1)),
                 (y, pl(P2)),
+                (v, pl(P2)),
             ];
             attack_as(t, &all, 1);
             // (As it resolves.)
             vanish(t, m);
-            faeries(t, 3);
+            faeries(t, 4);
         }),
         // "Flying. Whenever this creature attacks, target creature defending player controls gets
         // -3/-0 until end of turn, then create a token that's a copy of this creature."
@@ -955,7 +991,8 @@ fn tokens_in_combat() {
             vanish(t, c);
             let treasures = |t: &mut TestGame, k: usize| {
                 let new = "new Treasure Token@0 tapped";
-                makes(t, k, new, &format!("tapped {TREASURE}"), &[]);
+                let v = makes(t, k, new, &format!("tapped {TREASURE}"), &[]);
+                cracks(t, v[0]);
             };
             {
                 let f = &mut fork(t);
@@ -965,6 +1002,11 @@ fn tokens_in_combat() {
                 stacked(f, 0, "no combat damage of its to a player");
                 f.g.deal_damage(w, pl(P1), 4, true);
                 stacked(f, 1, "4 combat damage");
+                {
+                    let f = &mut fork(f);
+                    f.g.deal_damage(w, pl(P0), 1, true);
+                    stacked(f, 2, "a player, P0");
+                }
                 treasures(f, 4);
             }
             {
@@ -1106,6 +1148,7 @@ fn keywords_as_a_permanent_enters() {
             t.g.recompute();
             assert!(!kw(t, k, K::Deathtouch), "it entered later");
             vanish(t, k);
+            enters(&mut fork(t), P0, "Memnite", 0);
             s.fades(t, &[]);
             // The kicked one has left.
             let c = f.named_on_battlefield(n);
@@ -1145,7 +1188,7 @@ fn keywords_as_a_permanent_enters() {
                 enters_n(f, KLINGON, 1);
             }
             enters_n(t, "Ogre Warrior", 1);
-            let s = res(
+            res(
                 t,
                 &[
                     "Grizzly Bears@0 +lifelink",
@@ -1158,7 +1201,12 @@ fn keywords_as_a_permanent_enters() {
             t.g.recompute();
             assert!(!kw(t, k, K::Lifelink), "it entered later");
             vanish(t, k);
-            s.fades(t, &[]);
+            enters_n(&mut fork(t), KLINGON, 1);
+            let all = t.g.battlefield.clone();
+            // (`fades` doesn't look at lifelink.)
+            lasts(t, all[0], (2, 2), &[K::Lifelink]);
+            next_main(t, P1);
+            assert!(all.iter().all(|c| !kw(t, *c, K::Lifelink)), "it's over");
         }),
         // "Whenever this Spacecraft enters or attacks, one or two target Klingons and/or Warriors
         // you control gain flying until end of turn." "4+ | Flying"
@@ -1175,7 +1223,13 @@ fn keywords_as_a_permanent_enters() {
                 res(f, &["Ogre Warrior@0 +flying"]);
                 next_main(f, P0);
                 let h = f.named_on_battlefield("Hill Giant")[0];
-                attack_n(&mut fork(f), &[h, v[1]], 0);
+                {
+                    // (A modified colorless creature and a legendary one.)
+                    let f = &mut fork(f);
+                    let m = f.battlefield(P0, "Memnite");
+                    add(f, m, "+1/+1", 1);
+                    attack_n(f, &[h, m, v[1], v[2]], 0);
+                }
                 add(f, c, "charge", 4);
                 f.answer_targets(P0, &[obj(v[1]), obj(v[2])]);
                 attack_n(f, &[c, h], 1);
@@ -1216,8 +1270,7 @@ fn keywords_as_a_spell_is_cast_or_a_card_is_drawn_or_discarded() {
         // turn."
         ("Invasion of Ixalan // Belligerent Regisaur", |t, n| {
             cr!("601.2i", "702.12b");
-            let front = n.split(" // ").next().unwrap();
-            let c = back_face(t, P0, front);
+            let c = back_face(t, P0, n);
             assert_eq!(t.obj_now(c).chars.name, "Belligerent Regisaur");
             t.battlefield(P0, "Hill Giant");
             let l = t.hand(P0, "Forest");
@@ -1248,8 +1301,7 @@ fn keywords_as_a_spell_is_cast_or_a_card_is_drawn_or_discarded() {
             cr!("702.29d", "701.9a");
             let c = t.battlefield(P0, n);
             t.battlefield(P0, "Hill Giant");
-            discards(t, P1, &["Shock"]);
-            stacked(t, 0, "P1 discarded a card");
+            discards_n(t, P1, &["Shock"], 0);
             let k = t.hand(P0, "Shock");
             goes(t, k, Zone::Graveyard(P0), 0);
             {
@@ -1261,6 +1313,11 @@ fn keywords_as_a_spell_is_cast_or_a_card_is_drawn_or_discarded() {
                 stacked(f, 2, "a card was cycled");
                 f.resolve();
                 assert!(kw(f, c, K::Indestructible));
+            }
+            {
+                let f = &mut fork(t);
+                jump(f, P1);
+                discards_n(f, P0, &["Forest"], 1);
             }
             let v = in_hand(t, P0, ["Forest", "Shock"]);
             let both: Vec<_> = v.iter().map(|c| (P0, *c)).collect();
@@ -1349,7 +1406,7 @@ fn keywords_as_a_creature_attacks() {
             cr!("122.1");
             let t = &mut TestGame::new(3);
             let c = t.battlefield(P0, n);
-            let [a, b, g] = have_all(t, P0, ["Grizzly Bears", "Hill Giant", "Craw Wurm"]);
+            let [a, b, g] = have_all(t, P0, ["Grizzly Bears", "Alaborn Grenadier", "Craw Wurm"]);
             add(t, a, "+1/+1", 1);
             add(t, b, "charge", 2);
             let r = t.battlefield(P0, "Leonin Scimitar");
@@ -1379,7 +1436,10 @@ fn keywords_as_a_creature_attacks() {
             }
             let s = snap(t);
             t.resolve_all();
-            s.diff(t, &["Grizzly Bears@0 +flying", "Hill Giant@0 +flying"]);
+            s.diff(
+                t,
+                &["Grizzly Bears@0 +flying", "Alaborn Grenadier@0 +flying"],
+            );
             s.fades(t, &[]);
         }),
     ]);

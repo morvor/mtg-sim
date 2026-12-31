@@ -721,3 +721,96 @@ pub fn another_combat(t: &mut TestGame, ids: &[ObjectId]) {
         untap(t, *id);
     }
 }
+
+/// The private looks at hands there were since the log had `from` entries, in order: who
+/// looked, and at whose hand.
+pub fn looks_since(t: &TestGame, from: usize) -> Vec<String> {
+    let looks = t.g.log[from..]
+        .iter()
+        .filter(|l| l.text.contains(" looks at "));
+    looks
+        .filter_map(|l| l.text.split(':').next().map(String::from))
+        .collect()
+}
+
+/// The turn is over and it's P1's: what kept `blocker` from blocking `attacker` this turn no
+/// longer does (P1 has the attacker now, P0 the blocker).
+#[track_caller]
+pub fn blocks_next_turn(t: &TestGame, attacker: ObjectId, blocker: ObjectId) {
+    let f = &mut fork(t);
+    end_combat(f);
+    f.clear_answers();
+    give(f, attacker, P1);
+    give(f, blocker, P0);
+    next_main(f, P1);
+    untap(f, attacker);
+    untap(f, blocker);
+    attack_n(f, &[attacker], 0);
+    let options = mtg_engine::combat::block_options(&f.g, &[P0]);
+    assert!(
+        mtg_engine::combat::block_declaration_legal(&f.g, &options, &[(blocker, attacker)]),
+        "it was for one turn only"
+    );
+}
+
+/// As `discards`, with exactly `n` abilities triggering; they resolve.
+#[track_caller]
+pub fn discards_n(t: &mut TestGame, p: PlayerId, names: &[&str], n: usize) {
+    let cs: Vec<_> = names.iter().map(|n| (p, t.hand(p, n))).collect();
+    t.g.discard_together(&cs, None);
+    stacked(t, n, "cards were discarded");
+    t.resolve_all();
+}
+
+/// The ability of the token `id`, a Food or a Treasure (CR 111.10a–b), in its controller's
+/// turn and in another player's: what it costs, and what that player gets.
+#[track_caller]
+pub fn cracks(t: &TestGame, id: ObjectId) {
+    let p = t.obj_now(id).controller;
+    let food = t.obj_now(id).chars.has_subtype("Food");
+    let text = if food { "gain 3 life" } else { "add one mana" };
+    for q in everyone(t).into_iter().filter(|q| *q == P0 || *q == P1) {
+        let f = &mut fork(t);
+        f.g.stack.clear();
+        jump(f, q);
+        for l in f.g.battlefield.clone() {
+            // (Another Food might pay: The Cabbage Merchant.)
+            let o = &f.obj_now(l).chars;
+            let more = o.has_subtype("Food") || o.has_subtype("Treasure");
+            if o.card_types.contains(CardType::Land) || (more && l != id) {
+                vanish(f, l);
+            }
+        }
+        f.settle();
+        untap(f, id);
+        if food {
+            f.lands(p, "Wastes", 1);
+            assert!(act(f, p, id, text, &[]).is_err(), "it costs {{2}}");
+            f.lands(p, "Wastes", 1);
+        }
+        {
+            let f = &mut fork(f);
+            tap(f, id);
+            assert!(act(f, p, id, text, &[]).is_err(), "it's tapped");
+        }
+        f.answer(p, DecisionKind::Option, Answer::Index(1));
+        let s = snap(f);
+        act(f, p, id, text, &[]).expect("the token's ability");
+        let gone = format!("{} -> gone", at(f, id, p));
+        let life = format!("P{} life +3", p.0);
+        let paid = format!("2x Wastes@{} tapped", p.0);
+        let mana = format!("P{} mana U=1", p.0);
+        if food {
+            assert_eq!(f.stack_len(), 1, "it's no mana ability");
+            f.resolve();
+            s.diff(f, &[&gone, &life, &paid]);
+        } else {
+            f.settle();
+            s.diff(f, &[&gone, &mana]);
+        }
+    }
+}
+
+fn at(t: &TestGame, id: ObjectId, p: PlayerId) -> String {
+    format!("{}@{}", t.obj_now(id).chars.name, p.0)
+}
