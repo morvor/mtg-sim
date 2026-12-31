@@ -187,6 +187,7 @@ fn run(g: &mut Game, mut frames: Frames, body: &Effect, ctx: &mut Ctx) {
             .get(i + 1)
             .and_then(|n| n.pre.first().or(n.action.as_ref()));
         crate::shortcuts::mark_unless(ctx, next, outer);
+        let cost_mark = crate::draw_rules::mark_offered_cost(ctx, next);
         // One instruction, one event.
         g.end_event_batch();
         g.batch_hold += 1;
@@ -196,6 +197,7 @@ fn run(g: &mut Game, mut frames: Frames, body: &Effect, ctx: &mut Ctx) {
             // What replacement effects left for after the event (CR 615.5).
             g.run_post_replacement_effects();
         });
+        crate::draw_rules::restore_cost_mark(ctx, cost_mark);
         if g.result.is_some() || g.end.restart.is_some() {
             break;
         }

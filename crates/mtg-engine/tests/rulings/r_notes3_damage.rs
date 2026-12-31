@@ -130,6 +130,7 @@ fn heroic_sacrifice_needs_the_creature_to_be_there_to_be_dealt_damage() {
         ("gone and back", false),
         ("no creature any more", false),
         ("a planeswalker now", true),
+        ("a battle now", true),
         ("under P1's control", true),
     ] {
         let mut t = TestGame::new(2);
@@ -152,6 +153,10 @@ fn heroic_sacrifice_needs_the_creature_to_be_there_to_be_dealt_damage() {
                 t.g.add_counters(e(hero), "loyalty", 9, None);
                 modify_until_eot(&mut t, hero, vec![set_types(CardType::Planeswalker)]);
             }
+            "a battle now" => {
+                t.g.add_counters(e(hero), "defense", 9, None);
+                modify_until_eot(&mut t, hero, vec![set_types(CardType::Battle)]);
+            }
             "under P1's control" => give_control(&mut t, hero, P1),
             _ => {}
         }
@@ -169,8 +174,11 @@ fn heroic_sacrifice_needs_the_creature_to_be_there_to_be_dealt_damage() {
             "{case}"
         );
         assert_eq!(t.life(P0), if moved { 20 } else { 18 }, "{case}");
-        if case == "a planeswalker now" {
-            assert_eq!(t.counters(hero, "loyalty"), 6);
+        for (kind, now) in [
+            ("loyalty", "a planeswalker now"),
+            ("defense", "a battle now"),
+        ] {
+            assert_eq!(t.counters(hero, kind), if case == now { 6 } else { 0 });
         }
     }
 }
@@ -256,8 +264,9 @@ fn two_heroic_sacrifices_each_time_give_all_damage_to_one_creature() {
         let mut took = vec![];
         for pick in picks {
             let from = t.asked().len();
-            for _ in 0..4 {
-                t.answer(P0, DecisionKind::Replacement, Answer::Index(pick));
+            // (Asked for each creature's damage, P0 would split it.)
+            for answer in [pick, 1 - pick, pick, 1 - pick] {
+                t.answer(P0, DecisionKind::Replacement, Answer::Index(answer));
             }
             let before = heroes.map(|h| damage_on(&t, h));
             deal(
@@ -271,12 +280,12 @@ fn two_heroic_sacrifices_each_time_give_all_damage_to_one_creature() {
             assert!(got == [2, 0] || got == [0, 2], "{picks:?}: {got:?}");
             took.push(usize::from(got[1] == 2));
             assert_eq!((t.life(P0), damage_on(&t, bystander)), (20, 0));
-            // P0 chooses, and nobody else.
+            // P0 chooses, once for all of it, and nobody else does.
             let asked: Vec<PlayerId> = (t.asked()[from..].iter())
                 .filter(|(_, d)| matches!(d, Decision::ChooseReplacement { .. }))
                 .map(|(p, _)| *p)
                 .collect();
-            assert!(!asked.is_empty() && asked.iter().all(|p| *p == P0));
+            assert_eq!(asked, vec![P0]);
         }
         seen.insert(took);
     }

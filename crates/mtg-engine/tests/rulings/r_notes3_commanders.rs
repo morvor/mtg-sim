@@ -103,7 +103,9 @@ fn hatut_zerazes_copies_come_first_and_even_if_the_spell_is_countered() {
     const FORCE: &str = "Hatut Zeraze Strike Force";
     supported(FORCE);
     for casts in 0..=3u32 {
-        for countered in [false, true] {
+        // The spell resolves; it's countered; it's returned to its owner's hand.
+        for answer in [None, Some("Counterspell"), Some("Unsubstantiate")] {
+            let gone = answer.is_some();
             let mut t = commander_game();
             let own = commander(&mut t, P0, ISAMARU);
             set_casts(&mut t, P0, own, casts);
@@ -114,18 +116,22 @@ fn hatut_zerazes_copies_come_first_and_even_if_the_spell_is_countered() {
             t.settle();
             let trigger = abilities_from(&t, spell);
             assert_eq!(trigger.len(), 1);
-            if countered {
-                cast_rich(&mut t, P1, "Counterspell", &[e(spell)]);
+            if let Some(answer) = answer {
+                cast_rich(&mut t, P1, answer, &[e(spell)]);
                 t.resolve();
-                assert_eq!(t.zone(spell), Zone::Graveyard(P0));
+                let to = match answer {
+                    "Counterspell" => Zone::Graveyard(P0),
+                    _ => Zone::Hand(P0),
+                };
+                assert_eq!(t.zone(spell), to);
                 assert_eq!(t.g.stack, trigger);
             }
             t.resolve();
             let copies = spell_copies(&t);
-            assert_eq!(copies.len(), casts as usize, "{casts} {countered}");
+            assert_eq!(copies.len(), casts as usize, "{casts} {answer:?}");
             // All above the spell, and resolving first, into tokens.
             assert_eq!(t.g.stack[t.g.stack.len() - copies.len()..], copies[..]);
-            if !countered {
+            if !gone {
                 assert_eq!(t.g.stack[0], spell);
             }
             for n in 1..=copies.len() {
@@ -135,12 +141,12 @@ fn hatut_zerazes_copies_come_first_and_even_if_the_spell_is_countered() {
                 assert!(made.iter().all(|i| t.g.obj(*i).is_token()));
                 // The enters ability of each.
                 t.resolve();
-                assert_eq!(t.zone(spell) == Zone::Stack, !countered);
+                assert_eq!(t.zone(spell) == Zone::Stack, !gone);
             }
             t.resolve_all();
             assert_eq!(
                 t.named_on_battlefield(FORCE).len(),
-                copies.len() + usize::from(!countered)
+                copies.len() + usize::from(!gone)
             );
         }
     }

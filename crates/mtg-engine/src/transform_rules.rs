@@ -64,11 +64,7 @@ pub fn can_transform_by(g: &Game, id: ObjectId, day_night: bool) -> bool {
     if o.zone != Zone::Battlefield || !g.is_live(id) || o.face_down || o.phased_out {
         return false;
     }
-    if !day_night && crate::kw::daybound::transforms_only_by_day_night(g, id) {
-        return false;
-    }
-    // "Can't transform" (and so can't convert, CR 701.28g).
-    if crate::kwa::convert::cant_transform(g, id) {
+    if prohibited(g, id, day_night) {
         return false;
     }
     let Some(card) = o.card.as_ref() else {
@@ -85,6 +81,14 @@ pub fn can_transform_by(g: &Game, id: ObjectId, day_night: bool) -> bool {
     // CR 701.27e: not into an instant or sorcery face.
     let types = &card.faces[new_face].chars.card_types;
     !types.contains(CardType::Instant) && !types.contains(CardType::Sorcery)
+}
+
+/// Whether something says that the permanent `id` can't transform: its own daybound or nightbound
+/// ability, unless that is what transforms it (`day_night`), or "can't transform" (and so can't
+/// convert, CR 701.28g).
+pub fn prohibited(g: &Game, id: ObjectId, day_night: bool) -> bool {
+    !day_night && crate::kw::daybound::transforms_only_by_day_night(g, id)
+        || crate::kwa::convert::cant_transform(g, id)
 }
 
 /// Whether `id` is represented by a double-faced card or a double-faced token, or by a

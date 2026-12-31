@@ -442,14 +442,14 @@ fn lokis_illusion_copies_the_villain_as_printed() {
     }
     // The Villain is copying something: the token copies what it copies.
     let mut t = TestGame::new(2);
-    let zemo = t.battlefield(P0, ZEMO);
+    let zemo = t.battlefield(P1, ZEMO);
     let clone = crate::r_p017_common::enter_copying(&mut t, P0, "Clone", Some(zemo));
-    // (P0 keeps the Clone.)
-    let clone = t.g.current(clone);
-    let villain = if t.on_battlefield(clone) { clone } else { zemo };
-    let token = deceive(&mut t, villain, |_| {});
+    assert_eq!(t.obj_now(clone).card.as_ref().unwrap().name, "Clone");
+    dress(&mut t, P0, clone);
+    let token = deceive(&mut t, clone, |_| {});
     assert_eq!(name_now(&t, token), ZEMO);
     assert_eq!(t.g.mana_value_of(token), 3);
+    assert_eq!(t.pt(token), (2, 2));
 }
 
 #[test]
@@ -640,13 +640,7 @@ fn each_of_mister_fantastics_copies_can_have_new_targets() {
     t.answer_targets(P0, &[e(giant)]);
     let kavu = enter(&mut t, P0, "Flametongue Kavu");
     let trigger = abilities_from(&t, kavu)[0];
-    modify_until_eot(
-        &mut t,
-        giant,
-        vec![Modification::AddKeyword(
-            mtg_engine::keywords::Keyword::new(KeywordKind::Hexproof),
-        )],
-    );
+    hexproof(&mut t, giant);
     move_to(&mut t, kavu, Zone::Hand(P0));
     let mister_target = [e(giant)];
     // (Mister Fantastic himself would be a legal target: P0 is asked, and keeps the Giant.)
@@ -656,6 +650,56 @@ fn each_of_mister_fantastics_copies_can_have_new_targets() {
     }
     t.resolve_all();
     assert_eq!(crate::r_s07_common::damage_on(&t, giant), 0);
+    // No creature can be a new target (Mister Fantastic has left in response): P0 wants new
+    // targets and nothing changes.
+    let mut t = TestGame::new(2);
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.answer_targets(P0, &[e(giant)]);
+    let kavu = enter(&mut t, P0, "Flametongue Kavu");
+    let trigger = abilities_from(&t, kavu)[0];
+    hexproof(&mut t, giant);
+    move_to(&mut t, kavu, Zone::Hand(P0));
+    let mister = t.battlefield(P0, FANTASTIC);
+    rich(&mut t, P0);
+    t.answer_targets(P0, &[e(trigger)]);
+    activate_containing(&mut t, P0, mister, "Copy target").unwrap();
+    move_to(&mut t, mister, Zone::Hand(P0));
+    t.answer_yes(P0, true);
+    t.answer_yes(P0, true);
+    t.resolve();
+    assert_eq!(abilities(&t), vec![(kavu, vec![e(giant)]); 3]);
+    // One of two targets can't be changed and is illegal: the other one is changed all the same.
+    let mut t = TestGame::new(3);
+    let first = [
+        t.battlefield(P1, "Craw Wurm"),
+        t.battlefield(P2, "Craw Wurm"),
+    ];
+    let other = t.battlefield(P1, "Colossal Dreadmaw");
+    for f in first {
+        t.answer_targets(P0, &[e(f)]);
+    }
+    let robot = enter(&mut t, P0, "Tri-Sentinel, Act of Vengeance");
+    let trigger = abilities_from(&t, robot)[0];
+    hexproof(&mut t, first[1]);
+    let copies = stretch(&mut t, trigger, &[Some(&[e(other)]), None]);
+    let mut got: Vec<Vec<Entity>> = copies.iter().map(|c| targets_of(&t, *c)).collect();
+    got.sort_by_key(|g| g[0] == e(first[0]));
+    assert_eq!(
+        got,
+        vec![vec![e(other), e(first[1])], first.map(e).to_vec()]
+    );
+    t.resolve_all();
+    let damage = |id| crate::r_s07_common::damage_on(&t, id);
+    assert_eq!(
+        [damage(first[0]), damage(other), damage(first[1])],
+        [0, 3, 0]
+    );
+}
+
+/// `id` has hexproof until end of turn.
+fn hexproof(t: &mut TestGame, id: ObjectId) {
+    let kw = mtg_engine::keywords::Keyword::new(KeywordKind::Hexproof);
+    modify_until_eot(t, id, vec![Modification::AddKeyword(kw)]);
 }
 
 #[test]
@@ -728,6 +772,8 @@ fn mister_fantastics_copies_keep_the_mode_and_make_their_own_choices() {
 // --- Batroc the Leaper --------------------------------------------------------------------------------------
 
 const BATROC: &str = "Batroc the Leaper";
+/// "You may pay {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast."
+const SUNS: &str = "Fist of Suns";
 
 /// P0 casts Batroc from their hand, kicked `n` times, with `mana` in the pool.
 fn cast_batroc(t: &mut TestGame, n: usize, mana: &str) -> Option<ObjectId> {
@@ -812,7 +858,7 @@ fn a_permanent_that_wasnt_cast_cant_be_kicked() {
 
 #[test]
 fn increases_come_before_reductions_and_the_mana_value_stays() {
-    cr!("601.2f", "202.3", "702.33a");
+    cr!("601.2f", "118.9c", "118.9d", "202.3", "702.33c", "702.41a");
     release_note!("Batroc the Leaper", "5c7d92c8");
     release_note!("Panther Robot", "b7861929");
     // Batroc ({1}{R}, multikicker {2}), with effects that make P0's red spells cost {1}
@@ -861,6 +907,72 @@ fn increases_come_before_reductions_and_the_mana_value_stays() {
             assert_eq!(t.g.mana_value_of(spell), 2, "{case}");
             t.resolve();
             assert_eq!(plus1(&t, t.named_on_battlefield(BATROC)[0]) as usize, kicks);
+        }
+    }
+    // Paid for with an alternative cost: {W}{U}{B}{R}{G} (Fist of Suns), or nothing (Omniscience).
+    for (enabler, robot, n, cheaper, dearer, generic) in [
+        (SUNS, false, 0usize, 0usize, 0usize, 0usize),
+        (SUNS, false, 2, 1, 0, 3),
+        (SUNS, false, 0, 3, 0, 0),
+        (SUNS, false, 1, 3, 2, 1),
+        ("Omniscience", false, 0, 1, 0, 0),
+        ("Omniscience", false, 2, 1, 0, 3),
+        ("Omniscience", false, 1, 3, 2, 1),
+        // (Fist of Suns is an artifact.)
+        (SUNS, true, 0, 0, 0, 0),
+        (SUNS, true, 1, 0, 3, 1),
+        ("Omniscience", true, 0, 0, 0, 0),
+        ("Omniscience", true, 0, 0, 2, 2),
+        ("Omniscience", true, 2, 0, 3, 1),
+    ] {
+        let case = format!("{enabler} {robot} {n} {cheaper} {dearer}");
+        let setting = |t: &mut TestGame| {
+            supported(enabler);
+            t.battlefield(P0, enabler);
+            // How often Batroc is kicked, or how many more artifacts P0 has.
+            for _ in 0..if robot { n } else { 0 } {
+                t.battlefield(P0, "Ornithopter");
+            }
+            for _ in 0..cheaper {
+                t.battlefield(P0, "Nightscape Familiar");
+            }
+            for _ in 0..dearer {
+                t.battlefield(P1, "Sphere of Resistance");
+            }
+            t.hand(P0, if robot { "Panther Robot" } else { BATROC })
+        };
+        let colors = if enabler == SUNS { "WUBRG" } else { "" };
+        for short in [true, false] {
+            let mut t = TestGame::new(2);
+            let card = setting(&mut t);
+            let mut mana = format!("{}{colors}", "C".repeat(generic));
+            if short && mana.is_empty() {
+                continue;
+            }
+            mana = mana[usize::from(short)..].to_string();
+            only_mana(&mut t, P0, &mana);
+            let how = crate::r_s07_common::cast_methods(&mut t, P0, card)
+                .into_iter()
+                .find(|m| *m != object::CastMethod::Normal);
+            if !robot {
+                t.answer(P0, DecisionKind::OptionalCost, Answer::Number(n as i64));
+            }
+            let spell = how.and_then(|how| t.cast(P0, card).method(how).try_go().ok());
+            t.clear_answers();
+            let kicked = |t: &mut TestGame| {
+                t.resolve();
+                let batroc = t.named_on_battlefield(BATROC);
+                batroc.first().map_or(0, |b| plus1(t, *b) as usize)
+            };
+            if short {
+                // One mana too few: not kicked so often, or not cast.
+                assert!(spell.is_none() || !robot && kicked(&mut t) < n, "{case}");
+                continue;
+            }
+            let spell = spell.unwrap_or_else(|| panic!("payable: {case}"));
+            assert_eq!(mana_left(&t, P0), 0, "{case}");
+            assert_eq!(t.g.mana_value_of(spell), if robot { 10 } else { 2 });
+            assert_eq!(kicked(&mut t), if robot { 0 } else { n }, "{case}");
         }
     }
     // Panther Robot ({10}, affinity for artifacts).

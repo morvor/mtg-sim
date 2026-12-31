@@ -435,7 +435,7 @@ fn ways(t: &TestGame, from: usize) -> Option<Vec<String>> {
 
 #[test]
 fn a_discovered_card_is_cast_with_any_of_its_characteristics_that_are_small_enough() {
-    cr!("701.57a", "712.8b", "712.12", "709.4", "709.3", "716.3a", "202.3d");
+    cr!("701.57a", "712.8b", "712.8c", "709.4b", "709.3", "716.3", "202.3d", "702.102a");
     release_note!("Franklin Richards, Ascendant", "f9c981e9");
     release_note!("Ashaya's Enduring Bond", "31acc1b9");
     const FRANKLIN: &str = "Franklin Richards, Ascendant";
@@ -444,10 +444,14 @@ fn a_discovered_card_is_cast_with_any_of_its_characteristics_that_are_small_enou
     supported(BOND);
     const BANNER: &str = "Bruce Banner // The Incredible Hulk";
     const GIANT: &str = "Galvanic Giant";
+    const TERGRID: &str = "Tergrid, God of Fright // Tergrid's Lantern";
+    const SMASHING: &str = "Shatterskull Smashing // Shatterskull, the Hammer Pass";
     // Each card with the discover values, what may be cast, and what is cast. Bruce Banner has
     // mana value 1, the Hulk 6. Galvanic Giant is {3}{U}, its Adventure Storm Reading {5}{U}{U}.
-    // Fire // Ice ({1}{R}, {1}{U}) has mana value 4, Wear // Tear ({1}{R}, {W}) 3; Research //
-    // Development ({G}{U}, {3}{U}{R}) 7. `None`: the card isn't found.
+    // Fire // Ice ({1}{R}, {1}{U}) has mana value 4, Wear // Tear ({1}{R}, {W}, fuse) 3; Research
+    // // Development ({G}{U}, {3}{U}{R}) 7. A card is looked at with its front face, or without
+    // its Adventure: Tergrid has mana value 5, Tergrid's Lantern 4; Beanstalk Giant 7, Fertile
+    // Footsteps 3. Shatterskull is a land. `None`: the card isn't found.
     let cases: &[(&str, i32, Option<&[&str]>)] = &[
         (BANNER, 6, Some(&["Bruce Banner", "The Incredible Hulk"])),
         (BANNER, 5, Some(&["Bruce Banner"])),
@@ -458,6 +462,18 @@ fn a_discovered_card_is_cast_with_any_of_its_characteristics_that_are_small_enou
         ("Fire // Ice", 6, Some(&["Fire", "Ice"])),
         ("Fire // Ice", 4, Some(&["Fire", "Ice"])),
         ("Fire // Ice", 3, None),
+        // (Both halves with fuse, but only from the hand.)
+        ("Wear // Tear", 3, Some(&["Wear", "Tear"])),
+        ("Wear // Tear", 6, Some(&["Wear", "Tear"])),
+        (
+            TERGRID,
+            5,
+            Some(&["Tergrid, God of Fright", "Tergrid's Lantern"]),
+        ),
+        (TERGRID, 4, None),
+        ("Beanstalk Giant // Fertile Footsteps", 6, None),
+        (SMASHING, 6, Some(&["Shatterskull Smashing"])),
+        (SMASHING, 3, Some(&["Shatterskull Smashing"])),
         ("Research // Development", 6, None),
         (
             "Research // Development",
@@ -474,7 +490,11 @@ fn a_discovered_card_is_cast_with_any_of_its_characteristics_that_are_small_enou
                     continue;
                 }
                 let mut t = TestGame::new(2);
-                let bears = t.battlefield(P1, "Grizzly Bears");
+                let target = match want {
+                    Some(["Wear", _]) => ["Manalith", "Glorious Anthem"][pick],
+                    _ => "Grizzly Bears",
+                };
+                let target = t.battlefield(P1, target);
                 let top = stack_library(&mut t, P0, &[name, "Memnite"]);
                 if franklin {
                     let id = t.battlefield(P0, FRANKLIN);
@@ -503,7 +523,7 @@ fn a_discovered_card_is_cast_with_any_of_its_characteristics_that_are_small_enou
                 let from = t.asked().len();
                 t.answer_yes(P0, true);
                 t.answer(P0, DecisionKind::Option, Answer::Index(pick));
-                t.answer_targets(P0, &[e(bears)]);
+                t.answer_targets(P0, &[e(target)]);
                 t.resolve();
                 match want {
                     None => {

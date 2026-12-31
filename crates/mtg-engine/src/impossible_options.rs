@@ -23,7 +23,8 @@
 //! the compiled effect offers no choice) or can't have that kind (Reluctant Role Model's "a
 //! flying, lifelink, or +1/+1 counter" and Blightbeetle), moving one from what has none or onto
 //! what can't have it (`draw_rules::can_put_counters`), exiling, moving or destroying what has
-//! left the zone it was in (`draw_rules::something_to_move`), turning a face-up creature face up
+//! left the zone it was in (`draw_rules::something_to_move`), transforming, attaching or
+//! changing such an object (`draw_rules::something_to_change`), turning a face-up creature face up
 //! (Experimental Lab), returning one of no cards or unlocking one of no locked doors (Ghostly
 //! Dancers) — besides bookkeeping (`Store`, `Noop`). Anything else is treated as possible
 //! (register `impossible-choice-options-not-offered`).
@@ -39,15 +40,21 @@ pub(crate) fn impossible(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
     if crate::draw_rules::can_put_counters(g, e, ctx) == Some(false) {
         return true;
     }
-    // "Return it to its owner's hand" of what has left.
-    if crate::draw_rules::something_to_move(g, e, ctx) == Some(false) {
+    // "Return it to its owner's hand", "transform it" of what has left.
+    if crate::draw_rules::something_there(g, e, ctx) == Some(false) {
         return true;
     }
     match e {
         Effect::Seq(v) => {
             let mut any = false;
+            // ("Exile it and put three time counters on it": of what's gone, "it" is then nothing.)
+            let mut ctx = std::borrow::Cow::Borrowed(ctx);
             for x in v {
                 match x {
+                    Effect::Store { var, sel } if any && !matches!(sel, Sel::Choose { .. }) => {
+                        let found = g.eval_sel(sel, &ctx);
+                        ctx.to_mut().vars.insert(*var, found);
+                    }
                     Effect::Store { .. } | Effect::StoreValue { .. } | Effect::Noop => {}
                     // "Put up to three lore counters on it": how many.
                     Effect::Choose {
@@ -56,7 +63,12 @@ pub(crate) fn impossible(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     } => {}
                     Effect::Custom(n)
                         if n == crate::kw::hand_graveyard_actions::RECORD_THAT_MANY => {}
-                    x if impossible(g, x, ctx) => any = true,
+                    x if impossible(g, x, &ctx) => {
+                        any = true;
+                        if crate::draw_rules::something_to_move(g, x, &ctx).is_some() {
+                            crate::draw_rules::it_after(ctx.to_mut(), true);
+                        }
+                    }
                     _ => return false,
                 }
             }
@@ -159,6 +171,7 @@ fn names_its_instruction(label: &str) -> bool {
             | "return"
             | "unlock"
             | "put"
+            | "exile"
     ) || label.starts_with("a planeswalker ")
         || label.starts_with("the chosen ")
         || (first == "a" && label.contains(" card from "))

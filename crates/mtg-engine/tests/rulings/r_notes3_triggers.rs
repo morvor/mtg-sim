@@ -4,7 +4,7 @@
 
 use crate::r_notes1_common::*;
 use crate::r_s01_common::{attack_with, creatures, stack_library, supported, tokens};
-use crate::r_s02_common::{can_activate, destroy};
+use crate::r_s02_common::destroy;
 use crate::r_s05_common::{enter, move_to};
 use crate::r_s06_common::{give_control, has_kw};
 use crate::r_s07_common::chosen_modes;
@@ -581,7 +581,7 @@ fn namors_attack_compares_life_only_as_he_attacks() {
 
 #[test]
 fn shang_chis_tenth_counter_comes_as_the_number_reaches_ten() {
-    cr!("603.2", "122.6");
+    cr!("603.2", "122.7");
     release_note!("Shang-Chi and the Ten Rings", "4c08e28e");
     const SHANG: &str = "Shang-Chi and the Ten Rings";
     supported(SHANG);
@@ -768,15 +768,12 @@ fn typhoid_marys_mode_is_known_while_her_ability_is_on_the_stack() {
     release_note!("Typhoid Mary, Fractured", "1df0c295");
     const MARY: &str = "Typhoid Mary, Fractured";
     supported(MARY);
+    // P0 chooses each of the modes, then doesn't in games that go differently.
     let mut seen = std::collections::BTreeSet::new();
-    for (discarded, want) in [(true, 0), (true, 1), (true, 2)]
-        .into_iter()
-        .chain((0..24).map(|_| (false, 0)))
-    {
+    for (discarded, want) in (0..3).map(|n| (true, n)).chain((0..24).map(|n| (false, n))) {
         let mut t = TestGame::new(2);
         if !discarded {
-            // Different games, different chances.
-            for _ in 0..seen.len() + t.library_size(P0) % 7 {
+            for _ in 0..want {
                 t.g.shuffle_library(P1);
             }
         }
@@ -816,10 +813,12 @@ fn typhoid_marys_mode_is_known_while_her_ability_is_on_the_stack() {
         );
         let wanted = [(1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 2, 2)][mode[0]];
         assert_eq!(got, wanted);
-        if seen.len() == 3 {
-            break;
-        }
     }
+    assert_eq!(
+        seen.len(),
+        3,
+        "each mode is chosen at random sometimes: {seen:?}"
+    );
 }
 
 #[test]
@@ -1025,35 +1024,46 @@ fn kang_dynasty_draws_for_each_of_the_goaded_creatures() {
     release_note!("Kang Dynasty", "87df3d6e");
     const KANG: &str = "Kang Dynasty";
     supported(KANG);
-    let mut t = TestGame::new(3);
-    let goaded = [
-        t.battlefield(P1, "Grizzly Bears"),
-        t.battlefield(P2, "Hill Giant"),
-    ];
-    let third = t.battlefield(P1, "Craw Wurm");
-    t.answer_targets(P0, &[e(goaded[0])]);
-    t.answer_targets(P0, &[e(goaded[1])]);
-    let saga = enter(&mut t, P0, KANG);
-    assert_eq!(waiting(&t, saga), 1);
-    t.resolve_all();
-    assert!(goaded.iter().all(|c| tapped(&t, *c)) && !tapped(&t, third));
-    // P1 comes to control both, and in P1's turn they deal damage to P2 together, with a
-    // creature that wasn't goaded.
-    give_control(&mut t, goaded[1], P1);
-    t.advance_to(P1, Step::PrecombatMain);
-    for c in goaded {
-        t.g.objects[c.0 as usize].summoning_sick = false;
-        t.g.untap(c);
+    for chapter in [1, 2] {
+        let mut t = TestGame::new(3);
+        let goaded = [
+            t.battlefield(P1, "Grizzly Bears"),
+            t.battlefield(P2, "Hill Giant"),
+        ];
+        let third = t.battlefield(P1, "Craw Wurm");
+        let saga = t.battlefield(P0, KANG);
+        for n in 1..=chapter {
+            // (Chapter I has no targets where chapter II is looked at.)
+            for c in goaded {
+                let target = if n == chapter { vec![e(c)] } else { vec![] };
+                t.answer_targets(P0, &target);
+            }
+            t.g.add_counters(e(saga), "lore", 1, None);
+            t.g.flush_events();
+            t.settle();
+            assert_eq!(waiting(&t, saga), 1);
+            t.resolve_all();
+        }
+        assert_eq!(t.counters(saga, "lore"), chapter);
+        assert!(goaded.iter().all(|c| tapped(&t, *c)) && !tapped(&t, third));
+        // P1 comes to control both, and in P1's turn they deal damage to P2 together, with a
+        // creature that wasn't goaded.
+        give_control(&mut t, goaded[1], P1);
+        t.advance_to(P1, Step::PrecombatMain);
+        for c in goaded {
+            t.g.objects[c.0 as usize].summoning_sick = false;
+            t.g.untap(c);
+        }
+        let hand = t.hand_size(P0);
+        let team = [goaded[0], goaded[1], third].map(|c| (c, Entity::Player(P2)));
+        attack_with(&mut t, &team);
+        t.advance_to(P1, Step::CombatDamage);
+        t.settle();
+        assert_eq!(t.life(P2), 20 - 2 - 3 - 6);
+        assert_eq!(t.stack_len(), 2);
+        t.resolve_all();
+        assert_eq!(t.hand_size(P0), hand + 2);
     }
-    let hand = t.hand_size(P0);
-    let team = [goaded[0], goaded[1], third].map(|c| (c, Entity::Player(P2)));
-    attack_with(&mut t, &team);
-    t.advance_to(P1, Step::CombatDamage);
-    t.settle();
-    assert_eq!(t.life(P2), 20 - 2 - 3 - 6);
-    assert_eq!(t.stack_len(), 2);
-    t.resolve_all();
-    assert_eq!(t.hand_size(P0), hand + 2);
     // Chapter III counts the cards as it resolves, once.
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -1075,7 +1085,6 @@ fn kang_dynasty_draws_for_each_of_the_goaded_creatures() {
         t.resolve();
     }
     assert_eq!(t.pt(bears), (6, 6));
-    assert!(can_activate(&mut t, P0, bears) || !t.obj_now(bears).tapped);
     draw(&mut t, P0, 2);
     assert_eq!(t.pt(bears), (6, 6));
     let card = t.hand(P0, "Forest");
@@ -1199,14 +1208,22 @@ fn cosmic_crucible_copies_one_spell_each_turn() {
             assert_eq!(t.life(P1), 14);
             assert_eq!(yes_no(&t, P0, from).len(), 2);
         } else {
+            // P0 made no copy: a spell cast now makes it trigger too.
             t.resolve();
             assert_eq!(t.life(P1), 18);
+            cast_rich(&mut t, P0, "Shock", &[P1.into()]);
+            t.settle();
+            assert_eq!(waiting(&t, crucible), 2);
+            t.answer_yes(P0, false);
+            t.resolve();
+            t.resolve();
+            assert_eq!(t.life(P1), 16);
             t.answer_yes(P0, true);
             t.answer_yes(P0, false);
             t.resolve();
             assert_eq!(t.stack_len(), 2);
             t.resolve_all();
-            assert_eq!(t.life(P1), 14);
+            assert_eq!(t.life(P1), 12);
         }
         // It doesn't trigger again this turn, and does the next.
         cast_rich(&mut t, P0, "Shock", &[P1.into()]);

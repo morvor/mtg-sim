@@ -83,11 +83,13 @@ impl Game {
         outer: Option<i64>,
     ) -> bool {
         crate::shortcuts::mark_unless(ctx, v.get(i + 1), outer);
+        let cost_mark = crate::draw_rules::mark_offered_cost(ctx, v.get(i + 1));
         let asked =
             both_answers(&v[i], v.get(i + 1)).then_some((ctx.prev_happened, ctx.only_started));
         let asking = crate::prompts::follow(self, &v[i], v[i + 1..].iter(), ctx);
         self.exec(&v[i], ctx);
         self.asking = asking;
+        crate::draw_rules::restore_cost_mark(ctx, cost_mark);
         if let Some((done, only_started)) = asked {
             ctx.prev_happened = done;
             ctx.only_started = only_started;
@@ -280,7 +282,19 @@ impl Game {
                     // a player may choose to draw even with too few cards in their library
                     // (CR 121.3), and "if you do" follows that choice, however many cards
                     // were drawn (Champion of Wits rulings).
-                    if matches!(**effect, Effect::Draw { .. }) {
+                    // So does it for "you may transform ~": the instruction is ignored if it
+                    // transformed since the ability was put onto the stack (CR 701.27g), but the
+                    // player has chosen to (Aang, Master of Elements, triggered twice; Matt Tabak of
+                    // Wizards, Nov 19, 2025).
+                    if matches!(
+                        **effect,
+                        Effect::Draw { .. }
+                            | Effect::Transform { .. }
+                            | Effect::KeywordAction {
+                                action: KeywordAction::Convert,
+                                ..
+                            }
+                    ) {
                         ctx.set_done(ctx.prev_happened && !ctx.only_started, true);
                     }
                     // "You may exile your hand. If you do, ...": exiling a whole set of
@@ -1575,6 +1589,7 @@ impl Game {
                         done.push(Entity::Object(o));
                     }
                 }
+                ctx.prev_happened = !done.is_empty();
                 ctx.set_var(crate::transform_rules::TRANSFORMED_THIS_WAY, done);
             }
             Effect::Regenerate { what } => self.regenerate(what, None, ctx),

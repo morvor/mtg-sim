@@ -5701,6 +5701,7 @@ impl Game {
                 // The player paying the cost performs the action ("you" is that player).
                 let mut c = ctx.clone();
                 c.controller = p;
+                crate::draw_rules::as_cost(&mut c);
                 crate::cost_effects::payable(self, e, &c).unwrap_or(true)
                     && crate::draw_rules::can_choose(self, e, &c)
                     && crate::life_totals::cost_life_gain_possible(self, e, &c)
