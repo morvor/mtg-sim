@@ -453,6 +453,11 @@ pub trait KeywordRules: Sync + Send {
     fn keeps_unattached_aura(&self, g: &Game, aura: ObjectId) -> bool {
         false
     }
+    /// Called as the permanent `obj` becomes attached to an object or player, or enters the
+    /// battlefield attached to one, its characteristics as computed before that: rules
+    /// about what attaching it does ("Attaching an Equipment with reconfigure to another
+    /// creature causes the Equipment to stop being a creature", CR 702.151b).
+    fn became_attached(&self, g: &mut Game, obj: ObjectId) {}
     /// Called when the permanent `obj` has become unattached ([`Game::unattach`]): rules
     /// about what a permanent does once it's unattached ("If a bestowed Aura becomes
     /// unattached, it ceases to be bestowed", CR 702.103f).
@@ -1315,6 +1320,13 @@ pub fn replaces_paying_life(g: &Game, p: PlayerId, n: u32) -> bool {
 /// its owner's graveyard (see [`KeywordRules::keeps_unattached_aura`]).
 pub fn keeps_unattached_aura(g: &Game, aura: ObjectId) -> bool {
     registry().iter().any(|r| r.keeps_unattached_aura(g, aura))
+}
+
+/// See [`KeywordRules::became_attached`].
+pub fn became_attached(g: &mut Game, obj: ObjectId) {
+    for r in registry() {
+        r.became_attached(g, obj);
+    }
 }
 
 /// See [`KeywordRules::became_unattached`].
