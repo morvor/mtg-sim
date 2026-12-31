@@ -466,6 +466,27 @@ fn volraths_shapeshifter_with_the_same_card_on_top_again() {
     assert!(uses(&mut t, P0, s, PUMP), "a new object's ability");
 }
 
+/// So it is with an ability a keyword stands for: Fearless Liberator's "Boast — {2}{R}: Create a
+/// 2/1 red Dwarf Berserker creature token. (...)"
+#[test]
+fn volraths_shapeshifter_has_the_boast_ability_of_each_card() {
+    cr!("602.5c", "612.6", "702.142a");
+    interp!("once-each-turn-the-same-static-ability-grants-again");
+    let mut t = TestGame::new(2);
+    let s = t.battlefield(P0, "Volrath's Shapeshifter");
+    t.lands(P0, "Mountain", 12);
+    t.graveyard(P0, "Fearless Liberator");
+    t.attack(&[(s, Entity::Player(P1))], &[]);
+    assert!(uses(&mut t, P0, s, "Dwarf Berserker"));
+    assert!(!uses(&mut t, P0, s, "Dwarf Berserker"));
+    let second = t.graveyard(P0, "Fearless Liberator");
+    assert!(uses(&mut t, P0, s, "Dwarf Berserker"), "another card's");
+    assert!(!uses(&mut t, P0, s, "Dwarf Berserker"));
+    exile(&mut t, second);
+    assert_eq!(has(&mut t, s, "Dwarf Berserker"), 1);
+    assert!(!uses(&mut t, P0, s, "Dwarf Berserker"), "the first card's");
+}
+
 /// Skill Borrower: "As long as the top card of your library is an artifact or creature card, this
 /// creature has all activated abilities of that card."
 #[test]
