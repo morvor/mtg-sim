@@ -616,6 +616,64 @@ fn a_permanent_sacrificed_this_turn_had_the_types_it_had_on_the_battlefield() {
 }
 
 #[test]
+fn an_ability_about_a_creature_that_has_left_finds_none_of_its_cards() {
+    cr!("400.7", "400.7j", "713.8c", "731.3c");
+    supported("Cowardice");
+    supported("Slab Hammer");
+    // "Whenever a creature becomes the target of a spell or ability, return that creature to its
+    // owner's hand.": it died in response, so its cards stay in the graveyard, like the card of
+    // any other creature.
+    for made_of in [
+        &["Grizzly Bears"][..],
+        &["Gemrazer", "Grizzly Bears"],
+        &["Grizzly Bears", "Gemrazer"],
+        &RATS,
+    ] {
+        let mut t = main_phase();
+        let creature = match made_of {
+            [one] => t.battlefield(P0, one),
+            ["Gemrazer", under] => merged(&mut t, P0, under, true),
+            [over, "Gemrazer"] => merged(&mut t, P0, over, false),
+            _ => melded(&mut t, P0, RATS, "Chittering Host"),
+        };
+        t.battlefield(P1, "Cowardice");
+        cast(&mut t, P0, "Giant Growth", &[obj(creature)]);
+        t.settle();
+        assert_eq!(t.g.stack.len(), 2, "{made_of:?}: {}", t.dump_log());
+        t.g.destroy(creature, None);
+        t.resolve_all();
+        for name in made_of {
+            assert!(t.in_graveyard(P0, name), "{name}: {}", t.dump_log());
+        }
+        assert_eq!(t.hand_size(P0), 0, "{made_of:?}: {}", t.dump_log());
+    }
+    // "... you may return a land you control to its owner's hand. If you do, the creature gets
+    // +2/+2 until end of turn.": the creature itself was the land. No card in the hand gets it.
+    for merged_with in [false, true] {
+        let mut t = main_phase();
+        let arbor = match merged_with {
+            false => t.battlefield(P0, "Dryad Arbor"),
+            true => merged(&mut t, P0, "Dryad Arbor", false),
+        };
+        let hammer = t.battlefield(P0, "Slab Hammer");
+        assert!(t.g.attach(hammer, obj(arbor)));
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[obj(arbor)]);
+        t.attack(&[(arbor, Entity::Player(P1))], &[]);
+        t.resolve_all();
+        assert!(!t.g.is_live(arbor), "{}", t.dump_log());
+        let hand = t.g.player(P0).hand.clone();
+        assert_eq!(hand.len(), 1 + usize::from(merged_with));
+        for card in hand {
+            let name = t.g.obj(card).chars.name.to_string();
+            let printed = if name == "Gemrazer" { (4, 4) } else { (1, 1) };
+            assert_eq!(t.pt(card), printed, "{name}: {}", t.dump_log());
+        }
+        assert!(t.g.effects.is_empty(), "{:?}", t.g.effects);
+    }
+}
+
+#[test]
 fn the_source_is_found_again_after_an_instruction_about_something_else() {
     cr!("400.7j", "608.2c", "713.8c", "731.3c");
     // (No card of the pool has an instruction about something else between the two.)

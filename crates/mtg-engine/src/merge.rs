@@ -759,28 +759,13 @@ pub fn after_leaving(g: &mut Game, old: ObjectId, new: ObjectId, m: &MoveEv) {
     }
 }
 
-/// The objects an effect that finds `id` finds: if `id` is the new object a melded or
-/// merged permanent became as it left the battlefield (or that permanent itself, found
-/// through its last known information), each of the objects its cards and tokens became
-/// that are still where they were put (CR 713.8c, 731.3c, [`with_components`]); otherwise
-/// just `id`.
+/// The objects an effect that finds `id` finds: if `id` is the new object a melded or merged
+/// permanent became as it left the battlefield, each of the objects its cards and tokens became
+/// that are still where they were put (CR 713.8c, 731.3c, [`with_components`]); otherwise just
+/// `id`. An effect that finds only the permanent itself, which has left since, finds none of them
+/// (CR 400.7), unless it moved them ([`current_objects`]).
 pub fn found_objects(g: &Game, id: ObjectId) -> Vec<ObjectId> {
-    if g.merges.left_together.contains_key(&id) {
-        return with_components(g, vec![id]);
-    }
-    let mut out = vec![id];
-    if let Some(n) = g
-        .obj(id)
-        .next
-        .filter(|n| g.merges.left_together.contains_key(n))
-    {
-        for o in with_components(g, vec![n]) {
-            if o != n && !out.contains(&o) {
-                out.push(o);
-            }
-        }
-    }
-    out
+    with_components(g, vec![id])
 }
 
 /// What `id` has become by now, however often it has changed zones ([`Game::current`]): each of
@@ -810,11 +795,10 @@ pub fn current_objects(g: &Game, id: ObjectId) -> Vec<ObjectId> {
 /// none is left.
 pub fn found_by_trigger(g: &Game, o: ObjectId, ctx: &Ctx) -> Vec<ObjectId> {
     let event = ctx.event.as_ref();
-    if event.is_some_and(|e| e.seen_in_new_zone.contains(&o)) {
+    let seen_there = event.is_some_and(|e| e.seen_in_new_zone.contains(&o));
+    let cards = g.merges.left_together.get(&o).filter(|_| !seen_there);
+    let Some(cards) = cards else {
         return vec![o];
-    }
-    let Some(cards) = g.merges.left_together.get(&o) else {
-        return found_objects(g, o);
     };
     let moved = |c: ObjectId| {
         let it = ctx.vars.get(&vars::IT);

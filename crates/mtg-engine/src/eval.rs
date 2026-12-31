@@ -1957,11 +1957,6 @@ impl Game {
     /// 701.20a: a card revealed stays revealed while the ability its reveal triggered
     /// waits): a card that was never public isn't looked at (CR 400.2).
     pub fn info_sel(&self, sel: &Sel, ctx: &Ctx) -> Vec<Entity> {
-        // CR 731.3c, 713.8c: a merged or melded permanent that left was one object, and its
-        // last known information is that object's (CR 608.2h), not each of its cards' too.
-        if let Some(one) = self.left_permanent_named(sel, ctx) {
-            return vec![Entity::Object(one)];
-        }
         let mut found = self.info_sel_now(sel, ctx);
         if matches!(sel, Sel::TriggerObjects) {
             found = self.as_they_left(found, ctx);
@@ -2001,21 +1996,6 @@ impl Game {
             }
         }
         out
-    }
-
-    /// The merged or melded permanent `sel` names that has left the battlefield, when `sel`
-    /// finds that permanent itself through its last known information (the creature an
-    /// "instead" exiled) and so also each of the objects its cards became
-    /// ([`crate::merge::found_objects`]).
-    fn left_permanent_named(&self, sel: &Sel, ctx: &Ctx) -> Option<ObjectId> {
-        if !matches!(sel, Sel::TriggerObject) {
-            return None;
-        }
-        let o = ctx.event.as_ref()?.object?;
-        (self.obj(o).zone == Zone::Battlefield
-            && !self.is_live(o)
-            && crate::merge::found_objects(self, o).len() > 1)
-            .then_some(o)
     }
 
     /// The objects of [`Game::info_sel`] without what the effect moved to a hidden zone
