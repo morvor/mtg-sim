@@ -155,6 +155,8 @@ pub fn filter(f: &Filter, cx: &Cx, entering: bool) -> Option<ObjFilter> {
     let mut o = ObjFilter::any();
     match f {
         Filter::Any => {}
+        // (That the text says "source", for what is no permanent: CR 109.2.)
+        Filter::Custom(n) if n == mtg_engine::game_rules::A_SOURCE => {}
         Filter::And(v) => {
             for x in v {
                 merge(&mut o, filter(x, cx, entering)?)?;

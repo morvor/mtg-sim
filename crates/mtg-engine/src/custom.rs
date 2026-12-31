@@ -77,10 +77,10 @@ pub fn custom_filter(g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> bool {
     if let Some(b) = crate::game_terms::custom_filter(g, name, id, ctx) {
         return b;
     }
-    // "If an effect causes you to discard a card" (CR 701.9).
     if name == crate::game_rules::A_SOURCE {
         return true;
     }
+    // "If an effect causes you to discard a card" (CR 701.9).
     if let Some(b) = crate::discard_rules::custom_filter(g, name, id, ctx) {
         return b;
     }
