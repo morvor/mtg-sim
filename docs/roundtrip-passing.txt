@@ -21088,6 +21088,7 @@ Saheeli, Radiant Creator
 Saheeli, Sublime Artificer
 Saheeli, the Gifted
 Saheeli, the Sun's Brilliance
+Sahir, Visitor in Darkness
 Sai of the Shinobi
 Sai, Master Thopterist
 Saiba Cryptomancer
@@ -25761,6 +25762,7 @@ The Unagi of Kyoshi Island
 The Unbeatable Squirrel Girl
 The Underworld Cookbook
 The Unicomplex
+The Unluckiest Planeswalker
 The Unspeakable
 The Ur-Dragon
 The Ur-Sphinx
