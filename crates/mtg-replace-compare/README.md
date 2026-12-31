@@ -224,7 +224,9 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    `compare::ordered_what_was_waited_for`), since deep-review-dec30 a replacement effect used
    before a redirection that brings more damage (Phytohydra's before Pariah's on it), which
    ours doesn't apply to that damage (614.5; the log says so, `Record::too_late`) and the
-   reference does (`compare::used_before_more_came`), and the same players choosing among the same effects in other
+   reference does or offers (`compare::used_before_more_came`; whether the redirection comes
+   first isn't compared where the reference has nothing to ask, as each effect is applied to
+   what comes too with the same result, `compare::applies_to_what_comes`), and the same players choosing among the same effects in other
    questions, with choices of theirs in the reference that come to what ours came to
    (`compare::among_the_same`, `compare::another_outcome`),
    `effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it`),
@@ -300,8 +302,9 @@ simultaneous event compared as one step, what's done instead of part of it inclu
   reading `shield-divided-among-recipients`: ours asks for it before anything else); with
   `--all-choices` what the damage can come to by any of their choices is compared with what it can
   in the reference, but for what dividing a shield between two sources comes to (ours has a player
-  put them in order); four kinds of boards it reports are known: with a replacement effect that
-  damage came too late for (614.5, above); with two activations of Warrior
+  put them in order); five kinds of boards it reports are known: with a replacement effect that
+  damage came too late for (614.5, above), with two redirections that bring one recipient damage
+  (docs/agents/engine-gaps.md), with two activations of Warrior
   en-Kor's ability (one event in ours, `compare::joined_lots`), with one source's damage to
   one recipient of which only a part was doubled before the rest was dealt there instead (an
   effect that adds 2, or halves, applies to each part in ours, CR 614.5, and once to both there),

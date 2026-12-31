@@ -3453,3 +3453,14 @@ All S, and older than the item.
   clean-room agent: the brief is in `docs/agents/items/replace-ref-614-16.md`). By 614.5 it has had its one opportunity (register
   `effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it`). Until then `mtg-replace-compare` counts such boards at that reading, and only where
   the engine's log says that an effect which could be applied was left out (`Record::too_late`, `compare::used_before_more_came`).
+- **An effect on what two redirections bring to the same recipient isn't offered between them** (S; older than the item, found by its review with
+  `mtg-replace-compare damage --all-choices`). A player is dealt 4 damage and their Warrior en-Kor 2, with Pariah on their Phytohydra and Warrior en-Kor's
+  ability activated once for the Phytohydra. Both redirections are applied before the Hydra's effect: 5 counters. By 616.1 the player may also have it
+  replace what one of them brings before applying the other: 4 counters and 1 damage, or 1 counter and 4 damage (614.5). They're asked only if the Hydra
+  is dealt damage itself too. To do: `damage_together::offer` offers the effect once a second redirection to the same recipient is reached.
+- **What several prevention effects do besides (615.5) happens in the order the damage was handed over** (S; older than the item, found by its review with
+  `mtg-replace-compare damage --orders`: boards 29345, 49669 and 54745 of 60,000 with many of these cards, none of the weekly 20,000). At the same time a
+  source of the player's own deals their creature 1 damage, which its shield counter prevents, and an opponent's deals it 2, which the player's Channel
+  Harm on the creature prevents. If the counter is removed first, Channel Harm's 2 damage is dealt; if that is dealt first, the counter prevents it. The
+  engine goes by the order of the simultaneous damage (`prevention_followups`), which nobody in the game chose. The rules don't name an order; the player
+  the effects are applied for choosing it would fit 616.1. To do: a register entry, and asking when there are several that could affect each other.

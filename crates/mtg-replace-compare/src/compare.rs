@@ -941,16 +941,19 @@ fn shields_used(rec: &Record, t: &Translated) -> Vec<Pick> {
     steps.filter(|(_, s)| shield(s)).filter_map(used).collect()
 }
 
+/// The reference's effect that `c` is.
+fn effect_there<'t>(c: &CandSnap, t: &'t Translated) -> Option<&'t r::Effect> {
+    let id = t.effect_of(c)?;
+    t.input.effects.iter().find(|e| e.id == id)
+}
+
 /// Whether `s` is a choice of ours that the reference doesn't have, between effects on damage and
 /// effects that would have more damage dealt to its recipient instead. The latter are about "the
 /// next N damage" (Warrior en-Kor's), or the former aren't more than a shield and what applies to
 /// all of it, so that the player chooses which of all of it the shield prevents (CR 615.7;
 /// register `effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it`).
 fn waits_for_more(s: &StepSnap, t: &Translated) -> bool {
-    let effect = |c| {
-        let id = t.effect_of(c)?;
-        t.input.effects.iter().find(|e| e.id == id)
-    };
+    let effect = |c| effect_there(c, t);
     let (coming, own): (Vec<&CandSnap>, Vec<&CandSnap>) =
         s.cands.iter().partition(|c| c.on_other_damage);
     let own: Vec<&r::Effect> = own.into_iter().filter_map(effect).collect();
@@ -958,6 +961,24 @@ fn waits_for_more(s: &StepSnap, t: &Translated) -> bool {
     let all_of_it = |e: &&r::Effect| e.shield.is_some() || !e.damage_extent().each_source;
     let shields = own.iter().any(|e| e.shield.is_some()) && own.iter().all(all_of_it);
     !coming.is_empty() && (shields || coming.into_iter().all(next))
+}
+
+/// Whether `s` is such a choice since only in ours an effect used first isn't applied to what comes
+/// (Protector of the Crown's, before Treacherous Link's has more dealt to its controller; CR 614.5).
+/// The reference applies each of them to that too, with the same result in either order, so it has
+/// nothing to ask: none has a fixed or a rounded one (its README's reading 32).
+fn applies_to_what_comes(s: &StepSnap, t: &Translated) -> bool {
+    fn by_the_amount(a: &r::Action) -> bool {
+        match a {
+            r::Action::MultiplyDamage { .. } | r::Action::Redirect { .. } => true,
+            r::Action::All { actions } => actions.iter().all(by_the_amount),
+            _ => false,
+        }
+    }
+    let (coming, own): (Vec<&CandSnap>, Vec<&CandSnap>) =
+        s.cands.iter().partition(|c| c.on_other_damage);
+    let alike = |c| effect_there(c, t).is_some_and(|e| by_the_amount(&e.action));
+    !coming.is_empty() && !own.is_empty() && own.into_iter().all(alike)
 }
 
 /// Whether the reference doesn't ask for what was chosen at `s` ([`waits_for_more`]): for more
@@ -985,9 +1006,38 @@ fn ordered_what_was_waited_for(g: &Group, t: &Translated) -> bool {
 /// Whether ours didn't apply a replacement effect to damage dealt to something else than it was to
 /// be, though it could be applied to it: used before (Phytohydra's, before Pariah's on it), it had
 /// its one opportunity to affect the damage dealt at that time (CR 614.5; the same entry of the
-/// register). The reference takes that damage for another event, and applies it.
-fn used_before_more_came(g: &Group) -> bool {
-    g.all().any(|r| !r.too_late.is_empty())
+/// register). The reference takes that damage for another event: it applied the effect to it, or
+/// offered it, which it did more often than ours for what that source deals to that recipient.
+fn used_before_more_came(g: &Group, t: &Translated, out: &r::Outcome) -> bool {
+    let instances = Instances::of(&t.input.effects);
+    let damage_of = |e: &Event| match e {
+        Event::Damage {
+            source, recipient, ..
+        } => Some((*source, *recipient)),
+        _ => None,
+    };
+    g.all().flat_map(|r| &r.too_late).any(|late| {
+        let EvSnap::Damage { source, target, .. } = &late.event else {
+            return false;
+        };
+        let about = Some((*source, recipient(target)));
+        let Some(id) = t.effect_of(&late.effect).map(|e| instances.first(e)) else {
+            return false;
+        };
+        let is_it = |e: r::EffectId| instances.first(e) == id;
+        let is_ours = |c: &CandSnap| t.effect_of(c).is_some_and(is_it);
+        let ours = || g.steps().filter(|s| damage_at(s) == about);
+        let applied = ours().filter(|s| !s.declined && s.cands.get(s.picked).is_some_and(is_ours));
+        let offered = ours().filter(|s| s.asked && s.cands.iter().any(is_ours));
+        let theirs_applied =
+            (out.applications.iter()).filter(|a| damage_of(&a.event) == about && is_it(a.effect));
+        let theirs_offered = (out.decisions.iter()).filter(|d| {
+            d.kind == DecisionKind::ApplyEffect
+                && damage_asked_about(d) == about
+                && effects_offered(d).into_iter().any(is_it)
+        });
+        theirs_applied.count() > applied.count() || theirs_offered.count() > offered.count()
+    })
 }
 
 /// Whether ours has several effects on "the next N damage" (two of Warrior en-Kor's) deal some of
@@ -1251,6 +1301,10 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<Asked>) {
             coming(s)
         },
         picked: s.cands.get(s.picked).and_then(|c| t.effect_of(c)),
+        own: applies_to_what_comes(s, t).then(|| match s.declined {
+            true => (s.chooser as u32, vec![]),
+            false => choice_among(s, t, |c| !c.on_other_damage),
+        }),
     });
     (out, offered.collect())
 }
@@ -1261,12 +1315,16 @@ struct Asked {
     /// Those among them that would have other damage dealt to the same recipient instead.
     coming: Vec<r::EffectId>,
     picked: Option<r::EffectId>,
+    /// What the reference has them choose among if it has nothing to ask about the latter
+    /// ([`applies_to_what_comes`]): the effects on the damage itself, if one of them was picked.
+    own: Option<Choice>,
 }
 
 /// The choices of `ours` as the reference offers them, if it asks one of `theirs`, and whether
 /// ours picked something it doesn't offer. Where more damage would be dealt to the recipient
 /// instead of something else, it asks if that comes before those effects on the damage that
-/// aren't alike for each part of it (its README's reading 32); ours offers all the effects on it.
+/// aren't alike for each part of it (its README's reading 32); ours offers all the effects on it,
+/// also where there's nothing to ask there ([`Asked::own`]).
 /// (A choice among instances of one ability only isn't one.)
 fn as_offered_there(
     ours: &[Asked],
@@ -1285,6 +1343,7 @@ fn as_offered_there(
         None => !ours[*i].coming.is_empty(),
     });
     let mut not_offered = false;
+    let mut nothing_to_ask: Vec<usize> = Vec::new();
     for i in open {
         let coming: Vec<_> = ours[i].coming.iter().map(|e| instances.first(*e)).collect();
         let narrower = |(who, options): &Choice| {
@@ -1296,8 +1355,17 @@ fn as_offered_there(
             out[i] = left.remove(k);
             let picked = ours[i].picked.map(|e| instances.first(e));
             not_offered |= picked.is_some_and(|e| !out[i].1.contains(&e));
+        } else if let Some(own) = &ours[i].own {
+            out[i] = instances.each_once(own);
+            if out[i].1.len() < 2 {
+                nothing_to_ask.push(i);
+            } else if let Some(k) = left.iter().position(|c| *c == out[i]) {
+                left.remove(k);
+            }
         }
     }
+    let mut i = 0..;
+    out.retain(|_| i.next().is_none_or(|i| !nothing_to_ask.contains(&i)));
     out.sort();
     (out, not_offered)
 }
@@ -2643,7 +2711,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 || not_offered
                 || joined_lots(g, &t)
                 || ordered_what_was_waited_for(g, &t),
-            used_before_more: used_before_more_came(g),
+            used_before_more: used_before_more_came(g, &t, &out),
             findings: &findings,
             ours: &ours_v,
             theirs: &theirs_v,

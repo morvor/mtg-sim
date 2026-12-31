@@ -26,8 +26,8 @@ use mtg_replace_ref::{
 pub struct Cx {
     /// The effect's source.
     pub src: u32,
-    /// The object the source is attached to ("enchanted creature").
-    pub attached: Option<u32>,
+    /// The object the source is attached to ("enchanted creature"), and its controller.
+    pub attached: Option<(u32, u32)>,
 }
 
 /// Where the effect comes from.
@@ -225,12 +225,12 @@ pub fn filter(f: &Filter, cx: &Cx, entering: bool) -> Option<ObjFilter> {
         Filter::InZone(z) => o.zone = Some(zone(*z)?),
         Filter::In(sel) => match sel.as_ref() {
             Sel::This => o.this = true,
-            Sel::AttachedTo => o.is = Some(cx.attached?),
+            Sel::AttachedTo => o.is = Some(cx.attached?.0),
             _ => return None,
         },
         Filter::Objects(ids) if ids.len() == 1 => o.is = Some(ids[0].0),
         // "Enchanted creature" (as `In(AttachedTo)`).
-        Filter::AttachedToSource => o.is = Some(cx.attached?),
+        Filter::AttachedToSource => o.is = Some(cx.attached?.0),
         _ => return None,
     }
     Some(o)
@@ -823,6 +823,11 @@ pub fn action(
                     mtg_replace_ref::Target::Object(v[0].0)
                 }
                 Sel::Players(PlayerRef::Player(p)) => mtg_replace_ref::Target::Player(p.0 as u32),
+                // ("All damage that would be dealt to enchanted creature is dealt to its
+                // controller instead", Treacherous Link.)
+                Sel::Players(PlayerRef::ControllerOf(of)) if matches!(**of, Sel::AttachedTo) => {
+                    mtg_replace_ref::Target::Player(cx.attached?.1)
+                }
                 _ => return None,
             },
         },

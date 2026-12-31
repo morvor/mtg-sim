@@ -300,7 +300,8 @@ fn an_effect_of_what_entered_since_the_event_was_proposed_isnt_compared() {
 /// Phytohydra's effect, used on what a blocker deals it before Pariah's has what P0 would be dealt
 /// dealt to it: ours doesn't apply it to that (CR 614.5), and the Hydra is dealt 2 damage; the
 /// reference has more counters put instead. Mending Hands on P0 leaves 1 of the damage Pariah moves
-/// in the other.
+/// in the other. Likewise Force Bubble's effect, used on what P0 is dealt before 2 damage to P1 is
+/// dealt to a creature of P0's (Pariah) and then to P0 (Harm's Way) instead.
 #[test]
 fn a_replacement_effect_used_before_a_redirection_is_that_reading() {
     for (name, dealt) in [
@@ -309,6 +310,7 @@ fn a_replacement_effect_used_before_a_redirection_is_that_reading() {
             "pariah_then_mending_hands_for_what_phytohydras_effect_waits_for",
             1,
         ),
+        ("force_bubble_before_what_two_redirections_bring", 2),
     ] {
         let s = scenarios::all().into_iter().find(|s| s.name == name);
         let cs = compare_records(&scenarios::run(&s.unwrap()));
@@ -337,6 +339,26 @@ fn a_replacement_effect_used_before_a_redirection_is_that_reading() {
             "{name}: {differ:?}"
         );
     }
+}
+
+/// Treacherous Link has what P1's creature would be dealt dealt to P1, and Protector of the Crown
+/// what P1 would be dealt to itself. With the Link's effect first the Protector is dealt all of it
+/// on both sides, and only ours has something to ask: with the other first, P1 is dealt what the
+/// Link brings (CR 614.5), and in the reference the Protector still is.
+#[test]
+fn a_redirection_used_before_another_brings_more_is_that_reading() {
+    agrees("treacherous_link_before_protector_of_the_crown");
+    let name = "protector_of_the_crown_before_treacherous_link";
+    let s = scenarios::all().into_iter().find(|s| s.name == name);
+    let cs = compare_records(&scenarios::run(&s.unwrap()));
+    let [c] = &cs[..] else {
+        panic!("{name}: {cs:?}");
+    };
+    assert!(matches!(c.status, Status::Disagree(_)), "{:?}", c.status);
+    assert_eq!(
+        c.reading,
+        Some("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it")
+    );
 }
 
 #[test]

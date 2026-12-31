@@ -211,6 +211,13 @@ impl Translated {
     }
 }
 
+/// What the object `id` is attached to, and the controller of that, as `rec` was logged.
+fn attached(rec: &Record, id: u32) -> Option<(u32, u32)> {
+    let object = |id: u32| rec.state.objects.iter().find(|o| o.id == id);
+    let host = object(object(id)?.attached_to?)?;
+    Some((host.id, host.controller as u32))
+}
+
 /// Groups logged replacement abilities (`of`: a key made of the text and, where they're several
 /// objects', the source; and the definition) into the abilities they're of: the parts one ability
 /// was compiled into are one effect. A part with the definition of one already there is of another
@@ -1024,12 +1031,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                     .ok()
                     .and_then(|x| {
                         let src = r.source.unwrap_or(0);
-                        let attached = first
-                            .state
-                            .objects
-                            .iter()
-                            .find(|o| o.id == src)
-                            .and_then(|o| o.attached_to);
+                        let attached = attached(first, src);
                         crate::ast::restriction(
                             &x,
                             &crate::ast::Cx { src, attached },
@@ -1299,7 +1301,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
         };
         let cx = crate::ast::Cx {
             src: o.id,
-            attached: o.attached_to,
+            attached: attached(first, o.id),
         };
         next += 1;
         // A "can't" effect our ability language says as a prevention (CR 614.17).

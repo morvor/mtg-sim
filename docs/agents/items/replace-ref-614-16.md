@@ -43,12 +43,19 @@ would be dealt to this creature, put that many +1/+1 counters on it instead.") a
 damage of that time dealt to the same thing instead of something else (Pariah on the Phytohydra: "All damage that would be dealt to you is dealt to enchanted creature instead."), the first one isn't applied to what
 comes. John Carter on Wizards' site, Nov 5, 2005 (https://archive.ormos.uk/en/articles/saturdayschool/2005/11-05-turning-of-the-leaves), on Pariah's Shield and Phytohydra in that order: the player's damage goes to
 the Hydra "(which the Hydra's replacement won't apply to)". A prevention effect used first is applied again to what comes (616.1f; 615.12a excepts only damage that can't be prevented), and so is a shield with
-something left (615.7).
+something left (615.7). The opportunity is each player's, for the damage of which they make the choices (reading 32, "Recipients"): Crumbling Sanctuary's
+effect ("If damage would be dealt to a player, that player exiles that many cards from the top of their library instead."), applied by one player to theirs,
+can still be applied by another, also to what a redirection then has dealt to them.
 
 Tests: 3 damage to the player and 2 to the Phytohydra at the same time. Pariah's effect first: 5 counters and no damage; Phytohydra's first: 2 counters and 3 damage. Undergrowth Champion with two +1/+1 counters ("If
 damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage and remove a +1/+1 counter from this creature.") in its place: nothing is dealt in either order. Two Palisade Giants
 ("All damage that would be dealt to you and other permanents you control is dealt to this creature instead."), 3 damage to the player and 4 to one of them: all 7 are dealt to one Giant, the other than the one whose
-effect was put first.
+effect was put first. Crumbling Sanctuary, and Treacherous Link ("All damage that would be dealt to enchanted creature is dealt to its controller
+instead.") on the second player's creature: 2 damage to the first player and 3 to that creature: they exile 2 and 3 cards, whoever is active. Without the
+Link, 3 damage to the first player and 1 to the second, and the first player's Harm's Way ("The next 2 damage that a source of your choice would deal to
+you and/or permanents you control this turn is dealt to any target instead.") on the source's damage, with the second player as its target, put before the
+Sanctuary's effect: the second player exiles 3 cards if the first is active; if the second is, 1 card, and is then dealt 2 damage.
 
-Then (not clean-room): `Record::too_late` in `crates/mtg-engine/src/replace_log.rs`, `used_before_more_came` in `crates/mtg-replace-compare/src/compare.rs` and what its README says of it can go, and
-`a_replacement_effect_used_before_a_redirection_is_that_reading` in `tests/harness.rs` expects agreement.
+Then (not clean-room): `Record::too_late` in `crates/mtg-engine/src/replace_log.rs`, `used_before_more_came` and `applies_to_what_comes` in
+`crates/mtg-replace-compare/src/compare.rs` and what its README says of them can go, and `a_replacement_effect_used_before_a_redirection_is_that_reading` and
+`a_redirection_used_before_another_brings_more_is_that_reading` in `tests/harness.rs` expect agreement.

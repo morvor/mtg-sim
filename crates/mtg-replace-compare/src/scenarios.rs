@@ -243,6 +243,20 @@ fn pariah_with_marauders(t: &mut TestGame, to_the_creature: &[u32]) {
     t.g.deal_damage_batch(events, false);
 }
 
+/// A Hill Giant deals 3 damage to P1, who has Protector of the Crown, and 2 to P1's Memnite, which
+/// Treacherous Link is on: `first`, the Protector's effect (0) or the Link's (1) comes first.
+fn link_and_protector(t: &mut TestGame, first: usize) {
+    t.battlefield(P1, "Protector of the Crown");
+    let memnite = t.battlefield(P1, "Memnite");
+    let link = t.battlefield(P0, "Treacherous Link");
+    assert!(t.g.attach(link, o(memnite)));
+    let giant = t.battlefield(P0, "Hill Giant");
+    t.settle();
+    pick(t, P1, first);
+    let damage = vec![(giant, pl(P1), 3), (giant, o(memnite), 2)];
+    t.g.deal_damage_batch(damage, false);
+}
+
 /// Perennation returns Mox Diamond with a hexproof counter and an indestructible counter, for
 /// a Forest card.
 fn perennation_on_mox_diamond(t: &mut TestGame) {
@@ -2768,6 +2782,31 @@ pub fn all() -> Vec<Scenario> {
                 t.answer(P0, DecisionKind::Replacement, Answer::Index(0));
                 t.attack(&[(giant, pl(P0)), (bears, pl(P0))], &[(hydra, giant)]);
             },
+        },
+        Scenario {
+            name: "force_bubble_before_what_two_redirections_bring",
+            mirrors: "reading 32: damage that comes to the player after a second redirection",
+            run: |t| {
+                t.battlefield(P0, "Force Bubble");
+                let memnite = t.battlefield(P0, "Memnite");
+                let pariah = t.battlefield(P1, "Pariah");
+                assert!(t.g.attach(pariah, o(memnite)));
+                let giant = t.battlefield(P1, "Hill Giant");
+                t.answer_choose(P0, &[o(giant)]);
+                cast(t, P0, "Harm's Way", "Plains", 1, &[pl(P0)]);
+                pick(t, P0, 0);
+                t.g.deal_damage_batch(vec![(giant, pl(P0), 1), (giant, pl(P1), 2)], false);
+            },
+        },
+        Scenario {
+            name: "treacherous_link_before_protector_of_the_crown",
+            mirrors: "reading 32: a redirection of what another has dealt to the player too",
+            run: |t| link_and_protector(t, 1),
+        },
+        Scenario {
+            name: "protector_of_the_crown_before_treacherous_link",
+            mirrors: "reading 32: a redirection used before another brings the player more damage",
+            run: |t| link_and_protector(t, 0),
         },
         Scenario {
             name: "pariah_on_a_phytohydra_that_is_dealt_damage_too",
