@@ -1,7 +1,7 @@
 //! A fast check of the comparison harness itself: a few scenarios, with the outcome each
 //! should have (the heavy runs are the CLI's, README.md).
 
-use mtg_engine::replace_log::capture;
+use mtg_engine::replace_log::{capture, EvSnap};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -113,6 +113,51 @@ fn the_sides_agree_on_the_order_of_what_a_permanent_enters_with() {
             .map(|c| format!("{}: {:?}", c.label, c.status))
             .collect();
         assert!(skipped.is_empty(), "{name}: {skipped:?}");
+    }
+}
+
+/// The counters that go with a copy effect are given only if something is copied, and a copy
+/// effect applied after it takes them away (CR 707.9e; register
+/// `enters-with-if-it-copied-lost-to-a-later-copy-effect`): worded as an exception (Altered Ego)
+/// or not (The Mimeoplasm). `(name it enters with, +1/+1 counters)`, ours.
+#[test]
+fn the_sides_agree_on_counters_that_go_with_a_copy_effect() {
+    for (scenario, counters) in [
+        ("the_mimeoplasm_copies_a_giant", 2),
+        ("essence_of_the_wild_and_then_the_mimeoplasm", 0),
+        ("the_mimeoplasm_and_then_essence_of_the_wild", 0),
+        ("the_mimeoplasm_copies_a_clone_that_copies_a_wurm", 0),
+        ("the_mimeoplasm_copies_a_clone_that_copies_nothing", 3),
+        ("altered_ego_copies_a_wurm", 3),
+        ("altered_ego_copies_nothing", 0),
+        ("altered_ego_copies_a_clone_that_copies_a_wurm", 0),
+        ("altered_ego_and_then_essence_of_the_wild", 0),
+    ] {
+        agrees(scenario);
+        let s = scenarios::all().into_iter().find(|s| s.name == scenario);
+        let recs = scenarios::run_to_the_end(&s.unwrap());
+        let recs = recs.unwrap_or_else(|_| panic!("{scenario} panicked"));
+        let skipped: Vec<String> = compare_records(&recs)
+            .into_iter()
+            .filter(|c| matches!(c.status, Status::Skipped(_)))
+            .map(|c| format!("{}: {:?}", c.label, c.status))
+            .collect();
+        assert!(skipped.is_empty(), "{scenario}: {skipped:?}");
+        let entered: Vec<u32> = recs
+            .iter()
+            .flat_map(|r| &r.results)
+            .filter_map(|e| match e {
+                EvSnap::Move { to, counters, .. } if to == "battlefield" => Some(
+                    counters
+                        .iter()
+                        .filter(|(k, _)| *k == "+1/+1")
+                        .map(|(_, n)| *n)
+                        .sum(),
+                ),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(entered.last(), Some(&counters), "{scenario}: {entered:?}");
     }
 }
 
@@ -767,7 +812,9 @@ fn the_sides_agree_on_life_paid() {
 fn damage_on_boards_at_random_agrees_in_any_order() {
     let cards = damage::cards();
     let (mut agree, mut all_ways) = (0, 0);
-    for seed in 0..200 {
+    // (The last: whether Channel Harm dealt its damage before a shield counter was removed for the
+    // same damage depended on the order it was given in, not on a choice; register `rider-order`.)
+    for seed in (0..200).chain([2026123017101]) {
         let (dealt, compared) = damage::compared(seed, &cards);
         for c in compared {
             agree += usize::from(matches!(c.status, Status::Agree));

@@ -187,6 +187,11 @@ struct Pending {
     /// Damage: the effects its player chose to apply to it along with other damage, before
     /// any other effect on it (see [`Engine::others_first`]).
     settled: BTreeSet<EffectId>,
+    /// How many copy effects have been applied to this entering permanent.
+    copies: u32,
+    /// The counters it enters with that go with the last of them, which another copy effect
+    /// takes away (CR 707.9e; README reading 29).
+    copy_counters: Vec<(String, CounterPart)>,
 }
 
 /// An additional effect of a prevention effect (CR 615.5) that led to others: the damage it
@@ -232,6 +237,8 @@ impl Pending {
             additional: false,
             chain: None,
             settled: BTreeSet::new(),
+            copies: 0,
+            copy_counters: vec![],
         }
     }
     /// An event that replaces this one, or is a part of it.
@@ -249,10 +256,38 @@ impl Pending {
             additional: false,
             chain: self.chain.clone(),
             settled: BTreeSet::new(),
+            copies: 0,
+            copy_counters: vec![],
         }
     }
     fn is_draw(&self) -> bool {
         matches!(self.ev, Event::Draw { .. })
+    }
+
+    /// A copy effect has this permanent enter as a copy of `src`. The counters that go with
+    /// the copy effect applied before it aren't put on it after all (CR 707.9e; README
+    /// reading 29); the others it enters with stay.
+    fn enter_as_copy(&mut self, src: ObjectId, add_types: &[CardType]) {
+        let Event::ZoneChange(z) = &mut self.ev else {
+            return;
+        };
+        self.copies += 1;
+        for (kind, gone) in std::mem::take(&mut self.copy_counters) {
+            if let Some(mut parts) = z.enter.counter_parts.get(&kind).cloned() {
+                for part in parts.iter_mut().filter(|p| p.by == gone.by) {
+                    part.amount = part.amount.saturating_sub(gone.amount);
+                }
+                z.enter.set_parts(&kind, &parts);
+            } else if let Some(n) = z.enter.counters.get_mut(&kind) {
+                *n = n.saturating_sub(gone.amount);
+                if *n == 0 {
+                    z.enter.counters.remove(&kind);
+                }
+            }
+        }
+        z.enter.copy_of = Some(src);
+        z.enter.copy_add_types = add_types.to_vec();
+        z.enter.chars = None;
     }
 }
 
@@ -2274,6 +2309,17 @@ impl<'a> Engine<'a> {
 
     // ------------------------------------------------------------ applying
 
+    /// `add_enter_counters`, for counters that go with the copy effect just applied to `p`
+    /// (README reading 29).
+    fn add_copy_counters(&self, p: &mut Pending, kind: &str, n: u32) {
+        if let Event::ZoneChange(z) = &mut p.ev {
+            self.add_enter_counters(z, kind, n);
+            let by = self.enter_putter(z, kind);
+            p.copy_counters
+                .push((kind.into(), CounterPart { by, amount: n }));
+        }
+    }
+
     fn apply(&mut self, eff: &Effect, cx: Ctx, p: &mut Pending, rest: &[Event]) -> Applied {
         let chooser_you = cx.you;
         self.requiring = eff.source;
@@ -2425,11 +2471,9 @@ impl<'a> Engine<'a> {
                         options.clone(),
                     )
                 };
-                if let (OptionValue::Object(src), Event::ZoneChange(z)) = (&options[i], &mut p.ev) {
-                    z.enter.copy_of = Some(*src);
-                    z.enter.copy_add_types = add_types.clone();
-                    z.enter.chars = None;
-                    if *tapped {
+                if let OptionValue::Object(src) = &options[i] {
+                    p.enter_as_copy(*src, add_types);
+                    if let (true, Event::ZoneChange(z)) = (*tapped, &mut p.ev) {
                         // "Enter tapped as a copy": only when a copy is chosen (Vesuva).
                         z.enter.tapped = true;
                     }
@@ -2491,13 +2535,9 @@ impl<'a> Engine<'a> {
                 // number counts as 0 (CR 107.1b).
                 let power = self.view(chosen[1 - i]).and_then(|v| v.chars.power);
                 let power = u32::try_from(power.unwrap_or(0).max(0)).unwrap_or(u32::MAX);
-                if let Event::ZoneChange(z) = &mut p.ev {
-                    z.enter.copy_of = Some(chosen[i]);
-                    z.enter.copy_add_types = vec![];
-                    z.enter.chars = None;
-                    if power > 0 {
-                        self.add_enter_counters(z, counter, power);
-                    }
+                p.enter_as_copy(chosen[i], &[]);
+                if power > 0 {
+                    self.add_copy_counters(p, counter, power);
                 }
                 let moves = chosen
                     .iter()
@@ -2836,7 +2876,21 @@ impl<'a> Engine<'a> {
                 Applied::Replaced(vec![step])
             }
             Action::All { actions } => {
+                // Counters given along with a copy are part of the copy effect: only if it
+                // copies something (README reading 29).
+                let copying = actions.iter().any(|a| {
+                    matches!(
+                        a,
+                        Action::EnterAsCopy { .. } | Action::EnterAsCopyOfOneExiled { .. }
+                    )
+                });
+                let copies = p.copies;
+                let mut with_copy = vec![];
                 for a in actions {
+                    if let (true, Action::EnterWithCounters { counter, amount }) = (copying, a) {
+                        with_copy.push((counter, *amount));
+                        continue;
+                    }
                     let part = Effect {
                         action: a.clone(),
                         ..eff.clone()
@@ -2844,6 +2898,11 @@ impl<'a> Engine<'a> {
                     match self.apply(&part, cx, p, rest) {
                         Applied::Continue => {}
                         other => return other,
+                    }
+                }
+                if p.copies > copies {
+                    for (counter, amount) in with_copy {
+                        self.add_copy_counters(p, counter, amount);
                     }
                 }
                 Applied::Continue
