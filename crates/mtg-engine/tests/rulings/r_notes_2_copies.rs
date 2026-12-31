@@ -77,10 +77,10 @@ fn multiversal_incursion_copies_only_what_was_printed() {
     cr!("707.2", "707.9b", "702.122a");
     release_note!("Multiversal Incursion", "857984a5");
     let mut t = TestGame::new(2);
-    let giant = dressed_giant(&mut t, P0);
+    dressed_giant(&mut t, P0);
     let dog = t.battlefield(P0, "Isamaru, Hound of Konda");
     let foreign = t.battlefield(P1, "Grizzly Bears");
-    let clone = clone_of(&mut t, P0, foreign);
+    clone_of(&mut t, P0, foreign);
     let elves = t.battlefield(P0, "Llanowar Elves");
     let copter = t.battlefield(P0, "Smuggler's Copter");
     let idle = t.battlefield(P0, "Smuggler's Copter");
@@ -127,7 +127,6 @@ fn multiversal_incursion_copies_only_what_was_printed() {
     // The "legend rule" has nothing to do.
     t.settle();
     assert_eq!(named(&t, P0, "Isamaru, Hound of Konda").len(), 2);
-    let _ = (giant, clone);
 }
 
 #[test]

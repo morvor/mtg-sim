@@ -179,7 +179,7 @@ fn spider_man_taps_before_the_creature_is_chosen() {
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     let attacker = t.battlefield(P0, "Hill Giant");
-    let foreign = t.battlefield(P1, "Hill Giant");
+    t.battlefield(P1, "Hill Giant");
     crate::r_s01_common::attack_with(&mut t, &[(attacker, FOE)]);
     let from = t.asked().len();
     let spidey = enter(&mut t, P0, "Spider-Man, To the Rescue");
@@ -190,7 +190,6 @@ fn spider_man_taps_before_the_creature_is_chosen() {
     assert!(tapped(&t, spidey));
     let offered = target_candidates(&t, P0, from);
     assert_eq!(offered[0], vec![e(bears)]);
-    let _ = foreign;
     // Players can respond before it's indestructible.
     assert!(!has_kw(&t, bears, KeywordKind::Indestructible));
     t.resolve();

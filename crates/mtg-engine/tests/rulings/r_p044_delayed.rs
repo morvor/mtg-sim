@@ -82,9 +82,13 @@ fn massacre_girl_delayed_ability_starts_on_resolution() {
     assert_eq!(t.pt(vault), (2, 2));
     let elves = t.battlefield(P1, "Llanowar Elves");
     kill(&mut t, elves);
-    t.resolve_all();
+    t.settle();
+    t.resolve();
     assert_eq!(t.pt(vault), (1, 1));
-    assert!(!t.on_battlefield(giant));
+    // The 1/1 Giant died of it, which shrinks the Mutavault again.
+    assert!(!t.on_battlefield(giant) && t.on_battlefield(vault));
+    t.resolve_all();
+    assert!(!t.on_battlefield(vault));
     // Massacre Girl leaves with its ability on the stack: the delayed ability is still
     // created, and the Elves' death shrinks the Bears to 0/0.
     let mut t = TestGame::new(2);

@@ -713,7 +713,7 @@ fn storm_copies_the_spell_for_each_spell_cast_before_it() {
         t.attack(&[(storm, FOE)], &[]);
         t.resolve_all();
         assert_eq!(t.life(P1), 17);
-        let s = cast_new(&mut t, P0, "Shock", &[FOE]);
+        cast_new(&mut t, P0, "Shock", &[FOE]);
         t.settle();
         assert_eq!(t.stack_len(), 2, "the storm ability");
         // The first copy gets a new target, the others keep theirs.
@@ -729,7 +729,6 @@ fn storm_copies_the_spell_for_each_spell_cast_before_it() {
         let to_player = 2 * (1 + earlier.saturating_sub(1)) as i32;
         assert_eq!(t.life(P1), 17 - to_player, "{before}");
         assert_eq!(t.obj_now(giant).damage, if earlier > 0 { 2 } else { 0 });
-        let _ = s;
         // The copies weren't cast; the next spell doesn't have storm.
         cast_new(&mut t, P0, "Shock", &[FOE]);
         t.settle();
@@ -891,7 +890,6 @@ fn a_replacement_that_would_untap_it_can_still_be_applied() {
             assert!(tapped(&t, vault));
         }
         t.clear_answers();
-        let _ = move_to(&mut t, vault, Zone::Hand(P1));
     }
 }
 

@@ -510,7 +510,6 @@ fn hyde_removes_a_counter_from_a_creature_chosen_on_resolution() {
         assert_eq!((plus1(&t, a), plus1(&t, b)), (counters, 0));
         assert_eq!(library - t.library_size(P0), counters as usize);
     }
-    let _ = named(&t, P0, "Hill Giant");
 }
 
 #[test]
@@ -547,5 +546,4 @@ fn misty_knight_counts_every_card_discarded_this_turn() {
     t.activate(P0, misty, 0, &[]).unwrap();
     t.resolve_all();
     assert_eq!(library - t.library_size(P0), 1);
-    let _ = CardType::Creature;
 }
