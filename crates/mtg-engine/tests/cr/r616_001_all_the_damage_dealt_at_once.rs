@@ -1609,6 +1609,58 @@ fn an_effect_chosen_to_come_first_while_it_waits_isnt_asked_about_again() {
     }
 }
 
+/// Crumbling Sanctuary's effect is on the damage to each player, who chooses for theirs, the active
+/// player first. P1's use of it for the 2 damage P1 is dealt isn't P0's: P0 still has their one
+/// opportunity to have it affect the 3 damage Treacherous Link has dealt to P0 instead of their
+/// creature. P0's own use is, for what comes to P0 only as P1 chooses after them: P1's Harm's Way
+/// has 2 of the damage to P1 dealt to P0 instead.
+#[test]
+fn an_effect_one_player_used_still_has_its_opportunity_for_another() {
+    cr!("101.4", "614.5", "614.9", "616.1", "616.1f");
+    ruling!("Crumbling Sanctuary", "The ability affects all players.");
+    interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
+    const SANCTUARY: &str = "Crumbling Sanctuary";
+    const LINK: &str = "Treacherous Link";
+    const WAY: &str = "Harm's Way";
+    supported(&[SANCTUARY, LINK, WAY]);
+    let game = |active: PlayerId| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, SANCTUARY);
+        t.set_step(active, Step::PrecombatMain);
+        let giant = t.battlefield(P1, "Hill Giant");
+        (t, giant)
+    };
+    // How many cards each player exiles from their library for the damage, and how much life they
+    // lose to it.
+    let dealt = |t: &mut TestGame, damage: Vec<(ObjectId, Entity, u32)>| {
+        let library = |t: &TestGame, p| t.g.player(p).library.len();
+        let before = [P0, P1].map(|p| library(t, p));
+        t.g.deal_damage_batch(damage, false);
+        [P0, P1].map(|p| (before[p.idx()] - library(t, p), 20 - t.life(p)))
+    };
+    for active in [P0, P1] {
+        let (mut t, giant) = game(active);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        enchant(&mut t, LINK, bears);
+        let damage = vec![(giant, P1.into(), 2), (giant, bears.into(), 3)];
+        let each = dealt(&mut t, damage);
+        assert_eq!(each, [(3, 0), (2, 0)], "{active} is active");
+    }
+    for (active, of_p0) in [(P0, (1, 2)), (P1, (1 + 2, 0))] {
+        let (mut t, giant) = game(active);
+        t.lands(P1, "Plains", 1);
+        let way = t.hand(P1, WAY);
+        t.answer_choose(P1, &[giant.into()]);
+        t.g.turn.priority = Some(P1);
+        t.cast(P1, way).target(P0).go();
+        t.resolve();
+        picks(&mut t, P1, &[WAY]);
+        let damage = vec![(giant, P0.into(), 1), (giant, P1.into(), 3)];
+        let each = dealt(&mut t, damage);
+        assert_eq!(each, [of_p0, (1, 0)], "{active} is active");
+    }
+}
+
 /// The effects on damage an ability has: its own, if it's a static ability, and those that are
 /// created as it, or the spell it's an ability of, resolves (`true`).
 fn effects_on_damage(a: &Ability) -> Vec<(ReplacementDef, bool)> {

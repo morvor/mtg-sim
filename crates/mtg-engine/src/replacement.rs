@@ -525,6 +525,27 @@ pub(crate) struct Candidate {
     pub instance: Option<u32>,
 }
 
+impl Candidate {
+    /// The effect as the replacement log (`replace_log`) has it.
+    pub(crate) fn logged(&self) -> crate::replace_log::CandSnap {
+        crate::replace_log::CandSnap {
+            key: match self.key {
+                ReplKey::Static(o, u) => format!("static:{}:{u}", o.0),
+                ReplKey::Instance(i) => format!("instance:{i}"),
+                ReplKey::Player(p, u) => format!("player:{}:{u}", p.0),
+            },
+            source: self.source.map(|s| s.0),
+            controller: self.controller.0,
+            text: self.text.clone(),
+            class: self.class,
+            optional: self.def.optional,
+            def: crate::entering_counters::given_by_the_rules(self.key)
+                .then(|| serde_json::to_value(&self.def).unwrap_or_default()),
+            on_other_damage: false,
+        }
+    }
+}
+
 /// An ability of one object, one part of which was applied to an event: the parts it was
 /// compiled into ("enters with ... counters and as a Mutant", Master Biomancer) are one
 /// replacement effect, whose other parts apply next.
@@ -1432,19 +1453,8 @@ impl Game {
             .iter()
             .enumerate()
             .map(|(i, c)| crate::replace_log::CandSnap {
-                key: match c.key {
-                    ReplKey::Static(o, u) => format!("static:{}:{u}", o.0),
-                    ReplKey::Instance(i) => format!("instance:{i}"),
-                    ReplKey::Player(p, u) => format!("player:{}:{u}", p.0),
-                },
-                source: c.source.map(|s| s.0),
-                controller: c.controller.0,
-                text: c.text.clone(),
-                class: c.class,
-                optional: c.def.optional,
-                def: crate::entering_counters::given_by_the_rules(c.key)
-                    .then(|| serde_json::to_value(&c.def).unwrap_or_default()),
                 on_other_damage: i >= own,
+                ..c.logged()
             })
             .collect();
         crate::replace_log::step(self, ev, shown, chooser, pick, asked, no_return);

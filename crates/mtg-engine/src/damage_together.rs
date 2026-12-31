@@ -21,9 +21,9 @@
 //! dealt to that; so it's looked at before what that would be dealt itself. A redirection of the
 //! damage to several recipients (Palisade Giant's) waits for those chosen to come before it, so
 //! that it's applied to all of the damage in one round. A replacement effect on all of the damage
-//! gets one opportunity to affect it (CR 614.5): used before one that has more of the damage dealt
-//! to that recipient, it isn't applied to what comes. (A prevention effect is: only unpreventable
-//! damage is excepted, CR 615.12a.)
+//! gets one opportunity to affect it (CR 614.5), for each player who chooses for some of it: used
+//! before one that has more of the damage dealt to that recipient, it isn't applied to what comes.
+//! (A prevention effect is: only unpreventable damage is excepted, CR 615.12a.)
 
 use crate::ability::{ReplacementAction, ReplacementDef, ReplacementEvent};
 use crate::counter_rules::counter_replacements;
@@ -148,10 +148,10 @@ impl Part {
     }
 
     /// Notes that `effects` have had their opportunity to affect what it's dealt to, if they're
-    /// about that, and forgets those that aren't.
-    fn misses<'a>(&mut self, effects: impl Iterator<Item = &'a Application>) {
+    /// about that, and forgets those that aren't: all of them if another player chooses for it now.
+    fn misses<'a>(&mut self, same_player: bool, effects: impl Iterator<Item = &'a Application>) {
         let (kept, gone): (Vec<_>, Vec<_>) =
-            (self.missed.drain(..)).partition(|a| a.takes_in(&self.ev));
+            (self.missed.drain(..)).partition(|a| same_player && a.takes_in(&self.ev));
         self.missed = kept;
         self.applied.retain(|k| !gone.iter().any(|a| a.key == *k));
         for a in effects.filter(|a| a.takes_in(&self.ev)) {
@@ -758,8 +758,9 @@ impl Game {
         // matters to an effect on damage of a certain amount.
         let mut at_rest: Vec<Part> = Vec::new();
         let mut chosen: BTreeMap<PlayerId, Order> = BTreeMap::new();
-        // The effects used so far that have one opportunity to affect all of the damage.
-        let mut spent: Vec<Application> = Vec::new();
+        // The effects each player used so far that have one opportunity to affect all of the
+        // damage that player chooses for.
+        let mut spent: BTreeMap<PlayerId, Vec<Application>> = BTreeMap::new();
         let mut progress = true;
         while !open.is_empty() {
             // CR 101.4, 616.1: in APNAP order.
@@ -783,7 +784,8 @@ impl Game {
             let redirections = any_redirections && progress;
             let options = (redirections, amounts);
             let order = chosen.remove(&first.1).unwrap_or_default();
-            let after = self.replace_round(now, order, &mut spent, options, &mut outcomes);
+            let after =
+                self.replace_round((first.1, now), order, &mut spent, options, &mut outcomes);
             progress = after.progress;
             for part in after.parked {
                 self.goes_on(&mut open, part, &mut outcomes);
@@ -1025,13 +1027,14 @@ impl Game {
         false
     }
 
-    /// Takes `parts` through a round, for which the choices `order` were made before. `spent` are
-    /// the effects used in earlier rounds that have one opportunity to affect all of the damage.
+    /// Takes `parts` through a round in which `who` chooses, who made the choices `order` before.
+    /// `spent` are the effects each player used in earlier rounds that have one opportunity to
+    /// affect all of the damage that player chooses for.
     fn replace_round(
         &mut self,
-        parts: Vec<Part>,
+        (who, parts): (PlayerId, Vec<Part>),
         order: Order,
-        spent: &mut Vec<Application>,
+        spent: &mut BTreeMap<PlayerId, Vec<Application>>,
         (redirections, amounts): (bool, bool),
         outcomes: &mut [Outcome],
     ) -> Rounded {
@@ -1101,27 +1104,37 @@ impl Game {
             }
         }
         // CR 614.5: what was dealt to its recipient instead of something else comes too late for
-        // those already used, unless it was chosen to come before them.
+        // those its player already used, unless it was chosen to come before them.
         let once = (round.used.iter()).filter(|(a, c)| a.from.is_none() && has_one_opportunity(c));
+        let used = spent.entry(who).or_default();
         for (a, _) in once {
             for a in self.of_one_ability(a) {
-                if !spent.iter().any(|s| s.is(&a) && s.key == a.key) {
-                    spent.push(a);
+                if !used.iter().any(|s| s.is(&a) && s.key == a.key) {
+                    used.push(a);
                 }
             }
         }
         let mut parked = std::mem::take(&mut round.parked);
         for part in &mut parked {
             let by = part.moved_by.as_ref().map(|(by, _)| by);
-            let late = |a: &&Application| by.is_some_and(|by| !round.comes_before(by, a));
-            let late: Vec<Application> = spent.iter().filter(late).cloned().collect();
+            let next = self.affected_player(&part.ev);
+            // (What `who` chose says nothing of the effects another player used.)
+            let late =
+                |a: &&Application| by.is_some_and(|by| next != who || !round.comes_before(by, a));
+            let used = spent.get(&next).into_iter().flatten();
+            let late: Vec<Application> = used.filter(late).cloned().collect();
+            part.misses(next == who, late.iter());
             if replace_log::enabled() {
-                let mut missed = self.damage_effects(&part.ev, &part.applied);
-                missed.retain(|c| late.iter().any(|a| a.key == c.key && a.takes_in(&part.ev)));
-                let texts = missed.into_iter().map(|c| c.text).collect();
-                replace_log::too_late(&mut outcomes[part.at].log, texts);
+                let missed = |k: &ReplKey| part.missed.iter().any(|a| a.key == *k);
+                let applied: Vec<ReplKey> = (part.applied.iter().copied())
+                    .filter(|k| !missed(k))
+                    .collect();
+                let mut effects = self.damage_effects(&part.ev, &applied);
+                effects.retain(|c| missed(&c.key));
+                let ev = replace_log::ev_snap(self, &part.ev);
+                let effects = effects.iter().map(Candidate::logged);
+                replace_log::too_late(&mut outcomes[part.at].log, ev, effects);
             }
-            part.misses(late.iter());
         }
         Rounded {
             order: round.kept(),
