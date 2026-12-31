@@ -158,3 +158,34 @@ fn the_auras_color_is_the_one_it_had() {
         assert_eq!(t.obj(giant).damage, if black { 2 } else { 4 });
     }
 }
+
+#[test]
+fn an_aura_that_had_deathtouch_deals_damage_with_deathtouch() {
+    cr!("608.2h", "113.7a", "702.2e");
+    // Teyo: "target permanent you control gains deathtouch until end of turn."
+    for (touch, player) in [(false, false), (true, false), (true, true)] {
+        let mut t = TestGame::new(2);
+        let bears = aura(&mut t, P0, "Incendiary", "fuse");
+        let angel = t.battlefield(P1, "Serra Angel");
+        if touch {
+            let card = t.named_on_battlefield("Incendiary")[0];
+            t.answer_targets(P0, &[Entity::Object(card)]);
+            t.enter(P0, "Teyo, Diamondblade Mage");
+            t.settle();
+            t.resolve();
+        }
+        let to = if player {
+            Entity::Player(P1)
+        } else {
+            Entity::Object(angel)
+        };
+        t.answer_targets(P0, &[to]);
+        t.g.destroy(bears, None);
+        t.resolve_all();
+        assert_eq!(t.life(P1), if player { 18 } else { 20 });
+        assert_eq!(t.in_graveyard(P1, "Serra Angel"), touch && !player);
+        if !touch {
+            assert_eq!(t.obj(angel).damage, 2);
+        }
+    }
+}
