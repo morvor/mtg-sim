@@ -4,7 +4,7 @@
 reviewed by its admins. It is an oracle nobody on this project wrote, mostly for interactions of several cards. It isn't official: the
 Comprehensive Rules in `data/`, the cards' Oracle texts and Wizards' rulings win over it, and an answer may predate a rules change.
 
-This folder records what became of each question here. It doesn't contain any question or answer. To read question 1234, open
+This folder records what became of each question here (other sets of questions: `docs/question-sets/`, with the same files, check and command). It doesn't contain any question or answer. To read question 1234, open
 <https://rulesguru.org/?1234>, or fetch it with `scripts/rulesguru_fetch.py`.
 
 ## Attribution and terms
@@ -15,7 +15,7 @@ so long as proper attribution is provided", and "RulesGuru data may not be used 
 first obtaining explicit permission." This project is neither commercial nor used for that (the user, Dec 24, 2026). So:
 
 - **Never commit the text of a question or an answer.** This repository is public. A test describes its situation in our own words
-  and cites the question by its id: `rulesguru!(1234);`.
+  and cites the question by its id: `rulesguru!(1234);`, short for `question!("rulesguru", "1234");`.
 - Nothing here may feed the training of a model. If that or the engine's non-commercial use changes, ask the site's owner first.
 - The API (<https://rulesguru.org/api/documentation/>) allows one request every 2 seconds. We ask for up to 20 questions a
   request, wait five minutes between requests (one a minute was refused on Dec 30), and send none more that day once the site has
@@ -66,7 +66,7 @@ rules of (the less cited section on a tie).
 The site fills its questions' card names into templates, so the cards change from one request to the next. A test plays the situation
 out with one set of fitting cards.
 
-`cargo test -p mtg-data` checks that the index, the citations and the batches agree (`crates/mtg-data/src/rulesguru.rs`).
-`cargo run --release -p mtg-tools -- rulesguru-coverage` counts the questions by status and says what each batch has left; `--batch <name>`
+`cargo test -p mtg-data` checks that the index, the citations and the batches agree (`crates/mtg-data/src/question_sets.rs`).
+`cargo run --release -p mtg-tools -- rulesguru-coverage` (or `question-coverage --source rulesguru`) counts the questions by status and says what each batch has left; `--batch <name>`
 and `--list <status>` print rows. The order of work on a question is in `docs/agents/items/rulesguru.md`: our own answer from the rules
 first, then the test, then RulesGuru's answer, and only then the engine.

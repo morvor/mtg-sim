@@ -6,6 +6,8 @@
 //! * [`interpretations`] — the interpretation register (`docs/interpretations/`).
 //! * [`discrepancies`] — the log of erroneous rulings (`docs/RULING_DISCREPANCIES.md`).
 //! * [`decisions`] — the decisions log (`docs/DECISIONS.md`), generated from the register.
+//! * [`question_sets`] — the indexes of others' rules questions (`docs/question-sets/`,
+//!   `docs/rulesguru/`).
 //! * [`rules`] — the Magic: The Gathering Comprehensive Rules, parsed into
 //!   numbered rules and glossary entries.
 //!
@@ -19,9 +21,9 @@ pub mod decisions;
 pub mod discrepancies;
 pub mod interpretations;
 pub mod other_engines;
+pub mod question_sets;
 pub mod release_notes;
 pub mod rules;
-pub mod rulesguru;
 pub mod rulings;
 pub mod scryfall;
 pub mod tags;
@@ -209,11 +211,24 @@ macro_rules! interp {
 /// Cite a question of RulesGuru (rulesguru.org) whose situation a test plays out:
 /// `rulesguru!(1234)`. Panics (failing the test) unless `docs/rulesguru/index.tsv` has a
 /// row with that id; `cargo test -p mtg-data` checks that the row names the test. The
-/// question's text never goes in the repository. See [`rulesguru`].
+/// question's text never goes in the repository. The same as
+/// `question!("rulesguru", "1234")`; see [`question_sets`].
 #[macro_export]
 macro_rules! rulesguru {
     ($($id:literal),+ $(,)?) => {
-        $( $crate::rulesguru::assert_question_exists($id); )+
+        $( $crate::question_sets::assert_question_exists("rulesguru", stringify!($id)); )+
+    };
+}
+
+/// Cite questions of a published set whose situation a test plays out:
+/// `question!("name-the-rule", "sos-22")`, the source's name in
+/// [`question_sets::SOURCES`] and one or more ids. Panics (failing the test) unless the
+/// source is known and its index has a row with that id; `cargo test -p mtg-data` checks
+/// that the row names the test. A question's text never goes in the repository.
+#[macro_export]
+macro_rules! question {
+    ($source:literal, $($id:literal),+ $(,)?) => {
+        $( $crate::question_sets::assert_question_exists($source, $id); )+
     };
 }
 

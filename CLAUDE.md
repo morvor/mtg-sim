@@ -11,7 +11,7 @@ instead of relying on memory. Notably: combat damage assignment order no longer 
 ## Crates
 
 - `crates/mtg-data` — loaders: Scryfall cards/rulings/tags, CR parser. Defines the
-  `cr!`, `ruling!`, `interp!`, `rulesguru!` and `release_note!` citation macros and the interpretation-register check.
+  `cr!`, `ruling!`, `interp!`, `question!`, `rulesguru!` and `release_note!` citation macros and the interpretation-register check.
 - `crates/mtg-engine` — the engine.
 - `crates/mtg-api` — external decision interface: per-player observations, every legal
   option for every decision, the JSON agent protocol (`docs/AGENT_PROTOCOL.md`),
@@ -142,7 +142,8 @@ Acquisitions and Deal Broker). Don't implement those; note anything new you run 
   register, `docs/interpretations/<area>.md` (index: `docs/INTERPRETATIONS.md`, regenerate with
   `mtg-tools interpretations --write`): add an entry, or cite an existing one, with
   `interp!("<id>")` in the tests that pin it (`cargo test -p mtg-data` checks the register).
-- Tests playing out a RulesGuru question cite its id, `rulesguru!(1234);`, and never its text (`docs/rulesguru/README.md`).
+- Tests playing out a RulesGuru question cite its id, `rulesguru!(1234);`, and never its text (`docs/rulesguru/README.md`). Other
+  published sets of questions: `question!("name-the-rule", "sos-22");`, the source and its ids (`docs/question-sets/README.md`).
 - Bugs that other Magic programs (XMage, Forge) had are indexed in `docs/other-engines/index.tsv`, each with the test that checks the
   situation here (`docs/other-engines/README.md`; `cargo test -p mtg-data` checks the rows). Never copy their code or texts.
 - A note of Wizards' release notes that Scryfall doesn't have as a ruling is cited by card and id, `release_note!("Card", "1a2b3c4d");`, never by its text
@@ -173,6 +174,7 @@ cargo run --release -p mtg-tools -- manual-check   # hand-written abilities: cur
 cargo run --release -p mtg-tools -- interpretations --write   # judgment-call register index docs/INTERPRETATIONS.md
 cargo run --release -p mtg-tools -- rulings-coverage --card "Tarmogoyf"
 cargo run --release -p mtg-tools -- rulesguru-coverage   # RulesGuru's questions by status and batch (docs/rulesguru/README.md)
+cargo run --release -p mtg-tools -- question-coverage   # every set of questions by source and status (docs/question-sets/README.md)
 cargo run --release -p mtg-tools -- unsupported --limit 50 --filter "enters"
 cargo run --release -p mtg-tools -- roundtrip --probe --limit 50   # round-trip mismatches likeliest to be misreadings first (docs/ROUNDTRIP.md, "The probe"; --known: its recall)
 cargo run --release -p mtg-tools -- roundtrip --mutate --sample 500 --seed 1   # changed compiled forms the round trip wouldn't notice (docs/ROUNDTRIP.md, "The mutations")

@@ -1446,67 +1446,97 @@ fn interpretations(args: &[String]) {
     }
 }
 
-/// `rulesguru-coverage`: RulesGuru's questions (`docs/rulesguru/index.tsv`) by status,
-/// and what each batch has left. `--list <status>` and `--batch <name>` print rows,
-/// `--check` exits 1 when the index, the tests and the batches disagree.
-fn rulesguru_coverage(args: &[String]) {
-    use mtg_data::rulesguru as rg;
+/// `question-coverage`: the questions of others' sets (`docs/question-sets/`,
+/// `docs/rulesguru/`) by source and status, and what each batch has left. `--source
+/// <name>` takes one source, `--list <status>` and `--batch <name>` print rows, `--check`
+/// exits 1 when the indexes, the tests and the batches disagree. `rulesguru-coverage` is
+/// `question-coverage --source rulesguru`.
+fn question_coverage(only: Option<&str>, args: &[String]) {
+    use mtg_data::question_sets as qs;
     let root = repo_root();
-    let index = rg::load_index(&root);
-    let batches = rg::load_batches(&root);
-    let row = |q: &rg::Question| {
-        println!("{}\t{}\t{}\t{}", q.id, q.status, q.refs.join("; "), q.note);
-    };
     let usage = || -> ! {
+        let names: Vec<&str> = qs::SOURCES.iter().map(|s| s.name).collect();
         eprintln!(
-            "usage: rulesguru-coverage [--list <{}>] [--batch <name>] [--check]",
-            rg::STATUSES.join("|")
+            "usage: {} [--list <{}>] [--batch <name>] [--check]",
+            match only {
+                Some(name) => format!("{name}-coverage"),
+                None => format!("question-coverage [--source <{}>]", names.join("|")),
+            },
+            qs::STATUSES.join("|")
         );
         std::process::exit(2);
     };
-    let mut check = false;
+    let mut source = only.map(str::to_string);
+    let (mut list, mut batch, mut check) = (None, None, false);
     let mut args = args.iter();
     while let Some(a) = args.next() {
+        let mut value = || args.next().cloned().unwrap_or_else(|| usage());
         match a.as_str() {
             "--check" => check = true,
-            "--list" => {
-                let status = args.next().unwrap_or_else(|| usage());
-                if !rg::STATUSES.contains(&status.as_str()) {
-                    usage();
-                }
-                index.iter().filter(|q| &q.status == status).for_each(row);
-                return;
-            }
-            "--batch" => {
-                let name = args.next().unwrap_or_else(|| usage());
-                let Some((_, ids)) = batches.iter().find(|(n, _)| n == name) else {
-                    eprintln!("no batch {name:?} in {}", rg::BATCHES);
-                    std::process::exit(2);
-                };
-                index.iter().filter(|q| ids.contains(&q.id)).for_each(row);
-                return;
-            }
+            "--source" if only.is_none() => source = Some(value()),
+            "--list" => list = Some(value()),
+            "--batch" => batch = Some(value()),
             _ => usage(),
         }
     }
-    let of = |status: &str| index.iter().filter(|q| q.status == status).count();
-    println!(
-        "RulesGuru (https://rulesguru.org): {} questions",
-        index.len()
-    );
-    for status in rg::STATUSES {
-        println!("  {status:<13} {:>5}", of(status));
+    let sources: Vec<&qs::Source> = match &source {
+        Some(name) => vec![qs::source(name).unwrap_or_else(|| usage())],
+        None => qs::SOURCES.iter().collect(),
+    };
+    if list
+        .as_deref()
+        .is_some_and(|status| !qs::STATUSES.contains(&status))
+    {
+        usage();
     }
-    println!("batches:");
-    for (name, ids) in &batches {
-        let open = |id: &&u32| index.iter().any(|q| q.id == **id && q.status == "open");
-        println!(
-            "  {name:<13} {:>5} open of {}",
-            ids.iter().filter(open).count(),
-            ids.len()
-        );
+    if list.is_some() || batch.is_some() {
+        let mut found = batch.is_none();
+        for s in &sources {
+            let batches = qs::load_batches(&root, s);
+            let ids = batches.iter().find(|(n, _)| Some(n) == batch.as_ref());
+            found |= ids.is_some();
+            for q in qs::load_index(&root, s) {
+                if list.as_ref().is_some_and(|status| &q.status != status)
+                    || batch.is_some() && !ids.is_some_and(|(_, ids)| ids.contains(&q.id))
+                {
+                    continue;
+                }
+                let refs = q.refs.join("; ");
+                let row = format!("{}\t{}\t{refs}\t{}", q.id, q.status, q.note);
+                if source.is_some() {
+                    println!("{row}");
+                } else {
+                    println!("{}\t{row}", s.name);
+                }
+            }
+        }
+        if !found {
+            eprintln!("no batch {:?}", batch.unwrap_or_default());
+            std::process::exit(2);
+        }
+        return;
     }
-    let problems = rg::check(&root);
+    for s in &sources {
+        let index = qs::load_index(&root, s);
+        let of = |status: &str| index.iter().filter(|q| q.status == status).count();
+        println!("{} ({}): {} questions", s.title, s.author, index.len());
+        for status in qs::STATUSES {
+            println!("  {status:<13} {:>5}", of(status));
+        }
+        let batches = qs::load_batches(&root, s);
+        if !batches.is_empty() {
+            println!("batches:");
+        }
+        for (name, ids) in &batches {
+            let open = |id: &&String| index.iter().any(|q| q.id == **id && q.status == "open");
+            println!(
+                "  {name:<13} {:>5} open of {}",
+                ids.iter().filter(open).count(),
+                ids.len()
+            );
+        }
+    }
+    let problems = qs::check(&root, &sources);
     for p in &problems {
         println!("{p}");
     }
@@ -1527,7 +1557,8 @@ fn main() {
         Some("manual-check") => manual_check(),
         Some("manual-list") => manual_list(&args[1..]),
         Some("interpretations") => interpretations(&args[1..]),
-        Some("rulesguru-coverage") => rulesguru_coverage(&args[1..]),
+        Some("question-coverage") => question_coverage(None, &args[1..]),
+        Some("rulesguru-coverage") => question_coverage(Some("rulesguru"), &args[1..]),
         Some("structure-coverage") => structure_coverage::run(&args[1..], repo_root()),
         Some("verified") => verified::run(&args[1..], repo_root()),
         Some("forge-compare") => forge_compare::run(&args[1..]),
@@ -1540,7 +1571,7 @@ fn main() {
         Some("xmage-tests") => xmage_tests::run(&args[1..]),
         Some("referent-sweep") => referent_sweep::run(&args[1..]),
         _ => {
-            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|layers-diff|combat-diff|costs-diff|settle-diff|stack-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|rulesguru-coverage|roundtrip|verified|forge-compare|xmage-tests|referent-sweep> [--write PATH] [--check]");
+            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|layers-diff|combat-diff|costs-diff|settle-diff|stack-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|question-coverage|rulesguru-coverage|roundtrip|verified|forge-compare|xmage-tests|referent-sweep> [--write PATH] [--check]");
             std::process::exit(2);
         }
     }

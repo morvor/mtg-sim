@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use crate::rulesguru::function_name;
+use crate::question_sets::function_name;
 
 /// The index, relative to the repository root.
 pub const INDEX: &str = "docs/other-engines/index.tsv";
