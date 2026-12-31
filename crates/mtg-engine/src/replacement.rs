@@ -2261,6 +2261,12 @@ impl Game {
                 self.compute_characteristics(false);
             }
         }
+        // Put onto the battlefield attached to something, it exists there attached to it.
+        if let Some(to) = m.etb.attach_to {
+            if crate::kw::reconfigure::as_it_enters_attached(self, id, to) {
+                self.compute_characteristics(false);
+            }
+        }
         self.statics.replacements = saved_statics.replacements.clone();
         self.statics.restrictions = saved_statics.restrictions.clone();
         let r = f(self);

@@ -24,6 +24,10 @@ fn player_subject(s: &str) -> Option<PlayerFilter> {
         "you" => PlayerFilter::You,
         "a player" | "each player" | "any player" => PlayerFilter::Any,
         "an opponent" | "each opponent" | "one of your opponents" => PlayerFilter::Opponent,
+        // An Aura's enchanted player (CR 303.4b).
+        "enchanted player" => {
+            PlayerFilter::Ref(Box::new(PlayerRef::ControllerOf(Box::new(Sel::AttachedTo))))
+        }
         _ => return None,
     })
 }
