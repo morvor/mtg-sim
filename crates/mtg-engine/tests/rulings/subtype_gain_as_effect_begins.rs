@@ -433,3 +433,66 @@ fn a_planeswalker_or_land_returned_as_a_zombie_never_is_one() {
     assert!(is_type(&mut t, isle, CardType::Creature));
     assert_eq!(creature_types(&mut t, isle), ["Kraken"]);
 }
+
+/// Kaito, Bane of Nightmares ("During your turn, as long as Kaito has one or more loyalty
+/// counters on him, he's a 3/4 Ninja creature and has hexproof.") put onto the battlefield by
+/// Valkyrie's Call ("It has flying and is an Angel in addition to its other types."). During his
+/// controller's turn he enters as a creature, the loyalty counters he enters with counted (Matt
+/// Tabak, Dec 23, 2024, https://bsky.app/profile/wotcmatt.bsky.social/post/3ldynz5cpsk2s), so he's
+/// an Angel too; his own effect, which makes him a Ninja and nothing else, has the earlier
+/// timestamp (CR 613.7n), so he's both.
+#[test]
+fn kaito_returned_during_your_turn_is_a_ninja_angel() {
+    cr!("205.3d", "611.2e", "613.7n");
+    interp!("subtype-gained-only-if-it-corresponds-as-the-effect-begins");
+    supported("Kaito, Bane of Nightmares");
+    supported("Valkyrie's Call");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    t.battlefield(P0, "Valkyrie's Call");
+    let kaito = t.battlefield(P0, "Kaito, Bane of Nightmares");
+    assert_eq!(creature_types(&mut t, kaito), ["Ninja"]);
+    t.g.destroy(kaito, None);
+    t.resolve_all();
+    let kaito = t.g.current(kaito);
+    assert!(t.on_battlefield(kaito));
+    assert_eq!(t.counters(kaito, "+1/+1"), 1);
+    assert!(is_type(&mut t, kaito, CardType::Creature));
+    assert_eq!(creature_types(&mut t, kaito), ["Angel", "Ninja"]);
+    assert_eq!(pt_now(&mut t, kaito), (4, 5));
+    assert!(t.obj_now(kaito).has_keyword(KeywordKind::Flying));
+    // During P1's turn he's a planeswalker, not a creature, and has no creature type; during
+    // P0's next turn he's a Ninja Angel again (Terror of Towashi's ruling).
+    t.set_step(P1, mtg_engine::turn::Step::PrecombatMain);
+    assert!(!is_type(&mut t, kaito, CardType::Creature));
+    assert!(creature_types(&mut t, kaito).is_empty());
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    assert_eq!(creature_types(&mut t, kaito), ["Angel", "Ninja"]);
+}
+
+/// The same during another player's turn, where Kaito was a creature only because Luxior was
+/// attached to him: he enters as a planeswalker that isn't a creature, so he never becomes an
+/// Angel, though he has flying.
+#[test]
+fn kaito_returned_during_another_players_turn_is_never_an_angel() {
+    cr!("205.3d", "611.2e");
+    interp!("subtype-gained-only-if-it-corresponds-as-the-effect-begins");
+    supported("Luxior, Giada's Gift");
+    let mut t = TestGame::new(2);
+    t.set_step(P1, mtg_engine::turn::Step::PrecombatMain);
+    t.battlefield(P0, "Valkyrie's Call");
+    let kaito = t.battlefield(P0, "Kaito, Bane of Nightmares");
+    let luxior = t.battlefield(P0, "Luxior, Giada's Gift");
+    t.g.attach_as_creature(luxior, obj(kaito));
+    t.settle();
+    assert!(is_type(&mut t, kaito, CardType::Creature));
+    t.g.destroy(kaito, None);
+    t.resolve_all();
+    let kaito = t.g.current(kaito);
+    assert!(t.on_battlefield(kaito));
+    assert!(!is_type(&mut t, kaito, CardType::Creature));
+    assert!(creature_types(&mut t, kaito).is_empty());
+    assert!(t.obj_now(kaito).has_keyword(KeywordKind::Flying));
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    assert_eq!(creature_types(&mut t, kaito), ["Ninja"]);
+}
