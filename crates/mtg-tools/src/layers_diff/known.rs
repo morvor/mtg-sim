@@ -54,7 +54,8 @@ fn differences(a: &[String], b: &[String]) -> (Vec<String>, Vec<String>) {
 }
 
 /// The continuous effects of static abilities in the state: those of the objects' printed
-/// abilities (and of the abilities those grant) and the listed `static` effects (with the
+/// abilities (and of the abilities those grant), those of the abilities copy effects give
+/// ("except it has changeling" included) and the listed `static` effects (with the
 /// abilities they grant). `resolved`: also the listed resolved effects.
 fn static_effects(state: &J, resolved: bool) -> Vec<&J> {
     fn walk<'a>(abilities: &'a J, out: &mut Vec<&'a J>) {
@@ -77,19 +78,27 @@ fn static_effects(state: &J, resolved: bool) -> Vec<&J> {
         }
         for m in e["mods"].as_array().into_iter().flatten() {
             walk(&m["add_abilities"], &mut out);
+            walk(&m["copy"]["values"]["abilities"], &mut out);
+            walk(&m["copy"]["except"]["add_abilities"], &mut out);
         }
     }
     out
 }
 
 /// The register id of the reading (or the name of the harness limitation) that explains
-/// this disagreement, if one does.
-pub fn reading(state: &J, computed: &ComputedState, m: &Mismatch) -> Option<&'static str> {
+/// this disagreement, if one does. `observed`: what the engine computed.
+pub fn reading(
+    state: &J,
+    observed: &J,
+    computed: &ComputedState,
+    m: &Mismatch,
+) -> Option<&'static str> {
     let o = object(state, &m.object)?;
     if text_shared_by_abilities(state, o, m) {
         return Some("harness: text shared by abilities compiled from one sentence");
     }
-    subtype_given_before_the_card_type(state, computed, o, m)
+    let every_type = observed[&m.object]["all_creature_types"] == J::Bool(true);
+    subtype_given_before_the_card_type(state, computed, o, every_type, m)
 }
 
 /// Harness limitation, not a reading: one sentence compiled into several abilities that
@@ -146,7 +155,8 @@ fn text_changed(state: &J, id: &str) -> bool {
 ///   following 205.3d continuously": the object was a creature as the effect began, or the
 ///   engine wouldn't have those types in the effect).
 ///
-/// Recognized when the engine has only extra creature types (or is every creature type), the
+/// Recognized when the engine has only extra creature types (or is every creature type: then
+/// the ones the object has besides aren't compared, and only the reference shows them), the
 /// object is a creature at the end for the reference too, it wasn't one throughout layer 4
 /// (not printed as one, or some effect removes the creature card type), and an effect in the
 /// state gives those creature types: a static ability's, or a resolved one on that object.
@@ -154,19 +164,22 @@ fn subtype_given_before_the_card_type(
     state: &J,
     computed: &ComputedState,
     o: &J,
+    every_type: bool,
     m: &Mismatch,
 ) -> Option<&'static str> {
     let extra: Vec<String> = match m.field.as_str() {
         "all_creature_types" if m.engine == J::Bool(true) => vec![],
         "subtypes" => {
             let (engine_only, reference_only) = differences(&list(&m.engine), &list(&m.reference));
-            if !reference_only.is_empty()
-                || engine_only.is_empty()
-                || !engine_only.iter().all(|s| super::is_creature_type(s))
-            {
+            let creature_types =
+                |v: &[String]| !v.is_empty() && v.iter().all(|s| super::is_creature_type(s));
+            if every_type && engine_only.is_empty() && creature_types(&reference_only) {
+                vec![]
+            } else if reference_only.is_empty() && creature_types(&engine_only) {
+                engine_only
+            } else {
                 return None;
             }
-            engine_only
         }
         _ => return None,
     };
@@ -251,6 +264,10 @@ mod tests {
             ),
             (
                 "reading 11: a God returned as a Zombie, animated by Opalescence",
+                "subtype-gained-only-if-it-corresponds-as-the-effect-begins",
+            ),
+            (
+                "reading 11: a land that has changeling as a copy, animated",
                 "subtype-gained-only-if-it-corresponds-as-the-effect-begins",
             ),
         ] {
