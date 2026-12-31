@@ -1,6 +1,7 @@
 //! Rulings item rulings-oct26-4 — Merciful Mandate: "Untap all creatures you control. If it's a
 //! combat phase, you may end the combat phase. (Remove all attackers and blockers from combat.
-//! Exile all spells and abilities from the stack, including this spell.)" (CR 725.2).
+//! Exile all spells and abilities from the stack, including this spell.)" (CR 725.2). The
+//! first tests of its rulings are in `tests/cards/combat_7.rs`; here are more situations.
 
 use crate::r_oct26_1_common::e;
 use crate::r_oct26_3_common::{FOE, YOU};
@@ -10,7 +11,7 @@ use crate::r_s04_common::on_stack;
 use crate::r_s08_common::is_tapped;
 use crate::r_s10_common::{attacking, blocking};
 use crate::r_s25_common::{abilities_from, cast_new};
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::{Stage, Step};
@@ -23,21 +24,10 @@ const MANDATE: &str = "Merciful Mandate";
 /// card.
 fn mandate(t: &mut TestGame, p: PlayerId, end: bool) -> ObjectId {
     t.lands(p, "Plains", 2);
-    let card = the_card(t, p);
+    let card = t.hand(p, MANDATE);
     t.cast(p, card).go();
     resolves(t, p, end);
     card
-}
-
-fn the_card(t: &mut TestGame, p: PlayerId) -> ObjectId {
-    let def = custom_card(
-        MANDATE,
-        "Instant",
-        "{1}{W}",
-        None,
-        "Untap all creatures you control. You may end the combat phase.",
-    );
-    t.custom(p, def, Zone::Hand(p))
 }
 
 /// Both players pass, and the top of the stack resolves; `p` chooses to end the phase or not.
@@ -77,6 +67,10 @@ fn combat() -> (TestGame, [ObjectId; 2], ObjectId) {
 #[test]
 fn merciful_mandate_ends_the_combat_phase_step_by_step() {
     cr!("725.2b", "725.2c", "725.2d", "500.5a", "701.6a");
+    ruling!(
+        "Merciful Mandate",
+        "Ending the combat phase this way means the following things happen in order: (1) All spells and abilities on the stack are exiled. This includes spells and abilities that can't be countered. (2) State-based actions are performed."
+    );
     // The stack: Murk Dwellers' ability has resolved (+2/+0 until end of combat); a spell that
     // can't be countered, an ability, and the Mandate, cast by either player.
     for caster in [P0, P1] {
@@ -140,7 +134,10 @@ fn merciful_mandate_is_a_choice() {
     let giant = t.battlefield(P0, "Hill Giant");
     t.g.tap(giant);
     cast_new(&mut t, P1, "Shock", &[YOU]);
+    let from = t.asked().len();
     let card = mandate(&mut t, P0, true);
+    // There's no choice to make.
+    assert!(!(t.asked()[from..].iter()).any(|(_, d)| matches!(d, Decision::YesNo { .. })));
     assert!(!is_tapped(&t, giant));
     assert_eq!(t.zone(card), Zone::Graveyard(P0));
     assert_eq!(t.stack_len(), 1);
@@ -150,6 +147,10 @@ fn merciful_mandate_is_a_choice() {
 #[test]
 fn what_triggers_as_the_phase_ends_waits_for_the_next_phase() {
     cr!("725.2a", "725.2c", "725.2f", "603.3");
+    ruling!(
+        "Merciful Mandate",
+        "If any triggered abilities trigger during this process, they're put onto the stack after the game skips to the appropriate phase or step."
+    );
     // Doomed Traveler (1/1) has a damage on it: it dies while the phase ends, and its ability
     // is put on the stack in the main phase. Mesmeric Orb ("Whenever a permanent becomes
     // untapped, that permanent's controller mills a card.") triggered before the process
@@ -180,6 +181,10 @@ fn what_triggers_as_the_phase_ends_waits_for_the_next_phase() {
 #[test]
 fn abilities_that_trigger_at_end_of_combat_dont() {
     cr!("725.2e", "511.2", "603.7b");
+    ruling!(
+        "Merciful Mandate",
+        "any \"at end of combat\" triggered abilities won't get the chance to trigger that combat because the end of combat step is skipped."
+    );
     // Kjeldoran Frostbeast: "At end of combat, destroy all creatures blocking or blocked by
     // this creature." In the declare blockers step, and in the end of combat step itself, with
     // the ability on the stack or resolved.
@@ -228,6 +233,10 @@ fn abilities_that_trigger_at_end_of_combat_dont() {
 #[test]
 fn the_phase_after_an_ended_combat_phase() {
     cr!("725.2d", "500.8", "505.1a", "500.11", "614.10");
+    ruling!(
+        "Merciful Mandate",
+        "(In some unusual cases involving additional combats and main phases, the game may skip straight to the next combat, a third or subsequent postcombat main phase, or the end step.)"
+    );
     let end = |t: &mut TestGame| {
         mandate(t, P1, true);
         next_priority(t)
@@ -270,6 +279,10 @@ fn the_phase_after_an_ended_combat_phase() {
 #[test]
 fn a_skipped_main_phase_after_the_ended_combat_phase() {
     cr!("725.2d", "614.10", "614.1b", "513.1", "514.1");
+    ruling!(
+        "Merciful Mandate",
+        "In the rare case that the second main phase is skipped, the game skips to the end step of the ending phase. If that step is also skipped, the game skips straight to the turn's cleanup step."
+    );
     // P1's Fatespinner: P0 "skips each instance of the chosen step or phase this turn", the
     // main phase. Kes's ability ("At the beginning of your end step, ...") triggers in the end
     // step, unless an effect skips that too.

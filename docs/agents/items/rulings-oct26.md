@@ -35,7 +35,7 @@ Read first:
 
 18 texts of three cards that aren't supported yet; whoever makes the card playable takes its rulings (`python3 scripts/rulings_batches.py card "Name"`):
 
-- Teferi's Reproach (cards7-combat): 15 texts, on protection from everything, a life total that can't change and phasing, for another player.
+- Teferi's Reproach (cards7-combat): 15 texts, on protection from everything, a life total that can't change and phasing, for another player. **Cited by cards7-combat (Dec 31).**
 - The Ur-Sphinx (cards7-libraries): 2 texts, a Sphinx that enters attacking and casting the milled cards as the ability resolves.
 - Niv-Mizzet, Ghost Counsel (cards7-libraries): 1 text, one trigger for each creature with lifelink.
 
@@ -65,22 +65,10 @@ Resistance; its mana value stays 3.
 2 texts of one card that isn't supported yet; whoever makes the card playable takes its rulings:
 
 - Peace in Our Time (cards7-combat): 2 texts, the intervening "if" checked at the beginning of the upkeep and again on resolution, and the counters it had
-  when it was last on the battlefield if it left in response.
+  when it was last on the battlefield if it left in response. **Cited by cards7-combat (Dec 31).**
 
 ## Left open by rulings-oct26-4
 
-6 texts of two cards that aren't supported yet, both of cards7-combat; whoever makes the card playable takes its rulings (and removes their rows from
-`docs/rulings-uncovered.tsv`):
-
-- Merciful Mandate (4 texts). `tests/rulings/r_oct26_4_mandate.rs` already plays them out with a custom card worded "Untap all creatures you control. You may
-  end the combat phase.": make `the_card` return the real card and add the `ruling!` lines. The process step by step is
-  `merciful_mandate_ends_the_combat_phase_step_by_step`; triggers during it `what_triggers_as_the_phase_ends_waits_for_the_next_phase`; "at end of combat"
-  `abilities_that_trigger_at_end_of_combat_dont`; the later combat, main phase and end step `the_phase_after_an_ended_combat_phase`; the skipped main phase
-  and end step `a_skipped_main_phase_after_the_ended_combat_phase`. Outside a combat phase the player must not even be asked (the real card's "If it's a
-  combat phase"); the test only checks that nothing ends.
-- U.S.S. Defiant, Mirror Migrant (2 texts). The results to expect:
-  - Its ability goes on the stack without a target if none is chosen, and only the Defiant phases out. With a target (Grizzly Bears), both do, with what is
-    attached to them. If the Bears are gone, or P0 doesn't control them any more, as it resolves, the Defiant stays phased in; with no target it can't fail
-    that way. If the Defiant has left in response, the Bears phase out alone.
-  - No "leaves the battlefield" or "enters" ability triggers for either as they phase out or in: not the Defiant's own, nor Soul Warden's or Elvish
-    Visionary's, nor that of an Oblivion Ring that is phased out (the card it exiled stays in exile). A token comes back.
+Nothing of its own. Star Trek Commander's texts are all cited (Merciful Mandate's and U.S.S. Defiant's by cards7-combat, with further situations in
+`tests/rulings/r_oct26_4_mandate.rs`). The 9 texts still OPEN are those of cards7-history above (All Good Things..., H.M.S. Bounty) and the six older ones,
+each with its reason in `docs/rulings-uncovered.tsv`: Attempted Murder, Clown Car, Drop Tower, Invoke the Firemind, Lore Seeker and Tenacious Pup.
