@@ -32,7 +32,7 @@ Done, Dec 30 (branch wip/deep-review-dec25-3). 123 and 124 weren't touched: they
   revealed this way"):
   - *Invasion of Tarkir*, *Seasoned Pyromancer*, *Pyretic Charge*, *Mog, Moogle Warrior*: a card revealed or discarded this way wasn't counted once it had moved on (cycled while the reflexive ability is on the stack; returned by dredge in the draw between the discard and the count). An engine bug, fixed (608.2i; `eval.rs`, `moved_on_since`). Cards exiled this way were counted right: Specter of Mortality with Pull from Eternity has a test.
   - "That much damage" or "that much life" right after "sacrifice any number of" or "discard" was the amount of the trigger's event, which has none, so 0: *Kharasha Foothills*, *Asmoranomardicadaistinaculdacar's Kitchen*, *Groaaaaag, Hungry Monster*, *Caldera Breaker* (all deferred cards). It's the number of the instruction before it now. An ability that still uses
-    the amount of an event it hasn't ("when ~ enters", a spell, an activated ability) isn't compiled (`that_much_of_condition.rs`; before, only after "at the beginning of"); no card in the pool is one.
+    the amount of an event that has none ("when ~ enters", "when ~ dies"), or of no event at all (a spell, an activated ability), isn't compiled (`that_much_of_condition.rs`; before, only after "at the beginning of"); no card in the pool is one.
 - Not done: `docs/verified-cards.tsv` keeps its tiers for Magma Pummeler, Craig Boone and Augusta until the next refresh.
 
 ## For the user (asked Dec 25)

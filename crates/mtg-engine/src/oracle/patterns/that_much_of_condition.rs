@@ -35,7 +35,7 @@ pub(crate) fn that_much_of_condition(
     trigger: &TriggerCond,
     intervening: Option<&Condition>,
 ) -> Option<()> {
-    if !no_amount(trigger) || !uses_event_amount(body) {
+    if has_amount(trigger) || !uses_event_amount(body) {
         return Some(());
     }
     replace(body, &Value::Custom(THAT_MANY.into()), true);
@@ -60,14 +60,53 @@ pub(crate) fn misread(a: &AbilityDef) -> bool {
     }
 }
 
-/// Whether the trigger's event has no amount that "that much" could be.
-fn no_amount(t: &TriggerCond) -> bool {
+/// Whether the trigger's event has an amount that "that much" could be: of damage, life,
+/// counters or mana, a result, or the number of "one or more" things. With several events, all of
+/// them ("whenever ~ enters or deals combat damage to a player" doesn't).
+fn has_amount(t: &TriggerCond) -> bool {
+    use TriggerCond::*;
     match t {
-        TriggerCond::BeginningOf { .. }
-        | TriggerCond::EntersBattlefield(_)
-        | TriggerCond::Attacks(_) => true,
-        TriggerCond::PlayerAction { name, .. } => name == crate::planechase::CHAOS_ENSUES,
-        TriggerCond::AnyOf(v) => v.iter().all(no_amount),
+        Where { trigger, .. }
+        | FirstTimeEachTurn(trigger)
+        | Noncombat(trigger)
+        | ThisTurn(trigger)
+        | UntilYourNextTurn(trigger)
+        | ForRestOfGame(trigger)
+        | ForAsLongAs(trigger, _)
+        | ThisCombat(trigger) => has_amount(trigger),
+        AnyOf(v) => v.iter().all(has_amount),
+        PlayerAction { name, .. } => name != crate::planechase::CHAOS_ENSUES,
+        Batched { .. }
+        | DealsDamage { .. }
+        | IsDealtDamage { .. }
+        | PlayerDealtDamage { .. }
+        | DealtExcessDamage { .. }
+        | GainsLife { .. }
+        | LosesLife { .. }
+        | CountersPut { .. }
+        | CountersPutBy { .. }
+        | CountersRemoved { .. }
+        | TappedForMana { .. }
+        | TappedForManaOfType { .. }
+        | ManaAbilityResolves(_)
+        | PlayerAttacks(_)
+        | PlayerAttacksWith { .. }
+        | PlayerAttacksPlayer { .. }
+        | PlayerAttacksRecipient { .. }
+        | PlayerAttacked { .. }
+        | Mills(_)
+        | RollDie(_)
+        | Custom(_) => true,
+        // The spell's mana value, if that's what it is about (Imminent Doom).
+        CastSpell { filter, .. } => names_mana_value(filter),
+        _ => false,
+    }
+}
+
+fn names_mana_value(f: &Filter) -> bool {
+    match f {
+        Filter::ManaValue(..) => true,
+        Filter::And(v) => v.iter().any(names_mana_value),
         _ => false,
     }
 }

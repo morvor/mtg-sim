@@ -149,6 +149,14 @@ fn that_much_with_no_number_before_it_isnt_understood() {
         "When ~ enters",
         "Whenever ~ attacks",
         "Whenever ~ enters or attacks",
+        "Whenever ~ enters or deals combat damage to a player",
+        "When ~ dies",
+        "Whenever ~ becomes tapped",
+        "Whenever ~ blocks",
+        "Whenever you cast a creature spell",
+        // (Which card of the turn it is, or whether the flip was won, isn't an amount.)
+        "Whenever you draw a card",
+        "Whenever you flip a coin",
         "Whenever chaos ensues",
         "At the beginning of your upkeep",
     ] {
@@ -161,6 +169,9 @@ fn that_much_with_no_number_before_it_isnt_understood() {
         let reflexive = "you may tap ~. When you do, ~ deals that much damage to any target.";
         assert!(!read(reflexive), "{trigger}");
     }
+    // (Imminent Doom's condition names one: the mana value.)
+    let doom = "Whenever you cast a spell with mana value equal to the number of doom counters on ~, ~ deals that much damage to any target.";
+    assert!(understood("Enchantment", doom));
     for (damage, read) in [("2", true), ("that much", false)] {
         let text = format!("Tap target creature. ~ deals {damage} damage to any target.");
         assert_eq!(understood("Sorcery", &text), read, "{text}");
