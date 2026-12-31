@@ -13,8 +13,9 @@ misreading. It isn't official: the CR, Oracle texts and rulings win over it, and
 - "RulesGuru data may not be used for the development of machine learning models without first obtaining explicit permission."
   Nothing here may feed a model's training. The user says the engine is meant neither for that nor for commercial use
   ("Neither", Dec 24); if that changes, ask the site's owner first.
-- The API (https://rulesguru.org/api/documentation/) allows one request every 2 seconds: send one every 6, 20 questions a request
-  (`count`, `previousId`), and stop if the site refuses. Fetch once, in rulesguru-1; the later sessions fetch only their own ids.
+- The API (https://rulesguru.org/api/documentation/) allows one request every 2 seconds, but the site refused one every 6 (Dec 24) and one a
+  minute (Dec 30): send one every five minutes, 20 questions a request (`count`, `previousId`), and stop at the first refusal.
+  Fetch once, in rulesguru-1; the later sessions fetch only their own ids.
   Leave `from` out or generic: never the project's or the user's name.
 
 ## rulesguru-1: the tool, the triage and the first 58
@@ -43,7 +44,7 @@ rg-08 (rulesguru-rg08, Dec 25): 80 of 100: 78 agree, 1 outdated (2106: the mana 
 the site's); five engine bugs and one of the compiler, three of them found by the review. The site answered HTTP 429 (too many requests) on the 81st, at
 one every 6 seconds, one id a request, so nothing more was sent. The other 20 (batches.tsv) are open.
 The coordinator, Dec 25: try them again on Dec 26 at the earliest, with the next batch: 20 questions a request, at most one request a minute; at another
-429, stop for that day and report it. The same pace holds for every later batch. (The merge left four engine bugs to this item, not five: xmage-tests-1 had one first.)
+429, stop for that day and report it. The same pace holds for every later batch (slower since Dec 31: see rg-11 below). (The merge left four engine bugs to this item, not five: xmage-tests-1 had one first.)
 
 rg-08's other 20 and the first 33 of rg-11, up to id 525 (rulesguru-6, first half, Dec 30): 49 agree, 1 covered, 3 differ (521, 524, 525: errors of
 theirs about tokens that Crafty Cutpurse or Gather Specimens gives to another player, register
@@ -55,6 +56,18 @@ create", "whenever you create" and "each player gains control of all creatures t
 Left as it is: 173's ten draws within a draw overflow the 2 MB stack of a test thread in a debug build, so its test takes a larger one. `mtg-sim`, `Session`,
 the fuzzers and the settle and stack comparisons give their games 256 MB, and each draw within a draw uses up a replacement effect (614.5), so a game can't
 nest without end. (The layers, combat and costs comparisons leave their games the default 2 MB, in release builds.)
+
+The rest of rg-11, from id 526 (rulesguru-6, second half, Dec 31): 39 agree, 1 covered (675), 3 differ (526: Crafty Cutpurse with Gather Specimens,
+provisional `crafty-cutpurse-doesnt-return-a-token-gather-specimens-takes`; 1520: the user's `entering-counters-dont-count-as-it-enters`, where the answer is
+recorded as evidence against it; 4325: provisional `companion-stays-revealed-outside-the-game`), 1 outdated (2205: since the rules of September 19, 2025 a
+modal double-faced card can transform, 701.27a). No engine bug.
+
+The whole of rulesguru-6: 97 questions of the two batches done (88 agree, 2 covered, 6 differ, 1 outdated). Eight of rg-11 aren't fetched and stay `open`,
+and rg-11 stays in `batches.tsv` with those: 6477 6514 6670 6886 7167 7233 7419 7758.
+**The pace of requests from now on:** at one request of 20 questions a minute the site answered HTTP 429 at the sixth download (the seventh request, with a
+trial before the first). Three more requests went out after that refusal, by a mistake: the downloads of the two batches were chained, and the second ran
+although the first had been refused. So a later session waits five minutes between requests (`PAUSE` in `scripts/rulesguru_fetch.py`) and sends nothing
+more that day after the first refusal (the script keeps the date of a refusal in the download folder and won't run with that folder again that day).
 
 For each question, in this order:
 1. Read the question and work out the answer from the CR in data/, the Oracle texts and the rulings **before** reading RulesGuru's.
