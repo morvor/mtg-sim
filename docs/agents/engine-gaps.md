@@ -2880,6 +2880,16 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 - **Other rulebreaker wordings** (903.5e): only "A deck with this commander can have [types] cards of any color
   identity[ and any basic land cards]" compiles (`oracle/patterns/r903_commander_deck.rs`); other playtest
   rulebreaker abilities (legal nowhere) stay unsupported.
+  **Done (cards7-deck, Dec 30)** for the printed ones: a mana value, "any land cards", colors chosen for some kinds of
+  cards, no maximum deck size (`commander_rules::DeckRule`).
+- **Commander Draft with Mystery Booster Commander Edition's boosters** (903.13f; found by cards7-deck, Dec 30): the CR names
+  only Commander Masters, but the set's release notes ("Game Variant: Commander Draft") give its drafts two rules.
+  **Done (cards7-deck's review, Dec 30):** commanders of one or fewer colors are considered to have partner
+  (`check_commander_draft_deck` with `MYSTERY_BOOSTER_COMMANDER`).
+  **Open** (M): a player with a two-color deck and one commander of one of its colors (or none of either color) may add the
+  color (or two) to the deck's color identity; it's on an emblem in the command zone, which "a color in your commander's color
+  identity" (Command Tower) sees. That needs the colors as a parameter of the deck check and in `commanders_identity`, and a
+  game whose player has no commander.
 
 ## Left by leftovers-dec23-1 (Dec 23)
 
@@ -3422,4 +3432,10 @@ All S, and older than the item.
   assimilate it from there, forever (104.4b, 733.4: a draw, when no other creature card is there to be chosen). `game_end.rs` (`note_decision`) lets a choice of
   targets that are alike count as mandatory, but not the choice of which of two identical permanents to keep, so the game goes on to the action limit
   (`mtg-sim --every-card --from 3234 --count 1 --game 0 --max-turns 30`: over 60 s, so the sweep reports it as slow). Older than the item: the sweep's
-  decks change with the card pool, and this one now has the Queen on both sides with nothing else to assimilate.
+  decks change with the card pool, and this one now has the Queen on both sides with nothing else to assimilate. The same with two legendary creatures
+  that have undying and can't get its counter (Hancock, Ghoulish Mayor beside an opponent's Halving Season in rulesguru-6's sweep; Solemnity would do it too).
+
+## Left by rulesguru-6 (Dec 30)
+
+- **Eight questions not fetched**: 6477, 6514, 6670, 6886, 7167, 7233, 7419 and 7758 (the site refused further requests, HTTP 429). They stay
+  `open` in `docs/rulesguru/index.tsv` and in batch `rg-11`; how to ask for them: `docs/agents/items/rulesguru.md`.

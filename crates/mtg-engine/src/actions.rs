@@ -987,6 +987,12 @@ impl Game {
                     crate::kw::cant_have::drop_ungrantable_keywords(self, first);
                 }
                 self.recompute();
+                if m.etb.attach_to.is_some() {
+                    crate::kw::became_attached(self, new_id);
+                    if self.dirty {
+                        self.recompute();
+                    }
+                }
                 // Counters it enters with (CR 122.6): worked out as the event of its entering
                 // was replaced (`entering_counters.rs`). A move that didn't go through the
                 // pipeline has them worked out now, from the permanent.
@@ -1289,12 +1295,13 @@ impl Game {
                 self.perform_add_counters(target, kind, &e.counter_parts())
             }
             ReplEvent::CreateTokens {
+                creator,
                 controller,
                 spec,
                 count,
                 ..
             } => {
-                self.perform_create_tokens(controller, &spec, count);
+                self.perform_create_tokens(creator, controller, &spec, count);
             }
             ReplEvent::Destroy { obj, source, by } => {
                 let owner = self.obj(obj).owner;
@@ -2805,10 +2812,11 @@ impl Game {
     // Tokens (CR 111)
     // ------------------------------------------------------------------
 
-    /// Creates `count` tokens. Returns the ids of tokens created.
+    /// `creator` creates `count` tokens (CR 111.2: it owns them, and they enter under its
+    /// control unless an effect changes that). Returns the ids of tokens created.
     pub fn create_tokens(
         &mut self,
-        controller: PlayerId,
+        creator: PlayerId,
         spec: TokenCreate,
         count: u32,
         source: Option<ObjectId>,
@@ -2823,7 +2831,8 @@ impl Game {
         let log = crate::replace_log::batch_begin();
         let outer = std::mem::take(&mut self.creation_choices);
         let evs = self.replace(ReplEvent::CreateTokens {
-            controller,
+            creator,
+            controller: creator,
             spec: Box::new(spec),
             count,
             source,
@@ -2851,14 +2860,14 @@ impl Game {
     /// isn't created; any other token enters unattached (CR 303.4g–i, 301.5e).
     pub fn create_tokens_attached(
         &mut self,
-        controller: PlayerId,
+        creator: PlayerId,
         spec: TokenCreate,
         count: u32,
         source: Option<ObjectId>,
         to: Option<Entity>,
     ) -> Vec<ObjectId> {
         let prev = self.token_attach.replace(to);
-        let out = self.create_tokens(controller, spec, count, source);
+        let out = self.create_tokens(creator, spec, count, source);
         self.token_attach = prev;
         out
     }
@@ -2898,7 +2907,7 @@ impl Game {
         // The choices made for each creation (`Game::creation_choices`).
         let mut choices: Vec<crate::replacement::CreationChoices> = Vec::new();
         let log = crate::replace_log::batch_begin();
-        for (controller, spec, count, source, parts) in
+        for (creator, spec, count, source, parts) in
             crate::for_each_events::merge_creations(batch, groups)
         {
             if count == 0 {
@@ -2911,12 +2920,13 @@ impl Game {
                 .copied()
                 .unwrap_or(0);
             let ev = ReplEvent::CreateTokens {
-                controller,
+                creator,
+                controller: creator,
                 spec: Box::new(spec),
                 count,
                 source,
             };
-            let key: CreationKey = (controller, source, group);
+            let key: CreationKey = (creator, source, group);
             let k = match earlier_kinds.iter().position(|(c, _)| *c == key) {
                 Some(k) => k,
                 None => {
@@ -2943,13 +2953,14 @@ impl Game {
             for e in replaced {
                 match e {
                     ReplEvent::CreateTokens {
+                        creator,
                         controller,
                         spec,
                         count,
                         ..
                     } => {
                         for _ in 0..count {
-                            moves.push((controller, self.token_entry(controller, &spec)));
+                            moves.push((creator, self.token_entry(creator, controller, &spec)));
                         }
                     }
                     e => self.execute_repl_event(e),
@@ -2977,39 +2988,48 @@ impl Game {
     /// Creates `count` tokens: they enter the battlefield at the same time, so their
     /// controller orders their timestamps (CR 613.7m) — which decides, for example, which
     /// of several Roles attached at once is kept (CR 303.7a).
-    fn perform_create_tokens(&mut self, controller: PlayerId, spec: &TokenCreate, count: u32) {
+    fn perform_create_tokens(
+        &mut self,
+        creator: PlayerId,
+        controller: PlayerId,
+        spec: &TokenCreate,
+        count: u32,
+    ) {
         let moves: Vec<(PlayerId, MoveEv)> = (0..count)
-            .map(|_| (controller, self.token_entry(controller, spec)))
+            .map(|_| (creator, self.token_entry(creator, controller, spec)))
             .collect();
         self.enter_tokens(moves);
     }
 
-    /// Puts new tokens onto the battlefield in one simultaneous event, each under the
-    /// given player's control, and records their creation. Returns, for each move, the
-    /// token on the battlefield (if it got there).
+    /// Puts new tokens onto the battlefield in one simultaneous event and records their
+    /// creation, each by the player beside it. Returns, for each move, the token on the
+    /// battlefield (if it got there).
     fn enter_tokens(&mut self, moves: Vec<(PlayerId, MoveEv)>) -> Vec<Option<ObjectId>> {
-        let (controllers, moves): (Vec<PlayerId>, Vec<MoveEv>) = moves.into_iter().unzip();
+        let (creators, moves): (Vec<PlayerId>, Vec<MoveEv>) = moves.into_iter().unzip();
         let mut entered = self.move_objects(moves);
         // To create a token is to put it onto the battlefield (CR 701.7a): one put somewhere
         // else instead (a copy of Primeval Spawn, exiled) isn't created.
         for new in &mut entered {
             *new = new.filter(|o| self.obj(*o).zone == Zone::Battlefield);
         }
-        for (controller, new) in controllers.into_iter().zip(&entered) {
+        for (creator, new) in creators.into_iter().zip(&entered) {
             if let Some(new) = *new {
-                *self.history.tokens_created.entry(controller).or_insert(0) += 1;
-                self.emit(Event::TokenCreated {
-                    obj: new,
-                    controller,
-                });
+                *self.history.tokens_created.entry(creator).or_insert(0) += 1;
+                self.emit(Event::TokenCreated { obj: new, creator });
             }
         }
         entered
     }
 
-    /// A new token object for `spec` and its move onto the battlefield.
-    fn token_entry(&mut self, controller: PlayerId, spec: &TokenCreate) -> MoveEv {
-        let tok = self.create_token_object(spec.chars.clone(), controller);
+    /// A new token object for `spec`, which `creator` creates and so owns (CR 111.2), and
+    /// its move onto the battlefield under `controller`'s control.
+    fn token_entry(
+        &mut self,
+        creator: PlayerId,
+        controller: PlayerId,
+        spec: &TokenCreate,
+    ) -> MoveEv {
+        let tok = self.create_token_object(spec.chars.clone(), creator);
         if let Some(card) = &spec.card {
             self.objects[tok.0 as usize].card = Some(card.clone());
         }
@@ -3061,7 +3081,7 @@ impl Game {
             to: Zone::Battlefield,
             pos: LibraryPosition::Top,
             cause: MoveCause::Effect,
-            by: Some(controller),
+            by: Some(creator),
             etb,
             source: None,
         }
@@ -3173,6 +3193,7 @@ impl Game {
         o.timestamp = ts;
         o.attached_since = ts;
         self.dirty = true;
+        crate::kw::became_attached(self, obj);
         self.emit(Event::Attached { obj, to });
     }
 

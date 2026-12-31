@@ -28,7 +28,7 @@ use crate::card::CardDef;
 use crate::deck::DeckProblem;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
-use crate::object::{Characteristics, Zone};
+use crate::object::{Characteristics, FaceState, Zone};
 use crate::types::*;
 use smol_str::SmolStr;
 use std::sync::Arc;
@@ -230,8 +230,9 @@ pub fn can_be_commander(card: &CardDef, brawl: bool) -> bool {
             || (brawl && c.is(CardType::Planeswalker)))
 }
 
-/// A card's characteristics outside the game, as its deck is built: its front face's,
-/// with its own static abilities that function there applied — an ability that states
+/// A card's characteristics outside the game, as its deck is built: its front face's
+/// (CR 712.6a; a split card's two halves combined, 709.4; an adventurer card's normal ones,
+/// 716.4), with its own static abilities that function there applied — an ability that states
 /// the zones it doesn't function in works everywhere else, even outside the game (CR
 /// 113.6c: "As long as Grist isn't on the battlefield, it's a 1/1 Insect creature in
 /// addition to its other types"), as does one that says it functions anywhere. They're
@@ -239,13 +240,13 @@ pub fn can_be_commander(card: &CardDef, brawl: bool) -> bool {
 /// of an otherwise empty game. (Characteristic-defining abilities also function there,
 /// CR 113.6a, but define only colors, subtypes, power and toughness.)
 pub fn characteristics_outside_the_game(card: &CardDef) -> Characteristics {
-    let front = &card.front().chars;
+    let front = card.characteristics(FaceState::Front);
     let functions_outside = front.abilities.iter().any(|a| {
         matches!(&a.kind, AbilityKind::Static(s)
             if matches!(s.zone, FunctionZone::Anywhere | FunctionZone::AnywhereExcept(_)))
     });
     if !functions_outside {
-        return front.clone();
+        return front;
     }
     let mut g = Game::new(crate::game::GameConfig::default(), vec![vec![]], vec![]);
     let id = g.create_card_object(
