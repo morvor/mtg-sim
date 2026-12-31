@@ -814,6 +814,7 @@ impl State {
                 if c.slots.is_empty() {
                     return None;
                 }
+                c.slots = self.one_by_one(g, &c.slots, d);
                 Some(match self.slot(g, &c.slots, d) {
                     Ok(n) => {
                         let mut e = Vec::new();
@@ -941,6 +942,38 @@ impl State {
         None
     }
 
+    /// The named targets, those of one name that are asked for one after the other
+    /// ("target player and another target player") apart.
+    fn one_by_one(
+        &self,
+        g: &Game,
+        slots: &[(String, Vec<Ref>)],
+        d: &Decision,
+    ) -> Vec<(String, Vec<Ref>)> {
+        let mut out = slots.to_vec();
+        let Decision::ChooseTargets {
+            candidates, max, ..
+        } = d
+        else {
+            return out;
+        };
+        let max = *max as usize;
+        let can = |r: &Ref| {
+            let e = self.names.find(g, r);
+            e.is_some_and(|e| candidates.contains(&e))
+        };
+        let fits = |r: &[Ref]| max > 0 && r.len() > max && r[..max].iter().all(can);
+        if out.iter().any(|(_, r)| r.len() <= max && r.iter().all(can)) {
+            return out;
+        }
+        if let Some(i) = out.iter().position(|(_, r)| fits(r)) {
+            let rest = out[i].1.split_off(max);
+            let name = out[i].0.clone();
+            out.insert(i + 1, (name, rest));
+        }
+        out
+    }
+
     /// Which of the named targets a question asks for (several, if it asks for all at once).
     fn slot(
         &mut self,
@@ -1031,11 +1064,20 @@ impl State {
             .copied()
             .filter(|i| slot_says(&slots[*i].0, &t))
             .collect();
+        let names: Vec<&str> = could.iter().map(|i| slots[*i].0.as_str()).collect();
+        let what = format!("which of {names:?} is {t:?}?");
         match fits.as_slice() {
-            [i] => Ok(vec![*i]),
+            // (The name may be of what another of them is for.)
+            [i] => {
+                let others: Vec<usize> = could.iter().copied().filter(|j| j != i).collect();
+                let n = self.another_way(could.len());
+                if n > 0 {
+                    self.loose.push((Loose::Question, what));
+                }
+                Ok(vec![*n.checked_sub(1).and_then(|n| others.get(n)).unwrap_or(i)])
+            }
             _ => {
-                let names: Vec<&str> = could.iter().map(|i| slots[*i].0.as_str()).collect();
-                let i = self.way(could.len(), format!("which of {names:?} is {t:?}?"));
+                let i = self.way(could.len(), what);
                 Ok(vec![could[i]])
             }
         }
@@ -1147,24 +1189,26 @@ impl State {
     /// The objects a question is about: its source, the object an ability is of, and what
     /// these were and have become.
     fn about(&self, g: &Game, d: &Decision) -> Vec<Entity> {
-        let mut out = Vec::new();
-        if let Some(s) = source_of(d) {
-            for id in [s, behind(g, s)] {
-                out.push(id);
-                let mut x = id;
-                while let Some(n) = g.obj(x).prev {
-                    out.push(n);
-                    x = n;
-                }
-                out.push(g.current(id));
-            }
-        }
+        let mut of: Vec<ObjectId> = source_of(d)
+            .into_iter()
+            .flat_map(|s| [s, behind(g, s)])
+            .collect();
         // (A spell that is countered unless its controller pays.)
         if let Decision::YesNo { prompt, .. } = d {
-            if let Some((_, of)) = prompt.split_once(" counter ") {
-                let is = |id: &ObjectId| of.starts_with(g.obj(*id).chars.name.as_str());
-                out.extend(g.stack.iter().copied().filter(is));
+            if let Some((_, spell)) = prompt.split_once(" counter ") {
+                let is = |id: &ObjectId| spell.starts_with(g.obj(*id).chars.name.as_str());
+                of.extend(g.stack.iter().copied().filter(is));
             }
+        }
+        let mut out = Vec::new();
+        for id in of {
+            out.push(id);
+            let mut x = id;
+            while let Some(n) = g.obj(x).prev {
+                out.push(n);
+                x = n;
+            }
+            out.push(g.current(id));
         }
         out.into_iter().map(Entity::Object).collect()
     }
@@ -1284,7 +1328,8 @@ impl State {
                 if slots.iter().all(|(n, _)| n.starts_with(KEPT)) {
                     return Fit::No;
                 }
-                match self.slot(g, slots, d) {
+                let slots = self.one_by_one(g, slots, d);
+                match self.slot(g, &slots, d) {
                     Err(e) => Fit::Illegal(e),
                     Ok(n) => {
                         let mut rest = slots.clone();
@@ -1739,7 +1784,11 @@ impl State {
                     || prompt.contains("choose a number")
                     || prompt.contains("draw up to ") =>
             {
-                match *n > 0 {
+                // (One that doesn't top the bid passes.)
+                let bid = prompt.split_once("high bid of ").and_then(|(_, b)| {
+                    b.split(' ').next().and_then(|b| b.parse::<i64>().ok())
+                });
+                match *n > bid.unwrap_or(0) {
                     true => Fit::Yes(Answer::Bool(true), Some(m.clone())),
                     false => yes(false),
                 }

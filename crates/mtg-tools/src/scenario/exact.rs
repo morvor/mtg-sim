@@ -628,6 +628,16 @@ impl Runner {
         for t in 0..b.turn as usize {
             g.players[(first + t) % n].turns_taken += 1;
         }
+        // (What is there as the turn begins has been there since it began, CR 302.6.)
+        if step == Step::Untap {
+            g.recompute();
+            let actives = g.active_players();
+            for id in g.battlefield.clone() {
+                if actives.contains(&g.obj(id).controller) {
+                    g.obj_mut(id).summoning_sick = false;
+                }
+            }
+        }
         if step.is_combat() && step > Step::BeginningOfCombat {
             g.recompute();
             mtg_engine::combat::begin_combat(g);
