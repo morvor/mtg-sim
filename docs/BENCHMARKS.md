@@ -94,7 +94,8 @@ The games were the same with and without the check, which seldom finds anything 
 spells castable after all in 40 games with decks of 577 cards that read those zones in any way).
 Its review has what reads a zone from the stack, and cards in exile, count too, and ran the 100 random
 games again (with other decks: the pool of verified cards had changed): 36,822 cards looked at again,
-886 taken out.
+886 taken out. That was before turing-machine-1 (landed the same day), since when the zones a replaced
+move names (Rest in Peace) don't count as read any more.
 `legal_actions/main_phase` has nothing to look at again: 1.13 – 1.31 ms in all three ways.
 `main_phase_zones_read`: 1.11 – 1.20 ms without the check, 2.14 – 2.56 ms as it was (1.9 – 2.3 times
 as long), 1.96 – 2.03 ms now (1.7 – 1.8 times).

@@ -318,32 +318,30 @@ fn tokens_that_enter_with_more_are_worked_out_like_each_on_its_own() {
 }
 
 /// Copies of a double-faced permanent, whose exceptions change both their faces (CR 707.8a,
-/// 707.9b), are alike too: worked out together they are what each is on its own, for less.
+/// 707.9b), are alike too: worked out together they are what each is on its own, for no more work
+/// a token than copies of a card with one face take.
 #[test]
 fn double_faced_copies_with_exceptions_are_worked_out_together() {
     cr!("614.12", "707.8a", "707.9b");
-    let play = || {
-        let mine = [
-            "Anointed Procession",
-            "Anointed Procession",
-            "Westvale Abbey",
-        ];
+    let rebuilt = |land: &str, processions: usize| {
+        let mut mine = vec!["Anointed Procession"; processions];
+        mine.push(land);
         let lands = ("Savage Lands", 6);
-        let mut t = cast_among(&mine, &[], lands, "Rebuild the City", &["Westvale Abbey"]);
+        let mut t = cast_among(&mine, &[], lands, "Rebuild the City", &[land]);
         let before = computations();
-        t.resolve_all();
-        (computations() - before, t)
+        t.resolve();
+        let work = computations() - before;
+        let copies = t.named_on_battlefield(land);
+        assert_eq!(copies.len(), 1 + (3 << processions), "{land}");
+        assert!(copies[1..].iter().all(|a| t.pt(*a) == (3, 3)), "{land}");
+        (work, t)
     };
-    let (shared, t) = play();
-    let ((each, u), _) = replace_log::capture("each on its own", play);
-    assert_eq!(full_text(&t.g), full_text(&u.g));
-    let abbeys = t.named_on_battlefield("Westvale Abbey");
-    assert_eq!(abbeys.len(), 1 + 3 * 4);
-    assert!(abbeys[1..].iter().all(|a| t.pt(*a) == (3, 3)));
-    assert!(
-        shared < each,
-        "{shared} computations, {each} each on its own"
-    );
+    // Six copies, and 24.
+    let more = |land: &str| rebuilt(land, 3).0 - rebuilt(land, 1).0;
+    assert_eq!(more("Westvale Abbey"), more("Wastes"));
+    let (_, t) = rebuilt("Westvale Abbey", 3);
+    let (each, _) = replace_log::capture("each on its own", || rebuilt("Westvale Abbey", 3).1);
+    assert_eq!(full_text(&t.g), full_text(&each.g));
 }
 
 /// Tokens an opponent creates under a player's control ("each token that would be created under
