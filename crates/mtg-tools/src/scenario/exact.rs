@@ -3,7 +3,8 @@
 
 use super::ask::brief;
 use super::exact_ask::{
-    events, key, lock, made_mana, takes_priority, Doing, ExactPlayer, Key, State, KEPT,
+    events, key, lock, made_mana, takes_priority, Doing, ExactPlayer, Key, Queues, State, ALONE,
+    KEPT,
 };
 use super::run::{self, find_card, same, Checked, Loose};
 use super::timeline::{Outcome as End, *};
@@ -292,7 +293,13 @@ const MOST_WAYS: usize = 64;
 /// question is noted, and so is that the answer was found by trying. `Err`: it can't be set
 /// up, or asks for something the format has no words for.
 pub fn play(t: &Timeline, progress: Arc<Progress>) -> Result<run::Outcome, String> {
-    let first = play_once(t, &progress, vec![])?;
+    let mut first = play_once(t, &progress, vec![], &[])?;
+    // (Which slot of a refused action is for which target, the answers that are taken tell.)
+    let known = first.slots.clone();
+    let wrong = |f: &String| f.contains(NOT_REFUSED);
+    if !known.is_empty() && (first.doubted || first.out.failures.iter().any(wrong)) {
+        first = play_once(t, &progress, vec![], &known)?;
+    }
     let unread = first.unread.clone();
     let mut notes: Vec<String> = Vec::new();
     let mut next: Vec<Vec<usize>> = Vec::new();
@@ -316,7 +323,7 @@ pub fn play(t: &Timeline, progress: Arc<Progress>) -> Result<run::Outcome, Strin
     while i < next.len().min(MOST_WAYS) {
         let picks = next[i].clone();
         i += 1;
-        let other = match play_once(t, &progress, picks.clone()) {
+        let other = match play_once(t, &progress, picks.clone(), &known) {
             Ok(x) => x,
             Err(e) => {
                 notes.push(format!("played otherwise {picks:?}: can't be: {e}"));
@@ -365,6 +372,10 @@ struct Played {
     unread: Option<String>,
     /// The sets of targets that must be refused, but that no question refused alone.
     sets: Vec<(Key, What)>,
+    /// Which slot of an answer was for which target, where that was clear.
+    slots: Vec<(String, String)>,
+    /// Whether it was in doubt what something that must be refused is.
+    doubted: bool,
 }
 
 impl Played {
@@ -378,11 +389,11 @@ impl Played {
         let mut out = self.out;
         for (k, w) in &self.sets {
             let what = brief(&format!("T{} {:?} P{} {w:?}", k.0, k.1, k.2), 200);
-            match refused_alone(t, progress, &self.picks, k, w)? {
+            match refused_alone(t, progress, &self.picks, &self.slots, k, w)? {
                 true => out
                     .trace
                     .push(format!("refused, played on its own: {what}")),
-                false => out.failures.push(format!("isn't refused: {what}")),
+                false => out.failures.push(format!("{NOT_REFUSED}: {what}")),
             }
         }
         for (i, (n, what)) in self.picks.iter().zip(&self.ways) {
@@ -402,6 +413,7 @@ fn refused_alone(
     t: &Timeline,
     progress: &Arc<Progress>,
     picks: &[usize],
+    slots: &[(String, String)],
     k: &Key,
     w: &What,
 ) -> Result<bool, String> {
@@ -421,11 +433,15 @@ fn refused_alone(
         n - 1 <= i || at(e) != *k && (e.turn, e.step) <= (k.0, k.1)
     });
     alone.entries[i].what = What::Do(m.clone());
-    let fails = play_once(&alone, progress, picks.to_vec())?.out.failures;
+    let mut known = slots.to_vec();
+    known.push((ALONE.into(), String::new()));
+    let fails = play_once(&alone, progress, picks.to_vec(), &known)?.out;
+    let fails = fails.failures;
     let no_target = |f: &String| NO_TARGET.iter().any(|why| f.contains(why));
+    let one = matches!(m, Move::Targets(slots) if slots.len() == 1);
     match fails.iter().any(no_target) {
         true => Ok(true),
-        false if fails.is_empty() => Ok(false),
+        false if one || fails.is_empty() => Ok(false),
         false => Err("a refusal of several targets at once".into()),
     }
 }
@@ -434,14 +450,30 @@ fn refused_alone(
 /// action begins here only if it can be taken.
 const KEPT_MANA: &str = "mana abilities kept after a reversal";
 
-/// What is said of an answer that names what can't be a target.
-const NO_TARGET: [&str; 2] = ["can't target ", " can't be a new target"];
+/// What is said of an answer that names what can't be a target, or can't be one beside the
+/// others.
+const NO_TARGET: [&str; 4] = [
+    "can't target ",
+    " can't be a new target",
+    " can't be a target along with the others",
+    "what was chosen together isn't legal together",
+];
 
-/// Plays it with these answers to what only this engine asks.
-fn play_once(t: &Timeline, progress: &Arc<Progress>, picks: Vec<usize>) -> Result<Played, String> {
+/// What is said of what should have been refused.
+const NOT_REFUSED: &str = "isn't refused";
+
+/// Plays it with these answers to what only this engine asks. `known`: which slot of an answer
+/// is for which target.
+fn play_once(
+    t: &Timeline,
+    progress: &Arc<Progress>,
+    picks: Vec<usize>,
+    known: &[(String, String)],
+) -> Result<Played, String> {
     let b = &t.board;
     let mut state = State {
         picks: picks.clone(),
+        known: known.to_vec(),
         ..State::default()
     };
     state.names.players = b.players.iter().map(|p| p.name.clone()).collect();
@@ -526,6 +558,8 @@ fn play_once(t: &Timeline, progress: &Arc<Progress>, picks: Vec<usize>) -> Resul
         left: s.left,
         unread: s.unread_left,
         sets: s.sets,
+        slots: s.slots,
+        doubted: s.doubted,
     })
 }
 
@@ -1576,6 +1610,7 @@ impl Runner {
         let before = self.state().clone();
         let sources = lock(&before.mana).clone();
         self.doing(k, m, c.clone(), true);
+        self.state().attempt = Some(vec![]);
         let state = self.state.clone();
         let progress = self.progress.clone();
         let mut copy = mtg_api::legal::sandbox(&self.g, |q| {
@@ -1762,8 +1797,24 @@ impl Runner {
                 s.unread = after.unread;
                 return;
             }
+            for d in after.attempt.into_iter().flatten() {
+                s.doubted = true;
+                s.loose
+                    .push((Loose::Refusal, format!("{what}: in doubt {d}")));
+            }
+            // (What was said for it may be more than can be done.)
+            let mut queues = after.queues;
+            let mut wrong = None;
+            let parts = |q: &Queues| q.get(k).map_or(0, |q| q.iter().filter(|e| e.part).count());
+            if parts(&queues) > parts(&s.queues) {
+                let q = queues.entry(*k).or_default();
+                if let Some(i) = q.iter().position(|e| e.part) {
+                    let more = brief(&format!("{:?}", q.remove(i).what), 200);
+                    wrong = Some(format!("too much is said: {more}"));
+                }
+            }
             // (The answers it used up are of this attempt.)
-            s.queues = after.queues;
+            s.queues = queues;
             // (Said for it and not asked for: it isn't done as said.)
             let made = after.doing.as_ref().and_then(|d| d.not_made(&copy));
             let left = after.doing.map(|d| d.left).filter(|c| {
@@ -1772,9 +1823,8 @@ impl Runner {
                     || c.modes.is_some()
                     || c.x.is_some()
             });
-            let why = after
-                .impossible
-                .or(left.map(|c| format!("never asked for {c:?}")));
+            let why = after.impossible.or(wrong);
+            let why = why.or(left.map(|c| format!("never asked for {c:?}")));
             // (Nothing asks for the mana to make, so whether it could be that isn't known.)
             let made = made.filter(|_| why.is_none() && done.is_ok());
             let why = why.or(made.map(|m| {
@@ -1794,7 +1844,12 @@ impl Runner {
                         s.loose.push((Loose::Mana, format!("{what}: {how}")));
                         continue;
                     }
-                    self.fail(format!("isn't refused: {what}"));
+                    let mut s = self.state();
+                    let n = s.trace.len();
+                    let how = after.trace.into_iter().skip(n);
+                    s.trace.extend(how.map(|l| format!("(tried) {l}")));
+                    drop(s);
+                    self.fail(format!("{NOT_REFUSED}: {what}"));
                     return;
                 }
             }

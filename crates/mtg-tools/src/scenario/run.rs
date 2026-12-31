@@ -66,7 +66,7 @@ pub enum Loose {
     Costs,
     /// A source of mana that a payment here has no use for, or uses though nobody said so.
     Mana,
-    /// Something refused that isn't there to be refused.
+    /// Something refused that isn't there to be refused, or that may be meant otherwise.
     Refusal,
     /// An object known by its name: which of several of that name it is doesn't agree.
     Alike,
@@ -96,7 +96,7 @@ impl std::fmt::Display for Loose {
             Loose::Listed => "an answer known by its place in a list",
             Loose::Costs => "the order of the costs",
             Loose::Mana => "a source of mana only one side uses",
-            Loose::Refusal => "a refusal of what isn't there",
+            Loose::Refusal => "a refusal that may be for another reason",
             Loose::Alike => "one of several alike",
             Loose::Rest => "an answer that names more than is asked for",
             Loose::Record => "what is no longer attacked",

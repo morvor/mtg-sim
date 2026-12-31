@@ -90,14 +90,25 @@ impl Doing {
     }
 }
 
+/// What is said for each player's moments.
+pub type Queues = BTreeMap<Key, Vec<Entry>>;
+
+/// Among the slots whose targets are known: that a set of targets that must be refused is played
+/// as the answer.
+pub const ALONE: &str = "(refused)";
+
 #[derive(Clone, Default)]
 pub struct State {
     pub names: Names,
     /// The dungeons each player brought, if that is said.
     pub dungeons: Vec<Option<Vec<String>>>,
-    pub queues: BTreeMap<Key, Vec<Entry>>,
+    pub queues: Queues,
     pub doing: Option<Doing>,
-    /// In an attempt at something refused: why it can't be done.
+    /// In an attempt at something refused: what was in doubt about it.
+    pub attempt: Option<Vec<String>>,
+    /// Whether anything was in such an attempt.
+    pub doubted: bool,
+    /// Why it can't be done.
     pub impossible: Option<String>,
     /// Who is asked now.
     pub asked: usize,
@@ -144,6 +155,12 @@ pub struct State {
     pub unread_left: Option<String>,
     /// The targets answered since the last priority, by the spell or ability they're of.
     pub targets: Vec<(ObjectId, Vec<Entity>)>,
+    /// Likewise each X.
+    pub xs: Vec<(ObjectId, i64)>,
+    /// Which slot of an answer was for which target, where only one could be.
+    pub slots: Vec<(String, String)>,
+    /// The same of an earlier play: what is refused may name them the wrong way round.
+    pub known: Vec<(String, String)>,
     /// How many choices the game had changed at the last priority.
     pub changed: u32,
     /// How many sources of mana were said that no payment had a use for.
@@ -512,6 +529,9 @@ impl Agent for ExactPlayer {
                 s.targets.push((*source, v.clone()));
             }
         }
+        if let (Decision::ChooseX { source, .. }, Answer::Number(x)) = (d, &a) {
+            s.xs.push((*source, *x));
+        }
         let line = format!(
             "T{} {:?} P{} {} -> {}",
             g.turn.number,
@@ -676,7 +696,7 @@ fn topic(m: &Move) -> Option<Topic> {
 impl State {
     /// Whether this is an attempt at something that must be refused.
     fn trying(&self) -> bool {
-        self.doing.as_ref().is_some_and(|d| d.refused)
+        self.attempt.is_some()
     }
 
     fn at(&self, g: &Game) -> String {
@@ -1080,6 +1100,12 @@ impl State {
 
     /// Likewise for a doubt of the runner's own.
     pub fn another_way(&mut self, n: usize, what: String) -> usize {
+        // (What must be refused is tried in one way only: that it can't be done in another says
+        // nothing.)
+        if let Some(doubts) = &mut self.attempt {
+            doubts.push(what);
+            return 0;
+        }
         let i = self.picks.get(self.ways.len()).copied().unwrap_or(0);
         self.ways.push((n, what));
         i.min(n.saturating_sub(1))
@@ -1469,6 +1495,7 @@ impl State {
     /// was changed by the game for such a reason.
     pub fn not_aimed(&mut self, g: &Game) -> Option<String> {
         let all = std::mem::take(&mut self.targets);
+        let xs = std::mem::take(&mut self.xs);
         let n = g.special.choices_changed;
         if std::mem::replace(&mut self.changed, n) < n {
             return Some("what was chosen together isn't legal together".into());
@@ -1489,7 +1516,14 @@ impl State {
                 return Some(format!("{e} can't be a target along with the others"));
             }
         }
-        None
+        // (An X that the costs or targets don't allow is another one then.)
+        let now = |id: ObjectId| {
+            let there = g.stack.contains(&id);
+            let s = there.then(|| g.obj(id).stack.as_ref()).flatten();
+            s.and_then(|s| s.x).map(i64::from)
+        };
+        let other = xs.iter().find(|(id, x)| now(*id).is_some_and(|n| n != *x));
+        other.map(|(_, x)| format!("X can't be {x}"))
     }
 
     /// The named targets, those of one name that are asked for one after the other
@@ -1535,6 +1569,25 @@ impl State {
         slots: &[(String, Vec<Ref>)],
         d: &Decision,
     ) -> Result<Vec<usize>, String> {
+        let found = self.slot_of(g, slots, d);
+        // (What is refused may have them the wrong way round: it tells nothing.)
+        if let (Ok(v), Decision::ChooseTargets { text, .. }) = (&found, d) {
+            if let ([i], false) = (v.as_slice(), self.trying() || self.refusing) {
+                let of = (slots[*i].0.clone(), for_all(text).to_string());
+                if !self.slots.contains(&of) {
+                    self.slots.push(of);
+                }
+            }
+        }
+        found
+    }
+
+    fn slot_of(
+        &mut self,
+        g: &Game,
+        slots: &[(String, Vec<Ref>)],
+        d: &Decision,
+    ) -> Result<Vec<usize>, String> {
         let Decision::ChooseTargets {
             text,
             candidates,
@@ -1573,6 +1626,19 @@ impl State {
                     })
             })
             .collect();
+        // (What is refused may have the right targets the wrong way round.)
+        let alone = self.known.iter().any(|(n, _)| n == ALONE);
+        if alone || self.trying() || self.refusing {
+            let of = for_all(text);
+            let is = |n: &String| self.known.iter().any(|(k, t)| k == n && t == of);
+            let mut all = (0..slots.len()).filter(|i| is(&slots[*i].0));
+            if let (Some(i), None) = (all.next(), all.next()) {
+                return match could.contains(&i) {
+                    true => Ok(vec![i]),
+                    false => Err(format!("can't target {:?} ({})", slots[i], brief(text, 80))),
+                };
+            }
+        }
         match could.as_slice() {
             [] => {
                 let can = |r: &Ref| {
@@ -1698,7 +1764,7 @@ impl State {
                             refused = Some(topic(m));
                             continue 'again;
                         }
-                        (Fit::Illegal(w), false) if required && self.trying() => {
+                        (Fit::Illegal(w), false) if self.trying() => {
                             self.queues.get_mut(&k)?.remove(i);
                             self.impossible = Some(w);
                             return Some(Answer::Default);
@@ -1714,6 +1780,12 @@ impl State {
                         }
                         // (What is refused is the choice that comes after this one.)
                         (Fit::Yes(_, Some(_)), true) => {}
+                        // (Whether targets go together is found out by choosing them.)
+                        (Fit::Yes(..), true) if required && matches!(m, Move::Targets(_)) => {
+                            let w = self.queues.get_mut(&k)?.remove(i).what;
+                            self.sets.push((k, w));
+                            continue 'again;
+                        }
                         (Fit::Yes(..), true) if required => {
                             self.queues.get_mut(&k)?.remove(i);
                             let m = brief(&format!("{m:?}"), 200);
@@ -2474,7 +2546,13 @@ impl State {
                         }
                         let all = candidates.len() <= *min as usize;
                         if self.one_way && all && v.iter().all(|e| candidates.contains(e)) {
-                            return Self::forced(*t, v, candidates);
+                            let short = v.len() < self.said_in_all(g, k, *t, candidates);
+                            return match Self::forced(*t, v, candidates) {
+                                Fit::Part if self.trying() && !short => {
+                                    Fit::Illegal("that isn't all it takes".into())
+                                }
+                                f => f,
+                            };
                         }
                         if *t == Topic::Choose && is_for_the_rest(g, d) {
                             return self.rest_of(g, k, i, d, v, candidates, *min);
@@ -2881,6 +2959,23 @@ impl State {
             // (Or it's which of them, for the question after this one.)
             false => Fit::Part,
         }
+    }
+
+    /// How many of these the player's answers up to their next action name.
+    fn said_in_all(&self, g: &Game, k: &Key, t: Topic, of: &[Entity]) -> usize {
+        let q = self.queues.get(k).map(Vec::as_slice).unwrap_or(&[]);
+        let now = q.iter().take_while(|e| !takes_priority(&e.what));
+        let mut all: Vec<Entity> = now
+            .filter_map(|e| match &e.what {
+                What::Do(Move::Say(u, Said::Pick(v))) if *u == t => self.picked(g, v).ok(),
+                _ => None,
+            })
+            .flatten()
+            .filter(|e| of.contains(e))
+            .collect();
+        all.sort();
+        all.dedup();
+        all.len()
     }
 
     /// The answer which of the costs is paid, right before the one whether it is.
@@ -4596,6 +4691,11 @@ fn mana_option(options: &[String], letter: &str) -> Option<usize> {
         let first = v.next()?;
         v.next().is_none().then_some(first)
     })
+}
+
+/// What a target is, whichever player's it is of a target for each player ("(for P2)").
+fn for_all(text: &str) -> &str {
+    text.rsplit_once(" (for P").map_or(text, |(t, _)| t)
 }
 
 /// Whether the name of a target says what the text of a question does.
