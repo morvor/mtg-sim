@@ -176,7 +176,9 @@ fn the_payments_offered_are_those_there_are() {
     let mut wrong: Vec<String> = Vec::new();
     for seed in first..first + boards {
         let mut r = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
-        (0..4).for_each(|_| drop(r.below(2)));
+        for _ in 0..4 {
+            r.below(2);
+        }
         let board: Vec<&str> = (0..1 + r.below(6))
             .map(|_| SOURCES[r.below(SOURCES.len())])
             .collect();
