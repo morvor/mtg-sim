@@ -4,10 +4,8 @@
 //!   and remove that many +1/+1 counters from it. When one or more counters are removed
 //!   from ~ this way, it deals that much damage to any target." (Magma Pummeler): a
 //!   reflexive triggered ability (CR 603.12) of the instruction that removed the counters;
-//!   it triggers if one or more were removed, and "that much" is the amount the
-//!   instruction removed counters for (the prevented damage: with fewer counters than
-//!   that, all of them are removed and "it will still deal that much damage", Magma
-//!   Pummeler's ruling).
+//!   it triggers if one or more were removed, and "that much" is the number removed, not
+//!   the damage prevented (register `that-much-damage-of-magma-pummeler-is-the-counters-removed`).
 //! * "At the beginning of the next end step, return each of them to the battlefield under
 //!   its owner's control. Each of them enters with an additional +1/+1 counter on it if
 //!   it's a creature and an additional loyalty counter on it if it's a planeswalker."
@@ -42,6 +40,10 @@ use crate::oracle::effects::{parse_effect_text, Builder};
 use crate::oracle::phrases::end;
 use crate::types::CounterKind;
 
+/// How many counters the instruction before "When one or more counters are removed from ~
+/// this way" removed.
+pub(crate) const REMOVED_THIS_WAY: Var = vars::USER + 14_541;
+
 /// Whether the last instruction of `e` removes counters from the source.
 fn removes_own_counters(e: &Effect) -> bool {
     match e {
@@ -71,9 +73,9 @@ fn when_counters_removed_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -
     if !kind_ok || !removes_own_counters(prev) {
         return false;
     }
-    // In a replacement's instructions "that much" has already been read as X, the
-    // amount of the event (`replacement_grammar::instructions`); the amount the counters
-    // were removed for is that X too.
+    // In a replacement's instructions "that much" has already been read as X, for the amount
+    // of the event it replaces (`replacement_grammar::instructions`). Here it's the amount of
+    // this sentence's own event, the number of counters removed.
     let effect = effect
         .replace("that much damage", "x damage")
         .replace("that many", "x");
@@ -82,17 +84,19 @@ fn when_counters_removed_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -
     sub.it = Sel::This;
     sub.it_player = b.it_player.clone();
     let body = super::value_grammar::with_x_defined(true, || parse_effect_text(&effect, &mut sub));
-    let Some(body) = body else {
-        return false;
-    };
-    let Some(amount) = prev_amount(prev) else {
+    let Some(body) =
+        body.and_then(|e| super::r107_numbers::substitute_x(&e, &Value::Var(REMOVED_THIS_WAY)))
+    else {
         return false;
     };
     // Whether the instruction removed any (its result, CR 608.2c).
     let reflexive = Effect::If {
         cond: Condition::Compare(Value::Prev, Cmp::Ge, Value::c(1)),
         then: Box::new(Effect::seq(vec![
-            Effect::SetX { value: amount },
+            Effect::StoreValue {
+                var: REMOVED_THIS_WAY,
+                value: Value::Prev,
+            },
             Effect::Reflexive {
                 body: Box::new(Body {
                     targets: sub.targets,
@@ -112,15 +116,6 @@ fn prev_kind(e: &Effect) -> Option<Option<CounterKind>> {
     match e {
         Effect::Seq(v) => v.last().and_then(prev_kind),
         Effect::RemoveCounters { kind, .. } => Some(kind.clone()),
-        _ => None,
-    }
-}
-
-/// The amount the last instruction of `e` removes counters for ("remove that many").
-fn prev_amount(e: &Effect) -> Option<Value> {
-    match e {
-        Effect::Seq(v) => v.last().and_then(prev_amount),
-        Effect::RemoveCounters { n, .. } => Some(n.clone()),
         _ => None,
     }
 }
