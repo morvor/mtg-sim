@@ -9,7 +9,9 @@
 //!
 //! - **step by step**: from the engine's own state before each step, the reference performs
 //!   the same step (one check, `check_once`; finding state triggers, also in the state the
-//!   loop starts from and in the state a check that performed something left, CR 603.8;
+//!   loop starts from, in the state a check that performed something left and in each state
+//!   the engine looked at because it was about to change again, before and after what an
+//!   "until" effect returns, CR 603.8, 610.3;
 //!   putting the waiting abilities on the stack) and the two results are compared: the
 //!   actions performed (rule
 //!   class and object, destination zone, counters, unattachments, players losing and
@@ -59,7 +61,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// One disagreement.
 #[derive(Debug, Clone)]
 pub struct Mismatch {
-    /// Which step: "check 2", "state triggers 1", "placement 1", "loop".
+    /// Which step: "check 2", "state triggers 1", "momentary state 1", "placement 1", "loop".
     pub step: String,
     pub field: String,
     pub engine: J,
@@ -472,6 +474,63 @@ fn input_json(state: &J, mode: &str, decisions: &[mtg_settle_ref::DecisionRecord
     json!({"mode": mode, "state": state, "answers": answers})
 }
 
+/// The orders of recorded waiting abilities (they name each in the engine).
+fn orders(list: &[J]) -> BTreeSet<u64> {
+    list.iter().filter_map(|t| t["order"].as_u64()).collect()
+}
+
+/// A recorded state without the waiting abilities of these orders.
+fn without(state: &J, gone: &BTreeSet<u64>) -> J {
+    let mut state = state.clone();
+    if let Some(p) = state["pending_triggers"].as_array_mut() {
+        p.retain(|t| !t["order"].as_u64().is_some_and(|o| gone.contains(&o)));
+    }
+    state
+}
+
+/// Compares the state triggers the engine found as it looked at a game state (CR 603.8) with
+/// those the reference finds in it (`state`: before the look, so without them waiting).
+fn compare_look(
+    step: &str,
+    state: &J,
+    found: &[J],
+    out: &mut Outcome,
+    untranslated_fired: &mut Option<String>,
+) {
+    let Ok(st) = parse_state(state) else {
+        return;
+    };
+    out.steps_compared += 1;
+    let reference = sorted(
+        &mtg_settle_ref::triggers::detect_state(&st)
+            .iter()
+            .map(trig_of)
+            .collect::<Vec<_>>(),
+    );
+    let translated = translated_set(state);
+    let why = untranslated_map(state);
+    let mut engine: Vec<Trig> = Vec::new();
+    for t in found {
+        let tr = trig_of_json(t);
+        if translated.contains(&(tr.0, tr.2.clone())) {
+            engine.push(tr);
+        } else if untranslated_fired.is_none() {
+            *untranslated_fired = Some(why_untranslated(&why, &tr));
+        }
+    }
+    let engine = sorted(&engine);
+    if engine != reference {
+        out.mismatches.push(Mismatch {
+            step: step.into(),
+            field: "triggered".into(),
+            engine: json!(engine),
+            reference: json!(reference),
+        });
+        out.inputs
+            .push((step.into(), input_json(state, "check", &[])));
+    }
+}
+
 /// Compares one recorded settle loop (see the module docs).
 pub fn compare_record(rec: &J) -> Outcome {
     let mut out = Outcome {
@@ -483,68 +542,74 @@ pub fn compare_record(rec: &J) -> Outcome {
         inputs: Vec::new(),
         errors: Vec::new(),
     };
-    let steps: Vec<&J> = rec["steps"].as_array().into_iter().flatten().collect();
+    // The looks at states about to change again (CR 603.8, 610.3) are compared on their own;
+    // here by the index of the step they come right before.
+    let mut steps: Vec<&J> = Vec::new();
+    let mut moments: BTreeMap<usize, Vec<&J>> = BTreeMap::new();
+    for s in rec["steps"].as_array().into_iter().flatten() {
+        if s["at"] == "moment" {
+            moments.entry(steps.len()).or_default().push(s);
+        } else {
+            steps.push(s);
+        }
+    }
     let tops: Vec<usize> = (0..steps.len())
         .filter(|&i| steps[i]["at"] == "top")
         .collect();
     let mut check_no = 0;
     let mut place_no = 0;
     let mut untranslated_fired: Option<String> = None;
+    let new_of = |step: &J| step["new"].as_array().cloned().unwrap_or_default();
+    // What those looks found, which the steps around them list as waiting.
+    let mut momentary: BTreeSet<u64> = BTreeSet::new();
+    for (n, m) in moments.values().flatten().enumerate() {
+        let found = new_of(m);
+        if let Some(r) = m["skip"].as_str() {
+            out.skipped.push(r.into());
+        } else if m["game_over"] != true {
+            compare_look(
+                &format!("momentary state {}", n + 1),
+                &without(&m["state"], &orders(&found)),
+                &found,
+                &mut out,
+                &mut untranslated_fired,
+            );
+        }
+        momentary.extend(orders(&found));
+    }
+    let apart = |found: Vec<J>| -> Vec<J> {
+        let of_a_moment = |t: &J| t["order"].as_u64().is_some_and(|o| momentary.contains(&o));
+        found.into_iter().filter(|t| !of_a_moment(t)).collect()
+    };
     // The state triggers the engine found in the state the loop started from (CR 603.8),
     // before the first top: from that top's state without them.
-    let start: Vec<J> = steps
+    let start = steps
         .first()
         .filter(|s| s["at"] == "state_triggers" && s["start"] == true)
-        .and_then(|s| s["new"].as_array().cloned())
-        .unwrap_or_default();
+        .map(|s| new_of(s));
     let first_state = tops
         .first()
         .map(|&t| steps[t])
         .filter(|t| t["skip"].is_null() && t["game_over"] != true)
         .and_then(|t| t.get("state"));
-    if let (Some(_), Some(sj)) = (steps.first().filter(|s| s["start"] == true), first_state) {
-        let mut sj = sj.clone();
-        let new: BTreeSet<u64> = start.iter().filter_map(|t| t["order"].as_u64()).collect();
-        if let Some(p) = sj["pending_triggers"].as_array_mut() {
-            p.retain(|t| !t["order"].as_u64().is_some_and(|o| new.contains(&o)));
-        }
-        if let Ok(st) = parse_state(&sj) {
-            out.steps_compared += 1;
-            let rs = sorted(
-                &mtg_settle_ref::triggers::detect_state(&st)
-                    .iter()
-                    .map(trig_of)
-                    .collect::<Vec<_>>(),
-            );
-            let translated = translated_set(&sj);
-            let why = untranslated_map(&sj);
-            let mut es: Vec<Trig> = Vec::new();
-            for t in &start {
-                let tr = trig_of_json(t);
-                if translated.contains(&(tr.0, tr.2.clone())) {
-                    es.push(tr);
-                } else if untranslated_fired.is_none() {
-                    untranslated_fired = Some(why_untranslated(&why, &tr));
-                }
-            }
-            let es = sorted(&es);
-            if es != rs {
-                out.mismatches.push(Mismatch {
-                    step: "state triggers at the start".into(),
-                    field: "triggered".into(),
-                    engine: json!(es),
-                    reference: json!(rs),
-                });
-                out.inputs.push((
-                    "state triggers at the start".into(),
-                    input_json(&sj, "check", &[]),
-                ));
-            }
-        }
+    if let (Some(start), Some(sj)) = (start, first_state) {
+        compare_look(
+            "state triggers at the start",
+            &without(sj, &orders(&start)),
+            &start,
+            &mut out,
+            &mut untranslated_fired,
+        );
     }
     for (k, &ti) in tops.iter().enumerate() {
         let top = steps[ti];
         let next_top = tops.get(k + 1).map(|&j| steps[j]);
+        // The first state recorded after the check: a momentary one before what follows it
+        // (the check left it so), or else the next top's.
+        let left = tops
+            .get(k + 1)
+            .and_then(|j| moments.get(j)?.first().copied())
+            .or(next_top);
         let state_j = top.get("state");
         let skip = top["skip"].as_str().map(String::from);
         let mut i = ti + 1;
@@ -560,7 +625,7 @@ pub fn compare_record(rec: &J) -> Outcome {
         let between: Vec<J> = steps
             .get(i)
             .filter(|s| s["at"] == "state_triggers" && s["between"] == true)
-            .and_then(|s| s["new"].as_array().cloned())
+            .map(|s| apart(new_of(s)))
             .unwrap_or_default();
         // What the check triggered: the engine's new waiting abilities at the next top.
         let mut before: BTreeSet<u64> = top["pending"]
@@ -569,7 +634,8 @@ pub fn compare_record(rec: &J) -> Outcome {
             .flatten()
             .filter_map(|t| t["order"].as_u64())
             .collect();
-        before.extend(between.iter().filter_map(|t| t["order"].as_u64()));
+        before.extend(orders(&between));
+        before.extend(&momentary);
         let translated = state_j.map(translated_set).unwrap_or_default();
         let why = state_j.map(untranslated_map).unwrap_or_default();
         let mut engine_new: Vec<Trig> = Vec::new();
@@ -662,59 +728,22 @@ pub fn compare_record(rec: &J) -> Outcome {
                             });
                         }
                         // State triggers in the state the check left (CR 603.8), from the
-                        // engine's own state: the next top's, without the abilities this
-                        // look added (characteristics are the caller's in the reference, so
-                        // its own state after the check doesn't see a static ability's
-                        // effect end).
-                        let after = next_top
+                        // engine's own state: the next one recorded, without the abilities
+                        // this look added, or one after it (characteristics are the caller's
+                        // in the reference, so its own state after the check doesn't see a
+                        // static ability's effect end).
+                        let after = left
                             .filter(|n| n["skip"].is_null() && n["game_over"] != true)
-                            .and_then(|n| n.get("state"))
-                            .map(|sj| {
-                                let mut sj = sj.clone();
-                                let new: BTreeSet<u64> =
-                                    between.iter().filter_map(|t| t["order"].as_u64()).collect();
-                                if let Some(p) = sj["pending_triggers"].as_array_mut() {
-                                    p.retain(|t| {
-                                        !t["order"].as_u64().is_some_and(|o| new.contains(&o))
-                                    });
-                                }
-                                sj
-                            });
-                        if let (None, Some((sj, Ok(after)))) = (
-                            &res.game_over,
-                            after.as_ref().map(|sj| (sj, parse_state(sj))),
-                        ) {
-                            out.steps_compared += 1;
-                            let rs = sorted(
-                                &mtg_settle_ref::triggers::detect_state(&after)
-                                    .iter()
-                                    .map(trig_of)
-                                    .collect::<Vec<_>>(),
+                            .and_then(|n| Some((n.get("state")?, orders(&new_of(n)))));
+                        if let (None, Some((sj, mut later))) = (&res.game_over, after) {
+                            later.extend(orders(&between));
+                            compare_look(
+                                &format!("state triggers after {step_name}"),
+                                &without(sj, &later),
+                                &between,
+                                &mut out,
+                                &mut untranslated_fired,
                             );
-                            let translated = translated_set(sj);
-                            let why = untranslated_map(sj);
-                            let mut es: Vec<Trig> = Vec::new();
-                            for t in &between {
-                                let tr = trig_of_json(t);
-                                if translated.contains(&(tr.0, tr.2.clone())) {
-                                    es.push(tr);
-                                } else if untranslated_fired.is_none() {
-                                    untranslated_fired = Some(why_untranslated(&why, &tr));
-                                }
-                            }
-                            let es = sorted(&es);
-                            if es != rs {
-                                out.mismatches.push(Mismatch {
-                                    step: format!("state triggers after {step_name}"),
-                                    field: "triggered".into(),
-                                    engine: json!(es),
-                                    reference: json!(rs),
-                                });
-                                out.inputs.push((
-                                    format!("state triggers after {step_name}"),
-                                    input_json(sj, "check", &[]),
-                                ));
-                            }
                         }
                     }
                     let eo = rec["result"].clone();
@@ -746,37 +775,13 @@ pub fn compare_record(rec: &J) -> Outcome {
             i += 1;
             state_new = st_step["new"].as_array().cloned().unwrap_or_default();
             if let (None, Some(sj)) = (&skip, state_j) {
-                if let Ok(st) = parse_state(sj) {
-                    out.steps_compared += 1;
-                    let rt = sorted(
-                        &mtg_settle_ref::triggers::detect_state(&st)
-                            .iter()
-                            .map(trig_of)
-                            .collect::<Vec<_>>(),
-                    );
-                    let mut et: Vec<Trig> = Vec::new();
-                    for t in &state_new {
-                        let tr = trig_of_json(t);
-                        if translated.contains(&(tr.0, tr.2.clone())) {
-                            et.push(tr);
-                        } else if untranslated_fired.is_none() {
-                            untranslated_fired = Some(why_untranslated(&why, &tr));
-                        }
-                    }
-                    let et = sorted(&et);
-                    if et != rt {
-                        out.mismatches.push(Mismatch {
-                            step: format!("state triggers {check_no}"),
-                            field: "triggered".into(),
-                            engine: json!(et),
-                            reference: json!(rt),
-                        });
-                        out.inputs.push((
-                            format!("state triggers {check_no}"),
-                            input_json(sj, "check", &[]),
-                        ));
-                    }
-                }
+                compare_look(
+                    &format!("state triggers {check_no}"),
+                    sj,
+                    &apart(state_new.clone()),
+                    &mut out,
+                    &mut untranslated_fired,
+                );
             }
         }
         // Placement.
@@ -842,7 +847,15 @@ pub fn compare_record(rec: &J) -> Outcome {
             }
         }
     }
-    out.whole_loop = whole_loop(rec, &steps, untranslated_fired, &mut out);
+    // What a momentary look before the first top found is among that top's waiting abilities;
+    // the reference's own loop, which returns nothing, doesn't see the later ones.
+    let after_the_start = tops.first().map_or(0, |t| t + 1);
+    let mut later = moments.range(after_the_start..).flat_map(|(_, m)| m);
+    out.whole_loop = if later.any(|m| !new_of(m).is_empty()) {
+        Err("a state trigger in a state before or after what an \"until\" effect returned (610.3, not modelled)".into())
+    } else {
+        whole_loop(rec, &steps, untranslated_fired, &mut out)
+    };
     out
 }
 
