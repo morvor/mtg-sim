@@ -425,7 +425,10 @@ fn may_create_that_many_instead(l: &str, text: &str, ctx: &CompileContext) -> Op
     let spec = super::token_replacements_2::token_desc(r)?;
     Some(static_ability(
         replacement(
-            ReplacementEvent::CreateTokens(PlayerFilter::You),
+            ReplacementEvent::TokensCreatedBy {
+                who: PlayerFilter::You,
+                tokens: Filter::Any,
+            },
             ReplacementAction::TokensInstead { spec },
             true,
         ),

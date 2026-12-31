@@ -17,7 +17,9 @@ fn rulesguru_index_is_consistent() {
 
 #[test]
 fn a_citation_of_a_question_with_no_row_fails_the_test() {
-    let missing = std::panic::catch_unwind(|| mtg_data::rulesguru!(4_000_000_000));
+    let missing = std::panic::catch_unwind(|| {
+        mtg_data::rulesguru!(4_000_000_000);
+    });
     let message = *missing.unwrap_err().downcast::<String>().unwrap();
     assert!(message.contains("has no row"), "{message}");
 }

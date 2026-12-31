@@ -59,3 +59,10 @@ Also: Võx, Child of the Collective (cards7-history) shares the ruling on total 
 (`tests/rulings/r_oct26_2_spells.rs`, `increases_come_before_reductions_and_the_mana_value_stays`), with a reduction worded in its own way (undaunted
 given to the next spells). Once Võx compiles, add a row to that test: in a game with two opponents, Steel Golem ({3}) costs {1}, and {2} with Sphere of
 Resistance; its mana value stays 3.
+
+## Left open by rulings-oct26-3
+
+2 texts of one card that isn't supported yet; whoever makes the card playable takes its rulings:
+
+- Peace in Our Time (cards7-combat): 2 texts, the intervening "if" checked at the beginning of the upkeep and again on resolution, and the counters it had
+  when it was last on the battlefield if it left in response.
