@@ -18,4 +18,4 @@ roundtrip-pairs-7 (to be written); register updates from the research; the tier 
 LAST: final-decision-review.
 
 ## Waiting for the user
-123 (madness, recommended: change) and 124 (the cap on mana made at once, recommended: keep): items/deep-review-dec25-3.md. 132, 136, 129 (second part), 130 (players and creatures): items/deep-review-dec30.md. MTG_SIM_KEY: to be replaced.
+123 (madness, recommended: change) and 124 (the cap on mana made at once, recommended: keep): items/deep-review-dec25-3.md. 132, 136, 129 (second part), 130 (players and creatures): items/deep-review-dec30.md. 159 (changeling on an animated land) and 72 (Arixmethes, new evidence): items/deep-review-dec31.md. MTG_SIM_KEY: to be replaced.
