@@ -2442,11 +2442,11 @@ impl Game {
                     none()
                 }
             }
-            (TriggerCond::TokenCreated(f), Event::TokenCreated { obj, controller }) => {
+            (TriggerCond::TokenCreated(f), Event::TokenCreated { obj, creator }) => {
                 if self.matches(*obj, f, &ctx) {
                     one(EventInfo {
                         object: Some(*obj),
-                        player: Some(*controller),
+                        player: Some(*creator),
                         ..Default::default()
                     })
                 } else {

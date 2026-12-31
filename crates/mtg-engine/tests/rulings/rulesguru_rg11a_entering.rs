@@ -22,18 +22,6 @@ fn gather(t: &mut TestGame) {
     respond(t, P1, "Gather Specimens", "UUUCCC", &[]);
 }
 
-/// The names, controllers and owners of all the tokens.
-fn all_tokens(t: &TestGame) -> Vec<(String, PlayerId, PlayerId)> {
-    let mut v = Vec::new();
-    for p in [P0, P1] {
-        for id in tokens(t, p) {
-            let c = t.g.obj(id);
-            v.push((c.chars.name.to_string(), c.controller, c.owner));
-        }
-    }
-    v
-}
-
 #[test]
 fn who_takes_a_copying_creature_chooses_what_it_copies() {
     cr!("616.1", "616.1b", "616.1c", "707.2");
@@ -202,16 +190,20 @@ fn whose_token_doubler_applies_when_another_player_gets_the_token() {
     let centaur = ("Centaur Token".to_string(), P1, P0);
     let got = made(&mut t, "Call of the Conclave", "GW");
     assert_eq!(got, vec![centaur.clone(), centaur]);
-    // Crafty Cutpurse has P1 create the Treefolk instead, so P1's Doubling Season applies.
+    // Crafty Cutpurse has the Treefolk created under P1's control instead, so P1's Doubling
+    // Season applies. P0 still creates both, and owns them: "Now, the owner of a token is the
+    // player who created it, no matter what Crafty Cutpurse says." (Eli Shiffrin, Core Set
+    // 2019 Comprehensive Rules Changes, July 6, 2018, on what is now 111.2.)
     let mut t = game(&["Reach of Branches", "Crafty Cutpurse"]);
     t.battlefield(P1, "Doubling Season");
     let cutpurse = t.hand(P1, "Crafty Cutpurse");
     cast_for(&mut t, P1, cutpurse, "UCCC", &[]);
     t.resolve_all();
-    let treefolk = ("Treefolk Shaman Token".to_string(), P1, P1);
+    let treefolk = ("Treefolk Shaman Token".to_string(), P1, P0);
     let got = made(&mut t, "Reach of Branches", "GCCCC");
     assert_eq!(got, vec![treefolk.clone(), treefolk]);
-    // With Gather Specimens P0 still creates the Elephant, so P1's Parallel Lives doesn't.
+    // With Gather Specimens the Elephant is created under P0's control and only enters under
+    // P1's, so P1's Parallel Lives doesn't.
     let mut t = game(&["Parallel Lives", "Elephant Ambush"]);
     t.battlefield(P1, "Parallel Lives");
     gather(&mut t);

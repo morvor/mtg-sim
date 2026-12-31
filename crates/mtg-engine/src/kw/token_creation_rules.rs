@@ -4,7 +4,7 @@
 //! Meditation, Mirrormind Crown, Esix, Fractal Bloom): a token-creation replacement
 //! effect that applies only to the first token-creation event of that player this turn
 //! (CR 614.1a). `Condition::Custom(FIRST_TOKENS)`, evaluated with the creation event as
-//! the trigger event: no token has been created under that player's control this turn.
+//! the trigger event: the player who would create the tokens has created none this turn.
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::eval::Ctx;

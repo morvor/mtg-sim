@@ -46,6 +46,17 @@ pub fn prefer(t: &mut TestGame, p: PlayerId, order: &[&'static str]) {
     });
 }
 
+/// The names, controllers and owners of all the tokens, P0's first.
+pub fn all_tokens(t: &TestGame) -> Vec<(String, PlayerId, PlayerId)> {
+    let mut v: Vec<_> =
+        t.g.permanents()
+            .filter(|o| o.is_token())
+            .map(|o| (o.chars.name.to_string(), o.controller, o.owner))
+            .collect();
+    v.sort_by_key(|(_, controller, _)| *controller);
+    v
+}
+
 /// The players who ordered replacement effects since decision `from`.
 pub fn who_ordered(t: &TestGame, from: usize) -> Vec<PlayerId> {
     let asked = t.asked();
