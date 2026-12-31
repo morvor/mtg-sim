@@ -1074,8 +1074,6 @@ fn a_spell_with_a_mana_value_from_among_several_cards() {
     }
 }
 
-/// "You may cast the other cards", "you may cast up to one target instant card and/or up to one
-/// target sorcery card": each of them or not, and only those that can be cast are asked about.
 /// Spectral Arcanist: "When this creature enters, you may cast an instant or sorcery spell with
 /// mana value less than or equal to the number of Spirits you control from a graveyard without
 /// paying its mana cost": nothing is asked when there's no such spell.
@@ -1106,6 +1104,8 @@ fn a_spell_with_a_mana_value_from_a_graveyard() {
     }
 }
 
+/// "You may cast the other cards", "you may cast up to one target instant card and/or up to one
+/// target sorcery card": each of them or not, and only those that can be cast are asked about.
 #[test]
 fn each_of_several_cards_may_be_cast_or_not() {
     cr!("608.2g", "608.2d", "601.2c");
@@ -1631,27 +1631,34 @@ fn continuous_effects_on_the_spell_count() {
     // creature spells you control and creature cards you own that aren't on the battlefield."
     // West Coast Expansion: "Draw X cards. If X is 5 or more, you may cast a Hero spell from
     // your hand without paying its mana cost."
-    for nexus in [false, true] {
-        let expansion = || {
-            let mut t = board();
-            if nexus {
-                t.battlefield(P0, "Maskwood Nexus");
-            }
-            for _ in 0..5 {
-                t.library_top(P0, "Forest");
-            }
-            let c = t.hand(P0, "Bonecrusher Giant // Stomp");
-            let s = t.hand(P0, "West Coast Expansion");
-            mana(&mut t, 7);
-            t.cast(P0, s).x(5).go();
-            no_mana(&mut t);
-            (t, c)
-        };
-        let want: &[&str] = match nexus {
-            true => &["Bonecrusher Giant 3"],
-            false => &[],
-        };
-        assert_eq!(castable(&expansion, Zone::Hand(P0)), want);
+    // (Bonecrusher Giant's Adventure isn't a creature spell; both faces of Norman Osborn are.)
+    let cards: [(&str, &[&str]); 2] = [
+        ("Bonecrusher Giant // Stomp", &["Bonecrusher Giant 3"]),
+        (
+            "Norman Osborn // Green Goblin",
+            &["Norman Osborn 2", "Green Goblin 4"],
+        ),
+    ];
+    for (card, heroes) in cards {
+        for nexus in [false, true] {
+            let expansion = || {
+                let mut t = board();
+                if nexus {
+                    t.battlefield(P0, "Maskwood Nexus");
+                }
+                for _ in 0..5 {
+                    t.library_top(P0, "Forest");
+                }
+                let c = t.hand(P0, card);
+                let s = t.hand(P0, "West Coast Expansion");
+                mana(&mut t, 7);
+                t.cast(P0, s).x(5).go();
+                no_mana(&mut t);
+                (t, c)
+            };
+            let want: &[&str] = if nexus { heroes } else { &[] };
+            assert_eq!(castable(&expansion, Zone::Hand(P0)), want, "{card}");
+        }
     }
 }
 

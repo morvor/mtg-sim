@@ -50,13 +50,11 @@ impl Renderer<'_> {
             return None;
         }
         // "... if its mana value is odd" (Yennett, Cryptic Sovereign).
-        use crate::oracle::patterns::zone_move_grammar::{EVEN_MANA_VALUE, ODD_MANA_VALUE};
         if let [Filter::Custom(n)] = asked.as_slice() {
-            for (name, parity) in [(ODD_MANA_VALUE, "odd"), (EVEN_MANA_VALUE, "even")] {
-                if n == name {
-                    let cond = format!("its mana value is {parity}");
-                    return Some((self.sel(cards, Case::Obj), cond));
-                }
+            if let Some(odd) = crate::mana_value::asks_odd(n) {
+                let parity = if odd { "odd" } else { "even" };
+                let cond = format!("its mana value is {parity}");
+                return Some((self.sel(cards, Case::Obj), cond));
             }
         }
         let only_mana_value = matches!(asked.as_slice(), [Filter::ManaValue(..)]);
