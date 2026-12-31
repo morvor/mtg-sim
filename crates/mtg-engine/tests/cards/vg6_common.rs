@@ -115,6 +115,7 @@ fn changed_forms(def: &Arc<CardDef>, texts: &[String]) -> Vec<(String, J, J, Car
             if mutations::replace(&mut j, &path, to.clone()).is_none() {
                 continue;
             }
+            fresh_ids(&mut j);
             let Ok(a) = serde_json::from_value::<AbilityDef>(j) else {
                 continue;
             };
@@ -127,4 +128,23 @@ fn changed_forms(def: &Arc<CardDef>, texts: &[String]) -> Vec<(String, J, J, Car
         }
     }
     out
+}
+
+/// Gives the ability, and every ability it grants, an id of its own: what the engine remembers
+/// about the card's real one under its id (`layers`: the abilities objects have gained) isn't
+/// about this one.
+fn fresh_ids(j: &mut J) {
+    match j {
+        J::Object(m) => {
+            for (k, v) in m.iter_mut() {
+                if k == "uid" {
+                    *v = J::from(mtg_engine::ability::next_ability_uid());
+                } else {
+                    fresh_ids(v);
+                }
+            }
+        }
+        J::Array(v) => v.iter_mut().for_each(fresh_ids),
+        _ => {}
+    }
 }
