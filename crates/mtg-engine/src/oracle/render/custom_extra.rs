@@ -1260,6 +1260,11 @@ impl Renderer<'_> {
             {
                 Some(self.sel(&Sel::Var(vars::IT), case))
             }
+            // What an earlier instruction than the last exiled.
+            Sel::Var(v) if *v == vars::EXILED => {
+                let s = "{alt:the exiled card|the exiled cards}".to_string();
+                Some(super::players::decline(s, case))
+            }
             Sel::Choose {
                 chooser: PlayerRef::You,
                 filter: Filter::In(g),

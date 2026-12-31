@@ -2480,7 +2480,15 @@ pub(crate) fn followup(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     if p.lead_control && (!matches!(moved(prev), Moved::Cards(_)) || rest.contains(" cards")) {
         return false;
     }
-    let zone = referent_zone(Some(prev), b);
+    // "Exile the top card of that player's library. Then you may sacrifice another creature or
+    // artifact. If you do, you may play the exiled card this turn" (Reno and Rude): "the exiled
+    // card" is the one exiled before, though the sacrifice left "it" ([`vars::IT`]) meaning
+    // what was sacrificed.
+    let exiled_before_sacrifice = p.exiled_named && sacrifices(prev);
+    let zone = match exiled_before_sacrifice {
+        true => Some(ZoneKind::Exile),
+        false => referent_zone(Some(prev), b),
+    };
     if !matches!(p.obj, Obj::Referent { .. }) && p.from != Some(From::AmongReferent) {
         return false;
     }
@@ -2526,6 +2534,8 @@ pub(crate) fn followup(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     };
     let e = if rest.contains("those cards") {
         keep_earlier_moved(prev, e)
+    } else if exiled_before_sacrifice {
+        for_exiled(e)
     } else {
         e
     };
@@ -2536,6 +2546,33 @@ pub(crate) fn followup(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
 /// The cards an earlier instruction moved, kept for "those cards" (see
 /// [`keep_earlier_moved`]).
 pub(crate) const EARLIER_MOVED: Var = vars::USER + 9460;
+
+/// Whether the instruction is to sacrifice something, or that a player may.
+fn sacrifices(e: &Effect) -> bool {
+    match e {
+        Effect::Sacrifice { .. } | Effect::SacrificeObjects { .. } => true,
+        Effect::May { effect, .. } => sacrifices(effect),
+        _ => false,
+    }
+}
+
+/// The permission `e` for the cards "it" means, given for the cards the last exile instruction
+/// exiled ([`vars::EXILED`]) instead.
+fn for_exiled(mut e: Effect) -> Effect {
+    fn about_exiled(e: &mut Effect) {
+        match e {
+            Effect::GrantPlayPermission { what, .. } if matches!(&*what, Sel::Var(v) if *v == vars::IT) =>
+            {
+                *what = Sel::Var(vars::EXILED);
+            }
+            Effect::WithPlayTerms { effect, .. } => about_exiled(effect),
+            Effect::If { then, .. } => about_exiled(then),
+            _ => {}
+        }
+    }
+    about_exiled(&mut e);
+    e
+}
 
 /// "Exile it. If you do, exile the top card of your library. ... you may play one of
 /// those cards." (Flameskull): "those cards" are the cards both instructions moved, while

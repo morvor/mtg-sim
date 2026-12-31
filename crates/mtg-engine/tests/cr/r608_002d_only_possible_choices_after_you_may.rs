@@ -200,3 +200,41 @@ fn how_many_times_a_cost_is_paid_is_one_choice_of_what_can_be_paid() {
         assert_eq!(i64::from(t.counters(a, "+1/+1")), times);
     }
 }
+
+#[test]
+fn whiskervale_forerunner_asks_to_put_a_card_onto_the_battlefield_only_if_one_was_revealed() {
+    // "You may reveal a creature card with mana value 3 or less from among them. You may put it
+    // onto the battlefield if it's your turn. If you don't put it onto the battlefield, put it
+    // into your hand."
+    cr!("608.2d");
+    for (bears_there, reveal) in [(true, true), (true, false), (false, false)] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let mouse = t.battlefield(P0, "Whiskervale Forerunner");
+        let top = if bears_there {
+            "Grizzly Bears"
+        } else {
+            "Shock"
+        };
+        for _ in 0..5 {
+            t.library_top(P0, "Island");
+        }
+        let card = t.library_top(P0, top);
+        t.lands(P0, "Forest", 1);
+        let growth = t.hand(P0, "Giant Growth");
+        t.cast(P0, growth).target(mouse).go();
+        t.settle();
+        assert_eq!(t.stack_len(), 2, "the valiant ability");
+        let chosen = if reveal { vec![obj(card)] } else { vec![] };
+        t.answer_choose(P0, &chosen);
+        let from = t.asked().len();
+        t.resolve();
+        let asked = t.asked();
+        let questions = asked[from..]
+            .iter()
+            .filter(|(_, d)| matches!(d, Decision::YesNo { .. }))
+            .count();
+        assert_eq!(questions, reveal as usize, "{:?}", &asked[from..]);
+        assert_eq!(t.on_battlefield(card), reveal, "put there by default");
+    }
+}

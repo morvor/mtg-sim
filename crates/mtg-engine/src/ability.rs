@@ -1219,6 +1219,9 @@ pub mod vars {
     /// Objects the most recent "becomes"/"gets" instruction (`Effect::Modify`) applied to
     /// ("each artifact that became a creature this way").
     pub const MODIFIED: Var = USER + 14_020;
+    /// What the most recent exile instruction exiled ("the exiled card" after a later
+    /// instruction, as [`IT`] means what that one did something to).
+    pub const EXILED: Var = USER + 14_060;
     /// The object a [`Value::OfChosen`] had the controller choose ("the mana value of a
     /// commander you own on the battlefield or in the command zone"): the first of 16
     /// stores, one for each such value of an ability, by position

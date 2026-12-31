@@ -667,6 +667,7 @@ impl Game {
                         res.iter().map(|o| Entity::Object(*o)).collect(),
                     );
                 }
+                ctx.set_var(vars::EXILED, ctx.prev_affected.clone());
                 ctx.set_var(vars::IT, res.into_iter().map(Entity::Object).collect());
             }
             Effect::Sacrifice { who, filter, count } => {

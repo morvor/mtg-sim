@@ -29,6 +29,12 @@ pub fn possible(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
         | Effect::BecomeCopyExcept { what, .. }
         | Effect::Attach { what, .. } => one(g, what, ctx, &in_play),
         Effect::Modify { what, .. } => one(g, what, ctx, &there),
+        // "You may reveal a creature card from among them. You may put it onto the battlefield":
+        // not without such a card (Whiskervale Forerunner).
+        Effect::Move {
+            what: what @ Sel::Var(_),
+            ..
+        } => Some(!g.eval_sel(what, ctx).is_empty()),
         // Tapped (CR 701.26b), and not one that can't become untapped.
         Effect::Untap { what } => one(g, what, ctx, &|o| {
             in_play(o) && crate::draw_rules::could_untap(g, o)
