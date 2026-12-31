@@ -3,8 +3,10 @@
 //! Ruadach, Chatterfang's "plus that many 1/1 green Squirrel creature tokens"), "If you
 //! would create one or more artifact tokens, instead create those tokens plus an additional
 //! Map token." (Worldwalker Helm): the creation event is replaced with one that also creates
-//! other tokens under the same player's control (CR 614.1a, 111.1;
-//! `ReplacementAction::PlusTokens`). The replacement doesn't apply to its own result
+//! other tokens, by the same player and under the same player's control as the ones they're
+//! added to (CR 614.1a, 111.1; `ReplacementAction::PlusTokens`). The first wording asks under
+//! whose control the tokens would be created, the second who would create them: with Crafty
+//! Cutpurse those are different players. The replacement doesn't apply to its own result
 //! (CR 614.5), so the additional tokens don't make more. So does "If you would create one or
 //! more Treasure tokens, instead create those tokens plus an additional Treasure token."
 //! (Xorn): the additional one is the predefined token (CR 111.10a), whatever the others are
@@ -51,20 +53,17 @@ fn plus_tokens(s: &str) -> Option<(TokenSpec, Value)> {
     ))
 }
 
-/// The tokens an event creates, as the replacement's condition describes them: "tokens",
-/// "creature tokens", "artifact tokens".
-fn created_tokens(kind: &str) -> Option<ReplacementEvent> {
+/// The tokens an event creates, as the replacement's condition describes them: "tokens"
+/// (`Filter::Any`), "creature tokens", "artifact tokens".
+fn created_tokens(kind: &str) -> Option<Filter> {
     if kind == "tokens" {
-        return Some(ReplacementEvent::CreateTokens(PlayerFilter::You));
+        return Some(Filter::Any);
     }
     let (tokens, plural, tail) = parse_object_phrase(kind)?;
     if !plural || !end(tail).is_empty() || matches!(tokens, Filter::Any) {
         return None;
     }
-    Some(ReplacementEvent::CreateTokensMatching {
-        who: PlayerFilter::You,
-        tokens,
-    })
+    Some(tokens)
 }
 
 fn tokens_plus(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
@@ -75,11 +74,20 @@ fn tokens_plus(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec<Ability
     let (event, plus) = if let Some(r) = l.strip_prefix("if one or more ") {
         let (kind, r) = r.split_once(" would be created under your control, those tokens plus ")?;
         let plus = r.strip_suffix(" are created instead")?;
-        (created_tokens(kind)?, plus)
+        let who = PlayerFilter::You;
+        let event = match created_tokens(kind)? {
+            Filter::Any => ReplacementEvent::CreateTokens(who),
+            tokens => ReplacementEvent::CreateTokensMatching { who, tokens },
+        };
+        (event, plus)
     } else {
         let r = l.strip_prefix("if you would create one or more ")?;
         let (kind, plus) = r.split_once(", instead create those tokens plus ")?;
-        (created_tokens(kind)?, plus)
+        let event = ReplacementEvent::TokensCreatedBy {
+            who: PlayerFilter::You,
+            tokens: created_tokens(kind)?,
+        };
+        (event, plus)
     };
     let (spec, count) = plus_tokens(plus)?;
     Some(vec![AbilityDef::new(
@@ -112,7 +120,7 @@ fn each_also(r: &str, text: &str) -> Option<Vec<Ability>> {
     Some(vec![AbilityDef::new(
         AbilityKind::Static(StaticAbility::new(StaticEffect::Replacement(
             ReplacementDef {
-                event: ReplacementEvent::CreateTokensMatching {
+                event: ReplacementEvent::TokensCreatedBy {
                     who: PlayerFilter::You,
                     tokens: Filter::Subtype(sub),
                 },
