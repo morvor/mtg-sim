@@ -6,6 +6,8 @@
 //!   "As long as ~ remains on the battlefield, that creature is also goaded." (Hot Pursuit:
 //!   if ~ has already left, the creature isn't goaded at all, CR 611.2b);
 //! * "If you do, it's goaded for as long as they control it." (Vislor Turlough);
+//! * "~ and that creature are goaded for as long as you control ~." (Kang, Suspicious
+//!   Captain);
 //! * "Then each creature you control is no longer goaded." (Serene Sleuth).
 //!
 //! A creature goaded this way is goaded by the controller of the effect (CR 701.15a-b):
@@ -23,6 +25,8 @@ fn goad_duration(d: &str, b: &Builder) -> Option<Duration> {
         "for the rest of the game" => Duration::Permanent,
         "for as long as ~ remains on the battlefield"
         | "as long as ~ remains on the battlefield" => Duration::WhileSourceOnBattlefield,
+        // If you no longer control ~ as the effect would begin, it does nothing (CR 611.2b).
+        "for as long as you control ~" => Duration::WhileYouControlSource,
         // "for as long as they control it": the player the text named, fixed as the
         // effect begins (see `Effect::AddRestriction`).
         "for as long as they control it" | "for as long as that player controls it" => {
@@ -60,6 +64,17 @@ fn goaded_subject(s: &str, b: &mut Builder) -> Option<Filter> {
     Some(Filter::In(Box::new(what)))
 }
 
+/// "~ and that creature": two objects named one by one.
+fn two_goaded_subjects(s: &str, b: &mut Builder) -> Option<Filter> {
+    let (first, second) = s.split_once(" and ")?;
+    let (Filter::In(first), Filter::In(second)) =
+        (goaded_subject(first, b)?, goaded_subject(second, b)?)
+    else {
+        return None;
+    };
+    Some(Filter::In(Box::new(Sel::Union(vec![*first, *second]))))
+}
+
 fn goaded(f: Filter, duration: Duration) -> Effect {
     Effect::AddRestriction {
         restriction: Restriction::Goaded(f),
@@ -78,6 +93,15 @@ fn goaded_for(l: &str, b: &mut Builder) -> Option<Effect> {
             .strip_suffix(" is also goaded")
             .or_else(|| main.strip_suffix(" are also goaded"))?;
         let f = goaded_subject(subject, b)?;
+        return Some(goaded(f, d));
+    }
+    // "~ and that creature are goaded for as long as you control ~."
+    if let Some((subject, d)) = l
+        .split_once(" are goaded ")
+        .filter(|(s, _)| s.contains(" and "))
+    {
+        let d = goad_duration(d, b)?;
+        let f = two_goaded_subjects(subject, b)?;
         return Some(goaded(f, d));
     }
     // "It's goaded for the rest of the game and it gains "~ can't be sacrificed."".

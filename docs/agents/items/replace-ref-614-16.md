@@ -4,9 +4,11 @@
 `mtg-replace-compare` states who puts counters and creates tokens, translates Enduring Angel, The Mindskinner, Hostility and effects on milling, has 23 more scenarios and no longer skips "if an effect would put" on
 what a cost, damage or a turn-based action puts (its README, "Since replace-ref-614-16"). Found on the way, all in the engine: tokens created as a cost were doubled by "if an effect would create"
 (`tests/cr/r614_016_tokens_created_as_a_cost.rs`), players told to mill at the same time milled one after another (608.2f; `tests/cr/r608_002f_players_mill_at_the_same_time.rs`), The Water Crystal had an opponent told to mill no cards mill four (`tests/rulings/r_p219_mill_replacements.rs`,
-`milling_no_cards_isnt_milling_one_or_more`), and a shield counter could be removed
-after what Channel Harm deals (`r616_001_all_the_damage_dealt_at_once.rs`). Left: what the comparison still skips (its README: transforming, shared life totals, a token of another kind added, a multiple or a part
-of the damage), and the question about tokens a player may create to do something else (docs/agents/engine-gaps.md, "Left by replace-ref-614-16").
+`milling_no_cards_isnt_milling_one_or_more`), a counter a prevention effect removes or puts could be removed or put
+after what Channel Harm deals (`r616_001_all_the_damage_dealt_at_once.rs`; a shield counter, and since the review a +1/+1 counter), and which of several sources' damage Rock Hydra's counters prevent went by the
+order the engine was given it in (`tests/cards/c4_replacements.rs`; the review). Four new entries of the register are provisional: `tokens-of-a-cost-a-replacement-effect-changed-are-created-by-an-effect`,
+`what-if-you-do-follows-is-done-by-an-effect`, `counters-of-a-prevention-come-before-what-another-prevention-does` and `counters-that-prevent-each-1-damage-chosen-like-a-shield`. Left: what the comparison still
+skips (its README: transforming, shared life totals, a token of another kind added, a multiple or a part of the damage), and what docs/agents/engine-gaps.md has ("Left by replace-ref-614-16").
 
 WHY: the review of xmage-tests-1 (Dec 24) found that neither the engine nor `crates/mtg-replace-ref` had the end of 614.16 (XMage's `DoublingSeasonTest`, `PutCountersCostTest` and `SagaLoreCountersTest`
 play it). The engine has it now (`tests/cr/r614_016_audit_by_replacement.rs`); `mtg-replace-compare` skips the groups where it matters, with the reason counted ("CR 614.16; not yet in the reference").
