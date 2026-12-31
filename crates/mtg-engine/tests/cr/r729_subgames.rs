@@ -683,7 +683,7 @@ fn a_commander_in_the_command_zone_moves_into_the_subgame_and_back() {
 /// the designation is the card's): the combat damage it deals afterwards counts with what it
 /// dealt before (CR 903.10a, "over the course of the game"). With another player's
 /// commander of the same name, damage is counted per card, by the card's first object
-/// (`commander_damage_key`); the object the card came back as used to be unrelated to the
+/// (`commander_damage_keys`); the object the card came back as used to be unrelated to the
 /// ones before it, so its damage was counted afresh (item coverage-fuzz-2's Left). A
 /// commander card that comes back into the library is still a commander (CR 903.3).
 #[test]
@@ -742,8 +742,8 @@ fn a_commander_back_from_a_subgame_deals_damage_as_the_same_commander() {
     assert_eq!(back.len(), 1);
     assert!(t.obj(back[0]).is_commander);
     assert_eq!(
-        mtg_engine::commander_rules::commander_damage_key(&t.g, back[0]),
-        mtg_engine::commander_rules::commander_damage_key(&t.g, mine)
+        mtg_engine::commander_rules::commander_damage_keys(&t.g, back[0]),
+        mtg_engine::commander_rules::commander_damage_keys(&t.g, mine)
     );
     // Back on the battlefield, its damage adds to the 12 it dealt: 24, P0 loses.
     let again =

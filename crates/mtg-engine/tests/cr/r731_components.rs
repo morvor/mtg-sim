@@ -3,6 +3,7 @@
 use crate::merged_permanents_second_look::{cytoshape, main_phase, melded, merged, RATS};
 use crate::r614_audit_common::{cast_resolve, obj, supported};
 use crate::r730_merging::{mutate_with, soldier_token};
+use crate::r731_3_leaving::pile;
 use mtg_engine::ability::Ability;
 use mtg_engine::card::card;
 use mtg_engine::decision::Answer;
@@ -510,6 +511,7 @@ fn a_face_down_merged_permanent_doesnt_transform() {
             let mut t = main_phase();
             let one = t.battlefield(P0, "Thraben Gargoyle");
             if face_down {
+                // (As if it had been manifested.)
                 t.g.obj_mut(one).face_down = true;
                 t.g.dirty = true;
                 t.g.recompute();
@@ -713,6 +715,51 @@ fn a_double_faced_token_with_exceptions_keeps_them_under_another_card() {
         mutate_with(&mut t, P0, "Gemrazer", token, on_top);
         assert_eq!(t.pt(token), if on_top { (4, 4) } else { (1, 1) });
         assert!(t.obj(token).has_keyword(KeywordKind::Vigilance));
+    }
+}
+
+// --- Commanders ------------------------------------------------------------------------------
+
+#[test]
+fn a_merged_permanent_deals_combat_damage_as_each_commander_it_is() {
+    cr!("702.124d", "903.3c", "903.10a");
+    // Whether P1 has lost after `c` dealt them `n` more combat damage.
+    let hit = |t: &mut TestGame, c: ObjectId, n: u32| {
+        t.g.players[P1.idx()].life = 40;
+        t.g.deal_damage(c, Entity::Player(P1), n, true);
+        t.settle();
+        t.has_lost(P1)
+    };
+    // Both of P0's commanders represent one permanent, and P1 has been dealt 20 combat damage by
+    // either of them, or none.
+    let two = ["Tymna the Weaver", "Thrasios, Triton Hero"];
+    for before in [None, Some(two[0]), Some(two[1])] {
+        let mut t = main_phase();
+        let one = pile(&mut t, &two, &two);
+        if let Some(name) = before {
+            let dealt = &mut t.g.players[P1.idx()].commander_damage;
+            dealt.insert(name.into(), 20);
+        }
+        assert_eq!(hit(&mut t, one, 1), before.is_some());
+        assert!(before.is_some() || !hit(&mut t, one, 19) && hit(&mut t, one, 1));
+    }
+    // P0's commanders are two cards named Isamaru, Hound of Konda, each counted by itself. One of
+    // them is the same commander before Gemrazer merges with it, meanwhile and afterwards.
+    let isamaru = "Isamaru, Hound of Konda";
+    for on_top in [true, false] {
+        let mut t = main_phase();
+        let one = pile(&mut t, &[isamaru], &[isamaru]);
+        t.g.players[P0.idx()].commander_names.push(isamaru.into());
+        assert!(!hit(&mut t, one, 12));
+        mutate_with(&mut t, P0, "Gemrazer", one, on_top);
+        assert!(!hit(&mut t, one, 8));
+        t.answer_yes(P0, false);
+        t.g.destroy(one, None);
+        t.settle();
+        let card = t.g.find_in_zone(Zone::Graveyard(P0), isamaru)[0];
+        let to = Zone::Battlefield;
+        let back = t.g.move_object(card, to, events::MoveCause::Effect, None);
+        assert!(hit(&mut t, back.expect("Isamaru"), 1), "{on_top}");
     }
 }
 

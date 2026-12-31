@@ -38,6 +38,7 @@ use crate::target_groups::{choose_together, complete_group, entities, together_o
 use crate::types::*;
 use crate::x_cost_filters::part_has_x_filter;
 use crate::zones::changing_zones_with_entering;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A part that puts cards into a graveyard before the graveyard-exile parts are paid:
 /// discarding or sacrificing, but not discarding at random, which is paid last (CR 601.2h).
@@ -206,9 +207,13 @@ struct Feeder {
     pool: Vec<ObjectId>,
     count: usize,
     all: bool,
-    /// For each of [`Takes::exiles`], those of `pool` it could then exile.
-    feeds: Vec<Vec<ObjectId>>,
+    /// For each of [`Takes::exiles`], those of `pool` it could then exile ([`fed`]).
+    feeds: Vec<Vec<Fed>>,
 }
+
+/// An object discarded or sacrificed, and the cards it then is that something can take: itself,
+/// or cards that represent it if it's a melded or merged permanent.
+type Fed = (ObjectId, Vec<ObjectId>);
 
 /// A part that exiles `count` cards from the graveyard.
 #[derive(Clone)]
@@ -218,7 +223,7 @@ struct Exiled {
     there: Vec<ObjectId>,
     /// The permanents whose card it could take once their own mana ability has sacrificed
     /// them ([`mana_permanents_for`]).
-    permanents: Vec<ObjectId>,
+    permanents: Vec<Fed>,
     /// The Foods, one of which could be sacrificed instead, for a part that forages.
     foods: Vec<ObjectId>,
 }
@@ -230,11 +235,13 @@ struct Way {
     /// For each graveyard-exile part, how many of its cards are those of permanents
     /// sacrificed for their own mana.
     permanents: Vec<usize>,
+    /// The permanents sacrificed for their own mana for several of their cards.
+    whole: Vec<ObjectId>,
 }
 
 impl Way {
     fn fed_by_mana(&self) -> usize {
-        self.permanents.iter().sum()
+        self.permanents.iter().sum::<usize>() + self.whole.len()
     }
 }
 
@@ -277,13 +284,15 @@ impl Takes {
                 _ => (3, foods(g, p, ctx)),
             };
             let permanents = chars.map_or(Vec::new(), |c| mana_permanents_for(g, p, part, c, ctx));
+            let there = anywhere(filter);
+            let fed = |o: ObjectId| (o, matching_as_cards(g, g.obj(o), &there, ctx));
             out.exiles.push(Exiled {
                 count: count as usize,
                 there: cards(filter),
-                permanents: permanents.into_iter().filter(movable).collect(),
+                permanents: permanents.into_iter().filter(movable).map(fed).collect(),
                 foods: foods.into_iter().filter(movable).collect(),
             });
-            filters.push(anywhere(filter));
+            filters.push(there);
         }
         if !out.evidence.0.is_empty() {
             let of_value = |c: ObjectId| (g.mana_value_of(c), c);
@@ -306,7 +315,9 @@ impl Takes {
             }
             if let Some(mut f) = Feeder::of(g, p, part, src, &filters, ctx) {
                 f.pool.retain(movable);
-                f.feeds.iter_mut().for_each(|v| v.retain(movable));
+                f.feeds
+                    .iter_mut()
+                    .for_each(|v| v.retain(|(o, _)| movable(o)));
                 out.feeders.push(f);
                 continue;
             }
@@ -370,14 +381,14 @@ impl Takes {
                 .map(|(l, w)| (e.count, l.clone(), w.clone()))
                 .collect();
             for (j, f) in self.feeders.iter().enumerate() {
-                let feeds = &f.feeds[i];
+                let feeds: Vec<ObjectId> = f.feeds[i].iter().map(|(o, _)| *o).collect();
                 let fed = |(need, left, w): &(usize, Vec<usize>, Way)| {
                     let most = (*need).min(left[j]).min(feeds.len());
                     let out: Vec<_> = (0..=most)
                         .map(|n| {
                             let mut left = left.clone();
                             left[j] -= n;
-                            (need - n, left, with(w, feeds, n))
+                            (need - n, left, with(w, &feeds, n))
                         })
                         .collect();
                     out
@@ -407,7 +418,36 @@ impl Takes {
             own.fold(w, |w, (f, n)| with(&w, &f.pool, n))
         };
         let mut ways: Vec<Way> = ways.into_iter().map(rest).collect();
+        ways.extend(self.ways_with_several_cards_of_one());
         ways.sort_by_key(Way::fed_by_mana);
+        ways
+    }
+
+    /// The [`Takes::ways`] in which several cards of a melded or merged permanent are exiled: one
+    /// that a part of the cost sacrifices, or its own mana ability does.
+    fn ways_with_several_cards_of_one(&self) -> Vec<Way> {
+        let mut ways = Vec::new();
+        for (j, f) in self.feeders.iter().enumerate().filter(|(_, f)| f.count > 0) {
+            for o in of_several_cards(f.feeds.iter().flatten()) {
+                let mut rest = self.clone();
+                let now = rest.feeders.remove(j);
+                for mut w in rest.once_chosen(&now, &[o]).ways() {
+                    w.needs.push(removed(&[o], 1));
+                    ways.push(w);
+                }
+            }
+        }
+        for o in of_several_cards(self.exiles.iter().flat_map(|e| &e.permanents)) {
+            let cards = |e: &Exiled| {
+                let fed = e.permanents.iter().filter(|(m, _)| *m == o);
+                fed.flat_map(|(_, cards)| cards).copied().collect()
+            };
+            let cards = self.exiles.iter().map(cards).collect();
+            for mut w in self.once_fed(o, cards).ways() {
+                w.whole.push(o);
+                ways.push(w);
+            }
+        }
         ways
     }
 
@@ -496,9 +536,20 @@ impl Takes {
         });
         out.lose(chosen);
         for (e, feeds) in out.exiles.iter_mut().zip(&now.feeds) {
-            let fed = chosen.iter().copied().filter(|o| feeds.contains(o));
-            e.there.extend(fed);
+            let fed = feeds.iter().filter(|(o, _)| chosen.contains(o));
+            e.there.extend(fed.flat_map(|(_, cards)| cards));
         }
+        out
+    }
+
+    /// What's left to take once a mana ability has sacrificed `o`, with `cards` in the graveyard
+    /// for each of [`Takes::exiles`].
+    fn once_fed(&self, o: ObjectId, cards: Vec<Vec<ObjectId>>) -> Self {
+        let mut out = self.clone();
+        for (e, cards) in out.exiles.iter_mut().zip(cards) {
+            e.there.extend(cards);
+        }
+        out.lose(&[o]);
         out
     }
 
@@ -507,12 +558,13 @@ impl Takes {
         let left = |o: &ObjectId| !gone.contains(o);
         for e in &mut self.exiles {
             e.there.retain(left);
+            e.permanents.retain(|(o, _)| left(o));
             e.foods.retain(left);
         }
         self.evidence.1.retain(|(_, c)| left(c));
         for f in &mut self.feeders {
             f.pool.retain(left);
-            f.feeds.iter_mut().for_each(|v| v.retain(left));
+            f.feeds.iter_mut().for_each(|v| v.retain(|(o, _)| left(o)));
         }
         for n in &mut self.others {
             n.pool.retain(left);
@@ -558,6 +610,17 @@ impl Feeder {
     }
 }
 
+/// Those that are several cards, each of which something could take: melded and merged permanents
+/// (CR 713.8, 731.3).
+fn of_several_cards<'a>(fed: impl Iterator<Item = &'a Fed>) -> Vec<ObjectId> {
+    let mut cards: BTreeMap<ObjectId, BTreeSet<ObjectId>> = BTreeMap::new();
+    for (o, of) in fed {
+        cards.entry(*o).or_default().extend(of);
+    }
+    cards.retain(|_, of| of.len() > 1);
+    cards.into_keys().collect()
+}
+
 /// `count` objects of `pool`, removed from where they are.
 fn removed(pool: &[ObjectId], count: usize) -> CostNeed {
     CostNeed {
@@ -568,9 +631,9 @@ fn removed(pool: &[ObjectId], count: usize) -> CostNeed {
 }
 
 /// Those of `pool` that a graveyard-exile part with `filter` (without its zone,
-/// [`anywhere`]) could exile once `part` has discarded or sacrificed them: the cards that go
-/// to `p`'s own graveyard (another player's card goes to that player's, CR 400.3) and aren't
-/// put somewhere else instead ([`put_elsewhere`]). None
+/// [`anywhere`]) could exile once `part` has discarded or sacrificed them, each with the cards
+/// it could then exile: the cards that go to `p`'s own graveyard (another player's card goes to
+/// that player's, CR 400.3) and aren't put somewhere else instead ([`put_elsewhere`]). None
 /// for a cost paid as a permanent enters: what it discards or sacrifices leaves along with
 /// the permanent's entering, so it can't be exiled for that too (CR 614.13a).
 fn fed(
@@ -580,21 +643,24 @@ fn fed(
     pool: &[ObjectId],
     filter: &Filter,
     ctx: &Ctx,
-) -> Vec<ObjectId> {
+) -> Vec<Fed> {
     if !feeds_graveyard(part) || recording(g) {
         return Vec::new();
     }
-    let goes_there = |c: &ObjectId| {
+    let going_there = |c: &ObjectId| {
         let o = g.obj(*c);
         if matches!(o.zone, Zone::Hand(_)) {
-            return crate::draw_rules::usable_for_cost(g, *c, filter, ctx)
+            let there = crate::draw_rules::usable_for_cost(g, *c, filter, ctx)
                 && !put_elsewhere(g, p, *c, MoveCause::Discard);
+            return there.then(|| (*c, vec![*c]));
         }
-        o.owner == p
-            && matches_as_card(g, o, filter, ctx)
-            && !put_elsewhere(g, p, *c, MoveCause::Sacrifice)
+        if o.owner != p {
+            return None;
+        }
+        let cards = matching_as_cards(g, o, filter, ctx);
+        (!cards.is_empty() && !put_elsewhere(g, p, *c, MoveCause::Sacrifice)).then_some((*c, cards))
     };
-    pool.iter().copied().filter(goes_there).collect()
+    pool.iter().filter_map(going_there).collect()
 }
 
 /// Whether `parts`, some of which take cards from the graveyard ([`judged_together`]), can
@@ -647,13 +713,23 @@ pub(crate) fn put_elsewhere(g: &Game, p: PlayerId, o: ObjectId, cause: MoveCause
 /// effects do to cards in graveyards isn't looked for. A melded or merged permanent does if one
 /// of the cards it will be does ([`cards_it_will_be`]).
 pub(crate) fn matches_as_card(g: &Game, o: &GameObject, f: &Filter, ctx: &Ctx) -> bool {
-    cards_it_will_be(g, o).any(|c| {
+    !matching_as_cards(g, o, f, ctx).is_empty()
+}
+
+/// The cards that the permanent `o` will be in the graveyard that match `f`
+/// ([`matches_as_card`]).
+fn matching_as_cards(g: &Game, o: &GameObject, f: &Filter, ctx: &Ctx) -> Vec<ObjectId> {
+    let matching = |c: &&GameObject| {
         let Some(card) = &c.card else {
             return g.matches(c.id, f, ctx);
         };
         let chars = card.characteristics(FaceState::Front);
         crate::casting::matches_with_chars_as(g, c.id, &chars, false, f, ctx)
-    })
+    };
+    cards_it_will_be(g, o)
+        .filter(matching)
+        .map(|c| c.id)
+        .collect()
 }
 
 /// The cards the permanent `o` will be in the graveyard: each that represents it if it's a melded
@@ -671,8 +747,8 @@ fn cards_it_will_be<'a>(g: &'a Game, o: &GameObject) -> impl Iterator<Item = &'a
 /// Left out, so that a payment that needs them isn't offered (register
 /// `default-cost-helpers`): an ability that costs mana itself (Chromatic Star), and, for
 /// delve, a permanent chosen for an ability that sacrifices any of a kind (Phyrexian Altar;
-/// [`fed_by_choice`] for the other parts). A merged permanent counts as one card, though it
-/// becomes several.
+/// [`fed_by_choice`] for the other parts). For delve, a merged permanent counts as one card,
+/// though it becomes several.
 pub(crate) fn sacrificed_for_own_mana(g: &Game, p: PlayerId) -> Vec<ObjectId> {
     let sacrifices_itself = |a: &Ability| {
         matches!(&a.kind, AbilityKind::Activated(act) if act.is_mana_ability
@@ -812,9 +888,9 @@ const MAX_FED_WAYS: usize = 60;
 /// (Or the permanent with that ability: Skirk Prospector's "Sacrifice a Goblin: Add {R}.", or
 /// Gemstone Mine's, which sacrifices it with the last counter.) It's tapped for mana of its own
 /// before that if the rest of the cost needs it. Tried only when there's no other payment, with
-/// one such permanent, where its card is the last one the cost lacks: each try plays out the
-/// sacrifice on a copy of the game. (An ability exists independently of its source once it's
-/// been activated, CR 113.7a.)
+/// one such permanent, where its card is the last one the cost lacks (its cards the last ones, if
+/// it's a melded or merged permanent): each try plays out the sacrifice on a copy of the game. (An
+/// ability exists independently of its source once it's been activated, CR 113.7a.)
 #[allow(clippy::too_many_arguments)]
 fn fed_by_choice(
     g: &Game,
@@ -830,16 +906,26 @@ fn fed_by_choice(
     let takes = Takes::of(g, p, parts, src, Some(chars), ctx);
     let exiling = parts.iter().filter(|c| judged_together(c));
     let exiling = exiling.filter_map(|c| Some((c, exiled_filter(c)?)));
+    let exiling = exiling.map(|(c, f)| may_feed(g, p, c, chars, ctx).then(|| anywhere(f)));
+    let exiling: Vec<Option<Filter>> = exiling.collect();
+    let own = || g.permanents().filter(|o| o.controller == p && o.owner == p);
     let mut objects: Vec<ObjectId> = Vec::new();
-    for (i, (part, filter)) in exiling.enumerate() {
-        if !may_feed(g, p, part, chars, ctx) || !takes.met_but_for_one(i) {
+    for (i, f) in exiling.iter().enumerate() {
+        let Some(f) = f.as_ref().filter(|_| takes.met_but_for_one(i)) else {
             continue;
-        }
-        let f = anywhere(filter);
-        let cards = g
-            .permanents()
-            .filter(|o| o.controller == p && o.owner == p && matches_as_card(g, o, &f, ctx));
+        };
+        let cards = own().filter(|o| matches_as_card(g, o, f, ctx));
         objects.extend(cards.map(|o| o.id));
+    }
+    for o in own().filter(|o| cards_it_will_be(g, o).nth(1).is_some()) {
+        let cards = |f: &Option<Filter>| {
+            let f = f.as_ref();
+            f.map_or(Vec::new(), |f| matching_as_cards(g, o, f, ctx))
+        };
+        let takes = takes.once_fed(o.id, exiling.iter().map(cards).collect());
+        if !objects.contains(&o.id) && takes.ways().iter().any(|w| takes.met(w)) {
+            objects.push(o.id);
+        }
     }
     if objects.is_empty() {
         return None;
@@ -891,11 +977,11 @@ fn spend_with_own_cards(
             s.cost_needs.push(removed(evidence, evidence.len()));
         }
         let fed = takes.exiles.iter().zip(&w.permanents);
+        let fed = fed
+            .filter(|(_, k)| **k > 0)
+            .map(|(e, k)| (e.permanents.iter().map(|(o, _)| *o).collect(), *k));
         s.fed = FedToDelve {
-            needed: fed
-                .filter(|(_, k)| **k > 0)
-                .map(|(e, k)| (e.permanents.clone(), *k))
-                .collect(),
+            needed: fed.chain(w.whole.iter().map(|o| (vec![*o], 1))).collect(),
             most,
             ..spend.fed.clone()
         };

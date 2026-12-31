@@ -1040,10 +1040,11 @@ fn export_permanent(
             Err(e) => omitted.push(e),
         }
     }
-    // To the reference, a token leaves no card for another part of the cost.
+    // To the reference, a permanent leaves one card for another part of the cost, a token none.
     let parts = crate::merge::physical_components(g, o.id);
-    if o.is_token() && parts.iter().any(|c| !g.obj(*c).is_token()) {
-        omitted.push("a card merged with a token on top".into());
+    let cards = parts.iter().filter(|c| !g.obj(**c).is_token()).count();
+    if cards > usize::from(!o.is_token()) {
+        omitted.push("the cards of a melded or merged permanent".into());
     }
     let counters: Map<String, J> = o
         .counters

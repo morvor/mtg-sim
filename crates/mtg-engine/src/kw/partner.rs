@@ -358,6 +358,12 @@ pub fn commander_tax(g: &Game, p: PlayerId, card: ObjectId) -> u32 {
 /// are still counted separately (CR 702.124d): each is keyed by its name and the card's
 /// first object as well.
 pub fn commander_key(g: &Game, id: ObjectId) -> SmolStr {
+    key_of(g, id, id)
+}
+
+/// [`commander_key`] for the card `id`, which the object `was` was: `id` itself, or a permanent
+/// it's one of the components of (CR 731.2).
+fn key_of(g: &Game, id: ObjectId, was: ObjectId) -> SmolStr {
     let o = g.obj(id);
     let name = o
         .card
@@ -373,7 +379,7 @@ pub fn commander_key(g: &Game, id: ObjectId) -> SmolStr {
     if same_name < 2 {
         return name;
     }
-    let mut first = id;
+    let mut first = was;
     while let Some(p) = g.obj(first).prev {
         first = p;
     }
@@ -387,8 +393,8 @@ pub fn commander_key(g: &Game, id: ObjectId) -> SmolStr {
 /// that two players' commanders aren't added up as one. (Not by its card's first object: the
 /// card may be one of those that represent a merged permanent, CR 903.3c, and later be a
 /// permanent by itself, the same commander throughout.)
-pub fn commander_damage_key(g: &Game, id: ObjectId) -> SmolStr {
-    let key = commander_key(g, id);
+pub fn commander_damage_key(g: &Game, id: ObjectId, was: ObjectId) -> SmolStr {
+    let key = key_of(g, id, was);
     if key.contains(COPY_KEY) {
         return key;
     }

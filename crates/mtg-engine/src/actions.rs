@@ -2677,11 +2677,10 @@ impl Game {
                 *dealt = dealt.saturating_add(amount);
                 if combat && src.is_commander {
                     // CR 903.10a
-                    let key = crate::commander_rules::commander_damage_key(self, source);
-                    *self.players[p.idx()]
-                        .commander_damage
-                        .entry(key)
-                        .or_insert(0) += amount;
+                    for key in crate::commander_rules::commander_damage_keys(self, source) {
+                        let dealt = &mut self.players[p.idx()].commander_damage;
+                        *dealt.entry(key).or_insert(0) += amount;
+                    }
                 }
             }
             Entity::Object(o) => {

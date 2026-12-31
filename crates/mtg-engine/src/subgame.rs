@@ -63,7 +63,7 @@ pub struct SubgameState {
     /// 730.2). As their cards return (CR 730.5, 730.5c), each returning card's new object
     /// follows the object it was (`GameObject::prev`, CR 400.7), so that it's the same
     /// commander (CR 903.3: the designation is the card's): its commander damage is counted
-    /// under the same key (CR 903.10a, `commander_damage_key`).
+    /// under the same key (CR 903.10a, `commander_damage_keys`).
     pub commanders_away: Vec<ObjectId>,
 }
 

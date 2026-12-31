@@ -574,15 +574,19 @@ pub fn may_bring_in(g: &Game, card: ObjectId, to: Zone) -> bool {
     )
 }
 
-/// The commander a source of combat damage is, for counting commander damage
-/// (CR 903.10a): the card that is the commander — the commander component of a merged or
-/// melded commander (CR 903.3b, 903.3c) — whatever the permanent's name is now.
-pub fn commander_damage_key(g: &Game, id: ObjectId) -> smol_str::SmolStr {
-    crate::merge::physical_components(g, id)
-        .into_iter()
-        .find(|c| g.obj(*c).is_commander)
-        .map(|c| crate::kw::partner::commander_damage_key(g, c))
-        .unwrap_or_else(|| crate::kw::partner::commander_damage_key(g, id))
+/// The commanders a source of combat damage is, for counting commander damage (CR 903.10a):
+/// the cards that are commanders, among those that represent a merged or melded commander
+/// (CR 903.3b, 903.3c), whatever the permanent's name is now.
+pub fn commander_damage_keys(g: &Game, id: ObjectId) -> Vec<smol_str::SmolStr> {
+    let own = crate::merge::first_component(g, id);
+    let cards = crate::merge::represented_by(g, id).into_iter();
+    let commanders = cards.filter(|c| g.obj(*c).is_commander);
+    let key = |c: ObjectId| {
+        // (The card that the permanent was before others merged with it is what that was.)
+        let was = if c == own { id } else { c };
+        crate::kw::partner::commander_damage_key(g, c, was)
+    };
+    commanders.map(key).collect()
 }
 
 // --- "Your commander" (CR 903.3d, 903.3e) --------------------------------------------
