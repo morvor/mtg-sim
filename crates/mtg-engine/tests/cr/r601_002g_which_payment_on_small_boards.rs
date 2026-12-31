@@ -29,12 +29,14 @@ fn way(makes: &'static [&'static str], life: i32, gone: bool) -> Way {
     Way { makes, life, gone }
 }
 
-const SOURCES: [&str; 12] = [
+const SOURCES: [&str; 14] = [
     "Wastes",
     "Swamp",
     "Caves of Koilos",
     "City of Brass",
     "Mana Confluence",
+    "Nurturing Peatland",
+    "Silent Clearing",
     "Ancient Tomb",
     "Lotus Petal",
     "Blood Pet",
@@ -43,6 +45,11 @@ const SOURCES: [&str; 12] = [
     "Skull of Ramos",
     "Elves of Deep Shadow",
 ];
+
+/// Those whose mana costs life, not damage: it doesn't matter which of them it's paid to.
+fn pays_life(name: &str) -> bool {
+    ["Mana Confluence", "Nurturing Peatland", "Silent Clearing"].contains(&name)
+}
 
 fn ways(name: &str) -> Vec<Way> {
     match name {
@@ -55,6 +62,9 @@ fn ways(name: &str) -> Vec<Way> {
         "City of Brass" => vec![way(&[ANY], 1, false)],
         // "{T}, Pay 1 life: Add one mana of any color."
         "Mana Confluence" => vec![way(&[ANY], 1, false)],
+        // "{T}, Pay 1 life: Add {B} or {G}." "... {W} or {B}."
+        "Nurturing Peatland" => vec![way(&["BG"], 1, false)],
+        "Silent Clearing" => vec![way(&["WB"], 1, false)],
         // "{T}: Add {C}{C}. This land deals 2 damage to you."
         "Ancient Tomb" => vec![way(&["C", "C"], 2, false)],
         // "{T}, Sacrifice this artifact: Add one mana of any color."
@@ -123,9 +133,9 @@ fn payments(board: &[&str], symbols: &[&str], generic: usize) -> Vec<Costs> {
         if pays(symbols, generic, &units) {
             let mut costs = Costs::new();
             for (name, w) in used {
-                let kind = match name {
-                    "Mana Confluence" => "life".to_string(),
-                    _ => format!("damage from {name}"),
+                let kind = match pays_life(name) {
+                    true => "life".to_string(),
+                    false => format!("damage from {name}"),
                 };
                 if w.life > 0 {
                     *costs.entry(kind).or_default() += w.life;
@@ -187,7 +197,7 @@ fn the_payments_offered_are_those_there_are() {
             .collect();
         let generic = r.below(3);
         // (Enough to pay life for all of them, but not always to survive that.)
-        let life = if board.contains(&"Mana Confluence") {
+        let life = if board.iter().any(|name| pays_life(name)) {
             20
         } else {
             [20, 1, 2, 3][r.below(4)]

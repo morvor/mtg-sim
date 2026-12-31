@@ -2599,16 +2599,12 @@ pub fn mana_sources_with(
     sources_inner(g, p, reserve, reserve_may_tap, false, None, None, None)
 }
 
-/// The permanents with a mana ability `p` could activate now that taps, sacrifices or exiles
-/// them: one of them tapped to pay for something else (convoke, improvise) makes no mana.
-pub(crate) fn used_up_for_mana(g: &Game, p: PlayerId) -> Vec<ObjectId> {
+/// The mana abilities `p` could activate now that tap, sacrifice or exile their own permanent: if
+/// that's tapped to pay for something else (convoke, improvise), it makes no mana.
+pub(crate) fn used_up_for_mana(g: &Game, p: PlayerId) -> Vec<ManaSource> {
     let listed = |filters| sources_inner(g, p, None, false, filters, None, None, Some(1));
     let sources = [false, true].into_iter().flat_map(listed);
-    let used_up = |s: ManaSource| (s.taps() || s.sacrifices()).then_some(s.obj);
-    let mut out: Vec<ObjectId> = sources.filter_map(used_up).collect();
-    out.sort();
-    out.dedup();
-    out
+    sources.filter(|s| s.taps() || s.sacrifices()).collect()
 }
 
 /// Whether the cost of a mana ability `p` could activate now takes one of `objects`, whichever its

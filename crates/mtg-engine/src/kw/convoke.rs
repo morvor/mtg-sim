@@ -14,7 +14,7 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::mana::{CostNeed, ManaCost, ManaSymbol, SpendContext};
-use crate::mana_abilities::price::{at_the_least, Price};
+use crate::mana_abilities::price::{at_the_least, those_not_for_mana_first, Price};
 use crate::object::Zone;
 use crate::rule_statics::payment::CostOf;
 use crate::types::*;
@@ -453,8 +453,7 @@ fn default_choice(
         return Ok(vec![]);
     }
     let mut order = cands.to_vec();
-    let for_mana = crate::mana_abilities::used_up_for_mana(g, p);
-    order.sort_by_key(|c| for_mana.contains(c));
+    those_not_for_mana_first(g, p, &mut order);
     // Without enough of them for any choice, none is tried.
     if !could_be_enough(g, p, spell, cost, cands) {
         let assign = matching(&colors_of(g, &order), &slots(m).0);
@@ -498,11 +497,15 @@ fn default_choice(
     // {G}, and Utopia Tree makes the {W}).
     let most = order.len().min(most);
     let fewer = sets(g, &chosen, chosen.len().saturating_sub(1));
-    let found = fewer.chain(sets(g, &order, most)).find(|set| {
-        let (rest, assign) = remaining_for(g, p, spell, cost, m, set);
-        assign.iter().all(|a| a.is_some()) && payable(g, &rest, set).is_some()
-    });
-    found.ok_or(chosen)
+    let sets: Vec<Vec<ObjectId>> = fewer.chain(sets(g, &order, most)).collect();
+    let each = |g: &Game, i: usize| {
+        let (rest, assign) = remaining_for(g, p, spell, cost, m, &sets[i]);
+        match assign.iter().all(|a| a.is_some()) {
+            true => Some((sets[i].clone(), payable(g, &rest, &sets[i])?)),
+            false => None,
+        }
+    };
+    at_the_least(g, p, sets.len(), each).ok_or(chosen)
 }
 
 pub struct Convoke;

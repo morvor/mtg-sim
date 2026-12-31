@@ -20,14 +20,15 @@ struct Left {
 }
 
 /// How many permanents a player has where a search takes as many steps as is said; with more,
-/// each step takes longer, and there are fewer.
-const USUAL_BOARD: usize = 10;
+/// each step takes longer, as does each search beside its steps, and there are fewer.
+const USUAL_BOARD: usize = 20;
 
 impl StepsLeft {
     /// `n` of them, or fewer if `p` has many permanents.
     pub(super) fn new(g: &Game, p: PlayerId, n: usize) -> StepsLeft {
         let permanents = g.permanents().filter(|o| o.controller == p).count();
-        StepsLeft::of(n * USUAL_BOARD / permanents.max(USUAL_BOARD))
+        let of_usual = |n: usize| n * USUAL_BOARD / permanents.max(USUAL_BOARD);
+        StepsLeft::of(of_usual(of_usual(n)))
     }
 
     fn of(n: usize) -> StepsLeft {

@@ -2200,8 +2200,9 @@ pub(crate) fn spend_context(
 
 /// The payment of `need`, what's left to pay with mana of the total cost `cost` of `spell`, judged
 /// as the casting pays it (`spend`: [`spend_context`] for the keyword `by`), and what it's planned
-/// with. It leaves `taken`, what the spell's keywords take (the cards delve exiles), and what the
-/// other parts of the cost do (CR 118.3, 601.2h), the cards they take from the graveyard included:
+/// with. It leaves `taken`, what the spell's keywords take (the cards delve exiles; the first of its
+/// needs), and what the other parts of the cost do (CR 118.3, 601.2h), the cards they take from the
+/// graveyard included:
 /// Cryptex doesn't exile the only one for "As an additional cost to cast this spell, collect
 /// evidence 3."
 #[allow(clippy::too_many_arguments)]
@@ -2223,7 +2224,7 @@ pub(crate) fn plan_leaving(
         // (What the parts take is for `cost_order` to add.)
         spend.cost_needs = crate::next_spell::cast_grant_needs(g, p, spell, chars, &[by]);
     }
-    spend.cost_needs.extend(taken);
+    spend.cost_needs.splice(0..0, taken);
     let its = Some(spell);
     if shares_graveyard {
         let mut ctx = Ctx::new(its, p);

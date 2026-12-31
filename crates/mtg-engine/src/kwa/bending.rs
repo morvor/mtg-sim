@@ -409,8 +409,9 @@ fn to_tap(pool: &[ObjectId], count: usize) -> CostNeed {
 /// paid for `src` (CR 701.67a). They're tapped as the cost is paid, after mana abilities are
 /// activated (CR 601.2g-h), so they can't make the mana that pays the rest: `payable` gives, if
 /// that can be paid, what it leaves to tap, and what that costs. If it can't be with those chosen,
-/// and by default: as few as have the rest paid at the lowest price ([`at_the_least`]), first artifacts and creatures that couldn't make mana
-/// (sparing the source), then the others. `None` if nothing pays it.
+/// and by default: as few as have the rest paid at the lowest price ([`at_the_least`]), and of those
+/// that do, first artifacts and creatures that couldn't make mana (sparing the source), then the
+/// others. `None` if nothing pays it.
 pub(crate) fn choose_tapped(
     g: &mut Game,
     p: PlayerId,
@@ -453,10 +454,11 @@ pub(crate) fn choose_tapped(
         let tapping = |g: &Game, i: usize| {
             let k = numbers[i].0;
             let (left, price) = with(g, &cands, k)?;
-            Some(((k, left), price))
+            Some(((k, left, price), price))
         };
-        let (k, left) = at_the_least(g, p, numbers.len(), tapping)?;
-        Some(with(g, &cands[..k], k).map_or(left, |(first, _)| first))
+        let (k, left, price) = at_the_least(g, p, numbers.len(), tapping)?;
+        let first = with(g, &cands[..k], k).filter(|(_, of_first)| *of_first <= price);
+        Some(first.map_or(left, |(first, _)| first))
     })?;
     Some(Waterbent {
         cost: rest(tapped.len()),

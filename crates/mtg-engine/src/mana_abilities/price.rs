@@ -21,6 +21,8 @@ use crate::keywords::KeywordKind;
 use crate::mana::SpendContext;
 use crate::object::GameObject;
 use crate::types::*;
+use std::cmp::Reverse;
+use std::collections::BTreeSet;
 
 /// What activating a mana ability takes besides life ([`ManaSource::cost_rank`]): a land's {T}.
 pub(crate) const TAPS_LAND: u8 = 0;
@@ -168,21 +170,43 @@ pub(crate) fn of_itself(o: &GameObject) -> u8 {
     }
 }
 
-/// The more of these ways there are, the fewer of them are tried ([`at_the_least`]).
-const EACH_WAY: usize = 8;
+/// Puts the permanents `of` that pay for part of a cost by being tapped (convoke, improvise) in the
+/// order they do so by default: first those that couldn't be tapped, sacrificed or exiled for mana
+/// of their own now, then those whose own costs the most, and of those that cost the same the ones
+/// that make the least, or of the fewest types.
+pub(crate) fn those_not_for_mana_first(g: &Game, p: PlayerId, of: &mut [ObjectId]) {
+    let sources = super::used_up_for_mana(g, p);
+    let mana = |s: &ManaSource| {
+        let cost = s.mana.as_ref().map_or(0, |m| m.mana_value());
+        s.units.len() as i32 - cost as i32
+    };
+    let types = |s: &ManaSource| s.units.iter().flatten().collect::<BTreeSet<_>>().len();
+    of.sort_by_cached_key(|o| {
+        let own = sources.iter().filter(|s| s.obj == *o);
+        let own = own.map(|s| {
+            let price = Price::with(life_of(s), s.cost_rank);
+            (price, Reverse((mana(s), types(s))))
+        });
+        own.min()
+            .map(|(price, Reverse(made))| (Reverse(price), made))
+    });
+}
 
 /// How many symbols are tried for each of the ways after the first that can be, and for all of them
-/// ([`StepsLeft`]).
+/// ([`StepsLeft`]); each is counted as some at least, for what else planning it takes
+/// ([`at_the_least`]).
 const STEPS_FOR_A_WAY: usize = 400;
-const STEPS_FOR_WAYS: usize = 2000;
+const STEPS_FOR_WAYS: usize = 3000;
+const STEPS_AT_LEAST: usize = 40;
 
-/// The first of so many `ways` that leaves a payment `p` can make at the lowest price, as `planned`
-/// gives it for each (with the game to plan it in); none is tried after one that leaves only
-/// permanents to tap for mana. So what pays for part of a cost by being tapped or exiled (convoke,
-/// improvise, delve) does so by default before a Treasure is sacrificed or life paid, but not before
-/// a land is tapped (register `default-cost-helpers`). Each way taps or exiles one more than the one
-/// before it, so that the rest costs less, if anything: of many, those that show where it does are
-/// tried. Once there's a payment, a cheaper one is looked for more quickly.
+/// The one of so many `ways` that leaves a payment `p` can make at the lowest price, as `planned`
+/// gives it for each (with the game to plan it in), and of those the first: the first that can be
+/// paid, if that leaves only permanents to tap for mana. So what pays for part of a cost by being
+/// tapped or exiled (convoke, improvise, delve) does so by default before a Treasure is sacrificed or
+/// life paid, but not before a land is tapped (register `default-cost-helpers`). As a rule each way
+/// taps or exiles one more than the one before it, so that the rest costs less, if anything, until
+/// what's tapped is needed for its mana. Once there's a payment, a cheaper one is looked for more
+/// quickly, and where there isn't the time to try each way, those that show most.
 pub(crate) fn at_the_least<T>(
     g: &Game,
     p: PlayerId,
@@ -202,48 +226,44 @@ pub(crate) fn at_the_least<T>(
     g.special.short_search = true;
     let steps = StepsLeft::new(&g, p, STEPS_FOR_WAYS);
     let for_each = StepsLeft::new(&g, p, STEPS_FOR_A_WAY).left();
-    let mut planned = |i: usize| {
+    let mut tried = vec![false; ways];
+    tried[..=first].fill(true);
+    // Where the best is, the last known to pay, and the first after it that doesn't.
+    let (mut at, mut paid, mut unpaid) = (first, first, ways);
+    while steps.left() > 0 {
+        let between = |a: usize, b: usize| (b > a + 1).then(|| a + (b - a) / 2);
+        // The last that pays, about; the first that's as cheap as the best; then those next to it.
+        let last = || match tried[ways - 1] {
+            true => between(paid, unpaid),
+            false => Some(ways - 1),
+        };
+        let as_cheap = || between((0..at).rfind(|i| tried[*i])?, at);
+        let next_to_it = || {
+            let left = (0..ways).filter(|i| !tried[*i]);
+            left.min_by_key(|i| i.abs_diff(at))
+        };
+        let next = match best.1 == free {
+            true => as_cheap(),
+            false => last().or_else(as_cheap).or_else(next_to_it),
+        };
+        let Some(i) = next else {
+            break;
+        };
+        tried[i] = true;
         let some = steps.some(for_each);
         let had = some.left();
         g.special.steps_left = Some(some.clone());
         let way = planned(&g, i);
-        steps.take(had - some.left(), false);
-        way
-    };
-    let others = first + 1..ways;
-    if others.len() <= EACH_WAY {
-        for i in others {
-            if best.1 == free || steps.left() == 0 {
-                break;
-            }
-            if let Some(way) = planned(i).filter(|way| way.1 < best.1) {
-                best = way;
-            }
-        }
-        return Some(best.0);
-    }
-    // One of the last that pay (their mana abilities may need some of what's tapped), and the first
-    // that's as cheap: after the last known to be dearer.
-    let (mut paid, mut unpaid) = (first, ways);
-    let (mut dearer, mut cheapest) = (first, first);
-    let mut i = ways - 1;
-    while i > paid && best.1 != free && steps.left() > 0 {
-        match planned(i) {
+        steps.take((had - some.left()).max(STEPS_AT_LEAST), false);
+        match way {
             Some(way) => {
-                if way.1 < best.1 {
-                    (dearer, cheapest, best) = (paid, i, way);
+                paid = paid.max(i);
+                if (way.1, i) < (best.1, at) {
+                    (best, at) = (way, i);
                 }
-                paid = i;
             }
-            None => unpaid = i,
-        }
-        i = paid + (unpaid - paid) / 2;
-    }
-    while cheapest - dearer > 1 && steps.left() > 0 {
-        let i = dearer + (cheapest - dearer) / 2;
-        match planned(i).filter(|way| way.1 <= best.1) {
-            Some(way) => (cheapest, best) = (i, way),
-            None => dearer = i,
+            None if i > paid => unpaid = unpaid.min(i),
+            None => {}
         }
     }
     Some(best.0)

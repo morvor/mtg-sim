@@ -12,8 +12,9 @@ use crate::casting::Illegal;
 use crate::decision::{Answer, Decision};
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
-use crate::mana::CostNeed;
-use crate::mana_abilities::price::at_the_least;
+use crate::mana::{CostNeed, SpendContext};
+use crate::mana_abilities::left_for_needs;
+use crate::mana_abilities::price::{at_the_least, those_not_for_mana_first, Price};
 use crate::object::Zone;
 use crate::types::*;
 use std::collections::BTreeSet;
@@ -39,11 +40,46 @@ fn granter(g: &Game, p: PlayerId, spell: ObjectId, cands: &[ObjectId]) -> Option
     cands.iter().copied().find(|c| all && pool.contains(c))
 }
 
-/// The default choice: no artifacts if permanents tapped for mana pay all of it; else artifacts (preferring
-/// ones that can't pay for the spell another way: one that gives it improvise, [`granter`], then
-/// those that couldn't be tapped or sacrificed for their own mana now), as many as have the rest
-/// paid at the lowest price ([`at_the_least`], [`price_once_tapped`], `strictly` or not), or as many
-/// of them as leave one that can be paid. `Err` if there's none: as many as may be tapped.
+/// The `n` of `artifacts` that the payment planned for the rest of `cost` leaves to tap, and what it
+/// costs: Memnite isn't one of them if Springleaf Drum taps it. `None` if there's none.
+fn left_to_tap(
+    g: &Game,
+    p: PlayerId,
+    spell: ObjectId,
+    cost: &Cost,
+    artifacts: &[ObjectId],
+    n: usize,
+) -> Option<(Vec<ObjectId>, Price)> {
+    let mut cost = cost.clone();
+    cost.mana.as_mut()?.reduce_generic(n as u32);
+    let (chars, method) = (&g.obj(spell).chars, super::cast_method(g, spell));
+    let by = KeywordKind::Improvise;
+    let to_tap = CostNeed {
+        pool: artifacts.to_vec(),
+        count: n,
+        taps: true,
+    };
+    let planned = |(rest, taken): (Cost, Vec<CostNeed>)| {
+        let spend = SpendContext {
+            mana_paid_otherwise: n > 0 || rest.mana != cost.mana,
+            ..super::spend_context(g, p, spell, chars, &method, &cost, by)
+        };
+        let taken = std::iter::once(to_tap.clone()).chain(taken).collect();
+        let m = rest.mana.as_ref()?;
+        let (plan, spend) = super::plan_leaving(g, p, spell, &cost, m, &spend, by, taken)?;
+        let left = left_for_needs(g, &plan, &spend).into_iter().next()?;
+        Some((left, Price::of(g, p, &plan, &spend)))
+    };
+    let rests = super::left_by_those_after(g, p, spell, &cost).into_iter();
+    rests.filter_map(planned).min_by_key(|(_, price)| *price)
+}
+
+/// The default choice: no artifacts if permanents tapped for mana pay all of it; else artifacts
+/// (preferring ones that can't pay for the spell another way: one that gives it improvise,
+/// [`granter`], then those that couldn't be tapped or sacrificed for their own mana now), as many as
+/// have the rest paid at the lowest price ([`at_the_least`], [`price_once_tapped`], `strictly` or
+/// not), or others if that has it paid at a lower one ([`left_to_tap`]), or as many of them as leave
+/// one that can be paid. `Err` if there's none: as many as may be tapped.
 fn default_choice(
     g: &Game,
     p: PlayerId,
@@ -54,8 +90,7 @@ fn default_choice(
 ) -> Result<Vec<ObjectId>, Vec<ObjectId>> {
     let generic = cost.mana.as_ref().map_or(0, |m| m.generic_amount());
     let mut order = cands.to_vec();
-    let for_mana = crate::mana_abilities::used_up_for_mana(g, p);
-    order.sort_by_key(|c| for_mana.contains(c));
+    those_not_for_mana_first(g, p, &mut order);
     let granter = granter(g, p, spell, &order);
     order.sort_by_key(|c| Some(*c) != granter);
     // The artifacts in `set` tapped: no mana ability may then tap, sacrifice or exile them
@@ -72,17 +107,35 @@ fn default_choice(
     if !could_be_enough(g, p, spell, cost, cands) {
         return Err(order[..max].to_vec());
     }
-    let first = |g: &Game, n: usize| Some((&order[..n], payable(g, &order[..n])?));
-    if let Some(set) = at_the_least(g, p, max + 1, first) {
-        return Ok(set.to_vec());
+    let first = |g: &Game, n: usize| {
+        let price = payable(g, &order[..n])?;
+        Some(((order[..n].to_vec(), price), price))
+    };
+    let first = at_the_least(g, p, max + 1, first);
+    let only_taps = first.as_ref().is_some_and(|(_, price)| price.only_taps());
+    if strictly && !only_taps && !g.special.short_search {
+        // A mana ability may need one of the first artifacts (a Mox pays the {U}, and the
+        // Powerstone after it, whose mana can't be spent on the spell, should be tapped).
+        let others = |g: &Game, n: usize| {
+            let (left, _) = left_to_tap(g, p, spell, cost, &order, n)?;
+            let price = payable(g, &left)?;
+            Some(((left, price), price))
+        };
+        let cheaper = |price: Price| first.as_ref().is_none_or(|(_, first)| price < *first);
+        let others = at_the_least(g, p, max + 1, others);
+        if let Some((set, _)) = others.filter(|(_, price)| cheaper(*price)) {
+            return Ok(set);
+        }
+    }
+    if let Some((set, _)) = first {
+        return Ok(set);
     }
     if g.special.short_search {
         return Err(order[..max].to_vec());
     }
-    // A mana ability needs one of the first artifacts (a Mox pays the {U}, and the Powerstone
-    // after it, whose mana can't be spent on the spell, should be tapped).
-    let found = sets(g, &order, max).find(|set| payable(g, set).is_some());
-    found.ok_or_else(|| order[..max].to_vec())
+    let sets: Vec<Vec<ObjectId>> = sets(g, &order, max).collect();
+    let each = |g: &Game, i: usize| Some((sets[i].clone(), payable(g, &sets[i])?));
+    at_the_least(g, p, sets.len(), each).ok_or_else(|| order[..max].to_vec())
 }
 
 impl KeywordRules for Improvise {

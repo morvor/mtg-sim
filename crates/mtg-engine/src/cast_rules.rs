@@ -8,7 +8,7 @@ use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::mana::{ManaCost, ManaSymbol};
-use crate::mana_abilities::price::{at_the_least, Price};
+use crate::mana_abilities::price::{at_the_least, those_not_for_mana_first, Price};
 use crate::object::{Characteristics, Zone};
 use crate::types::{ObjectId, PlayerId};
 
@@ -599,14 +599,15 @@ fn default_taps(
         then.paid_otherwise.extend_from_slice(set);
         price(&then, &without(set.len()))
     };
-    let for_mana = crate::mana_abilities::used_up_for_mana(g, p);
     let mut order = cands.to_vec();
-    order.sort_by_key(|c| for_mana.contains(c));
+    those_not_for_mana_first(g, p, &mut order);
     let max = (mana_count(cost) as usize).min(order.len());
     let first = |g: &Game, n: usize| Some((order[..n].to_vec(), price(g, &order[..n])?));
-    let fewest = at_the_least(g, p, max + 1, first);
-    let mut others = crate::kw::convoke::sets(g, &order, max);
-    fewest.or_else(|| others.find(|s| price(g, s).is_some()))
+    at_the_least(g, p, max + 1, first).or_else(|| {
+        let sets: Vec<Vec<ObjectId>> = crate::kw::convoke::sets(g, &order, max).collect();
+        let each = |g: &Game, i: usize| Some((sets[i].clone(), price(g, &sets[i])?));
+        at_the_least(g, p, sets.len(), each)
+    })
 }
 
 /// As `p` pays the total cost of activating `a` of `src` (CR 602.2b, 601.2h): they may tap
