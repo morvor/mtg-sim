@@ -1,8 +1,9 @@
-//! An ability that triggers when a card is put into a graveyard "from anywhere" isn't caused to
-//! trigger by the permanent leaving the battlefield (CR 603.6c), so Gandalf the White doesn't make
-//! it trigger an additional time; a creature dying does cause it to trigger (Drivnod). Matt Tabak,
-//! Mar 19, 2026 (https://bsky.app/profile/wotcmatt.bsky.social/post/3mhgnfzosps2c), of Profane
-//! Memento: "It also left the battlefield, but that event was not what caused PM to trigger."
+//! An ability that triggers when a card is put into a graveyard, or into exile, "from anywhere"
+//! isn't caused to trigger by the permanent leaving the battlefield (CR 603.6c), so Gandalf the
+//! White doesn't make it trigger an additional time; a creature dying does cause it to trigger
+//! (Teysa Karlov, Drivnod). Matt Tabak, Mar 19, 2026
+//! (https://bsky.app/profile/wotcmatt.bsky.social/post/3mhgnfzosps2c), of Profane Memento: "It
+//! also left the battlefield, but that event was not what caused PM to trigger."
 
 use crate::r_s01_common::*;
 use crate::r_s02_common::destroy;
@@ -46,6 +47,20 @@ fn gandalf_doesnt_double_a_from_anywhere_ability() {
     // counter from this creature." P0's artifact is put into the graveyard.
     let (t, mine, n) = triggered(&["Gandalf the White", "Moonshadow"], P0, "Ornithopter");
     assert_eq!((n, t.counters(mine[1], MINUS1)), (1, 5), "{}", t.dump_log());
+    // The War Doctor: "Whenever one or more other permanents phase out and whenever one or more
+    // other cards are put into exile from anywhere, put a time counter on The War Doctor." P1's
+    // legendary creature is exiled.
+    supported("The War Doctor");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Gandalf the White");
+    let doctor = t.battlefield(P0, "The War Doctor");
+    let dog = t.battlefield(P1, "Isamaru, Hound of Konda");
+    t.g.exile_object(dog, None).unwrap();
+    t.g.flush_events();
+    t.settle();
+    assert_eq!(t.stack_len(), 1, "{}", t.dump_log());
+    t.resolve_all();
+    assert_eq!(t.counters(doctor, "time"), 1);
 }
 
 #[test]
@@ -73,21 +88,34 @@ fn gandalf_doubles_abilities_about_leaving_the_battlefield() {
 }
 
 #[test]
-fn drivnod_doubles_a_from_anywhere_ability_a_dying_creature_triggers() {
-    cr!("603.2d", "700.4");
+fn teysa_and_drivnod_double_a_from_anywhere_ability_a_dying_creature_triggers() {
+    cr!("603.2d", "603.10a", "700.4");
     interp!("from-anywhere-isnt-caused-by-leaving-the-battlefield");
     release_note!("Drivnod, Carnage Dominus", "ec522f7d");
-    let mine = ["Drivnod, Carnage Dominus", "Profane Memento"];
-    let (t, _, n) = triggered(&mine, P1, "Grizzly Bears");
-    assert_eq!((n, t.life(P0)), (2, 22), "{}", t.dump_log());
-    // "only if Drivnod and that permanent are both still on the battlefield immediately after":
-    // the ability doesn't look back in time.
-    let mut t = TestGame::new(2);
-    let drivnod = t.battlefield(P0, mine[0]);
-    t.battlefield(P0, mine[1]);
-    let bears = t.battlefield(P1, "Grizzly Bears");
-    t.g.destroy_all(vec![drivnod, bears], None, false);
-    t.g.flush_events();
-    t.settle();
-    assert_eq!(t.stack_len(), 1, "{}", t.dump_log());
+    ruling!(
+        "Teysa Karlov",
+        "If a creature dying at the same time as Teysa (including Teysa itself dying) causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time."
+    );
+    ruling!(
+        "Drivnod, Carnage Dominus",
+        "If a creature dying at the same time as Drivnod (including Drivnod itself dying) causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time."
+    );
+    for doubler in ["Teysa Karlov", "Drivnod, Carnage Dominus"] {
+        let (t, _, n) = triggered(&[doubler, "Profane Memento"], P1, "Grizzly Bears");
+        assert_eq!((n, t.life(P0)), (2, 22), "{doubler}: {}", t.dump_log());
+        // It dies with the Bears. Blood Artist's ability looks back at the board before that and
+        // is doubled for both creatures; the Memento's doesn't, and by then the doubler is gone.
+        for (watcher, triggers) in [("Blood Artist", 4), ("Profane Memento", 1)] {
+            let mut t = TestGame::new(2);
+            let dying = [
+                t.battlefield(P0, doubler),
+                t.battlefield(P1, "Grizzly Bears"),
+            ];
+            t.battlefield(P0, watcher);
+            t.g.destroy_all(dying.to_vec(), None, false);
+            t.g.flush_events();
+            t.settle();
+            assert_eq!(t.stack_len(), triggers, "{doubler}, {watcher}");
+        }
+    }
 }

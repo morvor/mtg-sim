@@ -751,7 +751,7 @@ impl Game {
                             } => Some(&**lb),
                             _ => None,
                         };
-                        let extra = self.additional_triggers(src, &t.trigger, &base, ev, lb);
+                        let extra = self.additional_triggers(src, trigger, &base, ev, lb);
                         extras.extend(std::iter::repeat_n(extra, matched.len()));
                     }
                     infos.extend(matched);
