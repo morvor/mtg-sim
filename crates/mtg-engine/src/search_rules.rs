@@ -121,15 +121,20 @@ pub fn begin(g: &mut Game, searcher: PlayerId, owner: PlayerId, ctx: &Ctx) -> bo
 }
 
 /// `searcher` starts looking through `owner`'s library for the resolving spell or ability
-/// in `ctx` ([`begin`], whose answer this gives): if it's their own, they may first cast the
-/// cards that can be cast while they search it, of the cards they see. A portion of the
-/// library the search is limited to is settled before that: casting one of its cards brings
-/// no other card into it.
+/// in `ctx` ([`begin`], whose answer this gives). As a search of their own library begins,
+/// they may cast the cards that can be cast while they search it, of the cards they see. A
+/// portion of the library the search is limited to is settled before that: casting one of
+/// its cards brings no other card into it. A further instruction of the same search comes
+/// once cards have been found, which is too late for that (Panglacial Wurm's ruling: "you
+/// must do so before you find any cards with the search effect").
 pub fn look_through(g: &mut Game, searcher: PlayerId, owner: PlayerId, ctx: &Ctx) -> bool {
     let new = begin(g, searcher, owner, ctx);
-    if searcher == owner {
+    if new && searcher == owner {
         let seen = searched_cards(g, searcher, owner, ctx);
-        crate::cast_rules::searching_library(g, searcher, &seen);
+        // CR 724.5: a player who controls them while they search decides (Opposition Agent).
+        crate::player_control::while_searching(g, searcher, |g| {
+            crate::cast_rules::searching_library(g, searcher, &seen);
+        });
     }
     // (Again in case paying for one of those cards shuffled the library.)
     begin(g, searcher, owner, ctx) || new
