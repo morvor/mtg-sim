@@ -1163,6 +1163,9 @@ Awaiting the user.
 - **`what-is-asked-of-several-cards-found-is-summed`**: An effect that finds both cards a melded or merged permanent became, and asks for that creature's toughness, uses the sum (interpretation, [zones-objects](interpretations/zones-objects.md#what-is-asked-of-several-cards-found-is-summed-an-effect-that-finds-both-cards-a-melded-or-merged-permanent-became-and-asks-for-that-creatures-toughness-uses-the-sum))
   - Question: Vanish into Memory exiles Chittering Host, a melded permanent: "At the beginning of your next upkeep, return that card to the battlefield under its owner's control. If you do, discard cards equal to that creature's toughness." …
   - Reading proposed: Provisional (review of work item engine-fixes-dec23-6, Dec 24, which made the spell return both cards). Four, the sum of the two toughnesses: "that creature" is each of the two, and what is asked of it has two answers, which are added up, as 607.3 says for "the exiled card" when there are several. …
+- **`companion-stays-revealed-outside-the-game`**: A companion a player revealed stays revealed for as long as it's outside the game (interpretation, [zones-objects](interpretations/zones-objects.md#companion-stays-revealed-outside-the-game-a-companion-a-player-revealed-stays-revealed-for-as-long-as-its-outside-the-game))
+  - Question: A player whose companion is Zirda, the Dawnwaker casts Mastermind's Acquisition for "Put a card you own from outside the game into your hand", which has them reveal nothing. Do the other players know whether the card was Zirda?
+  - Reading proposed: Provisional (work item rulesguru-6, Dec 30). Yes. The companion stays revealed outside the game for as long as it's there, so the others see it leave; any other card is taken unseen. In the player's hand it's a hidden card like any other.
 
 ## Revisit later
 
