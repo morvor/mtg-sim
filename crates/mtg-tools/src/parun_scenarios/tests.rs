@@ -113,3 +113,29 @@ fn an_unread_answer_nobody_needs() {
     let o = play(&t, Default::default()).expect("a scenario that can be played");
     assert!(!o.loose.is_empty());
 }
+
+#[test]
+fn a_question_a_blessing_and_a_trigger_without_a_source() {
+    let line = entries(&[
+        r#""check": {"View": {"of": "Prompt", "is": {"kind": "ChooseDiscard",
+            "offer": {"from": ["$s", "Forest"], "count": 1}}}}"#,
+        r#""check": {"View": {"of": "Designations", "player": "ann", "is": ["CitysBlessing"]}}"#,
+        r#""do": {"OrderTriggers": [null, "$s"]}"#,
+    ]);
+    let t = read(&scenario(SHOCK, &line)).expect("a scenario it can read");
+    let s = Ref::Label("s".into());
+    let want = [
+        What::Check(Fact::Question(Asked::Among {
+            of: vec![s.clone(), Ref::Named("Forest".into(), 1)],
+            least: Some(1),
+            most: Some(1),
+        })),
+        What::Check(Fact::PlayerDesignations(0, vec!["CitysBlessing".into()])),
+        What::Do(Move::Say(
+            Topic::OrderTriggers,
+            Said::Ordered(vec![Ref::NoSource, s]),
+        )),
+    ];
+    let got: Vec<What> = t.entries.into_iter().map(|e| e.what).collect();
+    assert_eq!(got, want);
+}

@@ -158,9 +158,9 @@ fn one_declaration(g: &Game, d: &Decision) -> Option<Answer> {
                 combat::required_attack_cost(g, *id, *to)
                     .is_none_or(|c| g.can_pay_cost(p, &c, Some(*id), &Ctx::new(Some(*id), p)))
             };
-            let mut v = v.by_ref().filter(|w| {
-                combat::attack_declaration_legal(g, options, w) && w.iter().all(pays)
-            });
+            let mut v = v
+                .by_ref()
+                .filter(|w| combat::attack_declaration_legal(g, options, w) && w.iter().all(pays));
             let one = v.next()?;
             v.next().is_none().then_some(Answer::Attackers(one))
         }
@@ -172,9 +172,9 @@ fn one_declaration(g: &Game, d: &Decision) -> Option<Answer> {
                 combat::block_cost_for(g, *id, &[*to])
                     .is_none_or(|c| g.can_pay_cost(p, &c, Some(*id), &Ctx::new(Some(*id), p)))
             };
-            let mut v = v.by_ref().filter(|w| {
-                combat::block_declaration_legal(g, options, w) && w.iter().all(pays)
-            });
+            let mut v = v
+                .by_ref()
+                .filter(|w| combat::block_declaration_legal(g, options, w) && w.iter().all(pays));
             let one = v.next()?;
             v.next().is_none().then_some(Answer::Blockers(one))
         }
@@ -343,7 +343,9 @@ fn words_of(s: &str) -> Vec<String> {
         }
         small = c.is_lowercase();
         if c.is_alphanumeric() {
-            out.last_mut().into_iter().for_each(|w| w.extend(c.to_lowercase()));
+            out.last_mut()
+                .into_iter()
+                .for_each(|w| w.extend(c.to_lowercase()));
         }
     }
     out.retain(|w| !w.is_empty());
@@ -410,7 +412,10 @@ fn unfit(g: &Game, d: &Decision, a: &Answer) -> Option<&'static str> {
     }
     let shares = |t: &&str| v.iter().all(|o| o.chars.has_subtype(t));
     let basics = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
-    if prompt.contains("that share a land type") && v.len() > 1 && !basics.iter().any(|t| shares(&t)) {
+    if prompt.contains("that share a land type")
+        && v.len() > 1
+        && !basics.iter().any(|t| shares(&t))
+    {
         return Some("they don't share a land type");
     }
     None
@@ -440,9 +445,7 @@ fn one_way(d: &Decision) -> Option<Answer> {
         {
             Answer::Number(*min)
         }
-        Decision::ChooseOption { options, .. } if options.len() == 1 => {
-            Answer::Index(0)
-        }
+        Decision::ChooseOption { options, .. } if options.len() == 1 => Answer::Index(0),
         // CR 702.19b: what's lethal comes first.
         Decision::AssignCombatDamage {
             amount,
@@ -1073,10 +1076,14 @@ impl State {
                 Some(fits(Answer::Index(options.iter().position(is)?)))
             }
             Decision::ChooseOption { options, .. }
-                if c.face.as_ref().is_some_and(|f| options.iter().any(|o| same_word(o, f))) =>
+                if c.face
+                    .as_ref()
+                    .is_some_and(|f| options.iter().any(|o| same_word(o, f))) =>
             {
                 let f = c.face.take()?;
-                Some(fits(Answer::Index(options.iter().position(|o| same_word(o, &f))?)))
+                Some(fits(Answer::Index(
+                    options.iter().position(|o| same_word(o, &f))?,
+                )))
             }
             Decision::ChooseOption { options, .. } => {
                 // (A group for each ability, empty where there's no choice of mana.)
@@ -1224,7 +1231,9 @@ impl State {
             _ => {}
         }
         // (A question for each player: "(for P2)".)
-        let seat = text.rsplit_once("(for P").and_then(|(_, n)| n.strip_suffix(')'));
+        let seat = text
+            .rsplit_once("(for P")
+            .and_then(|(_, n)| n.strip_suffix(')'));
         if let Some(n) = seat {
             let end = format!("#player{n}");
             if let Some(i) = could.iter().find(|i| slots[**i].0.ends_with(&end)) {
@@ -1263,7 +1272,10 @@ impl State {
                 if n > 0 {
                     self.loose.push((Loose::Question, what));
                 }
-                Ok(vec![*n.checked_sub(1).and_then(|n| others.get(n)).unwrap_or(i)])
+                Ok(vec![*n
+                    .checked_sub(1)
+                    .and_then(|n| others.get(n))
+                    .unwrap_or(i)])
             }
             _ => {
                 let i = self.way(could.len(), what);
@@ -1712,10 +1724,9 @@ impl State {
                 Move::Say(Topic::Number | Topic::X | Topic::OptionalCost, Said::Number(n)),
             ) => legal(Answer::Number(*n), None),
             // (How many, then how they're divided.)
-            (
-                Decision::ChooseNumber { prompt, .. },
-                Move::Say(Topic::Divide, Said::Amounts(v)),
-            ) if prompt.contains("distribute") => {
+            (Decision::ChooseNumber { prompt, .. }, Move::Say(Topic::Divide, Said::Amounts(v)))
+                if prompt.contains("distribute") =>
+            {
                 let n = v.iter().map(|(_, n)| *n as i64).sum();
                 legal(Answer::Number(n), Some(m.clone()))
             }
@@ -1984,9 +1995,9 @@ impl State {
                     || prompt.contains("draw up to ") =>
             {
                 // (One that doesn't top the bid passes.)
-                let bid = prompt.split_once("high bid of ").and_then(|(_, b)| {
-                    b.split(' ').next().and_then(|b| b.parse::<i64>().ok())
-                });
+                let bid = prompt
+                    .split_once("high bid of ")
+                    .and_then(|(_, b)| b.split(' ').next().and_then(|b| b.parse::<i64>().ok()));
                 match *n > bid.unwrap_or(0) {
                     true => Fit::Yes(Answer::Bool(true), Some(m.clone())),
                     false => yes(false),
@@ -2167,7 +2178,9 @@ impl State {
                 at(both, "two colors")
             }
             // ("first strike and lifelink", asked for one by one.)
-            Move::Say(Topic::Word, Said::Word(w)) if prompt.contains(" of ") && w.contains(" and ") => {
+            Move::Say(Topic::Word, Said::Word(w))
+                if prompt.contains(" of ") && w.contains(" and ") =>
+            {
                 let (a, rest) = w.split_once(" and ").unwrap_or((w, ""));
                 match word(a) {
                     None => Fit::No,
@@ -2211,7 +2224,11 @@ impl State {
                     self.pile(g, options, v)
                 }
                 Said::Word(w) if *t == Topic::ManaType => at(mana_option(options, w), w),
-                Said::Word(w) if options.iter().all(|o| matches!(o.as_str(), "W" | "U" | "B" | "R" | "G" | "C")) => {
+                Said::Word(w)
+                    if options
+                        .iter()
+                        .all(|o| matches!(o.as_str(), "W" | "U" | "B" | "R" | "G" | "C")) =>
+                {
                     match same_letter(options, w) {
                         None => Fit::No,
                         i => at(i, w),

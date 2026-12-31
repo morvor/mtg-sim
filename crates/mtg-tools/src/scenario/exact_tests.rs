@@ -334,3 +334,73 @@ fn a_change_is_noticed() {
         assert!(!unnoticed, "{}: {}", c.kind, c.what);
     }
 }
+
+/// What a question allows is compared as it's asked, before the choice is made.
+#[test]
+fn what_a_question_allows_is_compared() {
+    let e = |of: &[&str], most: i64| {
+        let of = of.iter().map(|l| label(l)).collect();
+        let numbers = Asked::Number {
+            least: 0,
+            most: Some(most),
+        };
+        let mut x = cast("fireball", &["bear"]);
+        if let Move::Cast(_, c) = &mut x {
+            c.x = Some(1);
+        }
+        main_phase(vec![
+            What::Check(Fact::Question(numbers)),
+            What::Check(Fact::Question(Asked::Among {
+                of,
+                least: Some(0),
+                most: None,
+            })),
+            What::Do(x),
+        ])
+    };
+    let mut b = table(vec![card("Grizzly Bears", "bear")], vec![], "RRR");
+    b.players[0].hand.push(card("Fireball", "fireball"));
+    passes(&go(b.clone(), e(&["bear", "ann", "bob"], 2)));
+    fails(&go(b.clone(), e(&["bear", "bob"], 2)), "may be chosen");
+    fails(&go(b, e(&["bear", "ann", "bob"], 3)), "the numbers");
+}
+
+/// One that is never asked leaves the scenario untold, not passed.
+#[test]
+fn a_question_never_asked_is_no_pass() {
+    let mut entries = shocked(vec![]);
+    let asked = What::Check(Fact::Question(Asked::YesNo));
+    entries.push(at(Step::PrecombatMain, 0, asked));
+    let t = Timeline {
+        board: shock(),
+        entries,
+        end: vec![],
+    };
+    let e = play(&t, Default::default()).err();
+    assert!(e.is_some_and(|e| e.contains("isn't asked")));
+}
+
+/// A spell placed on the stack resolves, and only one without choices can be.
+#[test]
+fn a_spell_is_placed_on_the_stack() {
+    let mut b = shock();
+    b.stack = vec![(1, card("Divination", "div"))];
+    let hand = |n| What::Check(Fact::Count(1, Place::Hand, "Island".into(), n));
+    let e = |n| {
+        main_phase(vec![
+            What::Check(Fact::Stack(vec![label("div")])),
+            hand(0),
+            What::Do(Move::Pass),
+            hand(n),
+        ])
+    };
+    passes(&go(b.clone(), e(2)));
+    fails(&go(b.clone(), e(1)), "in Hand: expected 1, got 2");
+    b.stack = vec![(1, card("Shock", "other"))];
+    let t = Timeline {
+        board: b,
+        entries: e(2),
+        end: vec![],
+    };
+    assert!(play(&t, Default::default()).is_err());
+}
