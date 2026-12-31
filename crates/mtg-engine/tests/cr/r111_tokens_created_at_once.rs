@@ -371,30 +371,39 @@ fn tokens_created_together_see_each_other_enter() {
 }
 
 /// "At the beginning of your end step, each player creates a 1/1 green Plant creature token."
-/// (Grismold, the Dreadsower): the players create them at the same time, so the Soul Warden the
-/// second player creates instead (Mirrormind Crown) sees the first player's Plant enter.
+/// (Grismold, the Dreadsower): the players create them at the same time, so the Imposing
+/// Sovereign ("Creatures your opponents control enter tapped.") that the first player creates
+/// instead, by Mirrormind Crown, isn't there yet as the second player's Plant enters.
 #[test]
 fn the_tokens_each_player_creates_enter_at_the_same_time() {
-    cr!("101.4", "603.6a");
-    ruling!(
-        "Soul Warden",
-        "If this creature enters at the same time as one or more other creatures, its ability will trigger for each of those other creatures."
-    );
-    for name in ["Grismold, the Dreadsower", "Mirrormind Crown"] {
+    cr!("101.4", "614.12");
+    for name in [
+        "Grismold, the Dreadsower",
+        "Mirrormind Crown",
+        "Imposing Sovereign",
+    ] {
         supported(name);
     }
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Grismold, the Dreadsower");
-    let warden = t.battlefield(P1, "Soul Warden");
-    let crown = t.battlefield(P1, "Mirrormind Crown");
-    assert!(t.g.attach(crown, Entity::Object(warden)));
-    t.answer_yes(P1, true);
+    let theirs = t.battlefield(P1, "Imposing Sovereign");
+    let crown = t.battlefield(P0, "Mirrormind Crown");
+    assert!(t.g.attach(crown, Entity::Object(theirs)));
+    t.answer_yes(P0, true);
     t.advance_to(P0, Step::End);
     t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Plant Token").len(), 1);
-    assert_eq!(t.named_on_battlefield("Soul Warden").len(), 2);
-    // The equipped Warden saw the Plant and the other Warden enter, that one the Plant.
-    assert_eq!(t.life(P1), 23, "{}", t.dump_log());
+    let sovereigns = t.named_on_battlefield("Imposing Sovereign");
+    let [_, mine] = sovereigns[..] else {
+        panic!("{sovereigns:?}");
+    };
+    assert_eq!(t.g.obj(mine).controller, P0);
+    assert!(t.obj_now(mine).tapped);
+    let plants = t.named_on_battlefield("Plant Token");
+    let [plant] = plants[..] else {
+        panic!("{plants:?}");
+    };
+    assert_eq!(t.g.obj(plant).controller, P1);
+    assert!(!t.obj_now(plant).tapped, "{}", t.dump_log());
 }
 
 /// The tokens of every kind a creation became get their timestamps in one order, which their

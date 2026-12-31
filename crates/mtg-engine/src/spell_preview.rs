@@ -193,7 +193,7 @@ fn bears_on_casting(s: &StaticAbility) -> bool {
 }
 
 /// The words that name the zones a card is cast from, in an ability's or effect's definition
-/// (in lower case, as in the name of a custom value: "cards_in_all_hands").
+/// (in lower case, as in the name of a custom value: "chroma:graveyard:B").
 const ZONES: [&[&str]; 4] = [
     &["hand", "hellbent"],
     &["graveyard"],

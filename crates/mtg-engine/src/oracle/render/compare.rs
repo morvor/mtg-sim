@@ -3105,6 +3105,10 @@ mod tests {
                 "Choose target creature. At the beginning of your next upkeep, destroy it.",
                 "At the beginning of your next upkeep, destroy target creature.",
             ),
+            (
+                "Choose target creature. Whenever you attack this turn, tap that creature.",
+                "Whenever you attack this turn, tap target creature.",
+            ),
             // The token, not the target.
             (
                 "Choose target creature. Create a 1/1 white Soldier creature token and put a +1/+1 counter on it.",
@@ -3130,6 +3134,39 @@ mod tests {
         ] {
             let read = (normalize_unit(chosen), normalize_unit(named));
             assert_ne!(read.0, read.1, "{chosen}");
+        }
+    }
+
+    /// The time of an instruction may come before or after it, unless the instruction has a
+    /// target: a delayed trigger's is chosen as it's put on the stack (CR 603.3d), the spell's or
+    /// ability's own as that is (CR 601.2c).
+    #[test]
+    fn an_instructions_time_moves_only_past_what_has_no_target() {
+        mtg_data::cr!("601.2c", "603.3d");
+        for (before, after, same) in [
+            (
+                "At the beginning of the next turn's upkeep, draw a card.",
+                "Draw a card at the beginning of the next turn's upkeep.",
+                true,
+            ),
+            (
+                "When ~ enters, at the beginning of the next end step, draw a card.",
+                "When ~ enters, draw a card at the beginning of the next end step.",
+                true,
+            ),
+            (
+                "At the beginning of the next end step, destroy target creature.",
+                "Destroy target creature at the beginning of the next end step.",
+                false,
+            ),
+            (
+                "When ~ enters, at the beginning of the next end step, destroy target creature.",
+                "When ~ enters, destroy target creature at the beginning of the next end step.",
+                false,
+            ),
+        ] {
+            let read = (normalize_unit(before), normalize_unit(after));
+            assert_eq!(read.0 == read.1, same, "{before} / {after}: {read:?}");
         }
     }
 }

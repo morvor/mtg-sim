@@ -202,6 +202,32 @@ fn a_card_cast_from_exile_isnt_counted_there_as_its_targets_are_chosen() {
     }
 }
 
+/// A graveyard is read under the name of a custom value too: Umbra Stalker ("Chroma — Umbra
+/// Stalker's power and toughness are each equal to the number of black mana symbols in the mana
+/// costs of cards in your graveyard.") counts Strangling Soot's until the Soot is cast from
+/// there, and can then be what it destroys ("target creature with toughness 3 or less").
+#[test]
+fn a_card_whose_mana_symbols_are_counted_in_a_graveyard_is_gone_from_it() {
+    cr!("601.2a", "601.2c", "702.34a");
+    supported("Strangling Soot");
+    for (rituals, could) in [(3, true), (4, false)] {
+        let mut t = board(&["Umbra Stalker"], &[("Mountain", 6)]);
+        let soot = t.graveyard(P0, "Strangling Soot");
+        for _ in 0..rituals {
+            t.graveyard(P0, "Dark Ritual");
+        }
+        t.g.recompute();
+        let stalker = t.named_on_battlefield("Umbra Stalker")[0];
+        assert_eq!(t.pt(stalker), (rituals + 1, rituals + 1));
+        assert_eq!(castable(&mut t, &[soot]), [could], "{rituals}");
+        if could {
+            t.cast(P0, soot).target(stalker).go();
+            t.resolve();
+            assert!(!t.on_battlefield(stalker));
+        }
+    }
+}
+
 /// And as its cost is determined: Ghalta, Primal Hunger ("This spell costs {X} less to cast,
 /// where X is the total power of creatures you control.") is cast off a library of twenty-one
 /// cards, so Isleback Spawn ("... gets +4/+8 as long as a library has twenty or fewer cards in

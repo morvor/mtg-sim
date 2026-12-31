@@ -357,83 +357,112 @@ fn clone_legions_copies_of_different_creatures_are_one_creation() {
     assert_eq!(foods(&t, P0), 1, "{}", t.dump_log());
 }
 
+/// Answers `p`'s next choices of a creature type (Metallic Mimic: "As this creature enters,
+/// choose a creature type.", "Each other creature you control of the chosen type enters with an
+/// additional +1/+1 counter on it.").
+fn name_types(t: &mut TestGame, p: PlayerId, types: &[&str]) {
+    let all = &subtype_lists().creature;
+    for name in types {
+        let i = all.iter().position(|x| x == name).expect("creature type");
+        t.answer(p, DecisionKind::Option, Answer::Index(i));
+    }
+}
+
 /// "Whenever this creature attacks, for each attacking modified creature you control, create a
 /// tapped and attacking token that's a copy of that creature." (Mirror-Style Master): one
-/// creation too, though what each of the tokens attacks is chosen as it's created. Grizzly
-/// Bears and Soul Warden ("Whenever another creature enters, you gain 1 life."), each with a
-/// +1/+1 counter, attack with the Master: with Peregrin Took one Food, and the copy of Soul
-/// Warden sees the Bears enter with it.
+/// creation too, though what each of the tokens attacks is chosen as it's created. Metallic
+/// Mimic and Grizzly Bears, each with a +1/+1 counter, attack with the Master: with Peregrin
+/// Took one Food, and the copy of the Mimic, for which Bear is chosen, isn't there yet as the
+/// Bears enter.
 #[test]
 fn mirror_style_masters_attacking_copies_of_different_creatures_are_one_creation() {
-    cr!("608.2f", "614.1a", "508.4", "603.6a");
+    cr!("608.2f", "614.1a", "614.12", "508.4");
     interp!("for-each-tokens-counters-life-one-event");
     ruling!(
         "Mirror-Style Master",
         "All of the tokens enter the battlefield at the same time."
     );
+    ruling!(
+        "Metallic Mimic",
+        "Creatures of the chosen type that enter the battlefield at the same time as Metallic Mimic won't enter with an additional +1/+1 counter."
+    );
     supported("Mirror-Style Master");
+    supported("Metallic Mimic");
     let mut t = TestGame::new(3);
     t.battlefield(P0, "Peregrin Took");
     let master = t.battlefield(P0, "Mirror-Style Master");
+    name_types(&mut t, P0, &["Goblin", "Bear"]);
+    let mimic = t.enter(P0, "Metallic Mimic");
+    t.g.obj_mut(mimic).summoning_sick = false;
     let bears = t.battlefield(P0, "Grizzly Bears");
-    let warden = t.battlefield(P0, "Soul Warden");
-    for c in [bears, warden] {
+    for c in [bears, mimic] {
         t.g.add_counters(Entity::Object(c), counters::PLUS1, 1, None);
     }
     t.set_step(P0, Step::BeginningOfCombat);
-    // The Bears are sent at P1, as the Food would be if it were a creature, the Warden at P2.
+    // The Mimic is sent at P1, as the Food would be if it were a creature, the Bears at P2.
     for p in [P1, P1, P2] {
         t.answer_choose(P0, &[Entity::Player(p)]);
     }
     let there = Entity::Player(P1);
-    attack_with(&mut t, &[(master, there), (bears, there), (warden, there)]);
+    attack_with(&mut t, &[(master, there), (bears, there), (mimic, there)]);
     t.resolve_all();
     let combat = t.g.combat.as_ref().expect("combat");
     let mut sent = Vec::new();
-    for name in ["Grizzly Bears", "Soul Warden"] {
+    for name in ["Metallic Mimic", "Grizzly Bears"] {
         let copies = t.named_on_battlefield(name);
         let [_, copy] = copies[..] else {
             panic!("{copies:?}");
         };
         assert!(t.obj_now(copy).tapped);
-        sent.push(combat.attack_target(copy));
+        assert_eq!(t.counters(copy, counters::PLUS1), 0, "{name}");
+        sent.push((name, combat.attack_target(copy)));
     }
-    assert_eq!(sent, [P1, P2].map(|p| Some(Entity::Player(p))));
+    let at = |p| Some(Entity::Player(p));
+    assert_eq!(
+        sent,
+        [("Metallic Mimic", at(P1)), ("Grizzly Bears", at(P2))]
+    );
+    let copy = t.named_on_battlefield("Metallic Mimic")[1];
+    let named = t.g.obj(copy).choices.creature_type.as_deref();
+    assert_eq!(named, Some("Bear"));
     assert_eq!(foods(&t, P0), 1, "{}", t.dump_log());
-    assert_eq!(t.life(P0), 20 + 2 + 1);
 }
 
 /// "Whenever this creature attacks, for each opponent, create a tapped token that's a copy of
 /// the exiled card attacking that opponent." (Mardu Siegebreaker): what each token attacks is
 /// part of what it's created as, so each opponent's is a creation of its own (with Peregrin
-/// Took, a Food for each), but they're all created at the same time: of three copies of Soul
-/// Warden, each sees the other two enter.
+/// Took, a Food for each), but they're all created at the same time: of three copies of
+/// Metallic Mimic, for each of which Shapeshifter is chosen, none enters with a counter from
+/// another.
 #[test]
 fn tokens_sent_at_each_opponent_are_created_at_the_same_time() {
-    cr!("608.2f", "614.1a", "508.4", "603.6a");
+    cr!("608.2f", "614.1a", "614.12", "508.4");
     interp!("for-each-tokens-counters-life-one-event");
     ruling!(
-        "Soul Warden",
-        "If this creature enters at the same time as one or more other creatures, its ability will trigger for each of those other creatures."
+        "Metallic Mimic",
+        "Creatures of the chosen type that enter the battlefield at the same time as Metallic Mimic won't enter with an additional +1/+1 counter."
     );
     supported("Mardu Siegebreaker");
     let mut t = TestGame::new(4);
     t.battlefield(P0, "Peregrin Took");
-    let warden = t.battlefield(P0, "Soul Warden");
-    t.answer_targets(P0, &[Entity::Object(warden)]);
+    let mimic = t.battlefield(P0, "Metallic Mimic");
+    t.answer_targets(P0, &[Entity::Object(mimic)]);
     let siegebreaker = t.enter(P0, "Mardu Siegebreaker");
     t.resolve_all();
-    assert!(t.in_exile("Soul Warden"));
-    let life = t.life(P0);
+    assert!(t.in_exile("Metallic Mimic"));
+    name_types(&mut t, P0, &["Shapeshifter"; 3]);
     attack_with(&mut t, &[(siegebreaker, Entity::Player(P1))]);
     t.resolve_all();
     let combat = t.g.combat.as_ref().expect("combat");
-    let sent: Vec<_> = (t.named_on_battlefield("Soul Warden").iter())
-        .map(|w| combat.attack_target(*w))
-        .collect();
+    let copies = t.named_on_battlefield("Metallic Mimic");
+    let sent: Vec<_> = copies.iter().map(|m| combat.attack_target(*m)).collect();
     assert_eq!(sent, [P1, P2, P3].map(|p| Some(Entity::Player(p))));
+    for copy in copies {
+        let named = t.g.obj(copy).choices.creature_type.as_deref();
+        assert_eq!(named, Some("Shapeshifter"));
+        assert_eq!(t.counters(copy, counters::PLUS1), 0, "{}", t.dump_log());
+    }
     assert_eq!(foods(&t, P0), 3, "{}", t.dump_log());
-    assert_eq!(t.life(P0), life + 3 * 2);
 }
 
 #[test]
