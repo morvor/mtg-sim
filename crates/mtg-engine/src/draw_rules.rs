@@ -281,11 +281,11 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
     };
     // (A life gain or loss that's one part of what's offered "simply has no effect", Leyline
     // of Punishment's and Platinum Emperion's rulings; and one part may depend on another.)
-    if !matches!(
+    let part = matches!(
         first,
         Effect::GainLife { .. } | Effect::LoseLife { .. } | Effect::If { .. }
-    ) && !can_choose(g, first, ctx)
-    {
+    ) || crate::offers::possible(g, first, ctx).is_some();
+    if !part && !can_choose(g, first, ctx) {
         return false;
     }
     // What the later instructions call "it" or "them".
@@ -600,7 +600,7 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
             })
         }
         Effect::SearchCards(spec) => crate::search_rules::possible(g, spec, ctx),
-        _ => true,
+        _ => crate::offers::possible(g, e, ctx).unwrap_or(true),
     }
 }
 

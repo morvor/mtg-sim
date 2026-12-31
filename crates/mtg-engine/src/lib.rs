@@ -148,6 +148,7 @@ pub mod next_spell;
 pub mod next_turn;
 pub mod noted_mana;
 pub mod object;
+pub mod offers;
 pub mod once_each_turn;
 pub mod one_move;
 pub mod opening_hand;

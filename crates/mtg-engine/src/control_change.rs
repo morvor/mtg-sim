@@ -92,7 +92,7 @@ pub fn plan_gain_control(
 }
 
 /// Whether `p` can't gain control of `o`, which someone else controls now.
-fn cant_gain(g: &Game, o: ObjectId, p: PlayerId) -> bool {
+pub(crate) fn cant_gain(g: &Game, o: ObjectId, p: PlayerId) -> bool {
     crate::prohibitions::control_gain_prohibited(g, o, g.obj(o).controller, p)
 }
 
