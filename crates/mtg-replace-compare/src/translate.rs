@@ -320,8 +320,24 @@ pub fn chars(o: &ObjSnap) -> Chars {
     }
 }
 
+/// A subtype given to a copy of a spell or card, for "if a card or token would ..." to leave it
+/// out ([`card_or_token`]): it's neither (CR 108.2, 707.10; Wheel of Sun and Moon's ruling),
+/// and the reference tells tokens from everything else only.
+const COPY_NOT_TOKEN: &str = "(copy of a spell or card)";
+
+/// "A card or token" (Rest in Peace).
+pub fn card_or_token() -> ObjFilter {
+    let mut f = ObjFilter::any();
+    f.not_subtypes.push(COPY_NOT_TOKEN.to_string());
+    f
+}
+
 fn object(o: &ObjSnap) -> r::Object {
     let z = zone(&o.zone);
+    let mut chars = chars(o);
+    if o.copy {
+        chars.subtypes.push(COPY_NOT_TOKEN.to_string());
+    }
     r::Object {
         id: o.id,
         owner: o.owner as u32,
@@ -331,9 +347,9 @@ fn object(o: &ObjSnap) -> r::Object {
         // chosen, copied or counted, nor for its static abilities to work.)
         zone: if o.gone { Zone::Outside } else { z },
         // (A copy of a spell or card isn't a card either: the reference's only "not a
-        // card" is a token.)
+        // card" is a token. `COPY_NOT_TOKEN` tells it from one.)
         token: o.token || o.copy,
-        chars: chars(o),
+        chars,
         tapped: o.tapped,
         damage: o.damage,
         counters: o.counters.clone(),

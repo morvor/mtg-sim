@@ -132,6 +132,11 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    compared groups and 2,300 trivial ones had one; where the effect was about the group's
    kind of event, the test was one of the effect's own card and checks that it doesn't
    apply.
+   A copy of a spell or card is neither a card nor a token (CR 108.2, 707.10): the reference,
+   which only tells tokens from the rest, is given it as a token with a subtype of its own that
+   "a card or token" (Rest in Peace, Festival of Embers, Necrodominance, Hades) leaves out
+   (`translate::card_or_token`; engine-fixes-dec25-1, before which a prepare spell's copy was
+   exiled there).
    A destruction (`destroy`, lethal damage) is logged as a batch of its own, the zone
    changes it becomes following from it: the group compares the destruction's effects
    (regeneration, shield counters; "can't be regenerated" is logged with the event) and

@@ -35,6 +35,7 @@ pub mod agent;
 pub mod canon;
 pub mod choices;
 pub mod copies;
+mod copies_of_copies;
 pub mod copies_resolved;
 pub mod damage;
 pub mod layer_order;
