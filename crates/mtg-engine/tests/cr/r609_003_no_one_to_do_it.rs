@@ -127,23 +127,54 @@ fn the_owner_of_a_card_that_wasnt_exiled() {
     }
 }
 
+/// What each player has: cards in their library, hand and graveyard, permanents, life.
+fn state(t: &TestGame) -> Vec<[usize; 5]> {
+    let of = |p: &PlayerId| {
+        let there = t.g.permanents().filter(|o| o.controller == *p).count();
+        let cards = [t.library_size(*p), t.hand_size(*p), t.graveyard_size(*p)];
+        [cards[0], cards[1], cards[2], there, t.life(*p) as usize]
+    };
+    [P0, P1].iter().map(of).collect()
+}
+
 #[test]
-fn the_owner_of_up_to_one_target_permanent() {
-    cr!("609.3", "115.6", "608.2d");
-    // Plan for All Outcomes: "When this enchantment enters, the owner of up to one other target
-    // nonland permanent puts it on their choice of the top or bottom of their library."
-    // (Subtlety: "choose up to one target creature spell or planeswalker spell. Its owner puts it
-    // on their choice of the top or bottom of their library".)
-    for card in ["Plan for All Outcomes", "Subtlety"] {
+fn without_a_target_nothing_happens() {
+    cr!("609.3", "115.6");
+    // "When this creature enters, exile up to one target creature. That creature's controller
+    // gains life equal to its power", "... Its controller creates a 3/3 colorless Golem artifact
+    // creature token", "... the owner of up to one other target nonland permanent puts it on
+    // their choice of the top or bottom of their library", and the like.
+    for card in [
+        "Amphin Mutineer",
+        "Azog, Moria's Ruin",
+        "Captain Marvel, Shooting Star",
+        "Cavalier of Dawn",
+        "Commander Sofia Daguerre",
+        "Faller's Faithful",
+        "Plan for All Outcomes",
+        "Solitude",
+        "Subtlety",
+        "White Orchid Phantom",
+        "Zulaport Duelist",
+    ] {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
-        t.battlefield(P1, "Island");
+        t.answer_targets(P0, &[]);
         t.enter(P0, card);
         t.settle();
         assert_eq!(t.stack_len(), 1, "{card}");
+        let before = state(&t);
         t.resolve_all();
+        assert_eq!(state(&t), before, "{card}");
         assert_eq!(asked(&t), [], "{card}");
     }
+}
+
+#[test]
+fn the_owner_of_a_target_permanent_chooses() {
+    cr!("608.2d");
+    // Plan for All Outcomes: "When this enchantment enters, the owner of up to one other target
+    // nonland permanent puts it on their choice of the top or bottom of their library."
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let ring = t.battlefield(P1, "Sol Ring");
