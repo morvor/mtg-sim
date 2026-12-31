@@ -392,29 +392,90 @@ fn the_ur_sphinx_casts_milled_cards_from_wherever_they_went() {
     }
 }
 
+/// A card that can't be cast now isn't offered (Dispel: "Counter target instant spell."), but it's
+/// once it can be; and one whose casting is reversed isn't the player's one card.
 #[test]
 fn the_ur_sphinx_tries_another_card_when_one_cant_be_cast() {
-    cr!("608.2g", "601.2c");
+    cr!("608.2g", "601.2c", "601.2h", "734.1");
     interp!("one-card-each-player-milled-cast-one-at-a-time");
-    let mut t = TestGame::new(3);
-    // Two Sphinxes, two cards each.
-    let sphinxes = ["The Ur-Sphinx", "Goliath Sphinx"].map(|n| t.battlefield(P0, n));
-    let [dispel, bears] = ["Dispel", "Grizzly Bears"].map(|n| t.library_top(P1, n));
-    let [bolt, shock] = ["Lightning Bolt", "Shock"].map(|n| t.library_top(P2, n));
-    // P1's Dispel (counter target instant spell) has nothing to target yet: the Bears.
-    t.answer_choose_moved(P0, &[dispel.into()]);
-    t.answer_choose_moved(P0, &[bears.into()]);
-    // Then a card of P2's: one of them, not both.
-    t.answer_choose_moved(P0, &[bolt.into()]);
-    t.answer_targets(P0, &[P1.into()]);
-    t.answer_choose_moved(P0, &[shock.into()]);
-    declare(&mut t, &sphinxes.map(|s| (s, P1.into())));
-    t.advance_to_step(Step::DeclareAttackers);
+    let milled = || {
+        let mut t = TestGame::new(3);
+        cut_library(&mut t, P0, 0);
+        // Two Sphinxes, two cards each.
+        let sphinxes = ["The Ur-Sphinx", "Goliath Sphinx"].map(|n| t.battlefield(P0, n));
+        let theirs = ["Dispel", "Grizzly Bears"].map(|n| t.library_top(P1, n));
+        let others = ["Lightning Bolt", "Shock"].map(|n| t.library_top(P2, n));
+        declare(&mut t, &sphinxes.map(|s| (s, P1.into())));
+        t.advance_to_step(Step::DeclareAttackers);
+        t.settle();
+        (t, theirs, others)
+    };
+    // The cards P0 could choose each time.
+    let offered = |t: &TestGame, from: usize| -> Vec<Vec<String>> {
+        let asked = t.asked().split_off(from).into_iter();
+        let cards = |v: Vec<Entity>| {
+            let name = |e: Entity| t.g.obj(e.object().unwrap()).chars.name.to_string();
+            let mut names: Vec<String> = v.into_iter().map(name).collect();
+            names.sort();
+            names
+        };
+        asked
+            .filter_map(|(_, d)| match d {
+                Decision::ChooseEntities { candidates, .. } => Some(cards(candidates)),
+                _ => None,
+            })
+            .collect()
+    };
+    // The Bears, then a card of P2's: the Bolt, but aimed at Terror of the Peaks ("Spells your
+    // opponents cast that target this creature cost an additional 3 life to cast"), and P0 has
+    // 2 life. So it isn't cast, and the Shock may be.
+    let (mut t, [dispel, bears], [bolt, shock]) = milled();
+    let terror = t.battlefield(P1, "Terror of the Peaks");
+    t.g.players[0].life = 2;
+    for (card, target) in [
+        (bears, None),
+        (bolt, Some(terror.into())),
+        (shock, Some(P1.into())),
+    ] {
+        t.answer_choose_moved(P0, &[card.into()]);
+        if let Some(target) = target {
+            t.answer_targets(P0, &[target]);
+        }
+    }
+    let from = t.asked().len();
     resolve_one(&mut t);
+    assert_eq!(
+        offered(&t, from),
+        [
+            vec!["Grizzly Bears", "Lightning Bolt", "Shock"],
+            vec!["Lightning Bolt", "Shock"],
+            vec!["Shock"],
+        ]
+    );
     assert_eq!(t.zone(dispel), Zone::Graveyard(P1));
     assert_eq!(t.zone(bears), Zone::Stack);
-    assert_eq!(t.zone(bolt), Zone::Stack);
+    assert_eq!(t.zone(bolt), Zone::Graveyard(P2));
+    assert_eq!(t.zone(shock), Zone::Stack);
+    // The Bolt first: now the Dispel can be cast, to counter it, instead of the Bears.
+    let (mut t, [dispel, bears], [bolt, shock]) = milled();
+    t.answer_choose_moved(P0, &[bolt.into()]);
+    t.answer_targets(P0, &[P1.into()]);
+    t.answer_choose_moved(P0, &[dispel.into()]);
+    let from = t.asked().len();
+    resolve_one(&mut t);
+    assert_eq!(
+        offered(&t, from),
+        [
+            vec!["Grizzly Bears", "Lightning Bolt", "Shock"],
+            vec!["Dispel", "Grizzly Bears"],
+        ]
+    );
+    assert_eq!(t.zone(bears), Zone::Graveyard(P1));
     assert_eq!(t.zone(shock), Zone::Graveyard(P2));
+    assert_eq!(t.stack_len(), 2);
+    resolve_one(&mut t);
+    assert_eq!(t.zone(bolt), Zone::Graveyard(P2), "countered");
+    assert_eq!(t.life(P1), 20);
 }
 
 #[test]

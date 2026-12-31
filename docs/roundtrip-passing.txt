@@ -115,6 +115,7 @@ Academy Drake
 Academy Elite
 Academy Instructor
 Academy Journeymage
+Academy Manufactor
 Academy Raider
 Academy Rector
 Academy Researchers
@@ -6356,6 +6357,7 @@ Discombobulate
 Discontinuity
 Discordant Piper
 Discourtesy Clerk
+Discover the Impossible
 Discovery // Dispersal
 Discreet Retreat
 Disdainful Stroke
@@ -13081,6 +13083,7 @@ Jilt
 Jin-Gitaxias // The Great Synthesis
 Jin-Gitaxias, Core Augur
 Jin-Gitaxias, Progress Tyrant
+Jinnie Fay, Jetmir's Second
 Jinx
 Jinxed Idol
 Jinxed Ring
@@ -19620,6 +19623,7 @@ Rasaad yn Bashir
 Rashel, Fist of Torm
 Rashida Scalebane
 Rashka the Slayer
+Rashmi, Eternities Crafter
 Rassilon, the War President
 Rat Colony
 Rat King, Pale Piper
@@ -23196,6 +23200,7 @@ Solitary Sanctuary
 Soliton
 Solitude
 Solphim, Mayhem Dominus
+Solstice Revelations
 Solstice Zealot
 Soltari Champion
 Soltari Crusader
@@ -26207,6 +26212,7 @@ Tinybones Joins Up
 Tinybones, Pocket Nuisance
 Tinybones, Trinket Thief
 Tip the Scales
+Tippy-Toe, Terrific Partner
 Tireless Hauler // Dire-Strain Brawler
 Tireless Missionaries
 Tireless Provisioner
@@ -29049,6 +29055,7 @@ Worlds Within Worlds
 Worldslayer
 Worldsoul Colossus
 Worldspine Wurm
+Worldwalker Helm
 Worm Harvest
 Wormfang Behemoth
 Wormfang Manta
@@ -29209,6 +29216,7 @@ Yellow Scarves Cavalry
 Yellow Scarves General
 Yellow Scarves Troops
 Yellowjacket, Heartless Marauder
+Yennett, Cryptic Sovereign
 Yes Man, Personal Securitron
 Yeva's Forcemage
 Yeva, Nature's Herald

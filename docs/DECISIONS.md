@@ -7,15 +7,15 @@ Every judgment call the engine makes about the rules (a reading of an ambiguous 
 Sections:
 
 - [Decided by the user](#decided-by-the-user) (204): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
-- [Decided by the sources](#decided-by-the-sources) (84): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; or outside sources (a judge's or a rules manager's answer) settled it ("Settled from outside sources, <date>"), which the user can overrule; one line each, with that basis.
+- [Decided by the sources](#decided-by-the-sources) (85): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; or outside sources (a judge's or a rules manager's answer) settled it ("Settled from outside sources, <date>"), which the user can overrule; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (111): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (36): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (37): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
-- [Ruling discrepancies](#ruling-discrepancies) (103): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
+- [Ruling discrepancies](#ruling-discrepancies) (105): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (17): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-435 register entries: 204 decided by the user, 84 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 36 provisional, 0 needing a source line.
+437 register entries: 204 decided by the user, 85 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 37 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -896,6 +896,7 @@ The basis is the entry's sentence that names the source.
 - **`cost-reduction-order-asked-when-totals-differ`**: The player is asked for the order of cost reductions when it changes the total cost, the cheapest total by default ([stack-casting-costs](interpretations/stack-casting-costs.md#cost-reduction-order-asked-when-totals-differ-the-player-is-asked-for-the-order-of-cost-reductions-when-it-changes-the-total-cost-the-cheapest-total-by-default)). Basis: Decided by the sources, Dec 23 (work item research-settled-2; the engine never asked before).
 - **`flagbearer-that-cant-be-paid-for-stops-the-spell`**: A spell with "up to" targets can't be cast if its player can't pay for the only Flagbearer it could target ([stack-casting-costs](interpretations/stack-casting-costs.md#flagbearer-that-cant-be-paid-for-stops-the-spell-a-spell-with-up-to-targets-cant-be-cast-if-its-player-cant-pay-for-the-only-flagbearer-it-could-target)). Basis: Settled from outside sources, Dec 25 (601.2c's only exception; the rules manager on 601.2 in 2019; the correction of the 2001 FAQ on Flagbearers).
 - **`cornered-market-names-the-card-played`**: "Players can't play nonbasic lands with the same name as a nontoken permanent" judges the card by its own name, not by what it would enter as ([stack-casting-costs](interpretations/stack-casting-costs.md#cornered-market-names-the-card-played-players-cant-play-nonbasic-lands-with-the-same-name-as-a-nontoken-permanent-judges-the-card-by-its-own-name-not-by-what-it-would-enter-as)). Basis: Settled from outside sources, Dec 24 (a former Gatherer ruling on Vesuva).
+- **`cast-a-card-with-a-quality-judges-each-spell`**: "Cast an instant or sorcery card ..." asks the quality of each spell the card could be cast as, like "cast an instant or sorcery spell ..." ([stack-casting-costs](interpretations/stack-casting-costs.md#cast-a-card-with-a-quality-judges-each-spell-cast-an-instant-or-sorcery-card--asks-the-quality-of-each-spell-the-card-could-be-cast-as-like-cast-an-instant-or-sorcery-spell-)). Basis: Settled from outside sources, Dec 31 (the rules manager on these words in 2019 and 2020).
 - **`that-opponent-fixed-as-it-triggers`**: "That player" / "that opponent" of a trigger condition's "an opponent" is fixed as the ability triggers; an object-based "its controller" is read as it resolves ([triggers-durations](interpretations/triggers-durations.md#that-opponent-fixed-as-it-triggers-that-player--that-opponent-of-a-trigger-conditions-an-opponent-is-fixed-as-the-ability-triggers-an-object-based-its-controller-is-read-as-it-resolves)). Basis: Decided by the sources (settled from outside sources, Dec 23): the answer above on ward and Frost Titan (Nathan Long, a NetRep, Mar 3, 2025, https://www.cranial-insertion.com/article/4365) has the control change itself, both halves of the line drawn here …
 - **`another-target-than-the-triggering-object`**: "Another target" in a trigger about an object that isn't the source is other than that object ([triggers-durations](interpretations/triggers-durations.md#another-target-than-the-triggering-object-another-target-in-a-trigger-about-an-object-that-isnt-the-source-is-other-than-that-object)). Basis: Settled from outside sources, Dec 24 (rulings on The Lord of Pain and Farrel's Mantle; Cranial Insertion 4273).
 - **`for-as-long-as-checked-continually-from-activation`**: A "for as long as" duration of an ability's effect is checked continually from when the ability is activated or triggers; once ended, it doesn't begin again before the ability resolves ([triggers-durations](interpretations/triggers-durations.md#for-as-long-as-checked-continually-from-activation-a-for-as-long-as-duration-of-an-abilitys-effect-is-checked-continually-from-when-the-ability-is-activated-or-triggers-once-ended-it-doesnt-begin-again-before-the-ability-resolves)). Basis: Decided by the WotC Seasinger ruling (2007-09-16), applied generally (the coordinator, Nov 20, following decision-audit-1, which found that this ruling of a card the entry affects answers its question).
@@ -1133,6 +1134,9 @@ Awaiting the user.
 - **`one-mana-minimum-counts-the-mana-announced`**: "Can't reduce the mana in that cost to less than one mana" doesn't count a Phyrexian symbol paid with 2 life as mana (interpretation, [stack-casting-costs](interpretations/stack-casting-costs.md#one-mana-minimum-counts-the-mana-announced-cant-reduce-the-mana-in-that-cost-to-less-than-one-mana-doesnt-count-a-phyrexian-symbol-paid-with-2-life-as-mana))
   - Question: Training Grounds makes abilities of creatures cost {2} less, and "can't reduce the mana in that cost to less than one mana". Hex Parasite's ability costs {X}{B/P}. With X = 2, what does a player pay who pays 2 life for {B/P}: 2 life alone (the {B/P} counts as the one mana), or {1} and 2 life?
   - Reading proposed: Provisional (work item property-tests-3, Dec 24). {1} and 2 life. How each Phyrexian symbol is paid is announced before the total cost is determined, and life isn't mana, so the mana in that cost is {2} then, and the reduction leaves {1}. …
+- **`yennett-asks-the-mana-value-of-the-spell`**: Yennett's "You may cast it ... if its mana value is odd" asks the mana value of each spell the revealed card could be cast as (interpretation, [stack-casting-costs](interpretations/stack-casting-costs.md#yennett-asks-the-mana-value-of-the-spell-yennetts-you-may-cast-it--if-its-mana-value-is-odd-asks-the-mana-value-of-each-spell-the-revealed-card-could-be-cast-as))
+  - Question: Yennett, Cryptic Sovereign: "Whenever Yennett attacks, reveal the top card of your library. You may cast it without paying its mana cost if its mana value is odd. If you don't cast it, draw a card." With Assault // Battery (mana values 1 and 4, together 5) revealed, may Battery be cast? …
+  - Reading proposed: Provisional (work item merged-permanents-second-look, Dec 31). The spell's: Assault but not Battery, Giant Killer or Chop Down, Tibalt but not Valki; neither half of Fire // Ice (2 and 2), and no spell with mana value 0. …
 - **`no-spells-cast-last-turn-without-a-last-turn`**: "If no spells were cast last turn" isn't true in a game's first turn (interpretation, [triggers-durations](interpretations/triggers-durations.md#no-spells-cast-last-turn-without-a-last-turn-if-no-spells-were-cast-last-turn-isnt-true-in-a-games-first-turn))
   - Question: A Werewolf is on the battlefield in the upkeep of the game's first turn (Karn Liberated restarted the game with it in exile, or an effect put it there before the first turn). No turn came before. Were no spells cast last turn?
   - Reading proposed: Provisional (work item xmage-tests-2, Dec 25). No: with no last turn the condition isn't true, and the ability doesn't trigger. A turn without spells after that first one counts as usual.
@@ -1192,10 +1196,10 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | copying error | 5 | 0 | 0 | 0 | 5 |
 | misattached | 13 | 0 | 0 | 0 | 13 |
 | inconsistent | 7 | 3 | 0 | 1 | 11 |
-| outdated | 43 | 1 | 0 | 1 | 45 |
+| outdated | 45 | 1 | 0 | 1 | 47 |
 | narrower than stated | 10 | 1 | 0 | 0 | 11 |
 | misleading | 2 | 1 | 0 | 0 | 3 |
-| all | 94 | 7 | 0 | 2 | 103 |
+| all | 96 | 7 | 0 | 2 | 105 |
 
 ### Template error (15)
 
@@ -1261,7 +1265,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Rootweaver Druid: its opponents put their lands onto the battlefield one after another](RULING_DISCREPANCIES.md#rootweaver-druid-its-opponents-put-their-lands-onto-the-battlefield-one-after-another) | decided | Rootweaver Druid | 2020-11-10 |
 | [Círdan the Shipwright: the players without votes put their permanents onto the battlefield one after another](RULING_DISCREPANCIES.md#círdan-the-shipwright-the-players-without-votes-put-their-permanents-onto-the-battlefield-one-after-another) | decided | Círdan the Shipwright | 2023-06-16 |
 
-### Outdated (45)
+### Outdated (47)
 
 | Entry | Status | Card | Ruling date |
 |---|---|---|---|
@@ -1310,6 +1314,8 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Settle the Wreckage: a commander that "didn't end up in exile"](RULING_DISCREPANCIES.md#settle-the-wreckage-a-commander-that-didnt-end-up-in-exile) | open for review | Settle the Wreckage | 2017-09-29, 2026-06-29 |
 | [Volrath's Shapeshifter: "those characteristics are not acquired"](RULING_DISCREPANCIES.md#volraths-shapeshifter-those-characteristics-are-not-acquired) | decided | Volrath's Shapeshifter | 2004-10-04 |
 | [Rulings before Core Set 2019: a token's owner is "the player under whose control it entered"](RULING_DISCREPANCIES.md#rulings-before-core-set-2019-a-tokens-owner-is-the-player-under-whose-control-it-entered) | open for review | Homeward Path, Chaos Warp, Fresh Meat and 6 more | 2011-06-01 to 2018-03-16 (8 dates) |
+| [Consign // Oblivion and 24 more split cards: "if an effect allows you to cast a card with mana value 2 from your hand, you can't cast Destined"](RULING_DISCREPANCIES.md#consign--oblivion-and-24-more-split-cards-if-an-effect-allows-you-to-cast-a-card-with-mana-value-2-from-your-hand-you-cant-cast-destined) | open for review | Consign // Oblivion, Claim // Fame | 2017-04-18 |
+| [Yennett, Cryptic Sovereign: "If the revealed card doesn't have an odd mana value"](RULING_DISCREPANCIES.md#yennett-cryptic-sovereign-if-the-revealed-card-doesnt-have-an-odd-mana-value) | open for review | Yennett, Cryptic Sovereign | 2018-07-13 |
 
 ### Narrower than stated (11)
 
