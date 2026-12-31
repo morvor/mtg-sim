@@ -1447,6 +1447,7 @@ fn unluckiest_discards_and_draws_before_the_auras_move() {
         None,
         "0: Discard your hand, then draw cards equal to twice the number of Auras you control. For each Aura attached to you, attach it to an opponent of your choice.",
     );
+    assert!(mtg_engine::oracle::render::compare::check_card(&def).pass);
     let mut t = TestGame::new(2);
     let a = curse_on(&mut t, P0, "Curse of Leeches", P0);
     let b = curse_on(&mut t, P1, "Curse of Vitality", P0);
