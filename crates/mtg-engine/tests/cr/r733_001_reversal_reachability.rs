@@ -626,7 +626,7 @@ fn custom_rule(name: &str) -> CustomRule {
         "doesn't cause abilities to trigger:",
         "deck:",
         // Rulebreaker: which cards the deck may have (CR 903.5e).
-        mtg_engine::commander_rules::ANY_IDENTITY,
+        mtg_engine::commander_rules::COMMANDER_DECK,
         // "~ can't have more than N [kind] counters on it" (Rasputin Dreamweaver; CR 122.4,
         // 704.5r, `counter_rules::counter_limits`): counters on a permanent.
         "counter limit:",
@@ -1382,6 +1382,7 @@ fn event_reach(e: &ReplacementEvent, has: &dyn Fn(Ev) -> bool) -> (Reach, Option
         | ReplacementEvent::PutCountersMatching { .. }
         | ReplacementEvent::CreateTokens(_)
         | ReplacementEvent::CreateTokensMatching { .. }
+        | ReplacementEvent::TokensCreatedBy { .. }
         | ReplacementEvent::ProduceMana(_) => (Reach::Payment, None),
         // Tokens without abilities enter the battlefield in the middle of a payment; "as ~
         // enters" (the object itself) applies only to what the pool puts there.

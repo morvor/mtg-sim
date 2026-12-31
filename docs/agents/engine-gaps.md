@@ -2880,6 +2880,16 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 - **Other rulebreaker wordings** (903.5e): only "A deck with this commander can have [types] cards of any color
   identity[ and any basic land cards]" compiles (`oracle/patterns/r903_commander_deck.rs`); other playtest
   rulebreaker abilities (legal nowhere) stay unsupported.
+  **Done (cards7-deck, Dec 30)** for the printed ones: a mana value, "any land cards", colors chosen for some kinds of
+  cards, no maximum deck size (`commander_rules::DeckRule`).
+- **Commander Draft with Mystery Booster Commander Edition's boosters** (903.13f; found by cards7-deck, Dec 30): the CR names
+  only Commander Masters, but the set's release notes ("Game Variant: Commander Draft") give its drafts two rules.
+  **Done (cards7-deck's review, Dec 30):** commanders of one or fewer colors are considered to have partner
+  (`check_commander_draft_deck` with `MYSTERY_BOOSTER_COMMANDER`).
+  **Open** (M): a player with a two-color deck and one commander of one of its colors (or none of either color) may add the
+  color (or two) to the deck's color identity; it's on an emblem in the command zone, which "a color in your commander's color
+  identity" (Command Tower) sees. That needs the colors as a parameter of the deck check and in `commanders_identity`, and a
+  game whose player has no commander.
 
 ## Left by leftovers-dec23-1 (Dec 23)
 
@@ -3425,7 +3435,8 @@ All S, and older than the item.
   her as slow). Older than cards7-trek: on the code before it (e7cc8e8a, where she's card 3232) the same command stops games 5 and 6 in the same loop (game 5
   alone ends after 277 s), and the loop set up by hand (a player's own Queen enters while they control one of an opponent's two and the other is in that
   opponent's graveyard) goes on on both, for as long as it's played (12,000 steps). The sweep plays two games for each card, and which two changes with
-  the pool: neither of the old code's was one of those.
+  the pool: neither of the old code's was one of those. The same with two legendary creatures that have undying and can't get its counter (Hancock, Ghoulish
+  Mayor beside an opponent's Halving Season in rulesguru-6's sweep; Solemnity would do it too).
 
 ## Left by merged-permanents-second-look (Dec 31)
 

@@ -231,7 +231,7 @@ fn gruul_charm_regains_your_permanents_and_tokens_you_own() {
         "A token is owned by the player under whose control it entered."
     );
     // P1's Control Magic took P0's Bears; P1's Act of Treason took P0's Soldier token; a
-    // Spirit token P0's effect created under P1's control is P1's.
+    // Spirit token P1 created is P1's.
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     crate::r_s06_common::attach_new(&mut t, P1, "Control Magic", bears);

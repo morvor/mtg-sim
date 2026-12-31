@@ -433,10 +433,10 @@ pub fn describe_event(g: &Game, viewer: Viewer, e: &Event) -> Option<EventView> 
             x.players = vec![active.0];
             x
         }
-        Event::TokenCreated { obj, controller } => {
+        Event::TokenCreated { obj, creator } => {
             let mut x = ev(
                 "token",
-                format!("{} created {}", player_name(*controller), name(*obj)),
+                format!("{} created {}", player_name(*creator), name(*obj)),
             );
             x.objects = obj_ids(&[*obj]);
             x

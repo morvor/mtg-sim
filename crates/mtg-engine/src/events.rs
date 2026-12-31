@@ -328,7 +328,8 @@ pub enum Event {
     },
     TokenCreated {
         obj: ObjectId,
-        controller: PlayerId,
+        /// The player who created it, and so owns it (CR 111.2).
+        creator: PlayerId,
     },
     LandPlayed {
         player: PlayerId,
