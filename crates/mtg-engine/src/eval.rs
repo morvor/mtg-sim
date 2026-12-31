@@ -2375,7 +2375,7 @@ impl Game {
             Value::OverPlayers(op, f, v) => crate::aggregates::over_players(self, *op, f, v, ctx),
             Value::Sum(v) => v.iter().map(|x| self.eval_value(x, ctx)).sum(),
             Value::Diff(a, b) => self.eval_value(a, ctx) - self.eval_value(b, ctx),
-            Value::Mul(a, b) => self.eval_value(a, ctx) * self.eval_value(b, ctx),
+            Value::Mul(a, b) => (self.eval_value(a, ctx)).saturating_mul(self.eval_value(b, ctx)),
             Value::Div(a, d, up) => {
                 let n = self.eval_value(a, ctx);
                 let d = *d as i64;

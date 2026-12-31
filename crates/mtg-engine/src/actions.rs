@@ -195,14 +195,22 @@ impl Game {
         // CR 616.1f–g: a player's permanents entering together have their replacement
         // effects applied in the order that player chooses, where it can matter; which
         // effects apply to each is determined as the event is proposed (CR 614.12).
+        // (Tokens that are alike are worked out once: `alike_tokens.rs`.)
+        let mut alike = crate::alike_tokens::AlikeTokens::new(self, &moves);
         let mut chosen =
-            crate::entry_replacement_order::EntryOrder::new(self, &moves, &order, &changed);
+            crate::entry_replacement_order::EntryOrder::new(self, &moves, &order, &changed, &alike);
         for slot in order {
             let i = chosen.pick(self, &moves, slot);
             let m = &moves[i];
+            if let Some(mv) = alike.as_the_first(self, i, m) {
+                started[i] |= !crate::multiplayer::stays_in_zone(self, &mv);
+                finals.push((i, ReplEvent::Move(mv)));
+                continue;
+            }
             if !self.can_move(m.obj) {
                 continue;
             }
+            let (worked_out, unmodified) = (finals.len(), chosen.unmodified(i));
             // CR 614.17d: a "can't enter" effect stops the event; it isn't replaced
             // (CR 614.17c).
             if m.to == Zone::Battlefield && self.cant_enter(m) || self.move_forbidden(m) {
@@ -247,8 +255,13 @@ impl Game {
                 finals.push((i, e));
             }
             // What an object that won't enter would have used is there for the others.
-            if !crate::entry_actions::enters(&finals, m.obj) {
+            if !crate::entry_actions::enters(&finals[worked_out..], m.obj)
+                && !crate::entry_actions::enters(&finals[..worked_out], m.obj)
+            {
                 crate::entry_actions::doesnt_enter(self, m.obj);
+            }
+            if unmodified {
+                alike.note(self, i, m, &finals[worked_out..]);
             }
         }
         self.zones.entry_batch_uses = prev_batch_uses;
@@ -358,6 +371,9 @@ impl Game {
         }
         crate::replace_log::batch_performed(&log);
         self.zones.moving_together += 1;
+        let just_enters: Vec<bool> = (finals.iter())
+            .map(|(i, e)| alike.just_enters(*i, e))
+            .collect();
         for (n, (i, e)) in finals.into_iter().enumerate() {
             if n == positioned {
                 for (library, by) in shuffles.drain(..) {
@@ -366,12 +382,14 @@ impl Game {
             }
             match e {
                 ReplEvent::Move(mut m) => {
+                    self.zones.more_just_enter = matches!(just_enters[n..], [true, true, ..]);
                     let was = were.remove(&m.obj);
                     m.obj = crate::shuffle_rules::still_in_its_library(self, m.obj);
                     let r = match was {
                         Some(was) if self.is_live(m.obj) => self.leave_as(was, m, lookback.clone()),
                         _ => self.perform_move(m, lookback.clone()),
                     };
+                    self.zones.more_just_enter = false;
                     if out[i].is_none() {
                         out[i] = r;
                     }
@@ -599,9 +617,12 @@ impl Game {
         };
         let mut seat_free: Vec<ObjectId> = entries.iter().filter_map(moved).collect();
         self.sort_objects_apnap(&mut seat_free);
-        let key = |e: &Option<(usize, ReplEvent)>| {
-            moved(e).and_then(|o| seat_free.iter().position(|x| *x == o))
-        };
+        let seat_free: BTreeMap<ObjectId, usize> = seat_free
+            .into_iter()
+            .enumerate()
+            .map(|(i, o)| (o, i))
+            .collect();
+        let key = |e: &Option<(usize, ReplEvent)>| moved(e).and_then(|o| seat_free.get(&o));
         let mut ordered: Vec<(usize, ReplEvent)> = Vec::new();
         for p in self.apnap() {
             let mut mine: Vec<usize> = entries
@@ -986,7 +1007,11 @@ impl Game {
                     self.zones.entered_as.push((id, only_if));
                     crate::kw::cant_have::drop_ungrantable_keywords(self, first);
                 }
-                self.recompute();
+                if self.zones.more_just_enter {
+                    self.dirty = true;
+                } else {
+                    self.recompute();
+                }
                 // Counters it enters with (CR 122.6): worked out as the event of its entering
                 // was replaced (`entering_counters.rs`). A move that didn't go through the
                 // pipeline has them worked out now, from the permanent.
@@ -2831,9 +2856,12 @@ impl Game {
         self.creation_choices = outer;
         let log = crate::replace_log::batch_end(&log);
         crate::replace_log::batch_performed(&log);
+        // Tokens of every kind the creation became enter the battlefield at the same time.
+        let mut moves = Vec::new();
         for e in evs {
-            self.execute_repl_event(e);
+            self.to_enter(e, &mut moves);
         }
+        self.enter_tokens(moves);
         self.run_post_replacement_effects();
         crate::replace_log::followup_end(self, log);
         self.recompute();
@@ -2941,19 +2969,7 @@ impl Game {
                     .cloned(),
             );
             for e in replaced {
-                match e {
-                    ReplEvent::CreateTokens {
-                        controller,
-                        spec,
-                        count,
-                        ..
-                    } => {
-                        for _ in 0..count {
-                            moves.push((controller, self.token_entry(controller, &spec)));
-                        }
-                    }
-                    e => self.execute_repl_event(e),
-                }
+                self.to_enter(e, &mut moves);
             }
             made_by.extend(crate::for_each_events::credit(&parts, moves.len() - start));
         }
@@ -2972,6 +2988,25 @@ impl Game {
             }
         }
         out
+    }
+
+    /// Adds the tokens of a creation event, its replacement effects applied, to those about to
+    /// enter the battlefield together; what a creation was replaced with that isn't one happens
+    /// now.
+    fn to_enter(&mut self, e: ReplEvent, moves: &mut Vec<(PlayerId, MoveEv)>) {
+        match e {
+            ReplEvent::CreateTokens {
+                controller,
+                spec,
+                count,
+                ..
+            } => {
+                for _ in 0..count {
+                    moves.push((controller, self.token_entry(controller, &spec)));
+                }
+            }
+            e => self.execute_repl_event(e),
+        }
     }
 
     /// Creates `count` tokens: they enter the battlefield at the same time, so their

@@ -11,6 +11,9 @@ Criterion benchmarks of the engine, in `crates/mtg-engine/benches/`:
 | `engine` | `mana/can_pay_unpayable_cost_24_sources` | The same board and a cost it can't pay (`{10}{U}{U}{U}{B}{B}`): the solver's exhaustive case. |
 | `engine` | `mana/pay_hybrid_cost_24_sources` | Paying the hybrid cost (`Game::pay_cost`: choosing and activating the mana abilities), on a clone of the game. |
 | `engine` | `combat/damage_10_attackers_16_blockers` | Both combat damage steps, with their state-based actions and triggers (`Game::run_until` the end of combat step), from a cloned game in the declare blockers step: 10 attackers with first strike, trample, deathtouch and flying, 16 blockers, seven attackers blocked by two or three creatures. |
+| `engine` | `legal_actions/main_phase` | `Game::legal_actions` in a main phase: six lands and six creatures and enchantments a side, a hand of eight cards, some of which can't be cast. |
+| `engine` | `legal_actions/main_phase_zones_read` | The same with Tarmogoyf, Maro, Nighthowler and Wight of Precinct Six about, which read hands and graveyards: a card that seems impossible to cast is looked at again with the card gone from its zone (`card_gone.rs`, CR 601.2a, 601.2c). |
+| `engine` | `tokens/<81, 243, 729, 2187>_at_once` | One Treasure created among four to seven Academy Manufactors, which make 3ⁿ tokens of it (`Game::resolve_top` and `Game::settle`), on a clone of the game. |
 | `card_pool` | `card_pool/load_oracle_cards` | Loading `data/oracle_cards.jsonl.gz` (`mtg_data::scryfall::CardDatabase::load`). |
 | `card_pool` | `card_pool/compile_32159_cards` | Compiling every card the coverage reports count (playable paper cards legal somewhere) from its Scryfall data (`CardDef::from_scryfall`: the Oracle compiler). |
 
@@ -57,6 +60,39 @@ machine was about a third slower than for the table.
 
 Its second part (Dec 25; the machine as busy) changes what the payment planner searches for, and on
 these boards not the time it takes: `mana` 0.62 / 0.60 ms and 2.70 ms, layered board 1.06 ms.
+
+Item engine-fixes-dec25-1 (Dec 31; the machine shared, other builds running beside every run; each
+comparison within one build with a temporary switch, removed since, the ways run in turn, two or
+three rounds) measured two things.
+
+*Looking again at a card that seems impossible to cast, with the card gone from its zone*
+(rulings-oct26-1), by the CPU time spent in the check and its share of the game's: without it, as
+it was (a copy of the game for each such card if anything in play named a hand, graveyard or
+library), and as it is now (only if something bearing on casting reads the very zone the card is
+in, and one copy for all the cards of a position).
+
+| Games | As it was | Now |
+|---|---:|---:|
+| 60 with the default decks (18,311 cards looked at again) | 6 ms of 7.6 s (0.1%), no copies | 8 ms of 8.6 s (0.1%), no copies |
+| 100 with random verified decks, seed 1 (45,250) | 1.34 – 1.38 s of 40 s (3.4%), 3,865 copies | 0.28 – 0.33 s of 41 – 45 s (0.7%), 758 taken out, 427 of them on a copy at hand |
+| 40 with random decks of 178 creatures that read hands or graveyards (8,055) | 3.28 – 3.37 s of 52 – 54 s (6.3%), 6,553 copies | 0.58 s of 50 s (1.2%), 1,532 taken out, 1,013 on a copy at hand |
+
+The games were the same with and without the check. `legal_actions/main_phase` has nothing to
+look at again: 1.13 – 1.31 ms in all three ways. `main_phase_zones_read`: 1.11 – 1.20 ms without the
+check, 2.14 – 2.56 ms as it was (1.9 – 2.3 times as long), 1.96 – 2.03 ms now (1.7 – 1.8 times).
+
+*Many tokens at once.* Tokens that are alike are worked out once (`alike_tokens.rs`), and the
+abilities that may trigger are listed once for events between which nothing happens, so the time grows
+with the number of tokens and no longer with its square. Medians:
+
+| Tokens | Before | Now |
+|---|---:|---:|
+| 81 | 9.3 ms | 1.7 ms |
+| 243 | 41 ms | 4.4 ms |
+| 729 | 235 ms | 14 ms |
+| 2,187 | 1.62 s | 48 ms |
+| 6,561 | (not run) | 175 ms |
+| 16,384 (the most one creation makes) | (not run) | 540 ms |
 
 `recompute` is 16% faster (criterion: −18 to −15%). The others are within this VM's run-to-run
 noise: three more alternating runs of `combat` (each binary first in turn) gave −0.1 to +5%,

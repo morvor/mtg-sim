@@ -1795,7 +1795,7 @@ fn plan_effect(
                     mods: mods.clone(),
                 });
             }
-            let n = g.eval_value(count, ctx).max(0) as u32;
+            let n = crate::token_limit::amount_created(g, count, ctx);
             let sources =
                 crate::copy_rules::token_copy_sources(g, &Sel::Var(PLANNED_TOKEN_COPIES), ctx);
             let players = g.eval_players(controller, ctx);
@@ -1904,7 +1904,7 @@ fn token_plan(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Plan> {
     else {
         return None;
     };
-    let n = g.eval_value(count, ctx).max(0) as u32;
+    let n = crate::token_limit::amount_created(g, count, ctx);
     let tokens = g
         .eval_players(controller, ctx)
         .into_iter()

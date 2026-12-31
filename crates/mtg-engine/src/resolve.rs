@@ -1148,7 +1148,7 @@ impl Game {
                 tapped,
                 attacking,
             } => {
-                let n = self.eval_value(count, ctx).max(0) as u32;
+                let n = crate::token_limit::amount_created(self, count, ctx);
                 let players = self.eval_players(controller, ctx);
                 let one_controller = players.len() == 1;
                 let creates = !players.is_empty();
@@ -1221,7 +1221,7 @@ impl Game {
                 controller,
                 to,
             } => {
-                let n = self.eval_value(count, ctx).max(0) as u32;
+                let n = crate::token_limit::amount_created(self, count, ctx);
                 // What they enter attached to: each of the objects "it" is (a melded
                 // permanent returned as two cards, Not Dead After All's ruling); `None` if
                 // it's undefined (CR 303.4i).
@@ -1269,7 +1269,7 @@ impl Game {
                 attacking,
                 mods,
             } => {
-                let n = self.eval_value(count, ctx).max(0) as u32;
+                let n = crate::token_limit::amount_created(self, count, ctx);
                 let sources = crate::copy_rules::token_copy_sources(self, of, ctx);
                 let players = self.eval_players(controller, ctx);
                 let fixed = self.fix_mods(&crate::granted_captures::confine_to_created(mods), ctx);

@@ -136,35 +136,80 @@ fn own_effects_on_the_stack(c: &Characteristics) -> bool {
 }
 
 /// Whether a static ability of a permanent (or an object in the command zone), or an effect of
-/// a resolved spell or ability, may read the cards of a hand, a library or a graveyard: a card
-/// leaving one to be cast may change the permanents then (CR 601.2a).
-pub(crate) fn zones_read_in_play(g: &Game) -> bool {
+/// a resolved spell or ability, may read the cards of `zone`, a hand, a library or a graveyard:
+/// a card leaving it to be cast may change the permanents then (CR 601.2a). What reads only
+/// other zones is the same without the card.
+pub(crate) fn zone_read_in_play(g: &Game, zone: Zone) -> bool {
+    let Some(words) = words_for(zone) else {
+        return false;
+    };
     std::thread_local! {
-        /// The answer for each ability, by its uid.
-        static READS: std::cell::RefCell<std::collections::HashMap<u64, bool>> =
+        /// Which of the zones each ability may read, by its uid: a bit for each entry of `ZONES`.
+        static READS: std::cell::RefCell<std::collections::HashMap<u64, u8>> =
             std::cell::RefCell::new(std::collections::HashMap::new());
     }
-    let reads = |text: String| {
-        ["Hand", "Hellbent", "Graveyard", "Library"]
-            .iter()
-            .any(|z| text.contains(z))
-    };
     let ability_reads = |a: &Ability| {
         let AbilityKind::Static(s) = &a.kind else {
             return false;
         };
-        READS.with_borrow_mut(|m| {
+        let read = READS.with_borrow_mut(|m| {
             if m.len() > 50_000 {
                 m.clear();
             }
-            *m.entry(a.uid).or_insert_with(|| reads(format!("{s:?}")))
-        })
+            *m.entry(a.uid).or_insert_with(|| {
+                if bears_on_casting(s) {
+                    zones_named(s)
+                } else {
+                    0
+                }
+            })
+        });
+        read & words != 0
     };
     g.battlefield
         .iter()
         .chain(g.command.iter())
         .any(|id| g.obj(*id).chars.abilities.iter().any(ability_reads))
-        || g.effects.iter().any(|e| reads(format!("{e:?}")))
+        || g.effects.iter().any(|e| zones_named(e) & words != 0)
+}
+
+/// Whether a static ability's effect can change whether a spell can be cast at all: not a
+/// player's maximum hand size, what a discard is replaced with, or a delayed trigger a
+/// permanent enters with ("return it to its owner's hand").
+fn bears_on_casting(s: &StaticAbility) -> bool {
+    match &s.effect {
+        StaticEffect::PlayerEffect { effect, .. } => !matches!(
+            effect,
+            PlayerModification::MaxHandSize(_) | PlayerModification::HandSizeDelta(_)
+        ),
+        StaticEffect::Replacement(r) => !matches!(
+            r.event,
+            ReplacementEvent::Discard(..) | ReplacementEvent::DiscardCausedBy { .. }
+        ),
+        StaticEffect::DelayedTriggerAsEnters { .. } => false,
+        _ => true,
+    }
+}
+
+/// The words that name the zones a card is cast from, in an ability's or effect's definition
+/// (in lower case, as in the name of a custom value: "cards_in_all_hands").
+const ZONES: [&[&str]; 3] = [&["hand", "hellbent"], &["graveyard"], &["librar"]];
+
+/// The bit of [`ZONES`] for `zone`.
+fn words_for(zone: Zone) -> Option<u8> {
+    match zone {
+        Zone::Hand(_) => Some(1),
+        Zone::Graveyard(_) => Some(2),
+        Zone::Library(_) => Some(4),
+        _ => None,
+    }
+}
+
+/// The zones of [`ZONES`] the definition names, a bit for each.
+fn zones_named(definition: &impl std::fmt::Debug) -> u8 {
+    let text = format!("{definition:?}").to_lowercase();
+    let named = |i: &usize| ZONES[*i].iter().any(|w| text.contains(w));
+    (0..ZONES.len()).filter(named).map(|i| 1 << i).sum()
 }
 
 /// Whether a filter of affected objects can match spells.

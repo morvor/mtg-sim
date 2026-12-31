@@ -349,6 +349,9 @@ impl Game {
         self.batch_ahead = batch_of(&events[batch_start..]);
         self.lookback_battlefield = battlefield_before(self, &events[batch_start..]);
         self.lookback_appearance = appearance_before(&events[batch_start..]);
+        // The abilities that may trigger, and how often characteristics had been computed when
+        // they were listed: listed again only once something has happened.
+        let mut listed: Option<(u64, Vec<(ObjectId, PlayerId, Ability)>)> = None;
         for (i, ev) in events.iter().enumerate() {
             if matches!(ev, Event::BatchBoundary) {
                 let by = performers.get(batch_start..i).unwrap_or_default();
@@ -388,11 +391,21 @@ impl Game {
             // CR 603.10: what triggers on a spell being cast is checked immediately after it's
             // cast, when an effect lasting until then has ended.
             crate::until::end_until_spell_cast(self, ev);
+            let computed = crate::layers::computations();
+            self.timing.same_board = !self.dirty
+                && self.events.is_empty()
+                && listed.as_ref().is_some_and(|(then, _)| *then == computed);
+            let functioning = match listed.take() {
+                Some((_, sources)) if self.timing.same_board => sources,
+                _ => self.current_trigger_sources(),
+            };
             let found = self.as_performed_by(performer(i), |g| {
-                g.detect_triggers(ev, &recent, &born_later, &control_before)
+                g.detect_triggers(ev, &functioning, &recent, &born_later, &control_before)
             });
+            listed = Some((computed, functioning));
             once_delayed.extend(found);
         }
+        self.timing.same_board = false;
         self.batch_ahead.clear();
         let by = performers.get(batch_start..).unwrap_or_default();
         self.check_batch_triggers(&events[batch_start..], by, &born_later);
@@ -1018,7 +1031,16 @@ impl Game {
     /// players (cards in hands and libraries) don't trigger (CR 603.2f).
     pub(crate) fn current_trigger_sources(&self) -> Vec<(ObjectId, PlayerId, Ability)> {
         let mut out = Vec::new();
-        for id in self.live_objects() {
+        // (In the order of `live_objects`; this is asked for each event.)
+        let public = [
+            &self.battlefield,
+            &self.stack,
+            &self.exile,
+            &self.command,
+            &self.ante,
+        ];
+        let graveyards = self.players.iter().map(|p| &p.graveyard);
+        for id in public.into_iter().chain(graveyards).flatten().copied() {
             let o = self.obj(id);
             if matches!(o.zone, Zone::Hand(_) | Zone::Library(_)) {
                 continue;
@@ -1036,12 +1058,14 @@ impl Game {
         out
     }
 
-    /// Detects triggered abilities for one event, putting them in the pending list.
+    /// Detects triggered abilities for one event among those `functioning`
+    /// ([`Game::current_trigger_sources`]), putting them in the pending list.
     /// Returns the matches of delayed triggers that trigger only once, which are resolved
     /// for a whole batch of simultaneous events by [`Game::fire_once_delayed`].
     fn detect_triggers(
         &mut self,
         ev: &Event,
+        functioning: &[(ObjectId, PlayerId, Ability)],
         recent: &[(ObjectId, Arc<LookbackSnapshot>)],
         born_later: &BTreeSet<ObjectId>,
         control_before: &BTreeMap<ObjectId, PlayerId>,
@@ -1069,7 +1093,8 @@ impl Game {
         // checked; abilities that look back use the existence and appearance of objects
         // immediately before it.
         let mut sources: Vec<(ObjectId, PlayerId, Ability)> = Vec::new();
-        for (id, ctl, a) in self.current_trigger_sources() {
+        for (id, ctl, a) in functioning {
+            let (id, ctl) = (*id, *ctl);
             let AbilityKind::Triggered(t) = &a.kind else {
                 continue;
             };
@@ -1090,7 +1115,7 @@ impl Game {
             {
                 continue;
             }
-            sources.push((id, ctl, a));
+            sources.push((id, ctl, a.clone()));
         }
         if let Some(lb) = &lookback {
             for (id, ctl, a) in &lb.sources {

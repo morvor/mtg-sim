@@ -3070,6 +3070,7 @@ Two errors in Grand Melee, both older than the item, that its review found by re
 
 - **The number of tokens one effect creates isn't bounded** (S; found by reading `create_tokens`, not played): with thirty Doubling Seasons one token becomes 2^30, which exhausts the memory. Mana made at
   once is bounded since this item's review (`mana-made-at-once-capped`); tokens want the same, with a provisional entry of its own, or a count kept instead of an object for each.
+  **Done (engine-fixes-dec25-1, Dec 31):** one creation makes at most 16,384 (`tokens-made-at-once-capped`, provisional; `token_limit.rs`).
 - **What triggers when a player activates an ability can't see which mana ability it was** (S-M; 602.2, 605.3): `Event::AbilityActivated` has no ability for one, so "or activate an ability with {X} in its
   activation cost" (Magus Lucea Kane), "if that ability's activation cost contains {X}" (Unbound Flourishing) and "if mana from a Treasure was spent to activate it" (Vazi, Keen Negotiator) never hold.
   XMage's `ManaAbilityActivationTriggersTest` plays the three.
@@ -3185,6 +3186,9 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   grows with about the square of the tokens (a dev build: 243 tokens 1 s, 729 7 s, 2,187 63 s), as the board's characteristics are worked out again for each that
   enters. A random game with decks of Quark, Humble Proprietor (a Treasure each upkeep), Academy Manufactor and Mirrormind Crown (which copies the Manufactor)
   stops as a hang with seven of them, 2,187 tokens, on a board that has 150 already. The number of tokens is right.
+  **Done (engine-fixes-dec25-1, Dec 31):** tokens that are alike are worked out once (`alike_tokens.rs`) unless an effect modifies how they enter, and the
+  time grows with their number: 2,187 in 48 ms, 1.6 s before (a release build; docs/BENCHMARKS.md). Still worked out one by one: tokens that an effect
+  does something to as they enter (tapped by Authority of the Consuls, a counter from Renata), those with a choice to make, and more than 16 kinds at once.
 
 ## Left by rulesguru-rg08 (Dec 25)
 

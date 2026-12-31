@@ -231,7 +231,7 @@ pub(crate) fn merge_creations(
         let key = format!("{group}|{}", creation_key(controller, &spec, source));
         match keys.iter().position(|k| *k == key) {
             Some(j) => {
-                out[j].2 += count;
+                out[j].2 = out[j].2.saturating_add(count);
                 out[j].4.push((i, count));
             }
             None => {
@@ -331,7 +331,7 @@ pub(crate) fn create_kinds_together(g: &mut Game, v: &[Effect], ctx: &mut Ctx) -
     }
     let mut batch = Vec::new();
     for (spec, count, p, tapped) in &parts {
-        let n = g.eval_value(count, ctx).max(0) as u32;
+        let n = crate::token_limit::amount_created(g, count, ctx);
         let tc = TokenCreate {
             chars: crate::tokens::token_characteristics_in(g, spec, ctx),
             card: crate::tokens::predefined_card(spec),
