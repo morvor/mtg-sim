@@ -939,13 +939,21 @@ pub fn pings_n(t: &mut TestGame, id: ObjectId, to: Entity, n: usize) {
 }
 
 /// As `vg4g_common::cast_n`; as many abilities trigger for a card another player owns (cast as
-/// if from `p`'s hand).
+/// if from `p`'s hand), and for one cast in another player's turn if it's `p`'s, or in `p`'s
+/// (as though it had flash: Vedalken Orrery).
 #[track_caller]
 pub fn cast_n(t: &mut TestGame, p: PlayerId, name: &str, at: &[Entity], n: usize) -> ObjectId {
     let mut f = fork_answered(t);
     let c = pay(&mut f, p, name);
     f.g.obj_mut(c).owner = next_player(t, p);
     cast_card_as(&mut f, p, c, CastMethod::Normal, at, n);
+    if n > 0 {
+        let mut f = fork_answered(t);
+        let own = f.g.turn.active == p;
+        jump(&mut f, if own { next_player(t, p) } else { p });
+        f.battlefield(p, "Vedalken Orrery");
+        super::vg4g_common::cast_n(&mut f, p, name, at, n);
+    }
     super::vg4g_common::cast_n(t, p, name, at, n)
 }
 

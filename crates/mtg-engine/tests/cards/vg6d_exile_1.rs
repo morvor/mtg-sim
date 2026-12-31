@@ -50,6 +50,14 @@ fn at_the_beginning_of_a_step_exile() {
                 res(t, &["Hill Giant@G0 -> B0"]);
                 assert!(kw(t, a.giant, K::Haste));
                 hasty_and_exiled_only_there(t, ayara, a.giant);
+                {
+                    // A second combat phase in the turn.
+                    let f = &mut fork(t);
+                    jump(f, P0);
+                    aim(f, a.ring);
+                    trigger_at(f, P0, Step::BeginningOfCombat, 1);
+                    res(f, &["Sol Ring@G0 -> B0"]);
+                }
                 until_end_of(t, P0, &["Hill Giant@0 -> X"]);
                 quiet(t, P1, Step::BeginningOfCombat);
                 aim(t, a.ring);
@@ -73,7 +81,7 @@ fn at_the_beginning_of_a_step_exile() {
             let l = ["Island", "Taiga", "Mountain"].map(|c| t.library_top(P0, c));
             t.library_top(P0, "Shock");
             t.exile(P0, "Forest");
-            enters_n(t, n, 1);
+            let j = enters_n(t, n, 1);
             t.answer_choose(P0, &objs(&l));
             res(
                 t,
@@ -85,8 +93,7 @@ fn at_the_beginning_of_a_step_exile() {
                 ],
             );
             let choices = entity_choices(t, P0).len();
-            for left in [2, 1, 0] {
-                trigger_at(t, P0, Step::End, 1);
+            let one = |t: &mut TestGame, left: usize| {
                 let s = snap(t);
                 t.resolve_all();
                 let v = s.changes(t);
@@ -97,6 +104,17 @@ fn at_the_beginning_of_a_step_exile() {
                 assert_eq!(new.len(), 1, "one of them: {v:?}");
                 let out = l.iter().filter(|c| t.zone(**c) == Zone::Exile).count();
                 assert_eq!(out, left);
+            };
+            for left in [2, 1, 0] {
+                trigger_at(t, P0, Step::End, 1);
+                {
+                    // P1's enchantment by then, P0's ability all the same.
+                    let f = &mut fork(t);
+                    f.g.obj_mut(j).owner = P1;
+                    give(f, j, P1);
+                    one(f, left);
+                }
+                one(t, left);
                 quiet(t, P1, Step::End);
             }
             trigger_at(t, P0, Step::End, 1);
@@ -225,6 +243,18 @@ fn at_the_beginning_of_a_step_exile() {
             let f = &mut fork(t);
             vanish(f, s);
             res(f, &all);
+            // It's P1's card (and P1 controls it by the time the ability resolves): it returns
+            // under P0's control all the same.
+            for back in [false, true] {
+                let f = &mut fork(t);
+                f.g.obj_mut(s).owner = P1;
+                if back {
+                    give(f, s, P1);
+                }
+                let saga = format!("The True Scriptures@{} -> B0", u8::from(back));
+                res1(f, &[&all[..], &[saga.as_str()]].concat());
+                assert_eq!(f.obj_now(s).chars.name, "Sheoldred");
+            }
             res1(t, &[&all[..], &["The True Scriptures@0 -> B0"]].concat());
             assert_eq!(t.obj_now(s).chars.name, "Sheoldred");
         }),
@@ -250,6 +280,13 @@ fn at_the_beginning_of_a_step_exile() {
             offered(t, &objs(&[a.giant, wurm]));
             res(t, &["Hill Giant@G0 -> B0"]);
             assert!(kw(t, a.giant, K::Haste));
+            {
+                // A second visit in the turn.
+                let f = &mut fork(t);
+                aim(f, wurm);
+                roll(f, P0, 6, 1);
+                res(f, &["Craw Wurm@G0 -> B0"]);
+            }
             quiet(t, P1, Step::End);
             next_main(t, P0);
             vanish(t, h);
@@ -877,6 +914,19 @@ fn it_enters_and_exiles_for_a_while() {
             let c = t.battlefield(P1, "Hill Giant");
             give(t, c, P0);
             t.lands(P0, "Plains", 3);
+            {
+                // P0 pays as it enters, and again in the end step of the same turn.
+                let f = &mut fork(t);
+                enters_n(f, n, 1);
+                aim(f, a.bear);
+                res1_may(f, true, &["2x Plains@0 tapped"]);
+                res(f, &["Grizzly Bears@0 -> B0"]);
+                f.lands(P0, "Plains", 1);
+                trigger_at(f, P0, Step::End, 1);
+                aim(f, c);
+                res1_may(f, true, &["2x Plains@0 tapped"]);
+                res(f, &["Hill Giant@0 -> B1"]);
+            }
             came(t, n);
             assert_eq!(aimed(t), 0, "no target yet");
             let mut f = fork(t);
