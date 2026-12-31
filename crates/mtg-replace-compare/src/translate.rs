@@ -165,6 +165,29 @@ pub fn step_moves(g: &Group) -> Option<u64> {
         .and_then(|r| r.batch)
 }
 
+/// The tokens the group's creations create, as they enter, if any of them is created with
+/// counters ("create a token that's a copy of target creature you control, except it enters with
+/// an additional +1/+1 counter on it"; incubate). The reference's creation of tokens has no
+/// counters ([`r::TokenSpec`]) and its entering of one does, so it's given what enters instead.
+fn created_with_counters<'a>(g: &Group<'a>) -> Vec<&'a Record> {
+    if !(g.primary.iter()).any(|r| matches!(r.event, EvSnap::CreateTokens { .. })) {
+        return vec![];
+    }
+    let entering = |r: &&Record| {
+        matches!(&r.event, EvSnap::Move { from, to, .. }
+            if (from == "nowhere" || from == "outside") && to == "battlefield")
+    };
+    let entering: Vec<&'a Record> = g.later.iter().copied().filter(entering).collect();
+    let with_counters = entering.iter().any(|r| {
+        matches!(&r.event, EvSnap::Move { counters, .. } if counters.values().any(|n| *n > 0))
+    });
+    if with_counters {
+        entering
+    } else {
+        vec![]
+    }
+}
+
 /// The game after each batch and what followed from it, by (label, batch).
 pub fn afters(records: &[Record]) -> BTreeMap<(String, u64), &Record> {
     records
@@ -1105,7 +1128,18 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
         })
         .collect();
     let mut steps = Vec::new();
+    let created = created_with_counters(g);
+    for rec in &created {
+        if let EvSnap::Move { obj, .. } = &rec.event {
+            let token = rec.state.objects.iter().find(|o| o.id == *obj);
+            objects.extend(token.map(object));
+        }
+        steps.push(event(&rec.event, rec)?);
+    }
     for rec in &g.primary {
+        if !created.is_empty() && matches!(rec.event, EvSnap::CreateTokens { .. }) {
+            continue;
+        }
         let mut ev = event(&rec.event, rec)?;
         // A token's characteristics beyond its name and types (subtypes, colors, power and
         // toughness: "each Wolf you control enters with ..."): those of the token that
@@ -1848,6 +1882,15 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
     }) {
         return Err(
             "a prevention effect following a permanent spell to its permanent (CR 400.7c; not in the reference's input)"
+                .into(),
+        );
+    }
+    // - tokens created with counters ([`created_with_counters`]) when an effect applies to the
+    //   creation of tokens, which isn't given then;
+    let of_creation = |e: &Effect| matches!(e.pattern, Pattern::CreateTokens { .. });
+    if !created.is_empty() && effects.iter().any(of_creation) {
+        return Err(
+            "an effect on the creation of tokens that enter with counters (the reference's creation has none)"
                 .into(),
         );
     }

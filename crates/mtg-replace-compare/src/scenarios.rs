@@ -134,6 +134,16 @@ fn cast_altered_ego(t: &mut TestGame) {
     t.resolve();
 }
 
+/// P0 activates Littjara Mirrorlake ("Create a token that's a copy of target creature you
+/// control, except it enters with an additional +1/+1 counter on it.") for `target`.
+fn mirrorlake(t: &mut TestGame, target: ObjectId) {
+    let lake = t.battlefield(P0, "Littjara Mirrorlake");
+    t.lands(P0, "Forest", 2);
+    t.lands(P0, "Island", 3);
+    t.activate(P0, lake, 1, &[o(target)]).unwrap();
+    t.resolve_all();
+}
+
 /// P1, at 3 life with Worship, is dealt 6 damage as their Child of Night (lifelink) deals 2.
 fn worship_and_a_lifelink_blocker(t: &mut TestGame) {
     t.battlefield(P1, "Worship");
@@ -1498,6 +1508,49 @@ pub fn all() -> Vec<Scenario> {
                 t.answer_yes(P0, true);
                 t.answer_choose(P0, &[o(wurm)]);
                 cast_altered_ego(t);
+            },
+        },
+        // Tokens created with counters. Those stay whatever the token enters as a copy of
+        // (register `token-copys-counters-stay-under-a-later-copy-effect`, provisional): the
+        // translation gives them to the reference as the event's own.
+        Scenario {
+            name: "mirrorlakes_token_and_essence_of_the_wild",
+            mirrors: "r707_009e_token_copies_with_counters::a_token_copys_counter_stays_if_it_enters_as_essence_of_the_wild",
+            run: |t| {
+                let giant = t.battlefield(P0, "Hill Giant");
+                t.battlefield(P0, "Essence of the Wild");
+                mirrorlake(t, giant);
+            },
+        },
+        Scenario {
+            name: "mirrorlakes_token_copies_a_clone_that_copies_a_giant",
+            mirrors: "r707_009e_token_copies_with_counters::a_token_copy_of_a_clone_keeps_its_counter_whatever_it_copies",
+            run: |t| {
+                let giant = t.battlefield(P1, "Hill Giant");
+                let clone = t.battlefield(P0, "Clone");
+                put(t, clone, counters::PLUS1, 1);
+                t.answer_choose(P0, &[o(giant)]);
+                mirrorlake(t, clone);
+            },
+        },
+        Scenario {
+            name: "mirrorlakes_token_copies_a_clone_that_copies_nothing",
+            mirrors: "r707_009e_token_copies_with_counters::a_token_copy_of_a_clone_keeps_its_counter_whatever_it_copies",
+            run: |t| {
+                let clone = t.battlefield(P0, "Clone");
+                put(t, clone, counters::PLUS1, 1);
+                t.battlefield(P1, "Hill Giant");
+                t.answer_choose(P0, &[]);
+                mirrorlake(t, clone);
+            },
+        },
+        Scenario {
+            // "Incubate 3" (CR 701.53a, 122.6).
+            name: "an_incubated_token_and_winding_constrictor",
+            mirrors: "(tokens created with counters)",
+            run: |t| {
+                t.battlefield(P0, "Winding Constrictor");
+                cast(t, P0, "Eyes of Gitaxias", "Island", 3, &[]);
             },
         },
         Scenario {

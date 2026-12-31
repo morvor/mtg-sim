@@ -161,6 +161,70 @@ fn the_sides_agree_on_counters_that_go_with_a_copy_effect() {
     }
 }
 
+/// The counters an effect creates a token with (Littjara Mirrorlake, incubate) are given to the
+/// reference with the token's entering, which its creation of tokens has no place for.
+/// `(scenario, counters on the token)`, on both sides.
+#[test]
+fn the_sides_agree_on_tokens_created_with_counters() {
+    for (scenario, counters) in [
+        ("mirrorlakes_token_and_essence_of_the_wild", 1),
+        ("mirrorlakes_token_copies_a_clone_that_copies_a_giant", 1),
+        ("mirrorlakes_token_copies_a_clone_that_copies_nothing", 1),
+        ("an_incubated_token_and_winding_constrictor", 4),
+    ] {
+        let s = scenarios::all().into_iter().find(|s| s.name == scenario);
+        let recs = scenarios::run_to_the_end(&s.unwrap());
+        let recs = recs.unwrap_or_else(|_| panic!("{scenario} panicked"));
+        let compared: Vec<Comparison> = compare_records(&recs)
+            .into_iter()
+            .filter(|c| !matches!(c.status, Status::Trivial))
+            .collect();
+        let entered = [N::TokenEnters {
+            controller: 0,
+            tapped: false,
+            counters: vec![("+1/+1".to_string(), counters)],
+            obj: 0,
+        }];
+        let [c] = &compared[..] else {
+            panic!("{scenario}: {compared:?}");
+        };
+        assert!(matches!(c.status, Status::Agree), "{scenario}: {c:?}");
+        assert_eq!(c.ours, entered, "{scenario}: {c:?}");
+        assert_eq!(c.theirs, entered, "{scenario}: {c:?}");
+    }
+}
+
+/// An effect on the creation itself (Doubling Season) needs the creation, which the reference
+/// can't be told the counters of: that's not compared.
+#[test]
+fn a_changed_creation_of_tokens_with_counters_isnt_compared() {
+    let (_, recs) = capture("incubate", || {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Doubling Season");
+        t.lands(P0, "Island", 3);
+        let eyes = t.hand(P0, "Eyes of Gitaxias");
+        t.cast(P0, eyes).go();
+        t.resolve();
+        let tokens: Vec<ObjectId> = (t.g.battlefield.iter().copied())
+            .filter(|o| t.g.obj(*o).is_token())
+            .collect();
+        // Two tokens, with twice three counters each.
+        assert_eq!(tokens.len(), 2);
+        for token in tokens {
+            assert_eq!(t.counters(token, "+1/+1"), 6);
+        }
+    });
+    let st: Vec<Status> = compare_records(&recs)
+        .into_iter()
+        .map(|c| c.status)
+        .filter(|s| !matches!(s, Status::Trivial))
+        .collect();
+    assert!(
+        matches!(&st[..], [Status::Skipped(why)] if why.contains("creation of tokens")),
+        "{st:?}"
+    );
+}
+
 /// Counters several players put on one permanent at once are one event with a part for each
 /// player (register `damage-counters-put-by-different-players-one-event`): which effects apply,
 /// whose part a fixed change is made to, and who puts how many in the end.
