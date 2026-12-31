@@ -422,7 +422,7 @@ pub fn tapped_source_changed(g: &Game, ctx: &Ctx, control: bool) -> bool {
 }
 
 /// The duration of the continuous effect the instruction `e` creates, if it creates one.
-fn duration_of(e: &Effect) -> Option<&Duration> {
+pub(crate) fn duration_of(e: &Effect) -> Option<&Duration> {
     match e {
         Effect::Modify { duration, .. }
         | Effect::AddRestriction { duration, .. }

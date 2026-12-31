@@ -32,6 +32,24 @@ fn phase_out(l: &str, b: &mut Builder) -> Option<Effect> {
         "~" | "this creature" | "this permanent" => Sel::This,
         "it" | "that creature" | "that permanent" => b.it.clone(),
         "enchanted creature" | "equipped creature" | "enchanted permanent" => Sel::AttachedTo,
+        // "it and up to one target creature you control phase out": both at once (CR
+        // 702.26a); with no legal target, just the first.
+        _ if ["~ and ", "it and "].iter().any(|p| subject.starts_with(p)) => {
+            let (first, second) = subject.split_once(" and ")?;
+            let first = if first == "~" {
+                Sel::This
+            } else {
+                b.it.clone()
+            };
+            if super::oracle_hardening_referents::is_no_referent(&first) {
+                return None;
+            }
+            let (spec, tail) = parse_target(second)?;
+            if !end(tail).is_empty() || !matches!(spec.what, TargetKind::Object(_)) {
+                return None;
+            }
+            Sel::Union(vec![first, Sel::Target(b.add_target(spec, second))])
+        }
         // "each creature target player controls phases out" (Galadriel's Dismissal).
         _ if subject.starts_with("each ")
             && (subject.ends_with(" target player controls")

@@ -685,6 +685,7 @@ pub(crate) fn last_create(e: &mut Effect) -> Option<&mut Effect> {
         Effect::CreateToken { .. } | Effect::CreateTokenWithPT { .. } | Effect::CreateTokenCopy { .. } | Effect::CreateTokenAttached { .. }
             // Populate creates a token copy (CR 701.36a); "the token created this way".
             | Effect::KeywordAction { action: KeywordAction::Populate, .. } => Some(e),
+        Effect::Custom(n) if is_named_token(n) => Some(e),
         Effect::If {
             then, otherwise, ..
         }
@@ -701,13 +702,20 @@ pub(crate) fn last_create(e: &mut Effect) -> Option<&mut Effect> {
     }
 }
 
+/// Whether an `Effect::Custom` creates a token by name ("create a Tarmogoyf token", CR
+/// 111.11).
+pub(crate) fn is_named_token(name: &str) -> bool {
+    name.starts_with("named-token:")
+}
+
 fn is_create(e: &Effect) -> bool {
-    matches!(
-        e,
-        Effect::CreateToken { .. } | Effect::CreateTokenWithPT { .. } | Effect::CreateTokenCopy { .. } | Effect::CreateTokenAttached { .. }
+    matches!(e, Effect::Custom(n) if is_named_token(n))
+        || matches!(
+            e,
+            Effect::CreateToken { .. } | Effect::CreateTokenWithPT { .. } | Effect::CreateTokenCopy { .. } | Effect::CreateTokenAttached { .. }
             // Populate creates a token copy (CR 701.36a); "the token created this way".
             | Effect::KeywordAction { action: KeywordAction::Populate, .. }
-    )
+        )
 }
 
 /// Whether the last instruction of `e` created several kinds of tokens ("a 1/1 ... token
@@ -731,6 +739,11 @@ pub(crate) fn has_create(e: &Effect) -> bool {
         Effect::CreateToken { .. } | Effect::CreateTokenWithPT { .. } | Effect::CreateTokenCopy { .. } | Effect::CreateTokenAttached { .. }
             // Populate creates a token copy (CR 701.36a); "the token created this way".
             | Effect::KeywordAction { action: KeywordAction::Populate, .. } => true,
+        Effect::Custom(n) => is_named_token(n),
+        // "Target opponent creates a tapped Baneslayer Angel token."
+        Effect::AsPlayer { effect, .. } => {
+            matches!(&**effect, Effect::Custom(n) if is_named_token(n))
+        }
         Effect::Seq(v) => v.iter().any(has_create),
         Effect::If { then, .. } | Effect::PayOptional { then, .. } => has_create(then),
         // "Create a token ... The token enters tapped and attacking that player."
@@ -746,6 +759,13 @@ pub(crate) fn append_after_create(e: &mut Effect, new: Effect) -> bool {
         Effect::CreateToken { .. } | Effect::CreateTokenWithPT { .. } | Effect::CreateTokenCopy { .. } | Effect::CreateTokenAttached { .. }
             // Populate creates a token copy (CR 701.36a); "the token created this way".
             | Effect::KeywordAction { action: KeywordAction::Populate, .. } => {
+            let c = std::mem::take(e);
+            *e = Effect::Seq(vec![c, new]);
+            true
+        }
+        // The new instruction is the ability's controller's, not the player's who creates
+        // the token.
+        Effect::Custom(_) | Effect::AsPlayer { .. } if has_create(e) => {
             let c = std::mem::take(e);
             *e = Effect::Seq(vec![c, new]);
             true
