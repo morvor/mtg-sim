@@ -94,10 +94,14 @@ fn next_event(e: &str) -> Option<TriggerCond> {
         .then_some(cast);
     }
     let ability = e.strip_prefix("activate ")?;
+    // A mana ability is an ability too, unless the text leaves it out (CR 602.2, 605.3).
     let activated = TriggerCond::AbilityActivated {
         who: PlayerRel::You,
         source: Filter::Any,
-        include_mana: false,
+        include_mana: !matches!(
+            ability,
+            "an ability that isn't a mana ability" | "a loyalty ability"
+        ),
     };
     let with = |name: &str| TriggerCond::Where {
         trigger: Box::new(activated.clone()),

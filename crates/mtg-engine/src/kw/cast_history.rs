@@ -11,15 +11,15 @@
 //! - the ability being activated or resolving (`this ability`).
 //!
 //! A copy of a spell, or a permanent that wasn't cast, wasn't cast (CR 707.10): it had no
-//! mana spent on it. Mana sources are recorded as the mana is spent (`record_payment`) and
-//! looked at as they last existed (a sacrificed Treasure is still known to have been a
-//! Treasure, CR 608.2h).
+//! mana spent on it. Mana sources are recorded as the mana is spent (`record_payment`), each
+//! as it was when it made the mana (`mana_provenance.rs`): a sacrificed Treasure was one.
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::mana::{ManaType, SpendContext};
+use crate::mana_provenance::{ManaFrom, SourceWas};
 use crate::object::{CastInfo, Zone};
 use crate::types::*;
 
@@ -46,7 +46,9 @@ pub const CAST_BY_THEN: &str = "cast history:cast no later than:";
 /// `cast history:spent:<whose>:<what>`, `whose` being `self`, `that spell` or `this
 /// ability` or `this way` (the payment the triggering event reports), `what` being
 /// `total`, `colored`, `colors` (how many colors), `type:<C>` (one
-/// type of mana), `types:<B>,<R>` (any of several), `source subtype:<Treasure>` or `source type:<Creature>`.
+/// type of mana), `types:<B>,<R>` (any of several), `source subtype:<Treasure>` or `permanent
+/// type:<Creature>` ("mana from a creature": a permanent, CR 109.2), or `source type:<Artifact>`
+/// ("mana from an artifact source": in any zone).
 pub const SPENT: &str = "cast history:spent:";
 
 /// `Filter::Custom`: the spell (or the permanent it became) was cast using mana produced by
@@ -79,7 +81,7 @@ pub fn record_payment(
     g: &mut Game,
     spend: &SpendContext,
     types: &[ManaType],
-    sources: Vec<ObjectId>,
+    sources: Vec<ManaFrom>,
     snow_types: &[ManaType],
 ) {
     let (target, ability) = match (spend.is_spell, spend.source, spend.ability_on_stack) {
@@ -90,7 +92,8 @@ pub fn record_payment(
     let Some(o) = g.objects.get_mut(target.0 as usize) else {
         return;
     };
-    if o.zone != Zone::Stack {
+    // (A mana ability is in no zone: `mana_activations.rs`.)
+    if o.zone != Zone::Stack && !(ability && o.zone == Zone::Nowhere) {
         return;
     }
     if let Some(si) = o.stack.as_mut() {
@@ -187,7 +190,7 @@ pub const SPELL_OR_ABILITY: &str = "that spell or ability";
 /// type:Artifact`).
 pub const SPENT_SOME: &str = "cast history:spent some:";
 
-fn amount(g: &Game, c: &CastInfo, what: &str, colors: Option<ColorSet>) -> Option<i64> {
+fn amount(c: &CastInfo, what: &str, colors: Option<ColorSet>) -> Option<i64> {
     let n = |f: &dyn Fn(&ManaType) -> bool| c.mana_spent.iter().filter(|m| f(m)).count() as i64;
     // "{S} of any of that spell's colors" (Boreal Outrider): snow mana of one of the
     // colors the spell has (as it is, or as it last existed).
@@ -224,18 +227,18 @@ fn amount(g: &Game, c: &CastInfo, what: &str, colors: Option<ColorSet>) -> Optio
         let t = ManaType::ALL.iter().find(|m| format!("{m:?}") == t)?;
         return Some(n(&|m| m == t));
     }
-    let from = |f: &dyn Fn(&crate::object::GameObject) -> bool| {
-        c.mana_sources
-            .iter()
-            .filter(|s| g.try_obj(**s).is_some_and(f))
-            .count() as i64
-    };
+    let from =
+        |f: &dyn Fn(&SourceWas) -> bool| c.mana_sources.iter().filter(|m| f(&m.was)).count() as i64;
     if let Some(st) = what.strip_prefix("source subtype:") {
-        return Some(from(&|o| o.chars.subtypes.iter().any(|x| x.as_str() == st)));
+        return Some(from(&|s| s.permanent && s.has_subtype(st)));
+    }
+    if let Some(t) = what.strip_prefix("permanent type:") {
+        let t = CardType::from_word(t)?;
+        return Some(from(&|s| s.permanent && s.card_types.contains(t)));
     }
     if let Some(t) = what.strip_prefix("source type:") {
         let t = CardType::from_word(t)?;
-        return Some(from(&|o| o.chars.card_types.contains(t)));
+        return Some(from(&|s| s.card_types.contains(t)));
     }
     None
 }
@@ -274,9 +277,9 @@ impl KeywordRules for CastHistory {
                 mana_spent: crate::kw::payment_mana::paid_this_way(g, ctx),
                 ..Default::default()
             };
-            return Some(amount(g, &paid, what, colors).unwrap_or(0));
+            return Some(amount(&paid, what, colors).unwrap_or(0));
         }
-        Some(payment(g, whose, ctx).map_or(0, |c| amount(g, c, what, colors).unwrap_or(0)))
+        Some(payment(g, whose, ctx).map_or(0, |c| amount(c, what, colors).unwrap_or(0)))
     }
 
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> Option<bool> {
@@ -303,11 +306,11 @@ impl KeywordRules for CastHistory {
         let cast = object_cast(g, id).filter(|c| c.was_cast);
         if let Some(what) = name.strip_prefix(SPENT_SOME) {
             let colors = g.try_obj(id).map(|o| o.chars.colors);
-            return Some(cast.is_some_and(|c| amount(g, c, what, colors).unwrap_or(0) > 0));
+            return Some(cast.is_some_and(|c| amount(c, what, colors).unwrap_or(0) > 0));
         }
         if name == USING_SOURCE_MANA {
             return Some(
-                cast.is_some_and(|c| ctx.source.is_some_and(|s| c.mana_sources.contains(&s))),
+                cast.is_some_and(|c| c.mana_sources.iter().any(|m| Some(m.source) == ctx.source)),
             );
         }
         if name == WAS_CAST {

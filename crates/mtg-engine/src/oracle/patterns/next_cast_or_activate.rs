@@ -26,7 +26,8 @@ fn next_cast_or_activate(l: &str, b: &mut Builder) -> Option<Effect> {
     let activated = TriggerCond::AbilityActivated {
         who: PlayerRel::You,
         source: Filter::Any,
-        include_mana: false,
+        // A mana ability is one too, unless the text leaves it out (CR 602.2, 605.3).
+        include_mana: true,
     };
     let activate = match ability {
         "an ability" => activated,

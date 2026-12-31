@@ -129,18 +129,18 @@ impl KeywordRules for Exhaust {
             ability,
             source,
             player,
-            ..
+            is_mana,
         } = ev
         else {
             return Some(vec![]);
         };
         let exhaust = match ability {
+            _ if *is_mana && name == EXHAUST_ACTIVATED_NONMANA => false,
             Some(ab) => matches!(
                 g.obj(*ab).stack.as_deref().map(|s| &s.kind),
                 Some(StackKind::Activated { ability, .. }) if is_exhaust(ability)
             ),
             // A mana ability: the one just recorded for that source.
-            None if name == EXHAUST_ACTIVATED_NONMANA => false,
             None => g
                 .history
                 .activated

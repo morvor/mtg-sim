@@ -146,7 +146,8 @@ pub enum Event {
         from: Option<ZoneKind>,
     },
     AbilityActivated {
-        /// The ability on the stack (None for mana abilities).
+        /// The ability on the stack. A mana ability never goes there: the object that stands for
+        /// it if it costs mana (`mana_activations.rs`), else none.
         ability: Option<ObjectId>,
         source: ObjectId,
         player: PlayerId,

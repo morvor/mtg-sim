@@ -1632,7 +1632,9 @@ fn mana_spent(c: &str, mut b: Option<&mut Builder>) -> Option<Condition> {
             }
             match rest {
                 "mana" => cmp("total", q, n),
-                "mana from creatures" | "mana from a creature" => cmp("source type:Creature", q, n),
+                "mana from creatures" | "mana from a creature" => {
+                    cmp("permanent type:Creature", q, n)
+                }
                 "colors of mana" | "color of mana" => cmp("colors", q, n),
                 _ => return None,
             }
@@ -1654,7 +1656,7 @@ fn for_each_mana_from(l: &str, b: &mut Builder) -> Option<Effect> {
     }
     let what = match kind {
         "a treasure" => "source subtype:Treasure",
-        "a creature" | "creatures" => "source type:Creature",
+        "a creature" | "creatures" => "permanent type:Creature",
         _ => return None,
     };
     let saved = b.targets.len();

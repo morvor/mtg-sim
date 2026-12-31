@@ -1973,12 +1973,17 @@ fn add_mana_with(
     let snow = ctx
         .source
         .is_some_and(|s| g.obj(s).chars.has_supertype(Supertype::Snow));
+    // What the source is now stays with the mana (`mana_provenance.rs`).
+    let source_was = ctx
+        .source
+        .map(|s| std::sync::Arc::new(crate::mana_provenance::SourceWas::now(g, s)));
     let units: Vec<Mana> = produced
         .iter()
         .map(|t| Mana {
             ty: *t,
             snow,
             source: ctx.source,
+            source_was: source_was.clone(),
             restriction: restriction.clone(),
             persistent: false,
             until_end_of_combat: false,
@@ -7625,7 +7630,7 @@ pub fn pay_mana(
         if m.snow {
             snow_types.push(m.ty);
         }
-        sources.extend(m.source);
+        sources.extend(m.from(g));
         crate::player_control::note_mana_spent(g, m.activation);
         if let Some(r) = m.rider {
             riders.push(r);

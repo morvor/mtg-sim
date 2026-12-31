@@ -65,7 +65,7 @@ use crate::oracle::CompileContext;
 use crate::types::Color;
 
 /// The kind of mana source in "mana from [kind]": a `cast history:spent` amount key
-/// (`source subtype:Treasure`, `source type:Artifact`).
+/// (`source subtype:Treasure`, `source type:Artifact`, `permanent type:Artifact`).
 pub(crate) fn mana_from_kind(kind: &str) -> Option<String> {
     let kind = kind.trim();
     for (p, t) in [
@@ -80,8 +80,14 @@ pub(crate) fn mana_from_kind(kind: &str) -> Option<String> {
         ("a land", "Land"),
         ("lands", "Land"),
     ] {
+        // "An artifact" is a permanent (CR 109.2), "an artifact source" any object.
         if kind == p {
-            return Some(format!("source type:{t}"));
+            let what = if kind.contains("source") {
+                "source"
+            } else {
+                "permanent"
+            };
+            return Some(format!("{what} type:{t}"));
         }
     }
     let w = kind

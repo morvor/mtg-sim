@@ -4624,7 +4624,11 @@ impl Game {
                 |_, c| vec![c.clone()],
                 |_, _| true,
             );
-            let spend = spend(self, x_left);
+            let mut spend = spend(self, x_left);
+            // (What was spent on it, and what it is, for abilities that trigger on it.)
+            let record =
+                crate::mana_activations::begin(self, p, src, (a, act), &src_chars, x as i32, &cost);
+            spend.ability_on_stack = record;
             // The mana ability causes what paying its cost does, and what it does (CR
             // 109.4a; `Game::event_cause`).
             let performing = |paying| {
@@ -4652,7 +4656,7 @@ impl Game {
             crate::zones::record_cost_moved(self, &paid, &mut ctx.vars);
             self.record_activation(p, src, a.uid);
             self.emit(Event::AbilityActivated {
-                ability: None,
+                ability: record,
                 source: src,
                 player: p,
                 is_mana: true,

@@ -11,6 +11,8 @@ use super::nouns::Det;
 use super::*;
 use crate::kw::activated_ability_kind as aak;
 
+const WITH_X: &str = "an ability with {X} in its activation cost";
+
 /// What kind of activated ability a `Condition` on an "activates an ability" event says
 /// it is, as a noun phrase without article and whether "an" goes before it.
 fn ability_kind(cond: &Condition) -> Option<&'static str> {
@@ -23,7 +25,7 @@ fn ability_kind(cond: &Condition) -> Option<&'static str> {
         Condition::SelMatches(Sel::TriggerSpell, Filter::Custom(n))
             if n == crate::stack_ability_filters::X_IN_ACTIVATION_COST =>
         {
-            "an ability with {X} in its activation cost"
+            WITH_X
         }
         Condition::Custom(n) if n == aak::NINJUTSU => "a ninjutsu ability",
         Condition::Custom(n) if n == aak::POWER_UP => "a power-up ability",
@@ -259,7 +261,11 @@ impl Renderer<'_> {
                         format!("activate an ability of {o} with {{T}} in its activation cost that isn't a mana ability"),
                     ));
                 }
-                let kind = ability_kind(cond)?;
+                let mut kind = ability_kind(cond)?;
+                // One with {X} in its cost may be a mana ability (Wizard's Rockets).
+                if kind == WITH_X && !*include_mana {
+                    kind = "an ability with {X} in its activation cost that isn't a mana ability";
+                }
                 let vp = match source {
                     Filter::Any | Filter::Permanent => format!("activate {kind}"),
                     Filter::Source => {

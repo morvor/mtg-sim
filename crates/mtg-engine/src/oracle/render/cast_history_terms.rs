@@ -215,7 +215,14 @@ impl Renderer<'_> {
                 } else if let Some(t) = w.strip_prefix("source type:") {
                     let t = t.to_lowercase();
                     if one {
-                        format!("mana from {} {{alt:source|}}", with_article(&t))
+                        format!("mana from {} source", with_article(&t))
+                    } else {
+                        format!("mana from {t} sources")
+                    }
+                } else if let Some(t) = w.strip_prefix("permanent type:") {
+                    let t = t.to_lowercase();
+                    if one {
+                        format!("mana from {}", with_article(&t))
                     } else {
                         format!("mana from {t}s")
                     }

@@ -860,8 +860,8 @@ fn part_name(p: &CostPart) -> String {
 // The payer's resources
 // ---------------------------------------------------------------------------
 
-fn type_names(c: &crate::object::Characteristics) -> Vec<&'static str> {
-    c.card_types.iter().filter_map(card_type).collect()
+fn type_names(types: CardTypeSet) -> Vec<&'static str> {
+    types.iter().filter_map(card_type).collect()
 }
 
 fn colors(c: &crate::object::Characteristics) -> Vec<String> {
@@ -878,7 +878,7 @@ fn export_card(g: &Game, id: ObjectId, tags: &Tags) -> J {
         "id": oid(id),
         "name": c.name.as_str(),
         "mana_cost": c.mana_cost.as_ref().and_then(|m| mana_text(m).ok()),
-        "types": type_names(c),
+        "types": type_names(c.card_types),
         "subtypes": c.subtypes.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
         "tags": tags.of.get(&id).cloned().unwrap_or_default(),
         "colors": colors(c),
@@ -1049,7 +1049,7 @@ fn export_permanent(
         "id": oid(o.id),
         "name": c.name.as_str(),
         "controller": pid(p),
-        "types": type_names(c),
+        "types": type_names(c.card_types),
         "subtypes": c.subtypes.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
         "tags": tags.of.get(&o.id).cloned().unwrap_or_default(),
         "colors": colors(c),
@@ -1072,11 +1072,10 @@ fn pool_unit(g: &Game, m: &crate::mana::Mana) -> Result<J, String> {
     if m.restriction.is_some() || m.rider.is_some() {
         return Err("mana with a spend restriction or rider in the pool".into());
     }
-    let source = m.source.map(|s| {
-        let c = &g.obj(s).chars;
+    let source = m.from(g).map(|s| {
         json!({
-            "types": type_names(c),
-            "subtypes": c.subtypes.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+            "types": type_names(s.was.card_types),
+            "subtypes": s.was.subtypes.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
             "snow": m.snow,
         })
     });
@@ -1545,7 +1544,7 @@ pub(crate) fn cast_determined(
             "id": oid(id),
             "name": chars.name.as_str(),
             "mana_cost": chars.mana_cost.as_ref().and_then(|m| mana_text(m).ok()),
-            "types": type_names(chars),
+            "types": type_names(chars.card_types),
             "subtypes": chars.subtypes.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
             "colors": colors(chars),
             "snow": chars.has_supertype(Supertype::Snow),

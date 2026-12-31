@@ -14,6 +14,11 @@ use crate::types::ObjectId;
 /// copied.
 pub fn cant_be_copied(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
+    // "(Mana abilities can't be copied.)" (Sunken Palace; Goblin Blastronauts' ruling; register
+    // `mana-abilities-cant-be-copied`).
+    if crate::mana_activations::is_mana_ability(g, id) {
+        return true;
+    }
     // "This ability can't be copied."
     if let Some(StackKind::Activated { ability, .. }) = o.stack.as_deref().map(|s| &s.kind) {
         if matches!(&ability.kind, AbilityKind::Activated(a) if a.cant_be_copied) {

@@ -635,7 +635,8 @@ pub struct SpendContext {
     /// payment fills it in from the payer's modifications (`payment_rules::life_for_mana`).
     pub pay_life_for: Vec<(Color, u32)>,
     /// The ability on the stack whose activation cost is being paid ("When you spend this
-    /// mana to cast a spell or activate an ability", CR 106.6).
+    /// mana to cast a spell or activate an ability", CR 106.6), or what stands for a mana
+    /// ability (`mana_activations.rs`).
     pub ability_on_stack: Option<ObjectId>,
     /// No mana may be spent ("You can't spend mana to cast this spell"): only life may pay
     /// symbols that can be paid with it (see `payment_rules`).
@@ -918,8 +919,11 @@ pub struct Mana {
     pub ty: ManaType,
     /// Produced by a snow source (CR 106.3, 107.4h).
     pub snow: bool,
-    /// The object that produced it (for "mana from a Treasure", etc.).
+    /// The object that produced it ("mana produced by ~").
     pub source: Option<ObjectId>,
+    /// What that object was as it produced it ("mana from a Treasure", `mana_provenance.rs`).
+    #[serde(default)]
+    pub source_was: Option<std::sync::Arc<crate::mana_provenance::SourceWas>>,
     pub restriction: Option<ManaRestriction>,
     /// Doesn't empty from the pool at end of steps/phases (e.g. Upwelling-style effects
     /// or "until end of turn" mana).
@@ -951,6 +955,7 @@ impl Mana {
             ty,
             snow: false,
             source: None,
+            source_was: None,
             restriction: None,
             persistent: false,
             until_end_of_combat: false,
@@ -976,18 +981,15 @@ impl Mana {
             && (ctx.check_only || self.restriction.as_ref().is_none_or(allowed))
     }
     /// Whether what's being paid for takes mana from its source: "Spend only mana produced by
-    /// creatures to cast ~", the source as it last existed.
+    /// creatures to cast ~", the source as it was when it made the mana.
     pub(crate) fn from_source_asked(
         &self,
         g: &crate::game::Game,
         payer: crate::types::PlayerId,
         ctx: &SpendContext,
     ) -> bool {
-        ctx.only_from.as_ref().is_none_or(|f| {
-            self.source.is_some_and(|s| {
-                g.try_obj(s).is_some() && g.matches(s, &f.0, &crate::eval::Ctx::new(Some(s), payer))
-            })
-        })
+        let asked = ctx.only_from.as_ref();
+        asked.is_none_or(|f| self.is_from(g, payer, &f.0))
     }
     /// Whether it may pay generic mana ("This mana can't be spent to pay generic mana
     /// costs", [`ManaRestriction::NotGeneric`]).

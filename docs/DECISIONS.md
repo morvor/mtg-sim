@@ -8,14 +8,14 @@ Sections:
 
 - [Decided by the user](#decided-by-the-user) (204): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (90): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; or outside sources (a judge's or a rules manager's answer) settled it ("Settled from outside sources, <date>"), which the user can overrule; one line each, with that basis.
-- [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (111): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (39): calls a reasonable judge could make the other way, awaiting the user.
+- [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (112): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
+- [Provisional](#provisional) (40): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
 - [Ruling discrepancies](#ruling-discrepancies) (103): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (17): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-444 register entries: 204 decided by the user, 90 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 39 provisional, 0 needing a source line.
+446 register entries: 204 decided by the user, 90 by the sources, 112 by the coordinator or a worker (1 of them naming no decider), 40 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -1052,7 +1052,7 @@ The basis is the entry's sentence that names the source.
 
 These entries don't say who decided them. The register records the user's decisions ("Decided by the user, <date>") and the sources' ("Decided by the ruling ..."), so these were decided as they were written: by the worker who wrote the entry, accepted by the review that landed it.
 
-None.
+- **`mana-abilities-cant-be-copied`**: A mana ability can't be copied, but activating one triggers abilities that would copy it (interpretation, [copy](interpretations/copy.md#mana-abilities-cant-be-copied-a-mana-ability-cant-be-copied-but-activating-one-triggers-abilities-that-would-copy-it)). Basis: Wizards say both halves in the explanation of Dynaheir's change, which added the missing words so that it ignores mana abilities; the other texts agree. …
 
 ## Provisional
 
@@ -1148,6 +1148,9 @@ Awaiting the user.
 - **`one-mana-minimum-counts-the-mana-announced`**: "Can't reduce the mana in that cost to less than one mana" doesn't count a Phyrexian symbol paid with 2 life as mana (interpretation, [stack-casting-costs](interpretations/stack-casting-costs.md#one-mana-minimum-counts-the-mana-announced-cant-reduce-the-mana-in-that-cost-to-less-than-one-mana-doesnt-count-a-phyrexian-symbol-paid-with-2-life-as-mana))
   - Question: Training Grounds makes abilities of creatures cost {2} less, and "can't reduce the mana in that cost to less than one mana". Hex Parasite's ability costs {X}{B/P}. With X = 2, what does a player pay who pays 2 life for {B/P}: 2 life alone (the {B/P} counts as the one mana), or {1} and 2 life?
   - Reading proposed: Provisional (work item property-tests-3, Dec 24). {1} and 2 life. How each Phyrexian symbol is paid is announced before the total cost is determined, and life isn't mana, so the mana in that cost is {2} then, and the reduction leaves {1}. …
+- **`mana-keeps-what-its-source-was`**: What produced a mana is judged by what the source was as it made the mana, not as the mana is spent (interpretation, [stack-casting-costs](interpretations/stack-casting-costs.md#mana-keeps-what-its-source-was-what-produced-a-mana-is-judged-by-what-the-source-was-as-it-made-the-mana-not-as-the-mana-is-spent))
+  - Question: A land that is a creature is tapped for mana, then stops being one (or a land is tapped and then becomes a creature) before the mana is spent. Is it "mana produced by creatures" for Myr Superion? The same goes for mana from a Treasure, an artifact, a basic land or a snow source.
+  - Reading proposed: Provisional (work item engine-fixes-dec25-1, Dec 31). The source is judged as it was when the mana was added to the pool, and the mana keeps that: the first is a creature's mana, the second isn't. For an ability on the stack that adds mana (Deathrite Shaman's), that is as it resolves, and for a source that has left the battlefield (a sacrificed Treasure) its last known information. …
 - **`no-spells-cast-last-turn-without-a-last-turn`**: "If no spells were cast last turn" isn't true in a game's first turn (interpretation, [triggers-durations](interpretations/triggers-durations.md#no-spells-cast-last-turn-without-a-last-turn-if-no-spells-were-cast-last-turn-isnt-true-in-a-games-first-turn))
   - Question: A Werewolf is on the battlefield in the upkeep of the game's first turn (Karn Liberated restarted the game with it in exile, or an effect put it there before the first turn). No turn came before. Were no spells cast last turn?
   - Reading proposed: Provisional (work item xmage-tests-2, Dec 25). No: with no last turn the condition isn't true, and the ability doesn't trigger. A turn without spells after that first one counts as usual.

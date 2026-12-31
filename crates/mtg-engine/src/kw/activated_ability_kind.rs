@@ -5,7 +5,8 @@
 //! "Whenever you activate a ninjutsu ability" (Satoru Umezawa, CR 702.49).
 //!
 //! The ability is the one on the stack (`EventInfo::spell`), or, for a mana ability, which
-//! never goes on the stack (CR 605.3a), the one its source just recorded as activated.
+//! never goes on the stack (CR 605.3b), what stands for it (`mana_activations.rs`) or the one
+//! its source just recorded as activated.
 //!
 //! Also: `Filter::Custom` [`ACTIVATED_ABILITY`] (an activated ability on the stack: "becomes
 //! the target of an activated ability"), and the `TriggerCond::Custom` triggers on a player

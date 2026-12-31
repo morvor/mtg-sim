@@ -276,11 +276,11 @@ pub struct CastInfo {
     /// The types of the snow mana spent (CR 106.3: "{S} of any of that spell's colors").
     #[serde(default)]
     pub mana_spent_snow_types: Vec<ManaType>,
-    /// The objects that produced the mana spent, one per mana with a source ("if mana from
-    /// a Treasure was spent to cast it"; see `kw/cast_history.rs`). For an ability on the
-    /// stack, the mana spent to activate it (with `mana_spent`).
+    /// What produced the mana spent, one per mana with a source ("if mana from a Treasure was
+    /// spent to cast it"; see `kw/cast_history.rs`). For an ability on the stack, the mana
+    /// spent to activate it (with `mana_spent`).
     #[serde(default)]
-    pub mana_sources: Vec<ObjectId>,
+    pub mana_sources: Vec<crate::mana_provenance::ManaFrom>,
     /// Objects sacrificed/exiled/discarded to pay costs (last known info ids).
     pub cost_objects: Vec<ObjectId>,
     pub was_cast: bool,
