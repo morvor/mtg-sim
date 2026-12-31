@@ -36,7 +36,7 @@ pub fn life_needed<'a>(
         _ => None,
     };
     let amounts: Vec<u32> = parts.into_iter().filter_map(amount).collect();
-    let all: u32 = amounts.iter().sum();
+    let all = amounts.iter().fold(0u32, |a, n| a.saturating_add(*n));
     let least = amounts.iter().copied().min().unwrap_or(0);
     if least == 0 || !crate::kw::replaces_paying_life(g, p, least) {
         return all;
@@ -47,7 +47,9 @@ pub fn life_needed<'a>(
         .filter_map(|which| {
             let replaced = amounts.iter().enumerate();
             let replaced = replaced.filter(|(i, _)| *i < counted && which & (1 << i) != 0);
-            let (total, most) = replaced.fold((0, 0), |(t, m), (_, n)| (t + n, m.max(*n)));
+            let (total, most) = replaced.fold((0, 0), |(t, m): (u32, u32), (_, n)| {
+                (t.saturating_add(*n), m.max(*n))
+            });
             (total == 0 || crate::kw::replaces_paying_life(g, p, total))
                 .then_some(most.max(all - total))
         })

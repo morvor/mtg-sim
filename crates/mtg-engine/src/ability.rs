@@ -3062,13 +3062,19 @@ pub enum ReplacementEvent {
         by: Option<PlayerRel>,
         effect_only: bool,
     },
-    /// One or more tokens would be created under a player's control.
+    /// One or more tokens would be created under a player's control, whoever creates them.
     CreateTokens(PlayerFilter),
     /// One or more tokens with the characteristics described by `tokens` would be created
     /// under a player's control ("If one or more creature tokens would be created ...").
     /// The tokens' characteristics are those they're created with, before any continuous
     /// effects apply to them (CR 701.7b; see `create_rules.rs`).
     CreateTokensMatching { who: PlayerFilter, tokens: Filter },
+    /// A player matching `who` would create one or more tokens matching `tokens` ("If you
+    /// would create one or more tokens", "If you would create a Food token"), under
+    /// whoever's control: an effect that has them created under another player's control
+    /// (Crafty Cutpurse) doesn't change who creates, and so owns, them (CR 111.2; register
+    /// `who-creates-a-token-that-enters-under-another-players-control`).
+    TokensCreatedBy { who: PlayerFilter, tokens: Filter },
     /// A permanent would be destroyed.
     Destroy(Filter),
     /// Would lose the game.
