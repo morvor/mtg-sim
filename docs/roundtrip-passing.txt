@@ -115,6 +115,7 @@ Academy Drake
 Academy Elite
 Academy Instructor
 Academy Journeymage
+Academy Manufactor
 Academy Raider
 Academy Rector
 Academy Researchers
@@ -13082,6 +13083,7 @@ Jilt
 Jin-Gitaxias // The Great Synthesis
 Jin-Gitaxias, Core Augur
 Jin-Gitaxias, Progress Tyrant
+Jinnie Fay, Jetmir's Second
 Jinx
 Jinxed Idol
 Jinxed Ring
@@ -26217,6 +26219,7 @@ Tinybones Joins Up
 Tinybones, Pocket Nuisance
 Tinybones, Trinket Thief
 Tip the Scales
+Tippy-Toe, Terrific Partner
 Tireless Hauler // Dire-Strain Brawler
 Tireless Missionaries
 Tireless Provisioner
@@ -29061,6 +29064,7 @@ Worlds Within Worlds
 Worldslayer
 Worldsoul Colossus
 Worldspine Wurm
+Worldwalker Helm
 Worm Harvest
 Wormfang Behemoth
 Wormfang Manta
