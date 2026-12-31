@@ -812,7 +812,6 @@ Newest first. "The user" quotes the user's words as the entry records them; "Rea
 ### Oct 21
 
 - **`combat-tax-of-zero-is-a-cost`**: A tax to attack or block that comes to {0} is still a cost (interpretation, [combat](interpretations/combat.md#combat-tax-of-zero-is-a-cost-a-tax-to-attack-or-block-that-comes-to-0-is-still-a-cost))
-  - Low confidence: "not sure" (..."I'm not sure the rules answer that at present, but I'd lean toward...)
   - Reading chosen: Yes, always. Decided by the user, Oct 21: follow 118.5. Every applicable tax to attack or block is a cost, whatever it comes to. …
   - Alternatives not chosen: Treat a scaled tax that comes to nothing as no cost (the engine's earlier provisional reading, `combat-tax-scaled-to-nothing`): requirements would force the creature, and no acknowledgment would be asked. …
 - **`growing-loops-run-to-the-limit`**: A loop that grows the game state isn't recognized and ends only at the action limit (deviation, [game-end](interpretations/game-end.md#growing-loops-run-to-the-limit-a-loop-that-grows-the-game-state-isnt-recognized-and-ends-only-at-the-action-limit))
