@@ -241,6 +241,9 @@ fn deliver_from_chaos_without_its_target_does_nothing() {
     );
     for how in ["dies", "hexproof", "leaves and returns"] {
         let mut t = TestGame::new(2);
+        // "Instant and sorcery spells you control have rebound.": P0 would exile the spell as it
+        // resolves.
+        t.battlefield(P0, "Cast Through Time");
         let giant = t.battlefield(P1, "Hill Giant");
         let spell = cast_new(&mut t, P0, DELIVER, &[e(giant)]);
         match how {

@@ -48,11 +48,17 @@ const AMOEBA: &str = "Giant Space Amoeba";
 
 /// P0's Amoeba attacks P1, who controls a Hill Giant, the target of its ability on the stack.
 fn amoeba_attacks() -> (TestGame, ObjectId, ObjectId) {
+    amoeba_attacks_the_last_of(2)
+}
+
+/// Like [`amoeba_attacks`], in a game of `players` players, the last of whom is attacked.
+fn amoeba_attacks_the_last_of(players: usize) -> (TestGame, ObjectId, ObjectId) {
     supported(AMOEBA);
-    let mut t = TestGame::new(2);
+    let mut t = TestGame::new(players);
+    let attacked = [P1, P2][players - 2];
     let amoeba = t.battlefield(P0, AMOEBA);
-    let giant = t.battlefield(P1, "Hill Giant");
-    attack_with(&mut t, &[(amoeba, FOE)]);
+    let giant = t.battlefield(attacked, "Hill Giant");
+    attack_with(&mut t, &[(amoeba, Entity::Player(attacked))]);
     let ability = abilities_from(&t, amoeba);
     assert_eq!(ability.len(), 1);
     assert_eq!(targets_of(&t, ability[0]), vec![e(giant)]);
@@ -255,14 +261,16 @@ fn an_illegal_target_means_no_token() {
 fn the_amoebas_ability_after_its_controller_changes() {
     cr!("508.5", "603.3a");
     // P1 takes the attacking Amoeba in response: it's removed from combat, the Giant is still a
-    // creature the defending player controls (the player it was attacking), and P0, who controls
-    // the ability, creates the token.
-    let (mut t, amoeba, giant) = amoeba_attacks();
-    give_control(&mut t, amoeba, P1);
-    t.resolve_all();
-    assert_eq!(t.pt(giant), (0, 3));
-    assert_eq!(named(&t, P0, AMOEBA).len(), 1);
-    assert_eq!(tokens(&t, P1).len(), 0);
+    // creature the defending player controls (the player it was attacking, P1 or another), and
+    // P0, who controls the ability, creates the token.
+    for players in [2, 3] {
+        let (mut t, amoeba, giant) = amoeba_attacks_the_last_of(players);
+        give_control(&mut t, amoeba, P1);
+        t.resolve_all();
+        assert_eq!(t.pt(giant), (0, 3), "{players}");
+        assert_eq!(named(&t, P0, AMOEBA).len(), 1, "{players}");
+        assert_eq!(tokens(&t, P1).len(), 0, "{players}");
+    }
 }
 
 // ---------------------------------------------------------------------------------------

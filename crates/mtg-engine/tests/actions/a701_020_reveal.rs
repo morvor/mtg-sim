@@ -133,6 +133,18 @@ fn a_card_revealed_instead_of_a_draw_is_revealed_until_thats_done() {
         let ordered = usize::from(name != "Pavel Chekov, First Posting");
         assert_eq!(probe_lines(&log), vec!["true"; ordered], "{name}");
     }
+    // The only card of the library stays where it was, the same object, and is revealed no
+    // longer.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Abundance");
+    t.g.players[0].library.clear();
+    let shock = t.library_top(P0, "Shock");
+    t.answer_yes(P0, true);
+    t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    t.g.draw_cards(P0, 1);
+    t.settle();
+    assert_eq!(t.g.player(P0).library, vec![shock]);
+    assert!(!is_revealed(&t.g, shock));
 }
 
 #[test]
