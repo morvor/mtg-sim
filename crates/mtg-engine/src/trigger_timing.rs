@@ -26,6 +26,10 @@
 //! creatures are destroyed) is part of that event (CR 614.6), so it's carried out in the
 //! batch of the others (`Game::do_instead`, [`Game::do_waiting_instead`]).
 //!
+//! State triggers trigger "as soon as the game state matches the condition" (CR 603.8), so
+//! they're looked for at the same moments, in the state the action made, even if the next one
+//! changes it ([`Game::momentary_state`]).
+//!
 //! An atomic action that itself consists of steps the rules perform one after another
 //! (amass: create an Army, then put counters on it, CR 701.47a) calls
 //! [`Game::sequential_step`] between them. Conversely, code that performs several
@@ -275,22 +279,42 @@ pub fn happens_together(v: &[Effect]) -> bool {
 impl Game {
     /// An action is complete (CR 603.2, 608.2c): its events form their own batch for
     /// "one or more" triggers, and, unless a larger action is still in progress, they're
-    /// checked for triggers now, with the game as it is right after them (CR 603.10).
+    /// checked for triggers now, with the game as it is right after them (CR 603.10). So is
+    /// that game state itself (CR 603.8).
     pub fn action_boundary(&mut self) {
+        let done = self.timing.atomic == 0;
+        if done {
+            self.state_after_action();
+        }
         self.end_event_batch();
-        if self.timing.atomic == 0 {
+        if done {
             self.flush_events();
         }
     }
 
     /// Between the steps of an atomic action that the rules perform one after another
     /// (CR 701.47a: amass creates the Army token, then puts counters on it): the events of
-    /// the steps so far are checked for triggers, if this action is the only one in
-    /// progress.
+    /// the steps so far are checked for triggers, and the game state they made for state
+    /// triggers, if this action is the only one in progress.
     pub fn sequential_step(&mut self) {
+        let done = self.timing.atomic <= 1;
+        if done {
+            self.state_after_action();
+        }
         self.end_event_batch();
-        if self.timing.atomic <= 1 {
+        if done {
             self.flush_events();
+        }
+    }
+
+    /// The game state an action made is one that state triggers see (CR 603.8, "as soon as the
+    /// game state matches the condition"), whatever the next action makes of it: between two
+    /// modes of a spell, between a payment and "If you do", between a spell's last instruction
+    /// and its being put into a graveyard (CR 608.2n).
+    fn state_after_action(&mut self) {
+        let changed = self.dirty || !self.events.is_empty();
+        if changed && !self.timing.flushing {
+            self.momentary_state();
         }
     }
 

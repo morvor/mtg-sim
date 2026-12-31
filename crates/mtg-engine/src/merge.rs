@@ -349,7 +349,9 @@ pub fn with_components(g: &Game, objs: Vec<ObjectId>) -> Vec<ObjectId> {
 /// object is that a melded or merged permanent became as it left the battlefield ("If it's a
 /// Spirit, put a +1/+1 counter on it"): an effect that finds that object finds each of its
 /// cards and does the same for each (CR 713.8c, 731.3c), so it's asked of each, and "it" then
-/// means those it's true of. (Register `an-if-about-the-cards-of-one-permanent-is-asked-of-each`.)
+/// means those it's true of. What isn't done with "it" ("draw a card") is done once. (Register
+/// `an-if-about-the-cards-of-one-permanent-is-asked-of-each`,
+/// `one-card-drawn-though-both-cards-of-the-permanent-qualify`.)
 /// Returns false, having done nothing, if `cond` isn't about several such cards.
 pub(crate) fn if_for_each(
     g: &mut Game,
@@ -1130,6 +1132,8 @@ pub fn meld_effect(g: &mut Game, result_name: &str, ctx: &Ctx) {
     };
     let a = g.move_object(src, Zone::Exile, MoveCause::Effect, Some(p));
     let b = g.move_object(partner, Zone::Exile, MoveCause::Effect, Some(p));
+    // "Exile them, then meld them": two instructions (CR 608.2c, 701.42a).
+    g.sequential_step();
     if let (Some(a), Some(b)) = (a, b) {
         meld(g, a, b, result, p);
     }
@@ -1171,6 +1175,8 @@ fn meld_attacking_pair(g: &mut Game, enters_attacking: bool, ctx: &Ctx) {
     };
     let a = g.move_object(src, Zone::Exile, MoveCause::Effect, Some(p));
     let b = g.move_object(partner, Zone::Exile, MoveCause::Effect, Some(p));
+    // "Exile them, then meld them": two instructions (CR 608.2c, 701.42a).
+    g.sequential_step();
     if let (Some(a), Some(b)) = (a, b) {
         meld_entering(g, a, b, result, p, enters_attacking);
     }

@@ -20,8 +20,15 @@ fn stases(g: &mtg_engine::game::Game) -> Vec<(bool, PlayerId)> {
         .collect()
 }
 
-fn is_option(d: &Decision) -> bool {
-    matches!(d, Decision::ChooseOption { .. })
+/// The question whether to do what "you may tap or untap target creature" offers: to tap the
+/// creature or to untap it, whichever is possible as the question is asked (CR 608.2d), so
+/// there is no choice between the two.
+fn is_tap_or_untap(d: &Decision) -> bool {
+    match d {
+        Decision::YesNo { prompt, .. } => prompt.to_lowercase().contains("tap or untap"),
+        Decision::ChooseOption { .. } => panic!("{d:?}"),
+        _ => false,
+    }
 }
 
 fn is_pay(d: &Decision) -> bool {
@@ -35,9 +42,8 @@ fn chain(t: &mut TestGame) -> (ObjectId, ObjectId) {
     let giant = t.battlefield(P0, "Hill Giant");
     t.lands(P0, "Island", 1);
     t.lands(P1, "Island", 3);
-    // P0: tap or untap? yes, tap.
+    // P0: tap or untap? yes.
     t.answer_yes(P0, true);
-    t.answer(P0, DecisionKind::Option, Answer::Index(0));
     // P1: pay {2}{U}? copy it? choose a new target? Hill Giant.
     for _ in 0..3 {
         t.answer_yes(P1, true);
@@ -69,17 +75,17 @@ fn chain_stasis_choices_and_payment_happen_on_resolution_and_the_copy_is_p1s_spe
     );
     supported("Chain Stasis");
     let mut t = TestGame::new(2);
-    let p0_options = watch(&mut t, P0, is_option, stases);
+    let p0_taps = watch(&mut t, P0, is_tap_or_untap, stases);
     let p1_pays = watch(&mut t, P1, is_pay, stases);
-    let p1_options = watch(&mut t, P1, is_option, stases);
+    let p1_taps = watch(&mut t, P1, is_tap_or_untap, stases);
     let (bears, giant) = chain(&mut t);
     // Nothing was chosen or paid while casting.
-    assert!(p0_options.lock().unwrap().is_empty());
+    assert!(p0_taps.lock().unwrap().is_empty());
     assert!(p1_pays.lock().unwrap().is_empty());
     assert_eq!(t.g.player(P1).mana_pool.total(), 0);
     t.resolve();
-    // P0 chose "tap" while the spell was resolving, and P1 paid then too.
-    assert_eq!(*p0_options.lock().unwrap(), vec![vec![(false, P0)]]);
+    // P0 chose to tap the Bears while the spell was resolving, and P1 paid then too.
+    assert_eq!(*p0_taps.lock().unwrap(), vec![vec![(false, P0)]]);
     assert_eq!(*p1_pays.lock().unwrap(), vec![vec![(false, P0)]]);
     assert!(t.obj_now(bears).tapped);
     // The copy is P1's spell, targeting Hill Giant; nothing is tapped yet.
@@ -87,14 +93,14 @@ fn chain_stasis_choices_and_payment_happen_on_resolution_and_the_copy_is_p1s_spe
     assert_eq!(copies.len(), 1);
     assert_eq!(t.g.obj(copies[0]).controller, P1);
     assert!(!t.obj_now(giant).tapped);
-    assert!(p1_options.lock().unwrap().is_empty());
+    assert!(p1_taps.lock().unwrap().is_empty());
     // P0 counters the copy: it's a spell.
     t.lands(P0, "Island", 2);
     let counter = t.hand(P0, "Counterspell");
     t.cast_with(P0, counter, &[obj(copies[0])]).unwrap();
     t.resolve_all();
     assert!(!t.obj_now(giant).tapped);
-    assert!(p1_options.lock().unwrap().is_empty());
+    assert!(p1_taps.lock().unwrap().is_empty());
     assert!(spell_copies(&t).is_empty());
 }
 
@@ -106,12 +112,11 @@ fn chain_stasis_copy_can_be_copied_in_turn() {
         "The spell copy has all the text and can result in itself being copied."
     );
     let mut t = TestGame::new(2);
-    let p1_options = watch(&mut t, P1, is_option, stases);
+    let p1_taps = watch(&mut t, P1, is_tap_or_untap, stases);
     let elves = t.battlefield(P1, "Llanowar Elves");
     let (bears, giant) = chain(&mut t);
     // P1's copy: tap Hill Giant.
     t.answer_yes(P1, true);
-    t.answer(P1, DecisionKind::Option, Answer::Index(0));
     // P0 (Hill Giant's controller) pays, copies the copy, and targets Llanowar Elves.
     t.lands(P0, "Island", 3);
     for _ in 0..3 {
@@ -121,14 +126,13 @@ fn chain_stasis_copy_can_be_copied_in_turn() {
     t.resolve();
     t.resolve();
     // P1 chose for the copy as it resolved (the copy then on the stack, P1's).
-    assert_eq!(*p1_options.lock().unwrap(), vec![vec![(true, P1)]]);
+    assert_eq!(*p1_taps.lock().unwrap(), vec![vec![(true, P1)]]);
     assert!(t.obj_now(giant).tapped);
     let copies = spell_copies(&t);
     assert_eq!(copies.len(), 1);
     assert_eq!(t.g.obj(copies[0]).controller, P0);
     // P0's copy of the copy: tap the Elves; P1 declines to pay.
     t.answer_yes(P0, true);
-    t.answer(P0, DecisionKind::Option, Answer::Index(0));
     t.answer_yes(P1, false);
     t.resolve_all();
     assert!(t.obj_now(elves).tapped);
@@ -177,27 +181,30 @@ fn second_winds_abilities_are_the_auras_own() {
 
 #[test]
 fn hyperion_blacksmith_chooses_tap_or_untap_on_resolution() {
-    cr!("608.2d");
+    cr!("608.2d", "701.26a", "701.26b");
     ruling!(
         "Hyperion Blacksmith",
         "You decide whether you are tapping or untapping the artifact on resolution."
     );
     supported("Hyperion Blacksmith");
-    for (tapped, choice, after) in [(false, 0, true), (true, 1, false)] {
-        let mut t = TestGame::new(2);
-        let seen = watch(&mut t, P0, is_option, |g| g.stack.len());
-        let smith = t.battlefield(P0, "Hyperion Blacksmith");
-        let rock = t.battlefield(P1, "Mind Stone");
-        t.g.objects[rock.0 as usize].tapped = tapped;
-        t.activate(P0, smith, 0, &[obj(rock)]).unwrap();
-        assert!(
-            seen.lock().unwrap().is_empty(),
-            "nothing chosen on activation"
-        );
-        t.answer_yes(P0, true);
-        t.answer(P0, DecisionKind::Option, Answer::Index(choice));
-        t.resolve_all();
-        assert_eq!(seen.lock().unwrap().len(), 1);
-        assert_eq!(t.obj_now(rock).tapped, after);
+    // How the Mind Stone is as the ability is activated, and as it resolves.
+    for (before, then) in [(false, false), (true, true), (false, true), (true, false)] {
+        for yes in [true, false] {
+            let mut t = TestGame::new(2);
+            let seen = watch(&mut t, P0, is_tap_or_untap, |g| g.stack.len());
+            let smith = t.battlefield(P0, "Hyperion Blacksmith");
+            let rock = t.battlefield(P1, "Mind Stone");
+            t.g.objects[rock.0 as usize].tapped = before;
+            t.activate(P0, smith, 0, &[obj(rock)]).unwrap();
+            assert!(
+                seen.lock().unwrap().is_empty(),
+                "nothing chosen on activation"
+            );
+            t.g.objects[rock.0 as usize].tapped = then;
+            t.answer_yes(P0, yes);
+            t.resolve_all();
+            assert_eq!(seen.lock().unwrap().len(), 1);
+            assert_eq!(t.obj_now(rock).tapped, then != yes);
+        }
     }
 }
