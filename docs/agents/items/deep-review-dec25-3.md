@@ -30,9 +30,9 @@ Done, Dec 30 (branch wip/deep-review-dec25-3). 123 and 124 weren't touched: they
   individually" speaks rather against drawing once; both entries say so.
 - **Review, Dec 30.** `counters-moved-are-those-taken-off` was provisional; Wizards' release notes on Black Panther (`8b69f754`, not among Scryfall's rulings) settle it as the engine has it. The search of the pool had looked for "that many/much"; for the other wordings of such a number ("for each card discarded this way", "the number of cards
   revealed this way"):
-  - *Invasion of Tarkir*, *Seasoned Pyromancer*, *Pyretic Charge*, *Mog, Moogle Warrior*: a card revealed or discarded this way wasn't counted once it had moved on (cycled while the reflexive ability is on the stack; returned by dredge in the draw between the discard and the count). An engine bug, fixed for every such count (608.2i; `eval.rs`, `moved_on_since`).
-  - "That much damage" or "that much life" right after "sacrifice any number of" or "discard" was the amount of the trigger's event, which has none, so 0: *Kharasha Foothills*, *Asmoranomardicadaistinaculdacar's Kitchen*, *Groaaaaag, Hungry Monster*, *Caldera Breaker* (all deferred cards). It's the number of the instruction before it now, where the event has no
-    amount; a "that much" with no number to refer to isn't compiled (`that_much_of_condition.rs`; before, only after "at the beginning of").
+  - *Invasion of Tarkir*, *Seasoned Pyromancer*, *Pyretic Charge*, *Mog, Moogle Warrior*: a card revealed or discarded this way wasn't counted once it had moved on (cycled while the reflexive ability is on the stack; returned by dredge in the draw between the discard and the count). An engine bug, fixed (608.2i; `eval.rs`, `moved_on_since`). Cards exiled this way were counted right: Specter of Mortality with Pull from Eternity has a test.
+  - "That much damage" or "that much life" right after "sacrifice any number of" or "discard" was the amount of the trigger's event, which has none, so 0: *Kharasha Foothills*, *Asmoranomardicadaistinaculdacar's Kitchen*, *Groaaaaag, Hungry Monster*, *Caldera Breaker* (all deferred cards). It's the number of the instruction before it now. An ability that still uses
+    the amount of an event it hasn't ("when ~ enters", a spell, an activated ability) isn't compiled (`that_much_of_condition.rs`; before, only after "at the beginning of"); no card in the pool is one.
 - Not done: `docs/verified-cards.tsv` keeps its tiers for Magma Pummeler, Craig Boone and Augusta until the next refresh.
 
 ## For the user (asked Dec 25)

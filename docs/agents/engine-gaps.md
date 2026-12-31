@@ -3423,3 +3423,10 @@ All S, and older than the item.
   targets that are alike count as mandatory, but not the choice of which of two identical permanents to keep, so the game goes on to the action limit
   (`mtg-sim --every-card --from 3234 --count 1 --game 0 --max-turns 30`: over 60 s, so the sweep reports it as slow). Older than the item: the sweep's
   decks change with the card pool, and this one now has the Queen on both sides with nothing else to assimilate.
+
+## Left by the review of deep-review-dec25-3 (Dec 31), older than the item; no card has the wording
+
+- **"For each card returned this way" after a discard counts the cards discarded** (S; `this_way_sel` in `oracle/patterns/value_results.rs`). "Return all creature
+  cards from your graveyard to your hand, then discard a card. You gain 1 life for each card returned this way." gains 1 life however many were returned:
+  "returned this way" is read as what the last instruction that moved cards moved (`vars::IT`), whatever that instruction does. The pool's cards with another
+  instruction between the two are read right.

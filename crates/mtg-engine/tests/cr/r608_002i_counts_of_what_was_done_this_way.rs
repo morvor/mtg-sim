@@ -1,13 +1,11 @@
 //! CR 608.2i: "for each card discarded this way" looks back at what the ability did and does
 //! nothing to those cards, so they needn't still be where they went. Here a card discarded by
 //! the first instruction is returned to the hand by dredge (CR 702.52a) in the draw between the
-//! discard and the count, or an exiled one leaves exile while a reflexive ability that counts it
-//! is on the stack. (A revealed one that leaves the hand: Invasion of Tarkir, in
+//! discard and the count, or a card exiled or discarded leaves while a reflexive ability that
+//! asks about it is on the stack. (A revealed one that leaves the hand: Invasion of Tarkir, in
 //! `r603_012_that_many_of_a_reflexive_trigger.rs`.)
 
-use crate::r506_common::custom_card;
-use mtg_engine::events::MoveCause;
-use mtg_engine::object::Zone;
+use crate::r703_common::supported;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -94,30 +92,52 @@ fn a_creature_card_was_discarded_this_way_though_it_was_dredged_back() {
 }
 
 #[test]
-fn a_card_exiled_this_way_counts_though_it_has_left_exile() {
+fn what_was_done_this_way_is_known_though_the_cards_leave_before_the_reflexive_ability_resolves() {
     cr!("608.2i", "603.12");
-    // (No card in the pool counts these after a player has had priority, hence a custom one with
-    // compiled text.) P1 returns one of the two cards with Pull from Eternity: "Put target
-    // face-up exiled card into its owner's graveyard."
-    let text = "When this creature enters, you may exile any number of cards from your graveyard. When you do, create a 1/1 white Soldier creature token for each card exiled this way.";
-    for returned in [false, true] {
+    supported("Specter of Mortality");
+    supported("Ill-Timed Explosion");
+    for responds in [false, true] {
+        // "When this creature enters, you may exile one or more creature cards from your
+        // graveyard. When you do, each other creature gets -X/-X until end of turn, where X is
+        // the number of cards exiled this way." P1 returns one of the two with Pull from
+        // Eternity: "Put target face-up exiled card into its owner's graveyard."
         let mut t = TestGame::new(2);
-        let cards = ["Shock", "Forest"].map(|n| t.graveyard(P0, n));
+        let ancients = t.battlefield(P1, "Indomitable Ancients");
+        let cards = ["Grizzly Bears", "Hill Giant"].map(|n| t.graveyard(P0, n));
         t.lands(P1, "Plains", 1);
         let pull = t.hand(P1, "Pull from Eternity");
         t.answer_yes(P0, true);
         t.answer_choose(P0, &cards.map(Entity::Object));
-        let undertaker = custom_card("Undertaker", "Creature — Human", Some((1, 1)), text);
-        let id = t.custom(P0, undertaker, Zone::Graveyard(P0));
-        t.g.move_object(id, Zone::Battlefield, MoveCause::Effect, Some(P0));
+        t.enter(P0, "Specter of Mortality");
         t.resolve();
         assert_eq!(t.stack_len(), 1);
-        if returned {
-            let shock = Entity::Object(t.g.current(cards[0]));
-            t.cast(P1, pull).target(shock).go();
+        if responds {
+            let bears = Entity::Object(t.g.current(cards[0]));
+            t.cast(P1, pull).target(bears).go();
         }
         t.resolve_all();
-        assert_eq!(t.in_graveyard(P0, "Shock"), returned);
-        assert_eq!(tokens(&t).len(), 2, "{returned}\n{}", t.dump_log());
+        assert_eq!(t.in_graveyard(P0, "Grizzly Bears"), responds);
+        assert_eq!(t.pt(ancients), (0, 8), "{responds}");
+
+        // "Draw two cards. Then you may discard two cards. When you do, Ill-Timed Explosion deals
+        // X damage to each creature, where X is the greatest mana value among cards discarded
+        // this way." P1 exiles the graveyard with Tormod's Crypt. Golgari Grave-Troll's is 5.
+        let mut t = TestGame::new(2);
+        let ancients = t.battlefield(P1, "Indomitable Ancients");
+        let crypt = t.battlefield(P1, "Tormod's Crypt");
+        t.lands(P0, "Volcanic Island", 4);
+        let explosion = t.hand(P0, "Ill-Timed Explosion");
+        let cards = ["Golgari Grave-Troll", "Shock"].map(|n| Entity::Object(t.hand(P0, n)));
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &cards);
+        t.cast(P0, explosion).go();
+        t.resolve();
+        assert_eq!(t.stack_len(), 1);
+        if responds {
+            t.activate(P1, crypt, 0, &[Entity::Player(P0)]).unwrap();
+        }
+        t.resolve_all();
+        assert_eq!(t.in_graveyard(P0, "Golgari Grave-Troll"), !responds);
+        assert_eq!(t.obj_now(ancients).damage, 5, "{responds}");
     }
 }

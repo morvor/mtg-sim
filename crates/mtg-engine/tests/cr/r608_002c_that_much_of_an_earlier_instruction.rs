@@ -68,17 +68,18 @@ fn that_much_life_is_as_much_as_permanents_were_sacrificed() {
 #[test]
 fn that_much_is_the_events_amount_if_it_has_one() {
     cr!("608.2c");
-    // A custom card with compiled text: 3 life was gained, and one card is discarded.
-    let text = "Whenever you gain life, you may discard a card. If you do, this creature deals that much damage to target opponent.";
+    // A custom card with compiled text: 3 life was gained, and two cards are exiled.
+    let text = "Whenever you gain life, you may exile two cards from your graveyard. If you do, this creature deals that much damage to target opponent.";
     let mut t = TestGame::new(2);
     let penitent = custom_card("Penitent", "Creature — Human", Some((1, 1)), text);
     t.custom(P0, penitent, Zone::Battlefield);
-    t.hand(P0, "Shock");
+    let cards = ["Shock", "Forest"].map(|n| t.graveyard(P0, n));
     t.answer_yes(P0, true);
+    t.answer_choose(P0, &cards.map(Entity::Object));
     t.g.gain_life(P0, 3);
     t.settle();
     t.resolve_all();
-    assert!(t.in_graveyard(P0, "Shock"));
+    assert!(!t.in_graveyard(P0, "Shock") && !t.in_graveyard(P0, "Forest"));
     assert_eq!(t.life(P1), 17);
 }
 

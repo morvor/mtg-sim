@@ -1450,16 +1450,15 @@ impl Game {
         seen
     }
 
-    /// For counting the cards discarded, revealed or exiled "this way": the ones that have
-    /// moved on since (returned by dredge while the same ability resolves, cycled with a
-    /// reflexive ability on the stack), each as it last existed. The count looks back at what
-    /// was done and nothing is done to them, so they needn't still be where they were (CR
-    /// 608.2i). The others are among [`Game::objects_matching`].
+    /// For counting the cards discarded or revealed "this way": the ones that have moved on
+    /// since (returned by dredge while the same ability resolves, cycled with a reflexive
+    /// ability on the stack), each as it last existed. The count looks back at what was done
+    /// and nothing is done to them, so they needn't still be where they were (CR 608.2i). The
+    /// others are among [`Game::objects_matching`].
     fn moved_on_since(&self, f: &Filter, ctx: &Ctx) -> Vec<ObjectId> {
-        const DONE_THIS_WAY: [Var; 3] = [
+        const DONE_THIS_WAY: [Var; 2] = [
             crate::discard_rules::DISCARDED,
             crate::kw::reveal_from_hand::REVEALED,
-            crate::oracle::patterns::hand_graveyard_grammar::AFFECTED,
         ];
         let done = |x: &Filter| match x {
             Filter::In(s) if matches!(**s, Sel::Var(v) if DONE_THIS_WAY.contains(&v)) => {
