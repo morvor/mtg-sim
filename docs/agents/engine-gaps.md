@@ -3212,8 +3212,11 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   cumulative upkeep create twice as many Survivors, though "an effect" doesn't create them: a cost does (614.16, and Gather
   Specimens' ruling of 2008-10-01). `ReplEvent::CreateTokens` doesn't say how the tokens come to be created, as
   `ReplEvent::AddCounters` does (`CounterOrigin`), nor does the replacement reference. The only such cost.
-  **Done (replace-ref-614-16, Dec 31):** `ReplEvent::CreateTokens::by_effect` and `ReplacementEvent::CreateTokensByEffect`
-  (`tests/cr/r614_016_tokens_created_as_a_cost.rs`), and the replacement reference says it too.
+  **Done (replace-ref-614-16, Dec 31), but the War-Riders were right:** `ReplEvent::CreateTokens::by_effect` and
+  `ReplacementEvent::CreateTokensByEffect` say it, as the replacement reference does. A cost a resolving ability asks for, a cumulative upkeep's
+  among them, is part of its effect, though (register `a-cost-a-resolving-ability-asks-for-is-part-of-its-effect`), so Doubling Season
+  applies to the Survivors; it doesn't to tokens created as the cost of a spell or an activated ability, which no card legal in some
+  format has (`tests/cr/r614_016_tokens_created_as_a_cost.rs`).
 
 ## Left by xmage-tests-2 (Dec 25; its review), older than the item
 
@@ -3357,9 +3360,15 @@ All S, and older than the item.
   a cost sets, not the cards the ability triggered on.
 - **Library of Leng is offered for "You may discard a card. If you do, ..."** (S; older): that discard is a cost paid as the spell or ability
   resolves (118.12), as in "unless you discard a card", for which it isn't (`SpecialState::cost_discards`; its ruling: "costs aren't effects").
-  **Now a question for the user (replace-ref-614-16, Dec 31):** register `what-if-you-do-follows-is-done-by-an-effect`, with what rulings
-  and NetReps say. The two wordings mean the same (118.12a), so one of them is to change (Highway Robbery's "You may discard a card or
-  sacrifice a land. If you do, ..." is a cost here too).
+  **By Wizards' answer this one is right and "unless" isn't (replace-ref-614-16, Dec 31); a question for the user.** Matt Tabak of Wizards,
+  Jan 29, 2026, on Lorehold, the Historian: such a discard is a cost, and part of the effect too (register
+  `a-cost-a-resolving-ability-asks-for-is-part-of-its-effect`), and the two wordings mean the same (118.12a). So it should be offered for every
+  discard a resolving spell or ability asks for: about 85 cards with "unless", "Ward—Discard a card", echo, Vexing Sphinx's upkeep, or an "If you
+  do" that is a choice or comes with mana (Highway Robbery, Conspiracy Theorist). Not changed, since the user's decision of Dec 24 has "An effect"
+  (Library of Leng) not take in costs (`modified-event-caused-only-by-a-resolving-spell-or-ability`). The switch is in `casting.rs`
+  (`discard_for_cost`: count `SpecialState::cost_discards` only where `Ctx::cost_is_part_of_an_effect` is false), with 701.9c for a cost that asks
+  for a characteristic (Hidden Horror's "a creature card": put on top unrevealed, the card doesn't pay it), and the test that has today's reading,
+  `discarding_to_pay_a_cost_as_an_ability_resolves_isnt_caused_by_an_effect`.
 - **Over the Top still takes 0.6 s to compile in a debug build** (S, speed only; Morphic Tide 2.8 s -> 0.3 s): the patterns that split a clause at
   ", " and " and " try each part with and without the comma left at its end. Refusing clauses that end with a comma halves it, but Warren
   Weirding ("creates two 1/1 black Goblin Rogue creature tokens, and those tokens gain haste") needs one.
@@ -3448,10 +3457,11 @@ All S, and older than the item.
 
 ## Left by replace-ref-614-16 (Dec 31)
 
-- **"You may create a token. If you do, ..." and "if an effect would create"** (XS; a question for the user, register
-  `what-if-you-do-follows-is-done-by-an-effect`): by CR 118.12 such an instruction is a cost paid as the spell or ability resolves, and a cost isn't an
-  effect (614.16); the engine has the tokens created by the effect that says so, so Doubling Season applies. The comparison takes whether an effect
-  creates the tokens (or puts the counters) from the engine, so that the sides agree isn't evidence for either.
+- **The reference's example of tokens no effect creates** (XS, the text only; `crates/mtg-replace-ref`, for a clean-room agent). Its reading 5, the comment on its
+  `create_tokens` pattern and `put_by_an_effect::tokens_created_as_a_cost` take Varchild's War-Riders' cumulative upkeep. A cost a resolving ability asks for is
+  part of its effect (register `a-cost-a-resolving-ability-asks-for-is-part-of-its-effect`), so the example should be B.O.B. (Bevy of Beebles)'s loyalty cost.
+  What the reference works out is right: it's told whether an effect creates the tokens. The comparison takes that from the engine, so that the sides agree
+  is no evidence for the reading.
 - **A search for the mana value of a card whose characteristics are undefined finds cards with mana value 0** (S; older; `discard_rules.rs`,
   `search_rules.rs`): Disciple of Deceit's nonland card, put on top of the library with Library of Leng, has no known mana value (701.9c), so the search
   "can’t find any cards" (701.23c), as the NetRep has it for exactly these two (Nathan Long, Apr 28, 2014,

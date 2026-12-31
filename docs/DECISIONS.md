@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (204): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (90): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; or outside sources (a judge's or a rules manager's answer) settled it ("Settled from outside sources, <date>"), which the user can overrule; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (111): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (38): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (41): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
-- [Ruling discrepancies](#ruling-discrepancies) (103): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
+- [Ruling discrepancies](#ruling-discrepancies) (104): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (17): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-443 register entries: 204 decided by the user, 90 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 38 provisional, 0 needing a source line.
+446 register entries: 204 decided by the user, 90 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 41 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -1121,9 +1121,18 @@ Awaiting the user.
 - **`effects-on-paying-life-come-before-effects-on-losing-it`**: An effect on paying life applies before effects on losing the life paid (interpretation, [replacement-prevention](interpretations/replacement-prevention.md#effects-on-paying-life-come-before-effects-on-losing-it-an-effect-on-paying-life-applies-before-effects-on-losing-the-life-paid))
   - Question: P0, at 2 life, controls Ashiok, Wicked Manipulator and Enduring Angel and pays 2 life. May P0 have Enduring Angel transform instead of exiling two cards? And if it's the turn of an opponent with Bloodletter of Aclazotz, may P0 first have the 2 life doubled, so that Ashiok's effect exiles four cards?
   - Reading proposed: Provisional (engine-fixes-dec24-2, Dec 25). No. Losing the life is part of paying it, so the effect on the payment is applied first (616.1g), and nothing is left for the others: two cards are exiled, the Angel doesn't transform, and P0 isn't asked. …
-- **`counters-a-replacement-effect-changed-are-put-by-an-effect`**: Once a replacement effect has changed how many counters a cost or damage puts, an effect puts them, all of them, and "if an effect would put one or more counters" applies (interpretation, [replacement-prevention](interpretations/replacement-prevention.md#counters-a-replacement-effect-changed-are-put-by-an-effect-once-a-replacement-effect-has-changed-how-many-counters-a-cost-or-damage-puts-an-effect-puts-them-all-of-them-and-if-an-effect-would-put-one-or-more-counters-applies))
+- **`counters-a-replacement-effect-changed-are-put-by-an-effect`**: Once a replacement effect has changed how many counters a cost or damage puts, or which tokens a cost creates, an effect puts or creates them, all of them, and "if an effect would ..." applies (interpretation, [replacement-prevention](interpretations/replacement-prevention.md#counters-a-replacement-effect-changed-are-put-by-an-effect-once-a-replacement-effect-has-changed-how-many-counters-a-cost-or-damage-puts-or-which-tokens-a-cost-creates-an-effect-puts-or-creates-them-all-of-them-and-if-an-effect-would--applies))
   - Question: P0 controls Doubling Season and Pir, Imaginative Rascal ("If one or more counters would be put on a permanent your team controls, that many plus one of each of those kinds of counters are put on that permanent instead.") and activates a [+1] loyalty ability. …
   - Reading proposed: Provisional (work item rulesguru-rg08, Dec 25). Yes, and to all of them: (1 + 1) x 2 = 4. The same for the counters of wither and infect damage and a Saga's lore counter each turn, after any effect that changes their number (Winding Constrictor, Vizier of Remedies, Vorinclex). …
+- **`a-cost-a-resolving-ability-asks-for-is-part-of-its-effect`**: An effect creates the tokens and puts the counters that pay a cost a resolving spell or ability asks for ("If you do", "unless", ward, cumulative upkeep), for effects that wait for "an effect" (interpretation, [replacement-prevention](interpretations/replacement-prevention.md#a-cost-a-resolving-ability-asks-for-is-part-of-its-effect-an-effect-creates-the-tokens-and-puts-the-counters-that-pay-a-cost-a-resolving-spell-or-ability-asks-for-if-you-do-unless-ward-cumulative-upkeep-for-effects-that-wait-for-an-effect))
+  - Question: You control Doubling Season ("If an effect would create one or more tokens under your control, ... If an effect would put one or more counters on a permanent you control, ..."). …
+  - Reading proposed: Provisional (work item replace-ref-614-16, Dec 31). Yes: two Wolves, two counters, four for the ward, two Survivors. Such an action is a cost, and part of the effect of the spell or ability that asks for it as it resolves. …
+- **`counters-of-a-prevention-come-before-what-another-prevention-does`**: Counters a prevention effect puts or removes are put or removed before what another prevention effect does as well for damage prevented at the same time (interpretation, [replacement-prevention](interpretations/replacement-prevention.md#counters-of-a-prevention-come-before-what-another-prevention-does-counters-a-prevention-effect-puts-or-removes-are-put-or-removed-before-what-another-prevention-effect-does-as-well-for-damage-prevented-at-the-same-time))
+  - Question: P0 attacks with Gray Ogre, P1 blocks with Hill Giant, which has a shield counter, and P0 has cast Channel Harm targeting the Giant ("Prevent all damage that would be dealt to you and permanents you control this turn by sources you don't control. If damage is prevented this way, you may have Channel Harm deal that much damage to target creature."). …
+  - Reading proposed: Provisional (work item replace-ref-614-16, Dec 31). No: what a prevention effect does with counters comes first, whichever damage is looked at first; the rest follows in the order the effects were applied (`rider-order`). …
+- **`counters-that-prevent-each-1-damage-chosen-like-a-shield`**: Rock Hydra's controller chooses which of the damage dealt to it at the same time its counters prevent (interpretation, [replacement-prevention](interpretations/replacement-prevention.md#counters-that-prevent-each-1-damage-chosen-like-a-shield-rock-hydras-controller-chooses-which-of-the-damage-dealt-to-it-at-the-same-time-its-counters-prevent))
+  - Question: Rock Hydra with two +1/+1 counters is dealt 2 damage by a creature with lifelink and 2 by one without at the same time. Whose damage do the counters prevent? 615.7 says who chooses for the shield of a spell or ability that resolved; no rule or ruling says it for a static ability's.
+  - Reading proposed: Provisional (work item replace-ref-614-16, Dec 31). The Hydra's controller chooses, as for a shield: they put the damage in order, and the counters prevent the first of it. They're asked if there's more damage than counters, or another effect applies to some of it. …
 - **`first-time-you-would-draw-replaced-by-a-draw`**: The draw that a replacement effect's instructions have in place of "the first time you would draw a card each turn" is still that first time for another such effect (interpretation, [replacement-prevention](interpretations/replacement-prevention.md#first-time-you-would-draw-replaced-by-a-draw-the-draw-that-a-replacement-effects-instructions-have-in-place-of-the-first-time-you-would-draw-a-card-each-turn-is-still-that-first-time-for-another-such-effect))
   - Question: You own two commander creatures and control Scion of Halaster, so each has the ability. The first time you would draw a card this turn, one of them applies: you look at two cards, put one into your graveyard, "then draw a card". …
   - Reading proposed: Provisional (work item xmage-tests-2, Dec 25). Yes: each ability applies once, two cards go to the graveyard and you draw one. If the instructions have several draws in place of the one (Reed Richards's "you draw four cards instead"), only the first of them is.
@@ -1200,16 +1209,16 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 
 | Kind | open for review | decided | reported | confirmed | Total |
 |---|---:|---:|---:|---:|---:|
-| template error | 14 | 1 | 0 | 0 | 15 |
+| template error | 15 | 1 | 0 | 0 | 16 |
 | copying error | 5 | 0 | 0 | 0 | 5 |
 | misattached | 13 | 0 | 0 | 0 | 13 |
 | inconsistent | 7 | 3 | 0 | 1 | 11 |
 | outdated | 43 | 1 | 0 | 1 | 45 |
 | narrower than stated | 10 | 1 | 0 | 0 | 11 |
 | misleading | 2 | 1 | 0 | 0 | 3 |
-| all | 94 | 7 | 0 | 2 | 103 |
+| all | 95 | 7 | 0 | 2 | 104 |
 
-### Template error (15)
+### Template error (16)
 
 | Entry | Status | Card | Ruling date |
 |---|---|---|---|
@@ -1228,6 +1237,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Comet Storm and 16 other multikicker cards: "doesn't let you pay a kicker cost more than once"](RULING_DISCREPANCIES.md#comet-storm-and-16-other-multikicker-cards-doesnt-let-you-pay-a-kicker-cost-more-than-once) | open for review | Apex Hawks, Bloodhusk Ritualist, Comet Storm and 14 more | 2024-11-08 |
 | [Kaboom!: Soulfire Eruption's "exile the top card of your library"](RULING_DISCREPANCIES.md#kaboom-soulfire-eruptions-exile-the-top-card-of-your-library) | open for review | Kaboom! | 2022-09-09 |
 | [Q, Stacking the Deck: two rulings on casting "without paying its mana cost" for a copy whose cost is paid](RULING_DISCREPANCIES.md#q-stacking-the-deck-two-rulings-on-casting-without-paying-its-mana-cost-for-a-copy-whose-cost-is-paid) | open for review | Q, Stacking the Deck | 2026-10-07 |
+| [The Mindskinner: "with that opponent milling" for "each opponent mills"](RULING_DISCREPANCIES.md#the-mindskinner-with-that-opponent-milling-for-each-opponent-mills) | open for review | The Mindskinner | 2024-09-20 |
 
 ### Copying error (5)
 

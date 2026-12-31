@@ -296,8 +296,12 @@ fn the_sides_agree_on_what_replace_ref_614_16_added() {
         "undead_alchemist_and_the_water_crystal",
         "hostility_with_a_spell_damaging_two_opponents",
         "hostility_and_doubling_season_with_two_opponents",
+        "war_riders_upkeep_with_doubling_season",
         "war_riders_upkeep_with_primal_vigor",
         "war_riders_upkeep_with_doubling_season_and_primal_vigor",
+        "goblins_as_a_cost_with_doubling_season",
+        "goblins_as_a_cost_with_primal_vigor",
+        "goblins_as_a_cost_with_doubling_season_and_primal_vigor",
     ] {
         let st = statuses(name);
         if st.is_empty() || !st.iter().all(|s| matches!(s, Status::Agree)) {
@@ -408,7 +412,6 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
         "vorinclex_and_the_time_counters_of_a_suspended_card",
         "melira_infect",
         "notion_thief_after_a_draw_from_an_empty_library",
-        "war_riders_upkeep_with_doubling_season",
     ];
     let mut untriaged = Vec::new();
     let mut nothing_compared = Vec::new();
@@ -727,12 +730,17 @@ fn the_sides_agree_on_damage_from_several_sources() {
         agrees(name);
     }
     // Ours looks at the damage that may be dealt to something else instead first, and asks about
-    // it in that order: only the questions differ.
+    // it in that order, and it asks once about all the damage of which its player makes the same
+    // choice: only the questions differ.
     for (name, dealt) in [
         ("arc_lightning_with_palisade_giant_then_torbran", vec![5]),
         (
             "two_sources_damage_with_palisade_giant_then_torbran",
             vec![4, 5],
+        ),
+        (
+            "chant_of_vitu_ghazi_before_the_pariah_on_vigors_creature",
+            vec![],
         ),
     ] {
         let s = scenarios::all().into_iter().find(|s| s.name == name);

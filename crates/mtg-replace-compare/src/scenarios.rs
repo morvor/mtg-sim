@@ -3,7 +3,12 @@
 //! reference's debatable readings. Each runs with the replacement log captured; the
 //! records are compared like any other.
 
-use mtg_engine::ability::{Duration, Effect, LibraryPosition, PlayerRef, Sel};
+use mtg_data::scryfall::ScryfallCard;
+use mtg_engine::ability::{
+    AbilityDef, AbilityKind, ActivatedAbility, Cost, CostPart, Duration, Effect, LibraryPosition,
+    PlayerRef, Sel,
+};
+use mtg_engine::card::CardDef;
 use mtg_engine::decision::{Action, Answer, SpecialAction};
 use mtg_engine::events::MoveCause;
 use mtg_engine::game::{GameConfig, Variant};
@@ -12,7 +17,7 @@ use mtg_engine::replace_log::{capture, Record};
 use mtg_engine::replacement::{EtbInfo, MoveEv};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::types::{counters, subtype_lists, Color};
+use mtg_engine::types::{counters, subtype_lists, CardType, CardTypeSet, Color};
 use mtg_engine::*;
 
 pub struct Scenario {
@@ -652,7 +657,7 @@ fn hostility_and(t: &mut TestGame, spell: &str, other: &str, tokens: usize) {
 
 /// P0 pays the first upkeep of Varchild's War-Riders ("Cumulative upkeep—Have an opponent
 /// create a 1/1 red Survivor creature token.") with P1's `theirs` and their own `ours`: P1 has
-/// `tokens`.
+/// `tokens`. The cost is part of the effect of the resolving ability.
 fn war_riders_upkeep(t: &mut TestGame, theirs: &[&str], ours: &[&str], tokens: usize) {
     for (p, names) in [(P1, theirs), (P0, ours)] {
         for n in names {
@@ -664,6 +669,48 @@ fn war_riders_upkeep(t: &mut TestGame, theirs: &[&str], ours: &[&str], tokens: u
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Survivor Token").len(), tokens);
+}
+
+/// P0 activates "Create a 1/1 red Goblin creature token: Create a 1/1 red Goblin creature
+/// token." with the permanents `with`: paying the cost creates `as_a_cost` tokens, the ability's
+/// effect `by_an_effect`. (No card legal in some format has tokens created as the cost of a
+/// spell or an activated ability, so this artifact is made for it.)
+fn a_cost_that_creates_a_token(
+    t: &mut TestGame,
+    with: &[&str],
+    as_a_cost: usize,
+    by_an_effect: usize,
+) {
+    for n in with {
+        t.battlefield(P0, n);
+    }
+    let text = "Create a 1/1 red Goblin creature token.";
+    let mut idol = CardDef::from_scryfall(&ScryfallCard {
+        name: "Goblin Idol".into(),
+        layout: "normal".into(),
+        type_line: Some("Sorcery".into()),
+        oracle_text: Some(text.into()),
+        ..Default::default()
+    });
+    let its = &mut idol.faces[0].chars;
+    let AbilityKind::Spell(does) = &its.abilities[0].kind else {
+        panic!("{text}: {:?}", its.abilities);
+    };
+    let body = does.body.clone();
+    let cost = Cost::free().with(CostPart::Effect(Box::new(body.effect.clone())));
+    let ability = AbilityKind::Activated(ActivatedAbility::new(cost, body));
+    its.abilities = vec![AbilityDef::new(
+        ability,
+        "Create a Goblin: Create a Goblin.",
+    )];
+    its.card_types = CardTypeSet::single(CardType::Artifact);
+    let idol = t.custom(P0, idol, Zone::Battlefield);
+    let tokens = |t: &TestGame| t.named_on_battlefield("Goblin Token").len();
+    t.set_step(P0, Step::PrecombatMain);
+    t.activate(P0, idol, 0, &[]).unwrap();
+    assert_eq!(tokens(t), as_a_cost);
+    t.resolve_all();
+    assert_eq!(tokens(t), as_a_cost + by_an_effect);
 }
 
 /// P0 activates "+2: Each opponent gets an emblem ..." of Chandra, Awakened Inferno with the
@@ -2944,6 +2991,19 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "chant_of_vitu_ghazi_before_the_pariah_on_vigors_creature",
+            mirrors: "reading 32: the choice for all the damage to a player, asked about each source's there",
+            run: |t| {
+                let [vigor, giant, pariah] =
+                    ["Vigor", "Hill Giant", "Pariah"].map(|c| t.battlefield(P0, c));
+                assert!(t.g.attach(pariah, o(giant)));
+                let [a, b] = ["Grizzly Bears", "Memnite"].map(|c| t.battlefield(P1, c));
+                cast(t, P0, "Chant of Vitu-Ghazi", "Plains", 8, &[]);
+                pick(t, P0, 1);
+                t.g.deal_damage_batch(vec![(a, o(vigor), 1), (a, pl(P0), 1), (b, pl(P0), 1)], false);
+            },
+        },
+        Scenario {
             name: "palisade_giant_then_torbran_for_a_blocked_trampler",
             mirrors: "reading 32: one source's damage redirected from two recipients to one",
             run: |t| {
@@ -3262,7 +3322,7 @@ pub fn all() -> Vec<Scenario> {
         Scenario {
             name: "war_riders_upkeep_with_doubling_season",
             mirrors: "put_by_an_effect::tokens_created_as_a_cost",
-            run: |t| war_riders_upkeep(t, &["Doubling Season"], &[], 1),
+            run: |t| war_riders_upkeep(t, &["Doubling Season"], &[], 2),
         },
         Scenario {
             name: "war_riders_upkeep_with_primal_vigor",
@@ -3273,6 +3333,23 @@ pub fn all() -> Vec<Scenario> {
             name: "war_riders_upkeep_with_doubling_season_and_primal_vigor",
             mirrors: "put_by_an_effect::tokens_created_as_a_cost",
             run: |t| war_riders_upkeep(t, &["Doubling Season"], &["Primal Vigor"], 4),
+        },
+        Scenario {
+            name: "goblins_as_a_cost_with_doubling_season",
+            mirrors: "put_by_an_effect::tokens_created_as_a_cost",
+            run: |t| a_cost_that_creates_a_token(t, &["Doubling Season"], 1, 2),
+        },
+        Scenario {
+            name: "goblins_as_a_cost_with_primal_vigor",
+            mirrors: "put_by_an_effect::tokens_created_as_a_cost",
+            run: |t| a_cost_that_creates_a_token(t, &["Primal Vigor"], 2, 2),
+        },
+        Scenario {
+            name: "goblins_as_a_cost_with_doubling_season_and_primal_vigor",
+            mirrors: "put_by_an_effect::tokens_created_as_a_cost",
+            run: |t| {
+                a_cost_that_creates_a_token(t, &["Doubling Season", "Primal Vigor"], 4, 4)
+            },
         },
     ]
 }

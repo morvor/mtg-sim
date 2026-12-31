@@ -7,9 +7,11 @@
 //!   action has put them (a Saga's lore counter, CR 715.3c), or, for counters a permanent
 //!   enters with, the player the effect names (tribute's chosen opponent, CR 702.104a) or
 //!   else the permanent's controller. Only counters put by the effect of a spell or
-//!   ability are put "by an effect" (CR 609.1): not counters put as a cost ("those
-//!   counters are put on as a cost, not as an effect"), as the result of damage, or by a
-//!   turn-based or special action ([`CounterPut`], [`CounterOrigin`]).
+//!   ability are put "by an effect" (CR 609.1): not counters put as the cost of a spell or an
+//!   activated ability ("those counters are put on as a cost, not as an effect"), as the
+//!   result of damage, or by a turn-based or special action ([`CounterPut`],
+//!   [`CounterOrigin`]). A cost that a resolving spell or ability asks for is part of its
+//!   effect ([`Ctx::cost_is_part_of_an_effect`]).
 //! * Destroying (CR 701.8) and countering (CR 701.6): the spell or ability whose effect
 //!   did it, and its controller ([`Cause`]). A permanent destroyed by a state-based action
 //!   (lethal damage, CR 704.5g–h) has no cause. A replacement effect's modified event is
@@ -226,12 +228,16 @@ impl CounterPut {
         }
     }
 
-    /// Counters `p` puts to pay a cost of `source` (CR 118, 602.2b).
-    pub fn cost(p: PlayerId, source: Option<ObjectId>) -> CounterPut {
+    /// Counters `p` puts to pay a cost of `source` in the context `ctx` (CR 118, 602.2b): by an
+    /// effect only if the cost is part of one.
+    pub fn cost(p: PlayerId, source: Option<ObjectId>, ctx: &Ctx) -> CounterPut {
         CounterPut {
             source,
             by: Some(p),
-            origin: CounterOrigin::Cost,
+            origin: match ctx.cost_is_part_of_an_effect() {
+                true => CounterOrigin::Effect,
+                false => CounterOrigin::Cost,
+            },
         }
     }
 

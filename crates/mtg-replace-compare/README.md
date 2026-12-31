@@ -165,8 +165,9 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    Since replace-ref-614-16:
    - Who puts counters and creates tokens (CR 614.16; the reference's reading 5): of the event
      as it was proposed, whether an effect puts the counters (of each player's part, when
-     several put them: `CounterPart::by_effect`) or creates the tokens (not a cost's: Varchild's
-     War-Riders); of the effects on them, whether their words are "if an effect would"
+     several put them: `CounterPart::by_effect`) or creates the tokens (not those of the cost of a
+     spell or an activated ability; a cost a resolving ability asks for is part of its effect:
+     Varchild's War-Riders); of the effects on them, whether their words are "if an effect would"
      (`effect_only`; ours has `ReplacementEvent::CreateTokensByEffect` for tokens). What another
      effect makes of that is each side's own to work out. Whether an effect puts or creates
      them in the first place is what our engine says: a mistake in that isn't found here, but
@@ -254,7 +255,8 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    another effect on the damage it's about (Mending Hands and Pariah, with Phytohydra's effect
    waiting for Pariah's; there the redirection comes with the choice that it's waited for,
    `compare::ordered_what_was_waited_for`), and the same players choosing among the same effects in other
-   questions, with choices of theirs in the reference that come to what ours came to
+   questions, with choices of theirs in the reference that come to what ours came to, those
+   among the same effects if there are any
    (`compare::among_the_same`, `compare::another_outcome`),
    `effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it`),
    and the summary counts the disagreements "to triage" apart. A label needs the difference to have that reading's shape (a card put into

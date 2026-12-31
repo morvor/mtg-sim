@@ -6478,7 +6478,7 @@ impl Game {
                         Entity::Object(s),
                         counters::LOYALTY,
                         *n as u32,
-                        crate::event_causes::CounterPut::cost(p, Some(s)),
+                        crate::event_causes::CounterPut::cost(p, Some(s), ctx),
                     );
                 } else if *n < 0 {
                     let removed = self.remove_counters_by(
@@ -6722,7 +6722,7 @@ impl Game {
                     Entity::Object(s),
                     kind,
                     n,
-                    crate::event_causes::CounterPut::cost(p, src),
+                    crate::event_causes::CounterPut::cost(p, src, ctx),
                 );
             }
             CostPart::TapUntapped { filter, count } => {
@@ -6982,8 +6982,9 @@ impl Game {
                 // The player paying the cost performs the action ("you" is that player).
                 let mut c = ctx.clone();
                 c.controller = p;
-                // Counters it puts are put as a cost, not by an effect (CR 118, 602.2b).
-                c.paying_cost = true;
+                // Counters it puts are put as a cost, not by an effect (CR 118, 602.2b), unless
+                // the cost is part of one.
+                c.paying_cost = !ctx.cost_is_part_of_an_effect();
                 let restricted = crate::cost_effects::as_paid(self, e, &c);
                 self.exec(restricted.as_ref().unwrap_or(e), &mut c);
                 // "Unattach an Equipment from ~": the Equipment ("that Equipment's mana

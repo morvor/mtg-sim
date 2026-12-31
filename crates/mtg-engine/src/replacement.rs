@@ -381,10 +381,11 @@ pub enum ReplEvent {
         spec: Box<TokenCreate>,
         count: u32,
         source: Option<ObjectId>,
-        /// Whether an effect creates them, rather than the payment of a cost ("Cumulative
-        /// upkeep—Have an opponent create ...", CR 118): what "if an effect would create one
-        /// or more tokens" asks. A replacement effect that changed the event makes it an
-        /// effect's (CR 614.16).
+        /// Whether an effect creates them, rather than the payment of the cost of a spell or an
+        /// activated ability (a loyalty cost of B.O.B. (Bevy of Beebles);
+        /// [`Ctx::cost_is_part_of_an_effect`]): what "if an effect would create one or more
+        /// tokens" asks. A replacement effect that changed the event makes it an effect's (CR
+        /// 614.16).
         by_effect: bool,
     },
     Destroy {

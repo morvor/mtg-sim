@@ -1720,15 +1720,23 @@ fn each_way(input: &r::Input, mut enough: impl FnMut(r::Outcome) -> bool) -> boo
 /// The most runs [`each_way`] makes.
 const TRIES: usize = 20_000;
 
-/// An outcome of the reference's for which `wanted` holds, if its players can choose one.
-fn another_outcome(input: &r::Input, wanted: impl Fn(&r::Outcome) -> bool) -> Option<r::Outcome> {
+/// An outcome of the reference's for which `wanted` holds, if its players can choose one: one for
+/// which `best` holds too, if there is one.
+fn another_outcome(
+    input: &r::Input,
+    wanted: impl Fn(&r::Outcome) -> bool,
+    best: impl Fn(&r::Outcome) -> bool,
+) -> Option<r::Outcome> {
     let mut found = None;
     each_way(input, |out| {
-        let yes = wanted(&out);
-        if yes {
+        if !wanted(&out) {
+            return false;
+        }
+        let is_best = best(&out);
+        if is_best || found.is_none() {
             found = Some(out);
         }
-        yes
+        is_best
     });
     found
 }
@@ -2179,16 +2187,29 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         .filter(|n| !entering_refused(n))
         .collect();
     let ours_v = add_up_damage(ours_v);
+    // The choices among effects (CR 616.1), chooser and options: ours as the reference asks for
+    // them, the reference's, and whether ours chose something it doesn't offer.
+    let choices_among_effects = |o: &r::Outcome| {
+        let asked = (o.decisions.iter()).filter(|d| d.kind == DecisionKind::ApplyEffect);
+        let theirs: Vec<Choice> = asked.map(|d| (d.chooser, effects_offered(d))).collect();
+        let theirs = instances.options(&theirs);
+        let (ours, not_offered) = as_offered_there(&offered, &theirs, &instances);
+        (instances.options(&ours), theirs, not_offered)
+    };
     // Which effect comes first for each part of the damage dealt at the same time is asked in
     // other questions there than in ours, so that our choices don't always answer them: whether
-    // it can come to what ours did.
+    // it can come to what ours did, by choices among the same effects if it can.
     let (mut out, mut theirs_v) = (out, theirs_v);
     let at_once = deals_several_damage(&t.input);
     if at_once {
         let same =
             |o: &r::Outcome| multiset_diff(&ours_v, &events_of(o, &t.input)) == (vec![], vec![]);
+        let alike = |o: &r::Outcome| {
+            let (ours, theirs, _) = choices_among_effects(o);
+            among_the_same(&ours, &theirs)
+        };
         if let Some(found) = (!same(&out))
-            .then(|| another_outcome(&t.input, same))
+            .then(|| another_outcome(&t.input, same, alike))
             .flatten()
         {
             theirs_v = events_of(&found, &t.input);
@@ -2430,16 +2451,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             theirs: theirs_seq,
         });
     }
-    // Decisions among effects (CR 616.1): chooser and options.
-    let ref_offered: Vec<Choice> = out
-        .decisions
-        .iter()
-        .filter(|d| d.kind == DecisionKind::ApplyEffect)
-        .map(|d| (d.chooser, effects_offered(d)))
-        .collect();
-    let ref_offered = instances.options(&ref_offered);
-    let (our_offered, not_offered) = as_offered_there(&offered, &ref_offered, &instances);
-    let our_offered = instances.options(&our_offered);
+    let (our_offered, ref_offered, not_offered) = choices_among_effects(&out);
     let used_up = |e: &&r::Effect| {
         let left = out.effects.iter().find(|x| x.id == e.id);
         e.shield.is_some() && left.and_then(|x| x.shield).unwrap_or(0) == 0

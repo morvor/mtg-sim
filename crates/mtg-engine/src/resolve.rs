@@ -44,7 +44,8 @@ impl Game {
         // it, for the abilities linked to it (CR 607.2a): by its link, however they're
         // exiled ("search your library for seven cards, exile them", a dig).
         let prev_link = std::mem::replace(&mut self.current_link, ctx.link);
-        // Tokens the payment of a cost creates aren't created by an effect (CR 614.16).
+        // Tokens the payment of a cost creates aren't created by an effect (CR 614.16), unless
+        // the cost is part of one (`Ctx::cost_is_part_of_an_effect`).
         let as_cost = std::mem::replace(&mut self.tokens_as_cost, ctx.paying_cost);
         // (What an instruction stores for later ones isn't an instruction of its own; "Put the
         // rest on the bottom of your library" comes between putting a card into your hand and
