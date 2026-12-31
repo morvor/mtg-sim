@@ -3510,9 +3510,3 @@ next clean-room agent there: only one may edit the crate, and another session (r
   Giant's 2 without asking whether the Giant's effect, on what the Archangel is dealt now, comes first (then all 4 would be dealt to the player). Four
   boards of 120,000 with many of these cards. To do: `damage_together::offer` offers the effect once a second redirection to the same recipient is
   reached, and `Round::arriving` looks at damage that was already moved in the round too.
-- **What several prevention effects do besides (615.5) happens in the order the damage was handed over** (S; older than the item, found by its review with
-  `mtg-replace-compare damage --orders`: boards 29345, 49669 and 54745 of 60,000 with many of these cards, none of the weekly 20,000). At the same time a
-  source of the player's own deals their creature 1 damage, which its shield counter prevents, and an opponent's deals it 2, which the player's Channel
-  Harm on the creature prevents. If the counter is removed first, Channel Harm's 2 damage is dealt; if that is dealt first, the counter prevents it. The
-  engine goes by the order of the simultaneous damage (`prevention_followups`), which nobody in the game chose. The rules don't name an order; the player
-  the effects are applied for choosing it would fit 616.1. To do: a register entry, and asking when there are several that could affect each other.

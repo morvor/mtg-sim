@@ -326,9 +326,7 @@ simultaneous event compared as one step, what's done instead of part of it inclu
   come before. `--orders` leaves the reference out and gives the same damage in two other orders:
   by its players' choices it has to come to the same. A difference on a board with a shield for
   several recipients (Harm's Way) is counted on its own, and shown with `-v`: its player divides it
-  too early (docs/agents/engine-gaps.md, for both). With many such cards, boards also differ where
-  what two prevention effects do besides affects each other (a shield counter's and Channel Harm's;
-  same place).
+  too early (docs/agents/engine-gaps.md, for both).
 
 ## Run
 
