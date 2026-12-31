@@ -122,15 +122,17 @@ By directory, or for scenarios in none by the rule their name begins with (the t
 
 | Area | Scenarios | Pass | of them open | Fail | Untranslated |
 |---|---|---|---|---|---|
-| casual variants (900-905) | 886 | 367 | 68 | 28 | 491 |
-| combat (506-511) | 955 | 757 | 88 | 77 | 121 |
-| copies (707) | 370 | 273 | 64 | 31 | 66 |
-| layers (613) | 557 | 421 | 41 | 62 | 74 |
-| others, by subject | 7399 | 5616 | 988 | 461 | 1322 |
-| others, one card each for the most part | 33593 | 31673 | 5312 | 798 | 1122 |
-| replacement and prevention (614-616) | 869 | 627 | 185 | 69 | 173 |
-| teams and multiplayer (800-811) | 465 | 307 | 71 | 87 | 71 |
-| all | 45094 | 40041 | 6817 | 1613 | 3440 |
+| casual variants (900-905) | 886 | 369 | 67 | 26 | 491 |
+| combat (506-511) | 955 | 760 | 89 | 74 | 121 |
+| copies (707) | 370 | 302 | 72 | 4 | 64 |
+| layers (613) | 557 | 460 | 52 | 23 | 74 |
+| others, by subject | 7399 | 5662 | 997 | 415 | 1322 |
+| others, one card each for the most part | 33593 | 31771 | 5276 | 703 | 1119 |
+| replacement and prevention (614-616) | 869 | 675 | 188 | 25 | 169 |
+| teams and multiplayer (800-811) | 465 | 315 | 72 | 80 | 70 |
+| all | 45094 | 40314 | 6813 | 1350 | 3430 |
+
+The failures of layers, replacement and prevention, and copies have been judged: each has a status other than `fail` in the index.
 
 What stops the most untranslated ones:
 

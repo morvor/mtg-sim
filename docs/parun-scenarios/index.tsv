@@ -17984,7 +17984,7 @@ granite-shard-deals-one-for-three-and-tap-or-for-red-and-tap	untranslated		answe
 granite-witness-taps-a-target-creature-when-turned-face-up	pass		open: an answer nobody asked for, a question only this engine asks (3 times)
 granted-ability/chomping-kavu-s-backup-costs-the-creature-muraganda-petroglyphs-bonus	pass		
 granted-ability/cr-607-5a-a-holy-strength-that-becomes-a-copy-of-pentarch-ward-grants-no-ability	pass		
-granted-ability/cr-607-5a-a-holy-strength-that-becomes-a-copy-of-travelers-cloak-grants-no-ability	fail		T1 PrecombatMain $bears (Grizzly Bears) power/toughness: expected 4/4, got 2/2
+granted-ability/cr-607-5a-a-holy-strength-that-becomes-a-copy-of-travelers-cloak-grants-no-ability	pass	tests/cr/r607_005_abilities_acquired_together.rs::landwalk_of_a_type_nobody_chose_is_no_ability	
 granted-ability/cr-607-5a-a-mirage-mirror-that-becomes-a-copy-of-riders-of-gavony-grants-no-ability	pass		
 granted-ability/cr-607-5a-a-mirage-mirror-that-becomes-a-copy-of-serras-emissary-grants-no-ability	pass		
 granted-ability/garruk-s-ultimate-costs-a-creature-ruxa-s-bonus	pass		
@@ -41338,7 +41338,7 @@ trigger/cr-607-2d-kindred-discovery-naming-elf-draws-0	pass
 trigger/cr-607-2d-kindred-discovery-naming-giant-draws-1	pass		
 trigger/cr-607-2d-kindred-discovery-naming-goblin-draws-2	pass		open: a question only this engine asks
 trigger/cr-607-5a-a-cemetery-puca-that-becomes-a-copy-of-lurebound-scarecrow-is-not-sacrificed	pass		
-trigger/cr-607-5a-a-mirage-mirror-that-becomes-a-copy-of-call-to-arms-is-not-sacrificed	fail		T1 PrecombatMain the stack: expected [], got ["ability of Call to Arms: When the…
+trigger/cr-607-5a-a-mirage-mirror-that-becomes-a-copy-of-call-to-arms-is-not-sacrificed	pass	tests/cr/r607_005_abilities_acquired_together.rs::a_state_trigger_about_a_choice_nobody_made_doesnt_trigger	
 trigger/cr-607-5a-a-mirage-mirror-that-becomes-a-copy-of-jihad-is-not-sacrificed	pass		
 trigger/cr-608-2a-a-zombie-made-in-response-makes-sarcomancy-s-trigger-resolve-doing-nothing	pass		
 trigger/cr-608-2b-an-illegal-target-takes-the-whole-salt-road-skirmish-tokens-and-all	pass		
