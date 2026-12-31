@@ -140,10 +140,9 @@ fn a_creature_a_restriction_keeps_out_doesnt_hold_back_the_others() {
         assert!(!legal(&t, d), "{d:?}");
     }
 
-    // Caverns of Despair: "No more than two creatures can attack each combat." "If the
-    // opponent wants to attack with any creatures at all in this example then the legal
-    // number is 2" (the accepted answer of
-    // https://tappedout.net/mtg-questions/wars-toll-and-caverns-of-despair-interaction/).
+    // Caverns of Despair: "No more than two creatures can attack each combat." Two is
+    // also the least that may attack, if any do: with one attacker, War's Toll requires the
+    // others to attack, and one of them could (508.1d).
     let mut t = TestGame::new(2);
     t.battlefield(P1, "War's Toll");
     t.battlefield(P1, "Caverns of Despair");
