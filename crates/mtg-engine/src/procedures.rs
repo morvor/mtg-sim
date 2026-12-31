@@ -996,6 +996,19 @@ fn fight_different(g: &mut Game, fighters: &Sel, prey: Vec<Entity>, ctx: &mut Ct
         g.deal_damage_batch(events, false);
     }
     g.emit_fought(&fought);
+    note_fought(ctx, fought);
+}
+
+/// Records that `fighters` fought during the resolution, for "a creature that fought this
+/// way": with those that fought earlier in it.
+pub fn note_fought(ctx: &mut Ctx, fighters: Vec<ObjectId>) {
+    let mut all = ctx.vars.get(&vars::FOUGHT).cloned().unwrap_or_default();
+    for f in fighters.into_iter().map(Entity::Object) {
+        if !all.contains(&f) {
+            all.push(f);
+        }
+    }
+    ctx.set_var(vars::FOUGHT, all);
 }
 
 fn exile_top_then_damage_each(g: &mut Game, ctx: &mut Ctx) {

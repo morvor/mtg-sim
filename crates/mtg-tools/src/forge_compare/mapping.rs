@@ -1126,7 +1126,9 @@ pub fn canonical_trigger(raw: &str) -> String {
         "ours:R:PutCounters" | "ours:R:PutCountersBy" | "ours:R:PutCountersMatching" => {
             s("r:counters")
         }
-        "ours:R:CreateTokens" | "ours:R:CreateTokensMatching" => "r:token".into(),
+        "ours:R:CreateTokens" | "ours:R:CreateTokensMatching" | "ours:R:TokensCreatedBy" => {
+            "r:token".into()
+        }
         "ours:R:Destroy" => s("r:destroy"),
         "ours:R:LoseGame" => "r:losegame".into(),
         "ours:R:ProduceMana" => s("r:mana"),
