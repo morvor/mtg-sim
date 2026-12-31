@@ -3066,6 +3066,22 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "blessed_sanctuary_before_a_shield_counter",
+            mirrors: "reading 32: the choice for all the damage to a creature, asked about each source's there",
+            run: |t| {
+                let memnite = t.battlefield(P1, "Memnite");
+                put(t, memnite, "shield", 1);
+                t.battlefield(P1, "Blessed Sanctuary");
+                let [a, b] = ["Grizzly Bears", "Hill Giant"].map(|c| t.battlefield(P0, c));
+                cast(t, P0, "Chant of Vitu-Ghazi", "Plains", 8, &[]);
+                pick(t, P1, 0);
+                pick(t, P1, 0);
+                let damage = vec![(a, pl(P0), 4), (b, pl(P1), 3), (b, o(memnite), 4), (a, o(memnite), 2)];
+                t.g.deal_damage_batch(damage, false);
+                assert_eq!(t.counters(memnite, "shield"), 1);
+            },
+        },
+        Scenario {
             name: "palisade_giant_then_torbran_for_a_blocked_trampler",
             mirrors: "reading 32: one source's damage redirected from two recipients to one",
             run: |t| {

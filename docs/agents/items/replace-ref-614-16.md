@@ -1,7 +1,7 @@
 # replace-ref-614-16: the end of CR 614.16 in the replacement reference
 
 **Done (Dec 31).** The reference has the end of 614.16, readings 25 and 26 as the user decided them, "that many", "once for" and life paid (`crates/mtg-replace-ref/README.md`, readings 5, 25, 26, 28, 32 and 33);
-`mtg-replace-compare` states who puts counters and creates tokens, translates Enduring Angel, The Mindskinner, Hostility and effects on milling, has 27 more scenarios and no longer skips "if an effect would put" on
+`mtg-replace-compare` states who puts counters and creates tokens, translates Enduring Angel, The Mindskinner, Hostility and effects on milling, has 28 more scenarios and no longer skips "if an effect would put" on
 what a cost, damage or a turn-based action puts (its README, "Since replace-ref-614-16"). Found on the way, all in the engine: tokens created as a cost were doubled by "if an effect would create"
 (`tests/cr/r614_016_tokens_created_as_a_cost.rs`; no card legal in some format has a spell or an activated ability with such a cost, and Varchild's War-Riders' upkeep cost is part of an effect), counters that
 pay a cost a resolving ability asks for (Aboroth, Thelon's Chant, "Ward—Blight 2") weren't (the review), players told to mill at the same time milled one after another (608.2f; `tests/cr/r608_002f_players_mill_at_the_same_time.rs`), The Water Crystal had an opponent told to mill no cards mill four (`tests/rulings/r_p219_mill_replacements.rs`,
