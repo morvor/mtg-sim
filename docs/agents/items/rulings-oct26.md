@@ -48,3 +48,10 @@ the card's text in the same release notes) puts one on him. It looks like a left
 gone, so he gets no counters, and the additional combat phase comes all the same) agrees with the card and is tested in `r_notes1_combat.rs`; another
 test there has him get one counter. `docs/RULING_DISCREPANCIES.md` takes only rulings that are in `data/`, quoted verbatim, so the note goes there once
 Scryfall has it.
+
+## Left open by rulings-oct26-3
+
+2 texts of one card that isn't supported yet; whoever makes the card playable takes its rulings:
+
+- Peace in Our Time (cards7-combat): 2 texts, the intervening "if" checked at the beginning of the upkeep and again on resolution, and the counters it had
+  when it was last on the battlefield if it left in response.

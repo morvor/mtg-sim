@@ -878,6 +878,7 @@ impl Tx<'_> {
             FunctionZone::Command => vec!["command"],
             FunctionZone::Anywhere => ALL_ZONES.to_vec(),
             FunctionZone::GraveyardOrExile => vec!["graveyard", "exile"],
+            FunctionZone::BattlefieldOrCommand => vec!["battlefield", "command"],
             FunctionZone::AnywhereExcept(z) => {
                 let z = zone_kind_name(z);
                 ALL_ZONES
