@@ -563,6 +563,15 @@ fn courage(n: &str) {
     stacked(t, 1, "a source dealt 3 damage");
     let mut f = fork(t);
     res_may(&mut f, false, &[]);
+    {
+        // P1 owns and controls the permanent by the time P0's ability resolves.
+        let f = &mut fork(t);
+        f.g.obj_mut(c).owner = P1;
+        give(f, c, P1);
+        f.answer_yes(P0, true);
+        f.resolve_all();
+        plays_normally(f, v[0], v[2], v[1]);
+    }
     res_may(
         t,
         true,
@@ -1068,6 +1077,7 @@ fn attacking_exiles() {
             }
             fresh(t);
             aim(t, g);
+            tap(t, a.bear);
             attack_n(t, &[p], 1);
             offered_n(t, (0, 1), &objs(&[a.bear, g]));
             tokens_alike(t, &["Hill Giant@0 -> B1"]);
@@ -1091,8 +1101,11 @@ fn attacking_exiles() {
             let s = enters(t, P0, n, 1);
             assert!(a.iter().chain(&b).all(|c| t.zone(*c) == Zone::Exile));
             let out = [a[0], a[1], b[0], b[1]].map(|c| t.g.current(c));
-            let m = t.battlefield(P0, "Stone Golem");
-            attack_n(t, &[m], 0);
+            let (m, r) = (
+                t.battlefield(P0, "Stone Golem"),
+                t.battlefield(P0, "Hill Giant"),
+            );
+            attack_n(t, &[m, r], 0);
             end_combat(t);
             let go = |t: &mut TestGame| {
                 fresh(t);
@@ -1150,9 +1163,10 @@ fn attacking_exiles() {
             aim(t, a[0]);
             attack_n(t, &[o], 1);
             offered(t, &objs(&[a[0], w]));
-            // P0 doesn't control Olivia any more as it returns.
+            // P0 doesn't control Olivia any more as it returns, and never owned her.
             {
                 let mut f = fork(t);
+                f.g.obj_mut(o).owner = P1;
                 give(&mut f, o, P1);
                 f.resolve();
                 stacked(&mut f, 1, "no legendary Vampire");
@@ -1241,6 +1255,18 @@ fn attacking_exiles() {
             };
             let allies = [own[0], own[1], own[2]].map(|c| t.g.current(c));
             assert!(exactly(&of, &objs(&allies)), "{of:?}");
+            {
+                // The Rioter is P1's by then: P0 casts one of P0's cards all the same.
+                let f = &mut fork(t);
+                f.g.obj_mut(r).owner = P1;
+                give(f, r, P1);
+                f.answer_choose_moved(P0, &[obj(own[0])]);
+                f.resolve_all();
+                assert!(f.on_battlefield(own[0]));
+                assert_eq!(f.obj_now(own[0]).controller, P0);
+                let of = entity_choices(f, P0).pop().expect("P0 chooses a card");
+                assert!(exactly(&of, &objs(&allies)), "{of:?}");
+            }
             {
                 // The Puma has no abilities: P0 is only asked whether to tap lands for it.
                 let f = &mut fork(t);
