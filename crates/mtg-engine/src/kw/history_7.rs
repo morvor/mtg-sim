@@ -13,8 +13,9 @@
 //! * "when they lose the game, for each artifact and creature they controlled" (Miss
 //!   Highwater, [`loses_controlling`]): the permanents the player controlled as they lost,
 //!   before those they own left the game (CR 603.10f, 800.4a);
-//! * "if another player spent mana to cast it" (Yume, Chronicler of Valor, [`WAS_HELPED`],
-//!   [`HELPED`]);
+//! * "if another player spent mana to cast it, you and that player ..." (Yume, Chronicler of
+//!   Valor, [`WAS_HELPED`], [`HELPED`]): each player who did, if a spell had several instances of
+//!   assist;
 //! * "have the value of X become 5" (Glava, Five-Advents Mage, [`set_x`]): of a spell or an
 //!   activated ability on the stack; what was chosen and paid as it was put there stays as it
 //!   is (CR 601.2, 602.2b), and its mana value there changes (register
@@ -143,10 +144,18 @@ fn dealt_exactly(ctx: &Ctx, n: i32) -> bool {
     ev.recipients.iter().any(|r| total(r) == i64::from(n))
 }
 
-/// The other player who spent mana to cast the spell the ability triggered on.
-fn helper(g: &Game, ctx: &Ctx) -> Option<PlayerId> {
-    let spell = ctx.event.as_ref().and_then(|e| e.spell)?;
-    g.try_obj(spell)?.stack.as_ref()?.cast.assisted_by
+/// The other players who spent mana to cast the spell the ability triggered on (more than one
+/// only if the spell had several instances of assist).
+fn helpers<'a>(g: &'a Game, ctx: &Ctx) -> &'a [PlayerId] {
+    let spell = ctx.event.as_ref().and_then(|e| e.spell);
+    let on_stack = spell.and_then(|s| g.try_obj(s)?.stack.as_deref());
+    on_stack.map_or(&[], |si| &si.cast.assisted_by)
+}
+
+/// The spell or ability on the stack that the ability triggered on, if it's still there.
+fn still_on_the_stack(g: &Game, ctx: &Ctx) -> Option<ObjectId> {
+    let s = ctx.event.as_ref().and_then(|e| e.spell)?;
+    (g.is_live(s) && g.obj(s).zone == Zone::Stack).then_some(s)
 }
 
 struct History7;
@@ -164,8 +173,10 @@ impl KeywordRules for History7 {
                 .is_some_and(|s| first_spell_this_game(g, ctx.controller, s)),
             SHARE_A_CARD_TYPE => exiled_share_a_card_type(g, ctx),
             BEGUN_AN_EXTRA_TURN => g.player(ctx.controller).extra_turns_begun > 0,
-            WAS_HELPED => helper(g, ctx).is_some(),
-            HELPED => helper(g, ctx).is_some_and(|p| ctx.iter_player == Some(p)),
+            WAS_HELPED => !helpers(g, ctx).is_empty(),
+            HELPED => ctx
+                .iter_player
+                .is_some_and(|p| helpers(g, ctx).contains(&p)),
             _ => dealt_exactly(ctx, dealt_of_that_damage_n(name)?),
         })
     }
@@ -210,21 +221,24 @@ impl KeywordRules for History7 {
         let Some(n) = set_x_n(name) else {
             return false;
         };
-        let mut done = false;
-        for s in g.resolve_objects(&Sel::TriggerSpell, ctx) {
-            if !g.is_live(s) || g.obj(s).zone != Zone::Stack {
-                continue;
-            }
+        let there = still_on_the_stack(g, ctx);
+        ctx.prev_happened = there.is_some();
+        if let Some(s) = there {
             if let Some(si) = g.objects[s.0 as usize].stack.as_mut() {
                 si.x = Some(n);
                 si.cast.x = Some(n);
-                done = true;
             }
             g.log(|g| format!("{}: X is now {n}", g.describe(s)));
             g.dirty = true;
         }
-        ctx.prev_happened = done;
         true
+    }
+
+    /// CR 608.2d: "you may have the value of X become 5" can't be chosen for what has left the
+    /// stack.
+    fn custom_effect_possible(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
+        set_x_n(name)?;
+        Some(still_on_the_stack(g, ctx).is_some())
     }
 }
 

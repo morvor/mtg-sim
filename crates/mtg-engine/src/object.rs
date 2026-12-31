@@ -336,9 +336,9 @@ pub struct CastInfo {
     /// time it was when you started announcement").
     #[serde(default)]
     pub announced_colors: Option<ColorSet>,
-    /// The other player who spent mana to cast it, with assist (CR 702.132a).
+    /// The other players who spent mana to cast it, with assist (CR 702.132a).
     #[serde(default)]
-    pub assisted_by: Option<PlayerId>,
+    pub assisted_by: Vec<PlayerId>,
 }
 
 /// Data from the event that caused a triggered ability to trigger, used by "that

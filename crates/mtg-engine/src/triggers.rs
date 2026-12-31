@@ -2524,11 +2524,20 @@ impl Game {
                     none()
                 }
             }
-            (TriggerCond::Cycled { who, filter }, Event::Cycled { player, card, x }) => {
+            (
+                TriggerCond::Cycled { who, filter },
+                Event::Cycled {
+                    player,
+                    card,
+                    x,
+                    ability,
+                },
+            ) => {
                 if self.player_rel_matches(*who, *player, &ctx) && self.matches(*card, filter, &ctx)
                 {
                     one(EventInfo {
                         object: Some(*card),
+                        spell: *ability,
                         player: Some(*player),
                         amount: x.unwrap_or(0),
                         amounts: x.iter().copied().collect(),

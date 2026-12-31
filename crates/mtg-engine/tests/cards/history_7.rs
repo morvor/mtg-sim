@@ -259,7 +259,7 @@ fn all_good_things_gains_life_if_the_exiled_cards_share_a_card_type() {
 
 #[test]
 fn the_weaver_king_takes_a_creature_milled_this_turn_from_each_opponent() {
-    cr!("701.17a", "400.7", "608.2c", "102.3");
+    cr!("701.17a", "400.7", "608.2c", "806.1");
     supported("The Weaver King");
     let mut t = TestGame::new(3);
     let king = t.battlefield(P0, "The Weaver King");
@@ -418,7 +418,7 @@ fn hms_bounty_remembers_through_copies_of_the_game_and_forgets_in_a_new_one() {
 
 // --- Sahir, Visitor in Darkness ----------------------------------------------------------
 
-/// A game with P0's Sahir (its last ability).
+/// A game with P0's Sahir.
 fn sahir() -> (TestGame, ObjectId) {
     let mut t = TestGame::new(2);
     let s = t.battlefield(P0, "Sahir, Visitor in Darkness");
@@ -477,22 +477,23 @@ fn sahir_life_lost_to_your_spells_and_abilities() {
     assert_eq!((t.life(P0), t.stack_len()), (17, 2));
     t.resolve_all();
     assert_eq!(t.counters(s, P1P1), 1);
-    // A resolving triggered ability of yours.
+    // Resolving triggered abilities of yours: one has you lose 1 life, and Sahir's first deals
+    // you 1 damage.
     t.battlefield(P0, "Phyrexian Arena");
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
-    assert_eq!((t.life(P0), t.counters(s, P1P1)), (16, 2));
+    assert_eq!((t.life(P0), t.counters(s, P1P1)), (15, 3));
     // An opponent's ability, and an opponent's source.
     t.battlefield(P1, "Blood Seeker");
     t.enter(P0, "Grizzly Bears");
     t.answer_yes(P1, true);
     t.resolve_all();
-    assert_eq!((t.life(P0), t.counters(s, P1P1)), (15, 2));
+    assert_eq!((t.life(P0), t.counters(s, P1P1)), (14, 3));
     play(&mut t, P1, "Gut Shot", Some(P0.into()));
-    assert_eq!((t.life(P0), t.counters(s, P1P1)), (14, 2));
+    assert_eq!((t.life(P0), t.counters(s, P1P1)), (13, 3));
     // Your source, dealing 1 to another player.
     play(&mut t, P0, "Gut Shot", Some(P1.into()));
-    assert_eq!(t.counters(s, P1P1), 2);
+    assert_eq!(t.counters(s, P1P1), 3);
 }
 
 #[test]
@@ -574,7 +575,7 @@ fn matoc_combat_damage_by_several_creatures() {
     t.attack(&[(a, P1.into()), (b, P1.into()), (c, P1.into())], &[]);
     t.resolve_all();
     assert_eq!((t.life(P1), exiled(&t)), (13, 2));
-    // A trampler with 5 power: 2 to the blocker and 3 to the player.
+    // A 6/4 with trample: 2 to the blocker and 4 to the player.
     let mut t = matoc();
     let giant = t.battlefield(P0, "Craw Giant");
     let bear = t.battlefield(P1, "Grizzly Bears");
@@ -586,7 +587,7 @@ fn matoc_combat_damage_by_several_creatures() {
 
 #[test]
 fn matoc_the_damage_as_it_was_dealt() {
-    cr!("120.4a", "614.1a", "615.1", "120.10");
+    cr!("120.4b", "614.1a", "615.1");
     let mut t = matoc();
     t.battlefield(P1, "Urza's Armor");
     play(&mut t, P0, "Lightning Bolt", Some(P1.into()));
@@ -599,7 +600,7 @@ fn matoc_the_damage_as_it_was_dealt() {
     assert_eq!((t.life(P1), exiled(&t)), (18, 1), "1 doubled");
     play(&mut t, P0, "Shock", Some(P1.into()));
     assert_eq!((t.life(P1), exiled(&t)), (14, 1), "2 doubled");
-    // Excess damage is dealt.
+    // All of the damage is dealt, though 1 is lethal.
     let mut t = matoc();
     let elf = t.battlefield(P1, "Llanowar Elves");
     play(&mut t, P0, "Shock", Some(elf.into()));
@@ -640,6 +641,27 @@ fn matoc_plays_the_card_until_the_end_of_your_next_turn() {
     t.advance_to(P1, Step::Upkeep);
     t.advance_to(P0, Step::PrecombatMain);
     assert!(t.play_land(P0, forest).is_err());
+    // A card that's cast, for its mana cost.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Matoc, Lavamancer");
+    let opt = t.library_top(P0, "Opt");
+    let island = t.lands(P0, "Island", 1)[0];
+    play_shock(&mut t);
+    let opt = t.g.current(opt);
+    assert_eq!(t.g.obj(opt).zone, Zone::Exile);
+    t.g.objects[island.0 as usize].tapped = true;
+    assert!(t.cast(P0, opt).try_go().is_err());
+    t.g.objects[island.0 as usize].tapped = false;
+    t.cast(P0, opt).go();
+    assert!(t.obj_now(island).tapped);
+}
+
+/// P0 has Shock deal 2 damage to P1, with a Mountain that is tapped for it.
+fn play_shock(t: &mut TestGame) {
+    t.lands(P0, "Mountain", 1);
+    let c = t.hand(P0, "Shock");
+    t.cast(P0, c).target(P1).go();
+    t.resolve_all();
 }
 
 // --- The Madcap Jester -------------------------------------------------------------------
@@ -734,7 +756,7 @@ fn kai(name: &str) -> TestGame {
 
 #[test]
 fn kai_winn_spells_and_abilities_with_the_chosen_name() {
-    cr!("201.4", "602.2", "605.3a", "601.2i");
+    cr!("201.4a", "602.2", "605.3a", "601.2i");
     supported("Kai Winn, Faithless Leader");
     let mut t = kai("Shock");
     casts(&mut t, P1, "Shock", Some(P0.into()));
@@ -760,4 +782,10 @@ fn kai_winn_spells_and_abilities_with_the_chosen_name() {
     assert!(asked
         .iter()
         .any(|(p, d)| *p == P0 && matches!(d, Decision::NameCard { .. })));
+    // "Choose a nonland card name": a land card's can't be chosen.
+    let mut t = kai("Mishra's Factory");
+    let f = t.battlefield(P1, "Mishra's Factory");
+    t.activate(P1, f, 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.life(P1), 20);
 }

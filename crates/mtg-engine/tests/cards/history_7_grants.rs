@@ -8,7 +8,7 @@ use super::libraries_7::{asked, casts, rich};
 use super::structure_seed_common::{declare, supported};
 use mtg_engine::card::CardDef;
 use mtg_engine::decision::{Answer, Decision};
-use mtg_engine::events::MoveCause;
+use mtg_engine::events::{Event, MoveCause};
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -16,7 +16,7 @@ use mtg_engine::*;
 
 // --- Glava, Five-Advents Mage -----------------------------------------------------------
 
-fn glava() -> TestGame {
+pub fn glava() -> TestGame {
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Glava, Five-Advents Mage");
     t
@@ -26,7 +26,7 @@ fn x_of(t: &TestGame, s: ObjectId) -> Option<i32> {
     t.g.obj(s).stack.as_ref().and_then(|si| si.x)
 }
 
-fn untapped_lands(t: &TestGame, p: PlayerId) -> usize {
+pub fn untapped_lands(t: &TestGame, p: PlayerId) -> usize {
     t.g.permanents()
         .filter(|o| o.controller == p && o.is(types::CardType::Land) && !o.tapped)
         .count()
@@ -142,13 +142,13 @@ fn glava_an_activated_ability_with_x() {
 }
 
 /// An artifact with this ability.
-fn custom_artifact(text: &str) -> CardDef {
+pub fn custom_artifact(text: &str) -> CardDef {
     oracle_card("Test Artifact", "Artifact", text)
 }
 
 #[test]
 fn glava_not_other_spells_costs_and_abilities() {
-    cr!("107.3a", "107.3c", "605.1a", "202.1");
+    cr!("107.3a", "605.1a", "202.1");
     release_note!("Glava, Five-Advents Mage", "d664b461");
     release_note!("Glava, Five-Advents Mage", "93ee72b8");
     // An instant or sorcery.
@@ -175,6 +175,25 @@ fn glava_not_other_spells_costs_and_abilities() {
     t.activate(P0, jar, 1, &[]).unwrap();
     t.settle();
     assert_eq!(t.stack_len(), 1);
+    // A mana ability: "{X}, {T}, Sacrifice this artifact: Add X mana ...".
+    let mut t = glava();
+    let rockets = t.battlefield(P0, "Wizard's Rockets");
+    t.lands(P0, "Wastes", 1);
+    t.answer(P0, DecisionKind::X, Answer::Number(1));
+    t.activate(P0, rockets, 0, &[]).unwrap();
+    t.settle();
+    let only_the_card = |t: &TestGame| {
+        let Some(top) = t.g.stack.last() else {
+            return false;
+        };
+        let source = match &t.g.obj(*top).stack.as_ref().unwrap().kind {
+            object::StackKind::Triggered { source, .. } => *source,
+            _ => return false,
+        };
+        t.stack_len() == 1 && t.g.obj(source).chars.name == "Wizard's Rockets"
+    };
+    assert!(only_the_card(&t), "\"When ~ is put into a graveyard ...\"");
+    assert_eq!(t.g.player(P0).mana_pool.total(), 1);
     // An opponent's spell.
     let mut t = glava();
     t.advance_to(P1, Step::PrecombatMain);
@@ -187,7 +206,7 @@ fn glava_not_other_spells_costs_and_abilities() {
 
 #[test]
 fn glava_before_or_after_the_spells_own_cast_trigger() {
-    cr!("603.3b", "107.3");
+    cr!("603.3b", "107.3i");
     release_note!("Glava, Five-Advents Mage", "84fa5351");
     let revealed = |own_first: bool| {
         let mut t = glava();
@@ -216,7 +235,7 @@ fn glava_before_or_after_the_spells_own_cast_trigger() {
 
 // --- Chira, All In ----------------------------------------------------------------------
 
-fn chira() -> (TestGame, ObjectId) {
+pub fn chira() -> (TestGame, ObjectId) {
     let mut t = TestGame::new(2);
     let c = t.battlefield(P0, "Chira, All In");
     (t, c)
@@ -224,7 +243,7 @@ fn chira() -> (TestGame, ObjectId) {
 
 /// How many times Chira's ability has resolved: the counters on Chira, each with a tapped
 /// Treasure.
-fn times(t: &TestGame, c: ObjectId) -> u32 {
+pub fn times(t: &TestGame, c: ObjectId) -> u32 {
     let treasures: Vec<_> = t
         .named_on_battlefield("Treasure Token")
         .into_iter()
@@ -280,7 +299,7 @@ fn chira_discarding_at_random() {
 
 #[test]
 fn chira_targets_and_modes_at_random() {
-    cr!("601.2c", "603.3c", "603.3d", "700.2b", "115.7");
+    cr!("601.2c", "603.3c", "700.2b", "115.7");
     interp!("random-acts-of-costs-count");
     let (mut t, c) = chira();
     let pilot = t.battlefield(P0, "Goblin Test Pilot");
@@ -353,7 +372,7 @@ fn chira_coins_and_dice() {
 // --- Miss Highwater ---------------------------------------------------------------------
 
 /// P0's Miss Highwater deals combat damage to P1, who discards their hand if `yes`.
-fn highwater(players: usize, yes: bool) -> (TestGame, ObjectId) {
+pub fn highwater(players: usize, yes: bool) -> (TestGame, ObjectId) {
     let mut t = TestGame::new(players);
     let m = t.battlefield(P0, "Miss Highwater");
     t.hand(P1, "Opt");
@@ -366,19 +385,19 @@ fn highwater(players: usize, yes: bool) -> (TestGame, ObjectId) {
     (t, m)
 }
 
-fn contract(t: &TestGame, p: PlayerId) -> u32 {
+pub fn contract(t: &TestGame, p: PlayerId) -> u32 {
     let has = t.g.player(p).counters.get("contract");
     has.copied().unwrap_or(0)
 }
 
-fn lose(t: &mut TestGame, p: PlayerId) {
+pub fn lose(t: &mut TestGame, p: PlayerId) {
     t.g.players[p.idx()].life = 0;
     t.settle();
     assert!(t.has_lost(p));
     t.resolve_all();
 }
 
-fn p0_tokens(t: &TestGame) -> Vec<String> {
+pub fn p0_tokens(t: &TestGame) -> Vec<String> {
     let mut v: Vec<String> =
         t.g.permanents()
             .filter(|o| o.controller == P0 && o.is_token())
@@ -470,8 +489,7 @@ fn miss_highwater_declining_and_an_empty_hand() {
     t.settle();
     lose(&mut t, P1);
     assert!(p0_tokens(&t).is_empty());
-    // An empty hand can be discarded.
-    ruling!("Snort", "even if");
+    // An empty hand can be discarded (as the rulings on Snort and Amber Gristle O'Maul say).
     let mut t = TestGame::new(2);
     let m = t.battlefield(P0, "Miss Highwater");
     t.advance_to(P0, Step::BeginningOfCombat);
@@ -536,6 +554,12 @@ fn yume_both_draw_if_another_player_paid() {
     assert_eq!(t.zone(s), Zone::Stack);
     let hands = |t: &TestGame| [P0, P1, P2].map(|p| t.hand_size(p));
     assert_eq!(hands(&t), [1, 0, 1]);
+    let drew = |e: &Event| match e {
+        Event::Drew { player, .. } => Some(*player),
+        _ => None,
+    };
+    let drew: Vec<_> = t.g.turn_events.iter().filter_map(drew).collect();
+    assert_eq!(drew, [P0, P2], "the active player first");
     t.resolve_all();
     t.clear_answers();
     // The second spell of the turn has no assist.
@@ -553,10 +577,11 @@ fn yume_both_draw_if_another_player_paid() {
     t.resolve_all();
     t.clear_answers();
     assert_eq!((help(&t), hands(&t)), (before, [1, 0, 1]));
-    // On another player's turn the first spell has none.
+    // On another player's turn the first spell has none ({1}{R}, which has generic mana).
     t.advance_to(P1, Step::PrecombatMain);
     let had = hands(&t);
-    play(&mut t, P0, "Shock", Some(P1.into()));
+    helper_chooses(&mut t, P2, 1);
+    play(&mut t, P0, "Searing Spear", Some(P1.into()));
     assert_eq!((help(&t), hands(&t)), (before, had));
 }
 

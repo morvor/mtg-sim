@@ -8,6 +8,10 @@
 //! opponent pays nothing unless their agent says otherwise. For the check whether a spell
 //! could be cast, the mana of any other player is counted. The mana the other player pays
 //! is recorded as mana spent to cast the spell, with the caster's.
+//!
+//! No rule makes several instances of assist redundant (compare CR 702.51d), so each works on its
+//! own (CR 113.2c): a spell with assist that Yume, Chronicler of Valor gives assist too can be
+//! paid for by two other players.
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
@@ -16,6 +20,7 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::mana::{ManaCost, SpendContext};
+use crate::object::Characteristics;
 use crate::types::*;
 
 pub struct Assist;
@@ -53,11 +58,20 @@ fn helpers(g: &Game, p: PlayerId) -> Vec<PlayerId> {
         .collect()
 }
 
-/// The most mana another player could pay for a spell of `p`'s with assist. Whether an opponent
-/// would isn't known until they're asked.
-pub(super) fn most_help(g: &Game, p: PlayerId) -> u32 {
-    let most = helpers(g, p).into_iter().map(|q| g.max_mana_available(q));
-    most.max().unwrap_or(0)
+/// How many players a spell with the characteristics `chars` lets its controller choose: one for
+/// each instance of assist.
+fn instances(chars: &Characteristics) -> usize {
+    let assist = |k: &&Keyword| k.kind == KeywordKind::Assist;
+    chars.keywords().filter(assist).count()
+}
+
+/// The most mana that other players could pay for a spell of `p`'s with the characteristics
+/// `chars`. Whether an opponent would isn't known until they're asked.
+pub(super) fn most_help(g: &Game, p: PlayerId, chars: &Characteristics) -> u32 {
+    let each = helpers(g, p).into_iter().map(|q| g.max_mana_available(q));
+    let mut each: Vec<u32> = each.collect();
+    each.sort_unstable_by_key(|n| std::cmp::Reverse(*n));
+    each.into_iter().take(instances(chars)).sum()
 }
 
 /// What `find` finds of a spell with assist counting on as much help as another player could give.
@@ -69,11 +83,110 @@ pub(crate) fn counting_on_help<T>(g: &mut Game, find: impl FnOnce(&mut Game) -> 
     found
 }
 
+/// `p` chooses a player other than those in `chosen` to help pay for `spell`, if anyone.
+fn choose_helper(
+    g: &mut Game,
+    p: PlayerId,
+    spell: ObjectId,
+    chosen: &[PlayerId],
+) -> Option<PlayerId> {
+    let mut others = helpers(g, p);
+    others.retain(|q| !chosen.contains(q));
+    if others.is_empty() {
+        return None;
+    }
+    let mut teammates = g.teammates(p);
+    teammates.retain(|q| others.contains(q));
+    // (An opponent helps only where what that could pay for is looked for.)
+    if g.special.counts_on_help {
+        teammates.clone_from(&others);
+        teammates.sort_by_cached_key(|q| std::cmp::Reverse(g.max_mana_available(*q)));
+    }
+    let default_helper = teammates
+        .iter()
+        .copied()
+        .find(|q| g.max_mana_available(*q) > 0);
+    match g.ask(
+        p,
+        crate::decision::Decision::ChooseEntities {
+            source: Some(spell),
+            prompt: CHOOSE_HELPER.into(),
+            candidates: others.iter().map(|q| Entity::Player(*q)).collect(),
+            min: 0,
+            max: 1,
+        },
+    ) {
+        crate::decision::Answer::Entities(v) if v.len() <= 1 => v
+            .first()
+            .and_then(|e| e.player())
+            .filter(|q| others.contains(q)),
+        _ => default_helper,
+    }
+}
+
+/// `helper`, chosen by `p`, may pay for any amount of the generic mana in `cost`.
+fn help(g: &mut Game, p: PlayerId, helper: PlayerId, spell: ObjectId, cost: &mut Cost) {
+    let generic = cost.mana.as_ref().map_or(0, |m| m.generic_amount());
+    let can = generic.min(g.max_mana_available(helper));
+    let prompt = format!("{PAY_HOW_MUCH}{generic} generic mana?");
+    if can == 0 {
+        // Without mana there's no choice (register `questions-only-for-a-choice`).
+        g.ask_number(helper, Some(spell), &prompt, 0, 0);
+        return;
+    }
+    let willing = g.special.counts_on_help || g.teammates(p).contains(&helper);
+    let default = if willing { can } else { 0 };
+    let n = match g.ask(
+        helper,
+        crate::decision::Decision::ChooseNumber {
+            source: Some(spell),
+            prompt,
+            min: 0,
+            max: can as i64,
+        },
+    ) {
+        crate::decision::Answer::Number(n) if (0..=can as i64).contains(&n) => n as u32,
+        _ => default,
+    };
+    if n == 0 {
+        return;
+    }
+    let snapshot = g.clone();
+    let spend = spend_for(g, spell);
+    let ctx = Ctx::new(Some(spell), helper);
+    match g.pay_total_cost(
+        helper,
+        &Cost::mana(ManaCost::generic(n)),
+        Some(spell),
+        &spend,
+        &ctx,
+    ) {
+        Ok(paid) => {
+            if let Some(m) = cost.mana.as_mut() {
+                m.reduce_generic(n);
+            }
+            // That mana was spent to cast the spell too (e.g. "the amount of mana spent to
+            // cast this spell").
+            if let Some(si) = g.objects[spell.0 as usize].stack.as_mut() {
+                si.cast.mana_spent.extend(paid.mana_spent.iter().cloned());
+                si.cast.assisted_by.push(helper);
+            }
+            g.log(|g| format!("{helper} assists with {n} mana for {}", g.describe(spell)));
+        }
+        Err(_) => {
+            // The helper couldn't pay after all: nothing was paid.
+            g.roll_back(snapshot);
+        }
+    }
+}
+
 impl KeywordRules for Assist {
     fn kinds(&self) -> &'static [KeywordKind] {
         &[KeywordKind::Assist]
     }
 
+    /// (Called once for all instances of assist. Whom one of them chose isn't offered for
+    /// another: they could pay it all for the first. Nor is anyone once no one is chosen.)
     fn pay_mana_otherwise(
         &self,
         g: &mut Game,
@@ -82,93 +195,16 @@ impl KeywordRules for Assist {
         _kw: &Keyword,
         cost: &mut Cost,
     ) -> Result<(), Illegal> {
-        let generic = cost.mana.as_ref().map_or(0, |m| m.generic_amount());
-        if generic == 0 {
-            return Ok(());
-        }
-        let others = helpers(g, p);
-        if others.is_empty() {
-            return Ok(());
-        }
-        let mut teammates = g.teammates(p);
-        teammates.retain(|q| others.contains(q));
-        // (An opponent helps only where what that could pay for is looked for.)
-        if g.special.counts_on_help {
-            teammates.clone_from(&others);
-            teammates.sort_by_cached_key(|q| std::cmp::Reverse(g.max_mana_available(*q)));
-        }
-        let default_helper = teammates
-            .iter()
-            .copied()
-            .find(|q| g.max_mana_available(*q) > 0);
-        let chosen = match g.ask(
-            p,
-            crate::decision::Decision::ChooseEntities {
-                source: Some(spell),
-                prompt: CHOOSE_HELPER.into(),
-                candidates: others.iter().map(|q| Entity::Player(*q)).collect(),
-                min: 0,
-                max: 1,
-            },
-        ) {
-            crate::decision::Answer::Entities(v) if v.len() <= 1 => v
-                .first()
-                .and_then(|e| e.player())
-                .filter(|q| others.contains(q)),
-            _ => default_helper,
-        };
-        let Some(helper) = chosen else {
-            return Ok(());
-        };
-        let can = generic.min(g.max_mana_available(helper));
-        let prompt = format!("{PAY_HOW_MUCH}{generic} generic mana?");
-        if can == 0 {
-            // Without mana there's no choice (register `questions-only-for-a-choice`).
-            g.ask_number(helper, Some(spell), &prompt, 0, 0);
-            return Ok(());
-        }
-        let default = if teammates.contains(&helper) { can } else { 0 };
-        let n = match g.ask(
-            helper,
-            crate::decision::Decision::ChooseNumber {
-                source: Some(spell),
-                prompt,
-                min: 0,
-                max: can as i64,
-            },
-        ) {
-            crate::decision::Answer::Number(n) if (0..=can as i64).contains(&n) => n as u32,
-            _ => default,
-        };
-        if n == 0 {
-            return Ok(());
-        }
-        let snapshot = g.clone();
-        let spend = spend_for(g, spell);
-        let ctx = Ctx::new(Some(spell), helper);
-        match g.pay_total_cost(
-            helper,
-            &Cost::mana(ManaCost::generic(n)),
-            Some(spell),
-            &spend,
-            &ctx,
-        ) {
-            Ok(paid) => {
-                if let Some(m) = cost.mana.as_mut() {
-                    m.reduce_generic(n);
-                }
-                // That mana was spent to cast the spell too (e.g. "the amount of mana spent
-                // to cast this spell").
-                if let Some(si) = g.objects[spell.0 as usize].stack.as_mut() {
-                    si.cast.mana_spent.extend(paid.mana_spent.iter().cloned());
-                    si.cast.assisted_by = Some(helper);
-                }
-                g.log(|g| format!("{helper} assists with {n} mana for {}", g.describe(spell)));
+        let mut chosen = Vec::new();
+        for _ in 0..instances(&g.obj(spell).chars) {
+            if cost.mana.as_ref().is_none_or(|m| m.generic_amount() == 0) {
+                break;
             }
-            Err(_) => {
-                // The helper couldn't pay after all: nothing was paid.
-                g.roll_back(snapshot);
-            }
+            let Some(helper) = choose_helper(g, p, spell, &chosen) else {
+                break;
+            };
+            chosen.push(helper);
+            help(g, p, helper, spell, cost);
         }
         Ok(())
     }
@@ -178,7 +214,7 @@ impl KeywordRules for Assist {
         g: &Game,
         p: PlayerId,
         _card: ObjectId,
-        _chars: &crate::object::Characteristics,
+        chars: &Characteristics,
         _kw: &Keyword,
         _method: &crate::object::CastMethod,
         cost: &mut Cost,
@@ -187,7 +223,7 @@ impl KeywordRules for Assist {
         // known until they're asked; if they don't, the casting is reversed (CR 734.1;
         // register `castability-is-optimistic`).
         if let Some(m) = cost.mana.as_mut() {
-            m.reduce_generic(most_help(g, p));
+            m.reduce_generic(most_help(g, p, chars));
         }
     }
 }

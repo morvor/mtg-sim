@@ -882,6 +882,11 @@ pub fn flip(g: &mut Game, spec: &CoinFlip, ctx: &mut Ctx) {
                     }
                 )
             });
+            // Each of a sequence of flips made one at a time is a time that player "flips one or
+            // more coins" (CR 603.2c), as it is for the first time each turn (`fixed_now`).
+            if spec.until_lose {
+                g.one_at_a_time_step();
+            }
         }
         g.end_event_batch();
         ctx.nums.insert(WINS, wins);

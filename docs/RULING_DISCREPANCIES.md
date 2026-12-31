@@ -1346,6 +1346,15 @@ decides whether they become a conflict case.
   at the same time and then decide in turn order. Nothing a player can see differs: the engine
   asks in turn order, and the ruling is cited (`tests/rulings/r_s33_each_player_searches.rs`).
   Not an entry.
+- **Chira, All In** (review of cards7-history, Dec 31): a release note, which `data/rulings.jsonl.gz`
+  doesn't have yet (it is on Gatherer, says The Name of the Rule, not official,
+  https://blogs.magicjudges.org/nametherule/uub-mbc/). The Mystery Booster Commander Edition
+  Release Notes (note a36cd974) say "Chira's ability will trigger only when an effect instructs you
+  to" do one of the things it lists. Costs (Sonic Burst), the planar die, and targets and modes chosen
+  at random as an ability is put on the stack, which the card names, aren't an effect's (CR 609.1);
+  the Oracle text, CR 706.7 and 901.9d, and Clay Golem's ruling (2021-07-23) on a die rolled as a cost
+  have them count. The engine follows those (register `random-acts-of-costs-count`). An entry once
+  Scryfall has the note.
 - **Hushbringer** (research-settled-2, Dec 23): a ruling Wizards has withdrawn. The Throne of
   Eldraine Release Notes (2019-09-20) said "An ability that triggers on a card leaving a zone (such
   as that of Syr Konrad, the Grim) won't trigger if that card is leaving its previous zone because

@@ -2128,7 +2128,7 @@ fn settled_with_help(
     let orders: Vec<Vec<KeywordKind>> = orders.iter().filter_map(assist_first).collect();
     let help = match orders.is_empty() {
         true => 0,
-        false => assist::most_help(g, p),
+        false => assist::most_help(g, p, &g.obj(spell).chars),
     };
     if help == 0 {
         return None;

@@ -4973,6 +4973,7 @@ impl Game {
                 player: p,
                 card,
                 x: has_x.then_some(x as i32),
+                ability: Some(id),
             });
         }
         // 602.2i: becomes activated.
