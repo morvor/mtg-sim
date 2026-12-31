@@ -448,8 +448,8 @@ pub const MANA_ABILITY_RESOLVED: &str = "mana ability resolved";
 /// The ways `p` could begin casting `card` in while an effect resolves that lets them cast it
 /// (CR 608.2g; of `only`, if given), its targets judged too. A "you may cast it" effect
 /// doesn't offer a card that has none (rulings of Rashmi, Eternities Crafter and Sunbird's
-/// Invocation). Whether they have the mana isn't judged exactly, so an offer isn't withheld
-/// for want of it. `free`: without paying its mana cost.
+/// Invocation), nor one whose costs couldn't be paid whatever they chose (CR 608.2d; register
+/// `castability-is-optimistic`). `free`: without paying its mana cost.
 pub fn castable_during_resolution(
     g: &Game,
     p: PlayerId,
