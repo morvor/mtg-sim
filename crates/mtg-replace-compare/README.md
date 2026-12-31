@@ -85,7 +85,14 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    ...") are translated as the static abilities they are; "enter as a copy ..., except
    [exceptions]" is one copy effect with the card types the exceptions add (subtypes,
    supertypes, keywords and abilities added change nothing the events show; other
-   exceptions aren't translated); a token copy of a permanent that enters after the event
+   exceptions aren't translated), and with the counters it has the copy enter with (Altered
+   Ego; deep-review-dec25-2), one `all` in which the reference takes them to be the copy
+   effect's (its reading 29): the step our pipeline gives them in is that effect's, and where
+   they depend on what's copied (Spark Double, Moritte of the Frost, Dominion Saboteur,
+   Undercover Operative) the group is skipped, since the reference's input has a fixed number
+   and kind; "you may exile two creature cards from graveyards. If you do, it enters as a
+   copy of one of those cards ..." (The Mimeoplasm) is the reference's
+   `enter_as_copy_of_one_exiled`; a token copy of a permanent that enters after the event
    creating it has the copied permanent's "this permanent ..." effects (CR 614.12, 707.2);
    madness (CR 702.35a: a discard of the card is exiled instead).
    With the reference constructs a clean-room agent added for nversion-replacement-4
@@ -125,6 +132,11 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    compared groups and 2,300 trivial ones had one; where the effect was about the group's
    kind of event, the test was one of the effect's own card and checks that it doesn't
    apply.
+   A copy of a spell or card is neither a card nor a token (CR 108.2, 707.10): the reference,
+   which only tells tokens from the rest, is given it as a token with a subtype of its own that
+   "a card or token" (Rest in Peace, Festival of Embers, Necrodominance, Hades) leaves out
+   (`translate::card_or_token`; engine-fixes-dec25-1, before which a prepare spell's copy was
+   exiled there).
    A destruction (`destroy`, lethal damage) is logged as a batch of its own, the zone
    changes it becomes following from it: the group compares the destruction's effects
    (regeneration, shield counters; "can't be regenerated" is logged with the event) and

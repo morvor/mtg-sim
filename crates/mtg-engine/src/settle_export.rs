@@ -10,7 +10,8 @@
 //!
 //! [`Game::settle`] calls the hooks of this module ([`begin`], [`after_state_triggers_start`],
 //! [`loop_top`], [`after_check`], [`after_state_triggers_between`], [`after_state_triggers`],
-//! [`after_placement`], [`end`]); they do nothing unless a recording is on: a sink installed
+//! [`after_placement`], [`end`]), and [`Game::momentary_state`] calls [`after_momentary_state`];
+//! they do nothing unless a recording is on: a sink installed
 //! on the thread ([`set_sink`], used by the harness's random games) or
 //! `MTG_SETTLE_SNAPSHOT=<dir>` ([`SNAPSHOT_ENV`], test runs: every settle of a test that did
 //! something is written to `<dir>/settle-<pid>.jsonl`, with the test's name). A record is
@@ -33,6 +34,10 @@
 //!   waiting abilities; one that triggered on an ability never put on the stack, CR 800.4d,
 //!   was waiting already and is in the steps' `pending` instead, flagged
 //!   `on_ability_triggering`);
+//! - among those steps, `{"at": "moment", "state": {...}, "new": [...]}` where the engine
+//!   looked for state triggers in a state that was about to change again before the loop's
+//!   next step (CR 603.8, 610.3: before and after an "until" effect returns something), with
+//!   the state it saw and the abilities it found (which that state lists as waiting);
 //! - `did`, `result` (the game's end), `priority` and `cleanup` at the end.
 //!
 //! # Translation
@@ -198,23 +203,11 @@ fn recording() -> bool {
     ACTIVE.with(|a| !a.borrow().is_empty())
 }
 
-/// Called each time the loop is about to check state-based actions, after the events so far
-/// were checked for triggered abilities.
-pub fn loop_top(g: &mut Game) {
-    if !recording() {
-        return;
-    }
-    // The check about to run recomputes them first anyway; once the game is over, the loop
-    // stops without a check, so nothing is recomputed (the recording changes nothing).
-    if g.dirty && g.result.is_none() {
-        g.recompute();
-    }
-    let g: &Game = g;
-    let pending = pending_json(g, &g.pending_triggers);
+/// A step with the game state as it is, or why it isn't exported.
+fn state_step(g: &Game, at: &str) -> Map<String, J> {
     let exported = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| export(g)));
     let mut step = Map::new();
-    step.insert("at".into(), json!("top"));
-    step.insert("pending".into(), J::Array(pending));
+    step.insert("at".into(), json!(at));
     step.insert("game_over".into(), json!(g.result.is_some()));
     match exported {
         Ok(Ok(s)) => {
@@ -227,6 +220,26 @@ pub fn loop_top(g: &mut Game) {
             step.insert("skip".into(), json!("export panicked"));
         }
     }
+    step
+}
+
+/// Called each time the loop is about to check state-based actions, after the events so far
+/// were checked for triggered abilities.
+pub fn loop_top(g: &mut Game) {
+    if !recording() {
+        return;
+    }
+    // The check about to run recomputes them first anyway; once the game is over, the loop
+    // stops without a check, so nothing is recomputed (the recording changes nothing).
+    if g.dirty && g.result.is_none() {
+        g.recompute();
+    }
+    let g: &Game = g;
+    let mut step = state_step(g, "top");
+    step.insert(
+        "pending".into(),
+        J::Array(pending_json(g, &g.pending_triggers)),
+    );
     let pre = pre_of(g);
     let orders: BTreeSet<u64> = g.pending_triggers.iter().map(|t| t.order).collect();
     with_rec(|r| {
@@ -264,7 +277,7 @@ pub fn after_check(g: &Game, performed: bool) {
 }
 
 /// The orders of the abilities waiting now, while a recording is on (for
-/// [`after_state_triggers_start`]).
+/// [`after_state_triggers_start`] and [`after_momentary_state`]).
 pub fn pending_orders(g: &Game) -> BTreeSet<u64> {
     if !recording() {
         return BTreeSet::new();
@@ -280,16 +293,35 @@ pub fn after_state_triggers_start(g: &Game, before: &BTreeSet<u64>) {
     if !recording() {
         return;
     }
+    let new = new_state_triggers(g, before);
+    with_rec(|r| {
+        r.steps
+            .push(json!({"at": "state_triggers", "start": true, "new": new}));
+    });
+}
+
+/// The state triggers waiting now that weren't among those of the orders `before`.
+fn new_state_triggers(g: &Game, before: &BTreeSet<u64>) -> Vec<J> {
     let new: Vec<PendingTrigger> = g
         .pending_triggers
         .iter()
         .filter(|t| !before.contains(&t.order) && trigger_flags(&t.ability).1)
         .cloned()
         .collect();
-    with_rec(|r| {
-        r.steps
-            .push(json!({"at": "state_triggers", "start": true, "new": pending_json(g, &new)}));
-    });
+    pending_json(g, &new)
+}
+
+/// Called after the engine looked for state triggers in a state that is about to change again
+/// ([`Game::momentary_state`], CR 603.8), so that the loop's other steps may not show it:
+/// `{"at": "moment", "state": {...}, "new": [...]}`. `before`: the orders of the abilities
+/// waiting before that look ([`pending_orders`]).
+pub fn after_momentary_state(g: &Game, before: &BTreeSet<u64>) {
+    if !recording() {
+        return;
+    }
+    let mut step = state_step(g, "moment");
+    step.insert("new".into(), J::Array(new_state_triggers(g, before)));
+    with_rec(|r| r.steps.push(J::Object(step)));
 }
 
 /// Called after the loop checked state triggers between two checks, after one that
@@ -308,15 +340,10 @@ pub fn after_state_triggers_between(g: &Game) {
             .map(|r| r.pending_before.clone())
             .unwrap_or_default()
     });
-    let new: Vec<PendingTrigger> = g
-        .pending_triggers
-        .iter()
-        .filter(|t| !before.contains(&t.order) && trigger_flags(&t.ability).1)
-        .cloned()
-        .collect();
+    let new = new_state_triggers(g, &before);
     with_rec(|r| {
         r.steps
-            .push(json!({"at": "state_triggers", "between": true, "new": pending_json(g, &new)}));
+            .push(json!({"at": "state_triggers", "between": true, "new": new}));
     });
 }
 
@@ -1433,12 +1460,16 @@ impl Tx<'_> {
             let zones = match t.zone {
                 FunctionZone::Battlefield if on_bf => json!([]),
                 FunctionZone::Command if o.zone == Zone::Command => json!([]),
+                FunctionZone::BattlefieldOrCommand if on_bf || o.zone == Zone::Command => {
+                    json!(["battlefield", "command"])
+                }
                 FunctionZone::Graveyard if on_bf || matches!(o.zone, Zone::Graveyard(_)) => {
                     json!(["graveyard"])
                 }
-                FunctionZone::Battlefield | FunctionZone::Command | FunctionZone::Graveyard => {
-                    continue
-                }
+                FunctionZone::Battlefield
+                | FunctionZone::Command
+                | FunctionZone::BattlefieldOrCommand
+                | FunctionZone::Graveyard => continue,
                 z => {
                     self.untranslated
                         .push((id, label(a), format!("functions from {z:?}")));

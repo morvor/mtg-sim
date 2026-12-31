@@ -1116,7 +1116,10 @@ impl Game {
                 for a in &ob.chars.abilities {
                     if let AbilityKind::Triggered(t) = &a.kind {
                         if phase_out_trigger(&t.trigger)
-                            && t.zone == FunctionZone::Battlefield
+                            && matches!(
+                                t.zone,
+                                FunctionZone::Battlefield | FunctionZone::BattlefieldOrCommand
+                            )
                             && !sources.iter().any(|(s, _, x)| *s == o && x.uid == a.uid)
                         {
                             sources.push((o, ob.controller, a.clone()));
@@ -2442,11 +2445,11 @@ impl Game {
                     none()
                 }
             }
-            (TriggerCond::TokenCreated(f), Event::TokenCreated { obj, controller }) => {
+            (TriggerCond::TokenCreated(f), Event::TokenCreated { obj, creator }) => {
                 if self.matches(*obj, f, &ctx) {
                     one(EventInfo {
                         object: Some(*obj),
-                        player: Some(*controller),
+                        player: Some(*creator),
                         ..Default::default()
                     })
                 } else {
@@ -3070,6 +3073,19 @@ impl Game {
         self.pending_triggers.extend(found);
         if !of_objects.is_empty() {
             self.check_state_triggers_of_objects(of_objects);
+        }
+    }
+
+    /// The game state is about to change again without the settle loop having seen it: state
+    /// triggers trigger on it all the same (CR 603.8, "as soon as the game state matches the
+    /// condition"). What was attached to an object that has left is unattached in it (CR
+    /// 701.3d).
+    pub(crate) fn momentary_state(&mut self) {
+        if self.result.is_none() {
+            crate::attach::detach_orphans(self);
+            let before = crate::settle_export::pending_orders(self);
+            self.check_state_triggers();
+            crate::settle_export::after_momentary_state(self, &before);
         }
     }
 

@@ -72,6 +72,16 @@ fn o(id: ObjectId) -> Entity {
     Entity::Object(id)
 }
 
+/// P0's Shock, Twincast's copy of it, and Twincast resolve.
+fn shock_and_a_copy(t: &mut TestGame) {
+    t.lands(P0, "Mountain", 1);
+    let shock = t.hand(P0, "Shock");
+    t.g.turn.priority = Some(P0);
+    let shock = t.cast(P0, shock).target(pl(P1)).go();
+    cast(t, P0, "Twincast", "Island", 2, &[o(shock)]);
+    t.resolve_all();
+}
+
 /// P0's Grizzly Bears, enchanted with Hyena Umbra, and Hill Giant.
 fn umbra_and_giant(t: &mut TestGame) {
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -81,6 +91,47 @@ fn umbra_and_giant(t: &mut TestGame) {
 
 fn pl(p: PlayerId) -> Entity {
     Entity::Player(p)
+}
+
+/// P0's The Mimeoplasm enters under P0's Essence of the Wild ("Creatures you control enter as
+/// a copy of this creature."), with two creature cards in graveyards; P0 applies the copy
+/// effect at `first` among the two first.
+fn mimeoplasm_under_an_essence(t: &mut TestGame, first: usize) {
+    t.battlefield(P0, "Essence of the Wild");
+    let wurm = t.graveyard(P1, "Craw Wurm");
+    let giant = t.graveyard(P0, "Hill Giant");
+    t.answer(P0, DecisionKind::Replacement, Answer::Index(first));
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[o(wurm), o(giant)]);
+    t.answer_choose(P0, &[o(wurm)]);
+    let ooze = t.hand(P0, "The Mimeoplasm");
+    enter_together(t, &[ooze], P0, None);
+}
+
+/// P0's The Mimeoplasm enters as a copy of a Clone card, with Hill Giant the other card; the
+/// Clone's ability then has it enter as a copy of a Craw Wurm, or not.
+fn mimeoplasm_copies_a_clone(t: &mut TestGame, copies: bool) {
+    let wurm = t.battlefield(P1, "Craw Wurm");
+    let clone = t.graveyard(P1, "Clone");
+    let giant = t.graveyard(P0, "Hill Giant");
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[o(clone), o(giant)]);
+    t.answer_choose(P0, &[o(clone)]);
+    let what: &[Entity] = if copies { &[o(wurm)] } else { &[] };
+    t.answer_choose(P0, what);
+    let ooze = t.hand(P0, "The Mimeoplasm");
+    enter_together(t, &[ooze], P0, None);
+}
+
+/// P0 casts Altered Ego ("... except it enters with X additional +1/+1 counters on it.") with
+/// X = 3.
+fn cast_altered_ego(t: &mut TestGame) {
+    t.lands(P0, "Forest", 4);
+    t.lands(P0, "Island", 4);
+    let ego = t.hand(P0, "Altered Ego");
+    t.g.turn.priority = Some(P0);
+    t.cast(P0, ego).x(3).go();
+    t.resolve();
 }
 
 /// P1, at 3 life with Worship, is dealt 6 damage as their Child of Night (lifelink) deals 2.
@@ -630,6 +681,58 @@ pub fn all() -> Vec<Scenario> {
             run: |t| {
                 t.battlefield(P0, "Rest in Peace");
                 cast(t, P0, "Thought Scour", "Island", 1, &[pl(P1)]);
+            },
+        },
+        // A copy of a spell is neither a card nor a token (CR 108.2, 707.10): it goes to the
+        // graveyard under "a card or token", as under "a card" (Wheel of Sun and Moon's
+        // ruling; weekly run of Dec 26, a prepare spell's copy with Rest in Peace).
+        Scenario {
+            name: "rest_in_peace_copy_of_a_prepare_spell",
+            mirrors: "rulings: a copy of a spell isn't exiled instead of going to a graveyard",
+            run: |t| {
+                t.battlefield(P1, "Rest in Peace");
+                let bird = t.enter(P0, "Fatehold Chronologist // Peer Review");
+                let copy = t.obj_now(bird).prepared.expect("prepared");
+                t.lands(P0, "Plains", 5);
+                t.lands(P0, "Island", 5);
+                t.g.turn.priority = Some(P0);
+                t.cast(P0, copy).go();
+                t.resolve();
+                // (Nothing applies to that; a card is exiled.)
+                bolt(t, P0, pl(P1));
+            },
+        },
+        Scenario {
+            name: "festival_of_embers_twincast_copy",
+            mirrors: "rulings: a copy of a spell isn't exiled instead of going to a graveyard",
+            run: |t| {
+                t.battlefield(P0, "Festival of Embers");
+                shock_and_a_copy(t);
+            },
+        },
+        Scenario {
+            name: "necrodominance_twincast_copy",
+            mirrors: "rulings: a copy of a spell isn't exiled instead of going to a graveyard",
+            run: |t| {
+                t.battlefield(P0, "Necrodominance");
+                shock_and_a_copy(t);
+            },
+        },
+        Scenario {
+            name: "hades_twincast_copy",
+            mirrors: "rulings: a copy of a spell isn't exiled instead of going to a graveyard",
+            run: |t| {
+                let emet = t.battlefield(P0, "Emet-Selch, Unsundered // Hades, Sorcerer of Eld");
+                assert!(mtg_engine::dfc::transform(&mut t.g, emet));
+                shock_and_a_copy(t);
+            },
+        },
+        Scenario {
+            name: "leyline_of_the_void_twincast_copy",
+            mirrors: "rulings: a copy of a spell isn't exiled instead of going to a graveyard",
+            run: |t| {
+                t.battlefield(P1, "Leyline of the Void");
+                shock_and_a_copy(t);
             },
         },
         Scenario {
@@ -1306,6 +1409,95 @@ pub fn all() -> Vec<Scenario> {
                 t.battlefield(P1, "Grizzly Bears");
                 t.answer_yes(P0, false);
                 cast(t, P0, "Clone", "Island", 4, &[]);
+            },
+        },
+        // ---- counters that go with a copy effect (CR 707.9e) ----
+        Scenario {
+            name: "the_mimeoplasm_copies_a_giant",
+            mirrors: "m_the_mimeoplasm::enters_as_a_copy_of_one_with_counters_for_the_others_power",
+            run: |t| {
+                let bear = t.graveyard(P1, "Grizzly Bears");
+                let giant = t.graveyard(P0, "Hill Giant");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(giant), o(bear)]);
+                t.answer_choose(P0, &[o(giant)]);
+                let ooze = t.hand(P0, "The Mimeoplasm");
+                enter_together(t, &[ooze], P0, None);
+            },
+        },
+        Scenario {
+            name: "essence_of_the_wild_and_then_the_mimeoplasm",
+            mirrors: "r616_001c_mimeoplasm_is_a_copy_effect: Essence of the Wild's applied first",
+            run: |t| {
+                mimeoplasm_under_an_essence(t, 0);
+            },
+        },
+        Scenario {
+            name: "the_mimeoplasm_and_then_essence_of_the_wild",
+            mirrors: "r616_001c_mimeoplasm_is_a_copy_effect: Essence of the Wild's applied after",
+            run: |t| {
+                mimeoplasm_under_an_essence(t, 1);
+            },
+        },
+        Scenario {
+            name: "the_mimeoplasm_copies_a_clone_that_copies_a_wurm",
+            mirrors: "r616_001c_mimeoplasm_is_a_copy_effect: the Clone's ability used",
+            run: |t| {
+                mimeoplasm_copies_a_clone(t, true);
+            },
+        },
+        Scenario {
+            name: "the_mimeoplasm_copies_a_clone_that_copies_nothing",
+            mirrors: "r616_001c_mimeoplasm_is_a_copy_effect: the Clone's ability declined",
+            run: |t| {
+                mimeoplasm_copies_a_clone(t, false);
+            },
+        },
+        Scenario {
+            name: "altered_ego_copies_a_wurm",
+            mirrors: "CR 707.9e: Altered Ego enters with X more counters",
+            run: |t| {
+                let wurm = t.battlefield(P1, "Craw Wurm");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(wurm)]);
+                cast_altered_ego(t);
+            },
+        },
+        Scenario {
+            name: "altered_ego_copies_nothing",
+            mirrors: "CR 707.9e: without a copy, no counters",
+            run: |t| {
+                // (It keeps the Ego alive.)
+                t.battlefield(P0, "Glorious Anthem");
+                t.battlefield(P1, "Craw Wurm");
+                t.answer_yes(P0, false);
+                cast_altered_ego(t);
+            },
+        },
+        Scenario {
+            name: "altered_ego_copies_a_clone_that_copies_a_wurm",
+            mirrors: "CR 707.9e's example: the counters aren't put on it",
+            run: |t| {
+                t.battlefield(P1, "Glorious Anthem");
+                let clone = t.battlefield(P1, "Clone");
+                let wurm = t.battlefield(P1, "Craw Wurm");
+                for x in [clone, wurm] {
+                    t.answer_yes(P0, true);
+                    t.answer_choose(P0, &[o(x)]);
+                }
+                cast_altered_ego(t);
+            },
+        },
+        Scenario {
+            name: "altered_ego_and_then_essence_of_the_wild",
+            mirrors: "r616_001c_mimeoplasm_is_a_copy_effect::altered_egos_counters_are_lost_to_essence_of_the_wild_too",
+            run: |t| {
+                t.battlefield(P0, "Essence of the Wild");
+                let wurm = t.battlefield(P1, "Craw Wurm");
+                t.answer(P0, DecisionKind::Replacement, Answer::Index(1));
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(wurm)]);
+                cast_altered_ego(t);
             },
         },
         Scenario {

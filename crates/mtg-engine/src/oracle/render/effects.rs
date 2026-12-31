@@ -544,6 +544,9 @@ impl Renderer<'_> {
         if let Some(s) = self.libraries7_effect(e) {
             return s;
         }
+        if let Some(s) = self.combat7_effect(e) {
+            return s;
+        }
         // Instructions worded as a whole (`effect_terms.rs`, `more_terms.rs`).
         if let Some(s) = self.effect_terms(e) {
             return s;
@@ -1585,6 +1588,10 @@ impl Renderer<'_> {
                     } else {
                         format!("{c} chooses {s}")
                     }
+                }
+                Sel::Var(vars::FOUGHT) => {
+                    self.var_defs.push((*var, sel.clone(), false));
+                    String::new()
                 }
                 // Remembering something already named (a target, the object itself, an
                 // earlier remembered group): bookkeeping that later mentions refer to as
@@ -5610,6 +5617,7 @@ impl Renderer<'_> {
                 .or_else(|| self.pairs_seq(v, i))
                 .or_else(|| self.cards7_seq(v, i))
                 .or_else(|| self.libraries7_seq(v, i))
+                .or_else(|| self.combat7_seq(&v[i..]))
             {
                 parts.push(s);
                 i += used;
@@ -6899,12 +6907,19 @@ impl Renderer<'_> {
         if let (true, Condition::Compare(Value::Prev, Cmp::Ge, Value::Const(1)), Effect::Seq(v)) =
             (else_empty, cond, then)
         {
-            if let [Effect::SetX { .. }, Effect::Reflexive { body }] = v.as_slice() {
-                let b = self.in_event_scope(|r| r.body(body));
-                return format!(
-                    "when one or more counters are removed from ~ this way, {}",
-                    lower_first(&b)
-                );
+            let removed = crate::oracle::patterns::results_5::REMOVED_THIS_WAY;
+            if let [Effect::StoreValue {
+                var,
+                value: Value::Prev,
+            }, Effect::Reflexive { body }] = v.as_slice()
+            {
+                if *var == removed {
+                    let b = self.in_event_scope(|r| r.body(body));
+                    return format!(
+                        "when one or more counters are removed from ~ this way, {}",
+                        lower_first(&b)
+                    );
+                }
             }
         }
         // "When one or more cards are milled this way, ...": a reflexive trigger for the
@@ -8917,7 +8932,7 @@ impl Renderer<'_> {
         self.token_desc_full(spec)
     }
 
-    fn token_desc_full(&mut self, spec: &TokenSpec) -> (String, String) {
+    pub(crate) fn token_desc_full(&mut self, spec: &TokenSpec) -> (String, String) {
         let mut words: Vec<String> = Vec::new();
         // "a legendary 8/8 blue Octopus creature token".
         for s in &spec.supertypes {
@@ -9027,7 +9042,13 @@ impl Renderer<'_> {
                     } else {
                         self.token_self.replace(spec.name.to_string())
                     };
+                    let depth = self.quote_depth + 1;
+                    let saved_on = std::mem::replace(
+                        &mut self.extra.token_enchants,
+                        super::combat_7::token_enchants(spec).map(|n| (n, depth)),
+                    );
                     others.push(self.nested_ability(a));
+                    self.extra.token_enchants = saved_on;
                     self.token_self = saved_name;
                     self.grants_to_equipment = saved;
                 }
@@ -9147,7 +9168,7 @@ impl Renderer<'_> {
                 FunctionZone::Hand => Some(ZoneKind::Hand),
                 FunctionZone::Exile => Some(ZoneKind::Exile),
                 FunctionZone::Library => Some(ZoneKind::Library),
-                FunctionZone::GraveyardOrExile => None,
+                FunctionZone::GraveyardOrExile | FunctionZone::BattlefieldOrCommand => None,
                 _ => Some(ZoneKind::Battlefield),
             },
             Sel::Target(i) => match self.targets.get(*i as usize) {

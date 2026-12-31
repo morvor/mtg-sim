@@ -17,8 +17,9 @@ first obtaining explicit permission." This project is neither commercial nor use
 - **Never commit the text of a question or an answer.** This repository is public. A test describes its situation in our own words
   and cites the question by its id: `rulesguru!(1234);`.
 - Nothing here may feed the training of a model. If that or the engine's non-commercial use changes, ask the site's owner first.
-- The API (<https://rulesguru.org/api/documentation/>) allows one request every 2 seconds. We send one every 6, and stop when the
-  site refuses one. A session fetches only the questions it works on, into a folder outside the repository.
+- The API (<https://rulesguru.org/api/documentation/>) allows one request every 2 seconds. We ask for up to 20 questions a
+  request, wait five minutes between requests (one a minute was refused on Dec 30), and send none more that day once the site has
+  refused one (HTTP 429). A session fetches only the questions it works on, into a folder outside the repository.
 
 ## Files
 
@@ -51,10 +52,10 @@ rules of (the less cited section on a tie).
 | `rg-05` | 103 | 303–500 |
 | `rg-06` | 100 | 502–601 |
 | `rg-07` | 100 | 601–603. Done (rulesguru-rg07) |
-| `rg-08` | 100 | 603–608. 80 done (rulesguru-rg08); 20 not fetched yet, the site having refused further requests (HTTP 429, Dec 24) |
+| `rg-08` | 100 | 603–608. Done (rulesguru-rg08, and the last 20 in rulesguru-6) |
 | `rg-09` | 100 | 608–613. Done (rulesguru-2) |
 | `rg-10` | 90 | 613–615. Done (rulesguru-10) |
-| `rg-11` | 86 | 616–701 |
+| `rg-11` | 86 | 616–701. Done (rulesguru-6) but for eight that aren't fetched yet (6477, 6514, 6670, 6886, 7167, 7233, 7419, 7758): the site answered HTTP 429 on Dec 30, at the sixth download of 20 questions, one a minute |
 | `rg-12` | 100 | 702 |
 | `rg-13` | 105 | 703–712 |
 | `rg-14` | 59 | 714–903 |

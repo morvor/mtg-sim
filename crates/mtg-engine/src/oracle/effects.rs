@@ -276,6 +276,19 @@ pub fn parse_body_with_it(text: &str, ctx: &CompileContext, it: Sel) -> Option<B
     })
 }
 
+/// Parses a body in which the phrase `name` ("that card") means `sel` (e.g. the card an
+/// activated ability's cost sacrificed, CR 400.7j).
+pub fn parse_body_naming(text: &str, ctx: &CompileContext, name: &str, sel: Sel) -> Option<Body> {
+    let mut b = Builder::new(ctx);
+    b.named.push((name.to_string(), sel));
+    let effect = parse_effect_text(text.trim(), &mut b)?;
+    Some(Body {
+        targets: b.targets,
+        effect,
+        modal: None,
+    })
+}
+
 /// Parses a body inside a triggered ability (pronouns refer to the trigger object).
 pub fn parse_trigger_body(
     text: &str,
@@ -981,7 +994,9 @@ pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
         if let Some((a, c)) = l.split_once(sep) {
             // "Sacrifice ~ unless you sacrifice a land and lose 3 life": the second half is
             // part of what "unless" offers.
-            if super::patterns::unless_grammar::offers_both(a, c, sep.contains("then")) {
+            if super::patterns::unless_grammar::offers_both(a, c, sep.contains("then"))
+                || super::patterns::player_subjects::theirs_too(a, c)
+            {
                 continue;
             }
             let saved_targets = b.targets.len();
@@ -1019,11 +1034,17 @@ pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
                 // Second half may omit the subject: "draw a card and lose 1 life"; or be
                 // optional: "draw a card, then you may cast a spell ...".
                 let optional = matches!(sep, ", then " | " and then ") && c.starts_with("you may ");
+                let and = matches!(sep, ", and " | " and ");
                 if let Some(ec) = parse_simple(c, b)
                     .or_else(|| parse_clause(c, b))
                     .or_else(|| optional.then(|| parse_sentence(c, b)).flatten())
+                    .filter(|ec| {
+                        !and || !super::patterns::pump_combat_tricks::outlasts_leading_duration(
+                            a, ec,
+                        )
+                    })
                 {
-                    if matches!(sep, ", and " | " and ") {
+                    if and {
                         share_duration(&mut ea, a, c);
                     }
                     // "its owner draws that many cards and each other player loses that

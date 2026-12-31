@@ -14,6 +14,7 @@ use mtg_engine::ability::{
     self as ab, ChoiceKind, Destination, Effect as AEffect, Filter, PlayerFilter, PlayerRef,
     ReplacementAction, ReplacementDef, ReplacementEvent, Sel, StepKind, Value, ZoneKind,
 };
+use mtg_engine::procedures::Procedure;
 use mtg_engine::types::{CardType as ACardType, Color as AColor};
 use mtg_replace_ref::{
     Action, AmountExpr, CardType, Chars, ChoiceSet, Color, Effect, EffectId, ObjExpr, ObjFilter,
@@ -159,6 +160,10 @@ pub fn filter(f: &Filter, cx: &Cx, entering: bool) -> Option<ObjFilter> {
             for x in v {
                 merge(&mut o, filter(x, cx, entering)?)?;
             }
+        }
+        // "A card or token" (Festival of Embers): anything but a copy of a spell.
+        Filter::Or(v) if matches!(v.as_slice(), [Filter::Card, Filter::Token]) => {
+            o = crate::translate::card_or_token();
         }
         Filter::Or(v) => {
             // Only a list of card types, of subtypes or of colors.
@@ -434,7 +439,13 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
             },
             false,
         ),
-        ReplacementEvent::CreateTokens(p) => (
+        // The reference tells no creator from the player under whose control the tokens are
+        // created: they're the same but for Crafty Cutpurse, whose effect isn't translated.
+        ReplacementEvent::CreateTokens(p)
+        | ReplacementEvent::TokensCreatedBy {
+            who: p,
+            tokens: Filter::Any,
+        } => (
             Pattern::CreateTokens {
                 controller: player_filter(p)?,
             },
@@ -961,6 +972,41 @@ fn as_enters(e: &AEffect) -> Option<Vec<Action>> {
             counter: kind.to_string(),
             amount: fixed(n)?,
         }],
+        // "... as a copy of ..., except it enters with X additional +1/+1 counters on it"
+        // (Altered Ego, CR 707.9e): the counters go with the copy effect, in one
+        // `Action::All` with it (`effect_of_parts`). Where they depend on what's copied
+        // ("if it's a creature", "the same number and kinds of counters the copied permanent
+        // has") the reference, given a number and a kind, can't say them.
+        AEffect::EnterCopyExtra {
+            only_if: None,
+            mods,
+            effect,
+        } if mods.is_empty() => match effect.as_ref() {
+            AEffect::EnterWithCounters { kind, n } if kind.as_str() != ab::EACH_KIND_ON_COPIED => {
+                vec![Action::EnterWithCounters {
+                    counter: kind.to_string(),
+                    amount: fixed(n)?,
+                }]
+            }
+            _ => return None,
+        },
+        // "You may exile two creature cards from graveyards. If you do, it enters as a copy
+        // of one of those cards with a number of additional +1/+1 counters on it equal to
+        // the power of the other card." (The Mimeoplasm.)
+        AEffect::Procedure(p) => match p.as_ref() {
+            Procedure::EnterAsCopyOfOneExiled { what, counter } => {
+                let cx = Cx {
+                    src: 0,
+                    attached: None,
+                };
+                vec![Action::EnterAsCopyOfOneExiled {
+                    of: filter(what, &cx, false)?,
+                    optional: true,
+                    counter: counter.to_string(),
+                }]
+            }
+            _ => return None,
+        },
         AEffect::Choose {
             who: PlayerRef::You,
             kind,
@@ -1225,27 +1271,44 @@ pub fn effect_of_parts(
         .map(|d| effect(d, id, controller, timestamp, cx, from))
         .collect::<Option<Vec<Effect>>>()?;
     if !exceptions.is_empty() {
-        let [copy] = parts.as_mut_slice() else {
-            return None;
-        };
-        let Action::EnterAsCopy { add_types: a, .. } = &mut copy.action else {
+        let mut copies = parts.iter_mut().filter_map(|p| match &mut p.action {
+            Action::EnterAsCopy { add_types, .. } => Some(add_types),
+            _ => None,
+        });
+        let (Some(a), None) = (copies.next(), copies.next()) else {
             return None;
         };
         a.extend(add_types);
+    }
+    // In an `Action::All` with a copy, the counters are the copy effect's (CR 707.9e; the
+    // reference's reading 29): only the counters our language says are, `EnterCopyExtra`'s.
+    let copy_extra = |d: &ReplacementDef| {
+        matches!(&d.action, ReplacementAction::AsEnters(e)
+            if matches!(e.as_ref(), AEffect::EnterCopyExtra { .. }))
+    };
+    let copy = |a: &Action| matches!(a, Action::EnterAsCopy { .. });
+    let with_copy = parts.iter().filter(|p| copy(&p.action)).count() == 1
+        && defs
+            .iter()
+            .zip(&parts)
+            .all(|(d, p)| copy(&p.action) || copy_extra(d));
+    if !with_copy && defs.iter().any(|d| copy_extra(d)) {
+        return None;
     }
     if parts.len() == 1 {
         return parts.pop();
     }
     let first = parts[0].clone();
     let modifies = |a: &Action| {
-        matches!(
-            a,
-            Action::EnterTapped { .. }
-                | Action::EnterWithCounters { .. }
-                | Action::EnterUnderYourControl
-                | Action::EnterBackFaceUp
-                | Action::ChangeDestination { .. }
-        )
+        (with_copy && copy(a))
+            || matches!(
+                a,
+                Action::EnterTapped { .. }
+                    | Action::EnterWithCounters { .. }
+                    | Action::EnterUnderYourControl
+                    | Action::EnterBackFaceUp
+                    | Action::ChangeDestination { .. }
+            )
     };
     if parts
         .iter()
@@ -1413,6 +1476,13 @@ pub fn def_with_logged(
     let mut d = def_of(v)?;
     if let (ReplacementAction::EnterWithCounters(_, n), Some(a)) = (&mut d.action, amount) {
         *n = Value::Const(i32::try_from(a).ok()?);
+    }
+    if let (ReplacementAction::AsEnters(e), Some(a)) = (&mut d.action, amount) {
+        if let AEffect::EnterCopyExtra { effect, .. } = e.as_mut() {
+            if let AEffect::EnterWithCounters { n, .. } = effect.as_mut() {
+                *n = Value::Const(i32::try_from(a).ok()?);
+            }
+        }
     }
     if let (ReplacementAction::AsEnters(e), Some(holds)) = (&mut d.action, cond) {
         if let AEffect::If {

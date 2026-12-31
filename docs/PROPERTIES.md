@@ -51,8 +51,10 @@ Property 13 is part of `hidden`, and 14 of `payment`. `--kind` plays properties 
 `--property`, one of them) in games of that variant.
 
 `copies` takes `--from N --count M` (cards of the pool sorted by name) or `--card NAME`;
-`copies-dynamic` checks every `--stride`th card (default 100) from `--from`; `hidden`,
-`payment` and `damage` check `--games` cases from `--seed` (`--only G` replays case G).
+`copies-dynamic` checks every `--stride`th card (default 100) from `--from`; `hidden`, `actions`,
+`payment` and `damage` check `--games` cases from `--seed` (`--only G` replays case G). With
+`--random-pool FILE` the random decks of `hidden` and `actions` are drawn from the cards FILE names
+(one per line), so that cards about the same rules meet more often.
 Each violation is printed with the command that reproduces it. `MTG_COPY_DEBUG=1` prints
 both games' outcomes and logs for a dynamic copy check (`--card NAME`),
 `MTG_DAMAGE_DEBUG=1` every assignment a combat damage case compares, and `MTG_EXACT_BOARD=1`
@@ -188,11 +190,12 @@ other copy effects, face-down status and "as ... enters" abilities that set them
 707.4 (becoming a copy), 707.5 (entering as a copy: its own "as this enters" abilities
 apply), 707.7 (linked abilities stay linked on the copy), 707.8–707.8a (double-faced
 permanents: the face that's up; a token copy is double-faced with the same face up),
-707.9 (exceptions), 707.10 (a copy of a spell: its characteristics and every choice made
-for it), 707.10f (a copy of a permanent spell becomes a token).
+707.9 (exceptions, which are copiable values of the copy: 707.9b), 707.10 (a copy of a
+spell: its characteristics and every choice made for it), 707.10f (a copy of a permanent
+spell becomes a token).
 
 **The static check** (`properties::copies::check_card`), for every fully supported card
-(the pool `mtg-sim --every-card` uses: real paper playable cards, one per name; 31,310 at
+(the pool `mtg-sim --every-card` uses: real paper playable cards, one per name; 33,092 at
 the latest run).
 For a permanent card, with each face that can be up (the front, the back of a
 double-faced card, a flip card flipped):
@@ -206,6 +209,14 @@ double-faced card, a flip card flipped):
   whichever can copy what the original is now) have the original's copiable values, as
   modified by the copy's status (CR 707.3, 110.5b): the copy is unflipped, so a copy of a
   flipped flip card has the card's normal characteristics;
+* a token copy of it with exceptions (`properties::copies_of_copies`; "except it's 1/1", and
+  "except its name is Someone Else, and it's a 4/4 green Spirit creature with flying in
+  addition to its other types") has the printed values as those exceptions change them, worked
+  out without the engine — a face that isn't a creature gets no power and toughness (the
+  rulings of Mindlink Mech and Quicksilver Gargantuan) — and a token copy of that token, and
+  for a flip card or a Room a creature that becomes a copy of it, have what that token has
+  (CR 707.3); and so it is again once each is turned over: the double-faced token transforms,
+  the flip card flips, both doors of the Room are unlocked (CR 707.8a, 709.5, 710.1c);
 * cast with plenty of mana on a board with something to target, a copy of the spell
   (`copy::copy_spell`) has the spell's copiable values and every choice — modes and
   targets, X, times kicked, costs paid, the casting method, the objects that paid its
@@ -219,13 +230,15 @@ abilities by their structural fingerprints (`structure::fingerprint`), in order 
 which abilities share a link compared as a partition, since a copy's links are its own.
 
 **Allowed differences.** A token copy is a token. A copy effect's own exceptions (CR
-707.9): the cards used here have none. A copy that may itself enter as a copy of
+707.9): the cards used here have none, except in the check of exceptions, whose expected values
+leave out the abilities, the color indicator and the card the values come from (those are
+compared from the first copy on). A copy that may itself enter as a copy of
 something (a token copy of a Clone) doesn't. A copy of a card whose "as this enters"
 ability sets characteristics ("it becomes your choice of a 3/3 creature with flying,
 ...") makes its own choice as it enters, on top of the copied values ("there will be two
 copy effects", Corrupted Shapeshifter's rulings; CR 707.2): for those cards the power,
 toughness, abilities, types, subtypes and colors aren't compared. Cards that can't be
-copied this way in the fixture are counted (about 745: spells that can't be cast there, Auras
+copied this way in the fixture are counted (714: spells that can't be cast there, Auras
 with nothing they could enchant).
 
 **The dynamic check** (`properties::copies::check_dynamic`): the same script with the
@@ -241,9 +254,9 @@ status, counters, power and toughness, damage and attachment; the stack. Once th
 leaves the battlefield in both games the comparison stops (the copy was a different card,
 or a token, from then on); if it leaves in only one, that's a difference.
 
-**Scope.** `cargo test` checks every 20th card of the pool statically (1,558 cards,
-11 s in a debug build) and the dynamic check on every 300th (104 cards); `mtg-sim`
-checks the whole pool, both ways.
+**Scope.** `cargo test` checks every 20th card of the pool statically (1,658 cards, 14,837
+copies, under a minute in a debug build) and the dynamic check on every 300th (104 cards);
+`mtg-sim` checks the whole pool, both ways.
 
 ## 6. Hidden information stays hidden
 
@@ -498,6 +511,9 @@ Each was fixed, with a regression test citing the rules:
 | seat | Vanguards (and conspiracies) received their start-of-game timestamps in the command zone's order, the vanguards' in seat order | 613.7i, 613.7j, 613.7m | in APNAP order (`variants::begin_game`) | `tests/cr/r609_613_variant_timestamps.rs` (`vanguards_get_their_timestamps_in_apnap_order`) |
 | copies | The exceptions of a Clone-like card's own "enter as a copy ..., except ..." applied to a copy effect it entered with otherwise: a token copy of Callidus Assassin that copied nothing as it entered had its "destroy" trigger, and so did a Clone copying it that declined the copied choice | 707.9a, 707.5, 614.12 | the exceptions belong to the copy effect the next enter-as-copy replacement creates, and are dropped if it copies nothing (`EtbInfo::own_copy_exceptions`) | `tests/cr/r707_009_copy_exceptions_and_values.rs` |
 | copies | A copy's values were read as it entered, after its own copied "as this enters" ability had changed the original: a token copy of Ixidron was a face-down 2/2 | 707.2, 614.12a | the values are fixed as the copy is determined (`EtbInfo::copy_values`); interpretation `copy-values-fixed-when-determined` | same file |
+| copies | A token copy of a double-faced token that was itself made "except it's 1/1" lost the exceptions or had one face on both sides; a copy of a flip card's copy lost them once it flipped | 707.3, 707.8a, 707.9b, 710.1c | what copy effects made of both faces is kept with the copiable values (`GameObject::copiable_changes`), and a flip card's copy carries both its sides so changed (`flip::except_both_sides`) | `tests/rulings/copies_of_excepted_copies.rs` |
+| copies | A 1/1 token copy of a double-faced permanent had that power and toughness on a face that's no creature | 707.9b, 208.3, 208.5 | dropped for each face, as for any copy that's no creature | `tests/rulings/noncreature_copies_of_double_faced_permanents.rs` |
+| copies | A copy of a Room lost the name or the colors its copy effect's exceptions gave it while a door was locked | 709.5, 707.9b | those are of neither half (`rooms::except_colors`; register `room-copy-exceptions-belong-to-no-door`) | `tests/rulings/room_copies_with_exceptions.rs` |
 | copies (dynamic) | A permanent entering as a copy applied the copied values' own abilities as its "as this enters" effects, with their links rather than the links they have on the copy: a Clone of Tyrannical Pitlord didn't give the chosen creature +3/+3 | 707.7, 607.2d, 614.12 | the copy effect's id is given as the copy is determined (`EtbInfo::copy_effect`), and the copied abilities are the candidates | `tests/cr/r707_007_copied_linked_abilities.rs` |
 | copies (dynamic) | An activated ability's targets and conditions were checked without its link: a Clone of Gelatinous Cube couldn't activate Dissolve on the card it exiled | 607.2a, 602.2b | `Game::can_activate` evaluates with the ability's link | same file |
 | copies (dynamic) | Delayed and reflexive triggered abilities had link 0, not the link of the ability that created them: a copy of Identity Thief never returned the card it exiled (as any delayed trigger of an ability with a link would) | 603.7c, 603.12, 607.2a | they have the creating ability's link | same file |
@@ -588,6 +604,9 @@ Each was fixed, with a regression test citing the rules:
 | payment (14), the review of the merge with engine-fixes-dec24-2, on random boards | By default a creature was tapped to harmonize a spell for nothing, where its total cost has no generic mana to take off (Lightning Bolt, given harmonize) | 601.2f, 702.180a | none is tapped by default if the total cost stays as it is (`kw/chosen_permanent.rs`, `picks_for`) | `tests/cr/property_tests_3_merge.rs` |
 | actions (9), the runs after the merge with engine-fixes-dec24-2: a fault of the check | An Aura spell that "can't choose an untapped permanent" (Dream Leash) was reported as castable with only untapped permanents there | 601.2c, 303.4a | the check reads that sentence as part of what the Aura may target | `an_aura_spell_that_needs_a_tapped_permanent_isnt_missed_without_one` (mtg-api) |
 | actions (9), the review of the merge with engine-fixes-dec24-2 | A spell that may be cast as though it had flash "if it targets a commander" (Timely Ward) or "a permanent you control" (Flash Photography) was offered at instant speed with no such target that would be legal, and the cast was reversed | 601.2e, 601.3, 601.3b | beginning it that way takes a target of that kind that's legal now or once the card has left its zone (`spell_costs::could_be_proposed_with`) | `flash_for_a_target_is_offered_only_where_there_is_such_a_target`, `flash_for_a_permanent_you_control_is_offered_only_with_one_that_can_be_a_target`, `flash_for_a_target_counts_one_that_may_be_a_target_once_the_card_has_left_its_zone` |
+| actions (9), the review of deep-review-dec25-2, on random decks of cards with permissions to cast: a fault of the check | An Aura cast with disturb (Katilda, Dawnhart Martyr) that has no creature to enchant, as the only one there had protection from white, was reported as unexplained: the check read the front face's text | 303.4a, 601.2c, 702.16b, 702.146a | the back face's characteristics are read (`exact.rs`, `candidates`) | `exact.rs`, `an_aura_spell_cast_with_disturb_isnt_missed_without_a_creature_to_enchant` |
+| actions (9), the review of deep-review-dec25-2: a fault of the check | A face-down Exit Specialist that can't be turned face up under Humility, as it would have no disguise ability face up, was reported as unexplained | 116.2b, 702.37e, 702.168d | something that takes abilities is a possible reason (`exact.rs`) | `exact.rs`, `a_creature_that_loses_its_disguise_isnt_missed_as_one_to_turn_face_up` |
+| actions (9), the review of deep-review-dec25-2: a fault of the check | Flash Photography ("as though it had flash if it targets a permanent you control"), with a few permanents of its player's among about thirty, was reported as offered though it can't be cast: none of the tries chose one of those few | 601.2c, 601.3b | what's offered and none of the tries completed is tried with each candidate as its first target, as the protocol does (`legal.rs`, `can_take`) | `exact.rs`, `a_spell_that_only_one_of_many_targets_lets_be_cast_isnt_reported_as_impossible` |
 
 Not bugs in the rules, but found and handled by the properties:
 
@@ -711,7 +730,9 @@ Properties 5–8, at 87fd708 (`--jobs 3`):
 | payment | 200,000 boards (`--seed 5`) | 73,216 payable | 0 | 32 s |
 | damage | 20,000 combats (`--seed 5`), 285 skipped | 234,851 joint assignments | 0 | 23 s |
 
-Properties 9–14 were built later: "Runs of properties 9–14" below.
+Properties 9–14 were built later: "Runs of properties 9–14" below. The copies with exceptions,
+and the copies of those, joined property 5 on Dec 31 (engine-fixes-dec25-1): 291,157 copies of all
+33,092 cards (714 not made in the fixture), 0 violations, 70 s.
 
 ### Runs of properties 9–14 (property-tests-3, Dec 24–26)
 
@@ -748,6 +769,7 @@ those after it was merged in again, with engine-fixes-dec24-2 (Dec 26).
 | 14 | the review of that merge, with that corrected: the same boards again, and 200,000 more (seed 12500), 76,588 payable | nothing |
 | 9, 10 | the review of that merge: 60 games (seed 1200): 8,361 decisions, 453,940 things tried, 36,394 listed, of which the default choices completed 36,293; 657,390 objects recomputed | Timely Ward offered at instant speed with no commander to target (in the table, fixed); no layer difference |
 | 14 | the review of that merge, on boards of its own with what the others leave out (mana abilities that cost mana, energy, counters, permanents or cards; convoke, improvise, delve, harmonize and assist; costs with other parts), each spell judged by trying every payment: 55,000 boards of the final code, 29,351 payable | the default X one too small on two of them, with more than five permanents to tap for it (a limit in the register, `default-numbers`). What such boards had found before is in the table |
+| 9, 10 | the review of deep-review-dec25-2 (Dec 31), decks drawn from the 677 cards that permit casting, change what cards elsewhere are, or are cast in ways of their own (`--random-pool`): 80 games (seed 4): 11,407 decisions, 637,528 things tried, 50,537 listed, of which the default choices completed 50,511; 1,584,112 objects recomputed. Before that about 79 games (seed 3), stopped | with seed 4 two faults of the check, with seed 3 two (one of them the same) and the known gap about web-slinging with convoke (docs/agents/engine-gaps.md); no layer difference |
 
 The reasons why things weren't listed in the every-card run, most frequent first: another
 player's ability (904,936), not at sorcery speed (670,277), its permanent is tapped (363,414),

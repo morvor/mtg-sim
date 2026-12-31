@@ -81,12 +81,12 @@ pub struct EtbInfo {
     /// becoming a copy of a creature, which Essence of the Wild then has enter as a copy of
     /// itself, CR 616.2) and the `copiable_mods` it had by then. They're created too, with
     /// earlier timestamps, so they apply again if the later one ends (CR 613.2a, 707.2; a
-    /// face-down Body Double is then a face-down Vesuvan Shapeshifter). See
-    /// [`EtbInfo::entry_effects`].
+    /// face-down Body Double is then a face-down Vesuvan Shapeshifter). For a double-faced
+    /// token copy, what makes it a copy: the changes to both its faces (CR 707.8a;
+    /// `copy_rules::face_effects`). See [`EtbInfo::entry_effects`].
     pub before_copy: Vec<ContinuousEffect>,
     /// Modifications to its copiable values from "as this enters" abilities that set
-    /// power and toughness (CR 707.2), applied after any copy effect it enters with, and the
-    /// exceptions of a double-faced token copy, which hold for both its faces (CR 707.8a).
+    /// power and toughness (CR 707.2), applied after any copy effect it enters with.
     pub copiable_mods: Vec<Modification>,
     pub face_down: Option<KeywordKind>,
     /// The way it's put onto the battlefield face down when that isn't a keyword
@@ -373,6 +373,10 @@ pub enum ReplEvent {
         parts: Vec<(crate::event_causes::CounterPut, u32)>,
     },
     CreateTokens {
+        /// The player who creates them, and so owns them (CR 111.2).
+        creator: PlayerId,
+        /// Under whose control they're created: the creator's, unless an effect says
+        /// otherwise (Crafty Cutpurse).
         controller: PlayerId,
         spec: Box<TokenCreate>,
         count: u32,
@@ -2257,6 +2261,12 @@ impl Game {
                 self.compute_characteristics(false);
             }
         }
+        // Put onto the battlefield attached to something, it exists there attached to it.
+        if let Some(to) = m.etb.attach_to {
+            if crate::kw::reconfigure::as_it_enters_attached(self, id, to) {
+                self.compute_characteristics(false);
+            }
+        }
         self.statics.replacements = saved_statics.replacements.clone();
         self.statics.restrictions = saved_statics.restrictions.clone();
         let r = f(self);
@@ -2617,6 +2627,23 @@ impl Game {
             ) => {
                 *count > 0
                     && self.player_filter_matches(who, *controller, ctx)
+                    && crate::create_rules::token_chars_match(
+                        &crate::create_rules::created_characteristics(self, spec, *controller),
+                        tokens,
+                    )
+            }
+            (
+                ReplacementEvent::TokensCreatedBy { who, tokens },
+                ReplEvent::CreateTokens {
+                    creator,
+                    controller,
+                    count,
+                    spec,
+                    ..
+                },
+            ) => {
+                *count > 0
+                    && self.player_filter_matches(who, *creator, ctx)
                     && crate::create_rules::token_chars_match(
                         &crate::create_rules::created_characteristics(self, spec, *controller),
                         tokens,
@@ -3053,25 +3080,45 @@ impl Game {
                     // Damage that can't be prevented makes no difference to any of this: it's
                     // still one application for all the damage dealt at once (CR 615.12a;
                     // register `prevention-additional-effect-once-for-unpreventable-damage`).
+                    let this_event = ReplEvent::Damage {
+                        source,
+                        target,
+                        amount,
+                        combat,
+                    };
+                    let followup = crate::prevention::Followup {
+                        key: cand.key,
+                        text: cand.text.clone(),
+                        chooser: self.affected_player(&this_event),
+                        after: (applied.iter().copied())
+                            .filter(|k| *k != cand.key)
+                            .collect(),
+                        ctx: c,
+                        effect: e,
+                    };
                     match self.prevention_followups.as_mut() {
-                        Some(list) if per_event => list.push((key, c, e)),
-                        Some(list) => match list.iter_mut().find(|(k, c0, _)| {
-                            *k == key
-                                && (!per_recipient || recipient(c0) == this)
-                                && (!about_source || source_of(c0) == this_source)
+                        Some(list) if per_event => list.push(followup),
+                        Some(list) => match list.iter_mut().find(|f| {
+                            f.key == cand.key
+                                && (!per_recipient || recipient(&f.ctx) == this)
+                                && (!about_source || source_of(&f.ctx) == this_source)
                         }) {
-                            Some((_, first, _)) => {
-                                if let Some(ev) = first.event.as_mut() {
+                            Some(first) => {
+                                if let Some(ev) = first.ctx.event.as_mut() {
                                     ev.amount = ev.amount.saturating_add(signed(prevented));
                                 }
                                 *first
+                                    .ctx
                                     .nums
                                     .entry(crate::prevention::THAT_DAMAGE)
                                     .or_insert(0) += amount as i64;
+                                first.after.extend(followup.after);
                             }
-                            None => list.push((key, c, e)),
+                            None => list.push(followup),
                         },
-                        None => self.post_replacement_effects.push((c, e)),
+                        None => {
+                            (self.post_replacement_effects).push((followup.ctx, followup.effect))
+                        }
                     }
                 }
                 let left = amount - prevented;
@@ -3321,6 +3368,7 @@ impl Game {
             (
                 ReplacementAction::EnterUnderControl(r),
                 ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec,
                     count,
@@ -3328,9 +3376,11 @@ impl Game {
                 },
             ) => {
                 // "each token that would be created under an opponent's control this turn
-                // is created under your control instead" (Crafty Cutpurse).
+                // is created under your control instead" (Crafty Cutpurse): the same
+                // player creates it.
                 let controller = self.eval_player(&r, &ctx).unwrap_or(controller);
                 vec![ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec,
                     count,
@@ -3464,6 +3514,7 @@ impl Game {
             (
                 ReplacementAction::PlusTokens { spec, count },
                 ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec: tokens,
                     count: n,
@@ -3471,6 +3522,7 @@ impl Game {
                 },
             ) => {
                 let original = ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec: tokens,
                     count: n,
@@ -3499,6 +3551,7 @@ impl Game {
                 vec![
                     original,
                     ReplEvent::CreateTokens {
+                        creator,
                         controller,
                         spec: Box::new(plus),
                         count: more,
@@ -3509,6 +3562,7 @@ impl Game {
             (
                 ReplacementAction::TokensInsteadOf { specs, each },
                 ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec: tokens,
                     count,
@@ -3536,6 +3590,7 @@ impl Game {
                 chosen
                     .iter()
                     .map(|spec| ReplEvent::CreateTokens {
+                        creator,
                         controller,
                         spec: Box::new(TokenCreate {
                             chars: crate::tokens::token_characteristics_in(self, spec, &ctx),
@@ -3553,6 +3608,7 @@ impl Game {
             (
                 ReplacementAction::TokenCopiesInstead { of, choose },
                 ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec: tokens,
                     count,
@@ -3589,6 +3645,7 @@ impl Game {
                     (None, None) => None,
                 };
                 let original = ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec: tokens,
                     count,
@@ -3601,6 +3658,7 @@ impl Game {
                     return vec![original];
                 };
                 vec![ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec: Box::new(TokenCreate {
                         chars: self.obj(t).copiable.clone(),
@@ -3617,6 +3675,7 @@ impl Game {
             (
                 ReplacementAction::TokensInstead { spec },
                 ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec: tokens,
                     count,
@@ -3634,6 +3693,7 @@ impl Game {
                     copy_exceptions: vec![],
                 };
                 vec![ReplEvent::CreateTokens {
+                    creator,
                     controller,
                     spec: Box::new(instead),
                     count,
@@ -4162,11 +4222,13 @@ fn scale_event(ev: ReplEvent, f: impl Fn(u32) -> u32) -> ReplEvent {
             origin: crate::events::CounterOrigin::Effect,
         },
         ReplEvent::CreateTokens {
+            creator,
             controller,
             spec,
             count,
             source,
         } => ReplEvent::CreateTokens {
+            creator,
             controller,
             spec,
             count: f(count),
@@ -4291,10 +4353,9 @@ pub fn event_info_of(ev: &ReplEvent) -> EventInfo {
             }
             e.amount = signed(event_amount(ev).unwrap_or(0));
         }
-        ReplEvent::CreateTokens {
-            controller, count, ..
-        } => {
-            e.player = Some(*controller);
+        ReplEvent::CreateTokens { creator, count, .. } => {
+            // (The player who creates them: "the first time you would create ... tokens".)
+            e.player = Some(*creator);
             e.amount = signed(*count);
         }
         ReplEvent::Destroy { obj, .. } => e.object = Some(*obj),

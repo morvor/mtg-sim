@@ -2,6 +2,7 @@
 
 use crate::ability::{Ability, AbilityKind, ZoneKind};
 use crate::card::CardDef;
+use crate::game::Layer1;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::mana::{ManaCost, ManaType};
 use crate::types::*;
@@ -570,13 +571,27 @@ pub struct Choices {
     pub mana: Vec<ManaType>,
 }
 
-/// What the engine computed for a permanent (`GameObject::controller`, `chars`, `copiable`
-/// and `base_pt`), kept aside while it's phased out.
+/// How an object's copiable values came from the face of its card that's up, in layer 1a (CR
+/// 613.2a). A copy of a double-faced object is one too, and each of its faces has what the same
+/// face of the original has (CR 707.8a, 707.10g): the changes, which the face that isn't up has
+/// as well, are read from here (`copy_rules::face_effects`).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct CopiableChanges {
+    /// A copy effect gives it the values of something else, whichever face is up.
+    pub is_copy: bool,
+    /// The changes made to the values of the face that's up, in the order they applied.
+    pub changes: Vec<Layer1>,
+}
+
+/// What the engine computed for a permanent (`GameObject::controller`, `chars`, `copiable`,
+/// `copiable_changes` and `base_pt`), kept aside while it's phased out.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ComputedValues {
     pub controller: PlayerId,
     pub chars: Characteristics,
     pub copiable: Characteristics,
+    #[serde(default)]
+    pub copiable_changes: Option<Box<CopiableChanges>>,
     pub base_pt: (Option<i32>, Option<i32>),
 }
 
@@ -601,6 +616,9 @@ pub struct GameObject {
     pub base: Characteristics,
     /// Copiable values after layer 1 (CR 707.2).
     pub copiable: Characteristics,
+    /// What layer 1a changed to get them from `base` (nothing for most objects).
+    #[serde(default)]
+    pub copiable_changes: Option<Box<CopiableChanges>>,
     /// Current characteristics after all layers.
     pub chars: Characteristics,
     // Status (CR 110.5)
@@ -898,6 +916,7 @@ impl GameObject {
             card: None,
             face: FaceState::Front,
             copiable: base.clone(),
+            copiable_changes: None,
             chars: base.clone(),
             base,
             tapped: false,

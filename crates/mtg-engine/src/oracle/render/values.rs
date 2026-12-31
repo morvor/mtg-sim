@@ -929,7 +929,11 @@ impl Renderer<'_> {
         if let Some(s) = self.graveyard_order_condition(c) {
             return s;
         }
-        if let Some(s) = self.compare_terms(c).or_else(|| self.trek_condition(c)) {
+        if let Some(s) = self
+            .compare_terms(c)
+            .or_else(|| self.trek_condition(c))
+            .or_else(|| self.starting_deck_condition(c))
+        {
             return s;
         }
         if let Some(v) = self.vote_condition(c) {
@@ -1308,7 +1312,7 @@ impl Renderer<'_> {
             }
             Condition::ChosenWord(w) => format!("{w} was chosen"),
             Condition::Phase(p) => match p {
-                PhaseCond::Combat => "it's combat".into(),
+                PhaseCond::Combat => "{alt:it's combat|it's a combat phase}".into(),
                 // Any player's main phase.
                 PhaseCond::MainPhase => "it's a main phase".into(),
                 PhaseCond::Upkeep => "it's an upkeep step".into(),
@@ -2581,6 +2585,7 @@ impl Renderer<'_> {
                 format!("for as long as {c}")
             }
             Duration::Permanent => String::new(),
+            Duration::UntilUnattached => "until it becomes unattached".into(),
             Duration::WhileFaceDown => String::new(),
             Duration::WhileAffectedHasCounter(k) => format!(
                 "for as long as it has {} on it",

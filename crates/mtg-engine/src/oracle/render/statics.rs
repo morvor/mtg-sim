@@ -3931,7 +3931,11 @@ impl Renderer<'_> {
             (E::LoseLife(p), action) => {
                 let w = self.player_filter_subject(p);
                 let w = if w == "players" { "a player".into() } else { w };
-                let they = if w == "you" { "you" } else { "that player" };
+                let they = if w == "you" {
+                    "you"
+                } else {
+                    "{alt:they|that player}"
+                };
                 let then = match action {
                     A::Multiply(2) => format!("{they} lose twice that much life instead"),
                     A::Add(v) => {
@@ -4105,48 +4109,18 @@ impl Renderer<'_> {
                     }
                     other => {
                         let then = self.replacement_then(other, "");
-                        // Whoever's control a token is created under creates it (CR 111.2).
-                        format!("if {{alt:{w} would create one or more tokens|one or more tokens would be created under {poss} control}}, {then}")
+                        format!(
+                            "if one or more tokens would be created under {poss} control, {then}"
+                        )
                     }
                 }
+            }
+            (E::TokensCreatedBy { who, tokens }, action) => {
+                self.tokens_created_by(who, tokens, action, def.optional)
             }
             (E::CreateTokensMatching { who, tokens }, action) => {
                 let w = self.player_filter_subject(who);
                 let t = self.noun(tokens, Num::Many);
-                if let (
-                    PlayerFilter::You,
-                    Filter::Subtype(sub),
-                    A::PlusTokens {
-                        spec,
-                        count: Value::EventAmount,
-                    },
-                ) = (who, tokens, action)
-                {
-                    // "If you would create a Food token, instead create a Food token and a
-                    // Treasure token." (Bilbo, Fellow Conspirator).
-                    let (d, tail) = self.token_desc(spec);
-                    return format!(
-                        "if you would create a {sub} token, instead create a {sub} token and {} token{tail}",
-                        with_article(&d)
-                    );
-                }
-                // "If you would create one or more Treasure tokens, instead create those
-                // tokens plus an additional Treasure token." (Xorn)
-                if let (
-                    PlayerFilter::You,
-                    A::PlusTokens {
-                        spec,
-                        count: Value::Const(1),
-                    },
-                ) = (who, action)
-                {
-                    let (d, tail) = self.token_desc(spec);
-                    if t.trim_end_matches(" tokens") == d {
-                        return format!(
-                            "if you would create one or more {d} tokens, instead create those tokens plus an additional {d} token{tail}"
-                        );
-                    }
-                }
                 let then = match action {
                     A::Multiply(2) => {
                         "twice that many of those tokens are created instead".to_string()
