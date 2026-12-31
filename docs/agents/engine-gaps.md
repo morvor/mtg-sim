@@ -3435,7 +3435,13 @@ All S, and older than the item.
   assimilate it from there, forever (104.4b, 733.4: a draw, when no other creature card is there to be chosen). `game_end.rs` (`note_decision`) lets a choice of
   targets that are alike count as mandatory, but not the choice of which of two identical permanents to keep, so the game goes on to the action limit
   (`mtg-sim --every-card --from 3234 --count 1 --game 0 --max-turns 30`: over 60 s, so the sweep reports it as slow). Older than the item: the sweep's
-  decks change with the card pool, and this one now has the Queen on both sides with nothing else to assimilate.
+  decks change with the card pool, and this one now has the Queen on both sides with nothing else to assimilate. The same with two legendary creatures
+  that have undying and can't get its counter (Hancock, Ghoulish Mayor beside an opponent's Halving Season in rulesguru-6's sweep; Solemnity would do it too).
+
+## Left by rulesguru-6 (Dec 30)
+
+- **Eight questions not fetched**: 6477, 6514, 6670, 6886, 7167, 7233, 7419 and 7758 (the site refused further requests, HTTP 429). They stay
+  `open` in `docs/rulesguru/index.tsv` and in batch `rg-11`; how to ask for them: `docs/agents/items/rulesguru.md`.
 
 ## Left by mana-payment-question (Dec 30)
 

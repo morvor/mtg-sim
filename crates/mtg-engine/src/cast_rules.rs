@@ -669,14 +669,13 @@ pub(crate) fn pay_activation_otherwise(
     take_mana(cost, tapped);
 }
 
-/// `searcher` begins searching their own library: they may cast the cards in it that may
-/// be cast while they search it ([`GameRule::CastWhileSearching`]), before any card is
+/// `searcher` begins searching their own library: of the cards they see (`seen`, the top
+/// cards only if an effect limits the search to those, CR 701.23f), they may cast those that
+/// may be cast while they search it ([`GameRule::CastWhileSearching`]), before any card is
 /// found (Panglacial Wurm's rulings), during the resolution of the searching spell or
 /// ability (CR 608.2g).
-pub fn searching_library(g: &mut Game, searcher: PlayerId) {
-    let castable: Vec<ObjectId> = g
-        .player(searcher)
-        .library
+pub fn searching_library(g: &mut Game, searcher: PlayerId, seen: &[ObjectId]) {
+    let castable: Vec<ObjectId> = seen
         .iter()
         .copied()
         .filter(|c| {
