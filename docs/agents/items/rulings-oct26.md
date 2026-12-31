@@ -39,6 +39,24 @@ Read first:
 - The Ur-Sphinx (cards7-libraries): 2 texts, a Sphinx that enters attacking and casting the milled cards as the ability resolves.
 - Niv-Mizzet, Ghost Counsel (cards7-libraries): 1 text, one trigger for each creature with lifelink.
 
+## Left open by rulings-notes-1
+
+None: all 160 notes of N01 and N02 are cited.
+
+Three small things the review saw next to its fixes of what is offered (register `impossible-choice-options-not-offered`), and left, since only the
+question is needless and nothing goes wrong:
+
+- "You may exile it" (or return, or destroy it) is asked although it's already gone (Containment Construct when the discarded card has left the
+  graveyard, Moonstone); nothing happens then, and "if you do" is false.
+- Forgotten Ancient asks how many counters go on each other creature, one that can't have them included (none is moved).
+- "Any number of counters" is asked as a number from 0 to 1,000,000 (Forgotten Ancient, Scrounging Bandar), not up to how many there are.
+
+One note's words don't match its card: Bruce Banner // The Incredible Hulk, `3b3c2076`. It speaks of several +1/+1 counters where the Oracle text (and
+the card's text in the same release notes) puts one on him. It looks like a leftover of an earlier version of the card. What it is about (the Hulk is
+gone, so he gets no counters, and the additional combat phase comes all the same) agrees with the card and is tested in `r_notes1_combat.rs`; another
+test there has him get one counter. `docs/RULING_DISCREPANCIES.md` takes only rulings that are in `data/`, quoted verbatim, so the note goes there once
+Scryfall has it.
+
 ## Left open by rulings-oct26-2
 
 3 texts of two cards that aren't supported yet, both of cards7-history; whoever makes the card playable takes its rulings. The results to expect, worked
