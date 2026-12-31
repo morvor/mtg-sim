@@ -469,12 +469,14 @@ pub fn cost_life_gain_possible(
 ) -> bool {
     use crate::ability::{Effect, PlayerRef};
     match e {
-        // A player chosen as it's paid: one who can gain life.
-        Effect::Seq(v) => match crate::draw_rules::players_for_cost(g, e, ctx) {
-            Some(players) => !players.is_empty(),
-            None => v.iter().all(|x| cost_life_gain_possible(g, x, ctx)),
-        },
-        Effect::Repeat { effect, .. } => cost_life_gain_possible(g, effect, ctx),
+        Effect::Seq(v) => v.iter().all(|x| cost_life_gain_possible(g, x, ctx)),
+        // A player chosen for each repetition: one who can gain life.
+        Effect::Repeat { effect, .. } => {
+            match crate::draw_rules::players_for_cost(g, effect, ctx) {
+                Some(players) => !players.is_empty(),
+                None => cost_life_gain_possible(g, effect, ctx),
+            }
+        }
         Effect::GainLife { who, n } => {
             if g.eval_value(n, ctx) <= 0 {
                 return true;

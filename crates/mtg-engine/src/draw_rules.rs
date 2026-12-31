@@ -218,14 +218,14 @@ pub(crate) fn players_for_cost(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<Pl
     Some(left)
 }
 
-/// Leaves the choice of a player that the cost action `e` starts with, each time it's done,
-/// to those it can be done with ([`PLAYERS_LEFT`]).
+/// Leaves the choice of a player that a repeated cost action (a cumulative upkeep's) starts
+/// with, each time it's done, to those it can be done with ([`PLAYERS_LEFT`]). (Choosing
+/// another for a cost paid once makes the payment illegal: `Game::pay_cost`.)
 pub(crate) fn leave_possible_players(g: &Game, e: &Effect, ctx: &mut Ctx) {
-    let e = match e {
-        Effect::Repeat { effect, .. } => effect,
-        e => e,
+    let Effect::Repeat { effect, .. } = e else {
+        return;
     };
-    if let Some(left) = players_for_cost(g, e, ctx) {
+    if let Some(left) = players_for_cost(g, effect, ctx) {
         let left = left.into_iter().map(Entity::Player).collect();
         ctx.vars.insert(PLAYERS_LEFT, left);
     }
