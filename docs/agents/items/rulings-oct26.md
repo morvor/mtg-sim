@@ -39,6 +39,27 @@ Read first:
 - The Ur-Sphinx (cards7-libraries): 2 texts, a Sphinx that enters attacking and casting the milled cards as the ability resolves.
 - Niv-Mizzet, Ghost Counsel (cards7-libraries): 1 text, one trigger for each creature with lifelink.
 
+## Left open by rulings-oct26-2
+
+3 texts of two cards that aren't supported yet, both of cards7-history; whoever makes the card playable takes its rulings. The results to expect, worked
+out from the rulings and the CR before any run:
+
+- All Good Things... (2 texts). The chapter IV ability looks at the cards exiled with this Saga (607.2a) that are still in exile as it resolves:
+  - 10 life with no card, with one, and with two or three that have one card type in common (Grizzly Bears, Memnite and Dryad Arbor: creature); 0 for
+    Grizzly Bears, Memnite and Shock. Cards that Pull from Eternity takes out of exile in response no longer count: of Grizzly Bears, Shock and Forest,
+    taking Shock out leaves 0 life, taking Shock and Forest out 10, taking all three out 10. A card exiled by anything else never counts.
+  - 0 for Memnite, Nyxborn Wolf (enchantment creature) and Bow of Nylea (enchantment artifact): each two share a type, but no type is common to all three.
+  - Card types only: 10 for two battles, two planeswalkers or two kindred cards of different other types (Tarfire and Bitterblossom); 0 for Isamaru and
+    Karakas (legendary), Ohran Viper and Snow-Covered Forest (snow), Tarfire and Goblin Piker (Goblin), Xenobotanist (a Vulcan) and the land Vulcan.
+- H.M.S. Bounty, Unlikely Timeship (1 text). With a Whale, and Stranglehold under an opponent's control, the extra turn of a hit is skipped (614.10), and the
+  opponent's turn comes next; so it goes for a second hit. With Stranglehold gone, the next hit gives an extra turn, which begins; from then on hits (in the
+  extra turn, and in later turns) only draw the card.
+
+Also: Võx, Child of the Collective (cards7-history) shares the ruling on total costs that is cited with Cloak and Phaser and six other cards
+(`tests/rulings/r_oct26_2_spells.rs`, `increases_come_before_reductions_and_the_mana_value_stays`), with a reduction worded in its own way (undaunted
+given to the next spells). Once Võx compiles, add a row to that test: in a game with two opponents, Steel Golem ({3}) costs {1}, and {2} with Sphere of
+Resistance; its mana value stays 3.
+
 ## Left open by rulings-oct26-3
 
 2 texts of one card that isn't supported yet; whoever makes the card playable takes its rulings:
