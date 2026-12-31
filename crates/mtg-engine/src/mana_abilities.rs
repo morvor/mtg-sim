@@ -813,7 +813,7 @@ fn production_units_raw(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<Vec<ManaT
             }
             ManaProduction::ColoredSymbolsOf(sel) => {
                 let mut units = Vec::new();
-                if let Some(o) = g.eval_sel_objects(sel, ctx).first() {
+                if let Some(o) = g.info_sel_objects(sel, ctx).first() {
                     if let Some(mc) = &g.obj(*o).chars.mana_cost {
                         for s in &mc.symbols {
                             let u: Vec<ManaType> =

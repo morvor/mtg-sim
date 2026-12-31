@@ -421,6 +421,20 @@ pub fn moved_to_hidden_lki(g: &Game, e: Entity, ctx: &Ctx) -> Entity {
         .map_or(e, Entity::Object)
 }
 
+/// Whether `o` is a milled card, as it last existed in the library, that a replacement effect
+/// put into a hidden zone (`Game::mill_seen`). An effect can't find it there to ask for its
+/// mana value or its mana symbols, revealed or not (CR 701.17c); that it was milled, and what
+/// was milled, still counts (CR 608.2i; register
+/// `milled-card-revealed-into-a-hidden-zone-still-counts`).
+pub fn milled_out_of_sight(g: &Game, o: ObjectId) -> bool {
+    let card = g.obj(o);
+    matches!(card.zone, Zone::Library(_))
+        && card.next.is_some_and(|new| {
+            g.history.milled.contains(&new)
+                && matches!(g.obj(new).zone, Zone::Library(_) | Zone::Hand(_))
+        })
+}
+
 /// The cards revealed from a hand to pay the cost of the spell or ability being resolved
 /// ("the revealed card"): as they are in the hand, or as they last existed there.
 pub const COST_REVEALED: Var = vars::USER + 7522;

@@ -1592,8 +1592,9 @@ impl Game {
     /// [`Game::mill`], and the milled cards that a replacement effect revealed and put into a
     /// hidden zone (Darksteel Colossus shuffled into the library, Wheel of Sun and Moon), as
     /// they last existed in the library: every player saw what they are, so an effect can
-    /// ask for their color, types or name, but can't find the cards to do anything with
-    /// them (register `milled-card-revealed-into-a-hidden-zone-still-counts`).
+    /// ask whether cards of some color, type or name were milled, but can't find the cards to
+    /// do anything with them or to read their mana value ([`crate::zones::milled_out_of_sight`];
+    /// register `milled-card-revealed-into-a-hidden-zone-still-counts`).
     pub fn mill_seen(&mut self, p: PlayerId, n: u32) -> (Vec<ObjectId>, Vec<ObjectId>) {
         // CR 701.17d: replacement effects may change how many cards are milled.
         let Some(n) = self.replace_action(crate::ability::ReplaceableAction::Mill, p, None, n)
