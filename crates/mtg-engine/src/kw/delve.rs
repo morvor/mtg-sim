@@ -38,19 +38,20 @@ use crate::replacement::{EtbInfo, MoveEv};
 use crate::types::*;
 use std::collections::BTreeSet;
 
-/// `Filter::Custom`: a card exiled with the delve ability of the spell (or of the spell
-/// the permanent was) whose cast information the context refers to.
+/// `Filter::Custom`: a card "exiled with ~" (Murktide Regent, Ethereal Forager): exiled to pay
+/// for the spell it is or was with the delve ability linked to the ability that asks (CR
+/// 607.2q). The objects are found with [`were_exiled`].
 pub const EXILED_WITH_IT: &str = "delve:exiled with it";
 
 /// `Filter::Custom`: a card that "was exiled with this creature's delve ability"
-/// (Soulflayer), wherever it is now, by the delve ability linked to the ability that asks (CR
-/// 607.2q). The objects are found with [`were_exiled`].
+/// (Soulflayer): the same cards, wherever they are now.
 pub const WAS_EXILED_WITH_ITS_DELVE: &str = "delve:was exiled with its delve ability";
 
-/// The cards exiled to pay for the spell the source was with the delve ability linked to the
-/// ability `ctx` is about, as they are, or last were, in exile. None by a delve ability that
+/// The cards exiled to pay for the spell the source is or was with the delve ability linked to
+/// the ability `ctx` is about, as they are, or last were, in exile. None by a delve ability that
 /// was acquired later, together with the ability asking (CR 607.5): Gurmag Angler that becomes
-/// a copy of Soulflayer exiled its cards with its own delve ability.
+/// a copy of Soulflayer exiled its cards with its own delve ability. The ability of a copy of
+/// the spell finds those exiled for the original (CR 707.10, [`crate::copy::keep_links`]).
 pub fn were_exiled(g: &Game, ctx: &Ctx) -> Vec<ObjectId> {
     match g.cast_info(ctx) {
         Some(c) if c.delve_links.contains(&ctx.link) => c.delved.clone(),
@@ -221,8 +222,7 @@ impl KeywordRules for Delve {
 
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> Option<bool> {
         match name {
-            EXILED_WITH_IT => Some(g.cast_info(ctx).is_some_and(|c| c.delved.contains(&id))),
-            WAS_EXILED_WITH_ITS_DELVE => Some(were_exiled(g, ctx).contains(&id)),
+            EXILED_WITH_IT | WAS_EXILED_WITH_ITS_DELVE => Some(were_exiled(g, ctx).contains(&id)),
             _ => None,
         }
     }

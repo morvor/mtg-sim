@@ -153,6 +153,7 @@ pub mod one_move;
 pub mod opening_hand;
 pub mod oracle;
 pub mod oracle_ext;
+pub(crate) mod own_costs;
 pub(crate) mod pay_times;
 pub mod payment_rules;
 pub mod per_object_order;

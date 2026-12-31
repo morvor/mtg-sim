@@ -1,10 +1,13 @@
 //! CR 702.24a: a cumulative upkeep is one cost, paid at once for all the age counters. What it
 //! has one player gain, create or get is one event, though a player or permanent is chosen for
-//! each age counter (register `a-costs-instructions-are-separate-events`,
-//! `for-each-tokens-counters-life-one-event`; Wall of Shards with Archangel of Thune is in
-//! `tests/rulings/no_mercy_combat_and_permanents.rs`).
+//! each age counter, and "draw a card" or "flip a coin" for three of them is drawing or flipping
+//! three (register `a-costs-instructions-are-separate-events`,
+//! `for-each-tokens-counters-life-one-event`,
+//! `drawing-once-for-each-age-counter-is-drawing-multiple-cards`; Wall of Shards with Archangel
+//! of Thune is in `tests/rulings/no_mercy_combat_and_permanents.rs`).
 
 use crate::common_k702_011_017::assert_supported;
+use mtg_engine::events::Event;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -91,4 +94,92 @@ fn an_opponent_who_cant_gain_life_isnt_chosen_to_gain_it() {
             assert_eq!(t.life(P2), 22);
         }
     }
+}
+
+#[test]
+fn a_coin_for_each_age_counter_is_flipping_that_many_at_once() {
+    cr!("702.24a", "705.1", "705.2");
+    interp!("a-costs-instructions-are-separate-events");
+    ruling!(
+        "Karplusan Minotaur",
+        "you either flip a number of coins equal to the number of age counters on it"
+    );
+    ruling!(
+        "Edgar, King of Figaro",
+        "If an effect tells you to flip multiple coins at once and you haven't flipped one or more coins already during that turn"
+    );
+    assert_supported("Edgar, King of Figaro");
+    // Edgar makes P0 win the first flips of the turn: all three, which would come up tails.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Edgar, King of Figaro");
+    t.g.dice.loaded_coins.extend([false, false, false]);
+    assert!(pay(&mut t, "Karplusan Minotaur", 3, &[]));
+    let flips = t.turn_events.iter().chain(&t.g.events);
+    let won: Vec<bool> = flips
+        .filter_map(|e| match e {
+            Event::CoinFlipped { won, heads, .. } => Some(*won && *heads),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(won, [true, true, true], "{}", t.dump_log());
+}
+
+#[test]
+fn a_card_drawn_for_each_age_counter_is_drawing_that_many() {
+    cr!("702.24a", "121.2", "614.6");
+    interp!("drawing-once-for-each-age-counter-is-drawing-multiple-cards");
+    ruling!(
+        "Alms Collector",
+        "watches for one “draw” that instructs a player to draw multiple cards"
+    );
+    assert_supported("Alms Collector");
+    // P1's Alms Collector replaces drawing two or more cards with one for each of them.
+    for age in [1, 3] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P1, "Alms Collector");
+        assert!(pay(&mut t, "Psychic Vortex", age, &[]));
+        let hands = [P0, P1].map(|p| t.hand_size(p));
+        // (P1 drew a card in their own turn before.)
+        let drawn = [1, 1 + usize::from(age > 1)];
+        assert_eq!(hands, drawn, "{age}: {}", t.dump_log());
+    }
+}
+
+#[test]
+fn the_cards_put_back_for_all_age_counters_leave_the_graveyard_at_once() {
+    cr!("702.24a", "603.2c", "401.4");
+    interp!("a-costs-instructions-are-separate-events");
+    ruling!(
+        "Jötun Grunt",
+        "you may choose a different graveyard for each age counter"
+    );
+    ruling!(
+        "Desecrated Tomb",
+        "no matter how many cards left your graveyard"
+    );
+    assert_supported("Desecrated Tomb");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Desecrated Tomb");
+    let ours = ["Grizzly Bears", "Hill Giant", "Memnite", "Savannah Lions"];
+    let ours = ours.map(|c| t.graveyard(P0, c));
+    let theirs = ["Craw Wurm", "Air Elemental"].map(|c| t.graveyard(P1, c));
+    let library = t.library_size(P0);
+    // Two of P0's for each of the first two age counters, and P1's two for the third.
+    let it = t.battlefield(P0, "Jötun Grunt");
+    assert_supported("Jötun Grunt");
+    t.g.add_counters(Entity::Object(it), "age", 2, None);
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::Upkeep);
+    t.settle();
+    t.answer_yes(P0, true);
+    for two in [&ours[..2], &theirs[..], &ours[2..]] {
+        let two: Vec<Entity> = two.iter().map(|c| Entity::Object(*c)).collect();
+        t.answer_choose(P0, &two);
+    }
+    t.resolve_all();
+    assert!(t.on_battlefield(it), "{}", t.dump_log());
+    assert_eq!((t.graveyard_size(P0), t.graveyard_size(P1)), (0, 0));
+    assert_eq!(t.library_size(P0), library + 4, "{}", t.dump_log());
+    let bats = t.named_on_battlefield("Bat Token");
+    assert_eq!(bats.len(), 1, "{}", t.dump_log());
 }

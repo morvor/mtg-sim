@@ -145,13 +145,14 @@ pub fn for_each_object(g: &mut Game, objects: Vec<Entity>, var: Var, body: &Effe
     run(g, frames, body, ctx);
 }
 
-/// Whether `e` is one action whose player or object is chosen as it's performed ("an opponent
+/// Whether `e` is one action whose player or objects are chosen as it's performed ("an opponent
 /// gains 1 life", "have an opponent create a token", "put a +1/+1 counter on a creature an
-/// opponent controls"): done several times by one instruction, each time's choice is made
+/// opponent controls", "put two cards from a single graveyard on the bottom of their owner's
+/// library"): done several times by one instruction, each time's choice is made
 /// first and the action is then performed for all of them at once ([`repeat_at_once`]).
 pub(crate) fn chosen_action(e: &Effect) -> bool {
     match e {
-        Effect::AddCounters { what, .. } => has_choice(what),
+        Effect::AddCounters { what, .. } | Effect::Move { what, .. } => has_choice(what),
         Effect::Seq(v) => matches!(
             v.as_slice(),
             [

@@ -282,6 +282,10 @@ pub struct CastInfo {
     pub mana_sources: Vec<ObjectId>,
     /// Objects sacrificed/exiled/discarded to pay costs (last known info ids).
     pub cost_objects: Vec<ObjectId>,
+    /// Those that paid for a cost one of the spell's own abilities asks for, each with the link
+    /// of that ability (CR 607.1, 607.2q; see `own_costs.rs`).
+    #[serde(default)]
+    pub paid_for_own: Vec<(u16, ObjectId)>,
     pub was_cast: bool,
     /// Who cast it: not a player who gained control of the spell later ("if you cast it",
     /// `Condition::ByYou`).

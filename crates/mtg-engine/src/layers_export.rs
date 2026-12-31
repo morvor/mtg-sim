@@ -1377,6 +1377,7 @@ impl Tx<'_> {
             | crate::kwa::ring::RING_BEARER
             | crate::transform_rules::TRANSFORMED
             | crate::kw::delve::EXILED_WITH_IT
+            | crate::kw::delve::WAS_EXILED_WITH_ITS_DELVE
             | crate::kw::foretell::FORETOLD_CARD
             | crate::kw::craft::USED_TO_CRAFT
             | crate::kw::grant_filters::ATTACKING_ENCHANTED_PLAYER => self.ids_matching(f, ctx)?,

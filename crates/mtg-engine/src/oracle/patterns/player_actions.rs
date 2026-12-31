@@ -338,7 +338,8 @@ fn keep_cards_rest(l: &str, b: &mut Builder) -> Option<Effect> {
         "card in your graveyard" | "cards in your graveyard" => ZoneKind::Graveyard,
         _ => return None,
     };
-    let cards = Filter::and(vec![Filter::InZone(zone), Filter::OwnedBy(PlayerRel::You)]);
+    let yours = Filter::OwnedBy(PlayerRel::You);
+    let cards = Filter::and(vec![Filter::Card, Filter::InZone(zone), yours]);
     let rest_cards = Filter::and(vec![
         cards.clone(),
         Filter::not(Filter::In(Box::new(Sel::Var(KEPT)))),

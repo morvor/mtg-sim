@@ -287,7 +287,7 @@ pub fn custom_value(g: &Game, name: &str, ctx: &Ctx) -> i64 {
         "cards_in_all_hands" => g
             .players_in_game()
             .into_iter()
-            .map(|p| g.player(p).hand.len() as i64)
+            .map(|p| crate::multiplayer::zone_size(g, p, crate::ability::ZoneKind::Hand) as i64)
             .sum(),
         // "the total life lost by your opponents this turn"
         "life_lost_by_opponents_this_turn" => g

@@ -31,7 +31,7 @@ pub fn connive(g: &mut Game, obj: ObjectId, n: u32, source: Option<ObjectId>) {
         return;
     };
     g.draw_cards(p, n);
-    let hand = g.player(p).hand.clone();
+    let hand = g.cards_in_hand(p);
     let k = n.min(hand.len() as u32);
     let picks = g.ask_objects(p, source, "Connive: choose cards to discard", hand, k, k);
     let mut nonland = 0;

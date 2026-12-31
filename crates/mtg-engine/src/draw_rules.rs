@@ -874,8 +874,12 @@ impl crate::eval::View for NoCharacteristics {
 
 /// Whether `card` may be used to pay a cost that needs a card matching `filter`: a card
 /// drawn while the spell is being cast is considered to have no characteristics, so it
-/// can't pay a cost that requires specific characteristics (CR 121.8).
+/// can't pay a cost that requires specific characteristics (CR 121.8). Nor can a token that has
+/// left the battlefield, which isn't a card and stays where it is (CR 108.2b, 111.8).
 pub fn usable_for_cost(g: &Game, card: ObjectId, filter: &Filter, ctx: &Ctx) -> bool {
+    if g.token_that_left(card) {
+        return false;
+    }
     if !g.special.drawn_while_casting.contains(&card) {
         return g.matches(card, filter, ctx);
     }

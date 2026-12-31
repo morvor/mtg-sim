@@ -520,11 +520,8 @@ impl Game {
             }
             PlayerFilter::HandSize(cmp, v) => {
                 // (Of a player who has left the game, as they left it, CR 800.4i.)
-                let n = match self.player(p).in_game() {
-                    true => self.player(p).hand.len(),
-                    false => crate::multiplayer::zone_size(self, p, ZoneKind::Hand),
-                };
-                let n = n as i64 - being_cast_from(self, ctx, Zone::Hand(p));
+                let n = crate::multiplayer::zone_size(self, p, ZoneKind::Hand) as i64;
+                let n = n - being_cast_from(self, ctx, Zone::Hand(p));
                 cmp.eval(n, self.eval_value(v, ctx))
             }
             // Only cards count: a token in a graveyard isn't a card (CR 108.2b).

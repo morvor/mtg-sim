@@ -86,6 +86,16 @@ pub(crate) fn repeat_as_one(effect: &Effect, times: i64) -> Option<Effect> {
     }
     let mul = |v: &Value| Value::Mul(Box::new(Value::Const(times as i32)), Box::new(v.clone()));
     match effect {
+        // "Put two cards from a single graveyard on the bottom of their owner's library" (Jötun
+        // Grunt's cumulative upkeep): a graveyard for each time, not one for all of them.
+        Effect::Move {
+            what: Sel::Choose { filter, .. },
+            ..
+        }
+        | Effect::Exile {
+            what: Sel::Choose { filter, .. },
+            ..
+        } if !crate::relational::groups_of(filter).is_empty() => None,
         Effect::CreateToken {
             spec,
             count,

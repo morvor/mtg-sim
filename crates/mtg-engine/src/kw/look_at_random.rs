@@ -40,7 +40,7 @@ impl KeywordRules for LookAtRandom {
         let viewer = ctx.controller;
         let mut seen = Vec::new();
         for p in g.eval_players(&PlayerRef::Target(slot), ctx) {
-            let hand: Vec<ObjectId> = g.player(p).hand.clone();
+            let hand = g.cards_in_hand(p);
             if hand.is_empty() {
                 continue;
             }

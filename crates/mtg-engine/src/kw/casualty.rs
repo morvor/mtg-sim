@@ -215,6 +215,7 @@ fn apply_copy_exceptions(
         }),
         created_turn,
     });
+    crate::copy::keep_links(g, copy, id);
     g.dirty = true;
     g.recompute();
 }

@@ -33,6 +33,13 @@ pub(crate) fn jointly_payable(
     src: Option<ObjectId>,
     ctx: &Ctx,
 ) -> bool {
+    // An action repeated in one part, with a choice each time (`simultaneous::chosen_action`).
+    let repeated =
+        |c: &&CostPart| matches!(c, CostPart::Effect(e) if matches!(**e, Effect::Repeat { .. }));
+    if parts.iter().any(repeated) {
+        let each: Vec<CostPart> = parts.iter().flat_map(|c| each_time(g, c, ctx)).collect();
+        return jointly_payable(g, p, &each.iter().collect::<Vec<_>>(), src, ctx);
+    }
     if parts.len() < 2 {
         return true;
     }
@@ -43,6 +50,20 @@ pub(crate) fn jointly_payable(
         && moves_payable(g, parts, &own)
         && counters_payable(g, p, parts, src, ctx)
         && taps_payable(g, p, parts, src, ctx)
+}
+
+/// `part`, as many times as it's repeated ([`Effect::Repeat`]).
+fn each_time(g: &Game, part: &CostPart, ctx: &Ctx) -> Vec<CostPart> {
+    match part {
+        CostPart::Effect(e) => match &**e {
+            Effect::Repeat { times, effect } => {
+                let n = g.eval_value(times, ctx).max(0) as usize;
+                vec![CostPart::Effect(effect.clone()); n]
+            }
+            _ => vec![part.clone()],
+        },
+        _ => vec![part.clone()],
+    }
 }
 
 /// Whether paying `part` taps untapped permanents other than the source ("Tap two untapped

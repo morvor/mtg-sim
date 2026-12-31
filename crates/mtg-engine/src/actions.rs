@@ -544,6 +544,12 @@ impl Game {
             && !matches!(o.zone, Zone::Battlefield | Zone::Nowhere | Zone::Stack)
     }
 
+    /// The cards in `p`'s hand, without a token that was returned to it (CR 108.2b).
+    pub(crate) fn cards_in_hand(&self, p: PlayerId) -> Vec<ObjectId> {
+        let hand = self.player(p).hand.iter().copied();
+        hand.filter(|c| self.obj(*c).is_card()).collect()
+    }
+
     /// Whether `id` is a newly created object (a token or card) that hasn't been put
     /// anywhere yet. (Not what only stands for a card, `GameObject::stand_in`.)
     pub(crate) fn is_new_object(&self, id: ObjectId) -> bool {

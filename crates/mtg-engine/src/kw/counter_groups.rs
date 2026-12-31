@@ -234,9 +234,10 @@ pub fn put_event_counters(g: &mut Game, to: &Sel, one_each: bool, ctx: &mut Ctx)
     placed
 }
 
-/// `Value::Custom` name: the mana value of the card discarded to pay the cost of the
-/// spell (or of the spell the permanent was), "the discarded card's mana value" (Dralnu's
-/// Pet's kicker); 0 if none.
+/// `Value::Custom` name: the mana value of the card discarded to pay the spell's own cost (or
+/// that of the spell the permanent was), as it last existed in the hand, "the discarded card's
+/// mana value" (Dralnu's Pet's kicker; not the land discarded for the retrace Six gives it, CR
+/// 607.1); 0 if none.
 pub const DISCARDED_FOR_COST_MANA_VALUE: &str =
     "counter groups:mana value of the card discarded for its cost";
 
@@ -251,17 +252,10 @@ impl KeywordRules for CounterGroups {
         if name != DISCARDED_FOR_COST_MANA_VALUE {
             return None;
         }
-        let cast = g.cast_info(ctx)?;
-        Some(
-            cast.cost_objects
-                .iter()
-                .find(|o| {
-                    let now = g.current(**o);
-                    matches!(g.obj(now).zone, crate::object::Zone::Graveyard(_))
-                        && g.obj(**o).kind == crate::object::ObjKind::Card
-                })
-                .map_or(0, |o| g.mana_value_of(*o) as i64),
-        )
+        let own = g.cast_info(ctx)?.paid_for_own.iter().map(|(_, o)| *o);
+        let from_hand = |o: &ObjectId| matches!(g.obj(*o).zone, crate::object::Zone::Hand(_));
+        let mut discarded = own.filter(from_hand).filter(|o| g.current(*o) != *o);
+        Some(discarded.next().map_or(0, |o| g.mana_value_of(o) as i64))
     }
 
     fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {

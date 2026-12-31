@@ -345,8 +345,34 @@ pub fn add_copy_exceptions(
         }),
         created_turn,
     });
+    keep_links(g, copy, id);
     g.dirty = true;
     g.recompute();
+}
+
+/// CR 707.10: what a copy of a spell copied of the choices and payments made for the original,
+/// under the links its abilities have through `effect`, the copy effect it's created with
+/// ([`crate::layers::copied_ability`]): the cards exiled to pay the original's costs are those
+/// "exiled with" the copy too, and with the token it becomes (Gorex, the Tombshell; CR 607.2q).
+pub(crate) fn keep_links(g: &mut Game, copy: ObjectId, effect: u32) {
+    let copied = |link: &u16| crate::layers::copied_link(*link, effect);
+    let o = &mut g.objects[copy.0 as usize];
+    let cards: Vec<_> = o
+        .linked
+        .iter()
+        .map(|(k, v)| (copied(k), v.clone()))
+        .collect();
+    o.linked.extend(cards);
+    let choices = o.linked_choices.iter();
+    let choices: Vec<_> = choices.map(|(k, c)| (copied(k), c.clone())).collect();
+    o.linked_choices.extend(choices);
+    if let Some(si) = o.stack.as_mut() {
+        let cast = &mut si.cast;
+        let paid = cast.paid_for_own.iter_mut().map(|(link, _)| link);
+        for link in cast.delve_links.iter_mut().chain(paid) {
+            *link = copied(link);
+        }
+    }
 }
 
 /// Set (to nothing) in the context while an instruction that copies a spell for each of

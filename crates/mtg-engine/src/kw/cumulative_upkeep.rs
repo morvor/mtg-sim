@@ -182,9 +182,22 @@ pub fn scaled(part: &CostPart, n: i64) -> Option<CostPart> {
                 who: who.clone(),
                 duration: duration.clone(),
             })),
+            // "Draw a card" (Psychic Vortex), "Flip a coin" (Karplusan Minotaur): all paid at
+            // the same time, "so the cost becomes “flip three coins,” etc." (Matt Tabak of
+            // Wizards, in the register's `a-costs-instructions-are-separate-events`).
+            Effect::Draw { who, n } => CostPart::Effect(Box::new(Effect::Draw {
+                who: who.clone(),
+                n: m(n),
+            })),
+            Effect::FlipCoins(flip) if !flip.until_lose => {
+                let mut flip = flip.clone();
+                flip.count = m(&flip.count);
+                CostPart::Effect(Box::new(Effect::FlipCoins(flip)))
+            }
             // "An opponent gains 1 life" (Wall of Shards), "Put a +1/+1 counter on a creature
-            // an opponent controls" (Sheltering Ancient): chosen for each repetition (its
-            // rulings), all of them one payment.
+            // an opponent controls" (Sheltering Ancient), "Put two cards from a single graveyard
+            // on the bottom of their owner's library" (Jötun Grunt): chosen for each repetition
+            // (their rulings), all of them one payment.
             e if crate::simultaneous::chosen_action(e) => {
                 CostPart::Effect(Box::new(Effect::Repeat {
                     times: Value::c(n as i32),

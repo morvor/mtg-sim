@@ -3237,8 +3237,10 @@ impl Game {
             // With any mana another player already spent on it (assist, CR 702.132a).
             si.cast.mana_spent.extend(paid.mana_spent.iter().cloned());
             si.cast.cost_objects = paid.objects.clone();
+            si.cast.paid_for_own = paid.for_own.clone();
             si.cast.life_paid += paid.life;
         }
+        let paid = crate::own_costs::referred_to(self, id, paid);
         // "The sacrificed creature" (resolution reads the spell's saved context).
         if !paid.sacrificed.is_empty() {
             self.saved_ctx.entry(id).or_default().vars.insert(
@@ -6070,7 +6072,11 @@ impl Game {
             }
             for part in instruction {
                 later = &later[1..];
+                let before = paid.objects.len();
                 self.pay_cost_part(p, part, later, src, untaps_src, ctx, paid)?;
+                if let Some(spell) = src.filter(|_| casting && paid.objects.len() > before) {
+                    crate::own_costs::note(self, spell, part, before, paid);
+                }
             }
         }
         if !instructions.is_empty() {
@@ -7322,6 +7328,10 @@ pub(crate) fn cost_label(c: &Cost) -> String {
 pub struct PaidCost {
     pub mana_spent: Vec<ManaType>,
     pub objects: Vec<ObjectId>,
+    /// Those that paid for a cost a spell's own abilities ask for, each with the link of the
+    /// ability, and which parts of those costs have been paid (see `own_costs.rs`).
+    pub for_own: Vec<(u16, ObjectId)>,
+    pub own_parts: Vec<usize>,
     /// The permanents among `objects` that were sacrificed.
     pub sacrificed: Vec<ObjectId>,
     /// The cards among `objects` that an exile cost exiled ("the exiled card",

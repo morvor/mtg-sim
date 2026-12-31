@@ -49,7 +49,7 @@ fn create(g: &mut Game, p: PlayerId, spec: TokenSpec, ctx: &Ctx) -> Vec<ObjectId
 /// `p` recruits (CR 701.70a). Returns true if a nonland card was discarded.
 pub fn recruit(g: &mut Game, p: PlayerId, ctx: &Ctx) -> bool {
     g.draw_cards(p, 1);
-    let hand = g.player(p).hand.clone();
+    let hand = g.cards_in_hand(p);
     let pick = g.ask_objects(p, ctx.source, "Recruit: discard a card", hand, 1, 1);
     let mut nonland = false;
     for c in pick {

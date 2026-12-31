@@ -99,7 +99,7 @@ impl KeywordRules for RevealAtRandom {
         };
         let mut revealed = Vec::new();
         for p in g.eval_players(&who, ctx) {
-            let mut hand: Vec<ObjectId> = g.player(p).hand.clone();
+            let mut hand = g.cards_in_hand(p);
             if hand.is_empty() || n == 0 {
                 continue;
             }

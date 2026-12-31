@@ -36,7 +36,8 @@ pub fn learn(g: &mut Game, p: PlayerId, source: Option<ObjectId>) -> Learned {
     {
         return Learned::Nothing;
     }
-    let can_discard = !g.player(p).hand.is_empty();
+    let hand = g.cards_in_hand(p);
+    let can_discard = !hand.is_empty();
     let lessons = lessons(g, p);
     let mut options = vec!["Do nothing".to_string()];
     if can_discard {
@@ -48,7 +49,6 @@ pub fn learn(g: &mut Game, p: PlayerId, source: Option<ObjectId>) -> Learned {
     let pick = g.ask_option(p, source, "Learn", options.clone());
     let result = match options.get(pick).map(String::as_str) {
         Some(s) if s.starts_with("Discard") => {
-            let hand = g.player(p).hand.clone();
             let card = g
                 .ask_objects(p, source, "Learn: discard a card", hand.clone(), 1, 1)
                 .first()
