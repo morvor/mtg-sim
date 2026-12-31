@@ -890,8 +890,9 @@ inventory::submit! { EffectPattern { name: "hand/graveyard grammar: shuffle card
 // "that many"
 // ---------------------------------------------------------------------------
 
-/// "draw that many cards", "draws that many cards plus one", "that player loses that much
-/// life": after an action of this grammar, its number of cards.
+/// "draw that many cards", "draws that many cards plus one": after an action of this grammar,
+/// its number of cards. (For "that much damage" and "that much life" see
+/// `that_much_of_condition`.)
 fn p_that_many(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     if !acted(b) || !(l.contains("that many") || l.contains("that much")) {

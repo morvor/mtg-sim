@@ -2352,8 +2352,9 @@ impl Game {
             return;
         }
         self.exec_chosen(&body, &chosen, &mut ctx);
-        // The last instruction's events are checked for triggers before the spell leaves
-        // the stack (CR 603.2, 608.2n).
+        // The last instruction's events, and the state it made (Immortal Coil, when it exiled
+        // the last card of a graveyard), are checked for triggers before the spell leaves the
+        // stack (CR 603.2, 603.8, 608.2n).
         self.action_boundary();
         for a in &o.chars.abilities {
             if matches!(a.kind, AbilityKind::Spell(_)) {

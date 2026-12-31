@@ -1447,6 +1447,36 @@ impl Game {
         seen
     }
 
+    /// For counting the cards discarded or revealed "this way": the ones that have moved on
+    /// since (returned by dredge while the same ability resolves, cycled with a reflexive
+    /// ability on the stack), each as it last existed. The count looks back at what was done
+    /// and nothing is done to them, so they needn't still be where they were (CR 608.2i). The
+    /// others are among [`Game::objects_matching`].
+    fn moved_on_since(&self, f: &Filter, ctx: &Ctx) -> Vec<ObjectId> {
+        const DONE_THIS_WAY: [Var; 2] = [
+            crate::discard_rules::DISCARDED,
+            crate::kw::reveal_from_hand::REVEALED,
+        ];
+        let done = |x: &Filter| match x {
+            Filter::In(s) if matches!(**s, Sel::Var(v) if DONE_THIS_WAY.contains(&v)) => {
+                Some((**s).clone())
+            }
+            _ => None,
+        };
+        let sel = match f {
+            Filter::And(v) if f.zone().is_none() => v.iter().find_map(done),
+            f => done(f),
+        };
+        let Some(sel) = sel else {
+            return vec![];
+        };
+        let mut gone = self.eval_sel_objects(&sel, ctx);
+        // (What stands for a card discarded into a hidden zone is counted already.)
+        gone.retain(|o| !self.is_live(*o) && self.obj(*o).stand_in.is_none());
+        gone.retain(|o| self.matches(*o, f, ctx));
+        gone
+    }
+
     /// Enumerates objects matching a filter in the filter's zone (battlefield by default).
     /// Phased-out permanents are excluded (CR 702.26b).
     pub fn objects_matching(&self, f: &Filter, ctx: &Ctx) -> Vec<ObjectId> {
@@ -2080,6 +2110,7 @@ impl Game {
             Value::Count(f) => crate::relational::count(self, f, ctx).unwrap_or_else(|| {
                 (self.objects_matching(f, ctx).len()
                     + self.left_attachments_matching(f, ctx).len()
+                    + self.moved_on_since(f, ctx).len()
                     + crate::multiplayer::departed::objects(self, f, ctx).len())
                     as i64
             }),
