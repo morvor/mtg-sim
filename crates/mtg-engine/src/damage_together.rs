@@ -507,6 +507,10 @@ pub(crate) fn picked(
     };
     for then in all {
         if !then.is(&first) && !round.comes_before(&then, &first) {
+            if std::env::var("MTG_MUTANT").is_ok_and(|m| m == "order-reversed") {
+                round.order.push((then, first.clone()));
+                continue;
+            }
             round.order.push((first.clone(), then));
         }
     }
