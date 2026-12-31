@@ -3,6 +3,7 @@
 //! two sets of characteristics, and cards played at their usual times.
 
 use crate::r_notes1_common::*;
+use crate::r_p017_common::choice_candidates;
 use crate::r_s01_common::{attack_with, stack_library, supported};
 use crate::r_s02_common::{can_play_land, destroy};
 use crate::r_s05_common::move_to;
@@ -47,8 +48,12 @@ fn zemo_casts_the_card_as_his_ability_resolves_or_not_at_all() {
         t.answer_yes(P0, cast);
         t.answer_targets(P0, &[P1.into()]);
         t.resolve();
-        assert_eq!(mana_left(&t, P0), mana);
-        assert_eq!(stack_names(&t), if cast { vec!["Sign in Blood"] } else { vec![] });
+        // He doesn't cast it for free.
+        assert_eq!(mana_left(&t, P0), mana - if cast { 2 } else { 0 });
+        assert_eq!(
+            stack_names(&t),
+            if cast { vec!["Sign in Blood"] } else { vec![] }
+        );
         assert_eq!(t.g.turn.step, Step::DeclareAttackers);
         t.resolve_all();
         assert_eq!(t.life(P1), if cast { 18 } else { 20 });
@@ -139,12 +144,19 @@ fn scarlet_witch_casts_as_her_ability_resolves_or_later_times_it_does() {
         let witch = t.battlefield(P0, WITCH);
         let two = stack_library(&mut t, P0, &["Divination", "Craw Wurm"]);
         witch_hits(&mut t, witch);
-        let want: Vec<&'static str> = cast.into_iter().collect();
-        let seen = picks(&mut t, P0, &[&want]);
+        let want: Vec<&str> = cast.into_iter().collect();
+        let from = t.asked().len();
+        let choice = if cast.is_some() {
+            vec![e(two[0])]
+        } else {
+            vec![]
+        };
+        t.answer_choose_moved(P0, &choice);
         t.resolve();
         assert_eq!(stack_names(&t), want);
-        let offered = seen.lock().unwrap().seen[0].clone();
-        assert_eq!(offered, vec![e(t.g.current(two[0]))]);
+        let offered = choice_candidates(&t, from);
+        assert_eq!(offered.len(), 1);
+        assert_eq!(offered[0].len(), 1, "{offered:?}");
         t.resolve_all();
         t.advance_to(P0, Step::PostcombatMain);
         for c in two {
@@ -163,9 +175,9 @@ fn scarlet_witch_casts_as_her_ability_resolves_or_later_times_it_does() {
     for case in [Case::Same, Case::Another, Case::Back] {
         let mut t = TestGame::new(2);
         let first = t.battlefield(P0, WITCH);
-        stack_library(&mut t, P0, &["Divination", "Craw Wurm"]);
+        let before = stack_library(&mut t, P0, &["Divination", "Craw Wurm"]);
         witch_hits(&mut t, first);
-        let _none = picks(&mut t, P0, &[&[]]);
+        t.answer_choose(P0, &[]);
         t.resolve_all();
         let second = match case {
             Case::Same => first,
@@ -181,22 +193,28 @@ fn scarlet_witch_casts_as_her_ability_resolves_or_later_times_it_does() {
         t.advance_to(P1, Step::Upkeep);
         t.advance_to(P0, Step::Upkeep);
         t.advance_to(P0, Step::BeginningOfCombat);
-        stack_library(&mut t, P0, &["Opt", "Hill Giant"]);
+        let now = stack_library(&mut t, P0, &["Opt", "Hill Giant"]);
         witch_hits(&mut t, second);
-        let names: &[&'static str] = if case == Case::Same {
-            &["Divination"]
+        let (name, card) = if case == Case::Same {
+            ("Divination", before[0])
         } else {
-            &["Opt"]
+            ("Opt", now[0])
         };
-        let seen = picks(&mut t, P0, &[names]);
+        let from = t.asked().len();
+        t.answer_choose_moved(P0, &[e(card)]);
         t.resolve();
-        assert_eq!(stack_names(&t), names, "{case:?}");
+        assert_eq!(stack_names(&t), vec![name], "{case:?}");
         // Opt, and Divination only for the Scarlet Witch that exiled it.
-        let offered = seen.lock().unwrap().seen[0].len();
+        let offered = choice_candidates(&t, from)[0].len();
         assert_eq!(offered, if case == Case::Same { 2 } else { 1 }, "{case:?}");
         t.resolve_all();
         // Left behind for good.
-        assert_eq!(t.in_exile("Divination"), case != Case::Same);
+        let zone = if case == Case::Same {
+            Zone::Graveyard(P0)
+        } else {
+            Zone::Exile
+        };
+        assert_eq!(t.zone(before[0]), zone);
     }
 }
 
@@ -209,14 +227,14 @@ fn west_coast_expansion_casts_a_hero_as_it_resolves_or_not_at_all() {
     // X = 5 or 4; Medusa is a Hero, Craw Wurm isn't.
     for (x, cast) in [(5, true), (5, false), (4, true)] {
         let mut t = TestGame::new(2);
-        let medusa = t.hand(P0, "Medusa, Royal Inhuman");
+        let medusa = t.hand(P0, "Medusa, Inhuman Queen");
         let wurm = t.hand(P0, "Craw Wurm");
         rich(&mut t, P0);
         let card = t.hand(P0, EXPANSION);
         t.cast(P0, card).x(x).go();
         let hand = t.hand_size(P0);
         let names: &[&'static str] = if cast && x == 5 {
-            &["Medusa, Royal Inhuman"]
+            &["Medusa, Inhuman Queen"]
         } else {
             &[]
         };
@@ -264,10 +282,7 @@ fn glorious_purpose_casts_any_number_as_its_ability_resolves() {
         t.settle();
         assert_eq!(waiting(&t, purpose), 1);
         let hand = t.hand_size(P0);
-        let lists: Vec<&[&'static str]> = (cast.iter().map(std::slice::from_ref))
-            .chain([&[][..]])
-            .collect();
-        let seen = picks(&mut t, P0, &lists);
+        let seen = picks(&mut t, P0, &[cast]);
         t.resolve();
         assert!(!t.on_battlefield(purpose));
         let mut on_stack = stack_names(&t);
@@ -327,8 +342,12 @@ fn dragon_man_is_cast_from_the_graveyard_at_the_usual_time() {
     t.advance_to(P0, Step::PrecombatMain);
     only_mana(&mut t, P0, "WUCC");
     t.answer_choose(P0, &[e(in_hand)]);
-    t.cast(P0, card).go();
-    assert_eq!((mana_left(&t, P0), t.zone(in_hand)), (0, Zone::Graveyard(P0)));
+    let way = cast_methods(&mut t, P0, card)[0].clone();
+    t.cast(P0, card).method(way).go();
+    assert_eq!(
+        (mana_left(&t, P0), t.zone(in_hand)),
+        (0, Zone::Graveyard(P0))
+    );
     t.resolve_all();
     assert!(t.on_battlefield(card));
     // With an empty hand it can't be cast.
@@ -384,10 +403,11 @@ fn cards_extract_power_exiled_are_played_at_their_usual_times() {
         if land {
             let own = t.g.current(own);
             assert!(can_play_land(&mut t, P0, own));
-            t.play_land(P0, own);
+            t.play_land(P0, own).unwrap();
             assert!(!can(&mut t));
         } else {
-            t.cast(P0, card).go();
+            let free = cast_methods(&mut t, P0, card)[0].clone();
+            t.cast(P0, card).method(free).go();
             assert_eq!(mana_left(&t, P0), 0);
             assert_eq!(stack_names(&t), vec![name]);
         }
@@ -439,7 +459,11 @@ fn a_discovered_card_is_cast_with_any_of_its_characteristics_that_are_small_enou
         ("Fire // Ice", 4, Some(&["Fire", "Ice"])),
         ("Fire // Ice", 3, None),
         ("Research // Development", 6, None),
-        ("Research // Development", 7, Some(&["Research", "Development"])),
+        (
+            "Research // Development",
+            7,
+            Some(&["Research", "Development"]),
+        ),
     ];
     for (name, n, want) in cases {
         let faces = want.map_or(1, |w| w.len());

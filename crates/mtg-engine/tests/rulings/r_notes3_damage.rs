@@ -80,7 +80,11 @@ fn heroic_sacrifice_moves_later_damage_only_and_keeps_its_source_and_kind() {
     deal(&mut t, &[(tim, P0.into(), 1)], false);
     deal(
         &mut t,
-        &[(giant, e(bears), 2), (giant, e(theirs), 2), (tim, P1.into(), 1)],
+        &[
+            (giant, e(bears), 2),
+            (giant, e(theirs), 2),
+            (tim, P1.into(), 1),
+        ],
         true,
     );
     let got = hits(&t)[before..].to_vec();
@@ -141,18 +145,12 @@ fn heroic_sacrifice_needs_the_creature_to_be_there_to_be_dealt_damage() {
                 move_to(&mut t, hero, Zone::Exile);
                 move_to(&mut t, hero, Zone::Battlefield);
             }
-            "no creature any more" => modify_until_eot(
-                &mut t,
-                hero,
-                vec![set_types(CardType::Enchantment)],
-            ),
+            "no creature any more" => {
+                modify_until_eot(&mut t, hero, vec![set_types(CardType::Enchantment)])
+            }
             "a planeswalker now" => {
                 t.g.add_counters(e(hero), "loyalty", 9, None);
-                modify_until_eot(
-                    &mut t,
-                    hero,
-                    vec![set_types(CardType::Planeswalker)],
-                );
+                modify_until_eot(&mut t, hero, vec![set_types(CardType::Planeswalker)]);
             }
             "under P1's control" => give_control(&mut t, hero, P1),
             _ => {}
@@ -189,7 +187,10 @@ fn heroic_sacrifice_can_move_more_than_the_creatures_toughness() {
     sacrifice(&mut t, hero);
     attack_with(&mut t, &team.map(|c| (c, P0.into())));
     t.advance_to(P1, Step::CombatDamage);
-    let sum: u32 = (hits(&t).iter()).filter(|h| h.1 == e(hero)).map(|h| h.2).sum();
+    let sum: u32 = (hits(&t).iter())
+        .filter(|h| h.1 == e(hero))
+        .map(|h| h.2)
+        .sum();
     assert_eq!(sum, 11);
     t.settle();
     assert_eq!(t.life(P0), 20);
@@ -207,7 +208,10 @@ fn heroic_sacrifice_can_move_more_than_the_creatures_toughness() {
     t.g.turn.active = P1;
     t.cast(P1, card).modes(&[0, 1, 1]).go();
     t.resolve();
-    let sum: u32 = (hits(&t).iter()).filter(|h| h.1 == e(hero)).map(|h| h.2).sum();
+    let sum: u32 = (hits(&t).iter())
+        .filter(|h| h.1 == e(hero))
+        .map(|h| h.2)
+        .sum();
     assert_eq!(sum, 1 + 1 + 2 + 2);
     assert_eq!(t.life(P0), 20);
     assert!(!t.on_battlefield(hero) && t.on_battlefield(other));
@@ -422,11 +426,17 @@ fn whoever_is_dealt_the_damage_orders_these_effects_with_others() {
         assert_eq!(who, P1, "{name} {other}");
         assert_eq!(list.len(), 2);
         let ours = (list.iter())
-            .position(|o| o.contains(if name == THOR { "Thor" } else { "Absorbing Man" }))
+            .position(|o| {
+                o.contains(if name == THOR {
+                    "Thor"
+                } else {
+                    "Absorbing Man"
+                })
+            })
             .unwrap_or_else(|| panic!("{list:?}"));
         let pick = if first { ours } else { 1 - ours };
         t.answer(P1, DecisionKind::Replacement, Answer::Index(pick));
-        t.g.deal_damage(giant, to, n, false);
+        deal(&mut t, &[(giant, to, n)], false);
         assert_eq!(options(&t, from).map(|o| o.0), Some(P1));
         let sum: u32 = hits(&t).iter().map(|h| h.2).sum();
         assert_eq!(sum, dealt, "{name} {other} {n} {first}");
@@ -482,7 +492,8 @@ fn combat_damage_is_assigned_before_it_is_doubled() {
         .collect();
     assert!(!got.contains(&(e(bears), 2)), "{got:?}");
     assert_eq!(got.iter().map(|h| h.1).sum::<u32>(), 10);
-    assert!((t.asked()[from..].iter()).any(|(p, d)| *p == P0 && matches!(d, Decision::AssignCombatDamage { .. })));
+    assert!((t.asked()[from..].iter())
+        .any(|(p, d)| *p == P0 && matches!(d, Decision::AssignCombatDamage { .. })));
     let mut t = TestGame::new(2);
     t.battlefield(P0, DUO);
     let baloth = t.battlefield(P0, "Craw Wurm");

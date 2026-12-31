@@ -61,10 +61,7 @@ fn ancestral_communion_copies_itself_once_with_any_of_your_commanders() {
         // P1's commander, under P0's control, isn't P0's.
         let other = leader(&mut t, P1, ISAMARU);
         give_control(&mut t, other, P0);
-        let cards = [
-            t.graveyard(P0, "Forest"),
-            t.graveyard(P0, "Grizzly Bears"),
-        ];
+        let cards = [t.graveyard(P0, "Forest"), t.graveyard(P0, "Grizzly Bears")];
         let spell = cast_rich(&mut t, P0, COMMUNION, &[e(cards[0])]);
         t.settle();
         assert_eq!(abilities_from(&t, spell).len(), copies);
@@ -240,7 +237,10 @@ fn a_legendary_sorcery_is_only_harder_to_cast() {
     assert!(!can(&mut t, two[0]));
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.battlefield(P1, ISAMARU);
-    assert!(!can(&mut t, two[0]), "P1's {ISAMARU}, P0's nonlegendary {bears:?}");
+    assert!(
+        !can(&mut t, two[0]),
+        "P1's {ISAMARU}, P0's nonlegendary {bears:?}"
+    );
     let dog = t.battlefield(P0, ISAMARU);
     assert!(can(&mut t, two[0]));
     move_to(&mut t, dog, Zone::Exile);

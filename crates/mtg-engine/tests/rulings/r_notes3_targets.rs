@@ -180,7 +180,7 @@ fn thing_swing_needs_both_creatures() {
 const THRONE: &str = "Fight for the Throne";
 
 /// P0 (whose commander Isamaru is on the battlefield, if `commander`) casts Fight for the
-/// Throne with a Hill Giant and P1's Craw Wurm as targets.
+/// Throne with a Hill Giant and P1's Craw Wurm (11/9) as targets.
 fn throne(commander: bool) -> (TestGame, ObjectId, ObjectId, ObjectId) {
     supported(THRONE);
     let mut t = crate::r_s13_common::commander_game();
@@ -194,6 +194,7 @@ fn throne(commander: bool) -> (TestGame, ObjectId, ObjectId, ObjectId) {
     };
     let giant = t.battlefield(P0, "Hill Giant");
     let wurm = t.battlefield(P1, "Craw Wurm");
+    grow(&mut t, P1, wurm, 5);
     cast_rich(&mut t, P0, THRONE, &[e(giant), e(wurm)]);
     (t, isamaru, giant, wurm)
 }
@@ -432,12 +433,7 @@ fn spider_mans_target_must_be_small_only_until_the_ability_resolves() {
     release_note!("Spider-Man, Hometown Hero", "e579e23f");
     const SPIDEY: &str = "Spider-Man, Hometown Hero";
     supported(SPIDEY);
-    for (before, after, unblockable) in [
-        (0, 0, true),
-        (1, 0, false),
-        (0, 1, true),
-        (0, 5, true),
-    ] {
+    for (before, after, unblockable) in [(0, 0, true), (1, 0, false), (0, 1, true), (0, 5, true)] {
         let mut t = TestGame::new(2);
         let bears = old(&mut t, P0, "Grizzly Bears");
         let wurm = t.battlefield(P1, "Craw Wurm");

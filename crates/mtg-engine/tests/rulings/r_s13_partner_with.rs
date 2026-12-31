@@ -460,8 +460,14 @@ fn a_partner_with_creature_partners_only_with_its_partner_and_keeps_being_a_comm
     }
     // Akroma has partner itself: with another creature that has it, and with no one else.
     assert!(can_pair("Akroma, Vision of Ixidor", "Krark, the Thumbless"));
-    assert!(!can_pair("Akroma, Vision of Ixidor", "Pippin, Warden of Isengard"));
-    assert!(!can_pair("Akroma, Vision of Ixidor", "Isamaru, Hound of Konda"));
+    assert!(!can_pair(
+        "Akroma, Vision of Ixidor",
+        "Pippin, Warden of Isengard"
+    ));
+    assert!(!can_pair(
+        "Akroma, Vision of Ixidor",
+        "Isamaru, Hound of Konda"
+    ));
     // Pippin or Akroma loses its partner ability (Humility: "All creatures lose all abilities and
     // have base power and toughness 1/1.") but is still a commander: it can go to the
     // command zone, and it's taxed as a commander.
@@ -477,31 +483,31 @@ fn a_partner_with_creature_partners_only_with_its_partner_and_keeps_being_a_comm
             &[("Plains", 7)][..],
         ),
     ] {
-    let lands = |t: &mut TestGame| {
-        for (land, n) in cost {
-            t.lands(P0, land, *n);
-        }
-    };
-    let mut t = commander_game();
-    let pippin = commander(&mut t, P0, name);
-    commander(&mut t, P0, partner);
-    lands(&mut t);
-    t.cast(P0, pippin).go();
-    t.resolve_all();
-    t.battlefield(P1, "Humility");
-    t.g.recompute();
-    let now = t.g.current(pippin);
-    assert!(!t.obj(now).chars.has_keyword(KeywordKind::Partner));
-    assert!(t.obj(now).is_commander);
-    t.answer_yes(P0, true);
-    t.g.destroy(now, None);
-    t.settle();
-    assert_eq!(t.zone(pippin), Zone::Command);
-    assert!(t.obj_now(pippin).is_commander);
-    lands(&mut t);
-    assert!(!castable(&mut t, P0, pippin, CastMethod::Normal));
-    t.lands(P0, "Wastes", 2);
-    assert!(castable(&mut t, P0, pippin, CastMethod::Normal));
+        let lands = |t: &mut TestGame| {
+            for (land, n) in cost {
+                t.lands(P0, land, *n);
+            }
+        };
+        let mut t = commander_game();
+        let pippin = commander(&mut t, P0, name);
+        commander(&mut t, P0, partner);
+        lands(&mut t);
+        t.cast(P0, pippin).go();
+        t.resolve_all();
+        t.battlefield(P1, "Humility");
+        t.g.recompute();
+        let now = t.g.current(pippin);
+        assert!(!t.obj(now).chars.has_keyword(KeywordKind::Partner));
+        assert!(t.obj(now).is_commander);
+        t.answer_yes(P0, true);
+        t.g.destroy(now, None);
+        t.settle();
+        assert_eq!(t.zone(pippin), Zone::Command);
+        assert!(t.obj_now(pippin).is_commander);
+        lands(&mut t);
+        assert!(!castable(&mut t, P0, pippin, CastMethod::Normal));
+        t.lands(P0, "Wastes", 2);
+        assert!(castable(&mut t, P0, pippin, CastMethod::Normal));
     }
 }
 

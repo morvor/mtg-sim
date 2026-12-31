@@ -184,7 +184,13 @@ fn flame_on_counts_the_graveyard_once() {
         let mut t = TestGame::new(2);
         let bears = t.battlefield(P0, "Grizzly Bears");
         let shock = t.graveyard(P0, "Shock");
-        for c in ["Sol Ring", "Forest", "Hill Giant", "Juggernaut", "Dryad Arbor"] {
+        for c in [
+            "Sol Ring",
+            "Forest",
+            "Hill Giant",
+            "Juggernaut",
+            "Dryad Arbor",
+        ] {
             t.graveyard(P0, c);
         }
         t.graveyard(P1, "Shock");
@@ -216,10 +222,7 @@ fn batrocs_last_ability_uses_his_last_power() {
         grow(&mut t, P1, wurm, 9);
         rich(&mut t, P0);
         let card = t.hand(P0, BATROC);
-        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
-        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
-        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(false));
-        t.answer(P0, DecisionKind::Number, Answer::Number(2));
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Number(2));
         t.cast(P0, card).go();
         t.clear_answers();
         t.answer_targets(P0, &[e(wurm), P1.into()]);

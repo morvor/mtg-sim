@@ -75,7 +75,12 @@ fn what_stilt_man_took_cant_be_sacrificed() {
     // An effect that instructs P0 to sacrifice it, by name.
     let mut ctx = mtg_engine::eval::Ctx::new(None, P0);
     ctx.targets = vec![vec![e(stone)]];
-    t.g.exec(&Effect::SacrificeObjects { what: Sel::Target(0) }, &mut ctx);
+    t.g.exec(
+        &Effect::SacrificeObjects {
+            what: Sel::Target(0),
+        },
+        &mut ctx,
+    );
     t.settle();
     assert!(t.on_battlefield(stone));
     // At the end of P0's next turn it can be sacrificed again, by P1.
@@ -105,7 +110,9 @@ fn something_else_has_to_be_sacrificed_than_what_stilt_man_took() {
         rob(&mut t, stone);
         let stilt = t.named_on_battlefield(STILT_MAN)[0];
         move_to(&mut t, stilt, Zone::Exile);
-        let own: Vec<ObjectId> = (0..mine).map(|_| t.battlefield(P0, "Ornithopter")).collect();
+        let own: Vec<ObjectId> = (0..mine)
+            .map(|_| t.battlefield(P0, "Ornithopter"))
+            .collect();
         t.advance_to(P1, Step::End);
         t.battlefield(P1, BRAIDS);
         let from = t.asked().len();
@@ -437,5 +444,78 @@ fn arzakons_token_is_the_card_black_lotus() {
         t.activate(p, lotus, 0, &[]).unwrap();
         assert_eq!(mana_left(&t, p), 3);
         assert!(!t.on_battlefield(lotus));
+    }
+}
+
+// --- Conjured cards --------------------------------------------------------------------------------------
+
+#[test]
+fn a_conjured_card_needs_no_copy_and_obeys_no_deck_rule() {
+    // The note is printed for Pinchy McStingbutt, but its example is Overcooked's.
+    release_note!("Pinchy McStingbutt", "7f659b17");
+    cr!("100.2b");
+    // Overcooked: "Celebration — At the beginning of your end step, create a Food token. If two or
+    // more nonland permanents entered the battlefield under your control this turn, instead conjure
+    // a card named Food Fight onto the battlefield."
+    supported("Overcooked");
+    supported("Food Fight");
+    // A Limited deck with Overcooked, from a card pool without Food Fight, which can't be in it.
+    let of = |names: &[(&str, usize)]| -> Vec<_> {
+        (names.iter())
+            .flat_map(|(name, n)| std::iter::repeat_with(|| card(name)).take(*n))
+            .collect()
+    };
+    let pool = of(&[("Overcooked", 1), ("Grizzly Bears", 22)]);
+    let deck = of(&[("Overcooked", 1), ("Grizzly Bears", 22), ("Forest", 17)]);
+    assert_eq!(deck::check_limited(&deck, &pool), vec![]);
+    let with_one = of(&[("Food Fight", 1), ("Grizzly Bears", 22), ("Forest", 17)]);
+    assert!(matches!(
+        &deck::check_limited(&with_one, &pool)[..],
+        [deck::DeckProblem::NotInPool { name, .. }] if name == "Food Fight"
+    ));
+    // With none in the game, and as the fifth of a player who already has four.
+    for had in [0, 4] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Overcooked");
+        for _ in 0..had {
+            t.battlefield(P0, "Food Fight");
+        }
+        for _ in 0..2 {
+            enter(&mut t, P0, "Grizzly Bears");
+        }
+        t.settle();
+        let named = |t: &TestGame| -> Vec<ObjectId> {
+            (t.g.objects.iter())
+                .filter(|o| o.chars.name == "Food Fight" && o.zone != Zone::Nowhere)
+                .map(|o| o.id)
+                .collect()
+        };
+        let before = named(&t);
+        assert_eq!(before.len(), had);
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        assert_eq!(tokens(&t, P0), []);
+        let new: Vec<ObjectId> = (named(&t).into_iter())
+            .filter(|o| !before.contains(o))
+            .collect();
+        assert_eq!(new.len(), 1);
+        let conjured = t.g.obj(new[0]);
+        assert!(conjured.is_card() && !conjured.is_token());
+        assert_eq!(
+            (conjured.owner, conjured.zone),
+            (P0, Zone::Battlefield),
+            "{had}"
+        );
+        // It's the card, with its text: "Artifacts you control have '{2}, Sacrifice this artifact:
+        // It deals damage to any target equal to 1 plus the number of permanents named Food Fight
+        // you control.'"
+        let artifact = t.battlefield(P0, "Ornithopter");
+        t.lands(P0, "Forest", 2);
+        t.g.turn.priority = Some(P0);
+        t.answer_targets(P0, &[P1.into()]);
+        let activated = activate_containing(&mut t, P0, artifact, "any target");
+        activated.expect("the ability Food Fight gives");
+        t.resolve_all();
+        assert_eq!(t.life(P1), 20 - 2 - had as i32);
     }
 }

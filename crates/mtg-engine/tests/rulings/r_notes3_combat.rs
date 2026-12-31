@@ -368,7 +368,11 @@ fn silver_surfers_target_attacks_the_player_only_if_it_can_and_it_is_free() {
         to_combat(&mut t, P1);
         let must = matches!(case, Case::Free | Case::CostlyElsewhere);
         assert_eq!(legal_attack(&mut t, &[]), !must, "{case:?}");
-        assert_eq!(legal_attack(&mut t, &[(bears, P0.into())]), !must, "{case:?}");
+        assert_eq!(
+            legal_attack(&mut t, &[(bears, P0.into())]),
+            !must,
+            "{case:?}"
+        );
         let can = !matches!(case, Case::Tapped | Case::Sick);
         assert_eq!(legal_attack(&mut t, &[(giant, P2.into())]), can, "{case:?}");
         // Attacking P0 instead isn't good enough.
@@ -393,22 +397,22 @@ fn wkabi_looks_for_the_artifact_both_times() {
     release_note!("W'Kabi, Shield of the Nation", "ef6d7444");
     const WKABI: &str = "W'Kabi, Shield of the Nation";
     supported(WKABI);
-    // The artifact as P0 attacks and as the ability resolves (Juggernaut has mana value 4,
-    // Precursor Golem 5, Sol Ring 1).
+    // The artifact as P0 attacks and as the ability resolves (Thran Dynamo has mana value 4,
+    // Gilded Lotus 5, Sol Ring 1).
     for (first, then, triggers, rhinos) in [
         (None, None, 0, 0),
         (Some("Sol Ring"), None, 0, 0),
-        (Some("Juggernaut"), Some("Juggernaut"), 1, 1),
-        (Some("Juggernaut"), Some("Precursor Golem"), 1, 1),
-        (Some("Juggernaut"), Some("Sol Ring"), 1, 0),
-        (Some("Juggernaut"), None, 1, 0),
-        (None, Some("Juggernaut"), 0, 0),
+        (Some("Thran Dynamo"), Some("Thran Dynamo"), 1, 1),
+        (Some("Thran Dynamo"), Some("Gilded Lotus"), 1, 1),
+        (Some("Thran Dynamo"), Some("Sol Ring"), 1, 0),
+        (Some("Thran Dynamo"), None, 1, 0),
+        (None, Some("Thran Dynamo"), 0, 0),
     ] {
         let mut t = TestGame::new(2);
         let wkabi = t.battlefield(P0, WKABI);
         let leader = t.battlefield(P0, "Isamaru, Hound of Konda");
         lead(&mut t, P0, leader);
-        t.battlefield(P1, "Juggernaut");
+        t.battlefield(P1, "Thran Dynamo");
         let artifact = first.map(|n| t.battlefield(P0, n));
         attack_with(&mut t, &[(leader, P1.into())]);
         let case = format!("{first:?} {then:?}");
@@ -436,7 +440,7 @@ fn wkabi_looks_for_the_artifact_both_times() {
     let leader = t.battlefield(P0, "Isamaru, Hound of Konda");
     let bears = t.battlefield(P0, "Grizzly Bears");
     lead(&mut t, P0, leader);
-    t.battlefield(P0, "Juggernaut");
+    t.battlefield(P0, "Thran Dynamo");
     attack_with(&mut t, &[(bears, P1.into())]);
     assert_eq!(waiting(&t, wkabi), 0);
 }

@@ -216,7 +216,11 @@ fn the_legend_rule_compares_only_the_noncreatures_while_the_council_is_there() {
             }
             let all: Vec<ObjectId> = animated.iter().chain(&plain).copied().collect();
             // Which are compared.
-            let compared = if with_council { plain.clone() } else { all.clone() };
+            let compared = if with_council {
+                plain.clone()
+            } else {
+                all.clone()
+            };
             let from = t.asked().len();
             if compared.len() > 1 {
                 t.answer_choose(P0, &[e(*compared.last().unwrap())]);
@@ -606,7 +610,10 @@ fn each_of_mister_fantastics_copies_can_have_new_targets() {
     // player controls". All, one, or none of them are changed.
     for change in [[false, false], [true, false], [false, true], [true, true]] {
         let mut t = TestGame::new(3);
-        let first = [t.battlefield(P1, "Craw Wurm"), t.battlefield(P2, "Craw Wurm")];
+        let first = [
+            t.battlefield(P1, "Craw Wurm"),
+            t.battlefield(P2, "Craw Wurm"),
+        ];
         let second = [
             t.battlefield(P1, "Colossal Dreadmaw"),
             t.battlefield(P2, "Colossal Dreadmaw"),
@@ -668,8 +675,9 @@ fn mister_fantastics_copies_keep_the_mode_and_make_their_own_choices() {
         let trigger = abilities_from(&t, mary)[0];
         let from = t.asked().len();
         let copies = stretch(&mut t, trigger, &[]);
-        assert!(!(t.offered_since(from).iter())
-            .any(|(_, d)| matches!(d, Decision::ChooseModes { .. })));
+        assert!(
+            !(t.offered_since(from).iter()).any(|(_, d)| matches!(d, Decision::ChooseModes { .. }))
+        );
         for c in [copies[0], copies[1], trigger] {
             assert_eq!(modes_on_stack(&t, c), vec![mode]);
             assert_eq!(chosen_of(&t, c).len(), 1);
@@ -681,7 +689,11 @@ fn mister_fantastics_copies_keep_the_mode_and_make_their_own_choices() {
     }
     // Mister Fantastic doesn't pay for the copies: Invisible Woman's "you may pay {R}{G}{W}{U}.
     // When you do, ..." is paid for each that resolves, or not.
-    for pay in [[true, true, true], [true, false, true], [false, true, false]] {
+    for pay in [
+        [true, true, true],
+        [true, false, true],
+        [false, true, false],
+    ] {
         let mut t = TestGame::new(2);
         let woman = t.battlefield(P0, "Invisible Woman");
         let giant = t.battlefield(P0, "Hill Giant");
@@ -722,11 +734,7 @@ fn cast_batroc(t: &mut TestGame, n: usize, mana: &str) -> Option<ObjectId> {
     supported(BATROC);
     only_mana(t, P0, mana);
     let card = t.hand(P0, BATROC);
-    for _ in 0..n {
-        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
-    }
-    t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(false));
-    t.answer(P0, DecisionKind::Number, Answer::Number(n as i64));
+    t.answer(P0, DecisionKind::OptionalCost, Answer::Number(n as i64));
     let r = t.cast(P0, card).try_go().ok();
     t.clear_answers();
     r
@@ -789,8 +797,9 @@ fn a_permanent_that_wasnt_cast_cant_be_kicked() {
     rich(&mut t, P0);
     let from = t.asked().len();
     let batroc = enter(&mut t, P0, BATROC);
-    assert!(!(t.offered_since(from).iter())
-        .any(|(_, d)| matches!(d, Decision::OptionalCost { .. })));
+    assert!(
+        !(t.offered_since(from).iter()).any(|(_, d)| matches!(d, Decision::OptionalCost { .. }))
+    );
     assert_eq!((t.pt(batroc), plus1(&t, batroc)), ((2, 2), 0));
     let mana = mana_left(&t, P0);
     t.resolve_all();
@@ -798,8 +807,7 @@ fn a_permanent_that_wasnt_cast_cant_be_kicked() {
     // Cast, the same Batroc can be: the question is asked.
     let from = t.asked().len();
     cast_batroc(&mut t, 0, "RCCC").unwrap();
-    assert!((t.offered_since(from).iter())
-        .any(|(_, d)| matches!(d, Decision::OptionalCost { .. } | Decision::ChooseNumber { .. })));
+    assert!((t.offered_since(from).iter()).any(|(_, d)| matches!(d, Decision::OptionalCost { .. })));
 }
 
 #[test]
@@ -830,7 +838,10 @@ fn increases_come_before_reductions_and_the_mana_value_stays() {
             for _ in 0..dearer {
                 t.battlefield(P1, "Sphere of Resistance");
             }
-            let mana = format!("R{}", "C".repeat(total - 1 - usize::from(short && total > 1)));
+            let mana = format!(
+                "R{}",
+                "C".repeat(total - 1 - usize::from(short && total > 1))
+            );
             if total == 1 && short {
                 continue;
             }
@@ -853,8 +864,14 @@ fn increases_come_before_reductions_and_the_mana_value_stays() {
         }
     }
     // Panther Robot ({10}, affinity for artifacts).
-    for (artifacts, dearer, total) in [(0, 0, 10), (4, 0, 6), (4, 2, 8), (10, 0, 0), (12, 1, 0), (12, 3, 1)]
-    {
+    for (artifacts, dearer, total) in [
+        (0, 0, 10),
+        (4, 0, 6),
+        (4, 2, 8),
+        (10, 0, 0),
+        (12, 1, 0),
+        (12, 3, 1),
+    ] {
         let mut t = TestGame::new(2);
         for _ in 0..artifacts {
             t.battlefield(P0, "Ornithopter");

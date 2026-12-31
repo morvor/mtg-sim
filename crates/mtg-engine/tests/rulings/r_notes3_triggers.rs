@@ -297,7 +297,11 @@ fn an_ability_triggered_by_a_spell_resolves_before_it_and_without_it() {
                 "Angel's Mercy" | "Lava Spike" | "Shock" => {
                     assert_eq!(before != after, done, "{what}")
                 }
-                _ => assert_eq!(!t.named_on_battlefield(spell_name).is_empty(), done, "{what}"),
+                _ => assert_eq!(
+                    !t.named_on_battlefield(spell_name).is_empty(),
+                    done,
+                    "{what}"
+                ),
             }
         }
     }
@@ -683,7 +687,11 @@ fn loki_wants_one_creature_and_no_other_target() {
                     "only a creature" => &[e(bears)],
                     _ => &[P1.into()],
                 };
-                let split: Vec<i64> = if targets.len() == 2 { vec![1, 2] } else { vec![3] };
+                let split: Vec<i64> = if targets.len() == 2 {
+                    vec![1, 2]
+                } else {
+                    vec![3]
+                };
                 supported("Arc Lightning");
                 let card = t.hand(P0, "Arc Lightning");
                 t.answer(P0, DecisionKind::Divide, Answer::Numbers(split));
@@ -693,11 +701,7 @@ fn loki_wants_one_creature_and_no_other_target() {
         t.settle();
         assert_eq!(waiting(&t, loki), triggers, "{case}");
         t.resolve();
-        assert_eq!(
-            t.obj_now(bears).controller == P0,
-            triggers == 1,
-            "{case}"
-        );
+        assert_eq!(t.obj_now(bears).controller == P0, triggers == 1, "{case}");
     }
 }
 
@@ -707,12 +711,16 @@ fn hawkeye_sees_the_creature_he_dies_with() {
     release_note!("Hawkeye, Avenging Archer", "0d45ee85");
     const HAWKEYE: &str = "Hawkeye, Avenging Archer";
     supported(HAWKEYE);
-    // Hawkeye (3/4) and P1's creature deal each other damage in combat; whether both die.
-    for (name, both) in [("Hill Giant", false), ("Phyrexian Obliterator", false), ("Trained Armodon", false), ("Ball Lightning", true)] {
+    // Hawkeye (3/4) and P1's creature deal each other damage in combat; whether he dies.
+    for (name, he_dies) in [
+        ("Hill Giant", false),
+        ("Craw Wurm", true),
+        ("Trained Armodon", false),
+        ("Ball Lightning", true),
+    ] {
         let mut t = TestGame::new(2);
         let hawkeye = t.battlefield(P0, HAWKEYE);
         let other = t.battlefield(P1, name);
-        // Another creature of P1's that he didn't damage dies at the same time.
         attack_with(&mut t, &[(hawkeye, P1.into())]);
         t.answer(
             P1,
@@ -722,7 +730,7 @@ fn hawkeye_sees_the_creature_he_dies_with() {
         t.advance_to(P0, Step::CombatDamage);
         t.settle();
         let dead = !t.on_battlefield(other);
-        assert_eq!(!t.on_battlefield(hawkeye), both, "{name}");
+        assert_eq!(!t.on_battlefield(hawkeye), he_dies, "{name}");
         assert_eq!(waiting(&t, hawkeye), usize::from(dead), "{name}");
         let hand = t.hand_size(P0);
         t.resolve_all();
@@ -739,7 +747,7 @@ fn hawkeye_sees_the_creature_he_dies_with() {
         t.activate(P0, hawkeye, 0, &[e(c)]).unwrap();
         t.resolve();
     }
-    cast_new(&mut t, P1, "Day of Judgment", &[]);
+    cast_new(&mut t, P0, "Day of Judgment", &[]);
     t.resolve();
     assert!(creatures(&t, P0).is_empty() && creatures(&t, P1).is_empty());
     assert_eq!(waiting(&t, hawkeye), 1);
@@ -800,7 +808,12 @@ fn typhoid_marys_mode_is_known_while_her_ability_is_on_the_stack() {
         let (hand, life, theirs) = (t.hand_size(P0), t.life(P0), t.life(P1));
         t.resolve();
         let treasures = tokens(&t, P0).len();
-        let got = (treasures, t.hand_size(P0) - hand, t.life(P0) - life, theirs - t.life(P1));
+        let got = (
+            treasures,
+            t.hand_size(P0) - hand,
+            t.life(P0) - life,
+            theirs - t.life(P1),
+        );
         let wanted = [(1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 2, 2)][mode[0]];
         assert_eq!(got, wanted);
         if seen.len() == 3 {
