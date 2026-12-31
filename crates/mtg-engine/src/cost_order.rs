@@ -29,7 +29,7 @@ use crate::events::MoveCause;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::kwa::evidence_forage::{enough_evidence, foods};
-use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, SpendContext};
+use crate::mana::{CostNeed, FedFirst, FedToDelve, ManaCost, ManaSymbol, SpendContext};
 use crate::mana_abilities::{cards_with_mana_abilities, needs_met, payable_by, plan_payment_by};
 use crate::object::{Characteristics, FaceState, GameObject, Zone};
 use crate::replacement::{EtbInfo, MoveEv, ReplEvent};
@@ -791,8 +791,31 @@ pub(crate) fn spend_with_fed_cards(
     reserve: Option<ObjectId>,
     ctx: &Ctx,
 ) -> Option<SpendContext> {
-    spend_with_own_cards(g, p, need, parts, src, chars, spend, reserve, ctx)
-        .or_else(|| fed_by_choice(g, p, need, parts, src, chars, spend, reserve, ctx))
+    spend_with_own_cards(g, p, need, parts, src, chars, spend, reserve, ctx).or_else(|| {
+        let mut ways = fed_by_choice(g, p, need, parts, src, chars, spend, reserve, ctx, false);
+        ways.pop()
+    })
+}
+
+/// [`spend_with_fed_cards`], as the cost is paid: if a permanent has to be chosen to be sacrificed
+/// for its card to be exiled ([`fed_by_choice`]), one for each that can be, for the player to
+/// choose. Empty if there's no such payment.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn ways_to_spend_with_fed_cards(
+    g: &Game,
+    p: PlayerId,
+    need: &ManaCost,
+    parts: &[&CostPart],
+    src: Option<ObjectId>,
+    chars: &Characteristics,
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+    ctx: &Ctx,
+) -> Vec<SpendContext> {
+    match spend_with_own_cards(g, p, need, parts, src, chars, spend, reserve, ctx) {
+        Some(way) => vec![way],
+        None => fed_by_choice(g, p, need, parts, src, chars, spend, reserve, ctx, true),
+    }
 }
 
 /// The most ways to choose a permanent for a mana ability that sacrifices one that are tried
@@ -807,7 +830,7 @@ const MAX_FED_WAYS: usize = 60;
 /// before that if the rest of the cost needs it. Tried only when there's no other payment, with
 /// one such permanent, where its card is the last one the cost lacks: each try plays out the
 /// sacrifice on a copy of the game. (An ability exists independently of its source once it's
-/// been activated, CR 113.7a.)
+/// been activated, CR 113.7a.) The first way found, or one for `each` permanent.
 #[allow(clippy::too_many_arguments)]
 fn fed_by_choice(
     g: &Game,
@@ -819,7 +842,8 @@ fn fed_by_choice(
     spend: &SpendContext,
     reserve: Option<ObjectId>,
     ctx: &Ctx,
-) -> Option<SpendContext> {
+    each: bool,
+) -> Vec<SpendContext> {
     let takes = Takes::of(g, p, parts, src, Some(chars), ctx);
     let exiling = parts.iter().filter(|c| judged_together(c));
     let exiling = exiling.filter_map(|c| Some((c, exiled_filter(c)?)));
@@ -839,14 +863,14 @@ fn fed_by_choice(
         objects.extend(cards.map(|o| o.id));
     }
     if objects.is_empty() {
-        return None;
+        return Vec::new();
     }
     let ways = crate::mana_abilities::ways_to_feed(g, p, spend, reserve, &objects);
     // Whether the mana could be paid at all, before trying them.
     if ways.is_empty() || !payable_by(g, p, need, spend, reserve) {
-        return None;
+        return Vec::new();
     }
-    ways.into_iter().take(MAX_FED_WAYS).find_map(|first| {
+    let with = |first: FedFirst| {
         if put_elsewhere(g, p, first.object, MoveCause::Sacrifice) {
             return None;
         }
@@ -861,7 +885,19 @@ fn fed_by_choice(
         let mut spend = spend.clone();
         spend.fed.first = Some(first);
         spend_with_own_cards(&now, p, need, parts, src, chars, &spend, reserve, ctx)
-    })
+    };
+    let mut out: Vec<SpendContext> = Vec::new();
+    for first in ways.into_iter().take(MAX_FED_WAYS) {
+        let sacrificed = |s: &SpendContext| s.fed.first.as_ref().map(|f| f.object);
+        if out.iter().any(|s| sacrificed(s) == Some(first.object)) {
+            continue;
+        }
+        out.extend(with(first));
+        if !each && !out.is_empty() {
+            break;
+        }
+    }
+    out
 }
 
 /// [`spend_with_fed_cards`] with permanents sacrificed only for their own mana.

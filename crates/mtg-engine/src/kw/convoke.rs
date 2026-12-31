@@ -362,8 +362,9 @@ pub(crate) fn price_once_tapped(
             any_payment: !priced,
             ..super::spend_context(g, p, spell, &chars, &method, cost, by)
         };
-        let (plan, _) = super::plan_leaving(g, p, spell, cost, m, &spend, by, taken.to_vec())?;
-        Some(Price::of(g, p, &plan))
+        let (plan, spend) =
+            super::plan_leaving(g, p, spell, cost, m, &spend, by, taken.to_vec())?;
+        Some(Price::of(g, p, &plan, &spend))
     };
     let rests = super::left_by_those_after(g, p, spell, cost);
     let mut prices = rests

@@ -3,7 +3,8 @@
 //!
 //! In this order, the first that differs decides:
 //!
-//! 1. whether the damage and the life bring the player to 0 life or less;
+//! 1. whether the damage and the life, with what the rest of the cost takes, bring the player to 0
+//!    life or less;
 //! 2. how many abilities sacrifice, exile or discard something that doesn't exist for that;
 //! 3. the life paid and lost and the damage taken;
 //! 4. how many use up what's made for its mana (Treasure, Lotus Petal: [`of_itself`]);
@@ -17,6 +18,7 @@ use super::{ManaSource, Plan};
 use crate::ability::*;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
+use crate::mana::SpendContext;
 use crate::object::GameObject;
 use crate::types::*;
 
@@ -49,11 +51,11 @@ pub struct Harm {
 pub(crate) struct Price {
     /// It brings the player to 0 life or less.
     pub lethal: bool,
-    given_up: usize,
-    life: u32,
-    used_up: usize,
-    otherwise: usize,
-    creatures: usize,
+    pub(super) given_up: usize,
+    pub(super) life: u32,
+    pub(super) used_up: usize,
+    pub(super) otherwise: usize,
+    pub(super) creatures: usize,
 }
 
 impl Price {
@@ -96,15 +98,17 @@ impl Price {
         }
     }
 
-    /// Of the payment `plan` made by `p`.
-    pub fn of(g: &Game, p: PlayerId, plan: &Plan) -> Price {
+    /// Of the payment `plan` made by `p` with `spend`: with the life the rest of the cost takes, it
+    /// may be the one that brings the player to 0.
+    pub fn of(g: &Game, p: PlayerId, plan: &Plan, spend: &SpendContext) -> Price {
         let mut price = Price::of_life(plan.symbol_life);
         for (s, _) in plan.iter() {
             price.add(Price::with(life_of(s), s.cost_rank));
         }
         let gained: u32 = plan.iter().map(|(s, _)| s.gains).sum();
         let left = i64::from(g.player(p).life) + i64::from(gained);
-        price.lethal = price.life > 0 && i64::from(price.life) >= left;
+        let lost = i64::from(price.life) + i64::from(spend.life_needed);
+        price.lethal = price.life > 0 && lost >= left;
         price
     }
 }

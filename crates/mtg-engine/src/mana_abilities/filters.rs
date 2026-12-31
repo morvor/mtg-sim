@@ -123,7 +123,7 @@ pub(super) fn plan_with_cheaper_filter(
     let mut reqs: Vec<Req> = reqs.iter().map(with_mana).collect();
     // (Generic mana last, `expand`.)
     reqs.sort_by_key(|r| matches!(r, Req::Generic));
-    let less = |plan: &Plan| Price::of(g, p, plan) < price;
+    let less = |plan: &Plan| Price::of(g, p, plan, spend) < price;
     let mut filters = filters.iter();
     filters.find_map(|ways| with_ways(g, p, &reqs, spend, reserve, &sources, ways, &less))
 }
@@ -193,7 +193,8 @@ fn paid_with_its_own_object(
             by: (s.obj, s.ability.uid),
             left: Vec::new(),
         };
-        if s.obj != f.obj && s.sac_pool.contains(&f.obj) && !takers.contains(&taken) {
+        let may = g.special.payment_limits.may_take(taken.by);
+        if may && s.obj != f.obj && s.sac_pool.contains(&f.obj) && !takers.contains(&taken) {
             takers.push(taken);
         }
     }
@@ -204,7 +205,7 @@ fn paid_with_its_own_object(
         let mut now = looking_ahead(g);
         let apart = now.player(p).mana_pool.mana.len();
         crate::costs_export::untracked(|| {
-            activate_planned(&mut now, p, &act, Vec::new(), apart, reserve)
+            activate_planned(&mut now, p, &act, Default::default(), apart, reserve)
         })?;
         if now.is_live(f.obj) {
             return None;
@@ -904,7 +905,8 @@ fn once_cost_paid(
                 before = pool(&now);
             }
             let keep = kept_for_later(&now, &infos[k..]);
-            activate_planned(&mut now, p, &plan[k], keep, before, reserve)
+            let given_up = given_up(&plan[k + 1..], &infos[k + 1..]);
+            activate_planned(&mut now, p, &plan[k], (keep, given_up), before, reserve)
         })
     })?;
     if now.dirty {

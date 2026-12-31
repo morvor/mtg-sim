@@ -31,7 +31,7 @@ use crate::events::MoveCause;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, SpendContext};
-use crate::mana_abilities::payments::choose_of;
+use crate::mana_abilities::payments::{choose, Ways};
 use crate::mana_abilities::price::{at_the_least, Price};
 use crate::mana_abilities::{activate_plan, looking_ahead, not_needed, payable_by, Plan};
 use crate::object::{CastMethod, Characteristics, Zone};
@@ -85,8 +85,19 @@ impl KeywordRules for Delve {
         if let Some(first) = ahead(g) {
             // (What's activated now is asked about now, and then it's all of the payment.)
             let now = first.until > 0 || first.counts_cards(g, p, spell);
+            let all = |_: &Game, _| false;
+            let ways = Ways {
+                plan: &|a: &Ahead| &a.plan,
+                again: &|g: &Game, _: &Ahead| ahead(g),
+                make: &|g: &mut Game, a: &Ahead| {
+                    activate_plan(g, p, &a.plan, &a.spend, Some(spell), all)?;
+                    g.pay_life(p, a.plan.symbol_life).then_some(())
+                },
+                life_needed: first.spend.life_needed,
+                fed: false,
+            };
             let (ahead, chosen) = match (now, &cost.mana) {
-                (true, Some(m)) => choose_of(g, p, m, Some(spell), first, |a| &a.plan, ahead),
+                (true, Some(m)) => choose(g, p, m, Some(spell), first, Vec::new(), &ways),
                 _ => (first, None),
             };
             let all = ahead.plan.len();
@@ -340,6 +351,7 @@ pub(crate) fn leaves_out_fed_cards(
 }
 
 /// A payment planned before the cards to exile are chosen.
+#[derive(Clone)]
 struct Ahead {
     /// The mana abilities it activates, in order, what's paid with their mana (the cost without
     /// the generic mana cards are exiled for), and what that's spent on.
@@ -472,7 +484,7 @@ fn plan_with_cards_there(
     let exiling = |g: &Game, n: usize| {
         let n = n as u32;
         let ahead = plan_exiling(g, p, spell, cost, m, &spend, n)?;
-        let price = Price::of(g, p, &ahead.plan);
+        let price = Price::of(g, p, &ahead.plan, &ahead.spend);
         Some(((n, ahead), price))
     };
     let (n, ahead) = at_the_least(g, max as usize + 1, exiling)?;
@@ -532,7 +544,7 @@ fn default_choice(
     let planned = |g: &Game, k: usize| {
         let k = k as u32;
         let ahead = plan_exiling(g, p, spell, cost, m, spend, k)?;
-        let price = Price::of(g, p, &ahead.plan);
+        let price = Price::of(g, p, &ahead.plan, &ahead.spend);
         Some(((k, ahead), price))
     };
     let roughly = |k: &u32| {
