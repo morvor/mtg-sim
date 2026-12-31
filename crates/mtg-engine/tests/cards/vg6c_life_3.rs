@@ -1012,6 +1012,15 @@ fn you_do_something() {
             t.play_land(P0, land).expect("the land for the turn");
             let land = t.hand(P0, "Forest");
             assert!(t.play_land(P0, land).is_err());
+            // The Jace token its other ability makes: a token, and not legendary.
+            vanish(t, c);
+            enters(t, P0, n, 1);
+            let mut made = all_tokens(t, P0).into_iter();
+            let walker = made.find(|x| t.obj(*x).is(CardType::Planeswalker));
+            act(t, P0, walker.expect("Jace"), "surveil 1", &[]).expect("a loyalty ability");
+            stacked(t, 2, "you activated a loyalty ability");
+            t.resolve_all();
+            life_is(t, &[25, 19]);
             unasked(t);
         }),
         // "Seek out — Whenever you draw your second card each turn, you gain 4 life."
