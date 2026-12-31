@@ -58,6 +58,11 @@ machine was about a third slower than for the table.
 Its second part (Dec 25; the machine as busy) changes what the payment planner searches for, and on
 these boards not the time it takes: `mana` 0.62 / 0.60 ms and 2.70 ms, layered board 1.06 ms.
 
+Item mana-payment-question (Dec 31; nothing beside it): what a payment costs is worked out anew, and
+others are planned only where every one costs more than tapped permanents, which none here does:
+`mana` 440 / 415 µs and 2.34 ms, layered board 0.90 ms, airships 0.92 ms, combat 2.16 ms, the game
+198 ms (last measured on Dec 12).
+
 `recompute` is 16% faster (criterion: −18 to −15%). The others are within this VM's run-to-run
 noise: three more alternating runs of `combat` (each binary first in turn) gave −0.1 to +5%,
 −1.5 to +2.8% and −1.5 to +2.3% for the base against the item's engine, and instruction counts
