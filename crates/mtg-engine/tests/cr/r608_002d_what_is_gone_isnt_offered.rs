@@ -214,7 +214,8 @@ fn any_number_of_counters_goes_up_to_how_many_can_be_moved() {
     t.g.add_counters(e(bears), "flying", 1, None);
     t.lands(P0, "Plains", 5);
     let from = t.asked().len();
-    t.activate(P0, defense, 0, &[e(bears), e(giant)]);
+    t.activate(P0, defense, 0, &[e(bears), e(giant)])
+        .expect("activated");
     t.answer(P0, DecisionKind::Number, Answer::Number(1));
     t.answer(P0, DecisionKind::Number, Answer::Number(1));
     t.resolve();
