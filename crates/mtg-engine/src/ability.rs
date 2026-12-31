@@ -434,6 +434,7 @@ pub fn is_triggered_mana_ability(trigger: &TriggerCond, body: &Body) -> bool {
             // "its controller may add an additional {U}" (Snowfall): optional mana, or
             // mana depending on a condition ("If that Island is snow, ... instead").
             Effect::May { effect, .. } => could_add_mana(effect),
+            Effect::PersistentMana(effect) | Effect::CombatMana(effect) => could_add_mana(effect),
             Effect::If {
                 then, otherwise, ..
             } => could_add_mana(then) || could_add_mana(otherwise),
