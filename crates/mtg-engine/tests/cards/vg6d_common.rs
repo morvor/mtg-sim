@@ -10,7 +10,12 @@ pub use super::vg4b_common::{mode_choices, yn};
 pub use super::vg4e_common::{names, revealed_by, stack_library, was_revealed};
 pub use super::vg4f_common::{dealt, lore, one_at, p1, plus, quiet};
 pub use super::vg6_common::*;
-use mtg_engine::object::FaceState;
+use mtg_engine::ability::{vars, Effect, LibraryPosition, Sel};
+use mtg_engine::card::card;
+use mtg_engine::eval::Ctx;
+use mtg_engine::game::Game;
+use mtg_engine::object::{FaceState, ObjKind, StackKind};
+use mtg_engine::replacement::{EtbInfo, MoveEv, TokenCreate};
 use std::collections::BTreeMap;
 
 /// What an object looks like, for comparison.
@@ -320,14 +325,95 @@ impl Snap {
     }
 }
 
+/// A copy of the game before an ability resolves, in which "you" (the player who controls the
+/// ability, CR 109.5) is neither the player whose turn it is (outside combat) nor the owner or
+/// controller of the permanent the ability is from: it has changed hands since it triggered.
+struct Another {
+    t: TestGame,
+    /// What the permanents the abilities are from are called.
+    from: Vec<String>,
+}
+
+/// A copy of the game with the answers queued for it.
+pub fn fork_answered(t: &TestGame) -> TestGame {
+    let f = fork(t);
+    f.script.lock().unwrap().queues = t.script.lock().unwrap().queues.clone();
+    f
+}
+
+impl Another {
+    fn of(t: &TestGame) -> Another {
+        let mut f = fork_answered(t);
+        let mut from = vec![];
+        for a in f.g.stack.clone() {
+            let kind = f.g.obj(a).stack.as_ref().map(|s| s.kind.clone());
+            if let Some(StackKind::Triggered { source, .. }) = kind {
+                if f.g.battlefield.contains(&source) {
+                    from.push(format!("{}@", f.obj_now(source).chars.name));
+                    let p = next_player(&f, f.g.obj(a).controller);
+                    let o = f.g.obj_mut(source);
+                    (o.owner, o.controller, o.base_controller) = (p, p, p);
+                }
+            }
+        }
+        if out_of_combat(&f) {
+            f.g.turn.active = next_player(&f, P0);
+        }
+        f.g.dirty = true;
+        f.g.recompute();
+        Another { t: f, from }
+    }
+
+    /// What `run` does changes the same there as the changes `want` (but for the permanents the
+    /// abilities are from themselves), and P0 is asked `questions` yes/no questions.
+    #[track_caller]
+    fn same(mut self, want: &[&str], questions: usize, run: impl Fn(&mut TestGame)) {
+        let s = snap(&mut self.t);
+        run(&mut self.t);
+        let mut have = s.changes(&mut self.t);
+        let mut want: Vec<String> = want.iter().map(|x| x.to_string()).collect();
+        for v in [&mut have, &mut want] {
+            v.retain(|l| !self.from.iter().any(|f| l.contains(f.as_str())));
+            v.sort();
+        }
+        assert_eq!(
+            have, want,
+            "in another player's turn, from what another owns"
+        );
+        assert_eq!(asked_yes(&self.t, P0), questions, "P0 is asked there too");
+    }
+}
+
 /// Everything on the stack resolves, nobody is asked a yes/no question, and exactly `want`
 /// changes (see [`Snap::changes`]).
 #[track_caller]
 pub fn res(t: &mut TestGame, want: &[&str]) -> Snap {
-    t.settle();
+    res_as(t, &[], want, |t| t.resolve_all())
+}
+
+/// As [`res`], but only in this game: for an ability that has to do with whose turn it is, or
+/// with who controls the permanent it's from.
+#[track_caller]
+pub fn res_here(t: &mut TestGame, want: &[&str]) -> Snap {
+    here(t, &[], want)
+}
+
+/// As [`res_may`], but only in this game (see [`res_here`]).
+#[track_caller]
+pub fn res_may_here(t: &mut TestGame, yes: bool, want: &[&str]) -> Snap {
+    here(t, &[yes], want)
+}
+
+#[track_caller]
+fn here(t: &mut TestGame, yes: &[bool], want: &[&str]) -> Snap {
     let s = snap(t);
+    let mine = asked_yes(t, P0);
+    for y in yes {
+        t.answer_yes(P0, *y);
+    }
     t.resolve_all();
-    assert_eq!(yn(t), s.questions, "nobody is asked a yes/no question");
+    assert_eq!(asked_yes(t, P0), mine + yes.len(), "P0 may");
+    assert_eq!(yn(t), s.questions + yes.len(), "nobody else is asked");
     s.diff(t, want);
     s
 }
@@ -336,35 +422,151 @@ pub fn res(t: &mut TestGame, want: &[&str]) -> Snap {
 /// question, and P0's.
 #[track_caller]
 pub fn res_may(t: &mut TestGame, yes: bool, want: &[&str]) -> Snap {
-    t.settle();
-    let s = snap(t);
-    let mine = asked_yes(t, P0);
-    t.answer_yes(P0, yes);
-    t.resolve_all();
-    assert_eq!(asked_yes(t, P0), mine + 1, "P0 may");
-    assert_eq!(yn(t), s.questions + 1, "only P0 is asked");
-    s.diff(t, want);
-    s
+    res_as(t, &[yes], want, |t| t.resolve_all())
 }
 
 /// The top object of the stack resolves; as [`res`] otherwise.
 #[track_caller]
 pub fn res1(t: &mut TestGame, want: &[&str]) -> Snap {
+    res_as(t, &[], want, |t| {
+        t.resolve();
+    })
+}
+
+/// `run` resolves abilities: P0 answers `yes` to as many yes/no questions, the only ones asked,
+/// and exactly `want` changes, there and in [`Another`]'s game.
+#[track_caller]
+fn res_as(t: &mut TestGame, yes: &[bool], want: &[&str], run: impl Fn(&mut TestGame)) -> Snap {
     t.settle();
+    let run = |t: &mut TestGame| {
+        for y in yes {
+            t.answer_yes(P0, *y);
+        }
+        run(t);
+    };
+    let other = Another::of(t);
     let s = snap(t);
-    t.resolve();
-    assert_eq!(yn(t), s.questions, "nobody is asked a yes/no question");
+    let mine = asked_yes(t, P0);
+    run(t);
+    assert_eq!(asked_yes(t, P0), mine + yes.len(), "P0 may");
+    assert_eq!(yn(t), s.questions + yes.len(), "nobody else is asked");
     s.diff(t, want);
+    other.same(want, yes.len(), run);
     s
 }
 
 /// Asserts that P0's last target choice was of `n.0` to `n.1` targets and offered exactly
-/// `want`.
+/// `want`, tokens or not and whoever owns them.
 #[track_caller]
 pub fn offered_n(t: &TestGame, n: (u32, u32), want: &[Entity]) {
+    offered_as_they_are(t, n, want);
+    tokens_too(t);
+}
+
+/// What's on the stack would have the same legal targets if the permanents were tokens.
+#[track_caller]
+fn tokens_too(t: &TestGame) {
+    let f = as_tokens(t);
+    let (as_tokens, now) = (targets(&f.g), targets(&t.g));
+    assert_eq!(
+        as_tokens, now,
+        "tokens another player owns, in another turn"
+    );
+}
+
+/// As [`offered_n`] for a text with "nontoken": as tokens none of them would be a legal target.
+#[track_caller]
+pub fn offered_nontoken_n(t: &TestGame, n: (u32, u32), want: &[Entity]) {
+    offered_as_they_are(t, n, want);
+    let none = targets(&as_tokens(t).g).iter().all(|v| v.is_empty());
+    assert!(none, "tokens");
+}
+
+/// As [`offered_n`] for a text with "token" (or for other reasons to compare nothing else).
+#[track_caller]
+pub fn offered_as_they_are(t: &TestGame, n: (u32, u32), want: &[Entity]) {
     let c = target_choices(t, P0).pop().expect("no target was chosen");
     assert_eq!(bounds(t), n, "how many targets");
     same(t, &c, want);
+}
+
+/// The legal targets of the spells and abilities on the stack, a list for each time they say
+/// "target".
+fn targets(g: &Game) -> Vec<Vec<Entity>> {
+    let mut v = vec![];
+    for id in &g.stack {
+        let (body, ctx) = (g.stack_body(*id), g.stack_ctx(*id));
+        for m in g.obj(*id).stack.iter().flat_map(|s| &s.chosen) {
+            let specs = match (m.mode, &body.modal) {
+                (Some(m), Some(modal)) => &modal.modes[m].targets,
+                _ => &body.targets,
+            };
+            let of = |s| g.legal_target_candidates(s, &ctx, *id);
+            v.extend(specs.iter().map(of));
+        }
+    }
+    v
+}
+
+/// As the abilities on the stack resolve, the permanents that leave the battlefield are those
+/// in the lines `want` too if all are tokens that another player than their controllers owns
+/// (they cease to exist, CR 111.7), and the other lines of `want` hold.
+#[track_caller]
+pub fn tokens_alike(t: &TestGame, want: &[&str]) {
+    let mut f = as_tokens(t);
+    let s = snap(&mut f);
+    f.resolve_all();
+    let mut have = s.changes(&mut f);
+    let gone = |l: &&str| match l.split_once(" -> ") {
+        Some((a, _)) if a.ends_with(|c: char| c.is_ascii_digit()) && !in_a_zone(a) => {
+            format!("{a} -> gone")
+        }
+        _ => l.to_string(),
+    };
+    let mut want: Vec<String> = want.iter().map(gone).collect();
+    have.sort();
+    want.sort();
+    assert_eq!(have, want, "tokens another player owns");
+}
+
+/// The label is that of a card outside the battlefield ("Forest@L0").
+fn in_a_zone(label: &str) -> bool {
+    let at = label.rsplit('@').next().unwrap_or_default();
+    at.starts_with(|c: char| c.is_ascii_uppercase())
+}
+
+/// The game with every permanent a token owned by another player than its controller ("A token
+/// is subject to anything that affects permanents in general or that affects the token's card
+/// type or subtype", CR 111.6), in another player's turn (outside combat).
+fn as_tokens(t: &TestGame) -> TestGame {
+    let mut f = as_others(t, &t.g.battlefield);
+    if out_of_combat(&f) {
+        f.g.turn.active = next_player(&f, f.g.turn.active);
+    }
+    f
+}
+
+/// The game with the permanents `ids` tokens that another player than their controllers owns.
+fn as_others(t: &TestGame, ids: &[ObjectId]) -> TestGame {
+    let mut f = fork_answered(t);
+    for i in ids {
+        let p = next_player(&f, f.obj_now(*i).controller);
+        let cur = f.g.current(*i);
+        let o = f.g.obj_mut(cur);
+        (o.kind, o.owner) = (ObjKind::Token, p);
+    }
+    f.g.dirty = true;
+    f.g.recompute();
+    f
+}
+
+fn next_player(t: &TestGame, p: PlayerId) -> PlayerId {
+    PlayerId((p.0 + 1) % t.g.players.len() as u8)
+}
+
+/// It's a main phase, an upkeep or an end step.
+fn out_of_combat(t: &TestGame) -> bool {
+    t.g.turn.step.is_main() || matches!(t.g.turn.step, Step::Upkeep | Step::End)
 }
 
 /// [`offered_n`] for exactly one target.
@@ -409,6 +611,9 @@ pub fn nth_offer(t: &TestGame, i: usize, n: (u32, u32), want: &[Entity]) {
     let (c, b) = &v[v.len() - 1 - i];
     assert_eq!(*b, n, "how many targets");
     same(t, c, want);
+    if want.iter().any(|e| matches!(e, Entity::Object(_))) {
+        tokens_too(t);
+    }
 }
 
 /// The last choice among objects (not targets) was `p`'s, of `n.0` to `n.1` of exactly `want`.
@@ -493,17 +698,25 @@ pub fn p0_picks_modes(t: &TestGame) {
     assert!(t.asked().iter().all(whose), "P0 chooses the modes");
 }
 
-/// In a copy of the game: with a regeneration shield, the creature `id` survives what's on
+/// In a copy of the game: with a regeneration shield, the permanent `id` survives what's on
 /// the stack (it's destroyed, and may be regenerated).
 #[track_caller]
 pub fn may_regenerate(t: &TestGame, id: ObjectId) {
-    let mut f = fork(t);
-    let c = pay(&mut f, P1, "Regenerate");
-    f.cast(P1, c).target(id).go();
-    // The answers queued for what is on the stack.
-    f.script.lock().unwrap().queues = t.script.lock().unwrap().queues.clone();
+    let mut f = fork_answered(t);
+    let mut ctx = Ctx::new(None, P1);
+    ctx.vars.insert(vars::IT, vec![obj(id)]);
+    let what = Sel::Var(vars::IT);
+    f.g.exec(&Effect::Regenerate { what }, &mut ctx);
     f.resolve_all();
     assert!(f.on_battlefield(id) && tapped(&f, id), "it regenerated");
+}
+
+/// As [`may_regenerate`] for an ability with "you may destroy": P0 does.
+#[track_caller]
+pub fn if_so_may_regenerate(t: &TestGame, id: ObjectId) {
+    let mut f = fork_answered(t);
+    f.answer_yes(P0, true);
+    may_regenerate(&f, id);
 }
 
 fn modes_are(t: &mut TestGame, m: usize) {
@@ -573,14 +786,94 @@ pub fn voters(t: &TestGame) -> Vec<PlayerId> {
 }
 
 /// Destroys `id` with what triggers left on the stack: exactly `n` abilities (more than there
-/// were).
+/// were), as many if it's a token another player owns.
 #[track_caller]
 pub fn die_n(t: &mut TestGame, id: ObjectId, n: usize) {
-    let before = t.stack_len();
-    let cur = t.g.current(id);
-    t.g.destroy(cur, None);
-    assert!(!t.on_battlefield(id), "it was destroyed");
-    stacked(t, before + n, "it died");
+    let die = |t: &mut TestGame| {
+        let before = t.stack_len();
+        let cur = t.g.current(id);
+        t.g.destroy(cur, None);
+        assert!(!t.on_battlefield(id), "it was destroyed");
+        stacked(t, before + n, "it died");
+    };
+    if n > 0 {
+        die(&mut as_others(t, &[id]));
+    }
+    die(t);
+}
+
+/// As `vg4g_common::attack_n`; as many abilities trigger if the attackers are tokens another
+/// player owns.
+#[track_caller]
+pub fn attack_n(t: &mut TestGame, attackers: &[ObjectId], n: usize) {
+    if n > 0 {
+        super::vg4g_common::attack_n(&mut as_others(t, attackers), attackers, n);
+    }
+    super::vg4g_common::attack_n(t, attackers, n);
+}
+
+/// As `vg4h_common::attack_as` (see [`attack_n`]).
+#[track_caller]
+pub fn attack_as(t: &mut TestGame, attackers: &[(ObjectId, Entity)], n: usize) {
+    if n > 0 {
+        let ids: Vec<ObjectId> = attackers.iter().map(|a| a.0).collect();
+        super::vg4h_common::attack_as(&mut as_others(t, &ids), attackers, n);
+    }
+    super::vg4h_common::attack_as(t, attackers, n);
+}
+
+/// As `vg4h_common::block_n`; as many abilities trigger if the creatures blocking and blocked
+/// are tokens another player owns.
+#[track_caller]
+pub fn block_n(t: &mut TestGame, blocks: &[(ObjectId, ObjectId)], n: usize) {
+    if n > 0 {
+        let ids: Vec<ObjectId> = blocks.iter().flat_map(|b| [b.0, b.1]).collect();
+        super::vg4h_common::block_n(&mut as_others(t, &ids), blocks, n);
+    }
+    super::vg4h_common::block_n(t, blocks, n);
+}
+
+/// As `vg4g_common::strikes` (see [`attack_n`]).
+#[track_caller]
+pub fn strikes(t: &mut TestGame, dp: PlayerId, attackers: &[ObjectId], n: usize) {
+    if n > 0 {
+        super::vg4g_common::strikes(&mut as_others(t, attackers), dp, attackers, n);
+    }
+    super::vg4g_common::strikes(t, dp, attackers, n);
+}
+
+/// As `vg4g_common::pings_n` (see [`attack_n`]).
+#[track_caller]
+pub fn pings_n(t: &mut TestGame, id: ObjectId, to: Entity, n: usize) {
+    if n > 0 {
+        let mut f = as_others(t, &[id]);
+        if let Entity::Object(o) = to {
+            f = as_others(&f, &[o]);
+        }
+        super::vg4g_common::pings_n(&mut f, id, to, n);
+    }
+    super::vg4g_common::pings_n(t, id, to, n);
+}
+
+/// As `vg4g_common::cast_n`; as many abilities trigger for a card another player owns (cast as
+/// if from `p`'s hand).
+#[track_caller]
+pub fn cast_n(t: &mut TestGame, p: PlayerId, name: &str, at: &[Entity], n: usize) -> ObjectId {
+    if n > 0 {
+        let mut f = fork_answered(t);
+        let c = pay(&mut f, p, name);
+        f.g.obj_mut(c).owner = next_player(t, p);
+        cast_card_as(&mut f, p, c, CastMethod::Normal, at, n);
+    }
+    super::vg4g_common::cast_n(t, p, name, at, n)
+}
+
+/// As `vg4g_common::casts` (see [`cast_n`]).
+#[track_caller]
+pub fn casts(t: &mut TestGame, p: PlayerId, name: &str, at: &[Entity], n: usize) -> ObjectId {
+    let s = cast_n(t, p, name, at, n);
+    t.resolve_all();
+    t.g.current(s)
 }
 
 /// A new turn begins for P0 (its first main phase): what happened "this turn" before is over.
@@ -621,11 +914,99 @@ pub fn becomes_monstrous(t: &mut TestGame, name: &str, at: &[Entity], n: usize) 
 }
 
 /// `name` enters for P0 (not cast) and exactly `n` abilities trigger. They stay on the stack.
+/// As many do as a card of P1's or a token enters under P0's control.
 #[track_caller]
 pub fn enters_n(t: &mut TestGame, name: &str, n: usize) -> ObjectId {
     let before = t.stack_len();
+    if n > 0 {
+        let mut f = fork_answered(t);
+        enters_from(&mut f, P1, name);
+        stacked(
+            &mut f,
+            before + n,
+            "a card of P1's entered under P0's control",
+        );
+        let mut f = fork_answered(t);
+        copy_token(&mut f, P0, name);
+        stacked(&mut f, before + n, "a token entered");
+    }
     let id = t.enter(P0, name);
     stacked(t, before + n, "it entered");
+    id
+}
+
+/// The card `name`, owned by `p`, enters under P0's control (not cast).
+pub fn enters_from(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
+    let id = t.g.create_card_object(card(name), p, Zone::Nowhere);
+    let ev = MoveEv {
+        obj: id,
+        to: Zone::Battlefield,
+        pos: LibraryPosition::Top,
+        cause: MoveCause::Effect,
+        by: Some(P0),
+        etb: EtbInfo {
+            controller: Some(P0),
+            ..Default::default()
+        },
+        source: None,
+    };
+    t.g.move_object_ev(ev).expect("it entered")
+}
+
+/// `name` is put onto the battlefield for P0, attacking `at`.
+pub fn enters_attacking(t: &mut TestGame, name: &str, at: Entity) -> ObjectId {
+    let id = t.g.create_card_object(card(name), P0, Zone::Nowhere);
+    let ev = MoveEv {
+        obj: id,
+        to: Zone::Battlefield,
+        pos: LibraryPosition::Top,
+        cause: MoveCause::Effect,
+        by: Some(P0),
+        etb: EtbInfo {
+            controller: Some(P0),
+            attacking: Some(at),
+            ..Default::default()
+        },
+        source: None,
+    };
+    let id = t.g.move_object_ev(ev).expect("it entered");
+    assert!(t.g.is_attacking(id));
+    id
+}
+
+/// "Whenever ~ attacks and isn't blocked" (CR 509.3g): in P0's turn `o` alone is declared as an
+/// attacker, on `p`; an `n` put onto the battlefield attacking then isn't blocked, and exactly
+/// one ability triggers.
+#[track_caller]
+pub fn unblocked_though_not_declared(t: &TestGame, n: &str, o: ObjectId, p: PlayerId) {
+    let mut f = fork(t);
+    attack_as(&mut f, &[(o, pl(p))], 0);
+    enters_attacking(&mut f, n, pl(p));
+    stacked(&mut f, 0, "it entered attacking");
+    f.advance_to(P0, Step::DeclareBlockers);
+    stacked(&mut f, 1, "it wasn't blocked");
+}
+
+/// P0 controls a token that's a copy of the card `name` and that P1 owns (not summoning sick).
+pub fn stolen_token(t: &mut TestGame, name: &str) -> ObjectId {
+    let id = copy_token(t, P1, name);
+    give(t, id, P0);
+    id
+}
+
+/// `p` creates a token that's a copy of the card `name` (not summoning sick).
+pub fn copy_token(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
+    let def = card(name);
+    let spec = TokenCreate {
+        chars: def.faces[0].chars.clone(),
+        card: Some(def),
+        tapped: false,
+        attacking: None,
+        copy_of: None,
+        copy_exceptions: vec![],
+    };
+    let id = t.g.create_tokens(p, spec, 1, None)[0];
+    t.g.obj_mut(id).summoning_sick = false;
     id
 }
 
@@ -649,6 +1030,28 @@ pub fn not_from_hand(t: &mut TestGame, name: &str, n: usize) {
     vanish(t, c);
 }
 
+/// `name`, on the battlefield, triggers "if you cast it from your hand". A Clone cast from the
+/// hand that enters as a copy of it triggers too, one that wasn't cast doesn't, nor does
+/// another creature.
+#[track_caller]
+pub fn cloned_from_hand(t: &mut TestGame, name: &str) {
+    let id = t.named_on_battlefield(name)[0];
+    enters(t, P0, "Watchwolf", 0);
+    for cast in [false, true] {
+        let f = &mut fork(t);
+        f.answer_yes(P0, true);
+        f.answer_choose(P0, &[obj(id)]);
+        if cast {
+            cast_n(f, P0, "Clone", &[], 0);
+            f.resolve();
+        } else {
+            f.enter(P0, "Clone");
+        }
+        stacked(f, usize::from(cast), "a copy entered");
+        assert_eq!(f.named_on_battlefield(name).len(), 2);
+    }
+}
+
 /// Asserts that only P0 has made choices.
 #[track_caller]
 pub fn only_asked_p0(t: &TestGame) {
@@ -658,15 +1061,9 @@ pub fn only_asked_p0(t: &TestGame) {
 /// As [`res_may`] for the top object of the stack.
 #[track_caller]
 pub fn res1_may(t: &mut TestGame, yes: bool, want: &[&str]) -> Snap {
-    t.settle();
-    let s = snap(t);
-    let mine = asked_yes(t, P0);
-    t.answer_yes(P0, yes);
-    t.resolve();
-    assert_eq!(asked_yes(t, P0), mine + 1, "P0 may");
-    assert_eq!(yn(t), s.questions + 1, "only P0 is asked");
-    s.diff(t, want);
-    s
+    res_as(t, &[yes], want, |t| {
+        t.resolve();
+    })
 }
 
 /// P0 casts `name` (no targets), which resolves, and exactly `n` abilities trigger. They stay
@@ -734,17 +1131,7 @@ pub fn only_when_turned_up(n: &str) {
 /// As [`res`], P0 answering `yes` to as many yes/no questions, the only ones asked.
 #[track_caller]
 pub fn res_yes(t: &mut TestGame, yes: &[bool], want: &[&str]) -> Snap {
-    t.settle();
-    let s = snap(t);
-    let mine = asked_yes(t, P0);
-    for y in yes {
-        t.answer_yes(P0, *y);
-    }
-    t.resolve_all();
-    assert_eq!(asked_yes(t, P0), mine + yes.len(), "P0 may");
-    assert_eq!(yn(t), s.questions + yes.len(), "only P0 is asked");
-    s.diff(t, want);
-    s
+    res_as(t, yes, want, |t| t.resolve_all())
 }
 
 /// `id` has haste, and nothing triggers until the end step of `p`'s turn (which it becomes),

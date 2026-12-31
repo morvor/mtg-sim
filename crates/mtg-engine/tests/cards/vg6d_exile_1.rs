@@ -943,7 +943,7 @@ fn it_enters_and_exiles_for_a_while() {
             let own = t.battlefield(P0, "Hill Giant");
             enters_with(t, n, a.bear, &[]);
             offered_n(t, (0, 1), &objs(&[b.bear, d, own]));
-            res(t, &[]);
+            res_here(t, &[]);
             assert_eq!(t.obj_now(a.bear).chars.name, "Grizzly Bears");
             let e = enters_with(t, n, a.bear, &[obj(d)]);
             let mut f = fork(t);
@@ -953,10 +953,22 @@ fn it_enters_and_exiles_for_a_while() {
                 "Grizzly Bears@0 +flying",
                 "Grizzly Bears@0 +vigilance",
             ];
-            res(t, &want);
+            res_here(t, &want);
             assert_eq!(t.obj_now(a.bear).chars.name, "Serra Angel");
             fresh(t);
             assert_eq!(t.pt(a.bear), (4, 4));
+            // Another player controls both from now on: the Aura is still there.
+            {
+                let mut f = fork(t);
+                for i in [a.bear, e] {
+                    let o = f.g.obj_mut(i);
+                    (o.controller, o.base_controller) = (P1, P1);
+                }
+                f.g.dirty = true;
+                fresh(&mut f);
+                assert_eq!((f.zone(d), f.pt(a.bear)), (Zone::Exile, (4, 4)));
+                assert!(f.on_battlefield(e));
+            }
             leaves(
                 t,
                 e,

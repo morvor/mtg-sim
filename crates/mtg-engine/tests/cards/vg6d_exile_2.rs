@@ -546,7 +546,7 @@ fn damage_or_a_spell_cast_exiles_cards_to_play_or_a_permanent_for_a_while() {
             aim(t, g);
             cast_n(t, P0, "Divination", &[], 1);
             let of = |z: &Zoo| vec![z.bear, z.ring, z.seal, z.jace];
-            offered(t, &objs(&[of(&a), of(&b), vec![g, m]].concat()));
+            offered_nontoken_n(t, (1, 1), &objs(&[of(&a), of(&b), vec![g, m]].concat()));
             res1(t, &["Hill Giant@0 -> X"]);
             stacked(t, 1, "the spell");
             t.resolve_all();
@@ -906,7 +906,16 @@ fn attacking_exiles() {
             aim(t, a[0]);
             attack_n(t, &[o], 1);
             offered(t, &objs(&[a[0], w]));
-            res(t, &["Hill Giant@G0 -> B0 tapped attacking"]);
+            // P0 doesn't control Olivia any more as it returns.
+            {
+                let mut f = fork(t);
+                give(&mut f, o, P1);
+                f.resolve();
+                stacked(&mut f, 1, "no legendary Vampire");
+                f.resolve_all();
+                assert_eq!(f.zone(a[0]), Zone::Exile);
+            }
+            res_here(t, &["Hill Giant@G0 -> B0 tapped attacking"]);
             t.advance_to(P0, Step::CombatDamage);
             assert_eq!(lives(t), [20, 20 - 2 - 3 - 3], "it deals combat damage");
             // It lasts.
@@ -917,6 +926,16 @@ fn attacking_exiles() {
             goes(&mut f, o, Zone::Hand(P0), 0);
             goes(&mut f, d, Zone::Hand(P0), 1);
             assert_eq!(f.zone(a[0]), Zone::Exile);
+            // "You" is the player who controls the Giant: P1 controls Drana.
+            {
+                let mut f = fork(t);
+                let g = f.g.current(a[0]);
+                give(&mut f, g, P1);
+                goes(&mut f, o, Zone::Hand(P0), 0);
+                let d = f.named_on_battlefield("Drana, Kalastria Bloodchief")[0];
+                goes(&mut f, d, Zone::Hand(P1), 1);
+                assert_eq!(f.zone(a[0]), Zone::Exile);
+            }
             t.g.move_object(o, Zone::Hand(P0), MoveCause::Effect, None);
             stacked(t, 1, "no legendary Vampire");
             res(t, &["Hill Giant@0 -> X"]);
@@ -1037,7 +1056,7 @@ fn attacking_exiles() {
             t.g.tap(v);
             stacked(t, 1, "it became tapped");
             let of = |z: &Zoo| vec![z.bear, z.ring, z.seal, z.jace];
-            offered_n(t, (0, 1), &objs(&[of(&a), of(&b), vec![g, v]].concat()));
+            offered_nontoken_n(t, (0, 1), &objs(&[of(&a), of(&b), vec![g, v]].concat()));
             res(t, &["Hill Giant@0 -> X"]);
             t.g.tap(v);
             stacked(t, 0, "it was tapped already");

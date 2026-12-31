@@ -15,28 +15,33 @@ fn turned_face_up_or_leaves_or_is_dealt_damage_and_destroys() {
         // enchantment."
         ("Nantuko Vigilante", |t, n| {
             cr!("702.37e");
+            ruling!("Nantuko Vigilante", "The trigger occurs when you use the Morph ability to turn the card face up, or when an effect turns it face up. It will not trigger on being revealed or on leaving the battlefield.");
             only_when_turned_up(n);
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             let f = face_down(t, n, K::Morph, 0);
             aim(t, b.seal);
             turn_up(t, P0, f, &["Wastes", "Forest"], 1);
             offered(t, &objs(&[a.ring, a.seal, b.ring, b.seal]));
+            may_regenerate(t, b.seal);
             res(t, &["Seal of Cleansing@1 -> G1"]);
         }),
         // "Morph {1}{W}. When this creature is turned face up, destroy target enchantment."
         ("Daru Sanctifier", |t, n| {
             cr!("702.37e");
+            ruling!("Daru Sanctifier", "The trigger occurs when you use the Morph ability to turn the card face up, or when an effect turns it face up. It will not trigger on being revealed or on leaving the battlefield.");
             only_when_turned_up(n);
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             let f = face_down(t, n, K::Morph, 0);
             aim(t, b.seal);
             turn_up(t, P0, f, &["Wastes", "Plains"], 1);
             offered(t, &objs(&[a.seal, b.seal]));
+            may_regenerate(t, b.seal);
             res(t, &["Seal of Cleansing@1 -> G1"]);
         }),
         // "Morph {4}{R}. When this creature is turned face up, destroy target land."
         ("Shaleskin Plower", |t, n| {
             cr!("702.37e");
+            ruling!("Shaleskin Plower", "The trigger occurs when you use the Morph ability to turn the card face up, or when an effect turns it face up. It will not trigger on being revealed or on leaving the battlefield.");
             only_when_turned_up(n);
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             tap(t, a.land);
@@ -52,12 +57,14 @@ fn turned_face_up_or_leaves_or_is_dealt_damage_and_destroys() {
             assert!(mount.iter().all(|m| tapped(t, *m)), "{{4}}{{R}}");
             let of = [vec![a.land, b.land], mine, mount].concat();
             offered(t, &objs(&of));
+            may_regenerate(t, b.land);
             res(t, &["Forest@1 -> G1"]);
         }),
         // "Morph {3}{B}{B}. When this creature is turned face up, destroy target nonblack
         // creature. It can't be regenerated."
         ("Skinthinner", |t, n| {
             cr!("702.37e", "701.19c");
+            ruling!("Skinthinner", "The trigger occurs when you use the Morph ability to turn the card face up, or when an effect turns it face up. It will not trigger on being revealed or on leaving the battlefield.");
             only_when_turned_up(n);
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             t.battlefield(P1, "Bog Imp");
@@ -147,6 +154,12 @@ fn turned_face_up_or_leaves_or_is_dealt_damage_and_destroys() {
                 let who = whose(t, x).0;
                 res(t, &[&format!("{}@{who} -> G{who}", t.obj(x).chars.name)]);
             }
+            // A token, which 1 damage destroys before the ability resolves.
+            let k = token(t, P1);
+            t.g.deal_damage(a.ring, obj(k), 1, false);
+            stacked(t, 1, "a token was dealt damage");
+            assert!(!t.on_battlefield(k));
+            res(t, &[]);
             // Combat damage: both creatures.
             let g = t.battlefield(P1, "Hill Giant");
             let k = t.battlefield(P0, "Kami of Old Stone");
@@ -180,6 +193,7 @@ fn a_permanent_enters_or_a_land_is_tapped_and_something_is_destroyed() {
             offered(t, &of);
             let mut f = fork(t);
             res_may(&mut f, false, &[]);
+            if_so_may_regenerate(t, b.ring);
             res_may(t, true, &["Sol Ring@1 -> G1"]);
             aim(t, b.seal);
             enters_n(t, "Memnite", 1);
@@ -213,6 +227,13 @@ fn a_permanent_enters_or_a_land_is_tapped_and_something_is_destroyed() {
                 }
                 res(t, &[&format!("{c}@{0} -> G{0}", p.0)]);
             }
+            // A token, and a Djinn of P1's under P0's control.
+            copy_token(t, P0, "Mahamoti Djinn");
+            stacked(t, 1, "a token entered");
+            res(t, &["Mahamoti Djinn@0 -> gone"]);
+            enters_from(t, P1, "Serendib Efreet");
+            stacked(t, 1, "P1's Efreet entered under P0's control");
+            res(t, &["Serendib Efreet@0 -> G1"]);
             mtg_engine::keyword_impls::phase_out(&mut t.g, vec![old]);
             mtg_engine::keyword_impls::phase_in(&mut t.g, old);
             t.g.flush_events();
@@ -243,11 +264,16 @@ fn a_permanent_enters_or_a_land_is_tapped_and_something_is_destroyed() {
             stacked(t, 0, "it wasn't for mana");
             untap(t, l);
             taps(t, P1, m, 1);
+            may_regenerate(t, m);
             let mut f = fork(t);
-            res(t, &["Mishra's Factory@1 -> G1"]);
+            res_here(t, &["Mishra's Factory@1 -> G1"]);
             // It's P1's turn as it resolves.
             f.g.turn.active = P1;
             res(&mut f, &[]);
+            // A token.
+            let k = copy_token(t, P1, "Mishra's Factory");
+            taps(t, P1, k, 1);
+            res_here(t, &["Mishra's Factory@1 -> gone"]);
             // In P1's turn.
             jump(t, P1);
             taps(t, P1, l, 0);
@@ -280,6 +306,10 @@ fn a_permanent_enters_or_a_land_is_tapped_and_something_is_destroyed() {
             enters_n(t, "Scarecrone", 1);
             may_regenerate(t, b.bear);
             res(t, &["Grizzly Bears@1 -> G1"]);
+            // A blue one, which isn't an artifact.
+            aim(t, a.seal);
+            enters_n(t, "Straw Soldiers", 1);
+            res(t, &["Seal of Cleansing@0 -> G0"]);
         }),
         // "Whenever this creature or another Cat you control enters, you may destroy target
         // artifact or enchantment."
@@ -292,6 +322,7 @@ fn a_permanent_enters_or_a_land_is_tapped_and_something_is_destroyed() {
             offered(t, &objs(&[a.ring, a.seal, b.ring, b.seal]));
             let mut f = fork(t);
             res_may(&mut f, false, &[]);
+            if_so_may_regenerate(t, b.ring);
             res_may(t, true, &["Sol Ring@1 -> G1"]);
             enters(t, P1, "Savannah Lions", 0);
             enters(t, P0, "Hill Giant", 0);
@@ -337,7 +368,7 @@ fn attacking_or_blocking_destroys() {
         // "Whenever equipped creature attacks the monarch, destroy target tapped nonland
         // permanent that player controls."
         ("The Spear of Bashenga", |_, n| {
-            cr!("508.3c", "724.1");
+            cr!("508.3a", "726.1", "726.2");
             let t = &mut TestGame::new(3);
             let e = t.battlefield(P0, n);
             let (g, o) = (
@@ -383,6 +414,27 @@ fn attacking_or_blocking_destroys() {
             attack_as(t, &[(g, pl(P1))], 1);
             may_regenerate(t, z[1].bear);
             res(t, &["Grizzly Bears@1 -> G1"]);
+            end_combat(t);
+            // P1 attacks P0, the monarch, with the equipped creature: P0's ability, and one of
+            // P0's own tapped permanents.
+            give(t, g, P1);
+            mtg_engine::designations::become_monarch(&mut t.g, P0);
+            for i in [e, z[0].ring, z[0].land] {
+                tap(t, i);
+            }
+            for i in [z[0].bear, z[0].jace] {
+                untap(t, i);
+            }
+            next_main(t, P1);
+            aim(t, e);
+            attack_as(t, &[(g, pl(P0))], 1);
+            offered(t, &objs(&[e, z[0].ring]));
+            // (The Spear gives +2/+2 and vigilance.)
+            let giant = ["Hill Giant@1 3/3", "Hill Giant@1 -vigilance"];
+            res_here(
+                t,
+                &[&giant[..], &["The Spear of Bashenga@0 -> G0"]].concat(),
+            );
         }),
         // "Whenever equipped creature attacks, destroy target creature an opponent controls."
         ("Ultima Weapon", |_, n| {
@@ -416,6 +468,7 @@ fn attacking_or_blocking_destroys() {
         // turn."
         ("Floral Spuzzem", |_, n| {
             cr!("508.5", "509.3g", "510.1a");
+            ruling!("Floral Spuzzem", "It will trigger even if that creature was put onto the battlefield attacking rather than having been declared as an attacker in the declare attackers step.");
             let t = &mut TestGame::new(3);
             zoo(t, P0);
             let (b, c) = (zoo(t, P1), zoo(t, P2));
@@ -428,6 +481,7 @@ fn attacking_or_blocking_destroys() {
             vanish(t, b.bear);
             fresh(t);
             set_life(t, P1, 20);
+            unblocked_though_not_declared(t, n, o, P2);
             for yes in [false, true] {
                 let t = &mut fork(t);
                 attack_as(t, &[(s, pl(P2)), (o, pl(P2))], 0);
@@ -435,6 +489,7 @@ fn attacking_or_blocking_destroys() {
                 t.advance_to(P0, Step::DeclareBlockers);
                 stacked(t, 1, "it wasn't blocked");
                 offered(t, &objs(&[c.ring, ring]));
+                if_so_may_regenerate(t, ring);
                 if !yes {
                     res_may(t, false, &[]);
                     end_combat(t);
@@ -477,6 +532,7 @@ fn attacking_or_blocking_destroys() {
         ("Goblin Vandal", |_, n| {
             cr!("508.5", "509.3g", "510.1a", "603.3c");
             ruling!("Goblin Vandal", "If the defending player controls no artifacts that you can target, the ability doesn’t go on the stack and you can’t pay {R}.");
+            ruling!("Goblin Vandal", "It will trigger even if that creature was put onto the battlefield attacking rather than having been declared as an attacker in the declare attackers step.");
             let t = &mut TestGame::new(3);
             zoo(t, P0);
             let (b, c) = (zoo(t, P1), zoo(t, P2));
@@ -490,6 +546,7 @@ fn attacking_or_blocking_destroys() {
             vanish(t, b.bear);
             fresh(t);
             set_life(t, P1, 20);
+            unblocked_though_not_declared(t, n, o, P2);
             attack_as(t, &[(s, pl(P2)), (o, pl(P2))], 0);
             {
                 let f = &mut fork(t);
@@ -507,6 +564,7 @@ fn attacking_or_blocking_destroys() {
             t.advance_to(P0, Step::DeclareBlockers);
             stacked(t, 1, "it wasn't blocked");
             offered(t, &objs(&[c.ring, m2]));
+            if_so_may_regenerate(t, c.ring);
             let f = &mut fork(t);
             res_may(f, false, &[]);
             end_combat(f);
@@ -550,6 +608,7 @@ fn attacking_or_blocking_destroys() {
         // destroy target creature defending player controls. It can't be regenerated."
         ("Necrite", |_, n| {
             cr!("508.5", "509.3g", "701.19c", "701.21a");
+            ruling!("Necrite", "It will trigger even if that creature was put onto the battlefield attacking rather than having been declared as an attacker in the declare attackers step.");
             let t = &mut TestGame::new(3);
             zoo(t, P0);
             let (b, c) = (zoo(t, P1), zoo(t, P2));
@@ -562,6 +621,7 @@ fn attacking_or_blocking_destroys() {
             t.battlefield(P1, "Memnite");
             fresh(t);
             set_life(t, P1, 20);
+            unblocked_though_not_declared(t, n, o, P2);
             attack_as(t, &[(s, pl(P2)), (o, pl(P2))], 0);
             shield(t, g);
             aim(t, g);
@@ -569,16 +629,22 @@ fn attacking_or_blocking_destroys() {
             stacked(t, 1, "it wasn't blocked");
             offered(t, &objs(&[c.bear, g]));
             let mut f = fork(t);
-            res_may(&mut f, false, &[]);
+            res_may_here(&mut f, false, &[]);
             end_combat(&mut f);
             assert_eq!(lives(&f), [20, 20, 15], "2 and 3");
-            // It's gone already: it can't be sacrificed.
+            // It's gone already, or another player's: P0 can't sacrifice it.
             let mut f = fork(t);
             vanish(&mut f, s);
-            f.answer_yes(P0, true);
-            f.resolve();
-            assert!(f.on_battlefield(g));
-            res_may(t, true, &["Necrite@0 -> G0", "Hill Giant@2 -> G2"]);
+            res(&mut f, &[]);
+            let mut f = fork(t);
+            give(&mut f, s, P1);
+            res(&mut f, &[]);
+            // P1's card, which P0 controls.
+            let mut f = fork(t);
+            f.g.obj_mut(s).owner = P1;
+            let giant = "Hill Giant@2 -> G2";
+            res_may_here(&mut f, true, &["Necrite@0 -> G1", giant]);
+            res_may_here(t, true, &["Necrite@0 -> G0", giant]);
         }),
         // "Whenever this creature becomes blocked by an artifact creature, destroy that
         // creature."
@@ -619,16 +685,38 @@ fn attacking_or_blocking_destroys() {
                 t.battlefield(P1, "Grizzly Bears"),
                 t.battlefield(P1, "Trained Armodon"),
             );
+            // An artifact, and one that attacks untapped (vigilance).
+            let (m, l) = (
+                t.battlefield(P1, "Adarkar Sentinel"),
+                t.battlefield(P1, "Guardian Lions"),
+            );
+            let (s2, s3) = (t.battlefield(P0, n), t.battlefield(P0, n));
             next_main(t, P1);
-            attack_as(t, &[(g, pl(P0)), (d, pl(P0))], 0);
-            block_n(t, &[(s, g), (o, d)], 1);
+            attack_as(t, &[g, d, m, l].map(|x| (x, pl(P0))), 0);
+            block_n(t, &[(s, g), (o, d), (s2, m), (s3, l)], 3);
             res(t, &[]);
             vanish(t, s);
             // (No regeneration shield: combat damage would use it.)
             t.advance_to(P1, Step::EndOfCombat);
-            stacked(t, 1, "end of combat");
+            stacked(t, 3, "end of combat");
             may_regenerate(t, g);
-            res(t, &["Grizzly Bears@1 -> G1"]);
+            let gone = [
+                "Grizzly Bears@1 -> G1",
+                "Adarkar Sentinel@1 -> G1",
+                "Guardian Lions@1 -> G1",
+            ];
+            res(t, &gone);
+            // Only at the end of that combat.
+            let mut f = fork(t);
+            jump(&mut f, P1);
+            untap(&mut f, d);
+            for turn in [P1, P0] {
+                let a = if turn == P1 { d } else { o };
+                attack_as(&mut f, &[(a, pl(if turn == P1 { P0 } else { P1 }))], 0);
+                f.advance_to(turn, Step::EndOfCombat);
+                stacked(&mut f, 0, "the end of another combat");
+                next_main(&mut f, P0);
+            }
         }),
     ]);
 }
@@ -642,9 +730,10 @@ fn combat_damage_destroys() {
         ("Sosuke, Son of Seshiro", |t, n| {
             cr!("511.2", "603.7a");
             let s = t.battlefield(P0, n);
-            let w = t.battlefield(P0, "Goblin Piker");
+            let w = stolen_token(t, "Goblin Piker");
             let g = t.battlefield(P0, "Hill Giant");
-            let walls: Vec<_> = (0..3).map(|_| t.battlefield(P1, "Wall of Stone")).collect();
+            let mut walls: Vec<_> = (0..3).map(|_| t.battlefield(P1, "Wall of Stone")).collect();
+            walls[1] = copy_token(t, P1, "Wall of Stone");
             pings_n(t, s, obj(walls[0]), 0);
             attack_n(t, &[s, w, g], 0);
             block_n(t, &[(walls[0], s), (walls[1], w), (walls[2], g)], 0);
@@ -654,20 +743,31 @@ fn combat_damage_destroys() {
             t.advance_to(P0, Step::EndOfCombat);
             stacked(t, 2, "end of combat");
             may_regenerate(t, walls[0]);
-            res(t, &["2x Wall of Stone@1 -> G1"]);
+            let gone = ["Wall of Stone@1 -> G1", "Wall of Stone@1 -> gone"];
+            res(t, &gone);
             assert!(t.on_battlefield(walls[2]));
             // Unblocked it deals damage to a player; and an opponent's Warrior.
             fresh(t);
             strikes(t, P1, &[s], 0);
             let k = t.battlefield(P0, "Kami of Old Stone");
             let p = t.battlefield(P1, "Goblin Piker");
+            let l = t.battlefield(P1, "Guardian Lions");
             next_main(t, P1);
-            attack_as(t, &[(p, pl(P0))], 0);
+            attack_as(t, &[(p, pl(P0)), (l, pl(P0))], 0);
+            let mut f = fork(t);
             block_n(t, &[(k, p)], 0);
             t.advance_to(P1, Step::CombatDamage);
             stacked(t, 0, "P1's Warrior dealt damage");
             end_combat(t);
             assert!(t.on_battlefield(k));
+            // Sosuke (untapped) blocks.
+            untap(&mut f, s);
+            block_n(&mut f, &[(s, l)], 0);
+            f.advance_to(P1, Step::CombatDamage);
+            stacked(&mut f, 1, "it dealt damage as a blocker");
+            res(&mut f, &[]);
+            f.advance_to(P1, Step::EndOfCombat);
+            res(&mut f, &["Guardian Lions@1 -> G1"]);
         }),
         // "Whenever equipped creature deals combat damage to a player, you may destroy target
         // Equipment that player controls."
@@ -697,9 +797,20 @@ fn combat_damage_destroys() {
             offered(t, &objs(&eq));
             let mut f = fork(t);
             res_may(&mut f, false, &[]);
+            if_so_may_regenerate(t, eq[1]);
             res_may(t, true, &["Leonin Scimitar@2 -> G2"]);
             strikes_me(t, g, 1);
             offered(t, &[obj(e)]);
+            res_may_here(t, false, &[]);
+            end_combat(t);
+            // P1 attacks with the equipped creature: P0's ability all the same.
+            give(t, g, P1);
+            next_main(t, P1);
+            attack_as(t, &[(g, pl(P2))], 0);
+            t.advance_to(P1, Step::CombatDamage);
+            stacked(t, 1, "it dealt combat damage");
+            offered(t, &[obj(eq[0])]);
+            res_may(t, true, &["Bonesplitter@2 -> G2"]);
         }),
         // "Whenever one or more Cats you control deal combat damage to a player, destroy up to
         // one target artifact or enchantment that player controls."
@@ -733,6 +844,7 @@ fn combat_damage_destroys() {
             stacked(t, 2, "one for each player");
             nth_offer(t, 1, (0, 1), &objs(&[y.ring, y.seal]));
             nth_offer(t, 0, (0, 1), &objs(&[z.ring, z.seal]));
+            may_regenerate(t, z.seal);
             res(t, &["Seal of Cleansing@2 -> G2"]);
             f.clear_answers();
             aim(&mut f, y.ring);
@@ -746,6 +858,15 @@ fn combat_damage_destroys() {
             });
             offered_n(t, (0, 1), &mine);
             t.resolve_all();
+            // A token P1 owns, which attacked without tapping (vigilance).
+            let k = stolen_token(t, "Guardian Lions");
+            fresh(t);
+            t.answer_targets(P0, &[]);
+            attack_as(t, &[(k, pl(P1))], 0);
+            t.advance_to(P0, Step::CombatDamage);
+            assert!(!tapped(t, k));
+            stacked(t, 1, "it dealt combat damage");
+            res(t, &[]);
             // An opponent's Cat.
             next_main(t, P1);
             let l = t.battlefield(P1, "Savannah Lions");
@@ -800,6 +921,7 @@ fn combat_damage_destroys() {
             offered(t, &objs(&[c.seal, h]));
             let mut f = fork(t);
             res_may(&mut f, false, &[]);
+            if_so_may_regenerate(t, h);
             res_may(t, true, &["Honor of the Pure@2 -> G2"]);
             strikes_me(t, s, 1);
             offered(t, &[obj(a.seal)]);
@@ -819,6 +941,7 @@ fn casting_a_spell_destroys() {
                 "Leonin Iconoclast",
                 "Heroic abilities will resolve before the spell that caused them to trigger."
             );
+            ruling!("Leonin Iconoclast", "Heroic abilities won't trigger when a copy of a spell is created on the stack or when a spell's targets are changed to include a creature with a heroic ability.");
             let c = enters(t, P0, n, 0);
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             t.battlefield(P0, "Nyxborn Triton");
@@ -829,6 +952,27 @@ fn casting_a_spell_destroys() {
             casts(t, P0, "Giant Growth", &[obj(a.bear)], 0);
             casts(t, P0, "Divination", &[], 0);
             p1_casts(t, "Giant Growth", &[obj(c)], 0);
+            // A copy of a spell that targets it, and one whose target is changed to it.
+            for name in ["Twincast", "Swerve"] {
+                let g = cast_n(t, P0, "Giant Growth", &[obj(a.bear)], 0);
+                cast_n(t, P0, name, &[obj(g)], 0);
+                // ("You may choose new targets for the copy.")
+                t.answer_yes(P0, true);
+                aim(t, c);
+                t.resolve();
+                t.clear_answers();
+                let growths = 1 + usize::from(name == "Twincast");
+                stacked(t, growths, "Giant Growth, and its copy");
+                let pt = t.pt(c);
+                t.resolve_all();
+                assert_eq!(t.pt(c), (pt.0 + 3, pt.1 + 3), "{name}");
+            }
+            fresh(t);
+            aim(t, x[0]);
+            let f = &mut fork_answered(t);
+            cast_n(f, P0, "Giant Growth", &[obj(c)], 1);
+            res1(f, &["Nyxborn Triton@1 -> G1"]);
+            t.clear_answers();
             // An ability that targets it.
             let e = t.battlefield(P0, "Leonin Scimitar");
             t.lands(P0, "Wastes", 1);
@@ -876,8 +1020,14 @@ fn casting_a_spell_destroys() {
             for w in t.named_on_battlefield("Wandering Ones") {
                 vanish(t, w);
             }
-            let rings = ["Sol Ring@0 -> G0", "Sol Ring@1 -> G1"];
-            res1(t, &[&rings[..], &["Savannah Lions@0 -> G0"]].concat());
+            let gone = [
+                "Sol Ring@0 -> G0",
+                "Sol Ring@1 -> G1",
+                "Savannah Lions@0 -> G0",
+            ];
+            let spike = ["Lava Spike@S -> G0", "P1 life -3"];
+            tokens_alike(t, &[&gone[..], &spike].concat());
+            res1(t, &gone);
             stacked(t, 1, "the spell");
             t.resolve_all();
             // A Spirit: mana value 4, and an Arcane spell with X.
@@ -911,6 +1061,7 @@ fn casting_a_spell_destroys() {
             aim(t, l[0]);
             cast_n(t, P0, "Reach Through Mists", &[], 1);
             offered(t, &objs(&[own, l[0], l[1]]));
+            if_so_may_regenerate(t, l[0]);
             res1_may(t, false, &[]);
             t.resolve_all();
             aim(t, l[0]);

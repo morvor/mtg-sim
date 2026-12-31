@@ -20,6 +20,7 @@ fn a_creature_enters_choose_one_with_a_destruction_1() {
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             came_mode(t, n, 1, &[obj(b.seal)], &[0, 1]);
             offered(t, &objs(&[a.seal, b.seal]));
+            may_regenerate(t, b.seal);
             res(t, &["Seal of Cleansing@1 -> G1"]);
             let mine = t.graveyard(P0, "Shock");
             let theirs = t.g.current(b.seal);
@@ -35,6 +36,7 @@ fn a_creature_enters_choose_one_with_a_destruction_1() {
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             came_mode(t, n, 0, &[obj(b.ring)], &[0, 1]);
             offered(t, &objs(&[a.ring, a.seal, b.ring, b.seal]));
+            may_regenerate(t, b.ring);
             res(t, &["Sol Ring@1 -> G1"]);
         }),
         // "When this creature enters, choose one — • Destroy target artifact. • Destroy target
@@ -45,9 +47,11 @@ fn a_creature_enters_choose_one_with_a_destruction_1() {
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             came_mode(t, n, 0, &[obj(b.ring)], &[0, 1, 3]);
             offered(t, &objs(&[a.ring, b.ring]));
+            may_regenerate(t, b.ring);
             res(t, &["Sol Ring@1 -> G1"]);
             came_mode(t, n, 1, &[obj(b.seal)], &[0, 1, 2, 3]);
             offered(t, &objs(&[a.seal, b.seal]));
+            may_regenerate(t, b.seal);
             res(t, &["Seal of Cleansing@1 -> G1"]);
             let mine = t.graveyard(P0, "Shock");
             let theirs = [b.ring, b.seal].map(|x| t.g.current(x));
@@ -65,6 +69,7 @@ fn a_creature_enters_choose_one_with_a_destruction_1() {
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             came_mode(t, n, 0, &[obj(b.ring)], &[0, 1]);
             offered(t, &objs(&[a.ring, b.ring]));
+            may_regenerate(t, b.ring);
             res(t, &["Sol Ring@1 -> G1"]);
         }),
         // "When this creature enters, choose one — • Destroy target creature that was dealt
@@ -112,6 +117,7 @@ fn a_creature_enters_choose_one_with_a_destruction_1() {
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             came_mode(t, n, 0, &[obj(b.jace)], &[0, 1]);
             offered(t, &objs(&[a.ring, a.seal, a.jace, b.ring, b.seal, b.jace]));
+            may_regenerate(t, b.jace);
             res(t, &["Jace Beleren@1 -> G1"]);
         }),
     ]);
@@ -125,7 +131,7 @@ fn a_creature_enters_choose_one_with_a_destruction_2() {
         // up to X — • Discard a card, then draw a card. • Target opponent loses 2 life. •
         // Destroy target token. • Each player sacrifices a creature of their choice."
         ("The Ruinous Wrecking Crew", |_, n| {
-            cr!("701.21a", "101.4");
+            cr!("701.21a", "101.4", "107.3m");
             // X is 0 (not cast): no mode.
             let t = &mut TestGame::new(3);
             t.enter(P0, n);
@@ -181,7 +187,7 @@ fn a_creature_enters_choose_one_with_a_destruction_2() {
                     nth_offer(t, last, (1, 1), &[pl(P1), pl(P2)]);
                 }
                 if picked.contains(&2) {
-                    offered(t, &objs(&[tok, own]));
+                    offered_as_they_are(t, (1, 1), &objs(&[tok, own]));
                     may_regenerate(t, tok);
                 }
                 if picked.contains(&0) {
@@ -202,7 +208,13 @@ fn a_creature_enters_choose_one_with_a_destruction_2() {
                     let of = entity_choices(t, P1).pop().expect("P1 chooses");
                     assert!(exactly(&of, &objs(&[o1, tok])));
                 }
+                // Another creature enters, and one cast with an X of its own.
                 enters(t, P0, "Watchwolf", 0);
+                let e = t.hand(P0, "Endless One");
+                t.lands(P0, "Wastes", 2);
+                t.cast(P0, e).x(2).go();
+                t.resolve();
+                stacked(t, 0, "another creature entered");
             }
             // Discarding comes first: with no card in hand the one drawn is kept.
             let t = &mut TestGame::new(2);
@@ -220,21 +232,30 @@ fn a_creature_enters_choose_one_with_a_destruction_2() {
             cr!("611.2c", "202.3");
             let (_a, b) = (zoo(t, P0), zoo(t, P1));
             let doom = t.battlefield(P1, "Seal of Doom");
+            let bident = t.battlefield(P1, "Bident of Thassa");
             came_mode(t, n, 0, &[obj(doom)], &[0, 1]);
-            offered(t, &objs(&[b.seal, doom]));
+            offered(t, &objs(&[b.seal, doom, bident]));
+            may_regenerate(t, doom);
             res(t, &["Seal of Doom@1 -> G1", "P0 life -3"]);
+            // Indestructible: P0 loses the life all the same.
+            let god = t.battlefield(P1, "Heliod, God of the Sun");
+            came_mode(t, n, 0, &[obj(god)], &[0, 1]);
+            res(t, &["P0 life -4"]);
             // Its target gone, none of it happens (CR 608.2b).
-            cr!("608.2b");
+            cr!("608.2b", "702.12b");
             came_mode(t, n, 0, &[obj(b.seal)], &[0, 1]);
             vanish(t, b.seal);
             res(t, &[]);
+            for x in [bident, god] {
+                vanish(t, x);
+            }
             // Only the second mode.
             my_main2(t);
             came_mode(t, n, 1, &[], &[1]);
             let s = res(
                 t,
                 &[
-                    "3x Ghastly Death Tyrant@0 +deathtouch",
+                    "4x Ghastly Death Tyrant@0 +deathtouch",
                     "Grizzly Bears@0 +deathtouch",
                 ],
             );
@@ -315,6 +336,7 @@ fn a_creature_enters_choose_one_with_a_destruction_2() {
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             came_mode(t, n, 1, &[obj(b.seal)], &[0, 1]);
             offered(t, &objs(&[a.seal, b.seal]));
+            may_regenerate(t, b.seal);
             res(t, &["Seal of Cleansing@1 -> G1"]);
             // Spells: a creature spell of each player's, and an instant.
             jump(t, P1);
@@ -336,6 +358,7 @@ fn a_creature_enters_choose_one_with_a_destruction_2() {
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             came_mode(t, n, 1, &[obj(b.seal)], &[0, 1]);
             offered(t, &objs(&[a.ring, a.seal, b.ring, b.seal]));
+            may_regenerate(t, b.seal);
             res(t, &["Seal of Cleansing@1 -> G1"]);
         }),
     ]);
@@ -416,10 +439,13 @@ fn a_step_begins_or_a_chapter_and_something_is_destroyed() {
             offered(t, &objs(&[c, theirs.bear, g, mine]));
             may_regenerate(t, g);
             let mut f = fork(t);
-            res(t, &["Hill Giant@1 -> G1"]);
+            res_here(t, &["Hill Giant@1 -> G1"]);
             // With only two Shrines left the target is illegal.
+            let mut f2 = fork(&f);
             vanish(&mut f, sanctum);
             res(&mut f, &[]);
+            give(&mut f2, c, P1);
+            res(&mut f2, &[]);
         }),
         // "Will of the council — At the beginning of your upkeep, starting with you, each player
         // votes for carnage or homage. If carnage gets more votes, sacrifice this artifact and
@@ -430,6 +456,10 @@ fn a_step_begins_or_a_chapter_and_something_is_destroyed() {
             ruling!(
                 "Coercive Portal",
                 "No player votes until the spell or ability resolves."
+            );
+            ruling!(
+                "Coercive Portal",
+                "You must vote for one of the available options. You can't abstain."
             );
             for (votes, blown) in [
                 (vec![0, 1, 0], true),
@@ -456,19 +486,18 @@ fn a_step_begins_or_a_chapter_and_something_is_destroyed() {
                 assert!(voters(t).is_empty(), "before it resolves");
                 if blown {
                     may_regenerate(t, z.bear);
-                    res(
-                        t,
-                        &[
-                            "Coercive Portal@0 -> G0",
-                            "Grizzly Bears@0 -> G0",
-                            "Seal of Cleansing@0 -> G0",
-                            "Jace Beleren@0 -> G0",
-                            "Grizzly Bears@1 -> G1",
-                            "Seal of Cleansing@1 -> G1",
-                            "Jace Beleren@1 -> G1",
-                            "Sol Ring@1 -> G1",
-                        ],
-                    );
+                    let want = [
+                        "Coercive Portal@0 -> G0",
+                        "Grizzly Bears@0 -> G0",
+                        "Seal of Cleansing@0 -> G0",
+                        "Jace Beleren@0 -> G0",
+                        "Grizzly Bears@1 -> G1",
+                        "Seal of Cleansing@1 -> G1",
+                        "Jace Beleren@1 -> G1",
+                        "Sol Ring@1 -> G1",
+                    ];
+                    tokens_alike(t, &want);
+                    res(t, &want);
                 } else {
                     res(t, &["Filler@L0 -> H0"]);
                 }
@@ -481,7 +510,7 @@ fn a_step_begins_or_a_chapter_and_something_is_destroyed() {
         (
             "Dion, Bahamut's Dominant // Bahamut, Warden of Light",
             |t, n| {
-                cr!("715.2b", "715.4", "712.11", "608.2b");
+                cr!("715.2b", "715.4", "712.11", "608.2b", "110.2a");
                 ruling!("Dion, Bahamut's Dominant", "If the target permanent is an illegal target when Bahamut's third chapter ability tries to resolve, it won't resolve and none of its effects will happen.");
                 let theirs = zoo(t, P1);
                 let c = back_face(t, P0, n);
@@ -503,7 +532,18 @@ fn a_step_begins_or_a_chapter_and_something_is_destroyed() {
                         theirs.jace,
                     ]),
                 );
+                may_regenerate(t, theirs.land);
                 let mut f = fork(t);
+                // P1 owns it, and it's P1's turn: "return it" is P0's to do, under P0's control.
+                {
+                    let mut f = fork(t);
+                    f.g.obj_mut(c).owner = P1;
+                    jump(&mut f, P1);
+                    f.resolve();
+                    let d = f.g.current(c);
+                    assert_eq!((f.zone(d), whose(&f, d)), (Zone::Battlefield, P0));
+                    assert_eq!(f.obj(d).owner, P1);
+                }
                 res1(t, &["Forest@1 -> G1", "Bahamut, Warden of Light@0 -> B0"]);
                 let d = t.g.current(c);
                 assert_eq!(
@@ -565,6 +605,11 @@ fn the_enchanted_creature_is_targeted_or_turned_up_or_the_card_is_cast_or_cycled
                         continue;
                     }
                 }
+                // "That creature" was the target, wherever the Aura is by then.
+                let mut f = fork(t);
+                let w = f.battlefield(P1, "Craw Wurm");
+                attach(&mut f, e, w);
+                res1(&mut f, &["Hill Giant@1 -> G1"]);
                 // It's destroyed first, despite the shield; then its Aura is put away.
                 res1(t, &["Hill Giant@1 -> G1", "Spinal Graft@0 -> G0"]);
             }
@@ -582,6 +627,9 @@ fn the_enchanted_creature_is_targeted_or_turned_up_or_the_card_is_cast_or_cycled
             attach(t, e, a);
             turn_up(t, P0, b, &["Mountain", "Mountain", "Wastes"], 0);
             turn_up(t, P0, a, &["Island"], 1);
+            let mut f = fork(t);
+            attach(&mut f, e, b);
+            res(&mut f, &["Scornful Egotist@0 -> G0"]);
             res(t, &["Scornful Egotist@0 -> G0", "Fatal Mutation@0 -> G0"]);
         }),
         // "When you cast this spell, you may destroy target artifact or enchantment."
@@ -593,9 +641,12 @@ fn the_enchanted_creature_is_targeted_or_turned_up_or_the_card_is_cast_or_cycled
             aim(t, b.ring);
             let s = cast_n(t, P0, n, &[], 1);
             offered(t, &objs(&[a.ring, a.seal, b.ring, b.seal]));
-            // Another spell while it's on the stack.
-            cast_n(t, P0, "Shock", &[pl(P1)], 0);
-            t.resolve();
+            if_so_may_regenerate(t, b.ring);
+            // Other spells while it's on the stack, one of them colorless.
+            for (other, at) in [("Shock", vec![pl(P1)]), ("Shimmer Myr", vec![])] {
+                cast_n(t, P0, other, &at, 0);
+                t.resolve();
+            }
             let mut f = fork(t);
             // The spell is countered: the ability still resolves.
             t.g.counter(s, None);
@@ -638,17 +689,18 @@ fn the_enchanted_creature_is_targeted_or_turned_up_or_the_card_is_cast_or_cycled
                 ],
             );
             assert_eq!(t.stack_len(), 2, "it was cycled");
-            res1(
-                t,
-                &[
-                    "Sol Ring@0 -> G0",
-                    "Seal of Cleansing@0 -> G0",
-                    "Sol Ring@1 -> G1",
-                    "Seal of Cleansing@1 -> G1",
-                    "Ornithopter@1 -> G1",
-                ],
-            );
-            res(t, &["Filler@L0 -> H0"]);
+            let want = [
+                "Sol Ring@0 -> G0",
+                "Seal of Cleansing@0 -> G0",
+                "Sol Ring@1 -> G1",
+                "Seal of Cleansing@1 -> G1",
+                "Ornithopter@1 -> G1",
+            ];
+            let draw = ["Filler@L0 -> H0"];
+            may_regenerate(t, z.ring);
+            tokens_alike(t, &[&want[..], &draw].concat());
+            res1(t, &want);
+            res(t, &draw);
         }),
     ]);
 }
@@ -667,6 +719,8 @@ fn it_becomes_monstrous_or_dies_and_something_is_destroyed() {
             t.battlefield(P1, "Hill Giant");
             let drake = t.battlefield(P1, "Wind Drake");
             let angel = t.battlefield(P1, "Serra Angel");
+            // (Not a creature: a Vehicle with flying.)
+            t.battlefield(P1, "Smuggler's Copter");
             becomes_monstrous(t, "Nessian Asp", &[], 0);
             t.lands(P0, "Forest", 12);
             aim(t, drake);
@@ -724,6 +778,7 @@ fn it_becomes_monstrous_or_dies_and_something_is_destroyed() {
             let mut f = fork(t);
             die_n(&mut f, bear, 0);
             die_n(t, abu, 1);
+            tokens_alike(t, &["Hill Giant@1 -> G1", "Runeclaw Bear@1 -> G1"]);
             res(t, &["Hill Giant@1 -> G1", "Runeclaw Bear@1 -> G1"]);
             // It leaves without dying.
             moves(&mut f, abu, Zone::Exile);
@@ -772,6 +827,7 @@ fn it_becomes_monstrous_or_dies_and_something_is_destroyed() {
             );
             let fallen = t.g.current(other);
             nth_offer(t, 0, (1, 1), &objs(&[b, f, fallen]));
+            may_regenerate(t, z.land);
             let mut g = fork(t);
             res(t, &["Forest@1 -> G1", "Hill Giant@G0 -> B0"]);
             // One target gone: the rest still happens.
@@ -788,7 +844,8 @@ fn it_becomes_monstrous_or_dies_and_something_is_destroyed() {
                 t.battlefield(P1, "Craw Wurm"),
             );
             let mine = t.battlefield(P0, "Hill Giant");
-            for x in [g, mine] {
+            // (Not a creature: a planeswalker that was dealt damage.)
+            for x in [g, mine, z.jace] {
                 hits(t, z.ring, obj(x), 1);
             }
             let c = came_at(t, n, &[obj(g)]);
@@ -861,10 +918,21 @@ fn it_enters_and_destroys_one_or_all_of_a_kind() {
         // kicked, destroy all lands instead."
         ("Desolation Angel", |t, n| {
             cr!("702.33a", "702.33d", "608.2c");
+            ruling!("Desolation Angel", "If you put a permanent with a kicker ability onto the battlefield without casting it, you can't kick it.");
+            ruling!("Desolation Angel", "If a card or token enters as a copy of a permanent, the new permanent isn't kicked, even if the original was.");
+            ruling!(
+                "Desolation Angel",
+                "the token the copy of that spell becomes when it enters is also kicked"
+            );
             for kicked in [false, true] {
                 let t = &mut TestGame::new(2);
                 zoo(t, P0);
                 zoo(t, P1);
+                // A land of P1's that P0 controls, and the other way round.
+                for (owner, of) in [(P1, P0), (P0, P1)] {
+                    let l = t.battlefield(owner, "Island");
+                    give(t, l, of);
+                }
                 let c = pay(t, P0, n);
                 t.lands(P0, "Plains", 2);
                 t.cast(P0, c).kicked(kicked).go();
@@ -876,12 +944,37 @@ fn it_enters_and_destroys_one_or_all_of_a_kind() {
                     "2x Swamp@0 -> G0",
                     "3x Wastes@0 -> G0",
                     "Forest@0 -> G0",
+                    "Island@0 -> G1",
                 ];
                 if kicked {
-                    want.push("Forest@1 -> G1");
+                    want.extend(["Forest@1 -> G1", "Island@1 -> G0"]);
                 }
+                let l = t.named_on_battlefield("Forest")[usize::from(kicked)];
+                may_regenerate(t, l);
+                tokens_alike(t, &want);
                 res(t, &want);
+                // A copy of the kicked Angel wasn't kicked.
+                let l = [P0, P1].map(|p| t.battlefield(p, "Forest"));
+                let angel = t.named_on_battlefield(n)[0];
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[obj(angel)]);
+                t.enter(P0, "Clone");
+                stacked(t, 1, "the Clone entered");
+                res(t, &["Forest@0 -> G0"]);
+                assert!(t.on_battlefield(l[1]));
             }
+            // The copy of a kicked spell was.
+            let f = &mut fork(t);
+            let c = pay(f, P0, n);
+            f.lands(P0, "Plains", 2);
+            let c = f.cast(P0, c).kicked(true).go();
+            cast_n(f, P0, "Double Major", &[obj(c)], 0);
+            f.resolve();
+            f.battlefield(P1, "Forest");
+            f.resolve();
+            stacked(f, 2, "a token entered");
+            f.resolve();
+            assert_eq!(f.named_on_battlefield("Forest").len(), 0);
             // Not cast.
             t.battlefield(P0, "Forest");
             t.battlefield(P1, "Forest");
@@ -892,22 +985,30 @@ fn it_enters_and_destroys_one_or_all_of_a_kind() {
         // it was kicked, destroy all other creatures instead."
         ("Desolation Giant", |t, n| {
             cr!("702.33a", "702.33d", "608.2c");
+            ruling!("Desolation Giant", "If you put a permanent with a kicker ability onto the battlefield without casting it, you can't kick it.");
             for kicked in [false, true] {
                 let t = &mut TestGame::new(2);
                 zoo(t, P0);
                 let z = zoo(t, P1);
                 let o = t.battlefield(P0, "Ornithopter");
+                let stolen = t.battlefield(P1, "Hill Giant");
+                give(t, stolen, P0);
                 let c = pay(t, P0, n);
                 t.lands(P0, "Plains", 2);
                 t.cast(P0, c).kicked(kicked).go();
                 t.resolve();
                 stacked(t, 1, "it entered");
-                let mut want = vec!["Grizzly Bears@0 -> G0", "Ornithopter@0 -> G0"];
+                let mut want = vec![
+                    "Grizzly Bears@0 -> G0",
+                    "Ornithopter@0 -> G0",
+                    "Hill Giant@0 -> G1",
+                ];
                 may_regenerate(t, o);
                 if kicked {
                     may_regenerate(t, z.bear);
                     want.push("Grizzly Bears@1 -> G1");
                 }
+                tokens_alike(t, &want);
                 res(t, &want);
             }
             // Not cast.

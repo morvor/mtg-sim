@@ -29,6 +29,8 @@ fn it_enters_and_destroys_a_target_creature_with_a_quality() {
             offered(t, &objs(&[g, d, v]));
             may_regenerate(t, g);
             res(t, &["Hill Giant@1 -> G1"]);
+            // A Demon, attacking and untapped.
+            untap(t, d);
             came_at(t, n, &[obj(d)]);
             res(t, &["Grinning Demon@1 -> X"]);
             assert!(t.on_battlefield(z.bear));
@@ -149,7 +151,7 @@ fn it_enters_and_destroys_a_target_creature_with_a_quality() {
         // power X or less, where X is the number of lands you control."
         ("Invasion of Lorwyn // Winnowing Forces", |t, n| {
             cr!("608.2b");
-            zoo(t, P0);
+            let a = zoo(t, P0);
             let ls = t.lands(P0, "Plains", 2);
             let (b, g) = (zoo(t, P1), t.battlefield(P1, "Hill Giant"));
             t.lands(P1, "Forest", 4);
@@ -165,6 +167,15 @@ fn it_enters_and_destroys_a_target_creature_with_a_quality() {
             // Only two lands as it resolves.
             vanish(&mut f, ls[0]);
             res(&mut f, &[]);
+            // No land: X is 0.
+            let m = t.battlefield(P1, "Ornithopter");
+            t.battlefield(P1, "Memnite");
+            for l in [ls[0], ls[1], a.land] {
+                vanish(t, l);
+            }
+            came_at(t, n, &[obj(m)]);
+            offered(t, &objs(&[m]));
+            res(t, &["Ornithopter@1 -> G1"]);
         }),
         // "When this creature enters, destroy target nonblack creature."
         ("Dakmor Lancer", |t, n| {
@@ -241,6 +252,7 @@ fn it_enters_and_destroys_a_target_creature_with_a_quality() {
                 "Deadeye Harpooner",
                 "A permanent you controlled must have left the battlefield earlier in the turn"
             );
+            ruling!("Deadeye Harpooner", "They don't apply multiple times if more than one permanent you controlled left the battlefield. They don't check whether the permanent that left the battlefield is still in the zone it moved to.");
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             let g = t.battlefield(P1, "Hill Giant");
             for x in [a.bear, b.ring, g] {
@@ -260,6 +272,16 @@ fn it_enters_and_destroys_a_target_creature_with_a_quality() {
             enters_n(t, n, 1);
             offered(t, &objs(&[g, w]));
             may_regenerate(t, g);
+            // Two permanents have left, and one of them its graveyard too.
+            {
+                let mut f = fork(t);
+                f.resolve();
+                let o = f.battlefield(P0, "Memnite");
+                moves(&mut f, o, Zone::Graveyard(P0));
+                let o = f.g.current(o);
+                moves(&mut f, o, Zone::Exile);
+                enters_n(&mut f, n, 1);
+            }
             res(t, &["Hill Giant@1 -> G1"]);
             // In the next turn nothing has left yet.
             fresh(t);
@@ -284,6 +306,7 @@ fn it_enters_and_destroys_a_target_permanent_of_several_kinds() {
             t.resolve();
             stacked(t, 1, "it entered");
             offered(t, &objs(&[b.bear, b.jace]));
+            may_regenerate(t, b.jace);
             res(t, &["Jace Beleren@1 -> G1"]);
             aim(t, b.bear);
             let c = pay(t, P0, n);
@@ -302,7 +325,7 @@ fn it_enters_and_destroys_a_target_permanent_of_several_kinds() {
         // "When this Spacecraft enters, destroy target noncreature permanent. Then this
         // Spacecraft deals 4 damage to each creature."
         ("Extinguisher Battleship", |t, n| {
-            cr!("120.3e", "608.2b");
+            cr!("120.3e", "608.2b", "113.7a");
             ruling!("Extinguisher Battleship", "it won’t resolve and none of its effects will happen. No creatures will be dealt damage.");
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             t.battlefield(P0, "Mahamoti Djinn");
@@ -311,21 +334,27 @@ fn it_enters_and_destroys_a_target_permanent_of_several_kinds() {
             let c = came_at(t, n, &[obj(b.land)]);
             let of = |z: &Zoo| vec![z.ring, z.seal, z.land, z.jace];
             offered(t, &objs(&[of(&a), of(&b), vec![c]].concat()));
+            may_regenerate(t, b.land);
             let mut f = fork(t);
-            res(
-                t,
-                &[
-                    "Forest@1 -> G1",
-                    "Grizzly Bears@0 -> G0",
-                    "Grizzly Bears@1 -> G1",
-                    "Mahamoti Djinn@0 dmg 4",
-                    "Mahamoti Djinn@1 dmg 4",
-                    "Craw Wurm@1 -> G1",
-                ],
-            );
+            let creatures = [
+                "Grizzly Bears@0 -> G0",
+                "Grizzly Bears@1 -> G1",
+                "Mahamoti Djinn@0 dmg 4",
+                "Mahamoti Djinn@1 dmg 4",
+                "Craw Wurm@1 -> G1",
+            ];
+            let want = [&["Forest@1 -> G1"], &creatures[..]].concat();
+            tokens_alike(t, &want);
+            res(t, &want);
             assert_eq!(dealt(t, c, obj(d)), 4);
             vanish(&mut f, b.land);
             res(&mut f, &[]);
+            // It's the target itself: it deals the damage all the same.
+            let c = f.enter(P0, n);
+            aim(&mut f, c);
+            stacked(&mut f, 1, "another one entered");
+            let itself = ["Extinguisher Battleship@0 -> G0"];
+            res(&mut f, &[&itself, &creatures[..]].concat());
         }),
         // "When this Vehicle enters, destroy target nonland permanent an opponent controls with
         // mana value 4 or less."
@@ -435,21 +464,21 @@ fn it_enters_and_destroys_all_of_a_kind() {
             // One is indestructible, and one regenerates: they aren't destroyed.
             shield(t, r);
             came(t, n);
-            res(
-                t,
-                &[
-                    "Grizzly Bears@1 -> G1",
-                    "Hill Giant@1 -> G1",
-                    "Grizzly Bears@2 -> G2",
-                    "P0 life +3",
-                ],
-            );
+            let want = [
+                "Grizzly Bears@1 -> G1",
+                "Hill Giant@1 -> G1",
+                "Grizzly Bears@2 -> G2",
+                "P0 life +3",
+            ];
+            tokens_alike(t, &want);
+            res(t, &want);
         }),
         // "When this creature enters, if you cast it from your hand, destroy all non-Dinosaur
         // creatures."
         ("Wakening Sun's Avatar", |t, n| {
             cr!("603.4");
             ruling!("Wakening Sun's Avatar", "If you put Wakening Sun's Avatar onto the battlefield from your hand without casting it, its ability won't trigger.");
+            ruling!("Wakening Sun's Avatar", "If you cast a creature spell that enters the battlefield as a copy of Wakening Sun's Avatar, such as Clone, the enters-the-battlefield ability will trigger.");
             zoo(t, P0);
             let b = zoo(t, P1);
             t.battlefield(P0, "Raptor Companion");
@@ -459,12 +488,19 @@ fn it_enters_and_destroys_all_of_a_kind() {
             t.resolve();
             stacked(t, 1, "it was cast from hand");
             may_regenerate(t, b.bear);
-            res(t, &["Grizzly Bears@0 -> G0", "Grizzly Bears@1 -> G1"]);
+            let want = ["Grizzly Bears@0 -> G0", "Grizzly Bears@1 -> G1"];
+            tokens_alike(t, &want);
+            res(t, &want);
+            cloned_from_hand(t, n);
         }),
         // "When this creature enters, if you cast it from your hand, destroy all nonartifact,
         // nonblack creatures. They can't be regenerated."
         ("Reiver Demon", |t, n| {
             cr!("603.4", "701.19c");
+            ruling!(
+                "Reiver Demon",
+                "will still trigger as long as you cast that creature spell from your hand"
+            );
             zoo(t, P0);
             let b = zoo(t, P1);
             for p in [P0, P1] {
@@ -476,7 +512,10 @@ fn it_enters_and_destroys_all_of_a_kind() {
             cast_n(t, P0, n, &[], 0);
             t.resolve();
             stacked(t, 1, "it was cast from hand");
-            res(t, &["Grizzly Bears@0 -> G0", "Grizzly Bears@1 -> G1"]);
+            let want = ["Grizzly Bears@0 -> G0", "Grizzly Bears@1 -> G1"];
+            tokens_alike(t, &want);
+            res(t, &want);
+            cloned_from_hand(t, n);
         }),
         // "When this creature enters, if you cast it, destroy all nonartifact creatures."
         ("Crystalline Entity", |t, n| {
@@ -489,7 +528,9 @@ fn it_enters_and_destroys_all_of_a_kind() {
             t.resolve();
             stacked(t, 1, "it was cast");
             may_regenerate(t, b.bear);
-            res(t, &["Grizzly Bears@0 -> G0", "Grizzly Bears@1 -> G1"]);
+            let want = ["Grizzly Bears@0 -> G0", "Grizzly Bears@1 -> G1"];
+            tokens_alike(t, &want);
+            res(t, &want);
             // Cast from exile it triggers too.
             t.battlefield(P1, "Grizzly Bears");
             not_from_hand(t, n, 1);
@@ -503,6 +544,10 @@ fn it_enters_and_destroys_all_of_a_kind() {
             ruling!(
                 "Magister of Worth",
                 "No player votes until the spell or ability resolves."
+            );
+            ruling!(
+                "Magister of Worth",
+                "You must vote for one of the available options. You can't abstain."
             );
             for (votes, grace) in [
                 (vec![0, 1, 0], true),
@@ -536,9 +581,12 @@ fn it_enters_and_destroys_all_of_a_kind() {
                     );
                 } else {
                     may_regenerate(t, theirs.bear);
-                    res(t, &["Grizzly Bears@0 -> G0", "Grizzly Bears@1 -> G1"]);
+                    let want = ["Grizzly Bears@0 -> G0", "Grizzly Bears@1 -> G1"];
+                    tokens_alike(t, &want);
+                    res(t, &want);
                 }
                 assert_eq!(voters(t), [P0, P1, P2][..k], "in turn order from P0");
+                assert_eq!(last_options(t).len(), 2, "grace or condemnation");
             }
         }),
     ]);
@@ -582,6 +630,9 @@ fn when_you_do_something_as_it_enters_destroy_or_when_an_aura_falls_off() {
                 assert_eq!((untapped(f, P0, "Wastes"), yn(f)), (1, 1), "for {{2}}");
                 nth_offer(f, 1, (0, 1), &objs(&[b.bear, b.jace]));
                 nth_offer(f, 0, (0, 1), &objs(&[c.bear, c.jace]));
+                if at[1] == [obj(c.bear)] {
+                    may_regenerate(f, c.bear);
+                }
                 res(f, &want);
             }
         }),
@@ -600,12 +651,25 @@ fn when_you_do_something_as_it_enters_destroy_or_when_an_aura_falls_off() {
             only_asked_p0(&f);
             may_sac(t, Some(o));
             aim(t, b.jace);
+            // P1 owns and controls Killmonger by now, in P1's turn: the ability is P0's.
+            {
+                let mut f = fork_answered(t);
+                f.g.obj_mut(k).owner = P1;
+                give(&mut f, k, P1);
+                jump(&mut f, P1);
+                f.resolve();
+                stacked(&mut f, 1, "P0 sacrificed one");
+                chose(&f, P0, (1, 1), &objs(&[a.bear, o]));
+                res(&mut f, &["Jace Beleren@1 -> G1"]);
+                only_asked_p0(&f);
+            }
             t.resolve();
             stacked(t, 1, "P0 sacrificed one");
             assert_eq!(yn(t), 1, "one question");
             chose(t, P0, (1, 1), &objs(&[a.bear, o]));
             assert_eq!(t.zone(o), Zone::Graveyard(P0));
             offered(t, &objs(&[b.bear, b.ring, b.seal, b.jace]));
+            may_regenerate(t, b.jace);
             res(t, &["Jace Beleren@1 -> G1"]);
             only_asked_p0(t);
         }),
@@ -652,6 +716,7 @@ fn when_you_do_something_as_it_enters_destroy_or_when_an_aura_falls_off() {
             stacked(t, 1, "it exploited the Bears");
             assert_eq!(t.zone(a.bear), Zone::Graveyard(P0));
             offered(t, &objs(&[a.jace, b.jace]));
+            may_regenerate(t, b.jace);
             res(t, &["Jace Beleren@1 -> G1"]);
             // Another creature exploits one.
             let m = t.battlefield(P0, "Memnite");
@@ -687,6 +752,13 @@ fn when_you_do_something_as_it_enters_destroy_or_when_an_aura_falls_off() {
             dying(t, holy, 0);
             goes(t, x, Zone::Exile, 0);
             aim(t, b.bear);
+            // Only the Aura is destroyed.
+            {
+                let mut f = fork_answered(t);
+                f.g.destroy(e, None);
+                stacked(&mut f, 1, "the Aura was put into the graveyard");
+                assert!(f.on_battlefield(imp));
+            }
             // The enchanted creature dies, and the Aura is put into the graveyard.
             t.g.destroy(imp, None);
             stacked(t, 1, "the Aura was put into the graveyard");
