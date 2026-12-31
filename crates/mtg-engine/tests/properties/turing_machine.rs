@@ -890,7 +890,7 @@ fn the_machine_halts_and_alice_wins() {
 }
 
 /// The longer run, asked for with an environment variable (docs/turing-machine/README.md):
-/// about 10 minutes in a debug build.
+/// some two minutes in a release build, over ten in a debug one.
 #[test]
 fn the_machine_runs_for_hundreds_of_steps() {
     let Some(steps) = std::env::var_os(LONG_RUN) else {

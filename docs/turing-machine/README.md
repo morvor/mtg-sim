@@ -44,7 +44,53 @@ At the end step of every turn, Alice's and Bob's:
 
 At the halt: Alice has won, in the upkeep of her third turn of that step, with Coalition Victory the last thing that resolved and both players at 20 life.
 
-A player asked anything fails the test, unless it's priority with nothing to do but pass.
+### What players are asked
+
+Any question with more than one legal answer fails the test. Two are asked at all, and each has a single answer:
+
+- priority, with nothing to do but pass;
+- the target of Cleansing Beam, with one creature it can target (once a step).
+
+No order of simultaneous triggers is ever asked for, because no player ever has two waiting: in Alice's upkeep Mesmeric Orb's trigger is hers and Wild Evocation's is Bob's; when an end marker
+dies, one creature of each player's triggers; and each player has one Vigor. Their order is the rules' (CR 603.3b), so there is nothing to vary by a seed.
+
+## The runs
+
+| Test | What | Length |
+|---|---|---|
+| `the_machine_runs_on_a_first_tape`, `..._second_tape`, `..._third_tape`, `the_machine_halts_and_alice_wins` | Four short tapes, found by a search | 11 steps each (44 in all), 82 to 88 turns of the two players each; the last halts |
+| `the_tapes_use_the_whole_program` | By the simulator: together the tapes use all 36 lines of the program (changes of state and the halting one included) and read both end markers in both states. Each run checks that the game used the lines the simulator did | |
+| `a_wrong_word_is_noticed` | One color word changed in the text of one creature: the comparison fails at the end of the first turn | 1 turn |
+| `the_machine_runs_for_hundreds_of_steps` | A tape that uses all 36 lines and halts after 301 steps. Only when asked for | 301 steps, 2,345 turns; 135 seconds in a release build |
+
+The longer run (a number of steps, up to 301):
+
+```sh
+MTG_TURING_STEPS=301 cargo test --release -p mtg-engine --test properties the_machine_runs_for_hundreds -- --nocapture
+```
+
+In a debug build a step takes about 2.2 seconds (400 computations of a table of some 70 permanents with over 100 text and color changes, 4 ms each), so the tests of a normal
+`cargo test` take about 30 seconds on 4 cores (100 seconds of processor time) and can't hold hundreds of steps.
+
+In a release build a step takes 0.36 seconds at first and 0.48 after 200 steps. What still grows is the copy of the game each casting keeps in order to be undone (`cast_with_option`, CR 733): once a turn, with every
+object that ever existed (29 more a step, as each zone change makes a new one).
+
+When the suite's games are recorded for the clean-room comparisons (`MTG_SETTLE_SNAPSHOT` and the like), each tape plays one step.
+
+## Mismatches
+
+| Found | Class |
+|---|---|
+| The Fungus Sliver and Alice's Vigor had a +1/+1 counter too many | A slip in setting up, the engine was right: Olivia Voldaren's 1 damage, dealt to make them Assembly-Workers, sets off the Fungus Sliver's own ability (it was still a Sliver). Its text is changed after Olivia is done |
+| Symbol 3 can't be a Cephalid | A change since the paper (above) |
+| Whenever Alice could have cast the card in her hand by its timing, the engine copied the whole game, with every object that ever existed, so a step took longer the longer the game went on (2.4 seconds at first, 2.6 to 2.9 after 30 steps; now 2.2 throughout) | The engine's speed, not its rules. A card about to be cast is also judged with the card gone from its zone if something in play reads that zone (CR 601.2a); Wheel of Sun and Moon and Recycle counted as reading one because they *name* a graveyard and a hand. Replacements of moves and maximum hand sizes no longer do (`zones_read_in_play` in `spell_preview.rs`, with a test there) |
+
+No rules bug of the engine was found.
+
+## The four cards not yet verified
+
+Wheel of Sun and Moon, Wild Evocation, Vigor and Coalition Victory are "compiled", not "verified", in `docs/verified-cards.tsv`. What they lack is the Oracle round trip alone: the renderer words
+them differently (`mtg-tools roundtrip --card`). This test plays their abilities hundreds of times and finds them right, but doesn't supply that.
 
 ## Then and now
 

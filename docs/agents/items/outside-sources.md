@@ -41,7 +41,10 @@ The three accounts through Bluesky's public API (no account needed). (1) Every r
 110 and 64 questions, whole. Extend rulesguru-1's index, macro and coverage command to several sources (one macro naming the source) instead of adding a macro for each. Then question-sets-2 and on: the Stack Exchange dump
 (archive.org; 1,279 questions whose answers quote only current rule text first), leaving out what RulesGuru has.
 
-## turing-machine-1 (C, section 3): the forced game
+## turing-machine-1 (C, section 3): the forced game — done
+Done: `docs/turing-machine/README.md`. No rules bug found; the blank symbol's type (Cephalid) no longer exists, so an Octopus stands for it. Left: hundreds of steps only run when asked for
+(`MTG_TURING_STEPS`), as a step takes 2 seconds in a debug build; the four compiled cards still lack the round trip.
+
 Build the paper's position directly, run it for hundreds of steps, and compare with a small simulator of the (2,18) machine after each: every token's type, size, color, controller and tapped state. Check each card's current Oracle text
 against the paper's (2018 wording) first. The game runs on its own test, bounded to about a minute.
 
