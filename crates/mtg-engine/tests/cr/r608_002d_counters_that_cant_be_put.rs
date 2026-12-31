@@ -229,6 +229,31 @@ fn a_counter_that_cant_be_put_isnt_one_of_the_things_to_choose_from() {
             assert_eq!(t.counters(choker, "charge"), left, "{by:?} {choice}");
         }
     }
+    // Lavabrink Floodgates: "At the beginning of each player's upkeep, that player may put a doom
+    // counter on this artifact or remove a doom counter from it." With none on it there's none to
+    // remove, so under Solemnity there's nothing P0 may do then.
+    supported("Lavabrink Floodgates");
+    for (by, before, questions, after) in [
+        (By::Nothing, 0, (1, 0), 1),
+        (By::Nothing, 1, (1, 1), 2),
+        (By::Solemnity, 0, (0, 0), 0),
+        (By::Solemnity, 1, (1, 0), 0),
+    ] {
+        let mut t = TestGame::new(2);
+        let gates = t.battlefield(P0, "Lavabrink Floodgates");
+        t.g.add_counters(e(gates), "doom", before, None);
+        stop(&mut t, gates, by);
+        t.set_step(P1, Step::End);
+        t.advance_to(P0, Step::Upkeep);
+        t.settle();
+        assert_eq!(t.stack_len(), 1);
+        let from = t.asked().len();
+        t.answer_yes(P0, true);
+        t.answer(P0, DecisionKind::Option, Answer::Index(0));
+        t.resolve();
+        assert_eq!(asked(&t, from), questions, "{by:?} {before}");
+        assert_eq!(t.counters(gates, "doom"), after, "{by:?} {before}");
+    }
     // Staff Room: "Whenever a creature you control deals combat damage to a player, turn that
     // creature face up or put a +1/+1 counter on it."
     const LAB: &str = "Experimental Lab // Staff Room";

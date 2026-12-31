@@ -284,9 +284,11 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
     // (A life gain that's one part of what's offered "simply has no effect", Leyline of
     // Punishment's rulings; nor does the untapping of "you may untap it and remove it from
     // combat", Gustcloak Harrier, for a creature that's untapped already, or a counter put on
-    // what can't have it.)
+    // what can't have it. What an "if" among them will do isn't known yet.)
     let may_do_nothing = match first {
-        Effect::GainLife { .. } | Effect::Tap { .. } | Effect::Untap { .. } => true,
+        Effect::GainLife { .. } | Effect::Tap { .. } | Effect::Untap { .. } | Effect::If { .. } => {
+            true
+        }
         Effect::AddCounters { what, .. } => !matches!(what, Sel::Choose { .. }),
         _ => false,
     };
@@ -434,6 +436,18 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
         Effect::ChooseOne { options, .. } => options.iter().any(|(label, e)| {
             can_choose(g, e, ctx) && !crate::impossible_options::is_impossible(g, label, e, ctx)
         }),
+        // What is offered as things are now: "put a doom counter on this artifact or remove one
+        // from it" is a choice only while it has one (Lavabrink Floodgates), and "you may destroy
+        // target creature if it's tapped" offers nothing for an untapped one ("the ability does
+        // nothing", Deathbringer Liege ruling).
+        Effect::If {
+            cond,
+            then,
+            otherwise,
+        } => match g.eval_cond(cond, ctx) {
+            true => can_choose(g, then, ctx),
+            false => !matches!(**otherwise, Effect::Noop) && can_choose(g, otherwise, ctx),
+        },
         // CR 608.2d: a player can't choose an impossible option. "You may look at (reveal)
         // the top card of your library" with no card there can't be chosen, so "if you do"
         // is false (Counterbalance with an empty library).
