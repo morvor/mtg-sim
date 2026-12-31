@@ -2140,6 +2140,46 @@ pub fn cost_sacrificed_text(cost: &Cost, effect: &str) -> Option<String> {
     changed.then_some(text)
 }
 
+/// The words the effect of an ability with this cost has for the card of the one permanent
+/// the cost sacrifices ("Sacrifice another nontoken creature: Return that card to the
+/// battlefield ...", "Return the sacrificed card ..."). "That card" isn't it when the effect
+/// mentions another card or the cost moves another one ("Sacrifice a creature, Discard a
+/// card: ...").
+pub fn cost_sacrificed_card(cost: &Cost, effect: &str) -> Option<&'static str> {
+    let mut sacrificed = 0;
+    let mut moves_another = false;
+    for p in &cost.parts {
+        match p {
+            CostPart::Sacrifice {
+                count: Value::Const(1),
+                ..
+            } => sacrificed += 1,
+            CostPart::Sacrifice { .. } | CostPart::SacrificeSelf => return None,
+            CostPart::Tap
+            | CostPart::Untap
+            | CostPart::PayLife(_)
+            | CostPart::PayEnergy(_)
+            | CostPart::PayPlayerCounters { .. }
+            | CostPart::RemoveCounters { .. }
+            | CostPart::RemoveCountersFromAmong { .. }
+            | CostPart::RemoveCountersFromOne { .. }
+            | CostPart::AddCounters { .. }
+            | CostPart::TapUntapped { .. }
+            | CostPart::UntapTapped { .. } => {}
+            _ => moves_another = true,
+        }
+    }
+    if sacrificed != 1 {
+        return None;
+    }
+    let text = effect.to_lowercase();
+    if text.contains("the sacrificed card") {
+        return Some("the sacrificed card");
+    }
+    let one = text.contains("that card") && !text.replace("that card", "").contains("card");
+    (one && !moves_another).then_some("that card")
+}
+
 /// "Sacrifice a creature. You gain life equal to that creature's toughness.", "you may
 /// sacrifice another creature. If you do, ... where X is that creature's power": after one
 /// player sacrifices one permanent, "that creature" (as it last existed) is the sacrificed

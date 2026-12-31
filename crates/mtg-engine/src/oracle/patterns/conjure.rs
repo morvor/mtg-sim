@@ -65,6 +65,9 @@ fn conjure(l: &str, b: &mut Builder) -> Option<Effect> {
         return None;
     }
     let e = Effect::Custom(effect_name(count, zone, how, &names).into());
+    // "Conjure a card named ... onto the battlefield. It gains haste ...": "it" is the
+    // conjured card (`kw/conjure.rs` stores it), not the source.
+    b.it = Sel::Var(vars::IT);
     Some(if shuffle {
         Effect::Seq(vec![
             e,

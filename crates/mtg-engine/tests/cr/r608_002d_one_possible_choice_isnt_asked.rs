@@ -3,7 +3,7 @@
 
 use super::r506_common::apply;
 use mtg_engine::ability::*;
-use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::decision::{Action, Answer, Decision};
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -325,4 +325,117 @@ fn each_players_permanents_arent_put_onto_the_battlefield_again() {
     );
     assert_eq!(t.g.battlefield.len(), 3);
     assert!(t.g.is_live(bears), "the same object");
+}
+
+/// "You may [do something] if [something is true]": that's checked as the instruction is followed,
+/// and there's nothing to choose when it isn't true, or when that can't be done.
+#[test]
+fn what_may_be_done_if_something_is_true_is_offered_only_while_it_is() {
+    cr!("608.2c", "608.2d", "121.2b");
+    interp!("impossible-choice-options-not-offered");
+    interp!("questions-only-for-a-choice");
+    ruling!(
+        "Deathbringer Liege",
+        "When the ability resolves, check whether the creature is tapped or not. If it's tapped, you may destroy it. If it's not tapped, the ability does nothing."
+    );
+    ruling!(
+        "Rayne, Academy Chancellor",
+        "You check if this card is enchanted when the ability resolves and draw 1 or 2 cards."
+    );
+    let questions = |t: &TestGame, from: usize| {
+        (t.asked()[from..].iter())
+            .filter(|(p, d)| *p == P0 && matches!(d, Decision::YesNo { .. }))
+            .count()
+    };
+    // Deathbringer Liege: "Whenever you cast a black spell, you may destroy target creature if it's
+    // tapped."
+    supported(&["Deathbringer Liege", "Dark Ritual"]);
+    // Whether it's tapped as the ability is put on the stack, and as it resolves.
+    for (before, after) in [(true, true), (false, true), (true, false), (false, false)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Deathbringer Liege");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.lands(P0, "Swamp", 1);
+        if before {
+            t.g.tap(bears);
+        }
+        let ritual = t.hand(P0, "Dark Ritual");
+        t.answer_targets(P0, &[Entity::Object(bears)]);
+        t.cast(P0, ritual).go();
+        t.settle();
+        assert_eq!(t.stack_len(), 2);
+        match after {
+            true => t.g.tap(bears),
+            false => t.g.untap(bears),
+        };
+        let from = t.asked().len();
+        t.answer_yes(P0, true);
+        t.resolve();
+        assert_eq!(questions(&t, from), usize::from(after), "{before} {after}");
+        assert_eq!(t.on_battlefield(bears), !after, "{before} {after}");
+    }
+    // Rayne: "Whenever you or a permanent you control becomes the target of a spell or ability an
+    // opponent controls, you may draw a card. You may draw an additional card if Rayne is
+    // enchanted." Spirit of the Labyrinth: "Each player can't draw more than one card each turn."
+    supported(&["Rayne, Academy Chancellor", "Spirit of the Labyrinth"]);
+    for (enchanted, spirit, cards) in [
+        (false, false, 1),
+        (true, false, 2),
+        (false, true, 1),
+        (true, true, 1),
+    ] {
+        let mut t = TestGame::new(2);
+        let rayne = t.battlefield(P0, "Rayne, Academy Chancellor");
+        if enchanted {
+            let aura = t.battlefield(P0, "Holy Strength");
+            assert!(t.g.attach(aura, Entity::Object(rayne)));
+        }
+        if spirit {
+            t.battlefield(P1, "Spirit of the Labyrinth");
+        }
+        t.set_step(P1, Step::PrecombatMain);
+        t.lands(P1, "Mountain", 1);
+        let shock = t.hand(P1, "Shock");
+        t.cast(P1, shock).target(P0).go();
+        t.settle();
+        assert_eq!(t.stack_len(), 2);
+        let from = t.asked().len();
+        t.answer_yes(P0, true);
+        t.answer_yes(P0, true);
+        t.resolve();
+        assert_eq!(questions(&t, from), cards, "{enchanted} {spirit}");
+        assert_eq!(t.hand_size(P0), cards, "{enchanted} {spirit}");
+    }
+    // Containment Construct: "Whenever you discard a card, you may exile that card from your
+    // graveyard. If you do, you may play that card this turn." Rest in Peace: "If a card or token
+    // would be put into a graveyard from anywhere, exile it instead."
+    supported(&["Containment Construct", "Rest in Peace"]);
+    for in_graveyard in [true, false] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Containment Construct");
+        if !in_graveyard {
+            t.battlefield(P1, "Rest in Peace");
+        }
+        t.lands(P0, "Forest", 2);
+        let bears = t.hand(P0, "Grizzly Bears");
+        t.g.discard(P0, bears, None).expect("discarded");
+        t.settle();
+        assert_eq!(t.stack_len(), 1);
+        assert_eq!(t.in_graveyard(P0, "Grizzly Bears"), in_graveyard);
+        let from = t.asked().len();
+        t.answer_yes(P0, true);
+        t.resolve();
+        assert_eq!(questions(&t, from), usize::from(in_graveyard));
+        let bears = t.g.current(bears);
+        assert_eq!(t.zone(bears), Zone::Exile);
+        t.g.turn.priority = Some(P0);
+        let listed = (t.g.legal_actions(P0).iter())
+            .any(|a| matches!(a, Action::Cast { card, .. } if *card == bears));
+        assert_eq!(listed, in_graveyard);
+        if in_graveyard {
+            t.cast(P0, bears).go();
+            t.resolve();
+            assert!(t.on_battlefield(bears));
+        }
+    }
 }

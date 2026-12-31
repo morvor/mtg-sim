@@ -350,7 +350,9 @@ pub fn transform(g: &mut Game, id: ObjectId) {
 /// object is that a melded or merged permanent became as it left the battlefield ("If it's a
 /// Spirit, put a +1/+1 counter on it"): an effect that finds that object finds each of its
 /// cards and does the same for each (CR 713.8c, 731.3c), so it's asked of each, and "it" then
-/// means those it's true of. (Register `an-if-about-the-cards-of-one-permanent-is-asked-of-each`.)
+/// means those it's true of. What isn't done with "it" ("draw a card") is done once. (Register
+/// `an-if-about-the-cards-of-one-permanent-is-asked-of-each`,
+/// `one-card-drawn-though-both-cards-of-the-permanent-qualify`.)
 /// Returns false, having done nothing, if `cond` isn't about several such cards.
 pub(crate) fn if_for_each(
     g: &mut Game,
@@ -1153,6 +1155,8 @@ fn exile_and_meld(g: &mut Game, partners: Vec<ObjectId>, attacking: bool, ctx: &
         source: None,
     };
     let exiled = g.move_objects(vec![exile(src), exile(partner)]);
+    // "Exile them, then meld them": two instructions (CR 608.2c, 701.42a).
+    g.sequential_step();
     let cards = found_all(g, exiled.into_iter().flatten().collect());
     let counterparts = |g: &Game, a: ObjectId| -> Vec<ObjectId> {
         let melds = |b: &ObjectId| melds_into(g, a, *b).is_some();

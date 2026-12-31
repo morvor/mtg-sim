@@ -552,7 +552,8 @@ fn create_aura_attached(l: &str, b: &mut Builder) -> Option<Effect> {
         .strip_prefix("create a ")
         .or_else(|| l.strip_prefix("create an "))?;
     let (desc, to_s) = r.split_once(" attached to ")?;
-    if !desc.contains(" aura enchantment token") || desc.contains('"') {
+    // "black Aura enchantment token", "black Aura Curse enchantment token".
+    if !desc.contains(" aura ") || !desc.contains(" enchantment token") || desc.contains('"') {
         return None;
     }
     let d = super::tokens_copies_create::token_desc(desc, b.ctx)?;

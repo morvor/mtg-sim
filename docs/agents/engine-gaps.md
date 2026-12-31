@@ -3454,3 +3454,15 @@ All S, and older than the item.
   engine itself can keep a card, or the two cards of a meld pair, from entering from exile. Terminus, End of the Line's "each player puts all creatures they
   control on the bottom of their deck in a random order": "deck" for library. (A melded or merged permanent's cards put there in a random order still end up
   next to each other, in a random order among themselves: `merge.rs`, `order_in`.)
+
+## Left by rulesguru-6 (Dec 30)
+
+- **Eight questions not fetched**: 6477, 6514, 6670, 6886, 7167, 7233, 7419 and 7758 (the site refused further requests, HTTP 429). They stay
+  `open` in `docs/rulesguru/index.tsv` and in batch `rg-11`; how to ask for them: `docs/agents/items/rulesguru.md`.
+
+## Left by the review of deep-review-dec25-3 (Dec 31), older than the item; no card has the wording
+
+- **"For each card returned this way" after a discard counts the cards discarded** (S; `this_way_sel` in `oracle/patterns/value_results.rs`). "Return all creature
+  cards from your graveyard to your hand, then discard a card. You gain 1 life for each card returned this way." gains 1 life however many were returned:
+  "returned this way" is read as what the last instruction that moved cards moved (`vars::IT`), whatever that instruction does. The pool's cards with another
+  instruction between the two are read right.
