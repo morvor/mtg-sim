@@ -1205,14 +1205,6 @@ pub const EQUIVALENCES: &[Equivalence] = &[
               see singularization).",
     },
     Equivalence {
-        pattern: r"\bchoose ((?:up to \w+ )?target [^.;:]+?)\. (put|exile|destroy|tap|untap) (?:it|thatit)\b",
-        replacement: "$2 $1",
-        why: "CR 601.2c, 602.2b: a target is chosen as the spell or ability is put on the \
-              stack, whether the text says \"Choose target creature card in your graveyard. \
-              Return it to the battlefield.\" or \"Return target creature card in your \
-              graveyard to the battlefield.\"; \"it\" is that target.",
-    },
-    Equivalence {
         pattern: r"\bwhen you spend this mana to\b",
         replacement: "when that mana is spent to",
         why: "CR 106.4, 106.6: mana an ability adds goes to the pool of the player its \
@@ -1945,15 +1937,25 @@ fn sentence_rewrites(s: &str) -> String {
     // either way (CR 601.2c, 602.2b); the instruction that first uses it names it.
     static CHOOSE_TARGET: OnceLock<Option<Regex>> = OnceLock::new();
     if let Some(re) = CHOOSE_TARGET.get_or_init(|| {
-        Regex::new(r"(^|[.:—•] |\n|, )choose ((?:up to (?:one|1) |any number of )?(?:other )?target [^.,]+?)\. ((?:[a-z+/0-9{},-]+ ){1,8}?)(?:each of them|it|thatit|them|that creature|that permanent|that card|the chosen creature|the chosen card)\b").ok()
+        Regex::new(r"(^|[.:—•] |\n|, )choose ((?:up to \w+ |any number of )?(?:other )?target [^.,]+?)\. ((?:[a-z+/0-9{},-]+ ){1,8}?)(each of them|it|thatit|them|that creature|that permanent|that card|the chosen creature|the chosen card)\b").ok()
     }) {
         // Only an instruction that acts on it ("tap it", "put a +1/+1 counter on it"),
         // not a condition about something else ("if you control a creature with a
-        // counter on it").
+        // counter on it"), nor one whose "it" isn't, or may not be, the target
+        // ([`names_the_target`]), nor the effect of a delayed trigger, whose target would be
+        // chosen each time it triggers ([`in_a_delayed_effect`]). A target already referred to
+        // ("the owners of those cards shuffle them ...") has been named.
         s = re
             .replace_all(&s, |c: &regex::Captures| {
                 let lead = &c[3];
-                if lead.starts_with("if ") || lead.contains(" with ") || lead.starts_with("as ") {
+                if lead.starts_with("if ")
+                    || lead.contains(" with ")
+                    || lead.starts_with("as ")
+                    || lead.contains("choose ")
+                    || lead.split(' ').any(|w| matches!(w, "it" | "them" | "those"))
+                    || in_a_delayed_effect(lead)
+                    || !names_the_target(&c[2], lead, &c[4])
+                {
                     return c[0].to_string();
                 }
                 format!("{}{}{}", &c[1], lead, &c[2])
@@ -1979,17 +1981,7 @@ fn sentence_rewrites(s: &str) -> String {
                 // target named there is chosen each time it triggers (CR 603.3d), not once
                 // as the ability is activated. (In its trigger condition, "When target
                 // creature dies this turn", it can only be the ability's.)
-                let mid = &c[3];
-                let delayed = ["when ", "whenever ", "at the beginning ", "at end of "]
-                    .iter()
-                    .filter_map(|w| {
-                        mid.match_indices(w)
-                            .filter(|(i, _)| *i == 0 || mid[..*i].ends_with(". ") || mid[..*i].ends_with(", "))
-                            .map(|(i, _)| i)
-                            .last()
-                    })
-                    .max()
-                    .is_some_and(|i| mid[i..].contains(", "));
+                let delayed = in_a_delayed_effect(&c[3]);
                 if !fits || c[3].contains("choose ") || delayed {
                     return c[0].to_string();
                 }
@@ -2030,7 +2022,10 @@ fn sentence_rewrites(s: &str) -> String {
         // it, then return it" or "... exile it. Return it ..." the time applies to more.
         s = re
             .replace_all(&s, |c: &regex::Captures| {
-                if c[3].contains(" then ") || c[3].contains(", then") {
+                if c[3].contains(" then ")
+                    || c[3].contains(", then")
+                    || delays_a_choice_of_target(&c[2], &c[3])
+                {
                     return c[0].to_string();
                 }
                 format!("{}{} {}.{}", &c[1], &c[3], &c[2], &c[4])
@@ -2061,6 +2056,9 @@ fn sentence_rewrites(s: &str) -> String {
         let n = lead
             .replace_all(&s, |c: &regex::Captures| {
                 let (start, clause) = (&c[1], &c[2]);
+                if delays_a_choice_of_target(clause, &c[3]) {
+                    return c[0].to_string();
+                }
                 // A sentence ending with a quoted ability ('has "X."'): the clause goes
                 // after the quotation, which is part of the sentence ('has "X" as long as
                 // ...'), unless the clause itself is quoted.
@@ -2087,6 +2085,64 @@ fn sentence_rewrites(s: &str) -> String {
         s = n;
     }
     s
+}
+
+/// Whether a time that comes before an instruction ("At the beginning of the next end step,
+/// target land deals 3 damage to that creature.") makes a difference to when its target is
+/// chosen: as the delayed trigger is put on the stack (CR 603.3d), not as the spell or
+/// ability is that creates it ("Destroy target creature at the beginning of the next end
+/// step.").
+fn delays_a_choice_of_target(clause: &str, body: &str) -> bool {
+    clause.starts_with("at ") && (body.starts_with("target ") || body.contains(" target "))
+}
+
+/// Whether what follows `before` is in the effect of a delayed trigger that begins there
+/// ("Whenever you attack this turn, ~ deals damage to ..."), not in its trigger condition.
+fn in_a_delayed_effect(before: &str) -> bool {
+    ["when ", "whenever ", "at the beginning ", "at end of "]
+        .iter()
+        .filter_map(|w| {
+            before
+                .match_indices(w)
+                .filter(|(i, _)| {
+                    *i == 0 || before[..*i].ends_with(". ") || before[..*i].ends_with(", ")
+                })
+                .map(|(i, _)| i)
+                .last()
+        })
+        .max()
+        .is_some_and(|i| before[i..].contains(", "))
+}
+
+/// Whether `word` ("it", "that creature", "each of them") in an instruction beginning with
+/// `lead` right after "Choose `target`." is that target, and nothing else it could be: the
+/// noun and the number are the target's, and for a bare pronoun the instruction has no
+/// earlier clause that acts on, or makes, something else ("Create a 1/1 white Soldier
+/// creature token and put a +1/+1 counter on it": the token).
+fn names_the_target(target: &str, lead: &str, word: &str) -> bool {
+    let several = target.starts_with("any number of ")
+        || target.starts_with("up to ")
+            && !["up to one ", "up to 1 "]
+                .iter()
+                .any(|n| target.starts_with(n));
+    let player = target.ends_with(" player") || target.ends_with(" opponent");
+    if let Some(noun) = word
+        .strip_prefix("that ")
+        .or_else(|| word.strip_prefix("the chosen "))
+    {
+        return !several && target.contains(noun);
+    }
+    let fits = match word {
+        "each of them" => several,
+        "them" => several || player,
+        _ => !several && !player,
+    };
+    // (Words before a comma that are no clause of their own: a duration.)
+    let clause = lead
+        .strip_prefix("until end of turn, ")
+        .or_else(|| lead.strip_prefix("until your next turn, "))
+        .unwrap_or(lead);
+    fits && ![" and ", ", ", " then "].iter().any(|w| clause.contains(w))
 }
 
 /// "For each card discarded this way, creatures you control get +1/+0 until end of turn."
@@ -3009,5 +3065,71 @@ mod tests {
         let two_sentences =
             normalize_unit("~ gets +2/+2. As long as you control an Island, ~ has flying.");
         assert!(!shared_subject_match(&two_sentences, &[0], &m));
+    }
+
+    /// "Choose target creature. Tap it." says "tap target creature" (CR 601.2c), but only
+    /// where "it" is the target, chosen as the ability is put on the stack: each of these pairs
+    /// is what a misreading would have rendered, and none is the same text.
+    #[test]
+    fn a_chosen_target_is_named_only_where_it_is_meant() {
+        mtg_data::cr!("601.2c", "603.3d");
+        let same = |a: &str, b: &str| normalize_unit(a) == normalize_unit(b);
+        for (chosen, named) in [
+            ("Choose target creature. Tap it.", "Tap target creature."),
+            (
+                "Choose up to one other target creature. When it dies this turn, draw a card.",
+                "When up to one other target creature dies this turn, draw a card.",
+            ),
+            (
+                "Choose target creature you control. Until end of turn, that creature has base power and toughness 4/4.",
+                "Until end of turn, target creature you control has base power and toughness 4/4.",
+            ),
+            (
+                "Choose any number of target creatures. Put a +1/+1 counter on each of them.",
+                "Put a +1/+1 counter on any number of target creatures.",
+            ),
+            (
+                "Choose up to two target creature cards in your graveyard. Return them to the battlefield tapped.",
+                "Return up to two target creature cards in your graveyard to the battlefield tapped.",
+            ),
+        ] {
+            assert!(same(chosen, named), "{chosen}");
+        }
+        for (chosen, named) in [
+            // The delayed trigger's own target, chosen each time it triggers (CR 603.3d).
+            (
+                "Choose target creature. Whenever you attack this turn, tap it.",
+                "Whenever you attack this turn, tap target creature.",
+            ),
+            (
+                "Choose target creature. At the beginning of your next upkeep, destroy it.",
+                "At the beginning of your next upkeep, destroy target creature.",
+            ),
+            // The token, not the target.
+            (
+                "Choose target creature. Create a 1/1 white Soldier creature token and put a +1/+1 counter on it.",
+                "Create a 1/1 white Soldier creature token and put a +1/+1 counter on target creature.",
+            ),
+            (
+                "Choose target creature. Sacrifice an artifact, then exile it.",
+                "Sacrifice an artifact, then exile target creature.",
+            ),
+            // Not the target's noun or number.
+            (
+                "Choose target player. Destroy that creature.",
+                "Destroy target player.",
+            ),
+            (
+                "Choose target creature. Tap them.",
+                "Tap target creature.",
+            ),
+            (
+                "Choose any number of target creatures. Tap it.",
+                "Tap any number of target creatures.",
+            ),
+        ] {
+            let read = (normalize_unit(chosen), normalize_unit(named));
+            assert_ne!(read.0, read.1, "{chosen}");
+        }
     }
 }
