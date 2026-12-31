@@ -1962,6 +1962,11 @@ impl Game {
         if let Some(one) = self.left_permanent_named(sel, ctx) {
             return vec![Entity::Object(one)];
         }
+        if matches!(sel, Sel::This) {
+            if let Some(aura) = crate::zones::aura_as_it_was(ctx) {
+                return vec![Entity::Object(aura)];
+            }
+        }
         let mut found = self.info_sel_now(sel, ctx);
         if matches!(sel, Sel::TriggerObjects) {
             found = self.as_they_left(found, ctx);
