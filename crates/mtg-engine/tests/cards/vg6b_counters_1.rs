@@ -22,9 +22,15 @@ fn it_enters_and_counters_are_put_or_removed() {
             let bears = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Student of Warfare");
             put(t, e, "level", 3);
+            // ("Enchanted permanent is an enchantment and loses all other card types.")
+            let star = t.battlefield(P0, "Student of Warfare");
+            let aura = t.battlefield(P0, "One with the Stars");
+            attach(t, aura, star);
+            assert!(!t.obj_now(star).is_creature());
             let c = enters(t, P0, n, 1);
             let all = [s, e, bears, theirs, c];
             assert_eq!(cs(t, "level", all), [2, 5, 0, 0, 0]);
+            assert_eq!(t.counters(star, "level"), 0, "no creature");
             assert_eq!(pts(t, all), [(3, 3), (1, 4), (2, 2), (1, 1), (2, 2)]);
             enters(t, P0, "Memnite", 0);
             their_turn(t, |t| {
@@ -193,7 +199,9 @@ fn it_enters_and_counters_are_put_or_removed() {
             may(t, true);
             let m = arrive(t, P0, n);
             stacked(t, 1, "it entered");
+            // (An opponent controls it as the ability resolves, so it's one of those creatures.)
             resolve_lent(t, m);
+            assert_eq!((tapped(t, m), t.counters(m, "stun")), (true, 1));
             assert!(tapped(t, w5) && w.iter().all(|l| tapped(t, *l)), "{{5}}");
             assert_eq!(all.map(|x| tapped(t, x)), [false, true, true, true, false]);
             assert_eq!(cs(t, "stun", all), [0, 1, 1, 1, 0]);
@@ -1077,6 +1085,16 @@ fn creatures_deal_combat_damage_and_counters_are_put() {
             hits_you(t, a, 1);
             t.resolve_all();
             assert_eq!(t.counters(k, "loyalty"), 6);
+            // "Equip planeswalker {1}. Equipped permanent isn't a planeswalker and is a creature in
+            // addition to its other types.": it's a creature you control itself.
+            let gift = t.battlefield(P0, "Luxior, Giada's Gift");
+            t.battlefield(P0, "Wastes");
+            next_main(t, P0);
+            t.activate(P0, gift, 0, &[obj(k)]).unwrap();
+            t.resolve_all();
+            strikes(t, P1, &[k], 1);
+            t.resolve_all();
+            assert_eq!(t.counters(k, "loyalty"), 7);
             unasked(t);
         }),
         // "Whenever one or more creatures deal combat damage to you while you're the monarch, tap
@@ -1127,6 +1145,11 @@ fn creatures_deal_combat_damage_and_counters_are_put() {
             mtg_engine::designations::become_monarch(&mut t.g, P0);
             pings_n(t, foe, pl(P0), 0);
             assert_eq!(t.counters(foe, "stun"), 0);
+            // It's one of those creatures itself. (And the monarch's own ability triggers.)
+            hits_you(t, tam, 2);
+            assert_eq!(on_stack_from(t, tam), 1);
+            t.resolve_all();
+            assert_eq!((tapped(t, tam), t.counters(tam, "stun")), (true, 1));
             unasked(t);
         }),
     ]);

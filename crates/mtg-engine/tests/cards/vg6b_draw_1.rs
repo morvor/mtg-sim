@@ -388,7 +388,9 @@ fn an_end_step_begins() {
             cr!("608.2c", "608.2d", "701.21a");
             let e = borrow(t, n);
             let new = t.battlefield_sick(P0, "Grizzly Bears");
-            let gold = token(t, P0, "Treasure");
+            // (P1 created it.)
+            let gold = token(t, P1, "Treasure");
+            give(t, gold, P0);
             let more = [stray(t, "Hill Giant"), t.battlefield(P0, "Buried Treasure")];
             for x in more {
                 untap(t, x);

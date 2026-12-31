@@ -786,9 +786,15 @@ fn it_attacks_and_cards_are_drawn() {
             }
             let mut have = 2;
             for (k, d, grown) in [(3, D1, 0), (5, D1, 0), (6, D1, 2), (7, D1, 4)] {
-                while have < k {
+                let others = if k == 6 { 5 } else { k };
+                while have < others {
                     stray(t, "Sol Ring");
                     have += 1;
+                }
+                if k == 6 {
+                    // Shuri is the sixth.
+                    act(t, P0, coat, "becomes an artifact", &[obj(s)]).unwrap();
+                    t.resolve_all();
                 }
                 attack_n(t, &[s], 1);
                 // The last time P1 controls Shuri as the ability resolves: Shuri isn't one of
@@ -1624,8 +1630,10 @@ fn it_or_another_enters_dies_or_is_turned_face_up() {
                     [d, NO]
                 );
             }
-            // Each of two of them counts how often its own ability has resolved.
+            // Each of two of them counts how often its own ability has resolved. (They enter
+            // tapped.)
             next_main(t, P0);
+            t.battlefield(P1, "Kismet");
             assert_eq!(doing(t, |t| enters(t, P0, n, 2)), [[2, 0, 0, 0], NO]);
             assert_eq!(
                 doing(t, |t| enters(t, P0, "Reckless Cohort", 2)),
@@ -1644,6 +1652,8 @@ fn it_or_another_enters_dies_or_is_turned_face_up() {
             enters(t, P0, "Grizzly Bears", 0);
             enters(t, P1, "Sol Ring", 0);
             jump(t, P1);
+            // ("Artifacts, creatures, and lands your opponents control enter tapped.")
+            t.battlefield(P1, "Kismet");
             may(t, false);
             assert_eq!(doing(t, |t| enters(t, P0, "Memnite", 1)), [NO, NO]);
             loots_as_it_enters(t, "Memnite", Some(s), true);
@@ -1671,6 +1681,8 @@ fn it_or_another_enters_dies_or_is_turned_face_up() {
             t.answer_choose_moved(P0, &[obj(c)]);
             assert_eq!(outcome(t), [LOOT, NO]);
             assert_eq!(t.zone(c), GY);
+            // It enters tapped.
+            t.battlefield(P1, "Kismet");
             may(t, false);
             assert_eq!(doing(t, |t| enters(t, P0, "Mistway Spy", 1)), [NO, NO]);
             jump(t, P1);
@@ -1729,6 +1741,8 @@ fn it_or_another_enters_dies_or_is_turned_face_up() {
             }
             enters(t, P1, "Bonesplitter", 0);
             enters(t, P1, "Dwarven Miner", 0);
+            // They enter tapped.
+            t.battlefield(P1, "Kismet");
             may(t, false);
             let d = doing(t, |t| token_enters(t, P0, "Dwarven Miner", 1));
             assert_eq!(d, [NO, NO]);

@@ -247,6 +247,7 @@ fn it_attacks_and_counters_count() {
             let bears = stray(t, "Grizzly Bears");
             untap(t, bears);
             let bot = t.battlefield(P0, "Memnite");
+            let skiff = t.battlefield(P0, "Sky Skiff");
             let foe = t.battlefield(P1, "Hill Giant");
             for (p, k) in [(P0, 5), (P1, 2), (P2, 2)] {
                 put_on_player(t, p, "poison", k);
@@ -274,6 +275,9 @@ fn it_attacks_and_counters_count() {
             let late = t.battlefield(P0, "Grizzly Bears");
             t.g.recompute();
             assert_eq!(pts(t, [late, foe]), [(2, 2), (3, 3)]);
+            // The Vehicle wasn't a creature as the ability resolved.
+            super::vg4b_common::crew(t, skiff, &[late]);
+            assert_eq!(t.pt(skiff), (2, 3));
             let x: [(ObjectId, _, _, &[K]); 2] =
                 [(g, (3, 5), (1, 3), &[]), (bears, (4, 4), (2, 2), &[])];
             wear_off(t, &x);
@@ -433,7 +437,7 @@ fn it_attacks_and_counters_count() {
         // card from your graveyard to the battlefield tapped and attacking with a finality counter
         // on it."
         ("Grim Reaper, Lethal Legionnaire", |t, n| {
-            cr!("603.12", "508.4", "122.1h", "118.12");
+            cr!("603.12", "508.4", "122.1h", "118.12", "113.7a", "400.7");
             let r = borrow(t, n);
             let bears = t.battlefield(P0, "Grizzly Bears");
             let bot = t.battlefield(P0, "Memnite");
@@ -473,6 +477,22 @@ fn it_attacks_and_counters_count() {
             next_main(t, P0);
             attacks(t, &[bears, bot], 0);
             assert_eq!([P0, P1].map(|p| asked_yes(t, p)), [2, 0]);
+            // It has died by then: its card is another object, which can return.
+            let t = &mut TestGame::new(2);
+            let r = t.battlefield(P0, n);
+            t.lands(P0, "Swamp", 4);
+            attack_n(t, &[r], 1);
+            t.g.destroy(r, None);
+            let c = t.g.current(r);
+            may(t, true);
+            aim(t, c);
+            t.resolve();
+            stacked(t, 1, "the cost was paid");
+            only_targets(t, &[c]);
+            t.resolve_all();
+            let x = t.g.current(c);
+            assert!(t.on_battlefield(x) && tapped(t, x) && t.g.is_attacking(x));
+            assert_eq!(t.counters(x, "finality"), 1);
         }),
         // "Whenever this creature enters or attacks, put a slime counter on up to one other target
         // creature. Non-Horror creatures with slime counters on them lose all abilities and have
@@ -961,9 +981,12 @@ fn it_or_another_enters_or_dies() {
             enters(t, P0, "Suntail Hawk", 1);
             t.answer_targets(P0, &[]);
             enters(t, P0, "Suntail Hawk", 1);
-            // (A colorless one, with every creature type.)
+            // (A colorless one, with every creature type, that enters tapped.)
+            let kismet = t.battlefield(P1, "Kismet");
             t.answer_targets(P0, &[]);
-            enters(t, P0, "Universal Automaton", 1);
+            let x = enters(t, P0, "Universal Automaton", 1);
+            assert!(tapped(t, x));
+            vanish(t, kismet);
             enters(t, P1, "Suntail Hawk", 0);
             enters(t, P0, "Memnite", 0);
             assert!(t.on_battlefield(b));
@@ -1037,6 +1060,11 @@ fn it_or_another_enters_or_dies() {
             // (Red and green.)
             enters(t, P0, "Fires of Yavimaya", 1);
             assert_eq!(cs(t, "blessing", [b, e]), [4, 0]);
+            // (A creature too, which enters tapped.)
+            t.battlefield(P1, "Kismet");
+            let x = enters(t, P0, "Nyxborn Courser", 1);
+            assert!(tapped(t, x));
+            assert_eq!(cs(t, "blessing", [b, e]), [5, 0]);
             unasked(t);
         }),
     ]);
