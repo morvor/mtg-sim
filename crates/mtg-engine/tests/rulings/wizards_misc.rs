@@ -309,14 +309,86 @@ fn which_pilots_saddle_giant_beaver_alone() {
             .first()
             .unwrap();
         if !still_a_mount {
-            // "Target creature becomes the creature type of your choice until end of turn."
-            // (whichever it is, it's no Mount)
-            t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![1]));
-            cast_new(&mut t, P0, "Trickery Charm", &[obj(beaver)]);
-            t.resolve_all();
+            loses_its_creature_types(&mut t, beaver);
         }
         assert_eq!(is_a(&mut t, beaver, "Mount"), still_a_mount);
         assert_eq!(saddled_by(&mut t, beaver, pilot), enough, "{card}");
+    }
+}
+
+/// The creature types of `creature` become another one until end of turn (Trickery Charm: "Target
+/// creature becomes the creature type of your choice until end of turn.").
+fn loses_its_creature_types(t: &mut TestGame, creature: ObjectId) {
+    t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![1]));
+    cast_new(t, P0, "Trickery Charm", &[obj(creature)]);
+    t.resolve_all();
+}
+
+/// So with what triggers "whenever this creature saddles a Mount" (Canyon Vaulter): saddling a
+/// creature that is no Mount isn't that.
+#[test]
+fn saddling_a_creature_that_is_no_mount_saddles_no_mount() {
+    cr!("702.171c", "205.1a");
+    supported("Canyon Vaulter");
+    for mount in [true, false] {
+        let mut t = game_of(2);
+        let beaver = t.battlefield(P0, "Giant Beaver");
+        let vaulter = t.battlefield(P0, "Canyon Vaulter");
+        if !mount {
+            loses_its_creature_types(&mut t, beaver);
+        }
+        assert_eq!(is_a(&mut t, beaver, "Mount"), mount);
+        assert!(saddled_by(&mut t, beaver, vaulter));
+        // "... that Mount or Vehicle gains flying until end of turn."
+        assert_eq!(has_kw(&t, beaver, KeywordKind::Flying), mount);
+    }
+}
+
+/// Taps `crew` for the crew ability of `what`; whether that was enough.
+fn crewed_by(t: &mut TestGame, what: ObjectId, crew: &[ObjectId]) -> bool {
+    let chosen: Vec<Entity> = crew.iter().map(|c| obj(*c)).collect();
+    t.answer_choose(P0, &chosen);
+    let ok = activate_containing(t, P0, what, "Crew").is_ok();
+    t.clear_answers();
+    t.resolve_all();
+    assert!(crew.iter().all(|c| t.obj(*c).tapped == ok));
+    ok
+}
+
+/// And with crewing: Quicksilver Elemental ("{U}: This creature gains all activated abilities of
+/// target creature until end of turn.") with the crew ability of a crewed Vehicle is no Vehicle, so
+/// what is said of crewing Vehicles isn't said of crewing it.
+#[test]
+fn crewing_a_creature_that_is_no_vehicle_crews_no_vehicle() {
+    cr!("702.122b", "702.122d");
+    supported("Quicksilver Elemental");
+    for vehicle in [true, false] {
+        let mut t = game_of(2);
+        rich(&mut t, P0);
+        // "Crew 3"
+        let mech = t.battlefield(P0, "Mobilizer Mech");
+        let giant = t.battlefield(P0, "Hill Giant");
+        assert!(crewed_by(&mut t, mech, &[giant]));
+        let quicksilver = t.battlefield(P0, "Quicksilver Elemental");
+        t.activate(P0, quicksilver, 0, &[obj(mech)]).unwrap();
+        t.resolve_all();
+        let crewed = if vehicle { mech } else { quicksilver };
+        assert_eq!(is_a(&mut t, crewed, "Vehicle"), vehicle);
+        // (Neither crews the other.)
+        t.g.tap(mech);
+        t.g.tap(quicksilver);
+        // 2/1: "This creature crews Vehicles as though its power were 2 greater."
+        let pilot = t.battlefield(P0, "Hotshot Mechanic");
+        assert_eq!(crewed_by(&mut t, crewed, &[pilot]), vehicle);
+        // "Enchanted creature can't attack, block, or crew Vehicles."
+        let grounded = t.battlefield(P0, "Hill Giant");
+        attach_new(&mut t, P1, "Revoke Privileges", grounded);
+        assert_eq!(crewed_by(&mut t, crewed, &[grounded]), !vehicle);
+        // "Whenever this creature crews a Vehicle, that Vehicle gains haste until end of turn."
+        let fanatic = t.battlefield(P0, "Speedway Fanatic");
+        let other = t.battlefield(P0, "Hill Giant");
+        assert!(crewed_by(&mut t, crewed, &[fanatic, other]));
+        assert_eq!(has_kw(&t, crewed, KeywordKind::Haste), vehicle);
     }
 }
 
@@ -325,7 +397,7 @@ fn which_pilots_saddle_giant_beaver_alone() {
 /// abilities.
 #[test]
 fn dryad_arbor_gets_no_bonus_from_muraganda_petroglyphs() {
-    cr!("305.6", "113.12");
+    cr!("305.6");
     supported("Muraganda Petroglyphs");
     let mut t = game_of(2);
     t.battlefield(P0, "Muraganda Petroglyphs");

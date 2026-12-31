@@ -23,7 +23,7 @@ use crate::object::{Characteristics, EventInfo, FaceState, GameObject, ObjKind, 
 use crate::replacement::{EtbInfo, MoveEv};
 use crate::types::*;
 use smol_str::SmolStr;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
 /// Bookkeeping for merged permanents, in `Game::merges`.
@@ -71,6 +71,14 @@ pub fn physical_components(g: &Game, id: ObjectId) -> Vec<ObjectId> {
 /// Whether `id` is a merged permanent (represented by more than one card or token).
 pub fn is_merged(g: &Game, id: ObjectId) -> bool {
     physical_components(g, id).len() > 1
+}
+
+/// Whether nothing has merged with the permanent `id`: it has no components, or it's a melded
+/// permanent and they're its two cards.
+pub(crate) fn unmerged(g: &Game, id: ObjectId) -> bool {
+    let o = g.obj(id);
+    let melded = |c: &ObjectId| g.obj(*c).face == FaceState::Melded;
+    o.merged_with.is_empty() || (melded(&id) && !o.merged_with.iter().any(melded))
 }
 
 /// A new component representing the card or token `obj` is (outside every zone). A
@@ -143,30 +151,41 @@ fn component_chars(g: &Game, c: ObjectId) -> Characteristics {
     }
 }
 
-/// CR 731.2a, 702.140e: a merged permanent has only the characteristics of its topmost
-/// component, and the abilities of each of its components. It's a token only if the
+/// A component by itself: [`component_chars`] and the card it is.
+fn component_alone(g: &Game, c: ObjectId) -> Characteristics {
+    let mut chars = component_chars(g, c);
+    if let Some(card) = &g.obj(c).card {
+        chars.printed = Some(crate::card::PrintedCard(card.clone()));
+    }
+    chars
+}
+
+/// What `top` on top of `beneath` is (CR 731.2a, 702.140e): it has only the characteristics of
+/// the topmost component, and the abilities of each. A Room beneath gives it its halves
+/// (`rooms.rs`).
+fn put_on_top(mut top: Characteristics, beneath: Characteristics) -> Characteristics {
+    top.abilities.extend(beneath.abilities);
+    let room = beneath
+        .printed
+        .filter(|p| crate::rooms::is_room_card(&p.0))
+        .or(beneath.room_beneath);
+    top.room_beneath = top.room_beneath.or(room);
+    top
+}
+
+/// Makes a merged permanent what its components are ([`put_on_top`]). It's a token only if the
 /// topmost component is (CR 731.2d).
 fn refresh(g: &mut Game, id: ObjectId) {
     let comps = g.obj(id).merged_with.clone();
     let Some(top) = comps.first().copied() else {
         return;
     };
-    let mut base = component_chars(g, top);
-    base.abilities = comps
+    let base = comps
         .iter()
-        .flat_map(|c| component_chars(g, *c).abilities)
-        .collect();
-    // A Room beneath the topmost component gives the merged permanent its halves (`rooms.rs`).
-    base.room_beneath = comps[1..].iter().find_map(|c| {
-        let o = g.obj(*c);
-        let printed = match (&o.card, o.kind) {
-            (Some(card), ObjKind::Card) => Some(crate::card::PrintedCard(card.clone())),
-            _ => o.base.printed.clone(),
-        };
-        printed
-            .filter(|p| crate::rooms::is_room_card(&p.0))
-            .or(o.base.room_beneath.clone())
-    });
+        .rev()
+        .map(|c| component_alone(g, *c))
+        .reduce(|beneath, c| put_on_top(c, beneath))
+        .unwrap_or_default();
     let t = g.obj(top);
     let (card, kind, face, face_down) = (t.card.clone(), t.kind, t.face, t.face_down);
     let o = &mut g.objects[id.0 as usize];
@@ -185,6 +204,75 @@ fn refresh(g: &mut Game, id: ObjectId) {
     // that becomes face up this way isn't "turned face up".
     o.face_down = face_down;
     g.dirty = true;
+}
+
+/// Whether something merged with the permanent `id` after the time `ts`.
+pub(crate) fn merged_after(g: &Game, id: ObjectId, ts: Timestamp) -> bool {
+    let comps = &g.obj(id).merged_with;
+    !unmerged(g, id) && comps.iter().any(|c| g.obj(*c).timestamp > ts)
+}
+
+/// Merging is a copiable effect whose timestamp is the time the objects merged (CR 613.2a,
+/// 731.2a): a copy effect from before it applied to what the permanent was until then (a token
+/// copy or a Clone something mutates onto), one from after it applies to the merged permanent. The
+/// merges of permanents a copy effect applied to before, the earliest first: layer 1a applies each
+/// in its turn. (Any other merged permanent's `base` is what its components make it.)
+pub(crate) struct LaterMerges(VecDeque<LaterMerge>);
+
+struct LaterMerge {
+    at: Timestamp,
+    permanent: ObjectId,
+    component: ObjectId,
+    on_top: bool,
+}
+
+impl LaterMerges {
+    /// The merges of `permanents` (each of which something merged with after a copy effect that
+    /// applies to it), which start as what they were before any.
+    pub(crate) fn of(g: &mut Game, permanents: &[ObjectId]) -> LaterMerges {
+        let mut merges: Vec<LaterMerge> = Vec::new();
+        for id in permanents {
+            // Each component was put on top of or under all those before it.
+            let comps = g.obj(*id).merged_with.clone();
+            let time = |i: &usize| g.obj(comps[*i]).timestamp;
+            let known = merges.iter().any(|m| m.permanent == *id);
+            let Some(first) = (0..comps.len()).min_by_key(time).filter(|_| !known) else {
+                continue;
+            };
+            let later = (0..comps.len()).filter(|i| *i != first);
+            merges.extend(later.map(|i| LaterMerge {
+                at: time(&i),
+                permanent: *id,
+                component: comps[i],
+                on_top: i < first,
+            }));
+            let at_first = component_in_layer_1(g, comps[first]);
+            g.objects[id.0 as usize].chars = at_first;
+        }
+        merges.sort_by_key(|m| m.at);
+        LaterMerges(merges.into())
+    }
+
+    /// Applies the merges from before the time `now`.
+    pub(crate) fn until(&mut self, g: &mut Game, now: Timestamp) {
+        while let Some(m) = self.0.pop_front_if(|m| m.at < now) {
+            let c = component_in_layer_1(g, m.component);
+            let was = std::mem::take(&mut g.objects[m.permanent.0 as usize].chars);
+            g.objects[m.permanent.0 as usize].chars = if m.on_top {
+                put_on_top(c, was)
+            } else {
+                put_on_top(was, c)
+            };
+        }
+    }
+}
+
+/// [`component_alone`], with the prototype's characteristics if that's how it was cast
+/// (CR 719.3b).
+fn component_in_layer_1(g: &Game, c: ObjectId) -> Characteristics {
+    let mut chars = component_alone(g, c);
+    crate::kw::prototype::component_characteristics(g.obj(c), &mut chars);
+    chars
 }
 
 /// Whether `id` contains a component that's a double-faced card or token (CR 731.2j).
@@ -535,12 +623,12 @@ pub fn count_moved(g: &Game, sel: &Sel, found: &[Entity], ctx: &Ctx) -> usize {
 /// The permanent stays the same object (CR 731.2c) and isn't considered to have entered
 /// the battlefield (CR 731.2b). Stickers on `obj` are on the merged permanent (CR 123.5b).
 pub fn merge(g: &mut Game, obj: ObjectId, target: ObjectId, on_top: bool) {
-    let comp = new_component(g, obj);
-    let t = g.obj(target);
-    if t.merged_with.is_empty() || t.face == FaceState::Melded {
+    if unmerged(g, target) {
         let own = new_component(g, target);
         g.objects[target.0 as usize].merged_with = vec![own];
     }
+    // (Its timestamp is the time they merge, see [`LaterMerges`].)
+    let comp = new_component(g, obj);
     // CR 731.2h: a flip card merged into a flipped permanent uses its alternative
     // characteristics.
     if g.obj(target).face == FaceState::Flipped && is_flip_card(g, comp) {

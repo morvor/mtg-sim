@@ -108,6 +108,15 @@ pub fn prototyped_characteristics(g: &mut Game, live: &[ObjectId]) {
     }
 }
 
+/// Gives `c`, the characteristics of the component `o` of a merged permanent, those of the
+/// prototype if the card was cast as a prototyped spell (`merge::new_component` keeps how it was
+/// cast).
+pub(crate) fn component_characteristics(o: &GameObject, c: &mut Characteristics) {
+    if paid(o.cast.as_deref()) {
+        apply(c);
+    }
+}
+
 /// Casting a card with the prototype `kw` as a prototyped spell (CR 719.3).
 fn prototyped(kw: &Keyword) -> Option<CastOption> {
     prototype_values(kw)?;

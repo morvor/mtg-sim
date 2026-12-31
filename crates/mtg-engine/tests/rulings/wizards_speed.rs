@@ -227,10 +227,11 @@ fn a_gained_exhaust_ability_can_be_activated_only_once() {
 
 /// https://bsky.app/profile/wotcmatt.bsky.social/post/3lgygpv72kk2y (Matt Tabak, Jan 30, 2025):
 /// becoming a copy of the same card again gives a new exhaust ability; "It’s same interaction as
-/// “activate only once each turn” abilities."
+/// “activate only once each turn” abilities." (The rulings on those: Volrath, the Shapestealer,
+/// 2019-08-23, and Lazav, the Multifarious, 2018-10-05.)
 #[test]
 fn becoming_a_copy_again_gives_a_new_exhaust_ability() {
-    cr!("702.177a", "707.4", "607.5a");
+    cr!("702.177a", "707.4");
     supported("Mimeoplasm, Revered One");
     supported("Prowcatcher Specialist");
     let mut t = game_of(2);

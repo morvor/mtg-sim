@@ -47,11 +47,12 @@ pub fn token_chars_match(chars: &Characteristics, f: &Filter) -> bool {
         Filter::Type(t) => chars.card_types.contains(*t),
         Filter::Supertype(s) => chars.supertypes.contains(*s),
         // Changeling is a characteristic-defining ability that works everywhere, even before
-        // the token exists (CR 702.73a, 604.3; Fisher's Talent with a Shapeshifter token).
+        // the token exists (CR 702.73a, 604.3; Fisher's Talent with a Shapeshifter token). Creatures
+        // and kindreds have creature types (CR 205.3m).
         Filter::Subtype(s) => {
             chars.has_subtype(s)
                 || (is_creature_type(s)
-                    && chars.is(CardType::Creature)
+                    && (chars.is(CardType::Creature) || chars.is(CardType::Kindred))
                     && chars.abilities.iter().any(is_every_type_cda))
         }
         Filter::Color(c) => chars.colors.contains(*c),

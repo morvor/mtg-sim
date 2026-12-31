@@ -15,8 +15,9 @@ use crate::types::ObjectId;
 /// A permanent an "as [this] enters" effect is being applied to is judged as it would exist on
 /// the battlefield (CR 614.12): X is 0 (Thunderous Velocipede with a Feral Hydra cast with X).
 fn x_for(g: &Game, o: &GameObject) -> u32 {
-    let entering = g.zones.recording_entry.as_ref().map(|r| r.entering);
-    if o.zone == Zone::Stack && entering != Some(o.id) {
+    let recording = g.zones.recording_entry.as_ref();
+    let enters = recording.is_some_and(|r| r.entering == o.id && !r.instead);
+    if o.zone == Zone::Stack && !enters {
         o.stack.as_ref().and_then(|s| s.x).unwrap_or(0).max(0) as u32
     } else {
         0
@@ -63,9 +64,15 @@ pub fn mana_value_with(g: &Game, id: ObjectId, c: &Characteristics) -> u32 {
             .map_or(0, |m| m.mana_value_with_x(x));
     }
     // CR 202.3c, 713.5c: a melded permanent uses the combined mana cost of the front faces
-    // of each card that represents it.
+    // of each card that represents it, also as the topmost component of a merged permanent
+    // (CR 731.2a).
     if o.face == FaceState::Melded {
-        return o
+        let melded = if crate::merge::unmerged(g, id) {
+            o
+        } else {
+            g.obj(o.merged_with[0])
+        };
+        return melded
             .merged_with
             .iter()
             .map(|part| {

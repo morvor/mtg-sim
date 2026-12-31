@@ -127,10 +127,10 @@ pub fn uses_toughness(kw: KeywordKind) -> SmolStr {
     SmolStr::new(format!("tap_total_power:{}:toughness", kw.name()))
 }
 
-/// Whether an effect about crewing Vehicles, or saddling Mounts, says something about a crew or
-/// saddle ability of `permanent`: only if it's a Vehicle (CR 702.122b, 702.122d) or a Mount, not
-/// another permanent that has the ability (a Mount that lost that creature type).
-fn is_what_is_paid_for(g: &Game, kw: KeywordKind, permanent: Option<ObjectId>) -> bool {
+/// Whether an effect or a trigger about crewing Vehicles, or saddling Mounts, says something about
+/// a crew or saddle ability of `permanent`: only if it's a Vehicle (CR 702.122b, 702.122d) or a
+/// Mount, not another permanent that has the ability (a Mount that lost that creature type).
+pub(crate) fn is_what_is_paid_for(g: &Game, kw: KeywordKind, permanent: Option<ObjectId>) -> bool {
     let subtype = match kw {
         KeywordKind::Crew => "Vehicle",
         KeywordKind::Saddle => "Mount",
@@ -489,6 +489,7 @@ impl KeywordRules for Crew {
             return Some(vec![]);
         };
         let crewed = is_crew_ability(g, *a)
+            && is_what_is_paid_for(g, KeywordKind::Crew, Some(*vehicle))
             && g.saved_ctx
                 .get(a)
                 .and_then(|c| c.vars.get(&COST_OBJECTS))

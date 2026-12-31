@@ -607,9 +607,11 @@ fn with_copied_values(
     let c = &face.chars;
     let texts =
         |c: &Characteristics| -> Vec<_> { c.abilities.iter().map(|a| a.text.clone()).collect() };
+    let numbers = |c: &Characteristics| (c.power, c.toughness, c.loyalty, c.defense);
     let same = c.name == chars.name
         && c.mana_cost == chars.mana_cost
         && c.colors == chars.colors
+        && numbers(c) == numbers(chars)
         && c.supertypes == chars.supertypes
         && c.card_types == chars.card_types
         && c.subtypes == chars.subtypes

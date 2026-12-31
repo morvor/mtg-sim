@@ -18,23 +18,55 @@ use mtg_engine::*;
 
 /// Bottomless Pool ({U}: "When you unlock this door, return up to one target creature to its
 /// owner's hand.") // Locker Room ({4}{U}: "Whenever one or more creatures you control deal combat
-/// damage to a player, draw a card."), the first half cast by P0 and unlocked, made a creature by
-/// Zur, Eternal Schemer.
-fn animated_room(t: &mut TestGame) -> ObjectId {
+/// damage to a player, draw a card."), one `half` (0 left, 1 right) cast by P0 and unlocked, made a
+/// creature by Zur, Eternal Schemer.
+fn animated_room(t: &mut TestGame, half: u8) -> ObjectId {
     supported("Bottomless Pool");
     supported("Zur, Eternal Schemer");
     rich(t, P0);
     let card = t.hand(P0, "Bottomless Pool");
-    let room = t.cast(P0, card).method(CastMethod::Half(0)).go();
+    let room = t.cast(P0, card).method(CastMethod::Half(half)).go();
     t.resolve_all();
     let room = t.g.current(room);
-    assert_eq!(rooms::unlocked(&t.g, room), [true, false]);
+    assert_eq!(rooms::unlocked(&t.g, room), [half == 0, half == 1]);
     let zur = t.battlefield(P0, "Zur, Eternal Schemer");
     t.activate(P0, zur, 0, &[obj(room)]).unwrap();
     t.resolve_all();
     assert!(t.obj(room).is(CardType::Creature));
-    assert_eq!(t.pt(room), (1, 1));
+    assert_eq!(t.pt(room), if half == 0 { (1, 1) } else { (5, 5) });
     room
+}
+
+/// P0 casts Gemrazer ("Reach, trample; Whenever this creature mutates, destroy target artifact or
+/// enchantment an opponent controls.") for its mutate cost and puts it on top of `onto`, or under it.
+fn mutate(t: &mut TestGame, onto: ObjectId, on_top: bool) -> ObjectId {
+    supported("Gemrazer");
+    let gemrazer = t.hand(P0, "Gemrazer");
+    rich(t, P0);
+    t.cast(P0, gemrazer)
+        .method(CastMethod::Keyword(KeywordKind::Mutate))
+        .target(onto)
+        .go();
+    t.answer(
+        P0,
+        DecisionKind::Option,
+        Answer::Index(if on_top { 0 } else { 1 }),
+    );
+    t.resolve_all();
+    let merged = t.g.current(onto);
+    assert!(merge::is_merged(&t.g, merged));
+    merged
+}
+
+/// Parts of the texts of the two halves' abilities.
+const POOL: &str = "unlock this door";
+const LOCKER: &str = "deal combat damage to a player";
+
+/// Whether the object has an ability with `text` in it now.
+fn has_text(t: &mut TestGame, id: ObjectId, text: &str) -> bool {
+    t.g.recompute();
+    let abilities = &t.obj_now(id).chars.abilities;
+    abilities.iter().any(|a| a.text.contains(text))
 }
 
 /// The halves (0 left, 1 right) P0 could pay to unlock on `id` now.
@@ -83,13 +115,14 @@ fn keys_target(t: &mut TestGame, id: ObjectId) -> bool {
 /// locked, but its controller may pay to unlock them.
 #[test]
 fn an_effigy_of_an_animated_room_is_a_nameless_artifact_with_two_locked_halves() {
-    cr!("709.5", "709.5b", "709.5d", "709.5e", "707.9d");
+    cr!("709.5", "709.5b", "709.5d", "709.5e", "707.9b", "205.1a");
+    interp!("merged-permanent-with-a-room-has-its-halves");
     supported("Machine God's Effigy");
     let mut t = game_of(2);
-    let room = animated_room(&mut t);
+    let room = animated_room(&mut t, 0);
     assert!(keys_target(&mut t, room));
     let mut t = game_of(2);
-    let room = animated_room(&mut t);
+    let room = animated_room(&mut t, 0);
     let effigy = enter_copying(&mut t, P0, "Machine God's Effigy", room);
     assert!(!keys_target(&mut t, effigy));
     let c = &t.obj(effigy).chars;
@@ -128,6 +161,43 @@ fn an_effigy_of_an_animated_room_is_a_nameless_artifact_with_two_locked_halves()
     assert!(!is_a(&mut t, effigy, "Room"));
 }
 
+/// The doors of that Effigy aren't doors of a Room: Ghostly Dancers ("When this creature enters,
+/// return an enchantment card from your graveyard to your hand or unlock a locked door of a Room you
+/// control.") unlocks none of them, and Rampaging Soulrager ("This creature gets +3/+0 as long as
+/// there are two or more unlocked doors among Rooms you control.") doesn't count them.
+#[test]
+fn the_doors_of_an_effigy_of_a_room_arent_doors_of_a_room() {
+    cr!("709.5f", "709.5j", "707.9b", "205.1a");
+    interp!("merged-permanent-with-a-room-has-its-halves");
+    supported("Ghostly Dancers");
+    supported("Rampaging Soulrager");
+    for effigy in [false, true] {
+        let mut t = game_of(2);
+        let mut room = animated_room(&mut t, 0);
+        if effigy {
+            let copy = enter_copying(&mut t, P0, "Machine God's Effigy", room);
+            t.g.destroy(room, None);
+            room = copy;
+        }
+        assert_eq!(rooms::unlocked(&t.g, room), [!effigy, false]);
+        // Unlock a door.
+        t.answer(P0, DecisionKind::Option, Answer::Index(1));
+        t.enter(P0, "Ghostly Dancers");
+        t.resolve_all();
+        assert_eq!(rooms::unlocked(&t.g, room), [!effigy, !effigy]);
+        rich(&mut t, P0);
+        t.answer_targets(P0, &[]);
+        for half in unlockable(&mut t, room) {
+            unlock(&mut t, room, half);
+            t.resolve_all();
+        }
+        assert_eq!(rooms::unlocked(&t.g, room), [true, true]);
+        // 1/4 by itself.
+        let soulrager = t.battlefield(P0, "Rampaging Soulrager");
+        assert_eq!(t.pt(soulrager), if effigy { (1, 4) } else { (4, 4) });
+    }
+}
+
 /// https://bsky.app/profile/wotcmatt.bsky.social/post/3llp7xludpk2x (Matt Tabak, Mar 31, 2025): a
 /// creature card mutated over an animated Room with a locked half. The merged permanent is no Room
 /// and has the mana cost of the card on top, but its controller may still pay the mana cost printed
@@ -136,34 +206,15 @@ fn an_effigy_of_an_animated_room_is_a_nameless_artifact_with_two_locked_halves()
 fn the_locked_half_of_a_room_under_a_mutated_creature_can_be_unlocked() {
     cr!("702.140e", "709.5", "709.5e", "709.5h");
     interp!("merged-permanent-with-a-room-has-its-halves");
-    supported("Gemrazer");
     let mut t = game_of(2);
     islands_on_top(&mut t, P0, 5);
-    let room = animated_room(&mut t);
-    let gemrazer = t.hand(P0, "Gemrazer");
-    t.cast(P0, gemrazer)
-        .method(CastMethod::Keyword(KeywordKind::Mutate))
-        .target(room)
-        .go();
-    // On top.
-    t.answer(P0, DecisionKind::Option, Answer::Index(0));
-    t.resolve_all();
-    let merged = t.g.current(room);
+    let room = animated_room(&mut t, 0);
+    let merged = mutate(&mut t, room, true);
     assert_eq!(t.obj(merged).chars.name, "Gemrazer");
     assert_eq!(t.g.mana_value_of(merged), 4);
     assert!(!is_a(&mut t, merged, "Room"));
     assert!(!keys_target(&mut t, merged));
-    let has = |t: &mut TestGame, text: &str| {
-        t.g.recompute();
-        t.obj(merged)
-            .chars
-            .abilities
-            .iter()
-            .any(|a| a.text.contains(text))
-    };
-    const POOL: &str = "unlock this door";
-    const LOCKER: &str = "deal combat damage to a player";
-    assert!(has(&mut t, POOL) && !has(&mut t, LOCKER));
+    assert!(has_text(&mut t, merged, POOL) && !has_text(&mut t, merged, LOCKER));
     // {4}{U} for Locker Room.
     rich(&mut t, P0);
     assert_eq!(unlockable(&mut t, merged), vec![1]);
@@ -174,10 +225,81 @@ fn the_locked_half_of_a_room_under_a_mutated_creature_can_be_unlocked() {
     unlock(&mut t, merged, 1);
     assert_eq!(t.stack_len(), 0, "it's no Room");
     assert_eq!(mana(&t, P0), before - 5);
-    assert!(has(&mut t, POOL) && has(&mut t, LOCKER));
+    assert!(has_text(&mut t, merged, POOL) && has_text(&mut t, merged, LOCKER));
     assert_eq!(t.obj(merged).chars.name, "Gemrazer");
     assert_eq!(t.g.mana_value_of(merged), 4);
     assert_eq!(unlockable(&mut t, merged), Vec::<usize>::new());
+}
+
+/// Unlocks Bottomless Pool on `id`, whose locked halves are `locked`, for {U}: its ability triggers
+/// and returns P1's Hill Giant.
+fn unlock_the_pool(t: &mut TestGame, id: ObjectId, locked: &[usize]) {
+    assert!(!has_text(t, id, POOL));
+    let giant = t.battlefield(P1, "Hill Giant");
+    rich(t, P0);
+    assert_eq!(unlockable(t, id), locked);
+    let before = mana(t, P0);
+    t.answer_targets(P0, &[obj(giant)]);
+    unlock(t, id, 0);
+    assert_eq!((mana(t, P0), t.stack_len()), (before - 1, 1));
+    t.resolve_all();
+    assert!(t.in_hand(P1, "Hill Giant"));
+    assert!(has_text(t, id, POOL));
+}
+
+/// The same with Locker Room unlocked and Bottomless Pool locked: "When you unlock this door"
+/// triggers as the door under the mutated creature is unlocked. A Room on top of a mutated creature
+/// is a Room as ever.
+#[test]
+fn the_door_of_a_room_in_a_merged_permanent_triggers_as_its_unlocked() {
+    cr!("702.140e", "709.5e", "709.5h", "731.2a");
+    interp!("merged-permanent-with-a-room-has-its-halves");
+    for on_top in [true, false] {
+        let mut t = game_of(2);
+        islands_on_top(&mut t, P0, 5);
+        let room = animated_room(&mut t, 1);
+        let merged = mutate(&mut t, room, on_top);
+        let name = if on_top { "Gemrazer" } else { "Locker Room" };
+        assert_eq!(t.obj(merged).chars.name, name);
+        assert_eq!(is_a(&mut t, merged, "Room"), !on_top);
+        assert!(has_text(&mut t, merged, LOCKER) && has_text(&mut t, merged, "mutates"));
+        unlock_the_pool(&mut t, merged, &[0]);
+        let name = if on_top {
+            "Gemrazer"
+        } else {
+            "Bottomless Pool // Locker Room"
+        };
+        assert_eq!(t.obj(merged).chars.name, name);
+        assert_eq!(unlockable(&mut t, merged), Vec::<usize>::new());
+    }
+}
+
+/// A token copy of that merged permanent has both halves too, locked (CR 709.5b, 709.5d), also once
+/// another creature has mutated onto the token or under it.
+#[test]
+fn a_token_copy_of_a_creature_merged_with_a_room_has_two_locked_halves() {
+    cr!("707.2", "709.5b", "709.5d", "731.2a", "702.140e");
+    interp!("merged-permanent-with-a-room-has-its-halves");
+    for onto in [None, Some(true), Some(false)] {
+        let mut t = game_of(2);
+        islands_on_top(&mut t, P0, 5);
+        let room = animated_room(&mut t, 1);
+        let merged = mutate(&mut t, room, true);
+        cast_new(&mut t, P0, "Cackling Counterpart", &[obj(merged)]);
+        t.resolve_all();
+        let mut token = tokens(&t, P0)[0];
+        if let Some(on_top) = onto {
+            token = mutate(&mut t, token, on_top);
+            assert_eq!(t.obj(token).is_token(), !on_top);
+        }
+        assert_eq!(t.obj(token).chars.name, "Gemrazer");
+        let mutates = |a: &&mtg_engine::ability::Ability| a.text.contains("mutates");
+        let n = t.obj(token).chars.abilities.iter().filter(mutates).count();
+        assert_eq!(n, if onto.is_some() { 2 } else { 1 });
+        assert!(!has_text(&mut t, token, LOCKER));
+        unlock_the_pool(&mut t, token, &[0, 1]);
+        assert_eq!(unlockable(&mut t, token), vec![1]);
+    }
 }
 
 /// https://bsky.app/profile/wotcmatt.bsky.social/post/3lcisu4g4i22f (Matt Tabak, Dec 4, 2024):
@@ -218,9 +340,10 @@ fn a_token_copy_of_a_room_is_0_0_under_starfield_of_nyx() {
     }
 }
 
-/// https://bsky.app/profile/wotcmatt.bsky.social/post/3ljzzoekois2i (Matt Tabak, Mar 10, 2025): the
-/// copy storm makes "knows" that the offspring cost was paid but has no offspring, which isn't
-/// copied, so the token it becomes makes no token.
+/// https://bsky.app/profile/wotcmatt.bsky.social/post/3ljzzoekois2i (Matt Tabak, Mar 10, 2025), on a
+/// copy of a creature spell that Zinnia gave offspring: "It doesn’t have offspring, so it doesn’t
+/// have the enters trigger that would check to see if the cost was paid." So the token that
+/// storm's copy becomes makes no token of its own.
 #[test]
 fn a_storm_copy_of_a_spell_given_offspring_has_no_offspring() {
     cr!("707.2", "707.10", "702.175a", "610.5");

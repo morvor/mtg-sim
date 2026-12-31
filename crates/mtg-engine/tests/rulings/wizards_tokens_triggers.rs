@@ -2,7 +2,7 @@
 //! (`docs/wizards-answers/index.tsv`).
 
 use crate::r_p108_common::{obj, put_counters, tokens_with};
-use crate::r_s01_common::{attack_with, supported, tokens, with_subtype};
+use crate::r_s01_common::{attack_with, custom_card, supported, tokens, with_subtype};
 use crate::r_s02_common::{create_token, destroy};
 use crate::r_s06_common::{activate_containing, attach_new};
 use crate::r_s17_common::token_copy;
@@ -10,6 +10,7 @@ use crate::r_s25_common::cast_new;
 use crate::wizards_common::*;
 use mtg_engine::ability::Effect;
 use mtg_engine::eval::Ctx;
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -233,6 +234,29 @@ fn fishers_talent_replaces_a_changeling_token_but_not_a_bear_under_maskwood_nexu
     assert_eq!(t.obj(new[0]).chars.colors, ColorSet::single(Color::Blue));
 }
 
+/// So is a token created as a copy of Firdoch Core, a kindred artifact with changeling: kindreds
+/// have creature types too.
+#[test]
+fn a_kindred_token_created_with_changeling_is_a_fish_token() {
+    cr!("614.1a", "702.73a", "205.3m");
+    supported("Firdoch Core");
+    supported("Molten Duplication");
+    let mut t = game_of(2);
+    let talent = t.battlefield(P0, "Fisher's Talent");
+    t.g.exec(
+        &Effect::SetClassLevel { level: 2 },
+        &mut Ctx::new(Some(talent), P0),
+    );
+    let core = t.battlefield(P0, "Firdoch Core");
+    cast_new(&mut t, P0, "Molten Duplication", &[obj(core)]);
+    t.resolve_all();
+    let made = tokens(&t, P0);
+    assert_eq!(made.len(), 1);
+    // "If you would create a Fish token, create a 3/3 blue Shark creature token instead."
+    assert_eq!(t.pt(made[0]), (3, 3));
+    assert!(is_a(&mut t, made[0], "Shark") && !is_a(&mut t, made[0], "Shapeshifter"));
+}
+
 /// https://bsky.app/profile/wotcmatt.bsky.social/post/3lg7b3rcgac2g (Matt Tabak, Jan 20, 2025): one
 /// counter was moved, so you gain 1 life, though Hardened Scales puts two on the creature.
 #[test]
@@ -281,8 +305,8 @@ fn ketramose_sees_itself_exiled_unless_its_a_token() {
 }
 
 /// https://bsky.app/profile/wotcmatt.bsky.social/post/3liabnzctmc22 (Matt Tabak, Feb 15, 2025):
-/// "Looks like no to me": the ability that triggers when the enchanted creature dies can find the
-/// Aura in its owner's graveyard, not in exile.
+/// "Also looks like no to me." The ability that triggers when the enchanted creature dies can find
+/// the Aura in its owner's graveyard, not in exile.
 #[test]
 fn ghoulish_impetus_exiled_by_a_finality_counter_doesnt_return() {
     cr!("400.7f", "122.1h", "704.5m");
@@ -362,6 +386,33 @@ fn kambal_copies_the_rabbit_of_each_opponent_who_accepted() {
     let rabbits = with_subtype(&t, P0, "Rabbit");
     let tapped = rabbits.iter().filter(|r| t.obj(**r).tapped).count();
     assert_eq!((rabbits.len(), tapped), (7, 3));
+}
+
+/// The same if each of them creates two tokens of different kinds: all four are created together.
+#[test]
+fn two_kinds_of_tokens_of_each_opponent_who_accepted_are_created_together() {
+    cr!("608.2e", "608.2f", "603.2c");
+    let offer = custom_card(
+        "Tempting Zoo",
+        "Sorcery",
+        "{G}",
+        None,
+        "Each opponent may draw a card and create a 1/1 white Rabbit creature token and a 2/2 green \
+         Bear creature token. For each opponent who does, you gain 1 life.",
+    );
+    let mut t = game_of(3);
+    for p in [P1, P2] {
+        islands_on_top(&mut t, p, 2);
+        t.answer_yes(p, true);
+    }
+    t.battlefield(P0, "Kambal, Profiteering Mayor");
+    let card = t.custom(P0, offer, Zone::Hand(P0));
+    rich(&mut t, P0);
+    t.cast(P0, card).go();
+    t.resolve_all();
+    let of = |t: &TestGame, p| ["Rabbit", "Bear"].map(|ty| with_subtype(t, p, ty).len());
+    assert_eq!([of(&t, P1), of(&t, P2)], [[1, 1], [1, 1]]);
+    assert_eq!(of(&t, P0), [2, 2], "Kambal's copies");
 }
 
 /// https://bsky.app/profile/wotcmatt.bsky.social/post/3lj3yom3s6s26 (Matt Tabak, Feb 26, 2025): an

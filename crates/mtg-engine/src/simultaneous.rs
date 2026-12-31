@@ -288,40 +288,38 @@ fn instructions(body: &Effect) -> Vec<Instruction> {
 }
 
 /// What a body has the player it's performed for do ("each opponent may draw a card and create a
-/// ... token": those who accepted), as separate instructions if none of them refers to another:
-/// each is performed for all those players before the next (CR 608.2e), so their tokens are
-/// created together (Tempt with Bunnies).
+/// ... token": those who accepted), as separate instructions: each is performed for all those
+/// players before the next (CR 608.2e), so their tokens are created together (Tempt with Bunnies).
+/// "Create a [token] and a [token]" is one of them.
 fn each_players_instructions(e: Effect) -> Vec<Effect> {
-    match e {
+    use crate::trigger_timing::creates_tokens_together;
+    let acts = |e: &Effect| match e {
+        Effect::Seq(v) => creates_tokens_together(v),
+        e => matches!(
+            e,
+            Effect::Draw { .. }
+                | Effect::CreateToken { .. }
+                | Effect::GainLife { .. }
+                | Effect::LoseLife { .. }
+        ),
+    };
+    let parts = match &e {
         Effect::AsPlayer {
-            who: who @ PlayerRef::Iterated,
+            who: PlayerRef::Iterated,
             effect,
-        } => match *effect {
-            Effect::Seq(v)
-                if v.iter().all(|e| {
-                    matches!(
-                        e,
-                        Effect::Draw { .. }
-                            | Effect::CreateToken { .. }
-                            | Effect::GainLife { .. }
-                            | Effect::LoseLife { .. }
-                    )
-                }) =>
-            {
-                v.into_iter()
-                    .map(|e| Effect::AsPlayer {
-                        who: who.clone(),
-                        effect: Box::new(e),
-                    })
-                    .collect()
-            }
-            other => vec![Effect::AsPlayer {
-                who,
-                effect: Box::new(other),
-            }],
+        } => match &**effect {
+            Effect::Seq(v) if !creates_tokens_together(v) && v.iter().all(acts) => v,
+            _ => return vec![e],
         },
-        e => vec![e],
-    }
+        _ => return vec![e],
+    };
+    parts
+        .iter()
+        .map(|part| Effect::AsPlayer {
+            who: PlayerRef::Iterated,
+            effect: Box::new(part.clone()),
+        })
+        .collect()
 }
 
 /// Whether `e` reads the variable `var` (`{"Var": n}` in its serialized form: `Sel::Var`,

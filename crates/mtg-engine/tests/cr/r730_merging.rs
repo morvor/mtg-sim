@@ -27,13 +27,14 @@ fn mutate_gemrazer(t: &mut TestGame, p: PlayerId, target: ObjectId, on_top: bool
     mutate_with(t, p, "Gemrazer", target, on_top);
 }
 
-/// `p` casts a mutating creature card (Gemrazer or Dreamtail Heron: "Flying; Mutate
-/// {3}{U}; Whenever this creature mutates, draw a card.") for its mutate cost onto
-/// `target`, and it resolves.
+/// `p` casts a mutating creature card (Gemrazer, Auspicious Starrix or Dreamtail Heron:
+/// "Flying; Mutate {3}{U}; Whenever this creature mutates, draw a card.") for its mutate cost
+/// onto `target`, and it resolves.
 pub fn mutate_with(t: &mut TestGame, p: PlayerId, name: &str, target: ObjectId, on_top: bool) {
     let gem = t.hand(p, name);
     let (colored, ty, generic) = match name {
         "Dreamtail Heron" => (1, ManaType::U, 3),
+        "Auspicious Starrix" => (1, ManaType::G, 5),
         _ => (2, ManaType::G, 1),
     };
     t.g.players[p.idx()].mana_pool.add_type(ty, colored);
@@ -291,6 +292,174 @@ fn gargoyle_token(t: &mut TestGame) -> ObjectId {
         .find(|o| t.g.obj(*o).kind == ObjKind::Token)
         .expect("the token");
     token
+}
+
+/// Whether the permanent has an ability with `text` in it now.
+fn has_ability(t: &mut TestGame, id: ObjectId, text: &str) -> bool {
+    t.g.recompute();
+    let abilities = &t.g.obj(id).chars.abilities;
+    abilities.iter().any(|a| a.text.contains(text))
+}
+
+/// P0 has Cytoshape ("Choose a nonlegendary creature on the battlefield. Target creature becomes a
+/// copy of that creature until end of turn.") make `what` a copy of `of`.
+fn cytoshape(t: &mut TestGame, what: ObjectId, of: ObjectId) {
+    t.lands(P0, "Forest", 2);
+    t.lands(P0, "Island", 1);
+    let card = t.hand(P0, "Cytoshape");
+    t.cast(P0, card).target(what).go();
+    t.answer_choose(P0, &[Entity::Object(of)]);
+    t.resolve();
+}
+
+/// Merging is a copiable effect whose timestamp is the time the objects merged (CR 731.2a), so what
+/// made the permanent a copy before, or a creature of the kind chosen as it entered (CR 613.2a), has
+/// made it what it is as something merges with it. (The release notes of Ikoria, on
+/// mutate, say so of copies too: Apr 10, 2020,
+/// https://magic.wizards.com/en/news/feature/ikoria-lair-behemoths-and-commander-2020-edition-release-notes-2020-04-10.)
+#[test]
+fn a_copy_something_mutates_onto_is_merged_as_the_copy_it_is() {
+    cr!("613.2a", "731.2a", "731.2d", "702.140e", "707.2");
+    for (kind, on_top) in ["token", "Clone", "Primal Clay"]
+        .into_iter()
+        .flat_map(|kind| [(kind, true), (kind, false)])
+    {
+        let mut t = TestGame::new(2);
+        // "When this creature enters, draw a card."
+        let visionary = t.battlefield(P0, "Elvish Visionary");
+        t.lands(P0, "Island", 4);
+        let creature = match kind {
+            "token" => {
+                let card = t.hand(P0, "Cackling Counterpart");
+                t.cast(P0, card).target(visionary).go();
+                t.resolve_all();
+                *t.named_on_battlefield("Elvish Visionary").last().unwrap()
+            }
+            "Clone" => {
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[Entity::Object(visionary)]);
+                t.enter(P0, "Clone")
+            }
+            _ => {
+                // "... a 2/2 artifact creature with flying ..."
+                t.answer(P0, DecisionKind::Option, Answer::Index(1));
+                t.enter(P0, "Primal Clay")
+            }
+        };
+        t.resolve_all();
+        let (name, pt, text) = match kind {
+            "Primal Clay" => ("Primal Clay", (2, 2), "flying"),
+            _ => ("Elvish Visionary", (1, 1), "draw a card"),
+        };
+        let what = format!("{kind}, on top: {on_top}");
+        t.g.recompute();
+        assert_eq!(t.g.obj(creature).chars.name, name, "{what}");
+        assert_eq!(t.pt(creature), pt, "{what}");
+        mutate_gemrazer(&mut t, P0, creature, on_top);
+        t.g.recompute();
+        let o = t.g.obj(creature);
+        assert_eq!(o.is_token(), kind == "token" && !on_top, "{what}");
+        let (now, now_pt) = if on_top {
+            ("Gemrazer", (4, 4))
+        } else {
+            (name, pt)
+        };
+        assert_eq!(
+            (o.chars.name.as_str(), t.pt(creature)),
+            (now, now_pt),
+            "{what}"
+        );
+        assert!(o.has_keyword(KeywordKind::Reach), "{what}");
+        assert!(has_ability(&mut t, creature, "mutates"), "{what}");
+        match text {
+            "flying" => assert!(t.g.obj(creature).has_keyword(KeywordKind::Flying), "{what}"),
+            _ => assert!(has_ability(&mut t, creature, text), "{what}"),
+        }
+        // Not the Clone's own ability.
+        assert!(!has_ability(&mut t, creature, "as a copy"), "{what}");
+        // A copy of the merged permanent has all that (CR 707.2).
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        cytoshape(&mut t, bears, creature);
+        t.g.recompute();
+        let o = t.g.obj(bears);
+        assert_eq!(
+            (o.chars.name.as_str(), t.pt(bears)),
+            (now, now_pt),
+            "{what}"
+        );
+        assert!(o.has_keyword(KeywordKind::Reach), "{what}");
+    }
+}
+
+/// The name, power and toughness of the permanent, and whether it has Gemrazer's reach and Elvish
+/// Visionary's ability.
+fn merged_state(t: &mut TestGame, id: ObjectId) -> (String, (i32, i32), bool, bool) {
+    let reach = has_ability(t, id, "Reach");
+    let draws = has_ability(t, id, "draw a card");
+    (t.g.obj(id).chars.name.to_string(), t.pt(id), reach, draws)
+}
+
+/// A copy effect from before the merge goes on applying to what the permanent was, until it ends
+/// (CR 731.2c); one from after the merge applies to the merged permanent.
+#[test]
+fn copy_effects_apply_before_or_after_the_merge_as_they_began_before_or_after_it() {
+    cr!("613.2a", "731.2a", "731.2c", "514.2");
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let visionary = t.battlefield(P0, "Elvish Visionary");
+    let giant = t.battlefield(P0, "Hill Giant");
+    cytoshape(&mut t, bears, visionary);
+    mutate_gemrazer(&mut t, P0, bears, false);
+    let state = merged_state(&mut t, bears);
+    assert_eq!(state, ("Elvish Visionary".into(), (1, 1), true, true));
+    // The whole permanent becomes a copy of the Giant, which has no abilities.
+    cytoshape(&mut t, bears, giant);
+    let state = merged_state(&mut t, bears);
+    assert_eq!(state, ("Hill Giant".into(), (3, 3), false, false));
+    t.advance_to(P1, Step::Upkeep);
+    let state = merged_state(&mut t, bears);
+    assert_eq!(state, ("Grizzly Bears".into(), (2, 2), true, false));
+    // On top of a copy until end of turn: what it copied ends, the merge doesn't.
+    t.advance_to(P0, Step::PrecombatMain);
+    let other = t.battlefield(P0, "Grizzly Bears");
+    cytoshape(&mut t, other, visionary);
+    mutate_gemrazer(&mut t, P0, other, true);
+    let state = merged_state(&mut t, other);
+    assert_eq!(state, ("Gemrazer".into(), (4, 4), true, true));
+    t.advance_to(P1, Step::Upkeep);
+    let state = merged_state(&mut t, other);
+    assert_eq!(state, ("Gemrazer".into(), (4, 4), true, false));
+}
+
+/// The same with the copy effect of a static ability, Metamorphic Alteration's: "As this Aura
+/// enters, choose a creature. Enchanted creature is a copy of the chosen creature."
+#[test]
+fn an_auras_copy_effect_applies_before_a_later_merge() {
+    cr!("613.2a", "613.7a", "731.2a");
+    for on_top in [true, false] {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let visionary = t.battlefield(P0, "Elvish Visionary");
+        t.lands(P0, "Island", 2);
+        let aura = t.hand(P0, "Metamorphic Alteration");
+        t.answer_choose(P0, &[Entity::Object(visionary)]);
+        let aura = t.cast(P0, aura).target(bears).go();
+        t.resolve();
+        let copy = merged_state(&mut t, bears);
+        assert_eq!(copy, ("Elvish Visionary".into(), (1, 1), false, true));
+        mutate_gemrazer(&mut t, P0, bears, on_top);
+        let (merged, without) = if on_top {
+            (("Gemrazer", (4, 4)), ("Gemrazer", (4, 4)))
+        } else {
+            (("Elvish Visionary", (1, 1)), ("Grizzly Bears", (2, 2)))
+        };
+        let state = merged_state(&mut t, bears);
+        assert_eq!(state, (merged.0.into(), merged.1, true, true));
+        let aura = t.g.current(aura);
+        t.g.destroy(aura, None);
+        let state = merged_state(&mut t, bears);
+        assert_eq!(state, (without.0.into(), without.1, true, false));
+    }
 }
 
 #[test]

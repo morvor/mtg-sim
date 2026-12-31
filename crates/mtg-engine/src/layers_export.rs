@@ -144,6 +144,10 @@ pub fn ability_name(a: &AbilityDef) -> String {
 /// Why a state isn't exported.
 pub type Skip = String;
 
+/// Skipped: something merged with a permanent after a copy effect that applies to it. The reference
+/// is given what the merged permanent is as printed, to which it applies the copy effect.
+const MERGED_LATER: &str = "merged after a copy effect";
+
 struct Tx<'a> {
     g: &'a Game,
     /// Exported objects.
@@ -363,6 +367,13 @@ impl Tx<'_> {
                 || crate::rooms::room_card(g, id).is_some()
             {
                 return Err("room".into());
+            }
+            if g.effects.iter().any(|e| {
+                e.layer1.is_some()
+                    && matches!(&e.affected, Affected::Objects(v) if v.contains(&id))
+                    && crate::merge::merged_after(g, id, e.timestamp)
+            }) {
+                return Err(MERGED_LATER.into());
             }
             if o.phased_out_indirectly && !o.phased_out {
                 return Err("phasing".into());
@@ -2140,6 +2151,9 @@ impl Tx<'_> {
                 let Some(target) = self.holder.filter(|_| self.unknown_holder == 0) else {
                     return Err("static copy effect on several objects".into());
                 };
+                if crate::merge::merged_after(g, target, g.obj(source).timestamp) {
+                    return Err(MERGED_LATER.into());
+                }
                 let mut v = (*values).clone();
                 let eff = crate::static_copy::link_effect_id(source);
                 v.abilities = v

@@ -582,7 +582,25 @@ impl Game {
             )
             .collect();
         copy_effects.sort();
-        for (_, is_static, _, i) in copy_effects {
+        // Merging is a copiable effect too (CR 613.2a, 731.2a).
+        let merged_since: Vec<ObjectId> = copy_effects
+            .iter()
+            .flat_map(|(ts, is_static, _, i)| {
+                let affected: &[ObjectId] = if *is_static {
+                    &static_copies[*i].affected
+                } else if let Affected::Objects(v) = &self.effects[*i].affected {
+                    v
+                } else {
+                    &[]
+                };
+                affected.iter().map(|o| (*o, *ts))
+            })
+            .filter(|(o, ts)| self.is_live(*o) && crate::merge::merged_after(self, *o, *ts))
+            .map(|(o, _)| o)
+            .collect();
+        let mut merges = crate::merge::LaterMerges::of(self, &merged_since);
+        for (ts, is_static, _, i) in copy_effects {
+            merges.until(self, ts);
             if is_static {
                 let c = &static_copies[i];
                 let eff_id = crate::static_copy::link_effect_id(c.source);
@@ -636,6 +654,7 @@ impl Game {
                 self.apply_copy_values(*t, values, exceptions, eff.id, eff.source, eff.controller);
             }
         }
+        merges.until(self, Timestamp::MAX);
 
         // Layer 1b: face-down (CR 708.2). A card exiled face down has no characteristics
         // (CR 406.3a).
