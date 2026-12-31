@@ -108,10 +108,6 @@ fn a_crewed_vehicle_made_a_copy_of_a_bear_stays_a_bear() {
 #[test]
 fn mystic_confluence_counters_a_spell_once() {
     cr!("700.2d", "701.6a", "608.2c");
-    ruling!(
-        "Mystic Confluence",
-        "Any abilities that trigger won't be put onto the stack until Mystic Confluence is done resolving."
-    );
     rulesguru!(218);
     let mut t = game(&["Mystic Confluence", "Baral, Chief of Compliance"]);
     t.battlefield(P1, "Baral, Chief of Compliance");

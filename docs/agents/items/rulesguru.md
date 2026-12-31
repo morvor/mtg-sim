@@ -45,9 +45,16 @@ one every 6 seconds, one id a request, so nothing more was sent. The other 20 (b
 The coordinator, Dec 25: try them again on Dec 26 at the earliest, with the next batch: 20 questions a request, at most one request a minute; at another
 429, stop for that day and report it. The same pace holds for every later batch. (The merge left four engine bugs to this item, not five: xmage-tests-1 had one first.)
 
-rg-08's other 20 and the first 33 of rg-11, up to id 525 (rulesguru-6, Dec 30): 50 agree, 1 covered, 2 differ (521, 525: who creates the tokens Gather
-Specimens takes, provisional `who-creates-a-token-that-enters-under-another-players-control`), 0 outdated.
-One engine bug, met while testing 338: Panglacial Wurm could be cast from below the top four cards an Aven Mindcensor leaves the search.
+rg-08's other 20 and the first 33 of rg-11, up to id 525 (rulesguru-6, first half, Dec 30): 49 agree, 1 covered, 3 differ (521, 524, 525: errors of
+theirs about tokens that Crafty Cutpurse or Gather Specimens gives to another player, register
+`who-creates-a-token-that-enters-under-another-players-control`), 0 outdated. Four engine bugs. Met while testing 338: Panglacial Wurm could be cast from
+below the top four cards an Aven Mindcensor leaves the search. Found by the review: it was offered again once the same search had found cards, and to the
+searching player when Opposition Agent's controller decides; and Crafty Cutpurse's player created and owned the tokens it gives them ("if you would
+create", "whenever you create" and "each player gains control of all creatures they own" went by that). One provisional entry:
+`crafty-cutpurse-doesnt-return-a-token-gather-specimens-takes`. The test of 524 expected the wrong owner.
+Left as it is: 173's ten draws within a draw overflow the 2 MB stack of a test thread in a debug build, so its test takes a larger one. `mtg-sim`, `Session`,
+the fuzzers and the settle and stack comparisons give their games 256 MB, and each draw within a draw uses up a replacement effect (614.5), so a game can't
+nest without end. (The layers, combat and costs comparisons leave their games the default 2 MB, in release builds.)
 
 For each question, in this order:
 1. Read the question and work out the answer from the CR in data/, the Oracle texts and the rulings **before** reading RulesGuru's.
