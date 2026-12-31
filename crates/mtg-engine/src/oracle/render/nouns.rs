@@ -249,6 +249,12 @@ impl Renderer<'_> {
         if self.equipment_holder_depth == Some(self.quote_depth) {
             return "equipped creature".into();
         }
+        // In the abilities of an Aura token: what that token enchants.
+        if let Some((n, depth)) = &self.extra.token_enchants {
+            if *depth == self.quote_depth {
+                return format!("enchanted {n}");
+            }
+        }
         if self.info.has_subtype("Equipment") {
             return "equipped creature".into();
         }
@@ -1025,6 +1031,14 @@ impl Renderer<'_> {
             // "a creature dealt damage this way".
             Filter::In(s) if matches!(s.as_ref(), Sel::Var(crate::ability::vars::DAMAGED)) => {
                 np.post.push("dealt damage this way".into())
+            }
+            // "a creature that fought this way", stored as the delayed trigger is created.
+            Filter::In(s)
+                if matches!(s.as_ref(), Sel::Var(v) if *v == crate::ability::vars::FOUGHT
+                    || self.var_defs.iter().any(|(x, s, _)| x == v
+                        && matches!(s, Sel::Var(crate::ability::vars::FOUGHT)))) =>
+            {
+                np.rel.push("that fought this way".into())
             }
             // "each creature tapped this way" (the most recent tap instruction or cost).
             Filter::In(s) if matches!(s.as_ref(), Sel::Var(crate::ability::vars::TAPPED)) => {
