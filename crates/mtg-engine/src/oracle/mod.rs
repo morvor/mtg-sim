@@ -695,7 +695,17 @@ fn parse_activated(cost_s: &str, eff_s: &str, full: &str, ctx: &CompileContext) 
                 {
                     None
                 }
-                None => effects::parse_body(eff_text, ctx),
+                // "Sacrifice another nontoken creature: Return that card to the
+                // battlefield ...": the card the cost sacrificed (CR 400.7j).
+                None => match patterns::value_results::cost_sacrificed_card(&cost, eff_text) {
+                    Some(name) => effects::parse_body_naming(
+                        eff_text,
+                        ctx,
+                        name,
+                        Sel::Var(crate::ability::vars::SACRIFICED),
+                    ),
+                    None => effects::parse_body(eff_text, ctx),
+                },
             }
         })
     })?;

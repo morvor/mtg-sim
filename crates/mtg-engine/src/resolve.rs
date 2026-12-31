@@ -985,6 +985,7 @@ impl Game {
                     let mut fought = vec![a, b];
                     fought.dedup();
                     self.emit_fought(&fought);
+                    crate::procedures::note_fought(ctx, fought);
                 }
             }
             Effect::AddCounters { .. } => {
@@ -1070,16 +1071,21 @@ impl Game {
                         (Some(k), _) => vec![k.clone()],
                         // "Move all counters": each kind.
                         (None, None) => present,
-                        // "Move a counter": of a kind the player chooses.
+                        // "Move a counter": of a kind the player chooses, among those that can
+                        // be moved there (CR 122.5, 608.2d).
                         (None, Some(_)) => {
-                            let labels = present.iter().map(|k| k.to_string()).collect();
+                            let mut able = present;
+                            able.retain(|k| {
+                                crate::counter_rules::can_move_counter(self, from, to, k)
+                            });
+                            let labels = able.iter().map(|k| k.to_string()).collect();
                             let i = self.ask_option(
                                 ctx.controller,
                                 ctx.source,
                                 "Choose a kind of counter",
                                 labels,
                             );
-                            present.get(i).cloned().into_iter().collect()
+                            able.get(i).cloned().into_iter().collect()
                         }
                     };
                     for k in kinds {

@@ -987,6 +987,12 @@ impl Game {
                     crate::kw::cant_have::drop_ungrantable_keywords(self, first);
                 }
                 self.recompute();
+                if m.etb.attach_to.is_some() {
+                    crate::kw::became_attached(self, new_id);
+                    if self.dirty {
+                        self.recompute();
+                    }
+                }
                 // Counters it enters with (CR 122.6): worked out as the event of its entering
                 // was replaced (`entering_counters.rs`). A move that didn't go through the
                 // pipeline has them worked out now, from the permanent.
@@ -1698,12 +1704,12 @@ impl Game {
         if !self.is_in_zone(obj, Zone::Battlefield) || !o.tapped || o.phased_out {
             return false;
         }
-        // CR 122.1d: a stun counter's replacement effect.
-        if crate::counter_rules::stun_instead_of_untap(self, obj) {
+        // "can't become untapped": nothing replaces what can't happen (CR 614.17c).
+        if crate::prohibitions::object_cant(self, obj, ObjectAction::Untapped) {
             return false;
         }
-        // "can't become untapped".
-        if crate::prohibitions::object_cant(self, obj, ObjectAction::Untapped) {
+        // CR 122.1d: a stun counter's replacement effect.
+        if crate::counter_rules::stun_instead_of_untap(self, obj) {
             return false;
         }
         self.objects[obj.0 as usize].tapped = false;
@@ -3187,6 +3193,7 @@ impl Game {
         o.timestamp = ts;
         o.attached_since = ts;
         self.dirty = true;
+        crate::kw::became_attached(self, obj);
         self.emit(Event::Attached { obj, to });
     }
 
