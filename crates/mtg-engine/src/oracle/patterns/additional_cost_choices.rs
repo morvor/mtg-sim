@@ -388,6 +388,7 @@ fn found_card_onto_battlefield_instead(l: &str, prev: &mut Effect, b: &mut Build
             exactly: false,
         }],
         distinct_names: false,
+        for_each: false,
         optional: false,
         reveal,
         dests: vec![],

@@ -711,7 +711,9 @@ pub fn loyalty_activation_left(
         .filter(|(uid, _)| o.loyalty_activations_this_turn.contains_key(uid))
         .map(|(uid, n)| (*uid, *n))
         .collect();
-    *total.entry(a.uid).or_insert(0) += 1;
+    *total
+        .entry(crate::ability_origin::counted_as(a.uid))
+        .or_insert(0) += 1;
     let uncovered: u32 = total
         .into_iter()
         .map(|(uid, n)| {

@@ -287,7 +287,12 @@ fn derived_uid(uid: u64, from: &str, to: &str) -> u64 {
     *m.lock()
         .unwrap()
         .entry((uid, SmolStr::new(from), SmolStr::new(to)))
-        .or_insert_with(next_ability_uid)
+        .or_insert_with(|| {
+            // (The same ability: what's counted for it stays.)
+            let new = next_ability_uid();
+            crate::ability_origin::changed_text(new, uid);
+            new
+        })
 }
 
 /// Replaces whole-word occurrences of `from` (case-insensitively, keeping the case of

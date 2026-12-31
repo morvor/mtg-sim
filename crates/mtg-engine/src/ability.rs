@@ -730,6 +730,12 @@ pub struct SearchSpec {
     pub parts: Vec<SearchPart>,
     /// "with different names" (CR 201.2).
     pub distinct_names: bool,
+    /// "For each player who controlled a permanent destroyed this way, search ...": with no
+    /// card to search for there's no search, though the library is shuffled if the effect says
+    /// so (register `for-each-search-with-none-to-search-for`). Any other search for no card
+    /// ("up to X" with X = 0) is one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub for_each: bool,
     /// The searcher may decline to search ("you may search").
     pub optional: bool,
     pub reveal: bool,

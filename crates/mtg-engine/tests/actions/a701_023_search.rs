@@ -474,6 +474,7 @@ fn a_card_found_and_left_in_the_library_isnt_found_again_by_the_same_search() {
                 exactly: false,
             }],
             distinct_names: false,
+            for_each: false,
             optional: false,
             reveal: false,
             dests: vec![],

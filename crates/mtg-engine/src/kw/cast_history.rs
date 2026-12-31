@@ -252,7 +252,7 @@ impl KeywordRules for CastHistory {
             let n = ctx.source.and_then(|s| {
                 g.obj(s)
                     .activations_this_turn
-                    .get(&ctx.ability_uid)
+                    .get(&crate::ability_origin::counted_as(ctx.ability_uid))
                     .copied()
             });
             return Some(n.unwrap_or(0) as i64);

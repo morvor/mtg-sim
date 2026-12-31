@@ -277,13 +277,14 @@ impl Renderer<'_> {
         let [what, Filter::ControlledBy(PlayerRel::Iterated)] = f.as_slice() else {
             return None;
         };
-        if !part.up_to || !matches!(among.as_ref(), Sel::Var(x) if x == var) {
+        if !part.up_to || !spec.for_each || !matches!(among.as_ref(), Sel::Var(x) if x == var) {
             return None;
         }
         let noun = self.noun_det(what, nouns::Det::A);
         let mut one = spec.clone();
         one.parts[0].count = Value::Const(1);
         one.parts[0].up_to = false;
+        one.for_each = false;
         let search = self.effect(&Effect::SearchCards(one));
         // Said after what's searched for, as compare.rs words the card's text.
         let (head, rest) = search.split_once('}')?;

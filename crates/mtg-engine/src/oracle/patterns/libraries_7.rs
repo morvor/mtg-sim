@@ -670,6 +670,7 @@ fn search_for_each_controller(l: &str, prev: &mut Effect, b: &mut Builder) -> bo
             return None;
         }
         *count = Value::CountPlayers(who);
+        spec.for_each = true;
         Some(e)
     }) else {
         return false;

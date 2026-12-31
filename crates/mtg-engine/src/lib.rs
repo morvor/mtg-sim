@@ -21,6 +21,7 @@
 
 pub mod ability;
 pub mod ability_grants;
+pub mod ability_origin;
 pub mod acquired_links;
 pub mod actions;
 pub mod activation_costs;

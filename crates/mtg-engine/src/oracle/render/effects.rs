@@ -5283,6 +5283,15 @@ impl Renderer<'_> {
         {
             return s;
         }
+        // "Sacrifice it and attach ~ to a creature you control. If you do, ...": the attaching
+        // waits for the sacrifice, which the words needn't say (CR 118.12).
+        if let Some((i, attach)) =
+            crate::oracle::patterns::conditions_this_way::attached_if_sacrificed(v)
+        {
+            let mut as_said = v.to_vec();
+            as_said[i] = attach.clone();
+            return self.seq(&as_said);
+        }
         // "Shuffle the chosen cards into your library and put the rest into your hand": the
         // rest, which are moved first, are named second.
         let rest_first = crate::oracle::patterns::choice_grammar_objects::rest_moved_first;

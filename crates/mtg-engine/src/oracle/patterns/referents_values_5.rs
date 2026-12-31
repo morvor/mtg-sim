@@ -236,6 +236,7 @@ fn search_destination_instead(l: &str, prev: &mut Effect, b: &mut Builder) -> bo
                 exactly: false,
             }],
             distinct_names: false,
+            for_each: false,
             optional: false,
             reveal: *reveal,
             dests: vec![SearchDest {

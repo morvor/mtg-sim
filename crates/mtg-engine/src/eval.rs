@@ -2273,7 +2273,10 @@ impl Game {
                 .map(|s| {
                     self.obj(s)
                         .triggers_this_turn
-                        .get(&(ctx.ability_uid | crate::triggers::turn_keys::RESOLVED))
+                        .get(
+                            &(crate::ability_origin::counted_as(ctx.ability_uid)
+                                | crate::triggers::turn_keys::RESOLVED),
+                        )
                         .copied()
                         .unwrap_or(0) as i64
                 })

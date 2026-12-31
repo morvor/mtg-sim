@@ -80,6 +80,7 @@ impl KeywordRules for SearchEachSameName {
             zones_optional: false,
             parts,
             distinct_names: false,
+            for_each: false,
             optional: spec.optional,
             reveal: false,
             dests: vec![],

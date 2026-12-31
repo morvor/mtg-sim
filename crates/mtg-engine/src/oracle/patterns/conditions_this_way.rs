@@ -390,7 +390,9 @@ pub(crate) fn sacrifices(e: &Effect) -> bool {
 
 /// "Sacrifice it and attach ~ to a creature you control. If you do, [effect]." (Breath of
 /// Fury): both were done (CR 118.12). The attaching records only whether something was
-/// attached, and the sacrifice can be what's impossible ("can't be sacrificed").
+/// attached, and the sacrifice can be what's impossible ("can't be sacrificed", or it's gone):
+/// then the mandatory cost isn't started, and nothing is attached either (register
+/// `mandatory-action-with-a-first-half-that-cant-be-done`).
 fn if_you_sacrificed_and_attached(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some(r) = end(l).strip_prefix("if you do, ") else {
         return false;
@@ -404,15 +406,43 @@ fn if_you_sacrificed_and_attached(l: &str, prev: &mut Effect, b: &mut Builder) -
         return false;
     };
     let done = Effect::If {
-        cond: Condition::And(vec![
-            Condition::PrevHappened,
-            Condition::SelNonEmpty(Sel::Var(vars::SACRIFICED)),
-        ]),
+        cond: Condition::And(vec![Condition::PrevHappened, sacrificed_it()]),
         then: Box::new(e),
         otherwise: Box::new(Effect::Noop),
     };
+    if let Effect::Seq(v) = prev {
+        if let Some(attach) = v.last_mut() {
+            *attach = Effect::If {
+                cond: sacrificed_it(),
+                then: Box::new(std::mem::take(attach)),
+                otherwise: Box::new(Effect::Noop),
+            };
+        }
+    }
     *prev = Effect::seq(vec![std::mem::take(prev), done]);
     true
+}
+
+/// Something was sacrificed.
+fn sacrificed_it() -> Condition {
+    Condition::SelNonEmpty(Sel::Var(vars::SACRIFICED))
+}
+
+/// The attaching among `v` that's done only if the sacrifice before it was
+/// ([`if_you_sacrificed_and_attached`]): where it is, and the attaching itself.
+pub(crate) fn attached_if_sacrificed(v: &[Effect]) -> Option<(usize, &Effect)> {
+    v.windows(3).enumerate().find_map(|(i, w)| {
+        let [sacrifice, Effect::If { cond, then, .. }, Effect::If { cond: done, .. }] = w else {
+            return None;
+        };
+        let both = Condition::And(vec![Condition::PrevHappened, sacrificed_it()]);
+        let same = |a: &Condition, b: &Condition| format!("{a:?}") == format!("{b:?}");
+        (matches!(**then, Effect::Attach { .. })
+            && sacrifices(sacrifice)
+            && same(cond, &sacrificed_it())
+            && same(done, &both))
+        .then_some((i + 1, &**then))
+    })
 }
 
 inventory::submit! { FollowupPattern { name: "if you do, after sacrificing and attaching", priority: 140, apply: if_you_sacrificed_and_attached } }

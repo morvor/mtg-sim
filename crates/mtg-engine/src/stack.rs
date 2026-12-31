@@ -2064,7 +2064,7 @@ impl Game {
         // CR 603.7h: count the resolutions of this ability this turn (this one included).
         *self.objects[src.0 as usize]
             .triggers_this_turn
-            .entry(uid | crate::triggers::turn_keys::RESOLVED)
+            .entry(crate::ability_origin::counted_as(uid) | crate::triggers::turn_keys::RESOLVED)
             .or_insert(0) += 1;
         let trig = match &si.kind {
             StackKind::Triggered { ability, .. } => match &ability.kind {

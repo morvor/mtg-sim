@@ -3885,21 +3885,22 @@ impl Game {
                 return false;
             }
         }
+        let used = crate::ability_origin::counted_as(a.uid);
         if let Some(max) = act.max_per_turn {
-            if o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) >= max {
+            if o.activations_this_turn.get(&used).copied().unwrap_or(0) >= max {
                 return false;
             }
         }
         // "Activate no more times each turn than [value]" (CR 602.5b).
         if let Some(v) = &act.max_per_turn_value {
             let max = self.eval_value(v, &Ctx::new(Some(src), p));
-            if o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) as i64 >= max {
+            if o.activations_this_turn.get(&used).copied().unwrap_or(0) as i64 >= max {
                 return false;
             }
         }
         // "Activate only once": over the object's existence (CR 400.7).
         if let Some(max) = act.max_total {
-            if o.activations.get(&a.uid).copied().unwrap_or(0) >= max {
+            if o.activations.get(&used).copied().unwrap_or(0) >= max {
                 return false;
             }
         }
@@ -5025,12 +5026,13 @@ impl Game {
     /// over the object's existence ("Activate only once", CR 702.177a).
     fn record_activation(&mut self, p: PlayerId, src: ObjectId, uid: u64) {
         let loyalty = self.is_loyalty_uid(src, uid);
+        let used = crate::ability_origin::counted_as(uid);
         let o = &mut self.objects[src.0 as usize];
-        *o.activations_this_turn.entry(uid).or_insert(0) += 1;
+        *o.activations_this_turn.entry(used).or_insert(0) += 1;
         if loyalty {
-            *o.loyalty_activations_this_turn.entry(uid).or_insert(0) += 1;
+            *o.loyalty_activations_this_turn.entry(used).or_insert(0) += 1;
         }
-        *o.activations.entry(uid).or_insert(0) += 1;
+        *o.activations.entry(used).or_insert(0) += 1;
         self.history.activated.push((p, src, uid));
     }
 
@@ -6057,17 +6059,22 @@ impl Game {
         paid: &mut PaidCost,
     ) -> Result<(), Illegal> {
         crate::cost_order::order_parts(&mut instructions);
-        let order: Vec<&CostPart> = instructions.iter().flatten().copied().collect();
-        let mut later = &order[..];
+        let mut order: Vec<&CostPart> = instructions.iter().flatten().copied().collect();
+        let mut paid_parts = 0;
         let casting = ctx.cost_of == Some(crate::rule_statics::payment::CostOf::Spell);
-        for instruction in &instructions {
+        for i in 0..instructions.len() {
+            if self.choose_life_payment(p, &mut instructions, i, src, ctx) {
+                order = instructions.iter().flatten().copied().collect();
+            }
+            let instruction = &instructions[i];
             if casting {
                 self.sequential_step();
             } else {
                 self.action_boundary();
             }
             for part in instruction {
-                later = &later[1..];
+                paid_parts += 1;
+                let later = &order[paid_parts..];
                 self.pay_cost_part(p, part, later, src, untaps_src, ctx, paid)?;
             }
         }
@@ -6075,6 +6082,34 @@ impl Game {
             self.end_event_batch();
         }
         Ok(())
+    }
+
+    /// Of the payments of life among the instructions from the `i`th on, if that's one, puts the
+    /// one the player makes first in its place ([`crate::life_totals::next_life_payment`]).
+    /// Whether that's another.
+    fn choose_life_payment(
+        &mut self,
+        p: PlayerId,
+        instructions: &mut [Instruction],
+        i: usize,
+        src: Option<ObjectId>,
+        ctx: &Ctx,
+    ) -> bool {
+        let life = |g: &Game, x: &Instruction| match x[..] {
+            [CostPart::PayLife(v)] => Some(g.eval_value(v, ctx).max(0) as u32),
+            _ => None,
+        };
+        if life(self, &instructions[i]).is_none() {
+            return false;
+        }
+        let payments: Vec<(usize, u32)> = (i..instructions.len())
+            .filter_map(|j| Some((j, life(self, &instructions[j])?)))
+            .collect();
+        let amounts: Vec<u32> = payments.iter().map(|(_, n)| *n).collect();
+        let first = crate::life_totals::next_life_payment(self, p, &amounts, src, ctx);
+        let first = payments.get(first).map_or(i, |(j, _)| *j);
+        instructions.swap(i, first);
+        first != i
     }
 
     /// Whether `parts` of `cost` can all be paid, each and together ("Partial payments are

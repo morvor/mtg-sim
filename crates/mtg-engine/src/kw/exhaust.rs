@@ -90,7 +90,12 @@ impl KeywordRules for Exhaust {
         if !is_exhaust(a) {
             return true;
         }
-        let used = g.obj(src).activations.get(&a.uid).copied().unwrap_or(0);
+        let used = g
+            .obj(src)
+            .activations
+            .get(&crate::ability_origin::counted_as(a.uid))
+            .copied()
+            .unwrap_or(0);
         used == 0 || may_activate_again(g, p)
     }
 
@@ -109,7 +114,12 @@ impl KeywordRules for Exhaust {
         if !is_exhaust(a) || !exhaust_uid(g, during.0, during.1) {
             return true;
         }
-        g.obj(src).activations.get(&a.uid).copied().unwrap_or(0) == 0
+        g.obj(src)
+            .activations
+            .get(&crate::ability_origin::counted_as(a.uid))
+            .copied()
+            .unwrap_or(0)
+            == 0
     }
 
     /// "Whenever you activate an exhaust ability" (mana abilities included: they're

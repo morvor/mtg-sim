@@ -22,27 +22,37 @@ use crate::types::*;
 /// The life `p` must have to pay the cost parts `parts` ([`crate::mana::SpendContext::life_needed`]),
 /// a symbol announced as paid with life included (CR 601.2b). A payment that something else is
 /// done instead of ("exile that many cards from the top of your library instead", Ashiok,
-/// Wicked Manipulator) takes none, but the player must have that much life (CR 119.4).
+/// Wicked Manipulator) takes none, but the player must have that much life (CR 119.4). The
+/// payments are made in any order (CR 601.2h): this is the least life with which one will do,
+/// first those replaced, then the others.
 pub fn life_needed<'a>(
     g: &Game,
     p: PlayerId,
     parts: impl IntoIterator<Item = &'a CostPart>,
     ctx: &Ctx,
 ) -> u32 {
-    let (mut needed, mut lost, mut replaced) = (0, 0, 0);
-    for part in parts {
-        let CostPart::PayLife(v) = part else {
-            continue;
-        };
-        let n = g.eval_value(v, ctx).max(0) as u32;
-        needed = needed.max(lost + n);
-        if n > 0 && crate::kw::replaces_paying_life(g, p, replaced + n) {
-            replaced += n;
-        } else {
-            lost += n;
-        }
+    let amount = |part: &CostPart| match part {
+        CostPart::PayLife(v) => Some(g.eval_value(v, ctx).max(0) as u32).filter(|n| *n > 0),
+        _ => None,
+    };
+    let amounts: Vec<u32> = parts.into_iter().filter_map(amount).collect();
+    let all: u32 = amounts.iter().sum();
+    let least = amounts.iter().copied().min().unwrap_or(0);
+    if least == 0 || !crate::kw::replaces_paying_life(g, p, least) {
+        return all;
     }
-    needed
+    // Which of them are replaced: all the ways there are, of the first payments.
+    let counted = amounts.len().min(12);
+    (0..1u32 << counted)
+        .filter_map(|which| {
+            let replaced = amounts.iter().enumerate();
+            let replaced = replaced.filter(|(i, _)| *i < counted && which & (1 << i) != 0);
+            let (total, most) = replaced.fold((0, 0), |(t, m), (_, n)| (t + n, m.max(*n)));
+            (total == 0 || crate::kw::replaces_paying_life(g, p, total))
+                .then_some(most.max(all - total))
+        })
+        .min()
+        .unwrap_or(all)
 }
 
 /// The energy counters that paying the cost parts `parts` takes

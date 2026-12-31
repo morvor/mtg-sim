@@ -2632,15 +2632,27 @@ fn repeat_bound(
     }
     let left = |used: u32, max: i64| (max - used as i64).max(0) as usize;
     if let Some(max) = act.max_per_turn {
-        let used = o.activations_this_turn.get(&a.uid).copied().unwrap_or(0);
+        let used = o
+            .activations_this_turn
+            .get(&crate::ability_origin::counted_as(a.uid))
+            .copied()
+            .unwrap_or(0);
         n = n.min(left(used, max as i64));
     }
     if let Some(v) = &act.max_per_turn_value {
-        let used = o.activations_this_turn.get(&a.uid).copied().unwrap_or(0);
+        let used = o
+            .activations_this_turn
+            .get(&crate::ability_origin::counted_as(a.uid))
+            .copied()
+            .unwrap_or(0);
         n = n.min(left(used, g.eval_value(v, &ctx)));
     }
     if let Some(max) = act.max_total {
-        let used = o.activations.get(&a.uid).copied().unwrap_or(0);
+        let used = o
+            .activations
+            .get(&crate::ability_origin::counted_as(a.uid))
+            .copied()
+            .unwrap_or(0);
         n = n.min(left(used, max as i64));
     }
     n.max(1)
@@ -3204,18 +3216,33 @@ fn sources_inner(
                     }
                 }
                 if let Some(max) = act.max_per_turn {
-                    if o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) >= max {
+                    if o.activations_this_turn
+                        .get(&crate::ability_origin::counted_as(a.uid))
+                        .copied()
+                        .unwrap_or(0)
+                        >= max
+                    {
                         ok = false;
                     }
                 }
                 if let Some(v) = &act.max_per_turn_value {
                     let max = g.eval_value(v, &cx());
-                    if o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) as i64 >= max {
+                    if o.activations_this_turn
+                        .get(&crate::ability_origin::counted_as(a.uid))
+                        .copied()
+                        .unwrap_or(0) as i64
+                        >= max
+                    {
                         ok = false;
                     }
                 }
                 if let Some(max) = act.max_total {
-                    if o.activations.get(&a.uid).copied().unwrap_or(0) >= max {
+                    if o.activations
+                        .get(&crate::ability_origin::counted_as(a.uid))
+                        .copied()
+                        .unwrap_or(0)
+                        >= max
+                    {
                         ok = false;
                     }
                 }

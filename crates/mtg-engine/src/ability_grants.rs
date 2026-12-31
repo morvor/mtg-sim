@@ -241,7 +241,13 @@ fn gained(
         terms.max_per_turn,
         terms.spend_as_any_color.clone(),
     ))
-    .or_insert_with(|| AbilityDef::with_link(with_terms(&a.kind, terms), a.text.clone(), link))
+    .or_insert_with(|| {
+        let new = AbilityDef::with_link(with_terms(&a.kind, terms), a.text.clone(), link);
+        let max = terms.max_per_turn;
+        let giver = crate::ability_origin::Giver::AbilitiesOf(g, from.0, link, max);
+        crate::ability_origin::given(new.uid, a.uid, giver);
+        new
+    })
     .clone()
 }
 

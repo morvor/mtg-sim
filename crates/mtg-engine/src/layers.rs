@@ -2619,6 +2619,7 @@ pub fn apply_mod(
         Modification::FullTextOf(sel) => {
             if let Some(t) = g.eval_sel_objects(sel, ctx).first() {
                 crate::text_change::take_full_text(c, &g.obj(*t).base);
+                crate::ability_origin::abilities_of_card(c, *t);
             }
         }
         Modification::AddText { abilities, text } => {
@@ -2968,7 +2969,10 @@ pub fn acquired_ability(
             } else {
                 a.kind.clone()
             };
-            AbilityDef::with_link(kind, a.text.clone(), link)
+            let new = AbilityDef::with_link(kind, a.text.clone(), link);
+            let giver = crate::ability_origin::Giver::Effect(src.0, link);
+            crate::ability_origin::given(new.uid, a.uid, giver);
+            new
         })
         .clone()
 }
@@ -3031,7 +3035,8 @@ pub(crate) fn copied_ability(a: &Ability, effect: u32) -> Ability {
     let mut g = m.lock().unwrap();
     g.entry((a.uid, effect))
         .or_insert_with(|| {
-            AbilityDef::with_link(a.kind.clone(), a.text.clone(), copied_link(a.link, effect))
+            let kind = crate::ability_origin::renewed(a.uid, &a.kind);
+            AbilityDef::with_link(kind, a.text.clone(), copied_link(a.link, effect))
         })
         .clone()
 }

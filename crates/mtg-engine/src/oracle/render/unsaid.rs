@@ -1017,16 +1017,24 @@ fn node(j: &J, path: &Path, kind: &J, text: &str, out: &mut Vec<String>) {
         if v.windows(3).any(|w| {
             let sacrifice = |e: &J| is(e, "SacrificeObjects").is_some();
             // "Sacrifice it and attach ~ to a creature you control. If you do, ...": both were
-            // done (CR 118.12).
+            // done (CR 118.12), and the attaching waits for the sacrifice.
             let only_the_last = |c: &J| {
                 mentions(c, "PrevHappened")
                     && !any(c, &|x| var(x) == Some(i64::from(vars::SACRIFICED)))
             };
+            let attaches = |e: &J| is(e, "Attach").is_some();
+            let waits = is(&w[1], "If").is_some_and(|i| attaches(&i["then"]));
             (sacrifice(&w[0]) || is(&w[0], "If").is_some_and(|i| sacrifice(&i["then"])))
-                && is(&w[1], "Attach").is_some()
-                && is(&w[2], "If").is_some_and(|i| only_the_last(&i["cond"]))
+                && (attaches(&w[1]) || waits)
+                && is(&w[2], "If").is_some_and(|i| {
+                    let cond = &i["cond"];
+                    only_the_last(cond) || !waits && mentions(cond, "PrevHappened")
+                })
         }) {
-            say("\"if you do\" about only the last of two things".into());
+            say(
+                "\"if you do\" about only the last of two things, or the last without the first"
+                    .into(),
+            );
         }
     }
     if let Some(v) = is(j, "And") {

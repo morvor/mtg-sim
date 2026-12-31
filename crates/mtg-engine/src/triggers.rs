@@ -904,7 +904,7 @@ impl Game {
                     if t.once_per_turn {
                         let n = self.objects[src.0 as usize]
                             .triggers_this_turn
-                            .entry(a.uid)
+                            .entry(crate::ability_origin::counted_as(a.uid))
                             .or_insert(0);
                         if *n > 0 {
                             continue;
@@ -1244,7 +1244,7 @@ impl Game {
                         .unwrap_or(0)
                         > 0
                 };
-                if t.once_per_turn && counted(self, a.uid) {
+                if t.once_per_turn && counted(self, crate::ability_origin::counted_as(a.uid)) {
                     continue;
                 }
                 // CR 603.2h: "Do this only once each turn" — triggers only if the action
@@ -1257,7 +1257,7 @@ impl Game {
                 if t.once_per_turn {
                     *self.objects[src.0 as usize]
                         .triggers_this_turn
-                        .entry(a.uid)
+                        .entry(crate::ability_origin::counted_as(a.uid))
                         .or_insert(0) += 1;
                 }
                 // CR 603.2d: effects may make an ability trigger additional times — not one
@@ -3515,7 +3515,7 @@ impl Game {
         // CR 605.4a: it resolves now; count it like a resolution from the stack.
         if let Some(o) = self.objects.get_mut(t.source.0 as usize) {
             *o.triggers_this_turn
-                .entry(t.ability.uid | turn_keys::RESOLVED)
+                .entry(crate::ability_origin::counted_as(t.ability.uid) | turn_keys::RESOLVED)
                 .or_insert(0) += 1;
         }
         let outer = self.perform(Some(crate::event_causes::Performing {

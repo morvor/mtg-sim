@@ -2190,7 +2190,7 @@ fn trigger_json(
                 "event": ev,
                 "intervening_if": iff && cond,
                 "once_each_turn": t.once_per_turn,
-                "triggered_this_turn": t.once_per_turn && counted(a.uid),
+                "triggered_this_turn": t.once_per_turn && counted(crate::ability_origin::counted_as(a.uid)),
                 "zones": zones,
             })
         })

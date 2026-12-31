@@ -140,6 +140,7 @@ pub(crate) fn derived_by_keyword_memo(
                 if a.link != 0 {
                     derived = derived.iter().map(|d| linked_derived(d, a.link)).collect();
                 }
+                derived = crate::ability_origin::derived_of_card(a, derived);
                 entry.2[n] = Some(derived);
             }
             let derived = entry.2[n].as_deref().unwrap_or_default();

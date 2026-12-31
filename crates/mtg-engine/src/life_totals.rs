@@ -525,7 +525,8 @@ pub fn take_prevention_gains(g: &Game, followups: &mut Vec<(Ctx, Effect)>) -> Ve
 /// total the earlier ones left, with what replaces paying life ("exile that many cards from
 /// the top of your library instead", Ashiok, Wicked Manipulator) applied to them as they would
 /// be. (Life one cost asks for several times, as Liesa's does, is one payment of the total;
-/// register `commander-tax-in-life-one-payment`.) `gained`: the life `p` gains first
+/// register `commander-tax-in-life-one-payment`.) They're paid in any order: one in which they
+/// can all be paid is enough. `gained`: the life `p` gains first
 /// ([`crate::cost_needs::life_gained_meanwhile`]). If that's none, each payment on its own is
 /// checked with the cost's other parts.
 pub fn life_payments_payable(
@@ -547,14 +548,125 @@ pub fn life_payments_payable(
     if amounts.len() < 2 && gained == 0 {
         return true;
     }
+    if payable_in_order(g, p, &amounts, ctx, gained) {
+        return true;
+    }
+    order_matters(g, p, &amounts)
+        && distinct(&amounts)
+            .into_iter()
+            .any(|n| payable_with_first(g, p, &amounts, n, ctx, gained))
+}
+
+/// How many payments of life may be ordered by looking at every order of them; of more, only
+/// the greatest first, once the first is chosen.
+const ORDERED: usize = 5;
+
+/// Whether the order in which `p` makes these payments of life can change what happens: something
+/// replaces a payment ("exile that many cards from the top of your library instead") but wouldn't
+/// replace them all.
+fn order_matters(g: &Game, p: PlayerId, amounts: &[u32]) -> bool {
+    let paid = || amounts.iter().copied().filter(|n| *n > 0);
+    let least = paid().min().unwrap_or(0);
+    let all = paid().fold(0u32, |a, n| a.saturating_add(n));
+    paid().any(|n| n != least)
+        && crate::kw::replaces_paying_life(g, p, least)
+        && !crate::kw::replaces_paying_life(g, p, all)
+}
+
+/// The amounts, each once, in the order they come in.
+fn distinct(amounts: &[u32]) -> Vec<u32> {
+    let mut out: Vec<u32> = Vec::new();
+    for n in amounts {
+        if !out.contains(n) {
+            out.push(*n);
+        }
+    }
+    out
+}
+
+/// Whether the payments can all be made in some order that starts with one of `first`.
+fn payable_with_first(
+    g: &Game,
+    p: PlayerId,
+    amounts: &[u32],
+    first: u32,
+    ctx: &crate::eval::Ctx,
+    gained: u32,
+) -> bool {
+    /// Whether `ok` of an order that starts with `made` and goes on with `rest`.
+    fn any_order(made: &mut Vec<u32>, rest: &[u32], ok: &dyn Fn(&[u32]) -> bool) -> bool {
+        if rest.is_empty() {
+            return ok(made);
+        }
+        distinct(rest).into_iter().any(|n| {
+            made.push(n);
+            let done = any_order(made, &without(rest, n), ok);
+            made.pop();
+            done
+        })
+    }
+    let mut rest = without(amounts, first);
+    let ok = |order: &[u32]| payable_in_order(g, p, order, ctx, gained);
+    if rest.len() >= ORDERED {
+        rest.sort_by_key(|n| std::cmp::Reverse(*n));
+        rest.insert(0, first);
+        return ok(&rest);
+    }
+    any_order(&mut vec![first], &rest, &ok)
+}
+
+/// `amounts` without one `n`.
+fn without(amounts: &[u32], n: u32) -> Vec<u32> {
+    let mut rest = amounts.to_vec();
+    if let Some(i) = rest.iter().position(|x| *x == n) {
+        rest.remove(i);
+    }
+    rest
+}
+
+/// Which of the payments of life `amounts` that a cost still has (all of them, in the order
+/// written) `p` makes first (CR 601.2h; register `life-payments-of-a-cost-in-the-order-chosen`).
+/// They're asked where the order matters, among those after which the others can be paid; by
+/// default it's the greatest payment that's replaced.
+pub(crate) fn next_life_payment(
+    g: &mut Game,
+    p: PlayerId,
+    amounts: &[u32],
+    src: Option<ObjectId>,
+    ctx: &crate::eval::Ctx,
+) -> usize {
+    if amounts.len() < 2 || !order_matters(g, p, amounts) {
+        return 0;
+    }
+    let mut firsts = distinct(amounts);
+    firsts.retain(|n| *n > 0 && payable_with_first(g, p, amounts, *n, ctx, 0));
+    let replaced = |n: &u32| crate::kw::replaces_paying_life(g, p, *n);
+    let most = firsts.iter().copied().filter(replaced).max();
+    let default = firsts.iter().position(|n| Some(*n) == most).unwrap_or(0);
+    let options = firsts.iter().map(|n| format!("Pay {n} life first"));
+    let options: Vec<String> = options.collect();
+    let prompt = "Which payment of life do you make first?";
+    let chosen = g.ask_option_or(p, src, prompt, options, default);
+    let first = firsts.get(chosen);
+    first.map_or(0, |n| amounts.iter().position(|x| x == n).unwrap_or(0))
+}
+
+/// Whether `p` can make these payments of life in this order, once they've gained `gained` life.
+fn payable_in_order(
+    g: &Game,
+    p: PlayerId,
+    amounts: &[u32],
+    ctx: &crate::eval::Ctx,
+    gained: u32,
+) -> bool {
     // Paid in a copy of the game, which is then dropped.
     let mut sim = g.clone();
     sim.players[p.idx()].life = sim.player(p).life.saturating_add(gained as i32);
     share_team_life(&mut sim, p);
     let passive = |_| Box::new(crate::decision::PassiveAgent) as Box<dyn crate::decision::Agent>;
     sim.set_agents(g.players.iter().map(passive).collect());
-    let mut pay = |n| sim.may_pay_life_for_cost(p, n, ctx) && sim.pay_life(p, n);
+    let mut pay = |n: u32| sim.may_pay_life_for_cost(p, n, ctx) && sim.pay_life(p, n);
     crate::costs_export::untracked(|| {
-        crate::replace_log::unlogged(|| amounts.into_iter().all(&mut pay))
+        crate::replace_log::unlogged(|| amounts.iter().all(|n| pay(*n)))
     })
 }
