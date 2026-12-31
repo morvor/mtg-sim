@@ -107,10 +107,7 @@ pub(super) fn plan_with_cheaper_filter(
     sources_for: &dyn Fn(usize) -> Vec<ManaSource>,
     price: Price,
 ) -> Option<Plan> {
-    if !spend.fed.needed.is_empty()
-        || !spend.fed.permanents.is_empty()
-        || !spend.pay_life_for.is_empty()
-    {
+    if !spend.pay_life_for.is_empty() {
         return None;
     }
     let (filters, sources) = to_plan_with_one(g, p, reqs, spend, reserve, sources_for)?;
@@ -1051,6 +1048,29 @@ pub(super) fn plan_with_filters(
     })
 }
 
+/// How many activations of mana abilities that cost mana `p` might make for one payment, by what
+/// they control: no fewer than they could.
+pub(super) fn could_activate(g: &Game, p: PlayerId) -> usize {
+    let could = |o: &GameObject| -> usize {
+        let of = o.chars.abilities.iter().map(|a| match &a.kind {
+            AbilityKind::Activated(act)
+                if act.is_mana_ability && act.cost.mana.as_ref().is_some_and(|m| !m.is_zero()) =>
+            {
+                if act.cost.has_tap() {
+                    usize::from(!o.tapped)
+                } else {
+                    AGAIN
+                }
+            }
+            _ => 0,
+        });
+        of.sum()
+    };
+    let theirs = g.permanents().chain(cards_with_mana_abilities(g, p));
+    let theirs = theirs.filter(|o| o.controller == p);
+    theirs.map(could).sum()
+}
+
 /// The payment of `reqs` with several activations of mana abilities that cost mana: "{1}, {T}:
 /// Add {U}{R}." and "{1}, {T}: Add {B}{G}." (Izzet and Golgari Signet) for {U}{R}{B}{G} with two
 /// lands, or one whose mana pays for another (Cascade Bluffs for Mystic Gate, for {W} with a
@@ -1070,25 +1090,8 @@ fn plan_with_several(
     sources_for: &dyn Fn(usize) -> Vec<ManaSource>,
     tries: &mut usize,
 ) -> Option<Plan> {
-    // Cheap test first, as for one of them: could the player activate two?
-    let could = |o: &GameObject| -> usize {
-        let of = o.chars.abilities.iter().map(|a| match &a.kind {
-            AbilityKind::Activated(act)
-                if act.is_mana_ability && act.cost.mana.as_ref().is_some_and(|m| !m.is_zero()) =>
-            {
-                if act.cost.has_tap() {
-                    usize::from(!o.tapped)
-                } else {
-                    AGAIN
-                }
-            }
-            _ => 0,
-        });
-        of.sum()
-    };
-    let theirs = g.permanents().chain(cards_with_mana_abilities(g, p));
-    let theirs = theirs.filter(|o| o.controller == p);
-    if theirs.map(could).sum::<usize>() < 2 {
+    // Cheap test first, as for one of them.
+    if could_activate(g, p) < 2 {
         return None;
     }
     let symbols = units_needed(reqs);

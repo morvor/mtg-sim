@@ -8,10 +8,11 @@
 //! The cards are exiled as the total cost is paid (CR 601.2h), after the player's chance to
 //! activate mana abilities (CR 601.2g): a permanent sacrificed for its own mana (Blood
 //! Vassal, "Sacrifice this creature: Add {B}{B}.") is in the graveyard by then, and can be
-//! exiled for delve too. When the cost can't be paid with the cards already there, the
-//! payment is planned with those permanents' cards too ([`plan_with_fed_cards`]), and the
-//! mana abilities it uses are activated, as far as those permanents', before the cards are
-//! chosen: in the order planned, so that one that counts such a permanent makes its mana
+//! exiled for delve too. When the cost can't be paid with the cards already there, or not with
+//! permanents tapped for mana alone, the payment is planned with those permanents' cards too
+//! ([`plan_with_fed_cards`]), and if it takes some, the mana abilities it uses are activated, as far
+//! as those permanents', before the cards are chosen: in the order planned, so that one that counts
+//! such a permanent makes its mana
 //! before that's sacrificed (Gaea's Cradle, then Blood Vassal). If one counts the cards there
 //! (Crypt of Agadeem), they're all activated before any is exiled ([`Ahead::counts_cards`]).
 //! Cards that another part of the cost needs (Underworld Breach's escape cost, "exiling three
@@ -76,20 +77,47 @@ impl KeywordRules for Delve {
         let chars = g.obj(spell).chars.clone();
         let method = cast_method(g, spell);
         let there = cards_to_spare(g, p, spell, cost).len() as u32;
-        let ahead = |g: &Game| {
-            let with_fed = |n| plan_with_fed_cards(g, p, spell, &chars, &method, cost, n, false);
-            with_fed(there)
-                .or_else(|| plan_with_cards_there(g, p, spell, &chars, &method, cost, there))
-                .or_else(|| fewer_there(g, p, spell, &chars, &method, there).find_map(with_fed))
+        let fed = |g: &Game, n: u32, instead: bool| {
+            let judged = Judged {
+                check_only: false,
+                instead,
+            };
+            plan_with_fed_cards(g, p, spell, &chars, &method, cost, n, judged)
         };
-        if let Some(first) = ahead(g) {
+        let fewer = |g: &Game, instead: bool| {
+            let mut fewer = fewer_there(g, p, spell, &chars, &method, there);
+            fewer.find_map(|n| fed(g, n, instead))
+        };
+        let unfed = |g: &Game| plan_with_cards_there(g, p, spell, &chars, &method, cost, there);
+        // The payment that needs such cards; or the one that does without them, and one that takes
+        // some instead, if permanents tapped for mana aren't enough.
+        let mut known: Vec<Ahead> = fed(g, there, false).into_iter().collect();
+        if known.is_empty() {
+            match unfed(g) {
+                Some((ahead, exiled, price)) => {
+                    let look = !price.only_taps() && !g.special.short_search;
+                    let instead = look.then(|| fed(g, there, true)).flatten();
+                    if exiled > 0 || instead.is_some() {
+                        known.push(ahead);
+                    }
+                    known.extend(instead);
+                }
+                None => known.extend(fewer(g, false)),
+            }
+        }
+        let mut known = known.into_iter();
+        if let Some(first) = known.next() {
+            let others: Vec<Ahead> = known.collect();
             // (What's activated now is asked about now, and then it's all of the payment.)
-            let now = first.until > 0 || first.counts_cards(g, p, spell);
+            let now = first.until > 0 || !others.is_empty() || first.counts_cards(g, p, spell);
             let all = |_: &Game, _| false;
             let ways = Ways {
                 plan: &|a: &Ahead| &a.plan,
-                others: &|_: &Game| Vec::new(),
-                again: &|g: &Game, _: &Ahead| ahead(g),
+                others: &|_: &Game| others.clone(),
+                again: &|g: &Game, like: &Ahead| match like.cards {
+                    0 => unfed(g).map(|(ahead, ..)| ahead),
+                    _ => fed(g, there, true).or_else(|| fewer(g, true)),
+                },
                 make: &|g: &mut Game, a: &Ahead| {
                     activate_plan(g, p, &a.plan, &a.spend, Some(spell), all)?;
                     g.pay_life(p, a.plan.symbol_life).then_some(())
@@ -190,8 +218,12 @@ impl KeywordRules for Delve {
         cost: &mut Cost,
     ) {
         let there = cards_to_spare(g, p, card, cost).len() as u32;
+        let judged = Judged {
+            check_only: true,
+            instead: false,
+        };
         let with_fed = |n| {
-            let fed = plan_with_fed_cards(g, p, card, chars, method, cost, n, true)?;
+            let fed = plan_with_fed_cards(g, p, card, chars, method, cost, n, judged)?;
             Some(n + fed.cards)
         };
         let with_fewer = || {
@@ -403,12 +435,22 @@ fn planned(
     super::plan_leaving(g, p, spell, cost, need, &spend, by, taken)
 }
 
+/// What a payment with cards that its own mana abilities put into the graveyard is planned for
+/// ([`plan_with_fed_cards`]).
+#[derive(Clone, Copy)]
+struct Judged {
+    /// Whether there's one.
+    check_only: bool,
+    /// To be made instead of one without such cards.
+    instead: bool,
+}
+
 /// CR 601.2g-h: a payment of `spell`'s total cost `cost` that exiles the `there` cards of
 /// `p`'s graveyard for delve and also cards the payment's own mana abilities put there
-/// first ([`fed_by_mana_abilities`]). `None` if the cost can be paid without them, or if no
-/// such payment is found. Whether the spell can be cast and how it's paid for are both decided
-/// with this, so a cast that's offered can be paid for (but for mana that may be spent only on
-/// some spells, which the check, `check_only`, counts for any: register
+/// first ([`fed_by_mana_abilities`]). `None` if the cost can be paid without them (but for one to be
+/// made `instead`), or if no such payment is found. Whether the spell can be cast and how it's paid
+/// for are both decided with this, so a cast that's offered can be paid for (but for mana that may be
+/// spent only on some spells, which the check, `check_only`, counts for any: register
 /// `castability-is-optimistic`).
 #[allow(clippy::too_many_arguments)]
 fn plan_with_fed_cards(
@@ -419,7 +461,7 @@ fn plan_with_fed_cards(
     method: &CastMethod,
     cost: &Cost,
     there: u32,
-    check_only: bool,
+    judged: Judged,
 ) -> Option<Ahead> {
     let m = cost.mana.as_ref()?;
     let left = generic(m).checked_sub(there).filter(|n| *n > 0)?;
@@ -428,13 +470,14 @@ fn plan_with_fed_cards(
         return None;
     }
     let mut spend = spend_context(g, p, spell, chars, method, cost, KeywordKind::Delve);
-    spend.check_only = check_only;
+    spend.check_only = judged.check_only;
     let need = less(m, there);
     let any = SpendContext {
         any_payment: true,
         ..spend.clone()
     };
-    if planned(g, p, spell, cost, &need, &any, there, vec![]).is_some() {
+    let unneeded = || planned(g, p, spell, cost, &need, &any, there, vec![]).is_some();
+    if !judged.instead && unneeded() {
         return None;
     }
     let (plan, spend) = loop {
@@ -465,8 +508,8 @@ fn plan_with_fed_cards(
 }
 
 /// The payment of `spell`'s total cost `cost` that exiles for delve as few as it can do with of
-/// the `there` cards that may be ([`at_the_least`]), if it needs some: none of its mana abilities has to be
-/// activated first unless one counts them.
+/// the `there` cards that may be ([`at_the_least`]), how many those are and what it costs: none of
+/// its mana abilities has to be activated first unless one counts them.
 fn plan_with_cards_there(
     g: &Game,
     p: PlayerId,
@@ -475,10 +518,11 @@ fn plan_with_cards_there(
     method: &CastMethod,
     cost: &Cost,
     there: u32,
-) -> Option<Ahead> {
+) -> Option<(Ahead, u32, Price)> {
     let m = cost.mana.as_ref()?;
     let max = generic(m).min(there);
-    if max == 0 || !plans_ahead(g, p, chars, method) {
+    let feeds = || !fed_by_mana_abilities(g, p, chars, method).is_empty();
+    if max == 0 && (generic(m) == 0 || !feeds()) || !plans_ahead(g, p, chars, method) {
         return None;
     }
     let spend = spend_context(g, p, spell, chars, method, cost, KeywordKind::Delve);
@@ -486,10 +530,9 @@ fn plan_with_cards_there(
         let n = n as u32;
         let ahead = plan_exiling(g, p, spell, cost, m, &spend, n)?;
         let price = Price::of(g, p, &ahead.plan, &ahead.spend);
-        Some(((n, ahead), price))
+        Some(((ahead, n, price), price))
     };
-    let (n, ahead) = at_the_least(g, p, max as usize + 1, exiling)?;
-    (n > 0).then_some(ahead)
+    at_the_least(g, p, max as usize + 1, exiling)
 }
 
 /// The payment of the rest of the mana `m` of the total cost `cost` with `n` cards exiled for

@@ -37,8 +37,8 @@ pub const MAY_BE_OTHERS: &str = " (there may be other ways)";
 /// What a payment may use, where others are known ([`each_payment`]).
 #[derive(Clone, Debug, Default)]
 pub struct Limits {
-    /// Nothing but permanents tapped for mana.
-    only_tapping: bool,
+    /// Nothing whose mana costs more than that ([`price::level`]).
+    at_most: Option<u8>,
     /// How many activations at most cost just that ([`cost_alone`]).
     uses: Vec<(String, usize)>,
     /// The mana abilities that don't take a permanent for the cost of its own ([`filters::Taken`]).
@@ -49,8 +49,31 @@ pub struct Limits {
 }
 
 impl Limits {
+    /// Those of a payment with nothing whose mana costs more than `level` ([`price::level`]).
+    pub(super) fn up_to(level: u8) -> Limits {
+        Limits {
+            at_most: Some(level),
+            symbol_life: (level < price::COSTS_LIFE).then_some(0),
+            ..Default::default()
+        }
+    }
+
+    /// Those of a payment with no life for a symbol.
+    pub(super) fn symbols_with_mana() -> Limits {
+        Limits {
+            symbol_life: Some(0),
+            ..Default::default()
+        }
+    }
+
+    /// Whether any mana ability may be used.
     pub(super) fn is_empty(&self) -> bool {
-        !self.only_tapping && self.uses.is_empty()
+        self.at_most.is_none() && self.uses.is_empty()
+    }
+
+    /// Whether any payment may be made.
+    pub(super) fn allow_any(&self) -> bool {
+        self.is_empty() && self.not_taken_by.is_empty() && self.symbol_life.is_none()
     }
 
     /// Whether the mana ability `by` may take a permanent for the cost of its own.
@@ -79,13 +102,12 @@ impl Limits {
         p: PlayerId,
         mut sources: Vec<ManaSource>,
     ) -> Vec<ManaSource> {
-        let trivial = |s: &ManaSource| price::level(s) <= price::TAPS_CREATURE;
-        if self.only_tapping {
-            sources.retain(trivial);
+        if let Some(most) = self.at_most {
+            sources.retain(|s| price::level(s) <= most);
             return sources;
         }
         sources.retain_mut(|s| {
-            if self.uses.is_empty() || trivial(s) {
+            if self.uses.is_empty() || price::level(s) <= price::TAPS_CREATURE {
                 return true;
             }
             let costs = cost_alone(g, p, &self.kinds, s);
@@ -273,11 +295,7 @@ pub(crate) fn each_payment<T: Clone>(
         ..Default::default()
     };
     if !ways.fed {
-        then.special.payment_limits = Limits {
-            only_tapping: true,
-            symbol_life: Some(0),
-            ..unlimited.clone()
-        };
+        then.special.payment_limits = Limits::up_to(price::TAPS_CREATURE);
         if let Some(payment) = (ways.again)(&then, &first) {
             return free(payment);
         }

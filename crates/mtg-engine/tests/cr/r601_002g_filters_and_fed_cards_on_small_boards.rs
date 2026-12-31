@@ -3,12 +3,13 @@
 //! Signet, Nykthos), permanents are sacrificed for mana, and the cost exiles cards from its
 //! player's graveyard, for a part of it or for delve: the card of a permanent sacrificed for its
 //! own mana may be one of them, also of one that paid a filter's cost. Mana that costs life and
-//! Phyrexian symbols compete for the same life. A cost that's offered is paid by default, and if
-//! a part of it lacks cards, giving up as little for its mana as it needs, in the order of the
-//! register's `automatic-mana-payment` ([`Given`]). What each permanent makes is written out by
-//! hand ([`ways`], [`filter`]) and every combination is tried; nothing of the engine's payment
-//! planner is used. MTG_FED_SEED and MTG_FED_BOARDS try other boards (105217 is one known not to be
-//! offered, for two shrines whose mana counts what's sacrificed for them: `docs/agents/engine-gaps.md`).
+//! Phyrexian symbols compete for the same life. A cost that's offered is paid by default, giving up
+//! as little for its mana as it needs, in the order of the register's `automatic-mana-payment`
+//! ([`Given`]). What each permanent makes is written out by hand ([`ways`], [`filter`]) and every
+//! combination is tried; nothing of the engine's payment planner is used. MTG_FED_SEED and
+//! MTG_FED_BOARDS try other boards: one of about two thousand is known to give up more than it needs,
+//! or not to be offered, most of them for a Nykthos that counts what's sacrificed
+//! (`docs/agents/engine-gaps.md`, "Left by mana-payment-question").
 
 use crate::r105_util::card_from_text;
 use crate::r601_audit_common::*;
@@ -583,13 +584,6 @@ impl Board {
         self.filters().len() > 2 || self.perms.iter().any(|p| p.name == "Energy Refractor")
     }
 
-    /// Whether the graveyard has too few cards for the part of the cost that exiles some.
-    fn short_of_cards(&self) -> bool {
-        let (n, creatures) = self.exile;
-        let there = |c: &&&str| !creatures || creature(c);
-        self.graveyard.iter().filter(there).count() < n
-    }
-
     fn payable_with(&self, filters: &[usize], allowed: Ways) -> bool {
         self.each_payable(filters, allowed, &mut |_| false)
     }
@@ -941,10 +935,14 @@ fn a_cost_is_offered_exactly_when_mana_filters_and_the_cards_fed_pay_for_it() {
     let from_env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u64>().ok());
     let first = from_env("MTG_FED_SEED").unwrap_or(1);
     let boards = from_env("MTG_FED_BOARDS").unwrap_or(200);
-    // Those that need the card of what paid for the first of two filters, or need two filters to
-    // give up the least, or more permanents sacrificed than the fewest.
+    // Those that need the card of what paid for the first of two filters; and to give up the least,
+    // two filters (also for delve: two Signets, or one and life for a symbol, or not to die of
+    // that), more permanents sacrificed than the fewest, or the card of one for delve though the cost
+    // could be paid without it (also with a filter).
     let found = match from_env("MTG_FED_SEED") {
-        None => vec![2002890, 2003907, 4002875, 4419, 1219],
+        None => vec![
+            2002890, 2003907, 4002875, 27517, 24870, 31378, 4419, 1219, 1039, 1398,
+        ],
         Some(_) => vec![],
     };
     let (mut paid, mut more, mut not) = (0, 0, 0);
@@ -969,11 +967,8 @@ fn a_cost_is_offered_exactly_when_mana_filters_and_the_cards_fed_pay_for_it() {
         }
         let (without_filter, without_cards) =
             (b.payable_with(&[], Ways::Planned), b.payable(Ways::Unfed));
-        // Where the cards there don't do for the part that exiles some, as little is given up for
-        // mana as a payment needs.
-        let least = (planned && !b.altar && !b.delve && b.short_of_cards())
-            .then(|| b.least_given())
-            .flatten();
+        // As little is given up for mana as a payment needs.
+        let least = (planned && !b.altar).then(|| b.least_given()).flatten();
         if let Err(e) = b.pay() {
             wrong.push(format!("not paid, {e}: {on}"));
             continue;

@@ -16,8 +16,10 @@ use crate::rule_statics::payment::CostOf;
 use crate::types::*;
 pub(crate) use filters::plan_tapping;
 use filters::{
-    counted_later, plan_with_cheaper_filter, plan_with_filters, planned_infos, units_for_cost,
+    could_activate, counted_later, plan_with_cheaper_filter, plan_with_filters, planned_infos,
+    units_for_cost,
 };
+use payments::Limits;
 use price::Price;
 use std::borrow::Cow;
 use std::cell::{Ref, RefCell};
@@ -4507,7 +4509,14 @@ fn plan_mana(
             return None;
         }
         let price = Price::of(g, p, plan, spend);
-        plan_with_cheaper_filter(g, p, &reqs, spend, reserve, &sources_for, price)
+        let one = plan_with_cheaper_filter(g, p, &reqs, spend, reserve, &sources_for, price);
+        let known = one.as_ref().unwrap_or(plan);
+        // (That one pays no symbol with life.)
+        let life = reqs.iter().any(|r| r.life(&spend.pay_life_for).is_some());
+        let not_looked_for = if life { 1 } else { 2 };
+        let others = g.special.payment_limits.allow_any() && could_activate(g, p) >= not_looked_for;
+        let less = || plan_with_nothing_as_dear(g, p, cost, spend, reserve, known, life);
+        others.then(less).flatten().or(one)
     };
     let with_filters = || {
         let plan = plan_with_filters(g, p, &reqs, spend, reserve, &sources_for)?;
@@ -4523,6 +4532,42 @@ fn plan_mana(
         plan = fewer_objects(g, p, &reqs, spend, sources.clone(), plan);
     }
     as_it_works(g, p, plan, spend, reserve).or_else(with_filters)
+}
+
+/// A payment of `cost` that costs less than `plan` as nothing in it costs as much as what costs the
+/// most in `plan` ([`price::level`]), or as no life is paid for a symbol where that kills the player.
+/// Several mana abilities that cost mana are planned together only
+/// where the cost can't be paid otherwise ([`plan_with_filters`]): Izzet and Golgari Signet, rather
+/// than Composite Golem sacrificed for {U}{R}{B}{G}. (`life`: it may pay for some of the symbols.)
+fn plan_with_nothing_as_dear(
+    g: &Game,
+    p: PlayerId,
+    cost: &ManaCost,
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+    plan: &Plan,
+    life: bool,
+) -> Option<Plan> {
+    let price = Price::of(g, p, plan, spend);
+    let paid = (plan.symbol_life > 0).then_some(price::COSTS_LIFE);
+    let levels = plan.iter().map(|(s, _)| price::level(s)).chain(paid);
+    let dearest = levels.max()?;
+    let all = sources_to_pay(g, p, spend, reserve, true, None);
+    let there = |level: &u8| {
+        life && *level == price::COSTS_LIFE || all.iter().any(|s| price::level(s) == *level)
+    };
+    let dearer = (price::TAKES_OTHERWISE..dearest).filter(there);
+    let levels = std::iter::once(price::TAPS_CREATURE).chain(dearer);
+    let survives = price.lethal && plan.symbol_life > 0;
+    let mut limits = levels
+        .map(Limits::up_to)
+        .chain(survives.then(Limits::symbols_with_mana));
+    let mut then = g.clone();
+    limits.find_map(|limits| {
+        then.special.payment_limits = limits;
+        let cheaper = plan_mana(&then, p, cost, spend, reserve)?;
+        (Price::of(g, p, &cheaper, spend) < price).then_some(cheaper)
+    })
 }
 
 /// `plan` as it works: if the mana of some of its activations depends on the object they take
