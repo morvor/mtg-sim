@@ -3457,7 +3457,11 @@ All S, and older than the item.
   `mtg-replace-compare damage --all-choices`). A player is dealt 4 damage and their Warrior en-Kor 2, with Pariah on their Phytohydra and Warrior en-Kor's
   ability activated once for the Phytohydra. Both redirections are applied before the Hydra's effect: 5 counters. By 616.1 the player may also have it
   replace what one of them brings before applying the other: 4 counters and 1 damage, or 1 counter and 4 damage (614.5). They're asked only if the Hydra
-  is dealt damage itself too. To do: `damage_together::offer` offers the effect once a second redirection to the same recipient is reached.
+  is dealt damage itself too. Nor is a redirection offered that would bring more only after another one: a player with Empyrial Archangel and a Palisade
+  Giant that Treacherous Link is on is dealt 2 damage, and the Giant 2. If they have the Archangel's effect come first, the Link's is applied to the
+  Giant's 2 without asking whether the Giant's effect, on what the Archangel is dealt now, comes first (then all 4 would be dealt to the player). Four
+  boards of 120,000 with many of these cards. To do: `damage_together::offer` offers the effect once a second redirection to the same recipient is
+  reached, and `Round::arriving` looks at damage that was already moved in the round too.
 - **What several prevention effects do besides (615.5) happens in the order the damage was handed over** (S; older than the item, found by its review with
   `mtg-replace-compare damage --orders`: boards 29345, 49669 and 54745 of 60,000 with many of these cards, none of the weekly 20,000). At the same time a
   source of the player's own deals their creature 1 damage, which its shield counter prevents, and an opponent's deals it 2, which the player's Channel
