@@ -118,7 +118,7 @@ fn sources_that_cost_the_same_but_make_different_mana_are_used_together() {
 
 #[test]
 fn damage_is_told_as_it_will_be_dealt() {
-    cr!("601.2g", "614.1a", "615.1a", "616.1");
+    cr!("601.2g", "614.1a", "615.1a", "615.7", "616.1");
     interp!("automatic-mana-payment");
     for land in ["Caves of Koilos", "City of Brass"] {
         // "If a source would deal damage to a permanent or player, it deals double that damage to
@@ -135,6 +135,25 @@ fn damage_is_told_as_it_will_be_dealt() {
         let mut t = main_phase(&[land, "Blood Pet", "Urza's Armor"]);
         assert_eq!(pay(&mut t, "{B}", 1), [""; 0], "{land}");
         assert_eq!((t.life(P0), left(&t, "Blood Pet")), (20, 1));
+        // "{T}: Prevent the next 1 damage that would be dealt to any target this turn.": the damage
+        // of one of two lands.
+        let shielded = |board: &[&str]| {
+            let mut t = main_phase(board);
+            let healer = t.battlefield(P0, "Samite Healer");
+            t.activate(P0, healer, 0, &[P0.into()]).unwrap();
+            t.resolve_all();
+            t
+        };
+        let mut t = shielded(&[land, "Blood Pet"]);
+        assert_eq!(pay(&mut t, "{B}", 1), [""; 0], "{land}");
+        assert_eq!((t.life(P0), left(&t, "Blood Pet")), (20, 1));
+        for k in [0, 1] {
+            let mut t = shielded(&[land, land, "Blood Pet"]);
+            let once = format!("1 damage from {land}");
+            assert_eq!(pay(&mut t, "{B}{B}", k), [&once, PET]);
+            assert_eq!(t.life(P0), 19 + k as i32, "{land}");
+            assert_eq!(left(&t, "Blood Pet"), 1 - k);
+        }
     }
 }
 

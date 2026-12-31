@@ -162,6 +162,9 @@ fn what_is_made_for_its_mana() {
         // "{1}, {T}, Sacrifice this artifact: Add one mana of any color. When this artifact is
         // put into a graveyard from the battlefield, draw a card."
         ("Chromatic Star", true),
+        // "This artifact enters tapped. {2}, {T}, Sacrifice this artifact: Add two mana in any
+        // combination of colors. ..."
+        ("Terrarion", true),
         // "Sacrifice this creature: Add {B}."
         ("Blood Pet", false),
         // "{T}: Add {C}. {T}, Sacrifice this land: Add one mana of any color."

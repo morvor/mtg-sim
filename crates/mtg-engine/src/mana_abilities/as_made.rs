@@ -17,6 +17,7 @@ use super::later::{self, Later};
 use super::*;
 use crate::decision::{Answer, Decision};
 use crate::events::{CounterOrigin, Event, MoveCause};
+use crate::game::PendingTrigger;
 use std::collections::BTreeSet;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
@@ -256,11 +257,17 @@ fn cost_parts(g: &Game, ability: (ObjectId, u64)) -> &[CostPart] {
     mana_ability(g, ability).map_or(&[], |act| &act.cost.parts)
 }
 
-/// How many events of the turn there had been, and activations, as a payment began to be made.
+/// How many events of the turn there had been, activations and triggers waiting, as a payment began
+/// to be made.
 struct Begun {
     events: usize,
     activated: usize,
+    pending: usize,
 }
+
+/// A triggered ability that costs the player life ([`tap_harms`]) resolves after so many events of
+/// the turn, and its source.
+type Harmed = (usize, ObjectId);
 
 /// Something done to an object: `n` counters, or else once.
 struct Done {
@@ -334,11 +341,30 @@ impl<'a> Before<'a> {
         let begun = Begun {
             events: then.turn_events.len(),
             activated: then.history.activated.len(),
+            pending: then.pending_triggers.len(),
         };
         crate::costs_export::untracked(|| make(&mut then))?;
         then.flush_events();
         let choices: Vec<Choice> = told.try_iter().collect();
-        Some(self.seen(&then, begun, choices, life_needed))
+        let harmed = self.once_harmed(&mut then, begun.pending);
+        Some(self.seen(&then, begun, choices, harmed, life_needed))
+    }
+
+    /// What has triggered as permanents were tapped, besides so many triggers `pending` before, and
+    /// costs the player life resolves (City of Brass).
+    fn once_harmed(&self, then: &mut Game, pending: usize) -> Vec<Harmed> {
+        let harms = |t: &PendingTrigger| {
+            let is_it = |(s, _, a, _): &TapHarm| (*s, a.uid) == (t.source, t.ability.uid);
+            self.harms.iter().any(is_it)
+        };
+        let new = then.pending_triggers.split_off(pending);
+        let mut harmed = Vec::new();
+        for t in new.into_iter().filter(harms) {
+            harmed.push((then.turn_events.len(), t.source));
+            then.resolve_trigger_immediately(t);
+            then.flush_events();
+        }
+        harmed
     }
 
     /// The object as it was before the payment: a card sacrificed for one of its costs is exiled
@@ -359,6 +385,7 @@ impl<'a> Before<'a> {
         then: &Game,
         begun: Begun,
         mut choices: Vec<Choice>,
+        harmed: Vec<Harmed>,
         life_needed: u32,
     ) -> (Vec<Part>, Price) {
         let (g, p) = (self.g, self.p);
@@ -366,14 +393,16 @@ impl<'a> Before<'a> {
         let mut parts = Parts::default();
         let mut price = Price::default();
         let mut done: Vec<Done> = Vec::new();
-        let (mut tapped, mut for_mana) = (Vec::new(), BTreeSet::new());
         // The life lost otherwise than to damage or as it's paid, by which mana ability's effect.
         let mut lost: Vec<(Option<ObjectId>, i64)> = Vec::new();
         let mut gained = 0;
         let mut activated = then.history.activated.iter().skip(begun.activated);
-        // Whose mana ability is resolving.
+        // Whose ability is resolving.
         let mut resolving = None;
         for (after, ev) in then.turn_events.iter().enumerate().skip(begun.events) {
+            if let Some((_, by)) = harmed.iter().rfind(|(at, _)| *at == after) {
+                resolving = Some(*by);
+            }
             let mut lose = |n: i64| lost.push((resolving, n));
             let mut does = |how: How, id: ObjectId, from: Zone, n: u32| {
                 done.push(Done {
@@ -466,13 +495,7 @@ impl<'a> Before<'a> {
                     to: Zone::Exile,
                     ..
                 } if *q == p => parts.add(What::FromLibrary, 1),
-                Event::Tapped { obj, .. } => {
-                    tapped.push(*obj);
-                    does(How::Tap, *obj, there, 1);
-                }
-                Event::TappedForMana { obj, player, .. } if *player == p => {
-                    for_mana.insert(*obj);
-                }
+                Event::Tapped { obj, .. } => does(How::Tap, *obj, there, 1),
                 Event::Untapped { obj } if resolving.is_none() => does(How::Untap, *obj, there, 1),
                 Event::CountersRemoved {
                     target, kind, n, ..
@@ -499,14 +522,6 @@ impl<'a> Before<'a> {
             let n: i64 = <Vec<(_, i64)>>::into_iter(these).map(|(_, n)| n).sum();
             let (by, damage) = (by.and_then(name), false);
             parts.add(What::Harm { by, damage }, n.max(0) as u32);
-        }
-        // (What triggered as they became tapped is still to resolve.)
-        for o in tapped.into_iter().filter(|o| self.was_there(*o)) {
-            let harms = harm_of_tapping(g, p, o, &self.harms, for_mana.contains(&o));
-            for h in harms.into_iter().filter(|h| h.later) {
-                let (by, damage) = (name(h.by), h.damage);
-                parts.add(What::Harm { by, damage }, h.amount);
-            }
         }
         for x in &parts.0 {
             match x.what {

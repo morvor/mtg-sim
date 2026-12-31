@@ -151,7 +151,9 @@ pub(crate) fn of_itself(o: &GameObject) -> u8 {
             | TriggerCond::ZoneChange { filter: f, .. } => itself(f),
             _ => false,
         },
-        AbilityKind::Static(_) => false,
+        // "This artifact enters tapped."
+        AbilityKind::Static(st) => matches!(&st.effect, StaticEffect::Replacement(r)
+            if matches!(&r.event, ReplacementEvent::EntersBattlefield(f) if itself(f))),
         AbilityKind::Keyword(k) => !matches!(
             k.kind,
             KeywordKind::Equip | KeywordKind::Crew | KeywordKind::Enchant

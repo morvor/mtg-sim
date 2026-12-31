@@ -7,7 +7,7 @@
 use crate::ability::*;
 use crate::decision::{Agent, PassiveAgent};
 use crate::eval::Ctx;
-use crate::game::Game;
+use crate::game::{Game, ReplacementInstance};
 use crate::keywords::KeywordKind;
 use crate::mana::*;
 use crate::object::{GameObject, Zone};
@@ -394,7 +394,8 @@ const ALL_COLORS: [ManaType; 5] = [
 /// The life `p` loses and gains as the effect `e` of their mana ability resolves ("This land deals 1
 /// damage to you.", "Each player loses 1 life.", "You gain 1 life."), or that of an ability that
 /// triggers on it ([`tap_harms`]), with the replacement and prevention effects that apply (CR 614,
-/// 615): prevented damage takes none (Glacial Chasm), and Furnace of Rath doubles it.
+/// 615): prevented damage takes none (Glacial Chasm), and Furnace of Rath doubles it. As if there
+/// were none that this uses up.
 fn life_changes(g: &Game, p: PlayerId, e: &Effect, ctx: &Ctx) -> (u32, u32) {
     let number = |v: &Value| g.eval_value(v, ctx).max(0) as u32;
     let theirs = |who: &PlayerRef| g.eval_players(who, ctx).contains(&p);
@@ -463,7 +464,17 @@ fn life_changes(g: &Game, p: PlayerId, e: &Effect, ctx: &Ctx) -> (u32, u32) {
     then.exec(e, &mut ctx.clone());
     let (before, after) = (g.player(p).life, then.player(p).life);
     let more = |a: i32, b: i32| a.saturating_sub(b).max(0) as u32;
-    (more(before, after), more(after, before))
+    // (A shield that this uses up is there for only one of those a payment activates: "Prevent the
+    // next 1 damage that would be dealt to you this turn.")
+    let same = |a: &ReplacementInstance, b: &ReplacementInstance| {
+        (a.id, a.uses, a.remaining) == (b.id, b.uses, b.remaining)
+    };
+    let there_still = |r| then.replacements.iter().any(|x| same(r, x));
+    let least = match g.replacements.iter().all(there_still) {
+        true => 0,
+        false => changes.0,
+    };
+    (more(before, after).max(least), more(after, before))
 }
 
 /// A triggered ability that deals damage to a player or has them lose life as a permanent is

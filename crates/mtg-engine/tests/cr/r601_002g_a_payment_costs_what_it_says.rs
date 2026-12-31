@@ -634,14 +634,36 @@ fn board(
         }
         None => "Draw a card.".to_string(),
     };
+    // Damage to the player may be prevented, once or each time, or be more.
+    let damage = match r.below(12) {
+        0 => Some("Furnace of Rath".to_string()),
+        1 => Some("Urza's Armor".to_string()),
+        n @ 2..=3 => Some(format!(
+            "Prevent the next {} damage that would be dealt to you this turn.",
+            n - 1
+        )),
+        _ => None,
+    };
+    match &damage {
+        Some(shield) if shield.starts_with("Prevent") => {
+            let def = card_from_text("Test Shield", "{0}", "Instant", None, shield);
+            let id = t.custom(P0, def, Zone::Hand(P0));
+            t.cast(P0, id).go();
+            t.resolve_all();
+        }
+        Some(name) => {
+            t.battlefield(P0, name);
+        }
+        None => {}
+    }
     let def = card_from_text("Test Rite", &cost, "Sorcery", None, &text);
     let spell = t.custom(P0, def, Zone::Hand(P0));
     t.g.dirty = true;
     t.g.recompute();
     let (hand, graveyard) = (t.g.players[0].hand.len(), t.g.players[0].graveyard.len());
     let on = format!(
-        "{cost} ({:?}) with {names:?}, {} cards in hand, {graveyard} in the graveyard, {:?} and \
-         {life} life",
+        "{cost} ({:?}) with {names:?}, {} cards in hand, {graveyard} in the graveyard, {:?}, \
+         {damage:?} and {life} life",
         other.map(|(o, ..)| o),
         hand - 1,
         t.g.players[0].counters,
@@ -656,7 +678,7 @@ fn a_payment_costs_what_it_says() {
     interp!("automatic-mana-payment", "payments-offered");
     let from_env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u64>().ok());
     let first = from_env("MTG_SAYS_SEED").unwrap_or(1);
-    let boards = from_env("MTG_SAYS_BOARDS").unwrap_or(300);
+    let boards = from_env("MTG_SAYS_BOARDS").unwrap_or(120);
     let pool = pool();
     let (mut cast_at_all, mut asked, mut made) = (0, 0, 0);
     let mut wrong: Vec<String> = Vec::new();

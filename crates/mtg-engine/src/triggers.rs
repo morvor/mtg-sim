@@ -3498,7 +3498,7 @@ impl Game {
         self.flush_events();
     }
 
-    fn resolve_trigger_immediately(&mut self, t: PendingTrigger) {
+    pub(crate) fn resolve_trigger_immediately(&mut self, t: PendingTrigger) {
         let body = match (&t.body, &t.ability.kind) {
             (Some(b), _) => b.clone(),
             (None, AbilityKind::Triggered(tr)) => tr.body.clone(),
