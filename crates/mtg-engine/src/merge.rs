@@ -18,7 +18,7 @@ use crate::card::{CardDb, CardDef};
 use crate::copy_rules::asks_for_cards;
 use crate::eval::Ctx;
 use crate::events::{Event, MoveCause};
-use crate::game::Game;
+use crate::game::{ContinuousEffect, Game};
 use crate::object::{Characteristics, EventInfo, FaceState, GameObject, ObjKind, Zone};
 use crate::replacement::{EtbInfo, MoveEv};
 use crate::types::*;
@@ -906,8 +906,12 @@ pub fn mutate(g: &mut Game, spell: ObjectId, target: ObjectId) {
     s.zone = Zone::Nowhere;
     s.next = Some(target);
     // CR 702.140f: effects that modified the mutating creature spell (from resolved spells
-    // and abilities, CR 400.7a) modify the mutated permanent.
-    for e in g.effects.iter_mut() {
+    // and abilities, CR 400.7a) modify the mutated permanent. (The exceptions a copy of a spell
+    // was made with are part of its copiable values, so of the component it is now, not of the
+    // whole permanent: CR 707.9b, 731.2a.)
+    let is_copy = g.obj(spell).kind != ObjKind::Card;
+    let of_component = |e: &ContinuousEffect| is_copy && e.layer1.is_some();
+    for e in g.effects.iter_mut().filter(|e| !of_component(e)) {
         if let crate::game::Affected::Objects(v) = &mut e.affected {
             for x in v.iter_mut().filter(|x| **x == spell) {
                 *x = target;

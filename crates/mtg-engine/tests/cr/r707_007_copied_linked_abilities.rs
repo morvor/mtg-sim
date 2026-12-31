@@ -227,6 +227,81 @@ fn a_copy_of_a_siege_has_the_ability_chosen_for_it() {
     }
 }
 
+/// What the static abilities of copies say of the player, number, creature type, color or permanent
+/// chosen as they entered. Nothing was chosen for the permanents copied.
+#[test]
+fn a_copys_rules_go_by_the_choice_made_for_it() {
+    cr!("707.7", "607.2d", "614.12a");
+    let copying = |players, cloner: &str, original: &str, kind, choice| {
+        let mut t = TestGame::new(players);
+        let original = t.battlefield(P1, original);
+        t.answer_choose(P0, &[Entity::Object(original)]);
+        t.answer(P0, kind, choice);
+        t.enter(P0, cloner);
+        t.settle();
+        t
+    };
+    let option = |i| (DecisionKind::Option, Answer::Index(i));
+
+    // Cursed Rack: "The chosen player's maximum hand size is four."
+    let p2 = Answer::Entities(vec![Entity::Player(P2)]);
+    let mut t = copying(
+        3,
+        "Sculpting Steel",
+        "Cursed Rack",
+        DecisionKind::Entities,
+        p2,
+    );
+    t.g.recompute();
+    let most = [P0, P1, P2].map(|p| t.g.player(p).max_hand_size);
+    assert_eq!(most, [Some(7), Some(7), Some(4)]);
+
+    // Sanctum Prelate: "Noncreature spells with mana value equal to the chosen number can't be
+    // cast."
+    let one = Answer::Number(1);
+    let mut t = copying(2, "Clone", "Sanctum Prelate", DecisionKind::Number, one);
+    let (shock, spear) = (t.hand(P0, "Shock"), t.hand(P0, "Searing Spear"));
+    t.lands(P0, "Mountain", 2);
+    assert!(!can_cast(&mut t, P0, shock));
+    assert!(can_cast(&mut t, P0, spear));
+
+    // Urza's Incubator: "Creature spells of the chosen type cost {2} less to cast."
+    let types = &mtg_engine::types::subtype_lists().creature;
+    let (kind, elf) = option(types.iter().position(|s| s == "Elf").unwrap());
+    let mut t = copying(2, "Sculpting Steel", "Urza's Incubator", kind, elf);
+    let (visionary, bears) = (t.hand(P0, "Elvish Visionary"), t.hand(P0, "Grizzly Bears"));
+    t.lands(P0, "Forest", 1);
+    assert!(can_cast(&mut t, P0, visionary));
+    assert!(!can_cast(&mut t, P0, bears));
+
+    // Teferi's Moat: "Creatures of the chosen color without flying can't attack you."
+    let red = (mtg_engine::types::Color::ALL.iter()).position(|c| c.word() == "red");
+    let (kind, red) = option(red.unwrap());
+    let mut t = copying(2, "Copy Enchantment", "Teferi's Moat", kind, red);
+    let (giant, bears) = (
+        t.battlefield(P1, "Hill Giant"),
+        t.battlefield(P1, "Grizzly Bears"),
+    );
+    t.advance_to(P1, Step::BeginningOfCombat);
+    let options = combat::attack_options(&t.g);
+    let can_attack = |id| (options.iter()).any(|(c, whom)| *c == id && !whom.is_empty());
+    assert!(!can_attack(giant));
+    assert!(can_attack(bears));
+
+    // Scheming Fence: "As this creature enters, you may choose a nonland permanent." and
+    // "Activated abilities of the chosen permanent can't be activated."
+    let mut t = TestGame::new(2);
+    let fence = t.battlefield(P1, "Scheming Fence");
+    let [chosen, other] = [(); 2].map(|_| t.battlefield(P1, "Shivan Dragon"));
+    t.lands(P1, "Mountain", 2);
+    t.answer_choose(P0, &[Entity::Object(fence)]);
+    t.answer_choose(P0, &[Entity::Object(chosen)]);
+    t.enter(P0, "Clone");
+    t.settle();
+    assert!(t.activate(P1, chosen, 0, &[]).is_err());
+    assert!(t.activate(P1, other, 0, &[]).is_ok());
+}
+
 /// A Vesuvan Doppelganger that entered as a copy of Meddling Mage ("As this creature enters, choose
 /// a nonland card name." and "Spells with the chosen name can't be cast.") becomes a copy of
 /// Meddling Mage once more: no name was chosen for the abilities it has now.
