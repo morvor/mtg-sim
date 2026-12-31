@@ -1248,11 +1248,11 @@ impl Game {
                     .unwrap_or(pick),
                 _ => pick,
             };
-            crate::damage_together::picked(self, &ev, &cands, pick, others);
+            let now = crate::damage_together::picked(self, &ev, &cands, pick, others);
             if crate::replace_log::enabled() {
                 self.log_step(&ev, (&cands, own), chooser, pick, asked, no_return);
             }
-            if pick >= own {
+            if !now {
                 // (An effect on other damage comes first.)
                 crate::replace_log::declined();
                 continue;

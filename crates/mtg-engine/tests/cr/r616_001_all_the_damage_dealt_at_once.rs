@@ -1474,6 +1474,141 @@ fn two_redirections_to_each_other_are_put_in_one_order() {
     }
 }
 
+/// Palisade Giant's effect, chosen to come after Protector of the Crown's, is applied once to all
+/// of the damage: to what the Protector is dealt instead of P0, and to what a creature of P0's is
+/// dealt itself, whichever P0 is asked about first. All of one source's damage then ends on one of
+/// the Giant and an Ancient Adamantoise, whose effects are on each other's: the one whose effect P0
+/// has come first had its opportunity, and it's dealt to the other.
+#[test]
+fn a_redirection_of_several_recipients_damage_waits_for_those_before_it() {
+    cr!("616.1", "616.1f", "614.5", "614.9");
+    ruling!(
+        "Ancient Adamantoise",
+        "You can't divide damage dealt by a single source between them."
+    );
+    interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
+    const PROTECTOR: &str = "Protector of the Crown";
+    const GIANT: &str = "Palisade Giant";
+    const TURTLE: &str = "Ancient Adamantoise";
+    supported(&[PROTECTOR, GIANT, TURTLE]);
+    for (creature, second) in [
+        ("Memnite", GIANT),
+        ("Memnite", TURTLE),
+        (TURTLE, GIANT),
+        (TURTLE, TURTLE),
+        (GIANT, GIANT),
+        (GIANT, TURTLE),
+    ] {
+        for player_first in [false, true] {
+            let mut t = TestGame::new(2);
+            let memnite = t.battlefield(P0, "Memnite");
+            let [protector, giant, turtle] =
+                [PROTECTOR, GIANT, TURTLE].map(|n| t.battlefield(P0, n));
+            let a = t.battlefield(P1, "Hill Giant");
+            let other = match creature {
+                GIANT => giant,
+                TURTLE => turtle,
+                _ => memnite,
+            };
+            let mut damage = vec![(a, Entity::Object(other), 4), (a, Entity::Player(P0), 3)];
+            // (Of the Memnite and P0, the one given first is asked about first.)
+            let mut chosen = vec![PROTECTOR, second];
+            if player_first {
+                damage.reverse();
+            } else if creature == "Memnite" {
+                chosen.reverse();
+            }
+            let from = t.asked().len();
+            picks(&mut t, P0, &chosen);
+            t.g.deal_damage_batch(damage, false);
+            let what = format!("{creature} {second} {player_first}");
+            let choices = replacement_choices(&t, from);
+            assert_eq!(choices.len(), 2, "{what}: {choices:?}");
+            let (all, none) = match second {
+                GIANT => (turtle, giant),
+                _ => (giant, turtle),
+            };
+            assert_eq!(dealt_to(&t, all), [(a, 4 + 3, false)], "{what}");
+            for id in [none, protector, memnite] {
+                assert_eq!(dealt_to(&t, id), [], "{what}");
+            }
+            assert_eq!(t.life(P0), 20, "{what}");
+        }
+    }
+}
+
+/// So no effect on what the Giant is dealt comes in between: with Treacherous Link on it, all of the
+/// damage dealt to it at once is dealt to P0 instead, and if the Giant's effect came first, to the
+/// Protector instead of P0.
+#[test]
+fn an_effect_on_what_a_redirection_brings_from_several_recipients_is_for_all_of_it() {
+    cr!("616.1", "616.1f", "614.5", "614.9");
+    interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
+    const PROTECTOR: &str = "Protector of the Crown";
+    const GIANT: &str = "Palisade Giant";
+    const LINK: &str = "Treacherous Link";
+    supported(&[PROTECTOR, GIANT, LINK]);
+    for first in [PROTECTOR, GIANT] {
+        for player_first in [false, true] {
+            let mut t = TestGame::new(2);
+            let [memnite, protector, giant] =
+                ["Memnite", PROTECTOR, GIANT].map(|n| t.battlefield(P0, n));
+            enchant(&mut t, LINK, giant);
+            let a = t.battlefield(P1, "Hill Giant");
+            let mut damage = vec![(a, Entity::Object(memnite), 4), (a, Entity::Player(P0), 3)];
+            if player_first {
+                damage.reverse();
+            }
+            let from = t.asked().len();
+            picks(&mut t, P0, &[first]);
+            t.g.deal_damage_batch(damage, false);
+            let what = format!("{first} {player_first}");
+            let choices = replacement_choices(&t, from);
+            assert_eq!(choices.len(), 1, "{what}: {choices:?}");
+            let amounts =
+                |to: Entity| -> Vec<u32> { dealt_to(&t, to).iter().map(|d| d.1).collect() };
+            let dealt = [Entity::Player(P0), protector.into()].map(amounts);
+            let all = match first {
+                PROTECTOR => [vec![4 + 3], vec![]],
+                _ => [vec![], vec![4 + 3]],
+            };
+            assert_eq!(dealt, all, "{what}");
+            assert_eq!(dealt_to(&t, giant), [], "{what}");
+            assert_eq!(dealt_to(&t, memnite), [], "{what}");
+        }
+    }
+}
+
+/// While Palisade Giant's effect waits so for what Protector of the Crown is dealt, P0 may have it
+/// come before Furnace of Rath's on what the Memnite is dealt, and isn't asked about that again.
+#[test]
+fn an_effect_chosen_to_come_first_while_it_waits_isnt_asked_about_again() {
+    cr!("616.1", "616.1f", "614.9");
+    interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
+    const PROTECTOR: &str = "Protector of the Crown";
+    const GIANT: &str = "Palisade Giant";
+    const FURNACE: &str = "Furnace of Rath";
+    supported(&[PROTECTOR, GIANT, FURNACE]);
+    for second in [GIANT, FURNACE] {
+        let mut t = TestGame::new(2);
+        let memnite = t.battlefield(P0, "Memnite");
+        let [protector, giant] = [PROTECTOR, GIANT].map(|n| t.battlefield(P0, n));
+        t.battlefield(P1, FURNACE);
+        let a = t.battlefield(P1, "Hill Giant");
+        let from = t.asked().len();
+        picks(&mut t, P0, &[PROTECTOR, second, GIANT]);
+        let damage = vec![(a, Entity::Player(P0), 3), (a, Entity::Object(memnite), 4)];
+        t.g.deal_damage_batch(damage, false);
+        let choices = replacement_choices(&t, from);
+        assert_eq!(choices.len(), 3, "{second}: {choices:?}");
+        let dealt: u32 = dealt_to(&t, giant).iter().map(|d| d.1).sum();
+        assert_eq!(dealt, 2 * (3 + 4), "{second}");
+        assert_eq!(dealt_to(&t, protector), [], "{second}");
+        assert_eq!(dealt_to(&t, memnite), [], "{second}");
+        assert_eq!(t.life(P0), 20, "{second}");
+    }
+}
+
 /// The effects on damage an ability has: its own, if it's a static ability, and those that are
 /// created as it, or the spell it's an ability of, resolves (`true`).
 fn effects_on_damage(a: &Ability) -> Vec<(ReplacementDef, bool)> {

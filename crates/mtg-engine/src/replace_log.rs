@@ -68,6 +68,11 @@ pub struct Record {
     /// own events were performed: the card discarded for a token copy of Mox Diamond, whose
     /// entering follows from its creation.
     pub paid_for: Option<u64>,
+    /// The effects that aren't applied to damage of it that's dealt to something else than it was
+    /// to be, though they could be: they had their one opportunity to affect the damage dealt at
+    /// that time before (CR 614.5, `damage_together.rs`). Their texts.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub too_late: Vec<String>,
     /// Players who won or lost the game while the event was being replaced.
     pub won: Vec<u8>,
     pub lost: Vec<u8>,
@@ -1286,6 +1291,13 @@ pub fn picked_def(def: &crate::ability::ReplacementDef) {
             c.def = serde_json::to_value(def).ok();
         }
     });
+}
+
+/// `effects` aren't applied to damage of the event whose record `log` is ([`Record::too_late`]).
+pub fn too_late(log: &mut Suspended, effects: Vec<String>) {
+    if let Suspended::Record(rec) = log {
+        rec.too_late.extend(effects);
+    }
 }
 
 /// The optional effect the last step picked was declined.
