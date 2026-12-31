@@ -608,7 +608,8 @@ fn scotty_gives_cards_in_your_graveyard_beam_me_up() {
 
 #[test]
 fn scottys_spells_are_exiled_even_if_countered() {
-    cr!("702.196a", "701.6a");
+    cr!("702.196a", "701.6a", "611.3b");
+    interp!("cast-from-graveyard-grant-ends-with-its-source");
     ruling!(
         "Scotty, Miracle Worker",
         "A spell cast using beam me up will always be exiled afterward, whether it resolves, is countered, or leaves the stack in some other way."
@@ -623,7 +624,7 @@ fn scottys_spells_are_exiled_even_if_countered() {
     t.resolve_all();
     assert_eq!(t.life(P1), 20);
     assert!(t.in_exile("Shock") && !t.in_graveyard(P0, "Shock"));
-    // Scotty leaving after it was cast changes nothing.
+    // Scotty's static ability no longer gives the spell beam me up once Scotty left.
     let (mut t, c, _) = scotty("Shock");
     mana(&mut t, P0, "R");
     t.cast(P0, c).method(BEAM).targets(&[P1.into()]).go();
@@ -631,7 +632,7 @@ fn scottys_spells_are_exiled_even_if_countered() {
     t.g.destroy(s, None);
     t.resolve_all();
     assert_eq!(t.life(P1), 18);
-    assert!(t.in_exile("Shock"));
+    assert!(t.in_graveyard(P0, "Shock") && !t.in_exile("Shock"));
 }
 
 #[test]

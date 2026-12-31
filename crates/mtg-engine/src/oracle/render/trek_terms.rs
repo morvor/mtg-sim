@@ -343,7 +343,7 @@ impl Renderer<'_> {
 
     /// "Draw a card for every five creature types among ...".
     /// "You may cast that card without paying its mana cost if that spell's mana value is less
-    /// than or equal to the number of ...".
+    /// than or equal to the number of ..." ([`free_cast_by_mana_value`]).
     pub(crate) fn trek_effect(&mut self, e: &Effect) -> Option<String> {
         match e {
             Effect::Draw {
@@ -357,24 +357,12 @@ impl Renderer<'_> {
                     number_word(*n)
                 ))
             }
-            Effect::CastCard {
-                who: PlayerRef::You,
-                what: Sel::All(Filter::And(v)),
-                free: true,
-                optional: true,
-            } => {
-                // (Just revealed there: "that card" anywhere else is another one.)
-                let [it, Filter::InZone(ZoneKind::Library), Filter::ManaValue(Cmp::Le, n)] =
-                    v.as_slice()
-                else {
-                    return None;
-                };
-                if !is_in(it, vars::IT) || !matches!(n.as_ref(), Value::DistinctNames(_)) {
-                    return None;
-                }
+            Effect::CastCard { .. } => {
+                let (cmp, n) = free_cast_by_mana_value(e)?;
                 let n = self.value(n);
+                let q = super::nouns::cmp_phrase(cmp, &n);
                 Some(format!(
-                    "you may cast that card without paying its mana cost if that spell's mana value is less than or equal to {n}"
+                    "you may cast that card without paying its mana cost if {{alt:that spell's mana value is|the spell's mana value is|it's a spell with mana value}} {q}"
                 ))
             }
             // With no duration (CR 611.2a).
@@ -485,4 +473,28 @@ impl Renderer<'_> {
             plural(&counter_name(kind))
         ))
     }
+}
+
+/// "You may cast that card without paying its mana cost if that spell's mana value is ...", of a
+/// card the ability just revealed or exiled: how the mana value of the spell compares with what.
+pub(super) fn free_cast_by_mana_value(e: &Effect) -> Option<(Cmp, &Value)> {
+    let Effect::CastCard {
+        who: PlayerRef::You,
+        what: Sel::All(Filter::And(v)),
+        free: true,
+        optional: true,
+    } = e
+    else {
+        return None;
+    };
+    // (Just revealed or exiled there: "that card" anywhere else is another one.)
+    let ([it, Filter::InZone(zone), Filter::ManaValue(cmp, n)]
+    | [it, Filter::InZone(zone), Filter::Card, Filter::ManaValue(cmp, n)]) = v.as_slice()
+    else {
+        return None;
+    };
+    if !matches!(zone, ZoneKind::Library | ZoneKind::Exile) || !matches!(cmp, Cmp::Le | Cmp::Lt) {
+        return None;
+    }
+    is_in(it, vars::IT).then_some((*cmp, n.as_ref()))
 }

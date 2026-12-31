@@ -7,9 +7,8 @@
 //! `permissions::choose_cast_permission`; register `permission-choice-always-asked`). In
 //! the player's own hand, where the rules let them cast the card, an effect's permission is
 //! offered with the card's own way only if it changes how it's cast. A cost a permission
-//! sets relative to the spell ("waterbending {X} ..., where X is its mana value") is the
-//! spell's: for a split card, that of the half cast, not the card's combined mana value
-//! where it is (`permissions::spell_relative_cost`, CR 709.3a). Written for survivors of the
+//! sets relative to the exiled card ("waterbending {X} ..., where X is its mana value") is
+//! fixed as the permission is given (`permissions::fix_amounts`, CR 611.2d). Written for survivors of the
 //! November 2026 mutation run of `permissions.rs` (docs/MUTATION.md).
 
 use mtg_engine::decision::{Action, Answer};

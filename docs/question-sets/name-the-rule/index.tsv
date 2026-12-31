@@ -45,50 +45,50 @@ sos-19	open
 sos-20	open		
 sos-21	open		
 sos-22	open		
-spm-1	open		
-spm-2	open		
-spm-3	open		
-spm-4	open		
-spm-5	open		
-spm-6	open		
-spm-7	open		
-spm-8	open		
-spm-9	open		
-spm-10	open		
-spm-11	open		
-spm-12	open		
-spm-13	open		
-spm-14	open		
-spm-15	open		
-spm-16	open		
-spm-17	open		
-spm-18	open		
-spm-19	open		
-spm-20	open		
-spm-21	open		
-spm-22	open		
-spm-23	open		
-spm-24	open		
-spm-25	open		
-tla-1	open		
-tla-2	open		
-tla-3	open		
-tla-4	open		
-tla-5	open		
-tla-6	open		
-tla-7	open		
-tla-8	open		
-tla-9	open		
-tla-10	open		
-tla-11	open		
-tla-12	open		
-tla-13	open		
-tla-14	open		
-tla-15	open		
-tla-16	open		
-tla-17	open		
-tla-18	open		
-tla-19	open		
+spm-1	agrees	tests/rulings/ntr_spm_casting.rs::what_can_be_returned_for_web_slinging_and_what_triggers	web-slinging is an alternative cost usable with another permission to cast (702.188a); a creature tapped for convoke may then be returned for it
+spm-2	agrees	tests/rulings/ntr_spm_casting.rs::when_mayhem_can_be_used_after_drawing_with_lyla	mayhem's permission starts as the card is discarded and keeps sorcery timing unless something gives flash (702.187b)
+spm-3	agrees	tests/rulings/ntr_spm_triggers.rs::prowler_connives_by_its_own_abilities_after_it_left	Prowler's own untargeted connive abilities resolve after it left, the other creature's targeted one doesn't (608.2b, 701.50b)
+spm-4	agrees	tests/rulings/ntr_spm_triggers.rs::three_kinds_of_modified_tokens_leave_together	an Aura and any kind of counter modify a creature (700.9), judged as they last existed (603.10a)
+spm-5	agrees	tests/rulings/ntr_spm_combat.rs::cards_drawn_by_modified_attackers_that_connect	trample, wither and deathtouch among the blockers' damage; the modified creatures are counted as the ability resolves
+spm-6	agrees	tests/rulings/ntr_spm_characteristics.rs::peter_parker_transforms_once_and_survives_the_shock	the second transform instruction does nothing for a permanent that transformed since (701.27g)
+spm-7	agrees	tests/rulings/ntr_spm_casting.rs::which_cards_have_different_names_for_behold_the_sinister_six	an alternate name isn't a name (201.6), and a double-faced card in a graveyard has its front face's
+spm-8	agrees	tests/rulings/ntr_spm_triggers.rs::kravens_last_hunt_targets_only_once_the_cards_are_milled	a reflexive ability takes its target after the cards are milled (603.12), and must take the only legal one
+spm-9	agrees	tests/rulings/ntr_spm_triggers.rs::a_team_makes_all_its_discard_choices_before_the_other_team	engine bug fixed: a team makes both choices, whether to discard and what, before the other team makes any (101.4, 805.6)
+spm-10	agrees	tests/rulings/ntr_spm_casting.rs::damage_control_crew_must_exile_the_only_target_there_is	a mode without a legal target can't be chosen, so the ability takes the only target there is (700.2b, 603.3c)
+spm-11	agrees	tests/rulings/ntr_spm_triggers.rs::parker_luck_with_one_of_the_players_an_illegal_target	nothing happens that needs information about an illegal target (608.2b)
+spm-12	agrees	tests/rulings/ntr_spm_characteristics.rs::cheering_crowd_with_loading_zone_counts_both_counters	counters put for the cost through a replacement effect are all counted (118.12, 614.1a)
+spm-13	agrees	tests/rulings/ntr_spm_triggers.rs::spider_man_noir_surveils_by_the_counters_it_last_had	the number comes from the counters it last had on the battlefield (608.2h)
+spm-14	agrees	tests/rulings/ntr_spm_casting.rs::jackal_copies_the_spell_though_its_power_changed_since	power is judged as the spell is cast; there's no intervening "if" (603.2, 603.4)
+spm-15	agrees	tests/rulings/ntr_spm_characteristics.rs::hydro_man_is_a_spider_hero_again_when_its_a_creature_again; interp:subtype-gained-only-if-it-corresponds-as-the-effect-begins	supertypes stay and creature types come back with the creature type; agrees with `subtype-gained-only-if-it-corresponds-as-the-effect-begins`
+spm-16	agrees	tests/rulings/ntr_spm_characteristics.rs::an_aura_falls_off_a_vehicle_that_stops_being_a_creature	crewing ends in the cleanup step and the Aura is put into its owner's graveyard (514.2, 704.5m)
+spm-17	agrees	tests/rulings/ntr_spm_triggers.rs::whoever_controls_prowler_controls_the_ability_web_shooters_gives_it	the ability belongs to the creature that has it, whose controller controls it (603.3a); hexproof from multicolored counts the source
+spm-18	agrees	tests/rulings/ntr_spm_combat.rs::cosmic_spider_mans_ability_resolves_without_it	a triggered ability resolves without its source (113.7a)
+spm-19	agrees	tests/rulings/ntr_spm_combat.rs::counters_on_wildwood_scourge_after_kravens_fight_with_two_spiders	damage dealt at once is one event; each way to divide the later damage gives its own number of counters (603.2c, 510.1c)
+spm-20	agrees	tests/rulings/ntr_spm_casting.rs::quicksand_cast_for_a_granted_mayhem_cost_was_cast_for_its_mayhem_cost	a granted mayhem cost is a mayhem cost, and a copy copies that it was paid (707.10)
+spm-21	agrees	tests/rulings/ntr_spm_combat.rs::damage_redirected_to_anti_venom_that_cant_be_prevented	redirected damage is still combat damage (614.9), and a prevention that prevents nothing still does the rest (615.12)
+spm-22	differs	tests/rulings/ntr_spm_characteristics.rs::restless_prairie_animated_again_is_a_llama_spider_hero; interp:subtype-gained-only-if-it-corresponds-as-the-effect-begins	the set applies 205.3d in layer 4 in timestamp order, so the older effect gives an animated land no creature types; the entry the user decided gives them whenever it is a creature again. Its evidence is in the entry
+spm-23	agrees	tests/rulings/ntr_spm_combat.rs::attackers_required_in_the_combat_relentless_assault_adds	a requirement for a turn applies in each of its declare attackers steps (508.1d)
+spm-24	agrees	tests/rulings/ntr_spm_casting.rs::a_copy_of_spiders_man_wasnt_cast_using_web_slinging	engine bug fixed: a copy of a spell wasn't cast, so not using web-slinging (707.10)
+spm-25	agrees	tests/rulings/ntr_spm_characteristics.rs::copies_of_a_land_of_the_chosen_type_and_of_the_assassins_ability	own first reading missed 707.9d. Engine bugs fixed: "is the chosen type" sets a basic land type (305.7) and is characteristic-defining, so an exception that sets the subtypes leaves it out of the copy
+tla-1	agrees	tests/rulings/ntr_tla_casting.rs::what_can_be_cast_of_what_appa_airbent	airbent cards are cast for {2} and nothing else instead, front face up; an additional cost of tiered comes on top (118.9a, 701.65a)
+tla-2	agrees	tests/rulings/ntr_tla_casting.rs::the_additional_mana_is_there_to_pay_for_waterbending	a triggered mana ability resolves at once; tapping for waterbend isn't tapping for mana (605.4a, 106.12a, 701.67a)
+tla-3	agrees	tests/rulings/ntr_tla_effects.rs::an_earthbent_clue_land_with_honest_work	Clue is an artifact type and stays, unlike the creature types; power and toughness by timestamp in layer 7b
+tla-4	agrees	tests/rulings/ntr_tla_casting.rs::what_firebending_mana_can_pay_for	firebending mana lasts to the end of the combat phase, its last step included, not into the next one (702.189a, 500.5a)
+tla-5	agrees	tests/rulings/ntr_tla_casting.rs::harmonizing_a_spell_with_a_waterbend_cost	engine bug fixed: harmonize's reduction takes from the waterbend cost's generic mana once the rest has none (601.2f, 701.67b)
+tla-6	agrees	tests/rulings/ntr_tla_effects.rs::the_boulder_earthbends_zero_after_fresh_start	the X of an earthbend is counted as the ability resolves
+tla-7	agrees	tests/rulings/ntr_tla_effects.rs::firebending_with_negative_power_and_without_its_source	negative power adds no mana (107.1b); the ability resolves without its source (113.7a)
+tla-8	agrees	tests/rulings/ntr_tla_casting.rs::what_solstice_revelations_finds_and_what_can_be_cast	engine bug fixed: "if the spell's mana value is ..." looks at the spell the card would be cast as, each face of its own (601.3e)
+tla-9	agrees	tests/rulings/ntr_tla_effects.rs::what_destined_confrontation_lets_players_keep_with_crovax	all choices are made before anything is sacrificed; a creature that can't be sacrificed counts for its power
+tla-10	agrees	tests/rulings/ntr_tla_effects.rs::a_blocked_servo_that_becomes_a_flying_construct_stays_blocked	a blocked creature stays blocked whatever it becomes (509.1h)
+tla-11	agrees	tests/rulings/ntr_tla_effects.rs::how_often_avatar_aang_triggers_and_transforms	one bend for each instruction that did it; the second transform instruction is ignored (701.27g)
+tla-12	agrees	tests/rulings/ntr_tla_effects.rs::day_of_black_sun_takes_tophs_and_the_wellsprings_abilities	the types an ability gives still apply after layer 6 removed it (613.6)
+tla-13	agrees	tests/rulings/ntr_tla_casting.rs::diaochans_ability_when_the_combat_phases_are_skipped	a skipped combat phase never lets the "before combat" window end late (506.8e); a second "target" of its own, chosen by the ability's controller
+tla-14	agrees	tests/rulings/ntr_tla_effects.rs::an_earthbent_island_under_zhaos_older_effect	the older static effect sets the land's type, granted abilities stay (305.7, 613.7a-b)
+tla-15	agrees	tests/rulings/ntr_tla_effects.rs::a_production_of_war_balloon_never_is_a_hero	an exception's creature type isn't gained by a copy that isn't a creature (205.3d, 707.9b)
+tla-16	agrees	tests/rulings/ntr_tla_effects.rs::crashing_wave_puts_counters_on_a_creature_that_became_an_illegal_target	counters distributed among creatures that aren't targeted reach one that became an illegal target (608.2b, 608.2d)
+tla-17	agrees	tests/rulings/ntr_tla_casting.rs::what_iroh_gives_flashback; interp:cast-from-graveyard-grant-ends-with-its-source; interp:leaving-the-stack-exile-among-other-replacements	own first reading missed that the Adventure can be cast and exiled as one (716.3a, 616.1). Engine changed: the flashback goes with the permanent whose static ability gives it (611.3b); provisional entry
+tla-18	agrees	tests/rulings/ntr_tla_effects.rs::a_copy_made_after_aang_transformed_can_transform_him_again	a copy made after the transformation transforms it again, the original doesn't (701.27g)
+tla-19	agrees	tests/rulings/ntr_tla_casting.rs::both_halves_of_the_card_hama_exiled_for_their_own_mana_value; interp:cost-by-the-exiled-cards-mana-value	own first reading took the spell's mana value. Engine changed: X is the exiled card's, fixed as the ability resolves (611.2d); provisional entry
 tmt-1	open		
 tmt-2	open		
 tmt-3	open		

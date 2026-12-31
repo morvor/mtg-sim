@@ -5852,6 +5852,32 @@ impl Renderer<'_> {
                     continue;
                 }
             }
+            // "You may cast it without paying its mana cost if that spell's mana value is 8 or
+            // less. If you don't, put that card into your hand." ("Otherwise, ...", "If you
+            // don't cast it, ..."): whether it was cast.
+            if let (
+                Some(cast @ Effect::CastCard { .. }),
+                Some(Effect::If {
+                    cond: Condition::Not(c),
+                    then,
+                    otherwise,
+                }),
+            ) = (v.get(i), v.get(i + 1))
+            {
+                if super::trek_terms::free_cast_by_mana_value(cast).is_some()
+                    && matches!(c.as_ref(), Condition::PrevHappened)
+                    && matches!(otherwise.as_ref(), Effect::Noop)
+                {
+                    let e = self.effect(cast);
+                    let t = self.effect(then);
+                    parts.push(e);
+                    parts.push(format!(
+                        "{{alt:if you don't|otherwise|if you don't cast {{alt:it|that card}} {{opt:this way}}}}, {t}"
+                    ));
+                    i += 2;
+                    continue;
+                }
+            }
             // "Look at the top four cards ... You may reveal a land card from among them and
             // put it into your hand. ... If you didn't put a card into your hand this way,
             // proliferate.": whether the dig took a card (CR 608.2c).

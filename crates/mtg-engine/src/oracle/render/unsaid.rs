@@ -1228,9 +1228,12 @@ fn by_the_rules(j: &J, path: &Path, text: &str, say: &mut dyn FnMut(String)) {
     }
     if let Some(s) = is(j, "Static").filter(|s| s.get("is_cda").is_some()) {
         const DEFINED: &[&str] = &[
+            "AddChosenType",
             "AddSubtypes",
             "AllCreatureTypes",
             "CdaPT",
+            "SetChosenBasicLandType",
+            "SetChosenColor",
             "SetColors",
             "SetLinkedChosenColor",
         ];
