@@ -160,7 +160,7 @@ const RATCHET: &str = "Ratchet, Field Medic // Ratchet, Rescue Racer";
 
 #[test]
 fn ratchet_converts_only_once_for_simultaneous_life_gains() {
-    cr!("701.28f", "603.2c", "510.2", "702.15b");
+    cr!("701.28f", "603.2c", "510.2", "608.2d", "702.15b");
     ruling!(
         "Ratchet, Field Medic // Ratchet, Rescue Racer",
         "Multiple instances of gaining life that happen at the same time will cause Ratchet, Field Medic's last ability to trigger that many times. However, it can convert only once when that happens. Once it has converted due to that triggered ability, the rest of the abilities will resolve and do nothing."
@@ -171,12 +171,12 @@ fn ratchet_converts_only_once_for_simultaneous_life_gains() {
     // Ratchet. When you do, return target artifact card with mana value less than or equal
     // to the amount of life you gained this turn from your graveyard to the battlefield
     // tapped.") and Vampire Nighthawk (lifelink) deal combat damage at the same time: two
-    // life gains, two triggers. P0 says yes to both; Ratchet converts once.
+    // life gains, two triggers. P0 says yes to the first to resolve; the second has nothing
+    // left to offer (CR 701.28f, 608.2d).
     let mut t = TestGame::new(2);
     let r = t.battlefield(P0, RATCHET);
     let n = t.battlefield(P0, "Vampire Nighthawk");
     let orni = t.graveyard(P0, "Ornithopter");
-    t.answer_yes(P0, true);
     t.answer_yes(P0, true);
     t.answer_targets(P0, &[Entity::Object(orni)]);
     let from = t.asked().len();
@@ -187,7 +187,10 @@ fn ratchet_converts_only_once_for_simultaneous_life_gains() {
         .iter()
         .filter(|(_, d)| matches!(d, Decision::YesNo { prompt, .. } if prompt.to_lowercase().contains("convert")))
         .count();
-    assert_eq!(convert_asks, 2, "{}", t.dump_log());
+    let log = t.dump_log();
+    let resolved = |name: &str| log.matches(&format!("Resolving {name} ability")).count();
+    assert_eq!(resolved("Ratchet, Field Medic"), 2, "{log}");
+    assert_eq!(convert_asks, 1, "{log}");
     let o = t.obj_now(r);
     assert_eq!(o.face, FaceState::Back);
     assert_eq!(o.chars.name, "Ratchet, Rescue Racer");
