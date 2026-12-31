@@ -4,7 +4,7 @@
 
 use super::combat2_common::{declare, legal_attack};
 use mtg_engine::card::Layout;
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::object::{Characteristics, Zone};
 use mtg_engine::oracle::{compile, CompileContext};
 use mtg_engine::testing::*;
@@ -176,46 +176,53 @@ fn a_player_who_cant_attack_is_a_player_the_text_named() {
         ],
     );
     // After a group of creatures, "they" is those creatures: only they can't attack.
-    let mut t = TestGame::new(2);
-    let bears = t.battlefield(P1, "Grizzly Bears");
-    let def = custom_card(
-        "Drill",
-        "Instant",
-        None,
-        "Tap all creatures target player controls. They can't attack this turn.",
-    );
-    t.set_step(P1, Step::PrecombatMain);
-    let c = t.custom(P0, def, Zone::Hand(P0));
-    t.cast(P0, c).target(pl(P1)).go();
-    t.resolve_all();
-    let late = t.battlefield(P1, "Raging Goblin");
-    t.g.objects[bears.0 as usize].tapped = false;
-    t.advance_to(P1, Step::BeginningOfCombat);
-    assert!(!legal_attack(&mut t, &[(bears, pl(P0))]));
-    assert!(legal_attack(&mut t, &[(late, pl(P0))]));
+    for group in ["creatures", "Bears"] {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.set_step(P1, Step::PrecombatMain);
+        let text = format!("Tap all {group} target player controls. They can't attack this turn.");
+        casting(&mut t, "Instant", &text, &[pl(P1)]);
+        let late = t.battlefield(P1, "Raging Goblin");
+        assert!(t.obj_now(bears).tapped);
+        t.g.objects[bears.0 as usize].tapped = false;
+        t.advance_to(P1, Step::BeginningOfCombat);
+        assert!(!legal_attack(&mut t, &[(bears, pl(P0))]), "{text}");
+        assert!(legal_attack(&mut t, &[(late, pl(P0))]), "{text}");
+    }
 }
 
 #[test]
-fn a_player_who_cant_block() {
-    cr!("509.1b", "611.2c");
-    // The rule binds a creature that comes to be controlled by that player later.
-    let mut t = TestGame::new(2);
-    let bears = t.battlefield(P0, "Grizzly Bears");
-    let def = custom_card(
-        "Drill",
-        "Sorcery",
-        None,
-        "Target opponent draws a card. They can't block this turn.",
-    );
-    let c = t.custom(P0, def, Zone::Hand(P0));
-    t.cast(P0, c).target(pl(P1)).go();
-    t.resolve_all();
-    let late = t.battlefield(P1, "Grizzly Bears");
-    declare(&mut t, P0, &[(bears, pl(P1))]);
-    assert!(!super::combat2_common::legal_blocks(
-        &mut t,
-        &[(late, bears)]
-    ));
+fn a_player_who_cant_attack_or_cant_block() {
+    cr!("508.1c", "509.1b", "611.2c");
+    // The rule binds a creature that comes to be controlled by that player later, and only
+    // what it says.
+    for (what, attack, block) in [
+        ("attack", false, true),
+        ("block", true, false),
+        ("attack or block", false, false),
+    ] {
+        let text = format!("Target opponent draws a card. They can't {what} this turn.");
+        let mut t = TestGame::new(2);
+        t.set_step(P1, Step::PrecombatMain);
+        casting(&mut t, "Instant", &text, &[pl(P1)]);
+        let late = t.battlefield(P1, "Raging Goblin");
+        t.advance_to(P1, Step::BeginningOfCombat);
+        assert_eq!(
+            legal_attack(&mut t, &[(late, pl(P0))]),
+            attack,
+            "{text} (attack)"
+        );
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        casting(&mut t, "Instant", &text, &[pl(P1)]);
+        let late = t.battlefield(P1, "Raging Goblin");
+        declare(&mut t, P0, &[(bears, pl(P1))]);
+        assert_eq!(
+            super::combat2_common::legal_blocks(&mut t, &[(late, bears)]),
+            block,
+            "{text} (block)"
+        );
+    }
 }
 
 #[test]
@@ -408,7 +415,7 @@ fn a_grant_while_it_has_a_counter_keeps_the_words_of_the_ability() {
 
 #[test]
 fn only_auras_can_be_attached_to_a_player() {
-    cr!("701.3b", "303.4", "301.5", "115.10a");
+    cr!("701.3a", "701.3b", "303.4", "301.5");
     only(
         "Sorcery",
         &[
@@ -423,6 +430,28 @@ fn only_auras_can_be_attached_to_a_player() {
             "For each Aura attached to you, attach it to an opponent of your choice at random.",
         ],
     );
+    // "A player of your choice" can be you: then it doesn't move.
+    let text = "For each Aura attached to you, attach it to a player of your choice.";
+    let def = custom_card("Drill", "Sorcery", None, text);
+    assert!(mtg_engine::oracle::render::compare::check_card(&def).pass);
+    for to in [P0, P1, P2] {
+        let mut t = TestGame::new(3);
+        let aura = t.battlefield(P1, "Curse of Leeches");
+        t.g.attach(aura, pl(P0));
+        t.settle();
+        let before = t.offered().len();
+        t.answer_choose(P0, &[pl(to)]);
+        casting(&mut t, "Sorcery", text, &[]);
+        assert_eq!(t.obj_now(aura).attached_to, Some(pl(to)));
+        let offered: Vec<_> = t.offered()[before..]
+            .iter()
+            .filter_map(|(p, d)| match d {
+                Decision::ChooseEntities { candidates, .. } => Some((*p, candidates.clone())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(offered, vec![(P0, vec![pl(P0), pl(P1), pl(P2)])]);
+    }
 }
 
 #[test]
@@ -563,6 +592,20 @@ fn that_card_after_sacrificing_one_as_a_cost_is_the_sacrificed_card() {
     t.resolve_all();
     assert!(t.on_battlefield(me) && t.on_battlefield(giant));
     assert_eq!(t.zone(bears), Zone::Hand(P0));
+    // The effect names a card of its own: "that card" is that one.
+    let mut t = TestGame::new(2);
+    let def = custom_card(
+        "Drill",
+        "Creature — Human",
+        Some((1, 1)),
+        "Sacrifice another creature: Choose target creature card in your graveyard. Return that card to your hand.",
+    );
+    let me = t.custom(P0, def, Zone::Battlefield);
+    t.battlefield(P0, "Grizzly Bears");
+    let giant = t.graveyard(P0, "Hill Giant");
+    t.activate(P0, me, 0, &[ob(giant)]).unwrap();
+    t.resolve_all();
+    assert_eq!((t.hand_size(P0), t.in_hand(P0, "Hill Giant")), (1, true));
     // Costs that move another card: "the sacrificed card" is still that one, and "that
     // card" the card the cost named last.
     for (cost, what, returned) in [
