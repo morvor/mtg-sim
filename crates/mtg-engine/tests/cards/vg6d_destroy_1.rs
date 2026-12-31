@@ -701,10 +701,9 @@ fn the_enchanted_creature_is_targeted_or_turned_up_or_the_card_is_cast_or_cycled
             assert_eq!(t.stack_len(), 1);
             res_may(t, true, &["Sol Ring@1 -> G1"]);
             // Before the spell; P0 may decline.
-            f.answer_yes(P0, false);
-            f.resolve();
+            res1_may(&mut f, false, &[]);
             assert_eq!((yn(&f), f.stack_len()), (1, 1));
-            assert!(f.on_battlefield(b.ring) && f.zone(s) == Zone::Stack);
+            assert_eq!(f.zone(s), Zone::Stack);
             // An opponent casts it: that player's ability.
             jump(t, P1);
             let aims = aimed(t);

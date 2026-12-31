@@ -786,16 +786,24 @@ pub struct Zoo {
     pub jace: ObjectId,
 }
 
-/// `p` controls a Grizzly Bears, a Sol Ring, a Seal of Cleansing (an enchantment that does
-/// nothing by itself), a Forest and a Jace Beleren.
+/// `p` controls a Grizzly Bears, a Sol Ring (tapped, unless it's P0's), a Seal of Cleansing (an
+/// enchantment that does nothing by itself), a Forest and a Jace Beleren, all of them since an
+/// earlier turn.
 pub fn zoo(t: &mut TestGame, p: PlayerId) -> Zoo {
-    Zoo {
+    let z = Zoo {
         bear: t.battlefield(p, "Grizzly Bears"),
         ring: t.battlefield(p, "Sol Ring"),
         seal: t.battlefield(p, "Seal of Cleansing"),
         land: t.battlefield(p, "Forest"),
         jace: t.battlefield(p, "Jace Beleren"),
+    };
+    for id in [z.bear, z.ring, z.seal, z.land, z.jace] {
+        t.g.obj_mut(id).entered_turn = 0;
     }
+    if p != P0 {
+        tap(t, z.ring);
+    }
+    z
 }
 
 /// `ids` as entities.

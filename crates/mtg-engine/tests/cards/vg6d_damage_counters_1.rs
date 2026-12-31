@@ -143,6 +143,7 @@ fn entering_or_a_step_or_combat_deals_damage() {
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             let g = t.battlefield(P1, "Hill Giant");
             give(t, g, P0);
+            tap(t, g);
             let k = token(t, P0);
             // (Lands: a token and one of P1's too.)
             copy_token(t, P0, "Forest");

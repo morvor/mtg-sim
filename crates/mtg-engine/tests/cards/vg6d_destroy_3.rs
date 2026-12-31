@@ -261,6 +261,7 @@ fn a_permanent_enters_or_a_land_is_tapped_and_something_is_destroyed() {
             };
             // In P0's turn: not P0's land, not an artifact, not a land tapped otherwise.
             taps(t, P0, k, 0);
+            untap(t, b.ring);
             taps(t, P1, b.ring, 0);
             tap(t, l);
             stacked(t, 0, "it wasn't for mana");
