@@ -4745,7 +4745,7 @@ fn units_for(
             });
         }
         if let Some(card) = card_use(s, fed) {
-            units.push(Unit {
+            let unit = Unit {
                 types: Vec::new(),
                 made: Vec::new(),
                 snow: false,
@@ -4755,7 +4755,8 @@ fn units_for(
                 generic_ok: card.delve,
                 run: None,
                 card: Some(card),
-            });
+            };
+            units.extend(vec![unit; fed.cards_to_delve(s.obj).max(1)]);
         }
         runs += open.len();
     }

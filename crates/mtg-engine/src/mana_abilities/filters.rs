@@ -794,15 +794,25 @@ fn once_fed(
     for (s, _) in begun.iter().filter(|(s, _)| s.delved) {
         let card = card_use(s, &spend.fed)?;
         let left = card.parts.iter().filter(|i| reqs.contains(&Req::Card(**i)));
-        let paid = match left.min_by_key(|i| spend.fed.needed[**i].0.len()) {
-            Some(part) => Req::Card(*part),
+        let part = left.min_by_key(|i| spend.fed.needed[**i].0.len());
+        let (paid, cards) = match part {
+            Some(part) => (Req::Card(*part), 1),
             None if card.delve => {
-                spend.fed.generic = spend.fed.generic.checked_sub(1)?;
-                Req::Generic
+                let cards = spend.fed.cards_to_delve(s.obj);
+                (Req::Generic, cards.min(spend.fed.generic))
             }
             None => return None,
         };
-        reqs.remove(reqs.iter().position(|r| *r == paid)?);
+        let of_it = |(i, r): (usize, &Req)| (*r == paid).then_some(i);
+        let pays: Vec<usize> = reqs.iter().enumerate().filter_map(of_it).collect();
+        let pays = &pays[..cards.min(pays.len())];
+        pays.first()?;
+        if part.is_none() {
+            spend.fed.generic -= pays.len();
+        }
+        for i in pays.iter().rev() {
+            reqs.remove(*i);
+        }
     }
     let sacrificed = begun.iter().filter(|(s, _)| s.sacrifices()).count();
     if let Some(most) = &mut spend.fed.most {

@@ -3440,9 +3440,6 @@ All S, and older than the item.
 
 ## Left by merged-permanents-second-look (Dec 31)
 
-- **A merged creature sacrificed for mana for a spell with delve** (XS) counts as one card that delve could exile, though it becomes several (`kw/delve.rs`,
-  `cost_order::sacrificed_for_own_mana`): a payment that needs two of its cards isn't offered. The player can activate the mana ability before casting the
-  spell. (Every other cost that exiles cards from the graveyard counts each of its cards.)
 - **A merged permanent of the main game brought into a subgame** (XS; no ruling): each of its cards is outside the subgame (CR 730.4), and a wish finds the one
   chosen. The permanent leaves the main game's battlefield (CR 730.4a), but its other cards don't come along to the hand (CR 731.3): they are in the main
   game's library as the subgame ends, where they would be then anyway.

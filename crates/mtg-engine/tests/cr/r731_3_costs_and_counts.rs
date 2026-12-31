@@ -343,6 +343,58 @@ fn a_creature_sacrificed_for_mana_isnt_sacrificed_for_the_cost_too() {
 }
 
 #[test]
+fn all_the_cards_of_a_creature_sacrificed_for_mana_are_exiled_for_delve() {
+    cr!("601.2g", "601.2h", "702.66a", "713.8", "731.3", "111.7");
+    for name in ["Gurmag Angler", "Blood Vassal", "Dimir Signet"] {
+        supported(name);
+    }
+    // Gurmag Angler ({6}{B}, delve): P0 has a creature with "Sacrifice this creature: Add
+    // {B}{B}.", Islands in the graveyard and at times a Wastes or a Dimir Signet ("{1}, {T}: Add
+    // {U}{B}."): each adds one mana to the two, and each card is exiled for one.
+    let boards = [
+        (vec!["Blood Vassal"], 1),
+        (vec!["Gemrazer", "Blood Vassal"], 2),
+        (vec!["Blood Vassal", "Gemrazer"], 2),
+        (vec!["Gemrazer", "Dreamtail Heron", "Blood Vassal"], 3),
+        // (A token is no card.)
+        (vec!["Soldier", "Blood Vassal"], 1),
+        (vec!["Soldier", "Gemrazer", "Blood Vassal"], 2),
+    ];
+    for (cards, its) in boards {
+        for (wastes, signet) in [(0, false), (1, false), (0, true), (1, true)] {
+            let mana = 2 + wastes + usize::from(signet);
+            let islands = 7 - mana - its;
+            for castable in [false, true] {
+                // One Island too few, unless it needs none.
+                let Some(there) = islands.checked_sub(usize::from(!castable)) else {
+                    continue;
+                };
+                let mut t = main_phase();
+                t.lands(P0, "Wastes", wastes);
+                if signet {
+                    t.battlefield(P0, "Dimir Signet");
+                }
+                for _ in 0..there {
+                    t.graveyard(P0, "Island");
+                }
+                let vassal = pile(&mut t, &cards, &[]);
+                let angler = t.hand(P0, "Gurmag Angler");
+                let case = format!("{cards:?} {wastes} {signet} {islands}");
+                let done = is_cast(&mut t, angler, CastMethod::Normal);
+                assert_eq!(done, castable, "{case}");
+                assert_eq!(t.g.is_live(vassal), !castable, "{case}");
+                if castable {
+                    assert_eq!(t.g.exile.len(), islands + its, "{case}: {}", t.dump_log());
+                    // (The token ceases to exist.)
+                    t.settle();
+                    assert_eq!(t.graveyard_size(P0), 0, "{case}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn each_card_of_one_permanent_may_be_exiled_for_another_part_of_a_cost() {
     cr!("118.3", "601.2h", "713.8", "731.3");
     // No printed cost exiles cards of two kinds and sacrifices a creature.

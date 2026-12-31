@@ -708,7 +708,8 @@ pub struct SpendContext {
 /// rather than pay a generic mana (CR 702.66a: `permanents`, `generic` of them at most); or
 /// it may be among the cards that the cost's "exile [cards] from your graveyard" parts take
 /// (`needed`: for each such part, the permanents it accepts and how many of them it takes).
-/// Only the planner uses it (`mana_abilities::plan_payment`), for `kw/delve.rs` and
+/// A melded or merged permanent is in `permanents` once for each card it becomes (CR 713.8,
+/// 731.3). Only the planner uses it (`mana_abilities::plan_payment`), for `kw/delve.rs` and
 /// `cost_order.rs`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FedToDelve {
@@ -722,6 +723,14 @@ pub struct FedToDelve {
     /// chosen for a mana ability that sacrifices any of a kind (Phyrexian Altar), or by its own
     /// as that makes the mana (Gemstone Mine, with its last counter).
     pub first: Option<FedFirst>,
+}
+
+impl FedToDelve {
+    /// How many cards for delve the permanent `o` puts into the graveyard as it's sacrificed for
+    /// its own mana.
+    pub(crate) fn cards_to_delve(&self, o: ObjectId) -> usize {
+        self.permanents.iter().filter(|p| **p == o).count()
+    }
 }
 
 /// A permanent whose card pays for a part of a cost once a mana ability has sacrificed it

@@ -734,7 +734,10 @@ fn matching_as_cards(g: &Game, o: &GameObject, f: &Filter, ctx: &Ctx) -> Vec<Obj
 
 /// The cards the permanent `o` will be in the graveyard: each that represents it if it's a melded
 /// or merged one (CR 713.8, 731.3), even one with a token on top. A token is none (CR 111.7).
-fn cards_it_will_be<'a>(g: &'a Game, o: &GameObject) -> impl Iterator<Item = &'a GameObject> {
+pub(crate) fn cards_it_will_be<'a>(
+    g: &'a Game,
+    o: &GameObject,
+) -> impl Iterator<Item = &'a GameObject> {
     let parts = crate::merge::represented_by(g, o.id).into_iter();
     parts.map(|c| g.obj(c)).filter(|c| !c.is_token())
 }
@@ -747,8 +750,7 @@ fn cards_it_will_be<'a>(g: &'a Game, o: &GameObject) -> impl Iterator<Item = &'a
 /// Left out, so that a payment that needs them isn't offered (register
 /// `default-cost-helpers`): an ability that costs mana itself (Chromatic Star), and, for
 /// delve, a permanent chosen for an ability that sacrifices any of a kind (Phyrexian Altar;
-/// [`fed_by_choice`] for the other parts). For delve, a merged permanent counts as one card,
-/// though it becomes several.
+/// [`fed_by_choice`] for the other parts).
 pub(crate) fn sacrificed_for_own_mana(g: &Game, p: PlayerId) -> Vec<ObjectId> {
     let sacrifices_itself = |a: &Ability| {
         matches!(&a.kind, AbilityKind::Activated(act) if act.is_mana_ability

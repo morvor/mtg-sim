@@ -258,18 +258,19 @@ fn exiled_for_delve(g: &Game, p: PlayerId, spell: ObjectId, n: u32) -> CostNeed 
 /// The permanents whose card their own mana ability would put into `p`'s graveyard, for the
 /// delve of a spell with the characteristics `chars` to exile
 /// ([`cost_order::sacrificed_for_own_mana`]), if mana abilities may be activated before the
-/// cards are chosen ([`plans_ahead`]).
+/// cards are chosen ([`plans_ahead`]): each once for each card it will be there.
 fn fed_by_mana_abilities(
     g: &Game,
     p: PlayerId,
     chars: &Characteristics,
     method: &CastMethod,
 ) -> Vec<ObjectId> {
-    if plans_ahead(g, p, chars, method) {
-        cost_order::sacrificed_for_own_mana(g, p)
-    } else {
-        Vec::new()
+    if !plans_ahead(g, p, chars, method) {
+        return Vec::new();
     }
+    let sacrificed = cost_order::sacrificed_for_own_mana(g, p).into_iter();
+    let cards = |o: ObjectId| cost_order::cards_it_will_be(g, g.obj(o)).map(move |_| o);
+    sacrificed.flat_map(cards).collect()
 }
 
 /// How many cards mana abilities could at most put into `p`'s graveyard for the delve of a
@@ -414,7 +415,7 @@ fn plan_with_fed_cards(
     if planned(g, p, spell, cost, &need, &any, there, vec![]).is_some() {
         return None;
     }
-    let (plan, spend) = loop {
+    let (plan, with) = loop {
         spend.fed = FedToDelve {
             permanents: permanents.clone(),
             generic: left as usize,
@@ -431,13 +432,14 @@ fn plan_with_fed_cards(
         permanents.retain(|o| !left_out.contains(o));
     };
     let last = plan.iter().rposition(|(s, _)| s.delved)?;
-    let cards = plan.iter().filter(|(s, _)| s.delved).count() as u32;
+    let delved = plan.iter().filter(|(s, _)| s.delved);
+    let cards: usize = delved.map(|(s, _)| spend.fed.cards_to_delve(s.obj)).sum();
     Some(Ahead {
         plan,
         need,
-        spend,
+        spend: with,
         until: last + 1,
-        cards,
+        cards: cards as u32,
     })
 }
 
