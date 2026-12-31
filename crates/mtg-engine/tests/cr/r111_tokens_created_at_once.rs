@@ -317,6 +317,35 @@ fn tokens_that_enter_with_more_are_worked_out_like_each_on_its_own() {
     assert_eq!(t.named_on_battlefield("Soldier Token").len(), 12);
 }
 
+/// Copies of a double-faced permanent, whose exceptions change both their faces (CR 707.8a,
+/// 707.9b), are alike too: worked out together they are what each is on its own, for less.
+#[test]
+fn double_faced_copies_with_exceptions_are_worked_out_together() {
+    cr!("614.12", "707.8a", "707.9b");
+    let play = || {
+        let mine = [
+            "Anointed Procession",
+            "Anointed Procession",
+            "Westvale Abbey",
+        ];
+        let lands = ("Savage Lands", 6);
+        let mut t = cast_among(&mine, &[], lands, "Rebuild the City", &["Westvale Abbey"]);
+        let before = computations();
+        t.resolve_all();
+        (computations() - before, t)
+    };
+    let (shared, t) = play();
+    let ((each, u), _) = replace_log::capture("each on its own", play);
+    assert_eq!(full_text(&t.g), full_text(&u.g));
+    let abbeys = t.named_on_battlefield("Westvale Abbey");
+    assert_eq!(abbeys.len(), 1 + 3 * 4);
+    assert!(abbeys[1..].iter().all(|a| t.pt(*a) == (3, 3)));
+    assert!(
+        shared < each,
+        "{shared} computations, {each} each on its own"
+    );
+}
+
 /// Tokens an opponent creates under a player's control ("each token that would be created under
 /// an opponent's control this turn is created under your control instead"): the opponent's
 /// Academy Manufactor applies, as they still create the token (and own what's made, CR 111.2),

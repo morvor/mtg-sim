@@ -466,6 +466,12 @@ struct Earlier<'a> {
 }
 
 impl Earlier<'_> {
+    /// Whether `p` creates tokens for an earlier part.
+    fn creates_tokens(&self, p: PlayerId) -> bool {
+        let of_p = |pl: &Plan| matches!(pl, Plan::Tokens { tokens, .. } if tokens.iter().any(|t| t.0 == p));
+        self.plans.iter().flatten().any(of_p)
+    }
+
     /// `sel` without what its chooser has already chosen for an earlier part.
     fn narrowed(&self, g: &Game, sel: &Sel, ctx: &Ctx) -> Sel {
         match sel {
@@ -1810,18 +1816,27 @@ fn plan_effect(
             }
         }
         // "Each player who controls the most creatures investigates" (No Witnesses): each creates
-        // a Clue at the same time as the others (CR 101.4, 701.16a). (Those of a player who
-        // investigates several times are created one after another.)
+        // a Clue at the same time as the others (CR 101.4, 701.16a). Those of a player who
+        // investigates several times are created one after another (register
+        // `sequential-investigations-are-separate-events`).
         Effect::KeywordAction {
             action: KeywordAction::Investigate,
             who,
             n,
             ..
-        } if g.eval_value(n, ctx) == 1 && g.eval_players(who, ctx).len() == 1 => {
-            let investigating = g.eval_players(who, ctx);
-            let clue = |q: &PlayerId| crate::keyword_actions::clue(*q, ctx.source);
-            let clues = Plan::Tokens {
-                tokens: investigating.iter().filter_map(clue).collect(),
+        } => {
+            let once = g.eval_value(n, ctx) == 1;
+            let clue = match g.eval_players(who, ctx)[..] {
+                [q] if once && !earlier.creates_tokens(q) => {
+                    crate::keyword_actions::clue(q, ctx.source)
+                }
+                _ => None,
+            };
+            let Some(clue) = clue else {
+                return Plan::Exec(e.clone());
+            };
+            let clue = Plan::Tokens {
+                tokens: vec![clue],
                 as_creation: false,
                 apart: false,
                 attack_options: vec![],
@@ -1832,7 +1847,7 @@ fn plan_effect(
                     crate::keyword_actions::HAS_INVESTIGATED.into(),
                 )),
             };
-            Plan::Then(Box::new(clues), vec![noted])
+            Plan::Then(Box::new(clue), vec![noted])
         }
         // "For each opponent, create a tapped token that's a copy of the exiled card attacking
         // that opponent" (Mardu Siegebreaker): created at the same time as the other parts'

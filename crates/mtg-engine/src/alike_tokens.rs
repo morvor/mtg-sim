@@ -138,7 +138,6 @@ fn is_new_token(g: &Game, m: &MoveEv) -> bool {
         own_copy_exceptions,
         copy_extras,
         own_copy_extras,
-        before_copy,
         face_down,
         face_down_way: _,
         transformed,
@@ -154,6 +153,7 @@ fn is_new_token(g: &Game, m: &MoveEv) -> bool {
         copy_of: _,
         copy_exceptions: _,
         copy_values: _,
+        before_copy: _,
         copiable_mods: _,
         attacking: _,
         attach_to: _,
@@ -180,7 +180,6 @@ fn is_new_token(g: &Game, m: &MoveEv) -> bool {
         && own_copy_exceptions.is_empty()
         && copy_extras.is_empty()
         && own_copy_extras.is_empty()
-        && before_copy.is_empty()
         && face_down.is_none()
         && !transformed
         && blocking.is_none()
@@ -196,11 +195,19 @@ fn alike(g: &Game, a: &MoveEv, b: &MoveEv) -> bool {
     let (x, y) = (g.obj(a.obj), g.obj(b.obj));
     let card = |o: &crate::object::GameObject| o.card.as_ref().map(std::sync::Arc::as_ptr);
     let said = |m: &MoveEv| {
-        let given = [&m.etb.copy_exceptions, &m.etb.copiable_mods];
-        given
+        let EtbInfo {
+            copy_exceptions,
+            copiable_mods,
+            before_copy,
+            ..
+        } = &m.etb;
+        // (The changes to both faces of a double-faced copy: each token's own effects.)
+        let faces: Vec<_> = before_copy
             .iter()
-            .any(|v| !v.is_empty())
-            .then(|| format!("{given:?}"))
+            .map(|e| (e.controller, &e.layer1))
+            .collect();
+        let plain = copy_exceptions.is_empty() && copiable_mods.is_empty() && faces.is_empty();
+        (!plain).then(|| format!("{:?}", (copy_exceptions, copiable_mods, faces)))
     };
     let copied = |m: &MoveEv| m.etb.copy_values.as_ref().map(|(from, _)| *from);
     x.owner == y.owner
@@ -295,6 +302,7 @@ fn nothing_to_do(g: &Game, m: &MoveEv) -> bool {
         && m.etb.face.is_none()
         && m.etb.copy_exceptions.is_empty()
         && m.etb.copiable_mods.is_empty()
+        && m.etb.before_copy.is_empty()
         && plain(&g.obj(m.obj).base)
         && (m.etb.copy_values.as_ref()).is_none_or(|(_, v)| plain(v))
         && (m.etb.copy_of.is_none() || m.etb.copy_values.is_some())
