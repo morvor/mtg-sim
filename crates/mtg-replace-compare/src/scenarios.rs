@@ -72,6 +72,16 @@ fn o(id: ObjectId) -> Entity {
     Entity::Object(id)
 }
 
+/// P0's Shock, Twincast's copy of it, and Twincast resolve.
+fn shock_and_a_copy(t: &mut TestGame) {
+    t.lands(P0, "Mountain", 1);
+    let shock = t.hand(P0, "Shock");
+    t.g.turn.priority = Some(P0);
+    let shock = t.cast(P0, shock).target(pl(P1)).go();
+    cast(t, P0, "Twincast", "Island", 2, &[o(shock)]);
+    t.resolve_all();
+}
+
 /// P0's Grizzly Bears, enchanted with Hyena Umbra, and Hill Giant.
 fn umbra_and_giant(t: &mut TestGame) {
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -644,6 +654,58 @@ pub fn all() -> Vec<Scenario> {
             run: |t| {
                 t.battlefield(P0, "Rest in Peace");
                 cast(t, P0, "Thought Scour", "Island", 1, &[pl(P1)]);
+            },
+        },
+        // A copy of a spell is neither a card nor a token (CR 108.2, 707.10): it goes to the
+        // graveyard under "a card or token", as under "a card" (Wheel of Sun and Moon's
+        // ruling; weekly run of Dec 26, a prepare spell's copy with Rest in Peace).
+        Scenario {
+            name: "rest_in_peace_copy_of_a_prepare_spell",
+            mirrors: "rulings: a copy of a spell isn't exiled instead of going to a graveyard",
+            run: |t| {
+                t.battlefield(P1, "Rest in Peace");
+                let bird = t.enter(P0, "Fatehold Chronologist // Peer Review");
+                let copy = t.obj_now(bird).prepared.expect("prepared");
+                t.lands(P0, "Plains", 5);
+                t.lands(P0, "Island", 5);
+                t.g.turn.priority = Some(P0);
+                t.cast(P0, copy).go();
+                t.resolve();
+                // (Nothing applies to that; a card is exiled.)
+                bolt(t, P0, pl(P1));
+            },
+        },
+        Scenario {
+            name: "festival_of_embers_twincast_copy",
+            mirrors: "rulings: a copy of a spell isn't exiled instead of going to a graveyard",
+            run: |t| {
+                t.battlefield(P0, "Festival of Embers");
+                shock_and_a_copy(t);
+            },
+        },
+        Scenario {
+            name: "necrodominance_twincast_copy",
+            mirrors: "rulings: a copy of a spell isn't exiled instead of going to a graveyard",
+            run: |t| {
+                t.battlefield(P0, "Necrodominance");
+                shock_and_a_copy(t);
+            },
+        },
+        Scenario {
+            name: "hades_twincast_copy",
+            mirrors: "rulings: a copy of a spell isn't exiled instead of going to a graveyard",
+            run: |t| {
+                let emet = t.battlefield(P0, "Emet-Selch, Unsundered // Hades, Sorcerer of Eld");
+                assert!(mtg_engine::dfc::transform(&mut t.g, emet));
+                shock_and_a_copy(t);
+            },
+        },
+        Scenario {
+            name: "leyline_of_the_void_twincast_copy",
+            mirrors: "rulings: a copy of a spell isn't exiled instead of going to a graveyard",
+            run: |t| {
+                t.battlefield(P1, "Leyline of the Void");
+                shock_and_a_copy(t);
             },
         },
         Scenario {

@@ -18,7 +18,8 @@
 //!
 //! Allowed differences are only those the rules call for: a token copy is a token, and a
 //! copy effect's own exceptions (CR 707.9) — the "enters as a copy" cards used here have
-//! none.
+//! none. Copies "except ..." and copies of those (CR 707.3) are checked by
+//! [`super::copies_of_copies`], as a part of the same check.
 //!
 //! The dynamic check ([`check_dynamic`]) plays the same script with the card and with a
 //! token copy of it (it enters, each activated ability is activated, it attacks, a turn
@@ -37,7 +38,8 @@ use std::sync::{Arc, OnceLock};
 pub struct Mismatch {
     pub card: String,
     /// How it was copied: "token copy", "becomes a copy", "enters as a copy", "spell copy",
-    /// "permanent spell copy", "original" (the uncopied card's own copiable values).
+    /// "permanent spell copy", "original" (the uncopied card's own copiable values), or one of
+    /// the ways of [`super::copies_of_copies`] ("token copy of the 1/1 copy").
     pub path: &'static str,
     /// Which face was up ("front", "back", "flipped").
     pub face: &'static str,
@@ -134,9 +136,9 @@ fn compile_all(names: &[String]) -> Vec<Arc<CardDef>> {
 
 /// The copiable values compared, as text.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Values(Vec<(&'static str, String)>);
+pub(super) struct Values(pub Vec<(&'static str, String)>);
 
-fn values(c: &Characteristics, names: &[&str]) -> Values {
+pub(super) fn values(c: &Characteristics, names: &[&str]) -> Values {
     let mut abilities = Vec::new();
     let mut links: Vec<u16> = Vec::new();
     for a in &c.abilities {
@@ -213,7 +215,7 @@ fn copy_expected(
     values(&t.g.obj(orig).copiable, names)
 }
 
-fn compare(
+pub(super) fn compare(
     out: &mut CardResult,
     card: &str,
     path: &'static str,
@@ -258,7 +260,7 @@ pub(super) fn is_instant_or_sorcery(def: &CardDef) -> bool {
 }
 
 /// The faces of a permanent card that can be up on the battlefield, with the face state.
-fn permanent_faces(def: &CardDef) -> Vec<(FaceState, &'static str)> {
+pub(super) fn permanent_faces(def: &CardDef) -> Vec<(FaceState, &'static str)> {
     let mut v = Vec::new();
     if def.characteristics(FaceState::Front).is_permanent_type() {
         v.push((FaceState::Front, "front"));
@@ -277,7 +279,7 @@ fn permanent_faces(def: &CardDef) -> Vec<(FaceState, &'static str)> {
 
 /// A permanent of `def` with `face` up, put onto the battlefield under `p`'s control
 /// directly (no replacement effects, so its copiable values are the printed ones).
-fn put_onto_battlefield(
+pub(super) fn put_onto_battlefield(
     t: &mut TestGame,
     p: PlayerId,
     def: &Arc<CardDef>,
@@ -312,7 +314,7 @@ pub(super) fn vanilla(name: &str) -> CardDef {
 
 /// Two players; each has a creature and a land (for an Aura or Equipment copy to be
 /// attached to).
-fn fixture() -> TestGame {
+pub(super) fn fixture() -> TestGame {
     let mut t = TestGame::new(2);
     t.g.logging = std::env::var("MTG_COPY_DEBUG").is_ok();
     for p in [P0, P1] {
@@ -326,7 +328,7 @@ const ORIG: Var = vars::USER + 9601;
 const TARGET: Var = vars::USER + 9602;
 
 /// The new objects on the battlefield since `before` objects existed.
-fn new_permanents(t: &TestGame, before: usize) -> Vec<ObjectId> {
+pub(super) fn new_permanents(t: &TestGame, before: usize) -> Vec<ObjectId> {
     t.g.battlefield
         .iter()
         .copied()
@@ -356,7 +358,7 @@ fn clone_card(c: &Characteristics, of: ObjectId) -> Arc<CardDef> {
 /// enters, it becomes your choice of ...", "you may have it enter as a copy of ...", CR
 /// 707.2, 707.5): its copiable values on the battlefield may then differ from the printed
 /// ones.
-fn sets_copiable_values_as_it_enters(def: &CardDef, names: &[&str]) -> bool {
+pub(super) fn sets_copiable_values_as_it_enters(def: &CardDef, names: &[&str]) -> bool {
     def.faces.iter().any(|f| {
         f.chars.abilities.iter().any(|a| {
             let fp = crate::structure::fingerprint(a, names);
@@ -616,6 +618,8 @@ pub fn check_card(def: &Arc<CardDef>) -> CardResult {
             }
             out.exempt.clear();
         }
+        // Copies "except ...", and copies of those copies (CR 707.3, 707.9b).
+        super::copies_of_copies::check(def, &mut out);
     }
     if is_instant_or_sorcery(def) || (is_permanent_card(def) && !def.front().chars.is_land()) {
         check_spell_copy(def, &names, &mut out);
