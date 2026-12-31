@@ -362,7 +362,7 @@ pub fn chapter(t: &mut TestGame, id: ObjectId, k: u32) {
     stacked(t, 1, "a chapter ability");
 }
 
-/// Every card in each of `p`'s hand.
+/// The cards in `p`'s hand.
 pub fn hand_now(t: &TestGame, p: PlayerId) -> Vec<ObjectId> {
     t.g.player(p).hand.clone()
 }
