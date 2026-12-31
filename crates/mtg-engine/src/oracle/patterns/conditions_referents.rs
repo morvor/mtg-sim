@@ -737,6 +737,8 @@ fn game_state(c: &str, b: &mut Builder) -> Option<Condition> {
             Condition::YourTurn,
             Condition::Phase(PhaseCond::MainPhase),
         ]),
+        "it's a combat phase" => Condition::Phase(PhaseCond::Combat),
+        "it's a main phase" => Condition::Phase(PhaseCond::MainPhase),
         "it's an opponent's turn" => {
             Condition::PlayerMatches(PlayerRef::ActivePlayer, PlayerFilter::Opponent)
         }

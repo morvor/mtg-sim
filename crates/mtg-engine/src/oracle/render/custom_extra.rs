@@ -21,6 +21,9 @@ pub(crate) struct ExtraState {
     pub x_paid: bool,
     /// That amount is of {E} (an X in a cost reads "{1} for each {E} paid this way").
     pub x_energy: bool,
+    /// What the Aura token whose text is being rendered enchants ("player"), and the quote
+    /// depth of that text (see `combat_7.rs`).
+    pub token_enchants: Option<(String, u32)>,
     /// The card pays any amount of life as it enters: its chosen number is that life.
     pub life_paid: bool,
     /// How X reads after "pay any amount" when it was redefined ("twice that many").

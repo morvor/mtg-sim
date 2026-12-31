@@ -612,3 +612,38 @@ fn the_unluckiest_planeswalker_a_creature_cast_bestowed_is_an_aura_spell() {
         assert_eq!(gremlins, usize::from(bestowed));
     }
 }
+
+#[test]
+fn the_unluckiest_planeswalker_both_loyalty_abilities() {
+    cr!("106.6", "606.3", "608.2c", "608.2h", "701.3a");
+    // Bad luck so far: an opponent's Curse is on you.
+    let mut t = TestGame::new(2);
+    let u = t.battlefield(P0, "The Unluckiest Planeswalker");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let curse = t.battlefield(P1, "Curse of Vitality");
+    t.g.attach(curse, P0.into());
+    t.g.add_counters(u.into(), "loyalty", 2, None);
+    let loyalty = t.counters(u, "loyalty");
+    t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    t.activate(P0, u, 0, &[]).unwrap();
+    t.resolve_all();
+    assert!(t.activate(P0, u, 1, &[]).is_err(), "one each turn");
+    let strength = t.hand(P0, "Holy Strength");
+    t.cast(P0, strength).target(bears).go();
+    t.resolve_all();
+    assert_eq!(count_named(&t, P0, "Gremlin Token"), 1);
+    // At your next turn: the hand is discarded, the one Aura you control draws two cards, and
+    // the Curse, which an opponent controls, goes to them.
+    t.advance_to(P1, Step::PrecombatMain);
+    t.advance_to(P0, Step::PrecombatMain);
+    t.hand(P0, "Opt");
+    let hand = t.g.player(P0).hand.clone();
+    t.activate(P0, u, 1, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.counters(u, "loyalty"), loyalty + 1 - 3);
+    assert_eq!(t.hand_size(P0), 2);
+    assert_eq!(t.g.player(P0).graveyard.len(), hand.len());
+    assert_eq!(t.obj_now(curse).attached_to, Some(P1.into()));
+    assert_eq!(t.obj_now(strength).attached_to, Some(bears.into()));
+    assert_eq!(count_named(&t, P0, "Gremlin Token"), 1);
+}

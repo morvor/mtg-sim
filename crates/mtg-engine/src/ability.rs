@@ -1227,6 +1227,9 @@ pub mod vars {
     /// stores, one for each such value of an ability, by position
     /// (`chosen_object_value::number_and_hoist`).
     pub const CHOSEN_FOR_VALUE: Var = USER + 14_040;
+    /// The creatures that fought during this resolution ("a creature that fought this way"):
+    /// none if a creature told to fight couldn't (CR 701.14b).
+    pub const FOUGHT: Var = USER + 14_600;
 }
 
 /// Selects players and/or objects.
@@ -2505,6 +2508,9 @@ pub enum Duration {
     WhileCondition(Condition),
     /// Indefinitely (e.g. "gain control of target creature").
     Permanent,
+    /// "until it becomes unattached": what attaching an Equipment with reconfigure to a
+    /// creature does to it (CR 702.151b), ended as it becomes unattached (`kw/reconfigure.rs`).
+    UntilUnattached,
     /// For as long as the affected objects are face down: characteristics an effect lists
     /// for a permanent it turns face down ("Turn target creature face down. It becomes a
     /// 2/2 Cyberman artifact creature.", CR 708.2a) stop applying once it's turned face up.

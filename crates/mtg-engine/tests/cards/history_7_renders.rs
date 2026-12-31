@@ -238,6 +238,7 @@ fn spells_and_abilities_put_on_the_stack() {
             (r#"{"Type":"Artifact"},"#, ""),
         ],
     );
+    only_its_own("The Unluckiest Planeswalker", None, &[]);
     only_its_own(
         "The Unluckiest Planeswalker",
         Some("+1"),

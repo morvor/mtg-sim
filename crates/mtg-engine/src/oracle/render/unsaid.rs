@@ -3160,6 +3160,7 @@ fn set_by_the_engine(v: i64) -> bool {
         vars::PHASED_OUT,
         vars::DAMAGED_PLAYERS,
         vars::MODIFIED,
+        vars::FOUGHT,
         apnap::KEPT,
         bidding::HIGH_BIDDER,
         bidding::HIGH_BID,

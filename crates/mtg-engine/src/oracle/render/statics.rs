@@ -3932,7 +3932,11 @@ impl Renderer<'_> {
             (E::LoseLife(p), action) => {
                 let w = self.player_filter_subject(p);
                 let w = if w == "players" { "a player".into() } else { w };
-                let they = if w == "you" { "you" } else { "that player" };
+                let they = if w == "you" {
+                    "you"
+                } else {
+                    "{alt:they|that player}"
+                };
                 let then = match action {
                     A::Multiply(2) => format!("{they} lose twice that much life instead"),
                     A::Add(v) => {
