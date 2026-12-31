@@ -98,6 +98,18 @@ fn a_saga_a_cast_a_cycling() {
                 assert!(!t.on_battlefield(saga));
                 unasked(&t);
             }
+            // The third lore counter in P1's turn.
+            let mut t = three();
+            let saga = lent(&mut t, n);
+            lore(&mut t, saga, 2);
+            jump(&mut t, P1);
+            cast_n(&mut t, P0, "Steady Progress", &[], 0);
+            t.answer_choose(P0, &[obj(saga)]);
+            aim_at(&mut t, P2);
+            t.resolve();
+            stacked(&mut t, 1, "it got its third lore counter");
+            t.resolve_all();
+            life_is(&t, &[23, 20, 17]);
         }),
         // "When you cast this spell, target opponent loses 3 life and you gain 3 life."
         ("Abundant Maw", |_, n| {
@@ -608,11 +620,13 @@ fn it_enters_and_you_gain_life_and_more() {
                 // Banana: one different vowel.
                 life_is(&t, &[24, 20]);
                 assert_eq!([P0, P1].map(|p| asked_yes(&t, p)), [2, 0]);
-                // P1's card: P0 can't put a sticker on it.
+                // P1's card: P0 can't put a sticker on it. (P1, who could, isn't asked.)
                 t.answer_yes(P0, true);
+                t.answer_yes(P1, true);
                 let c = borrowed(&mut t, n, 1);
                 t.resolve_all();
                 assert!(!stickers::is_stickered(&t.g, c));
+                assert_eq!(asked_yes(&t, P1), 0);
                 life_is(&t, &[24, 20]);
             }
         }),
@@ -655,6 +669,7 @@ fn it_enters_and_you_gain_life_and_more() {
             t.answer_yes(P0, true);
             once_borrowed(t, n);
             only_targets(t, &[four]);
+            only_may(t, P0, 3);
             assert_eq!(top(t, P0), t.g.current(four));
             life_is(t, &[25, 20]);
         }),

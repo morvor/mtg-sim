@@ -89,8 +89,9 @@ fn at_the_beginning_of_an_upkeep_that_player() {
             hand_of(&mut t, P1, 1);
             hand_of(&mut t, P2, 6);
             trigger_at(&mut t, P2, Step::Upkeep, 1);
-            // Counted as it resolves.
+            // Counted as it resolves. P1, whose card it is, has a card.
             hand_of(&mut t, P2, 5);
+            hand_of(&mut t, P1, 1);
             resolves_lost(&mut t, c);
             life_is(&t, &[20, 20, 17]);
             step_n(&mut t, P0, Step::Upkeep, 0);
@@ -184,16 +185,19 @@ fn at_the_beginning_of_an_upkeep_that_player() {
             life_is(&t, &[20, 15, 20]);
             assert!(!t.on_battlefield(e) && t.g.permanents().count() == 2);
             // In your own upkeep, you.
-            let (mut t, e) = game(&[P0, P1, P2]);
-            for p in [P1, P2] {
-                t.answer_yes(p, true);
+            for yes in [false, true] {
+                let (mut t, e) = game(&[P0, P1, P2]);
+                for p in [P1, P2] {
+                    t.answer_yes(p, true);
+                }
+                t.answer_yes(P0, yes);
+                next_main(&mut t, P2);
+                life_is(&t, &[20, 20, 20]);
+                step_n(&mut t, P0, Step::Upkeep, 1);
+                life_is(&t, &[if yes { 20 } else { 15 }, 20, 20]);
+                assert_eq!(t.on_battlefield(e), yes);
+                assert_eq!(t.graveyard_size(P0), usize::from(yes));
             }
-            t.answer_yes(P0, false);
-            next_main(&mut t, P2);
-            life_is(&t, &[20, 20, 20]);
-            step_n(&mut t, P0, Step::Upkeep, 1);
-            life_is(&t, &[15, 20, 20]);
-            assert!(!t.on_battlefield(e));
             // P1 has it back: you can't sacrifice it.
             let (mut t, e) = game(&[P1]);
             t.answer_yes(P1, false);
@@ -261,7 +265,6 @@ fn at_the_beginning_of_your_upkeep() {
             let host = t.battlefield(P2, "Hill Giant");
             give(&mut t, host, P1);
             let ring = t.battlefield(P1, "Sol Ring");
-            tap(&mut t, ring);
             let soldier = soldiers(&mut t, P1);
             vanish(&mut t, soldier[1]);
             t.battlefield(P1, "Forest");
@@ -275,6 +278,7 @@ fn at_the_beginning_of_your_upkeep() {
             t.answer_choose(P1, &[obj(ring)]);
             step_n(&mut t, P1, Step::Upkeep, 0);
             step_n(&mut t, P2, Step::Upkeep, 0);
+            tap(&mut t, ring);
             step_n(&mut t, P0, Step::Upkeep, 1);
             assert!(exactly(
                 &last_offered(&t),
@@ -520,12 +524,12 @@ fn at_the_beginning_of_your_end_step() {
         ("Olag and Miau, New Friends", |_, n| {
             cr!("608.2h");
             let mut t = three();
-            // A Zombie Cat is counted once.
-            // One is P1's card, one a token.
+            // A Cat and a Zombie of P1's, a token of each, and a Zombie Cat, counted once.
             let mut tapped = vec![
                 lent(&mut t, "Prowling Caracal"),
+                lent(&mut t, "Warpath Ghoul"),
                 token_enters(&mut t, P0, "Warpath Ghoul", 0),
-                t.battlefield(P0, "Savannah Lions"),
+                token_enters(&mut t, P0, "Savannah Lions", 0),
             ];
             let olag = lent(&mut t, n);
             tapped.extend((0..3).map(|_| t.battlefield(P0, "Grizzly Bears")));
@@ -540,7 +544,7 @@ fn at_the_beginning_of_your_end_step() {
                 tap(&mut t, c);
             }
             step_n(&mut t, P0, Step::End, 1);
-            life_is(&t, &[20, 16, 16]);
+            life_is(&t, &[20, 15, 15]);
             step_n(&mut t, P1, Step::End, 0);
             // Without Olag and Miau, which P1 has back.
             next_main(&mut t, P0);
@@ -549,7 +553,7 @@ fn at_the_beginning_of_your_end_step() {
                 tap(&mut t, *c);
             }
             step_lost(&mut t, olag, P0, Step::End, 1);
-            life_is(&t, &[20, 14, 14]);
+            life_is(&t, &[20, 12, 12]);
             unasked(&t);
         }),
         // "Toxic Spores — At the beginning of your end step, if a permanent you controlled left

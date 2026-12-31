@@ -923,6 +923,11 @@ fn you_cast_a_spell() {
             cast_card_as(&mut t, P0, s, CastMethod::Normal, &[obj(b.mine)], 1);
             resolves_lost(&mut t, c);
             life_is(&t, &[22, 15, 15]);
+            let s = grasped(&mut t, "Flame Slash");
+            t.lands(P0, "Mountain", 1);
+            cast_card_as(&mut t, P0, s, CastMethod::Normal, &[obj(b.mine)], 1);
+            t.resolve_all();
+            life_is(&t, &[23, 14, 14]);
             unasked(&t);
         }),
     ]);
@@ -991,6 +996,11 @@ fn you_do_something() {
             stacked(t, 2, "another loyalty ability");
             t.resolve_all();
             life_is(t, &[24, 19]);
+            // Not in P0's next turn either, though P0 has had the enchantment all the while.
+            next_main(t, P0);
+            t.play_land(P0, land).expect("the land for the turn");
+            let land = t.hand(P0, "Forest");
+            assert!(t.play_land(P0, land).is_err());
             unasked(t);
         }),
         // "Seek out — Whenever you draw your second card each turn, you gain 4 life."
@@ -1471,7 +1481,7 @@ fn it_attacks() {
         ("Sinkhole Surveyor", |t, n| {
             cr!("701.63a");
             ruling!("Sinkhole Surveyor", "you’ll just create a Spirit token");
-            let c = t.battlefield(P0, n);
+            let c = lent(t, n);
             let b = t.battlefield(P0, "Grizzly Bears");
             charge_n(t, &[b], P1, 0);
             for i in [0, 1] {
@@ -1592,6 +1602,16 @@ fn it_attacks() {
             cast_card_as(t, P0, c, how(), &[obj(host)], 0);
             t.resolve_all();
             life_is(t, &[32, 20]);
+            // P0's own, but P1's to control: the ability is P1's.
+            let host = t.battlefield(P0, n);
+            give(t, host, P1);
+            t.lands(P0, "Forest", 4);
+            let c = t.hand(P0, "Glowstone Recluse");
+            cast_card_as(t, P0, c, how(), &[obj(host)], 0);
+            t.resolve();
+            stacked(t, 2, "the Auricorn's and the Recluse's");
+            t.resolve_all();
+            life_is(t, &[32, 24]);
             unasked(t);
         }),
     ]);
