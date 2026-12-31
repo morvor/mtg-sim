@@ -130,16 +130,15 @@ fn a_first_spell_trigger_can_trigger_in_each_opponents_turn() {
     for (opp, target) in [(P1, bears), (P2, ox)] {
         t.advance_to(opp, Step::PrecombatMain);
         for _ in 0..2 {
-            // Each trigger: yes, tap (option 0).
+            // Each trigger: yes (an untapped creature can only be tapped).
             t.answer_yes(P0, true);
-            t.answer(P0, DecisionKind::Option, Answer::Index(0));
             bolt_then(&mut t, P0, Entity::Player(opp), &[Entity::Object(target)]);
             t.resolve_all();
         }
         assert!(t.obj_now(target).tapped, "in {opp}'s turn");
         // The second spell didn't trigger: its queued answers are unused.
         let unused = t.script.lock().unwrap().queues[0].len();
-        assert_eq!(unused, 3, "in {opp}'s turn");
+        assert_eq!(unused, 2, "in {opp}'s turn");
         t.clear_answers();
     }
     assert_eq!(taps(&t), [true, true]);
