@@ -249,3 +249,41 @@ fn null_chamber_naming_half_of_a_split_card_and_a_back_face() {
     let (methods, cast, play) = chamber(["Shock", "Forest"]);
     assert_eq!((methods.len(), cast, play), (3, true, true));
 }
+
+/// Null Chamber's "spells with the chosen names" are copies of cards that would be cast too:
+/// its text said "the named cards can't be played" until April 2017.
+#[test]
+fn null_chamber_stops_a_copy_of_a_card_from_being_cast() {
+    cr!("112.1b", "601.3", "707.12");
+    supported("Null Chamber");
+    supported("Eye of the Storm");
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Eye of the Storm");
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Mountain", 2);
+    // Lightning Bolt is exiled with the Eye, and its copy cast.
+    let bolt = t.hand(P1, "Lightning Bolt");
+    t.answer_yes(P1, true);
+    t.answer_targets(P1, &[Entity::Player(P0)]);
+    t.cast(P1, bolt).target(P0).go();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 17);
+    t.clear_answers();
+    t.answer(
+        P0,
+        DecisionKind::Name,
+        Answer::Text("Lightning Bolt".into()),
+    );
+    t.answer(P1, DecisionKind::Name, Answer::Text("Opt".into()));
+    t.enter(P0, "Null Chamber");
+    t.settle();
+    // Shock is exiled with it: of the two copies only Shock's can be cast.
+    let shock = t.hand(P1, "Shock");
+    for _ in 0..2 {
+        t.answer_yes(P1, true);
+        t.answer_targets(P1, &[Entity::Player(P0)]);
+    }
+    t.cast(P1, shock).target(P0).go();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 15, "Shock's copy, not Lightning Bolt's");
+}

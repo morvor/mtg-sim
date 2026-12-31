@@ -619,15 +619,15 @@ fn node(j: &J, path: &Path, kind: &J, text: &str, out: &mut Vec<String>) {
         say("cards in a graveyard that are something no card there is".into());
     }
     // "Sliver spells you cast have cascade": a copy of a card can be cast, and that spell is
-    // no card (CR 112.1b, 108.2). ("Spells with the chosen name can't be cast" lets it be, by a
-    // ruling on Conjurer's Ban.)
+    // no card (CR 112.1b, 108.2). ("Spells with the chosen name can't be cast" is about copies
+    // too.)
     let a_spell = |f: &J| {
         f == "Spell" || f == "SpellOnStack" || is(f, "InZone").is_some_and(|z| z == "Stack")
     };
     let of_spells = is(j, "And")
         .filter(|v| list(v).iter().any(a_spell))
         .map(|_| j);
-    let described = described_spells(j).filter(|f| !with_a_chosen_name(f));
+    let described = described_spells(j);
     if [of_spells, described]
         .into_iter()
         .flatten()
@@ -1283,11 +1283,6 @@ fn described_spells(j: &J) -> Option<&J> {
             .or(Some(of)),
         _ => Some(of),
     }
-}
-
-/// Whether a filter is about a chosen name.
-fn with_a_chosen_name(f: &J) -> bool {
-    mentions(f, "ChosenName") || mentions(f, crate::choices::CHOSEN_NAMES)
 }
 
 /// Whether a text says of cards, in one part of a sentence, that they are cast or played

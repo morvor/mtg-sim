@@ -76,35 +76,63 @@ fn naming_a_land_card_stops_it_from_being_played() {
     assert!(!can_play_land(&mut t, P0, forest));
 }
 
-#[test]
-fn a_copy_of_a_card_isnt_affected() {
-    cr!("707.12", "611.2a");
-    ruling!(
-        "Conjurer's Ban",
-        "Conjurer's Ban only affects cards. A copy of a card (for example, one created by Eye of the Storm isn't a card, so it can be played."
-    );
+/// P1's Isochron Scepter with a card named `imprinted` exiled with it, on P1's main phase;
+/// `banned` is the name P0 chooses for Conjurer's Ban. Then P1 activates the Scepter, and would
+/// cast the copy at P0. The game after that.
+fn scepter_under_a_ban(imprinted: &str, banned: &str) -> TestGame {
     supported("Isochron Scepter");
-    // P1's Isochron Scepter has Lightning Bolt imprinted; P0 names Lightning Bolt.
     let mut t = TestGame::new(2);
     t.set_step(P1, Step::PrecombatMain);
-    let bolt = t.hand(P1, "Lightning Bolt");
+    let card = t.hand(P1, imprinted);
     t.answer_yes(P1, true);
-    t.answer_choose(P1, &[Entity::Object(bolt)]);
+    t.answer_choose(P1, &[Entity::Object(card)]);
     let scepter = t.enter(P1, "Isochron Scepter");
     t.resolve_all();
     t.set_step(P0, Step::PrecombatMain);
-    ban(&mut t, "Lightning Bolt");
+    ban(&mut t, banned);
     t.resolve_all();
-    // A Lightning Bolt card can't be cast, but a copy of the imprinted one can.
     t.set_step(P1, Step::PrecombatMain);
-    let other = t.hand(P1, "Lightning Bolt");
-    t.lands(P1, "Mountain", 1);
-    assert!(!can_cast(&mut t, P1, other, CastMethod::Normal));
     add_mana(&mut t, P1, ManaType::C, 2);
     t.answer_yes(P1, true);
     t.answer_yes(P1, true);
     t.answer_targets(P1, &[Entity::Player(P0)]);
     crate::r_s06_common::activate_containing(&mut t, P1, scepter, "copy").unwrap();
     t.resolve_all();
+    t
+}
+
+/// The ruling of 2006-02-01 that "Conjurer's Ban only affects cards" is about "the named card
+/// can't be played", the card's words until April 2017 (docs/RULING_DISCREPANCIES.md).
+#[test]
+fn a_copy_of_a_card_with_the_chosen_name_cant_be_cast() {
+    cr!("112.1b", "601.3", "707.12", "611.2a");
+    let t = scepter_under_a_ban("Lightning Bolt", "Lightning Bolt");
+    assert_eq!(t.life(P0), 20, "the copy is a spell with the chosen name");
+    assert_eq!(t.stack_len(), 0);
+}
+
+#[test]
+fn a_copy_of_a_card_with_another_name_can_be_cast() {
+    cr!("601.3", "707.12");
+    let t = scepter_under_a_ban("Lightning Bolt", "Shock");
     assert_eq!(t.life(P0), 17);
+}
+
+/// A copy an effect puts onto the stack isn't cast (CR 707.10), so nothing stops it.
+#[test]
+fn a_copy_that_isnt_cast_isnt_affected() {
+    cr!("707.10", "601.3");
+    supported("Twincast");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    ban(&mut t, "Lightning Bolt");
+    // In response P1 casts a Lightning Bolt, and once the Ban has resolved, copies it.
+    let bolt = cast_new(&mut t, P1, "Lightning Bolt", &[Entity::Player(P0)]);
+    t.g.stack.retain(|s| *s != bolt);
+    t.g.stack.insert(0, bolt);
+    t.resolve();
+    assert_eq!(t.g.stack, vec![bolt]);
+    cast_new(&mut t, P1, "Twincast", &[Entity::Object(bolt)]);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 14, "the Bolt and its copy");
 }

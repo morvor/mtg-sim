@@ -1,9 +1,10 @@
 //! "Choose a card name. Until your next turn, spells with the chosen name can't be cast and
 //! lands with the chosen name can't be played." (Conjurer's Ban): restrictions for a
-//! duration (CR 611.2a) on every player casting cards or playing lands with the name the
+//! duration (CR 611.2a) on every player casting spells or playing lands with the name the
 //! spell's controller chose as it resolved (CR 607.2d). Spells already on the stack
-//! aren't affected (it isn't a counterspell), and only cards are: a copy of a card can be
-//! cast (Conjurer's Ban rulings).
+//! aren't affected (it isn't a counterspell). A copy of a card that would be cast is a spell
+//! too (CR 112.1b, 707.12), so it can't be cast either: the ruling of 2006-02-01 that it can be
+//! is about the words "the named card", changed in April 2017 (docs/RULING_DISCREPANCIES.md).
 
 use super::EffectPattern;
 use crate::ability::*;
@@ -16,11 +17,11 @@ fn chosen(s: &str) -> Option<Filter> {
     (end(tail).is_empty() && crate::choices::filter_mentions_choice(&f)).then_some(f)
 }
 
-/// The restriction applies to cards as they'd be cast, not only to spells on the stack,
-/// and not to copies of cards.
+/// The restriction applies to cards and copies of cards as they'd be cast, not only to spells
+/// on the stack.
 fn castable_card(f: Filter) -> Filter {
     match f {
-        Filter::Spell => Filter::Card,
+        Filter::Spell => Filter::Any,
         Filter::And(v) => Filter::and(v.into_iter().map(castable_card).collect()),
         other => other,
     }

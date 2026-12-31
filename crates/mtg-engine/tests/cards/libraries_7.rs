@@ -691,6 +691,67 @@ fn q_stacking_the_deck_the_copy_has_to_be_paid_for() {
     assert_eq!(t.life(P1), 17);
 }
 
+/// Without mana the copy can still be cast if it needs none: its total cost is {0}, or an
+/// alternative cost without mana is paid, which a spell cast "without paying its mana cost"
+/// couldn't have (CR 118.9a).
+#[test]
+fn q_stacking_the_deck_a_copy_that_needs_no_mana() {
+    cr!("601.2b", "601.2h", "118.5", "118.9", "707.10f");
+    interp!("ruling-contradicting-oracle-gives-way");
+    let mut t = TestGame::new(2);
+    let ornithopter = q_exiles(&mut t, "Ornithopter");
+    t.hand(P0, "Hill Giant");
+    assert!(activate(&mut t, P0, ornithopter, &[]));
+    t.answer_yes(P0, true);
+    t.resolve_all();
+    let made = t.named_on_battlefield("Ornithopter");
+    assert_eq!(made.len(), 1);
+    assert!(t.g.obj(made[0]).is_token());
+    assert_eq!(t.zone(ornithopter), Zone::Exile);
+    // "You may sacrifice two Mountains rather than pay this spell's mana cost."
+    supported("Fireblast");
+    for (mountains, life) in [(2, 16), (1, 20)] {
+        let mut t = TestGame::new(2);
+        let fireblast = q_exiles(&mut t, "Fireblast");
+        for land in t.lands(P0, "Mountain", mountains) {
+            t.g.objects[land.0 as usize].tapped = true;
+        }
+        t.hand(P0, "Hill Giant");
+        assert!(activate(&mut t, P0, fireblast, &[]));
+        t.answer_yes(P0, true);
+        t.answer(P0, DecisionKind::Option, Answer::Index(1)); // the alternative cost
+        t.answer_targets(P0, &[P1.into()]);
+        t.resolve_all();
+        assert_eq!(t.life(P1), life, "{mountains}");
+        let left = t.named_on_battlefield("Mountain").len();
+        assert_eq!(left, mountains % 2, "{mountains}");
+    }
+}
+
+/// Ward of Bones' "can't cast creature spells" (its ruling of 2008-08-01 has the words of its old
+/// text, "can't play creature cards") stops the copy of a creature card from being cast.
+#[test]
+fn ward_of_bones_stops_a_copy_of_a_creature_card_from_being_cast() {
+    cr!("112.1b", "601.3", "707.12");
+    supported("Ward of Bones");
+    for (creatures, made) in [(0, 0), (1, 1)] {
+        let mut t = TestGame::new(2);
+        let bears = q_exiles(&mut t, "Grizzly Bears");
+        t.battlefield(P1, "Ward of Bones");
+        // (P0 controls Q.)
+        for _ in 0..creatures {
+            t.battlefield(P1, "Hill Giant");
+        }
+        t.lands(P0, "Forest", 2);
+        t.hand(P0, "Hill Giant");
+        assert!(activate(&mut t, P0, bears, &[]));
+        t.answer_yes(P0, true);
+        t.resolve_all();
+        let there = t.named_on_battlefield("Grizzly Bears").len();
+        assert_eq!(there, made, "{creatures}");
+    }
+}
+
 // --- Dack Fayden, Helping Hand --------------------------------------------------------
 
 #[test]
@@ -1157,6 +1218,32 @@ fn the_ur_sphinx_casts_a_card_from_each_player() {
     assert_eq!(t.life(P2), 20, "X is 0");
     assert_eq!(t.obj_now(theirs[0]).controller, P0);
     assert!(t.on_battlefield(mine[1]));
+}
+
+/// The spells are cast one after the other in the order P0 likes, so P0's Twincast can copy the
+/// Lightning Bolt P1 milled, cast before it.
+#[test]
+fn the_ur_sphinx_casts_a_spell_that_targets_the_one_cast_before() {
+    cr!("608.2g", "601.2c", "707.10");
+    interp!("one-card-each-player-milled-cast-one-at-a-time");
+    let mut t = TestGame::new(2);
+    let ur = t.battlefield(P0, "The Ur-Sphinx");
+    let twincast = t.library_top(P0, "Twincast");
+    let bolt = t.library_top(P1, "Lightning Bolt");
+    t.answer_choose_moved(P0, &[bolt.into()]);
+    t.answer_targets(P0, &[P1.into()]);
+    t.answer_choose_moved(P0, &[twincast.into()]);
+    declare(&mut t, &[(ur, P1.into())]);
+    t.advance_to_step(Step::DeclareAttackers);
+    t.settle();
+    t.g.resolve_top();
+    t.g.settle();
+    let on_stack: Vec<String> = (t.g.stack.iter())
+        .map(|s| t.obj(*s).chars.name.to_string())
+        .collect();
+    assert_eq!(on_stack, ["Lightning Bolt", "Twincast"]);
+    t.resolve_all();
+    assert_eq!(t.life(P1), 20 - 3 - 3);
 }
 
 #[test]
