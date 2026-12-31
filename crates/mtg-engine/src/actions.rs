@@ -2512,12 +2512,9 @@ impl Game {
         let followups = std::mem::replace(&mut self.prevention_followups, outer);
         self.prevented_per_source = outer_shared;
         self.per_source_division = outer_division;
-        let mut followups: Vec<(crate::eval::Ctx, Effect)> = followups
-            .into_iter()
-            .flatten()
-            .map(|(_, c, e)| (c, e))
-            .collect();
+        let mut followups = followups.unwrap_or_default();
         let prevention_gains = crate::life_totals::take_prevention_gains(self, &mut followups);
+        let followups = crate::prevention::in_order(self, followups);
         self.post_replacement_effects.extend(followups);
         crate::prevention::merge_prevention_events(self, first_event);
         // Damage a source would deal to one recipient that redirection effects split
