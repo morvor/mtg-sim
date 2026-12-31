@@ -24,6 +24,7 @@ use crate::casting::{
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::object::Zone;
+use crate::spell_preview::{characteristics_as_begun, characteristics_as_proposed};
 use crate::types::*;
 
 /// A card an effect lets a player cast or play as it resolves.
@@ -36,9 +37,11 @@ pub struct Playable {
     pub land: bool,
 }
 
-/// Those of `ways` in which `p` would cast `card` as a spell that matches `f`: each is judged
-/// with the characteristics that spell would have on the stack, with the continuous effects
-/// that would apply to it there (CR 601.3e).
+/// Those of `ways` in which `p` would cast `card` as a spell that matches `f`. Each is judged
+/// twice, as by any permission to cast spells with certain qualities (`permissions.rs`; register
+/// `permission-judges-defined-power-on-the-stack`): as `p` begins to cast it, by the card where
+/// it is, with the characteristics it would be cast with (CR 601.3, 601.3e), and by the spell it
+/// would be on the stack (CR 601.2e, 601.6).
 pub fn matching_ways(
     g: &Game,
     p: PlayerId,
@@ -50,9 +53,12 @@ pub fn matching_ways(
     // "Spells from your hand": the card isn't a spell yet, so the "is on the stack" part
     // of the filter doesn't apply.
     let f = crate::casting::as_spell_filter(f);
+    let twice = [characteristics_as_begun, characteristics_as_proposed];
     ways.retain(|way| {
-        let chars = crate::spell_preview::spell_characteristics(g, p, card, way);
-        crate::casting::matches_with_chars(g, card, &chars, &f, ctx)
+        twice.iter().all(|characteristics| {
+            let chars = characteristics(g, p, card, way);
+            crate::casting::matches_with_chars(g, card, &chars, &f, ctx)
+        })
     });
     ways
 }

@@ -819,8 +819,11 @@ pub fn playable_lands(g: &Game, p: PlayerId) -> Vec<ObjectId> {
 /// See [`KeywordRules::cast_options_with_any_cost`].
 pub fn cast_options_with_any_cost(g: &Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
     let mut out = Vec::new();
-    // (A card exiled face down is turned face up as it's cast, CR 406.3a.)
-    for kw in &distinct_kinds(&g.characteristics_to_cast(card)) {
+    // A card exiled face down is turned face up as it's cast (CR 406.3a), and one in a graveyard
+    // where cards lose their abilities has them as a spell (CR 601.2a; Yixlid Jailer's ruling).
+    let chars = crate::spell_preview::cast_normally(g, p, card)
+        .unwrap_or_else(|| g.characteristics_to_cast(card));
+    for kw in &distinct_kinds(&chars) {
         for r in impls_for(kw.kind) {
             out.extend(r.cast_options_with_any_cost(g, p, card, kw));
         }

@@ -2477,6 +2477,137 @@ fn continuous_effects_on_the_spell_count() {
     }
 }
 
+/// The quality an effect asks of a spell cast as it resolves is asked, as any permission's is,
+/// of the card where it is, as the player begins to cast it, and of the spell it becomes once
+/// it has moved to the stack (CR 601.2a, 601.2e, 601.3). Ashes of the Fallen: "Each creature card
+/// in your graveyard has the chosen creature type in addition to its other types." (Arcane
+/// Adaptation says "the same is true for creature spells you control".) Tarmogoyf in a graveyard
+/// counts itself. And a card that Yixlid Jailer ("Cards in graveyards lose all abilities.") takes
+/// the abilities of there has them as a spell. No printed card asks for a type or a power, or can
+/// be prototyped, where it's cast from a graveyard as an effect resolves: made-up sorceries.
+#[test]
+fn a_quality_the_card_has_only_in_the_graveyard_or_only_as_a_spell() {
+    cr!("601.2a", "601.2e", "601.3", "601.3e", "601.6", "118.9", "702.160a", "719.2a", "719.3");
+    interp!("permission-judges-defined-power-on-the-stack");
+    ruling!(
+        "Yixlid Jailer",
+        "That spell's additional and alternative costs may be applied."
+    );
+    type Case = (
+        &'static str,
+        &'static str,
+        &'static [&'static str],
+        Option<&'static str>,
+        &'static [&'static str],
+    );
+    let cases: [Case; 7] = [
+        ("a Zombie spell", "Hill Giant", &[], None, &[]),
+        (
+            "a Zombie spell",
+            "Hill Giant",
+            &["Ashes of the Fallen"],
+            None,
+            &[],
+        ),
+        (
+            "a Zombie spell",
+            "Hill Giant",
+            &["Arcane Adaptation"],
+            None,
+            &["Hill Giant 4"],
+        ),
+        // (1/2 there and a 0/1 spell; with a land card there, 2/3 and 1/2.)
+        (
+            "a creature spell with power 1 or less",
+            "Tarmogoyf",
+            &[],
+            None,
+            &["Tarmogoyf 2"],
+        ),
+        (
+            "a creature spell with power 1 or less",
+            "Tarmogoyf",
+            &[],
+            Some("Forest"),
+            &[],
+        ),
+        (
+            "a spell with mana value 3 or less",
+            "Blitz Automaton",
+            &[],
+            None,
+            &["Blitz Automaton 3"],
+        ),
+        (
+            "a spell with mana value 3 or less",
+            "Blitz Automaton",
+            &["Yixlid Jailer"],
+            None,
+            &["Blitz Automaton 3"],
+        ),
+    ];
+    for (spell, card, permanents, other, want) in cases {
+        let setup = || {
+            let mut t = board();
+            let types = &subtype_lists().creature;
+            let zombie = types.iter().position(|s| s == "Zombie").unwrap();
+            for c in permanents {
+                t.answer(P0, DecisionKind::Option, Answer::Index(zombie));
+                t.enter(P0, c);
+            }
+            t.settle();
+            if let Some(c) = other {
+                t.graveyard(P0, c);
+            }
+            let c = t.graveyard(P0, card);
+            let text =
+                format!("You may cast {spell} from your graveyard without paying its mana cost.");
+            let def = card_from_text("Made Up", "{R}", "Sorcery", None, &text);
+            let s = t.custom(P0, def, Zone::Hand(P0));
+            mana(&mut t, 1);
+            t.cast(P0, s).go();
+            no_mana(&mut t);
+            (t, c)
+        };
+        let got = castable(&setup, Zone::Graveyard(P0));
+        assert_eq!(got, want, "{spell}: {card} with {permanents:?}, {other:?}");
+    }
+    // Quistis Trepe: "When Quistis Trepe enters, you may cast target instant or sorcery card from
+    // a graveyard, ...": Gush for its alternative cost, without the mana for {4}{U}.
+    for jailer in [false, true] {
+        let quistis = || {
+            let mut t = board();
+            if jailer {
+                t.battlefield(P0, "Yixlid Jailer");
+            }
+            t.lands(P0, "Island", 2);
+            let gush = t.graveyard(P0, "Gush");
+            t.answer_targets(P0, &[gush.into()]);
+            t.enter(P0, "Quistis Trepe");
+            t.settle();
+            (t, gush)
+        };
+        let got = castable_and(&quistis, Zone::Graveyard(P0), &|t, _| {
+            assert_eq!(t.hand_size(P0), 2, "two Islands returned");
+        });
+        assert_eq!(got, ["Gush 5"], "Yixlid Jailer {jailer}");
+        // Lurrus of the Dream-Den: "Once during each of your turns, you may cast a permanent spell
+        // with mana value 2 or less from your graveyard."
+        let mut t = board();
+        t.battlefield(P0, "Lurrus of the Dream-Den");
+        if jailer {
+            t.battlefield(P0, "Yixlid Jailer");
+        }
+        let c = t.graveyard(P0, "Autonomous Assembler");
+        assert_eq!(may_cast(&mut t, c), ["Autonomous Assembler 2"], "{jailer}");
+        t.cast(P0, c)
+            .method(CastMethod::Keyword(KeywordKind::Prototype))
+            .go();
+        t.resolve_all();
+        assert_eq!((t.pt(c), t.g.mana_value_of(t.g.current(c))), ((2, 2), 2));
+    }
+}
+
 // --- "Cast a [quality] card" -------------------------------------------------------------------
 
 /// The red instant and sorcery spells of [`CARDS`].

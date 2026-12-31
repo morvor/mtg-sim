@@ -594,7 +594,7 @@ pub fn ways_to_cast_for(
     cost: impl Fn(&Characteristics) -> Option<Cost>,
 ) -> Vec<NamedWay> {
     let for_cost = |mut way: CastOption| {
-        let chars = crate::spell_preview::spell_characteristics(g, p, card, &way);
+        let chars = crate::spell_preview::characteristics_as_proposed(g, p, card, &way);
         way.alt_cost = Some(cost(&chars)?);
         if matches!(way.method, CastMethod::Normal | CastMethod::Half(_)) {
             way.method = method.clone();
@@ -1261,6 +1261,12 @@ impl Game {
         let recorded = opt.recorded();
         if !recorded.is_empty() {
             crate::kw::apply_spell_text_changes(self, card, &recorded, &mut c);
+        }
+        if recorded
+            .iter()
+            .any(|r| r == crate::kw::prototype::PROTOTYPE)
+        {
+            crate::kw::prototype::apply_if_lost(self.obj(card), &mut c);
         }
         c
     }

@@ -39,16 +39,32 @@ pub fn prototype_values(kw: &Keyword) -> Option<(ManaCost, i32, i32)> {
     Some((mana, p.trim().parse().ok()?, t.trim().parse().ok()?))
 }
 
+/// The values of the prototype of a card or object with the characteristics `chars`.
+fn values_of(chars: &Characteristics) -> Option<(ManaCost, i32, i32)> {
+    let mut prototypes = chars
+        .keywords()
+        .filter(|k| k.kind == KeywordKind::Prototype);
+    prototypes.next().and_then(prototype_values)
+}
+
 /// Gives `chars` the prototype's alternative characteristics (CR 719.3b).
 fn apply(chars: &mut Characteristics) {
-    let Some(values) = chars
-        .keywords()
-        .find(|k| k.kind == KeywordKind::Prototype)
-        .and_then(prototype_values)
-    else {
-        return;
-    };
-    let (mana, p, t) = values;
+    if let Some(values) = values_of(chars) {
+        set(chars, values);
+    }
+}
+
+/// [`apply`] to `chars`, those of the card `o` where an effect took its abilities ("Cards in
+/// graveyards lose all abilities."), for casting it from there as a prototyped spell: it has
+/// prototype as a spell (CR 601.2a, 702.160a), and the values are part of its copiable values
+/// (CR 719.2a).
+pub fn apply_if_lost(o: &GameObject, chars: &mut Characteristics) {
+    if let (None, Some(values)) = (values_of(chars), values_of(&o.base)) {
+        set(chars, values);
+    }
+}
+
+fn set(chars: &mut Characteristics, (mana, p, t): (ManaCost, i32, i32)) {
     // Its color is determined by that mana cost (CR 105.2, 719.3b).
     if chars.color_indicator.is_none() {
         chars.colors = mana.colors();
@@ -61,11 +77,7 @@ fn apply(chars: &mut Characteristics) {
 /// The prototype card `card` with its prototype's mana cost, power and toughness for its own;
 /// `None` if it isn't one.
 pub fn card_as_prototyped(card: &CardDef) -> Option<CardDef> {
-    let front = &card.front().chars;
-    front
-        .keywords()
-        .find(|k| k.kind == KeywordKind::Prototype)
-        .and_then(prototype_values)?;
+    values_of(&card.front().chars)?;
     let mut card = card.clone();
     apply(&mut card.faces[0].chars);
     Some(card)
