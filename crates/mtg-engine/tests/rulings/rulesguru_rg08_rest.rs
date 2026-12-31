@@ -80,7 +80,7 @@ fn necrotic_ooze_activates_grists_loyalty_abilities() {
 
 #[test]
 fn a_planeswalker_that_became_a_copy_has_had_its_loyalty_ability_this_turn() {
-    cr!("606.3", "707.2", "704.5m");
+    cr!("606.3", "707.2", "704.5j", "704.5m");
     rulesguru!(4562);
     let mut t = game(&[
         "Gideon, Champion of Justice",
@@ -440,7 +440,7 @@ fn a_demonstrated_copy_may_keep_a_target_that_is_illegal_for_it() {
 
 #[test]
 fn delver_and_mishras_bauble_in_either_order() {
-    cr!("603.3b", "603.7b");
+    cr!("603.3b", "603.7e");
     rulesguru!(6782);
     let delver_name = "Delver of Secrets // Insectile Aberration";
     let mut transformed = Vec::new();

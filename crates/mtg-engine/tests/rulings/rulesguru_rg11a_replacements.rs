@@ -37,8 +37,11 @@ fn umbra_armor_saves_a_creature_incendiary_flow_would_exile() {
     let mut t = game(&["Bronze Sable", "Snake Umbra", "Incendiary Flow"]);
     let sable = t.battlefield(P1, "Bronze Sable");
     let umbra = attach_new(&mut t, P1, "Snake Umbra", sable);
+    let from = t.asked().len();
     sorcery(&mut t, P0, "Incendiary Flow", "RC", &[o(sable)]);
     assert!(t.on_battlefield(sable));
+    // P1 has no choice: being put into a graveyard is a part of being destroyed.
+    assert_eq!(who_ordered(&t, from), vec![]);
     assert_eq!(t.obj_now(sable).damage, 0);
     assert_eq!(t.zone(umbra), Zone::Graveyard(P1));
     // Later that turn it's exiled when it would die.
@@ -99,7 +102,10 @@ fn hellbent_twinstrike_destroys_the_swans_instead_of_damaging_them() {
         }
         add_mana(&mut t, P0, "BRCCC");
         t.cast(P0, strike).targets(&swans.map(o)).go();
+        let from = t.asked().len();
         t.resolve_all();
+        // P1 doesn't choose between the two.
+        assert_eq!(who_ordered(&t, from), vec![]);
         assert_eq!(swans.iter().all(|s| !t.on_battlefield(*s)), hellbent);
         // Two damage prevented to each: four cards.
         assert_eq!(t.hand_size(P0), if hellbent { 0 } else { 5 });
@@ -209,7 +215,7 @@ fn the_most_cards() {
 
 #[test]
 fn the_damaged_creatures_controller_orders_the_flame_of_keld_and_soul_scar_mage() {
-    cr!("616.1", "616.1f", "120.3");
+    cr!("616.1", "616.1f", "614.6");
     ruling!(
         "Soul-Scar Mage",
         "the controller of the creature that would be dealt damage chooses the order in which to apply them"
@@ -427,7 +433,7 @@ fn panglacial_wurm_can_be_cast_while_searching_the_top_four_cards() {
 
 #[test]
 fn casting_a_card_from_the_top_four_brings_no_fifth_card_into_the_search() {
-    cr!("701.23f", "701.23h");
+    cr!("701.23f");
     ruling!(
         "Aven Mindcensor",
         "the top four cards remain the same throughout the entire search"

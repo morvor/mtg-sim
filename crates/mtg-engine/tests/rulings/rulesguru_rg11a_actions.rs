@@ -4,7 +4,7 @@
 use crate::r_s01_common::{stack_library, tokens};
 use crate::r_s02_common::{can_activate, can_play_land};
 use crate::r_s04_common::crew;
-use crate::r_s06_common::{activate_containing, attach_new, attached_to};
+use crate::r_s06_common::{activate_containing, attach_new, attached_to, give_control};
 use crate::rulesguru_common::*;
 use crate::rulesguru_rg07_common::*;
 use crate::rulesguru_rg11a_common::*;
@@ -110,7 +110,7 @@ fn mystic_confluence_counters_a_spell_once() {
     cr!("700.2d", "701.6a", "608.2c");
     ruling!(
         "Mystic Confluence",
-        "No matter which combination of modes you choose, you always follow the instructions in the order they are written."
+        "Any abilities that trigger won't be put onto the stack until Mystic Confluence is done resolving."
     );
     rulesguru!(218);
     let mut t = game(&["Mystic Confluence", "Baral, Chief of Compliance"]);
@@ -207,4 +207,15 @@ fn skinshifters_ability_is_one_ability_whatever_the_mode() {
     t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![1]));
     assert!(activate_containing(&mut t, P0, shifter, "Choose one").is_err());
     assert_eq!(t.pt(shifter), (4, 4));
+    t.clear_answers();
+    // Nor by another player who takes it, until the next turn, and then with any mode.
+    give_control(&mut t, shifter, P1);
+    add_mana(&mut t, P1, "G");
+    assert!(!can_activate(&mut t, P1, shifter));
+    t.advance_to(P1, Step::Upkeep);
+    add_mana(&mut t, P1, "G");
+    t.answer(P1, DecisionKind::Modes, Answer::Indices(vec![1]));
+    activate_containing(&mut t, P1, shifter, "Choose one").unwrap();
+    t.resolve_all();
+    assert_eq!(t.pt(shifter), (2, 2));
 }
