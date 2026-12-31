@@ -37,6 +37,8 @@
 # Swept: 868 cards, every-card report target/every-card-partial.tsv written 2026-12-25 (a partial sweep, merged over the carried-over results)
 # Swept: 4 cards, every-card report target/every-card-partial.tsv written 2026-12-30 (a partial sweep, merged over the carried-over results)
 # Swept: 7 cards, every-card report target/every-card-partial.tsv written 2026-12-31 (a partial sweep, merged over the carried-over results)
+# Swept: 16 cards, every-card report target/every-card-partial.tsv written 2026-12-30 (a partial sweep, merged over the carried-over results)
+# Swept: 19 cards, every-card report target/every-card-partial.tsv written 2026-12-31 (a partial sweep, merged over the carried-over results)
 # Swept: 968 cards, every-card report target/every-card-partial.tsv written 2026-12-31 (a partial sweep, merged over the carried-over results)
 name	tier	failed	notes
 "Lifetime" Pass Holder	compiled	round-trip; structure (1 of 3 unexercised)	
@@ -1991,7 +1993,7 @@ Balduvian Shaman	verified
 Balduvian Trading Post	verified		
 Balduvian War-Makers	verified		
 Balduvian Warlord	compiled	round-trip	
-Balefang the Unslayable	unsupported	compiled (1 unsupported)	
+Balefang the Unslayable	verified		
 Balefire Dragon	verified		
 Balefire Liege	round-trip	structure (2 of 3 unexercised)	
 Baleful Ammit	verified		
@@ -14761,7 +14763,7 @@ Kamiz, Obscura Oculus	compiled	round-trip
 Kang Dynasty	compiled	round-trip; structure (1 of 2 unexercised)	
 Kang Prime	round-trip	structure (1 of 2 unexercised)	
 Kang the Conqueror	verified		
-Kang, Suspicious Captain	unsupported	compiled (1 unsupported)	
+Kang, Suspicious Captain	verified		
 Kang, Temporal Tyrant	verified		
 Kangee's Lieutenant	verified		
 Kangee, Aerie Keeper	round-trip	structure (2 of 4 unexercised)	
@@ -15196,7 +15198,7 @@ Kitsune Palliator	verified
 Kitsune Riftwalker	verified		
 Kitsune's Technique	verified		
 Kitsune, Dragon's Daughter	verified		
-Kitt Kanto, Mayhem Diva	compiled	round-trip	
+Kitt Kanto, Mayhem Diva	verified		
 Kiyomaro, First to Stand	verified		
 Kjeldoran Dead	verified		
 Kjeldoran Elite Guard	verified		
@@ -17332,7 +17334,7 @@ Merchant of Truth	verified
 Merchant of Venom	verified		
 Merchant of the Vale // Haggle	verified		
 Merchant's Dockhand	verified		
-Merciful Mandate	unsupported	compiled (1 unsupported)	
+Merciful Mandate	verified		
 Merciless Enforcers	verified		
 Merciless Eternal	verified		
 Merciless Eviction	verified		
@@ -19405,7 +19407,7 @@ Old Thrush	round-trip	structure (1 of 2 unexercised)
 Old-Growth Dryads	verified		
 Old-Growth Educator	verified		
 Old-Growth Troll	compiled	round-trip	
-Olinda the Oblivious	unsupported	compiled (1 unsupported)	
+Olinda the Oblivious	verified		
 Oliphaunt	verified		
 Olivia Voldaren	verified		
 Olivia's Attendants	verified		
@@ -20108,7 +20110,7 @@ Pay No Heed	verified
 Peace Strider	verified		
 Peace Talks	verified		
 Peace and Quiet	verified		
-Peace in Our Time	unsupported	compiled (1 unsupported)	
+Peace in Our Time	verified		
 Peace of Mind	verified		
 Peacekeeper	verified		
 Peacewalker Colossus	verified		
@@ -24202,7 +24204,7 @@ Selective Memory	verified
 Selective Obliteration	compiled	round-trip	
 Selective Snare	verified		
 Selenia, Dark Angel	verified		
-Selenia, the Cursed Heart	unsupported	compiled (1 unsupported)	
+Selenia, the Cursed Heart	verified		
 Selesnya Charm	verified		
 Selesnya Cluestone	verified		
 Selesnya Eulogist	verified		
@@ -27622,7 +27624,7 @@ Séance Board	verified
 T'Chaka, Venerable King	round-trip	structure (2 of 2 unexercised)	
 T'Challa, the Black Panther	verified		
 T'Pol, Vulcan Representative	verified		
-T'Pring, Never Parted	unsupported	compiled (1 unsupported)	
+T'Pring, Never Parted	verified		
 T-45 Power Armor	verified		
 TARDIS	verified		
 TCRI Building	verified		
@@ -27923,7 +27925,7 @@ Teferi's Protection	compiled	round-trip
 Teferi's Protege	verified		
 Teferi's Puzzle Box	verified		
 Teferi's Realm	verified		
-Teferi's Reproach	unsupported	compiled (1 unsupported)	
+Teferi's Reproach	verified		
 Teferi's Response	round-trip	structure (1 of 2 unexercised); fuzz-cast (never cast: never legal to cast)	
 Teferi's Sentinel	verified		
 Teferi's Talent	verified		
@@ -28394,7 +28396,7 @@ The Great Henge	verified
 The Great Mound	verified		
 The Grey Havens	verified		
 The Grim Captain's Locker	verified		
-The Guardian of Forever	unsupported	compiled (1 unsupported)	
+The Guardian of Forever	verified		
 The Haunt of Hightower	verified		
 The Hive	compiled	round-trip	
 The Holodeck	verified		
@@ -28566,7 +28568,7 @@ The Unagi of Kyoshi Island	verified
 The Unbeatable Squirrel Girl	verified		
 The Underworld Cookbook	verified		
 The Unicomplex	round-trip	structure (1 of 3 unexercised)	
-The Unluckiest Planeswalker	unsupported	compiled (2 unsupported)	
+The Unluckiest Planeswalker	unsupported	compiled (1 unsupported)	
 The Unspeakable	round-trip	structure (1 of 3 unexercised)	
 The Ur-Dragon	verified		
 The Ur-Sphinx	verified		
@@ -29771,7 +29773,7 @@ Tusked Colossodon	verified
 Tuskeri Firewalker	verified		
 Tuskguard Captain	verified		
 Tuvasa the Sunlit	verified		
-Tuvok, Chief Tactical Officer	unsupported	compiled (1 unsupported)	
+Tuvok, Chief Tactical Officer	verified		
 Tuya Bearclaw	verified		
 Tweeze	verified		
 Twenty-Toed Toad	verified		
@@ -29872,7 +29874,7 @@ Tyvar, the Pummeler	verified
 Tzaangor Shaman	compiled	round-trip	
 U.S.Agent, John Walker	verified		
 U.S.S. Cerritos, Following Up	verified		
-U.S.S. Defiant, Mirror Migrant	unsupported	compiled (1 unsupported)	
+U.S.S. Defiant, Mirror Migrant	verified		
 U.S.S. Defiant, Tough Little Ship	round-trip	structure (1 of 3 unexercised)	
 U.S.S. Discovery, at Black Alert	round-trip	structure (1 of 3 unexercised)	
 U.S.S. Enterprise-A, Free Spirit	verified		
