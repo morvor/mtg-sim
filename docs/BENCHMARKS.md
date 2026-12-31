@@ -44,6 +44,19 @@ runs made back to back only.
 | `card_pool/load_oracle_cards` | 746 ms | 723 – 749 ms | 5.7 ms | 10 | (not rerun: commit `9c57242`) |
 | `card_pool/compile_32159_cards` | 26.6 s | 26.4 – 26.7 s | 150 ms | 10 | (not rerun: commit `9c57242`) |
 
+`recompute` is 16% faster (criterion: −18 to −15%). The others are within this VM's run-to-run
+noise: three more alternating runs of `combat` (each binary first in turn) gave −0.1 to +5%,
+−1.5 to +2.8% and −1.5 to +2.3% for the base against the item's engine, and instruction counts
+(`valgrind --tool=callgrind`, deterministic) agree: the item's engine runs `combat`'s characteristic
+computations in 16% fewer instructions (2.20 billion against 2.62 for the same 3,599
+computations), and 20 default-deck games (`mtg-sim --games 20 --seed 9`) in 19.16 billion
+instructions against 19.17. The gains are on boards with many continuous effects, which these
+benchmarks hardly have: the item's two slow games are 8.3 times faster (`mtg-sim --properties
+--property replay --seed 1 --only 83 --players 4 --max-turns 40`: 604 s to 73 s) and 8% fewer
+instructions (a rare-mechanics random-deck game); see docs/agents/items/layers-perf-1.md.
+Before the item, the table was measured at commit `9c57242` (`game` 143.6 ms, `recompute` 1.41 ms,
+`mana` 418 / 379 µs and 1.87 ms, `combat` 1.70 ms) on a faster day of the VM.
+
 `recompute/64_phoenix_fleet_airships` was added later (item engine-fixes-dec23-5, Dec 23; the machine
 otherwise shared): median 1.02 ms (95% CI 1.019 – 1.023 ms, MAD 8 µs, 100 samples), against 32 ms
 before the item, timed once by hand when the slowness was found. The time grew with about the cube of
@@ -93,19 +106,6 @@ with the number of tokens and no longer with its square. Medians:
 | 2,187 | 1.62 s | 48 ms |
 | 6,561 | (not run) | 175 ms |
 | 16,384 (the most one creation makes) | (not run) | 540 ms |
-
-`recompute` is 16% faster (criterion: −18 to −15%). The others are within this VM's run-to-run
-noise: three more alternating runs of `combat` (each binary first in turn) gave −0.1 to +5%,
-−1.5 to +2.8% and −1.5 to +2.3% for the base against the item's engine, and instruction counts
-(`valgrind --tool=callgrind`, deterministic) agree: the item's engine runs `combat`'s characteristic
-computations in 16% fewer instructions (2.20 billion against 2.62 for the same 3,599
-computations), and 20 default-deck games (`mtg-sim --games 20 --seed 9`) in 19.16 billion
-instructions against 19.17. The gains are on boards with many continuous effects, which these
-benchmarks hardly have: the item's two slow games are 8.3 times faster (`mtg-sim --properties
---property replay --seed 1 --only 83 --players 4 --max-turns 40`: 604 s to 73 s) and 8% fewer
-instructions (a rare-mechanics random-deck game); see docs/agents/items/layers-perf-1.md.
-Before the item, the table was measured at commit `9c57242` (`game` 143.6 ms, `recompute` 1.41 ms,
-`mana` 418 / 379 µs and 1.87 ms, `combat` 1.70 ms) on a faster day of the VM.
 
 The machine is shared cloud hardware: expect a few percent of noise between runs, more
 for the sub-millisecond benchmarks. The random game is the game the current engine plays

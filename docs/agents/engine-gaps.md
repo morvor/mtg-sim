@@ -3443,3 +3443,12 @@ All S, and older than the item.
 
 - **Eight questions not fetched**: 6477, 6514, 6670, 6886, 7167, 7233, 7419 and 7758 (the site refused further requests, HTTP 429). They stay
   `open` in `docs/rulesguru/index.tsv` and in batch `rg-11`; how to ask for them: `docs/agents/items/rulesguru.md`.
+
+## Left by the review of engine-fixes-dec25-1, points 1, 2, 4 and 6 (Dec 31), older than the item
+
+- **Role tokens that one instruction creates for several creatures enter one after another** (XS): "for each of them, create a Monster Role token
+  attached to it" (Become Brutes) should create them at the same time (CR 608.2f), as every other "for each" instruction's tokens are now. What a token is
+  attached to as it enters is one field for the whole creation (`Game::token_attach`), so `simultaneous.rs` doesn't plan `Effect::CreateTokenAttached`.
+  Nothing on a Role sees another enter; only a token copy made instead (Moonlit Meditation on a creature with constellation) could tell.
+- **A token that isn't a creature is asked what it attacks** (XS, the question only): the Food that Peregrin Took adds to tapped and attacking tokens is
+  asked about as they are, though it never attacks (CR 506.3a), and so is any other permanent that isn't a creature put onto the battlefield attacking.
