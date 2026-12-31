@@ -75,6 +75,11 @@ pub struct Record {
     /// what it changed that event into, once the events at the same time had happened, as
     /// part of the same event (`Game::do_waiting_instead`).
     pub instead_of: Option<u64>,
+    /// An effect replaced all that the event this loss of life is part of does to reduce a life
+    /// total ("If your life total would be reduced to 0 or less"): these players' other losses
+    /// in it, in records of their own before this one, don't happen either
+    /// (`Game::replace_reduction`).
+    pub losses_replaced: Vec<u8>,
     /// In an "after" record: the objects the batch's events named and each object they
     /// became since (CR 400.7), (named id, later id).
     pub renamed: Vec<(u32, u32)>,
@@ -1295,6 +1300,19 @@ pub fn picked_def(def: &crate::ability::ReplacementDef) {
         let step = s.open.as_mut().and_then(|r| r.steps.last_mut());
         if let Some(c) = step.and_then(|st| st.cands.get_mut(st.picked)) {
             c.def = serde_json::to_value(def).ok();
+        }
+    });
+}
+
+/// The effect the last step picked replaces every loss of life of `players` in the event the
+/// open record's is part of ([`Record::losses_replaced`]).
+pub fn losses_replaced(players: &[PlayerId]) {
+    if !enabled() {
+        return;
+    }
+    STATE.with(|s| {
+        if let Some(r) = s.borrow_mut().open.as_mut() {
+            r.losses_replaced = players.iter().map(|p| p.0).collect();
         }
     });
 }

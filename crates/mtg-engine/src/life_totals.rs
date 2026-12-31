@@ -385,6 +385,7 @@ impl Game {
     pub(crate) fn replace_reduction(&mut self, p: PlayerId, applied: &[ReplKey]) -> Vec<ReplKey> {
         self.event_life.reduction_replaced.push(p);
         let whose = life_scope(self, p);
+        crate::replace_log::losses_replaced(&whose);
         let mut all = applied.to_vec();
         for (e, applied) in &self.event_life.others {
             if lost_by(e).is_some_and(|q| whose.contains(&q)) {

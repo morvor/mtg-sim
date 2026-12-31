@@ -110,10 +110,7 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    entered as Essence of the Wild: the reference has the game as the event was proposed),
    when the event is a keyword action our pipeline replaces as such, when damage is dealt
    as though its source had wither or infect (Everlasting Torment, Phyrexian Unlife: the
-   reference goes by the source's keywords), when "if an effect would put one or more
-   counters" applies to a cost's, damage's or turn-based action's counters because another
-   effect changed how many (Doubling Season after Pir, CR 614.16: not in the reference until
-   `docs/agents/items/replace-ref-614-16.md` is done), or in a game in which teams share a
+   reference goes by the source's keywords), or in a game in which teams share a
    life total (CR 810.9). Since user-decisions-dec23-d such a game's groups are compared if
    all they do is put counters and deal damage that changes no player's life (to creatures,
    or with infect), and no effect is about opponents (to the reference a teammate is one).
@@ -165,6 +162,34 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    `paid` (`EvSnap::LoseLife`), and given to the reference as its `PayLife`; both sides'
    payments are compared as losses of life, the reference's whether an effect changed them
    (`LoseLife`, its reading 33) or not (`PayLife`).
+   Since replace-ref-614-16:
+   - Who puts counters and creates tokens (CR 614.16; the reference's reading 5): of the event
+     as it was proposed, whether an effect puts the counters (of each player's part, when
+     several put them: `CounterPart::by_effect`) or creates the tokens (not a cost's: Varchild's
+     War-Riders); of the effects on them, whether their words are "if an effect would"
+     (`effect_only`; ours has `ReplacementEvent::CreateTokensByEffect` for tokens). What another
+     effect makes of that is each side's own to work out. Before, "if an effect would put"
+     on the counters of a cost, of damage or of a turn-based action was skipped.
+   - "If your life total would be reduced to 0 or less, instead transform this creature and your
+     life total becomes 3. Then if this creature didn't transform this way, you lose the game."
+     (Enduring Angel) is the reference's `life_reduced`. The reference has no transforming: the
+     translation says of a permanent that can't transform (`ObjSnap::can_transform`: a token, a
+     single-faced copy) that its controller loses the game, and that one that can does turn over
+     isn't compared. The losses an effect replaced together (`Record::losses_replaced`) are taken
+     out of the other records of the event.
+   - "If a source (a spell, a creature) would deal damage ..., prevent that damage and ..." is
+     `prevent_each` (its reading 26; by the words, `ast::prevent_each`): The Mindskinner, with
+     "each opponent mills that many cards", and Hostility, with a token for each 1 damage. "That
+     many" is the damage, "prevented this way" what was prevented (its reading 28).
+   - Milling: effects on how many cards a player mills (The Water Crystal, Bruvac) change the
+     reference's `mill`, which it expands into the zone changes compared.
+   - "A permanent your team controls" (Pir) is yours, in a game without shared life totals; in
+     one with them the effect isn't translated.
+
+   Still skipped, not being in the reference: transforming itself, shared life totals, another
+   token added to those created (Peregrin Took's Food), a multiple or a part of the damage ("mill
+   twice that many cards", Angel of Suffering; Sokrates, Athenian Teacher), and keyword actions
+   other than milling.
 3. **Replay** (`compare.rs`): our players' choices (which effect to apply, optional
    effects, copy and "as enters" choices, objects chosen) are replayed by value as
    `Policy::Scripted`, each of the reference's decisions taking the first compatible
@@ -290,7 +315,7 @@ simultaneous event compared as one step, what's done instead of part of it inclu
   only, so that random games put such cards together.
 - A corpus deck (`decks/corpus.txt`): the corpus's cards and their enablers.
 - `damage <from> <count>` (`damage.rs`): boards at random with a few of the permanents with an
-  effect on damage, shield counters, shields and redirections by spells, and one batch of damage;
+  effect on damage (and Enduring Angel, since replace-ref-614-16), shield counters, shields and redirections by spells, and one batch of damage;
   more of them put effects together in a minute than thousands of games do. The players choose at
   random (a difference on a board where a shield was divided among several recipients is at the
   reading `shield-divided-among-recipients`: ours asks for it before anything else); with

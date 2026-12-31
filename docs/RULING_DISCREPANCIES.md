@@ -230,6 +230,15 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Engine: the copy is cast for its mana cost, with the mana abilities its controller activates as the ability resolves (CR 608.2g); with no mana it isn't cast; Blaze's X is what's paid for.
 - Recorded: no exemption: both texts are cited on spells cast without paying their mana costs; register `ruling-contradicting-oracle-gives-way`; tests `tests/cards/libraries_7.rs` (`q_stacking_the_deck_the_copy_has_to_be_paid_for`, `kuroki_casts_a_spell_from_the_hand_of_an_opponent_who_draws_four`).
 
+### The Mindskinner: "with that opponent milling" for "each opponent mills"
+- Kind: template error
+- Status: open for review
+- Ruling, The Mindskinner (2024-09-20): "If you somehow control more than one of The Mindskinner, the multiple replacement effects will have no effect. Damage dealt to an opponent by a source you control will be replaced only once with that opponent milling that many cards."
+- Conflicts with: the card's Oracle text, printed so in Duskmourn: House of Horror (2024-09-27), its only set: "If a source you control would deal damage to an opponent, prevent that damage and each opponent mills that many cards." With several opponents all of them mill, not only the one the damage would have been dealt to.
+- Evidence: the ruling is worded after Undead Alchemist's: "If you control multiple Undead Alchemists, the multiple replacement abilities will have no added effect. Combat damage dealt to a player by a Zombie you control will be replaced only once with cards being put into that player's graveyard." (2011-09-22), right for that card ("If a Zombie you control would deal combat damage to a player, instead that player mills that many cards."). The Duskmourn: House of Horror release notes (https://magic.wizards.com/en/news/feature/duskmourn-house-of-horror-release-notes, read Dec 31) have the ruling in the same words, beside the card's text with "each opponent": it isn't a copying error of the data. In a two-player game the two say the same. The rest of the ruling (one replacement, whatever the number of Mindskinners) agrees with the card. Found in work item replace-ref-614-16.
+- Engine: each opponent mills that many cards, once for each source and each opponent damaged, whatever the number of Mindskinners.
+- Recorded: exemption `docs/rulings-exemptions/replace-ref-614-16.tsv` ("with that opponent milling that many cards"; the rest stays cited); register `ruling-contradicting-oracle-gives-way`, `prevention-of-a-sources-damage-happens-for-each`; tests `tests/cr/r614_006_what_leaves_in_an_event_applies_to_all_of_it.rs` (`damage_to_several_opponents_is_prevented_separately_for_each`), `tests/rulings/r_p219_mill_replacements.rs` (`two_mindskinners_replace_the_damage_only_once`).
+
 ## Copying errors
 
 ### Run Out of Town: "controller" for "owner"

@@ -24,12 +24,14 @@ use crate::{compare_records, translate};
 /// The most ways to choose that are tried on one board.
 const WAYS: usize = 400;
 
-/// The names, sorted, of the permanent cards with a static ability's effect on damage that are
-/// fully supported.
+/// The names, sorted, of the permanent cards with a static ability's effect on damage, or on what
+/// reduces a life total (Enduring Angel), that are fully supported.
 pub fn cards() -> Vec<String> {
     fn on_damage(e: &ReplacementEvent) -> bool {
         match e {
-            ReplacementEvent::Damage { .. } | ReplacementEvent::NoncombatDamage { .. } => true,
+            ReplacementEvent::Damage { .. }
+            | ReplacementEvent::NoncombatDamage { .. }
+            | ReplacementEvent::LifeReducedTo { .. } => true,
             ReplacementEvent::Where { event, .. } => on_damage(event),
             _ => false,
         }
@@ -45,7 +47,10 @@ pub fn cards() -> Vec<String> {
         let texts = faces
             .filter_map(|f| f.oracle_text.as_ref())
             .chain(&c.oracle_text);
-        if !texts.into_iter().any(|x| x.contains("damage")) {
+        if !texts
+            .into_iter()
+            .any(|x| x.contains("damage") || x.contains("life total"))
+        {
             continue;
         }
         let Some(def) = db.get(&c.name).filter(|d| d.is_fully_supported()) else {
@@ -549,6 +554,7 @@ pub fn as_in_the_reference(seed: u64, cards: &[String]) -> Option<Compared> {
     let b = Board::new(seed, cards);
     let mut input: Option<r::Input> = None;
     let ours = each_way(&b, |_, _, records| {
+        let records = &*translate::without_replaced_losses(records);
         let groups = translate::groups(records);
         let damage = |g: &&translate::Group| matches!(g.primary[0].event, EvSnap::Damage { .. });
         let c = compare::compare(groups.iter().find(damage)?, None);

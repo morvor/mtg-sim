@@ -269,6 +269,44 @@ fn the_sides_agree_on_counters_no_effect_put_until_one_changed_how_many() {
     }
 }
 
+/// What replace-ref-614-16 has the sides compare (each scenario checks the numbers the rules
+/// give): an effect's counters and tokens (614.16), a life total reduced to 0 (Enduring Angel),
+/// what follows a prevention for each source and opponent (615.5), and effects on milling.
+#[test]
+fn the_sides_agree_on_what_replace_ref_614_16_added() {
+    let mut bad = Vec::new();
+    for name in [
+        "pir_and_doubling_season_with_a_plus_two",
+        "pir_vorinclex_and_doubling_season_with_a_plus_two",
+        "vorinclex_pir_and_doubling_season_with_a_plus_two",
+        "pir_and_a_sagas_next_chapter",
+        "pir_and_doubling_season_with_a_sagas_next_chapter",
+        "enduring_angel_and_life_gained_in_the_same_event",
+        "enduring_angel_not_needed_for_life_gained_in_the_same_event",
+        "enduring_angel_with_tainted_remedy_and_lifelink",
+        "enduring_angel_with_tainted_remedy",
+        "a_clone_of_enduring_angel_cant_transform",
+        "mindskinner_with_sources_damaging_two_opponents",
+        "mindskinner_with_two_sources_damaging_one_opponent",
+        "mindskinner_and_the_water_crystal_with_two_opponents",
+        "mindskinner_and_the_water_crystal_with_one_opponent_damaged",
+        "mindskinner_and_damage_that_cant_be_prevented",
+        "the_water_crystal_and_bruvac",
+        "bruvac_and_the_water_crystal",
+        "undead_alchemist_and_the_water_crystal",
+        "hostility_with_a_spell_damaging_two_opponents",
+        "hostility_and_doubling_season_with_two_opponents",
+        "war_riders_upkeep_with_primal_vigor",
+        "war_riders_upkeep_with_doubling_season_and_primal_vigor",
+    ] {
+        let st = statuses(name);
+        if st.is_empty() || !st.iter().all(|s| matches!(s, Status::Agree)) {
+            bad.push(format!("{name}: {st:?}"));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
 #[test]
 fn damage_dealt_as_though_its_source_had_infect_isnt_compared() {
     // Phyrexian Unlife: "As long as you have 0 or less life, all damage is dealt to you as
@@ -370,6 +408,7 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
         "vorinclex_and_the_time_counters_of_a_suspended_card",
         "melira_infect",
         "notion_thief_after_a_draw_from_an_empty_library",
+        "war_riders_upkeep_with_doubling_season",
     ];
     let mut untriaged = Vec::new();
     let mut nothing_compared = Vec::new();

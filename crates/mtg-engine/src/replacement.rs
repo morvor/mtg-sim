@@ -3084,6 +3084,12 @@ impl Game {
                                     .entry(crate::prevention::THAT_DAMAGE)
                                     .or_insert(0) += amount as i64;
                             }
+                            // A shield counter is removed as the damage would be dealt (Family's
+                            // Favor's ruling), so before what another effect does as well,
+                            // whichever damage was looked at first.
+                            None if crate::counter_rules::is_shield_prevention(&cand.key) => {
+                                list.insert(0, (key, c, e))
+                            }
                             None => list.push((key, c, e)),
                         },
                         None => self.post_replacement_effects.push((c, e)),

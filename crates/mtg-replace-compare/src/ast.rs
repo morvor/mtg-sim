@@ -17,8 +17,8 @@ use mtg_engine::ability::{
 use mtg_engine::types::{CardType as ACardType, Color as AColor};
 use mtg_replace_ref::{
     Action, AmountExpr, CardType, Chars, ChoiceSet, Color, Effect, EffectId, ObjExpr, ObjFilter,
-    Origin, Pattern, PlayerExpr, PlayerRel, PlayersExpr, PreventAmount, RecipientExpr, RecipientFilter, Step,
-    Template, TokenSpec, Zone,
+    Origin, Pattern, PlayerExpr, PlayerRel, PlayersExpr, PreventAmount, RecipientExpr,
+    RecipientFilter, Step, Template, TokenSpec, Zone,
 };
 
 /// What a definition is translated against.
@@ -163,6 +163,19 @@ pub fn filter(f: &Filter, cx: &Cx, entering: bool) -> Option<ObjFilter> {
                 merge(&mut o, filter(x, cx, entering)?)?;
             }
         }
+        // "A permanent your team controls" (Pir, Imaginative Rascal; CR 102.4): yours, in a game
+        // without teams (`translate` leaves the effect out of one with them).
+        Filter::Or(v)
+            if matches!(
+                v.as_slice(),
+                [
+                    Filter::ControlledBy(ab::PlayerRel::You),
+                    Filter::ControlledBy(ab::PlayerRel::Teammate)
+                ]
+            ) =>
+        {
+            o.controller = Some(PlayerRel::You);
+        }
         Filter::Or(v) => {
             // Only a list of card types, of subtypes or of colors.
             let parts: Vec<ObjFilter> = v
@@ -226,6 +239,9 @@ pub fn filter(f: &Filter, cx: &Cx, entering: bool) -> Option<ObjFilter> {
         Filter::Named(n) => o.name = Some(n.to_string()),
         Filter::HasCounter(Some(k)) => o.has_counter = Some(k.to_string()),
         Filter::InZone(z) => o.zone = Some(zone(*z)?),
+        // A card or a copy on the stack (CR 112.1); the source of an ability's damage is
+        // never the ability (CR 113.7).
+        Filter::Spell => o.zone = Some(Zone::Stack),
         Filter::In(sel) => match sel.as_ref() {
             Sel::This => o.this = true,
             Sel::AttachedTo => o.is = Some(cx.attached?),
@@ -806,6 +822,12 @@ fn owned_zones(s: &Sel) -> Option<Vec<Zone>> {
 }
 
 fn token_spec(s: &ab::TokenSpec) -> Option<TokenSpec> {
+    let keywords = || {
+        s.abilities.iter().filter_map(|a| match &a.kind {
+            ab::AbilityKind::Keyword(k) => Some(k),
+            _ => None,
+        })
+    };
     Some(TokenSpec {
         chars: Chars {
             name: s.name.to_string(),
@@ -816,6 +838,13 @@ fn token_spec(s: &ab::TokenSpec) -> Option<TokenSpec> {
                 .collect::<Option<_>>()?,
             subtypes: s.subtypes.iter().map(|t| t.to_string()).collect(),
             colors: s.colors.iter().map(color).collect(),
+            keywords: keywords()
+                .map(|k| format!("{:?}", k.kind).to_lowercase())
+                .collect(),
+            toxic: keywords()
+                .filter(|k| k.kind == mtg_engine::keywords::KeywordKind::Toxic)
+                .filter_map(|k| u32::try_from(k.n?).ok())
+                .sum(),
             power: s.power.map(i64::from),
             toughness: s.toughness.map(i64::from),
             ..Default::default()

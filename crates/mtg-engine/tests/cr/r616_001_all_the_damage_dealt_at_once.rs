@@ -488,6 +488,48 @@ fn a_spells_prevention_of_all_damage_is_for_all_the_sources() {
     }
 }
 
+/// A permanent loses its shield counter "at the same time" as the damage would be dealt, so what
+/// Channel Harm deals to it for the other damage prevented isn't prevented by that counter too,
+/// whichever damage is looked at first.
+#[test]
+fn a_shield_counter_is_removed_before_what_another_prevention_does_as_well() {
+    cr!("122.1c", "615.5");
+    ruling!(
+        "Family's Favor",
+        "loses its last shield counter at the same time it deals combat damage to a player"
+    );
+    supported(&["Channel Harm"]);
+    for shielded_first in [true, false] {
+        let mut t = TestGame::new(2);
+        let shielded = t.battlefield(P0, "Wall of Stone");
+        t.g.obj_mut(shielded)
+            .counters
+            .insert(counters::SHIELD.into(), 1);
+        let ogre = t.battlefield(P1, "Gray Ogre");
+        t.lands(P0, "Plains", 6);
+        t.set_step(P1, Step::BeginningOfCombat);
+        let harm = t.hand(P0, "Channel Harm");
+        t.cast(P0, harm).target(shielded).go();
+        t.resolve_all();
+        picks(&mut t, P0, &["Shield counter"]);
+        t.answer_yes(P0, true);
+        let mut damage = vec![
+            (ogre, Entity::Object(shielded), 2),
+            (ogre, Entity::Player(P0), 3),
+        ];
+        if !shielded_first {
+            damage.reverse();
+        }
+        t.g.deal_damage_batch(damage, true);
+        t.resolve_all();
+        assert_eq!(t.life(P0), 20);
+        assert_eq!(t.counters(shielded, counters::SHIELD), 0);
+        let dealt = dealt_to(&t, shielded);
+        let dealt: Vec<_> = dealt.iter().map(|x| (x.1, x.2)).collect();
+        assert_eq!(dealt, vec![(3, false)], "shielded first: {shielded_first}");
+    }
+}
+
 /// Comeuppance prevents all of the damage or, Force Bubble chosen, none of it, though it deals
 /// damage to each creature whose damage it prevented.
 #[test]

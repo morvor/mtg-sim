@@ -3141,6 +3141,7 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   **Done (engine-fixes-dec24-2, Dec 25):** it's restored.
 - If The Mindskinner or Hostility becomes comparable, the test of the wording in `mtg-replace-compare/src/translate.rs` needs "a source you control" and "a spell
   you control".
+  **Done (replace-ref-614-16, Dec 31):** by the words (`ast::prevent_each`), and both are compared.
 - **Questions still put clumsily** (S; the game itself is right): Mizzix, Replica Rider ("The permanent cards among it gains haste"), Winnowing ("among each
   permanent chosen this way").
   **Done (engine-fixes-dec24-2, Dec 25).**
@@ -3201,6 +3202,8 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   cumulative upkeep create twice as many Survivors, though "an effect" doesn't create them: a cost does (614.16, and Gather
   Specimens' ruling of 2008-10-01). `ReplEvent::CreateTokens` doesn't say how the tokens come to be created, as
   `ReplEvent::AddCounters` does (`CounterOrigin`), nor does the replacement reference. The only such cost.
+  **Done (replace-ref-614-16, Dec 31):** `ReplEvent::CreateTokens::by_effect` and `ReplacementEvent::CreateTokensByEffect`
+  (`tests/cr/r614_016_tokens_created_as_a_cost.rs`), and the replacement reference says it too.
 
 ## Left by xmage-tests-2 (Dec 25; its review), older than the item
 
@@ -3423,3 +3426,10 @@ All S, and older than the item.
   targets that are alike count as mandatory, but not the choice of which of two identical permanents to keep, so the game goes on to the action limit
   (`mtg-sim --every-card --from 3234 --count 1 --game 0 --max-turns 30`: over 60 s, so the sweep reports it as slow). Older than the item: the sweep's
   decks change with the card pool, and this one now has the Queen on both sides with nothing else to assimilate.
+
+## Left by replace-ref-614-16 (Dec 31)
+
+- **"You may create a token. If you do, ..." and "if an effect would create"** (XS; a question for the rules, no card known to be played wrongly). By CR 118.12 such an
+  instruction is a cost paid as the spell or ability resolves, and a cost isn't an effect (614.16, register `tokens-of-a-cost-a-replacement-effect-changed-are-created-by-an-effect`);
+  the engine has the tokens created by the effect that says so, so Doubling Season applies, and the comparison states the same fact to the reference. What the
+  reference was told isn't evidence for either.

@@ -170,7 +170,7 @@ fn two_mindskinners_replace_the_damage_only_once() {
     cr!("615.1a", "616.1");
     ruling!(
         "The Mindskinner",
-        "If you somehow control more than one of The Mindskinner, the multiple replacement effects will have no effect. Damage dealt to an opponent by a source you control will be replaced only once with that opponent milling that many cards."
+        "If you somehow control more than one of The Mindskinner, the multiple replacement effects will have no effect. Damage dealt to an opponent by a source you control will be replaced only once"
     );
     supported("The Mindskinner");
     let mut t = TestGame::new(2);

@@ -15,6 +15,7 @@ use mtg_replace_ref::{
     Action, AmountExpr, Cause, Chars, Effect, Event, Input, ObjFilter, Origin, Pattern, PlayerExpr,
     PlayerRel, PreventAmount, RecipientFilter, Target, Template, Zone,
 };
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 /// The records of one comparison: the events offered as one simultaneous step and the
@@ -124,6 +125,33 @@ pub fn groups(records: &[Record]) -> Vec<Group<'_>> {
         g.primary.sort_by_key(|r| r.seq);
     }
     out
+}
+
+/// `records` without the losses of life another record's effect replaced with its own event's
+/// ([`Record::losses_replaced`]): their records, before it, have them as they were offered.
+pub fn without_replaced_losses(records: &[Record]) -> Cow<'_, [Record]> {
+    if records.iter().all(|r| r.losses_replaced.is_empty()) {
+        return Cow::Borrowed(records);
+    }
+    let mut out = records.to_vec();
+    let same_event = |a: &Record, b: &Record| {
+        let of = |r: &Record| (r.label.clone(), r.batch, r.followup, r.instead_of);
+        matches!(a.event, EvSnap::GainLife { .. } | EvSnap::LoseLife { .. }) && of(a) == of(b)
+    };
+    for (i, by) in records.iter().enumerate() {
+        if by.losses_replaced.is_empty() {
+            continue;
+        }
+        for r in out[..i].iter_mut().rev() {
+            if !same_event(r, by) {
+                break;
+            }
+            r.results.retain(|e| {
+                !matches!(e, EvSnap::LoseLife { player, .. } if by.losses_replaced.contains(player))
+            });
+        }
+    }
+    Cow::Owned(out)
 }
 
 /// The permanents whose destruction the batch offered.
@@ -1309,6 +1337,11 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
             .iter()
             .any(|st| st.conditional && !fixed(st) && !held_throughout(st))
         {
+            continue;
+        }
+        // "A permanent your team controls" (Pir): the reference knows no teammates.
+        let of_a_team = |st: &&StaticSnap| st.def.to_string().contains("\"Teammate\"");
+        if first.state.shared_life && parts.iter().any(of_a_team) {
             continue;
         }
         let Some(o) = first.state.objects.iter().find(|o| o.id == *source) else {

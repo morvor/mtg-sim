@@ -1,5 +1,12 @@
 # replace-ref-614-16: the end of CR 614.16 in the replacement reference
 
+**Done (Dec 31).** The reference has the end of 614.16, readings 25 and 26 as the user decided them, "that many", "once for" and life paid (`crates/mtg-replace-ref/README.md`, readings 5, 25, 26, 28, 32 and 33);
+`mtg-replace-compare` states who puts counters and creates tokens, translates Enduring Angel, The Mindskinner, Hostility and effects on milling, has 23 more scenarios and no longer skips "if an effect would put" on
+what a cost, damage or a turn-based action puts (its README, "Since replace-ref-614-16"). Found on the way, all in the engine: tokens created as a cost were doubled by "if an effect would create"
+(`tests/cr/r614_016_tokens_created_as_a_cost.rs`), players told to mill at the same time milled one after another (608.2f; `tests/cr/r608_002f_players_mill_at_the_same_time.rs`), and a shield counter could be removed
+after what Channel Harm deals (`r616_001_all_the_damage_dealt_at_once.rs`). Left: what the comparison still skips (its README: transforming, shared life totals, a token of another kind added, a multiple or a part
+of the damage), and the question about tokens a player may create to do something else (docs/agents/engine-gaps.md, "Left by replace-ref-614-16").
+
 WHY: the review of xmage-tests-1 (Dec 24) found that neither the engine nor `crates/mtg-replace-ref` had the end of 614.16 (XMage's `DoublingSeasonTest`, `PutCountersCostTest` and `SagaLoreCountersTest`
 play it). The engine has it now (`tests/cr/r614_016_audit_by_replacement.rs`); `mtg-replace-compare` skips the groups where it matters, with the reason counted ("CR 614.16; not yet in the reference").
 
