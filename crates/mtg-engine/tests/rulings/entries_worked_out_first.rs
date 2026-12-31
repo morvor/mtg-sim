@@ -669,3 +669,37 @@ fn permanents_entering_together_see_what_players_do_as_one_of_them_enters() {
         assert_eq!(tokens, zombies, "Tormod enters: {tormod_enters}");
     }
 }
+
+/// The other way around, a permanent that leaves as one of them enters isn't there right after
+/// the event: Vilis, returned to its owner's hand as Rescuer Sphinx enters, doesn't see the life
+/// paid as Phyrexian Processor enters with it.
+#[test]
+fn a_permanent_leaving_as_another_enters_doesnt_see_what_players_do_then() {
+    cr!("603.6d", "603.10", "119.4");
+    interp!("done-as-a-permanent-enters-is-part-of-its-entering");
+    supported("Rescuer Sphinx");
+    for names in [
+        ["Rescuer Sphinx", "Phyrexian Processor"],
+        ["Phyrexian Processor", "Rescuer Sphinx"],
+    ] {
+        for (returned, drawn) in [("Vilis, Broker of Blood", 0), ("Grizzly Bears", 3)] {
+            let mut t = game();
+            let vilis = t.battlefield(P0, "Vilis, Broker of Blood");
+            let bears = t.battlefield(P0, "Grizzly Bears");
+            let hand = t.hand_size(P0);
+            let back = if returned == "Grizzly Bears" {
+                bears
+            } else {
+                vilis
+            };
+            t.answer_yes(P0, true);
+            t.answer_choose(P0, &[obj(back)]);
+            t.answer(P0, DecisionKind::Number, Answer::Number(3));
+            enter_together(&mut t, &names.map(|n| (P0, n)));
+            t.resolve_all();
+            assert_eq!(t.zone(back), Zone::Hand(P0), "{names:?} {returned}");
+            assert_eq!(t.life(P0), 17, "{names:?} {returned}");
+            assert_eq!(t.hand_size(P0), hand + 1 + drawn, "{names:?} {returned}");
+        }
+    }
+}

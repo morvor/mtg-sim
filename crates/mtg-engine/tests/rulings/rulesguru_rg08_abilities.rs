@@ -497,6 +497,89 @@ fn both_names_chosen_for_a_petrified_hamlet_count() {
 }
 
 #[test]
+fn both_names_chosen_for_a_petrified_hamlets_copied_ability_count() {
+    cr!("607.2d", "707.10b");
+    ruling!(
+        "Strionic Resonator",
+        "If a triggered ability is linked to a second ability, copies of that triggered ability are also linked to that second ability."
+    );
+    interp!("the-chosen-name-is-any-name-chosen");
+    // The copy names Wasteland, then the ability itself Strip Mine; Ghost Quarter isn't named.
+    let mut t = game(&["Strionic Resonator", "Petrified Hamlet"]);
+    let resonator = t.battlefield(P0, "Strionic Resonator");
+    let lands = ["Wasteland", "Strip Mine", "Ghost Quarter"].map(|n| t.battlefield(P1, n));
+    let target = t.battlefield(P0, "Mishra's Factory");
+    t.enter(P0, "Petrified Hamlet");
+    t.settle();
+    assert_eq!(t.stack_len(), 1);
+    let ability = *t.g.stack.last().unwrap();
+    add_mana(&mut t, P0, "CC");
+    t.activate(P0, resonator, 0, &[o(ability)]).unwrap();
+    t.resolve();
+    assert_eq!(t.stack_len(), 2);
+    for name in ["Wasteland", "Strip Mine"] {
+        t.answer(P0, DecisionKind::Name, Answer::Text(name.into()));
+    }
+    t.resolve_all();
+    let destroys = lands.map(|land| {
+        let abilities = t.obj_now(land).chars.abilities.clone();
+        let activated =
+            |a: &&ability::Ability| matches!(a.kind, ability::AbilityKind::Activated(_));
+        let n = (abilities.iter().filter(activated))
+            .position(|a| a.text.contains("estroy"))
+            .unwrap();
+        t.g.turn.priority = Some(P1);
+        t.activate(P1, land, n, &[o(target)]).is_ok()
+    });
+    assert_eq!(destroys, [false, false, true]);
+}
+
+/// The delayed ability chapter III made keeps the name chosen before it, though another is
+/// chosen for the same Saga that turn.
+#[test]
+fn medomais_prophecys_delayed_ability_keeps_the_name_it_began_with() {
+    cr!("608.2h", "603.7a", "607.2d", "715.3c");
+    ruling!(
+        "Medomai's Prophecy",
+        "If lore counters are removed from a Saga, the appropriate chapter abilities will trigger again when the Saga receives lore counters."
+    );
+    interp!("lasting-effect-keeps-the-choice-it-began-with");
+    let mut t = game(&["Medomai's Prophecy", "Hex Parasite"]);
+    stack_library(&mut t, P0, &["Forest"; 8]);
+    let saga = t.battlefield(P0, "Medomai's Prophecy");
+    let parasite = t.battlefield(P0, "Hex Parasite");
+    for name in ["Shock", "Divination"] {
+        t.answer(P0, DecisionKind::Name, Answer::Text(name.into()));
+    }
+    // Chapter II names Shock, and chapter III makes the delayed ability.
+    for _ in t.counters(saga, "lore")..3 {
+        t.g.add_counters(o(saga), "lore", 1, None);
+        t.resolve_all();
+    }
+    // Two counters removed and one put back: chapter II again, naming Divination.
+    t.answer(P0, DecisionKind::X, Answer::Number(2));
+    t.answer(P0, DecisionKind::Number, Answer::Number(2));
+    add_mana(&mut t, P0, "CCB");
+    t.activate(P0, parasite, 0, &[o(saga)]).unwrap();
+    t.resolve();
+    assert_eq!(t.counters(saga, "lore"), 1);
+    t.g.add_counters(o(saga), "lore", 1, None);
+    t.resolve_all();
+    let named = |(_, d): &(PlayerId, Decision)| matches!(d, Decision::NameCard { .. });
+    assert_eq!(t.asked().iter().filter(|d| named(d)).count(), 2);
+    let hand = t.hand_size(P0);
+    // Divination draws its own two cards only; Shock two for the delayed ability.
+    let divination = t.hand(P0, "Divination");
+    cast_for(&mut t, P0, divination, "CCU", &[]);
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), hand + 2);
+    let shock = t.hand(P0, "Shock");
+    cast_for(&mut t, P0, shock, "R", &[Entity::Player(P1)]);
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), hand + 2 + 2);
+}
+
+#[test]
 fn protection_from_the_chosen_name_is_from_every_name_chosen() {
     cr!("607.2d", "702.16b", "607.5a");
     interp!("the-chosen-name-is-any-name-chosen");
