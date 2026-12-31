@@ -11,14 +11,16 @@ fn it_enters_and_cards_are_milled_first() {
         // the battlefield tapped."
         ("Lumra, Bellow of the Woods", |t, n| {
             t.lands(P0, "Wastes", 2);
+            // (Lumra is P1's by then, with as much power as P1 controls lands.)
+            t.lands(P1, "Wastes", 3);
             let old = t.graveyard(P0, "Island");
             let arbor = t.graveyard(P0, "Dryad Arbor");
             t.graveyard(P0, "Sol Ring");
             t.graveyard(P1, "Forest");
             t.library_top(P0, "Forest");
             let [a, b, c, d] = stack_lib(t, ["Forest", "Shock", "Barren Moor", "Grizzly Bears"]);
-            let l = arrives(t, n);
-            let mut want = vec![To(b, GRAVE), To(d, GRAVE), Pt(l, 6, 6)];
+            arrives(t, n);
+            let mut want = vec![To(b, GRAVE), To(d, GRAVE)];
             for x in [old, arbor, a, c] {
                 want.extend([To(x, FIELD), Taps(x)]);
             }
@@ -35,7 +37,6 @@ fn it_enters_and_cards_are_milled_first() {
             t.library_top(P0, "Forest");
             let [a, b, c, d] = stack_lib(t, ["Forest", "Shock", "Barren Moor", "Grizzly Bears"]);
             arrives(t, n);
-            jump(t, P0);
             aim(t, old);
             let s = Snap::of(t);
             t.resolve();
@@ -43,6 +44,18 @@ fn it_enters_and_cards_are_milled_first() {
             s.now(t, &[a, b, c, d].map(|x| To(x, GRAVE)));
             tgt(t, &[old, arbor, a, c]);
             does(t, &[To(old, FIELD), Taps(old)]);
+            // With three cards in the library P0 doesn't mill four (as with Wick's Patrol: "mill
+            // three cards. When you do, ...").
+            ruling!(
+                "Wick's Patrol",
+                "you'll mill as many cards as you can, but the reflexive ability won't trigger."
+            );
+            for x in t.g.player(P0).library.clone() {
+                vanish(t, x);
+            }
+            let three = stack_lib(t, ["Forest", "Shock", "Barren Moor"]);
+            comes(t, n);
+            does(t, &three.map(|x| To(x, GRAVE)));
         }),
         // "When this Spacecraft enters, mill three cards, then return a creature or Spacecraft
         // card from your graveyard to your hand."
@@ -181,7 +194,9 @@ fn it_enters_and_a_target_card_in_a_graveyard_is_returned() {
             t.graveyard(P1, "Memnite");
             t.g.gain_life(P0, 1);
             next_main(t, P1);
+            // (Another player's life; and gaining 0 life isn't gaining life.)
             t.g.gain_life(P1, 3);
+            t.g.gain_life(P0, 0);
             aim(t, b);
             let j = arrives(t, n);
             tgt(t, &[a, b]);
@@ -238,13 +253,13 @@ fn it_enters_and_a_target_card_in_a_graveyard_is_returned() {
         // graveyard to its owner's hand."
         ("Vampire Charmseeker", |t, n| {
             let [a, b, c, _] = bury(t, ["Terminate", "Memnite", "Divination", "Sol Ring"]);
-            let [x, y] = ["Shock", "Watchwolf"].map(|c| t.graveyard(P1, c));
+            let [x, y, z] = ["Shock", "Watchwolf", "Divination"].map(|c| t.graveyard(P1, c));
             t.graveyard(P1, "Pacifism");
             let v = {
                 aim(t, x);
                 arrives(t, n)
             };
-            tgt(t, &[a, b, c, x, y]);
+            tgt(t, &[a, b, c, x, y, z]);
             does(t, &[To(x, Zone::Hand(P1))]);
             vanish(t, v);
             aim(t, c);
@@ -315,37 +330,54 @@ fn it_enters_and_a_target_card_in_a_graveyard_is_returned() {
         // from your graveyard to the battlefield, where X is the number of times this enchantment
         // was kicked."
         ("Marshal's Anthem", |t, n| {
-            cr!("702.33c", "107.3i", "115.6", "400.7d");
+            cr!("702.33c", "107.3", "115.6", "400.7d");
             let [a, b, c, _] = bury(t, ["Watchwolf", "Memnite", "Hill Giant", "Sol Ring"]);
             t.graveyard(P1, "Memnite");
             let cost = ["Wastes", "Plains"];
             aims(t, &[a, b]);
-            multikicked(t, n, &cost, 2);
+            let twice = multikicked(t, n, &cost, 2);
             tgt_n(t, (0, 2), &[a, b, c]);
             does(t, &[To(a, FIELD), To(b, FIELD)]);
             for o in ["Savannah Lions", "Memnite", "Watchwolf"] {
                 enters(t, P0, o, 0);
             }
-            // Once, and no target; and not at all (whether or not it's then on the stack).
+            // Once, and no target.
             aims(t, &[]);
             multikicked(t, n, &cost, 1);
             tgt_n(t, (0, 1), &[c]);
             does(t, &[]);
+            // Not at all (whether or not it's then on the stack): cast, put onto the battlefield,
+            // or a copy of the one that was kicked twice.
             ruling!(
                 "Marshal's Anthem",
                 "If you put a permanent with a kicker ability onto the battlefield without casting it, you can't kick it."
             );
-            multikicked(t, n, &cost, 0);
-            t.answer_targets(P0, &[obj(c)]);
-            let s = Snap::of(t);
-            t.resolve_all();
-            t.clear_answers();
-            s.now(t, &[]);
+            ruling!(
+                "Marshal's Anthem",
+                "If a card or token enters as a copy of a permanent, the new permanent isn't kicked, even if the original was."
+            );
+            for how in 0..3 {
+                aims(t, &[c]);
+                match how {
+                    0 => drop(multikicked(t, n, &cost, 0)),
+                    1 => drop(t.enter(P0, n)),
+                    _ => {
+                        t.answer_yes(P0, true);
+                        take(t, P0, &[twice]);
+                        let copy = t.enter(P0, "Copy Enchantment");
+                        assert_eq!(t.obj_now(copy).chars.name, n);
+                    }
+                }
+                let s = Snap::of(t);
+                t.resolve_all();
+                t.clear_answers();
+                s.now(t, &[]);
+            }
         }),
         // "When this creature enters, return up to X target Zombie cards from your graveyard to
         // the battlefield, where X is the number of opponents you have."
         ("Rot Hulk", |_, n| {
-            cr!("102.3", "115.6");
+            cr!("102.2", "806.1", "115.6");
             for players in [2, 3] {
                 let t = &mut TestGame::new(players);
                 let [a, b, c, _] = bury(
@@ -373,7 +405,7 @@ fn it_enters_and_a_target_card_in_a_graveyard_is_returned() {
         // "When this creature enters, you may return target card with awaken from your graveyard
         // to your hand."
         ("Halimar Tidecaller", |t, n| {
-            cr!("603.5", "702.113a");
+            cr!("603.5");
             let [a, b, _, _] = bury(t, ["Ondu Rising", "Roil Spout", "Shock", "Sol Ring"]);
             t.graveyard(P1, "Ondu Rising");
             may_return(t, n, &[a, b], HAND);
@@ -381,7 +413,7 @@ fn it_enters_and_a_target_card_in_a_graveyard_is_returned() {
         // "When this creature enters, you may return target creature card with infect from your
         // graveyard to your hand."
         ("Corpse Cur", |t, n| {
-            cr!("603.5", "702.90a");
+            cr!("603.5");
             let [a, b, _, _] = bury(
                 t,
                 [
@@ -416,7 +448,7 @@ fn it_enters_and_a_target_card_in_a_graveyard_is_returned() {
         // "When this creature enters, you may return target instant or sorcery card with a
         // cycling ability from your graveyard to your hand."
         ("Spellpyre Phoenix", |t, n| {
-            cr!("603.5", "702.29e");
+            cr!("603.5", "702.29f");
             let [a, b, c, _, _] = bury(
                 t,
                 [
@@ -439,7 +471,7 @@ fn it_enters_and_a_target_card_in_a_graveyard_is_returned() {
                 [
                     "Highborn Vampire",
                     "Fugitive Wizard",
-                    "Reflector Mage",
+                    "Wee Dragonauts",
                     "Crib Swap",
                     "Grizzly Bears",
                 ],
@@ -531,8 +563,9 @@ fn it_enters_and_permanents_are_returned() {
             give(t, bears, P0);
             let ring = t.battlefield(P0, "Sol Ring");
             tap(t, ring);
-            let token = one_token(t, P0);
-            let land = t.battlefield(P0, "Forest");
+            let token = one_token(t, P1);
+            give(t, token, P0);
+            let land = on_loan(t, "Forest");
             tap(t, land);
             t.battlefield(P0, "Forest");
             t.battlefield(P1, "Memnite");
@@ -566,12 +599,13 @@ fn it_enters_and_permanents_are_returned() {
             t.battlefield(P1, "Glorious Anthem");
             t.battlefield(P0, "Forest");
             let split = t.battlefield(P0, "Bonesplitter");
+            let gold = predef(t, P1, "Treasure");
             let want = [To(bears, HAND), To(ring, Zone::Hand(P1))];
             up_to(
                 t,
                 n,
                 2,
-                &[bears, ring, wolf, token, split],
+                &[bears, ring, wolf, token, split, gold],
                 &[bears, ring],
                 &want,
             );
@@ -594,12 +628,12 @@ fn it_enters_and_permanents_are_returned() {
                 "Guardians of Koilos",
                 "if it has the legendary supertype, the artifact card type, or the Saga subtype."
             );
-            may_bounce(t, n, &[myr, kira, saga, gold, ring], Zone::Hand(P1));
+            may_bounce(t, n, &[myr, kira, saga, gold, ring], [P0, P1]);
         }),
         // "When this creature enters, you may return target creature an opponent controls to its
         // owner's hand."
         ("Riddlemaster Sphinx", |_, n| {
-            cr!("603.5", "102.3");
+            cr!("603.5", "806.1");
             let t = &mut TestGame::new(3);
             let bears = t.battlefield(P0, "Grizzly Bears");
             give(t, bears, P2);
@@ -608,12 +642,12 @@ fn it_enters_and_permanents_are_returned() {
             let token = one_token(t, P1);
             t.battlefield(P0, "Hill Giant");
             t.battlefield(P1, "Sol Ring");
-            may_bounce(t, n, &[wolf, token, bears], HAND);
+            may_bounce(t, n, &[wolf, token, bears], [P1, P0]);
         }),
         // "When this creature enters, you may return target tapped creature an opponent controls
         // to its owner's hand."
         ("Harbinger of the Tides", |_, n| {
-            cr!("603.5", "102.3");
+            cr!("603.5", "806.1");
             let t = &mut TestGame::new(3);
             let bears = t.battlefield(P0, "Grizzly Bears");
             give(t, bears, P2);
@@ -626,7 +660,7 @@ fn it_enters_and_permanents_are_returned() {
             for x in [bears, wolf, token, mine, ring] {
                 tap(t, x);
             }
-            may_bounce(t, n, &[wolf, token, bears], HAND);
+            may_bounce(t, n, &[wolf, token, bears], [P1, P0]);
         }),
     ]);
 }
@@ -645,17 +679,22 @@ fn up_to(t: &mut TestGame, n: &str, max: u32, all: &[ObjectId], pick: &[ObjectId
 }
 
 /// `n` enters and P0 may return one of `all`, the only legal targets: they decline to return
-/// the last, and then return it to `to`.
+/// the last, and then return it and the first to their owners' hands (`owners`: of the first
+/// and the last).
 #[track_caller]
-fn may_bounce(t: &mut TestGame, n: &str, all: &[ObjectId], to: Zone) {
-    let last = *all.last().unwrap();
-    for yes in [false, true] {
-        aim(t, last);
+fn may_bounce(t: &mut TestGame, n: &str, all: &[ObjectId], owners: [PlayerId; 2]) {
+    let (first, last) = (all[0], *all.last().unwrap());
+    for (i, (c, yes)) in [(last, false), (last, true), (first, true)]
+        .into_iter()
+        .enumerate()
+    {
+        aim(t, c);
         let s = arrives(t, n);
-        tgt(t, all);
+        tgt(t, if i < 2 { all } else { &all[..all.len() - 1] });
         t.answer_yes(P0, yes);
         if yes {
-            does(t, &[Asks(P0), To(last, to)]);
+            let owner = owners[usize::from(c == last)];
+            does(t, &[Asks(P0), To(c, Zone::Hand(owner))]);
         } else {
             does(t, &[Asks(P0)]);
         }
@@ -675,7 +714,7 @@ fn it_exploits_is_turned_face_up_or_leaves() {
             t.graveyard(P1, "Shock");
             let bears = t.battlefield(P0, "Grizzly Bears");
             // Exploit: declined.
-            let s = arrives(t, n);
+            let s = arrives_on_loan(t, n);
             take(t, P0, &[]);
             does(t, &[]);
             picked_from(t, P0, (0, 1), &[bears, s]);
@@ -692,11 +731,12 @@ fn it_exploits_is_turned_face_up_or_leaves() {
             t.g.sacrifice(s, P0);
             stacked(t, 0, "it was sacrificed");
             vanish(t, other);
-            let s = comes(t, n);
+            let s = comes_on_loan(t, n);
             take(t, P0, &[bears]);
             aim(t, b);
             top_with(t, &[To(bears, GRAVE)], 1);
             tgt(t, &[a, b]);
+            give(t, s, P1);
             does(t, &[To(b, HAND)]);
             assert!(t.on_battlefield(s));
         }),
@@ -717,9 +757,12 @@ fn it_exploits_is_turned_face_up_or_leaves() {
             dying(t, other, 0);
             let c = t.hand(P0, n);
             goes(t, c, GRAVE, 0);
-            let stolen = on(t, P1, n);
-            give(t, stolen, P0);
-            dying(t, stolen, 0);
+            // P1's card, and P0's that P1 controls: the graveyard isn't its controller's.
+            for (owner, controller) in [(P1, P0), (P0, P1)] {
+                let f = on(t, owner, n);
+                give(t, f, controller);
+                dying(t, f, 0);
+            }
             t.g.destroy(giant, None);
             stacked(t, 1, "it was put into the graveyard");
             does(t, &[To(f, HAND)]);
@@ -756,6 +799,7 @@ fn it_exploits_is_turned_face_up_or_leaves() {
             let m = face_down(t, n, K::Morph);
             enters(t, P0, n, 0);
             aim(t, c);
+            jump(t, P1);
             turn_up(
                 t,
                 m,
@@ -763,13 +807,15 @@ fn it_exploits_is_turned_face_up_or_leaves() {
                 1,
             );
             tgt(t, &[a, b, c]);
+            give(t, m, P1);
             does(t, &[To(c, HAND)]);
         }),
         // "When this creature leaves the battlefield, return target creature card with power 1 or
         // less from your graveyard to the battlefield."
         ("Vesperlark", |t, n| {
             cr!("603.6c", "603.10a", "603.3d");
-            let [a, b, c, _, _] = bury(
+            // (The Dermotaxi's power is 0, too, but it's no creature card.)
+            let [a, b, c, ..] = bury(
                 t,
                 [
                     "Memnite",
@@ -777,17 +823,18 @@ fn it_exploits_is_turned_face_up_or_leaves() {
                     "Wall of Wood",
                     "Watchwolf",
                     "Sol Ring",
+                    "Dermotaxi",
                 ],
             );
             t.graveyard(P1, "Memnite");
             next_main(t, P1);
-            let v = t.battlefield(P0, n);
+            let v = on_loan(t, n);
             for o in ["Watchwolf", "Savannah Lions", "Memnite"] {
                 let o = t.battlefield(P0, o);
                 goes(t, o, HAND, 0);
             }
             aim(t, c);
-            departs(t, v, HAND);
+            departs(t, v, Zone::Hand(P1));
             tgt(t, &[a, b, c]);
             does(t, &[To(c, FIELD)]);
             // It dies; its own power is 2.

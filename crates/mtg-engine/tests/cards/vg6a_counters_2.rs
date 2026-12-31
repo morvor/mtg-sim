@@ -18,7 +18,7 @@ fn a_chapter_is_reached() {
                 ("lifelink", K::Lifelink),
             ];
             for (i, (k, word)) in all.into_iter().enumerate() {
-                let s = t.battlefield(P0, n);
+                let s = on_loan(t, n);
                 lore(t, s, 1);
                 let [a, b, c, d] = bury(
                     t,
@@ -35,7 +35,7 @@ fn a_chapter_is_reached() {
                 next_chapter(t, s, 1);
                 tgt(t, &[a, b]);
                 t.answer(P0, DecisionKind::Option, Answer::Index(i));
-                does(t, &[To(a, FIELD), Ctr(a, k, 1), To(s, GRAVE)]);
+                does(t, &[To(a, FIELD), Ctr(a, k, 1), To(s, Zone::Graveyard(P1))]);
                 assert!(kw(t, a, word));
                 for x in [a, b, c, d, e, s] {
                     vanish(t, x);
@@ -65,13 +65,29 @@ fn a_chapter_is_reached() {
                 tgt_n(t, (0, 1), &all);
                 does(t, &want);
             }
+            // It stays tapped once.
+            next_main(t, P1);
+            assert_eq!((tapped(t, x), t.counters(x, "stun")), (true, 0));
+            next_main(t, P1);
+            assert!(!tapped(t, x));
+            ruling!(
+                "Summon: Valefor",
+                "Once a chapter ability has triggered, the ability on the stack won't be affected if the Saga gains or loses counters, or if it leaves the battlefield."
+            );
+            let (s, x) = (on_loan(t, n), c.theirs[3]);
+            lore(t, s, 1);
+            aims(t, &[x]);
+            next_chapter(t, s, 1);
+            vanish(t, s);
+            does(t, &[Taps(x), Ctr(x, "stun", 1)]);
         }),
         // "V — Ultimate End — Other creatures you control get +2/+2 until end of turn. Put an
         // indestructible counter on each of them."
         ("Summon: Knights of Round", |t, n| {
             cr!("122.1b", "611.2c", "514.2");
             let c = table(t);
-            let s = t.battlefield(P0, n);
+            let factory = t.battlefield(P0, "Mishra's Factory");
+            let s = on_loan(t, n);
             lore(t, s, 3);
             next_chapter(t, s, 1);
             clear_stack(t);
@@ -88,6 +104,7 @@ fn a_chapter_is_reached() {
                 ]);
             }
             does(t, &want);
+            wakes_unchanged(t, factory);
             let late = t.battlefield(P0, "Watchwolf");
             assert_eq!(
                 (t.pt(late), kw(t, late, K::Indestructible)),
@@ -105,9 +122,11 @@ fn a_chapter_is_reached() {
     ]);
 }
 
-/// Puts a new Aura `n` on `on`, P0's, with `k` counters of `kind` and one of another kind.
-fn aura(t: &mut TestGame, n: &str, on: Entity, kind: &str, k: u32) -> ObjectId {
-    let a = t.battlefield(P0, n);
+/// Puts a new Aura `n` on `on`, `owner`'s card under P0's control, with `k` counters of `kind`
+/// and one of another kind.
+fn aura(t: &mut TestGame, n: &str, owner: PlayerId, on: Entity, kind: &str, k: u32) -> ObjectId {
+    let a = t.battlefield(owner, n);
+    give(t, a, P0);
     assert!(t.g.attach(a, on));
     if k > 0 {
         put(t, a, kind, k);
@@ -126,7 +145,7 @@ fn something_dies_or_a_player_loses() {
             cr!("704.5m", "121.2");
             next_main(t, P1);
             let c = t.battlefield(P1, "Watchwolf");
-            let a = aura(t, n, obj(c), "page", 2);
+            let a = aura(t, n, P1, obj(c), "page", 2);
             enchanted_dies(t, c, a);
             does(t, &[Draws(P0, 2)]);
         }),
@@ -136,10 +155,11 @@ fn something_dies_or_a_player_loses() {
             cr!("704.5m", "115.4", "120.3a", "120.3e");
             next_main(t, P1);
             for to_player in [true, false] {
-                let c = t.battlefield(P1, "Watchwolf");
+                // (Its lifelink and deathtouch aren't the Aura's.)
+                let c = t.battlefield(P1, "Vampire Nighthawk");
                 let x = t.battlefield(P0, "Craw Wurm");
                 let ring = t.battlefield(P1, "Sol Ring");
-                let a = aura(t, n, obj(c), "fuse", 3);
+                let a = aura(t, n, P1, obj(c), "fuse", 3);
                 t.answer_targets(P0, &[if to_player { pl(P1) } else { obj(x) }]);
                 enchanted_dies(t, c, a);
                 could_target(t, P0, (1, 1), &[pl(P0), pl(P1), obj(x)]);
@@ -151,10 +171,10 @@ fn something_dies_or_a_player_loses() {
         // "When enchanted player loses the game, you gain X life and draw X cards, where X is the
         // number of spite counters on this Aura."
         ("Curse of Vengeance", |_, n| {
-            cr!("104.3b", "303.4b", "800.4a");
+            cr!("104.3b", "303.4b", "303.4c", "603.10f", "800.4d");
             for p in [P1, P2] {
                 let t = &mut TestGame::new(4);
-                let c = aura(t, n, pl(P1), "spite", 3);
+                let c = aura(t, n, P3, pl(P1), "spite", 3);
                 let other = t.battlefield(P0, "Sol Ring");
                 put(t, other, "spite", 5);
                 t.battlefield(P2, "Watchwolf");
@@ -164,7 +184,7 @@ fn something_dies_or_a_player_loses() {
                 stacked(t, usize::from(p == P1), "a player lost the game");
                 assert!(t.has_lost(p));
                 if p == P1 {
-                    assert!(!t.on_battlefield(c));
+                    assert_eq!(t.zone(c), Zone::Graveyard(P3));
                     does(t, &[Life(P0, 3), Draws(P0, 3)]);
                 }
             }
@@ -173,7 +193,7 @@ fn something_dies_or_a_player_loses() {
                 "you'll lose the game before Curse of Vengeance's second triggered ability gives you more life."
             );
             let t = &mut TestGame::new(4);
-            aura(t, n, pl(P1), "spite", 3);
+            aura(t, n, P3, pl(P1), "spite", 3);
             t.g.players[0].life = -1;
             t.g.players[1].life = 0;
             stacked(t, 0, "both players lost the game");
@@ -182,14 +202,21 @@ fn something_dies_or_a_player_loses() {
         // "When this creature dies, draw cards equal to the number of oil counters on it."
         ("Watchful Blisterzoa", |t, n| {
             cr!("121.2");
-            let c = t.battlefield(P0, n);
+            let c = on_loan(t, n);
             counters_and_falls(t, c, "oil");
             does(t, &[Draws(P0, 3)]);
+            // With none, but another counter.
+            let c = on_loan(t, n);
+            let k = t.counters(c, "oil");
+            t.g.remove_counters(obj(c), "oil", k);
+            put(t, c, "charge", 1);
+            falls(t, c);
+            does(t, &[]);
         }),
         // "When this creature dies, you gain 2 life for each age counter on it."
         ("Arctic Nishoba", |t, n| {
             cr!("119.3");
-            let c = t.battlefield(P0, n);
+            let c = on_loan(t, n);
             counters_and_falls(t, c, "age");
             does(t, &[Life(P0, 6)]);
         }),
@@ -206,7 +233,7 @@ fn enchanted_dies(t: &mut TestGame, c: ObjectId, a: ObjectId) {
     }
     t.g.destroy(c, None);
     stacked(t, 1, "the enchanted creature died");
-    assert_eq!(t.zone(a), GRAVE);
+    assert_eq!(t.zone(a), Zone::Graveyard(t.obj(a).owner));
 }
 
 /// `c` has three counters of `kind` (and other counters are around) as it dies.
@@ -266,15 +293,20 @@ fn it_is_cycled_or_cast() {
             cr!("601.2i", "707.10", "707.10c", "122.1");
             let v =
                 ["Watchwolf", "Memnite", "Sol Ring", "Hill Giant"].map(|c| t.battlefield(P1, c));
-            let [a, b, c] =
-                ["Watchwolf", "Glorious Anthem", "Island"].map(|c| t.battlefield(P0, c));
-            // Three kinds among P0's permanents; one more on P1's, on a player and in exile.
+            let [a, b] = ["Watchwolf", "Glorious Anthem"].map(|c| on_loan(t, c));
+            let (c, token) = (t.battlefield(P0, "Island"), one_token(t, P0));
+            // Three kinds among P0's permanents (one only on P1's cards, one only on a land and
+            // one only on a token); one more on P1's, on a player and in exile.
             put(t, a, "+1/+1", 3);
-            put(t, a, "charge", 1);
-            put(t, b, "charge", 2);
-            put(t, c, "time", 1);
+            put(t, b, "+1/+1", 1);
+            put(t, c, "charge", 2);
+            put(t, token, "time", 1);
             put(t, v[0], "stun", 1);
             t.g.add_counters(pl(P0), "energy", 2, None);
+            let away = t.custom(P0, (*filler_card()).clone(), Zone::Exile);
+            put(t, away, "page", 1);
+            jump(t, P1);
+            age(t);
             t.answer_targets(P0, &[obj(v[3])]);
             let (card, was) = (pay(t, P0, n), t.stack_len());
             let s = t.cast(P0, card).go();
@@ -283,7 +315,6 @@ fn it_is_cycled_or_cast() {
             let opt = t.cast(P0, opt).go();
             stacked(t, was + 3, "another spell was cast");
             t.g.counter(opt, None);
-            jump(t, P1);
             for x in &v[..3] {
                 t.answer_yes(P0, true);
                 t.answer_targets(P0, &[obj(*x)]);
@@ -318,6 +349,13 @@ fn cycled(t: &mut TestGame, n: &str, land: &str, kind: &'static str, word: K) {
     act(t, P0, h, "cycling", &[]).expect("cycling");
     stacked(t, 1, "another card was cycled");
     t.resolve_all();
+    let h = t.hand(P1, n);
+    t.answer_targets(P1, &[obj(c.theirs[1])]);
+    act(t, P1, h, "cycling", &[]).expect("cycling");
+    stacked(t, 2, "P1 cycled it");
+    could_target(t, P1, (1, 1), &c.theirs.map(obj));
+    top_does(t, &[Ctr(c.theirs[1], kind, 1), Gains(c.theirs[1], word)]);
+    does(t, &[Draws(P1, 1)]);
     for l in ["Wastes", land] {
         t.lands(P0, l, 2);
     }
@@ -357,19 +395,20 @@ fn it_enters_and_counters_are_put_or_counted() {
         // creature that player controls, where X is the greatest mana value among cards in your
         // graveyard."
         ("Hapatra, the Desert Fang", |_, n| {
-            cr!("115.6", "102.3", "608.2h", "202.3e");
+            cr!("115.6", "806.1", "608.2h", "202.3e");
             let t = &mut TestGame::new(3);
-            bury(
+            let [bears, ring, hydra, _] = bury(
                 t,
                 ["Grizzly Bears", "Sol Ring", "Voracious Hydra", "Forest"],
             );
-            let mage = t.graveyard(P0, "Reflector Mage");
+            // (Mana value 3.)
+            let mortify = t.graveyard(P0, "Mortify");
             t.graveyard(P1, "Craw Wurm");
-            let [a, b, x] = each_opponents(t);
+            let [a, b, x, y] = each_opponents(t);
             for (pick, ks) in [(vec![], [0, 0]), (vec![x], [0, 1]), (vec![a, x], [1, 1])] {
-                picks_each(t, &pick, &[a, b], &[x]);
+                picks_each(t, &pick, &[a, b], &[x, y]);
                 let h = arrives(t, n);
-                each_offered(t, &[a, b], &[x]);
+                each_offered(t, &[a, b], &[x, y]);
                 let mut want = vec![];
                 for (i, (c, (p, q))) in [(a, (6, 4)), (x, (6, 6))].into_iter().enumerate() {
                     if ks[i] == 1 {
@@ -384,33 +423,42 @@ fn it_enters_and_counters_are_put_or_counted() {
                 }
                 vanish(t, h);
             }
-            // As it resolves: the Mage is gone, so two (the Bears').
-            picks_each(t, &[a], &[a, b], &[x]);
-            comes(t, n);
-            vanish(t, mage);
+            // As it resolves: Mortify is gone, so two (the Bears').
+            picks_each(t, &[a], &[a, b], &[x, y]);
+            let h = comes(t, n);
+            vanish(t, mortify);
             does(t, &[Ctr(a, "-1/-1", 2), Pt(a, 4, 2)]);
+            vanish(t, h);
             for k in [0, 1] {
                 let b = if k == 0 {
                     b
                 } else {
                     t.battlefield(P1, "Memnite")
                 };
-                picks_each(t, &[b], &[a, b], &[x]);
+                picks_each(t, &[b], &[a, b], &[x, y]);
                 let h = comes(t, n);
                 does(t, &[To(b, Zone::Graveyard(P1))]);
                 vanish(t, h);
             }
+            // With only a land card left, X is 0.
+            for x in [bears, ring, hydra] {
+                vanish(t, x);
+            }
+            let b = t.battlefield(P1, "Memnite");
+            picks_each(t, &[b], &[a, b], &[x, y]);
+            comes(t, n);
+            does(t, &[]);
         }),
         // "When Hapatra enters, for each opponent, tap up to one target creature that player
         // controls. Put a stun counter on each of those creatures."
         ("Hapatra, the Desert Frost", |_, n| {
-            cr!("115.6", "102.3", "122.1d", "701.26a");
+            cr!("115.6", "806.1", "122.1d", "701.26a");
             let t = &mut TestGame::new(3);
-            let [a, b, x] = each_opponents(t);
+            let [a, b, x, y] = each_opponents(t);
             for pick in [vec![], vec![x], vec![a, x], vec![b], vec![b, x]] {
-                picks_each(t, &pick, &[a, b], &[x]);
+                picks_each(t, &pick, &[a, b], &[x, y]);
                 let h = arrives(t, n);
-                each_offered(t, &[a, b], &[x]);
+                each_offered(t, &[a, b], &[x, y]);
                 let mut want = vec![];
                 for c in &pick {
                     want.push(Ctr(*c, "stun", 1));
@@ -420,6 +468,12 @@ fn it_enters_and_counters_are_put_or_counted() {
                 }
                 does(t, &want);
                 vanish(t, h);
+            }
+            // P1's Craw Wurm got one and the Memnite two: it stays tapped twice.
+            for (k, taps) in [(1, true), (0, true), (0, false)] {
+                next_main(t, P1);
+                assert_eq!((tapped(t, a), t.counters(a, "stun")), (k == 1, 0));
+                assert_eq!((tapped(t, b), t.counters(b, "stun")), (taps, k));
             }
         }),
         // "When this creature enters, it deals X damage to any target, where X is the number of
@@ -431,41 +485,52 @@ fn it_enters_and_counters_are_put_or_counted() {
             put(t, c.mine[1], "charge", 1);
             put(t, c.theirs[0], "oil", 1);
             let land = t.named_on_battlefield("Forest")[0];
-            put(t, land, "oil", 1);
+            for x in [land, c.mine[2]] {
+                put(t, x, "oil", 1);
+            }
             let g = t.graveyard(P0, "Sol Ring");
             put(t, g, "oil", 1);
             t.answer_targets(P0, &[pl(P1)]);
-            let v = arrives(t, n);
+            let v = arrives_on_loan(t, n);
             let mut all = vec![pl(P0), pl(P1), obj(v)];
             all.extend(c.mine.iter().chain(&c.theirs).map(|x| obj(*x)));
             could_target(t, P0, (1, 1), &all);
-            does(t, &[Life(P1, -2)]);
+            // P1's Watchwolf, the land, the token and the Anointer itself.
+            put(t, v, "oil", 1);
+            does(t, &[Life(P1, -4)]);
             vanish(t, v);
+            vanish(t, c.mine[2]);
+            // As it resolves; and P1 controls the Anointer then.
             aim(t, c.theirs[3]);
-            comes(t, n);
+            let v = comes(t, n);
+            put(t, v, "oil", 1);
             put(t, c.mine[1], "oil", 1);
             does(t, &[Dmg(c.theirs[3], 3)]);
         }),
         // "When this artifact enters, put a -1/-1 counter on each creature target player
         // controls."
         ("Contagion Engine", |_, n| {
-            cr!("122.1a", "115.1d");
+            cr!("122.1a", "115.1d", "704.5q");
             let t = &mut TestGame::new(3);
             let c = table(t);
             vanish(t, c.mine[1]);
             vanish(t, c.mine[2]);
             t.battlefield(P2, "Watchwolf");
+            with_p1p1_on(t, c.theirs[0], 1);
             t.answer_targets(P0, &[pl(P1)]);
             let v = arrives(t, n);
             could_target(t, P0, (1, 1), &[pl(P0), pl(P1), pl(P2)]);
             let mut want = vec![To(c.theirs[2], Zone::Nowhere)];
-            for (x, a, b) in [
-                (c.theirs[0], 2, 2),
-                (c.theirs[1], 2, 2),
-                (c.theirs[3], 5, 3),
-            ] {
+            for (x, a, b) in [(c.theirs[1], 2, 2), (c.theirs[3], 5, 3)] {
                 want.extend([Ctr(x, "-1/-1", 1), Pt(x, a, b)]);
             }
+            // The +1/+1 counter and the -1/-1 counter are removed.
+            ruling!(
+                "Contagion Engine",
+                "they're removed in pairs as a state-based action so that the permanent has only one of those kinds of counters on it."
+            );
+            let x = c.theirs[0];
+            want.extend([Ctr(x, "+1/+1", -1), Pt(x, 3, 3)]);
             does(t, &want);
             vanish(t, v);
             t.answer_targets(P0, &[pl(P0)]);
@@ -480,11 +545,26 @@ fn it_enters_and_counters_are_put_or_counted() {
             let b = face_down(t, "Monastery Loremaster", K::Morph);
             let x = face_down(t, "Infernal Caretaker", K::Morph);
             give(t, x, P1);
+            // P1 casts one, too, which P0 controls then.
+            t.lands(P1, "Wastes", 3);
+            let c = t.hand(P1, "Infernal Caretaker");
+            jump(t, P1);
+            cast_card_as(t, P1, c, CastMethod::FaceDown(K::Morph), &[], 0);
+            t.resolve();
+            let c = t.g.current(c);
+            give(t, c, P0);
             tap(t, b);
+            // A face-down land isn't a creature.
+            let yedora = t.battlefield(P0, "Yedora, Grave Gardener");
+            let land = t.battlefield(P0, "Watchwolf");
+            t.answer_yes(P0, true);
+            dying(t, land, 1);
+            assert!(t.obj_now(land).face_down && !t.obj_now(land).is_creature());
+            vanish(t, yedora);
             table(t);
             arrives(t, n);
             let mut want = vec![];
-            for c in [a, b] {
+            for c in [a, b, c] {
                 want.extend([Ctr(c, "flying", 1), Gains(c, K::Flying)]);
             }
             does(t, &want);
@@ -492,7 +572,7 @@ fn it_enters_and_counters_are_put_or_counted() {
         // "When this enchantment enters, put a rejection counter on each creature your opponents
         // control."
         ("Tolarian Contempt", |_, n| {
-            cr!("122.1", "102.3");
+            cr!("122.1", "806.1");
             let t = &mut TestGame::new(3);
             let c = table(t);
             let x = t.battlefield(P2, "Watchwolf");
@@ -510,17 +590,31 @@ fn it_enters_and_counters_are_put_or_counted() {
             arrives(t, n);
             tgt(t, &c.mine);
             does(t, &[Ctr(c.mine[1], "shield", 1)]);
+            // An effect would destroy it: a shield counter is removed instead. So it is, one of
+            // two, when damage would be dealt to it, and that damage is prevented.
+            let s = Snap::of(t);
+            t.g.destroy(c.mine[1], Some(c.theirs[0]));
+            s.now(t, &[Ctr(c.mine[1], "shield", -1)]);
+            put(t, c.mine[1], "shield", 2);
+            ruling!(
+                "Singer of Swift Rivers",
+                "that damage is prevented and only one shield counter is removed."
+            );
+            let s = Snap::of(t);
+            t.g.deal_damage(c.theirs[0], obj(c.mine[1]), 3, false);
+            s.now(t, &[Ctr(c.mine[1], "shield", -1)]);
         }),
         // "When this creature enters, put an indestructible counter on another target creature you
         // control. Draw a card if that creature's power is 2 or less."
         ("Eagle of Deliverance", |t, n| {
             cr!("122.1b", "608.2h", "608.2c");
-            let c = table(t);
-            put(t, c.mine[2], "+1/+1", 1);
-            for (x, draws) in [(c.mine[0], false), (c.mine[1], true), (c.mine[2], true)] {
+            let [a, b, c] = table(t).mine;
+            put(t, c, "+1/+1", 1);
+            let lent = on_loan(t, "Savannah Lions");
+            for (x, draws) in [(a, false), (b, true), (c, true), (lent, true)] {
                 aim(t, x);
                 let e = arrives(t, n);
-                tgt(t, &c.mine);
+                tgt(t, &[a, b, c, lent]);
                 let mut want = vec![Ctr(x, "indestructible", 1), Gains(x, K::Indestructible)];
                 if draws {
                     want.push(Draws(P0, 1));
@@ -592,14 +686,16 @@ fn it_enters_and_counters_are_put_or_counted() {
     ]);
 }
 
-/// P1's Craw Wurm (6/4) and a tapped Memnite, and P2's Colossal Dreadmaw (6/6); decoys.
-fn each_opponents(t: &mut TestGame) -> [ObjectId; 3] {
+/// P1's Craw Wurm (6/4) and a tapped Memnite, and P2's Colossal Dreadmaw (6/6) and a Soldier
+/// token; decoys.
+fn each_opponents(t: &mut TestGame) -> [ObjectId; 4] {
     t.battlefield(P0, "Watchwolf");
     t.battlefield(P1, "Sol Ring");
     let [a, b] = ["Craw Wurm", "Memnite"].map(|c| t.battlefield(P1, c));
     let x = t.battlefield(P2, "Colossal Dreadmaw");
+    let y = one_token(t, P2);
     tap(t, b);
-    [a, b, x]
+    [a, b, x, y]
 }
 
 /// P0 will choose `pick` as the targets for each opponent in turn (P1's among `ones`, P2's among

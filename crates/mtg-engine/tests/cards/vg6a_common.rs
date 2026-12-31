@@ -247,6 +247,7 @@ impl Snap {
                     );
                 }
                 if now.zone == Zone::Exile && moved {
+                    assert!(!o.face_down, "it was exiled face up");
                     out.extend(
                         more(&BTreeMap::new(), &now.counters)
                             .into_iter()
@@ -468,35 +469,93 @@ pub fn does(t: &mut TestGame, want: &[Ch]) {
 
 /// In P1's main phase, another creature of P0's enters while `n` is there and nothing
 /// triggers; then `n` enters, not cast, and exactly one ability triggers. It stays on the
-/// stack. (Its targets and modes are queued.)
+/// stack. (Its targets and modes are queued.) Everything else has been there since an earlier
+/// turn; the card is P1's, and the permanent too once the ability has triggered (see [`comes`]).
 #[track_caller]
 pub fn arrives(t: &mut TestGame, n: &str) -> ObjectId {
-    arrives_not(t, n, "Savannah Lions")
-}
-
-/// As [`arrives`], when another permanent named `other` doesn't make it trigger.
-#[track_caller]
-pub fn arrives_not(t: &mut TestGame, n: &str, other: &str) -> ObjectId {
-    let q = std::mem::take(&mut t.script.lock().unwrap().queues[0]);
-    if t.g.turn.active != P1 {
-        jump(t, P1);
-    }
-    let c = t.battlefield(P0, n);
-    for o in [other, "Memnite", "Watchwolf"] {
-        let m = enters(t, P0, o, 0);
-        vanish(t, m);
-    }
-    vanish(t, c);
-    t.script.lock().unwrap().queues[0] = q;
+    others_first(t, n);
     comes(t, n)
 }
 
-/// `n` enters for P0, not cast, and exactly one ability triggers. It stays on the stack.
+/// As [`arrives`], when P0 keeps the permanent (P1 owns the card).
+#[track_caller]
+pub fn arrives_on_loan(t: &mut TestGame, n: &str) -> ObjectId {
+    others_first(t, n);
+    comes_on_loan(t, n)
+}
+
+/// In P1's main phase, other creatures of P0's enter while `n` is there and nothing triggers.
+#[track_caller]
+fn others_first(t: &mut TestGame, n: &str) {
+    aside(t, |t| {
+        if t.g.turn.active != P1 {
+            jump(t, P1);
+        }
+        let c = t.battlefield(P0, n);
+        for o in ["Savannah Lions", "Memnite", "Watchwolf"] {
+            let m = enters(t, P0, o, 0);
+            vanish(t, m);
+        }
+        vanish(t, c);
+    });
+}
+
+/// P1's card named `n` enters under P0's control, not cast, and exactly one ability triggers. It
+/// stays on the stack. P1 gains control of the permanent then: "you" is P0 all the same, who
+/// controlled it as it triggered, and neither its owner nor its controller now (CR 109.5, 603.3a).
 #[track_caller]
 pub fn comes(t: &mut TestGame, n: &str) -> ObjectId {
-    let c = t.enter(P0, n);
+    let c = comes_on_loan(t, n);
+    give(t, c, P1);
+    c
+}
+
+/// As [`comes`], when P0 keeps the permanent.
+#[track_caller]
+pub fn comes_on_loan(t: &mut TestGame, n: &str) -> ObjectId {
+    age(t);
+    let c = enters_on_loan(t, n);
     stacked(t, 1, &format!("{n} entered"));
     c
+}
+
+/// P1's card named `n` enters under P0's control, not cast.
+pub fn enters_on_loan(t: &mut TestGame, n: &str) -> ObjectId {
+    let id =
+        t.g.create_card_object(mtg_engine::card::card(n), P1, Zone::Nowhere);
+    enters_under(t, id, P0)
+}
+
+/// The card `id` enters the battlefield under `p`'s control, not cast.
+pub fn enters_under(t: &mut TestGame, id: ObjectId, p: PlayerId) -> ObjectId {
+    use mtg_engine::replacement::{EtbInfo, MoveEv};
+    t.g.move_object_ev(MoveEv {
+        obj: t.g.current(id),
+        to: Zone::Battlefield,
+        pos: mtg_engine::ability::LibraryPosition::Top,
+        cause: MoveCause::Effect,
+        by: Some(p),
+        etb: EtbInfo {
+            controller: Some(p),
+            ..Default::default()
+        },
+        source: None,
+    })
+    .expect("it enters")
+}
+
+/// P1's card named `n` is on the battlefield under P0's control (setup).
+pub fn on_loan(t: &mut TestGame, n: &str) -> ObjectId {
+    let c = t.battlefield(P1, n);
+    give(t, c, P0);
+    c
+}
+
+/// Everything on the battlefield has been there since an earlier turn (setup).
+pub fn age(t: &mut TestGame) {
+    for i in t.g.battlefield.clone() {
+        t.g.objects[i.0 as usize].entered_turn = 0;
+    }
 }
 
 /// Asserts that `p`'s last target choice was of `n.0` to `n.1` targets and offered exactly
@@ -758,6 +817,7 @@ pub fn falls(t: &mut TestGame, id: ObjectId) {
             let m = t.g.current(m);
             vanish(t, m);
         }
+        age(t);
     });
     t.g.destroy(id, None);
     stacked(t, 1, "it died");
@@ -765,7 +825,8 @@ pub fn falls(t: &mut TestGame, id: ObjectId) {
 
 /// P0 casts a new `n`, kicked or not (`extra`: the lands that pay the kicker cost), and it
 /// resolves in P1's main phase; exactly one ability triggers if it was kicked, otherwise none.
-/// It stays on the stack.
+/// It stays on the stack, and P1 gains control of the permanent ("you" is P0 all the same, CR
+/// 109.5).
 #[track_caller]
 pub fn cast_kicked(t: &mut TestGame, n: &str, extra: &[&str], kicked: bool) -> ObjectId {
     let c = pay(t, P0, n);
@@ -777,9 +838,12 @@ pub fn cast_kicked(t: &mut TestGame, n: &str, extra: &[&str], kicked: bool) -> O
     t.cast(P0, c).kicked(kicked).go();
     assert_eq!(t.stack_len(), was + 1, "{n} was cast");
     jump(t, P1);
+    age(t);
     t.resolve();
     stacked(t, usize::from(kicked), &format!("kicked: {kicked}"));
-    t.g.current(c)
+    let c = t.g.current(c);
+    give(t, c, P1);
+    c
 }
 
 /// `n` enters without having been cast, and is cast without being kicked: nothing triggers.
@@ -796,16 +860,19 @@ pub fn only_kicked(t: &mut TestGame, n: &str, extra: &[&str]) -> ObjectId {
 }
 
 /// P0 casts a new `n` and it resolves in P1's main phase; exactly `k` abilities trigger as it
-/// enters. They stay on the stack.
+/// enters. They stay on the stack, and P1 gains control of the permanent.
 #[track_caller]
 pub fn cast_and_enters(t: &mut TestGame, n: &str, k: usize) -> ObjectId {
     let c = pay(t, P0, n);
     jump(t, P0);
     t.cast(P0, c).go();
     jump(t, P1);
+    age(t);
     t.resolve();
     stacked(t, k, &format!("{n} was cast and entered"));
-    t.g.current(c)
+    let c = t.g.current(c);
+    give(t, c, P1);
+    c
 }
 
 /// `p` rolls to visit their Attractions with that result; exactly `n` abilities trigger.
@@ -874,19 +941,22 @@ pub fn strikes_n(t: &mut TestGame, attackers: &[(ObjectId, Entity)], n: usize) {
     stacked(t, n, "combat damage was dealt");
 }
 
-/// Other creatures of P0's enter and nothing triggers; they leave.
+/// Other creatures of each player's enter and nothing triggers; they leave.
 #[track_caller]
 pub fn others_enter(t: &mut TestGame) {
-    for o in ["Savannah Lions", "Memnite", "Watchwolf"] {
-        let was = t.stack_len();
-        let m = t.enter(P0, o);
-        stacked(t, was, &format!("{o} entered"));
-        vanish(t, m);
+    for p in [P0, P1] {
+        for o in ["Savannah Lions", "Memnite", "Watchwolf"] {
+            let was = t.stack_len();
+            let m = t.enter(p, o);
+            stacked(t, was, &format!("{o} entered for {p:?}"));
+            vanish(t, m);
+        }
     }
 }
 
 /// P0 casts a new `n`, and exactly one ability triggers; with `n` on the stack P0 and P1 cast
-/// other spells and nothing triggers. It's P1's main phase as the ability goes on the stack.
+/// other spells and nothing triggers. The second time it's P1's main phase (P0 may cast spells
+/// as though they had flash).
 #[track_caller]
 pub fn when_cast(t: &mut TestGame, n: &str) -> ObjectId {
     aside(t, |t| {
@@ -912,10 +982,11 @@ pub fn when_cast(t: &mut TestGame, n: &str) -> ObjectId {
             vanish(t, x);
         }
     });
-    jump(t, P0);
+    jump(t, P1);
+    let orrery = t.battlefield(P0, "Vedalken Orrery");
     let c = pay(t, P0, n);
     let s = t.cast(P0, c).go();
-    jump(t, P1);
+    vanish(t, orrery);
     stacked(t, 2, "it was cast");
     s
 }
@@ -929,12 +1000,27 @@ pub fn one_token(t: &mut TestGame, p: PlayerId) -> ObjectId {
     v[0]
 }
 
+/// P0 creates a token that's a copy of their creature `id` (Cackling Counterpart); exactly `n`
+/// abilities trigger. They stay on the stack.
+#[track_caller]
+pub fn copy_token(t: &mut TestGame, id: ObjectId, n: usize) -> ObjectId {
+    let before = all_tokens(t, P0);
+    let s = cast_n(t, P0, "Cackling Counterpart", &[obj(t.g.current(id))], 0);
+    t.resolve();
+    stacked(t, n, "a token was created");
+    vanish(t, s);
+    let new = all_tokens(t, P0).into_iter().find(|x| !before.contains(x));
+    new.expect("a token")
+}
+
 /// As [`arrives`], for a creature with tribute that wasn't paid: P1's answers are queued for
 /// the one that enters last, and P1 was asked once.
 #[track_caller]
 pub fn arrives_tribute(t: &mut TestGame, n: &str) -> ObjectId {
     let was = asked_yes(t, P1);
-    let c = arrives(t, n);
+    others_first(t, n);
+    let c = t.enter(P0, n);
+    stacked(t, 1, &format!("{n} entered"));
     assert_eq!(asked_yes(t, P1), was + 1, "P1 may pay tribute");
     c
 }
@@ -953,6 +1039,7 @@ pub fn multikicked(t: &mut TestGame, n: &str, cost: &[&str], k: usize) -> Object
     t.cast(P0, c).go();
     t.script.lock().unwrap().queues[0] = q;
     jump(t, P1);
+    age(t);
     t.resolve();
     stacked(t, 1, "it entered");
     let c = t.g.current(c);
@@ -1053,8 +1140,9 @@ pub fn mutates(t: &mut TestGame, n: &str, lands: &[&str], target: ObjectId, top:
     assert_eq!(merged(t), was + 1);
 }
 
-/// With `card` in P0's graveyard whose ability returns it to `to` (`paid` mana, which P0 may
-/// pay, or nothing): `event` makes it trigger once; P0 declines (`yes` = false) or accepts.
+/// With `card` in P0's graveyard whose ability returns it (and not another card there) to `to`
+/// (`paid` mana, which P0 may pay, or nothing): `event` makes it trigger once; P0 declines
+/// (`yes` = false) or accepts.
 #[track_caller]
 pub fn may_return_itself(
     t: &mut TestGame,
@@ -1064,6 +1152,7 @@ pub fn may_return_itself(
     mut event: impl FnMut(&mut TestGame),
 ) {
     let lands: Vec<_> = paid.iter().map(|l| t.battlefield(P0, l)).collect();
+    t.graveyard(P0, "Wall of Wood");
     for yes in [false, true] {
         event(t);
         t.answer_yes(P0, yes);
@@ -1097,6 +1186,7 @@ pub fn attacks_1(t: &mut TestGame, c: ObjectId) -> [ObjectId; 2] {
         }
     });
     let others = ["Hill Giant", "Shimmer Myr"].map(|o| t.battlefield(P0, o));
+    put(t, others[0], "charge", 1);
     attack_n(t, &[c, others[0], others[1]], 1);
     others
 }
@@ -1157,10 +1247,20 @@ pub fn connects(t: &mut TestGame, c: ObjectId, to: Entity) {
     strikes_n(t, &[(c, to)], 1);
 }
 
+/// `c`, whose ability did what it says, deals combat damage to P1 again this turn, and one
+/// ability triggers again.
+#[track_caller]
+pub fn connects_again(t: &mut TestGame, c: ObjectId) {
+    t.g.deal_damage(c, pl(P1), 1, true);
+    stacked(t, 1, "it dealt combat damage again");
+    clear_stack(t);
+    t.clear_answers();
+}
+
 /// Many creatures and other permanents of both players, as decoys of "each creature".
 pub struct Table {
-    /// P0's Watchwolf (3/3 green and white), Memnite (1/1 colorless artifact, tapped), and a
-    /// 1/1 white Soldier token.
+    /// P0's Watchwolf (3/3 green and white; P1 owns it), Memnite (1/1 colorless artifact,
+    /// tapped), and a 1/1 white Soldier token.
     pub mine: [ObjectId; 3],
     /// P1's Hill Giant (3/3 red), Watchwolf (tapped), a token as above, and P0's Craw Wurm.
     pub theirs: [ObjectId; 4],
@@ -1168,7 +1268,7 @@ pub struct Table {
 
 /// Lays out a [`Table`], with a Sol Ring and a Forest for each player.
 pub fn table(t: &mut TestGame) -> Table {
-    let [a, b] = ["Watchwolf", "Memnite"].map(|c| t.battlefield(P0, c));
+    let (a, b) = (on_loan(t, "Watchwolf"), t.battlefield(P0, "Memnite"));
     let [x, y] = ["Hill Giant", "Watchwolf"].map(|c| t.battlefield(P1, c));
     let w = t.battlefield(P0, "Craw Wurm");
     give(t, w, P1);
@@ -1183,6 +1283,26 @@ pub fn table(t: &mut TestGame) -> Table {
         mine: [a, b, m],
         theirs: [x, y, n, w],
     }
+}
+
+/// The other player's `card`, which `p` may cast from exile now, whatever the colors of the mana
+/// (Dire Fleet Daredevil for an instant or sorcery, Hostage Taker), and `lands` lands for it.
+pub fn theirs_to_cast(t: &mut TestGame, p: PlayerId, card: &str, lands: usize) -> ObjectId {
+    let o = if p == P0 { P1 } else { P0 };
+    let g = t.graveyard(o, card);
+    let spell = t.obj_now(g).is(CardType::Instant) || t.obj_now(g).is(CardType::Sorcery);
+    let (c, by) = if spell {
+        (g, "Dire Fleet Daredevil")
+    } else {
+        vanish(t, g);
+        (t.battlefield(o, card), "Hostage Taker")
+    };
+    t.answer_targets(p, &[obj(c)]);
+    enters(t, p, by, 1);
+    t.lands(p, "Wastes", lands);
+    let c = t.g.current(c);
+    assert_eq!((t.zone(c), t.obj(c).owner), (Zone::Exile, o));
+    c
 }
 
 /// 30 more cards of no name on top of P0's library.

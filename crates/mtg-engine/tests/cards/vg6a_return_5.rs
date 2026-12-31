@@ -11,7 +11,7 @@ fn it_attacks() {
         // hand. If you do, the creature gets +2/+2 until end of turn."
         ("Slab Hammer", |t, n| {
             cr!("603.5", "608.2d", "611.2a");
-            let h = t.battlefield(P0, n);
+            let h = on_loan(t, n);
             let c = t.battlefield(P0, "Savannah Lions");
             attach(t, h, c);
             let a = t.battlefield(P0, "Forest");
@@ -37,6 +37,9 @@ fn it_attacks() {
             next_main(t, P0);
             next_main(t, P1);
             attack_n(t, &[c], 1);
+            // And the creature that attacked gets +2/+2, whatever is equipped by then.
+            let other = t.battlefield(P0, "Hill Giant");
+            attach(t, h, other);
             t.answer_yes(P0, true);
             take(t, P0, &[a]);
             does(t, &[Asks(P0), To(a, HAND), Pt(c, 4, 3)]);
@@ -45,12 +48,13 @@ fn it_attacks() {
         // Return that creature to its owner's hand at the beginning of the next end step."
         ("Alora, Merry Thief", |t, n| {
             cr!("508.3d", "115.6", "509.1b", "603.7a", "603.7c");
-            t.battlefield(P0, n);
+            let alora = on_loan(t, n);
             let a = t.battlefield(P0, "Watchwolf");
             let b = t.battlefield(P1, "Hill Giant");
             give(t, b, P0);
             let m = t.battlefield(P0, "Memnite");
             let v = t.battlefield(P0, "Serra Angel");
+            let token = one_token(t, P0);
             t.g.players[1].life = 99;
             let x = t.battlefield(P1, "Watchwolf");
             next_main(t, P1);
@@ -59,8 +63,9 @@ fn it_attacks() {
             next_main(t, P0);
             aims(t, &[]);
             tap(t, m);
-            attack_n(t, &[a, b, v], 1);
-            tgt_n(t, (0, 1), &[a, b, v]);
+            let all = [a, b, v, token, alora];
+            attack_n(t, &all, 1);
+            tgt_n(t, (0, 1), &all);
             does(t, &[]);
             attacks_again(t, a);
             t.advance_to(P0, Step::End);
@@ -78,9 +83,18 @@ fn it_attacks() {
                 if step == 0 {
                     again(t, b);
                 } else {
-                    trigger_at(t, P0, Step::End, 2);
+                    t.advance_to(P0, Step::End);
+                    t.settle();
                     clear_stack(t);
+                    // (P1 controls it in P1's next turn, and attacks.)
                     next_main(t, P1);
+                    give(t, b, P1);
+                    untap(t, b);
+                    t.g.objects[b.0 as usize].summoning_sick = false;
+                    attack_n(t, &[b], 0);
+                    block_n(t, &[(m, b)], 0);
+                    end_combat(t);
+                    give(t, b, P0);
                     next_main(t, P0);
                 }
                 aims(t, &[]);
@@ -115,7 +129,8 @@ fn it_attacks() {
                 ],
             );
             t.graveyard(P1, "Memnite");
-            let d = back_face(t, P0, n);
+            let d = back_face(t, P1, n);
+            give(t, d, P0);
             aim(t, a);
             attacks_1(t, d);
             tgt(t, &[a, b, c]);
@@ -125,7 +140,7 @@ fn it_attacks() {
         // "Whenever Julian Bashir attacks, return target creature card with mana value X or less
         // from your graveyard to the battlefield, where X is Julian Bashir's power."
         ("Julian Bashir, Frontier Doctor", |t, n| {
-            cr!("608.2b", "608.2h", "107.3i", "202.3e");
+            cr!("608.2b", "608.2h", "107.3", "202.3e");
             let [a, b, c, d, _] = bury(
                 t,
                 [
@@ -138,11 +153,18 @@ fn it_attacks() {
             );
             bury(t, ["Sol Ring", "Shock"]);
             t.graveyard(P1, "Memnite");
-            let j = t.battlefield(P0, n);
+            let j = on_loan(t, n);
             ruling!(
                 "Julian Bashir, Frontier Doctor",
                 "X is 0 for the purpose of determining its mana value."
             );
+            // With power 0 (as a 0/1).
+            put(t, j, "+0/+1", 1);
+            put(t, j, "-1/-1", 1);
+            attacks_1(t, j);
+            tgt(t, &[b, d]);
+            clear_stack(t);
+            with_p1p1_on(t, j, 1);
             aim(t, c);
             attacks_1(t, j);
             tgt(t, &[b, c, d]);
@@ -185,7 +207,7 @@ fn it_attacks() {
                 ],
             );
             t.graveyard(P1, "Memnite");
-            let v = t.battlefield(P0, n);
+            let v = on_loan(t, n);
             aim(t, c);
             let g = t.battlefield(P0, "Hill Giant");
             next_main(t, P0);
@@ -204,7 +226,7 @@ fn it_attacks() {
         ("Erinis, Gloom Stalker", |t, n| {
             let [a, b, c, _] = bury(t, ["Barren Moor", "Island", "Dryad Arbor", "Memnite"]);
             t.graveyard(P1, "Island");
-            let e = t.battlefield(P0, n);
+            let e = on_loan(t, n);
             aim(t, b);
             attacks_1(t, e);
             tgt(t, &[a, b, c]);
@@ -217,7 +239,7 @@ fn it_attacks() {
             cr!("115.6", "702.122a");
             let [a, b, c, _] = bury(t, ["Sol Ring", "Etherium Sculptor", "Memnite", "Watchwolf"]);
             t.graveyard(P1, "Sol Ring");
-            let v = t.battlefield(P0, n);
+            let v = on_loan(t, n);
             let g = t.battlefield(P0, "Craw Wurm");
             t.g.players[1].life = 99;
             for (pick, went) in [(vec![], vec![]), (vec![a], vec![To(a, FIELD)])] {
@@ -242,11 +264,12 @@ fn it_attacks() {
             let s = t.battlefield(P0, n);
             let idle = t.battlefield(P0, "Watchwolf");
             let v = t.battlefield(P0, "Serra Angel");
+            let token = one_token(t, P0);
             next_main(t, P0);
             aims(t, &[]);
             tap(t, idle);
-            attack_n(t, &[s, v], 1);
-            tgt_n(t, (0, 1), &[s, v]);
+            attack_n(t, &[s, v, token], 1);
+            tgt_n(t, (0, 1), &[s, v, token]);
             does(t, &[]);
             attacks_again(t, s);
             aims(t, &[]);
@@ -304,7 +327,7 @@ fn it_attacks() {
                 ["Sol Ring", "Watchwolf", "Pacifism", "Forest", "Terminate"],
             );
             t.graveyard(P1, "Sol Ring");
-            let e = t.battlefield(P0, n);
+            let e = on_loan(t, n);
             for yes in [false, true] {
                 aim(t, c);
                 attacks_1(t, e);
@@ -321,10 +344,10 @@ fn it_attacks() {
         // "Whenever this creature becomes blocked, you may return target card named Groffskithur
         // from your graveyard to your hand."
         ("Groffskithur", |t, n| {
-            cr!("509.3c", "201.2", "603.5");
+            cr!("509.3c", "603.5");
             let [a, b, _, _] = bury(t, [n, n, "Watchwolf", "Memnite"]);
             t.graveyard(P1, n);
-            let e = t.battlefield(P0, n);
+            let e = on_loan(t, n);
             let w = t.battlefield(P0, "Watchwolf");
             let h = t.battlefield(P0, "Hill Giant");
             let [x, y] = ["Steel Wall", "Wall of Wood"].map(|c| t.battlefield(P1, c));
@@ -354,12 +377,12 @@ fn it_attacks() {
                     does(t, &[Asks(P0), To(b, HAND)]);
                 } else {
                     does(t, &[Asks(P0)]);
-                    again(t, e);
-                    attack_n(t, &[e], 0);
-                    block_n(t, &[(x, e)], 1);
-                    clear_stack(t);
-                    end_combat(t);
                 }
+                again(t, e);
+                attack_n(t, &[e], 0);
+                block_n(t, &[(x, e)], 1);
+                clear_stack(t);
+                end_combat(t);
             }
         }),
     ]);
@@ -384,11 +407,18 @@ fn it_enters_or_attacks() {
                 [widow, cap, "Hero in Training", "Watchwolf", "Sol Ring"].map(|c| t.hand(P0, c));
             modes(t, &[1]);
             aim(t, b);
-            let q = arrives(t, n);
+            let q = arrives_on_loan(t, n);
             could_choose(t, (1, 1), &[0, 1]);
             tgt(t, &[a, b, c]);
             does(t, &[To(b, HAND)]);
             vanish(t, b);
+            // From P0's hand in P1's turn.
+            modes(t, &[0]);
+            comes(t, n);
+            t.answer_yes(P0, true);
+            take(t, P0, &[y]);
+            does(t, &[Asks(P0), To(y, FIELD)]);
+            picked_from(t, P0, (1, 1), &[x, y, z]);
             // Attacking: from the hand, or not.
             for pick in [vec![], vec![x]] {
                 next_main(t, P1);
@@ -403,7 +433,7 @@ fn it_enters_or_attacks() {
                 } else {
                     take(t, P0, &pick);
                     does(t, &[Asks(P0), To(x, FIELD)]);
-                    picked_from(t, P0, (1, 1), &[x, y, z]);
+                    picked_from(t, P0, (1, 1), &[x, z]);
                 }
                 attacks_again(t, q);
             }
@@ -414,7 +444,6 @@ fn it_enters_or_attacks() {
         // "Whenever Ruxa enters or attacks, return target creature card with no abilities from
         // your graveyard to your hand."
         ("Ruxa, Patient Professor", |t, n| {
-            cr!("113.3");
             let [a, b, c, _, _, _] = bury(
                 t,
                 [
@@ -434,7 +463,7 @@ fn it_enters_or_attacks() {
                 "A creature or creature card with no abilities is one with no rules text at all."
             );
             aim(t, a);
-            let r = arrives(t, n);
+            let r = arrives_on_loan(t, n);
             tgt(t, &[a, b, c]);
             does(t, &[To(a, HAND)]);
             aim(t, c);
@@ -448,8 +477,10 @@ fn it_enters_or_attacks() {
         ("Loran, Disciple of History", |t, n| {
             let [a, b, c, _] = bury(t, ["Sol Ring", "Etherium Sculptor", "Memnite", "Watchwolf"]);
             t.graveyard(P1, "Sol Ring");
+            jump(t, P1);
+            // (No other Loran is anywhere, not even in exile: this one's own ability triggers.)
             aim(t, b);
-            arrives(t, n);
+            comes_on_loan(t, n);
             tgt(t, &[a, b, c]);
             does(t, &[To(b, HAND)]);
             enters(t, P1, "Yargle, Goliath of Otaria", 0);
@@ -459,7 +490,8 @@ fn it_enters_or_attacks() {
             enters_1(t, P0, "Isamaru, Hound of Konda");
             does(t, &[To(c, HAND)]);
             aim(t, a);
-            enters_1(t, P0, "Sivitri Scarzam");
+            enters_on_loan(t, "Sivitri Scarzam");
+            stacked(t, 1, "P1's card entered under P0's control");
             does(t, &[To(a, HAND)]);
         }),
     ]);
@@ -482,7 +514,7 @@ fn it_deals_combat_damage_to_a_player() {
             cr!("310.6", "508.1b");
             let [a, b, _] = bury(t, ["Watchwolf", "Memnite", "Sol Ring"]);
             t.graveyard(P1, "Memnite");
-            let c = t.battlefield(P0, n);
+            let c = on_loan(t, n);
             aim(t, a);
             connects(t, c, pl(P1));
             tgt(t, &[a, b]);
@@ -504,8 +536,17 @@ fn it_deals_combat_damage_to_a_player() {
             strikes_quietly(t, &v.map(|o| (o, obj(siege))), &[]);
             next_main(t, P0);
             aim(t, b);
+            let defense = t.counters(siege, "defense");
             strikes_n(t, &[(c, obj(siege))], 1);
+            assert_eq!(t.counters(siege, "defense"), defense - 4);
             does(t, &[To(b, FIELD)]);
+            // A Siege that P1 controls (damage that is redirected, say).
+            let theirs = t.battlefield(P1, "Invasion of Zendikar");
+            put(t, theirs, "defense", 19);
+            let c2 = t.graveyard(P0, "Watchwolf");
+            t.g.deal_damage(c, obj(theirs), 1, true);
+            stacked(t, 1, "it dealt combat damage to a battle");
+            does(t, &[To(c2, FIELD)]);
         }),
         // "Whenever Hakka deals combat damage to a player, return it to its owner's hand, then
         // scry 2."
@@ -540,11 +581,12 @@ fn it_deals_combat_damage_to_a_player() {
                 ],
             );
             t.graveyard(P1, "Sol Ring");
-            let e = t.battlefield(P0, n);
+            let e = on_loan(t, n);
             aim(t, c);
             connects(t, e, pl(P1));
             tgt(t, &[a, b, c]);
             does(t, &[To(c, FIELD)]);
+            connects_again(t, e);
         }),
         // "Whenever this creature deals combat damage to a player, return target permanent card
         // from your graveyard to your hand."
@@ -562,16 +604,17 @@ fn it_deals_combat_damage_to_a_player() {
                 ],
             );
             t.graveyard(P1, "Sol Ring");
-            let e = t.battlefield(P0, n);
+            let e = on_loan(t, n);
             aim(t, c);
             connects(t, e, pl(P1));
             tgt(t, &[a, b, c, d]);
             does(t, &[To(c, HAND)]);
+            connects_again(t, e);
         }),
         // "Whenever this creature deals combat damage to a player, return up to that many target
         // permanents that player controls to their owner's hand."
         ("Cephalid Constable", |_, n| {
-            cr!("115.6", "603.10a", "603.2");
+            cr!("115.6", "603.2");
             let t = &mut TestGame::new(3);
             let c = t.battlefield(P0, n);
             with_p1p1_on(t, c, 1);
@@ -635,7 +678,7 @@ fn it_deals_combat_damage_to_a_player() {
 #[track_caller]
 fn may_return_connecting(t: &mut TestGame, n: &str, all: &[ObjectId]) {
     cr!("603.5");
-    let c = t.battlefield(P0, n);
+    let c = on_loan(t, n);
     let last = *all.last().unwrap();
     for yes in [false, true] {
         aim(t, last);
@@ -644,6 +687,7 @@ fn may_return_connecting(t: &mut TestGame, n: &str, all: &[ObjectId]) {
         t.answer_yes(P0, yes);
         if yes {
             does(t, &[Asks(P0), To(last, HAND)]);
+            connects_again(t, c);
         } else {
             does(t, &[Asks(P0)]);
             next_main(t, P1);
@@ -716,16 +760,17 @@ fn it_mutates() {
         }),
         // "Whenever this creature mutates, you may return target creature an opponent controls to
         // its owner's hand."
-        ("Pouncing Shoreshark", |t, n| {
+        ("Pouncing Shoreshark", |_, n| {
+            let t = &mut TestGame::new(3);
             cr!("603.5");
             enters(t, P0, n, 0);
             let first = t.named_on_battlefield(n)[0];
             vanish(t, first);
             let bears = t.battlefield(P0, "Grizzly Bears");
             give(t, bears, P1);
-            let wolf = t.battlefield(P1, "Watchwolf");
+            let wolf = t.battlefield(P2, "Watchwolf");
             tap(t, wolf);
-            let token = one_token(t, P1);
+            let token = one_token(t, P2);
             t.battlefield(P1, "Sol Ring");
             let cost = ["Island", "Wastes", "Wastes", "Wastes"];
             for yes in [false, true] {
@@ -733,15 +778,18 @@ fn it_mutates() {
                 aim(t, bears);
                 mutates(t, n, &cost, host, true, 1);
                 tgt(t, &[bears, wolf, token]);
+                // (P1 gains control of the creature: "you" is P0 all the same.)
+                give(t, host, P1);
                 t.answer_yes(P0, yes);
                 if yes {
                     does(t, &[Asks(P0), To(bears, HAND)]);
                 } else {
                     does(t, &[Asks(P0)]);
-                    let heron = ["Island", "Wastes", "Wastes", "Wastes"];
-                    mutates(t, "Dreamtail Heron", &heron, host, true, 2);
-                    clear_stack(t);
                 }
+                give(t, host, P0);
+                let heron = ["Island", "Wastes", "Wastes", "Wastes"];
+                mutates(t, "Dreamtail Heron", &heron, host, true, 2);
+                clear_stack(t);
             }
         }),
     ]);
@@ -769,9 +817,13 @@ fn mutates_twice(
     let (c, z, all) = aims_at(t, 0);
     mutates(t, n, cost, host, false, 1);
     tgt(t, &all);
+    // (P1 gains control of the creature: "you" is P0 all the same.)
+    give(t, host, P1);
     does(t, &[To(c, z)]);
+    give(t, host, P0);
     let (c, z, all) = aims_at(t, 1);
     mutates(t, "Dreamtail Heron", &heron, host, true, 2);
     tgt(t, &all);
+    give(t, host, P1);
     all_do(t, &[To(c, z), Draws(P0, 1)]);
 }

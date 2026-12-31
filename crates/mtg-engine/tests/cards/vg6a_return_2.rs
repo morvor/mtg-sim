@@ -58,11 +58,11 @@ fn it_enters_and_returns_something() {
             );
             t.graveyard(P1, "Sol Ring");
             aim(t, saga);
-            let l = arrives(t, n);
+            let l = arrives_on_loan(t, n);
             tgt(t, &[ring, kira, saga]);
             ruling!(
                 "Layla Hassan",
-                "the artifact card type, or the Saga subtype."
+                "A card, spell, or permanent is historic if it has the legendary supertype, the artifact card type, or the Saga subtype."
             );
             does(t, &[To(saga, HAND)]);
             // Combat damage: not by the Bears, not to a creature, not an opponent's Assassin's.
@@ -77,27 +77,25 @@ fn it_enters_and_returns_something() {
             pings_n(t, widow, pl(P1), 0);
             next_main(t, P0);
             // Both hit P1: once.
-            let royal = t.battlefield(P0, "Royal Assassin");
+            let royal = on_loan(t, "Royal Assassin");
             vanish(t, wall);
             aim(t, kira);
             strikes_n(t, &[(royal, pl(P1)), (widow, pl(P1))], 1);
             tgt(t, &[ring, kira]);
             does(t, &[To(kira, HAND)]);
-            // One hits P1 and one P2: twice.
+            // One hits P1 and one, a token, P2: twice.
+            let token = copy_token(t, royal, 0);
             next_main(t, P0);
             aim(t, ring);
             aim(t, ring);
-            strikes_n(t, &[(royal, pl(P1)), (widow, pl(P2))], 2);
+            strikes_n(t, &[(royal, pl(P1)), (token, pl(P2))], 2);
             all_do(t, &[To(ring, HAND)]);
-            // Combat damage to you counts too.
-            moves(t, l, GRAVE);
-            aim(t, l);
-            let l2 = t.battlefield(P0, n);
-            t.g.deal_damage(widow, pl(P0), 1, true);
-            stacked(t, 1, "it dealt combat damage to P0");
-            tgt(t, &[l]);
-            does(t, &[To(l, HAND)]);
-            vanish(t, l2);
+            // Combat damage that Layla herself, untapped, deals to P0 counts too.
+            let card = t.graveyard(P0, n);
+            t.g.deal_damage(l, pl(P0), 1, true);
+            stacked(t, 1, "she dealt combat damage to P0");
+            tgt(t, &[card]);
+            does(t, &[To(card, HAND)]);
         }),
         // "When Brinelin enters and whenever you cast a spell with mana value 6 or greater, you
         // may return target nonland permanent to its owner's hand."
@@ -113,7 +111,7 @@ fn it_enters_and_returns_something() {
             t.battlefield(P1, "Forest");
             aim(t, bears);
             t.answer_yes(P0, true);
-            let b = arrives(t, n);
+            let b = arrives_on_loan(t, n);
             tgt(t, &[bears, ring, token, b]);
             does(t, &[Asks(P0), To(bears, HAND)]);
             // Mana value 5 (Serra Angel), and an opponent's Craw Wurm.
@@ -122,7 +120,7 @@ fn it_enters_and_returns_something() {
             casts(t, P0, "Serra Angel", &[], 0);
             aim(t, ring);
             t.answer_yes(P0, false);
-            cast_n(t, P0, "Craw Wurm", &[], 1);
+            cast_n(t, P0, "Steel Hellkite", &[], 1);
             top_does(t, &[Asks(P0)]);
             t.resolve_all();
             // Blaze ({X}{R}) with X = 6, and with X = 4.
@@ -149,6 +147,12 @@ fn it_enters_and_returns_something() {
                     does(t, &[Asks(P0), To(ring, Zone::Hand(P1))]);
                 }
             }
+            // P1's card, which P0 casts.
+            let c = theirs_to_cast(t, P0, "Opportunity", 6);
+            aim(t, token);
+            t.answer_yes(P0, true);
+            cast_card_as(t, P0, c, CastMethod::Normal, &[pl(P0)], 1);
+            top_does(t, &[Asks(P0), To(token, Zone::Nowhere)]);
         }),
         // "When Night Nurse enters, choose target permanent card in your graveyard that was put
         // there from anywhere this turn. Return it to your hand."
@@ -191,6 +195,11 @@ fn it_enters_and_returns_something() {
                 moves(t, x, GRAVE);
             }
             moves(t, e, Zone::Graveyard(P1));
+            // A manifested instant card came from the battlefield, but it's no permanent card.
+            let d = t.library_top(P0, "Shock");
+            cast_resolve(t, P0, "Soul Summons", &[]);
+            assert!(t.obj_now(d).face_down);
+            dying(t, d, 0);
             let all = [a, b].map(|x| t.g.current(x));
             aim(t, a);
             let s = arrives(t, n);
@@ -219,7 +228,7 @@ fn it_enters_and_returns_something() {
                 if won {
                     does(t, &[]);
                 } else {
-                    does(t, &[To(w, HAND)]);
+                    does(t, &[To(w, Zone::Hand(P1))]);
                 }
             }
             assert_eq!(coin_flippers(t), [P0, P0]);
@@ -245,10 +254,30 @@ fn it_enters_and_it_was_kicked() {
             tgt(t, &[ring, strix]);
             does(t, &[To(strix, HAND)]);
             others_enter(t);
+            // A copy of the kicked spell is kicked, and so is the token it becomes.
+            ruling!(
+                "Excavation Elephant",
+                "If the copied spell is a permanent spell, the token the copy of that spell becomes when it enters is also kicked."
+            );
+            let c = pay(t, P0, n);
+            for l in ["Wastes", "Plains"] {
+                t.battlefield(P0, l);
+            }
+            jump(t, P0);
+            let s = t.cast(P0, c).kicked(true).go();
+            cast_n(t, P0, "Double Major", &[obj(s)], 0);
+            aim(t, ring);
+            t.resolve();
+            stacked(t, 2, "the spell was copied");
+            t.resolve();
+            stacked(t, 2, "the token entered, with the spell still on the stack");
+            top_does(t, &[To(ring, HAND)]);
+            clear_stack(t);
         }),
         // "When this creature enters, if it was kicked, return target creature an opponent
         // controls to its owner's hand." (Kicker {2}{U})
-        ("Ghitu Amplifier", |t, n| {
+        ("Ghitu Amplifier", |_, n| {
+            let t = &mut TestGame::new(3);
             let bears = t.battlefield(P0, "Grizzly Bears");
             give(t, bears, P1);
             t.battlefield(P0, "Hill Giant");
@@ -256,6 +285,7 @@ fn it_enters_and_it_was_kicked() {
             let giant = t.battlefield(P1, "Hill Giant");
             tap(t, giant);
             let token = one_token(t, P1);
+            give(t, token, P2);
             aim(t, bears);
             only_kicked(t, n, &["Wastes", "Wastes", "Island"]);
             tgt(t, &[bears, giant, token]);
@@ -393,13 +423,14 @@ fn it_enters_and_a_condition_is_true() {
             let ring = t.battlefield(P0, "Sol Ring");
             tap(t, ring);
             t.battlefield(P1, "Forest");
+            let token = one_token(t, P1);
             enters(t, P0, n, 0);
             let first = t.named_on_battlefield(n)[0];
             vanish(t, first);
             let seventh = t.graveyard(P0, "Sol Ring");
             aim(t, bears);
             let m = arrives(t, n);
-            tgt_n(t, (0, 1), &[bears, ring, m]);
+            tgt_n(t, (0, 1), &[bears, ring, token, m]);
             vanish(t, seventh);
             does(t, &[]);
             bury(t, ["Sol Ring", "Craw Wurm"]);
@@ -456,7 +487,12 @@ fn it_enters_and_a_condition_is_true() {
             enters(t, P0, n, 0);
             next_main(t, P0);
             enters(t, P0, n, 0);
-            attack_n(t, &[a], 0);
+            ruling!(
+                "Timely Hordemate",
+                "It doesn't matter how many creatures you attacked with or which player, planeswalker, or battle those creatures attacked."
+            );
+            let walker = t.battlefield(P1, "Jace Beleren");
+            attack_as(t, &[(a, obj(walker))], 0);
             vanish(t, a);
             ruling!(
                 "Timely Hordemate",
@@ -486,6 +522,11 @@ fn it_enters_and_a_condition_is_true() {
             );
             // Forest, Swamp (which pay for it) and Plains: three.
             t.lands(P0, "Plains", 2);
+            ruling!(
+                "Bortuk Bonerattle",
+                "Land types other than basic land types (such as Desert) don't contribute to domain abilities."
+            );
+            t.battlefield(P0, "Desert");
             for (c, to) in [(courser, FIELD), (giant, HAND), (m, FIELD)] {
                 aim(t, c);
                 let b = cast_and_enters(t, n, 1);
@@ -493,6 +534,7 @@ fn it_enters_and_a_condition_is_true() {
                     tgt(t, &[courser, giant, m]);
                 }
                 does(t, &[To(c, to)]);
+                give(t, b, P0);
                 others_enter(t);
                 vanish(t, b);
             }
@@ -516,7 +558,7 @@ fn it_enters_and_a_condition_is_true() {
         // "When this creature enters, if you cast it, return any number of target permanent cards
         // with cycling abilities from your graveyard to the battlefield."
         ("Herald of the Forgotten", |t, n| {
-            cr!("702.29e", "110.4a", "115.6");
+            cr!("702.29f", "110.4a", "115.6");
             let [a, b, c, _, _] = bury(
                 t,
                 [
@@ -534,9 +576,10 @@ fn it_enters_and_a_condition_is_true() {
             tgt_n(t, (0, 3), &[a, b, c]);
             does(t, &[]);
             aims(t, &[a, b, c]);
-            cast_and_enters(t, n, 1);
+            let h = cast_and_enters(t, n, 1);
             // (Barren Moor enters tapped.)
             does(t, &[To(a, FIELD), To(b, FIELD), To(c, FIELD), Taps(c)]);
+            give(t, h, P0);
             others_enter(t);
         }),
         // "When this creature enters, if you cast it, return up to two target creature cards with
@@ -560,8 +603,9 @@ fn it_enters_and_a_condition_is_true() {
             tgt_n(t, (0, 2), &[m, bears, lion]);
             does(t, &[]);
             aims(t, &[m, bears]);
-            cast_and_enters(t, n, 1);
+            let s = cast_and_enters(t, n, 1);
             does(t, &[To(m, FIELD), To(bears, FIELD)]);
+            give(t, s, P0);
             others_enter(t);
         }),
         // "When this creature enters, if you have four or more creature cards in your graveyard,
