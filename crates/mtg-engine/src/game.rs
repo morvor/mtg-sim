@@ -816,9 +816,9 @@ pub struct Game {
     pub prevention_followups: Option<Vec<(u64, crate::eval::Ctx, Effect)>>,
     /// While simultaneous damage events are being replaced: how much damage each
     /// [`ReplacementAction::PreventPerSource`] effect (keyed as in
-    /// `prevention::damage_prevented`) has prevented from each source so far, and how much
-    /// each static [`ReplacementAction::PreventAndThen`] with a bound has prevented to each
-    /// recipient so far.
+    /// `prevention::damage_prevented`) has prevented from each source so far, and how much of
+    /// its bound each static [`ReplacementAction::PreventAndThen`] with one has used up for each
+    /// recipient so far (by damage that can't be prevented too).
     pub prevented_per_source: Vec<(u64, ObjectId, u32)>,
     /// While simultaneous damage events are being replaced: how the controller of each
     /// [`ReplacementAction::PreventPerSource`] effect divided X of a source's damage among

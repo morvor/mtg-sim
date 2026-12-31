@@ -735,8 +735,25 @@ pub fn replace_multiple_draws(g: &mut Game, p: PlayerId, n: u32) -> Option<Vec<O
         let options = crate::prompts::told_apart(&texts.collect::<Vec<_>>());
         g.ask_option(p, None, "Choose which effect replaces the draws", options)
     };
+    if crate::replace_log::enabled() {
+        let shown = (cands.iter())
+            .map(
+                |(key, source, controller, def, text)| crate::replace_log::CandSnap {
+                    key: crate::replace_log::key_name(*key),
+                    source: source.map(|s| s.0),
+                    controller: controller.0,
+                    text: text.clone(),
+                    class: crate::replacement::ANY_CLASS,
+                    optional: def.optional,
+                    ..Default::default()
+                },
+            )
+            .collect();
+        crate::replace_log::draws_replaced(p, n, shown, i, cands.len() > 1);
+    }
     let (key, source, controller, def, text) = cands.swap_remove(i);
     if def.optional && !g.ask_yes_no(controller, source, &format!("Apply: {text}?"), true) {
+        crate::replace_log::declined();
         return None;
     }
     if let ReplKey::Instance(id) = key {

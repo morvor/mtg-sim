@@ -1437,11 +1437,7 @@ impl Game {
             .iter()
             .enumerate()
             .map(|(i, c)| crate::replace_log::CandSnap {
-                key: match c.key {
-                    ReplKey::Static(o, u) => format!("static:{}:{u}", o.0),
-                    ReplKey::Instance(i) => format!("instance:{i}"),
-                    ReplKey::Player(p, u) => format!("player:{}:{u}", p.0),
-                },
+                key: crate::replace_log::key_name(c.key),
                 source: c.source.map(|s| s.0),
                 controller: c.controller.0,
                 text: c.text.clone(),
@@ -3050,8 +3046,14 @@ impl Game {
                     let d = &mut self.per_source_division[i].3;
                     *d = d.saturating_sub(prevented);
                 }
-                if let (Some(b), true) = (budget_key, prevented > 0) {
-                    self.prevented_per_source.push((key, b, prevented));
+                // (Each 1 damage that can't be prevented costs Rock Hydra a counter too, which
+                // other damage then isn't prevented for: CR 615.12.)
+                let used = match per_recipient && unpreventable {
+                    true => shield.unwrap_or(0).min(amount),
+                    false => prevented,
+                };
+                if let (Some(b), true) = (budget_key, used > 0) {
+                    self.prevented_per_source.push((key, b, used));
                 }
                 crate::prevention::damage_prevented(
                     self,

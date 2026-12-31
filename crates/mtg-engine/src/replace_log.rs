@@ -419,6 +419,9 @@ pub enum EvSnap {
         face_down: bool,
         cast: bool,
         attacking: bool,
+        /// The object it's put onto the battlefield attached to.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        attached_to: Option<u32>,
     },
     Damage {
         source: u32,
@@ -1234,25 +1237,62 @@ pub fn step(
     asked: bool,
     no_return: Option<NoReturn>,
 ) {
-    let event = ev_snap(g, ev);
+    note_step(StepSnap {
+        event: ev_snap(g, ev),
+        cands,
+        chooser: chooser.0,
+        picked,
+        asked,
+        no_return,
+        ..Default::default()
+    });
+}
+
+/// An instruction to draw `n` cards, followed while the open record's event is replaced, is
+/// replaced itself by an effect on as many draws ("If an opponent would draw two or more
+/// cards", CR 121.2a), `picked` among `cands`: a step of that record. (If none is open, the
+/// log has only the draws that come of it.)
+pub(crate) fn draws_replaced(
+    player: PlayerId,
+    n: u32,
+    cands: Vec<CandSnap>,
+    picked: usize,
+    asked: bool,
+) {
+    note_step(StepSnap {
+        event: EvSnap::Action {
+            kind: "DrawCards".into(),
+            player: player.0,
+            object: None,
+            amount: n,
+        },
+        cands,
+        chooser: player.0,
+        picked,
+        asked,
+        ..Default::default()
+    });
+}
+
+/// Notes a step in the open record, or among those held for the next ([`hold_steps`]).
+fn note_step(mut step: StepSnap) {
     STATE.with(|s| {
-        let mut s = s.borrow_mut();
-        let depth = s.depth;
-        let step = StepSnap {
-            depth,
-            event,
-            cands,
-            chooser: chooser.0,
-            picked,
-            asked,
-            no_return,
-            declined: false,
-        };
-        let s = &mut *s;
+        let s = &mut *s.borrow_mut();
+        step.depth = s.depth;
         if let Some(steps) = s.open.as_mut().map(|r| &mut r.steps).or(s.held.as_mut()) {
             steps.push(step);
         }
     });
+}
+
+/// An effect's key as the log has it ([`CandSnap::key`]).
+pub(crate) fn key_name(key: crate::replacement::ReplKey) -> String {
+    use crate::replacement::ReplKey;
+    match key {
+        ReplKey::Static(o, u) => format!("static:{}:{u}", o.0),
+        ReplKey::Instance(i) => format!("instance:{i}"),
+        ReplKey::Player(p, u) => format!("player:{}:{u}", p.0),
+    }
 }
 
 /// The steps that follow are the first steps of an event that isn't opened yet
@@ -1413,6 +1453,7 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
         crate::keywords::KeywordKind::Deathtouch,
         crate::keywords::KeywordKind::Toxic,
         crate::keywords::KeywordKind::Changeling,
+        crate::keywords::KeywordKind::Reconfigure,
     ]
     .into_iter()
     .filter(|k| o.has_keyword(*k))
@@ -1605,6 +1646,10 @@ pub fn ev_snap(g: &Game, ev: &ReplEvent) -> EvSnap {
             face_down: m.etb.face_down.is_some(),
             cast: m.etb.cast.is_some(),
             attacking: m.etb.attacking.is_some(),
+            attached_to: match m.etb.attach_to {
+                Some(Entity::Object(to)) => Some(to.0),
+                _ => None,
+            },
         },
         ReplEvent::Damage {
             source,

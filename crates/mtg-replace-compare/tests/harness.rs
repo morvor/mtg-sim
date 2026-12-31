@@ -493,6 +493,69 @@ fn an_untranslated_effect_of_what_enters_as_a_copy_isnt_taken_for_a_cant_effect(
     );
 }
 
+/// What Thought Reflection makes of a draw, "draw two cards", is replaced itself: "If an
+/// opponent would draw two or more cards, instead you and that player each draw a card." (Alms
+/// Collector) That effect isn't translated, and the log has it as a step.
+#[test]
+fn an_effect_on_the_several_draws_another_effect_makes_isnt_compared() {
+    let (_, recs) = capture("alms_collector", || {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Thought Reflection");
+        t.battlefield(P1, "Alms Collector");
+        t.g.draw_cards(P0, 1);
+        assert_eq!((t.hand_size(P0), t.hand_size(P1)), (1, 1));
+    });
+    let st: Vec<Status> = compare_records(&recs)
+        .into_iter()
+        .map(|c| c.status)
+        .filter(|s| !matches!(s, Status::Trivial))
+        .collect();
+    assert!(
+        matches!(&st[..], [Status::Skipped(why)] if why == "untranslated effect: Alms Collector"),
+        "{st:?}"
+    );
+}
+
+/// Danitha, Benalia's Hope puts Masterwork of Ingenuity ("You may have this Equipment enter as
+/// a copy of any Equipment on the battlefield.") onto the battlefield attached to her, and
+/// Authority of the Consuls taps creatures entering. As a copy of Rabbit Battery, which has
+/// reconfigure, it isn't one (CR 702.151b), which the reference isn't told; one of Bonesplitter
+/// is compared.
+#[test]
+fn a_copy_of_an_equipment_with_reconfigure_entering_attached_isnt_compared() {
+    for (copied, compared) in [("Rabbit Battery", false), ("Bonesplitter", true)] {
+        let (_, recs) = capture("masterwork_of_ingenuity", || {
+            let mut t = TestGame::new(2);
+            t.set_step(P0, Step::PrecombatMain);
+            t.battlefield(P1, "Authority of the Consuls");
+            let copied = t.battlefield(P1, copied);
+            let masterwork = t.graveyard(P0, "Masterwork of Ingenuity");
+            for chosen in [masterwork, copied] {
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[Entity::Object(chosen)]);
+            }
+            t.lands(P0, "Plains", 5);
+            let danitha = t.hand(P0, "Danitha, Benalia's Hope");
+            t.cast(P0, danitha).go();
+            t.resolve_all();
+            let copy = t.obj_now(masterwork);
+            assert!(copy.attached_to.is_some() && !copy.tapped, "{copied}");
+        });
+        let st: Vec<Status> = compare_records(&recs)
+            .into_iter()
+            .map(|c| c.status)
+            .filter(|s| !matches!(s, Status::Trivial))
+            .collect();
+        // (Danitha enters tapped first.)
+        let as_it_should = match &st[..] {
+            [Status::Agree, Status::Agree] => compared,
+            [Status::Agree, Status::Skipped(why)] => !compared && why.contains("reconfigure"),
+            _ => false,
+        };
+        assert!(as_it_should, "{copied}: {st:?}");
+    }
+}
+
 /// Nine-Lives Familiar ("enters with eight revival counters on it if you cast it") taken by
 /// Gather Specimens as it enters: ours judges the condition for the player it enters under,
 /// who didn't cast it (CR 614.12); the log, and so the reference, has it as the event was

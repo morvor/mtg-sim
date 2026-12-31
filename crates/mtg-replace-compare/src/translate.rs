@@ -1925,6 +1925,27 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                 .into(),
         );
     }
+    // - an Equipment with reconfigure that a permanent put onto the battlefield attached enters
+    //   as a copy of: that permanent isn't a creature then (702.151b, 614.12), though the one it
+    //   copies, whose types the reference goes by, is.
+    let attached = |x: u32| {
+        g.primary.iter().any(
+            |r| matches!(&r.event, EvSnap::Move { obj, attached_to: Some(_), .. } if *obj == x),
+        )
+    };
+    let reconfigure = |x: u32| {
+        let of = objects.iter().find(|o| o.id == x);
+        of.is_some_and(|o| o.chars.keywords.iter().any(|k| k == "reconfigure"))
+    };
+    if copies
+        .iter()
+        .any(|(obj, x)| attached(*obj) && reconfigure(*x))
+    {
+        return Err(
+            "an Equipment entering attached as a copy of one with reconfigure (CR 702.151b, 614.12: no creature then; layers aren't in the reference)"
+                .into(),
+        );
+    }
     // Objects the effects name that the snapshot doesn't have (gone, or a card a resolved
     // effect was locked to): placeholders outside the game, so that the reference doesn't
     // give a token it creates the same id.

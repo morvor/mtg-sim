@@ -192,7 +192,12 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    Still skipped, not being in the reference: transforming itself, shared life totals, another
    token added to those created (Peregrin Took's Food), a multiple or a part of the damage ("mill
    twice that many cards", Angel of Suffering; Sokrates, Athenian Teacher), and keyword actions
-   other than milling.
+   other than milling. Skipped since its review, for tests that landed meanwhile: a copy of an
+   Equipment with reconfigure put onto the battlefield attached (`EvSnap::Move::attached_to`; no
+   creature then, CR 702.151b, which the reference isn't told), and the two cards of Thought
+   Reflection's or Mr. Spock's effect that Alms Collector replaces: the log now has an effect on
+   draws of several cards as a step when they're drawn while a draw is replaced
+   (`replace_log::draws_replaced`), so that it's known to be untranslated.
 3. **Replay** (`compare.rs`): our players' choices (which effect to apply, optional
    effects, copy and "as enters" choices, objects chosen) are replayed by value as
    `Policy::Scripted`, each of the reference's decisions taking the first compatible
