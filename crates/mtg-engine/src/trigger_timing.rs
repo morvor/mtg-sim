@@ -330,9 +330,10 @@ mod tests {
         let t = TriggerTiming {
             atomic: 2,
             flushing: true,
+            same_board: true,
         };
         let c = t.clone();
         assert_eq!(c.atomic, 2);
-        assert!(!c.flushing);
+        assert!(!c.flushing && !c.same_board);
     }
 }
