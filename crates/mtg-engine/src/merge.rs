@@ -446,22 +446,20 @@ fn acts_on(e: &Effect, it: &Sel) -> bool {
     names.iter().any(|n| e.contains(n.as_str()))
 }
 
-/// The melded or merged permanent `o` is a card or token of: `o` is what that became as the
-/// permanent left the battlefield, or what the resolving spell or ability then made of it
-/// ("Exile target creature you control, then return that card to the battlefield").
+/// The melded or merged permanent `o` is a card or token of, if the effect finds it as that:
+/// `o` is what that became as the permanent left the battlefield, or what the effect then made of
+/// it ("Exile target creature you control, then return that card to the battlefield"). A card
+/// that lay in a graveyard before the effect moved it is just that card (CR 400.7).
 fn was_part_of(g: &Game, mut o: ObjectId, ctx: &Ctx) -> Option<ObjectId> {
-    loop {
+    while crate::zones::finds_moved(g, o, ctx) {
         let before = g.obj(o).prev?;
-        if g.obj(before).zone == Zone::Battlefield {
-            return is_merged(g, before).then_some(before);
+        match g.obj(before).zone {
+            Zone::Battlefield => return is_merged(g, before).then_some(before),
+            z if z.is_public() => o = before,
+            _ => return None,
         }
-        // (Found there only if that was a public zone, CR 400.7.)
-        let moved_now = ctx.stack_obj.is_some_and(|s| o > s);
-        if !moved_now || !g.obj(before).zone.is_public() {
-            return None;
-        }
-        o = before;
     }
+    None
 }
 
 /// Whether "it" means `e`, one of the objects it could be: not one left out meanwhile
@@ -607,9 +605,7 @@ pub fn entering(g: &mut Game, old: ObjectId, new: ObjectId) {
         if let Some(list) = g.zone_list_mut(zone) {
             list.retain(|x| x != c);
         }
-        let o = &mut g.objects[c.0 as usize];
-        o.zone = Zone::Nowhere;
-        o.next = Some(new);
+        g.objects[c.0 as usize].next = Some(new);
     }
     crate::stickers::redirect(g, &cards, new);
 }
@@ -719,15 +715,14 @@ pub fn after_leaving(g: &mut Game, old: ObjectId, new: ObjectId, m: &MoveEv) {
 
 /// The objects an effect that finds `id` finds: if `id` is the new object a melded or merged
 /// permanent became as it left the battlefield, each of the objects its cards and tokens became
-/// that are still where they were put (CR 713.8c, 731.3c); otherwise just `id`. That may be
-/// another zone (cards that Leyline of the Void exiled of a token, CR 731.3e; the zone the owner
-/// of a commander component didn't put it into, CR 903.9c), or `id` a token that has ceased to
-/// exist (Luminous Broodmoth's ruling). An effect that finds only the permanent itself, which has
-/// left since, finds none of them (CR 400.7), unless it moved them ([`current_objects`]).
+/// (CR 713.8c, 731.3c); otherwise just `id`. They may be in different zones (cards that Leyline of
+/// the Void exiled of a token, CR 731.3e; the zone the owner of a commander component didn't put it
+/// into, CR 903.9c), and any of them can have moved on or ceased to exist since, like a lone card
+/// or token (Luminous Broodmoth's ruling). An effect that finds only the permanent itself, which
+/// has left since, finds none of them (CR 400.7), unless it moved them ([`current_objects`]).
 pub fn found_objects(g: &Game, id: ObjectId) -> Vec<ObjectId> {
-    let cards = g.merges.left_together.get(&id).into_iter().flatten();
-    let others = cards.filter(|c| **c != id && g.is_live(**c));
-    std::iter::once(&id).chain(others).copied().collect()
+    let cards = g.merges.left_together.get(&id);
+    cards.cloned().unwrap_or_else(|| vec![id])
 }
 
 /// What `id` has become by now, however often it has changed zones ([`Game::current`]): each of
@@ -763,8 +758,8 @@ pub fn found_by_trigger(g: &Game, o: ObjectId, ctx: &Ctx) -> Vec<ObjectId> {
         return vec![o];
     };
     let moved = |c: ObjectId| {
-        let it = ctx.vars.get(&vars::IT);
-        it.is_some_and(|v| v.contains(&Entity::Object(g.current(c))))
+        let next = g.obj(c).next;
+        next.is_some_and(|n| crate::zones::finds_moved(g, n, ctx))
     };
     let mut found = cards.clone();
     found.retain(|c| g.is_live(*c) || moved(*c));
@@ -980,7 +975,6 @@ pub fn mutate(g: &mut Game, spell: ObjectId, target: ObjectId) {
             }
         }
     }
-    g.dirty = true;
     g.log(|g| format!("{} mutates", g.describe(target)));
     g.emit(Event::Custom {
         name: SmolStr::new(MUTATES),
@@ -1105,8 +1099,7 @@ fn meld_partners(g: &Game, partner: &str, ctx: &Ctx) -> Vec<ObjectId> {
     found
 }
 
-/// What the cards `a` and `b` meld into, if they're the two cards of a meld pair and have the
-/// same owner (CR 701.42a-b).
+/// What the cards `a` and `b` meld into, if they're the two cards of a meld pair (CR 701.42a-b).
 fn melds_into(g: &Game, a: ObjectId, b: ObjectId) -> Option<Arc<CardDef>> {
     let result = |x: ObjectId| {
         let o = g.obj(x);
@@ -1116,8 +1109,8 @@ fn melds_into(g: &Game, a: ObjectId, b: ObjectId) -> Option<Arc<CardDef>> {
     };
     let into = result(a)?;
     let name = |x: ObjectId| g.obj(x).card.as_ref().map(|c| &c.name);
-    let pair = g.obj(a).owner == g.obj(b).owner && name(a) != name(b);
-    (pair && result(b)? == into).then(|| CardDb::global().get(&into))?
+    let pair = result(b)? == into && name(a) != name(b);
+    pair.then(|| CardDb::global().get(&into))?
 }
 
 /// "Exile them, then meld them into [result]" (CR 701.42a) about the ability's own object and

@@ -682,21 +682,28 @@ fn the_source_is_found_again_after_an_instruction_about_something_else() {
         "{1}{U}",
         "Creature — Elemental",
         Some((2, 2)),
-        "{1}: Exile this creature. Mill a card. Return this card to the battlefield under its owner's control.",
+        "{1}: Exile this creature. Mill a card. Return this card to the battlefield under its owner's control.\n\
+         {1}: Exile this creature. Mill a card. Put an ice counter on this creature.",
     );
-    for on_top in [true, false] {
+    for (on_top, back) in [(true, true), (false, true), (true, false), (false, false)] {
         let mut t = main_phase();
         let one = t.custom(P0, traveler.clone(), object::Zone::Battlefield);
         t.settle();
         mutate_with(&mut t, P0, "Gemrazer", one, on_top);
         t.library_top(P0, "Craw Wurm");
         t.lands(P0, "Forest", 1);
-        t.activate(P0, one, 0, &[]).expect("activate");
+        t.activate(P0, one, usize::from(!back), &[])
+            .expect("activate");
         t.resolve_all();
         assert!(t.in_graveyard(P0, "Craw Wurm"), "{}", t.dump_log());
         for name in ["Gemrazer", "Restless Traveler"] {
-            let back = t.named_on_battlefield(name).len();
-            assert_eq!(back, 1, "{name}, on top: {on_top}: {}", t.dump_log());
+            let there = match back {
+                true => t.named_on_battlefield(name),
+                false => t.g.find_in_zone(object::Zone::Exile, name),
+            };
+            let case = format!("{name}, on top: {on_top}: {}", t.dump_log());
+            assert_eq!(there.len(), 1, "{case}");
+            assert_eq!(t.counters(there[0], "ice"), u32::from(!back), "{case}");
         }
     }
 }

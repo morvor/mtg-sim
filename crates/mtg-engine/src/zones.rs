@@ -19,6 +19,7 @@ use crate::ability::*;
 use crate::eval::Ctx;
 use crate::events::{Event, LookbackSnapshot, MoveCause};
 use crate::game::{ContinuousEffect, Game, PlayerEffect, ReplacementInstance, RuleEffect};
+use crate::keywords::KeywordKind;
 use crate::object::*;
 use crate::replacement::{MoveEv, ReplEvent, ReplKey};
 use crate::types::*;
@@ -595,6 +596,42 @@ pub const SOURCE_MOVED: Var = vars::USER + 18301;
 /// graveyard to your hand" doesn't return its target when the exiled card was the target
 /// (its ruling; CR 400.7, 608.2b).
 pub const CHOSEN_MOVED: Var = vars::USER + 18302;
+
+/// How many objects the game had had as the spell or ability being performed began to resolve (for
+/// a delayed or reflexive triggered ability, as the one that created it did): what its
+/// instructions move becomes objects numbered from there on ([`finds_moved`]).
+pub const RESOLVING_FROM: Var = vars::USER + 18303;
+
+/// Notes in `ctx`, the context the spell or ability that begins to resolve is performed with, that
+/// it does so now ([`RESOLVING_FROM`]).
+pub(crate) fn note_resolving(g: &Game, ctx: &mut Ctx) {
+    let now = g.objects.len() as i64;
+    ctx.nums.entry(RESOLVING_FROM).or_insert(now);
+}
+
+/// Whether the effect performed with `ctx` finds `new`, what an object became as it was put into
+/// a public zone, as that object (CR 400.7): an instruction of it, or of the effect that created
+/// it, or its cost put it there (CR 400.7j), or the event the ability triggered on (CR 400.7e),
+/// or the madness ability of a discarded card (CR 400.7k).
+pub(crate) fn finds_moved(g: &Game, new: ObjectId, ctx: &Ctx) -> bool {
+    let from = ctx.nums.get(&RESOLVING_FROM);
+    if from.is_none_or(|n| i64::from(new.0) >= *n) {
+        return true;
+    }
+    let costs = [COST_MOVED, COST_MOVED_SELF];
+    let mut by_cost = costs.iter().filter_map(|v| ctx.vars.get(v)).flatten();
+    if by_cost.any(|e| *e == Entity::Object(new)) {
+        return true;
+    }
+    // (Each of the cards a melded or merged permanent became, CR 713.8c, 731.3c.)
+    let is_new = |o: &ObjectId| {
+        let cards = g.merges.left_together.get(o);
+        *o == new || cards.is_some_and(|v| v.contains(&new))
+    };
+    let events = ctx.event.iter();
+    let mut about = events.flat_map(|e| e.object.iter().chain(&e.other).chain(&e.objects));
+    about.any(is_new) || crate::special_actions::was_marked(g, new, KeywordKind::Madness)
+}
 
 /// Records that the instruction about `what` moved `moved` (see [`SOURCE_MOVED`]): `~`,
 /// or the card itself by the filter for its own card ("return this card from your

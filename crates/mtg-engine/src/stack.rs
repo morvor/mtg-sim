@@ -2015,6 +2015,7 @@ impl Game {
     fn resolve_ability(&mut self, id: ObjectId) {
         let body = self.stack_body(id);
         let mut ctx = self.stack_ctx(id);
+        crate::zones::note_resolving(self, &mut ctx);
         let si = self.obj(id).stack.as_deref().unwrap().clone();
         let (src, uid) = match &si.kind {
             StackKind::Triggered { source, ability } | StackKind::Activated { source, ability } => {
@@ -2235,6 +2236,7 @@ impl Game {
             }
         }
         let mut ctx = self.stack_ctx(id);
+        crate::zones::note_resolving(self, &mut ctx);
         let (chosen, all_illegal) = self.recheck_targets(id, &body, &ctx);
         crate::stack_export::rechecked(self, id, &body, &ctx, &chosen);
         let si = o.stack.as_deref().unwrap().clone();
@@ -2336,16 +2338,13 @@ impl Game {
             if let Some(new) = res {
                 // CR 607.2q: cards exiled to pay its cost are exiled with the permanent (each
                 // of those a melded or merged permanent became, CR 713.8c, 731.3c).
-                for c in &si.cast.cost_objects {
-                    for now in crate::merge::current_objects(self, *c) {
-                        if self.is_live(now) && self.obj(now).zone == Zone::Exile {
-                            self.objects[new.0 as usize]
-                                .linked
-                                .entry(0)
-                                .or_default()
-                                .push(now);
-                        }
-                    }
+                let moved = ctx.vars.get(&crate::zones::COST_MOVED).into_iter();
+                let mut exiled: Vec<ObjectId> =
+                    moved.flatten().filter_map(|e| e.object()).collect();
+                exiled.retain(|o| self.is_live(*o) && self.obj(*o).zone == Zone::Exile);
+                if !exiled.is_empty() {
+                    let linked = &mut self.objects[new.0 as usize].linked;
+                    linked.entry(0).or_default().extend(exiled);
                 }
                 self.delayed_triggers_as_enters(&o, new);
                 crate::keyword_impls::after_permanent_spell_resolves(self, id, new);

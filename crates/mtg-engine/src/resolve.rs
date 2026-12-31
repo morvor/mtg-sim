@@ -3417,41 +3417,52 @@ impl Game {
     /// pay "Sacrifice a creature" leaves it in the graveyard (Ghost Council of Orzhova's
     /// ruling). A melded or merged permanent is found as each of the cards and tokens it
     /// became (CR 713.8c, 731.3c), whatever has become of the others since (a commander put
-    /// into the command zone, CR 903.9a). An object not found this way stays `o`.
+    /// into the command zone, CR 903.9a). An object not found this way stays `o`: one that
+    /// left before the spell or ability resolved isn't what the effect then moves (a creature
+    /// returned to its owner's hand, whose card is then discarded, CR 400.7).
     pub(crate) fn all_found_after_move(&self, o: ObjectId, ctx: &Ctx) -> Vec<ObjectId> {
         if self.is_live(o) {
             return vec![o];
         }
-        // What the cost of the spell or ability moved to a public zone ("Sacrifice ~: ...
-        // Return ~ to the battlefield ...", CR 400.7j), and "~" after an earlier
-        // instruction about ~ itself moved it, even if later instructions acted on other
-        // objects ("Return this card from your graveyard to the battlefield. You may put an
-        // Aura card ... onto the battlefield attached to it. If you don't, exile this
-        // creature.").
-        let of_source: &[Var] = &[
-            vars::IT,
-            crate::zones::COST_MOVED_SELF,
-            crate::zones::SOURCE_MOVED,
-        ];
-        let of_others: &[Var] = &[vars::IT, crate::zones::COST_MOVED];
-        let records = if ctx.source == Some(o) {
-            of_source
-        } else {
-            of_others
+        let is_source = ctx.source == Some(o);
+        let recorded = |v: Var, n: ObjectId| {
+            let kept = ctx.vars.get(&v);
+            kept.is_some_and(|v| v.contains(&Entity::Object(n)))
         };
-        let recorded = |n: ObjectId| {
-            let mut kept = records.iter().filter_map(|v| ctx.vars.get(v));
-            kept.any(|v| v.contains(&Entity::Object(n)))
+        // What the cost of the spell or ability moved to a public zone ("Sacrifice ~: ...
+        // Return ~ to the battlefield ...", CR 400.7j).
+        let cost = if is_source {
+            crate::zones::COST_MOVED_SELF
+        } else {
+            crate::zones::COST_MOVED
         };
         let mut found = crate::merge::current_objects(self, o);
         found.retain(|n| {
-            let hidden = matches!(self.obj(*n).zone, Zone::Hand(_) | Zone::Library(_));
-            recorded(*n) && !hidden
+            // "~" after an earlier instruction about ~ itself moved it, even if later
+            // instructions acted on other objects ("Return this card from your graveyard to the
+            // battlefield. You may put an Aura card ... onto the battlefield attached to it. If
+            // you don't, exile this creature."), from wherever that instruction found it.
+            let itself = is_source && recorded(crate::zones::SOURCE_MOVED, *n);
+            let moved = recorded(vars::IT, *n) || recorded(cost, *n);
+            !self.is_hidden(*n) && (itself || moved && self.finds_from(o, *n, ctx))
         });
         if found.is_empty() {
             found.push(o);
         }
         found
+    }
+
+    /// Whether the effect performed with `ctx` finds `n`, which `o` has become, as that object:
+    /// each time it changed zones in between ([`crate::zones::finds_moved`]).
+    fn finds_from(&self, o: ObjectId, n: ObjectId, ctx: &Ctx) -> bool {
+        let before = |n: &ObjectId| self.obj(*n).prev;
+        let mut on_the_way = std::iter::successors(Some(n), before).take_while(|n| *n != o);
+        on_the_way.all(|n| !self.is_hidden(n) && crate::zones::finds_moved(self, n, ctx))
+    }
+
+    /// Whether the object `o` is, or was as it last existed, in a hand or a library.
+    fn is_hidden(&self, o: ObjectId) -> bool {
+        matches!(self.obj(o).zone, Zone::Hand(_) | Zone::Library(_))
     }
 
     pub fn resolve_objects(&mut self, sel: &Sel, ctx: &mut Ctx) -> Vec<ObjectId> {

@@ -306,6 +306,63 @@ fn all_the_cards_of_a_creature_sacrificed_for_mana_are_exiled_for_the_same_cost(
 }
 
 #[test]
+fn a_creature_is_sacrificed_for_mana_if_its_cards_are_needed_and_only_then() {
+    cr!("601.2g", "601.2h", "713.8", "731.3");
+    interp!("default-cost-helpers");
+    supported("Blood Pet");
+    // Skaab Goliath ({5}{U}, and exile two creature cards from the graveyard) with so many lands,
+    // creature cards in the graveyard, and creatures with "Sacrifice this creature: Add
+    // {B}{B}." (Blood Vassal) or "... Add {B}." (Blood Pet): which of those are sacrificed. The
+    // payment planned for a player sacrifices no more of them than it has to.
+    let (vassal, pet) = (
+        vec!["Gemrazer", "Blood Vassal"],
+        vec!["Gemrazer", "Blood Pet"],
+    );
+    let boards = [
+        // The lands make all the mana, but the cards are still on the battlefield.
+        (6, 0, vec![vassal.clone()], vec![true]),
+        (6, 1, vec![vassal.clone()], vec![true]),
+        (6, 2, vec![vassal.clone()], vec![false]),
+        // Two mana are missing, and one card or none.
+        (
+            4,
+            1,
+            vec![pet.clone(), vec!["Blood Vassal"]],
+            vec![false, true],
+        ),
+        (
+            4,
+            2,
+            vec![pet.clone(), vec!["Blood Vassal"]],
+            vec![false, true],
+        ),
+        (4, 0, vec![pet, vec!["Blood Vassal"]], vec![true, true]),
+    ];
+    for (lands, bears, creatures, sacrificed) in boards {
+        for on_top in [true, false] {
+            let mut t = main_phase();
+            t.lands(P0, "Island", lands);
+            for _ in 0..bears {
+                t.graveyard(P0, BEARS);
+            }
+            let mut there = Vec::new();
+            for mut cards in creatures.clone() {
+                if !on_top {
+                    cards.reverse();
+                }
+                there.push(pile(&mut t, &cards, &[]));
+            }
+            let goliath = t.hand(P0, "Skaab Goliath");
+            let case = format!("{lands} {bears} {creatures:?} {on_top}");
+            assert!(is_cast(&mut t, goliath, CastMethod::Normal), "{case}");
+            let gone: Vec<bool> = there.iter().map(|o| !t.g.is_live(*o)).collect();
+            assert_eq!(gone, sacrificed, "{case}: {}", t.dump_log());
+            assert_eq!(t.g.exile.len(), 2, "{case}");
+        }
+    }
+}
+
+#[test]
 fn a_creature_sacrificed_for_mana_isnt_sacrificed_for_the_cost_too() {
     cr!("118.3", "601.2g", "601.2h", "713.8", "731.3", "702.138a");
     // Village Rites ({B}, and sacrifice a creature) escaping with Underworld Breach: P0 has no
@@ -345,12 +402,14 @@ fn a_creature_sacrificed_for_mana_isnt_sacrificed_for_the_cost_too() {
 #[test]
 fn all_the_cards_of_a_creature_sacrificed_for_mana_are_exiled_for_delve() {
     cr!("601.2g", "601.2h", "702.66a", "713.8", "731.3", "111.7");
-    for name in ["Gurmag Angler", "Blood Vassal", "Dimir Signet"] {
+    let signets = ["Dimir Signet", "Golgari Signet"];
+    for name in ["Gurmag Angler", "Blood Vassal", signets[0], signets[1]] {
         supported(name);
     }
     // Gurmag Angler ({6}{B}, delve): P0 has a creature with "Sacrifice this creature: Add
-    // {B}{B}.", Islands in the graveyard and at times a Wastes or a Dimir Signet ("{1}, {T}: Add
-    // {U}{B}."): each adds one mana to the two, and each card is exiled for one.
+    // {B}{B}.", Islands in the graveyard and at times a Wastes, a Dimir Signet ("{1}, {T}: Add
+    // {U}{B}.") or that and a Golgari Signet: each adds one mana to the two, and each card is
+    // exiled for one.
     let boards = [
         (vec!["Blood Vassal"], 1),
         (vec!["Gemrazer", "Blood Vassal"], 2),
@@ -361,9 +420,9 @@ fn all_the_cards_of_a_creature_sacrificed_for_mana_are_exiled_for_delve() {
         (vec!["Soldier", "Gemrazer", "Blood Vassal"], 2),
     ];
     for (cards, its) in boards {
-        for (wastes, signet) in [(0, false), (1, false), (0, true), (1, true)] {
-            let mana = 2 + wastes + usize::from(signet);
-            let islands = 7 - mana - its;
+        for (wastes, with) in [(0, 0), (1, 0), (0, 1), (1, 1), (0, 2)] {
+            let mana = 2 + wastes + with;
+            let islands: usize = 7 - mana - its;
             for castable in [false, true] {
                 // One Island too few, unless it needs none.
                 let Some(there) = islands.checked_sub(usize::from(!castable)) else {
@@ -371,15 +430,15 @@ fn all_the_cards_of_a_creature_sacrificed_for_mana_are_exiled_for_delve() {
                 };
                 let mut t = main_phase();
                 t.lands(P0, "Wastes", wastes);
-                if signet {
-                    t.battlefield(P0, "Dimir Signet");
+                for signet in &signets[..with] {
+                    t.battlefield(P0, signet);
                 }
                 for _ in 0..there {
                     t.graveyard(P0, "Island");
                 }
                 let vassal = pile(&mut t, &cards, &[]);
                 let angler = t.hand(P0, "Gurmag Angler");
-                let case = format!("{cards:?} {wastes} {signet} {islands}");
+                let case = format!("{cards:?} {wastes} {with} {islands}");
                 let done = is_cast(&mut t, angler, CastMethod::Normal);
                 assert_eq!(done, castable, "{case}");
                 assert_eq!(t.g.is_live(vassal), !castable, "{case}");
@@ -653,16 +712,21 @@ fn what_one_verb_moves_is_each_card_of_one_permanent() {
     // what it moved as an instruction that moves only the creature does: one creature exiled, two
     // cards, and "return those cards" returns both.
     supported("Strategic Betrayal");
-    let gain = |what: Filter| Effect::GainLife {
+    let it = || Sel::Var(vars::IT);
+    let gain = |what: Sel| Effect::GainLife {
         who: PlayerRef::You,
-        n: Value::CountSel(Box::new(Sel::Matching(
-            Box::new(Sel::Before(Box::new(Sel::Var(vars::IT)))),
-            what,
-        ))),
+        n: Value::CountSel(Box::new(what)),
     };
+    // "For each creature exiled this way", "for each card ..." and "that many".
+    let were = |f: Filter| Sel::Matching(Box::new(Sel::Before(Box::new(it()))), f);
+    let counts = [
+        (were(Filter::creature()), 21),
+        (were(Filter::Card), 22),
+        (it(), 21),
+    ];
     for on_top in [true, false] {
         for one_verb in [true, false] {
-            for (counted, life) in [(Filter::creature(), 21), (Filter::Card, 22)] {
+            for (counted, life) in counts.clone() {
                 let mut t = main_phase();
                 let one = merged(&mut t, P1, BEARS, on_top);
                 let mut exile = Effect::Exile {
@@ -674,14 +738,15 @@ fn what_one_verb_moves_is_each_card_of_one_permanent() {
                     exile = Effect::OneMove(Box::new(exile));
                 }
                 let back = Effect::Move {
-                    what: Sel::Var(vars::IT),
+                    what: it(),
                     to: Destination::battlefield(),
                 };
+                let case = format!("{on_top} {one_verb} {counted:?}");
                 let all = Effect::Seq(vec![exile, gain(counted), back]);
                 crate::r703_common::run_effect(&mut t, P0, None, all, &[obj(one)]);
                 t.settle();
                 t.resolve_all();
-                let case = format!("{on_top} {one_verb}: {}", t.dump_log());
+                let case = format!("{case}: {}", t.dump_log());
                 assert_eq!(t.life(P0), life, "{case}");
                 for name in ["Gemrazer", BEARS] {
                     assert_eq!(t.named_on_battlefield(name).len(), 1, "{name}: {case}");

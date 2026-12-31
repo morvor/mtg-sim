@@ -200,6 +200,7 @@ cargo run --release -p mtg-tools -- settle-diff --stress --games 50 --jobs 2   #
 MTG_SETTLE_SNAPSHOT=$PWD/target/settle-snap cargo test -p mtg-engine && cargo run --release -p mtg-tools -- settle-diff --snapshots target/settle-snap
 cargo run --release -p mtg-tools -- stack-diff --scenarios --games 50 --jobs 2   # targets and resolution vs crates/mtg-stack-ref (its README)
 MTG_STACK_SNAPSHOT=$PWD/target/stack-snap cargo test -p mtg-engine && cargo run --release -p mtg-tools -- stack-diff --snapshots target/stack-snap && rm -rf target/stack-snap
+cargo run --release -p mtg-tools -- merged-sweep --threads 3   # every card played with merged permanents, their cards in one order and the other (merged_sweep.rs: what is compared, --own, --more; differences that are right: docs/merged-sweep.tsv)
 cargo run --release -p mtg-tools -- xmage-tests <checkout> --jobs 4 --index   # play XMage's own tests, from a checkout outside this repository (docs/xmage-tests/README.md)
 # Regenerate docs/verified-cards.tsv and docs/CARD_COVERAGE.md (before each milestone, after a
 # new card set or CR update). The sweep takes ~2.5 hours with 3 threads, so run it in four

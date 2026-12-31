@@ -160,6 +160,17 @@ fn cards_that_were_one_permanent_before_are_asked_about_together() {
     let bounce = "Return target creature you control to its owner's hand.";
     instant(&mut t, bounce, more, &[one]);
     assert_eq!(counters(&t, &[ABUELO, OCTOPUS]), [0, 0]);
+    // "Return two target creature cards from your graveyard to the battlefield. If they're
+    // Spirits, ...": so are those in the graveyard since the creature died.
+    let mut t = main_phase();
+    let one = abuelo(&mut t);
+    t.g.destroy(one, None);
+    t.settle();
+    let two = [ABUELO, OCTOPUS].map(|c| t.g.find_in_zone(Zone::Graveyard(P0), c)[0]);
+    let back = "Return two target creature cards from your graveyard to the battlefield.";
+    let more = vec![when(a_spirit(), a_counter(), Effect::Noop)];
+    instant(&mut t, back, more, &two);
+    assert_eq!(counters(&t, &[ABUELO, OCTOPUS]), [0, 0]);
 }
 
 #[test]
@@ -313,6 +324,16 @@ fn what_follows_a_condition_is_about_what_each_card_became() {
     instant(&mut t, FLUX, more, &[one]);
     assert_eq!(counters(&t, &[ABUELO, OCTOPUS]), [2, 1]);
     assert_eq!(t.life(P0), 22);
+    // "... Otherwise, put it into its owner's hand. You gain 1 life for each of them."
+    let to_hand = Effect::Move {
+        what: it(),
+        to: Destination::zone(ZoneKind::Hand),
+    };
+    let more = vec![when(a_spirit(), a_counter(), to_hand), life(it())];
+    let mut t = main_phase();
+    let one = abuelo(&mut t);
+    instant(&mut t, FLUX, more, &[one]);
+    assert_eq!((t.hand_size(P0), t.life(P0)), (1, 22), "{}", t.dump_log());
     // The same with what's chosen beside another creature: "Choose a Wall. ... If it's a Spirit,
     // choose it. Otherwise, [the same], then choose it. You gain 1 life for each chosen creature."
     let chosen = vars::USER + 65_001;

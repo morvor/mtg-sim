@@ -370,7 +370,8 @@ impl Tx<'_> {
                     return Err("copy effect on a merged permanent".into());
                 }
             }
-            if o.chars.has_subtype("Room") || o.base.has_subtype("Room") {
+            let room = |c: &Characteristics| c.has_subtype("Room");
+            if room(&o.chars) || room(&o.base) || crate::rooms::has_halves(g, id) {
                 return Err("room".into());
             }
             if o.phased_out_indirectly && !o.phased_out {

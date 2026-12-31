@@ -99,13 +99,13 @@ pub fn can_transform_by(g: &Game, id: ObjectId, day_night: bool) -> bool {
 }
 
 /// Whether the permanent `id` has `face`, the front or the back one, up as a double-faced card or
-/// token that can turn to its other face. A merged permanent has if its components that can turn
-/// have (register `merged-permanent-has-the-face-up-that-its-component-has`).
+/// token that can turn to its other face. A merged permanent has if its component that can turn
+/// has (register `merged-permanent-has-the-face-up-that-its-component-has`; no card with mutate is
+/// double-faced, so there's one at most).
 pub fn has_face_up(g: &Game, id: ObjectId, face: FaceState) -> bool {
     let cards = crate::merge::represented_by(g, id);
-    let can_turn = |c: &&GameObject| other_face(c).is_some();
-    let mut faces = cards.iter().map(|c| g.obj(*c)).filter(can_turn);
-    faces.next().is_some_and(|c| c.face == face) && faces.all(|c| c.face == face)
+    let mut cards = cards.iter().map(|c| g.obj(*c));
+    cards.any(|c| c.face == face && other_face(c).is_some())
 }
 
 /// Whether `id` is represented by a double-faced card or a double-faced token, or by a
@@ -191,12 +191,11 @@ pub fn delayed_ctx(g: &Game, ctx: &Ctx) -> Ctx {
 }
 
 /// A double-faced permanent with its back face up; never a melded or merged permanent
-/// (CR 701.27h).
+/// (CR 701.27h), whose components keep the faces they have up.
 pub fn is_transformed(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
     o.zone == Zone::Battlefield
         && o.face == FaceState::Back
-        && o.merged_with.is_empty()
         && o.card
             .as_ref()
             .is_some_and(|c| transforming_layout(c.layout) && c.faces.len() >= 2)

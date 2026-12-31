@@ -1415,7 +1415,7 @@ impl Game {
         let (p, s) = (self.obj(permanent), self.obj(spell));
         let entered = s.zone == Zone::Stack && p.cast.is_some();
         // (A mutating creature spell, which merged with it: CR 702.140f.)
-        let merged = s.zone == Zone::Nowhere && s.stack.is_some();
+        let merged = s.zone == Zone::Nowhere;
         s.next == Some(permanent) && p.zone == Zone::Battlefield && (entered || merged)
     }
 

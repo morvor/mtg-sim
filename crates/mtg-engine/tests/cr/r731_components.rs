@@ -119,6 +119,45 @@ fn a_merged_permanent_is_what_its_topmost_component_is() {
 }
 
 #[test]
+fn a_merged_permanent_has_a_prepare_spell_only_if_its_topmost_component_has() {
+    cr!("723.2b", "723.3a", "723.3c", "731.2a");
+    ruling!(
+        "Skycoach Waypoint",
+        "Skycoach Waypoint's last ability won't have any effect on a creature that has no prepare spell or is already prepared."
+    );
+    supported("Skycoach Waypoint");
+    supported("Encouraging Aviator");
+    // Encouraging Aviator, a Bird with a prepare spell, Jump: alternative characteristics are no
+    // abilities, so with Gemrazer on top the creature hasn't got them.
+    let ready = |t: &mut TestGame, one: ObjectId| {
+        t.lands(P0, "Wastes", 3);
+        let waypoint = t.battlefield(P0, "Skycoach Waypoint");
+        t.g.turn.priority = Some(P0);
+        t.activate(P0, waypoint, 1, &[obj(one)]).expect("activate");
+        t.resolve_all();
+    };
+    let copies = |t: &TestGame| {
+        let exiled = t.g.exile.iter().map(|o| t.obj(*o).chars.name.to_string());
+        exiled.collect::<Vec<_>>()
+    };
+    let mut t = main_phase();
+    let one = merged(&mut t, P0, "Encouraging Aviator", false);
+    assert_eq!(name(&t, one), "Encouraging Aviator");
+    ready(&mut t, one);
+    assert!(t.obj(one).prepared.is_some());
+    assert_eq!(copies(&t), ["Jump"]);
+    // Prepared, it stays so whatever merges with it.
+    mutate_with(&mut t, P0, "Dreamtail Heron", one, true);
+    assert!(t.obj(one).prepared.is_some());
+    assert_eq!(copies(&t), ["Jump"]);
+    let mut t = main_phase();
+    let one = merged(&mut t, P0, "Encouraging Aviator", true);
+    ready(&mut t, one);
+    assert!(t.obj(one).prepared.is_none());
+    assert!(copies(&t).is_empty());
+}
+
+#[test]
 fn an_exhaust_ability_of_a_component_was_activated_though_the_permanent_has_lost_it() {
     cr!("702.140e", "702.177a", "702.177b");
     // Elvish Refueler: "During your turn, as long as you haven't activated an exhaust ability this
@@ -462,15 +501,19 @@ fn a_merged_permanent_that_cant_transform_doesnt() {
         assert_eq!(dfc::transform(&mut t.g, one), on_top);
     }
     // Waxing Moon: "Transform up to one target Werewolf you control. ..." One with nightbound can't
-    // transform except due to its nightbound ability.
+    // transform except due to its nightbound ability: not into Burly Breaker and, as it's night,
+    // back into the non-Human creature that it is, which Cult of the Waxing Moon would see.
     let mut t = main_phase();
     t.g.set_day(false);
     let one = t.battlefield(P0, "Burly Breaker");
     t.settle();
+    t.battlefield(P0, "Cult of the Waxing Moon");
     mutate_with(&mut t, P0, "Gemrazer", one, false);
     cast_resolve(&mut t, P0, "Waxing Moon", &[obj(one)]);
     assert!(t.obj(one).has_keyword(KeywordKind::Trample));
     assert_eq!(name(&t, one), "Dire-Strain Demolisher");
+    t.resolve_all();
+    assert_eq!(wolves(&t), 0, "{}", t.dump_log());
     // Slip Out the Back: "Put a +1/+1 counter on target creature. It phases out." In response to
     // Thraben Gargoyle's "{6}: Transform this creature."
     let mut t = main_phase();
@@ -497,6 +540,24 @@ fn a_merged_permanent_that_cant_transform_doesnt() {
     t.resolve_all();
     assert!(!t.g.is_live(one));
     assert_eq!(wolves(&t), 0, "{}", t.dump_log());
+}
+
+#[test]
+fn a_double_faced_card_that_isnt_a_permanent_doesnt_transform() {
+    cr!("701.27a");
+    let mut t = main_phase();
+    let gargoyle = "Thraben Gargoyle";
+    for card in [
+        t.exile(P0, gargoyle),
+        t.graveyard(P0, gargoyle),
+        t.hand(P0, gargoyle),
+        t.command(P0, gargoyle),
+    ] {
+        assert!(!dfc::transform(&mut t.g, card));
+        assert_eq!(t.obj(card).face, FaceState::Front);
+    }
+    let one = t.battlefield(P0, gargoyle);
+    assert!(dfc::transform(&mut t.g, one));
 }
 
 #[test]
@@ -801,11 +862,29 @@ fn the_locked_halves_of_a_room_under_other_cards_have_no_text() {
         mutate_with(&mut t, P0, "Gemrazer", one, on_top);
         assert!(t.obj(one).has_keyword(KeywordKind::Reach));
         assert_eq!((pool(&t, one), locker(&t, one)), (1, usize::from(both)));
-        // A copy of it has neither door unlocked.
-        cast_resolve(&mut t, P0, "Cackling Counterpart", &[obj(one)]);
-        let token = *t.g.battlefield.last().expect("the token");
-        assert!(t.obj(token).has_keyword(KeywordKind::Reach));
-        assert_eq!((pool(&t, token), locker(&t, token)), (0, 0));
+        // With the Room on top, it's a Room, with the name of each unlocked half.
+        let named = match (on_top, both) {
+            (true, _) => "Gemrazer",
+            (false, true) => "Bottomless Pool // Locker Room",
+            (false, false) => "Bottomless Pool",
+        };
+        assert_eq!(
+            (name(&t, one).as_str(), rooms::is_room(&t.g, one)),
+            (named, !on_top)
+        );
+        // A copy of it has neither door unlocked, nor has a copy of the copy.
+        let mut of = one;
+        for _ in 0..2 {
+            cast_resolve(&mut t, P0, "Mythos of Illuna", &[obj(of)]);
+            let token = *t.g.battlefield.last().expect("the token");
+            assert!(
+                t.obj(token).has_keyword(KeywordKind::Reach),
+                "{both} {on_top} {of:?}: {}",
+                t.dump_log()
+            );
+            assert_eq!((pool(&t, token), locker(&t, token)), (0, 0));
+            of = token;
+        }
         // It deals combat damage.
         t.library_top(P0, "Island");
         let hand = t.hand_size(P0);
@@ -819,6 +898,26 @@ fn the_locked_halves_of_a_room_under_other_cards_have_no_text() {
             t.dump_log()
         );
     }
+}
+
+#[test]
+fn a_room_that_was_face_down_until_something_merged_with_it_has_no_text() {
+    cr!("701.40a", "709.5", "702.140e", "731.2a", "731.2e");
+    interp!("locked-halves-of-a-room-beneath-stay-locked");
+    supported("Soul Summons");
+    // Soul Summons: "Manifest the top card of your library." It's a Room nobody has seen, with
+    // neither door unlocked. Steaming Sauna: "You have no maximum hand size."
+    let mut t = main_phase();
+    t.library_top(P0, "Roaring Furnace // Steaming Sauna");
+    cast_resolve(&mut t, P0, "Soul Summons", &[]);
+    let one = *t.g.battlefield.last().expect("the manifested card");
+    assert!(t.obj(one).face_down, "{}", t.dump_log());
+    mutate_with(&mut t, P0, "Gemrazer", one, true);
+    assert!(!t.obj(one).face_down);
+    assert_eq!(name(&t, one), "Gemrazer");
+    assert_eq!(merge::represented_by(&t.g, one).len(), 2);
+    assert_eq!(t.g.player(P0).max_hand_size, Some(7));
+    assert!(with_text(&t, one, "When you unlock this door").is_empty());
 }
 
 #[test]

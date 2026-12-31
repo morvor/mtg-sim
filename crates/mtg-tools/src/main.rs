@@ -79,6 +79,7 @@ mod costs_diff;
 mod forge_compare;
 mod game_guard;
 mod layers_diff;
+mod merged_sweep;
 mod record_guard;
 mod referent_sweep;
 mod settle_diff;
@@ -1539,6 +1540,7 @@ fn main() {
         Some("stack-diff") => stack_diff::run(&args[1..]),
         Some("xmage-tests") => xmage_tests::run(&args[1..]),
         Some("referent-sweep") => referent_sweep::run(&args[1..]),
+        Some("merged-sweep") => merged_sweep::run(&args[1..]),
         _ => {
             eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|layers-diff|combat-diff|costs-diff|settle-diff|stack-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|rulesguru-coverage|roundtrip|verified|forge-compare|xmage-tests|referent-sweep> [--write PATH] [--check]");
             std::process::exit(2);

@@ -3,7 +3,7 @@
 //! identity (CR 903.4).
 
 use crate::merged_permanents_second_look::{main_phase, melded, merged, RATS};
-use crate::r614_audit_common::obj;
+use crate::r614_audit_common::{cast_resolve, obj};
 use crate::r730_merging::{mutate_with, soldier_token};
 use mtg_engine::card::card;
 use mtg_engine::decision::Answer;
@@ -418,5 +418,63 @@ fn only_the_commander_of_a_merged_permanent_returns_from_a_subgame_as_one() {
         };
         assert_eq!(cards_named(&t.g, name), [(P0, zone, true)], "{case}");
         once_each_in_the_library(&t, &["Gemrazer"], &case);
+    }
+}
+
+#[test]
+fn no_token_of_a_subgame_is_a_card_of_the_main_game() {
+    cr!("111.7", "730.5", "731.2d");
+    // In the subgame P0 has a token that's a copy of their Grizzly Bears, by itself or merged with
+    // a Gemrazer.
+    for merged_with in [None, Some(true), Some(false)] {
+        let mut t = without_mulligans(Variant::Standard);
+        subgame_with(&mut t, |s, _| {
+            let bears = s.battlefield(P0, "Grizzly Bears");
+            cast_resolve(s, P0, "Cackling Counterpart", &[obj(bears)]);
+            let token = *s.g.battlefield.last().expect("the token");
+            assert!(s.obj(token).is_token());
+            match merged_with {
+                Some(on_top) => mutate_with(s, P0, "Gemrazer", token, on_top),
+                None => {
+                    s.battlefield(P0, "Gemrazer");
+                }
+            }
+        });
+        let cards = ["Grizzly Bears", "Gemrazer", "Cackling Counterpart"];
+        once_each_in_the_library(&t, &cards, &format!("{merged_with:?}"));
+    }
+}
+
+#[test]
+fn two_cards_alike_brought_into_a_subgame_are_two_cards_of_a_merged_permanent() {
+    cr!("728.2", "728.6", "730.4a", "730.5", "731.3");
+    // P0 brings both of their Gemrazers into the subgame, and they mutate onto the same creature.
+    // The subgame may restart after that.
+    for restarted in [false, true] {
+        let mut t = without_mulligans(Variant::Standard);
+        t.graveyard(P0, "Gemrazer");
+        t.graveyard(P0, "Gemrazer");
+        subgame_with(&mut t, |s, outside| {
+            let bears = s.battlefield(P0, "Grizzly Bears");
+            let gemrazer = |(o, _): &&(ObjectId, ObjectId)| s.g.obj(*o).chars.name == "Gemrazer";
+            let two: Vec<_> = outside.iter().filter(gemrazer).copied().collect();
+            assert_eq!(two.len(), 2);
+            for one in two {
+                let it = wish(s, &[one], "Gemrazer");
+                s.g.players[0].mana_pool.add_type(ManaType::G, 3);
+                let mutate = CastMethod::Keyword(KeywordKind::Mutate);
+                s.cast(P0, it).method(mutate).target(bears).go();
+                s.resolve_all();
+            }
+            assert_eq!(merge::physical_components(&s.g, bears).len(), 3);
+            if restarted {
+                let karn = s.battlefield(P0, "Karn Liberated");
+                restart(s, karn);
+            }
+        });
+        let there = cards_named(&t.g, "Gemrazer");
+        let one = (P0, Zone::Library(P0), false);
+        assert_eq!(there, [one, one], "restarted: {restarted}");
+        once_each_in_the_library(&t, &["Grizzly Bears"], "restarted: {restarted}");
     }
 }

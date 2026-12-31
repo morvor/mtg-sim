@@ -189,6 +189,13 @@ fn half_of(g: &Game, uid: u64) -> Option<usize> {
     halves.get(&crate::layers::copied_from(uid)).copied()
 }
 
+/// Whether `id` has an ability that's in one half of a Room as part of its copiable values: a
+/// Room, or a merged permanent with one beneath its topmost component.
+pub(crate) fn has_halves(g: &Game, id: ObjectId) -> bool {
+    let abilities = &g.obj(id).copiable.abilities;
+    abilities.iter().any(|a| half_of(g, a.uid).is_some())
+}
+
 /// Gives a Room permanent the unlocked designation of `half`, as `by` unlocks it
 /// (CR 709.5e, 709.5f). Emits the events for "when you unlock this door" (CR 709.5h)
 /// and "whenever you fully unlock a Room" (CR 709.5i). Returns false if that half

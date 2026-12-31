@@ -9,6 +9,7 @@ use mtg_engine::card::card;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::events::{Event, MoveCause};
 use mtg_engine::game::Variant;
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -164,6 +165,24 @@ fn a_commanders_other_card_goes_where_the_permanent_would_have_gone() {
 }
 
 #[test]
+fn only_the_commanders_permanent_is_split_up() {
+    cr!("731.3", "903.9b", "903.9c");
+    // P0's commander goes to the command zone instead of the hand, the card with it to the hand;
+    // then another creature that was two cards dies.
+    let mut t = main_phase();
+    let one = pile(&mut t, &[VADROK, BEARS], &[VADROK]);
+    let other = merged(&mut t, P0, "Hill Giant", true);
+    t.answer_yes(P0, true);
+    cast_resolve(&mut t, P1, "Unsummon", &[obj(one)]);
+    assert_eq!(names_in(&t, Zone::Command), [VADROK]);
+    dies(&mut t, other);
+    assert_eq!(names_in(&t, Zone::Hand(P0)), [BEARS]);
+    let mut dead = names_in(&t, Zone::Graveyard(P0));
+    dead.sort();
+    assert_eq!(dead, ["Gemrazer", "Hill Giant"]);
+}
+
+#[test]
 fn a_commanders_other_cards_are_put_in_order_by_their_owner() {
     cr!("731.3a", "903.9c");
     let giant = "Hill Giant";
@@ -219,7 +238,31 @@ fn whoever_shuffles_a_commanders_other_card_into_the_library_is_the_player_told_
     }
 }
 
-// --- What moved them ----------------------------------------------------------------------------
+// --- Where they go and what moved them ------------------------------------------------------------
+
+#[test]
+fn each_card_goes_to_its_owners_zone() {
+    cr!("400.3", "731.3");
+    // (No effect merges cards of two players: a creature spell mutates onto a creature with the
+    // same owner, CR 702.140a.)
+    for bounced in [true, false] {
+        let mut t = main_phase();
+        let one = t.battlefield(P0, BEARS);
+        let other = t.g.create_card_object(card("Gemrazer"), P1, Zone::Nowhere);
+        merge::merge(&mut t.g, other, one, false);
+        t.settle();
+        assert!(t.obj(one).has_keyword(KeywordKind::Reach));
+        let zone = if bounced {
+            cast_resolve(&mut t, P0, "Unsummon", &[obj(one)]);
+            Zone::Hand
+        } else {
+            dies(&mut t, one);
+            Zone::Graveyard
+        };
+        the_card(&t, zone(P0), BEARS);
+        the_card(&t, zone(P1), "Gemrazer");
+    }
+}
 
 #[test]
 fn each_card_moves_for_the_reason_the_permanent_does() {
@@ -329,6 +372,19 @@ fn the_player_whose_effect_exiles_it_instead_orders_its_cards() {
 }
 
 #[test]
+fn nobody_orders_the_cards_exiled_from_under_a_token() {
+    cr!("731.3b", "731.3e");
+    // "If a merged permanent is exiled, the player who exiles it ...": this one is put into the
+    // graveyard, and Leyline of the Void exiles the cards under the token.
+    let mut t = main_phase();
+    t.battlefield(P1, "Leyline of the Void");
+    let one = pile(&mut t, &[SOLDIER, BEARS, "Hill Giant"], &[]);
+    cast_resolve(&mut t, P1, "Murder", &[obj(one)]);
+    assert_eq!(names_in(&t, Zone::Exile), [BEARS, "Hill Giant"]);
+    assert!(asked_for_an_order(&t).is_empty());
+}
+
+#[test]
 fn cards_put_on_the_bottom_in_a_random_order_arent_put_in_order() {
     cr!("101.1", "731.3a");
     use crate::r703_common::run_effect;
@@ -361,13 +417,23 @@ fn cards_put_on_the_bottom_in_a_random_order_arent_put_in_order() {
 
 #[test]
 fn each_card_is_exiled_with_the_object_that_exiled_the_permanent() {
-    cr!("406.6", "607.2a", "713.8d", "731.3d");
+    cr!("406.6", "607.2a", "607.5", "713.8d", "731.3d");
     supported("Void Maw");
     // "If another creature would die, exile it instead. Put a card exiled with this creature into
     // its owner's graveyard: This creature gets +2/+2 until end of turn."
-    for case in 0..3 {
+    for (case, copied) in (0..3).flat_map(|n| [(n, false), (n, true)]) {
         let mut t = main_phase();
-        let maw = t.battlefield(P1, "Void Maw");
+        let mut maw = t.battlefield(P1, "Void Maw");
+        if copied {
+            // A copy of it has the two abilities, linked to each other.
+            t.answer_yes(P1, true);
+            t.answer_choose(P1, &[obj(maw)]);
+            let clone = t.enter(P1, "Clone");
+            t.g.move_object(maw, Zone::Hand(P1), MoveCause::Effect, None);
+            t.settle();
+            maw = clone;
+            assert_eq!(t.obj(maw).chars.name, "Void Maw");
+        }
         let one = match case {
             2 => melded(&mut t, P0, RATS, "Chittering Host"),
             _ => merged(&mut t, P0, BEARS, case == 0),
@@ -495,6 +561,37 @@ fn that_creature_is_what_it_was_though_none_of_its_cards_is_left() {
         assert_eq!(t.graveyard_size(P0), 0);
         t.resolve();
         assert_eq!(t.life(P0), 20 + toughness, "{case}");
+    }
+}
+
+#[test]
+fn a_library_is_shuffled_though_none_of_the_cards_is_left() {
+    cr!("400.7e", "701.24c", "731.3c");
+    let dragon = "Alabaster Dragon";
+    supported(dragon);
+    // "When this creature dies, shuffle it into its owner's library." P1 exiles P0's graveyard in
+    // response, or doesn't.
+    for cards in [&[dragon][..], &["Gemrazer", dragon], &[dragon, "Gemrazer"]] {
+        for gone in [true, false] {
+            let mut t = main_phase();
+            let one = pile(&mut t, cards, &[]);
+            dies(&mut t, one);
+            assert_eq!(t.stack_len(), 1);
+            if gone {
+                let crypt = t.battlefield(P1, "Tormod's Crypt");
+                t.g.turn.priority = Some(P1);
+                t.activate(P1, crypt, 0, &[Entity::Player(P0)])
+                    .expect("exile them");
+                t.resolve();
+            }
+            assert_eq!(t.graveyard_size(P0) == 0, gone);
+            let (from, library) = (t.g.turn_events.len(), t.library_size(P0));
+            t.resolve();
+            let case = format!("{cards:?} {gone}: {}", t.dump_log());
+            assert_eq!(shuffles(&t, from), [(P0, P0)], "{case}");
+            let found = if gone { 0 } else { cards.len() };
+            assert_eq!(t.library_size(P0), library + found, "{case}");
+        }
     }
 }
 

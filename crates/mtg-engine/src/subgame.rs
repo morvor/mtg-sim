@@ -185,11 +185,8 @@ pub fn begin(g: &mut Game) -> Subgame {
     // CR 730.4: every main-game card a player owns, and their cards outside the main
     // game, are outside the subgame.
     let mut outside = Vec::new();
-    let main_cards: Vec<ObjectId> = cards_in(g)
-        .into_iter()
-        .map(|(_, card)| card)
-        .filter(|c| in_game[g.obj(*c).owner.idx()])
-        .collect();
+    let mut main_cards = cards_in(g);
+    main_cards.retain(|c| in_game[g.obj(*c).owner.idx()]);
     for id in main_cards {
         let o = g.obj(id);
         let Some(card) = o.card.clone() else {
@@ -245,18 +242,13 @@ pub fn restarted(old: &Game, new: &mut Game, outside: &[(ObjectId, ObjectId)]) {
     new.subgames.brought_before_restart = brought;
 }
 
-/// The cards in the game `g` and outside it: for each, the object it represents, alone or with
-/// others (a melded or merged permanent), and the object for the card itself (that object or its
-/// component).
-fn cards_in(g: &Game) -> Vec<(ObjectId, ObjectId)> {
+/// The cards in the game `g` and outside it: each of a melded or merged permanent's.
+fn cards_in(g: &Game) -> Vec<ObjectId> {
     let there = |o: &&GameObject| o.next.is_none() && o.zone != Zone::Nowhere;
     let objects = g.objects.iter().filter(there).map(|o| o.id);
     objects
-        .flat_map(|o| {
-            let parts = crate::merge::represented_by(g, o);
-            parts.into_iter().map(move |c| (o, c))
-        })
-        .filter(|(_, c)| g.obj(*c).kind == ObjKind::Card && g.obj(*c).card.is_some())
+        .flat_map(|o| crate::merge::represented_by(g, o))
+        .filter(|c| g.obj(*c).kind == ObjKind::Card && g.obj(*c).card.is_some())
         .collect()
 }
 
@@ -315,13 +307,10 @@ pub fn finish(g: &mut Game, sub: Subgame) -> Option<GameResult> {
     }
     // Cards brought in before the subgame restarted are cards of the restarted subgame
     // (CR 728.2): one of their owner's cards with that name there stands for each.
-    let in_subgame: Vec<(Zone, ObjectId)> = cards_in(&sub)
-        .into_iter()
-        .map(|(o, c)| (sub.obj(o).zone, c))
-        .filter(|(zone, _)| !matches!(zone, Zone::Outside(_)))
-        .collect();
+    let mut in_subgame = cards_in(&sub);
+    in_subgame.retain(|c| !matches!(sub.obj(*c).zone, Zone::Outside(_)));
     for m in &sub.subgames.brought_before_restart {
-        let mut there = in_subgame.iter().map(|(_, c)| *c);
+        let mut there = in_subgame.iter().copied();
         let stand_in = there.find(|c| !brought.contains(c) && same_card(&sub, *c, g, *m));
         brought.extend(stand_in);
         leaves_the_main_game(g, *m);
@@ -330,7 +319,7 @@ pub fn finish(g: &mut Game, sub: Subgame) -> Option<GameResult> {
     let mut to_decks: Vec<(PlayerId, Arc<CardDef>)> = Vec::new();
     let mut to_command: Vec<(PlayerId, Arc<CardDef>, bool)> = Vec::new();
     let mut commanders_elsewhere: Vec<(PlayerId, Arc<CardDef>)> = Vec::new();
-    for (zone, id) in in_subgame {
+    for id in in_subgame {
         let o = sub.obj(id);
         let Some(card) = o.card.clone().filter(|_| !brought.contains(&id)) else {
             continue;
@@ -347,7 +336,7 @@ pub fn finish(g: &mut Game, sub: Subgame) -> Option<GameResult> {
             if is_supplementary(&card) {
                 to_decks.push((owner, card));
             }
-        } else if zone == Zone::Command {
+        } else if o.zone == Zone::Command {
             // CR 730.5b, 730.5c: a vanguard or commander in the subgame command zone.
             if vanguard || o.is_commander {
                 to_command.push((owner, card, o.is_commander));

@@ -3,7 +3,7 @@
 //! `tests/keywords/k702_140_mutate_effects.rs`.)
 
 use crate::r105_util::card_from_text;
-use crate::r614_audit_common::{cast, obj};
+use crate::r614_audit_common::{cast, obj, supported};
 use mtg_engine::decision::Answer;
 use mtg_engine::events::Event;
 use mtg_engine::keywords::KeywordKind;
@@ -235,4 +235,39 @@ fn a_mutating_spell_has_resolved_though_it_didnt_enter() {
     };
     assert!(!since.iter().any(entered));
     assert!(t.g.is_live(bears) && t.g.battlefield.len() == there);
+}
+
+#[test]
+fn a_copy_of_a_legendary_mutating_spell_that_isnt_legendary_makes_a_creature_that_isnt() {
+    cr!("702.140c", "702.140e", "707.9b", "707.10f", "731.2a", "731.2d");
+    supported("Double Major");
+    // Double Major: "Copy target creature spell you control, except it isn't legendary if the spell
+    // is legendary." The copy of a mutating Vadrok, Apex of Thunder merges with the creature
+    // first, on top; then the original does, on top of it or under it.
+    let vadrok = "Vadrok, Apex of Thunder";
+    for on_top in [true, false] {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        t.set_step(P0, Step::PrecombatMain);
+        let spell = t.hand(P0, vadrok);
+        let pool = &mut t.g.players[P0.idx()].mana_pool;
+        pool.add_type(ManaType::R, 3);
+        pool.add_type(ManaType::W, 1);
+        let spell = t.cast(P0, spell).method(MUTATE).target(bears).go();
+        cast(&mut t, P0, "Double Major", &[obj(spell)]);
+        t.resolve();
+        let is_legendary = |t: &TestGame| {
+            let supertypes = t.obj(bears).chars.supertypes;
+            supertypes.contains(Supertype::Legendary)
+        };
+        t.answer(P0, DecisionKind::Option, Answer::Index(0));
+        t.resolve();
+        assert_eq!(t.obj(bears).chars.name, vadrok, "{}", t.dump_log());
+        assert!(t.obj(bears).is_token(), "{}", t.dump_log());
+        assert!(!is_legendary(&t), "{}", t.dump_log());
+        merges(&mut t, P0, on_top);
+        assert_eq!(merge::represented_by(&t.g, bears).len(), 3);
+        assert_eq!(t.obj(bears).is_token(), !on_top);
+        assert_eq!(is_legendary(&t), on_top);
+    }
 }

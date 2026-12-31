@@ -169,6 +169,12 @@ pub fn marked(g: &Game, obj: ObjectId, kind: KeywordKind) -> Option<u32> {
         .map(|m| m.turn)
 }
 
+/// Whether `obj` was marked with `kind`, though it may have changed zones since ([`marked`]).
+pub fn was_marked(g: &Game, obj: ObjectId, kind: KeywordKind) -> bool {
+    let mut marks = g.special.marks.iter();
+    marks.any(|m| m.obj == obj && m.kind == kind)
+}
+
 /// Whether `p` is ignoring the effects of `source` this turn (CR 116.2d).
 pub fn ignores(g: &Game, source: ObjectId, p: PlayerId) -> bool {
     g.special

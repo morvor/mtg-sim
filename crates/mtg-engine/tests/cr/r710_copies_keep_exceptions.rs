@@ -7,6 +7,7 @@ use crate::r614_audit_common::{cast_resolve, obj, supported};
 use crate::r730_merging::mutate_with;
 use mtg_engine::card::card;
 use mtg_engine::keywords::KeywordKind;
+use mtg_engine::mana::ManaType;
 use mtg_engine::object::FaceState;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -145,5 +146,52 @@ fn a_copy_of_a_merged_permanent_with_a_flip_card_beneath_flips_itself() {
         t.settle();
         gemrazer(&t, copy, true);
         gemrazer(&t, one, flipped_already);
+    }
+}
+
+#[test]
+fn a_token_copy_of_a_flipped_permanent_is_created_unflipped() {
+    cr!("110.5b", "701.7b", "707.3", "710.2");
+    for name in ["Mythos of Illuna", "Divine Visitation"] {
+        supported(name);
+    }
+    // Homura, Human Ascendant has flipped into Homura's Essence, which isn't a creature. Mythos of
+    // Illuna: "Create a token that's a copy of target permanent. If {R}{G} was spent to cast this
+    // spell, instead create a token that's a copy of that permanent, except the token has 'When
+    // this token enters, ...'" That's a creature token, unflipped, for which Divine Visitation's
+    // controller gets an Angel instead: "If one or more creature tokens would be created under
+    // your control, that many 4/4 white Angel creature tokens ... are created instead."
+    let homura = "Homura, Human Ascendant";
+    for with_exception in [false, true] {
+        for visitation in [false, true] {
+            let mut t = main_phase();
+            let one = t.battlefield(P1, homura);
+            assert!(flip::flip(&mut t.g, one));
+            t.settle();
+            assert_eq!(t.obj(one).chars.name, "Homura's Essence");
+            assert!(!t.obj(one).chars.is_creature());
+            if visitation {
+                t.battlefield(P0, "Divine Visitation");
+            }
+            let mythos = t.hand(P0, "Mythos of Illuna");
+            let pool = &mut t.g.players[P0.idx()].mana_pool;
+            pool.add_type(ManaType::U, 2);
+            match with_exception {
+                true => [ManaType::R, ManaType::G].map(|c| pool.add_type(c, 1)),
+                false => [ManaType::U, ManaType::B].map(|c| pool.add_type(c, 1)),
+            };
+            t.cast(P0, mythos).target(one).go();
+            t.resolve_all();
+            let token = *t.g.battlefield.last().expect("the token");
+            assert!(t.obj(token).is_token(), "{}", t.dump_log());
+            let c = &t.obj(token).chars;
+            let expected = if visitation { "Angel Token" } else { homura };
+            let case = format!("{with_exception} {visitation}: {}", t.dump_log());
+            assert_eq!(c.name, expected, "{case}");
+            assert_eq!(t.pt(token), (4, 4), "{case}");
+            let enters = |a: &&ability::Ability| a.text.starts_with("When this token enters");
+            let enters = c.abilities.iter().filter(enters).count();
+            assert_eq!(enters, usize::from(with_exception && !visitation), "{case}");
+        }
     }
 }

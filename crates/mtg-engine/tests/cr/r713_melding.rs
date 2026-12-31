@@ -309,6 +309,18 @@ fn meld_cards_of_two_pairs_stay_in_exile() {
 }
 
 #[test]
+fn two_cards_meld_only_into_what_they_form() {
+    cr!("701.42a", "701.42b", "701.42c");
+    let mut t = TestGame::new(2);
+    let [a, b] = RATS.map(|c| t.exile(P0, c));
+    let other = card("Brisela, Voice of Nightmares");
+    assert_eq!(merge::meld(&mut t.g, a, b, other, P0), None);
+    assert!(t.g.is_live(a) && t.g.is_live(b) && t.g.battlefield.is_empty());
+    let host = merge::meld(&mut t.g, a, b, card(HOST), P0);
+    assert_eq!(t.g.battlefield, [host.expect("the melded permanent")]);
+}
+
+#[test]
 fn the_player_chooses_which_of_the_exiled_cards_are_melded() {
     cr!("701.42a", "701.42c", "713.8c");
     interp!("any-meld-pair-among-the-exiled-cards-melds");

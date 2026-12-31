@@ -3466,10 +3466,13 @@ impl Game {
             self.flush_events();
             return;
         }
-        if let Some(saved) = t.saved {
+        if let Some(mut saved) = t.saved {
             if let Some(si) = self.objects[id.0 as usize].stack.as_mut() {
                 si.x = Some(saved.x);
             }
+            // (One that no resolving spell or ability created: when isn't known.)
+            let from = saved.nums.entry(crate::zones::RESOLVING_FROM);
+            from.or_insert(0);
             self.saved_ctx.insert(id, saved);
         } else if let Some(x) = cycled_x.or(cast_self_x) {
             if let Some(si) = self.objects[id.0 as usize].stack.as_mut() {

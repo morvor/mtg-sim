@@ -886,19 +886,18 @@ impl Game {
         source: Option<ObjectId>,
         controller: PlayerId,
     ) {
-        // A flipped permanent copying a flip card has its alternative
-        // characteristics, an unflipped one its normal ones, whatever the status of what
-        // it copies (CR 707.3, 110.5c).
-        let v = crate::flip::side(values, self.obj(t).flipped);
         let own_color = self.objects[t.0 as usize].chars.colors;
         let ctx = Ctx::new(source, controller);
+        let v = values.clone();
         self.objects[t.0 as usize].chars =
             self.copied_with_exceptions(v, exceptions, eff_id, &ctx, t, Some(own_color));
     }
 
     /// The copiable values `v` of a copy effect with its exceptions applied, which are part of
     /// the copy's own copiable values (CR 707.9b). `t`: the copy, or what's copied while there
-    /// is no copy yet; `own_color`: the colors the copy has without the effect.
+    /// is no copy yet; `own_color`: the colors the copy has without the effect. A flipped
+    /// permanent copying a flip card has its alternative characteristics, an unflipped one its
+    /// normal ones, whatever the status of what it copies (CR 707.3, 110.5c).
     pub(crate) fn copied_with_exceptions(
         &self,
         mut v: Characteristics,
