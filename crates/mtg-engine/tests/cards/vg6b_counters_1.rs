@@ -17,7 +17,7 @@ fn it_enters_and_counters_are_put_or_removed() {
                 "Venerated Teacher",
                 "level is based on how many level counters it has on it"
             );
-            let s = t.battlefield(P0, "Student of Warfare");
+            let s = stray(t, "Student of Warfare");
             let e = t.battlefield(P0, "Joraga Treespeaker");
             let bears = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Student of Warfare");
@@ -37,10 +37,11 @@ fn it_enters_and_counters_are_put_or_removed() {
         // planeswalker."
         ("Mabel, Bitter Recluse", |t, n| {
             cr!("107.1c", "603.3d");
-            let mine = t.battlefield(P0, "Hill Giant");
+            let mine = stray(t, "Hill Giant");
             let theirs = t.battlefield(P1, "Grizzly Bears");
-            let jace = t.battlefield(P1, "Jace Beleren");
+            let jace = arrive_token(t, P1, "Jace Beleren");
             let ring = t.battlefield(P0, "Sol Ring");
+            let kaito = t.battlefield(P0, "Kaito, Cunning Infiltrator");
             let plain = t.battlefield(P0, "Grizzly Bears");
             for x in [mine, theirs, jace, ring] {
                 put(t, x, "charge", 2);
@@ -53,7 +54,7 @@ fn it_enters_and_counters_are_put_or_removed() {
                 t.answer(P0, DecisionKind::Option, Answer::Index(i));
             }
             let m = enters(t, P0, n, 1);
-            only_targets(t, &[mine, theirs, jace, plain]);
+            only_targets(t, &[mine, theirs, jace, kaito, plain]);
             assert_eq!(number_asked(t), (P0, 0, 3), "up to three");
             assert_eq!(options_asked(t), 3);
             let all = [mine, theirs, jace, ring];
@@ -77,10 +78,14 @@ fn it_enters_and_counters_are_put_or_removed() {
         // "When this Aura enters, tap enchanted creature. If the gift wasn't promised, put three
         // stun counters on it. You control enchanted creature." (Gift a card)
         ("Kitnap", |t, n| {
-            cr!("608.2c", "702.174a", "122.1d");
+            cr!("608.2c", "702.174a", "122.1d", "303.4f");
             ruling!(
                 "Kitnap",
                 "an ability triggers when that permanent enters if the gift was promised"
+            );
+            ruling!(
+                "Kitnap",
+                "If you copy a spell for which the gift was promised, the gift was also promised to the same opponent for the copy."
             );
             let bears = t.battlefield(P1, "Grizzly Bears");
             let giant = t.battlefield(P1, "Hill Giant");
@@ -102,6 +107,29 @@ fn it_enters_and_counters_are_put_or_removed() {
             t.resolve();
             stacked(t, 0, "another Aura entered");
             assert!(!tapped(t, giant));
+            // A copy of the spell promises the gift too; what enters as a copy doesn't.
+            let wurm = t.battlefield(P1, "Craw Wurm");
+            let c = pay(t, P0, n);
+            let s = t.cast(P0, c).target(wurm).kicked(true).go();
+            let engine = t.battlefield(P0, "Lithoform Engine");
+            t.lands(P0, "Wastes", 4);
+            act(t, P0, engine, "Copy target permanent spell", &[obj(s)]).unwrap();
+            t.resolve();
+            t.resolve();
+            stacked(t, 3, "the copy entered");
+            assert_eq!(outcome(t), [[0; 4], [0, 2, -2, 0]]);
+            assert_eq!((whose(t, wurm), tapped(t, wurm)), (P0, true));
+            let bird = t.battlefield(P1, "Storm Crow");
+            let c = t.hand(P0, "Copy Enchantment");
+            t.lands(P0, "Island", 3);
+            t.cast(P0, c).go();
+            t.answer_choose(P0, &[obj(t.g.current(s))]);
+            t.answer_choose(P0, &[obj(bird)]);
+            t.resolve();
+            stacked(t, 1, "a copy of the permanent entered");
+            assert_eq!(outcome(t), [NO, NO]);
+            assert_eq!((whose(t, bird), tapped(t, bird)), (P0, true));
+            assert_eq!(cs(t, "stun", [bears, giant, wurm, bird]), [3, 0, 0, 3]);
             unasked(t);
         }),
         // "When Donatello enters, tap up to three target creatures your opponents control. Put a
@@ -110,7 +138,7 @@ fn it_enters_and_counters_are_put_or_removed() {
             cr!("115.1d", "122.1d", "502.3");
             let t = &mut TestGame::new(3);
             let mine = t.battlefield(P0, "Hill Giant");
-            let a = t.battlefield(P1, "Grizzly Bears");
+            let a = arrive_token(t, P1, "Grizzly Bears");
             let b = t.battlefield(P1, "Hill Giant");
             let c = t.battlefield(P2, "Grizzly Bears");
             let d = t.battlefield(P2, "Craw Wurm");
@@ -135,7 +163,7 @@ fn it_enters_and_counters_are_put_or_removed() {
             cr!("118.12", "608.2c", "122.1d");
             let t = &mut TestGame::new(3);
             let mine = t.battlefield(P0, "Hill Giant");
-            let a = t.battlefield(P1, "Grizzly Bears");
+            let a = arrive_token(t, P1, "Grizzly Bears");
             let b = t.battlefield(P1, "Hill Giant");
             let c = t.battlefield(P2, "Grizzly Bears");
             let ring = t.battlefield(P1, "Sol Ring");
@@ -145,8 +173,9 @@ fn it_enters_and_counters_are_put_or_removed() {
             // {4} isn't enough.
             let w = t.lands(P0, "Wastes", 4);
             may(t, true);
-            enters(t, P0, n, 1);
+            let m = enters(t, P0, n, 1);
             t.clear_answers();
+            vanish(t, m);
             assert_eq!(
                 all.map(|x| tapped(t, x)),
                 [false, false, true, false, false]
@@ -154,14 +183,17 @@ fn it_enters_and_counters_are_put_or_removed() {
             assert!(!w.iter().any(|l| tapped(t, *l)));
             let w5 = t.battlefield(P0, "Wastes");
             may(t, false);
-            enters(t, P0, n, 1);
+            let m = enters(t, P0, n, 1);
+            vanish(t, m);
             assert_eq!(
                 all.map(|x| tapped(t, x)),
                 [false, false, true, false, false]
             );
             assert_eq!(cs(t, "stun", all), [0; 5]);
             may(t, true);
-            enters(t, P0, n, 1);
+            let m = arrive(t, P0, n);
+            stacked(t, 1, "it entered");
+            resolve_lent(t, m);
             assert!(tapped(t, w5) && w.iter().all(|l| tapped(t, *l)), "{{5}}");
             assert_eq!(all.map(|x| tapped(t, x)), [false, true, true, true, false]);
             assert_eq!(cs(t, "stun", all), [0, 1, 1, 1, 0]);
@@ -188,15 +220,14 @@ fn it_enters_and_looks_at_counters() {
             for (p, k) in [(P0, 5), (P1, 2), (P2, 2)] {
                 put_on_player(t, p, "poison", k);
             }
-            let bears = t.battlefield(P0, "Grizzly Bears");
+            let bears = stray(t, "Grizzly Bears");
             let giant = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Grizzly Bears");
             t.battlefield(P0, "Sol Ring");
             t.answer_choose(P0, &[obj(bears)]);
-            let c = enters(t, P0, n, 1);
-            assert!(exactly(&last_offered(t), &[obj(bears), obj(giant), obj(c)]));
-            assert_eq!(choice_bounds(t), (1, 1));
-            assert_eq!(t.zone(bears), Zone::Graveyard(P0));
+            let c = enters_lent(t, n, 1);
+            offered_cards(t, (1, 1), &[bears, giant]);
+            assert!(!t.on_battlefield(bears));
             assert!([giant, theirs, c].iter().all(|x| t.on_battlefield(*x)));
             assert_eq!(choices(t), 1);
             // The second opponent has three: nothing is sacrificed.
@@ -211,39 +242,55 @@ fn it_enters_and_looks_at_counters() {
             enters(t, P0, n, 1);
             assert_eq!(choices(t), 1);
             t.g.player_mut(P2).counters.clear();
-            their_turn(t, |t| {
-                enters(t, P0, "Ravenous Necrotitan", 1);
-            });
+            vanish(t, giant);
+            let mut four = t.named_on_battlefield(n);
+            four.extend(t.named_on_battlefield("Memnite"));
+            jump(t, P1);
+            four.push(enters(t, P0, n, 1));
+            offered_cards(t, (1, 1), &four);
             assert_eq!((choices(t), count_named(t, P1, "Grizzly Bears")), (2, 1));
             unasked(t);
         }),
         // "When this creature enters, you gain 3 life. Then if you control a permanent with an
         // oil counter on it, draw a card."
         ("Oil-Gorger Troll", |t, n| {
-            let mine = t.battlefield(P0, "Sol Ring");
+            let mine = stray(t, "Sol Ring");
             let theirs = t.battlefield(P1, "Hill Giant");
             put(t, theirs, "oil", 1);
             put(t, mine, "charge", 1);
+            next_main(t, P0);
+            tap(t, mine);
             let old = have_now(t);
             jump(t, P1);
             enters(t, P0, n, 1);
             jump(t, P0);
             assert_eq!(change(t, &old), [[3, 0, 0, 0], [0; 4]]);
             put(t, mine, "oil", 1);
-            enters(t, P0, n, 1);
+            let c = arrive(t, P0, n);
+            stacked(t, 1, "it entered");
+            resolve_lent(t, c);
             assert_eq!(change(t, &old), [[6, 1, -1, 0], [0; 4]]);
             enters(t, P0, "Memnite", 0);
             their_turn(t, |t| {
                 enters(t, P0, "Oil-Gorger Troll", 1);
             });
             assert_eq!(change(t, &old), [[9, 2, -2, 0], [0; 4]]);
+            // An oil counter on the Troll itself will do.
+            vanish(t, mine);
+            let c = arrive(t, P0, n);
+            stacked(t, 1, "it entered");
+            put(t, c, "oil", 1);
+            t.resolve_all();
+            assert_eq!(change(t, &old), [[12, 3, -3, 0], [0; 4]]);
             unasked(t);
         }),
         // "Whenever Baxter enters or attacks, each creature you control with a counter on it
         // gains flying until end of turn."
         ("Baxter, Fly in the Ointment", |t, n| {
             cr!("603.2", "702.9b", "611.2c", "514.2");
-            let a = t.battlefield(P0, "Grizzly Bears");
+            let a = stray(t, "Memnite");
+            let ring = t.battlefield(P0, "Sol Ring");
+            put(t, ring, "charge", 1);
             let b = t.battlefield(P0, "Hill Giant");
             let theirs = t.battlefield(P1, "Hill Giant");
             put(t, a, "charge", 1);
@@ -255,7 +302,7 @@ fn it_enters_and_looks_at_counters() {
             put(t, b, "charge", 1);
             assert!(!kw(t, b, K::Flying));
             enters(t, P0, "Memnite", 0);
-            wears_off(t, a, (2, 2), (2, 2), &[K::Flying]);
+            wears_off(t, a, (1, 1), (1, 1), &[K::Flying]);
             next_main(t, P0);
             // Baxter's own counters count too.
             put(t, c, "charge", 1);
@@ -266,6 +313,13 @@ fn it_enters_and_looks_at_counters() {
             // (The draw step gave Baxter +1/+1 counters.)
             attacks(t, &[c], 1);
             assert_eq!(have(t, K::Flying, all), [true, true, false, true]);
+            assert!(!kw(t, ring, K::Flying), "each creature");
+            // Again in the same turn, for a creature with a counter since then.
+            let late = t.battlefield(P0, "Grizzly Bears");
+            put(t, late, "stun", 1);
+            again(t, c);
+            attacks(t, &[c], 1);
+            assert!(kw(t, late, K::Flying));
             end_combat(t);
             next_main(t, P1);
             enters(t, P0, n, 1);
@@ -284,14 +338,14 @@ fn something_dies_and_counters_count() {
         ("Krovikan Whispers", |t, n| {
             cr!("704.5m", "119.3", "608.2h");
             let bears = t.battlefield(P1, "Grizzly Bears");
-            let a = t.battlefield(P0, n);
+            let a = borrow(t, n);
             attach(t, a, bears);
             put(t, a, "age", 3);
             put(t, a, "charge", 1);
             put(t, bears, "age", 5);
             // The creature dies, and the Aura is put into the graveyard.
             dying(t, bears, 1);
-            assert_eq!((t.zone(a), lives(t)), (Zone::Graveyard(P0), vec![14, 20]));
+            assert_eq!((t.zone(a), lives(t)), (Zone::Graveyard(P1), vec![14, 20]));
             let giant = t.battlefield(P1, "Hill Giant");
             let [b, c] = [n, "Holy Strength"].map(|x| t.battlefield(P0, x));
             for x in [b, c] {
@@ -302,7 +356,7 @@ fn something_dies_and_counters_count() {
             goes(t, b, Zone::Exile, 0);
             assert_eq!(lives(t), [14, 20]);
             // The Aura alone, in an opponent's turn.
-            let b = t.battlefield(P0, n);
+            let b = borrow(t, n);
             attach(t, b, giant);
             put(t, b, "age", 1);
             jump(t, P1);
@@ -314,9 +368,9 @@ fn something_dies_and_counters_count() {
         // on Baron Sengir."
         ("Baron Sengir", |t, n| {
             cr!("700.4", "122.1a");
-            let b = t.battlefield(P0, n);
+            let b = borrow(t, n);
             let other = t.battlefield(P0, "Hill Giant");
-            let v: Vec<_> = (0..6).map(|_| t.battlefield(P1, "Craw Wurm")).collect();
+            let v: Vec<_> = (0..6).map(|_| arrive_token(t, P1, "Craw Wurm")).collect();
             let mine = t.battlefield(P0, "Craw Wurm");
             for x in [v[0], v[1], v[2], mine] {
                 t.g.deal_damage(b, obj(x), 1, false);
@@ -350,12 +404,12 @@ fn something_dies_and_counters_count() {
         // control."
         ("Way of the Necromancer", |t, n| {
             cr!("306.5b", "700.4");
-            t.battlefield(P0, n);
+            borrow(t, n);
             let a = t.battlefield(P0, "Jace Beleren");
-            let b = t.battlefield(P0, "Kaito, Cunning Infiltrator");
+            let b = stray(t, "Kaito, Cunning Infiltrator");
             let theirs = t.battlefield(P1, "Jace Beleren");
-            let [x, y, ring] =
-                ["Grizzly Bears", "Hill Giant", "Sol Ring"].map(|c| t.battlefield(P0, c));
+            let [y, ring] = ["Hill Giant", "Sol Ring"].map(|c| t.battlefield(P0, c));
+            let x = borrow(t, "Grizzly Bears");
             let foe = t.battlefield(P1, "Grizzly Bears");
             let all = [a, b, theirs];
             assert_eq!(cs(t, "loyalty", all), [3, 3, 3]);
@@ -376,7 +430,7 @@ fn something_dies_and_counters_count() {
         // other types."
         ("Thunderbolts Conspiracy", |t, n| {
             cr!("122.1h", "205.1b", "400.7", "111.7");
-            t.battlefield(P0, n);
+            borrow(t, n);
             let v = t.battlefield(P0, "Glamorous Grapplers");
             let bears = t.battlefield(P0, "Grizzly Bears");
             let foe = t.battlefield(P1, "Glamorous Grapplers");
@@ -417,6 +471,10 @@ fn something_dies_and_counters_count() {
             stacked(t, 1, "it died");
             moves(t, x, Zone::Exile);
             assert_eq!(t.zone(x), Zone::Exile);
+            // A token doesn't come back.
+            let x = arrive_token(t, P0, "Kraven's Cats");
+            dying(t, x, 1);
+            assert_eq!((t.on_battlefield(x), all_tokens(t, P0).len()), (false, 0));
             unasked(t);
         }),
         // "Whenever an artifact you control is put into a graveyard from the battlefield, if it
@@ -424,13 +482,14 @@ fn something_dies_and_counters_count() {
         // control."
         ("Donatello, Mutant Mechanic", |t, n| {
             cr!("603.4", "122.8", "115.1d");
-            let d = t.battlefield(P0, n);
-            let bears = t.battlefield(P0, "Grizzly Bears");
-            let ring = t.battlefield(P0, "Sol Ring");
+            let d = borrow(t, n);
+            let bears = stray(t, "Grizzly Bears");
+            let ring = stray(t, "Sol Ring");
             t.battlefield(P0, "Glorious Anthem");
+            let mill = t.battlefield(P0, "Millstone");
             let foe = t.battlefield(P1, "Sol Ring");
             t.battlefield(P1, "Hill Giant");
-            let v: Vec<_> = (0..4).map(|_| t.battlefield(P0, "Millstone")).collect();
+            let v: Vec<_> = (0..4).map(|_| stray(t, "Millstone")).collect();
             for x in [v[0], v[1], v[3], foe] {
                 put(t, x, "charge", 2);
             }
@@ -439,7 +498,7 @@ fn something_dies_and_counters_count() {
             }
             aim(t, bears);
             dying(t, v[0], 1);
-            only_targets_of(t, (0, 1), &[d, bears, ring, v[1], v[2], v[3]]);
+            only_targets_of(t, (0, 1), &[d, bears, ring, mill, v[1], v[2], v[3]]);
             let all = [bears, d, ring, v[1]];
             assert_eq!(cs(t, "charge", all), [2, 0, 0, 2]);
             assert_eq!(cs(t, "+1/+1", all), [3, 0, 0, 0]);
@@ -451,13 +510,19 @@ fn something_dies_and_counters_count() {
             t.answer_targets(P0, &[]);
             dying(t, v[1], 1);
             assert_eq!(cs(t, "charge", [bears, d, ring]), [2, 0, 0]);
+            // Another in the same turn.
+            let x = t.battlefield(P0, "Millstone");
+            put(t, x, "stun", 1);
+            aim(t, d);
+            dying(t, x, 1);
+            assert_eq!(cs(t, "stun", [bears, d, ring]), [0, 1, 0]);
             // In an opponent's turn.
             let x = t.battlefield(P0, "Millstone");
             put(t, x, "charge", 1);
             jump(t, P1);
             aim(t, ring);
             dying(t, x, 1);
-            only_targets_of(t, (0, 1), &[d, bears, ring]);
+            only_targets_of(t, (0, 1), &[d, bears, ring, mill]);
             assert_eq!(cs(t, "charge", [bears, d, ring]), [2, 0, 1]);
             dying(t, bears, 0);
             unasked(t);
@@ -466,21 +531,26 @@ fn something_dies_and_counters_count() {
         // counters on it, investigate."
         ("Angelic Sleuth", |t, n| {
             cr!("603.4", "701.16a", "111.10f");
-            let s = t.battlefield(P0, n);
-            let v: Vec<_> = (0..3).map(|_| t.battlefield(P0, "Sol Ring")).collect();
+            let s = borrow(t, n);
+            let v = [stray(t, "Glorious Anthem"), t.battlefield(P0, "Sol Ring")];
+            let bare = t.battlefield(P0, "Sol Ring");
             let bears = t.battlefield(P0, "Grizzly Bears");
             let foe = t.battlefield(P1, "Grizzly Bears");
             for x in [s, v[0], v[1], bears, foe] {
                 put(t, x, "charge", 1);
             }
-            goes(t, v[0], Zone::Hand(P0), 1);
+            next_main(t, P0);
+            tap(t, v[0]);
+            t.g.move_object(v[0], Zone::Hand(P1), MoveCause::Effect, None);
+            stacked(t, 1, "a permanent with counters left");
+            resolve_lent(t, s);
             let clue = "colorless Clue artifact +1";
             only(t, P0, 1, clue, &[]);
             goes(t, v[1], Zone::Exile, 1);
             jump(t, P1);
             dying(t, bears, 1);
             only(t, P0, 3, clue, &[]);
-            goes(t, v[2], Zone::Hand(P0), 0);
+            goes(t, bare, Zone::Hand(P0), 0);
             dying(t, foe, 0);
             goes(t, s, Zone::Exile, 0);
             only(t, P0, 3, clue, &[]);
@@ -492,7 +562,7 @@ fn something_dies_and_counters_count() {
         ("Malefic Scythe", |t, n| {
             cr!("301.5", "613.4c");
             let e = enters(t, P0, n, 0);
-            let other = t.battlefield(P0, n);
+            let other = borrow(t, n);
             let [a, b, c] = ["Grizzly Bears"; 3].map(|x| t.battlefield(P0, x));
             let foe = t.battlefield(P1, "Hill Giant");
             attach(t, e, a);
@@ -518,12 +588,15 @@ fn a_permanent_enters_and_a_counter_is_put() {
         // enchantment."
         ("Political Triumph", |t, n| {
             cr!("701.22a");
-            let e = t.battlefield(P0, n);
-            let other = t.battlefield(P0, n);
-            vanish(t, other);
+            let e = borrow(t, n);
             let a = t.library_top(P0, "Forest");
             scry_away(t, &[a]);
-            enters(t, P0, "Memnite", 1);
+            // (P1 controls the creature too as the ability resolves.)
+            lent(t, e, 1, |t| {
+                let m = arrive_token(t, P0, "Memnite");
+                t.settle();
+                give(t, m, P1);
+            });
             assert!(at_bottom(t, a));
             assert_eq!((scries(t), t.counters(e, "plan")), (vec![1], 1));
             enters(t, P1, "Memnite", 0);
@@ -540,7 +613,7 @@ fn a_permanent_enters_and_a_counter_is_put() {
         }),
         // "Landfall — Whenever a land you control enters, put a charge counter on this artifact."
         ("Weather Maker", |t, n| {
-            let e = t.battlefield(P0, n);
+            let e = borrow(t, n);
             let other = t.battlefield(P0, "Sol Ring");
             let f = t.hand(P0, "Forest");
             t.play_land(P0, f).unwrap();
@@ -550,8 +623,9 @@ fn a_permanent_enters_and_a_counter_is_put() {
             enters(t, P1, "Forest", 0);
             enters(t, P0, "Sol Ring", 0);
             jump(t, P1);
+            token_enters(t, P0, "Forest", 1);
             enters(t, P0, "Darksteel Citadel", 1);
-            assert_eq!(cs(t, "charge", [e, other]), [2, 0]);
+            assert_eq!(cs(t, "charge", [e, other]), [3, 0]);
             unasked(t);
         }),
         // "Landfall — Whenever a land you control enters, put a quest counter on this enchantment.
@@ -559,73 +633,128 @@ fn a_permanent_enters_and_a_counter_is_put() {
         // play that card this turn. If this enchantment has five or more quest counters on it, add
         // {R}{R}."
         ("Exploratory Mission", |t, n| {
-            cr!("608.2h", "106.4");
+            cr!("608.2h", "106.4", "701.18b", "603.6a");
             ruling!(
                 "Exploratory Mission",
                 "use the number of quest counters it had on it before it left the battlefield"
             );
-            let e = t.battlefield(P0, n);
+            ruling!(
+                "Exploratory Mission",
+                "It triggers whenever you play a land, as well as whenever a spell or ability puts a land onto the battlefield under your control."
+            );
+            ruling!(
+                "Exploratory Mission",
+                "A landfall ability doesn't trigger if a permanent already on the battlefield becomes a land."
+            );
+            ruling!(
+                "Exploratory Mission",
+                "You pay all costs and follow all timing rules for cards played this way."
+            );
+            let e = borrow(t, n);
             put(t, e, "quest", 3);
             put(t, e, "charge", 5);
-            let [x, y, z] = ["Swamp", "Shock", "Forest"].map(|c| t.library_top(P0, c));
-            let old = have_now(t);
-            enters(t, P0, "Plains", 1);
-            assert_eq!(t.counters(e, "quest"), 4);
-            assert_eq!(change(t, &old), [[0, 0, -2, 0], [0; 4]]);
-            assert_eq!([y, z].map(|c| t.zone(c)), [Zone::Exile; 2]);
-            assert_eq!(t.zone(x), Zone::Library(P0));
-            assert!(!t.obj_now(y).face_down);
-            assert_eq!(t.g.player(P0).mana_pool.total(), 0, "four counters");
-            t.battlefield(P0, "Mountain");
-            t.battlefield(P1, "Mountain");
-            assert!(castable(t, P0, y, CastMethod::Normal));
-            assert!(!castable(t, P1, y, CastMethod::Normal));
-            let forest = t.g.current(z);
-            assert!(t.play_land(P0, forest).is_err(), "only the nonland card");
-            enters(t, P1, "Plains", 0);
-            enters(t, P0, "Sol Ring", 0);
-            // Five counters.
-            // (In an opponent's turn.)
-            jump(t, P1);
-            let c = t.library_top(P0, "Shock");
-            let old = have_now(t);
-            enters(t, P0, "Plains", 1);
-            assert_eq!(change(t, &old), [[0, 0, -1, 0], [0; 4]]);
-            assert!(castable(t, P0, c, CastMethod::Normal));
-            assert!(!castable(t, P1, c, CastMethod::Normal));
-            jump(t, P0);
-            assert_eq!(t.counters(e, "quest"), 5);
             let pool = |t: &TestGame, p| {
                 let m = &t.g.player(p).mana_pool;
                 (m.total(), m.count(ManaType::R))
             };
-            assert_eq!([pool(t, P0), pool(t, P1)], [(2, 2), (0, 0)]);
+            // Whether P0, and P1, can cast it, in any way.
+            let can = |t: &mut TestGame, c: ObjectId| {
+                let c = t.g.current(c);
+                [P0, P1].map(|p| {
+                    t.g.turn.priority = Some(p);
+                    let v = t.g.legal_actions(p);
+                    v.iter()
+                        .any(|a| matches!(a, Action::Cast { card, .. } if *card == c))
+                })
+            };
+            // A land token enters.
+            let [x, y, z] = ["Swamp", "Volcanic Hammer", "Forest"].map(|c| t.library_top(P0, c));
+            let old = have_now(t);
+            let plains = arrive_token(t, P0, "Plains");
+            stacked(t, 1, "a land token entered");
+            resolve_all_lent(t, &[e, plains]);
+            assert_eq!(t.counters(e, "quest"), 4);
+            assert_eq!(change(t, &old), [[0, 0, -2, 0], [0; 4]]);
+            assert_eq!([y, z].map(|c| t.zone(c)), [Zone::Exile; 2]);
+            assert!(![y, z].iter().any(|c| t.obj_now(*c).face_down));
+            assert_eq!(t.zone(x), Zone::Library(P0));
+            assert_eq!([P0, P1].map(|p| pool(t, p)), [(0, 0); 2], "four counters");
+            // The sorcery is cast for {1}{R}, and in P0's own turn.
+            let snow = t.battlefield(P0, "Snow-Covered Swamp");
+            t.lands(P1, "Mountain", 2);
+            assert_eq!(can(t, y), [false, false], "no red mana");
+            vanish(t, snow);
+            let red = t.battlefield(P0, "Mountain");
+            jump(t, P1);
+            assert_eq!(can(t, y), [false, false]);
+            jump(t, P0);
+            assert_eq!(can(t, y), [true, false]);
+            let hammer = t.g.current(y);
+            cast_card_as(t, P0, hammer, CastMethod::Normal, &[pl(P1)], 0);
+            assert!(tapped(t, plains) && tapped(t, red));
+            t.resolve_all();
+            assert_eq!((t.zone(y), t.life(P1)), (GY, 17));
+            let forest = t.g.current(z);
+            assert!(t.play_land(P0, forest).is_err(), "only the nonland card");
+            enters(t, P1, "Plains", 0);
+            enters(t, P0, "Sol Ring", 0);
+            let bears = t.battlefield(P0, "Grizzly Bears");
+            let ashaya = t.battlefield(P0, "Ashaya, Soul of the Wild");
+            stacked(t, 0, "a creature became a land");
+            assert!(t.obj_now(bears).chars.is_land());
+            vanish(t, ashaya);
+            // Five counters, in an opponent's turn.
+            jump(t, P1);
+            let shock = t.library_top(P0, "Shock");
+            let old = have_now(t);
+            let land = arrive(t, P0, "Plains");
+            stacked(t, 1, "a land entered");
+            resolve_all_lent(t, &[e, land]);
+            assert_eq!(t.counters(e, "quest"), 5);
+            assert_eq!(change(t, &old), [[0, 0, -1, 0], [0; 4]]);
+            assert_eq!([P0, P1].map(|p| pool(t, p)), [(2, 2), (0, 0)]);
+            assert_eq!(can(t, shock), [true, false]);
             t.g.player_mut(P0).mana_pool.empty();
+            // Six; the nonland card's back face is a land, which P0 plays. That's a seventh.
+            jump(t, P0);
+            let pass = "Shatterskull Smashing // Shatterskull, the Hammer Pass";
+            let [wolf, smash] = ["Watchwolf", pass].map(|c| t.library_top(P0, c));
+            let old = have_now(t);
             enters(t, P0, "Plains", 1);
             assert_eq!((t.counters(e, "quest"), pool(t, P0)), (6, (2, 2)));
+            assert_eq!([wolf, smash].map(|c| t.zone(c)), [LIB, Zone::Exile]);
+            may(t, true);
+            let land = t.g.current(smash);
+            t.play_land(P0, land).expect("it may be played as a land");
+            stacked(t, 1, "a land was played");
+            assert!(t.on_battlefield(smash) && !tapped(t, smash));
+            t.resolve_all();
+            assert_eq!((t.counters(e, "quest"), pool(t, P0)), (7, (4, 4)));
+            assert_eq!(t.zone(wolf), Zone::Exile);
+            assert_eq!(change(t, &old), [[-3, 0, -2, 0], NO]);
             t.g.player_mut(P0).mana_pool.empty();
             // It left the battlefield with four counters, or with five.
+            vanish(t, e);
             for (k, mana) in [(4, (0, 0)), (5, (2, 2))] {
-                let e = t.battlefield(P0, n);
+                let e = borrow(t, n);
                 put(t, e, "quest", k);
                 t.library_top(P0, "Memnite");
-                let others: Vec<_> = t.named_on_battlefield(n);
-                for o in others.into_iter().filter(|o| *o != e) {
-                    vanish(t, o);
-                }
-                t.enter(P0, "Plains");
+                let old = have_now(t);
+                arrive(t, P0, "Plains");
                 stacked(t, 1, "a land entered");
                 vanish(t, e);
                 t.resolve_all();
+                assert_eq!(change(t, &old)[0][2], -1, "the Memnite");
                 assert_eq!(pool(t, P0), mana, "{k} counters");
                 t.g.player_mut(P0).mana_pool.empty();
             }
             // Only that turn, to its end.
+            t.battlefield(P0, "Mountain");
             t.advance_to(P0, Step::End);
-            assert!(castable(t, P0, y, CastMethod::Normal));
+            assert_eq!(can(t, shock), [true, false]);
             t.advance_to(P1, Step::Upkeep);
-            assert!(!castable(t, P0, y, CastMethod::Normal));
-            unasked(t);
+            assert_eq!(can(t, shock), [false, false]);
+            assert_eq!([P0, P1].map(|p| asked_yes(t, p)), [1, 0], "to pay 3 life");
         }),
         // "Whenever a nontoken creature you control enters, put a loyalty counter on enchanted
         // planeswalker."
@@ -633,7 +762,7 @@ fn a_permanent_enters_and_a_counter_is_put() {
             cr!("303.4b", "111.1");
             let a = t.battlefield(P0, "Jace Beleren");
             let b = t.battlefield(P0, "Kaito, Cunning Infiltrator");
-            let e = t.battlefield(P0, n);
+            let e = borrow(t, n);
             attach(t, e, a);
             enters(t, P0, "Memnite", 1);
             assert_eq!(cs(t, "loyalty", [a, b, e]), [4, 3, 0]);
@@ -653,9 +782,15 @@ fn a_permanent_enters_and_a_counter_is_put() {
         // flying counter on it."
         ("Miles \"Tails\" Prower", |t, n| {
             cr!("608.2c", "122.1b", "608.2h");
-            let m = t.battlefield(P0, n);
+            let m = borrow(t, n);
             let old = have_now(t);
-            let a = enters(t, P0, "Sky Skiff", 1);
+            // (P1 controls the Vehicle too as the ability resolves.)
+            let a = lent(t, m, 1, |t| {
+                let a = arrive_token(t, P0, "Sky Skiff");
+                t.settle();
+                give(t, a, P1);
+                a
+            });
             assert_eq!(change(t, &old), [[0, 1, -1, 0], [0; 4]]);
             let b = enters(t, P0, "Cultivator's Caravan", 1);
             assert_eq!(cs(t, "flying", [a, b, m]), [0, 1, 0]);
@@ -688,7 +823,7 @@ fn a_permanent_enters_and_a_counter_is_put() {
                 "Unwilling Vessel",
                 "enters at the same time as one or more enchantments, its ability will trigger for each"
             );
-            let v = t.battlefield(P0, n);
+            let v = borrow(t, n);
             let bears = t.battlefield(P0, "Grizzly Bears");
             enters(t, P0, "Glorious Anthem", 1);
             assert_eq!(cs(t, "possession", [v, bears]), [1, 0]);
@@ -712,7 +847,7 @@ fn a_permanent_enters_and_a_counter_is_put() {
             unlock_n(t, P1, room, 0, "Mountain", 1);
             unlock_n(t, P1, room, 1, "Mountain", 0);
             assert_eq!(t.counters(v, "possession"), 2);
-            enters(t, P0, "Intangible Virtue", 1);
+            token_enters(t, P0, "Intangible Virtue", 1);
             jump(t, P0);
             vanish(t, v);
             let c = together(t, &[n, "Glorious Anthem", "Intangible Virtue"], 2);
@@ -729,23 +864,32 @@ fn a_permanent_is_tapped_or_a_card_discarded_cycled_or_sacrificed() {
         // "Whenever a creature or land becomes tapped, put an hourglass counter on it."
         ("Temporal Distortion", |t, n| {
             cr!("603.2e", "701.26a");
-            let e = t.battlefield(P0, n);
-            let l = t.battlefield(P1, "Forest");
+            let e = borrow(t, n);
+            let l = arrive_token(t, P1, "Forest");
             let mine = t.battlefield(P0, "Grizzly Bears");
-            let theirs = t.battlefield(P1, "Grizzly Bears");
+            let theirs = arrive_token(t, P1, "Grizzly Bears");
             let bot = t.battlefield(P0, "Memnite");
             let ring = t.battlefield(P0, "Sol Ring");
+            let forest = t.battlefield(P0, "Forest");
             let all = [l, mine, theirs, bot, ring, e];
             act(t, P1, l, "add {g}", &[]).unwrap();
             stacked(t, 1, "a land was tapped for mana");
             t.resolve_all();
             assert_eq!(cs(t, "hourglass", all), [1, 0, 0, 0, 0, 0]);
-            for (x, k) in [(mine, 1), (theirs, 1), (bot, 1), (ring, 0), (mine, 0)] {
+            for (x, k) in [
+                (mine, 1),
+                (theirs, 1),
+                (bot, 1),
+                (ring, 0),
+                (mine, 0),
+                (forest, 1),
+            ] {
                 t.g.tap(x);
                 stacked(t, k, "something was tapped");
                 t.resolve_all();
             }
             assert_eq!(cs(t, "hourglass", all), [1, 1, 1, 1, 0, 0]);
+            assert_eq!(t.counters(forest, "hourglass"), 1);
             // It enters tapped.
             let v = enters(t, P0, "Bottomless Vault", 0);
             assert!(tapped(t, v));
@@ -758,7 +902,7 @@ fn a_permanent_is_tapped_or_a_card_discarded_cycled_or_sacrificed() {
         ("Withering Hex", |t, n| {
             cr!("702.29c", "702.29f", "613.4c");
             let w = t.battlefield(P1, "Craw Wurm");
-            let e = t.battlefield(P0, n);
+            let e = borrow(t, n);
             attach(t, e, w);
             cycle(t, "Barren Moor", &["Swamp"]);
             stacked(t, 2, "P0 cycled a card");
@@ -780,14 +924,16 @@ fn a_permanent_is_tapped_or_a_card_discarded_cycled_or_sacrificed() {
         // "Whenever an opponent discards a card, you may put a quest counter on this enchantment."
         ("Quest for the Nihil Stone", |t, n| {
             cr!("603.5", "701.9a");
-            let e = t.battlefield(P0, n);
+            let e = borrow(t, n);
             let [a, b, c, d] = ["Forest", "Shock", "Memnite", "Divination"].map(|x| t.hand(P1, x));
             let mine = t.hand(P0, "Forest");
             may(t, true);
             discards_n(t, P1, &[a], 1);
             assert_eq!(t.counters(e, "quest"), 1);
             may(t, false);
-            discards_n(t, P1, &[b], 1);
+            t.g.discard(P1, b, None);
+            stacked(t, 1, "P1 discarded a card");
+            resolve_lent(t, e);
             assert_eq!(t.counters(e, "quest"), 1);
             may(t, true);
             may(t, true);
@@ -806,7 +952,7 @@ fn a_permanent_is_tapped_or_a_card_discarded_cycled_or_sacrificed() {
         ("Bloodroot Apothecary", |_, n| {
             cr!("122.1f", "701.21a", "111.1");
             let t = &mut TestGame::new(3);
-            t.battlefield(P0, n);
+            borrow(t, n);
             for p in [P0, P1, P2] {
                 // "Create a Treasure token."
                 jump(t, p);
@@ -844,6 +990,8 @@ fn a_permanent_is_tapped_or_a_card_discarded_cycled_or_sacrificed() {
             cr!("603.2c", "110.4a", "111.7");
             let m = enters(t, P0, n, 0);
             assert_eq!((t.counters(m, "-1/-1"), t.pt(m)), (6, (1, 1)));
+            // (Those stay with it: they aren't +1/+1 counters.)
+            put(t, m, "+2/+2", 1);
             let bears = t.battlefield(P0, "Grizzly Bears");
             put(t, bears, "-1/-1", 1);
             put(t, m, "charge", 1);
@@ -851,7 +999,8 @@ fn a_permanent_is_tapped_or_a_card_discarded_cycled_or_sacrificed() {
             dying(t, bears, 1);
             jump(t, P0);
             assert_eq!(t.counters(m, "charge"), 1);
-            assert_eq!((t.counters(m, "-1/-1"), t.pt(m)), (5, (2, 2)));
+            assert_eq!(cs(t, "+2/+2", [m, bears]), [1, 0]);
+            assert_eq!((t.counters(m, "-1/-1"), t.pt(m)), (5, (4, 4)));
             // From a hand and a library; several at once.
             let [a, b, s] = ["Forest", "Sol Ring", "Shock"].map(|c| t.hand(P0, c));
             discards_n(t, P0, &[a, b], 1);
@@ -865,6 +1014,16 @@ fn a_permanent_is_tapped_or_a_card_discarded_cycled_or_sacrificed() {
             stacked(t, 1, "an enchantment card");
             t.resolve_all();
             assert_eq!(t.counters(m, "-1/-1"), 3);
+            // Permanent cards that go elsewhere.
+            let [x, y, z] = ["Forest"; 3].map(|c| t.library_top(P0, c));
+            for (x, to) in [
+                (z, Zone::Exile),
+                (y, HAND),
+                (x, Zone::Battlefield),
+                (y, LIB),
+            ] {
+                goes(t, x, to, 0);
+            }
             // A token isn't a card; an opponent's graveyard.
             let k = soldiers(t, P0)[0];
             dying(t, k, 0);
@@ -893,10 +1052,12 @@ fn creatures_deal_combat_damage_and_counters_are_put() {
         // on Kaito."
         ("Kaito, Cunning Infiltrator", |t, n| {
             cr!("306.5b", "120.3c");
-            let k = t.battlefield(P0, n);
+            let k = borrow(t, n);
             let jace = t.battlefield(P0, "Jace Beleren");
             let theirs = t.battlefield(P1, "Jace Beleren");
-            let [a, b, c] = ["Grizzly Bears"; 3].map(|x| t.battlefield(P0, x));
+            let [b, c] = ["Grizzly Bears"; 2].map(|x| t.battlefield(P0, x));
+            let a = stray(t, "Grizzly Bears");
+            untap(t, a);
             let wall = t.battlefield(P1, "Kraken Hatchling");
             let foe = t.battlefield(P1, "Hill Giant");
             strikes(t, P1, &[a, b], 2);
@@ -923,8 +1084,10 @@ fn creatures_deal_combat_damage_and_counters_are_put() {
         ("Tamiyo, Upriser Crowned", |_, n| {
             cr!("603.2c", "726.2", "122.1d");
             let t = &mut TestGame::new(3);
-            let tam = t.battlefield(P0, n);
-            let [a, b, c, d, idle] = ["Alpine Watchdog"; 5].map(|x| t.battlefield(P1, x));
+            let tam = borrow(t, n);
+            let [b, c, d, idle] = ["Alpine Watchdog"; 4].map(|x| t.battlefield(P1, x));
+            let a = arrive_token(t, P1, "Alpine Watchdog");
+            t.g.objects[a.0 as usize].summoning_sick = false;
             let wall = t.battlefield(P0, "Kraken Hatchling");
             // Nobody is the monarch.
             jump(t, P1);
@@ -986,14 +1149,19 @@ fn a_spell_is_cast_and_a_counter_is_put() {
                 "Anthropological Mission",
                 "use the number of quest counters it had on it before it left the battlefield"
             );
-            let e = t.battlefield(P0, n);
+            let e = borrow(t, n);
             put(t, e, "quest", 1);
             let kept = t.hand(P0, "Divination");
+            t.hand(P1, "Shock");
             let drawn = t.library_top(P0, "Forest");
-            cast_n(t, P0, "Sol Ring", &[], 1);
+            // (The spell is P1's card.)
+            let s = cast_theirs(t, "Sol Ring", &[], 1);
             let old = have_now(t);
             t.answer_choose_moved(P0, &[obj(kept)]);
+            // (P1 controls both as the ability resolves.)
+            [s, e].iter().for_each(|x| hand_over(t, *x, P1));
             t.resolve();
+            [s, e].iter().for_each(|x| hand_over(t, *x, P0));
             assert_eq!(t.stack_len(), 1, "before the spell");
             assert_eq!(t.counters(e, "quest"), 2);
             assert_eq!(change(t, &old), [[0, 0, -1, 1], [0; 4]]);

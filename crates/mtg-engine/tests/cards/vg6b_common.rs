@@ -8,7 +8,182 @@ pub use super::vg4b_common::{die_rolls, mutate, only, only_of, roll, saddle, tre
 pub use super::vg4f_common::choices;
 pub use super::vg6_common::*;
 
+use mtg_engine::card::card;
 use mtg_engine::object::StackKind;
+
+/// A new `name`, `owner`'s card, enters under `p`'s control; what that triggers waits.
+pub fn arrive_from(t: &mut TestGame, owner: PlayerId, p: PlayerId, name: &str) -> ObjectId {
+    use mtg_engine::replacement::{EtbInfo, MoveEv};
+    let obj = t.g.create_card_object(card(name), owner, Zone::Nowhere);
+    let entry = MoveEv {
+        obj,
+        to: Zone::Battlefield,
+        pos: mtg_engine::ability::LibraryPosition::Top,
+        cause: MoveCause::Effect,
+        by: Some(p),
+        etb: EtbInfo {
+            controller: Some(p),
+            ..Default::default()
+        },
+        source: None,
+    };
+    t.g.move_object_ev(entry).expect("it entered")
+}
+
+/// A new `name` enters under `p`'s control, though it's the other player's card: "you control"
+/// isn't "you own". What that triggers waits.
+pub fn arrive(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
+    let owner = if p == P0 { P1 } else { P0 };
+    arrive_from(t, owner, p, name)
+}
+
+/// As `arrive`; exactly `n` abilities trigger and resolve.
+#[track_caller]
+pub fn enters(t: &mut TestGame, p: PlayerId, name: &str, n: usize) -> ObjectId {
+    let id = arrive(t, p, name);
+    stacked(t, n, &format!("{name} entered for {p:?}"));
+    t.resolve_all();
+    t.g.current(id)
+}
+
+/// A token that's a copy of `name` enters under `p`'s control; what that triggers waits.
+pub fn arrive_token(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
+    let def = card(name);
+    let spec = mtg_engine::replacement::TokenCreate {
+        chars: def.faces[0].chars.clone(),
+        card: Some(def),
+        tapped: false,
+        attacking: None,
+        copy_of: None,
+        copy_exceptions: vec![],
+    };
+    let made = t.g.create_tokens(p, spec, 1, None);
+    t.g.recompute();
+    made[0]
+}
+
+/// As `arrive_token`; exactly `n` abilities trigger and resolve.
+#[track_caller]
+pub fn token_enters(t: &mut TestGame, p: PlayerId, name: &str, n: usize) -> ObjectId {
+    let id = arrive_token(t, p, name);
+    stacked(t, n, &format!("a {name} token entered for {p:?}"));
+    t.resolve_all();
+    id
+}
+
+/// P1's `name`, which P0 controls: "you" is its controller, not its owner.
+pub fn borrow(t: &mut TestGame, name: &str) -> ObjectId {
+    let id = t.battlefield(P1, name);
+    give(t, id, P0);
+    id
+}
+
+/// A permanent P0 controls that a narrower reading would miss: a tapped token that's a copy of
+/// `name`, which P1 created and so owns (CR 111.2).
+pub fn stray(t: &mut TestGame, name: &str) -> ObjectId {
+    let id = arrive_token(t, P1, name);
+    t.g.recompute();
+    give(t, id, P0);
+    let o = &mut t.g.objects[id.0 as usize];
+    o.tapped = true;
+    o.summoning_sick = false;
+    t.g.recompute();
+    id
+}
+
+/// `f` triggers exactly `n` abilities, which resolve while P1 controls `src`: "you" is still
+/// P0, who controlled it as they triggered (CR 109.5, 113.8). P0 controls it again then.
+#[track_caller]
+pub fn lent<R>(t: &mut TestGame, src: ObjectId, n: usize, f: impl FnOnce(&mut TestGame) -> R) -> R {
+    let r = f(t);
+    stacked(t, n, "what was done triggered");
+    resolve_lent(t, src);
+    r
+}
+
+/// `p` gains control of `id` (setup). If it's attacking or blocking, it leaves combat (CR
+/// 506.4); it doesn't become summoning sick.
+pub fn hand_over(t: &mut TestGame, id: ObjectId, p: PlayerId) {
+    let o = &mut t.g.objects[id.0 as usize];
+    let sick = o.summoning_sick;
+    o.base_controller = p;
+    t.g.recompute();
+    assert_eq!(t.obj_now(id).controller, p);
+    t.g.objects[id.0 as usize].summoning_sick = sick;
+}
+
+/// P1 gains control of `src`, whose abilities on the stack resolve then; P0 controls it again.
+pub fn resolve_lent(t: &mut TestGame, src: ObjectId) {
+    resolve_all_lent(t, &[src]);
+}
+
+/// The same with several permanents of P0's: the source, and what made its ability trigger.
+pub fn resolve_all_lent(t: &mut TestGame, ids: &[ObjectId]) {
+    ids.iter().for_each(|x| hand_over(t, *x, P1));
+    t.resolve_all();
+    ids.iter().for_each(|x| hand_over(t, *x, P0));
+}
+
+/// A new `name`, P1's card, enters under P0's control, and exactly `n` abilities trigger. They
+/// resolve while P1 controls it: "you" is neither its owner nor its controller then.
+#[track_caller]
+pub fn enters_lent(t: &mut TestGame, name: &str, n: usize) -> ObjectId {
+    let id = arrive(t, P0, name);
+    stacked(t, n, &format!("{name} entered"));
+    resolve_lent(t, id);
+    id
+}
+
+/// A new `name`, P1's card, in exile, where an effect lets P0 play it this turn.
+pub fn theirs(t: &mut TestGame, name: &str) -> ObjectId {
+    use mtg_engine::ability::{vars, Duration, Effect, PlayerRef, Sel};
+    let c = t.exile(P1, name);
+    let mut ctx = mtg_engine::eval::Ctx::new(None, P0);
+    ctx.vars.insert(vars::IT, vec![obj(c)]);
+    let grant = Effect::GrantPlayPermission {
+        who: PlayerRef::You,
+        what: Sel::Var(vars::IT),
+        duration: Duration::EndOfTurn,
+        free: false,
+    };
+    t.g.exec(&grant, &mut ctx);
+    c
+}
+
+/// P0 casts a new `name` that P1 owns (see `theirs`), paying for it; exactly `n` abilities
+/// trigger. The spell and the abilities stay on the stack.
+#[track_caller]
+pub fn cast_theirs(t: &mut TestGame, name: &str, targets: &[Entity], n: usize) -> ObjectId {
+    let c = theirs(t, name);
+    for l in lands_for(name) {
+        t.battlefield(P0, l);
+    }
+    cast_card_as(t, P0, c, CastMethod::Normal, targets, n)
+}
+
+/// Resolves the stack down to `k` objects while P1 controls `src` and P0's spells among those
+/// (a spell that was cast is among them); P0 controls them again then.
+pub fn down_to_lent(t: &mut TestGame, src: ObjectId, k: usize) {
+    let mut ids = t.g.stack[..k].to_vec();
+    ids.retain(|x| t.obj(*x).controller == P0);
+    ids.push(src);
+    ids.iter().for_each(|x| hand_over(t, *x, P1));
+    down_to(t, k);
+    ids.iter().for_each(|x| hand_over(t, *x, P0));
+}
+
+/// `name`'s back face, P1's card, which P0 controls.
+pub fn borrow_back(t: &mut TestGame, name: &str) -> ObjectId {
+    let id = back_face(t, P1, name);
+    give(t, id, P0);
+    id
+}
+
+/// Queues P0's choice of the creature type `name` ("choose a creature type").
+pub fn choose_type(t: &mut TestGame, name: &str) {
+    let i = super::vg4b_common::creature_type(name);
+    t.answer(P0, DecisionKind::Option, Answer::Index(i));
+}
 
 /// Each player's life total and number of cards in hand, library and graveyard.
 pub fn have_now(t: &TestGame) -> Vec<[i32; 4]> {

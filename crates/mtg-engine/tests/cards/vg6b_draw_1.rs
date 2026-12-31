@@ -8,13 +8,13 @@ use super::vg6b_common::*;
 
 #[test]
 fn an_end_step_begins() {
-    cr!("603.2", "513.1", "121.1");
+    cr!("603.2b", "121.1");
     cases(&[
         // "At the beginning of each end step, if three or more cards were put into your graveyard
         // from anywhere other than the battlefield this turn, draw a card."
         ("Dimir Strandcatcher", |t, n| {
-            cr!("603.4", "608.2i");
-            t.battlefield(P0, n);
+            cr!("603.4", "608.2i", "108.2", "112.1a", "702.34a");
+            borrow(t, n);
             let cards = |t: &mut TestGame, p| {
                 let hand = t.hand(p, "Forest");
                 [t.library_top(p, "Shock"), hand, t.exile(p, "Memnite")]
@@ -61,13 +61,44 @@ fn an_end_step_begins() {
             goes(t, x, GY, 0);
             goes(t, y, GY, 0);
             assert_eq!(step_does(t, P1, Step::End, 1), [D1, NO]);
+            // Any cards: other kinds from each of those zones.
+            next_main(t, P0);
+            casts(t, P0, "Ghostfire", &[pl(P1)], 0);
+            let v = [t.command(P0, "Shock"), t.library_top(P0, "Forest")];
+            for x in v {
+                goes(t, x, GY, 0);
+            }
+            assert_eq!(step_does(t, P0, Step::End, 1), [D1, NO]);
+            next_main(t, P1);
+            let v = [
+                t.hand(P0, "Shock"),
+                t.exile(P0, "Forest"),
+                t.hand(P0, "Shock"),
+            ];
+            for x in v {
+                goes(t, x, GY, 0);
+            }
+            assert_eq!(step_does(t, P1, Step::End, 1), [D1, NO]);
+            // A copy of a spell isn't a card; the spell itself is exiled.
+            next_main(t, P0);
+            let e = t.battlefield(P0, "Lithoform Engine");
+            for _ in 0..2 {
+                let x = t.hand(P0, "Shock");
+                goes(t, x, GY, 0);
+            }
+            let s = flashback_n(t, P0, "Think Twice", &["Island"; 3], &[], 0);
+            t.lands(P0, "Island", 3);
+            act(t, P0, e, "Copy target instant or sorcery", &[obj(s)]).unwrap();
+            assert_eq!(outcome(t), [[0, 2, -2, 0], NO]);
+            assert_eq!(t.zone(s), Zone::Exile);
+            quiet(t, P0, Step::End);
             unasked(t);
         }),
         // "At the beginning of each end step, if you attacked with a Hero this turn or a Hero
         // entered the battlefield under your control this turn, draw a card."
         ("Avengers Assemble!", |t, n| {
             cr!("603.4", "608.2i", "508.1a");
-            t.battlefield(P0, n);
+            borrow(t, n);
             let hero = "Black Widow, Natasha Romanoff";
             let h = t.battlefield(P0, hero);
             let bears = t.battlefield(P0, "Grizzly Bears");
@@ -79,16 +110,37 @@ fn an_end_step_begins() {
             next_main(t, P1);
             attack_n(t, &[theirs], 0);
             quiet(t, P1, Step::End);
-            // It attacks, and is no longer there.
-            next_main(t, P0);
-            attacks(t, &[h], 0);
-            vanish(t, h);
-            assert_eq!(step_does(t, P0, Step::End, 1), [D1, NO]);
-            quiet(t, P1, Step::End);
-            // One enters in an opponent's turn, and is no longer there.
+            // One attacks, and is no longer there; then a token that P1 created; then two.
+            let h2 = stray(t, "The Whizzer, Classic Speedster");
+            let h3 = t.battlefield(P0, "The Fabulous Frog-Man");
+            for (k, v) in [&[h][..], &[h2], &[h2, h3]].iter().enumerate() {
+                next_main(t, P0);
+                v.iter().for_each(|x| untap(t, *x));
+                attacks(t, v, 0);
+                for x in *v {
+                    untap(t, *x);
+                    if k != 1 {
+                        vanish(t, *x);
+                    }
+                }
+                assert_eq!(step_does(t, P0, Step::End, 1), [D1, NO]);
+                quiet(t, P1, Step::End);
+            }
+            // One enters in an opponent's turn, and is no longer there; then a token.
             jump(t, P1);
             let h = enters(t, P0, hero, 0);
             vanish(t, h);
+            assert_eq!(step_does(t, P1, Step::End, 1), [D1, NO]);
+            next_main(t, P1);
+            let h = token_enters(t, P0, hero, 0);
+            vanish(t, h);
+            assert_eq!(step_does(t, P1, Step::End, 1), [D1, NO]);
+            // Two.
+            next_main(t, P1);
+            for name in [hero, "The Fabulous Frog-Man"] {
+                let h = enters(t, P0, name, 0);
+                vanish(t, h);
+            }
             assert_eq!(step_does(t, P1, Step::End, 1), [D1, NO]);
             // Both: one ability.
             next_main(t, P0);
@@ -102,21 +154,28 @@ fn an_end_step_begins() {
         // greatest power among creatures on the battlefield."
         ("High Score", |t, n| {
             cr!("608.2h");
-            t.battlefield(P0, n);
-            // Nobody has a creature.
+            borrow(t, n);
+            // Nobody has a creature (those Vehicles, 7/11, aren't).
+            t.battlefield(P0, "Consulate Dreadnought");
+            t.battlefield(P1, "Consulate Dreadnought");
             assert_eq!(step_does(t, P0, Step::End, 1), [NO, NO]);
             quiet(t, P1, Step::End);
-            let big = t.battlefield(P0, "Hill Giant");
+            let big = stray(t, "Hill Giant");
             t.battlefield(P0, "Grizzly Bears");
-            let theirs = t.battlefield(P1, "Grizzly Bears");
+            t.battlefield(P1, "Grizzly Bears");
             assert_eq!(step_does(t, P0, Step::End, 1), [D1, NO]);
             // Tied.
             jump(t, P0);
-            let tie = t.battlefield(P1, "Hill Giant");
+            t.battlefield(P1, "Hill Giant");
             assert_eq!(step_does(t, P0, Step::End, 1), [D1, NO]);
+            // A card, alone with the greatest.
+            jump(t, P0);
+            let air = t.battlefield(P0, "Air Elemental");
+            assert_eq!(step_does(t, P0, Step::End, 1), [D1, NO]);
+            vanish(t, air);
             // An opponent has the greatest; it's checked as the ability resolves.
             jump(t, P0);
-            let wurm = t.battlefield(P1, "Craw Wurm");
+            let wurm = arrive_token(t, P1, "Craw Wurm");
             assert_eq!(step_does(t, P0, Step::End, 1), [NO, NO]);
             jump(t, P0);
             trigger_at(t, P0, Step::End, 1);
@@ -126,7 +185,6 @@ fn an_end_step_begins() {
             trigger_at(t, P0, Step::End, 1);
             vanish(t, big);
             assert_eq!(outcome(t), [NO, NO]);
-            let _ = (tie, theirs);
             unasked(t);
         }),
         // "At the beginning of your end step, draw a card. If you control a Demon, each opponent
@@ -137,8 +195,14 @@ fn an_end_step_begins() {
                 "Unholy Annex // Ritual Chamber",
                 "If a Room enters from any zone other than the stack, it will enter with both halves locked."
             );
+            ruling!(
+                "Unholy Annex // Ritual Chamber",
+                "If neither door of a Room is unlocked, it's a Room enchantment with no name and no abilities."
+            );
             let t = &mut TestGame::new(3);
             let r = enters(t, P0, n, 0);
+            let c = &t.obj_now(r).chars;
+            assert!(c.name.is_empty() && c.abilities.is_empty());
             quiet(t, P0, Step::End);
             jump(t, P0);
             unlock_n(t, P0, r, 0, "Swamp", 0);
@@ -147,7 +211,7 @@ fn an_end_step_begins() {
             assert_eq!(step_does(t, P0, Step::End, 1), [[-2, 1, -1, 0], NO, NO]);
             quiet(t, P1, Step::End);
             next_main(t, P0);
-            let d = t.battlefield(P0, "Renegade Demon");
+            let d = stray(t, "Renegade Demon");
             let drain = [[2, 1, -1, 0], [-2, 0, 0, 0], [-2, 0, 0, 0]];
             assert_eq!(step_does(t, P0, Step::End, 1), drain);
             // It's checked as the ability resolves.
@@ -155,14 +219,18 @@ fn an_end_step_begins() {
             trigger_at(t, P0, Step::End, 1);
             vanish(t, d);
             assert_eq!(outcome(t), [[-2, 1, -1, 0], NO, NO]);
+            // An untapped card.
+            jump(t, P0);
+            t.battlefield(P0, "Renegade Demon");
+            assert_eq!(step_does(t, P0, Step::End, 1), drain);
             unasked(t);
         }),
         // "The Seven-fold Chant — At the beginning of your end step, if a creature died this turn,
         // you draw a card and you lose 1 life. If seven or more creatures died this turn, instead
         // you draw seven cards and you lose 7 life."
         ("Tallyman of Nurgle", |t, n| {
-            cr!("603.4", "207.2c", "608.2c", "608.2i");
-            t.battlefield(P0, n);
+            cr!("603.4", "207.2d", "608.2c", "608.2i");
+            borrow(t, n);
             let die = |t: &mut TestGame, k: usize| {
                 for i in 0..k {
                     let p = if i % 2 == 0 { P1 } else { P0 };
@@ -200,7 +268,7 @@ fn an_end_step_begins() {
         // this turn or a spell was warped this turn, you draw a card and lose 1 life."
         ("Voidforged Titan", |t, n| {
             cr!("603.4", "702.185c", "207.2c", "608.2i");
-            t.battlefield(P0, n);
+            borrow(t, n);
             let land = t.battlefield(P0, "Forest");
             goes(t, land, HAND, 0);
             casts(t, P0, "Red Tiger Mechan", &[], 0);
@@ -239,7 +307,7 @@ fn an_end_step_begins() {
         // card and you lose 1 life."
         ("Discourtesy Clerk", |t, n| {
             cr!("603.4", "608.2a", "718.1");
-            t.battlefield(P0, n);
+            borrow(t, n);
             let coaster = "Kiddie Coaster";
             for _ in 0..2 {
                 t.battlefield(P0, coaster);
@@ -248,7 +316,7 @@ fn an_end_step_begins() {
             }
             quiet(t, P0, Step::End);
             jump(t, P0);
-            let c = t.battlefield(P0, coaster);
+            let c = stray(t, coaster);
             assert_eq!(step_does(t, P0, Step::End, 1), [D1L1, NO]);
             quiet(t, P1, Step::End);
             next_main(t, P0);
@@ -271,7 +339,7 @@ fn an_end_step_begins() {
                 "Canyon Crab",
                 "If you have, the ability won't trigger at all. If the ability does trigger, it will check again"
             );
-            t.battlefield(P0, n);
+            borrow(t, n);
             // Cast, but not from the hand; and by an opponent from its hand.
             p1_casts(t, "Divination", &[], 0);
             let ls = ["Island", "Island", "Island"];
@@ -291,6 +359,12 @@ fn an_end_step_begins() {
             assert_eq!(outcome(t), [NO, NO]);
             jump(t, P0);
             quiet(t, P0, Step::End);
+            // Two are, neither of them of any color.
+            next_main(t, P0);
+            for c in ["Memnite", "Sol Ring"] {
+                casts(t, P0, c, &[], 0);
+            }
+            quiet(t, P0, Step::End);
             unasked(t);
         }),
         // "At the beginning of your end step, you draw X cards and lose X life, where X is your
@@ -298,7 +372,7 @@ fn an_end_step_begins() {
         ("The Speed Demon", |t, n| {
             cr!("702.179a", "702.179f", "608.2h");
             use mtg_engine::kw::start_your_engines::increase_speed;
-            t.battlefield(P0, n);
+            borrow(t, n);
             t.settle();
             increase_speed(&mut t.g, P1, 4);
             assert_eq!(step_does(t, P0, Step::End, 1), [D1L1, NO]);
@@ -312,10 +386,13 @@ fn an_end_step_begins() {
         // you control. If you do, draw a card. Otherwise, sacrifice this enchantment."
         ("Rent Is Due", |t, n| {
             cr!("608.2c", "608.2d", "701.21a");
-            let e = t.battlefield(P0, n);
+            let e = borrow(t, n);
             let new = t.battlefield_sick(P0, "Grizzly Bears");
             let gold = token(t, P0, "Treasure");
-            let more = t.battlefield(P0, "Hill Giant");
+            let more = [stray(t, "Hill Giant"), t.battlefield(P0, "Buried Treasure")];
+            for x in more {
+                untap(t, x);
+            }
             let done = t.battlefield(P0, "Memnite");
             tap(t, done);
             t.battlefield(P0, "Sol Ring");
@@ -324,21 +401,23 @@ fn an_end_step_begins() {
             may(t, true);
             t.answer_choose(P0, &[obj(new), obj(gold)]);
             assert_eq!(step_does(t, P0, Step::End, 1), [D1, NO]);
-            offered_cards(t, (2, 2), &[new, gold, more]);
-            assert_eq!([new, gold, more].map(|x| tapped(t, x)), [true, true, false]);
+            offered_cards(t, (2, 2), &[new, gold, more[0], more[1]]);
+            let all = [new, gold, more[0], more[1]];
+            assert_eq!(all.map(|x| tapped(t, x)), [true, true, false, false]);
             assert!(t.on_battlefield(e));
             // Only one is untapped.
             let mut f = fork(t);
             jump(&mut f, P0);
+            tap(&mut f, more[1]);
             may(&mut f, true);
-            assert_eq!(step_does(&mut f, P0, Step::End, 1), [[0, 0, 0, 1], NO]);
-            assert!(f.zone(e) == GY && !tapped(&f, more));
+            assert_eq!(step_does(&mut f, P0, Step::End, 1), [NO, [0, 0, 0, 1]]);
+            assert!(!f.on_battlefield(e) && !tapped(&f, more[0]));
             quiet(t, P1, Step::End);
             // They could be tapped.
             next_main(t, P0);
             may(t, false);
-            assert_eq!(step_does(t, P0, Step::End, 1), [[0, 0, 0, 1], NO]);
-            assert!(t.zone(e) == GY && !tapped(t, new));
+            assert_eq!(step_does(t, P0, Step::End, 1), [NO, [0, 0, 0, 1]]);
+            assert!(!t.on_battlefield(e) && !tapped(t, new));
             assert_eq!([P0, P1].map(|p| asked_yes(t, p)), [2, 0]);
         }),
     ]);
@@ -353,17 +432,18 @@ fn die_quietly(t: &mut TestGame) {
 
 #[test]
 fn a_combat_or_main_phase_begins() {
-    cr!("603.2", "121.1");
+    cr!("603.2b", "121.1");
     cases(&[
         // "At the beginning of combat on your turn, choose one that hasn't been chosen — / • Each
         // player sacrifices a creature of their choice. / • You draw a card and you lose 1 life. /
         // • Transform Henrika."
         ("Henrika Domnathi // Henrika, Infernal Seer", |_, n| {
-            cr!("507.1", "700.2b", "701.21a", "701.27a");
+            cr!("700.2b", "701.21a", "701.27a");
             let t = &mut TestGame::new(3);
-            let h = t.battlefield(P0, n);
+            let h = borrow(t, n);
             let mine = t.battlefield(P0, "Grizzly Bears");
-            let [a, b] = ["Grizzly Bears", "Hill Giant"].map(|c| t.battlefield(P1, c));
+            let a = t.battlefield(P1, "Grizzly Bears");
+            let b = arrive_token(t, P1, "Hill Giant");
             let c = t.battlefield(P2, "Hill Giant");
             modes(t, &[1]);
             let d = step_does(t, P0, Step::BeginningOfCombat, 1);
@@ -374,7 +454,8 @@ fn a_combat_or_main_phase_begins() {
             t.answer_choose(P0, &[obj(mine)]);
             t.answer_choose(P1, &[obj(b)]);
             let d = step_does(t, P0, Step::BeginningOfCombat, 1);
-            assert_eq!(d, [[0, 0, 0, 1]; 3]);
+            // (Henrika could be sacrificed too, and P1's is a token.)
+            assert_eq!((d, choices(t)), (vec![[0, 0, 0, 1], NO, [0, 0, 0, 1]], 1));
             assert_eq!(last_modes(t), (vec![0, 2], 1, 1));
             let left = [h, mine, a, b, c].map(|x| t.on_battlefield(x));
             assert_eq!(left, [true, false, true, false, false]);
@@ -396,13 +477,14 @@ fn a_combat_or_main_phase_begins() {
         // "At the beginning of combat on your turn, if you've cast a noncreature spell this turn,
         // draw a card."
         ("Mister Fantastic", |t, n| {
-            cr!("507.1", "603.4", "608.2i");
-            t.battlefield(P0, n);
+            cr!("603.4", "608.2i");
+            borrow(t, n);
             casts(t, P0, "Memnite", &[], 0);
             p1_casts(t, "Divination", &[], 0);
             quiet(t, P0, Step::BeginningOfCombat);
             jump(t, P0);
-            casts(t, P0, "Sol Ring", &[], 0);
+            cast_theirs(t, "Sol Ring", &[], 0);
+            t.resolve_all();
             assert_eq!(step_does(t, P0, Step::BeginningOfCombat, 1), [D1, NO]);
             // In an opponent's turn; and that was last turn.
             next_main(t, P1);
@@ -420,8 +502,8 @@ fn a_combat_or_main_phase_begins() {
         // "Unreliable Visions — At the beginning of your first main phase, discard a card. If you
         // do, draw a card."
         ("Shadow of the Goblin", |t, n| {
-            cr!("505.1", "608.2c", "701.9b");
-            t.battlefield(P0, n);
+            cr!("505.1b", "608.2c", "701.9b");
+            borrow(t, n);
             let [a, b] = ["Forest", "Shock"].map(|c| t.hand(P0, c));
             quiet(t, P1, Step::PrecombatMain);
             t.advance_to(P0, Step::Draw);
@@ -442,7 +524,7 @@ fn a_combat_or_main_phase_begins() {
         // "At the beginning of your first main phase, draw a card."
         ("Four Knocks", |t, n| {
             cr!("505.1", "505.1b");
-            let e = t.battlefield(P0, n);
+            let e = borrow(t, n);
             put(t, e, "time", 4);
             quiet(t, P1, Step::PrecombatMain);
             assert_eq!(step_does(t, P0, Step::PrecombatMain, 1), [D1, NO]);
@@ -454,7 +536,7 @@ fn a_combat_or_main_phase_begins() {
 
 #[test]
 fn an_upkeep_or_a_draw_step_begins() {
-    cr!("603.2", "121.1");
+    cr!("603.2b", "121.1");
     cases(&[
         // "At the beginning of the draw step of enchanted creature's controller, that player draws
         // an additional card."
@@ -469,7 +551,7 @@ fn an_upkeep_or_a_draw_step_begins() {
             give(t, theirs, P1);
             let mine = t.battlefield(P0, "Hill Giant");
             t.battlefield(P2, "Hill Giant");
-            let e = t.battlefield(P0, n);
+            let e = borrow(t, n);
             attach(t, e, theirs);
             let old = have_now(t);
             trigger_at(t, P1, Step::Draw, 1);
@@ -485,8 +567,8 @@ fn an_upkeep_or_a_draw_step_begins() {
         // "At the beginning of your upkeep, you may discard a card. If you don't, sacrifice this
         // creature and draw a card."
         ("Lim-Dûl's Paladin", |t, n| {
-            cr!("503.1", "608.2c", "608.2d");
-            let l = t.battlefield(P0, n);
+            cr!("503.1a", "608.2c", "608.2d");
+            let l = borrow(t, n);
             let [a, b] = ["Forest", "Shock"].map(|c| t.hand(P0, c));
             quiet(t, P1, Step::Upkeep);
             may(t, true);
@@ -499,7 +581,7 @@ fn an_upkeep_or_a_draw_step_begins() {
             let mut f = fork(t);
             may(t, false);
             let d = step_does(t, P0, Step::Upkeep, 1);
-            assert_eq!(d, [[0, 1, -1, 1], NO]);
+            assert_eq!(d, [[0, 1, -1, 0], [0, 0, 0, 1]]);
             assert!(!t.on_battlefield(l) && t.zone(b) == HAND);
             // The hand is empty.
             trigger_at(&mut f, P0, Step::Upkeep, 1);
@@ -507,19 +589,23 @@ fn an_upkeep_or_a_draw_step_begins() {
                 vanish(&mut f, c);
             }
             may(&mut f, true);
-            assert_eq!(outcome(&mut f), [[0, 1, -1, 1], NO]);
+            assert_eq!(outcome(&mut f), [[0, 1, -1, 0], [0, 0, 0, 1]]);
             assert!(!f.on_battlefield(l));
             assert_eq!([P0, P1].map(|p| asked_yes(t, p)), [2, 0]);
         }),
         // "At the beginning of your upkeep, you may pay {E}{E}. If you do, you draw a card and you
         // lose 1 life."
         ("Glint-Sleeve Siphoner", |t, n| {
-            cr!("503.1", "107.14", "608.2c");
+            cr!("503.1a", "107.14", "608.2c");
             ruling!(
                 "Glint-Sleeve Siphoner",
                 "You can't pay that amount multiple times to multiply the effect."
             );
-            t.battlefield(P0, n);
+            ruling!(
+                "Glint-Sleeve Siphoner",
+                "You can't pay more energy counters than you have."
+            );
+            borrow(t, n);
             put_on_player(t, P0, "energy", 5);
             put_on_player(t, P1, "energy", 5);
             quiet(t, P1, Step::Upkeep);
@@ -550,6 +636,10 @@ fn a_saga_reaches_a_chapter_or_a_door_is_unlocked() {
                 "Summon: Shiva",
                 "Once a chapter ability has triggered, the ability on the stack won't be affected if the Saga gains or loses counters, or if it leaves the battlefield."
             );
+            ruling!(
+                "Summon: Shiva",
+                "the Saga's controller sacrifices it as soon as its chapter ability has left the stack"
+            );
             let t = &mut TestGame::new(3);
             for p in [P0, P1, P2] {
                 let x = [
@@ -560,23 +650,32 @@ fn a_saga_reaches_a_chapter_or_a_door_is_unlocked() {
                     "Sol Ring",
                 ]
                 .map(|c| t.battlefield(p, c));
-                let some = if p == P1 { &x[1..] } else { &x[2..] };
+                let some = if p == P1 { &x[..] } else { &x[2..] };
                 some.iter().for_each(|c| tap(t, *c));
             }
-            let s = t.battlefield(P0, n);
+            let k = arrive_token(t, P2, "Hill Giant");
+            tap(t, k);
+            let s = borrow(t, n);
             jump(t, P1);
             chapter(t, s, 3);
             let mut f = fork(t);
-            assert_eq!(outcome(t), [[0, 3, -3, 1], NO, NO]);
-            assert_eq!(t.zone(s), GY);
+            // Three of P1's and two of P2's; and it's P1's as well then, and tapped.
+            tap(t, s);
+            give(t, s, P1);
+            assert_eq!(outcome(t), [[0, 6, -6, 0], [0, 0, 0, 1], NO]);
+            assert_eq!(
+                t.zone(s),
+                Zone::Graveyard(P1),
+                "sacrificed after its last chapter"
+            );
             vanish(&mut f, s);
-            assert_eq!(outcome(&mut f), [[0, 3, -3, 0], NO, NO]);
+            assert_eq!(outcome(&mut f), [[0, 5, -5, 0], NO, NO]);
             // None is tapped.
             let t = &mut TestGame::new(2);
             t.battlefield(P1, "Grizzly Bears");
-            let s = t.battlefield(P0, n);
+            let s = borrow(t, n);
             chapter(t, s, 3);
-            assert_eq!(outcome(t), [[0, 0, 0, 1], NO]);
+            assert_eq!(outcome(t), [NO, [0, 0, 0, 1]]);
             unasked(t);
         }),
         // "II — If you have one or fewer cards in hand, draw four cards. Otherwise, scry 2, then
@@ -587,7 +686,7 @@ fn a_saga_reaches_a_chapter_or_a_door_is_unlocked() {
                 cr!("715.2b", "608.2c", "608.2h", "701.22a");
                 for hand in 0..4 {
                     let t = &mut TestGame::new(2);
-                    let s = t.battlefield(P0, n);
+                    let s = borrow(t, n);
                     for _ in 0..4 {
                         t.hand(P1, "Forest");
                     }
@@ -602,11 +701,13 @@ fn a_saga_reaches_a_chapter_or_a_door_is_unlocked() {
                     }
                     let [b, a] = ["Shock", "Memnite"].map(|c| t.library_top(P0, c));
                     if hand < 2 {
-                        assert_eq!(outcome(t), [[0, 4, -4, 0], NO], "{hand} in hand");
+                        let d = doing(t, |t| resolve_lent(t, s));
+                        assert_eq!(d, [[0, 4, -4, 0], NO], "{hand} in hand");
                         assert!(scries(t).is_empty() && t.zone(a) == HAND);
                     } else {
                         scry_away(t, &[a, b]);
-                        assert_eq!(outcome(t), [[0, 2, -2, 0], NO], "{hand} in hand");
+                        let d = doing(t, |t| resolve_lent(t, s));
+                        assert_eq!(d, [[0, 2, -2, 0], NO], "{hand} in hand");
                         assert_eq!((scries(t), at_bottom(t, a)), (vec![2], true));
                         assert_eq!([a, b].map(|c| t.zone(c)), [LIB; 2]);
                     }
@@ -618,13 +719,13 @@ fn a_saga_reaches_a_chapter_or_a_door_is_unlocked() {
         // "III — Until end of turn, target creature you control gains "When this creature dies, draw
         // two cards." Then that creature fights up to one other target creature."
         ("Fall of Gil-galad", |t, n| {
-            cr!("715.2b", "701.14a", "115.1d", "603.6c", "613.1f");
-            let mine = t.battlefield(P0, "Grizzly Bears");
+            cr!("715.2b", "701.14a", "701.14b", "115.1d", "603.6c", "613.1f");
+            let mine = stray(t, "Grizzly Bears");
             let other = t.battlefield(P0, "Hill Giant");
-            let theirs = t.battlefield(P1, "Wall of Stone");
+            let theirs = arrive_token(t, P1, "Wall of Stone");
             t.battlefield(P1, "Jace Beleren");
             jump(t, P1);
-            let s = t.battlefield(P0, n);
+            let s = borrow(t, n);
             t.answer_targets(P0, &[obj(mine)]);
             t.answer_targets(P0, &[obj(theirs)]);
             chapter(t, s, 3);
@@ -634,23 +735,50 @@ fn a_saga_reaches_a_chapter_or_a_door_is_unlocked() {
             let want = [obj(other), obj(theirs)];
             assert!(exactly(&c[1], &want), "{:?}", c[1]);
             assert_eq!(all_bounds(t), [(1, 1), (0, 1)]);
-            assert_eq!(outcome(t), [[0, 0, 0, 1], NO]);
+            assert_eq!(outcome(t), [NO, [0, 0, 0, 1]]);
             assert_eq!([mine, theirs].map(|x| damage(t, x)), [0, 2]);
-            // It dies later this turn, in an opponent's hands.
+            // It dies later this turn, an opponent's.
             dying(t, other, 0);
             dying(t, theirs, 0);
             t.advance_to(P1, Step::End);
+            let mut f = fork(t);
             assert_eq!(
                 doing(t, |t| dying(t, mine, 1)),
-                [[0, 2, -2, 1], NO],
+                [[0, 2, -2, 0], NO],
                 "it had the ability"
             );
+            // It's P1 who controls it then.
+            give(&mut f, mine, P1);
+            assert_eq!(doing(&mut f, |t| dying(t, mine, 1)), [NO, [0, 2, -2, 0]]);
+            unasked(t);
+            unasked(&f);
             // The fight kills it.
-            // No fight; and the turn ends.
             let t = &mut TestGame::new(2);
             let mine = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Hill Giant");
             let s = t.battlefield(P0, n);
+            t.answer_targets(P0, &[obj(mine)]);
+            t.answer_targets(P0, &[obj(theirs)]);
+            chapter(t, s, 3);
+            assert_eq!(outcome(t), [[0, 2, -2, 2], NO]);
+            assert_eq!((t.zone(mine), damage(t, theirs)), (GY, 2));
+            unasked(t);
+            // The creature to gain the ability is gone: the other one isn't dealt damage.
+            let t = &mut TestGame::new(2);
+            let mine = t.battlefield(P0, "Grizzly Bears");
+            let theirs = t.battlefield(P1, "Hill Giant");
+            let s = t.battlefield(P0, n);
+            t.answer_targets(P0, &[obj(mine)]);
+            t.answer_targets(P0, &[obj(theirs)]);
+            chapter(t, s, 3);
+            vanish(t, mine);
+            assert_eq!(outcome(t), [[0, 0, 0, 1], NO]);
+            assert_eq!(damage(t, theirs), 0);
+            // No fight; and the turn ends.
+            let t = &mut TestGame::new(2);
+            let mine = t.battlefield(P0, "Grizzly Bears");
+            let theirs = t.battlefield(P1, "Hill Giant");
+            let s = borrow(t, n);
             t.answer_targets(P0, &[obj(mine)]);
             t.answer_targets(P0, &[]);
             chapter(t, s, 3);
@@ -661,6 +789,7 @@ fn a_saga_reaches_a_chapter_or_a_door_is_unlocked() {
             next_main(t, P1);
             dying(t, mine, 0);
             unasked(t);
+            unasked(&f);
         }),
         // "When you unlock this door, you draw two cards and you lose 2 life."
         ("Derelict Attic // Widow's Walk", |t, n| {
@@ -680,6 +809,7 @@ fn a_saga_reaches_a_chapter_or_a_door_is_unlocked() {
                 cast_card_as(t, P0, c, CastMethod::Half(half), &[], 0);
                 t.resolve();
                 stacked(t, k, "a half was cast");
+                give(t, t.g.current(c), P1);
                 assert_eq!(outcome(t), [if k == 1 { two } else { NO }, NO]);
             }
             unasked(t);
@@ -698,15 +828,17 @@ fn it_enters_and_cards_are_drawn() {
             t.battlefield(P0, "Sol Ring");
             t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P1, "Steelclaw Lance");
-            let k = t.enter(P0, n);
+            let k = arrive(t, P0, n);
             stacked(t, 1, "it entered");
             assert_eq!(outcome(t), [NO, NO]);
             vanish(t, k);
-            for c in ["Baleful Strix", "Marble Chalice", "Scepter of Insight"] {
+            // Blue and black, blue, blue, and white: three colors.
+            for c in ["Baleful Strix", "Scepter of Insight", "Scepter of Insight"] {
                 t.battlefield(P0, c);
             }
-            assert_eq!(doing(t, |t| enters(t, P0, n, 1)), [[0, 3, -3, 0], NO]);
-            enters(t, P0, "Memnite", 0);
+            stray(t, "Marble Chalice");
+            assert_eq!(doing(t, |t| enters_lent(t, n, 1)), [[0, 3, -3, 0], NO]);
+            enters(t, P0, "Watchwolf", 0);
             unasked(t);
         }),
         // "When Plagon enters, draw a card for each creature you control with toughness greater
@@ -714,20 +846,20 @@ fn it_enters_and_cards_are_drawn() {
         ("Plagon, Lord of the Beach", |t, n| {
             cr!("608.2h");
             jump(t, P1);
-            for c in [
-                "Wall of Stone",
-                "Fell Stinger",
-                "Grizzly Bears",
-                "Sky Skiff",
-            ] {
+            for c in ["Fell Stinger", "Grizzly Bears", "Sky Skiff"] {
                 t.battlefield(P0, c);
             }
+            stray(t, "Wall of Stone");
             t.battlefield(P1, "Wall of Stone");
-            let p = t.enter(P0, n);
+            let p = arrive(t, P0, n);
             stacked(t, 1, "it entered");
             let mut f = fork(t);
             assert_eq!(outcome(t), [[0, 2, -2, 0], NO], "it and the Wall");
-            enters(t, P0, "Memnite", 0);
+            enters(t, P0, "Grizzly Bears", 0);
+            enters(t, P0, "Sol Ring", 0);
+            // P1 controls Plagon as its ability resolves.
+            vanish(t, p);
+            assert_eq!(doing(t, |t| enters_lent(t, n, 1)), [D1, NO], "the Wall");
             vanish(&mut f, p);
             f.battlefield(P0, "Giant Spider");
             f.battlefield(P0, "Wall of Stone");
@@ -742,10 +874,11 @@ fn it_enters_and_cards_are_drawn() {
             jump(t, P1);
             t.hand(P0, "Shock");
             t.hand(P0, "Forest");
-            let c = t.enter(P0, n);
+            let c = arrive(t, P0, n);
             stacked(t, 1, "it entered");
-            assert_eq!(outcome(t), [[0, 3, -3, 0], NO, NO]);
-            enters(t, P0, "Memnite", 0);
+            assert_eq!(doing(t, |t| resolve_lent(t, c)), [[0, 3, -3, 0], NO, NO]);
+            enters(t, P0, "Grizzly Bears", 0);
+            enters(t, P0, "Sol Ring", 0);
             vanish(t, c);
             quiet(t, P1, Step::End);
             quiet(t, P2, Step::Upkeep);
@@ -764,18 +897,24 @@ fn it_enters_and_cards_are_drawn() {
         // "When Lt. Arex enters, draw three cards. You may put up to three land cards from your hand
         // onto the battlefield tapped."
         ("Lt. Arex, Ever-Adapting", |t, n| {
-            cr!("608.2c", "608.2d", "305.4");
+            cr!("608.2c", "608.2d", "305.4", "604.3");
+            ruling!(
+                "Lt. Arex, Ever-Adapting",
+                "functions in all zones, not just the battlefield"
+            );
             jump(t, P1);
-            t.battlefield(P0, "Plains");
+            for p in [P0, P1] {
+                t.battlefield(p, "Plains");
+            }
             let kept = t.hand(P0, "Island");
             t.hand(P0, "Island");
             t.hand(P0, "Shock");
             t.hand(P1, "Forest");
             t.graveyard(P0, "Forest");
-            let [a, b, c] = ["Swamp", "Memnite", "Forest"].map(|c| t.library_top(P0, c));
+            let [a, b, c] = ["Swamp", "Memnite", "Dryad Arbor"].map(|c| t.library_top(P0, c));
             may(t, true);
             t.answer_choose_moved(P0, &[obj(a), obj(kept)]);
-            let d = doing(t, |t| enters(t, P0, n, 1));
+            let d = doing(t, |t| enters_lent(t, n, 1));
             assert_eq!(d, [[0, 1, -3, 0], NO]);
             assert_eq!((last_offered(t).len(), choice_bounds(t)), (4, (0, 3)));
             assert_eq!(last_asked(t), P0);
@@ -783,7 +922,12 @@ fn it_enters_and_cards_are_drawn() {
             assert_eq!([a, kept].map(|x| tapped(t, x)), [true; 2]);
             assert_eq!([b, c].map(|x| t.zone(x)), [HAND; 2]);
             assert_eq!([a, kept].map(|x| whose(t, x)), [P0; 2]);
-            enters(t, P0, "Memnite", 0);
+            assert!(![a, kept].iter().any(|x| t.obj_now(*x).face_down));
+            // A Plains, a Swamp and an Island.
+            let v = [t.graveyard(P0, n), t.named_on_battlefield(n)[0]];
+            assert_eq!(v.map(|x| t.pt(x)), [(3, 3); 2]);
+            enters(t, P0, "Watchwolf", 0);
+            enters(t, P0, "Sol Ring", 0);
             let lt = t.named_on_battlefield(n)[0];
             vanish(t, lt);
             may(t, false);
@@ -795,19 +939,20 @@ fn it_enters_and_cards_are_drawn() {
         ("Arbiter of Woe", |_, n| {
             cr!("608.2e", "701.9b");
             let t = &mut TestGame::new(3);
-            jump(t, P1);
+            jump(t, P2);
             t.hand(P0, "Forest");
+            t.hand(P2, "Shock");
             let [a, b] = ["Forest", "Shock"].map(|c| t.hand(P1, c));
             t.answer_choose(P1, &[obj(b)]);
-            let d = doing(t, |t| enters(t, P0, n, 1));
-            assert_eq!(d, [[2, 1, -1, 0], [-2, -1, 0, 1], [-2, 0, 0, 0]]);
+            let d = doing(t, |t| enters_lent(t, n, 1));
+            assert_eq!(d, [[2, 1, -1, 0], [-2, -1, 0, 1], [-2, -1, 0, 1]]);
             assert_eq!(
                 [a, b].map(|x| t.zone(x)),
                 [Zone::Hand(P1), Zone::Graveyard(P1)]
             );
             assert_eq!(last_asked(t), P1);
             offered_cards(t, (1, 1), &[a, b]);
-            enters(t, P0, "Memnite", 0);
+            enters(t, P0, "Grizzly Bears", 0);
             unasked(t);
         }),
         // "Revolt — When this creature enters, if a permanent left the battlefield under your
@@ -822,6 +967,10 @@ fn it_enters_and_cards_are_drawn() {
                 "Silkweaver Elite",
                 "They don't apply multiple times if more than one permanent you controlled left the battlefield."
             );
+            ruling!(
+                "Silkweaver Elite",
+                "Revolt abilities don't care why the permanent left the battlefield, who caused it to move, or where it moved to."
+            );
             let [theirs, stolen] = ["Sol Ring", "Forest"].map(|c| t.battlefield(P1, c));
             let mine = t.battlefield(P0, "Sol Ring");
             goes(t, theirs, Zone::Graveyard(P1), 0);
@@ -831,7 +980,7 @@ fn it_enters_and_cards_are_drawn() {
             // An opponent's land, under your control.
             give(t, stolen, P0);
             goes(t, stolen, Zone::Hand(P1), 0);
-            assert_eq!(doing(t, |t| enters(t, P0, n, 1)), [D1, NO]);
+            assert_eq!(doing(t, |t| enters_lent(t, n, 1)), [D1, NO]);
             next_main(t, P1);
             enters(t, P0, n, 0);
             let k = token(t, P0, "Treasure");
@@ -849,23 +998,55 @@ fn it_enters_and_cards_are_drawn() {
                 "Battlewing Mystic",
                 "If you put a permanent with a kicker ability onto the battlefield without casting it, you can't kick it."
             );
+            ruling!(
+                "Battlewing Mystic",
+                "If the copied spell is a permanent spell, the token the copy of that spell becomes when it enters is also kicked."
+            );
+            ruling!(
+                "Battlewing Mystic",
+                "If a card or token enters as a copy of a permanent, the new permanent isn't kicked, even if the original was."
+            );
             let [a, b, d] = ["Forest", "Shock", "Memnite"].map(|c| t.hand(P0, c));
             t.hand(P1, "Forest");
             enters(t, P0, n, 0);
             with_flash_in_their_turn(t);
             for (kick, k) in [(false, 0), (true, 1)] {
-                let c = t.hand(P0, n);
+                // (P1 owns it.)
+                let c = theirs(t, n);
                 for l in ["Island", "Island", "Mountain"] {
                     t.battlefield(P0, l);
                 }
                 t.cast(P0, c).kicked(kick).go();
                 t.resolve();
                 stacked(t, k, "it was cast");
+                give(t, t.g.current(c), P1);
                 let want = [[0, -1, -2, 3], NO];
                 assert_eq!(outcome(t), if kick { want } else { [NO, NO] });
             }
             assert_eq!([a, b, d].map(|x| t.zone(x)), [GY; 3]);
-            enters(t, P0, "Memnite", 0);
+            enters(t, P0, "Grizzly Bears", 0);
+            // A copy of a kicked spell is kicked; what enters as a copy of the permanent isn't.
+            for l in ["Island", "Island", "Mountain"] {
+                t.battlefield(P0, l);
+            }
+            let c = t.hand(P0, n);
+            let s = t.cast(P0, c).kicked(true).go();
+            cast_n(t, P0, "Double Major", &[obj(s)], 0);
+            t.resolve();
+            t.resolve();
+            stacked(t, 2, "the copy entered");
+            let old = have_now(t);
+            t.resolve();
+            assert_eq!(change(t, &old), [[0, 0, -2, 2], NO]);
+            t.resolve();
+            stacked(t, 1, "the card entered");
+            assert_eq!(outcome(t), [[0, 0, -2, 2], NO]);
+            t.answer_choose(P0, &[obj(t.g.current(s))]);
+            cast_n(t, P0, "Clone", &[], 0);
+            let k = t.named_on_battlefield(n).len();
+            t.resolve();
+            stacked(t, 0, "a copy of the permanent entered");
+            assert_eq!(t.named_on_battlefield(n).len(), k + 1);
             unasked(t);
         }),
         // "When this enchantment enters, if you cast it, shuffle your hand and graveyard into your
@@ -881,16 +1062,27 @@ fn it_enters_and_cards_are_drawn() {
             enters(t, P0, n, 0);
             assert!(!shuffled(t, P0));
             with_flash_in_their_turn(t);
-            cast_n(t, P0, n, &[], 0);
+            // (P1 owns this one.)
+            let w = cast_theirs(t, n, &[], 0);
             t.resolve();
             stacked(t, 1, "it was cast");
+            give(t, t.g.current(w), P1);
             assert_eq!(outcome(t), [[0, 5, -4, -1], NO]);
             assert_eq!([P0, P1].map(|p| shuffled(t, p)), [true, false]);
             assert!(t.on_battlefield(e) && t.on_battlefield(mine));
             assert_eq!(t.zone(x), Zone::Exile);
             let moved = [hand[0], hand[1], yard].map(|c| t.zone(c));
             assert!(moved.iter().all(|z| [LIB, HAND].contains(z)));
-            enters(t, P0, "Memnite", 0);
+            hand_over(t, t.g.current(w), P0);
+            enters(t, P0, "Grizzly Bears", 0);
+            casts(t, P0, "Memnite", &[], 0);
+            // In P0's own turn.
+            jump(t, P0);
+            cast_n(t, P0, n, &[], 0);
+            t.resolve();
+            stacked(t, 1, "it was cast");
+            let [_, hand, _, yard] = have_now(t)[0];
+            assert_eq!(outcome(t), [[0, 7 - hand, hand + yard - 7, -yard], NO]);
             unasked(t);
         }),
         // "When this creature enters, if you revealed a Dragon card or controlled a Dragon as you
@@ -901,10 +1093,20 @@ fn it_enters_and_cards_are_drawn() {
                 "Orator of Ojutai",
                 "There is also no additional benefit for both revealing a Dragon card as an additional cost and controlling a Dragon as you cast the spell."
             );
+            ruling!(
+                "Orator of Ojutai",
+                "The copy wasn’t cast, so whether you controlled a Dragon won’t matter."
+            );
+            ruling!(
+                "Orator of Ojutai",
+                "if you lose control of your only Dragon while casting the spell (because, for example, you sacrificed it to activate a mana ability), you won’t get the bonus"
+            );
             let dragon = "Young Blue Dragon";
             let cast = |t: &mut TestGame, reveal: bool| {
                 t.clear_answers();
-                let c = pay(t, P0, n);
+                // (P1 owns it.)
+                let c = theirs(t, n);
+                t.lands(P0, "Plains", 2);
                 t.cast(P0, c).kicked(reveal).go();
             };
             // No Dragon; one in the opponent's hands; one that is there too late.
@@ -921,6 +1123,9 @@ fn it_enters_and_cards_are_drawn() {
             vanish(t, late);
             t.resolve();
             stacked(t, 1, "a Dragon as it was cast");
+            for o in t.named_on_battlefield(n) {
+                give(t, o, P1);
+            }
             assert_eq!(outcome(t), [D1, NO]);
             // In hand, not revealed; revealed; and both.
             let c = t.hand(P0, dragon);
@@ -935,6 +1140,25 @@ fn it_enters_and_cards_are_drawn() {
                 }
             }
             assert_eq!(t.zone(c), HAND);
+            // Of the copies, only the one of the spell a card was revealed for has the bonus.
+            for (reveal, k) in [(false, 1), (true, 2)] {
+                cast(t, reveal);
+                let s = *t.g.stack.last().unwrap();
+                cast_n(t, P0, "Double Major", &[obj(s)], 0);
+                assert_eq!(outcome(t), [[0, k, -k, 1], NO]);
+            }
+            unasked(t);
+            // The only Dragon is sacrificed for mana as the spell is cast.
+            let t = &mut TestGame::new(2);
+            let d = t.battlefield(P0, dragon);
+            t.battlefield(P0, "Ashnod's Altar");
+            t.battlefield(P0, "Plains");
+            t.answer_choose(P0, &[obj(d)]);
+            let c = t.hand(P0, n);
+            t.cast(P0, c).kicked(false).go();
+            assert!(!t.on_battlefield(d));
+            t.resolve();
+            stacked(t, 0, "no Dragon once it was cast");
             unasked(t);
         }),
         // "When this creature enters, look at target player's hand. You may choose a card from it.
@@ -948,7 +1172,7 @@ fn it_enters_and_cards_are_drawn() {
             let [a, b] = ["Forest", "Shock"].map(|c| t.hand(P1, c));
             t.answer_targets(P0, &[pl(P1)]);
             t.answer_choose(P0, &[obj(a)]);
-            let d = doing(t, |t| enters(t, P0, n, 1));
+            let d = doing(t, |t| enters_lent(t, n, 1));
             let c = target_choices(t, P0);
             assert!(exactly(&c[0], &[pl(P0), pl(P1), pl(P2)]));
             assert_eq!(d, [NO, LOOT, NO]);
@@ -980,12 +1204,12 @@ fn it_enters_and_cards_are_drawn() {
             let [d, c, b, a] =
                 ["Shock", "Memnite", "Hill Giant", "Plains"].map(|c| t.library_top(P0, c));
             t.answer_choose_moved(P0, &[obj(c), obj(k)]);
-            assert_eq!(doing(t, |t| enters(t, P0, n, 1)), [[0, 0, -4, 4], NO]);
+            assert_eq!(doing(t, |t| enters_lent(t, n, 1)), [[0, 0, -4, 4], NO]);
             assert_eq!(last_offered(t).len(), 3);
             assert_eq!(choice_bounds(t), (2, 2));
             assert_eq!([a, b, c, k].map(|x| t.zone(x)), [GY; 4]);
             assert_eq!(t.zone(d), HAND);
-            enters(t, P0, "Memnite", 0);
+            enters(t, P0, "Glorious Anthem", 0);
             unasked(t);
         }),
     ]);
@@ -999,71 +1223,105 @@ fn it_enters_and_a_permanent_may_be_sacrificed() {
         // then mill X cards, where X is that creature's power."
         ("Altar of the Wretched // Wretched Bonemass", |t, n| {
             cr!("608.2h", "701.17a");
-            enters(t, P0, "Memnite", 0);
             t.hand(P1, "Forest");
             jump(t, P1);
-            let [big, bears] = ["Craw Wurm", "Grizzly Bears"].map(|c| t.battlefield(P0, c));
-            let old = t.named_on_battlefield("Memnite")[0];
+            let [big, old] = ["Craw Wurm", "Memnite"].map(|c| t.battlefield(P0, c));
+            let bears = borrow(t, "Grizzly Bears");
             let token = soldiers(t, P0);
             t.battlefield(P0, "Sol Ring");
             t.battlefield(P1, "Hill Giant");
             may(t, true);
             t.answer_choose(P0, &[obj(big)]);
-            let d = doing(t, |t| enters(t, P0, n, 1));
+            let d = doing(t, |t| enters_lent(t, n, 1));
             assert_eq!(d, [[0, 6, -12, 7], NO]);
             offered_cards(t, (1, 1), &[big, bears, old]);
             assert_eq!(t.zone(big), GY);
             assert_eq!(token.len(), 2);
+            enters(t, P0, "Sol Ring", 0);
             may(t, false);
             assert_eq!(doing(t, |t| enters(t, P0, n, 1)), [NO, NO]);
-            assert_eq!([P0, P1].map(|p| asked_yes(t, p)), [2, 0]);
+            // In P0's own turn.
+            jump(t, P0);
+            may(t, true);
+            t.answer_choose(P0, &[obj(bears)]);
+            let d = doing(t, |t| enters(t, P0, n, 1));
+            assert_eq!(d, [[0, 2, -4, 2], [0, 0, 0, 1]]);
+            assert_eq!([P0, P1].map(|p| asked_yes(t, p)), [3, 0]);
         }),
         // "When this creature enters, you may sacrifice an artifact or creature. If you do, draw a
         // card."
         ("Buzzard-Wasp Colony", |t, n| {
             jump(t, P1);
             let ring = t.battlefield(P0, "Sol Ring");
-            let bears = t.battlefield(P0, "Grizzly Bears");
+            let bears = stray(t, "Grizzly Bears");
+            let gold = stray(t, "Buried Treasure");
             t.battlefield(P0, "Forest");
             t.battlefield(P0, "Glorious Anthem");
             t.battlefield(P1, "Memnite");
             may(t, true);
             t.answer_choose(P0, &[obj(ring)]);
-            let b = t.enter(P0, n);
+            let b = arrive(t, P0, n);
             stacked(t, 1, "it entered");
             assert_eq!(outcome(t), [[0, 1, -1, 1], NO]);
-            offered_cards(t, (1, 1), &[ring, bears, b]);
+            offered_cards(t, (1, 1), &[ring, bears, gold, b]);
             assert!(t.on_battlefield(b) && !t.on_battlefield(ring));
+            may(t, true);
+            t.answer_choose(P0, &[obj(gold)]);
+            assert_eq!(doing(t, |t| enters_lent(t, n, 1)), [D1, NO]);
+            offered_cards(t, (1, 1), &[bears, gold, b]);
             may(t, false);
             assert_eq!(doing(t, |t| enters(t, P0, n, 1)), [NO, NO]);
             enters(t, P0, "Memnite", 0);
-            assert_eq!([P0, P1].map(|p| asked_yes(t, p)), [2, 0]);
+            assert_eq!([P0, P1].map(|p| asked_yes(t, p)), [3, 0]);
         }),
         // "When Khan enters, you may sacrifice another creature or artifact. If you do, draw two
         // cards."
         ("Khan, Vengeful Heart", |t, n| {
+            cr!("608.2c", "601.3");
+            ruling!(
+                "Khan, Vengeful Heart",
+                "You pay all costs and follow all timing rules when casting Khan from exile."
+            );
             jump(t, P1);
-            let ring = t.battlefield(P0, "Sol Ring");
+            let ring = stray(t, "Sol Ring");
+            let mill = t.battlefield(P0, "Millstone");
             let bears = t.battlefield(P0, "Grizzly Bears");
+            let more = stray(t, "Hill Giant");
             t.battlefield(P0, "Forest");
             t.battlefield(P0, "Glorious Anthem");
             t.battlefield(P1, "Memnite");
             may(t, true);
             t.answer_choose(P0, &[obj(bears)]);
-            let k = t.enter(P0, n);
+            let k = arrive(t, P0, n);
             stacked(t, 1, "it entered");
-            assert_eq!(outcome(t), [[0, 2, -2, 1], NO]);
-            offered_cards(t, (1, 1), &[ring, bears]);
+            assert_eq!(doing(t, |t| resolve_lent(t, k)), [[0, 2, -2, 1], NO]);
+            offered_cards(t, (1, 1), &[ring, mill, bears, more]);
             assert!(t.on_battlefield(k) && !t.on_battlefield(bears));
-            enters(t, P0, "Memnite", 0);
+            let memnite = enters(t, P0, "Memnite", 0);
             vanish(t, k);
             may(t, false);
-            let k = t.enter(P0, n);
+            let k = arrive(t, P0, n);
             stacked(t, 1, "it entered");
-            assert_eq!(outcome(t), [NO, NO]);
+            assert_eq!(doing(t, |t| resolve_lent(t, k)), [NO, NO]);
             vanish(t, k);
-            enters(t, P0, "Memnite", 0);
-            assert_eq!([P0, P1].map(|p| asked_yes(t, p)), [2, 0]);
+            let bears = enters(t, P0, "Grizzly Bears", 0);
+            // Cast from exile, for {2}{B}{B}, in P0's main phase.
+            let [k, theirs] = [P0, P1].map(|p| t.exile(p, n));
+            t.lands(P0, "Swamp", 2);
+            jump(t, P0);
+            assert!(!castable(t, P0, k, CastMethod::Normal));
+            t.battlefield(P0, "Swamp");
+            jump(t, P1);
+            assert!(!castable(t, P0, k, CastMethod::Normal));
+            jump(t, P0);
+            assert!(!castable(t, P0, theirs, CastMethod::Normal));
+            may(t, true);
+            t.answer_choose(P0, &[obj(ring)]);
+            cast_card_as(t, P0, k, CastMethod::Normal, &[], 0);
+            assert_eq!(outcome(t), [[0, 2, -2, 0], NO]);
+            // (Not Khan.)
+            offered_cards(t, (1, 1), &[ring, mill, more, memnite, bears]);
+            assert_eq!([P0, P1].map(|p| asked_yes(t, p)), [3, 0]);
         }),
         // "When this creature exploits a creature, scry 1, then draw a card."
         ("Stitched Assistant", |t, n| {
@@ -1074,8 +1332,9 @@ fn it_enters_and_a_permanent_may_be_sacrificed() {
             may(t, false);
             assert_eq!(doing(t, |t| enters(t, P0, n, 1)), [NO, NO]);
             for x in [bears, bears] {
+                // (The second time it's sacrificed itself.)
                 may(t, true);
-                let s = t.enter(P0, n);
+                let s = arrive(t, P0, n);
                 let x = if t.on_battlefield(x) { x } else { s };
                 t.answer_choose(P0, &[obj(x)]);
                 stacked(t, 1, "it entered");
@@ -1084,6 +1343,9 @@ fn it_enters_and_a_permanent_may_be_sacrificed() {
                 stacked(t, 1, "it exploited a creature");
                 if x == bears {
                     scry_away(t, &[a]);
+                }
+                if x == bears {
+                    give(t, s, P1);
                 }
                 assert_eq!(outcome(t), [D1, NO]);
                 t.clear_answers();
@@ -1096,7 +1358,7 @@ fn it_enters_and_a_permanent_may_be_sacrificed() {
             may(t, true);
             t.answer_choose(P0, &[obj(x)]);
             t.answer_targets(P0, &[pl(P1)]);
-            t.battlefield(P0, n);
+            borrow(t, n);
             t.enter(P0, "Fell Stinger");
             stacked(t, 1, "it entered");
             t.resolve();
@@ -1116,7 +1378,7 @@ fn it_enters_and_a_permanent_may_be_sacrificed() {
             for (x, p) in [(Some(bears), P1), (None, P0)] {
                 may(t, true);
                 t.answer_targets(P0, &[pl(p)]);
-                let s = t.enter(P0, n);
+                let s = arrive(t, P0, n);
                 t.answer_choose(P0, &[obj(x.unwrap_or(s))]);
                 stacked(t, 1, "it entered");
                 t.resolve();
@@ -1143,7 +1405,7 @@ fn it_enters_and_a_permanent_may_be_sacrificed() {
             let [a, b] = ["Forest", "Shock"].map(|c| t.hand(P0, c));
             may(t, true);
             t.answer_choose(P0, &[obj(a)]);
-            assert_eq!(doing(t, |t| enters(t, P0, n, 1)), [LOOT, NO]);
+            assert_eq!(doing(t, |t| enters_lent(t, n, 1)), [LOOT, NO]);
             offered_cards(t, (1, 1), &[a, b]);
             assert_eq!(asked_yes(t, P0), 1);
             enters(t, P0, "Air Elemental", 0);
@@ -1161,6 +1423,11 @@ fn it_enters_and_a_permanent_may_be_sacrificed() {
                 t.resolve_all();
                 t.answer_choose(P0, &[obj(b)]);
             }
+            // A colorless card that P1 owns.
+            t.clear_answers();
+            may(t, false);
+            cast_theirs(t, "Juggernaut", &[], 1);
+            t.resolve_all();
             // {X}{R}{R}, with X 1 and 2; in an opponent's turn.
             jump(t, P1);
             for (x, k) in [(1, 0), (2, 1)] {
@@ -1202,7 +1469,7 @@ fn it_dies_and_cards_are_drawn() {
             cr!("700.2b", "603.6a", "115.1d", "701.24a");
             let [giant, div, wurm] =
                 ["Hill Giant", "Divination", "Craw Wurm"].map(|c| t.graveyard(P0, c));
-            let [x, y] = ["Air Elemental", "Opportunity"].map(|c| t.graveyard(P0, c));
+            let [x, y] = ["Juggernaut", "Opportunity"].map(|c| t.graveyard(P0, c));
             t.graveyard(P0, "Grizzly Bears");
             t.graveyard(P0, "Forest");
             t.graveyard(P1, "Hill Giant");
@@ -1213,23 +1480,24 @@ fn it_dies_and_cards_are_drawn() {
             let kept = t.hand(P0, "Forest");
             let drawn = t.library_top(P0, "Shock");
             t.answer_choose_moved(P0, &[obj(drawn)]);
-            let o = t.enter(P0, n);
+            let o = arrive(t, P0, n);
             stacked(t, 1, "it entered");
             assert_eq!(last_modes(t), (vec![0, 1], 1, 1));
             assert_eq!(aimed(t), 0);
-            assert_eq!(outcome(t), [LOOT, NO], "it draws before it discards");
+            let d = doing(t, |t| resolve_lent(t, o));
+            assert_eq!(d, [LOOT, NO], "it draws before it discards");
             assert_eq!([kept, drawn].map(|x| t.zone(x)), [HAND, GY]);
             assert_eq!((last_offered(t).len(), choice_bounds(t)), (2, (1, 1)));
-            let m = enters(t, P0, "Memnite", 0);
+            let m = enters(t, P0, "Grizzly Bears", 0);
             dying(t, m, 0);
             modes(t, &[1]);
             t.answer_targets(P0, &[obj(giant), obj(div)]);
-            assert_eq!(doing(t, |t| dying(t, o, 1)), [[0, 0, 2, -1], NO]);
+            assert_eq!(doing(t, |t| dying(t, o, 1)), [[0, 0, 2, -2], [0, 0, 0, 1]]);
             only_targets_of(t, (0, 4), &[giant, div, wurm, x, y]);
             let now = [giant, div, wurm].map(|x| t.zone(x));
             assert_eq!(now, [LIB, LIB, GY]);
             assert_eq!([P0, P1].map(|p| shuffled(t, p)), [true, false]);
-            let o = t.battlefield(P0, n);
+            let o = borrow(t, n);
             goes(t, o, Zone::Exile, 0);
             unasked(t);
         }),
@@ -1237,19 +1505,23 @@ fn it_dies_and_cards_are_drawn() {
         // 1 life. / 10—19 | You draw two cards and you lose 2 life. / 20 | You draw seven cards and
         // you lose 7 life."
         ("Nothic", |t, n| {
-            cr!("706.2", "706.3a", "207.2c");
+            cr!("706.2", "706.3a", "207.2d");
             jump(t, P1);
             for (roll, k) in [(1, 1), (9, 1), (10, 2), (19, 2), (20, 7)] {
                 set_life(t, P0, 20);
-                let c = t.battlefield(P0, n);
+                let c = borrow(t, n);
                 t.g.dice.loaded.push_back(roll);
-                assert_eq!(doing(t, |t| dying(t, c, 1)), [[-k, k, -k, 1], NO], "{roll}");
+                assert_eq!(
+                    doing(t, |t| dying(t, c, 1)),
+                    [[-k, k, -k, 0], [0, 0, 0, 1]],
+                    "{roll}"
+                );
             }
             assert_eq!(die_rolls(t), [(P0, 20); 5]);
-            let c = t.battlefield(P0, n);
+            let c = borrow(t, n);
             goes(t, c, Zone::Exile, 0);
             let b = t.battlefield(P0, "Grizzly Bears");
-            t.battlefield(P0, n);
+            borrow(t, n);
             dying(t, b, 0);
             unasked(t);
         }),
