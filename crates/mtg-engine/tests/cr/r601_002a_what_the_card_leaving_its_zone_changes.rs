@@ -126,3 +126,62 @@ fn a_replaced_move_that_depends_on_the_hand_is_judged_without_the_card() {
         }
     }
 }
+
+/// Wilt in the Heat ({2}{R}{W}) "costs {2} less to cast if one or more cards left your graveyard
+/// this turn". Its cost is determined once it has left the graveyard Snapcaster Mage gives it
+/// flashback in, so {R}{W} is enough. It isn't if it's cast from a hand or, with Coram, from the
+/// graveyard of its caster's opponent, unless another card left the caster's.
+#[test]
+fn wilt_in_the_heat_is_a_card_that_left_your_graveyard() {
+    cr!("601.2a", "601.2f", "702.34a");
+    for name in [
+        "Wilt in the Heat",
+        "Snapcaster Mage",
+        "Coram, the Undertaker",
+    ] {
+        supported(name);
+    }
+    for (from, another_left, mountains, plains, legal) in [
+        (Zone::Graveyard(P0), false, 1, 0, false),
+        (Zone::Graveyard(P0), false, 1, 1, true),
+        (Zone::Graveyard(P1), false, 1, 1, false),
+        (Zone::Graveyard(P1), false, 2, 2, true),
+        (Zone::Graveyard(P1), true, 1, 1, true),
+        (Zone::Hand(P0), false, 1, 1, false),
+        (Zone::Hand(P0), true, 1, 1, true),
+    ] {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        let wilt = match from {
+            Zone::Graveyard(P0) => {
+                let card = t.graveyard(P0, "Wilt in the Heat");
+                let mage = t.hand(P0, "Snapcaster Mage");
+                t.lands(P0, "Island", 2);
+                t.cast(P0, mage).go();
+                t.resolve_all();
+                card
+            }
+            Zone::Graveyard(_) => {
+                t.battlefield(P0, "Coram, the Undertaker");
+                t.library_top(P1, "Wilt in the Heat");
+                t.g.mill(P1, 1)[0]
+            }
+            _ => t.hand(P0, "Wilt in the Heat"),
+        };
+        if another_left {
+            let shock = t.graveyard(P0, "Shock");
+            t.g.move_object(shock, Zone::Exile, events::MoveCause::Effect, None);
+        }
+        t.lands(P0, "Mountain", mountains);
+        t.lands(P0, "Plains", plains);
+        let what = format!("{from:?}, another left: {another_left}, {mountains} Mountains");
+        assert_eq!(t.zone(wilt), from);
+        let method = options(&mut t, P0, wilt).pop().expect(&what).method;
+        let cast = cast_as_offered(&mut t, wilt, method, &[bears], &what);
+        assert_eq!(cast, legal, "{what}");
+        if cast {
+            // {R}{W} or {2}{R}{W}: all of them.
+            assert_eq!(untapped_lands(&t, P0), 0, "{what}");
+        }
+    }
+}
