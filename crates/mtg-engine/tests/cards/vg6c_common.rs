@@ -140,11 +140,11 @@ pub fn self_enters(t: &mut TestGame, name: &str, n: usize) -> ObjectId {
     c
 }
 
-/// Other creatures enter under P0's control, a colorless artifact and a white one, and nothing
-/// triggers; they're exiled again.
+/// Other creatures enter under P0's control, a colorless artifact, a white one and a red and
+/// white one, and nothing triggers; they're exiled again.
 #[track_caller]
 pub fn only_itself(t: &mut TestGame) {
-    for other in ["Memnite", "Savannah Lions"] {
+    for other in ["Memnite", "Savannah Lions", "Boros Swiftblade"] {
         let m = enters(t, P0, other, 0);
         vanish(t, m);
     }
@@ -348,10 +348,14 @@ pub fn put_is(t: &TestGame, who: PlayerId, id: ObjectId, put: Put) {
                 (who, put == Put::Tapped),
                 "{name}"
             );
+            assert!(!o.face_down && !t.g.is_attacking(t.g.current(id)), "{name}");
         }
         Put::Hand => assert_eq!(t.zone(id), Zone::Hand(who), "{name}"),
         Put::Yard => assert_eq!(t.zone(id), Zone::Graveyard(who), "{name}"),
-        Put::Exile => assert_eq!(t.zone(id), Zone::Exile, "{name}"),
+        Put::Exile => {
+            assert_eq!(t.zone(id), Zone::Exile, "{name}");
+            assert!(!t.obj_now(id).face_down, "{name} is face up");
+        }
         Put::Top => assert_eq!(top(t, who), t.g.current(id), "{name} is on top"),
     }
 }

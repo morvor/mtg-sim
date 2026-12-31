@@ -323,7 +323,7 @@ fn cards_go_elsewhere() {
         ("Scampering Surveyor", |_, n| {
             cr!("110.2a");
             let h = Hunt {
-                yes: &["Wastes", "Forest", "Hidden Courtyard"],
+                yes: &["Hidden Courtyard", "Forest", "Wastes"],
                 no: &["Tropical Island", "Karplusan Forest", "Grizzly Bears"],
                 n: (0, 1),
                 put: Put::Tapped,

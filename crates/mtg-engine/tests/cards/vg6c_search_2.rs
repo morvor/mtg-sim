@@ -41,7 +41,10 @@ fn hideout(n: &str, yes: &[&str], no: &[&str]) {
     let c = arrives(&mut t, n);
     vanish(&mut t, c);
     no_search(&mut t);
+    let c = t.battlefield(P0, n);
     enters(&mut t, P0, "Forest", 0);
+    enters(&mut t, P0, "Sol Ring", 0);
+    assert!(t.on_battlefield(c));
     life_is(&t, &[24, 20, 20]);
     unasked(&t);
 }
@@ -138,6 +141,7 @@ fn wide(n: &str, may: bool, h: Hunt) {
     start(&mut t, true);
     seek_in(&mut t, P0, Some(P0), &yes, &[], &h, None);
     only_may(&t, P0, asked + 4 * each);
+    t.battlefield(P0, n);
     only_itself(&mut t);
 }
 
@@ -276,6 +280,7 @@ fn the_library_and_or_other_zones() {
                 ),
                 (2, 2)
             );
+            t.battlefield(P0, n);
             only_itself(&mut t);
         }),
         // "When this Equipment enters, you may search your library, hand, and/or graveyard for a
@@ -322,6 +327,7 @@ fn the_library_and_or_other_zones() {
                 t.g.stack.clear();
             }
             only_may(&t, P0, 9);
+            t.battlefield(P0, n);
             only_itself(&mut t);
         }),
     ]);
@@ -370,6 +376,7 @@ fn a_cost_or_a_choice_first() {
             assert_eq!(t.g.player(P2).library[0], t.g.current(aura));
             assert!(t.on_battlefield(b.ring) && t.on_battlefield(f));
             unasked(&t);
+            t.battlefield(P0, n);
             only_itself(&mut t);
         }),
         // "When Gert and Old Lace enter, you may discard a card. If you do, search your library
@@ -419,6 +426,7 @@ fn a_cost_or_a_choice_first() {
             no_search(&mut t);
             assert!(!tapped(&t, s));
             t.clear_answers();
+            t.battlefield(P0, n);
             only_itself(&mut t);
         }),
         // "When this creature enters, you may pay {X}. If you do, search your library for an
@@ -460,6 +468,7 @@ fn a_cost_or_a_choice_first() {
             assert_eq!(tapped_of(&t, &w), 3);
             only_may(&t, P0, 4);
             t.clear_answers();
+            t.battlefield(P0, n);
             only_itself(&mut t);
         }),
         // "When this Spacecraft enters, you may sacrifice a land or Lander. If you do, search your
@@ -517,6 +526,7 @@ fn a_cost_or_a_choice_first() {
                 2
             );
             only_may(&t, P0, before + 3);
+            t.battlefield(P0, n);
             only_itself(&mut t);
         }),
     ]);
@@ -551,6 +561,7 @@ fn discards_to_seek(n: &str, h: Hunt) {
         vanish(&mut t, c);
     }
     only_may(&t, P0, 3);
+    t.battlefield(P0, n);
     only_itself(&mut t);
     // Without a card there's nothing to discard.
     for c in t.g.player(P0).hand.clone() {
@@ -608,6 +619,7 @@ fn a_condition_or_an_unusual_search() {
                 put_is(&t, p, ids[i][1], Put::Hand);
             }
             assert_eq!([P0, P1, P2].map(|p| t.hand_size(p)), [2, 1, 1]);
+            t.battlefield(P0, n);
             only_itself(&mut t);
         }),
         // "When this creature enters, if an opponent controls more lands than you, search your
@@ -643,8 +655,14 @@ fn a_condition_or_an_unusual_search() {
             t.lands(P0, "Forest", 2);
             no_search(&mut t);
             enters(&mut t, P0, n, 0);
+            // Both opponents control more.
+            t.lands(P1, "Forest", 9);
+            t.lands(P2, "Forest", 9);
+            arrives(&mut t, n);
+            let yes = left(&t, P0, &yes);
+            seek(&mut t, P0, &yes, &[1], &h);
             unasked(&t);
-            t.lands(P2, "Forest", 3);
+            t.battlefield(P0, n);
             only_itself(&mut t);
         }),
         // "When Iname as One enters, if you cast it from your hand, you may search your library
@@ -726,6 +744,7 @@ fn a_condition_or_an_unusual_search() {
             seek(&mut t, P0, &any, &[31], &h);
             assert_eq!(t.hand_size(P0), 1);
             unasked(&t);
+            t.battlefield(P0, n);
             only_itself(&mut t);
         }),
         // "When this creature enters, search your library for an instant or sorcery card with the
@@ -797,6 +816,7 @@ fn a_condition_or_an_unusual_search() {
             }
             assert_eq!(t.hand_size(P0), 4);
             only_may(&t, P0, 4);
+            t.battlefield(P0, n);
             only_itself(&mut t);
         }),
     ]);

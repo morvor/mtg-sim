@@ -242,8 +242,10 @@ fn when_it_is_put_into_a_graveyard() {
             let c = t.battlefield(P0, n);
             t.lands(P0, "Forest", 3);
             t.lands(P1, "Forest", 2);
-            let b = t.battlefield(P0, "Grizzly Bears");
-            dying(&mut t, b, 0);
+            for b in ["Grizzly Bears", "Isamaru, Hound of Konda"] {
+                let b = t.battlefield(P0, b);
+                dying(&mut t, b, 0);
+            }
             mode(&mut t, 1);
             destroyed(&mut t, c);
             t.battlefield(P0, "Dryad Arbor");
@@ -295,9 +297,9 @@ fn when_it_is_put_into_a_graveyard() {
             let h = Hunt {
                 yes: &[
                     "Craw Wurm",
+                    "Force of Savagery",
                     "Redwood Treefolk",
                     "Wall of Stone",
-                    "Wurmcoil Engine",
                 ],
                 no: &[
                     "Rootless Yew",
@@ -342,9 +344,11 @@ fn when_it_is_put_into_a_graveyard() {
                 ..LAND
             };
             let mut t = dies_seek(n, true, h);
-            let f = t.battlefield(P0, "Plains");
-            dying(&mut t, f, 0);
             let c = t.battlefield(P0, n);
+            for l in ["Plains", "Wastes", "Nykthos, Shrine to Nyx"] {
+                let l = t.battlefield(P0, l);
+                dying(&mut t, l, 0);
+            }
             t.g.sacrifice(c, P0).expect("sacrificed");
             stacked(&mut t, 1, "it was sacrificed");
             declines(&mut t);
@@ -391,7 +395,10 @@ fn another_permanent_enters() {
             stacked(&mut t, 1, "the manifested card entered face down");
             seek(&mut t, P0, &yes, &[3], &LAND);
             enters(&mut t, P0, "Grizzly Bears", 0);
-            p1_casts(&mut t, "Soul Summons", &[], 0);
+            casts_on_turn(&mut t, P1, "Soul Summons", &[], 0);
+            t.resolve();
+            stacked(&mut t, 0, "an opponent's face-down permanent");
+            jump(&mut t, P0);
             assert_eq!(t.g.permanents().filter(|o| o.face_down).count(), 2);
             t.answer_choose(P0, &[]);
             let c = face_down(&mut t, "Battering Craghorn", K::Morph, 1);
@@ -449,10 +456,11 @@ fn you_cast_a_spell() {
                 no: &["Sol Ring", "Grizzly Bears", "Dryad Arbor", "Forest"],
                 ..HAND
             };
-            for (cast, take) in [("Meteor Golem", vec![1]), ("Pentavus", vec![])] {
+            for (cast, take) in [("Pentavus", vec![1]), ("Ulamog's Crusher", vec![])] {
                 let (mut t, c, yes) = with(n, &h);
                 for (p, spell) in [
                     (P0, "Plague Wind"),
+                    (P0, "Myojin of Night's Reach"),
                     (P0, "Wurmcoil Engine"),
                     (P1, "Pentavus"),
                 ] {
@@ -606,6 +614,7 @@ fn it_attacks() {
             vanish(&mut t, c);
             let c = enters(&mut t, P0, n, 0);
             assert_eq!(n1(&t, c), 2);
+            t.g.add_counters(obj(c), "charge", 1, None);
             let other = t.battlefield(P0, "Grizzly Bears");
             cast_resolve(&mut t, P0, "Battlegrowth", &[obj(other)]);
             next_main(&mut t, P0);
@@ -619,6 +628,7 @@ fn it_attacks() {
             });
             assert_eq!(have, [2, 2, 1]);
             assert_eq!((n1(&t, c), n1(&t, other)), (0, 1));
+            assert_eq!(t.counters(c, "charge"), 1);
             only_may(&t, P0, asked);
             // Without a counter there's none to remove.
             next_main(&mut t, P0);
@@ -642,8 +652,13 @@ fn it_attacks() {
                 ..HAND
             };
             let (mut t, c, yes) = with(n, &h);
-            let other = t.battlefield(P0, "Grizzly Bears");
-            attack_n(&mut t, &[other], 0);
+            let others = [
+                "Grizzly Bears",
+                "Boros Swiftblade",
+                "Isamaru, Hound of Konda",
+            ]
+            .map(|c| t.battlefield(P0, c));
+            attack_n(&mut t, &others, 0);
             let asked = rounds(&mut t, &yes, true, &h, |t| {
                 next_main(t, P0);
                 attack_n(t, &[c], 1);
@@ -715,7 +730,17 @@ fn combat_damage_to_a_player() {
             );
             ruling!("Kodama of the West Tree", "An Aura controlled by an opponent does not cause a creature you control to be modified");
             let (mut t, _, yes) = with(n, &LAND);
-            let v: Vec<_> = (0..5).map(|_| t.battlefield(P0, "Memnite")).collect();
+            let v: Vec<_> = [
+                "Savannah Lions",
+                "Memnite",
+                "Savannah Lions",
+                "Savannah Lions",
+                "Memnite",
+                "Savannah Lions",
+            ]
+            .iter()
+            .map(|c| t.battlefield(P0, c))
+            .collect();
             t.g.add_counters(obj(v[0]), "charge", 1, None);
             let e = t.battlefield(P1, "Bonesplitter");
             attach(&mut t, e, v[1]);
@@ -741,7 +766,7 @@ fn combat_damage_to_a_player() {
             attack_as(&mut t, &[(v[0], pl(P1))], 0);
             block_n(&mut t, &[(wall, v[0])], 0);
             t.advance_to(P0, Step::CombatDamage);
-            assert_eq!(t.obj(wall).damage, 1);
+            assert_eq!(t.obj(wall).damage, 2);
             stacked(&mut t, 0, "no damage to a player");
             unasked(&t);
         }),
