@@ -19,6 +19,7 @@ use crate::eval::Ctx;
 use crate::events::Event;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
+use crate::kwa::bending::with_waterbend_generic;
 use crate::mana::{CostNeed, SpendContext};
 use crate::object::*;
 use crate::payment_rules;
@@ -1539,11 +1540,13 @@ fn distinct_kinds_cast_with(chars: &Characteristics, opt: &CastOption) -> Vec<Ke
 /// CR 601.2g: activates the mana abilities keywords of the spell need activated before they
 /// pay part of its total cost (see [`KeywordRules::activate_mana_abilities_first`]).
 pub fn activate_mana_abilities_first(g: &mut Game, p: PlayerId, spell: ObjectId, cost: &Cost) {
-    for kw in distinct_kinds(&g.obj(spell).chars) {
-        for r in impls_for(kw.kind) {
-            r.activate_mana_abilities_first(g, p, spell, cost);
+    with_waterbend_generic(&mut cost.clone(), |cost| {
+        for kw in distinct_kinds(&g.obj(spell).chars) {
+            for r in impls_for(kw.kind) {
+                r.activate_mana_abilities_first(g, p, spell, cost);
+            }
         }
-    }
+    });
 }
 
 /// CR 601.2h: lets keywords of the spell pay part of its total cost other than with mana, as
@@ -1572,8 +1575,9 @@ pub fn pay_mana_otherwise(
                 .filter(|o| g.is_in_zone(*o, Zone::Battlefield) && g.obj(*o).tapped)
                 .collect();
             let before = std::mem::replace(&mut g.special.pay_after, how.after(kw.kind));
-            let paid =
-                g.with_paid_otherwise(&tapped, |g| r.pay_mana_otherwise(g, p, spell, kw, cost));
+            let paid = g.with_paid_otherwise(&tapped, |g| {
+                with_waterbend_generic(cost, |cost| r.pay_mana_otherwise(g, p, spell, kw, cost))
+            });
             g.special.pay_after = before;
             paid?;
             let changed = unpaid != format!("{cost:?}");
@@ -1814,12 +1818,15 @@ pub(crate) fn rests_otherwise(
     let mut kws = distinct_kinds(chars);
     let convokes = kws.iter().any(|k| k.kind == KeywordKind::Convoke);
     kws.retain(|k| k.kind != KeywordKind::Convoke);
+    // (A creature tapped for the generic mana of a waterbend cost needn't convoke it.)
     let left = |mut c: Cost| {
-        for kw in &kws {
-            for r in impls_for(kw.kind) {
-                r.payable_otherwise(g, p, card, chars, kw, method, &mut c);
+        with_waterbend_generic(&mut c, |c| {
+            for kw in &kws {
+                for r in impls_for(kw.kind) {
+                    r.payable_otherwise(g, p, card, chars, kw, method, c);
+                }
             }
-        }
+        });
         let rests = match c.mana.as_ref().filter(|_| convokes) {
             Some(m) => convoke::may_leave(g, p, m),
             None => return vec![c],
@@ -1922,11 +1929,13 @@ fn payable_with_these_halves(
     // for depends on how much of that they leave.)
     let mut kws = distinct_kinds(chars);
     kws.sort_by_key(|k| k.kind == KeywordKind::Convoke);
-    for kw in &kws {
-        for r in impls_for(kw.kind) {
-            r.payable_otherwise(g, p, card, chars, kw, method, cost);
+    with_waterbend_generic(cost, |cost| {
+        for kw in &kws {
+            for r in impls_for(kw.kind) {
+                r.payable_otherwise(g, p, card, chars, kw, method, cost);
+            }
         }
-    }
+    });
 }
 
 /// The keywords by which something other than their controller's mana may pay generic mana

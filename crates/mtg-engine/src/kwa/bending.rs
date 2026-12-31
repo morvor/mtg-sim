@@ -506,30 +506,35 @@ pub fn reduce_waterbend_generic(cost: &mut Cost, n: u32) -> u32 {
     used
 }
 
-/// Has the mana of `cost` include the generic mana of its "waterbend {N}" parts while what
-/// reduces it is applied. Returns how much that is, for [`set_waterbend_generic_apart`].
-pub(crate) fn count_waterbend_generic(cost: &mut Cost) -> u32 {
-    if cost.mana.is_none() {
-        return 0;
+/// Does `with` with the generic mana of the "waterbend {N}" parts of `cost` counted as part of its
+/// mana: it's part of the total cost, which may have no other mana (an alternative cost, "by
+/// waterbending {X} rather than paying its mana cost"), so what makes the spell or ability cost
+/// less, and what pays generic mana otherwise (delve), can take it (CR 601.2f, 701.67b). What
+/// that takes comes off the other generic mana first, which artifacts and creatures can't pay for.
+pub(crate) fn with_waterbend_generic<T>(cost: &mut Cost, with: impl FnOnce(&mut Cost) -> T) -> T {
+    let n = reduce_waterbend_generic(&mut cost.clone(), u32::MAX);
+    if n == 0 {
+        return with(cost);
     }
-    let mut without = cost.clone();
-    let n = reduce_waterbend_generic(&mut without, u32::MAX);
-    if let Some(mana) = cost.mana.as_mut().filter(|_| n > 0) {
-        mana.add(&ManaCost::generic(n));
+    let own = cost.mana.clone();
+    let mana = cost.mana.get_or_insert_with(ManaCost::default);
+    mana.add(&ManaCost::generic(n));
+    let whole = mana.clone();
+    let done = with(cost);
+    if cost.mana.as_ref() == Some(&whole) {
+        cost.mana = own;
+        return done;
     }
-    n
-}
-
-/// Takes the generic mana of the "waterbend {N}" parts of `cost`, `n` before the reductions
-/// ([`count_waterbend_generic`]), out of its mana again: the reductions took the other generic
-/// mana first, which artifacts and creatures can't pay for (CR 701.67b).
-pub(crate) fn set_waterbend_generic_apart(cost: &mut Cost, n: u32) {
-    let Some(mana) = cost.mana.as_mut().filter(|_| n > 0) else {
-        return;
-    };
-    let left = mana.generic_amount().min(n);
-    mana.reduce_generic(left);
+    let mut left = 0;
+    if let Some(mana) = cost.mana.as_mut() {
+        left = mana.generic_amount().min(n);
+        mana.reduce_generic(left);
+    }
+    if own.is_none() && cost.mana.as_ref().is_some_and(|m| m.is_zero()) {
+        cost.mana = None;
+    }
     reduce_waterbend_generic(cost, n - left);
+    done
 }
 
 pub struct Waterbend;
