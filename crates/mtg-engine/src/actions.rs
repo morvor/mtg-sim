@@ -1011,6 +1011,12 @@ impl Game {
                     self.dirty = true;
                 } else {
                     self.recompute();
+                    if m.etb.attach_to.is_some() {
+                        crate::kw::became_attached(self, new_id);
+                        if self.dirty {
+                            self.recompute();
+                        }
+                    }
                 }
                 // Counters it enters with (CR 122.6): worked out as the event of its entering
                 // was replaced (`entering_counters.rs`). A move that didn't go through the
@@ -3222,6 +3228,7 @@ impl Game {
         o.timestamp = ts;
         o.attached_since = ts;
         self.dirty = true;
+        crate::kw::became_attached(self, obj);
         self.emit(Event::Attached { obj, to });
     }
 

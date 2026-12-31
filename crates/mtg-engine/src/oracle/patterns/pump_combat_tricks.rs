@@ -149,6 +149,25 @@ fn leading_duration(l: &str, b: &mut Builder) -> Option<Effect> {
 
 inventory::submit! { EffectPattern { name: "pump: leading duration", priority: 90, parse: leading_duration } }
 
+/// Whether `second`, the half of a sentence after its "and", creates a continuous effect
+/// with no duration although the first half opens with one ("Until end of turn, target
+/// creature gains hexproof and you gain hexproof."): that duration is the whole
+/// sentence's, so the second half can't be read on its own, as an effect for the rest of
+/// the game (CR 611.2a).
+pub(crate) fn outlasts_leading_duration(first: &str, second: &Effect) -> bool {
+    fn endless(e: &Effect) -> bool {
+        match e {
+            Effect::Seq(v) => v.iter().any(endless),
+            Effect::AsPlayer { effect, .. }
+            | Effect::ForEachPlayer { effect, .. }
+            | Effect::May { effect, .. } => endless(effect),
+            e => crate::duration_windows::duration_of(e)
+                .is_some_and(|d| matches!(d, Duration::Permanent)),
+        }
+    }
+    first.starts_with("until ") && first.contains(", ") && endless(second)
+}
+
 // ---------------------------------------------------------------------------
 // Predicate lists
 // ---------------------------------------------------------------------------

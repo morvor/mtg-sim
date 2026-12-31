@@ -256,6 +256,7 @@ pub fn note_introduced(e: &mut Effect, b: &mut Builder, intro: &mut Introduced) 
         {
             b.it = Sel::Var(vars::CREATED);
         }
+        e if creates == 1 && creates_by_name(e) => b.it = Sel::Var(vars::CREATED),
         // "You may sacrifice a creature. If you do, you gain life equal to its power.":
         // the sacrificed permanent, as it last existed.
         Effect::Sacrifice {
@@ -431,7 +432,20 @@ fn count_creates(e: &Effect, n: &mut usize) {
         Effect::CreateToken { .. }
         | Effect::CreateTokenWithPT { .. }
         | Effect::CreateTokenCopy { .. } => *n += 1,
+        _ if creates_by_name(e) => *n += 1,
         _ => {}
+    }
+}
+
+/// "Create a Baneslayer Angel token", "target opponent creates a tapped Baneslayer Angel
+/// token" (CR 111.11).
+fn creates_by_name(e: &Effect) -> bool {
+    match e {
+        Effect::Custom(n) => super::tokens_copies_create::is_named_token(n),
+        Effect::AsPlayer { effect, .. } => {
+            matches!(&**effect, Effect::Custom(n) if super::tokens_copies_create::is_named_token(n))
+        }
+        _ => false,
     }
 }
 

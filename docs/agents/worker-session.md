@@ -21,7 +21,7 @@ Follow your session's own attribution for commit trailers; no model name anywher
 - Before the first request to a new site, read its robots.txt; a rule for `ClaudeBot`, `anthropic-ai` or `Claude-Web` means leave the site alone. At most one request every 3 seconds per site.
 - Left alone by every tool and subagent: mtgsalvation, mtgnexus, reddit, forums.mtgo.com, help.mtgo.com, aetherhub.com, tumblr.com, tappedout.net, slightlymagic.net, mtg.fandom.com, draftsim.com, mtgazone.com,
   pennydreadfulmagic.com, 17lands' /history and other per-player pages, MTG Arena's support site, backend.commanderspellbook.com, mtgdecks.net, mtgassist's rulings pages, cardsrealm.com, judgingftw.com, GameFAQs, Cardmarket,
-  boardgames.stackexchange.com's own pages (its API is fine). Judge exams are confidential.
+  boardgames.stackexchange.com's own pages (its API is fine), web.archive.org, media.ormos.uk (archive.ormos.uk is fine), essentialmagic.com, crystalkeep.com, narkive.com, slideshare.net, cards.scryfall.io, themanagrove.com. Judge exams are confidential.
 - RulesGuru: 20 questions a request, at most one request every five minutes, only through scripts/rulesguru_fetch.py; at the first refusal (HTTP 429) send nothing more for 24 hours, and never chain a second download so that it runs after a failed one. Its texts are never committed, and nothing of it is for training a model. Only the rulesguru items send requests.
 - Requests carry a generic User-Agent ("Mozilla/5.0 (compatible; research)"), and never the project's name or anything about its owner.
 - Other public repositories: only through the `add_repo` tool with access "read", cloned outside this repository. Forge is GPL-3.0: never copy its code. No XMage or Magic Online code or text here either.
