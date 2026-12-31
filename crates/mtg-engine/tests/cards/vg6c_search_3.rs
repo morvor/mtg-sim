@@ -1107,7 +1107,8 @@ fn combat_damage_to_a_player() {
                 assert_eq!(tapped_of(&t, &w), 2);
             }
             only_may(&t, P0, 3);
-            // Twice in a turn; P1 has the Thief back as the second ability resolves.
+            // Twice in a turn, paid for both times; P1 has the Thief back as the second ability
+            // resolves.
             next_main(&mut t, P0);
             t.lands(P0, "Wastes", 2);
             let all = |t: &TestGame| t.g.permanents().filter(|o| o.tapped).count();
@@ -1115,13 +1116,11 @@ fn combat_damage_to_a_player() {
                 let before = all(t);
                 if second {
                     give(t, c, P1);
-                    t.answer_yes(P0, true);
-                    let any = all_of(t, P2);
-                    seek_in(t, P0, Some(P2), &any, &[2], &h, None);
-                } else {
-                    declines(t);
                 }
-                assert_eq!(all(t), before + 2 * second as usize, "{{2}} was paid");
+                t.answer_yes(P0, true);
+                let any = all_of(t, P2);
+                seek_in(t, P0, Some(P2), &any, &[2], &h, None);
+                assert_eq!(all(t), before + 2, "{{2}} was paid");
             });
             give(&mut t, c, P0);
             only_may(&t, P0, 5);
@@ -1221,7 +1220,9 @@ fn it_is_dealt_damage() {
             block_n(&mut t, &[(b[0], c), (b[1], c)], 0);
             t.advance_to(P0, Step::CombatDamage);
             stacked(&mut t, 1, "two creatures dealt damage at once");
-            declines(&mut t);
+            t.answer_yes(P0, true);
+            let v = left(&t, P0, &yes);
+            seek(&mut t, P0, &v, &[2], &LAND);
             // Once more that turn, and it dies.
             t.g.deal_damage(src, obj(c), 1, false);
             stacked(&mut t, 1, "it was dealt lethal damage");
