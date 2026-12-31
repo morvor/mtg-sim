@@ -1085,10 +1085,14 @@ impl Reader {
                         _ => (rest, None),
                     };
                     // "$x A Face"
-                    let (r, face) = match r.split_once(' ') {
-                        Some((x, f)) if x.starts_with('$') => (x, Some(f.to_string())),
-                        _ => (r, None),
+                    let (r, face) = match procedure(r) {
+                        Some((r, _)) if w == "TurnFaceUp" => {
+                            let way = r.len() + 1;
+                            (r.to_string(), Some(rest[way..].to_string()))
+                        }
+                        _ => faced(r),
                     };
+                    let r = r.as_str();
                     let object = match r.is_empty() {
                         true => None,
                         false => Some(self.reference_in(r)?),

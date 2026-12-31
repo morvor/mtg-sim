@@ -379,6 +379,39 @@ fn attacks(d: &Decision, w: &What) -> bool {
     }
 }
 
+/// Why an answer isn't allowed: also for how what is chosen has to be related, as the
+/// question says it.
+fn unfit(g: &Game, d: &Decision, a: &Answer) -> Option<&'static str> {
+    if let Some(e) = misfit(d, a) {
+        return Some(e);
+    }
+    let (Decision::ChooseEntities { prompt, .. }, Answer::Entities(v)) = (d, a) else {
+        return None;
+    };
+    let v: Vec<_> = v
+        .iter()
+        .filter_map(|e| e.object())
+        .map(|o| g.obj(o))
+        .collect();
+    let differ = |of: &dyn Fn(&mtg_engine::object::GameObject) -> String| {
+        let mut all: Vec<String> = v.iter().map(|o| of(o)).collect();
+        all.sort_unstable();
+        all.windows(2).all(|w| w[0] != w[1])
+    };
+    if prompt.contains("with different names") && !differ(&|o| o.chars.name.to_string()) {
+        return Some("they don't have different names");
+    }
+    if prompt.contains("with different powers") && !differ(&|o| format!("{:?}", o.power())) {
+        return Some("they don't have different powers");
+    }
+    let shares = |t: &&str| v.iter().all(|o| o.chars.has_subtype(t));
+    let basics = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+    if prompt.contains("that share a land type") && !v.is_empty() && !basics.iter().any(|t| shares(&t)) {
+        return Some("they don't share a land type");
+    }
+    None
+}
+
 /// The answer to a question that has only one.
 fn one_way(d: &Decision) -> Option<Answer> {
     Some(match d {
@@ -1223,7 +1256,7 @@ impl State {
     }
 
     fn fit(&mut self, g: &Game, k: &Key, i: usize, d: &Decision, m: &Move) -> Fit {
-        let legal = |a: Answer, rest: Option<Move>| match misfit(d, &a) {
+        let legal = |a: Answer, rest: Option<Move>| match unfit(g, d, &a) {
             None => Fit::Yes(a, rest),
             Some(e) => Fit::Illegal(format!("{e}: {}", brief(&format!("{m:?} for {d:?}"), 400))),
         };
@@ -1438,6 +1471,12 @@ impl State {
                             Ok(v) => v,
                             Err(e) => return Fit::Illegal(e),
                         };
+                        // (What helps to pay for a spell is said with its mana.)
+                        let helps = matches!(d, Decision::ChooseEntities { prompt, .. }
+                            if pays_with(prompt));
+                        if helps && !v.iter().all(|e| candidates.contains(e)) {
+                            return Fit::No;
+                        }
                         self.pick(g, k, i, d, *t, v, candidates, *min, *max)
                     }
                     Said::Split(away, top) => match self.picked(g, away) {
@@ -1597,7 +1636,11 @@ impl State {
                 if away.is_empty() || top.is_empty() =>
             {
                 let v = if away.is_empty() { top } else { away };
-                self.order(g, items, v)
+                match self.order(g, items, v) {
+                    // (It's of cards that are looked at later.)
+                    Fit::Illegal(_) if !self.refusing => Fit::No,
+                    f => f,
+                }
             }
             (Decision::DeclareAttackers { options }, Move::Attack(v)) => {
                 self.attack(g, k, options, v)
@@ -1671,7 +1714,7 @@ impl State {
             later.splice(0..0, now.split_off(now.len().min(max as usize)));
             let after = later.iter().map(Names::id).collect();
             let rest = Some(Move::Say(t, Said::Pick(after)));
-            return match misfit(d, &Answer::Entities(now.clone())) {
+            return match unfit(g, d, &Answer::Entities(now.clone())) {
                 None => Fit::Yes(Answer::Entities(now), rest),
                 Some(e) => Fit::Illegal(e.to_string()),
             };
@@ -1745,7 +1788,7 @@ impl State {
             used.extend(more.1);
         }
         let a = Answer::Entities(v);
-        if let Some(e) = misfit(d, &a) {
+        if let Some(e) = unfit(g, d, &a) {
             return Fit::Illegal(format!("{e}: {}", brief(&format!("{a:?} for {d:?}"), 400)));
         }
         self.also.extend(used);
@@ -2127,7 +2170,11 @@ impl State {
             let e = self.names.find_ever(g, r).and_then(|e| e.object());
             let free = |i: &usize| !out.contains(i);
             let i = if of.len() == items.len() {
-                (0..items.len()).filter(free).find(|i| Some(of[*i]) == e)
+                // (What has left is known by what it was or by what it became.)
+                let is = |a: ObjectId, b: ObjectId| a == b || g.current(a) == g.current(b);
+                (0..items.len())
+                    .filter(free)
+                    .find(|i| e.is_some_and(|e| is(of[*i], e)))
             } else {
                 let name = e.map(|e| g.obj(e).chars.name.to_string());
                 (0..items.len())
@@ -2204,6 +2251,37 @@ impl State {
         Fit::Yes(Answer::Attackers(decl), None)
     }
 
+    /// The cards of a new order, one of several alike being as good as another: a number that
+    /// is of a card elsewhere means one of that name that is there.
+    fn of_library(&mut self, g: &Game, library: &[ObjectId], v: &[Ref]) -> Vec<Ref> {
+        let there = |s: &Self, r: &Ref| {
+            let o = s.names.find(g, r).and_then(|e| e.object());
+            o.filter(|o| library.contains(o))
+        };
+        let mut used: Vec<ObjectId> = v.iter().filter_map(|r| there(self, r)).collect();
+        let mut out = Vec::new();
+        for r in v {
+            let (Ref::Named(n, _), None) = (r, there(self, r)) else {
+                out.push(r.clone());
+                continue;
+            };
+            let alike = |o: &&ObjectId| {
+                let x = g.obj(**o);
+                x.chars.name.as_str() == n.as_str() && !used.contains(o)
+            };
+            match library.iter().find(alike) {
+                None => out.push(r.clone()),
+                Some(o) => {
+                    let what = format!("which {n} of the library is {r:?}?");
+                    self.loose.push((Loose::Chance, what));
+                    used.push(*o);
+                    out.push(Names::id(&Entity::Object(*o)));
+                }
+            }
+        }
+        out
+    }
+
     /// How something left to chance turns out: the active player's next entry for it.
     fn chance(&mut self, g: &Game, c: &Chance) -> Option<Answer> {
         let k = key(g, g.turn.active.idx());
@@ -2233,7 +2311,10 @@ impl State {
                     Topic::Shuffle,
                     Said::Pick(v),
                 ) => {
-                    let v = match self.picked(g, v) {
+                    let v = match {
+                        let v = self.of_library(g, library, v);
+                        self.picked(g, &v)
+                    } {
                         Ok(v) => v,
                         Err(e) => {
                             self.fail(g, format!("shuffle: {e}"));
