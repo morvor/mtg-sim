@@ -14,7 +14,7 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::object::ObjKind;
-use crate::types::ObjectId;
+use crate::types::{Entity, ObjectId};
 
 /// `Filter::Custom`: an emblem (CR 114.1).
 pub const EMBLEM: &str = "emblem";
@@ -36,6 +36,13 @@ fn activated<'a>(g: &'a Game, ctx: &Ctx) -> Option<&'a crate::object::StackInfo>
     g.obj(id).stack.as_deref()
 }
 
+/// The permanents sacrificed to activate it (the saved context of the activation).
+pub(crate) fn sacrificed_to_activate(g: &Game, ctx: &Ctx) -> Vec<Entity> {
+    let id = ctx.event.as_ref().and_then(|e| e.spell);
+    let paid = id.and_then(|id| g.saved_ctx.get(&id)?.vars.get(&vars::SACRIFICED));
+    paid.cloned().unwrap_or_default()
+}
+
 struct TriggerModifiers;
 
 impl KeywordRules for TriggerModifiers {
@@ -49,14 +56,7 @@ impl KeywordRules for TriggerModifiers {
 
     fn custom_condition(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
         if name == SACRIFICED_TO_ACTIVATE {
-            // The permanents its costs sacrificed (the saved context of the activation).
-            let id = ctx.event.as_ref().and_then(|e| e.spell);
-            return Some(id.is_some_and(|id| {
-                g.saved_ctx
-                    .get(&id)
-                    .and_then(|c| c.vars.get(&vars::SACRIFICED))
-                    .is_some_and(|v| !v.is_empty())
-            }));
+            return Some(!sacrificed_to_activate(g, ctx).is_empty());
         }
         if name == LIFE_PAID_TO_ACTIVATE {
             return Some(activated(g, ctx).is_some_and(|si| si.cast.life_paid > 0));

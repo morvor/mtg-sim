@@ -311,3 +311,43 @@ fn a_card_can_gain_escape_until_end_of_turn() {
         .as_deref()
         .is_some_and(|c| c.paid.iter().any(|p| p == "escape")));
 }
+
+/// A permanent "escaped" if it was cast from a graveyard with an escape ability, whichever: also
+/// one that has become a copy of another creature since.
+#[test]
+fn an_escaped_creature_that_becomes_a_copy_of_another_escaped() {
+    use mtg_engine::ability::{Duration, Effect, Sel};
+    cr!("702.138b", "702.138d");
+    for escaped in [true, false] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Mountain", 4);
+        graveyard_n(&mut t, P0, "Goblin Piker", 3);
+        let hound = if escaped {
+            let hound = t.graveyard(P0, "Underworld Rage-Hound");
+            t.cast(P0, hound).method(ESCAPE).go();
+            t.resolve_all();
+            t.g.current(hound)
+        } else {
+            t.battlefield(P0, "Underworld Rage-Hound")
+        };
+        assert_eq!(plus1(&t, hound), u32::from(escaped));
+        let def = custom_card(
+            "Trampling Escapee",
+            "Creature — Elemental",
+            Some((2, 2)),
+            "Escape—{1}{R}, Exile two other cards from your graveyard.\nThis creature escapes with trample.",
+        );
+        let other = t.custom(P1, def, Zone::Battlefield);
+        let copy = Effect::BecomeCopy {
+            what: Sel::Target(0),
+            of: Sel::Target(1),
+            duration: Duration::EndOfTurn,
+        };
+        let mut ctx = mtg_engine::eval::Ctx::new(None, P0);
+        ctx.targets = vec![vec![hound.into()], vec![other.into()]];
+        t.g.exec(&copy, &mut ctx);
+        t.g.recompute();
+        assert_eq!(t.obj_now(hound).chars.name, "Trampling Escapee");
+        assert_eq!(has(&t, hound, KeywordKind::Trample), escaped);
+    }
+}

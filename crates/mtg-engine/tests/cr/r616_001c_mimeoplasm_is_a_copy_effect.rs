@@ -82,7 +82,8 @@ fn the_mimeoplasm_under_essence_of_the_wild(
 
 #[test]
 fn the_mimeoplasm_and_essence_of_the_wild_are_copy_effects_applied_in_either_order() {
-    cr!("616.1c", "616.1f");
+    cr!("616.1c", "616.1f", "707.9e");
+    interp!("enters-with-if-it-copied-lost-to-a-later-copy-effect");
     ruling!(
         "Essence of the Wild",
         "first control-changing effects (such as Gather Specimens), then copy effects (such as the abilities of Essence of the Wild and Clone), then all other effects"
@@ -109,9 +110,34 @@ fn the_mimeoplasm_and_essence_of_the_wild_are_copy_effects_applied_in_either_ord
         vec![
             // Essence of the Wild's first: an Essence, without The Mimeoplasm's ability.
             (essence.clone(), 0, (6, 6), false),
-            // The Mimeoplasm's first: it exiles the two cards and gets the Hill Giant's
-            // power in counters, then Essence of the Wild's still applies (616.1f).
-            (essence, 3, (9, 9), true),
+            // The Mimeoplasm's first: it exiles the two cards, then Essence of the Wild's still
+            // applies (616.1f). The counters equal to the Hill Giant's power went with the
+            // copy effect that no longer has it enter as the Bears (707.9e).
+            (essence, 0, (6, 6), true),
         ]
     );
+}
+
+/// The Mimeoplasm copies another, whose ability it then has: only the counters of the last
+/// copy effect are put on it.
+#[test]
+fn the_mimeoplasm_copying_another_gets_the_counters_of_its_last_copy_only() {
+    cr!("707.9e", "614.12", "616.1f");
+    interp!("enters-with-if-it-copied-lost-to-a-later-copy-effect");
+    let mut t = TestGame::new(2);
+    let ooze = t.graveyard(P0, "The Mimeoplasm");
+    let giant = t.graveyard(P0, "Hill Giant");
+    let bears = t.graveyard(P1, "Grizzly Bears");
+    let angel = t.graveyard(P1, "Serra Angel");
+    for (copied, other) in [(ooze, angel), (giant, bears)] {
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[obj(copied), obj(other)]);
+        t.answer_choose(P0, &[obj(copied)]);
+    }
+    let m = t.enter(P0, "The Mimeoplasm");
+    t.resolve_all();
+    let m = t.g.current(m);
+    assert_eq!(t.obj_now(m).chars.name, "Hill Giant", "{}", t.dump_log());
+    assert_eq!(t.counters(m, "+1/+1"), 2);
+    assert_eq!(t.pt(m), (5, 5));
 }

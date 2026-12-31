@@ -4,9 +4,10 @@
 //! and its targets, the objects its trigger event was about, the permanent it calls
 //! "enchanted" or "equipped creature", the objects an earlier instruction or its cost
 //! stored for it, those a granted ability was given by name (CR 201.5a), the described
-//! targets of the spell it triggered on ("a spell that targets a creature") and the
-//! creatures that convoked it. A card in a graveyard that the object it was became is
-//! another object (CR 400.7), referred to only by an instruction that moves it.
+//! targets of the spell it triggered on ("a spell that targets a creature"), the creatures
+//! that convoked it and the permanents sacrificed to activate the ability it triggered on. A
+//! card in a graveyard that the object it was became is another object (CR 400.7), referred to
+//! only by an instruction that moves it.
 
 use crate::ability::{Filter, Sel, Var};
 use crate::eval::Ctx;
@@ -161,6 +162,13 @@ impl Found<'_> {
     fn custom(&mut self, s: &str) {
         if s.contains("equipped creature") || s.contains("enchanted creature") {
             self.host();
+        }
+        if s == crate::kw::trigger_modifiers::SACRIFICED_TO_ACTIVATE {
+            for e in crate::kw::trigger_modifiers::sacrificed_to_activate(self.g, &self.ctx) {
+                if let Some(o) = e.object() {
+                    self.push(o);
+                }
+            }
         }
         if s.contains("convoked it") {
             let cast = self.ctx.cast.as_ref();

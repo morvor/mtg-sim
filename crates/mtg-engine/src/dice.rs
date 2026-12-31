@@ -1004,6 +1004,12 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
     }
 }
 
+/// Whether the source has stored results of the resolving ability's to reroll.
+pub(crate) fn has_stored(g: &Game, ctx: &Ctx) -> bool {
+    let of = ctx.source.and_then(|s| g.dice.stored.get(&(s, ctx.link)));
+    of.is_some_and(|v| !v.is_empty())
+}
+
 /// CR 706.8b: the controller chooses any number of the source's stored results; one die
 /// of the noted kind is rolled for each, and the new results replace them.
 fn reroll_stored(g: &mut Game, ctx: &mut Ctx) {

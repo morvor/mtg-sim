@@ -170,6 +170,7 @@ fn nothing_to_do(g: &mut Game, e: &Effect, ctx: &Ctx) -> bool {
     match e {
         Effect::Seq(v) => nothing_in_sequence(g, v, ctx),
         Effect::OneMove(inner) => nothing_to_do(g, inner, ctx),
+        Effect::Custom(n) if n == crate::dice::REROLL_STORED => !crate::dice::has_stored(g, ctx),
         Effect::AsPlayer { who, effect } => match g.eval_player(who, ctx) {
             Some(p) => {
                 let mut c = ctx.clone();

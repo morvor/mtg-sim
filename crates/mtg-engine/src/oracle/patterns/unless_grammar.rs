@@ -378,7 +378,7 @@ fn action_payment(a: &str, b: &mut Builder) -> Option<Vec<Payment>> {
 /// creature's power to that player unless they sacrifice another creature", where ~ is
 /// an Aura): other than that object, not other than the source.
 fn other_than_referent(cost: Cost, it: &Sel) -> Option<Cost> {
-    if !matches!(it, Sel::AttachedTo | Sel::Target(_)) {
+    if !matches!(it, Sel::AttachedTo | Sel::TriggerObject | Sel::Target(_)) {
         return Some(cost);
     }
     let json = serde_json::to_value(&cost).ok()?;

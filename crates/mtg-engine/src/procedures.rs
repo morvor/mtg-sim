@@ -1302,10 +1302,20 @@ fn enter_as_copy_of_one_exiled(g: &mut Game, what: &Filter, counter: &CounterKin
         .unwrap_or(exiled[0]);
     let other = exiled.into_iter().find(|c| *c != copy).unwrap_or(copy);
     let power = g.obj(other).power().max(0) as u32;
+    // An additional effect of this copy effect, which a later copy effect undoes (CR 707.9e;
+    // register `enters-with-if-it-copied-lost-to-a-later-copy-effect`).
+    let mut own = ctx.clone();
+    own.entering = None;
     if let Some(em) = ctx.entering.as_mut() {
         em.copy_of = Some(copy);
-        if power > 0 {
-            em.counters.push((counter.clone(), power));
-        }
+        em.copy_extras.push(crate::copy_rules::CopyExtra {
+            ctx: own,
+            only_if: None,
+            mods: vec![],
+            effect: Effect::EnterWithCounters {
+                kind: counter.clone(),
+                n: Value::c(power as i32),
+            },
+        });
     }
 }

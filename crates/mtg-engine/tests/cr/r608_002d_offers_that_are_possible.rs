@@ -259,3 +259,25 @@ fn what_cant_be_suspected_isnt_offered() {
     assert_eq!(attack(false), (true, true));
     assert_eq!(attack(true), (false, false));
 }
+
+/// "You may reroll any number of stored results" with none stored offers nothing.
+#[test]
+fn no_stored_results_no_reroll_offered() {
+    cr!("608.2d", "706.8b");
+    for stored in [false, true] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        if stored {
+            t.enter(P0, "Centaur of Attention");
+            t.resolve_all();
+        } else {
+            t.battlefield(P0, "Centaur of Attention");
+        }
+        t.advance_to(P0, Step::BeginningOfCombat);
+        t.settle();
+        assert_eq!(t.stack_len(), 1);
+        t.answer_yes(P0, false);
+        t.resolve_all();
+        assert_eq!(asked_whether(&t), stored);
+    }
+}

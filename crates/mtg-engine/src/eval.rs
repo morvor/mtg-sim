@@ -2539,9 +2539,14 @@ impl Game {
             Condition::YourTurn => self.is_active_player(ctx.controller),
             Condition::NotYourTurn => !self.is_active_player(ctx.controller),
             // For a permanent's abilities, how the permanent was cast (CR 607.2i).
-            Condition::CostPaid(name) => self
-                .payments(ctx)
-                .is_some_and(|c| c.paid.iter().any(|p| p == name)),
+            Condition::CostPaid(name) => {
+                // ("Escaped" is said of a permanent cast with any escape ability, CR 702.138b.)
+                let cast = match name == crate::kw::escape::ESCAPE {
+                    true => self.cast_info(ctx),
+                    false => self.payments(ctx),
+                };
+                cast.is_some_and(|c| c.paid.iter().any(|p| p == name))
+            }
             Condition::WasCast => self.cast_info(ctx).is_some_and(|c| c.was_cast),
             Condition::ByYou(c) => {
                 // The part that says which object was cast.

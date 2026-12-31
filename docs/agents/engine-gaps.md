@@ -3437,3 +3437,18 @@ All S, and older than the item.
   Ventifact Bottle's counters removed, Cheering Crowd's counter put on it, a creature sacrificed for Fire Lord Ozai, cards discarded for Neheb), a target's qualities
   (Klothys, Carpet of Flowers), how often the ability has resolved this turn (Omnath, Soulbright Flamekin), and cards nobody has seen (Metalworker, Charmed Pendant).
   Resolving the ability on a copy of the game with each choice would cover them all.
+- **An object chosen for an action it can't undergo** (S; 608.2d, 701.60d; index row `cr-701-60d-frantic-scapegoat-can-pick-only-*`). "You may suspect one of the other
+  creatures" isn't offered when none can become suspected (`impossible_options.rs`), but with one that can and one that can't both are offered. The choice
+  (`Effect::Store` of a `Sel::Choose`) comes before the instruction that uses it, which knows what it can be done to; `impossible_options::nothing_in_sequence` already
+  matches the two and could give the choice its candidates.
+- **Two replacement effects that apply before the player can order them** (S each; 616.1, 616.1f; found by questions of the scenarios this engine doesn't ask). Illusionary
+  Mask's "instead it's turned face up and ... is dealt damage" is done by a hook of `kw/face_down_cast.rs` before the damage's replacement and prevention effects are
+  gathered, so its controller can't have Mending Hands prevent the damage first and the creature stay face down (row
+  `face-down/cr-616-1-alice-applies-mending-hands-first-*`, untranslated). Savor the Moment's "Skip the untap step of that turn" (`oracle/patterns/misc_game_rules_turns.rs`) isn't
+  among the effects `skip.rs` lets the player choose from when a "skip your next untap step" (Brine Elemental) waits as well: it always applies and the other goes on
+  waiting (614.10a; row `entry-replacement/cr-614-10a-spending-brine-s-row-*`, untranslated).
+- **A text box a permanent gets as it enters gives it no replacement effects for that entry** (S; index row `entry-replacement/cr-614-5-deadpool-*`). Deadpool, Trading
+  Card exchanging text boxes with The Mimeoplasm would then have "As this creature enters, you may exile two creature cards ..." (616.1f, 616.2: an effect can become
+  applicable as another one is applied; 614.12: the permanent as it would exist with the effects already applied). The exchange is an `Effect::OnEntry` performed as the
+  permanent is put onto the battlefield (`oracle/patterns/statics_4.rs`), after the replacement effects of the entry were gathered. It would have to be part of
+  the entry's `EtbInfo` (like `copiable_mods`), with the partner's new text applied at the same time.

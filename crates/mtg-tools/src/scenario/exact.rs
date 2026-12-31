@@ -56,6 +56,16 @@ impl Names {
             .extend(cards.map(|(i, o)| (*o, (after, i + 1))));
     }
 
+    /// Since there were `had` objects a spell may have become a permanent, which counts as older
+    /// than the cards moved as it entered.
+    fn entered(&mut self, g: &Game, had: usize) {
+        let new = g.objects.iter().skip(had);
+        let new = new.filter(|o| o.zone == Zone::Battlefield);
+        let new = new.filter(|o| o.prev.is_some_and(|p| was_spell(g, p)));
+        let after = (had as u32).saturating_sub(1);
+        self.renewed.extend(new.map(|o| (o.id, (after, 0))));
+    }
+
     /// A reference to the very object.
     pub fn id(e: &Entity) -> Ref {
         match e {
@@ -130,13 +140,7 @@ impl Names {
                 let mut of: Vec<ObjectId> = of
                     .filter(|o| exists(g, *o) && is_card(g, *o, &want))
                     .collect();
-                // (A permanent was created as the spell it was.)
-                let new = |o: &ObjectId| {
-                    let was = g.obj(*o).prev.filter(|p| was_spell(g, *p));
-                    was.filter(|_| g.obj(*o).zone == Zone::Battlefield)
-                        .unwrap_or(*o)
-                };
-                of.sort_by_key(|o| self.renewed.get(o).copied().unwrap_or((new(o).0, 0)));
+                of.sort_by_key(|o| self.renewed.get(o).copied().unwrap_or((o.0, 0)));
                 *of.get(nth)?
             }
             Ref::Gone(n, i) => {
@@ -265,6 +269,8 @@ struct Runner {
     progress: Arc<Progress>,
     /// How many events of the turn had happened at the last priority.
     seen: (u32, usize),
+    /// How many objects there were when a player last had priority.
+    had: usize,
     last_turn: u32,
 }
 
@@ -368,6 +374,7 @@ fn play_once(
         state,
         progress: progress.clone(),
         seen: (0, 0),
+        had: 0,
         last_turn: t.entries.iter().map(|e| e.turn).max().unwrap_or(b.turn),
     };
     r.g.logging = true;
@@ -817,6 +824,8 @@ impl Runner {
 
     /// `p` has priority: the checks that are next, then what they do next.
     fn priority(&mut self, p: PlayerId) {
+        let had = std::mem::replace(&mut self.had, self.g.objects.len());
+        self.state().names.entered(&self.g, had);
         self.unused_sources();
         let not_aimed = self.state().not_aimed(&self.g);
         if let Some(e) = not_aimed {
@@ -1435,7 +1444,11 @@ impl Runner {
             self.g.recompute();
         }
         if let Fact::Offered(p, want) = f {
-            return self.offered(*p, want, names);
+            // (What the player could do with priority, who has it or not.)
+            let outer = self.g.turn.priority.replace(PlayerId(*p as u8));
+            let found = self.offered(*p, want, names);
+            self.g.turn.priority = outer;
+            return found;
         }
         fact(&self.g, names, f)
     }
@@ -1451,10 +1464,7 @@ impl Runner {
         };
         // (Our actions, but for the pass that is always there.)
         add("Pass", None, None);
-        // (What the player could do with priority, who has it or not.)
-        let outer = self.g.turn.priority.replace(p);
         let actions = self.g.legal_actions(p);
-        self.g.turn.priority = outer;
         let show = |g: &Game, id: ObjectId| Some(names.show(g, Entity::Object(id)));
         // The faces they're for, and what the engine lists: whether it can be done is found
         // out only for what isn't expected.

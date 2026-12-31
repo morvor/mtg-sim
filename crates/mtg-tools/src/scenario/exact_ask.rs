@@ -1466,8 +1466,27 @@ impl State {
         // (What to attach something to; any other choice of an object is another question.)
         let host;
         let m = match (d, m) {
-            (Decision::ChooseEntities { prompt, .. }, Move::Say(Topic::Attach, said)) => {
-                if !["enchant", "attach"].iter().any(|w| prompt.contains(w)) {
+            (
+                Decision::ChooseEntities {
+                    prompt,
+                    candidates,
+                    max,
+                    ..
+                },
+                Move::Say(Topic::Attach, said),
+            ) => {
+                // (An Aura's own choice as it enters is of one "on the battlefield".)
+                let other = [
+                    "Sacrifice",
+                    "Return",
+                    "Discard",
+                    "Search",
+                    "Copy",
+                    "Choose a creature on the battlefield",
+                ];
+                // (Players are chosen as such, here or for another Aura.)
+                let players = candidates.iter().all(|c| c.object().is_none());
+                if other.iter().any(|w| prompt.starts_with(w)) || pays_with(prompt) || players || *max > 1 {
                     return Fit::No;
                 }
                 host = Move::Say(Topic::Choose, said.clone());
@@ -1939,7 +1958,10 @@ impl State {
         }
         // (Of several with one name, the number says which: another number than here when the
         // cards were exiled before the choice there and are still to be here.)
-        for e in v.iter_mut().filter(|e| !candidates.contains(e)) {
+        let labels = &self.names.labels;
+        let labelled = |e: &Entity| labels.values().any(|o| Entity::Object(*o) == *e);
+        let asked = matches!(d, Decision::ChooseEntities { .. }) && !self.refusing;
+        for e in (v.iter_mut()).filter(|e| asked && !candidates.contains(e) && !labelled(e)) {
             let name = |e: &Entity| Some(super::exact::printed_name(g, e.object()?));
             let mut same = candidates.iter().filter(|c| name(c) == name(e));
             if let (Some(c), None) = (same.next(), same.next()) {
