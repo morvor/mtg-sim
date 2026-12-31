@@ -1699,7 +1699,10 @@ fn anchor_words(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
 /// "~ is the chosen type in addition to its other types.", "~ is the chosen color.",
 /// "All nonland permanents are the chosen color.", "Lands you control are the chosen
 /// type in addition to their other types.": characteristic-changing statics using the
-/// choice made for the source (CR 607.2d; layers 4 and 5, CR 613.1d–e).
+/// choice made for the source (CR 607.2d; layers 4 and 5, CR 613.1d–e). One about the object
+/// itself is a characteristic-defining ability (CR 604.3a; 607.2p has a choice made "for a
+/// characteristic-defining ability"), so a copy that sets what it defines doesn't have it
+/// (CR 707.9d).
 fn chosen_type_static(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     if !ctx.is_permanent() {
         return None;
@@ -1707,9 +1710,12 @@ fn chosen_type_static(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>>
     let lower = block.to_lowercase();
     let l = end(&lower);
     let (affected, mods) = match l {
-        "~ is the chosen type in addition to its other types" | "~ is the chosen type" => {
+        "~ is the chosen type in addition to its other types" => {
             (Filter::Source, vec![Modification::AddChosenType])
         }
+        // Setting a land's subtype to a basic land type takes the abilities of its rules
+        // text and those copy effects gave it (CR 305.7).
+        "~ is the chosen type" => (Filter::Source, vec![Modification::SetChosenBasicLandType]),
         "enchanted land is the chosen type" => (
             Filter::AttachedToSource,
             vec![Modification::SetChosenBasicLandType],
@@ -1733,10 +1739,15 @@ fn chosen_type_static(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>>
             (chosen_static_subject(subj)?, mods)
         }
     };
-    Some(vec![static_ability(
-        StaticEffect::Continuous { affected, mods },
-        block,
-    )])
+    let mut st = StaticAbility::new(StaticEffect::Continuous { affected, mods });
+    st.is_cda = matches!(
+        &st.effect,
+        StaticEffect::Continuous {
+            affected: Filter::Source,
+            ..
+        }
+    );
+    Some(vec![AbilityDef::new(AbilityKind::Static(st), block)])
 }
 
 /// Subjects of [`chosen_type_static`]: "~", "enchanted land", "each creature you

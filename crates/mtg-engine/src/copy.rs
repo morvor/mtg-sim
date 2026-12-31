@@ -503,7 +503,7 @@ pub fn has_chosen_targets(g: &Game, id: ObjectId) -> bool {
 }
 
 /// CR 707.9d: when a copy effect provides specific values for a characteristic (its
-/// exceptions set power and toughness, colors, or creature types) or doesn't copy it (the
+/// exceptions set power and toughness, colors, or subtypes) or doesn't copy it (the
 /// copy retains its own color), the copied object's characteristic-defining abilities that
 /// define that characteristic aren't copied, and for color neither is its color indicator.
 /// Exceptions that only add types ("in addition to its other types") don't count.
@@ -519,13 +519,12 @@ pub fn drop_overridden_cdas(
     let sets_color = exceptions
         .iter()
         .any(|m| matches!(m, Modification::SetColors(_) | Modification::KeepsOwnColor));
-    let sets_creature_types = exceptions.iter().any(|m| {
-        matches!(
-            m,
-            Modification::RemoveAllCreatureTypes | Modification::SetTypes { .. }
-        )
+    let sets_subtypes = exceptions.iter().any(|m| match m {
+        Modification::RemoveAllCreatureTypes => true,
+        Modification::SetTypes { subtypes, .. } => !subtypes.is_empty(),
+        _ => false,
     });
-    if !(sets_pt || sets_color || sets_creature_types) {
+    if !(sets_pt || sets_color || sets_subtypes) {
         return;
     }
     if sets_color {
@@ -535,8 +534,15 @@ pub fn drop_overridden_cdas(
         AbilityKind::Static(s) if s.is_cda => match &s.effect {
             StaticEffect::Continuous { mods, .. } => !mods.iter().any(|m| match m {
                 Modification::CdaPT(..) => sets_pt,
-                Modification::SetColors(_) => sets_color,
-                Modification::AllCreatureTypes => sets_creature_types,
+                Modification::SetColors(_)
+                | Modification::SetChosenColor
+                | Modification::SetLinkedChosenColor => sets_color,
+                // Subtypes are one characteristic (CR 109.3), whatever they correspond to.
+                Modification::AllCreatureTypes
+                | Modification::AddSubtypes(_)
+                | Modification::SetBasicLandType(_)
+                | Modification::AddChosenType
+                | Modification::SetChosenBasicLandType => sets_subtypes,
                 _ => false,
             }),
             _ => true,
@@ -544,7 +550,7 @@ pub fn drop_overridden_cdas(
         // Changeling and devoid are characteristic-defining abilities (CR 702.73a,
         // 702.114a).
         AbilityKind::Keyword(k) => match k.kind {
-            KeywordKind::Changeling => !sets_creature_types,
+            KeywordKind::Changeling => !sets_subtypes,
             KeywordKind::Devoid => !sets_color,
             _ => true,
         },
