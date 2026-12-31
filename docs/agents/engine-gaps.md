@@ -3435,6 +3435,11 @@ All S, and older than the item.
   decks change with the card pool, and this one now has the Queen on both sides with nothing else to assimilate. The same with two legendary creatures
   that have undying and can't get its counter (Hancock, Ghoulish Mayor beside an opponent's Halving Season in rulesguru-6's sweep; Solemnity would do it too).
 
+## Left by rulesguru-6 (Dec 30)
+
+- **Eight questions not fetched**: 6477, 6514, 6670, 6886, 7167, 7233, 7419 and 7758 (the site refused further requests, HTTP 429). They stay
+  `open` in `docs/rulesguru/index.tsv` and in batch `rg-11`; how to ask for them: `docs/agents/items/rulesguru.md`.
+
 ## Left by the review of deep-review-dec25-3 (Dec 31), older than the item; no card has the wording
 
 - **"For each card returned this way" after a discard counts the cards discarded** (S; `this_way_sel` in `oracle/patterns/value_results.rs`). "Return all creature

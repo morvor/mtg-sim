@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (204): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (90): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; or outside sources (a judge's or a rules manager's answer) settled it ("Settled from outside sources, <date>"), which the user can overrule; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (111): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (33): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (34): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
 - [Ruling discrepancies](#ruling-discrepancies) (103): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (17): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-438 register entries: 204 decided by the user, 90 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 33 provisional, 0 needing a source line.
+439 register entries: 204 decided by the user, 90 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 34 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -1157,6 +1157,9 @@ Awaiting the user.
 - **`what-is-asked-of-several-cards-found-is-summed`**: An effect that finds both cards a melded or merged permanent became, and asks for that creature's toughness, uses the sum (interpretation, [zones-objects](interpretations/zones-objects.md#what-is-asked-of-several-cards-found-is-summed-an-effect-that-finds-both-cards-a-melded-or-merged-permanent-became-and-asks-for-that-creatures-toughness-uses-the-sum))
   - Question: Vanish into Memory exiles Chittering Host, a melded permanent: "At the beginning of your next upkeep, return that card to the battlefield under its owner's control. If you do, discard cards equal to that creature's toughness." …
   - Reading proposed: Provisional (review of work item engine-fixes-dec23-6, Dec 24, which made the spell return both cards). Four, the sum of the two toughnesses: "that creature" is each of the two, and what is asked of it has two answers, which are added up, as 607.3 says for "the exiled card" when there are several. …
+- **`companion-stays-revealed-outside-the-game`**: A companion a player revealed stays revealed for as long as it's outside the game (interpretation, [zones-objects](interpretations/zones-objects.md#companion-stays-revealed-outside-the-game-a-companion-a-player-revealed-stays-revealed-for-as-long-as-its-outside-the-game))
+  - Question: A player whose companion is Zirda, the Dawnwaker casts Mastermind's Acquisition for "Put a card you own from outside the game into your hand", which has them reveal nothing. Do the other players know whether the card was Zirda?
+  - Reading proposed: Provisional (work item rulesguru-6, Dec 30). Yes. The companion stays revealed outside the game for as long as it's there, so the others see it leave; any other card is taken unseen. In the player's hand it's a hidden card like any other.
 
 ## Revisit later
 

@@ -10,8 +10,9 @@ The site's terms (docs/rulesguru/README.md): never commit a question's or an ans
 so DIR can't be inside the repository. A request asks for up to 20 questions, the next ones the
 site has from the first id still wanted on, and only those asked for are kept. --rules (sections
 or rules the batch's questions cite) has the site leave out the others, so that fewer requests
-are needed. One request a minute; it stops when the site refuses one (after an HTTP 429 it
-refuses to run again with this DIR that day: DIR/refused has the date), and skips files DIR already has.
+are needed. One request every five minutes (the site refused the sixth at one a minute, Dec 30,
+2026); it stops when the site refuses one (after an HTTP 429 it refuses to run again with this
+DIR that day: DIR/refused has the date), and skips files DIR already has.
 """
 import argparse
 import json
@@ -24,7 +25,7 @@ import urllib.parse
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 API = "https://rulesguru.org/api/questions/?json="
 AGENT = "Mozilla/5.0 (compatible; research)"
-PAUSE = 60.0
+PAUSE = 300.0
 COUNT = 20
 
 
