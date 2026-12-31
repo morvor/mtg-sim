@@ -77,11 +77,14 @@ fn entering_or_a_step_or_combat_deals_damage() {
             assert!(tapped(t, q));
             enters(t, P0, "Forest", 0);
             vanish(t, q);
-            for m in [0, 1] {
+            // (The last time P1's, in P1's turn.)
+            for (m, p) in [(0, P0), (1, P0), (1, P1)] {
                 let f = &mut fork(t);
+                jump(f, p);
                 modes(f, &[m]);
                 f.answer(P0, DecisionKind::Surveil, Answer::Entities(vec![]));
-                let q = enters_n(f, n, 1);
+                let q = enters_from(f, p, n);
+                stacked(f, 1, "it entered");
                 assert!(!tapped(f, q));
                 assert_eq!(last_modes(f), (vec![0, 1], 1, 1), "choose one");
                 if m == 0 {

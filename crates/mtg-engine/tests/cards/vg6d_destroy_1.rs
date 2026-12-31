@@ -406,6 +406,15 @@ fn a_step_begins_or_a_chapter_and_something_is_destroyed() {
             trigger_at(t, P0, Step::Upkeep, 1);
             res(t, &["Hill Giant@0 6/6"]).fades(t, &[]);
             quiet(t, P1, Step::Upkeep);
+            // On a third player's, who reveals a land card that's a creature card too.
+            let t = &mut TestGame::new(3);
+            let g = t.battlefield(P2, "Hill Giant");
+            let e = t.battlefield(P0, n);
+            attach(t, e, g);
+            t.library_top(P2, "Dryad Arbor");
+            trigger_at(t, P2, Step::Upkeep, 1);
+            res(t, &["Hill Giant@2 -> G2", "Paroxysm@0 -> G0"]);
+            assert_eq!(revealed_by(t), [P2]);
         }),
         // "At the beginning of your end step, you may pay {1}. When you do, destroy target
         // creature with toughness X or less, where X is the number of Shrines you control."
