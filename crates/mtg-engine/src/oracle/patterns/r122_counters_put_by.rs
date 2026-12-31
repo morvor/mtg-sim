@@ -98,7 +98,10 @@ fn opponent_creates_half(l: &str, text: &str, _ctx: &CompileContext) -> Option<V
         return None;
     }
     Some(replacement(
-        ReplacementEvent::CreateTokens(PlayerFilter::Opponent),
+        ReplacementEvent::TokensCreatedBy {
+            who: PlayerFilter::Opponent,
+            tokens: Filter::Any,
+        },
         action,
         text,
     ))
