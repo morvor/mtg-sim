@@ -9,6 +9,7 @@ pub const PAID_LIFE: &str = "pay life";
 use crate::ability::{Effect, PlayerRef, Value};
 use crate::eval::Ctx;
 use crate::game::{Game, Variant};
+use crate::prevention::Followup;
 use crate::replacement::{ReplEvent, ReplKey};
 use crate::types::*;
 
@@ -491,7 +492,7 @@ pub fn cost_life_gain_possible(
 /// prevented this way.") out of `followups`, their instructions for right after the damage
 /// (CR 615.5): in CR 120.4d's example, Awe Strike's is part of the damage event, as what
 /// lifelink has players gain is (CR 120.3f), which a life floor looks at the whole of.
-pub fn take_prevention_gains(g: &Game, followups: &mut Vec<(Ctx, Effect)>) -> Vec<(PlayerId, i64)> {
+pub fn take_prevention_gains(g: &Game, followups: &mut Vec<Followup>) -> Vec<(PlayerId, i64)> {
     /// Who gains how much life, if that's what `e` does.
     fn gain<'a>(g: &Game, e: &'a Effect, ctx: &Ctx) -> Option<(&'a PlayerRef, &'a Value)> {
         match e {
@@ -503,8 +504,8 @@ pub fn take_prevention_gains(g: &Game, followups: &mut Vec<(Ctx, Effect)>) -> Ve
         }
     }
     let mut gains = Vec::new();
-    followups.retain(|(ctx, e)| {
-        let Some((who, n)) = gain(g, e, ctx) else {
+    followups.retain(|Followup { ctx, effect, .. }| {
+        let Some((who, n)) = gain(g, effect, ctx) else {
             return true;
         };
         let k = i64::from(g.eval_value(n, ctx).max(0));
