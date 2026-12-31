@@ -695,3 +695,15 @@ pub fn closest_chooser(
     let all = g.eval_players_unranged(who, ctx);
     closest_to_left(g, ctx.controller, |q| all.contains(&q))
 }
+
+/// The player who makes a choice an effect gives to `who` ("the owner of target permanent puts
+/// it on their choice of ..."), whether or not they're in range ([`closest_chooser`]): none if
+/// the effect names no one ("the owner of up to one target permanent" without a target).
+pub fn chooser(
+    g: &Game,
+    who: &crate::ability::PlayerRef,
+    ctx: &crate::eval::Ctx,
+) -> Option<PlayerId> {
+    g.eval_player(who, ctx)
+        .or_else(|| closest_chooser(g, who, ctx))
+}

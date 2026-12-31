@@ -209,12 +209,15 @@ impl Game {
                 }
             }
             Effect::May { who, effect } => {
-                let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
+                // There may be no one to ask ("destroy up to one target nonbasic land. Its
+                // controller may search ..." without a target, CR 115.6, 609.3).
                 // CR 121.2b, 121.3: a player can't choose to draw more cards than they may.
-                let yes = crate::draw_rules::can_choose(self, effect, ctx) && {
-                    let prompt = crate::prompts::may(self, p, effect, ctx);
-                    self.ask_yes_no(p, ctx.source, &prompt, true)
-                };
+                let yes = self.eval_player(who, ctx).is_some_and(|p| {
+                    crate::draw_rules::can_choose(self, effect, ctx) && {
+                        let prompt = crate::prompts::may(self, p, effect, ctx);
+                        self.ask_yes_no(p, ctx.source, &prompt, true)
+                    }
+                });
                 ctx.prev_happened = yes;
                 let mut taken = yes;
                 let offer = match yes {
@@ -454,7 +457,12 @@ impl Game {
             Effect::RepeatProcess { body } => crate::repeat_process::run(self, body, ctx),
             Effect::RepeatThisProcess => crate::repeat_process::request(ctx),
             Effect::ChooseOne { who, options } => {
-                let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
+                // No one chooses if there's no such player ("the owner of up to one target
+                // permanent puts it on their choice of ..." without a target, CR 609.3).
+                let Some(p) = crate::multiplayer::range::chooser(self, who, ctx) else {
+                    ctx.prev_happened = false;
+                    return;
+                };
                 // A mana ability that chooses what to add ("Add {W}{W}, {W}{U}, or {U}{U}")
                 // activated for a pending payment (CR 601.2g, 605.3a): the option that
                 // makes the mana the payment planned is chosen for the player.
@@ -2139,12 +2147,10 @@ impl Game {
                 shuffle,
             } => {
                 let n = self.eval_value(count, ctx).max(0) as u32;
-                let mut searchers = self.eval_players(who, ctx);
-                // The players who chose to search ("each player may search", a variable)
-                // can be no one.
-                if searchers.is_empty() && !matches!(who, PlayerRef::Var(_)) {
-                    searchers.push(ctx.controller);
-                }
+                // The players who search can be no one ("each player may search", "its
+                // controller" when there's no such permanent), and so can the one whose
+                // library it is: then there's no search (CR 609.3).
+                let searchers = self.eval_players(who, ctx);
                 // CR 118.12b: "If you do" after a search checks whether the player
                 // searched (one who can't search the library doesn't), not whether they
                 // found anything or took the additional actions.
@@ -2155,7 +2161,9 @@ impl Game {
                 for p in searchers {
                     let mut c = ctx.clone();
                     c.iter_player = Some(p);
-                    let owner = self.eval_player(whose, &c).unwrap_or(p);
+                    let Some(owner) = self.eval_player(whose, &c) else {
+                        continue;
+                    };
                     searched |= crate::search_rules::can_search(self, p, owner, &c);
                     let found = crate::library::search(self, p, owner, filter, n, &c);
                     founds.push((p, owner, found));

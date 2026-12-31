@@ -1267,12 +1267,14 @@ fn plan_effect(
             Plan::OneMove(e.clone(), crate::one_move::record(g, e, ctx))
         }
         Effect::May { who, effect } => {
-            let asker = g.eval_player(who, ctx).unwrap_or(ctx.controller);
+            // (There may be no one to ask, as in `Game::exec`.)
             // CR 121.2b, 121.3: a player can't choose to draw more cards than they may.
-            let yes = crate::draw_rules::can_choose(g, effect, ctx) && {
-                let prompt = crate::prompts::may(g, asker, effect, ctx);
-                g.ask_yes_no(asker, ctx.source, &prompt, true)
-            };
+            let yes = g.eval_player(who, ctx).is_some_and(|asker| {
+                crate::draw_rules::can_choose(g, effect, ctx) && {
+                    let prompt = crate::prompts::may(g, asker, effect, ctx);
+                    g.ask_yes_no(asker, ctx.source, &prompt, true)
+                }
+            });
             ctx.prev_happened = yes;
             if yes {
                 // "Do this only once each turn." (as `Game::exec` notes it).
@@ -1330,7 +1332,9 @@ fn plan_effect(
             }
         }
         Effect::ChooseOne { who, options } => {
-            let chooser = g.eval_player(who, ctx).unwrap_or(ctx.controller);
+            let Some(chooser) = crate::multiplayer::range::chooser(g, who, ctx) else {
+                return Plan::Nothing;
+            };
             // Not an impossible option while another can be done (CR 608.2d).
             let ok = crate::impossible_options::choosable(g, options, ctx);
             let labels = ok.iter().map(|i| options[*i].0.clone()).collect();

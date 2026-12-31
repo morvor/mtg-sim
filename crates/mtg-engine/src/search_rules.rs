@@ -213,16 +213,10 @@ pub fn custom_condition(g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
 /// Whether `spec` can be performed by at least one of its searchers ("you may search
 /// ..."): one who can't search libraries can search other zones only.
 pub fn possible(g: &Game, spec: &SearchSpec, ctx: &Ctx) -> bool {
-    if spec.zones.iter().any(|z| *z != ZoneKind::Library) {
-        return true;
-    }
-    let mut searchers = g.eval_players(&spec.who, ctx);
-    if searchers.is_empty() {
-        searchers.push(ctx.controller);
-    }
-    searchers.into_iter().any(|p| {
-        let owner = g.eval_player(&spec.whose, &searcher_ctx(spec, ctx, p));
-        can_search(g, p, owner.unwrap_or(p), ctx)
+    let other_zone = spec.zones.iter().any(|z| *z != ZoneKind::Library);
+    g.eval_players(&spec.who, ctx).into_iter().any(|p| {
+        g.eval_player(&spec.whose, &searcher_ctx(spec, ctx, p))
+            .is_some_and(|owner| other_zone || can_search(g, p, owner, ctx))
     })
 }
 
@@ -268,19 +262,20 @@ fn searcher_ctx(spec: &SearchSpec, ctx: &Ctx, p: PlayerId) -> Ctx {
 
 /// Performs [`Effect::SearchCards`] (CR 701.23).
 pub fn perform(g: &mut Game, spec: &SearchSpec, ctx: &mut Ctx) {
-    let mut searchers = g.eval_players(&spec.who, ctx);
-    // The players who chose to search ("each opponent may search") or were chosen ("any
-    // number of target players") can be no one.
-    if searchers.is_empty() && !matches!(spec.who, PlayerRef::Var(_) | PlayerRef::Target(_)) {
-        searchers.push(ctx.controller);
-    }
+    // The players who chose to search ("each opponent may search"), were chosen ("any number
+    // of target players") or lost something ("for each creature exiled this way, its
+    // controller searches ...") can be no one, and so can the one whose zones they are ("its
+    // owner's library", of a card that wasn't exiled): then there's no search (CR 609.3).
+    let searchers = g.eval_players(&spec.who, ctx);
     // CR 701.23i: players searching at once look at the cards at the same time and
     // choose in APNAP order (the order players are listed in); then the found cards move.
     let mut founds: Vec<Found> = Vec::new();
     let mut shuffles: Vec<PlayerId> = Vec::new();
     for p in searchers {
         let c = searcher_ctx(spec, ctx, p);
-        let owner = g.eval_player(&spec.whose, &c).unwrap_or(p);
+        let Some(owner) = g.eval_player(&spec.whose, &c) else {
+            continue;
+        };
         // "Search your library ..., then shuffle": the library is shuffled even though the
         // player can't search it (Leonin Arbiter's ruling), unless they may choose whether
         // to search it ("you may search", "if you search your library this way, shuffle").
