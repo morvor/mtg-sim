@@ -250,6 +250,10 @@ fn ours(d: &Decision) -> Option<Vec<Answer>> {
         {
             v.extend((0..options.len()).map(Answer::Index));
         }
+        // (Which of several that read the same it was, only what follows tells.)
+        Decision::ChooseOption { options, .. } if options.iter().all(|o| *o == options[0]) => {
+            v.extend((0..options.len()).map(Answer::Index));
+        }
         Decision::ChooseX { min, max, .. } => {
             v.extend((*min..=(*max).min(min + 5)).map(Answer::Number));
         }
@@ -406,7 +410,7 @@ fn unfit(g: &Game, d: &Decision, a: &Answer) -> Option<&'static str> {
     }
     let shares = |t: &&str| v.iter().all(|o| o.chars.has_subtype(t));
     let basics = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
-    if prompt.contains("that share a land type") && !v.is_empty() && !basics.iter().any(|t| shares(&t)) {
+    if prompt.contains("that share a land type") && v.len() > 1 && !basics.iter().any(|t| shares(&t)) {
         return Some("they don't share a land type");
     }
     None
@@ -436,7 +440,7 @@ fn one_way(d: &Decision) -> Option<Answer> {
         {
             Answer::Number(*min)
         }
-        Decision::ChooseOption { options, .. } if options.iter().all(|o| *o == options[0]) => {
+        Decision::ChooseOption { options, .. } if options.len() == 1 => {
             Answer::Index(0)
         }
         // CR 702.19b: what's lethal comes first.
@@ -990,6 +994,10 @@ impl State {
         else {
             return out;
         };
+        // (Too many may be just what is refused.)
+        if self.refusing {
+            return out;
+        }
         let max = *max as usize;
         let can = |r: &Ref| {
             let e = self.names.find(g, r);
