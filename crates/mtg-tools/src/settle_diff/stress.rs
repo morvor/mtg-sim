@@ -59,6 +59,16 @@ fn dealt_damage(t: &mut TestGame, source: ObjectId, to: ObjectId) {
     t.g.history.damage_by_source.insert((source, to));
 }
 
+/// P1's Banisher Priest holding P0's Llanowar Elves, which come back as it leaves (CR 610.3).
+fn priest_with_elves(t: &mut TestGame) -> ObjectId {
+    let elves = t.battlefield(P0, "Llanowar Elves");
+    t.answer_targets(P1, &[Entity::Object(elves)]);
+    let priest = t.enter(P1, "Banisher Priest");
+    t.resolve_all();
+    assert!(!t.on_battlefield(elves));
+    priest
+}
+
 /// The boards: (label, players, config, builder).
 pub fn boards() -> Vec<Board> {
     let std2: fn() -> GameConfig = GameConfig::default;
@@ -481,6 +491,38 @@ pub fn boards() -> Vec<Board> {
             },
         ),
         (
+            "603.8 with 610.3: Porphyry Nodes in the state before the last creature's return",
+            2,
+            std2,
+            |t| {
+                let priest = priest_with_elves(t);
+                t.battlefield(P0, "Porphyry Nodes");
+                damage(t, priest, 2);
+            },
+        ),
+        (
+            "603.8 with 610.3: Porphyry Nodes, the last creature sacrificed before the loop starts",
+            2,
+            std2,
+            |t| {
+                let priest = priest_with_elves(t);
+                t.battlefield(P0, "Porphyry Nodes");
+                t.g.recompute();
+                t.g.sacrifice(priest, P1);
+            },
+        ),
+        (
+            "603.8 with 610.3: Endangered Armodon in the state after the return of a creature that the next check buries",
+            2,
+            std2,
+            |t| {
+                let priest = priest_with_elves(t);
+                t.battlefield(P1, "Night of Souls' Betrayal");
+                t.battlefield(P0, "Endangered Armodon");
+                damage(t, priest, 1);
+            },
+        ),
+        (
             "104.3, 614: Exquisite Archangel replaces its controller's loss",
             2,
             std2,
@@ -541,28 +583,34 @@ pub fn boards() -> Vec<Board> {
     ]
 }
 
+/// The records of the settle loops as a board settles, or `None` if building it panics.
+fn settle_loops(players: usize, config: fn() -> GameConfig, build: Build) -> Option<Vec<J>> {
+    let records: Arc<Mutex<Vec<J>>> = Arc::default();
+    let r2 = records.clone();
+    let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut t = TestGame::with_config(players, config());
+        build(&mut t);
+        t.g.recompute();
+        mtg_engine::settle_export::set_sink(Some(Box::new(move |r: J| {
+            r2.lock().unwrap_or_else(|e| e.into_inner()).push(r);
+        })));
+        t.g.settle();
+        mtg_engine::settle_export::set_sink(None);
+    }));
+    mtg_engine::settle_export::set_sink(None);
+    built.ok()?;
+    let recs = std::mem::take(&mut *records.lock().unwrap_or_else(|e| e.into_inner()));
+    Some(recs)
+}
+
 /// Builds every board, settles it with the recording on, and compares the settle loops.
 pub fn run(opts: &Opts) -> Tally {
     let mut tally = Tally::default();
     for (label, n, config, build) in boards() {
-        let records: Arc<Mutex<Vec<J>>> = Arc::default();
-        let r2 = records.clone();
-        let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let mut t = TestGame::with_config(n, config());
-            build(&mut t);
-            t.g.recompute();
-            mtg_engine::settle_export::set_sink(Some(Box::new(move |r: J| {
-                r2.lock().unwrap_or_else(|e| e.into_inner()).push(r);
-            })));
-            t.g.settle();
-            mtg_engine::settle_export::set_sink(None);
-        }));
-        mtg_engine::settle_export::set_sink(None);
-        if built.is_err() {
+        let Some(recs) = settle_loops(n, config, build) else {
             tally.error(&format!("board panicked: {label}"));
             continue;
-        }
-        let recs = std::mem::take(&mut *records.lock().unwrap_or_else(|e| e.into_inner()));
+        };
         if recs.is_empty() {
             tally.error(&format!("board settled without doing anything: {label}"));
         }
@@ -593,5 +641,67 @@ mod tests {
         assert!(t.skipped.is_empty(), "{:?}", t.skipped);
         assert_eq!(t.disagreed, 0, "{:?}", t.groups.keys().collect::<Vec<_>>());
         assert!(t.records >= boards().len());
+    }
+
+    /// The looks for state triggers before and after what an "until" effect returns are each
+    /// compared in the state they saw (CR 603.8, 610.3): an ability that didn't trigger there,
+    /// or one that shouldn't have, is a disagreement about that look.
+    #[test]
+    fn a_wrong_look_at_a_state_about_to_change_is_a_disagreement() {
+        // (The board; which look of the record finds the ability: a check's own or a
+        // momentary one.)
+        for (board, by) in [
+            ("in the state before the last creature's return", "between"),
+            ("sacrificed before the loop starts", "moment"),
+            ("a creature that the next check buries", "moment"),
+        ] {
+            let (_, n, config, build) = boards()
+                .into_iter()
+                .find(|(label, ..)| label.ends_with(board))
+                .expect("a board with that label");
+            let rec = settle_loops(n, config, build).expect("a board").remove(0);
+            let looks = |rec: &J| -> Vec<usize> {
+                let steps = rec["steps"].as_array().unwrap().iter().enumerate();
+                let looks = steps.filter(|(_, s)| s["at"] == "moment" || s["between"] == true);
+                looks.map(|(i, _)| i).collect()
+            };
+            let fields = |rec: &J| -> Vec<(String, J, J)> {
+                let found = super::super::compare_record(rec).mismatches.into_iter();
+                found.map(|m| (m.step, m.engine, m.reference)).collect()
+            };
+            assert_eq!(fields(&rec), vec![], "{board}");
+            let finder = looks(&rec)
+                .into_iter()
+                .find(|i| rec["steps"][*i]["new"] != serde_json::json!([]))
+                .expect("a look that finds it");
+            let step = &rec["steps"][finder];
+            assert_eq!(by == "moment", step["at"] == "moment", "{board}");
+            // The engine misses it there.
+            let mut missed = rec.clone();
+            let found = missed["steps"][finder]["new"].take();
+            missed["steps"][finder]["new"] = serde_json::json!([]);
+            let order = found[0]["order"].clone();
+            for s in missed["steps"].as_array_mut().unwrap() {
+                for list in ["/pending", "/state/pending_triggers"] {
+                    if let Some(l) = s.pointer_mut(list).and_then(|l| l.as_array_mut()) {
+                        l.retain(|t| t["order"] != order);
+                    }
+                }
+            }
+            let wrong = fields(&missed);
+            assert!(
+                wrong
+                    .iter()
+                    .any(|(_, e, r)| e == &serde_json::json!([]) && r[0][0] == found[0]["source"]),
+                "{board}: {wrong:?}"
+            );
+            // The engine finds it in another look, whose state doesn't match its condition.
+            for other in looks(&rec).into_iter().filter(|i| *i != finder) {
+                let mut moved = rec.clone();
+                moved["steps"][finder]["new"] = serde_json::json!([]);
+                moved["steps"][other]["new"] = found.clone();
+                assert!(!fields(&moved).is_empty(), "{board}: found by look {other}");
+            }
+        }
     }
 }
