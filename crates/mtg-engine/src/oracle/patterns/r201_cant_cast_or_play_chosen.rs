@@ -4,7 +4,8 @@
 //! spell's controller chose as it resolved (CR 607.2d). Spells already on the stack
 //! aren't affected (it isn't a counterspell). A copy of a card that would be cast is a spell
 //! too (CR 112.1b, 707.12), so it can't be cast either: the ruling of 2006-02-01 that it can be
-//! is about the words "the named card", changed in April 2017 (docs/RULING_DISCREPANCIES.md).
+//! is about the card's words until April 2017, which stopped the named card
+//! (docs/RULING_DISCREPANCIES.md).
 
 use super::EffectPattern;
 use crate::ability::*;

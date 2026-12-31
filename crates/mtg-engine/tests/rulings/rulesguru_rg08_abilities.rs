@@ -538,7 +538,7 @@ fn both_names_chosen_for_a_petrified_hamlets_copied_ability_count() {
 /// chosen for the same Saga that turn.
 #[test]
 fn medomais_prophecys_delayed_ability_keeps_the_name_it_began_with() {
-    cr!("608.2h", "603.7a", "607.2d", "715.3c");
+    cr!("608.2h", "603.7a", "607.2d", "715.2b");
     ruling!(
         "Medomai's Prophecy",
         "If lore counters are removed from a Saga, the appropriate chapter abilities will trigger again when the Saga receives lore counters."

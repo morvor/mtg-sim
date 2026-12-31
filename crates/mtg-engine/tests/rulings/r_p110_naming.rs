@@ -251,7 +251,7 @@ fn null_chamber_naming_half_of_a_split_card_and_a_back_face() {
 }
 
 /// Null Chamber's "spells with the chosen names" are copies of cards that would be cast too:
-/// its text said "the named cards can't be played" until April 2017.
+/// its text was about the named cards until April 2017 (docs/RULING_DISCREPANCIES.md).
 #[test]
 fn null_chamber_stops_a_copy_of_a_card_from_being_cast() {
     cr!("112.1b", "601.3", "707.12");

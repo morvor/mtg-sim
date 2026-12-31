@@ -101,8 +101,8 @@ fn scepter_under_a_ban(imprinted: &str, banned: &str) -> TestGame {
     t
 }
 
-/// The ruling of 2006-02-01 that "Conjurer's Ban only affects cards" is about "the named card
-/// can't be played", the card's words until April 2017 (docs/RULING_DISCREPANCIES.md).
+/// The ruling of 2006-02-01 that "Conjurer's Ban only affects cards" is about the card's words
+/// until April 2017, which stopped the named card (docs/RULING_DISCREPANCIES.md).
 #[test]
 fn a_copy_of_a_card_with_the_chosen_name_cant_be_cast() {
     cr!("112.1b", "601.3", "707.12", "611.2a");
@@ -123,13 +123,14 @@ fn a_copy_of_a_card_with_another_name_can_be_cast() {
 fn a_copy_that_isnt_cast_isnt_affected() {
     cr!("707.10", "601.3");
     supported("Twincast");
+    supported("Vedalken Orrery");
     let mut t = TestGame::new(2);
-    t.set_step(P0, Step::PrecombatMain);
-    ban(&mut t, "Lightning Bolt");
-    // In response P1 casts a Lightning Bolt, and once the Ban has resolved, copies it.
+    t.battlefield(P0, "Vedalken Orrery");
+    t.set_step(P1, Step::PrecombatMain);
     let bolt = cast_new(&mut t, P1, "Lightning Bolt", &[Entity::Player(P0)]);
-    t.g.stack.retain(|s| *s != bolt);
-    t.g.stack.insert(0, bolt);
+    // P0 casts the Ban in response, as though it had flash. Once it has resolved, P1 copies the
+    // Lightning Bolt, which is still on the stack.
+    ban(&mut t, "Lightning Bolt");
     t.resolve();
     assert_eq!(t.g.stack, vec![bolt]);
     cast_new(&mut t, P1, "Twincast", &[Entity::Object(bolt)]);
