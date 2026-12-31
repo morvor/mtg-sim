@@ -214,7 +214,7 @@ fn rock_hydra_counts_its_counters_down_across_simultaneous_damage() {
 
 #[test]
 fn bloatfly_swarm_turns_damage_into_counters_removed_and_rad_counters() {
-    cr!("615.5", "122.1");
+    cr!("615.5", "615.12", "122.1");
     ruling!(
         "Bloatfly Swarm",
         "If damage that can't be prevented is dealt to Bloatfly Swarm, you still remove"
@@ -231,6 +231,25 @@ fn bloatfly_swarm_turns_damage_into_counters_removed_and_rad_counters() {
     assert_eq!(t.counters(fly, "+1/+1"), 2);
     assert_eq!(t.g.player(P0).counter("rad"), 3);
     assert_eq!(t.g.player(P1).counter("rad"), 3);
+    // Leyline of Punishment: the damage is dealt, and the counters are removed all the same.
+    // With fewer counters than damage, a rad counter only for each counter removed.
+    for (counters, rad) in [(9, 3), (2, 2)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P1, "Leyline of Punishment");
+        let fly = t.battlefield(P0, "Bloatfly Swarm");
+        t.g.add_counters(Entity::Object(fly), "+1/+1", counters, None);
+        t.lands(P1, "Mountain", 1);
+        let bolt = t.hand(P1, "Lightning Bolt");
+        t.cast(P1, bolt).target(fly).go();
+        t.resolve();
+        if counters == 9 {
+            assert_eq!(t.g.obj(fly).damage, 3);
+            assert_eq!(t.counters(fly, "+1/+1"), 6);
+        } else {
+            assert!(!t.on_battlefield(fly));
+        }
+        assert_eq!([P0, P1].map(|p| t.g.player(p).counter("rad")), [rad, rad]);
+    }
 }
 
 #[test]

@@ -146,6 +146,7 @@ Acquisitions and Deal Broker). Don't implement those; note anything new you run 
   published sets of questions: `question!("name-the-rule", "sos-22");`, the source and its ids (`docs/question-sets/README.md`).
 - Bugs that other Magic programs (XMage, Forge) had are indexed in `docs/other-engines/index.tsv`, each with the test that checks the
   situation here (`docs/other-engines/README.md`; `cargo test -p mtg-data` checks the rows). Never copy their code or texts.
+- What people of Wizards' rules team answered on Bluesky is indexed in `docs/wizards-answers/index.tsv`, each with the test or register entry it bears on (`docs/wizards-answers/README.md`): strong evidence, not rulings. Cite a post by link and date, never copy it.
 - A note of Wizards' release notes that Scryfall doesn't have as a ruling is cited by card and id, `release_note!("Card", "1a2b3c4d");`, never by its text
   (`docs/release-notes/README.md`; `scripts/release_notes.py` lists them). Once Scryfall has it, `ruling!` replaces it.
 - Rules that have genuinely no engine-testable behavior (purely informational text,

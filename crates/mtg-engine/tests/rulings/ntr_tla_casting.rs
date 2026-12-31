@@ -432,7 +432,7 @@ fn both_ways_to_cast_the_card_hama_exiled() {
     assert!(methods.iter().all(|m| *m == waterbend), "{methods:?}");
 }
 
-/// Magic's rules manager on what "its mana value" refers to there (Sept 24, 2026; the link is in
+/// Matt Tabak of Wizards on what "its mana value" refers to there (Sept 24, 2026; the link is in
 /// the register).
 #[test]
 fn amped_raptor_and_either_half_of_a_split_card() {
