@@ -42,6 +42,9 @@ entry is reworded, `state-between-the-parts-of-one-modified-event` is new and pr
 ## question-sets-1 (B, sections 1-3): Name the Rule and No Mercy
 110 and 64 questions, whole. Extend rulesguru-1's index, macro and coverage command to several sources (one macro naming the source) instead of adding a macro for each. Then question-sets-2 and on: the Stack Exchange dump
 (archive.org; 1,279 questions whose answers quote only current rule text first), leaving out what RulesGuru has.
+Part 1 (Dec 31): the index of several sources, `docs/question-sets/` (its README says how to add one), with `question!`, its check and `mtg-tools question-coverage`; and No Mercy, whole. Of its 64 answers 12 are outdated by a dated
+rules change and 3 differ from the engine's: two are evidence against readings the user decided, written in the entries (`subtype-gained-only-if-it-corresponds-as-the-effect-begins`, `combat-tax-of-zero-is-a-cost`), and one is a misreading of
+theirs. It found 12 engine bugs: costs paid once for each age counter, what "exiled with it" and "the sacrificed creature" may count, tokens returned to a hand. Left: The Name of the Rule (110).
 
 ## turing-machine-1 (C, section 3): the forced game — done
 Done: `docs/turing-machine/README.md`. **The normal test run plays 44 steps, not hundreds**: four tapes of 11 steps each (333 turns), which use the whole program between them; one halts. The 301 steps in a row (2,345 turns) are only
