@@ -720,7 +720,7 @@ fn it_mutates() {
         // "Whenever this creature mutates, return target creature card with mana value 3 or less
         // from your graveyard to the battlefield."
         ("Necropanther", |t, n| {
-            cr!("202.3e");
+            cr!("202.3e", "731.3");
             let [a, b, c, d, _, _] = bury(
                 t,
                 [
@@ -741,6 +741,26 @@ fn it_mutates() {
                 let all = [vec![a, b, c, d], vec![a, b, d], vec![b, d]];
                 (pick, FIELD, all[k].clone())
             });
+            // It has died by the time the ability is put on the stack: its own card is the target.
+            vanish(t, d);
+            let host = t.battlefield(P0, "Craw Wurm");
+            t.g.deal_damage(host, obj(host), 3, false);
+            for l in cost {
+                t.battlefield(P0, l);
+            }
+            let own = t.hand(P0, n);
+            t.answer(P0, DecisionKind::Option, Answer::Index(0));
+            jump(t, P0);
+            t.cast(P0, own)
+                .method(CastMethod::Keyword(K::Mutate))
+                .target(host)
+                .go();
+            t.resolve();
+            stacked(t, 1, "it mutated, and died");
+            let own = t.g.current(own);
+            assert!([own, t.g.current(host)].map(|c| t.zone(c)) == [GRAVE; 2]);
+            tgt(t, &[own]);
+            does(t, &[To(own, FIELD)]);
         }),
         // "Whenever this creature mutates, return target instant or sorcery card from your
         // graveyard to your hand."

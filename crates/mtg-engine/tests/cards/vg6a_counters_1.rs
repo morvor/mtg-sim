@@ -73,6 +73,17 @@ fn it_enters_and_a_mode_is_chosen() {
             // It stays tapped once.
             next_main(t, P1);
             assert!(tapped(t, rings[1]) && t.counters(rings[1], "stun") == 0);
+            // When her ability triggers twice, the second can counter the first.
+            t.battlefield(P0, "Panharmonicon");
+            modes(t, &[1]);
+            aim(t, rings[0]);
+            modes(t, &[0]);
+            t.enter(P0, n);
+            stacked(t, 2, "she entered");
+            could_choose(t, (1, 1), &[0, 1]);
+            tgt(t, &[t.g.stack[0]]);
+            top_does(t, &[]);
+            assert!(t.g.stack.is_empty());
         }),
         // "When Constable Odo enters, choose one — • Tap target creature an opponent controls. Put
         // two stun counters on it. • Investigate twice."
@@ -232,7 +243,7 @@ fn an_end_step_begins() {
             let c = table(t);
             // (The token is a 3/3, too.)
             with_p1p1_on(t, c.theirs[2], 2);
-            on_loan(t, n);
+            let own = on_loan(t, n);
             for (p, k) in [(P0, 1), (P1, 2)] {
                 trigger_at(t, p, Step::End, 1);
                 let mut want = c.theirs.map(|x| Ctr(x, "slime", 1)).to_vec();
@@ -242,6 +253,12 @@ fn an_end_step_begins() {
                 }
                 does(t, &want);
             }
+            // Toxrill too, when P0 no longer controls it.
+            trigger_at(t, P0, Step::End, 1);
+            give(t, own, P1);
+            let mut want = c.theirs.map(|x| Ctr(x, "slime", 1)).to_vec();
+            want.push(Ctr(own, "slime", 1));
+            does(t, &want);
         }),
         // "At the beginning of each end step, remove all depletion counters from this
         // enchantment."
