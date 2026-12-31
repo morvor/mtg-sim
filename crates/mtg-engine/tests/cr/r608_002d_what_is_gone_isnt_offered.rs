@@ -8,7 +8,8 @@
 
 use crate::r603_audit_common::{supported, tokens_named};
 use mtg_engine::events::MoveCause;
-use mtg_engine::object::Zone;
+use mtg_engine::keywords::KeywordKind;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::counters::PLUS1;
@@ -944,5 +945,93 @@ fn exiling_kaya_isnt_offered_once_kaya_is_gone() {
         to_upkeep(&mut t);
         t.resolve_all();
         assert_eq!(t.named_on_battlefield(exiled).len(), 1);
+    }
+}
+
+#[test]
+fn what_a_merged_permanent_became_is_offered_while_a_card_of_it_is_there() {
+    cr!("608.2d", "400.7", "731.3c");
+    interp!("impossible-choice-options-not-offered");
+    // Zodiac Dragon: "When this creature is put into your graveyard from the battlefield, you may
+    // return it to your hand." Gemrazer has mutated over it.
+    supported("Zodiac Dragon");
+    supported("Gemrazer");
+    for gone in [
+        &[][..],
+        &["Zodiac Dragon"],
+        &["Gemrazer"],
+        &["Zodiac Dragon", "Gemrazer"],
+    ] {
+        let mut t = TestGame::new(2);
+        let dragon = t.battlefield(P0, "Zodiac Dragon");
+        let gemrazer = t.hand(P0, "Gemrazer");
+        t.lands(P0, "Forest", 3);
+        t.cast(P0, gemrazer)
+            .method(CastMethod::Keyword(KeywordKind::Mutate))
+            .target(dragon)
+            .go();
+        t.answer(P0, DecisionKind::Option, Answer::Index(0));
+        t.resolve_all();
+        assert_eq!(t.named_on_battlefield("Gemrazer").len(), 1);
+        let merged = t.named_on_battlefield("Gemrazer")[0];
+        t.g.destroy(merged, None);
+        t.settle();
+        for name in gone {
+            assert!(t.in_graveyard(P0, name));
+            let card = t.g.players[P0.idx()].graveyard.clone();
+            let card = card.into_iter().find(|c| t.g.obj(*c).chars.name == *name);
+            leave(&mut t, card.unwrap());
+        }
+        assert_eq!(
+            resolve_agreeing(&mut t),
+            usize::from(gone.len() < 2),
+            "{gone:?}"
+        );
+        for name in ["Zodiac Dragon", "Gemrazer"] {
+            assert_eq!(
+                t.in_hand(P0, name),
+                !gone.contains(&name),
+                "{gone:?} {name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_commander_put_into_the_command_zone_isnt_offered_to_be_exiled() {
+    cr!("608.2d", "400.7", "903.9a");
+    interp!("impossible-choice-options-not-offered");
+    ruling!(
+        "Iname, Life Aspect",
+        "you may choose to put it in the command zone after it dies, but if you do, you won't be able to exile it."
+    );
+    supported("Iname, Life Aspect");
+    for moved in [false, true] {
+        let mut t = TestGame::with_config(
+            2,
+            game::GameConfig {
+                variant: game::Variant::Commander,
+                ..Default::default()
+            },
+        );
+        let iname = t.battlefield(P0, "Iname, Life Aspect");
+        t.g.objects[iname.0 as usize].is_commander = true;
+        t.g.players[P0.idx()]
+            .commander_names
+            .push("Iname, Life Aspect".into());
+        let spirit = t.graveyard(P0, "Kami of Ancient Law");
+        t.answer_yes(P0, moved);
+        t.answer_targets(P0, &[e(spirit)]);
+        t.g.destroy(iname, None);
+        t.settle();
+        t.clear_answers();
+        let to = if moved {
+            Zone::Command
+        } else {
+            Zone::Graveyard(P0)
+        };
+        assert_eq!(t.obj_now(iname).zone, to);
+        assert_eq!(resolve_agreeing(&mut t) > 0, !moved);
+        assert_eq!(t.in_hand(P0, "Kami of Ancient Law"), !moved);
     }
 }
