@@ -665,6 +665,7 @@ impl State {
         }
         let me = self.speaker(g, me, d);
         self.asked = me;
+        self.compare(g, me, d);
         let agreed = self.agreed.take();
         if let Some(a) = self.of_action(g, me, d) {
             return a;
@@ -692,6 +693,153 @@ impl State {
             return a;
         }
         self.unanswered(g, me, d)
+    }
+
+    /// What the timeline says of what this question allows, if it's what comes next there.
+    fn compare(&mut self, g: &Game, me: usize, d: &Decision) {
+        let k = key(g, me);
+        // (Whether to choose at all may be an answer of its own, where it's one question here.)
+        let q = self.queues.get(&k).map(Vec::as_slice).unwrap_or(&[]);
+        let may = |e: &Entry| matches!(e.what, What::Do(Move::Say(Topic::May, Said::Yes)));
+        let i = match d {
+            Decision::ChooseEntities { min: 0, .. } => q.iter().take_while(|e| may(e)).count(),
+            _ => 0,
+        };
+        let next = |s: &Self| Some(s.queues.get(&k)?.get(i)?.what.clone());
+        let Some(What::Check(Fact::Question(a))) = next(self) else {
+            return;
+        };
+        let Some(same) = self.allows(g, d, &a) else {
+            return;
+        };
+        if let Err(e) = same {
+            self.fail(g, e);
+        }
+        self.queues.get_mut(&k).map(|q| q.remove(i));
+        // (The zones looked at with it are of this moment.)
+        while let Some(What::Check(f @ Fact::Zone(..))) = next(self) {
+            if let Err(e) = super::exact::fact(g, &self.names, &f) {
+                self.fail(g, e);
+            }
+            self.queues.get_mut(&k).map(|q| q.remove(i));
+        }
+    }
+
+    /// Whether a question allows just what is said of it; `None`: it's of another kind.
+    fn allows(&self, g: &Game, d: &Decision, a: &Asked) -> Option<Result<(), String>> {
+        let find = |v: &[Ref]| -> Result<Vec<Entity>, String> {
+            let mut v = self.picked(g, v)?;
+            v.sort_unstable();
+            v.dedup();
+            Ok(v)
+        };
+        let compare = |what: &str, want: &[Ref], got: &[Entity]| {
+            let want = find(want)?;
+            let mut got = got.to_vec();
+            got.sort_unstable();
+            got.dedup();
+            let show = |v: &[Entity]| {
+                let v: Vec<String> = v.iter().map(|e| self.names.show(g, *e)).collect();
+                v.join(", ")
+            };
+            match want == got {
+                true => Ok(()),
+                false => Err(format!(
+                    "{what}: expected {}, got {}",
+                    show(&want),
+                    show(&got)
+                )),
+            }
+        };
+        let objects = |v: &[ObjectId]| v.iter().map(|o| Entity::Object(*o)).collect::<Vec<_>>();
+        Some(match (d, a) {
+            (Decision::ChooseEntities { prompt, .. }, _) if pays_with(prompt) => return None,
+            (
+                Decision::ChooseEntities {
+                    candidates,
+                    min,
+                    max,
+                    ..
+                }
+                | Decision::ChooseTargets {
+                    candidates,
+                    min,
+                    max,
+                    ..
+                },
+                Asked::Among { of, least, most },
+            ) => compare("what may be chosen", of, candidates).and_then(|()| {
+                let all = candidates.len() as u32;
+                let differ = |a: &Option<u32>, b: u32| a.is_some_and(|a| a.min(all) != b.min(all));
+                match differ(least, *min) || differ(most, *max) {
+                    true => Err(format!(
+                        "how many may be chosen: expected {least:?} to {most:?}, got {min} to {max}"
+                    )),
+                    false => Ok(()),
+                }
+            }),
+            (
+                Decision::Scry { cards } | Decision::Surveil { cards },
+                Asked::Among {
+                    of,
+                    least: None,
+                    most: None,
+                },
+            ) => compare("the cards looked at", of, &objects(cards)),
+            (
+                Decision::ChooseEntities {
+                    min: 0, max: 1, ..
+                }
+                | Decision::YesNo { .. },
+                Asked::YesNo,
+            ) => Ok(()),
+            (
+                Decision::ChooseModes {
+                    available,
+                    min,
+                    max,
+                    allow_repeat,
+                    ..
+                },
+                Asked::Modes { of, least, most },
+            ) => match {
+                // (No more than there are, but for those chosen again and again.)
+                let all = available.len() as u32;
+                let most = if *allow_repeat { *most } else { all.min(*most) };
+                available == of && min == least && *max == most
+            } {
+                true => Ok(()),
+                false => Err(format!(
+                    "the modes to choose from: expected {least} to {most} of {of:?}, got {min} to {max} of {available:?}"
+                )),
+            },
+            (Decision::DeclareAttackers { options }, Asked::Attackers(v)) => {
+                let all: Vec<ObjectId> = options.iter().map(|(id, _)| *id).collect();
+                compare("what may attack", v, &objects(&all))
+            }
+            (Decision::DeclareBlockers { options }, Asked::Blockers(v)) => {
+                let who: Vec<Ref> = v.iter().map(|(b, _)| b.clone()).collect();
+                let all: Vec<ObjectId> = options.iter().map(|(id, _)| *id).collect();
+                compare("what may block", &who, &objects(&all)).and_then(|()| {
+                    v.iter().try_for_each(|(b, a)| {
+                        let id = self.names.find(g, b);
+                        let mut own = options.iter().filter(|(o, _)| id == Some(Entity::Object(*o)));
+                        let own = own.next().map_or(vec![], |(_, a)| objects(a));
+                        compare(&format!("what {b:?} may block"), a, &own)
+                    })
+                })
+            }
+            (
+                Decision::ChooseX { min, max, .. } | Decision::ChooseNumber { min, max, .. },
+                Asked::Number { least, most },
+            ) => match least == min && most.is_none_or(|m| m == *max) {
+                true => Ok(()),
+                false => Err(format!(
+                    "the numbers to choose from: expected {least} to {most:?}, got {min} to {max}"
+                )),
+            },
+            _ => return None,
+        })
     }
 
     /// Which of several answers to give where the scenario doesn't tell them apart.

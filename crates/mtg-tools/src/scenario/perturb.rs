@@ -3,7 +3,7 @@
 //! that is refused said to be done or the other way round), which must fail. What passes all the
 //! same is something the runner doesn't compare.
 
-use super::timeline::{Fact, Move, Outcome, Ref, Timeline, What};
+use super::timeline::{Asked, Fact, Move, Outcome, Ref, Timeline, What};
 use super::Step;
 use std::collections::BTreeMap;
 
@@ -179,6 +179,27 @@ fn fact(f: &Fact, t: &Timeline) -> Option<Fact> {
             v.remove(i);
             Fact::Offered(*p, v)
         }
+        Fact::Question(Asked::Among { of, least, most }) => Fact::Question(Asked::Among {
+            of: fewer(of),
+            least: *least,
+            most: *most,
+        }),
+        Fact::Question(Asked::Attackers(v)) => Fact::Question(Asked::Attackers(fewer(v))),
+        Fact::Question(Asked::Blockers(v)) => {
+            let mut v = v.clone();
+            v.pop()?;
+            Fact::Question(Asked::Blockers(v))
+        }
+        Fact::Question(Asked::YesNo) => return None,
+        Fact::Question(Asked::Modes { of, least, most }) => Fact::Question(Asked::Modes {
+            of: of.clone(),
+            least: *least,
+            most: most + 1,
+        }),
+        Fact::Question(Asked::Number { least, most }) => Fact::Question(Asked::Number {
+            least: least + 1,
+            most: *most,
+        }),
     })
 }
 

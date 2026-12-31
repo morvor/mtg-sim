@@ -887,6 +887,13 @@ impl Runner {
                 self.state().loose.push((Loose::Answer, what))
             }
             What::Do(Move::Targets(v)) if v.iter().all(|(n, _)| n.starts_with(KEPT)) => {}
+            // (Not asked here, or in other words: it isn't compared, so nothing is said of it.)
+            What::Check(Fact::Question(_)) => {
+                let mut s = self.state();
+                if s.failures.is_empty() {
+                    s.unread = Some("view Prompt of a question that isn't asked here".into());
+                }
+            }
             // (Nothing there to choose from.)
             What::Do(Move::Targets(v)) if v.iter().all(|(_, v)| v.is_empty()) => {
                 self.state().loose.push((Loose::Answer, what))
@@ -908,7 +915,11 @@ impl Runner {
             let c = {
                 let mut s = self.state();
                 match s.queues.get_mut(k) {
-                    Some(q) if matches!(q.first(), Some(e) if matches!(e.what, What::Check(_))) => {
+                    // (What a question allows is seen when it's asked.)
+                    Some(q)
+                        if matches!(q.first(), Some(e) if matches!(&e.what, What::Check(f)
+                            if !matches!(f, Fact::Question(_)))) =>
+                    {
                         q.remove(0).what
                     }
                     _ => return,
@@ -1588,7 +1599,7 @@ fn pt(x: Option<(i32, i32)>) -> String {
     }
 }
 
-fn fact(g: &Game, names: &Names, f: &Fact) -> Checked {
+pub(super) fn fact(g: &Game, names: &Names, f: &Fact) -> Checked {
     let of = |r: &Ref| -> Result<ObjectId, String> {
         let e = names.find(g, r).and_then(|e| e.object());
         e.ok_or_else(|| format!("{r:?} isn't there"))
@@ -1847,6 +1858,7 @@ fn fact(g: &Game, names: &Names, f: &Fact) -> Checked {
             same("the result".into(), want, got)
         }
         Fact::Offered(..) => unreadable("view Offered"),
+        Fact::Question(_) => unreadable("view Prompt"),
     }
 }
 

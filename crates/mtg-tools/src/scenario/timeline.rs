@@ -365,6 +365,34 @@ pub enum Fact {
     Result(Option<Outcome>),
     /// Exactly what a player with priority may do.
     Offered(usize, Vec<Offer>),
+    /// What the next question to the player allows, compared as it is asked. (What is checked
+    /// after it is of a later time.)
+    Question(Asked),
+}
+
+/// What a question lets a player choose.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Asked {
+    /// Exactly these, and how many of them at least and at most, where that is said.
+    Among {
+        of: Vec<Ref>,
+        least: Option<u32>,
+        most: Option<u32>,
+    },
+    /// Which creatures may attack.
+    Attackers(Vec<Ref>),
+    /// Which creatures may block, and what each of them.
+    Blockers(Vec<(Ref, Vec<Ref>)>),
+    /// A number; `None`: without a greatest one.
+    Number { least: i64, most: Option<i64> },
+    /// Modes, from 0, and how many of them.
+    Modes {
+        of: Vec<usize>,
+        least: u32,
+        most: u32,
+    },
+    /// Whether to do something.
+    YesNo,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -1114,7 +1114,106 @@ impl Reader {
                 }
                 Fact::Offered(player()?, out)
             }
+            "Prompt" => Fact::Question(self.asked(is)?),
             k => return Err(format!("view {k}")),
+        })
+    }
+
+    /// What one of their prompts offers, where it's a choice among things or of a number.
+    fn asked(&self, v: &Value) -> Res<Asked> {
+        let o = object(v)?;
+        let kind = text(field(o, "kind")?)?;
+        let other = || format!("view Prompt {kind}");
+        let offer = object(field(o, "offer")?).map_err(|_| other())?;
+        // (What is of the question itself, or told by the cards offered.)
+        let known = |more: &[&str]| {
+            let all = ["source", "purpose", "names", "variable"];
+            offer.iter().all(|(k, v)| {
+                let k = k.as_str();
+                let none = k == "earlier" && v.as_array().is_some_and(Vec::is_empty);
+                none || all.contains(&k) || more.contains(&k)
+            })
+        };
+        let n = |k: &str| offer.get(k).map(count).transpose();
+        let among = |k: &str, least, most| {
+            let of = self.many(field(offer, k)?)?;
+            Ok::<_, String>(Asked::Among { of, least, most })
+        };
+        Ok(match kind {
+            "ChooseCardFromAmong"
+            | "ChoosePermanent"
+            | "ChooseCardInGraveyard"
+            | "ChooseCardInHand"
+            | "ChooseAttachment"
+            | "ChooseAttackTarget"
+            | "ChooseCopyTarget"
+                if known(&["options"]) =>
+            {
+                among("options", None, None)?
+            }
+            "ChooseOpponent" | "ChoosePlayer" | "ChooseDefender" if known(&["players"]) => {
+                among("players", None, None)?
+            }
+            "ChooseAnyNumberOfPermanents"
+            | "ChooseSacrifices"
+            | "ChooseCardsFromAmong"
+            | "ChooseAnyNumberToReveal"
+            | "ChooseAnyNumberToSacrifice"
+            | "ChooseAnyNumberToDiscard"
+                if known(&["among", "least", "most"]) =>
+            {
+                let of = list(Some(field(offer, "among")?))?.len() as u32;
+                among("among", n("least")?, Some(n("most")?.unwrap_or(of)))?
+            }
+            "Search" if known(&["from", "count"]) => among("from", None, n("count")?)?,
+            "ChooseDiscard" if known(&["from", "count"]) => {
+                among("from", n("count")?, n("count")?)?
+            }
+            "ChooseScry" | "ChooseSurveil" if known(&["from"]) => among("from", None, None)?,
+            "ChooseTargets" if known(&["slots"]) => {
+                // (Several targets are asked for one after the other here.)
+                let slots = list(Some(field(offer, "slots")?))?;
+                let [slot] = slots else {
+                    return Err("view Prompt of several targets".into());
+                };
+                match list(Some(slot))? {
+                    [_, x] => match list(Some(x))? {
+                        [most, of] => Asked::Among {
+                            of: self.many(of)?,
+                            least: None,
+                            most: Some(count(most)?),
+                        },
+                        _ => return Err(other()),
+                    },
+                    _ => return Err(other()),
+                }
+            }
+            "ChooseX" | "ChooseNumber" if known(&["least", "greatest"]) => Asked::Number {
+                least: number(field(offer, "least")?)?,
+                most: offer.get("greatest").map(number).transpose()?,
+            },
+            "ChooseModes" if known(&["among", "least", "most"]) => Asked::Modes {
+                of: list(Some(field(offer, "among")?))?
+                    .iter()
+                    .map(|v| count(v).map(|n| n as usize))
+                    .collect::<Res<_>>()?,
+                least: count(field(offer, "least")?)?,
+                most: count(field(offer, "most")?)?,
+            },
+            "OfferedCast" if known(&["name", "options"]) => Asked::YesNo,
+            "ChooseOptional" if known(&["options"]) => Asked::YesNo,
+            "DeclareAttackers" if known(&["attackers"]) => {
+                Asked::Attackers(self.many(field(offer, "attackers")?)?)
+            }
+            "DeclareBlockers" if known(&["blockers", "attackers"]) => {
+                let v = list(Some(field(offer, "blockers")?))?;
+                let one = |x: &Value| match list(Some(x))? {
+                    [b, a] => Ok((self.recipient(b)?, self.many(a)?)),
+                    _ => Err(other()),
+                };
+                Asked::Blockers(v.iter().map(one).collect::<Res<_>>()?)
+            }
+            _ => return Err(other()),
         })
     }
 }
