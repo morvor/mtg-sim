@@ -350,9 +350,16 @@ fn the_active_player_may_decline_to_pay_for_an_attack_another_player_chose() {
         let wish = bears.map(|b| (b, pl(P1))).to_vec();
         t.answer(P0, DecisionKind::Attackers, Answer::Attackers(wish));
         t.answer_yes(P0, pay);
+        let from = t.asked().len();
         go_to(&mut t, Step::DeclareAttackers);
         assert!(bears.iter().all(|b| !t.g.is_attacking(*b)));
         assert_eq!(t.g.is_attacking(omnath), pay);
+        // Once P0 refuses, P1 chooses again (nothing, here).
+        let asked = t.asked();
+        let chosen = asked[from..]
+            .iter()
+            .filter(|(p, d)| *p == P1 && matches!(d, decision::Decision::DeclareAttackers { .. }));
+        assert_eq!(chosen.count(), if pay { 1 } else { 2 });
         t.g.dirty = true;
         t.g.recompute();
         assert_eq!(t.pt(omnath), if pay { (5, 5) } else { (7, 7) });

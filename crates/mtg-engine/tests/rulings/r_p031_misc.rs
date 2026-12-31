@@ -12,7 +12,7 @@ use crate::r_s17_common::token_copy;
 use crate::r_s25_common::{abilities_from, cast_new};
 use crate::r_s26_common::modify_until_eot;
 use mtg_engine::ability::{Modification, Value};
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
@@ -78,7 +78,8 @@ fn plain_essence(t: &TestGame, id: ObjectId) {
 
 #[test]
 fn essence_of_the_wild_wins_over_clone_and_printed_enters_abilities() {
-    cr!("614.1c", "616.1", "707.5");
+    cr!("614.1c", "616.1", "616.1c", "707.5");
+    question!("no-mercy", "1-7");
     ruling!(
         "Essence of the Wild",
         "If a creature such as Clone is entering under your control, there will be two copy effects to apply: the creature's own and Essence of the Wild's. No matter what order these effects are applied, the creature will be a copy of Essence of the Wild when it enters."
@@ -88,12 +89,26 @@ fn essence_of_the_wild_wins_over_clone_and_printed_enters_abilities() {
         "Other \"enters\" replacement abilities printed on the creature entering won't be applied because the creature will already be Essence of the Wild at that point (and therefore it won't have those abilities)."
     );
     supported("Essence of the Wild");
+    // Clone's own copy effect applied second or first (its creature is chosen in vain).
+    for (first, chosen) in [("Essence of the Wild:", false), ("Clone:", true)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Essence of the Wild");
+        let giant = t.battlefield(P1, "Hill Giant");
+        crate::r_p103_common::prefer_replacement(&mut t, P0, first);
+        t.answer_choose(P0, &[obj(giant)]);
+        let from = t.asked().len();
+        let c = enter(&mut t, P0, "Clone");
+        plain_essence(&t, c);
+        let asked = &t.asked()[from..];
+        assert!(matches!(asked[0].1, Decision::ChooseReplacement { .. }));
+        let offered = asked.iter().any(|(_, d)| {
+            matches!(d, Decision::ChooseEntities { candidates, .. }
+                if candidates.contains(&obj(giant)))
+        });
+        assert_eq!(offered, chosen, "{first}");
+    }
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Essence of the Wild");
-    let giant = t.battlefield(P1, "Hill Giant");
-    t.answer_choose(P0, &[obj(giant)]);
-    let c = enter(&mut t, P0, "Clone");
-    plain_essence(&t, c);
     // Diregraf Ghoul ("enters tapped") and Spike Colony ("enters with four +1/+1
     // counters").
     for name in ["Diregraf Ghoul", "Spike Colony"] {

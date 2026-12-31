@@ -259,8 +259,9 @@ fn duplicant_doesnt_see_the_exiled_cards_counters() {
 
 #[test]
 fn a_token_name_that_is_also_a_card_name_matches_every_creature_name() {
-    cr!("201.2a", "201.4a", "111.4");
+    cr!("201.2a", "201.4a", "111.4", "612.7");
     rulesguru!(646);
+    question!("no-mercy", "3-12");
     supported("Bile Blight");
     let mut t = main_phase(2);
     let seeder = t.battlefield(P0, "Cloudseeder");

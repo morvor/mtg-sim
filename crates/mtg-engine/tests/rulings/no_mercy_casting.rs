@@ -31,11 +31,15 @@ fn illusionary_mask_with_a_double_faced_card_and_with_a_land_creature() {
     let arbor = t.hand(P0, "Dryad Arbor");
     let huntmaster = t.hand(P0, "Huntmaster of the Fells");
     let from = t.asked().len();
-    t.answer(P0, DecisionKind::X, Answer::Number(4));
-    t.answer_choose(P0, &[obj(huntmaster)]);
-    t.answer_yes(P0, true);
-    use_ability(&mut t, P0, mask, "", "RGCC", &[]).unwrap();
-    t.resolve_all();
+    // {R}{C}{C}{C} can't pay {2}{R}{G}.
+    for mana in ["RCCC", "RGCC"] {
+        assert_eq!(t.zone(huntmaster), Zone::Hand(P0));
+        t.answer(P0, DecisionKind::X, Answer::Number(4));
+        t.answer_choose(P0, &[obj(huntmaster)]);
+        t.answer_yes(P0, true);
+        use_ability(&mut t, P0, mask, "", mana, &[]).unwrap();
+        t.resolve_all();
+    }
     // A card without a mana cost is never one that mana could pay for.
     let arbor_offered = t.asked()[from..].iter().any(|(_, d)| {
         matches!(d, Decision::ChooseEntities { candidates, .. }
@@ -148,7 +152,7 @@ fn a_returned_token_of_a_spirit_guide_makes_no_mana() {
 
 #[test]
 fn volcanic_offerings_second_targets_are_the_opponents_choice() {
-    cr!("601.2c", "115.3", "601.7a");
+    cr!("601.2c", "115.3", "601.7", "601.7b");
     question!("no-mercy", "1-18");
     ruling!(
         "Volcanic Offering",
@@ -172,12 +176,15 @@ fn volcanic_offerings_second_targets_are_the_opponents_choice() {
         assert!(!t.on_battlefield(lands[0]) && !t.on_battlefield(bears[0]));
         assert_eq!(t.on_battlefield(lands[1]), same);
         assert_eq!(t.on_battlefield(bears[1]), same);
-        // Nothing the caster controls was ever a possible target.
-        for (_, d) in &t.asked()[from..] {
+        // The caster chose first, and nothing they control was ever a possible target.
+        let mut choosers = Vec::new();
+        for (p, d) in &t.asked()[from..] {
             if let Decision::ChooseTargets { candidates, .. } = d {
+                choosers.push(*p);
                 assert!(mine.iter().all(|m| !candidates.contains(&obj(*m))));
             }
         }
+        assert_eq!(choosers, [P0, P0, P1, P1]);
     }
 }
 

@@ -158,28 +158,37 @@ fn the_cards_put_back_for_all_age_counters_leave_the_graveyard_at_once() {
         "no matter how many cards left your graveyard"
     );
     assert_supported("Desecrated Tomb");
-    let mut t = TestGame::new(2);
-    t.battlefield(P0, "Desecrated Tomb");
-    let ours = ["Grizzly Bears", "Hill Giant", "Memnite", "Savannah Lions"];
-    let ours = ours.map(|c| t.graveyard(P0, c));
-    let theirs = ["Craw Wurm", "Air Elemental"].map(|c| t.graveyard(P1, c));
-    let library = t.library_size(P0);
-    // Two of P0's for each of the first two age counters, and P1's two for the third.
-    let it = t.battlefield(P0, "Jötun Grunt");
-    assert_supported("Jötun Grunt");
-    t.g.add_counters(Entity::Object(it), "age", 2, None);
-    t.advance_to(P1, Step::Upkeep);
-    t.advance_to(P0, Step::Upkeep);
-    t.settle();
-    t.answer_yes(P0, true);
-    for two in [&ours[..2], &theirs[..], &ours[2..]] {
-        let two: Vec<Entity> = two.iter().map(|c| Entity::Object(*c)).collect();
-        t.answer_choose(P0, &two);
+    // The third age counter needs two cards of one graveyard too: six cards, five of them P0's
+    // or three of each player's, aren't enough.
+    for (ours, theirs) in [(4, 2), (5, 1), (3, 3)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Desecrated Tomb");
+        let cards: Vec<ObjectId> = (0..ours).map(|_| t.graveyard(P0, "Memnite")).collect();
+        let others: Vec<ObjectId> = (0..theirs).map(|_| t.graveyard(P1, "Craw Wurm")).collect();
+        let library = t.library_size(P0);
+        let choices = [&cards[..2], &others[..], &cards[2..]];
+        let payable = choices.iter().all(|two| two.len() == 2);
+        let it = t.battlefield(P0, "Jötun Grunt");
+        assert_supported("Jötun Grunt");
+        t.g.add_counters(Entity::Object(it), "age", 2, None);
+        t.advance_to(P1, Step::Upkeep);
+        t.advance_to(P0, Step::Upkeep);
+        t.settle();
+        if payable {
+            t.answer_yes(P0, true);
+            for two in choices {
+                let two: Vec<Entity> = two.iter().map(|c| Entity::Object(*c)).collect();
+                t.answer_choose(P0, &two);
+            }
+        }
+        t.resolve_all();
+        assert_eq!(t.on_battlefield(it), payable, "{}", t.dump_log());
+        // (The Giant itself goes to the graveyard when it's sacrificed.)
+        let left = if payable { (0, 0) } else { (ours + 1, theirs) };
+        assert_eq!((t.graveyard_size(P0), t.graveyard_size(P1)), left);
+        let put_back = if payable { ours } else { 0 };
+        assert_eq!(t.library_size(P0), library + put_back, "{}", t.dump_log());
+        let bats = t.named_on_battlefield("Bat Token");
+        assert_eq!(bats.len(), usize::from(payable), "{}", t.dump_log());
     }
-    t.resolve_all();
-    assert!(t.on_battlefield(it), "{}", t.dump_log());
-    assert_eq!((t.graveyard_size(P0), t.graveyard_size(P1)), (0, 0));
-    assert_eq!(t.library_size(P0), library + 4, "{}", t.dump_log());
-    let bats = t.named_on_battlefield("Bat Token");
-    assert_eq!(bats.len(), 1, "{}", t.dump_log());
 }

@@ -322,6 +322,12 @@ fn volraths_shapeshifter_becomes_whichever_milled_card_is_put_on_top() {
         if !clone_last {
             assert_eq!(t.pt(shifter), (0, 1));
             assert_eq!(t.obj_now(shifter).chars.name, on_top);
+            // The full text of the card has the discard ability, and the effect adds another.
+            let abilities = &t.obj_now(shifter).chars.abilities;
+            let discards = abilities
+                .iter()
+                .filter(|a| a.text.ends_with("Discard a card."));
+            assert_eq!(discards.count(), 2, "{abilities:?}");
         }
     }
 }
