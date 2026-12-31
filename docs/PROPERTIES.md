@@ -51,8 +51,10 @@ Property 13 is part of `hidden`, and 14 of `payment`. `--kind` plays properties 
 `--property`, one of them) in games of that variant.
 
 `copies` takes `--from N --count M` (cards of the pool sorted by name) or `--card NAME`;
-`copies-dynamic` checks every `--stride`th card (default 100) from `--from`; `hidden`,
-`payment` and `damage` check `--games` cases from `--seed` (`--only G` replays case G).
+`copies-dynamic` checks every `--stride`th card (default 100) from `--from`; `hidden`, `actions`,
+`payment` and `damage` check `--games` cases from `--seed` (`--only G` replays case G). With
+`--random-pool FILE` the random decks of `hidden` and `actions` are drawn from the cards FILE names
+(one per line), so that cards about the same rules meet more often.
 Each violation is printed with the command that reproduces it. `MTG_COPY_DEBUG=1` prints
 both games' outcomes and logs for a dynamic copy check (`--card NAME`),
 `MTG_DAMAGE_DEBUG=1` every assignment a combat damage case compares, and `MTG_EXACT_BOARD=1`
@@ -604,6 +606,9 @@ Each was fixed, with a regression test citing the rules:
 | payment (14), the review of the merge with engine-fixes-dec24-2, on random boards | By default a creature was tapped to harmonize a spell for nothing, where its total cost has no generic mana to take off (Lightning Bolt, given harmonize) | 601.2f, 702.180a | none is tapped by default if the total cost stays as it is (`kw/chosen_permanent.rs`, `picks_for`) | `tests/cr/property_tests_3_merge.rs` |
 | actions (9), the runs after the merge with engine-fixes-dec24-2: a fault of the check | An Aura spell that "can't choose an untapped permanent" (Dream Leash) was reported as castable with only untapped permanents there | 601.2c, 303.4a | the check reads that sentence as part of what the Aura may target | `an_aura_spell_that_needs_a_tapped_permanent_isnt_missed_without_one` (mtg-api) |
 | actions (9), the review of the merge with engine-fixes-dec24-2 | A spell that may be cast as though it had flash "if it targets a commander" (Timely Ward) or "a permanent you control" (Flash Photography) was offered at instant speed with no such target that would be legal, and the cast was reversed | 601.2e, 601.3, 601.3b | beginning it that way takes a target of that kind that's legal now or once the card has left its zone (`spell_costs::could_be_proposed_with`) | `flash_for_a_target_is_offered_only_where_there_is_such_a_target`, `flash_for_a_permanent_you_control_is_offered_only_with_one_that_can_be_a_target`, `flash_for_a_target_counts_one_that_may_be_a_target_once_the_card_has_left_its_zone` |
+| actions (9), the review of deep-review-dec25-2, on random decks of cards with permissions to cast: a fault of the check | An Aura cast with disturb (Katilda, Dawnhart Martyr) that has no creature to enchant, as the only one there had protection from white, was reported as unexplained: the check read the front face's text | 303.4a, 601.2c, 702.16b, 702.146a | the back face's characteristics are read (`exact.rs`, `candidates`) | `exact.rs`, `an_aura_spell_cast_with_disturb_isnt_missed_without_a_creature_to_enchant` |
+| actions (9), the review of deep-review-dec25-2: a fault of the check | A face-down Exit Specialist that can't be turned face up under Humility, as it would have no disguise ability face up, was reported as unexplained | 116.2b, 702.37e, 702.168d | something that takes abilities is a possible reason (`exact.rs`) | `exact.rs`, `a_creature_that_loses_its_disguise_isnt_missed_as_one_to_turn_face_up` |
+| actions (9), the review of deep-review-dec25-2: a fault of the check | Flash Photography ("as though it had flash if it targets a permanent you control"), with a few permanents of its player's among about thirty, was reported as offered though it can't be cast: none of the tries chose one of those few | 601.2c, 601.3b | what's offered and none of the tries completed is tried with each candidate as its first target, as the protocol does (`legal.rs`, `can_take`) | `exact.rs`, `a_spell_that_only_one_of_many_targets_lets_be_cast_isnt_reported_as_impossible` |
 
 Not bugs in the rules, but found and handled by the properties:
 
@@ -770,6 +775,7 @@ those after it was merged in again, with engine-fixes-dec24-2 (Dec 26).
 | 14 | the review of that merge, with that corrected: the same boards again, and 200,000 more (seed 12500), 76,588 payable | nothing |
 | 9, 10 | the review of that merge: 60 games (seed 1200): 8,361 decisions, 453,940 things tried, 36,394 listed, of which the default choices completed 36,293; 657,390 objects recomputed | Timely Ward offered at instant speed with no commander to target (in the table, fixed); no layer difference |
 | 14 | the review of that merge, on boards of its own with what the others leave out (mana abilities that cost mana, energy, counters, permanents or cards; convoke, improvise, delve, harmonize and assist; costs with other parts), each spell judged by trying every payment: 55,000 boards of the final code, 29,351 payable | the default X one too small on two of them, with more than five permanents to tap for it (a limit in the register, `default-numbers`). What such boards had found before is in the table |
+| 9, 10 | the review of deep-review-dec25-2 (Dec 31), decks drawn from the 677 cards that permit casting, change what cards elsewhere are, or are cast in ways of their own (`--random-pool`): 80 games (seed 4): 11,407 decisions, 637,528 things tried, 50,537 listed, of which the default choices completed 50,511; 1,584,112 objects recomputed. Before that about 79 games (seed 3), stopped | with seed 4 two faults of the check, with seed 3 two (one of them the same) and the known gap about web-slinging with convoke (docs/agents/engine-gaps.md); no layer difference |
 
 The reasons why things weren't listed in the every-card run, most frequent first: another
 player's ability (904,936), not at sorcery speed (670,277), its permanent is tapped (363,414),
