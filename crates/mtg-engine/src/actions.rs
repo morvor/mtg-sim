@@ -1602,7 +1602,12 @@ impl Game {
         let kind = crate::ability::ReplaceableAction::Mill;
         let counts: Vec<u32> = mills
             .iter()
-            .map(|(p, n)| self.replace_action(kind, *p, None, *n).unwrap_or(0))
+            // (Milling no cards isn't "would mill one or more cards", Bruvac the Grandiloquent
+            // and The Water Crystal.)
+            .map(|(p, n)| match n {
+                0 => 0,
+                _ => self.replace_action(kind, *p, None, *n).unwrap_or(0),
+            })
             .collect();
         let log = crate::replace_log::batch_end(&log);
         crate::replace_log::batch_performed(&log);

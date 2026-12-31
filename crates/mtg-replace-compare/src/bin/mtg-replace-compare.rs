@@ -180,6 +180,7 @@ fn main() {
                     if label.as_ref().is_some_and(|x| !l.contains(x.as_str())) {
                         continue;
                     }
+                    let recs = &*translate::without_replaced_losses(recs);
                     let afters = translate::afters(recs);
                     for g in translate::groups(recs) {
                         if g.applied_count() < min_applied {
