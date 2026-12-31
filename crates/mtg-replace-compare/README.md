@@ -308,18 +308,20 @@ simultaneous event compared as one step, what's done instead of part of it inclu
   `--all-choices` what the damage can come to by any of their choices is compared with what it can
   in the reference, but for what dividing a shield between two sources comes to (ours has a player
   put them in order); five kinds of boards it reports are known: with a replacement effect that
-  damage came too late for (614.5, above), with two redirections that bring one recipient damage
-  (docs/agents/engine-gaps.md), with two activations of Warrior
-  en-Kor's ability (one event in ours, `compare::joined_lots`), with one source's damage to
-  one recipient of which only a part was doubled before the rest was dealt there instead (an
-  effect that adds 2, or halves, applies to each part in ours, CR 614.5, and once to both there),
-  and with permanents that are dealt damage themselves and have others' dealt to them (Palisade
-  Giant and Ancient Adamantoise, or Vigor): the reference asks what's done first with the damage
-  of the first event, so an effect only on that of another one can't be chosen to come before.
-  `--orders` leaves the reference out and gives the same damage in two other orders: by its
-  players' choices it has to come to the same. A difference on a board with a shield for several
-  recipients (Harm's Way) is counted on its own, and shown with `-v`: its player divides it too
-  early (docs/agents/engine-gaps.md, for both).
+  damage came too late for (614.5, above), with two redirections that bring one recipient damage,
+  at once or the second what the first brought elsewhere (docs/agents/engine-gaps.md), with two
+  activations of Warrior en-Kor's ability (one event in ours, `compare::joined_lots`), with one
+  source's damage to one recipient of which only a part was doubled before the rest was dealt
+  there instead (an effect that adds 2, or halves, applies to each part in ours, CR 614.5, and
+  once to both there), and with permanents that are dealt damage themselves and have others' dealt
+  to them (Palisade Giant and Ancient Adamantoise, or Vigor): the reference asks what's done first
+  with the damage of the first event, so an effect only on that of another one can't be chosen to
+  come before. `--orders` leaves the reference out and gives the same damage in two other orders:
+  by its players' choices it has to come to the same. A difference on a board with a shield for
+  several recipients (Harm's Way) is counted on its own, and shown with `-v`: its player divides it
+  too early (docs/agents/engine-gaps.md, for both). With many such cards, boards also differ where
+  what two prevention effects do besides affects each other (a shield counter's and Channel Harm's;
+  same place).
 
 ## Run
 
