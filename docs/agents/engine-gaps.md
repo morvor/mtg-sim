@@ -3457,3 +3457,10 @@ All S, and older than the item.
   "can’t find any cards" (701.23c), as the NetRep has it for exactly these two (Nathan Long, Apr 28, 2014,
   https://apps.magicjudges.org/forum/topic/9735/: "you can search your library, but you won't be able to find anything"). The engine reads the number
   as 0 (107.2) and offers lands and other cards with mana value 0.
+
+## Left by the review of deep-review-dec25-3 (Dec 31), older than the item; no card has the wording
+
+- **"For each card returned this way" after a discard counts the cards discarded** (S; `this_way_sel` in `oracle/patterns/value_results.rs`). "Return all creature
+  cards from your graveyard to your hand, then discard a card. You gain 1 life for each card returned this way." gains 1 life however many were returned:
+  "returned this way" is read as what the last instruction that moved cards moved (`vars::IT`), whatever that instruction does. The pool's cards with another
+  instruction between the two are read right.
