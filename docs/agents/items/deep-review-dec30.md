@@ -26,3 +26,6 @@ MTGO's correction and other evidence an entry already has stays. Do the part "Fo
 - **129, second part**: two players' counters at once with Innkeeper's Talent and Doubling Season. Recommended: change, only that player's (85%).
 - **130, chosen players and creatures**: each of them, as with names. Recommended: change (80%).
 - **134 `spliced-card-stays-revealed-until-the-spell-leaves-the-stack`**: only as the spell is cast (75%); only what players are shown. Not asked yet.
+
+Done, Dec 31 (part 1: the first two sections, and evidence only for 129's second part, 130's players and creatures, 132, 134 and 136). 144 changed; 135, 139 and 141 decided from outside sources, 129, 133, 137, 138, 142 and 146 half by half in their entries, the rest still provisional.
+146 needed an engine change: a replacement effect used before a redirection (Phytohydra's before Pariah's) isn't used again on what it brings (614.5). 129's second part: the engine already has the reading recommended (only that player's), since Dec 25; nothing to change if the user agrees.

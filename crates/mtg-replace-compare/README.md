@@ -220,7 +220,10 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    ours (`compare::joined_lots`), a choice between a redirection that other damage waits for and
    another effect on the damage it's about (Mending Hands and Pariah, with Phytohydra's effect
    waiting for Pariah's; there the redirection comes with the choice that it's waited for,
-   `compare::ordered_what_was_waited_for`), and the same players choosing among the same effects in other
+   `compare::ordered_what_was_waited_for`), since deep-review-dec30 a replacement effect used
+   before a redirection that brings more damage (Phytohydra's before Pariah's on it), which
+   ours doesn't apply to that damage (614.5) and the reference does
+   (`compare::used_before_more_came`), and the same players choosing among the same effects in other
    questions, with choices of theirs in the reference that come to what ours came to
    (`compare::among_the_same`, `compare::another_outcome`),
    `effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it`),

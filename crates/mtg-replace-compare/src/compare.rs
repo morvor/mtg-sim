@@ -681,6 +681,9 @@ struct Differences<'a> {
     /// was applied to several lots of one source's damage at once ([`joined_lots`]), or what it
     /// waited for had a choice of its own ([`ordered_what_was_waited_for`]).
     waited_for_damage: bool,
+    /// A replacement effect was used before more damage came, which it isn't applied to in ours
+    /// ([`used_before_more_came`]).
+    used_before_more: bool,
     /// Damage dealt at the same time, and the players chose among the same effects
     /// ([`among_the_same`]).
     asked_otherwise: bool,
@@ -698,6 +701,7 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
         taken_spells,
         return_to_library_not_offered,
         waited_for_damage,
+        used_before_more,
         asked_otherwise,
     } = *d;
     // (Land Equilibrium applied after Heart of Yavimaya's own effect, the Heart entering
@@ -730,7 +734,9 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
     let (oa, ob) = multiset_diff(ours, theirs);
     // Which of the damage a shield prevents, say: of what's redirected there too in ours, if its
     // player so chose; the reference has it prevent what's dealt there itself first.
-    if waited_for_damage && kinds_in(&["events", "decision", "end state"]) {
+    // Or the damage Pariah has dealt to a Phytohydra whose effect was used on its own first: that
+    // effect had its opportunity in ours (CR 614.5), and the reference applies it again.
+    if (waited_for_damage || used_before_more) && kinds_in(&["events", "decision", "end state"]) {
         return Some("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
     }
     // The choices among the same effects on damage dealt at the same time, asked in other
@@ -974,6 +980,26 @@ fn ordered_what_was_waited_for(g: &Group, t: &Translated) -> bool {
         !c.on_other_damage && t.effect_of(c).is_some_and(|e| waited_for.contains(&e))
     };
     g.steps().any(|s| s.asked && s.cands.iter().any(first))
+}
+
+/// Whether ours used a replacement effect on all of the damage to something when an effect that
+/// would have more dealt to it could still come first (Phytohydra's, not Pariah's on it): it has had
+/// its one opportunity to affect the damage dealt at that time (CR 614.5; the same entry of the
+/// register), so that it isn't applied to what comes. The reference takes that for another event.
+fn used_before_more_came(g: &Group, t: &Translated) -> bool {
+    g.steps().filter(|s| !s.declined).any(|s| {
+        let picked = s.cands.get(s.picked).filter(|c| !c.on_other_damage);
+        let id = picked.and_then(|c| t.effect_of(c));
+        let effect = t.input.effects.iter().find(|e| Some(e.id) == id);
+        s.cands.iter().any(|c| c.on_other_damage)
+            && effect.is_some_and(|e| {
+                let prevents = matches!(
+                    e.action,
+                    r::Action::Prevent { .. } | r::Action::PreventEach { .. }
+                );
+                !prevents && e.shield.is_none() && !e.damage_extent().each_source
+            })
+    })
 }
 
 /// Whether ours has several effects on "the next N damage" (two of Warrior en-Kor's) deal some of
@@ -2629,6 +2655,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 || not_offered
                 || joined_lots(g, &t)
                 || ordered_what_was_waited_for(g, &t),
+            used_before_more: used_before_more_came(g, &t),
             findings: &findings,
             ours: &ours_v,
             theirs: &theirs_v,
