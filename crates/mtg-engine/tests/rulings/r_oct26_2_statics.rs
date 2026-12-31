@@ -425,6 +425,7 @@ fn illusions(t: &TestGame, p: PlayerId) -> (usize, usize) {
 #[test]
 fn who_would_create_a_token_is_settled_before_holo_engineer_and_who_gets_it_after() {
     cr!("614.1a", "616.1b", "616.1e", "616.1g", "111.2");
+    interp!("who-creates-a-token-that-enters-under-another-players-control");
     ruling!(
         "Holo-Engineer",
         "If an effect changes under whose control a token would be created, that effect applies before the effect of Holo-Engineer's last ability applies. If an effect changes under whose control a token would enter the battlefield, that effect applies after the effect of Holo-Engineer's last ability is able to be applied."
@@ -434,7 +435,7 @@ fn who_would_create_a_token_is_settled_before_holo_engineer_and_who_gets_it_afte
     // an opponent's control this turn is created under your control instead." Gather Specimens
     // (P0's): "If a creature would enter the battlefield under an opponent's control this turn,
     // it enters under your control instead." P1 casts Raise the Alarm (two 1/1 Soldiers);
-    // P0 gets the tokens, which are Illusions if ...
+    // P0 gets the tokens, which P1 creates and owns, and which are Illusions if ...
     for (taker, engineer, expected) in [
         // ... the player they're created under the control of, P0, has the Engineer,
         ("Crafty Cutpurse", P0, (2, 0)),
@@ -456,6 +457,8 @@ fn who_would_create_a_token_is_settled_before_holo_engineer_and_who_gets_it_afte
         let case = format!("{taker}, {engineer}'s Engineer");
         assert_eq!(illusions(&t, P0), expected, "{case}: {}", t.dump_log());
         assert_eq!(illusions(&t, P1), (0, 0), "{case}");
+        let owners: Vec<PlayerId> = tokens(&t, P0).iter().map(|id| t.obj(*id).owner).collect();
+        assert_eq!(owners, [P1, P1], "{case}");
     }
     // Tokens that aren't creatures: Gather Specimens takes the Illusions they become. (P1's
     // Holo-Engineer, a Treasure from Strike It Rich.)
