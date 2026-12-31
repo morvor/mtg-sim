@@ -6,11 +6,12 @@
 //! them; a triggered ability with the same trigger condition, source and controller would
 //! have triggered on exactly these events. Events of the current action that haven't been
 //! processed yet count too (CR 608.2h: the value is determined as the instruction is
-//! performed).
+//! performed), and so does the move to the stack of a card considered for casting
+//! ([`being_cast`]).
 
 use crate::ability::{Filter, Tally, TriggerCond};
 use crate::eval::Ctx;
-use crate::events::Event;
+use crate::events::{Event, MoveCause};
 use crate::game::Game;
 use crate::object::Characteristics;
 use crate::object::EventInfo;
@@ -165,6 +166,24 @@ fn turn_events_indexed(
         .chain(g.events.iter().take(later).map(|e| (None, e)))
 }
 
+/// The move to the stack of the card whose casting is considered ([`Ctx::casting_card`]): one
+/// of the turn's events by the time its targets are chosen and its cost is determined (CR
+/// 601.2a, 601.2c, 601.2f), as "if one or more cards left your graveyard this turn" finds it of
+/// a spell cast from there. None once it has happened.
+fn being_cast(g: &Game, ctx: &Ctx) -> Option<Event> {
+    let card = ctx.casting_card?;
+    let from = g.obj(card).zone;
+    (from != Zone::Stack).then_some(Event::ZoneChange {
+        old: card,
+        new: card,
+        from,
+        to: Zone::Stack,
+        cause: MoveCause::Cast,
+        by: None,
+        lookback: None,
+    })
+}
+
 /// How many of this turn's events had happened when the ability being evaluated triggered
 /// (its trigger event's [`EventInfo::turn_events_seen`]); `None` outside a triggered
 /// ability, and as it triggers.
@@ -242,7 +261,9 @@ fn count_events(
     // The events simultaneous with the one an ability is triggering on count too
     // (`Game::batch_ahead`): excess damage dealt along with the damage being looked at
     // (CR 120.10), lands entering together (Tunnel Ignus).
-    for (i, ev) in turn_events_indexed(g, until) {
+    let cast = being_cast(g, ctx);
+    let events = turn_events_indexed(g, until).chain(cast.iter().map(|e| (None, e)));
+    for (i, ev) in events {
         for info in matches_at(g, cond, ctx, i, ev) {
             match tally {
                 Tally::Events => n += 1,
