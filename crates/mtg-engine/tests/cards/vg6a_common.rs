@@ -7,6 +7,7 @@
 #![allow(dead_code)]
 
 pub use super::vg4a_common::{fork, last_modes, left_to, modes, modes_asked};
+pub use super::vg4f_common::crown;
 pub use super::vg4i_common::{clear_stack, counter_it};
 pub use super::vg6_common::*;
 use std::collections::BTreeMap;
@@ -64,7 +65,7 @@ pub enum Ch {
 }
 pub use Ch::*;
 
-const KINDS: [&str; 41] = [
+const KINDS: [&str; 47] = [
     "+1/+1",
     "-1/-1",
     "loyalty",
@@ -106,6 +107,12 @@ const KINDS: [&str; 41] = [
     "verse",
     "age",
     "page",
+    "depletion",
+    "pain",
+    "shred",
+    "fuse",
+    "rejection",
+    "+0/+1",
 ];
 
 /// The kind of counter as a text of the list above.
@@ -704,6 +711,12 @@ pub fn could_choose(t: &TestGame, n: (u32, u32), modes: &[usize]) {
 /// `ids`.
 #[track_caller]
 pub fn tgt_back(t: &TestGame, i: usize, ids: &[ObjectId]) {
+    tgt_n_back(t, i, (1, 1), ids);
+}
+
+/// The same for `n` targets.
+#[track_caller]
+pub fn tgt_n_back(t: &TestGame, i: usize, n: (u32, u32), ids: &[ObjectId]) {
     let all = t.offered().into_iter().rev().filter_map(|(q, d)| match d {
         Decision::ChooseTargets {
             candidates,
@@ -717,7 +730,7 @@ pub fn tgt_back(t: &TestGame, i: usize, ids: &[ObjectId]) {
     let v: Vec<String> = c.iter().map(|e| label(t, e)).collect();
     let want: Vec<Entity> = ids.iter().map(|i| obj(*i)).collect();
     assert!(exactly(&c, &want), "offered as targets: {v:?}");
-    assert_eq!((min, max), (1, 1), "how many targets");
+    assert_eq!((min, max), n, "how many targets");
 }
 
 /// Runs `f` with P0's queued answers put aside.
@@ -1013,4 +1026,169 @@ pub fn departs(t: &mut TestGame, id: ObjectId, z: Zone) {
     let cur = t.g.current(id);
     t.g.move_object(cur, z, MoveCause::Effect, None);
     stacked(t, 1, "it moved");
+}
+
+/// P0 casts `n` for its mutate cost (paid with `lands`) onto `target`, on top or under it, and
+/// it resolves (in P1's main phase); exactly `k` abilities trigger. They stay on the stack.
+#[track_caller]
+pub fn mutates(t: &mut TestGame, n: &str, lands: &[&str], target: ObjectId, top: bool, k: usize) {
+    for l in lands {
+        t.battlefield(P0, l);
+    }
+    let c = t.hand(P0, n);
+    let merged = |t: &TestGame| mtg_engine::merge::physical_components(&t.g, target).len();
+    let was = merged(t).max(1);
+    let q = std::mem::take(&mut t.script.lock().unwrap().queues[0]);
+    let side = Answer::Index(if top { 0 } else { 1 });
+    t.answer(P0, DecisionKind::Option, side);
+    jump(t, P0);
+    t.cast(P0, c)
+        .method(CastMethod::Keyword(K::Mutate))
+        .target(target)
+        .go();
+    t.script.lock().unwrap().queues[0].extend(q);
+    jump(t, P1);
+    t.resolve();
+    stacked(t, k, "it mutated");
+    assert_eq!(merged(t), was + 1);
+}
+
+/// With `card` in P0's graveyard whose ability returns it to `to` (`paid` mana, which P0 may
+/// pay, or nothing): `event` makes it trigger once; P0 declines (`yes` = false) or accepts.
+#[track_caller]
+pub fn may_return_itself(
+    t: &mut TestGame,
+    card: ObjectId,
+    to: &[Ch],
+    paid: &[&str],
+    mut event: impl FnMut(&mut TestGame),
+) {
+    let lands: Vec<_> = paid.iter().map(|l| t.battlefield(P0, l)).collect();
+    for yes in [false, true] {
+        event(t);
+        t.answer_yes(P0, yes);
+        let mut want = vec![Asks(P0)];
+        if yes {
+            want.extend_from_slice(to);
+            if !paid.is_empty() {
+                want.push(Paid(P0, paid.len() as i32));
+            }
+        }
+        top_does(t, &want);
+        clear_stack(t);
+        assert!(lands.iter().all(|l| tapped(t, *l) == yes));
+    }
+    assert_ne!(t.zone(card), GRAVE);
+}
+
+/// In P0's next turn: other creatures of P0's attack, and nothing triggers; then `c` attacks P1
+/// with two others and exactly one ability triggers. It stays on the stack. (An opponent's
+/// `c`'s ability is its own.)
+#[track_caller]
+pub fn attacks_1(t: &mut TestGame, c: ObjectId) -> [ObjectId; 2] {
+    t.g.players[1].life = 99;
+    next_main(t, P0);
+    aside(t, |t| {
+        let v = ["Watchwolf", "Memnite", "Hill Giant"].map(|o| t.battlefield(P0, o));
+        attack_n(t, &v, 0);
+        end_combat(t);
+        for o in v {
+            vanish(t, o);
+        }
+    });
+    let others = ["Hill Giant", "Shimmer Myr"].map(|o| t.battlefield(P0, o));
+    attack_n(t, &[c, others[0], others[1]], 1);
+    others
+}
+
+/// This turn's combat ends, nothing resolves any more, and P0 is in the beginning of another
+/// combat phase of the same turn, with `c` untapped.
+#[track_caller]
+pub fn again(t: &mut TestGame, c: ObjectId) {
+    let turn = t.g.turn.number;
+    clear_stack(t);
+    t.g.add_extra_combat(false);
+    t.advance_to(P0, Step::EndOfCombat);
+    clear_stack(t);
+    t.clear_answers();
+    untap(t, c);
+    t.advance_to(P0, Step::BeginningOfCombat);
+    assert_eq!(t.g.turn.number, turn, "the same turn");
+}
+
+/// `c`, which attacked, attacks again this turn, and one ability triggers again.
+#[track_caller]
+pub fn attacks_again(t: &mut TestGame, c: ObjectId) {
+    again(t, c);
+    attack_n(t, &[c], 1);
+    clear_stack(t);
+    t.clear_answers();
+}
+
+/// `c` deals noncombat damage to P1 and combat damage to a creature that blocks it, and other
+/// creatures deal combat damage to P1: nothing triggers. It deals combat damage to P0, "a
+/// player" too, and that ability is countered. Then, the same turn, `c` deals combat damage to
+/// `to`, and exactly one ability triggers. It stays on the stack.
+#[track_caller]
+pub fn connects(t: &mut TestGame, c: ObjectId, to: Entity) {
+    t.g.players[1].life = 99;
+    aside(t, |t| {
+        next_main(t, P0);
+        pings_n(t, c, pl(P1), 0);
+        let v = ["Watchwolf", "Hill Giant", "Shimmer Myr"].map(|o| t.battlefield(P0, o));
+        with_p1p1_on(t, v[0], 1);
+        let wall = t.battlefield(P1, "Steel Wall");
+        t.g.deal_damage(c, obj(wall), 1, true);
+        stacked(t, 0, "combat damage was dealt to a creature");
+        for o in v {
+            t.g.deal_damage(o, pl(P1), 1, true);
+        }
+        stacked(t, 0, "untapped creatures dealt combat damage");
+        strikes_quietly(t, &v.map(|o| (o, pl(P1))), &[]);
+        for o in v {
+            vanish(t, o);
+        }
+        vanish(t, wall);
+        next_main(t, P0);
+        t.g.deal_damage(c, pl(P0), 1, true);
+        stacked(t, 1, "it dealt combat damage to its controller");
+        clear_stack(t);
+    });
+    strikes_n(t, &[(c, to)], 1);
+}
+
+/// Many creatures and other permanents of both players, as decoys of "each creature".
+pub struct Table {
+    /// P0's Watchwolf (3/3 green and white), Memnite (1/1 colorless artifact, tapped), and a
+    /// 1/1 white Soldier token.
+    pub mine: [ObjectId; 3],
+    /// P1's Hill Giant (3/3 red), Watchwolf (tapped), a token as above, and P0's Craw Wurm.
+    pub theirs: [ObjectId; 4],
+}
+
+/// Lays out a [`Table`], with a Sol Ring and a Forest for each player.
+pub fn table(t: &mut TestGame) -> Table {
+    let [a, b] = ["Watchwolf", "Memnite"].map(|c| t.battlefield(P0, c));
+    let [x, y] = ["Hill Giant", "Watchwolf"].map(|c| t.battlefield(P1, c));
+    let w = t.battlefield(P0, "Craw Wurm");
+    give(t, w, P1);
+    tap(t, b);
+    tap(t, y);
+    for p in [P0, P1] {
+        t.battlefield(p, "Sol Ring");
+        t.battlefield(p, "Forest");
+    }
+    let (m, n) = (one_token(t, P0), one_token(t, P1));
+    Table {
+        mine: [a, b, m],
+        theirs: [x, y, n, w],
+    }
+}
+
+/// 30 more cards of no name on top of P0's library.
+pub fn restock(t: &mut TestGame) {
+    let def = (*filler_card()).clone();
+    for _ in 0..30 {
+        t.custom(P0, def.clone(), LIB);
+    }
 }
