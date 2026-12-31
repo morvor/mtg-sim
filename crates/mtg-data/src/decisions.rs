@@ -803,7 +803,8 @@ pub const LOW_CONFIDENCE: &[&str] = &[
 /// with the words around its first occurrence (a reviewer judges whether it is about this
 /// decision). An occurrence in a sentence naming another register entry of `ids` is about
 /// that entry, and isn't counted, unless the sentence also says "this decision" (or "this
-/// entry", "this reading", "this call").
+/// entry", "this reading", "this call"). Nor is one quoted after a link in its sentence: the
+/// doubt is the linked source's (a judge's, a rules manager's).
 pub fn low_confidence(e: &Entry, ids: &BTreeSet<&str>) -> Vec<(&'static str, String)> {
     let mut found: Vec<(&'static str, String)> = Vec::new();
     // The sentences (field, start) a mark was found in: another mark there is the same one.
@@ -827,7 +828,12 @@ pub fn low_confidence(e: &Entry, ids: &BTreeSet<&str>) -> Vec<(&'static str, Str
                     && !["this decision", "this entry", "this reading", "this call"]
                         .iter()
                         .any(|w| l.contains(w));
-                if about_another {
+                let at = p - s;
+                let of_a_source = sentence[..at].contains("https://")
+                    && quotations(sentence)
+                        .iter()
+                        .any(|(from, to, _)| (*from..*to).contains(&at));
+                if about_another || of_a_source {
                     continue;
                 }
                 if !seen.contains(&(f, s)) {
