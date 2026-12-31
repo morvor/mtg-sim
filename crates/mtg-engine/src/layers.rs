@@ -3111,15 +3111,33 @@ pub fn arc_chars(c: Characteristics) -> Arc<Characteristics> {
     Arc::new(c)
 }
 
-/// Whether an object with `chars` is a land with a basic land type, which has that type's
-/// intrinsic mana ability wherever it is (CR 305.6). On the battlefield the layer system has
-/// given it the ability, or an effect has taken it away.
+/// Whether an object with the printed `chars` is a land with a basic land type, which has that
+/// type's intrinsic mana ability (CR 305.6).
 pub fn has_intrinsic_mana_ability(chars: &Characteristics) -> bool {
     chars.is_land()
         && chars
             .subtypes
             .iter()
             .any(|s| intrinsic_mana_ability(s).is_some())
+}
+
+/// The intrinsic mana abilities (CR 305.6) that an object with `chars` in `zone` has and
+/// `chars.abilities` doesn't show: those of a card in a library or outside the game, where
+/// characteristics aren't computed ([`Game::live_objects`]). Anywhere else the layer system has
+/// given a land with a basic land type the ability, and an effect may have taken it away
+/// (CR 613.1f: "Cards in graveyards lose all abilities").
+pub fn unlisted_intrinsic_abilities(zone: Zone, chars: &Characteristics) -> Vec<Ability> {
+    if !matches!(zone, Zone::Library(_) | Zone::Outside(_)) || !chars.is_land() {
+        return vec![];
+    }
+    // (A library is computed while an effect reaches it: "creature cards you own that aren't on
+    // the battlefield".)
+    let listed = |a: &Ability| chars.abilities.iter().any(|b| b.uid == a.uid);
+    let types = chars.subtypes.iter();
+    types
+        .filter_map(|s| intrinsic_mana_ability(s))
+        .filter(|a| !listed(a))
+        .collect()
 }
 
 /// The intrinsic "{T}: Add [mana]" ability of a basic land type (CR 305.6).

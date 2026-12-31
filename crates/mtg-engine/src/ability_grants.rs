@@ -69,8 +69,11 @@ pub fn selected(which: &AbilitySelection, a: &AbilityDef) -> bool {
 /// abilities, and the abilities of such kinds of other keywords.
 pub fn gained_from(g: &Game, which: &AbilitySelection, from: ObjectId) -> Vec<Ability> {
     let mut out = Vec::new();
-    let abilities = &g.obj(from).chars.abilities;
-    for a in abilities {
+    let o = g.obj(from);
+    let abilities = &o.chars.abilities;
+    // CR 305.6: a Dryad Arbor card on top of a library has "{T}: Add {G}".
+    let intrinsic = crate::layers::unlisted_intrinsic_abilities(o.zone, &o.chars);
+    for a in abilities.iter().chain(&intrinsic) {
         match &a.kind {
             AbilityKind::Keyword(k) => {
                 let derived = crate::keyword_impls::derived_abilities(k);
