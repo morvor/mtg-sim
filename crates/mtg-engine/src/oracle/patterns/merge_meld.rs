@@ -4,7 +4,9 @@
 
 use super::{AbilityPattern, ConditionPattern, EffectPattern, TriggerPattern};
 use crate::ability::*;
-use crate::merge::{MELD_EFFECT, MELD_PAIR_CONDITION, MUTATES_SELF};
+use crate::merge::{
+    MELD_ATTACKING_PAIR, MELD_EFFECT, MELD_ENTERS_ATTACKING, MELD_PAIR_CONDITION, MUTATES_SELF,
+};
 use crate::oracle::effects::Builder;
 use crate::oracle::phrases::end;
 use crate::oracle::CompileContext;
@@ -22,30 +24,44 @@ fn mutates_trigger(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     }
 }
 
-/// "exile them, then meld them into [its meld result]".
+/// The card called `name` in the text of a meld ability (lowercase, "~" for this card's short
+/// name, spaces written "_" by [`meld_block`]), as its name is written on it.
+fn card_called(name: &str) -> Option<&'static str> {
+    let this = crate::oracle::card_name();
+    let short = this.split(',').next()?;
+    let name = name.replace('_', " ").replace('~', short);
+    Some(mtg_data::cards().by_name(&name)?.name.as_str())
+}
+
+/// "a creature named [name]", with the name as it's written on the card.
+fn partner(phrase: &str) -> Option<String> {
+    let (kind, name) = phrase.split_once(" named ")?;
+    Some(format!("{kind} named {}", card_called(name)?))
+}
+
+/// "exile this and [its meld partner], then meld them into [result]" (after [`meld_block`]).
 fn meld_into(l: &str, _b: &mut Builder) -> Option<Effect> {
-    let result = end(l).strip_prefix("exile them, then meld them into ")?;
-    let result = match result {
-        "" => return None,
-        MELD_RESULT => "",
-        r => r,
-    };
-    Some(Effect::Custom(format!("{MELD_EFFECT}{result}").into()))
+    let r = end(l).strip_prefix("exile this and ")?;
+    let (with, result) = r.split_once(", then meld them into ")?;
+    let (with, result) = (partner(with)?, card_called(result)?);
+    Some(Effect::Custom(
+        format!("{MELD_EFFECT}{with}|{result}").into(),
+    ))
 }
 
-/// "you both own and control this and its meld partner" (after [`meld_block`]).
+/// "you both own and control this and [its meld partner]" (after [`meld_block`]).
 fn own_and_control_pair(c: &str) -> Option<Condition> {
-    (end(c) == format!("you both own and control this and {MELD_PARTNER}"))
-        .then(|| Condition::Custom(SmolStr::new(MELD_PAIR_CONDITION)))
+    let with = end(c).strip_prefix("you both own and control this and ")?;
+    let with = partner(with)?;
+    Some(Condition::Custom(
+        format!("{MELD_PAIR_CONDITION}{with}").into(),
+    ))
 }
-
-const MELD_PARTNER: &str = "its meld partner";
-const MELD_RESULT: &str = "its meld result";
 
 /// "…if [condition and] you both own and control [this] and a creature named [partner],
 /// [you may pay … If you do,] exile them, then meld them into [result]." The names may
-/// contain commas, so they're replaced by references to the meld pair and its result
-/// before the ability is parsed; a condition joined to it with "and" is parsed apart.
+/// contain commas and "and", so each is written as one word before the ability is parsed, and
+/// "them" as the two it means; a condition joined to it with "and" is parsed apart.
 fn meld_block(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let text = block.trim();
     // ASCII lowercasing keeps byte offsets the same as in `text`.
@@ -60,11 +76,16 @@ fn meld_block(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
         .iter()
         .filter_map(|p| lower[named..].find(p).map(|k| k + named))
         .min()?;
+    // "~ and a creature named [partner]".
+    let (_, with) = text[i + own.len()..j].split_once(" and ")?;
+    let (kind, name) = with.split_once(" named ")?;
+    let with = format!("{kind} named {}", name.replace(' ', "_"));
     // The result's name ends its sentence.
     let after = m + meld.len();
     let k = lower[after..]
         .find(". ")
         .map_or(text.len(), |k| k + after + 1);
+    let result = text[after..k].trim_end_matches('.').replace(' ', "_");
     // "if [condition] and you both own and control …".
     let mut extra = None;
     if lower[..i].ends_with(" and ") {
@@ -74,10 +95,10 @@ fn meld_block(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
         i = if_at + 3;
     }
     let rewritten = format!(
-        "{}{own}this and {MELD_PARTNER}{}{meld}{MELD_RESULT}{}",
+        "{}{own}this and {with}{}, exile this and {with}, then meld them into {result}.{}",
         &text[..i],
         &text[j..m],
-        if k < text.len() { &text[k..] } else { "." },
+        &text[k..],
     );
     let mut out = crate::oracle::parse_ability(&rewritten, ctx)?;
     for a in out.iter_mut() {
@@ -99,14 +120,13 @@ inventory::submit! { AbilityPattern { name: "meld pair abilities", priority: 0, 
 /// "If ~ and a creature named [partner] are attacking, and you both own and control them,
 /// exile them, then meld them into [result]" (Mishra, Claimed by Gix).
 fn meld_attacking_pair(l: &str, _b: &mut Builder) -> Option<Effect> {
-    let l = end(l.trim());
-    let r = l.strip_prefix("if ~ and a creature named ")?;
-    let (_partner, rest) = r.split_once(" are attacking, and you both own and control them, ")?;
+    let r = end(l.trim()).strip_prefix("if ~ and ")?;
+    let (with, rest) = r.split_once(" are attacking, and you both own and control them, ")?;
     let result = rest.strip_prefix("exile them, then meld them into ")?;
-    if result.is_empty() {
-        return None;
-    }
-    Some(Effect::Custom(crate::merge::MELD_ATTACKING_PAIR.into()))
+    let (with, result) = (partner(with)?, card_called(result)?);
+    Some(Effect::Custom(
+        format!("{MELD_ATTACKING_PAIR}{with}|{result}").into(),
+    ))
 }
 
 inventory::submit! { EffectPattern { name: "if ~ and its meld partner are attacking, meld them", priority: 0, parse: meld_attacking_pair } }
@@ -116,24 +136,17 @@ fn meld_enters_attacking(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     if end(l.trim()) != "it enters tapped and attacking" {
         return false;
     }
-    fn last(e: &mut Effect) -> Option<&mut Effect> {
+    fn last(e: &mut Effect) -> Option<&mut SmolStr> {
         match e {
             Effect::Seq(v) => v.last_mut().and_then(last),
-            Effect::Custom(n) if n.as_str() == crate::merge::MELD_ATTACKING_PAIR => Some(e),
+            Effect::Custom(n) if n.starts_with(MELD_ATTACKING_PAIR) => Some(n),
             _ => None,
         }
     }
-    let Some(e) = last(prev) else {
+    let Some(n) = last(prev) else {
         return false;
     };
-    *e = Effect::Custom(
-        format!(
-            "{}{}",
-            crate::merge::MELD_ATTACKING_PAIR,
-            crate::merge::MELD_ENTERS_ATTACKING
-        )
-        .into(),
-    );
+    *n = format!("{n}{MELD_ENTERS_ATTACKING}").into();
     true
 }
 

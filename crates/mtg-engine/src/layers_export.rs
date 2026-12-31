@@ -357,6 +357,19 @@ impl Tx<'_> {
             if crate::kw::prototype::is_prototyped(o) {
                 return Err("prototype".into());
             }
+            // What merged with a permanent is applied among the copy effects (CR 731.2a): not
+            // modelled. Without one, the merged permanent's values are given as printed ones.
+            if !crate::merge::components(g, id).is_empty() {
+                let copy = |e: &ContinuousEffect| {
+                    let on_it = matches!(&e.affected, Affected::Objects(v) if v.contains(&id));
+                    on_it && e.layer1.is_some()
+                };
+                let values = |c: &Characteristics| serde_json::to_string(c).ok();
+                let copied = !o.face_down && values(&o.base) != values(&o.copiable);
+                if copied || g.effects.iter().any(copy) {
+                    return Err("copy effect on a merged permanent".into());
+                }
+            }
             if o.chars.has_subtype("Room") || o.base.has_subtype("Room") {
                 return Err("room".into());
             }

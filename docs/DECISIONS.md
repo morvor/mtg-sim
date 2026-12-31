@@ -7,7 +7,7 @@ Every judgment call the engine makes about the rules (a reading of an ambiguous 
 Sections:
 
 - [Decided by the user](#decided-by-the-user) (204): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
-- [Decided by the sources](#decided-by-the-sources) (82): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; or outside sources (a judge's or a rules manager's answer) settled it ("Settled from outside sources, <date>"), which the user can overrule; one line each, with that basis.
+- [Decided by the sources](#decided-by-the-sources) (83): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; or outside sources (a judge's or a rules manager's answer) settled it ("Settled from outside sources, <date>"), which the user can overrule; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (111): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
 - [Provisional](#provisional) (34): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
@@ -15,7 +15,7 @@ Sections:
 - [Policies the user set](#policies-the-user-set) (17): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-431 register entries: 204 decided by the user, 82 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 34 provisional, 0 needing a source line.
+432 register entries: 204 decided by the user, 83 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 34 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -921,6 +921,7 @@ The basis is the entry's sentence that names the source.
 - **`doesnt-remove-auras-exempts-only-those-attached`**: "This effect doesn't remove Auras" keeps the Auras already attached and lets no new one in ([zones-objects](interpretations/zones-objects.md#doesnt-remove-auras-exempts-only-those-attached-this-effect-doesnt-remove-auras-keeps-the-auras-already-attached-and-lets-no-new-one-in)). Basis: Settled from outside sources, Dec 24 (702.16n as it stands; Matt Tabak of Wizards in 2025).
 - **`already-on-the-battlefield-isnt-put-onto-it`**: Returning to the battlefield what is on the battlefield already does nothing: it stays the same object ([zones-objects](interpretations/zones-objects.md#already-on-the-battlefield-isnt-put-onto-it-returning-to-the-battlefield-what-is-on-the-battlefield-already-does-nothing-it-stays-the-same-object)). Basis: Settled from outside sources, Dec 24 (Cranial Insertion 1037, on this case).
 - **`manifested-card-is-a-creature-card-as-it-is-on-the-battlefield`**: Whether a manifested card "is a creature card" goes by the card types printed on it, so a God can be turned face up whatever the devotion, and Grist can't ([zones-objects](interpretations/zones-objects.md#manifested-card-is-a-creature-card-as-it-is-on-the-battlefield-whether-a-manifested-card-is-a-creature-card-goes-by-the-card-types-printed-on-it-so-a-god-can-be-turned-face-up-whatever-the-devotion-and-grist-cant)). Basis: Settled from outside sources, Dec 24 (Cranial Insertion 1545 and 1515, on the Gods).
+- **`any-meld-pair-among-the-exiled-cards-melds`**: "Exile them, then meld them into [result]" melds the two cards of a meld pair among all the cards the two permanents became, whatever the ability calls them; the others stay in exile ([zones-objects](interpretations/zones-objects.md#any-meld-pair-among-the-exiled-cards-melds-exile-them-then-meld-them-into-result-melds-the-two-cards-of-a-meld-pair-among-all-the-cards-the-two-permanents-became-whatever-the-ability-calls-them-the-others-stay-in-exile)). Basis: Settled from outside sources, Dec 30 (two answers of the Magic Rules NetRep).
 
 ## Decided by the coordinator or a worker
 

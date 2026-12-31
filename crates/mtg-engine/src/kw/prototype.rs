@@ -87,24 +87,22 @@ fn paid(cast: Option<&CastInfo>) -> bool {
 
 /// Layer 1: prototyped spells and permanents have the prototype's power, toughness, mana
 /// cost and color as their own characteristics, part of the copiable values (CR 719.2a,
-/// 719.3b). Called as characteristics are computed, before copy effects.
+/// 719.3b). Called as characteristics are computed, before copy effects. (What a merged
+/// permanent's components contribute is worked out for each, [`as_cast`].)
 pub fn prototyped_characteristics(g: &mut Game, live: &[ObjectId]) {
     for id in live {
-        let o = &g.objects[id.0 as usize];
-        if o.face_down || !is_prototyped(o) {
-            continue;
+        let o = &mut g.objects[id.0 as usize];
+        if !o.face_down && is_prototyped(o) {
+            apply(&mut o.chars);
         }
-        // A merged permanent has only its topmost component's characteristics (CR 731.2a):
-        // the prototype's only if the prototyped card is the one on top
-        // (`merge::new_component` keeps how it was cast).
-        if let Some(top) = o.merged_with.first() {
-            if !paid(g.obj(*top).cast.as_deref()) {
-                continue;
-            }
-        }
-        let mut c = std::mem::take(&mut g.objects[id.0 as usize].chars);
-        apply(&mut c);
-        g.objects[id.0 as usize].chars = c;
+    }
+}
+
+/// The characteristics `c` of the component `o` of a merged permanent are its prototype's if
+/// it was cast prototyped (`merge::new_component` keeps how it was cast).
+pub fn as_cast(o: &GameObject, c: &mut Characteristics) {
+    if paid(o.cast.as_deref()) {
+        apply(c);
     }
 }
 

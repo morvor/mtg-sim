@@ -187,10 +187,8 @@ impl KeywordRules for ReferentsValues4 {
             // cards if it was melded or merged (CR 713.8c, 731.3c).
             let sacrificed = ctx.vars.get(&vars::SACRIFICED);
             return Some(!sacrificed.is_some_and(|v| {
-                v.iter().filter_map(|e| e.object()).any(|o| {
-                    let now = g.current(o);
-                    o == id || crate::merge::found_objects(g, now).contains(&id)
-                })
+                let mut them = v.iter().filter_map(|e| e.object());
+                them.any(|o| o == id || crate::merge::current_objects(g, o).contains(&id))
             }));
         }
         None

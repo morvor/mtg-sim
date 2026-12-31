@@ -13,8 +13,10 @@
 //! [`found_objects`]). Stickers on it stay with only one of the objects it becomes,
 //! chosen by its owner (CR 123.5c).
 
-use crate::ability::{vars, Condition, Effect, Filter, LibraryPosition, Sel, Var};
-use crate::card::{CardDb, CardDef};
+use crate::ability::{
+    vars, Condition, Effect, Filter, LibraryPosition, PlayerRel, Sel, Var, ZoneKind,
+};
+use crate::card::{CardDb, CardDef, PrintedCard};
 use crate::copy_rules::asks_for_cards;
 use crate::eval::Ctx;
 use crate::events::{Event, MoveCause};
@@ -33,7 +35,7 @@ pub struct MergeState {
     /// first of them (the one `Game::current` follows).
     pub left_together: BTreeMap<ObjectId, Vec<ObjectId>>,
     /// A merged or melded commander is being put into the command zone instead of into
-    /// this zone: its components that aren't commanders go there instead (CR 903.9c).
+    /// this zone: its cards that aren't commanders go there (CR 903.9c).
     pub commander_split: Option<(Zone, LibraryPosition)>,
 }
 
@@ -42,15 +44,17 @@ pub struct MergeState {
 pub const MUTATES: &str = "mutates";
 /// `TriggerCond::Custom` name of "Whenever this creature mutates".
 pub const MUTATES_SELF: &str = "mutates:self";
-/// `Effect::Custom` name prefix of "exile them, then meld them into [result]"; the
-/// result's name follows (empty: the source's meld result).
-pub const MELD_EFFECT: &str = "meld into:";
-/// `Condition::Custom` name: "you both own and control [this] and its meld partner".
-pub const MELD_PAIR_CONDITION: &str = "own and control meld pair";
-/// `Effect::Custom`: "If ~ and a creature named [partner] are attacking, and you both own
-/// and control them, exile them, then meld them into [result]." (Mishra, Claimed by Gix);
-/// with [`MELD_ENTERS_ATTACKING`] after it, "It enters tapped and attacking."
-pub const MELD_ATTACKING_PAIR: &str = "meld attacking pair";
+/// `Condition::Custom` name prefix of "you both own and control [this] and [its meld partner]";
+/// the partner follows as the ability names it, "a creature named Bruna, the Fading Light".
+pub const MELD_PAIR_CONDITION: &str = "own and control meld pair:";
+/// `Effect::Custom` name prefix of "exile them, then meld them into [result]"; the partner
+/// follows, as in [`MELD_PAIR_CONDITION`], then "|" and the result's name.
+pub const MELD_EFFECT: &str = "meld with:";
+/// `Effect::Custom` name prefix of "If ~ and [its meld partner] are attacking, and you both own
+/// and control them, exile them, then meld them into [result]." (Mishra, Claimed by Gix),
+/// followed by the two names as in [`MELD_EFFECT`]; with [`MELD_ENTERS_ATTACKING`] after
+/// them, "It enters tapped and attacking."
+pub const MELD_ATTACKING_PAIR: &str = "meld attacking pair:";
 /// Suffix of [`MELD_ATTACKING_PAIR`]: the melded permanent enters tapped and attacking.
 pub const MELD_ENTERS_ATTACKING: &str = ":enters tapped and attacking";
 
@@ -71,6 +75,30 @@ pub fn physical_components(g: &Game, id: ObjectId) -> Vec<ObjectId> {
 /// Whether `id` is a merged permanent (represented by more than one card or token).
 pub fn is_merged(g: &Game, id: ObjectId) -> bool {
     physical_components(g, id).len() > 1
+}
+
+/// The components of a permanent that objects have merged with, topmost first: a melded
+/// permanent among them is one. Empty for any other permanent, also a melded one.
+pub fn components(g: &Game, id: ObjectId) -> &[ObjectId] {
+    let o = g.obj(id);
+    let melded = |o: &GameObject| o.face == FaceState::Melded;
+    // (A merged permanent whose topmost component is melded has that one's face.)
+    let only_melded = melded(o) && !o.merged_with.iter().take(1).any(|c| melded(g.obj(*c)));
+    if only_melded {
+        return &[];
+    }
+    &o.merged_with
+}
+
+/// The two cards of the melded permanent that `id` is, or that is its topmost component (whose
+/// characteristics it has, CR 731.2a). Empty for any other object.
+pub fn melded_cards(g: &Game, id: ObjectId) -> &[ObjectId] {
+    let o = g.obj(id);
+    if o.face != FaceState::Melded {
+        return &[];
+    }
+    let top = components(g, id).first();
+    top.map_or(&o.merged_with, |top| &g.obj(*top).merged_with)
 }
 
 /// A new component representing the card or token `obj` is (outside every zone). A
@@ -96,10 +124,9 @@ fn new_component(g: &mut Game, obj: ObjectId) -> ObjectId {
         c.linked_choices
             .insert(crate::ability::PREGAME_LINK, ch.clone());
     }
-    // A double-faced token (CR 707.8a) is a double-faced component (CR 731.2i, 731.2j).
-    if o.kind == ObjKind::Token && double_faced_card(&o).is_some() {
-        c.card = o.card.clone();
-    }
+    // A token keeps the card it's a copy of: a double-faced token (CR 707.8a) is a
+    // double-faced component (CR 731.2i, 731.2j), and a copy of a flip card can flip.
+    c.card = o.card.clone();
     // A double-faced component keeps the face it has up; a flipped one stays flipped.
     if matches!(o.face, FaceState::Back | FaceState::Flipped) && c.card.is_some() {
         c.face = o.face;
@@ -129,6 +156,7 @@ fn component_chars(g: &Game, c: ObjectId) -> Characteristics {
     let o = g.obj(c);
     let faces = match &o.card {
         Some(card) if o.kind == ObjKind::Card && o.face != FaceState::Melded => Some(card),
+        _ if o.face == FaceState::Flipped => crate::flip::flip_card(o),
         _ => double_faced_card(o),
     };
     match faces {
@@ -162,18 +190,78 @@ fn refresh(g: &mut Game, id: ObjectId) {
     o.base = base;
     o.card = card;
     o.kind = kind;
-    // A merged permanent isn't a double-faced permanent (CR 731.2i): its components'
-    // faces are kept on the components.
-    o.face = match (face, o.face) {
-        (FaceState::Melded, _) => face,
-        // A flipped merged permanent stays flipped (CR 731.2h).
-        (_, FaceState::Flipped) => FaceState::Flipped,
+    // A merged permanent isn't a double-faced permanent (CR 731.2i): the faces up are kept
+    // on the components, those of flip cards too.
+    o.face = match face {
+        FaceState::Melded => face,
         _ => FaceState::Front,
     };
     // CR 731.2e: face up or face down as its topmost component is. A face-down permanent
     // that becomes face up this way isn't "turned face up".
     o.face_down = face_down;
     g.dirty = true;
+}
+
+/// The component of a merged permanent that was the permanent before anything merged with it;
+/// for any other permanent, the permanent itself.
+pub fn first_component(g: &Game, id: ObjectId) -> ObjectId {
+    let comps = components(g, id).iter().copied();
+    comps.min_by_key(|c| g.obj(*c).timestamp).unwrap_or(id)
+}
+
+/// An object that merged with a permanent: a copiable effect with the timestamp of the time
+/// they merged (CR 731.2a).
+pub(crate) struct Merging {
+    pub timestamp: Timestamp,
+    permanent: ObjectId,
+    component: ObjectId,
+    on_top: bool,
+}
+
+/// Layer 1a: the objects that merged with the permanents in `live`, to be applied in timestamp
+/// order with the copy effects (CR 613.2a, 731.2a, [`apply_merging`]): a creature that mutated
+/// onto a copy, on top of it, is what the permanent is from then on. The merged permanents
+/// begin as what they were before.
+pub(crate) fn mergings(g: &mut Game, live: &[ObjectId]) -> Vec<Merging> {
+    let mut out = Vec::new();
+    for &permanent in live {
+        let comps = components(g, permanent).to_vec();
+        let first = first_component(g, permanent);
+        let Some(at) = comps.iter().position(|c| *c == first) else {
+            continue;
+        };
+        g.objects[permanent.0 as usize].chars = component_values(g, first);
+        for (i, &component) in comps.iter().enumerate().filter(|(i, _)| *i != at) {
+            out.push(Merging {
+                timestamp: g.obj(component).timestamp,
+                permanent,
+                component,
+                on_top: i < at,
+            });
+        }
+    }
+    out
+}
+
+/// CR 731.2a, 702.140e: the permanent has only the characteristics of its topmost component,
+/// but the abilities of each.
+pub(crate) fn apply_merging(g: &mut Game, m: &Merging) {
+    let mut component = component_values(g, m.component);
+    let permanent = &mut g.objects[m.permanent.0 as usize].chars;
+    if m.on_top {
+        std::mem::swap(permanent, &mut component);
+    }
+    permanent.abilities.append(&mut component.abilities);
+}
+
+/// The characteristics a component contributes in layer 1a: [`component_chars`], those of the
+/// prototype if it was cast prototyped (CR 719.3b).
+fn component_values(g: &Game, c: ObjectId) -> Characteristics {
+    let mut values = component_chars(g, c);
+    let o = g.obj(c);
+    crate::kw::prototype::as_cast(o, &mut values);
+    values.printed = o.card.clone().map(PrintedCard);
+    values
 }
 
 /// Whether `id` contains a component that's a double-faced card or token (CR 731.2j).
@@ -186,47 +274,15 @@ fn has_double_faced_component(g: &Game, id: ObjectId) -> bool {
 /// `Effect::Custom` name: "flip [this permanent]" (CR 710).
 pub const FLIP: &str = "flip this permanent";
 
-/// Whether the component or object `c` is represented by a flip card (CR 710.1).
-fn is_flip_card(g: &Game, c: ObjectId) -> bool {
-    let o = g.obj(c);
-    o.kind == ObjKind::Card
-        && o.card
-            .as_ref()
-            .is_some_and(|card| card.layout == crate::card::Layout::Flip && card.faces.len() > 1)
-}
-
-/// Flips a permanent (CR 710.2): its alternative characteristics apply from now on;
-/// flipping is a one-way process (CR 710.4). A merged permanent that's flipped uses the
-/// alternative characteristics of each of its flip-card components (CR 731.2h). Returns
-/// true if it flipped.
-pub fn flip(g: &mut Game, id: ObjectId) -> bool {
-    let o = g.obj(id);
-    if !g.is_live(id) || o.zone != Zone::Battlefield || o.face_down || o.face == FaceState::Flipped
-    {
-        return false;
-    }
-    if is_merged(g, id) {
-        let comps: Vec<ObjectId> = physical_components(g, id)
-            .into_iter()
-            .filter(|c| is_flip_card(g, *c))
-            .collect();
-        for c in &comps {
+/// The merged permanent `id` flips: the alternative characteristics of each of its flip-card
+/// components are used from now on (CR 731.2h).
+pub fn flip(g: &mut Game, id: ObjectId) {
+    for c in physical_components(g, id) {
+        if crate::flip::flip_card(g.obj(c)).is_some() {
             g.objects[c.0 as usize].face = FaceState::Flipped;
         }
-        refresh(g, id);
-        g.objects[id.0 as usize].face = FaceState::Flipped;
-        return !comps.is_empty();
     }
-    if !is_flip_card(g, id) {
-        return false;
-    }
-    let card = g.obj(id).card.clone().unwrap();
-    let o = &mut g.objects[id.0 as usize];
-    o.face = FaceState::Flipped;
-    o.base = card.characteristics(FaceState::Flipped);
-    g.dirty = true;
-    g.log(|g| format!("{} flips", g.describe(id)));
-    true
+    refresh(g, id);
 }
 
 /// Whether `id` contains a component represented by a meld card (CR 713.1).
@@ -320,25 +376,16 @@ pub fn transform_merged(g: &mut Game, id: ObjectId) -> bool {
 /// that can find the new object a merged permanent became finds all of them (CR 731.3c). That
 /// may be another zone (cards that Leyline of the Void exiled of a token, CR 731.3e; the zone
 /// the owner of a commander component didn't put it into, CR 903.9c), or the first of them a
-/// token that has ceased to exist (Luminous Broodmoth's ruling). Of objects that have moved on
-/// together (Hofri Ghostforge exiles both cards of a melded permanent from the graveyard),
-/// those that went where `o` went.
+/// token that has ceased to exist (Luminous Broodmoth's ruling).
 pub fn with_components(g: &Game, objs: Vec<ObjectId>) -> Vec<ObjectId> {
     let mut out = Vec::with_capacity(objs.len());
     for o in objs {
         if !out.contains(&o) {
             out.push(o);
         }
-        if let Some(sibs) = g.merges.left_together.get(&o) {
-            let zone = g.obj(o).zone;
-            let live = g.is_live(o);
-            let now = g.obj(g.current(o)).zone;
-            for s in sibs {
-                let moved_on_together =
-                    !live && g.obj(*s).zone == zone && g.obj(g.current(*s)).zone == now;
-                if !out.contains(s) && (g.is_live(*s) || moved_on_together) {
-                    out.push(*s);
-                }
+        for s in g.merges.left_together.get(&o).into_iter().flatten() {
+            if !out.contains(s) && g.is_live(*s) {
+                out.push(*s);
             }
         }
     }
@@ -524,15 +571,15 @@ pub fn count_moved(g: &Game, sel: &Sel, found: &[Entity], ctx: &Ctx) -> usize {
 /// The permanent stays the same object (CR 731.2c) and isn't considered to have entered
 /// the battlefield (CR 731.2b). Stickers on `obj` are on the merged permanent (CR 123.5b).
 pub fn merge(g: &mut Game, obj: ObjectId, target: ObjectId, on_top: bool) {
-    let comp = new_component(g, obj);
-    let t = g.obj(target);
-    if t.merged_with.is_empty() || t.face == FaceState::Melded {
+    if components(g, target).is_empty() {
         let own = new_component(g, target);
         g.objects[target.0 as usize].merged_with = vec![own];
     }
+    // (Its timestamp is the time they merged, CR 731.2a.)
+    let comp = new_component(g, obj);
     // CR 731.2h: a flip card merged into a flipped permanent uses its alternative
     // characteristics.
-    if g.obj(target).face == FaceState::Flipped && is_flip_card(g, comp) {
+    if g.obj(target).flipped && crate::flip::flip_card(g.obj(comp)).is_some() {
         g.objects[comp.0 as usize].face = FaceState::Flipped;
     }
     let list = &mut g.objects[target.0 as usize].merged_with;
@@ -560,8 +607,19 @@ fn mark_commander(g: &mut Game, id: ObjectId) {
     }
 }
 
+/// The cards and tokens of the permanent `id` in the order they leave the battlefield:
+/// topmost first, but a commander before the others as the permanent is put into the command
+/// zone instead of where it was going (CR 903.9c).
+fn in_leaving_order(g: &Game, id: ObjectId) -> Vec<ObjectId> {
+    let mut cards = physical_components(g, id);
+    if g.merges.commander_split.is_some() {
+        cards.sort_by_key(|c| !g.obj(*c).is_commander);
+    }
+    cards
+}
+
 /// Called as the object `new` is created for `old` (CR 400.7). A merged or melded
-/// permanent leaving the battlefield becomes its first component (the others follow in
+/// permanent leaving the battlefield becomes the first of its cards (the others follow in
 /// [`after_leaving`]); a melded permanent entering keeps its components.
 pub fn incarnation(g: &mut Game, old: ObjectId, new: ObjectId) {
     let o = g.obj(old);
@@ -569,7 +627,7 @@ pub fn incarnation(g: &mut Game, old: ObjectId, new: ObjectId) {
         return;
     }
     if o.zone == Zone::Battlefield {
-        let Some(first) = physical_components(g, old).first().copied() else {
+        let Some(first) = in_leaving_order(g, old).first().copied() else {
             return;
         };
         let f = g.obj(first).clone();
@@ -603,7 +661,7 @@ pub fn incarnation(g: &mut Game, old: ObjectId, new: ObjectId) {
 /// is public and it had stickers, its owner chooses which of the objects it became keeps
 /// them (CR 123.5c).
 pub fn after_leaving(g: &mut Game, old: ObjectId, new: ObjectId, m: &MoveEv) {
-    let phys = physical_components(g, old);
+    let phys = in_leaving_order(g, old);
     if phys.len() < 2 {
         return;
     }
@@ -707,6 +765,19 @@ pub fn found_objects(g: &Game, id: ObjectId) -> Vec<ObjectId> {
     out
 }
 
+/// What `id` has become by now, however often it has changed zones ([`Game::current`]): each of
+/// the cards and tokens, if it was a melded or merged permanent on the way (CR 713.8, 731.3),
+/// wherever each of them is.
+pub fn current_objects(g: &Game, id: ObjectId) -> Vec<ObjectId> {
+    let Some(next) = g.obj(id).next else {
+        return vec![id];
+    };
+    match g.merges.left_together.get(&next) {
+        Some(cards) => cards.iter().flat_map(|c| current_objects(g, *c)).collect(),
+        None => current_objects(g, next),
+    }
+}
+
 /// The objects a triggered ability finds as `o`, the new object of its trigger event: each of the
 /// cards a melded or merged permanent became as it left the battlefield ([`found_objects`]). But
 /// an ability that saw that card itself in the zone it was put into isn't about the permanent: a
@@ -714,12 +785,31 @@ pub fn found_objects(g: &Game, id: ObjectId) -> Vec<ObjectId> {
 /// is that card alone, whether it's the one the ability is on ("When ~ is put into a graveyard
 /// from anywhere, shuffle it into its owner's library", CR 201.5) or another ("Whenever a creature
 /// card is put into an opponent's graveyard from anywhere, ... put it onto the battlefield").
+///
+/// Each of the cards is found where it was put, or, if an earlier part of the effect moved it from
+/// there, still ("exile it. If you do, create a token that's a copy of that card", CR 400.7j); not
+/// one that has moved on otherwise (a commander put into the command zone, CR 903.9a), unless
+/// none is left.
 pub fn found_by_trigger(g: &Game, o: ObjectId, ctx: &Ctx) -> Vec<ObjectId> {
     let event = ctx.event.as_ref();
     if event.is_some_and(|e| e.seen_in_new_zone.contains(&o)) {
         return vec![o];
     }
-    found_objects(g, o)
+    let Some(cards) = g.merges.left_together.get(&o) else {
+        return found_objects(g, o);
+    };
+    let moved = |c: ObjectId| {
+        let it = ctx.vars.get(&vars::IT);
+        it.is_some_and(|v| v.contains(&Entity::Object(g.current(c))))
+    };
+    // (The first of them may be a token that has ceased to exist.)
+    let stayed = |c: ObjectId| g.is_live(c) || c == o && g.obj(c).next.is_none();
+    let mut found = cards.clone();
+    found.retain(|c| stayed(*c) || moved(*c));
+    if found.is_empty() {
+        found.push(o);
+    }
+    found
 }
 
 /// Whether `id` is one of the objects the melded or merged permanent `s` became as it left the
@@ -917,8 +1007,9 @@ pub fn mutate(g: &mut Game, spell: ObjectId, target: ObjectId) {
     s.zone = Zone::Nowhere;
     s.next = Some(target);
     // CR 702.140f: effects that modified the mutating creature spell (from resolved spells
-    // and abilities, CR 400.7a) modify the mutated permanent.
-    for e in g.effects.iter_mut() {
+    // and abilities, CR 400.7a) modify the mutated permanent. (Not what makes the spell a
+    // copy, with its exceptions: the component's own values are those.)
+    for e in g.effects.iter_mut().filter(|e| e.layer1.is_none()) {
         if let crate::game::Affected::Objects(v) = &mut e.affected {
             for x in v.iter_mut().filter(|x| **x == spell) {
                 *x = target;
@@ -1059,142 +1150,111 @@ fn meld_entering(
     Some(new)
 }
 
-/// The meld result of `src`, and the permanents on the battlefield that `p` both owns and
-/// controls named as its meld partner, if `src` is also a permanent `p` owns and
-/// controls. "If you both own and control [this] and a creature named [partner]" looks at
-/// names (CR 201.2): a token or a copy with the partner's name counts, though it can't be
-/// melded (CR 701.42b).
-fn meld_pair(
-    g: &Game,
-    src: ObjectId,
-    p: PlayerId,
-    result_name: &str,
-) -> Option<(Arc<CardDef>, Vec<ObjectId>)> {
-    let owned_and_controlled =
-        |x: ObjectId| g.is_live(x) && g.obj(x).owner == p && g.obj(x).controller == p;
-    if !owned_and_controlled(src) || g.obj(src).zone != Zone::Battlefield {
-        return None;
-    }
-    // The ability names its own source (CR 201.5); the other name is the partner's.
-    let own = g.obj(src).chars.name.clone();
-    let meld_result = |c: &CardDef| {
-        c.related
-            .iter()
-            .find(|(k, _)| k == "meld_result")
-            .and_then(|(_, n)| CardDb::global().get(n))
+/// The permanents that are `partner` ("a creature named Bruna, the Fading Light") and that
+/// `ctx.controller` both owns and controls, if the ability's own object is another permanent
+/// they own and control. The ability means that object whatever its name (CR 201.5, 201.5b):
+/// a merged permanent has the abilities of a meld card below its topmost component (CR
+/// 702.140e), and other permanents can gain them. The partner is looked for by its name (CR
+/// 201.2): a token or a copy with that name counts, though it can't be melded (CR 701.42b).
+fn meld_partners(g: &Game, partner: &str, ctx: &Ctx) -> Vec<ObjectId> {
+    let own = vec![
+        Filter::InZone(ZoneKind::Battlefield),
+        Filter::OwnedBy(PlayerRel::You),
+        Filter::ControlledBy(PlayerRel::You),
+    ];
+    let Some(src) = ctx
+        .source
+        .filter(|s| g.is_live(*s) && g.matches(*s, &Filter::And(own.clone()), ctx))
+    else {
+        return Vec::new();
     };
-    // A copy of a meld card (a Clone, a token) has the ability but not the card: its
-    // result is the one of the meld card it's named after. It can't be melded (CR
-    // 701.42b), but the instruction still exiles both (CR 701.42c).
-    let result = g
-        .obj(src)
-        .card
-        .as_deref()
-        .and_then(meld_result)
-        .or_else(|| CardDb::global().get(result_name))
-        .or_else(|| CardDb::global().get(&own).and_then(|c| meld_result(&c)))?;
-    if !is_meld_part(&result, &own) {
-        return None;
-    }
-    let partner = result
-        .related
-        .iter()
-        .find(|(k, n)| k == "meld_part" && !n.eq_ignore_ascii_case(&own))
-        .map(|(_, n)| n.clone())?;
-    let partners: Vec<ObjectId> = g
-        .battlefield
-        .iter()
-        .copied()
-        .filter(|x| {
-            *x != src
-                && owned_and_controlled(*x)
-                && g.obj(*x).chars.name.eq_ignore_ascii_case(&partner)
-        })
-        .collect();
-    (!partners.is_empty()).then_some((result, partners))
+    let Some((kind, name)) = partner.split_once(" named ") else {
+        return Vec::new();
+    };
+    let mut partner = own;
+    partner.extend(
+        kind.split(' ')
+            .filter_map(CardType::from_word)
+            .map(Filter::Type),
+    );
+    partner.push(Filter::Named(name.into()));
+    let mut found = g.objects_matching(&Filter::And(partner), ctx);
+    found.retain(|x| *x != src);
+    found
 }
 
-/// "If you both own and control [this] and [its meld partner], exile them, then meld
-/// them into [result]" (CR 701.42a). With more than one permanent with the partner's
-/// name, the player chooses which one to exile. Cards that can't be melded (a token, a
-/// card that isn't of the pair) stay in exile (CR 701.42c).
-pub fn meld_effect(g: &mut Game, result_name: &str, ctx: &Ctx) {
-    let Some(src) = ctx.source else {
+/// What the cards `a` and `b` meld into, if they're the two cards of a meld pair and have the
+/// same owner (CR 701.42a-b).
+fn melds_into(g: &Game, a: ObjectId, b: ObjectId) -> Option<Arc<CardDef>> {
+    let result = |x: ObjectId| {
+        let o = g.obj(x);
+        let card = o.card.as_ref().filter(|_| o.kind == ObjKind::Card)?;
+        let result = card.related.iter().find(|(k, _)| k == "meld_result");
+        result.map(|(_, n)| n.clone())
+    };
+    let into = result(a)?;
+    let pair = g.obj(a).owner == g.obj(b).owner && card_name(g, a) != card_name(g, b);
+    (pair && result(b)? == into).then(|| CardDb::global().get(&into))?
+}
+
+/// "Exile them, then meld them into [result]" (CR 701.42a) about the ability's own object and
+/// one of `partners`: with more than one, the player chooses which. An effect that exiles a
+/// melded or merged permanent finds each of its cards (CR 713.8c, 731.3c), and the two cards
+/// of a meld pair among those exiled are melded into what they form, even if the ability names
+/// another permanent (`any-meld-pair-among-the-exiled-cards-melds`); the player chooses them
+/// if there are more. The rest stays in exile (CR 701.42c). `attacking`: it enters tapped
+/// and attacking.
+fn exile_and_meld(g: &mut Game, partners: Vec<ObjectId>, attacking: bool, ctx: &Ctx) {
+    let (Some(src), Some(&first)) = (ctx.source, partners.first()) else {
         return;
     };
     let p = ctx.controller;
-    let Some((result, partners)) = meld_pair(g, src, p, result_name) else {
-        return;
+    let choose = |g: &mut Game, prompt: &str, from: Vec<ObjectId>| match from.as_slice() {
+        [one] => *one,
+        _ => {
+            let default = from[0];
+            let chosen = g.ask_objects(p, Some(src), prompt, from, 1, 1);
+            chosen.first().copied().unwrap_or(default)
+        }
     };
     let partner = if partners.len() > 1 {
-        g.ask_objects(
-            p,
-            Some(src),
-            "Choose the permanent to meld",
-            partners.clone(),
-            1,
-            1,
-        )
-        .first()
-        .copied()
-        .unwrap_or(partners[0])
+        choose(g, "Choose the permanent to meld", partners)
     } else {
-        partners[0]
+        first
     };
-    let a = g.move_object(src, Zone::Exile, MoveCause::Effect, Some(p));
-    let b = g.move_object(partner, Zone::Exile, MoveCause::Effect, Some(p));
-    if let (Some(a), Some(b)) = (a, b) {
-        meld(g, a, b, result, p);
-    }
-}
-
-/// [`MELD_ATTACKING_PAIR`]: if the source and a permanent named as its meld partner are
-/// both attacking and their controller owns and controls both, they're exiled and melded
-/// (CR 701.42a); the melded permanent may enter tapped and attacking.
-fn meld_attacking_pair(g: &mut Game, enters_attacking: bool, ctx: &Ctx) {
-    let Some(src) = ctx.source else {
-        return;
+    let exile = |obj| MoveEv {
+        obj,
+        to: Zone::Exile,
+        pos: LibraryPosition::Top,
+        cause: MoveCause::Effect,
+        by: Some(p),
+        etb: EtbInfo::default(),
+        source: None,
     };
-    let p = ctx.controller;
-    if !g.is_attacking(src) {
-        return;
-    }
-    let Some((result, partners)) = meld_pair(g, src, p, "") else {
-        return;
+    let exiled = g.move_objects(vec![exile(src), exile(partner)]);
+    let cards = found_all(g, exiled.into_iter().flatten().collect());
+    let counterparts = |g: &Game, a: ObjectId| -> Vec<ObjectId> {
+        let melds = |b: &ObjectId| g.is_live(*b) && melds_into(g, a, *b).is_some();
+        cards.iter().copied().filter(melds).collect()
     };
-    let partners: Vec<ObjectId> = partners
-        .into_iter()
-        .filter(|x| g.is_attacking(*x))
-        .collect();
-    let partner = match partners.as_slice() {
+    let mut meldable = cards.clone();
+    meldable.retain(|a| g.is_live(*a) && !counterparts(g, *a).is_empty());
+    let a = match meldable.as_slice() {
         [] => return,
-        [one] => *one,
-        _ => g
-            .ask_objects(
-                p,
-                Some(src),
-                "Choose the permanent to meld",
-                partners.clone(),
-                1,
-                1,
-            )
-            .first()
-            .copied()
-            .unwrap_or(partners[0]),
+        [a, _] => *a,
+        _ => choose(g, "Choose a card to meld", meldable),
     };
-    let a = g.move_object(src, Zone::Exile, MoveCause::Effect, Some(p));
-    let b = g.move_object(partner, Zone::Exile, MoveCause::Effect, Some(p));
-    if let (Some(a), Some(b)) = (a, b) {
-        meld_entering(g, a, b, result, p, enters_attacking);
+    let others = counterparts(g, a);
+    let b = choose(g, "Choose the card to meld it with", others);
+    if let Some(result) = melds_into(g, a, b) {
+        meld_entering(g, a, b, result, p, attacking);
     }
 }
 
-/// "you both own and control [this] and its meld partner".
+/// "you both own and control [this] and [its meld partner]".
 pub fn custom_condition(g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
-    (name == MELD_PAIR_CONDITION).then(|| {
-        ctx.source
-            .is_some_and(|s| meld_pair(g, s, ctx.controller, "").is_some())
-    })
+    let partner = name.strip_prefix(MELD_PAIR_CONDITION)?;
+    Some(!meld_partners(g, partner, ctx).is_empty())
 }
 
 /// Custom effects for melding and flipping. Returns true if handled.
@@ -1206,15 +1266,19 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &Ctx) -> bool {
         }
         return true;
     }
-    if let Some(rest) = name.strip_prefix(MELD_ATTACKING_PAIR) {
-        meld_attacking_pair(g, rest == MELD_ENTERS_ATTACKING, ctx);
-        return true;
+    let (attacking, names) = match name.strip_prefix(MELD_ATTACKING_PAIR) {
+        Some(names) => (true, names),
+        None => match name.strip_prefix(MELD_EFFECT) {
+            Some(names) => (false, names),
+            None => return false,
+        },
+    };
+    let partner = names.split('|').next().unwrap_or_default();
+    let mut partners = meld_partners(g, partner, ctx);
+    if attacking {
+        let too = ctx.source.is_some_and(|s| g.is_attacking(s));
+        partners.retain(|x| too && g.is_attacking(*x));
     }
-    match name.strip_prefix(MELD_EFFECT) {
-        Some(result) => {
-            meld_effect(g, result, ctx);
-            true
-        }
-        None => false,
-    }
+    exile_and_meld(g, partners, names.ends_with(MELD_ENTERS_ATTACKING), ctx);
+    true
 }

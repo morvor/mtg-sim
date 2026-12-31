@@ -116,9 +116,6 @@ pub struct FaceInfo {
     pub subtypes: Vec<Subtype>,
     /// What an Aura on this face enchants ("creature", "land"), for "enchanted [thing]".
     pub enchant: Option<String>,
-    /// For half of a meld pair: (the partner's noun, "a creature named Hanweir Garrison";
-    /// the meld result's name), from the card's related cards.
-    pub meld: Option<(String, String)>,
     /// The card an optional "you may reveal a [quality] card from your hand" additional
     /// cost reveals (Dragons of Tarkir), for "if you revealed a Dragon card or controlled
     /// a Dragon as you cast this spell".
@@ -150,7 +147,6 @@ impl FaceInfo {
             card_types: chars.card_types,
             subtypes: chars.subtypes.iter().cloned().collect(),
             enchant: None,
-            meld: None,
             reveal_card: None,
             behold: None,
             spree: chars.abilities.iter().any(|a| {
@@ -578,41 +574,10 @@ pub fn render_ability(a: &Ability, info: &FaceInfo) -> Result<String, Vec<String
 
 /// Renders all faces of a card.
 pub fn render_card(def: &CardDef) -> Vec<RenderedFace> {
-    let meld = meld_info(def);
     def.faces
         .iter()
-        .map(|f| {
-            let mut info = FaceInfo::of(f);
-            info.meld = meld.clone();
-            render_abilities(&f.chars.abilities, &info)
-        })
+        .map(|f| render_abilities(&f.chars.abilities, &FaceInfo::of(f)))
         .collect()
-}
-
-/// The meld partner and result of half of a meld pair (CR 701.42, 713.1).
-fn meld_info(def: &CardDef) -> Option<(String, String)> {
-    let db = crate::card::CardDb::global();
-    let result = def
-        .related
-        .iter()
-        .find(|(k, _)| k == "meld_result")
-        .map(|(_, n)| n.clone())?;
-    let partner = db
-        .get(&result)?
-        .related
-        .iter()
-        .find(|(k, n)| k == "meld_part" && !n.eq_ignore_ascii_case(&def.name))
-        .map(|(_, n)| n.clone())?;
-    let p = db.get(&partner)?;
-    let kind = p.faces.first().map(|f| f.chars.card_types)?;
-    let noun = if kind.contains(CardType::Creature) {
-        "creature"
-    } else if kind.contains(CardType::Land) {
-        "land"
-    } else {
-        "permanent"
-    };
-    Some((format!("a {noun} named {partner}"), result))
 }
 
 /// The noun an Aura's enchant keyword names ("creature", "land", "player").

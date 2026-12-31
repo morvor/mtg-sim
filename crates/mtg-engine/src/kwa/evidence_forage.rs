@@ -321,7 +321,7 @@ fn excluded(g: &Game, a: &Args, ctx: &Ctx) -> Vec<ObjectId> {
     g.eval_sel(a.what, ctx)
         .into_iter()
         .filter_map(|e| e.object())
-        .flat_map(|o| crate::merge::found_objects(g, g.current(o)))
+        .flat_map(|o| crate::merge::current_objects(g, o))
         .collect()
 }
 

@@ -133,16 +133,15 @@ impl Renderer<'_> {
         // "If ~ and a creature named Phyrexian Dragon Engine are attacking, and you both
         // own and control them, exile them, then meld them into ~ Lost to Phyrexia. It
         // enters tapped and attacking." (CR 701.42a).
-        if let Some(rest) = name.strip_prefix(crate::merge::MELD_ATTACKING_PAIR) {
-            let (partner, result) = self.info.meld.clone()?;
+        if let Some(names) = name.strip_prefix(crate::merge::MELD_ATTACKING_PAIR) {
+            let enters = names.strip_suffix(crate::merge::MELD_ENTERS_ATTACKING);
+            let (partner, result) = enters.unwrap_or(names).split_once('|')?;
             let m = self.me();
             let mut s = format!(
                 "if {m} and {partner} are attacking, and you both own and control them, exile them, then meld them into {result}"
             );
-            if rest == crate::merge::MELD_ENTERS_ATTACKING {
+            if enters.is_some() {
                 s.push_str(". It enters tapped and attacking");
-            } else if !rest.is_empty() {
-                return None;
             }
             return Some(s);
         }
@@ -345,12 +344,7 @@ impl Renderer<'_> {
             }
             // "exile them, then meld them into [result]" (CR 701.42a).
             n if n.starts_with(crate::merge::MELD_EFFECT) => {
-                let named = &n[crate::merge::MELD_EFFECT.len()..];
-                let result = if named.is_empty() {
-                    self.info.meld.clone()?.1
-                } else {
-                    named.to_string()
-                };
+                let (_, result) = n.split_once('|')?;
                 format!("exile them, then meld them into {result}")
             }
             _ => return None,

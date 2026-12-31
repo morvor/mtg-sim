@@ -491,8 +491,7 @@ pub fn command_zone_instead(g: &Game, m: &MoveEv) -> ReplacementAction {
 }
 
 /// Performs [`command_zone_instead`] for a merged or melded commander: it leaves for the
-/// command zone with a commander card on top, and its other components go to the original
-/// destination.
+/// command zone, and its cards that aren't commanders go to the original destination.
 pub fn custom_effect(g: &mut Game, name: &str, ctx: &Ctx) -> bool {
     let Some(json) = name.strip_prefix(SPLIT_TO_COMMAND_ZONE) else {
         return false;
@@ -511,21 +510,6 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &Ctx) -> bool {
     };
     if !g.is_live(obj) {
         return true;
-    }
-    // A commander card represents the permanent as it goes to the command zone.
-    let comps = g.obj(obj).merged_with.clone();
-    let top = comps.iter().position(|c| {
-        crate::merge::physical_components(g, *c)
-            .first()
-            .copied()
-            .or(Some(*c))
-            .is_some_and(|x| g.obj(x).is_commander)
-    });
-    if let Some(i) = top.filter(|i| *i > 0) {
-        let mut v = comps;
-        let c = v.remove(i);
-        v.insert(0, c);
-        g.objects[obj.0 as usize].merged_with = v;
     }
     g.merges.commander_split = Some((to, pos));
     g.move_object_ev(MoveEv {

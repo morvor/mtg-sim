@@ -164,6 +164,19 @@ impl Replay<'_> {
             };
         }
     }
+
+    /// The library another card of the merged or melded permanent that became `new` was put into,
+    /// if it's a commander that was put into the command zone instead (CR 903.9c): the permanent
+    /// left the battlefield as one, so all of that is kept.
+    fn library_of_others(&self, new: ObjectId) -> Option<Zone> {
+        let cards = self.attempted.merges.left_together.get(&new)?;
+        self.events.iter().find_map(|e| match e {
+            Event::ZoneChange { new: n, to, .. } if *n != new && cards.contains(n) => {
+                matches!(to, Zone::Library(_)).then_some(*to)
+            }
+            _ => None,
+        })
+    }
 }
 
 /// After `g` was restored from a snapshot taken before an action that turned out to be
@@ -287,7 +300,9 @@ fn perform_kept(g: &mut Game, mut r: Replay, whole: &[Arc<ManaActivation>], stri
                 cause,
                 by,
                 ..
-            } if is_library_move(*from, *to) => move_again(g, &mut r, *old, *new, *to, *cause, *by),
+            } if is_library_move(*from, *to) || r.library_of_others(*new).is_some() => {
+                move_again(g, &mut r, *old, *new, *to, *cause, *by)
+            }
             Event::Shuffled { player } => {
                 r.libraries.insert(*player);
                 r.shuffled = true;
@@ -558,11 +573,14 @@ fn move_again(
     }
     let lookback = (from == Zone::Battlefield).then(|| Arc::new(g.lookback_snapshot()));
     let face_down = to == Zone::Exile && after.face_down;
+    let top = crate::ability::LibraryPosition::Top;
+    let others = r.library_of_others(new).filter(|z| *z != to);
+    g.merges.commander_split = others.map(|z| (z, top));
     let moved = g.perform_move(
         MoveEv {
             obj,
             to,
-            pos: crate::ability::LibraryPosition::Top,
+            pos: top,
             cause: kept_cause(cause),
             by,
             etb,
@@ -570,6 +588,7 @@ fn move_again(
         },
         lookback,
     );
+    g.merges.commander_split = None;
     if let Some(n) = moved {
         r.made.insert(new, n);
         // Each card of a melded or merged permanent leaves with it (CR 713.8, 731.3).

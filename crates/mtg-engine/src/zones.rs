@@ -447,9 +447,8 @@ pub fn record_cost_moved(
     // Each of its cards if it was a melded or merged permanent (CR 713.8c, 731.3c), which may
     // be in different zones (a commander put into the command zone instead, CR 903.9c).
     let cards_in = |o: &ObjectId, zone: &dyn Fn(Zone) -> bool| -> Vec<Entity> {
-        let now = g.current(*o);
-        let mut cards = crate::merge::found_objects(g, now);
-        cards.retain(|c| now != *o && g.is_live(*c) && zone(g.obj(*c).zone));
+        let mut cards = crate::merge::current_objects(g, *o);
+        cards.retain(|c| c != o && g.is_live(*c) && zone(g.obj(*c).zone));
         cards.into_iter().map(Entity::Object).collect()
     };
     // (A card milled as a cost that a replacement effect revealed and put into a hidden
@@ -628,19 +627,15 @@ pub fn note_source_moved(ctx: &mut Ctx, what: &Sel, moved: &[ObjectId]) {
     }
 }
 
-/// `found` (what [`Game::found_after_move`] found for an object `what` selected) unless
-/// `what` is a target and `found` is what an instruction about the source, or one
-/// choosing objects, moved: then the target is the object that moved, which is gone
-/// (CR 400.7).
-pub fn target_not_source_moved(ctx: &Ctx, what: &Sel, e: Entity, found: Entity) -> Entity {
-    let moved_source = [SOURCE_MOVED, CHOSEN_MOVED]
-        .iter()
-        .any(|var| ctx.vars.get(var).is_some_and(|v| v.contains(&found)));
-    if found != e && moved_source && matches!(what, Sel::Target(_)) {
-        e
-    } else {
-        found
-    }
+/// Whether `found`, which [`Game::all_found_after_move`] found for an object `what` selected,
+/// isn't what `what` means: `what` is a target and `found` is what an instruction about the
+/// source, or one choosing objects, moved. Then the target is the object that moved, which is
+/// gone (CR 400.7).
+pub fn target_is_gone(ctx: &Ctx, what: &Sel, found: ObjectId) -> bool {
+    let found = Entity::Object(found);
+    let moved = [SOURCE_MOVED, CHOSEN_MOVED];
+    let mut moved = moved.iter().filter_map(|var| ctx.vars.get(var));
+    matches!(what, Sel::Target(_)) && moved.any(|v| v.contains(&found))
 }
 
 /// Whether a cost exiles cards other than its source ("Exile a creature card from your

@@ -645,8 +645,14 @@ pub(crate) fn put_elsewhere(g: &Game, p: PlayerId, o: ObjectId, cause: MoveCause
 /// it will be in the graveyard: with its card's own characteristics, those of its front face
 /// (CR 712.6a), not what effects make of it on the battlefield (a land that's a creature
 /// this turn isn't a creature card, a copy isn't a card like what it copies, CR 400.7). What
-/// effects do to cards in graveyards isn't looked for.
+/// effects do to cards in graveyards isn't looked for. A melded or merged permanent does if one
+/// of the cards it will be does (CR 713.8, 731.3).
 pub(crate) fn matches_as_card(g: &Game, o: &GameObject, f: &Filter, ctx: &Ctx) -> bool {
+    let cards = crate::merge::physical_components(g, o.id);
+    if !cards.is_empty() {
+        let mut cards = cards.iter().map(|c| g.obj(*c)).filter(|c| !c.is_token());
+        return cards.any(|c| matches_as_card(g, c, f, ctx));
+    }
     let Some(card) = &o.card else {
         return g.matches(o.id, f, ctx);
     };
@@ -662,7 +668,8 @@ pub(crate) fn matches_as_card(g: &Game, o: &GameObject, f: &Filter, ctx: &Ctx) -
 /// Left out, so that a payment that needs them isn't offered (register
 /// `default-cost-helpers`): an ability that costs mana itself (Chromatic Star), and, for
 /// delve, a permanent chosen for an ability that sacrifices any of a kind (Phyrexian Altar;
-/// [`fed_by_choice`] for the other parts).
+/// [`fed_by_choice`] for the other parts). A merged permanent counts as one card, though it
+/// becomes several.
 pub(crate) fn sacrificed_for_own_mana(g: &Game, p: PlayerId) -> Vec<ObjectId> {
     let sacrifices_itself = |a: &Ability| {
         matches!(&a.kind, AbilityKind::Activated(act) if act.is_mana_ability
@@ -727,10 +734,7 @@ pub(crate) fn mana_permanents_for(
         return out;
     }
     let f = anywhere(filter);
-    out.retain(|o| {
-        let ob = g.obj(*o);
-        ob.merged_with.is_empty() && matches_as_card(g, ob, &f, ctx)
-    });
+    out.retain(|o| matches_as_card(g, g.obj(*o), &f, ctx));
     out
 }
 
@@ -830,11 +834,7 @@ fn fed_by_choice(
         }
         let f = anywhere(filter);
         let cards = g.permanents().filter(|o| {
-            o.controller == p
-                && o.owner == p
-                && !o.is_token()
-                && o.merged_with.is_empty()
-                && matches_as_card(g, o, &f, ctx)
+            o.controller == p && o.owner == p && !o.is_token() && matches_as_card(g, o, &f, ctx)
         });
         objects.extend(cards.map(|o| o.id));
     }

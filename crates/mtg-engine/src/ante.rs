@@ -194,8 +194,8 @@ fn it_objects(ctx: &Ctx) -> Vec<ObjectId> {
 /// The source as it is now, wherever it went: each of its cards if it was a melded or merged
 /// permanent (CR 713.8c, 731.3c).
 fn this_now(g: &Game, ctx: &Ctx) -> Vec<ObjectId> {
-    let now = ctx.source.map(|s| crate::merge::found_objects(g, g.current(s)));
-    let now = now.into_iter().flatten();
+    let source = ctx.source.into_iter();
+    let now = source.flat_map(|s| crate::merge::current_objects(g, s));
     now.filter(|o| g.is_live(*o)).collect()
 }
 

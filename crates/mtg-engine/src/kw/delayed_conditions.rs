@@ -9,7 +9,6 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::object::Zone;
-use crate::types::Entity;
 
 /// `Condition::Custom` prefix, followed by a variable number: one of the objects the
 /// variable holds (followed to the card the creating ability moved, as the delayed
@@ -38,10 +37,9 @@ impl KeywordRules for DelayedConditions {
         let var: crate::ability::Var = name.strip_prefix(STILL_EXILED)?.parse().ok()?;
         let objs = ctx.vars.get(&var).cloned().unwrap_or_default();
         Some(objs.into_iter().any(|e| {
-            let Entity::Object(o) = g.found_after_move(e, ctx) else {
-                return false;
-            };
-            g.is_live(o) && g.obj(o).zone == Zone::Exile
+            let found = e.object().map(|o| g.all_found_after_move(o, ctx));
+            let mut found = found.into_iter().flatten();
+            found.any(|o| g.is_live(o) && g.obj(o).zone == Zone::Exile)
         }))
     }
 }

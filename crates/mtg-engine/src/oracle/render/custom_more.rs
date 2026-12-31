@@ -161,8 +161,8 @@ impl Renderer<'_> {
             "activation:draw_step" => "it's the draw step".into(),
             "activation:before_end_step" => "it's before the end step".into(),
             // CR 701.42a.
-            crate::merge::MELD_PAIR_CONDITION => {
-                let (partner, _) = self.info.meld.clone()?;
+            n if n.starts_with(crate::merge::MELD_PAIR_CONDITION) => {
+                let partner = &n[crate::merge::MELD_PAIR_CONDITION.len()..];
                 format!("you both own and control {} and {partner}", self.me())
             }
             n if n.starts_with("you control N creatures that share a creature type:") => {

@@ -2337,7 +2337,7 @@ impl Game {
                 // CR 607.2q: cards exiled to pay its cost are exiled with the permanent (each
                 // of those a melded or merged permanent became, CR 713.8c, 731.3c).
                 for c in &si.cast.cost_objects {
-                    for now in crate::merge::found_objects(self, self.current(*c)) {
+                    for now in crate::merge::current_objects(self, *c) {
                         if self.is_live(now) && self.obj(now).zone == Zone::Exile {
                             self.objects[new.0 as usize]
                                 .linked

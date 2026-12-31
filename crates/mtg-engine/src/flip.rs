@@ -11,104 +11,101 @@
 //! "Flip [this permanent]" is the custom effect [`crate::merge::FLIP`], compiled in
 //! `oracle/patterns/r730_flip.rs`.
 
-use crate::card::Layout;
+use crate::card::{CardDef, Layout};
 use crate::events::Event;
 use crate::game::Game;
-use crate::object::{Characteristics, FaceState, Zone};
+use crate::object::{Characteristics, FaceState, GameObject, Zone};
 use crate::types::*;
 use smol_str::SmolStr;
+use std::sync::Arc;
 
 /// `Event::Custom` name: a permanent flipped (`obj`).
 pub const FLIPPED: &str = "flipped";
 
-/// The flip card whose characteristics the permanent `id` has: its own card, or the flip
-/// card it's a copy of (a Dimir Doppelganger that became a copy of Jushi Apprentice can
-/// flip: CR 110.5c, 707.3).
-fn flip_card_of(g: &Game, id: ObjectId) -> Option<std::sync::Arc<crate::card::CardDef>> {
+/// Whether the permanent `id` can flip: any that hasn't yet (CR 710.4), whatever its card, since
+/// being flipped is a status (CR 110.5, 110.5c), unless it's phased out (it can't be affected,
+/// CR 702.26b).
+fn can_flip(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
-    let c = o
-        .chars
-        .printed
-        .as_ref()
-        .map(|p| p.0.clone())
-        .or_else(|| o.card.clone())?;
-    (c.layout == Layout::Flip && c.faces.len() > 1).then_some(c)
+    g.is_live(id) && o.zone == Zone::Battlefield && !o.phased_out && !o.face_down && !o.flipped
 }
 
-/// Whether `id` is a permanent with a flip card's characteristics (its own, or copied)
-/// that hasn't flipped yet, and isn't phased out (it can't be affected, CR 702.26b).
-pub fn can_flip(g: &Game, id: ObjectId) -> bool {
-    let o = g.obj(id);
-    g.is_live(id)
-        && o.zone == Zone::Battlefield
-        && !o.phased_out
-        && !o.face_down
-        && !o.flipped
-        && o.face == FaceState::Front
-        && flip_card_of(g, id).is_some()
-}
-
-/// The copiable values a flipped permanent gets from a copy effect copying `values`
-/// (CR 707.3: the copied information as modified by the copy's status): a copy of an
-/// unflipped flip card has that card's alternative characteristics (CR 710.2), with the
-/// flip card's color and mana cost (CR 710.1c). `None` if `values` aren't a flip card's.
-pub fn flipped_copy_values(values: &Characteristics) -> Option<Characteristics> {
-    let card = &values.printed.as_ref()?.0;
-    if card.layout != Layout::Flip || card.faces.len() < 2 {
+/// The copiable values `values` of a flip card as a permanent that copies them has them, `flipped`
+/// or not (CR 707.3: the copied information as modified by the copy's status): the flip card's
+/// alternative characteristics if the copy is flipped, its normal ones if it isn't, whichever of
+/// them what it copies has (CR 110.5c, 710.2; an unflipped Vesuvan Doppelganger that copies a
+/// flipped flip card "will copy both "sides" of that card but use the unflipped side", its
+/// ruling). What it has besides stays: its color and mana cost (CR 710.1c), the abilities of what's
+/// merged with it (CR 731.2a), what another copy effect's exceptions gave it (CR 707.9b). `None`
+/// if they aren't a flip card's, or are the ones wanted.
+pub fn copied_side(values: &Characteristics, flipped: bool) -> Option<Characteristics> {
+    let card = values.printed.as_ref().map(|p| &p.0).filter(is_flip_card)?;
+    let normal = card.characteristics(FaceState::Front);
+    let alternative = card.characteristics(FaceState::Flipped);
+    let (used, other) = match flipped {
+        true => (alternative, normal),
+        false => (normal, alternative),
+    };
+    if values.name == used.name {
         return None;
     }
-    let mut c = card.characteristics(FaceState::Flipped);
-    c.printed = values.printed.clone();
-    Some(c)
-}
-
-/// The copiable values an unflipped permanent gets from a copy effect copying `values`,
-/// the values of a flipped flip card (CR 707.3, 110.5b): the flip card's normal
-/// characteristics, since the copy's status is unflipped (an unflipped Vesuvan
-/// Doppelganger that copies a flipped flip card "will copy both "sides" of that card but
-/// use the unflipped side", its ruling). `None` if `values` aren't a flipped flip card's.
-pub fn unflipped_copy_values(values: &Characteristics) -> Option<Characteristics> {
-    let card = &values.printed.as_ref()?.0;
-    if card.layout != Layout::Flip || card.faces.len() < 2 {
-        return None;
+    let mut c = values.clone();
+    if c.name == other.name {
+        c.name = used.name.clone();
     }
-    if values.name != card.characteristics(FaceState::Flipped).name {
-        return None;
+    if c.rules_text == other.rules_text {
+        c.rules_text = used.rules_text.clone();
     }
-    let mut c = card.characteristics(FaceState::Front);
-    c.printed = values.printed.clone();
+    if (c.power, c.toughness) == (other.power, other.toughness) {
+        (c.power, c.toughness) = (used.power, used.toughness);
+    }
+    // Its type line, with the types it has "in addition to its other types".
+    let types = |c: u16, o: u16, u: u16| if c & o == o { c & !o | u } else { c };
+    c.card_types.0 = types(c.card_types.0, other.card_types.0, used.card_types.0);
+    let [now, o, u] = [&c, &other, &used].map(|x| u16::from(x.supertypes.0));
+    c.supertypes.0 = types(now, o, u) as u8;
+    if other.subtypes.iter().all(|s| c.subtypes.contains(s)) {
+        c.subtypes.retain(|s| !other.subtypes.contains(s));
+        for s in &used.subtypes {
+            if !c.subtypes.contains(s) {
+                c.subtypes.push(s.clone());
+            }
+        }
+    }
+    // Its text box, then the other abilities.
+    let mut others = std::mem::take(&mut c.abilities);
+    for a in &other.abilities {
+        if let Some(i) = others.iter().position(|b| b.text == a.text) {
+            others.remove(i);
+        }
+    }
+    c.abilities = used.abilities;
+    c.abilities
+        .retain(|a| !others.iter().any(|b| b.text == a.text));
+    c.abilities.extend(others);
     Some(c)
 }
 
 /// Flips the permanent `id` (CR 710): it keeps being the same object with the flipped
-/// status, and has its alternative characteristics from now on. Returns false if it
-/// can't flip (not a flip card, or already flipped: CR 710.4). A permanent that's a copy
-/// of a flip card only gets the flipped status: the copy effect applies it
-/// ([`flipped_copy_values`]), and it keeps it as it copies other objects (CR 110.5c).
+/// status, and a flip card has its alternative characteristics from now on. Returns false if
+/// it can't flip. A permanent that's a copy of a flip card only gets the flipped status: the
+/// copy effect applies it ([`copied_side`]), and it keeps it as it copies other objects
+/// (CR 110.5c).
 pub fn flip(g: &mut Game, id: ObjectId) -> bool {
-    if crate::merge::is_merged(g, id) {
-        // CR 731.2h: a merged permanent flips its flip-card components.
-        if g.obj(id).flipped || !crate::merge::flip(g, id) {
-            return false;
-        }
-    } else {
-        if !can_flip(g, id) {
-            return false;
-        }
-        let own = g
-            .obj(id)
-            .card
-            .clone()
-            .filter(|c| c.layout == Layout::Flip && c.faces.len() > 1);
-        let o = &mut g.objects[id.0 as usize];
-        if let Some(card) = own {
-            o.face = FaceState::Flipped;
-            o.base = card.characteristics(FaceState::Flipped);
-        }
-        g.dirty = true;
-        g.log(|g| format!("{} flips", g.describe(id)));
+    if !can_flip(g, id) {
+        return false;
     }
     g.objects[id.0 as usize].flipped = true;
+    if crate::merge::is_merged(g, id) {
+        // CR 731.2h: a merged permanent flips its flip-card components.
+        crate::merge::flip(g, id);
+    } else if let Some(card) = flip_card(g.obj(id)).cloned() {
+        let o = &mut g.objects[id.0 as usize];
+        o.face = FaceState::Flipped;
+        o.base = card.characteristics(FaceState::Flipped);
+    }
+    g.dirty = true;
+    g.log(|g| format!("{} flips", g.describe(id)));
     g.emit(Event::Custom {
         name: SmolStr::new(FLIPPED),
         player: Some(g.obj(id).controller),
@@ -116,4 +113,13 @@ pub fn flip(g: &mut Game, id: ObjectId) -> bool {
         amount: 0,
     });
     true
+}
+
+/// The flip card `o` is, or is a token copy of (CR 710.1).
+pub fn flip_card(o: &GameObject) -> Option<&Arc<CardDef>> {
+    o.card.as_ref().filter(is_flip_card)
+}
+
+fn is_flip_card(card: &&Arc<CardDef>) -> bool {
+    card.layout == Layout::Flip && card.faces.len() > 1
 }

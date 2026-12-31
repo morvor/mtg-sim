@@ -66,6 +66,15 @@ impl Hasher for FastHasher {
 type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FastHasher>>;
 type FastSet<K> = HashSet<K, BuildHasherDefault<FastHasher>>;
 
+/// A copiable effect (CR 613.2a): a copy effect of a resolved spell or ability, one of a static
+/// ability, or an object that merged with a permanent.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Copiable {
+    Resolved,
+    Static,
+    Merging,
+}
+
 /// Identifies a continuous effect for ordering and "already started" tracking.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EffKey {
@@ -565,25 +574,37 @@ impl Game {
         crate::kw::prototype::prototyped_characteristics(self, &live);
 
         // Layer 1a: copy effects (CR 707), in timestamp order: those of resolved spells
-        // and abilities, and those of static abilities (`static_copy.rs`).
+        // and abilities, and those of static abilities (`static_copy.rs`), with what
+        // merged with a permanent (CR 613.2a, 731.2a).
         let static_copies = crate::static_copy::collect(self, &live);
+        let mergings = crate::merge::mergings(self, &live);
         // (Those of one timestamp in the order they were made, whatever the order of the list.)
-        let mut copy_effects: Vec<(Timestamp, bool, u32, usize)> = self
+        let mut copy_effects: Vec<(Timestamp, Copiable, u32, usize)> = self
             .effects
             .iter()
             .enumerate()
             .filter(|(_, e)| e.layer1.is_some())
-            .map(|(i, e)| (e.timestamp, false, e.id, i))
+            .map(|(i, e)| (e.timestamp, Copiable::Resolved, e.id, i))
             .chain(
                 static_copies
                     .iter()
                     .enumerate()
-                    .map(|(i, c)| (c.timestamp, true, c.source.0, i)),
+                    .map(|(i, c)| (c.timestamp, Copiable::Static, c.source.0, i)),
+            )
+            .chain(
+                mergings
+                    .iter()
+                    .enumerate()
+                    .map(|(i, m)| (m.timestamp, Copiable::Merging, 0, i)),
             )
             .collect();
         copy_effects.sort();
-        for (_, is_static, _, i) in copy_effects {
-            if is_static {
+        for (_, kind, _, i) in copy_effects {
+            if kind == Copiable::Merging {
+                crate::merge::apply_merging(self, &mergings[i]);
+                continue;
+            }
+            if kind == Copiable::Static {
                 let c = &static_copies[i];
                 let eff_id = crate::static_copy::link_effect_id(c.source);
                 for t in &c.affected {
@@ -614,7 +635,9 @@ impl Game {
                         // applied this way: the characteristic-defining abilities of what
                         // it copies that define a characteristic they set aren't copied
                         // (CR 707.9d; a 1/1 Soul Separator copy of Sage of Ancient Lore).
-                        if crate::copy_rules::is_double_faced_token(self, *t) {
+                        // (Of a merged permanent, the token that others merged with.)
+                        let token = crate::merge::first_component(self, *t);
+                        if crate::copy_rules::is_double_faced_token(self, token) {
                             crate::copy::drop_overridden_cdas(&mut c, mods);
                         }
                         for m in mods {
@@ -859,11 +882,8 @@ impl Game {
         // A flipped permanent copying a flip card has its alternative
         // characteristics, an unflipped one its normal ones, whatever the status of what
         // it copies (CR 707.3, 110.5c).
-        let v = if self.objects[t.0 as usize].flipped {
-            crate::flip::flipped_copy_values(values).unwrap_or_else(|| values.clone())
-        } else {
-            crate::flip::unflipped_copy_values(values).unwrap_or_else(|| values.clone())
-        };
+        let flipped = self.objects[t.0 as usize].flipped;
+        let v = crate::flip::copied_side(values, flipped).unwrap_or_else(|| values.clone());
         let own_color = self.objects[t.0 as usize].chars.colors;
         let ctx = Ctx::new(source, controller);
         self.objects[t.0 as usize].chars =

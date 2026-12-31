@@ -3284,10 +3284,10 @@ impl Game {
                     // CR 713.8c, 731.3c: the new object a melded or merged permanent
                     // became as it left the battlefield is each of its cards.
                     let found = match followed {
-                        Entity::Object(o) if followed != e => crate::merge::found_objects(self, o)
-                            .into_iter()
-                            .map(Entity::Object)
-                            .collect(),
+                        Entity::Object(o) if followed != e => {
+                            let cards = crate::merge::found_by_trigger(self, o, ctx);
+                            cards.into_iter().map(Entity::Object).collect()
+                        }
                         _ => vec![followed],
                     };
                     for f in found {
@@ -3376,23 +3376,12 @@ impl Game {
     /// selects: `o`, or what it became when an earlier part of the effect or the cost moved
     /// it ([`Self::all_found_after_move`]).
     pub(crate) fn found_to_move(&self, what: &Sel, o: ObjectId, ctx: &Ctx) -> Vec<ObjectId> {
-        let e = Entity::Object(o);
-        let found = self.found_after_move(e, ctx);
-        match crate::zones::target_not_source_moved(ctx, what, e, found) {
-            Entity::Object(n) if n != o => crate::merge::found_objects(self, n),
-            Entity::Object(n) => vec![n],
-            Entity::Player(_) => vec![],
+        let mut found = self.all_found_after_move(o, ctx);
+        found.retain(|n| *n == o || !crate::zones::target_is_gone(ctx, what, *n));
+        if found.is_empty() {
+            found.push(o);
         }
-    }
-
-    /// [`Self::found_after_move`], each of the cards and tokens a melded or merged permanent
-    /// became if an earlier part of the effect or the cost moved it (CR 713.8c, 731.3c:
-    /// "exile target creature ... and put a hit counter on that card").
-    pub(crate) fn all_found_after_move(&self, o: ObjectId, ctx: &Ctx) -> Vec<ObjectId> {
-        match self.found_after_move(Entity::Object(o), ctx) {
-            Entity::Object(n) if n != o => crate::merge::found_objects(self, n),
-            _ => vec![o],
-        }
+        found
     }
 
     /// [`Self::all_found_after_move`] for each object of `es`; players stay.
@@ -3420,39 +3409,43 @@ impl Game {
     /// cost moved; the ability's source only when a cost part about the source itself
     /// moved it ([`crate::zones::COST_MOVED_SELF`]): "Exile ~" after ~ was sacrificed to
     /// pay "Sacrifice a creature" leaves it in the graveyard (Ghost Council of Orzhova's
-    /// ruling).
-    pub(crate) fn found_after_move(&self, e: Entity, ctx: &Ctx) -> Entity {
-        let Entity::Object(o) = e else {
-            return e;
-        };
+    /// ruling). A melded or merged permanent is found as each of the cards and tokens it
+    /// became (CR 713.8c, 731.3c), whatever has become of the others since (a commander put
+    /// into the command zone, CR 903.9a). An object not found this way stays `o`.
+    pub(crate) fn all_found_after_move(&self, o: ObjectId, ctx: &Ctx) -> Vec<ObjectId> {
         if self.is_live(o) {
-            return e;
+            return vec![o];
         }
-        let now = self.current(o);
-        let recorded = |v: &Var| {
-            ctx.vars
-                .get(v)
-                .is_some_and(|v| v.contains(&Entity::Object(now)))
-        };
         // What the cost of the spell or ability moved to a public zone ("Sacrifice ~: ...
         // Return ~ to the battlefield ...", CR 400.7j), and "~" after an earlier
         // instruction about ~ itself moved it, even if later instructions acted on other
         // objects ("Return this card from your graveyard to the battlefield. You may put an
         // Aura card ... onto the battlefield attached to it. If you don't, exile this
         // creature.").
-        let by_cost = if ctx.source == Some(o) {
-            recorded(&crate::zones::COST_MOVED_SELF)
+        let of_source: &[Var] = &[
+            vars::IT,
+            crate::zones::COST_MOVED_SELF,
+            crate::zones::SOURCE_MOVED,
+        ];
+        let of_others: &[Var] = &[vars::IT, crate::zones::COST_MOVED];
+        let records = if ctx.source == Some(o) {
+            of_source
         } else {
-            recorded(&crate::zones::COST_MOVED)
+            of_others
         };
-        let moved = recorded(&vars::IT)
-            || by_cost
-            || (ctx.source == Some(o) && recorded(&crate::zones::SOURCE_MOVED));
-        if moved && !matches!(self.obj(now).zone, Zone::Hand(_) | Zone::Library(_)) {
-            Entity::Object(now)
-        } else {
-            e
+        let recorded = |n: ObjectId| {
+            let mut kept = records.iter().filter_map(|v| ctx.vars.get(v));
+            kept.any(|v| v.contains(&Entity::Object(n)))
+        };
+        let mut found = crate::merge::current_objects(self, o);
+        found.retain(|n| {
+            let hidden = matches!(self.obj(*n).zone, Zone::Hand(_) | Zone::Library(_));
+            recorded(*n) && !hidden
+        });
+        if found.is_empty() {
+            found.push(o);
         }
+        found
     }
 
     pub fn resolve_objects(&mut self, sel: &Sel, ctx: &mut Ctx) -> Vec<ObjectId> {
