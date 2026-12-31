@@ -3423,3 +3423,13 @@ All S, and older than the item.
   targets that are alike count as mandatory, but not the choice of which of two identical permanents to keep, so the game goes on to the action limit
   (`mtg-sim --every-card --from 3234 --count 1 --game 0 --max-turns 30`: over 60 s, so the sweep reports it as slow). Older than the item: the sweep's
   decks change with the card pool, and this one now has the Queen on both sides with nothing else to assimilate.
+
+## Left by the review of verified-gap-6, half 1a (Dec 31), older than the item
+
+- **Three rooms of Baldur's Gate Wilderness don't compile, and its map isn't known** (S; no player can own this promo dungeon in the engine: `STANDARD_DUNGEONS`
+  in `dungeons.rs` lists the three of Adventures in the Forgotten Realms). Its room abilities would never trigger (309.4c): Reithwin Tollhouse ("Roll 2d4 and
+  create that many Treasure tokens."), Circus of the Last Days ("Create a token that's a copy of one of your commanders, except it's not legendary.") and
+  Ansur's Sanctum ("Reveal the top four cards of your library and put them into your hand. Each opponent loses life equal to those cards' total mana value.").
+  And its text in the Scryfall data has no "(Leads to: ...)", so each of its 19 rooms counts as a bottommost one (309.5b, 309.6): the arrows have to be
+  written down from the printed card. The rooms of the other four dungeons all compile: Mad Wizard's Lair, Oubliette and Throne of the Dead Three, which
+  didn't, were added by this review (`tests/cr/r309_004c_rooms_that_move_cards.rs`).
