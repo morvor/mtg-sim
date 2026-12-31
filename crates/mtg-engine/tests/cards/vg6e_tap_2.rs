@@ -4,6 +4,7 @@
 
 use super::vg4g_common::{attack_n as attack_once, cast_n as cast_once, legal_attack};
 use super::vg6e_common::*;
+use mtg_engine::game::{GameConfig, Variant};
 
 /// The creatures `p` doesn't control.
 fn not_of(p: PlayerId) -> impl Fn(&TestGame) -> Vec<Entity> {
@@ -25,7 +26,7 @@ fn permanents(t: &TestGame) -> Vec<Entity> {
 /// `p` discards a new card (an effect has them do so); exactly `n` abilities trigger.
 #[track_caller]
 fn discards_one(t: &mut TestGame, p: PlayerId, n: usize) {
-    let c = t.hand(p, "Forest");
+    let c = t.hand(p, ["Forest", "Hill Giant", "Memnite"][p.idx()]);
     t.g.discard(p, c, None);
     stacked(t, n, "a card was discarded");
 }
@@ -179,6 +180,9 @@ fn vg6e_tap_when_something_enters_or_leaves() {
             let giant = lent(t, "Hill Giant");
             enters_n(t, "Sol Ring", 0);
             enters(t, P1, "Forest", 0);
+            jump(t, P1);
+            enters(t, P1, "Forest", 0);
+            jump(t, P0);
             cast_n(t, P0, "Imprisoned in the Moon", &[obj(y.bear)], 0);
             t.resolve();
             stacked(t, 0, "a creature became a land");
@@ -232,6 +236,9 @@ fn vg6e_tap_when_something_enters_or_leaves() {
             let (y, x) = (zoo(t, P1), zoo(t, P2));
             enters_n(t, "Sol Ring", 0);
             enters(t, P1, "Forest", 0);
+            jump(t, P1);
+            enters(t, P1, "Forest", 0);
+            jump(t, P0);
             cast_n(t, P0, "Imprisoned in the Moon", &[obj(y.bear)], 0);
             t.resolve();
             stacked(t, 0, "a creature became a land");
@@ -296,6 +303,9 @@ fn vg6e_tap_when_something_enters_or_leaves() {
             let (z, y) = (zoo(t, P0), zoo(t, P1));
             enters_n(t, "Grizzly Bears", 0);
             enters(t, P1, "Sol Ring", 0);
+            jump(t, P1);
+            enters(t, P1, "Sol Ring", 0);
+            jump(t, P0);
             let kinds = [
                 "Sol Ring",
                 "Memnite",
@@ -324,6 +334,9 @@ fn vg6e_tap_when_something_enters_or_leaves() {
             t.battlefield(P1, "Sol Ring");
             enters_n(t, "Hill Giant", 0);
             enters(t, P1, "Walking Corpse", 0);
+            jump(t, P1);
+            enters(t, P1, "Walking Corpse", 0);
+            jump(t, P0);
             let kinds = ["Walking Corpse", "Changeling Outcast", "Drowned", n];
             let mut i = 0;
             let act = |t: &mut TestGame, x: ObjectId| may_turn(t, x, true);
@@ -359,6 +372,9 @@ fn vg6e_tap_when_something_enters_or_leaves() {
             let (y, x) = (zoo(t, P1), zoo(t, P2));
             enters_n(t, "Sol Ring", 0);
             enters(t, P1, "Seal of Fire", 0);
+            jump(t, P1);
+            enters(t, P1, "Seal of Fire", 0);
+            jump(t, P0);
             let every = objs(&[k, z.bear, y.bear, x.bear]);
             for (at, e) in [
                 (Some(y.bear), "Seal of Fire"),
@@ -584,7 +600,7 @@ fn vg6e_tap_when_a_spell_is_cast_or_a_land_is_played() {
             );
         }),
         // "Whenever you cast a spell from your graveyard, tap target creature you don't control."
-        ("Devoted Grafkeeper", |_, n| {
+        ("Devoted Grafkeeper // Departed Soulkeeper", |_, n| {
             cr!("603.2", "601.2i", "702.146a");
             ruling!(
                 "Devoted Grafkeeper",
@@ -884,7 +900,7 @@ fn vg6e_tap_when_creatures_are_blocked() {
             turns_here(t, &own, true);
         }),
         // "Whenever this creature becomes blocked, untap up to three lands you control."
-        ("Likeness of the Seeker", |t, n| {
+        ("Azusa's Many Journeys // Likeness of the Seeker", |t, n| {
             cr!("509.3c", "608.2d");
             let s = back_face(t, P0, n);
             let bear = t.battlefield(P0, "Grizzly Bears");
@@ -986,11 +1002,12 @@ fn vg6e_tap_when_creatures_attack() {
         ("Raph & Leo, Sibling Rivals", |t, n| {
             cr!("508.3a", "603.4", "500.8", "115.1d");
             let r = t.battlefield(P0, n);
-            let v = ["Hill Giant", "Watchwolf", "Craw Wurm"].map(|c| t.battlefield(P0, c));
+            let v = ["Hill Giant", "Yotian Soldier", "Craw Wurm"].map(|c| t.battlefield(P0, c));
             t.battlefield(P1, "Grizzly Bears");
             attack_once(&mut fork(t), &[v[0]], 0);
             for picks in [vec![r, v[0]], vec![v[1]], vec![r]] {
-                new_turn(t, &[r, v[0], v[1], v[2]]);
+                new_turn(t, &[r, v[0], v[1]]);
+                put_down(t, &[v[2]], true);
                 t.clear_answers();
                 t.answer_targets(P0, &objs(&picks));
                 attack_once(t, &[r, v[0], v[1]], 1);
@@ -1069,6 +1086,7 @@ fn vg6e_tap_when_creatures_attack() {
                 );
             }
             let x = t.battlefield(P2, "Grizzly Bears");
+            t.battlefield(P1, "Sol Ring");
             next_main(t, P1);
             t.answer_yes(P1, true);
             super::vg4h_common::attack_as(t, &[(theirs, pl(P2))], 1);
@@ -1218,6 +1236,30 @@ fn vg6e_tap_when_creatures_attack() {
                     }
                     turns(f, &[at], true, &[]);
                 }
+                vanish(t, w);
+            }
+            // A teammate's Warrior.
+            let config = GameConfig {
+                variant: Variant::TwoHeadedGiant,
+                teams: Some(vec![0, 0, 1, 1]),
+                ..Default::default()
+            };
+            let t = &mut TestGame::with_config(4, config);
+            let c = t.battlefield(P0, n);
+            let theirs = t.battlefield(P2, "Coral Commando");
+            let to = [(c, pl(P2))];
+            super::vg4h_common::attack_as(&mut fork(t), &to, 0);
+            for w in ["Coral Commando", "Woodland Changeling", n] {
+                let w = t.battlefield(P1, w);
+                let f = &mut fork(t);
+                f.answer_targets(P0, &[obj(theirs)]);
+                super::vg4h_common::attack_as(f, &to, 1);
+                {
+                    let g = &mut fork(f);
+                    vanish(g, w);
+                    res1(g, &[]);
+                }
+                turns(f, &[theirs], true, &[]);
                 vanish(t, w);
             }
         }),

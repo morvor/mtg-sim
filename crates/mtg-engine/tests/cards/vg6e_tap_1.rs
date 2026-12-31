@@ -114,6 +114,7 @@ fn vg6e_tap_at_the_beginning_of_combat() {
                 t.on_battlefield(back) && tapped(t, back),
                 "it returned tapped"
             );
+            assert_eq!(whose(t, back), P0);
             assert!(!t.obj_now(back).chars.is_creature());
             t.answer_targets(P0, &[obj(arbor)]);
             mine_only(t, Step::BeginningOfCombat, 1);
@@ -205,6 +206,8 @@ fn vg6e_tap_at_the_beginning_of_an_end_step_or_upkeep() {
                 res1(f, &[]);
             }
             turns(t, &[last], true, &[]);
+            t.graveyard(P0, "Sol Ring");
+            t.graveyard(P0, "Seal of Fire");
             trigger_at(t, P0, Step::Upkeep, 0);
             t.answer_targets(P0, &[obj(theirs[1])]);
             trigger_at(t, P1, Step::Upkeep, 1);
@@ -234,7 +237,7 @@ fn vg6e_tap_at_the_beginning_of_an_end_step_or_upkeep() {
                 chose(t, P0, (1, 1), &objs(&[z.bear, giant, w]));
                 only_asked_p0(t);
             }
-            t.g.player_mut(P0).dungeons_completed = 2;
+            t.g.player_mut(P0).dungeons_completed = 1;
             trigger_at(t, P2, Step::Upkeep, 1);
             put_down(t, &[z.ring, z.land, y.bear], true);
             turns_here(t, &[z.bear, giant, w], false);
@@ -284,6 +287,7 @@ fn vg6e_tap_or_sacrifice_unless() {
             mine_only(t, Step::PrecombatMain, 1);
             turns(t, &[e], true, &[]);
             trigger_at(t, P0, Step::PostcombatMain, 0);
+            trigger_at(t, P1, Step::PrecombatMain, 0);
             t.g.player_mut(P0).counters.insert("energy".into(), 3);
             for (yes, want) in [(true, "P0 energy=2"), (false, "Electrozoa@0 tapped")] {
                 mine_only(t, Step::PrecombatMain, 1);
@@ -293,39 +297,42 @@ fn vg6e_tap_or_sacrifice_unless() {
         }),
         // "At the beginning of your first main phase, you may tap five untapped artifacts and/or
         // creatures you control. If you do, transform Thousand Moons Smithy."
-        ("Thousand Moons Smithy", |t, n| {
-            cr!("505.1a", "118.12", "118.3", "701.27a");
-            let s = t.battlefield(P0, n);
-            let theirs = zoo(t, P1);
-            t.lands(P0, "Plains", 2);
-            t.battlefield(P0, "Glorious Anthem");
-            let v = ["Sol Ring", "Memnite", "Grizzly Bears"].map(|c| t.battlefield(P0, c));
-            mine_only(t, Step::PrecombatMain, 1);
-            res1(t, &[]);
-            let (giant, copter) = (
-                lent(t, "Hill Giant"),
-                t.battlefield(P0, "Smuggler's Copter"),
-            );
-            mine_only(t, Step::PrecombatMain, 1);
-            put_down(t, &[giant, copter], true);
-            res1(t, &[]);
-            mine_only(t, Step::PrecombatMain, 1);
-            res1_may(&mut fork(t), false, &[]);
-            let five = [s, v[0], v[1], v[2], giant];
-            t.answer_yes(P0, true);
-            t.answer_choose(P0, &objs(&five));
-            let mut want: Vec<String> = five[1..].iter().map(|x| turned(t, *x, true)).collect();
-            want.push("Thousand Moons Smithy@0 -> B0 tapped".into());
-            let from = snap(t);
-            t.resolve();
-            println!("{:?}", from.changes(t));
-            chose(t, P0, (5, 5), &objs(&[s, v[0], v[1], v[2], giant, copter]));
-            assert_eq!(t.obj_now(s).chars.name, "Barracks of the Thousand");
-            assert!(five.iter().all(|x| tapped(t, *x)) && !tapped(t, copter));
-            assert!(!tapped(t, theirs.bear) && !tapped(t, theirs.ring));
-            assert!(t.g.current(s) == s, "it's the same permanent");
-            only_asked_p0(t);
-        }),
+        (
+            "Thousand Moons Smithy // Barracks of the Thousand",
+            |t, n| {
+                cr!("505.1a", "118.12", "118.3", "701.27a");
+                let s = t.battlefield(P0, n);
+                let theirs = zoo(t, P1);
+                t.lands(P0, "Plains", 2);
+                t.battlefield(P0, "Glorious Anthem");
+                let v = ["Sol Ring", "Memnite", "Grizzly Bears"].map(|c| t.battlefield(P0, c));
+                mine_only(t, Step::PrecombatMain, 1);
+                res1(t, &[]);
+                let (giant, copter) = (
+                    lent(t, "Hill Giant"),
+                    t.battlefield(P0, "Smuggler's Copter"),
+                );
+                mine_only(t, Step::PrecombatMain, 1);
+                put_down(t, &[giant, copter], true);
+                res1(t, &[]);
+                mine_only(t, Step::PrecombatMain, 1);
+                res1_may(&mut fork(t), false, &[]);
+                let five = [s, v[0], v[1], v[2], giant];
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &objs(&five));
+                let mut want: Vec<String> = five[1..].iter().map(|x| turned(t, *x, true)).collect();
+                want.push("Thousand Moons Smithy@0 -> B0 tapped".into());
+                let from = snap(t);
+                t.resolve();
+                println!("{:?}", from.changes(t));
+                chose(t, P0, (5, 5), &objs(&[s, v[0], v[1], v[2], giant, copter]));
+                assert_eq!(t.obj_now(s).chars.name, "Barracks of the Thousand");
+                assert!(five.iter().all(|x| tapped(t, *x)) && !tapped(t, copter));
+                assert!(!tapped(t, theirs.bear) && !tapped(t, theirs.ring));
+                assert!(t.g.current(s) == s, "it's the same permanent");
+                only_asked_p0(t);
+            },
+        ),
         // "At the beginning of your upkeep, sacrifice this enchantment unless you tap an untapped
         // creature you control."
         ("Koskun Falls", |t, n| {
@@ -418,17 +425,24 @@ fn vg6e_tap_or_sacrifice_unless() {
             res1(t, &[&gone]);
             let z = zoo(t, P0);
             let b = came(t, n);
+            let giant = lent(t, "Hill Giant");
             put_down(t, &[z.ring], true);
             res1_may(&mut fork(t), false, &[&gone]);
             for (x, name) in [
                 (z.jace, "Jace Beleren"),
                 (z.land, "Forest"),
                 (z.bear, "Grizzly Bears"),
+                (giant, "Hill Giant"),
             ] {
                 let f = &mut fork(t);
                 f.answer_choose(P0, &[obj(x)]);
                 res1_may(f, true, &[&format!("{name}@0 tapped")]);
-                chose(f, P0, (1, 1), &objs(&[z.bear, z.seal, z.land, z.jace]));
+                chose(
+                    f,
+                    P0,
+                    (1, 1),
+                    &objs(&[z.bear, z.seal, z.land, z.jace, giant]),
+                );
                 assert!(f.on_battlefield(b));
                 only_asked_p0(f);
             }
@@ -440,7 +454,7 @@ fn vg6e_tap_or_sacrifice_unless() {
 fn vg6e_tap_when_a_chapter_visit_or_cycling_says_so() {
     cases(&[
         // "III — Tap all creatures your opponents control."
-        ("Summon: Alexander", |_, n| {
+        ("Crystal Fragments // Summon: Alexander", |_, n| {
             cr!("715.2b", "715.4");
             let t = &mut three();
             let s = back_face(t, P0, n);
@@ -799,8 +813,9 @@ fn vg6e_tap_when_an_aura_enters() {
             enchants(t, n, z.bear, 1);
             turns_here(t, &[z.bear, giant], false);
             assert_eq!(combats_left(t), 1);
-            // Not in P0's main phase: in combat, and in P1's.
+            // It wasn't cast: in P0's main phase, in combat, and in P1's main phase.
             for (p, step, k) in [
+                (P0, Step::PrecombatMain, 2),
                 (P0, Step::BeginningOfCombat, 1),
                 (P1, Step::PrecombatMain, 1),
             ] {

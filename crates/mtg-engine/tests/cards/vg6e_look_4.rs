@@ -170,6 +170,17 @@ fn vg6e_look_when_it_attacks() {
             attack_as(t, &[(w, pl(P1))], 1);
             // (P0 may have discarded others.)
             assert_eq!(t.zone(land), Zone::Graveyard(P0));
+            {
+                let f = &mut fork(t);
+                f.graveyard(P0, "Sol Ring");
+                tops(
+                    f,
+                    &["Watchwolf", "Wastes"],
+                    &[],
+                    &["Watchwolf@L0 -> H0"],
+                    &[],
+                );
+            }
             for i in gy(t, P0) {
                 vanish(t, i);
             }
@@ -260,6 +271,8 @@ fn vg6e_look_when_it_attacks() {
         // a random order."
         ("Harper Recruiter", |t, n| {
             let a = t.battlefield(P0, n);
+            let bear = t.battlefield(P0, "Grizzly Bears");
+            attack_as(t, &[(bear, pl(P1))], 0);
             let (cl, ro, wa, wi) = (
                 "Cabal Evangel",
                 "Triton Shorethief",
@@ -470,7 +483,7 @@ fn vg6e_look_when_it_becomes_tapped_or_a_target() {
             let bear = t.battlefield(P0, "Grizzly Bears");
             let hits = [
                 "Forest",
-                "Watchwolf",
+                "Gnarled Mass",
                 "Shock",
                 "Dryad Arbor",
                 "Memnite",
@@ -679,6 +692,8 @@ fn vg6e_look_when_it_deals_damage() {
             deals(t, bear, pl(P1), 2, true, 0);
             deals(t, v, pl(P1), 2, false, 0);
             deals(t, v, obj(giant), 2, true, 0);
+            deals(t, v, pl(P0), 2, true, 1);
+            counter_top(t);
             let l = Look {
                 take: (1, 1),
                 show: Show::None,
@@ -744,6 +759,7 @@ fn vg6e_look_with_two_events() {
                 "Shock",
                 "Memnite",
                 "Goliath Sphinx",
+                "Crib Swap",
             ];
             let clear = |t: &mut TestGame| {
                 for c in ["Rorix Bladewing", "Chardalyn Dragon", "Woodland Changeling"] {
@@ -758,6 +774,8 @@ fn vg6e_look_with_two_events() {
             });
             clear(t);
             let u = t.battlefield(P0, n);
+            let bear = t.battlefield(P0, "Grizzly Bears");
+            attack_as(t, &[(bear, pl(P1))], 0);
             looks(t, &l, &yes, &no, |t| {
                 clear(t);
                 new_turn(t, &[u]);
