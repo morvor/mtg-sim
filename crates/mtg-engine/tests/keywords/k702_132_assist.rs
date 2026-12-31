@@ -3,7 +3,7 @@
 use crate::common_k702_125_139::*;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::game::GameConfig;
-use mtg_engine::object::CastMethod;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::*;
 
@@ -301,4 +301,90 @@ fn huddle_up_with_help() {
         .collect();
     assert_eq!(chosen.len(), 2);
     assert_ne!(chosen[0], chosen[1]);
+}
+
+/// Mana from Ancient Ziggurat ("Spend this mana only to cast a creature spell.") can't help with
+/// a sorcery: what the helper may pay, and what a teammate pays by default, is what they can.
+#[test]
+fn the_helper_pays_only_with_mana_that_can_be_spent_on_the_spell() {
+    cr!("702.132a", "106.6");
+    for card in ["Ancient Ziggurat", "Play of the Game", "Charging Binox"] {
+        assert_supported_card(card);
+    }
+    // Play of the Game: {6}{W}{W} sorcery; Charging Binox: {7}{G} creature.
+    let game = |name: &str, land: &str, n: usize| {
+        let mut t = TestGame::with_config(
+            4,
+            GameConfig {
+                teams: Some(vec![0, 1, 0, 1]),
+                ..Default::default()
+            },
+        );
+        t.lands(P0, land, n);
+        let ziggurats = t.lands(P2, "Ancient Ziggurat", 2);
+        let islands = t.lands(P2, "Island", 4);
+        let spell = t.hand(P0, name);
+        let ok = t.cast(P0, spell).try_go().is_ok();
+        let most = t.asked().iter().find_map(|(p, d)| match d {
+            Decision::ChooseNumber { max, .. } if *p == P2 => Some(*max),
+            _ => None,
+        });
+        (ok, untapped(&t, &ziggurats), untapped(&t, &islands), most)
+    };
+    assert_eq!(game("Play of the Game", "Plains", 4), (true, 2, 0, Some(4)));
+    assert_eq!(game("Charging Binox", "Forest", 2), (true, 0, 0, Some(6)));
+}
+
+/// The mana the other player pays with is spent to cast the spell too, wherever it's from.
+#[test]
+fn a_treasure_of_the_helper_is_what_the_mana_came_from() {
+    cr!("702.132a", "106.3");
+    assert_supported_card("Kalain, Reclusive Painter");
+    let mut t = TestGame::new(2);
+    // Kalain: "Other creatures you control enter with an additional +1/+1 counter on them for
+    // each mana from a Treasure spent to cast them."
+    t.battlefield(P0, "Kalain, Reclusive Painter");
+    t.lands(P0, "Forest", 6);
+    let spec = mtg_engine::tokens::predefined("Treasure").expect("Treasure token");
+    let tc = mtg_engine::replacement::TokenCreate {
+        chars: mtg_engine::tokens::token_characteristics(&spec),
+        card: None,
+        tapped: false,
+        attacking: None,
+        copy_of: None,
+        copy_exceptions: vec![],
+    };
+    t.g.create_tokens(P1, tc, 2, None);
+    let binox = t.hand(P0, "Charging Binox");
+    t.answer_choose(P0, &[Entity::Player(P1)]);
+    t.answer(P1, DecisionKind::Number, Answer::Number(2));
+    t.cast(P0, binox).go();
+    t.resolve_all();
+    assert_eq!(t.counters(binox, "+1/+1"), 2);
+}
+
+/// "Spend only mana produced by creatures to cast this spell" (Myr Superion's words) is about the
+/// other player's mana too.
+#[test]
+fn what_may_be_spent_on_the_spell_binds_the_helper() {
+    cr!("702.132a", "601.2h", "106.3");
+    let def = crate::k702_001_010_common::custom_card(
+        "Helped Myr",
+        "Artifact Creature — Myr",
+        "{3}",
+        Some((5, 6)),
+        "Assist\nSpend only mana produced by creatures to cast this spell.",
+    );
+    let game = |helpers: &str| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Llanowar Elves");
+        let theirs: Vec<_> = (0..2).map(|_| t.battlefield(P1, helpers)).collect();
+        let myr = t.custom(P0, def.clone(), Zone::Hand(P0));
+        t.answer_choose(P0, &[Entity::Player(P1)]);
+        t.answer(P1, DecisionKind::Number, Answer::Number(2));
+        let ok = t.cast(P0, myr).try_go().is_ok();
+        (ok, untapped(&t, &theirs))
+    };
+    assert_eq!(game("Llanowar Elves"), (true, 0));
+    assert_eq!(game("Forest"), (false, 2));
 }

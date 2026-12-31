@@ -3389,7 +3389,7 @@ cards/mana/InfiniteManaUsagesTest#test_EnergyRefractor_Multiple_AddToPool	pass
 cards/mana/InfiniteManaUsagesTest#test_EnergyRefractor_Single_AddToPool	pass		
 cards/mana/LeylineOfAbundanceTest#testOpponentsManaCreatures	pass		
 cards/mana/LimitPerTurnTest#test_LimitOncePerTurn	pass		open: an answer nobody asked for (2 times)
-cards/mana/LimitPerTurnTest#test_MultipleScarecrows	engine-gap	docs/agents/engine-gaps.md	a payment was planned with one mana ability that itself costs mana, not with several (Shire Scarecrow); fixed by engine-fixes-dec23-6, not run again yet
+cards/mana/LimitPerTurnTest#test_MultipleScarecrows	pass		
 cards/mana/ManaFlareTest#testIsland	pass		
 cards/mana/ManaFlareTest#testWateryGrave	pass		
 cards/mana/ManaPoolTest#test_ConditionalMana_MultipleSpells	pass		
@@ -4294,7 +4294,7 @@ cards/rules/ManaAbilityActivationTriggersTest#test_IllusionistsBracers_EquippedC
 cards/rules/ManaAbilityActivationTriggersTest#test_IllusionistsBracers_NotEquippedCreatureAbility_NoCopy	pass		
 cards/rules/ManaAbilityActivationTriggersTest#test_KurkeshOnakkeAncient_ArtifactAbility_Copy	pass		
 cards/rules/ManaAbilityActivationTriggersTest#test_KurkeshOnakkeAncient_NonArtifactAbility_NoTrigger	pass		
-cards/rules/ManaAbilityActivationTriggersTest#test_MagusLuceaKane_ManaAbilityWithX_UsesUpDelayedTrigger	engine-gap	docs/agents/engine-gaps.md	activating a mana ability doesn't trigger abilities about activating an ability
+cards/rules/ManaAbilityActivationTriggersTest#test_MagusLuceaKane_ManaAbilityWithX_UsesUpDelayedTrigger	pass	tests/cr/r605_003_triggers_on_mana_abilities.rs::a_mana_ability_with_x_uses_up_magus_lucea_kanes_delayed_trigger	an engine bug it found, fixed
 cards/rules/ManaAbilityActivationTriggersTest#test_NotManaAbilityTriggers_OpponentManaAbilities_NoTriggers	pass		
 cards/rules/ManaAbilityActivationTriggersTest#test_NotManaAbilityTriggers_OwnManaAbilities_NoTriggers	pass		
 cards/rules/ManaAbilityActivationTriggersTest#test_Powerleech_OpponentArtifactManaAbilities_LifeForEach	pass		
@@ -4302,8 +4302,8 @@ cards/rules/ManaAbilityActivationTriggersTest#test_RingsOfBrighthearth_NonManaAb
 cards/rules/ManaAbilityActivationTriggersTest#test_TezzeretBetrayerOfFlesh_ManaAbilityIsFirst_NoDiscountForNext	pass		
 cards/rules/ManaAbilityActivationTriggersTest#test_TezzeretBetrayerOfFlesh_ManaAbilityWhilePaying_DiscountKept	pass		
 cards/rules/ManaAbilityActivationTriggersTest#test_TezzeretBetrayerOfFlesh_SacrificedArtifactIsFirst_NoDiscountForNext	pass		
-cards/rules/ManaAbilityActivationTriggersTest#test_UnboundFlourishing_ManaAbilityWithX_TriggersWithoutCopy	engine-gap	docs/agents/engine-gaps.md	activating a mana ability doesn't trigger abilities about activating an ability
-cards/rules/ManaAbilityActivationTriggersTest#test_VaziKeenNegotiator_TreasureManaSpentOnManaAbility_Trigger	engine-gap	docs/agents/engine-gaps.md	activating a mana ability doesn't trigger abilities about activating an ability
+cards/rules/ManaAbilityActivationTriggersTest#test_UnboundFlourishing_ManaAbilityWithX_TriggersWithoutCopy	pass	tests/cr/r605_003_triggers_on_mana_abilities.rs::unbound_flourishing_triggers_on_a_mana_ability_with_x_and_copies_nothing	an engine bug it found, fixed
+cards/rules/ManaAbilityActivationTriggersTest#test_VaziKeenNegotiator_TreasureManaSpentOnManaAbility_Trigger	pass	tests/cr/r605_003_triggers_on_mana_abilities.rs::vazi_sees_treasure_mana_spent_to_activate_a_mana_ability	an engine bug it found, fixed
 cards/rules/MeliraSylvokOutcastTest#testBlight	untranslated		a test that doesn't play a game
 cards/rules/MeliraSylvokOutcastTest#testUnpayableCost	untranslated		a test that doesn't play a game
 cards/rules/NamePredicateTest#testCityInABottle	pass		
@@ -9157,7 +9157,7 @@ rollback/GameStateCopyIsolationTest#test_PlayerCopyAndRestore_PayLifeCostRestric
 rollback/GameStateCopyIsolationTest#test_PlayerCopy_CommandersIdsIsolated	untranslated		the test method runCode
 rollback/GameStateCopyIsolationTest#test_SpellCopy_PreservesFrameColor	untranslated		the test method runCode
 rollback/ManaPoolSourceIsolationTest#test_CopyState_ManaPoolSourceIsolatedFromLivePermanent	untranslated		the test method runCode
-rollback/ManaPoolSourceIsolationTest#test_FaceDownCreatureTurnedFaceUp_StillPaysForMyrSuperion	engine-gap	docs/agents/engine-gaps.md	what made a mana is judged as it is when the mana is spent, not as it was when it made it (106.3)
+rollback/ManaPoolSourceIsolationTest#test_FaceDownCreatureTurnedFaceUp_StillPaysForMyrSuperion	pass	tests/cr/r106_003_what_the_source_was.rs::a_face_down_creatures_mana_is_a_creatures_once_its_turned_face_up	an engine bug it found, fixed
 rollback/NewCreaturesAreRemovedTest#testTamiyosJournal	pass		
 rollback/NewCreaturesAreRemovedTest#testTamiyosJournalAndRollback	untranslated		the test method rollbackTurns
 rollback/PaymentRollbackTest#test_ActivatedAbility_CostPaidAfterRollback	untranslated		Mana.ColorlessMana

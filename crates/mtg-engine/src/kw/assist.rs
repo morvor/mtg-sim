@@ -28,6 +28,12 @@ pub const PAY_HOW_MUCH: &str = "Assist: pay how much of the ";
 /// The spending context of mana spent on `spell` (by any player).
 fn spend_for(g: &Game, spell: ObjectId) -> SpendContext {
     let chars = &g.obj(spell).chars;
+    // "Spend only mana produced by creatures to cast this spell" is about all of it.
+    let method = g.obj(spell).stack.as_deref().map(|si| &si.cast.method);
+    let only_from = method.and_then(|m| {
+        let rules = crate::payment_rules::spell_rules_for(chars, m);
+        crate::payment_rules::only_from(&rules)
+    });
     SpendContext {
         is_spell: true,
         is_ability: false,
@@ -40,8 +46,20 @@ fn spend_for(g: &Game, spell: ObjectId) -> SpendContext {
         check_only: false,
         class_level: false,
         cost_of: Some(crate::rule_statics::payment::CostOf::Spell),
+        only_from,
         ..Default::default()
     }
+}
+
+/// How much of `generic` mana of the total cost of `spell` the player `q` could pay, with mana
+/// that may be spent on it.
+fn payable_by(g: &Game, q: PlayerId, spell: ObjectId, generic: u32) -> u32 {
+    let most = generic.min(g.max_mana_available(q));
+    let spend = spend_for(g, spell);
+    let pays = |n: &u32| {
+        crate::mana_abilities::payable_by(g, q, &ManaCost::generic(*n), &spend, Some(spell))
+    };
+    (1..=most).rev().find(pays).unwrap_or(0)
 }
 
 /// The players `p` may choose to help: any other within their range of influence (CR 801.5a).
@@ -100,7 +118,7 @@ impl KeywordRules for Assist {
         let default_helper = teammates
             .iter()
             .copied()
-            .find(|q| g.max_mana_available(*q) > 0);
+            .find(|q| payable_by(g, *q, spell, generic) > 0);
         let chosen = match g.ask(
             p,
             crate::decision::Decision::ChooseEntities {
@@ -120,7 +138,7 @@ impl KeywordRules for Assist {
         let Some(helper) = chosen else {
             return Ok(());
         };
-        let can = generic.min(g.max_mana_available(helper));
+        let can = payable_by(g, helper, spell, generic);
         let prompt = format!("{PAY_HOW_MUCH}{generic} generic mana?");
         if can == 0 {
             // Without mana there's no choice (register `questions-only-for-a-choice`).

@@ -47,6 +47,7 @@ tiers.
 | `stack.rs` | Targets (CR 115), modes, resolution (CR 608), countering |
 | `casting.rs` | Casting (CR 601), activation (CR 602/605/606), costs (CR 118), legal actions, land play |
 | `mana.rs`, `mana_abilities.rs`, `mana_abilities/filters.rs` | Mana, costs, pools, payment solver, auto-tapping; payments with a mana ability that itself costs mana |
+| `mana_provenance.rs`, `mana_activations.rs` | What made a mana, as it was then (106.3); what stands for a mana ability activated by paying mana (605.3) |
 | `combat.rs` | Combat (CR 506–511), evasion, requirements/restrictions, damage assignment |
 | `turn.rs` | Turn structure, steps, priority loop, main game loop |
 | `keyword_impls.rs` | Hook points for keywords + a few built-in keyword expansions |
