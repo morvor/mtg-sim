@@ -487,10 +487,11 @@ library's cards that are entering aren't milled or exiled (614.13b).
     (Until replace-ref-update an attempted draw counted.)
 14. **"Enter tapped as a copy" (Vesuva).** Tapped is part of how the copy effect has it
     enter, only when a copy is chosen (Vesuva's ruling: declining, it "enters the
-    battlefield untapped as itself"). It isn't an exception of the copy that a later
-    copy effect cancels (CR 707.9e speaks of exceptions, "except ..."): if the land it
-    copies has an "enter as a copy" ability and that is then applied too, it stays
-    tapped. Its copy effect is chosen first (616.1c), so "Lands you control enter
+    battlefield untapped as itself"). If the land it copies has an "enter as a copy" ability
+    and that is then applied too, it stays tapped. CR 707.9e, by which a later copy effect
+    cancels what an earlier one does besides copying, speaks of exceptions ("except ..."),
+    which this isn't; that the same goes for *counters* worded otherwise (reading 29) was
+    decided for counters only, and says nothing about tapped. Its copy effect is chosen first (616.1c), so "Lands you control enter
     untapped" (Spelunking) applied after it untaps it.
 15. **Copying a card leaving its zone at the same time.** A copy candidate in a zone
     other than the battlefield (Body Double: "any creature card in a graveyard") can be
@@ -845,12 +846,25 @@ library's cards that are entering aren't milled or exiled (614.13b).
       616.1f has them applied next, and their counters are added to those for the power (its
       ruling), which The Mimeoplasm's controller puts (122.6a; reading 6).
       Copying Sutured Ghoul, it can't exile the same two cards again.
-    - *The copied card may itself enter as a copy* (Clone). The Mimeoplasm then copies something
-      else with the counters it already had. 707.9e would take away what a copy effect's
-      *exception* does besides ("except it enters with ..."), but these counters aren't worded
-      as an exception: "it enters as a copy ... with a number of additional +1/+1 counters". No
-      ruling or judge's answer was found for this; players who discussed it had it so. This is
-      the reference's own reading, as in 14.
+    - *Another copy effect applied after it takes the counters away*: Essence of the Wild's, or
+      the "enter as a copy" ability of a Clone it copied. The permanent is then a 6/6 Essence
+      of the Wild without counters, though the two cards have still been exiled. If the Clone's
+      ability is declined, no other copy effect is applied and the counters stay. Copying
+      another The Mimeoplasm, whose ability then exiles two more cards, it has only the
+      counters for the last copy. The project's owner decided this in December 2026, for The
+      Mimeoplasm and for any counters that belong to a copy effect ("If you do, it enters with
+      additional counters on it ...", Dominion Saboteur).
+      For it: 707.9e by analogy ("If another copy effect is applied to that object after
+      applying the copy effect with that exception, the exception's effect doesn't happen"),
+      and Eli Shiffrin, rules manager, on July 3, 2019: "copying something else wipes out the
+      other bonuses of the first copy effect." Against it: 707.9e says "exception", and these
+      counters aren't worded as one ("it enters as a copy ... with a number of additional
+      +1/+1 counters").
+      Counters that aren't the copy effect's are unaffected: those another permanent's
+      effect or the event itself gives, and those of the "enters with" abilities of what it
+      copied last. (Until deep-review-dec25-2 the counters stayed.)
+    - Of other copy effects, the counters are given as an `enter_with_counters` in one `all`
+      with the `enter_as_copy`; see the input under "What it covers".
 
 30. **Ixidron: other creatures turned face down as it enters** (`enter_turn_face_down`; no other
     card does it). The creatures "will be face down before Ixidron enters" and there "is
@@ -1207,6 +1221,16 @@ Added by engine-fixes-dec24-1 (each with tests):
   (The Mimeoplasm; CR 107.1b, 614.12a, 614.13a, 616.1c, 616.1f, 707.9e; reading 29;
   `mimeoplasm`): action `{"kind": "enter_as_copy_of_one_exiled", "of": {"types":
   ["creature"]}, "optional": true}`, and `"counter"` (default `"+1/+1"`).
+- **Counters that go with a copy effect** (Altered Ego, Dominion Saboteur; CR 707.9e; reading 29;
+  `mimeoplasm`; added by deep-review-dec25-2). No new field: in an `all` that has an
+  `enter_as_copy` (or `enter_as_copy_of_one_exiled`), each `enter_with_counters` is part of the
+  copy effect. The counters are given only if something is copied, and a copy effect applied
+  later takes them away: `{"kind": "all", "actions": [{"kind": "enter_as_copy", "of":
+  {"types": ["creature"]}, "optional": true}, {"kind": "enter_with_counters", "counter":
+  "+1/+1", "amount": 3}]}`. (Before, such an `all` gave them whether or not it copied, and they
+  stayed.) The number and kind are fixed: counters that depend on what is chosen to be copied
+  (Dominion Saboteur's "the same number and kinds of counters the copied permanent has",
+  Moritte of the Frost's "if it's a creature") have to be given for the choice that is made.
 - **Turning other creatures face down as a permanent enters** (Ixidron; CR 614.4, 614.12,
   708.2–708.2b, 708.9, 712.13, 713.7; reading 30; `ixidron`): action `{"kind":
   "enter_turn_face_down", "filter": {"types": ["creature"], "token": false, "other": true}}`,
