@@ -235,6 +235,7 @@ fn a_nonbasic_land_that_entered_as_a_mountain_never_had_a_type_chosen() {
 #[test]
 fn two_emblems_each_with_its_own_chosen_type() {
     cr!("114.4", "607.2d", "702.73a", "611.3");
+    interp!("lasting-effect-keeps-the-choice-it-began-with");
     question!("name-the-rule", "ecl-23");
     const OKO: &str = "Oko, Lorwyn Liege // Oko, Shadowmoor Scion";
     let mut t = game(&[
