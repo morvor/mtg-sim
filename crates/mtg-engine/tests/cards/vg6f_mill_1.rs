@@ -130,8 +130,7 @@ fn a_creature_enters_or_attacks_and_something_else_or_surveil() {
             }
             assert_eq!(blockable(&mut f, [g, a.bear], b.bear), [false, true]);
             // In a second combat this turn, too.
-            jump(&mut f, P0);
-            untap(&mut f, g);
+            another_combat(&mut f, &[g]);
             assert!(!could_block(&mut f, g, b.bear));
         }),
         // "Flying. When this creature enters, choose one — • Target creature gets +1/+1 until
@@ -353,7 +352,10 @@ fn at_the_beginning_of_a_step_a_player_mills_or_you_scry_or_surveil() {
         ("Navigator's Ruin", |_, n| {
             cr!("603.4", "701.17a", "603.3d");
             ruling!("Navigator's Ruin", "even if the permanent with that raid ability wasn't on the battlefield when you attacked");
-            ruling!("Navigator's Ruin", "That creature doesn't have to still be on the battlefield");
+            ruling!(
+                "Navigator's Ruin",
+                "That creature doesn't have to still be on the battlefield"
+            );
             let t = &mut TestGame::new(3);
             let c = t.battlefield(P0, n);
             let b = t.battlefield(P0, "Grizzly Bears");
@@ -387,7 +389,10 @@ fn at_the_beginning_of_a_step_a_player_mills_or_you_scry_or_surveil() {
         ("Ruin-Lurker Bat", |t, n| {
             cr!("603.4", "700.11", "701.22a");
             ruling!("Ruin-Lurker Bat", "Tokens are not cards, and while tokens are put into the graveyard before ceasing to exist, that action doesn't count as a player having descended.");
-            ruling!("Ruin-Lurker Bat", "it doesn't matter if those cards are still in that player's graveyard");
+            ruling!(
+                "Ruin-Lurker Bat",
+                "it doesn't matter if those cards are still in that player's graveyard"
+            );
             ruling!("Ruin-Lurker Bat", "will trigger only once during your end step, no matter how many times you descended this turn");
             {
                 // Twice, before the Bat was there, from the hand and from the library.
@@ -505,10 +510,7 @@ fn a_creature_dies_or_you_gain_life_and_you_surveil() {
             {
                 // P0 controls P1's Aura.
                 let f = &mut fork(t);
-                let (w, a) = (
-                    f.battlefield(P1, "Colossal Dreadmaw"),
-                    f.battlefield(P1, n),
-                );
+                let (w, a) = (f.battlefield(P1, "Colossal Dreadmaw"), f.battlefield(P1, n));
                 attach(f, a, w);
                 give(f, a, P0);
                 die_n(f, w, 1);
@@ -612,20 +614,19 @@ fn a_permanent_enters_and_players_lose_life_mill_scry_or_surveil() {
             );
             let choice = |d: &Decision| matches!(d, Decision::ChooseEntities { .. });
             assert!(t.offered_since(before).iter().all(|(_, d)| !choice(d)));
-            let milled: Vec<ObjectId> = t
-                .g
-                .turn_events
-                .iter()
-                .filter_map(|e| match e {
-                    Event::ZoneChange {
-                        from: Zone::Library(P0),
-                        to: Zone::Graveyard(P0),
-                        new,
-                        ..
-                    } => Some(*new),
-                    _ => None,
-                })
-                .collect();
+            let milled: Vec<ObjectId> =
+                t.g.turn_events
+                    .iter()
+                    .filter_map(|e| match e {
+                        Event::ZoneChange {
+                            from: Zone::Library(P0),
+                            to: Zone::Graveyard(P0),
+                            new,
+                            ..
+                        } => Some(*new),
+                        _ => None,
+                    })
+                    .collect();
             assert_eq!(milled.len(), 4, "all four were milled");
         }),
         // "Flying. When this creature enters, mill four cards. If at least one Angel card is
@@ -651,11 +652,7 @@ fn a_permanent_enters_and_players_lose_life_mill_scry_or_surveil() {
                 // An Angel of more than one color.
                 stack_library(f, P0, &["Firemane Angel", "Shock", "Shock", "Shock"]);
                 came(f, n);
-                let want = [
-                    "3x Shock@L0 -> G0",
-                    "Firemane Angel@L0 -> G0",
-                    "P0 life +4",
-                ];
+                let want = ["3x Shock@L0 -> G0", "Firemane Angel@L0 -> G0", "P0 life +4"];
                 res(f, &want);
             }
             came(t, n);
@@ -674,19 +671,11 @@ fn a_permanent_enters_and_players_lose_life_mill_scry_or_surveil() {
             res(t, &want);
             stack_library(f, P0, &["Serra Angel", "Shock"]);
             came(f, n);
-            let want = [
-                "3x Shock@L0 -> G0",
-                "Serra Angel@L0 -> G0",
-                "P0 life +4",
-            ];
+            let want = ["3x Shock@L0 -> G0", "Serra Angel@L0 -> G0", "P0 life +4"];
             res(f, &want);
             stack_library(f, P0, &["Serra Angel", "Serra Angel", "Shock", "Shock"]);
             came(f, n);
-            let want = [
-                "2x Shock@L0 -> G0",
-                "2x Serra Angel@L0 -> G0",
-                "P0 life +4",
-            ];
+            let want = ["2x Shock@L0 -> G0", "2x Serra Angel@L0 -> G0", "P0 life +4"];
             res(f, &want);
         }),
         // "Menace. When this creature enters, mill three cards. Then if there is an Elf card in
@@ -781,19 +770,17 @@ fn a_permanent_enters_and_players_lose_life_mill_scry_or_surveil() {
                     "Zombie Army Token@0 8/8",
                 ],
             );
-            assert!(has_types(t, z, &[CardType::Creature], &["Army", "Orc", "Zombie"]));
+            assert!(has_types(
+                t,
+                z,
+                &[CardType::Creature],
+                &["Army", "Orc", "Zombie"]
+            ));
             // X is 0: the token has no toughness.
             came_at(f, n, &[pl(P2)]);
             stack_library(f, P2, &["Forest", "Swamp", "Island", "Shock"]);
             let before = created_now(f);
-            res(
-                f,
-                &[
-                    "Forest@L2 -> G2",
-                    "Swamp@L2 -> G2",
-                    "Island@L2 -> G2",
-                ],
-            );
+            res(f, &["Forest@L2 -> G2", "Swamp@L2 -> G2", "Island@L2 -> G2"]);
             assert_eq!(created_now(f), before + 1, "a 0/0 token");
         }),
     ]);
@@ -966,7 +953,11 @@ fn a_spell_is_cast_or_an_enchantment_enters_and_players_mill_or_you_surveil() {
             }
             let w = t.battlefield(P0, "Wastes");
             stack_library(t, P1, &["Shock", "Forest", "Island"]);
-            res1_may(t, true, &["Shock@L1 -> G1", "Forest@L1 -> G1", "Wastes@0 tapped"]);
+            res1_may(
+                t,
+                true,
+                &["Shock@L1 -> G1", "Forest@L1 -> G1", "Wastes@0 tapped"],
+            );
             assert!(tapped(t, w));
             f.battlefield(P0, "Wastes");
             res1_may(f, false, &[]);
@@ -996,7 +987,10 @@ fn a_spell_is_cast_or_an_enchantment_enters_and_players_mill_or_you_surveil() {
         ("Sage of Mysteries", |_, n| {
             cr!("603.6a", "603.3d", "701.17a");
             ruling!("Sage of Mysteries", "Enchantments with other card types, such as enchantment creatures, will also cause constellation abilities to trigger.");
-            ruling!("Sage of Mysteries", "It doesn’t enter the battlefield, so constellation abilities don’t trigger.");
+            ruling!(
+                "Sage of Mysteries",
+                "It doesn’t enter the battlefield, so constellation abilities don’t trigger."
+            );
             let t = &mut TestGame::new(3);
             t.battlefield(P0, n);
             enters(t, P0, "Sol Ring", 0);

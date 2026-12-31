@@ -102,6 +102,7 @@ fn an_equipped_or_saddled_creature_attacks_and_you_scry_or_surveil() {
             t.resolve_all();
             attack_n(t, &[c, m], 1);
             sees(t, Scry, 1, &["Trained Arynx@0 +first strike"]);
+            lasts(t, c, (3, 1), &[K::FirstStrike]);
             over(t, c, (3, 1), &[]);
         }),
     ]);
@@ -134,6 +135,11 @@ fn permanents_leave_the_battlefield_and_you_scry_or_surveil_1() {
             }
             let theirs = t.battlefield(P1, "Hill Giant");
             give(t, theirs, P0);
+            // Each time, in P1's turn too.
+            jump(t, P1);
+            let m = t.battlefield(P0, "Memnite");
+            die_n(t, m, 1);
+            sees(t, Surveil, 1, &[]);
             die_together(t, &[a.bear, r, theirs, c], 1);
             sees(t, Surveil, 1, &[]);
         }),
@@ -162,6 +168,12 @@ fn permanents_leave_the_battlefield_and_you_scry_or_surveil_1() {
             }
             let theirs = t.battlefield(P1, "Hill Giant");
             give(t, theirs, P0);
+            // Each time, in P1's turn too.
+            jump(t, P1);
+            let m = t.battlefield(P0, "Memnite");
+            tap(t, m);
+            die_n(t, m, 1);
+            sees(t, Scry, 1, &[]);
             die_together(t, &[a.bear, a.ring, theirs, c], 1);
             sees(t, Scry, 1, &[]);
         }),
@@ -195,6 +207,10 @@ fn permanents_enter_and_you_scry_or_players_mill() {
                 enters_n(t, k, 1);
                 sees(t, Scry, 1, &[]);
             }
+            // In P1's turn.
+            jump(t, P1);
+            enters_n(t, "Suntail Hawk", 1);
+            t.resolve_all();
             // Another Questcaller is another Rabbit: the first one's ability triggers.
             enters_n(t, n, 1);
         }),
@@ -225,7 +241,10 @@ fn permanents_enter_and_you_scry_or_players_mill() {
         // time this ability has resolved this turn, the Ring tempts you."
         ("Elrond, Lord of Rivendell", |t, n| {
             cr!("701.22a", "701.54a", "608.2i");
-            ruling!("Elrond, Lord of Rivendell", "As the Ring tempts you, you get an emblem named The Ring if you don't have one.");
+            ruling!(
+                "Elrond, Lord of Rivendell",
+                "As the Ring tempts you, you get an emblem named The Ring if you don't have one."
+            );
             let c = enters_n(t, n, 1);
             sees(t, Scry, 1, &[]);
             enters(t, P1, "Memnite", 0);
@@ -340,6 +359,7 @@ fn you_attack_or_a_spell_is_cast_and_creatures_change_and_you_look_at_cards() {
             {
                 // The turn it was is over.
                 let f = &mut fork(t);
+                lasts(f, g, (4, 3), &[]);
                 over(f, g, (3, 3), &[]);
                 dying(f, g, 0);
             }
@@ -391,6 +411,19 @@ fn you_attack_or_a_spell_is_cast_and_creatures_change_and_you_look_at_cards() {
             let m = t.named_on_battlefield("Memnite")[0];
             assert_eq!(t.pt(m), (1, 1), "it entered later");
             assert!(!t.obj(r).is_creature());
+            // Each spell (a red sorcery here).
+            cast_n(t, P0, "Lava Spike", &[pl(P1)], 1);
+            sees1(
+                t,
+                Scry,
+                1,
+                &[
+                    "Gandalf, White Rider@0 5/3",
+                    "Grizzly Bears@0 4/2",
+                    "Memnite@0 2/1",
+                ],
+            );
+            lasts(t, b, (4, 2), &[]);
             over(t, b, (2, 2), &[]);
         }),
         // "Flying. Whenever you cast a Spirit or Arcane spell, you may have target player mill X
@@ -432,7 +465,10 @@ fn you_attack_or_a_spell_is_cast_and_creatures_change_and_you_look_at_cards() {
         // creature gains flying until end of turn. Surveil 1."
         ("Inkling Mascot", |t, n| {
             cr!("115.9b", "611.2a", "701.25a");
-            ruling!("Inkling Mascot", "It resolves even if that spell is countered or otherwise leaves the stack.");
+            ruling!(
+                "Inkling Mascot",
+                "It resolves even if that spell is countered or otherwise leaves the stack."
+            );
             let c = t.battlefield(P0, n);
             let b = t.battlefield(P1, "Grizzly Bears");
             casts(t, P0, "Shock", &[pl(P1)], 0);
@@ -464,6 +500,9 @@ fn you_attack_or_a_spell_is_cast_and_creatures_change_and_you_look_at_cards() {
             cast_n(t, P0, "Giant Growth", &[obj(c)], 1);
             sees1(t, Surveil, 1, &["Inkling Mascot@0 +flying"]);
             t.resolve_all();
+            cast_n(t, P0, "Shock", &[obj(b)], 1);
+            t.resolve_all();
+            lasts(t, c, (5, 5), &[K::Flying]);
             over(t, c, (2, 2), &[]);
         }),
         // "Flying, vigilance, ward {2}. Whenever you commit a crime, surveil 2. This ability
@@ -526,7 +565,10 @@ fn you_draw_a_card_or_the_ring_tempts_you() {
         // "Max speed — Whenever you draw a card, each opponent mills two cards."
         ("Aether Syphon", |_, n| {
             cr!("702.178a", "702.179e", "603.2c", "701.17a");
-            ruling!("Aether Syphon", "A player “has max speed” if their speed is 4.");
+            ruling!(
+                "Aether Syphon",
+                "A player “has max speed” if their speed is 4."
+            );
             let t = &mut TestGame::new(3);
             t.battlefield(P0, n);
             t.g.players[0].speed = Some(3);
@@ -551,7 +593,10 @@ fn you_draw_a_card_or_the_ring_tempts_you() {
         ("Master's Councillors", |_, n| {
             cr!("603.3d", "701.17a");
             ruling!("Master's Councillors", "It doesn't matter whether Master's Councillors was on the battlefield when the first card was drawn.");
-            ruling!("Master's Councillors", "It won't trigger when the third or fourth card is drawn.");
+            ruling!(
+                "Master's Councillors",
+                "It won't trigger when the third or fourth card is drawn."
+            );
             let t = &mut TestGame::new(3);
             draws_n(t, P0, 1, 0);
             t.battlefield(P0, n);
@@ -613,7 +658,7 @@ fn a_creature_attacks_and_cards_are_milled() {
         ("Six", |t, n| {
             cr!("701.17c", "608.2d");
             let c = t.battlefield(P0, n);
-            let b = t.battlefield(P0, "Grizzly Bears");
+            let b = t.battlefield(P0, "Jedit Ojanen");
             attack_n(t, &[b], 0);
             end_combat(t);
             next_main(t, P0);
@@ -626,11 +671,7 @@ fn a_creature_attacks_and_cards_are_milled() {
                 f.answer_choose(P0, &[]);
                 res(
                     f,
-                    &[
-                        "Shock@L0 -> G0",
-                        "Forest@L0 -> G0",
-                        "Dryad Arbor@L0 -> G0",
-                    ],
+                    &["Shock@L0 -> G0", "Forest@L0 -> G0", "Dryad Arbor@L0 -> G0"],
                 );
                 chose_among(f, P0, (0, 1), &["Forest", "Dryad Arbor"]);
             }
@@ -643,11 +684,7 @@ fn a_creature_attacks_and_cards_are_milled() {
             t.answer_choose_moved(P0, &[obj(v[1])]);
             res(
                 t,
-                &[
-                    "Shock@L0 -> G0",
-                    "Forest@L0 -> H0",
-                    "Dryad Arbor@L0 -> G0",
-                ],
+                &["Shock@L0 -> G0", "Forest@L0 -> H0", "Dryad Arbor@L0 -> G0"],
             );
             assert_eq!(went(t, "Forest"), [Zone::Graveyard(P0), Zone::Hand(P0)]);
         }),
@@ -657,7 +694,7 @@ fn a_creature_attacks_and_cards_are_milled() {
         ("Szarekh, the Silent King", |t, n| {
             cr!("701.17c", "608.2d");
             let c = t.battlefield(P0, n);
-            let b = t.battlefield(P0, "Grizzly Bears");
+            let b = t.battlefield(P0, "Jedit Ojanen");
             t.graveyard(P0, "Memnite");
             attack_n(t, &[b], 0);
             end_combat(t);
@@ -708,7 +745,7 @@ fn a_creature_attacks_and_cards_are_milled() {
             cr!("603.3d");
             let t = &mut TestGame::new(3);
             let c = t.battlefield(P0, n);
-            let b = t.battlefield(P0, "Grizzly Bears");
+            let b = t.battlefield(P0, "Jedit Ojanen");
             t.lands(P0, "Wastes", 2);
             t.battlefield(P0, "Island");
             t.battlefield(P0, "Swamp");
@@ -865,7 +902,7 @@ fn a_creature_becomes_tapped_or_enters_or_attacks_and_cards_are_looked_at_or_mil
             cr!("603.2e", "603.3d", "701.17a", "608.2h");
             let t = &mut TestGame::new(3);
             let c = t.battlefield(P0, n);
-            let b = t.battlefield(P0, "Grizzly Bears");
+            let b = t.battlefield(P0, "Jedit Ojanen");
             for k in ["Origin of Metalbending", "Shock", "How to Start a Riot"] {
                 t.graveyard(P0, k);
                 t.graveyard(P1, k);
@@ -879,6 +916,10 @@ fn a_creature_becomes_tapped_or_enters_or_attacks_and_cards_are_looked_at_or_mil
             mills(t, &[0, 0, 3], &[]);
             t.g.untap(c);
             stacked(t, 0, "it became untapped");
+            // Each time.
+            t.answer_targets(P0, &[pl(P1)]);
+            taps_n(t, c, 1);
+            mills(t, &[0, 3, 0], &[]);
         }),
         // "Trample. Whenever this creature enters or attacks, mill five cards. You may put a
         // creature card and/or a land card from among them into your hand."
@@ -886,12 +927,22 @@ fn a_creature_becomes_tapped_or_enters_or_attacks_and_cards_are_looked_at_or_mil
             cr!("603.6a", "508.3a", "701.17a", "701.17c", "608.2d");
             t.graveyard(P0, "Hill Giant");
             t.graveyard(P0, "Swamp");
-            let lib = ["Grizzly Bears", "Shock", "Forest", "Island", "Memnite", "Plains"];
+            let lib = [
+                "Grizzly Bears",
+                "Shock",
+                "Forest",
+                "Island",
+                "Memnite",
+                "Plains",
+            ];
             let v = stack_library(t, P0, &lib);
             let c = came(t, n);
             let mill = |to: &[&str]| -> Vec<String> {
                 let z = |c: &&str| if to.contains(c) { "H0" } else { "G0" };
-                lib[..5].iter().map(|c| format!("{c}@L0 -> {}", z(c))).collect()
+                lib[..5]
+                    .iter()
+                    .map(|c| format!("{c}@L0 -> {}", z(c)))
+                    .collect()
             };
             for take in [&[0, 3][..], &[4], &[2], &[]] {
                 let f = &mut fork(t);
@@ -912,7 +963,7 @@ fn a_creature_becomes_tapped_or_enters_or_attacks_and_cards_are_looked_at_or_mil
                 &["Forest", "Grizzly Bears", "Island", "Memnite"],
             );
             t.resolve_all();
-            let b = t.battlefield(P0, "Grizzly Bears");
+            let b = t.battlefield(P0, "Jedit Ojanen");
             next_main(t, P0);
             attack_n(&mut fork(t), &[b], 0);
             attack_n(t, &[c, b], 1);
@@ -950,15 +1001,18 @@ fn a_creature_becomes_tapped_or_enters_or_attacks_and_cards_are_looked_at_or_mil
             assert_eq!((n1(t, new), all_tokens(t, P0).len()), (3, 2));
         }),
         // "Whenever Ultimecia enters or attacks, surveil 2."
-        ("Ultimecia, Time Sorceress // Ultimecia, Omnipotent", |t, n| {
-            cr!("603.6a", "508.3a", "701.25a");
-            let c = came(t, n);
-            sees(t, Surveil, 2, &[]);
-            let b = t.battlefield(P0, "Grizzly Bears");
-            next_main(t, P0);
-            attack_n(&mut fork(t), &[b], 0);
-            attack_n(t, &[c, b], 1);
-            sees(t, Surveil, 2, &[]);
-        }),
+        (
+            "Ultimecia, Time Sorceress // Ultimecia, Omnipotent",
+            |t, n| {
+                cr!("603.6a", "508.3a", "701.25a");
+                let c = came(t, n);
+                sees(t, Surveil, 2, &[]);
+                let b = t.battlefield(P0, "Jedit Ojanen");
+                next_main(t, P0);
+                attack_n(&mut fork(t), &[b], 0);
+                attack_n(t, &[c, b], 1);
+                sees(t, Surveil, 2, &[]);
+            },
+        ),
     ]);
 }

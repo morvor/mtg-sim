@@ -5,7 +5,9 @@
 
 #![allow(dead_code)]
 
-pub use super::vg4b_common::{check_token, die_rolls, discards, only, only_of};
+pub use super::vg4b_common::{
+    check_token, die_rolls, discards, ntok, only, only_of, FOOD, TREASURE,
+};
 pub use super::vg6d_common::*;
 use mtg_engine::object::StackKind;
 use mtg_engine::replacement::TokenCreate;
@@ -417,11 +419,13 @@ pub fn keep_all(t: &mut TestGame, eye: Eye, cards: &[ObjectId]) {
 /// Who sacrifices or discards what: a player, the objects that qualify, and those they choose.
 pub type Edict<'a> = (PlayerId, &'a [ObjectId], &'a [ObjectId]);
 
-/// What happens to a permanent that's sacrificed, as [`Snap::changes`] has it.
-fn sacrificed(t: &TestGame, id: ObjectId) -> String {
+/// What happens to a permanent that's sacrificed or a card in a hand that's discarded, as
+/// [`Snap::changes`] has it.
+fn lost(t: &TestGame, id: ObjectId) -> String {
     let o = t.obj_now(id);
     let (name, p) = (&o.chars.name, o.controller.0);
     match o.kind {
+        _ if o.zone == Zone::Hand(o.owner) => format!("{name}@H{0} -> G{0}", o.owner.0),
         mtg_engine::object::ObjKind::Token => format!("{name}@{p} -> gone"),
         _ => format!("{name}@{p} -> G{}", o.owner.0),
     }
@@ -456,23 +460,24 @@ pub fn choices_since(t: &TestGame, from: usize) -> Vec<(PlayerId, (u32, u32), Ve
 }
 
 /// Everything on the stack resolves, and each of `who`, in this order (CR 101.4), sacrifices
-/// permanents of their choice: exactly those that qualify are offered. Besides, exactly `want`
-/// changes. `here`: only in this game (see [`res_here`]).
+/// permanents of their choice (or discards cards of their choice): exactly those that qualify
+/// are offered. Besides, exactly `want` changes. The players are asked as many yes/no questions
+/// as there are answers `yes`. `here`: only in this game (see [`res_here`]).
 #[track_caller]
-fn edicts_as(t: &mut TestGame, who: &[Edict], want: &[&str], yes: &[bool], here: bool) {
+fn edicts_as(t: &mut TestGame, who: &[Edict], want: &[&str], yes: &[(PlayerId, bool)], here: bool) {
     t.settle();
     let from = t.asked().len();
     let mut lines: Vec<String> = want.iter().map(|x| x.to_string()).collect();
     for (p, _, pick) in who {
         t.answer_choose(*p, &objs(pick));
-        lines.extend(pick.iter().map(|i| sacrificed(t, *i)));
+        lines.extend(pick.iter().map(|i| lost(t, *i)));
     }
     let lines = merged(lines);
     match (here, yes) {
         (true, []) => res_here(t, &strs(&lines)),
-        (true, [y]) => res_may_here(t, *y, &strs(&lines)),
-        (true, _) => panic!("one question"),
-        (false, y) => res_yes(t, y, &strs(&lines)),
+        (true, [(P0, y)]) => res_may_here(t, *y, &strs(&lines)),
+        (true, _) => panic!("one question of P0's"),
+        (false, y) => res_who(t, y, &strs(&lines)),
     };
     let mut asked = vec![];
     for (p, among, pick) in who {
@@ -498,7 +503,7 @@ pub fn edicts_here(t: &mut TestGame, who: &[Edict], want: &[&str]) {
 /// As [`edicts`] where P0 may, and does, sacrifice.
 #[track_caller]
 pub fn may_edicts(t: &mut TestGame, who: &[Edict], want: &[&str]) {
-    edicts_as(t, who, want, &[true], false);
+    edicts_as(t, who, want, &[(P0, true)], false);
 }
 
 /// `n` creatures, one for each name, that `p` controls.
@@ -533,4 +538,186 @@ pub fn token_named(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
 /// Gives `p` `n` energy counters (setup).
 pub fn set_energy(t: &mut TestGame, p: PlayerId, n: u32) {
     t.g.players[p.idx()].counters.insert("energy".into(), n);
+}
+
+/// As [`edicts`], the players giving these answers to yes/no questions.
+#[track_caller]
+pub fn edicts_who(t: &mut TestGame, yes: &[(PlayerId, bool)], who: &[Edict], want: &[&str]) {
+    edicts_as(t, who, want, yes, false);
+}
+
+/// Cards in `p`'s hand (setup), with those names.
+pub fn in_hand<const N: usize>(t: &mut TestGame, p: PlayerId, names: [&str; N]) -> [ObjectId; N] {
+    names.map(|n| t.hand(p, n))
+}
+
+/// Everything on the stack resolves: P0 (nobody else) chooses `n.0` to `n.1` of exactly the
+/// cards `among` in `p`'s hand, and `pick` are discarded; besides, exactly `want` changes. If
+/// `shows`, `p` revealed exactly their hand, otherwise nobody revealed anything.
+#[track_caller]
+pub fn robs(
+    t: &mut TestGame,
+    p: PlayerId,
+    (among, pick): (&[ObjectId], &[ObjectId]),
+    n: (u32, u32),
+    shows: bool,
+    want: &[&str],
+) {
+    t.settle();
+    let from = t.asked().len();
+    let mut hand = t.g.player(p).hand.clone();
+    t.answer_choose(P0, &objs(pick));
+    let mut lines: Vec<String> = want.iter().map(|x| x.to_string()).collect();
+    lines.extend(pick.iter().map(|i| lost(t, *i)));
+    let events = t.g.turn_events.len();
+    res(t, &strs(&merged(lines)));
+    let mut v = among.to_vec();
+    v.sort();
+    assert_eq!(choices_since(t, from), [(P0, n, v)], "who chooses what");
+    let mut seen = shown_since(t, events);
+    seen.sort();
+    hand.sort();
+    let all: Vec<_> = hand.into_iter().map(|c| (p, c)).collect();
+    assert_eq!(seen, if shows { all } else { vec![] }, "what's revealed");
+}
+
+/// The cards revealed since there were `from` events this turn, and by whom.
+pub fn shown_since(t: &TestGame, from: usize) -> Vec<(PlayerId, ObjectId)> {
+    let mut v: Vec<(PlayerId, ObjectId)> = vec![];
+    for e in &t.g.turn_events[from..] {
+        if let Event::Custom {
+            name,
+            player: Some(p),
+            obj: Some(o),
+            ..
+        } = e
+        {
+            if name == mtg_engine::reveal::REVEALED && !v.contains(&(*p, *o)) {
+                v.push((*p, *o));
+            }
+        }
+    }
+    v
+}
+
+/// Everything on the stack resolves: `p` discards `n` cards at random (CR 701.9b: nobody chooses
+/// them; `p`'s hand is some Forests), P0 being asked as many yes/no questions as `yes`
+/// answers, and exactly `want` changes besides.
+#[track_caller]
+pub fn at_random(t: &mut TestGame, p: PlayerId, n: usize, yes: &[bool], want: &[&str]) {
+    let from = t.asked().len();
+    for _ in 0..n + 2 {
+        t.hand(p, "Forest");
+    }
+    let mut lines: Vec<String> = want.iter().map(|x| x.to_string()).collect();
+    lines.extend((0..n).map(|_| format!("Forest@H{0} -> G{0}", p.0)));
+    res_yes(t, yes, &strs(&merged(lines)));
+    assert_eq!(choices_since(t, from), [], "nobody chooses");
+    empty_hand(t, p);
+}
+
+/// The top object of the stack resolves: the players are asked as many yes/no questions as
+/// there are `answers`, and give those, and exactly `want` changes; the same in the game
+/// [`elsewhere`].
+#[track_caller]
+pub fn top_who(t: &mut TestGame, answers: &[(PlayerId, bool)], want: &[&str]) {
+    t.settle();
+    let (mut f, from) = elsewhere(t);
+    let once = |t: &mut TestGame, from: &[String]| {
+        let mut asked: Vec<usize> = everyone(t).iter().map(|p| asked_yes(t, *p)).collect();
+        for (p, y) in answers {
+            asked[p.idx()] += 1;
+            t.answer_yes(*p, *y);
+        }
+        let s = snap(t);
+        t.resolve();
+        let mut lines: Vec<String> = want.iter().map(|x| x.to_string()).collect();
+        let mut have = s.changes(t);
+        for v in [&mut have, &mut lines] {
+            v.retain(|l| !from.iter().any(|f| l.contains(f.as_str())));
+            v.sort();
+        }
+        assert_eq!(have, lines, "what changed");
+        let now: Vec<usize> = everyone(t).iter().map(|p| asked_yes(t, *p)).collect();
+        assert_eq!(now, asked, "who is asked a yes/no question");
+    };
+    once(&mut f, &from);
+    once(t, &[]);
+}
+
+/// The spell below the top object of the stack is countered (setup): what triggered resolves
+/// without it.
+pub fn counter_below(t: &mut TestGame) {
+    let s = t.g.stack[t.g.stack.len() - 2];
+    t.g.counter(s, None);
+    t.settle();
+}
+
+/// The card `id` (in a hand or graveyard) isn't there any more (setup).
+pub fn vanish_card(t: &mut TestGame, id: ObjectId) {
+    let o = t.obj_now(id).owner;
+    t.g.move_object(id, Zone::Outside(o), MoveCause::Effect, None);
+}
+
+/// `p` could cast a new `name` for exactly this mana now ([`costs`]; `p` has no other source of
+/// mana), given as one letter a mana.
+#[track_caller]
+pub fn price(t: &TestGame, p: PlayerId, name: &str, mana: &str) {
+    let mut f = fork(t);
+    let c = f.hand(p, name);
+    let mana: Vec<ManaType> = mana
+        .chars()
+        .map(|m| match m {
+            'W' => ManaType::W,
+            'U' => ManaType::U,
+            'B' => ManaType::B,
+            'R' => ManaType::R,
+            'G' => ManaType::G,
+            _ => ManaType::C,
+        })
+        .collect();
+    costs(&f, p, c, &mana);
+}
+
+/// "You may pay. When you do, [...] target [...]": the one ability on the stack resolves. If P0
+/// doesn't pay, nothing changes; when P0 does, `paid` changes, and then the ability with the
+/// target `at` triggers: it's on the stack now (CR 603.12), having been able to target exactly
+/// `among`.
+#[track_caller]
+pub fn pays_when(t: &mut TestGame, paid: &[&str], at: ObjectId, among: &[ObjectId]) {
+    stacked(t, 1, "it triggered");
+    let mut f = fork(t);
+    res_may(&mut f, false, &[]);
+    stacked(&mut f, 0, "P0 didn't pay");
+    let asked = everyone(t).iter().map(|p| asked_yes(t, *p)).sum::<usize>();
+    let aims = aimed(t);
+    t.answer_yes(P0, true);
+    aim(t, at);
+    let s = snap(t);
+    assert_eq!(aimed(t), aims, "no target before the payment");
+    t.resolve();
+    s.diff(t, paid);
+    stacked(t, 1, "P0 paid");
+    let now = everyone(t).iter().map(|p| asked_yes(t, *p)).sum::<usize>();
+    assert_eq!((now - asked, aimed(t) - aims), (1, 1), "what P0 is asked");
+    offered(t, &objs(among));
+}
+
+/// The active player's turn goes on to its postcombat main phase ("until end of combat" is
+/// over), where `id` still is `pt` with `kws`.
+#[track_caller]
+pub fn lasts(t: &mut TestGame, id: ObjectId, pt: (i32, i32), kws: &[K]) {
+    let ap = t.g.turn.active;
+    t.advance_to(ap, Step::PostcombatMain);
+    is(t, id, pt, kws);
+}
+
+/// This combat phase of P0's ends, and P0 gets another one after an additional main phase of
+/// the same turn, with `ids` untapped.
+pub fn another_combat(t: &mut TestGame, ids: &[ObjectId]) {
+    t.advance_to(P0, Step::PostcombatMain);
+    jump(t, P0);
+    for id in ids {
+        untap(t, *id);
+    }
 }

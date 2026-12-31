@@ -139,8 +139,9 @@ fn at_the_beginning_of_your_upkeep_sacrifice_this_or_another_permanent() {
                 res(f, &[]);
             }
             vanish(t, k);
-            let r = t.battlefield(P1, "Seal of Cleansing");
+            let r = t.battlefield(P1, "Sol Ring");
             give(t, r, P0);
+            tap(t, r);
             only_mine(t, Step::Upkeep, 1);
             let f = &mut fork(t);
             res(t, &["Reclusive Wight@0 -> G0"]);
@@ -182,6 +183,7 @@ fn at_the_beginning_of_your_upkeep_sacrifice_this_or_another_permanent() {
             let r = t.battlefield(P1, "Memnite");
             give(t, r, P0);
             only_mine(t, Step::Upkeep, 1);
+            tap(t, a.ring);
             let all = [c, a.bear, a.ring, a.seal, a.land, a.jace, r];
             edicts(&mut fork(t), &[(P0, &all, &[r])], &[]);
             edicts(t, &[(P0, &all, &[a.land])], &[]);
@@ -309,15 +311,20 @@ fn at_the_beginning_of_an_end_step_sacrifice_or_transform() {
             t.battlefield(P0, n);
             t.battlefield(P0, n);
             zoo(t, P1);
-            quiet(&mut {
-                let mut f = fork(t);
-                jump(&mut f, P1);
-                f
-            }, P1, Step::End);
+            quiet(
+                &mut {
+                    let mut f = fork(t);
+                    jump(&mut f, P1);
+                    f
+                },
+                P1,
+                Step::End,
+            );
             zoo(t, P0);
             token(t, P0);
             let r = t.battlefield(P1, "Memnite");
             give(t, r, P0);
+            tap(t, r);
             // The other Reaver is another creature.
             trigger_at(t, P0, Step::End, 2);
             counter_top(t);
@@ -545,9 +552,7 @@ fn a_creature_attacks_or_blocks_and_something_is_sacrificed() {
             assert!(!legal_block(t, &[(theirs, c)]) && legal_block(t, &[(theirs, v[0])]));
             {
                 let f = &mut fork(t);
-                end_combat(f);
-                jump(f, P0);
-                untap(f, c);
+                another_combat(f, &[c]);
                 assert!(!could_block(f, c, theirs), "the whole turn");
             }
             end_combat(t);
@@ -575,6 +580,12 @@ fn a_creature_attacks_or_blocks_and_something_is_sacrificed() {
             // Once, however many block it.
             block_n(t, &[(b, c), (w, c)], 1);
             edicts(t, &[(P2, &l, &[l[1]])], &[]);
+            // Each time.
+            jump(t, P0);
+            untap(t, c);
+            attack_as(t, &[(c, pl(P2))], 0);
+            block_n(t, &[(b, c)], 1);
+            edicts(t, &[(P2, &[l[0]], &[l[0]])], &[]);
         }),
     ]);
 }
@@ -668,6 +679,7 @@ fn a_permanent_enters_and_each_opponent_or_player_sacrifices() {
             enters_n(t, n, 1);
             offered(t, &[pl(P1), pl(P2)]);
             let all = [c.bear, c.ring, c.seal, c.land, c.jace];
+            tap(t, c.ring);
             edicts(t, &[(P2, &all, &[c.land])], &[]);
             next_main(t, P1);
             enters(t, P0, n, 0);
@@ -682,6 +694,9 @@ fn a_permanent_enters_and_each_opponent_or_player_sacrifices() {
             let a = have_all(t, P0, ["Forest", "Sol Ring"]);
             let b = have_all(t, P1, ["Forest", "Seal of Cleansing", "Memnite"]);
             let c = have_all(t, P2, ["Grizzly Bears", "Jace Beleren", "Memnite"]);
+            for id in [a[1], b[0], c[0]] {
+                tap(t, id);
+            }
             for r in [1, 9, 10, 19, 20] {
                 let f = &mut fork(t);
                 let e = came(f, n);
@@ -800,6 +815,7 @@ fn it_enters_and_is_sacrificed_unless() {
             for (lands, stays) in [
                 (Some(["Island", "Island", "Island"]), false),
                 (Some(["Island", "Wastes", "Plains"]), true),
+                (Some(["Plains", "Island", "Plains"]), true),
                 (None, false),
             ] {
                 let f = &mut fork(t);
@@ -823,6 +839,7 @@ fn it_enters_and_is_sacrificed_unless() {
                 }
                 res(f, &want);
             }
+            t.battlefield(P0, n);
             enters(t, P0, "Memnite", 0);
         }),
     ]);
@@ -928,7 +945,8 @@ fn a_permanent_leaves_the_battlefield_and_a_player_sacrifices() {
             let r = t.battlefield(P1, "Memnite");
             give(t, r, P0);
             token(t, P0);
-            let s = t.battlefield(P0, "Hill Giant");
+            tap(t, r);
+            let s = t.battlefield(P0, "Jedit Ojanen");
             dying(t, s, 0);
             for z in [Zone::Exile, Zone::Hand(P1), Zone::Graveyard(P1)] {
                 let f = &mut fork(t);
@@ -972,14 +990,13 @@ fn a_permanent_leaves_the_battlefield_and_a_player_sacrifices() {
             die_n(t, k, 1);
             edicts(
                 t,
-                &[
-                    (P1, &[b.bear, g, theirs], &[g]),
-                    (P2, &[d.bear], &[d.bear]),
-                ],
+                &[(P1, &[b.bear, g, theirs], &[g]), (P2, &[d.bear], &[d.bear])],
                 &[],
             );
             let k = t.battlefield(P1, "Deadly Recluse");
             give(t, k, P0);
+            // (In P1's turn.)
+            jump(t, P1);
             die_together(t, &[k, c], 1);
         }),
     ]);
@@ -1025,6 +1042,8 @@ fn a_spell_is_cast_or_a_second_card_drawn_and_a_player_sacrifices() {
             }
             counter_below(t);
             res_who(t, &[(P2, true)], &["Forest@2 tapped"]);
+            // Each spell (a red sorcery here).
+            cast_n(t, P2, "Lava Spike", &[pl(P0)], 1);
         }),
         // "Noncreature spells you cast cost {2} less to cast. Whenever you cast a noncreature
         // spell, counter that spell unless you sacrifice a creature."
@@ -1051,12 +1070,16 @@ fn a_spell_is_cast_or_a_second_card_drawn_and_a_player_sacrifices() {
             assert_eq!(choices_since(t, from), [(P0, (1, 1), v.to_vec())]);
             t.resolve_all();
             assert_eq!(count_named(t, P0, "Leonin Scimitar"), 1);
+            cast_n(t, P0, "Divination", &[], 1);
         }),
         // "Deathtouch. Heroic — Whenever you cast a spell that targets this creature, each
         // opponent sacrifices a creature of their choice."
         ("Agent of the Fates", |_, n| {
             cr!("115.9b", "101.4");
-            ruling!("Agent of the Fates", "Heroic abilities will resolve before the spell that caused them to trigger.");
+            ruling!(
+                "Agent of the Fates",
+                "Heroic abilities will resolve before the spell that caused them to trigger."
+            );
             let t = &mut TestGame::new(3);
             let c = t.battlefield(P0, n);
             let a = zoo(t, P0);
@@ -1089,7 +1112,7 @@ fn a_spell_is_cast_or_a_second_card_drawn_and_a_player_sacrifices() {
             let t = &mut TestGame::new(3);
             t.battlefield(P0, n);
             let c = zoo(t, P2);
-            zoo(t, P1);
+            let p1_bear = zoo(t, P1).bear;
             soldiers(t, P2);
             let g = t.battlefield(P2, "Memnite");
             draws_n(t, P1, 2, 0);
@@ -1105,14 +1128,11 @@ fn a_spell_is_cast_or_a_second_card_drawn_and_a_player_sacrifices() {
             t.answer_targets(P0, &[pl(P1)]);
             t.g.draw_cards(P0, 1);
             stacked(t, 1, "the second card of another turn");
+            edicts(t, &[(P1, &[p1_bear], &[p1_bear])], &[]);
+            // (P0's draw step was the first one.)
+            next_main(t, P0);
+            t.g.draw_cards(P0, 1);
+            stacked(t, 1, "and of another one");
         }),
     ]);
-}
-
-/// The spell below the top object of the stack is countered (setup): what triggered resolves
-/// without it.
-fn counter_below(t: &mut TestGame) {
-    let s = t.g.stack[t.g.stack.len() - 2];
-    t.g.counter(s, None);
-    t.settle();
 }
