@@ -193,7 +193,7 @@ spell: its characteristics and every choice made for it), 707.10f (a copy of a p
 spell becomes a token).
 
 **The static check** (`properties::copies::check_card`), for every fully supported card
-(the pool `mtg-sim --every-card` uses: real paper playable cards, one per name; 31,310 at
+(the pool `mtg-sim --every-card` uses: real paper playable cards, one per name; 33,092 at
 the latest run).
 For a permanent card, with each face that can be up (the front, the back of a
 double-faced card, a flip card flipped):
@@ -236,7 +236,7 @@ ability sets characteristics ("it becomes your choice of a 3/3 creature with fly
 ...") makes its own choice as it enters, on top of the copied values ("there will be two
 copy effects", Corrupted Shapeshifter's rulings; CR 707.2): for those cards the power,
 toughness, abilities, types, subtypes and colors aren't compared. Cards that can't be
-copied this way in the fixture are counted (about 745: spells that can't be cast there, Auras
+copied this way in the fixture are counted (714: spells that can't be cast there, Auras
 with nothing they could enchant).
 
 **The dynamic check** (`properties::copies::check_dynamic`): the same script with the
@@ -252,9 +252,9 @@ status, counters, power and toughness, damage and attachment; the stack. Once th
 leaves the battlefield in both games the comparison stops (the copy was a different card,
 or a token, from then on); if it leaves in only one, that's a difference.
 
-**Scope.** `cargo test` checks every 20th card of the pool statically (1,558 cards,
-11 s in a debug build) and the dynamic check on every 300th (104 cards); `mtg-sim`
-checks the whole pool, both ways.
+**Scope.** `cargo test` checks every 20th card of the pool statically (1,658 cards, 14,837
+copies, under a minute in a debug build) and the dynamic check on every 300th (104 cards);
+`mtg-sim` checks the whole pool, both ways.
 
 ## 6. Hidden information stays hidden
 
@@ -725,7 +725,9 @@ Properties 5–8, at 87fd708 (`--jobs 3`):
 | payment | 200,000 boards (`--seed 5`) | 73,216 payable | 0 | 32 s |
 | damage | 20,000 combats (`--seed 5`), 285 skipped | 234,851 joint assignments | 0 | 23 s |
 
-Properties 9–14 were built later: "Runs of properties 9–14" below.
+Properties 9–14 were built later: "Runs of properties 9–14" below. The copies with exceptions,
+and the copies of those, joined property 5 on Dec 31 (engine-fixes-dec25-1): 291,157 copies of all
+33,092 cards (714 not made in the fixture), 0 violations, 70 s.
 
 ### Runs of properties 9–14 (property-tests-3, Dec 24–26)
 
