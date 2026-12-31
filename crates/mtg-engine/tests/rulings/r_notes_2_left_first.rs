@@ -518,18 +518,22 @@ fn misty_knight_counts_every_card_discarded_this_turn() {
     release_note!("Misty Knight, Hero for Hire", "65c50250");
     supported("Misty Knight, Hero for Hire");
     let mut t = TestGame::new(2);
-    let misty = t.battlefield(P0, "Misty Knight, Hero for Hire");
+    t.battlefield(P0, "Fervor"); // haste
     for _ in 0..4 {
         t.hand(P0, "Forest");
     }
     t.hand(P1, "Forest");
-    // P0 discards two cards, then one for the cost; P1's own discard and P0's cards that
-    // leave the graveyard change nothing.
-    for p in [P0, P0, P1] {
+    // P0 discards a card before she enters, one afterwards, then one for the cost; P1's own
+    // discard and P0's cards that leave the graveyard change nothing.
+    let discard = |t: &mut TestGame, p: PlayerId| {
         let c = t.g.player(p).hand[0];
         t.g.discard(p, c, None);
-    }
-    t.g.flush_events();
+        t.g.flush_events();
+    };
+    discard(&mut t, P0);
+    let misty = enter(&mut t, P0, "Misty Knight, Hero for Hire");
+    discard(&mut t, P0);
+    discard(&mut t, P1);
     add_mana(&mut t, P0, ManaType::C, 2);
     t.activate(P0, misty, 0, &[]).unwrap();
     assert_eq!(t.hand_size(P0), 1);

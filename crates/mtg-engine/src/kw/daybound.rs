@@ -83,10 +83,14 @@ fn transform_to_match(g: &mut Game) -> bool {
     };
     let ids: Vec<ObjectId> = g
         .permanents()
-        .filter(|o| match (has_daybound(o), has_nightbound(o)) {
-            (true, false) => !day && has_up(g, o, FaceState::Front, is_daybound),
-            (false, true) => day && has_up(g, o, FaceState::Back, is_nightbound),
-            _ => false,
+        .filter(|o| {
+            let (daybound, nightbound) = (has_daybound(o), has_nightbound(o));
+            // (A merged permanent with both, from two components, would never stop turning.)
+            if daybound && nightbound && crate::merge::is_merged(g, o.id) {
+                return false;
+            }
+            (!day && daybound && has_up(g, o, FaceState::Front, is_daybound))
+                || (day && nightbound && has_up(g, o, FaceState::Back, is_nightbound))
         })
         .map(|o| o.id)
         .collect();

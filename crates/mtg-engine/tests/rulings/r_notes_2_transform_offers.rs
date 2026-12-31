@@ -6,11 +6,12 @@
 use crate::r_notes_2_common::abilities_of;
 use crate::r_oct26_1_common::{cast_resolve, e};
 use crate::r_oct26_3_common::{gain, FOE};
-use crate::r_s01_common::{attack_with, supported};
+use crate::r_s01_common::{attack_with, supported, tokens};
 use crate::r_s04_common::add_mana;
 use crate::r_s05_common::enter;
 use crate::r_s06_common::{activate_containing, attached_to};
 use crate::r_s17_common::{become_copy, enter_transformed, name_of};
+use crate::r_s25_common::cast_new;
 use mtg_engine::decision::Decision;
 use mtg_engine::mana::ManaType;
 use mtg_engine::testing::*;
@@ -85,6 +86,29 @@ fn a_copy_of_megatron_on_a_single_faced_card_gives_no_mana() {
         assert_eq!(asked_yes_no(&t, from), !copy);
         let mana = t.g.player(P0).mana_pool.total();
         assert_eq!(mana, if copy { 0 } else { 3 });
+    }
+}
+
+#[test]
+fn soundwave_creates_a_token_only_when_he_converts() {
+    // "Whenever you cast a spell with an odd mana value, convert Soundwave. If you do, create
+    // Ravage": not "you may", but an instruction that does nothing to a copy of him on a card
+    // with one face, nor for the second of two such abilities on the stack.
+    cr!("701.28d", "701.28f");
+    let name = "Soundwave, Sonic Spy // Soundwave, Superior Captain";
+    supported(name);
+    for copy in [false, true] {
+        let mut t = TestGame::new(2);
+        let captain = enter_transformed(&mut t, P0, name);
+        let captain = itself_or_a_copy(&mut t, captain, copy);
+        assert_eq!(name_of(&t, captain), "Soundwave, Superior Captain");
+        for _ in 0..2 {
+            cast_new(&mut t, P0, "Lightning Bolt", &[FOE]);
+            t.settle();
+        }
+        assert_eq!(abilities_of(&t, captain).len(), 2);
+        t.resolve_all();
+        assert_eq!(tokens(&t, P0).len(), usize::from(!copy), "{}", t.dump_log());
     }
 }
 

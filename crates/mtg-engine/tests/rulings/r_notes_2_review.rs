@@ -98,7 +98,7 @@ fn secret_invasion_moved_before_its_ability_resolves() {
 
 #[test]
 fn shuris_attached_equipment_becomes_something_else() {
-    cr!("301.5c", "704.5n", "707.2");
+    cr!("301.5c", "704.5p", "707.2");
     for (second, stays) in [("Darksteel Ingot", false), ("Loxodon Warhammer", true)] {
         let mut t = TestGame::new(2);
         let giant = t.battlefield(P0, "Hill Giant");
@@ -396,16 +396,18 @@ fn two_unnatural_growths_double_twice() {
 
 #[test]
 fn multiversal_incursions_tokens_see_each_other_enter() {
-    // Three tokens at once: Soul Warden sees all of them, the copy of her the two others.
+    // Three tokens at once: Soul Warden and Essence Warden see all of them, the copy of each
+    // the two others, whichever was listed first.
     cr!("603.6a", "707.2");
+    supported("Essence Warden");
     let mut t = TestGame::new(2);
-    for n in ["Soul Warden", "Grizzly Bears", "Hill Giant"] {
+    for n in ["Soul Warden", "Essence Warden", "Grizzly Bears"] {
         t.battlefield(P0, n);
     }
     cast_resolve(&mut t, P0, "Multiversal Incursion", &[]);
     t.resolve_all();
     assert_eq!(tokens(&t, P0).len(), 3);
-    assert_eq!(t.life(P0), 25);
+    assert_eq!(t.life(P0), 20 + 2 * 3 + 2 * 2);
 }
 
 #[test]
@@ -500,7 +502,7 @@ fn massacre_girl_who_left_and_came_back_is_another_creature() {
 fn captain_americas_throw_of_a_cheap_or_departed_equipment() {
     // Each target must be dealt at least 1: with two targets, an Equipment with mana value 0 or
     // 1 can't be thrown.
-    cr!("601.2d", "602.2b", "608.2h");
+    cr!("601.2d", "602.2b");
     for (card, mv) in [
         ("Bone Saw", 0),
         ("Bonesplitter", 1),
@@ -705,4 +707,122 @@ fn extinction_event_and_face_down_creatures() {
         cast_resolve(&mut t, P0, "Extinction Event", &[]);
         assert_eq!(t.on_battlefield(hidden), odd);
     }
+}
+
+#[test]
+fn misty_knight_counts_cards_discarded_into_exile() {
+    // Fiery Temper with madness, and with Rest in Peace any card, is exiled as it's discarded:
+    // it has been discarded all the same.
+    cr!("701.9a", "614.6", "702.35a");
+    supported("Fiery Temper");
+    let mut t = TestGame::new(2);
+    let misty = t.battlefield(P0, "Misty Knight, Hero for Hire");
+    let temper = t.hand(P0, "Fiery Temper");
+    for _ in 0..3 {
+        t.hand(P0, "Forest");
+    }
+    t.answer_yes(P0, false);
+    t.g.discard(P0, temper, None);
+    assert_eq!(t.zone(temper), Zone::Exile);
+    t.g.flush_events();
+    t.settle();
+    t.resolve_all();
+    assert_eq!(t.zone(temper), Zone::Graveyard(P0));
+    t.battlefield(P0, "Rest in Peace");
+    let c = t.g.player(P0).hand[0];
+    t.g.discard(P0, c, None);
+    assert_eq!(t.zone(c), Zone::Exile);
+    t.g.flush_events();
+    t.settle();
+    add_mana(&mut t, P0, ManaType::C, 2);
+    let library = t.library_size(P0);
+    t.activate(P0, misty, 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(library - t.library_size(P0), 3, "{}", t.dump_log());
+}
+
+#[test]
+fn world_war_hulk_and_face_down_or_prototyped_spells() {
+    cr!("708.4", "719.3a", "719.3b", "611.2f");
+    let hulk = || {
+        let mut t = TestGame::new(2);
+        enter(&mut t, P0, "World War Hulk");
+        t.resolve_all();
+        t
+    };
+    // Cast face down, Battering Craghorn is a colorless creature spell, not the one meant: it
+    // isn't free, and the next green one still is.
+    let mut t = hulk();
+    let goat = t.hand(P0, "Battering Craghorn");
+    let wurm = t.hand(P0, "Craw Wurm");
+    let morph = CastMethod::FaceDown(KeywordKind::Morph);
+    assert!(can_cast(&mut t, P0, goat, CastMethod::Free));
+    assert!(!can_cast(&mut t, P0, goat, morph.clone()));
+    add_mana(&mut t, P0, ManaType::C, 3);
+    t.cast(P0, goat).method(morph).go();
+    assert_eq!(t.g.player(P0).mana_pool.total(), 0);
+    t.resolve_all();
+    t.cast(P0, wurm).method(CastMethod::Free).go();
+    t.resolve_all();
+    assert_eq!(named(&t, P0, "Craw Wurm").len(), 1);
+    // Blitz Automaton is colorless, and red as a prototyped spell: only that one is free, and
+    // only that one is the spell meant.
+    supported("Blitz Automaton");
+    let prototype = CastMethod::Keyword(KeywordKind::Prototype);
+    for red in [false, true] {
+        let mut t = hulk();
+        let robot = t.hand(P0, "Blitz Automaton");
+        let wurm = t.hand(P0, "Craw Wurm");
+        assert!(!can_cast(&mut t, P0, robot, CastMethod::Free));
+        assert!(
+            can_cast(&mut t, P0, robot, prototype.clone()),
+            "for no mana"
+        );
+        if red {
+            t.answer(P0, DecisionKind::Option, Answer::Index(1));
+            t.cast(P0, robot).method(prototype.clone()).go();
+        } else {
+            add_mana(&mut t, P0, ManaType::C, 7);
+            t.cast(P0, robot).method(CastMethod::Normal).go();
+        }
+        t.resolve_all();
+        let r = named(&t, P0, "Blitz Automaton")[0];
+        assert_eq!(t.pt(r), if red { (3, 2) } else { (6, 4) });
+        assert_eq!(can_cast(&mut t, P0, wurm, CastMethod::Free), !red);
+    }
+}
+
+#[test]
+fn worlds_within_worlds_and_a_melded_permanent() {
+    // Brisela becomes two cards in exile, both exiled this way; a token is gone.
+    cr!("713.8c", "608.2c", "111.7");
+    let mut t = TestGame::new(2);
+    let brisela = crate::r_p155_common::brisela(&mut t, P1);
+    crate::r_s02_common::create_token(&mut t, P1, "Soldier");
+    t.answer_yes(P1, false);
+    cast_resolve(&mut t, P0, "Worlds Within Worlds", &[]);
+    assert!(!t.is_live(brisela));
+    for n in ["Bruna, the Fading Light", "Gisela, the Broken Blade"] {
+        assert!(t.in_hand(P1, n), "{n}: {}", t.dump_log());
+    }
+    assert_eq!(t.hand_size(P1), 2);
+    assert_eq!(t.g.exile.len(), 1, "Worlds Within Worlds itself");
+}
+
+#[test]
+fn the_wondrous_wasp_phases_out() {
+    // "For as long as The Wondrous Wasp remains on the battlefield" ends as she phases out.
+    cr!("702.26f", "611.2b");
+    let mut t = TestGame::new(2);
+    let angel = t.battlefield(P1, "Serra Angel");
+    t.answer_targets(P0, &[e(angel)]);
+    let wasp = enter(&mut t, P0, "The Wondrous Wasp");
+    t.resolve_all();
+    assert!(!has_kw(&t, angel, KeywordKind::Flying));
+    cast_resolve(&mut t, P0, "Reality Ripple", &[e(wasp)]);
+    assert!(has_kw(&t, angel, KeywordKind::Flying), "{}", t.dump_log());
+    // She's back: nothing begins again.
+    next_upkeep(&mut t, P0);
+    assert!(t.on_battlefield(wasp) && !t.obj(wasp).phased_out);
+    assert!(has_kw(&t, angel, KeywordKind::Flying));
 }
