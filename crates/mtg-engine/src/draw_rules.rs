@@ -291,9 +291,11 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
         }
         Effect::AddCounters { what, .. } => !matches!(what, Sel::Choose { .. }),
         Effect::MoveCounters { .. }
+        | Effect::CountersFromAmong { to: Some(_), .. }
         | Effect::PutCountersOf { .. }
         | Effect::PutEventCounters { .. } => true,
-        _ => false,
+        // (Nor the exiling, moving or destroying of what's gone.)
+        e => something_to_move(g, e, ctx) == Some(false),
     };
     if !may_do_nothing && !can_choose(g, first, ctx) {
         return false;
@@ -340,21 +342,63 @@ pub(crate) fn could_untap(g: &Game, o: ObjectId) -> bool {
     x.tapped && !x.phased_out && !crate::prohibitions::object_cant(g, o, ObjectAction::Untapped)
 }
 
+/// Whether which objects or players `what` is is settled before an instruction about them is
+/// carried out ([`settled`]).
+fn settled_objects(what: &Sel, ctx: &Ctx) -> bool {
+    let named = matches!(
+        what,
+        Sel::Target(_)
+            | Sel::This
+            | Sel::AttachedTo
+            | Sel::TriggerObject
+            | Sel::TriggerLki
+            | Sel::TriggerOtherObject
+    ) || matches!(what, Sel::Var(v) if ctx.vars.contains_key(v));
+    named && ctx.entering.is_none()
+}
+
 /// The objects and players an instruction does something to that are still there (or that it can
 /// find where the event or an earlier instruction moved them, CR 400.7e, 400.7j), if which those
 /// are is settled before it's carried out: a target, this object, one the text spoke of before.
 /// (Not for an object that is entering the battlefield, which isn't there yet.)
 fn settled(g: &Game, what: &Sel, ctx: &Ctx) -> Option<Vec<Entity>> {
-    let named = matches!(
-        what,
-        Sel::Target(_) | Sel::This | Sel::AttachedTo | Sel::TriggerObject | Sel::TriggerOtherObject
-    ) || matches!(what, Sel::Var(v) if ctx.vars.contains_key(v));
-    let named = (named && ctx.entering.is_none()).then(|| g.eval_sel(what, ctx))?;
+    let named = settled_objects(what, ctx).then(|| g.eval_sel(what, ctx))?;
     let followed = named
         .into_iter()
         .map(|x| g.follow_zone_change_trigger_object(x, ctx))
         .collect();
     Some(g.all_present_entities(g.found_after_moves(followed, ctx)))
+}
+
+/// Whether there's still something the instruction `e` to exile, move or destroy would do that to
+/// ("you may exile that card from your graveyard", "you may return it to its owner's hand"): not
+/// what has left the zone it was in (CR 400.7), unless it can be found where the event, the cost
+/// or an earlier instruction moved it (CR 400.7e, 400.7j). `None` if it's another instruction, or
+/// if which objects isn't settled yet.
+pub(crate) fn something_to_move(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
+    let (what, destroyed) = match e {
+        Effect::Exile { what, .. } | Effect::Move { what, .. } => (what, false),
+        Effect::Destroy { what, .. } => (what, true),
+        _ => return None,
+    };
+    // (What a melded or merged permanent became is each of its cards, CR 713.8c, 731.3c.)
+    let settled = settled_objects(what, ctx) || crate::zones::is_source(what);
+    let there = (settled && ctx.entering.is_none()).then(|| g.eval_sel(what, ctx))?;
+    let mut found = there.into_iter().filter_map(|x| {
+        let now = g.follow_zone_change_trigger_object(x, ctx);
+        Some(if now == x {
+            vec![x.object()?]
+        } else {
+            crate::merge::found_objects(g, now.object()?)
+        })
+    });
+    Some(found.any(|now| {
+        let mut moved = now.into_iter().flat_map(|o| match destroyed {
+            true => vec![o],
+            false => g.found_to_move(what, o, ctx),
+        });
+        moved.any(|o| g.is_live(o) && (!destroyed || g.obj(o).zone == Zone::Battlefield))
+    }))
 }
 
 /// Whether the instruction `e` to tap or untap certain permanents ("tap or untap target
@@ -468,6 +512,10 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
     // have counters put on it ("that player can't choose to do so", Blossombind ruling).
     if let Some(able) = can_put_counters(g, e, ctx) {
         return able;
+    }
+    // Nor "you may exile that card from your graveyard" (Containment Construct) once it's gone.
+    if let Some(there) = something_to_move(g, e, ctx) {
+        return there;
     }
     match e {
         Effect::Draw { who, n } => {

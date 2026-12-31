@@ -22,7 +22,8 @@
 //! charge counter on this artifact or remove one from it" under Solemnity; with none to remove
 //! the compiled effect offers no choice) or can't have that kind (Reluctant Role Model's "a
 //! flying, lifelink, or +1/+1 counter" and Blightbeetle), moving one from what has none or onto
-//! what can't have it (`draw_rules::can_put_counters`), turning a face-up creature face up
+//! what can't have it (`draw_rules::can_put_counters`), exiling, moving or destroying what has
+//! left the zone it was in (`draw_rules::something_to_move`), turning a face-up creature face up
 //! (Experimental Lab), returning one of no cards or unlocking one of no locked doors (Ghostly
 //! Dancers) — besides bookkeeping (`Store`, `Noop`). Anything else is treated as possible
 //! (register `impossible-choice-options-not-offered`).
@@ -38,13 +39,17 @@ pub(crate) fn impossible(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
     if crate::draw_rules::can_put_counters(g, e, ctx) == Some(false) {
         return true;
     }
+    // "Return it to its owner's hand" of what has left.
+    if crate::draw_rules::something_to_move(g, e, ctx) == Some(false) {
+        return true;
+    }
     match e {
         Effect::Seq(v) => {
             let mut any = false;
             for x in v {
                 match x {
                     Effect::Store { .. } | Effect::StoreValue { .. } | Effect::Noop => {}
-                    // "Move any number of counters": how many.
+                    // "Put up to three lore counters on it": how many.
                     Effect::Choose {
                         kind: ChoiceKind::Number { .. },
                         ..
@@ -57,6 +62,8 @@ pub(crate) fn impossible(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
             }
             any
         }
+        // "Move any number of counters from ~ onto other creatures".
+        Effect::CountersFromAmong { to: Some(_), .. } => !crate::draw_rules::can_choose(g, e, ctx),
         Effect::AsPlayer { who, effect } => match g.eval_player(who, ctx) {
             Some(p) => {
                 let mut c = ctx.clone();
