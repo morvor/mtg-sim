@@ -3,10 +3,10 @@
 //! happens to permanents.
 
 use crate::no_mercy_common::*;
-use crate::r_s21_common::go_to;
 use crate::r_s01_common::{attack_with, with_subtype};
 use crate::r_s06_common::{attach_new, attached_to};
 use crate::r_s11_common::manifest_card;
+use crate::r_s21_common::go_to;
 use crate::r_s24_common::choose_creature_type;
 use crate::rulesguru_common::*;
 use mtg_engine::decision::Answer;
@@ -151,7 +151,11 @@ fn copies_of_a_wolf_of_the_hunt_under_another_name_make_no_band() {
         "Mirror-Mad Phantasm",
         "If another creature (such as Necrotic Ooze) gains Mirror-Mad Phantasm's activated ability"
     );
-    let mut t = game(&["Master of the Hunt", "Mirror Gallery", "Sakashima the Impostor"]);
+    let mut t = game(&[
+        "Master of the Hunt",
+        "Mirror Gallery",
+        "Sakashima the Impostor",
+    ]);
     t.battlefield(P0, "Mirror Gallery");
     let master = t.battlefield(P0, "Master of the Hunt");
     use_ability(&mut t, P0, master, "", "GGCC", &[]).unwrap();
@@ -294,11 +298,18 @@ fn a_blocker_sacrificed_for_mana_to_pay_for_the_blocks_doesnt_block() {
     let birds = t.battlefield(P1, "Birds of Paradise");
     let vassals = [0, 1].map(|_| t.battlefield(P1, "Blood Vassal"));
     attack_with(&mut t, &[angel, bears[0], bears[1]].map(|a| (a, pl(P1))));
-    let blocks = vec![(birds, angel), (vassals[0], bears[0]), (vassals[1], bears[1])];
+    let blocks = vec![
+        (birds, angel),
+        (vassals[0], bears[0]),
+        (vassals[1], bears[1]),
+    ];
     t.answer(P1, DecisionKind::Blockers, Answer::Blockers(blocks));
     t.answer_yes(P1, true);
     go_to(&mut t, Step::DeclareBlockers);
-    let left: Vec<ObjectId> = vassals.into_iter().filter(|v| t.on_battlefield(*v)).collect();
+    let left: Vec<ObjectId> = vassals
+        .into_iter()
+        .filter(|v| t.on_battlefield(*v))
+        .collect();
     assert_eq!(left.len(), 1, "{}", t.dump_log());
     let combat = t.g.combat.as_ref().unwrap();
     assert!(t.obj_now(birds).tapped && t.g.is_blocking(birds));

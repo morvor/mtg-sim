@@ -87,8 +87,9 @@ fn fist_of_suns_pays_for_both_halves_of_a_fused_spell() {
         // Each half alone may be cast for it too.
         let other = t.hand(P0, "Beck // Call");
         let ways = t.g.cast_options(P0, other);
-        assert!(ways.iter().any(|w| w.alt_source.is_some()
-            && w.method == CastMethod::Alternative(OFFERED_ALT_COST)));
+        assert!(ways.iter().any(
+            |w| w.alt_source.is_some() && w.method == CastMethod::Alternative(OFFERED_ALT_COST)
+        ));
     }
 }
 
@@ -155,7 +156,10 @@ fn volcanic_offerings_second_targets_are_the_opponents_choice() {
     );
     for same in [true, false] {
         let mut t = game(&["Volcanic Offering", "Tropical Island"]);
-        let mine = [t.battlefield(P0, "Mutavault"), t.battlefield(P0, "Hill Giant")];
+        let mine = [
+            t.battlefield(P0, "Mutavault"),
+            t.battlefield(P0, "Hill Giant"),
+        ];
         let lands = t.lands(P1, "Tropical Island", 2);
         let bears = [0, 1].map(|_| t.battlefield(P1, "Grizzly Bears"));
         t.set_step(P1, Step::End);

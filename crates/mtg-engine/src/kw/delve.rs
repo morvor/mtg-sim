@@ -157,7 +157,12 @@ impl KeywordRules for Delve {
             return Ok(());
         }
         let delve = |a: &&Ability| matches!(&a.kind, AbilityKind::Keyword(k) if k.kind == KeywordKind::Delve);
-        let links = chars.abilities.iter().filter(delve).map(|a| a.link).collect();
+        let links = chars
+            .abilities
+            .iter()
+            .filter(delve)
+            .map(|a| a.link)
+            .collect();
         let exiled = exile(g, p, spell, &chosen);
         let mut rest = m.clone();
         rest.reduce_generic(exiled.len() as u32);

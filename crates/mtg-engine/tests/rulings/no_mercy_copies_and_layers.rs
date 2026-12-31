@@ -183,7 +183,12 @@ fn an_angler_that_becomes_a_soulflayer_didnt_exile_its_cards_with_that_delve_abi
 fn conversion_waits_for_blood_moon_once_there_is_a_land_it_makes_a_mountain() {
     cr!("613.8a", "613.8b", "613.7a", "305.7");
     question!("no-mercy", "2-18");
-    let mut t = game(&["Conversion", "Blood Moon", "Volcanic Island", "Underground Sea"]);
+    let mut t = game(&[
+        "Conversion",
+        "Blood Moon",
+        "Volcanic Island",
+        "Underground Sea",
+    ]);
     let volcanic = t.battlefield(P0, "Volcanic Island");
     t.battlefield(P0, "Conversion");
     t.battlefield(P0, "Blood Moon");
@@ -354,7 +359,11 @@ fn a_copy_of_an_illusion_token_isnt_named_like_the_split_card() {
         "Clone",
         "If the copied creature is a token, Clone copies the original characteristics of that token"
     );
-    let mut t = game(&["Mask of the Mimic", "Summoner's Bane", "Illusion // Reality"]);
+    let mut t = game(&[
+        "Mask of the Mimic",
+        "Summoner's Bane",
+        "Illusion // Reality",
+    ]);
     let theirs = t.hand(P1, "Grizzly Bears");
     t.set_step(P1, Step::PrecombatMain);
     let spell = cast_for(&mut t, P1, theirs, "GC", &[]);
