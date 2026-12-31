@@ -616,6 +616,15 @@ fn vg6e_tap_when_a_spell_is_cast_or_a_land_is_played() {
             t.resolve_all();
             let c = t.graveyard(P0, "Hill Giant");
             goes(t, c, Zone::Battlefield, 0);
+            // P0 casts one from another player's graveyard.
+            let c = t.graveyard(P1, "Shock");
+            cast_once(t, P0, "Memory Plunder", &[obj(c)], 0);
+            t.answer_yes(P0, true);
+            t.answer_targets(P0, &[pl(P1)]);
+            t.resolve();
+            stacked(t, 1, "P0 cast Shock");
+            t.resolve();
+            assert_eq!(t.life(P1), 18);
             let mut i = 0;
             aims(
                 t,

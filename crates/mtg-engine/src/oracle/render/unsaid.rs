@@ -3147,6 +3147,7 @@ fn set_by_the_engine(v: i64) -> bool {
         vars::EXCESS,
         vars::AFFECTED,
         vars::SACRIFICED,
+        vars::EXILED,
         vars::TAPPED,
         vars::EACH_ATTACKER,
         vars::CHOSEN_ATTACKED,

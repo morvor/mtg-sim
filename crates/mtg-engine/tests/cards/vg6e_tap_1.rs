@@ -320,11 +320,17 @@ fn vg6e_tap_or_sacrifice_unless() {
                 let five = [s, v[0], v[1], v[2], giant];
                 t.answer_yes(P0, true);
                 t.answer_choose(P0, &objs(&five));
-                let mut want: Vec<String> = five[1..].iter().map(|x| turned(t, *x, true)).collect();
-                want.push("Thousand Moons Smithy@0 -> B0 tapped".into());
-                let from = snap(t);
+                let want: Vec<String> = five.iter().map(|x| turned(t, *x, true)).collect();
+                let was = snap(t);
+                let asked = |t: &TestGame| {
+                    let all = t.offered().into_iter();
+                    all.filter(|(_, d)| matches!(d, Decision::YesNo { .. }))
+                        .count()
+                };
+                let before = asked(t);
                 t.resolve();
-                println!("{:?}", from.changes(t));
+                assert_eq!(asked(t), before + 1);
+                was.diff(t, &want.iter().map(|l| l.as_str()).collect::<Vec<_>>());
                 chose(t, P0, (5, 5), &objs(&[s, v[0], v[1], v[2], giant, copter]));
                 assert_eq!(t.obj_now(s).chars.name, "Barracks of the Thousand");
                 assert!(five.iter().all(|x| tapped(t, *x)) && !tapped(t, copter));

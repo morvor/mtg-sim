@@ -541,6 +541,7 @@ fn you_may_pay_and_a_creature_cant_block_or_be_blocked() {
                 let f = &mut fork(t);
                 res_who(f, &[(P1, false)], &[]);
                 assert_eq!(can(f), [false, true]);
+                blocks_next_turn(f, c, w);
                 another_combat(f, &[c, g]);
                 {
                     // Another combat in which P1 pays.
@@ -607,7 +608,7 @@ fn you_may_pay_and_a_creature_cant_block_or_be_blocked() {
             {
                 let f = &mut fork(t);
                 let m = f.battlefield(P0, "Memnite");
-                attack_n(f, &[a, m, j], 0);
+                attack_n(f, &[a, m, j, v], 0);
             }
             crew(t, c, &[h]);
             t.g.player_mut(P1).life = 90;

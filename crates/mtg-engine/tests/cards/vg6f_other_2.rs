@@ -46,7 +46,18 @@ fn tokens_at_the_beginning_of_a_step() {
             casts(t, P0, "Memnite", &[], 0);
             casts(t, P1, "Shock", &[pl(P0)], 0);
             let m = t.named_on_battlefield("Memnite")[0];
-            quiet(&mut fork(t), P0, COMBAT);
+            {
+                let f = &mut fork(t);
+                casts(f, P0, "Grizzly Bears", &[], 0);
+                quiet(f, P0, COMBAT);
+            }
+            {
+                // (A colorless one, an artifact.)
+                let f = &mut fork(t);
+                casts(f, P0, "Leonin Scimitar", &[], 0);
+                aim(f, j);
+                trigger_at(f, P0, COMBAT, 1);
+            }
             {
                 // In another player's turn; and the turn after the spell was cast.
                 let f = &mut fork(t);
@@ -387,6 +398,8 @@ fn tokens_as_a_permanent_enters() {
                 let f = &mut fork(t);
                 goes(&mut fork(f), r, Zone::Exile, 0);
                 die_n(&mut fork(f), g, 0);
+                let k = token_named(f, P0, "Food");
+                goes(f, k, Zone::Graveyard(P0), 0);
                 die_n(f, r, 1);
                 res(f, &["P1 life -1"]);
             }
@@ -917,6 +930,7 @@ fn tokens_in_combat() {
             attack_as(t, &all, 1);
             // (As it resolves.)
             vanish(t, m);
+            untap(t, x);
             faeries(t, 4);
         }),
         // "Flying. Whenever this creature attacks, target creature defending player controls gets
@@ -1153,7 +1167,7 @@ fn keywords_as_a_permanent_enters() {
             t.g.recompute();
             assert!(!kw(t, k, K::Deathtouch), "it entered later");
             vanish(t, k);
-            enters(&mut fork(t), P0, "Memnite", 0);
+            enters(&mut fork(t), P0, "Grizzly Bears", 0);
             s.fades(t, &[]);
             // The kicked one has left.
             let c = f.named_on_battlefield(n);

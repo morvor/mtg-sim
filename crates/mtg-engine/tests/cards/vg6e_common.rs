@@ -797,7 +797,7 @@ pub fn on_top(t: &TestGame, name: &str) {
 /// that no such step of P0's passes before).
 #[track_caller]
 pub fn mine_only(t: &mut TestGame, step: Step, n: usize) {
-    let early = [Step::Untap, Step::Upkeep, Step::Draw].contains(&step);
+    let early = [Step::Untap, Step::Upkeep, Step::Draw, Step::PrecombatMain].contains(&step);
     jump(t, if early { P0 } else { P1 });
     for p in 1..t.g.players.len() as u8 {
         trigger_at(t, PlayerId(p), step, 0);

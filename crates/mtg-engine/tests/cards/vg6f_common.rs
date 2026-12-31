@@ -686,8 +686,10 @@ pub fn price(t: &TestGame, p: PlayerId, name: &str, mana: &str) {
 #[track_caller]
 pub fn pays_when(t: &mut TestGame, paid: &[&str], at: ObjectId, among: &[ObjectId]) {
     stacked(t, 1, "it triggered");
+    res_may(&mut fork(t), false, &[]);
     let mut f = fork(t);
-    res_may(&mut f, false, &[]);
+    f.answer_yes(P0, false);
+    f.resolve();
     stacked(&mut f, 0, "P0 didn't pay");
     let asked = everyone(t).iter().map(|p| asked_yes(t, *p)).sum::<usize>();
     let aims = aimed(t);
@@ -795,8 +797,11 @@ pub fn cracks(t: &TestGame, id: ObjectId) {
             tap(f, id);
             assert!(act(f, p, id, text, &[]).is_err(), "it's tapped");
         }
+        let other = if p == P0 { P1 } else { P0 };
+        f.lands(other, "Wastes", 2);
+        assert!(act(&mut fork(f), other, id, text, &[]).is_err(), "its controller's");
         f.answer(p, DecisionKind::Option, Answer::Index(1));
-        let s = snap(f);
+        let (s, yes) = (snap(f), asked_yes(f, p));
         act(f, p, id, text, &[]).expect("the token's ability");
         let gone = format!("{} -> gone", at(f, id, p));
         let life = format!("P{} life +3", p.0);
@@ -810,6 +815,7 @@ pub fn cracks(t: &TestGame, id: ObjectId) {
             f.settle();
             s.diff(f, &[&gone, &mana]);
         }
+        assert_eq!(asked_yes(f, p), yes, "no choice");
     }
 }
 

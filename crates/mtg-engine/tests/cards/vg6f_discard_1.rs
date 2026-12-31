@@ -196,7 +196,12 @@ fn at_the_beginning_of_a_step_a_player_discards() {
             }
             let k = t.hand(P0, "Shock");
             let h = t.g.player(P0).hand.clone();
-            res_may(&mut fork(t), false, &[]);
+            {
+                let f = &mut fork(t);
+                f.answer_yes(P0, false);
+                f.resolve();
+                stacked(f, 0, "P0 discarded nothing");
+            }
             let from = t.asked().len();
             t.answer_choose(P0, &[obj(k)]);
             t.answer_targets(P0, &[obj(x)]);
@@ -489,6 +494,7 @@ fn it_dies_or_is_cycled_and_players_discard() {
                     t.hand(p, "Forest");
                 }
                 let k = t.hand_size(p);
+                let yes = asked_yes(t, P0);
                 let from = t.asked().len();
                 let s = snap(t);
                 t.resolve();
@@ -497,6 +503,7 @@ fn it_dies_or_is_cycled_and_players_discard() {
                 let suffix = format!("@H{0} -> G{0}", p.0);
                 assert!(line.iter().all(|l| l.ends_with(&suffix)), "{line:?}");
                 assert_eq!(t.hand_size(p), k - 2);
+                assert_eq!(asked_yes(t, P0), yes, "no choice");
                 assert_eq!(choices_since(t, from), []);
                 t.resolve_all();
                 empty_hand(t, p);
@@ -559,7 +566,7 @@ fn it_enters_and_players_discard() {
                 f.resolve();
                 stacked(f, kicked as usize, "it entered");
                 if kicked {
-                    let m = f.enter(P0, "Memnite");
+                    let m = f.enter(P0, "Grizzly Bears");
                     stacked(f, 1, "another creature");
                     vanish(f, m);
                     edicts(f, &[(P1, &b, &[b[0], b[2]]), (P2, &c, &[c[1], c[2]])], &[]);
@@ -593,7 +600,7 @@ fn it_enters_and_players_discard() {
                     let h = in_hand(f, P2, ["Forest", "Shock"]);
                     in_hand(f, P1, ["Forest", "Shock"]);
                     edicts(f, &[(P2, &h, &[h[1]])], &[]);
-                    enters(f, P0, "Memnite", 0);
+                    enters(f, P0, "Grizzly Bears", 0);
                 }
             }
         }),
@@ -735,7 +742,7 @@ fn it_enters_and_players_discard() {
             {
                 let f = &mut fork(t);
                 f.battlefield(P0, n);
-                enters(f, P0, "Memnite", 0);
+                enters(f, P0, "Craw Wurm", 0);
             }
             let v = have_all(t, P0, ["Grizzly Bears", "Memnite", "Hill Giant"]);
             let h = in_hand(t, P2, ["Forest", "Shock", "Memnite", "Swamp"]);
