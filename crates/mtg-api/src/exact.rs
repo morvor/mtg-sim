@@ -638,9 +638,11 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
         }
     }
     let once = text.contains("activate only once each turn");
+    // What its uses are counted under: with its text changed, those it had before.
+    let used = mtg_engine::ability_origin::counted_as(a.uid);
     // A keyword ability's text is only the keyword, its card's says more (Leather Armor).
     if home.is_some()
-        && o.activations_this_turn.contains_key(&a.uid)
+        && o.activations_this_turn.contains_key(&used)
         && o.chars
             .rules_text
             .to_lowercase()
@@ -649,7 +651,7 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
         r.soft
             .push("activated this turn, and something is only once each turn");
     }
-    if once && o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) > 0 {
+    if once && o.activations_this_turn.get(&used).copied().unwrap_or(0) > 0 {
         r.hard.push("activated once this turn (602.5b)");
     }
     let yours = text.contains("activate only during your turn");
@@ -668,7 +670,7 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
     // Rules the word before the ability adds to it. Something may allow activating exhaust
     // abilities again (CR 702.177b), or change what has attacked.
     let begins = |w: &str| text.starts_with(w);
-    let so_far = |m: &BTreeMap<u64, u32>| m.get(&a.uid).copied().unwrap_or(0);
+    let so_far = |m: &BTreeMap<u64, u32>| m.get(&used).copied().unwrap_or(0);
     if begins("max speed") && g.player(p).speed != Some(4) {
         r.hard.push("without max speed (702.178a)");
     }

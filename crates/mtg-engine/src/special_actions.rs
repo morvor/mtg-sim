@@ -436,7 +436,7 @@ fn pay_inner(
 ) -> bool {
     let snapshot = g.clone();
     let mut cost = cost.clone();
-    crate::cost_rules::choose_payment_ways(g, p, src, &mut cost);
+    let with_life = crate::cost_rules::choose_payment_ways(g, p, src, &mut cost);
     let spend = SpendContext {
         source: src,
         keep_source,
@@ -445,6 +445,7 @@ fn pay_inner(
         // {X}, X chosen immediately before it's paid (CR 107.3d; `ctx.cost_has_x` says so
         // once X is bound).
         has_x: ctx.cost_has_x || crate::defined_x_costs::contains_x(&cost),
+        life_announced: with_life.life,
         ..Default::default()
     };
     match g.pay_total_cost(p, &cost, src, &spend, ctx) {

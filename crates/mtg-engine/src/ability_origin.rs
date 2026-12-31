@@ -1,7 +1,7 @@
 //! Which ability a count of uses is for ("Activate only once each turn", "This ability triggers
 //! only once each turn", boast, exhaust): CR 602.5b–c, registers
-//! `once-each-turn-the-same-ability-again` and
-//! `once-each-turn-the-same-static-ability-grants-again`.
+//! `once-each-turn-the-same-ability-again`, `once-each-turn-the-same-static-ability-grants-again`
+//! and `ability-with-changed-text-is-the-same-ability`.
 //!
 //! An object counts the uses of each of its abilities by the ability's uid
 //! ([`crate::object::GameObject::activations_this_turn`] and the maps beside it), which stays
@@ -15,14 +15,18 @@
 //!   a static ability gives with its text changed.
 //! * The abilities an object has with "the full text of" a card are that card's
 //!   ([`of_card`]): another card with the same name gives others.
-//! * The abilities the static ability of a copy gives are new for each copy effect, as that
-//!   static ability is ([`renewed`]).
+//! * An exchange of text boxes gives each object new abilities ([`acquired_text`]).
+//! * What the static ability of a copy, or one had with a card's text, gives is new for each copy
+//!   effect or card, as that static ability is ([`renewed`]): the abilities it gives (Dionus,
+//!   Elvish Archdruid), and what it lets a player do once each turn (Gisa and Geralf).
 //!
-//! The tables are shared by the whole process, like those the uids come from.
+//! So is everything else that's kept for an ability while its object has it: the modes chosen for
+//! it (`modal_history`), its activations (exhaust, power-up), and that it has triggered on a
+//! state (CR 603.8). The tables are shared by the whole process, like those the uids come from.
 
 use crate::ability::*;
 use crate::object::Characteristics;
-use crate::types::ObjectId;
+use crate::types::{ObjectId, Timestamp};
 use serde_json::Value as J;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -84,32 +88,32 @@ pub(crate) fn given(new: u64, of: u64, giver: Giver) {
     same_as(new, first);
 }
 
-/// The cards of the keyword abilities [`of_card`] made.
-static OF_CARD: OnceLock<Mutex<HashMap<u64, ObjectId>>> = OnceLock::new();
-static ANY_OF_CARD: AtomicBool = AtomicBool::new(false);
-
 /// Ability `a` of the card `card`, as had by an object with that card's full text (CR 612.6):
 /// the same each time it has it from that card. Its link is the card's: the abilities had
-/// together are linked to each other. (A static ability has no uses to count: it's left as it
-/// is.)
+/// together are linked to each other. (A keyword has no uses to count, nor has a static ability
+/// in which nothing is counted: they're left as they are.)
 fn of_card(a: &Ability, card: ObjectId) -> Ability {
     static CACHE: OnceLock<Mutex<HashMap<(u64, ObjectId), Ability>>> = OnceLock::new();
-    if matches!(a.kind, AbilityKind::Static(_)) {
-        return a.clone();
-    }
     let cache = CACHE.get_or_init(Default::default);
+    if let Some(made) = locked(cache).get(&(a.uid, card)) {
+        return made.clone();
+    }
+    let kind = match &a.kind {
+        AbilityKind::Keyword(_) => None,
+        AbilityKind::Static(_) => renewed_static(a, &format!("card {}", card.0)),
+        kind => Some(kind.clone()),
+    };
+    let made = kind.map_or_else(
+        || a.clone(),
+        |kind| {
+            let new = AbilityDef::with_link(kind, a.text.clone(), a.link);
+            given(new.uid, a.uid, Giver::Card(card.0));
+            new
+        },
+    );
+    // (The first one made, if another thread made one meanwhile.)
     let mut cache = locked(cache);
-    let entry = cache.entry((a.uid, card));
-    let made = entry.or_insert_with(|| {
-        let new = AbilityDef::with_link(a.kind.clone(), a.text.clone(), a.link);
-        given(new.uid, a.uid, Giver::Card(card.0));
-        if matches!(new.kind, AbilityKind::Keyword(_)) {
-            locked(OF_CARD.get_or_init(Default::default)).insert(new.uid, card);
-            ANY_OF_CARD.store(true, Ordering::Release);
-        }
-        new
-    });
-    made.clone()
+    cache.entry((a.uid, card)).or_insert(made).clone()
 }
 
 /// The abilities in `c`, just taken from the card `card`, are the ones had from that card.
@@ -119,39 +123,62 @@ pub(crate) fn abilities_of_card(c: &mut Characteristics, card: ObjectId) {
     }
 }
 
-/// The abilities `derived` that the keyword ability `keyword` stands for: those of the card, if
-/// it's had from a card ([`of_card`]), as they're worked out by the keyword's words alone.
-pub(crate) fn derived_of_card(keyword: &Ability, derived: Vec<Ability>) -> Vec<Ability> {
-    if !ANY_OF_CARD.load(Ordering::Acquire) {
-        return derived;
-    }
-    let card = locked(OF_CARD.get_or_init(Default::default))
-        .get(&keyword.uid)
-        .copied();
-    match card {
-        Some(card) => derived.iter().map(|d| of_card(d, card)).collect(),
-        None => derived,
-    }
+/// The abilities of an object's rules text, as another object gets them from the effect that began
+/// at `began` and exchanges their text boxes (CR 612.5): acquired from it, they're others than
+/// those it has with the same words (CR 602.5c).
+pub(crate) fn acquired_text(abilities: &[Ability], began: Timestamp) -> Vec<Ability> {
+    let acquired = |a: &Ability| {
+        let kind = match &a.kind {
+            AbilityKind::Keyword(_) => None,
+            AbilityKind::Static(_) => renewed_static(a, &format!("text {began:?}")),
+            kind => Some(kind.clone()),
+        };
+        kind.map_or_else(
+            || a.clone(),
+            |kind| AbilityDef::with_link(kind, a.text.clone(), a.link),
+        )
+    };
+    abilities.iter().map(acquired).collect()
 }
 
-/// `kind` for a new copy effect: if it's a static ability that gives abilities (Dionus, Elvish
-/// Archdruid), it gives new ones, with uids of their own. `uid`: the copied ability's.
-pub(crate) fn renewed(uid: u64, kind: &AbilityKind) -> AbilityKind {
+/// The kind of the ability `a` for the copy effect numbered `effect`: what's counted in a static
+/// ability is counted anew ([`renewed_static`]).
+pub(crate) fn renewed(a: &AbilityDef, effect: u32) -> AbilityKind {
+    renewed_static(a, &format!("copy {effect}")).unwrap_or_else(|| a.kind.clone())
+}
+
+/// The kind of the static ability `a` for an object that has it anew, by `what`: the abilities
+/// it gives (Dionus, Elvish Archdruid) are new ones, with uids of their own, and what it lets a
+/// player do once each turn (Gisa and Geralf) hasn't been done. None if there's neither in it.
+fn renewed_static(a: &AbilityDef, what: &str) -> Option<AbilityKind> {
     // The static abilities that have abilities in them, as data.
     static WITH_INNER: OnceLock<Mutex<HashMap<u64, Option<J>>>> = OnceLock::new();
-    if !matches!(kind, AbilityKind::Static(_)) {
-        return kind.clone();
-    }
-    let table = WITH_INNER.get_or_init(Default::default);
-    let data = locked(table)
-        .entry(uid)
-        .or_insert_with(|| serde_json::to_value(kind).ok().filter(has_uid))
-        .clone();
-    let Some(mut data) = data else {
-        return kind.clone();
+    let AbilityKind::Static(s) = &a.kind else {
+        return None;
     };
-    renumber(&mut data, &mut HashMap::new());
-    serde_json::from_value(data).unwrap_or_else(|_| kind.clone())
+    let data = locked(WITH_INNER.get_or_init(Default::default))
+        .entry(a.uid)
+        .or_insert_with(|| serde_json::to_value(&a.kind).ok().filter(has_uid))
+        .clone();
+    let given_anew = data.and_then(|mut data| {
+        renumber(&mut data, &mut HashMap::new());
+        serde_json::from_value(data).ok()
+    });
+    let once = crate::kw::once_each_turn_cast::of_its_own(s, what);
+    match (given_anew, once) {
+        (None, None) => None,
+        (Some(kind), None) => Some(kind),
+        (None, Some(condition)) => {
+            let mut s = s.clone();
+            s.condition = Some(condition);
+            Some(AbilityKind::Static(s))
+        }
+        (Some(AbilityKind::Static(mut s)), Some(condition)) => {
+            s.condition = Some(condition);
+            Some(AbilityKind::Static(s))
+        }
+        (Some(kind), Some(_)) => Some(kind),
+    }
 }
 
 fn has_uid(v: &J) -> bool {

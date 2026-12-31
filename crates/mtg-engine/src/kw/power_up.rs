@@ -67,7 +67,7 @@ impl KeywordRules for PowerUp {
         let done = g
             .kw_state
             .power_up_activations
-            .get(&(src, a.uid))
+            .get(&(src, crate::ability_origin::counted_as(a.uid)))
             .copied()
             .unwrap_or(0);
         done < limit(g, g.obj(src).controller)
@@ -121,7 +121,7 @@ impl KeywordRules for PowerUp {
             return;
         };
         if is_power_up(ability) {
-            let key = (*source, ability.uid);
+            let key = (*source, crate::ability_origin::counted_as(ability.uid));
             *g.kw_state.power_up_activations.entry(key).or_insert(0) += 1;
         }
     }

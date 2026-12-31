@@ -323,6 +323,25 @@ fn life_instead(s: ManaSymbol, life_for: &[(Color, u32)]) -> Option<u32> {
     }
 }
 
+/// The life that may pay the mana symbol `s` rather than mana, and whether it's a Phyrexian symbol
+/// (CR 107.4f), not one an effect lets be paid so ([`life_instead`]).
+pub(crate) fn life_for_symbol(s: ManaSymbol, life_for: &[(Color, u32)]) -> Option<(u32, bool)> {
+    match payment_options(s) {
+        Some((_, true)) => Some((2, true)),
+        _ => life_instead(s, life_for).map(|n| (n, false)),
+    }
+}
+
+/// The mana symbol `s` with which only mana pays for it, if it's a Phyrexian one.
+pub(crate) fn paid_with_mana(s: ManaSymbol) -> ManaSymbol {
+    match s {
+        ManaSymbol::Phyrexian(c) => ManaSymbol::Colored(c),
+        ManaSymbol::PhyrexianHybrid(a, b) => ManaSymbol::Hybrid(a, b),
+        ManaSymbol::PhyrexianAny(a, b) => ManaSymbol::AnyType(a, b),
+        _ => s,
+    }
+}
+
 /// CR 601.2b, 602.2b: as a spell or activated ability is proposed — as its modes and the
 /// value of X are announced, before its targets — its controller announces whether they
 /// intend to pay 2 life or mana for each Phyrexian mana symbol of the cost that will be
@@ -460,36 +479,18 @@ impl HeldLife {
     }
 }
 
-/// CR 118.13a–c: for each mana symbol of a cost that can be paid in more than one way
-/// (hybrid and Phyrexian symbols), the player chooses how they'll pay for it before
-/// paying. The cost is rewritten accordingly; paying 2 life for a Phyrexian symbol
-/// becomes a life payment. The first option leaves the choice to the automatic payment.
-pub fn choose_payment_ways(g: &mut Game, p: PlayerId, source: Option<ObjectId>, cost: &mut Cost) {
-    choose_payment_ways_for(g, p, source, None, cost);
-}
-
-/// [`choose_payment_ways`] for the cost of the spell or ability `announced` on the stack:
-/// its Phyrexian symbols are paid the way announced as it was proposed
-/// ([`announce_phyrexian`]). Returns how much of the cost's mana an effect lets be paid with
-/// life instead (K'rrik, Son of Yawgmoth: "It changes only how you may pay those costs."):
-/// that mana is still part of the total cost, unlike a Phyrexian symbol announced as 2 life.
-pub fn choose_payment_ways_for(
-    g: &mut Game,
-    p: PlayerId,
-    source: Option<ObjectId>,
+/// The ways announced for the Phyrexian symbols of the cost of `announced` as it was proposed
+/// (CR 601.2b), for those of them that `mana`, its total cost's, still has: by symbol
+/// ([`phyrexian_colors`]), in order. A colored cost reduction may have removed some since
+/// (`phyrexian-symbol-colored-reduction`): ones announced to be paid with mana
+/// ([`hold_announced`]), so the first announcements of mana payments for the same symbol are
+/// dropped and the rest apply to the remaining symbols in order. (A hybrid Phyrexian symbol
+/// announced as one of its colors is that color's since.)
+fn announced_ways(
+    g: &Game,
     announced: Option<ObjectId>,
-    cost: &mut Cost,
-) -> u32 {
-    let life_for = crate::payment_rules::life_for_mana(g, p);
-    let Some(mana) = cost.mana.as_mut() else {
-        return 0;
-    };
-    // The ways announced for the cost's Phyrexian symbols as the spell was proposed
-    // (CR 601.2b), by symbol, in order. A colored cost reduction may have removed some of
-    // those symbols since (`phyrexian-symbol-colored-reduction`): ones announced to be paid
-    // with mana ([`hold_announced`]), so the first announcements of mana payments for
-    // the same symbol are dropped and the rest apply to the remaining symbols in order. (A
-    // hybrid Phyrexian symbol announced as one of its colors is that color's since.)
+    mana: &ManaCost,
+) -> BTreeMap<i64, VecDeque<usize>> {
     let mut ways: BTreeMap<i64, VecDeque<usize>> = BTreeMap::new();
     for (symbol, way) in (0u16..).map_while(|k| phyrexian_announcement(g, announced, k)) {
         let (symbol, way) = with_announced_color(symbol, way);
@@ -508,6 +509,86 @@ pub fn choose_payment_ways_for(
             !gone
         });
     }
+    ways
+}
+
+/// `cost`, a total cost of the spell or ability `announced`, with its Phyrexian symbols as they
+/// were announced to be paid (CR 601.2b), to judge what can still be chosen for it: those for
+/// which life is paid as a payment of life, which leaves less for a target that asks for some
+/// too, and those paid with mana as that mana. Those left to the automatic payment stay as they
+/// are. (As it's paid: [`choose_payment_ways_for`].)
+pub(crate) fn as_announced(g: &Game, announced: ObjectId, mut cost: Cost) -> Cost {
+    let Some(mana) = cost.mana.as_mut() else {
+        return cost;
+    };
+    let mut ways = announced_ways(g, Some(announced), mana);
+    if ways.is_empty() {
+        return cost;
+    }
+    let mut life = 0;
+    let symbols = std::mem::take(&mut mana.symbols).into_iter();
+    let as_paid = symbols.filter_map(|s| {
+        let way = phyrexian_colors(s).and_then(|c| ways.get_mut(&c)?.pop_front());
+        let Some((way, (options, _))) = way.filter(|i| *i > 0).zip(payment_options(s)) else {
+            return Some(s);
+        };
+        match options.get(announced_way_as(s, way) - 1) {
+            Some(_) if matches!(s, ManaSymbol::PhyrexianAny(..)) => Some(paid_with_mana(s)),
+            Some(half) => Some(half_symbol(*half)),
+            None => {
+                life += 2;
+                None
+            }
+        }
+    });
+    mana.symbols = as_paid.collect();
+    if life > 0 {
+        cost.parts.push(CostPart::PayLife(Value::c(life)));
+    }
+    cost
+}
+
+/// CR 118.13a–c: for each mana symbol of a cost that can be paid in more than one way
+/// (hybrid and Phyrexian symbols), the player chooses how they'll pay for it before
+/// paying. The cost is rewritten accordingly; paying 2 life for a Phyrexian symbol
+/// becomes a life payment. The first option leaves the choice to the automatic payment.
+pub fn choose_payment_ways(
+    g: &mut Game,
+    p: PlayerId,
+    source: Option<ObjectId>,
+    cost: &mut Cost,
+) -> PaidWithLife {
+    choose_payment_ways_for(g, p, source, None, cost)
+}
+
+/// What a player chose to pay with life for the mana symbols of a cost
+/// ([`choose_payment_ways_for`]).
+#[derive(Clone, Copy, Default)]
+pub struct PaidWithLife {
+    /// The life, one payment among the cost's parts now
+    /// ([`crate::mana::SpendContext::life_announced`]).
+    pub life: u32,
+    /// How much of the cost's mana an effect lets be paid with life instead (K'rrik, Son of
+    /// Yawgmoth: "It changes only how you may pay those costs."): that mana is still part of the
+    /// total cost, unlike a Phyrexian symbol announced as 2 life.
+    pub mana: u32,
+}
+
+/// [`choose_payment_ways`] for the cost of the spell or ability `announced` on the stack:
+/// its Phyrexian symbols are paid the way announced as it was proposed
+/// ([`announce_phyrexian`]).
+pub fn choose_payment_ways_for(
+    g: &mut Game,
+    p: PlayerId,
+    source: Option<ObjectId>,
+    announced: Option<ObjectId>,
+    cost: &mut Cost,
+) -> PaidWithLife {
+    let life_for = crate::payment_rules::life_for_mana(g, p);
+    let Some(mana) = cost.mana.as_mut() else {
+        return PaidWithLife::default();
+    };
+    let mut ways = announced_ways(g, announced, mana);
     // Life paid for Phyrexian symbols (CR 107.4f), and for other symbols an effect lets
     // the player pay with life.
     let mut life = 0;
@@ -597,7 +678,10 @@ pub fn choose_payment_ways_for(
     if let (Some(s), true) = (source, life > 0) {
         crate::kw::compleated::record_phyrexian_life(g, s, (life / 2) as u32);
     }
-    mana_as_life
+    PaidWithLife {
+        life: life + other_life,
+        mana: mana_as_life,
+    }
 }
 
 /// The way `i` announced for the Phyrexian symbol `s` stands for (CR 601.2b) as an option

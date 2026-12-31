@@ -3035,7 +3035,7 @@ pub(crate) fn copied_ability(a: &Ability, effect: u32) -> Ability {
     let mut g = m.lock().unwrap();
     g.entry((a.uid, effect))
         .or_insert_with(|| {
-            let kind = crate::ability_origin::renewed(a.uid, &a.kind);
+            let kind = crate::ability_origin::renewed(a, effect);
             AbilityDef::with_link(kind, a.text.clone(), copied_link(a.link, effect))
         })
         .clone()

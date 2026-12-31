@@ -66,8 +66,8 @@ impl Usage {
         if self.history_seen.0 != g.turn.number || self.history_seen.1 > h.len() {
             self.history_seen = (g.turn.number, 0);
         }
-        for (_, _, uid) in &h[self.history_seen.1..] {
-            self.activated.insert(*uid);
+        for (_, _, a) in &h[self.history_seen.1..] {
+            self.activated.insert(a.uid);
         }
         self.history_seen.1 = h.len();
         let stack_uid = |id: ObjectId| {

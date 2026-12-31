@@ -7416,7 +7416,10 @@ fn most_together(lists: &[Vec<usize>]) -> usize {
 fn payer_spend(g: &Game, p: PlayerId, spend: &SpendContext) -> SpendContext {
     let mut adjusted = spend.clone();
     adjusted.kept = crate::payment_rules::permitting(g, p);
-    adjusted.pay_life_for = crate::payment_rules::life_for_mana(g, p);
+    adjusted.pay_life_for = match spend.life_settled {
+        true => Vec::new(),
+        false => crate::payment_rules::life_for_mana(g, p),
+    };
     adjusted.rules = crate::kw::spend_rules::with_player_rules(g, p, &spend.rules);
     if crate::as_though::spends_as_any_color(g, p) {
         adjusted.any_color = ManaType::ALL.to_vec();

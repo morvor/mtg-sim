@@ -58,12 +58,10 @@ fn exhaust_uid(g: &Game, src: ObjectId, uid: u64) -> bool {
 }
 
 /// Whether `p` has begun to activate an exhaust ability this turn (CR 702.177b), whether
-/// or not that activation is complete.
+/// or not that activation is complete, and whether or not the object still has the ability.
 pub fn began_exhaust_this_turn(g: &Game, p: PlayerId) -> bool {
-    g.history
-        .activations_begun
-        .iter()
-        .any(|(q, src, uid)| *q == p && exhaust_uid(g, *src, *uid))
+    let mut begun = g.history.activations_begun.iter();
+    begun.any(|(q, _, a)| *q == p && is_exhaust(a))
 }
 
 /// Whether an effect lets `p` activate exhaust abilities as though they haven't been
@@ -157,7 +155,7 @@ impl KeywordRules for Exhaust {
                 .iter()
                 .rev()
                 .find(|(_, s, _)| s == source)
-                .is_some_and(|(_, s, uid)| exhaust_uid(g, *s, *uid)),
+                .is_some_and(|(_, _, a)| is_exhaust(a)),
         };
         Some(if exhaust && *player == ctl {
             vec![EventInfo {

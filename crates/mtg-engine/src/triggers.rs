@@ -3047,7 +3047,7 @@ impl Game {
                 continue;
             };
             // Doesn't trigger again until it has resolved / left the stack.
-            let key = (src, a.uid);
+            let key = state_trigger_key(src, &a);
             if self.state_triggers_active.contains(&key) {
                 continue;
             }
@@ -3088,7 +3088,7 @@ impl Game {
             let TriggerCond::StateOf(f) = &t.trigger else {
                 continue;
             };
-            let key = (src, a.uid);
+            let key = state_trigger_key(src, &a);
             if self.state_triggers_active.contains(&key) {
                 continue;
             }
@@ -3133,7 +3133,7 @@ impl Game {
         a: &Ability,
         event: EventInfo,
     ) -> Vec<PendingTrigger> {
-        self.state_triggers_active.insert((src, a.uid));
+        self.state_triggers_active.insert(state_trigger_key(src, a));
         let additional = self
             .statics
             .other
@@ -3334,7 +3334,7 @@ impl Game {
         let elsewhere = crate::multiplayer::grand_melee::other_stacks(self);
         self.pending_triggers
             .iter()
-            .any(|t| (t.source, t.ability.uid) == key)
+            .any(|t| state_trigger_key(t.source, &t.ability) == key)
             || (self.stack.iter().copied().chain(elsewhere))
                 .any(|s| Some(s) != but && self.triggered_key(s) == Some(key))
     }
@@ -3345,7 +3345,7 @@ impl Game {
         let si = self.obj(id).stack.as_deref()?;
         match &si.kind {
             StackKind::Triggered { source, ability } if si.window.from.is_none() => {
-                Some((*source, ability.uid))
+                Some(state_trigger_key(*source, ability))
             }
             _ => None,
         }
@@ -3527,6 +3527,12 @@ impl Game {
         self.perform(outer);
         crate::structure::record(&t.ability, &self.obj(t.source).chars.name, "resolved");
     }
+}
+
+/// What the state trigger `a` of `src` is kept under in `Game::state_triggers_active` while it
+/// can't trigger again (CR 603.8): the same though its text is changed meanwhile.
+pub(crate) fn state_trigger_key(src: ObjectId, a: &AbilityDef) -> (ObjectId, u64) {
+    (src, crate::ability_origin::counted_as(a.uid))
 }
 
 /// The permanents immediately before the first of `events` (a batch and those after it in

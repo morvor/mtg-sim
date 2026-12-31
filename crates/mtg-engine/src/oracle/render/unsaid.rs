@@ -1018,12 +1018,11 @@ fn node(j: &J, path: &Path, kind: &J, text: &str, out: &mut Vec<String>) {
             let sacrifice = |e: &J| is(e, "SacrificeObjects").is_some();
             // "Sacrifice it and attach ~ to a creature you control. If you do, ...": both were
             // done (CR 118.12), and the attaching waits for the sacrifice.
-            let only_the_last = |c: &J| {
-                mentions(c, "PrevHappened")
-                    && !any(c, &|x| var(x) == Some(i64::from(vars::SACRIFICED)))
-            };
+            let sacrificed = |c: &J| any(c, &|x| var(x) == Some(i64::from(vars::SACRIFICED)));
+            let only_the_last = |c: &J| mentions(c, "PrevHappened") && !sacrificed(c);
             let attaches = |e: &J| is(e, "Attach").is_some();
-            let waits = is(&w[1], "If").is_some_and(|i| attaches(&i["then"]));
+            let waits =
+                is(&w[1], "If").is_some_and(|i| attaches(&i["then"]) && sacrificed(&i["cond"]));
             (sacrifice(&w[0]) || is(&w[0], "If").is_some_and(|i| sacrifice(&i["then"])))
                 && (attaches(&w[1]) || waits)
                 && is(&w[2], "If").is_some_and(|i| {

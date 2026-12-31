@@ -2918,7 +2918,7 @@ impl Game {
                     let fixed = self.fix_mods(mods, ctx);
                     // CR 612.5: an exchange of text boxes gives each object the other's
                     // text.
-                    match crate::text_change::exchange_mods(self, &objs, &fixed) {
+                    match crate::text_change::exchange_mods(self, &objs, &fixed, ts) {
                         Some(v) => v.into_iter().map(|(o, m)| (Some(o), m)).collect(),
                         None => vec![(None, fixed)],
                     }

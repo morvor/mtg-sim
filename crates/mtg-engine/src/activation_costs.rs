@@ -415,14 +415,10 @@ pub fn class_matches(class: AbilityClass, a: &Ability, act: &ActivatedAbility) -
 /// Whether `p` activated an ability of the kind `class` describes (of a source matching
 /// `sources`, relative to `ctx`) earlier this turn.
 fn activated_one_this_turn(g: &Game, p: PlayerId, scope: &AbilityScope, ctx: &Ctx) -> bool {
-    g.history.activated.iter().any(|(who, src, uid)| {
+    g.history.activated.iter().any(|(who, src, a)| {
         *who == p
-            && g.obj(*src).chars.abilities.iter().any(|a| {
-                a.uid == *uid
-                    && matches!(&a.kind, AbilityKind::Activated(act)
-                        if class_matches(scope.class, a, act)
-                            && (!scope.nonmana || !act.is_mana_ability))
-            })
+            && matches!(&a.kind, AbilityKind::Activated(act)
+                if class_matches(scope.class, a, act) && (!scope.nonmana || !act.is_mana_ability))
             && (matches!(scope.sources, Filter::Any) || g.matches(*src, &scope.sources, ctx))
     })
 }

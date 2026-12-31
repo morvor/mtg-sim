@@ -507,16 +507,16 @@ pub struct TurnHistory {
     pub tokens_created: BTreeMap<PlayerId, u32>,
     pub cards_left_graveyard: BTreeMap<PlayerId, u32>,
     pub sacrificed: Vec<(PlayerId, ObjectId)>,
-    /// Activated abilities activated this turn: (player, source, ability uid), e.g. for
-    /// "as long as you haven't activated an exhaust ability this turn" (CR 702.177b).
+    /// Activated abilities activated this turn: (player, source, the ability, which the source
+    /// may have no longer), e.g. for "the first equip ability you activate each turn".
     #[serde(default)]
-    pub activated: Vec<(PlayerId, ObjectId, u64)>,
+    pub activated: Vec<(PlayerId, ObjectId, Ability)>,
     /// Activated abilities players began to activate this turn (CR 602.2), whether or not
     /// the activation is complete yet: "you haven't begun to activate an exhaust ability
     /// this turn" (CR 702.177b). An activation that's reversed is forgotten with the rest
     /// of it.
     #[serde(default)]
-    pub activations_begun: Vec<(PlayerId, ObjectId, u64)>,
+    pub activations_begun: Vec<(PlayerId, ObjectId, Ability)>,
     pub crimes: BTreeMap<PlayerId, u32>,
     pub counters_put: u32,
     pub descended: BTreeMap<PlayerId, u32>,
@@ -831,7 +831,8 @@ pub struct Game {
     pub event_life: crate::life_totals::EventLife,
     /// Link id (CR 607) used when recording exiled cards on the source.
     pub current_link: u16,
-    /// State triggers that have triggered and haven't left the stack (CR 603.8).
+    /// State triggers that have triggered and haven't left the stack (CR 603.8): the source and
+    /// the ability (`triggers::state_trigger_key`).
     pub state_triggers_active: BTreeSet<(ObjectId, u64)>,
     /// Resolution contexts saved for stack objects (activated-ability costs, delayed triggers).
     pub saved_ctx: BTreeMap<ObjectId, crate::eval::Ctx>,

@@ -24,18 +24,29 @@ use crate::types::*;
 /// done instead of ("exile that many cards from the top of your library instead", Ashiok,
 /// Wicked Manipulator) takes none, but the player must have that much life (CR 119.4). The
 /// payments are made in any order (CR 601.2h): this is the least life with which one will do,
-/// first those replaced, then the others.
+/// first those replaced, then the others. Where that depends on more than the sum
+/// (`life_payments::changed`), what's found is tried with the life `p` has, and with less.
 pub fn life_needed<'a>(
     g: &Game,
     p: PlayerId,
     parts: impl IntoIterator<Item = &'a CostPart>,
     ctx: &Ctx,
 ) -> u32 {
-    let amount = |part: &CostPart| match part {
-        CostPart::PayLife(v) => Some(g.eval_value(v, ctx).max(0) as u32).filter(|n| *n > 0),
-        _ => None,
-    };
-    let amounts: Vec<u32> = parts.into_iter().filter_map(amount).collect();
+    let amounts = crate::life_payments::amounts(g, parts, ctx);
+    let estimate = life_estimated(g, p, &amounts);
+    if amounts.len() < 2 || !crate::life_payments::changed(g, p) {
+        return estimate;
+    }
+    let life = g.player(p).life.max(0) as u32;
+    let payable = |n: &u32| crate::life_payments::payable_at(g, p, &amounts, ctx, *n as i32);
+    if !payable(&life) {
+        return estimate.max(life + 1);
+    }
+    (estimate.min(life)..=life).find(payable).unwrap_or(life)
+}
+
+/// [`life_needed`] for these payments, those replaced apart from the others.
+fn life_estimated(g: &Game, p: PlayerId, amounts: &[u32]) -> u32 {
     let all = amounts.iter().fold(0u32, |a, n| a.saturating_add(*n));
     let least = amounts.iter().copied().min().unwrap_or(0);
     if least == 0 || !crate::kw::replaces_paying_life(g, p, least) {

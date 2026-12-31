@@ -5,7 +5,10 @@
 //! static ability) is another. Copying a card twice with Likeness Looter and Volrath, the
 //! Shapestealer, and gaining an ability twice with Quicksilver Elemental, are tested with those
 //! cards' rulings (`rulings/r_s26_this_ability.rs`, `rulings/r_p022_volrath.rs`,
-//! `cr/r613_ability_grants.rs`).
+//! `cr/r613_ability_grants.rs`). Also an ability the same static ability gives again (register
+//! `once-each-turn-the-same-static-ability-grants-again`) and one with changed words (register
+//! `ability-with-changed-text-is-the-same-ability`). What else is kept for an ability:
+//! `r602_005_what_is_kept_for_an_ability.rs`.
 
 use crate::r300_common::mana_for;
 use crate::r603_audit_common::supported;
@@ -19,7 +22,7 @@ use mtg_engine::types::counters;
 use mtg_engine::*;
 
 /// Activates the ability of `id` whose text contains `text`; whether it could be.
-fn uses(t: &mut TestGame, p: PlayerId, id: ObjectId, text: &str) -> bool {
+pub fn uses(t: &mut TestGame, p: PlayerId, id: ObjectId, text: &str) -> bool {
     uses_nth(t, p, id, text, 0)
 }
 
@@ -43,7 +46,7 @@ fn uses_nth(t: &mut TestGame, p: PlayerId, id: ObjectId, text: &str, n: usize) -
 }
 
 /// How many abilities with that text `id` has.
-fn has(t: &mut TestGame, id: ObjectId, text: &str) -> usize {
+pub fn has(t: &mut TestGame, id: ObjectId, text: &str) -> usize {
     t.g.recompute();
     let abilities = &t.g.obj(id).chars.abilities;
     abilities.iter().filter(|a| a.text.contains(text)).count()
@@ -57,7 +60,7 @@ fn destroy(t: &mut TestGame, id: ObjectId) {
 }
 
 /// Does `action`, choosing `words` one after another from the lists of words it offers.
-fn picking(t: &mut TestGame, words: &[&str], action: impl Fn(&mut TestGame)) {
+pub fn picking(t: &mut TestGame, words: &[&str], action: impl Fn(&mut TestGame)) {
     let mut answers: Vec<usize> = Vec::new();
     let answer = |t: &mut TestGame, answers: &[usize]| {
         for i in answers {
@@ -220,7 +223,7 @@ fn a_triggered_ability_that_comes_back_has_triggered_this_turn() {
 }
 
 /// Lazav becomes a copy of `card`, a creature card with mana value `x` in P0's graveyard.
-fn lazav_copies(t: &mut TestGame, lazav: ObjectId, card: ObjectId, x: i64) {
+pub fn lazav_copies(t: &mut TestGame, lazav: ObjectId, card: ObjectId, x: i64) {
     t.answer(P0, DecisionKind::X, Answer::Number(x));
     t.answer_targets(P0, &[Entity::Object(card)]);
     assert!(uses(t, P0, lazav, "becomes a copy"));
@@ -230,10 +233,6 @@ fn lazav_copies(t: &mut TestGame, lazav: ObjectId, card: ObjectId, x: i64) {
 fn a_triggered_ability_copied_again_can_trigger_again() {
     cr!("707.2", "113.2c");
     interp!("once-each-turn-the-same-ability-again");
-    ruling!(
-        "Lazav, the Multifarious",
-        "copying that card a second time will allow you to activate the new instance of that ability"
-    );
     let mut t = TestGame::new(2);
     let lazav = t.battlefield(P0, "Lazav, the Multifarious");
     // Elvish Warmaster: "Whenever one or more other Elves you control enter, create a 1/1 green
@@ -258,6 +257,10 @@ fn a_triggered_ability_copied_again_can_trigger_again() {
 fn a_boast_ability_copied_again_can_be_activated_again() {
     cr!("702.142a", "707.2", "113.2c");
     interp!("once-each-turn-the-same-ability-again");
+    ruling!(
+        "Lazav, the Multifarious",
+        "copying that card a second time will allow you to activate the new instance of that ability"
+    );
     let mut t = TestGame::new(2);
     let lazav = t.battlefield(P0, "Lazav, the Multifarious");
     // Fearless Liberator: "Boast — {2}{R}: Create a 2/1 red Dwarf Berserker creature token.
@@ -272,7 +275,7 @@ fn a_boast_ability_copied_again_can_be_activated_again() {
     }
 }
 
-fn tap(t: &mut TestGame, id: ObjectId) {
+pub fn tap(t: &mut TestGame, id: ObjectId) {
     t.g.tap(id);
     t.settle();
     t.resolve_all();
@@ -307,7 +310,7 @@ fn an_ability_a_new_copys_static_ability_grants_is_new() {
 
 #[test]
 fn koh_choosing_the_same_card_again_has_the_same_abilities_again() {
-    cr!("602.5c", "607.2e", "613.1f");
+    cr!("602.5c", "607.2d", "613.1f");
     interp!("once-each-turn-the-same-ability-again");
     supported("Koh, the Face Stealer");
     let mut t = TestGame::new(2);
@@ -342,8 +345,12 @@ fn koh_choosing_the_same_card_again_has_the_same_abilities_again() {
 
 #[test]
 fn a_static_ability_granting_an_ability_again_grants_the_same_one() {
-    cr!("602.5c", "611.3a", "613.1f");
+    cr!("611.3a", "613.1f");
     interp!("once-each-turn-the-same-static-ability-grants-again");
+    ruling!(
+        "Dionus, Elvish Archdruid",
+        "the ability granted by the old one is different from the ability granted by the new one"
+    );
     supported("Dionus, Elvish Archdruid");
     let mut t = TestGame::new(2);
     let dionus = t.battlefield(P0, "Dionus, Elvish Archdruid");
@@ -435,7 +442,7 @@ fn moves(t: &mut TestGame, card: ObjectId, to: Zone) {
     t.settle();
 }
 
-fn exile(t: &mut TestGame, card: ObjectId) {
+pub fn exile(t: &mut TestGame, card: ObjectId) {
     moves(t, card, Zone::Exile);
 }
 
@@ -466,8 +473,8 @@ fn volraths_shapeshifter_with_the_same_card_on_top_again() {
     assert!(uses(&mut t, P0, s, PUMP), "a new object's ability");
 }
 
-/// So it is with an ability a keyword stands for: Fearless Liberator's "Boast — {2}{R}: Create a
-/// 2/1 red Dwarf Berserker creature token. (...)"
+/// So it is with a boast ability: Fearless Liberator's "Boast — {2}{R}: Create a 2/1 red Dwarf
+/// Berserker creature token. (...)"
 #[test]
 fn volraths_shapeshifter_has_the_boast_ability_of_each_card() {
     cr!("602.5c", "612.6", "702.142a");
@@ -513,7 +520,7 @@ fn skill_borrower_has_other_abilities_once_the_card_is_revealed_again() {
 #[test]
 fn an_ability_whose_text_is_changed_is_the_same_ability() {
     cr!("602.5b", "612.1");
-    interp!("once-each-turn-the-same-static-ability-grants-again");
+    interp!("ability-with-changed-text-is-the-same-ability");
     let mut t = TestGame::new(2);
     // Quirion Ranger: "Return a Forest you control to its owner's hand: Untap target creature.
     // Activate only once each turn."
@@ -546,7 +553,7 @@ fn an_ability_whose_text_is_changed_is_the_same_ability() {
 #[test]
 fn a_triggered_ability_whose_text_is_changed_is_the_same_ability() {
     cr!("603.2", "612.1");
-    interp!("once-each-turn-the-same-static-ability-grants-again");
+    interp!("ability-with-changed-text-is-the-same-ability");
     let mut t = TestGame::new(2);
     let warmaster = t.battlefield(P0, "Elvish Warmaster");
     let creatures = |t: &TestGame| {

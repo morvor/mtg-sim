@@ -6,7 +6,9 @@ use mtg_engine::ability::{Ability, AbilityKind};
 use mtg_engine::card::{abilities_of, card, Layout};
 use mtg_engine::oracle::{compile, CompileContext};
 use mtg_engine::structure::fingerprint;
+use mtg_engine::testing::*;
 use mtg_engine::types::TypeLine;
+use mtg_engine::*;
 
 const NAME: &str = "Structure Probe";
 
@@ -123,4 +125,26 @@ fn qualifiers_are_kept() {
         instant("Destroy target enchantment.")
     );
     assert_ne!(creature("Flying"), creature("Trample"));
+}
+
+/// Karador, Ghost Chieftain: "Once during each of your turns, you may cast a creature spell from
+/// your graveyard." A copy effect gives a permission of its own (register
+/// `once-each-turn-the-same-ability-again`), with the structure of the printed one.
+#[test]
+fn a_copied_once_each_turn_permission_has_the_printed_structure() {
+    let mut t = TestGame::new(2);
+    let karador = t.battlefield(P0, "Karador, Ghost Chieftain");
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(karador)]);
+    let clone = t.enter(P0, "Clone");
+    let of = |id: ObjectId| -> Vec<Ability> { t.obj_now(id).chars.abilities.clone() };
+    let structures = |a: &[Ability]| -> Vec<String> {
+        let own = ["Karador, Ghost Chieftain", "Karador"];
+        a.iter().map(|a| fingerprint(a, &own)).collect()
+    };
+    let uids = |a: &[Ability]| -> Vec<u64> { a.iter().map(|a| a.uid).collect() };
+    let (printed, copied) = (of(karador), of(clone));
+    assert_eq!(printed.len(), 2);
+    assert_ne!(uids(&printed), uids(&copied));
+    assert_eq!(structures(&printed), structures(&copied));
 }

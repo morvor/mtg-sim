@@ -9,7 +9,7 @@ use mtg_engine::*;
 
 #[test]
 fn shai_hulud_searches_nothing_but_shuffles_if_nothing_was_destroyed() {
-    cr!("608.2f", "609.3", "701.24a", "702.12b");
+    cr!("608.2f", "701.24a", "702.12b");
     interp!("for-each-search-with-none-to-search-for");
     for c in ["Shai-Hulud", "Ob Nixilis, Unshackled", "Cosi's Trickster"] {
         supported(c);

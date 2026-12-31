@@ -73,9 +73,10 @@ pub fn gained_from(g: &Game, which: &AbilitySelection, from: ObjectId) -> Vec<Ab
     for a in abilities {
         match &a.kind {
             AbilityKind::Keyword(k) => {
-                let derived = crate::keyword_impls::derived_abilities(k);
+                let derived = crate::keyword_impls::abilities_of_keyword(a, k);
                 // A keyword whose abilities the object already has expanded (Lion Sash's
-                // reconfigure): those abilities are gained as they are, once each.
+                // reconfigure, or a copy's outlast): those abilities are gained as they are,
+                // once each.
                 if derived.is_empty()
                     || derived
                         .iter()
