@@ -879,18 +879,25 @@ pub fn only_kicked(t: &mut TestGame, n: &str, extra: &[&str]) -> ObjectId {
     cast_kicked(t, n, extra, true)
 }
 
-/// P0 casts a new `n`, a card P1 owns, and it resolves in P1's main phase; exactly `k` abilities
-/// trigger as it enters. They stay on the stack, and P1 gains control of the permanent.
+/// P0 casts a new `n`, a card P1 owns, and it resolves in P1's main phase (or P0's `own`, and in
+/// their own); exactly one ability triggers as it enters. It stays on the stack, and P1 gains
+/// control of the permanent.
 #[track_caller]
-pub fn cast_and_enters(t: &mut TestGame, n: &str, k: usize) -> ObjectId {
-    let c = pay_for_theirs(t, n);
+pub fn cast_and_enters(t: &mut TestGame, n: &str, own: bool) -> ObjectId {
+    let c = if own {
+        pay(t, P0, n)
+    } else {
+        pay_for_theirs(t, n)
+    };
     jump(t, P0);
     t.cast(P0, c).go();
     lender_leaves(t);
-    jump(t, P1);
+    if !own {
+        jump(t, P1);
+    }
     age(t);
     t.resolve();
-    stacked(t, k, &format!("{n} was cast and entered"));
+    stacked(t, 1, &format!("{n} was cast and entered"));
     let c = t.g.current(c);
     give(t, c, P1);
     c
@@ -1254,6 +1261,98 @@ pub fn attacks_1(t: &mut TestGame, c: ObjectId) -> [ObjectId; 2] {
     others
 }
 
+/// P0's new `n` enters and has died by the time its ability is put on the stack (one effect did
+/// both, say): its own card is a legal target then (CR 603.3d). P0, who may decline if `may`, aims
+/// at it; it goes to `to`, `also` happens, and `k` abilities trigger, which are countered.
+#[track_caller]
+pub fn takes_itself(t: &mut TestGame, n: &str, may: bool, to: Zone, also: &[Ch], k: usize) {
+    let c = t.enter(P0, n);
+    takes_its_card(t, c, may, to, also, k);
+}
+
+/// As [`takes_itself`], for an ability that triggers as P0's new `n` deals combat damage to P1 (and
+/// the same combat damage kills it, say).
+#[track_caller]
+pub fn strikes_and_takes_itself(t: &mut TestGame, n: &str, may: bool, to: Zone, k: usize) {
+    let c = t.battlefield(P0, n);
+    t.g.deal_damage(c, pl(P1), 1, true);
+    takes_its_card(t, c, may, to, &[], k);
+}
+
+#[track_caller]
+fn takes_its_card(t: &mut TestGame, c: ObjectId, may: bool, to: Zone, also: &[Ch], k: usize) {
+    t.g.flush_events();
+    t.g.destroy(c, None);
+    let card = t.g.current(c);
+    assert_eq!(t.zone(card), GRAVE);
+    aim(t, card);
+    stacked(t, 1, "it triggered before it died");
+    let offered = target_choices(t, P0).pop().expect("a target");
+    assert!(offered.contains(&obj(card)), "its own card: {offered:?}");
+    let mut want = vec![To(card, to)];
+    want.extend_from_slice(also);
+    if may {
+        t.answer_yes(P0, true);
+        want.push(Asks(P0));
+    }
+    top_with(t, &want, k);
+    clear_stack(t);
+}
+
+/// P0 casts their own `n` in their own turn, kicked if there's something to pay that with
+/// (`extra`), and it dies before its ability is put on the stack (P1 has Elesh Norn, and more):
+/// its own card is the only legal target then, and goes to `to`.
+#[track_caller]
+pub fn cast_takes_itself(t: &mut TestGame, n: &str, extra: &[&str], to: Zone) {
+    let mut gone = t.g.player(P0).graveyard.clone();
+    gone.extend(
+        t.g.battlefield
+            .iter()
+            .filter(|x| t.obj_now(**x).is(CardType::Creature)),
+    );
+    for x in gone {
+        vanish(t, x);
+    }
+    let c = pay(t, P0, n);
+    for l in extra {
+        t.battlefield(P0, l);
+    }
+    let small = [
+        "Elesh Norn, Grand Cenobite",
+        "Kaervek, the Spiteful",
+        "Night of Souls' Betrayal",
+    ]
+    .map(|x| t.battlefield(P1, x));
+    jump(t, P0);
+    let cast = t.cast(P0, c);
+    if extra.is_empty() {
+        cast.go();
+    } else {
+        cast.kicked(true).go();
+    }
+    t.resolve();
+    stacked(t, 1, "it entered, and died");
+    let card = t.g.current(c);
+    assert_eq!(t.zone(card), GRAVE);
+    tgt(t, &[card]);
+    for x in small {
+        vanish(t, x);
+    }
+    does(t, &[To(card, to)]);
+}
+
+/// P0's new `n` enters; in response to its ability, which targets `at`, `gone` leaves P0's
+/// graveyard and `n` dies: its own card counts there as the ability resolves, and `want` happens.
+#[track_caller]
+pub fn counts_itself(t: &mut TestGame, n: &str, at: ObjectId, gone: ObjectId, want: &[Ch]) {
+    aim(t, at);
+    let c = t.enter(P0, n);
+    stacked(t, 1, "it entered");
+    vanish(t, gone);
+    t.g.destroy(c, None);
+    does(t, want);
+}
+
 /// This turn's combat ends, nothing resolves any more, and P0 is in the beginning of another
 /// combat phase of the same turn, with `c` untapped.
 #[track_caller]
@@ -1262,6 +1361,7 @@ pub fn again(t: &mut TestGame, c: ObjectId) {
     clear_stack(t);
     t.g.add_extra_combat(false);
     t.advance_to(P0, Step::EndOfCombat);
+    t.settle();
     clear_stack(t);
     t.clear_answers();
     untap(t, c);

@@ -80,6 +80,16 @@ fn it_enters_and_cards_are_milled_first() {
                 t,
                 &[To(top[0], GRAVE), To(top[1], GRAVE), To(top[2], GRAVE)],
             );
+            // The Gravship's own card, when it has left by then.
+            let [a, b, c] = stack_lib(t, ["Shock", "Forest", "Opt"]);
+            let own = t.enter(P0, n);
+            stacked(t, 1, "it entered");
+            t.g.destroy(own, None);
+            let own = t.g.current(own);
+            does(
+                t,
+                &[To(a, GRAVE), To(b, GRAVE), To(c, GRAVE), To(own, HAND)],
+            );
         }),
         // "When this Vehicle enters, mill two cards. Then return a creature or Vehicle card from
         // your graveyard to your hand."
@@ -101,6 +111,13 @@ fn it_enters_and_cards_are_milled_first() {
             let [a, b] = stack_lib(t, ["Shock", "Fell Gravship"]);
             comes(t, n);
             does(t, &[To(a, GRAVE), To(b, GRAVE)]);
+            // The Cruiser's own card, when it has left by then.
+            let [a, b] = stack_lib(t, ["Shock", "Forest"]);
+            let own = t.enter(P0, n);
+            stacked(t, 1, "it entered");
+            t.g.destroy(own, None);
+            let own = t.g.current(own);
+            does(t, &[To(a, GRAVE), To(b, GRAVE), To(own, HAND)]);
         }),
     ]);
 }
@@ -181,6 +198,7 @@ fn it_enters_and_a_target_card_in_a_graveyard_is_returned() {
             arrives(t, n);
             tgt(t, &[a, b]);
             does(t, &[To(a, FIELD)]);
+            takes_itself(t, n, false, FIELD, &[], 1);
             // With none, the ability isn't put on the stack.
             vanish(t, b);
             enters(t, P0, n, 0);
@@ -229,6 +247,7 @@ fn it_enters_and_a_target_card_in_a_graveyard_is_returned() {
             arrives(t, n);
             tgt(t, &[a, b, c]);
             does(t, &[To(c, HAND)]);
+            takes_itself(t, n, false, HAND, &[], 0);
         }),
         // "When this enchantment enters, return target Equipment card from your graveyard to the
         // battlefield."
@@ -265,6 +284,7 @@ fn it_enters_and_a_target_card_in_a_graveyard_is_returned() {
             aim(t, c);
             comes(t, n);
             does(t, &[To(c, HAND)]);
+            takes_itself(t, n, false, HAND, &[], 0);
         }),
         // "When this creature enters, return target instant, sorcery, or creature card from your
         // graveyard to your hand."
@@ -407,6 +427,7 @@ fn it_enters_and_a_target_card_in_a_graveyard_is_returned() {
                     does(t, &[]);
                     vanish(t, h);
                 }
+                takes_itself(t, n, false, FIELD, &[], 1);
             }
         }),
         // "When this creature enters, you may return target card with awaken from your graveyard
@@ -432,6 +453,7 @@ fn it_enters_and_a_target_card_in_a_graveyard_is_returned() {
             );
             t.graveyard(P1, "Plague Stinger");
             may_return(t, n, &[a, b], HAND);
+            takes_itself(t, n, true, HAND, &[], 0);
         }),
         // "When this creature enters, you may return target creature card with mana value 3 or
         // less from your graveyard to your hand."
@@ -485,6 +507,7 @@ fn it_enters_and_a_target_card_in_a_graveyard_is_returned() {
             );
             t.graveyard(P1, "Highborn Vampire");
             may_return(t, n, &[a, b, c], FIELD);
+            takes_itself(t, n, true, FIELD, &[], 1);
         }),
     ]);
 }

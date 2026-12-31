@@ -99,6 +99,7 @@ fn it_enters_and_returns_something() {
             stacked(t, 1, "she dealt combat damage to P0");
             tgt(t, &[karn, card]);
             does(t, &[To(card, HAND)]);
+            takes_itself(t, n, false, HAND, &[], 0);
         }),
         // "When Brinelin enters and whenever you cast a spell with mana value 6 or greater, you
         // may return target nonland permanent to its owner's hand."
@@ -181,6 +182,7 @@ fn it_enters_and_returns_something() {
             arrives(t, n);
             tgt(t, &all);
             does(t, &[To(c, HAND)]);
+            takes_itself(t, n, false, HAND, &[], 0);
         }),
         // "When Samwise enters, choose up to one target permanent card in your graveyard that was
         // put there from the battlefield this turn. Return it to your hand. Then the Ring tempts
@@ -220,6 +222,7 @@ fn it_enters_and_returns_something() {
             comes(t, n);
             vanish(t, b);
             does(t, &[]);
+            takes_itself(t, n, false, HAND, &[Tempts(P0)], 0);
         }),
         // "When this creature enters, flip a coin. If you lose the flip, return this creature to
         // its owner's hand."
@@ -306,6 +309,7 @@ fn it_enters_and_it_was_kicked() {
             tgt(t, &[m, bears]);
             does(t, &[To(bears, FIELD)]);
             others_enter(t);
+            cast_takes_itself(t, n, &["Wastes", "Wastes", "Wastes", "Swamp"], FIELD);
         }),
         // "When this creature enters, if it was kicked, return target nonland permanent card with
         // mana value 2 or less from your graveyard to the battlefield." (Kicker {1}{W})
@@ -333,6 +337,7 @@ fn it_enters_and_it_was_kicked() {
             tgt(t, &[a, b, c, d]);
             does(t, &[To(c, FIELD)]);
             others_enter(t);
+            cast_takes_itself(t, n, &["Wastes", "Plains"], FIELD);
         }),
         // "When this creature enters, if it was kicked, return target permanent to its owner's
         // hand." (Kicker {1}{U})
@@ -403,12 +408,15 @@ fn it_enters_and_a_condition_is_true() {
             aim(t, b);
             comes(t, n);
             does(t, &[To(b, HAND)]);
+            takes_itself(t, n, false, HAND, &[], 0);
+            // It's the fourth itself.
+            counts_itself(t, n, a, c, &[To(a, HAND)]);
         }),
         // "Threshold — When this creature enters, if there are seven or more cards in your
         // graveyard, return up to one target nonland permanent to its owner's hand."
         ("Tidecaller Mentor", |t, n| {
             cr!("115.6", "207.2c");
-            bury(
+            let [x, y, _, _, _, _] = bury(
                 t,
                 [
                     "Grizzly Bears",
@@ -445,6 +453,9 @@ fn it_enters_and_a_condition_is_true() {
             aim(t, bears);
             comes(t, n);
             does(t, &[To(bears, HAND)]);
+            // It's the seventh itself.
+            vanish(t, x);
+            counts_itself(t, n, ring, y, &[To(ring, HAND)]);
         }),
         // "Tribute 2. When this creature enters, if tribute wasn't paid, it gains haste and
         // 'When this creature dies, return it to its owner's hand.'"
@@ -536,7 +547,7 @@ fn it_enters_and_a_condition_is_true() {
             t.battlefield(P0, "Desert");
             for (c, to) in [(courser, FIELD), (giant, HAND), (m, FIELD)] {
                 aim(t, c);
-                let b = cast_and_enters(t, n, 1);
+                let b = cast_and_enters(t, n, false);
                 if c == courser {
                     tgt(t, &[courser, giant, m]);
                 }
@@ -550,17 +561,18 @@ fn it_enters_and_a_condition_is_true() {
             let island = t.battlefield(P0, "Island");
             let giant = goes(t, giant, GRAVE, 0);
             aim(t, giant);
-            let b = cast_and_enters(t, n, 1);
+            let b = cast_and_enters(t, n, false);
             top_with(t, &[To(giant, FIELD)], 1);
             clear_stack(t);
             vanish(t, b);
             aim(t, courser);
-            cast_and_enters(t, n, 1);
+            cast_and_enters(t, n, false);
             let plains = t.named_on_battlefield("Plains");
             for l in plains.into_iter().chain([island]) {
                 vanish(t, l);
             }
             does(t, &[To(courser, HAND)]);
+            cast_takes_itself(t, n, &[], HAND);
         }),
         // "When this creature enters, if you cast it, return any number of target permanent cards
         // with cycling abilities from your graveyard to the battlefield."
@@ -579,11 +591,11 @@ fn it_enters_and_a_condition_is_true() {
             t.graveyard(P1, "Wasteland Scorpion");
             enters(t, P0, n, 0);
             aims(t, &[]);
-            cast_and_enters(t, n, 1);
+            cast_and_enters(t, n, true);
             tgt_n(t, (0, 3), &[a, b, c]);
             does(t, &[]);
             aims(t, &[a, b, c]);
-            let h = cast_and_enters(t, n, 1);
+            let h = cast_and_enters(t, n, false);
             // (Barren Moor enters tapped.)
             does(t, &[To(a, FIELD), To(b, FIELD), To(c, FIELD), Taps(c)]);
             give(t, h, P0);
@@ -606,11 +618,11 @@ fn it_enters_and_a_condition_is_true() {
             t.graveyard(P1, "Grizzly Bears");
             enters(t, P0, n, 0);
             aims(t, &[]);
-            cast_and_enters(t, n, 1);
+            cast_and_enters(t, n, true);
             tgt_n(t, (0, 2), &[m, bears, lion]);
             does(t, &[]);
             aims(t, &[m, bears]);
-            let s = cast_and_enters(t, n, 1);
+            let s = cast_and_enters(t, n, false);
             does(t, &[To(m, FIELD), To(bears, FIELD)]);
             give(t, s, P0);
             others_enter(t);
@@ -641,6 +653,10 @@ fn it_enters_and_a_condition_is_true() {
                     does(t, &[Asks(P0)]);
                 }
             }
+            takes_itself(t, n, true, HAND, &[], 0);
+            // It's the fourth itself.
+            t.answer_yes(P0, true);
+            counts_itself(t, n, a, c, &[Asks(P0), To(a, HAND)]);
         }),
     ]);
 }

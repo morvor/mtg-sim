@@ -576,13 +576,13 @@ fn an_upkeep_or_draw_step_begins() {
         // "At the beginning of your upkeep, put a -1/-1 counter on each nonblack creature."
         ("Midnight Banshee", |t, n| {
             cr!("122.1a", "105.2", "704.5f");
-            on_loan(t, n);
+            let banshee = on_loan(t, n);
             let c = table(t);
-            t.battlefield(P1, "Highborn Vampire");
-            t.battlefield(P1, "Diregraf Captain");
+            let x = t.battlefield(P1, "Highborn Vampire");
+            let gold = t.battlefield(P1, "Diregraf Captain");
             // (A black token, too.)
-            let black = t.battlefield(P0, "Highborn Vampire");
-            copy_token(t, black, 0);
+            let y = t.battlefield(P0, "Highborn Vampire");
+            let z = copy_token(t, y, 0);
             for x in [c.mine[1], c.mine[2], c.theirs[2]] {
                 put(t, x, "charge", 1);
             }
@@ -600,8 +600,24 @@ fn an_upkeep_or_draw_step_begins() {
             want.push(To(c.mine[1], GRAVE));
             want.extend([c.mine[2], c.theirs[2]].map(|x| To(x, Zone::Nowhere)));
             does(t, &want);
-            // And in P0's next upkeep.
+            // And in P0's next upkeep. When nothing is black, the Banshee gets one too.
             upkeeps(t, 0, 1);
+            t.battlefield(P0, "Thran Lens");
+            let mut want = vec![];
+            for (x, a, b) in [
+                (c.mine[0], 1, 1),
+                (c.theirs[0], 1, 1),
+                (c.theirs[1], 1, 1),
+                (c.theirs[3], 4, 2),
+                (x, 3, 2),
+                (y, 3, 2),
+                (z, 3, 2),
+                (gold, 1, 1),
+                (banshee, 4, 4),
+            ] {
+                want.extend([Pt(x, a, b), Ctr(x, "-1/-1", 1)]);
+            }
+            does(t, &want);
         }),
         // "At the beginning of your upkeep, put a shred counter on this creature. Then mill a card
         // for each shred counter on this creature."
@@ -723,6 +739,15 @@ fn an_upkeep_or_draw_step_begins() {
                     does(t, &[Asks(P0)]);
                 }
             }
+            // If it's a token, it may be the one (and gets no counter then).
+            t.battlefield(P0, "March of the Machines");
+            let token = copy_token(t, c, 0);
+            vanish(t, c);
+            upkeeps(t, 0, 1);
+            t.answer_yes(P0, true);
+            take(t, P0, &[token]);
+            does(t, &[Asks(P0), To(token, Zone::Nowhere)]);
+            picked_from(t, P0, (1, 1), &[soldier, token]);
         }),
     ]);
 }

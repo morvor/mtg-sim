@@ -251,6 +251,8 @@ fn it_enters_or_dies_and_modes_are_chosen() {
                 &[Shows(w), Shows(f), Shows(s), To(f, Zone::Graveyard(P2))],
             );
             picked_from(t, P0, (1, 1), &[f, s]);
+            mode(t, 0);
+            takes_itself(t, n, false, HAND, &[], 0);
         }),
         // "When this creature enters, choose one — • Return target Spacecraft card from your
         // graveyard to your hand. • Surveil 2."
@@ -310,6 +312,8 @@ fn it_enters_or_dies_and_modes_are_chosen() {
             tgt(t, &[ninja, bears]);
             does(t, &[To(bears, LIB)]);
             assert_eq!(top(t, P0), t.g.current(bears));
+            mode(t, 1);
+            takes_itself(t, n, false, LIB, &[], 0);
         }),
     ]);
 }
@@ -539,6 +543,17 @@ fn a_combat_or_main_phase_or_an_end_step_begins() {
             trigger_at(t, P0, post, 1);
             t.answer_yes(P0, false);
             does(t, &[Asks(P0), Mills(P0, 3)]);
+            // The Monarch's own card, too, when it has died by then.
+            vanish(t, l);
+            let own = t.battlefield(P0, n);
+            next_main(t, P0);
+            combat_hits_you(t, token, 1);
+            trigger_at(t, P0, post, 1);
+            t.g.destroy(own, None);
+            let own = t.g.current(own);
+            t.answer_yes(P0, true);
+            take(t, P0, &[own]);
+            does(t, &[Asks(P0), To(own, HAND), Mills(P0, 3)]);
         }),
     ]);
 }
@@ -600,7 +615,7 @@ fn an_upkeep_begins() {
         // graveyard, return a creature card at random from your graveyard to your hand."
         ("Viconia, Drow Apostate", |t, n| {
             cr!("603.4", "701.9b");
-            on_loan(t, n);
+            let lent = on_loan(t, n);
             let mut all = bury(t, ["Grizzly Bears", "Memnite", "Hill Giant"]).to_vec();
             let others = bury(t, ["Sol Ring", "Forest"]);
             t.graveyard(P1, "Craw Wurm");
@@ -635,6 +650,31 @@ fn an_upkeep_begins() {
             }
             assert_eq!(seen.len(), 5, "at random");
             assert!(others.iter().all(|c| t.zone(*c) == GRAVE));
+            // Viconia's own card is one of the four, and comes back some time, when she has died.
+            vanish(t, lent);
+            vanish(t, all[0]);
+            let mut herself = false;
+            for _ in 0..60 {
+                let v = t.battlefield(P0, n);
+                let one = t.graveyard(P0, "Ornithopter");
+                upkeeps(t, 0, 1);
+                vanish(t, one);
+                vanish(t, all[1]);
+                t.g.destroy(v, None);
+                t.resolve_all();
+                let v = t.g.current(v);
+                let now = [v, all[2], all[3], all[4]].map(|c| t.g.current(c));
+                assert_eq!(now.iter().filter(|c| t.zone(**c) == HAND).count(), 1);
+                herself = t.zone(v) == HAND;
+                if herself {
+                    break;
+                }
+                vanish(t, v);
+                for i in 2..5 {
+                    all[i] = goes(t, all[i], GRAVE, 0);
+                }
+            }
+            assert!(herself, "at random");
         }),
         // "At the beginning of your upkeep, if this card is in your graveyard, you may discard a
         // card. If you do, return this card to your hand."

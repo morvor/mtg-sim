@@ -448,6 +448,12 @@ fn it_enters_and_counters_are_put_or_counted() {
             picks_each(t, &[b], &[a, b], &[x, y]);
             comes(t, n);
             does(t, &[]);
+            // Her own card, of mana value 5, when she has died by then.
+            picks_each(t, &[x], &[a, b], &[x, y]);
+            let own = t.enter(P0, n);
+            stacked(t, 1, "she entered");
+            t.g.destroy(own, None);
+            does(t, &[Ctr(x, "-1/-1", 5), Pt(x, 1, 1)]);
         }),
         // "When Hapatra enters, for each opponent, tap up to one target creature that player
         // controls. Put a stun counter on each of those creatures."
@@ -536,6 +542,17 @@ fn it_enters_and_counters_are_put_or_counted() {
             t.answer_targets(P0, &[pl(P0)]);
             comes(t, n);
             does(t, &[Ctr(c.mine[0], "-1/-1", 1), Pt(c.mine[0], 2, 2)]);
+            // As a creature P0 controls, the Engine gets one too.
+            t.battlefield(P1, "March of the Machines");
+            let ring = t.named_on_battlefield("Sol Ring")[0];
+            t.answer_targets(P0, &[pl(P0)]);
+            let own = t.enter(P0, n);
+            stacked(t, 1, "it entered");
+            let mut want = vec![To(ring, GRAVE)];
+            for (x, a, b) in [(c.mine[0], 1, 1), (own, 5, 5)] {
+                want.extend([Ctr(x, "-1/-1", 1), Pt(x, a, b)]);
+            }
+            does(t, &want);
         }),
         // "When this enchantment enters, put a flying counter on each face-down creature you
         // control."

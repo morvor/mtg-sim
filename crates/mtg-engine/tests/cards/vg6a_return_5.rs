@@ -560,6 +560,8 @@ fn it_deals_combat_damage_to_a_player() {
             t.g.deal_damage(c, obj(theirs), 1, true);
             stacked(t, 1, "it dealt combat damage to a battle");
             does(t, &[To(c2, FIELD)]);
+            // (As it enters, its backup ability triggers.)
+            strikes_and_takes_itself(t, n, false, FIELD, 1);
         }),
         // "Whenever Hakka deals combat damage to a player, return it to its owner's hand, then
         // scry 2."
@@ -623,6 +625,7 @@ fn it_deals_combat_damage_to_a_player() {
             tgt(t, &[a, b, c, d]);
             does(t, &[To(c, HAND)]);
             connects_again(t, e);
+            strikes_and_takes_itself(t, n, false, HAND, 0);
         }),
         // "Whenever this creature deals combat damage to a player, return up to that many target
         // permanents that player controls to their owner's hand."
@@ -683,6 +686,7 @@ fn it_deals_combat_damage_to_a_player() {
             bury(t, ["Shock", "Sol Ring"]);
             t.graveyard(P1, "Memnite");
             may_return_connecting(t, n, &all);
+            strikes_and_takes_itself(t, n, true, HAND, 0);
         }),
     ]);
 }
