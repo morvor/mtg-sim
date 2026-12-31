@@ -173,7 +173,7 @@ fn when_mayhem_can_be_used_after_drawing_with_lyla() {
 
 #[test]
 fn jackal_copies_the_spell_though_its_power_changed_since() {
-    cr!("603.2", "603.4", "601.2i", "707.10");
+    cr!("603.2", "601.2i", "707.10");
     question!("name-the-rule", "spm-14");
     let mut t = game(&[
         "Jackal, Genius Geneticist",
@@ -196,7 +196,7 @@ fn jackal_copies_the_spell_though_its_power_changed_since() {
 
 #[test]
 fn quicksand_cast_for_a_granted_mayhem_cost_was_cast_for_its_mayhem_cost() {
-    cr!("702.187b", "607.2i", "707.10", "601.2f");
+    cr!("702.187b", "707.10", "601.2f");
     question!("name-the-rule", "spm-20");
     let mut t = game(&[
         "Norman Osborn // Green Goblin",

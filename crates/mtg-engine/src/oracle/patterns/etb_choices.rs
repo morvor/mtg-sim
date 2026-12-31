@@ -1701,8 +1701,9 @@ fn anchor_words(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
 /// type in addition to their other types.": characteristic-changing statics using the
 /// choice made for the source (CR 607.2d; layers 4 and 5, CR 613.1d–e). One about the object
 /// itself is a characteristic-defining ability (CR 604.3a; 607.2p has a choice made "for a
-/// characteristic-defining ability"), so a copy that sets what it defines doesn't have it
-/// (CR 707.9d).
+/// characteristic-defining ability", and a ruling of Shapeshifter says that its ability
+/// about the number chosen for it is one): it applies before the other effects in its layer
+/// (CR 613.3), and a copy that sets what it defines doesn't have it (CR 707.9d).
 fn chosen_type_static(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     if !ctx.is_permanent() {
         return None;
@@ -1715,7 +1716,9 @@ fn chosen_type_static(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>>
         }
         // Setting a land's subtype to a basic land type takes the abilities of its rules
         // text and those copy effects gave it (CR 305.7).
-        "~ is the chosen type" => (Filter::Source, vec![Modification::SetChosenBasicLandType]),
+        "~ is the chosen type" if ctx.type_line.card_types.contains(CardType::Land) => {
+            (Filter::Source, vec![Modification::SetChosenBasicLandType])
+        }
         "enchanted land is the chosen type" => (
             Filter::AttachedToSource,
             vec![Modification::SetChosenBasicLandType],

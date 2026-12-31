@@ -155,7 +155,7 @@ fn a_team_makes_all_its_discard_choices_before_the_other_team() {
 
 #[test]
 fn parker_luck_with_one_of_the_players_an_illegal_target() {
-    cr!("608.2b", "702.11d");
+    cr!("608.2b", "702.11c");
     question!("name-the-rule", "spm-11");
     let mut t = game(&["Parker Luck", "Dawn's Truce"]);
     t.battlefield(P0, "Parker Luck");
@@ -203,7 +203,7 @@ fn spider_man_noir_surveils_by_the_counters_it_last_had() {
 
 #[test]
 fn whoever_controls_prowler_controls_the_ability_web_shooters_gives_it() {
-    cr!("603.3a", "113.8", "702.11e", "603.3d");
+    cr!("603.3a", "113.8", "702.11d", "603.3d");
     question!("name-the-rule", "spm-17");
     let mut t = game(&[
         "Web-Shooters",
