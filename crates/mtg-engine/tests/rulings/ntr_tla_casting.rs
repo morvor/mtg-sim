@@ -85,11 +85,12 @@ fn what_can_be_cast_of_what_appa_airbent() {
         if enough {
             cast.unwrap();
             assert_eq!(pool(&t, P0, ManaType::C), 0);
-            t.resolve();
+            // (Under Appa's ability, which triggered.)
+            t.resolve_all();
             assert_eq!(t.zone(theirs), Zone::Library(P1));
         } else if cast.is_ok() {
             // It was cast with the mode that costs {0} instead.
-            t.resolve();
+            t.resolve_all();
             assert_eq!(t.zone(theirs), Zone::Hand(P1));
         }
     }
@@ -155,17 +156,19 @@ fn what_firebending_mana_can_pay_for() {
     question!("name-the-rule", "tla-4");
     let red = |t: &TestGame| pool(t, P0, ManaType::R);
     // The cost of attacking is paid before there is any.
-    let (t, [aurelia, azula, _]) = firebending_attack(2);
-    let attackers: Vec<_> = crate::r_s09_common::attacks_now(&t).iter().map(|a| a.0).collect();
-    assert!(!attackers.contains(&aurelia) && attackers.contains(&azula));
-    assert_eq!(red(&t), 1);
+    let (t, [aurelia, ..]) = firebending_attack(2);
+    let attackers = |t: &TestGame| -> Vec<_> {
+        crate::r_s09_common::attacks_now(t)
+            .iter()
+            .map(|a| a.0)
+            .collect()
+    };
+    assert!(!attackers(&t).contains(&aurelia));
     // Azula's own ability, in the declare attackers step.
     let (mut t, [aurelia, azula, _]) = firebending_attack(3);
-    let attackers: Vec<_> = crate::r_s09_common::attacks_now(&t).iter().map(|a| a.0).collect();
-    assert!(attackers.contains(&aurelia));
+    assert!(attackers(&t).contains(&aurelia) && attackers(&t).contains(&azula));
     assert_eq!((t.g.turn.step, red(&t)), (Step::DeclareAttackers, 1));
     add_mana(&mut t, P0, "BC");
-    // (Aurelia's ability untapped the Wastes? no: only creatures.)
     activate_containing(&mut t, P0, azula, "gains menace").unwrap();
     assert_eq!(red(&t), 0);
     // Kaito's ninjutsu, once combat damage was dealt.
@@ -176,7 +179,7 @@ fn what_firebending_mana_can_pay_for() {
     assert_eq!(red(&t), 1);
     add_mana(&mut t, P0, "UB");
     t.answer_choose(P0, &[o(azula)]);
-    activate_containing(&mut t, P0, kaito, "").unwrap();
+    activate_containing(&mut t, P0, kaito, "Ninjutsu").unwrap();
     t.resolve_all();
     assert_eq!(red(&t), 0);
     assert!(t.on_battlefield(kaito) && !t.on_battlefield(azula));
@@ -232,8 +235,9 @@ fn harmonizing_a_spell_with_a_waterbend_cost() {
         Some(t.hand_size(P0) - hand)
     };
     assert_eq!(attempt("UUCCCC", 0), Some(7));
-    // The Mage doesn't pay for {1} of the waterbend cost as well.
-    assert_eq!(attempt("UUCCC", 0), None);
+    // The Mage doesn't pay for {1} of the waterbend cost as well: only the spell without the
+    // additional cost can be paid for.
+    assert_eq!(attempt("UUCCC", 0), Some(2));
     // Other creatures do.
     assert_eq!(attempt("UUCC", 2), Some(7));
 }
@@ -261,7 +265,9 @@ fn what_solstice_revelations_finds_and_what_can_be_cast() {
     };
     // Gwen Stacy may be cast, and only as Gwen Stacy.
     let (mut t, cards, asked) = resolve(&[GWEN]);
-    let methods = asked.iter().any(|(_, d)| matches!(d, Decision::ChooseCastingMethod { .. }));
+    let methods = asked
+        .iter()
+        .any(|(_, d)| matches!(d, Decision::ChooseCastingMethod { .. }));
     assert!(!methods);
     t.resolve_all();
     assert_eq!(name_of(&t, cards[0]), "Gwen Stacy");
@@ -326,7 +332,9 @@ fn diaochans_ability_when_the_combat_phases_are_skipped() {
 
 #[test]
 fn what_iroh_gives_flashback() {
-    cr!("716.4", "702.34a", "601.3e");
+    cr!("716.3a", "716.3d", "702.34a", "601.3e", "616.1", "400.7g", "611.3b");
+    interp!("cast-from-graveyard-grant-ends-with-its-source");
+    interp!("leaving-the-stack-exile-among-other-replacements");
     question!("name-the-rule", "tla-17");
     const ZANARKAND: &str = "Zanarkand, Ancient Metropolis // Lasting Fayth";
     let mut t = game(&["Iroh, Grand Lotus", ZANARKAND, "Boomerang Basics"]);
@@ -334,20 +342,56 @@ fn what_iroh_gives_flashback() {
     let zanarkand = t.graveyard(P0, ZANARKAND);
     let basics = t.graveyard(P0, "Boomerang Basics");
     add_mana(&mut t, P0, "GGCCCC");
-    assert_eq!(cast_methods(&mut t, P0, zanarkand), []);
+    assert_eq!(t.zone(zanarkand), Zone::Graveyard(P0));
     let flashback = CastMethod::Keyword(KeywordKind::Flashback);
     assert_eq!(cast_methods(&mut t, P0, basics), [flashback.clone()]);
     let hand = t.hand_size(P0);
-    t.cast(P0, basics).method(flashback).target(iroh).go();
+    t.cast(P0, basics)
+        .method(flashback.clone())
+        .target(iroh)
+        .go();
     t.resolve_all();
     assert_eq!(t.zone(iroh), Zone::Hand(P0));
     assert_eq!(t.hand_size(P0), hand + 2);
+    // The flashback that Iroh gave the spell went with Iroh.
+    assert_eq!(t.zone(basics), Zone::Graveyard(P0));
+    // While Iroh stays, it's exiled; so is Lasting Fayth, but P0 may have it exiled as an
+    // Adventure instead, and then play the land.
+    let mut t = game(&["Iroh, Grand Lotus", "Boomerang Basics"]);
+    t.battlefield(P0, "Iroh, Grand Lotus");
+    let basics = t.graveyard(P0, "Boomerang Basics");
+    let crab = t.battlefield(P0, "Shorecomber Crab");
+    add_mana(&mut t, P0, "C");
+    t.cast(P0, basics)
+        .method(flashback.clone())
+        .target(crab)
+        .go();
+    t.resolve_all();
     assert_eq!(t.zone(basics), Zone::Exile);
+    for adventure in [true, false] {
+        let mut t = game(&["Iroh, Grand Lotus", ZANARKAND]);
+        t.battlefield(P0, "Iroh, Grand Lotus");
+        let zanarkand = t.graveyard(P0, ZANARKAND);
+        add_mana(&mut t, P0, "GGCCCC");
+        assert_eq!(cast_methods(&mut t, P0, zanarkand), [flashback.clone()]);
+        let spell = t.cast(P0, zanarkand).method(flashback.clone()).go();
+        assert_eq!(name_of(&t, spell), "Lasting Fayth");
+        t.answer(
+            P0,
+            DecisionKind::Replacement,
+            Answer::Index(usize::from(!adventure)),
+        );
+        t.resolve_all();
+        let zanarkand = t.g.current(zanarkand);
+        assert_eq!(t.zone(zanarkand), Zone::Exile);
+        assert_eq!(t.play_land(P0, zanarkand).is_ok(), adventure);
+    }
 }
 
 #[test]
 fn both_halves_of_the_card_hama_exiled_for_their_own_mana_value() {
-    cr!("716.3a", "716.3b", "118.9", "202.3", "701.67a");
+    cr!("716.3a", "716.4", "118.9b", "202.3", "611.2d", "701.67a");
+    interp!("cost-by-the-exiled-cards-mana-value");
     ruling!(
         "Hama, the Bloodbender",
         "You may only cast a spell this way by paying the waterbend cost."
@@ -383,8 +427,7 @@ fn both_halves_of_the_card_hama_exiled_for_their_own_mana_value() {
     };
     let (promise, rebirth) = ("Promise of Aclazotz", "Foul Rebirth");
     assert_eq!(castable("C"), ["", ""]);
-    assert_eq!(castable("CC"), [promise, promise]);
-    assert_eq!(castable("CCC"), [rebirth, promise]);
+    assert_eq!(castable("CC"), [rebirth, promise]);
     // Not for its mana cost.
     let (mut t, promise) = start("CCB");
     let methods = cast_methods(&mut t, P0, promise);

@@ -231,6 +231,9 @@ pub fn cost_reductions_from_keywords(
     cost: &mut Cost,
     x: u32,
 ) {
+    // The generic mana of a waterbend cost is part of the total cost they reduce (CR 601.2f,
+    // 701.67b).
+    let waterbend = crate::kwa::bending::count_waterbend_generic(cost);
     for kw in chars.keywords() {
         let n = affinity_reduction(g, p, card, kw);
         crate::costs_export::keyword_reduction("affinity", n);
@@ -239,6 +242,7 @@ pub fn cost_reductions_from_keywords(
         }
     }
     crate::kw::cost_reductions(g, p, card, chars, opt, cost, x);
+    crate::kwa::bending::set_waterbend_generic_apart(cost, waterbend);
 }
 
 /// How much less an affinity ability makes `card` cost to cast for `p` (CR 702.41a:

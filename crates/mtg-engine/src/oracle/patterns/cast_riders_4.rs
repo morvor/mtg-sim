@@ -91,11 +91,16 @@ fn f_when_you_cast_that_spell(l: &str, prev: &mut Effect, b: &mut Builder) -> bo
 /// "you may cast it", "if you don't" (whether the spell was cast as the effect resolved).
 fn f_if_you_dont_cast_it_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l).trim();
-    let reworded = if let Some(r) = l.strip_prefix("if you don't cast it this way, ") {
-        format!("if you don't, {r}")
-    } else {
+    let Some(r) = [
+        "if you don't cast it this way, ",
+        "if you don't cast that card this way, ",
+        "if you don't cast it, ",
+    ]
+    .iter()
+    .find_map(|p| l.strip_prefix(p)) else {
         return false;
     };
+    let reworded = format!("if you don't, {r}");
     if !ends_casting(prev) {
         return false;
     }
@@ -124,6 +129,31 @@ fn f_if_it_wasnt_cast_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> b
     f_if_you_dont_cast_it_this_way(&format!("if you don't cast it this way, {x}"), prev, b)
 }
 
+/// "You may cast that card without paying its mana cost if the spell's mana value is ....
+/// Otherwise, put it into your hand." (Bre of Clan Stoutarm): "if you don't", whether it couldn't
+/// be cast or wasn't (see `otherwise` in `conditional_followups.rs`).
+fn f_otherwise(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
+    let Some(x) = end(l).trim().strip_prefix("otherwise, ") else {
+        return false;
+    };
+    let cast = match &*prev {
+        Effect::Seq(v) => v.last(),
+        e => Some(e),
+    };
+    let Some(Effect::CastCard {
+        what: Sel::All(Filter::And(terms)),
+        optional: true,
+        ..
+    }) = cast
+    else {
+        return false;
+    };
+    if !terms.iter().any(|f| matches!(f, Filter::ManaValue(..))) {
+        return false;
+    }
+    f_if_you_dont_cast_it_this_way(&format!("if you don't cast it this way, {x}"), prev, b)
+}
+
 /// "If you do, you can't cast additional spells this turn." (Conduit of Worlds): no more
 /// spells this turn.
 fn p_no_additional_spells(l: &str, b: &mut Builder) -> Option<Effect> {
@@ -134,6 +164,7 @@ fn p_no_additional_spells(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 inventory::submit! { FollowupPattern { name: "cast riders 4: [X] if it wasn't cast this way", priority: 90, apply: f_if_it_wasnt_cast_this_way } }
+inventory::submit! { FollowupPattern { name: "cast riders 4: otherwise, [instruction] after a spell cast if its mana value ...", priority: 90, apply: f_otherwise } }
 inventory::submit! { super::EffectPattern { name: "cast riders 4: you can't cast additional spells this turn", priority: 90, parse: p_no_additional_spells } }
 inventory::submit! { FollowupPattern { name: "cast riders 4: if you cast a spell this way, X (after a spell cast as the effect resolves)", priority: 90, apply: f_if_cast_this_way } }
 inventory::submit! { FollowupPattern { name: "cast riders 4: if you don't cast it this way, X", priority: 90, apply: f_if_you_dont_cast_it_this_way } }

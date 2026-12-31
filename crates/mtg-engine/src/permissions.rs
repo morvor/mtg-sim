@@ -669,12 +669,30 @@ fn with_permission(
 /// `cost` with amounts relative to the spell ("life equal to its mana value") given for a
 /// spell with mana value `mv`.
 pub fn spell_relative_cost(cost: &Cost, mv: u32) -> Cost {
-    let fix = |v: &Value| -> Value {
-        match v {
-            Value::ManaValueOf(s) if matches!(**s, Sel::This) => Value::c(mv as i32),
+    with_values(cost, |v| match v {
+        Value::ManaValueOf(s) if matches!(**s, Sel::This) => Value::c(mv as i32),
+        other => other.clone(),
+    })
+}
+
+/// `terms` as the effect giving them resolves: an alternative cost that depends on the card it
+/// lets a player cast ("by waterbending {X} rather than paying its mana cost, where X is its mana
+/// value") is determined then, only once (CR 611.2d).
+pub(crate) fn fix_amounts(g: &Game, terms: &PlayTerms, ctx: &Ctx) -> PlayTerms {
+    let mut terms = terms.clone();
+    if let Some(cost) = &mut terms.alt_cost {
+        *cost = with_values(cost, |v| match v {
+            Value::ManaValueOf(s) if matches!(**s, Sel::Var(vars::IT)) => {
+                Value::c(g.eval_value(v, ctx) as i32)
+            }
             other => other.clone(),
-        }
-    };
+        });
+    }
+    terms
+}
+
+/// `cost` with `fix` applied to the amounts of its parts.
+fn with_values(cost: &Cost, fix: impl Fn(&Value) -> Value) -> Cost {
     Cost {
         mana: cost.mana.clone(),
         parts: cost

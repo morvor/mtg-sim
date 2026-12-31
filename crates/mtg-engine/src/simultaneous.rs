@@ -83,8 +83,107 @@ use crate::replacement::{EtbInfo, MoveEv, TokenCreate};
 use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// "Each [player] may [instruction]", compiled as an offer to each of them (`scry_rules::OPT_IN`)
+/// and the instruction for those who accepted, when the instruction starts with a choice: each
+/// player's choices are whether to do it and what to do it with, before the next player makes
+/// any (CR 101.4, 101.4c; a whole team's before the next team's, CR 805.6).
+#[derive(Clone, Debug)]
+pub struct Offer {
+    who: PlayerRef,
+    /// What asks one of them.
+    decide: Effect,
+    asks: crate::prompts::Offered,
+}
+
+impl Offer {
+    /// The offer `v[i]` makes and the step of `v` those who accept perform, if the offer is to
+    /// be made as that step begins.
+    pub fn at(g: &mut Game, v: &[Effect], i: usize, ctx: &Ctx) -> Option<(usize, Offer)> {
+        fn offers(e: &Effect) -> bool {
+            match e {
+                Effect::AsPlayer { effect, .. } => offers(effect),
+                Effect::If {
+                    then, otherwise, ..
+                } => matches!(**otherwise, Effect::Noop) && offers(then),
+                Effect::May { effect, .. } => {
+                    matches!(&**effect, Effect::Custom(n) if n == crate::scry_rules::OPT_IN)
+                }
+                _ => false,
+            }
+        }
+        let Effect::ForEachPlayer { who, effect } = &v[i] else {
+            return None;
+        };
+        if !offers(effect) {
+            return None;
+        }
+        // The players who accepted, maybe under other names.
+        let mut accepted = vec![crate::scry_rules::OPTED];
+        for (j, e) in v.iter().enumerate().skip(i + 1) {
+            match e {
+                Effect::Store {
+                    var,
+                    sel: Sel::Var(x),
+                } if accepted.contains(x) => accepted.push(*var),
+                Effect::Store { sel: Sel::None, .. } => {}
+                Effect::ForEachPlayer {
+                    who: PlayerRef::Var(x),
+                    effect: body,
+                } if accepted.contains(x)
+                    && starts_with_choice(body)
+                    && !accepted.iter().any(|x| reads_var(body, *x)) =>
+                {
+                    let offer = Offer {
+                        who: who.clone(),
+                        decide: (**effect).clone(),
+                        asks: crate::prompts::offered_to_each(g, &v[i], &v[i + 1..], ctx),
+                    };
+                    return Some((j, offer));
+                }
+                _ => return None,
+            }
+        }
+        None
+    }
+}
+
+/// Whether the first instruction of `body` has the player who performs it choose something.
+fn starts_with_choice(body: &Effect) -> bool {
+    fn chooses(e: &Effect) -> bool {
+        match e {
+            Effect::AsPlayer { effect, .. } => chooses(effect),
+            Effect::Sacrifice { .. } | Effect::ChooseOne { .. } => true,
+            Effect::Discard { random, .. } => !random,
+            e => makes_choice(e) || crate::prompts::choices(e) > 0,
+        }
+    }
+    let body = match body {
+        Effect::AsPlayer { effect, .. } => effect,
+        e => e,
+    };
+    let first = instructions(body).into_iter().next();
+    first.is_some_and(|i| i.pre.iter().chain(&i.action).any(chooses))
+}
+
 /// Performs `body` for each of `players` ([`Effect::ForEachPlayer`]).
 pub fn for_each_player(g: &mut Game, players: Vec<PlayerId>, body: &Effect, ctx: &mut Ctx) {
+    perform_for_players(g, players, body, None, ctx);
+}
+
+/// Performs `body` for each of the players who accept `offer`, each deciding as their choices
+/// for it are made.
+pub fn for_each_who_accepts(g: &mut Game, offer: &Offer, body: &Effect, ctx: &mut Ctx) {
+    let players = g.eval_players(&offer.who, ctx);
+    perform_for_players(g, players, body, Some(offer), ctx);
+}
+
+fn perform_for_players(
+    g: &mut Game,
+    players: Vec<PlayerId>,
+    body: &Effect,
+    offer: Option<&Offer>,
+    ctx: &mut Ctx,
+) {
     // "Each player [does something]": the body performed as each of them.
     let (as_player, inner) = match body {
         Effect::AsPlayer { who, effect } => (Some(who), &**effect),
@@ -107,7 +206,7 @@ pub fn for_each_player(g: &mut Game, players: Vec<PlayerId>, body: &Effect, ctx:
     };
     let items = players.into_iter().map(Item::Player).collect();
     let frames = Frames::new(g, items, as_player, ctx);
-    run(g, frames, inner, ctx);
+    run(g, frames, inner, offer, ctx);
 }
 
 /// Performs `body` for each of `objects`, bound to `var` ([`Effect::ForEach`]).
@@ -142,7 +241,7 @@ pub fn for_each_object(g: &mut Game, objects: Vec<Entity>, var: Var, body: &Effe
     frames.order = Some(crate::per_object_order::ObjectOrder::new(
         g, &objects, var, deciding, ctx,
     ));
-    run(g, frames, body, ctx);
+    run(g, frames, body, None, ctx);
 }
 
 /// The player named as making the choice in a "for each object" body that starts with
@@ -169,7 +268,8 @@ enum Item {
     Object(Var, Entity),
 }
 
-fn run(g: &mut Game, mut frames: Frames, body: &Effect, ctx: &mut Ctx) {
+/// `offer`: only those who accept it take part, each asked before their first choice.
+fn run(g: &mut Game, mut frames: Frames, body: &Effect, offer: Option<&Offer>, ctx: &mut Ctx) {
     if frames.frames.is_empty() {
         return;
     }
@@ -191,7 +291,8 @@ fn run(g: &mut Game, mut frames: Frames, body: &Effect, ctx: &mut Ctx) {
         g.end_event_batch();
         g.batch_hold += 1;
         g.atomically(|g| {
-            perform_instruction(g, group, &groups[i + 1..], &mut frames, ctx);
+            let offer = offer.filter(|_| i == 0);
+            perform_instruction(g, group, &groups[i + 1..], offer, &mut frames, ctx);
             g.batch_hold -= 1;
             // What replacement effects left for after the event (CR 615.5).
             g.run_post_replacement_effects();
@@ -201,6 +302,9 @@ fn run(g: &mut Game, mut frames: Frames, body: &Effect, ctx: &mut Ctx) {
         }
     }
     crate::shortcuts::restore_unless_mark(ctx, outer);
+    if offer.is_some() {
+        frames.frames.retain(|f| f.actor.is_some());
+    }
     frames.finish(ctx);
 }
 
@@ -1932,6 +2036,7 @@ fn perform_instruction(
     g: &mut Game,
     ins: &Instruction,
     later: &[Instruction],
+    offer: Option<&Offer>,
     frames: &mut Frames,
     ctx: &mut Ctx,
 ) {
@@ -1946,6 +2051,18 @@ fn perform_instruction(
     for i in 0..n {
         if frames.frames[i].actor.is_none() {
             continue;
+        }
+        if let Some(offer) = offer {
+            let asking = crate::prompts::offer(g, &offer.asks);
+            frames.run(g, i, &offer.decide, ctx);
+            g.asking = asking;
+            let p = frames.frames[i].player().map(Entity::Player);
+            let accepted = ctx.vars.get(&crate::scry_rules::OPTED);
+            if !accepted.is_some_and(|v| v.iter().any(|x| Some(*x) == p)) {
+                // Takes no part in the rest.
+                frames.frames[i].actor = None;
+                continue;
+            }
         }
         choose_next_to_pay_for(g, i, ins, frames, ctx);
         let before = frames.enter(i, ctx);

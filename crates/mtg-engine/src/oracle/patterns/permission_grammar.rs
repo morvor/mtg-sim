@@ -189,31 +189,38 @@ impl Perm {
             });
             return Some(terms);
         }
-        // "... if that spell's mana value is equal to or less than [value]" (Commander
-        // Spock): a quality of the spell cast as the effect resolves (CR 601.3e), not of the
-        // card. (A number, "8 or less", and "the spell's mana value" are read elsewhere, with
-        // what follows if it isn't cast.)
-        if let Some(r) = c.strip_prefix("that spell's mana value is ") {
-            let (cmp, v) = [
-                ("equal to or less than ", Cmp::Le),
-                ("less than or equal to ", Cmp::Le),
-                ("less than ", Cmp::Lt),
-            ]
+        // "... if that spell's mana value is 8 or less" (Breaching Dragonstorm), "... if the
+        // spell's mana value is less than the number of [permanents]" (Solstice Revelations): a
+        // quality of the spell cast as the effect resolves (CR 601.3e), not of the card, as "if
+        // it's a spell with mana value 8 or less" is.
+        if let Some(r) = ["that spell's mana value is ", "the spell's mana value is "]
             .iter()
-            .find_map(|(p, cmp)| r.strip_prefix(p).map(|v| (*cmp, v)))?;
+            .find_map(|p| c.strip_prefix(p))
+        {
             if self.duration.is_some() {
                 return None;
             }
             // (An amount that doesn't name the spell or a target.)
-            if !v.starts_with("the number of ") || v.split(' ').any(|w| matches!(w, "it" | "its")) {
+            if r.split(' ').any(|w| matches!(w, "it" | "its" | "target")) {
                 return None;
             }
-            let mut b = Builder::new(ctx);
-            let (v, rest) = crate::oracle::statics::parse_value_phrase(v, &mut b)?;
-            if !end(&rest).is_empty() || !b.targets.is_empty() {
-                return None;
-            }
-            let q = Filter::ManaValue(cmp, Box::new(v));
+            let r = r.replacen("equal to or less than ", "less than or equal to ", 1);
+            let spell = format!("a spell with mana value {r}");
+            let read = class_phrase(&spell).filter(|(_, _, rest)| end(rest).is_empty());
+            let q = match read {
+                Some((q, _, _)) => q,
+                None => {
+                    let (cmp, v) = [("less than or equal to ", Cmp::Le), ("less than ", Cmp::Lt)]
+                        .iter()
+                        .find_map(|(p, cmp)| r.strip_prefix(p).map(|v| (*cmp, v)))?;
+                    let mut b = Builder::new(ctx);
+                    let (v, rest) = crate::oracle::statics::parse_value_phrase(v, &mut b)?;
+                    if !end(&rest).is_empty() || !b.targets.is_empty() {
+                        return None;
+                    }
+                    Filter::ManaValue(cmp, Box::new(v))
+                }
+            };
             terms.what = Some(match terms.what.take() {
                 Some(w) => Filter::and(vec![w, q]),
                 None => q,
@@ -801,24 +808,26 @@ fn strip_from<'a>(s: &'a str, p: &mut Perm) -> Option<(From, &'a str)> {
 /// "by discarding a card", "by foraging", "by paying 2 life and exiling a card from your
 /// graveyard": the cost, in the imperative.
 fn gerund_cost(s: &str) -> Option<Cost> {
-    // "by paying an amount of {E} equal to its mana value" (Amped Raptor): energy relative
-    // to the spell (see `permissions::spell_relative_cost`).
-    // "by waterbending {X} ..., where X is its mana value" (Hama, the Bloodbender): the
-    // waterbend cost relative to the spell (CR 701.67a).
+    // "you may cast that card by paying an amount of {E} equal to its mana value" (Amped
+    // Raptor), "you may cast the exiled card ... by waterbending {X} ..., where X is its mana
+    // value" (Hama, the Bloodbender): the card's as the effect resolves, whatever spell it's
+    // cast as (CR 611.2d; `permissions::fix_amounts`; register
+    // `cost-by-the-exiled-cards-mana-value`).
+    let its_mana_value = Value::ManaValueOf(Box::new(Sel::Var(vars::IT)));
     if s == "waterbending {x} where x is its mana value" {
         return Some(
             Cost::free().with(CostPart::Effect(Box::new(Effect::KeywordAction {
                 action: KeywordAction::Waterbend,
                 who: PlayerRef::You,
                 what: Sel::None,
-                n: Value::ManaValueOf(Box::new(Sel::This)),
+                n: its_mana_value,
             }))),
         );
     }
     if s == "paying an amount of {e} equal to its mana value" {
         return Some(Cost {
             mana: None,
-            parts: vec![CostPart::PayEnergy(Value::ManaValueOf(Box::new(Sel::This)))],
+            parts: vec![CostPart::PayEnergy(its_mana_value)],
         });
     }
     let mut parts = Vec::new();
@@ -1520,6 +1529,20 @@ fn referent_zone(prev: Option<&Effect>, b: &Builder) -> Option<ZoneKind> {
         // A card the text chose where it is ("choose target instant card in your
         // graveyard", "choose a creature card in your graveyard").
         Some(Moved::Unchanged) => super::choice_grammar_objects::chosen_card_zone(prev, b),
+        _ => None,
+    }
+}
+
+/// Where the last instruction of `prev` but for those creating tokens moved cards, if to exile.
+fn exiled_before_tokens(prev: &Effect) -> Option<ZoneKind> {
+    let Effect::Seq(v) = prev else {
+        return None;
+    };
+    let last = v
+        .iter()
+        .rposition(|e| !matches!(e, Effect::CreateToken { .. }))?;
+    match moved(&v[last]) {
+        Moved::Cards(ZoneKind::Exile) if last + 1 < v.len() => Some(ZoneKind::Exile),
         _ => None,
     }
 }
@@ -2397,6 +2420,10 @@ pub fn to_statics(p: &Perm, text: &str, ctx: &CompileContext) -> Option<Vec<Abil
 /// leading condition ("If you do, ...", "If it's red, ...").
 pub(crate) fn followup(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l).trim();
+    let l = l
+        .strip_prefix("then ")
+        .filter(|r| r.starts_with("you may cast the exiled card "))
+        .unwrap_or(l);
     // "If you don't cast it this way, you may cast it this turn." (Rashmi and Ragavan):
     // whether the spell was cast as the effect resolved.
     let (cond, rest) = if let Some(r) = l
@@ -2480,7 +2507,26 @@ pub(crate) fn followup(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     if p.lead_control && (!matches!(moved(prev), Moved::Cards(_)) || rest.contains(" cards")) {
         return false;
     }
-    let zone = referent_zone(Some(prev), b);
+    // "... if it's a spell with lesser mana value." (Rashmi, Eternities Crafter): a quality of
+    // the spell cast as the effect resolves (CR 601.3e) too.
+    if let (Some(c), None) = (&p.cond_text, &p.duration) {
+        if let Some(Condition::Compare(_, cmp, v)) =
+            super::conditions_compare::lesser_than_triggering_spell(c, b)
+        {
+            let q = Filter::ManaValue(cmp, Box::new(v));
+            p.terms.what = Some(match p.terms.what.take() {
+                Some(w) => Filter::and(vec![w, q]),
+                None => q,
+            });
+            p.cond_text = None;
+        }
+    }
+    let mut zone = referent_zone(Some(prev), b);
+    // "Exile the top card of target opponent's library and create a Treasure token. Then you may
+    // cast the exiled card ..." (Rashmi and Ragavan): not the token.
+    if zone.is_none() && p.exiled_named && p.duration.is_none() {
+        zone = exiled_before_tokens(prev);
+    }
     if !matches!(p.obj, Obj::Referent { .. }) && p.from != Some(From::AmongReferent) {
         return false;
     }

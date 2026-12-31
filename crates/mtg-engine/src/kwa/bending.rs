@@ -506,6 +506,32 @@ pub fn reduce_waterbend_generic(cost: &mut Cost, n: u32) -> u32 {
     used
 }
 
+/// Has the mana of `cost` include the generic mana of its "waterbend {N}" parts while what
+/// reduces it is applied. Returns how much that is, for [`set_waterbend_generic_apart`].
+pub(crate) fn count_waterbend_generic(cost: &mut Cost) -> u32 {
+    if cost.mana.is_none() {
+        return 0;
+    }
+    let mut without = cost.clone();
+    let n = reduce_waterbend_generic(&mut without, u32::MAX);
+    if let Some(mana) = cost.mana.as_mut().filter(|_| n > 0) {
+        mana.add(&ManaCost::generic(n));
+    }
+    n
+}
+
+/// Takes the generic mana of the "waterbend {N}" parts of `cost`, `n` before the reductions
+/// ([`count_waterbend_generic`]), out of its mana again: the reductions took the other generic
+/// mana first, which artifacts and creatures can't pay for (CR 701.67b).
+pub(crate) fn set_waterbend_generic_apart(cost: &mut Cost, n: u32) {
+    let Some(mana) = cost.mana.as_mut().filter(|_| n > 0) else {
+        return;
+    };
+    let left = mana.generic_amount().min(n);
+    mana.reduce_generic(left);
+    reduce_waterbend_generic(cost, n - left);
+}
+
 pub struct Waterbend;
 
 impl KeywordActionRules for Waterbend {

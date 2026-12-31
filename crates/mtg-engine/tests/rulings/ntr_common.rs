@@ -38,11 +38,7 @@ pub fn main_step(t: &mut TestGame, p: PlayerId, step: Step) {
 /// Declares `blocks` for `p` and runs the game to the next damage step in which the active
 /// player would get priority: the damage is dealt, and nothing settled since.
 pub fn block_to_damage(t: &mut TestGame, p: PlayerId, blocks: &[(ObjectId, ObjectId)]) {
-    t.answer(
-        p,
-        DecisionKind::Blockers,
-        Answer::Blockers(blocks.to_vec()),
-    );
+    t.answer(p, DecisionKind::Blockers, Answer::Blockers(blocks.to_vec()));
     let ap = t.g.turn.active;
     t.advance_to(ap, Step::DeclareBlockers);
     t.settle();
@@ -55,10 +51,13 @@ pub fn block_to_damage(t: &mut TestGame, p: PlayerId, blocks: &[(ObjectId, Objec
 
 /// The modes offered for the last modal ability since decision `from`.
 pub fn modes_offered(t: &TestGame, from: usize) -> Vec<usize> {
-    let mut found = t.offered_since(from).into_iter().filter_map(|(_, d)| match d {
-        Decision::ChooseModes { available, .. } => Some(available),
-        _ => None,
-    });
+    let mut found = t
+        .offered_since(from)
+        .into_iter()
+        .filter_map(|(_, d)| match d {
+            Decision::ChooseModes { available, .. } => Some(available),
+            _ => None,
+        });
     found.next_back().expect("modes to choose")
 }
 

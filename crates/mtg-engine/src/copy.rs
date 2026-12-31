@@ -522,6 +522,10 @@ pub fn drop_overridden_cdas(
     let sets_subtypes = exceptions.iter().any(|m| match m {
         Modification::RemoveAllCreatureTypes => true,
         Modification::SetTypes { subtypes, .. } => !subtypes.is_empty(),
+        // "except it's a legendary Alien".
+        Modification::Custom { name, .. } => {
+            name.starts_with(crate::kw::copy_exception_mods::ONLY_SUBTYPES)
+        }
         _ => false,
     });
     if !(sets_pt || sets_color || sets_subtypes) {

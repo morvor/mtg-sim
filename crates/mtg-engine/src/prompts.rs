@@ -165,6 +165,26 @@ pub(crate) fn follow<'a>(
     outer
 }
 
+/// What the players offered to take part in something are asked about (`simultaneous::Offer`).
+#[derive(Clone, Debug)]
+pub(crate) struct Offered(Option<Arc<Then>>);
+
+/// What the offer `now` to each of several players is about, `after` being the instructions
+/// after it.
+pub(crate) fn offered_to_each(g: &mut Game, now: &Effect, after: &[Effect], ctx: &Ctx) -> Offered {
+    let outer = follow(g, now, after.iter(), ctx);
+    let then = std::mem::replace(&mut g.asking, outer).then;
+    Offered(then)
+}
+
+/// Before one of the players is made an offer: notes what it's about. Returns the notes to put
+/// back when it's done.
+pub(crate) fn offer(g: &mut Game, about: &Offered) -> Asking {
+    let outer = g.asking.clone();
+    g.asking.then = about.0.clone();
+    outer
+}
+
 /// Before `e` is performed: notes it if players choose objects for it. Returns the notes to
 /// put back when it's done.
 pub(crate) fn begin(g: &mut Game, e: &Effect, ctx: &Ctx) -> Asking {
@@ -373,7 +393,7 @@ fn replaced(e: &Effect, from: &Json, to: &Json) -> Option<Effect> {
 
 /// How many separate choices of objects players make as `e` itself is performed (not as an
 /// instruction inside it is).
-fn choices(e: &Effect) -> usize {
+pub(crate) fn choices(e: &Effect) -> usize {
     fn n(s: &Sel) -> usize {
         match s {
             Sel::Choose { .. } => 1,

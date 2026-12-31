@@ -41,10 +41,7 @@ fn cards_drawn_by_modified_attackers_that_connect() {
         counters(&mut t, countered, "+1/+1", 1);
         let girl = t.battlefield(P1, "Massacre Girl, Known Killer");
         let cat = t.battlefield(P1, "Venomized Cat");
-        attack_with(
-            &mut t,
-            &[spdr, equipped, countered].map(|a| (a, P1.into())),
-        );
+        attack_with(&mut t, &[spdr, equipped, countered].map(|a| (a, P1.into())));
         t.resolve_all();
         assert_eq!((t.pt(equipped), t.pt(countered)), ((6, 6), (5, 5)));
         let answer = Answer::Numbers(vec![to_cat, 6 - to_cat]);
@@ -127,7 +124,11 @@ fn counters_on_wildwood_scourge_after_kravens_fight_with_two_spiders() {
         let blockers = [0, 1].map(|_| t.battlefield(P1, "Goblin Piker"));
         attack_with(&mut t, &[(kraven, P1.into())]);
         let blocks = blockers.map(|b| (b, kraven));
-        t.answer(P1, DecisionKind::Blockers, Answer::Blockers(blocks.to_vec()));
+        t.answer(
+            P1,
+            DecisionKind::Blockers,
+            Answer::Blockers(blocks.to_vec()),
+        );
         t.advance_to(P0, Step::DeclareBlockers);
         let heist = t.hand(P1, "Great Train Heist");
         add_mana(&mut t, P1, "RCC");
@@ -221,7 +222,11 @@ fn attackers_required_in_the_combat_relentless_assault_adds() {
         (vec![], false),
         (vec![carnage, vanguard, warrior], false),
     ] {
-        assert_eq!(legal_attack(&mut t, &at(&attackers)), legal, "{attackers:?}");
+        assert_eq!(
+            legal_attack(&mut t, &at(&attackers)),
+            legal,
+            "{attackers:?}"
+        );
     }
     declare(&mut t, P0, &[]);
     let attackers: Vec<_> = attacks_now(&t).iter().map(|a| a.0).collect();

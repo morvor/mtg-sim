@@ -201,7 +201,7 @@ fn copies_of_a_land_of_the_chosen_type_and_of_the_assassins_ability() {
     let passage = t.enter(P1, "Multiversal Passage");
     t.settle();
     assert_eq!(types(&mut t, passage), "Creature Land — Forest");
-    t.answer_yes(P1, true);
+    t.answer_choose(P1, &[o(passage)]);
     forest(&mut t, P1);
     let synth = t.enter(P1, "Synth Infiltrator");
     t.settle();
@@ -212,12 +212,13 @@ fn copies_of_a_land_of_the_chosen_type_and_of_the_assassins_ability() {
     );
     t.clear_answers();
 
-    let elrond = t.battlefield(P0, "Elrond, Lord of Rivendell");
     let hour = t.battlefield(P0, "The Eleventh Hour");
     counters(&mut t, hour, "lore", 2);
+    // (Its first two chapters: no Doctor, and two tokens.)
+    t.resolve_all();
+    let elrond = t.battlefield(P0, "Elrond, Lord of Rivendell");
     let assassin = t.hand(P0, "Callidus Assassin");
     cast_for(&mut t, P0, assassin, "CCCCUB", &[]);
-    t.answer_yes(P0, true);
     t.answer_choose(P0, &[o(synth)]);
     forest(&mut t, P0);
     t.resolve();
@@ -245,8 +246,11 @@ fn copies_of_a_land_of_the_chosen_type_and_of_the_assassins_ability() {
     assert!(choices.last().unwrap().contains(&o(assassin)));
     forest(&mut t, P0);
     t.resolve();
-    let token = crate::r_s01_common::tokens(&t, P0)[0];
-    assert_eq!(name_of(&t, token), "Prisoner Zero");
+    let mut objects = t.g.objects.iter();
+    let token = objects
+        .find(|x| x.chars.name == "Prisoner Zero")
+        .unwrap()
+        .id;
     // "It's a legendary Alien": the ability that makes it the chosen type isn't copied, so
     // Living Lands gives it no power and toughness, and it has the copied trigger.
     assert!(!t.on_battlefield(token));

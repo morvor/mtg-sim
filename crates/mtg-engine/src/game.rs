@@ -944,6 +944,9 @@ pub struct Game {
     /// What the instructions being performed tell about a question one of them asks, for
     /// its text only.
     pub(crate) asking: crate::prompts::Asking,
+    /// The offer to be made as the instruction about to be performed begins ("each player may
+    /// ...": `simultaneous::Offer`).
+    pub(crate) offer: Option<Arc<crate::simultaneous::Offer>>,
     /// Coins and dice (CR 705, 706).
     pub dice: crate::dice::DiceState,
     /// Zone bookkeeping: face-down exiled cards players may look at, revealed top cards
@@ -1124,6 +1127,7 @@ impl Game {
             special: Default::default(),
             last_paid: None,
             asking: Default::default(),
+            offer: None,
             dice: Default::default(),
             zones: Default::default(),
             reveals: Default::default(),

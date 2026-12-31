@@ -24,7 +24,11 @@ const AANG: &str = "Avatar Aang // Aang, Master of Elements";
 fn an_earthbent_clue_land_with_honest_work() {
     cr!("205.1a", "205.1b", "613.1f", "613.4b", "613.7a");
     question!("name-the-rule", "tla-3");
-    let mut t = game(&["Toph, the Blind Bandit", "Scene of the Crime", "Honest Work"]);
+    let mut t = game(&[
+        "Toph, the Blind Bandit",
+        "Scene of the Crime",
+        "Honest Work",
+    ]);
     let scene = t.battlefield(P0, "Scene of the Crime");
     t.answer_targets(P0, &[o(scene)]);
     t.enter(P0, "Toph, the Blind Bandit");
@@ -35,7 +39,10 @@ fn an_earthbent_clue_land_with_honest_work() {
     cast_for(&mut t, P1, work, "U", &[o(scene)]);
     t.resolve_all();
     t.advance_to(P0, Step::PrecombatMain);
-    assert_eq!(types(&mut t, scene), "Artifact Creature Land — Citizen Clue");
+    assert_eq!(
+        types(&mut t, scene),
+        "Artifact Creature Land — Citizen Clue"
+    );
     assert_eq!(t.pt(scene), (1, 1));
     assert_eq!(name_of(&t, scene), "Humble Merchant");
     assert_eq!(taps_for(&mut t, scene), "C");
@@ -275,7 +282,9 @@ fn day_of_black_sun_takes_tophs_and_the_wellsprings_abilities() {
     t.resolve();
     assert_eq!(t.zone(wellspring), Zone::Graveyard(P0));
     assert_eq!(t.zone(toph), Zone::Graveyard(P0));
-    let sources: Vec<_> = (t.g.stack.iter()).map(|a| t.g.ability_source_of(*a)).collect();
+    let sources: Vec<_> = (t.g.stack.iter())
+        .map(|a| t.g.ability_source_of(*a))
+        .collect();
     assert_eq!(sources, [call, call]);
     t.resolve_all();
     assert!(t.on_battlefield(wellspring) && t.on_battlefield(toph));

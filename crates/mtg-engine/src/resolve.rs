@@ -10,7 +10,9 @@ use crate::keywords::KeywordKind;
 use crate::mana::ManaType;
 use crate::object::*;
 use crate::replacement::*;
+use crate::simultaneous::Offer;
 use crate::types::*;
+use std::sync::Arc;
 
 /// Resolution context saved with delayed triggers / stack objects.
 pub type SavedCtx = Ctx;
@@ -82,11 +84,25 @@ impl Game {
         ctx: &mut Ctx,
         outer: Option<i64>,
     ) -> bool {
+        self.exec_step_offered(v, i, None, ctx, outer)
+    }
+
+    /// [`Self::exec_step`], for the players who accept `offer` if there's one.
+    fn exec_step_offered(
+        &mut self,
+        v: &[Effect],
+        i: usize,
+        offer: Option<Offer>,
+        ctx: &mut Ctx,
+        outer: Option<i64>,
+    ) -> bool {
         crate::shortcuts::mark_unless(ctx, v.get(i + 1), outer);
         let asked =
             both_answers(&v[i], v.get(i + 1)).then_some((ctx.prev_happened, ctx.only_started));
         let asking = crate::prompts::follow(self, &v[i], v[i + 1..].iter(), ctx);
+        self.offer = offer.map(Arc::new);
         self.exec(&v[i], ctx);
+        self.offer = None;
         self.asking = asking;
         if let Some((done, only_started)) = asked {
             ctx.prev_happened = done;
@@ -142,10 +158,32 @@ impl Game {
                 // may pay {3}. If you don't, ...": `shortcuts::unless_follows`).
                 let outer = ctx.nums.get(&crate::shortcuts::UNLESS_FOLLOWS).copied();
                 if !done {
-                    for i in 0..v.len() {
+                    let mut i = 0;
+                    while i < v.len() {
+                        // "Each player may [instruction]": they decide as they make its choices.
+                        if let Some((step, offer)) = Offer::at(self, v, i, ctx) {
+                            let (empty, named): (Vec<usize>, Vec<usize>) =
+                                (i + 1..step).partition(|k| {
+                                    matches!(&v[*k], Effect::Store { sel: Sel::None, .. })
+                                });
+                            for k in empty {
+                                self.exec_step(v, k, ctx, outer);
+                            }
+                            let goes_on = self.exec_step_offered(v, step, Some(offer), ctx, outer);
+                            // (Who accepted, for the instructions after it.)
+                            for k in named {
+                                self.exec(&v[k], ctx);
+                            }
+                            if !goes_on {
+                                break;
+                            }
+                            i = step + 1;
+                            continue;
+                        }
                         if !self.exec_step(v, i, ctx, outer) {
                             break;
                         }
+                        i += 1;
                     }
                 }
                 crate::shortcuts::restore_unless_mark(ctx, outer);
@@ -398,6 +436,9 @@ impl Game {
                 }
             }
             Effect::ForEachPlayer { who, effect } => {
+                if let Some(offer) = self.offer.take() {
+                    return crate::simultaneous::for_each_who_accepts(self, &offer, effect, ctx);
+                }
                 let players = self.eval_players(who, ctx);
                 // CR 101.4, 608.2e–f: what several players do at the same time.
                 crate::simultaneous::for_each_player(self, players, effect, ctx);
@@ -2734,6 +2775,7 @@ impl Game {
             }
             Effect::WithPlayTerms { terms, effect } => {
                 // The permissions the effect gives come with the terms.
+                let terms = &crate::permissions::fix_amounts(self, terms, ctx);
                 let before = self.play_grants.len();
                 // Spells cast as the effect resolves are cast with the terms too.
                 crate::permissions::with_resolution_terms(self, terms, |g| g.exec(effect, ctx));

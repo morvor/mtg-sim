@@ -1043,6 +1043,13 @@ impl Renderer<'_> {
             {
                 self.condition(&v[1])
             }
+            // "If ~ was cast using web-slinging".
+            Condition::And(v)
+                if matches!(v.as_slice(), [Condition::WasCast, Condition::CostPaid(n)]
+                    if n == crate::kw::web_slinging::WEB_SLINGING) =>
+            {
+                self.condition(&v[1])
+            }
             // "If this spell was cast from anywhere other than your hand".
             Condition::And(v)
                 if v.len() == 2

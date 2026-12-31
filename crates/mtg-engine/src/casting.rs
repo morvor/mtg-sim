@@ -1164,7 +1164,9 @@ impl Game {
     /// flashback"), that ability continues to apply to the spell `spell` it became, even
     /// though the effect no longer applies to that new object. `inset` is the keyword an
     /// effect gave the card only with the characteristics of the inset spell it's cast as
-    /// (CR 601.3e; [`crate::cast_faces::keyword_as`]).
+    /// (CR 601.3e; [`crate::cast_faces::keyword_as`]). The effect of a permanent's static ability
+    /// lasts on the spell only while the permanent is there (CR 611.3b; register
+    /// `cast-from-graveyard-grant-ends-with-its-source`).
     fn keep_granted_casting_keyword(
         &mut self,
         card: ObjectId,
@@ -1196,20 +1198,70 @@ impl Game {
         else {
             return;
         };
-        let eid = self.new_effect_id();
-        let timestamp = self.new_timestamp();
-        self.effects.push(ContinuousEffect {
-            id: eid,
-            source: Some(spell),
-            controller,
-            timestamp,
-            duration: Duration::Permanent,
-            affected: Affected::Objects(vec![spell]),
-            mods: vec![Modification::AddKeyword(kw)],
-            layer1: None,
-            created_turn: self.turn.number,
-        });
+        let sources = self.permanents_granting(card, spell, k);
+        let lasts: Vec<(ObjectId, Duration)> = match sources.is_empty() {
+            true => vec![(spell, Duration::Permanent)],
+            false => sources
+                .into_iter()
+                .map(|s| (s, Duration::WhileSourceOnBattlefield))
+                .collect(),
+        };
+        for (source, duration) in lasts {
+            let id = self.new_effect_id();
+            let timestamp = self.new_timestamp();
+            self.effects.push(ContinuousEffect {
+                id,
+                source: Some(source),
+                controller,
+                timestamp,
+                duration,
+                affected: Affected::Objects(vec![spell]),
+                mods: vec![Modification::AddKeyword(kw.clone())],
+                layer1: None,
+                created_turn: self.turn.number,
+            });
+        }
         self.recompute();
+    }
+
+    /// The permanents whose static abilities gave `card`, before it became the spell `spell`, the
+    /// keyword of kind `k`: none if the effect of a resolved spell or ability did.
+    fn permanents_granting(
+        &self,
+        card: ObjectId,
+        spell: ObjectId,
+        k: KeywordKind,
+    ) -> Vec<ObjectId> {
+        let gives = |mods: &[Modification]| {
+            mods.iter().any(|m| {
+                matches!(m, Modification::AddKeyword(x) | Modification::AddKeywordOwnCost(x, ..)
+                    if x.kind == k)
+            })
+        };
+        let resolved = |e: &ContinuousEffect| {
+            gives(&e.mods) && matches!(&e.affected, Affected::Objects(v) if v.contains(&card))
+        };
+        if self.effects.iter().any(resolved) {
+            return vec![];
+        }
+        let as_spell = &self.obj(spell).chars;
+        let grants = |o: &&GameObject| {
+            let ctx = Ctx::new(Some(o.id), o.controller);
+            o.chars.abilities.iter().any(|a| match &a.kind {
+                AbilityKind::Static(s) => match &s.effect {
+                    StaticEffect::Continuous { affected, mods } => {
+                        gives(mods)
+                            && self.ability_functions(o, s.zone, s.is_cda)
+                            && s.condition.as_ref().is_none_or(|c| self.eval_cond(c, &ctx))
+                            && (self.matches(card, affected, &ctx)
+                                || matches_with_chars(self, card, as_spell, affected, &ctx))
+                    }
+                    _ => false,
+                },
+                _ => false,
+            })
+        };
+        self.permanents().filter(grants).map(|o| o.id).collect()
     }
 
     /// Characteristics a card would have as a spell cast this way (CR 601.3e): those of

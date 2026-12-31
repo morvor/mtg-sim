@@ -382,12 +382,17 @@ fn keyword_cost_paid(c: &str) -> Option<Condition> {
     .iter()
     .find_map(|p| c.strip_prefix(p))
     {
-        let name = match kw {
-            "web-slinging" => crate::kw::web_slinging::WEB_SLINGING,
-            "teamwork" => crate::kw::teamwork::TEAMWORK,
-            _ => return None,
+        return match kw {
+            // A copy of the spell has the alternative cost paid for it, but it wasn't cast
+            // (CR 707.10).
+            "web-slinging" => Some(Condition::And(vec![
+                Condition::WasCast,
+                Condition::CostPaid(crate::kw::web_slinging::WEB_SLINGING.into()),
+            ])),
+            // About a decision made for the spell (CR 702.194b), which a copy has too.
+            "teamwork" => Some(Condition::CostPaid(crate::kw::teamwork::TEAMWORK.into())),
+            _ => None,
         };
-        return Some(Condition::CostPaid(name.into()));
     }
     let r = ["its ", "~'s ", "this spell's ", "his ", "her ", "their "]
         .iter()

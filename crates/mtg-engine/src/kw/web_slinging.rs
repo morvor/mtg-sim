@@ -6,7 +6,8 @@
 //! paid, after mana abilities are activated (CR 601.2g–h): a creature tapped for mana
 //! while casting the spell may be returned.
 //!
-//! "If [this spell] was cast using web-slinging" is `Condition::CostPaid(WEB_SLINGING)`;
+//! "If [this spell] was cast using web-slinging" is `Condition::CostPaid(WEB_SLINGING)` and
+//! `Condition::WasCast`;
 //! "the mana value of the returned creature" is [`RETURNED_MANA_VALUE`], from the
 //! creature as it last existed on the battlefield.
 
