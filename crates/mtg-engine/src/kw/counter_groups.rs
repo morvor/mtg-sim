@@ -37,6 +37,30 @@ fn entity_name(g: &Game, e: Entity) -> String {
     }
 }
 
+/// The counters [`counters_from_among`] can take from `sources`: (holder, kind, how many it has),
+/// without those that can't be removed, or moved onto `dest` (CR 122.5, 608.2d).
+pub fn to_take(
+    g: &Game,
+    sources: &[Entity],
+    dest: Option<Entity>,
+    kind: Option<&CounterKind>,
+) -> Vec<(Entity, CounterKind, u32)> {
+    let mut out = Vec::new();
+    for &from in sources {
+        for (k, n) in crate::counter_rules::removable_counters(g, from, kind) {
+            let able = match (dest, from) {
+                (None, _) => true,
+                (Some(d), Entity::Object(o)) => crate::counter_rules::can_move_counter(g, o, d, &k),
+                (Some(_), Entity::Player(_)) => false,
+            };
+            if able {
+                out.push((from, k, n));
+            }
+        }
+    }
+    out
+}
+
 /// [`crate::ability::Effect::CountersFromAmong`]; returns how many counters were removed
 /// or moved.
 #[allow(clippy::too_many_arguments)]
@@ -88,18 +112,7 @@ pub fn counters_from_among(
         }
         return total;
     }
-    // What can be taken: (holder, kind, how many it has), the destination excluded.
-    let mut pool: Vec<(Entity, CounterKind, u32)> = Vec::new();
-    for from in sources {
-        if Some(from) == dest {
-            continue;
-        }
-        for (k, n) in counters_on(g, from) {
-            if kind.is_none_or(|x| *x == k) {
-                pool.push((from, k, n));
-            }
-        }
-    }
+    let pool = to_take(g, &sources, dest, kind);
     let available: u32 = pool.iter().map(|(_, _, n)| n).sum();
     let min = g.eval_value(min, ctx).max(0) as u32;
     let max = match max {
@@ -157,7 +170,9 @@ pub fn distribute(
 ) -> u32 {
     let me = ctx.controller;
     let mut total = g.eval_value(n, ctx).max(0) as u32;
-    let cands: Vec<Entity> = g.resolve_sel(among, ctx);
+    // Only what can have them (register `counter-choice-excludes-what-cant-have-them`).
+    let mut cands: Vec<Entity> = g.resolve_sel(among, ctx);
+    cands.retain(|e| !crate::counter_rules::counters_prevented_on(g, *e, kind));
     if total == 0 || cands.is_empty() {
         return 0;
     }
