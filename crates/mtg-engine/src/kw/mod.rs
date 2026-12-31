@@ -1684,7 +1684,6 @@ pub fn with_granted_spell_keywords(
         chars,
         caster: p,
     };
-    let mut applied: Vec<u32> = Vec::new();
     for e in &g.next_spell_effects {
         let expired = matches!(e.expires, Duration::EndOfTurn | Duration::ThisTurn)
             && e.created_turn != g.turn.number;
@@ -1697,11 +1696,9 @@ pub fn with_granted_spell_keywords(
                 &crate::casting::as_spell_filter(&e.filter),
                 &ctx,
             )
-            || crate::next_spell::partner(e).is_some_and(|id| applied.contains(&id))
         {
             continue;
         }
-        applied.push(e.id);
         for m in &e.mods {
             if let Modification::AddKeyword(k) = m {
                 out.abilities.push(AbilityDef::new(

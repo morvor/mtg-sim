@@ -1011,17 +1011,31 @@ fn spell_caster(r: &str) -> Option<(PlayerRel, &str)> {
     None
 }
 
-/// A trigger on casting a spell with {X} in its mana cost.
+/// A trigger on casting a spell with {X} in its mana cost, or activating an ability with {X} in
+/// its activation cost.
 pub(crate) fn casts_spell_with_x(t: &TriggerCond) -> bool {
     fn has_x(f: &Filter) -> bool {
         match f {
             Filter::HasX => true,
+            Filter::Custom(n) => n == crate::stack_ability_filters::X_IN_ACTIVATION_COST,
             Filter::And(v) => v.iter().any(has_x),
+            _ => false,
+        }
+    }
+    fn of_ability(c: &Condition) -> bool {
+        match c {
+            Condition::SelMatches(Sel::TriggerSpell, f) => has_x(f),
+            Condition::And(v) => v.iter().any(of_ability),
             _ => false,
         }
     }
     match t {
         TriggerCond::CastSpell { filter, .. } => has_x(filter),
+        TriggerCond::Where { trigger, cond } => match &**trigger {
+            TriggerCond::AbilityActivated { .. } => of_ability(cond),
+            t => casts_spell_with_x(t),
+        },
+        TriggerCond::AnyOf(v) => !v.is_empty() && v.iter().all(casts_spell_with_x),
         TriggerCond::FirstTimeEachTurn(t) => casts_spell_with_x(t),
         _ => false,
     }

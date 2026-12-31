@@ -168,8 +168,7 @@ impl KeywordRules for History7 {
     fn custom_condition(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
         Some(match name {
             FIRST_SPELL_THIS_GAME => ctx
-                .stack_obj
-                .or(ctx.source)
+                .source
                 .is_some_and(|s| first_spell_this_game(g, ctx.controller, s)),
             SHARE_A_CARD_TYPE => exiled_share_a_card_type(g, ctx),
             BEGUN_AN_EXTRA_TURN => g.player(ctx.controller).extra_turns_begun > 0,
@@ -201,7 +200,9 @@ impl KeywordRules for History7 {
         let Event::PlayerLost { player } = ev else {
             return Some(vec![]);
         };
-        let ctx = Ctx::new(None, ctl);
+        let mut ctx = Ctx::new(None, ctl);
+        // CR 603.10f: what was destroyed as they lost was theirs immediately before.
+        ctx.battlefield_before = g.lookback_battlefield.clone();
         let theirs = Filter::and(vec![Filter::Permanent, what]);
         let mut objects = g.objects_matching(&theirs, &ctx);
         objects.retain(|o| g.obj(*o).controller == *player);

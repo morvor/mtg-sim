@@ -53,6 +53,28 @@ fn either_order<T: Ord>(
 }
 
 #[test]
+fn glava_the_new_mana_value_counts_at_once() {
+    cr!("202.3e", "107.3a");
+    release_note!("Glava, Five-Advents Mage", "30a8353c");
+    // "Spells you cast with mana value 5 or greater ... can't be countered."
+    for five in [true, false] {
+        let mut t = glava();
+        t.battlefield(P0, "Thryx, the Sudden Storm");
+        rich(&mut t, P0);
+        let c = t.hand(P0, "Endless One");
+        t.answer_yes(P0, five);
+        let s = t.cast(P0, c).x(1).go();
+        t.settle();
+        t.resolve();
+        t.lands(P1, "Island", 2);
+        let k = t.hand(P1, "Counterspell");
+        t.cast(P1, k).target(s).go();
+        t.resolve_all();
+        assert_eq!(t.on_battlefield(s), five);
+    }
+}
+
+#[test]
 fn glava_first_or_last_among_abilities_that_look_at_x() {
     cr!("107.3e", "603.3b", "608.2h", "702.29c");
     release_note!("Glava, Five-Advents Mage", "84fa5351");
@@ -296,6 +318,15 @@ fn yume_a_spell_with_assist_of_its_own_has_it_twice() {
     t.resolve_all();
     assert!(t.on_battlefield(c));
     assert_eq!(hands_and_lands(&t), [(1, 5), (1, 7), (1, 7)]);
+    let offered = |(_, d): (PlayerId, Decision)| match d {
+        Decision::ChooseEntities {
+            prompt, candidates, ..
+        } if prompt.contains("assist") => Some(candidates),
+        _ => None,
+    };
+    let offered: Vec<_> = t.offered().into_iter().filter_map(offered).collect();
+    let once_each: [Vec<Entity>; 2] = [vec![P1.into(), P2.into()], vec![P2.into()]];
+    assert_eq!(offered, once_each);
     // One of the two pays nothing, or nobody is chosen for the second instance.
     let mut t = yume(3);
     let c = t.hand(P0, "Charging Binox");
@@ -419,7 +450,7 @@ fn miss_highwater_twice_at_once() {
 
 #[test]
 fn miss_highwater_who_lost_with_what() {
-    cr!("603.10f", "800.4a", "104.3a", "702.26b");
+    cr!("603.10f", "800.4a", "104.3a", "702.26b", "704.3");
     // Two players lose at the same time: what the one with the contract controlled, whoever
     // owned it.
     let (mut t, _) = highwater(4, true);
@@ -435,6 +466,31 @@ fn miss_highwater_who_lost_with_what() {
     t.settle();
     t.resolve_all();
     assert_eq!(p0_tokens(&t), names(&["Serra Angel"]));
+    // Creatures destroyed as they lose: they controlled them until then, whoever loses with
+    // them.
+    for (who, both) in [(P1, false), (P1, true), (P2, true)] {
+        let mut t = TestGame::new(4);
+        let m = t.battlefield(P0, "Miss Highwater");
+        t.advance_to(P0, Step::BeginningOfCombat);
+        declare(&mut t, &[(m, who.into())]);
+        t.advance_to(P0, Step::CombatDamage);
+        t.answer_yes(who, true);
+        t.resolve_all();
+        for p in [P1, P2] {
+            for name in ["Grizzly Bears", "Hill Giant", "Serra Angel"] {
+                t.battlefield(p, name);
+            }
+            t.g.players[p.idx()].life = if both || p == who { 3 } else { 20 };
+        }
+        t.advance_to(P0, Step::PostcombatMain);
+        rich(&mut t, P0);
+        let c = t.hand(P0, "Earthquake");
+        t.cast(P0, c).x(3).go();
+        t.resolve_all();
+        assert_eq!([P1, P2].map(|p| t.has_lost(p)), [true, both]);
+        let copied = names(&["Grizzly Bears", "Hill Giant", "Serra Angel"]);
+        assert_eq!(p0_tokens(&t), copied);
+    }
     // A phased-out creature doesn't exist.
     let (mut t, _) = highwater(3, true);
     let wurm = t.battlefield(P1, "Craw Wurm");

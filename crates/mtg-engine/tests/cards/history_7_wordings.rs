@@ -1,8 +1,15 @@
 //! cards7-history: texts no card has, close to the wordings of `oracle/patterns/history_7.rs`
 //! and `history_7_grants.rs`. Each is read as the whole text says (CR 608.2c) or refused.
 
+use super::basic_effects_common::oracle_card;
+use super::libraries_7::rich;
+use super::structure_seed_common::declare;
 use mtg_engine::ability::*;
+use mtg_engine::decision::Answer;
+use mtg_engine::object::Zone;
 use mtg_engine::oracle::{compile, CompileContext};
+use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::types::TypeLine;
 use mtg_engine::*;
 
@@ -260,6 +267,79 @@ fn the_value_of_x_becomes() {
     );
 }
 
+/// A game with P0's enchantment with this text, plenty of mana for P0 and lands to draw.
+fn with_enchantment(text: &str) -> TestGame {
+    let mut t = TestGame::new(2);
+    t.custom(
+        P0,
+        oracle_card("Test Aura", "Enchantment", text),
+        Zone::Battlefield,
+    );
+    for _ in 0..8 {
+        t.library_top(P0, "Forest");
+    }
+    rich(&mut t, P0);
+    t
+}
+
+#[test]
+fn x_of_the_ability_that_was_activated() {
+    cr!("107.3e", "107.3k");
+    let of_abilities =
+        "activate an ability with {X} in its activation cost that isn't a mana ability";
+    for text in [
+        format!("Whenever you {of_abilities}, draw X cards."),
+        format!("Whenever you cast a permanent spell with {{X}} in its mana cost or {of_abilities}, draw X cards."),
+    ] {
+        // "{X}: Until end of turn, creatures you control have base power and toughness X/X".
+        let mut t = with_enchantment(&text);
+        let m = t.battlefield(P0, "Mirror Entity");
+        t.answer(P0, DecisionKind::X, Answer::Number(3));
+        t.activate(P0, m, 0, &[]).unwrap();
+        t.resolve_all();
+        assert_eq!((t.hand_size(P0), t.pt(m)), (3, (3, 3)), "{text}");
+    }
+    let mut t = with_enchantment(&format!(
+        "Whenever you cast a permanent spell with {{X}} in its mana cost or {of_abilities}, draw X cards."
+    ));
+    let c = t.hand(P0, "Endless One");
+    t.cast(P0, c).x(2).go();
+    t.resolve_all();
+    assert_eq!((t.hand_size(P0), t.pt(c)), (2, (2, 2)));
+}
+
+#[test]
+fn as_many_as_the_coins_flipped() {
+    cr!("608.2h", "603.2c", "705.2");
+    // "Flip three coins", two of them won.
+    let mut t = with_enchantment("Whenever you flip one or more coins, draw that many cards.");
+    let g = t.battlefield(P0, "Goblin Traprunner");
+    t.g.dice.loaded_coins.extend([true, false, true]);
+    declare(&mut t, &[(g, P1.into())]);
+    t.advance_to(P0, Step::DeclareAttackers);
+    t.resolve_all();
+    let tokens = t.named_on_battlefield("Goblin Token").len();
+    assert_eq!((t.hand_size(P0), tokens), (3, 2));
+}
+
+#[test]
+fn the_first_spell_of_the_game_as_you_cast_it() {
+    cr!("603.4", "112.1");
+    let text = "When you cast this spell, if this spell is the first spell you've cast this game, draw a card.";
+    let mut t = TestGame::new(2);
+    let [a, b] = [(); 2].map(|()| {
+        let mut d = oracle_card("Test Herald", "Artifact", text);
+        d.faces[0].chars.mana_cost = card("Memnite").faces[0].chars.mana_cost.clone();
+        t.custom(P0, d, Zone::Hand(P0))
+    });
+    for (c, hand) in [(a, 2), (b, 1)] {
+        t.cast(P0, c).go();
+        t.resolve_all();
+        assert_eq!(t.hand_size(P0), hand);
+        assert!(t.on_battlefield(c));
+    }
+}
+
 #[test]
 fn a_counter_on_a_player_and_when_they_lose() {
     cr!("122.1", "611.2b", "603.7d");
@@ -356,6 +436,16 @@ fn mana_spent_this_turn() {
             "an Aura spell during combat this turn",
         ],
         ", draw a card.",
+    );
+    only(
+        "Artifact",
+        "{T}: Add {C}. When you spend this mana to cast ",
+        &["a spell or activate an ability"],
+        &[
+            "a spell this turn or activate an ability",
+            "a spell or activate an ability this turn",
+        ],
+        ", copy that spell or ability. You may choose new targets for the copy.",
     );
 }
 

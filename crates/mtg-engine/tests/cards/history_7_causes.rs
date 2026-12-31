@@ -7,7 +7,8 @@ use super::basic_effects_common::oracle_card;
 use super::history_7::{play, put, P1P1};
 use super::history_7_grants::{chira, custom_artifact, times};
 use super::libraries_7::{casts, find_all, rich};
-use super::structure_seed_common::{count_named, declare};
+use super::structure_seed_common::{block, count_named, declare};
+use mtg_engine::ability::{Ability, AbilityKind};
 use mtg_engine::decision::Answer;
 use mtg_engine::events::{Event, MoveCause};
 use mtg_engine::game::GameConfig;
@@ -229,6 +230,24 @@ fn chira_targets_and_modes_however_they_are_worded() {
     t.resolve();
     t.g.resolve_top();
     assert_eq!(times(&t, c), 1);
+    // Two targets chosen at random at once (no card has more than one).
+    let (mut t, c) = chira();
+    let bears = [(); 3].map(|()| t.battlefield(P1, "Grizzly Bears"));
+    let mut d = custom_artifact(
+        "{T}: ~ deals 1 damage to each of two target creatures an opponent controls.",
+    );
+    for a in &mut d.faces[0].chars.abilities {
+        let mut def = (**a).clone();
+        if let AbilityKind::Activated(act) = &mut def.kind {
+            act.body.targets[0].random = true;
+        }
+        *a = Ability::new(def);
+    }
+    let a = t.custom(P0, d, Zone::Battlefield);
+    t.activate(P0, a, 0, &[]).unwrap();
+    t.resolve_all();
+    let hit = |o: &&ObjectId| t.g.obj(**o).damage == 1;
+    assert_eq!((times(&t, c), bears.iter().filter(hit).count()), (1, 2));
     // Neither a target nor a mode: an opponent, a counter, a number.
     let (mut t, c) = chira();
     t.battlefield(P0, "Vial Smasher the Fierce");
@@ -309,6 +328,61 @@ fn chira_discards_that_effects_instruct() {
     t.answer_yes(P0, false);
     t.resolve_all();
     assert_eq!((times(&t, c), t.hand_size(P0)), (2, 1));
+}
+
+#[test]
+fn chira_players_discarding_at_random_together() {
+    cr!("603.2c", "701.9b", "101.2");
+    // "Each player draws three cards, then discards three cards at random": you do so once,
+    // whoever's turn it is.
+    for caster in [P0, P1] {
+        let (mut t, c) = chira();
+        t.advance_to(caster, Step::PrecombatMain);
+        let had = t.g.player(P0).graveyard.len();
+        play(&mut t, caster, "Burning Inquiry", None);
+        let spell = usize::from(caster == P0);
+        assert_eq!(t.g.player(P0).graveyard.len(), had + 3 + spell);
+        assert_eq!(times(&t, c), 1);
+    }
+    // "Each player draws two cards, then discards a card at random", or one they choose.
+    let (mut t, c) = chira();
+    t.enter(P1, "Noggle Ransacker");
+    t.resolve_all();
+    assert_eq!((times(&t, c), t.hand_size(P0)), (1, 1));
+    let (mut t, c) = chira();
+    let broker = t.battlefield(P0, "Lore Broker");
+    t.activate(P0, broker, 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!((times(&t, c), t.g.player(P0).graveyard.len()), (0, 1));
+    // A number of cards of their own for each player (no card has them do so at random).
+    for (at_random, n) in [(" at random", 1), ("", 0)] {
+        let (mut t, c) = chira();
+        t.battlefield(P1, "Grizzly Bears");
+        for p in [P0, P1] {
+            t.hand(p, "Opt");
+            t.hand(p, "Shock");
+        }
+        let text = format!(
+            "{{T}}: Each player discards a card{at_random} for each creature they control."
+        );
+        use_artifact(&mut t, P0, &text, &[]);
+        t.resolve_all();
+        let hands = [P0, P1].map(|p| t.hand_size(p));
+        assert_eq!((times(&t, c), hands), (n, [1, 1]));
+    }
+    // "Spells and abilities your opponents control can't cause you to discard cards."
+    for (tamiyo, n) in [(false, 1), (true, 0)] {
+        let (mut t, c) = chira();
+        if tamiyo {
+            t.battlefield(P0, "Tamiyo, Collector of Tales");
+        }
+        for _ in 0..3 {
+            t.hand(P0, "Opt");
+        }
+        t.advance_to(P1, Step::PrecombatMain);
+        play(&mut t, P1, "Hymn to Tourach", Some(P0.into()));
+        assert_eq!((times(&t, c), t.hand_size(P0)), (n, 3 - 2 * n as usize));
+    }
 }
 
 // --- Kai Winn, Faithless Leader -----------------------------------------------------------
@@ -510,6 +584,33 @@ fn matoc_damage_to_one_recipient_at_a_time() {
     });
     let giant = t.named_on_battlefield("Palisade Giant")[0];
     assert_eq!((t.g.obj(giant).damage, t.life(P1), n), (2, 20, 1));
+    // 2 to one and 1 to another, all 3 dealt to it.
+    let (t, n) = matoc(|t| {
+        t.battlefield(P1, "Palisade Giant");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        rich(t, P0);
+        let c = t.hand(P0, "Arc Trail");
+        t.cast(P0, c).target(P1).target(bears).go();
+    });
+    let giant = t.named_on_battlefield("Palisade Giant")[0];
+    assert_eq!((t.g.obj(giant).damage, t.life(P1), n), (3, 20, 0));
+    // Trample: 1 to a blocker and 1 to the player, or 2 and 1.
+    for (counters, blocker, exiled) in [(0, "Llanowar Elves", 1), (1, "Grizzly Bears", 0)] {
+        let (t, n) = matoc(|t| {
+            t.battlefield(P1, "Palisade Giant");
+            let b = t.battlefield(P1, blocker);
+            let a = t.battlefield(P0, "Grizzly Bears");
+            put(t, a, "trample", 1);
+            put(t, a, P1P1, counters);
+            block(t, P1, &[(b, a)]);
+            attack(t, &[(a, P1.into())]);
+        });
+        let giant = t.named_on_battlefield("Palisade Giant")[0];
+        assert_eq!(
+            (t.g.obj(giant).damage, t.life(P1), n),
+            (2 + counters, 20, exiled)
+        );
+    }
     // Double strike: 2 and 2 at different times; 1 and 1.
     for (counters, exiled) in [(1, 2), (0, 0)] {
         let (t, n) = matoc(|t| {
@@ -602,6 +703,20 @@ fn the_madcap_jester_cards_searched_for_and_after_it_left() {
             "the permission doesn't need the Jester"
         );
     }
+    // One that has left exile before the ability resolves can't be played from where it is.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "The Madcap Jester");
+    let c = t.library_top(P1, "Opt");
+    let text = "{T}: Each opponent exiles the top card of their library.";
+    use_artifact(&mut t, P0, text, &[]);
+    t.g.resolve_top();
+    t.settle();
+    let exiled = t.g.current(c);
+    casts(&mut t, P1, "Pull from Eternity", Some(exiled.into()));
+    t.resolve_all();
+    rich(&mut t, P0);
+    assert_eq!(t.zone(c), Zone::Graveyard(P1));
+    assert!(!castable(&mut t, c));
     // {C} in a cost can be paid with mana of any type.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "The Madcap Jester");

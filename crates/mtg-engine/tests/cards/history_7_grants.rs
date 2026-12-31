@@ -745,11 +745,7 @@ fn vox_twice_in_a_turn_and_a_spell_that_is_both() {
     // undaunted once.
     interp!("next-a-and-next-b-spell-have-it-once");
     let mut t = vox();
-    let mut d = oracle_card("Test Ship", "Artifact Creature — Spacecraft", "Flying");
-    let f = &mut d.faces[0].chars;
-    f.mana_cost = card("Deep Space 9").faces[0].chars.mana_cost.clone();
-    (f.power, f.toughness) = (Some(4), Some(4));
-    let both = t.custom(P0, d, Zone::Hand(P0));
+    let both = t.custom(P0, ship(), Zone::Hand(P0));
     assert_eq!(pays(&mut t, both), 7, "9 less 2");
     let j = t.hand(P0, "Juggernaut");
     assert_eq!(pays(&mut t, j), 4);
@@ -757,9 +753,29 @@ fn vox_twice_in_a_turn_and_a_spell_that_is_both() {
     assert_eq!(pays(&mut t, bay), 3);
 }
 
+/// An artifact creature that's a Spacecraft, which costs {9}.
+fn ship() -> CardDef {
+    let mut d = oracle_card("Test Ship", "Artifact Creature — Spacecraft", "Flying");
+    let f = &mut d.faces[0].chars;
+    f.mana_cost = card("Deep Space 9").faces[0].chars.mana_cost.clone();
+    (f.power, f.toughness) = (Some(4), Some(4));
+    d
+}
+
 #[test]
 fn vox_a_spell_you_could_only_cast_with_undaunted() {
     cr!("601.2f", "611.2f");
+    // One that's both has it once: {7} is needed, not {5}.
+    for (lands, castable) in [(7, true), (6, false), (5, false)] {
+        let mut t = TestGame::new(3);
+        t.enter(P0, "Võx, Child of the Collective");
+        t.resolve_all();
+        t.lands(P0, "Wastes", lands);
+        let both = t.custom(P0, ship(), Zone::Hand(P0));
+        t.g.turn.priority = Some(P0);
+        let cast = |a: &decision::Action| matches!(a, decision::Action::Cast { card, .. } if *card == both);
+        assert_eq!(t.g.legal_actions(P0).iter().any(cast), castable, "{lands}");
+    }
     let mut t = TestGame::new(3);
     t.enter(P0, "Võx, Child of the Collective");
     t.resolve_all();

@@ -173,7 +173,7 @@ fn name_partner(f: &mut Filter, before: Option<u32>) {
 }
 
 /// The effect that the waiting effect `e` gives the same thing with ([`WITH_EFFECT`]).
-pub(crate) fn partner(e: &NextSpellEffect) -> Option<u32> {
+fn partner(e: &NextSpellEffect) -> Option<u32> {
     fn find(f: &Filter) -> Option<u32> {
         match f {
             Filter::Custom(n) => n.strip_prefix(WITH_EFFECT)?.parse().ok(),

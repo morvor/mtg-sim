@@ -845,8 +845,9 @@ impl Game {
                     }
                     // Each attack event reports the size of the whole declaration; "whenever
                     // one or more creatures you control attack, add that much mana" counts the
-                    // matching attackers (one event each).
-                    if matches!(trigger, TriggerCond::Attacks(_)) {
+                    // matching attackers (one event each). A coin flip's amount says who won it:
+                    // "that many" of "whenever you flip one or more coins" are the coins.
+                    if matches!(trigger, TriggerCond::Attacks(_) | TriggerCond::FlipCoin(_)) {
                         info.amount = g.len() as i32;
                     }
                     info.objects = Vec::new();
