@@ -1360,7 +1360,7 @@ pub fn all() -> Vec<Scenario> {
                 t.answer_choose(P0, &[o(giant), o(bear)]);
                 t.answer_choose(P0, &[o(giant)]);
                 let ooze = t.hand(P0, "The Mimeoplasm");
-    enter_together(t, &[ooze], P0, None);
+                enter_together(t, &[ooze], P0, None);
             },
         },
         Scenario {

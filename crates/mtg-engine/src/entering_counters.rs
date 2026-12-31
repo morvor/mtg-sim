@@ -48,8 +48,9 @@ pub const COPY_EXTRA_TEXT: &str = "enters with the counters that go with its cop
 const ENTERS_WITH_CLASS: u8 = ANY_CLASS;
 /// The class of the counters a copy effect's own exception adds ("except it enters with an
 /// additional +1/+1 counter on it"), or that go with it otherwise ("it enters as a copy ... with a
-/// number of additional +1/+1 counters on it", The Mimeoplasm): they're part of that effect (CR 707.9e), so they're
-/// there once no other copy effect is left to apply, before any effect of the class above.
+/// number of additional +1/+1 counters on it", The Mimeoplasm): they're part of that effect (CR
+/// 707.9e), so they're there once no other copy effect is left to apply, before any effect of the
+/// class above.
 const COPY_EXCEPTION_CLASS: u8 = BACK_FACE_CLASS;
 
 /// Counters one player puts on an entering permanent (CR 122.6a): kind, number, player.

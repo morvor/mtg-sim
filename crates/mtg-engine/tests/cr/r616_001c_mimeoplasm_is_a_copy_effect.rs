@@ -153,6 +153,61 @@ fn the_mimeoplasms_counters_are_lost_if_the_clone_it_copies_copies_something() {
     }
 }
 
+/// The Mimeoplasm entering as a copy of another The Mimeoplasm card, with Hill Giant as the
+/// other: the ability it copied lets its controller exile two more cards, and if they do, the
+/// counters are those of that copy effect only (CR 707.5, 707.9e).
+#[test]
+fn the_mimeoplasm_copying_the_mimeoplasm_has_the_counters_of_the_last_copy_effect() {
+    cr!("707.5", "707.9e", "616.1f");
+    interp!("enters-with-if-it-copied-lost-to-a-later-copy-effect");
+    for (again, name, counters, pt) in [
+        (true, "Grizzly Bears", 6, (8, 8)),
+        (false, "The Mimeoplasm", 3, (3, 3)),
+    ] {
+        let mut t = TestGame::new(2);
+        let other = t.graveyard(P1, "The Mimeoplasm");
+        let giant = t.graveyard(P0, "Hill Giant");
+        let bears = t.graveyard(P0, "Grizzly Bears");
+        let wurm = t.graveyard(P1, "Craw Wurm");
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[obj(other), obj(giant)]);
+        t.answer_choose(P0, &[obj(other)]);
+        t.answer_yes(P0, again);
+        t.answer_choose(P0, &[obj(bears), obj(wurm)]);
+        t.answer_choose(P0, &[obj(bears)]);
+        let m = t.enter(P0, "The Mimeoplasm");
+        t.resolve_all();
+        let m = t.g.current(m);
+        assert!(t.on_battlefield(m), "{name}: {}", t.dump_log());
+        assert_eq!(t.obj_now(m).chars.name, name);
+        assert_eq!(t.counters(m, "+1/+1"), counters, "{name}");
+        assert_eq!(t.pt(m), pt, "{name}");
+        assert!(t.in_exile("The Mimeoplasm") && t.in_exile("Hill Giant"));
+        assert_eq!(
+            t.in_exile("Grizzly Bears") && t.in_exile("Craw Wurm"),
+            again
+        );
+    }
+}
+
+/// A power below 0 gives no counters (CR 107.1b): Char-Rumbler is a -1/3 card.
+#[test]
+fn the_mimeoplasm_has_no_counters_for_a_power_below_zero() {
+    cr!("107.1b", "616.1c");
+    let mut t = TestGame::new(2);
+    let bears = t.graveyard(P1, "Grizzly Bears");
+    let rumbler = t.graveyard(P0, "Char-Rumbler");
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[obj(bears), obj(rumbler)]);
+    t.answer_choose(P0, &[obj(bears)]);
+    let m = t.enter(P0, "The Mimeoplasm");
+    t.resolve_all();
+    let m = t.g.current(m);
+    assert_eq!(t.obj_now(m).chars.name, "Grizzly Bears");
+    assert_eq!(t.counters(m, "+1/+1"), 0);
+    assert_eq!(t.pt(m), (2, 2));
+}
+
 /// Altered Ego ("..., except it enters with X additional +1/+1 counters on it."), the card of
 /// 707.9e's example, beside The Mimeoplasm: whether the counters are in an exception or not
 /// makes no difference to what Essence of the Wild leaves of them.
