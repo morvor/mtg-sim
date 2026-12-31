@@ -386,10 +386,12 @@ pub struct EventInfo {
     /// dice"), each event's amount (the results of those dice), in order.
     #[serde(default)]
     pub amounts: Vec<i32>,
-    /// For a spell being cast, the objects it targeted as the ability triggered: "that
-    /// creature" of "whenever you cast a spell that targets only a single creature" is
-    /// that target even if the spell's targets change later or it leaves its zone (then
-    /// as it last existed, CR 608.2h).
+    /// For a spell being cast, the objects it targeted as the ability triggered, those the
+    /// trigger condition speaks of: "that creature" of "whenever you cast a spell that targets
+    /// only a single creature" and "those creatures" of "... that targets one or more
+    /// creatures" are those targets even if the spell's targets change later (Vesuvan
+    /// Duplimancy ruling), one of them is no creature any more (CR 608.2k) or leaves its zone
+    /// (then as it last existed, CR 608.2h).
     #[serde(default)]
     pub spell_targets: Vec<ObjectId>,
     /// The kind of event that made the ability trigger, for abilities that trigger on

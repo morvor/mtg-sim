@@ -276,9 +276,31 @@ fn phase_out_trigger(cond: &TriggerCond) -> bool {
     }
 }
 
+/// What the condition `f` of an ability that triggers on a spell says of its targets ("a spell
+/// that targets one or more creatures": creatures).
+fn targets_described<'a>(f: &'a Filter, out: &mut Vec<&'a Filter>) {
+    match f {
+        Filter::And(v) => v.iter().for_each(|x| targets_described(x, out)),
+        Filter::Targets(t) => out.push(t),
+        Filter::StackTargets(t) => {
+            if let TargetsFilter::Targets {
+                objects: Some(t), ..
+            }
+            | TargetsFilter::Only {
+                objects: Some(t), ..
+            } = &**t
+            {
+                out.push(t);
+            }
+        }
+        _ => {}
+    }
+}
+
 impl Game {
-    /// The objects a spell on the stack targets now, each once (`EventInfo::spell_targets`).
-    fn spell_object_targets(&self, spell: ObjectId) -> Vec<ObjectId> {
+    /// The objects among a spell's targets that the condition `filter` of an ability triggering
+    /// on it speaks of, each once (`EventInfo::spell_targets`).
+    fn spell_object_targets(&self, spell: ObjectId, filter: &Filter, ctx: &Ctx) -> Vec<ObjectId> {
         let mut out = Vec::new();
         for cm in self.obj(spell).stack.iter().flat_map(|si| si.chosen.iter()) {
             for e in cm.targets.iter().flatten() {
@@ -289,6 +311,12 @@ impl Game {
                 }
             }
         }
+        let mut described = Vec::new();
+        targets_described(filter, &mut described);
+        out.retain(|o| {
+            let is = |f: &&Filter| crate::target_rules::described_object(self, *o, f, ctx);
+            described.iter().all(is)
+        });
         out
     }
 
@@ -1787,7 +1815,7 @@ impl Game {
                         object: Some(*spell),
                         spell: Some(*spell),
                         player: Some(*player),
-                        spell_targets: self.spell_object_targets(*spell),
+                        spell_targets: self.spell_object_targets(*spell, filter, &ctx),
                         // The event's amount is the spell's mana value, as the trigger saw
                         // it ("Whenever you cast a spell with mana value equal to the
                         // number of doom counters on ~, ~ deals that much damage",

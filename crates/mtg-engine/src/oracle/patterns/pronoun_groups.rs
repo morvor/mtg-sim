@@ -24,7 +24,8 @@
 //!   ([`singular_it`]);
 //! - after several single targets, a plural pronoun is all of them ([`several_targets`]);
 //! - "those creatures" after "whenever you cast a spell that targets one or more
-//!   creatures" are the spell's targets ([`Filter::TargetOf`]);
+//!   creatures" are the spell's targets as the ability triggered
+//!   ([`Sel::TriggerSpellTargets`]);
 //! - "they" in a "one or more (objects) attack/become blocked/..." trigger are the
 //!   batch's objects ([`batch_referent`], [`Sel::TriggerObjects`]);
 //! - "~ deals 1 damage to them" in a trigger about a player is that player
@@ -379,25 +380,14 @@ pub fn plural_object_ref(s: &str, b: &Builder) -> Option<Option<(Sel, String)>> 
             return Some(None);
         };
         let noun = &noun[..noun.len() - rest.len()];
-        // Only the objects the trigger names without qualification: "those creatures"
-        // after "targets one or more creatures you control" would be only the targets
-        // you control.
+        // The objects the trigger names.
         let named = format!("targets one or more {noun},");
-        if !crate::oracle::raw_text().to_lowercase().contains(&named) {
+        if !crate::oracle::raw_text().to_lowercase().contains(&named)
+            || !matches!(noun, "creatures" | "permanents")
+        {
             return Some(None);
         }
-        let f = match noun {
-            "creatures" => Filter::creature(),
-            "permanents" => Filter::Permanent,
-            _ => return Some(None),
-        };
-        return Some(Some((
-            Sel::All(Filter::and(vec![
-                f,
-                Filter::TargetOf(Box::new(Sel::TriggerSpell)),
-            ])),
-            rest.to_string(),
-        )));
+        return Some(Some((Sel::TriggerSpellTargets, rest.to_string())));
     }
     if !plural_referent(&b.it, b.ctx) {
         return Some(None);

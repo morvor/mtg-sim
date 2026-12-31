@@ -812,6 +812,12 @@ impl Renderer<'_> {
             Value::EventAmount | Value::Prev | Value::Var(_) => {
                 (format!("that many {}", plural(noun)), None)
             }
+            // The number of creatures a spell "that targets one or more creatures" targeted.
+            Value::CountSel(s)
+                if self.several_spell_targets && matches!(**s, Sel::TriggerSpellTargets) =>
+            {
+                (format!("that many {}", plural(noun)), None)
+            }
             Value::Custom(c) if c == "that many" => (format!("that many {}", plural(noun)), None),
             // "draw that many cards plus one".
             Value::Sum(v)

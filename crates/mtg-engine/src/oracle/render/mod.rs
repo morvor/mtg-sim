@@ -982,6 +982,10 @@ pub struct Renderer<'a> {
     /// Rendering a triggered ability whose event is excess damage dealt: its amount is
     /// "that excess damage" (CR 120.10).
     pub(crate) excess_trigger: bool,
+    /// Rendering an ability that triggers on a spell "that targets one or more creatures": its
+    /// targets are "those creatures", not the "that creature" of one "that targets only a
+    /// single creature".
+    pub(crate) several_spell_targets: bool,
     /// The player actions a triggered ability's event is one of ("Whenever you waterbend,
     /// earthbend, firebend, or airbend"), for "if you've done all four this turn".
     pub(crate) trigger_actions: Vec<smol_str::SmolStr>,
@@ -1206,6 +1210,7 @@ impl<'a> Renderer<'a> {
             counters_put: None,
             control_past: false,
             excess_trigger: false,
+            several_spell_targets: false,
             trigger_actions: Vec::new(),
             batch_once: false,
             batch_per_source: false,
@@ -1401,6 +1406,7 @@ impl<'a> Renderer<'a> {
         self.last_group = None;
         self.trigger_names_opponent = false;
         self.excess_trigger = false;
+        self.several_spell_targets = false;
         let saved_scope = std::mem::replace(
             &mut self.event_scope,
             // A step trigger ("at the beginning of your upkeep") has no event object.
