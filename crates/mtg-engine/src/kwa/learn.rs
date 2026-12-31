@@ -55,6 +55,7 @@ pub fn learn(g: &mut Game, p: PlayerId, source: Option<ObjectId>) -> Learned {
                 .copied()
                 .unwrap_or(hand[0]);
             if g.discard(p, card, source).is_some() {
+                g.sequential_step();
                 g.draw_cards(p, 1);
                 Learned::Rummaged
             } else {
