@@ -99,8 +99,9 @@ fn balefangs_token_is_tapped_and_goaded_whatever_it_is_and_whoever_gets_it() {
     assert!(t.obj_now(angel).tapped);
     assert_eq!(t.g.goaders(angel), vec![P0]);
     // P2's Crafty Cutpurse: "When this creature enters, each token that would be created
-    // under an opponent's control this turn is created under your control instead." It's
-    // P2's, and P2 must attack P1 with it.
+    // under an opponent's control this turn is created under your control instead." P1
+    // creates and owns it, but it's P2's to control, and P2 must attack P1 with it.
+    interp!("who-creates-a-token-that-enters-under-another-players-control");
     supported("Crafty Cutpurse");
     let mut t = TestGame::new(3);
     t.enter(P2, "Crafty Cutpurse");
@@ -109,8 +110,9 @@ fn balefangs_token_is_tapped_and_goaded_whatever_it_is_and_whoever_gets_it() {
     let [angel] = angels[..] else {
         panic!("{angels:?}")
     };
-    assert_eq!(t.obj_now(angel).controller, P2);
-    assert!(t.obj_now(angel).tapped);
+    let o = t.obj_now(angel);
+    assert_eq!((o.owner, o.controller), (P1, P2));
+    assert!(o.tapped);
     assert_eq!(t.g.goaders(angel), vec![P0]);
     t.advance_to(P2, Step::BeginningOfCombat);
     assert!(!legal_attack(&mut t, &[]));
@@ -614,6 +616,26 @@ fn selenias_curse_has_its_name_whatever_the_dying_creature_is_called() {
     assert_eq!((o.controller, o.attached_to), (P0, Some(pl(P1))));
     t.g.lose_life(P1, 1);
     assert_eq!(t.life(P1), 18);
+}
+
+#[test]
+fn selenias_curse_under_the_cursed_players_control_still_curses_them() {
+    cr!("111.2", "303.4b", "614.1a");
+    interp!("who-creates-a-token-that-enters-under-another-players-control");
+    // P1's Crafty Cutpurse takes the token P0 creates: P1 controls the Curse attached to
+    // P1, which P0 owns, and P1 is the player who loses twice as much.
+    supported("Crafty Cutpurse");
+    let mut t = TestGame::new(2);
+    let s = t.battlefield(P0, "Selenia, the Cursed Heart");
+    t.enter(P1, "Crafty Cutpurse");
+    t.resolve_all();
+    let c = selenia_dies(&mut t, s).expect("a Curse");
+    let o = t.obj_now(c);
+    assert_eq!((o.owner, o.controller), (P0, P1));
+    assert_eq!(o.attached_to, Some(pl(P1)));
+    t.g.lose_life(P0, 1);
+    t.g.lose_life(P1, 1);
+    assert_eq!((t.life(P0), t.life(P1)), (19, 18));
 }
 
 // --- Olinda the Oblivious ------------------------------------------------------------
