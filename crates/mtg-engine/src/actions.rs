@@ -1704,12 +1704,12 @@ impl Game {
         if !self.is_in_zone(obj, Zone::Battlefield) || !o.tapped || o.phased_out {
             return false;
         }
-        // CR 122.1d: a stun counter's replacement effect.
-        if crate::counter_rules::stun_instead_of_untap(self, obj) {
+        // "can't become untapped": nothing replaces what can't happen (CR 614.17c).
+        if crate::prohibitions::object_cant(self, obj, ObjectAction::Untapped) {
             return false;
         }
-        // "can't become untapped".
-        if crate::prohibitions::object_cant(self, obj, ObjectAction::Untapped) {
+        // CR 122.1d: a stun counter's replacement effect.
+        if crate::counter_rules::stun_instead_of_untap(self, obj) {
             return false;
         }
         self.objects[obj.0 as usize].tapped = false;
