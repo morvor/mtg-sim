@@ -187,38 +187,50 @@ fn first_contact_after_a_countered_spell_and_copies() {
 
 // --- All Good Things... -----------------------------------------------------------------
 
-/// Plays the Saga through its chapters, exiling the cards named, `gone` of which leave exile
-/// before the last chapter; what the last chapter gains.
-fn all_good_things(exile: &[&str], gone: usize) -> i32 {
+/// P0's Saga before its last chapter, with the cards named exiled by the ones before (without any,
+/// those never happened).
+fn saga_with(exile: &[&str]) -> (TestGame, ObjectId) {
     let mut t = TestGame::new(2);
-    let saga = t.enter(P0, "All Good Things...");
+    let saga = if exile.is_empty() {
+        t.battlefield(P0, "All Good Things...")
+    } else {
+        t.enter(P0, "All Good Things...")
+    };
     for (i, name) in exile.iter().enumerate() {
         if i > 0 {
             t.advance_to(P1, Step::Upkeep);
             t.advance_to(P0, Step::PrecombatMain);
         }
-        let c = t.hand(P0, name);
-        t.answer_choose(P0, &[c.into()]);
-        t.resolve_all();
-        t.clear_answers();
-        let c = t.g.current(c);
-        assert_eq!(t.g.obj(c).zone, Zone::Exile);
-        if i < gone {
-            t.g.move_object(c, Zone::Graveyard(P0), events::MoveCause::Effect, None);
-        }
+        exiles(&mut t, name);
     }
-    let lore = t.counters(saga, "lore");
-    if lore < 3 {
-        t.g.objects[saga.0 as usize]
-            .counters
-            .insert("lore".into(), 3);
-        t.g.dirty = true;
-    }
+    three_lore_counters(&mut t, saga);
+    (t, saga)
+}
+
+/// A chapter of the Saga on the stack exiles the card named from P0's hand.
+fn exiles(t: &mut TestGame, name: &str) {
+    let c = t.hand(P0, name);
+    t.answer_choose(P0, &[c.into()]);
+    t.resolve_all();
+    t.clear_answers();
+    assert_eq!(t.zone(c), Zone::Exile);
+}
+
+/// Skips the chapters before the last that haven't been.
+fn three_lore_counters(t: &mut TestGame, saga: ObjectId) {
+    let counters = &mut t.g.objects[saga.0 as usize].counters;
+    counters.insert("lore".into(), 3);
+    t.g.dirty = true;
+}
+
+/// What P0 gains by the last chapter, at their next turn, after `in_response`.
+fn last_chapter(t: &mut TestGame, in_response: impl FnOnce(&mut TestGame)) -> i32 {
     let before = t.life(P0);
     t.advance_to(P1, Step::Upkeep);
     t.advance_to(P0, Step::PrecombatMain);
+    t.settle();
+    in_response(t);
     t.resolve_all();
-    assert!(!t.on_battlefield(saga), "sacrificed after its last chapter");
     t.life(P0) - before
 }
 
@@ -231,28 +243,74 @@ fn all_good_things_gains_life_if_the_exiled_cards_share_a_card_type() {
     );
     ruling!("All Good Things...", "The card types in Magic include");
     supported("All Good Things...");
+    let gains = |exile: &[&str], life| {
+        let (mut t, saga) = saga_with(exile);
+        assert_eq!(last_chapter(&mut t, |_| ()), life, "{exile:?}");
+        assert!(!t.on_battlefield(saga), "sacrificed after its last chapter");
+    };
     // Creature: an artifact creature, a creature, and a land creature.
-    assert_eq!(
-        all_good_things(&["Ornithopter", "Grizzly Bears", "Dryad Arbor"], 0),
-        10
+    gains(&["Ornithopter", "Grizzly Bears", "Dryad Arbor"], 10);
+    gains(&["Ornithopter", "Grizzly Bears", "Sol Ring"], 0);
+    // Each two share one, but not all three: creature, enchantment, artifact.
+    gains(&["Memnite", "Nyxborn Wolf", "Bow of Nylea"], 0);
+    // Battle, planeswalker, kindred, instant.
+    gains(&["Invasion of Zendikar", "Invasion of Segovia"], 10);
+    gains(&["Karn Liberated", "Chandra, Torch of Defiance"], 10);
+    gains(&["Tarfire", "Bitterblossom"], 10);
+    gains(&["Shock", "Lightning Bolt"], 10);
+    // A supertype or a subtype isn't a card type: legendary, snow, Goblin, Vulcan, Faerie.
+    gains(&["Isamaru, Hound of Konda", "Karakas"], 0);
+    gains(&["Ohran Viper", "Snow-Covered Forest"], 0);
+    gains(&["Tarfire", "Goblin Piker"], 0);
+    gains(&["Xenobotanist", "Vulcan"], 0);
+    gains(&["Bitterblossom", "Faerie Seer"], 0);
+    // One card, or none.
+    gains(&["Shock"], 10);
+    gains(&[], 10);
+}
+
+#[test]
+fn all_good_things_only_the_cards_still_exiled_with_that_saga() {
+    cr!("607.2a", "608.2h", "400.7");
+    ruling!(
+        "All Good Things...",
+        "perhaps because one or more exiled cards left exile"
     );
-    // Each pair shares one, but not all three.
-    assert_eq!(
-        all_good_things(&["Ornithopter", "Grizzly Bears", "Sol Ring"], 0),
-        0
-    );
-    // A supertype or a subtype isn't a card type.
-    assert_eq!(
-        all_good_things(&["Isamaru, Hound of Konda", "Karakas"], 0),
-        0
-    );
-    assert_eq!(all_good_things(&["Bitterblossom", "Faerie Seer"], 0), 0);
-    // Two cards, one, or none (the one exiled has left).
-    assert_eq!(all_good_things(&["Shock", "Lightning Bolt"], 0), 10);
-    assert_eq!(all_good_things(&["Shock"], 0), 10);
-    assert_eq!(all_good_things(&["Shock"], 1), 10);
-    // Only those still in exile.
-    assert_eq!(all_good_things(&["Forest", "Shock", "Opt"], 1), 10);
+    // Taken out of exile in response, or before.
+    let without = |gone: &[&str], in_response: bool| {
+        let (mut t, _) = saga_with(&["Grizzly Bears", "Shock", "Forest"]);
+        let leave = |t: &mut TestGame| {
+            for name in gone {
+                let of_that_name = |c: &&ObjectId| t.g.obj(**c).chars.name.as_str() == *name;
+                let c = *t.g.exile.iter().find(of_that_name).unwrap();
+                casts(t, P0, "Pull from Eternity", Some(c.into()));
+                t.g.resolve_top();
+            }
+        };
+        if in_response {
+            last_chapter(&mut t, leave)
+        } else {
+            leave(&mut t);
+            last_chapter(&mut t, |_| ())
+        }
+    };
+    for in_response in [true, false] {
+        assert_eq!(without(&["Shock"], in_response), 0);
+        assert_eq!(without(&["Shock", "Forest"], in_response), 10);
+        assert_eq!(
+            without(&["Shock", "Forest", "Grizzly Bears"], in_response),
+            10
+        );
+    }
+    // Two of them, one with a creature card and one with a land card, and an instant card that
+    // something else exiled.
+    let (mut t, a) = saga_with(&["Grizzly Bears"]);
+    t.exile(P0, "Shock");
+    let b = t.enter(P0, "All Good Things...");
+    exiles(&mut t, "Forest");
+    three_lore_counters(&mut t, b);
+    assert_eq!(last_chapter(&mut t, |_| ()), 20);
+    assert!(!t.on_battlefield(a) && !t.on_battlefield(b));
 }
 
 // --- The Weaver King --------------------------------------------------------------------
@@ -380,6 +438,8 @@ fn hms_bounty_a_skipped_extra_turn_isnt_begun() {
     t.g.move_object(s, Zone::Exile, events::MoveCause::Effect, None);
     bounty_attacks(&mut t, b);
     assert!(next_turn_is_p0s(&mut t), "none begun so far");
+    bounty_attacks(&mut t, b);
+    assert!(!next_turn_is_p0s(&mut t), "begun by now");
     // One begun because of another card.
     let (mut t, b) = bounty(true);
     play(&mut t, P0, "Time Walk", None);

@@ -507,6 +507,28 @@ fn kai_winn_abilities_of_sources_that_left_and_of_permanents() {
     assert_eq!((t.life(P0), t.life(P1)), (20, 20));
 }
 
+#[test]
+fn kai_winn_only_the_activated_abilities_of_a_source() {
+    cr!("602.1", "603.1", "702.6a");
+    ruling!(
+        "Kai Winn, Faithless Leader",
+        "Static and triggered abilities of sources with the chosen name are unaffected."
+    );
+    // Equip is one; what the Equipment does then is its static ability.
+    let mut t = kai("Bonesplitter");
+    let b = t.battlefield(P1, "Bonesplitter");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.activate(P1, b, 0, &[bears.into()]).unwrap();
+    t.resolve_all();
+    assert_eq!((t.pt(bears), t.life(P1)), ((4, 2), 17));
+    // A triggered ability.
+    let mut t = kai("Soul Warden");
+    t.battlefield(P1, "Soul Warden");
+    t.enter(P1, "Grizzly Bears");
+    t.resolve_all();
+    assert_eq!(t.life(P1), 21);
+}
+
 // --- Sahir, Visitor in Darkness -----------------------------------------------------------
 
 /// The game, Sahir and P0's life and Sahir's counters after `what`.
