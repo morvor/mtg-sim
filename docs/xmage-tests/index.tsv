@@ -3389,7 +3389,7 @@ cards/mana/InfiniteManaUsagesTest#test_EnergyRefractor_Multiple_AddToPool	pass
 cards/mana/InfiniteManaUsagesTest#test_EnergyRefractor_Single_AddToPool	pass		
 cards/mana/LeylineOfAbundanceTest#testOpponentsManaCreatures	pass		
 cards/mana/LimitPerTurnTest#test_LimitOncePerTurn	pass		open: an answer nobody asked for (2 times)
-cards/mana/LimitPerTurnTest#test_MultipleScarecrows	pass		
+cards/mana/LimitPerTurnTest#test_MultipleScarecrows	pass		open: an answer nobody asked for (3 times)
 cards/mana/ManaFlareTest#testIsland	pass		
 cards/mana/ManaFlareTest#testWateryGrave	pass		
 cards/mana/ManaPoolTest#test_ConditionalMana_MultipleSpells	pass		
@@ -4294,7 +4294,7 @@ cards/rules/ManaAbilityActivationTriggersTest#test_IllusionistsBracers_EquippedC
 cards/rules/ManaAbilityActivationTriggersTest#test_IllusionistsBracers_NotEquippedCreatureAbility_NoCopy	pass		
 cards/rules/ManaAbilityActivationTriggersTest#test_KurkeshOnakkeAncient_ArtifactAbility_Copy	pass		
 cards/rules/ManaAbilityActivationTriggersTest#test_KurkeshOnakkeAncient_NonArtifactAbility_NoTrigger	pass		
-cards/rules/ManaAbilityActivationTriggersTest#test_MagusLuceaKane_ManaAbilityWithX_UsesUpDelayedTrigger	pass	tests/cr/r605_003_triggers_on_mana_abilities.rs::a_mana_ability_with_x_uses_up_magus_lucea_kanes_delayed_trigger	an engine bug it found, fixed
+cards/rules/ManaAbilityActivationTriggersTest#test_MagusLuceaKane_ManaAbilityWithX_UsesUpDelayedTrigger	pass	tests/cr/r605_003_triggers_on_mana_abilities.rs::a_mana_ability_with_x_uses_up_magus_lucea_kanes_delayed_trigger	an engine bug it found, fixed; open: an answer nobody asked for
 cards/rules/ManaAbilityActivationTriggersTest#test_NotManaAbilityTriggers_OpponentManaAbilities_NoTriggers	pass		
 cards/rules/ManaAbilityActivationTriggersTest#test_NotManaAbilityTriggers_OwnManaAbilities_NoTriggers	pass		
 cards/rules/ManaAbilityActivationTriggersTest#test_Powerleech_OpponentArtifactManaAbilities_LifeForEach	pass		

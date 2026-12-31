@@ -3086,6 +3086,9 @@ Two errors in Grand Melee, both older than the item, that its review found by re
   what it is, its X and what was spent on it (`mana_activations.rs`). Magus Lucea Kane, Unbound Flourishing, Vazi and Sunken Palace trigger, and copy nothing (register `mana-abilities-cant-be-copied`). XMage's `ManaAbilityActivationTriggersTest` passes.
 - ~~**What produced a mana is judged as it is when the mana is spent, not as it was when it made the mana** (M; 106.3).~~ **Fixed (engine-fixes-dec25-1, Dec 31):** a mana keeps what its source was (`mana_provenance.rs`; register `mana-keeps-what-its-source-was`, provisional). "Mana from creatures" also counted Elvish Spirit
   Guide's, a card in a hand, for Inga and Esika.
+- **Five of XMage's tests that fail since cards they use are supported, not looked at** (played on Dec 31 with its code of that day; the index says `untranslated` or doesn't have them): `ShaiHuludTest#testNoPermanentsDestroyed` (with nothing destroyed, "For each player who controlled a permanent destroyed this
+  way, search your library ..." still searches, so Ob Nixilis, Unshackled triggers: probably our bug), `KrovikanVampireTest#test_MeldedCreatureDamagedAndDied_...`, `#test_MutatedCreatureDamagedAndDied_...` and `#test_MutatedUnderTokenDamagedAndDied_...` (the cards of a melded or merged creature that died aren't all returned), and
+  `AdjusterCostTest#test_modifyCost_WhtzTheBibliophile_249Cards` (perhaps only how the starting deck is translated). `xmage-tests <checkout> --index` would bring the index up to date.
 - The failures of XMage's tests beyond the first 1,000 (`fail` in `docs/xmage-tests/index.tsv`), most not looked at yet: `docs/agents/items/outside-sources.md`, "xmage-tests-2".
 
 ## Left by the review of user-decisions-dec23-d, points 13, 14, 18 and 25 (Dec 24)

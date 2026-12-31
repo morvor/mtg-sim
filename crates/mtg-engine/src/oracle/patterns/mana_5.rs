@@ -526,14 +526,23 @@ mod tests {
     }
 
     fn spell_quality_wordings_in(ctx: &CompileContext) {
-        for l in [
-            "each spell you cast has split second if mana from an artifact was spent to cast it",
-            "the first spell you cast each turn that mana from a treasure was spent to cast has cascade",
-            "each creature spell you cast has flying if mana from a creature was spent to cast it",
+        for (l, from) in [
+            (
+                "each spell you cast has split second if mana from an artifact was spent to cast it",
+                "permanent type:Artifact",
+            ),
+            (
+                "the first spell you cast each turn that mana from a treasure was spent to cast has cascade",
+                "source subtype:Treasure",
+            ),
+            (
+                "each creature spell you cast has flying if mana from a creature was spent to cast it",
+                "permanent type:Creature",
+            ),
         ] {
             let a = spells_with_mana_from(l, l, ctx).unwrap_or_else(|| panic!("{l}"));
             let s = format!("{a:?}");
-            assert!(s.contains("spent some:permanent type"), "{l}: {s}");
+            assert!(s.contains(&format!("spent some:{from}")), "{l}: {s}");
         }
         // Not a spell group: refused.
         assert!(spells_with_mana_from(
