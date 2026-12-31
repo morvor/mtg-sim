@@ -310,6 +310,13 @@ pub fn could_cast_during_resolution(g: &mut Game, p: PlayerId, card: ObjectId, f
         .any(|face| could_cast_face_during_resolution(g, p, card, face, free, true))
 }
 
+/// Whether [`play_during_resolution`] could do anything with `card` now: cast it
+/// ([`could_cast_during_resolution`]), or play it as a land (CR 305.2a, 305.3).
+pub fn could_play_during_resolution(g: &mut Game, p: PlayerId, card: ObjectId, free: bool) -> bool {
+    g.check_land_play_during_resolution(p, card).is_ok()
+        || could_cast_during_resolution(g, p, card, free)
+}
+
 /// Whether `p` could begin to cast `card` as `face` while a spell or ability resolves (CR
 /// 608.2g) in one of the ways [`cast_during_resolution_as`] would offer: no prohibition
 /// and its costs payable (CR 601.3), the mandatory additional costs among them ("As an
@@ -2527,6 +2534,10 @@ impl Game {
         card: ObjectId,
         opt: CastOption,
     ) -> Result<ObjectId, Illegal> {
+        // A card that has left the zone it was in is another object now (CR 400.7).
+        if self.obj(card).next.is_some() {
+            return Err(Illegal("that card isn't there anymore".into()));
+        }
         // A spell cast while another spell or ability resolves ignores only the timing
         // permissions based on its card type (CR 608.2g); its own "Cast this spell only
         // ..." restrictions still apply (CR 601.3).

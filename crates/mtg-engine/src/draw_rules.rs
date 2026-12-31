@@ -400,7 +400,7 @@ pub(crate) fn could_untap(g: &Game, o: ObjectId) -> bool {
 
 /// Whether which objects or players `what` is is settled before an instruction about them is
 /// carried out ([`settled`]).
-fn settled_objects(what: &Sel, ctx: &Ctx) -> bool {
+pub(crate) fn settled_objects(what: &Sel, ctx: &Ctx) -> bool {
     fn named(what: &Sel, ctx: &Ctx) -> bool {
         match what {
             Sel::Target(_)
@@ -562,9 +562,21 @@ pub(crate) fn something_to_change(g: &Game, e: &Effect, ctx: &Ctx) -> Option<boo
     }
 }
 
-/// [`something_to_move`] or [`something_to_change`].
+/// Whether there's still a card for the instruction `e` to cast or play ("you may cast that card
+/// without paying its mana cost"). `None` if it's another instruction, or if which card isn't
+/// settled yet.
+fn something_to_play(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
+    let (Effect::CastCard { what, .. } | Effect::PlayCard { what, .. }) = e else {
+        return None;
+    };
+    settled(g, what, ctx).map(|there| !there.is_empty())
+}
+
+/// [`something_to_move`], [`something_to_change`] or [`something_to_play`].
 pub(crate) fn something_there(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
-    something_to_move(g, e, ctx).or_else(|| something_to_change(g, e, ctx))
+    something_to_move(g, e, ctx)
+        .or_else(|| something_to_change(g, e, ctx))
+        .or_else(|| something_to_play(g, e, ctx))
 }
 
 /// Whether the instruction `e` to tap or untap certain permanents ("tap or untap target

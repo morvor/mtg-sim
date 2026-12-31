@@ -189,16 +189,19 @@ impl Game {
                 self.exec(effect, ctx);
                 ctx.prev_chosen = ctx.prev_happened;
             }
-            // "You may cast the copies": with several cards, the player chooses for each
-            // whether to cast it (none, one, or all of them; Starfield Vocalist ruling).
+            // "You may cast the copies", "you may cast up to one target instant card and/or up
+            // to one target sorcery card": the player chooses for each whether to cast it
+            // (none, one, or all of them; Starfield Vocalist ruling), but not for one that has
+            // left or can't be cast (CR 608.2d).
             Effect::May { effect, .. }
-                if matches!(&**effect, Effect::CastCard { what: what @ Sel::Var(_), optional: false, .. }
-                    if self.resolve_objects(what, ctx).len() > 1) =>
+                if matches!(&**effect, Effect::CastCard { what, optional: false, .. }
+                    if crate::draw_rules::settled_objects(what, ctx)) =>
             {
                 if let Effect::CastCard {
                     who, what, free, ..
                 } = &**effect
                 {
+                    let several = self.resolve_objects(what, ctx).len() > 1;
                     let each = Effect::CastCard {
                         who: who.clone(),
                         what: what.clone(),
@@ -206,8 +209,8 @@ impl Game {
                         optional: true,
                     };
                     self.exec(&each, ctx);
-                    ctx.prev_happened = true;
-                    ctx.prev_chosen = true;
+                    ctx.prev_happened |= several;
+                    ctx.prev_chosen = ctx.prev_happened;
                 }
             }
             Effect::May { who, effect } => {
@@ -2585,8 +2588,7 @@ impl Game {
                     Some(v) => v.iter().map(|(o, _)| *o).collect(),
                     None => self.resolve_objects(what, ctx),
                 };
-                // A card put into a hidden zone can't be found (CR 400.7j).
-                objs.retain(|o| self.obj(*o).stand_in.is_none());
+                objs = self.found_to_play(what, objs, ctx);
                 // Casting several of them: the player chooses the order in which they're
                 // cast (rulings of Dance with Calamity, Mizzix's Mastery, ...), then
                 // whether to cast each in turn.
@@ -2604,6 +2606,10 @@ impl Game {
                 let limit = crate::spell_choice::total_mana_value_limit(self, what, ctx);
                 let mut spent = 0i64;
                 for (k, o) in objs.clone().into_iter().enumerate() {
+                    // One that casting another of them moved (exiled as part of its cost).
+                    if !self.is_live(o) {
+                        continue;
+                    }
                     // A card that can't be cast now (its own "cast only during combat",
                     // a prohibition, no legal target) isn't offered (CR 608.2g, 601.3).
                     if *optional && !crate::casting::could_cast_during_resolution(self, p, o, *free)
@@ -2706,6 +2712,7 @@ impl Game {
                 let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
                 let mut played = false;
                 let mut cards = self.resolve_objects(what, ctx);
+                cards = self.found_to_play(what, cards, ctx);
                 // Several cards ("the exiled card" of a hideaway ability that triggered
                 // twice, CR 607.3): the player plays them one after another, in an order
                 // they choose.
@@ -2718,6 +2725,14 @@ impl Game {
                     cards = order.into_iter().map(|i| cards[i]).collect();
                 }
                 for o in cards {
+                    // Gone, or not to be played now (CR 608.2d): a land in another player's
+                    // turn, a spell without a target.
+                    if !self.is_live(o)
+                        || *optional
+                            && !crate::casting::could_play_during_resolution(self, p, o, *free)
+                    {
+                        continue;
+                    }
                     let prompt = || crate::prompts::whether_to(self, p, "Play", o, *free);
                     if let Some(prompt) = optional.then(prompt) {
                         if !self.ask_yes_no(p, Some(o), &prompt, true) {
@@ -3404,6 +3419,20 @@ impl Game {
             Entity::Object(n) => vec![n],
             Entity::Player(_) => vec![],
         }
+    }
+
+    /// The cards among `objs`, those `what` selects, that an instruction to cast or play them
+    /// finds: not what has left the zone it was in, which is another object now (CR 400.7),
+    /// unless an earlier part of the effect or the cost moved it ([`Self::found_to_move`]), nor
+    /// what was put into a hidden zone (CR 400.7j).
+    fn found_to_play(&self, what: &Sel, objs: Vec<ObjectId>, ctx: &Ctx) -> Vec<ObjectId> {
+        let mut found: Vec<ObjectId> = Vec::with_capacity(objs.len());
+        for o in (objs.into_iter()).flat_map(|o| self.found_to_move(what, o, ctx)) {
+            if self.is_live(o) && self.obj(o).stand_in.is_none() && !found.contains(&o) {
+                found.push(o);
+            }
+        }
+        found
     }
 
     /// [`Self::found_after_move`], each of the cards and tokens a melded or merged permanent

@@ -1035,3 +1035,223 @@ fn a_commander_put_into_the_command_zone_isnt_offered_to_be_exiled() {
         assert_eq!(t.in_hand(P0, "Kami of Ancient Law"), !moved);
     }
 }
+
+/// The zones in which there's a card (or a copy) named `name`.
+fn everywhere(t: &TestGame, name: &str) -> Vec<Zone> {
+    (t.g.objects.iter())
+        .filter(|o| t.g.is_live(o.id) && o.card.as_ref().is_some_and(|d| d.name == name))
+        .map(|o| o.zone)
+        .collect()
+}
+
+/// Mana of every type for P0, more than any card here costs.
+fn rich(t: &mut TestGame) {
+    use mtg_engine::mana::ManaType::*;
+    for ty in [W, U, B, R, G, C] {
+        t.g.players[P0.idx()].mana_pool.add_type(ty, 10);
+    }
+}
+
+#[test]
+fn a_card_that_has_left_isnt_offered_to_be_cast() {
+    cr!("608.2d", "608.2g", "400.7");
+    interp!("impossible-choice-options-not-offered");
+    // "At the beginning of your end step, if you gained life this turn, you may cast this creature
+    // from your graveyard"; "Whenever another Phoenix you control dies, you may cast this card from
+    // your graveyard". It's cast from there, or not at all: what it became isn't that card.
+    for name in ["Sproutback Trudge", "Syrix, Carrier of the Flame"] {
+        supported(name);
+        for gone in [false, true] {
+            let mut t = TestGame::new(2);
+            let card = t.graveyard(P0, name);
+            if name == "Sproutback Trudge" {
+                t.set_step(P0, Step::PostcombatMain);
+                t.g.gain_life(P0, 3);
+                t.advance_to(P0, Step::End);
+            } else {
+                let phoenix = t.battlefield(P0, "Skarrgan Firebird");
+                t.g.destroy(phoenix, None);
+            }
+            t.settle();
+            if gone {
+                exile_from_graveyard(&mut t, card);
+            }
+            rich(&mut t);
+            assert_eq!(resolve_agreeing(&mut t), usize::from(!gone), "{name}");
+            let want = if gone { Zone::Exile } else { Zone::Stack };
+            assert_eq!(everywhere(&t, name), vec![want], "{name}");
+        }
+    }
+    // Power Pack: "... exile target instant or sorcery card from your graveyard chosen at random.
+    // At the beginning of your next upkeep, you may cast that card without paying its mana cost."
+    // Not once it has left exile, even if it has come back.
+    supported("Power Pack");
+    for (moves, castable) in [
+        (vec![], true),
+        (vec![Zone::Graveyard(P0)], false),
+        (vec![Zone::Hand(P0)], false),
+        (vec![Zone::Graveyard(P0), Zone::Exile], false),
+    ] {
+        let mut t = TestGame::new(2);
+        let pack = t.battlefield(P0, "Power Pack");
+        let card = t.graveyard(P0, "Divination");
+        attacks(&mut t, pack, &[], Step::CombatDamage);
+        t.resolve_all();
+        assert_eq!(t.zone(card), Zone::Exile);
+        for zone in &moves {
+            let now = t.g.current(card);
+            t.g.move_object(now, *zone, MoveCause::Effect, None);
+        }
+        let last = moves.last().copied().unwrap_or(Zone::Exile);
+        t.advance_to(P1, Step::Upkeep);
+        t.advance_to(P0, Step::Upkeep);
+        t.settle();
+        assert_eq!(resolve_agreeing(&mut t), usize::from(castable), "{moves:?}");
+        let want = if castable { Zone::Stack } else { last };
+        assert_eq!(everywhere(&t, "Divination"), vec![want], "{moves:?}");
+    }
+    // Surge to Victory: "Whenever a creature you control deals combat damage to a player this turn,
+    // copy the exiled card. You may cast the copy without paying its mana cost." There's no copy of
+    // a card that isn't in exile, so nothing to cast.
+    supported("Surge to Victory");
+    for gone in [false, true] {
+        let mut t = TestGame::new(2);
+        let card = t.graveyard(P0, "Divination");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        rich(&mut t);
+        let surge = t.hand(P0, "Surge to Victory");
+        t.cast_with(P0, surge, &[e(card)]).expect("cast");
+        t.resolve();
+        assert_eq!(t.zone(card), Zone::Exile);
+        if gone {
+            let now = t.g.current(card);
+            t.g.move_object(now, Zone::Hand(P0), MoveCause::Effect, None);
+        }
+        attacks(&mut t, bears, &[], Step::CombatDamage);
+        assert_eq!(resolve_agreeing(&mut t), usize::from(!gone));
+        assert_eq!(t.stack_len(), usize::from(!gone));
+    }
+}
+
+#[test]
+fn each_of_several_cards_is_cast_or_not_and_only_from_where_it_was() {
+    cr!("608.2g", "608.2d", "400.7", "601.2h");
+    interp!("impossible-choice-options-not-offered");
+    ruling!(
+        "Finale of Promise",
+        "first you cast the target instant card and/or the target sorcery card in either order"
+    );
+    ruling!(
+        "Finale of Promise",
+        "once you cast that card once, it can't be cast a second time"
+    );
+    // "You may cast up to one target instant card and/or up to one target sorcery card from your
+    // graveyard each with mana value X or less without paying their mana costs."
+    supported("Finale of Promise");
+    supported("Harvest Pyre");
+    let finale = |t: &mut TestGame, instant: ObjectId, sorcery: ObjectId| {
+        rich(t);
+        let card = t.hand(P0, "Finale of Promise");
+        (t.cast(P0, card).x(4))
+            .targets(&[e(instant)])
+            .targets(&[e(sorcery)])
+            .go();
+        t.clear_answers();
+    };
+    // Either of them, both, or neither.
+    for (first, second) in [(true, true), (true, false), (false, true), (false, false)] {
+        let mut t = TestGame::new(2);
+        let instant = t.graveyard(P0, "Think Twice");
+        let sorcery = t.graveyard(P0, "Divination");
+        finale(&mut t, instant, sorcery);
+        t.answer(P0, DecisionKind::Order, Answer::Indices(vec![0, 1]));
+        t.answer_yes(P0, first).answer_yes(P0, second);
+        let from = t.asked().len();
+        t.resolve();
+        assert_eq!(questions(&t, from), 2);
+        for (name, cast) in [("Think Twice", first), ("Divination", second)] {
+            let want = if cast { Zone::Stack } else { Zone::Graveyard(P0) };
+            assert_eq!(everywhere(&t, name), vec![want], "{first} {second}");
+        }
+    }
+    // Harvest Pyre: "As an additional cost to cast this spell, exile X cards from your graveyard."
+    // The sorcery card exiled that way can't be cast any more; cast first, it can't be exiled.
+    for order in [[0, 1], [1, 0]] {
+        let mut t = TestGame::new(2);
+        let instant = t.graveyard(P0, "Harvest Pyre");
+        let sorcery = t.graveyard(P0, "Divination");
+        let wurm = t.battlefield(P1, "Craw Wurm");
+        finale(&mut t, instant, sorcery);
+        t.answer(P0, DecisionKind::Order, Answer::Indices(order.to_vec()));
+        t.answer_yes(P0, true).answer_yes(P0, true);
+        let pyre_first = order == [0, 1];
+        t.answer(P0, DecisionKind::X, Answer::Number(i64::from(pyre_first)));
+        t.answer_targets(P0, &[e(wurm)]);
+        let from = t.asked().len();
+        t.resolve();
+        assert_eq!(questions(&t, from), if pyre_first { 1 } else { 2 });
+        assert_eq!(everywhere(&t, "Harvest Pyre"), vec![Zone::Stack]);
+        let want = if pyre_first { Zone::Exile } else { Zone::Stack };
+        assert_eq!(everywhere(&t, "Divination"), vec![want], "{order:?}");
+    }
+    // Incubation // Incongruity is a sorcery card and an instant card: the target of both, but
+    // cast once.
+    let mut t = TestGame::new(2);
+    let split = t.graveyard(P0, "Incubation // Incongruity");
+    t.battlefield(P1, "Craw Wurm");
+    finale(&mut t, split, split);
+    t.answer_yes(P0, true).answer_yes(P0, true);
+    let from = t.asked().len();
+    t.resolve();
+    assert_eq!(questions(&t, from), 1);
+    assert_eq!(
+        everywhere(&t, "Incubation // Incongruity"),
+        vec![Zone::Stack]
+    );
+}
+
+#[test]
+fn a_card_that_cant_be_played_now_isnt_offered() {
+    cr!("608.2d", "608.2g", "305.2b", "305.3", "601.3");
+    interp!("impossible-choice-options-not-offered");
+    ruling!(
+        "Djinn of Wishes",
+        "you can play it only if it's your turn and you haven't yet played a land this turn"
+    );
+    // "Reveal the top card of your library. You may play that card without paying its mana cost. If
+    // you don't, exile it."
+    supported("Djinn of Wishes");
+    for (card, turn, land_played, playable) in [
+        ("Forest", P0, false, true),
+        ("Forest", P0, true, false),
+        ("Forest", P1, false, false),
+        ("Divination", P1, false, true),
+        // No artifact or enchantment to destroy.
+        ("Disenchant", P0, false, false),
+    ] {
+        let mut t = TestGame::new(2);
+        let djinn = t.battlefield(P0, "Djinn of Wishes");
+        t.g.add_counters(e(djinn), "wish", 1, None);
+        t.library_top(P0, card);
+        t.set_step(turn, Step::PrecombatMain);
+        if land_played {
+            let land = t.hand(P0, "Island");
+            t.play_land(P0, land).expect("played");
+        }
+        rich(&mut t);
+        t.g.turn.priority = Some(P0);
+        t.activate(P0, djinn, 0, &[]).expect("activated");
+        let case = format!("{card} {turn:?} {land_played}");
+        assert_eq!(
+            resolve_agreeing(&mut t),
+            usize::from(playable),
+            "{case}"
+        );
+        let want = match (playable, card) {
+            (false, _) => Zone::Exile,
+            (true, "Forest") => Zone::Battlefield,
+            _ => Zone::Stack,
+        };
+        assert_eq!(everywhere(&t, card), vec![want], "{case}");
+    }
+}
