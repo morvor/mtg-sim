@@ -3439,3 +3439,10 @@ All S, and older than the item.
 
 - **Eight questions not fetched**: 6477, 6514, 6670, 6886, 7167, 7233, 7419 and 7758 (the site refused further requests, HTTP 429). They stay
   `open` in `docs/rulesguru/index.tsv` and in batch `rg-11`; how to ask for them: `docs/agents/items/rulesguru.md`.
+
+## Left by rulings-oct26-4 (Dec 31)
+
+- **A copy of a merged permanent with a flipped flip card under its topmost component** (S; found by the item's review; `merge.rs`, `flip.rs`): Gemrazer on
+  top of a flipped Akki Lavarunner has Tok-Tok's abilities (731.2h), and so does a Clone of it, though the Clone isn't flipped. By 707.3 ("as modified by the
+  copy's status") it should have Akki Lavarunner's, and Tok-Tok's once it flips. A copy of a flip card, or of a merged permanent with one on top, is right
+  (`flip::copy_values_by_status`); the copiable values don't say which of the abilities come from which of the components under it.

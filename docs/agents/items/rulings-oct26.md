@@ -88,5 +88,8 @@ Resistance; its mana value stays 3.
 ## Left open by rulings-oct26-4
 
 Nothing of its own. Star Trek Commander's texts are all cited (Merciful Mandate's and U.S.S. Defiant's by cards7-combat, with further situations in
-`tests/rulings/r_oct26_4_mandate.rs`). The 9 texts still OPEN are those of cards7-history above (All Good Things..., H.M.S. Bounty) and the six older ones,
-each with its reason in `docs/rulings-uncovered.tsv`: Attempted Murder, Clown Car, Drop Tower, Invoke the Firemind, Lore Seeker and Tenacious Pup.
+`tests/rulings/r_oct26_4_mandate.rs`), and so is Oracle of the Alpha's joke about Yargle. The review found the cards' neighbours less right than the cards:
+copies of merged, flipped and double-faced permanents (`tests/cr/r731_merging_and_copying.rs`, `tests/rulings/r_oct26_4_review.rs`; one rare case left in
+`docs/agents/engine-gaps.md`) and cards revealed instead of a draw (`tests/actions/a701_020_reveal.rs`). The 9 texts still OPEN are those of cards7-history
+above (All Good Things..., H.M.S. Bounty) and the six older ones, each with its reason in `docs/rulings-uncovered.tsv`: Attempted Murder, Clown Car, Drop
+Tower, Invoke the Firemind, Lore Seeker and Tenacious Pup.
