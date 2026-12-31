@@ -899,7 +899,9 @@ impl Game {
                 .permanents()
                 .filter(|o| o.controller == active && o.tapped)
                 .map(|o| o.id)
-                .filter(|id| !self.doesnt_untap(*id))
+                // Nor one that "can't become untapped": no limit counts it, and nothing
+                // replaces what can't happen (CR 614.17c).
+                .filter(|id| !self.doesnt_untap(*id) && crate::draw_rules::could_untap(self, *id))
                 .collect();
             self.choose_untaps(active, &mut to_untap);
             self.limit_untaps(active, &mut to_untap);

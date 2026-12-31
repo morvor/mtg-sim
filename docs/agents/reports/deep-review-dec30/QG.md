@@ -1,0 +1,3 @@
+# Questions G
+G1 (id 160). One player goads a creature twice with different durations: first "until your next turn" (Disrupt Decorum, 701.15a), then for longer (Kang, Suspicious Captain; read its Oracle text and look for other cards that goad for a stated duration), or the other way round. When the first goading ends, is the creature still goaded by that player? Consider 701.15a-d word for word (a creature goaded again by the same player: "has no effect"?), with the history of each subrule and why it was written,
+   611.2a, the rulings and release notes of every card that goads for a duration or "for as long as", and Wizards' staff answers.
