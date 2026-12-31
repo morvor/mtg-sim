@@ -168,8 +168,11 @@ simultaneous event compared as one step, what's done instead of part of it inclu
      several put them: `CounterPart::by_effect`) or creates the tokens (not a cost's: Varchild's
      War-Riders); of the effects on them, whether their words are "if an effect would"
      (`effect_only`; ours has `ReplacementEvent::CreateTokensByEffect` for tokens). What another
-     effect makes of that is each side's own to work out. Before, "if an effect would put"
-     on the counters of a cost, of damage or of a turn-based action was skipped.
+     effect makes of that is each side's own to work out. Whether an effect puts or creates
+     them in the first place is what our engine says: a mistake in that isn't found here, but
+     by the engine's tests (`tests/cr/r614_016_*.rs`, `tests/rulings/counters_put_together.rs`).
+     Before, "if an effect would put" on the counters of a cost, of damage or of a turn-based
+     action was skipped.
    - "If your life total would be reduced to 0 or less, instead transform this creature and your
      life total becomes 3. Then if this creature didn't transform this way, you lose the game."
      (Enduring Angel) is the reference's `life_reduced`. The reference has no transforming: the
@@ -315,7 +318,8 @@ simultaneous event compared as one step, what's done instead of part of it inclu
   only, so that random games put such cards together.
 - A corpus deck (`decks/corpus.txt`): the corpus's cards and their enablers.
 - `damage <from> <count>` (`damage.rs`): boards at random with a few of the permanents with an
-  effect on damage (and Enduring Angel, since replace-ref-614-16), shield counters, shields and redirections by spells, and one batch of damage;
+  effect on damage (since replace-ref-614-16 with Enduring Angel, and with +1/+1 counters on the
+  creatures whose effect is about them), shield counters, shields and redirections by spells, and one batch of damage;
   more of them put effects together in a minute than thousands of games do. The players choose at
   random (a difference on a board where a shield was divided among several recipients is at the
   reading `shield-divided-among-recipients`: ours asks for it before anything else); with

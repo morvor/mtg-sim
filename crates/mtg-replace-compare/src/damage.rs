@@ -248,6 +248,7 @@ impl Board {
             only_from: None,
             shares_a_shield: false,
         };
+        let mut counters = Numbers(seed.rotate_left(32));
         for _ in 0..1 + n.below(4) {
             // (More of P0's than of P1's: several one player chooses among.)
             let p = n.one_of(&[P0, P0, P1]);
@@ -257,11 +258,18 @@ impl Board {
             let chars = &b.t.g.obj(c).chars;
             let attaches = chars.has_subtype("Aura") || chars.has_subtype("Equipment");
             let creature = chars.is_creature();
+            // The effects of many last while the creature has counters, which it enters with.
+            let has_counters = creature && chars.rules_text.contains("+1/+1 counter");
             if attaches {
                 b.t.g.attach(c, Entity::Object(n.one_of(&creatures)));
             }
             if creature {
                 creatures.push(c);
+            }
+            if has_counters {
+                let k = 1 + counters.below(3) as u32;
+                b.t.g.add_counters(Entity::Object(c), "+1/+1", k, None);
+                b.effects.push(format!("{k} counters on it"));
             }
         }
         if n.below(4) == 0 {

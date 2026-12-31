@@ -87,6 +87,31 @@ pub fn followup_each_event(e: &Effect) -> bool {
     )
 }
 
+/// Adds a prevention effect's additional instruction (CR 615.5) to those of the other effects
+/// applied to the same damage: in the order they were applied, but counters put or removed come
+/// first, whichever damage was looked at first. They're put "at the same time the damage is
+/// prevented" (Test of Faith's ruling) and removed "simultaneously" (Polukranos, Unchained's; a
+/// shield counter, CR 122.1c, "at the same time", Family's Favor's), while damage such an effect
+/// deals is dealt "immediately afterward" (Acolyte's Reward's). See register
+/// `counters-of-a-prevention-come-before-what-another-prevention-does`.
+pub fn add_followup(list: &mut Vec<(u64, Ctx, Effect)>, followup: (u64, Ctx, Effect)) {
+    fn about_counters(e: &Effect) -> bool {
+        match e {
+            Effect::AddCounters { .. } | Effect::RemoveCounters { .. } => true,
+            // (Bloatfly Swarm's starts with how many it has removed so far.)
+            Effect::Seq(v) => (v.iter())
+                .find(|e| !matches!(e, Effect::StoreValue { .. }))
+                .is_some_and(about_counters),
+            _ => false,
+        }
+    }
+    let at = match about_counters(&followup.2) {
+        true => list.iter().position(|(_, _, e)| !about_counters(e)),
+        false => None,
+    };
+    list.insert(at.unwrap_or(list.len()), followup);
+}
+
 /// Whether the event a static prevention effect waits for is a certain source dealing damage
 /// ("If a spell you control would deal damage to an opponent", Hostility), not something
 /// being dealt damage ("If damage would be dealt to this creature", Undergrowth Champion):

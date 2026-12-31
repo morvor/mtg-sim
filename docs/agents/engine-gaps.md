@@ -3357,6 +3357,9 @@ All S, and older than the item.
   a cost sets, not the cards the ability triggered on.
 - **Library of Leng is offered for "You may discard a card. If you do, ..."** (S; older): that discard is a cost paid as the spell or ability
   resolves (118.12), as in "unless you discard a card", for which it isn't (`SpecialState::cost_discards`; its ruling: "costs aren't effects").
+  **Now a question for the user (replace-ref-614-16, Dec 31):** register `what-if-you-do-follows-is-done-by-an-effect`, with what rulings
+  and NetReps say. The two wordings mean the same (118.12a), so one of them is to change (Highway Robbery's "You may discard a card or
+  sacrifice a land. If you do, ..." is a cost here too).
 - **Over the Top still takes 0.6 s to compile in a debug build** (S, speed only; Morphic Tide 2.8 s -> 0.3 s): the patterns that split a clause at
   ", " and " and " try each part with and without the comma left at its end. Refusing clauses that end with a comma halves it, but Warren
   Weirding ("creates two 1/1 black Goblin Rogue creature tokens, and those tokens gain haste") needs one.
@@ -3445,7 +3448,12 @@ All S, and older than the item.
 
 ## Left by replace-ref-614-16 (Dec 31)
 
-- **"You may create a token. If you do, ..." and "if an effect would create"** (XS; a question for the rules, no card known to be played wrongly). By CR 118.12 such an
-  instruction is a cost paid as the spell or ability resolves, and a cost isn't an effect (614.16, register `tokens-of-a-cost-a-replacement-effect-changed-are-created-by-an-effect`);
-  the engine has the tokens created by the effect that says so, so Doubling Season applies, and the comparison states the same fact to the reference. What the
-  reference was told isn't evidence for either.
+- **"You may create a token. If you do, ..." and "if an effect would create"** (XS; a question for the user, register
+  `what-if-you-do-follows-is-done-by-an-effect`): by CR 118.12 such an instruction is a cost paid as the spell or ability resolves, and a cost isn't an
+  effect (614.16); the engine has the tokens created by the effect that says so, so Doubling Season applies. The comparison takes whether an effect
+  creates the tokens (or puts the counters) from the engine, so that the sides agree isn't evidence for either.
+- **A search for the mana value of a card whose characteristics are undefined finds cards with mana value 0** (S; older; `discard_rules.rs`,
+  `search_rules.rs`): Disciple of Deceit's nonland card, put on top of the library with Library of Leng, has no known mana value (701.9c), so the search
+  "can’t find any cards" (701.23c), as the NetRep has it for exactly these two (Nathan Long, Apr 28, 2014,
+  https://apps.magicjudges.org/forum/topic/9735/: "you can search your library, but you won't be able to find anything"). The engine reads the number
+  as 0 (107.2) and offers lands and other cards with mana value 0.

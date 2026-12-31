@@ -3096,9 +3096,9 @@ impl Game {
                     // still one application for all the damage dealt at once (CR 615.12a;
                     // register `prevention-additional-effect-once-for-unpreventable-damage`).
                     match self.prevention_followups.as_mut() {
-                        Some(list) if per_event => list.push((key, c, e)),
                         Some(list) => match list.iter_mut().find(|(k, c0, _)| {
-                            *k == key
+                            !per_event
+                                && *k == key
                                 && (!per_recipient || recipient(c0) == this)
                                 && (!about_source || source_of(c0) == this_source)
                         }) {
@@ -3111,13 +3111,7 @@ impl Game {
                                     .entry(crate::prevention::THAT_DAMAGE)
                                     .or_insert(0) += amount as i64;
                             }
-                            // A shield counter is removed as the damage would be dealt (Family's
-                            // Favor's ruling), so before what another effect does as well,
-                            // whichever damage was looked at first.
-                            None if crate::counter_rules::is_shield_prevention(&cand.key) => {
-                                list.insert(0, (key, c, e))
-                            }
-                            None => list.push((key, c, e)),
+                            None => crate::prevention::add_followup(list, (key, c, e)),
                         },
                         None => self.post_replacement_effects.push((c, e)),
                     }
