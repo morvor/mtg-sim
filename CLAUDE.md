@@ -200,6 +200,7 @@ MTG_SETTLE_SNAPSHOT=$PWD/target/settle-snap cargo test -p mtg-engine && cargo ru
 cargo run --release -p mtg-tools -- stack-diff --scenarios --games 50 --jobs 2   # targets and resolution vs crates/mtg-stack-ref (its README)
 MTG_STACK_SNAPSHOT=$PWD/target/stack-snap cargo test -p mtg-engine && cargo run --release -p mtg-tools -- stack-diff --snapshots target/stack-snap && rm -rf target/stack-snap
 cargo run --release -p mtg-tools -- xmage-tests <checkout> --jobs 4 --index   # play XMage's own tests, from a checkout outside this repository (docs/xmage-tests/README.md)
+cargo run --release -p mtg-tools -- parun-scenarios <checkout> --jobs 4 --index   # play the 45,000 scenarios of the Parun engine, likewise (docs/parun-scenarios/README.md)
 # Regenerate docs/verified-cards.tsv and docs/CARD_COVERAGE.md (before each milestone, after a
 # new card set or CR update). The sweep takes ~2.5 hours with 3 threads, so run it in four
 # chunks (one command each, ~40 min; they cover 34,000 cards, the pool is 32,672) and run

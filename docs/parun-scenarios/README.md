@@ -11,7 +11,7 @@ plays a situation of ours and cites the rules.
 
 ```sh
 git clone --depth 1 https://github.com/tfausak/parun <checkout>    # outside this repository
-cargo run --release -p mtg-tools -- parun-scenarios <checkout> --jobs 4 --report target/parun.txt    # all of them; about 2 minutes
+cargo run --release -p mtg-tools -- parun-scenarios <checkout> --jobs 4 --report target/parun.txt    # all of them; a minute and a half
 cargo run --release -p mtg-tools -- parun-scenarios <checkout> --shard 3/20 --jobs 4                 # every 20th, from the third
 cargo run --release -p mtg-tools -- parun-scenarios <checkout> --only copy/cr-707-2 --trace          # questions, answers, log
 cargo run --release -p mtg-tools -- parun-scenarios <checkout> --jobs 4 --index                      # and rewrite index.tsv
@@ -68,7 +68,14 @@ The two games don't always ask the same. Each of these is general, never for one
   `Agent::chance`; if it says nothing it's random, and noted.
 - A question only ours has (the order of things it doesn't think matters, which of two replacement effects applies first where it says
   that by a number of its own, which payment is meant) is played each way, up to 64 ways in all, until one fits everything the scenario says.
-  The pass is then *open*: it says that our game can come out like this.
+  The pass is then *open*: it says that our game can come out like this. A scenario that fails each way is told by the way that came nearest.
+- A question we ask where the scenario says nothing, because it takes the choice to be impossible (608.2d), is a failure, not a choice made for it.
+- Cards of a library that nobody can tell apart are any of those with that name; one that was looked at, or put back, is a new object once the
+  library is shuffled or put in order (701.20d-e), and is counted anew by `Name#2`.
+- What a question offers can be checked too (`view Prompt`): it's compared as our question is asked, before it's answered. If we never ask it,
+  the scenario counts as untranslated.
+- Special actions (playing a land, turning face up, suspending, ending an effect, ignoring one for a turn, discarding a card or paying life for mana where an
+  effect allows it) are taken like others, and offered or refused by name.
 
 ### What a pass leaves open
 
@@ -83,7 +90,9 @@ a pool carries (its colours are).
 
 `--perturb N` tests the runner: each scenario that passes is played again up to N times with one thing it says changed (a number
 off by one, tapped for untapped, a name left out of a list, a refusal said to be done, something done said to be refused), and must fail.
-@PERTURB@
+Over a tenth of the scenarios (4,000 that pass), 25 of 17,122 changes went unnoticed, 0.15%, all in passes that are open: a question that is tried each way
+found one that fits the changed scenario too (whether to tap or untap, when an answer nobody asked for was meant), or the change is to
+the order of things the scenario leaves to us.
 
 ## The index
 
@@ -111,10 +120,26 @@ never change an expected value to fit the engine. Fix an engine bug generally, w
 
 By directory, or for scenarios in none by the rule their name begins with (the tool prints this table):
 
-@TABLE@
+| Area | Scenarios | Pass | of them open | Fail | Untranslated |
+|---|---|---|---|---|---|
+| casual variants (900-905) | 886 | 367 | 68 | 28 | 491 |
+| combat (506-511) | 955 | 757 | 88 | 77 | 121 |
+| copies (707) | 370 | 273 | 64 | 31 | 66 |
+| layers (613) | 557 | 421 | 41 | 62 | 74 |
+| others, by subject | 7399 | 5616 | 988 | 461 | 1322 |
+| others, one card each for the most part | 33593 | 31673 | 5312 | 798 | 1122 |
+| replacement and prevention (614-616) | 869 | 627 | 185 | 69 | 173 |
+| teams and multiplayer (800-811) | 465 | 307 | 71 | 87 | 71 |
+| all | 45094 | 40041 | 6817 | 1613 | 3440 |
 
 What stops the most untranslated ones:
 
-@STOPS@
+- a check of what a question to a player offers (`view Prompt X`) other than objects, players, a number, modes, attackers or blockers, or of a
+  question we don't ask: 355. What was asked in the past (`view Asked`), what a player has seen (`view Witnessed`, `view Seers`) and
+  what dealt damage (`view DamageDealt`) are Parun's own records, with no equal here: 797.
+- cards we don't support (`docs/DEFERRED.md`: Contraptions, stickers and others) or that Parun made up (`Synthetic ...`).
+- a game begun from decks, with its mulligans (128), and subgames (24).
+- an answer said to be one the game didn't offer (99), an answer we've no question for that decides what follows: which costs are chosen (`answer ChooseCost`,
+  57), which mana is spent (32), bands (28).
 
 Written against commit cfbb1afe0 of Parun (Dec 2026).

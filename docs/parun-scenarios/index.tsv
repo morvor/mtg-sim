@@ -1799,7 +1799,7 @@ architect-of-the-untamed-pays-eight-energy-for-a-colorless-beast	pass
 archive-arbiter-destroys-a-noncreature-nonland-permanent-or-gains-four	pass		
 archive-trap-cannot-be-cast-for-0-when-only-its-own-controller-searched	pass		
 archive-trap-for-0-mills-13-after-an-opponent-searched-their-library	pass		open: a question only this engine asks
-archivist-of-gondor-crowns-you-on-your-commander-s-hit-and-draws-at-your-end-step	untranslated		no text: null
+archivist-of-gondor-crowns-you-on-your-commander-s-hit-and-draws-at-your-end-step	pass		
 archivist-of-gondor-leaves-an-opponent-s-crown-alone-and-draws-for-them-at-their-end-step	pass		
 archivist-of-oghma-gains-a-life-and-draws-when-an-opponent-searches	pass		
 archivist-taps-to-draw-a-card	pass		
@@ -1813,7 +1813,7 @@ archmages-newt-unsaddled-gives-an-instant-flashback-at-its-mana-cost	pass
 archon-of-absolution-taxes-each-creature-attacking-its-controller-by-one	pass		open: an answer nobody asked for
 archon-of-coronation-keeps-damage-from-costing-the-monarch-life	pass		
 archon-of-coronation-leaves-enduring-angel-no-loss-to-replace	pass		open: a question only this engine asks
-archon-of-coronation-stops-only-the-loss-damage-causes	untranslated		no text: null
+archon-of-coronation-stops-only-the-loss-damage-causes	untranslated		view CommanderDamage
 archon-of-cruelty-strips-the-target-opponent-on-entering-and-attacking	pass		
 archon-of-emeria-taps-opponents-nonbasic-lands-and-limits-each-player-to-one-spell	pass		
 archon-of-falling-stars-returns-an-enchantment-card-when-it-dies	pass		
@@ -2777,8 +2777,8 @@ azula-ruthless-firebender-still-counts-the-players-who-discarded-when-the-discar
 azure-beastbinder-strips-abilities-and-sets-a-creature-to-two-two-until-your-next-turn	pass		
 azure-fleet-admiral/azure-fleet-admiral-attacking-the-monarch-can-be-blocked-by-the-monarchs-teammate	pass		
 azure-fleet-admiral/azure-fleet-admiral-can-be-blocked-by-anyone-with-no-monarch	pass		
-azure-fleet-admiral/azure-fleet-admiral-cant-be-blocked-by-the-monarchs-creatures-and-can-by-a-third-players	untranslated		no text: null
-azure-fleet-admiral/azure-fleet-admiral-cant-be-blocked-once-the-defender-becomes-the-monarch-before-blocks	untranslated		no text: null
+azure-fleet-admiral/azure-fleet-admiral-cant-be-blocked-by-the-monarchs-creatures-and-can-by-a-third-players	pass		
+azure-fleet-admiral/azure-fleet-admiral-cant-be-blocked-once-the-defender-becomes-the-monarch-before-blocks	pass		
 azure-fleet-admiral/azure-fleet-admiral-crowns-you-as-it-enters-and-can-then-be-blocked	pass		
 azure-fleet-admiral/azure-fleet-admirals-block-stands-though-the-blockers-controller-then-becomes-the-monarch	pass		
 azure-mage-draws-a-card	pass		
@@ -7242,8 +7242,8 @@ coin/cr-705-1-goblin-bookie-reflips-molten-sentry-s-entry-flip	untranslated		uns
 coin/cr-705-1-goblin-bookie-reflips-molten-sentry-s-entry-flip--control	untranslated		unsupported card "Goblin Bookie"
 coin/cr-705-1-goblin-bookie-reflips-one-of-krark-s-thumb-s-coins-before-the-flipper-keeps-one	untranslated		view Prompt Rethrow
 coin/cr-705-1-mana-clash-has-alice-and-bob-each-flip-and-only-alice-s-flips-meet-her-krark-s-thumb	pass		open: a question only this engine asks
-coin/cr-705-1-two-coins-that-came-up-the-same-leave-nothing-to-choose	untranslated		no number: number
-coin/cr-705-1-without-the-thumb-the-one-coin-flipped-settles-the-flip	untranslated		no number: number
+coin/cr-705-1-two-coins-that-came-up-the-same-leave-nothing-to-choose	pass		open: a question only this engine asks
+coin/cr-705-1-without-the-thumb-the-one-coin-flipped-settles-the-flip	pass		
 coin/cr-705-2-a-call-the-coin-does-not-match-loses-the-flip	pass		
 coin/cr-705-2-a-call-the-coin-does-not-match-loses-the-flip--control	pass		
 coin/cr-705-2-a-call-the-coin-matches-wins-the-flip	pass		
@@ -9128,7 +9128,7 @@ cost/cr-119-4-activating-draws-a-card-and-subtracts-the-life	pass
 cost/cr-119-4-an-x-above-the-life-total-reverses-the-whole-casting	pass		
 cost/cr-119-4-lurking-evil-pays-half-of-7-rounded-up-and-becomes	pass		
 cost/cr-119-4b-greed-at-2-life-is-offered-pay-2-life	pass		
-cost/cr-119-4b-x-0-casts-pays-nothing-and-pumps-nothing	untranslated		no number: number
+cost/cr-119-4b-x-0-casts-pays-nothing-and-pumps-nothing	pass		
 cost/cr-121-8-a-land-drawn-mid-payment-cannot-be-the-discarded-land-card	untranslated		no card "Synthetic Wellspring Growth"
 cost/cr-121-8-a-land-drawn-mid-payment-cannot-be-the-discarded-land-card--control	untranslated		no card "Synthetic Wellspring Growth"
 cost/cr-121-8-magmatic-insight-alone-in-hand-is-not-offered-on-a-mid-payment-draw	untranslated		no card "Synthetic Wellspring Growth"
@@ -9324,7 +9324,7 @@ cost/cr-601-2g-treasure-cruise-delves-the-bears-ashnod-s-altar-sacrificed--token
 cost/cr-601-2g-ultimecia-exiles-the-petal-that-replaces-molt-tender-s-card	pass		
 cost/cr-601-2g-ultimecia-exiles-the-petal-that-replaces-molt-tender-s-card--token-control	pass		
 cost/cr-601-2g-urban-retreat-returns-the-elves-tapped-for-its-mana	pass		
-cost/cr-601-2h-a-creature-sacrificed-to-pay-a-cast-s-additional-cost-is-still-readabl	untranslated		no number: number
+cost/cr-601-2h-a-creature-sacrificed-to-pay-a-cast-s-additional-cost-is-still-readabl	pass		
 cost/cr-601-2h-a-division-short-of-the-count-pays-nothing	untranslated		answer ChooseCounterRemovalAmong
 cost/cr-601-2h-a-drum-answer-of-the-wrong-size-pays-nothing-at-all	pass		
 cost/cr-601-2h-a-fetch-land-beside-vilis-asks-no-order	untranslated		view Asked
@@ -9848,7 +9848,7 @@ counterspell/cr-601-2f-a-noncreature-card-in-the-graveyard-cannot-pay-it-either	
 counterspell/cr-608-2b-a-cancel-whose-target-already-left-the-stack	pass		
 counterspell/cr-608-2b-a-stifle-whose-ability-already-ceased-fizzles	pass		
 counterspell/cr-608-2b-an-evolved-piety-charm-finds-its-target-illegal-and	pass		
-counterspell/cr-608-2b-bolt-vs-bolt-through-the-priority-loop-the-second-fizzles	untranslated		no number: number
+counterspell/cr-608-2b-bolt-vs-bolt-through-the-priority-loop-the-second-fizzles	pass		
 counterspell/cr-608-2c-tishana-s-tidebinder-counters-a-creature-s-ability-and-strips-it-while-it-remains	pass		
 counterspell/cr-608-2c-tishana-s-tidebinder-counters-an-enchantment-s-ability-and-it-keeps-its-abilities	pass		
 counterspell/cr-608-2d-a-countered-magical-hack-is-never-asked-for-its-basic-land-types	pass		
@@ -10856,12 +10856,12 @@ damage-replacement/cr-614-9-no-redirect-no-move-the-whole-3-lands-on-the-victim	
 damage-replacement/cr-614-9-the-destination-left-the-game-all-5-stays-on-alice	pass		open: a question only this engine asks
 damage-replacement/cr-614-9-the-printed-narrowing-noncombat-damage-to-bob-is-not-redirected	pass		
 damage-replacement/cr-614-9-the-redirection-covers-the-creature-the-spell-named-and-not-the-other	pass		open: a question only this engine asks
-damage-replacement/cr-614-9-whole-card-the-attacker-s-combat-damage-is-dealt-to-the-attacker-instea	untranslated		no number: number
+damage-replacement/cr-614-9-whole-card-the-attacker-s-combat-damage-is-dealt-to-the-attacker-instea	pass		
 damage-replacement/cr-615-1-the-green-source-s-3-lands-and-the-black-and-red-sources-damage-is-prevented	untranslated		view DamageDealt
 damage-replacement/cr-615-1-the-same-bolt-at-the-goblin-piker-beside-the-capridor-is-not-prevented	pass		
 damage-replacement/cr-615-1-unpreventable-damage-to-something-else-applies-nothing-and-moves-no-cou	pass		
 damage-replacement/cr-615-10-the-ajani-steadfast-emblem-floors-damage-to-you-and-your-other-planeswalker-at-1	pass		
-damage-replacement/cr-615-12-a-redirect-is-not-a-prevention-unpreventable-damage-is-still-moved	untranslated		no number: number
+damage-replacement/cr-615-12-a-redirect-is-not-a-prevention-unpreventable-damage-is-still-moved	pass		
 damage-replacement/cr-615-12-control-without-spider-punk-the-same-bolt-is-prevented-and-the-tiger-loses-exact	pass		
 damage-replacement/cr-615-12-one-batch-the-excruciator-s-7-lands-and-the-piker-s-2-is-prevented	untranslated		view Prevented
 damage-replacement/cr-615-12-phantom-tiger-s-rider-takes-its-counter-off-damage-its-prevention-could-not-prev	pass		
@@ -12079,7 +12079,7 @@ dice/cr-706-1-the-players-tied-for-the-lowest-roll-reroll-until-one-is-lowest--c
 dice/cr-706-1-the-players-tied-for-the-lowest-roll-reroll-until-one-is-lowest--hexproof	untranslated		unsupported card "Ricochet"
 dice/cr-706-1a-a-dn-s-outcomes-are-numbered-from-1-to-n-both-ends-included	pass		open: a question only this engine asks
 dice/cr-706-1a-a-dn-s-outcomes-are-numbered-from-1-to-n-both-ends-included--control	untranslated		an answer that wasn't offered
-dice/cr-706-1a-the-face-is-bounded-by-the-die-and-the-result-is-not	untranslated		no number: number
+dice/cr-706-1a-the-face-is-bounded-by-the-die-and-the-result-is-not	pass		
 dice/cr-706-1a-the-offer-is-gated-on-the-die-the-card-names	pass		open: a question only this engine asks
 dice/cr-706-2-a-d8-rolled-as-a-cost-meets-every-replacement-and-modifier	untranslated		answer AdjustDieRoll
 dice/cr-706-2-a-decrease-moves-a-6-off-the-number-the-trigger-reads	untranslated		answer ChooseDieResult
@@ -12099,7 +12099,7 @@ dice/cr-706-2a-a-reroll-that-carries-a-cost--control	pass		open: a question only
 dice/cr-706-2a-a-reroll-that-carries-a-cost--control-2	untranslated		unsupported card "Wall of Fortune"
 dice/cr-706-2a-an-unpayable-cost-is-not-offered	untranslated		unsupported card "Wall of Fortune"
 dice/cr-706-2a-the-modifier-is-taken-only-once-each-turn	untranslated		view Prompt AdjustDieRoll
-dice/cr-706-2a-the-modifier-is-the-roller-s-to-decline	untranslated		no number: number
+dice/cr-706-2a-the-modifier-is-the-roller-s-to-decline	untranslated		answer ChooseDieResult
 dice/cr-706-2a-the-reroll-is-the-roller-s-to-decline	pass		open: a question only this engine asks (2 times)
 dice/cr-706-2a-the-roller-gets-a-mana-window-before-another-player-s-mana-cost-reroll	untranslated		no card "Synthetic Fortune's Toll"
 dice/cr-706-2a-two-free-offers-to-the-same-player-are-one-question	untranslated		answer ChooseDieResult
@@ -14181,7 +14181,7 @@ entry-replacement/cr-702-104a-bob-pays-tribute-so-his-vorinclex-doubles-the-coun
 entry-replacement/cr-702-104a-one-entry-s-counters-from-two-putters-are-each-scaled-by-their-own	pass		open: an answer nobody asked for (2 times), a question only this engine asks (3 times)
 entry-replacement/cr-702-104a-only-the-opponent-alice-named-is-asked	pass		
 entry-replacement/cr-702-104a-only-the-opponent-alice-named-is-asked--control	pass		
-entry-replacement/cr-702-104a-the-chosen-opponent-pays-so-it-enters-a-7-7-and-the-trigger-does-not	untranslated		no number: number
+entry-replacement/cr-702-104a-the-chosen-opponent-pays-so-it-enters-a-7-7-and-the-trigger-does-not	pass		
 entry-replacement/cr-702-104b-the-chosen-opponent-declines-so-tribute-wasn-t-paid-and-the-trigger-	pass		
 entry-replacement/cr-702-10b-the-goblin-that-took-haste-attacks-the-turn-it-entered	pass		
 entry-replacement/cr-702-136a-bob-s-riot-counter-is-halved-away-before-it-lands	pass		
@@ -15319,7 +15319,7 @@ faramir-field-commander-makes-nothing-when-faramir-is-the-chosen-ring-bearer	pas
 faramir-prince-of-ithilien/cr-506-2-faramir-draws-when-the-chosen-opponent-attacked-only-another-player	pass		
 faramir-prince-of-ithilien/cr-506-3-faramir-draws-when-the-chosen-opponent-attacked-only-your-planeswalker	pass		
 faramir-prince-of-ithilien/cr-508-1-faramir-makes-soldiers-when-the-chosen-opponent-attacked-you-with-a-creature-that-died	pass		open: a question only this engine asks
-faramir-steward-of-gondor-crowns-you-for-a-big-legend-and-makes-two-soldiers	untranslated		no text: null
+faramir-steward-of-gondor-crowns-you-for-a-big-legend-and-makes-two-soldiers	pass		open: a question only this engine asks
 faramir-steward-of-gondor-makes-no-soldiers-without-the-crown	pass		
 farbog-boneflinger-gives-a-target-creature-minus-two-minus-two-as-it-enters	pass		
 farewell-exiles-only-what-its-chosen-modes-name	pass		
@@ -16885,7 +16885,7 @@ garruks-harbinger-looks-at-that-many-cards-for-a-creature-or-garruk	pass
 garruks-packleader-may-draw-when-a-big-creature-enters	pass		
 garruks-uprising-draws-off-power-four-and-gives-trample	pass		
 garruks-warsteed-finds-garruk-in-the-library-and-or-graveyard	pass		open: an answer nobody asked for, something left to chance
-garrulous-sycophant-drains-each-opponent-only-while-you-are-the-monarch	untranslated		no text: null
+garrulous-sycophant-drains-each-opponent-only-while-you-are-the-monarch	pass		
 gary-clone-pumps-each-gary-clone-you-control-when-it-attacks	pass		
 garza-s-assassin-returns-to-hand-for-half-your-life-rounded-up	pass		
 garza-s-assassin-sacrifices-to-destroy-a-nonblack-creature	pass		
@@ -18039,7 +18039,7 @@ grave-sifter-returns-to-each-player-only-cards-of-the-type-that-player-chose	unt
 grave-strength-mills-three-then-counts-creature-cards-in-the-graveyard	pass		open: a question only this engine asks
 grave-titan-makes-two-zombies-as-it-enters-and-attacks	pass		open: a question only this engine asks (2 times)
 grave-upheaval-returns-a-creature-from-any-graveyard-with-haste	pass		
-grave-venerations-crowns-returns-a-creature-card-and-drains-on-death	untranslated		no text: null
+grave-venerations-crowns-returns-a-creature-card-and-drains-on-death	pass		
 gravebane-zombie-goes-to-the-top-of-its-library-when-it-dies	pass		
 gravebind-target-creature-can-t-be-regenerated-and-its-caster-draws-at-the-next-turn-s-upkeep	pass		
 graveblade-marauder-drains-per-creature-card-in-the-graveyard	pass		
@@ -21565,7 +21565,7 @@ keyword-trigger/cr-702-101a-whole-card-paying-w-b-drains-each-opponent-and	pass	
 keyword-trigger/cr-702-108a-a-creature-spell-pumps-nothing	pass		
 keyword-trigger/cr-702-108a-whole-card-casting-an-instant-makes-monastery-swiftspear-2-3	pass		
 keyword-trigger/cr-702-110b-exploiting-itself-still-fires-the-printed-exploits-trigger	pass		
-keyword-trigger/cr-702-115a-a-blocked-culling-drone-exiles-nothing	untranslated		no number: number
+keyword-trigger/cr-702-115a-a-blocked-culling-drone-exiles-nothing	pass		
 keyword-trigger/cr-702-115a-an-empty-library-exiles-nothing-and-loses-nobody	pass		
 keyword-trigger/cr-702-115a-the-exile-follows-whichever-opponent-was-attacked	pass		
 keyword-trigger/cr-702-115a-the-exile-follows-whichever-opponent-was-attacked--control	pass		
@@ -21639,7 +21639,7 @@ keyword-trigger/cr-702-85b-averna-acts-before-the-bottoming-when-cascade-exiles-
 keyword-trigger/cr-702-85b-averna-declined-leaves-every-exiled-land-for-the-bottom	fail		at the end: alice Library: expected [Named("Think Twice", 1), Named("Hill Giant"…
 keyword-trigger/cr-702-85b-averna-not-the-cascade-is-the-source-of-the-land-put-onto-the-battlefield	pass		
 keyword-trigger/cr-702-85b-averna-puts-a-chosen-exiled-land-onto-the-battlefield-tapped-before-the-cast	fail		at the end: alice Library: expected [Named("Think Twice", 1), Named("Hill Giant"…
-keyword-trigger/cr-702-85c-each-of-apex-devastator-s-four-printed-cascades-triggers	untranslated		no number: number
+keyword-trigger/cr-702-85c-each-of-apex-devastator-s-four-printed-cascades-triggers	pass		open: an answer nobody asked for, a question only this engine asks
 keyword-trigger/cr-702-86a-the-attacked-player-sacrifices-one-permanent-of-their-own-choosing	pass		
 keyword-trigger/cr-702-91a-each-other-attacking-creature-and-nothing-else	pass		open: a question only this engine asks
 keyword-trigger/cr-702-95a-another-creature-entering-pairs-with-the-wolfir	pass		
@@ -22198,7 +22198,7 @@ kumena-s-awakening-makes-each-player-draw-without-the-citys-blessing	pass
 kumena-tyrant-of-orazca-taps-another-merfolk-to-become-unblockable	untranslated		choice taps
 kumena-tyrant-of-orazca-taps-five-merfolk-to-put-a-counter-on-each-merfolk-you-control	pass		
 kumena-tyrant-of-orazca-taps-three-merfolk-to-draw-a-card	pass		
-kumenas-awakening-gaining-the-blessing-from-its-draw-does-not-draw-again	untranslated		no field object
+kumenas-awakening-gaining-the-blessing-from-its-draw-does-not-draw-again	pass		
 kumenas-speaker-is-one-one-without-an-island-or-another-merfolk	pass		
 kumenas-speaker-is-two-two-with-an-island	pass		
 kumenas-speaker-is-two-two-with-another-merfolk	pass		
@@ -23003,7 +23003,7 @@ life-trigger/cr-102-1-a-player-admits-alice-who-mills-exactly-what-they-lost	pas
 life-trigger/cr-102-1-a-player-admits-bob-who-mills-exactly-what-they-lost	pass		open: a question only this engine asks
 life-trigger/cr-102-1-a-player-admits-carol-who-mills-exactly-what-they-lost	pass		open: a question only this engine asks
 life-trigger/cr-109-5-603-3a-the-control-alice-loses-the-life-and-her	pass		
-life-trigger/cr-109-5-603-3a-the-control-bob-gains-the-life-and-alice-s-pridemate-stays-silen	untranslated		no number: number
+life-trigger/cr-109-5-603-3a-the-control-bob-gains-the-life-and-alice-s-pridemate-stays-silen	pass		
 life-trigger/cr-111-3-601-2b-cast-for-x-2-it-mints-two-2-2-red-human-knights-with-trample-and-haste-and-arms	pass		open: a question only this engine asks
 life-trigger/cr-119-2-damage-loses-life-and-cr-120-3b-infect-does-not-on-one-attack	untranslated		no text: object
 life-trigger/cr-119-3-whole-cards-sign-in-blood-costs-bob-2-life-and	pass		
@@ -24085,7 +24085,7 @@ mana-symbol/cr-107-4f-702-150a-with-no-mana-route-the-life-route-is-forced-and-s
 mana-symbol/cr-107-4f-off-one-swamp-dismember-pays-4-life-and-kills-a-goblin-piker	untranslated		view Asked
 mana-symbol/cr-107-4f-the-other-component-colour-pays-it-just-as-well	untranslated		view Prompt AnnounceHybridHalf
 mana-symbol/cr-107-4f-whole-card-moltensteel-dragon-casts-off-six-mountains-for-no-life	untranslated		view Asked
-mana-symbol/cr-107-4f-whole-card-mutagenic-growth-casts-off-one-forest-for-2-2	untranslated		no number: number
+mana-symbol/cr-107-4f-whole-card-mutagenic-growth-casts-off-one-forest-for-2-2	pass		
 mana-symbol/cr-107-4f-whole-card-mutagenic-growth-casts-with-no-mana-at-all-for-2-life	pass		open: a question only this engine asks
 mana-symbol/cr-107-4f-whole-card-off-four-mountains-both-symbols-are-forced-for-4-life	untranslated		view Asked
 mana-symbol/cr-107-4h-a-snow-covered-mountain-s-mana-pays-s-and-icehide-golem-resolves	pass		
@@ -28088,7 +28088,7 @@ orator-of-ojutai-draws-nothing-without-a-dragon	pass
 orator-of-ojutai-draws-when-a-dragon-card-is-revealed-as-it-is-cast	pass		open: a question only this engine asks
 orator-of-ojutai-draws-when-a-dragon-is-controlled-as-it-is-cast	pass		
 orazca-puzzle-door-sacrificed-keeps-one-of-the-top-two-and-mills-the-other	pass		
-orazca-relic-sacrifices-for-life-and-a-card-only-once-its-controller-has-the-citys-blessing	untranslated		no field object
+orazca-relic-sacrifices-for-life-and-a-card-only-once-its-controller-has-the-citys-blessing	pass		
 orb-of-dragonkind-mana-pays-no-ability-of-a-dragon-card-in-the-graveyard	pass		
 orb-of-dreams-makes-a-land-enter-tapped-for-either-player	pass		
 orbital-plunge-makes-a-lander-from-excess-damage	pass		
@@ -29332,7 +29332,7 @@ planechase/cr-901-12c-talon-gates-lets-the-planar-controller-s-teammate-suspend-
 planechase/cr-901-12c-tazeem-s-chaos-draws-the-planar-controller-a-card-per-land-of-the-team	fail		T1 End dave "Plains" in Hand: expected 0, got 3
 planechase/cr-901-12c-ten-wizards-mountain-triggers-on-the-roll-of-the-planar-controller-s-teammate	pass		
 planechase/cr-901-12c-the-caldaia-gives-blitz-to-a-creature-spell-each-planar-team-member-casts	fail		T1 PrecombatMain dave can't Cast(Label("giant"), Choices { targets: None, slots:…
-planechase/cr-901-12c-the-golden-city-of-orazca-blesses-the-planar-team-for-its-ten-permanents	untranslated		no field object
+planechase/cr-901-12c-the-golden-city-of-orazca-blesses-the-planar-team-for-its-ten-permanents	fail		T1 PrecombatMain the city's blessing: expected ["CitysBlessing"], got false
 planechase/cr-901-15c-susan-foreman-arranges-the-communal-planar-deck	untranslated		starts with a game's setup
 planechase/cr-901-6-the-chaos-ability-s-you-is-the-planar-controller	pass		
 planechase/cr-901-9d-clam-i-am-cannot-reroll-the-planar-die	untranslated		view Asked
@@ -29550,8 +29550,8 @@ planechase/the-food-court-makes-every-artifact-a-food-in-addition-to-its-other-t
 planechase/the-food-court-s-chaos-crowns-you-or-draws-a-card-if-you-are-the-monarch	untranslated		unsupported card "The Food Court"
 planechase/the-food-court-turns-three-artifacts-into-a-mana-of-each-color-once-a-turn	untranslated		unsupported card "The Food Court"
 planechase/the-fourth-sphere-sacrifices-a-nonblack-creature-at-your-upkeep-and-its-chaos-creates-a-zombie	pass		
-planechase/the-golden-city-of-orazca-blesses-its-planar-controller-with-ten-permanents	untranslated		no field object
-planechase/the-golden-city-of-orazca-makes-a-treasure-but-draws-nothing-without-the-city-s-blessing	untranslated		no field object
+planechase/the-golden-city-of-orazca-blesses-its-planar-controller-with-ten-permanents	fail		T1 PrecombatMain the city's blessing: expected ["CitysBlessing"], got false
+planechase/the-golden-city-of-orazca-makes-a-treasure-but-draws-nothing-without-the-city-s-blessing	pass		
 planechase/the-golden-city-of-orazca-s-chaos-puts-a-permanent-card-from-hand-onto-the-battlefield-tapped	pass		
 planechase/the-great-aerie-bolsters-and-its-chaos-trades-toughness-damage	untranslated		unsupported card "The Great Aerie"
 planechase/the-great-forest-assigns-damage-by-toughness-and-its-chaos-gives-yours-toughness-and-trample	pass		
@@ -29596,7 +29596,7 @@ planechase/wood-elemental-under-jund-keeps-its-forest-count-past-devour	pass		op
 planechase/you-encounter-a-beholder-has-each-player-roll-and-one-with-a-commander-in-play-roll	untranslated		unsupported card "You Encounter a Beholder!"
 planechase/your-turn-at-the-merch-booth-lets-each-player-spend-three-on-cards-and-toys	untranslated		unsupported card "Your Turn at the Merch Booth"
 planeswalker-combat/cr-110-2-a-towershell-its-attacker-does-not-own-returns-under-the-attacker-s-cont	pass		
-planeswalker-combat/cr-306-8-whole-cards-a-2-1-attacking-jace-takes-two-loyalty-counters-and-bob-tak	untranslated		no number: number
+planeswalker-combat/cr-306-8-whole-cards-a-2-1-attacking-jace-takes-two-loyalty-counters-and-bob-tak	pass		
 planeswalker-combat/cr-310-9b-whole-cards-a-siege-s-protector-cannot-attack-it-as-a-planeswalker	untranslated		unsupported card "Planeswalkerificate"
 planeswalker-combat/cr-310-9c-506-4e-whole-cards-attacked-as-a-planeswalker-a-siege-that-is-only-a-battle-is	untranslated		unsupported card "Planeswalkerificate"
 planeswalker-combat/cr-506-4-310-9f-whole-cards-becoming-a-battle-mid-combat-his-first-protector-is-no-changed-one	untranslated		no card "Synthetic Besiege the Front"
@@ -29668,7 +29668,7 @@ planeswalker-combat/cr-702-19c-another-attacker-s-damage-pays-down-the-loyalty-t
 planeswalker-combat/cr-702-19c-the-whole-7-may-stay-on-jace-instead	untranslated		view Prompt AssignCombatDamage
 planeswalker-combat/cr-702-19e-whole-cards-a-planeswalker-killed-by-first-strike-does-not-stop-the-trampler	pass		
 planeswalker-combat/cr-702-19e-whole-cards-a-planeswalker-killed-by-first-strike-does-not-stop-the-trampler-2	pass		
-planeswalker-combat/cr-702-19f-plain-trample-offers-the-defending-player-nothing	untranslated		no number: number
+planeswalker-combat/cr-702-19f-plain-trample-offers-the-defending-player-nothing	pass		
 planeswalker-combat/cr-702-2c-deathtouch-does-not-clear-a-planeswalker-s-loyalty-bar-for-thrasta	untranslated		view Prompt AssignCombatDamage
 planeswalker-combat/cr-704-5i-two-attackers-take-all-three-loyalty-counters-and-jace-is-buried	pass		
 planeswalker-combat/cr-802-2a-a-planeswalker-stolen-mid-combat-leaves-its-attacker-reading-the-seat	fail		T1 DeclareAttackers attackers: expected [("$wraith (Bog Wraith)", "$jace (Jace B…
@@ -29763,20 +29763,20 @@ plaxcaster-frogling-grants-shroud-only-to-a-creature-with-a-plus-one-counter	pas
 play-of-the-game-exiles-every-nonland-permanent	pass		
 play-with-fire-scries-one-only-when-it-deals-its-damage-to-a-player	untranslated		view Asked
 player-designation/cr-702-131a-nine-permanents-leave-secrets-of-the-golden-city-drawing-two	pass		
-player-designation/cr-702-131a-secrets-of-the-golden-city-blesses-its-controller-and-then-draws-three	untranslated		no field object
-player-designation/cr-702-131b-nine-permanents-grant-nothing	untranslated		no field object
+player-designation/cr-702-131a-secrets-of-the-golden-city-blesses-its-controller-and-then-draws-three	pass		
+player-designation/cr-702-131b-nine-permanents-grant-nothing	pass		
 player-designation/cr-702-131b-ocelot-pride-s-cat-is-the-tenth-permanent-and-is-copied	pass		
-player-designation/cr-702-131b-ten-permanents-grant-the-city-s-blessing-and-skymarcher-aspirant-flies	untranslated		no field object
-player-designation/cr-702-131b-the-blessing-survives-falling-back-below-ten	untranslated		no field object
+player-designation/cr-702-131b-ten-permanents-grant-the-city-s-blessing-and-skymarcher-aspirant-flies	pass		
+player-designation/cr-702-131b-the-blessing-survives-falling-back-below-ten	pass		
 player-designation/cr-702-131b-the-golden-city-of-orazca-s-treasure-is-the-tenth-permanent	fail		T1 PostcombatMain alice "Island" in Hand: expected 1, got 0
 player-designation/cr-702-131d-elemental-bond-sees-snubhorn-sentry-enter-ninth-with-power-0	pass		
 player-designation/cr-702-131d-elemental-bond-sees-snubhorn-sentry-enter-tenth-with-power-3	pass		
 player-designation/cr-702-131d-elemental-bond-sees-tendershoot-dryad-s-saproling-enter-tenth	pass		
 player-designation/cr-702-131d-mentor-of-the-meek-sees-snubhorn-sentry-enter-tenth-with-power-3	pass		
-player-designation/cr-702-195a-an-artifact-a-saga-and-a-legend-grant-an-enduring-story	untranslated		no field object
-player-designation/cr-702-195a-two-qualifying-permanents-grant-nothing	untranslated		no field object
+player-designation/cr-702-195a-an-artifact-a-saga-and-a-legend-grant-an-enduring-story	untranslated		a designation of a player
+player-designation/cr-702-195a-two-qualifying-permanents-grant-nothing	pass		
 player-designation/cr-702-195c-elemental-bond-sees-fili-the-pathfinder-earn-his-story	pass		
-player-designation/cr-726-3-the-monarch-already-crowned-does-not-become-the-monarch-again	untranslated		no text: null
+player-designation/cr-726-3-the-monarch-already-crowned-does-not-become-the-monarch-again	pass		
 player-effect/a-colourless-spell-fails-the-effect-s-criterion-so-it-pays-in-full	untranslated		no card "Synthetic Monocolored Hybrid Discount"
 player-effect/a-red-spell-fails-sapphire-medallion-s-colour-criterion-so-it-is-unaffected	pass		
 player-effect/a-second-edgewalker-s-stranded-halves-leave-the-generic-component-alone	pass		
@@ -29807,7 +29807,7 @@ player-effect/cr-118-7e-the-same-reduction-taken-as-w-finds-no-white-mana-to-tak
 player-effect/cr-119-3-with-no-restriction-renewed-faith-s-6-lands	pass		
 player-effect/cr-119-4-with-no-restriction-greed-s-2-life-buys-a-card	pass		
 player-effect/cr-119-7-bob-s-giant-cindermaw-stops-alice-gaining-anything	pass		
-player-effect/cr-119-8-alice-s-platinum-emperion-makes-greed-s-cost-unpayable	untranslated		no number: number
+player-effect/cr-119-8-alice-s-platinum-emperion-makes-greed-s-cost-unpayable	pass		
 player-effect/cr-119-8-alice-s-platinum-emperion-takes-the-3-damage-without-the-3-life	pass		
 player-effect/cr-120-3a-with-no-restriction-the-bolt-s-3-damage-costs-3-life	pass		
 player-effect/cr-122-1-a-1-1-counter-on-zhao-is-not-a-conqueror-counter-and-reliquary-tower-ke	pass		
@@ -30080,7 +30080,7 @@ power-toughness/cr-119-3-malignus-a-tie-for-the-opponents-highest-life-total-is-
 power-toughness/cr-119-3-malignus-re-reads-the-opponents-highest-life-total-when-it-changes	pass		
 power-toughness/cr-119-3-renewed-faith-s-6-life-makes-the-avatar-a-26-26	pass		
 power-toughness/cr-119-3-sign-in-blood-s-2-life-makes-the-avatar-an-18-18	pass		
-power-toughness/cr-119-4b-x-0-casts-pays-nothing-and-kills-nothing	untranslated		no number: number
+power-toughness/cr-119-4b-x-0-casts-pays-nothing-and-kills-nothing	pass		
 power-toughness/cr-208-2a-604-3-the-cda-works-in-all-zones-and-a-goyf-in-a-graveyard-counts-itself	pass		
 power-toughness/cr-208-2a-a-wood-elemental-that-has-not-entered-has-an-undeterminable-count-so-it-is-0-0	pass		
 power-toughness/cr-208-2a-an-undeterminable-cda-number-is-0-an-empty-graveyard-makes-the-leech-a-0-0	pass		
@@ -30121,7 +30121,7 @@ power-toughness/cr-613-1d-a-convincing-mirage-d-forest-stops-being-one-and-the-p
 power-toughness/cr-613-1d-urborg-makes-every-land-a-swamp-and-nightmare-counts-them	pass		
 power-toughness/cr-613-4a-613-4c-layer-7a-runs-before-7c-so-a-counter-adds-to-the-cda	pass		
 power-toughness/cr-613-4a-tarmogoyf-s-p-t-is-recomputed-not-fixed-at-entry	pass		
-power-toughness/cr-613-4c-107-3a-whole-card-x-3-buries-the-2-1-and-the-3-3-leaves-the-5-5-a-2-2-	untranslated		no number: number
+power-toughness/cr-613-4c-107-3a-whole-card-x-3-buries-the-2-1-and-the-3-3-leaves-the-5-5-a-2-2-	pass		
 power-toughness/cr-613-4c-an-infect-creature-you-control-gets-1-1-and-the-hand-does-not-pump-itself	pass		
 power-toughness/cr-613-4c-auramancer-s-guise-and-thran-power-suit-count-auras-and-equipment-on-the-creature	pass		
 power-toughness/cr-613-4c-bruenor-and-golem-skin-gauntlets-count-what-is-attached-to-each-creature-they-pump	pass		
@@ -30214,7 +30214,7 @@ preparation/cr-614-12-a-clone-of-pompous-battlemage-enters-prepared	pass
 preparation/cr-702-26b-reality-ripple-phases-the-aviator-out-and-the-copy-ceases-to-exist	pass		
 preparation/cr-723-2b-a-clone-of-the-aviator-becomes-prepared-and-mints-a-jump-copy	pass		
 preparation/cr-723-3-the-prepare-spell-is-never-offered-from-a-hand	pass		
-preparation/cr-723-3a-a-second-attack-while-already-prepared-mints-no-second-copy	untranslated		no number: number
+preparation/cr-723-3a-a-second-attack-while-already-prepared-mints-no-second-copy	pass		open: an answer nobody asked for, a question only this engine asks
 preparation/cr-723-3a-codie-prepares-each-creature-its-controller-controls	pass		open: an answer nobody asked for
 preparation/cr-723-3a-pompous-battlemage-enters-prepared-and-mints-an-improvised-act-copy	pass		
 preparation/cr-723-3b-infinite-coursework-unprepares-pompous-battlemage-and-the-copy-leaves	pass		
@@ -30360,8 +30360,8 @@ price-of-loyalty-takes-untaps-and-hastes-a-creature-plus-two-with-treasure-mana	
 price-of-progress-deals-twice-the-nonbasic-lands-each-player-controls-to-that-player	pass		
 prickleboar-gets-plus-two-and-first-strike-during-your-turn	pass		
 prickly-pair-makes-a-mercenary-token-on-entering	pass		
-pride-of-conquerors-pumps-your-creatures-plus-one-with-nine-permanents	untranslated		no field object
-pride-of-conquerors-pumps-your-creatures-plus-two-with-the-citys-blessing	untranslated		no field object
+pride-of-conquerors-pumps-your-creatures-plus-one-with-nine-permanents	pass		
+pride-of-conquerors-pumps-your-creatures-plus-two-with-the-citys-blessing	pass		
 pride-of-the-clouds-grows-per-other-flier-and-forecasts-a-bird	pass		
 pride-of-the-perfect-gives-your-elves-two-power	pass		
 pride-sovereign-grows-per-other-cat-and-exerts-to-make-two-lifelink-cats	pass		open: a question only this engine asks
@@ -32579,7 +32579,7 @@ resolve/cr-101-2-whole-card-ashiok-dream-render-lets-its-own-controller-s-spell-
 resolve/cr-101-2-whole-card-ashiok-dream-render-stops-the-opponent-s-own-spell-searching	pass		
 resolve/cr-101-2-whole-card-leonin-arbiter-stops-delivery-moogle-s-library-half-not-its-	untranslated		an answer that wasn't offered
 resolve/cr-101-4-an-artifact-only-an-earlier-payer-s-march-animates-still-pays-braids-arisen-nightmare	pass		
-resolve/cr-101-4-killing-wave-a-payer-s-agreed-payments-are-one-life-loss	untranslated		no number: number
+resolve/cr-101-4-killing-wave-a-payer-s-agreed-payments-are-one-life-loss	untranslated		answer OrderForEach
 resolve/cr-101-4b-bellowing-mauler-tells-a-later-payer-what-earlier-payers-sacrificed	untranslated		view Prompt ChooseSacrifices
 resolve/cr-101-4b-cleansing-tells-a-later-seat-what-the-seats-before-it-answered-for-that-land	untranslated		view Prompt ChooseToPay
 resolve/cr-101-4b-cleansing-tells-a-later-seat-what-the-seats-before-it-answered-for-that-land--control	untranslated		view Prompt ChooseToPay
@@ -34615,7 +34615,7 @@ secret-plans-draws-though-turning-akroma-face-up-sheds-control-magic	pass
 secret-salvage-exiles-a-card-and-fetches-every-copy-from-the-library	pass		
 secretkeeper-and-okina-nightwatch-grow-only-with-more-cards-than-each-opponent	pass		
 secrets-of-the-dead-draws-for-a-spell-cast-from-your-graveyard-not-from-hand	pass		
-secrets-of-the-golden-city-gaining-the-blessing-from-its-draw-does-not-draw-three-more	untranslated		no field object
+secrets-of-the-golden-city-gaining-the-blessing-from-its-draw-does-not-draw-three-more	pass		
 secrets-of-the-key-investigates-once-from-hand-and-twice-by-flashback	pass		
 secure-detention-makes-a-soldier-and-locks-an-artifact	pass		
 secure-detention-stops-a-creature-attacking	pass		
@@ -34945,7 +34945,7 @@ shackle-slinger-stuns-a-tapped-creature-and-taps-an-untapped-one-on-your-second-
 shacklegeist-can-block-only-flyers	pass		
 shacklegeist-taps-two-spirits-to-tap-a-creature	pass		
 shackles-of-treachery-steals-untaps-and-destroys-equipment-as-it-deals-damage	pass		
-shaddam-taxes-a-death-while-monarch-and-destroys-the-opponents-strongest-creature	untranslated		no text: null
+shaddam-taxes-a-death-while-monarch-and-destroys-the-opponents-strongest-creature	pass		
 shade-s-breath-makes-your-creatures-black-shades-with-a-b-pump	pass		
 shades-form-grants-its-bearer-a-pump-and-returns-the-enchanted-creature-when-it-dies	pass		
 shades-form-on-an-opponents-creature-grants-its-controller-the-pump	pass		
@@ -37289,7 +37289,7 @@ starport-security-pays-full-price-without-a-plus-one-counter	pass
 starport-security-taps-another-creature-for-two-less-with-a-plus-one-counter	pass		
 starry-eyed-skyrider-gives-attacking-tokens-flying-and-stadium-headliner-counts-creatures-after	pass		
 starscape-cleric-drains-each-opponent-when-you-gain-life-and-cannot-block	pass		
-starscream-power-hungry-drains-while-you-are-the-monarch-and-converts-once-hit	untranslated		no text: null
+starscream-power-hungry-drains-while-you-are-the-monarch-and-converts-once-hit	pass		
 starscream-seeker-leader-crowns-the-player-it-hits-and-converts-when-you-become-the-monarch	pass		
 starseer-mentor-makes-target-opponent-lose-three-unless-they-sacrifice-or-discard	pass		
 starship-enterprise-animated-below-sixteen-draws-nothing-for-its-combat-damage	pass		
@@ -38968,7 +38968,7 @@ team/cr-701-43a-a-teammate-s-exerted-attacker-skips-his-next-untap-step--control
 team/cr-702-11c-hexproof-on-a-player-does-not-stop-a-teammate	pass		
 team/cr-702-154a-a-teammate-enlists-a-creature-he-controls	fail		T1 EndOfCombat carol life: expected 15, got 18
 team/cr-702-154a-a-teammate-enlists-a-creature-he-controls--control	pass		
-team/cr-702-179d-each-active-teammate-s-speed-rises-once	untranslated		no text: null
+team/cr-702-179d-each-active-teammate-s-speed-rises-once	pass		
 team/cr-702-179d-each-active-teammate-s-speed-rises-once--control	pass		
 team/cr-702-19c-a-teammate-s-attacker-pays-down-the-loyalty-thrasta-must-cover	pass		
 team/cr-702-96a-an-overloaded-counterflux-counters-a-teammate-s-spell	pass		open: a question only this engine asks
@@ -40421,7 +40421,7 @@ throne-of-the-god-pharaoh-drains-each-opponent-per-tapped-creature-you-control-a
 throne-of-the-grim-captain-crafts-with-one-of-each-subtype-and-the-captain-puts-a-material-onto	fail		T1 PrecombatMain isn't refused: Activate(Label("throne"), Some(1), Choices { tar…
 throne-of-the-grim-captain-s-craft-is-not-offered-when-a-changeling-would-answer-for-two	pass		
 throne-of-the-high-city-sacrifices-to-make-you-the-monarch	pass		
-throne-warden-gets-a-counter-only-while-you-are-the-monarch	untranslated		no text: null
+throne-warden-gets-a-counter-only-while-you-are-the-monarch	pass		
 thrors-map-fetches-a-basic-land-to-hand-when-it-enters	untranslated		view Witnessed
 through-the-breach-puts-a-creature-from-hand-in-hasty-and-sacrifices-it-at-end-step	pass		
 through-the-breach-spliced-onto-peer-through-depths-puts-a-creature-onto-the-battlefield	pass		open: an answer nobody asked for (3 times), a question only this engine asks
@@ -40632,8 +40632,8 @@ timely-reinforcements-catches-up-on-life-and-creatures	pass		open: a question on
 timely-ward-is-flashed-in-only-at-a-commander	pass		
 timesifter-gives-the-turn-to-a-land-over-a-player-who-exiled-nothing	pass		
 timesifter-repeats-the-process-among-the-tied-players-only	pass		
-timestream-navigator/timestream-navigator-goes-to-the-library-bottom-for-an-extra-turn-with-the-city-s-blessing	untranslated		no field object
-timestream-navigator/timestream-navigator-is-offered-only-once-ten-permanents-give-the-city-s-blessing	untranslated		no field object
+timestream-navigator/timestream-navigator-goes-to-the-library-bottom-for-an-extra-turn-with-the-city-s-blessing	pass		
+timestream-navigator/timestream-navigator-is-offered-only-once-ten-permanents-give-the-city-s-blessing	pass		
 timestream-navigator/timestream-navigator-stolen-goes-to-its-owner-s-library-and-its-controller-takes-the-turn	pass		
 timid-drake-returns-to-its-owner-s-hand-when-another-creature-enters	pass		
 timin-youthful-geist-taps-a-creature-at-the-beginning-of-each-combat	pass		
@@ -41274,8 +41274,8 @@ trigger/cr-603-2-tom-bombadil-triggers-only-once-for-two-final-chapters-in-one-t
 trigger/cr-603-2b-121-1-four-cards-in-hand-draws-the-difference-six-to-reach-ten	pass		
 trigger/cr-603-2b-the-end-step-s-beginning-is-what-fires-khabal-ghoul	pass		
 trigger/cr-603-2b-two-end-step-triggers-from-one-event-go-on-in-ascending-object-id-order	untranslated		view Prompt OrderTriggers
-trigger/cr-603-3b-726-2-ordering-the-inherent-draw-first-leaves-it-at-the-bottom-resolving-last	untranslated		no text: null
-trigger/cr-603-3b-726-2-ordering-the-inherent-draw-last-leaves-it-on-top-resolving-first	untranslated		no text: null
+trigger/cr-603-3b-726-2-ordering-the-inherent-draw-first-leaves-it-at-the-bottom-resolving-last	untranslated		view Asked
+trigger/cr-603-3b-726-2-ordering-the-inherent-draw-last-leaves-it-on-top-resolving-first	untranslated		view Asked
 trigger/cr-603-3b-a-batch-of-interchangeable-triggers-is-not-asked	pass		open: a question only this engine asks (2 times)
 trigger/cr-603-3b-one-trigger-is-elided-by-count-alone-soul-warden-one-token	pass		
 trigger/cr-603-3b-the-ability-triggered-by-another-ability-s-triggering-is-placed-second-so-it-resolves	pass		
@@ -41380,7 +41380,7 @@ trigger/cr-702-119c-another-creature-sacrificed-to-an-emerge-cost-makes-foul-emi
 trigger/cr-702-119c-foul-emissary-sacrificed-to-an-emerge-cost-makes-an-eldrazi-horror	pass		open: a question only this engine asks
 trigger/cr-704-3-triggers-wait-for-the-last-state-based-action-pass	pass		
 trigger/cr-707-2-a-copy-of-the-saga-answers-with-the-copy-s-chapters	fail		T5 BeginningOfCombat alice "Angel Token" in Battlefield: expected 1, got 6
-trigger/cr-726-2-the-monarch-still-draws-when-her-own-trigger-is	untranslated		no text: null
+trigger/cr-726-2-the-monarch-still-draws-when-her-own-trigger-is	pass		
 trigger/cr-734-1-foul-emissary-eaten-by-a-kept-altar-during-a-reversed-emerge-cast-still-triggers	untranslated		answer ChooseCost
 trigger/cr-800-4d-a-departed-player-s-tidal-wave-delayed-ability-is-not-put-on-the-stack	pass		
 trigger/lagrella-the-magpie-a-copy-as-its-ability-resolves-still-counters-its-returns	pass		
@@ -42612,7 +42612,7 @@ variable-effect/cr-601-2c-hearts-on-fire-pumps-the-two-creatures-it-named-and	pa
 variable-effect/cr-601-2c-support-2-announcing-one-target-counters-only-that-one	pass		
 variable-effect/cr-601-2c-x-1-announcing-three-targets-is-refused	untranslated		view Prompt of a question that isn't asked here
 variable-effect/cr-601-2c-x-2-announcing-one-target-destroys-only-that-one	pass		open: a question only this engine asks
-variable-effect/cr-601-2c-zero-announced-against-an-unbounded-count-nothing-is-exiled-and-nobody	untranslated		no number: number
+variable-effect/cr-601-2c-zero-announced-against-an-unbounded-count-nothing-is-exiled-and-nobody	pass		
 variable-effect/cr-601-2h-whole-card-dawnhand-dissident-s-blight-is-paid-as-the-ability-is-activ	pass		open: an answer nobody asked for
 variable-effect/cr-603-2c-a-second-blight-is-a-second-trigger-event	untranslated		no card "Synthetic Wilting Census"
 variable-effect/cr-603-2c-two-counters-on-one-creature-at-once-is-one-trigger	pass		open: an answer nobody asked for
@@ -44901,7 +44901,7 @@ zone-change/cr-404-1-the-card-returned-is-the-zombie-randomness-named-not-the-fi
 zone-change/cr-404-1-the-same-board-with-a-different-roll-returns-a-different-card	pass		
 zone-change/cr-601-2c-both-sides-are-read-from-the-slot-the-controller	pass		
 zone-change/cr-601-2c-the-other-side-is-the-slot-s-target-not-simply	pass		
-zone-change/cr-601-2c-the-same-board-draws-two-when-the-other-creature-is-the-target	untranslated		no number: number
+zone-change/cr-601-2c-the-same-board-draws-two-when-the-other-creature-is-the-target	pass		
 zone-change/cr-601-3-act-on-impulse-under-synthetic-exile-diversion-grants-nothing-in-the-graveyard	untranslated		no card "Synthetic Exile Diversion"
 zone-change/cr-601-3-the-upkeep-player-may-cast-the-card-the-trigger-exiled-and-the-lair-s-c	pass		
 zone-change/cr-601-3-without-synthetic-exile-diversion-act-on-impulse-lets-the-exiled-bolt-be-cast	pass		

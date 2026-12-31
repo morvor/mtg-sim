@@ -69,6 +69,9 @@
 //!   XMage's own tests, read from a checkout, with our engine, and records each result in
 //!   `docs/xmage-tests/index.tsv` (see `xmage_tests/mod.rs`; `scenario/` is the neutral
 //!   format and its runner).
+//! * `parun-scenarios <checkout> [--only TEXT] [--shard K/N] [--perturb N] [--index]` — plays
+//!   the scenarios of a checkout of the Parun engine likewise, with the index
+//!   `docs/parun-scenarios/index.tsv` (see `parun_scenarios/mod.rs`).
 //! * `referent-sweep [--dump-ast OUT.jsonl] [--report OUT.tsv] [--summary]` — every player
 //!   and zone referent of every compiled ability with the Oracle phrase it came from, the
 //!   mechanical checks on them, and a whole-pool AST dump (see `referent_sweep.rs`).
