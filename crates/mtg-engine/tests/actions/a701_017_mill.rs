@@ -1,6 +1,7 @@
 //! CR 701.17: mill.
 
 use crate::a701_common::*;
+use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::types::*;
@@ -130,4 +131,32 @@ fn information_about_the_milled_card_comes_from_each_card_milled() {
     t.activate(P0, shrieker, 0, &[Entity::Player(P0)]).unwrap();
     t.resolve();
     assert_eq!(t.graveyard_size(P0), 1);
+}
+
+#[test]
+fn mana_for_the_milled_cards_symbols_counts_each_card_milled() {
+    cr!("701.17d");
+    supported("Charmed Pendant");
+    // "{T}, Mill a card: For each colored mana symbol in the milled card's mana cost, add one mana
+    // of that color." With P1's Bruvac, P0 mills two: Ancestral Vision, which has no mana cost, or
+    // Savannah Lions, and Counterspell.
+    for (bruvac, top, white, blue) in [
+        (true, "Ancestral Vision", 0, 2),
+        (true, "Savannah Lions", 1, 2),
+        (false, "Savannah Lions", 1, 0),
+    ] {
+        let mut t = TestGame::new(2);
+        let pendant = t.battlefield(P0, "Charmed Pendant");
+        if bruvac {
+            t.battlefield(P1, "Bruvac the Grandiloquent");
+        }
+        t.library_top(P0, "Counterspell");
+        t.library_top(P0, top);
+        t.activate(P0, pendant, 0, &[]).unwrap();
+        t.resolve();
+        assert_eq!(t.graveyard_size(P0), 1 + usize::from(bruvac));
+        let pool = &t.g.player(P0).mana_pool;
+        let mana = [ManaType::W, ManaType::U].map(|m| pool.count(m));
+        assert_eq!((mana, pool.total()), ([white, blue], white + blue), "{top}");
+    }
 }
