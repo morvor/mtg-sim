@@ -189,12 +189,10 @@ impl Builder {
             self.cast("Glamerdye", id, &["black", c]);
         }
         self.lace(id);
-        let base = self.t.g.obj(id).chars.clone();
         let piece = Piece {
             name,
             controller: if p == A { ALICE } else { BOB },
             types: types.iter().map(|s| s.to_string()).collect(),
-            base: (base.power.unwrap(), base.toughness.unwrap()),
             bonus,
             counters,
             role,
@@ -416,6 +414,11 @@ fn position(cards: &[[&str; 18]; 2]) -> Position {
     }
 }
 
+/// The most a turn may take, in steps begun and ended and passes of priority. The longest turn of
+/// these games takes 51; a wrong engine's could go on for ever (a loop in which triggers pile up
+/// isn't recognized, register `growing-loops-run-to-the-limit`).
+const MOST_IN_A_TURN: usize = 500;
+
 /// A game being compared with the simulator.
 struct Run {
     g: Game,
@@ -504,8 +507,7 @@ impl Run {
             used: BTreeSet::new(),
             ends: BTreeSet::new(),
         };
-        run.turns += 1;
-        run.g.run_until(10_000, |g| at_end_of_turn_of(g, B));
+        assert!(run.turn(B));
         run
     }
 
@@ -513,8 +515,31 @@ impl Run {
     fn lines(&self) -> Vec<String> {
         let g = &self.g;
         let tapped = |o: &object::GameObject| if o.tapped { "tapped" } else { "untapped" };
+        // The number of +1/+1 counters, or of -1/-1 counters below 0: nothing has both kinds
+        // (CR 704.5q), or another.
         let counters = |o: &object::GameObject| {
-            o.counter(counters::PLUS1) as i32 - o.counter(counters::MINUS1) as i32
+            let has: Vec<(&str, i32)> = (o.counters.iter())
+                .filter(|(_, n)| **n > 0)
+                .map(|(k, n)| (k.as_str(), *n as i32))
+                .collect();
+            match has[..] {
+                [] => 0,
+                [(counters::PLUS1, n)] => n,
+                [(counters::MINUS1, n)] => -n,
+                _ => panic!("{has:?} on {}", o.chars.name),
+            }
+        };
+        let token = |o: &object::GameObject| {
+            let kinds: Vec<&str> = o.chars.subtypes.iter().map(|s| s.as_str()).collect();
+            let kinds = kinds.join(" ");
+            // Its name comes from the changed type too (CR 612.2a).
+            assert_eq!(o.chars.name, format!("{kinds} Token"));
+            format!(
+                "{kinds} {}/{} {}",
+                o.power(),
+                o.toughness(),
+                color_word(o.chars.colors)
+            )
         };
         let mut v = vec![];
         let mut known: BTreeSet<ObjectId> = self.at.others.iter().copied().collect();
@@ -551,6 +576,7 @@ impl Run {
         for id in &self.at.others {
             let o = g.obj(*id);
             assert!(g.is_live(*id) && o.zone == Zone::Battlefield, "{o:?}");
+            assert_eq!(o.controller, self.at.g.obj(*id).controller);
             assert!(!o.phased_out);
             assert_eq!(o.tapped, o.chars.name == "Ancient Tomb", "{o:?}");
         }
@@ -560,15 +586,13 @@ impl Run {
             }
             let o = g.obj(*id);
             assert!(o.is_token() && !o.phased_out, "{o:?}");
-            let kinds: Vec<&str> = o.chars.subtypes.iter().map(|s| s.as_str()).collect();
             v.push(format!(
-                "token {} {}/{} {} {} {}",
-                kinds.join(" "),
-                o.power(),
-                o.toughness(),
-                color_word(o.chars.colors),
+                "token {} {} {} counters, {}, {} damage",
+                token(o),
                 who(o.controller),
-                tapped(o)
+                counters(o),
+                tapped(o),
+                o.damage
             ));
         }
         for p in [A, B] {
@@ -588,16 +612,11 @@ impl Run {
             assert!(q.graveyard.is_empty(), "{:?}", q.graveyard);
         }
         v.push(match g.obj(self.gains).attached_to {
-            Some(Entity::Object(o)) => {
-                let c = &g.obj(o).chars;
-                format!(
-                    "Illusory Gains is on {} {}",
-                    c.subtypes[0],
-                    color_word(c.colors)
-                )
-            }
+            Some(Entity::Object(o)) => format!("Illusory Gains is on {}", token(g.obj(o))),
             x => format!("Illusory Gains is on {x:?}"),
         });
+        // Nothing is anywhere else: the setup's cards are still the only ones in exile.
+        assert_eq!(g.exile, self.at.g.exile);
         assert!(g.stack.is_empty());
         v.sort();
         v
@@ -636,8 +655,10 @@ impl Run {
     fn turn(&mut self, p: PlayerId) -> bool {
         self.turns += 1;
         let n = self.turns;
-        self.g
-            .run_until(10_000, |g| g.turn.number == n && at_end_of_turn_of(g, p))
+        let there = |g: &Game| g.turn.number == n && at_end_of_turn_of(g, p);
+        let done = self.g.run_until(MOST_IN_A_TURN, there);
+        assert!(done || self.g.result.is_some(), "turn {n} doesn't end");
+        done
     }
 
     /// Plays a turn of Alice's, then Bob's, comparing at the end of each.
@@ -703,11 +724,16 @@ impl Run {
         if let Err(e) = self.compare() {
             panic!("before the first step: {e}");
         }
+        let start = std::time::Instant::now();
         for _ in 0..steps {
             match self.step() {
                 Ok(true) => return true,
                 Ok(false) => {}
                 Err(e) => panic!("{e}"),
+            }
+            if self.steps.is_multiple_of(50) {
+                let (n, t) = (self.g.objects.len(), start.elapsed().as_secs_f32());
+                eprintln!("{} steps, {n} objects so far, {t:.1} s", self.steps);
             }
         }
         false
@@ -795,8 +821,10 @@ fn play(t: &Tape) {
     let before = run.turns;
     let halted = run.play(steps);
     assert_eq!(run.steps, steps);
-    // Neither player was asked anything but to pass, and for Cleansing Beam's only target.
+    // Neither player was asked anything but to pass, and for Cleansing Beam's only target, and the
+    // engine took no choice for them.
     let asked = run.log.lock().unwrap();
+    assert!(asked.only.is_empty(), "{asked:?}");
     let kinds: Vec<&str> = asked.asked.keys().map(|k| k.as_str()).collect();
     assert_eq!(kinds, ["ChooseTargets", "Priority"], "{asked:?}");
     assert_eq!(asked.asked["ChooseTargets"], steps as u64);
@@ -813,16 +841,20 @@ fn play(t: &Tape) {
 
 fn cite_the_step() {
     // The creatures of the state phase in and out in Bob's untap steps, with their Auras,
-    // keeping their counters.
-    cr!("502.1", "702.26a", "702.26d", "702.26g");
+    // keeping their counters. While they're phased out they don't trigger, and nothing Alice casts
+    // changes their counters.
+    cr!("502.1", "702.26a", "702.26b", "702.26d", "702.26g");
     // The token made tapped for a change of state untaps in Alice's next untap step.
     cr!("502.3");
     // Mesmeric Orb triggers in Alice's untap step, and goes on the stack in her upkeep: under
     // Wild Evocation's trigger, Bob's, which resolves first.
     cr!("503.1a", "603.3b");
     // The words changed in the text of the 40 Rotlung Reanimators and Xathrid Necromancers say
-    // what they trigger on, and the color and creature type of the tokens they make.
+    // what they trigger on, and the color, creature type and name of the tokens they make.
     cr!("612.1", "612.2", "612.2a");
+    // Each card Alice casts goes to the bottom of her library instead of her graveyard (Wheel of
+    // Sun and Moon), and the damage of Cleansing Beam becomes as many counters (Vigor).
+    cr!("614.6", "615.5");
     // The token under the head dies of 0 toughness, and -1/-1 counters take +1/+1 ones away.
     cr!("704.5f", "704.5q");
 }
@@ -846,13 +878,28 @@ fn the_tapes_use_the_whole_program() {
 #[test]
 fn the_machine_runs_on_a_first_tape() {
     cite_the_step();
+    // The blank made for a cell past the end is Alice's token. It dies all the same, or the
+    // creature of the program for a blank wouldn't trigger.
+    ruling!(
+        "Wheel of Sun and Moon",
+        "affect tokens that are put into the graveyard from the battlefield"
+    );
+    ruling!(
+        "Wild Evocation",
+        "Timing restrictions based on the card's type (such as creature or sorcery) are ignored."
+    );
     play(&TAPES[0]);
 }
 
 #[test]
 fn the_machine_runs_on_a_second_tape() {
     cite_the_step();
-    // An opponent's new creature takes Illusory Gains with it, whether or not it can be targeted.
+    // Bob's new creature has hexproof (his Privileged Position). Illusory Gains moves to it, and
+    // Alice isn't asked.
+    ruling!(
+        "Illusory Gains",
+        "It will become attached to that creature even if that creature has hexproof or shroud."
+    );
     ruling!(
         "Illusory Gains",
         "Illusory Gains's last ability is mandatory."

@@ -47,6 +47,16 @@ pub enum Role {
     Vigor,
 }
 
+/// The power and toughness printed on the creatures that aren't on the tape.
+pub fn printed(name: &str) -> (i32, i32) {
+    match name {
+        "Rotlung Reanimator" | "Xathrid Necromancer" | "Fungus Sliver" => (2, 2),
+        "Blazing Archon" => (5, 6),
+        "Vigor" => (6, 6),
+        _ => panic!("{name}"),
+    }
+}
+
 /// A creature that isn't on the tape. Each is white, black, red and green.
 #[derive(Clone, Debug)]
 pub struct Piece {
@@ -54,7 +64,6 @@ pub struct Piece {
     pub controller: &'static str,
     /// Its creature types after its text is changed.
     pub types: BTreeSet<String>,
-    pub base: (i32, i32),
     /// +1/+1 if a Shared Triumph names one of its types.
     pub bonus: i32,
     /// +1/+1 counters.
@@ -136,7 +145,15 @@ pub enum Outcome {
     AliceWins,
 }
 
-/// A token of the tape to put on the table: a 2/2 with counters (-1: one -1/-1 counter).
+impl Token {
+    /// The counters that make a 2/2 as big as it is (-1: one -1/-1 counter). A Shared Triumph
+    /// gives each end marker +1/+1.
+    fn counters(&self) -> i32 {
+        self.size - 2 - i32::from(matches!(self.kind, "Lhurgoyf" | "Rat"))
+    }
+}
+
+/// A token of the tape to put on the table: a 2/2 with counters.
 pub struct Start {
     pub kind: &'static str,
     pub color: &'static str,
@@ -151,8 +168,7 @@ impl Table {
         let start = |t: &Token| Start {
             kind: type_now(t.kind),
             color: t.color,
-            // A Shared Triumph gives each end marker +1/+1.
-            counters: t.size - 2 - i32::from(matches!(t.kind, "Lhurgoyf" | "Rat")),
+            counters: t.counters(),
             written_last: t.controller == ALICE,
         };
         self.tape.iter().map(start).collect()
@@ -295,18 +311,28 @@ impl Table {
         assert_eq!(format!("{:?}", self.tape), format!("{anew:?}"));
     }
 
+    /// The token at the place `i` of the tape: its type, its size now, its color.
+    fn token(&self, i: usize) -> String {
+        let t = &self.tape[i];
+        let less = if self.infested && !self.fresh.contains(&i) {
+            2
+        } else {
+            0
+        };
+        let s = t.size - less;
+        format!("{} {s}/{s} {}", type_now(t.kind), t.color)
+    }
+
     /// The tape's tokens, one line each, in no order.
     fn tokens(&self) -> Vec<String> {
         let line = |(i, t): (usize, &Token)| {
-            let less = if self.infested && !self.fresh.contains(&i) {
-                2
-            } else {
-                0
-            };
-            let s = t.size - less;
             let tapped = if t.tapped { "tapped" } else { "untapped" };
-            let kind = type_now(t.kind);
-            format!("token {kind} {s}/{s} {} {} {tapped}", t.color, t.controller)
+            format!(
+                "token {} {} {} counters, {tapped}, 0 damage",
+                self.token(i),
+                t.controller,
+                t.counters(),
+            )
         };
         self.tape.iter().enumerate().map(line).collect()
     }
@@ -320,16 +346,17 @@ impl Table {
         // Black creatures get -1/-1 twice (two Dreads of Night).
         let less = if self.infested { 4 } else { 2 };
         let by = p.counters + p.bonus - less;
+        let base = printed(p.name);
         let damage = match p.role {
             Role::Vigor => self.vigor_damage,
             _ => 0,
         };
-        assert!(p.base.1 + by > damage, "{p:?} would die: {self:?}");
+        assert!(base.1 + by > damage, "{p:?} would die: {self:?}");
         format!(
             "{head} {} counters, {}/{} WBRG untapped, {damage} damage",
             p.counters,
-            p.base.0 + by,
-            p.base.1 + by
+            base.0 + by,
+            base.1 + by
         )
     }
 
@@ -343,10 +370,10 @@ impl Table {
             self.library.join(", ")
         ));
         v.push("Bob: 20 life, hand [], library []".to_string());
-        v.push(format!("Illusory Gains is on {}", {
-            let t = &self.tape[(self.last + 1) as usize];
-            format!("{} {}", type_now(t.kind), t.color)
-        }));
+        v.push(format!(
+            "Illusory Gains is on {}",
+            self.token((self.last + 1) as usize)
+        ));
         v.sort();
         v
     }
