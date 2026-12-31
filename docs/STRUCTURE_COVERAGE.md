@@ -12,20 +12,20 @@ Every ability of every supported card (paper, legal in some format, fully unders
 
 | | Count | Exercised | % |
 |---|---:|---:|---:|
-| Distinct structures | 29334 | 25810 | 88.0% |
-| Card abilities (card, structure) | 60928 | 57332 | 94.1% |
-| Supported cards with abilities (structure-verified) | 32273 | 29576 | 91.6% |
+| Distinct structures | 29334 | 25813 | 88.0% |
+| Card abilities (card, structure) | 60928 | 57335 | 94.1% |
+| Supported cards with abilities (structure-verified) | 32273 | 29577 | 91.6% |
 
 32638 of 32722 cards are supported (365 of them have no abilities).
 
 | Kind | Structures | Exercised | % |
 |---|---:|---:|---:|
-| activated | 5947 | 5258 | 88.4% |
+| activated | 5947 | 5260 | 88.4% |
 | keyword | 468 | 447 | 95.5% |
 | mana | 435 | 433 | 99.5% |
 | spell | 5481 | 5300 | 96.7% |
 | static | 5015 | 4666 | 93.0% |
-| triggered | 11988 | 9706 | 81.0% |
+| triggered | 11988 | 9707 | 81.0% |
 
 ## Unexercised structures by number of cards (top 100)
 
@@ -62,7 +62,7 @@ Every ability of every supported card (paper, legal in some format, fully unders
 | 27 | 2 | 2 | spell | `efe3d9af7615721e` | **Kellan, the Fae-Blooded // Birthright Boon**: Search your library for an Aura or Equipment card, reveal it, put it into your hand, then shuffle.<br>**Open the Armory**: Search your library for an Aura or Equipment card, reveal it, put it into your hand, then shuffle. |
 | 28 | 2 | 1 | triggered | `0ef346b420e6af42` | **Krovikan Whispers**: When ~ is put into a graveyard from the battlefield, you lose 2 life for each age counter on it.<br>**Phyrexian Etchings**: When ~ is put into a graveyard from the battlefield, you lose 2 life for each age counter on it. |
 | 29 | 2 | 2 | activated | `3d4b3f6398651d46` | **Liberated Dwarf**: {R}, Sacrifice ~: Target green creature gets +1/+0 and gains first strike until end of turn.<br>**Enslaved Dwarf**: {R}, Sacrifice ~: Target black creature gets +1/+0 and gains first strike until end of turn. |
-| 30 | 2 | 0 | activated | `f7ead406043fbc57` | **Lolth, Spider Queen**: 0: You draw a card and you lose 1 life.<br>**Professor Dellian Fel**: 0: You draw a card and lose 1 life. |
+| 30 | 2 | 1 | activated | `f7ead406043fbc57` | **Lolth, Spider Queen**: 0: You draw a card and you lose 1 life.<br>**Professor Dellian Fel**: 0: You draw a card and lose 1 life. |
 | 31 | 2 | 2 | triggered | `026277e52151cfa5` | **Merfolk Observer**: When ~ enters, look at the top card of target player's library.<br>**Dewdrop Spy**: When ~ enters, look at the top card of target player's library. |
 | 32 | 2 | 1 | triggered | `8f3376df52cba5ff` | **Metalhead**: When ~ enters, return up to one other target artifact or creature to its owner's hand.<br>**Repulsor Bots**: When ~ enters, return up to two other target artifacts and/or creatures to their owners' hands. |
 | 33 | 2 | 1 | triggered | `ac7743c93450f8d3` | **Namor, Scourge of the Seas**: At the beginning of combat on your turn, target creature you control connives.<br>**Leader, Super-Genius**: At the beginning of combat on your turn, target creature you control connives. |
