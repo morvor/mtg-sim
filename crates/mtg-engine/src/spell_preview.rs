@@ -8,6 +8,13 @@
 //! Mycosynth's "permanent spells you control are artifacts"), those may differ from the
 //! spell's: [`spell_characteristics`] then computes them on a copy of the game with the
 //! card put on the stack the way it would be cast (CR 601.2a), all layers applied.
+//!
+//! An effect's permission to cast "creature spells with power or toughness 1 or less" from a
+//! graveyard is judged twice. As the player begins to cast the card, it's judged by the card
+//! where it is (CR 601.3), but for what CR 601.3a-f has considered: the choices to be made, the
+//! other set of characteristics it would be cast with, and the effects that would apply to it
+//! then ([`characteristics_as_begun`]). Once the spell is proposed, it's judged by the spell
+//! (CR 601.2e, 601.6; [`characteristics_as_proposed`]). `permissions.rs` asks both.
 
 use crate::ability::*;
 use crate::casting::CastOption;
@@ -26,10 +33,20 @@ pub fn spell_characteristics(
 ) -> Characteristics {
     let printed = g.option_characteristics(card, opt);
     if g.obj(card).zone == Zone::Stack
-        || !(spell_effects_in_play(g) || own_effects_on_the_stack(&printed))
+        || !(spell_effects_in_play(g)
+            || own_effects_on_the_stack(&printed)
+            || defines_its_own(&printed))
     {
         return printed;
     }
+    on_the_stack(g, p, card, opt)
+}
+
+/// The characteristics of `card` on the stack as the spell `p` casts with `opt`, with every
+/// effect that applies to it there, and the keyword it's cast with if an effect gave it that
+/// one (CR 400.7g).
+fn on_the_stack(g: &Game, p: PlayerId, card: ObjectId, opt: &CastOption) -> Characteristics {
+    let granted_keyword = g.granted_casting_keyword(card, opt);
     let mut h = g.clone();
     // CR 601.2a, as `cast_inner` does: the card moves to the stack (a new object).
     let from = h.obj(card).zone;
@@ -74,6 +91,7 @@ pub fn spell_characteristics(
     // Effects waiting for the next spell apply to it as it's put on the stack (CR 601.2a).
     crate::next_spell::spell_put_on_stack(&mut h, id, p);
     h.recompute();
+    h.keep_granted_casting_keyword(id, granted_keyword);
     h.obj(id).chars.clone()
 }
 
@@ -121,34 +139,244 @@ pub fn spell_effects_in_play(g: &Game) -> bool {
             })
 }
 
-/// Whether the spell's own characteristics include a static ability with a continuous effect
-/// that functions on the stack: one its printed characteristics don't show applied. It may be
-/// about the spell there ("as long as this spell is on the stack", "this spell ... wherever
-/// it is") or define its characteristics (CR 604.3), which on the stack may differ from the
-/// card's (register `permission-judges-defined-power-on-the-stack`).
-fn own_effects_on_the_stack(c: &Characteristics) -> bool {
-    c.abilities.iter().any(|a| {
-        matches!(&a.kind, AbilityKind::Static(s)
-            if (s.is_cda
-                || matches!(s.zone, FunctionZone::Stack | FunctionZone::Anywhere | FunctionZone::AnywhereExcept(_)))
-                && matches!(s.effect, StaticEffect::Continuous { .. }))
+/// The static abilities of `c` with a continuous effect.
+fn continuous_statics(c: &Characteristics) -> impl Iterator<Item = &StaticAbility> {
+    c.abilities.iter().filter_map(|a| match &a.kind {
+        AbilityKind::Static(s) if matches!(s.effect, StaticEffect::Continuous { .. }) => Some(s),
+        _ => None,
     })
+}
+
+/// Whether the spell's own characteristics include a static ability with a continuous effect
+/// about the spell on the stack ("as long as this spell is on the stack", "this spell ...
+/// wherever it is"): one its printed characteristics don't show applied.
+fn own_effects_on_the_stack(c: &Characteristics) -> bool {
+    continuous_statics(c).any(|s| {
+        !s.is_cda
+            && matches!(
+                s.zone,
+                FunctionZone::Stack | FunctionZone::Anywhere | FunctionZone::AnywhereExcept(_)
+            )
+    })
+}
+
+/// Whether a characteristic-defining ability among those of `c` defines some of its
+/// characteristics (CR 604.3): on the stack they may differ from those of the card where it
+/// was (Tarmogoyf no longer counts itself among the cards in graveyards).
+fn defines_its_own(c: &Characteristics) -> bool {
+    continuous_statics(c).any(|s| s.is_cda)
+}
+
+/// The characteristics by which an effect's permission to cast spells with certain qualities is
+/// judged as `p` begins to cast `card` with `opt` (CR 601.3; register
+/// `permission-judges-defined-power-on-the-stack`): those of the card where it is, so that a
+/// power that counts cards in a graveyard counts it too, but with the other set of
+/// characteristics it would be cast with (a face, a half, an Adventure, a prototype's, a
+/// face-down spell's) in place of its own, and with what the effects that apply to spells would
+/// make of it (CR 601.3e). (The values of X are tried by `permissions.rs`.)
+pub fn characteristics_as_begun(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    opt: &CastOption,
+) -> Characteristics {
+    let there = characteristics_where_it_is(g, card, opt);
+    if g.obj(card).zone == Zone::Stack
+        || !(spell_effects_in_play(g) || own_effects_on_the_stack(&there))
+    {
+        return there;
+    }
+    let printed = printed_characteristics(g, card, opt);
+    let spell = spell_characteristics(g, p, card, opt);
+    let mut c = with_changes(&printed, &spell, there.clone());
+    if defines_its_own(&printed) {
+        (c.power, c.toughness) = (there.power, there.toughness);
+    }
+    c
+}
+
+/// The characteristics `card` would have as the spell `p` proposes with `opt`, but for the
+/// choices made for it (CR 601.2a): [`spell_characteristics`], without what effects on the cards
+/// of the zone it's cast from make of it there. A card that Ashes of the Fallen makes a Zombie
+/// in a graveyard isn't a Zombie spell, and one that Yixlid Jailer takes the abilities of there
+/// has them on the stack. By these a permission to cast spells with certain qualities is judged
+/// again (CR 601.2e, 601.6; [`characteristics_as_begun`]), and targets and costs are found.
+pub fn characteristics_as_proposed(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    opt: &CastOption,
+) -> Characteristics {
+    without_effects_where_it_is(g, p, card, opt)
+        .unwrap_or_else(|| spell_characteristics(g, p, card, opt))
+}
+
+/// [`characteristics_as_proposed`], if an effect on the cards of the zone `card` is cast from may
+/// make them differ from [`spell_characteristics`].
+pub(crate) fn without_effects_where_it_is(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    opt: &CastOption,
+) -> Option<Characteristics> {
+    (g.obj(card).zone != Zone::Stack && cast_as_it_is(g, card, opt) && reached_where_it_is(g, card))
+        .then(|| on_the_stack(g, p, card, opt))
+}
+
+/// [`without_effects_where_it_is`] for `card` cast normally.
+pub(crate) fn cast_normally(g: &Game, p: PlayerId, card: ObjectId) -> Option<Characteristics> {
+    without_effects_where_it_is(g, p, card, &CastOption::normal(FaceState::Front))
+}
+
+/// The abilities `card` would have as the spell `spell` ([`cast_normally`]) that an effect takes
+/// from the cards where it is ("Cards in graveyards lose all abilities."). As the first step of
+/// casting it is to move it to the stack, its alternative costs apply all the same (CR 113.6d,
+/// 601.2a; Yixlid Jailer's ruling), though none of them lets it be cast from there: without
+/// another effect that may let `p` do so, they're left out as of no use.
+pub(crate) fn abilities_regained(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    spell: Option<&Characteristics>,
+) -> Vec<Ability> {
+    let Some(spell) = spell.filter(|_| crate::permissions::may_be_permitted(g, p, card)) else {
+        return vec![];
+    };
+    let there = &g.obj(card).chars.abilities;
+    let gone = |a: &&Ability| !there.iter().any(|b| b.uid == a.uid);
+    spell.abilities.iter().filter(gone).cloned().collect()
+}
+
+/// Whether `card` is a face-up card (or copy) that would be cast with `opt` as what it is where
+/// it is, not with a face, half or face-down characteristics of its own.
+fn cast_as_it_is(g: &Game, card: ObjectId, opt: &CastOption) -> bool {
+    let o = g.obj(card);
+    opt.face == FaceState::Front
+        && !matches!(opt.method, CastMethod::FaceDown(_))
+        && !o.face_down
+        && !o
+            .card
+            .as_ref()
+            .is_some_and(|d| d.layout == crate::card::Layout::Split)
+}
+
+/// The characteristics `card` would be cast with using `opt`, without what any effect does.
+fn printed_characteristics(g: &Game, card: ObjectId, opt: &CastOption) -> Characteristics {
+    if !cast_as_it_is(g, card, opt) {
+        return g.option_characteristics(card, opt);
+    }
+    let mut c = g.obj(card).base.clone();
+    let recorded = opt.recorded();
+    if !recorded.is_empty() {
+        crate::kw::apply_spell_text_changes(g, card, &recorded, &mut c);
+    }
+    c
+}
+
+/// The characteristics of `card` in the zone it's in, with those it would be cast with using
+/// `opt` in place of its own: the effects that apply to cards there apply to it, and its
+/// characteristic-defining abilities function there (CR 601.3e, 604.3).
+fn characteristics_where_it_is(g: &Game, card: ObjectId, opt: &CastOption) -> Characteristics {
+    let c = g.option_characteristics(card, opt);
+    let zone = g.obj(card).zone;
+    if zone == Zone::Stack
+        || cast_as_it_is(g, card, opt)
+        || !(defines_its_own(&c)
+            || crate::keyword_impls::derives_ability_functioning_everywhere(&c.abilities)
+            || reached_where_it_is(g, card))
+    {
+        return c;
+    }
+    let mut h = g.clone();
+    let o = &mut h.objects[card.0 as usize];
+    o.base = c;
+    o.face_down = false;
+    h.dirty = true;
+    h.recompute();
+    h.obj(card).chars.clone()
+}
+
+/// Whether a static ability of a permanent (or an object in the command zone), or an effect of
+/// a resolved spell or ability, may change the characteristics of `card` in the zone it's in.
+fn reached_where_it_is(g: &Game, card: ObjectId) -> bool {
+    let Some(z) = g.obj(card).zone.kind() else {
+        return false;
+    };
+    let reaches = |f: &Filter| {
+        f.zone() == Some(z)
+            || crate::eval::alternative_zones_or_battlefield(f).is_some_and(|v| v.contains(&z))
+    };
+    g.effects.iter().any(|e| match &e.affected {
+        Affected::Filter(f) => reaches(f),
+        Affected::Objects(v) => v.contains(&card),
+    }) || g.battlefield.iter().chain(g.command.iter()).any(|id| {
+        continuous_statics(&g.obj(*id).chars).any(
+            |s| matches!(&s.effect, StaticEffect::Continuous { affected, .. } if reaches(affected)),
+        )
+    })
+}
+
+/// `c` with what turned `from` into `to`: the colors, types and abilities it added added, those
+/// it removed removed, and the name, mana cost, power and toughness it changed changed.
+fn with_changes(
+    from: &Characteristics,
+    to: &Characteristics,
+    mut c: Characteristics,
+) -> Characteristics {
+    fn changed<T: PartialEq + Clone>(from: &T, to: &T, c: &mut T) {
+        if from != to {
+            *c = to.clone();
+        }
+    }
+    let bits = |from: u16, to: u16, c: u16| (c | (to & !from)) & !(from & !to);
+    c.colors.0 = bits(from.colors.0.into(), to.colors.0.into(), c.colors.0.into()) as u8;
+    c.supertypes.0 = bits(
+        from.supertypes.0.into(),
+        to.supertypes.0.into(),
+        c.supertypes.0.into(),
+    ) as u8;
+    c.card_types.0 = bits(from.card_types.0, to.card_types.0, c.card_types.0);
+    c.subtypes
+        .retain(|s| to.subtypes.contains(s) || !from.subtypes.contains(s));
+    for s in &to.subtypes {
+        if !from.subtypes.contains(s) && !c.subtypes.contains(s) {
+            c.subtypes.push(s.clone());
+        }
+    }
+    let has = |c: &Characteristics, a: &Ability| c.abilities.iter().any(|b| b.uid == a.uid);
+    c.abilities.retain(|a| has(to, a) || !has(from, a));
+    for a in &to.abilities {
+        if !has(from, a) && !has(&c, a) {
+            c.abilities.push(a.clone());
+        }
+    }
+    changed(
+        &from.all_creature_types,
+        &to.all_creature_types,
+        &mut c.all_creature_types,
+    );
+    changed(
+        &from.all_creature_names,
+        &to.all_creature_names,
+        &mut c.all_creature_names,
+    );
+    changed(&from.name, &to.name, &mut c.name);
+    changed(&from.mana_cost, &to.mana_cost, &mut c.mana_cost);
+    changed(&from.power, &to.power, &mut c.power);
+    changed(&from.toughness, &to.toughness, &mut c.toughness);
+    c
 }
 
 /// Whether a static ability of a permanent (or an object in the command zone), or an effect of
 /// a resolved spell or ability, may read the cards of a hand, a library or a graveyard: a card
-/// leaving one to be cast may change the permanents then (CR 601.2a).
+/// leaving one to be cast may change the permanents then (CR 601.2a), or what the spell's costs
+/// can be paid with.
 pub(crate) fn zones_read_in_play(g: &Game) -> bool {
     std::thread_local! {
         /// The answer for each ability, by its uid.
         static READS: std::cell::RefCell<std::collections::HashMap<u64, bool>> =
             std::cell::RefCell::new(std::collections::HashMap::new());
     }
-    let reads = |text: String| {
-        ["Hand", "Hellbent", "Graveyard", "Library"]
-            .iter()
-            .any(|z| text.contains(z))
-    };
     let ability_reads = |a: &Ability| {
         let AbilityKind::Static(s) = &a.kind else {
             return false;
@@ -157,14 +385,86 @@ pub(crate) fn zones_read_in_play(g: &Game) -> bool {
             if m.len() > 50_000 {
                 m.clear();
             }
-            *m.entry(a.uid).or_insert_with(|| reads(format!("{s:?}")))
+            *m.entry(a.uid).or_insert_with(|| static_reads_zones(s))
         })
     };
     g.battlefield
         .iter()
         .chain(g.command.iter())
         .any(|id| g.obj(*id).chars.abilities.iter().any(ability_reads))
-        || g.effects.iter().any(|e| reads(format!("{e:?}")))
+        || g.effects
+            .iter()
+            .any(|e| !fixed_effect(e) && names_zones(&format!("{e:?}")))
+}
+
+/// Whether `text`, an ability or effect written out, names a hand, a library or a graveyard, also
+/// in the name of a custom value or condition ("chroma:graveyard:B", Umbra Stalker).
+fn names_zones(text: &str) -> bool {
+    [
+        "Hand",
+        "hand",
+        "Hellbent",
+        "hellbent",
+        "Graveyard",
+        "graveyard",
+        "Librar",
+        "librar",
+    ]
+    .iter()
+    .any(|z| text.contains(z))
+}
+
+/// Whether a static ability may read the cards of those zones, or how many there are.
+///
+/// Some only name the zones. A maximum hand size (Reliquary Tower) matters in the cleanup step
+/// alone (CR 402.2, 514.1), whatever it depends on. An effect that replaces a move between zones
+/// (Rest in Peace) names those the object would go from and to and the one it goes to instead.
+/// Such an effect can decide whether a spell can be paid for (a creature sacrificed for mana is
+/// exiled for delve only if it gets to the graveyard, `cost_order::put_elsewhere`), so when it
+/// applies, to what, and what else happens still count.
+fn static_reads_zones(s: &StaticAbility) -> bool {
+    let effect = match &s.effect {
+        StaticEffect::PlayerEffect {
+            effect: PlayerModification::MaxHandSize(_) | PlayerModification::HandSizeDelta(_),
+            ..
+        } => return false,
+        StaticEffect::Replacement(d) => {
+            let mut d = d.clone();
+            if let ReplacementEvent::ZoneChange { from, to, .. } = &mut d.event {
+                (*from, *to) = (None, None);
+            }
+            if let ReplacementAction::MoveInstead(to)
+            | ReplacementAction::RevealAndMoveInstead(to) = &mut d.action
+            {
+                to.zone = ZoneKind::Exile;
+            }
+            format!("{d:?}")
+        }
+        e => format!("{e:?}"),
+    };
+    names_zones(&effect) || (s.condition.as_ref()).is_some_and(|c| names_zones(&format!("{c:?}")))
+}
+
+/// Whether an effect of a resolved spell or ability plainly reads nothing: it changes given objects
+/// in a way fixed when it began, for a time that depends on nothing. (A quick answer for the
+/// common ones: writing an effect out to look for the zones it reads takes much longer.)
+fn fixed_effect(e: &crate::game::ContinuousEffect) -> bool {
+    let fixed = |m: &Modification| {
+        matches!(
+            m,
+            Modification::ChangeText { .. }
+                | Modification::AddTypes(_)
+                | Modification::AddSubtypes(_)
+                | Modification::SetColors(_)
+                | Modification::AddColors(_)
+                | Modification::SetChosenColors
+                | Modification::ModifyPT(Value::Const(_), Value::Const(_))
+        )
+    };
+    matches!(e.affected, crate::game::Affected::Objects(_))
+        && matches!(e.duration, Duration::Permanent | Duration::EndOfTurn)
+        && e.layer1.is_none()
+        && e.mods.iter().all(fixed)
 }
 
 /// Whether a filter of affected objects can match spells.
@@ -180,5 +480,51 @@ fn mentions_spells(f: &Filter) -> bool {
         | Filter::StackTargets(_) => true,
         Filter::And(v) | Filter::Or(v) => v.iter().any(mentions_spells),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::zones_read_in_play;
+    use crate::testing::{TestGame, P0, P1};
+
+    /// Whether the zones are read with these permanents in play.
+    fn read_by(names: &[&str]) -> bool {
+        let mut t = TestGame::new(2);
+        for name in names {
+            t.battlefield(P0, name);
+        }
+        zones_read_in_play(&t.g)
+    }
+
+    /// Permanents that name a hand, a library or a graveyard only to replace moves or to set
+    /// a maximum hand size don't read them, whatever that size depends on; those that count their
+    /// cards do, also where the engine's own names say so (Umbra Stalker, Isleback Spawn).
+    #[test]
+    fn replaced_moves_and_hand_sizes_read_no_zone() {
+        assert!(!read_by(&[
+            "Rest in Peace",
+            "Wheel of Sun and Moon",
+            "Blightsteel Colossus",
+            "Reliquary Tower",
+            "Recycle",
+            "Winter, Misanthropic Guide",
+        ]));
+        for reader in ["Maro", "Tarmogoyf", "Umbra Stalker", "Isleback Spawn"] {
+            assert!(read_by(&[reader]), "{reader}");
+        }
+    }
+
+    /// An effect of a resolved spell that's fixed (+3/+3 until end of turn) reads nothing.
+    #[test]
+    fn a_fixed_effect_reads_no_zone() {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        let growth = t.hand(P0, "Giant Growth");
+        t.lands(P0, "Forest", 1);
+        t.cast(P0, growth).target(bears).go();
+        t.resolve_all();
+        assert_eq!(t.pt(bears), (5, 5));
+        assert!(!t.g.effects.is_empty() && !zones_read_in_play(&t.g));
     }
 }

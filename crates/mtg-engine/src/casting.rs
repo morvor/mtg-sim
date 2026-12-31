@@ -1098,7 +1098,10 @@ impl Game {
             // Alternative costs from the card's own abilities ("You may pay X rather than pay
             // this spell's mana cost", evoke, dash, ...).
             let own = self.characteristics_to_cast(card);
-            for a in &own.abilities {
+            let spell = crate::spell_preview::cast_normally(self, p, card);
+            let regained = crate::spell_preview::abilities_regained(self, p, card, spell.as_ref());
+            let there = own.abilities.iter().map(|a| (a, true));
+            for (a, there) in there.chain(regained.iter().map(|a| (a, false))) {
                 if let AbilityKind::Static(s) = &a.kind {
                     if let StaticEffect::CostModifier(cm) = &s.effect {
                         match (&cm.applies_to, &cm.change) {
@@ -1112,13 +1115,15 @@ impl Game {
                                 opt.alt_cost = Some(c.clone());
                                 // CR 601.3c: "... and as though it had flash" (Qasali
                                 // Ambusher): only when cast this way.
-                                opt.flash =
-                                    matches!(cm.change, CostChange::AlternativeCostWithFlash(_));
+                                opt.flash = there
+                                    && matches!(cm.change, CostChange::AlternativeCostWithFlash(_));
                                 out.push(opt);
                             }
                             // CR 601.3c: "You may cast this spell as though it had flash
                             // if you pay [cost] more to cast it."
-                            (CostTarget::ThisSpell, CostChange::FlashForAdditionalCost(c)) => {
+                            (CostTarget::ThisSpell, CostChange::FlashForAdditionalCost(c))
+                                if there =>
+                            {
                                 let mut opt = CastOption::normal(FaceState::Front);
                                 opt.method = CastMethod::Alternative(a.uid);
                                 opt.extra_cost = Some(c.clone());
@@ -1188,43 +1193,45 @@ impl Game {
         out
     }
 
-    /// CR 400.7g: if an effect granted `card` the keyword ability it's being cast with
-    /// ("target card gains flashback", "each instant and sorcery card in your graveyard has
-    /// flashback"), that ability continues to apply to the spell `spell` it became, even
-    /// though the effect no longer applies to that new object. `inset` is the keyword an
-    /// effect gave the card only with the characteristics of the inset spell it's cast as
-    /// (CR 601.3e; [`crate::cast_faces::keyword_as`]).
-    fn keep_granted_casting_keyword(
-        &mut self,
+    /// The keyword ability `card` is cast with using `opt`, if an effect gave it that ability:
+    /// to the card ("target card gains flashback", "each instant and sorcery card in your
+    /// graveyard has flashback"), or only with the characteristics of the inset spell it's cast
+    /// as (CR 601.3e, Lier's flashback for Stomp; [`crate::cast_faces::keyword_as`]).
+    pub(crate) fn granted_casting_keyword(
+        &self,
         card: ObjectId,
-        spell: ObjectId,
-        m: &CastMethod,
-        inset: Option<crate::keywords::Keyword>,
-    ) {
-        let CastMethod::Keyword(k) = *m else {
-            return;
+        opt: &CastOption,
+    ) -> Option<crate::keywords::Keyword> {
+        let CastMethod::Keyword(k) = opt.method else {
+            return None;
         };
-        let o = self.obj(spell);
-        if o.chars.has_keyword(k) || o.base.keywords().any(|x| x.kind == k) {
-            return;
-        }
+        let o = self.obj(card);
         // The card's own ability wasn't granted by an effect: disturb, printed on the front
         // face of a card cast with its back face up, isn't an ability of that spell
         // (CR 702.146a, 712.6b).
-        if self.obj(card).base.keywords().any(|x| x.kind == k) {
+        if o.base.keywords().any(|x| x.kind == k) {
+            return None;
+        }
+        let its = o.chars.keywords().find(|x| x.kind == k).cloned();
+        its.or_else(|| crate::cast_faces::keyword_as(self, card, opt, k))
+    }
+
+    /// CR 400.7g: the keyword ability an effect gave a card and it's being cast with
+    /// ([`Self::granted_casting_keyword`]) continues to apply to the spell `spell` it became,
+    /// even though the effect no longer applies to that new object.
+    pub(crate) fn keep_granted_casting_keyword(
+        &mut self,
+        spell: ObjectId,
+        granted: Option<crate::keywords::Keyword>,
+    ) {
+        let Some(kw) = granted else {
+            return;
+        };
+        let o = self.obj(spell);
+        if o.chars.has_keyword(kw.kind) || o.base.keywords().any(|x| x.kind == kw.kind) {
             return;
         }
         let controller = o.controller;
-        let Some(kw) = self
-            .obj(card)
-            .chars
-            .keywords()
-            .find(|x| x.kind == k)
-            .cloned()
-            .or(inset)
-        else {
-            return;
-        };
         let eid = self.new_effect_id();
         let timestamp = self.new_timestamp();
         self.effects.push(ContinuousEffect {
@@ -1323,8 +1330,12 @@ impl Game {
             return false;
         }
         // The card is on the stack as targets are chosen and costs determined (CR 601.2a,
-        // 601.2c, 601.2f): if it isn't possible as things are, it may be once the card has
-        // left its zone (a creature that's bigger with fewer cards in its controller's hand).
+        // 601.2c, 601.2f), so not as an effect on cards where it is now makes it ("Cards in
+        // graveyards lose all abilities.").
+        let chars = crate::spell_preview::without_effects_where_it_is(self, p, card, opt)
+            .map_or(chars, Arc::new);
+        // If it isn't possible as things are, it may be once the card has left its zone (a
+        // creature that's bigger with fewer cards in its controller's hand).
         self.can_propose(self, p, card, opt, targets, &chars)
             || self
                 .with_card_gone(card)
@@ -1351,7 +1362,7 @@ impl Game {
     /// Whether the spell with the characteristics `chars` that `card` would be cast as with
     /// `opt` has modes and targets that can be chosen (with `targets`) and a cost that may be
     /// payable, for some value of X that no effect prohibits in `begun`, the game as the player
-    /// begins to cast it (CR 601.3).
+    /// begins to cast it, and that the permission it's cast with allows (CR 601.3, 601.6).
     fn can_propose(
         &self,
         begun: &Game,
@@ -1395,9 +1406,17 @@ impl Game {
         // X is announced before the targets are chosen (CR 601.2b-c), so targets that depend
         // on it ("target creature with power X or less") need only be possible for some X
         // that could be announced and paid for. If 0 can't be ("X can't be 0"), would be
-        // prohibited, or gives no targets, the other values are looked at.
-        let possible =
-            |x: u32| !begun.cast_prohibited_with_x(p, card, chars, x) && targets_with_x(x);
+        // prohibited or not permitted ("spells with mana value 4 or greater"), or gives no
+        // targets, the other values are looked at.
+        let permitted = |x: u32| {
+            let perm = opt.permission.as_ref();
+            perm.is_none_or(|c| {
+                crate::permissions::still_allows(begun, p, c, card, chars, x.into())
+            })
+        };
+        let possible = |x: u32| {
+            !begun.cast_prohibited_with_x(p, card, chars, x) && permitted(x) && targets_with_x(x)
+        };
         let zero = crate::default_x::zero_announceable(self, p, card, chars, opt) && possible(0);
         let mut others = crate::default_x::announceable(self, p, card, chars, opt)
             .filter(|_| !zero)
@@ -1873,11 +1892,20 @@ impl Game {
                 && !matches!(opt.method, CastMethod::FaceDown(_))
                 && self.would_have_flash_as_it_begins(p, card, chars)
         };
+        // An effect that lets spells with certain qualities be cast as though they had flash
+        // asks for them as the casting begins and of the spell as proposed (CR 601.3b, 601.2e,
+        // 601.6): a card is a Spirit spell only if it's one on the stack too.
+        let by_permission = || {
+            self.flash_permitted(p, card, chars) && {
+                let spell = crate::spell_preview::characteristics_as_proposed(self, p, card, opt);
+                self.flash_permitted(p, card, &spell)
+            }
+        };
         let instant_speed = chars.is(CardType::Instant)
             || chars.has_keyword(KeywordKind::Flash)
             || before_moving
             || opt.flash
-            || self.flash_permitted(p, card, chars);
+            || by_permission();
         if instant_speed {
             return !self.player_restricted(p, |r| matches!(r, Restriction::SorcerySpeedOnly(_)))
                 || self.is_sorcery_timing(p);
@@ -2620,15 +2648,8 @@ impl Game {
         } else {
             Vec::new()
         };
-        // A keyword an effect gives the card only with the characteristics of the inset
-        // spell it's cast as, and it's cast with (CR 601.3e: Lier's flashback for Stomp),
-        // which the spell keeps (CR 400.7g; see `keep_granted_casting_keyword`).
-        let inset_keyword = match opt.method {
-            CastMethod::Keyword(k) if !self.obj(card).chars.has_keyword(k) => {
-                crate::cast_faces::keyword_as(self, card, opt, k)
-            }
-            _ => None,
-        };
+        // The keyword an effect gave the card and it's cast with, which the spell keeps.
+        let granted_keyword = self.granted_casting_keyword(card, opt);
         // 601.2a: move the card to the stack.
         if let Some(list) = self.zone_list_mut(from) {
             list.retain(|x| *x != card);
@@ -2716,9 +2737,26 @@ impl Game {
         // 611.2f, 611.3a).
         crate::next_spell::spell_put_on_stack(self, id, p);
         self.recompute();
-        self.keep_granted_casting_keyword(card, id, &opt.method, inset_keyword);
+        self.keep_granted_casting_keyword(id, granted_keyword);
         let chars = self.obj(id).chars.clone();
         cast_info.announced_colors = Some(chars.colors);
+        // Whether the permission it's cast with allows the spell with `x` as its X (CR 601.6).
+        let still_permitted = |g: &Game, x: i64| {
+            let perm = opt.permission.as_ref();
+            perm.is_none_or(|c| {
+                crate::permissions::still_allows(g, p, c, card, &g.obj(id).chars, x)
+            })
+        };
+        // Whether a spell begun as though it had flash because an effect lets spells with
+        // certain qualities be cast that way ("if X is 3 or less", "if it targets a permanent
+        // you control") has them as proposed (CR 601.3b, 601.6). The effects are those that
+        // applied as it was begun: moving the card to the stack doesn't end one (CR 601.6a).
+        let still_as_though_flash = |g: &Game| {
+            let spell = &g.obj(id).chars;
+            !by_flash_permission
+                || spell.has_keyword(KeywordKind::Flash)
+                || g.flash_permitted_by(p, id, spell, &flash_permissions_begun, card)
+        };
 
         // 601.2b: optional additional costs (kicker etc.) and X.
         let mut extra = Cost::free();
@@ -2941,18 +2979,22 @@ impl Game {
                 max = max.min(cap);
             }
             // The greatest X the spell could be cast with: its total cost, the parts that use
-            // X included, could be paid, it would have enough legal targets, and no effect
-            // prohibits it as proposed (CR 601.2b, 601.2c, 601.2e, 601.2h). Each value is
-            // judged with the spell having it as its X: its mana value includes it (CR
-            // 202.3e), for the cost changes and prohibitions that look at that (Reidane, God
-            // of the Worthy's "Noncreature spells your opponents cast with mana value 4 or
-            // greater cost {2} more to cast"; Void Winnower's even mana values). A greater
-            // one isn't offered.
+            // X included, could be paid, it would have enough legal targets, no effect
+            // prohibits it as proposed, and those that let it be cast still do (CR 601.2b,
+            // 601.2c, 601.2e, 601.2h, 601.6). Each value is judged with the spell having it as
+            // its X: its mana value includes it (CR 202.3e), for the cost changes, prohibitions
+            // and permissions that look at that (Reidane, God of the Worthy's "Noncreature
+            // spells your opponents cast with mana value 4 or greater cost {2} more to cast";
+            // Void Winnower's even mana values; Lurrus of the Dream-Den's "mana value 2 or
+            // less"). A greater one isn't offered.
             // Last, whether some targets it could have leave a cost that could be paid, for a
             // cost that depends on them (`target_costs`).
             let body = self.proposed_body(id, &chars, opt);
             let mut ctx = Ctx::new(Some(id), p);
             ctx.cast = Some(cast_info.clone());
+            // (Unless it's the targets, not chosen yet, that let it be cast as though it had
+            // flash.)
+            let flash_by_x = self.with_spell_x(id, x_min, still_as_though_flash);
             let feasible = |g: &mut Game, n: i64, tries: &mut u32| {
                 let could_be = g.with_spell_x(id, n, |g| {
                     let alt_payable = match (&x_values, &opt.alt_cost) {
@@ -2966,6 +3008,8 @@ impl Game {
                             g, p, id, &chars, opt, &extra, &cast_info, n,
                         )
                         && !g.proposed_cast_prohibited(p, card, id, n)
+                        && still_permitted(g, n)
+                        && (!flash_by_x || still_as_though_flash(g))
                 });
                 could_be && announcing.targets_payable_with_x(g, &extra, &body, &ctx, n, tries)
             };
@@ -3113,30 +3157,17 @@ impl Game {
         {
             return Err(Illegal("the proposed spell can't be cast".into()));
         }
-        // CR 601.3b: a spell begun as though it had flash because an effect lets spells
-        // with certain qualities be cast that way ("if X is 3 or less", "if it targets a
-        // permanent you control") must have them as proposed. The effects are those that
-        // applied as it was begun: moving the card to the stack doesn't end one (CR 601.6a).
-        if by_flash_permission
-            && !proposed.has_keyword(KeywordKind::Flash)
-            && !self.flash_permitted_by(p, id, &proposed, &flash_permissions_begun, card)
-        {
+        if !still_as_though_flash(self) {
             return Err(Illegal(
                 "the proposed spell can't be cast as though it had flash".into(),
             ));
         }
-        // The permission it's cast with must allow the spell as proposed: "a permanent
-        // spell with mana value 2 or less" with the value chosen for X (CR 601.3e).
-        if let Some(c) = &opt.permission {
-            let mut as_proposed = proposed.clone();
-            if let Some(m) = as_proposed.mana_cost.as_mut() {
-                *m = m.with_x(x.max(0) as u32);
-            }
-            if !crate::permissions::still_allows(self, p, c, card, &as_proposed) {
-                return Err(Illegal(
-                    "the permission doesn't allow the proposed spell".into(),
-                ));
-            }
+        // The permission it's cast with must allow the spell as proposed (CR 601.6): "a
+        // permanent spell with mana value 2 or less" with the value chosen for X.
+        if !still_permitted(self, x) {
+            return Err(Illegal(
+                "the permission doesn't allow the proposed spell".into(),
+            ));
         }
 
         // 601.2f: total cost. The player chooses halves of hybrid symbols by which the

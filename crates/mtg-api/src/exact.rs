@@ -228,7 +228,10 @@ fn only_with_priority(g: &Game, a: &Action) -> bool {
 
 /// What there is, for a finding (with `MTG_EXACT_BOARD` set).
 fn board(g: &Game, p: PlayerId) -> String {
-    let mut out = format!("{p:?} to act, turn of {:?}\n", g.turn.active);
+    let mut out = format!(
+        "{p:?} to act, turn of {:?}, {:?}\n",
+        g.turn.active, g.turn.step
+    );
     let cards = g
         .players
         .iter()
@@ -236,10 +239,14 @@ fn board(g: &Game, p: PlayerId) -> String {
     for id in g.permanents().map(|o| &o.id).chain(&g.stack).chain(cards) {
         let o = g.obj(*id);
         let (zone, tapped, counters) = (o.zone, o.tapped, &o.counters);
+        let keywords: Vec<_> = o.chars.keywords().map(|k| k.kind).collect();
         out += &format!(
-            "  {} #{} {zone:?} of {:?}, tapped {tapped}, sick {}, {counters:?}\n",
-            o.chars.name, id.0, o.controller, o.summoning_sick
+            "  {} #{} {zone:?} of {:?}, tapped {tapped}, sick {}, {counters:?}, {:?} {keywords:?}\n",
+            o.chars.name, id.0, o.controller, o.summoning_sick, o.chars.card_types
         );
+    }
+    for e in &g.effects {
+        out += &format!("  effect: {:?} {:?}\n", e.affected, e.mods);
     }
     for q in &g.players {
         let pool: Vec<_> = q.mana_pool.mana.iter().map(|m| m.ty).collect();
@@ -1038,8 +1045,13 @@ fn candidates(g: &Game, p: PlayerId) -> Vec<Candidate> {
             let known = (in_hand && FROM_HAND.contains(&k.kind))
                 || (o.zone == Zone::Graveyard(p) && FROM_GRAVEYARD.contains(&k.kind));
             let m = CastMethod::Keyword(k.kind);
+            // Cast "transformed" (CR 702.146a): with the back face's targets.
+            let face = match k.kind {
+                KeywordKind::Disturb => FaceState::Back,
+                _ => FaceState::Front,
+            };
             if !ways.iter().any(|w| w.0 == m) {
-                ways.push((m, FaceState::Front, known));
+                ways.push((m, face, known));
             }
         }
         for (m, f, judged) in ways {
@@ -1172,6 +1184,12 @@ fn candidates(g: &Game, p: PlayerId) -> Vec<Candidate> {
         }
         if b.says(&["can't be turned face up", "face up"]) || b.effect_forbids() {
             r.soft.push("another object or effect may forbid it");
+        }
+        // Without its abilities once it's face up, it has no such cost (CR 702.37e, 702.168d).
+        if b.says(&["lose all abilities", "loses all abilities"])
+            || format!("{:?}", g.effects).contains("RemoveAllAbilities")
+        {
+            r.soft.push("it may lose its abilities");
         }
         let nonmana = ["morph—", "disguise—"].iter().any(|w| text.contains(w));
         out.push(Candidate {
@@ -1383,6 +1401,9 @@ pub fn check(g: &Game, p: PlayerId, sum: &mut Summary) -> Vec<Finding> {
             } else {
                 take(game, p, &c.action, tries)
             };
+            // (It may need a certain target, which none of those tries chose: "as though it had
+            // flash if it targets a permanent you control".)
+            let any = any || listed && can_take(game, p, &c.action);
             *taken = any;
             if listed {
                 sum.by_default += u64::from(by_default);
@@ -1457,13 +1478,17 @@ pub fn check(g: &Game, p: PlayerId, sum: &mut Summary) -> Vec<Finding> {
             match simple_targets_exist(&real, p, &text) {
                 Some(true) => say(
                     Kind::Unexplained,
-                    "it has a legal target, or needs none".into(),
+                    format!(
+                        "it has a legal target, or needs none; the engine: {}",
+                        engines_reason(&real, p, &c.action)
+                    ),
                 ),
                 Some(false) => sum.because("no legal target there", &c.subject, false),
                 None => sum.because("no legal target, by the engine", &c.subject, true),
             }
         } else {
-            say(Kind::Unexplained, String::new());
+            let why = engines_reason(&real, p, &c.action);
+            say(Kind::Unexplained, format!("the engine: {why}"));
         }
     }
     found
@@ -1641,6 +1666,85 @@ mod tests {
             assert_eq!(t.g.legal_actions(P0).contains(&cast), tapped);
             let found = check(&t.g, P0, &mut Summary::default());
             assert!(found.is_empty(), "{tapped}");
+        }
+    }
+
+    /// Katilda, Dawnhart Martyr is cast with disturb as Katilda's Rising Dawn, a white Aura with
+    /// "Enchant creature": Black Knight has protection from white.
+    #[test]
+    fn an_aura_spell_cast_with_disturb_isnt_missed_without_a_creature_to_enchant() {
+        cr!("702.146a", "303.4a", "601.2c", "702.16b");
+        for (creature, castable) in [
+            (None, false),
+            (Some("Black Knight"), false),
+            (Some("Grizzly Bears"), true),
+        ] {
+            let mut t = TestGame::new(2);
+            t.lands(P0, "Plains", 5);
+            if let Some(c) = creature {
+                t.battlefield(P1, c);
+            }
+            let card = t.graveyard(P0, "Katilda, Dawnhart Martyr");
+            t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+            t.g.turn.priority = Some(P0);
+            let method = CastMethod::Keyword(KeywordKind::Disturb);
+            let cast = Action::Cast { card, method };
+            assert_eq!(
+                t.g.legal_actions(P0).contains(&cast),
+                castable,
+                "{creature:?}"
+            );
+            let found = check(&t.g, P0, &mut Summary::default());
+            assert!(found.is_empty(), "{creature:?}");
+        }
+    }
+
+    /// Flash Photography: "You may cast this spell as though it had flash if it targets a permanent
+    /// you control." Of the many permanents it could target only one lets it be cast now.
+    #[test]
+    fn a_spell_that_only_one_of_many_targets_lets_be_cast_isnt_reported_as_impossible() {
+        cr!("601.2c", "601.3b");
+        let mut t = TestGame::new(2);
+        for _ in 0..35 {
+            t.battlefield(P1, "Grizzly Bears");
+        }
+        let own = t.battlefield(P0, "Hill Giant");
+        let card = t.hand(P0, "Flash Photography");
+        t.set_step(P1, Step::Upkeep);
+        t.g.turn.priority = Some(P0);
+        let found = check(&t.g, P0, &mut Summary::default());
+        let found: Vec<_> = found.iter().map(|f| (f.kind, &f.subject)).collect();
+        assert!(found.is_empty(), "{found:?}");
+        enrich(&mut t.g, P0);
+        t.cast(P0, card).target(own).go();
+    }
+
+    /// Humility: "All creatures lose all abilities and have base power and toughness 1/1." Face up,
+    /// Exit Specialist would have no disguise cost to pay.
+    #[test]
+    fn a_creature_that_loses_its_disguise_isnt_missed_as_one_to_turn_face_up() {
+        cr!("702.168d", "116.2b");
+        ruling!(
+            "Exit Specialist",
+            "If a face-down creature loses its abilities, it can't be turned face up with a disguise ability because it will no longer have a disguise ability (or a disguise cost) once face up."
+        );
+        for humility in [false, true] {
+            let mut t = TestGame::new(2);
+            t.lands(P0, "Island", 5);
+            let card = t.hand(P0, "Exit Specialist");
+            let disguise = CastMethod::FaceDown(KeywordKind::Disguise);
+            let spell = t.cast(P0, card).method(disguise).go();
+            t.resolve_all();
+            if humility {
+                t.battlefield(P1, "Humility");
+            }
+            t.g.recompute();
+            t.g.turn.priority = Some(P0);
+            let obj = t.g.current(spell);
+            let turn = Action::Special(SpecialAction::TurnFaceUp { obj });
+            assert_eq!(t.g.legal_actions(P0).contains(&turn), !humility);
+            let found = check(&t.g, P0, &mut Summary::default());
+            assert!(found.is_empty(), "{humility}");
         }
     }
 

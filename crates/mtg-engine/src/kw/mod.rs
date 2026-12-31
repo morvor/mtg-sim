@@ -744,14 +744,52 @@ pub fn cast_options_as_it_is(g: &Game, p: PlayerId, card: ObjectId) -> Vec<CastO
         .cloned()
         .collect();
     // Keywords static abilities make it gain as it's cast ("Assassin spells you cast have
-    // freerunning {B}{B}", CR 611.3a, 601.3).
-    for k in crate::next_spell::cast_grant_keywords(g, p, card) {
+    // freerunning {B}{B}", CR 611.3a, 601.3), if it's such a spell: not by what an effect makes
+    // of the cards where it is.
+    let spell = crate::spell_preview::cast_normally(g, p, card);
+    let granted = match &spell {
+        Some(chars) => crate::next_spell::cast_grant_keywords_as(g, p, card, chars),
+        None => crate::next_spell::cast_grant_keywords(g, p, card),
+    };
+    for k in granted {
         if !kws.iter().any(|x| format!("{x:?}") == format!("{k:?}")) {
             kws.push(k);
         }
     }
     out.extend(keyword_cast_options(g, p, card, &kws));
+    out.extend(cast_options_regained(g, p, card, &kws, spell.as_ref()));
     out
+}
+
+/// The ways offered by keywords, not among `kws`, that `card` has only once it's on the stack as
+/// the spell `spell` ([`crate::spell_preview::abilities_regained`]): with an effect's permission
+/// to cast the card from where it is, not the keyword's own (flashback), and not as though it had
+/// flash. (Nor face down: a card is turned face down before it's put onto the stack, CR 702.37c,
+/// so morph and disguise look at the card where it is, `KeywordRules::global_cast_options`.)
+fn cast_options_regained(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    kws: &[Keyword],
+    spell: Option<&Characteristics>,
+) -> Vec<CastOption> {
+    use crate::permissions::{own_permissions_only, same_way};
+    let known: Vec<String> = kws.iter().map(|k| format!("{k:?}")).collect();
+    let regained: Vec<Keyword> = crate::spell_preview::abilities_regained(g, p, card, spell)
+        .iter()
+        .filter_map(|a| a.keyword().cloned())
+        .filter(|k| !known.contains(&format!("{k:?}")))
+        .collect();
+    if regained.is_empty() {
+        return vec![];
+    }
+    let ways = || keyword_cast_options(g, p, card, &regained);
+    let own = own_permissions_only(ways);
+    ways()
+        .into_iter()
+        .filter(|o| !own.iter().any(|w| same_way(w, o)))
+        .map(|o| CastOption { flash: false, ..o })
+        .collect()
 }
 
 /// The ways `kws` (keywords `card` has, or would have, CR 601.3e) offer to cast it.
@@ -1624,111 +1662,11 @@ impl crate::eval::View for AsSpell<'_> {
     }
 }
 
-/// The characteristics `card` would have as a spell `p` casts, including the keywords
-/// that static abilities give such spells ("Artifact spells you cast have convoke"), for
-/// checking whether it could be cast (CR 601.3e). As it's cast, the spell on the stack
-/// gets them from the layer system.
-pub fn with_granted_spell_keywords(
-    g: &Game,
-    p: PlayerId,
-    card: ObjectId,
-    chars: &Characteristics,
-) -> Characteristics {
-    let mut out = chars.clone();
-    let sources: Vec<ObjectId> = g
-        .permanents()
-        .map(|o| o.id)
-        .chain(g.command.iter().copied())
-        .collect();
-    for src in sources {
-        let o = g.obj(src);
-        for a in &o.chars.abilities {
-            let AbilityKind::Static(s) = &a.kind else {
-                continue;
-            };
-            let StaticEffect::Continuous { affected, mods } = &s.effect else {
-                continue;
-            };
-            if !g.ability_functions(o, s.zone, s.is_cda) {
-                continue;
-            }
-            let ctx = crate::eval::Ctx::new(Some(src), o.controller);
-            if s.condition.as_ref().is_some_and(|c| !g.eval_cond(c, &ctx)) {
-                continue;
-            }
-            let granted: Vec<Keyword> = mods
-                .iter()
-                .filter_map(|m| match m {
-                    Modification::AddKeyword(k) => Some(k.clone()),
-                    Modification::AddKeywordOwnCost(k, reduce) => {
-                        Some(crate::layers::own_cost_keyword(k, *reduce, chars))
-                    }
-                    _ => None,
-                })
-                .collect();
-            // Judged as the spell it would be: with these characteristics, controlled by
-            // its caster.
-            let view = AsSpell {
-                id: card,
-                chars,
-                caster: p,
-            };
-            if granted.is_empty()
-                || !g.matches_view(
-                    &view,
-                    card,
-                    &crate::casting::as_spell_filter(affected),
-                    &ctx,
-                )
-            {
-                continue;
-            }
-            for k in granted {
-                out.abilities.push(AbilityDef::new(
-                    AbilityKind::Keyword(k.clone()),
-                    k.kind.name(),
-                ));
-            }
-        }
-    }
-    // "The next [quality] spell you cast this turn has [keyword]" (CR 611.2f).
-    let view = AsSpell {
-        id: card,
-        chars,
-        caster: p,
-    };
-    for e in &g.next_spell_effects {
-        let expired = matches!(e.expires, Duration::EndOfTurn | Duration::ThisTurn)
-            && e.created_turn != g.turn.number;
-        let ctx = crate::eval::Ctx::new(e.source, e.player);
-        if e.player != p
-            || expired
-            || !g.matches_view(
-                &view,
-                card,
-                &crate::casting::as_spell_filter(&e.filter),
-                &ctx,
-            )
-        {
-            continue;
-        }
-        for m in &e.mods {
-            if let Modification::AddKeyword(k) = m {
-                out.abilities.push(AbilityDef::new(
-                    AbilityKind::Keyword(k.clone()),
-                    k.kind.name(),
-                ));
-            }
-        }
-    }
-    out
-}
-
 /// `chars` with the keywords a permission's rider gives the spell cast with it ("That
 /// spell has undaunted.", "If you cast a creature spell this way, it has affinity for
 /// artifacts."): the spell has them as its total cost is determined (CR 601.2f), so
-/// whether it could be cast counts them, as [`with_granted_spell_keywords`] does for
-/// static abilities.
+/// whether it could be cast counts them, as [`crate::spell_preview::spell_characteristics`]
+/// does those that effects on spells give it.
 pub fn with_permission_rider_keywords(
     g: &Game,
     p: PlayerId,
