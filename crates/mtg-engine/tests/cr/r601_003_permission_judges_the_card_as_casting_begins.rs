@@ -195,6 +195,30 @@ fn another_set_of_characteristics_is_judged_in_place_of_the_cards() {
     assert_eq!(t.pt(spell), (2, 2));
 }
 
+/// Lurrus of the Dream-Den: "Once during each of your turns, you may cast a permanent spell with
+/// mana value 2 or less from your graveyard." Branch of Vitu-Ghazi is a land card, which can't
+/// be cast, with disguise: face down, "It's a permanent spell with mana value 2 or less." (Matt
+/// Tabak, Feb 3, 2025, https://bsky.app/profile/wotcmatt.bsky.social/post/3lhcajlwl4c2j.)
+#[test]
+fn a_land_card_with_disguise_is_cast_face_down_as_a_permanent_spell_is() {
+    cr!("601.3e", "702.168b", "708.4");
+    interp!("permission-judges-defined-power-on-the-stack");
+    let mut t = game(&["Lurrus of the Dream-Den"]);
+    let branch = t.graveyard(P0, "Branch of Vitu-Ghazi");
+    let bears = t.graveyard(P0, "Grizzly Bears");
+    let disguise = CastMethod::FaceDown(KeywordKind::Disguise);
+    assert_eq!(offered(&mut t, P0, branch), vec![disguise.clone()]);
+    assert_eq!(offered(&mut t, P0, bears), vec![CastMethod::Normal]);
+    let spell = t.cast(P0, branch).method(disguise).go();
+    assert_eq!(t.pt(spell), (2, 2));
+    assert_eq!(t.g.mana_value_of(spell), 0);
+    t.resolve_all();
+    let branch = t.g.current(branch);
+    assert!(t.on_battlefield(branch) && t.obj(branch).face_down);
+    // That was the turn's one spell.
+    assert_eq!(offered(&mut t, P0, bears), vec![]);
+}
+
 /// Maro in a library counts the cards in its owner's hand, which its leaving doesn't change.
 #[test]
 fn a_permission_by_power_from_the_top_of_a_library() {
