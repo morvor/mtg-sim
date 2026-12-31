@@ -57,30 +57,30 @@ fn restart_game(g: &mut Game, req: RestartRequest) {
     let n = g.players.len();
     let in_game: Vec<bool> = g.players.iter().map(|p| p.in_game()).collect();
     // CR 728.2: every card involved in the game, wherever it is (phased-out permanents,
-    // nontraditional cards, cards on the stack), goes into its owner's new deck; ownership
-    // doesn't change. Tokens, copies and emblems don't survive. Cards outside the game
-    // (sideboards) stay there.
+    // nontraditional cards, cards on the stack, each of the cards that represent a melded or
+    // merged permanent), goes into its owner's new deck; ownership doesn't change. Tokens,
+    // copies and emblems don't survive. Cards outside the game (sideboards) stay there.
     let mut decks: Vec<Vec<Arc<CardDef>>> = vec![Vec::new(); n];
     let mut kept: Vec<(PlayerId, Arc<CardDef>, bool)> = Vec::new();
     let mut sideboards: Vec<Vec<(ObjectId, Arc<CardDef>)>> = vec![Vec::new(); n];
-    for (i, o) in g.objects.iter().enumerate() {
-        let id = ObjectId(i as u32);
-        if o.next.is_some() || o.zone == Zone::Nowhere || o.kind != ObjKind::Card {
-            continue;
-        }
-        let Some(card) = o.card.clone() else {
-            continue;
-        };
-        let owner = o.owner;
-        if !in_game[owner.idx()] {
-            continue;
-        }
-        if matches!(o.zone, Zone::Outside(_)) {
-            sideboards[owner.idx()].push((id, card));
-        } else if req.keep.contains(&id) {
-            kept.push((owner, card, o.is_commander));
-        } else {
-            decks[owner.idx()].push(card);
+    let there = |o: &&crate::object::GameObject| o.next.is_none() && o.zone != Zone::Nowhere;
+    for whole in g.objects.iter().filter(there) {
+        for id in crate::merge::represented_by(g, whole.id) {
+            let o = g.obj(id);
+            let owner = o.owner;
+            let Some(card) = o.card.clone().filter(|_| o.kind == ObjKind::Card) else {
+                continue;
+            };
+            if !in_game[owner.idx()] {
+                continue;
+            }
+            if matches!(whole.zone, Zone::Outside(_)) {
+                sideboards[owner.idx()].push((id, card));
+            } else if req.keep.contains(&id) {
+                kept.push((owner, card, o.is_commander));
+            } else {
+                decks[owner.idx()].push(card);
+            }
         }
     }
     let commanders: Vec<Vec<SmolStr>> = g

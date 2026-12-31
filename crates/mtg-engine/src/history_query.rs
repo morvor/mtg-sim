@@ -247,13 +247,7 @@ pub fn objects_during(g: &Game, w: &HistoryWindow, cond: &TriggerCond, ctx: &Ctx
     let mut out = Vec::new();
     for ev in window_events(g, w, ctx) {
         for info in g.trigger_matches_ctx(cond, ctx, ev) {
-            let o = match cond {
-                TriggerCond::DealsDamage { .. } => info.other.or(info.object),
-                _ => info.spell.or(info.object),
-            };
-            if let Some(o) = o.filter(|o| !out.contains(o)) {
-                out.push(o);
-            }
+            crate::kw::value_results::add_event_object(g, cond, &info, &mut out);
         }
     }
     out

@@ -778,7 +778,7 @@ fn more_history_count(r: &str, b: &mut Builder) -> Option<(Value, String)> {
 }
 
 /// The objects of a history phrase as a selection: "spells you've cast this turn",
-/// "permanents you've sacrificed this turn".
+/// "permanents you've sacrificed this turn" (as they last existed on the battlefield, CR 608.2h).
 fn history_objects(s: &str, b: &Builder) -> Option<(Sel, String)> {
     for (p, spells) in [
         ("spells you've cast this turn", true),
@@ -788,15 +788,16 @@ fn history_objects(s: &str, b: &Builder) -> Option<(Sel, String)> {
             if !word_end(rest) {
                 return None;
             }
-            let cond = if spells {
-                TriggerCond::CastSpell {
+            let sel = if spells {
+                Sel::ThisTurn(Box::new(TriggerCond::CastSpell {
                     who: PlayerRel::You,
                     filter: Filter::Spell,
-                }
+                }))
             } else {
-                TriggerCond::YouSacrifice(Filter::Permanent)
+                let sacrificed = TriggerCond::YouSacrifice(Filter::Permanent);
+                Sel::Before(Box::new(Sel::ThisTurn(Box::new(sacrificed))))
             };
-            return Some((Sel::ThisTurn(Box::new(cond)), rest.to_string()));
+            return Some((sel, rest.to_string()));
         }
     }
     let _ = b;

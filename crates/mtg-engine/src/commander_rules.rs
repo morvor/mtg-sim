@@ -133,7 +133,11 @@ pub fn commanders_identity(g: &Game, p: PlayerId) -> Option<ColorSet> {
     let mut out: Option<ColorSet> = None;
     for o in &g.objects {
         if o.is_commander && o.owner == p && g.is_live(o.id) {
-            if let Some(ci) = object_color_identity(g, o.id) {
+            // The card that is the commander, if others represent the permanent with it (CR
+            // 903.3b, 903.3c): the color identity is the one that card had as the game began.
+            let mut cards = crate::merge::represented_by(g, o.id);
+            cards.retain(|c| g.obj(*c).is_commander);
+            for ci in cards.iter().filter_map(|c| object_color_identity(g, *c)) {
                 out = Some(out.unwrap_or(ColorSet::NONE).union(ci));
             }
         }

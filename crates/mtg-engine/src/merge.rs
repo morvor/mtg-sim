@@ -72,6 +72,24 @@ pub fn physical_components(g: &Game, id: ObjectId) -> Vec<ObjectId> {
     out
 }
 
+/// The objects for the cards and tokens that represent `id`: its components
+/// ([`physical_components`]), or itself if it's represented by a single card or token.
+pub fn represented_by(g: &Game, id: ObjectId) -> Vec<ObjectId> {
+    match physical_components(g, id) {
+        parts if parts.is_empty() => vec![id],
+        parts => parts,
+    }
+}
+
+/// The permanent that the card or token `part` represents, alone or with others.
+pub fn permanent_of(g: &Game, part: ObjectId) -> ObjectId {
+    if g.obj(part).zone != Zone::Nowhere {
+        return part;
+    }
+    let whole = |o: &&ObjectId| physical_components(g, **o).contains(&part);
+    g.battlefield.iter().find(whole).copied().unwrap_or(part)
+}
+
 /// Whether `id` is a merged permanent (represented by more than one card or token).
 pub fn is_merged(g: &Game, id: ObjectId) -> bool {
     physical_components(g, id).len() > 1

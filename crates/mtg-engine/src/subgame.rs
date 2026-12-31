@@ -25,7 +25,7 @@ use crate::events::MoveCause;
 use crate::game::{Game, GameConfig, GameResult};
 use crate::keywords::KeywordKind;
 use crate::kw::{KeywordRegistration, KeywordRules};
-use crate::object::{ObjKind, Zone};
+use crate::object::{GameObject, ObjKind, Zone};
 use crate::types::*;
 use rand::Rng;
 use smol_str::SmolStr;
@@ -50,7 +50,8 @@ pub struct SubgameState {
     /// The last subgame played from this game, as it ended.
     pub last: Option<Box<Game>>,
     /// In a subgame: the main-game cards outside it, as (object in this game's
-    /// outside-the-game zone, main-game object) (CR 730.4). Kept up to date when the
+    /// outside-the-game zone, main-game object) (CR 730.4). Each card of a melded or merged
+    /// permanent is one (the main-game object is that component). Kept up to date when the
     /// subgame restarts (CR 728.6).
     pub main_links: Vec<(ObjectId, ObjectId)>,
     /// In a restarted subgame: the main-game objects whose cards had been brought into
@@ -184,16 +185,10 @@ pub fn begin(g: &mut Game) -> Subgame {
     // CR 730.4: every main-game card a player owns, and their cards outside the main
     // game, are outside the subgame.
     let mut outside = Vec::new();
-    let main_cards: Vec<ObjectId> = g
-        .objects
-        .iter()
-        .filter(|o| {
-            o.kind == ObjKind::Card
-                && o.next.is_none()
-                && o.zone != Zone::Nowhere
-                && in_game[o.owner.idx()]
-        })
-        .map(|o| o.id)
+    let main_cards: Vec<ObjectId> = cards_in(g)
+        .into_iter()
+        .map(|(_, card)| card)
+        .filter(|c| in_game[g.obj(*c).owner.idx()])
         .collect();
     for id in main_cards {
         let o = g.obj(id);
@@ -250,19 +245,49 @@ pub fn restarted(old: &Game, new: &mut Game, outside: &[(ObjectId, ObjectId)]) {
     new.subgames.brought_before_restart = brought;
 }
 
-/// The cards represented by an object in the subgame: a merged or melded permanent's
-/// components (CR 731.3), or the object itself.
-fn represented_cards(sub: &Game, id: ObjectId) -> Vec<(PlayerId, Arc<CardDef>)> {
-    let comps = crate::merge::physical_components(sub, id);
-    let ids = if comps.is_empty() { vec![id] } else { comps };
-    ids.into_iter()
-        .filter_map(|c| {
-            let o = sub.obj(c);
-            (o.kind == ObjKind::Card)
-                .then(|| o.card.clone().map(|card| (o.owner, card)))
-                .flatten()
+/// The cards in the game `g` and outside it: for each, the object it represents, alone or with
+/// others (a melded or merged permanent), and the object for the card itself (that object or its
+/// component).
+fn cards_in(g: &Game) -> Vec<(ObjectId, ObjectId)> {
+    let there = |o: &&GameObject| o.next.is_none() && o.zone != Zone::Nowhere;
+    let objects = g.objects.iter().filter(there).map(|o| o.id);
+    objects
+        .flat_map(|o| {
+            let parts = crate::merge::represented_by(g, o);
+            parts.into_iter().map(move |c| (o, c))
         })
+        .filter(|(_, c)| g.obj(*c).kind == ObjKind::Card && g.obj(*c).card.is_some())
         .collect()
+}
+
+/// Whether the objects `a` of the game `g` and `b` of the game `h` are the same card, as far as
+/// anyone can tell: cards with one name and one owner.
+fn same_card(g: &Game, a: ObjectId, h: &Game, b: ObjectId) -> bool {
+    let card = |g: &Game, o: ObjectId| {
+        let o = g.obj(o);
+        (o.owner, o.card.as_ref().map(|c| c.name.clone()))
+    };
+    card(g, a) == card(h, b)
+}
+
+/// What the card `s` of the subgame is by now (CR 400.7): also a component of the permanent it
+/// merged or melded into, or what that became. Not one of `others`, other cards accounted for.
+fn card_now(sub: &Game, s: ObjectId, others: &[ObjectId]) -> ObjectId {
+    let objects = crate::merge::current_objects(sub, s).into_iter();
+    let mut cards = objects.flat_map(|o| crate::merge::represented_by(sub, o));
+    let it = |c: &ObjectId| !others.contains(c) && same_card(sub, *c, sub, s);
+    cards.find(it).unwrap_or_else(|| sub.current(s))
+}
+
+/// The main-game object `m` stands for a card that was brought into the subgame (CR 730.4a):
+/// it left its zone (the whole permanent, if the card is part of a melded or merged one, CR
+/// 713.8, 731.3) and is now put into its owner's library with the cards of the subgame.
+fn leaves_the_main_game(g: &mut Game, m: ObjectId) {
+    let m = crate::merge::permanent_of(g, m);
+    if g.is_live(m) {
+        let owner = g.obj(m).owner;
+        g.move_object(m, Zone::Library(owner), MoveCause::Other, None);
+    }
 }
 
 /// Ends a subgame (CR 730.5): the cards return to the main game and the main game
@@ -285,68 +310,54 @@ pub fn finish(g: &mut Game, sub: Subgame) -> Option<GameResult> {
         if sub.current(*s) == *s && sub.obj(*s).zone == Zone::Nowhere {
             continue;
         }
-        brought.push(sub.current(*s));
-        if g.is_live(*m) {
-            let owner = g.obj(*m).owner;
-            g.move_object(*m, Zone::Library(owner), MoveCause::Other, None);
-        }
+        brought.push(card_now(&sub, *s, &brought));
+        leaves_the_main_game(g, *m);
     }
     // Cards brought in before the subgame restarted are cards of the restarted subgame
     // (CR 728.2): one of their owner's cards with that name there stands for each.
+    let in_subgame: Vec<(Zone, ObjectId)> = cards_in(&sub)
+        .into_iter()
+        .map(|(o, c)| (sub.obj(o).zone, c))
+        .filter(|(zone, _)| !matches!(zone, Zone::Outside(_)))
+        .collect();
     for m in &sub.subgames.brought_before_restart {
-        if !g.is_live(*m) {
-            continue;
-        }
-        let (owner, name) = (
-            g.obj(*m).owner,
-            g.obj(*m).card.as_ref().map(|c| c.name.clone()),
-        );
-        let stand_in = sub.objects.iter().find(|o| {
-            o.next.is_none()
-                && !matches!(o.zone, Zone::Nowhere | Zone::Outside(_))
-                && o.kind == ObjKind::Card
-                && o.owner == owner
-                && o.card.as_ref().map(|c| c.name.clone()) == name
-                && !brought.contains(&o.id)
-        });
-        if let Some(o) = stand_in {
-            brought.push(o.id);
-        }
-        g.move_object(*m, Zone::Library(owner), MoveCause::Other, None);
+        let mut there = in_subgame.iter().map(|(_, c)| *c);
+        let stand_in = there.find(|c| !brought.contains(c) && same_card(&sub, *c, g, *m));
+        brought.extend(stand_in);
+        leaves_the_main_game(g, *m);
     }
     let mut to_library: Vec<(PlayerId, Arc<CardDef>)> = Vec::new();
     let mut to_decks: Vec<(PlayerId, Arc<CardDef>)> = Vec::new();
     let mut to_command: Vec<(PlayerId, Arc<CardDef>, bool)> = Vec::new();
     let mut commanders_elsewhere: Vec<(PlayerId, Arc<CardDef>)> = Vec::new();
-    for o in &sub.objects {
-        if o.next.is_some()
-            || matches!(o.zone, Zone::Nowhere | Zone::Outside(_))
-            || brought.contains(&o.id)
-            || !in_game.get(o.owner.idx()).copied().unwrap_or(false)
-        {
+    for (zone, id) in in_subgame {
+        let o = sub.obj(id);
+        let Some(card) = o.card.clone().filter(|_| !brought.contains(&id)) else {
+            continue;
+        };
+        let owner = o.owner;
+        if !in_game.get(owner.idx()).copied().unwrap_or(false) {
             continue;
         }
-        for (owner, card) in represented_cards(&sub, o.id) {
-            let c = &card.front().chars;
-            let vanguard = c.card_types.contains(CardType::Vanguard);
-            if crate::variants::is_nontraditional(&card) && !vanguard {
-                // CR 730.5a: back into its supplementary deck (dungeons aren't part of
-                // one and cease to exist).
-                if is_supplementary(&card) {
-                    to_decks.push((owner, card));
-                }
-            } else if o.zone == Zone::Command {
-                // CR 730.5b, 730.5c: a vanguard or commander in the subgame command zone.
-                if vanguard || o.is_commander {
-                    to_command.push((owner, card, o.is_commander));
-                }
-            } else if o.is_commander {
-                commanders_elsewhere.push((owner, card));
-            } else {
-                // CR 730.5: traditional cards anywhere else, exile and phased-out
-                // permanents included.
-                to_library.push((owner, card));
+        let c = &card.front().chars;
+        let vanguard = c.card_types.contains(CardType::Vanguard);
+        if crate::variants::is_nontraditional(&card) && !vanguard {
+            // CR 730.5a: back into its supplementary deck (dungeons aren't part of
+            // one and cease to exist).
+            if is_supplementary(&card) {
+                to_decks.push((owner, card));
             }
+        } else if zone == Zone::Command {
+            // CR 730.5b, 730.5c: a vanguard or commander in the subgame command zone.
+            if vanguard || o.is_commander {
+                to_command.push((owner, card, o.is_commander));
+            }
+        } else if o.is_commander {
+            commanders_elsewhere.push((owner, card));
+        } else {
+            // CR 730.5: traditional cards anywhere else, exile and phased-out
+            // permanents included.
+            to_library.push((owner, card));
         }
     }
     // The cards return simultaneously: their new objects are made in APNAP order

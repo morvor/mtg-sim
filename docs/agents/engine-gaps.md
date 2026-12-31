@@ -3426,3 +3426,17 @@ All S, and older than the item.
   alone ends after 277 s), and the loop set up by hand (a player's own Queen enters while they control one of an opponent's two and the other is in that
   opponent's graveyard) goes on on both, for as long as it's played (12,000 steps). The sweep plays two games for each card, and which two changes with
   the pool: neither of the old code's was one of those.
+
+## Left by merged-permanents-second-look (Dec 31)
+
+- **A copy of a merged permanent whose flip card is under other cards** (XS): a copy of a permanent that flipped keeps what the flip card itself had been given before
+  (`flip::copied_side`), but only if the flip card is the permanent's topmost component. For the fix: the copy effect would have to carry the layer 1 effects
+  of each component, not the result.
+- **Two cards of one merged permanent for one cost** (XS): a merged creature sacrificed for mana while a spell is cast can pay "exile a card from your
+  graveyard" of the same cost with one of its cards (`cost_order.rs`), but a cost that exiles two or more cards isn't offered when it needs two of them.
+- **A merged permanent of the main game brought into a subgame** (XS; no ruling): each of its cards is outside the subgame (CR 730.4), and a wish finds the one
+  chosen. The permanent leaves the main game's battlefield (CR 730.4a), but its other cards don't come along to the hand (CR 731.3): they are in the main
+  game's library as the subgame ends, where they would be then anyway.
+- **What agents are told of a merged or melded permanent** (S; `crates/mtg-api`): an observation doesn't name the cards that represent the permanent
+  (`view.rs`, `ObjectView`), though everyone may know them, and the move of each card but the first is told as "moved from nowhere", without its name if it
+  goes to a hidden zone (`events.rs`). `hidden.rs`'s `exchange` doesn't consider the components of a face-down permanent.

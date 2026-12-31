@@ -266,7 +266,8 @@ fn count_events(
 
 /// The objects of this turn's events matching `cond` ([`crate::ability::Sel::ThisTurn`]):
 /// for a spell cast, the spell; for damage dealt, its source; otherwise the object the
-/// event was about. Each object once, in the order of the events.
+/// event was about (each of the cards that a melded or merged permanent became as it left the
+/// battlefield, CR 713.8c, 731.3c). Each object once, in the order of the events.
 pub fn event_objects_this_turn(
     g: &Game,
     cond: &TriggerCond,
@@ -294,16 +295,28 @@ fn event_objects(
     let mut out = Vec::new();
     for (i, ev) in turn_events_indexed(g, until) {
         for info in matches_at(g, cond, ctx, i, ev) {
-            let o = match cond {
-                TriggerCond::DealsDamage { .. } => info.other.or(info.object),
-                _ => info.spell.or(info.object),
-            };
-            if let Some(o) = o.filter(|o| !out.contains(o)) {
-                out.push(o);
-            }
+            add_event_object(g, cond, &info, &mut out);
         }
     }
     out
+}
+
+/// Adds the object an event matching `cond` was about ([`event_objects_this_turn`]) to `out`.
+pub(crate) fn add_event_object(
+    g: &Game,
+    cond: &TriggerCond,
+    info: &EventInfo,
+    out: &mut Vec<ObjectId>,
+) {
+    let o = match cond {
+        TriggerCond::DealsDamage { .. } => info.other.or(info.object),
+        _ => info.spell.or(info.object),
+    };
+    for o in crate::merge::with_components(g, o.into_iter().collect()) {
+        if !out.contains(&o) {
+            out.push(o);
+        }
+    }
 }
 
 /// `Value::Custom` "noncombat damage dealt this turn to:[you|opponents]": the total

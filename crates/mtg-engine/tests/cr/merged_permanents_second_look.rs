@@ -15,14 +15,14 @@ use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
 
-fn main_phase() -> TestGame {
+pub fn main_phase() -> TestGame {
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     t
 }
 
 /// A Gemrazer (mana value 4) merged with `card` of `p`, on top of it or under it.
-fn merged(t: &mut TestGame, p: PlayerId, card: &str, on_top: bool) -> ObjectId {
+pub fn merged(t: &mut TestGame, p: PlayerId, card: &str, on_top: bool) -> ObjectId {
     let host = t.battlefield(p, card);
     let (active, step) = (t.g.turn.active, t.g.turn.step);
     t.set_step(p, Step::PrecombatMain);
@@ -32,7 +32,7 @@ fn merged(t: &mut TestGame, p: PlayerId, card: &str, on_top: bool) -> ObjectId {
 }
 
 /// `cards` melded into `back` under `p`'s control.
-fn melded(t: &mut TestGame, p: PlayerId, cards: [&str; 2], back: &str) -> ObjectId {
+pub fn melded(t: &mut TestGame, p: PlayerId, cards: [&str; 2], back: &str) -> ObjectId {
     let [a, b] = cards.map(|c| t.exile(p, c));
     let one = merge::meld(&mut t.g, a, b, card(back), p).expect("meld");
     t.g.recompute();
@@ -41,7 +41,7 @@ fn melded(t: &mut TestGame, p: PlayerId, cards: [&str; 2], back: &str) -> Object
     one
 }
 
-const RATS: [&str; 2] = ["Graf Rats", "Midnight Scavengers"];
+pub const RATS: [&str; 2] = ["Graf Rats", "Midnight Scavengers"];
 
 fn dies(t: &mut TestGame, o: ObjectId) {
     t.g.destroy(o, None);
@@ -497,6 +497,122 @@ fn that_card_is_the_one_exiled_not_the_commander_that_went_to_the_command_zone()
     assert!(t.obj(copy).is_token());
     let traxos = t.named_on_battlefield("Traxos, Scourge of Kroog");
     assert!(traxos.is_empty() && t.life(P1) == 20);
+}
+
+#[test]
+fn each_card_of_a_creature_that_died_this_turn_is_found_at_the_end_step() {
+    cr!("713.8c", "731.3c", "603.10a", "700.4", "608.2h");
+    supported("Krovikan Vampire");
+    // "... if a creature dealt damage by this creature this turn died, put that card onto the
+    // battlefield under your control. Sacrifice it when you lose control of this creature."
+    type Board = fn(&mut TestGame) -> ObjectId;
+    let boards: [(Board, &[&str]); 4] = [
+        (
+            |t| merged(t, P1, "Grizzly Bears", true),
+            &["Gemrazer", "Grizzly Bears"],
+        ),
+        (
+            |t| merged(t, P1, "Grizzly Bears", false),
+            &["Gemrazer", "Grizzly Bears"],
+        ),
+        (|t| melded(t, P1, RATS, "Chittering Host"), &RATS),
+        // Two creatures are one object each.
+        (
+            |t| {
+                let also = t.battlefield(P1, "Hill Giant");
+                let vampire = t.named_on_battlefield("Krovikan Vampire")[0];
+                t.g.deal_damage(vampire, Entity::Object(also), 3, false);
+                t.battlefield(P1, "Grizzly Bears")
+            },
+            &["Hill Giant", "Grizzly Bears"],
+        ),
+    ];
+    for (board, cards) in boards {
+        let mut t = main_phase();
+        let vampire = t.battlefield(P0, "Krovikan Vampire");
+        let one = board(&mut t);
+        t.g.deal_damage(vampire, Entity::Object(one), 1, false);
+        dies(&mut t, one);
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        for c in cards {
+            let there = t.named_on_battlefield(c);
+            assert_eq!(there.len(), 1, "{c}: {}", t.dump_log());
+            assert_eq!(t.obj(there[0]).controller, P0, "{c}");
+        }
+        dies(&mut t, vampire);
+        for c in cards {
+            assert!(t.in_graveyard(P1, c), "{c}: {}", t.dump_log());
+        }
+    }
+    // A commander that its owner put into the command zone from the graveyard isn't that card any
+    // more (CR 903.9a); the other card is.
+    let mut t = main_phase();
+    let vampire = t.battlefield(P1, "Krovikan Vampire");
+    let one = under_vadrok(&mut t, "Grizzly Bears");
+    t.g.deal_damage(vampire, Entity::Object(one), 1, false);
+    dies(&mut t, one);
+    assert!(in_command_zone(&t), "{}", t.dump_log());
+    t.advance_to_step(Step::End);
+    t.resolve_all();
+    assert!(in_command_zone(&t), "{}", t.dump_log());
+    let bears = t.named_on_battlefield("Grizzly Bears");
+    assert_eq!(bears.len(), 1, "{}", t.dump_log());
+    assert_eq!(t.obj(bears[0]).controller, P1);
+}
+
+#[test]
+fn a_permanent_sacrificed_this_turn_had_the_types_it_had_on_the_battlefield() {
+    cr!("608.2h", "701.21a", "731.2a", "205.2a");
+    supported("Korvold, Gleeful Glutton");
+    // "This spell costs {1} less to cast for each card type among permanents you've sacrificed
+    // this turn."
+    type Board = fn(&mut TestGame) -> ObjectId;
+    let boards: [(Board, usize); 5] = [
+        // An artifact creature card under a Gemrazer is part of a creature, on top of it of an
+        // artifact creature.
+        (|t| merged(t, P0, "Ornithopter", true), 1),
+        (|t| merged(t, P0, "Ornithopter", false), 2),
+        // An artifact creature that isn't what its card is.
+        (
+            |t| {
+                let copied = t.battlefield(P1, "Ornithopter");
+                a_copy(t, copied, false)
+            },
+            2,
+        ),
+        // A land that is also a creature.
+        (
+            |t| {
+                let land = t.battlefield(P0, "Mutavault");
+                t.lands(P0, "Forest", 1);
+                t.activate(P0, land, 1, &[]).expect("animate it");
+                t.resolve_all();
+                land
+            },
+            2,
+        ),
+        (|t| t.battlefield(P0, "Mutavault"), 1),
+    ];
+    for (i, (board, types)) in boards.into_iter().enumerate() {
+        let mut t = main_phase();
+        let one = board(&mut t);
+        t.g.sacrifice(one, P0);
+        t.settle();
+        let untapped = |t: &TestGame| {
+            let lands = t.g.battlefield.iter().map(|o| t.obj(*o));
+            lands.filter(|o| o.controller == P0 && !o.tapped).count()
+        };
+        assert_eq!(untapped(&t), 0, "{i}: {}", t.dump_log());
+        // {5}{B}{R}{G}, less the types.
+        t.lands(P0, "Swamp", 1);
+        t.lands(P0, "Mountain", 1);
+        t.lands(P0, "Forest", 5 - types);
+        let korvold = t.hand(P0, "Korvold, Gleeful Glutton");
+        assert!(!can_cast(&mut t, P0, korvold, CastMethod::Normal), "{i}");
+        t.lands(P0, "Forest", 1);
+        assert!(can_cast(&mut t, P0, korvold, CastMethod::Normal), "{i}");
+    }
 }
 
 #[test]
@@ -957,6 +1073,7 @@ fn a_meld_ability_means_its_own_object_whatever_its_name() {
 #[test]
 fn a_melded_permanent_others_merged_with_has_its_mana_value_and_mutations() {
     cr!("202.3c", "713.5c", "731.2", "731.2a", "702.140c", "702.140e");
+    interp!("mana-value-of-a-merged-permanent-is-that-of-its-topmost-component");
     supported("Porcuparrot");
     supported("Feed the Swarm");
     // Cards mutated onto a Chittering Host in turn, on top of it or under it: how many times it
@@ -987,6 +1104,34 @@ fn a_melded_permanent_others_merged_with_has_its_mana_value_and_mutations() {
         cast_resolve(&mut t, P1, "Feed the Swarm", &[obj(host)]);
         assert_eq!(t.graveyard_size(P0), 2 + mutations.len());
         assert_eq!(t.life(P1), 20 - times - mana_value, "{mutations:?}");
+    }
+}
+
+#[test]
+fn a_merged_permanent_topped_by_a_back_face_has_its_mana_value() {
+    cr!("202.3a", "202.3b", "731.2a", "731.2i");
+    interp!("mana-value-of-a-merged-permanent-is-that-of-its-topmost-component");
+    supported("Feed the Swarm");
+    // Ravager of the Fells, the back face of Huntmaster of the Fells ({2}{R}{G}), with a Dreamtail
+    // Heron ({4}{U}) under it or on top.
+    for on_top in [false, true] {
+        let mut t = main_phase();
+        let hunter = t.battlefield(P0, "Huntmaster of the Fells");
+        assert!(dfc::transform(&mut t.g, hunter));
+        t.settle();
+        t.resolve_all();
+        let life = t.life(P1);
+        mutate_with(&mut t, P0, "Dreamtail Heron", hunter, on_top);
+        let name = if on_top {
+            "Dreamtail Heron"
+        } else {
+            "Ravager of the Fells"
+        };
+        assert_eq!(t.obj(hunter).chars.name, name);
+        t.set_step(P1, Step::PrecombatMain);
+        cast_resolve(&mut t, P1, "Feed the Swarm", &[obj(hunter)]);
+        assert!(!t.on_battlefield(hunter));
+        assert_eq!(t.life(P1), life - if on_top { 5 } else { 4 });
     }
 }
 
