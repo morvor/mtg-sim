@@ -2233,25 +2233,43 @@ impl Game {
         // performed as it's put onto the battlefield (`EtbInfo::as_enters`), they're part
         // of the permanent as it would exist there, which later effects check (CR 614.12,
         // 616.2: a Mutant entering under Metallic Mimic naming Mutant gets its counter).
-        for (_, e) in m.etb.as_enters.iter() {
-            if let Effect::Modify {
+        // So is an exchange of text boxes ("As Deadpool enters, you may exchange his text box
+        // and another creature's"): he has the other's text box in time for what it says of
+        // his own entering to apply (Phyrexian Revoker's name, Servant of the Scale's counter;
+        // register `text-box-exchanged-as-it-enters-counts-for-its-entering`), as have the
+        // objects that enter with him after his effect was applied.
+        let created_turn = self.turn.number;
+        let made = |timestamp, to: ObjectId, mods, layer1| ContinuousEffect {
+            id: 0,
+            source: Some(id),
+            controller,
+            timestamp,
+            duration: Duration::Permanent,
+            affected: Affected::Objects(vec![to]),
+            mods,
+            layer1,
+            created_turn,
+        };
+        let given = self.zones.texts_as_they_enter.clone().unwrap_or_default();
+        for x in given.into_iter().filter(|x| x.entering != id) {
+            self.effects.push(made(next_ts(), x.to, x.mods, None));
+        }
+        for (c, e) in m.etb.as_enters.iter() {
+            if let Some(parts) = crate::text_change::exchange_as_it_enters(self, id, c, e) {
+                let timestamp = next_ts();
+                for (to, mods) in parts {
+                    self.effects.push(made(timestamp, to, mods, None));
+                }
+            } else if let Effect::Modify {
                 what: Sel::This,
                 mods,
                 ..
             } = e
             {
                 let sets_pt = mods.iter().any(|x| matches!(x, Modification::SetPT(..)));
-                self.effects.push(ContinuousEffect {
-                    id: 0,
-                    source: Some(id),
-                    controller,
-                    timestamp: next_ts(),
-                    duration: Duration::Permanent,
-                    affected: Affected::Objects(vec![id]),
-                    mods: if sets_pt { vec![] } else { mods.clone() },
-                    layer1: sets_pt.then(|| Layer1::Copiable(mods.clone())),
-                    created_turn: self.turn.number,
-                });
+                let layer1 = sets_pt.then(|| Layer1::Copiable(mods.clone()));
+                let mods = if sets_pt { vec![] } else { mods.clone() };
+                self.effects.push(made(next_ts(), id, mods, layer1));
             }
         }
         self.compute_characteristics(false);

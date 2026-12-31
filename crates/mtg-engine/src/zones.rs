@@ -100,6 +100,11 @@ pub struct ZoneState {
     /// (see [`Game::move_objects`]).
     #[serde(skip)]
     pub entry_batch_uses: Option<Vec<u32>>,
+    /// While how the objects of a move enter is worked out: the text each of them is to give
+    /// a creature it exchanges text boxes with as it enters (Deadpool, Trading Card), which
+    /// the effects of the objects after it see.
+    #[serde(skip)]
+    pub texts_as_they_enter: Option<Vec<crate::text_change::TextGiven>>,
     /// While the events of a simultaneous batch (zone changes, [`Game::move_objects`];
     /// damage, [`Game::deal_damage_batch`]; destructions, [`Game::destroy_all_by`] and the
     /// state-based actions' check) are offered to the replacement effects: the static

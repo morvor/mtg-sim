@@ -152,6 +152,7 @@ impl Game {
         let prev_entry_actions = std::mem::take(&mut self.zones.entry_actions);
         let prev_entry_payments = std::mem::take(&mut self.zones.entry_payments);
         let prev_batch_uses = std::mem::replace(&mut self.zones.entry_batch_uses, Some(vec![]));
+        let prev_texts = self.zones.texts_as_they_enter.replace(vec![]);
         let prev_waiting = self.zones.instead_waiting.replace(vec![]);
         // CR 614.4: the static replacement effects that exist as these events are proposed
         // apply to all of them (`ZoneState::batch_statics`); those of an enclosing batch
@@ -252,6 +253,7 @@ impl Game {
             }
         }
         self.zones.entry_batch_uses = prev_batch_uses;
+        self.zones.texts_as_they_enter = prev_texts;
         // What some of these events were replaced with, besides or instead of a zone change,
         // happens with them, once they have (below), and the effects that existed before them
         // apply to it, whatever leaves (CR 614.4, 614.6).

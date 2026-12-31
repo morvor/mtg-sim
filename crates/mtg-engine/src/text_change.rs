@@ -383,34 +383,110 @@ pub fn take_full_text(c: &mut Characteristics, of: &Characteristics) {
     c.defense = of.defense;
 }
 
+thread_local! {
+    /// The objects whose rules texts [`rules_texts`] asks for, and what was found.
+    static RULES_TEXTS: std::cell::RefCell<Option<Vec<(ObjectId, Modification)>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The rules text each of `objs` has now, as the modification that gives it to another
+/// object: with the text changes made to it (Magical Hack, a text box got in an earlier
+/// exchange), which apply in layer 3 (CR 613.1c), but without the abilities effects of later
+/// layers give or take away, which aren't part of the text (CR 612.3).
+fn rules_texts(g: &mut Game, objs: &[ObjectId]) -> Vec<Modification> {
+    let asked = objs.iter().map(|o| (*o, text_of(&g.obj(*o).copiable)));
+    RULES_TEXTS.with(|t| t.replace(Some(asked.collect())));
+    g.compute_characteristics(false);
+    let found = RULES_TEXTS.with(|t| t.take()).unwrap_or_default();
+    found.into_iter().map(|(_, m)| m).collect()
+}
+
+/// Notes the rules texts [`rules_texts`] asks for, as they are once the effects of layer 3
+/// have been applied.
+pub(crate) fn note_rules_texts(g: &Game, live: &[ObjectId]) {
+    RULES_TEXTS.with(|t| {
+        for (o, text) in t.borrow_mut().iter_mut().flatten() {
+            if live.contains(o) {
+                *text = text_of(&g.obj(*o).chars);
+            }
+        }
+    });
+}
+
+fn text_of(c: &Characteristics) -> Modification {
+    Modification::SetText {
+        abilities: c.abilities.clone(),
+        text: SmolStr::new(&*c.rules_text),
+    }
+}
+
+/// "As ~ enters, you may exchange his text box and another creature's" (Deadpool, Trading
+/// Card), once applied to an object that's entering: the other creature's new text. How the
+/// objects entering with it enter is worked out from the exchange as if it had happened (CR
+/// 614.12, 616.2), though it's carried out only as the object enters
+/// (`ZoneState::texts_as_they_enter`).
+#[derive(Clone, Debug)]
+pub struct TextGiven {
+    pub entering: ObjectId,
+    pub to: ObjectId,
+    pub mods: Vec<Modification>,
+}
+
+/// The new texts of an exchange of text boxes with another creature that `entering` is to make
+/// as it enters (`e`, one of `EtbInfo::as_enters`), noted in `ZoneState::texts_as_they_enter`.
+/// `None` if `e` is another effect. The characteristics are those of the permanent as it would
+/// exist on the battlefield so far.
+pub(crate) fn exchange_as_it_enters(
+    g: &mut Game,
+    entering: ObjectId,
+    ctx: &Ctx,
+    e: &Effect,
+) -> Option<Vec<(ObjectId, Vec<Modification>)>> {
+    let Effect::Modify { what, mods, .. } = e else {
+        return None;
+    };
+    if !(mods.iter()).any(|m| matches!(m, Modification::ExchangeText)) {
+        return None;
+    }
+    let objs = g.eval_sel_objects(what, ctx);
+    let parts = exchange_mods(g, &objs, mods)?;
+    if let Some(given) = &mut g.zones.texts_as_they_enter {
+        given.retain(|x| x.entering != entering);
+        given.extend(
+            (parts.iter())
+                .filter(|(to, _)| *to != entering)
+                .map(|(to, mods)| TextGiven {
+                    entering,
+                    to: *to,
+                    mods: mods.clone(),
+                }),
+        );
+    }
+    Some(parts)
+}
+
 /// "Exchange the text boxes of [two objects]" (CR 612.5): each loses its rules text and
-/// gets the rules text the other had as the effect began (abilities granted by other
-/// effects aren't part of the rules text, CR 612.3). Returns the per-object modification
-/// lists, or `None` if the modifications don't ask for an exchange of two objects.
+/// gets the rules text the other had as the effect began ("the previous rules text of the
+/// other", CR 701.12h; [`rules_texts`]). Returns the per-object modification lists, or
+/// `None` if the modifications don't ask for an exchange of two objects.
 pub fn exchange_mods(
-    g: &Game,
+    g: &mut Game,
     objs: &[crate::types::ObjectId],
     mods: &[Modification],
 ) -> Option<Vec<(crate::types::ObjectId, Vec<Modification>)>> {
     if !mods.iter().any(|m| matches!(m, Modification::ExchangeText)) || objs.len() != 2 {
         return None;
     }
-    let text = |o: crate::types::ObjectId| {
-        let c = &g.obj(o).copiable;
-        Modification::SetText {
-            abilities: c.abilities.clone(),
-            text: SmolStr::new(&*c.rules_text),
-        }
-    };
+    let texts = rules_texts(g, objs);
     let rest: Vec<Modification> = mods
         .iter()
         .filter(|m| !matches!(m, Modification::ExchangeText))
         .cloned()
         .collect();
     let mut a = rest.clone();
-    a.push(text(objs[1]));
+    a.push(texts[1].clone());
     let mut b = rest;
-    b.push(text(objs[0]));
+    b.push(texts[0].clone());
     Some(vec![(objs[0], a), (objs[1], b)])
 }
 
