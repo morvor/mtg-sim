@@ -5,8 +5,8 @@
 
 #![allow(dead_code)]
 
-pub use super::vg4a_common::{fork, last_modes, modes, modes_asked, offered_choice};
-pub use super::vg4b_common::{mode_choices, yn};
+pub use super::vg4a_common::{fork, last_modes, modes, modes_asked};
+pub use super::vg4b_common::yn;
 pub use super::vg4e_common::{names, revealed_by, stack_library, was_revealed};
 pub use super::vg4f_common::{dealt, lore, one_at, p1, plus, quiet};
 pub use super::vg6_common::*;
