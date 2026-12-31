@@ -979,6 +979,12 @@ fn casting_a_spell_destroys() {
             act(t, P0, e, "equip", &[obj(c)]).expect("equip");
             stacked(t, 1, "only the equip ability");
             t.resolve_all();
+            {
+                // Another creature is equipped.
+                let f = &mut fork(t);
+                attach(f, e, a.bear);
+                casts(f, P0, "Giant Growth", &[obj(a.bear)], 0);
+            }
             fresh(t);
             let s = pay(t, P0, "Seeds of Strength");
             t.answer_targets(P0, &[obj(c)]);

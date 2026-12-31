@@ -814,7 +814,9 @@ fn it_becomes_monstrous_or_dies_and_something_is_destroyed() {
             t.graveyard(P0, "Isamaru, Hound of Konda");
             t.graveyard(P1, "Runeclaw Bear");
             let other = t.battlefield(P0, "Ornithopter");
-            die_n(t, other, 0);
+            for o in [twin(t, r), other] {
+                die_n(t, o, 0);
+            }
             for e in [z.land, b] {
                 aim(t, e);
             }

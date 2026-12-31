@@ -32,8 +32,8 @@ struct Look {
     on: Option<Entity>,
 }
 
-/// The whole game at a moment: every card and permanent, and every player's life total and
-/// counters.
+/// The whole game at a moment: every card and permanent, and every player's life total,
+/// counters and unspent mana.
 pub struct Snap {
     objs: Vec<(ObjectId, Look)>,
     players: Vec<(i32, BTreeMap<String, u32>)>,
@@ -118,11 +118,9 @@ pub fn snap(t: &mut TestGame) -> Snap {
     t.g.recompute();
     let objs = everything(t).into_iter().map(|i| (i, look(t, i))).collect();
     let counters = |p: &mtg_engine::game::Player| {
-        p.counters
-            .iter()
-            .filter(|(_, n)| **n > 0)
-            .map(|(k, n)| (k.to_string(), *n))
-            .collect()
+        let counters = p.counters.iter().map(|(k, n)| (k.to_string(), *n));
+        let mana = ManaType::ALL.map(|m| (format!("mana {m:?}"), p.mana_pool.count(m) as u32));
+        counters.chain(mana).filter(|(_, n)| *n > 0).collect()
     };
     let shuffled = |e: &&Event| matches!(e, Event::Shuffled { .. });
     Snap {
@@ -365,9 +363,9 @@ impl Another {
     }
 
     /// What `run` does changes the same there as the changes `want` (but for the permanents the
-    /// abilities are from themselves), and P0 is asked `questions` yes/no questions.
+    /// abilities are from themselves), and each player is asked as many yes/no `questions`.
     #[track_caller]
-    fn same(mut self, want: &[&str], questions: usize, run: impl Fn(&mut TestGame)) {
+    fn same(mut self, want: &[&str], questions: &[usize], run: impl Fn(&mut TestGame)) {
         let s = snap(&mut self.t);
         run(&mut self.t);
         let mut have = s.changes(&mut self.t);
@@ -380,15 +378,28 @@ impl Another {
             have, want,
             "in another player's turn, from what another owns"
         );
-        assert_eq!(asked_yes(&self.t, P0), questions, "P0 is asked there too");
+        assert_eq!(questions_each(&self.t), questions, "who is asked there");
     }
+}
+
+/// How many yes/no questions each player has been asked.
+fn questions_each(t: &TestGame) -> Vec<usize> {
+    let players = 0..t.g.players.len() as u8;
+    players.map(|p| asked_yes(t, PlayerId(p))).collect()
 }
 
 /// Everything on the stack resolves, nobody is asked a yes/no question, and exactly `want`
 /// changes (see [`Snap::changes`]).
 #[track_caller]
 pub fn res(t: &mut TestGame, want: &[&str]) -> Snap {
-    res_as(t, &[], want, |t| t.resolve_all())
+    res_who(t, &[], want)
+}
+
+/// As [`res`], but the players are asked as many yes/no questions as there are `answers`, and
+/// give those.
+#[track_caller]
+pub fn res_who(t: &mut TestGame, answers: &[(PlayerId, bool)], want: &[&str]) -> Snap {
+    res_as(t, answers, want, |t| t.resolve_all())
 }
 
 /// As [`res`], but only in this game: for an ability that has to do with whose turn it is, or
@@ -407,22 +418,34 @@ pub fn res_may_here(t: &mut TestGame, yes: bool, want: &[&str]) -> Snap {
 #[track_caller]
 fn here(t: &mut TestGame, yes: &[bool], want: &[&str]) -> Snap {
     let s = snap(t);
-    let mine = asked_yes(t, P0);
-    for y in yes {
-        t.answer_yes(P0, *y);
-    }
+    let asked = asks(t, &mine(yes));
     t.resolve_all();
-    assert_eq!(asked_yes(t, P0), mine + yes.len(), "P0 may");
-    assert_eq!(yn(t), s.questions + yes.len(), "nobody else is asked");
+    assert_eq!(questions_each(t), asked, "who is asked");
     s.diff(t, want);
     s
+}
+
+/// P0's `answers`.
+fn mine(answers: &[bool]) -> Vec<(PlayerId, bool)> {
+    answers.iter().map(|y| (P0, *y)).collect()
+}
+
+/// Queues the `answers`. Returns how many yes/no questions each player will have been asked if
+/// they're asked just these.
+fn asks(t: &mut TestGame, answers: &[(PlayerId, bool)]) -> Vec<usize> {
+    let mut asked = questions_each(t);
+    for (p, y) in answers {
+        t.answer_yes(*p, *y);
+        asked[p.idx()] += 1;
+    }
+    asked
 }
 
 /// As [`res`] for an ability with "you may": P0 answers `yes`; that's the only yes/no
 /// question, and P0's.
 #[track_caller]
 pub fn res_may(t: &mut TestGame, yes: bool, want: &[&str]) -> Snap {
-    res_as(t, &[yes], want, |t| t.resolve_all())
+    res_who(t, &[(P0, yes)], want)
 }
 
 /// The top object of the stack resolves; as [`res`] otherwise.
@@ -433,25 +456,24 @@ pub fn res1(t: &mut TestGame, want: &[&str]) -> Snap {
     })
 }
 
-/// `run` resolves abilities: P0 answers `yes` to as many yes/no questions, the only ones asked,
-/// and exactly `want` changes, there and in [`Another`]'s game.
+/// `run` resolves abilities: the players are asked as many yes/no questions as there are
+/// `answers`, and give those, and exactly `want` changes, there and in [`Another`]'s game.
 #[track_caller]
-fn res_as(t: &mut TestGame, yes: &[bool], want: &[&str], run: impl Fn(&mut TestGame)) -> Snap {
+fn res_as(
+    t: &mut TestGame,
+    answers: &[(PlayerId, bool)],
+    want: &[&str],
+    run: impl Fn(&mut TestGame),
+) -> Snap {
     t.settle();
-    let run = |t: &mut TestGame| {
-        for y in yes {
-            t.answer_yes(P0, *y);
-        }
-        run(t);
-    };
-    let other = Another::of(t);
+    let mut other = Another::of(t);
+    let there = asks(&mut other.t, answers);
     let s = snap(t);
-    let mine = asked_yes(t, P0);
+    let asked = asks(t, answers);
     run(t);
-    assert_eq!(asked_yes(t, P0), mine + yes.len(), "P0 may");
-    assert_eq!(yn(t), s.questions + yes.len(), "nobody else is asked");
+    assert_eq!(questions_each(t), asked, "who is asked");
     s.diff(t, want);
-    other.same(want, yes.len(), run);
+    other.same(want, &there, run);
     s
 }
 
@@ -564,9 +586,11 @@ fn next_player(t: &TestGame, p: PlayerId) -> PlayerId {
     PlayerId((p.0 + 1) % t.g.players.len() as u8)
 }
 
-/// It's a main phase, an upkeep or an end step.
+/// It's a step in which no creature attacks yet, or any longer.
 fn out_of_combat(t: &TestGame) -> bool {
-    t.g.turn.step.is_main() || matches!(t.g.turn.step, Step::Upkeep | Step::End)
+    let step = t.g.turn.step;
+    let quiet = [Step::Upkeep, Step::Draw, Step::BeginningOfCombat, Step::End];
+    step.is_main() || quiet.contains(&step)
 }
 
 /// [`offered_n`] for exactly one target.
@@ -644,7 +668,7 @@ pub fn my_main2(t: &mut TestGame) {
 
 /// `n` enters for P0 (not cast), in P1's turn, and the next time in P0's, and so on (from a
 /// precombat main phase): exactly one ability triggers. Other creatures that enter don't
-/// trigger it (and leave again).
+/// trigger it (and leave again), nor does one that looks like it ([`twin`]).
 #[track_caller]
 pub fn came(t: &mut TestGame, n: &str) -> ObjectId {
     if t.stack_len() == 0 && t.g.turn.step == Step::PrecombatMain {
@@ -659,7 +683,36 @@ pub fn came(t: &mut TestGame, n: &str) -> ObjectId {
         stacked(t, before + 1, "another creature entered");
         t.g.move_object(m, Zone::Outside(P0), MoveCause::Effect, None);
     }
+    let m = twin(t, id);
+    stacked(t, before + 1, "one that looks like it entered");
+    t.g.move_object(m, Zone::Outside(P0), MoveCause::Effect, None);
     t.settle();
+    id
+}
+
+/// A token under P0's control (not summoning sick) that looks like `id` in everything but its
+/// name (for the legend rule) and has none of its abilities: "this creature" isn't that one.
+pub fn twin(t: &mut TestGame, id: ObjectId) -> ObjectId {
+    let o = t.obj_now(id);
+    let def = o.card.clone().expect("a card");
+    let side = def.faces.iter().find(|f| f.chars.name == o.chars.name);
+    let mut chars = side.unwrap_or(&def.faces[0]).chars.clone();
+    chars.name = "Twin".into();
+    chars.abilities.clear();
+    if o.is_creature() {
+        let (power, toughness) = t.pt(id);
+        (chars.power, chars.toughness) = (Some(power), Some(toughness));
+    }
+    let spec = TokenCreate {
+        chars,
+        card: None,
+        tapped: false,
+        attacking: None,
+        copy_of: None,
+        copy_exceptions: vec![],
+    };
+    let id = t.g.create_tokens(P0, spec, 1, None)[0];
+    t.g.obj_mut(id).summoning_sick = false;
     id
 }
 
@@ -803,13 +856,29 @@ pub fn die_n(t: &mut TestGame, id: ObjectId, n: usize) {
 }
 
 /// As `vg4g_common::attack_n`; as many abilities trigger if the attackers are tokens another
-/// player owns.
+/// player owns, and in a second combat phase of the turn ("whenever").
 #[track_caller]
 pub fn attack_n(t: &mut TestGame, attackers: &[ObjectId], n: usize) {
     if n > 0 {
-        super::vg4g_common::attack_n(&mut as_others(t, attackers), attackers, n);
+        let mut f = as_others(t, attackers);
+        super::vg4g_common::attack_n(&mut f, attackers, n);
+        once_more(&mut f, attackers);
+        super::vg4g_common::attack_n(&mut f, attackers, n);
     }
     super::vg4g_common::attack_n(t, attackers, n);
+}
+
+/// What triggered is countered, the combat ends and the turn has another main phase now, with
+/// `ids` untapped.
+pub fn once_more(t: &mut TestGame, ids: &[ObjectId]) {
+    while t.stack_len() > 0 {
+        counter_top(t);
+    }
+    let ap = t.g.turn.active;
+    jump(t, ap);
+    for i in ids {
+        untap(t, *i);
+    }
 }
 
 /// As `vg4h_common::attack_as` (see [`attack_n`]).
@@ -817,7 +886,10 @@ pub fn attack_n(t: &mut TestGame, attackers: &[ObjectId], n: usize) {
 pub fn attack_as(t: &mut TestGame, attackers: &[(ObjectId, Entity)], n: usize) {
     if n > 0 {
         let ids: Vec<ObjectId> = attackers.iter().map(|a| a.0).collect();
-        super::vg4h_common::attack_as(&mut as_others(t, &ids), attackers, n);
+        let mut f = as_others(t, &ids);
+        super::vg4h_common::attack_as(&mut f, attackers, n);
+        once_more(&mut f, &ids);
+        super::vg4h_common::attack_as(&mut f, attackers, n);
     }
     super::vg4h_common::attack_as(t, attackers, n);
 }
@@ -837,7 +909,10 @@ pub fn block_n(t: &mut TestGame, blocks: &[(ObjectId, ObjectId)], n: usize) {
 #[track_caller]
 pub fn strikes(t: &mut TestGame, dp: PlayerId, attackers: &[ObjectId], n: usize) {
     if n > 0 {
-        super::vg4g_common::strikes(&mut as_others(t, attackers), dp, attackers, n);
+        let mut f = as_others(t, attackers);
+        super::vg4g_common::strikes(&mut f, dp, attackers, n);
+        once_more(&mut f, attackers);
+        super::vg4g_common::strikes(&mut f, dp, attackers, n);
     }
     super::vg4g_common::strikes(t, dp, attackers, n);
 }
@@ -850,6 +925,7 @@ pub fn pings_n(t: &mut TestGame, id: ObjectId, to: Entity, n: usize) {
         if let Entity::Object(o) = to {
             f = as_others(&f, &[o]);
         }
+        super::vg4g_common::pings_n(&mut f, id, to, n);
         super::vg4g_common::pings_n(&mut f, id, to, n);
     }
     super::vg4g_common::pings_n(t, id, to, n);
@@ -879,17 +955,6 @@ pub fn casts(t: &mut TestGame, p: PlayerId, name: &str, at: &[Entity], n: usize)
 /// A new turn begins for P0 (its first main phase): what happened "this turn" before is over.
 pub fn fresh(t: &mut TestGame) {
     next_main(t, P0);
-}
-
-/// Every choice of modes so far.
-pub fn mode_choices_n(t: &TestGame) -> Vec<Vec<usize>> {
-    t.asked()
-        .into_iter()
-        .filter_map(|(_, d)| match d {
-            Decision::ChooseModes { available, .. } => Some(available),
-            _ => None,
-        })
-        .collect()
 }
 
 /// P0's `name` (a creature with monstrosity) becomes monstrous, its ability paid with new
@@ -937,15 +1002,20 @@ pub fn enters_n(t: &mut TestGame, name: &str, n: usize) -> ObjectId {
 
 /// The card `name`, owned by `p`, enters under P0's control (not cast).
 pub fn enters_from(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
-    let id = t.g.create_card_object(card(name), p, Zone::Nowhere);
+    enters_under(t, p, P0, name)
+}
+
+/// The card `name`, owned by `owner`, enters under `p`'s control (not cast).
+pub fn enters_under(t: &mut TestGame, owner: PlayerId, p: PlayerId, name: &str) -> ObjectId {
+    let id = t.g.create_card_object(card(name), owner, Zone::Nowhere);
     let ev = MoveEv {
         obj: id,
         to: Zone::Battlefield,
         pos: LibraryPosition::Top,
         cause: MoveCause::Effect,
-        by: Some(P0),
+        by: Some(p),
         etb: EtbInfo {
-            controller: Some(P0),
+            controller: Some(p),
             ..Default::default()
         },
         source: None,
@@ -1061,7 +1131,7 @@ pub fn only_asked_p0(t: &TestGame) {
 /// As [`res_may`] for the top object of the stack.
 #[track_caller]
 pub fn res1_may(t: &mut TestGame, yes: bool, want: &[&str]) -> Snap {
-    res_as(t, &[yes], want, |t| {
+    res_as(t, &[(P0, yes)], want, |t| {
         t.resolve();
     })
 }
@@ -1131,7 +1201,7 @@ pub fn only_when_turned_up(n: &str) {
 /// As [`res`], P0 answering `yes` to as many yes/no questions, the only ones asked.
 #[track_caller]
 pub fn res_yes(t: &mut TestGame, yes: &[bool], want: &[&str]) -> Snap {
-    res_as(t, yes, want, |t| t.resolve_all())
+    res_who(t, &mine(yes), want)
 }
 
 /// `id` has haste, and nothing triggers until the end step of `p`'s turn (which it becomes),
@@ -1140,6 +1210,67 @@ pub fn res_yes(t: &mut TestGame, yes: &[bool], want: &[&str]) -> Snap {
 pub fn until_end_of(t: &mut TestGame, p: PlayerId, want: &[&str]) {
     trigger_at(t, p, Step::End, 1);
     res(t, want);
+}
+
+/// "It gains haste. Exile it at the beginning of [the next/your next] end step" (which is in
+/// P0's turn): if the exiling is countered, `id` still has haste two turns later (`src`, the
+/// ability's source, is gone by then); and if `id` has died before that, nothing happens (CR
+/// 603.7c).
+#[track_caller]
+pub fn hasty_and_exiled_only_there(t: &TestGame, src: ObjectId, id: ObjectId) {
+    let f = &mut fork(t);
+    trigger_at(f, P0, Step::End, 1);
+    counter_top(f);
+    if f.on_battlefield(src) {
+        vanish(f, src);
+    }
+    fresh(f);
+    fresh(f);
+    assert!(
+        kw(f, id, K::Haste),
+        "it has haste for as long as it's there"
+    );
+    let f = &mut fork(t);
+    let cur = f.g.current(id);
+    f.g.destroy(cur, None);
+    until_end_of(f, P0, &[]);
+}
+
+/// A +1/+1 counter, P0's Leonin Scimitar and P0's Holy Strength are on the creature `id`
+/// (setup). Returns what happens to the last two as it leaves the battlefield.
+pub fn dressed(t: &mut TestGame, id: ObjectId) -> [&'static str; 2] {
+    t.g.add_counters(obj(id), "+1/+1", 1, None);
+    for name in ["Leonin Scimitar", "Holy Strength"] {
+        let e = t.battlefield(P0, name);
+        attach(t, e, id);
+    }
+    ["Leonin Scimitar@0 off", "Holy Strength@0 -> G0"]
+}
+
+/// "You may play those cards [for a while]", `s` being a sorcery, `i` a Shock and `l` a land
+/// among them, in P0's main phase: P0 may, following the normal timing rules (only the Shock can
+/// be cast in the end step), and P1 may not. The Shock goes to its owner's graveyard as it
+/// resolves, and the land, which enters untapped, is the one P0 can play this turn.
+#[track_caller]
+pub fn plays_normally(t: &TestGame, s: ObjectId, i: ObjectId, l: ObjectId) {
+    for c in [s, i, l] {
+        assert!(playable(t, P0, c) && !playable(t, P1, c));
+    }
+    let f = &mut fork(t);
+    f.advance_to(P0, Step::End);
+    assert_eq!([s, i, l].map(|c| playable(f, P0, c)), [false, true, false]);
+    let f = &mut fork(t);
+    let card = f.g.current(i);
+    f.g.player_mut(P0).mana_pool.add_type(ManaType::R, 1);
+    f.answer_targets(P0, &[pl(P1)]);
+    f.cast(P0, card).go();
+    f.resolve();
+    assert_eq!(f.zone(i), Zone::Graveyard(P0), "the spell resolved");
+    let f = &mut fork(t);
+    let (card, other) = (f.g.current(l), f.hand(P0, "Forest"));
+    f.play_land(P0, card).expect("the land is played");
+    assert!(f.on_battlefield(l) && !tapped(f, l));
+    assert!(!playable(f, P0, other), "it was the turn's land");
 }
 
 /// Whether `p` could play the card `card` now, with three mana of each type at hand.

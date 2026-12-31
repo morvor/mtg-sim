@@ -39,8 +39,8 @@ fn at_the_beginning_of_a_step_exile() {
         (
             "Ayara, Widow of the Realm // Ayara, Furnace Queen",
             |t, n| {
-                cr!("507.1", "603.7b", "702.10b");
-                back_face(t, P0, n);
+                cr!("603.7b", "603.7c", "702.10b");
+                let ayara = back_face(t, P0, n);
                 let (a, _) = (yard(t, P0), yard(t, P1));
                 t.graveyard(P0, "Honor of the Pure");
                 let mut f = fork(t);
@@ -49,17 +49,7 @@ fn at_the_beginning_of_a_step_exile() {
                 offered_n(t, (0, 1), &objs(&[a.giant, a.ring]));
                 res(t, &["Hill Giant@G0 -> B0"]);
                 assert!(kw(t, a.giant, K::Haste));
-                {
-                    // Were the exiling countered, it would keep haste.
-                    let f = &mut fork(t);
-                    trigger_at(f, P0, Step::End, 1);
-                    counter_top(f);
-                    let c = f.named_on_battlefield("Ayara, Furnace Queen")[0];
-                    vanish(f, c);
-                    fresh(f);
-                    fresh(f);
-                    assert!(kw(f, a.giant, K::Haste));
-                }
+                hasty_and_exiled_only_there(t, ayara, a.giant);
                 until_end_of(t, P0, &["Hill Giant@0 -> X"]);
                 quiet(t, P1, Step::BeginningOfCombat);
                 aim(t, a.ring);
@@ -116,7 +106,7 @@ fn at_the_beginning_of_a_step_exile() {
         // "At the beginning of your upkeep, target opponent may exile a card from their
         // graveyard. If that player doesn't, you may draw a card."
         ("Gravestorm", |_, n| {
-            cr!("608.2d");
+            cr!("118.3", "118.12", "608.2d");
             let t = &mut TestGame::new(3);
             t.battlefield(P0, n);
             yard(t, P0);
@@ -127,34 +117,18 @@ fn at_the_beginning_of_a_step_exile() {
             offered(t, &[pl(P1), pl(P2)]);
             // P1 does.
             let f = &mut fork(t);
-            f.answer_yes(P1, true);
             f.answer_choose(P1, &[obj(b.shock)]);
-            let s = snap(f);
-            f.resolve();
-            s.diff(f, &["Shock@G1 -> X"]);
-            assert_eq!(asked_yes(f, P0), 0, "P1 did");
-            let of = entity_choices(f, P1).pop().expect("P1 chooses");
-            assert!(exactly(&of, &b.all()));
+            res_who(f, &[(P1, true)], &["Shock@G1 -> X"]);
+            chose(f, P1, (1, 1), &b.all());
             // P1 doesn't, or P2 can't.
-            for draw in [true, false] {
-                let f = &mut fork(t);
-                f.answer_yes(P1, false);
-                f.answer_yes(P0, draw);
-                let s = snap(f);
-                f.resolve();
-                s.diff(f, if draw { &["Filler@L0 -> H0"] } else { &[] });
-                assert_eq!((asked_yes(f, P0), asked_yes(f, P1)), (1, 1));
-            }
-            t.clear_answers();
-            t.resolve();
+            let draw = ["Filler@L0 -> H0"];
+            let f = &mut fork(t);
+            res_who(f, &[(P1, false), (P0, true)], &draw);
+            res_who(t, &[(P1, false), (P0, false)], &[]);
             next_main(t, P0);
             t.answer_targets(P0, &[pl(P2)]);
             trigger_at(t, P0, Step::Upkeep, 1);
-            t.answer_yes(P2, true);
-            t.answer_yes(P0, true);
-            let s = snap(t);
-            t.resolve();
-            s.diff(t, &["Filler@L0 -> H0"]);
+            res_who(t, &[(P0, true)], &draw);
         }),
         // "Hideaway 5. At the beginning of your upkeep, you may mill three cards. Then if there
         // are twenty or more cards in your graveyard, you may play the exiled card without
@@ -196,6 +170,11 @@ fn at_the_beginning_of_a_step_exile() {
         // "I — Exile target artifact, enchantment, or tapped creature an opponent controls."
         ("Summon: Yojimbo", |t, n| {
             cr!("715.2b", "715.3a");
+            ruling!(
+                "Summon: Yojimbo",
+                "As a Saga enters, its controller puts a lore counter on it."
+            );
+            ruling!("Summon: Yojimbo", "Once a chapter ability has triggered, the ability on the stack won't be affected if the Saga gains or loses counters, or if it leaves the battlefield.");
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             let g = t.battlefield(P1, "Hill Giant");
             for x in [a.bear, g, b.land, b.jace] {
@@ -206,6 +185,9 @@ fn at_the_beginning_of_a_step_exile() {
             offered(t, &objs(&[b.ring, b.seal, g]));
             let mut f = fork(t);
             res(t, &["Hill Giant@1 -> X"]);
+            let mut left = fork(&f);
+            vanish(&mut left, s);
+            res(&mut left, &["Hill Giant@1 -> X"]);
             // Untapped it's an illegal target.
             untap(&mut f, g);
             res(&mut f, &[]);
@@ -233,22 +215,23 @@ fn at_the_beginning_of_a_step_exile() {
             lore(t, s, 2);
             jump(t, P1);
             trigger_at(t, P0, Step::PrecombatMain, 1);
-            res1(
-                t,
-                &[
-                    "Hill Giant@G0 -> B0",
-                    "Hill Giant@G1 -> B0",
-                    "Hill Giant@G2 -> B0",
-                    "Darksteel Myr@G1 -> B0",
-                    "The True Scriptures@0 -> B0",
-                ],
-            );
+            let all = [
+                "Hill Giant@G0 -> B0",
+                "Hill Giant@G1 -> B0",
+                "Hill Giant@G2 -> B0",
+                "Darksteel Myr@G1 -> B0",
+            ];
+            // The Saga is gone.
+            let f = &mut fork(t);
+            vanish(f, s);
+            res(f, &all);
+            res1(t, &[&all[..], &["The True Scriptures@0 -> B0"]].concat());
             assert_eq!(t.obj_now(s).chars.name, "Sheoldred");
         }),
         // "Visit — Return target creature card from your graveyard to the battlefield. It gains
         // haste. Exile it at the beginning of your next end step."
         ("Haunted House", |t, n| {
-            cr!("702.159a", "701.52a", "603.7b", "702.10b");
+            cr!("702.159a", "701.52a", "603.7b", "603.7c", "702.10b");
             let h = t.battlefield(P0, n);
             let wurm = t.graveyard(P0, "Craw Wurm");
             let (a, _) = (yard(t, P0), yard(t, P1));
@@ -271,6 +254,7 @@ fn at_the_beginning_of_a_step_exile() {
             next_main(t, P0);
             vanish(t, h);
             assert!(kw(t, a.giant, K::Haste));
+            hasty_and_exiled_only_there(t, h, a.giant);
             until_end_of(t, P0, &["Hill Giant@0 -> X"]);
         }),
     ]);
@@ -286,8 +270,8 @@ fn casting_cycling_or_dying_exiles() {
             cr!("508.3a", "700.2b", "701.9b");
             t.battlefield(P0, "Taiga");
             let k = t.battlefield(P0, n);
-            let o = t.battlefield(P0, "Hill Giant");
-            attack_n(t, &[o], 0);
+            let w = twin(t, k);
+            attack_n(t, &[w], 0);
             fresh(t);
             let (a, b) = (yard(t, P0), yard(t, P1));
             empty_hand(t, P0);
@@ -358,16 +342,22 @@ fn casting_cycling_or_dying_exiles() {
                 res1(f, &[want]);
                 stacked(f, 1, "the spell");
             }
-            // The spell was countered already.
+            // The spell is countered in response.
             aim(t, b.land);
             let c = cast_n(t, P0, n, &[], 1);
-            t.g.move_object(c, Zone::Graveyard(P0), MoveCause::Effect, None);
+            // (Not another spell, a colorless one with flash, while this one is on the stack.)
+            cast_n(&mut fork(t), P0, "Shimmer Myr", &[], 0);
+            cast_n(t, P1, "Counterspell", &[obj(c)], 0);
+            t.resolve();
+            assert_eq!(t.zone(c), Zone::Graveyard(P0));
+            stacked(t, 1, "the ability");
             res(t, &["Forest@1 -> X"]);
         }),
         // "When you cast this spell, you may put a card an opponent owns from exile into that
         // player's graveyard. If you do, you gain 5 life."
         ("Ruin Processor", |_, n| {
-            cr!("601.2i");
+            cr!("118.3", "118.11", "118.12", "601.2i");
+            ruling!("Ruin Processor", "you can still put an exiled card into its opponent's graveyard. The card becomes a new object and remains in exile.");
             let t = &mut TestGame::new(3);
             t.exile(P0, "Shock");
             let (b, c) = (t.exile(P1, "Shock"), t.exile(P2, "Forest"));
@@ -376,6 +366,14 @@ fn casting_cycling_or_dying_exiles() {
             enters(t, P0, n, 0);
             cast_n(t, P0, n, &[], 1);
             assert_eq!(aimed(t), 0, "no target");
+            // (Not another spell, a colorless one with flash, while this one is on the stack.)
+            cast_n(&mut fork(t), P0, "Shimmer Myr", &[], 0);
+            // "If a card would be put into an opponent's graveyard from anywhere, exile it
+            // instead."
+            let f = &mut fork(t);
+            f.battlefield(P0, "Leyline of the Void");
+            f.answer_choose(P0, &[obj(c)]);
+            res1_may(f, true, &["Forest@X -> X", "P0 life +5"]);
             let f = &mut fork(t);
             res1_may(f, false, &[]);
             let f = &mut fork(t);
@@ -386,10 +384,7 @@ fn casting_cycling_or_dying_exiles() {
             for x in [b, c] {
                 moves_only(t, x, Zone::Hand(P1));
             }
-            t.answer_yes(P0, true);
-            let s = snap(t);
-            t.resolve();
-            s.diff(t, &[]);
+            res1(t, &[]);
         }),
         // "Cycling {5}{G}{W}{U}. When you cycle this card, exile up to two target attacking
         // creatures."
@@ -412,11 +407,17 @@ fn casting_cycling_or_dying_exiles() {
                 cycle(f, n, &cost);
                 res(f, &["Filler@L0 -> H0"]);
             }
-            t.battlefield(P0, "Hill Giant");
-            t.battlefield(P1, "Craw Wurm");
-            let v = ["Hill Giant", "Grizzly Bears", "Air Elemental"].map(|c| t.battlefield(P1, c));
+            let (g, w) = (
+                t.battlefield(P0, "Hill Giant"),
+                t.battlefield(P1, "Craw Wurm"),
+            );
+            let v = ["Hill Giant", "Grizzly Bears", "Serra Angel"].map(|c| t.battlefield(P1, c));
             next_main(t, P1);
             attack_n(t, &v, 0);
+            // The Angel (vigilance) is untapped, and two that don't attack are tapped.
+            tap(t, g);
+            tap(t, w);
+            assert!(!tapped(t, v[2]));
             let mut f = fork(t);
             f.answer_targets(P0, &[]);
             t.answer_targets(P0, &objs(&v[..2]));
@@ -440,8 +441,8 @@ fn casting_cycling_or_dying_exiles() {
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             let g = t.battlefield(P1, "Hill Giant");
             let c = t.battlefield(P0, n);
-            let o = t.battlefield(P0, "Memnite");
-            dying(t, o, 0);
+            let w = twin(t, c);
+            dying(t, w, 0);
             goes(&mut fork(t), c, Zone::Exile, 0);
             for (at, want) in [
                 (
@@ -461,13 +462,23 @@ fn casting_cycling_or_dying_exiles() {
         // "When this creature dies, you may exile it. If you do, put another target card from
         // your graveyard on top of your library."
         ("Cavalier of Thorns", |t, n| {
-            cr!("700.4", "603.10a", "115.1d");
+            cr!("118.3", "118.12", "700.4", "603.10a", "115.1d");
             let (a, _) = (yard(t, P0), yard(t, P1));
             let c = t.battlefield(P0, n);
             let o = t.battlefield(P0, "Memnite");
-            dying(t, o, 0);
+            for x in [twin(t, c), o] {
+                dying(t, x, 0);
+            }
             goes(&mut fork(t), c, Zone::Exile, 0);
             aim(t, a.shock);
+            {
+                // P1's Cavalier, which P0 controls.
+                let f = &mut fork_answered(t);
+                f.g.obj_mut(c).owner = P1;
+                die_n(f, c, 1);
+                let want = ["Cavalier of Thorns@G1 -> X", "Shock@G0 -> L0 top"];
+                res_may(f, true, &want);
+            }
             die_n(t, c, 1);
             let o = t.g.current(o);
             offered(t, &[a.all(), vec![obj(o)]].concat());
@@ -480,45 +491,41 @@ fn casting_cycling_or_dying_exiles() {
                 &["Cavalier of Thorns@G0 -> X", "Shock@G0 -> L0 top"],
             );
             // It isn't there any more.
-            let now = t.g.current(c);
-            t.g.move_object(now, Zone::Hand(P0), MoveCause::Effect, None);
-            t.answer_yes(P0, true);
-            let s = snap(t);
-            t.resolve();
-            s.diff(t, &[]);
+            moves_only(t, c, Zone::Hand(P0));
+            res(t, &[]);
         }),
         // "When this creature dies, you may exile it. If you do, shuffle all creature cards from
         // your graveyard into your library."
         ("Rooting Kavu", |t, n| {
-            cr!("700.4", "603.10a", "701.24a");
+            cr!("118.3", "118.12", "700.4", "603.10a", "701.24a");
             yard(t, P0);
             yard(t, P1);
             t.graveyard(P0, "Memnite");
             let c = t.battlefield(P0, n);
-            let o = t.battlefield(P0, "Ornithopter");
-            dying(t, o, 0);
+            for o in [twin(t, c), t.battlefield(P0, "Ornithopter")] {
+                dying(t, o, 0);
+            }
             goes(&mut fork(t), c, Zone::Exile, 0);
+            let mine = [
+                "Hill Giant@G0 -> L0",
+                "Memnite@G0 -> L0",
+                "Ornithopter@G0 -> L0",
+                "P0 shuffles",
+            ];
+            {
+                // P1's Kavu, which P0 controls.
+                let f = &mut fork(t);
+                f.g.obj_mut(c).owner = P1;
+                die_n(f, c, 1);
+                res_may(f, true, &[&mine[..], &["Rooting Kavu@G1 -> X"]].concat());
+            }
             die_n(t, c, 1);
             let f = &mut fork(t);
             res_may(f, false, &[]);
             let f = &mut fork(t);
-            res_may(
-                f,
-                true,
-                &[
-                    "Rooting Kavu@G0 -> X",
-                    "Hill Giant@G0 -> L0",
-                    "Memnite@G0 -> L0",
-                    "Ornithopter@G0 -> L0",
-                    "P0 shuffles",
-                ],
-            );
-            let now = t.g.current(c);
-            t.g.move_object(now, Zone::Hand(P0), MoveCause::Effect, None);
-            t.answer_yes(P0, true);
-            let s = snap(t);
-            t.resolve();
-            s.diff(t, &[]);
+            res_may(f, true, &[&mine[..], &["Rooting Kavu@G0 -> X"]].concat());
+            moves_only(t, c, Zone::Hand(P0));
+            res(t, &[]);
         }),
     ]);
 }
@@ -547,6 +554,8 @@ fn it_enters_and_exiles_for_good() {
             let of = |z: &Zoo| vec![z.bear, z.ring, z.seal, z.jace];
             offered_n(t, (0, 1), &objs(&[of(&a), of(&b), vec![c, m]].concat()));
             res(t, &["Jace Beleren@1 -> X"]);
+            let other = t.graveyard(P0, "Ornithopter");
+            put_in(t, other, 0);
             // Unearthed.
             f.lands(P0, "Wastes", 7);
             f.answer_targets(P0, &[]);
@@ -565,8 +574,8 @@ fn it_enters_and_exiles_for_good() {
             offered(t, &objs(&[both.clone(), vec![c]].concat()));
             res(t, &["Forest@1 -> X"]);
             goes(&mut fork(t), c, Zone::Exile, 0);
-            let m = t.battlefield(P0, "Memnite");
-            dying(t, m, 0);
+            let w = twin(t, c);
+            dying(t, w, 0);
             aim(t, b.seal);
             die_n(t, c, 1);
             let left: Vec<_> = both.into_iter().filter(|x| *x != b.land).collect();
@@ -588,6 +597,14 @@ fn it_enters_and_exiles_for_good() {
             give(t, w, P1);
             let c = came_at(t, n, &[obj(w)]);
             offered(t, &objs(&[b.bear, v[0], v[1], w]));
+            {
+                // It left before that: its other ability resolves first, and returns nothing.
+                let f = &mut fork(t);
+                vanish(f, c);
+                stacked(f, 2, "it left the battlefield");
+                res1(f, &[]);
+                res(f, &["Watchwolf@1 -> X"]);
+            }
             res(t, &["Watchwolf@1 -> X"]);
             t.g.move_object(c, Zone::Exile, MoveCause::Effect, None);
             stacked(t, 1, "it left the battlefield");
@@ -597,8 +614,13 @@ fn it_enters_and_exiles_for_good() {
         // controls with mana value less than or equal to the number of colors of mana spent to
         // cast this creature."
         ("Sundering Archaic", |t, n| {
-            cr!("601.2h", "702.1");
+            cr!("601.2h", "707.10", "118.9");
             ruling!("Sundering Archaic", "Colorless is not a color.");
+            ruling!("Sundering Archaic", "If a spell with a converge ability is copied, no mana was spent to cast the copy, so the number of colors of mana spent to cast the spell will be zero.");
+            ruling!(
+                "Sundering Archaic",
+                "then the number of colors spent to cast it will be zero"
+            );
             zoo(t, P0);
             let b = zoo(t, P1);
             let o = t.battlefield(P1, "Ornithopter");
@@ -632,6 +654,32 @@ fn it_enters_and_exiles_for_good() {
                 let was = format!("{}@1 -> X", f.obj(of[0]).chars.name);
                 res(f, &[&was]);
             }
+            // A copy of the spell, cast for three colors.
+            let f = &mut fork(t);
+            let c = f.hand(P0, n);
+            for m in [ManaType::R, ManaType::U, ManaType::B] {
+                f.g.player_mut(P0).mana_pool.add_type(m, 2);
+            }
+            let c = f.cast(P0, c).go();
+            cast_n(f, P0, "Double Major", &[obj(c)], 0);
+            f.resolve();
+            aim(f, o);
+            f.resolve();
+            stacked(f, 2, "the spell, and the token's ability");
+            offered(f, &[obj(o)]);
+            res1(f, &["Ornithopter@1 -> X"]);
+            aim(f, b.bear);
+            f.resolve();
+            let armodon = f.named_on_battlefield("Trained Armodon")[0];
+            offered(f, &objs(&[b.bear, b.ring, b.seal, b.jace, armodon]));
+            // Cast without paying its mana cost.
+            let f = &mut fork(t);
+            f.battlefield(P0, "Omniscience");
+            let c = f.hand(P0, n);
+            f.cast(P0, c).method(CastMethod::Free).go();
+            aim(f, o);
+            f.resolve();
+            offered(f, &[obj(o)]);
             came_at(t, n, &[obj(o)]);
             offered(t, &[obj(o)]);
         }),
@@ -705,6 +753,14 @@ fn it_enters_and_exiles_for_good() {
                 offered_n(f, (0, 2), &of);
                 res(f, &want);
             }
+            {
+                // The creature card left before: none was exiled this way.
+                let f = &mut fork(t);
+                f.answer_targets(P0, &objs(&[b.giant, b.shock]));
+                came(f, n);
+                moves_only(f, b.giant, Zone::Hand(P1));
+                res(f, &["Shock@G1 -> X"]);
+            }
             // Not cards of two graveyards.
             t.answer_targets(P0, &objs(&[a.shock, b.shock]));
             came(t, n);
@@ -714,7 +770,7 @@ fn it_enters_and_exiles_for_good() {
         // "When this creature enters, exile up to one target card from a graveyard. Target
         // creature you control connives."
         ("Mechanical Mobster", |t, n| {
-            cr!("701.50a", "601.2c");
+            cr!("701.50a", "601.2c", "608.2b");
             let (a, b) = (zoo(t, P0), zoo(t, P1));
             let (y, z) = (yard(t, P0), yard(t, P1));
             let c = came_at(t, n, &[obj(z.shock), obj(a.bear)]);
@@ -722,6 +778,12 @@ fn it_enters_and_exiles_for_good() {
             nth_offer(t, 0, (1, 1), &objs(&[a.bear, c]));
             let new = t.library_top(P0, "Divination");
             let l = t.hand(P0, "Forest");
+            {
+                // The creature left before: it doesn't connive (CR 608.2b).
+                let f = &mut fork(t);
+                vanish(f, a.bear);
+                res(f, &["Shock@G1 -> X"]);
+            }
             let mut f = fork(t);
             t.answer_choose_moved(P0, &[obj(new)]);
             res(
@@ -763,23 +825,25 @@ fn it_enters_and_exiles_for_good() {
             let s = t.hand(P2, "Shock");
             came_at(t, n, &[pl(P2)]);
             offered(t, &[pl(P1), pl(P2)]);
-            let mut f = fork(t);
+            let f = &mut fork(t);
             f.answer_choose(P0, &[]);
-            f.answer_yes(P0, false);
-            let was = snap(&mut f);
-            f.resolve_all();
-            was.diff(&mut f, &[]);
-            only_asked_p0(&f);
-            t.answer_yes(P0, true);
+            res(f, &[]);
+            only_asked_p0(f);
+            // There's no nonland card.
+            let f = &mut fork(t);
+            for c in f.g.player(P2).hand.clone() {
+                if !f.obj(c).is(CardType::Land) {
+                    f.g.move_object(c, Zone::Library(P2), MoveCause::Effect, None);
+                }
+            }
+            res(f, &[]);
+            assert_eq!(f.hand_size(P2), 1);
             t.answer_choose(P0, &[obj(s)]);
-            let was = snap(t);
-            t.resolve_all();
-            was.diff(t, &["Shock@H2 -> X", "Filler@L2 -> H2"]);
+            res(t, &["Shock@H2 -> X", "Filler@L2 -> H2"]);
             only_asked_p0(t);
             let of = entity_choices(t, P0).pop().expect("P0 chooses");
             assert_eq!(of.len(), 2, "not the Forest");
             assert_eq!(choice_bounds(t), (0, 1), "a card");
-            assert_eq!(yn(t), 0, "P0 only chooses a card or none");
             assert!(t
                 .g
                 .log
@@ -827,12 +891,9 @@ fn it_enters_and_exiles_for_a_while() {
                         tap(t, a.land);
                         tap(t, a.ring);
                     }
-                    let (y, ls) = (yn(t), untapped(t, P0, "Plains"));
-                    t.answer_yes(P0, true);
                     aim(t, x);
-                    t.resolve();
+                    res1_may(t, true, &["2x Plains@0 tapped"]);
                     stacked(t, 1, "P0 paid");
-                    assert_eq!((yn(t), untapped(t, P0, "Plains")), (y + 1, ls - 2));
                     offered(t, &objs(&[a.bear, c]));
                     res(t, &[want]);
                     assert!(t.g.current(x) != x && plain(t, x), "a new object");
@@ -843,17 +904,19 @@ fn it_enters_and_exiles_for_a_while() {
         // "When this creature enters, exile target artifact or creature an opponent controls
         // with mana value 3 or less until this creature leaves the battlefield."
         ("Annex Sentry", |t, n| {
-            cr!("610.3", "610.3b");
+            cr!("610.3", "610.3b", "610.3c");
             zoo(t, P0);
             let b = zoo(t, P1);
-            let d = t.battlefield(P1, "Trained Armodon");
+            // P1 controls P0's Armodon.
+            let d = t.battlefield(P0, "Trained Armodon");
+            give(t, d, P1);
             t.battlefield(P1, "Hill Giant");
             let c = came_at(t, n, &[obj(d)]);
             offered(t, &objs(&[b.bear, b.ring, d]));
             let mut f = fork(t);
             res(t, &["Trained Armodon@1 -> X"]);
             fresh(t);
-            leaves(t, c, &["Trained Armodon@X -> B1"]);
+            leaves(t, c, &["Trained Armodon@X -> B0"]);
             // It left first.
             vanish(&mut f, c);
             res(&mut f, &[]);
@@ -863,6 +926,20 @@ fn it_enters_and_exiles_for_a_while() {
         ("Victor Mancha, Runaway", |t, n| {
             cr!("611.2b", "601.3");
             let (a, _) = (yard(t, P0), yard(t, P1));
+            // A creature card: in P0's own turn, for its mana cost.
+            let f = &mut fork(t);
+            let c = came_at(f, n, &[obj(a.giant)]);
+            res(f, &["Hill Giant@G0 -> X"]);
+            assert!(!playable(f, P0, a.giant), "in P1's turn");
+            next_main(f, P0);
+            costs(
+                f,
+                P0,
+                a.giant,
+                &[ManaType::C, ManaType::C, ManaType::C, ManaType::R],
+            );
+            vanish(f, c);
+            assert!(!playable(f, P0, a.giant));
             let c = came_at(t, n, &[obj(a.shock)]);
             offered(t, &a.all());
             res(t, &["Shock@G0 -> X"]);
@@ -872,6 +949,15 @@ fn it_enters_and_exiles_for_a_while() {
             next_main(t, P0);
             next_main(t, P0);
             assert!(playable(t, P0, a.shock));
+            {
+                // Cast from there it goes to the graveyard.
+                let f = &mut fork(t);
+                f.lands(P0, "Mountain", 1);
+                let shock = f.g.current(a.shock);
+                cast_card_as(f, P0, shock, CastMethod::Normal, &[pl(P1)], 0);
+                f.resolve();
+                assert_eq!(f.zone(a.shock), Zone::Graveyard(P0));
+            }
             let mut f = fork(t);
             give(&mut f, c, P1);
             assert!(!playable(&f, P0, a.shock) && !playable(&f, P1, a.shock));
@@ -880,8 +966,19 @@ fn it_enters_and_exiles_for_a_while() {
             // A land card.
             let c = came_at(t, n, &[obj(a.land)]);
             res(t, &["Forest@G0 -> X"]);
+            assert!(!playable_as_is(t, P0, a.land), "in P1's turn");
             next_main(t, P0);
             assert!(playable_as_is(t, P0, a.land));
+            {
+                let f = &mut fork(t);
+                let land = f.g.current(a.land);
+                f.g.perform_action(P0, Action::PlayLand { card: land })
+                    .expect("P0 plays it");
+                f.settle();
+                assert!(f.on_battlefield(a.land) && !tapped(f, a.land));
+                let other = f.hand(P0, "Forest");
+                assert!(!playable_as_is(f, P0, other), "the land of this turn");
+            }
             vanish(t, c);
             assert!(!playable_as_is(t, P0, a.land));
         }),
@@ -893,15 +990,20 @@ fn it_enters_and_exiles_for_a_while() {
             let t = &mut TestGame::new(3);
             zoo(t, P0);
             let (b, c) = (zoo(t, P1), zoo(t, P2));
-            t.battlefield(P1, "Grizzly Bears");
-            let x = t.named_on_battlefield("Grizzly Bears");
+            let extra = t.battlefield(P1, "Grizzly Bears");
+            tap(t, extra);
+            // "Enchanted permanent is a colorless Forest land": still called Grizzly Bears.
+            let land = t.battlefield(P2, "Grizzly Bears");
+            let song = t.battlefield(P0, "Song of the Dryads");
+            attach(t, song, land);
             let e = came_at(t, n, &[obj(b.bear)]);
             let of = |z: &Zoo| vec![z.bear, z.ring, z.seal, z.jace];
-            let extra = *x.last().expect("the Bears");
             offered(t, &objs(&[of(&b), of(&c), vec![extra]].concat()));
             let mut f = fork(t);
             let mut g = fork(t);
-            res(t, &["2x Grizzly Bears@1 -> X", "Grizzly Bears@2 -> X"]);
+            let gone = ["2x Grizzly Bears@1 -> X", "Grizzly Bears@2 -> X"];
+            tokens_alike(t, &gone);
+            res(t, &gone);
             fresh(t);
             leaves(t, e, &["2x Grizzly Bears@X -> B1", "Grizzly Bears@X -> B2"]);
             vanish(&mut f, e);
@@ -1022,7 +1124,7 @@ fn it_enters_and_exiles_for_a_while() {
         // the battlefield under your control. It gains haste. At the beginning of your next end
         // step, exile it."
         ("Puppeteer Clique", |_, n| {
-            cr!("603.7b", "702.10b");
+            cr!("603.7b", "603.7c", "702.10b");
             let t = &mut TestGame::new(3);
             yard(t, P0);
             let (b, c) = (yard(t, P1), yard(t, P2));
@@ -1037,6 +1139,7 @@ fn it_enters_and_exiles_for_a_while() {
             next_main(t, P0);
             vanish(t, q);
             assert!(kw(t, c.giant, K::Haste));
+            hasty_and_exiled_only_there(t, q, c.giant);
             until_end_of(t, P0, &["Hill Giant@0 -> X"]);
         }),
     ]);
