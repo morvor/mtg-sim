@@ -318,7 +318,9 @@ fn the_question_says_what_is_paid_for_all_the_age_counters() {
         next_upkeep(&mut t, P0);
         for p in [P0, P1] {
             t.battlefield(p, "Hill Giant");
-            (0..6).for_each(|_| drop(t.graveyard(p, "Ornithopter")));
+            for _ in 0..6 {
+                t.graveyard(p, "Ornithopter");
+            }
         }
         let from = t.asked().len();
         t.resolve();
