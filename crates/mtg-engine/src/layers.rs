@@ -2925,8 +2925,9 @@ pub fn apply_mod(
                     // "Protection from the [last] chosen color" with no color chosen, or
                     // "from each mana value other than the chosen number" with no number,
                     // grants no protection ability at all (CR 607.5a; Sanctuary Blade,
-                    // Haktos the Unscarred's rulings).
-                    if k.kind == KeywordKind::Protection
+                    // Haktos the Unscarred's rulings), as "landwalk of the chosen type" grants
+                    // no landwalk.
+                    if matches!(k.kind, KeywordKind::Protection | KeywordKind::Landwalk)
                         && crate::choices::filter_refers_to_undefined_choice(f, ch)
                     {
                         return;

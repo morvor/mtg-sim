@@ -9,12 +9,11 @@
 //! ("Sacrificing an artifact for mana to activate an ability doesn't count").
 
 use super::{KeywordRegistration, KeywordRules};
-use crate::ability::vars;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::object::ObjKind;
-use crate::types::{Entity, ObjectId};
+use crate::types::ObjectId;
 
 /// `Filter::Custom`: an emblem (CR 114.1).
 pub const EMBLEM: &str = "emblem";
@@ -36,11 +35,9 @@ fn activated<'a>(g: &'a Game, ctx: &Ctx) -> Option<&'a crate::object::StackInfo>
     g.obj(id).stack.as_deref()
 }
 
-/// The permanents sacrificed to activate it (the saved context of the activation).
-pub(crate) fn sacrificed_to_activate(g: &Game, ctx: &Ctx) -> Vec<Entity> {
-    let id = ctx.event.as_ref().and_then(|e| e.spell);
-    let paid = id.and_then(|id| g.saved_ctx.get(&id)?.vars.get(&vars::SACRIFICED));
-    paid.cloned().unwrap_or_default()
+/// The permanents sacrificed to activate it, which may have left the stack since (CR 608.2h).
+pub(crate) fn sacrificed_to_activate(g: &Game, ctx: &Ctx) -> Vec<ObjectId> {
+    activated(g, ctx).map_or(vec![], |si| si.cast.sacrificed.clone())
 }
 
 struct TriggerModifiers;

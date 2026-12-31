@@ -4965,6 +4965,7 @@ impl Game {
         if let Some(si) = self.objects[id.0 as usize].stack.as_mut() {
             si.cast.life_paid += paid.life;
             si.cast.loyalty_removed = paid.loyalty_removed;
+            si.cast.sacrificed.clone_from(&paid.sacrificed);
         }
         crate::noted_mana::choose_paid(self, id, src, act);
         self.saved_ctx.insert(id, ctx.clone());

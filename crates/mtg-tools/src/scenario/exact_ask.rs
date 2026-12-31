@@ -1475,18 +1475,20 @@ impl State {
                 },
                 Move::Say(Topic::Attach, said),
             ) => {
-                // (An Aura's own choice as it enters is of one "on the battlefield".)
-                let other = [
-                    "Sacrifice",
-                    "Return",
-                    "Discard",
-                    "Search",
-                    "Copy",
-                    "Choose a creature on the battlefield",
-                ];
+                let other = ["Sacrifice", "Return", "Discard", "Search", "Copy"];
+                // (An Aura's own choice as it enters has an answer of its own among those given.)
+                let answers = self.queues.get(k).into_iter().flatten().map(|e| &e.what);
+                let mut answers = answers.take_while(|w| matches!(w, What::Do(Move::Say(..))));
+                let own = prompt.starts_with("Choose a creature on the battlefield")
+                    && answers.any(|w| matches!(w, What::Do(Move::Say(Topic::Choose, _))));
                 // (Players are chosen as such, here or for another Aura.)
                 let players = candidates.iter().all(|c| c.object().is_none());
-                if other.iter().any(|w| prompt.starts_with(w)) || pays_with(prompt) || players || *max > 1 {
+                if own
+                    || other.iter().any(|w| prompt.starts_with(w))
+                    || pays_with(prompt)
+                    || players
+                    || *max > 1
+                {
                     return Fit::No;
                 }
                 host = Move::Say(Topic::Choose, said.clone());

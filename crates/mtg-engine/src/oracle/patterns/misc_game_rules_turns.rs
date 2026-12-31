@@ -89,9 +89,19 @@ fn that_turn_followup(s: &str, prev: &mut Effect, b: &mut Builder) -> bool {
             effect: Box::new(e),
         }
     } else if s == "skip the untap step of that turn" {
-        Effect::Skip {
-            who: PlayerRef::You,
-            step: StepKind::Untap,
+        // (That turn's only, which doesn't wait for another when something else skips it.)
+        Effect::AddReplacement {
+            def: ReplacementDef {
+                event: ReplacementEvent::SkipStep {
+                    step: StepKind::Untap,
+                    whose: PlayerRel::You,
+                },
+                action: ReplacementAction::Prevent,
+                self_replacement: false,
+                optional: false,
+            },
+            duration: Duration::EndOfTurn,
+            uses: None,
         }
     } else if s == "during that turn, damage can't be prevented" {
         // Alchemist's Gambit.

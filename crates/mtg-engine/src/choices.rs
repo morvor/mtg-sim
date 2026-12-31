@@ -555,6 +555,7 @@ pub fn condition_refers_to_undefined_choice(
         Condition::And(v) | Condition::Or(v) => v
             .iter()
             .any(|x| condition_refers_to_undefined_choice(x, ch)),
+        Condition::Custom(n) => crate::kw::most_common_chosen_color::undefined(n, ch),
         _ => false,
     }
 }

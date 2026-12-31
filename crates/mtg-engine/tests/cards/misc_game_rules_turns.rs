@@ -154,3 +154,30 @@ fn the_most_recently_created_extra_turn_is_taken_first() {
     t.resolve_all();
     assert!(t.has_lost(P0));
 }
+
+/// Yosei, the Morning Star has a player skip their next untap step, Savor the Moment the one
+/// of the extra turn. The player says which applies to it: Yosei's, if not used, waits.
+#[test]
+fn an_untap_step_skipped_by_one_of_two_effects() {
+    cr!("614.10a", "616.1");
+    for yosei_first in [true, false] {
+        let mut t = TestGame::new(2);
+        let yosei = t.battlefield(P1, "Yosei, the Morning Star");
+        cast_extra_turn_spell(&mut t, "Savor the Moment", "Island", 3);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        t.g.tap(bears);
+        t.answer_targets(P1, &[Entity::Player(P0)]);
+        t.g.destroy(yosei, None);
+        t.settle();
+        t.resolve_all();
+        // (The effects are listed, and then the skip that waits.)
+        let which = Answer::Index(usize::from(yosei_first));
+        t.answer(P0, DecisionKind::Replacement, which);
+        t.advance_to(P0, Step::Upkeep);
+        assert!(t.g.turn.extra);
+        assert!(t.g.obj(bears).tapped);
+        t.advance_to(P1, Step::Upkeep);
+        t.advance_to(P0, Step::Upkeep);
+        assert_eq!(t.g.obj(bears).tapped, !yosei_first, "{yosei_first}");
+    }
+}

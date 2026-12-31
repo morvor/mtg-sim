@@ -57,6 +57,16 @@ pub fn parse_name(n: &str) -> Option<(Option<Color>, Among, bool)> {
     Some((color, among, strict))
 }
 
+/// Whether `name`, if it's such a condition, is about a color or a player that wasn't chosen
+/// (CR 607.5a).
+pub(crate) fn undefined(name: &str, ch: Option<&crate::object::Choices>) -> bool {
+    parse_name(name).is_some_and(|(color, among, _)| {
+        let Among::ChosenPlayersNontoken = among;
+        let no_color = color.is_none() && ch.is_none_or(|c| c.color.is_none());
+        no_color || ch.is_none_or(|c| c.player.is_none())
+    })
+}
+
 fn holds(g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
     let (color, among, strict) = parse_name(name)?;
     let color = match color {

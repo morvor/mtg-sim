@@ -1432,7 +1432,7 @@ anzrags-rampage-destroys-opposing-artifacts-and-puts-an-exiled-creature-in-with-
 ao-the-dawn-sky-dies-into-permanents-of-total-mana-value-four-or-counters	untranslated		a refusal within a choice of several
 ao-the-dawn-sky-offers-no-artifact-land-or-land-creature	pass		
 apathy-keeps-its-creature-tapped-through-untap-and-its-controller-discarding-at-random-in	pass		open: something left to chance
-apathy-moved-in-response-still-untaps-the-creature-it-was-on	pass	tests/cr/r608_002k_the_creature_it_was_on.rs::an_aura_moved_in_response_changes_nothing_for_its_ability	
+apathy-moved-in-response-still-untaps-the-creature-it-was-on	pass	tests/cr/r608_002k_the_creature_it_was_on.rs::an_aura_moved_in_response_changes_nothing_for_its_ability	open: something left to chance
 apathy-s-creature-stays-tapped-when-its-controller-declines-to-discard	pass		
 apex-altisaur-fights-again-each-time-it-is-dealt-damage	pass		
 apex-hawks-multikicked-twice-enters-with-two-counters-and-flies	pass		
@@ -2441,7 +2441,7 @@ aura/cr-608-2c-battlefield-improvisation-attaches-the-chosen-equipment-only-to-a
 aura/cr-608-2c-the-control-change-lands-before-the-destination-is-chosen-so-creature-	pass		
 aura/cr-608-2d-ajani-s-chosen-offers-no-attach-for-a-cat-hallowed-moonlight-exiled	pass	tests/cr/r608_002d_offers_that_are_possible.rs::what_cant_be_done_to_a_permanent_isnt_offered	
 aura/cr-608-2d-ajani-s-chosen-offers-no-attach-for-an-aura-that-can-t-enchant-the-cat	pass	tests/cr/r608_002d_offers_that_are_possible.rs::what_cant_be_done_to_a_permanent_isnt_offered	
-aura/cr-608-2d-ajani-s-chosen-under-peregrin-took-offers-no-attach	pass	tests/cr/r608_002d_offers_that_are_possible.rs::what_cant_be_done_to_a_permanent_isnt_offered	
+aura/cr-608-2d-ajani-s-chosen-under-peregrin-took-offers-no-attach	pass	tests/cr/r608_002d_offers_that_are_possible.rs::what_cant_be_done_to_a_permanent_isnt_offered	open: an answer nobody asked for
 aura/cr-608-2d-battlefield-improvisation-offers-no-attach-with-every-equipment-already-on-the-target	fail		T1 DeclareAttackers alice is asked YesNo { source: Some(ObjectId(5)), prompt: "Y…
 aura/cr-608-2d-crown-of-the-ages-does-not-offer-setessan-training-an-opponent-s-creature	pass		
 aura/cr-608-2d-heavenly-blademaster-takes-the-auras-and-equipment-alice-chooses	pass		
@@ -3085,7 +3085,7 @@ battle-brawler-gets-plus-one-and-first-strike-while-you-control-a-red-or-white-p
 battle-cry-goblin-pack-tactics-makes-an-attacking-goblin-beside-six-power	pass		
 battle-cry-goblin-pumps-and-hastes-the-goblins-you-control	pass		
 battle-cry-untaps-white-creatures-and-pumps-this-turn-s-blockers	pass		
-battle-for-bretagard-makes-warriors-then-copies-tokens-with-different-names	pass		open: an answer nobody asked for (2 times), a question only this engine asks
+battle-for-bretagard-makes-warriors-then-copies-tokens-with-different-names	pass		open: an answer nobody asked for
 battle-frenzy-gives-your-green-creatures-plus-one-plus-one-and-your-others-plus-one-plus-zero	pass		
 battle-hymn-adds-red-for-each-creature-its-controller-controls	pass		
 battle-mad-ronin-must-attack-each-combat-if-able	pass		
@@ -3387,7 +3387,7 @@ bespoke-bo-bounces-a-permanent-and-gives-plus-two-plus-one-and-vigilance	pass
 bessie-crewed-makes-another-legendary-creature-unblockable	pass		
 bestial-fury-draws-at-the-next-upkeep-and-pumps-and-tramples-when-blocked	pass		
 bestial-incursion-makes-a-trampling-beast-and-again-by-flashback	pass		
-bestial-menace-creates-a-snake-a-wolf-and-an-elephant	pass		open: an answer nobody asked for, a question only this engine asks
+bestial-menace-creates-a-snake-a-wolf-and-an-elephant	pass		
 bestow-greatness-and-maximum-overdrive-pump-one-creature-until-end-of-turn-and-the-counter	pass		
 bestowed-noble-quarry-makes-every-creature-able-to-block-the-enchanted-creature-do-so	pass		open: an answer nobody asked for (2 times), a question only this engine asks
 beta-ray-bill-counters-itself-and-a-god-once-each-turn	untranslated		unsupported card "Beta Ray Bill"
@@ -5140,7 +5140,7 @@ captivating-glance-gives-the-enchanted-creature-to-the-opponent-who-won-the-clas
 captivating-gyre-returns-up-to-three-creatures-to-their-owners-hands	pass		
 captivating-vampire-taps-five-vampires-to-steal-a-creature	pass		
 captive-audience-enters-under-the-control-of-the-chosen-opponent	pass		
-captive-audience-remembers-its-modes-through-a-text-change	pass		
+captive-audience-remembers-its-modes-through-a-text-change	pass		open: a question only this engine asks
 captive-flame-gives-target-creature-plus-one-plus-zero	pass		
 capture-sphere-flashes-in-taps-and-holds-a-creature	pass		
 captured-by-lagacs-holds-a-creature-and-supports-two	pass		
@@ -5169,7 +5169,7 @@ card-trigger/cr-109-5-you-cast-an-opponent-s-infect-creature-spell-fires-nothing
 card-trigger/cr-109-5-you-control-an-opponent-s-2-1-entering-gives-alice-nothing	pass		
 card-trigger/cr-115-1-the-same-trigger-aimed-at-its-own-controller-poisons-her-instead	pass		
 card-trigger/cr-120-2a-magmatic-galleon-makes-no-treasure-for-excess-combat-damage	pass		
-card-trigger/cr-120-2b-malcolm-counts-noncombat-damage-from-its-pirates	pass		
+card-trigger/cr-120-2b-malcolm-counts-noncombat-damage-from-its-pirates	pass		open: a question only this engine asks
 card-trigger/cr-120-3-glory-of-battle-damage-to-the-blocking-wall-puts-a	pass		
 card-trigger/cr-120-3-night-dealings-counts-damage-to-another-player-and-fetches-a-card-of-that-value	pass		
 card-trigger/cr-120-3-ragged-veins-makes-the-damaged-creature-s-controller-lose-that-much-life	pass		open: an answer nobody asked for
@@ -6715,7 +6715,7 @@ cherished-hatchling-grants-flash-and-a-fight-to-dinosaur-spells-after-it-dies	pa
 chevill-bane-of-monsters-marks-a-creature-each-upkeep-and-pays-when-it-dies	pass		
 chevill-bane-of-monsters-marks-nothing-while-an-opponent-controls-a-bounty-counter	pass		
 chief-kyle-flickers-another-creature-on-landfall-until-the-end-step	pass		
-chief-magistrate-of-mercadia-copies-each-creature-token-the-goblin-included-while-monarch	pass		open: an answer nobody asked for, a question only this engine asks
+chief-magistrate-of-mercadia-copies-each-creature-token-the-goblin-included-while-monarch	pass		
 chief-magistrate-of-mercadia-only-creates-the-goblin-without-the-crown	pass		
 chief-miles-obrien-doubles-each-kind-of-counter-on-the-second-draw	pass		
 chief-montgomery-scott-gives-a-creature-plus-one-counters-and-a-spacecraft-charge-counters	pass		
@@ -6796,7 +6796,7 @@ chocobo-racetrack-makes-a-bird-token-whenever-a-land-you-control-enters	pass
 choice-of-damnations-drains-the-chosen-number-when-its-caster-takes-the-life	pass		
 choice-of-damnations-makes-the-opponent-sacrifice-all-but-the-chosen-number-otherwise	pass		open: a question only this engine asks
 choice-of-damnations-tells-its-caster-the-number-before-asking-about-the-life	untranslated		view Witnessed
-choice-of-damnations-under-platinum-emperion-always-makes-the-opponent-sacrifice	pass		
+choice-of-damnations-under-platinum-emperion-always-makes-the-opponent-sacrifice	pass		open: a question only this engine asks
 choice-of-damnations-with-a-number-past-the-opponent-s-permanents-sacrifices-nothing	pass		
 choke-keeps-islands-tapped-through-the-untap-step	pass		
 choked-estuary-enters-untapped-revealing-a-swamp-card	pass		
@@ -6849,7 +6849,7 @@ chronicler-of-heroes-draws-nothing-when-no-creature-you-control-has-a-plus-one-c
 chronomancer-sacrifices-another-artifact-to-draw-a-card	pass		open: an answer nobody asked for
 chronomaton-puts-a-counter-on-itself	pass		
 chronosavant-returns-from-the-graveyard-tapped-and-skips-your-next-turn	pass		
-chronozoa-dying-with-no-time-counters-makes-two-token-copies-of-itself	pass		open: an answer nobody asked for, a question only this engine asks
+chronozoa-dying-with-no-time-counters-makes-two-token-copies-of-itself	pass		
 chub-toad-grows-when-it-becomes-blocked	pass		
 chub-toad-grows-when-it-blocks-and-when-it-is-blocked	pass		
 chulane-draws-and-puts-a-land-when-you-cast-a-creature-and-bounces-your-creature	pass		
@@ -7086,7 +7086,7 @@ cloister-gargoyle-gets-plus-three-and-flying-once-you-complete-a-dungeon	pass		o
 cloistered-telepath-draws-then-discards-when-it-enters	pass		
 cloistered-youth-stays-untransformed-at-your-upkeep-if-you-decline	pass		
 cloistered-youth-transforms-into-unholy-fiend-at-your-upkeep-if-you-choose	pass		
-clone-legion-makes-a-token-copy-of-each-creature-target-player-controls	pass		open: an answer nobody asked for, a question only this engine asks
+clone-legion-makes-a-token-copy-of-each-creature-target-player-controls	pass		
 clone-shell-leaves-an-imprinted-noncreature-card-in-exile-when-it-dies	untranslated		view Seers
 clone-shell-returns-the-imprinted-creature-card-when-it-dies	pass		open: an answer nobody asked for, a question only this engine asks
 close-encounter-chooses-a-warped-creature-card-in-exile-and-refuses-one-not-warped	pass		
@@ -7526,7 +7526,7 @@ combat-cost/cr-509-3e-whole-card-sorrow-s-path-hands-a-lairwatch-giant	pass
 combat-cost/cr-509-3e-whole-card-sorrow-s-path-hands-a-lairwatch-giant-control	pass		
 combat-cost/cr-509-3e-whole-card-sorrow-s-path-hands-serra-inquisitors-a	pass		
 combat-cost/cr-509-3e-whole-card-sorrow-s-path-hands-serra-inquisitors-a-control	pass		
-combat-cost/cr-509-4-608-2f-whole-card-mirror-match-blocks-every-attacker-with-its-own-copy	pass		open: an answer nobody asked for (2 times)
+combat-cost/cr-509-4-608-2f-whole-card-mirror-match-blocks-every-attacker-with-its-own-copy	pass		open: an answer nobody asked for
 combat-cost/cr-509-4-whole-card-aetherplasm-swaps-itself-out-for-a-creature-card-from-hand-blocking	pass		
 combat-cost/cr-509-4-whole-card-flash-foliage-s-saproling-blocks-a-flier	pass		
 combat-cost/cr-509-4-whole-card-flash-foliage-s-saproling-blocks-a-flier--control	pass		
@@ -7535,7 +7535,7 @@ combat-cost/cr-509-4-whole-card-synthetic-sudden-interposition-s-bear-blocks-the
 combat-cost/cr-514-2-the-stored-requirement-lasts-exactly-the-turn	pass		
 combat-cost/cr-603-2d-roaming-throne-makes-an-exert-s-linked-trigger-trigger-twice	fail		T2 Untap never came to T1 DeclareAttackers P0 Check(Stack([TriggerOf(Label("init…
 combat-cost/cr-603-2d-roaming-throne-makes-enlist-s-linked-trigger-trigger-twice	fail		T2 Untap never came to T1 DeclareAttackers P0 Check(Stack([TriggerOf(Label("knig…
-combat-cost/cr-603-6a-608-2f-every-mirror-match-token-sees-every-other-one-enter	pass		open: an answer nobody asked for (2 times)
+combat-cost/cr-603-6a-608-2f-every-mirror-match-token-sees-every-other-one-enter	pass		open: an answer nobody asked for
 combat-cost/cr-607-2h-an-exert-paid-for-a-lent-ability-is-not-the-initiate-s-when-you-do	pass		
 combat-cost/cr-607-2h-an-exert-paid-for-a-lent-ability-is-not-the-initiate-s-when-you-do--control	pass		
 combat-cost/cr-607-2h-both-of-two-exert-paragraphs-each-grant-their-own-bonus-once	untranslated		view Prompt ChooseExert
@@ -7775,7 +7775,7 @@ combat/cr-509-1b-the-restrictions-are-checked-against-each-attacker	pass
 combat/cr-509-1b-two-creatures-block-without-orcish-conscripts	pass		
 combat/cr-509-1b-void-winnower-stops-an-opponent-blocking-with-an-even-mana-value-creature	pass		
 combat/cr-509-1b-void-winnower-stops-an-opponent-blocking-with-an-even-mana-value-creature--control	pass		
-combat/cr-509-1b-wan-shi-tong-s-spirit-tokens-can-t-be-blocked-by-a	pass		
+combat/cr-509-1b-wan-shi-tong-s-spirit-tokens-can-t-be-blocked-by-a	pass		open: a question only this engine asks
 combat/cr-509-1b-wan-shi-tong-s-spirit-tokens-can-t-block-a-non-spirit-and-can-block-a-spirit	pass		open: a question only this engine asks
 combat/cr-509-1c-a-balduvian-barbarians-whose-only-block-costs-a-lure-requirement-is-not-offered	untranslated		view Prompt DeclareBlockers
 combat/cr-509-1c-a-creature-that-cannot-block-the-lured-attacker-is	pass		
@@ -8667,12 +8667,12 @@ copy/cr-603-4-beamsplitter-mage-needs-another-creature-the-spell-could-target	pa
 copy/cr-603-4-beamsplitter-mage-needs-another-creature-the-spell-could-target--control	pass		
 copy/cr-603-6a-infinite-reflection-copies-the-creature-it-entered-attached-to-after-aura-graft-moves	pass		
 copy/cr-607-1-a-card-mimeoplasm-exiles-as-withered-wretch-is-not-exiled-with-its-copy-ability	pass		
-copy/cr-607-1a-mimeoplasm-copying-a-mimeoplasm-keeps-one-ability-linked-to-its-exiles	fail		T1 PrecombatMain alice can't Activate(Named("Mimeoplasm, Revered One", 1), Some(…
+copy/cr-607-1a-mimeoplasm-copying-a-mimeoplasm-keeps-one-ability-linked-to-its-exiles	pass		
 copy/cr-607-2d-dinosaur-headdress-copies-the-craft-material-chosen-as-it-becomes-attached	pass		open: an answer nobody asked for
 copy/cr-607-2d-dinosaur-headdress-crafted-from-one-creature-card-copies-it-unasked	pass		open: an answer nobody asked for
 copy/cr-607-5-a-brass-herald-trigger-still-finds-the-chosen-type-after-mirrorweave-copies-the-herald	pass		open: a question only this engine asks (2 times)
-copy/cr-607-5-a-centaur-mirrorweave-copies-sees-none-of-its-stored-results	pass	tests/cr/r608_002d_offers_that_are_possible.rs::no_stored_results_no_reroll_offered	
-copy/cr-607-5-a-centaur-s-enters-trigger-stores-for-its-printed-pair-under-mirrorweave	pass	tests/cr/r608_002d_offers_that_are_possible.rs::no_stored_results_no_reroll_offered	
+copy/cr-607-5-a-centaur-mirrorweave-copies-sees-none-of-its-stored-results	pass	tests/cr/r608_002d_offers_that_are_possible.rs::no_stored_results_no_reroll_offered	open: a question only this engine asks (2 times)
+copy/cr-607-5-a-centaur-s-enters-trigger-stores-for-its-printed-pair-under-mirrorweave	pass	tests/cr/r608_002d_offers_that_are_possible.rs::no_stored_results_no_reroll_offered	open: a question only this engine asks (2 times)
 copy/cr-607-5-a-faerie-squadron-kicked-and-entering-as-another-has-no-counters	pass	tests/cr/r607_005_abilities_acquired_together.rs::a_kicked_creature_that_becomes_a_copy_of_another_wasnt_kicked	
 copy/cr-607-5-a-grudgekeeper-ability-still-times-its-window-by-the-chosen-player-after-mirrorweave	untranslated		no card "Synthetic Grudgekeeper"
 copy/cr-607-5-a-hill-giant-mirrorweave-makes-a-petra-sphinx-matches-the-name-its-own-ability-chose	pass		open: a question only this engine asks (2 times)
@@ -8694,13 +8694,13 @@ copy/cr-607-5-clone-entering-as-living-lore-counts-its-own-exiled-card	pass
 copy/cr-607-5-dermotaxi-as-a-copy-of-living-lore-reads-no-card-and-dies	pass		
 copy/cr-607-5-dermotaxi-back-from-withered-wretch-becomes-a-copy-of-its-imprint-alone	pass		
 copy/cr-607-5-mimeoplasm-as-wormfang-crab-returns-none-of-its-exiled-cards	pass		
-copy/cr-607-5-the-mimeoplasm-entering-as-another-copies-again-from-new-exiles	fail		T1 PrecombatMain The Mimeoplasm [15] isn't among ChooseEntities { source: Some(O…
+copy/cr-607-5-the-mimeoplasm-entering-as-another-copies-again-from-new-exiles	pass	tests/cr/r616_001c_mimeoplasm_is_a_copy_effect.rs::the_mimeoplasm_copying_another_gets_the_counters_of_its_last_copy_only	
 copy/cr-607-5-the-mimeoplasm-entering-as-sutured-ghoul-counts-only-the-ghoul-s-exiles	pass		
-copy/cr-607-5-vesuvan-doppelganger-recopying-a-centaur-sees-none-of-its-stored-results	untranslated		answer ChooseStoredRerolls
+copy/cr-607-5-vesuvan-doppelganger-recopying-a-centaur-sees-none-of-its-stored-results	pass		open: a question only this engine asks
 copy/cr-607-5-vesuvan-shapeshifter-as-a-centaur-stores-and-rerolls-for-its-copied-pair	untranslated		answer ChooseStoredRerolls
 copy/cr-607-5a-a-brass-herald-mirrorweave-copies-pumps-no-type-until-the-copy-ends	pass		open: a question only this engine asks (2 times)
 copy/cr-607-5a-a-painter-s-servant-mirrorweave-copies-adds-no-colour-until-the-copy-ends	pass		open: a question only this engine asks (2 times)
-copy/cr-607-5a-a-shapeshifter-mirrorweave-copies-reads-no-number-until-the-copy-ends	pass	tests/cr/r607_005_abilities_acquired_together.rs::a_copied_choice_nobody_made_is_undefined	
+copy/cr-607-5a-a-shapeshifter-mirrorweave-copies-reads-no-number-until-the-copy-ends	pass	tests/cr/r607_005_abilities_acquired_together.rs::a_copied_choice_nobody_made_is_undefined	open: a question only this engine asks (2 times)
 copy/cr-607-5a-vesuvan-doppelganger-recopying-a-painter-s-servant-adds-no-colour	pass		
 copy/cr-608-2b-a-transcantated-spell-left-with-no-target-doesn-t-resolve-so-rod-of-absorption-can-2	untranslated		unsupported card "Transcantation"
 copy/cr-608-2b-a-transcantated-spell-left-with-no-target-doesn-t-resolve-so-rod-of-absorption-can-t	untranslated		unsupported card "Transcantation"
@@ -8714,12 +8714,12 @@ copy/cr-608-2h-zada-still-copies-a-growth-countered-while-the-trigger-waited	pas
 copy/cr-611-2a-mirrorweave-s-copy-ends-at-cleanup-and-the-token	pass		open: a question only this engine asks (2 times)
 copy/cr-611-2a-vesuvan-shapeshifter-s-copy-ends-face-down-and-it-turns-up-as-a-new-copy	pass		
 copy/cr-611-2a-vesuvan-shapeshifter-s-copy-ends-face-down-so-declining-a-new-one-leaves-a-0-0	pass		
-copy/cr-613-1-an-island-mirrorweave-made-a-lord-keeps-its-lord-ability	pass	tests/cr/r613_001_effects_on_what_an_object_is.rs::a_land_type_is_set_only_on_a_land	
+copy/cr-613-1-an-island-mirrorweave-made-a-lord-keeps-its-lord-ability	pass	tests/cr/r613_001_effects_on_what_an_object_is.rs::a_land_type_is_set_only_on_a_land	open: a question only this engine asks (2 times)
 copy/cr-613-1-blood-moon-spares-a-land-mirrorweave-made-a-lord	pass		open: a question only this engine asks (2 times)
 copy/cr-613-7-a-copy-effect-made-after-metamorphic-alteration-s-outranks-it	pass		
 copy/cr-613-7-a-copy-effect-made-after-mirrorweave-s-outranks-it	pass		open: a question only this engine asks (2 times)
 copy/cr-613-7e-metamorphic-alteration-attached-again-outranks-a-mirrorweave-cast-after-it	pass		open: a question only this engine asks (2 times)
-copy/cr-613-7m-two-metamorphic-alterations-entering-together-copy-in-the-timestamp-order-chosen	fail		T1 PrecombatMain $piker (Goblin Piker) names: expected ["War Mammoth"], got ["Go…
+copy/cr-613-7m-two-metamorphic-alterations-entering-together-copy-in-the-timestamp-order-chosen	pass		
 copy/cr-614-12-a-clone-reanimated-by-a-sweep-collects-its-own-copy-effect-from-the-live-board	pass		
 copy/cr-614-12-a-vesuva-entering-under-blood-moon-has-no-copy-ability-left-to-apply	pass		
 copy/cr-614-12-clone-applying-essence-of-the-wild-first-loses-its-own-copy-ability	untranslated		answer ChooseReplacement
@@ -9448,7 +9448,7 @@ cost/cr-609-4b-chromatic-orrery-does-not-let-green-pay-consume-spirit-s-black-on
 cost/cr-609-7a-a-food-sacrificed-to-forage-is-not-a-source-the-spell-refers-to	untranslated		an answer that wasn't offered
 cost/cr-609-7a-a-land-brutal-suppression-had-sacrificed-is-not-a-source-the-ability-refers-to	untranslated		an answer that wasn't offered
 cost/cr-609-7a-a-swamp-drought-had-sacrificed-is-not-a-source-the-spell-refers-to	untranslated		an answer that wasn't offered
-cost/cr-609-7a-ashnod-s-trigger-refers-to-the-land-sacrificed-to-activate-the-ability	pass	tests/cr/r609_007a_referred_sources.rs::an_ability_refers_to_what_was_sacrificed_to_activate_another	
+cost/cr-609-7a-ashnod-s-trigger-refers-to-the-land-sacrificed-to-activate-the-ability	pass	tests/cr/r609_007a_referred_sources.rs::an_ability_refers_to_what_was_sacrificed_to_activate_another	open: an answer nobody asked for
 cost/cr-609-7a-the-evidence-the-inspector-collected-is-not-a-source-it-refers-to	pass		open: an answer nobody asked for
 cost/cr-610-3-eidolon-freed-by-the-priest-village-rites-sacrifices-sees-that-spell-cast	pass		
 cost/cr-610-3-harsh-mentor-freed-by-the-priest-viscera-seer-sacrifices-sees-that-activation	pass		
@@ -10025,7 +10025,7 @@ cr-301-5c-nahiri-heir-of-the-ancients-under-peregrin-took-equips-the-kor	pass		o
 cr-301-5c-nahiri-the-lithomancer-equips-one-of-two-kor-and-is-offered-no-food	untranslated		answer ChooseReplacement
 cr-303-4i-academy-researchers-offers-no-aura-that-cant-enchant-it	pass	tests/cr/r608_002d_offers_that_are_possible.rs::what_cant_be_done_to_a_permanent_isnt_offered	
 cr-303-4i-dragon-breath-isn-t-offered-for-a-creature-with-protection-from-red	fail		T1 PrecombatMain alice is asked YesNo { source: Some(ObjectId(1)), prompt: "You …
-cr-303-4i-evershrike-offers-no-aura-that-cant-enchant-it	pass	tests/cr/r608_002d_offers_that_are_possible.rs::what_cant_be_done_to_a_permanent_isnt_offered	
+cr-303-4i-evershrike-offers-no-aura-that-cant-enchant-it	pass	tests/cr/r608_002d_offers_that_are_possible.rs::what_cant_be_done_to_a_permanent_isnt_offered	open: a question only this engine asks (2 times)
 cr-305-6-artillery-blast-deals-one-plus-the-basic-land-types	pass		
 cr-305-6-domain-cards-read-three-basic-land-types	pass		
 cr-305-6-fblthp-is-as-strong-as-alice-s-basic-land-types-and-finds-x-lands	pass		
@@ -10129,7 +10129,7 @@ cr-608-2d-reckless-crew-offers-no-equipment-for-the-food-and-never-a-creature-eq
 cr-608-2d-rubblebelt-braggart-under-airtight-alibi-isn-t-offered-its-suspicion	pass	tests/cr/r608_002d_offers_that_are_possible.rs::what_cant_be_suspected_isnt_offered	
 cr-608-2d-stonehewer-giant-offers-no-creature-the-equipment-can-t-equip	pass		
 cr-608-2d-summon-valefor-has-each-opponent-return-their-greatest-mana-value-creature	pass		
-cr-608-2d-swift-warkite-under-grafdiggers-cage-offers-no-put	fail		T1 PrecombatMain alice is asked YesNo { source: Some(ObjectId(20)), prompt: "You…
+cr-608-2d-swift-warkite-under-grafdiggers-cage-offers-no-put	fail		T1 End the stack: expected [], got ["ability of Swift Warkite: delayed trigger"]
 cr-608-2d-swift-warkite-under-grafdiggers-cage-offers-only-the-hand-s-creature	fail		T1 DeclareAttackers alice is asked DeclareAttackers { options: [(ObjectId(23), […
 cr-608-2d-tamiyo-collector-of-tales-is-not-offered-an-opponents-curse-of-chaos	fail		T1 DeclareAttackers alice is asked YesNo { source: Some(ObjectId(12)), prompt: "…
 cr-608-2d-tamiyo-collector-of-tales-is-not-offered-an-opponents-raphaels-technique	fail		T1 PrecombatMain alice is asked YesNo { source: Some(ObjectId(21)), prompt: "You…
@@ -10156,7 +10156,7 @@ cr-611-3d-a-hill-giant-blitzed-under-henzie-has-haste-and-draws-after-henzie-die
 cr-611-3d-an-air-elemental-evoked-under-ashling-is-sacrificed-after-ashling-leaves	pass		
 cr-611-3d-an-air-elemental-evoked-under-ashling-is-sacrificed-after-ashling-leaves--control	pass		open: a question only this engine asks
 cr-611-3d-an-endless-one-blitzed-at-x-4-has-haste-though-henzie-dies	fail		T1 PrecombatMain alice can't Cast(Label("one"), Choices { targets: None, slots: …
-cr-612-1-an-evolved-eleventh-hour-s-human-token-cheapens-goblins-and-not-doctors	pass		open: an answer nobody asked for, a question only this engine asks
+cr-612-1-an-evolved-eleventh-hour-s-human-token-cheapens-goblins-and-not-doctors	pass		
 cr-612-2a-an-evolved-realm-of-koh-s-token-blocks-goblins-and-not-spirits	pass		
 cr-612-2a-an-evolved-realm-of-koh-s-token-is-blocked-by-goblins-and-not-spirits	pass		
 cr-613-8b-a-ring-of-as-long-as-clauses-applies-in-timestamp-order	untranslated		no card "Synthetic Looping Heron"
@@ -10210,7 +10210,7 @@ cr-704-5m-spellweaver-volute-with-no-other-instant-card-falls-off	pass
 cr-707-10b-a-copy-of-free-range-chicken-s-ability-rolls-for-that-ability	untranslated		unsupported card "Free-Range Chicken"
 cr-707-10b-a-copy-of-free-range-chicken-s-ability-rolls-for-that-ability--control	untranslated		unsupported card "Free-Range Chicken"
 cr-707-10b-each-resolution-of-a-copied-memory-jar-returns-its-own-cards	pass		open: a question only this engine asks (4 times)
-cr-707-10c-a-copy-offers-a-target-whose-types-changed-once-and-may-keep-it	untranslated		answer ArrangeLibraryArrivals
+cr-707-10c-a-copy-offers-a-target-whose-types-changed-once-and-may-keep-it	pass		open: an answer nobody asked for, a question only this engine asks
 cr-713-8-unidentified-hovership-has-the-owner-of-a-melded-permanent-manifest-dread-once	pass		
 cr-716-3-mosswood-dreadknight-casts-dread-whispers-from-its-graveyard-but-not-the-creature	pass		
 cr-724-7-word-of-command-keeps-a-land-tapped-for-another-lands-mana-ability	pass		open: an answer nobody asked for
@@ -10850,7 +10850,7 @@ damage-replacement/cr-614-3-the-row-covers-the-next-damage-event-and-no-later-on
 damage-replacement/cr-614-9-a-1-damage-event-moves-whole-and-the-row-is-spent-by-it	pass		open: a question only this engine asks
 damage-replacement/cr-614-9-damage-that-would-be-dealt-to-you-is-dealt-to-the-enchanted-creature-in	pass		
 damage-replacement/cr-614-9-guard-a-destination-that-left-the-battlefield-makes-the-effect-do-nothing	pass		
-damage-replacement/cr-614-9-lava-burst-s-damage-to-a-creature-is-not-redirected-and-another-source	pass		open: an answer nobody asked for (2 times), a question only this engine asks
+damage-replacement/cr-614-9-lava-burst-s-damage-to-a-creature-is-not-redirected-and-another-source	pass		
 damage-replacement/cr-614-9-no-redirect-no-move-the-same-5-lands-on-bob-and-the-attacker-survives	pass		
 damage-replacement/cr-614-9-no-redirect-no-move-the-whole-3-lands-on-the-victim	pass		
 damage-replacement/cr-614-9-the-destination-left-the-game-all-5-stays-on-alice	pass		open: a question only this engine asks
@@ -12017,7 +12017,7 @@ devouring-light-exiles-an-attacking-creature	pass
 devouring-rage-gives-plus-three-plus-three-more-per-spirit-sacrificed	pass		
 devouring-strossus-sacrifices-a-creature-at-its-controllers-upkeep	pass		
 devouring-strossus-sacrifices-a-creature-to-regenerate-itself	pass		
-devouring-sugarmaw-taps-when-nothing-is-sacrificed-and-have-for-dinner-makes-tokens	pass		open: an answer nobody asked for, a question only this engine asks
+devouring-sugarmaw-taps-when-nothing-is-sacrificed-and-have-for-dinner-makes-tokens	pass		
 devouring-swarm-sacrifices-a-creature-to-pump	pass		
 devouring-tendrils-bites-and-gains-two-life-when-that-creature-dies-later-this-turn	pass		
 devout-chaplain-taps-itself-and-two-humans-to-exile-an-artifact-or-enchantment	pass		open: an answer nobody asked for
@@ -12577,7 +12577,7 @@ dominator-drone-drains-nothing-without-another-colorless-creature	pass
 dominator-drone-drains-two-when-another-colorless-creature-is-controlled	pass		
 domineer-enchants-only-an-artifact-creature-and-gives-its-controller-control	pass		
 dominion-assault-force-surveils-or-exiles-a-graveyard-card	pass		
-dominion-infiltration-copies-x-opposing-creatures-with-changeling-and-haste-until-the-end-step	pass		open: an answer nobody asked for, a question only this engine asks
+dominion-infiltration-copies-x-opposing-creatures-with-changeling-and-haste-until-the-end-step	pass		
 dominus-of-fealty-declined-leaves-the-permanent-tapped	pass		
 dominus-of-fealty-steals-a-permanent-untaps-it-and-gives-it-haste	pass		
 domri-anarch-of-bolas-adds-red-or-green-and-protects-creature-spells-from-counterspells	pass		
@@ -12649,7 +12649,7 @@ doorkeeper-thrull-flashed-in-silences-an-artifact-and-a-creature-entering-but-no
 doorman-s-target-can-t-be-blocked-by-power-2-or-less-or-by-walls	pass		
 doors-of-durin-puts-a-revealed-creature-onto-the-battlefield-attacking-with-hexproof-for-an-elf	pass		
 doors-of-durin-puts-a-revealed-creature-onto-the-battlefield-attacking-with-trample-for-a-dwarf	pass		
-doppelgang-makes-x-copies-of-each-of-its-x-target-permanents	pass		open: an answer nobody asked for, a question only this engine asks
+doppelgang-makes-x-copies-of-each-of-its-x-target-permanents	pass		
 dora-milaje-elite-makes-vibranium-when-behind-on-lands-and-guards-legends	pass		
 doran-besieged-by-time-makes-creature-spells-with-more-toughness-than-power-cost-1-less	fail		T1 PrecombatMain alice can't Cast(Label("turtle"), Choices { targets: None, slot…
 doran-besieged-by-time-pumps-an-attacker-or-blocker-by-the-difference-of-its-power-and	pass		
@@ -13608,7 +13608,7 @@ ellywick-tumblestrum-minus-two-takes-a-creature-and-gains-life-if-it-is-legendar
 ellywick-tumblestrum-plus-one-ventures-into-the-dungeon	pass		
 elmar-untaps-a-creature-and-investigates-on-your-second-spell	pass		
 elminster-scries-to-discount-the-next-spell-and-makes-faerie-dragons-by-mana-value	pass		open: a question only this engine asks
-elminsters-simulacrum-copies-up-to-one-creature-of-each-opponent	pass		open: an answer nobody asked for, a question only this engine asks
+elminsters-simulacrum-copies-up-to-one-creature-of-each-opponent	pass		
 eloise-investigates-when-another-creature-you-control-dies	pass		
 eloise-surveils-when-you-sacrifice-a-token	fail		T1 PrecombatMain never came to T1 PrecombatMain P0 Do(Pass)
 elrond-lord-of-rivendell-scries-on-each-creature-and-tempts-the-ring-on-the-second	pass		
@@ -14063,8 +14063,8 @@ entry-replacement/cr-612-2-122-1-hacked-island-swamp-the-two-rows-merge-into-one
 entry-replacement/cr-614-1-a-countered-spell-s-boreal-outrider-counter-never-finds-the-card-again	pass		
 entry-replacement/cr-614-1-alice-s-own-three-energy-are-doubled-to-six	pass		
 entry-replacement/cr-614-1-bob-s-vizier-of-remedies-shrinks-the-counters-damage-causes	pass		
-entry-replacement/cr-614-10a-spending-brine-s-row-lets-savor-s-expire-with-its-own-turn	untranslated		answer ChooseReplacement
-entry-replacement/cr-614-10a-spending-savor-s-row-leaves-brine-s-to-take-the-following-untap-step	pass		open: an answer nobody asked for
+entry-replacement/cr-614-10a-spending-brine-s-row-lets-savor-s-expire-with-its-own-turn	pass		open: an answer nobody asked for, a question only this engine asks
+entry-replacement/cr-614-10a-spending-savor-s-row-leaves-brine-s-to-take-the-following-untap-step	pass		open: an answer nobody asked for, a question only this engine asks
 entry-replacement/cr-614-12-a-4-3-under-glorious-anthem-does-not-count-itself-so-the-row-does-not-	pass		
 entry-replacement/cr-614-12-a-primeval-spawn-cast-for-no-mana-is-exiled-instead	pass		
 entry-replacement/cr-614-12-a-reanimated-primeval-spawn-is-exiled-instead	pass		
@@ -14096,7 +14096,7 @@ entry-replacement/cr-614-12b-the-first-lake-of-the-dead-may-not-take-the-urborg-
 entry-replacement/cr-614-13a-sutured-ghoul-victimized-beside-thunder-thrash-elder-can-t-exile-what-it-devoured	untranslated		an answer that wasn't offered
 entry-replacement/cr-614-16-doubling-season-does-not-reach-a-player-s-counters	pass		
 entry-replacement/cr-614-17a-rescuer-sphinx-returning-solemnity-enters-without-a-counter	pass		
-entry-replacement/cr-614-1b-brine-elemental-arms-one-skip-per-opponent-and-savor-s-turn-one-more	pass		open: an answer nobody asked for
+entry-replacement/cr-614-1b-brine-elemental-arms-one-skip-per-opponent-and-savor-s-turn-one-more	pass		open: an answer nobody asked for, a question only this engine asks
 entry-replacement/cr-614-1c-614-1d-both-replacements-applied-whichever-was-chosen	pass		open: an answer nobody asked for, a question only this engine asks
 entry-replacement/cr-614-1c-614-1d-both-replacements-applied-whichever-was-chosen--control	pass		open: an answer nobody asked for, a question only this engine asks
 entry-replacement/cr-614-1c-dermotaxi-exiles-a-creature-card-from-an-opponent-s-graveyard-and-becomes-a-copy-of	pass		
@@ -14151,7 +14151,7 @@ entry-replacement/cr-616-1-ixidron-and-a-clone-of-two-nonactive-players-exhumed-
 entry-replacement/cr-616-1-ixidron-and-a-clone-returning-together-apply-in-apnap-order	differs	interp:entries-worked-out-before-anything-moves	
 entry-replacement/cr-616-1-ixidron-and-a-clone-returning-together-apply-in-apnap-order--control	pass		
 entry-replacement/cr-616-1-ixidron-and-carrion-crow-victimized-together-raise-no-order	pass		open: an answer nobody asked for, a question only this engine asks
-entry-replacement/cr-616-1-mirror-match-warden-copy-applied-first-counts-bears-elder-copy-devours	pass		open: an answer nobody asked for (3 times)
+entry-replacement/cr-616-1-mirror-match-warden-copy-applied-first-counts-bears-elder-copy-devours	pass		open: an answer nobody asked for (2 times)
 entry-replacement/cr-616-1-mirror-match-warden-copy-applied-first-counts-bears-elder-copy-devours--control	untranslated		answer OrderEntries
 entry-replacement/cr-616-1-morphic-pool-returned-beside-temple-garden-raises-no-order	pass		open: an answer nobody asked for, a question only this engine asks
 entry-replacement/cr-616-1-murky-sewer-returned-beside-thunder-thrash-elder-raises-no-order	pass		open: an answer nobody asked for, a question only this engine asks
@@ -14245,10 +14245,10 @@ entry-restriction/cr-614-17a-kunoros-returned-with-a-creature-does-not-stop-it	p
 entry-restriction/cr-614-17a-show-and-tell-puts-a-land-in-beside-worms-of-the-earth	pass		
 entry-restriction/cr-614-17c-a-token-copy-of-a-land-under-worms-is-not-created-and-nothing-replaces-it	untranslated		view Asked
 entry-restriction/cr-614-17c-under-worms-and-ashaya-a-clone-is-refused-before-its-copy-is-offered	pass		
-entry-restriction/cr-614-17d-a-token-of-worms-of-the-earth-does-not-stop-the-squirrel-made-beside-it	pass		open: an answer nobody asked for, a question only this engine asks
+entry-restriction/cr-614-17d-a-token-of-worms-of-the-earth-does-not-stop-the-squirrel-made-beside-it	pass		
 entry-restriction/cr-614-17d-a-token-of-worms-of-the-earth-made-as-a-land-is-not-barred-by-itself	pass		
 entry-restriction/cr-614-17d-open-the-vaults-returns-urza-s-saga-beside-worms-of-the-earth	pass		
-entry-restriction/cr-614-17d-under-the-cage-a-sculpting-steel-from-a-graveyard-enters-as-a-copy-of-a-c	pass		
+entry-restriction/cr-614-17d-under-the-cage-a-sculpting-steel-from-a-graveyard-enters-as-a-copy-of-a-c	pass		open: a question only this engine asks
 entry-restriction/cr-614-17d-under-worms-a-clone-copying-a-nonland-creature-enters	pass		
 entry-restriction/cr-614-17d-worms-of-the-earth-entering-as-a-land-is-not-barred-by-itself	pass		
 entry-restriction/cr-701-40a-without-the-cage-the-top-card-is-manifested	pass		
@@ -14355,7 +14355,7 @@ erkenbrand-pumps-your-creatures-when-another-human-enters-but-not-a-non-human	pa
 erode-destroys-a-creature-and-its-controller-may-fetch-a-tapped-basic	pass		
 eron-the-relentless-regenerates-for-three-red	pass		
 erosion-destroys-the-land-unless-its-controller-pays-one-or-one-life	pass		open: an answer nobody asked for (2 times), a question only this engine asks (2 times)
-erosion-moved-in-response-still-destroys-the-land-it-was-on	untranslated		answer ChooseCost
+erosion-moved-in-response-still-destroys-the-land-it-was-on	pass		open: a question only this engine asks
 erosion-still-destroys-the-land-after-the-aura-is-gone	pass		open: a question only this engine asks
 errand-of-duty-creates-a-white-knight-token-with-banding	pass		
 errand-rider-of-gondor-with-a-legendary-creature-keeps-its-hand	pass		
@@ -15035,7 +15035,7 @@ ezuris-archers-gets-plus-three-only-when-it-blocks-a-creature-with-flying	pass		
 ezuris-brigade-gets-plus-four-and-trample-with-three-artifacts-you-control	pass		
 ezuris-predation-fights-every-pair-in-one-damage-batch	untranslated		answer OrderForEach
 ezuris-predation-pairs-each-beast-with-a-different-opponents-creature	untranslated		answer OrderForEach
-ezuris-predation-under-doubling-season-leaves-the-extra-beasts-unfought	pass		open: an answer nobody asked for (2 times), a question only this engine asks (2 times)
+ezuris-predation-under-doubling-season-leaves-the-extra-beasts-unfought	pass		open: an answer nobody asked for, a question only this engine asks
 ezzaroot-channeler-discounts-creature-spells-by-life-gained	pass		
 faadiyah-seer-reveals-and-discards-neither-card-quantum-riddler-makes-its-draw	untranslated		view Witnessed
 fable-of-the-mirror-breaker-loots-makes-a-goblin-and-returns-as-a-hasty-copy-maker	pass		open: a question only this engine asks
@@ -15152,7 +15152,7 @@ face-down/cr-734-1-the-payer-who-reverses-it-gets-the-mana-and-the-tap-back	pass
 face-of-divinity-counts-an-opponent-s-aura-as-the-other-aura	pass		
 face-of-divinity-grants-its-keywords-only-beside-another-aura	pass		
 face-of-divinity-twice-on-one-creature-each-sees-the-other	pass		
-face-yourself-copies-each-creature-of-the-target-player-and-sacrifices-them-at-end-step	pass		open: an answer nobody asked for, a question only this engine asks
+face-yourself-copies-each-creature-of-the-target-player-and-sacrifices-them-at-end-step	pass		
 face-yourself-tokens-stay-while-you-control-a-planeswalker	pass		
 faceless-butcher-exiles-a-creature-and-returns-it-when-it-leaves	pass		
 faceless-devourer-exiles-a-shadow-creature-and-returns-it-when-it-leaves	pass		
@@ -15167,7 +15167,7 @@ fade-from-history-gives-bears-to-artifact-and-enchantment-controllers-then-destr
 fade-from-memory-exiles-a-card-from-a-graveyard	pass		
 fading-hope-bounces-and-scries-only-for-last-known-mana-value-three-or-less	untranslated		view Witnessed
 fae-flight-gives-its-creature-hexproof-until-end-of-turn-as-it-enters	pass		
-fae-offering-makes-its-three-tokens-at-any-end-step-after-you-cast-both-kinds-of-spell	pass		open: an answer nobody asked for, a question only this engine asks
+fae-offering-makes-its-three-tokens-at-any-end-step-after-you-cast-both-kinds-of-spell	pass		
 faebloom-trick-makes-two-faeries-and-taps-a-creature-when-you-do	pass		open: a question only this engine asks
 faebloom-trick-under-doubling-season-taps-once-for-every-two-faeries	pass		open: a question only this engine asks
 faeburrow-elder-grows-and-taps-for-a-mana-of-each-color-among-your-permanents	pass		
@@ -15332,7 +15332,7 @@ farideh-devil-s-chosen-reads-a-reroll-s-own-result-not-a-later-reroll-s	untransl
 farideh-devil-s-chosen-reads-a-reroll-s-result-from-the-dice-it-keeps	untranslated		unsupported card "Wall of Fortune"
 farideh-devil-s-chosen-triggers-once-for-one-reroll-of-several-dice	untranslated		answer OrderTriggers
 faridehs-fireball-deals-5-then-2-to-each-player-or-each-opponent-by-the-d20	pass		
-farmer-cotton-makes-x-halflings-and-x-food	pass		open: an answer nobody asked for, a question only this engine asks
+farmer-cotton-makes-x-halflings-and-x-food	pass		
 farmstead-gleaner-untaps-for-a-counter-and-not-in-the-untap-step	pass		
 farmstead-offers-the-enchanted-lands-controller-a-life-each-upkeep	pass		
 farrels-mantle-lets-its-enchanted-creatures-controller-deal-power-plus-two-to-another-creature	pass		
@@ -16223,7 +16223,7 @@ foraging-wickermaw-becomes-the-colour-of-the-mana-it-adds	pass
 foratog-sacrifices-a-forest-to-pump	pass		
 foray-of-orcs-amasses-two-and-deals-damage-equal-to-the-armys-power-to-an-opponents-creature	pass		
 forbid-with-buyback-discards-two-counters-the-spell-and-returns-to-hand	pass		
-forbidden-friendship-creates-a-hasty-dinosaur-and-a-human-soldier	pass		open: an answer nobody asked for, a question only this engine asks
+forbidden-friendship-creates-a-hasty-dinosaur-and-a-human-soldier	pass		
 forbidden-lore-lets-its-land-tap-to-give-a-target-creature-2-1-until-end-of-turn	pass		
 forbidden-orchard-gives-an-opponent-a-spirit-each-time-it-is-tapped-for-mana	pass		
 forbidden-ritual-drains-nothing-when-you-sacrifice-nothing	pass		
@@ -16541,7 +16541,7 @@ fugitive-droid-cant-be-blocked-after-your-artifact-entered	pass
 fugitive-droid-counters-a-spell-that-targets-your-creature	pass		
 fugitive-druid-draws-when-an-aura-spell-targets-it-not-a-giant-growth	pass		
 fugitive-listener-makes-each-opponent-discard-on-entering	pass		
-fugitive-of-the-judoon-trades-a-human-and-an-artifact-for-a-doctor	pass		open: an answer nobody asked for, a question only this engine asks
+fugitive-of-the-judoon-trades-a-human-and-an-artifact-for-a-doctor	pass		
 fugitive-of-the-judoon-will-not-let-one-artifact-human-serve-as-both	fail		T5 PrecombatMain alice is asked YesNo { source: Some(ObjectId(26)), prompt: "Exi…
 fugue-makes-a-player-discard-three	pass		open: a question only this engine asks
 full-bore-gives-no-trample-or-haste-to-a-token-copy-of-a-warped-spell	pass		
@@ -16741,14 +16741,14 @@ game-outcome/cr-609-3-lich-sacrificing-three-of-three-keeps-alice-in	pass		open:
 game-outcome/cr-614-1a-lich-s-mirror-replaces-alice-s-loss-with-its-reset	pass		
 game-outcome/cr-614-6-hyena-umbra-destroyed-in-lich-s-mirror-s-check-is-exiled	pass		
 game-outcome/cr-616-1-lich-s-mirror-s-controller-keeps-a-blocker-dying-in-the-same-check	pass		
-game-outcome/cr-616-1-lich-s-mirror-s-controller-keeps-crackling-emergence-past-two-exiling-replacements	untranslated		answer ChooseReplacement
+game-outcome/cr-616-1-lich-s-mirror-s-controller-keeps-crackling-emergence-past-two-exiling-replacements	pass		open: an answer nobody asked for, a question only this engine asks
 game-outcome/cr-616-1-lich-s-mirror-s-controller-keeps-crackling-emergence-s-sacrifice-in-the-same-check	pass	tests/cr/r616_001_what_replaces_a_state_based_loss.rs::an_aura_to_be_destroyed_and_shuffled_goes_where_its_controller_says	
 game-outcome/cr-616-1-lich-s-mirror-s-controller-keeps-hyena-umbra-s-destruction-in-the-same-check	pass	tests/cr/r616_001_what_replaces_a_state_based_loss.rs::an_aura_to_be_destroyed_and_shuffled_goes_where_its_controller_says	
 game-outcome/cr-616-1-lich-s-mirror-s-reset-takes-a-blocker-dying-in-the-same-check	pass		
 game-outcome/cr-616-1-lich-s-mirror-s-reset-takes-a-regenerating-blocker-unasked	pass		
-game-outcome/cr-616-1-lich-s-mirror-s-reset-takes-crackling-emergence-from-its-sacrifice	pass		open: an answer nobody asked for
-game-outcome/cr-616-1-lich-s-mirror-s-reset-takes-crackling-emergence-past-two-exiling-replacements	pass		open: an answer nobody asked for
-game-outcome/cr-616-1-lich-s-mirror-s-reset-takes-hyena-umbra-from-its-umbra-armor	pass		open: an answer nobody asked for
+game-outcome/cr-616-1-lich-s-mirror-s-reset-takes-crackling-emergence-from-its-sacrifice	pass		
+game-outcome/cr-616-1-lich-s-mirror-s-reset-takes-crackling-emergence-past-two-exiling-replacements	pass		
+game-outcome/cr-616-1-lich-s-mirror-s-reset-takes-hyena-umbra-from-its-umbra-armor	pass		
 game-outcome/cr-704-3-lich-s-mirror-dying-in-the-same-check-replaces-the-loss-and-can-still-be-buried	pass		
 game-outcome/cr-704-3-lich-s-mirror-dying-in-the-same-check-still-replaces-the-loss	pass		
 game-outcome/cr-704-3-lich-s-mirror-resets-once-for-a-loss-to-combat-damage	pass		
@@ -17746,7 +17746,7 @@ goblin-smuggler-makes-another-small-creature-unblockable	pass
 goblin-snowman-prevents-combat-damage-to-and-by-it-and-pings-its-attacker	pass		
 goblin-soothsayer-sacrifices-a-goblin-to-give-every-red-creature-plus-one-plus-one	pass		open: an answer nobody asked for
 goblin-spy-reveals-the-top-card-of-its-controllers-library	untranslated		view Seers
-goblin-spymaster-gives-each-opponent-a-goblin-that-makes-their-creatures-attack	fail		T4 DeclareBlockers carol is asked DeclareBlockers { options: [(ObjectId(32), [Ob…
+goblin-spymaster-gives-each-opponent-a-goblin-that-makes-their-creatures-attack	fail		T4 DeclareAttackers never came to T4 DeclareAttackers P1 Do(AttackTarget(Label("…
 goblin-surprise-pumps-or-makes-two-goblins	pass		open: a question only this engine asks
 goblin-swine-rider-deals-two-to-each-attacker-and-blocker-when-blocked	pass		
 goblin-taskmaster-pumps-only-a-target-goblin	pass		
@@ -17837,7 +17837,7 @@ goldnight-castigator-doubles-damage-dealt-to-its-controller	pass
 goldnight-castigator-doubles-damage-dealt-to-itself	pass		
 goldnight-commander-pumps-your-creatures-until-end-of-turn-when-another-of-yours-enters	pass		
 goldnight-redeemer-gains-two-life-for-each-other-creature-you-control	pass		
-goldspan-dragon-makes-treasures-on-attack-and-spell-targeting-that-add-two-mana	pass		
+goldspan-dragon-makes-treasures-on-attack-and-spell-targeting-that-add-two-mana	pass		open: a question only this engine asks
 goldvein-hydra-makes-tapped-treasures-equal-to-its-power-when-it-dies	pass		open: a question only this engine asks
 goldvein-pick-grows-and-makes-a-treasure-only-for-its-creature	pass		
 goldwardens-gambit-makes-five-hasty-rebels-and-arms-each-with-its-own-equipment	untranslated		answer OrderForEach
@@ -17893,7 +17893,7 @@ gontis-machinations-gives-energy-for-only-the-first-life-lost-each-turn	pass
 good-fortune-unicorn-counts-another-of-your-creatures-entering	pass		
 good-king-mog-xii-copies-a-token-on-each-noncreature-spell-this-turn	pass		open: a question only this engine asks (2 times)
 good-king-mog-xii-puts-two-counters-on-each-other-moogle	pass		
-gor-muldrak-amphinologist-counts-every-player-before-crafty-cutpurse-takes-a-token	pass		open: an answer nobody asked for, a question only this engine asks
+gor-muldrak-amphinologist-counts-every-player-before-crafty-cutpurse-takes-a-token	pass		
 gor-muldrak-amphinologist-gives-every-player-with-the-fewest-creatures-a-salamander	pass		
 gor-muldrak-amphinologist-protects-you-and-your-permanents-from-salamanders	pass		
 gorbag-sacrifices-a-damaging-goblin-for-a-card-and-ignores-a-non-goblin-non-orc	pass		
@@ -18018,7 +18018,7 @@ grateful-apparition-proliferates-on-combat-damage-to-a-player	pass
 gratuitous-violence-doubles-a-sacrificed-creatures-ping	pass		
 gratuitous-violence-doubles-only-your-creatures-damage	pass		
 gratuitous-violence-leaves-a-cycled-creature-card-alone	pass	tests/cr/r109_002_what_deals_damage.rs::a_card_that_deals_damage_from_a_graveyard_is_no_creature	
-gratuitous-violence-leaves-a-cycled-creature-card-alone-once-exiled	untranslated		answer AnnounceHybridHalf
+gratuitous-violence-leaves-a-cycled-creature-card-alone-once-exiled	pass		open: an answer nobody asked for, a question only this engine asks
 gravblade-heavy-gets-plus-one-and-deathtouch-only-while-you-control-an-artifact	pass		
 grave-betrayal-returns-an-opponents-dead-creature-as-a-black-zombie-with-a-counter	pass		
 grave-birthing-makes-an-opponent-exile-a-card-and-gives-you-a-scion-and-a-card	pass		
@@ -18253,7 +18253,7 @@ grisly-survivor-gets-plus-two-power-for-each-card-cycled-or-discarded	pass		open
 grisly-transformation-gives-intimidate-and-draws-a-card	pass		
 grismold-gets-a-counter-as-any-creature-token-dies	pass		
 grismold-gives-each-player-a-plant-at-your-end-step-alone	pass		
-grist-the-plague-swarm-copies-each-creature-card-as-a-1-1-insect	pass		open: an answer nobody asked for, a question only this engine asks
+grist-the-plague-swarm-copies-each-creature-card-as-a-1-1-insect	pass		
 grist-the-plague-swarm-gives-its-insect-deathtouch-only-when-a-black-card-is-milled	pass		open: a question only this engine asks (2 times)
 grist-voracious-larva-entering-from-your-graveyard-transforms-for-g	pass		
 gristleback-sacrificed-gains-life-equal-to-its-power	pass		
@@ -18758,7 +18758,7 @@ harvester-of-souls-may-draw-when-another-nontoken-creature-dies	pass
 harvester-troll-may-sacrifice-a-creature-or-land-for-two-counters	pass		
 harvestguard-alseids-prevents-all-damage-to-target-creature-when-an-enchantment-enters	pass		
 harvestrite-host-draws-on-its-second-resolution-though-its-text-changed-between-them	pass	tests/cr/r612_text_that_moves_or_costs.rs::once_each_turn_is_once_with_other_words_too	
-harvestrite-host-dying-before-its-trigger-is-placed-still-counts-its-earlier-resolution	pass	tests/cr/r612_text_that_moves_or_costs.rs::once_each_turn_is_once_with_other_words_too	
+harvestrite-host-dying-before-its-trigger-is-placed-still-counts-its-earlier-resolution	pass	tests/cr/r612_text_that_moves_or_costs.rs::once_each_turn_is_once_with_other_words_too	open: a question only this engine asks
 harvestrite-host-pumps-on-each-rabbit-entering-and-draws-on-the-second-resolution	pass		
 harvestrite-host-s-ability-put-on-the-stack-under-one-text-change-counts-after-another	pass	tests/cr/r612_text_that_moves_or_costs.rs::once_each_turn_is_once_with_other_words_too	
 harvesttide-sentry-under-coven-cannot-be-blocked-by-power-two-or-less	pass		
@@ -18771,7 +18771,7 @@ hatchery-spider-reveals-by-your-graveyard-and-cheats-a-green-permanent	pass
 hatchet-bully/the-counter-cost-is-not-a-blight	untranslated		no card "Synthetic Blight Chronicler"
 hatchet-bully/the-counter-goes-on-the-creature-its-controller-chooses	pass		open: an answer nobody asked for
 hatching-plans-draws-three-when-destroyed	pass		
-hate-mirage-copies-two-opposing-creatures-with-haste-until-the-next-end-step	pass		open: an answer nobody asked for, a question only this engine asks
+hate-mirage-copies-two-opposing-creatures-with-haste-until-the-next-end-step	pass		
 hate-weaver-pumps-a-blue-or-red-creature	pass		
 hateflayer-untaps-to-deal-damage-equal-to-its-power-only-while-tapped	pass		
 hateful-eidolon-counts-an-aura-wheel-of-sun-and-moon-put-into-a-library	fail		T1 PrecombatMain alice "Island" in Hand: expected 2, got 1
@@ -19508,7 +19508,7 @@ hotheaded-giant-put-onto-the-battlefield-after-a-red-spell-enters-without-counte
 hotshot-investigators-bounces-another-creature-and-investigates-only-if-you-controlled-it	pass		
 hound-tamer-grows-any-creature-and-untamed-pup-gives-your-other-wolves-and-werewolves-trample	pass		
 hour-of-devastation-strips-indestructible-and-spares-a-bolas-planeswalker	pass		open: a question only this engine asks
-hour-of-eternity-exiles-x-creature-cards-for-four-four-zombie-copies	pass		open: an answer nobody asked for, a question only this engine asks
+hour-of-eternity-exiles-x-creature-cards-for-four-four-zombie-copies	pass		
 hour-of-need-costs-more-per-extra-target-exiles-each-and-its-controller-gets-a-sphinx	pass		
 hour-of-promise-with-three-deserts-makes-two-zombies-after-two-lands	pass		open: a question only this engine asks (2 times)
 hour-of-promise-with-two-deserts-makes-no-zombies	pass		open: a question only this engine asks
@@ -20693,7 +20693,7 @@ jace-arcane-strategists-ultimate-makes-alices-creatures-unblockable-this-turn	pa
 jace-architect-of-thought-exiles-a-nonland-card-from-each-library-and-casts-them-free	pass		open: an answer nobody asked for (3 times), a question only this engine asks
 jace-architect-of-thought-reveals-three-and-an-opponent-splits-them-into-two-piles	pass		
 jace-architect-of-thought-shrinks-each-creature-an-opponent-attacks-with-until-your-next-turn	pass		
-jace-cunning-castaway-minus-five-makes-two-nonlegendary-copies	pass		open: an answer nobody asked for, a question only this engine asks
+jace-cunning-castaway-minus-five-makes-two-nonlegendary-copies	pass		
 jace-cunning-castaway-minus-two-makes-an-illusion-that-dies-when-a-spell-targets-it	pass		
 jace-cunning-castaway-plus-one-loots-when-your-creatures-hit-a-player-this-turn	pass		
 jace-ingenious-mind-mage-minus-nine-steals-up-to-three-creatures	pass		
@@ -21129,8 +21129,8 @@ kaervek-deals-damage-equal-to-an-opponents-spell-mana-value	pass
 kaervek-declining-the-copy-costs-no-life	pass		
 kaervek-exiles-a-black-card-on-a-crime-and-casting-the-copy-costs-two-life	pass		
 kaervek-s-cast-copy-of-dirge-bat-enters-as-a-token-once-its-target-dies	pass		open: a question only this engine asks
-kaervek-s-cast-copy-of-dirge-bat-mutates-over-a-bear-and-is-a-token	untranslated		answer OrderComponentCards
-kaervek-s-cast-copy-of-dirge-bat-mutates-under-a-bear-which-is-no-token	untranslated		answer OrderComponentCards
+kaervek-s-cast-copy-of-dirge-bat-mutates-over-a-bear-and-is-a-token	pass		open: an answer nobody asked for (2 times), a question only this engine asks (2 times)
+kaervek-s-cast-copy-of-dirge-bat-mutates-under-a-bear-which-is-no-token	pass		open: an answer nobody asked for (2 times), a question only this engine asks (2 times)
 kaervek-s-torch-makes-a-counterspell-targeting-it-cost-two-more	pass		
 kaervek-s-torch-refuses-an-untaxed-counterspell-and-stops-taxing-once-it-resolves	pass		
 kaervek-the-spiteful-shrinks-every-other-creature	pass		
@@ -22075,7 +22075,7 @@ kratos-god-of-war-hastens-and-punishes-creatures-that-sat-back	pass
 kratos-stoic-father-gains-experience-for-attacking-gods-and-dead-ones	pass		
 kraul-foragers-gains-one-life-for-each-creature-card-in-your-graveyard-on-entering	pass		
 kraul-harpooner-pumps-then-fights-a-flying-creature-you-do-not-control	pass		
-kraul-harpooner-with-no-flying-target-still-gets-the-bonus-and-fights-nothing	pass		
+kraul-harpooner-with-no-flying-target-still-gets-the-bonus-and-fights-nothing	pass		open: an answer nobody asked for
 kraul-swarm-returns-from-the-graveyard-by-discarding-a-creature-card	pass		
 kraul-warrior-pumps-plus-three-plus-three	pass		
 kraul-whipcracker-destroys-only-a-token-an-opponent-controls	pass		
@@ -22111,7 +22111,7 @@ krosan-verge-puts-a-forest-and-a-plains-onto-the-battlefield-tapped	pass		open: 
 krosan-warchief-discounts-a-beast-spell-by-one-and-not-a-spider	pass		
 krosan-warchief-regenerates-a-beast-through-murder-but-cannot-target-a-bear	pass		
 krosan-wayfarer-sacrifices-itself-to-put-a-land-from-hand-onto-the-battlefield	pass		
-krothuss-copies-another-attacker-twice-if-it-is-an-octopus	pass		open: an answer nobody asked for, a question only this engine asks
+krothuss-copies-another-attacker-twice-if-it-is-an-octopus	pass		
 krothuss-copying-a-creature-its-token-makes-a-kraken-makes-one-token	pass		
 krotiq-nestguard-attacks-only-on-a-turn-it-paid-for	pass		
 krovikan-elementalist-gives-any-creature-plus-one-plus-zero-for-two-and-red	pass		
@@ -22784,7 +22784,7 @@ liars-pendulum/liars-pendulum-guesses-over-an-empty-hand	untranslated		view Witn
 liars-pendulum/liars-pendulum-reads-the-guess-against-every-card-in-the-hand	untranslated		view Witnessed
 liberate-exiles-a-creature-its-controller-controls-and-returns-it-at-the-beginning-of-the-	pass		
 liberated-dwarf-gives-target-green-creature-plus-one-and-first-strike	pass		
-liberated-livestock-dies-into-three-tokens-each-taking-an-aura	pass		open: an answer nobody asked for (2 times), a question only this engine asks (2 times)
+liberated-livestock-dies-into-three-tokens-each-taking-an-aura	pass		open: an answer nobody asked for, a question only this engine asks
 liberating-combustion-deals-six-to-a-creature-and-searches-for-a-card-it-may-not-find	pass		open: an answer nobody asked for (2 times)
 liberator-flashes-colorless-and-artifact-spells-and-grows-when-more-than-its-power-is-spent	pass		
 liberty-prime-pays-energy-to-survive-and-scraps-an-artifact-for-more	pass		open: an answer nobody asked for
@@ -23265,7 +23265,7 @@ living-history-makes-a-spirit-and-pumps-an-attacker-after-a-card-left-your-grave
 living-hive-makes-an-insect-for-each-point-of-combat-damage-dealt-to-a-player	pass		open: a question only this engine asks
 living-inferno-divides-eight-damage-and-takes-each-targets-power-back	pass		open: a question only this engine asks
 living-lands-animates-forests-only	pass		
-living-laser-copies-itself-for-each-card-discarded-this-turn	pass		open: an answer nobody asked for, a question only this engine asks
+living-laser-copies-itself-for-each-card-discarded-this-turn	pass		
 living-lectern-draws-and-gives-a-sorcerer-role-that-scries-on-attack	pass		
 living-library-shuffles-an-opponents-creature-into-its-owners-library	pass		
 living-lies-of-loki-gets-plus-one-for-each-other-illusion-you-control	pass		
@@ -23690,7 +23690,7 @@ madame-masque-connives-on-entry-and-makes-a-villain-on-the-second-draw	pass
 madame-null-power-broker-pays-life-equal-to-the-entering-creatures-power-for-as-many-counters	pass		
 madame-null-power-broker-puts-as-many-counters-as-the-life-paid-on-a-growing-death-s-shadow	fail		T1 PrecombatMain +1/+1 counters on Death's Shadow [15]: expected 3, got 6
 madame-null-power-broker-puts-as-many-counters-as-the-life-paid-on-a-shrinking-serra-ascendant	fail		T1 PrecombatMain +1/+1 counters on Serra Ascendant [15]: expected 6, got 1
-madame-vastra-makes-a-clue-and-a-food-when-a-creature-she-damaged-dies	pass		open: an answer nobody asked for, a question only this engine asks
+madame-vastra-makes-a-clue-and-a-food-when-a-creature-she-damaged-dies	pass		
 madame-web-casts-a-hopeful-eidolon-bestowed-from-the-top-of-the-library	pass		
 madame-web-casts-spider-and-noncreature-spells-from-the-top-and-mills-when-you-attack	pass		
 madblind-mountain-shuffles-the-library-with-two-red-permanents	pass		
@@ -23750,7 +23750,7 @@ magitek-infantry-fetches-another-infantry-tapped-and-each-gets-one-zero-from-the
 magitek-scythe/cr-608-2d-magitek-scythe-animated-in-response-offers-no-attach	pass	tests/cr/r608_002d_offers_that_are_possible.rs::what_cant_be_done_to_a_permanent_isnt_offered	
 magitek-scythe/cr-608-2d-magitek-scythe-animated-in-response-offers-no-attach--control	pass		
 magitek-scythe/cr-608-2d-magitek-scythe-destroyed-in-response-offers-no-attach	pass	tests/cr/r608_002d_offers_that_are_possible.rs::what_cant_be_done_to_a_permanent_isnt_offered	
-magitek-scythe/cr-701-3b-magitek-scythe-already-attached-to-its-target-offers-no-attach	pass		open: a question only this engine asks (2 times)
+magitek-scythe/cr-701-3b-magitek-scythe-already-attached-to-its-target-offers-no-attach	pass		open: an answer nobody asked for, a question only this engine asks
 magma-burst-kicked-by-sacrificing-two-lands-also-hits-another-target	pass		open: a question only this engine asks
 magma-burst-unkicked-hits-only-one-target	pass		
 magma-jet-deals-two-to-any-target-and-scries-two	pass		
@@ -24803,7 +24803,7 @@ march-from-the-black-gate-amasses-entering-and-when-an-army-attacks-not-a-bear	p
 march-from-the-tomb-returns-ally-cards-totalling-eight-or-less	fail		T1 PrecombatMain never came to T1 PrecombatMain P0 Do(Targets([("cards", [Label(…
 march-from-velis-vel-makes-your-lands-of-the-chosen-nonbasic-type-hasty-copies	pass		
 march-of-progress-copies-only-its-target-for-its-mana-cost	pass		
-march-of-progress-overloaded-copies-each-artifact-creature-you-control	pass		open: an answer nobody asked for, a question only this engine asks (2 times)
+march-of-progress-overloaded-copies-each-artifact-creature-you-control	pass		open: a question only this engine asks
 march-of-souls-destroys-every-creature-and-gives-each-controller-a-spirit-per-creature	pass		open: an answer nobody asked for, a question only this engine asks (2 times)
 march-of-the-canonized-makes-a-demon-at-devotion-seven	pass		open: a question only this engine asks
 march-of-the-drowned-returns-a-creature-card-or-two-pirate-cards	pass		
@@ -24864,12 +24864,12 @@ markov-purifier-may-pay-two-to-draw-at-its-end-step-after-life-was-gained	pass
 markov-retribution-pumps-your-creatures-then-has-a-vampire-hit-another-creature	pass		
 markov-waltzer-gives-up-to-two-creatures-you-control-plus-one-each-combat-on-your-turn	pass		
 marneus-calgar-draws-for-each-creature-declaration-in-stone-exiles	pass		open: a question only this engine asks
-marneus-calgar-draws-once-for-jace-cunning-castaway-s-two-copies	pass		open: an answer nobody asked for, a question only this engine asks
-marneus-calgar-draws-once-for-song-of-earendil-s-treasure-and-bird	pass		open: an answer nobody asked for, a question only this engine asks
+marneus-calgar-draws-once-for-jace-cunning-castaway-s-two-copies	pass		
+marneus-calgar-draws-once-for-song-of-earendil-s-treasure-and-bird	pass		
 marneus-calgar-draws-once-for-the-two-armies-a-doubled-amass-makes	pass		open: a question only this engine asks
 marneus-calgar-draws-once-for-the-two-tokens-a-doubled-populate-makes	pass		open: a question only this engine asks
 marneus-calgar-draws-once-for-tokens-entering-together	pass		open: a question only this engine asks
-marneus-calgar-draws-once-for-wurmcoil-engine-s-two-kinds-of-wurm	pass		open: an answer nobody asked for, a question only this engine asks
+marneus-calgar-draws-once-for-wurmcoil-engine-s-two-kinds-of-wurm	pass		
 marneus-calgar-draws-twice-as-ezrim-agency-chief-investigates-twice	pass		open: a question only this engine asks
 marneus-calgar-draws-twice-as-glissa-herald-of-predation-incubates-twice	pass		open: a question only this engine asks
 marneus-calgar-draws-twice-for-frost-fair-lure-fish-s-two-create-instructions	pass		open: a question only this engine asks (3 times)
@@ -24941,7 +24941,7 @@ mary-jane-watson-draws-when-a-spider-you-control-enters-once-each-turn	pass
 mary-read-and-anne-bonny-make-a-tapped-treasure-for-a-discarded-island	pass		
 mary-read-and-anne-bonny-make-a-treasure-each-for-a-discarded-pirate-and-vehicle	pass		open: a question only this engine asks (2 times)
 masako-the-humorless-lets-a-tapped-creature-block	pass		
-mascot-exhibition-makes-an-inkling-a-spirit-and-an-elemental	pass		open: an answer nobody asked for, a question only this engine asks
+mascot-exhibition-makes-an-inkling-a-spirit-and-an-elemental	pass		
 mascot-interception-costs-three-less-aimed-at-a-creature-token-and-steals-it	pass		
 mask-of-avacyn-gives-the-equipped-creature-plus-one-plus-two-and-hexproof	pass		
 mask-of-griselbrand-declined-keeps-the-life-and-draws-nothing	pass		
@@ -25279,8 +25279,8 @@ meld/cr-608-2d-with-two-hanweir-garrisons-the-resolving-controller-says-which-on
 meld/cr-608-2d-with-two-hanweir-garrisons-the-resolving-controller-says-which-one-melds--control	pass		
 meld/cr-612-7-701-42c-a-spy-kit-host-is-a-hanweir-garrison-the-game-never-saw-and-both-stay-exiled	pass	tests/cr/r612_007_all_names_on_lists.rs::a_meld_ability_finds_a_creature_with_its_partners_name	
 meld/cr-614-12-containment-priest-lets-a-melded-noncreature-enter	pass		
-meld/cr-614-6-a-melded-creature-containment-priest-exiles-still-spends-mystic-reflection	pass	tests/cr/r612_007_all_names_on_lists.rs::a_melded_creature_would_enter_from_exile	
-meld/cr-614-6-containment-priest-exiles-a-melded-creature-as-its-two-cards	pass	tests/cr/r612_007_all_names_on_lists.rs::a_meld_that_is_replaced_moves_two_cards	
+meld/cr-614-6-a-melded-creature-containment-priest-exiles-still-spends-mystic-reflection	pass	tests/cr/r612_007_all_names_on_lists.rs::a_melded_creature_would_enter_from_exile	open: a question only this engine asks
+meld/cr-614-6-containment-priest-exiles-a-melded-creature-as-its-two-cards	pass	tests/cr/r612_007_all_names_on_lists.rs::a_meld_that_is_replaced_moves_two_cards	open: a question only this engine asks
 meld/cr-614-6-dont-blink-shuffles-both-cards-of-a-melded-creature-into-the-library-once	harness		one shuffle (701.24a); the order is asked for here as each card is put there
 meld/cr-616-1-the-melded-permanent-runs-the-entry-replacement-loop-kismet-taps-it	pass		
 meld/cr-616-1-the-melded-permanent-runs-the-entry-replacement-loop-kismet-taps-it--control	pass		
@@ -25861,7 +25861,7 @@ mirror-strike-leaves-noncombat-damage-alone	pass
 mirror-strike-redirection-ends-with-the-turn	pass		
 mirror-strike-redirects-only-its-target-s-combat-damage-to-its-controller	pass		
 mirror-style-master-s-backed-up-copies-are-exiled-at-end-of-combat	pass		
-mirror-universe-intrusion-copies-one-creature-or-kicked-each-of-target-opponents	pass		open: an answer nobody asked for, a question only this engine asks
+mirror-universe-intrusion-copies-one-creature-or-kicked-each-of-target-opponents	pass		
 mirror-wall-attacks-after-w-lets-it-ignore-defender	pass		
 mirrorform-makes-each-nonland-permanent-you-control-a-copy-of-a-non-aura-permanent	pass		
 mirrorhall-mimic-copying-an-animated-room-is-no-spirit	pass		
@@ -26155,7 +26155,7 @@ molten-echoes-copies-a-nontoken-creature-of-the-chosen-type-until-the-end-step	p
 molten-exhale-beholds-a-dragon-to-be-cast-on-an-opponents-turn	pass		
 molten-exhale-is-cast-in-a-main-phase-without-a-dragon	pass		
 molten-exhale-is-not-cast-on-an-opponents-turn-without-a-dragon	pass		
-molten-frame-destroys-only-an-artifact-creature	pass		open: an answer nobody asked for, a question only this engine asks
+molten-frame-destroys-only-an-artifact-creature	pass		
 molten-gatekeeper-pings-for-each-other-creature-and-unearths-for-red	pass		
 molten-hydra-grows-and-then-taps-to-deal-damage-equal-to-the-counters-removed	pass		
 molten-hydra-removes-all-its-counters-to-deal-that-much-damage	pass		open: an answer nobody asked for
@@ -26456,9 +26456,9 @@ mox-opal-makes-one-mana-of-any-color-with-three-artifacts	pass
 moxite-refinery-moves-x-mixed-counters-onto-a-creature-or-an-artifact	untranslated		answer ChooseMixedCounterRemoval
 mr-foxglove-draws-up-to-the-defending-players-hand	pass		
 mr-foxglove-puts-a-creature-when-it-draws-nothing	pass		
-mr-house-president-and-ceo-rolls-a-die-more-for-each-treasure-mana-spent	pass		open: an answer nobody asked for, a question only this engine asks
+mr-house-president-and-ceo-rolls-a-die-more-for-each-treasure-mana-spent	pass		
 mr-house-president-and-ceo-rolls-one-die-without-treasure-mana-and-makes-a-robot-on-a-4	pass		
-mr-house-president-and-ceo-triggers-on-a-nine-of-a-d20-and-not-on-an-opponents	pass		open: an answer nobody asked for, a question only this engine asks
+mr-house-president-and-ceo-triggers-on-a-nine-of-a-d20-and-not-on-an-opponents	pass		
 mr-orfeo-the-boulder-doubles-a-creature-s-power-whenever-you-attack	pass		
 mr-spock-draws-two-for-each-draw-of-yours	pass		
 mress-crew-coordinator-makes-two-red-officers-only-on-your-landfall	pass		open: a question only this engine asks
@@ -26541,7 +26541,7 @@ multiform-wonder-pays-energy-for-a-chosen-keyword-and-a-chosen-pump	pass		open: 
 multiple-choice-does-what-its-x-names	pass		
 multiple-choice-may-decline-to-choose-a-player	pass		
 multiply-by-zero-kills-a-creature-at-base-zero-zero	pass		
-multiversal-incursion-copies-each-nontoken-creature-you-control-without-legendary	pass		open: an answer nobody asked for, a question only this engine asks
+multiversal-incursion-copies-each-nontoken-creature-you-control-without-legendary	pass		
 multiversal-passage-is-the-chosen-basic-land-type-and-enters-untapped-only-for-2-life	pass		
 mummy-paramount-grows-when-another-zombie-you-control-enters	pass		
 munda-ambush-leader-rally-declining-the-look-leaves-the-library-as-it-was	pass		
@@ -26601,9 +26601,9 @@ mutate/cr-202-3a-a-clone-of-a-pile-topped-by-a-melded-permanent-has-mana-value-0
 mutate/cr-603-7-an-ivory-gargoyle-under-a-cubwarden-still-arms-its-delayed-ability	pass		open: an answer nobody asked for (2 times), a question only this engine asks (4 times)
 mutate/cr-603-7-an-ivory-gargoyle-under-a-cubwarden-still-arms-its-delayed-ability--control	pass		open: an answer nobody asked for, a question only this engine asks (3 times)
 mutate/cr-604-3a-613-4a-harmonious-archon-s-3-3-outranks-the-tarmogoyf-ability-merged-u	pass		open: a question only this engine asks (2 times)
-mutate/cr-611-3a-730-2a-dinosaur-headdress-equipped-elsewhere-takes-its-copy-off-a-merged-permanent	pass	tests/keywords/k702_140_merged_and_copied.rs::a_merge_and_a_copy_effect_apply_in_timestamp_order	
-mutate/cr-611-3a-730-2a-metamorphic-alteration-moved-off-a-merged-permanent-takes-its-copy-along	pass	tests/keywords/k702_140_merged_and_copied.rs::a_merge_and_a_copy_effect_apply_in_timestamp_order	
-mutate/cr-613-7-730-2a-a-copy-effect-made-after-a-merge-onto-an-enchanted-copy-outranks-both	pass	tests/keywords/k702_140_merged_and_copied.rs::a_merge_and_a_copy_effect_apply_in_timestamp_order	
+mutate/cr-611-3a-730-2a-dinosaur-headdress-equipped-elsewhere-takes-its-copy-off-a-merged-permanent	pass	tests/keywords/k702_140_merged_and_copied.rs::a_merge_and_a_copy_effect_apply_in_timestamp_order	open: an answer nobody asked for, a question only this engine asks (2 times)
+mutate/cr-611-3a-730-2a-metamorphic-alteration-moved-off-a-merged-permanent-takes-its-copy-along	pass	tests/keywords/k702_140_merged_and_copied.rs::a_merge_and_a_copy_effect_apply_in_timestamp_order	open: a question only this engine asks (2 times)
+mutate/cr-613-7-730-2a-a-copy-effect-made-after-a-merge-onto-an-enchanted-copy-outranks-both	pass	tests/keywords/k702_140_merged_and_copied.rs::a_merge_and_a_copy_effect_apply_in_timestamp_order	open: a question only this engine asks (2 times)
 mutate/cr-701-20a-a-face-down-component-is-revealed-as-its-card-not-the-copy-its-pile-w	untranslated		view Witnessed
 mutate/cr-702-140a-a-human-and-a-creature-another-player-owns-are-not-legal-mutate-targ	pass		open: a question only this engine asks (2 times)
 mutate/cr-702-140a-a-stolen-mutate-spell-may-target-the-owner-s-creature-and-not-the-ca	pass		open: a question only this engine asks (2 times)
@@ -26633,9 +26633,9 @@ mutate/cr-708-9-a-face-down-component-is-revealed-as-its-face-up-pile-is-destroy
 mutate/cr-708-9-a-face-down-component-is-revealed-as-its-owner-leaves-the-game-cr-800-4	untranslated		view Witnessed
 mutate/cr-712-12a-moonmist-does-not-turn-a-face-down-component-of-a-face-up-pile-cr-701	pass		open: an answer nobody asked for (2 times), a question only this engine asks (7 times)
 mutate/cr-731-2-111-13-a-copy-of-a-mutating-creature-spell-merges-as-a-token-and-not-as	untranslated		view Prompt OrderComponentCards
-mutate/cr-731-2a-613-2a-the-merge-outranks-a-copy-effect-already-on-the-target	pass	tests/keywords/k702_140_merged_and_copied.rs::a_merge_and_a_copy_effect_apply_in_timestamp_order	
-mutate/cr-731-2a-613-7-a-merge-outranks-mirrorweave-s-copy-at-once-and-is-recomputed-wh	pass	tests/keywords/k702_140_merged_and_copied.rs::a_merge_and_a_copy_effect_apply_in_timestamp_order	
-mutate/cr-731-2a-613-7-a-merge-outranks-mirrorweave-s-copy-at-once-and-is-recomputed-wh--control	pass	tests/keywords/k702_140_merged_and_copied.rs::a_merge_and_a_copy_effect_apply_in_timestamp_order	
+mutate/cr-731-2a-613-2a-the-merge-outranks-a-copy-effect-already-on-the-target	pass	tests/keywords/k702_140_merged_and_copied.rs::a_merge_and_a_copy_effect_apply_in_timestamp_order	open: a question only this engine asks (2 times)
+mutate/cr-731-2a-613-7-a-merge-outranks-mirrorweave-s-copy-at-once-and-is-recomputed-wh	pass	tests/keywords/k702_140_merged_and_copied.rs::a_merge_and_a_copy_effect_apply_in_timestamp_order	open: a question only this engine asks (4 times)
+mutate/cr-731-2a-613-7-a-merge-outranks-mirrorweave-s-copy-at-once-and-is-recomputed-wh--control	pass	tests/keywords/k702_140_merged_and_copied.rs::a_merge_and_a_copy_effect_apply_in_timestamp_order	open: a question only this engine asks (4 times)
 mutate/cr-731-2a-702-140e-mutating-over-the-topmost-component-s-name-types-and-box-plus	pass		open: a question only this engine asks (2 times)
 mutate/cr-731-2a-713-5c-cubwarden-merges-with-a-melded-permanent-over-and-under	pass		open: a question only this engine asks (2 times)
 mutate/cr-731-2a-713-5c-cubwarden-merges-with-a-melded-permanent-over-and-under--control	untranslated		view Prompt OrderComponentCards
@@ -26657,7 +26657,7 @@ mutate/cr-731-2h-a-merge-over-mirrorweave-s-copy-of-a-flip-card-flips-with-the-a
 mutate/cr-731-2h-a-merged-permanent-flips-for-a-flip-component-that-is-not-its-topmost-	pass		open: a question only this engine asks (2 times)
 mutate/cr-731-2i-702-145c-a-cubwarden-over-a-nightbound-werewolf-turns-with-the-day-and	untranslated		keyword nightbound
 mutate/cr-731-2i-707-2-a-clone-of-a-transformed-merged-permanent-copies-the-turned-over	pass		open: a question only this engine asks (2 times)
-mutate/cr-731-2i-707-8a-a-cackling-counterpart-copy-of-a-merged-huntmaster-stays-huntmaster-by-day	pass	tests/keywords/k702_140_merged_and_copied.rs::a_copy_of_a_merged_permanent_has_one_face	
+mutate/cr-731-2i-707-8a-a-cackling-counterpart-copy-of-a-merged-huntmaster-stays-huntmaster-by-day	pass	tests/keywords/k702_140_merged_and_copied.rs::a_copy_of_a_merged_permanent_has_one_face	open: a question only this engine asks (2 times)
 mutate/cr-731-2i-a-merged-permanent-transforms-by-turning-its-double-faced-component-ov	pass		open: a question only this engine asks (2 times)
 mutate/cr-731-2j-cyber-conversion-does-nothing-to-a-merged-permanent-with-a-double-face	pass		open: a question only this engine asks (2 times)
 mutate/cr-731-2j-cyber-conversion-does-nothing-to-a-merged-permanent-with-a-double-face--control	pass		open: a question only this engine asks (2 times)
@@ -26677,7 +26677,7 @@ mutate/cr-731-3c-willow-geist-sees-a-mutated-creature-s-two-cards-haunt-once	pas
 mutate/cr-731-3c-yarus-returns-only-the-permanent-cards-of-a-face-down-merged-creature	pass		open: an answer nobody asked for, a question only this engine asks
 mutate/cr-731-3e-616-1-one-row-reaching-only-the-cards-of-a-token-topped-permanent-leav	untranslated		view Witnessed
 mutate/cr-731-3e-a-token-topped-merged-permanent-dies-while-leyline-of-the-void-exiles-	pass		open: a question only this engine asks (7 times)
-mutate/cr-903-9c-111-6-a-merged-commander-s-copied-token-component-stays-out-of-the-command-zone	fail		T1 DeclareAttackers alice is asked DeclareAttackers { options: [(ObjectId(6), [P…
+mutate/cr-903-9c-111-6-a-merged-commander-s-copied-token-component-stays-out-of-the-command-zone	fail		T1 PrecombatMain the stack: expected [], got ["ability of Cubwarden: Whenever ~ …
 mutated-cultist/the-next-spell-costs-1-less-for-each-counter-removed-from-a-permanent	pass		
 mutated-cultist/the-next-spell-costs-1-less-for-each-counter-removed-from-an-opponent	pass		
 mutational-advantage-protects-only-the-permanents-with-counters-and-proliferates	pass		
@@ -26812,9 +26812,9 @@ mythos-of-vadrok-with-white-and-blue-locks-the-damaged-permanents-until-your-nex
 mythos-of-vadrok-without-white-and-blue-only-deals-the-divided-damage	pass		
 naban-dean-of-iteration-a-non-wizard-entering-makes-soul-warden-gain-life-once	pass		
 naban-dean-of-iteration-a-wizard-entering-makes-soul-warden-gain-life-twice	pass		open: a question only this engine asks
-nacatl-war-pride-may-be-blocked-by-two-when-one-blocker-cannot	pass		open: an answer nobody asked for, a question only this engine asks
-nacatl-war-pride-may-be-left-unblocked-when-one-blocker-cannot	pass		open: an answer nobody asked for, a question only this engine asks
-nacatl-war-pride-must-be-blocked-by-exactly-one-creature	pass		open: an answer nobody asked for, a question only this engine asks (2 times)
+nacatl-war-pride-may-be-blocked-by-two-when-one-blocker-cannot	pass		
+nacatl-war-pride-may-be-left-unblocked-when-one-blocker-cannot	pass		
+nacatl-war-pride-must-be-blocked-by-exactly-one-creature	pass		open: a question only this engine asks
 nacre-talisman-untaps-a-target-permanent-for-3-when-a-white-spell-is-cast	pass		
 nadaar-selfless-paladin-ventures-on-entering-and-attacking-and-pumps-others-once-complete	pass		open: a question only this engine asks (2 times)
 nadier-agent-of-the-duskenel-grows-as-tokens-leave-and-leaves-that-many-elf-warriors	pass		open: a question only this engine asks
@@ -27780,7 +27780,7 @@ obzedat-declined-at-end-step-stays-on-the-battlefield	pass
 obzedat-drains-on-entering-then-exiles-itself-at-end-step-and-returns-hasty-at-your-next-upkeep	pass		
 occult-epiphany-makes-a-spirit-for-each-card-type-it-discarded	pass		open: a question only this engine asks (2 times)
 oceanus-dragon-taps-and-goads-an-opposing-creature	pass		
-ocelot-pride-copies-the-tokens-that-entered-this-turn-with-the-city-s-blessing	pass		open: an answer nobody asked for, a question only this engine asks (2 times)
+ocelot-pride-copies-the-tokens-that-entered-this-turn-with-the-city-s-blessing	pass		open: a question only this engine asks
 ochran-assassin-forces-every-creature-able-to-block-it-to-block-and-kills-one-with-deathtouch	pass		
 ochre-jelly-splits-into-a-copy-with-half-its-counters-at-the-next-end-step	pass		
 octavia-costs-eight-less-and-sets-a-creature-to-8-8	pass		
@@ -27871,7 +27871,7 @@ oko-shadowmoor-scion-s-emblem-keeps-its-type-when-oko-chooses-another	pass
 oko-shadowmoor-scion-s-emblem-pumps-the-chosen-type-after-oko-is-gone	pass		
 oko-shadowmoor-scion-takes-a-milled-card-rest-in-peace-exiled	pass		
 oko-the-ringleader-becomes-a-hexproof-copy-of-your-creature-at-combat	pass		
-oko-the-ringleader-copies-each-other-nonland-permanent-you-control	pass		open: an answer nobody asked for, a question only this engine asks
+oko-the-ringleader-copies-each-other-nonland-permanent-you-control	pass		
 oko-the-ringleader-discards-one-after-a-crime-and-two-otherwise	pass		open: a question only this engine asks
 oko-the-trickster-puts-counters-then-becomes-a-copy-of-a-creature-you-control	pass		
 oko-the-trickster-ultimate-makes-each-of-your-creatures-a-ten-ten-trampler	pass		
@@ -28355,8 +28355,8 @@ overcharged-amalgam-counters-a-spell-when-it-exploits-a-creature	pass
 overcome-pumps-and-gives-trample-to-its-casters-creatures	pass		
 overcooked-makes-a-food-or-a-food-fight	pass		
 overeager-apprentice-discards-and-sacrifices-itself-for-three-black	pass		open: an answer nobody asked for
-overencumbered-gives-the-opponent-three-tokens-and-unpaid-stops-attacks-this-combat	pass		open: an answer nobody asked for, a question only this engine asks
-overencumbered-lets-the-opponent-attack-after-paying-one-for-each-artifact	pass		open: an answer nobody asked for, a question only this engine asks
+overencumbered-gives-the-opponent-three-tokens-and-unpaid-stops-attacks-this-combat	pass		
+overencumbered-lets-the-opponent-attack-after-paying-one-for-each-artifact	pass		
 overflow-submatrix-casts-one-artifact-creature-a-turn-from-the-graveyard-with-a-finality	pass		
 overflowing-insight-makes-its-target-player-draw-seven	pass		
 overgrown-arch-gains-a-life-and-sacrifices-itself-to-learn	pass		open: a question only this engine asks
@@ -29509,7 +29509,7 @@ planechase/sky-deck-puts-glass-counters-and-destroys-what-bears-one-as-you-leave
 planechase/skybreen-stops-spells-sharing-a-type-with-any-top-card-and-its-chaos-drains-per-card-in-hand	untranslated		view Seers
 planechase/sokenzan-pumps-and-hastes-all-creatures-and-its-chaos-untaps-attackers-for-another-combat	untranslated		unsupported card "Sokenzan"
 planechase/sokenzan-s-chaos-in-the-precombat-main-phase-adds-a-combat-before-the-first	untranslated		unsupported card "Sokenzan"
-planechase/spectrox-mines-costs-life-for-treasure-at-upkeep-and-its-chaos-makes-food-and-a-rogue	pass		open: an answer nobody asked for, a question only this engine asks
+planechase/spectrox-mines-costs-life-for-treasure-at-upkeep-and-its-chaos-makes-food-and-a-rogue	pass		
 planechase/stairs-to-infinity-draws-on-every-roll-and-its-chaos-may-bottom-the-top-planar-card	untranslated		unsupported card "Stairs to Infinity"
 planechase/stairs-to-infinity-draws-on-every-roll-and-its-chaos-may-bottom-the-top-planar-card--control	untranslated		unsupported card "Stairs to Infinity"
 planechase/stensia-grows-a-double-striker-once-after-it-bit-a-creature	pass		
@@ -29956,7 +29956,7 @@ pollywog-prodigy-draws-for-an-opponent-s-cheap-noncreature-spell	pass
 pollywog-symbiote-leaves-a-creature-spell-without-mutate-at-full-cost	pass		
 pollywog-symbiote-loots-though-the-spell-was-countered	pass		open: a question only this engine asks
 pollywog-symbiote-makes-mutate-creature-spells-cost-one-less-and-loots-on-cast	pass		open: a question only this engine asks
-polukranos-engine-of-ruin-makes-a-reach-and-a-lifelink-hydra-when-another-nontoken-hydra-dies	pass		open: an answer nobody asked for, a question only this engine asks (2 times)
+polukranos-engine-of-ruin-makes-a-reach-and-a-lifelink-hydra-when-another-nontoken-hydra-dies	pass		open: a question only this engine asks
 polukranos-unchained-chosen-before-palisade-giant-loses-counters-for-every-unpreventable-hit	pass		open: an answer nobody asked for, a question only this engine asks (2 times)
 polukranos-unchained-enters-with-six-and-trades-counters-for-fight-damage	pass		
 polukranos-unchained-escapes-with-twelve-counters	pass		
@@ -30280,7 +30280,7 @@ prevention/cr-609-7a-a-source-only-a-waiting-delayed-trigger-still-refers-to-is-
 prevention/cr-609-7a-a-source-only-a-waiting-row-s-captured-slot-still-names-is-offered	untranslated		no card "Synthetic Communal Bulwark"
 prevention/cr-609-7a-a-source-only-a-waiting-shield-s-baked-field-still-names-is-offered	pass		
 prevention/cr-609-7a-a-spell-refers-to-its-departed-convoker-only-if-its-text-does	pass		open: a question only this engine asks
-prevention/cr-609-7a-a-spell-refers-to-its-departed-convoker-only-if-its-text-does--control	pass	tests/cr/r609_007a_referred_sources.rs::an_ability_refers_to_the_creature_it_calls_enchanted	
+prevention/cr-609-7a-a-spell-refers-to-its-departed-convoker-only-if-its-text-does--control	pass	tests/cr/r609_007a_referred_sources.rs::an_ability_refers_to_the_creature_it_calls_enchanted	open: a question only this engine asks
 prevention/cr-609-7a-a-waiting-delayed-trigger-refers-to-the-attacker-only-if-it-names-it	untranslated		an answer that wasn't offered
 prevention/cr-609-7a-a-waiting-delayed-trigger-refers-to-the-attacker-only-if-it-names-it--control	pass	tests/cr/r609_007a_referred_sources.rs::an_ability_refers_to_the_creature_it_calls_enchanted	
 prevention/cr-609-7a-a-waiting-delayed-trigger-refers-to-the-attacker-only-if-it-names-it-2	untranslated		an answer that wasn't offered
@@ -30591,7 +30591,7 @@ projection/cr-607-2d-two-obelisks-of-urd-each-pump-the-creatures-of-their-own-ch
 projection/cr-607-5-a-dead-hoarding-dragon-given-its-own-text-back-under-cytoshape-returns-its-artifact	pass	tests/cr/r607_005_abilities_acquired_together.rs::a_copy_of_a_granted_ability_names_the_object_that_granted_it	
 projection/cr-607-5-a-kicked-ardent-soldier-given-back-the-text-it-copied-from-skizzik-is-sacrificed	pass	tests/cr/r607_005_abilities_acquired_together.rs::a_kicked_creature_with_anothers_text_box_wasnt_kicked	
 projection/cr-607-5-a-kicked-ardent-soldier-with-skizzik-s-text-is-sacrificed	pass	tests/cr/r607_005_abilities_acquired_together.rs::a_kicked_creature_with_anothers_text_box_wasnt_kicked	
-projection/cr-607-5-a-kicked-skizzik-given-its-own-text-back-under-cytoshape-is-still-kicked	pass		open: an answer nobody asked for
+projection/cr-607-5-a-kicked-skizzik-given-its-own-text-back-under-cytoshape-is-still-kicked	pass		
 projection/cr-607-5-a-kicked-skizzik-is-kicked-again-once-a-second-exchange-of-words-undoes-the-first	pass		
 projection/cr-607-5-a-kicked-skizzik-is-kicked-again-once-exchange-of-words-leaves	pass		
 projection/cr-607-5a-a-convincing-mirage-copy-with-no-chosen-type-leaves-urborg-its-ability	pass		
@@ -30667,7 +30667,7 @@ projection/cr-613-6-an-artifact-that-was-already-a-creature-is-in-no-part-of-mar
 projection/cr-613-6-cr-704-5p-whole-card-casting-march-animates-an-equipped-bonesplitter-wh	pass		
 projection/cr-613-6-grist-under-yixlid-jailer-is-still-a-creature-card	pass		
 projection/cr-613-6-march-of-the-machines-animates-an-artifact-and-still-sets-its-p-t	pass		
-projection/cr-613-6-song-of-the-dryads-on-swirl-the-mists-leaves-its-text-change-applying	pass		
+projection/cr-613-6-song-of-the-dryads-on-swirl-the-mists-leaves-its-text-change-applying	pass		open: a question only this engine asks
 projection/cr-613-6-titania-s-song-strips-a-coated-permanent-made-an-artifact-in-layer-4	pass		
 projection/cr-613-6-titania-s-song-strips-a-coated-permanent-made-an-artifact-in-layer-4--control	pass		
 projection/cr-613-6-titania-s-song-strips-the-artifact-its-own-layer-4-part-animates	pass		
@@ -31197,8 +31197,8 @@ quarum-trench-gnomes-pair-without-the-activation-both-plains-make-white	pass
 quarum-trench-gnomes-retypes-only-the-targeted-plains	pass		
 quash-counters-an-instant-and-exiles-every-card-sharing-its-name	pass		open: an answer nobody asked for
 quasiduplicate-jump-starts-from-the-graveyard-to-copy-a-creature-you-control	pass		
-queen-allenal-adds-one-soldier-to-bestial-menace-s-three-kinds	pass		open: an answer nobody asked for, a question only this engine asks
-queen-allenal-adds-one-soldier-to-clone-legion-s-three-copies	pass		open: an answer nobody asked for, a question only this engine asks
+queen-allenal-adds-one-soldier-to-bestial-menace-s-three-kinds	pass		
+queen-allenal-adds-one-soldier-to-clone-legion-s-three-copies	pass		
 queen-allenal-adds-one-soldier-to-the-humans-slaughter-specialist-has-each-opponent-create	untranslated		answer ChooseReplacement
 queen-brahne-attacks-for-a-wizard-token-that-pings-each-opponent-on-your-noncreature-spells	pass		
 queen-kayla-wheels-and-returns-one-artifact-or-creature-of-each-mana-value-one-to-three	pass		open: a question only this engine asks
@@ -31992,7 +31992,7 @@ reckless-scholar-makes-target-player-draw-then-discard	pass
 reckless-spite-destroys-two-nonblack-creatures-and-its-caster-loses-five	pass		open: a question only this engine asks
 reckless-stormseeker-by-day-gives-plus-one-and-haste	pass		
 reckless-stormseeker-by-night-gives-plus-two-trample-and-haste	pass		
-reckoner-bankbuster-draws-off-charge-counters-and-pays-out-and-prodigys-prototype-makes-pilots	pass		open: an answer nobody asked for (3 times), a question only this engine asks
+reckoner-bankbuster-draws-off-charge-counters-and-pays-out-and-prodigys-prototype-makes-pilots	pass		open: an answer nobody asked for (2 times)
 reckoner-shakedown-takes-a-revealed-nonland-card-or-else-pumps-a-creature-or-vehicle	pass		
 reclaim-puts-a-card-from-its-caster-s-graveyard-on-top-of-the-library	pass		
 reclaim-the-wastes-finds-one-basic-land-or-two-kicked	pass		
@@ -32035,7 +32035,7 @@ red-mana-battery-adds-one-red-and-one-more-per-charge-counter-removed	pass		open
 red-mana-battery-with-one-charge-counter-cannot-cast-ball-lightning	pass		
 red-mana-battery-with-two-charge-counters-casts-ball-lightning	pass		open: an answer nobody asked for (2 times)
 red-scarab-pumps-only-for-an-opponents-red-permanent-and-evades-red-blockers	pass		
-red-suns-twilight-destroys-artifacts-and-copies-them-at-x-five-until-the-end-step	pass		open: an answer nobody asked for (2 times), a question only this engine asks (2 times)
+red-suns-twilight-destroys-artifacts-and-copies-them-at-x-five-until-the-end-step	pass		open: an answer nobody asked for, a question only this engine asks
 red-suns-zenith-exiles-the-creature-it-kills-and-shuffles-itself-into-the-library	pass		
 red-xiii-lends-vigilance-and-trample-to-other-modified-creatures	pass		
 redcap-gutter-dweller-declined-does-nothing	pass		
@@ -32771,8 +32771,8 @@ restamp/cr-613-7m-603-10-an-enters-trigger-reads-the-chosen-stamps-arrival	pass
 restamp/cr-613-7m-603-10-an-enters-trigger-reads-the-chosen-stamps-reversed	pass		
 restamp/cr-613-7m-608-2f-the-controller-orders-every-card-one-conjure-loop-made	untranslated		unsupported card "Ornate Imitations"
 restamp/cr-613-7m-608-2f-the-controller-orders-every-card-one-conjure-loop-made--control	untranslated		unsupported card "Ornate Imitations"
-restamp/cr-613-7m-608-2f-the-controller-orders-every-token-one-loop	pass	tests/cr/r613_007m_tokens_created_at_once.rs::mirror_match_creates_its_tokens_at_once	
-restamp/cr-613-7m-608-2f-the-controller-orders-every-token-one-loop-arrival-order	pass		open: an answer nobody asked for, a question only this engine asks
+restamp/cr-613-7m-608-2f-the-controller-orders-every-token-one-loop	pass	tests/cr/r613_007m_tokens_created_at_once.rs::mirror_match_creates_its_tokens_at_once	open: a question only this engine asks
+restamp/cr-613-7m-608-2f-the-controller-orders-every-token-one-loop-arrival-order	pass		open: a question only this engine asks
 restamp/cr-613-7m-610-3-the-seat-s-answer-orders-permanents-returning-together	pass		open: a question only this engine asks
 restamp/cr-613-7m-610-3-the-seat-s-answer-orders-permanents-returning-together--control	pass		open: a question only this engine asks
 restamp/cr-613-7m-701-3c-the-seat-s-answer-orders-auras-attached-together	pass		open: a question only this engine asks
@@ -32782,12 +32782,12 @@ restamp/cr-613-7m-the-arrival-order-stands-when-the-seat-answers	pass
 restamp/cr-613-7m-the-canonical-order-stands-when-the-seat-answers	untranslated		no card "Synthetic Rampart Warden"
 restamp/cr-613-7m-the-seat-s-own-answer-decides-which-returned	pass		
 restamp/cr-613-7m-the-seat-s-own-answer-decides-which-simultaneous	untranslated		no card "Synthetic Rampart Warden"
-restamp/cr-613-7m-the-seat-s-own-answer-decides-which-simultaneous-token-is-stamped-late	pass	tests/cr/r613_007m_tokens_created_at_once.rs::mirror_match_creates_its_tokens_at_once	
-restamp/cr-613-7m-the-seat-s-own-answer-decides-which-simultaneous-token-is-stamped-late--control	pass		open: an answer nobody asked for, a question only this engine asks (2 times)
+restamp/cr-613-7m-the-seat-s-own-answer-decides-which-simultaneous-token-is-stamped-late	pass	tests/cr/r613_007m_tokens_created_at_once.rs::mirror_match_creates_its_tokens_at_once	open: a question only this engine asks
+restamp/cr-613-7m-the-seat-s-own-answer-decides-which-simultaneous-token-is-stamped-late--control	pass		open: a question only this engine asks
 restamp/cr-614-12-608-2f-a-card-one-conjure-loop-made-later-enters-beside-the-earlier	untranslated		unsupported card "Ornate Imitations"
 restamp/cr-614-12-608-2f-a-card-one-conjure-loop-made-later-enters-beside-the-earlier--control	untranslated		unsupported card "Ornate Imitations"
-restamp/cr-614-12-608-2f-a-token-one-loop-made-later-enters-beside-the-earlier-ones-not	untranslated		answer OrderForEach
-restamp/cr-614-12-608-2f-a-token-one-loop-made-later-enters-beside-the-earlier-ones-not--control	untranslated		answer OrderForEach
+restamp/cr-614-12-608-2f-a-token-one-loop-made-later-enters-beside-the-earlier-ones-not	pass		open: an answer nobody asked for
+restamp/cr-614-12-608-2f-a-token-one-loop-made-later-enters-beside-the-earlier-ones-not--control	pass		open: an answer nobody asked for
 restless-anchorage-becomes-a-flying-bird-and-makes-a-map-when-it-attacks	pass		
 restless-apparition-pumps-three-in-response-to-a-bolt-and-survives	pass		open: a question only this engine asks (3 times)
 restless-bivouac-becomes-an-ox-and-puts-a-counter-on-a-creature-when-it-attacks	pass		
@@ -33394,8 +33394,8 @@ rook-turret-loots-when-another-artifact-you-control-enters	pass
 rookie-mistake-pumps-one-creature-and-weakens-another-until-end-of-turn	pass		
 room-of-refuge-is-sacrificed-at-sorcery-speed-for-two-counters	pass		
 room/cr-702-94a-aminatou-prices-locker-room-at-its-own-mana-cost-less-four	untranslated		view Prompt ChooseOfferedCastSpell
-room/cr-707-2a-a-copy-of-a-room-gathers-the-replacement-effect-behind-the-door-it-unlocked	pass		
-room/cr-707-9a-a-copy-of-a-room-keeps-the-changeling-its-copy-effect-gave-it	pass		
+room/cr-707-2a-a-copy-of-a-room-gathers-the-replacement-effect-behind-the-door-it-unlocked	pass		open: a question only this engine asks
+room/cr-707-9a-a-copy-of-a-room-keeps-the-changeling-its-copy-effect-gave-it	pass		open: a question only this engine asks
 room/cr-708-2-a-manifested-room-has-no-doors-to-unlock	pass		
 room/cr-709-3-both-halves-are-offered-as-casts	pass		
 room/cr-709-3-only-the-affordable-half-is-offered-as-a-cast	pass		
@@ -33846,7 +33846,7 @@ saheeli-rai-minus-two-copies-your-creature-as-a-hasty-artifact-exiled-at-the-end
 saheeli-rai-plus-one-scries-one-and-deals-one-damage-to-each-opponent	pass		
 saheeli-sublime-artificer-makes-a-servo-when-you-cast-a-noncreature-spell	pass		
 saheeli-sublime-artificer-turns-your-artifact-into-an-artifact-copy-of-another	pass		
-saheeli-the-gifted-copies-each-artifact-with-haste-until-the-end-step	pass		open: an answer nobody asked for, a question only this engine asks
+saheeli-the-gifted-copies-each-artifact-with-haste-until-the-end-step	pass		
 saheeli-the-gifted-gives-the-next-spell-affinity-for-artifacts	pass		
 saheeli-the-suns-brilliance-copies-another-creature-or-artifact-as-a-hasty-artifact-until-the	pass		
 saheelis-artistry-copies-an-artifact-and-a-creature-as-an-artifact-with-both-modes	pass		
@@ -36253,7 +36253,7 @@ solve-for-disappointment-takes-a-nonland-permanent-card-and-empowers-jace	pass
 somberwald-alpha-does-not-pump-an-opponent-s-blocked-attacker	pass		
 somberwald-alpha-pumps-a-double-blocked-attacker-once-and-gives-it-trample	pass		open: a question only this engine asks
 somberwald-alpha-pumps-an-attacker-curtain-of-light-blocks-with-nothing	pass		
-somberwald-beastmaster-makes-a-wolf-and-two-beasts-with-deathtouch	pass		open: an answer nobody asked for, a question only this engine asks
+somberwald-beastmaster-makes-a-wolf-and-two-beasts-with-deathtouch	pass		
 somberwald-sage-taps-for-three-mana-of-one-color-that-only-pays-for-a-creature-spell	pass		
 somberwald-spider-enters-with-no-counters-when-none-died	pass		
 somberwald-spider-enters-with-two-counters-after-a-creature-died	pass		
@@ -36267,7 +36267,7 @@ song-of-blood-still-counts-a-creature-card-that-has-left-the-graveyard	pass		ope
 song-of-creation-draws-two-per-cast-allows-two-lands-and-discards-the-hand-at-end-step	pass		open: a question only this engine asks
 song-of-earendil-chapter-one-scries-and-draws	pass		
 song-of-earendil-chapter-three-grants-flying-to-your-ground-creatures	pass		
-song-of-earendil-chapter-two-treasure-and-bird	pass		open: an answer nobody asked for, a question only this engine asks
+song-of-earendil-chapter-two-treasure-and-bird	pass		
 song-of-freyalise-gives-your-creatures-a-mana-ability-then-counters-and-keywords-them	pass		open: an answer nobody asked for
 song-of-inspiration-on-eight-gains-nothing	pass		
 song-of-inspiration-on-nine-gains-the-total-mana-value	pass		
@@ -36663,7 +36663,7 @@ special-move-destroys-an-artifact-and-puts-two-counters-on-an-attacking	pass
 special-move-has-a-creature-of-yours-deal-damage-equal-to-its-power-to-another	pass		
 species-8472-gains-life-per-land-name-and-shrugs-off-opposing-artifact-abilities	pass		
 species-specialist-may-draw-as-a-creature-of-the-chosen-type-dies	pass		
-specimen-collector-makes-a-squirrel-and-a-crab-then-dying-copies-a-token	pass		open: an answer nobody asked for, a question only this engine asks
+specimen-collector-makes-a-squirrel-and-a-crab-then-dying-copies-a-token	pass		
 specimen-freighter-makes-the-defending-player-mill-four-at-nine-charge	pass		open: a question only this engine asks
 specimen-freighter-returns-up-to-two-non-spacecraft-creatures	pass		
 spectacle-mage-discounts-instants-and-sorceries-of-mana-value-five-or-greater	pass		
@@ -37668,7 +37668,7 @@ storm-fleet-sprinter-attacks-the-turn-it-enters-and-cant-be-blocked	pass
 storm-fleet-swashbuckler-has-double-strike-with-the-citys-blessing	pass		
 storm-front-taps-target-creature-with-flying-only	pass		
 storm-gives-the-next-instant-or-sorcery-storm	pass		
-storm-herald-exiles-its-auras-though-they-lost-their-abilities-first	fail		T1 PrecombatMain $bears (Grizzly Bears) isn't among ChooseEntities { source: Som…
+storm-herald-exiles-its-auras-though-they-lost-their-abilities-first	untranslated		answer ChooseLoopMembers
 storm-herald-returns-an-aura-to-your-creature-and-exiles-it-at-your-next-end-step	untranslated		answer ChooseLoopMembers
 storm-herald-s-returned-aura-is-exiled-instead-of-going-to-the-graveyard-when-its-creature-dies	untranslated		answer ChooseLoopMembers
 storm-herd-makes-pegasus-fliers-equal-to-your-life-total	pass		open: a question only this engine asks
@@ -39066,7 +39066,7 @@ team/cr-805-6a-the-active-team-names-which-teammate-draws-first	fail		T2 Draw da
 team/cr-805-6a-the-active-team-names-which-teammate-draws-first--control	pass		open: an answer nobody asked for
 team/cr-805-6a-the-active-team-names-which-teammate-draws-first-with-no-replacement	untranslated		no card "Synthetic Draw-Order Witness"
 team/cr-805-6a-the-active-team-names-which-teammate-draws-first-with-no-replacement--control	untranslated		no card "Synthetic Draw-Order Witness"
-team/cr-805-6a-what-replaces-one-teammate-s-draw-is-done-before-the-next-teammate-draws	untranslated		answer ChooseReplacement
+team/cr-805-6a-what-replaces-one-teammate-s-draw-is-done-before-the-next-teammate-draws	pass		open: an answer nobody asked for (2 times), a question only this engine asks
 team/cr-805-6a-what-replaces-one-teammate-s-draw-is-done-before-the-next-teammate-draws--control	untranslated		answer ChooseReplacement
 team/cr-805-8-a-departed-taker-s-team-skips-the-untap-step-of-the-extra-turn	fail		T2 Upkeep $b1 (Island) tapped: expected true, got false
 team/cr-805-8-a-departed-taker-s-team-takes-the-extra-turn	pass		open: an answer nobody asked for
@@ -39449,25 +39449,25 @@ tevals-judgment-offers-only-modes-not-chosen-this-turn	pass
 tevesh-szat-draws-three-for-sacrificing-a-commander	pass		
 tevesh-szat-draws-two-for-sacrificing-another-creature	pass		
 tevesh-szat-makes-thrulls-and-then-takes-every-commander	pass		open: a question only this engine asks
-text-change/cr-113-6e-talaras-battalion-under-swirl-the-mists-needs-the-named-colour-too	pass	tests/cr/r612_text_that_moves_or_costs.rs::a_condition_on_casting_has_the_words_of_the_card_and_then_of_the_spell	
-text-change/cr-113-6e-talaras-battalion-under-swirl-the-mists-still-needs-a-green-spell	pass		
+text-change/cr-113-6e-talaras-battalion-under-swirl-the-mists-needs-the-named-colour-too	pass	tests/cr/r612_text_that_moves_or_costs.rs::a_condition_on_casting_has_the_words_of_the_card_and_then_of_the_spell	open: a question only this engine asks
+text-change/cr-113-6e-talaras-battalion-under-swirl-the-mists-still-needs-a-green-spell	pass		open: a question only this engine asks
 text-change/cr-207-2a-a-sleighted-dalkovan-packbeasts-still-mobilizes-red-warriors	pass		open: a question only this engine asks
-text-change/cr-601-2a-abjure-cascaded-into-under-swirl-the-mists-sacrifices-a-black-permanent	pass		
-text-change/cr-601-2a-force-of-will-under-swirl-the-mists-exiles-a-green-card	pass	tests/cr/r612_text_that_moves_or_costs.rs::an_alternative_cost_has_the_words_of_the_spell	
-text-change/cr-601-2a-natural-order-under-swirl-the-mists-sacrifices-a-black-creature	pass		
-text-change/cr-601-2a-swirl-the-mists-naming-green-offers-terror-at-a-lone-black-creature	pass		
-text-change/cr-601-2f-mystical-dispute-under-swirl-the-mists-costs-less-against-a-green-spell	pass		
-text-change/cr-601-2f-terror-under-swirl-the-mists-is-priced-on-the-raiders-beside-kopala	pass		
-text-change/cr-601-2h-consume-spirit-under-swirl-the-mists-spends-only-green-mana-on-x	pass		
+text-change/cr-601-2a-abjure-cascaded-into-under-swirl-the-mists-sacrifices-a-black-permanent	pass		open: a question only this engine asks
+text-change/cr-601-2a-force-of-will-under-swirl-the-mists-exiles-a-green-card	pass	tests/cr/r612_text_that_moves_or_costs.rs::an_alternative_cost_has_the_words_of_the_spell	open: a question only this engine asks
+text-change/cr-601-2a-natural-order-under-swirl-the-mists-sacrifices-a-black-creature	pass		open: a question only this engine asks
+text-change/cr-601-2a-swirl-the-mists-naming-green-offers-terror-at-a-lone-black-creature	pass		open: a question only this engine asks
+text-change/cr-601-2f-mystical-dispute-under-swirl-the-mists-costs-less-against-a-green-spell	pass		open: a question only this engine asks
+text-change/cr-601-2f-terror-under-swirl-the-mists-is-priced-on-the-raiders-beside-kopala	pass		open: a question only this engine asks
+text-change/cr-601-2h-consume-spirit-under-swirl-the-mists-spends-only-green-mana-on-x	pass		open: a question only this engine asks
 text-change/cr-603-4-a-blue-endurance-sleighted-then-mind-bent-under-its-evoke-trigger-is-sacrificed	untranslated		keyword Evoke of another form
 text-change/cr-607-5-a-blue-endurance-evoked-for-its-printed-cost-has-one-sacrifice-trigger	untranslated		keyword Evoke of another form
 text-change/cr-607-5-a-blue-endurance-evoked-for-its-printed-cost-then-sleighted-has-one-sacrifice-trigger	untranslated		keyword Evoke of another form
 text-change/cr-607-5-a-blue-endurance-losing-the-evoke-paid-for-is-not-sacrificed	untranslated		keyword Evoke of another form
 text-change/cr-607-5-a-blue-endurance-losing-the-evoke-paid-for-reworded-blue-is-not-sacrificed	untranslated		keyword Evoke of another form
-text-change/cr-607-5-an-evoked-endurance-entering-as-fury-is-not-sacrificed	pass		open: a question only this engine asks
-text-change/cr-607-5-an-evoked-fury-entering-as-endurance-is-not-sacrificed	pass		open: a question only this engine asks
+text-change/cr-607-5-an-evoked-endurance-entering-as-fury-is-not-sacrificed	pass		
+text-change/cr-607-5-an-evoked-fury-entering-as-endurance-is-not-sacrificed	pass		
 text-change/cr-608-2b-a-sleight-doom-blade-reads-nongreen-and-fizzles-at-the-bears	pass		
-text-change/cr-609-4b-a-sleighted-celestial-dawn-still-spends-blue-mana-as-any-color	pass		open: an answer nobody asked for
+text-change/cr-609-4b-a-sleighted-celestial-dawn-still-spends-blue-mana-as-any-color	pass		
 text-change/cr-611-2a-crystal-spray-s-swap-ends-with-the-turn	pass		
 text-change/cr-611-3a-a-conditional-text-change-rewrites-kird-ape-only-while-its-controller-has-an-island	untranslated		no card "Synthetic Conditional Rewording"
 text-change/cr-612-1-a-blue-endurance-evoked-for-its-own-evoke-entering-as-essence-is-not-sacrificed	untranslated		unsupported card "Aquatic Subtlety"
@@ -39482,13 +39482,13 @@ text-change/cr-612-1-a-mind-bent-bog-wraith-walks-on-islands	pass
 text-change/cr-612-1-an-endurance-sleighted-again-under-its-evoke-trigger-is-still-sacrificed	pass		
 text-change/cr-612-1-an-endurance-sleighted-in-response-to-its-evoke-is-still-sacrificed	pass		
 text-change/cr-612-1-an-endurance-sleighted-twice-in-response-to-its-evoke-is-still-sacrificed	pass		
-text-change/cr-612-1-an-endurance-under-swirl-the-mists-is-evoked-for-a-blue-card-alone	pass	tests/cr/r612_text_that_moves_or_costs.rs::an_alternative_cost_has_the_words_of_the_spell	
+text-change/cr-612-1-an-endurance-under-swirl-the-mists-is-evoked-for-a-blue-card-alone	pass	tests/cr/r612_text_that_moves_or_costs.rs::an_alternative_cost_has_the_words_of_the_spell	open: a question only this engine asks
 text-change/cr-612-1-an-evolved-cyber-conversion-turns-a-creature-face-down-as-the-new-type	pass		
 text-change/cr-612-1-an-evolved-cyber-conversion-turns-a-creature-face-down-as-the-new-type--control	pass		
 text-change/cr-612-1-an-evolved-dawn-blessed-pennant-no-longer-offers-elf	untranslated		an answer that wasn't offered
 text-change/cr-612-1-an-evolved-dawn-blessed-pennant-offers-cat-and-answers-to-a-cat-and-no-elf	pass		
 text-change/cr-612-1-an-evolved-graf-rats-still-melds-into-an-eldrazi-horror	pass		
-text-change/cr-612-1-an-evolved-new-blood-replaces-with-the-new-type	pass	tests/cr/r612_text_that_moves_or_costs.rs::the_new_word_of_a_text_change_can_be_changed_too	
+text-change/cr-612-1-an-evolved-new-blood-replaces-with-the-new-type	pass	tests/cr/r612_text_that_moves_or_costs.rs::the_new_word_of_a_text_change_can_be_changed_too	open: an answer nobody asked for
 text-change/cr-612-1-an-evolved-tomb-of-aclazotz-casts-a-creature-as-the-new-type	pass		
 text-change/cr-612-1-an-evolved-whipgrass-entangler-counts-goblins	pass		open: an answer nobody asked for (3 times)
 text-change/cr-612-1-new-blood-steals-a-goblin-chieftain-and-makes-it-a-vampire-lord	untranslated		view Prompt ChooseWordSwap
@@ -39511,7 +39511,7 @@ text-change/cr-612-2-a-sleighted-veil-of-summer-gives-a-player-and-permanents-he
 text-change/cr-612-2-new-blood-may-replace-vampire-with-itself	pass		open: an answer nobody asked for
 text-change/cr-612-2-sleighted-quarum-trench-gnomes-leave-white-mana-alone	pass	tests/cr/r612_text_that_moves_or_costs.rs::color_words_about_mana_change	
 text-change/cr-612-2-sleighted-sunglasses-of-urza-spend-blue-mana-as-though-it-were-red	pass	tests/cr/r612_text_that_moves_or_costs.rs::color_words_about_mana_change	
-text-change/cr-612-2-swirl-the-mists-naming-green-lets-terror-kill-the-paladin-and-spare-the-bears	pass		
+text-change/cr-612-2-swirl-the-mists-naming-green-lets-terror-kill-the-paladin-and-spare-the-bears	pass		open: a question only this engine asks
 text-change/cr-702-16h-a-sleighted-spectra-ward-keeps-protection-from-each-color-whole	pass	tests/cr/r612_text_that_moves_or_costs.rs::each_color_is_no_color_word	
 text-change/cr-702-47b-horobi-s-whisper-under-swirl-the-mists-is-offered-at-a-lone-black-creature	differs	interp:text-changes-dont-depend-on-each-other	the text splice adds is newer than the word change, which doesn't wait for it
 text-change/wood-elemental-hacked-from-forest-to-island-counts-no-islands-sacrificed	pass		open: a question only this engine asks
@@ -39771,7 +39771,7 @@ the-eldest-reborn-chapter-i-makes-each-opponent-sacrifice-a-creature-or-planeswa
 the-eldest-reborn-chapter-ii-makes-each-opponent-discard-a-card	pass		
 the-eleventh-doctor-exiles-a-card-with-time-counters-and-suspend	pass		
 the-eleventh-hour-chapter-one-searches-for-a-doctor	pass		
-the-eleventh-hour-makes-tokens-that-cheapen-doctors-and-a-prisoner-zero-copy	pass		open: an answer nobody asked for, a question only this engine asks
+the-eleventh-hour-makes-tokens-that-cheapen-doctors-and-a-prisoner-zero-copy	pass		
 the-emperor-of-palamecia-mana-casts-only-noncreature-spells	pass		open: an answer nobody asked for
 the-emperor-of-palamecia-transforms-at-three-counters-and-starfall-burns-each-opponent	pass		
 the-end-exiles-a-creature-and-every-same-named-card-of-its-controller-who-draws-for-the-hand	pass		
@@ -39797,7 +39797,7 @@ the-fall-of-lord-konda-keeps-a-kraken-s-hold-as-control-magic-returns	fail		T3 U
 the-fall-of-lord-konda-keeps-an-attacker-control-magic-returns-with	fail		T1 DeclareAttackers $giant (Hill Giant) controller: expected Some("alice"), got …
 the-fall-of-lord-konda-returns-control-magic-before-the-creature-it-enchants	pass		
 the-fantastic-four-chooses-an-unchosen-mode-on-entering-and-on-a-four-spell	pass		
-the-fantasticar-animates-and-on-the-fourth-noncreature-spell-makes-constructs	pass		
+the-fantasticar-animates-and-on-the-fourth-noncreature-spell-makes-constructs	pass		open: a question only this engine asks
 the-fifteenth-doctor-takes-a-mana-value-2-artifact-from-the-milled-cards-and-improvises	pass		open: a question only this engine asks (2 times)
 the-fifth-doctor-counters-and-untaps-only-the-creatures-that-did-neither	pass		
 the-filigree-sylex-destroys-each-nonland-permanent-with-mana-value-equal-to-its-oil-counters	pass		
@@ -39997,7 +39997,7 @@ the-parting-of-the-ways-chapter-three-destroys-an-artifact-of-each-opponent	pass
 the-parting-of-the-ways-suspends-the-exiled-cards-by-mana-value	pass		open: an answer nobody asked for
 the-peregrine-dynamo-copies-a-legends-ability-with-a-new-target	pass		
 the-phasing-of-zhalfir-keeps-a-permanent-phased-out-and-trades-creatures-for-phyrexians	pass		
-the-player-crafty-cutpurse-gives-two-players-tokens-orders-the-effects-on-them-once	pass		open: an answer nobody asked for (2 times), a question only this engine asks (3 times)
+the-player-crafty-cutpurse-gives-two-players-tokens-orders-the-effects-on-them-once	pass		open: an answer nobody asked for, a question only this engine asks (2 times)
 the-pride-of-hull-clade-costs-less-by-total-toughness-and-lends-a-defender-a-toughness-draw	pass		
 the-pride-of-hull-clade-lent-draw-reads-a-departed-creatures-last-known-toughness	pass		
 the-prima-vista-becomes-a-creature-when-four-mana-is-spent-on-a-noncreature-spell	pass		
@@ -41396,7 +41396,7 @@ trinket-mage-fetches-an-artifact-of-mana-value-one-or-less	pass
 trip-up-puts-a-nonland-permanent-on-the-bottom-of-its-owners-library	pass		
 triple-triad-plays-your-exiled-card-and-each-with-lesser-mana-value-free	pass		
 triplicate-spirits-makes-three-flying-spirits	pass		open: a question only this engine asks
-triplicate-titan-dies-into-three-golems	pass		open: an answer nobody asked for, a question only this engine asks
+triplicate-titan-dies-into-three-golems	pass		
 triskaidekaphile-wins-at-your-upkeep-with-exactly-thirteen-cards-in-hand	pass		
 triskaidekaphobia-checks-thirteen-before-each-player-loses-a-life	pass		
 triskaidekaphobia-eliminates-a-player-at-exactly-thirteen-life-then-everyone-gains-a-life	fail		at the end: alice life: expected 21, got 20
@@ -41444,7 +41444,7 @@ trostani-discordant-returns-each-creature-to-its-owner-at-your-end-step	pass
 trostani-selesnyas-voice-gains-life-for-toughness-and-populates	pass		
 trostani-three-whispers-grants-deathtouch-vigilance-and-double-strike-until-end-of-turn	pass		open: a question only this engine asks
 trostanis-judgment-exiles-a-creature-then-populates	pass		
-trostanis-summoner-makes-a-knight-a-centaur-and-a-rhino	pass		open: an answer nobody asked for, a question only this engine asks
+trostanis-summoner-makes-a-knight-a-centaur-and-a-rhino	pass		
 trouble-in-pairs-draws-on-an-opponents-second-card-and-second-spell-each-turn	pass		
 trouble-in-pairs-draws-once-when-an-opponent-attacks-you-with-two-creatures	pass		
 troubled-healer-sacrifices-a-land-to-prevent-the-next-two-damage-to-a-creature-this-turn	pass		
@@ -41638,7 +41638,7 @@ twinblade-assassins-ignores-another-players-end-step	pass
 twinblade-geist-strikes-twice-and-disturbs-as-an-aura-granting-double-strike	pass		
 twinblade-paladin-grows-on-life-gain-and-double-strikes-at-twenty-five-life	pass		
 twinferno-copies-your-next-instant-or-sorcery-this-turn-or-gives-double-strike	pass		
-twinflame-costs-more-per-extra-target-and-exiles-the-hasty-copies-at-end-step	pass		open: an answer nobody asked for, a question only this engine asks
+twinflame-costs-more-per-extra-target-and-exiles-the-hasty-copies-at-end-step	pass		
 twinflame-travelers-makes-another-elementals-trigger-trigger-twice	pass		
 twinflame-tyrant-doubles-only-your-sources-at-opponents	pass		
 twinned-vision-draws-one-from-hand-and-two-by-flashback-paid-with-a-discard	pass		open: an answer nobody asked for, a question only this engine asks (3 times)
@@ -42653,7 +42653,7 @@ vastwood-surge-fetches-two-basics-tapped-and-grows-your-creatures-only-when-kick
 vastwood-zendikon-makes-its-land-a-6-4-green-elemental-and-returns-it-when-it-dies	pass		
 vat-emergence-reanimates-from-any-graveyard-under-your-control-and-proliferates	pass		
 vat-of-rebirth-oils-on-your-artifacts-and-creatures-dying-and-reanimates-for-four	pass		open: an answer nobody asked for
-vault-101-birthday-party-makes-tokens-then-puts-an-equipment-and-an-aura-onto-the-battlefield	pass		open: an answer nobody asked for, a question only this engine asks
+vault-101-birthday-party-makes-tokens-then-puts-an-equipment-and-an-aura-onto-the-battlefield	pass		
 vault-12-chapter-one-gives-each-player-three-rad-counters	pass		
 vault-12-chapter-three-puts-two-counters-on-your-zombies-and-mutants	pass		
 vault-12-chapter-two-makes-a-zombie-mutant-for-each-rad-counter-among-players	pass		open: a question only this engine asks
@@ -44364,7 +44364,7 @@ woodland-cemetery-enters-untapped-beside-a-swamp	pass
 woodland-champion-grows-by-the-number-of-tokens-entering-under-your-control	pass		open: a question only this engine asks (2 times)
 woodland-guidance-leaves-your-forests-tapped-when-you-lose-the-clash	pass		
 woodland-guidance-untaps-your-forests-when-you-win-the-clash	pass		
-woodland-liege-draws-whenever-a-beast-you-control-enters	pass		open: an answer nobody asked for, a question only this engine asks (2 times)
+woodland-liege-draws-whenever-a-beast-you-control-enters	pass		open: a question only this engine asks
 woodland-sleuth-returns-a-creature-card-at-random-when-a-creature-died-this-turn	pass		open: something left to chance
 woodland-sleuth-returns-nothing-when-no-creature-died-this-turn	pass		
 woodland-stream-enters-tapped-and-taps-for-either-colour	pass		
@@ -44408,7 +44408,7 @@ worldslayer-destroys-every-other-permanent-when-its-creature-hits-a-player	pass	
 worldsoul-colossus-convokes-and-enters-with-x-counters	pass		open: a question only this engine asks
 worldsouls-rage-deals-x-and-puts-up-to-x-lands-from-hand-and-graveyard-tapped	pass		open: a question only this engine asks
 worldspine-wurm-leaves-three-wurms-and-shuffles-itself-into-its-library	pass		open: a question only this engine asks
-worldwalker-helm-adds-a-map-to-each-artifact-token-creation-and-copies-an-artifact-token	pass		open: an answer nobody asked for (2 times), a question only this engine asks
+worldwalker-helm-adds-a-map-to-each-artifact-token-creation-and-copies-an-artifact-token	pass		open: an answer nobody asked for
 worldwalker-helm-adds-a-map-to-each-of-ezrim-agency-chief-s-investigations	pass		open: an answer nobody asked for (2 times)
 worm-harvest-creates-a-worm-for-each-land-card-in-your-graveyard	pass		open: a question only this engine asks (4 times)
 wormfang-behemoth-exiles-its-controller-s-hand-and-returns-it-when-it-leaves	pass		
@@ -44493,8 +44493,8 @@ wulfgar-triggers-attack-triggers-of-your-creatures-twice	pass		open: a question 
 wumpus-aberration-cast-with-colorless-gives-opponents-nothing	pass		
 wumpus-aberration-cast-without-colorless-lets-an-opponent-put-a-creature	pass		
 wurmcalling-makes-an-x-by-x-wurm-and-buyback-returns-it-to-hand	pass		
-wurmcoil-engine-dies-and-its-controller-creates-a-deathtouch-wurm-and-a-lifelink-wurm	pass		open: an answer nobody asked for, a question only this engine asks
-wurmcoil-larva-dies-into-a-one-two-deathtouch-wurm-and-a-two-one-lifelink-wurm	pass		open: an answer nobody asked for, a question only this engine asks
+wurmcoil-engine-dies-and-its-controller-creates-a-deathtouch-wurm-and-a-lifelink-wurm	pass		
+wurmcoil-larva-dies-into-a-one-two-deathtouch-wurm-and-a-two-one-lifelink-wurm	pass		
 wurmquake-sizes-its-wurms-by-mana-spent-and-copies-for-each-corrupted-opponent	pass		open: a question only this engine asks
 wurms-tooth-may-gain-1-life-when-a-green-spell-is-cast	pass		
 wurmskin-forger-distributes-three-counters-among-any-creatures-including-an-opponents	pass		

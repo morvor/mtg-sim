@@ -920,6 +920,21 @@ impl Renderer<'_> {
                     let t = self.effect(effect);
                     out.push(format!("at the beginning of that turn's end step, {t}"));
                 }
+                Effect::AddReplacement {
+                    def:
+                        ReplacementDef {
+                            event:
+                                ReplacementEvent::SkipStep {
+                                    step: StepKind::Untap,
+                                    whose: PlayerRel::You,
+                                },
+                            action: ReplacementAction::Prevent,
+                            optional: false,
+                            ..
+                        },
+                    duration: Duration::EndOfTurn,
+                    ..
+                } => out.push("skip the untap step of that turn".into()),
                 Effect::AddRestriction {
                     duration: Duration::EndOfTurn,
                     ..

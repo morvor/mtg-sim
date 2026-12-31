@@ -80,7 +80,7 @@ fn an_ability_refers_to_the_single_target_of_the_spell_it_triggered_on() {
 /// Uncaring), though the ability they were sacrificed for has left the stack.
 #[test]
 fn an_ability_refers_to_what_was_sacrificed_to_activate_another() {
-    cr!("609.7a", "602.2b");
+    cr!("609.7a", "602.2b", "608.2h");
     for ashnod in [true, false] {
         let mut t = TestGame::new(2);
         if ashnod {
@@ -89,12 +89,21 @@ fn an_ability_refers_to_what_was_sacrificed_to_activate_another() {
         let seer = t.battlefield(P0, "Viscera Seer");
         let elves = t.battlefield(P0, "Llanowar Elves");
         t.answer_choose(P0, &[Entity::Object(elves)]);
-        let scry = t.activate(P0, seer, 0, &[]).expect("activate").expect("on the stack");
+        let scry = t
+            .activate(P0, seer, 0, &[])
+            .expect("activate")
+            .expect("on the stack");
         t.settle();
         assert!(!t.on_battlefield(elves));
         t.g.counter_or_fizzle(scry, MoveCause::Counter);
         t.settle();
         assert_eq!(t.stack_len(), usize::from(ashnod));
         assert_eq!(source_candidates(&t.g).contains(&elves), ashnod);
+        // The ability is copied as it last was, countered or not.
+        if ashnod {
+            t.answer_yes(P0, true);
+            t.resolve();
+            assert_eq!(t.stack_len(), 1);
+        }
     }
 }

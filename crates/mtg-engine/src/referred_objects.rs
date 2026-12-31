@@ -164,10 +164,8 @@ impl Found<'_> {
             self.host();
         }
         if s == crate::kw::trigger_modifiers::SACRIFICED_TO_ACTIVATE {
-            for e in crate::kw::trigger_modifiers::sacrificed_to_activate(self.g, &self.ctx) {
-                if let Some(o) = e.object() {
-                    self.push(o);
-                }
+            for o in crate::kw::trigger_modifiers::sacrificed_to_activate(self.g, &self.ctx) {
+                self.push(o);
             }
         }
         if s.contains("convoked it") {

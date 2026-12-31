@@ -3441,12 +3441,9 @@ All S, and older than the item.
   creatures" isn't offered when none can become suspected (`impossible_options.rs`), but with one that can and one that can't both are offered. The choice
   (`Effect::Store` of a `Sel::Choose`) comes before the instruction that uses it, which knows what it can be done to; `impossible_options::nothing_in_sequence` already
   matches the two and could give the choice its candidates.
-- **Two replacement effects that apply before the player can order them** (S each; 616.1, 616.1f; found by questions of the scenarios this engine doesn't ask). Illusionary
-  Mask's "instead it's turned face up and ... is dealt damage" is done by a hook of `kw/face_down_cast.rs` before the damage's replacement and prevention effects are
-  gathered, so its controller can't have Mending Hands prevent the damage first and the creature stay face down (row
-  `face-down/cr-616-1-alice-applies-mending-hands-first-*`, untranslated). Savor the Moment's "Skip the untap step of that turn" (`oracle/patterns/misc_game_rules_turns.rs`) isn't
-  among the effects `skip.rs` lets the player choose from when a "skip your next untap step" (Brine Elemental) waits as well: it always applies and the other goes on
-  waiting (614.10a; row `entry-replacement/cr-614-10a-spending-brine-s-row-*`, untranslated).
+- **Illusionary Mask's replacement applies before the player can order it** (S; 616.1; found by a question of the scenarios this engine doesn't ask). "Instead it's turned
+  face up and ... is dealt damage" is done by a hook of `kw/face_down_cast.rs` before the damage's replacement and prevention effects are gathered, so its controller can't
+  have Mending Hands prevent the damage first and the creature stay face down (row `face-down/cr-616-1-alice-applies-mending-hands-first-*`, untranslated).
 - **A text box a permanent gets as it enters gives it no replacement effects for that entry** (S; index row `entry-replacement/cr-614-5-deadpool-*`). Deadpool, Trading
   Card exchanging text boxes with The Mimeoplasm would then have "As this creature enters, you may exile two creature cards ..." (616.1f, 616.2: an effect can become
   applicable as another one is applied; 614.12: the permanent as it would exist with the effects already applied). The exchange is an `Effect::OnEntry` performed as the

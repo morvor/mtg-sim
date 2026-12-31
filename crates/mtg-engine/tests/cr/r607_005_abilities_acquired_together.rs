@@ -125,3 +125,41 @@ fn a_copy_of_a_granted_ability_names_the_object_that_granted_it() {
     assert!(t.on_battlefield(other));
     assert_eq!(t.zone(sakashima), Zone::Hand(P0));
 }
+
+/// Call to Arms is sacrificed "when the chosen color isn't the most common" one, which says
+/// nothing of a permanent that becomes a copy of it and for which no color was chosen.
+#[test]
+fn a_state_trigger_about_a_choice_nobody_made_doesnt_trigger() {
+    cr!("607.5a", "603.8");
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Savannah Lions");
+    // (White.)
+    t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    let call = t.enter(P0, "Call to Arms");
+    let anthem = t.battlefield(P0, "Glorious Anthem");
+    become_copy(&mut t, anthem, call);
+    t.settle();
+    assert_eq!(t.stack_len(), 0);
+    // It does of the one whose color stops being the most common.
+    t.battlefield(P1, "Grizzly Bears");
+    t.settle();
+    assert_eq!(t.stack_len(), 1);
+}
+
+/// "Landwalk of the chosen type", with no type chosen, is no ability the creature has.
+#[test]
+fn landwalk_of_a_type_nobody_chose_is_no_ability() {
+    cr!("607.5a");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Muraganda Petroglyphs");
+    let bears = t.battlefield(P0, "Hill Giant");
+    let holy = t.battlefield(P0, "Holy Strength");
+    t.g.attach(holy, bears.into());
+    let other = t.battlefield(P0, "Trained Armodon");
+    let cloak = t.battlefield(P0, "Traveler's Cloak");
+    t.g.attach(cloak, other.into());
+    become_copy(&mut t, holy, cloak);
+    t.g.recompute();
+    assert!(!t.obj_now(bears).chars.has_keyword(KeywordKind::Landwalk));
+    assert_eq!(t.pt(bears), (5, 5));
+}

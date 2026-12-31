@@ -287,6 +287,9 @@ pub struct CastInfo {
     pub mana_sources: Vec<ObjectId>,
     /// Objects sacrificed/exiled/discarded to pay costs (last known info ids).
     pub cost_objects: Vec<ObjectId>,
+    /// For an activated ability, the permanents sacrificed to pay its costs.
+    #[serde(default)]
+    pub sacrificed: Vec<ObjectId>,
     pub was_cast: bool,
     /// Who cast it: not a player who gained control of the spell later ("if you cast it",
     /// `Condition::ByYou`).
