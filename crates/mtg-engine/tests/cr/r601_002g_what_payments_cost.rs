@@ -5,9 +5,10 @@
 
 use crate::r105_util::card_from_text;
 use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::{ManaCost, SpendContext};
 use mtg_engine::mana_abilities::{pay_mana, payments::MAY_BE_OTHERS};
-use mtg_engine::object::Zone;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -361,6 +362,58 @@ fn what_is_sacrificed_for_its_card_to_be_exiled_is_named() {
         assert!(t.in_exile(gone));
         t.resolve_all();
         assert_eq!(t.obj_now(giant).damage, 1);
+    }
+}
+
+#[test]
+fn more_may_be_sacrificed_for_a_card_to_be_exiled_than_the_fewest() {
+    cr!("601.2g", "601.2h", "605.3a", "118.3");
+    interp!("automatic-mana-payment", "default-cost-helpers");
+    // Underworld Breach: "The escape cost is equal to the card's mana cost plus exile three other
+    // cards from your graveyard." Two are there, and the third is one sacrificed for its mana:
+    // "Sacrifice this creature: Add {B}{B}." (Blood Vassal), or two Lotus Petals.
+    let escaping = |card: &str, sources: &[&str], life: i32, k: Option<usize>| {
+        let mut t = main_phase(sources);
+        t.battlefield(P0, "Underworld Breach");
+        let theirs = t.battlefield(P1, "Hill Giant");
+        let card = t.graveyard(P0, card);
+        t.graveyard(P0, "Forest");
+        t.graveyard(P0, "Forest");
+        t.g.players[P0.idx()].life = life;
+        if let Some(k) = k {
+            t.answer(P0, DecisionKind::Payment, Answer::Index(k));
+        }
+        let escape = CastMethod::Keyword(KeywordKind::Escape);
+        let mut cast = t.cast(P0, card).method(escape);
+        if sources.contains(&"Blood Pet") {
+            cast = cast.target(theirs);
+        }
+        cast.go();
+        t
+    };
+    // Night's Whisper ({1}{B}). The Petals, which are made for their mana, are the default.
+    let vassal = "sacrifice Blood Vassal";
+    for k in [None, Some(0), Some(1)] {
+        let board = ["Blood Vassal", "Lotus Petal", "Lotus Petal"];
+        let t = escaping("Night's Whisper", &board, 20, k);
+        assert_eq!(options(&t), ["sacrifice 2 × Lotus Petal", vassal]);
+        let there = match k {
+            Some(1) => (0, 2),
+            _ => (1, 0),
+        };
+        assert_eq!((left(&t, "Blood Vassal"), left(&t, "Lotus Petal")), there);
+    }
+    // Dismember ({1}{B/P}{B/P}) at 2 life: only one creature needs to be sacrificed, but its
+    // caster would then die of the life they pay.
+    let both = "sacrifice Blood Pet and sacrifice Blood Vassal".to_string();
+    for k in [None, Some(1)] {
+        let t = escaping("Dismember", &["Blood Vassal", "Blood Pet"], 2, k);
+        let fatal = format!("pay 2 life and {vassal}");
+        assert_eq!(options(&t), [both.clone(), fatal]);
+        assert_eq!(
+            (left(&t, "Blood Vassal"), t.life(P0)),
+            (0, 2 - 2 * k.map_or(0, |_| 1))
+        );
     }
 }
 

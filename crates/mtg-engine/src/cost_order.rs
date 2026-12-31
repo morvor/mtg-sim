@@ -781,7 +781,8 @@ pub(crate) fn spared(
 /// payment also exiles cards that its own mana abilities put into the graveyard first
 /// ([`mana_permanents_for`]; Reckless Barbarian sacrificed for Vault Robber's {1}, then
 /// exiled), and as few permanents as it can do with are sacrificed for their own mana, even
-/// if other mana could pay (register `default-cost-helpers`).
+/// if other mana could pay (register `default-cost-helpers`); where the player makes it, the others
+/// there are are looked for too ([`other_ways_with_fed_cards`]).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn spend_with_fed_cards(
     g: &Game,
@@ -801,9 +802,10 @@ pub(crate) fn spend_with_fed_cards(
 }
 
 /// The other ways there are to pay the cost [`spend_with_fed_cards`] found one `way` for, if it
-/// sacrifices a permanent for its card to be exiled: for each permanent that could be chosen for a
-/// mana ability that sacrifices one, the one that costs least ([`fed_by_choice`]). The player
-/// chooses, as the cost is paid.
+/// sacrifices a permanent for its card to be exiled: with more of them sacrificed for their own mana
+/// than it needs (two Lotus Petals rather than Blood Vassal), and for each permanent that could be
+/// chosen for a mana ability that sacrifices one, the one that costs least ([`fed_by_choice`]). The
+/// player chooses, as the cost is paid.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn other_ways_with_fed_cards(
     g: &Game,
@@ -822,6 +824,10 @@ pub(crate) fn other_ways_with_fed_cards(
     }
     let mut ways = fed_by_choice(g, p, need, parts, src, chars, spend, reserve, ctx, true);
     ways.retain(|w| w.fed.first != way.fed.first);
+    let fewest = ways.iter().chain([way]).filter(|w| w.fed.most.is_some());
+    let mut more: Vec<SpendContext> = fewest.cloned().collect();
+    more.iter_mut().for_each(|w| w.fed.most = None);
+    ways.extend(more);
     ways
 }
 
