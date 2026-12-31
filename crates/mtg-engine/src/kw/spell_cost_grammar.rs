@@ -18,7 +18,8 @@
 //!   is locked in, Rowan, Scion of War ruling) — see [`lock_player_effect`].
 //! * "The next spell you cast this turn costs {2} less to cast" gives that spell the
 //!   reduction as it's put on the stack (CR 601.2a, 611.2f); before then, a card that
-//!   would be that spell is judged with it, so whether it can be cast accounts for it.
+//!   would be that spell is judged with it, so whether it can be cast accounts for it
+//!   (`spell_preview::spell_characteristics` has it among the spell's abilities).
 //! * Likewise, while checking whether a card could be cast (or which optional costs a spell
 //!   being cast could still pay, `spell_costs::undecided`), a reduction that depends on
 //!   choices made as it's cast ("for each creature sacrificed this way", "for each
@@ -184,43 +185,6 @@ pub fn lock_granted_cost_changes(g: &Game, mods: &mut [Modification], ctx: &Ctx)
         s.effect = StaticEffect::CostModifier(cm);
         *a = AbilityDef::new(AbilityKind::Static(s), &a.text);
     }
-}
-
-/// The reductions waiting "next spell" effects would give `card` if `p` cast it now.
-fn pending_next_spell_reductions(g: &Game, p: PlayerId, card: ObjectId) -> Vec<(CostChange, Ctx)> {
-    let turn = g.turn.number;
-    let mut out = Vec::new();
-    for e in &g.next_spell_effects {
-        if e.player != p
-            || (matches!(e.expires, Duration::EndOfTurn | Duration::ThisTurn)
-                && e.created_turn != turn)
-        {
-            continue;
-        }
-        let ctx = Ctx::new(e.source, e.player);
-        if !g.matches(card, &crate::casting::as_spell_filter(&e.filter), &ctx) {
-            continue;
-        }
-        for m in &e.mods {
-            let Modification::AddAbility(a) = m else {
-                continue;
-            };
-            if let AbilityKind::Static(StaticAbility {
-                effect:
-                    StaticEffect::CostModifier(CostModifier {
-                        applies_to: CostTarget::ThisSpell,
-                        change:
-                            change @ (CostChange::ReduceGeneric(_) | CostChange::ReduceColored(..)),
-                        ..
-                    }),
-                ..
-            }) = &a.kind
-            {
-                out.push((change.clone(), Ctx::new(Some(card), p)));
-            }
-        }
-    }
-    out
 }
 
 /// The names of the spell's own additional costs paid any number of times ("As an
@@ -562,18 +526,6 @@ impl KeywordRules for SpellCostGrammar {
             }
         }
         Some(seen.len() as i64)
-    }
-
-    fn global_spell_cost(&self, g: &Game, p: PlayerId, card: ObjectId, cost: &mut Cost) {
-        // A card about to be cast: the reduction it would gain as it's put on the stack.
-        if g.obj(card).zone == Zone::Stack {
-            return;
-        }
-        for (change, ctx) in pending_next_spell_reductions(g, p, card) {
-            let mut changes = crate::activation_costs::CostChanges::default();
-            changes.add(g, cost, &change, &ctx);
-            changes.apply(cost, |_, _, _| crate::cost_rules::Half::Colorless);
-        }
     }
 }
 

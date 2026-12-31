@@ -3728,8 +3728,6 @@ impl Game {
                 h.put_back(&mut cost);
             }
             let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
-            // Changes applied after all others.
-            crate::kw::global_spell_cost(self, p, card, &mut cost);
             (cost, x_left)
         };
         crate::hybrid_halves::reduced(self, announced, &cost, &|cost| {

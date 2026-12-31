@@ -218,12 +218,6 @@ pub trait KeywordRules: Sync + Send {
         x: u32,
     ) {
     }
-    /// Changes to the total cost of `card` cast by `p` applied after every other cost
-    /// increase and reduction (CR 601.2f), e.g. the reduction a card about to be cast
-    /// would gain as it's put on the stack (a minimum total cost,
-    /// [`GameRule::MinimumSpellCost`], applies after these). Called for every registered
-    /// implementation.
-    fn global_spell_cost(&self, g: &Game, p: PlayerId, card: ObjectId, cost: &mut Cost) {}
     /// Where a resolved instant/sorcery goes, if the keyword changes it.
     fn resolved_destination(
         &self,
@@ -974,13 +968,6 @@ pub fn cost_reductions(
         }
     }
     chosen_permanent::reduce(g, p, card, chars, opt, cost);
-}
-
-/// See [`KeywordRules::global_spell_cost`].
-pub fn global_spell_cost(g: &Game, p: PlayerId, card: ObjectId, cost: &mut Cost) {
-    for r in registry() {
-        r.global_spell_cost(g, p, card, cost);
-    }
 }
 
 /// What sent a resolved instant or sorcery spell elsewhere instead of its being put into its
