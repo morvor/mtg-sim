@@ -3083,7 +3083,9 @@ impl Game {
     pub(crate) fn momentary_state(&mut self) {
         if self.result.is_none() {
             crate::attach::detach_orphans(self);
+            let before = crate::settle_export::pending_orders(self);
             self.check_state_triggers();
+            crate::settle_export::after_momentary_state(self, &before);
         }
     }
 
