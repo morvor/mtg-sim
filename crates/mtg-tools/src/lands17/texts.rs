@@ -3,25 +3,39 @@
 //! The texts of `abilities.csv` are Arena's wording of (mostly) the Oracle text, with
 //! `CARDNAME` for the object. Ours are the compiled abilities' blocks of normalized Oracle
 //! text. Both become a [`key`]; two keys that differ may still be the same ability worded
-//! differently ([`alike`]).
+//! differently ([`likeness`]).
 
-use mtg_engine::ability::{Ability, AbilityKind};
+use mtg_engine::ability::Ability;
 use mtg_engine::card::Layout;
+use mtg_engine::keyword_impls::derived_abilities;
+use mtg_engine::keywords::{Keyword, KeywordKind};
 use mtg_engine::object::Characteristics;
 use mtg_engine::oracle::{self, CompileContext};
 use mtg_engine::types::{CardType, CardTypeSet, TypeLine};
+use regex::Regex;
 use std::collections::BTreeSet;
+use std::sync::OnceLock;
 
 /// A text reduced to what the comparison looks at: lowercase words, symbols and numbers,
-/// without the ability word before it.
+/// without the ability word before it, the level that gives it (a Class's or a Station
+/// card's, which each side writes its own way) or a loyalty cost (not in Arena's texts).
 pub fn fold(text: &str) -> String {
+    static LEVEL: OnceLock<Regex> = OnceLock::new();
+    let level = LEVEL.get_or_init(|| {
+        Regex::new(
+            r"^((stationlevel|classlevel) \d+\+ |\d+\} |(\{[^}]*\})+ level \d |[+-]?(\d+|x) |triggered )",
+        )
+        .unwrap()
+    });
     let text = oracle::strip_ability_word(text).to_lowercase();
     let text = text.replace("once each turn", "once per turn");
-    text.split(|c: char| !(c.is_alphanumeric() || "{}~+-/'".contains(c)))
+    let text = text
+        .split(|c: char| !(c.is_alphanumeric() || "{}~+-/'".contains(c)))
         .map(|w| w.trim_matches('\''))
         .filter(|w| !w.is_empty() && *w != "-")
         .collect::<Vec<_>>()
-        .join(" ")
+        .join(" ");
+    level.replace(&text, "").replace("this token", "~")
 }
 
 /// The key of Arena's text of an ability on an object called `name`.
@@ -48,17 +62,48 @@ pub fn type_line(ch: &Characteristics) -> TypeLine {
 }
 
 /// The keys of an object's abilities (a block compiled to several abilities is one; a list
-/// of keywords is one each).
+/// of keywords is one each). The abilities a keyword stands for are the keyword's.
 pub fn our_keys(abilities: &[Ability]) -> BTreeSet<String> {
+    let keywords: Vec<&Keyword> = abilities.iter().filter_map(|a| a.keyword()).collect();
+    let meant: BTreeSet<String> = (keywords.iter())
+        .flat_map(|k| derived_abilities(k))
+        .map(|a| a.text.clone())
+        .collect();
+    // Changeling's characteristic-defining ability.
+    let of_keyword =
+        |text: &str| (keywords.iter()).any(|k| text.starts_with(&format!("{} (", k.kind.name())));
     let mut out = BTreeSet::new();
     for a in abilities {
-        if matches!(a.kind, AbilityKind::Keyword(_)) && !a.text.contains('"') {
-            out.extend(a.text.split(", ").map(fold));
-        } else {
-            out.insert(fold(&a.text));
+        match a.keyword() {
+            Some(k) => {
+                out.insert(keyword_key(k, &a.text));
+            }
+            None if meant.contains(&a.text) || of_keyword(&a.text) => {}
+            None => {
+                out.insert(fold(&a.text));
+            }
         }
     }
     out
+}
+
+/// The key of a keyword ability: its part of the block it's in, which may be a list
+/// ("Flying, ward {2}"), or its name for one an effect gave.
+fn keyword_key(k: &Keyword, text: &str) -> String {
+    let name = k.kind.name().to_lowercase();
+    let lower = text.to_lowercase();
+    let starts =
+        |part: &str| (KeywordKind::ALL.iter()).any(|k| part.starts_with(&k.name().to_lowercase()));
+    if text.contains('"') || !lower.split(", ").all(starts) {
+        return fold(text);
+    }
+    // One given without its text ("has ward {1}").
+    let mana = k.cost.as_ref().and_then(|c| c.mana.as_ref());
+    if let (true, Some(m)) = (lower == name, mana) {
+        return fold(&format!("{name} {m}").to_lowercase());
+    }
+    let part = lower.split(", ").find(|p| p.starts_with(&name));
+    fold(part.unwrap_or(if lower.contains(&name) { &lower } else { &name }))
 }
 
 /// How much two keys have in common: shared words, of all their words.
@@ -78,11 +123,6 @@ pub fn likeness(a: &str, b: &str) -> f64 {
         }
     }
     same as f64 / (a.len() + b.len() - same).max(1) as f64
-}
-
-/// Two keys alike enough to be one ability in different words.
-pub fn alike(a: &str, b: &str) -> bool {
-    likeness(a, b) >= 0.5
 }
 
 /// Pairs what is left of two lists of keys once equal ones are gone: the pairs worded
@@ -168,7 +208,7 @@ mod tests {
         );
         assert_eq!(pairs.len(), 1);
         assert_eq!((a, b), (vec!["flying".into()], vec!["haste".into()]));
-        assert!(!alike("when ~ enters draw a card", "{t} add {g}"));
+        assert!(likeness("when ~ enters draw a card", "{t} add {g}") < 0.5);
     }
 
     #[test]

@@ -20,6 +20,9 @@ const ATTACKER: u32 = 111;
 const TITAN: u32 = 112;
 const TOKEN: u32 = 113;
 const FOREST: u32 = 114;
+const UPKEEP: u32 = 115;
+const ENDS: u32 = 116;
+const RAIDER: u32 = 117;
 const DRAWS: u32 = 9001;
 const PUMPS: u32 = 9002;
 const GAINS: u32 = 9003;
@@ -40,6 +43,9 @@ fn world() -> World {
         (ATTACKER, "Healer's Hawk"),
         (TITAN, "Attended Knight"),
         (FOREST, "Forest"),
+        (UPKEEP, "Ravenous Giant"),
+        (ENDS, "Troublesome Spirit"),
+        (RAIDER, "Infectious Horror"),
     ] {
         let card = LandsCard {
             name: name.into(),
@@ -59,7 +65,22 @@ fn world() -> World {
     for (id, text) in [
         (DRAWS, "When CARDNAME enters, draw a card."),
         (PUMPS, "{2}{G}: CARDNAME gets +1/+1 until end of turn."),
-        (GAINS, "When CARDNAME enters, create a 1/1 white Soldier creature token."),
+        (
+            9004,
+            "At the beginning of your upkeep, CARDNAME deals 1 damage to you.",
+        ),
+        (
+            9005,
+            "Whenever CARDNAME attacks, each opponent loses 2 life.",
+        ),
+        (
+            9006,
+            "At the beginning of your end step, tap all lands you control.",
+        ),
+        (
+            GAINS,
+            "When CARDNAME enters, create a 1/1 white Soldier creature token.",
+        ),
     ] {
         map.abilities.insert(id, text.into());
     }
@@ -101,9 +122,8 @@ fn the_command_line() {
 #[test]
 fn what_a_card_can_cost() {
     let w = world();
-    let of = |id| -> BTreeSet<u32> {
-        (costs::standard_amounts(&w.card(id), 100).into_keys()).collect()
-    };
+    let of =
+        |id| -> BTreeSet<u32> { (costs::standard_amounts(&w.card(id), 100).into_keys()).collect() };
     assert_eq!(of(SHOCK), BTreeSet::from([1]));
     // Kicker {4}.
     assert_eq!(of(LIGHTNING), BTreeSet::from([1, 5]));
@@ -124,7 +144,9 @@ fn what_tells_a_cost() {
         t.mana[0] = 2.0;
         f(&mut t);
         let r = play(&w, vec![t]);
-        r.paid.get(&BEARS).map(|m| m.keys().copied().collect::<Vec<_>>())
+        r.paid
+            .get(&BEARS)
+            .map(|m| m.keys().copied().collect::<Vec<_>>())
     };
     assert_eq!(paid(&|_| ()), Some(vec![2]));
     // A second spell, an ability that takes mana, one that isn't known, a creature that
@@ -181,6 +203,37 @@ fn a_trigger_listed_or_missing() {
 }
 
 #[test]
+fn triggers_of_steps_and_attacks() {
+    let w = world();
+    let due = |card: u32, attacks: bool, active: usize| {
+        let mut a = turn(0);
+        a.creatures[0] = vec![card];
+        let mut b = turn(1);
+        b.creatures[0] = vec![card];
+        let mut c = turn(0);
+        c.number = 2;
+        c.creatures[0] = vec![card];
+        if attacks {
+            c.attacked = vec![card];
+            c.unblocked = vec![card];
+        }
+        let turns = if active == 0 {
+            vec![b.clone(), c]
+        } else {
+            vec![a, b]
+        };
+        let r = play(&w, turns);
+        let ours = r.triggers.ours.into_iter();
+        ours.flat_map(|(_, o)| o.at).collect::<Vec<_>>()
+    };
+    assert_eq!(due(UPKEEP, false, 0), [triggers::When::Upkeep]);
+    assert_eq!(due(UPKEEP, false, 1), []);
+    assert_eq!(due(ENDS, false, 0), [triggers::When::EndStep]);
+    assert_eq!(due(RAIDER, true, 0), [triggers::When::Attack]);
+    assert_eq!(due(RAIDER, false, 0), []);
+}
+
+#[test]
 fn a_trigger_nothing_explains() {
     // Nothing entered, but the ability is listed.
     let w = world();
@@ -190,7 +243,9 @@ fn a_trigger_nothing_explains() {
     idle.attacked = vec![VISIONARY];
     idle.unblocked = vec![VISIONARY];
     idle.abilities[0] = vec![DRAWS];
-    let r = play(&w, vec![visionary(true), turn(1), idle]);
+    let mut between = turn(1);
+    between.creatures[0] = vec![VISIONARY];
+    let r = play(&w, vec![visionary(true), between, idle]);
     let t = r.triggers.theirs.values().next().unwrap();
     assert_eq!((t.listed, t.unexplained.n), (2, 1));
 }

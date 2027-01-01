@@ -44,6 +44,31 @@ pub struct HalfTurn {
 }
 
 impl HalfTurn {
+    /// Changes every card id.
+    pub fn map_cards(&mut self, f: impl Fn(u32) -> u32) {
+        let lists = [
+            &mut self.lands_played,
+            &mut self.creatures_cast,
+            &mut self.noncreatures_cast,
+            &mut self.attacked,
+            &mut self.blocked,
+            &mut self.unblocked,
+            &mut self.blocking,
+            &mut self.discarded,
+            &mut self.hand,
+        ];
+        let of_each = [
+            &mut self.instants_cast,
+            &mut self.killed_combat,
+            &mut self.killed_other,
+            &mut self.lands,
+            &mut self.creatures,
+            &mut self.noncreatures,
+        ];
+        for v in lists.into_iter().chain(of_each.into_iter().flatten()) {
+            v.iter_mut().for_each(|x| *x = f(*x));
+        }
+    }
     /// The permanents a player has at the end of the turn.
     pub fn board(&self, player: usize) -> impl Iterator<Item = u32> + '_ {
         [&self.lands, &self.creatures, &self.noncreatures]

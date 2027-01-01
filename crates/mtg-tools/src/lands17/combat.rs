@@ -20,6 +20,9 @@ use std::collections::BTreeMap;
 /// The most ways of blocking tried.
 const WAYS: usize = 400;
 
+/// Why an attacker isn't judged: it may have been face down.
+pub const HIDDEN: &str = "maybe face down";
+
 /// The active player's board before combat: what they had, and what they cast.
 pub fn before_combat(world: &World, s: &Spot, step: Step) -> Board {
     let a = s.now.active;
@@ -70,17 +73,26 @@ pub fn check(world: &World, s: &Spot, attacks: &mut Tally, blocks: &mut Tally) {
     let mut b = before_combat(world, s, Step::DeclareAttackers);
     let found = find(&b, a, &t.attacked);
     let defender = Entity::Player(PlayerId(d as u8));
+    let face_down = super::face_down(s, a);
     let mut all = true;
     let mut decl = Vec::new();
     for (id, o) in t.attacked.iter().zip(&found) {
         let card = world.card(*id);
         let why = match o {
             None if card.def.is_none() => "unknown here",
+            None if face_down => HIDDEN,
             None => "wasn't there before combat",
             Some(o) => {
                 let ob = b.t.g.obj(*o);
+                // Crewed.
+                if !ob.is_creature() && ob.chars.has_subtype("Vehicle") {
+                    attacks.add(&card, "", s);
+                    all = false;
+                    continue;
+                }
                 match b.t.g.can_attack(*o) {
                     true => "",
+                    false if !ob.is_creature() && face_down => HIDDEN,
                     false if !ob.is_creature() => "not a creature",
                     false if ob.has_keyword(KeywordKind::Defender) => "defender",
                     false if ob.summoning_sick && !ob.has_keyword(KeywordKind::Haste) => {
@@ -161,6 +173,10 @@ fn check_blocks(world: &World, s: &Spot, b: &mut Board, blocks: &mut Tally) {
         return;
     }
     let (a, d) = (t.active, 1 - t.active);
+    // Any of them may have been a face-down creature.
+    if super::face_down(s, a) || super::face_down(s, d) {
+        return;
+    }
     let everyone: Vec<u32> = t.blocked.iter().chain(&t.unblocked).copied().collect();
     // A creature that came otherwise (a token made this turn, one with flash) is put there.
     for (p, ids) in [(a, &everyone), (d, &t.blocking)] {
@@ -192,7 +208,13 @@ fn check_blocks(world: &World, s: &Spot, b: &mut Board, blocks: &mut Tally) {
     let g = &b.t.g;
     let blocked = &attackers[..t.blocked.len()];
     let can: Vec<Vec<ObjectId>> = (blockers.iter())
-        .map(|x| blocked.iter().copied().filter(|a| g.can_block(*x, *a)).collect())
+        .map(|x| {
+            blocked
+                .iter()
+                .copied()
+                .filter(|a| g.can_block(*x, *a))
+                .collect()
+        })
         .collect();
     let mut fine = true;
     for (i, id) in t.blocking.iter().enumerate() {

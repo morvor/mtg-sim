@@ -60,14 +60,9 @@ impl<R: BufRead> Reader<R> {
                 self.ends.push(self.text.len());
                 break;
             }
-            let mut line: &[u8] = &self.line;
-            if !quoted {
-                while let [rest @ .., b'\n' | b'\r'] = line {
-                    line = rest;
-                }
-                if line.is_empty() {
-                    continue;
-                }
+            let line: &[u8] = &self.line;
+            if !quoted && line.iter().all(|c| matches!(c, b'\n' | b'\r')) {
+                continue;
             }
             let mut i = 0;
             while i < line.len() {

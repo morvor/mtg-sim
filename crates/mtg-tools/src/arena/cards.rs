@@ -132,12 +132,11 @@ impl CardMap {
     /// An ability id's text compiled for an object that has it, if our compiler reads all
     /// of it.
     pub fn ability(&self, id: u32) -> Option<Arc<Vec<Ability>>> {
+        let text = self.abilities.get(&id)?;
         if let Some(a) = self.compiled.lock().unwrap().get(&id) {
             return a.clone();
         }
-        let a = (self.abilities.get(&id))
-            .and_then(|t| texts::compile(t, "CARDNAME", &texts::creature()))
-            .map(Arc::new);
+        let a = texts::compile(text, "CARDNAME", &texts::creature()).map(Arc::new);
         self.compiled.lock().unwrap().insert(id, a.clone());
         a
     }
@@ -234,6 +233,11 @@ impl CardMap {
     /// An id in the maps before 17lands' (1, 2).
     fn before(&self, grp: u32) -> Option<(&str, Via)> {
         if let Some(n) = self.extra.get(&grp) {
+            // A reversible printing, with the same card on both sides, is called "X // X".
+            let n = match n.split_once(" // ") {
+                Some((a, b)) if a == b => a,
+                _ => n,
+            };
             return Some((n, Via::GrpMap));
         }
         self.scryfall.get(&grp).map(|n| (n.as_str(), Via::Scryfall))
@@ -241,7 +245,10 @@ impl CardMap {
 
     /// A directly mapped id (1 to 3).
     pub fn direct(&self, grp: u32) -> Option<(&str, Via)> {
-        let lands = self.lands.get(&grp).map(|l| (l.name.as_str(), Via::Lands17));
+        let lands = self
+            .lands
+            .get(&grp)
+            .map(|l| (l.name.as_str(), Via::Lands17));
         // Scryfall gives some ids of changed cards to the card they were changed from.
         if lands.is_some_and(|(n, _)| n.starts_with("A-")) {
             return lands;

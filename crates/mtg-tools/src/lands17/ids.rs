@@ -128,7 +128,10 @@ mod tests {
         let Some(Ids::Cards(m)) = read(cards.as_bytes()).unwrap() else {
             panic!("not read as a list of cards")
         };
-        assert_eq!((m[&7].name.as_str(), m[&7].token), ("Bear, the Large", false));
+        assert_eq!(
+            (m[&7].name.as_str(), m[&7].token),
+            ("Bear, the Large", false)
+        );
         assert_eq!((m[&8].set.as_str(), m[&8].token), ("tabc", true));
         assert_eq!(m[&8].types, "Creature - Bear");
         let abilities = "id,text\n8,Flying\n17,None\n900,\"{oT}: Add {oG}, or\nnot.\"\n";
@@ -137,7 +140,12 @@ mod tests {
         };
         assert_eq!(m.keys().copied().collect::<Vec<_>>(), [8, 900]);
         assert_eq!(m[&900], "{T}: Add {G}, or\nnot.");
-        for other in ["", "7\tLarge Bear\tabc\n", "{\"7\": \"Large Bear\"}", "id,x\n"] {
+        for other in [
+            "",
+            "7\tLarge Bear\tabc\n",
+            "{\"7\": \"Large Bear\"}",
+            "id,x\n",
+        ] {
             assert_eq!(read(other.as_bytes()).unwrap(), None, "{other:?}");
         }
     }

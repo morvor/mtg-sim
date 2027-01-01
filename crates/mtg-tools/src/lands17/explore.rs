@@ -71,9 +71,11 @@ fn answers(d: &Decision) -> Vec<Answer> {
             max,
             ..
         } => match repeatable {
-            true => {
-                numbers(i64::from(*min), i64::from(max.unwrap_or(4)).min(*min as i64 + 4)).collect()
-            }
+            true => numbers(
+                i64::from(*min),
+                i64::from(max.unwrap_or(4)).min(*min as i64 + 4),
+            )
+            .collect(),
             false => vec![Answer::Bool(false), Answer::Bool(true)],
         },
         Decision::YesNo { .. } => vec![Answer::Bool(false), Answer::Bool(true)],
@@ -149,6 +151,7 @@ pub fn with_attack(g: &Game, attack: Vec<(ObjectId, Entity)>, see: impl FnOnce(&
     g.run_until(30, |g| {
         g.turn.step == Step::DeclareAttackers && g.turn.stage == Stage::Priority
     });
+    g.settle();
     see(&g);
 }
 

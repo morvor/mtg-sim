@@ -56,7 +56,8 @@ pub fn judge_costs(
                     out.lock().unwrap().3 += of;
                     continue;
                 }
-                let ours = costs::standard_amounts(&c, WAYS);
+                let mut ours = costs::standard_amounts(&c, WAYS);
+                costs::with_other_door(&c, &mut ours);
                 let mut found = Vec::new();
                 let mut reached = 0;
                 for (mana, s) in paid.iter() {
@@ -99,7 +100,8 @@ pub fn judge_costs(
         }
     });
     let mut out = out.into_inner().unwrap();
-    out.0.sort_by_key(|u| (std::cmp::Reverse(u.n), u.card, u.mana));
+    out.0
+        .sort_by_key(|u| (std::cmp::Reverse(u.n), u.card, u.mana));
     out
 }
 
@@ -165,7 +167,11 @@ fn triggers_report(world: &World, a: &Args, r: &Results, shown: usize, out: &mut
         t.no_id.len(),
         t.no_id.values().sum::<usize>()
     );
-    let mut missing: Vec<_> = t.ours.iter().filter(|(_, o)| o.missing.n >= a.min).collect();
+    let mut missing: Vec<_> = t
+        .ours
+        .iter()
+        .filter(|(_, o)| o.missing.n >= a.min)
+        .collect();
     missing.sort_by_key(|(k, o)| {
         let share = 1000 * o.missing.n / o.due.max(1);
         (std::cmp::Reverse(share), (*k).clone())
@@ -204,11 +210,17 @@ fn triggers_report(world: &World, a: &Args, r: &Results, shown: usize, out: &mut
     for (i, ((id, key, ability), o)) in extra.iter().enumerate() {
         let _ = writeln!(
             out,
-            "  {} ({id}): {}/{} ({:.0}%): {key:?}; id {ability}",
+            "  {} ({id}): {}/{} ({:.0}%){}: {key:?}; id {ability}",
             world.card(*id).name,
             o.unexplained.n,
             o.listed,
-            percent(o.unexplained.n, o.listed)
+            percent(o.unexplained.n, o.listed),
+            // What it asks for may not be told.
+            if key.contains(" if ") || key.contains(" while ") {
+                " conditional"
+            } else {
+                ""
+            }
         );
         if i < shown {
             places(world, &o.unexplained, 1, out);
@@ -238,7 +250,9 @@ fn tally_report(world: &World, a: &Args, t: &Tally, what: &str, shown: usize, ou
     }
     let mut all: Vec<_> = (t.of.iter())
         .flat_map(|(id, (n, why))| why.iter().map(move |(w, s)| (*id, *n, w, s)))
-        .filter(|(_, _, w, s)| s.n >= a.min && *w != "unknown here")
+        .filter(|(_, _, w, s)| {
+            s.n >= a.min && !["unknown here", super::combat::HIDDEN].contains(&w.as_str())
+        })
         .collect();
     all.sort_by_key(|(id, n, w, s)| (std::cmp::Reverse(1000 * s.n / (*n).max(1)), *id, *w));
     for (i, (id, n, w, s)) in all.iter().enumerate() {

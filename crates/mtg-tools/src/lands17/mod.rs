@@ -248,6 +248,12 @@ pub fn parse_args(args: &[String]) -> Option<Args> {
     (!out.files.is_empty()).then_some(out)
 }
 
+/// Whether a player has a face-down permanent at either end of the half-turn. It may be any
+/// of their cards: turned face up, or as the lists of what attacked and blocked name it.
+fn face_down(s: &Spot, p: usize) -> bool {
+    (s.before.board(p).chain(s.now.board(p))).any(|x| x == board::FACE_DOWN)
+}
+
 /// The graveyards after a half-turn, as far as the columns tell.
 fn bury(world: &World, yards: &mut [Vec<u32>; 2], t: &HalfTurn) {
     for (p, yard) in yards.iter_mut().enumerate() {
@@ -327,7 +333,16 @@ fn read_file(world: &World, a: &Args, path: &Path) -> Result<Results, String> {
     while let Some(row) = r.read().map_err(err)? {
         n += 1;
         if n % a.every == 0 {
-            let g = columns.game(&row);
+            let mut g = columns.game(&row);
+            for t in &mut g.turns {
+                t.map_cards(|id| world.one(id));
+                // A card that's no creature among the creatures is face down.
+                for x in t.creatures.iter_mut().flatten() {
+                    if !world.card(*x).may_be_creature() {
+                        *x = board::FACE_DOWN;
+                    }
+                }
+            }
             check_game(world, a, &format!("{name} #{n}"), &g, &mut out);
         }
     }

@@ -102,7 +102,7 @@ const KEYWORDS: [(u32, KeywordKind); 18] = [
 ];
 
 fn keyword_ability(k: KeywordKind) -> Ability {
-    AbilityDef::new(AbilityKind::Keyword(Keyword::new(k)), format!("{k:?}"))
+    AbilityDef::new(AbilityKind::Keyword(Keyword::new(k)), k.name())
 }
 
 /// Arena's numbers of the abilities an object has now (0 for an entry without one): its
@@ -671,6 +671,13 @@ fn counter_kind(n: i64) -> Option<&'static str> {
     }
 }
 
+/// The kind of a counter that gives an ability: the keyword's name.
+fn keyword_counter(cards: &CardMap, a: &Annotation) -> Option<String> {
+    let n = u32::try_from(a.int("grpid")?).ok()?;
+    let k = keyword_of(n).or_else(|| KeywordKind::from_name(cards.abilities.get(&n)?))?;
+    Some(k.name().to_lowercase())
+}
+
 /// Which battlefield objects are real, and what effects we don't have do to the real ones.
 pub fn classify(s: &ArenaState, cards: &CardMap) -> Classes {
     let mut placed = BTreeMap::new();
@@ -712,7 +719,14 @@ pub fn classify(s: &ArenaState, cards: &CardMap) -> Classes {
             let src_real = !resolved
                 && a.affector
                     .is_some_and(|x| matches!(placed.get(&x), Some(Placed::Real { .. })));
-            if src_real {
+            // But what a permanent gives of a card exiled with it we don't know: which
+            // card that is isn't among what we place.
+            let of_exiled = a.is("AddAbility")
+                && (a.int("originalAbilityObjectZcid"))
+                    .and_then(|x| s.zone_of(u32::try_from(x).ok()?))
+                    .is_some_and(|z| z.kind == "Exile")
+                && (a.affected.iter()).all(|x| carried(s, cards, a, *x).is_some());
+            if src_real && !of_exiled {
                 continue;
             }
             for x in &a.affected {
@@ -923,6 +937,8 @@ pub fn build(s: &ArenaState, cards: &CardMap) -> Result<Built, Reason> {
                     (Some(7), _) => obj::stat(&s.objects[x], "loyalty")
                         .is_none()
                         .then(|| counters::LOYALTY.to_string()),
+                    // A keyword counter (CR 122.1b).
+                    _ if a.is("AddAbility") => keyword_counter(cards, a),
                     (_, Placed::Real { def, .. }) => only_counter_kind(def),
                     _ => None,
                 };

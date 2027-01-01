@@ -97,7 +97,15 @@ fn standard(def: &Arc<CardDef>) -> Vec<(Game, ObjectId)> {
                 place(g, p, d, Zone::Battlefield);
             }
             let plain = [
-                (bear("an artifact creature", &[Artifact, Creature], Some((5, 5)), &[]), 2),
+                (
+                    bear(
+                        "an artifact creature",
+                        &[Artifact, Creature],
+                        Some((5, 5)),
+                        &[],
+                    ),
+                    2,
+                ),
                 (bear("an artifact", &[Artifact], None, &[]), 2),
                 (bear("an enchantment", &[Enchantment], None, &[]), 1),
             ];
@@ -109,7 +117,14 @@ fn standard(def: &Arc<CardDef>) -> Vec<(Game, ObjectId)> {
             for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
                 place(g, p, card(land), Zone::Battlefield);
             }
-            for name in ["Grizzly Bears", "Shock", "Divination", "Forest", "Ornithopter", "Pacifism"] {
+            for name in [
+                "Grizzly Bears",
+                "Shock",
+                "Divination",
+                "Forest",
+                "Ornithopter",
+                "Pacifism",
+            ] {
                 for _ in 0..2 {
                     place(g, p, card(name), Zone::Graveyard(p));
                 }
@@ -231,6 +246,23 @@ pub fn standard_amounts(c: &Card, budget: usize) -> BTreeMap<u32, String> {
         }
     }
     out
+}
+
+/// Adds to what a Room's door costs the mana to unlock the other one later in the turn
+/// (CR 709.5e), which no column tells.
+pub fn with_other_door(c: &Card, ours: &mut BTreeMap<u32, String>) {
+    let Some(def) = c.def.as_ref().filter(|d| d.faces.len() == 2) else {
+        return;
+    };
+    if !def.faces[0].chars.has_subtype("Room") {
+        return;
+    }
+    let other = def.faces[1 - c.face].chars.mana_cost.as_ref();
+    let more = other.map_or(0, |m| m.mana_value());
+    for n in ours.keys().copied().collect::<Vec<_>>() {
+        ours.entry(n + more)
+            .or_insert_with(|| "and unlocking the other door".into());
+    }
 }
 
 /// What the card could cost on the board it was seen cast on: as it was when the turn began,

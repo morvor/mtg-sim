@@ -153,8 +153,10 @@ fn ability_differences(
     let mut theirs = BTreeSet::new();
     for n in build::ability_numbers(&s.objects[&id]) {
         match cards.abilities.get(&n) {
+            // A mark of planeswalkers, no ability.
+            Some(t) if t == "Loyalty" => {}
             Some(t) => {
-                theirs.insert(texts::key(t, "CARDNAME", &types));
+                theirs.insert(texts::key(t, &chars.name, &types));
             }
             None => untexted += 1,
         }
@@ -681,23 +683,22 @@ pub fn combat_check_with(
     // Triggered abilities Arena put on the stack: abilities on the stack at the end of the
     // window that weren't before the step (one with no legal targets is created and
     // removed at once, CR 603.3d), by source.
-    let mut arena_trig: Vec<String> = arena_new_abilities(d)
-        .into_iter()
-        .filter(|x| b.is_real(*x))
-        .map(|x| b.name(x))
+    let arena_new: Vec<(u32, u32)> = (arena_new_abilities(d).into_iter())
+        .filter(|(x, _)| b.is_real(*x))
         .collect();
-    let mut our_trig: Vec<String> =
+    let mut arena_trig: Vec<String> = arena_new.iter().map(|(x, _)| b.name(*x)).collect();
+    let our_new: Vec<(u32, String)> =
         b.t.g
             .stack
             .iter()
             .filter_map(|s| match b.t.g.obj(*s).stack.as_ref().map(|i| &i.kind) {
-                Some(StackKind::Triggered { source, .. }) => Some(*source),
+                Some(StackKind::Triggered { source, ability }) => Some((*source, ability)),
                 _ => None,
             })
-            .filter_map(|src| find_arena(&b, src))
-            .filter(|x| b.is_real(*x))
-            .map(|x| b.name(x))
+            .filter_map(|(src, a)| Some((find_arena(&b, src)?, texts::fold(&a.text))))
+            .filter(|(x, _)| b.is_real(*x))
             .collect();
+    let mut our_trig: Vec<String> = our_new.iter().map(|(x, _)| b.name(*x)).collect();
     arena_trig.sort();
     our_trig.sort();
     if !arena_left.is_empty() {
@@ -718,6 +719,28 @@ pub fn combat_check_with(
         diffs.push(format!(
             "triggered abilities: Arena {arena_trig:?}, ours {our_trig:?}"
         ));
+    } else {
+        // The same objects' abilities: the same ones, where the texts are known.
+        let sources: BTreeSet<u32> = arena_new.iter().map(|(x, _)| *x).collect();
+        for x in sources {
+            let types = texts::type_line(&b.t.g.obj(b.ours[&x]).chars);
+            let theirs: Option<BTreeSet<String>> = (arena_new.iter().filter(|(y, _)| *y == x))
+                .map(|(_, n)| Some(texts::key(cards.abilities.get(n)?, &b.name(x), &types)))
+                .collect();
+            let Some(theirs) = theirs else { continue };
+            let ours = (our_new.iter().filter(|(y, _)| *y == x))
+                .map(|(_, k)| k.clone())
+                .collect();
+            let (_, only_theirs, only_ours) = texts::pair_up(&theirs, &ours);
+            features.push("which ability triggered compared");
+            compared += 1;
+            if !only_theirs.is_empty() || !only_ours.is_empty() {
+                diffs.push(format!(
+                    "{} triggered: Arena {only_theirs:?}, ours {only_ours:?}",
+                    b.name(x)
+                ));
+            }
+        }
     }
     if diffs.is_empty() {
         Outcome::Passed { compared }
@@ -754,8 +777,9 @@ fn names(b: &Built, ids: &BTreeSet<u32>) -> Vec<String> {
 }
 
 /// The sources (ids before any zone change in the window) of the abilities on Arena's
-/// stack at the end of the window that weren't on it before the step.
-pub fn arena_new_abilities(d: &DamageStep) -> Vec<u32> {
+/// stack at the end of the window that weren't on it before the step, with the abilities'
+/// ids.
+pub fn arena_new_abilities(d: &DamageStep) -> Vec<(u32, u32)> {
     let before: BTreeSet<u32> = d.pre.ids_in("Stack").into_iter().collect();
     let mut new_to_orig: HashMap<u32, u32> = HashMap::new();
     let mut created_by: HashMap<u32, u32> = HashMap::new();
@@ -795,7 +819,7 @@ pub fn arena_new_abilities(d: &DamageStep) -> Vec<u32> {
                     None => break,
                 }
             }
-            out.push(src);
+            out.push((src, super::state::obj::grp(o).unwrap_or(0)));
         }
     }
     out

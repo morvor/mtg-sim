@@ -1550,3 +1550,117 @@ fn a_known_kind_of_counter_isnt_taken_for_an_unknown_one() {
     let def = build::real_card("Moonshadow").unwrap();
     assert_eq!(build::only_counter_kind(&def), None);
 }
+
+/// 17lands' two lists, as made-up lines.
+fn lands(m: &mut CardMap) {
+    use crate::lands17::ids::{self, Ids};
+    let cards = "id,expansion,name,rarity,color_identity,mana_value,types,is_booster\n\
+        900001,TST,Runeclaw Bear,common,G,2,Creature - Bear,True\n\
+        900060,TST,Delver of Secrets,common,U,1,Creature - Human Wizard,True\n\
+        900061,TST,Insectile Aberration,common,U,0,Creature - Human Insect,False\n\
+        900062,TST,Stomp,rare,R,2,Instant - Adventure,False\n\
+        900063,TST,A-Elvish Visionary,common,G,2,Creature - Elf Shaman,True\n\
+        900064,TST,Bird,token,,0,Creature - Bird,False\n";
+    let abilities = "id,text\n\
+        555001,\"When CARDNAME dies, draw a card.\"\n\
+        555002,Ward {o2}\n\
+        555003,\"When CARDNAME enters, draw a card.\"\n\
+        555004,CARDNAME does what no card does.\n\
+        555005,{oT}: Add {oG}.\n";
+    for text in [cards, abilities] {
+        match ids::read(text.as_bytes()).unwrap() {
+            Some(Ids::Cards(c)) => m.lands.extend(c),
+            Some(Ids::Abilities(a)) => m.abilities.extend(a),
+            None => panic!("not read"),
+        }
+    }
+}
+
+#[test]
+fn lands17_names_what_the_other_maps_dont() {
+    let mut m = synthetic_cards();
+    m.extra.insert(900063, "Elvish Visionary".into());
+    lands(&mut m);
+    // The map before it wins, and the id is counted; but a card Arena changed is that one.
+    assert_eq!(m.direct(900001), Some(("Grizzly Bears", Via::GrpMap)));
+    assert_eq!(m.direct(900063), Some(("A-Elvish Visionary", Via::Lands17)));
+    let apart: Vec<u32> = m.disputed().iter().map(|d| d.0).collect();
+    assert_eq!(apart, [900001, 900063]);
+    // A back face, an Adventure: the card they're of. A token's name alone says nothing.
+    let of = |id: u32| m.resolve(&json!({"grpId": id}));
+    let double = "Delver of Secrets // Insectile Aberration".to_string();
+    assert_eq!(of(900060), Some((double.clone(), Via::Lands17)));
+    assert_eq!(of(900061), Some((double, Via::OtherFace)));
+    let giant = "Bonecrusher Giant // Stomp".to_string();
+    assert_eq!(of(900062), Some((giant, Via::Lands17)));
+    assert_eq!(of(900064), None);
+}
+
+#[test]
+fn abilities_are_compared_by_their_texts() {
+    // The Bears given "When this dies, draw a card" by a resolved ability.
+    let run = |listed: &[u32]| {
+        let (s, mut m) = edited(&[], |s| {
+            let details = json!({"grpid": 555001, "sourceAbilityGRPID": 1234});
+            annotate(s, 80, &["AddAbility", "LayeredEffect"], 500, 100, details);
+            let list: Vec<Value> = listed.iter().map(|n| json!({"grpId": n})).collect();
+            set(s, 100, "uniqueAbilities", json!(list));
+            set(s, 101, "uniqueAbilities", json!([{"grpId": 555005}]));
+        });
+        // Without the texts, they aren't known.
+        assert!(!build::build(&s, &m).unwrap().is_real(100));
+        lands(&mut m);
+        diffs(checks::static_check(&s, &m))
+    };
+    assert_eq!(run(&[555001]), [""; 0]);
+    let d = run(&[555002]);
+    assert!(d[0].contains(r#"only Arena: ["ward {2}"]"#), "{d:?}");
+    assert!(
+        d[0].contains(r#"only ours: ["when ~ dies draw a card"]"#),
+        "{d:?}"
+    );
+    assert!(run(&[])[0].contains("only ours"));
+    // An ability whose id has no text may be ours.
+    assert_eq!(run(&[123456]), [""; 0]);
+}
+
+#[test]
+fn tokens_with_known_ability_texts_are_rebuilt() {
+    use mtg_engine::keywords::KeywordKind::Ward;
+    let (s, mut m) = edited(&[], |s| {
+        add(s, bird(110, &[8, 555002]));
+        add(s, bird(111, &[8, 555004]));
+    });
+    assert!(!build::build(&s, &m).unwrap().is_real(110));
+    lands(&mut m);
+    let b = build::build(&s, &m).unwrap();
+    assert!(b.is_real(110) && b.placed[&110].derived());
+    assert!(b.t.g.obj(b.ours[&110]).has_keyword(Ward));
+    // One with a text our compiler doesn't read isn't.
+    assert!(!b.is_real(111));
+}
+
+#[test]
+fn keyword_counters_are_placed() {
+    use mtg_engine::keywords::KeywordKind::Flying;
+    let (s, m) = edited(&[], |s| {
+        let details = json!({"grpid": 8, "count": 1, "counter_type": 999});
+        annotate(s, 80, &["AddAbility", "Counter"], 4002, 100, details);
+    });
+    let b = build::build(&s, &m).unwrap();
+    assert!(b.t.g.obj(b.ours[&100]).has_keyword(Flying));
+}
+
+#[test]
+fn attached_reconfigure_equipment_is_no_creature() {
+    // Rabbit Battery attached to the Bears (CR 702.151b).
+    let (s, m) = edited(&[(900070, "Rabbit Battery")], |s| {
+        let battery = json!({"instanceId": 110, "grpId": 900070, "type": "GameObjectType_Card",
+            "ownerSeatId": 1, "controllerSeatId": 1, "cardTypes": ["CardType_Artifact"],
+            "subtypes": ["SubType_Equipment"], "color": ["CardColor_Red"], "name": 7070});
+        add(s, battery);
+        annotate(s, 80, &["Attachment"], 110, 100, json!({}));
+    });
+    let b = build::build(&s, &m).unwrap();
+    assert!(!b.t.g.obj(b.ours[&110]).is_creature());
+}

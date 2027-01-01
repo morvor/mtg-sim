@@ -9,13 +9,15 @@
 //! ability listed that no event could have put there, and that only one card there has, is one
 //! our engine would have missed.
 
-use super::board::{self, place, Board, Card, World};
+use super::board::{self, place, Board, Card, World, FACE_DOWN};
 use super::combat::{before_combat, find};
 use super::explore::explore;
 use super::texts;
 use super::{Seen, Spot};
 use mtg_engine::ability::AbilityKind;
+use mtg_engine::card::card;
 use mtg_engine::decision::Action;
+use mtg_engine::events::MoveCause;
 use mtg_engine::game::Game;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, StackKind, Zone};
@@ -178,8 +180,15 @@ impl<'a> Watch<'a> {
 /// What triggered on the earliest and on the latest board.
 #[derive(Default)]
 struct Findings {
+    /// The Rooms there: nothing of theirs is firm.
+    rooms: BTreeSet<u32>,
     firm: Vec<(Fired, When)>,
     may: BTreeSet<Fired>,
+}
+
+/// Whether a card is a whole Room: which of its doors were unlocked isn't told.
+fn whole_room(c: &Card) -> bool {
+    c.chars().is_some_and(|ch| ch.has_subtype("Room")) && c.name == c.full_name()
 }
 
 impl Findings {
@@ -187,7 +196,7 @@ impl Findings {
     fn add(&mut self, runs: Vec<Vec<Fired>>, when: When) {
         let Some(first) = runs.first() else { return };
         for f in first.iter().collect::<BTreeSet<_>>() {
-            if runs.iter().all(|r| r.contains(f)) {
+            if runs.iter().all(|r| r.contains(f)) && !self.rooms.contains(&f.1 .0) {
                 self.firm.push((f.clone(), when));
             }
         }
@@ -203,8 +212,9 @@ fn step_to(world: &World, b: &Board, step: Step) -> Vec<Fired> {
         1,
         |g| {
             g.run_until(60, |g| {
-                g.turn.step == step && g.turn.stage == Stage::Priority || !g.stack.is_empty()
-            })
+                g.turn.step == step && g.turn.stage == Stage::Priority
+            });
+            g.settle();
         },
         |g, _| {
             w.look(g);
@@ -291,15 +301,48 @@ fn deaths(world: &World, b: &Board, dead: &[Vec<ObjectId>]) -> Vec<Vec<Fired>> {
     out
 }
 
+/// Puts the cards known to be there into the graveyards, and one of each type.
+fn fill_graveyards(world: &World, s: &Spot, b: &mut Board) {
+    for p in 0..2 {
+        let pl = PlayerId(p as u8);
+        let known = s.graveyards[p]
+            .iter()
+            .filter_map(|x| world.card(*x).def.clone());
+        let types = ["Ornithopter", "Pacifism", "Shock", "Divination", "Forest"].map(card);
+        for d in known.chain(types) {
+            place(&mut b.t.g, pl, d, Zone::Graveyard(pl));
+        }
+    }
+    b.t.g.recompute();
+}
+
 /// Plays a half-turn's events.
 fn play(world: &World, s: &Spot) -> Findings {
     let t = s.now;
     let a = t.active;
     let mut f = Findings::default();
+    f.rooms = (0..2)
+        .flat_map(|p| around(s, p))
+        .filter(|x| whole_room(&world.card(*x)))
+        .collect();
     let earlier = [0, 1].map(|p| s.before.board(p).collect::<Vec<u32>>());
     let later = [0, 1].map(|p| t.board(p).collect::<Vec<u32>>());
+    // Everything there before or after, for what may have triggered.
+    let union = [0, 1].map(|p| {
+        let mut v = earlier[p].clone();
+        for (x, n) in board::counts(later[p].iter().copied()) {
+            let had = v.iter().filter(|y| **y == x).count();
+            v.extend(std::iter::repeat_n(x, n.saturating_sub(had)));
+        }
+        v
+    });
+    // The graveyards are empty on the earlier board and full on the others.
     let on = |of: &[Vec<u32>; 2], step| {
-        board::build(world, [&of[0], &of[1]], s.before.life, a, step)
+        let mut b = board::build(world, [&of[0], &of[1]], s.before.life, a, step);
+        if !std::ptr::eq(of, &earlier) {
+            fill_graveyards(world, s, &mut b);
+        }
+        b
     };
     let early = on(&earlier, Step::Untap);
     f.add(vec![step_to(world, &early, Step::Upkeep)], When::Upkeep);
@@ -350,20 +393,67 @@ fn play(world: &World, s: &Spot) -> Findings {
                 let b = on(of, Step::PrecombatMain);
                 runs.extend(cast(world, &b, p, &card, mana));
             }
-            f.add(runs, When::Cast);
+            // One that didn't stay may have been countered.
+            let gone = t.killed_combat[p].iter().chain(&t.killed_other[p]);
+            let whole = card.full_name();
+            let seen = (t.board(p).chain(gone.copied()))
+                .any(|x| x == *id || world.card(x).full_name() == whole);
+            match seen || card.chars().is_some_and(|c| !c.is_permanent_type()) {
+                true => f.add(runs, When::Cast),
+                false => f.may.extend(runs.into_iter().flatten()),
+            }
+        }
+    }
+    // A card that came without being played or cast, so far as the columns tell.
+    for p in 0..2 {
+        let had = board::counts(
+            (s.before.board(p))
+                .chain(t.cast(p))
+                .chain(t.lands_played.clone()),
+        );
+        let there = (t.board(p).chain(t.killed_combat[p].iter().copied()))
+            .chain(t.killed_other[p].iter().copied());
+        for (id, n) in board::counts(there) {
+            let card = world.card(id);
+            let Some(def) = card.def.as_ref().filter(|_| id != FACE_DOWN) else {
+                continue;
+            };
+            if n <= had.get(&id).copied().unwrap_or(0) {
+                continue;
+            }
+            let b = on(&earlier, Step::PrecombatMain);
+            let me = PlayerId(p as u8);
+            let mut g = b.t.g.clone();
+            let x = place(&mut g, me, def.clone(), Zone::Exile);
+            g.recompute();
+            let mut w = Watch::new(world, &b);
+            w.placed.insert(x, id);
+            let act = |g: &mut Game| {
+                g.move_object(x, Zone::Battlefield, MoveCause::Effect, Some(me));
+                g.settle();
+            };
+            explore(&g, 1, act, |g, _| {
+                w.look(g);
+                false
+            });
+            // (It may have been turned face up instead.)
+            f.may.extend(w.fired);
         }
     }
     let fight = before_combat(world, s, Step::PrecombatMain);
-    let begin = |b: &mut Board| {
-        b.to_step(a, Step::PrecombatMain);
-        step_to(world, b, Step::BeginningOfCombat)
-    };
-    let mut late = on(&later, Step::PrecombatMain);
     f.add(
         vec![
             step_to(world, &fight, Step::BeginningOfCombat),
-            begin(&mut on(&earlier, Step::PrecombatMain)),
-            begin(&mut late),
+            step_to(
+                world,
+                &on(&earlier, Step::PrecombatMain),
+                Step::BeginningOfCombat,
+            ),
+            step_to(
+                world,
+                &on(&later, Step::PrecombatMain),
+                Step::BeginningOfCombat,
+            ),
         ],
         When::BeginCombat,
     );
@@ -374,7 +464,7 @@ fn play(world: &World, s: &Spot) -> Findings {
         for full in [true, false] {
             let mut b = match full {
                 true => before_combat(world, s, Step::BeginningOfCombat),
-                false => on(&later, Step::BeginningOfCombat),
+                false => on(&union, Step::BeginningOfCombat),
             };
             let attackers = match full {
                 true => attackers.clone(),
@@ -415,7 +505,10 @@ fn play(world: &World, s: &Spot) -> Findings {
         }
     }
     let mut runs = Vec::new();
-    for b in [&on(&later, Step::PostcombatMain), &before_combat(world, s, Step::PostcombatMain)] {
+    for b in [
+        &on(&later, Step::PostcombatMain),
+        &before_combat(world, s, Step::PostcombatMain),
+    ] {
         runs.push(step_to(world, b, Step::End));
     }
     f.add(runs, When::EndStep);
@@ -475,8 +568,8 @@ pub fn check(world: &World, s: &Spot, out: &mut Triggers, enough: usize) {
     for p in 0..2 {
         let listed: BTreeSet<u32> = t.abilities[p].iter().copied().collect();
         let no_text = listed.iter().any(|x| !world.map.abilities.contains_key(x));
-        let firm: BTreeMap<&Which, BTreeSet<When>> =
-            (f.firm.iter().filter(|((q, _), _)| *q == p)).fold(BTreeMap::new(), |mut m, (x, w)| {
+        let firm: BTreeMap<&Which, BTreeSet<When>> = (f.firm.iter().filter(|((q, _), _)| *q == p))
+            .fold(BTreeMap::new(), |mut m, (x, w)| {
                 m.entry(&x.1).or_insert_with(BTreeSet::new).insert(*w);
                 m
             });
@@ -501,7 +594,9 @@ pub fn check(world: &World, s: &Spot, out: &mut Triggers, enough: usize) {
             let Some(text) = world.map.abilities.get(&id) else {
                 continue;
             };
-            if !text.starts_with("When") && !text.contains("At the beginning") && !text.contains("— When")
+            if !text.starts_with("When")
+                && !text.contains("At the beginning")
+                && !text.contains("— When")
             {
                 continue;
             }

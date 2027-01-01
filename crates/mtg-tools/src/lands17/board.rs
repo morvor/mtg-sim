@@ -12,7 +12,7 @@ use mtg_engine::card::{CardDb, CardDef};
 use mtg_engine::game::Game;
 use mtg_engine::object::{Characteristics, FaceState, ObjKind, Zone};
 use mtg_engine::testing::TestGame;
-use mtg_engine::turn::Step;
+use mtg_engine::turn::{Step, TurnState};
 use mtg_engine::types::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
@@ -33,6 +33,8 @@ pub struct Card {
     /// The id of the whole of a card with halves, whose halves have ids of their own.
     pub token: bool,
     pub problem: Option<&'static str>,
+    /// The types 17lands gives a token we don't know.
+    pub types: String,
 }
 
 impl Card {
@@ -44,8 +46,18 @@ impl Card {
     pub fn full_name(&self) -> &str {
         self.def.as_ref().map_or(&self.name, |d| &d.name)
     }
-    pub fn is(&self, t: CardType) -> bool {
-        self.chars().is_some_and(|c| c.is(t))
+    /// Whether the permanent can be a creature by itself: a creature card, a Vehicle, one
+    /// whose own text makes it one (a land that animates itself, a Spacecraft), or unknown.
+    pub fn may_be_creature(&self) -> bool {
+        let Some(def) = &self.def else { return true };
+        def.faces.iter().any(|f| {
+            let c = &f.chars;
+            c.is(CardType::Creature)
+                || c.is(CardType::Land)
+                || c.has_subtype("Vehicle")
+                || c.has_subtype("Spacecraft")
+                || c.rules_text.contains(" creature")
+        })
     }
     fn unknown(id: u32, name: &str, token: bool, problem: &'static str) -> Card {
         Card {
@@ -55,6 +67,7 @@ impl Card {
             face: 0,
             token,
             problem: Some(problem),
+            types: String::new(),
         }
     }
 }
@@ -69,6 +82,8 @@ pub struct World {
     ids: Mutex<HashMap<String, Arc<Vec<u32>>>>,
     /// The ability ids that take mana, or may.
     mana: BTreeSet<u32>,
+    /// One id for all the printings of a card.
+    one: HashMap<u32, u32>,
 }
 
 impl World {
@@ -82,13 +97,29 @@ impl World {
             let key = texts::key(text, "CARDNAME", &texts::creature());
             by_key.entry(key).or_default().push(*id);
         }
+        let apart: BTreeSet<u32> = map.disputed().into_iter().map(|d| d.0).collect();
+        let mut first: HashMap<&str, u32> = HashMap::new();
+        let mut one = HashMap::new();
+        // (A `BTreeMap`: the lowest id of a name comes first.)
+        for (id, l) in &map.lands {
+            if !l.token && !apart.contains(id) {
+                one.insert(*id, *first.entry(&l.name).or_insert(*id));
+            }
+        }
         World {
             map,
             cards: Mutex::default(),
             by_key,
             ids: Mutex::default(),
             mana,
+            one,
         }
+    }
+
+    /// The id standing for all the printings of the card an id is of (or of its face or
+    /// half).
+    pub fn one(&self, id: u32) -> u32 {
+        self.one.get(&id).copied().unwrap_or(id)
     }
 
     /// Whether an ability by Arena's id takes mana, or may for all its text tells.
@@ -151,18 +182,22 @@ impl World {
                 face: 0,
                 token: true,
                 problem: None,
+                types: String::new(),
             };
         }
         let lands = self.map.lands.get(&id);
-        let token = lands.is_some_and(|l| l.token);
+        if let Some(l) = lands.filter(|l| l.token) {
+            let types = l.types.clone();
+            return Card {
+                types,
+                ..token_card(id, l)
+            };
+        }
         let Some((mapped, _)) = self.map.by_id(id) else {
-            return Card::unknown(id, "?", token, "id without a name");
+            return Card::unknown(id, "?", false, "id without a name");
         };
         // 17lands names the face or half the id is of, Scryfall's map the card.
         let name = lands.map_or(mapped.as_str(), |l| &l.name);
-        if let Some(l) = lands.filter(|_| token) {
-            return token_card(id, l);
-        }
         if name.starts_with("A-") {
             return Card::unknown(id, name, false, "changed by Arena");
         }
@@ -186,6 +221,7 @@ impl World {
             def: Some(def),
             token: false,
             problem: None,
+            types: String::new(),
         }
     }
 }
@@ -214,6 +250,20 @@ fn face_down() -> Characteristics {
     ch
 }
 
+/// Something in the place of a token we don't know: a 1/1 with its types.
+fn stand_in(card: &Card) -> Characteristics {
+    let mut ch = face_down();
+    (ch.power, ch.toughness) = (Some(1), Some(1));
+    ch.name = card.name.as_str().into();
+    if card.types.contains("Artifact") {
+        ch.card_types.insert(CardType::Artifact);
+    }
+    if let Some((_, sub)) = card.types.split_once(" - ") {
+        ch.subtypes = sub.split_whitespace().map(Into::into).collect();
+    }
+    ch
+}
+
 /// A token, by its name and types, when they say what it is: a token named after a card is a
 /// copy of it, and our card data's tokens with the name and types are all alike.
 fn token_card(id: u32, l: &LandsCard) -> Card {
@@ -239,6 +289,7 @@ fn token_card(id: u32, l: &LandsCard) -> Card {
                     face: 0,
                     token: true,
                     problem: None,
+                    types: String::new(),
                 };
             }
         }
@@ -272,6 +323,7 @@ fn token_card(id: u32, l: &LandsCard) -> Card {
         face: 0,
         token: true,
         problem: None,
+        types: String::new(),
     }
 }
 
@@ -365,6 +417,12 @@ impl Board {
     pub fn put(&mut self, p: usize, card: &Card) -> Option<ObjectId> {
         let Some(def) = card.def.clone() else {
             self.missing[p].push(card.id);
+            // A token we don't know is still a creature, to be counted or targeted.
+            if card.token && card.types.contains("Creature") {
+                let d = Arc::new(CardDef::custom(stand_in(card)));
+                let x = place(&mut self.t.g, PlayerId(p as u8), d, Zone::Battlefield);
+                self.t.g.objects[x.0 as usize].kind = ObjKind::Token;
+            }
             return None;
         };
         let back = card.face == 1 && def.layout.is_double_faced();
@@ -382,6 +440,10 @@ impl Board {
         if card.token && card.id != FACE_DOWN {
             o.kind = ObjKind::Token;
         }
+        // Which doors of a Room are unlocked isn't told: both.
+        if def.faces[0].chars.has_subtype("Room") {
+            self.t.g.special.rooms.unlocked.insert(x, [true, true]);
+        }
         self.placed.push((p, card.id, x));
         Some(x)
     }
@@ -389,6 +451,10 @@ impl Board {
     /// Jumps to a step of a player's turn.
     pub fn to_step(&mut self, active: usize, step: Step) {
         self.t.set_step(PlayerId(active as u8), step);
+        if step == Step::Untap {
+            // The turn is before it, not over.
+            self.t.g.turn.schedule = TurnState::default_schedule();
+        }
         self.t.g.events.clear();
     }
 }
@@ -413,7 +479,10 @@ mod tests {
             ("{T}: Add {G} or {W}.", false),
             ("{1}, {T}: Add {G}{G}.", true),
             ("When CARDNAME enters, you may pay {2}.", true),
-            ("When CARDNAME enters, unless you pay its cost, sacrifice it.", true),
+            (
+                "When CARDNAME enters, unless you pay its cost, sacrifice it.",
+                true,
+            ),
             ("Equip {1}", true),
             ("When CARDNAME enters, draw a card.", false),
         ] {
