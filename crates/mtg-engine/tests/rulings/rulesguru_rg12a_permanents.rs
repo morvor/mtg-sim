@@ -354,7 +354,7 @@ fn null_rod_stops_equipping() {
 
 #[test]
 fn withengar_returns_with_undying_as_elbrus() {
-    cr!("702.93a", "712.14");
+    cr!("702.93a", "712.11");
     rulesguru!(507);
     let name = "Elbrus, the Binding Blade // Withengar Unbound";
     let mut t = game(&[name, "Go for the Throat", "Undying Evil"]);

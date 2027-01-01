@@ -152,7 +152,7 @@ fn a_revealed_miracle_card_can_be_taken_with_its_ability_on_the_stack() {
             t.answer_choose_moved(P1, &[o(stroke)]);
             t.resolve();
             let offered = choices(&t, P1, from);
-            assert!(offered[0].contains(&o(t.g.obj(stroke).id)) || offered[0].len() == 2);
+            assert_eq!(offered[0].len(), 2, "both nonland cards");
             // It's the bottom card of the library, and P0 has drawn another.
             assert_eq!(t.g.player(P0).library.first(), Some(&t.g.current(stroke)));
             assert!(t.in_hand(P0, "Forest"));
@@ -248,7 +248,11 @@ fn aether_rift_doesnt_find_a_card_discarded_with_madness() {
         assert_eq!(t.stack_len(), 1);
         t.answer_yes(P0, false);
         t.answer_yes(P1, false);
+        let from = t.asked().len();
         t.resolve();
+        for p in [P0, P1] {
+            assert_eq!(yes_no_since(&t, p, from), 1, "asked to pay 5 life");
+        }
         if card == "Grizzly Bears" {
             assert_eq!(t.zone(c), Zone::Battlefield);
             continue;

@@ -167,12 +167,7 @@ fn into_exile(
     assert_eq!(t.zone(card), Zone::Exile, "{first}");
     assert!(replacements(t, P1, from).is_empty());
     let mut asked = replacements(t, P0, from);
-    assert_eq!(
-        asked.len(),
-        1,
-        "one effect applies: {asked:?} {}",
-        t.dump_log()
-    );
+    assert_eq!(asked.len(), 1, "one choice: {asked:?}");
     (card, asked.remove(0))
 }
 

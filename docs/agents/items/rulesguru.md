@@ -69,6 +69,12 @@ trial before the first). Three more requests went out after that refusal, by a m
 although the first had been refused. So a later session waits five minutes between requests (`PAUSE` in `scripts/rulesguru_fetch.py`) and sends nothing
 more that day after the first refusal (the script keeps the date of a refusal in the download folder and won't run with that folder again that day).
 
+The last eight of rg-11 and the first 36 of rg-12, up to id 821 (rulesguru-7, first half, Jan 1): 35 agree, 8 covered, 1 differs (60: a card exiled until
+a phased-out permanent leaves, as that permanent's owner leaves the game; provisional `exiled-until-a-phased-out-permanent-leaves-the-game`). Three engine
+bugs: a spell resolving among three or more effects that replace its move to a graveyard had its controller choose twice (7419); "return it from your
+graveyard" found a card that went to exile instead (254: Aether Rift; also Pure Intentions and Sivriss, Nightmare Speaker); and the card of 60 returned only
+once something else happened. Also, a creature was offered others for a band that no legal band could have (620).
+
 For each question, in this order:
 1. Read the question and work out the answer from the CR in data/, the Oracle texts and the rulings **before** reading RulesGuru's.
 2. Write the test, asserting the answer the rules give (`cr!`, `ruling!`, `rulesguru!`), **before** running the engine on it. Never fit
