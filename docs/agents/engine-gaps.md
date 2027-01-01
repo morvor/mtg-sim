@@ -3607,9 +3607,16 @@ Each was worked out by an investigator and checked by a skeptic against the CR, 
 - Entries and tests without an engine change: Koh, the Face Stealer (98%); Corpse Augur with dredge (90%); Savage Beating outside combat (75%; its row says `out-of-scope`); Arena of Glory under Damping Sphere (95%); a note for The Madcap Jester; and
   Dunks' post in `impossible-choice-options-not-offered` and `unenterable-aura-not-chosen` quoted whole (D 3mfdd6vejtk24: "That seems like an oversight to me that we should fix").
 
+
 ## Left by xmage-tests-3, part 1 (Jan 1)
 
 - **A spell with {X} is never offered with an ability that depends on the mana value its X gives it** (M; 601.2b, 202.3e; `granted_casting_keyword` in `casting.rs`). Henzie "Toolbox" Torre: "Each creature spell you cast with mana value 4 or
   greater has blitz." The player announces the alternative cost and then X in the same step, so Walking Ballista ({X}{X}) can be cast with blitz for X = 2 or more, and an X of 1 makes the casting illegal (as 601.3a-b let a player consider
   the choices to come for prohibitions and flash). We look at the card with X as 0, so blitz isn't offered at all. The fix would offer it if some X makes the spell qualify, and keep X from being less. Plays it: XMage's
   `HenzieToolboxTorreTest#test_XCost_DoubleX_LowManaValue_CantUseBlitz` (its other tests of X need the translator's `getPermanent`).
+
+## Left by rulesguru-7, second half (Jan 1)
+
+- **The hidden-cards property leaves out the face-down components of a face-up merged permanent** (XS; older; `crates/mtg-api/src/hidden.rs`, `hidden_variant`).
+  It exchanges the cards of face-down permanents, spells and exiled cards with cards of a library and looks whether anything a player is shown changes, but
+  doesn't do so for a card that lies face down under one that mutated onto it, so it wouldn't notice if that card were shown.

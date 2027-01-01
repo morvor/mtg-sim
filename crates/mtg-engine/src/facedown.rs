@@ -40,7 +40,8 @@ pub fn face_down_spell_characteristics(kind: KeywordKind) -> Characteristics {
     kind_characteristics(kind.name())
 }
 
-fn kind_characteristics(kind: &str) -> Characteristics {
+/// The characteristics of an object face down by `kind` (one of [`FACE_DOWN_KINDS`], or "").
+pub(crate) fn kind_characteristics(kind: &str) -> Characteristics {
     let mut c = Characteristics {
         name: SmolStr::default(),
         power: Some(2),
@@ -186,11 +187,10 @@ pub fn reveal(g: &mut Game, id: ObjectId) {
             continue;
         }
         let owner = g.obj(o).owner;
-        let name = g
-            .obj(o)
-            .card
-            .as_ref()
-            .map_or_else(|| "a token".to_string(), |c| c.name.to_string());
+        let name = match &g.obj(o).card {
+            Some(c) if !g.obj(o).is_token() => c.name.to_string(),
+            _ => "a token".to_string(),
+        };
         g.log(|_| format!("{owner} reveals face-down {name}"));
         g.emit(Event::Custom {
             name: REVEALED.into(),
@@ -227,13 +227,24 @@ pub const REVEALED_CREATURE_CARD: &str = "facedown:revealed is a creature card";
 
 /// CR 708.12: an effect that needs information about a revealed face-down permanent uses
 /// the characteristics of the object itself, ignoring any continuous effects applying to
-/// it: those of the card (its face that would be up), or a token's own.
+/// it: those of the card (its face that would be up), or a token's own (CR 111.3). Those of a
+/// token that's a copy are what it copied, which needn't be what the card of that object says.
 pub fn revealed_characteristics(g: &Game, id: ObjectId) -> Characteristics {
     let o = g.obj(id);
     match &o.card {
+        Some(_) if o.is_token() => as_if_face_up(g, id).copiable,
         Some(card) => card.characteristics(FaceState::Front),
         None => o.base.clone(),
     }
+}
+
+/// What the face-down permanent `id` would be face up, with the effects that would apply to
+/// it.
+pub(crate) fn as_if_face_up(g: &Game, id: ObjectId) -> GameObject {
+    let mut h = g.clone();
+    h.objects[id.0 as usize].face_down = false;
+    h.recompute();
+    h.obj(id).clone()
 }
 
 fn it(ctx: &crate::eval::Ctx) -> Vec<ObjectId> {
@@ -263,7 +274,8 @@ pub fn custom_condition(g: &Game, name: &str, ctx: &crate::eval::Ctx) -> Option<
     Some(
         !objs.is_empty()
             && objs.iter().all(|o| {
-                g.obj(*o).card.is_some() && revealed_characteristics(g, *o).is(CardType::Creature)
+                // (A token isn't a card: CR 108.2b, 111.6.)
+                !g.obj(*o).is_token() && revealed_characteristics(g, *o).is(CardType::Creature)
             }),
     )
 }
@@ -317,11 +329,6 @@ pub fn turn_face_up(g: &mut Game, id: ObjectId, _special_action: bool) -> bool {
 pub fn turn_face_up_by(g: &mut Game, id: ObjectId, by: PlayerId) -> bool {
     let o = g.obj(id);
     if !o.face_down || o.zone != Zone::Battlefield {
-        return false;
-    }
-    // CR 708.8: a face-down permanent that's not a card (e.g. a manifested token) can't be
-    // turned face up unless it represents a card.
-    if o.card.is_none() {
         return false;
     }
     // "[Permanents] can't be turned face up" (CR 708.7).
