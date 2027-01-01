@@ -3,19 +3,15 @@
 //! paid, or whether the spell was kicked, finds that it was.
 
 use crate::r601_audit_common::{add_mana, supported};
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
+use mtg_engine::object::{CastMethod, ObjKind};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
 
 /// `p` casts the real card `name` with plenty of mana, paying its optional additional cost if `paid`.
-fn cast(
-    t: &mut TestGame,
-    p: PlayerId,
-    name: &str,
-    paid: bool,
-    target: Option<Entity>,
-) -> ObjectId {
+fn cast(t: &mut TestGame, p: PlayerId, name: &str, paid: bool, target: Option<Entity>) -> ObjectId {
     supported(name);
     let card = t.hand(p, name);
     for m in ManaType::ALL {
@@ -97,5 +93,68 @@ fn fraying_sanity_doesnt_count_copies_of_spells() {
         t.advance_to(P0, Step::End);
         t.resolve_all();
         assert_eq!(t.graveyard_size(P0), 4, "countered: {countered}");
+    }
+}
+
+/// Full Bore: "Target creature you control gets +3/+2 until end of turn. If that creature was cast
+/// for its warp cost, it also gains trample and haste until end of turn." Double Major copied Bygone
+/// Colossus's spell.
+#[test]
+fn a_copied_spell_was_cast_for_the_originals_warp_cost() {
+    cr!("707.10", "707.10f", "702.185a");
+    interp!("copied-spell-counts-as-cast-for-the-originals-costs");
+    for warped in [true, false] {
+        let mut t = TestGame::new(2);
+        supported("Bygone Colossus");
+        supported("Full Bore");
+        let colossus = t.hand(P0, "Bygone Colossus");
+        add_mana(&mut t, P0, ManaType::C, 9);
+        let spell = if warped {
+            let warp = CastMethod::Keyword(KeywordKind::Warp);
+            t.cast(P0, colossus).method(warp).go()
+        } else {
+            t.cast(P0, colossus).go()
+        };
+        cast(&mut t, P0, "Double Major", false, Some(spell.into()));
+        t.resolve();
+        t.resolve();
+        let token = t.named_on_battlefield("Bygone Colossus")[0];
+        assert_eq!(t.g.obj(token).kind, ObjKind::Token);
+        cast(&mut t, P0, "Full Bore", false, Some(token.into()));
+        t.resolve();
+        assert_eq!(t.pt(token), (12, 11));
+        for k in [KeywordKind::Trample, KeywordKind::Haste] {
+            let has = t.g.obj(token).chars.has_keyword(k);
+            assert_eq!(has, warped, "{k:?}, warped: {warped}");
+        }
+    }
+}
+
+/// Chorus of the Conclave: "As an additional cost to cast creature spells, you may pay any amount of
+/// mana. If you do, that creature enters with that many additional +1/+1 counters on it."
+#[test]
+fn an_additional_cost_another_permanent_offered_was_paid_for_the_copy() {
+    cr!("118.8", "707.10", "707.10f");
+    ruling!(
+        "Mendicant Core, Guidelight",
+        "The copy remembers any decisions that were made for the original spell as it was cast, including values chosen for X in its mana cost and whether any alternative or additional costs were chosen."
+    );
+    supported("Chorus of the Conclave");
+    supported("Memnite");
+    for paid in [3, 0] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Chorus of the Conclave");
+        let memnite = t.hand(P0, "Memnite");
+        add_mana(&mut t, P0, ManaType::G, 3);
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Number(paid));
+        let spell = t.cast(P0, memnite).go();
+        t.clear_answers();
+        cast(&mut t, P0, "Double Major", false, Some(spell.into()));
+        t.resolve_all();
+        let memnites = t.named_on_battlefield("Memnite");
+        assert_eq!(memnites.len(), 2);
+        for m in memnites {
+            assert_eq!(t.counters(m, "+1/+1") as i64, paid);
+        }
     }
 }

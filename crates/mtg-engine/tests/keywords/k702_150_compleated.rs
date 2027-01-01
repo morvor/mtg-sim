@@ -115,6 +115,31 @@ fn life_paid_for_other_reasons_doesnt_count() {
     assert_eq!(loyalty(&t, vraska), 6);
 }
 
+/// Lithoform Engine: "{4}, {T}: Copy target permanent spell you control." The copy isn't cast, but
+/// the choice to pay life for {B/P} is one of the decisions made for the spell (601.2b).
+#[test]
+fn a_copy_of_the_spell_keeps_the_choice_to_pay_life() {
+    cr!("702.150a", "707.10", "707.10f");
+    interp!("copied-spell-counts-as-cast-for-the-originals-costs");
+    for (how, want) in [(2, 4), (1, 6)] {
+        let mut t = TestGame::new(2);
+        let engine = t.battlefield(P0, "Lithoform Engine");
+        let vraska = t.hand(P0, "Vraska, Betrayal's Sting");
+        add_mana(&mut t, P0, ManaType::B, 2);
+        add_mana(&mut t, P0, ManaType::C, 4);
+        pay_phyrexian(&mut t, how);
+        let spell = t.cast(P0, vraska).go();
+        add_mana(&mut t, P0, ManaType::C, 4);
+        t.activate(P0, engine, 2, &[Entity::Object(spell)])
+            .expect("activate Lithoform Engine");
+        t.resolve();
+        t.resolve();
+        let token = t.named_on_battlefield("Vraska, Betrayal's Sting")[0];
+        assert_eq!(t.g.obj(token).kind, mtg_engine::object::ObjKind::Token);
+        assert_eq!(loyalty(&t, token), want);
+    }
+}
+
 #[test]
 fn it_isnt_reduced_unless_it_was_cast() {
     cr!("702.150a");

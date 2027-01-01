@@ -307,6 +307,13 @@ impl KeywordRules for CastHistory {
                 cast.is_some_and(|c| c.times_kicked > 0 || c.paid.iter().any(|p| p == "kicker")),
             );
         }
+        // Nor was a copy of a spell cast for its warp cost, which counts as cast for it (register
+        // `copied-spell-counts-as-cast-for-the-originals-costs`).
+        if let Some(k) = name.strip_prefix(CAST_FOR) {
+            return Some(cast.is_some_and(|c| {
+                matches!(&c.method, crate::object::CastMethod::Keyword(kind) if format!("{kind:?}") == k)
+            }));
+        }
         let cast = cast.filter(|c| c.was_cast);
         if let Some(what) = name.strip_prefix(SPENT_SOME) {
             let colors = g.try_obj(id).map(|o| o.chars.colors);
@@ -322,11 +329,6 @@ impl KeywordRules for CastHistory {
         }
         if name == CAST_THIS_TURN {
             return Some(cast.is_some_and(|c| c.turn == g.turn.number));
-        }
-        if let Some(k) = name.strip_prefix(CAST_FOR) {
-            return Some(cast.is_some_and(|c| {
-                matches!(&c.method, crate::object::CastMethod::Keyword(kind) if format!("{kind:?}") == k)
-            }));
         }
         let z = name.strip_prefix(CAST_FROM)?;
         Some(cast.is_some_and(|c| c.from.is_some_and(|f| format!("{f:?}") == z)))
