@@ -1178,6 +1178,7 @@ pub fn label(g: &Game, perm: &CastPermission) -> String {
     }
     // "For each nonland card type, you may cast a spell of that type": which one it is.
     let only = match &perm.terms.what {
+        _ if perm.terms.limit != Some(1) => &[],
         Some(Filter::And(v)) => v.as_slice(),
         Some(f) => std::slice::from_ref(f),
         None => &[],
