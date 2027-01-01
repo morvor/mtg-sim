@@ -752,6 +752,12 @@ pub struct SearchSpec {
     /// are (a later instruction refers to them).
     pub dests: Vec<SearchDest>,
     pub shuffle: SearchShuffle,
+    /// The count is how many times the instruction to search is given ("For each player who
+    /// ..., search your library for a card"), which is one search (CR 701.23h): given no
+    /// times, nobody searches, though "then shuffle" shuffles the library all the same. (A
+    /// search for "up to X" cards is made even if X is 0.)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub for_each: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
