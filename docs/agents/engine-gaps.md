@@ -3154,6 +3154,7 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   **Done (engine-fixes-dec24-2, Dec 25):** it's restored.
 - If The Mindskinner or Hostility becomes comparable, the test of the wording in `mtg-replace-compare/src/translate.rs` needs "a source you control" and "a spell
   you control".
+  **Done (replace-ref-614-16, Dec 31):** by the words (`ast::prevent_each`), and both are compared.
 - **Questions still put clumsily** (S; the game itself is right): Mizzix, Replica Rider ("The permanent cards among it gains haste"), Winnowing ("among each
   permanent chosen this way").
   **Done (engine-fixes-dec24-2, Dec 25).**
@@ -3217,6 +3218,11 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   cumulative upkeep create twice as many Survivors, though "an effect" doesn't create them: a cost does (614.16, and Gather
   Specimens' ruling of 2008-10-01). `ReplEvent::CreateTokens` doesn't say how the tokens come to be created, as
   `ReplEvent::AddCounters` does (`CounterOrigin`), nor does the replacement reference. The only such cost.
+  **Done (replace-ref-614-16, Dec 31), but the War-Riders were right:** `ReplEvent::CreateTokens::by_effect` and
+  `ReplacementEvent::CreateTokensByEffect` say it, as the replacement reference does. A cost a resolving ability asks for, a cumulative upkeep's
+  among them, is part of its effect, though (register `a-cost-a-resolving-ability-asks-for-is-part-of-its-effect`), so Doubling Season
+  applies to the Survivors; it doesn't to tokens created as the cost of a spell or an activated ability, which no card legal in some
+  format has (`tests/cr/r614_016_tokens_created_as_a_cost.rs`).
 
 ## Left by xmage-tests-2 (Dec 25; its review), older than the item
 
@@ -3360,6 +3366,15 @@ All S, and older than the item.
   a cost sets, not the cards the ability triggered on.
 - **Library of Leng is offered for "You may discard a card. If you do, ..."** (S; older): that discard is a cost paid as the spell or ability
   resolves (118.12), as in "unless you discard a card", for which it isn't (`SpecialState::cost_discards`; its ruling: "costs aren't effects").
+  **By Wizards' answer this one is right and "unless" isn't (replace-ref-614-16, Dec 31); a question for the user.** Matt Tabak of Wizards,
+  Jan 29, 2026, on Lorehold, the Historian: such a discard is a cost, and part of the effect too (register
+  `a-cost-a-resolving-ability-asks-for-is-part-of-its-effect`), and the two wordings mean the same (118.12a). So it should be offered for every
+  discard a resolving spell or ability asks for: about 85 cards with "unless", "Ward—Discard a card", echo, Vexing Sphinx's upkeep, or an "If you
+  do" that is a choice or comes with mana (Highway Robbery, Conspiracy Theorist). Not changed, since the user's decision of Dec 24 has "An effect"
+  (Library of Leng) not take in costs (`modified-event-caused-only-by-a-resolving-spell-or-ability`). The switch is in `casting.rs`
+  (`discard_for_cost`: count `SpecialState::cost_discards` only where `Ctx::cost_is_part_of_an_effect` is false), with 701.9c for a cost that asks
+  for a characteristic (Hidden Horror's "a creature card": put on top unrevealed, the card doesn't pay it), and the test that has today's reading,
+  `discarding_to_pay_a_cost_as_an_ability_resolves_isnt_caused_by_an_effect`.
 - **Over the Top still takes 0.6 s to compile in a debug build** (S, speed only; Morphic Tide 2.8 s -> 0.3 s): the patterns that split a clause at
   ", " and " and " try each part with and without the comma left at its end. Refusing clauses that end with a comma halves it, but Warren
   Weirding ("creates two 1/1 black Goblin Rogue creature tokens, and those tokens gain haste") needs one.
@@ -3446,6 +3461,24 @@ All S, and older than the item.
 - **Counters that go with a copy effect and depend on what is copied aren't compared with the reference** (S; the comparison's, not the engine's): the
   reference's input has a fixed number and kind, so groups with Spark Double, Moritte of the Frost, Dominion Saboteur or Undercover Operative are counted as
   skipped (`crates/mtg-replace-compare/README.md`). The number for the choice made could be taken from the log once the copy is chosen.
+
+## Left by replace-ref-614-16 (Dec 31)
+
+- **The reference's example of tokens no effect creates** (XS, the text only; `crates/mtg-replace-ref`, for a clean-room agent). Its reading 5, the comment on its
+  `create_tokens` pattern and `put_by_an_effect::tokens_created_as_a_cost` take Varchild's War-Riders' cumulative upkeep. A cost a resolving ability asks for is
+  part of its effect (register `a-cost-a-resolving-ability-asks-for-is-part-of-its-effect`), so the example should be B.O.B. (Bevy of Beebles)'s loyalty cost.
+  What the reference works out is right: it's told whether an effect creates the tokens. The comparison takes that from the engine, so that the sides agree
+  is no evidence for the reading.
+- **The reference can't be told of tokens created with counters** (XS; `crates/mtg-replace-ref`, for a clean-room agent). "Create a token that's a copy of
+  target creature you control, except it enters with an additional +1/+1 counter on it" (Littjara Mirrorlake; also Ochre Jelly, incubate): its
+  `create_tokens` has no counters, as its zone changes do. By its reading 29 the counters "the event itself gives" stay under a later copy effect, as
+  the register's provisional `token-copys-counters-stay-under-a-later-copy-effect` has it. Until then the comparison skips such a creation when an
+  effect applies to it (`compare::creates_tokens_with_counters`; 5 groups of the engine's tests).
+- **A search for the mana value of a card whose characteristics are undefined finds cards with mana value 0** (S; older; `discard_rules.rs`,
+  `search_rules.rs`): Disciple of Deceit's nonland card, put on top of the library with Library of Leng, has no known mana value (701.9c), so the search
+  "can’t find any cards" (701.23c), as the NetRep has it for exactly these two (Nathan Long, Apr 28, 2014,
+  https://apps.magicjudges.org/forum/topic/9735/: "you can search your library, but you won't be able to find anything"). The engine reads the number
+  as 0 (107.2) and offers lands and other cards with mana value 0.
 
 ## Left by the review of deep-review-dec25-3 (Dec 31), older than the item; no card has the wording
 

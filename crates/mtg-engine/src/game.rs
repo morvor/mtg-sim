@@ -332,6 +332,13 @@ pub struct ContinuousEffect {
     pub created_turn: u32,
 }
 
+impl ContinuousEffect {
+    /// Whether it's a copy effect (CR 707).
+    pub(crate) fn copies(&self) -> bool {
+        matches!(self.layer1, Some(Layer1::Copy { .. }))
+    }
+}
+
 /// A rule-modifying effect from a resolved spell/ability (CR 613.11).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RuleEffect {
@@ -824,9 +831,9 @@ pub struct Game {
     pub prevention_followups: Option<Vec<crate::prevention::Followup>>,
     /// While simultaneous damage events are being replaced: how much damage each
     /// [`ReplacementAction::PreventPerSource`] effect (keyed as in
-    /// `prevention::damage_prevented`) has prevented from each source so far, and how much
-    /// each static [`ReplacementAction::PreventAndThen`] with a bound has prevented to each
-    /// recipient so far.
+    /// `prevention::damage_prevented`) has prevented from each source so far, and how much of
+    /// its bound each static [`ReplacementAction::PreventAndThen`] with one has used up for each
+    /// recipient so far (by damage that can't be prevented too).
     pub prevented_per_source: Vec<(u64, ObjectId, u32)>,
     /// While simultaneous damage events are being replaced: how the controller of each
     /// [`ReplacementAction::PreventPerSource`] effect divided X of a source's damage among
@@ -919,6 +926,9 @@ pub struct Game {
     /// While tokens are being created "attached to" an object or player: what they enter
     /// attached to (`Some(None)`: an undefined object or player), CR 303.4f–i, 301.5e.
     pub token_attach: Option<Option<Entity>>,
+    /// Whether the instruction being performed is paying a cost that isn't part of an effect
+    /// (`Ctx::paying_cost`): tokens it creates aren't created by an effect (CR 118, 614.16).
+    pub(crate) tokens_as_cost: bool,
     /// While tokens are being created that "enter with" counters (incubate, CR 701.53a):
     /// the counters each of them enters with (CR 122.6).
     pub token_counters: Vec<(CounterKind, u32)>,
@@ -1125,6 +1135,7 @@ impl Game {
             library_return_was_a_choice: false,
             process_pass: None,
             token_attach: None,
+            tokens_as_cost: false,
             token_counters: vec![],
             token_attack_options: vec![],
             kwa: Default::default(),

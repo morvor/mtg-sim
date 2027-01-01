@@ -95,6 +95,8 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    copy of one of those cards ..." (The Mimeoplasm) is the reference's
    `enter_as_copy_of_one_exiled`; a token copy of a permanent that enters after the event
    creating it has the copied permanent's "this permanent ..." effects (CR 614.12, 707.2);
+   tokens entering together as copies of one card that isn't there (encore) have that card's,
+   each given once for all of them (`translate::one_effect_for_all_copies`);
    madness (CR 702.35a: a discard of the card is exiled instead).
    With the reference constructs a clean-room agent added for nversion-replacement-4
    (the reference's README, readings 14–21): "enter tapped as a copy" (Vesuva); copies of
@@ -118,10 +120,7 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    entered as Essence of the Wild: the reference has the game as the event was proposed),
    when the event is a keyword action our pipeline replaces as such, when damage is dealt
    as though its source had wither or infect (Everlasting Torment, Phyrexian Unlife: the
-   reference goes by the source's keywords), when "if an effect would put one or more
-   counters" applies to a cost's, damage's or turn-based action's counters because another
-   effect changed how many (Doubling Season after Pir, CR 614.16: not in the reference until
-   `docs/agents/items/replace-ref-614-16.md` is done), or in a game in which teams share a
+   reference goes by the source's keywords), or in a game in which teams share a
    life total (CR 810.9). Since user-decisions-dec23-d such a game's groups are compared if
    all they do is put counters and deal damage that changes no player's life (to creatures,
    or with infect), and no effect is about opponents (to the reference a teammate is one).
@@ -178,6 +177,46 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    `paid` (`EvSnap::LoseLife`), and given to the reference as its `PayLife`; both sides'
    payments are compared as losses of life, the reference's whether an effect changed them
    (`LoseLife`, its reading 33) or not (`PayLife`).
+   Since replace-ref-614-16:
+   - Who puts counters and creates tokens (CR 614.16; the reference's reading 5): of the event
+     as it was proposed, whether an effect puts the counters (of each player's part, when
+     several put them: `CounterPart::by_effect`) or creates the tokens (not those of the cost of a
+     spell or an activated ability; a cost a resolving ability asks for is part of its effect:
+     Varchild's War-Riders); of the effects on them, whether their words are "if an effect would"
+     (`effect_only`; ours has `ReplacementEvent::CreateTokensByEffect` for tokens). What another
+     effect makes of that is each side's own to work out. Whether an effect puts or creates
+     them in the first place is what our engine says: a mistake in that isn't found here, but
+     by the engine's tests (`tests/cr/r614_016_*.rs`, `tests/rulings/counters_put_together.rs`).
+     Before, "if an effect would put" on the counters of a cost, of damage or of a turn-based
+     action was skipped.
+   - "If your life total would be reduced to 0 or less, instead transform this creature and your
+     life total becomes 3. Then if this creature didn't transform this way, you lose the game."
+     (Enduring Angel) is the reference's `life_reduced`. The reference has no transforming: the
+     translation says of a permanent that can't transform (`ObjSnap::can_transform`: a token, a
+     single-faced copy) that its controller loses the game, and that one that can does turn over
+     isn't compared. The losses an effect replaced together (`Record::losses_replaced`) are taken
+     out of the other records of the event.
+   - "If a source (a spell, a creature) would deal damage ..., prevent that damage and ..." is
+     `prevent_each` (its reading 26; by the words, `ast::prevent_each`): The Mindskinner, with
+     "each opponent mills that many cards", and Hostility, with a token for each 1 damage. "That
+     many" is the damage, "prevented this way" what was prevented (its reading 28).
+   - Milling: effects on how many cards a player mills (The Water Crystal, Bruvac) change the
+     reference's `mill`, which it expands into the zone changes compared.
+   - "A permanent your team controls" (Pir) is yours, in a game without shared life totals; in
+     one with them the effect isn't translated.
+
+   Still skipped, not being in the reference: transforming itself, shared life totals, another
+   token added to those created (Peregrin Took's Food), a multiple or a part of the damage ("mill
+   twice that many cards", Angel of Suffering; Sokrates, Athenian Teacher), and keyword actions
+   other than milling. Skipped since its review, for tests that landed meanwhile: a copy of an
+   Equipment with reconfigure put onto the battlefield attached (`EvSnap::Move::attached_to`; no
+   creature then, CR 702.151b, which the reference isn't told), and the two cards of Thought
+   Reflection's or Mr. Spock's effect that Alms Collector replaces: the log now has an effect on
+   draws of several cards as a step when they're drawn while a draw is replaced
+   (`replace_log::draws_replaced`), so that it's known to be untranslated. Nor are tokens
+   created with counters compared when an effect applies to them (Littjara Mirrorlake, Ochre
+   Jelly with Essence of the Wild: register `token-copys-counters-stay-under-a-later-copy-effect`):
+   the reference's `create_tokens` has no counters.
 3. **Replay** (`compare.rs`): our players' choices (which effect to apply, optional
    effects, copy and "as enters" choices, objects chosen) are replayed by value as
    `Policy::Scripted`, each of the reference's decisions taking the first compatible
@@ -195,7 +234,11 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    totals afterwards; and
    every permanent there before and after that either side changed: tapped, damage
    marked and counters (so counters removed, by a shield counter's effect, and
-   regeneration's tapping and removing of damage).
+   regeneration's tapping and removing of damage). Of damage dealt at the same time, also an
+   effect ours applied to some of it, without asking, before one its player had chosen over it
+   (`compare::against_the_choice`): which of two comes first is one choice in ours, for all the
+   damage both apply to, and the reference's player, who may choose for that part alone (its
+   reading 32), can come to the same, which would pass for that registered reading.
 5. **Known readings**: a disagreement that comes from a reading registered in
    `docs/interpretations/replacement-prevention.md`, where the two sides knowingly read the
    rules differently, is labelled with the entry (`compare::registered_reading`:
@@ -234,8 +277,10 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    another effect on the damage it's about (Mending Hands and Pariah, with Phytohydra's effect
    waiting for Pariah's; there the redirection comes with the choice that it's waited for,
    `compare::ordered_what_was_waited_for`), and the same players choosing among the same effects in other
-   questions, with choices of theirs in the reference that come to what ours came to
-   (`compare::among_the_same`, `compare::another_outcome`),
+   questions (what ours asked once is answered alike for each source's damage the reference asks
+   about, `compare::answers_for`), or with choices of theirs in the reference that come to what
+   ours came to (of those, ones that leave the game as ours was afterwards come first, then ones
+   among the same effects; `compare::among_the_same`, `compare::another_outcome`),
    `effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it`),
    and the summary counts the disagreements "to triage" apart. A label needs the difference to have that reading's shape (a card put into
    a hand alone, then the rest, by one replacing effect; consecutive
@@ -296,16 +341,20 @@ simultaneous event compared as one step, what's done instead of part of it inclu
   engine's tests (`MTG_REPLACE_LOG=$PWD/target/replog-tests cargo test -p mtg-engine`) and
   `mtg-sim` games (`MTG_REPLACE_LOG=$PWD/target/replog-sim cargo run --release -p mtg-sim --
   --random-decks --games 300`; `--min-applied 2` keeps the groups where two or more effects
-  applied).
+  applied). A test that creates thousands of tokens at once turns the log off
+  (`replace_log::off`): it would have a record of each with the whole board in it, which takes
+  far too long.
 - Corpus-biased random decks: `mtg-replace-compare pool FILE` writes the fully supported
   cards with a replacement or prevention effect (2,316 at nversion-replacement-3), and
   `mtg-sim --random-decks --random-pool FILE` draws the random decks' spells from them
   only, so that random games put such cards together.
 - A corpus deck (`decks/corpus.txt`): the corpus's cards and their enablers.
 - `damage <from> <count>` (`damage.rs`): boards at random with a few of the permanents with an
-  effect on damage, shield counters, shields and redirections by spells, and one batch of damage;
-  more of them put effects together in a minute than thousands of games do. The players choose at
-  random (a difference on a board where a shield was divided among several recipients is at the
+  effect on damage (since replace-ref-614-16 with Enduring Angel, its controller at a low life
+  total, and with +1/+1 counters on the creatures whose effect is about them, one of which is
+  added to every fourth board or so), shield counters, shields and redirections by spells, and one
+  batch of damage; more of them put effects together in a minute than thousands of games do. The
+  players choose at random (a difference on a board where a shield was divided among several recipients is at the
   reading `shield-divided-among-recipients`: ours asks for it before anything else); with
   `--all-choices` what the damage can come to by any of their choices is compared with what it can
   in the reference, but for what dividing a shield between two sources comes to (ours has a player

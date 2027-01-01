@@ -24,12 +24,14 @@ use crate::{compare_records, translate};
 /// The most ways to choose that are tried on one board.
 const WAYS: usize = 400;
 
-/// The names, sorted, of the permanent cards with a static ability's effect on damage that are
-/// fully supported.
+/// The names, sorted, of the permanent cards with a static ability's effect on damage, or on what
+/// reduces a life total (Enduring Angel), that are fully supported.
 pub fn cards() -> Vec<String> {
     fn on_damage(e: &ReplacementEvent) -> bool {
         match e {
-            ReplacementEvent::Damage { .. } | ReplacementEvent::NoncombatDamage { .. } => true,
+            ReplacementEvent::Damage { .. }
+            | ReplacementEvent::NoncombatDamage { .. }
+            | ReplacementEvent::LifeReducedTo { .. } => true,
             ReplacementEvent::Where { event, .. } => on_damage(event),
             _ => false,
         }
@@ -45,7 +47,10 @@ pub fn cards() -> Vec<String> {
         let texts = faces
             .filter_map(|f| f.oracle_text.as_ref())
             .chain(&c.oracle_text);
-        if !texts.into_iter().any(|x| x.contains("damage")) {
+        if !texts
+            .into_iter()
+            .any(|x| x.contains("damage") || x.contains("life total"))
+        {
             continue;
         }
         let Some(def) = db.get(&c.name).filter(|d| d.is_fully_supported()) else {
@@ -78,6 +83,17 @@ const CREATURES: [&str; 9] = [
     "Goblin Piker",
     "Serra Angel",
     "Phantom Warrior",
+];
+
+/// Creatures whose own prevention effect lasts while they have +1/+1 counters, of which there's
+/// one on many boards: what it does as well can meet what another effect does.
+const WITH_COUNTERS: [&str; 6] = [
+    "Undergrowth Champion",
+    "Oathsworn Knight",
+    "Ugin's Conjurant",
+    "Magma Pummeler",
+    "Phantom Centaur",
+    "Rock Hydra",
 ];
 
 /// A sequence of numbers that depends on where it starts only (SplitMix64).
@@ -245,20 +261,39 @@ impl Board {
             only_from: None,
             shares_a_shield: false,
         };
-        for _ in 0..1 + n.below(4) {
+        let mut counters = Numbers(seed.rotate_left(32));
+        let mut chosen: Vec<(PlayerId, String)> = (0..1 + n.below(4))
             // (More of P0's than of P1's: several one player chooses among.)
-            let p = n.one_of(&[P0, P0, P1]);
-            let name = n.one_of(cards);
+            .map(|_| (n.one_of(&[P0, P0, P1]), n.one_of(cards)))
+            .collect();
+        if counters.below(4) == 0 {
+            let p = counters.one_of(&[P0, P0, P1]);
+            chosen.push((p, counters.one_of(&WITH_COUNTERS).to_string()));
+        }
+        for (p, name) in chosen {
             let c = b.t.battlefield(p, &name);
             b.effects.push(format!("{p} {name}"));
             let chars = &b.t.g.obj(c).chars;
             let attaches = chars.has_subtype("Aura") || chars.has_subtype("Equipment");
             let creature = chars.is_creature();
+            // The effects of many last while the creature has counters, which it enters with.
+            let has_counters = creature && chars.rules_text.contains("+1/+1 counter");
+            let needs_low_life = chars.rules_text.contains("life total would be reduced");
             if attaches {
                 b.t.g.attach(c, Entity::Object(n.one_of(&creatures)));
             }
             if creature {
                 creatures.push(c);
+            }
+            if has_counters {
+                let k = 1 + counters.below(3) as u32;
+                b.t.g.add_counters(Entity::Object(c), "+1/+1", k, None);
+                b.effects.push(format!("{k} counters on it"));
+            }
+            if needs_low_life {
+                let life = 1 + counters.below(8) as i32;
+                b.t.g.player_mut(p).life = life;
+                b.effects.push(format!("{p} at {life} life"));
             }
         }
         if n.below(4) == 0 {
@@ -551,6 +586,7 @@ pub fn as_in_the_reference(seed: u64, cards: &[String]) -> Option<Compared> {
     let b = Board::new(seed, cards);
     let mut input: Option<r::Input> = None;
     let ours = each_way(&b, |_, _, records| {
+        let records = &*translate::without_replaced_losses(records);
         let groups = translate::groups(records);
         let damage = |g: &&translate::Group| matches!(g.primary[0].event, EvSnap::Damage { .. });
         let c = compare::compare(groups.iter().find(damage)?, None);

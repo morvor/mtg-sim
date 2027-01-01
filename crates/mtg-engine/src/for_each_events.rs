@@ -408,10 +408,11 @@ pub(crate) fn pay_for_those_chosen(
     actions: &[Effect],
     ctx: &Ctx,
 ) -> Result<(), Illegal> {
-    // The player paying performs the actions, as a cost ("you" is that player).
+    // The player paying performs the actions, as a cost ("you" is that player); a cumulative
+    // upkeep is part of an effect too.
     let mut ctx = ctx.clone();
     ctx.controller = p;
-    ctx.paying_cost = true;
+    ctx.paying_cost = !ctx.cost_is_part_of_an_effect();
     let Some(Effect::Seq(one)) = actions.first() else {
         let asking = crate::prompts::begin(g, &actions[0], &ctx);
         put_counters(g, actions, &mut ctx);
