@@ -95,6 +95,20 @@ pub struct SpecialState {
     /// (`default_x::greatest_paid`): those try only their usual choices, and a payment is given
     /// up after few steps.
     pub short_search: bool,
+    /// How many more symbols are tried for the payments planned, where one of many is to be chosen
+    /// (`mana_abilities::price::at_the_least`, `mana_abilities::payments::each_payment`).
+    pub steps_left: Option<crate::mana_abilities::StepsLeft>,
+    /// This is a copy of the game that something is tried out on, whose players make the default
+    /// choices (`mana_abilities::looking_ahead`, `mtg_api::legal::can_take`): no payment is looked
+    /// for beside one that can be made (`mana_abilities::payments::each_payment`).
+    pub tried_out: bool,
+    /// While payments beside a planned one are looked for: what they may cost
+    /// (`mana_abilities::payments::each_payment`).
+    pub payment_limits: crate::mana_abilities::payments::Limits,
+    /// The payment the player chose for the cost being paid, if they were asked
+    /// (`mana_abilities::payments::choose`): what it costs. When the parts of the cost are then
+    /// tried in another order, they aren't asked again.
+    pub payment_chosen: Option<Vec<crate::mana_abilities::payments::Part>>,
     /// While a default choice is looked for that a spell with assist could be paid for with as much
     /// help as another player could give, as no choice is without (`Announcing::spendable_with_help`).
     pub counts_on_help: bool,

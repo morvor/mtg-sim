@@ -130,6 +130,9 @@ impl Agent for RandomAgent {
             Decision::ChooseOption { options, .. } => {
                 Answer::Index(self.rng.gen_range(0..options.len().max(1)))
             }
+            Decision::ChoosePayment { options, .. } => {
+                Answer::Index(self.rng.gen_range(0..options.len().max(1)))
+            }
             Decision::ChooseModes { modes, min, .. } => {
                 let mut idx: Vec<usize> = (0..modes.len()).collect();
                 idx.shuffle(&mut self.rng);

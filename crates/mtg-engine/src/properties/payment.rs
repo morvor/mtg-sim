@@ -1124,6 +1124,7 @@ pub fn check(seed: u64) -> Result<Outcome, String> {
     let life_before = t.g.player(P0).life;
     let library_before = t.g.player(P0).library.len();
     let mut by_default = crate::mana_abilities::looking_ahead(&t.g);
+    by_default.special.tried_out = false;
     t.answer(
         P0,
         DecisionKind::X,

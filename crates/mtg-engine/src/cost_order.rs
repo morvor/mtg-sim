@@ -29,8 +29,11 @@ use crate::events::MoveCause;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::kwa::evidence_forage::{enough_evidence, foods};
-use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, SpendContext};
-use crate::mana_abilities::{cards_with_mana_abilities, needs_met, payable_by, plan_payment_by};
+use crate::mana::{CostNeed, FedFirst, FedToDelve, ManaCost, ManaSymbol, ManaType, SpendContext};
+use crate::mana_abilities::price::Price;
+use crate::mana_abilities::{
+    cards_with_mana_abilities, needs_met, payable_by, plan_payment_by, symbol_units,
+};
 use crate::object::{Characteristics, FaceState, GameObject, Zone};
 use crate::replacement::{EtbInfo, MoveEv, ReplEvent};
 use crate::rule_statics::payment::CostOf;
@@ -778,7 +781,8 @@ pub(crate) fn spared(
 /// payment also exiles cards that its own mana abilities put into the graveyard first
 /// ([`mana_permanents_for`]; Reckless Barbarian sacrificed for Vault Robber's {1}, then
 /// exiled), and as few permanents as it can do with are sacrificed for their own mana, even
-/// if other mana could pay (register `default-cost-helpers`).
+/// if other mana could pay (register `default-cost-helpers`); where the player makes it, the others
+/// there are are looked for too ([`other_ways_with_fed_cards`]).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn spend_with_fed_cards(
     g: &Game,
@@ -791,8 +795,40 @@ pub(crate) fn spend_with_fed_cards(
     reserve: Option<ObjectId>,
     ctx: &Ctx,
 ) -> Option<SpendContext> {
-    spend_with_own_cards(g, p, need, parts, src, chars, spend, reserve, ctx)
-        .or_else(|| fed_by_choice(g, p, need, parts, src, chars, spend, reserve, ctx))
+    spend_with_own_cards(g, p, need, parts, src, chars, spend, reserve, ctx).or_else(|| {
+        let mut ways = fed_by_choice(g, p, need, parts, src, chars, spend, reserve, ctx, false);
+        ways.pop()
+    })
+}
+
+/// The other ways there are to pay the cost [`spend_with_fed_cards`] found one `way` for, if it
+/// sacrifices a permanent for its card to be exiled: with more of them sacrificed for their own mana
+/// than it needs (two Lotus Petals rather than Blood Vassal), and for each permanent that could be
+/// chosen for a mana ability that sacrifices one, the one that costs least ([`fed_by_choice`]). The
+/// player chooses, as the cost is paid.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn other_ways_with_fed_cards(
+    g: &Game,
+    p: PlayerId,
+    need: &ManaCost,
+    parts: &[&CostPart],
+    src: Option<ObjectId>,
+    chars: &Characteristics,
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+    ctx: &Ctx,
+    way: &SpendContext,
+) -> Vec<SpendContext> {
+    if way.fed.needed.is_empty() && way.fed.first.is_none() {
+        return Vec::new();
+    }
+    let mut ways = fed_by_choice(g, p, need, parts, src, chars, spend, reserve, ctx, true);
+    ways.retain(|w| w.fed.first != way.fed.first);
+    let fewest = ways.iter().chain([way]).filter(|w| w.fed.most.is_some());
+    let mut more: Vec<SpendContext> = fewest.cloned().collect();
+    more.iter_mut().for_each(|w| w.fed.most = None);
+    ways.extend(more);
+    ways
 }
 
 /// The most ways to choose a permanent for a mana ability that sacrifices one that are tried
@@ -807,7 +843,8 @@ const MAX_FED_WAYS: usize = 60;
 /// before that if the rest of the cost needs it. Tried only when there's no other payment, with
 /// one such permanent, where its card is the last one the cost lacks: each try plays out the
 /// sacrifice on a copy of the game. (An ability exists independently of its source once it's
-/// been activated, CR 113.7a.)
+/// been activated, CR 113.7a.) The first way found, or for `each` permanent the one that costs
+/// least: which mana the ability makes may decide what else is needed.
 #[allow(clippy::too_many_arguments)]
 fn fed_by_choice(
     g: &Game,
@@ -819,7 +856,8 @@ fn fed_by_choice(
     spend: &SpendContext,
     reserve: Option<ObjectId>,
     ctx: &Ctx,
-) -> Option<SpendContext> {
+    each: bool,
+) -> Vec<SpendContext> {
     let takes = Takes::of(g, p, parts, src, Some(chars), ctx);
     let exiling = parts.iter().filter(|c| judged_together(c));
     let exiling = exiling.filter_map(|c| Some((c, exiled_filter(c)?)));
@@ -839,14 +877,21 @@ fn fed_by_choice(
         objects.extend(cards.map(|o| o.id));
     }
     if objects.is_empty() {
-        return None;
+        return Vec::new();
     }
-    let ways = crate::mana_abilities::ways_to_feed(g, p, spend, reserve, &objects);
+    let mut ways = crate::mana_abilities::ways_to_feed(g, p, spend, reserve, &objects);
     // Whether the mana could be paid at all, before trying them.
     if ways.is_empty() || !payable_by(g, p, need, spend, reserve) {
-        return None;
+        return Vec::new();
     }
-    ways.into_iter().take(MAX_FED_WAYS).find_map(|first| {
+    // (Those that make mana of a type the cost names first.)
+    let named = need
+        .symbols
+        .iter()
+        .filter(|s| !matches!(s, ManaSymbol::Generic(_)));
+    let named: Vec<ManaType> = named.flat_map(|s| symbol_units(*s)).flatten().collect();
+    ways.sort_by_key(|w| !w.types.iter().any(|t| named.contains(t)));
+    let with = |first: FedFirst| {
         if put_elsewhere(g, p, first.object, MoveCause::Sacrifice) {
             return None;
         }
@@ -860,8 +905,38 @@ fn fed_by_choice(
         }
         let mut spend = spend.clone();
         spend.fed.first = Some(first);
-        spend_with_own_cards(&now, p, need, parts, src, chars, &spend, reserve, ctx)
-    })
+        let way = spend_with_own_cards(&now, p, need, parts, src, chars, &spend, reserve, ctx)?;
+        if !each {
+            return Some((way, Price::default()));
+        }
+        let plan = plan_payment_by(&now, p, need, &way, reserve)?;
+        let price = Price::of(&now, p, &plan, &way);
+        Some((way, price))
+    };
+    let mut out: Vec<(SpendContext, Price)> = Vec::new();
+    for first in ways.into_iter().take(MAX_FED_WAYS) {
+        let object = first.object;
+        let sacrifices_it = |(way, _): &(SpendContext, Price)| {
+            let first = way.fed.first.as_ref();
+            first.is_some_and(|f| f.object == object)
+        };
+        let known = out.iter().position(sacrifices_it);
+        if known.is_some_and(|k| out[k].1.only_taps()) {
+            continue;
+        }
+        let Some(way) = with(first) else {
+            continue;
+        };
+        match known {
+            Some(k) if way.1 < out[k].1 => out[k] = way,
+            Some(_) => {}
+            None => out.push(way),
+        }
+        if !each {
+            break;
+        }
+    }
+    out.into_iter().map(|(way, _)| way).collect()
 }
 
 /// [`spend_with_fed_cards`] with permanents sacrificed only for their own mana.
@@ -878,8 +953,8 @@ fn spend_with_own_cards(
     ctx: &Ctx,
 ) -> Option<SpendContext> {
     let takes = Takes::of(g, p, parts, src, Some(chars), ctx).with_alike_exiles_joined();
-    // The context for the way `w` and how many permanents its payment sacrifices for their
-    // own mana, `most` at most.
+    // The context for the way `w` and how many permanents a payment there is sacrifices for their
+    // own mana, `most` at most (not the one that costs least, which is planned with that context).
     let plan_exiling = |w: &Way, most: Option<usize>, evidence: &[ObjectId]| {
         let mut s = spend.clone();
         let needs = w.needs.iter().chain(&takes.others).chain(&takes.kept);
@@ -896,7 +971,9 @@ fn spend_with_own_cards(
             most,
             ..spend.fed.clone()
         };
+        s.any_payment = true;
         let plan = plan_payment_by(g, p, need, &s, reserve)?;
+        s.any_payment = spend.any_payment;
         let sacrificed = plan.iter().filter(|(x, _)| x.sacrifices()).count();
         // (A plan with a mana ability that costs mana may not keep to `most`.)
         most.is_none_or(|m| sacrificed <= m)
@@ -928,6 +1005,9 @@ fn spend_with_own_cards(
         };
         found = fewer;
     }
+    // (No more than that, where one that sacrifices more would cost less.)
+    let (fewest, way) = &mut found;
+    way.fed.most = way.fed.most.map(|_| *fewest);
     Some(found.1)
 }
 
