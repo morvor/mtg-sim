@@ -404,6 +404,18 @@ pub fn computations() -> u64 {
 }
 
 impl Game {
+    /// Whether a static ability of a permanent affects cards in libraries ("creature cards
+    /// you own that aren't on the battlefield", CR 611.3a): libraries are recomputed.
+    fn reaches_libraries(&self) -> bool {
+        self.battlefield.iter().any(|id| {
+            self.obj(*id).chars.abilities.iter().any(|a| {
+                matches!(&a.kind, AbilityKind::Static(s)
+                    if matches!(&s.effect, StaticEffect::Continuous { affected, .. }
+                        if mentions_library(affected)))
+            })
+        })
+    }
+
     /// Objects whose characteristics are computed: every current object outside libraries
     /// (library cards keep their printed characteristics).
     pub fn live_objects(&self) -> Vec<ObjectId> {
@@ -414,15 +426,7 @@ impl Game {
         v.extend(self.exile.iter().copied());
         v.extend(self.command.iter().copied());
         v.extend(self.ante.iter().copied());
-        // A static ability of a permanent that affects cards in libraries ("creature cards
-        // you own that aren't on the battlefield", CR 611.3a): libraries are recomputed.
-        let reaches_library = self.battlefield.iter().any(|id| {
-            self.obj(*id).chars.abilities.iter().any(|a| {
-                matches!(&a.kind, AbilityKind::Static(s)
-                    if matches!(&s.effect, StaticEffect::Continuous { affected, .. }
-                        if mentions_library(affected)))
-            })
-        });
+        let reaches_library = self.reaches_libraries();
         for p in &self.players {
             v.extend(p.hand.iter().copied());
             v.extend(p.graveyard.iter().copied());
@@ -555,7 +559,14 @@ impl Game {
 
     fn compute_characteristics_now(&mut self, side_effects: bool) {
         COMPUTED.with(|n| n.set(n.get() + 1));
-        let live = self.live_objects();
+        let mut live = self.live_objects();
+        // Once nothing affects cards in libraries any more, they're as printed again.
+        let reached = self.reaches_libraries();
+        if std::mem::replace(&mut self.libraries_reached, reached) && !reached {
+            let there: std::collections::HashSet<ObjectId> = live.iter().copied().collect();
+            let cards = self.players.iter().flat_map(|p| p.library.iter().copied());
+            live.extend(cards.filter(|id| !there.contains(id)));
+        }
         let prev_controllers: Vec<(ObjectId, PlayerId)> = self
             .battlefield
             .iter()

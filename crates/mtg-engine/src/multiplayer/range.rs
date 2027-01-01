@@ -94,6 +94,14 @@ pub fn determine(g: &mut Game) {
     }
     let mut within = BTreeMap::new();
     for p in g.player_ids() {
+        // One who left the game has no seat to measure from: what they could affect last is
+        // what the effects they left behind still do (CR 800.4i, 800.4m; register
+        // `range-of-a-player-who-left`).
+        let last = g.multiplayer.range.within.get(&p);
+        if let (false, Some(v)) = (g.player(p).in_game(), last) {
+            within.insert(p, v.clone());
+            continue;
+        }
         if let Some(v) = measure(g, p) {
             within.insert(p, v);
         }

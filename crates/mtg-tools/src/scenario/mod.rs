@@ -11,6 +11,7 @@
 pub mod ask;
 pub mod code;
 pub mod eval;
+pub mod mana;
 pub mod run;
 #[cfg(test)]
 mod tests;
@@ -85,6 +86,8 @@ pub struct Filler {
 pub enum Op {
     /// Before the first `Run`.
     Place(Placement),
+    /// A card that isn't in the data, before anything is placed: `Place` finds it by name.
+    Define(Custom),
     /// Empties a player's library before cards are placed in it.
     ClearLibrary {
         seat: Seat,
@@ -92,6 +95,11 @@ pub enum Op {
     Life {
         seat: Seat,
         life: i32,
+    },
+    /// The player's answers also name the mana they pay with from their mana pool, by its
+    /// type ("Red"), one at a time as they pay it.
+    ByHand {
+        seat: Seat,
     },
     /// It's day, or night, as the game begins.
     Day {
@@ -173,6 +181,20 @@ pub struct Placement {
     pub card: Name,
     pub tapped: bool,
     pub label: Option<String>,
+}
+
+/// A card made up for a scenario.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Custom {
+    pub name: Name,
+    /// The type line; empty for a card with no type.
+    pub types: String,
+    /// The mana cost; empty for a card without one.
+    pub cost: String,
+    /// What it says, as cards do.
+    pub text: String,
+    /// Power and toughness.
+    pub size: Option<(i32, i32)>,
 }
 
 /// Which of a player's answers a question takes first.
@@ -295,6 +317,14 @@ pub enum Among {
 /// What a check compares, with the number or state expected.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Check {
+    /// The mana a player could have with the mana abilities they can activate: each of these
+    /// ("{C}{G}{Any}"), and how many ways there are to have as much as possible, if that's
+    /// said: no others, if it's as many as are listed.
+    ManaToHave {
+        seat: Seat,
+        options: Vec<String>,
+        size: Option<u32>,
+    },
     Life(Seat, i32),
     PlayerCounters {
         seat: Seat,

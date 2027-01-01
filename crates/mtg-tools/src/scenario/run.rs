@@ -1,7 +1,7 @@
 //! Plays a [`Scenario`] with the engine and compares its checks.
 
 use super::ask::{has_name, is_named, seat, Declared, Queued, Script, ScriptedPlayer};
-use super::{
+use super::{Custom, 
     text, Act, Among, Attack, Check, Forbidden, Later, Name, Op, Placement, Queue, Refused, Say,
     Scenario, Seat, Step, Target, When, Where,
 };
@@ -131,6 +131,7 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
         checked: false,
         kept: BTreeMap::new(),
         seen: Seen::default(),
+        custom: vec![],
         started: false,
         chapters: vec![],
         refusals: vec![],
@@ -252,6 +253,8 @@ pub struct Runner {
     /// last check of it.
     pub(super) kept: BTreeMap<String, Val>,
     pub(super) seen: Seen,
+    /// The cards made up for the scenario.
+    custom: Vec<(Custom, Arc<CardDef>)>,
     started: bool,
     /// The chapter abilities of the Sagas placed on the battlefield.
     chapters: Vec<mtg_engine::game::PendingTrigger>,
@@ -274,9 +277,9 @@ struct Refusal {
     record: String,
 }
 
-type Checked = Result<(), String>;
+pub(super) type Checked = Result<(), String>;
 
-fn same<T: PartialEq + std::fmt::Debug>(what: String, want: T, got: T) -> Checked {
+pub(super) fn same<T: PartialEq + std::fmt::Debug>(what: String, want: T, got: T) -> Checked {
     if want == got {
         Ok(())
     } else {
@@ -325,7 +328,7 @@ impl Runner {
                         Queue::Choice => p.choices.push(say.clone()),
                     }
                 }
-                Op::Place(_) | Op::ClearLibrary { .. } | Op::Life { .. } | Op::Day { .. }
+                Op::Place(_) | Op::Define(_) | Op::ClearLibrary { .. } | Op::Life { .. } | Op::Day { .. } | Op::ByHand { .. }
                     if self.started =>
                 {
                     self.fail(format!("can't change the starting position: {op:?}"));
@@ -338,6 +341,11 @@ impl Runner {
     /// Builds the starting position and begins the first turn.
     fn set_up(&mut self, s: &Scenario, ops: &[Op]) -> Result<(), String> {
         self.started = true;
+        for op in ops {
+            if let Op::Define(c) = op {
+                self.define(c)?;
+            }
+        }
         for op in ops {
             if let Op::ClearLibrary { seat } = op {
                 for id in std::mem::take(&mut self.g.players[*seat as usize].library) {
@@ -372,6 +380,9 @@ impl Runner {
         for op in ops {
             if let Op::Life { seat, life } = op {
                 self.g.players[*seat as usize].life = *life;
+            }
+            if let Op::ByHand { seat } = op {
+                self.script().players[*seat as usize].by_hand = Some(Default::default());
             }
         }
         // None of this happened in the game, but for the first chapter of a Saga placed there:
@@ -411,8 +422,36 @@ impl Runner {
         Ok(())
     }
 
+    /// A card made up, its text read like any card's.
+    fn define(&mut self, c: &Custom) -> Result<(), String> {
+        let card = serde_json::json!({
+            "id": "",
+            "name": c.name,
+            "layout": "normal",
+            "type_line": c.types,
+            "mana_cost": c.cost,
+            "oracle_text": c.text,
+            "power": c.size.map(|(p, _)| p.to_string()),
+            "toughness": c.size.map(|(_, t)| t.to_string()),
+        });
+        let card = serde_json::from_value(card).map_err(|e| e.to_string())?;
+        let def = CardDef::from_scryfall(&card);
+        if !def.is_fully_supported() {
+            return Err(format!("unsupported text {:?}", c.text));
+        }
+        if self.custom.iter().any(|(x, _)| x.name == c.name && x != c) {
+            return Err(format!("two cards made up as {:?}", c.name));
+        }
+        self.custom.push((c.clone(), Arc::new(def)));
+        Ok(())
+    }
+
     fn place(&mut self, p: &Placement) -> Result<(), String> {
-        let (def, face) = find_card(&p.card)?;
+        let made_up = self.custom.iter().find(|(c, _)| c.name == p.card);
+        let (def, face) = match made_up {
+            Some((_, d)) => (d.clone(), 0),
+            None => find_card(&p.card)?,
+        };
         let owner = seat(p.seat);
         let back = face > 0
             && matches!(
@@ -603,7 +642,9 @@ impl Runner {
                 if self.g.result.is_some() {
                     return;
                 }
-                if let Some(p) = self.g.turn.priority {
+                // (A player who has just left the game has none: the next one gets it.)
+                let left = |p: &PlayerId| !self.g.player(*p).in_game();
+                if let Some(p) = self.g.turn.priority.filter(|p| !left(p)) {
                     self.priority(p);
                     continue;
                 }
@@ -919,7 +960,9 @@ impl Runner {
             }
         }
         let before = (self.tries || at_player).then(|| self.g.clone());
+        self.script().paid(&self.g);
         let done = self.g.perform_action(p, a.clone());
+        self.script().paid(&self.g);
         match done {
             Ok(()) => {
                 self.g.turn.passes = 0;
@@ -1265,7 +1308,11 @@ impl Runner {
         let mut abilities = self.g.activatable_abilities(p);
         if mana {
             // Of several lands with the same one, first those that can do nothing else.
-            let others = |id: ObjectId| self.g.obj(id).chars.abilities.len();
+            let others = |id: ObjectId| {
+                let all = self.g.obj(id).chars.abilities.iter();
+                all.filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
+                    .count()
+            };
             abilities.sort_by_key(|(src, _)| others(*src));
         }
         for (src, a) in &abilities {
@@ -1742,6 +1789,11 @@ impl Runner {
         let of = |n: &Option<Name>| n.as_deref().map(|n| format!(" {n:?}")).unwrap_or_default();
         match c {
             Check::Life(s, n) => same(format!("P{s} life"), *n, pl(*s).life),
+            Check::ManaToHave {
+                seat: s,
+                options,
+                size,
+            } => super::mana::check(g, seat(*s), options, *size),
             Check::PlayerCounters { seat: s, kind, n } => {
                 let got = pl(*s).counters.get(kind.as_str()).copied().unwrap_or(0);
                 same(format!("P{s} {kind} counters"), *n, got)
@@ -2241,6 +2293,9 @@ pub(super) fn abilities_of(
         return Ok(those(&|a| {
             text::plain(&text::ability(a), &[&name]).starts_with(t)
         }));
+    }
+    if what.is_empty() {
+        return Ok(those(&|_| true));
     }
     if what == "activated" {
         return Ok(those(&|a| {

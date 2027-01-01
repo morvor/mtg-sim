@@ -39,6 +39,8 @@ type Res = Result<Val, String>;
 pub struct Seen {
     /// Names things were compared with, each with whether one of them had it.
     names: BTreeMap<String, bool>,
+    /// The same of texts of abilities.
+    texts: BTreeMap<String, bool>,
     /// Words that mean nothing.
     unknown: BTreeSet<String>,
 }
@@ -82,6 +84,9 @@ impl Runner {
         *fuel = left;
         for (n, is) in seen.names {
             *self.seen.names.entry(n).or_default() |= is;
+        }
+        for (n, is) in seen.texts {
+            *self.seen.texts.entry(n).or_default() |= is;
         }
         self.seen.unknown.extend(seen.unknown);
         v
@@ -150,6 +155,10 @@ impl Runner {
                     j => return Ok(j),
                 },
                 Code::Leave => return Ok(Jump::Leave),
+                Code::Day(is) => {
+                    self.g.set_day(*is);
+                    self.g.recompute();
+                }
             }
         }
         Ok(Jump::On)
@@ -174,6 +183,9 @@ impl Runner {
             let names: Vec<String> = names
                 .filter(|(n, _)| !self.known(n))
                 .map(|(n, _)| format!("nothing is named {n:?}"))
+                .chain(seen.texts.into_iter().filter(|(_, is)| !is).map(|(t, _)| {
+                    format!("no ability reads {t:?}")
+                }))
                 .chain(seen.unknown)
                 .collect();
             match names.is_empty() {
@@ -302,6 +314,10 @@ impl Eval<'_> {
                 }
             }
             Expr::Game(what) => self.game(*what),
+            Expr::Labelled(l) => match self.r.script().labels.get(l) {
+                Some(id) => Val::Object(*id),
+                None => return Err(format!("nothing is called {l:?}")),
+            },
             Expr::Of(x, a) => {
                 let v = self.expr(x)?;
                 self.attr(v, a)?
@@ -429,6 +445,14 @@ impl Eval<'_> {
             Of::Battlefield => objects(self.r.permanents(None, None)),
             Of::Exile => objects(g.exile.iter().copied()),
             Of::Command => objects(g.command.iter().copied()),
+            Of::Attackers => {
+                let all = g.combat.iter().flat_map(|c| c.attackers.iter());
+                objects(all.map(|a| a.id).filter(|a| g.is_attacking(*a)))
+            }
+            Of::Blocking => {
+                let there = self.r.permanents(None, None).into_iter();
+                objects(there.filter(|x| g.is_blocking(*x)))
+            }
             Of::Stack => objects(g.stack.iter().rev().copied()),
             Of::Players => Val::List(g.players.iter().map(|p| Val::Player(p.id)).collect()),
             Of::Cards => {
@@ -462,8 +486,28 @@ impl Eval<'_> {
                 let s = name_of(self.g, o);
                 self.text(&s, a)
             }
-            Val::Ability(o, _, s) => match a {
+            Val::Ability(o, uid, s) => match a {
                 Attr::Controller | Attr::Owner => self.object(o, a),
+                Attr::OfKind(k) => {
+                    let those = abilities_of(self.g, o, k)?;
+                    Ok(Val::Bool(those.iter().any(|x| x.uid == uid)))
+                }
+                Attr::Reads(how, want) => {
+                    let name = self.g.obj(o).chars.name.to_string();
+                    // (700.4: "dies" means just that.)
+                    let plain = |s: &str| {
+                        let s = text::plain(s, &[&name]);
+                        s.replace("is put into a graveyard from the battlefield", "dies")
+                    };
+                    let (own, t) = (plain(&s), plain(want));
+                    let is = match how {
+                        '^' => own.starts_with(&t),
+                        '~' => own.contains(&t),
+                        _ => own.trim_end_matches('.') == t.trim_end_matches('.'),
+                    };
+                    *self.seen.texts.entry(want.clone()).or_default() |= is;
+                    Ok(Val::Bool(is))
+                }
                 _ => self.text(&s, a),
             },
             Val::Nothing => Err(format!("{a:?} of nothing")),
@@ -483,6 +527,10 @@ impl Eval<'_> {
             Attr::BaseToughness => int(o.base_pt.1.unwrap_or_else(|| o.toughness())),
             Attr::Damage => int(o.damage),
             Attr::ManaValue => int(g.mana_value_of(id)),
+            Attr::ManaCost => {
+                let cost = o.chars.mana_cost.as_ref();
+                Val::Text(cost.map_or(String::new(), |c| c.to_string()))
+            }
             Attr::Types => texts(o.chars.card_types.iter().map(|t| format!("{t:?}"))),
             Attr::Supertypes => {
                 let all = Supertype::ALL.iter();
@@ -549,9 +597,29 @@ impl Eval<'_> {
                     _ => return Err(format!("the mark {m:?}")),
                 })
             }
-            Attr::Goaders => Val::List(o.goaded_by.iter().map(|p| Val::Player(*p)).collect()),
+            Attr::Goaders => Val::List(g.goaders(id).into_iter().map(Val::Player).collect()),
             Attr::Attacking => return yes(g.is_attacking(id)),
             Attr::Blocking => return yes(g.is_blocking(id)),
+            Attr::Blocked | Attr::Blockers | Attr::Defender => {
+                let all = g.combat.iter().flat_map(|c| c.attackers.iter());
+                let id = g.current(id);
+                let this = all.into_iter().find(|x| x.id == id);
+                let this = this.ok_or_else(|| format!("{:?} isn't attacking", name_of(g, id)))?;
+                match a {
+                    Attr::Blocked => return yes(this.blocked),
+                    Attr::Blockers => objects(this.blockers.iter().copied()),
+                    _ => this.target.map_or(Val::Nothing, entity),
+                }
+            }
+            Attr::MayBlock(what) => match self.expr(what)? {
+                Val::Object(a) => return yes(g.can_block(id, a)),
+                _ => return Err("blocking what isn't a creature".into()),
+            },
+            Attr::Protector => {
+                let p = mtg_engine::battle::protector(g, id);
+                p.map_or(Val::Nothing, Val::Player)
+            }
+            Attr::Level => int(mtg_engine::classes::level(g, id)),
             Attr::Has(k) => return yes(has_keyword(g, id, k)?),
             Attr::Abilities(k) => {
                 let all = abilities_of(g, id, k)?;
@@ -588,7 +656,6 @@ impl Eval<'_> {
             }
             Attr::LandsPlayed => int(x.lands_played_this_turn),
             Attr::Speed => int(x.speed.unwrap_or(0)),
-            Attr::ManaToHave => return Err("the mana a player could have".into()),
             Attr::InGame => Val::Bool(x.in_game()),
             Attr::Lost => Val::Bool(x.has_lost),
             Attr::Left => Val::Bool(!x.in_game()),

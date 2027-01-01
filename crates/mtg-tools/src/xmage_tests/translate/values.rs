@@ -38,8 +38,12 @@ pub enum Ty {
     Set(Box<Ty>),
     /// What may be nothing.
     Maybe(Box<Ty>),
-    /// The ways to have mana: texts.
-    Ways,
+    /// What an ability says.
+    Rule,
+    /// A mana cost: the value is its text.
+    Cost,
+    /// An attacking creature with what blocks it.
+    Group,
 }
 
 /// The variables a scenario keeps, and those of its loops.
@@ -319,6 +323,12 @@ impl Interp<'_> {
         Ok(())
     }
 
+    /// Whether the game says if this point of the test is reached.
+    pub(super) fn is_conditional(&self) -> bool {
+        let returned = |f: &Vec<HashMap<String, Value>>| f[0].contains_key(RETURNED);
+        !self.code.is_empty() || self.frames.iter().any(returned)
+    }
+
     /// Where the test's code is, for [`Interp::returned`].
     pub(super) fn mark(&self) -> usize {
         self.code.last().map_or(self.ops.len(), Vec::len)
@@ -374,6 +384,10 @@ impl Interp<'_> {
         let V::Sym(of, ty) = of else {
             return Err("a loop over something that isn't a list".into());
         };
+        let (of, ty) = match ty {
+            Ty::Abilities => (all_abilities(of), Ty::List(Box::new(Ty::Ability))),
+            t => (of, t),
+        };
         let (Ty::List(item) | Ty::Set(item)) = ty else {
             return Err("a loop over something that isn't a list".into());
         };
@@ -422,6 +436,10 @@ impl Interp<'_> {
     pub(super) fn apply(&mut self, f: &Value, args: Vec<Value>) -> R<Value> {
         match f {
             V::Lambda(..) => self.lambda(f, args),
+            V::Bound(v, n) => self.value_call((**v).clone(), n, args),
+            V::Method(c, n) if matches!(c.as_str(), "Objects" | "CardUtil" | "Integer") => {
+                self.static_call(c, n, args)
+            }
             V::Method(c, n) => {
                 let mut args = args.into_iter();
                 let first = args.next().ok_or("a method reference without a value")?;
@@ -455,8 +473,6 @@ impl Interp<'_> {
             return match v {
                 V::Null => Ok(V::Bool(false)),
                 V::Thrown => Ok(V::Bool(true)),
-                // What is asked about an ability ([`Interp::abilities`]).
-                V::Probe => Ok(V::Obj(" kind".into(), vec![V::Str(class.into())])),
                 _ => Err(format!("instanceof {class}")),
             };
         };
@@ -470,6 +486,15 @@ impl Interp<'_> {
                 let on = e.clone().of(Attr::Zone).same(*text("stack"));
                 both(on, e.clone().of(Attr::Spell).negated())
             }
+            (Ty::Ability, "MageSingleton" | "Ability") => return Err(format!("instanceof {class}")),
+            (Ty::Ability, _) => {
+                let k = ability_kind(&V::Const(class.to_string(), "class".into()))?;
+                return Ok(sym(e.clone().of(Attr::OfKind(k)), Ty::Bool));
+            }
+            (Ty::Maybe(t), _) if **t == Ty::Ability => {
+                let k = ability_kind(&V::Const(class.to_string(), "class".into()))?;
+                e.clone().of(Attr::OfKind(k))
+            }
             _ => return Err(format!("instanceof {class}")),
         };
         let there = is_nothing(e.clone()).negated();
@@ -478,6 +503,12 @@ impl Interp<'_> {
 
     /// An operator of values of which the game says at least one.
     pub(super) fn operator(&mut self, op: &str, a: &Value, b: &Value) -> R<Value> {
+        for (r, t) in [(a, b), (b, a)] {
+            if let (V::Sym(e, Ty::Rule), V::Str(t), "==" | "!=") = (r, t, op) {
+                let is = e.clone().of(Attr::Reads('=', t.clone()));
+                return Ok(sym(if op == "==" { is } else { is.negated() }, Ty::Bool));
+            }
+        }
         // (A text made of them: of what has one.)
         if op == "+" && [a, b].iter().any(|x| matches!(x, V::Str(_) | V::Sym(_, Ty::Text))) {
             return Ok(sym(
@@ -689,19 +720,21 @@ impl Interp<'_> {
             ("", "hasEnded", []) => sym(of(Of::Over), Ty::Bool),
             ("", "isADraw", []) => sym(of(Of::Draw), Ty::Bool),
             ("", "getCards", []) => sym(of(Of::Cards), objects()),
+            ("", "setDaytime", [V::Bool(day)]) if !self.code.is_empty() => {
+                self.emit(Code::Day(*day))?;
+                V::Unit
+            }
             ("", "getZone", [x]) => sym(self.to_expr(x)?.of(Attr::Zone), Ty::Text),
-            ("combat", "getAttackers" | "getBlockers", []) => {
-                let a = match n {
-                    "getAttackers" => Attr::Attacking,
-                    _ => Attr::Blocking,
-                };
-                let e = Expr::Each {
-                    of: Box::new(of(Of::Battlefield)),
-                    var: "each permanent".into(),
-                    how: How::Filter,
-                    by: Box::new(Expr::Var("each permanent".into()).of(a)),
-                };
-                sym(e, Ty::Set(Box::new(Ty::Object)))
+            ("combat", "getAttackers", []) => {
+                sym(of(Of::Attackers), Ty::Set(Box::new(Ty::Object)))
+            }
+            ("combat", "getBlockers", []) => {
+                sym(of(Of::Blocking), Ty::Set(Box::new(Ty::Object)))
+            }
+            ("combat", "getGroups", []) => sym(of(Of::Attackers), Ty::List(Box::new(Ty::Group))),
+            ("combat", "findGroup", [x]) => sym(self.to_expr(x)?, Ty::Group),
+            ("combat", "getDefenderId", [x]) => {
+                sym(self.to_expr(x)?.of(Attr::Defender), Ty::Maybe(Box::new(Ty::Any)))
             }
             (
                 "battlefield",
@@ -863,12 +896,41 @@ impl Interp<'_> {
                 ("length", []) => Ok(sym(e.of(Attr::Size), Ty::Int)),
                 _ => refused(),
             },
-            Ty::Ability | Ty::Bool => refused(),
-            Ty::Ways => match (n, args.as_slice()) {
-                ("size", []) => Ok(sym(e.of(Attr::Size), Ty::Int)),
-                ("isEmpty", []) => Ok(sym(e.of(Attr::Size).same(Expr::Int(0)), Ty::Bool)),
+            Ty::Ability => match (n, args.as_slice()) {
+                ("getRule", []) => Ok(sym(e, Ty::Rule)),
                 _ => refused(),
             },
+            Ty::Cost => match (n, args) {
+                ("getText", []) => Ok(sym(e, Ty::Text)),
+                _ => Err(format!("{n} of a mana cost")),
+            },
+            Ty::Rule => {
+                let is = |how: char, t: &str| {
+                    Ok(sym(e.clone().of(Attr::Reads(how, t.into())), Ty::Bool))
+                };
+                match (n, args.as_slice()) {
+                    ("startsWith", [V::Str(t)]) => is('^', t),
+                    ("contains", [V::Str(t)]) => is('~', t),
+                    ("equals", [V::Str(t)]) => is('=', t),
+                    _ => refused(),
+                }
+            }
+            Ty::Group => match (n, args.as_slice()) {
+                ("canBlock", [x]) => {
+                    let x = self.to_expr(x)?;
+                    Ok(sym(x.of(Attr::MayBlock(Box::new(e))), Ty::Bool))
+                }
+                ("getBlocked", []) => Ok(sym(e.of(Attr::Blocked), Ty::Bool)),
+                ("getBlockers", []) => Ok(sym(
+                    e.of(Attr::Blockers),
+                    Ty::List(Box::new(Ty::Object)),
+                )),
+                ("getAttackers", []) => {
+                    Ok(sym(Expr::List(vec![e]), Ty::List(Box::new(Ty::Object))))
+                }
+                _ => refused(),
+            },
+            Ty::Bool => refused(),
         }
     }
 
@@ -917,6 +979,7 @@ impl Interp<'_> {
             ("getToughness", []) => Ok(sym(e.of(Attr::Toughness), Ty::Number)),
             ("getDamage", []) => number(Attr::Damage),
             ("getManaValue", []) => number(Attr::ManaValue),
+            ("getManaCost", []) => Ok(sym(e.of(Attr::ManaCost), Ty::Cost)),
             ("isTapped", []) => yes(Attr::Tapped),
             ("isFaceDown", []) => yes(Attr::FaceDown),
             ("isCopy", []) => yes(Attr::Copy),
@@ -955,45 +1018,33 @@ impl Interp<'_> {
                 Ok(sym(e.of(Attr::Goaders), Ty::Set(Box::new(Ty::Player))))
             }
             ("getAbilities", []) => Ok(sym(e, Ty::Abilities)),
+            ("getRules", []) => Ok(sym(all_abilities(e), Ty::List(Box::new(Ty::Rule)))),
+            ("getClassLevel", []) => number(Attr::Level),
+            ("isProtectedBy", [p]) => {
+                let p = self.to_expr(p)?;
+                Ok(sym(e.of(Attr::Protector).same(p), Ty::Bool))
+            }
             ("hasAbility", [k]) => yes(Attr::Has(keyword(k)?)),
             _ => Err(format!("the method {n} of {}", named(ty))),
         }
     }
 
     /// An object's abilities are told apart by XMage's classes; what one has to do with the
-    /// rules is a kind of ability ([`ability_kind`]).
+    /// rules is a kind of ability ([`ability_kind`]) or what it says. How many there are in
+    /// all depends on the program.
     fn abilities(&mut self, e: Expr, n: &str, args: &[Value]) -> R<Value> {
-        let of = |k: String| {
-            sym(
-                e.clone().of(Attr::Abilities(k)),
-                Ty::List(Box::new(Ty::Ability)),
-            )
-        };
+        let ability = Ty::List(Box::new(Ty::Ability));
         Ok(match (n, args) {
             ("stream", []) => sym(e, Ty::Abilities),
             ("isEmpty", []) => sym(e.of(Attr::Plain), Ty::Bool),
-            ("contains" | "containsClass", [k]) => sym(e.of(Attr::Has(keyword(k)?)), Ty::Bool),
-            ("filter" | "anyMatch" | "noneMatch", [f]) => {
-                let r = self.purely(|me| me.apply(f, vec![V::Probe]))?;
-                let V::Obj(k, class) = &r else {
-                    return Err("abilities by what isn't a kind".into());
-                };
-                let [V::Str(class)] = class.as_slice() else {
-                    return Err("abilities by what isn't a kind".into());
-                };
-                if k != " kind" {
-                    return Err("abilities by what isn't a kind".into());
-                }
-                let those = of(ability_kind(&V::Const(class.clone(), "class".into()))?);
-                let V::Sym(all, _) = &those else {
-                    return Ok(those);
-                };
-                let some = more_than(0, all.clone().of(Attr::Size));
-                match n {
-                    "anyMatch" => sym(some, Ty::Bool),
-                    "noneMatch" => sym(some.negated(), Ty::Bool),
-                    _ => those,
-                }
+            ("contains" | "containsClass" | "containsRule", [k]) => {
+                sym(e.of(Attr::Has(keyword(k)?)), Ty::Bool)
+            }
+            ("getActivatedManaAbilities", [V::Const(c, z)]) if c == "Zone" && z == "BATTLEFIELD" => {
+                sym(e.of(Attr::Abilities("mana".into())), ability)
+            }
+            ("filter" | "anyMatch" | "noneMatch" | "allMatch" | "map" | "forEach", _) => {
+                return self.list_call(all_abilities(e), &ability, &Ty::Ability, n, args);
             }
             _ => return Err(format!("the method {n} of an object's abilities")),
         })
@@ -1015,6 +1066,11 @@ impl Interp<'_> {
             ("getSpeed", []) => number(Attr::Speed),
             ("getMaxHandSize", []) => number(Attr::HandLimit),
             ("getCounters", []) => Ok(sym(e, Ty::Counters)),
+            ("getAliasByName", [V::Str(l)]) => {
+                let l = super::object(l)?;
+                let l = l.trim_start_matches('@').to_string();
+                Ok(sym(Expr::Labelled(l), Ty::Object))
+            }
             ("getCountersCount", [k]) => number(Attr::Counters(counted(k)?)),
             ("getAttachments", []) => objects(Attr::Attachments),
             ("isTopCardRevealed", []) => yes(Attr::TopRevealed),
@@ -1051,7 +1107,17 @@ impl Interp<'_> {
                 "toSet" => Ok(sym(e.of(Attr::Distinct), Ty::Set(Box::new(item.clone())))),
                 _ => Err(format!("Collectors.{how}")),
             },
+            // (A card's id: that card, if it's there.)
+            ("get", [x @ V::Sym(_, Ty::Any | Ty::Object)]) => {
+                let x = self.to_expr(x)?;
+                let there = e.of(Attr::Contains(Box::new(x.clone())));
+                let x = Expr::If(Box::new(there), Box::new(x), Box::new(Expr::Nothing));
+                maybe(x)
+            }
             ("get", [i]) => {
+                if !matches!(self.ty(i), Ty::Int | Ty::Any) {
+                    return Err(format!("get of {} in a list", kind(i)));
+                }
                 let i = Box::new(self.to_expr(i)?);
                 Ok(sym(e.of(Attr::At(i)), item.clone()))
             }
@@ -1128,6 +1194,10 @@ pub(super) fn longer(list: Expr, x: Expr) -> Expr {
     }
 }
 
+fn all_abilities(of: Expr) -> Expr {
+    of.of(Attr::Abilities(String::new()))
+}
+
 fn counted(k: &Value) -> R<String> {
     super::counter_kind(k)
 }
@@ -1147,7 +1217,9 @@ fn named(t: &Ty) -> &'static str {
         Ty::Ability => "an ability",
         Ty::List(_) | Ty::Set(_) => "a list of the game's",
         Ty::Maybe(_) => "what may be nothing",
-        Ty::Ways => "the ways to have mana",
+        Ty::Rule => "an ability's text",
+        Ty::Cost => "a mana cost",
+        Ty::Group => "a combat group",
     }
 }
 

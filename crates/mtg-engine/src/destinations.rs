@@ -136,7 +136,10 @@ impl Game {
             only_if: to.with_mods_if.clone(),
         });
         let attach_to = match (&to.attached_to, battlefield) {
-            (Some(sel), true) => Some(self.resolve_sel(sel, ctx).first().copied()),
+            (Some(sel), true) => {
+                let found = self.resolve_sel(sel, ctx);
+                Some(self.one_to_attach_to(found, ctx))
+            }
             _ => None,
         };
         let pos = if to.position_choice.len() > 1 && to.zone == ZoneKind::Library {
@@ -177,6 +180,27 @@ impl Game {
 }
 
 impl Game {
+    /// Which of the objects an effect finds something is put onto the battlefield attached to:
+    /// "that creature" is every card it was made of (CR 713.8c, 731.3c), and only one of them
+    /// can be enchanted, or the effect's controller chooses (CR 608.2d).
+    fn one_to_attach_to(&mut self, found: Vec<Entity>, ctx: &Ctx) -> Option<Entity> {
+        if found.len() < 2 {
+            return found.first().copied();
+        }
+        let source = ctx.source;
+        let fits = |e: &&Entity| source.is_some_and(|s| crate::attach::can_attach(self, s, **e));
+        let fit: Vec<Entity> = found.iter().filter(fits).copied().collect();
+        match fit[..] {
+            [one] => Some(one),
+            _ => {
+                let from = if fit.is_empty() { found } else { fit };
+                let what = "Choose what to attach it to";
+                let chosen = self.ask_entities(ctx.controller, source, what, from, 1, 1);
+                chosen.first().copied()
+            }
+        }
+    }
+
     /// How an object owned by `owner` moves to the prepared destination.
     pub(crate) fn destination_etb(
         &mut self,

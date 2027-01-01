@@ -725,6 +725,9 @@ pub struct Game {
     pub ante: Vec<ObjectId>,
     pub turn: TurnState,
     pub combat: Option<CombatState>,
+    /// Static abilities of permanents affected cards in libraries when characteristics
+    /// were last computed.
+    pub(crate) libraries_reached: bool,
     pub effects: Vec<ContinuousEffect>,
     pub rule_effects: Vec<RuleEffect>,
     pub player_effects: Vec<PlayerEffect>,
@@ -1063,6 +1066,7 @@ impl Game {
             turn: TurnState::new(PlayerId(0)),
             combat: None,
             effects: vec![],
+            libraries_reached: false,
             rule_effects: vec![],
             player_effects: vec![],
             replacements: vec![],

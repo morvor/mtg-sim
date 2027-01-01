@@ -425,3 +425,15 @@ Format and kinds: `docs/agents/items/interpretation-register.md`; index:
 - Affects: the deck check for a Commander Draft with these boosters. Constructed Commander decks aren't concerned.
 - Code: `crates/mtg-engine/src/commander_rules.rs` (`MYSTERY_BOOSTER_COMMANDER`, `check_commander_draft_deck`).
 - Tests: `tests/cr/r903_rulebreaker_decks.rs` (`two_rulebreaking_commanders_in_a_commander_draft`).
+
+## range-of-a-player-who-left: With a limited range of influence, the effects a player who left the game leaves behind still affect what was within that player's range as they left
+- Kind: interpretation
+- Status: provisional
+- Rules: 801.2c "The particular players within each player’s range of influence are determined as each turn begins." / 801.10 "Spells and abilities can’t affect objects or players outside their controller’s range of influence. ..." / 800.4m "When a player leaves the game, any continuous effects with durations that last until that player’s next turn or until a specific point in that turn will last until that turn would have begun. They neither expire immediately nor last indefinitely."
+- Question: Each player's range of influence is 1 seat. Frost Titan's ability tapped a land of the player to the left ("It doesn't untap during its controller's next untap step."), then the Titan's controller leaves the game. Does the land untap?
+- Decision: Provisional (work item xmage-tests-3, Jan 1). No. A player who left has no seat to measure from, so the players within their range stay those of the last turn that began while they were in the game, less whoever leaves later.
+- Alternatives: Nobody is within the range of a player who has left the game, so nothing of theirs affects anything from the next turn on (the engine until Jan 1).
+- Why: The rules end only the effects that give the departed player control of something (800.4a) and keep the others for as long as they'd have lasted (800.4m), with the option or without it; 800.4i uses the last known information about a player who left. Nothing found on it in the magazine articles, release notes and judges' forum searched on Jan 1. A test of XMage expects the same with a range of 1 (docs/xmage-tests, `ContinuousEffectsLastingAfterCreatorsDeathTest#testDontUntap`).
+- Affects: games with the limited range of influence option only (CR 801; Emperor, Grand Melee): effects of resolved spells and abilities whose controller leaves the game before they end (Frost Titan, Vorinclex, Voice of Hunger).
+- Code: `crates/mtg-engine/src/multiplayer/range.rs` (`determine`).
+- Tests: `tests/cr/r801_what_a_departed_player_left_behind.rs`.

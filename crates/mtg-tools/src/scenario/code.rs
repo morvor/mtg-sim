@@ -22,6 +22,8 @@ pub enum Expr {
     /// more than N. There has to be one.
     Permanent(Name, Option<Box<Expr>>),
     Game(Of),
+    /// What the scenario calls so.
+    Labelled(String),
     Of(Box<Expr>, Attr),
     Not(Box<Expr>),
     /// The second isn't looked at unless it matters.
@@ -73,6 +75,9 @@ pub enum Of {
     Battlefield,
     Exile,
     Command,
+    /// The attacking creatures, in the order they were declared.
+    Attackers,
+    Blocking,
     /// From the top.
     Stack,
     Players,
@@ -106,6 +111,8 @@ pub enum Attr {
     BaseToughness,
     Damage,
     ManaValue,
+    /// An object's mana cost, as a text ("{2}{R}"; nothing without one).
+    ManaCost,
     /// Card types, as words.
     Types,
     Supertypes,
@@ -143,10 +150,28 @@ pub enum Attr {
     Blocking,
     /// It has a keyword, or an ability whose text begins so (see [`Check::Keyword`]).
     Has(String),
-    /// Its abilities of a kind (see [`Check::Abilities`]).
+    /// Its abilities of a kind (see [`Check::Abilities`]), or with no word all of them.
     Abilities(String),
     /// It has no abilities at all.
     Plain,
+    /// The player, planeswalker or battle it's attacking.
+    Defender,
+    /// An attacking creature that became blocked.
+    Blocked,
+    /// The creatures blocking it.
+    Blockers,
+    /// It may block that attacking creature (CR 509.1b).
+    MayBlock(Box<Expr>),
+    /// The player who protects a battle.
+    Protector,
+    /// A Class's level.
+    Level,
+
+    // Abilities.
+    /// An ability of that kind (see [`Check::Abilities`]).
+    OfKind(String),
+    /// Its text is (`=`), begins with (`^`) or has in it (`~`) this.
+    Reads(char, String),
     /// The targets of a spell or ability, in order.
     Targets,
 
@@ -165,9 +190,6 @@ pub enum Attr {
     Mana(Option<char>),
     LandsPlayed,
     Speed,
-    /// Mana that could be had from what the player controls: each way to have as much as
-    /// possible, as a text ("{C}{G}{G}", in the order `WUBRGC`).
-    ManaToHave,
     InGame,
     Lost,
     Won,
@@ -224,6 +246,8 @@ pub enum Code {
     /// Steps of which [`Code::Leave`] skips the rest.
     Scope(Vec<Code>),
     Leave,
+    /// It becomes day (or night).
+    Day(bool),
 }
 
 impl Expr {

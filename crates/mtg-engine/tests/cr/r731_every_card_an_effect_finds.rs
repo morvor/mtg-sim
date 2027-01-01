@@ -703,3 +703,49 @@ fn what_is_done_otherwise_is_done_with_the_other_cards() {
     let t = returned("If it's a Spirit, you gain 1 life. Otherwise, you lose 3 life.");
     assert_eq!(t.life(P0), 21);
 }
+
+/// The permanent with that name.
+fn the_one(t: &TestGame, name: &str) -> ObjectId {
+    let all = t.named_on_battlefield(name);
+    assert_eq!(all.len(), 1, "{name}");
+    all[0]
+}
+
+/// "That creature", to which Gift of Immortality goes back at the next end step, is both
+/// cards of a melded creature: only the creature card of the two can be enchanted by it.
+#[test]
+fn an_aura_goes_back_to_the_card_of_a_melded_creature_it_can_enchant() {
+    cr!("713.8c", "303.4i");
+    let mut t = TestGame::two_player();
+    let whole = township(&mut t, P0);
+    let gift = t.battlefield(P0, "Gift of Immortality");
+    assert!(t.g.attach(gift, Entity::Object(whole)));
+    t.g.destroy(whole, None);
+    t.resolve_all();
+    let garrison = the_one(&t, "Hanweir Garrison");
+    the_one(&t, "Hanweir Battlements");
+    t.advance_to_step(Step::End);
+    t.resolve_all();
+    let gift = the_one(&t, "Gift of Immortality");
+    assert_eq!(t.g.obj(gift).attached_to, Some(Entity::Object(garrison)));
+}
+
+/// Of a mutated creature's cards it may enchant either: its controller chooses.
+#[test]
+fn an_aura_goes_back_to_either_card_of_a_mutated_creature() {
+    cr!("731.3c", "608.2d");
+    for choice in ["Gemrazer", "Grizzly Bears"] {
+        let mut t = TestGame::two_player();
+        let whole = gemrazer_over_bears(&mut t, P0);
+        let gift = t.battlefield(P0, "Gift of Immortality");
+        assert!(t.g.attach(gift, Entity::Object(whole)));
+        t.g.destroy(whole, None);
+        t.resolve_all();
+        let chosen = the_one(&t, choice);
+        t.advance_to_step(Step::End);
+        t.answer_choose(P0, &[Entity::Object(chosen)]);
+        t.resolve_all();
+        let gift = the_one(&t, "Gift of Immortality");
+        assert_eq!(t.g.obj(gift).attached_to, Some(Entity::Object(chosen)));
+    }
+}
