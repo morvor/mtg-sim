@@ -2,8 +2,11 @@
 //! the reflexive ability triggers once for each token, and "that token" of each of the abilities
 //! is the one created that time.
 
+use mtg_engine::ability::{Body, Effect, PlayerRef, TokenSpec, Value};
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::{CardType, Color, ColorSet};
 use mtg_engine::*;
 
 fn attached_to(t: &TestGame, id: ObjectId) -> Option<Entity> {
@@ -83,6 +86,101 @@ fn each_card_returned_is_attached_to_the_token_created_that_time() {
         for token in tokens {
             assert!(hosts.contains(&Some(token.into())), "{hosts:?}");
         }
+    }
+}
+
+/// Peregrin Took's Food comes once for both Inklings, if Doubling Season applies first ("those
+/// tokens plus an additional Food token"). What the effect says of the token applies to it too
+/// (Peregrin Took's ruling), so each ability can attach its card to it.
+#[test]
+fn a_token_added_once_for_both_is_one_each_ability_is_about() {
+    cr!("603.12a", "616.1", "303.4d");
+    interp!("reflexive-trigger-per-specified-token");
+    ruling!(
+        "Peregrin Took",
+        "Anything else specified in the effect creating the token (such as tapped or \"Exile that token at end of combat\") applies to both the original tokens and the Food."
+    );
+    let mut t = TestGame::new(2);
+    for name in ["Doubling Season", "Peregrin Took", "Forum Filibuster"] {
+        t.battlefield(P0, name);
+    }
+    // "Enchant permanent": the Inkling or the Food.
+    for _ in 0..2 {
+        let aura = t.graveyard(P0, "Confiscate");
+        t.answer_targets(P0, &[aura.into()]);
+    }
+    t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    let from = t.asked().len();
+    t.advance_to(P0, Step::Upkeep);
+    t.settle();
+    t.resolve_all();
+    let inklings = two(&t, "Inkling Token");
+    let food = t.named_on_battlefield("Food Token");
+    assert_eq!(food.len(), 1, "{}", t.dump_log());
+    let asked = t.asked()[from..].to_vec();
+    let hosts: Vec<Vec<Entity>> = (asked.iter())
+        .filter_map(|(_, d)| match d {
+            Decision::ChooseEntities {
+                prompt, candidates, ..
+            } if prompt.contains("attach") => Some(candidates.clone()),
+            _ => None,
+        })
+        .collect();
+    let of = |inkling: ObjectId| vec![Entity::from(inkling), food[0].into()];
+    assert_eq!(hosts.len(), 2);
+    assert!(hosts.contains(&of(inklings[0])) && hosts.contains(&of(inklings[1])));
+}
+
+/// "Each player creates a 1/1 white Soldier creature token. When they do, they gain 1 life." (no
+/// card says this): the one whose tokens are doubled gains it twice. "Each player creates ..., then
+/// gains 1 life. When they do, ..." is about the life, which each gains once.
+#[test]
+fn each_players_ability_triggers_once_for_each_token_that_player_created() {
+    cr!("603.12a", "608.2e");
+    interp!("reflexive-trigger-per-specified-token");
+    let soldier = TokenSpec {
+        name: "Soldier".into(),
+        colors: ColorSet::single(Color::White),
+        supertypes: vec![],
+        card_types: vec![CardType::Creature],
+        subtypes: vec!["Soldier".into()],
+        power: Some(1),
+        toughness: Some(1),
+        abilities: vec![],
+        scryfall_name: None,
+        pt_values: None,
+    };
+    let they = PlayerRef::Iterated;
+    let create = Effect::CreateToken {
+        spec: soldier,
+        count: Value::c(1),
+        controller: they.clone(),
+        tapped: false,
+        attacking: false,
+    };
+    let gain = Effect::GainLife {
+        who: they,
+        n: Value::c(1),
+    };
+    let when_they_do = Effect::Reflexive {
+        body: Box::new(Body::effect(gain.clone())),
+    };
+    for (instructions, life) in [
+        (vec![create.clone(), when_they_do.clone()], [21, 22]),
+        (vec![create, gain, when_they_do], [22, 22]),
+    ] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P1, "Doubling Season");
+        let effect = Effect::ForEachPlayer {
+            who: PlayerRef::EachPlayer,
+            effect: Box::new(Effect::Seq(instructions)),
+        };
+        let mut ctx = mtg_engine::eval::Ctx::new(None, P0);
+        t.g.exec(&effect, &mut ctx);
+        t.settle();
+        t.resolve_all();
+        assert_eq!(t.named_on_battlefield("Soldier").len(), 3);
+        assert_eq!([P0, P1].map(|p| t.life(p)), life);
     }
 }
 

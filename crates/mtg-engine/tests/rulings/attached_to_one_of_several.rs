@@ -8,6 +8,7 @@ use crate::r_s06_common::{attach_new, attached_to, give_control};
 use crate::rulesguru_common::{add_mana, mutate_onto};
 use crate::rulesguru_rg07_common::{activate_containing_at, asked_of, game};
 use crate::rulesguru_rg12a_common::choices;
+use mtg_engine::ability::{Destination, Effect, Sel, ZoneKind};
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::game::Game;
 use mtg_engine::object::Zone;
@@ -208,6 +209,27 @@ fn scythe_of_the_wretched_moves_to_one_of_a_melded_permanents_cards() {
     }
 }
 
+/// The other card of Hanweir, the Writhing Township is a land, which an Equipment can't be
+/// attached to: there's nothing to choose.
+#[test]
+fn scythe_of_the_wretched_moves_to_the_only_creature_of_the_two_cards() {
+    cr!("301.5b", "701.3b", "713.8c");
+    let mut t = game(&["Scythe of the Wretched"]);
+    let dreadmaw = t.battlefield(P0, "Colossal Dreadmaw");
+    let scythe = attach_new(&mut t, P0, "Scythe of the Wretched", dreadmaw);
+    let halves = ["Hanweir Battlements", "Hanweir Garrison"];
+    let [battlements, garrison] = halves.map(|c| t.exile(P1, c));
+    let whole = card("Hanweir, the Writhing Township");
+    let township = merge::meld(&mut t.g, battlements, garrison, whole, P1).expect("meld");
+    t.g.recompute();
+    let from = t.asked().len();
+    t.attack(&[(dreadmaw, P1.into())], &[(township, dreadmaw)]);
+    let [battlements, garrison] = on_battlefield(&t, halves);
+    assert!([battlements, garrison].map(|c| t.g.obj(c).controller) == [P0, P0]);
+    assert_eq!(asked_what_to_attach_it_to(&t, P0, from), 0);
+    assert_eq!(attached_to(&t, scythe), Some(garrison.into()));
+}
+
 /// "At the beginning of your upkeep, create a 2/1 white and black Inkling creature token with
 /// flying. When you do, return up to one target Aura or Equipment card from your graveyard to the
 /// battlefield attached to that token.": with Chatterfang, that's the Inkling or the Squirrel
@@ -372,4 +394,84 @@ fn each_of_several_equipment_is_attached_to_the_one_chosen_for_it() {
     let kaldra = Some(kaldra[0].into());
     let to = equipment.map(|e| attached_to(&t, e));
     assert_eq!(to, [kaldra, None, kaldra]);
+}
+
+/// "Attach those Equipment to those creatures" (no card says this of two players' Equipment): each
+/// one's controller chooses, the active player first.
+#[test]
+fn the_equipment_of_two_players_are_attached_as_they_choose_in_turn_order() {
+    cr!("101.4", "301.5c");
+    for order in [[P0, P1], [P1, P0]] {
+        let mut t = TestGame::new(2);
+        t.set_step(order[0], Step::PrecombatMain);
+        let swords = [P0, P1].map(|p| t.battlefield(p, "Bonesplitter"));
+        let creatures = ["Grizzly Bears", "Hill Giant"].map(|n| t.battlefield(P0, n));
+        let [bears, giant] = creatures.map(Entity::from);
+        t.answer_choose(P0, &[giant]);
+        t.answer_choose(P1, &[bears]);
+        let mut ctx = mtg_engine::eval::Ctx::new(None, P0);
+        ctx.targets = vec![swords.map(Entity::from).to_vec(), vec![bears, giant]];
+        let attach = Effect::Attach {
+            what: Sel::Target(0),
+            to: Sel::Target(1),
+        };
+        let from = t.asked().len();
+        t.g.exec(&attach, &mut ctx);
+        t.settle();
+        let asked = t.asked()[from..].to_vec();
+        let who = asked
+            .iter()
+            .filter(|(_, d)| what_to_attach_it_to(d).is_some());
+        assert_eq!(who.map(|(p, _)| *p).collect::<Vec<_>>(), order);
+        assert_eq!(
+            swords.map(|s| attached_to(&t, s)),
+            [Some(giant), Some(bears)]
+        );
+    }
+}
+
+/// "Put that Aura onto the battlefield attached to those permanents and that card into your
+/// graveyard" (no card says this): one verb moves both cards, and whether the Aura can go is known
+/// before they move. It can if it can enchant one of them.
+#[test]
+fn an_aura_moved_with_another_card_can_enter_if_it_can_enchant_one_of_several() {
+    cr!("303.4i", "608.2c");
+    for (others, enters) in [
+        (["Forest", "Hill Giant"], true),
+        (["Forest", "Sol Ring"], false),
+    ] {
+        let mut t = TestGame::new(2);
+        let hosts = others.map(|n| t.battlefield(P0, n));
+        let aura = t.hand(P0, "Pacifism");
+        let bolt = t.hand(P0, "Lightning Bolt");
+        let onto = Destination {
+            attached_to: Some(Sel::Target(1)),
+            ..Destination::battlefield()
+        };
+        let both = Effect::Seq(vec![
+            Effect::Move {
+                what: Sel::Target(0),
+                to: onto,
+            },
+            Effect::Move {
+                what: Sel::Target(2),
+                to: Destination::zone(ZoneKind::Graveyard),
+            },
+        ]);
+        let mut ctx = mtg_engine::eval::Ctx::new(None, P0);
+        ctx.targets = vec![
+            vec![aura.into()],
+            hosts.map(Entity::from).to_vec(),
+            vec![bolt.into()],
+        ];
+        t.g.exec(&Effect::OneMove(Box::new(both)), &mut ctx);
+        t.settle();
+        assert!(t.in_graveyard(P0, "Lightning Bolt"));
+        let auras = t.named_on_battlefield("Pacifism");
+        assert_eq!(auras.len(), usize::from(enters));
+        assert_eq!(t.in_hand(P0, "Pacifism"), !enters);
+        if enters {
+            assert_eq!(attached_to(&t, auras[0]), Some(hosts[1].into()));
+        }
+    }
 }

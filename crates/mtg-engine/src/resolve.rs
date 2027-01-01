@@ -2966,7 +2966,14 @@ impl Game {
                     // CR 612.5: an exchange of text boxes gives each object the other's
                     // text.
                     match crate::text_change::exchange_mods(self, &objs, &fixed) {
-                        Some(v) => v.into_iter().map(|(o, m)| (Some(o), m)).collect(),
+                        Some(v) => {
+                            let mut parts = Vec::with_capacity(v.len());
+                            for (o, mut m) in v {
+                                crate::ability_grants::in_exchanged_text(self, &mut m);
+                                parts.push((Some(o), m));
+                            }
+                            parts
+                        }
                         None => vec![(None, fixed)],
                     }
                 };

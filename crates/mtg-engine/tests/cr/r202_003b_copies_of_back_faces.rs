@@ -245,6 +245,27 @@ fn a_double_faced_token_and_what_copies_it() {
     assert_eq!(of(&t, token), is("Delver of Secrets", 1));
 }
 
+/// A token copy of a melded permanent isn't double-faced, as the permanent isn't (202.3c); one of
+/// what a Siege became is.
+#[test]
+fn token_copies_of_a_melded_permanent_and_of_a_sieges_back_face() {
+    cr!("202.3b", "202.3c", "707.8a", "713.5c");
+    interp!("token-copy-with-its-back-face-up-has-its-front-faces-mana-value");
+    let mut t = TestGame::new(2);
+    let parts = ["Graf Rats", "Midnight Scavengers"].map(|c| t.exile(P0, c));
+    let whole = card("Chittering Host");
+    let host = merge::meld(&mut t.g, parts[0], parts[1], whole, P0).expect("meld");
+    assert_eq!(of(&t, host), is("Chittering Host", 7));
+    cast_resolve(&mut t, P0, "Cackling Counterpart", &[host.into()]);
+    let token = new_token(&t, &[]);
+    assert_eq!(of(&t, token), is("Chittering Host", 0));
+    let siege = transformed(&mut t, P0, "Invasion of Zendikar");
+    assert_eq!(of(&t, siege), is("Awakened Skyclave", 4));
+    cast_resolve(&mut t, P0, "Cackling Counterpart", &[siege.into()]);
+    let skyclave = new_token(&t, &[token]);
+    assert_eq!(of(&t, skyclave), is("Awakened Skyclave", 4));
+}
+
 /// "... the player puts it onto the stack as a copy of the original spell." (Ertai's Meddling):
 /// the card, double-faced itself, is a copy of the back face the spell had up, and so is the
 /// permanent it becomes.

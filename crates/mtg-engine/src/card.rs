@@ -310,6 +310,7 @@ impl CardDef {
                     all_creature_types: false,
                     printed: None,
                     room_beneath: None,
+                    lost_abilities: false,
                 },
                 unsupported: compiled.unsupported,
                 manual: compiled.manual,
