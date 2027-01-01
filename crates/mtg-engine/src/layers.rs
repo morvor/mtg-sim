@@ -106,6 +106,9 @@ struct LayerState {
     /// kept for keyword abilities granted by effects or keyword counters, and for the
     /// abilities derived from them, which share their timestamp.
     grants: FastMap<(ObjectId, u64), Timestamp>,
+    /// Timestamp of the last exchange that gave an object the text box it has (CR 612.5), and
+    /// so the abilities in it.
+    text_boxes: FastMap<ObjectId, Timestamp>,
     /// The abilities keywords stand for (see [`crate::keyword_impls::derived_by_keyword`]),
     /// memoized by the uids of an object's keyword abilities, and the latest ones of each
     /// object.
@@ -1453,9 +1456,10 @@ impl Game {
     }
 
     /// Timestamp order of a static ability's effect (CR 613.7a): the later of the
-    /// object's timestamp and the timestamp of the effect that granted the ability, or of the
-    /// copy effect it has the ability from ([`GameObject::copied_at`]). When the object gets a
-    /// new timestamp, those abilities keep their order after its own abilities and among
+    /// object's timestamp and the timestamp of the effect that gave it the ability: one that
+    /// granted it, or else the exchange it has its text box from, or else the copy effect it
+    /// has its copiable values from ([`GameObject::copied_at`]). When the object gets a new
+    /// timestamp, those abilities keep their order after its own abilities and among
     /// themselves.
     fn static_timestamp(
         &self,
@@ -1469,8 +1473,9 @@ impl Game {
         if let Some(ts) = crate::rooms::door_timestamp(self, src, a) {
             obj_ts = obj_ts.max(ts);
         }
-        let granted = st.grants.get(&(src, a.uid)).copied();
-        match granted.or_else(|| o.copied_at()) {
+        let granted = st.grants.get(&(src, a.uid));
+        let given = granted.or_else(|| st.text_boxes.get(&src)).copied();
+        match given.or_else(|| o.copied_at()) {
             Some(g) => (obj_ts.max(g), g),
             None => (obj_ts, 0),
         }
@@ -1901,7 +1906,7 @@ impl Game {
     }
 
     /// Applies an effect's modifications for `layer` to one object, recording the
-    /// timestamp of any ability it grants (CR 613.7a). "Can't have" modifications are
+    /// timestamp of the abilities it gives it (CR 613.7a). "Can't have" modifications are
     /// applied after all other layer 6 effects (see [`Game::apply_cant_have`]).
     #[allow(clippy::too_many_arguments)]
     fn apply_mods_to(
@@ -1931,6 +1936,9 @@ impl Game {
                     | Modification::AddKeywordsOf { .. }
                     | Modification::AddAbilitiesOf { .. }
             );
+            if !trial && matches!(m, Modification::SetText { .. }) {
+                st.text_boxes.insert(t, ts);
+            }
             if !trial && grants {
                 let after = self.obj(t).chars.abilities.len();
                 for k in before..after {
@@ -2198,8 +2206,8 @@ impl Game {
                         once: false,
                     }),
                     other => {
-                        let (ts, _) = self.static_timestamp(id, a, layers);
-                        if ts != o.timestamp {
+                        let ts = self.static_timestamp(id, a, layers);
+                        if ts != (o.timestamp, 0) {
                             st.other_ts.insert(st.other.len(), ts);
                         }
                         st.other.push((id, ctl, other.clone()))
@@ -2304,9 +2312,17 @@ impl Game {
         // determined, in timestamp order; CR 613.11: rule-modifying effects such as
         // maximum hand size changes likewise apply in timestamp order.
         let n = self.players.len();
-        let mut ordered: Vec<(Timestamp, usize, PlayerId, PlayerModification, Ctx)> = Vec::new();
+        type Ordered = (
+            (Timestamp, Timestamp),
+            usize,
+            PlayerId,
+            PlayerModification,
+            Ctx,
+        );
+        let mut ordered: Vec<Ordered> = Vec::new();
         for (k, (src, ctl, e)) in self.statics.other.clone().into_iter().enumerate() {
-            let ts = (self.statics.other_ts.get(&k).copied()).unwrap_or(self.obj(src).timestamp);
+            let ts = (self.statics.other_ts.get(&k).copied())
+                .unwrap_or_else(|| (self.obj(src).timestamp, 0));
             let ctx = Ctx::new(Some(src), ctl);
             match e {
                 StaticEffect::PlayerEffect { affected, effect } => {
@@ -2336,7 +2352,7 @@ impl Game {
         for (k, e) in self.player_effects.clone().into_iter().enumerate() {
             let ctx = Ctx::new(e.source, e.controller);
             for p in e.players {
-                ordered.push((e.timestamp, base + k, p, e.effect.clone(), ctx.clone()));
+                ordered.push(((e.timestamp, 0), base + k, p, e.effect.clone(), ctx.clone()));
             }
         }
         ordered.sort_by_key(|(ts, k, ..)| (*ts, *k));
