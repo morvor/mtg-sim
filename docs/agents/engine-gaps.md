@@ -3591,3 +3591,6 @@ Each was worked out by an investigator and checked by a skeptic against the CR, 
   has one only from a copy effect makes none. Tried: Copy Enchantment enters as a copy of Metamorphic Alteration, the chosen creature is Hill Giant, it enchants Serra Angel: the Angel stays Serra Angel and should be Hill Giant. The copy effect that gives the
   ability has to be applied first (613.8a: it changes the existence of the other), with the later timestamp of `copied-static-ability-timestamped-from-the-copy-effect`. The same goes for Paleontologist's Pick-Axe // Dinosaur Headdress. The layer
   export (`layers_export.rs`) has to follow.
+- **Three places take a static ability's timestamp from its object or the copy effect only** (613.7a; `GameObject::statics_timestamp`): the power a creature crews, saddles or stations with (`kw/crew.rs`), who controls a player who is searching (`player_control.rs`) and whose
+  Opposition Agent takes a card found (`cast_rules.rs`). An ability an effect granted, or one in a text box got in an exchange, is as new as that effect in the layers and for hand sizes, and as old as its object there. It shows only with two such effects at once, one of them moved by
+  Exchange of Words, say. `ActiveStatics::customs` and `rules` would have to carry the timestamp that `collect_statics` works out for the others.

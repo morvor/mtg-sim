@@ -19,8 +19,8 @@ Research: docs/agents/reports/deep-review-jan1/ (QH, QI; inv-H, inv-I; skep-H, s
 ## Done by deep-review-jan1-a (Jan 1)
 
 Points 2, 3, 4, 7, 8, 9 and 10; 1, 5 and 6 wait for the user. Sources are in the register entries, every quotation checked at its source.
-- 7: the engine has the later timestamp, for effects on players and game rules too (`copied-static-ability-timestamped-from-the-copy-effect`, provisional). The same goes for the abilities in a text box got in an exchange (Exchange of Words), and a static ability
-   an effect granted had its object's timestamp instead of the granting effect's when it was about a player or a game rule (Nerd Rage after Null Profusion).
+- 7: the engine has the later timestamp, for effects on players and game rules too, and for the abilities in a text box got in an exchange (`copied-static-ability-timestamped-from-the-copy-effect`, provisional).
+   Fixed with it: a static ability an effect grants about a player or a game rule (Nerd Rage's "You have no maximum hand size") was ordered by its object's timestamp, not by the granting effect's.
 - 9: no engine change. The engine gives no ward {2}, and that is registered as it is: `a-disguised-or-cloaked-component-gives-no-ward`, provisional, a close call; the research leans slightly the other way (60%).
    For whoever takes it up: commit ab127e4e9 holds the small change that gives the ward (`merge.rs`, `facedown.rs`, and the same test with the other outcome). It was taken back here because merged permanents belong to merged-permanents-second-look.
 - Left: a question to the rules team about 9's ward and about 7; and the gap "a copy of Metamorphic Alteration" in docs/agents/engine-gaps.md.

@@ -78,6 +78,15 @@ fn cast_at(t: &mut TestGame, p: PlayerId, name: &str, land: &str, n: usize, targ
     t.resolve_all();
 }
 
+/// P0's Mirage Mirror becomes a copy of `what` until end of turn.
+fn mirror_becomes(t: &mut TestGame, mirror: ObjectId, what: ObjectId) {
+    t.lands(P0, "Wastes", 2);
+    t.activate(P0, mirror, 0, &[Entity::Object(what)])
+        .expect("Mirage Mirror's ability");
+    t.resolve_all();
+    assert!(t.obj_now(mirror).copiable_changes.is_some());
+}
+
 /// The boards: (label, builder).
 pub fn boards() -> Vec<(&'static str, Build)> {
     vec![
@@ -684,6 +693,88 @@ pub fn boards() -> Vec<(&'static str, Build)> {
                 t.battlefield(P0, "Grizzly Bears");
                 let e = t.battlefield(P0, "Etchings of the Chosen");
                 choose_type(t, e, "El-Aurian");
+            },
+        ),
+        // deep-review-jan1-a: the static abilities a permanent has because of a copy effect are as
+        // new as that effect (CR 613.7a; `copied-static-ability-timestamped-from-the-copy-effect`).
+        // An effect of a permanent that entered in between would be the later one otherwise:
+        // flying (613.9's example), base power and toughness, land types.
+        (
+            "Mirage Mirror becomes Levitation after Gravity Sphere",
+            |t| {
+                let mirror = t.battlefield(P0, "Mirage Mirror");
+                t.battlefield(P0, "Grizzly Bears");
+                t.battlefield(P1, "Hill Giant");
+                let levitation = t.battlefield(P1, "Levitation");
+                t.battlefield(P1, "Gravity Sphere");
+                mirror_becomes(t, mirror, levitation);
+            },
+        ),
+        ("Mirage Mirror becomes Kudo after Godhead of Awe", |t| {
+            let mirror = t.battlefield(P0, "Mirage Mirror");
+            t.battlefield(P0, "Serra Angel");
+            let kudo = t.battlefield(P1, "Kudo, King Among Bears");
+            t.battlefield(P1, "Godhead of Awe");
+            mirror_becomes(t, mirror, kudo);
+        }),
+        (
+            "Mirage Mirror becomes Blood Moon after Prismatic Omen",
+            |t| {
+                let mirror = t.battlefield(P0, "Mirage Mirror");
+                t.battlefield(P0, "Ancient Tomb");
+                let moon = t.battlefield(P1, "Blood Moon");
+                t.battlefield(P0, "Prismatic Omen");
+                mirror_becomes(t, mirror, moon);
+            },
+        ),
+        // Rune of Flight's "Equipped creature has flying." and the Hammer's "loses flying" keep
+        // their order as both get the new timestamp of the Mirror, attached last.
+        (
+            "Rune of Flight on a Mirror that becomes Colossus Hammer",
+            |t| {
+                let mirror = t.battlefield(P0, "Mirage Mirror");
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                let hammer = t.battlefield(P1, "Colossus Hammer");
+                let rune = t.battlefield(P0, "Rune of Flight");
+                attach(t, rune, mirror);
+                mirror_becomes(t, mirror, hammer);
+                attach(t, mirror, bears);
+            },
+        ),
+        (
+            "Mirage Mirror becomes Colossus Hammer, then Rune of Flight",
+            |t| {
+                let mirror = t.battlefield(P0, "Mirage Mirror");
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                let hammer = t.battlefield(P1, "Colossus Hammer");
+                mirror_becomes(t, mirror, hammer);
+                let rune = t.battlefield(P0, "Rune of Flight");
+                attach(t, rune, mirror);
+                attach(t, mirror, bears);
+            },
+        ),
+        // A static ability's copy effect has the Aura's timestamp, a copied full-text ability
+        // (612.6) the copy effect's.
+        (
+            "Metamorphic Alteration copying Godhead of Awe after Kudo",
+            |t| {
+                let godhead = t.battlefield(P1, "Godhead of Awe");
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                t.battlefield(P0, "Serra Angel");
+                t.battlefield(P1, "Kudo, King Among Bears");
+                t.answer_choose(P0, &[Entity::Object(godhead)]);
+                cast_at(t, P0, "Metamorphic Alteration", "Island", 2, &[bears]);
+            },
+        ),
+        (
+            "Mirage Mirror becomes Volrath's Shapeshifter after Kudo",
+            |t| {
+                let mirror = t.battlefield(P0, "Mirage Mirror");
+                t.battlefield(P0, "Serra Angel");
+                let shapeshifter = t.battlefield(P1, "Volrath's Shapeshifter");
+                t.battlefield(P1, "Kudo, King Among Bears");
+                t.graveyard(P0, "Godhead of Awe");
+                mirror_becomes(t, mirror, shapeshifter);
             },
         ),
     ]
