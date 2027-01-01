@@ -20,5 +20,6 @@ Research: docs/agents/reports/deep-review-jan1/ (QH, QI; inv-H, inv-I; skep-H, s
 
 Points 2, 3, 4, 7, 8, 9 and 10; 1, 5 and 6 wait for the user. Sources are in the register entries, every quotation checked at its source.
 - 7: the engine has the later timestamp, for effects on players and game rules too (`copied-static-ability-timestamped-from-the-copy-effect`, provisional).
-- 9: the ward {2} of a disguised or cloaked card underneath is there now; the engine had none (`a-disguised-or-cloaked-component-gives-ward`, provisional, a close call).
+- 9: no engine change. The engine gives no ward {2}, and that is registered as it is: `a-disguised-or-cloaked-component-gives-no-ward`, provisional, a close call; the research leans slightly the other way (60%).
+   For whoever takes it up: commit ab127e4e9 holds the small change that gives the ward (`merge.rs`, `facedown.rs`, and the same test with the other outcome). It was taken back here because merged permanents belong to merged-permanents-second-look.
 - Left: a question to the rules team about 9's ward and about 7; and the gap "a copy of Metamorphic Alteration" in docs/agents/engine-gaps.md.

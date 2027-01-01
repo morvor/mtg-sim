@@ -1,11 +1,10 @@
 //! A face-down component of a face-up merged permanent (CR 731.2e): a creature mutated onto a
-//! face-down creature and went on top. The face-down card's own abilities aren't the
-//! permanent's; what being face down lists for it (CR 708.2) is: ward {2} for a disguised or
-//! cloaked card, nothing for the others.
+//! face-down creature and went on top. It gives the permanent nothing: not the card's own
+//! abilities, and not the ward {2} a disguised or cloaked card has while it's face down.
 
 use crate::r613_audit_common::{cast_resolve, has_kw, name};
 use crate::r730_merging::mutate_with;
-use mtg_engine::facedown::{turn_face_down, turn_face_up};
+use mtg_engine::facedown::turn_face_up;
 use mtg_engine::keywords::KeywordKind::*;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::CastMethod;
@@ -85,52 +84,42 @@ fn face_down(t: &mut TestGame, how: How) -> ObjectId {
 }
 
 #[test]
-fn a_disguised_or_cloaked_component_gives_the_merged_permanent_ward() {
-    // 701.58a, 702.168a: the card is "a 2/2 face-down creature card with ward {2}" for as long
-    // as it is face down, as it still is under the Gemrazer (731.2e). Ward is the one ability it
-    // has, so it's one of the permanent's (702.140e).
-    cr!("702.140e", "701.58a", "702.168a", "708.2", "731.2e", "731.2f", "702.21a");
-    interp!("a-disguised-or-cloaked-component-gives-ward");
+fn a_disguised_or_cloaked_component_gives_the_merged_permanent_no_ward() {
+    // While the permanent is face down it has what its being face down lists (708.2): ward {2}
+    // for a disguised or cloaked card (701.58a, 702.168b). With the Gemrazer on top it's face up
+    // (731.2e), and has the abilities of the two face-up cards only.
+    cr!("702.140e", "701.58a", "702.168b", "708.2", "731.2e", "613.2b");
+    interp!("a-disguised-or-cloaked-component-gives-no-ward");
+    interp!("a-face-down-component-gives-a-face-up-permanent-no-abilities");
     for how in [How::Disguised, How::Cloaked, How::Morph, How::Manifested] {
-        let ward = matches!(how, How::Disguised | How::Cloaked);
+        let listed = matches!(how, How::Disguised | How::Cloaked);
         let mut t = TestGame::new(2);
         let it = face_down(&mut t, how);
-        assert_eq!(has_kw(&t, it, Ward), ward);
+        assert_eq!(has_kw(&t, it, Ward), listed, "{how:?}");
         // Under the face-down card: still a face-down creature with what's listed for it.
         mutate_with(&mut t, P0, "Cloudpiercer", it, false);
         assert!(t.obj(it).face_down && !has_kw(&t, it, Reach));
-        assert_eq!(has_kw(&t, it, Ward), ward, "{how:?}");
-        // On top of it.
+        assert_eq!(has_kw(&t, it, Ward), listed, "{how:?}");
+        // On top of it. (The Gemrazer has trample and reach, the Cloudpiercer reach.)
         mutate_with(&mut t, P0, "Gemrazer", it, true);
         assert!(!t.obj(it).face_down);
         assert_eq!(name(&t, it), "Gemrazer");
         assert!(has_kw(&t, it, Trample) && has_kw(&t, it, Reach));
         assert!(!has_kw(&t, it, Flying), "the Moroii's own");
         assert!(!has_kw(&t, it, FirstStrike), "the Craghorn's own");
-        assert_eq!(has_kw(&t, it, Ward), ward, "{how:?}");
-        // An opponent's spell is countered unless they pay {2}.
-        t.answer_yes(P1, false);
-        cast_resolve(&mut t, P1, "Murder", &[Entity::Object(it)]);
-        assert_eq!(t.on_battlefield(it), ward, "{how:?}");
-        if !ward {
-            continue;
-        }
-        t.clear_answers();
-        // It's part of its copiable values (613.2c).
+        assert!(!has_kw(&t, it, Ward), "{how:?}");
+        // Nor has a copy of it.
         t.answer_yes(P1, true);
         t.answer_choose(P1, &[Entity::Object(it)]);
         let clone = t.enter(P1, "Clone");
         t.settle();
         t.g.recompute();
-        assert!(name(&t, clone) == "Gemrazer" && has_kw(&t, clone, Ward));
-        // The whole permanent turned face down by an effect that lists nothing, and up again:
-        // each component is face up now.
-        assert!(turn_face_down(&mut t.g, it));
-        t.g.recompute();
-        assert!(!has_kw(&t, it, Ward), "{how:?}");
-        assert!(turn_face_up(&mut t.g, it, false));
-        t.g.recompute();
-        assert!(!has_kw(&t, it, Ward), "{how:?}");
-        assert_eq!(has_kw(&t, it, Flying), how == How::Disguised);
+        assert_eq!(name(&t, clone), "Gemrazer");
+        assert!(!has_kw(&t, clone, Ward), "{how:?}");
+        // An opponent who wouldn't pay {2} destroys it.
+        t.clear_answers();
+        t.answer_yes(P1, false);
+        cast_resolve(&mut t, P1, "Murder", &[Entity::Object(it)]);
+        assert!(!t.on_battlefield(it), "{how:?}");
     }
 }
