@@ -10,7 +10,7 @@
 use super::board::{self, place, Card, World, FACE_DOWN};
 use super::explore::explore;
 use super::{combat, names, Seen, Spot};
-use mtg_engine::card::{card, CardDef};
+use mtg_engine::card::{card, CardDb, CardDef, Layout};
 use mtg_engine::casting::Illegal;
 use mtg_engine::decision::{Action, SpecialAction};
 use mtg_engine::game::Game;
@@ -104,6 +104,10 @@ struct Setup {
     theirs: bool,
     /// Nothing but the card.
     bare: bool,
+    /// Nothing but the card and this many of what reductions count: see [`so_many`].
+    many: Option<u32>,
+    /// The card was airbent: exiled, castable for {2} (CR 701.65a).
+    airbent: bool,
 }
 
 const PLAIN: Setup = Setup {
@@ -113,6 +117,8 @@ const PLAIN: Setup = Setup {
     combat: false,
     theirs: false,
     bare: false,
+    many: None,
+    airbent: false,
 };
 
 /// The standard boards.
@@ -151,17 +157,76 @@ const SETUPS: [Setup; 8] = [
     },
 ];
 
+/// Up to how many things a reduction counts there are on the boards of [`so_many`].
+const MANY: u32 = 12;
+
+/// Gives a player `n` of what reductions count: artifacts, creature cards, instants and
+/// Caves in the graveyard, cards drawn this turn, and the power of a creature.
+fn so_many(g: &mut Game, p: PlayerId, n: u32) {
+    use CardType::*;
+    let size = Some((n as i32, n as i32));
+    place(
+        g,
+        p,
+        bear("a creature", &[Creature], size, &[]),
+        Zone::Battlefield,
+    );
+    for _ in 0..n {
+        place(
+            g,
+            p,
+            bear("an artifact", &[Artifact], None, &[]),
+            Zone::Battlefield,
+        );
+        for name in ["Grizzly Bears", "Shock", "Captivating Cave"] {
+            place(g, p, card(name), Zone::Graveyard(p));
+        }
+    }
+    g.draw_cards(p, n);
+}
+
+/// The card with flash: what puts it on the stack at any time.
+fn with_flash(name: &str) -> Option<Arc<CardDef>> {
+    use mtg_engine::ability::{AbilityDef, AbilityKind};
+    use mtg_engine::keywords::{Keyword, KeywordKind};
+    let mut d = (*CardDb::global().get(name)?).clone();
+    let flash = AbilityKind::Keyword(Keyword::new(KeywordKind::Flash));
+    d.faces[0]
+        .chars
+        .abilities
+        .push(AbilityDef::new(flash, "Flash"));
+    Some(Arc::new(d))
+}
+
+/// Puts a player's spells on the stack.
+fn on_the_stack(g: &mut Game, p: PlayerId, names: &[impl AsRef<str>]) {
+    let was = (g.turn.active, g.turn.priority);
+    for name in names {
+        // (A face-down card has no name.)
+        let Some(def) = with_flash(name.as_ref()) else {
+            continue;
+        };
+        let c = place(g, p, def, Zone::Hand(p));
+        fill_pool(g, p);
+        g.turn.priority = Some(p);
+        g.recompute();
+        let _ = g.cast_spell(p, c, mtg_engine::object::CastMethod::Normal);
+    }
+    g.players[p.idx()].mana_pool.empty();
+    (g.turn.active, g.turn.priority) = was;
+}
+
 /// A board with something of everything a cost or a target may ask for or count, with the
 /// card to cast in the caster's hand or graveyard, and the card's object there.
 fn board_of(def: &Arc<CardDef>, s: &Setup) -> (Game, ObjectId) {
     let (me, you) = (PlayerId(0), PlayerId(1));
     let (active, other) = if s.theirs { (you, me) } else { (me, you) };
     let mut b = super::board::empty();
-    let zone = match s.graveyard {
-        true => Zone::Graveyard(me),
-        false => Zone::Hand(me),
-    };
-    if !s.bare {
+    let bare = s.bare || s.many.is_some();
+    if let Some(n) = s.many {
+        so_many(&mut b.t.g, me, n);
+    }
+    if !bare {
         [me, you].into_iter().for_each(|p| furnish(&mut b.t.g, p));
         // (A changeling is of each creature type.)
         for name in ["Grizzly Bears", "Shock", "Forest", "Woodland Changeling"] {
@@ -169,8 +234,16 @@ fn board_of(def: &Arc<CardDef>, s: &Setup) -> (Game, ObjectId) {
         }
     }
     let g = &mut b.t.g;
-    let x = place(g, me, def.clone(), zone);
+    let mut x = place(g, me, def.clone(), Zone::Hand(me));
     g.recompute();
+    if s.graveyard {
+        // Discarded this turn (mayhem, CR 702.187b).
+        x = g.discard(me, x, None).unwrap_or(x);
+    }
+    if s.airbent {
+        x = place(g, me, def.clone(), Zone::Exile);
+        g.kwa.airbent.push(x);
+    }
     let creatures = |g: &Game, p: PlayerId| -> Vec<ObjectId> {
         let of = g.battlefield.iter().copied();
         of.filter(|x| g.obj(*x).controller == p && g.obj(*x).is_creature())
@@ -184,17 +257,16 @@ fn board_of(def: &Arc<CardDef>, s: &Setup) -> (Game, ObjectId) {
         let (mine, theirs) = (creatures(g, me), creatures(g, you));
         g.sacrifice(mine[0], me);
         g.destroy(theirs[0], None);
+        g.deal_damage(mine[6], Entity::Object(theirs[6]), 1, false);
+        g.deal_damage(theirs[7], Entity::Object(mine[7]), 1, false);
+        g.history.crimes.insert(me, 1);
         g.settle();
     }
     if s.stack {
-        for name in ["Grizzly Bears", "Shock", "Divination", "Serra Angel"] {
-            let c = place(g, you, card(name), Zone::Hand(you));
-            fill_pool(g, you);
-            g.turn.priority = Some(you);
-            g.turn.active = you;
-            let _ = g.cast_spell(you, c, mtg_engine::object::CastMethod::Normal);
-        }
-        g.players[you.idx()].mana_pool.empty();
+        g.turn.active = you;
+        let spells = ["Grizzly Bears", "Shock", "Divination", "Serra Angel"];
+        on_the_stack(g, you, &spells);
+        on_the_stack(g, you, &["Ornithopter", "Glorious Anthem"]);
     }
     let step = match s.combat {
         true => Step::DeclareBlockers,
@@ -202,7 +274,7 @@ fn board_of(def: &Arc<CardDef>, s: &Setup) -> (Game, ObjectId) {
     };
     b.to_step(active.idx(), step);
     let g = &mut b.t.g;
-    if !s.bare {
+    if !bare {
         for p in [me, you] {
             let of = creatures(g, p);
             g.objects[of[1].0 as usize].tapped = true;
@@ -215,7 +287,13 @@ fn board_of(def: &Arc<CardDef>, s: &Setup) -> (Game, ObjectId) {
     if s.combat {
         let (attackers, blockers) = (creatures(g, active), creatures(g, other));
         super::combat::set_attack(g, &attackers[4..8]);
-        super::combat::set_blocks(g, &[(blockers[4], attackers[4])]);
+        super::combat::set_blocks(
+            g,
+            &[
+                (blockers[4], attackers[4]),
+                (blockers[blockers.len() - 1], attackers[5]),
+            ],
+        );
     }
     g.turn.priority = Some(me);
     fill_pool(g, me);
@@ -337,19 +415,62 @@ pub fn standard_amounts(c: &Card, wanted: &[u32]) -> Amounts {
         return out;
     }
     let Some(def) = &c.def else { return out };
-    for s in SETUPS {
+    let done = |out: &Amounts| !wanted.is_empty() && wanted.iter().all(|n| out.contains_key(n));
+    if c.face == 1 && def.layout == Layout::Prepare {
+        let (mut g, _) = board_of(def, &PLAIN);
+        let x = place(&mut g, PlayerId(0), def.clone(), Zone::Battlefield);
+        g.recompute();
+        mtg_engine::designations::become_prepared(&mut g, x);
+        g.recompute();
+        for copy in mtg_engine::designations::castable_prepared_copies(&g, PlayerId(0)) {
+            amounts((&g, PlayerId(0), copy), c, wanted, WAYS, &mut out);
+        }
+        return out;
+    }
+    if c.face == 1 && def.faces[0].chars.card_types.contains(CardType::Battle) {
+        // A Siege defeated (CR 310.12b): its other face is cast for nothing. One defeated
+        // the turn it was cast is listed as cast with its back's id.
+        let front = Card {
+            face: 0,
+            name: def.faces[0].chars.name.to_string(),
+            ..c.clone()
+        };
+        out = standard_amounts(&front, wanted);
+        out.insert(0, "the Siege was defeated".into());
+        return out;
+    }
+    // (Reductions' boards are only needed for cards that have one.)
+    let reduced = def
+        .faces
+        .iter()
+        .any(|f| f.chars.rules_text.contains("less to cast"));
+    let many = (1..=MANY).filter(|_| reduced).map(|n| Setup {
+        many: Some(n),
+        ..PLAIN
+    });
+    for s in SETUPS.into_iter().chain(many) {
         let (g, x) = board_of(def, &s);
         amounts((&g, PlayerId(0), x), c, wanted, WAYS, &mut out);
-        if !wanted.is_empty() && wanted.iter().all(|n| out.contains_key(n)) {
+        if done(&out) {
             break;
         }
     }
     out
 }
 
-/// Adds to what a Room's door costs the mana to unlock the other one later in the turn
-/// (CR 709.5e), which no column tells.
-pub fn with_other_door(c: &Card, ours: &mut Amounts) {
+/// Adds what no column tells of the mana of a turn: to what a Room's door costs, the mana to
+/// unlock the other one later in the turn (CR 709.5e), and to what a card cast face down
+/// costs, the mana to turn it face up (CR 702.37e, 702.168d).
+pub fn with_special_actions(c: &Card, ours: &mut Amounts) {
+    use mtg_engine::keywords::KeywordKind;
+    for k in c.chars().iter().flat_map(|ch| &ch.abilities) {
+        let Some(k) = k.keyword() else { continue };
+        let up = k.cost.as_ref().and_then(|c| c.mana.as_ref());
+        if let (KeywordKind::Morph | KeywordKind::Disguise, Some(m)) = (k.kind, up) {
+            ours.entry(3 + m.mana_value() as u32)
+                .or_insert_with(|| "face down, and turned face up".into());
+        }
+    }
     let Some(def) = c.def.as_ref().filter(|d| d.faces.len() == 2) else {
         return;
     };
@@ -370,6 +491,17 @@ pub fn with_other_door(c: &Card, ours: &mut Amounts) {
 pub fn amounts_there(world: &World, s: &Spot, p: usize, c: &Card, wanted: &[u32]) -> Amounts {
     let mut out = Amounts::new();
     let Some(def) = &c.def else { return out };
+    if AIRBENDING.iter().any(|set| s.at.starts_with(set)) {
+        let airbent = Setup {
+            airbent: true,
+            ..PLAIN
+        };
+        let (g, x) = board_of(def, &airbent);
+        amounts((&g, PlayerId(0), x), c, wanted, WAYS_THERE, &mut out);
+        if wanted.iter().any(|n| out.contains_key(n)) {
+            return out;
+        }
+    }
     for turn in [s.before, s.now] {
         for step in [Step::PrecombatMain, Step::DeclareBlockers] {
             let (a, b): (Vec<u32>, Vec<u32>) = (turn.board(0).collect(), turn.board(1).collect());
@@ -408,6 +540,13 @@ pub fn amounts_there(world: &World, s: &Spot, p: usize, c: &Card, wanted: &[u32]
                 let pairs: Vec<_> = blocking.iter().copied().zip(with.copied()).collect();
                 combat::set_blocks(g, &pairs);
             }
+            let g = &mut b.t.g;
+            let theirs = s.now.cast(1 - p);
+            let theirs: Vec<String> = (theirs.iter().map(|x| world.card(*x)))
+                .filter(|c| c.def.is_some())
+                .map(|c| c.full_name().to_string())
+                .collect();
+            on_the_stack(g, PlayerId(1 - p as u8), &theirs);
             let g = &b.t.g;
             for x in [hand, yard] {
                 amounts((g, me, x), c, wanted, WAYS_THERE, &mut out);
@@ -423,15 +562,19 @@ pub fn amounts_there(world: &World, s: &Spot, p: usize, c: &Card, wanted: &[u32]
 /// The sets whose face-down cards have ward {2} (disguise, CR 702.168a, and cloak, 701.58a).
 const DISGUISED: [&str; 1] = ["MKM."];
 
+/// The sets with airbend (CR 701.65a): no column tells which exiled cards were airbent.
+const AIRBENDING: [&str; 1] = ["TLA."];
+
 /// The mana wards on the other player's board ask for.
 pub fn wards(world: &World, s: &Spot, p: usize) -> BTreeSet<u32> {
     use mtg_engine::keywords::KeywordKind;
     let mut out = BTreeSet::new();
+    // (One may have been face down only for a while, and a player's own are listed face up.)
+    if DISGUISED.iter().any(|set| s.at.starts_with(set)) {
+        out.insert(2);
+    }
     for turn in [s.before, s.now] {
         for x in turn.board(1 - p) {
-            if x == FACE_DOWN && DISGUISED.iter().any(|set| s.at.starts_with(set)) {
-                out.insert(2);
-            }
             let c = world.card(x);
             let Some(ch) = c.chars() else { continue };
             for k in ch.abilities.iter().filter_map(|a| a.keyword()) {

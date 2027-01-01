@@ -64,7 +64,7 @@ pub fn judge_costs(
                 let often = paid.iter().filter(|(_, s)| common(s)).map(|(n, _)| *n);
                 let often: Vec<u32> = often.collect();
                 let mut ours = costs::standard_amounts(&c, &often);
-                costs::with_other_door(&c, &mut ours);
+                costs::with_special_actions(&c, &mut ours);
                 let mut found = Vec::new();
                 let mut reached = 0;
                 for (mana, s) in paid.iter() {
@@ -187,16 +187,30 @@ fn triggers_report(world: &World, a: &Args, r: &Results, shown: usize, out: &mut
             .collect::<Vec<_>>()
             .join(", ")
     );
+    let _ = writeln!(
+        out,
+        "  not listed though nothing else of the player's could have triggered, and with \
+         others: {}",
+        (t.company.iter())
+            .map(|(f, [a, b, c, d])| format!(
+                "{f} {b}/{a} ({:.1}%) {d}/{c} ({:.1}%)",
+                percent(*b, *a),
+                percent(*d, *c)
+            ))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
     let mut missing: Vec<_> = t
         .ours
         .iter()
         .filter(|(_, o)| o.missing.n >= a.min)
         .collect();
-    // What is never listed the data may leave out: apart, after the others.
+    // First those missing when nothing else triggered; what is never listed last.
     missing.sort_by_key(|(k, o)| {
         let share = 1000 * o.missing.n / o.due.max(1);
         (
             o.listed + o.perhaps == 0,
+            o.alone.1 == 0,
             std::cmp::Reverse(share),
             (*k).clone(),
         )
@@ -211,11 +225,18 @@ fn triggers_report(world: &World, a: &Args, r: &Results, shown: usize, out: &mut
     for (i, ((id, key), o)) in missing.iter().enumerate() {
         let _ = writeln!(
             out,
-            "  {} ({id}): {}/{} ({:.0}%) {:?}: {key:?}; ids {:?}",
+            "  {} ({id}): {}/{} ({:.0}%; alone {}/{}; {:.1} expected, {}) {:?}: {key:?}; ids {:?}",
             world.card(*id).name,
             o.missing.n,
             o.due,
             percent(o.missing.n, o.due),
+            o.alone.1,
+            o.alone.0,
+            o.expected(&t.plain),
+            (o.files.keys())
+                .map(|f| f.split('.').next().unwrap_or(f))
+                .collect::<Vec<_>>()
+                .join(" "),
             o.at,
             world.ability_ids(key)
         );

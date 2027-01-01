@@ -44,10 +44,19 @@ impl LandsCard {
             v
         };
         let mine = words(self.front_types());
-        (mtg_data::cards().all_by_name(&self.name).iter()).any(|c| {
-            let line = c.type_line.as_deref().unwrap_or("");
-            c.is_playable_card() && words(line.split(" // ").next().unwrap_or("")) == mine
-        })
+        let named = mtg_data::cards().all_by_name(&self.name);
+        // (A Leviathan token is one of those our data has, not the card of the name.)
+        let same = |token: bool| {
+            named.iter().any(|c| {
+                let line = c.type_line.as_deref().unwrap_or("");
+                let is = match token {
+                    true => c.layout == "token",
+                    false => c.is_playable_card(),
+                };
+                is && words(line.split(" // ").next().unwrap_or("")) == mine
+            })
+        };
+        !same(true) && same(false)
     }
 }
 
@@ -146,7 +155,8 @@ mod tests {
             ..Default::default()
         };
         assert!(!token("Shapeshifter", "Creature - Shapeshifter").copies_a_card());
-        assert!(token("Ornithopter", "Artifact Creature - Thopter").copies_a_card());
+        assert!(!token("Leviathan", "Creature - Leviathan").copies_a_card());
+        assert!(token("Fountainport Charmer", "Creature - Frog Bard").copies_a_card());
     }
 
     #[test]

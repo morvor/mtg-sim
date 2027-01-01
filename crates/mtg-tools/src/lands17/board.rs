@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 pub const FACE_DOWN: u32 = 3;
 
 /// What an id is in our data.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Card {
     pub id: u32,
     /// Arena's name for it: a half's or face's own name.

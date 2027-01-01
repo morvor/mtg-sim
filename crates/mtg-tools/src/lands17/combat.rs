@@ -199,6 +199,8 @@ pub fn fights(g: &mut Game, x: ObjectId) {
         }
         false => {
             o.base.card_types.insert(CardType::Creature);
+            o.base.power = o.base.power.or(Some(2));
+            o.base.toughness = o.base.toughness.or(Some(2));
         }
     }
     g.dirty = true;

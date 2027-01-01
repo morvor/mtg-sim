@@ -274,7 +274,7 @@ pub fn check_game(world: &World, a: &Args, at: &str, g: &rows::Game, out: &mut R
     let mut before = &start;
     let mut graveyards: [Vec<u32>; 2] = Default::default();
     out.games += 1;
-    for now in &g.turns {
+    for (i, now) in g.turns.iter().enumerate() {
         out.half_turns += 1;
         let s = Spot {
             at: at.to_string(),
@@ -295,7 +295,8 @@ pub fn check_game(world: &World, a: &Args, at: &str, g: &rows::Game, out: &mut R
             if a.combat {
                 combat::check(world, &s, &mut out.combat);
             }
-            if a.triggers {
+            // (The last half-turn ended where the game did.)
+            if a.triggers && i + 1 < g.turns.len() {
                 triggers::check(world, &s, &mut out.triggers, a.enough);
             }
         }));

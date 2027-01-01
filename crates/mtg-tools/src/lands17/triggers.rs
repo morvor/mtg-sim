@@ -54,6 +54,11 @@ pub struct Ours {
     /// Those in which it isn't, but an ability without a text is.
     pub perhaps: usize,
     pub missing: Seen,
+    /// How often it was due when nothing else of the player's could have triggered, and was
+    /// missing then. Triggers that go on the stack together are left out of older files.
+    pub alone: (usize, usize),
+    /// By file, how often it was due.
+    pub files: BTreeMap<String, usize>,
     pub at: BTreeSet<When>,
 }
 
@@ -76,8 +81,23 @@ pub struct Triggers {
     /// By file: how often an ability of a permanent that only says it enters was due, and
     /// not listed. What the data leaves out by itself.
     pub plain: BTreeMap<String, (usize, usize)>,
+    /// By file: how often an ability was due alone and missing then, and how often with
+    /// others and missing then.
+    pub company: BTreeMap<String, [usize; 4]>,
     /// How many half-turns each card was looked at in.
     looked: BTreeMap<u32, usize>,
+}
+
+impl Ours {
+    /// How often it would be missing if the data left it out as often as abilities of
+    /// permanents that enter.
+    pub fn expected(&self, plain: &BTreeMap<String, (usize, usize)>) -> f64 {
+        let share = |f: &String| {
+            let (due, not) = plain.get(f).copied().unwrap_or_default();
+            not as f64 / due.max(1) as f64
+        };
+        self.files.iter().map(|(f, n)| share(f) * *n as f64).sum()
+    }
 }
 
 impl Triggers {
@@ -88,7 +108,11 @@ impl Triggers {
             e.listed += v.listed;
             e.perhaps += v.perhaps;
             e.missing.merge(v.missing);
+            e.alone = (e.alone.0 + v.alone.0, e.alone.1 + v.alone.1);
             e.at.extend(v.at);
+            for (f, n) in v.files {
+                *e.files.entry(f).or_default() += n;
+            }
         }
         for (k, v) in o.theirs {
             let e = self.theirs.entry(k).or_default();
@@ -97,6 +121,10 @@ impl Triggers {
         }
         for (k, n) in o.no_id {
             *self.no_id.entry(k).or_default() += n;
+        }
+        for (k, v) in o.company {
+            let e = self.company.entry(k).or_default();
+            (0..4).for_each(|i| e[i] += v[i]);
         }
         for (k, (due, not)) in o.plain {
             let e = self.plain.entry(k).or_default();
@@ -396,6 +424,7 @@ pub fn untold(key: &str) -> bool {
         " this turn",
         " tapped ",
         " crewed ",
+        "enchanted",
     ]
     .iter()
     .any(|w| key.contains(w))
@@ -819,6 +848,39 @@ fn around(s: &Spot, p: usize) -> BTreeSet<u32> {
         .collect()
 }
 
+/// Whether an ability that was due is the only one of the player's that could have triggered:
+/// one card with it, no other ability that fired here or is listed, and no two deaths.
+#[allow(clippy::too_many_arguments)]
+fn is_alone(
+    world: &World,
+    f: &Findings,
+    p: usize,
+    which: &Which,
+    at: &BTreeSet<When>,
+    t: &super::HalfTurn,
+    there: &BTreeSet<u32>,
+    listed: &BTreeSet<u32>,
+) -> bool {
+    let fired = (f.firm.iter().map(|(x, _)| x)).chain(&f.may);
+    let others = fired.filter(|(q, x)| *q == p && x != which).count();
+    let copies = (t.board(p).chain(t.killed_combat[p].iter().copied()))
+        .filter(|x| *x == which.0)
+        .count();
+    let ids = world.ability_ids(&which.1);
+    let heard = listed.iter().filter(|x| !ids.contains(x)).any(|x| {
+        let text = world.map.abilities.get(x);
+        text.is_none_or(|t| t.contains("When") || t.contains("At the beginning"))
+    });
+    let deaths: usize = (t.killed_combat.iter().chain(&t.killed_other))
+        .map(Vec::len)
+        .sum();
+    others == 0
+        && copies <= 1
+        && !heard
+        && !(at.contains(&When::Death) && deaths > 1)
+        && there.contains(&which.0)
+}
+
 /// Checks a half-turn, unless every card there with a triggered ability has been looked at
 /// `enough` times.
 pub fn check(world: &World, s: &Spot, out: &mut Triggers, enough: usize) {
@@ -862,6 +924,18 @@ pub fn check(world: &World, s: &Spot, out: &mut Triggers, enough: usize) {
             if which.1.contains(" this turn") || which.1.starts_with("to solve") {
                 continue;
             }
+            // Whom or what an Aura enchants isn't told, nor whether a creature is prepared
+            // or an artifact was made one; and a permanent that came or went in the turn may
+            // not have been there as others attacked.
+            let steady =
+                |c: &u32| s.before.board(p).any(|x| x == *c) && t.board(p).any(|x| x == *c);
+            if ["enchanted", " if ~ isn't ", " if ~ is "]
+                .iter()
+                .any(|w| which.1.contains(w))
+                || at.contains(&When::Attack) && !which.1.contains("~ attacks") && !steady(&which.0)
+            {
+                continue;
+            }
             let ids = world.ability_ids(&which.1);
             if ids.is_empty() {
                 *out.no_id.entry(which.clone()).or_default() += 1;
@@ -869,7 +943,10 @@ pub fn check(world: &World, s: &Spot, out: &mut Triggers, enough: usize) {
             }
             let e = out.ours.entry(which.clone()).or_default();
             e.due += 1;
+            let alone = is_alone(world, &f, p, which, &at, t, &there[p], &listed);
             e.at.extend(at);
+            let file = s.at.split(' ').next().unwrap_or_default();
+            *e.files.entry(file.to_string()).or_default() += 1;
             let as_ours = |x: &u32| {
                 let text = world.map.abilities.get(x);
                 text.is_some_and(|t| reworded(&which.1, t))
@@ -882,8 +959,16 @@ pub fn check(world: &World, s: &Spot, out: &mut Triggers, enough: usize) {
             } else {
                 e.missing.add(s);
             }
+            // (Not one that asks for what isn't told: that may have been the reason.)
+            if !no_text && !untold(&which.1) {
+                e.alone.0 += usize::from(alone);
+                e.alone.1 += usize::from(alone && !found);
+                let c = out.company.entry(file.to_string()).or_default();
+                let i = if alone { 0 } else { 2 };
+                c[i] += 1;
+                c[i + 1] += usize::from(!found);
+            }
             if which.1.starts_with("when ~ enters") && !untold(&which.1) {
-                let file = s.at.split(' ').next().unwrap_or_default();
                 let e = out.plain.entry(file.to_string()).or_default();
                 (e.0, e.1) = (e.0 + 1, e.1 + usize::from(!found));
             }

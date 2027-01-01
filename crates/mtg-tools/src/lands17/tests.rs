@@ -100,8 +100,16 @@ fn turn(active: usize) -> HalfTurn {
     }
 }
 
-fn play(w: &World, turns: Vec<HalfTurn>) -> Results {
+/// Checks the half-turns of a game, and one more in which nothing happens: the last one of
+/// a game isn't asked for triggers.
+fn play(w: &World, mut turns: Vec<HalfTurn>) -> Results {
     let mut out = Results::default();
+    let mut end = turn(1 - turns.last().map_or(0, |t| t.active));
+    if let Some(t) = turns.last() {
+        end.number = t.number + 1;
+        end.creatures = t.creatures.clone();
+    }
+    turns.push(end);
     check_game(w, &args(), "test #1", &Game { turns }, &mut out);
     assert!(out.panics.is_empty(), "{:?}", out.panics);
     out
