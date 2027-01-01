@@ -492,7 +492,3 @@ pub fn kw(n: &str) -> String {
         _ => s,
     }
 }
-
-pub fn lower(s: &str) -> String {
-    s.to_lowercase()
-}

@@ -14,7 +14,7 @@ Spry and Mighty	Spry and Mighty	0	may:grant	+yes -no	FU	representation		optional
 Spry and Mighty	Spry and Mighty	0	may:pump	+yes -no	FU	representation		optional and conditional are one value here: an effect under "if", "or" or a choice is marked on one side only
 Lantern Flare	Lantern Flare	0	flt	+ctrl:you	FMU	representation		the same objects described in other words or in another part of the ability
 Sophina, Spearsage Deserter	Sophina, Spearsage Deserter	0	flt	+!token +attacking	UP	representation		"that player controls" goes by the player of the loop here
-Last Night Together	Last Night Together	0	dur	-combat	FUP	representation		"this turn" is part of our effect (next spell, offered action) or part of "can't be prevented", and a duration of its own on the other side
+Last Night Together	Last Night Together	0	dur	-combat	FUP	representation		that only the chosen creatures can attack lasts for that combat here
 Dream Devourer	Dream Devourer	0	flt	+own:you	FU	representation		"your" hand, graveyard or library is part of our zone or event, not of the filter
 _____ _____ Rocketship	_____ _____ Rocketship		count:triggered	+triggered	FMUP	out-of-scope		not a card we compile (docs/DEFERRED.md, or the tier unsupported): there is nothing of ours to compare
 Bullseye, Death Dealer	Bullseye, Death Dealer		count:activated	-activated	FMUP	representation		a cost with a choice is two abilities here and one there
@@ -41,7 +41,7 @@ Price of Glory	Price of Glory	0	flt	+turn	MUP	representation		"not their turn" i
 Galloping Lizrog	Galloping Lizrog	0	flt	+creature +ctrl:you	FP	representation		the same objects described in other words or in another part of the ability
 Baaallerina	Baaallerina		count:activated	+activated	FMUP	out-of-scope		not a card we compile (docs/DEFERRED.md, or the tier unsupported): there is nothing of ours to compare
 Power Pack	Power Pack	0	later:exile	-yes	FU	representation		when the delayed or conditional part happens is read from another step
-Kaima, the Fractured Calm	Kaima, the Fractured Calm	0	flt	+ctrl:opp	FMU	representation		"that player controls" goes by the player of the loop here
+Kaima, the Fractured Calm	Kaima, the Fractured Calm	0	flt	+ctrl:opp	FMU	representation		what is goaded is a part of our keyword action the reader doesn't list
 Norritt	Norritt	1	may:destroy	+yes -no	MP	representation		optional and conditional are one value here: an effect under "if", "or" or a choice is marked on one side only
 Pick-a-Beeble	Pick-a-Beeble		count:triggered	-triggered	FMUP	representation		one ability there, two here or the other way round ("enters or leaves", "reveal ... whenever you reveal", a condition split off), or a keyword written out
 Cracked Skull	Cracked Skull	0	may:discard	+yes -no	FU	representation		optional and conditional are one value here: an effect under "if", "or" or a choice is marked on one side only
@@ -50,7 +50,7 @@ Varchild's Crusader	Varchild's Crusader	0	flt	-ctrl:you	MP	representation		ours 
 Bronze Bombshell	Bronze Bombshell	0	obj:damage	+p:that-player -p:you	MP	representation		the same object named in other words (the source, the enchanted permanent, that creature, each found)
 Bronze Bombshell	Bronze Bombshell	0	obj:sacrifice	-self	FP	representation		the same object named in other words (the source, the enchanted permanent, that creature, each found)
 Giver of Runes	Giver of Runes	0	may:grant	+no -yes	FU	representation		optional and conditional are one value here: an effect under "if", "or" or a choice is marked on one side only
-The Legend of Yangchen // Avatar Yangchen	The Legend of Yangchen	0	flt	+ctrl:opp +mv>=3	UP	representation		what is chosen is held by a choice of ours the reader doesn't open
+The Legend of Yangchen // Avatar Yangchen	The Legend of Yangchen	0	flt	+ctrl:opp +mv>=3	UP	representation		"that player controls" goes by the player of the loop here
 Valgavoth, Harrower of Souls	Valgavoth, Harrower of Souls	0	flt	+turn	UP	representation		"not their turn" is part of our trigger condition and a filter there
 Overencumbered	Overencumbered	0	who:token	+attached -a-ctrl	FMP	representation		the same player named in other words (chosen, that player, each found)
 Wolf in _____ Clothing	Wolf in _____ Clothing		count:triggered	+triggered	FMUP	out-of-scope		not a card we compile (docs/DEFERRED.md, or the tier unsupported): there is nothing of ours to compare
@@ -87,13 +87,13 @@ Valki, God of Lies // Tibalt, Cosmic Impostor	Valki, God of Lies	1	flt	+creature
 The Fifteenth Doctor	The Fifteenth Doctor	1	sif	+yes -no	FP	representation		"the first ... each turn", "during your turn" or an inner "if" is a condition there and part of the event or the amount here
 A Good Day to Pie	A Good Day to Pie		count:triggered	+triggered	FMUP	out-of-scope		not a card we compile (docs/DEFERRED.md, or the tier unsupported): there is nothing of ours to compare
 Gollum, Obsessed Stalker	Gollum, Obsessed Stalker	0	may:loselife	+no -yes	FMUP	representation		optional and conditional are one value here: an effect under "if", "or" or a choice is marked on one side only
-Manifold Insights	Manifold Insights	0	flt	+!land	MP	representation		what is chosen is held by a choice of ours the reader doesn't open
+Manifold Insights	Manifold Insights	0	flt	+!land	MP	representation		"that player controls" goes by the player of the loop here
 Blademane Baku	Blademane Baku	1	pt	+?/+0 -+2/+0	FMU	representation		one static of ours with both cases is two abilities there, or a counted bonus is written out
 The Twelfth Doctor	The Twelfth Doctor	0	sif	+yes -no	FP	representation		"the first ... each turn", "during your turn" or an inner "if" is a condition there and part of the event or the amount here
 Wild-Magic Sorcerer	Wild-Magic Sorcerer	0	sif	+yes -no	FP	representation		"the first ... each turn", "during your turn" or an inner "if" is a condition there and part of the event or the amount here
 Sigardian Evangel	Sigardian Evangel		count:triggered	+triggered	FMUP	out-of-scope		not a card we compile (docs/DEFERRED.md, or the tier unsupported): there is nothing of ours to compare
 Pearl Collector	Pearl Collector		count:activated	+activated	FMUP	out-of-scope		not a card we compile (docs/DEFERRED.md, or the tier unsupported): there is nothing of ours to compare
-Planar Overlay	Planar Overlay	0	flt	+ctrl:iter +land	FUP	representation		what is chosen is held by a choice of ours the reader doesn't open
+Planar Overlay	Planar Overlay	0	flt	+ctrl:iter +land	FUP	representation		"that player controls" goes by the player of the loop here
 Zurzoth, Chaos Rider	Zurzoth, Chaos Rider	0	flt	+turn	UP	representation		"not their turn" is part of our trigger condition and a filter there
 Brackwater Elemental	Brackwater Elemental	0	flt	-ctrl:you	FM	representation		ours repeats that only a permanent its player controls can be sacrificed
 Amy Pond	Amy Pond	0	flt	+counter +kw:suspend +own:you	FUP	representation		counters are counted by a value of ours, not by a filter, or the chosen card is held by a choice the reader doesn't open
@@ -110,7 +110,7 @@ Sarkhan's Unsealing	Sarkhan's Unsealing	0	ts	+power<=6 +power>=4 -power=4 -power
 Adrenaline Jockey	Adrenaline Jockey	0	flt	+turn	UP	representation		"not their turn" is part of our trigger condition and a filter there
 Genju of the Falls	Genju of the Falls	1	obj:tohand	+some -self	FM	representation		the same object named in other words (the source, the enchanted permanent, that creature, each found)
 Nettling Imp	Nettling Imp	0	may:destroy	+yes -no	MP	representation		optional and conditional are one value here: an effect under "if", "or" or a choice is marked on one side only
-Legate Lanius, Caesar's Ace	Legate Lanius, Caesar's Ace	0	flt	+ctrl:iter	MP	representation		what is chosen is held by a choice of ours the reader doesn't open
+Legate Lanius, Caesar's Ace	Legate Lanius, Caesar's Ace	0	flt	+ctrl:iter	MP	representation		"that player controls" goes by the player of the loop here
 Enchantment Alteration	Enchantment Alteration	0	may:attach	+no -yes	FMUP	representation		optional and conditional are one value here: an effect under "if", "or" or a choice is marked on one side only
 Gravestorm	Gravestorm	0	mayby	-target	FMUP	representation		the players who may are named in other words
 The Beast, Deathless Prince	The Beast, Deathless Prince	2	to	-p:any	MP	representation		the player dealt damage named in other words
@@ -126,7 +126,7 @@ Wormfang Drake	Wormfang Drake	0	flt	+creature +ctrl:you +other	FU	representation
 Burning-Rune Demon	Burning-Rune Demon	0	may:togy	+yes -no	FU	representation		optional and conditional are one value here: an effect under "if", "or" or a choice is marked on one side only
 Burning-Rune Demon	Burning-Rune Demon	0	may:tohand	+yes -no	FU	representation		optional and conditional are one value here: an effect under "if", "or" or a choice is marked on one side only
 Fell Beast's Shriek	Fell Beast's Shriek	0	flt	+creature +ctrl:iter	FMUP	representation		what is goaded is a part of our keyword action the reader doesn't list
-Foreboding Steamboat	Foreboding Steamboat	0	flt	+!token +!vehicle +creature +ctrl:iter	UP	representation		what is chosen is held by a choice of ours the reader doesn't open
+Foreboding Steamboat	Foreboding Steamboat	0	flt	+!token +!vehicle +creature +ctrl:iter	UP	representation		"that player controls" goes by the player of the loop here
 Caller of the Untamed	Caller of the Untamed	1	act	-if	FU	representation		the same limit on activating in other words: "X is ..." in a cost is a condition of ours, "only if" of the sources is a zone of ours
 Moira Brown, Guide Author	Moira Brown, Guide Author	1	flt	+counter	MUP	representation		counters are counted by a value of ours, not by a filter, or the chosen card is held by a choice the reader doesn't open
 Legions to Ashes	Legions to Ashes	0	flt	+ctrl:t-ctrl	MP	representation		"that player controls" goes by the player of the loop here
@@ -152,7 +152,7 @@ Guided Passage	Guided Passage	0	flt	+own:you	FU	representation		"your" hand, gra
 Perforator Crocodile	Perforator Crocodile		count:triggered	+triggered	FMUP	out-of-scope		not a card we compile (docs/DEFERRED.md, or the tier unsupported): there is nothing of ours to compare
 Tenza, Godo's Maul	Tenza, Godo's Maul	0	pt	-+1/+1 -+2/+2	FMUP	representation		each bonus is a static of its own there
 Gruesome Menagerie	Gruesome Menagerie	0	flt	+creature +mv=1	MUP	representation		the same objects described in other words or in another part of the ability
-The Horus Heresy	The Horus Heresy	2	flt	+creature	MUP	representation		what is chosen is held by a choice of ours the reader doesn't open
+The Horus Heresy	The Horus Heresy	2	flt	+creature	MUP	representation		"that player controls" goes by the player of the loop here
 Scion of Draco	Scion of Draco	1	kw	-firststrike	FMUP	representation		each keyword goes with its color: the readers show one of them
 Make a _____ Splash	Make a _____ Splash		count:triggered	+triggered	FMUP	out-of-scope		not a card we compile (docs/DEFERRED.md, or the tier unsupported): there is nothing of ours to compare
 Theorist's Proxy	Theorist's Proxy	1	dur	+eot	FU	representation		"this turn" is part of our effect (next spell, offered action) or part of "can't be prevented", and a duration of its own on the other side
@@ -211,7 +211,7 @@ Viper's Kiss	Viper's Kiss	0	flt	-attached	FMUP	representation		the enchanted per
 Chiss-Goria, Forge Tyrant	Chiss-Goria, Forge Tyrant	0	eff	+grant	FP	representation		the same effect under another kind (counters as part of an exile, a keyword granted through the permission to cast)
 Chiss-Goria, Forge Tyrant	Chiss-Goria, Forge Tyrant	0	kw	+affinity	FP	representation		the keyword goes with a permission to cast or a choice on one side and is granted outright on the other
 Sphinx Sovereign	Sphinx Sovereign	0	flt	+tapped	FP	representation		"that player controls" goes by the player of the loop here
-Highcliff Felidar	Highcliff Felidar	0	flt	+creature +ctrl:iter	FUP	representation		what is chosen is held by a choice of ours the reader doesn't open
+Highcliff Felidar	Highcliff Felidar	0	flt	+creature +ctrl:iter	FUP	representation		"that player controls" goes by the player of the loop here
 Splinter, Aging Champion	Splinter, Aging Champion	1	flt	+player	FU	representation		the same objects described in other words or in another part of the ability
 Gelid Shackles	Gelid Shackles	0	flt	-attached	FUP	representation		the enchanted permanent is the object there, and a filter here
 Soul Foundry	Soul Foundry	1	act	-if	FUP	representation		the same limit on activating in other words: "X is ..." in a cost is a condition of ours, "only if" of the sources is a zone of ours
@@ -229,7 +229,7 @@ Hope-Ender Coatl	Hope-Ender Coatl	0	payer	-t-ctrl	FP	representation		who pays is
 Alchemist's Talent	Alchemist's Talent	3	obj:grantability	+each -self	UP	representation		the same object named in other words (the source, the enchanted permanent, that creature, each found)
 Clutch of Undeath	Clutch of Undeath	0	pt	--3/-3	FMUP	representation		one static of ours with both cases is two abilities there, or a counted bonus is written out
 Tahngarth's Rage	Tahngarth's Rage	0	pt	--2/-1	FMU	representation		one static of ours with both cases is two abilities there, or a counted bonus is written out
-Druid of Purification	Druid of Purification	0	flt	+artifact +ctrl:opp +enchantment	UP	representation		what is chosen is held by a choice of ours the reader doesn't open
+Druid of Purification	Druid of Purification	0	flt	+artifact +ctrl:opp +enchantment	UP	representation		"that player controls" goes by the player of the loop here
 Elite Arcanist	Elite Arcanist	1	act	-if	FU	representation		the same limit on activating in other words: "X is ..." in a cost is a condition of ours, "only if" of the sources is a zone of ours
 Genju of the Fields	Genju of the Fields	2	obj:tohand	+some -self	FM	representation		the same object named in other words (the source, the enchanted permanent, that creature, each found)
 Electryte	Electryte	0	to	+p:any	MUP	representation		the player dealt damage named in other words
@@ -239,7 +239,7 @@ Lorehold, the Historian	Lorehold, the Historian	0	flt	+own:you	FU	representation
 Bag of Holding	Bag of Holding	0	may:exile	+no -yes	FMUP	representation		optional and conditional are one value here: an effect under "if", "or" or a choice is marked on one side only
 Heartwood Shard	Heartwood Shard		count:activated	-activated	FMUP	representation		a cost with a choice is two abilities here and one there
 The Ancient One	The Ancient One	0	flt	+own:you	FU	representation		"your" hand, graveyard or library is part of our zone or event, not of the filter
-Summon: Valefor	Summon: Valefor	0	flt	+creature +ctrl:iter	MUP	representation		what is chosen is held by a choice of ours the reader doesn't open
+Summon: Valefor	Summon: Valefor	0	flt	+creature +ctrl:iter	MUP	representation		"that player controls" goes by the player of the loop here
 Q, Stacking the Deck	Q, Stacking the Deck	1	act	+if	UP	representation		the same limit on activating in other words: "X is ..." in a cost is a condition of ours, "only if" of the sources is a zone of ours
 Kirk, Enterprising Captain	Kirk, Enterprising Captain	0	flt	+ctrl:you	MP	representation		"your" hand, graveyard or library is part of our zone or event, not of the filter
 Olinda the Oblivious	Olinda the Oblivious	0	tgt	+counter	FP	representation		counters are counted by a value of ours, not by a filter, or the chosen card is held by a choice the reader doesn't open
@@ -263,7 +263,7 @@ Heartwood Storyteller	Heartwood Storyteller	0	mayby	-opp	MP	representation		the 
 Stuck in Summoner's Sanctum	Stuck in Summoner's Sanctum	1	flt	-attached	UP	representation		the enchanted permanent is the object there, and a filter here
 Wedding Security	Wedding Security	0	flt	+ctrl:you	FP	representation		the same objects described in other words or in another part of the ability
 Contested Game Ball	Contested Game Ball	0	ev	+combatdamage -damage	FU	representation		combat is part of our trigger, under damage rather than combat damage
-Sadistic Shell Game	Sadistic Shell Game	0	flt	+creature +ctrl:opp	FUP	representation		what is chosen is held by a choice of ours the reader doesn't open
+Sadistic Shell Game	Sadistic Shell Game	0	flt	+creature +ctrl:opp	FUP	representation		"that player controls" goes by the player of the loop here
 Tom Bombadil	Tom Bombadil	0	flt	+counter	MUP	representation		counters are counted by a value of ours, not by a filter, or the chosen card is held by a choice the reader doesn't open
 Scytheclaw Raptor	Scytheclaw Raptor	0	flt	+turn	UP	representation		"not their turn" is part of our trigger condition and a filter there
 Gaea's Liege	Gaea's Liege	0	sif	+yes -no	FMUP	representation		"the first ... each turn", "during your turn" or an inner "if" is a condition there and part of the event or the amount here
@@ -287,10 +287,10 @@ Phyrexian Boon	Phyrexian Boon	0	pt	--1/-2	FMUP	representation		one static of our
 Kitnap	Kitnap		count:triggered	-triggered	FMU	representation		the gift is an ability of its own here
 Identity Thief	Identity Thief	0	may:tobf	+yes -no	FM	representation		optional and conditional are one value here: an effect under "if", "or" or a choice is marked on one side only
 Raging River	Raging River	0	dur	+combat	FU	representation		"this turn" is part of our effect (next spell, offered action) or part of "can't be prevented", and a duration of its own on the other side
-Crashing Boars	Crashing Boars	0	flt	+untapped	MUP	representation		what is chosen is held by a choice of ours the reader doesn't open
+Crashing Boars	Crashing Boars	0	flt	+untapped	MUP	representation		"that player controls" goes by the player of the loop here
 Blightning	Blightning	0	who:discard	+target	FU	representation		"that player" is the target itself or the controller of the planeswalker: one reference here
 All Suns' Dawn	All Suns' Dawn	0	flt	-other	FU	representation		ours says that the targets differ; the sources leave that to CR 601.2c
-Imperial Edict	Imperial Edict	0	flt	+creature	FMUP	representation		what is chosen is held by a choice of ours the reader doesn't open
+Imperial Edict	Imperial Edict	0	flt	+creature	FMUP	representation		"that player controls" goes by the player of the loop here
 Overmaster	Overmaster	0	dur	+eot	FU	representation		"this turn" is part of our effect (next spell, offered action) or part of "can't be prevented", and a duration of its own on the other side
 Anticausal Vestige	Anticausal Vestige	0	flt	+ctrl:you	FMU	representation		"your" hand, graveyard or library is part of our zone or event, not of the filter
 Genju of the Cedars	Genju of the Cedars	1	obj:tohand	+some -self	FM	representation		the same object named in other words (the source, the enchanted permanent, that creature, each found)
@@ -312,7 +312,7 @@ Gleaming Splendor	Gleaming Splendor	2	tnum	+2..2 -1..1	FMU	representation		"two 
 Genju of the Spires	Genju of the Spires	1	obj:tohand	+some -self	FM	representation		the same object named in other words (the source, the enchanted permanent, that creature, each found)
 Jodah's Avenger	Jodah's Avenger	0	kw	-doublestrike	FP	representation		the keyword goes with a permission to cast or a choice on one side and is granted outright on the other
 Kate Stewart	Kate Stewart	1	flt	+counter	MUP	representation		counters are counted by a value of ours, not by a filter, or the chosen card is held by a choice the reader doesn't open
-Rags // Riches	Riches	0	flt	+creature +ctrl:iter	FMUP	representation		what is chosen is held by a choice of ours the reader doesn't open
+Rags // Riches	Riches	0	flt	+creature +ctrl:iter	FMUP	representation		"that player controls" goes by the player of the loop here
 Demotion	Demotion	0	flt	-attached	FUP	representation		the enchanted permanent is the object there, and a filter here
 Mission Briefing	Mission Briefing	0	flt	+instant +sorcery	UP	representation		what is chosen is held by a choice of ours the reader doesn't open
 Obsidian Fireheart	Obsidian Fireheart	0	tgt	+counter -!counter	FP	representation		counters are counted by a value of ours, not by a filter, or the chosen card is held by a choice the reader doesn't open
@@ -343,7 +343,7 @@ Aether Spike	Aether Spike	0	payer	+you	FP	representation		the energy its control
 Zodiac Dragon	Zodiac Dragon	0	flt	+own:you	FP	representation		"your" hand, graveyard or library is part of our zone or event, not of the filter
 Owlbear Shepherd	Owlbear Shepherd	0	flt	+creature +ctrl:you	MUP	representation		total power is a value of ours; the sources list whose creatures as a filter
 Kirk, Commanding Officer	Kirk, Commanding Officer	0	flt	+creature +ctrl:you	MP	representation		"your" hand, graveyard or library is part of our zone or event, not of the filter
-Wei Assassins	Wei Assassins	0	flt	+creature	FMUP	representation		what is chosen is held by a choice of ours the reader doesn't open
+Wei Assassins	Wei Assassins	0	flt	+creature	FMUP	representation		"that player controls" goes by the player of the loop here
 Rowen	Rowen		count:triggered	-triggered	FP	representation		one ability there, two here or the other way round ("enters or leaves", "reveal ... whenever you reveal", a condition split off), or a keyword written out
 Satoru Umezawa	Satoru Umezawa	1	flt	+own:you	FU	representation		"your" hand, graveyard or library is part of our zone or event, not of the filter
 City of Traitors	City of Traitors	0	ts	+land	FMP	representation		the same quality of the triggering object written in other words or kept beside the trigger
