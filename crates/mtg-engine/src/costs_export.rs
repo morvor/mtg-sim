@@ -985,7 +985,7 @@ fn mana_ability(
     let made = ways.into_iter().flat_map(|(units, _)| {
         let made = crate::mana_abilities::Production::new(units, one);
         if taps {
-            crate::mana_abilities::replaced_units(g, o.id, made)
+            crate::mana_abilities::replaced_units(g, o.id, o.controller, made)
         } else {
             vec![made]
         }

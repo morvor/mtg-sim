@@ -3838,7 +3838,7 @@ impl Game {
             }
             ActivationTiming::Combat => self.turn.step.is_combat(),
             ActivationTiming::YourTurn => self.is_active_player(p),
-            ActivationTiming::OpponentsTurn => !self.is_active_player(p),
+            ActivationTiming::OpponentsTurn => self.is_opponents_turn(p),
             // CR 506.8, 506.8g: combat timing windows.
             ActivationTiming::CombatWindow(t) => crate::combat::combat_timing_ok(self, t),
             // CR 506.8b, 506.8d–e, 506.8g: "only before blockers are declared".

@@ -4341,7 +4341,7 @@ impl Game {
             ReplacementEvent::Destroy(f)
             | ReplacementEvent::Dies(f)
             | ReplacementEvent::EntersBattlefield(f)
-            | ReplacementEvent::ProduceMana(f) => f,
+            | ReplacementEvent::ProduceMana { filter: f, .. } => f,
             ReplacementEvent::ZoneChange { filter, .. } => filter,
             _ => return None,
         };
@@ -4937,7 +4937,7 @@ fn unlock_replacement_def(d: &ReplacementDef) -> ReplacementDef {
         ReplacementEvent::Destroy(f)
         | ReplacementEvent::Dies(f)
         | ReplacementEvent::EntersBattlefield(f)
-        | ReplacementEvent::ProduceMana(f) => *f = unlock(f),
+        | ReplacementEvent::ProduceMana { filter: f, .. } => *f = unlock(f),
         ReplacementEvent::ZoneChange { filter, .. } => *filter = unlock(filter),
         ReplacementEvent::Where { event, .. } => {
             let inner = ReplacementDef {

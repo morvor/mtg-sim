@@ -2944,6 +2944,7 @@ fn char_free_custom_value(name: &str) -> bool {
 fn char_free_condition(c: &Condition) -> bool {
     match c {
         Condition::Always | Condition::Never | Condition::YourTurn | Condition::NotYourTurn => true,
+        c if c.is_opponents_turn() => true,
         Condition::Not(c) => char_free_condition(c),
         Condition::SelMatches(Sel::This, f) => context_free_atom(f),
         _ => false,

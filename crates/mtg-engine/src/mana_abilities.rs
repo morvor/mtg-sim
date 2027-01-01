@@ -1087,7 +1087,7 @@ fn could_produce_of(g: &Game, o: ObjectId, path: &mut Vec<ObjectId>) -> Vec<Mana
         // more mana" isn't about City of Brass's one mana of any color.
         let reps = match &a.kind {
             AbilityKind::Activated(act) if act.is_mana_ability && act.cost.has_tap() => {
-                produce_mana_replacements(g, o)
+                produce_mana_replacements(g, o, c.controller)
             }
             _ => vec![],
         };
@@ -1252,51 +1252,60 @@ pub fn symbol_units(s: ManaSymbol) -> Vec<Vec<ManaType>> {
     }
 }
 
-/// The mana replacement effects (CR 106.12b) that apply when `perm` is tapped for mana:
+/// Whether the replacement of `controller`'s `source` is about `perm` being tapped for mana by
+/// `by` (CR 106.12b).
+fn about_tapping(
+    g: &Game,
+    event: &ReplacementEvent,
+    (source, controller): (ObjectId, PlayerId),
+    (perm, by): (ObjectId, PlayerId),
+) -> bool {
+    let ReplacementEvent::ProduceMana { who, filter } = event else {
+        return false;
+    };
+    let ctx = Ctx::new(Some(source), controller);
+    g.player_rel_matches(*who, by, &ctx) && g.matches(perm, filter, &ctx)
+}
+
+/// The mana replacement effects (CR 106.12b) that apply when `by` taps `perm` for mana:
 /// (source, controller, definition), in timestamp order.
 fn produce_mana_replacements(
     g: &Game,
     perm: ObjectId,
+    by: PlayerId,
 ) -> Vec<(ObjectId, PlayerId, ReplacementDef)> {
     let mut v: Vec<(u64, ObjectId, PlayerId, ReplacementDef)> = g
         .statics
         .replacements
         .iter()
-        .filter_map(|(s, c, ts, _, d)| match &d.event {
-            ReplacementEvent::ProduceMana(f) if g.matches(perm, f, &Ctx::new(Some(*s), *c)) => {
-                Some((*ts, *s, *c, d.clone()))
-            }
-            _ => None,
-        })
+        .filter(|(s, c, _, _, d)| about_tapping(g, &d.event, (*s, *c), (perm, by)))
+        .map(|(s, c, ts, _, d)| (*ts, *s, *c, d.clone()))
         .collect();
     // One-shot effects ("Until end of turn, if a player taps a nonbasic land for mana, it
     // produces colorless mana instead of any other type.").
     for inst in &g.replacements {
-        if let (ReplacementEvent::ProduceMana(f), Some(s)) = (&inst.def.event, inst.source) {
-            // Locked onto specific objects ("If target Plains is tapped for mana").
-            if inst.objects.as_ref().is_some_and(|o| !o.contains(&perm)) {
-                continue;
-            }
-            if g.matches(perm, f, &Ctx::new(Some(s), inst.controller)) {
-                v.push((inst.timestamp, s, inst.controller, inst.def.clone()));
-            }
+        // Locked onto specific objects ("If target Plains is tapped for mana").
+        if inst.objects.as_ref().is_some_and(|o| !o.contains(&perm)) {
+            continue;
+        }
+        let Some(s) = inst.source else { continue };
+        if about_tapping(g, &inst.def.event, (s, inst.controller), (perm, by)) {
+            v.push((inst.timestamp, s, inst.controller, inst.def.clone()));
         }
     }
     v.sort_by_key(|x| x.0);
     v.into_iter().map(|(_, s, c, d)| (s, c, d)).collect()
 }
 
-/// Records in the structure log the static mana replacements that apply as `perm` is
-/// tapped for mana (each of them is applied).
-fn record_mana_replacements(g: &Game, perm: ObjectId) {
+/// Records in the structure log the static mana replacements that apply as `by` taps `perm`
+/// for mana (each of them is applied).
+fn record_mana_replacements(g: &Game, perm: ObjectId, by: PlayerId) {
     if !crate::structure::enabled() {
         return;
     }
     for (s, c, _, a, d) in &g.statics.replacements {
-        if let ReplacementEvent::ProduceMana(f) = &d.event {
-            if g.matches(perm, f, &Ctx::new(Some(*s), *c)) {
-                crate::structure::record_replacement(g, *s, a.uid);
-            }
+        if about_tapping(g, &d.event, (*s, *c), (perm, by)) {
+            crate::structure::record_replacement(g, *s, a.uid);
         }
     }
 }
@@ -1413,13 +1422,26 @@ fn replacement_results(
     out
 }
 
-/// The units of mana `perm` makes when tapped for mana (CR 106.12b), given the units its
+/// The units of mana `perm` makes when `by` taps it for mana (CR 106.12b), given the units its
 /// ability would make. Each different result of the orders the replacements can be applied in
 /// ([`replacement_results`]) is an alternative (an ability makes only one of them at a time).
-pub(crate) fn replaced_units(g: &Game, perm: ObjectId, made: Production) -> Vec<Production> {
-    let reps = produce_mana_replacements(g, perm);
+pub(crate) fn replaced_units(
+    g: &Game,
+    perm: ObjectId,
+    by: PlayerId,
+    made: Production,
+) -> Vec<Production> {
+    let reps = produce_mana_replacements(g, perm, by);
     if reps.is_empty() {
         return vec![made];
+    }
+    // `by` can't count on a color another player chooses.
+    let chosen = |d: &ReplacementDef| match &d.action {
+        ReplacementAction::ManaChange(c) => matches!(c.to, ManaChangeTo::ColorOfChoice),
+        _ => false,
+    };
+    if reps.iter().any(|(_, c, d)| *c != by && chosen(d)) {
+        return Vec::new();
     }
     let results = replacement_results(&reps, made);
     results.into_iter().map(|(_, made)| made).collect()
@@ -1896,8 +1918,9 @@ fn add_mana_with(
         .mana_ability_resolving
         .filter(|s| Some(*s) == ctx.source && g.obj(*s).zone == Zone::Battlefield);
     if let (Some(perm), false) = (tapped, produced.is_empty()) {
-        let reps = produce_mana_replacements(g, perm);
-        record_mana_replacements(g, perm);
+        // (The ability's controller is the player who activated it.)
+        let reps = produce_mana_replacements(g, perm, ctx.controller);
+        record_mana_replacements(g, perm, ctx.controller);
         // Without a choice, an automatic payment gets the mana it planned for (the order that
         // makes the most of it), or the replacements apply in timestamp order.
         let planned = g.mana_planned.as_ref().map(|m| m.made.clone());
@@ -1950,9 +1973,17 @@ fn add_mana_with(
             left.retain(|x| *x != i);
             let d = &reps[i].2;
             produced = match &d.action {
-                // A change with a choice of color asks the player tapping it.
+                // "A color of your choice": the effect's controller chooses it, for the payment
+                // the mana is made for if it's theirs.
                 ReplacementAction::ManaChange(c) => {
-                    crate::mana_change::apply(g, p, ctx, c, &produced)
+                    let chooser = reps[i].1;
+                    let hint = g.mana_hint.take();
+                    if chooser == ctx.controller {
+                        g.mana_hint = hint.clone();
+                    }
+                    let made = crate::mana_change::apply(g, chooser, ctx, c, &produced);
+                    g.mana_hint = hint;
+                    made
                 }
                 _ => replaced_by(d, made).units.concat(),
             };
@@ -2445,11 +2476,11 @@ fn triggered_mana_units(
             }
             // "Whenever you tap a permanent for {C}" (Forsaken Monument): only if that
             // type of mana is made (CR 106.12a), known only when a unit is of it alone.
-            TriggerCond::TappedForManaOfType { filter, mana } => {
+            TriggerCond::TappedForManaOfType { who, filter, mana } => {
                 if !units.iter().any(|u| u.as_slice() == [*mana]) {
                     continue;
                 }
-                (None, filter)
+                (Some(*who), filter)
             }
             _ => continue,
         };
@@ -2564,6 +2595,7 @@ fn timing_only(c: &Condition) -> bool {
     use crate::oracle::patterns::activation_restrictions::{BEFORE_END_STEP, DRAW_STEP};
     match c {
         Condition::YourTurn | Condition::NotYourTurn | Condition::Phase(_) => true,
+        c if c.is_opponents_turn() => true,
         Condition::Custom(n) => n == BEFORE_END_STEP || n == DRAW_STEP,
         Condition::And(v) | Condition::Or(v) => v.iter().all(timing_only),
         Condition::Not(c) => timing_only(c),
@@ -3254,7 +3286,7 @@ fn sources_inner(
                         let g = gone.unwrap_or(g);
                         // CR 106.12b: replacement effects that apply when it's tapped for mana
                         // change what it makes ("it produces {B} instead").
-                        replaced_units(g, o.id, made)
+                        replaced_units(g, o.id, p, made)
                             .into_iter()
                             // CR 605.4a: triggered mana abilities that trigger on tapping it
                             // for mana add their mana right away, so they help pay too.
@@ -3272,7 +3304,7 @@ fn sources_inner(
                     // (Nyxbloom Ancient, sacrificed to Phyrexian Tower): that object is gone as the
                     // mana is made (CR 106.12a-b).
                     let changing: Vec<ObjectId> = if taps && sac_count == 1 {
-                        let changes = produce_mana_replacements(g, o.id);
+                        let changes = produce_mana_replacements(g, o.id, p);
                         let adds = |c: &ObjectId| adds_triggered_mana(g.obj(*c));
                         let does = |c: &ObjectId| changes.iter().any(|(s, ..)| s == c) || adds(c);
                         sac_pool.iter().copied().filter(does).collect()

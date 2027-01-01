@@ -2568,12 +2568,19 @@ impl Game {
                 }
             }
             (
-                TriggerCond::TappedForManaOfType { filter, mana: ty },
+                TriggerCond::TappedForManaOfType {
+                    who,
+                    filter,
+                    mana: ty,
+                },
                 Event::TappedForMana { obj, player, mana },
             ) => {
                 // CR 106.12a: "tapped for mana of a specified type" triggers only if that
                 // type of mana was produced.
-                if mana.contains(ty) && self.matches(*obj, filter, &ctx) {
+                if mana.contains(ty)
+                    && self.player_rel_matches(*who, *player, &ctx)
+                    && self.matches(*obj, filter, &ctx)
+                {
                     one(EventInfo {
                         object: Some(*obj),
                         player: Some(*player),

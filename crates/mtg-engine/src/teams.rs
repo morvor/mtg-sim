@@ -358,6 +358,15 @@ impl Game {
                 && self.player(p).in_game())
     }
 
+    /// Whether it's the turn of an opponent of `p` (CR 102.3: not of a teammate, in a game
+    /// between teams whose players take turns of their own) within `p`'s range of influence
+    /// (CR 801.11).
+    pub fn is_opponents_turn(&self, p: PlayerId) -> bool {
+        let active = self.turn.active;
+        self.are_opponents(p, active)
+            && crate::multiplayer::range::sees_player(self, p, None, active)
+    }
+
     /// Who takes the turn after `after`'s: the next player in turn order still in the game
     /// or, with shared team turns, the first player of the next team in turn order
     /// (CR 805.4).
