@@ -1,6 +1,7 @@
 # The coordinator's queue
 
 The state of the work, kept by the coordinator (session_012W2MbEm6CBbHkDdCXqJdaZ); workers read it and don't edit it. Items are in docs/agents/items/<slug>.md unless noted; "outside-sources" and "rulings-oct26" name a section of that file.
+**HOLD. The user, Jan 1, 2027, about 23:30 UTC: "Let current workers finish but don't start any new. I will review these decisions shortly". Start no new worker session and no new research until the user says so; this replaces "keep about 8" below.**
 The user, Dec 31: "Tone down the workers as new ones finish - go down to like 8ish". Start nothing new until fewer than 8 sessions run, then keep about 8 (this replaces the 15 of Dec 30). The hold of Dec 25 is over. The user, Dec 31, 08:11 UTC: "We're extremely low on usage. Help existing workers to pause gracefully": all paused until the weekly reset (Jan 1, 09:00 UTC). Each paused worker's unfinished work is also on a `backup/` branch on GitHub (the user: "Push backup branches"); ask the user before deleting them.
 
 ## Running (resumed Jan 1, 09:15 UTC)
