@@ -673,6 +673,9 @@ impl AgentState {
             Decision::ChooseReplacement { options } => {
                 Answer::Index(self.rng.gen_range(0..options.len().max(1)))
             }
+            Decision::ChoosePayment { options, .. } => {
+                Answer::Index(self.rng.gen_range(0..options.len().max(1)))
+            }
             Decision::NameCard { .. } | Decision::AssignCombatDamage { .. } => Answer::Default,
         }
     }
