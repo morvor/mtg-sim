@@ -47,6 +47,8 @@
 //! * `forge-compare --forge PATH [--card NAME] [--report OUT.tsv] [--summary] [--dump]` — the
 //!   static card-by-card comparison with Forge's card scripts, read at run time from a Forge
 //!   checkout outside the repository (see `forge_compare/mod.rs`).
+//! * `card-votes [--forge PATH] [--mtgish PATH] [--parun PATH] [--phase FILE] ...`: where two
+//!   unrelated sources' structured cards disagree with ours (see `card_votes/mod.rs`).
 //! * `arena-replay <log or replay json>... [--grp-map FILE]... [--every-state] [--verbose]` — compares our
 //!   engine with MTG Arena's on recorded games (client logs, 17lands replay exports): static
 //!   characteristics at each turn's start and combat damage steps (see `arena/mod.rs`).
@@ -76,6 +78,7 @@
 mod arena;
 mod combat_diff;
 mod costs_diff;
+mod card_votes;
 mod forge_compare;
 mod game_guard;
 mod layers_diff;
@@ -1531,6 +1534,7 @@ fn main() {
         Some("structure-coverage") => structure_coverage::run(&args[1..], repo_root()),
         Some("verified") => verified::run(&args[1..], repo_root()),
         Some("forge-compare") => forge_compare::run(&args[1..]),
+        Some("card-votes") => card_votes::run(&args[1..]),
         Some("arena-replay") => arena::run(&args[1..]),
         Some("layers-diff") => layers_diff::run(&args[1..]),
         Some("combat-diff") => combat_diff::run(&args[1..]),
@@ -1540,7 +1544,7 @@ fn main() {
         Some("xmage-tests") => xmage_tests::run(&args[1..]),
         Some("referent-sweep") => referent_sweep::run(&args[1..]),
         _ => {
-            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|layers-diff|combat-diff|costs-diff|settle-diff|stack-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|rulesguru-coverage|roundtrip|verified|forge-compare|xmage-tests|referent-sweep> [--write PATH] [--check]");
+            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|layers-diff|combat-diff|costs-diff|settle-diff|stack-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|rulesguru-coverage|roundtrip|verified|forge-compare|card-votes|xmage-tests|referent-sweep> [--write PATH] [--check]");
             std::process::exit(2);
         }
     }

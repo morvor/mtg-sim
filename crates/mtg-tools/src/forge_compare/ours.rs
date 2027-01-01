@@ -996,7 +996,7 @@ fn flat_cost(c: &Node, out: &mut BTreeSet<String>) {
 }
 
 /// A serialized `ManaCost` → sorted symbols ("{2}", "{W}", "{W/U}", ...).
-fn mana_symbols(m: &Node) -> Vec<String> {
+pub(crate) fn mana_symbols(m: &Node) -> Vec<String> {
     let mut out = Vec::new();
     m.walk(&mut |x| {
         if let Some(("ManaSymbol", v)) = x.variant() {
