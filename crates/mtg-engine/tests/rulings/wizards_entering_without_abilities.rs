@@ -2,8 +2,11 @@
 //! the counters their intrinsic abilities would give them: what Wizards' rules team wrote
 //! (`docs/wizards-answers/index.tsv`).
 
+use crate::r_p023_common::enter_copying;
+use crate::r_p108_common::obj;
 use crate::r_s01_common::supported;
 use crate::r_s02_common::destroy;
+use crate::r_s17_common::token_copy;
 use crate::wizards_common::*;
 use mtg_engine::ability::AbilityKind;
 use mtg_engine::decision::Answer;
@@ -121,6 +124,34 @@ fn urzas_saga_named_by_alpine_moon_enters_without_a_lore_counter() {
     assert!(text[0].contains("any color"), "{text:?}");
 }
 
+/// Blood Sun ("All lands lose all abilities except mana abilities.") and Toxicrene ("All lands have
+/// "{T}: Add one mana of any color" and lose all other abilities."): the ability it would enter with
+/// a counter by is no mana ability.
+#[test]
+fn urzas_saga_with_only_mana_abilities_enters_without_a_lore_counter() {
+    cr!("715.3a", "715.3c", "613.1f", "614.12");
+    interp!("no-intrinsic-entering-counters-without-abilities");
+    ruling!(
+        "Blood Sun",
+        "The same is also true of any other abilities of a land that modify how it enters the battlefield"
+    );
+    for taker in ["Blood Sun", "Toxicrene"] {
+        let (mut t, saga, takers) = urzas_saga(&[taker], &[]);
+        assert_eq!((lore(&t, saga), t.stack_len()), (0, 0), "{taker}");
+        t.advance_to(P1, Step::Upkeep);
+        t.advance_to(P0, Step::PrecombatMain);
+        t.settle();
+        assert_eq!((lore(&t, saga), t.stack_len()), (0, 0), "{taker}");
+        assert!(t.on_battlefield(saga));
+        // With its abilities back it gets its first counter in P0's next precombat main phase.
+        t.advance_to(P1, Step::PrecombatMain);
+        destroy(&mut t, takers[0]);
+        t.advance_to(P0, Step::PrecombatMain);
+        t.settle();
+        assert_eq!((lore(&t, saga), t.stack_len()), (1, 1), "{taker}");
+    }
+}
+
 /// https://bsky.app/profile/wotcmatt.bsky.social/post/3lkhnngao7c2b and .../post/3lkhnzdg6jc2b (Matt
 /// Tabak, Mar 16, 2025): CR 614.12 looks ahead to the permanent as it will exist, so Humility and
 /// Dress Down shut off what an entering creature's abilities say of its entry. A creature Saga's
@@ -225,4 +256,105 @@ fn counters_are_kept_if_the_permanent_has_its_abilities() {
         let there = t.g.current(card);
         assert_eq!(t.counters(there, kind), n, "{name}");
     }
+}
+
+/// Sagas, planeswalkers and battles that aren't creatures themselves, entering while others make
+/// every permanent a creature without abilities (Enchanted Evening, Opalescence and Humility), or an
+/// artifact and so a creature without abilities (Mycosynth Lattice and Titania's Song): a
+/// planeswalker and a Siege are put into the graveyard at once.
+#[test]
+fn what_enters_as_a_creature_without_abilities_gets_none_of_its_counters() {
+    cr!("306.5b", "310.4b", "715.3a", "704.5i", "704.5v", "614.12", "613.1f");
+    interp!("no-intrinsic-entering-counters-without-abilities");
+    for takers in [
+        &[][..],
+        &["Enchanted Evening", "Opalescence", "Humility"],
+        &["Mycosynth Lattice", "Titania's Song"],
+    ] {
+        for (name, kind, n, triggers) in [
+            ("History of Benalia", "lore", 1, 1),
+            ("Jace Beleren", "loyalty", 3, 0),
+            ("Invasion of Zendikar", "defense", 3, 1),
+        ] {
+            supported(name);
+            let mut t = game_of(2);
+            for c in takers {
+                supported(c);
+                t.battlefield(P1, c);
+            }
+            let p = t.enter(P0, name);
+            t.settle();
+            let got = (t.counters(p, kind), t.stack_len());
+            if takers.is_empty() {
+                assert_eq!(got, (n, triggers), "{name}");
+                continue;
+            }
+            assert_eq!(got, (0, 0), "{name} {takers:?}");
+            assert_eq!(t.on_battlefield(p), kind == "lore", "{name} {takers:?}");
+        }
+    }
+}
+
+/// Copy Enchantment ("You may have this enchantment enter as a copy of any enchantment on the
+/// battlefield.") and a token copy: a Saga that has lost its abilities gives its copies theirs, which
+/// a copy has or hasn't as it enters.
+#[test]
+fn a_copy_of_a_creature_saga_has_its_counter_unless_it_loses_its_own_abilities() {
+    cr!("707.2", "707.5", "715.3a", "614.12");
+    interp!("no-intrinsic-entering-counters-without-abilities");
+    supported("Copy Enchantment");
+    supported("Turn to Frog");
+    for humility in [false, true] {
+        let mut t = game_of(2);
+        t.battlefield(P1, "Grizzly Bears");
+        let shiva = t.battlefield(P0, "Summon: Shiva");
+        if humility {
+            t.battlefield(P1, "Humility");
+        } else {
+            // "Until end of turn, target creature loses all abilities and becomes a blue Frog ..."
+            rich(&mut t, P0);
+            let frog = t.hand(P0, "Turn to Frog");
+            t.cast(P0, frog).targets(&[obj(shiva)]).go();
+            t.resolve_all();
+        }
+        t.g.recompute();
+        assert!(t.obj(shiva).chars.abilities.is_empty());
+        let (n, triggers) = if humility { (0, 0) } else { (1, 1) };
+        let copy = enter_copying(&mut t, P0, "Copy Enchantment", shiva);
+        assert_eq!(t.obj(copy).chars.name, "Summon: Shiva");
+        assert_eq!((lore(&t, copy), t.stack_len()), (n, triggers), "{humility}");
+        t.resolve_all();
+        let token = token_copy(&mut t, P0, shiva)[0];
+        assert_eq!((lore(&t, token), t.stack_len()), (n, triggers));
+    }
+}
+
+/// Replenish ("Return all enchantment cards from your graveyard to the battlefield ...") with Humility
+/// among them: Humility isn't there yet as the Saga enters (CR 614.12: effects that "already exist"),
+/// so the Saga has its counter, but no ability that could trigger on it.
+#[test]
+fn a_creature_saga_entering_together_with_humility_has_its_lore_counter() {
+    cr!("614.12", "603.6a", "715.3a", "715.3c");
+    interp!("no-intrinsic-entering-counters-without-abilities");
+    supported("Replenish");
+    let mut t = game_of(2);
+    t.battlefield(P1, "Grizzly Bears");
+    let humility = t.graveyard(P0, "Humility");
+    let shiva = t.graveyard(P0, "Summon: Shiva");
+    rich(&mut t, P0);
+    let replenish = t.hand(P0, "Replenish");
+    t.cast(P0, replenish).go();
+    t.resolve();
+    assert!(t.on_battlefield(t.g.current(humility)) && t.on_battlefield(t.g.current(shiva)));
+    assert_eq!((lore(&t, shiva), t.stack_len()), (1, 0));
+    t.advance_to(P1, Step::PrecombatMain);
+    t.advance_to(P0, Step::PrecombatMain);
+    t.settle();
+    assert_eq!((lore(&t, shiva), t.stack_len()), (1, 0));
+    // With its abilities back it goes on with the second chapter.
+    t.advance_to(P1, Step::PrecombatMain);
+    destroy(&mut t, humility);
+    t.advance_to(P0, Step::PrecombatMain);
+    t.settle();
+    assert_eq!((lore(&t, shiva), t.stack_len()), (2, 1));
 }

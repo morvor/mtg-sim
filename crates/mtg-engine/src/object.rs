@@ -61,11 +61,11 @@ pub struct Characteristics {
     /// included, and so its halves (CR 709.5, `rooms.rs`).
     #[serde(skip)]
     pub room_beneath: Option<crate::card::PrintedCard>,
-    /// An effect has it lose all its abilities, or those of its rules text and types as it
-    /// becomes a basic land type (CR 305.7). The intrinsic abilities by which a planeswalker,
-    /// a battle or a Saga enters with counters (CR 306.5b, 310.4b, 715.3a) aren't among
-    /// `abilities`; one entering as this has lost them too (CR 614.12; interpretations
-    /// `no-intrinsic-entering-counters-without-abilities` and
+    /// An effect has it lose all its abilities, all but its mana abilities (Blood Sun), or those
+    /// of its rules text and types as it becomes a basic land type (CR 305.7). The intrinsic
+    /// abilities by which a planeswalker, a battle or a Saga enters with counters (CR 306.5b,
+    /// 310.4b, 715.3a) aren't among `abilities`; one entering as this has lost them too
+    /// (CR 614.12; interpretations `no-intrinsic-entering-counters-without-abilities` and
     /// `urzas-saga-under-blood-moon-enters-without-a-lore-counter`).
     #[serde(default)]
     pub lost_abilities: bool,
