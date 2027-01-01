@@ -38,6 +38,8 @@ The three accounts through Bluesky's public API (no account needed). (1) Every r
 (2) The two findings of README.md: an investigator and a skeptic each. (3) The remaining testable answers, about 390, as tests. Statements made off the cuff are strong evidence, not rulings.
 Part 1 (Dec 31): the index `docs/wizards-answers/` (549 statements; its README says how to go on). (1): 93 entries have what the posts say, for, against or beside them. (2): Tempt with Bunnies was the user's item 78 (Dec 24, keep); Kalitas's
 entry is reworded, `state-between-the-parts-of-one-modified-event` is new and provisional, and state triggers now see the state after every action. Left: (3), the rows with status `open`, by `batch`; the entries a row names that don't cite its post.
+Done since (Dec 31): test batch 1 of (3), and part 3A, the researched changes on Palantír of Orthanc, Kain, Deadpool, Gandalf the White, The Ozolith and hexproof from each color. Left: part 3B (docs/agents/engine-gaps.md, "Left by
+wizards-answers-1"), test batches 2 to 4, and those entries.
 
 ## question-sets-1 (B, sections 1-3): Name the Rule and No Mercy
 110 and 64 questions, whole. Extend rulesguru-1's index, macro and coverage command to several sources (one macro naming the source) instead of adding a macro for each. Then question-sets-2 and on: the Stack Exchange dump

@@ -105,6 +105,11 @@ pub struct ZoneState {
     /// (see [`Game::move_objects`]).
     #[serde(skip)]
     pub entry_batch_uses: Option<Vec<u32>>,
+    /// While how the objects of a move enter is worked out: the exchanges of text boxes with a
+    /// creature they're to make as they enter (Deadpool, Trading Card), in the order they were
+    /// applied: an object and those after it are looked at as if they had been made.
+    #[serde(skip)]
+    pub texts_as_they_enter: Option<Vec<crate::text_change::TextExchanged>>,
     /// While the events of a simultaneous batch (zone changes, [`Game::move_objects`];
     /// damage, [`Game::deal_damage_batch`]; destructions, [`Game::destroy_all_by`] and the
     /// state-based actions' check) are offered to the replacement effects: the static
@@ -424,6 +429,20 @@ pub fn moved_to_hidden_lki(g: &Game, e: Entity, ctx: &Ctx) -> Entity {
         .filter(|_| moved)
         .and_then(|o| g.obj(o).prev)
         .map_or(e, Entity::Object)
+}
+
+/// Whether `o` is a milled card, as it last existed in the library, that a replacement effect
+/// put into a hidden zone (`Game::mill_seen`). An effect can't find it there to ask for its
+/// mana value or its mana symbols, revealed or not (CR 701.17c); that it was milled, and what
+/// was milled, still counts (CR 608.2i; register
+/// `milled-card-revealed-into-a-hidden-zone-still-counts`).
+pub fn milled_out_of_sight(g: &Game, o: ObjectId) -> bool {
+    let card = g.obj(o);
+    matches!(card.zone, Zone::Library(_))
+        && card.next.is_some_and(|new| {
+            g.history.milled.contains(&new)
+                && matches!(g.obj(new).zone, Zone::Library(_) | Zone::Hand(_))
+        })
 }
 
 /// The cards revealed from a hand to pay the cost of the spell or ability being resolved

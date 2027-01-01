@@ -2027,7 +2027,8 @@ impl Game {
                 let mut each_did = k > 0;
                 // Those a replacement effect revealed and put into a hidden zone: "if two
                 // cards that share a color were milled this way" asks about them too, as
-                // they last existed, but nothing can move them (CR 701.17c; register
+                // they last existed, but nothing can move them or read their mana value (CR
+                // 701.17c, `zones::milled_out_of_sight`; register
                 // `milled-card-revealed-into-a-hidden-zone-still-counts`).
                 let mut unfindable = Vec::new();
                 for p in self.eval_players(who, ctx) {
@@ -4685,12 +4686,14 @@ impl Game {
                 }
             }
             ManaProduction::ColoredSymbolsOf(sel) => {
+                // (Of each milled card, if a replacement effect had more than one milled,
+                // CR 701.17d.)
                 let symbols: Vec<crate::mana::ManaSymbol> = self
-                    .eval_sel_objects(sel, ctx)
-                    .first()
-                    .and_then(|o| self.obj(*o).chars.mana_cost.clone())
-                    .map(|m| m.symbols.to_vec())
-                    .unwrap_or_default();
+                    .info_sel_objects(sel, ctx)
+                    .into_iter()
+                    .filter_map(|o| self.obj(o).chars.mana_cost.as_ref())
+                    .flat_map(|m| m.symbols.to_vec())
+                    .collect();
                 let mut out = Vec::new();
                 for s in symbols {
                     let opts: Vec<ManaType> = s.colors().iter().map(ManaType::from_color).collect();

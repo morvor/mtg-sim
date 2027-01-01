@@ -178,6 +178,7 @@ fn contribution(g: &Game, id: ObjectId, c: ObjectId) -> Characteristics {
 fn cover(c: &mut Characteristics) {
     c.abilities.clear();
     c.printed = None;
+    c.room_beneath = None;
 }
 
 /// One merge as layer 1a applies it: "a copiable effect whose timestamp is the time the objects
@@ -229,9 +230,12 @@ pub(crate) fn apply_merge(g: &mut Game, m: &Merge) {
     let added = contribution(g, m.permanent, m.component);
     let was = std::mem::take(&mut g.objects[m.permanent.0 as usize].chars);
     let (top, under) = if m.on_top { (added, was) } else { (was, added) };
+    // (A Room under it gives the permanent its halves, `rooms.rs`.)
+    let room = crate::rooms::room_in(&under).map(crate::card::PrintedCard);
     let under = crate::flip::abilities_under(under);
     let with_those_under = |mut c: Characteristics| {
         c.abilities.extend(under.iter().cloned());
+        c.room_beneath = c.room_beneath.or_else(|| room.clone());
         c
     };
     let mut chars = with_those_under(top);
