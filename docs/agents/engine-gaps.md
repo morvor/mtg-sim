@@ -3613,6 +3613,21 @@ Each was worked out by an investigator and checked by a skeptic against the CR, 
   It exchanges the cards of face-down permanents, spells and exiled cards with cards of a library and looks whether anything a player is shown changes, but
   doesn't do so for a card that lies face down under one that mutated onto it, so it wouldn't notice if that card were shown.
 
+## Found by deep-review-jan1-a (Jan 1), older than the item
+
+- **A copy of Metamorphic Alteration makes no copies** (613.2a, 613.8a): Metamorphic Alteration's effect is a static ability's copy effect. `static_copy.rs` (`collect`) looks for such abilities before any copy effect is applied, so a permanent that
+  has one only from a copy effect makes none. Tried: Copy Enchantment enters as a copy of Metamorphic Alteration, the chosen creature is Hill Giant, it enchants Serra Angel: the Angel stays Serra Angel and should be Hill Giant. The copy effect that gives the
+  ability has to be applied first (613.8a: it changes the existence of the other), with the later timestamp of `copied-static-ability-timestamped-from-the-copy-effect`. The same goes for Paleontologist's Pick-Axe // Dinosaur Headdress. The layer
+  export (`layers_export.rs`) has to follow.
+- **Three places take a static ability's timestamp from its object or the copy effect only** (613.7a; `GameObject::statics_timestamp`): the power a creature crews, saddles or stations with (`kw/crew.rs`), who controls a player who is searching (`player_control.rs`) and whose
+  Opposition Agent takes a card found (`cast_rules.rs`). An ability an effect granted, or one in a text box got in an exchange, is as new as that effect in the layers and for hand sizes, and as old as its object there. It shows only with two such effects at once, one of them moved by
+  Exchange of Words, say. `ActiveStatics::customs` and `rules` would have to carry the timestamp that `collect_statics` works out for the others.
+
+## Left by deep-review-jan1-a (reported, not in its landing)
+- `crates/mtg-layers-ref`, found by reading, not by a run: an object has static abilities from a "full text" effect (612.6) and another granted to it later. When the
+  object gets a new timestamp, the second sentence of 613.7a keeps their order, but the reference seems to put the granted one first. No real card known to show it. For a
+  clean-room agent (rule numbers and the crate only).
+
 ## Left by xmage-tests-3, part 1 (Jan 1)
 
 - **A spell with {X} is never offered with an ability that depends on the mana value its X gives it** (M; 601.2b, 202.3e; `granted_casting_keyword` in `casting.rs`). Henzie "Toolbox" Torre: "Each creature spell you cast with mana value 4 or

@@ -48,7 +48,7 @@ impl KeywordRules for LingeringStatics {
             return;
         }
         let controller = g.obj(*old).controller;
-        let timestamp = g.obj(*old).timestamp;
+        let timestamp = g.obj(*old).statics_timestamp();
         for (affected, mods, duration) in lingering {
             let id = g.new_effect_id();
             g.effects.push(ContinuousEffect {
