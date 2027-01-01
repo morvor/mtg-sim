@@ -15,3 +15,12 @@ Research: docs/agents/reports/deep-review-jan1/ (QH, QI; inv-H, inv-I; skep-H, s
 8. 168 `copy-exception-ability-defining-power-and-toughness`: as the engine has it (the power and toughness 93%; that Lhurgoyf's own ability isn't on the copy 72%). Add the sources (707.9d and the February 2011 update bulletin) and the corrections of skep-J.md; test the copy that loses all abilities (0/1), a Clone of it, and Quicksilver Gargantuan copying it (7/7).
 9. 169 `a-face-down-component-gives-a-face-up-permanent-no-abilities`: as the engine has it (94%). Beside it: whether a cloaked or disguised card underneath gives the merged permanent ward {2} (60% yes): it does in the engine, registered as `a-disguised-or-cloaked-component-gives-ward` by the review of rulesguru-7 (Jan 1).
 10. 171 `merged-permanent-turns-with-day-and-night`: as the engine has it (82%; inv-K.md, skep-K.md). Add the sources (731.2i's second sentence, 701.27j's example, the Midnight Hunt mechanics article) and test both positions of Gemrazer over a whole cycle of day and night with the numbers of inv-K.md; mind skep-K.md's correction about the untap step.
+
+## Done by deep-review-jan1-a (Jan 1)
+
+Points 2, 3, 4, 7, 8, 9 and 10; 1, 5 and 6 wait for the user. Sources are in the register entries, every quotation checked at its source.
+- 7: the engine has the later timestamp, for effects on players and game rules too, and for the abilities in a text box got in an exchange (`copied-static-ability-timestamped-from-the-copy-effect`, provisional).
+   Fixed with it: a static ability an effect grants about a player or a game rule (Nerd Rage's "You have no maximum hand size") was ordered by its object's timestamp, not by the granting effect's.
+- 9: no engine change here. The review of rulesguru-7 landed first with the ward {2} (`a-disguised-or-cloaked-component-gives-ward`, provisional, the likelier reading by the research); this item adds to its reasons
+   and tests a card face down between two face-up ones, and morph, which lists no ward.
+- Left: a question to the rules team about 9's ward and about 7; and the gap "a copy of Metamorphic Alteration" in docs/agents/engine-gaps.md.

@@ -703,9 +703,11 @@ pub struct ActiveStatics {
     /// and resolved effects' (see `game_rules.rs`).
     pub rules: Vec<crate::game_rules::ActiveRule>,
     pub other: Vec<(ObjectId, PlayerId, StaticEffect)>,
-    /// Timestamps of `other` entries (by index) that differ from their source's: a Room
-    /// door's abilities, unlocked after it entered (`rooms::door_timestamp`).
-    pub other_ts: std::collections::BTreeMap<usize, Timestamp>,
+    /// The place in timestamp order (`Game::static_timestamp`) of `other` entries (by index)
+    /// that isn't simply their source's timestamp: a Room door's abilities, unlocked after it
+    /// entered (`rooms::door_timestamp`), and those an effect gave it, a copy effect among them
+    /// (CR 613.7a).
+    pub other_ts: std::collections::BTreeMap<usize, (Timestamp, Timestamp)>,
     /// Alternative costs other objects offer for the spells players cast ("You may pay
     /// {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast"), with the
     /// once-each-turn use each is: see `kw/offered_costs.rs`.
@@ -1470,6 +1472,7 @@ impl Game {
         let id = ObjectId(self.objects.len() as u32);
         obj.id = id;
         obj.timestamp = self.new_timestamp();
+        obj.created_at = obj.timestamp;
         obj.control_since = obj.timestamp;
         obj.entered_turn = self.turn.number;
         self.objects.push(obj);
