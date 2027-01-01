@@ -26,6 +26,19 @@ fn main_phase() -> TestGame {
     t
 }
 
+/// Flame Javelin in P0's graveyard, and the Songcrafter Mage (power 3) that gave it harmonize.
+fn javelin_given_harmonize(t: &mut TestGame) -> (ObjectId, ObjectId) {
+    let javelin = t.graveyard(P0, "Flame Javelin");
+    let mage = t.hand(P0, "Songcrafter Mage");
+    for ty in [ManaType::G, ManaType::U, ManaType::R] {
+        add_mana(t, P0, ty, 1);
+    }
+    t.answer_targets(P0, &[Entity::Object(javelin)]);
+    t.cast(P0, mage).go();
+    t.resolve_all();
+    (javelin, t.named_on_battlefield("Songcrafter Mage")[0])
+}
+
 /// Songcrafter Mage (power 3) gives Flame Javelin ({2/R}{2/R}{2/R}) harmonize for its mana
 /// cost: with the Mage tapped, {2}{R}{R} costs {R}{R}, {2}{2}{R} costs {1}{R} and
 /// {2}{2}{2} costs {3}.
@@ -40,15 +53,7 @@ fn harmonize_reduces_the_generic_half_announced() {
         ("Forest", 3, true),
     ] {
         let mut t = main_phase();
-        let javelin = t.graveyard(P0, "Flame Javelin");
-        let mage = t.hand(P0, "Songcrafter Mage");
-        for ty in [ManaType::G, ManaType::U, ManaType::R] {
-            add_mana(&mut t, P0, ty, 1);
-        }
-        t.answer_targets(P0, &[Entity::Object(javelin)]);
-        t.cast(P0, mage).go();
-        t.resolve_all();
-        let mage = t.named_on_battlefield("Songcrafter Mage")[0];
+        let (javelin, mage) = javelin_given_harmonize(&mut t);
         let lands = t.lands(P0, land, n);
         assert_eq!(
             can_cast(&mut t, P0, javelin, HARMONIZE),
@@ -62,6 +67,23 @@ fn harmonize_reduces_the_generic_half_announced() {
             t.resolve_all();
             assert_eq!(t.life(P1), 16);
         }
+    }
+}
+
+/// The same while an effect applies to spells, though not to this one (Encroaching Mycosynth):
+/// the spell the card would become has the harmonize an effect gave the card (CR 400.7g).
+#[test]
+fn the_spell_a_card_would_become_keeps_the_harmonize_an_effect_gave_it() {
+    cr!("400.7g", "601.2f", "702.180a", "702.180b");
+    for (n, castable) in [(1, false), (2, true)] {
+        let mut t = main_phase();
+        t.battlefield(P0, "Encroaching Mycosynth");
+        let (javelin, mage) = javelin_given_harmonize(&mut t);
+        t.lands(P0, "Mountain", n);
+        assert_eq!(can_cast(&mut t, P0, javelin, HARMONIZE), castable, "{n}");
+        let spell = t.cast(P0, javelin).method(HARMONIZE).target(P1).try_go();
+        assert_eq!(spell.is_ok(), castable, "{n}");
+        assert_eq!(is_tapped(&t, mage), castable, "{n}");
     }
 }
 

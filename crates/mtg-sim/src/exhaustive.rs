@@ -3,7 +3,7 @@
 //! than over whole random games (`docs/PROPERTIES.md`, properties 5–11, 13 and 14).
 //!
 //! Usage: mtg-sim --properties --property NAME [--from N] [--count M] [--card NAME]
-//!                [--seed S] [--games N] [--only G] [--jobs N]
+//!                [--seed S] [--games N] [--only G] [--jobs N] [--random-pool FILE]
 //!
 //! * `copies`: the static copy check of `mtg_engine::properties::copies` over every fully
 //!   supported card (cards `--from N`, `--count M` of the pool sorted by name, or the one
@@ -19,6 +19,9 @@
 //! * `payment`: mana payment (`mtg_engine::properties::payment`) over `--games` boards.
 //! * `damage`: combat damage assignment (`mtg_engine::properties::damage`) over `--games`
 //!   combats.
+//!
+//! `--random-pool FILE` draws the spells of the random decks of `hidden` and `actions` only from
+//! the cards FILE names (one per line), so that cards about the same rules meet.
 //!
 //! A violation is printed with the command that reproduces it; the process exits with
 //! status 1 if there was one.
@@ -50,6 +53,32 @@ struct Args {
     only: Option<u64>,
     jobs: usize,
     stride: usize,
+    /// The file `--random-pool` names, and its cards.
+    pool: Option<(String, std::collections::HashSet<String>)>,
+}
+
+impl Args {
+    /// `n` random decks for the case with the seed `seed`.
+    fn random_decks(&self, n: usize, seed: u64) -> Vec<Vec<std::sync::Arc<mtg_engine::CardDef>>> {
+        use rand::SeedableRng;
+        let mut rng = rand::rngs::StdRng::seed_from_u64(seed ^ 0x5eed_dec5);
+        let pool = self.pool.as_ref().map(|(_, cards)| cards);
+        (0..n)
+            .map(|_| crate::decks::random_deck_from(&mut rng, None, pool).main)
+            .collect()
+    }
+
+    /// The command that plays case `i` of this run again.
+    fn repro(&self, i: u64) -> String {
+        let pool = match &self.pool {
+            Some((file, _)) => format!(" --random-pool {file}"),
+            None => String::new(),
+        };
+        format!(
+            "mtg-sim --properties --property {} --seed {}{pool} --only {i}",
+            self.property, self.seed
+        )
+    }
 }
 
 fn parse(args: &[String]) -> Args {
@@ -63,6 +92,7 @@ fn parse(args: &[String]) -> Args {
         only: None,
         jobs: 1,
         stride: 100,
+        pool: None,
     };
     let value = |i: usize, what: &str| -> String {
         args.get(i + 1)
@@ -85,6 +115,11 @@ fn parse(args: &[String]) -> Args {
             "--only" => a.only = Some(value(i, "--only").parse().expect("--only G")),
             "--jobs" => a.jobs = value(i, "--jobs").parse().expect("--jobs N"),
             "--stride" => a.stride = value(i, "--stride").parse().expect("--stride N"),
+            "--random-pool" => {
+                let file = value(i, "--random-pool");
+                let cards = crate::decks::read_pool(&file);
+                a.pool = Some((file, cards));
+            }
             other => panic!("unknown argument {other}"),
         }
         i += 2;
@@ -275,7 +310,6 @@ fn run_cases(a: &Args, name: &str, check: impl Fn(u64) -> Result<u64, String> + 
 /// Hidden information over random games (2, 2, 3 and 4 players, new random decks of fully
 /// supported cards), checking every 4th priority decision and every other decision.
 fn run_hidden(a: &Args) -> bool {
-    use rand::SeedableRng;
     let seeds = case_seeds(a);
     let tally = Mutex::new((
         0u64,
@@ -286,10 +320,7 @@ fn run_hidden(a: &Args) -> bool {
     ));
     parallel(&seeds, a.jobs, |(i, s)| {
         let n = [2, 2, 3, 4][(*i % 4) as usize];
-        let mut rng = rand::rngs::StdRng::seed_from_u64(s ^ 0x5eed_dec5);
-        let decks: Vec<Vec<std::sync::Arc<mtg_engine::CardDef>>> = (0..n)
-            .map(|_| crate::decks::random_deck(&mut rng, None).main)
-            .collect();
+        let decks = a.random_decks(n, *s);
         let config = mtg_engine::GameConfig {
             seed: *s,
             max_turns: 25,
@@ -300,10 +331,7 @@ fn run_hidden(a: &Args) -> bool {
             mtg_api::hidden::check_start(&config, &decks, *s)?;
             mtg_api::hidden::check_game(config.clone(), decks.clone(), *s, 4)
         }));
-        let repro = format!(
-            "mtg-sim --properties --property hidden --seed {} --only {i}",
-            a.seed
-        );
+        let repro = a.repro(*i);
         let mut t = tally.lock().unwrap();
         match r {
             Ok(Ok(sum)) => {
@@ -342,15 +370,11 @@ fn run_hidden(a: &Args) -> bool {
 /// Legal-action exactness over random games (2, 2, 3 and 4 players, new random decks of
 /// fully supported cards), checking every 5th priority decision of each player.
 fn run_actions(a: &Args) -> bool {
-    use rand::SeedableRng;
     let seeds = case_seeds(a);
     let tally = Mutex::new((crate::exact::Tally::default(), Vec::<String>::new()));
     parallel(&seeds, a.jobs, |(i, s)| {
         let n = [2, 2, 3, 4][(*i % 4) as usize];
-        let mut rng = rand::rngs::StdRng::seed_from_u64(s ^ 0x5eed_dec5);
-        let decks: Vec<Vec<std::sync::Arc<mtg_engine::CardDef>>> = (0..n)
-            .map(|_| crate::decks::random_deck(&mut rng, None).main)
-            .collect();
+        let decks = a.random_decks(n, *s);
         let config = mtg_engine::GameConfig {
             seed: *s,
             max_turns: 25,
@@ -360,10 +384,7 @@ fn run_actions(a: &Args) -> bool {
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             mtg_api::exact::check_game(config, decks, *s, 5)
         }));
-        let repro = format!(
-            "mtg-sim --properties --property actions --seed {} --only {i}",
-            a.seed
-        );
+        let repro = a.repro(*i);
         let mut t = tally.lock().unwrap();
         match r {
             Ok(r) => t.0.add(&r, &repro),
