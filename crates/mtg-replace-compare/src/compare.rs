@@ -2556,30 +2556,6 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     }
     findings.extend(end_state(&t.input, after, &out));
     c.input = Some(t.input.clone());
-    // TEMPORARY EXPERIMENT
-    {
-        let steps: Vec<&StepSnap> = g.steps().filter(|s| !s.declined).collect();
-        let pick = |s: &StepSnap| {
-            let e = s.cands.get(s.picked).and_then(|c| t.effect_of(c)).unwrap_or(0);
-            (s.chooser as u32, instances.first(e))
-        };
-        for s in steps.iter().filter(|s| !s.asked && damage_at(s).is_some()) {
-            let (who, e) = pick(s);
-            let offered = out.decisions.iter().filter(|d| {
-                d.kind == DecisionKind::ApplyEffect
-                    && d.chooser == who
-                    && damage_asked_about(d) == damage_at(s)
-                    && !instances.only(&effects_offered(d))
-                    && effects_offered(d).iter().any(|x| instances.first(*x) == e)
-            });
-            if offered.count() == 0 {
-                continue;
-            }
-            let chosen = steps.iter().any(|x| x.asked && pick(x) == (who, e));
-            let label = if findings.is_empty() { "agree" } else { "differ" };
-            eprintln!("SILENT {} {label} P{who} effect {e} {:?}", if chosen { "CHOSEN" } else { "OTHER" }, damage_at(s));
-        }
-    }
     if !findings.is_empty() {
         let taken_spells: Vec<(u32, u32)> = g
             .all()
