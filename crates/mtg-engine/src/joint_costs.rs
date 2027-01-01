@@ -364,8 +364,8 @@ fn enough_counters(g: &Game, parts: &[Removed]) -> bool {
     let mut there: Vec<(ObjectId, CounterKind, u32)> = Vec::new();
     for o in parts.iter().flat_map(|r| &r.from) {
         if !there.iter().any(|(x, ..)| x == o) {
-            let on = g.obj(*o).counters.iter().filter(|(_, n)| **n > 0);
-            there.extend(on.map(|(k, n)| (*o, k.clone(), *n)));
+            let on = crate::counter_rules::removable_counters(g, Entity::Object(*o), None);
+            there.extend(on.into_iter().map(|(k, n)| (*o, k, n)));
         }
     }
     let may_take = |r: &Removed, i: usize| {

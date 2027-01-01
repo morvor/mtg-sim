@@ -143,6 +143,9 @@ Every rules judgment call the engine makes has an entry: an **interpretation** (
 - **companion-stays-revealed-outside-the-game** (interpretation, [zones-objects](interpretations/zones-objects.md)): A companion a player revealed stays revealed for as long as it's outside the game
   - Question: A player whose companion is Zirda, the Dawnwaker casts Mastermind's Acquisition for "Put a card you own from outside the game into your hand", which has them reveal nothing. Do the other players know whether the card was Zirda?
   - Decision: Provisional (work item rulesguru-6, Dec 30). Yes. The companion stays revealed outside the game for as long as it's there, so the others see it leave; any other card is taken unseen. In the player's hand it's a hidden card like any other.
+- **merged-permanent-turns-with-day-and-night** (interpretation, [zones-objects](interpretations/zones-objects.md)): A merged permanent with a daybound or nightbound component transforms as it becomes night and as it becomes day
+  - Question: Gemrazer mutates onto Wing Shredder (Bird Admirer at night), which has nightbound; the merged permanent has it too. As it becomes day, is the merged permanent, which isn't a double-faced permanent, "back face up"?
+  - Decision: Provisional (review of rulings-notes-2, Dec 31). Yes: it has the face up that its double-faced component with the ability has up. It transforms as it becomes day, and with daybound as it becomes night, whichever component is on top; nothing else transforms it.
 
 ## Unresolvable by the current rules
 
@@ -607,6 +610,7 @@ Entries whose question no current rule, ruling or official answer settles (their
 | `manifested-card-is-a-creature-card-as-it-is-on-the-battlefield` | Whether a manifested card "is a creature card" goes by the card types printed on it, so a God can be turned face up whatever the devotion, and Grist can't | interpretation | decided | [zones-objects](interpretations/zones-objects.md) |
 | `mdfc-back-face-up-enters-transformed` | A modal double-faced card cast or played with its back face up "enters transformed" | interpretation | decided | [zones-objects](interpretations/zones-objects.md) |
 | `meld-component-of-a-merged-permanent-is-on-the-battlefield` | A meld card that's a component of a merged permanent is a meld card on the battlefield: the merged permanent can't be turned face down | interpretation | decided | [zones-objects](interpretations/zones-objects.md) |
+| `merged-permanent-turns-with-day-and-night` | A merged permanent with a daybound or nightbound component transforms as it becomes night and as it becomes day | interpretation | provisional | [zones-objects](interpretations/zones-objects.md) |
 | `one-card-drawn-though-both-cards-of-the-permanent-qualify` | "If that creature is a Bird, draw a card" draws one card though two cards of the merged creature returned as Birds | interpretation | provisional | [zones-objects](interpretations/zones-objects.md) |
 | `outside-the-game-is-the-sideboard` | Cards a player brings in "from outside the game" come from their sideboard | policy | decided | [zones-objects](interpretations/zones-objects.md) |
 | `phased-out-source-still-acts` | An ability whose source phased out still has its source perform the action, with its last known information, as a source that left the battlefield would | interpretation | decided | [zones-objects](interpretations/zones-objects.md) |

@@ -242,6 +242,7 @@ impl Renderer<'_> {
             self.trigger_player = Some("that player");
         }
         self.excess_trigger = matches!(t.trigger, TriggerCond::DealtExcessDamage { .. });
+        self.several_spell_targets = targets_one_or_more(&t.trigger);
         self.trigger_actions = match &t.trigger {
             TriggerCond::AnyOf(v) => v
                 .iter()
@@ -2309,6 +2310,19 @@ impl Renderer<'_> {
             ZoneKind::Stack => "the stack".into(),
             other => self.zone_into(other, f),
         }
+    }
+}
+
+/// Whether the event is a spell cast "that targets one or more" objects ([`Filter::Targets`]).
+fn targets_one_or_more(t: &TriggerCond) -> bool {
+    let targets = |f: &Filter| matches!(f, Filter::Targets(_));
+    match t {
+        TriggerCond::CastSpell { filter, .. } => match filter {
+            Filter::And(v) => v.iter().any(targets),
+            f => targets(f),
+        },
+        TriggerCond::Where { trigger, .. } => targets_one_or_more(trigger),
+        _ => false,
     }
 }
 

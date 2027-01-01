@@ -1200,6 +1200,9 @@ Awaiting the user.
 - **`companion-stays-revealed-outside-the-game`**: A companion a player revealed stays revealed for as long as it's outside the game (interpretation, [zones-objects](interpretations/zones-objects.md#companion-stays-revealed-outside-the-game-a-companion-a-player-revealed-stays-revealed-for-as-long-as-its-outside-the-game))
   - Question: A player whose companion is Zirda, the Dawnwaker casts Mastermind's Acquisition for "Put a card you own from outside the game into your hand", which has them reveal nothing. Do the other players know whether the card was Zirda?
   - Reading proposed: Provisional (work item rulesguru-6, Dec 30). Yes. The companion stays revealed outside the game for as long as it's there, so the others see it leave; any other card is taken unseen. In the player's hand it's a hidden card like any other.
+- **`merged-permanent-turns-with-day-and-night`**: A merged permanent with a daybound or nightbound component transforms as it becomes night and as it becomes day (interpretation, [zones-objects](interpretations/zones-objects.md#merged-permanent-turns-with-day-and-night-a-merged-permanent-with-a-daybound-or-nightbound-component-transforms-as-it-becomes-night-and-as-it-becomes-day))
+  - Question: Gemrazer mutates onto Wing Shredder (Bird Admirer at night), which has nightbound; the merged permanent has it too. As it becomes day, is the merged permanent, which isn't a double-faced permanent, "back face up"?
+  - Reading proposed: Provisional (review of rulings-notes-2, Dec 31). Yes: it has the face up that its double-faced component with the ability has up. It transforms as it becomes day, and with daybound as it becomes night, whichever component is on top; nothing else transforms it.
 
 ## Revisit later
 

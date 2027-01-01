@@ -5446,6 +5446,7 @@ D'Ghor Bloodletter
 D'Vana Tendi, Optimistic Ensign
 D-7 Battle Cruiser
 DOT-7 Repair Squad
+Dack Fayden
 Dack Fayden, Helping Hand
 Dack's Duplicate
 Daemogoth Titan
@@ -14639,6 +14640,7 @@ Logic Knot
 Lokhust Heavy Destroyer
 Loki Laufeyson
 Loki's Scepter
+Loki, God of Lies
 Loki, God of Mischief
 Loki, the Deceiver
 Lone Missionary
@@ -22431,6 +22433,7 @@ Shuko
 Shunt
 Shuri's Fabricator
 Shuri, Vibranium Technologist
+Shuri, Wakandan Inventor
 Shuri, the Black Panther
 Shuttle Ace
 Shuttle Crew

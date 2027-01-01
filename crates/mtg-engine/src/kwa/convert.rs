@@ -11,6 +11,7 @@
 //!   was created) (CR 701.28f): converting and transforming are recorded together.
 //! * A permanent that can't transform can't convert either (CR 701.28g):
 //!   [`cant_transform`], checked for both.
+//! * "You may convert it" isn't offered when it wouldn't convert (CR 608.2d).
 
 use super::*;
 
@@ -48,6 +49,10 @@ impl KeywordActionRules for Convert {
         }
         // "Convert it. If you do, ..." (CR 701.28d–f: it may not convert).
         ctx.prev_happened = converted;
+    }
+
+    fn can_choose(&self, g: &Game, a: &Args, ctx: &Ctx) -> bool {
+        crate::draw_rules::can_transform_any(g, a.what, ctx).unwrap_or(true)
     }
 }
 
