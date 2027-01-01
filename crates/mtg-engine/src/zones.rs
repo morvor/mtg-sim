@@ -611,6 +611,23 @@ pub const SOURCE_MOVED: Var = vars::USER + 18301;
 /// (its ruling; CR 400.7, 608.2b).
 pub const CHOSEN_MOVED: Var = vars::USER + 18302;
 
+/// Whether `what` is the source itself: `~`, or the card by the filter for its own card ("return
+/// this card from your graveyard to your hand").
+pub fn is_source(what: &Sel) -> bool {
+    fn own_card(f: &Filter) -> bool {
+        match f {
+            Filter::Custom(n) => n == crate::kw::hand_graveyard_actions::SOURCE_OR_NEXT,
+            Filter::And(v) => v.iter().any(own_card),
+            _ => false,
+        }
+    }
+    match what {
+        Sel::This => true,
+        Sel::All(f) => own_card(f),
+        _ => false,
+    }
+}
+
 /// The Aura an ability about its enchanted permanent leaving is from, as it last existed on
 /// the battlefield, when the ability's source became the card in its owner's graveyard
 /// (CR 400.7f): information about "this Aura" ("for each page counter on this Aura") and the
@@ -637,19 +654,7 @@ pub fn note_source_moved(ctx: &mut Ctx, what: &Sel, moved: &[ObjectId]) {
             .or_default()
             .extend(moved.iter().map(|o| Entity::Object(*o)));
     }
-    fn own_card(f: &Filter) -> bool {
-        match f {
-            Filter::Custom(n) => n == crate::kw::hand_graveyard_actions::SOURCE_OR_NEXT,
-            Filter::And(v) => v.iter().any(own_card),
-            _ => false,
-        }
-    }
-    let about_source = match what {
-        Sel::This => true,
-        Sel::All(f) => own_card(f),
-        _ => false,
-    };
-    if about_source && !moved.is_empty() {
+    if is_source(what) && !moved.is_empty() {
         ctx.vars
             .entry(SOURCE_MOVED)
             .or_default()

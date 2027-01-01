@@ -242,7 +242,8 @@ fn talent_of_the_telepath_casts_from_the_revealed_cards_and_the_rest_go_to_their
 
 #[test]
 fn shepherds_returning_an_aura_choose_what_it_enchants_without_targeting() {
-    cr!("303.4f", "303.4g", "702.11b", "702.16c");
+    cr!("303.4f", "303.4g", "702.11b", "702.16c", "608.2d");
+    interp!("unenterable-aura-not-chosen");
     ruling!(
         "Emeria Shepherd",
         "If you return an Aura to the battlefield this way, you choose what it will enchant as it enters the battlefield. This doesn't target any player or permanent, so you could attach an Aura to a permanent with hexproof controlled by an opponent, for example. If there's nothing the Aura can legally enchant, it stays in the graveyard."
@@ -287,30 +288,37 @@ fn shepherds_returning_an_aura_choose_what_it_enchants_without_targeting() {
                 "Shepherd of the Clouds, {creature:?}"
             );
         }
-        // Emeria Shepherd with a Plains entering.
-        let mut t = TestGame::new(2);
-        t.set_step(P0, Step::PrecombatMain);
-        t.battlefield(P0, "Emeria Shepherd");
-        let target = creature.map(|c| t.battlefield(P1, c));
-        let aura = t.graveyard(P0, "Betrayal");
-        t.answer_yes(P0, true);
-        t.answer_targets(P0, &[obj(aura)]);
-        t.answer_yes(P0, true);
-        let plains = t.hand(P0, "Plains");
-        t.play_land(P0, plains).expect("land");
-        t.resolve_all();
-        assert_eq!(
-            t.on_battlefield(aura),
-            attached,
-            "Emeria Shepherd, {creature:?}"
-        );
-        if attached {
-            assert_eq!(crate::r_s06_common::attached_to(&t, aura), target.map(obj));
-        } else {
-            assert!(
-                t.in_graveyard(P0, "Betrayal"),
-                "Emeria Shepherd, {creature:?}"
-            );
+        // Emeria Shepherd with a Plains entering. With nothing to enchant, returning it to the
+        // battlefield isn't offered (CR 608.2d): it stays in the graveyard, unless P0 returns it
+        // to their hand, as with any other land.
+        for yes in [true, false] {
+            let mut t = TestGame::new(2);
+            t.set_step(P0, Step::PrecombatMain);
+            t.battlefield(P0, "Emeria Shepherd");
+            let target = creature.map(|c| t.battlefield(P1, c));
+            let aura = t.graveyard(P0, "Betrayal");
+            t.answer_targets(P0, &[obj(aura)]);
+            let plains = t.hand(P0, "Plains");
+            t.play_land(P0, plains).expect("land");
+            t.settle();
+            let from = t.asked().len();
+            t.answer_yes(P0, yes);
+            t.answer_yes(P0, false);
+            t.resolve_all();
+            let offers = (asked_since(&t, from).iter())
+                .filter(|(p, d)| *p == P0 && matches!(d, Decision::YesNo { .. }))
+                .count();
+            let case = format!("Emeria Shepherd, {creature:?} {yes}");
+            assert_eq!(offers, if attached && !yes { 2 } else { 1 }, "{case}");
+            let zone = match (yes, attached) {
+                (true, true) => Zone::Battlefield,
+                (true, false) => Zone::Hand(P0),
+                (false, _) => Zone::Graveyard(P0),
+            };
+            assert_eq!(t.zone(aura), zone, "{case}");
+            if yes && attached {
+                assert_eq!(crate::r_s06_common::attached_to(&t, aura), target.map(obj));
+            }
         }
     }
 }

@@ -22,10 +22,13 @@
 //! charge counter on this artifact or remove one from it" under Solemnity; with none to remove
 //! the compiled effect offers no choice) or can't have that kind (Reluctant Role Model's "a
 //! flying, lifelink, or +1/+1 counter" and Blightbeetle), moving one from what has none or onto
-//! what can't have it (`draw_rules::can_put_counters`), turning a face-up creature face up
-//! (Experimental Lab), returning one of no cards or unlocking one of no locked doors (Ghostly
-//! Dancers) — besides bookkeeping (`Store`, `Noop`). Anything else is treated as possible
-//! (register `impossible-choice-options-not-offered`).
+//! what can't have it (`draw_rules::can_put_counters`), exiling, moving or destroying what has
+//! left the zone it was in (`draw_rules::something_to_move`), transforming, attaching or
+//! changing such an object or one that can't change that way (`draw_rules::something_to_change`),
+//! destroying, countering or copying what can't be (`draw_rules::something_it_can_affect`),
+//! turning a face-up creature face up (Experimental Lab), returning one of no cards or unlocking
+//! one of no locked doors (Ghostly Dancers) — besides bookkeeping (`Store`, `Noop`). Anything else
+//! is treated as possible (register `impossible-choice-options-not-offered`).
 
 use crate::ability::*;
 use crate::eval::Ctx;
@@ -38,25 +41,42 @@ pub(crate) fn impossible(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
     if crate::draw_rules::can_put_counters(g, e, ctx) == Some(false) {
         return true;
     }
+    // "Return it to its owner's hand", "transform it" of what has left.
+    if crate::draw_rules::something_there(g, e, ctx) == Some(false) {
+        return true;
+    }
     match e {
         Effect::Seq(v) => {
             let mut any = false;
+            // ("Exile it and put three time counters on it": of what's gone, "it" is then nothing.)
+            let mut ctx = std::borrow::Cow::Borrowed(ctx);
             for x in v {
                 match x {
+                    Effect::Store { var, sel } if any && !matches!(sel, Sel::Choose { .. }) => {
+                        let found = g.eval_sel(sel, &ctx);
+                        ctx.to_mut().vars.insert(*var, found);
+                    }
                     Effect::Store { .. } | Effect::StoreValue { .. } | Effect::Noop => {}
-                    // "Move any number of counters": how many.
+                    // "Put up to three lore counters on it": how many.
                     Effect::Choose {
                         kind: ChoiceKind::Number { .. },
                         ..
                     } => {}
                     Effect::Custom(n)
                         if n == crate::kw::hand_graveyard_actions::RECORD_THAT_MANY => {}
-                    x if impossible(g, x, ctx) => any = true,
+                    x if impossible(g, x, &ctx) => {
+                        any = true;
+                        if crate::draw_rules::something_to_move(g, x, &ctx).is_some() {
+                            crate::draw_rules::it_after(ctx.to_mut(), true);
+                        }
+                    }
                     _ => return false,
                 }
             }
             any
         }
+        // "Move any number of counters from ~ onto other creatures".
+        Effect::CountersFromAmong { to: Some(_), .. } => !crate::draw_rules::can_choose(g, e, ctx),
         Effect::AsPlayer { who, effect } => match g.eval_player(who, ctx) {
             Some(p) => {
                 let mut c = ctx.clone();
@@ -152,6 +172,7 @@ fn names_its_instruction(label: &str) -> bool {
             | "return"
             | "unlock"
             | "put"
+            | "exile"
     ) || label.starts_with("a planeswalker ")
         || label.starts_with("the chosen ")
         || (first == "a" && label.contains(" card from "))
@@ -167,14 +188,16 @@ pub(crate) fn is_impossible(g: &Game, label: &str, e: &Effect, ctx: &Ctx) -> boo
 }
 
 /// The indices of the options of an `Effect::ChooseOne` its chooser may choose now: those
-/// not known to be impossible, or all of them if every one is (CR 608.2d; then the chosen
+/// not known to be impossible (nor, besides, to put onto the battlefield what can't enter it:
+/// Illuna, Apex of Wishes's "Put that card onto the battlefield or into your hand" of an Aura
+/// with nothing to enchant), or all of them if every one is (CR 608.2d; then the chosen
 /// one does as much as it can, CR 609.3). If nothing has to be chosen ("you may ..."), the
 /// choice isn't offered then (`draw_rules::can_choose`).
-pub fn choosable(g: &Game, options: &[(String, Effect)], ctx: &Ctx) -> Vec<usize> {
+pub fn choosable(g: &mut Game, options: &[(String, Effect)], ctx: &Ctx) -> Vec<usize> {
     let ok: Vec<usize> = (0..options.len())
         .filter(|i| {
             let (label, e) = &options[*i];
-            !is_impossible(g, label, e, ctx)
+            !is_impossible(g, label, e, ctx) && !crate::draw_rules::nothing_can_enter(g, e, ctx)
         })
         .collect();
     if ok.is_empty() {

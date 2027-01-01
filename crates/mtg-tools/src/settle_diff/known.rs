@@ -162,19 +162,20 @@ pub const COUNTERS_ON_LEAVING: &str =
 pub const SECTOR_ON_LEAVING: &str =
     "harness: a sector chosen for a permanent leaving in the same check (unobservable)";
 
+/// The players who lost leave the game after what the check performed (the reference's reading
+/// 25). If what an Aura or Equipment was attached to is gone by then, or is a player who leaves
+/// too, the reference logs the attachment as unattached, then as leaving with its owner or, as
+/// its controller left, exiled (CR 800.4a); the engine records only that it left. It becomes
+/// unattached once either way (CR 701.3d), and the abilities that trigger on that are compared
+/// on their own.
+pub const UNATTACHED_ON_LEAVING: &str =
+    "harness: an attachment unattached, then leaving, in the same check (unobservable)";
+
 /// The register entry the engine's reading of an Aura Equipment or a Fortification
 /// Equipment follows (legal as each attachment subtype; an Aura Equipment illegal only as
 /// an Equipment becomes unattached first); the reference follows the Aura rules only for an
 /// Aura Equipment and takes either subtype for a Fortification Equipment.
 pub const AURA_EQUIPMENT: &str = "aura-equipment-legal-as-each-subtype";
-
-/// The players who lost leave the game after what the check performed (the reference's reading
-/// 25). If that took the permanent an Aura or Equipment of theirs was attached to, the reference
-/// logs the attachment as unattached, then as leaving with its owner; the engine records only
-/// that it left. It becomes unattached once either way (CR 701.3d), and the abilities that
-/// trigger on that are compared on their own.
-pub const UNATTACHED_ON_LEAVING: &str =
-    "harness: an attachment unattached, then leaving the game, in the same check (unobservable)";
 
 /// What the reference's check does besides to a permanent that leaves in it, by kind of action.
 const ON_LEAVING: [(&str, &str); 3] = [
@@ -186,7 +187,7 @@ const ON_LEAVING: [(&str, &str); 3] = [
 /// The difference `m` without the actions of [`ON_LEAVING`] only the reference has, about
 /// permanents that leave in the same check in the engine too, and the limit that names the
 /// first of them. `None`: there are none.
-fn less_on_leaving(m: &Mismatch) -> Option<(Mismatch, &'static str)> {
+fn less_on_leaving(m: &Mismatch, rec: &J) -> Option<(Mismatch, &'static str)> {
     if m.field != "actions" {
         return None;
     }
@@ -198,16 +199,28 @@ fn less_on_leaving(m: &Mismatch) -> Option<(Mismatch, &'static str)> {
         };
         e.iter().any(does) && r.iter().any(does)
     };
+    // Whether the controller of `id` leaves the game in the check: it's exiled if another player
+    // owns it.
+    let controller_left = |id: &str| {
+        let states = rec["steps"].as_array().into_iter().flatten();
+        let mut objects =
+            states.flat_map(|s| s["state"]["objects"].as_array().into_iter().flatten());
+        objects.any(|o| {
+            let left = format!("left {}", super::s(&o["controller"]));
+            super::s(&o["id"]) == id && r.contains(&left)
+        })
+    };
     let why = |a: &String| {
         let (kind, rest) = a.split_once(' ')?;
         let (_, limit) = ON_LEAVING.iter().find(|(k, _)| *k == kind)?;
-        // (Of one that only changes zones, both sides tell whether it was unattached first.)
+        let id = rest.split(' ').next()?;
+        // (Of an attachment that changes zones for another reason, both sides tell whether it was
+        // unattached first.)
         let by: &[&str] = match kind {
-            "unattach" => &["remove"],
+            "unattach" if !controller_left(id) => &["remove"],
             _ => &["move", "remove"],
         };
-        let gone = leaves(rest.split(' ').next()?, by);
-        (gone && !e.contains(a)).then_some(*limit)
+        (leaves(id, by) && !e.contains(a)).then_some(*limit)
     };
     let limit = r.iter().find_map(why)?;
     let reference = r.iter().filter(|a| why(a).is_none()).collect::<Vec<_>>();
@@ -579,7 +592,7 @@ pub fn explain(rec: &J, out: &mut Outcome) {
     // permanents leaving in the same check.
     let mut found: Vec<(Mismatch, Mismatch)> = Vec::new();
     for m in std::mem::take(&mut out.mismatches) {
-        match less_on_leaving(&m) {
+        match less_on_leaving(&m, rec) {
             Some((rest, why)) if rest.engine == rest.reference => out.known.push((m, why)),
             Some((rest, _)) => found.push((m, rest)),
             None => found.push((m.clone(), m)),
@@ -699,6 +712,62 @@ mod tests {
         let gone = ids[4..].iter().filter(|a| !t.on_battlefield(**a)).count();
         assert_eq!(gone, 1, "one Aura is destroyed instead of the Bears");
         (rec, ids)
+    }
+
+    /// P0 controls an Aura that P2 owns, attached to P1 (Curse of Vengeance) or a creature of P1's,
+    /// and both P0 and P1 lose in one check, of four players.
+    #[test]
+    fn an_aura_leaving_with_its_controller_and_what_it_enchants_is_explained() {
+        for (aura, both) in [
+            ("Curse of Vengeance", true),
+            ("Curse of Vengeance", false),
+            ("Pacifism", true),
+            ("Pacifism", false),
+        ] {
+            let mut t = TestGame::new(4);
+            let curse = t.battlefield(P2, aura);
+            t.g.objects[curse.0 as usize].base_controller = P0;
+            let bears = t.battlefield(P1, "Grizzly Bears");
+            let host = match aura {
+                "Pacifism" => Entity::Object(bears),
+                _ => Entity::Player(P1),
+            };
+            assert!(t.g.attach(curse, host));
+            t.g.recompute();
+            assert_eq!(t.obj_now(curse).controller, P0);
+            t.g.players[1].life = 0;
+            if both {
+                t.g.players[0].life = 0;
+            }
+            let rec = settled(&mut t);
+            assert!(!t.on_battlefield(curse) && t.has_lost(P1));
+            let out = explained(&rec);
+            assert!(out.mismatches.is_empty(), "{:?}", out.mismatches);
+            let why: Vec<&str> = out.known.iter().map(|(_, why)| *why).collect();
+            let want = if both {
+                vec![UNATTACHED_ON_LEAVING]
+            } else {
+                vec![]
+            };
+            assert_eq!(why, want, "{aura}");
+            // Not if the engine doesn't have it leave.
+            let mut rec = rec.clone();
+            let steps = rec["steps"].as_array_mut().unwrap();
+            let mut checks = steps.iter_mut().filter(|s| s["at"] == "check");
+            let about = |a: &J| a["a"] == "move" && a["object"] == curse.0;
+            let check = checks
+                .find(|s| s["actions"].as_array().unwrap().iter().any(about))
+                .unwrap();
+            check["actions"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|a| !about(a));
+            let out = explained(&rec);
+            assert!(
+                out.mismatches.iter().any(|m| m.field == "actions"),
+                "{aura} {both}"
+            );
+        }
     }
 
     /// The settle loop after lethal damage to P0's Drudge Skeletons, enchanted with `aura` and
