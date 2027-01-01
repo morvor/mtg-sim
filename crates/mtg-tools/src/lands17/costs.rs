@@ -13,6 +13,7 @@ use super::{combat, names, Seen, Spot};
 use mtg_engine::card::{card, CardDb, CardDef, Layout};
 use mtg_engine::casting::Illegal;
 use mtg_engine::decision::{Action, SpecialAction};
+use mtg_engine::events::Event;
 use mtg_engine::game::Game;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::{Characteristics, Zone};
@@ -160,8 +161,8 @@ const SETUPS: [Setup; 8] = [
 /// Up to how many things a reduction counts there are on the boards of [`so_many`].
 const MANY: u32 = 12;
 
-/// Gives a player `n` of what reductions count: artifacts, creature cards, instants and
-/// Caves in the graveyard, cards drawn this turn, and the power of a creature.
+/// Gives a player `n` of what reductions count: artifacts and Caves, creature cards and
+/// instants in the graveyard, and the power of a creature.
 fn so_many(g: &mut Game, p: PlayerId, n: u32) {
     use CardType::*;
     let size = Some((n as i32, n as i32));
@@ -172,17 +173,13 @@ fn so_many(g: &mut Game, p: PlayerId, n: u32) {
         Zone::Battlefield,
     );
     for _ in 0..n {
-        place(
-            g,
-            p,
-            bear("an artifact", &[Artifact], None, &[]),
-            Zone::Battlefield,
-        );
-        for name in ["Grizzly Bears", "Shock", "Captivating Cave"] {
+        for name in ["Ornithopter", "Captivating Cave"] {
+            place(g, p, card(name), Zone::Battlefield);
+        }
+        for name in ["Grizzly Bears", "Shock"] {
             place(g, p, card(name), Zone::Graveyard(p));
         }
     }
-    g.draw_cards(p, n);
 }
 
 /// The card with flash: what puts it on the stack at any time.
@@ -234,34 +231,16 @@ fn board_of(def: &Arc<CardDef>, s: &Setup) -> (Game, ObjectId) {
         }
     }
     let g = &mut b.t.g;
+    for _ in 0..MANY {
+        place(g, me, card("Forest"), Zone::Library(me));
+    }
     let mut x = place(g, me, def.clone(), Zone::Hand(me));
     g.recompute();
-    if s.graveyard {
-        // Discarded this turn (mayhem, CR 702.187b).
-        x = g.discard(me, x, None).unwrap_or(x);
-    }
-    if s.airbent {
-        x = place(g, me, def.clone(), Zone::Exile);
-        g.kwa.airbent.push(x);
-    }
     let creatures = |g: &Game, p: PlayerId| -> Vec<ObjectId> {
         let of = g.battlefield.iter().copied();
         of.filter(|x| g.obj(*x).controller == p && g.obj(*x).is_creature())
             .collect()
     };
-    if s.eventful {
-        g.gain_life(me, 3);
-        g.lose_life(you, 3);
-        g.lose_life(me, 3);
-        g.draw_cards(me, 2);
-        let (mine, theirs) = (creatures(g, me), creatures(g, you));
-        g.sacrifice(mine[0], me);
-        g.destroy(theirs[0], None);
-        g.deal_damage(mine[6], Entity::Object(theirs[6]), 1, false);
-        g.deal_damage(theirs[7], Entity::Object(mine[7]), 1, false);
-        g.history.crimes.insert(me, 1);
-        g.settle();
-    }
     if s.stack {
         g.turn.active = you;
         let spells = ["Grizzly Bears", "Shock", "Divination", "Serra Angel"];
@@ -273,7 +252,34 @@ fn board_of(def: &Arc<CardDef>, s: &Setup) -> (Game, ObjectId) {
         false => Step::PrecombatMain,
     };
     b.to_step(active.idx(), step);
+    // What happened this turn, in the turn.
     let g = &mut b.t.g;
+    if s.graveyard {
+        // Discarded this turn (mayhem, CR 702.187b).
+        x = g.discard(me, x, None).unwrap_or(x);
+        g.flush_events();
+    }
+    if s.airbent {
+        x = place(g, me, def.clone(), Zone::Exile);
+        g.kwa.airbent.push(x);
+    }
+    if let Some(n) = s.many {
+        g.draw_cards(me, n);
+        g.lose_life(you, n);
+    }
+    if s.eventful {
+        g.gain_life(me, 3);
+        g.lose_life(you, 3);
+        g.lose_life(me, 3);
+        g.draw_cards(me, 2);
+        let (mine, theirs) = (creatures(g, me), creatures(g, you));
+        g.sacrifice(mine[0], me);
+        g.destroy(theirs[0], None);
+        g.deal_damage(mine[6], Entity::Object(theirs[6]), 1, false);
+        g.deal_damage(theirs[7], Entity::Object(mine[7]), 1, false);
+        g.emit(Event::CrimeCommitted { player: me });
+        g.settle();
+    }
     if !bare {
         for p in [me, you] {
             let of = creatures(g, p);
@@ -287,13 +293,15 @@ fn board_of(def: &Arc<CardDef>, s: &Setup) -> (Game, ObjectId) {
     if s.combat {
         let (attackers, blockers) = (creatures(g, active), creatures(g, other));
         super::combat::set_attack(g, &attackers[4..8]);
-        super::combat::set_blocks(
-            g,
-            &[
-                (blockers[4], attackers[4]),
-                (blockers[blockers.len() - 1], attackers[5]),
-            ],
-        );
+        let blocks = [
+            (blockers[4], attackers[4]),
+            (blockers[blockers.len() - 1], attackers[5]),
+        ];
+        super::combat::set_blocks(g, &blocks);
+        g.emit(Event::BlockersDeclared {
+            blocks: blocks.to_vec(),
+        });
+        g.flush_events();
     }
     g.turn.priority = Some(me);
     fill_pool(g, me);
@@ -572,6 +580,16 @@ pub fn wards(world: &World, s: &Spot, p: usize) -> BTreeSet<u32> {
     // (One may have been face down only for a while, and a player's own are listed face up.)
     if DISGUISED.iter().any(|set| s.at.starts_with(set)) {
         out.insert(2);
+    }
+    // A ward that triggered: "Ward {2}", "Ward—Discard a card or pay {2}".
+    for x in s.now.abilities.iter().flatten() {
+        let Some(text) = world.map.abilities.get(x) else {
+            continue;
+        };
+        let n: Option<u32> = (text.strip_prefix("Ward"))
+            .and_then(|t| t.rsplit_once('{'))
+            .and_then(|(_, t)| t.split_once('}')?.0.trim_start_matches('o').parse().ok());
+        out.extend(n);
     }
     for turn in [s.before, s.now] {
         for x in turn.board(1 - p) {

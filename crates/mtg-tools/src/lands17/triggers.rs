@@ -151,6 +151,7 @@ fn played(key: &str) -> bool {
     [
         "when ~ enters",
         "when you cast ~",
+        "whenever you cast a",
         "whenever ~ attacks",
         "when ~ dies",
         "whenever ~ enters or attacks",

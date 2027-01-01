@@ -23,6 +23,13 @@ const FOREST: u32 = 114;
 const UPKEEP: u32 = 115;
 const ENDS: u32 = 116;
 const RAIDER: u32 = 117;
+const MAYHEM: u32 = 118;
+const ANNUL: u32 = 119;
+const PREPARED: u32 = 120;
+const DEFEATED: u32 = 121;
+const REDUCED: u32 = 122;
+const CRIME: u32 = 123;
+const PASS: u32 = 124;
 const DRAWS: u32 = 9001;
 const PUMPS: u32 = 9002;
 const GAINS: u32 = 9003;
@@ -46,6 +53,13 @@ fn world() -> World {
         (UPKEEP, "Ravenous Giant"),
         (ENDS, "Troublesome Spirit"),
         (RAIDER, "Infectious Horror"),
+        (MAYHEM, "Electro's Bolt"),
+        (ANNUL, "Annul"),
+        (PREPARED, "Vicious Verse"),
+        (DEFEATED, "Awakened Skyclave"),
+        (REDUCED, "Hollow Marauder"),
+        (CRIME, "Seize the Secrets"),
+        (PASS, "You Cannot Pass!"),
     ] {
         let card = LandsCard {
             name: name.into(),
@@ -140,6 +154,20 @@ fn what_a_card_can_cost() {
     // A creature and its Adventure have ids of their own.
     assert_eq!(of(GIANT), BTreeSet::from([3]));
     assert_eq!(of(STOMP), BTreeSet::from([2]));
+    // Mayhem {1}{R}, for a card discarded this turn.
+    assert_eq!(of(MAYHEM), BTreeSet::from([2, 3]));
+    // An artifact or enchantment spell to counter.
+    assert_eq!(of(ANNUL), BTreeSet::from([1]));
+    // The spell of a prepared creature.
+    assert_eq!(of(PREPARED), BTreeSet::from([1]));
+    // A Siege's other face: cast for nothing, or listed for the Siege itself.
+    assert_eq!(of(DEFEATED), BTreeSet::from([0, 4]));
+    // {1} less for each creature card in the graveyard, which no column tells.
+    assert_eq!(of(REDUCED), (1..=7).collect());
+    // {1} less with a crime committed this turn.
+    assert_eq!(of(CRIME), BTreeSet::from([2, 3]));
+    // A creature blocked by a legendary one this turn.
+    assert_eq!(of(PASS), BTreeSet::from([1]));
 }
 
 #[test]

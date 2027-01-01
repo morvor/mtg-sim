@@ -80,15 +80,15 @@ pub fn judge_costs(
                                 .find(|p| costs::sample(world, &spot, *p) == Some((**id, *mana)));
                             let Some(p) = p else { continue };
                             // With a target's ward paid for.
+                            let mut all = vec![*mana];
                             let wards = costs::wards(world, &spot, p);
-                            if wards.iter().any(|w| {
-                                mana.checked_sub(*w).is_some_and(|n| ours.contains_key(&n))
-                            }) {
+                            all.extend(wards.iter().filter_map(|w| mana.checked_sub(*w)));
+                            if all.iter().any(|n| ours.contains_key(n)) {
                                 there += 1;
                                 continue;
                             }
-                            let can = costs::amounts_there(world, &spot, p, &c, &[*mana]);
-                            there += usize::from(can.contains_key(mana));
+                            let can = costs::amounts_there(world, &spot, p, &c, &all);
+                            there += usize::from(all.iter().any(|n| can.contains_key(n)));
                         }
                     }
                     found.push(Unreached {
@@ -130,17 +130,24 @@ fn costs_report(world: &World, a: &Args, r: &Results, shown: usize, out: &mut St
     let there = |u: &&Unreached| u.there * 2 >= u.kept;
     let (explained, open): (Vec<_>, Vec<_>) =
         (unreached.iter().filter(|u| u.common)).partition(there);
+    // The data has no mana for some spells that were paid for, above all expensive ones of the
+    // user's: those apart, at the end.
+    let (none, open): (Vec<_>, Vec<_>) = open.into_iter().partition(|u| u.mana == 0);
     let _ = writeln!(
         out,
         "  other amounts: {few} spells of amounts too rare to look for (fewer than {} times, \
          or less than 2% of the card's); {} amounts ({} \
-         spells) charged on the board they were seen on; {} amounts ({} spells) not reached:",
+         spells) charged on the board they were seen on; {} cards ({} spells) with no mana \
+         told, which our engine can't cast for nothing; {} amounts ({} spells) not reached:",
         a.min,
         explained.len(),
         explained.iter().map(|u| u.n).sum::<usize>(),
+        none.len(),
+        none.iter().map(|u| u.n).sum::<usize>(),
         open.len(),
         open.iter().map(|u| u.n).sum::<usize>()
     );
+    let open: Vec<_> = open.into_iter().chain(none).collect();
     for (i, u) in open.iter().enumerate() {
         let c = world.card(u.card);
         let _ = writeln!(

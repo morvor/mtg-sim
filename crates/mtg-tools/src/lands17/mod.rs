@@ -296,7 +296,8 @@ pub fn check_game(world: &World, a: &Args, at: &str, g: &rows::Game, out: &mut R
                 combat::check(world, &s, &mut out.combat);
             }
             // (The last half-turn ended where the game did.)
-            if a.triggers && i + 1 < g.turns.len() {
+            let over = i + 1 == g.turns.len() || now.life.iter().any(|n| *n <= 0.0);
+            if a.triggers && !over {
                 triggers::check(world, &s, &mut out.triggers, a.enough);
             }
         }));
