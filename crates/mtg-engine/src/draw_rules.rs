@@ -5,6 +5,7 @@
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
+use crate::keywords::KeywordKind;
 use crate::object::Characteristics;
 use crate::object::EventInfo;
 use crate::object::ObjKind;
@@ -360,18 +361,19 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
             .objects_matching(filter, ctx)
             .into_iter()
             .any(|o| with(*var, vec![Entity::Object(o)])),
-        // (What an earlier one of these will have found isn't known yet.)
-        Effect::Store {
-            var,
-            sel: Sel::Var(v),
-        } if !ctx.vars.contains_key(v) => {
+        // (What an earlier one of these will have found isn't known yet, nor what a player will
+        // have chosen otherwise.)
+        Effect::Store { var, sel }
+            if match sel {
+                Sel::Var(v) => !ctx.vars.contains_key(v),
+                sel => matches!(sel, Sel::Choose { .. }),
+            } =>
+        {
             let mut ctx = ctx.clone();
             ctx.vars.remove(var);
             in_order(g, rest, &ctx)
         }
-        Effect::Store { var, sel } if !matches!(sel, Sel::Choose { .. }) => {
-            with(*var, g.eval_sel(sel, ctx))
-        }
+        Effect::Store { var, sel } => with(*var, g.eval_sel(sel, ctx)),
         Effect::Choose {
             who,
             kind: kind @ (ChoiceKind::Opponent | ChoiceKind::Player),
@@ -569,10 +571,13 @@ pub(crate) fn can_offer(g: &mut Game, e: &Effect, ctx: &Ctx) -> bool {
 
 /// Whether the instruction `e` to change permanents (or control of a spell) can change any: what
 /// it speaks of has to be there ("you may attach this Equipment to that creature", "you may have
-/// this creature get +4/+0"), both of two that fight or are exchanged (CR 701.12a, 701.14b).
-/// One that already transformed since the ability was put onto the stack may be told to transform
-/// again: that's ignored (CR 701.27g), but it isn't impossible to choose. `None` if it's another
-/// instruction, or if which objects isn't settled yet.
+/// this creature get +4/+0"), both of two that fight or are exchanged (CR 701.12a, 701.14b), and
+/// has to be able to change that way: a Clone "can't transform" (CR 701.27d), a double-faced
+/// permanent can't be turned face down (CR 712.13), an Equipment can't be attached to what it can't
+/// equip (CR 701.3a). One that already transformed since the ability was put onto the stack may be
+/// told to transform again: that's ignored (CR 701.27g), but it isn't impossible to choose; nor is
+/// an exchange of what one player controls (CR 701.12b; Perplexing Chimera ruling). `None` if it's
+/// another instruction, or if which objects isn't settled yet.
 pub(crate) fn something_to_change(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
     let one = |what: &Sel, able: &dyn Fn(ObjectId) -> bool| {
         let there = settled(g, what, ctx)?;
@@ -585,9 +590,7 @@ pub(crate) fn something_to_change(g: &Game, e: &Effect, ctx: &Ctx) -> Option<boo
             action: KeywordAction::Convert,
             what,
             ..
-        } => one(what, &|o| {
-            there(o) && !crate::transform_rules::prohibited(g, o, false)
-        }),
+        } => one(what, &|o| crate::transform_rules::can_transform(g, o)),
         // (Also a card somewhere else that would get flashback.)
         Effect::Modify { what, .. } => one(what, &|_| true),
         // A suspected permanent can't become suspected again (CR 701.60d).
@@ -595,23 +598,41 @@ pub(crate) fn something_to_change(g: &Game, e: &Effect, ctx: &Ctx) -> Option<boo
             action: KeywordAction::Suspect,
             what,
             ..
-        } => one(what, &|o| {
-            there(o) && !crate::kwa::suspect_detain::is_suspected(g, o)
-        }),
+        } => one(what, &|o| crate::kwa::suspect_detain::can_suspect(g, o)),
+        Effect::TurnFaceDown { what } => one(what, &|o| crate::facedown::can_turn_face_down(g, o)),
+        // Not control of what "other players can't gain control of" (Guardian Beast).
+        Effect::GainControl { what, who, .. } => {
+            let to = g.eval_player(who, ctx);
+            let stopped = |o: ObjectId, p: PlayerId| {
+                let from = g.obj(o).controller;
+                crate::prohibitions::control_gain_prohibited(g, o, from, p)
+            };
+            one(what, &|o| there(o) && !to.is_some_and(|p| stopped(o, p)))
+        }
         Effect::BecomeCopy { what, .. }
         | Effect::BecomeCopyExcept { what, .. }
-        | Effect::GainControl { what, .. }
         | Effect::PhaseOut { what }
         | Effect::RemoveFromCombat { what }
-        | Effect::TurnFaceDown { what }
         | Effect::KeywordAction {
             action: KeywordAction::Goad,
             what,
             ..
         } => one(what, &there),
-        Effect::Attach { what: a, to: b }
-        | Effect::Fight { a, b }
-        | Effect::ExchangeControl { a, b } => {
+        Effect::Attach { what, to } => {
+            let to = settled(g, to, ctx);
+            let able = |o: ObjectId| {
+                let host = |x: &Entity| crate::attach::can_attach(g, o, *x);
+                there(o) && to.as_ref().is_none_or(|v| v.iter().any(host))
+            };
+            let none = one(what, &able) == Some(false) || to.as_ref().is_some_and(Vec::is_empty);
+            none.then_some(false)
+        }
+        Effect::Fight { a, b } => {
+            let able = |o: ObjectId| g.obj(o).zone == Zone::Battlefield && g.obj(o).is_creature();
+            let none = one(a, &able) == Some(false) || one(b, &able) == Some(false);
+            none.then_some(false)
+        }
+        Effect::ExchangeControl { a, b } => {
             let gone = one(a, &there) == Some(false) || one(b, &there) == Some(false);
             gone.then_some(false)
         }
@@ -645,9 +666,64 @@ fn something_to_play(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
     settled(g, what, ctx).map(|there| !there.is_empty())
 }
 
-/// [`something_to_move`], [`something_to_change`] or [`something_to_play`].
+/// Whether the instruction `e` can do what it says to any of the permanents, spells or players it's
+/// about: not destroy a permanent with indestructible (CR 702.12b; "Neither of you can choose to
+/// destroy a land with indestructible", Burning of Xinye ruling), counter a spell that "can't be
+/// countered", copy one that "can't be copied", have a player who "can't lose life" lose some,
+/// change or exchange life totals of players who can't come to have the new ones (CR 119.5,
+/// 119.7–8), or exile something until a permanent leaves the battlefield that has left already
+/// (CR 610.3a–b). `None` if it's another instruction, or if what it's about isn't settled yet.
+fn something_it_can_affect(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
+    let any = |what: &Sel, able: &dyn Fn(ObjectId) -> bool| {
+        let there = settled_objects(what, ctx).then(|| g.eval_sel(what, ctx))?;
+        Some(there.into_iter().filter_map(Entity::object).any(able))
+    };
+    let any_of = |who: &PlayerRef, able: &dyn Fn(PlayerId) -> bool| {
+        let players = g.eval_players(who, ctx);
+        Some(players.is_empty() || players.into_iter().any(able))
+    };
+    match e {
+        Effect::Destroy { .. } => {
+            let there = things_to_move(g, e, ctx)?;
+            let able = |o: &ObjectId| !g.obj(*o).has_keyword(KeywordKind::Indestructible);
+            Some(there.iter().any(able))
+        }
+        // "You may exile target creature until this enchantment leaves the battlefield."
+        Effect::ExileUntil { until, .. } => {
+            crate::until::source_has_left(g, until, ctx).then_some(false)
+        }
+        Effect::CounterSpell { what } => {
+            let by = crate::event_causes::Cause::of(ctx).obj;
+            any(what, &|o| g.could_be_countered(o, by))
+        }
+        // (Also one that has left the stack, as it last existed there, CR 707.10.)
+        Effect::CopySpell { what, .. }
+        | Effect::CopySpellExcept { what, .. }
+        | Effect::CopySpellRetargeted { what, .. } => any(what, &|o| {
+            !crate::rule_statics::cant_be_copied::cant_be_copied(g, o)
+        }),
+        Effect::LoseLife { who, .. } => any_of(who, &|p| !g.cant_lose_life(p)),
+        // "You may have your life total become the number of charge counters on this artifact."
+        Effect::SetLife { who, n } => {
+            let n = g.eval_value(n, ctx);
+            any_of(who, &|p| {
+                let life = i64::from(g.player(p).life);
+                !(n > life && g.cant_gain_life(p) || n < life && g.cant_lose_life(p))
+            })
+        }
+        Effect::ExchangeLifeTotals { a, b } => {
+            let (a, b) = (g.eval_player(a, ctx)?, g.eval_player(b, ctx)?);
+            Some(crate::life_totals::can_exchange_life_totals(g, a, b))
+        }
+        _ => None,
+    }
+}
+
+/// [`something_it_can_affect`], [`something_to_move`], [`something_to_change`] or
+/// [`something_to_play`].
 pub(crate) fn something_there(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
-    something_to_move(g, e, ctx)
+    something_it_can_affect(g, e, ctx)
+        .or_else(|| something_to_move(g, e, ctx))
         .or_else(|| something_to_change(g, e, ctx))
         .or_else(|| something_to_play(g, e, ctx))
 }
@@ -900,6 +976,15 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
         {
             crate::cost_effects::payable(g, e, ctx).unwrap_or(true)
         }
+        // "Its controller may sacrifice it" (Star Athlete): not if it "can't be sacrificed".
+        Effect::SacrificeObjects { what } => settled(g, what, ctx).is_none_or(|there| {
+            let cause = crate::rule_statics::sacrifice_causes::cause_of(ctx);
+            let able = |o: ObjectId| {
+                let permanent = g.obj(o).zone == Zone::Battlefield;
+                permanent && !g.sacrifice_forbidden(o, cause.as_ref())
+            };
+            there.iter().filter_map(|x| x.object()).any(able)
+        }),
         // "You may have defending player activate a mana ability of each land they control":
         // not if none of their lands has one that can be activated (CR 118.3).
         Effect::ActivateManaAbilities { who, filter } => {

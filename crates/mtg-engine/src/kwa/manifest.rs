@@ -206,6 +206,18 @@ impl KeywordActionRules for Manifest {
         ]
     }
 
+    /// "You may manifest the top card of your library" (Primordial Mist): not while there's no
+    /// card there (CR 608.2d). Manifesting dread is always possible (CR 701.62b).
+    fn can_choose(&self, g: &Game, a: &Args, ctx: &Ctx) -> bool {
+        let players = g.eval_players(a.who, ctx);
+        let library = |p: &PlayerId| !g.player(*p).library.is_empty();
+        a.action == KeywordAction::ManifestDread
+            || !matches!(a.what, Sel::None)
+            || number(g, a.n, ctx) == 0
+            || players.is_empty()
+            || players.iter().any(library)
+    }
+
     /// "[Player] manifests / cloaks the top N cards of their library" (`what` is
     /// `Sel::None`), "manifest / cloak [cards]", and "manifest dread [N times]".
     fn perform(&self, g: &mut Game, a: &Args, ctx: &mut Ctx) {

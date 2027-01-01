@@ -24,10 +24,11 @@
 //! flying, lifelink, or +1/+1 counter" and Blightbeetle), moving one from what has none or onto
 //! what can't have it (`draw_rules::can_put_counters`), exiling, moving or destroying what has
 //! left the zone it was in (`draw_rules::something_to_move`), transforming, attaching or
-//! changing such an object (`draw_rules::something_to_change`), turning a face-up creature face up
-//! (Experimental Lab), returning one of no cards or unlocking one of no locked doors (Ghostly
-//! Dancers) — besides bookkeeping (`Store`, `Noop`). Anything else is treated as possible
-//! (register `impossible-choice-options-not-offered`).
+//! changing such an object or one that can't change that way (`draw_rules::something_to_change`),
+//! destroying, countering or copying what can't be (`draw_rules::something_it_can_affect`),
+//! turning a face-up creature face up (Experimental Lab), returning one of no cards or unlocking
+//! one of no locked doors (Ghostly Dancers) — besides bookkeeping (`Store`, `Noop`). Anything else
+//! is treated as possible (register `impossible-choice-options-not-offered`).
 
 use crate::ability::*;
 use crate::eval::Ctx;
