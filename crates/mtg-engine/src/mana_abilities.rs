@@ -23,7 +23,7 @@ use payments::Limits;
 use price::Price;
 use std::borrow::Cow;
 use std::cell::{Ref, RefCell};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 mod as_made;
@@ -1099,37 +1099,79 @@ pub fn commander_identity_types(g: &Game, p: PlayerId) -> Vec<ManaType> {
 /// of that permanent would produce if it resolved now, taking replacement effects into
 /// account in any order and ignoring whether its costs could be paid.
 pub fn types_could_produce(g: &Game, f: &Filter, ctx: &Ctx) -> Vec<ManaType> {
-    let mut path = Vec::new();
-    let mut out: Vec<ManaType> = Vec::new();
     // "the sacrificed land": the object as it last existed (Squandered Resources).
     let objs = match f {
         Filter::In(sel) if matches!(**sel, Sel::Var(_)) => g.eval_sel_objects(sel, ctx),
         _ => g.objects_matching(f, ctx),
     };
-    for o in objs {
-        for t in could_produce_of(g, o, &mut path) {
-            if !out.contains(&t) {
-                out.push(t);
-            }
-        }
-    }
+    let known = CouldProduce::each(g, &objs);
+    let mut out: Vec<ManaType> = objs.iter().flat_map(|o| known.of(*o)).copied().collect();
     out.sort();
+    out.dedup();
     out
 }
 
 /// Mana types the permanent `o` could produce (CR 106.7), as [`types_could_produce`].
 pub fn could_produce(g: &Game, o: ObjectId) -> Vec<ManaType> {
-    could_produce_of(g, o, &mut Vec::new())
+    CouldProduce::each(g, &[o]).of(o).to_vec()
 }
 
-/// Types one permanent could produce. `path` holds the permanents whose "could produce"
-/// abilities are being evaluated, so that mutually referential abilities (two Exotic
-/// Orchards) don't recurse forever: a permanent can't help itself produce mana.
-fn could_produce_of(g: &Game, o: ObjectId, path: &mut Vec<ObjectId>) -> Vec<ManaType> {
-    if path.contains(&o) {
-        return vec![];
+/// The types of mana each of some permanents could produce (CR 106.7). Where an ability makes what
+/// others could ("any type that a land you control could produce"), they're worked out together:
+/// nothing is known of any at first, then what follows from what's known of the others, until that
+/// adds nothing. So they don't help each other (two Reflecting Pools alone make no mana), and many
+/// of them take no longer than a few (not each order in which they could refer to one another).
+#[derive(Default)]
+struct CouldProduce {
+    /// What's known, if it was looked at.
+    types: BTreeMap<ObjectId, Option<Vec<ManaType>>>,
+    /// Those that depend on others.
+    on_others: BTreeSet<ObjectId>,
+}
+
+impl CouldProduce {
+    /// Of `objects`, and those they depend on.
+    fn each(g: &Game, objects: &[ObjectId]) -> CouldProduce {
+        let mut known = CouldProduce::default();
+        known.types.extend(objects.iter().map(|o| (*o, None)));
+        let mut changes = 0;
+        loop {
+            let before = changes;
+            for o in known.types.keys().copied().collect::<Vec<_>>() {
+                if known.types[&o].is_some() && !known.on_others.contains(&o) {
+                    continue;
+                }
+                let types = Some(types_of(g, o, &mut known));
+                if known.types[&o] != types {
+                    known.types.insert(o, types);
+                    changes += 1;
+                }
+            }
+            // (Each change is another type, but for what replacement effects make of more mana.)
+            let most = known.types.len() * (ManaType::ALL.len() + 1);
+            if changes == before || changes > most {
+                return known;
+            }
+        }
     }
-    path.push(o);
+
+    fn of(&self, o: ObjectId) -> &[ManaType] {
+        self.types.get(&o).and_then(Option::as_deref).unwrap_or(&[])
+    }
+
+    /// What's known of `other`, which an ability of `o` makes.
+    fn for_another(&mut self, o: Option<ObjectId>, other: ObjectId) -> Vec<ManaType> {
+        self.on_others.extend(o);
+        self.types
+            .entry(other)
+            .or_insert(None)
+            .clone()
+            .unwrap_or_default()
+    }
+}
+
+/// Types one permanent could produce, by what's `known` of others ([`CouldProduce`]).
+fn types_of(g: &Game, o: ObjectId, known: &mut CouldProduce) -> Vec<ManaType> {
     let mut out: Vec<ManaType> = Vec::new();
     for a in &g.obj(o).chars.abilities {
         let mut c = Ctx::new(Some(o), g.obj(o).controller);
@@ -1169,7 +1211,7 @@ fn could_produce_of(g: &Game, o: ObjectId, path: &mut Vec<ObjectId>) -> Vec<Mana
         });
         for x in if has_x { 1..=2 } else { 0..=0 } {
             c.x = x;
-            for units in could_produce_ways(g, effect, &c, false, path) {
+            for units in could_produce_ways(g, effect, &c, false, known) {
                 for (_, made) in replacement_results(&reps, Production::new(units, 0)) {
                     for t in made.units.concat() {
                         if !out.contains(&t) {
@@ -1180,7 +1222,7 @@ fn could_produce_of(g: &Game, o: ObjectId, path: &mut Vec<ObjectId>) -> Vec<Mana
             }
         }
     }
-    path.pop();
+    out.sort();
     out
 }
 
@@ -1211,7 +1253,7 @@ fn could_produce_ways(
     e: &Effect,
     c: &Ctx,
     any_color: bool,
-    path: &mut Vec<ObjectId>,
+    known: &mut CouldProduce,
 ) -> Vec<Vec<Vec<ManaType>>> {
     let one = Value::Const(1);
     match e {
@@ -1232,7 +1274,7 @@ fn could_produce_ways(
             let colors_only = matches!(mana, ManaProduction::CouldProduceColor(_));
             let mut types: Vec<ManaType> = Vec::new();
             for x in g.objects_matching(f, c) {
-                for t in could_produce_of(g, x, path) {
+                for t in known.for_another(c.source, x) {
                     if !(colors_only && t == ManaType::C) && !types.contains(&t) {
                         types.push(t);
                     }
@@ -1257,7 +1299,7 @@ fn could_produce_ways(
             let mut ways: Vec<Vec<Vec<ManaType>>> = vec![vec![]];
             for (i, x) in v.iter().enumerate() {
                 let now = once_followed(g, &v[..i], c);
-                let more = could_produce_ways(&now, x, c, any_color, path);
+                let more = could_produce_ways(&now, x, c, any_color, known);
                 ways = ways
                     .iter()
                     .flat_map(|w| more.iter().map(move |m| [&w[..], &m[..]].concat()))
@@ -1268,7 +1310,7 @@ fn could_produce_ways(
         Effect::ChooseOne { options, .. } => {
             let mut ways = Vec::new();
             for (_, x) in options {
-                ways.extend(could_produce_ways(g, x, c, any_color, path));
+                ways.extend(could_produce_ways(g, x, c, any_color, known));
             }
             ways
         }
@@ -1276,13 +1318,13 @@ fn could_produce_ways(
         Effect::PayOptional {
             then, otherwise, ..
         } => {
-            let mut ways = could_produce_ways(g, then, c, any_color, path);
-            ways.extend(could_produce_ways(g, otherwise, c, any_color, path));
+            let mut ways = could_produce_ways(g, then, c, any_color, known);
+            ways.extend(could_produce_ways(g, otherwise, c, any_color, known));
             ways
         }
         // "Whenever Radha attacks, you may add {R}{R}." (Radha, Heir to Keld)
         Effect::May { effect, .. } if adds_mana(effect) => {
-            let mut ways = could_produce_ways(g, effect, c, any_color, path);
+            let mut ways = could_produce_ways(g, effect, c, any_color, known);
             ways.push(vec![]);
             ways
         }
@@ -1294,7 +1336,7 @@ fn could_produce_ways(
             otherwise,
         } => {
             let now = if_branch(g, cond, then, otherwise, c);
-            could_produce_ways(g, now, c, any_color, path)
+            could_produce_ways(g, now, c, any_color, known)
         }
         other => match production_ways(g, other, c) {
             Some(ways) if !ways.is_empty() => ways.into_iter().map(|(units, _)| units).collect(),
