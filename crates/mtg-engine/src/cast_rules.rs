@@ -788,7 +788,7 @@ pub fn search_found(g: &mut Game, searcher: PlayerId, owner: PlayerId, found: &[
     if rules.is_empty() {
         return false;
     }
-    rules.sort_by_key(|(s, _)| std::cmp::Reverse(g.obj(*s).timestamp));
+    rules.sort_by_key(|(s, _)| std::cmp::Reverse(g.obj(*s).statics_timestamp()));
     // One per controller (the latest): which player gets the permissions.
     let mut options: Vec<(ObjectId, PlayerId)> = Vec::new();
     for r in &rules {

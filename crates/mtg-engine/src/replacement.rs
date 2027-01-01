@@ -2197,6 +2197,7 @@ impl Game {
             o.before_phasing_out = None;
             o.phased_out_now = None;
             o.timestamp = saved_next_ts;
+            o.created_at = saved_next_ts;
             o.face = if m.etb.transformed {
                 FaceState::Back
             } else if let Some(fc) = m.etb.face {

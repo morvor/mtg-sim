@@ -64,6 +64,31 @@ fn kind_characteristics(kind: &str) -> Characteristics {
 /// The kinds of face-down status recorded on a face-down object (in `choices.text`).
 const FACE_DOWN_KINDS: [&str; 5] = ["Morph", "Megamorph", "Disguise", "Cloak", "Manifest"];
 
+/// The kind of face-down status recorded on `o`.
+fn recorded_kind(o: &GameObject) -> Option<&str> {
+    let kind = o.choices.text.as_deref();
+    kind.filter(|t| FACE_DOWN_KINDS.contains(t))
+}
+
+/// The abilities listed for the face-down component `o` of a merged permanent by what turned
+/// it face down (CR 708.2): ward {2} for disguise and cloak.
+pub(crate) fn listed_abilities(o: &GameObject) -> Vec<Ability> {
+    kind_characteristics(recorded_kind(o).unwrap_or("")).abilities
+}
+
+/// `to`, a component representing the face-down permanent `from`, is face down the same way.
+pub(crate) fn same_kind(from: &GameObject, to: &mut GameObject) {
+    to.choices.text = recorded_kind(from).map(SmolStr::from);
+}
+
+/// `o` is turned face up, or turned face down by an effect that lists no characteristics: none
+/// of those of an earlier face-down status (such as disguise's ward {2}) apply.
+pub(crate) fn forget_kind(o: &mut GameObject) {
+    if recorded_kind(o).is_some() {
+        o.choices.text = None;
+    }
+}
+
 /// Whether the permanent `id` can be turned face down ([`turn_face_down`]).
 pub(crate) fn can_turn_face_down(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
@@ -91,16 +116,7 @@ pub fn turn_face_down(g: &mut Game, id: ObjectId) -> bool {
     let ob = &mut g.objects[id.0 as usize];
     ob.face_down = true;
     ob.timestamp = ts;
-    // No characteristics are listed by the effect: none of those of an earlier face-down
-    // status (such as disguise's ward {2}) apply.
-    if ob
-        .choices
-        .text
-        .as_deref()
-        .is_some_and(|t| FACE_DOWN_KINDS.contains(&t))
-    {
-        ob.choices.text = None;
-    }
+    forget_kind(ob);
     g.dirty = true;
     // CR 731.2f: each face-up component of a merged permanent is turned face down.
     crate::merge::turned_face(g, id, true);

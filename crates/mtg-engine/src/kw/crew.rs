@@ -187,12 +187,12 @@ pub fn power_for(
     let own = g.statics.customs.iter();
     let mut names: Vec<(Timestamp, SmolStr)> = own
         .filter(|(src, ..)| *src == creature)
-        .map(|(_, _, name)| (o.timestamp, name.clone()))
+        .map(|(_, _, name)| (o.statics_timestamp(), name.clone()))
         .collect();
     for r in crate::game_rules::active(g) {
         if let GameRule::TappedForPowerAs { who, how } = &r.rule {
             if g.matches(creature, who, &r.ctx()) {
-                let ts = g.obj(r.source).timestamp;
+                let ts = g.obj(r.source).statics_timestamp();
                 names.extend(how.iter().map(|n| (ts, n.clone())));
             }
         }

@@ -595,6 +595,10 @@ pub struct Choices {
 pub struct CopiableChanges {
     /// A copy effect gives it the values of something else, whichever face is up.
     pub is_copy: bool,
+    /// The timestamp of the last copy effect that did, if the object was there before that
+    /// effect: the abilities it gave are as new as it is (CR 613.7a, [`GameObject::copied_at`]).
+    #[serde(default)]
+    pub copied_at: Option<Timestamp>,
     /// The changes made to the values of the face that's up, in the order they applied.
     pub changes: Vec<Layer1>,
 }
@@ -690,6 +694,9 @@ pub struct GameObject {
     #[serde(default)]
     pub attached_since: Timestamp,
     pub timestamp: Timestamp,
+    /// The timestamp it got as it came into existence, whatever new ones it has received.
+    #[serde(default)]
+    pub created_at: Timestamp,
     /// Hasn't been continuously controlled since its controller's most recent turn began
     /// (CR 302.6 "summoning sickness").
     pub summoning_sick: bool,
@@ -871,6 +878,23 @@ pub fn etb_trigger_cast_info(
 }
 
 impl GameObject {
+    /// When the copy effect began that gave the object the abilities it has in its copiable
+    /// values, if that was after the object came into existence. The continuous effects of those
+    /// static abilities have "the timestamp of the effect that created the ability" when it's
+    /// later than the object's own (CR 613.7a; register
+    /// `copied-static-ability-timestamped-from-the-copy-effect`). A face-down permanent has
+    /// none of them (CR 613.2b, 708.2).
+    pub fn copied_at(&self) -> Option<Timestamp> {
+        let changes = self.copiable_changes.as_deref();
+        changes.and_then(|c| c.copied_at).filter(|_| !self.face_down)
+    }
+
+    /// The timestamp of the continuous effects of the static abilities the object has of its own
+    /// or as a copy (CR 613.7a), rather than from an effect that granted them.
+    pub fn statics_timestamp(&self) -> Timestamp {
+        self.timestamp.max(self.copied_at().unwrap_or(0))
+    }
+
     /// Marks `amount` damage dealt by `source` (CR 120.3e, 120.6).
     pub fn mark_damage(&mut self, source: ObjectId, amount: u32) {
         self.damage = self.damage.saturating_add(amount);
@@ -959,6 +983,7 @@ impl GameObject {
             attached_since: 0,
             timestamp: 0,
             summoning_sick: true,
+            created_at: 0,
             control_since: 0,
             stack: None,
             cast: None,

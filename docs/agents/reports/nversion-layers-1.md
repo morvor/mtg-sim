@@ -82,7 +82,9 @@ text changes can't meet granted abilities because grants happen in layer 6.)
    timestamp but waits as a whole for outside effects its members depend on. Debatable: "just
    after" read as "not before" (not "immediately after"), and the loop's outside dependencies.
 6. 613.7a sort key keeps an object's own abilities' effects before granted ones; abilities
-   from copy effects (707.9a included) have the object's timestamp.
+   from copy effects (707.9a included) have the object's timestamp (the reference's reading then; the
+   engine's since Jan 1, 2027: the later of the object's and the copy effect's, register
+   `copied-static-ability-timestamped-from-the-copy-effect`).
 7. Own static before simultaneous resolved effect (613.7n); APNAP left to the caller.
 8. Counters applied as pseudo-effects with their timestamps (7c, layer 6 keyword, hone).
 9. Intrinsic land mana abilities materialized after layer 4 (removable in layer 6).

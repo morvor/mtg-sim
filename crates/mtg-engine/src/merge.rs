@@ -86,6 +86,9 @@ fn new_component(g: &mut Game, obj: ObjectId) -> ObjectId {
     };
     let c = &mut g.objects[id.0 as usize];
     c.face_down = o.face_down;
+    if o.face_down {
+        crate::facedown::same_kind(&o, c);
+    }
     // CR 903.3: the commander designation is an attribute of the card; a choice made
     // for it before the game follows it (CR 607.2p).
     c.is_commander = o.is_commander;
@@ -151,8 +154,9 @@ fn component_chars(g: &Game, c: ObjectId) -> Characteristics {
 }
 
 /// Whether the component `c` of the permanent `id` is face down under a face-up one: nothing
-/// of it shows, so the permanent, which is face up (CR 731.2e), has none of its abilities
-/// (register `a-face-down-component-gives-a-face-up-permanent-no-abilities`). Turned face down
+/// of the card shows, so the permanent, which is face up (CR 731.2e), has none of its abilities
+/// (register `a-face-down-component-gives-a-face-up-permanent-no-abilities`), only those its
+/// being face down lists ([`cover`]). Turned face down
 /// and up again, the permanent has them: each component is turned with it (CR 731.2f).
 fn is_covered(g: &Game, id: ObjectId, c: ObjectId) -> bool {
     let top = g.obj(id).merged_with.first();
@@ -161,22 +165,24 @@ fn is_covered(g: &Game, id: ObjectId, c: ObjectId) -> bool {
 
 /// What the component `c` contributes to the merged permanent `id` in layer 1a: its own
 /// characteristics (those of its prototype if it was cast prototyped, CR 719.3b), without the
-/// abilities if it's face down under a face-up component.
+/// card's abilities if it's face down under a face-up component.
 fn contribution(g: &Game, id: ObjectId, c: ObjectId) -> Characteristics {
     let mut chars = component_chars(g, c);
     let o = g.obj(c);
     chars.printed = o.card.clone().map(crate::card::PrintedCard);
     crate::kw::prototype::component_characteristics(o, &mut chars);
     if is_covered(g, id, c) {
-        cover(&mut chars);
+        cover(&mut chars, o);
     }
     chars
 }
 
-/// Takes away all abilities a component would give the permanent, those of the other side of a
-/// flip card too ([`crate::flip::abilities_under`]).
-fn cover(c: &mut Characteristics) {
-    c.abilities.clear();
+/// Takes away all abilities the component's card (or what it was a copy of) would give the
+/// permanent, those of the other side of a flip card too ([`crate::flip::abilities_under`]). A
+/// disguised or cloaked component gives the ward {2} a face-down card of its kind has (CR
+/// 702.140e, 708.2; register `a-disguised-or-cloaked-component-gives-ward`).
+fn cover(c: &mut Characteristics, component: &GameObject) {
+    c.abilities = crate::facedown::listed_abilities(component);
     c.printed = None;
     c.room_beneath = None;
 }
@@ -250,8 +256,10 @@ pub(crate) fn apply_merge(g: &mut Game, m: &Merge) {
 pub(crate) fn cover_copy(g: &mut Game, id: ObjectId, at: Timestamp) {
     let there = |c: &&ObjectId| g.obj(**c).merged_at.is_none_or(|t| t <= at);
     let top = g.obj(id).merged_with.iter().find(there).copied();
-    if top.is_some_and(|c| is_covered(g, id, c)) {
-        cover(&mut g.objects[id.0 as usize].chars);
+    if let Some(c) = top.filter(|c| is_covered(g, id, *c)) {
+        let mut chars = std::mem::take(&mut g.objects[id.0 as usize].chars);
+        cover(&mut chars, g.obj(c));
+        g.objects[id.0 as usize].chars = chars;
     }
 }
 
@@ -293,8 +301,10 @@ fn refresh(g: &mut Game, id: ObjectId) {
     let mut base = component_chars(g, top);
     base.abilities = comps
         .iter()
-        .filter(|c| !is_covered(g, id, **c))
-        .flat_map(|c| component_chars(g, *c).abilities)
+        .flat_map(|c| match is_covered(g, id, *c) {
+            true => crate::facedown::listed_abilities(g.obj(*c)),
+            false => component_chars(g, *c).abilities,
+        })
         .collect();
     let t = g.obj(top);
     let (card, kind, face, face_down) = (t.card.clone(), t.kind, t.face, t.face_down);
@@ -425,7 +435,12 @@ pub fn turned_face(g: &mut Game, id: ObjectId, face_down: bool) {
         return;
     }
     for c in physical_components(g, id) {
-        g.objects[c.0 as usize].face_down = face_down;
+        let component = &mut g.objects[c.0 as usize];
+        // (A component that was face down already stays as it is, with what that lists.)
+        if component.face_down != face_down {
+            component.face_down = face_down;
+            crate::facedown::forget_kind(component);
+        }
     }
     refresh(g, id);
 }
