@@ -72,7 +72,7 @@ fn a_card_is_drawn_before_the_life_is_gained_however_it_is_worded() {
 /// either part only; between two sentences, in either order, there is such a state.
 #[test]
 fn the_parts_of_one_continuous_effect_begin_and_end_together() {
-    cr!("611.2c", "613.7b", "603.8");
+    cr!("613.6", "613.7b", "603.8");
     supported("Angelic Blessing");
     let (pump, fly) = (
         "gets +3/+3 until end of turn",
@@ -128,7 +128,7 @@ fn the_parts_of_one_continuous_effect_begin_and_end_together() {
 /// label." both apply.
 #[test]
 fn a_blocker_is_in_the_attackers_sector_and_on_its_side_of_the_river() {
-    cr!("509.1b", "702.158d");
+    cr!("509.1b", "702.158b", "702.158c", "702.158e");
     supported("Space Beleren");
     supported("Raging River");
     let (alpha, beta) = (0, 1);
@@ -179,6 +179,63 @@ fn a_blocker_is_in_the_attackers_sector_and_on_its_side_of_the_river() {
     }
 }
 
+/// The sector a creature is in.
+fn sector(t: &TestGame, id: ObjectId) -> String {
+    let sector = t.obj_now(id).sector.as_ref();
+    sector.map(|s| s.to_string()).unwrap_or_default()
+}
+
+/// See above, with an attacker in each sector: each is blocked only from its own. Creatures that
+/// have entered since the ability resolved, an attacker with haste and a blocker, are assigned to a
+/// sector as well, and held to it: the effect doesn't change characteristics (611.2c).
+#[test]
+fn each_attacker_is_blocked_only_from_its_own_sector() {
+    cr!("509.1b", "611.2c", "702.158b", "702.158c", "702.158e", "704.5u");
+    let sectors = ["alpha", "beta", "gamma"];
+    let mut t = game_of(2);
+    let mut blockers = ["Hill Giant", "Gray Ogre", "Craw Wurm"]
+        .map(|name| t.battlefield(P1, name))
+        .to_vec();
+    let mut attackers = ["Grizzly Bears", "Savannah Lions", "Mons's Goblin Raiders"]
+        .map(|name| t.battlefield(P0, name))
+        .to_vec();
+    // Those of the player without Space Beleren are assigned first, each player's in turn.
+    for p in [P1, P0] {
+        for i in 0..3 {
+            t.answer(p, DecisionKind::Option, Answer::Index(i));
+        }
+    }
+    let beleren = t.battlefield(P0, "Space Beleren");
+    t.settle();
+    for group in [&attackers, &blockers] {
+        let of: Vec<String> = group.iter().map(|id| sector(&t, *id)).collect();
+        assert_eq!(of, sectors);
+    }
+    t.activate(P0, beleren, 0, &[]).unwrap();
+    t.resolve_all();
+    let (beta, gamma) = (1, 2);
+    t.answer(P0, DecisionKind::Option, Answer::Index(beta));
+    attackers.push(t.enter(P0, "Raging Goblin"));
+    t.settle();
+    t.answer(P1, DecisionKind::Option, Answer::Index(gamma));
+    blockers.push(t.enter(P1, "Wind Drake"));
+    t.settle();
+    assert_eq!(sector(&t, attackers[3]), sectors[beta]);
+    assert_eq!(sector(&t, blockers[3]), sectors[gamma]);
+    let attacks: Vec<(ObjectId, Entity)> = attackers.iter().map(|a| (*a, pl(P1))).collect();
+    attack_with(&mut t, &attacks);
+    t.resolve_all();
+    let options = block_options(&t.g, &[P1]);
+    for blocker in &blockers {
+        for attacker in &attackers {
+            let can = options
+                .iter()
+                .any(|(b, a)| b == blocker && a.contains(attacker));
+            assert_eq!(can, sector(&t, *blocker) == sector(&t, *attacker));
+        }
+    }
+}
+
 /// https://bsky.app/profile/wotcmatt.bsky.social/post/3ltfjs7yuk22s (Matt Tabak, Jul 7, 2025): P1
 /// controls P0's Bronze Bombshell ("When a player other than this creature's owner controls it, that
 /// player sacrifices it.") and can't sacrifice it because of Assault Suit. The state trigger triggers
@@ -204,6 +261,29 @@ fn bronze_bombshell_that_cant_be_sacrificed_makes_the_game_a_draw() {
         assert_eq!(t.g.result, drawn, "{suited}");
         assert_eq!(t.on_battlefield(bombshell), suited);
         assert_eq!(t.life(P1), if suited { 20 } else { 13 });
+    }
+}
+
+/// See above, with Assault Suit's own ability ("At the beginning of each opponent's upkeep, you may
+/// have that player gain control of equipped creature until end of turn. If you do, untap it."). If
+/// P0 keeps the Bombshell, the turn goes by as usual.
+#[test]
+fn bronze_bombshell_lent_with_assault_suit_makes_the_game_a_draw() {
+    cr!("603.8", "104.4b", "733.4");
+    interp!("mandatory-loop-detection");
+    for lent in [true, false] {
+        let mut t = game_of(2);
+        let bombshell = t.battlefield(P0, "Bronze Bombshell");
+        attach_new(&mut t, P0, "Assault Suit", bombshell);
+        t.advance_to(P1, Step::Upkeep);
+        t.answer_yes(P0, lent);
+        let turn = t.g.turn.number;
+        t.g.run_until(4000, |g| g.is_over() || g.turn.number != turn);
+        assert_eq!(t.g.result, lent.then_some(GameResult::Draw), "{lent}");
+        assert!(t.on_battlefield(bombshell));
+        let holder = if lent { P1 } else { P0 };
+        assert_eq!(t.obj_now(bombshell).controller, holder);
+        assert_eq!((t.life(P0), t.life(P1)), (20, 20));
     }
 }
 
@@ -244,7 +324,7 @@ fn torpor_orb_doesnt_keep_the_card_superior_spider_man_copies() {
 /// "tracks the permanent but not its controller".
 #[test]
 fn a_creature_that_attacked_for_another_player_doesnt_untap_for_its_owner() {
-    cr!("502.3", "608.2h");
+    cr!("502.3");
     interp!("until-its-controllers-next-step");
     supported("Stitcher's Graft");
     supported("Assault Suit");

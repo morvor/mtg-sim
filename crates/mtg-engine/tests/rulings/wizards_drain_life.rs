@@ -3,24 +3,32 @@
 //! but not more life than the player's life total before the damage was dealt, the planeswalker's
 //! loyalty before the damage was dealt, or the creature's toughness."
 
-use crate::r_p108_common::{obj, put_counters};
+use crate::r_p108_common::put_counters;
 use crate::r_s01_common::{custom_card, supported};
 use crate::wizards_common::*;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
-use mtg_engine::types::counters::{DEFENSE, MINUS1, PLUS1};
+use mtg_engine::types::counters::{DEFENSE, LOYALTY, MINUS1, PLUS1};
 use mtg_engine::*;
 
-/// P0 casts Drain Life with X at `target`; the life P0 gains.
-fn drain(t: &mut TestGame, x: i64, target: ObjectId) -> i32 {
+/// P0 casts Drain Life with X at `target`; by how much P0's life changes.
+fn drain(t: &mut TestGame, x: i64, target: impl Into<Entity>) -> i32 {
     supported("Drain Life");
     let life = t.life(P0);
     rich(t, P0);
     let card = t.hand(P0, "Drain Life");
-    t.cast(P0, card).x(x).target(obj(target)).go();
+    t.cast(P0, card).x(x).target(target.into()).go();
     t.resolve();
     assert!(t.in_graveyard(P0, "Drain Life"));
     t.life(P0) - life
+}
+
+/// P1 controls an enchantment with the last of Everlasting Torment's three abilities alone, so that
+/// life can be gained.
+fn withering_torment(t: &mut TestGame) {
+    let text = "All damage is dealt as though its source had wither.";
+    let torment = custom_card("Withering Torment", "Enchantment", "{2}{B}", None, text);
+    t.custom(P1, torment, Zone::Battlefield);
 }
 
 /// The first three of https://bsky.app/profile/wotcmatt.bsky.social/post/3lxs2j7gnv22e (Matt Tabak,
@@ -31,7 +39,7 @@ fn drain(t: &mut TestGame, x: i64, target: ObjectId) -> i32 {
 /// for a battle.
 #[test]
 fn drain_life_at_the_conjurant_under_the_torment_and_at_a_battle() {
-    cr!("608.2c", "615.1", "119.7", "120.3h");
+    cr!("608.2c", "615.1", "101.2", "120.3h");
     let mut t = game_of(2);
     supported("Ugin's Conjurant");
     supported("Everlasting Torment");
@@ -50,10 +58,10 @@ fn drain_life_at_the_conjurant_under_the_torment_and_at_a_battle() {
             t.battlefield(P1, "Everlasting Torment");
         }
         // A 5/5.
-        let dragon = t.battlefield(P1, "Baneslayer Angel");
-        assert_eq!(t.pt(dragon), (5, 5));
-        assert_eq!(drain(&mut t, 8, dragon), if torment { 0 } else { 5 });
-        assert!(!t.on_battlefield(dragon));
+        let angel = t.battlefield(P1, "Baneslayer Angel");
+        assert_eq!(t.pt(angel), (5, 5));
+        assert_eq!(drain(&mut t, 8, angel), if torment { 0 } else { 5 });
+        assert!(!t.on_battlefield(angel));
     }
     supported("Invasion of Tarkir");
     let mut t = game_of(2);
@@ -67,23 +75,59 @@ fn drain_life_at_the_conjurant_under_the_torment_and_at_a_battle() {
 /// passing ("This would be true if not for the first ability of Everlasting Torment"): X = 5 dealt
 /// as though with wither to an 8/8 leaves it a 3/3, and the limit is its toughness as the life is
 /// gained, 3. The Oracle text says "before the damage was dealt" of a player's life total and a
-/// planeswalker's loyalty, not of a creature's toughness. Everlasting Torment without its first
-/// ability is a custom card here.
+/// planeswalker's loyalty, not of a creature's toughness. "Withering Torment" is a custom card with
+/// the wither ability alone; with Everlasting Torment itself no life is gained.
 #[test]
 fn drain_life_is_limited_by_the_toughness_left_after_wither() {
-    cr!("608.2c", "608.2h", "702.80a", "120.3d");
-    for wither in [true, false] {
+    cr!("608.2c", "608.2h", "702.80a", "120.3d", "101.2");
+    for (torment, gained, left) in [
+        (None, 5, (8, 8)),
+        (Some("Withering Torment"), 3, (3, 3)),
+        (Some("Everlasting Torment"), 0, (3, 3)),
+    ] {
         let mut t = game_of(2);
-        if wither {
-            let text = "All damage is dealt as though its source had wither.";
-            let torment = custom_card("Withering Torment", "Enchantment", "{2}{B}", None, text);
-            t.custom(P1, torment, Zone::Battlefield);
+        match torment {
+            Some("Everlasting Torment") => {
+                t.battlefield(P1, "Everlasting Torment");
+            }
+            Some(_) => withering_torment(&mut t),
+            None => {}
         }
         // An 8/8.
         let wurm = t.battlefield(P1, "Ancient Brontodon");
         put_counters(&mut t, wurm, MINUS1, 1);
         assert_eq!(t.pt(wurm), (8, 8));
-        assert_eq!(drain(&mut t, 5, wurm), if wither { 3 } else { 5 });
-        assert_eq!(t.pt(wurm), if wither { (3, 3) } else { (8, 8) });
+        assert_eq!(drain(&mut t, 5, wurm), gained, "{torment:?}");
+        assert_eq!(t.pt(wurm), left, "{torment:?}");
     }
+}
+
+/// See above: no life for a creature that has no toughness left once the damage is dealt. For a
+/// planeswalker and a player the limit is what they had before it, also for the caster, who is at
+/// -3 in between.
+#[test]
+fn drain_lifes_limit_is_looked_up_after_the_damage_only_for_a_creature() {
+    cr!("608.2c", "608.2h", "107.1b", "120.3a", "120.3c", "120.3d");
+    for x in [5, 8] {
+        let mut t = game_of(2);
+        withering_torment(&mut t);
+        // A 5/5: a 0/0 or a -3/-3 by then.
+        let angel = t.battlefield(P1, "Baneslayer Angel");
+        assert_eq!(drain(&mut t, x, angel), 0, "{x}");
+        assert!(!t.on_battlefield(angel));
+    }
+    for (x, gained) in [(2, 2), (8, 3)] {
+        let mut t = game_of(2);
+        let jace = t.battlefield(P1, "Jace Beleren");
+        assert_eq!(t.counters(jace, LOYALTY), 3);
+        assert_eq!(drain(&mut t, x, jace), gained, "{x}");
+    }
+    let mut t = game_of(2);
+    t.g.lose_life(P1, 16);
+    assert_eq!(drain(&mut t, 7, P1), 4);
+    let mut t = game_of(2);
+    t.g.lose_life(P0, 16);
+    assert_eq!(drain(&mut t, 7, P0), 4 - 7);
+    assert_eq!(t.life(P0), 1);
+    assert!(!t.g.is_over());
 }

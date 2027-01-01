@@ -7,7 +7,7 @@ use crate::r_s01_common::{attack_with, block_and_finish, supported, tokens};
 use crate::r_s02_common::{create_token, destroy};
 use crate::r_s04_common::{crew, is_creature, next_upkeep};
 use crate::r_s06_common::activate_containing;
-use crate::r_s25_common::cast_new;
+use crate::r_s25_common::{cast_new, name_now};
 use crate::wizards_common::*;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::designations::has_prepare_spell;
@@ -180,7 +180,7 @@ fn a_copy_of_deadpool_has_his_own_text_and_makes_its_own_exchange() {
 /// then they have half the power and toughness, rounded up (208.3).
 #[test]
 fn halves_of_a_crewed_vehicle_are_half_its_size_once_crewed() {
-    cr!("208.3", "707.9d", "301.7");
+    cr!("208.3", "707.9b", "301.7a", "301.7b");
     interp!("base-pt-set-on-a-noncreature-applies-once-it-is-a-creature");
     for name in ["Saw in Half", "Smuggler's Copter"] {
         supported(name);
@@ -208,6 +208,32 @@ fn halves_of_a_crewed_vehicle_are_half_its_size_once_crewed() {
     assert_eq!(t.pt(halves[0]), (2, 2));
 }
 
+/// The same with a copy effect whose exception gives another size: Mindlink Mech ("Whenever this
+/// Vehicle becomes crewed for the first time each turn, until end of turn, this Vehicle becomes a
+/// copy of target nonlegendary creature that crewed it this turn, except it's 4/3, it's a Vehicle
+/// artifact in addition to its other types, and it has flying.") crewed by a crewed Smuggler's
+/// Copter, a 3/3, is a 4/3.
+#[test]
+fn mindlink_mech_crewed_by_a_crewed_vehicle_is_a_4_3_copy_of_it() {
+    cr!("208.3", "707.9b", "301.7b");
+    supported("Mindlink Mech");
+    let mut t = game_of(2);
+    let mech = t.battlefield(P0, "Mindlink Mech");
+    let copter = t.battlefield(P0, "Smuggler's Copter");
+    let giant = t.battlefield(P0, "Hill Giant");
+    assert!(crew(&mut t, P0, copter, &[giant]));
+    t.resolve_all();
+    assert_eq!(t.pt(copter), (3, 3));
+    assert!(crew(&mut t, P0, mech, &[copter]));
+    t.answer_targets(P0, &[obj(copter)]);
+    t.resolve_all();
+    assert_eq!(name_now(&t, mech), "Smuggler's Copter", "{}", t.dump_log());
+    assert!(is_creature(&t, mech) && is_a(&mut t, mech, "Vehicle"));
+    assert_eq!(t.pt(mech), (4, 3));
+    // Its own loot ability, which the Mech has as a copy.
+    assert!(says(&mut t, mech, "draw a card"));
+}
+
 /// Goblin Glasswright ("This creature enters prepared.") // Craft with Pride ({R} sorcery: "Create a
 /// Treasure token.").
 const GLASSWRIGHT: &str = "Goblin Glasswright // Craft with Pride";
@@ -229,6 +255,7 @@ fn treasures(t: &TestGame) -> usize {
 #[test]
 fn a_prepared_creature_stays_prepared_as_its_text_box_is_exchanged() {
     cr!("723.1", "723.2", "723.3c", "612.5");
+    interp!("prepare-spell-stays-as-text-boxes-are-exchanged");
     supported(GLASSWRIGHT);
     for with_deadpool in [false, true] {
         let mut t = game_of(2);
@@ -271,7 +298,8 @@ fn a_prepared_creature_stays_prepared_as_its_text_box_is_exchanged() {
 /// the Shaper has lost its way of becoming prepared.
 #[test]
 fn a_creature_that_got_the_text_of_a_preparation_creature_cant_become_prepared() {
-    cr!("723.2a", "723.2", "612.5");
+    cr!("723.2a", "723.2", "723.3a", "612.5");
+    interp!("prepare-spell-stays-as-text-boxes-are-exchanged");
     supported("Paradox Shaper");
     for exchanged in [true, false] {
         let mut t = game_of(2);
@@ -286,6 +314,128 @@ fn a_creature_that_got_the_text_of_a_preparation_creature_cant_become_prepared()
         assert!(t.obj_now(giant).prepared.is_none());
         assert_eq!(t.obj_now(shaper).prepared.is_some(), !exchanged);
     }
+}
+
+/// See above: two preparation creatures exchange their text boxes, Goblin Glasswright and Paradox
+/// Shaper. Each keeps its own prepare spell and gets the other's way of becoming prepared: the
+/// Goblin becomes prepared in the upkeep, if it isn't any more, with Craft with Pride.
+#[test]
+fn two_preparation_creatures_exchange_their_ways_of_becoming_prepared() {
+    cr!("723.2a", "723.3a", "723.3c", "612.5");
+    interp!("prepare-spell-stays-as-text-boxes-are-exchanged");
+    for still_prepared in [true, false] {
+        let mut t = game_of(2);
+        let goblin = t.enter(P0, GLASSWRIGHT);
+        t.settle();
+        let copy = t.obj_now(goblin).prepared.expect("it enters prepared");
+        if !still_prepared {
+            rich(&mut t, P0);
+            t.cast(P0, copy).go();
+            t.resolve_all();
+        }
+        let shaper = t.battlefield(P0, "Paradox Shaper");
+        exchange_of_words(&mut t, goblin, shaper);
+        assert!(says(&mut t, goblin, "becomes prepared"));
+        assert!(says(&mut t, shaper, "enters prepared"));
+        for id in [goblin, shaper] {
+            assert!(has_prepare_spell(&t.g, id));
+        }
+        next_upkeep(&mut t, P0);
+        // ("... if this creature isn't prepared ...")
+        assert_eq!(t.stack_len(), usize::from(!still_prepared));
+        t.resolve_all();
+        let now = t.obj_now(goblin).prepared.expect("prepared");
+        assert_eq!(now == copy, still_prepared);
+        assert_eq!(name_now(&t, now), "Craft with Pride");
+        assert!(t.obj_now(shaper).prepared.is_none());
+    }
+}
+
+/// See above: whatever gives a creature the words, it can become prepared only if it has a prepare
+/// spell. Agatha's Soul Cauldron gives Harmonized Trio's ability ("{T}, Tap two untapped creatures
+/// you control: This creature becomes prepared.") to Hill Giant, which still can't, and to Goblin
+/// Glasswright, which becomes prepared with its own spell.
+#[test]
+fn an_ability_of_a_preparation_card_prepares_only_what_has_a_prepare_spell() {
+    cr!("723.2a", "723.3a", "723.3c");
+    supported("Agatha's Soul Cauldron");
+    supported("Harmonized Trio");
+    for (name, spell) in [
+        ("Hill Giant", None),
+        (GLASSWRIGHT, Some("Craft with Pride".to_string())),
+    ] {
+        let mut t = game_of(2);
+        let cauldron = t.battlefield(P0, "Agatha's Soul Cauldron");
+        let trio = t.graveyard(P0, "Harmonized Trio // Brainstorm");
+        let creature = t.battlefield(P0, name);
+        t.battlefield(P0, "Grizzly Bears");
+        t.battlefield(P0, "Gray Ogre");
+        assert!(t.obj_now(creature).prepared.is_none());
+        // "{T}: Exile target card from a graveyard. When a creature card is exiled this way, put a
+        // +1/+1 counter on target creature you control."
+        t.answer_targets(P0, &[obj(trio)]);
+        t.answer_targets(P0, &[obj(creature)]);
+        t.activate(P0, cauldron, 0, &[]).unwrap();
+        t.resolve_all();
+        assert_eq!(t.counters(creature, PLUS1), 1);
+        ready(&mut t, creature);
+        activate_containing(&mut t, P0, creature, "becomes prepared").unwrap();
+        t.resolve_all();
+        let prepared = t.obj_now(creature).prepared;
+        assert_eq!(prepared.map(|copy| name_now(&t, copy)), spell);
+    }
+}
+
+/// See above: Deadpool takes the text box of Lluwen ("Lluwen enters prepared." "Exile a creature card
+/// from your graveyard: Lluwen becomes prepared. ..."). With it he can't become prepared, and nor
+/// with Skycoach Waypoint ("{3}, {T}: Target creature becomes prepared. (Only creatures with prepare
+/// spells can become prepared.)"), which still prepares Lluwen.
+#[test]
+fn deadpool_with_lluwens_text_cant_become_prepared_and_lluwen_can() {
+    cr!("723.2a", "723.3a", "612.5");
+    interp!("prepare-spell-stays-as-text-boxes-are-exchanged");
+    supported("Lluwen, Exchange Student");
+    supported("Skycoach Waypoint");
+    let mut t = game_of(2);
+    let lluwen = t.battlefield(P0, "Lluwen, Exchange Student // Pest Friend");
+    t.graveyard(P0, "Grizzly Bears");
+    let deadpool = deadpool_takes(&mut t, P0, lluwen);
+    assert!(!says(&mut t, lluwen, "becomes prepared"));
+    activate_containing(&mut t, P0, deadpool, "becomes prepared").unwrap();
+    t.resolve_all();
+    assert!(t.in_exile("Grizzly Bears"));
+    for id in [deadpool, lluwen] {
+        assert!(t.obj_now(id).prepared.is_none());
+    }
+    rich(&mut t, P0);
+    for (id, can) in [(deadpool, false), (lluwen, true)] {
+        let waypoint = t.battlefield(P0, "Skycoach Waypoint");
+        t.answer_targets(P0, &[obj(id)]);
+        activate_containing(&mut t, P0, waypoint, "becomes prepared").unwrap();
+        t.resolve_all();
+        assert_eq!(t.obj_now(id).prepared.is_some(), can);
+    }
+}
+
+/// See above: the exchange isn't copiable. A Clone of the Goblin that got Serra Angel's text has the
+/// Goblin's own text and prepare spell, and enters prepared; a Clone of the Angel that says "This
+/// creature enters prepared." flies and doesn't.
+#[test]
+fn clones_of_creatures_with_exchanged_text_boxes_have_their_own_text_and_spell() {
+    cr!("707.2", "723.2b", "723.3a", "612.5");
+    let mut t = game_of(2);
+    let goblin = t.enter(P0, GLASSWRIGHT);
+    t.settle();
+    let angel = t.battlefield(P0, "Serra Angel");
+    exchange_of_words(&mut t, goblin, angel);
+    assert!(flies(&mut t, goblin) && !flies(&mut t, angel));
+    let clone = clone_of(&mut t, P0, goblin);
+    assert!(!flies(&mut t, clone));
+    let copy = t.obj_now(clone).prepared.expect("it enters prepared");
+    assert_ne!(Some(copy), t.obj_now(goblin).prepared);
+    assert_eq!(name_now(&t, copy), "Craft with Pride");
+    let clone = clone_of(&mut t, P0, angel);
+    assert!(flies(&mut t, clone) && t.obj_now(clone).prepared.is_none());
 }
 
 const KOH: &str = "Koh, the Face Stealer";
@@ -327,7 +477,8 @@ fn choose(t: &mut TestGame, koh: ObjectId, card: ObjectId) {
 /// ability triggers only once each turn."
 #[test]
 fn choosing_the_same_card_again_doesnt_reset_an_ability_that_triggers_once_each_turn() {
-    cr!("603.2g", "607.2e");
+    cr!("607.2d");
+    interp!("abilities-of-a-card-chosen-again-are-the-same");
     let rogues = |t: &TestGame| {
         let ids = tokens(t, P0);
         let is_rogue = |id: &&ObjectId| t.obj(**id).chars.has_subtype("Rogue");
@@ -369,7 +520,8 @@ fn choosing_the_same_card_again_doesnt_reset_an_ability_that_triggers_once_each_
 /// Strategist: "Exhaust — {5}{U}{U}: Put three +1/+1 counters on this creature."
 #[test]
 fn choosing_the_same_card_again_doesnt_reset_an_exhaust_ability() {
-    cr!("702.177a", "607.2e");
+    cr!("702.177a", "602.5c", "607.2d");
+    interp!("abilities-of-a-card-chosen-again-are-the-same");
     let names = [
         "Sabotage Strategist",
         "Prodigal Sorcerer",
@@ -434,7 +586,7 @@ fn koh_has_the_triggered_ability_of_decayed_and_not_the_static_one() {
 /// Ghost-Spider too, whose mana value is 5.
 #[test]
 fn either_face_of_shikos_copy_of_a_modal_double_faced_card_can_be_cast() {
-    cr!("712.8b", "707.12a", "202.3");
+    cr!("712.8b", "707.12", "202.3");
     supported("Shiko, Paragon of the Way");
     supported("Gwen Stacy // Ghost-Spider");
     for (face, name, pt) in [(0, "Gwen Stacy", (2, 1)), (1, "Ghost-Spider", (4, 4))] {

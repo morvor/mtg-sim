@@ -61,7 +61,7 @@ fn cascade_and_discover_go_on_past_a_land_card_with_an_adventure() {
 /// cards aren't among the nonland cards.
 #[test]
 fn etali_casts_nothing_from_the_land_cards_exiled() {
-    cr!("608.2c", "716.4", "702.37c");
+    cr!("608.2c", "716.4");
     let etali = "Etali, Primal Conqueror // Etali, Primal Sickness";
     supported(etali);
     supported("Zoetic Cavern");
@@ -196,7 +196,7 @@ fn a_warped_permanent_without_abilities_is_still_exiled() {
 /// with X = 4, and the Mirror becomes a copy of Gilded Lotus (5).
 #[test]
 fn yao_guais_targets_are_all_illegal_once_their_total_mana_value_is_too_much() {
-    cr!("608.2b", "115.1");
+    cr!("608.2b");
     supported("Rampaging Yao Guai");
     supported("Mirage Mirror");
     for copied in [None, Some("Gilded Lotus"), Some("Mind Stone")] {

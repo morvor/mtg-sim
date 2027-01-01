@@ -12,7 +12,7 @@ use mtg_engine::decision::Answer;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::types::counters::{LORE, PLUS1};
+use mtg_engine::types::counters::{CHARGE, LORE, PLUS1};
 use mtg_engine::types::*;
 use mtg_engine::*;
 
@@ -121,37 +121,45 @@ fn myrkul_makes_no_token_of_a_manifested_instant_card() {
 
 const SEFRIS: &str = "Sefris of the Hidden Ways";
 
+/// P0 controls Sefris ("Create Undead — Whenever you complete a dungeon, return target creature card
+/// from your graveyard to the battlefield."), has a Hill Giant card in the graveyard and is in the
+/// last room of Undercity, whose ability is on the stack and will put a second Sefris onto the
+/// battlefield. Both of them; the legend rule, if it applies, keeps one.
+fn second_sefris_to_come(t: &mut TestGame, keep_the_new_one: bool) -> [ObjectId; 2] {
+    supported(SEFRIS);
+    let first = t.battlefield(P0, SEFRIS);
+    t.graveyard(P0, "Hill Giant");
+    let into_undercity = mtg_engine::kwa::venture::venture_into("Undercity");
+    run_with(t, P0, into_undercity.clone(), &[]);
+    t.resolve_all();
+    let (undercity, _) = mtg_engine::dungeons::marker(&t.g, P0).expect("in Undercity");
+    // At Catacombs, the last room but one; then on to Throne of the Dead Three: "Reveal the top ten
+    // cards of your library. Put a creature card from among them onto the battlefield with three
+    // +1/+1 counters on it. ..."
+    t.g.players[0].venture = Some((undercity, 7));
+    let second = t.library_top(P0, SEFRIS);
+    run_with(t, P0, into_undercity, &[]);
+    t.settle();
+    assert_eq!(t.g.players[0].venture.map(|(_, room)| room), Some(8));
+    assert_eq!(t.stack_len(), 1, "the room's ability");
+    t.answer_choose_moved(P0, &[obj(second)]);
+    let kept = if keep_the_new_one { second } else { first };
+    t.answer_choose_moved(P0, &[obj(kept)]);
+    [first, second]
+}
+
 /// https://bsky.app/profile/wotcmatt.bsky.social/post/3lpsfcnm3ss2z (Matt Tabak, May 23, 2025, as
 /// the rules are written; "maybe they should be" among those that look back): Undercity's last room
-/// puts a second Sefris ("Create Undead — Whenever you complete a dungeon, return target creature
-/// card from your graveyard to the battlefield.") onto the battlefield. The legend rule and the
-/// dungeon's removal are state-based actions performed at once, and completing a dungeon isn't among
-/// the events of 603.10, so only the Sefris who stays triggers, whichever it is.
+/// puts a second Sefris onto the battlefield. The legend rule and the dungeon's removal are
+/// state-based actions performed at once, and completing a dungeon isn't among the events of 603.10,
+/// so only the Sefris who stays triggers, whichever it is.
 #[test]
 fn only_the_sefris_who_stays_sees_the_dungeon_completed_as_the_other_goes() {
     cr!("603.10", "704.3", "704.5j", "704.5t", "309.7");
-    supported(SEFRIS);
     for keep_the_new_one in [false, true] {
         let mut t = game_of(2);
-        let first = t.battlefield(P0, SEFRIS);
-        t.graveyard(P0, "Hill Giant");
-        let into_undercity = mtg_engine::kwa::venture::venture_into("Undercity");
-        run_with(&mut t, P0, into_undercity.clone(), &[]);
-        t.resolve_all();
-        let (undercity, _) = mtg_engine::dungeons::marker(&t.g, P0).expect("in Undercity");
-        // At Catacombs, the last room but one; then on to Throne of the Dead Three: "Reveal the top
-        // ten cards of your library. Put a creature card from among them onto the battlefield with
-        // three +1/+1 counters on it. ..."
-        t.g.players[0].venture = Some((undercity, 7));
-        let second = t.library_top(P0, SEFRIS);
-        run_with(&mut t, P0, into_undercity, &[]);
-        t.settle();
-        assert_eq!(t.g.players[0].venture.map(|(_, room)| room), Some(8));
-        assert_eq!(t.stack_len(), 1, "the room's ability");
-        t.answer_choose_moved(P0, &[obj(second)]);
-        // (The one kept as the legend rule applies.)
+        let [first, second] = second_sefris_to_come(&mut t, keep_the_new_one);
         let kept = if keep_the_new_one { second } else { first };
-        t.answer_choose_moved(P0, &[obj(kept)]);
         t.resolve();
         assert_eq!(t.g.players[0].dungeons_completed, 1, "{}", t.dump_log());
         assert_eq!(t.named_on_battlefield(SEFRIS).len(), 1);
@@ -162,9 +170,50 @@ fn only_the_sefris_who_stays_sees_the_dungeon_completed_as_the_other_goes() {
     }
 }
 
+/// See above: who sees the dungeon completed is who is there right after. Both with Mirror Gallery
+/// ("The "legend rule" doesn't apply."), and none if the one that's kept is destroyed at the same
+/// time. Dungeon Crawler ("Whenever you complete a dungeon, you may return this card from your
+/// graveyard to your hand.") triggers only in the graveyard, and does if it's destroyed just then.
+#[test]
+fn who_sees_the_dungeon_completed_is_who_is_there_right_after() {
+    cr!("603.10", "704.3", "704.5g", "704.5j", "704.5t", "113.6m");
+    supported("Mirror Gallery");
+    supported("Dungeon Crawler");
+    for (gallery, damaged, sefrises, crawlers) in [
+        (true, false, 2, 0),
+        (false, false, 1, 0),
+        (false, true, 0, 1),
+    ] {
+        let mut t = game_of(2);
+        if gallery {
+            t.battlefield(P0, "Mirror Gallery");
+        }
+        let crawler = t.battlefield(P0, "Dungeon Crawler");
+        let [first, _] = second_sefris_to_come(&mut t, false);
+        if damaged {
+            // (Marked now, without a check, for them to be destroyed along with the rest.)
+            for id in [first, crawler] {
+                t.g.objects[id.0 as usize].damage = 10;
+            }
+        }
+        t.g.resolve_top();
+        t.settle();
+        assert_eq!(t.g.players[0].dungeons_completed, 1, "{}", t.dump_log());
+        assert_eq!(t.named_on_battlefield(SEFRIS).len(), sefrises);
+        assert_eq!(t.on_battlefield(crawler), !damaged);
+        assert_eq!(
+            triggers_on_stack(&t, "complete a dungeon"),
+            sefrises + crawlers
+        );
+        // Sefris's returns a target.
+        let returning = triggers_on_stack(&t, "return target creature card");
+        assert_eq!(returning, sefrises);
+    }
+}
+
 /// P0 controls Jaws of Defeat ("Whenever a creature you control enters, target opponent loses life
 /// equal to the difference between that creature's power and its toughness."), `name` enters, and
-/// `p`'s `spells` are cast at it in response, one after the other (with X). The life P1 loses.
+/// P0 casts `spells` at it in response, one after the other (with X). The life P1 loses.
 fn jaws_of_defeat(name: &str, spells: &[(&str, Option<i64>)]) -> i32 {
     supported("Jaws of Defeat");
     supported(name);
@@ -197,14 +246,18 @@ fn jaws_of_defeat(name: &str, spells: &[(&str, Option<i64>)]) -> i32 {
 /// toughness are those it has as the ability resolves, or those it last had.
 #[test]
 fn jaws_of_defeat_uses_the_values_as_it_resolves_negative_or_last_known_too() {
-    cr!("608.2h", "208.4", "107.1b");
+    cr!("608.2h", "107.1b");
+    // Char-Rumbler enters as a -1/3. Jumbo Cactuar, a 1/7, is a -4/2 once Dismember ("Target creature
+    // gets -5/-5 until end of turn.") has resolved.
+    assert_eq!(jaws_of_defeat("Char-Rumbler", &[]), 4);
+    assert_eq!(jaws_of_defeat("Jumbo Cactuar", &[("Dismember", None)]), 6);
     // Garruk's Gorehorn, a 7/3, last seen as a -3/-7.
     assert_eq!(jaws_of_defeat("Garruk's Gorehorn", &[]), 4);
     let shoal = ("Sickening Shoal", Some(10));
     assert_eq!(jaws_of_defeat("Garruk's Gorehorn", &[shoal]), 4);
     // Ball Lightning, a 6/1, last seen as a 1/-4.
     assert_eq!(jaws_of_defeat("Ball Lightning", &[("Dismember", None)]), 5);
-    // Jumbo Cactuar, a 1/7: a 10/7 once Enrage ("Target creature gets +X/+0 until end of turn.")
+    // Jumbo Cactuar: a 10/7 once Enrage ("Target creature gets +X/+0 until end of turn.")
     // has resolved with X = 9, then a 5/2 after Dismember, or last seen as a 0/-3 after Sickening
     // Shoal.
     assert_eq!(jaws_of_defeat("Jumbo Cactuar", &[]), 6);
@@ -266,11 +319,15 @@ fn yshtola_with_lifelink_gains_life_twice() {
 /// none, no card goes to the hand.
 #[test]
 fn one_of_no_cards_isnt_put_into_the_hand() {
-    cr!("608.2c", "107.1b");
+    cr!("608.2c", "609.3", "107.1b");
     supported("Eye of Yawgmoth");
     supported("Pillage the Bog");
-    // Ornithopter is a 0/2, Grizzly Bears a 2/2.
-    for (creature, seen) in [("Ornithopter", 0), ("Grizzly Bears", 2)] {
+    // Ornithopter is a 0/2, Char-Rumbler a -1/3, Grizzly Bears a 2/2.
+    for (creature, seen) in [
+        ("Ornithopter", 0),
+        ("Char-Rumbler", 0),
+        ("Grizzly Bears", 2),
+    ] {
         let mut t = game_of(2);
         let eye = t.battlefield(P0, "Eye of Yawgmoth");
         let creature = t.battlefield(P0, creature);
@@ -308,7 +365,7 @@ fn one_of_no_cards_isnt_put_into_the_hand() {
 /// control") becomes a token.
 #[test]
 fn overburden_sees_a_creature_spell_resolve_but_not_a_copy_of_one() {
-    cr!("608.3", "608.3f", "110.2a");
+    cr!("302.2", "608.3f");
     supported("Overburden");
     supported("Double Major");
     for copied in [false, true] {
@@ -341,7 +398,7 @@ fn overburden_sees_a_creature_spell_resolve_but_not_a_copy_of_one() {
 /// names the player who put the permanent there, whoever controls the enchantment.
 #[test]
 fn overburdens_three_friends_name_the_player_who_plays_the_land() {
-    cr!("110.2a", "603.2");
+    cr!("305.1", "603.2");
     for (chant, land) in [("Thelon's Chant", "Swamp"), ("Tourach's Chant", "Forest")] {
         supported(chant);
         for p in [P0, P1] {
@@ -460,7 +517,7 @@ fn the_seriema_gives_indestructible_only_at_seven_charge_counters() {
     for (counters, safe) in [(6, false), (7, true), (8, true)] {
         let mut t = game_of(2);
         let seriema = t.battlefield(P0, "The Seriema");
-        put_counters(&mut t, seriema, "charge", counters);
+        put_counters(&mut t, seriema, CHARGE, counters);
         let isamaru = t.battlefield(P0, "Isamaru, Hound of Konda");
         t.g.tap(isamaru);
         let bears = t.battlefield(P0, "Grizzly Bears");
@@ -478,6 +535,40 @@ fn the_seriema_gives_indestructible_only_at_seven_charge_counters() {
             assert!(!t.on_battlefield(isamaru), "untapped");
         }
     }
+}
+
+/// https://bsky.app/profile/wotcmatt.bsky.social/post/3ltuugja4fc2b (Matt Tabak, Jul 13, 2025):
+/// whether a Spacecraft is an artifact creature is checked neither as station is activated nor as it
+/// resolves, but constantly: it's one for as long as it has that many charge counters. Vampire
+/// Hexmage: "Sacrifice this creature: Remove all counters from target permanent."
+#[test]
+fn a_spacecraft_is_a_creature_only_while_it_has_enough_charge_counters() {
+    cr!("722.2b", "702.184a", "611.3a");
+    supported("The Seriema");
+    supported("Vampire Hexmage");
+    let mut t = game_of(2);
+    let seriema = t.battlefield(P0, "The Seriema");
+    put_counters(&mut t, seriema, CHARGE, 6);
+    // A 2/2, tapped for station.
+    let isamaru = t.battlefield(P0, "Isamaru, Hound of Konda");
+    t.answer_choose(P0, &[obj(isamaru)]);
+    t.activate(P0, seriema, 0, &[]).unwrap();
+    t.recompute();
+    assert!(t.obj(isamaru).tapped);
+    assert!(!t.obj(seriema).is(CardType::Creature));
+    t.resolve_all();
+    assert_eq!(t.counters(seriema, CHARGE), 8);
+    assert!(t.obj(seriema).is(CardType::Creature) && t.obj(seriema).is(CardType::Artifact));
+    assert_eq!(t.pt(seriema), (5, 5));
+    let hexmage = t.battlefield(P1, "Vampire Hexmage");
+    t.activate(P1, hexmage, 0, &[obj(seriema)]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.counters(seriema, CHARGE), 0);
+    assert!(!t.obj(seriema).is(CardType::Creature) && t.obj(seriema).is(CardType::Artifact));
+    // And again once it has them from elsewhere.
+    put_counters(&mut t, seriema, CHARGE, 7);
+    t.recompute();
+    assert!(t.obj(seriema).is(CardType::Creature));
 }
 
 /// https://bsky.app/profile/wotcmatt.bsky.social/post/3lsjvsloiys24 and
@@ -505,9 +596,9 @@ fn cloud_returned_by_pre_war_formalwear_enters_unequipped() {
 }
 
 /// https://bsky.app/profile/wotcmatt.bsky.social/post/3lsjzo5tio22n (Matt Tabak, Jun 26, 2025, asked
-/// about these cards; he gives the principle): each verb is its own action, in order, so the token
-/// that Aether Snap exiles ("Remove all counters from all permanents and exile all tokens.") has no
-/// counters by then, and Angelic Sleuth ("Whenever another permanent you control leaves the
+/// about these cards and answering with the principle): each verb is its own action, in order, so the
+/// token that Aether Snap exiles ("Remove all counters from all permanents and exile all tokens.")
+/// has no counters by then, and Angelic Sleuth ("Whenever another permanent you control leaves the
 /// battlefield, if it had counters on it, investigate.") doesn't trigger.
 #[test]
 fn a_token_that_aether_snap_exiles_has_no_counters() {

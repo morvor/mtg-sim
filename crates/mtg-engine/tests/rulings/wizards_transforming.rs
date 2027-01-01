@@ -1,14 +1,16 @@
 //! Permanents that transform or enter transformed, and Urza's Saga under Blood Moon: what Wizards'
 //! rules team answered on Bluesky (`docs/wizards-answers/index.tsv`).
 
+use crate::r_p023_common::clone_of;
 use crate::r_p108_common::obj;
-use crate::r_s01_common::{supported, tokens};
+use crate::r_s01_common::{supported, tokens, triggers_on_stack};
 use crate::r_s02_common::destroy;
 use crate::r_s04_common::next_upkeep;
 use crate::r_s06_common::activate_containing;
 use crate::r_s25_common::{cast_new, name_now};
 use crate::wizards_common::*;
-use mtg_engine::object::{FaceState, ObjKind, Zone};
+use mtg_engine::keywords::KeywordKind;
+use mtg_engine::object::{CastMethod, FaceState, ObjKind, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::counters::LORE;
@@ -31,7 +33,7 @@ fn emblems(t: &TestGame, p: PlayerId) -> usize {
 /// there is no emblem.
 #[test]
 fn sephiroth_returned_transformed_by_jaces_ability_gives_no_emblem() {
-    cr!("701.27i", "701.27f", "712.11a", "400.7");
+    cr!("701.27i", "712.11a", "400.7");
     supported(SEPHIROTH);
     let jace = "Jace, Vryn's Prodigy // Jace, Telepath Unbound";
     supported(jace);
@@ -69,7 +71,7 @@ fn sephiroth_returned_transformed_by_jaces_ability_gives_no_emblem() {
 /// stack to respond to or copy.
 #[test]
 fn sephiroths_emblem_doesnt_use_the_stack() {
-    cr!("701.27i", "614.1e", "603.1");
+    cr!("701.27i");
     supported(SEPHIROTH);
     let mut t = game_of(2);
     let sephiroth = t.battlefield(P0, SEPHIROTH);
@@ -149,7 +151,7 @@ fn urzas_saga_keeps_both_abilities_it_gave_itself_under_blood_moon() {
 /// Aang (not of Aang, Master of Elements) until the turn ends.
 #[test]
 fn ashling_copying_avatar_aang_transforms_and_is_still_avatar_aang_that_turn() {
-    cr!("701.27a", "707.2", "707.8", "712.7", "704.5j");
+    cr!("701.27a", "701.27c", "707.2", "707.8", "704.5j");
     let (ashling, aang) = (
         "Ashling, Rekindled // Ashling, Rimebound",
         "Avatar Aang // Aang, Master of Elements",
@@ -199,4 +201,73 @@ fn ashling_copying_avatar_aang_transforms_and_is_still_avatar_aang_that_turn() {
         assert_eq!(name_now(&t, ashling), after);
         assert_eq!(t.pt(ashling), (1, 3));
     }
+}
+
+/// https://bsky.app/profile/wotcmatt.bsky.social/post/3lz2znwtgtc2p and replies (Matt Tabak, Sep 17,
+/// 2025): entering transformed "should" just mean entering with the back face up; a card cast for its
+/// disturb cost does. Corruption of Towashi: "Whenever a permanent you control transforms or a
+/// permanent you control enters transformed, you may draw a card. Do this only once each turn." So
+/// does a token that's a copy of a permanent with its back face up (707.8a), but not a Clone of it,
+/// which isn't double-faced, nor an opponent's permanent.
+#[test]
+fn what_enters_with_its_back_face_up_enters_transformed() {
+    cr!("701.27h", "702.146b", "707.8a", "712.10");
+    interp!("mdfc-back-face-up-enters-transformed");
+    for name in [
+        "Corruption of Towashi",
+        "Baithook Angler",
+        "Cackling Counterpart",
+        "Clone",
+    ] {
+        supported(name);
+    }
+    let eddie = "Eddie Brock // Venom, Lethal Protector";
+    let towashi = || {
+        let mut t = game_of(2);
+        t.battlefield(P0, "Corruption of Towashi");
+        rich(&mut t, P0);
+        t
+    };
+    let draws = |t: &TestGame| triggers_on_stack(t, "enters transformed");
+    // Disturb.
+    let mut t = towashi();
+    let card = t.graveyard(P0, "Baithook Angler // Hook-Haunt Drifter");
+    let disturb = CastMethod::Keyword(KeywordKind::Disturb);
+    t.cast(P0, card).method(disturb).go();
+    t.resolve();
+    assert_eq!(name_now(&t, card), "Hook-Haunt Drifter");
+    assert_eq!(draws(&t), 1);
+    // A modal double-faced card cast as its back face, then a token and a Clone that copy it. (P0
+    // doesn't draw, so the ability can trigger again.)
+    let mut t = towashi();
+    let card = t.hand(P0, eddie);
+    t.cast(P0, card).method(CastMethod::Half(1)).go();
+    t.resolve();
+    assert_eq!(name_now(&t, card), "Venom, Lethal Protector");
+    assert_eq!(draws(&t), 1);
+    t.answer_yes(P0, false);
+    t.resolve_all();
+    let venom = t.g.current(card);
+    // (For the legend rule.)
+    t.battlefield(P0, "Mirror Gallery");
+    cast_new(&mut t, P0, "Cackling Counterpart", &[obj(venom)]);
+    t.resolve();
+    let token = tokens(&t, P0)[0];
+    assert_eq!(name_now(&t, token), "Venom, Lethal Protector");
+    assert_eq!(t.obj(token).face, FaceState::Back);
+    assert_eq!(draws(&t), 1);
+    t.answer_yes(P0, false);
+    t.resolve_all();
+    let clone = clone_of(&mut t, P0, venom);
+    assert_eq!(name_now(&t, clone), "Venom, Lethal Protector");
+    assert_eq!(draws(&t), 0);
+    // An opponent's.
+    let mut t = towashi();
+    t.set_step(P1, Step::PrecombatMain);
+    rich(&mut t, P1);
+    let card = t.hand(P1, eddie);
+    t.cast(P1, card).method(CastMethod::Half(1)).go();
+    t.resolve();
+    assert_eq!(name_now(&t, card), "Venom, Lethal Protector");
+    assert_eq!(draws(&t), 0);
 }
