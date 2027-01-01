@@ -66,7 +66,7 @@ impl Renderer<'_> {
 
     /// A player-performed action: (who, verb phrase in base form, whether "you" stays as
     /// the subject when it's the controller, e.g. "you gain 3 life").
-    fn actor_vp(&mut self, e: &Effect) -> Option<(PlayerRef, String, bool)> {
+    pub(super) fn actor_vp(&mut self, e: &Effect) -> Option<(PlayerRef, String, bool)> {
         Some(match e {
             Effect::Draw { who, n } => {
                 let (c, w) = self.counted(n, "card");
@@ -525,6 +525,7 @@ impl Renderer<'_> {
         self.new_clause();
         if let Some(s) = (self.one_off_effect(e))
             .or_else(|| self.trek_effect(e))
+            .or_else(|| self.history7_effect(e))
             .or_else(|| self.enters_with_by_type(e))
         {
             return s;
@@ -3505,11 +3506,18 @@ impl Renderer<'_> {
                     && v.iter().any(|x| matches!(x, Filter::Commander))
                     && v.iter().any(|x| matches!(x, Filter::OwnedBy(PlayerRel::You)))
                     && v.iter().any(|x| matches!(x, Filter::Spell)));
-                let f = self.noun_det(spell_filter, Det::A);
+                // "To cast an Aura spell this turn" (`kw/history_7.rs`).
+                let (spell_filter, this_turn) = super::history_7::this_turn_only(spell_filter);
+                let f = self.noun_det(&spell_filter, Det::A);
                 let f = if f.contains("spell") {
                     f
                 } else {
                     format!("{f} spell")
+                };
+                let f = if this_turn {
+                    format!("{f} this turn")
+                } else {
+                    f
                 };
                 // "that spell can't be countered" (Boseiju, Who Shelters All).
                 let uncounterable = matches!(&body.effect, Effect::Modify {
@@ -5617,6 +5625,7 @@ impl Renderer<'_> {
                 .or_else(|| self.pairs_seq(v, i))
                 .or_else(|| self.cards7_seq(v, i))
                 .or_else(|| self.libraries7_seq(v, i))
+                .or_else(|| self.history7_seq(v, i))
                 .or_else(|| self.combat7_seq(&v[i..]))
             {
                 parts.push(s);

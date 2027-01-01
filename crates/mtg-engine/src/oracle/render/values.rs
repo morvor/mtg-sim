@@ -900,6 +900,9 @@ impl Renderer<'_> {
         if let Some(s) = self.one_off_condition(c) {
             return s;
         }
+        if let Some(s) = self.history7_condition(c) {
+            return s;
+        }
         if let Some(s) = self.combat_procedure_condition(c) {
             return s;
         }

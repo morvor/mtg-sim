@@ -52,6 +52,34 @@ fn commander(name: &str, cost: &str, text: &str) -> Arc<CardDef> {
 }
 
 #[test]
+fn aura_cards_of_any_color_identity() {
+    // The Unluckiest Planeswalker (red): "Rulebreaker — A deck with this commander can have Aura
+    // cards of any color identity and any basic land cards."
+    cr!("903.3a", "903.5e", "702.103b", "712.6a");
+    let unluckiest = supported("The Unluckiest Planeswalker");
+    let allowed = [
+        "Pacifism",
+        "Curse of Leeches",
+        "Animate Dead",
+        "Unflinching Courage",
+        "Lightning Bolt",
+        "Plains",
+        "Snow-Covered Island",
+    ];
+    assert_eq!(kept_out(&unluckiest, &allowed, "Mountain"), [""; 0]);
+    let not_allowed = [
+        "Ghostly Prison",
+        // An Aura spell only when it's cast bestowed.
+        "Boon Satyr",
+        // Only its back face is an Aura.
+        "Binding Geist",
+        "Grizzly Bears",
+        "Tundra",
+    ];
+    assert_eq!(kept_out(&unluckiest, &not_allowed, "Mountain"), not_allowed);
+}
+
+#[test]
 fn creature_cards_of_a_mana_value_of_any_color_identity() {
     // Maular (green): "Rulebreaker — A deck with this commander can have creature cards with
     // mana value 7 or greater of any color identity and any basic land cards."

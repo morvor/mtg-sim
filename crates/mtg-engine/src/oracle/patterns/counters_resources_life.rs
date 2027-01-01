@@ -198,7 +198,7 @@ fn third_person_counters(who: &PlayerRef, p: &str) -> Option<Effect> {
     let r = p.strip_prefix("gets ")?;
     let (n, r) = parse_number(r)?;
     let (kind, r) = r.trim_start().split_once(' ')?;
-    if !matches!(kind, "poison" | "experience" | "rad") {
+    if !super::r122_player_counter_phrases::player_counter_kind(kind) {
         return None;
     }
     if !matches!(end(r), "counter" | "counters") {

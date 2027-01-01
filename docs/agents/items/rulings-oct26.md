@@ -59,8 +59,8 @@ Scryfall has it.
 
 ## Left open by rulings-oct26-2
 
-3 texts of two cards that aren't supported yet, both of cards7-history; whoever makes the card playable takes its rulings. The results to expect, worked
-out from the rulings and the CR before any run:
+3 texts of two cards that weren't supported yet, both of cards7-history. **Cited by cards7-history (Dec 31), whose tests play the results below and the row
+for Võx.** The results to expect, worked out from the rulings and the CR before any run:
 
 - All Good Things... (2 texts). The chapter IV ability looks at the cards exiled with this Saga (607.2a) that are still in exile as it resolves:
   - 10 life with no card, with one, and with two or three that have one card type in common (Grizzly Bears, Memnite and Dryad Arbor: creature); 0 for

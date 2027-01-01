@@ -342,6 +342,9 @@ pub enum Event {
         /// The value of X chosen for the cycling ability's cost, if it has an X, which
         /// abilities that trigger on the cycling refer to (CR 107.3e).
         x: Option<i32>,
+        /// The cycling ability on the stack.
+        #[serde(default)]
+        ability: Option<ObjectId>,
     },
     TurnedFaceUp {
         obj: ObjectId,

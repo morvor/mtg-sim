@@ -76,10 +76,21 @@ impl Cause {
 pub struct Performing {
     /// The spell or ability on the stack; `None` for a mana ability.
     pub obj: Option<ObjectId>,
-    /// Its controller.
-    pub by: PlayerId,
+    /// Its controller; `None` for the game rules ([`Performing::RULES`]).
+    pub by: Option<PlayerId>,
     /// Its cost is being paid; unset while a mana ability resolves.
     pub paying: bool,
+}
+
+impl Performing {
+    /// The game rules, while a spell or ability resolves: the life a player loses because
+    /// they were dealt damage (CR 120.3a) isn't lost because of the source of that damage, nor
+    /// of the spell or ability that had it dealt (release note on Sahir, Visitor in Darkness).
+    pub const RULES: Performing = Performing {
+        obj: None,
+        by: None,
+        paying: false,
+    };
 }
 
 /// What is [`Performing`] events now, and which of the events not yet checked for triggers
@@ -154,7 +165,7 @@ impl Game {
         if let Some(p) = self.performing.now {
             return Some(Cause {
                 obj: p.obj,
-                by: Some(p.by),
+                by: p.by,
             });
         }
         self.resolving.map(|r| Cause::of_source(self, Some(r)))
@@ -406,6 +417,15 @@ pub fn recipient(i: &EventInfo) -> Option<Entity> {
     i.object
         .map(Entity::Object)
         .or(i.recipient.or(i.player).map(Entity::Player))
+}
+
+/// The recipient of each damage event of a batch `trigger` matched; none for other events.
+pub fn damaged(trigger: &TriggerCond, events: &[EventInfo]) -> Vec<Entity> {
+    if !matches!(trigger, TriggerCond::DealsDamage { .. }) {
+        return vec![];
+    }
+    let each: Option<Vec<Entity>> = events.iter().map(recipient).collect();
+    each.unwrap_or_default()
 }
 
 /// The counters a batch of events put, of every kind: those one "one or more counters"
