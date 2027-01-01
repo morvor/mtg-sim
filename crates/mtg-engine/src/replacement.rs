@@ -1239,6 +1239,15 @@ impl Game {
                     .first_of(&keys)
                     .filter(|_| creation)
                     .and_then(|first| keys.iter().position(|k| *k == first));
+                // The effect a resolving spell's controller has already chosen.
+                let made = made.or_else(|| {
+                    let chosen = self.chosen_for_resolved_spell.take()?;
+                    let found = shown.iter().position(|c| c.text == chosen);
+                    if found.is_none() {
+                        self.chosen_for_resolved_spell = Some(chosen);
+                    }
+                    found
+                });
                 let options = self.replacement_options(&shown);
                 let n = options.len();
                 // CR 733.3: applying the others would keep a loop going.

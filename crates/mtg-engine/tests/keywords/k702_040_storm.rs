@@ -66,6 +66,7 @@ fn storm_counts_every_players_spells_even_countered_ones() {
 #[test]
 fn spells_cast_after_the_storm_spell_dont_count() {
     cr!("702.40a");
+    rulesguru!(112);
     let mut t = TestGame::new(2);
     bolt(&mut t, P0, P1);
     t.lands(P0, "Mountain", 2);

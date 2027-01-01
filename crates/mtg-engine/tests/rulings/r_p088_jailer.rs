@@ -292,6 +292,7 @@ fn a_card_without_abilities_in_the_graveyard_is_offered_by_the_abilities_of_its_
 #[test]
 fn yixlid_jailer_stops_abilities_that_trigger_from_the_graveyard() {
     cr!("603.6c", "603.10", "613.1f", "702.29a");
+    rulesguru!(196);
     ruling!(
         "Yixlid Jailer",
         "If an ability triggers when the object that has it is put into a graveyard from anywhere other than the battlefield, such as Krosan Tusker or Narcomoeba, that ability triggers from the graveyard. Yixlid Jailer stops those abilities from triggering at all. This includes abilities that trigger when a card is put into a graveyard \"from anywhere,\" even if that card was on the battlefield."

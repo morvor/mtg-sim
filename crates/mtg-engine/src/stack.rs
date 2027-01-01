@@ -2399,6 +2399,7 @@ impl Game {
                 etb: EtbInfo::default(),
                 source: None,
             });
+            self.chosen_for_resolved_spell = None;
             if let Some(new) = moved {
                 crate::kw::after_spell_resolved(self, id, new, by);
             }

@@ -407,6 +407,7 @@ fn flickerform_on_a_token_leaves_the_auras_in_exile() {
 #[test]
 fn flickerform_bestowed_auras_return_as_creatures() {
     cr!("400.7", "303.4h", "610.3c");
+    rulesguru!(604);
     ruling!(
         "Flickerform",
         "If the enchanted creature was enchanted by any Auras with bestow or any Licids, those cards will return to the battlefield unattached as creatures."

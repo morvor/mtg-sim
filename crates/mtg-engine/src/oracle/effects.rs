@@ -2094,6 +2094,20 @@ fn p_return(l: &str, b: &mut Builder) -> Option<Effect> {
             Filter::OwnedBy(PlayerRel::You),
         ]));
     }
+    // "Return it from your graveyard to ..." about a card an earlier instruction or the
+    // event put there: only if that's where it is (a card discarded with madness, or
+    // discarded or milled under Rest in Peace, is in exile; CR 608.2c).
+    if from_your_graveyard.is_some()
+        && matches!(what, Sel::Var(_) | Sel::TriggerObject | Sel::TriggerObjects)
+    {
+        what = Sel::Matching(
+            Box::new(what),
+            Filter::and(vec![
+                Filter::InZone(ZoneKind::Graveyard),
+                Filter::OwnedBy(PlayerRel::You),
+            ]),
+        );
+    }
     let t = from_your_graveyard.unwrap_or(t);
     let t = t
         .strip_prefix("from a graveyard")

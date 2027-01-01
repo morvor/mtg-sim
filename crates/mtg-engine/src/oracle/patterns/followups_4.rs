@@ -1433,7 +1433,14 @@ fn for_each_opponent_mill_return_unless(l: &str, _b: &mut Builder) -> Option<Eff
                 cost,
                 then: Box::new(Effect::Noop),
                 otherwise: Box::new(Effect::Move {
-                    what: Sel::Var(vars::DUG),
+                    // (Milled into exile, it isn't there to return.)
+                    what: Sel::Matching(
+                        Box::new(Sel::Var(vars::DUG)),
+                        Filter::and(vec![
+                            Filter::InZone(ZoneKind::Graveyard),
+                            Filter::OwnedBy(PlayerRel::You),
+                        ]),
+                    ),
                     to: Destination::zone(ZoneKind::Hand),
                 }),
             },

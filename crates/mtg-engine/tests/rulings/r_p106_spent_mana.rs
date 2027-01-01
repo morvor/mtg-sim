@@ -320,6 +320,7 @@ fn pyromancers_goggles_copy_has_the_same_mode() {
 #[test]
 fn domris_riot_mana_on_a_riot_creature_gives_two_riot_choices() {
     cr!("702.136a", "702.136b", "106.6");
+    rulesguru!(821);
     ruling!(
         "Domri, Chaos Bringer",
         "If a creature enters the battlefield with two instances of riot, you may choose to have it get two +1/+1 counters, one +1/+1 counter and haste, or two instances of haste."

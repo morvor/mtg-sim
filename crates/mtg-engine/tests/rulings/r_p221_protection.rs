@@ -350,6 +350,7 @@ fn teysas_protection_from_creatures_covers_creature_cards_in_other_zones() {
 #[test]
 fn teysas_trigger_doesnt_target() {
     cr!("702.16b", "603.2", "115.1");
+    rulesguru!(434);
     ruling!(
         "Teysa, Envoy of Ghosts",
         "Teysa’s last ability doesn’t target the creature. It will destroy a creature with hexproof or protection from white, for example."

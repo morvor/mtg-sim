@@ -298,7 +298,15 @@ impl Game {
     /// returns — not left for a later check that might come only after a player has
     /// received priority.
     pub fn flush_events(&mut self) {
-        if self.events.is_empty() || self.timing.flushing {
+        if self.timing.flushing {
+            return;
+        }
+        if self.events.is_empty() && !self.untils.is_empty() {
+            // A permanent that left the game phased out, with its owner, made no event
+            // (CR 702.26k), but what it exiled returns (CR 610.3).
+            crate::until::check_untils(self);
+        }
+        if self.events.is_empty() {
             return;
         }
         self.timing.flushing = true;

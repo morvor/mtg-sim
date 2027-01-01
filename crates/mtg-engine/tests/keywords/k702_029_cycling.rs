@@ -81,6 +81,7 @@ fn cycling_functions_only_while_the_card_is_in_a_hand() {
 #[test]
 fn a_permanent_with_cycling_has_an_activated_ability_that_isnt_a_mana_ability() {
     cr!("702.29b");
+    rulesguru!(200);
     assert_supported("Tsabo's Web");
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Tsabo's Web");
