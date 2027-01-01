@@ -1,11 +1,11 @@
 //! Plays a [`Scenario`] with the engine and compares its checks.
 
 use super::ask::{has_name, is_named, seat, Declared, Queued, Script, ScriptedPlayer};
-use super::{Custom, 
-    text, Act, Among, Attack, Check, Forbidden, Later, Name, Op, Placement, Queue, Refused, Say,
-    Scenario, Seat, Step, Target, When, Where,
-};
 use super::eval::{Seen, Val};
+use super::{
+    text, Act, Among, Attack, Check, Custom, Forbidden, Later, Name, Op, Placement, Queue, Refused,
+    Say, Scenario, Seat, Step, Target, When, Where,
+};
 use crate::game_guard::Progress;
 use mtg_engine::ability::{AbilityDef, AbilityKind};
 use mtg_engine::card::{CardDb, CardDef, Layout};
@@ -119,6 +119,9 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
         ..GameConfig::default()
     };
     let mut g = Game::new(config, decks, agents);
+    for (p, seat) in g.players.iter_mut().zip(&s.seats) {
+        p.name = seat.name.clone();
+    }
     g.logging = true;
     for (i, x) in s.seats.iter().enumerate() {
         g.players[i].life = x.life;
@@ -2131,8 +2134,12 @@ impl Runner {
             } => {
                 let id = self.one(Some(*s), name)?;
                 let g = &self.g;
-                let got =
-                    g.can_attack(id) && g.can_attack_target(id, Entity::Player(seat(*defender)));
+                let whom = seat(*defender);
+                let by = g.obj(id).controller;
+                let got = g.can_attack(id)
+                    && g.are_opponents(by, whom)
+                    && mtg_engine::combat::within_range(g, by, whom)
+                    && g.can_attack_target(id, Entity::Player(whom));
                 same(format!("{name:?} may attack P{defender}"), *is, got)
             }
             Check::InGame { seat: s, is } => {

@@ -206,6 +206,35 @@ fn pramikon_lets_players_attack_only_the_nearest_opponent_in_the_chosen_directio
     }
 }
 
+/// With a range of influence of one seat, the player across the table isn't affected: both
+/// of their neighbors may be attacked. Those next to the Pramikon's controller are.
+#[test]
+fn pramikon_doesnt_affect_a_player_out_of_its_controllers_range() {
+    cr!("801.10", "801.2a", "508.1c");
+    for (dir, next) in [(LEFT, P2), (RIGHT, P0)] {
+        let mut t = TestGame::with_config(
+            4,
+            GameConfig {
+                range_of_influence: Some(1),
+                ..GameConfig::free_for_all()
+            },
+        );
+        t.answer(P0, DecisionKind::Option, Answer::Index(dir));
+        t.enter(P0, "Pramikon, Sky Rampart");
+        let neighbors = t.battlefield(P1, "Grizzly Bears");
+        let across = t.battlefield(P2, "Grizzly Bears");
+        t.advance_to(P1, Step::BeginningOfCombat);
+        let targets = attack_targets(&mut t, neighbors);
+        assert_eq!(targets, [Entity::Player(next)], "{dir}");
+        t.advance_to(P2, Step::BeginningOfCombat);
+        let targets = attack_targets(&mut t, across);
+        assert_eq!(targets.len(), 2, "{dir}: {targets:?}");
+        for p in [P1, P3] {
+            assert!(targets.contains(&Entity::Player(p)), "{dir}");
+        }
+    }
+}
+
 #[test]
 fn two_pramikons_with_different_directions_stop_all_attacks_with_three_or_more_players() {
     cr!("508.1c");

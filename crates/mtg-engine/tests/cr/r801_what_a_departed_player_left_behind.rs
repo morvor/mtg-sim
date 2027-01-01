@@ -37,7 +37,10 @@ fn an_effect_outlasts_its_controller_at_a_table_with_limited_range() {
         "will prevent it from being untapped during its new controller’s next untap step"
     );
     for leaves in [false, true] {
-        assert!(stays_tapped(ranged(4, 1), leaves), "range 1, leaves: {leaves}");
+        assert!(
+            stays_tapped(ranged(4, 1), leaves),
+            "range 1, leaves: {leaves}"
+        );
         assert!(stays_tapped(TestGame::new(4), leaves), "leaves: {leaves}");
     }
 }

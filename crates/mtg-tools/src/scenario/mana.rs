@@ -144,6 +144,23 @@ fn in_pool(g: &Game, p: PlayerId) -> Option<Amounts> {
     Some(n)
 }
 
+/// An object as [`key`] tells it apart.
+fn look(g: &Game, id: mtg_engine::ObjectId) -> String {
+    let o = g.obj(id);
+    let (zone, counters, by) = (o.zone, &o.counters, o.controller);
+    format!("{}{zone:?}{}{counters:?}{by:?}", o.chars.name, o.tapped)
+}
+
+/// What tells two mana abilities apart: the object they're of and which of its abilities.
+fn which(g: &Game, a: &Action) -> Option<(String, usize)> {
+    let Action::Activate { source, ability } = a else {
+        return None;
+    };
+    let mut abilities = g.obj(*source).chars.abilities.iter();
+    let n = abilities.position(|d| d.uid == *ability)?;
+    Some((look(g, *source), n))
+}
+
 /// What tells two states apart: everything mana abilities change, objects that are alike
 /// being the same.
 fn key(g: &Game, p: PlayerId) -> String {
@@ -160,12 +177,7 @@ fn key(g: &Game, p: PlayerId) -> String {
                 && !matches!(o.zone, Zone::Library(_))
                 && g.is_live(mtg_engine::ObjectId(*i as u32))
         })
-        .map(|(_, o)| {
-            format!(
-                "{}{:?}{}{:?}{:?}",
-                o.chars.name, o.zone, o.tapped, o.counters, o.controller
-            )
-        })
+        .map(|(i, _)| look(g, mtg_engine::ObjectId(i as u32)))
         .collect();
     all.sort();
     format!("{pool:?}{}{all:?}", g.player(p).life)
@@ -190,7 +202,12 @@ fn amounts(g: &Game, p: PlayerId) -> Result<HashSet<Amounts>, String> {
     while let Some(g) = left.pop() {
         found.extend(in_pool(&g, p));
         let mut alike = HashSet::new();
+        // (One of several lands that are alike is as good as the others.)
+        let mut tried = HashSet::new();
         for a in mana_ability_actions(&g, p) {
+            if which(&g, &a).is_some_and(|w| !tried.insert(w)) {
+                continue;
+            }
             let cost = mana_of(&g, &a);
             let ways = match in_pool(&g, p) {
                 Some(pool) if cost > 0 => payments(&pool, cost),
@@ -248,9 +265,7 @@ pub fn said(s: &str) -> Option<BTreeSet<[u8; 6]>> {
         rest = more;
         let of: Vec<usize> = match one {
             "Any" => (0..5).collect(),
-            _ => vec![ManaType::ALL
-                .iter()
-                .position(|t| format!("{t:?}") == one)?],
+            _ => vec![ManaType::ALL.iter().position(|t| format!("{t:?}") == one)?],
         };
         let add = |a: &Amounts| {
             let a = *a;

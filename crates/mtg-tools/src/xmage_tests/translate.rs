@@ -731,25 +731,23 @@ impl Interp<'_> {
                     return Ok(Flow::Return(v));
                 }
             }
-            Stmt::While(c, body) => {
-                loop {
-                    match self.expr(c)? {
-                        V::Sym(..) => return self.as_long_as(c, &[], body),
-                        V::Bool(true) => {}
-                        V::Bool(false) => break,
-                        _ => return Err("a condition that isn't known".into()),
-                    }
-                    self.burn()?;
-                    self.loops.push(false);
-                    let r = self.stmt(body);
-                    self.loops.pop();
-                    match r? {
-                        Flow::Break => break,
-                        Flow::Return(v) => return Ok(Flow::Return(v)),
-                        _ => {}
-                    }
+            Stmt::While(c, body) => loop {
+                match self.expr(c)? {
+                    V::Sym(..) => return self.as_long_as(c, &[], body),
+                    V::Bool(true) => {}
+                    V::Bool(false) => break,
+                    _ => return Err("a condition that isn't known".into()),
                 }
-            }
+                self.burn()?;
+                self.loops.push(false);
+                let r = self.stmt(body);
+                self.loops.pop();
+                match r? {
+                    Flow::Break => break,
+                    Flow::Return(v) => return Ok(Flow::Return(v)),
+                    _ => {}
+                }
+            },
             Stmt::Return(e) => {
                 let v = match e {
                     Some(e) => self.expr(e)?,
@@ -777,6 +775,9 @@ impl Interp<'_> {
 
     fn switch(&mut self, of: &Expr, cases: &[(Option<Expr>, Vec<Stmt>)]) -> R<Flow> {
         let v = self.expr(of)?;
+        if matches!(v, V::Sym(..)) {
+            return self.switch_later(of, cases);
+        }
         let mut at = cases.iter().position(|(c, _)| c.is_none());
         for (i, (c, _)) in cases.iter().enumerate() {
             let is = match (c, &v) {
@@ -804,6 +805,34 @@ impl Interp<'_> {
             }
         }
         Ok(Flow::Next)
+    }
+
+    /// A `switch` on what only the game knows: one `if` after the other, if no case goes on
+    /// to the next.
+    fn switch_later(&mut self, of: &Expr, cases: &[(Option<Expr>, Vec<Stmt>)]) -> R<Flow> {
+        let mut ifs: Option<Box<Stmt>> = None;
+        for (i, (c, body)) in cases.iter().enumerate().rev() {
+            let last = i + 1 == cases.len();
+            let body = match body.split_last() {
+                Some((Stmt::Break, body)) => body,
+                _ if last => &body[..],
+                _ => return Err("a switch whose cases go on to the next".into()),
+            };
+            let body = Box::new(Stmt::Block(body.to_vec()));
+            ifs = Some(match c {
+                None if last => body,
+                None => return Err("a switch whose default isn't last".into()),
+                Some(c) => {
+                    let of = Some(Box::new(of.clone()));
+                    let is = Expr::Call(of, "equals".into(), vec![c.clone()]);
+                    Box::new(Stmt::If(is, body, ifs))
+                }
+            });
+        }
+        match ifs {
+            Some(s) => self.stmt(&s),
+            None => Ok(Flow::Next),
+        }
     }
 
     fn for_loop(
@@ -1257,7 +1286,12 @@ impl Interp<'_> {
             [m, rest @ ..]
                 if n.starts_with("assert")
                     && (class.is_some() || t.is_none())
-                    && rest.len() >= if n.contains("quals") || n.contains("Same") { 2 } else { 1 }
+                    && rest.len()
+                        >= if n.contains("quals") || n.contains("Same") {
+                            2
+                        } else {
+                            1
+                        }
                     && self.method(n, &[], 0).is_none()
                     && !matches!(m, Expr::Str(_) | Expr::Name(_)) =>
             {
@@ -1305,7 +1339,10 @@ impl Interp<'_> {
 
     /// The first argument of an assertion: what it is if it can be said, else a message.
     fn message(&mut self, m: &Expr) -> R<Value> {
-        let text = |e: &Expr| matches!(e, Expr::Binary("+", ..)) || matches!(e, Expr::Call(Some(t), f, _) if f == "format" && matches!(&**t, Expr::Name(c) if c == "String"));
+        let text = |e: &Expr| {
+            matches!(e, Expr::Binary("+", ..))
+                || matches!(e, Expr::Call(Some(t), f, _) if f == "format" && matches!(&**t, Expr::Name(c) if c == "String"))
+        };
         match text(m) {
             true => Ok(self
                 .purely(|me| me.expr(m))
@@ -1371,9 +1408,7 @@ impl Interp<'_> {
                 };
                 return self.operator("==", &named(a), &named(b));
             }
-            ("Objects", "equals", [a, b])
-                if matches!(a, V::Sym(..)) || matches!(b, V::Sym(..)) =>
-            {
+            ("Objects", "equals", [a, b]) if matches!(a, V::Sym(..)) || matches!(b, V::Sym(..)) => {
                 return self.operator("==", a, b)
             }
             ("Objects", "nonNull", [a @ V::Sym(..)]) => return self.operator("!=", a, &V::Null),
@@ -1491,7 +1526,9 @@ impl Interp<'_> {
             }
             (V::List(_), "stream", []) => v,
             (V::List(l), "count", []) => V::Int(l.len() as i64),
-            (V::List(l), "distinct", []) if l.iter().all(|x| matches!(x, V::Int(_) | V::Str(_))) => {
+            (V::List(l), "distinct", [])
+                if l.iter().all(|x| matches!(x, V::Int(_) | V::Str(_))) =>
+            {
                 let same = |a: &Value, b: &Value| match (a, b) {
                     (V::Int(a), V::Int(b)) => a == b,
                     (V::Str(a), V::Str(b)) => a == b,
@@ -1548,6 +1585,11 @@ impl Interp<'_> {
                 [V::Str(cost), V::Int(n)] => V::Str(format!("{cost}: Monstrosity {n}")),
                 _ => return Err("the text of a MonstrosityAbility".into()),
             },
+            (V::Const(c, k), "toString", [])
+                if c == "ModeChoice" && (k == "LEFT" || k == "RIGHT") =>
+            {
+                V::Str(k.to_lowercase())
+            }
             (V::Const(c, k), "getDescription" | "toString", []) if c == "SubType" => {
                 V::Str(subtype(k))
             }

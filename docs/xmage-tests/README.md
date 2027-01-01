@@ -92,6 +92,25 @@ What a test can ask for beyond playing cards (each with a case in `scenario/test
 - A player given as a target who can't be one (hexproof) is left open, as an attack the rules don't allow: the checks say what comes of it.
 - A spell is cast face down or for bestow only if the test says so; "can be played" means in any way.
 
+- *Values of the game.* Nothing is played while a test is read, so what it looks up (a permanent's power, whose turn it is, how many cards a library has)
+  is written down as an expression (`scenario/code.rs`) that `scenario/eval.rs` works out when the game is there: at the end, or at the step and for the
+  player of a `runCode`. It can name a permanent by name and controller, the objects of a zone, the players, the stack, the attackers, and ask for what the rules give them
+  (name, types, colors, abilities, counters, attachments, ...), compare, count, filter and go through lists, keep values, and choose between two checks. What changes the game from
+  inside isn't part of it. A name nothing in the game has makes the check one of nothing (`open`), and a value asked of something that isn't there fails.
+- *Cards made up for the test*: a custom card with its types, cost, size and Oracle-like text, compiled like any other card (`xmage_tests/translate/custom.rs` maps
+  the constructors, each only with the arguments it knows; what an effect class does is read in XMage's source). If our compiler can't read all of the text, the test is `untranslated`. Two cards made up with one name are told apart by a suffix.
+- *The mana a player could have* (`scenario/mana.rs`): every order and choice of the mana abilities they can activate is tried on copies of the game, up to 12,000 states of it; the
+  amounts that no other way exceeds are compared with those the test lists. Mana of limited use is left out.
+- *Paying by hand* (`disableManaAutoPayment`): only mana already in the pool pays, and the colors a test names one by one must be what was spent. What it doesn't pay with mana is
+  paid by the creatures, artifacts or cards it then names (convoke, improvise, delve).
+
+More about the answers:
+
+- "Yes" or "no" is never about which cards to scry or surveil. One answer names all the cards to put away; those put on top or on the bottom are then ordered one by one, the last without an answer.
+- A kicker nobody says anything about isn't paid. Phyrexian mana nobody says anything about is paid with life only if the player may and can.
+- A player who has left the game waits for nothing. A merged permanent's text is that of all its cards.
+- A test that says every choice has to be given (strict) and does nothing else than let the game go by passes if the game asked nothing.
+
 An ability a test names by the beginning of its text is the one with that text, never another that only costs the same. "Can be played" means that it can be finished, targets, costs and all. A power and
 toughness of 0/0 is also how a test says that something has none (208.3).
 

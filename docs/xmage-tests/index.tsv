@@ -2654,11 +2654,11 @@ cards/copy/SpelltwineTest#testCopyCards	pass
 cards/copy/SpelltwineTest#testCopyCardsMirari	pass		
 cards/copy/SplinterTwinTest#testCopyCreature	pass		
 cards/copy/TheMimeoplasmTest#testCloneMimeoplasm	pass		
-cards/copy/TokenCopyTest#testBackFromTheBrink	untranslated		the operator == of a value and a string
-cards/copy/TokenCopyTest#testBackFromTheBrinkTransform	untranslated		the operator == of a value and a string
-cards/copy/TokenCopyTest#testCopyDFC	untranslated		the operator == of a value and a string
-cards/copy/TokenCopyTest#testCopyDFCAndTransform	untranslated		the operator == of a value and a string
-cards/copy/TokenCopyTest#testCopyTransformedDFC	untranslated		the operator == of a value and a string
+cards/copy/TokenCopyTest#testBackFromTheBrink	pass		
+cards/copy/TokenCopyTest#testBackFromTheBrinkTransform	pass		
+cards/copy/TokenCopyTest#testCopyDFC	pass		
+cards/copy/TokenCopyTest#testCopyDFCAndTransform	pass		
+cards/copy/TokenCopyTest#testCopyTransformedDFC	pass		
 cards/copy/UltronArtificialMalevolenceTest#testCopyArtifactCreature	pass		
 cards/copy/UltronArtificialMalevolenceTest#testCopyFromLastKnownInformation	pass		
 cards/copy/UltronArtificialMalevolenceTest#testCopyNontokenArtifact	pass		
@@ -3107,7 +3107,7 @@ cards/dungeons/DungeonTest#test__HamaPasharRuinSeeker_DontDoubleOpponent	pass
 cards/dungeons/DungeonTest#test__HamaPasharRuinSeeker_DoubleController	pass		
 cards/dungeons/DungeonTest#test__LostMineOfPhandelver_multipleTurns	pass		
 cards/dungeons/DungeonTest#test__LostMineOfPhandelver_rollback	pass		
-cards/dungeons/DungeonTest#test__LostMineOfPhandelver_rollbackDifferentChoice	fail		P0 "Silvercoat Lion" power/toughness: expected 3/3, got [2/2]
+cards/dungeons/DungeonTest#test__LostMineOfPhandelver_rollbackDifferentChoice	pass		
 cards/dungeons/DungeonTest#test__LostMineOfPhandelver_room1	pass		
 cards/dungeons/DungeonTest#test__LostMineOfPhandelver_room2	pass		
 cards/dungeons/DungeonTest#test__LostMineOfPhandelver_room3	pass		
@@ -4044,7 +4044,7 @@ cards/rules/CastSpellEntersBattlefieldMultiPartTest#test_CastDayboundHumanAtNigh
 cards/rules/CastSpellEntersBattlefieldMultiPartTest#test_PutDayboundWithoutCastingAtNight_CycleOfLife	pass		
 cards/rules/CastSpellOptionDuringResolutionTest#test_CastAdventureDuringResolution_ChandraTorchOfDefiance	pass		
 cards/rules/CastSpellOptionDuringResolutionTest#test_CastAdventureDuringResolution_ConduitOfWorlds	pass		
-cards/rules/CastSpellOptionDuringResolutionTest#test_CastAdventureDuringResolution_DungeonOfTheMadMage	fail		P1 never did (T1 PrecombatMain): WaitStack { one: false }
+cards/rules/CastSpellOptionDuringResolutionTest#test_CastAdventureDuringResolution_DungeonOfTheMadMage	pass		
 cards/rules/CastSpellOptionDuringResolutionTest#test_CastAdventureDuringResolution_MosswortBridge	pass		
 cards/rules/CastSpellOptionDuringResolutionTest#test_CastAdventureDuringResolution_OgreBattlecaster	pass		
 cards/rules/CastSpellOptionDuringResolutionTest#test_CastAdventureDuringResolution_PossibilityStorm	pass		
@@ -4680,10 +4680,10 @@ cards/single/bot/SoundwaveSonicSpyTest#testOddManaValueCreatesRavage	pass
 cards/single/bot/SoundwaveSonicSpyTest#testOnlyDamagedPlayerGraveyard	pass		
 cards/single/bot/SoundwaveSonicSpyTest#testTwoTriggersOnStackOnlyFirstConverts	pass		
 cards/single/brc/KaylasMusicBoxTest#testEffect	pass		
-cards/single/brc/RootpathPurifierTest#testChangeSupertypeInLibrary	untranslated		StaticFilters.FILTER_CONTROLLED_PERMANENT_LAND
+cards/single/brc/RootpathPurifierTest#testChangeSupertypeInLibrary	pass		
 cards/single/brc/RootpathPurifierTest#testRemove	pass		
-cards/single/brc/RootpathPurifierTest#testSearchToBattlefield	untranslated		StaticFilters.FILTER_CONTROLLED_PERMANENT_LAND
-cards/single/brc/RootpathPurifierTest#testSearchToHand	untranslated		StaticFilters.FILTER_CONTROLLED_PERMANENT_LAND
+cards/single/brc/RootpathPurifierTest#testSearchToBattlefield	pass		
+cards/single/brc/RootpathPurifierTest#testSearchToHand	pass		
 cards/single/bro/HurkylMasterWizardTest#test_TakeCardForEachCastType	pass		
 cards/single/bro/HurkylMasterWizardTest#test_TakeCardOfCastType	pass		
 cards/single/bro/HurkylMasterWizardTest#test_TakeNothingWithoutCardOfCastType	pass		
@@ -4770,10 +4770,10 @@ cards/single/c19/ChainerNightmareAdeptTest#testChainerTwice	pass		open: an answe
 cards/single/c19/ElshaOfTheInfiniteTest#test_MustApplyToTopCardOnly	pass		
 cards/single/c19/GiftOfDoomTest#test_TurnFaceUpAndAttach	pass		
 cards/single/c19/GiftOfDoomTest#test_TurnFaceUpAndAttach_ThenReturnFromGraveyard	pass		
-cards/single/c19/PramikonSkyRampartTest#chooseLeft	untranslated		the method toString of ModeChoice
-cards/single/c19/PramikonSkyRampartTest#chooseRight	untranslated		the method toString of ModeChoice
-cards/single/c19/PramikonSkyRampartTest#doublePramikon	untranslated		the method toString of ModeChoice
-cards/single/c19/PramikonSkyRampartTest#doublePramikonOther	untranslated		the method toString of ModeChoice
+cards/single/c19/PramikonSkyRampartTest#chooseLeft	fail		T3 DeclareAttackers "Catacomb Crocodile" may attack P2: expected false, got true
+cards/single/c19/PramikonSkyRampartTest#chooseRight	fail		T3 DeclareAttackers "Catacomb Crocodile" may attack P2: expected false, got true
+cards/single/c19/PramikonSkyRampartTest#doublePramikon	pass		
+cards/single/c19/PramikonSkyRampartTest#doublePramikonOther	pass		
 cards/single/c20/DeflectingSwatTest#test_CloneOfCommander_CannotCastFree	pass		
 cards/single/c20/DeflectingSwatTest#test_MeldedCommander_CastFree	pass		open: an answer nobody asked for (2 times)
 cards/single/c20/DeflectingSwatTest#test_MutatedCommanderOver_CastFree	pass		
@@ -6863,9 +6863,9 @@ cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeOneConniveLandFromLib	pass	
 cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeOneConniveNonLandFromHand	pass		open: an answer nobody asked for
 cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeOneConniveNonLandFromLib	pass		open: an answer nobody asked for
 cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeOneThatGetsKilled	pass		open: an answer nobody asked for
-cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeTwoConniveMixed	fail		P0 graveyard: expected 3, got 2
-cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeTwoConniveMixedOtherOrder	fail		P0 graveyard: expected 3, got 2
-cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeTwoWithControlChange	fail		P1 graveyard: expected 3, got 2
+cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeTwoConniveMixed	pass		open: an answer nobody asked for
+cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeTwoConniveMixedOtherOrder	pass		open: an answer nobody asked for
+cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeTwoWithControlChange	pass		open: an answer nobody asked for (2 times)
 cards/single/ncc/LethalSchemeTest#LethalSchemeNoConvoke	pass		
 cards/single/ncc/MariTheKillingQuillTest#testDrawAndTreasure	pass		
 cards/single/ncc/MariTheKillingQuillTest#testExiledWithCounter	pass		
@@ -9440,9 +9440,9 @@ testapi/PlayerExpectedErrorsApiTest#maximumBlockNotReachedTest	untranslated		a t
 testapi/PlayerExpectedErrorsApiTest#minimumBlockNotReachedTest	pass		
 testapi/WaitStackResolvedApiTest#test_Abilities	pass		
 testapi/WaitStackResolvedApiTest#test_Spells	pass		
-turnmod/ExtraTurnsTest#test_EmrakulMustGiveExtraTurn_OnOpponentTurn	untranslated		currentGame.isExtraTurn
-turnmod/ExtraTurnsTest#test_EmrakulMustGiveExtraTurn_OnOwnTurn	untranslated		currentGame.isExtraTurn
-turnmod/ExtraTurnsTest#test_MiracledTemporalMastery_MustGives2ExtraTurnsWithCopy	untranslated		currentGame.isExtraTurn
+turnmod/ExtraTurnsTest#test_EmrakulMustGiveExtraTurn_OnOpponentTurn	pass		
+turnmod/ExtraTurnsTest#test_EmrakulMustGiveExtraTurn_OnOwnTurn	pass		
+turnmod/ExtraTurnsTest#test_MiracledTemporalMastery_MustGives2ExtraTurnsWithCopy	pass		
 turnmod/SkipTurnTest#testEaterOfDays	pass		
 utils/BoostCountTest#test_BoostCountSigns	untranslated		the base class (none)
 utils/BoostCountTest#test_DynamicBoostCountSigns	untranslated		the base class (none)
@@ -9484,7 +9484,7 @@ utils/ManaOptionsTest#testAdarkarWastes	pass
 utils/ManaOptionsTest#testArcumsAstrolabe	pass		
 utils/ManaOptionsTest#testCabalCoffers1	pass		
 utils/ManaOptionsTest#testCabalCoffers2	pass		
-utils/ManaOptionsTest#testCascadingCataracts	fail		no end within the time limit, at None
+utils/ManaOptionsTest#testCascadingCataracts	fail		too many ways to have mana to look at
 utils/ManaOptionsTest#testCascadingCataractsN	ignored		
 utils/ManaOptionsTest#testCharmedPedant	fail		P0 mana to have: expected {C}{C}, could: {C}
 utils/ManaOptionsTest#testCryptGhast	pass		

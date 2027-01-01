@@ -86,7 +86,8 @@ fn mana_to_have() {
         (A, Battlefield, "Mountain", 1),
         (A, Battlefield, "Karplusan Forest", 1),
     ];
-    let of = |options: &[&str], size| played(true, lands, vec![end_of_main(), to_have(options, size)]);
+    let of =
+        |options: &[&str], size| played(true, lands, vec![end_of_main(), to_have(options, size)]);
     clean(&of(&["{R}{R}", "{G}{R}", "{C}{R}"], Some(3)));
     clean(&of(&["{R}{G}"], None));
     // (One that isn't there, and one not listed.)
@@ -103,7 +104,8 @@ fn mana_to_have_for_mana() {
         (A, Battlefield, "Mountain", 1),
         (A, Battlefield, "Island", 1),
     ];
-    let of = |options: &[&str], size| played(true, lands, vec![end_of_main(), to_have(options, size)]);
+    let of =
+        |options: &[&str], size| played(true, lands, vec![end_of_main(), to_have(options, size)]);
     clean(&of(&["{R}{G}{W}", "{U}{G}{W}", "{R}{U}"], Some(3)));
     assert!(!of(&["{R}{U}{G}{W}"], None).failures.is_empty());
 }
@@ -156,4 +158,59 @@ fn who_leaves_has_no_priority() {
         life(2, 18),
     ];
     clean(&played_at(table, &["Ann", "Bob", "Cid"], true, cards, ops));
+}
+
+/// Who pays by hand says first what they pay with mana: the rest is for the creatures to
+/// convoke, though there is mana for all of it.
+#[test]
+fn convoke_paid_by_hand() {
+    let cards = &[
+        (A, Battlefield, "Swamp", 3),
+        (A, Battlefield, "Grizzly Bears", 1),
+        (A, Hand, "Markov Baron", 1),
+    ];
+    let ops = |black: u32| {
+        let mut ops = vec![Op::ByHand { seat: A }];
+        ops.extend((0..3).map(|_| tap_for_mana("{T}: Add {B}")));
+        ops.extend([
+            cast(A, "Markov Baron", vec![]),
+            choice(pick("Black")),
+            choice(pick("Black")),
+            target(pick("Grizzly Bears")),
+            wait(),
+            mana(A, 'B', black),
+            end_of_main(),
+            permanents(A, "Markov Baron", 1),
+        ]);
+        ops
+    };
+    clean(&played(true, cards, ops(1)));
+    fails(&played(true, cards, ops(0)), "1");
+}
+
+/// One answer names all the cards to put on the bottom; the next one is another question's.
+#[test]
+fn cards_put_on_the_bottom_at_once() {
+    let cards = &[
+        (A, Battlefield, "Island", 1),
+        (A, Battlefield, "Mountain", 3),
+        (B, Battlefield, "Island", 1),
+        (B, Battlefield, "Forest", 1),
+        (A, Hand, "Stone Rain", 1),
+        (A, Hand, "Preordain", 1),
+        (A, Library, "Forest", 2),
+    ];
+    let ops = |n: u32| {
+        vec![
+            cast(A, "Preordain", vec![]),
+            target(pick("Forest")),
+            wait(),
+            cast(A, "Stone Rain", vec![]),
+            target(pick("Forest")),
+            end_of_main(),
+            permanents(B, "Forest", n),
+        ]
+    };
+    clean(&played(true, cards, ops(0)));
+    fails(&played(true, cards, ops(1)), "0");
 }

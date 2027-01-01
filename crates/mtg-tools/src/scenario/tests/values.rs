@@ -62,7 +62,9 @@ fn a_permanent() {
         there("Grizzly Bears:1", A).of(Attr::Permanent),
         creatures.clone().of(Attr::Size).same(Expr::Int(2)),
         creatures.of(Attr::Contains(Box::new(bears()))),
-        there("Bonesplitter", B).of(Attr::AttachedTo).same(Expr::Nothing),
+        there("Bonesplitter", B)
+            .of(Attr::AttachedTo)
+            .same(Expr::Nothing),
     ]));
 }
 
@@ -72,11 +74,20 @@ fn what_is_not_so() {
     let o = of_bears(vec![bears().of(Attr::Power).same(Expr::Int(2))]);
     fails(&o, "expected 3, got 2");
     fails(&of_bears(vec![bears().of(Attr::Tapped)]), "not so");
-    fails(&of_bears(vec![there("Shock", A).of(Attr::Tapped)]), "no permanent");
-    fails(&of_bears(vec![there("Grizzly Bears:2", A).of(Attr::Permanent)]), "no permanent");
+    fails(
+        &of_bears(vec![there("Shock", A).of(Attr::Tapped)]),
+        "no permanent",
+    );
+    fails(
+        &of_bears(vec![there("Grizzly Bears:2", A).of(Attr::Permanent)]),
+        "no permanent",
+    );
     // (Nothing has no power, whatever would be expected of it.)
     let on = there("Bonesplitter", B).of(Attr::AttachedTo);
-    fails(&of_bears(vec![on.of(Attr::Power).same(Expr::Int(2)).negated()]), "of nothing");
+    fails(
+        &of_bears(vec![on.of(Attr::Power).same(Expr::Int(2)).negated()]),
+        "of nothing",
+    );
     let wrong = Op::Code(Code::Expect(
         bears().of(Attr::Name).same(text("Grizzly Bears")).negated(),
         "the name".into(),

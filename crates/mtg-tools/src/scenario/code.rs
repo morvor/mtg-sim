@@ -84,6 +84,8 @@ pub enum Of {
     /// Every card there is, wherever it is.
     Cards,
     Turn,
+    /// Whether the turn is an extra one.
+    ExtraTurn,
     /// The step, as scenarios name it.
     Step,
     Active,

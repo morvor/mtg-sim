@@ -8,9 +8,7 @@ use mtg_engine::game::{Game, GameResult};
 use mtg_engine::mana::ManaType;
 use mtg_engine::multiplayer::range::player_in_range;
 use mtg_engine::object::{FaceState, ObjKind, Zone};
-use mtg_engine::types::{
-    subtype_kind, CardType, Color, Entity, ObjectId, PlayerId, Supertype,
-};
+use mtg_engine::types::{subtype_kind, CardType, Color, Entity, ObjectId, PlayerId, Supertype};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -183,9 +181,12 @@ impl Runner {
             let names: Vec<String> = names
                 .filter(|(n, _)| !self.known(n))
                 .map(|(n, _)| format!("nothing is named {n:?}"))
-                .chain(seen.texts.into_iter().filter(|(_, is)| !is).map(|(t, _)| {
-                    format!("no ability reads {t:?}")
-                }))
+                .chain(
+                    seen.texts
+                        .into_iter()
+                        .filter(|(_, is)| !is)
+                        .map(|(t, _)| format!("no ability reads {t:?}")),
+                )
                 .chain(seen.unknown)
                 .collect();
             match names.is_empty() {
@@ -207,7 +208,10 @@ impl Runner {
             _ => None,
         };
         let Some((c, a, b, not)) = sides else {
-            return Err(format!("{of}not so: {}", super::ask::brief(&format!("{e:?}"), 200)));
+            return Err(format!(
+                "{of}not so: {}",
+                super::ask::brief(&format!("{e:?}"), 200)
+            ));
         };
         let a = self.value(a, at, fuel).map(|v| self.show(&v));
         let b = self.value(b, at, fuel).map(|v| self.show(&v));
@@ -462,6 +466,7 @@ impl Eval<'_> {
                 objects(g.objects.iter().filter(card).map(|o| o.id))
             }
             Of::Turn => int(g.turn.number),
+            Of::ExtraTurn => Val::Bool(g.turn.extra),
             Of::Step => Val::Text(format!("{:?}", g.turn.step)),
             Of::Active => Val::Player(g.turn.active),
             Of::Monarch => g.monarch.map_or(Val::Nothing, Val::Player),
@@ -628,9 +633,8 @@ impl Eval<'_> {
             Attr::Has(k) => return yes(has_keyword(g, id, k)?),
             Attr::Abilities(k) => {
                 let all = abilities_of(g, id, k)?;
-                let one = |x: &mtg_engine::ability::Ability| {
-                    Val::Ability(id, x.uid, text::ability(x))
-                };
+                let one =
+                    |x: &mtg_engine::ability::Ability| Val::Ability(id, x.uid, text::ability(x));
                 Val::List(all.iter().map(one).collect())
             }
             Attr::Plain => return yes(o.chars.abilities.is_empty()),
@@ -665,9 +669,7 @@ impl Eval<'_> {
             Attr::InGame => Val::Bool(x.in_game()),
             Attr::Lost => Val::Bool(x.has_lost),
             Attr::Left => Val::Bool(!x.in_game()),
-            Attr::Won => Val::Bool(
-                matches!(&g.result, Some(GameResult::Win(v)) if v.contains(&p)),
-            ),
+            Attr::Won => Val::Bool(matches!(&g.result, Some(GameResult::Win(v)) if v.contains(&p))),
             Attr::RingBearer => x.ring_bearer.map_or(Val::Nothing, Val::Object),
             Attr::RingLevel => int(x.ring_level),
             Attr::TopRevealed => Val::Bool(

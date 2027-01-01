@@ -206,13 +206,7 @@ impl Interp<'_> {
     /// Sets a variable of the test that holds `old`: what's kept for it changes. `None` if
     /// that isn't how it is kept. `outer`: it's from outside an `if` or a loop that depends
     /// on the game.
-    pub(super) fn reassign(
-        &mut self,
-        name: &str,
-        old: &Value,
-        v: Value,
-        outer: bool,
-    ) -> R<Value> {
+    pub(super) fn reassign(&mut self, name: &str, old: &Value, v: Value, outer: bool) -> R<Value> {
         if let (Some(n), 0) = (Self::kept(old), self.pure) {
             let n = n.to_string();
             let e = self.to_expr(&v)?;
@@ -246,7 +240,11 @@ impl Interp<'_> {
         for n in names {
             let scopes = self.scopes();
             let local = scopes.iter().rposition(|s| s.contains_key(&n));
-            let own = || self.chain.iter().any(|c| c.fields.iter().any(|f| f.name == n));
+            let own = || {
+                self.chain
+                    .iter()
+                    .any(|c| c.fields.iter().any(|f| f.name == n))
+            };
             if local.is_none() && !own() {
                 continue;
             }
@@ -477,7 +475,15 @@ impl Interp<'_> {
     fn each(&mut self, of: Expr, ty: &Ty, how: How, f: &Value) -> R<(Expr, Ty)> {
         let (v, by, t) = self.by(f, ty)?;
         let of = Box::new(of);
-        Ok((Expr::Each { of, var: v, how, by }, t))
+        Ok((
+            Expr::Each {
+                of,
+                var: v,
+                how,
+                by,
+            },
+            t,
+        ))
     }
 
     pub(super) fn instance_of(&mut self, v: &Value, class: &str) -> R<Value> {
@@ -501,7 +507,9 @@ impl Interp<'_> {
                 let on = e.clone().of(Attr::Zone).same(*text("stack"));
                 both(on, e.clone().of(Attr::Spell).negated())
             }
-            (Ty::Ability, "MageSingleton" | "Ability") => return Err(format!("instanceof {class}")),
+            (Ty::Ability, "MageSingleton" | "Ability") => {
+                return Err(format!("instanceof {class}"))
+            }
             (Ty::Ability, _) => {
                 let k = ability_kind(&V::Const(class.to_string(), "class".into()))?;
                 return Ok(sym(e.clone().of(Attr::OfKind(k)), Ty::Bool));
@@ -525,7 +533,11 @@ impl Interp<'_> {
             }
         }
         // (A text made of them: of what has one.)
-        if op == "+" && [a, b].iter().any(|x| matches!(x, V::Str(_) | V::Sym(_, Ty::Text))) {
+        if op == "+"
+            && [a, b]
+                .iter()
+                .any(|x| matches!(x, V::Str(_) | V::Sym(_, Ty::Text)))
+        {
             return Ok(sym(
                 Expr::Joined(vec![self.to_expr(a)?, self.to_expr(b)?]),
                 Ty::Text,
@@ -659,9 +671,7 @@ impl Interp<'_> {
                     "FILTER_PERMANENT" => continue,
                     "FILTER_PERMANENT_CREATURE" | "FILTER_PERMANENT_CREATURES" => is("Creature")?,
                     "FILTER_LAND" | "FILTER_LANDS" => is("Land")?,
-                    "FILTER_CONTROLLED_PERMANENT_LAND" if args.iter().any(is_player) => {
-                        is("Land")?
-                    }
+                    "FILTER_CONTROLLED_PERMANENT_LAND" if args.iter().any(is_player) => is("Land")?,
                     "FILTER_PERMANENT_ARTIFACT" => is("Artifact")?,
                     "FILTER_PERMANENT_ENCHANTMENT" => is("Enchantment")?,
                     "FILTER_PERMANENT_PLANESWALKER" => is("Planeswalker")?,
@@ -723,6 +733,7 @@ impl Interp<'_> {
             ("", "getCard", [x]) => sym(self.to_expr(x)?, Ty::Object),
             ("", "getCommand", []) => sym(of(Of::Command), objects()),
             ("", "getTurnNum", []) => sym(of(Of::Turn), Ty::Int),
+            ("", "isExtraTurn", []) => sym(of(Of::ExtraTurn), Ty::Bool),
             ("", "getTurnStepType", []) => sym(of(Of::Step), Ty::Text),
             ("", "getActivePlayerId", []) => sym(of(Of::Active), Ty::Player),
             ("", "isActivePlayer", [p]) => {
@@ -730,9 +741,7 @@ impl Interp<'_> {
                 sym(of(Of::Active).same(p), Ty::Bool)
             }
             ("", "getMonarchId", []) => sym(of(Of::Monarch), Ty::Maybe(Box::new(Ty::Player))),
-            ("", "getInitiativeId", []) => {
-                sym(of(Of::Initiative), Ty::Maybe(Box::new(Ty::Player)))
-            }
+            ("", "getInitiativeId", []) => sym(of(Of::Initiative), Ty::Maybe(Box::new(Ty::Player))),
             ("", "hasDayNight", []) => sym(is_nothing(of(Of::Day)).negated(), Ty::Bool),
             ("", "checkDayNight", [V::Bool(day)]) => {
                 sym(of(Of::Day).same(Expr::Bool(*day)), Ty::Bool)
@@ -745,17 +754,14 @@ impl Interp<'_> {
                 V::Unit
             }
             ("", "getZone", [x]) => sym(self.to_expr(x)?.of(Attr::Zone), Ty::Text),
-            ("combat", "getAttackers", []) => {
-                sym(of(Of::Attackers), Ty::Set(Box::new(Ty::Object)))
-            }
-            ("combat", "getBlockers", []) => {
-                sym(of(Of::Blocking), Ty::Set(Box::new(Ty::Object)))
-            }
+            ("combat", "getAttackers", []) => sym(of(Of::Attackers), Ty::Set(Box::new(Ty::Object))),
+            ("combat", "getBlockers", []) => sym(of(Of::Blocking), Ty::Set(Box::new(Ty::Object))),
             ("combat", "getGroups", []) => sym(of(Of::Attackers), Ty::List(Box::new(Ty::Group))),
             ("combat", "findGroup", [x]) => sym(self.to_expr(x)?, Ty::Group),
-            ("combat", "getDefenderId", [x]) => {
-                sym(self.to_expr(x)?.of(Attr::Defender), Ty::Maybe(Box::new(Ty::Any)))
-            }
+            ("combat", "getDefenderId", [x]) => sym(
+                self.to_expr(x)?.of(Attr::Defender),
+                Ty::Maybe(Box::new(Ty::Any)),
+            ),
             (
                 "battlefield",
                 "getAllActivePermanents" | "getAllPermanents" | "getActivePermanents",
@@ -763,6 +769,12 @@ impl Interp<'_> {
             ) => {
                 // (Those in a player's range of influence: all, unless it's limited.)
                 let v = match (n, v) {
+                    // (A filter of what "you control": that player.)
+                    ("getActivePermanents", [V::Const(c, k), V::Player(_)])
+                        if c == "StaticFilters" && k.contains("_CONTROLLED_") =>
+                    {
+                        &args[..]
+                    }
                     ("getActivePermanents", [f @ .., V::Player(_)]) if self.unlimited => f,
                     ("getActivePermanents", _) => {
                         return Err("permanents in range of a player".into())
@@ -798,10 +810,7 @@ impl Interp<'_> {
                 let sets = matches!(ty, Ty::Set(_)) || matches!(self.ty(x), Ty::Set(_));
                 let cmp = if sets { Cmp::SameSet } else { Cmp::Same };
                 let x = self.to_expr(x)?;
-                return Ok(sym(
-                    Expr::Compare(cmp, Box::new(e), Box::new(x)),
-                    Ty::Bool,
-                ));
+                return Ok(sym(Expr::Compare(cmp, Box::new(e), Box::new(x)), Ty::Bool));
             }
             ("toString", [])
                 if matches!(
@@ -900,9 +909,7 @@ impl Interp<'_> {
                         _ => Err(format!("ManaType.{k}")),
                     },
                     ("count", []) => Ok(sym(e.of(Attr::Mana(None)), Ty::Int)),
-                    ("isEmpty", []) => {
-                        Ok(sym(e.of(Attr::Mana(None)).same(Expr::Int(0)), Ty::Bool))
-                    }
+                    ("isEmpty", []) => Ok(sym(e.of(Attr::Mana(None)).same(Expr::Int(0)), Ty::Bool)),
                     _ => refused(),
                 }
             }
@@ -945,10 +952,9 @@ impl Interp<'_> {
                     Ok(sym(x.of(Attr::MayBlock(Box::new(e))), Ty::Bool))
                 }
                 ("getBlocked", []) => Ok(sym(e.of(Attr::Blocked), Ty::Bool)),
-                ("getBlockers", []) => Ok(sym(
-                    e.of(Attr::Blockers),
-                    Ty::List(Box::new(Ty::Object)),
-                )),
+                ("getBlockers", []) => {
+                    Ok(sym(e.of(Attr::Blockers), Ty::List(Box::new(Ty::Object))))
+                }
                 ("getAttackers", []) => {
                     Ok(sym(Expr::List(vec![e]), Ty::List(Box::new(Ty::Object))))
                 }
@@ -1025,9 +1031,7 @@ impl Interp<'_> {
             // (XMage's text has part of an id behind the name, to tell it from others like it.)
             ("getIdName", []) => match &e {
                 Expr::Permanent(name, _) => Ok(V::Str(name.clone())),
-                Expr::Var(x) if self.by_name.contains_key(x) => {
-                    Ok(V::Str(self.by_name[x].clone()))
-                }
+                Expr::Var(x) if self.by_name.contains_key(x) => Ok(V::Str(self.by_name[x].clone())),
                 _ => Err("the method getIdName of an object".into()),
             },
             ("isControlledBy" | "isOwnedBy", [p]) => {
@@ -1044,10 +1048,9 @@ impl Interp<'_> {
                 let x = self.to_expr(x)?;
                 Ok(sym(e.of(Attr::AttachedTo).same(x), Ty::Bool))
             }
-            ("getAttachments", []) => Ok(sym(
-                e.of(Attr::Attachments),
-                Ty::List(Box::new(Ty::Object)),
-            )),
+            ("getAttachments", []) => {
+                Ok(sym(e.of(Attr::Attachments), Ty::List(Box::new(Ty::Object))))
+            }
             ("getGoadingPlayers", []) => {
                 Ok(sym(e.of(Attr::Goaders), Ty::Set(Box::new(Ty::Player))))
             }
@@ -1074,7 +1077,9 @@ impl Interp<'_> {
             ("contains" | "containsClass" | "containsRule", [k]) => {
                 sym(e.of(Attr::Has(keyword(k)?)), Ty::Bool)
             }
-            ("getActivatedManaAbilities", [V::Const(c, z)]) if c == "Zone" && z == "BATTLEFIELD" => {
+            ("getActivatedManaAbilities", [V::Const(c, z)])
+                if c == "Zone" && z == "BATTLEFIELD" =>
+            {
                 sym(e.of(Attr::Abilities("mana".into())), ability)
             }
             ("filter" | "anyMatch" | "noneMatch" | "allMatch" | "map" | "forEach", _) => {
@@ -1113,10 +1118,9 @@ impl Interp<'_> {
             ("hasWon", []) => yes(Attr::Won),
             ("hasLeft", []) => yes(Attr::Left),
             ("isInGame", []) => yes(Attr::InGame),
-            ("getRingBearer", []) => Ok(sym(
-                e.of(Attr::RingBearer),
-                Ty::Maybe(Box::new(Ty::Object)),
-            )),
+            ("getRingBearer", []) => {
+                Ok(sym(e.of(Attr::RingBearer), Ty::Maybe(Box::new(Ty::Object))))
+            }
             ("hasPlayerInRange", [p]) => {
                 let p = Box::new(self.to_expr(p)?);
                 yes(Attr::Reaches(p))
@@ -1156,10 +1160,9 @@ impl Interp<'_> {
                 let i = Box::new(self.to_expr(i)?);
                 Ok(sym(e.of(Attr::At(i)), item.clone()))
             }
-            ("getFirst" | "next", []) => Ok(sym(
-                e.of(Attr::At(Box::new(Expr::Int(0)))),
-                item.clone(),
-            )),
+            ("getFirst" | "next", []) => {
+                Ok(sym(e.of(Attr::At(Box::new(Expr::Int(0)))), item.clone()))
+            }
             ("getFromTop" | "findFirst" | "findAny" | "getFirstOrNull" | "peekFirst", []) => {
                 maybe(e.of(Attr::First))
             }
@@ -1193,13 +1196,14 @@ impl Interp<'_> {
             ("anyMatch" | "noneMatch" | "allMatch", [f]) => {
                 let how = if n == "allMatch" { How::All } else { How::Any };
                 let (e, _) = self.each(e, item, how, f)?;
-                Ok(sym(if n == "noneMatch" { e.negated() } else { e }, Ty::Bool))
+                Ok(sym(
+                    if n == "noneMatch" { e.negated() } else { e },
+                    Ty::Bool,
+                ))
             }
             ("sum", []) => Ok(sym(e.of(Attr::Sum), Ty::Int)),
             ("distinct", []) => Ok(sym(e.of(Attr::Distinct), ty.clone())),
-            ("sorted", []) if *item == Ty::Text => {
-                Ok(sym(e.of(Attr::Sorted), list(Ty::Text)))
-            }
+            ("sorted", []) if *item == Ty::Text => Ok(sym(e.of(Attr::Sorted), list(Ty::Text))),
             ("forEach", [f]) => {
                 let v = self.fresh(EACH);
                 let x = sym(var(&v), item.clone());

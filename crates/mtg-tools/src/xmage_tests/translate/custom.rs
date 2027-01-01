@@ -158,12 +158,18 @@ fn ability(v: &Value) -> R<Words> {
         ("EntersBattlefieldAllTriggeredAbility", [e, f, V::Bool(false)]) => {
             effects.insert(0, e.clone());
             let then = said(&effects, &targets)?;
-            plain(triggered(&format!("Whenever a {} enters", filtered(f, "permanent")?), &then))
+            plain(triggered(
+                &format!("Whenever a {} enters", filtered(f, "permanent")?),
+                &then,
+            ))
         }
         ("SpellCastControllerTriggeredAbility", [e, f @ V::Obj(..), V::Bool(false)]) => {
             effects.insert(0, e.clone());
             let then = said(&effects, &targets)?;
-            plain(triggered(&format!("Whenever you cast a {}", filtered(f, "spell")?), &then))
+            plain(triggered(
+                &format!("Whenever you cast a {}", filtered(f, "spell")?),
+                &then,
+            ))
         }
         ("CommittedCrimeTriggeredAbility", [e, V::Bool(false)]) => {
             effects.insert(0, e.clone());
@@ -205,7 +211,9 @@ fn ability(v: &Value) -> R<Words> {
 
 fn triggered(when: &str, then: &str) -> String {
     let mut c = then.chars();
-    let first = c.next().map_or(String::new(), |f| f.to_lowercase().collect());
+    let first = c
+        .next()
+        .map_or(String::new(), |f| f.to_lowercase().collect());
     format!("{when}, {first}{}", c.as_str())
 }
 
@@ -341,7 +349,11 @@ fn effect<'a>(v: &Value, targets: &mut impl Iterator<Item = &'a String>) -> R<St
             if ["FoodToken", "TreasureToken"].contains(&t.as_str()) && none.is_empty() =>
         {
             let t = t.trim_end_matches("Token");
-            format!("Create {} {t} token{}.", number(*n), if *n == 1 { "" } else { "s" })
+            format!(
+                "Create {} {t} token{}.",
+                number(*n),
+                if *n == 1 { "" } else { "s" }
+            )
         }
         ("DestroyAllEffect", [f]) if is(f, "StaticFilters", "FILTER_PERMANENT") => {
             "Destroy all permanents.".into()
@@ -503,7 +515,10 @@ fn lasting(v: &Value) -> R<String> {
             };
             format!("Spells named {name} cost {{{n}}} less to cast.")
         }
-        ("ConditionalPreventionEffect" | "ConditionalCostModificationEffect", [then, rest @ .., when, V::Str(_)]) => {
+        (
+            "ConditionalPreventionEffect" | "ConditionalCostModificationEffect",
+            [then, rest @ .., when, V::Str(_)],
+        ) => {
             let (yours, others) = ("it's your turn", "it's not your turn");
             let (yes, no) = match when {
                 w if is(w, "MyTurnCondition", "instance") => (yours, others),
@@ -575,7 +590,8 @@ impl Interp<'_> {
                 },
                 a => self::ability(a)?,
             };
-            let everywhere = matches!(ability, V::Obj(_, a) if a.first().is_some_and(|z| is(z, "Zone", "ALL")));
+            let everywhere =
+                matches!(ability, V::Obj(_, a) if a.first().is_some_and(|z| is(z, "Zone", "ALL")));
             if everywhere && zone != "BATTLEFIELD" {
                 return Err("a card with an ability that works everywhere".into());
             }
@@ -600,7 +616,11 @@ impl Interp<'_> {
         };
         let free = |called: &str, text: String| {
             let called = called.to_string();
-            (format!("{called} for {who}"), Some(called), format!("{{0}}: {text}"))
+            (
+                format!("{called} for {who}"),
+                Some(called),
+                format!("{{0}}: {text}"),
+            )
         };
         let all = match n {
             "addCustomEffect_TargetDestroy" => vec![free("target destroy", many("Destroy"))],
@@ -647,7 +667,15 @@ impl Interp<'_> {
         };
         for (name, called, text) in all {
             let w = Words { text, called };
-            self.make(p, Where::Battlefield, &name, String::new(), String::new(), false, w);
+            self.make(
+                p,
+                Where::Battlefield,
+                &name,
+                String::new(),
+                String::new(),
+                false,
+                w,
+            );
         }
         Ok(Some(V::Unit))
     }

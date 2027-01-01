@@ -78,6 +78,35 @@ const VALUES: &str = r#"
             setStopAt(1, PhaseStep.END_COMBAT);
             execute();
         }
+        private void each_of(int giant) {
+            setup();
+            for (Permanent p : currentGame.getBattlefield().getAllActivePermanents()) {
+                switch (p.getName()) {
+                    case "Hill Giant":
+                        Assert.assertEquals(giant, p.getPower().getValue());
+                        Assert.assertFalse(currentGame.getState().isExtraTurn());
+                        Assert.assertNull(p.getPairedMOR());
+                        break;
+                    case "Grizzly Bears":
+                        Assert.assertEquals(3, p.getPower().getValue());
+                        break;
+                }
+            }
+        }
+        @Test
+        public void one_of_them() { each_of(4); }
+        @Test
+        public void one_of_them_wrong() { each_of(3); }
+        @Test
+        public void one_and_the_next() {
+            setup();
+            switch (getPermanent("Hill Giant").getName()) {
+                case "Hill Giant":
+                    Assert.assertEquals(20, playerA.getLife());
+                case "Grizzly Bears":
+                    Assert.assertEquals(20, playerB.getLife());
+            }
+        }
         @Test
         public void not_understood() {
             setup();
@@ -111,6 +140,9 @@ fn values_of_the_game() {
     let none = Ok(Vec::new());
     assert_eq!(played("#right"), none);
     assert_eq!(played("#at_a_step"), none);
+    assert_eq!(played("#one_of_them"), none);
+    assert_eq!(played("#one_of_them_wrong").unwrap().len(), 1);
+    assert!(played("#one_and_the_next").is_err());
     assert_eq!(
         played("#wrong_count"),
         Ok(vec!["expected 2, got 3".to_string()])

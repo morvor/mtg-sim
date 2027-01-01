@@ -51,8 +51,12 @@ impl Interp<'_> {
 
     fn of_mana(&mut self, n: &str, args: &[Value]) -> R<Value> {
         let (p, options, size) = match (n, args) {
-            ("assertManaOptions", [V::Str(x), V::Mana(p, Part::All)]) => (*p, vec![x.clone()], None),
-            ("assertEquals", [.., V::Int(k), V::Mana(p, Part::Size)]) => (*p, vec![], Some(*k as u32)),
+            ("assertManaOptions", [V::Str(x), V::Mana(p, Part::All)]) => {
+                (*p, vec![x.clone()], None)
+            }
+            ("assertEquals", [.., V::Int(k), V::Mana(p, Part::Size)]) => {
+                (*p, vec![], Some(*k as u32))
+            }
             ("assertEquals", [.., V::Str(x), V::Mana(p, Part::FirstText)]) => {
                 (*p, vec![x.clone()], None)
             }
