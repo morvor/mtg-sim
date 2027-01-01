@@ -74,6 +74,8 @@ fn casting_isnt_offered_from_among_cards_none_of_which_can_be_cast() {
     for (hand, castable) in [
         (vec!["Shock", "Divination"], true),
         (vec!["Divination", "Savannah Lions", "Forest"], false),
+        // (There's no creature card in P0's graveyard.)
+        (vec!["Raise Dead"], false),
         (vec![], false),
     ] {
         let mut t = TestGame::new(2);
@@ -88,6 +90,130 @@ fn casting_isnt_offered_from_among_cards_none_of_which_can_be_cast() {
         attacks(&mut t, bears, &[], Step::FirstStrikeDamage);
         assert_eq!(t.life(P1), 18);
         assert_eq!(resolve_agreeing(&mut t), usize::from(castable), "{hand:?}");
+    }
+}
+
+#[test]
+fn a_spell_for_life_or_within_a_total_isnt_offered_when_none_can_be_cast() {
+    cr!("608.2d", "608.2g", "601.3", "118.8", "119.4");
+    interp!("impossible-choice-options-not-offered");
+    // Bismuth Mindrender: "Whenever this creature deals combat damage to a player, that player
+    // exiles cards from the top of their library until they exile a nonland card. You may cast that
+    // card by paying life equal to the spell's mana value rather than paying its mana cost." With
+    // less life than that it can't be paid, and Naturalize has nothing to target.
+    supported("Bismuth Mindrender");
+    for (found, life, castable) in [
+        ("Hill Giant", 5, true),
+        ("Hill Giant", 3, false),
+        ("Naturalize", 5, false),
+    ] {
+        let mut t = TestGame::new(2);
+        let mindrender = t.battlefield(P0, "Bismuth Mindrender");
+        let card = t.library_top(P1, found);
+        t.g.players[P0.idx()].life = life;
+        attacks(&mut t, mindrender, &[], Step::CombatDamage);
+        let case = format!("{found} {life}");
+        assert_eq!(resolve_agreeing(&mut t), usize::from(castable), "{case}");
+        let zone = if castable { Zone::Stack } else { Zone::Exile };
+        assert_eq!(t.zone(card), zone, "{case}");
+        assert_eq!(t.life(P0), if castable { 1 } else { life }, "{case}");
+    }
+    // Anrakyr the Traveller: "Whenever Anrakyr the Traveller attacks, you may cast an artifact spell
+    // from your hand or graveyard by paying life equal to its mana value rather than paying its mana
+    // cost." Only what can be cast is there to choose: Mind Stone for 2 life, not Icy Manipulator
+    // for 4, nor what isn't an artifact.
+    supported("Anrakyr the Traveller");
+    for (hand, castable) in [
+        (vec!["Mind Stone", "Icy Manipulator", "Savannah Lions"], 1),
+        (vec!["Icy Manipulator", "Savannah Lions"], 0),
+        (vec![], 0),
+    ] {
+        let mut t = TestGame::new(2);
+        let anrakyr = t.battlefield(P0, "Anrakyr the Traveller");
+        let cards: Vec<Entity> = hand.iter().map(|c| e(t.hand(P0, c))).collect();
+        t.g.players[P0.idx()].life = 3;
+        attacks(&mut t, anrakyr, &[], Step::DeclareAttackers);
+        let from = t.asked().len();
+        t.answer_choose(P0, &cards[..castable]);
+        assert_eq!(resolve_agreeing(&mut t), castable, "{hand:?}");
+        let offered: Vec<Vec<Entity>> = cards[..castable].iter().map(|c| vec![*c]).collect();
+        assert_eq!(choices(&t, from), offered, "{hand:?}");
+        assert_eq!(t.stack_len(), castable, "{hand:?}");
+    }
+    // Reinterpret: "Counter target spell. You may cast a spell with equal or lesser mana value from
+    // your hand without paying its mana cost." Hill Giant's is 4.
+    supported("Reinterpret");
+    for (hand, castable) in [
+        (
+            vec!["Centaur Courser", "Shivan Dragon", "Raise Dead", "Forest"],
+            1,
+        ),
+        (vec!["Shivan Dragon", "Raise Dead", "Forest"], 0),
+    ] {
+        let mut t = TestGame::new(2);
+        t.set_step(P1, Step::PrecombatMain);
+        t.lands(P1, "Mountain", 4);
+        let giant = t.hand(P1, "Hill Giant");
+        let giant = t.cast_with(P1, giant, &[]).expect("cast");
+        let reinterpret = t.hand(P0, "Reinterpret");
+        rich(&mut t);
+        t.g.turn.priority = Some(P0);
+        t.cast_with(P0, reinterpret, &[e(giant)]).expect("cast");
+        let cards: Vec<Entity> = hand.iter().map(|c| e(t.hand(P0, c))).collect();
+        let from = t.asked().len();
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &cards[..castable]);
+        t.resolve();
+        assert_eq!(questions(&t, from), castable, "{hand:?}");
+        let offered: Vec<Vec<Entity>> = cards[..castable].iter().map(|c| vec![*c]).collect();
+        assert_eq!(choices(&t, from), offered, "{hand:?}");
+        assert!(t.in_graveyard(P1, "Hill Giant"));
+        assert_eq!(t.stack_len(), castable, "{hand:?}");
+    }
+    // Invoke Calamity: "You may cast up to two instant and/or sorcery spells with total mana value 6
+    // or less from your graveyard and/or hand without paying their mana costs." Tormenting Voice has
+    // an additional cost, to discard a card, that can't be paid without another card.
+    supported("Invoke Calamity");
+    for (hand, castable) in [
+        (vec!["Divination"], true),
+        (vec!["Tormenting Voice", "Forest"], true),
+        (vec!["Tormenting Voice"], false),
+        (vec!["Raise Dead", "Savannah Lions"], false),
+    ] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let calamity = t.hand(P0, "Invoke Calamity");
+        rich(&mut t);
+        t.cast_with(P0, calamity, &[]).expect("cast");
+        let cards: Vec<Entity> = hand.iter().map(|c| e(t.hand(P0, c))).collect();
+        t.answer_choose(P0, &cards[..1]);
+        assert_eq!(resolve_agreeing(&mut t), usize::from(castable), "{hand:?}");
+        assert_eq!(t.stack_len(), usize::from(castable), "{hand:?}");
+    }
+    // Rod of Absorption: "Whenever a player casts an instant or sorcery spell, exile it instead of
+    // putting it into a graveyard as it resolves. {X}, {T}, Sacrifice this artifact: You may cast any
+    // number of spells from among cards exiled with this artifact with total mana value X or less
+    // without paying their mana costs."
+    supported("Rod of Absorption");
+    for (exiled, x, castable) in [(true, 3, true), (true, 2, false), (false, 3, false)] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let rod = t.battlefield(P0, "Rod of Absorption");
+        rich(&mut t);
+        if exiled {
+            let divination = t.hand(P0, "Divination");
+            t.cast_with(P0, divination, &[]).expect("cast");
+            t.resolve_all();
+            assert!(t.in_exile("Divination"));
+        }
+        t.answer(P0, DecisionKind::X, Answer::Number(x));
+        t.g.turn.priority = Some(P0);
+        t.activate(P0, rod, 0, &[]).expect("activated");
+        let card = t.g.exile.first().copied();
+        t.answer_choose(P0, &card.map(e).into_iter().collect::<Vec<_>>());
+        let case = format!("{exiled} {x}");
+        assert_eq!(resolve_agreeing(&mut t), usize::from(castable), "{case}");
+        assert_eq!(t.stack_len(), usize::from(castable), "{case}");
     }
 }
 
@@ -179,6 +305,42 @@ fn an_exiled_card_isnt_offered_to_be_copied_when_there_is_none() {
             "{imprint} {gone}"
         );
         assert_eq!(t.stack_len(), usize::from(copied), "{imprint} {gone}");
+    }
+    // Spellweaver Helix: "Imprint — When this artifact enters, you may exile two target sorcery cards
+    // from a single graveyard. Whenever a player casts a card, if it has the same name as one of the
+    // cards exiled with this artifact, you may copy the other. If you do, you may cast the copy
+    // without paying its mana cost."
+    supported("Spellweaver Helix");
+    for gone in [false, true] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let divination = t.graveyard(P1, "Divination");
+        let spike = t.graveyard(P1, "Lava Spike");
+        t.answer_targets(P0, &[e(divination), e(spike)]);
+        t.answer_yes(P0, true);
+        t.enter(P0, "Spellweaver Helix");
+        t.resolve_all();
+        assert_eq!(t.zone(spike), Zone::Exile);
+        rich(&mut t);
+        t.g.turn.priority = Some(P0);
+        let mine = t.hand(P0, "Divination");
+        t.cast_with(P0, mine, &[]).expect("cast");
+        t.settle();
+        assert_eq!(t.stack_len(), 2);
+        if gone {
+            let id = t.g.current(spike);
+            t.g.move_object(id, Zone::Graveyard(P1), events::MoveCause::Effect, None);
+            t.settle();
+        }
+        let from = t.asked().len();
+        t.answer_yes(P0, true);
+        t.answer_yes(P0, true);
+        t.answer_targets(P0, &[P1.into()]);
+        t.resolve();
+        assert_eq!(questions(&t, from), if gone { 0 } else { 2 });
+        assert_eq!(t.stack_len(), if gone { 1 } else { 2 });
+        t.resolve_all();
+        assert_eq!(t.life(P1), if gone { 20 } else { 17 });
     }
 }
 

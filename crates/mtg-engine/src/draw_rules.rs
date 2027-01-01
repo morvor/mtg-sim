@@ -564,7 +564,7 @@ pub(crate) fn can_offer(g: &mut Game, e: &Effect, ctx: &Ctx) -> bool {
         && !nothing_can_enter(g, e, ctx)
         && match e {
             Effect::CastCard { what, free, .. } => {
-                let choices = crate::spell_choice::castable_choices(g, what, *free, ctx);
+                let choices = crate::spell_choice::castable_choices(g, what, *free, true, ctx);
                 choices.is_none_or(|v| !v.is_empty())
             }
             _ => true,

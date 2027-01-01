@@ -5,17 +5,17 @@
 //! equal to the mana value of the spell it would become (CR 601.3e; X is 0, CR 107.3b).
 //! That's the only way to cast it this way — not for its mana cost nor for another
 //! alternative cost (CR 118.9a); additional costs may (or, if mandatory, must) be paid.
-//! Life can be paid only by a player whose life total is at least that amount (CR 119.4).
+//! Life can be paid only by a player whose life total is at least that amount (CR 119.4);
+//! a card that can't be cast this way isn't offered (CR 608.2d).
 //! The card is `vars::IT` ("you may" is the `Effect::May` around it); the oracle phrase is
 //! parsed in
 //! `oracle/patterns/cast_it_paying_life.rs`.
 
 use super::{KeywordRegistration, KeywordRules};
-use crate::ability::{vars, Cost, CostPart, Value};
+use crate::ability::vars;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
-use crate::object::CastMethod;
 use crate::types::{Entity, ObjectId};
 
 /// The `Effect::Custom` name.
@@ -34,38 +34,33 @@ impl KeywordRules for CastItPayingLife {
         if name != CAST_IT_PAYING_LIFE {
             return false;
         }
-        let cards: Vec<ObjectId> = ctx.var_objects(vars::IT);
-        cast_paying_life(g, ctx, cards);
+        cast_paying_life(g, ctx);
         true
+    }
+
+    fn custom_effect_possible(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
+        (name == CAST_IT_PAYING_LIFE).then(|| {
+            card_to_cast(g, ctx).is_some_and(|card| {
+                let p = ctx.controller;
+                !super::cast_paying_life::ways_for_life(g, p, card, PAY_LIFE_METHOD).is_empty()
+            })
+        })
     }
 }
 
-fn cast_paying_life(g: &mut Game, ctx: &mut Ctx, cards: Vec<ObjectId>) {
+/// The card, while it's where it was put.
+fn card_to_cast(g: &Game, ctx: &Ctx) -> Option<ObjectId> {
+    (ctx.var_objects(vars::IT).into_iter()).find(|c| g.is_live(*c))
+}
+
+fn cast_paying_life(g: &mut Game, ctx: &mut Ctx) {
     let p = ctx.controller;
     ctx.prev_happened = false;
-    // CR 702.61a: no spell can be cast while a spell with split second is on the stack.
-    if g.split_second_on_stack() {
-        return;
-    }
     g.recompute();
-    let Some(card) = cards.into_iter().find(|c| g.is_live(*c)) else {
+    let Some(card) = card_to_cast(g, ctx) else {
         return;
     };
-    let mut ways: Vec<_> = crate::casting::free_cast_options(g, p, card, |_| true)
-        .into_iter()
-        .map(|(label, mut opt)| {
-            let chars = g.option_characteristics(card, &opt);
-            let mv = chars
-                .mana_cost
-                .as_ref()
-                .map_or(0, |m| m.mana_value_with_x(0));
-            if opt.method == CastMethod::Free {
-                opt.method = CastMethod::Alternative(PAY_LIFE_METHOD);
-            }
-            opt.alt_cost = Some(Cost::free().with(CostPart::PayLife(Value::c(mv as i32))));
-            (label, opt)
-        })
-        .collect();
+    let mut ways = super::cast_paying_life::ways_for_life(g, p, card, PAY_LIFE_METHOD);
     if ways.is_empty() {
         return;
     }

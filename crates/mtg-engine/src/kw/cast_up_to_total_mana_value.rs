@@ -22,6 +22,8 @@
 //! A spell whose casting can't be completed (it has no legal target) is reversed (CR
 //! 734.1): it isn't one of the spells the count allows, and it may be tried again once
 //! another spell has been cast (CR 734.2).
+//! What can't be cast for another reason isn't a choice, and nothing is offered without one (CR
+//! 608.2d).
 //!
 //! The effect is an `Effect::Custom` named by [`effect_name`]; the oracle phrase is parsed
 //! in `oracle/patterns/r601_cast_up_to_total_mana_value.rs` (and, from among copies, in
@@ -29,10 +31,13 @@
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::{vars, ZoneKind};
+use crate::casting::CastOption;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
+use crate::object::Zone;
 use crate::types::{CardType, Entity, ObjectId};
+use smol_str::SmolStr;
 
 const PREFIX: &str = "cast spells with total mana value at most:";
 
@@ -121,6 +126,65 @@ fn parse_name(name: &str) -> Option<Parsed> {
     Some((n, total, zones, types))
 }
 
+/// The greatest total mana value the spells may have as the instruction begins.
+fn most(total: Option<u32>, ctx: &Ctx) -> u32 {
+    total.unwrap_or(ctx.x.max(0) as u32)
+}
+
+/// The copies the previous instruction made.
+fn copies_made(ctx: &Ctx) -> Vec<ObjectId> {
+    let made = ctx.vars.get(&vars::CREATED).into_iter().flatten();
+    made.filter_map(|e| e.object()).collect()
+}
+
+/// A card, the spell it would be cast as, how, and that spell's mana value.
+type Way = (ObjectId, SmolStr, CastOption, u32);
+
+/// The spells of one of the `types` with mana value `left` or less that the controller could begin
+/// to cast now from `zones` (the `copies` among them) for free, and how: nothing prohibits it and
+/// its additional costs can be paid (CR 601.3, 608.2g; no spell can be cast while one with split
+/// second is on the stack, CR 702.61a, including one cast just now). With `targets`, it also has a
+/// legal target now: that of a card that's chosen is judged as it's cast, but without a spell that
+/// can be cast first there's nothing to offer.
+fn ways(
+    g: &Game,
+    zones: &[Source],
+    types: &[CardType],
+    left: u32,
+    copies: &[ObjectId],
+    targets: bool,
+    ctx: &Ctx,
+) -> Vec<Way> {
+    let p = ctx.controller;
+    let there = |z: &Source| -> Vec<ObjectId> {
+        match z {
+            Source::Graveyard => g.player(p).graveyard.clone(),
+            Source::Hand => g.player(p).hand.clone(),
+            // The copies that still exist (CR 704.5e).
+            Source::Copies => (copies.iter().copied()).filter(|o| g.is_live(*o)).collect(),
+            // The cards exiled with the source that are still in exile.
+            Source::Linked => {
+                let linked = g.eval_sel(&crate::ability::Sel::Linked, ctx).into_iter();
+                let exiled = |o: &ObjectId| g.is_live(*o) && g.obj(*o).zone == Zone::Exile;
+                linked.filter_map(|e| e.object()).filter(exiled).collect()
+            }
+        }
+    };
+    let mut out = Vec::new();
+    for card in zones.iter().flat_map(there) {
+        for (label, opt) in crate::casting::free_cast_options(g, p, card, |mv| mv <= left) {
+            let chars = g.option_characteristics(card, &opt);
+            let of_type = types.is_empty() || types.iter().any(|t| chars.card_types.contains(*t));
+            if of_type && g.can_begin_cast_checking(p, card, &opt, targets) {
+                let cost = chars.mana_cost.as_ref();
+                let mv = cost.map_or(0, |m| m.mana_value_with_x(0));
+                out.push((card, label, opt, mv));
+            }
+        }
+    }
+    out
+}
+
 pub struct CastUpToTotalManaValue;
 
 impl KeywordRules for CastUpToTotalManaValue {
@@ -133,66 +197,24 @@ impl KeywordRules for CastUpToTotalManaValue {
             return false;
         };
         let p = ctx.controller;
-        let mut left = total.unwrap_or(ctx.x.max(0) as u32);
+        let mut left = most(total, ctx);
         // No total: only a count ("up to three of the copies").
         let capped = left != u32::MAX;
         // The copies, as the instruction begins (the spells cast don't change them).
-        let copies: Vec<ObjectId> = ctx
-            .vars
-            .get(&vars::CREATED)
-            .map(|v| v.iter().filter_map(|e| e.object()).collect())
-            .unwrap_or_default();
+        let copies = copies_made(ctx);
         let mut cast: Vec<Entity> = Vec::new();
         let mut used: Vec<ObjectId> = Vec::new();
         // The ways to cast a card tried since the last spell was cast whose casting couldn't
         // be completed (no legal target, say): reversed (CR 734.1), not one of the `n`, and
         // not offered again until another spell is cast, which may give them a target
         // (CR 734.2).
-        let mut tried: Vec<(ObjectId, smol_str::SmolStr)> = Vec::new();
+        let mut tried: Vec<(ObjectId, SmolStr)> = Vec::new();
         while (cast.len() as u64) < u64::from(n) {
-            // CR 702.61a: no spell can be cast while a spell with split second is on the
-            // stack (including one cast just now).
-            if g.split_second_on_stack() {
-                break;
-            }
             g.recompute();
-            let mut cards: Vec<ObjectId> = Vec::new();
-            for z in &zones {
-                match z {
-                    Source::Graveyard => cards.extend(g.player(p).graveyard.iter().copied()),
-                    // The copies that still exist (CR 704.5e).
-                    Source::Copies => {
-                        cards.extend(copies.iter().copied().filter(|o| g.is_live(*o)))
-                    }
-                    // The cards exiled with the source that are still in exile.
-                    Source::Linked => cards.extend(
-                        g.eval_sel(&crate::ability::Sel::Linked, ctx)
-                            .into_iter()
-                            .filter_map(|e| e.object())
-                            .filter(|o| {
-                                g.is_live(*o) && g.obj(*o).zone == crate::object::Zone::Exile
-                            }),
-                    ),
-                    _ => cards.extend(g.player(p).hand.iter().copied()),
-                }
-            }
-            let mut options = Vec::new();
-            for card in cards.into_iter().filter(|c| !used.contains(c)) {
-                for (label, opt) in crate::casting::free_cast_options(g, p, card, |mv| mv <= left) {
-                    if tried.iter().any(|(c, l)| *c == card && *l == label) {
-                        continue;
-                    }
-                    let chars = g.option_characteristics(card, &opt);
-                    if !types.is_empty() && !types.iter().any(|t| chars.card_types.contains(*t)) {
-                        continue;
-                    }
-                    let mv = chars
-                        .mana_cost
-                        .as_ref()
-                        .map_or(0, |m| m.mana_value_with_x(0));
-                    options.push((card, label, opt, mv));
-                }
-            }
+            let mut options = ways(g, &zones, &types, left, &copies, false, ctx);
+            options.retain(|(card, label, ..)| {
+                !used.contains(card) && !tried.iter().any(|(c, l)| c == card && l == label)
+            });
             let mut castable: Vec<ObjectId> = Vec::new();
             for (card, ..) in &options {
                 if !castable.contains(card) {
@@ -246,6 +268,12 @@ impl KeywordRules for CastUpToTotalManaValue {
         // CR 400.7h: other parts of the effect can find the spells cast this way.
         ctx.set_var(vars::IT, cast);
         true
+    }
+
+    fn custom_effect_possible(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
+        let (n, total, zones, types) = parse_name(name)?;
+        let (left, copies) = (most(total, ctx), copies_made(ctx));
+        Some(n > 0 && !ways(g, &zones, &types, left, &copies, true, ctx).is_empty())
     }
 }
 

@@ -49,11 +49,14 @@ pub fn matching_faces(g: &Game, card: ObjectId, f: &Filter, ctx: &Ctx) -> Vec<Fa
 
 /// The cards among which `what`, a choice among cards in a zone ("an instant or sorcery spell ...
 /// from your graveyard"), lets its chooser choose what to cast now, with the faces each may be
-/// cast as; none if the number to choose is 0. Returns None if `what` isn't such a choice.
+/// cast as; none if the number to choose is 0. With `targets`, only those with a legal target now:
+/// of the spells cast one after another, at least the first has to have one, or there's nothing to
+/// offer. Returns None if `what` isn't such a choice.
 pub(crate) fn castable_choices(
     g: &mut Game,
     what: &Sel,
     free: bool,
+    targets: bool,
     ctx: &Ctx,
 ) -> Option<Vec<(ObjectId, Vec<FaceState>)>> {
     let Sel::Choose {
@@ -76,9 +79,9 @@ pub(crate) fn castable_choices(
     // CR 601.3: only the faces the player could begin to cast now are choices; the
     // spell's own timing restrictions ("Cast this spell only during combat") still apply
     // while the effect resolves (CR 608.2g), as do its costs (a mandatory additional cost
-    // that can't be paid, Bankrupt in Blood with one creature). Its targets are judged
-    // as it's cast: a later spell may target one cast earlier (Twincast after Lightning
-    // Strike).
+    // that can't be paid, Bankrupt in Blood with one creature). The targets of a card that's
+    // chosen are judged as it's cast: a later spell may target one cast earlier (Twincast
+    // after Lightning Strike).
     let cands: Vec<ObjectId> = zones
         .into_iter()
         .flat_map(|z| g.objects_in_zone_kind(z))
@@ -96,7 +99,7 @@ pub(crate) fn castable_choices(
         f.retain(|face| g.resolution_cast_allowed(p, o, &g.face_characteristics(o, *face)));
         let mut castable = Vec::new();
         for face in f {
-            if crate::casting::could_cast_face_during_resolution(g, p, o, face, free, false) {
+            if crate::casting::could_cast_face_during_resolution(g, p, o, face, free, targets) {
                 castable.push(face);
             }
         }
@@ -141,7 +144,7 @@ pub fn choose_cards_to_cast(
                 .collect(),
         );
     }
-    let mut faces = castable_choices(g, what, free, ctx)?;
+    let mut faces = castable_choices(g, what, free, false, ctx)?;
     let Sel::Choose {
         chooser,
         count,

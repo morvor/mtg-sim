@@ -371,6 +371,33 @@ fn a_countered_spell_or_cards_that_have_left_arent_offered_to_be_moved() {
         assert_eq!(t.zone(shock), want);
         assert_eq!(t.life(P1), 20);
     }
+    // Forger's Foundry: "{T}: Add {U}. When you spend this mana to cast an instant or sorcery spell
+    // with mana value 3 or less, you may exile that spell instead of putting it into its owner's
+    // graveyard as it resolves."
+    supported("Forger's Foundry");
+    for countered in [false, true] {
+        let mut t = TestGame::new(2);
+        let foundry = t.battlefield(P0, "Forger's Foundry");
+        t.activate(P0, foundry, 0, &[]).expect("activated");
+        let opt = t.hand(P0, "Opt");
+        let spell = t.cast_with(P0, opt, &[]).expect("cast");
+        t.settle();
+        assert_eq!(t.stack_len(), 2);
+        if countered {
+            assert!(t.g.counter(spell, None));
+        }
+        let from = t.asked().len();
+        t.answer_yes(P0, true);
+        t.resolve();
+        assert_eq!(questions(&t, from), usize::from(!countered));
+        t.resolve_all();
+        let want = if countered {
+            Zone::Graveyard(P0)
+        } else {
+            Zone::Exile
+        };
+        assert_eq!(t.zone(opt), want);
+    }
     // Tergrid, God of Fright: "Whenever an opponent sacrifices a nontoken permanent or discards a
     // permanent card, you may put that card from a graveyard onto the battlefield under your
     // control." Even if it returned to the graveyard.

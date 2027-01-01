@@ -1,13 +1,14 @@
 //! CR 608.2d: "you may transform it", "attach it", "have it fight", "gain control of it", "turn it
 //! face down", "suspect it", "sacrifice it", "destroy it", "counter it", "copy it", "have that player
-//! lose life", "exchange life totals" and "manifest the top card of your library" aren't offered for
-//! what is there but can't change that way, so "if you do" is false: a copy that isn't itself
-//! double-faced (701.27d), an Aura or Equipment that can't be attached to it (701.3a), what is no
-//! creature any more (701.14b), what other players can't gain control of, a double-faced permanent
-//! (712.13), what "can't be sacrificed", "countered" or "copied", what has indestructible (702.12b), a
-//! life total that can't change (119.7-8), an empty library; nor "exile it until this enchantment
-//! leaves the battlefield" once that has left (610.3b). Found by the review of item
-//! rulings-notes-3.
+//! lose life", "exchange life totals", "exchange control of them", "flip it" and "manifest the top
+//! card of your library" aren't offered for what is there but can't change that way, so "if you do"
+//! is false: a copy that isn't itself double-faced (701.27d; but a merged permanent with a
+//! double-faced card in it can, 731.2i), an Aura or Equipment that can't be attached to it (701.3a),
+//! what is no creature any more (701.14b), what other players can't gain control of (701.12a), a
+//! double-faced permanent (712.13), what "can't be sacrificed", "countered" or "copied", what has
+//! indestructible (702.12b), a life total that can't change (119.7-8), what has flipped already
+//! (710.4), an empty library; nor "exile it until this enchantment leaves the battlefield" once that
+//! has left (610.3b). Found by the review of item rulings-notes-3.
 
 use crate::r603_audit_common::supported;
 use crate::r608_002d_what_is_gone_isnt_offered::{
@@ -356,6 +357,68 @@ fn a_merged_permanent_is_offered_to_be_converted_while_a_card_of_it_can_be() {
                 .filter(|c| t.g.obj(*c).face == FaceState::Back);
             assert_eq!(backs.count(), asked);
         }
+    }
+}
+
+#[test]
+fn what_cant_flip_isnt_offered_to_be_flipped() {
+    cr!("608.2d", "710.2", "710.4", "731.2h", "400.7", "702.26b");
+    interp!("impossible-choice-options-not-offered");
+    // Callow Jushi: "At the beginning of the end step, if there are two or more ki counters on this
+    // creature, you may flip it." It's a permanent, whatever card it is, that flips: a Clone of it
+    // can, and so can one with Gemrazer on top, even once that has become a copy of something else
+    // (Amoeboid Changeling has "{T}: Target creature loses all creature types until end of turn.",
+    // without which Gemrazer couldn't mutate onto a Human).
+    const JUSHI: &str = "Callow Jushi // Jaraku the Interloper";
+    for name in [JUSHI, "Gemrazer", "Cytoshape", "Amoeboid Changeling"] {
+        supported(name);
+    }
+    for (case, able) in [
+        ("there", true),
+        ("a Clone", true),
+        ("merged", true),
+        ("merged and a copy", true),
+        ("gone", false),
+        ("phased out", false),
+        ("flipped", false),
+    ] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let changeling = t.battlefield(P0, "Amoeboid Changeling");
+        let of_clone = case == "a Clone";
+        let jushi = t.battlefield(if of_clone { P1 } else { P0 }, JUSHI);
+        let id = match of_clone {
+            true => copy_of(&mut t, jushi, "Clone"),
+            false => jushi,
+        };
+        t.g.add_counters(e(id), "ki", 2, None);
+        if case.starts_with("merged") {
+            t.g.turn.priority = Some(P0);
+            t.activate(P0, changeling, 1, &[e(id)]).expect("activated");
+            t.resolve();
+            mutate_with(&mut t, P0, "Gemrazer", id, true);
+        }
+        t.set_step(P0, Step::PostcombatMain);
+        t.advance_to(P0, Step::End);
+        t.settle();
+        assert_eq!(t.stack_len(), 1, "{case}");
+        match case {
+            "merged and a copy" => {
+                t.lands(P0, "Breeding Pool", 3);
+                let cytoshape = t.hand(P0, "Cytoshape");
+                t.cast_with(P0, cytoshape, &[e(id)]).expect("cast");
+                t.answer_choose(P0, &[e(changeling)]);
+                t.resolve();
+                assert_eq!(t.obj_now(id).chars.name, "Amoeboid Changeling");
+            }
+            "gone" => leave(&mut t, id),
+            "phased out" => mtg_engine::kw::phasing::phase_out(&mut t.g, vec![id]),
+            "flipped" => assert!(mtg_engine::flip::flip(&mut t.g, id)),
+            _ => {}
+        }
+        assert_eq!(resolve_agreeing(&mut t), usize::from(able), "{case}");
+        let flipped = able || case == "flipped";
+        assert_eq!(t.obj_now(id).flipped, flipped, "{case}");
     }
 }
 

@@ -5,16 +5,19 @@
 //! permission looks only at the characteristics of the spell as it would be cast
 //! (CR 601.3e): one half of a split card or one door of a Room, each judged by its own
 //! mana value (CR 709.3a), with any X in its mana cost 0 (CR 107.3b).
+//! What can't be cast isn't a choice, and nothing is offered without one (CR 608.2d).
 //!
 //! The effect is an `Effect::Custom` named by [`effect_name`]; the oracle phrase is parsed
 //! in `oracle/patterns/r601_cast_from_hand_free.rs`.
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::vars;
+use crate::casting::CastOption;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
-use crate::types::{Entity, ObjectId};
+use crate::types::{Entity, ObjectId, PlayerId};
+use smol_str::SmolStr;
 
 const PREFIX: &str = "cast from hand free with mana value at most:";
 const PREFIX_TARGET: &str = "cast from hand free with mana value at most that of target:";
@@ -40,30 +43,43 @@ impl KeywordRules for CastFromHandFree {
     }
 
     fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
-        if let Some(slot) = name
-            .strip_prefix(PREFIX_TARGET)
-            .and_then(|n| n.parse::<usize>().ok())
-        {
-            let target = ctx
-                .targets
-                .get(slot)
-                .and_then(|t| t.iter().find_map(|e| e.object()));
-            // The spell may have left the stack: its last known mana value.
-            let Some(max) = target.map(|o| g.mana_value_of(o)) else {
-                return true;
-            };
-            cast_from_hand(g, ctx, max);
-            return true;
-        }
-        let Some(max) = name
-            .strip_prefix(PREFIX)
-            .and_then(|n| n.parse::<u32>().ok())
-        else {
+        let Some(max) = greatest(g, name, ctx) else {
             return false;
         };
-        cast_from_hand(g, ctx, max);
+        if let Some(max) = max {
+            cast_from_hand(g, ctx, max);
+        }
         true
     }
+
+    fn custom_effect_possible(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
+        let max = greatest(g, name, ctx)?;
+        Some(max.is_some_and(|max| !options(g, ctx.controller, max).is_empty()))
+    }
+}
+
+/// The greatest mana value the spell may have, if `name` is one of these effects: `Some(None)` if
+/// there's no target whose mana value it would be.
+fn greatest(g: &Game, name: &str, ctx: &Ctx) -> Option<Option<u32>> {
+    if let Some(slot) = name.strip_prefix(PREFIX_TARGET) {
+        let slot: usize = slot.parse().ok()?;
+        let target = (ctx.targets.get(slot)).and_then(|t| t.iter().find_map(|e| e.object()));
+        // (The spell may have left the stack: its last known mana value.)
+        return Some(target.map(|o| g.mana_value_of(o)));
+    }
+    name.strip_prefix(PREFIX)?.parse().ok().map(Some)
+}
+
+/// The spells with mana value `max` or less that `p` could begin to cast now from their hand for
+/// free, and how (CR 601.3, 608.2g).
+fn options(g: &Game, p: PlayerId, max: u32) -> Vec<(ObjectId, SmolStr, CastOption)> {
+    let ways = |card: &ObjectId| {
+        let card = *card;
+        let free = crate::casting::free_cast_options(g, p, card, |mv| mv <= max).into_iter();
+        free.filter(move |(_, opt)| g.can_begin_cast_checking(p, card, opt, true))
+            .map(move |(label, opt)| (card, label, opt))
+    };
+    g.player(p).hand.iter().flat_map(ways).collect()
 }
 
 /// The controller may cast a card from their hand as a spell with mana value `max` or
@@ -73,18 +89,8 @@ impl KeywordRules for CastFromHandFree {
 fn cast_from_hand(g: &mut Game, ctx: &mut Ctx, max: u32) {
     let p = ctx.controller;
     ctx.prev_happened = false;
-    // CR 702.61a: no spell can be cast while a spell with split second is on the stack.
-    if g.split_second_on_stack() {
-        return;
-    }
     g.recompute();
-    let hand = g.player(p).hand.clone();
-    let mut options = Vec::new();
-    for card in hand {
-        for (label, opt) in crate::casting::free_cast_options(g, p, card, |mv| mv <= max) {
-            options.push((card, label, opt));
-        }
-    }
+    let options = options(g, p, max);
     let mut cards: Vec<ObjectId> = Vec::new();
     for (card, _, _) in &options {
         if !cards.contains(card) {
