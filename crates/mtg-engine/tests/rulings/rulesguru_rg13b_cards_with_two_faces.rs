@@ -10,6 +10,7 @@ use crate::r_s17_common::{face, name_of};
 use crate::r_s24_common::tapped;
 use crate::rulesguru_common::*;
 use crate::rulesguru_rg07_common::*;
+use crate::rulesguru_rg12a_common::choices;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::game::GameConfig;
 use mtg_engine::keywords::KeywordKind;
@@ -34,25 +35,12 @@ fn ways_offered(t: &TestGame, p: PlayerId, from: usize) -> Vec<Vec<String>> {
     let asked = t.asked();
     let ways = asked[from..].iter().filter_map(|(q, d)| match d {
         Decision::ChooseCastingMethod { options, .. } if *q == p => Some(options.clone()),
-        Decision::ChooseOption { prompt, options, .. }
-            if *q == p && prompt.contains("to cast") =>
-        {
-            Some(options.clone())
-        }
+        Decision::ChooseOption {
+            prompt, options, ..
+        } if *q == p && prompt.contains("to cast") => Some(options.clone()),
         _ => None,
     });
     ways.collect()
-}
-
-/// What `p` was offered in each choice among objects since decision `from`.
-fn choices(t: &TestGame, p: PlayerId, from: usize) -> Vec<Vec<Entity>> {
-    let offered = t.offered_since(from).into_iter();
-    offered
-        .filter_map(|(q, d)| match d {
-            Decision::ChooseEntities { candidates, .. } if q == p => Some(candidates),
-            _ => None,
-        })
-        .collect()
 }
 
 /// Whether a deck of Forests, Grizzly Bears and `extra` lets its player reveal Jegantha,
@@ -131,7 +119,12 @@ fn belzenlok_goes_on_after_a_split_card_of_mana_value_8() {
     rulesguru!(6616);
     let mut t = game(&["Demonlord Belzenlok", "Revival // Revenge"]);
     // Revival costs {W/B}{W/B}, Revenge {4}{W}{B}.
-    let library = ["Forest", "Revival // Revenge", "Grizzly Bears", "Hill Giant"];
+    let library = [
+        "Forest",
+        "Revival // Revenge",
+        "Grizzly Bears",
+        "Hill Giant",
+    ];
     let top = stack_library(&mut t, P0, &library);
     t.enter(P0, "Demonlord Belzenlok");
     t.resolve_all();
@@ -195,7 +188,11 @@ fn aluren_casts_only_the_cheaper_of_two_creature_faces() {
     let ways = cast_methods(&mut t, P0, card);
     assert!(!ways.is_empty());
     assert!(!ways.contains(&CastMethod::Half(1)), "{ways:?}");
-    assert!(t.cast(P0, card).method(CastMethod::Half(1)).try_go().is_err());
+    assert!(t
+        .cast(P0, card)
+        .method(CastMethod::Half(1))
+        .try_go()
+        .is_err());
     let from = t.asked().len();
     let spell = t.cast(P0, card).method(ways[0].clone()).go();
     assert!(ways_offered(&t, P0, from).is_empty());
@@ -222,8 +219,15 @@ fn karador_doesnt_cast_the_instant_behind_a_creature() {
     let card = t.graveyard(P0, CELEBRANT);
     add_mana(&mut t, P0, "WWRC");
     let ways = cast_methods(&mut t, P0, card);
-    assert!(!ways.is_empty() && !ways.contains(&CastMethod::Half(1)), "{ways:?}");
-    assert!(t.cast(P0, card).method(CastMethod::Half(1)).try_go().is_err());
+    assert!(
+        !ways.is_empty() && !ways.contains(&CastMethod::Half(1)),
+        "{ways:?}"
+    );
+    assert!(t
+        .cast(P0, card)
+        .method(CastMethod::Half(1))
+        .try_go()
+        .is_err());
     let spell = t.cast(P0, card).method(ways[0].clone()).go();
     assert_eq!(name_of(&t, spell), "Flamescroll Celebrant");
 }
@@ -249,7 +253,9 @@ fn a_planeswalker_on_the_back_isnt_a_planeswalker_card_in_hand() {
     t.answer_yes(P0, true);
     t.activate(P0, accomplice, 0, &[]).unwrap();
     t.resolve_all();
-    assert!(choices(&t, P0, from).iter().all(|c| !c.contains(&o(liliana))));
+    assert!(choices(&t, P0, from)
+        .iter()
+        .all(|c| !c.contains(&o(liliana))));
     assert_eq!(t.zone(liliana), Zone::Hand(P0));
     assert!(t.on_battlefield(karn));
 }
@@ -300,7 +306,9 @@ fn isochron_scepter_looks_only_at_the_front_of_a_card_in_hand() {
     let scepter = t.enter(P0, "Isochron Scepter");
     t.resolve_all();
     // The Celebrant is a creature card there, whatever is on its back.
-    assert!(choices(&t, P0, from).iter().all(|c| !c.contains(&o(celebrant))));
+    assert!(choices(&t, P0, from)
+        .iter()
+        .all(|c| !c.contains(&o(celebrant))));
     assert_eq!(t.zone(celebrant), Zone::Hand(P0));
     assert_eq!(t.zone(hazard), Zone::Exile);
     add_mana(&mut t, P0, "CC");
@@ -382,9 +390,9 @@ fn the_owner_of_the_card_spell_queller_exiled_may_cast_its_back_face() {
         destroy(&mut t, queller);
         t.resolve();
         let other = t.g.next_player(owner);
-        assert!(t.asked()[from..].iter().all(|(p, d)| {
-            *p != other || matches!(d, Decision::Priority { .. })
-        }));
+        assert!(t.asked()[from..]
+            .iter()
+            .all(|(p, d)| { *p != other || matches!(d, Decision::Priority { .. }) }));
         tibalt_was_cast(&mut t, owner, from);
     }
 }

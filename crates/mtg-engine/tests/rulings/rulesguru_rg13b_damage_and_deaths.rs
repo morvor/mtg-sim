@@ -78,7 +78,11 @@ fn infect_leaves_no_damage_marked_for_zilortha_to_make_lethal() {
         "A creature with 0 power isn’t destroyed unless it has at least 1 damage marked on it."
     );
     rulesguru!(1973);
-    let mut t = game(&["Glistener Elf", "Zilortha, Strength Incarnate", "Border Guard"]);
+    let mut t = game(&[
+        "Glistener Elf",
+        "Zilortha, Strength Incarnate",
+        "Border Guard",
+    ]);
     let elf = t.battlefield(P0, "Glistener Elf");
     t.battlefield(P1, "Zilortha, Strength Incarnate");
     let guard = t.battlefield(P1, "Border Guard");
@@ -178,7 +182,10 @@ fn a_second_sarkhan_meets_the_legend_rule_though_the_first_is_a_dragon() {
         cast_for(&mut t, P0, new, "RRCCC", &[]);
         t.g.resolve_top();
         // Both are on the battlefield until state-based actions are checked.
-        assert_eq!(t.named_on_battlefield("Sarkhan, the Dragonspeaker").len(), 2);
+        assert_eq!(
+            t.named_on_battlefield("Sarkhan, the Dragonspeaker").len(),
+            2
+        );
         let new = t.g.current(new);
         let (kept, lost) = match keeps_the_new_one {
             true => (new, old),
@@ -271,7 +278,11 @@ fn one_regeneration_outlasts_a_spell_that_damages_then_destroys() {
     rulesguru!(5873, 6475);
     // Fiery Confluence: one damage twice, then the destruction. The 6/2 has lethal damage on
     // it meanwhile, which nobody checks.
-    let mut t = game(&["Fiery Confluence", "Prizefighter Construct", "Vigilant Martyr"]);
+    let mut t = game(&[
+        "Fiery Confluence",
+        "Prizefighter Construct",
+        "Vigilant Martyr",
+    ]);
     let construct = t.battlefield(P0, "Prizefighter Construct");
     let martyr = t.battlefield(P1, "Vigilant Martyr");
     let card = t.hand(P0, "Fiery Confluence");
@@ -332,7 +343,11 @@ fn a_creature_kaldra_compleat_killed_isnt_there_to_be_exiled() {
 fn the_mites_outlive_geth_who_would_have_shrunk_them_to_nothing() {
     cr!("704.4", "704.3", "608.2c", "611.3a");
     rulesguru!(6501);
-    let mut t = game(&["Geth, Thane of Contracts", "White Sun's Twilight", "Hill Giant"]);
+    let mut t = game(&[
+        "Geth, Thane of Contracts",
+        "White Sun's Twilight",
+        "Hill Giant",
+    ]);
     let geth = t.battlefield(P0, "Geth, Thane of Contracts");
     let giant = t.battlefield(P1, "Hill Giant");
     let card = t.hand(P0, "White Sun's Twilight");
@@ -451,7 +466,10 @@ fn dryad_militant_exiles_the_spell_whose_damage_kills_it() {
         "if an instant or sorcery card deals lethal damage to Dryad Militant, Dryad Militant will remain on the battlefield until the next time state-based actions are checked, which is after the instant or sorcery finishes resolving."
     );
     rulesguru!(3224, 3896);
-    for (spell, mana) in [("Command the Storm", "RCCCC"), ("Bituminous Blast", "BRCCC")] {
+    for (spell, mana) in [
+        ("Command the Storm", "RCCCC"),
+        ("Bituminous Blast", "BRCCC"),
+    ] {
         let mut t = game(&["Dryad Militant", spell]);
         let militant = t.battlefield(P1, "Dryad Militant");
         // For the cascade of the Blast, which doesn't cast it.

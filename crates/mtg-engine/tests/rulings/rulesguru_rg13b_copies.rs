@@ -12,6 +12,7 @@ use crate::r_s24_common::{choose_creature_type, tapped};
 use crate::rulesguru_common::*;
 use crate::rulesguru_rg07_common::*;
 use crate::rulesguru_rg08_common::*;
+use crate::rulesguru_rg12a_common::choices;
 use mtg_engine::decision::Answer;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
@@ -77,7 +78,10 @@ fn helm_of_the_host_copies_a_gideon_who_is_only_a_planeswalker() {
 #[test]
 fn mimic_vat_makes_a_plain_land_of_a_creature_land_that_died() {
     cr!("707.2", "614.1c", "603.10a", "603.7");
-    ruling!("Mimic Vat", "You may exile a noncreature card with Mimic Vat's first ability.");
+    ruling!(
+        "Mimic Vat",
+        "You may exile a noncreature card with Mimic Vat's first ability."
+    );
     ruling!(
         "Mimic Vat",
         "If the token is a copy of a noncreature card, it will still have haste"
@@ -159,7 +163,12 @@ fn twinning_staff_adds_a_copy_to_its_own_and_to_zadas() {
         "You may choose new targets for the additional copy, even if you can't choose new targets for the original copy or copies."
     );
     rulesguru!(3260);
-    let mut t = game(&["Zada, Hedron Grinder", "Obsianus Golem", "Twinning Staff", "Dark Remedy"]);
+    let mut t = game(&[
+        "Zada, Hedron Grinder",
+        "Obsianus Golem",
+        "Twinning Staff",
+        "Dark Remedy",
+    ]);
     let zada = t.battlefield(P0, "Zada, Hedron Grinder");
     let golem = t.battlefield(P0, "Obsianus Golem");
     let staff = t.battlefield(P0, "Twinning Staff");
@@ -362,9 +371,13 @@ fn chalice_of_the_void_counters_only_the_spree_that_was_cast() {
 
 #[test]
 fn metamorphic_alteration_cant_target_the_back_of_a_creature_card() {
-    cr!("303.4a", "115.2", "712.6e");
+    cr!("303.4a", "115.2", "712.6e", "704.5j", "707.2");
     rulesguru!(6965);
-    let mut t = game(&["Metamorphic Alteration", "The Prismatic Bridge", "Wasitora, Nekoru Queen"]);
+    let mut t = game(&[
+        "Metamorphic Alteration",
+        "The Prismatic Bridge",
+        "Wasitora, Nekoru Queen",
+    ]);
     let bridge = t.hand(P1, "The Prismatic Bridge");
     t.set_step(P1, Step::PrecombatMain);
     add_mana(&mut t, P1, "WUBRG");
@@ -372,11 +385,19 @@ fn metamorphic_alteration_cant_target_the_back_of_a_creature_card() {
     t.resolve_all();
     assert_eq!(name_of(&t, bridge), "The Prismatic Bridge");
     let wasitora = t.battlefield(P1, "Wasitora, Nekoru Queen");
+    let esika = t.battlefield(P1, "Esika, God of the Tree");
     t.set_step(P0, Step::PrecombatMain);
     let card = t.hand(P0, "Metamorphic Alteration");
     let from = t.asked().len();
-    cast_for(&mut t, P0, card, "UC", &[o(wasitora)]);
-    assert_eq!(targets_offered(&t, from), [o(wasitora)]);
+    cast_for(&mut t, P0, card, "UC", &[o(esika)]);
+    assert_eq!(targets_offered(&t, from), [o(wasitora), o(esika)]);
+    // With the front face up it can, and the creature becomes a second legendary Wasitora.
+    t.answer_choose(P0, &[o(wasitora)]);
+    t.answer_choose(P1, &[o(wasitora)]);
+    t.resolve_all();
+    assert!(t.on_battlefield(wasitora) && t.on_battlefield(bridge));
+    assert_eq!(t.zone(esika), Zone::Graveyard(P1));
+    assert_eq!(t.zone(card), Zone::Graveyard(P0));
 }
 
 #[test]
@@ -448,7 +469,6 @@ fn metamorph_cant_enter_as_an_aura_that_would_be_a_creature() {
             "Hypergenesis",
             "March of the Machines",
             "Phyrexian Metamorph",
-            "Shimatsu the Bloodcloaked",
         ]);
         t.battlefield(P0, "Mycosynth Lattice");
         t.battlefield(P0, "Omniscience");
@@ -466,13 +486,13 @@ fn metamorph_cant_enter_as_an_aura_that_would_be_a_creature() {
         let goblins = t.graveyard(P0, "Scarwood Goblins");
         let machines = t.hand(P0, "March of the Machines");
         let metamorph = t.hand(P0, "Phyrexian Metamorph");
-        let shimatsu = t.hand(P0, "Shimatsu the Bloodcloaked");
         let hyper = t.hand(P0, "Hypergenesis");
         t.cast(P0, hyper).method(CastMethod::Free).go();
         if march {
             t.answer_choose(P0, &[o(machines)]);
         }
         // As the Transreliquat, and so as Sakashima, who enters as a copy of a creature.
+        let from = t.asked().len();
         t.answer_choose(P0, &[o(metamorph)]);
         t.answer_yes(P0, true);
         t.answer_choose(P0, &[o(relic)]);
@@ -480,9 +500,50 @@ fn metamorph_cant_enter_as_an_aura_that_would_be_a_creature() {
         t.answer_choose(P0, &[o(dance)]);
         t.answer_choose(P0, &[o(goblins)]);
         t.resolve();
-        // The Dance is a creature only thanks to March of the Machines, which would make the
-        // new one a creature too, and an Aura that's a creature can't enchant anything.
-        assert_eq!(t.on_battlefield(metamorph), !march, "{}", t.dump_log());
-        let _ = shimatsu;
+        // March of the Machines makes the Dance a creature that Sakashima can copy, but it would
+        // make the new one a creature too, and an Aura that's a creature can't enchant anything.
+        let copied = choices(&t, P0, from);
+        // (Without March of the Machines the Dance is no creature for Sakashima to copy.)
+        let last = copied.iter().filter(|c| !c.contains(&o(metamorph)));
+        assert_eq!(last.last().unwrap().contains(&o(dance)), march);
+        assert!(copied.iter().all(|c| !c.contains(&o(goblins))));
+        if march {
+            assert_eq!(t.zone(metamorph), Zone::Hand(P0));
+            assert!(t.in_graveyard(P0, "Scarwood Goblins"));
+        } else {
+            assert_eq!(name_of(&t, metamorph), "Sakashima of a Thousand Faces");
+        }
     }
+}
+
+#[test]
+fn dance_of_the_dead_made_a_copy_of_a_creature_lets_go_of_what_it_raised() {
+    cr!("704.5p", "704.5m", "303.4c", "613.1a", "603.7");
+    rulesguru!(4238);
+    // The end of the same story, with an Aura that did enter as one: Saheeli makes the Dance
+    // (an artifact, by the Lattice) a copy of a creature for the turn.
+    let mut t = game(&[
+        "Mycosynth Lattice",
+        "Dance of the Dead",
+        "Saheeli, Sublime Artificer",
+    ]);
+    t.battlefield(P0, "Mycosynth Lattice");
+    let wurm = t.battlefield(P0, "Broodhunter Wurm");
+    let saheeli = t.battlefield(P0, "Saheeli, Sublime Artificer");
+    let goblins = t.graveyard(P0, "Scarwood Goblins");
+    let dance = cast_out(&mut t, P0, "Dance of the Dead", "BC", &[o(goblins)]);
+    assert_eq!(attached_to(&t, dance), Some(o(t.g.current(goblins))));
+    assert_eq!(t.pt(goblins), (3, 3));
+    t.activate(P0, saheeli, 0, &[o(dance), o(wurm)]).unwrap();
+    t.resolve_all();
+    // A creature can't stay attached; it's no Aura, so it isn't put into the graveyard for it.
+    assert_eq!(name_of(&t, dance), "Broodhunter Wurm");
+    assert_eq!(attached_to(&t, dance), None);
+    assert!(t.on_battlefield(dance) && t.on_battlefield(goblins));
+    assert_eq!(t.pt(goblins), (2, 2));
+    // The sacrifice waits for it to leave, whatever it is by then.
+    crate::r_s02_common::destroy(&mut t, dance);
+    t.resolve_all();
+    assert_eq!(t.zone(goblins), Zone::Graveyard(P0));
+    assert!(t.on_battlefield(wurm));
 }
