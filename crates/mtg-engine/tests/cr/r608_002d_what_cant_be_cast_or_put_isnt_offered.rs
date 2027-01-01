@@ -5,6 +5,7 @@
 //! the battlefield (111.8). "If you don't" is then true. Found by the review of item
 //! rulings-notes-3.
 
+use crate::r506_common::custom_card;
 use crate::r603_audit_common::supported;
 use crate::r608_002d_what_is_gone_isnt_offered::*;
 use mtg_engine::keywords::KeywordKind;
@@ -216,6 +217,38 @@ fn a_token_that_has_left_isnt_offered_to_be_returned() {
         let back = t.named_on_battlefield("Grizzly Bears")[0];
         let counters = u32::from(!token && !take);
         assert_eq!(t.counters(back, "vigilance"), counters, "{token} {take}");
+    }
+}
+
+#[test]
+fn a_later_part_about_what_an_earlier_one_will_have_found_is_no_reason_not_to_offer() {
+    cr!("608.2d", "118.3", "118.12");
+    // The cost of Body Thief ("When you cast this spell, you may exile a creature you control and
+    // put a takeover counter on it.", The Master, Formed Anew) before an "if you do", which no
+    // card has: it's offered while there's a card to exile, though which one will get the counter
+    // isn't known yet.
+    let text =
+        "At the beginning of your upkeep, you may exile a creature card from your graveyard \
+                and put a takeover counter on it. If you do, draw a card.";
+    for (card_there, take) in [(true, true), (true, false), (false, true)] {
+        let mut t = TestGame::new(2);
+        let def = custom_card("Test Thief", "Creature — Rogue", Some((1, 1)), text);
+        t.custom(P0, def, Zone::Battlefield);
+        let bears = card_there.then(|| t.graveyard(P0, "Grizzly Bears"));
+        to_upkeep(&mut t);
+        assert_eq!(t.stack_len(), 1);
+        let from = t.asked().len();
+        t.answer_yes(P0, take);
+        t.resolve();
+        let case = format!("{card_there} {take}");
+        assert_eq!(questions(&t, from), usize::from(card_there), "{case}");
+        let done = card_there && take;
+        assert_eq!(t.hand_size(P0), usize::from(done), "{case}");
+        if let Some(bears) = bears {
+            let now = t.g.current(bears);
+            assert_eq!(t.zone(now) == Zone::Exile, take, "{case}");
+            assert_eq!(t.counters(now, "takeover"), u32::from(take), "{case}");
+        }
     }
 }
 
