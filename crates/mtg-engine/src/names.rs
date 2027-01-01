@@ -42,6 +42,22 @@ pub fn largest_same_name_group<'a>(objs: impl IntoIterator<Item = &'a Characteri
     best
 }
 
+/// How many different names the objects have among them, however many each has (CR 201.2).
+pub fn number_of_names<'a>(objs: impl IntoIterator<Item = &'a Characteristics>) -> usize {
+    let mut own: HashSet<String> = HashSet::new();
+    let mut all_creature_names = false;
+    for c in objs {
+        own.extend(c.names().map(str::to_lowercase));
+        all_creature_names |= c.all_creature_names;
+    }
+    if !all_creature_names {
+        return own.len();
+    }
+    // (CR 612.7.)
+    let creatures = crate::text_change::nonlegendary_creature_names();
+    creatures.len() + own.iter().filter(|n| !creatures.contains(*n)).count()
+}
+
 /// Whether `first` has a different name than each of `others` (CR 201.2c): it has at
 /// least one name and no names in common with any of them, even if some of them have no
 /// name. An object with no name doesn't have a different name than anything.
