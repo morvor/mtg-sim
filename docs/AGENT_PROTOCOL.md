@@ -578,5 +578,6 @@ Compatible additions to version 1:
 * 2026-12-30: a new `kind`, `payment`, with the option fields `life` and `takes`: which mana
   abilities pay a cost where every way to pay costs something besides tapping permanents for
   mana. The engine chose by itself before. By default (`{"default": true}`) it takes the first
-  option, in this order: what's made for its mana (a Treasure), then damage and life the player
-  survives, then anything else sacrificed, exiled or discarded.
+  option, the one that costs least: what's made for its mana (a Treasure) before damage and life
+  the player survives, those before anything else sacrificed, exiled or discarded, and damage
+  that kills the player last (register `automatic-mana-payment`).

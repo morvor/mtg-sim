@@ -487,6 +487,33 @@ fn cumulative_upkeep_asks() {
     assert!(t.on_battlefield(petal));
 }
 
+#[test]
+fn a_player_who_assists_is_asked_how_they_pay() {
+    cr!("702.132a", "601.2g", "601.2h");
+    interp!("automatic-mana-payment");
+    // Huddle Up ({2}{U}, assist): with an Island, P0 pays {1}{U} and P1 {1}. Each has a Lotus Petal
+    // and a City of Brass for the {1}, and each chooses for themselves, once.
+    let mut t = main_phase();
+    t.battlefield(P0, "Island");
+    let petals = [P0, P1].map(|p| petal_and_city(&mut t, p));
+    let spell = t.hand(P0, "Huddle Up");
+    t.answer_choose(P0, &[Entity::Player(P1)]);
+    t.answer(P1, DecisionKind::Number, Answer::Number(1));
+    t.answer(P1, DecisionKind::Payment, Answer::Index(1));
+    t.cast(P0, spell)
+        .targets(&[Entity::Player(P0), Entity::Player(P1)])
+        .go();
+    t.resolve_all();
+    let asked: Vec<(PlayerId, Vec<String>)> = offered(&t)
+        .into_iter()
+        .map(|(p, options)| (p, options.into_iter().map(|o| o.text).collect()))
+        .collect();
+    let options = vec![PETAL.to_string(), CITY.to_string()];
+    assert_eq!(asked, [(P1, options.clone()), (P0, options)]);
+    assert_eq!(petals.map(|o| t.on_battlefield(o)), [false, true]);
+    assert_eq!([P0, P1].map(|p| t.life(p)), [20, 19]);
+}
+
 // --- Not twice -----------------------------------------------------------------------------------
 
 #[test]
