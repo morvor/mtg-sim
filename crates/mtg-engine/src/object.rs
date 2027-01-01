@@ -337,6 +337,9 @@ pub struct CastInfo {
     /// time it was when you started announcement").
     #[serde(default)]
     pub announced_colors: Option<ColorSet>,
+    /// The other players who spent mana to cast it, with assist (CR 702.132a).
+    #[serde(default)]
+    pub assisted_by: Vec<PlayerId>,
 }
 
 /// Data from the event that caused a triggered ability to trigger, used by "that
@@ -387,6 +390,10 @@ pub struct EventInfo {
     /// dice"), each event's amount (the results of those dice), in order.
     #[serde(default)]
     pub amounts: Vec<i32>,
+    /// For a batch of events with recipients (damage), each event's recipient, in the order
+    /// of `amounts` ("at least one permanent or player was dealt exactly 2 of that damage").
+    #[serde(default)]
+    pub recipients: Vec<Entity>,
     /// For a spell being cast, the objects it targeted as the ability triggered, those the
     /// trigger condition speaks of: "that creature" of "whenever you cast a spell that targets
     /// only a single creature" and "those creatures" of "... that targets one or more

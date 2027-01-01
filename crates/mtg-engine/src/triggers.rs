@@ -863,6 +863,7 @@ impl Game {
                     // number of events for events without an amount (objects entering, ...).
                     info.amount = g.iter().map(|i| i.amount).sum();
                     info.amounts = g.iter().map(|i| i.amount).collect();
+                    info.recipients = crate::event_causes::damaged(trigger, &g);
                     info.counters = crate::event_causes::counters_together(&g);
                     // Die rolls always have an amount: their result, which a planar die roll
                     // doesn't have (CR 706.7).
@@ -872,8 +873,9 @@ impl Game {
                     }
                     // Each attack event reports the size of the whole declaration; "whenever
                     // one or more creatures you control attack, add that much mana" counts the
-                    // matching attackers (one event each).
-                    if matches!(trigger, TriggerCond::Attacks(_)) {
+                    // matching attackers (one event each). A coin flip's amount says who won it:
+                    // "that many" of "whenever you flip one or more coins" are the coins.
+                    if matches!(trigger, TriggerCond::Attacks(_) | TriggerCond::FlipCoin(_)) {
                         info.amount = g.len() as i32;
                     }
                     info.objects = Vec::new();
@@ -2551,11 +2553,20 @@ impl Game {
                     none()
                 }
             }
-            (TriggerCond::Cycled { who, filter }, Event::Cycled { player, card, x }) => {
+            (
+                TriggerCond::Cycled { who, filter },
+                Event::Cycled {
+                    player,
+                    card,
+                    x,
+                    ability,
+                },
+            ) => {
                 if self.player_rel_matches(*who, *player, &ctx) && self.matches(*card, filter, &ctx)
                 {
                     one(EventInfo {
                         object: Some(*card),
+                        spell: *ability,
                         player: Some(*player),
                         amount: x.unwrap_or(0),
                         amounts: x.iter().copied().collect(),
@@ -3561,7 +3572,7 @@ impl Game {
         }
         let outer = self.perform(Some(crate::event_causes::Performing {
             obj: None,
-            by: t.controller,
+            by: Some(t.controller),
             paying: false,
         }));
         self.exec(&body.effect, &mut ctx);

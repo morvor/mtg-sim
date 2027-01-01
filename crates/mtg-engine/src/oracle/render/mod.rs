@@ -51,6 +51,7 @@ mod game_rules;
 mod graveyard_order;
 mod graveyard_this_way;
 mod guesses;
+mod history_7;
 mod history_filters;
 mod history_last;
 mod history_values;

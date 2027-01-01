@@ -3369,7 +3369,7 @@ impl Game {
         // Paying its cost, the spell causes what the payment does (`Game::event_cause`).
         let outer = self.perform(Some(crate::event_causes::Performing {
             obj: Some(id),
-            by: p,
+            by: Some(p),
             paying: true,
         }));
         let whole = total.mana.clone();
@@ -3411,7 +3411,7 @@ impl Game {
         let prev_otherwise = std::mem::replace(&mut self.paid_otherwise, paid_otherwise.clone());
         let outer = self.perform(Some(crate::event_causes::Performing {
             obj: Some(id),
-            by: p,
+            by: Some(p),
             paying: true,
         }));
         let paid = self.pay_total_cost(p, &total, Some(id), &spend, &ctx);
@@ -4661,7 +4661,7 @@ impl Game {
             let performing = |paying| {
                 Some(crate::event_causes::Performing {
                     obj: None,
-                    by: p,
+                    by: Some(p),
                     paying,
                 })
             };
@@ -4914,7 +4914,7 @@ impl Game {
         // Paying its cost, the ability causes what the payment does (`Game::event_cause`).
         let performing = Some(crate::event_causes::Performing {
             obj: Some(id),
-            by: p,
+            by: Some(p),
             paying: true,
         });
         let outer = self.perform(performing);
@@ -5004,6 +5004,7 @@ impl Game {
                 player: p,
                 card,
                 x: has_x.then_some(x as i32),
+                ability: Some(id),
             });
         }
         // 602.2i: becomes activated.
@@ -6084,7 +6085,7 @@ impl Game {
     ) -> Result<(), Illegal> {
         crate::cost_order::order_parts(&mut instructions);
         let order: Vec<&CostPart> = instructions.iter().flatten().copied().collect();
-        let mut later = &order[..];
+        let mut at = 0;
         let casting = ctx.cost_of == Some(crate::rule_statics::payment::CostOf::Spell);
         for instruction in &instructions {
             if casting {
@@ -6092,10 +6093,31 @@ impl Game {
             } else {
                 self.action_boundary();
             }
-            for part in instruction {
-                later = &later[1..];
-                self.pay_cost_part(p, part, later, src, untaps_src, ctx, paid)?;
+            let mut pay = |g: &mut Game| -> Result<(), Illegal> {
+                for part in instruction {
+                    at += 1;
+                    g.pay_cost_part(p, part, &order[at..], src, untaps_src, ctx, paid)?;
+                }
+                Ok(())
+            };
+            if instruction.len() == 1 || !matches!(instruction[0], CostPart::Effect(_)) {
+                pay(self)?;
+                continue;
             }
+            // What's done for each of several age counters is one event, though each is an
+            // action of its own (CR 702.24a; `cumulative_upkeep::expand_repeated`).
+            let chosen = crate::for_each_events::chosen_for_each(instruction);
+            self.batch_hold += 1;
+            self.atomically(|g| {
+                let result = match &chosen {
+                    Some(e) => crate::for_each_events::pay_for_those_chosen(g, p, e, ctx),
+                    None => pay(g),
+                };
+                g.batch_hold -= 1;
+                g.run_post_replacement_effects();
+                result
+            })?;
+            at += chosen.map_or(0, |e| e.len());
         }
         if !instructions.is_empty() {
             self.end_event_batch();
@@ -6608,9 +6630,14 @@ impl Game {
                         self, p, src, prompt, part, filter, cands, n, later, ctx,
                     )
                 };
+                let mut discarded = 0;
                 for c in pick {
                     paid.objects.push(c);
-                    self.discard_for_cost(p, c, src);
+                    discarded += usize::from(self.discard_for_cost(p, c, src).is_some());
+                }
+                if *random {
+                    let what = crate::random_acts::DISCARDED_AT_RANDOM;
+                    crate::random_acts::acted(self, p, what, src, discarded);
                 }
             }
             CostPart::DiscardHand => {
@@ -6999,6 +7026,7 @@ impl Game {
                 // Counters it puts are put as a cost, not by an effect (CR 118, 602.2b).
                 c.paying_cost = true;
                 let restricted = crate::cost_effects::as_paid(self, e, &c);
+                crate::cost_effects::note_able_opponents(self, e, &mut c);
                 self.exec(restricted.as_ref().unwrap_or(e), &mut c);
                 // "Unattach an Equipment from ~": the Equipment ("that Equipment's mana
                 // value") and what it was attached to.

@@ -4,12 +4,12 @@ The state of the work, kept by the coordinator (session_012W2MbEm6CBbHkDdCXqJdaZ
 The user, Dec 31: "Tone down the workers as new ones finish - go down to like 8ish". Start nothing new until fewer than 8 sessions run, then keep about 8 (this replaces the 15 of Dec 30). The hold of Dec 25 is over. The user, Dec 31, 08:11 UTC: "We're extremely low on usage. Help existing workers to pause gracefully": all paused until the weekly reset (Jan 1, 09:00 UTC). Each paused worker's unfinished work is also on a `backup/` branch on GitHub (the user: "Push backup branches"); ask the user before deleting them.
 
 ## Running (resumed Jan 1, 09:15 UTC)
-mana-payment-question | cards7-history | deep-review-dec30 (without its questions for the user) | rulings-notes-2, rulings-notes-3, rulings-oct26-4 (rulings-oct26) | replace-ref-614-16 | engine-fixes-dec25-1 (points 3 and 6)
+mana-payment-question | rulings-notes-2, rulings-notes-3, rulings-oct26-4 (rulings-oct26) | replace-ref-614-16 | engine-fixes-dec25-1 (points 3 and 6) | wizards-answers-1 (outside-sources) | verified-gap-6 | the coordinator: research of the open readings 161-166
 
 ## Paused (wake one as a running one finishes, before anything new)
-wizards-answers-1 (outside-sources) | merged-permanents-second-look | verified-gap-6 | parun-scenarios-1, question-sets-1 (outside-sources) | deep-review-dec25-2's session has a small unreviewed commit left (2333d03a, counter scenarios for the comparison)
+deep-review-dec30 (without its questions for the user; its session waits for the user's own yes to two reviewers) | merged-permanents-second-look | parun-scenarios-1, question-sets-1 (outside-sources) | deep-review-dec25-2's session has a small unreviewed commit left (2333d03a, counter scenarios for the comparison)
 
-Landed: cards7-deck (78dcb4e4), rulings-oct26-3 (8694a77e), rulesguru-6 (c036598b, 9faee0e8), rulings-oct26-2 (bb2e9b01), cards7-combat (807a04e5), rulings-notes-1 (6cb24704), deep-review-dec25-3 (7c103ae3), wizards-answers-1's first part (2774918c), points 5, 7 and 8 of engine-fixes-dec25-1 (3506c214), turing-machine-1 (a7bb881f), deep-review-dec25-2 (841bbafa)
+Landed: cards7-history (e27bb4fc), cards7-deck (78dcb4e4), rulings-oct26-3 (8694a77e), rulesguru-6 (c036598b, 9faee0e8), rulings-oct26-2 (bb2e9b01), cards7-combat (807a04e5), rulings-notes-1 (6cb24704), deep-review-dec25-3 (7c103ae3), wizards-answers-1's first part (2774918c), points 5, 7 and 8 of engine-fixes-dec25-1 (3506c214), turing-machine-1 (a7bb881f), deep-review-dec25-2 (841bbafa)
 
 
 ## Next, in order

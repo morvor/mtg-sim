@@ -6,9 +6,10 @@
 //!
 //! * [`moves_payable`]: "Put two cards from a single graveyard on the bottom of their
 //!   owner's library" for each age counter (Jötun Grunt): a separate group for each.
-//! * [`draws_payable`]: "Draw a card" for each age counter (Psychic Vortex): "the player
-//!   can't pay a cost that includes drawing multiple cards" if they can't draw them all (CR
-//!   121.2b).
+//! * [`draws_payable`]: the cards that several parts have a player draw: "the player can't pay
+//!   a cost that includes drawing multiple cards" if they can't draw them all (CR 121.2b).
+//!   (Those of one part, as "Draw a card" for each of several age counters is, are judged by
+//!   `draw_rules::can_choose`.)
 //! * [`counters_payable`]: "remove any number of +1/+1 counters from among creatures you
 //!   control" and "removing a counter from a creature you control" (Hierophant Bio-Titan
 //!   cast with Falco Spara, Pactweaver): each counter pays one of them.

@@ -24,6 +24,9 @@ use crate::types::ObjectId;
 
 /// `Condition::Custom`: a spell or ability caused the trigger event.
 pub const CAUSED_BY_SPELL_OR_ABILITY: &str = "event cause:a spell or ability";
+/// `Condition::Custom`: a spell or ability the ability's controller controls caused the
+/// trigger event.
+pub const CAUSED_BY_YOURS: &str = "event cause:a spell or ability you control";
 /// `Condition::Custom`: a spell or ability an opponent of the ability's controller controls
 /// caused the trigger event.
 pub const CAUSED_BY_OPPONENTS: &str = "event cause:a spell or ability an opponent controls";
@@ -90,6 +93,7 @@ impl KeywordRules for TriggerEvents {
                     .is_some_and(|p| g.are_opponents(ctx.controller, p)),
             ),
             EXILED_BY_SPELL_OR_ABILITY => Some(g.exiling_player().is_some()),
+            CAUSED_BY_YOURS => Some(by() == Some(ctx.controller)),
             CAUSED_BY_OPPONENTS => Some(by().is_some_and(|p| g.are_opponents(ctx.controller, p))),
             CAUSED_BY_EVENT_PLAYERS => {
                 let player = ctx.event.as_ref().and_then(|e| e.player);
