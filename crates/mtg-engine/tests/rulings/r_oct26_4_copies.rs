@@ -52,11 +52,15 @@ fn amoeba_attacks() -> (TestGame, ObjectId, ObjectId) {
 }
 
 /// Like [`amoeba_attacks`], in a game of `players` players, the last of whom is attacked.
+/// (Another opponent's creature is no target.)
 fn amoeba_attacks_the_last_of(players: usize) -> (TestGame, ObjectId, ObjectId) {
     supported(AMOEBA);
     let mut t = TestGame::new(players);
     let attacked = [P1, P2][players - 2];
     let amoeba = t.battlefield(P0, AMOEBA);
+    if players > 2 {
+        t.battlefield(P1, "Grizzly Bears");
+    }
     let giant = t.battlefield(attacked, "Hill Giant");
     attack_with(&mut t, &[(amoeba, Entity::Player(attacked))]);
     let ability = abilities_from(&t, amoeba);
@@ -259,7 +263,7 @@ fn an_illegal_target_means_no_token() {
 
 #[test]
 fn the_amoebas_ability_after_its_controller_changes() {
-    cr!("508.5", "603.3a");
+    cr!("508.5", "508.5a", "603.3a");
     // P1 takes the attacking Amoeba in response: it's removed from combat, the Giant is still a
     // creature the defending player controls (the player it was attacking, P1 or another), and
     // P0, who controls the ability, creates the token.
@@ -271,6 +275,14 @@ fn the_amoebas_ability_after_its_controller_changes() {
         assert_eq!(named(&t, P0, AMOEBA).len(), 1, "{players}");
         assert_eq!(tokens(&t, P1).len(), 0, "{players}");
     }
+    // With the Giant taken as well, the ability has no legal target: the defending player is
+    // the one the Amoeba was attacking before it was removed from combat, P2.
+    let (mut t, amoeba, giant) = amoeba_attacks_the_last_of(3);
+    give_control(&mut t, amoeba, P1);
+    give_control(&mut t, giant, P1);
+    t.resolve_all();
+    assert_eq!(t.pt(giant), (3, 3));
+    assert!(named(&t, P0, AMOEBA).is_empty());
 }
 
 // ---------------------------------------------------------------------------------------

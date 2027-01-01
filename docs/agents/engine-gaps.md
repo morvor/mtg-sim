@@ -3501,3 +3501,8 @@ next clean-room agent there: only one may edit the crate, and another session (r
   top of a flipped Akki Lavarunner has Tok-Tok's abilities (731.2h), and so does a Clone of it, though the Clone isn't flipped. By 707.3 ("as modified by the
   copy's status") it should have Akki Lavarunner's, and Tok-Tok's once it flips. A copy of a flip card, or of a merged permanent with one on top, is right
   (`flip::unflipped_copy_values`); the copiable values don't say which of the abilities come from which of the components under it.
+- **A Room under another component keeps its locked halves' abilities** (S; found by the item's review; `merge.rs`, `rooms.rs`): with Gemrazer merged onto a
+  Room that Opalescence made a creature, the permanent has the abilities of both doors, though the shared type line's static abilities (709.5) come along
+  (702.140e) and leave it without the rules text of a door that isn't unlocked. `rooms::apply_locks` looks only at the card on top; a Room on top of other
+  components is right. Same cause as the point above: a copy of the merged permanent, with no door unlocked, should have neither door's abilities, and its
+  copiable values don't say which are whose. One mark on an ability for the side of its card it belongs to (flipped or not, left or right door) would do for both.
