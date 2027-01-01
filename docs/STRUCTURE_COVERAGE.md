@@ -12,20 +12,20 @@ Every ability of every supported card (paper, legal in some format, fully unders
 
 | | Count | Exercised | % |
 |---|---:|---:|---:|
-| Distinct structures | 29334 | 26184 | 89.3% |
-| Card abilities (card, structure) | 60928 | 57717 | 94.7% |
-| Supported cards with abilities (structure-verified) | 32273 | 29942 | 92.8% |
+| Distinct structures | 29334 | 26267 | 89.5% |
+| Card abilities (card, structure) | 60928 | 57800 | 94.9% |
+| Supported cards with abilities (structure-verified) | 32273 | 30002 | 93.0% |
 
 32638 of 32722 cards are supported (365 of them have no abilities).
 
 | Kind | Structures | Exercised | % |
 |---|---:|---:|---:|
-| activated | 5947 | 5263 | 88.5% |
+| activated | 5938 | 5267 | 88.7% |
 | keyword | 468 | 447 | 95.5% |
-| mana | 435 | 433 | 99.5% |
-| spell | 5481 | 5301 | 96.7% |
-| static | 5015 | 4666 | 93.0% |
-| triggered | 11988 | 10074 | 84.0% |
+| mana | 432 | 430 | 99.5% |
+| spell | 5481 | 5309 | 96.9% |
+| static | 5027 | 4687 | 93.2% |
+| triggered | 11988 | 10127 | 84.5% |
 
 ## Unexercised structures by number of cards (top 100)
 
@@ -90,7 +90,7 @@ Every ability of every supported card (paper, legal in some format, fully unders
 | 55 | 2 | 0 | activated | `ba1c885f3877eb33` | **Willow Priestess**: {T}: You may put a Faerie permanent card from your hand onto the battlefield.<br>**Goblin Wizard**: {T}: You may put a Goblin permanent card from your hand onto the battlefield. |
 | 56 | 2 | 2 | static | `6a42fdd01e5d14da` | **Wingrattle Scarecrow**: ~ has flying as long as you control a blue creature.<br>**Watchwing Scarecrow**: ~ has flying as long as you control a blue creature. |
 | 57 | 2 | 1 | triggered | `708df16398428f52` | **Woodweaver's Puzzleknot**: When ~ enters, you gain 3 life and get {E}{E}{E} .<br>**Reservoir Walker**: When ~ enters, you gain 3 life and get {E}{E}{E} . |
-| 58 | 2 | 1 | triggered | `16baf1dae21f66c5` | **Worf, Defiant Commander**: When ~ enters, create a 2/1 red Klingon Warrior creature token with haste.<br>**Cha'DIch Investigator**: When ~ enters, create a 2/1 red Klingon Warrior creature token with haste. |
+| 58 | 2 | 2 | triggered | `16baf1dae21f66c5` | **Worf, Defiant Commander**: When ~ enters, create a 2/1 red Klingon Warrior creature token with haste.<br>**Cha'DIch Investigator**: When ~ enters, create a 2/1 red Klingon Warrior creature token with haste. |
 | 59 | 2 | 0 | triggered | `463c7537d5868069` | **Wormfang Behemoth**: When ~ leaves the battlefield, return the exiled cards to their owner's hand.<br>**Hypnox**: When ~ leaves the battlefield, return the exiled cards to their owner's hand. |
 | 60 | 1 | 1 | triggered | `a2a3adfaa0a9a378` | **"Lifetime" Pass Holder**: When ~ dies, open an Attraction. |
 | 61 | 1 | 1 | spell | `7ac73dec1a04db84` | **70,000 Light-Years from Home**: Exile target creature or Spacecraft. Its controller may search their library for a basic land card, reveal it, put it into their hand, then shuffle. |
@@ -123,13 +123,13 @@ Every ability of every supported card (paper, legal in some format, fully unders
 | 88 | 1 | 1 | triggered | `da94033a2b118ae8` | **Aether Syphon**: Max speed — Whenever you draw a card, each opponent mills two cards. |
 | 89 | 1 | 0 | static | `e9609426adc34474` | **Aether Tide**: As an additional cost to cast ~, discard X creature cards. |
 | 90 | 1 | 0 | spell | `a1a594bcb5bdc330` | **Aether Tide**: Return X target creatures to their owners' hands. |
-| 91 | 1 | 0 | triggered | `d3c8aaeb9400a727` | **Aetherflux Conduit**: Whenever you cast a spell, you get an amount of {E} equal to the amount of mana spent to cast that spell. |
-| 92 | 1 | 0 | activated | `495738c393fe7be3` | **Aetherflux Conduit**: {T}, Pay fifty {E}: Draw seven cards. You may cast any number of spells from your hand without paying their mana costs. |
-| 93 | 1 | 0 | triggered | `52068b46468e4bcb` | **Aethersquall Ancient**: At the beginning of your upkeep, you get {E}{E}{E} . |
-| 94 | 1 | 0 | activated | `f8e24d4eafe54477` | **Aethersquall Ancient**: Pay eight {E}: Return all other creatures to their owners' hands. Activate only as a sorcery. |
-| 95 | 1 | 1 | activated | `6c500f032376ffb7` | **Aethertorch Renegade**: {T}, Pay {E}{E}: ~ deals 1 damage to target creature. |
-| 96 | 1 | 1 | activated | `939178d0491dd6d2` | **Aetherwind Basker**: Pay {E}: ~ gets +1/+1 until end of turn. |
-| 97 | 1 | 0 | triggered | `529d016d63da29da` | **Age of Ultron**: II — For each opponent, you create a 2/2 colorless Robot Villain artifact creature token. |
-| 98 | 1 | 0 | triggered | `237c22987a10c2b8` | **Age of Ultron**: III — Artifact creatures you control gain deathtouch until end of turn. Put a +1/+1 counter on each of them. |
-| 99 | 1 | 1 | triggered | `7d0b8a642446c19a` | **Agency Outfitter**: When ~ enters, you may search your graveyard, hand and/or library for a card named Magnifying Glass and/or a card named Thinking Cap and put them onto the battlefield. If you search your library this way, shuffle. |
-| 100 | 1 | 1 | triggered | `8261eced31628f92` | **Agent of the Fates**: Whenever you cast a spell that targets ~, each opponent sacrifices a creature of their choice. |
+| 91 | 1 | 0 | triggered | `52068b46468e4bcb` | **Aethersquall Ancient**: At the beginning of your upkeep, you get {E}{E}{E} . |
+| 92 | 1 | 0 | activated | `f8e24d4eafe54477` | **Aethersquall Ancient**: Pay eight {E}: Return all other creatures to their owners' hands. Activate only as a sorcery. |
+| 93 | 1 | 1 | activated | `6c500f032376ffb7` | **Aethertorch Renegade**: {T}, Pay {E}{E}: ~ deals 1 damage to target creature. |
+| 94 | 1 | 1 | activated | `939178d0491dd6d2` | **Aetherwind Basker**: Pay {E}: ~ gets +1/+1 until end of turn. |
+| 95 | 1 | 0 | triggered | `529d016d63da29da` | **Age of Ultron**: II — For each opponent, you create a 2/2 colorless Robot Villain artifact creature token. |
+| 96 | 1 | 0 | triggered | `237c22987a10c2b8` | **Age of Ultron**: III — Artifact creatures you control gain deathtouch until end of turn. Put a +1/+1 counter on each of them. |
+| 97 | 1 | 1 | triggered | `7d0b8a642446c19a` | **Agency Outfitter**: When ~ enters, you may search your graveyard, hand and/or library for a card named Magnifying Glass and/or a card named Thinking Cap and put them onto the battlefield. If you search your library this way, shuffle. |
+| 98 | 1 | 1 | triggered | `8261eced31628f92` | **Agent of the Fates**: Whenever you cast a spell that targets ~, each opponent sacrifices a creature of their choice. |
+| 99 | 1 | 1 | triggered | `2f3c2ddd91c2d187` | **Aggression**: At the beginning of the end step of enchanted creature's controller, destroy that creature if it didn't attack this turn. |
+| 100 | 1 | 0 | activated | `b7096840b1b12675` | **Ainok Strike Leader**: Sacrifice ~: Creature tokens you control gain indestructible until end of turn. |
