@@ -64,8 +64,11 @@ against the paper's (2018 wording) first. The game runs on its own test, bounded
 1. `cards.csv` and `abilities.csv` as further id maps for `arena-replay`; run the 230 logs again. 2. `mtg-tools lands17`: per card over many games, the mana totals paid against those the engine can reach; triggers missing on either
 side; attacks and blocks the engine would refuse. The 16 files under 5 MB first. Attribution: 17lands, CC BY 4.0.
 
-## card-votes-1 (C, sections 1, 7, 8)
-Parun's, phase.rs's and mtgish's structured cards beside Forge's in the static comparison: only fields where two or more unrelated sources disagree with us. Check each licence in its repository first; read at run time only.
+## card-votes-1 (C, sections 1, 7, 8): done Jan 1
+`mtg-tools card-votes` ([docs/card-votes/README.md](../../card-votes/README.md), [report](../reports/card-votes-1.md)). Parun's cards came from mtgish's, so those two vote as one beside Forge and phase.rs. About 1,900 leads were read; the last
+run's 410 have a row each in `docs/card-votes/index.tsv`. Two misreadings of ours on 17 cards: "equipped creature" without an article meant any equipped creature (Bilbo's Ring, Power Artifact and 14 more), and Word of Undoing could only target its caster's own
+creatures. The method finds 17 of 103 old misreadings, so it says little about the rest.
+Left: no second part over the same cards. Worth running after a new set, over the new cards.
 
 ## Later, as trials
 Forge Commander logs (A, section 4), mage-bench games (A, section 3), about 200 Commander Spellbook combos (C, section 4), Wagic's 719 tests (C, section 9), the judge forum and Cranial Insertion (B, sections 4-5).

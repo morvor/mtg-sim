@@ -2719,8 +2719,13 @@ fn p_sacrifice(l: &str, b: &mut Builder) -> Option<Effect> {
         return Some(Effect::SacrificeObjects { what: Sel::This });
     }
     if l.strip_prefix("sacrifice ").is_some_and(|r| attached_object(r).is_some()) {
-        return Some(Effect::SacrificeObjects {
-            what: Sel::AttachedTo,
+        // Only if they control it (CR 701.21a).
+        return Some(Effect::If {
+            cond: Condition::SelMatches(Sel::AttachedTo, Filter::ControlledBy(PlayerRel::You)),
+            then: Box::new(Effect::SacrificeObjects {
+                what: Sel::AttachedTo,
+            }),
+            otherwise: Box::new(Effect::Noop),
         });
     }
     let (who, r) = if let Some(r) = l.strip_prefix("sacrifice ") {
