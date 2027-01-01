@@ -62,8 +62,9 @@ provisional `crafty-cutpurse-doesnt-return-a-token-gather-specimens-takes`; 1520
 recorded as evidence against it; 4325: provisional `companion-stays-revealed-outside-the-game`), 1 outdated (2205: since the rules of September 19, 2025 a
 modal double-faced card can transform, 701.27a). No engine bug.
 
-The whole of rulesguru-6: 97 questions of the two batches done (88 agree, 2 covered, 6 differ, 1 outdated). Eight of rg-11 aren't fetched and stay `open`,
-and rg-11 stays in `batches.tsv` with those: 6477 6514 6670 6886 7167 7233 7419 7758.
+The whole of rulesguru-6: 97 questions of the two batches done (88 agree, 2 covered, 6 differ, 1 outdated). Eight of rg-11 weren't fetched then (6477 6514
+6670 6886 7167 7233 7419 7758); rulesguru-7 did them.
+
 **The pace of requests from now on:** at one request of 20 questions a minute the site answered HTTP 429 at the sixth download (the seventh request, with a
 trial before the first). Three more requests went out after that refusal, by a mistake: the downloads of the two batches were chained, and the second ran
 although the first had been refused. So a later session waits five minutes between requests (`PAUSE` in `scripts/rulesguru_fetch.py`) and sends nothing
@@ -79,6 +80,18 @@ were offered for one (620); and "one or more cards" discarded weren't found in t
 Theorist, Pure Intentions). Compiler (three): "return it from your graveyard" found a card that had gone to exile instead (254: Aether Rift; Pure Intentions,
 Sivriss), and so did other wordings of it (Sand Golem, the fourth Yidaro cycled, Sproutback Trudge, Syrix); and Builder's Bane counted artifacts that were
 exiled instead. When a question is about a term, look it up in the glossary too: it has conditions the rules leave out.
+
+rg-12 from id 919 (rulesguru-7, second half, Jan 1): 51 agree, 7 covered, 6 differ (1208 and 2777: `aura-without-enchant-enchants-nothing`, which Immovable
+Rod's ruling settles; 5954: `effects-go-on-applying-to-a-phased-out-permanent`, settled from outside sources; 4834: dredge counts its own number of cards,
+whatever Bruvac makes of the mill; 5863: suspending needs priority; 5308: an error of arithmetic for the cards filled in), 0 outdated. Changes: "becomes a 1/1
+Blinkmoth artifact creature .... It's still a land." replaces earlier creature types (7715, provisional
+`typed-artifact-creature-replaces-creature-types-though-still-a-land`: open, for the user); a face-down card under a face-up merged permanent gave it its
+printed abilities (1899, which rulings-oct26-4 found and fixed at the same time), and now gives it the ward {2} it has face down by disguise or cloak, until
+it's turned face up (provisional `a-disguised-or-cloaked-component-gives-ward`). Found by the review: a face-down token that wasn't a copy of a card, or a
+face-down merged permanent with a token on top, couldn't be turned face up; Hauntwoods Shrieker took a face-down copy of a creature for a creature card; and a
+copy of a face-down spell became a face-down token that could be turned up as the original card (`a-copy-of-a-face-down-spell-is-face-up`).
+
+The whole of rulesguru-7: 108 questions (87 agree, 15 covered, 6 differ, 0 outdated). With it rg-11 and rg-12 are done, and no longer in `batches.tsv`.
 
 For each question, in this order:
 1. Read the question and work out the answer from the CR in data/, the Oracle texts and the rulings **before** reading RulesGuru's.
