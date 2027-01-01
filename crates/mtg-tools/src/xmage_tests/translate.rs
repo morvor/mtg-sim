@@ -1541,6 +1541,13 @@ impl Interp<'_> {
                 })
             }
             (V::Const(c, k), "getName", []) if c == "CounterType" => V::Str(counter(k)),
+            (V::Const(c, k), "getDescription", []) if c == "ObjectColor" => {
+                V::Str(k.to_lowercase())
+            }
+            (V::Obj(c, a), "getRule", []) if c == "MonstrosityAbility" => match a.as_slice() {
+                [V::Str(cost), V::Int(n)] => V::Str(format!("{cost}: Monstrosity {n}")),
+                _ => return Err("the text of a MonstrosityAbility".into()),
+            },
             (V::Const(c, k), "getDescription" | "toString", []) if c == "SubType" => {
                 V::Str(subtype(k))
             }
@@ -3042,8 +3049,18 @@ fn keyword(v: &Value) -> R<String> {
     let refused = Err(format!("the ability {class}"));
     if name == "protection" {
         return match args {
+            // (From what a filter of one color lets through.)
+            [V::Obj(f, all)] if f == "FilterPermanent" => match all.as_slice() {
+                [V::Str(_), V::Obj(_, p)] => match p.as_slice() {
+                    [V::Obj(c, a)] if c == "ColorPredicate" && a.len() == 1 => {
+                        keyword(&V::Obj("ProtectionAbility".into(), a.clone()))
+                    }
+                    _ => refused,
+                },
+                _ => refused,
+            },
             // (From anything.)
-            [] => Ok("\"protection from ".into()),
+            [] => Ok(name),
             [c @ V::Const(..)] => Ok(format!(
                 "protection from {}",
                 match colors(c)?.as_str() {

@@ -10,7 +10,6 @@ use crate::game_guard::Progress;
 use mtg_engine::decision::{Agent, Answer, Decision};
 use mtg_engine::game::Game;
 use mtg_engine::keywords::KeywordKind;
-use mtg_engine::mana::ManaType;
 use mtg_engine::object::{ObjKind, Zone};
 use mtg_engine::types::{Entity, ObjectId, PlayerId};
 use std::collections::BTreeMap;
@@ -856,8 +855,14 @@ impl Script {
     fn which_to_play(&mut self, p: PlayerId, items: &[String]) -> Answer {
         let named = |s: &Say| match s {
             Say::Pick(v) => {
-                let at = |n: &String| items.iter().position(|i| i.eq_ignore_ascii_case(n));
-                v.iter().map(at).collect::<Option<Vec<_>>>()
+                // (Two of one name are two cards.)
+                let mut at: Vec<usize> = Vec::new();
+                for n in v {
+                    let is = |k: &usize| !at.contains(k) && items[*k].eq_ignore_ascii_case(n);
+                    let k = (0..items.len()).find(is)?;
+                    at.push(k);
+                }
+                Some(at)
             }
             _ => None,
         };
@@ -1050,8 +1055,7 @@ impl Script {
             let Some(before) = player.by_hand else {
                 continue;
             };
-            let pool = &g.player(PlayerId(i as u8)).mana_pool.mana;
-            let now = ManaType::ALL.map(|t| pool.iter().filter(|m| m.ty == t).count() as u32);
+            let now = super::run::pool(g, i as Seat);
             player.by_hand = Some(now);
             let mut spent: Vec<u32> = before
                 .iter()

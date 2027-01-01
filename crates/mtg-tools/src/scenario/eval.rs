@@ -619,6 +619,7 @@ impl Eval<'_> {
                 let p = mtg_engine::battle::protector(g, id);
                 p.map_or(Val::Nothing, Val::Player)
             }
+            Attr::Paired => o.paired_with.map_or(Val::Nothing, Val::Object),
             Attr::Room => {
                 let room = mtg_engine::dungeons::marker_room(g, id);
                 room.map_or(Val::Nothing, Val::Text)
@@ -658,6 +659,7 @@ impl Eval<'_> {
                 let t = ManaType::from_letter(*c).ok_or_else(|| format!("unknown mana {c}"))?;
                 int(x.mana_pool.count(t) as i64)
             }
+            Attr::ControlledBy => Val::Player(mtg_engine::player_control::decider(g, p)),
             Attr::LandsPlayed => int(x.lands_played_this_turn),
             Attr::Speed => int(x.speed.unwrap_or(0)),
             Attr::InGame => Val::Bool(x.in_game()),

@@ -219,6 +219,12 @@ fn has(s: &Scenario, is: impl Fn(&Op) -> bool) -> bool {
     s.ops.iter().any(is)
 }
 
+/// How much mana of each type is in a player's mana pool.
+pub(super) fn pool(g: &Game, p: Seat) -> [u32; 6] {
+    let mana = &g.player(PlayerId(p)).mana_pool.mana;
+    ManaType::ALL.map(|t| mana.iter().filter(|m| m.ty == t).count() as u32)
+}
+
 /// Whether the game goes back in time in the operation.
 fn rolls_back(op: &Op) -> bool {
     let act = matches!(op, Op::Do { act, .. } if matches!(act, Act::Rollback { .. }));
@@ -328,7 +334,14 @@ impl Runner {
                         Queue::Choice => p.choices.push(say.clone()),
                     }
                 }
-                Op::Place(_) | Op::Define(_) | Op::ClearLibrary { .. } | Op::Life { .. } | Op::Day { .. } | Op::ByHand { .. }
+                Op::ByHand { seat } if self.started => {
+                    self.script().players[*seat as usize].by_hand = Some(pool(&self.g, *seat));
+                }
+                Op::Place(_)
+                | Op::Define(_)
+                | Op::ClearLibrary { .. }
+                | Op::Life { .. }
+                | Op::Day { .. }
                     if self.started =>
                 {
                     self.fail(format!("can't change the starting position: {op:?}"));
@@ -1494,7 +1507,12 @@ impl Runner {
         let (mut left, mut unused) = (Vec::new(), Vec::new());
         let refused = std::mem::take(&mut s.refused);
         for (i, p) in s.players.iter_mut().enumerate() {
+            let gone = !self.g.players[i].in_game();
             for q in p.acts.drain(..) {
+                // (Who has left the game waits for nothing.)
+                if gone && matches!(q.act, Act::WaitStack { .. }) {
+                    continue;
+                }
                 let what = describe(&q.act);
                 let tried = refused.iter().any(|(who, turn, act)| {
                     who.idx() == i && *turn == q.turn && describe(act) == what

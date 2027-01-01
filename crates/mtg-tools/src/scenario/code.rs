@@ -166,6 +166,8 @@ pub enum Attr {
     Protector,
     /// A Class's level.
     Level,
+    /// The creature it's paired with (soulbond).
+    Paired,
     /// The name of the room of a dungeon its owner's venture marker is in.
     Room,
 
@@ -191,6 +193,8 @@ pub enum Attr {
     /// Mana of that type in the pool, or all of it.
     Mana(Option<char>),
     LandsPlayed,
+    /// Who makes their decisions: they themselves, or the player who controls them.
+    ControlledBy,
     Speed,
     InGame,
     Lost,

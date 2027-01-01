@@ -44,15 +44,11 @@ pub(super) fn with_more(v: &Value, n: &str, args: &[Value]) -> Option<Value> {
         return None;
     };
     let ours = c.ends_with("Ability") || c.ends_with("Effect");
-    // (How its parts are joined in its text.)
-    if ours && matches!((n, args), ("concatBy", [V::Str(_)])) {
-        return Some(v.clone());
-    }
     // (It is a target.)
     if c.starts_with("Target") && matches!((n, args), ("withNotTarget", [V::Bool(false)])) {
         return Some(v.clone());
     }
-    let known = ["addTarget", "addCost", "addEffect", "setText"].contains(&n);
+    let known = ["addTarget", "addCost", "addEffect", "setText", "concatBy"].contains(&n);
     let filter = c.starts_with("Filter") && n == "add";
     (ours && known || filter).then(|| {
         let mut all = all.clone();
@@ -223,10 +219,16 @@ fn called(e: &Value) -> Option<String> {
         [V::Str(s)] if m == "setText" => Some(s.clone()),
         _ => None,
     });
-    given.or_else(|| match class.as_str() {
+    let given = given.or_else(|| match class.as_str() {
         "SelectExileAndGainLifeCustomEffect" => Some("select, exile and gain life".into()),
         _ => None,
-    })
+    })?;
+    // (What joins it to the effect before it.)
+    let and = more.iter().rev().find_map(|(m, x)| match x.as_slice() {
+        [V::Str(s)] if m == "concatBy" => Some(s),
+        _ => None,
+    });
+    Some(and.map_or(given.clone(), |a| format!("{a} {given}")))
 }
 
 fn cost(v: &Value) -> R<String> {
@@ -275,7 +277,7 @@ fn effect<'a>(v: &Value, targets: &mut impl Iterator<Item = &'a String>) -> R<St
         return Err(format!("the effect {}", kind(v)));
     };
     let (own, more) = split(all);
-    if more.iter().any(|(m, _)| m != "setText") {
+    if more.iter().any(|(m, _)| m != "setText" && m != "concatBy") {
         return Err(format!("the effect {class} with more"));
     }
     let mut at = || {
@@ -464,7 +466,7 @@ fn lasting(v: &Value) -> R<String> {
         return Err(format!("the effect {}", kind(v)));
     };
     let (own, more) = split(all);
-    if more.iter().any(|(m, _)| m != "setText") {
+    if more.iter().any(|(m, _)| m != "setText" && m != "concatBy") {
         return Err(format!("the effect {class} with more"));
     }
     let on_battlefield = |d: &Value| is(d, "Duration", "WhileOnBattlefield");

@@ -716,7 +716,7 @@ fn the_one(t: &TestGame, name: &str) -> ObjectId {
 #[test]
 fn an_aura_goes_back_to_the_card_of_a_melded_creature_it_can_enchant() {
     cr!("713.8c", "303.4i");
-    let mut t = TestGame::two_player();
+    let mut t = TestGame::new(2);
     let whole = township(&mut t, P0);
     let gift = t.battlefield(P0, "Gift of Immortality");
     assert!(t.g.attach(gift, Entity::Object(whole)));
@@ -735,7 +735,7 @@ fn an_aura_goes_back_to_the_card_of_a_melded_creature_it_can_enchant() {
 fn an_aura_goes_back_to_either_card_of_a_mutated_creature() {
     cr!("731.3c", "608.2d");
     for choice in ["Gemrazer", "Grizzly Bears"] {
-        let mut t = TestGame::two_player();
+        let mut t = TestGame::new(2);
         let whole = gemrazer_over_bears(&mut t, P0);
         let gift = t.battlefield(P0, "Gift of Immortality");
         assert!(t.g.attach(gift, Entity::Object(whole)));

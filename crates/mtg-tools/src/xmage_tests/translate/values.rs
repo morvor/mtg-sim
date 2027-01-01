@@ -1038,6 +1038,7 @@ impl Interp<'_> {
                 let p = self.to_expr(p)?;
                 Ok(sym(e.of(a).same(p), Ty::Bool))
             }
+            ("getPairedMOR", []) => Ok(sym(e.of(Attr::Paired), Ty::Maybe(Box::new(Ty::Object)))),
             ("getAttachedTo", []) => Ok(sym(e.of(Attr::AttachedTo), Ty::Any)),
             ("isAttachedTo", [x]) => {
                 let x = self.to_expr(x)?;
@@ -1095,6 +1096,7 @@ impl Interp<'_> {
             ("getLibrary", []) => objects(Attr::Library),
             ("getGraveyard", []) => objects(Attr::Graveyard),
             ("getManaPool", []) => Ok(sym(e, Ty::Pool)),
+            ("getTurnControlledBy", []) => Ok(sym(e.of(Attr::ControlledBy), Ty::Player)),
             ("getLandsPlayed", []) => number(Attr::LandsPlayed),
             ("getSpeed", []) => number(Attr::Speed),
             ("getMaxHandSize", []) => number(Attr::HandLimit),
