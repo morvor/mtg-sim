@@ -55,8 +55,8 @@ rules of (the less cited section on a tie).
 | `rg-08` | 100 | 603–608. Done (rulesguru-rg08, and the last 20 in rulesguru-6) |
 | `rg-09` | 100 | 608–613. Done (rulesguru-2) |
 | `rg-10` | 90 | 613–615. Done (rulesguru-10) |
-| `rg-11` | 86 | 616–701. Done (rulesguru-6) but for eight that aren't fetched yet (6477, 6514, 6670, 6886, 7167, 7233, 7419, 7758): the site answered HTTP 429 on Dec 30, at the sixth download of 20 questions, one a minute |
-| `rg-12` | 100 | 702 |
+| `rg-11` | 86 | 616–701. Done (rulesguru-6, and the last eight in rulesguru-7) |
+| `rg-12` | 100 | 702. In progress (rulesguru-7: the first 36, up to id 821) |
 | `rg-13` | 105 | 703–712 |
 | `rg-14` | 59 | 714–903 |
 | `rg-15`, `rg-16` | 77 each | they cite no rule; by tag |
