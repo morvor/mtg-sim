@@ -17,7 +17,6 @@
 use super::{ManaSource, Plan, StepsLeft};
 use crate::ability::*;
 use crate::game::Game;
-use crate::keywords::KeywordKind;
 use crate::mana::SpendContext;
 use crate::object::GameObject;
 use crate::types::*;
@@ -163,11 +162,8 @@ pub(crate) fn of_itself(o: &GameObject) -> u8 {
         // "This artifact enters tapped."
         AbilityKind::Static(st) => matches!(&st.effect, StaticEffect::Replacement(r)
             if matches!(&r.event, ReplacementEvent::EntersBattlefield(f) if itself(f))),
-        AbilityKind::Keyword(k) => !matches!(
-            k.kind,
-            KeywordKind::Equip | KeywordKind::Crew | KeywordKind::Enchant
-        ),
-        AbilityKind::Spell(_) | AbilityKind::Unsupported(_) => true,
+        // (Equip and crew are activated abilities as well.)
+        AbilityKind::Keyword(_) | AbilityKind::Spell(_) | AbilityKind::Unsupported(_) => true,
     };
     let there_for_that =
         !o.is_creature() && !o.chars.is_land() && o.chars.abilities.iter().all(for_that);

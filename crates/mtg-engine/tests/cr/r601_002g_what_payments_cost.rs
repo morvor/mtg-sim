@@ -688,6 +688,10 @@ fn what_triggers_as_a_land_is_tapped_does_to_it_is_a_price() {
         assert_eq!(pay(&mut t, "{B}", k), [CAVES, destroyed]);
         assert_eq!((left(&t, "Swamp"), t.life(P0)), (1 - k, 19 + k as i32));
     }
+    // It isn't there to stay tapped for Vorinclex ("... that land doesn't untap ...").
+    let mut t = enchanted("Blight", "Lotus Petal");
+    t.battlefield(P1, "Vorinclex, Voice of Hunger");
+    assert_eq!(pay(&mut t, "{B}", 0), [PETAL, destroyed]);
     // "When enchanted land becomes tapped, destroy it and this Aura deals 1 damage to that land's
     // controller. ..."
     for k in [0, 1] {
