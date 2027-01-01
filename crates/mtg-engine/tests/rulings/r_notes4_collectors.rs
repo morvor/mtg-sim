@@ -265,15 +265,17 @@ const JET: &str = "Jet Collector";
 const PEARL: &str = "Pearl Collector";
 
 /// For the Jet Collector, four cards in P0's graveyard; for the Pearl Collector, 4 life
-/// gained.
+/// gained (in a main phase of P0's).
 fn fulfil(t: &mut TestGame, name: &str) {
     if name == JET {
         while t.g.player(P0).graveyard.len() < 4 {
             t.graveyard(P0, "Wastes");
         }
     } else {
-        cast_rich(t, P0, "Angel's Mercy", &[]);
+        let life = t.life(P0);
+        cast_rich(t, P0, "Sacred Nectar", &[]);
         t.resolve_all();
+        assert_eq!(t.life(P0), life + 4);
     }
 }
 
@@ -414,7 +416,13 @@ fn a_collectors_condition_holds_as_the_phase_begins() {
     assert_eq!((waiting(&t, id), held(&t, P0, "Mox Jet")), (0, 0));
 
     // The Pearl Collector adds up all the life gained this turn; life lost takes nothing away.
-    for (gains, lost, triggers) in [(1, 0, false), (2, 0, true), (2, 9, true)] {
+    let helix = "Lightning Helix";
+    for (gains, lost, triggers) in [
+        (vec![helix], 0, false),
+        (vec!["Sacred Nectar"], 0, true),
+        (vec![helix, helix], 0, true),
+        (vec![helix, helix], 9, true),
+    ] {
         let mut t = library(2);
         let id = t.battlefield(P0, PEARL);
         // Gained in P1's turn: not this turn.
@@ -422,8 +430,13 @@ fn a_collectors_condition_holds_as_the_phase_begins() {
         cast_rich(&mut t, P0, "Angel's Mercy", &[]);
         t.resolve_all();
         to_main_phase(&mut t, P0, 1);
-        for _ in 0..gains {
-            cast_rich(&mut t, P0, "Lightning Helix", &[P1.into()]);
+        for spell in &gains {
+            let at: &[Entity] = if *spell == helix {
+                &[Entity::Player(P1)]
+            } else {
+                &[]
+            };
+            cast_rich(&mut t, P0, spell, at);
             t.resolve_all();
         }
         for _ in 0..lost / 3 {
@@ -431,7 +444,7 @@ fn a_collectors_condition_holds_as_the_phase_begins() {
             t.resolve_all();
         }
         to_main_phase(&mut t, P0, 2);
-        assert_eq!(waiting(&t, id), usize::from(triggers), "{gains} {lost}");
+        assert_eq!(waiting(&t, id), usize::from(triggers), "{gains:?} {lost}");
         t.resolve_all();
         // Too late.
         fulfil(&mut t, PEARL);
