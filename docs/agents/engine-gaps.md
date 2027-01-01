@@ -3556,3 +3556,18 @@ next clean-room agent there: only one may edit the crate, and another session (r
 - **Mana spent on a spell counts for "expend" only once the whole cost is paid** (S; read in the code, not played out or researched). 700.14 looks at the moment a cost is
   paid, and 601.2h lets the costs be paid in any order. So Trailtracker Scout sacrificed for the same spell, after the mana, should see its controller expend; the
   engine, which counts the mana at the end of the payment, doesn't trigger it.
+
+## Left out on purpose by wizards-answers-1 (Jan 1, 2027)
+
+These came up beside answers of Wizards' rules people (`docs/wizards-answers/index.tsv`; T = Tabak's post, `https://bsky.app/profile/wotcmatt.bsky.social/post/<id>`). Nothing found settles them, or they wait for other work.
+
+- **The copy of a miracle trigger whose original was countered** (S; 702.94b; `kw/miracle.rs`; register `copied-miracle-trigger-casts-from-the-owners-hand`): the card stops being revealed as the original leaves the stack, and is still the same
+  object in the same hand. The engine lets the copy's controller cast it. T 3meu2qoq45c2i was asked just this and gives no outcome.
+- **Read ahead given to a Saga without chapter abilities** (S; 702.155b; `saga.rs`, `entering_lore`): Barbara Wright with Urza's Saga under Blood Moon, Alpine Moon or Blood Sun. The keyword comes from another effect, so by the letter the Saga
+  would choose a number between one and its final chapter number, which is 0. The engine gives it no counter and asks nothing.
+- **Caged Sun and the mana of a land's triggered mana ability** (M; 605.1b; `kw/mana_ability_added.rs`): not heard, on purpose. With Ashaya, Soul of the Wild, Badgermole Cub and Vorinclex, Voice of Hunger are lands, and the Sun should add one
+  more mana for each time theirs do; but a Sun that is a land itself (Toph, the First Metalbender) would then trigger itself without end, which needs the postponed work on loops. T 3lfvqwpli3k2b and 3m7245jiwk22e (rows `unsettled`) leave open
+  what the Sun as a land does.
+- **The direction chosen for a permanent that has become a copy of another one** (S; 607.5a; `seats.rs`, `resolve_side`): Mystic Barrier's and Pramikon, Sky Rampart's "nearest opponent in the last chosen direction" is the last direction chosen for
+  the permanent, whichever of its abilities it was chosen for. The other restrictions that refer to a choice go by the choice for their own linked ability (`choices::bind_restriction`). It takes two of them and a copy effect to see it.
+- **Library of Leng** and the discards that a resolving spell or ability asks for as a cost: the user's decision of Dec 24 stands against T 3mdlcxfxcbk27, and the user has been asked ("Left by engine-fixes-dec23-6" above).
