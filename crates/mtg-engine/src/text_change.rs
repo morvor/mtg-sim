@@ -98,11 +98,11 @@ pub fn change_text(c: &mut Characteristics, from: &str, to: &str) {
         }
     }
     // Rules text.
-    let rules_text = c.rules_text.clone();
+    let name = c.name.clone();
     c.abilities = c
         .abilities
         .iter()
-        .map(|a| match ability_says(a, &rules_text, from) {
+        .map(|a| match ability_says(a, &name, from) {
             true => change_ability_text(a, from, to),
             false => a.clone(),
         })
@@ -124,11 +124,11 @@ pub(crate) fn reaches_spells(g: &Game) -> bool {
     g.battlefield.iter().any(reaches)
 }
 
-/// Whether an ability's text (of an object with the rules text `rules_text`) says `word`, alone
-/// or in another word ("nonblack", "swampwalk", "Elves"). What it only means stays: "each
-/// color", "every basic land type" and "outlaw" are no color words, land types or creature types
-/// (CR 612.2), though the compiled ability lists them.
-fn ability_says(a: &Ability, rules_text: &str, word: &str) -> bool {
+/// Whether an ability's text (of an object named `name`) says `word`, alone or in another word
+/// ("nonblack", "swampwalk", "Elves"). What it only means stays: "each color", "every basic land
+/// type" and "outlaw" are no color words, land types or creature types (CR 612.2), though the
+/// compiled ability lists them.
+fn ability_says(a: &Ability, name: &str, word: &str) -> bool {
     let says = |text: &str| {
         let text = text.to_lowercase();
         [word.to_string(), plural(word)]
@@ -142,8 +142,9 @@ fn ability_says(a: &Ability, rules_text: &str, word: &str) -> bool {
         Some(text) => says(text),
         None => named(k),
     });
-    // "~" is the object's name, or a word it's called by too ("each other attacking Aurochs").
-    a.text.is_empty() || keyword || says(&a.text) || (a.text.contains('~') && says(rules_text))
+    // "~" is the object's name, or a creature type with that name ("each other attacking
+    // Aurochs").
+    a.text.is_empty() || keyword || says(&a.text) || (a.text.contains('~') && says(name))
 }
 
 /// An ability with one word replaced (the same ability if the word doesn't appear).
@@ -180,17 +181,20 @@ fn rewrite_ability(a: &Ability, from: &str, to: &str) -> Option<Ability> {
     Some(Arc::new(def))
 }
 
-/// Names of named behaviors that end in a creature type or color word of the card's text: "twice
-/// the number of Goblins it devoured", "if an Assassin crewed it this turn", "the top three
-/// black cards of your graveyard".
-const ENDING_IN_A_WORD: [&str; 3] = [
+/// Names of named behaviors that end in a creature type, color word or landwalk ability of the
+/// card's text: "twice the number of Goblins it devoured", "if an Assassin crewed it this turn",
+/// "the top three black cards of your graveyard", "creatures without flying or islandwalk".
+const ENDING_IN_A_WORD: [&str; 5] = [
     crate::kw::devour::DEVOURED_OF_TYPE,
     crate::kw::crew::CREWED_BY_TYPE,
     crate::kw::graveyard_top_n::AMONG_TOP_OF_GRAVEYARD,
+    crate::kw::landwalk::HAS_LANDWALK,
+    crate::kw::landwalk::BLOCKABLE_AS_THOUGH_NO_LANDWALK,
 ];
 
 /// Names of what was found as the spell was cast and is remembered under that name: "if you
-/// controlled a Mount as you cast this spell" (a change of its text comes too late).
+/// controlled a Mount as you cast this spell". They keep the words the spell had then (nothing
+/// remembers what other words would have found).
 const FOUND_AS_CAST: [&str; 2] = [
     crate::kw::basic_effects::CONTROLLED_AS_CAST,
     crate::kw::referents_values_4::AS_CAST_VALUE,
@@ -232,6 +236,8 @@ impl Rewriter<'_> {
         match v {
             J::Object(m) => {
                 let is_token_spec = m.contains_key("subtypes") && m.contains_key("card_types");
+                // (What a keyword action such as a vote offers is counted under its name.)
+                let named_options = m.contains_key("action");
                 let mut out = serde_json::Map::new();
                 for (k, v) in m {
                     let nv = match (k.as_str(), v) {
@@ -274,6 +280,8 @@ impl Rewriter<'_> {
                                 })
                                 .collect(),
                         ),
+                        // What each option does, in words, and its effect.
+                        ("options", v) if !named_options => self.walk(v, Some("text")),
                         (_, v) => self.walk(v, Some(k.as_str())),
                     };
                     out.insert(k, nv);
@@ -290,8 +298,11 @@ impl Rewriter<'_> {
                 if let Some(r) = self.in_named_behavior(&s) {
                     return J::String(r);
                 }
-                // "choose white Citizen, blue Camarid, ...".
-                if matches!(key, Some("OneOf")) && s.contains(' ') {
+                // "choose black or red", "choose white Citizen, blue Camarid, ...", but not
+                // "choose Khans or Dragons": those are anchor words (CR 614.12c).
+                if matches!(key, Some("OneOf"))
+                    && (s.contains(' ') || s.eq_ignore_ascii_case(self.from))
+                {
                     return J::String(self.replace_in_name(&s));
                 }
                 if let (Some(f), Some(t)) = (self.from_color, self.to_color) {
@@ -319,8 +330,9 @@ impl Rewriter<'_> {
             return None;
         }
         if ENDING_IN_A_WORD.iter().any(|p| s.starts_with(p)) {
-            let start = s.len().checked_sub(self.from.len())?;
-            let word = s.get(start..)?;
+            let words = s.strip_suffix("walk").unwrap_or(s);
+            let start = words.len().checked_sub(self.from.len())?;
+            let word = words.get(start..)?;
             let own = s[..start].ends_with([':', ' ']) && word.eq_ignore_ascii_case(self.from);
             return own.then(|| {
                 self.changed = true;
@@ -329,7 +341,7 @@ impl Rewriter<'_> {
                     true => self.to.to_lowercase(),
                     false => self.to.to_string(),
                 };
-                format!("{}{to}", &s[..start])
+                format!("{}{to}{}", &s[..start], &s[words.len()..])
             });
         }
         let start = s.find(['{', '[', '"'])?;

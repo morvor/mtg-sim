@@ -3,7 +3,7 @@
 //! without saying the word ("all colors", "every basic land type", "outlaws") stays.
 
 use crate::r105_util::add_pool;
-use mtg_engine::decision::Action;
+use mtg_engine::decision::{Action, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
@@ -136,10 +136,85 @@ fn a_word_changes_wherever_an_ability_uses_it() {
 }
 
 #[test]
+fn a_landwalk_ability_named_by_another_ability_changes() {
+    cr!("612.1", "612.2");
+    // Stormtide Leviathan: "All lands are Islands in addition to their other types. Creatures
+    // without flying or islandwalk can't attack."
+    for changed in [false, true] {
+        let mut t = TestGame::new(2);
+        let leviathan = t.battlefield(P1, "Stormtide Leviathan");
+        let raiders = t.battlefield(P0, "Bog Raiders");
+        let bear = t.battlefield(P0, "River Bear");
+        let land = t.battlefield(P0, "Wastes");
+        if changed {
+            reword(&mut t, "Magical Hack", leviathan, "Island", "Swamp");
+        }
+        t.set_step(P0, Step::BeginningOfCombat);
+        assert_eq!(
+            (t.g.can_attack(raiders), t.g.can_attack(bear)),
+            (changed, !changed)
+        );
+        let types = ["Island", "Swamp"].map(|ty| t.obj_now(land).chars.has_subtype(ty));
+        assert_eq!(types, [!changed, changed]);
+    }
+    // Undertow: "Creatures with islandwalk can be blocked as though they didn't have islandwalk."
+    for changed in [false, true] {
+        let mut t = TestGame::new(2);
+        let undertow = t.battlefield(P1, "Undertow");
+        for land in ["Island", "Swamp"] {
+            t.battlefield(P1, land);
+        }
+        let blocker = t.battlefield(P1, "Grizzly Bears");
+        let raiders = t.battlefield(P0, "Bog Raiders");
+        let bear = t.battlefield(P0, "River Bear");
+        if changed {
+            reword(&mut t, "Magical Hack", undertow, "Island", "Swamp");
+        }
+        let both = [raiders, bear].map(|a| (a, P1.into()));
+        t.answer(
+            P0,
+            DecisionKind::Attackers,
+            Answer::Attackers(both.to_vec()),
+        );
+        t.advance_to(P0, Step::DeclareAttackers);
+        assert_eq!(t.g.can_block(blocker, raiders), changed);
+        assert_eq!(t.g.can_block(blocker, bear), !changed);
+    }
+}
+
+#[test]
 fn the_words_of_a_choice_change() {
+    cr!("612.1", "612.2");
+    // Mangara's Equity: "As this enchantment enters, choose black or red." and "Whenever a
+    // creature of the chosen color deals damage to you ...".
+    let mut t = TestGame::new(2);
+    let equity = cast(&mut t, "Mangara's Equity", &[]);
+    reword(&mut t, "Sleight of Mind", equity, "black", "green");
+    t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    t.resolve_all();
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.set_step(P1, Step::PrecombatMain);
+    t.attack(&[(bears, P0.into())], &[]);
+    assert!(t.in_graveyard(P1, "Grizzly Bears"));
+
+    // Tundra Kavu: "Target land becomes a Plains or an Island until end of turn."
+    let mut t = TestGame::new(2);
+    let kavu = t.battlefield(P0, "Tundra Kavu");
+    let land = t.battlefield(P0, "Wastes");
+    reword(&mut t, "Magical Hack", kavu, "Plains", "Swamp");
+    let before = t.asked().len();
+    t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    t.activate(P0, kavu, 0, &[land.into()]).unwrap();
+    t.resolve_all();
+    assert!(t.obj_now(land).chars.has_subtype("Swamp"));
+    let asked = &t.asked()[before..];
+    assert!(asked
+        .iter()
+        .any(|(_, d)| matches!(d, Decision::ChooseOption { options, .. }
+        if options.iter().map(String::as_str).eq(["swamp", "island"]))));
+
     // Sarpadian Empires, Vol. VII: "choose white Citizen, blue Camarid, black Thrull, red
     // Goblin, or green Saproling", changed twice while it's a spell.
-    cr!("612.1", "612.2");
     let mut t = TestGame::new(2);
     let book = cast(&mut t, "Sarpadian Empires, Vol. VII", &[]);
     reword(&mut t, "Artificial Evolution", book, "Goblin", "Elf");
@@ -201,6 +276,17 @@ fn what_a_card_only_means_isnt_changed() {
     );
     let strikes = |id| t.obj_now(id).chars.has_keyword(KeywordKind::FirstStrike);
     assert!(strikes(pirate) && !strikes(goblin));
+    // Vial Smasher, Gleeful Grenadier: "Whenever another outlaw you control enters, ...", with
+    // the outlaws named only in reminder text.
+    let mut t = TestGame::new(2);
+    let smasher = t.battlefield(P0, "Vial Smasher, Gleeful Grenadier");
+    reword(&mut t, "Artificial Evolution", smasher, "Pirate", "Goblin");
+    for (name, life) in [("Raging Goblin", 20), ("Kitesail Corsair", 19)] {
+        t.enter(P0, name);
+        t.settle();
+        t.resolve_all();
+        assert_eq!(t.life(P1), life, "{name}");
+    }
 }
 
 #[test]
