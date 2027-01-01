@@ -3584,3 +3584,9 @@ Each was worked out by an investigator and checked by a skeptic against the CR, 
   rulings of Solemnity, Suncleanser, Blightbeetle and Blossombind let a player choose a replacement that can't be carried out, and have to be named).
 - Entries and tests without an engine change: Koh, the Face Stealer (98%); Corpse Augur with dredge (90%); Savage Beating outside combat (75%; its row says `out-of-scope`); Arena of Glory under Damping Sphere (95%); a note for The Madcap Jester; and
   Dunks' post in `impossible-choice-options-not-offered` and `unenterable-aura-not-chosen` quoted whole (D 3mfdd6vejtk24: "That seems like an oversight to me that we should fix").
+
+## Left by rulesguru-7, second half (Jan 1)
+
+- **The hidden-cards property leaves out the face-down components of a face-up merged permanent** (XS; older; `crates/mtg-api/src/hidden.rs`, `hidden_variant`).
+  It exchanges the cards of face-down permanents, spells and exiled cards with cards of a library and looks whether anything a player is shown changes, but
+  doesn't do so for a card that lies face down under one that mutated onto it, so it wouldn't notice if that card were shown.
