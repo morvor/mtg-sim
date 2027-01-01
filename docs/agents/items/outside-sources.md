@@ -58,6 +58,8 @@ against the paper's (2018 wording) first. The game runs on its own test, bounded
 ## seventeen-lands-1 (A, sections 1-2): Arena's costs, triggers and combats
 1. `cards.csv` and `abilities.csv` as further id maps for `arena-replay`; run the 230 logs again. 2. `mtg-tools lands17`: per card over many games, the mana totals paid against those the engine can reach; triggers missing on either
 side; attacks and blocks the engine would refuse. The 16 files under 5 MB first. Attribution: 17lands, CC BY 4.0.
+Done (Jan 1): `docs/agents/reports/seventeen-lands-1.md`; every disagreement triaged is in `docs/17lands/index.tsv`. 195 of the 230 logs again and 24 replay files (164,316 games): no engine bug; Arena had one wrong cost (Cayth, for a week).
+Left: files of other sets (the WOE, ONE, BRO, SNC and NEO cards aren't in these), if the user wants them downloaded; a run after a new set comes out. Compare a new report with the index by check and card.
 
 ## card-votes-1 (C, sections 1, 7, 8)
 Parun's, phase.rs's and mtgish's structured cards beside Forge's in the static comparison: only fields where two or more unrelated sources disagree with us. Check each licence in its repository first; read at run time only.

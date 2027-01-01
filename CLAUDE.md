@@ -192,6 +192,8 @@ scripts/new-set.sh
 scripts/new-set.sh --offline
 python3 -I scripts/arena_grp_map.py   # Arena's card ids by printing, from Scryfall, into data/cache/arena-grp-map.tsv
 cargo run --release -p mtg-tools -- arena-replay data/cache/arena-logs/<dir>/<log> --grp-map data/cache/arena-grp-map.tsv --every-state   # compare with MTG Arena logs (docs/agents/reports/arena-logs-1.md, arena-logs-2.md)
+cargo run --release -p mtg-tools -- arena-replay data/cache/arena-logs/<dir>/<log> --grp-map data/cache/arena-grp-map.tsv --grp-map data/cache/17lands/cards.csv --grp-map data/cache/17lands/abilities.csv --every-state   # the same with 17lands' ids: tokens, abilities by text (docs/17lands/README.md)
+cargo run --release -p mtg-tools -- lands17 data/cache/17lands/replay/*.csv.gz --report target/lands17   # costs, triggers and combats of 17lands' public replay data, per card (docs/agents/reports/seventeen-lands-1.md)
 cargo run --release -p mtg-tools -- layers-diff --stress --games 50 --jobs 2   # layer system vs the clean-room reference crates/mtg-layers-ref (its README: how to run)
 cargo run --release -p mtg-tools -- combat-diff --scenarios --games 50 --jobs 2   # combat vs the clean-room reference crates/mtg-combat-ref (its README: how to run)
 cargo run --release -p mtg-tools -- costs-diff --scenarios --games 200 --jobs 2   # casting/activation costs and payments vs crates/mtg-costs-ref (its README: how to run)

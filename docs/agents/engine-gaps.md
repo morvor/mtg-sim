@@ -3627,3 +3627,9 @@ Each was worked out by an investigator and checked by a skeptic against the CR, 
 - `crates/mtg-layers-ref`, found by reading, not by a run: an object has static abilities from a "full text" effect (612.6) and another granted to it later. When the
   object gets a new timestamp, the second sentence of 613.7a keeps their order, but the reference seems to put the granted one first. No real card known to show it. For a
   clean-room agent (rule numbers and the crate only).
+
+## Left by seventeen-lands-1 (Jan 1)
+
+- **`lands17` leaves out three things** (XS each; the tool, not the engine): the spell of a prepared creature isn't played in the trigger check, a Siege's chosen word isn't tried both ways, and a cost paid for a mana ability
+  that costs mana (Terrarion) isn't told apart from the spell's. The cases are in `docs/17lands/index.tsv` with class `board`.
+- **Two conditions for "you've committed a crime this turn"** (XS, a tidying): `kw/committed_crime.rs` reads the turn's events and `kw/grant_conditions.rs` the history. They agree in a game; one of them would do.
