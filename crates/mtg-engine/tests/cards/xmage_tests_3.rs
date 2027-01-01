@@ -63,7 +63,9 @@ fn alpine_moon_and_urborg_change_urborgs_types_in_timestamp_order() {
     // Alpine Moon: "Lands your opponents control with the chosen name lose all land types and
     // abilities, and they gain ..." Urborg, Tomb of Yawgmoth: "Each land is a Swamp in addition
     // to its other land types." Both change types in layer 4, and neither depends on the other:
-    // Urborg loses its abilities only in layer 6. So the one that came later applies last.
+    // Urborg loses its abilities only in layer 6. So the one that came later applies last, as
+    // judges wrote when Alpine Moon was new (July 20, 2018,
+    // https://blogs.magicjudges.org/ftw/2018/07/20/m19-new-set-digest/).
     for moon_first in [true, false] {
         let mut t = TestGame::new(2);
         let named = decision::Answer::Text("Urborg, Tomb of Yawgmoth".into());

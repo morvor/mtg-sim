@@ -1708,9 +1708,9 @@ impl Game {
                 if matches!(**inner, Sel::ThisTurn(_))
                     && f.zone().is_some_and(|z| z != ZoneKind::Battlefield)
                 {
-                    let objs = found.iter().filter_map(|e| e.object()).collect();
-                    let all = crate::merge::with_components(self, objs);
-                    found = all.into_iter().map(Entity::Object).collect();
+                    let objs = found.iter().filter_map(|e| e.object());
+                    let all = objs.flat_map(|o| crate::merge::found_objects(self, o));
+                    found = all.map(Entity::Object).collect();
                 }
                 found.retain(|e| match e {
                     Entity::Object(o) => self.matches(*o, f, ctx),
