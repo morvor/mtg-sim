@@ -7,7 +7,7 @@
 use crate::r506_common::custom_card;
 use crate::r614_audit_common::*;
 use mtg_engine::decision::Action;
-use mtg_engine::game::GameConfig;
+use mtg_engine::game::{GameConfig, Variant};
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -254,4 +254,62 @@ fn an_ability_a_permanent_has_twice_is_one_option_for_a_resolving_spell() {
         assert_eq!(t.zone(spell), Zone::Exile);
         assert_eq!(may_cast(&mut t, P0, spell), pick == 0);
     }
+}
+
+/// A commander cast as an Omen: shuffled into the library by its own rule, its owner may put
+/// it into the command zone instead (CR 903.9b); exiled by an opponent's effect, they may
+/// put it there from exile (CR 903.9a).
+#[test]
+fn a_commander_cast_as_an_omen_goes_where_the_chosen_effect_or_its_owner_puts_it() {
+    cr!("616.1", "616.1f", "721.3d", "903.9a", "903.9b");
+    let dragon = "Dirgur Island Dragon // Skimming Strike";
+    for command in [false, true] {
+        let setup = |t: &mut TestGame| {
+            t.lands(P0, "Island", 2);
+            let card = t.hand(P0, dragon);
+            t.g.config.variant = Variant::Commander;
+            t.g.obj_mut(card).is_commander = true;
+            t.answer_yes(P0, command);
+            t.cast(P0, card).method(CastMethod::Half(1)).go()
+        };
+        let (options, ..) = among_two_opponents_effects(dragon, setup, 0);
+        assert_eq!(options.len(), 3, "{options:?}");
+        for (effect, zone) in [
+            ("Omen", Zone::Library(P0)),
+            (LEYLINE, Zone::Exile),
+            (VOIDWALKER, Zone::Exile),
+        ] {
+            let pick = option_index(&options, effect);
+            let (_, now, _) = among_two_opponents_effects(dragon, setup, pick);
+            let expected = if command { Zone::Command } else { zone };
+            assert_eq!(now, expected, "{effect}, to the command zone: {command}");
+        }
+    }
+}
+
+/// A copy of a spell isn't a card (CR 108.2), which the opponents' effects are about, so
+/// there's nothing to choose as it resolves.
+#[test]
+fn nothing_is_chosen_for_a_resolving_copy_of_a_spell() {
+    cr!("108.2", "707.10");
+    for c in [LEYLINE, VOIDWALKER, "Reverberate"] {
+        supported(c);
+    }
+    let mut t = TestGame::new(3);
+    t.battlefield(P1, LEYLINE);
+    t.battlefield(P2, VOIDWALKER);
+    t.lands(P0, "Mountain", 4);
+    let card = t.hand(P0, "Bonecrusher Giant // Stomp");
+    let stomp = t.cast(P0, card).method(CastMethod::Half(1)).target(P1).go();
+    let reverberate = t.hand(P0, "Reverberate");
+    t.cast(P0, reverberate).target(stomp).go();
+    pick_replacements(&mut t, P0, &[1]); // (for Reverberate itself)
+    t.resolve();
+    let asked = replacement_choices(&t).len();
+    t.resolve(); // the copy
+    assert_eq!((t.life(P1), t.stack_len()), (18, 1));
+    assert_eq!(replacement_choices(&t).len(), asked);
+    t.resolve_all();
+    assert_eq!(t.life(P1), 16);
+    assert_eq!(replacement_choices(&t).len(), asked + 1);
 }
