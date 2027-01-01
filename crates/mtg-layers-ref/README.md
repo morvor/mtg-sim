@@ -53,8 +53,10 @@ and the objects it applied to.
 default the owner; ignored off the battlefield and stack), `zone` (`battlefield`, `stack`,
 `graveyard`, `hand`, `library`, `exile`, `command`; default battlefield), `timestamp`
 (CR 613.7d–g: give the latest of entering the zone, becoming attached, turning face up/down,
-transforming), `token`, `printed` (a `Characteristics`: the card's printed values, or the
-values the creating effect defined for a token or card copy, 613.1), `counters`
+transforming; becoming a copy or gaining an ability isn't one, reading 6), `token`, `printed`
+(a `Characteristics`: the card's printed values, or the values the creating effect defined
+for a token or card copy, 613.1; what the object has from a later copy effect goes in
+`effects`, as its abilities' timestamps depend on that effect's, 613.7a), `counters`
 (`{kind, count, timestamp?}`; `+1/+1`-style kinds modify P/T in 7c, keyword kinds and their
 variants (`"flying"`, `"hexproof from black"`, `"trample over planeswalkers"`; ignoring case)
 grant the ability in layer 6, `loyalty`/`defense`/`hone` as in 122.1), `attached_to`, `face_down` (+
@@ -87,7 +89,8 @@ affects just its source, has no condition and wasn't granted by an effect, 604.3
 battlefield, or every zone for a CDA), `mods`.
 
 **`ContinuousEffect`** (top-level `effects`, typically from resolved spells/abilities):
-`id`, optional `source`, `controller`, `timestamp` (613.7b), informational `duration`, `kind`
+`id`, optional `source`, `controller`, `timestamp` (613.7b; for kind `static`, the one 613.7a
+gives), informational `duration`, `kind`
 (`resolved` — default — or `static` with an optional `source_ability` name it depends on),
 `cda`, `affects`, `mods`. Every listed effect is active; the caller drops expired ones.
 
@@ -464,18 +467,42 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
    `conspiracy_and_life_and_limb_start_before_blood_moon` and
    `maskwood_nexus_and_life_and_limb_start_before_yavimaya`; both, with made-up effects, in
    `only_the_oldest_waiting_member_holds_a_loop_back`.
-6. **Timestamps of static abilities' effects** (613.7a). Sort key: (the later of the object's
-   timestamp and the granting effect's timestamp; then the granting effect's timestamp, so an
-   object's own abilities' effects precede granted ones when the first part ties; then rank;
-   then input order). When the object gets a new timestamp the relative order is preserved,
-   as 613.7a requires (Rune of Flight example). If a granted ability's effect and the object's
-   own tie on the first part (object timestamp later than the grant), the own one is earlier.
-   Abilities an object has through a copy effect, including one the copy effect adds
-   (707.9a), are its own (copiable values, not "created" by an effect): their effects have
-   the object's timestamp, and becoming a copy gives no new timestamp (613.7d–g).
-7. **Simultaneous timestamps.** An object's own static ability precedes a resolved effect with
-   the same timestamp (613.7n); remaining ties break by position in the input (listed effects
-   by index, abilities by object and ability index). APNAP (613.7m) is the caller's job.
+6. **Timestamps of static abilities' effects** (613.7a): the later of the object's timestamp
+   and that of the effect that created the ability. Sort key: (that timestamp; then static
+   abilities' effects before resolved ones, reading 7; then the creating effect's timestamp,
+   abilities no effect created first; then input order). So when the object gets a new
+   timestamp, its abilities' effects keep their relative order, as 613.7a requires (Rune of
+   Flight example). "The effect that created the ability" is, by how the object has it:
+   - printed, defined with a token, or listed for a face-down permanent (708.2): none, so the
+     object's timestamp. The same for the object's own flipped half (710.2; flipping gives no
+     new timestamp);
+   - granted in layer 6: the granting effect;
+   - copied (707.2a), or added by a copy effect (707.9a): **the copy effect**, for the
+     flipped half of a copied flip card too. A later copy effect creates them anew; abilities
+     a copy effect lets the object *retain* (707.9c) stay as they were;
+   - taken with another object's "full text" (612.6), or added to it: the text-changing
+     effect. A change of words (612.2) creates no ability.
+
+   **Debatable for copies and full text**, since the CR doesn't say what "created" covers and
+   613.7a's only example is a granted ability. For the object's timestamp (this crate's reading
+   until January 1, 2027): a copy "acquires" abilities, "derived from its rules text" (707.2a),
+   which are its copiable values (613.2c) like those of a printed card; and becoming a copy
+   isn't among the events that give an object a new timestamp (613.7d-g). For the copy
+   effect's, which is the reading taken: 613.7a makes no exception for copiable values, and
+   the object's timestamp is only the first of the two it compares; the CR describes copy
+   effects as effects an object gains abilities from ("cause the copy to gain an ability",
+   707.9a; "ability-adding effects, text-changing effects, or copy effects", 107.3j; "any
+   abilities gained by a permanent, whether due to a copy effect, ...", 702.165c; "abilities
+   generated from ... any copiable effects", 305.7); and in timestamp order the effect
+   "generated last 'wins'" (613.9), which the object's timestamp would turn around for an
+   ability the object didn't have before. For an object that enters as a copy the readings
+   agree. Tests: `static_timestamps.rs`.
+7. **Simultaneous timestamps.** A static ability's effect precedes a resolved effect with
+   the same timestamp (613.7n), also if the ability is a copied or granted one: 613.7n speaks
+   of "a static ability of an object", though its last words, "the object's own static
+   ability", could be read as leaving out granted ones. Remaining ties break as in reading 6,
+   in the end by position in the input (listed effects by index, abilities by object and
+   ability index). APNAP (613.7m) is the caller's job.
 8. **Counters** are not effects but are applied as one in their sublayer, with their
    timestamp (613.7c): P/T counters in 7c on the object (on a creature or creature card in any
    zone, 122.1a), keyword counters as a layer-6 grant of one instance of the keyword per counter
@@ -721,6 +748,7 @@ reach, and a few custom behaviors.
 characteristics is cited with `cr_example!`; rules with `cr!`; card rulings with `ruling!`
 (the macros fail the test if the citation doesn't exist). Files: `cr613_examples.rs`,
 `cr707_examples.rs`, `dependencies.rs`, `rules.rs`, `rulings.rs`, `json.rs`,
+`static_timestamps.rs` (613.7a for every way an object comes to have an ability),
 `subtype_lists.rs` (the lists of 205.3 and what depends on them), `cr_lists.rs` (the crate's
 other copies of lists the CR gives: keyword counters and variants, card types, ...), and
 `vocabulary.rs` (the constructs added by nversion-layers-3, each on real cards with the

@@ -122,23 +122,26 @@ fn has_player_part(mods: &[Modification]) -> bool {
     })
 }
 
-/// A timestamp sort key (CR 613.7). `primary` is the timestamp proper; `secondary` keeps the
-/// relative order of an object's own static abilities and abilities granted to it (613.7a);
-/// `rank` puts an object's own static abilities before a simultaneous resolved effect
-/// (613.7n); `order` makes ties deterministic (input order).
+/// A timestamp sort key (CR 613.7), compared field by field. `primary` is the timestamp
+/// proper; `rank` puts a static ability's effect before a simultaneous resolved effect
+/// (613.7n); `secondary` keeps the relative order of the effects of an object's abilities, by
+/// when each ability was created, once the object's own timestamp is the later one (613.7a);
+/// `order` makes ties deterministic (input order).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct Ts {
     primary: u64,
-    secondary: u64,
     rank: u8,
+    secondary: u64,
     order: u64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 enum Origin {
-    /// From the object's rules text: printed, token-defined, copied, or set by a copy or
-    /// text-changing effect (CR 707.9a, 612).
-    Text,
+    /// From the object's rules text. `created` is `None` for an ability printed on the
+    /// object, defined with a token or listed for a face-down permanent; for one the object
+    /// has because of a copy effect (copied, or added by it: CR 707.2a, 707.9a) or a "full
+    /// text" effect (612.6), it's that effect's timestamp (613.7a).
+    Text { created: Option<Ts> },
     /// An intrinsic mana ability of a basic land type (CR 305.6).
     Intrinsic,
     /// Granted by an effect (CR 113.10), with that effect's timestamp (613.7a).
@@ -171,6 +174,9 @@ struct Chars {
     loyalty: Option<i64>,
     defense: Option<i64>,
     flip: Option<Box<FlipHalf>>,
+    /// The timestamp of the copy or "full text" effect these values are from, if any: the
+    /// abilities of `flip` are created by it too.
+    created: Option<Ts>,
 }
 
 /// The colors of a set of values: explicit, or from mana cost and color indicator.
@@ -193,14 +199,14 @@ fn model_colors(c: &Characteristics) -> BTreeSet<Color> {
     }
 }
 
-fn text_abilities(abilities: &[Ability], prefix: &str) -> Vec<AbInst> {
+fn text_abilities(abilities: &[Ability], prefix: &str, created: Option<Ts>) -> Vec<AbInst> {
     abilities
         .iter()
         .enumerate()
         .map(|(i, a)| AbInst {
             key: format!("{prefix}#{i}"),
             ability: a.clone(),
-            origin: Origin::Text,
+            origin: Origin::Text { created },
         })
         .collect()
 }
@@ -211,7 +217,7 @@ fn same_word(a: &str, b: &str) -> bool {
 }
 
 impl Chars {
-    fn from_model(c: &Characteristics, prefix: &str) -> Chars {
+    fn from_model(c: &Characteristics, prefix: &str, created: Option<Ts>) -> Chars {
         let mut ch = Chars {
             name: c.name.clone(),
             mana_cost: c.mana_cost.clone(),
@@ -222,12 +228,13 @@ impl Chars {
             all_creature_types: false,
             all_creature_names: false,
             supertypes: c.supertypes.iter().copied().collect(),
-            abilities: text_abilities(&c.abilities, prefix),
+            abilities: text_abilities(&c.abilities, prefix, created),
             power: c.power,
             toughness: c.toughness,
             loyalty: c.loyalty,
             defense: c.defense,
             flip: c.flip.clone(),
+            created,
         };
         for s in &c.subtypes {
             if !ch.subtypes.iter().any(|x| same_word(x, s)) {
@@ -1394,21 +1401,19 @@ impl<'a> Engine<'a> {
             return None;
         }
         let order = ((oi as u64) << 24) | ((ai as u64) << 8) | (si as u64 & 0xff);
-        // CR 613.7a: the object's timestamp, or the granting effect's if later; the relative
-        // order of an object's own and granted abilities' effects is kept.
-        let ts = match &ab.origin {
-            Origin::Granted { ts } => Ts {
-                primary: o.ts.max(ts.primary),
-                secondary: ts.primary.saturating_add(1),
-                rank: 0,
-                order,
-            },
-            _ => Ts {
-                primary: o.ts,
-                secondary: 0,
-                rank: 0,
-                order,
-            },
+        // CR 613.7a: the object's timestamp, or that of the effect that created the ability
+        // (a granting, copy or "full text" effect) if later. When the object's is the later
+        // one, its abilities' effects stay in the order they were created in.
+        let created = match ab.origin {
+            Origin::Granted { ts } => Some(ts.primary),
+            Origin::Text { created } => created.map(|ts| ts.primary),
+            Origin::Intrinsic => None,
+        };
+        let ts = Ts {
+            primary: created.map_or(o.ts, |c| o.ts.max(c)),
+            rank: 0,
+            secondary: created.map_or(0, |c| c.saturating_add(1)),
+            order,
         };
         let eff = Eff {
             key: format!("{}/{}", ab.key, si),
@@ -1469,8 +1474,8 @@ impl<'a> Engine<'a> {
             name: le.id.clone(),
             ts: Ts {
                 primary: le.timestamp,
-                secondary: 0,
                 rank: if le.kind == EffectKind::Static { 0 } else { 1 },
+                secondary: 0,
                 order: i as u64,
             },
             cda: le.cda,
@@ -1493,8 +1498,8 @@ impl<'a> Engine<'a> {
             for (ci, c) in o.counters.iter().enumerate() {
                 let ts = Ts {
                     primary: c.timestamp.unwrap_or(o.ts),
-                    secondary: 0,
                     rank: 1,
+                    secondary: 0,
                     order: ((oi as u64) << 24) | (1 << 20) | ci as u64,
                 };
                 let mods = match layer {
@@ -2042,13 +2047,14 @@ impl<'a> Engine<'a> {
                     o.ch.subtypes = f.subtypes.clone();
                     o.ch.all_creature_types = false;
                     o.ch.supertypes = f.supertypes.iter().copied().collect();
-                    o.ch.abilities = text_abilities(&f.abilities, &format!("{}|flip", o.id));
+                    o.ch.abilities =
+                        text_abilities(&f.abilities, &format!("{}|flip", o.id), o.ch.created);
                     o.ch.power = f.power;
                     o.ch.toughness = f.toughness;
                 }
             }
             if o.face_down && matches!(o.zone, Zone::Battlefield | Zone::Stack) {
-                o.ch = Chars::from_model(&face_down_values(o), &format!("{}|fd", o.id));
+                o.ch = Chars::from_model(&face_down_values(o), &format!("{}|fd", o.id), None);
                 self.trace.push(TraceStep {
                     layer: "1b".to_string(),
                     effect: "face-down (708.2)".to_string(),
@@ -2188,17 +2194,24 @@ fn apply_rmod(work: &mut Work, ekey: &str, ets: Ts, target: usize, m: &RMod) {
                     CharKind::CardTypes => v.card_types = ch.types_vec(),
                     CharKind::Subtypes => v.subtypes = ch.subtypes.clone(),
                     CharKind::Supertypes => v.supertypes = ch.supertypes.iter().copied().collect(),
-                    CharKind::Abilities => {
-                        v.abilities = ch.abilities.iter().map(|a| a.ability.clone()).collect()
-                    }
+                    // Below: they aren't created by this effect.
+                    CharKind::Abilities => {}
                     CharKind::Power => v.power = ch.power,
                     CharKind::Toughness => v.toughness = ch.toughness,
                     CharKind::Loyalty => v.loyalty = ch.loyalty,
                 }
             }
             let keep_all = retain.contains(&CharKind::Subtypes) && ch.all_creature_types;
-            *ch = Chars::from_model(&v, &format!("{}|copy:{}", o.id, ekey));
+            let own = retain
+                .contains(&CharKind::Abilities)
+                .then(|| std::mem::take(&mut ch.abilities));
+            *ch = Chars::from_model(&v, &format!("{}|copy:{}", o.id, ekey), Some(ets));
             ch.all_creature_types = keep_all;
+            // CR 707.9c: abilities it retains are the same ones it had, with the timestamps
+            // they had (613.7a) and their effects already applied or not as before.
+            if let Some(own) = own {
+                ch.abilities = own;
+            }
         }
         RMod::Control(p) => {
             if matches!(o.zone, Zone::Battlefield | Zone::Stack) {
@@ -2216,7 +2229,7 @@ fn apply_rmod(work: &mut Work, ekey: &str, ets: Ts, target: usize, m: &RMod) {
             }
             // CR 612.3: only the object's own text, not abilities granted by effects.
             for ab in &mut ch.abilities {
-                if ab.origin == Origin::Text {
+                if matches!(ab.origin, Origin::Text { .. }) {
                     sw.ability(&mut ab.ability);
                 }
             }
@@ -2226,7 +2239,7 @@ fn apply_rmod(work: &mut Work, ekey: &str, ets: Ts, target: usize, m: &RMod) {
             // the effect applying it: a Volrath's Shapeshifter whose top graveyard card is
             // another one gains the same "full text" ability again, and that ability's effect
             // must count as already applied rather than as a new effect each time.
-            let new = Chars::from_model(vals, &format!("{}|full:{}", o.id, of));
+            let new = Chars::from_model(vals, &format!("{}|full:{}", o.id, of), Some(ets));
             ch.name = new.name;
             ch.mana_cost = new.mana_cost;
             ch.color_indicator = new.color_indicator;
@@ -2290,7 +2303,7 @@ fn apply_rmod(work: &mut Work, ekey: &str, ets: Ts, target: usize, m: &RMod) {
                 && land_subs.iter().all(|s| subtypes::is_basic_land_type(s))
             {
                 ch.abilities
-                    .retain(|a| !matches!(a.origin, Origin::Text | Origin::Intrinsic));
+                    .retain(|a| !matches!(a.origin, Origin::Text { .. } | Origin::Intrinsic));
             }
         }
         RMod::RemoveCardTypes(ts) => {
@@ -2419,7 +2432,7 @@ fn initial_work(state: &GameState) -> Work {
                 attached_to: o.attached_to.as_deref().and_then(|a| index.get(a).copied()),
                 choices: o.choices.clone(),
                 counters: o.counters.clone(),
-                ch: Chars::from_model(&o.printed, &o.id),
+                ch: Chars::from_model(&o.printed, &o.id, None),
                 cant_have: BTreeSet::new(),
                 base_pt: (None, None),
                 copiable: None,

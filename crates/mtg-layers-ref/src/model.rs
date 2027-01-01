@@ -808,7 +808,9 @@ pub struct Object {
     #[serde(default = "default_zone")]
     pub zone: Zone,
     /// The object's timestamp (CR 613.7d–g): when it entered its zone, or the latest of
-    /// becoming attached / turning face up or down / transforming.
+    /// becoming attached / turning face up or down / transforming. Becoming a copy or
+    /// gaining an ability gives the object no new timestamp: the effect that did it has its
+    /// own (CR 613.7a).
     #[serde(default)]
     pub timestamp: u64,
     #[serde(default, skip_serializing_if = "is_false")]
@@ -862,7 +864,8 @@ pub struct ContinuousEffect {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<ObjectId>,
     pub controller: PlayerId,
-    /// CR 613.7b: when the effect was created.
+    /// CR 613.7b: when the effect was created. For a `static` one, as CR 613.7a says: the
+    /// source's timestamp, or that of the effect that created the ability if later.
     pub timestamp: u64,
     /// Informational ("until end of turn"); every listed effect is treated as active.
     #[serde(default, skip_serializing_if = "Option::is_none")]
