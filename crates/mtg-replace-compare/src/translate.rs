@@ -9,6 +9,7 @@
 //! ids.
 
 use crate::corpus::{self, CardEffect, Kind, Where};
+use mtg_engine::entering_counters::COPY_EXTRA_TEXT;
 use mtg_engine::replace_log::*;
 use mtg_replace_ref as r;
 use mtg_replace_ref::{
@@ -1477,6 +1478,22 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
         .iter()
         .filter(|o| o.zone != "battlefield" && !o.repls.is_empty() && !enters(o.id))
     {
+        // (A corpus card has been given its effects above: The Mimeoplasm as a copy of a Clone
+        // in a graveyard.)
+        if done.contains(&o.id)
+            && effects.iter().any(|e| {
+                e.source == Some(o.id)
+                    && matches!(
+                        e.origin,
+                        Origin::Static {
+                            self_only: true,
+                            ..
+                        }
+                    )
+            })
+        {
+            continue;
+        }
         let own = o.repls.iter().filter(|x| !x.conditional);
         for (_, parts) in &by_ability(own, |x| (&x.text, &x.def)) {
             let Some(defs) = parts
@@ -1576,6 +1593,15 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
         let copy_of_permanent = matches!(&rec.event, EvSnap::Move { copy_of: Some(x), .. }
             if first.state.objects.iter().any(|o| o.id == *x && o.zone == "battlefield"));
         if copy_of_permanent {
+            continue;
+        }
+        // (Nor is a copy of a card in a graveyard or in exile given that card's a second time:
+        // The Mimeoplasm as a Clone, logged again once the two cards have been exiled.)
+        let given_above = |x: u32| {
+            let prefix = format!("static:{x}:");
+            copy_keys.iter().any(|k| k.key.starts_with(&prefix))
+        };
+        if matches!(&rec.event, EvSnap::Move { copy_of: Some(x), .. } if given_above(*x)) {
             continue;
         }
         if !e.repls.is_empty() {
@@ -1705,7 +1731,8 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
         let (Some(def), Some(obj)) = (&c.def, c.source) else {
             continue;
         };
-        if keymap.iter().any(|k| k.key == c.key) {
+        // (The counters that go with a copy effect are the copy effect's, below.)
+        if keymap.iter().any(|k| k.key == c.key) || c.text.ends_with(COPY_EXTRA_TEXT) {
             continue;
         }
         let holder = copied_by(obj).unwrap_or(obj);
@@ -2100,6 +2127,39 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
         cards,
         left_out: vec![],
     };
+    // The counters that go with a copy effect ("..., except it enters with X additional +1/+1
+    // counters on it") are a step of their own in our pipeline, taken once no other copy effect
+    // is left to apply; for the rules, and the reference, they're part of the last copy effect
+    // applied to the permanent (CR 707.9e).
+    const COPY_CLASS: u8 = 3; // CR 616.1c (`CandSnap::class`)
+    let mut last_copy: Vec<(Option<u32>, r::EffectId)> = Vec::new();
+    for s in g.steps() {
+        let entering = match &s.event {
+            EvSnap::Move { obj, .. } => Some(*obj),
+            _ => None,
+        };
+        for c in &s.cands {
+            if c.text.ends_with(COPY_EXTRA_TEXT) && !t.keymap.iter().any(|k| k.key == c.key) {
+                let of = last_copy.iter().rev().find(|(obj, _)| *obj == c.source);
+                if let Some((_, effect)) = of {
+                    t.keymap.insert(
+                        0,
+                        KeyMap {
+                            key: c.key.clone(),
+                            name: String::new(),
+                            hint: String::new(),
+                            effect: *effect,
+                        },
+                    );
+                }
+            }
+        }
+        if let Some(c) = s.cands.get(s.picked).filter(|c| c.class == COPY_CLASS) {
+            if let Some(effect) = t.effect_of(c) {
+                last_copy.push((entering, effect));
+            }
+        }
+    }
     let own_entering = serde_json::json!({ "EntersBattlefield": "Source" });
     let statics = first
         .statics

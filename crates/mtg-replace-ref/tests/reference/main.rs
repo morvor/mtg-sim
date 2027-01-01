@@ -14,6 +14,7 @@ mod cards_redirect;
 mod cards_zones;
 mod common;
 mod control_effects;
+mod copy_counters;
 mod costs_in_full;
 mod counter_parts;
 mod cr614;

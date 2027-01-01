@@ -451,6 +451,29 @@ impl Event {
 // ---- convenience constructors (used by tests and callers) ----
 
 impl EnterStatus {
+    /// Who puts how many counters of a kind: `by`, if it has no parts.
+    pub(crate) fn parts(&self, kind: &str, by: PlayerId) -> Vec<CounterPart> {
+        if let Some(parts) = self.counter_parts.get(kind) {
+            return parts.clone();
+        }
+        let n = self.counters.get(kind).copied().unwrap_or(0);
+        vec![CounterPart::new(by, n)]
+    }
+
+    /// `n` more counters of a kind, which `by` puts.
+    pub(crate) fn add_counters(&mut self, kind: &str, by: PlayerId, n: u32) {
+        if n == 0 {
+            return;
+        }
+        if let Some(mut parts) = self.counter_parts.get(kind).cloned() {
+            parts.push(CounterPart::new(by, n));
+            self.set_parts(kind, &parts);
+        } else {
+            let c = self.counters.entry(kind.into()).or_default();
+            *c = c.saturating_add(n);
+        }
+    }
+
     /// Set who puts how many counters of a kind, and with that their number.
     pub(crate) fn set_parts(&mut self, kind: &str, parts: &[CounterPart]) {
         let mut parts = tidy_parts(parts, true);

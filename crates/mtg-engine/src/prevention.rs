@@ -8,7 +8,7 @@ use crate::eval::Ctx;
 use crate::events::Event;
 use crate::game::*;
 use crate::object::*;
-use crate::replacement::ReplEvent;
+use crate::replacement::{ReplEvent, ReplKey};
 use crate::types::*;
 
 /// The damage a prevention effect's additional instruction refers to as "that damage" /
@@ -87,31 +87,6 @@ pub fn followup_each_event(e: &Effect) -> bool {
     )
 }
 
-/// Adds a prevention effect's additional instruction (CR 615.5) to those of the other effects
-/// applied to the same damage: in the order they were applied, but counters put or removed come
-/// first, whichever damage was looked at first. They're put "at the same time the damage is
-/// prevented" (Test of Faith's ruling) and removed "simultaneously" (Polukranos, Unchained's; a
-/// shield counter, CR 122.1c, "at the same time", Family's Favor's), while damage such an effect
-/// deals is dealt "immediately afterward" (Acolyte's Reward's). See register
-/// `counters-of-a-prevention-come-before-what-another-prevention-does`.
-pub fn add_followup(list: &mut Vec<(u64, Ctx, Effect)>, followup: (u64, Ctx, Effect)) {
-    fn about_counters(e: &Effect) -> bool {
-        match e {
-            Effect::AddCounters { .. } | Effect::RemoveCounters { .. } => true,
-            // (Bloatfly Swarm's starts with how many it has removed so far.)
-            Effect::Seq(v) => (v.iter())
-                .find(|e| !matches!(e, Effect::StoreValue { .. }))
-                .is_some_and(about_counters),
-            _ => false,
-        }
-    }
-    let at = match about_counters(&followup.2) {
-        true => list.iter().position(|(_, _, e)| !about_counters(e)),
-        false => None,
-    };
-    list.insert(at.unwrap_or(list.len()), followup);
-}
-
 /// Whether the event a static prevention effect waits for is a certain source dealing damage
 /// ("If a spell you control would deal damage to an opponent", Hostility), not something
 /// being dealt damage ("If damage would be dealt to this creature", Undergrowth Champion):
@@ -137,6 +112,66 @@ pub fn about_an_amount(e: &ReplacementEvent) -> bool {
         }
         _ => false,
     }
+}
+
+/// What a prevention effect does besides preventing the damage dealt at the same time that it's
+/// applied to (CR 615.5), once for all of it.
+#[derive(Clone, Debug)]
+pub struct Followup {
+    /// The effect.
+    pub key: ReplKey,
+    /// The effect as the player who chooses among them is shown it.
+    pub text: String,
+    /// The player whose choice it was to apply it, for the first of that damage (CR 616.1).
+    pub chooser: PlayerId,
+    /// The effects applied before it to some of that damage.
+    pub after: Vec<ReplKey>,
+    pub ctx: Ctx,
+    pub effect: Effect,
+}
+
+/// What `followups` do, in the order they do it (register `rider-order`): that in which the
+/// effects were applied (CR 616.1f). Where one player's permanents or they themselves are dealt
+/// damage at the same time, that order is the player's only for effects applied to the same
+/// damage. Which of the others was applied first depends on nothing but the order the damage was
+/// given in, which means nothing (CR 510.2), so that player chooses if one of them deals damage:
+/// what another did by then may matter to that (removed the recipient's last shield counter).
+pub(crate) fn in_order(g: &mut Game, followups: Vec<Followup>) -> Vec<(Ctx, Effect)> {
+    let players: Vec<PlayerId> = followups.iter().map(|f| f.chooser).collect();
+    let mut left = followups;
+    let mut out = Vec::new();
+    for p in players {
+        let own = || (left.iter().enumerate()).filter(|(_, f)| f.chooser == p);
+        let waits = |f: &Followup| own().any(|(_, other)| f.after.contains(&other.key));
+        let mut next: Vec<usize> = (own().filter(|(_, f)| !waits(f))).map(|(i, _)| i).collect();
+        if next.is_empty() {
+            next.extend(own().map(|(i, _)| i).take(1));
+        }
+        let matters = own().any(|(_, f)| deals_damage(&f.effect));
+        let i = if matters && next.len() > 1 {
+            let texts = next.iter().map(|i| {
+                let f = &left[*i];
+                (&*f.text, f.ctx.source, f.ctx.controller)
+            });
+            let options = crate::prompts::told_apart(&texts.collect::<Vec<_>>());
+            let prompt = "Choose which of these effects does the rest of what it says first";
+            next[g.ask_option(p, None, prompt, options)]
+        } else {
+            next[0]
+        };
+        let f = left.remove(i);
+        out.push((f.ctx, f.effect));
+    }
+    out
+}
+
+/// Whether a prevention effect's additional instruction deals damage itself (not an ability it
+/// has trigger: "When damage is prevented this way, ...").
+fn deals_damage(e: &Effect) -> bool {
+    serde_json::to_string(e).is_ok_and(|s| {
+        let deals = ["\"DealDamage", "\"DealDividedDamage"];
+        deals.iter().any(|d| s.contains(d)) && !s.contains("\"Reflexive\"")
+    })
 }
 
 /// Replaces references to chosen objects in a filter (targets, variables, "a source of

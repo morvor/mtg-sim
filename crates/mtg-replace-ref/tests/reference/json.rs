@@ -130,6 +130,53 @@ fn json_huge_life_totals_and_counters_dont_panic() {
 }
 
 #[test]
+fn json_huge_changes_of_counters_dont_panic() {
+    cr!("122.6", "614.16");
+    // A permanent enters with the most counters of a kind, which one or two players put, and an
+    // effect gives it one more. Another changes their number, by numbers at the ends of their
+    // ranges. To divide by 0 is to divide by 1.
+    let most = u32::MAX;
+    for (multiply, divide, add, n) in [
+        (2, 1, 0, most),
+        (1, 0, 0, most),
+        (most, 0, i64::MAX, most),
+        (0, most, 5, 5),
+        (2, 1, i64::MIN, 0),
+    ] {
+        for players in [&[][..], &[P0], &[P0, P1]] {
+            let mut s = S::new(2);
+            s.add(10, P0, Zone::Stack, creature_chars("Hydra", 1, 1));
+            let mut ev = Event::resolve_permanent(10, P0);
+            if let Event::ZoneChange(z) = &mut ev {
+                z.enter.counters.insert("charge".into(), most);
+                let parts = players.iter().map(|p| CounterPart::new(*p, most));
+                z.enter
+                    .counter_parts
+                    .insert("charge".into(), parts.collect());
+            }
+            s.step(vec![ev]);
+            let one_more = Action::EnterWithCounters {
+                counter: "charge".into(),
+                amount: 1,
+            };
+            let any = Pattern::enters(ObjFilter::any());
+            s.eff(Effect::resolved(1, None, P0, any, one_more));
+            let change = Action::ModifyCount {
+                multiply,
+                divide,
+                add,
+            };
+            let any = Pattern::counters(RecipientFilter::any(), None);
+            s.eff(Effect::resolved(2, None, P0, any, change));
+            let out = s.run();
+            assert_eq!(out.applied(), vec![1, 2]);
+            let on_it = &out.state.obj(10).unwrap().counters;
+            assert_eq!(on_it.get("charge").copied().unwrap_or(0), n);
+        }
+    }
+}
+
+#[test]
 fn json_huge_numbers_dont_panic() {
     cr!("614.5");
     // Amounts and ids at the top of their range saturate instead of overflowing: two

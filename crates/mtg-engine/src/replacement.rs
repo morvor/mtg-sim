@@ -3098,25 +3098,45 @@ impl Game {
                     // Damage that can't be prevented makes no difference to any of this: it's
                     // still one application for all the damage dealt at once (CR 615.12a;
                     // register `prevention-additional-effect-once-for-unpreventable-damage`).
+                    let this_event = ReplEvent::Damage {
+                        source,
+                        target,
+                        amount,
+                        combat,
+                    };
+                    let followup = crate::prevention::Followup {
+                        key: cand.key,
+                        text: cand.text.clone(),
+                        chooser: self.affected_player(&this_event),
+                        after: (applied.iter().copied())
+                            .filter(|k| *k != cand.key)
+                            .collect(),
+                        ctx: c,
+                        effect: e,
+                    };
                     match self.prevention_followups.as_mut() {
-                        Some(list) => match list.iter_mut().find(|(k, c0, _)| {
-                            !per_event
-                                && *k == key
-                                && (!per_recipient || recipient(c0) == this)
-                                && (!about_source || source_of(c0) == this_source)
+                        Some(list) if per_event => list.push(followup),
+                        Some(list) => match list.iter_mut().find(|f| {
+                            f.key == cand.key
+                                && (!per_recipient || recipient(&f.ctx) == this)
+                                && (!about_source || source_of(&f.ctx) == this_source)
                         }) {
-                            Some((_, first, _)) => {
-                                if let Some(ev) = first.event.as_mut() {
+                            Some(first) => {
+                                if let Some(ev) = first.ctx.event.as_mut() {
                                     ev.amount = ev.amount.saturating_add(signed(prevented));
                                 }
                                 *first
+                                    .ctx
                                     .nums
                                     .entry(crate::prevention::THAT_DAMAGE)
                                     .or_insert(0) += amount as i64;
+                                first.after.extend(followup.after);
                             }
-                            None => crate::prevention::add_followup(list, (key, c, e)),
+                            None => list.push(followup),
                         },
-                        None => self.post_replacement_effects.push((c, e)),
+                        None => {
+                            (self.post_replacement_effects).push((followup.ctx, followup.effect))
+                        }
                     }
                 }
                 let left = amount - prevented;

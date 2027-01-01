@@ -1160,6 +1160,8 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   says it makes a copy), so `repl_class` ranks it with the copy effects (616.1c): with Essence of the Wild, its
   controller chooses either copy effect first (The Mimeoplasm's first: an Essence with the counters). Tests:
   `tests/cr/r616_001c_mimeoplasm_is_a_copy_effect.rs`.
+  (Since deep-review-dec25-2, Dec 25: an Essence without them, by the user's decision;
+  register `enters-with-if-it-copied-lost-to-a-later-copy-effect`.)
 - **GI03. Hardened Scales adds one counter per player putting counters as a creature enters (tribute).**
   `actions.rs` `perform_move` merges the counters a permanent enters with by kind and by the player who puts them
   (CR 122.6a: "If an object enters the battlefield with counters on it, the effect causing the object to be given
@@ -3449,6 +3451,12 @@ All S, and older than the item.
   (`mtg-sim --every-card --from 3234 --count 1 --game 0 --max-turns 30`: over 60 s, so the sweep reports it as slow). Older than the item: the sweep's
   decks change with the card pool, and this one now has the Queen on both sides with nothing else to assimilate. The same with two legendary creatures
   that have undying and can't get its counter (Hancock, Ghoulish Mayor beside an opponent's Halving Season in rulesguru-6's sweep; Solemnity would do it too).
+
+## Left by deep-review-dec25-2 (Dec 25)
+
+- **Counters that go with a copy effect and depend on what is copied aren't compared with the reference** (S; the comparison's, not the engine's): the
+  reference's input has a fixed number and kind, so groups with Spark Double, Moritte of the Frost, Dominion Saboteur or Undercover Operative are counted as
+  skipped (`crates/mtg-replace-compare/README.md`). The number for the choice made could be taken from the log once the copy is chosen.
 
 ## Left by rulesguru-6 (Dec 30)
 

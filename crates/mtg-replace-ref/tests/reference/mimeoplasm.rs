@@ -43,7 +43,7 @@ fn name(out: &Outcome, id: ObjectId) -> String {
 }
 
 /// "As this creature enters, ..." / "This creature enters with ...", of the card `id`.
-fn own(s: &mut S, eff: EffectId, id: ObjectId, action: Action) {
+pub fn own(s: &mut S, eff: EffectId, id: ObjectId, action: Action) {
     let enters = Pattern::enters(ObjFilter::this());
     s.eff(Effect::self_ability(eff, id, P0, enters, action));
 }
@@ -229,28 +229,235 @@ fn nothing_is_exiled_if_it_doesnt_enter_after_all() {
     }
 }
 
-#[test]
-fn copying_clone_it_keeps_its_counters() {
-    cr!("616.1c", "616.1f", "707.5");
-    ruling!(
-        "The Mimeoplasm",
-        "Any \"As [this card] enters,\" \"[This card] enters with,\" and \"When [this card] enters\" abilities of that creature card will work."
-    );
-    // Clone's card is 20; The Mimeoplasm copies it, and as a Clone copies the Bear (40).
-    let mut s = mimeoplasm();
-    s.obj(20).chars = creature_chars("Clone", 0, 0);
-    s.creature(40, P1, "Bear", 2, 2);
-    let clone = Action::EnterAsCopy {
+/// "You may have this creature enter as a copy of any creature on the battlefield."
+pub fn clone_action() -> Action {
+    Action::EnterAsCopy {
         of: ObjFilter::typed(Creature),
         optional: true,
         add_types: vec![],
         tapped: false,
-    };
-    own(&mut s, 2, 20, clone);
-    s.script(vec![yes(), pick_object(20), pick_object(40)]);
+    }
+}
+
+/// Essence of the Wild (object 40, 6/6), P0's: "Creatures you control enter as a copy of this
+/// creature."
+pub fn essence(s: &mut S, eff: EffectId) {
+    s.bf(40, P0, creature_chars("Essence of the Wild", 6, 6));
+    s.eff(Effect::static_ability(
+        eff,
+        40,
+        P0,
+        Pattern::enters(you_creature()),
+        Action::EnterAsCopy {
+            of: ObjFilter::is(40),
+            optional: false,
+            add_types: vec![],
+            tapped: false,
+        },
+    ));
+}
+
+/// Object 41, P0's: "Each other creature you control enters with an additional +1/+1 counter on
+/// it." (Renata, Called to the Hunt)
+pub fn renata(s: &mut S, eff: EffectId) {
+    s.creature(41, P0, "Renata, Called to the Hunt", 0, 4);
+    let mut other = you_creature();
+    other.other = true;
+    s.eff(Effect::static_ability(
+        eff,
+        41,
+        P0,
+        Pattern::enters(other),
+        Action::EnterWithCounters {
+            counter: "+1/+1".into(),
+            amount: 1,
+        },
+    ));
+}
+
+#[test]
+fn a_later_copy_effect_takes_its_counters_away() {
+    cr!("616.1c", "616.1f", "707.9e");
+    ruling!(
+        "Essence of the Wild",
+        "No matter what order these effects are applied, the creature will be a copy of Essence of the Wild when it enters."
+    );
+    // The Mimeoplasm's effect first: both cards are exiled, then it's an Essence of the Wild,
+    // without the counters for the Giant's power.
+    let mut s = mimeoplasm();
+    essence(&mut s, 2);
+    s.script(vec![pick_effect(1), yes(), pick_object(20)]);
     let out = s.run();
-    assert_eq!((name(&out, 10).as_str(), counters(&out, 10)), ("Bear", 5));
     assert_eq!(out.applied(), vec![1, 2]);
+    let it = out.state.obj(10).unwrap();
+    assert_eq!(it.chars, creature_chars("Essence of the Wild", 6, 6));
+    assert!(it.counters.is_empty() && entered(&out, 10).enter.counters.is_empty());
+    for id in [20, 21] {
+        assert_eq!(zone_of(&out, id), Zone::Exile);
+    }
+    // Essence of the Wild's first: The Mimeoplasm's ability is gone, and nothing is exiled.
+    let mut s = mimeoplasm();
+    essence(&mut s, 2);
+    s.script(vec![pick_effect(2)]);
+    let out = s.run();
+    assert_eq!(out.applied(), vec![2]);
+    assert_eq!(out.decisions.len(), 1);
+    let it = out.state.obj(10).unwrap();
+    assert_eq!(it.chars, creature_chars("Essence of the Wild", 6, 6));
+    assert!(it.counters.is_empty());
+    for id in [20, 21] {
+        assert_eq!(zone_of(&out, id), Zone::Graveyard);
+    }
+}
+
+#[test]
+fn copying_clone_it_keeps_its_counters_only_if_clone_copies_nothing() {
+    cr!("616.1c", "616.1f", "707.5", "707.9e");
+    ruling!(
+        "The Mimeoplasm",
+        "Any \"As [this card] enters,\" \"[This card] enters with,\" and \"When [this card] enters\" abilities of that creature card will work."
+    );
+    // Clone's card is 20; The Mimeoplasm copies it, with five counters for the Giant's power,
+    // and as a Clone may copy the Bear (40), which "enters with two +1/+1 counters on it".
+    for (answer, copy, n) in [(pick_object(40), "Bear", 2), (no(), "Clone", 5)] {
+        let mut s = mimeoplasm();
+        s.obj(20).chars = creature_chars("Clone", 0, 0);
+        s.creature(40, P1, "Bear", 2, 2);
+        own(&mut s, 2, 20, clone_action());
+        let two = Action::EnterWithCounters {
+            counter: "+1/+1".into(),
+            amount: 2,
+        };
+        own(&mut s, 3, 40, two);
+        s.script(vec![yes(), pick_object(20), answer]);
+        let out = s.run();
+        assert_eq!((name(&out, 10).as_str(), counters(&out, 10)), (copy, n));
+        for id in [20, 21] {
+            assert_eq!(zone_of(&out, id), Zone::Exile);
+        }
+    }
+}
+
+#[test]
+fn copying_another_mimeoplasm_it_has_the_counters_of_the_last_copy() {
+    cr!("614.13a", "616.1f", "707.9e");
+    // Card 20 is another The Mimeoplasm; the Bear (23, 2/2) and the Wall (24, 0/7) are left
+    // for its ability.
+    let two_more = |answers: &[Answer]| {
+        let mut s = mimeoplasm();
+        s.obj(20).chars = creature_chars("The Mimeoplasm", 0, 0);
+        s.eff(effect(2, 20));
+        s.add(23, P0, Zone::Graveyard, creature_chars("Bear", 2, 2));
+        s.add(24, P0, Zone::Graveyard, creature_chars("Wall", 0, 7));
+        // Of 20, 21, 23 and 24, it exiles 20 and 21, and copies 20: five counters.
+        let mut script = vec![yes(), Answer::Indices(vec![0, 1]), pick_object(20)];
+        script.extend_from_slice(answers);
+        s.script(script);
+        s.run()
+    };
+    for (copied, copy, n) in [(23, "Bear", 0), (24, "Wall", 2)] {
+        let out = two_more(&[yes(), pick_object(copied)]);
+        assert_eq!(out.applied(), vec![1, 2]);
+        assert_eq!((name(&out, 10).as_str(), counters(&out, 10)), (copy, n));
+        assert_eq!(out.groups[0].len(), 4);
+        for id in [20, 21, 23, 24] {
+            assert_eq!(zone_of(&out, id), Zone::Exile);
+        }
+    }
+    let out = two_more(&[no()]);
+    assert_eq!(
+        (name(&out, 10).as_str(), counters(&out, 10)),
+        ("The Mimeoplasm", 5)
+    );
+    assert_eq!(zone_of(&out, 23), Zone::Graveyard);
+}
+
+#[test]
+fn counters_that_arent_the_copy_effects_stay() {
+    cr!("614.1c", "616.1c", "707.9e");
+    ruling!(
+        "Essence of the Wild",
+        "External abilities may still affect how a creature enters."
+    );
+    // Renata's counter comes with or without a later copy effect.
+    for (with_essence, n) in [(false, 5 + 1), (true, 1)] {
+        let mut s = mimeoplasm();
+        renata(&mut s, 3);
+        let mut script = vec![yes(), pick_object(20)];
+        if with_essence {
+            essence(&mut s, 2);
+            script.insert(0, pick_effect(1));
+        }
+        s.script(script);
+        assert_eq!(counters(&s.run(), 10), n);
+    }
+    // So do counters it was going to enter with anyway, whoever puts them.
+    for by in [None, Some(P0), Some(P1)] {
+        let mut s = mimeoplasm();
+        essence(&mut s, 2);
+        if let Event::ZoneChange(z) = &mut s.input.steps[0][0] {
+            z.enter.counters.insert("+1/+1".into(), 2);
+            if let Some(by) = by {
+                let part = CounterPart::new(by, 2);
+                z.enter.counter_parts.insert("+1/+1".into(), vec![part]);
+            }
+        }
+        s.script(vec![pick_effect(1), yes(), pick_object(20)]);
+        let out = s.run();
+        assert_eq!(counters(&out, 10), 2);
+        let parts = entered(&out, 10).enter.counter_parts;
+        let by_whom = parts.get("+1/+1").map(|p| (p.len(), p[0].by, p[0].amount));
+        assert_eq!(by_whom, by.map(|p| (1, p, 2)));
+    }
+}
+
+/// Altered Ego (object 10) cast with X = 3: "You may have this creature enter as a copy of any
+/// creature on the battlefield, except it enters with X additional +1/+1 counters on it." In the
+/// same form, Dominion Saboteur's "If you do, it enters with additional counters on it ...".
+pub fn altered_ego() -> S {
+    let mut s = S::new(2);
+    s.add(10, P0, Zone::Stack, creature_chars("Altered Ego", 0, 0));
+    let action = serde_json::from_str(
+        r#"{"kind": "all", "actions": [
+            {"kind": "enter_as_copy", "of": {"types": ["creature"]}, "optional": true},
+            {"kind": "enter_with_counters", "counter": "+1/+1", "amount": 3}]}"#,
+    );
+    own(&mut s, 1, 10, action.unwrap());
+    // A Clone that copied nothing, and a Bear.
+    s.creature(30, P1, "Clone", 0, 0);
+    own(&mut s, 2, 30, clone_action());
+    s.creature(31, P1, "Bear", 2, 2);
+    s.step(vec![Event::resolve_permanent(10, P0)]);
+    s
+}
+
+#[test]
+fn counters_of_another_copy_effect_go_with_it() {
+    cr!("616.1c", "616.1f", "707.9e");
+    cr_example!("707.9e", "Altered Ego reads");
+    ruling!(
+        "Altered Ego",
+        "It won't have +1/+1 counters placed on it by its ability."
+    );
+    let cases = [
+        (vec![no()], "Altered Ego", 0),
+        (vec![pick_object(31)], "Bear", 3),
+        (vec![pick_object(30), pick_object(31)], "Bear", 0),
+        (vec![pick_object(30), no()], "Clone", 3),
+    ];
+    for (script, copy, n) in cases {
+        let mut s = altered_ego();
+        s.script(script);
+        let out = s.run();
+        assert_eq!((name(&out, 10).as_str(), counters(&out, 10)), (copy, n));
+    }
+    // With nothing to copy, it has no counters either.
+    let mut s = altered_ego();
+    s.obj(30).zone = Zone::Exile;
+    s.obj(31).zone = Zone::Exile;
+    let out = s.run();
+    assert!(out.decisions.is_empty());
+    assert_eq!(counters(&out, 10), 0);
 }
 
 #[test]

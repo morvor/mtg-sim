@@ -519,7 +519,7 @@ pub enum Action {
     /// a copy of one of those cards with a number of additional +1/+1 counters on it equal to
     /// the power of the other card" (The Mimeoplasm). `of` says which cards, in any graveyard;
     /// they are chosen as `enter_move_chosen`'s (614.13a), and `counter` is the kind of
-    /// counter. README reading 29.
+    /// counter. A copy effect applied after it takes the counters away. README reading 29.
     EnterAsCopyOfOneExiled {
         #[serde(default)]
         of: ObjFilter,
@@ -652,6 +652,10 @@ pub enum Action {
     /// with three stun counters on it": one replacement effect, CR 614.1c, chosen once
     /// among the others, 616.1). Each action modifies the event in turn; only actions that
     /// modify the event (not ones that replace it with other events) belong here.
+    /// `enter_with_counters` along with `enter_as_copy` are counters that go with the copy
+    /// ("... as a copy of ..., except it enters with ..."; "If you do, it enters with ..."):
+    /// only if something is copied, and a copy effect applied later takes them away (CR
+    /// 707.9e; README reading 29).
     All {
         actions: Vec<Action>,
     },

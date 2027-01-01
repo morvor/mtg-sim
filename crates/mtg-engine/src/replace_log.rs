@@ -190,7 +190,8 @@ pub struct ReplSnap {
 }
 
 /// The number an "enters with N counters" definition would put, evaluated for `source`
-/// (`None`: another action, or a constant).
+/// (`None`: another action, or a constant). The counters an "enter as a copy" ability's own
+/// addition has it enter with (Altered Ego's X, CR 707.9e) are such a definition too.
 fn enter_amount(
     g: &Game,
     d: &crate::ability::ReplacementDef,
@@ -198,10 +199,20 @@ fn enter_amount(
     controller: PlayerId,
     ev: &ReplEvent,
 ) -> Option<i64> {
-    match (&d.action, ev) {
-        (crate::ability::ReplacementAction::EnterWithCounters(_, v), ReplEvent::Move(m))
-            if v.as_const().is_none() && m.to == Zone::Battlefield =>
-        {
+    use crate::ability::{Effect, ReplacementAction};
+    let v = match &d.action {
+        ReplacementAction::EnterWithCounters(_, v) => v,
+        ReplacementAction::AsEnters(e) => match e.as_ref() {
+            Effect::EnterCopyExtra { effect, .. } => match effect.as_ref() {
+                Effect::EnterWithCounters { n, .. } => n,
+                _ => return None,
+            },
+            _ => return None,
+        },
+        _ => return None,
+    };
+    match ev {
+        ReplEvent::Move(m) if v.as_const().is_none() && m.to == Zone::Battlefield => {
             let ctx = crate::eval::Ctx::new(Some(source), controller);
             Some(i64::from(g.enter_counters_amount(&ctx, Some(source), m, v)))
         }
@@ -1129,13 +1140,15 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
         ..Default::default()
     };
     // A permanent that may enter as a copy of a card in a graveyard or in exile (Body
-    // Double, Echoing Deeps): those cards, with their own replacement abilities (what a copy
-    // of one has, CR 707.2, 614.12).
+    // Double, Echoing Deeps, The Mimeoplasm): those cards, with their own replacement
+    // abilities (what a copy of one has, CR 707.2, 614.12).
     let copies = rec.entering.as_ref().is_some_and(|e| {
         e.repls.iter().any(|r| {
-            r.def
-                .get("action")
-                .is_some_and(|a| a.get("EnterAsCopy").is_some())
+            r.def.get("action").is_some_and(|a| {
+                a.get("EnterAsCopy").is_some()
+                    || a.pointer("/AsEnters/Procedure/EnterAsCopyOfOneExiled")
+                        .is_some()
+            })
         })
     });
     if copies {

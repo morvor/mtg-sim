@@ -172,7 +172,9 @@ impl Agent for ByPath {
             i
         };
         let a = match d {
-            Decision::ChooseReplacement { options } => Answer::Index(one_of(options.len())),
+            Decision::ChooseReplacement { options } | Decision::ChooseOption { options, .. } => {
+                Answer::Index(one_of(options.len()))
+            }
             Decision::Order { items, .. } if items.len() < 6 => {
                 let orders = (1..=items.len()).product();
                 Answer::Indices(nth_order(items.len(), one_of(orders)))
