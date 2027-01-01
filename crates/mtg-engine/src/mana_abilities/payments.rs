@@ -177,11 +177,7 @@ fn cost_alone(g: &Game, p: PlayerId, kinds: &Kinds, s: &ManaSource) -> String {
         let by = g.obj(h.by).chars.name.to_string();
         (by, h.amount, h.damage)
     });
-    let later = match &s.ability.kind {
-        AbilityKind::Activated(act) => later::of(g, g.obj(s.obj), act),
-        _ => None,
-    };
-    let own = (s.sacrifices() || later.is_some()).then(|| kinds.of(g, s.obj));
+    let own = (s.sacrifices() || !s.later.is_empty()).then(|| kinds.of(g, s.obj));
     let mut ctx = Ctx::new(Some(s.obj), p);
     if let Some(x) = s.x {
         (ctx.x, ctx.x_defined) = (x as i32, true);
@@ -219,7 +215,7 @@ fn cost_alone(g: &Game, p: PlayerId, kinds: &Kinds, s: &ManaSource) -> String {
     let harms: Vec<_> = harms.collect();
     format!(
         "{:?}",
-        ((s.life, s.energy, harms), (own, later, counters), takes)
+        ((s.life, s.energy, harms), (own, &s.later, counters), takes)
     )
 }
 

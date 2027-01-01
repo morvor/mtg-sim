@@ -146,8 +146,8 @@ pub struct OptionView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub life: Option<u32>,
     /// Payments: the objects this one sacrifices, exiles, discards, taps or untaps, or whose
-    /// counters it removes or adds; of those that are alike, one. Not where the player chooses
-    /// among several afterwards.
+    /// counters it removes or adds, and those that stay tapped for a turn or are lost later for
+    /// it; of those that are alike, one. Not where the player chooses among several afterwards.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub takes: Vec<u32>,
 }

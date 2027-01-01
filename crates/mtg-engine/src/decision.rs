@@ -235,7 +235,8 @@ pub struct PaymentOption {
     /// The life it costs: the life paid and lost and the damage dealt.
     pub life: u32,
     /// The objects it sacrifices, exiles, discards, taps or untaps, or whose counters it removes
-    /// or adds: of those that are alike, one. (Not where the player then chooses among several.)
+    /// or adds, and those that stay tapped for a turn or are lost later for it: of those that are
+    /// alike, one. (Not where the player then chooses among several.)
     pub takes: Vec<ObjectId>,
 }
 

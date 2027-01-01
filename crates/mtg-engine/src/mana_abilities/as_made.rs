@@ -62,9 +62,14 @@ impl How {
         matches!(self, How::Sacrifice | How::Exile | How::Discard)
     }
 
+    /// Whether the object is the one it's done to, not what does something else.
+    pub(super) fn is_done_to_it(&self) -> bool {
+        *self != How::Later(Later::HelpsOpponent)
+    }
+
     /// Whether that's nothing more for an object that's gone too.
     fn is_moot(&self) -> bool {
-        matches!(self, How::Tap | How::Later(_))
+        self.is_done_to_it() && matches!(self, How::Tap | How::Later(_))
     }
 }
 
@@ -265,7 +270,7 @@ struct Begun {
     pending: usize,
 }
 
-/// A triggered ability that costs the player life ([`tap_harms`]) resolves after so many events of
+/// A triggered ability that costs the player life ([`costs_life`]) resolves after so many events of
 /// the turn, and its source.
 type Harmed = (usize, ObjectId);
 
@@ -354,7 +359,9 @@ impl<'a> Before<'a> {
     /// costs the player life resolves (City of Brass).
     fn once_harmed(&self, then: &mut Game, pending: usize) -> Vec<Harmed> {
         let harms = |t: &PendingTrigger| {
-            let is_it = |(s, _, a, _): &TapHarm| (*s, a.uid) == (t.source, t.ability.uid);
+            let is_it = |(s, _, a, t2): &TapHarm| {
+                (*s, a.uid) == (t.source, t.ability.uid) && costs_life(&t2.body.effect)
+            };
             self.harms.iter().any(is_it)
         };
         let new = then.pending_triggers.split_off(pending);
@@ -438,8 +445,10 @@ impl<'a> Before<'a> {
                         }
                     }
                     let effect = ability.and_then(|a| mana_ability(then, a));
-                    let later = effect.and_then(|a| later::of(then, then.obj(*source), a));
-                    done.extend(later.map(|later| Done {
+                    let o = then.obj(*source);
+                    let later =
+                        effect.map_or(Vec::new(), |a| later::of(then, p, o, a, &self.harms));
+                    done.extend(later.into_iter().map(|later| Done {
                         how: How::Later(later),
                         id: *source,
                         from: there,

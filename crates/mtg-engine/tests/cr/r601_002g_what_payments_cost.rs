@@ -635,6 +635,80 @@ fn a_permanent_that_doesnt_untap_is_a_price() {
 }
 
 #[test]
+fn a_token_an_opponent_gets_is_a_price() {
+    cr!("601.2g", "603.2", "605.3a");
+    interp!(
+        "automatic-mana-payment",
+        "what-stays-pays-before-a-treasure"
+    );
+    // "Whenever you tap this land for mana, target opponent creates a 1/1 colorless Spirit creature
+    // token."
+    let token = "give an opponent a token for Forbidden Orchard";
+    for (k, spirits, life) in [(0, 1, 20), (1, 0, 19)] {
+        let mut t = main_phase(&["Forbidden Orchard", "Caves of Koilos"]);
+        assert_eq!(pay(&mut t, "{W}", k), [token, CAVES]);
+        assert_eq!((left(&t, "Spirit Token"), t.life(P0)), (spirits, life));
+    }
+    let mut t = main_phase(&["Forbidden Orchard", "Forbidden Orchard", "Lotus Petal"]);
+    let two = "give an opponent 2 tokens for Forbidden Orchard";
+    let one = format!("{token} and {PETAL}");
+    assert_eq!(pay(&mut t, "{W}{W}", 0), [two, &one]);
+    assert_eq!(left(&t, "Spirit Token"), 2);
+    // With "Nonbasic lands don't untap during their controllers' untap steps." both are said.
+    let mut t = main_phase(&["Forbidden Orchard", "Lotus Petal", "Back to Basics"]);
+    let stays = "leave Forbidden Orchard tapped in your next untap step";
+    assert_eq!(
+        pay(&mut t, "{W}", 0),
+        [&format!("{token} and {stays}"), PETAL]
+    );
+    // A Plains does without.
+    let mut t = main_phase(&["Forbidden Orchard", "Plains"]);
+    assert_eq!(pay(&mut t, "{W}", 0), [""; 0]);
+    assert_eq!(left(&t, "Spirit Token"), 0);
+}
+
+#[test]
+fn what_triggers_as_a_land_is_tapped_does_to_it_is_a_price() {
+    cr!("601.2g", "603.2", "605.3a", "502.3");
+    interp!(
+        "automatic-mana-payment",
+        "what-stays-pays-before-a-treasure"
+    );
+    // "When enchanted land becomes tapped, destroy it." A land is given up after 1 damage is taken.
+    let blighted = |t: &mut TestGame, name: &str| {
+        let aura = t.battlefield(P1, "Blight");
+        let land = t.named_on_battlefield(name)[0];
+        assert!(t.g.attach(aura, land.into()));
+    };
+    let destroyed = "have Swamp destroyed";
+    for k in [0, 1] {
+        let mut t = main_phase(&["Swamp", "Caves of Koilos"]);
+        blighted(&mut t, "Swamp");
+        assert_eq!(pay(&mut t, "{B}", k), [CAVES, destroyed]);
+        assert_eq!((left(&t, "Swamp"), t.life(P0)), (1 - k, 19 + k as i32));
+    }
+    // "Whenever a player taps a land for mana, if it's not that player's turn, destroy that land."
+    for (active, each) in [(P0, vec![]), (P1, vec![PETAL, destroyed])] {
+        let mut t = main_phase(&["Swamp", "Lotus Petal", "Price of Glory"]);
+        t.set_step(active, Step::PrecombatMain);
+        assert_eq!(pay(&mut t, "{B}", 0), each);
+        assert_eq!(left(&t, "Swamp"), 1);
+    }
+    // "Whenever an opponent taps a land for mana, that land doesn't untap during its controller's
+    // next untap step."
+    for (k, tapped) in [(0, true), (1, false)] {
+        let mut t = main_phase(&["Swamp", "Lotus Petal"]);
+        t.battlefield(P1, "Vorinclex, Voice of Hunger");
+        let stays = "leave Swamp tapped in your next untap step";
+        assert_eq!(pay(&mut t, "{B}", k), [stays, PETAL]);
+        t.advance_to(P1, Step::Upkeep);
+        t.advance_to(P0, Step::Upkeep);
+        let swamp = t.named_on_battlefield("Swamp")[0];
+        assert_eq!(t.obj_now(swamp).tapped, tapped);
+    }
+}
+
+#[test]
 fn a_land_that_is_returned_or_given_away_is_a_price() {
     cr!("601.2g", "605.3a", "502.3", "603.7a");
     interp!(

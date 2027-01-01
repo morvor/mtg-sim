@@ -21,7 +21,7 @@ pub(super) fn options(g: &Game, p: PlayerId, each: &[&[Part]]) -> Vec<PaymentOpt
         let mut takes: Vec<ObjectId> = Vec::new();
         for x in &others {
             match &x.what {
-                What::Does { to, .. } if to.len() == 1 => {
+                What::Does { how, to } if to.len() == 1 && how.is_done_to_it() => {
                     takes.extend(to[0].id.filter(|id| !takes.contains(id)));
                 }
                 _ => {}
@@ -170,6 +170,14 @@ fn in_words(p: PlayerId, x: &Part, names: &[(Arc<str>, String)]) -> String {
         }
         How::Later(Later::GivenAway) => {
             return format!("give an opponent {each} at the beginning of the next end step");
+        }
+        How::Later(Later::Destroyed) => return format!("have {each} destroyed"),
+        How::Later(Later::HelpsOpponent) => {
+            let tokens = match n {
+                1 => "a token".to_string(),
+                n => format!("{n} tokens"),
+            };
+            return format!("give an opponent {tokens} for {}", of(one));
         }
     };
     let from = match (one.from, how) {

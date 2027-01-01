@@ -118,7 +118,7 @@ fn stays_tapped(g: &Game, o: &GameObject) -> bool {
 }
 
 /// What makes mana at the usual prices, so that there are several ways to pay.
-const USUAL: [&str; 18] = [
+const USUAL: [&str; 19] = [
     "Blood Pet",
     "Caves of Koilos",
     "City of Brass",
@@ -137,6 +137,7 @@ const USUAL: [&str; 18] = [
     "Veldt",
     "Mana Vault",
     "Forsaken City",
+    "Forbidden Orchard",
 ];
 
 /// What the costs of mana abilities take.
@@ -297,11 +298,19 @@ fn plain(text: &str) -> String {
 /// What a part of an option's text says: what's done, to which, by a text that has the names, or to
 /// any (`None`), and to how many.
 fn said(part: &str) -> (String, Option<String>, u32) {
-    let part = plain(part).replacen("give an opponent ", "give ", 1);
     let number = |s: &str| match s {
         "a" | "one" => Some(1),
         s => s.parse::<u32>().ok(),
     };
+    let part = plain(part).replacen("give an opponent ", "give ", 1);
+    if let Some((n, of)) = part.split_once(" token") {
+        let n = number(n.trim_start_matches("give ")).expect("how many");
+        return (
+            "token".into(),
+            of.split_once(" for ").map(|(_, of)| of.into()),
+            n,
+        );
+    }
     let (first, rest) = part.split_once(' ').expect("a verb");
     if let Some(from) = rest.strip_prefix("damage from ") {
         let n = first.parse().expect("how much damage");
@@ -517,6 +526,12 @@ fn cast(board: &Game, spell: ObjectId, answer: Answer, others: Option<u64>) -> C
             let stays = || (taps && stays_tapped(g, o)).then_some("leave");
             let what = of.and_then(|a| later(&a.text)).or_else(stays);
             seen.extend(what.map(|what| done(what, &o.chars.name, 1)));
+            // "Whenever you tap this land for mana, target opponent creates a 1/1 colorless Spirit
+            // creature token."
+            let gives = |a: &Arc<AbilityDef>| a.text.contains("for mana, target opponent creates");
+            if taps && o.chars.abilities.iter().any(gives) {
+                seen.push(done("token", &o.chars.name, 1));
+            }
         }
         match ev {
             Event::AbilityActivated { is_mana: true, .. } => *resolving = true,

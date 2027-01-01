@@ -202,8 +202,8 @@ Each option has `index` and `text`, and, depending on the decision:
   `cost` (pawprint modes), `value` (yes/no).
 * `life`, `takes` (payments): the life the payment costs (paid, lost or as damage), and the ids of
   the objects it sacrifices, exiles, discards, taps or untaps, or whose counters it removes or
-  adds: of several that are alike, one, and none where the player chooses among several
-  afterwards.
+  adds, and of those that stay tapped for a turn or are lost later for it: of several that are
+  alike, one, and none where the player chooses among several afterwards.
 
 Example (`declare_attackers`, from the same game):
 

@@ -98,6 +98,8 @@ pub struct ManaSource {
     /// What deals that damage or has its controller lose that life, now (`damage`) or later
     /// (`harm`).
     pub harmed_by: Vec<price::Harm>,
+    /// What else becomes of its permanent later that its controller would rather didn't.
+    later: Vec<later::Later>,
     /// The life its controller gains then ("{T}: Add {G}{G}. You gain 2 life."), which the rest
     /// of the cost may take.
     pub gains: u32,
@@ -480,21 +482,26 @@ fn life_changes(g: &Game, p: PlayerId, e: &Effect, ctx: &Ctx) -> (u32, u32) {
 }
 
 /// A triggered ability that deals damage to a player or has them lose life as a permanent is
-/// tapped ([`tap_harms`]), its source and that object's controller.
+/// tapped, or does something else they'd rather it didn't ([`tap_harms`]), its source and that
+/// object's controller.
 type TapHarm<'a> = (ObjectId, PlayerId, &'a Ability, &'a TriggeredAbility);
+
+/// Whether an effect may deal damage to a player or have them lose life.
+fn costs_life(e: &Effect) -> bool {
+    let harm = |e: &Effect| matches!(e, Effect::DealDamage { .. } | Effect::LoseLife { .. });
+    match e {
+        Effect::Seq(v) => v.iter().any(harm),
+        e => harm(e),
+    }
+}
 
 /// The triggered abilities that may cost a player life when a permanent is tapped, or tapped
 /// for mana: "Whenever this land becomes tapped, it deals 1 damage to you." (City of Brass),
 /// "Whenever a player taps a nonbasic land for mana, this enchantment deals 1 damage to that
-/// player." (Burning Earth).
+/// player." (Burning Earth). And those that do something else to the permanent, or for an opponent
+/// ([`later::by_trigger`]).
 fn tap_harms(g: &Game) -> Vec<TapHarm<'_>> {
-    let harms = |e: &Effect| {
-        let harm = |e: &Effect| matches!(e, Effect::DealDamage { .. } | Effect::LoseLife { .. });
-        match e {
-            Effect::Seq(v) => v.iter().any(harm),
-            e => harm(e),
-        }
-    };
+    let harms = |e: &Effect| costs_life(e) || later::by_trigger(e).is_some();
     let mut out = Vec::new();
     for s in g.permanents() {
         for a in &s.chars.abilities {
@@ -520,6 +527,30 @@ fn tappings(t: &TriggerCond) -> Vec<(Option<PlayerRel>, &Filter)> {
     }
 }
 
+/// Whether the triggered ability triggers when `p` taps `obj`, `for_mana` or for a cost: what it's
+/// about then.
+fn as_tapped(
+    g: &Game,
+    p: PlayerId,
+    obj: ObjectId,
+    (s, controller, a, t): &TapHarm,
+    for_mana: bool,
+) -> Option<Ctx> {
+    let mut ctx = Ctx::new(Some(*s), *controller);
+    ctx.link = a.link;
+    ctx.event = Some(crate::object::EventInfo {
+        object: Some(obj),
+        player: Some(p),
+        ..Default::default()
+    });
+    let triggers = tappings(&t.trigger).iter().any(|(tapper, f)| {
+        tapper.is_none_or(|w| for_mana && g.player_rel_matches(w, p, &ctx))
+            && g.matches(obj, f, &ctx)
+    });
+    let met = |c: &Condition| g.eval_cond(c, &ctx);
+    (triggers && t.intervening_if.as_ref().is_none_or(met)).then_some(ctx)
+}
+
 /// The damage and loss of life `harms` ([`tap_harms`]) cost `p` when they tap `obj`, `for_mana` or
 /// for a cost: what triggered mana abilities do as the mana is made (CR 605.4a; Overabundance, "...
 /// that player adds one mana of any type that land produced, and this enchantment deals 1 damage to
@@ -531,23 +562,9 @@ fn harm_of_tapping(
     harms: &[TapHarm],
     for_mana: bool,
 ) -> Vec<price::Harm> {
-    let harm = |(s, controller, a, t): &TapHarm| {
-        let mut ctx = Ctx::new(Some(*s), *controller);
-        ctx.link = a.link;
-        ctx.event = Some(crate::object::EventInfo {
-            object: Some(obj),
-            player: Some(p),
-            ..Default::default()
-        });
-        let triggers = tappings(&t.trigger).iter().any(|(tapper, f)| {
-            tapper.is_none_or(|w| for_mana && g.player_rel_matches(w, p, &ctx))
-                && g.matches(obj, f, &ctx)
-        });
-        let met = |c: &Condition| g.eval_cond(c, &ctx);
-        if !triggers || !t.intervening_if.as_ref().is_none_or(met) {
-            return 0;
-        }
-        life_changes(g, p, &t.body.effect, &ctx).0
+    let harm = |h: &TapHarm| {
+        let triggered = as_tapped(g, p, obj, h, for_mana);
+        triggered.map_or(0, |ctx| life_changes(g, p, &h.3.body.effect, &ctx).0)
     };
     let of = |h: &TapHarm| price::Harm {
         by: h.0,
@@ -3402,9 +3419,8 @@ fn sources_inner(
                     if leaves {
                         rank = rank.max(price::of_itself(o));
                     }
-                    if let Some(later) = later::of(g, o, act) {
-                        rank = rank.max(later.rank());
-                    }
+                    let later = later::of(g, p, o, act, &harms);
+                    rank = later.iter().map(|later| later.rank()).fold(rank, u8::max);
                     let uses = if alternatives.len() == 1 && ways.len() == 1 {
                         repeat_bound(
                             g,
@@ -3462,6 +3478,7 @@ fn sources_inner(
                             damage: damage + harm_now,
                             harm,
                             harmed_by: harmed_by.clone(),
+                            later: later.clone(),
                             gains,
                             energy,
                             x: way.x,
@@ -3693,6 +3710,7 @@ fn offer_sources(g: &Game, p: PlayerId) -> Vec<ManaSource> {
                 x: None,
                 harm: 0,
                 harmed_by: Vec::new(),
+                later: Vec::new(),
                 mana: None,
                 cost_pool: Vec::new(),
                 cost_sources: 0,
