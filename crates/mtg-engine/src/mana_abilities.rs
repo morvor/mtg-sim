@@ -4029,14 +4029,19 @@ fn match_apart(slots: &[Slot], of: &[usize]) -> Option<Vec<(ObjectId, usize)>> {
         owner: &mut Vec<(ObjectId, usize)>,
         seen: &mut Vec<ObjectId>,
     ) -> bool {
-        for &o in &slots[s].cands {
+        let cands = &slots[s].cands;
+        // (Those seen are often its first ones, as activations of one ability have the same.)
+        let known = if cands.starts_with(seen) { seen.len() } else { 0 };
+        for &o in &cands[known..] {
             if seen.contains(&o) {
                 continue;
             }
             seen.push(o);
             let holder = owner.iter().find(|(x, _)| *x == o).map(|(_, t)| *t);
             if holder.is_none_or(|t| augment(t, slots, owner, seen)) {
-                owner.retain(|(_, t)| *t != s);
+                if let Some(had) = owner.iter().position(|(_, t)| *t == s) {
+                    owner.remove(had);
+                }
                 owner.push((o, s));
                 return true;
             }
