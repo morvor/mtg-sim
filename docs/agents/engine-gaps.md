@@ -3490,6 +3490,9 @@ All S, and older than the item.
 - **What comes later of a mana ability isn't a price everywhere** (XS each; `mana_abilities/later.rs`): not for a permanent tapped for another's cost
   (Springleaf Drum tapping a creature with Brink of Disaster, "When enchanted permanent becomes tapped, destroy it."), and not for the fourth activation of
   Initiates of the Ebon Hand or Farrelite Priest in a turn ("... sacrifice this creature at the beginning of the next end step.").
+- **A mana ability's own permanent pays only for its first activation of a payment** (S; older; `Taken` in `mana_abilities/filters.rs`): a spell for {W}{W}
+  isn't offered with Blood Celebrant ("{B}, Pay 1 life: Add one mana of any color."), a Swamp and Phyrexian Tower, though the Swamp pays for a first
+  {W}, and the Celebrant itself, sacrificed to the Tower, for the second ({W} alone with just the Tower is found).
 
 ## Left by replace-ref-614-16 (Dec 31)
 

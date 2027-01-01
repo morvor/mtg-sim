@@ -116,7 +116,11 @@ with the number of tokens and no longer with its square. Medians:
 Item mana-payment-question (Dec 31; nothing beside it): what a payment costs is worked out anew, and
 others are planned only where every one costs more than tapped permanents, which none here does:
 `mana` 440 / 415 µs and 2.34 ms, layered board 0.90 ms, airships 0.92 ms, combat 2.16 ms, the game
-198 ms (last measured on Dec 12).
+198 ms (last measured on Dec 12). After its review (Jan 1; nothing beside it, the machine restarted
+since): `mana` 575 / 605 µs and 3.03 ms, layered board 1.00 ms, airships 0.98 ms, combat 2.62 ms, the
+game 250 ms. Combat is a fifth slower too, which the item doesn't touch, and `mana` stands to the
+layered board as on Dec 25; what the item asks about each mana source (the harm it does, and what
+comes later of it) is about 7% of the instructions of planning a payment here (`callgrind`).
 
 The machine is shared cloud hardware: expect a few percent of noise between runs, more
 for the sub-millisecond benchmarks. The random game is the game the current engine plays
