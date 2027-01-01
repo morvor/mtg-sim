@@ -3690,6 +3690,7 @@ impl Game {
             Sel::None | Sel::This => ctx
                 .stack_obj
                 .filter(|s| self.obj(*s).is_spell())
+                .or_else(|| crate::zones::aura_as_it_was(ctx))
                 .or(ctx.source),
             other => self.resolve_objects(other, ctx).into_iter().next(),
         }
