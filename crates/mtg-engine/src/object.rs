@@ -56,6 +56,11 @@ pub struct Characteristics {
     /// Adventure, Omen or prepare spell (CR 716.2b, 721.2b, 723.2b).
     #[serde(skip)]
     pub printed: Option<crate::card::PrintedCard>,
+    /// A Room beneath the topmost component of a merged permanent: the merged permanent has
+    /// its abilities (CR 702.140e), the static abilities its shared type line represents
+    /// included, and so its halves (CR 709.5, `rooms.rs`).
+    #[serde(skip)]
+    pub room_beneath: Option<crate::card::PrintedCard>,
 }
 
 impl Characteristics {

@@ -88,14 +88,22 @@ fn a_triggered_ability_triggers_only_at_max_speed() {
     assert_eq!((t.life(P0), t.life(P1)), (21, 19));
 }
 
+/// How many activated abilities the object has now.
+fn activated(t: &mut TestGame, id: ObjectId) -> usize {
+    t.g.recompute();
+    let abilities = &t.obj_now(id).chars.abilities;
+    let activated = |a: &&ability::Ability| matches!(a.kind, ability::AbilityKind::Activated(_));
+    abilities.iter().filter(activated).count()
+}
+
 #[test]
 fn an_activated_ability_can_be_activated_only_at_max_speed() {
     cr!("702.178a");
     let mut t = TestGame::new(2);
     let cat = t.battlefield(P0, "Endrider Catalyzer");
     set_speed(&mut t, P0, 3);
-    assert!(t.activate(P0, cat, 0, &[]).is_err());
-    assert!(!t.obj_now(cat).tapped);
+    // It doesn't even have the ability.
+    assert_eq!(activated(&mut t, cat), 0);
     set_speed(&mut t, P0, 4);
     assert!(t.activate(P0, cat, 0, &[]).is_ok());
     assert!(t.obj_now(cat).tapped);
@@ -109,8 +117,9 @@ fn a_granted_ability_functions_from_the_zone_it_states() {
     let surveyor = t.graveyard(P0, "Goblin Surveyor");
     t.lands(P0, "Mountain", 3);
     set_speed(&mut t, P0, 3);
-    assert!(t.activate(P0, surveyor, 0, &[]).is_err());
+    assert_eq!(activated(&mut t, surveyor), 0);
     set_speed(&mut t, P0, 4);
+    assert_eq!(activated(&mut t, surveyor), 1);
     let hand = t.hand_size(P0);
     t.activate(P0, surveyor, 0, &[]).unwrap();
     t.resolve();

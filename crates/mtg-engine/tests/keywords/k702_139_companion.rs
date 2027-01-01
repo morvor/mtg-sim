@@ -440,3 +440,24 @@ fn a_shared_card_type_condition_needs_one_type_every_card_has() {
     // Artifact creature, artifact, and creature: no one type.
     assert!(!revealable(&["Ornithopter", "Mind Stone", "Grizzly Bears"]));
 }
+
+/// https://bsky.app/profile/wotcmatt.bsky.social/post/3lgybnchg2s2p (Matt Tabak, Jan 30, 2025):
+/// Zirda's condition ("Each permanent card in your starting deck has an activated ability.") isn't
+/// met by a card whose only activated ability is one max speed grants: nobody has max speed yet.
+#[test]
+fn an_ability_max_speed_grants_doesnt_count_for_zirda() {
+    cr!("702.139a", "702.178a", "702.178b");
+    for (name, counts) in [
+        ("Endrider Catalyzer", false),
+        ("Goblin Surveyor", false),
+        // It has "{T}: Add {C}." too.
+        ("Muraganda Raceway", true),
+    ] {
+        let mut deck = copies("Mountain", 40);
+        deck.extend(copies(name, 20));
+        let zirda = vec![card("Zirda, the Dawnwaker")];
+        let (t, side) = start_with(config(), deck, zirda, Some(0));
+        let revealed = t.g.companion_of(P0) == Some(side[0]);
+        assert_eq!(revealed, counts, "{name}");
+    }
+}
