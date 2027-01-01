@@ -15,6 +15,7 @@ use crate::r600_common::{abilities, act, compile_def, gain, CB};
 use crate::r609_common::replacement;
 use crate::r614_audit_common::*;
 use mtg_engine::ability::*;
+use mtg_engine::decision::SpecialAction;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -262,6 +263,16 @@ fn an_effect_puts_the_counters_put_to_keep_something_from_happening() {
     });
 }
 
+/// "Put a -1/-1 counter on a creature you control", as a cost.
+fn a_minus_counter() -> Cost {
+    let text = "Put a -1/-1 counter on a creature you control: You gain 1 life.";
+    let relic = compile_def("Test Relic", "Artifact", "{1}", text);
+    match &abilities(&relic)[0].kind {
+        AbilityKind::Activated(a) => a.cost.clone(),
+        other => panic!("{text} {other:?}"),
+    }
+}
+
 /// "They also apply if another replacement or prevention effect does so" (614.16): the replacement
 /// effect that asks for a cost as a permanent enters. No card has such a cost that puts counters
 /// or creates tokens, so this land is made for it: "As this land enters, you may put a -1/-1
@@ -269,14 +280,9 @@ fn an_effect_puts_the_counters_put_to_keep_something_from_happening() {
 #[test]
 fn a_replacement_effect_puts_the_counters_it_asks_for_as_a_land_enters() {
     cr!("614.16", "614.1c", "614.12a");
-    let text = "Put a -1/-1 counter on a creature you control: You gain 1 life.";
-    let relic = compile_def("Test Relic", "Artifact", "{1}", text);
-    let AbilityKind::Activated(relic) = &abilities(&relic)[0].kind else {
-        panic!("{text}");
-    };
     let asks = Effect::PayOptional {
         who: PlayerRef::You,
-        cost: relic.cost.clone(),
+        cost: a_minus_counter(),
         then: Box::new(Effect::Noop),
         otherwise: Box::new(Effect::EnterTapped),
     };
@@ -319,6 +325,46 @@ fn no_effect_puts_the_counters_of_a_spells_cost() {
     cast_resolve(&mut t, P0, "Requiting Hex", &[obj(bears)]);
     assert_eq!(t.life(P0), 22, "the cost was paid");
     assert_eq!(t.counters(giant, "-1/-1"), 1);
+}
+
+/// Nor is the cost of a special action, though an effect allows it: that effect is over. No card
+/// has such a cost that puts counters or creates tokens, so this sorcery is made for it: "Until end
+/// of turn, you may put a -1/-1 counter on a creature you control any time you could cast an
+/// instant. If you do, you gain 1 life."
+#[test]
+fn no_effect_puts_the_counters_of_a_special_actions_cost() {
+    cr!("614.16", "116.1", "116.2c");
+    let offer = Effect::OfferSpecialAction {
+        def: Box::new(SpecialActionDef {
+            who: PlayerFilter::You,
+            cost: a_minus_counter(),
+            action: SpecialActionEffect::Effect(gain(1)),
+            mana_timing: false,
+        }),
+        duration: Duration::EndOfTurn,
+        repeatable: true,
+    };
+    let bargain = CB::new("Test Bargain")
+        .sorcery()
+        .cost("{0}")
+        .spell(Body::effect(offer))
+        .build();
+    for with in ["Forest", "Doubling Season"] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, with);
+        let giant = t.battlefield(P0, "Hill Giant");
+        t.set_step(P0, Step::PrecombatMain);
+        let bargain = t.custom(P0, bargain.clone(), Zone::Hand(P0));
+        t.cast(P0, bargain).go();
+        t.resolve_all();
+        assert_eq!(t.counters(giant, "-1/-1"), 0);
+        t.g.turn.priority = Some(P0);
+        let offered = |a: &Action| matches!(a, Action::Special(SpecialAction::Offer { .. }));
+        let action = t.g.legal_actions(P0).into_iter().find(offered).unwrap();
+        t.g.take_action(P0, action);
+        assert_eq!(t.life(P0), 21, "the cost was paid");
+        assert_eq!(t.counters(giant, "-1/-1"), 1, "{with}");
+    }
 }
 
 /// "You may [do something]. If you do, ...": 118.12 calls the action a cost, but the resolving
