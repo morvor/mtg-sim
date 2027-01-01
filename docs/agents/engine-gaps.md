@@ -3511,6 +3511,19 @@ next clean-room agent there: only one may edit the crate, and another session (r
   26.5 ms after 300 (9,400 objects); with 3.5 castings a step that's 93 of a step's 490 ms by then (13 of 60 stacks sampled there were in it), and over half of what a step has slowed down (340 ms at the start). An ordinary
   game has far fewer objects: its decks' cards and one more for each zone change. Objects behind an `Arc`, copied as they change, would make every copy of the game cheap, those of the castability checks (`CardGone`, `spell_characteristics`) too.
 
+## Left by the review of verified-gap-6, half 1a (Dec 31), older than the item
+
+- **Three rooms of Baldur's Gate Wilderness don't compile, and its map isn't known** (S; no player can own this promo dungeon in the engine: `STANDARD_DUNGEONS`
+  in `dungeons.rs` lists the three of Adventures in the Forgotten Realms). Its room abilities would never trigger (309.4c): Reithwin Tollhouse ("Roll 2d4 and
+  create that many Treasure tokens."), Circus of the Last Days ("Create a token that's a copy of one of your commanders, except it's not legendary.") and
+  Ansur's Sanctum ("Reveal the top four cards of your library and put them into your hand. Each opponent loses life equal to those cards' total mana value.").
+  And its text in the Scryfall data has no "(Leads to: ...)", so each of its 19 rooms counts as a bottommost one (309.5b, 309.6): the arrows have to be
+  written down from the printed card. The rooms of the other four dungeons all compile: Mad Wizard's Lair, Oubliette and Throne of the Dead Three, which
+  didn't, were added by this review (`tests/cr/r309_004c_rooms_that_move_cards.rs`).
+- **Mana spent on a spell counts for "expend" only once the whole cost is paid** (S; read in the code, not played out or researched). 700.14 looks at the moment a cost is
+  paid, and 601.2h lets the costs be paid in any order. So Trailtracker Scout sacrificed for the same spell, after the mana, should see its controller expend; the
+  engine, which counts the mana at the end of the payment, doesn't trigger it.
+
 ## Left by wizards-answers-1 (Dec 31): engine changes its research confirmed, not made yet
 
 Each was worked out by an investigator and checked by a skeptic against the CR, the rulings and the posts of Wizards' rules people (`docs/wizards-answers/index.tsv`, nearly all with status `open`; T = Tabak, D = Dunks,

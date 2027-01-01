@@ -394,8 +394,9 @@ thread_local! {
 /// exchange), which apply in layer 3 (CR 613.1c), but without the abilities effects of later
 /// layers give or take away, which aren't part of the text (CR 612.3).
 fn rules_texts(g: &mut Game, objs: &[ObjectId]) -> Vec<Modification> {
-    let asked = objs.iter().map(|o| (*o, text_of(&g.obj(*o).copiable)));
-    RULES_TEXTS.with(|t| t.replace(Some(asked.collect())));
+    let in_use = |o: &ObjectId| text_of(&crate::card_parts::values_in_use(g, *o));
+    let asked = objs.iter().map(|o| (*o, in_use(o))).collect();
+    RULES_TEXTS.with(|t| t.replace(Some(asked)));
     g.compute_characteristics(false);
     let found = RULES_TEXTS.with(|t| t.take()).unwrap_or_default();
     found.into_iter().map(|(_, m)| m).collect()
