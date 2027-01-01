@@ -9,6 +9,8 @@
 //! question the engine asks, which needn't be the question the source's engine asks.
 
 pub mod ask;
+pub mod code;
+pub mod eval;
 pub mod run;
 #[cfg(test)]
 mod tests;
@@ -114,6 +116,8 @@ pub enum Op {
     },
     /// Checked where the last `Run` stopped.
     Check(Check),
+    /// Values of the game where the last `Run` stopped, and what is expected of them.
+    Code(code::Code),
     /// Of what the scenario had the players do in the last `Run`, this is against the rules:
     /// the game must have refused it, once.
     Refused(Refused),
@@ -250,6 +254,7 @@ pub enum Act {
     },
     Concede,
     Check(Check),
+    Code(Vec<code::Code>),
     Attack {
         attacker: Name,
         defender: Option<Target>,

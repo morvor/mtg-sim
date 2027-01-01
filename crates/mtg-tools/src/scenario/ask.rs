@@ -257,7 +257,7 @@ pub fn brief(s: &str, n: usize) -> String {
 
 /// Whether the object is a copy: of a spell or card, a token that's a copy of a card (it has a
 /// card's name), or a card that's copying something (its name isn't its own).
-fn is_copy(g: &Game, id: ObjectId) -> bool {
+pub fn is_copy(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
     match o.kind {
         ObjKind::SpellCopy | ObjKind::CardCopy => true,

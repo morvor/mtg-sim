@@ -6,8 +6,13 @@
 //! What each test method means was read from XMage's `CardTestPlayerAPIImpl` and
 //! `TestPlayer` (MIT licence, see `docs/xmage-tests/README.md`).
 
+#[cfg(test)]
+mod value_tests;
+mod values;
+
 use super::java;
 use super::java::{Class, Expr, LambdaBody, Method, Stmt};
+use crate::scenario::code::{Attr, Code, Expr as Ask};
 use crate::scenario::run::split_how;
 use crate::scenario::{
     Act, Among, Attack, Check, Filler, Forbidden, Later, Op, Placement, Queue, Refused, Say,
@@ -17,6 +22,7 @@ use mtg_engine::keywords::KeywordKind;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::rc::Rc;
+use values::Ty;
 
 /// The base classes whose methods this file knows: they differ in the game they set up. (The
 /// players of the classes with AI help choose better where a test says nothing; what the AI
@@ -196,11 +202,18 @@ impl Source {
             refused: 0,
             back: None,
             planar: false,
+            unlimited: true,
+            code: vec![],
+            pure: 0,
+            base: vec![],
+            loops: vec![],
+            named: 0,
         };
         it.construct(0, vec![])?;
         let game = it.call(None, "createNewGameAndPlayers", &[])?;
         let table = it.table(&game)?;
         it.life = table.life;
+        it.unlimited = table.table.range.is_none();
         it.chain = chain.clone();
         for c in chain.iter().rev() {
             for m in &c.methods {
@@ -334,8 +347,14 @@ enum Value {
     Str(String),
     List(Vec<Value>),
     Player(Seat),
-    /// Something of the game, true or not at the time it's asserted (`playerA.hasLost()`).
-    Now(Box<Check>),
+    /// A value of the game as it is then (`playerA.hasLost()`), and what it is.
+    Sym(Ask, Ty),
+    /// The game (`""`), or a part of it that has its own methods.
+    Game(&'static str),
+    /// Any of an object's abilities, where the test asks what kind they are.
+    Probe,
+    /// `C::method`
+    Method(String, String),
     /// `Zone.HAND`
     Const(String, String),
     /// `new C(args)`, `C.getInstance()`.
@@ -354,6 +373,9 @@ enum Flow {
     Continue,
     Return(Value),
 }
+
+/// A scope's mark that what is above it was taken by a lambda from where it was written.
+const LAMBDA: &str = " lambda";
 
 struct Interp<'a> {
     src: &'a Source,
@@ -380,6 +402,19 @@ struct Interp<'a> {
     back: Option<Vec<Later>>,
     /// The last thing a player was to do is to roll the planar die.
     planar: bool,
+    /// Every player's range of influence takes in all.
+    unlimited: bool,
+    /// The scenario's code being written (see `values.rs`), innermost last; without any, steps
+    /// go to `ops`.
+    code: Vec<Vec<Code>>,
+    /// Inside a value of the game, where there are no steps.
+    pure: u32,
+    /// Where each `if` and loop that depends on the game began: the frames and scopes then.
+    base: Vec<(usize, usize)>,
+    /// Whether each loop the test is in is one of the scenario's.
+    loops: Vec<bool>,
+    /// How many variables the scenario's code has.
+    named: u32,
 }
 
 /// The game a test sets up, but for its players' decks.
@@ -456,13 +491,13 @@ impl Interp<'_> {
             };
             vars.insert(name.clone(), v);
         }
+        let from = self.mark();
         self.frames.push(vec![vars]);
-        let r = self.block(&stmts);
+        let loops = std::mem::take(&mut self.loops);
+        let r = self.block(&stmts).and_then(|f| self.returned(from, f));
+        self.loops = loops;
         self.frames.pop();
-        Ok(match r? {
-            Flow::Return(v) => v,
-            _ => V::Unit,
-        })
+        r
     }
 
     /// Runs the constructor of a class of the chain, and before it that of the class it
@@ -607,7 +642,10 @@ impl Interp<'_> {
             Stmt::Local(_, vars) => {
                 for (n, e) in vars {
                     let v = match e {
-                        Some(e) => self.expr(e)?,
+                        Some(e) => {
+                            let v = self.expr(e)?;
+                            self.bind(v)?
+                        }
                         None => V::Null,
                     };
                     if let Some(sc) = self.scopes().last_mut() {
@@ -619,7 +657,12 @@ impl Interp<'_> {
                 self.expr(e)?;
             }
             Stmt::If(c, a, b) => {
-                if self.truth(c)? {
+                let so = match self.expr(c)? {
+                    V::Sym(e, _) => return self.when(e, a, b.as_deref()),
+                    V::Bool(b) => b,
+                    _ => return Err("a condition that isn't known".into()),
+                };
+                if so {
                     return self.stmt(a);
                 } else if let Some(b) = b {
                     return self.stmt(b);
@@ -627,17 +670,22 @@ impl Interp<'_> {
             }
             Stmt::For(init, cond, step, body) => {
                 self.scopes().push(HashMap::new());
+                self.loops.push(false);
                 let r = self.for_loop(init, cond.as_ref(), step, body);
+                self.loops.pop();
                 self.scopes().pop();
                 return r;
             }
             Stmt::ForEach(var, e, body) => {
-                let V::List(v) = self.expr(e)? else {
-                    return Err("a loop over something that isn't a list".into());
+                let v = match self.expr(e)? {
+                    V::List(v) => v,
+                    of => return self.for_each(var, of, body),
                 };
                 for x in v {
                     self.scopes().push(HashMap::from([(var.clone(), x)]));
+                    self.loops.push(false);
                     let r = self.stmt(body);
+                    self.loops.pop();
                     self.scopes().pop();
                     match r? {
                         Flow::Break => break,
@@ -647,9 +695,18 @@ impl Interp<'_> {
                 }
             }
             Stmt::While(c, body) => {
-                while self.truth(c)? {
+                loop {
+                    match self.expr(c)? {
+                        V::Sym(..) => return self.as_long_as(c, &[], body),
+                        V::Bool(true) => {}
+                        V::Bool(false) => break,
+                        _ => return Err("a condition that isn't known".into()),
+                    }
                     self.burn()?;
-                    match self.stmt(body)? {
+                    self.loops.push(false);
+                    let r = self.stmt(body);
+                    self.loops.pop();
+                    match r? {
                         Flow::Break => break,
                         Flow::Return(v) => return Ok(Flow::Return(v)),
                         _ => {}
@@ -665,14 +722,15 @@ impl Interp<'_> {
             }
             Stmt::Break => return Ok(Flow::Break),
             Stmt::Continue => return Ok(Flow::Continue),
+            Stmt::Throw(_) if !self.code.is_empty() => {
+                self.emit(Code::Fail("an error the test throws".into()))?
+            }
             Stmt::Throw(_) => return Err("a throw statement".into()),
             Stmt::Try(body, catches, _) => return self.refusal(body, catches),
             Stmt::Assert(e) => match self.expr(e)? {
                 V::Bool(true) => {}
                 V::Bool(false) => return Err("a test that fails itself".into()),
-                V::Now(c) => {
-                    self.check(*c)?;
-                }
+                V::Sym(e, _) => self.emit(Code::Expect(e, String::new()))?,
                 _ => return Err("a condition that isn't known".into()),
             },
             Stmt::Switch(of, cases) => return self.switch(of, cases),
@@ -699,7 +757,10 @@ impl Interp<'_> {
             }
         }
         for (_, body) in &cases[at.unwrap_or(cases.len())..] {
-            match self.block(body)? {
+            self.loops.push(false);
+            let r = self.block(body);
+            self.loops.pop();
+            match r? {
                 Flow::Next => {}
                 Flow::Break => break,
                 f => return Ok(f),
@@ -721,8 +782,11 @@ impl Interp<'_> {
         loop {
             self.burn()?;
             if let Some(c) = cond {
-                if !self.truth(c)? {
-                    break;
+                match self.expr(c)? {
+                    V::Sym(..) => return self.as_long_as(c, step, body),
+                    V::Bool(true) => {}
+                    V::Bool(false) => break,
+                    _ => return Err("a condition that isn't known".into()),
                 }
             }
             match self.stmt(body)? {
@@ -735,13 +799,6 @@ impl Interp<'_> {
             }
         }
         Ok(Flow::Next)
-    }
-
-    fn truth(&mut self, e: &Expr) -> R<bool> {
-        match self.expr(e)? {
-            V::Bool(b) => Ok(b),
-            _ => Err("a condition that isn't known".into()),
-        }
     }
 
     fn name(&mut self, n: &str) -> R<Value> {
@@ -759,6 +816,7 @@ impl Interp<'_> {
                 };
             }
             "this" => return Ok(V::Const("this".into(), String::new())),
+            "currentGame" => return Ok(V::Game("")),
             "NO_TARGET" | "TARGET_SKIP" | "CHOICE_SKIP" | "MODE_SKIP" => {
                 return self.constant("TestPlayer", n)
             }
@@ -805,22 +863,22 @@ impl Interp<'_> {
                 Ok(())
             }
             Expr::Name(n) => {
-                for s in self.scopes().iter_mut().rev() {
-                    if let Some(x) = s.get_mut(n) {
-                        *x = v;
-                        return Ok(());
-                    }
+                if let Some(i) = self.scopes().iter().rposition(|s| s.contains_key(n)) {
+                    let old = self.scopes()[i][n].clone();
+                    let taken = self.scopes().iter().rposition(|s| s.contains_key(LAMBDA));
+                    let outer = self.is_outer(i) || taken.is_some_and(|t| i < t);
+                    let v = self.reassign(n, &old, v, outer)?;
+                    self.scopes()[i].insert(n.clone(), v);
+                    return Ok(());
                 }
                 let own = |c: &Rc<Class>| c.fields.iter().any(|f| f.name == *n);
                 if n.starts_with("deckName") || self.chain.iter().any(own) {
-                    self.fields.insert(n.clone(), v);
-                    return Ok(());
+                    return self.set_field(n, v);
                 }
                 Err(format!("setting {n}"))
             }
             Expr::Field(t, n) if matches!(&**t, Expr::Name(x) if x == "this") => {
-                self.fields.insert(n.clone(), v);
-                Ok(())
+                self.set_field(n, v)
             }
             Expr::Index(l, i) => {
                 let V::Int(i) = self.expr(i)? else {
@@ -834,6 +892,15 @@ impl Interp<'_> {
             }
             _ => Err("an assignment to an expression".into()),
         }
+    }
+
+    fn set_field(&mut self, n: &str, v: Value) -> R<()> {
+        let old = self.fields.get(n).cloned().unwrap_or(V::Null);
+        // (The code of a step sees what an earlier one left only if the scenario keeps it.)
+        let outer = !self.base.is_empty() || !self.code.is_empty();
+        let v = self.reassign(n, &old, v, outer)?;
+        self.fields.insert(n.to_string(), v);
+        Ok(())
     }
 
     fn expr(&mut self, e: &Expr) -> R<Value> {
@@ -852,7 +919,16 @@ impl Interp<'_> {
             Expr::New(c, args, false) => {
                 let args = self.exprs(args)?;
                 match c.as_str() {
-                    "ArrayList" | "LinkedList" => match args.into_iter().next() {
+                    "ArrayList" | "LinkedList" | "HashSet" => match args.into_iter().next() {
+                        Some(V::Sym(e, Ty::List(t) | Ty::Set(t))) if c == "HashSet" => {
+                            V::Sym(e.of(Attr::Distinct), Ty::Set(t))
+                        }
+                        Some(V::Sym(e, Ty::List(t) | Ty::Set(t))) => V::Sym(e, Ty::List(t)),
+                        Some(V::List(v)) if c == "HashSet" => {
+                            let item = v.first().map_or(Ty::Any, |x| self.ty(x));
+                            let e = self.to_expr(&V::List(v))?;
+                            V::Sym(e.of(Attr::Distinct), Ty::Set(Box::new(item)))
+                        }
                         Some(V::List(v)) => V::List(v),
                         _ => V::List(vec![]),
                     },
@@ -874,7 +950,16 @@ impl Interp<'_> {
                 ("-", V::Int(n)) => V::Int(-n),
                 ("+", V::Int(n)) => V::Int(n),
                 ("!", V::Bool(b)) => V::Bool(!b),
-                ("!", V::Now(c)) => V::Now(Box::new(negated(*c))),
+                ("!", V::Sym(e, Ty::Bool)) => V::Sym(e.negated(), Ty::Bool),
+                ("-", V::Sym(e, Ty::Int)) => {
+                    V::Sym(Ask::Math('-', Box::new(Ask::Int(0)), Box::new(e)), Ty::Int)
+                }
+                ("++" | "--", V::Sym(e, Ty::Int)) => {
+                    let by = Box::new(Ask::Int(if *op == "++" { 1 } else { -1 }));
+                    let v = V::Sym(Ask::Math('+', Box::new(e), by), Ty::Int);
+                    self.assign(x, v)?;
+                    self.expr(x)?
+                }
                 ("++", V::Int(n)) => {
                     self.assign(x, V::Int(n + 1))?;
                     V::Int(n + 1)
@@ -886,6 +971,13 @@ impl Interp<'_> {
                 _ => return Err(format!("the operator {op}")),
             },
             Expr::Postfix(op, x) => match self.expr(x)? {
+                // (What it was before: of use to nobody where the game says what it is.)
+                V::Sym(e, Ty::Int) => {
+                    let by = Box::new(Ask::Int(if *op == "++" { 1 } else { -1 }));
+                    let v = V::Sym(Ask::Math('+', Box::new(e), by), Ty::Int);
+                    self.assign(x, v)?;
+                    V::Unit
+                }
                 V::Int(n) => {
                     self.assign(x, V::Int(if *op == "++" { n + 1 } else { n - 1 }))?;
                     V::Int(n)
@@ -899,29 +991,48 @@ impl Interp<'_> {
                     ("||", V::Bool(true)) => return Ok(V::Bool(true)),
                     _ => {}
                 }
-                let b = self.expr(b)?;
+                let b = match (*op, &a) {
+                    ("&&" | "||", V::Sym(..)) => self.later(b)?,
+                    _ => self.expr(b)?,
+                };
+                if matches!(a, V::Sym(..)) || matches!(b, V::Sym(..)) {
+                    return self.operator(op, &a, &b);
+                }
                 binary(op, a, b, &self.seats)?
             }
             Expr::Assign(op, t, x) => {
                 let mut v = self.expr(x)?;
                 if *op != "=" {
                     let old = self.expr(t)?;
-                    v = binary(op.trim_end_matches('='), old, v, &self.seats)?;
+                    let op = op.trim_end_matches('=');
+                    v = match matches!(old, V::Sym(..)) || matches!(v, V::Sym(..)) {
+                        true => self.operator(op, &old, &v)?,
+                        false => binary(op, old, v, &self.seats)?,
+                    };
                 }
                 self.assign(t, v.clone())?;
                 v
             }
-            Expr::Cond(c, a, b) => {
-                if self.truth(c)? {
-                    self.expr(a)?
-                } else {
-                    self.expr(b)?
-                }
-            }
+            Expr::Cond(c, a, b) => match self.expr(c)? {
+                V::Bool(true) => self.expr(a)?,
+                V::Bool(false) => self.expr(b)?,
+                V::Sym(e, _) => self.choose(e, a, b)?,
+                _ => return Err("a condition that isn't known".into()),
+            },
             Expr::Cast(_, x) => self.expr(x)?,
-            Expr::InstanceOf(..) => return Err("instanceof".into()),
+            Expr::InstanceOf(x, class) => {
+                let v = self.expr(x)?;
+                self.instance_of(&v, class)?
+            }
             Expr::Lambda(p, b) => V::Lambda(p.clone(), b.clone(), self.scopes().clone()),
-            Expr::MethodRef(..) => return Err("a method reference".into()),
+            Expr::MethodRef(t, n) => match &**t {
+                Expr::Name(c) => V::Method(c.clone(), n.clone()),
+                Expr::Field(c, f) if f == "class" => match &**c {
+                    Expr::Name(c) => V::Method(c.clone(), n.clone()),
+                    _ => return Err("a method reference".into()),
+                },
+                _ => return Err("a method reference".into()),
+            },
         })
     }
 
@@ -1017,7 +1128,6 @@ impl Interp<'_> {
                             }
                             _ => {}
                         }
-                        return Err(format!("currentGame.{n}"));
                     }
                 }
                 // `playerA.getLibrary().clear()`
@@ -1032,6 +1142,14 @@ impl Interp<'_> {
                 }
                 let v = self.expr(t)?;
                 let args = self.exprs(args)?;
+                if let (V::Sym(e, Ty::List(_)), "add", [x], Expr::Name(_)) =
+                    (&v, n, args.as_slice(), t)
+                {
+                    let longer = values::longer(e.clone(), self.to_expr(x)?);
+                    let ty = Ty::List(Box::new(self.ty(x)));
+                    self.assign(t, V::Sym(longer, ty))?;
+                    return Ok(V::Unit);
+                }
                 if let (Some(m), Expr::Name(_)) = (changes_list(n, &v, &args), t) {
                     self.assign(t, m)?;
                     return Ok(V::Unit);
@@ -1039,7 +1157,22 @@ impl Interp<'_> {
                 return self.value_call(v, n, args);
             }
         };
-        let args = self.exprs(args)?;
+        // (What an assertion says first is a message: nobody needs to understand it.)
+        let args = match args {
+            [m, rest @ ..]
+                if n.starts_with("assert")
+                    && (class.is_some() || t.is_none())
+                    && rest.len() >= if n.contains("quals") || n.contains("Same") { 2 } else { 1 }
+                    && self.method(n, &[], 0).is_none()
+                    && !matches!(m, Expr::Str(_) | Expr::Name(_)) =>
+            {
+                let m = self.message(m)?;
+                let mut all = vec![m];
+                all.extend(self.exprs(rest)?);
+                all
+            }
+            _ => self.exprs(args)?,
+        };
         match class {
             // (The classes with AI help have another player; the game is the same.)
             None if n == "createPlayer" => self.api(n, args),
@@ -1075,20 +1208,40 @@ impl Interp<'_> {
         None
     }
 
+    /// The first argument of an assertion: what it is if it can be said, else a message.
+    fn message(&mut self, m: &Expr) -> R<Value> {
+        let text = |e: &Expr| matches!(e, Expr::Binary("+", ..)) || matches!(e, Expr::Call(Some(t), f, _) if f == "format" && matches!(&**t, Expr::Name(c) if c == "String"));
+        match text(m) {
+            true => Ok(self
+                .purely(|me| me.expr(m))
+                .map(|v| match v {
+                    V::Sym(_, Ty::Text) => V::Str(String::new()),
+                    v => v,
+                })
+                .unwrap_or(V::Str(String::new()))),
+            false => self.expr(m),
+        }
+    }
+
     fn lambda(&mut self, f: &Value, args: Vec<Value>) -> R<Value> {
         let V::Lambda(p, b, env) = f else {
             return Err("a call of something that isn't a lambda".into());
         };
         let mut env = env.clone();
-        env.push(p.iter().cloned().zip(args).collect());
+        for s in &mut env {
+            s.retain(|k, _| !k.starts_with(' '));
+        }
+        let mut own: HashMap<String, Value> = p.iter().cloned().zip(args).collect();
+        own.insert(LAMBDA.into(), V::Unit);
+        env.push(own);
+        let from = self.mark();
+        let loops = std::mem::take(&mut self.loops);
         self.frames.push(env);
         let r = match &**b {
             LambdaBody::Expr(e) => self.expr(e),
-            LambdaBody::Block(s) => self.block(s).map(|f| match f {
-                Flow::Return(v) => v,
-                _ => V::Unit,
-            }),
+            LambdaBody::Block(s) => self.block(s).and_then(|f| self.returned(from, f)),
         };
+        self.loops = loops;
         self.frames.pop();
         r
     }
@@ -1100,7 +1253,35 @@ impl Interp<'_> {
             ("Arrays", "asList", _) | ("List", "of", _) | ("ImmutableList", "of", _) => {
                 return Ok(V::List(args))
             }
-            ("Collections", "singletonList", _) => return Ok(V::List(args)),
+            ("Collections", "singletonList", _) | ("Stream", "of", _) => return Ok(V::List(args)),
+            ("Collections", "singleton", [_]) => {
+                let v = V::List(args);
+                let ty = Ty::Set(Box::new(Ty::Any));
+                return Ok(V::Sym(self.to_expr(&v)?, ty));
+            }
+            ("Arrays", "stream", [v @ V::List(_)]) => return Ok(v.clone()),
+            ("IntStream", "range" | "rangeClosed", [V::Int(a), V::Int(b)]) => {
+                let b = b + i64::from(n == "rangeClosed");
+                return Ok(V::List((*a..b.min(a + 1000)).map(V::Int).collect()));
+            }
+            ("Collectors", "toList" | "toSet", []) => {
+                return Ok(V::Const("Collectors".into(), n.into()))
+            }
+            ("CardUtil", "haveSameNames", [a, b] | [a, b, V::Game("") | V::Bool(_)])
+                if matches!(a, V::Sym(..)) =>
+            {
+                let named = |v: &Value| match v {
+                    V::Sym(e, Ty::Object | Ty::Any) => V::Sym(e.clone().of(Attr::Name), Ty::Text),
+                    v => v.clone(),
+                };
+                return self.operator("==", &named(a), &named(b));
+            }
+            ("Objects", "equals", [a, b])
+                if matches!(a, V::Sym(..)) || matches!(b, V::Sym(..)) =>
+            {
+                return self.operator("==", a, b)
+            }
+            ("Objects", "nonNull", [a @ V::Sym(..)]) => return self.operator("!=", a, &V::Null),
             ("String", "valueOf", [v]) | ("Integer", "toString", [v]) => {
                 return Ok(V::Str(show(v, &self.seats)?))
             }
@@ -1146,15 +1327,6 @@ impl Interp<'_> {
     fn value_call(&mut self, v: Value, n: &str, args: Vec<Value>) -> R<Value> {
         Ok(match (&v, n, args.as_slice()) {
             (V::Const(c, _), "getMulligan", _) if c == "MulliganType" => V::Unit,
-            (V::Player(p), "hasLost" | "hasWon" | "isInGame" | "hasLeft", []) => {
-                let (seat, is) = (*p, true);
-                V::Now(Box::new(match n {
-                    "hasLost" => Check::Lost { seat, is },
-                    "hasWon" => Check::Won { seat, is },
-                    "isInGame" => Check::InGame { seat, is },
-                    _ => Check::InGame { seat, is: false },
-                }))
-            }
             (V::Player(p), "getName", []) => V::Str(self.seats[*p as usize].clone()),
             (V::Player(p), "addTarget" | "addChoice" | "addModeChoice", _) => {
                 let f = match n {
@@ -1166,6 +1338,10 @@ impl Interp<'_> {
                 a.extend(args);
                 return self.api(f, a);
             }
+            (V::Player(_), "getId", []) => v,
+            (V::Sym(e, t), ..) => return self.sym_call(e.clone(), t.clone(), n, args),
+            (V::Player(p), ..) => return self.sym_call(Ask::Seat(*p), Ty::Player, n, args),
+            (V::Game(part), ..) => return self.game_call(part, n, args),
             (V::Thrown, "getMessage", []) => V::Message,
             (V::Message, "contains" | "startsWith" | "equals", [V::Str(x)]) => {
                 V::Bool(self.said(x))
@@ -1193,11 +1369,27 @@ impl Interp<'_> {
                 .ok_or("an index out of bounds")?,
             (V::List(l), "forEach", [f]) => {
                 for x in l {
-                    self.lambda(f, vec![x.clone()])?;
+                    self.apply(f, vec![x.clone()])?;
                 }
                 V::Unit
             }
-            (V::Lambda(..), "run" | "accept" | "apply" | "get", _) => return self.lambda(&v, args),
+            (V::List(_), "stream", []) => v,
+            (V::List(l), "map" | "mapToObj", [f]) => {
+                let l: R<_> = l.iter().map(|x| self.apply(f, vec![x.clone()])).collect();
+                V::List(l?)
+            }
+            (V::List(l), "collect", [V::Const(c, how)]) if c == "Collectors" && how == "toList" => {
+                V::List(l.clone())
+            }
+            // (What the game says about each.)
+            (V::List(l), ..) => {
+                let item = l.first().map_or(Ty::Any, |x| self.ty(x));
+                let e = self.to_expr(&v)?;
+                return self.sym_call(e, Ty::List(Box::new(item)), n, args);
+            }
+            (V::Lambda(..), "run" | "accept" | "apply" | "get" | "test", _) => {
+                return self.lambda(&v, args)
+            }
             // `EmptyNames.FACE_DOWN_CREATURE`
             (V::Const(c, k), "getTestCommand" | "getObjectName", []) if c == "EmptyNames" => {
                 V::Str(match n {
@@ -1237,6 +1429,10 @@ impl Interp<'_> {
     }
 
     fn check(&mut self, c: Check) -> R<Value> {
+        if self.pure > 0 || !self.code.is_empty() {
+            self.emit(Code::Check(c))?;
+            return Ok(V::Unit);
+        }
         self.ops.push(Op::Check(c));
         Ok(V::Unit)
     }
@@ -1261,6 +1457,22 @@ impl Interp<'_> {
             let card = plane(k).ok_or_else(|| format!("Planes.{k}"))?;
             self.add_card(*p, Where::Plane, &card, 1, false);
             return Ok(V::Unit);
+        }
+        match n {
+            "runCode" => return self.run_code(&args),
+            "getPermanent" => return self.permanent(&args),
+            "fail" if !self.code.is_empty() => {
+                let what = match args.first() {
+                    Some(V::Str(s)) => s.clone(),
+                    _ => String::new(),
+                };
+                self.emit(Code::Fail(what))?;
+                return Ok(V::Unit);
+            }
+            _ => {}
+        }
+        if let Some(v) = self.expected(n, &args)? {
+            return Ok(v);
         }
         if n.starts_with("check") {
             return self.check_at(n, &args);
@@ -1846,8 +2058,6 @@ impl Interp<'_> {
                 [_, V::Int(0)],
             )
             | ("assertActionsMustBeEmpty", [_]) => return Ok(V::Unit),
-            ("assertTrue", [.., V::Now(c)]) => (**c).clone(),
-            ("assertFalse", [.., V::Now(c)]) => negated((**c).clone()),
             // Of values the test knows itself.
             ("assertTrue" | "assertFalse", [.., V::Bool(b)]) => {
                 return if *b == (n == "assertTrue") {
@@ -1862,6 +2072,7 @@ impl Interp<'_> {
                     false => Err(NOT_OF_THE_RULES.into()),
                 };
             }
+            ("assertNotNull", [.., V::Player(_) | V::Str(_) | V::Int(_)]) => return Ok(V::Unit),
             ("assertEquals", [.., a, b]) => {
                 return match (show(a, &self.seats), show(b, &self.seats)) {
                     (Ok(a), Ok(b)) if a == b => Ok(V::Unit),
@@ -2131,24 +2342,26 @@ fn kind(v: &Value) -> String {
         V::Player(_) => "a player".into(),
         V::Str(_) => "a string".into(),
         V::List(_) => "a list".into(),
-        V::Lambda(..) => "a lambda".into(),
+        V::Lambda(..) | V::Method(..) => "a lambda".into(),
+        V::Game(_) => "the game".into(),
         _ => "a value".into(),
-    }
-}
-
-/// The opposite of what [`Value::Now`] says.
-fn negated(c: Check) -> Check {
-    match c {
-        Check::Won { seat, is } => Check::Won { seat, is: !is },
-        Check::Lost { seat, is } => Check::Lost { seat, is: !is },
-        Check::InGame { seat, is } => Check::InGame { seat, is: !is },
-        c => c,
     }
 }
 
 /// Whether an argument can be passed for a parameter of that type.
 fn is_a(v: &Value, ty: &str) -> bool {
+    if let V::Sym(_, t) = v {
+        return match ty {
+            "int" | "Integer" | "long" | "Long" => matches!(t, Ty::Int | Ty::Any),
+            "boolean" | "Boolean" => matches!(t, Ty::Bool | Ty::Any),
+            "String" => matches!(t, Ty::Text | Ty::Any),
+            "TestPlayer" | "Player" => matches!(t, Ty::Player | Ty::Any),
+            _ => true,
+        };
+    }
     match ty {
+        "Game" => matches!(v, V::Game("")),
+        "UUID" => matches!(v, V::Player(_) | V::Null),
         "int" | "Integer" | "long" | "Long" => matches!(v, V::Int(_)),
         "boolean" | "Boolean" => matches!(v, V::Bool(_)),
         "String" => matches!(v, V::Str(_) | V::Null),
@@ -2770,7 +2983,7 @@ mod tests {
 
     /// A game of two players, and one of three with commanders, set up as XMage's base classes
     /// do.
-    const DUEL: &str = r#"
+    pub(super) const DUEL: &str = r#"
         package org.mage.test.sample;
         public abstract class CardTestPlayerBase extends CardTestPlayerAPIImpl {
             protected Game createNewGameAndPlayers() {
@@ -2816,7 +3029,7 @@ mod tests {
         }"#;
 
     /// These files as a checkout.
-    fn sample(name: &str, files: &[(&str, &str)]) -> Source {
+    pub(super) fn sample(name: &str, files: &[(&str, &str)]) -> Source {
         let dir = std::env::temp_dir().join(format!("scenario-{name}-{}", std::process::id()));
         let at = dir.join("Mage.Tests/src/test/java/org/mage/test/sample");
         std::fs::create_dir_all(&at).unwrap();

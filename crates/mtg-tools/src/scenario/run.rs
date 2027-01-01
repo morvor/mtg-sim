@@ -5,6 +5,7 @@ use super::{
     text, Act, Among, Attack, Check, Forbidden, Later, Name, Op, Placement, Queue, Refused, Say,
     Scenario, Seat, Step, Target, When, Where,
 };
+use super::eval::{Seen, Val};
 use crate::game_guard::Progress;
 use mtg_engine::ability::{AbilityDef, AbilityKind};
 use mtg_engine::card::{CardDb, CardDef, Layout};
@@ -15,6 +16,7 @@ use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, FaceState, ObjKind, Zone};
 use mtg_engine::turn::Stage;
 use mtg_engine::types::*;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 /// How a scenario went.
@@ -127,6 +129,8 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
         failures: vec![],
         loose: vec![],
         checked: false,
+        kept: BTreeMap::new(),
+        seen: Seen::default(),
         started: false,
         chapters: vec![],
         refusals: vec![],
@@ -139,7 +143,10 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
         // Everything up to the next `Run` is queued before it, whatever its order.
         let plays = |k: &usize| {
             let op = &s.ops[*k];
-            let at_end = matches!(op, Op::Check(_) | Op::Refused(_) | Op::Rollback { .. });
+            let at_end = matches!(
+                op,
+                Op::Check(_) | Op::Code(_) | Op::Refused(_) | Op::Rollback { .. }
+            );
             at_end || matches!(op, Op::Run { .. })
         };
         let run = (i..s.ops.len()).find(plays);
@@ -158,6 +165,11 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
             }
             Some(Op::Check(c)) if r.started => {
                 if let Err(e) = r.check(c) {
+                    r.failures.push(e);
+                }
+            }
+            Some(Op::Code(c)) if r.started => {
+                if let Err(e) = r.code(std::slice::from_ref(c)) {
                     r.failures.push(e);
                 }
             }
@@ -228,14 +240,18 @@ pub fn find_card(name: &str) -> Result<(Arc<CardDef>, usize), String> {
     Ok((def, face))
 }
 
-struct Runner {
-    g: Game,
+pub struct Runner {
+    pub(super) g: Game,
     script: Arc<Mutex<Script>>,
     failures: Vec<String>,
     /// What a pass leaves open (see [`Outcome::loose`]).
-    loose: Vec<(Loose, String)>,
+    pub(super) loose: Vec<(Loose, String)>,
     /// Whether a check said something.
-    checked: bool,
+    pub(super) checked: bool,
+    /// What the scenario's code keeps, by name (`eval.rs`), and what it looked at since the
+    /// last check of it.
+    pub(super) kept: BTreeMap<String, Val>,
+    pub(super) seen: Seen,
     started: bool,
     /// The chapter abilities of the Sagas placed on the battlefield.
     chapters: Vec<mtg_engine::game::PendingTrigger>,
@@ -269,7 +285,7 @@ fn same<T: PartialEq + std::fmt::Debug>(what: String, want: T, got: T) -> Checke
 }
 
 impl Runner {
-    fn script(&self) -> std::sync::MutexGuard<'_, Script> {
+    pub(super) fn script(&self) -> std::sync::MutexGuard<'_, Script> {
         self.script.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -738,6 +754,13 @@ impl Runner {
                     }
                     continue;
                 }
+                Act::Code(c) => {
+                    self.script().players[p.idx()].acts.remove(i);
+                    if let Err(e) = self.code(c) {
+                        self.fail(e);
+                    }
+                    continue;
+                }
                 Act::AddCounters { name, kind, n } => {
                     // (Without the permanent it waits: it may be there later in the step.)
                     let Some(id) = self.permanents(None, Some(name)).first().copied() else {
@@ -1027,7 +1050,7 @@ impl Runner {
     }
 
     /// Whether the object is a face-down card with a face of that name.
-    fn is_face_down(&self, id: ObjectId, name: &str) -> bool {
+    pub(super) fn is_face_down(&self, id: ObjectId, name: &str) -> bool {
         let o = self.g.obj(id);
         let mut faces = o.card.iter().flat_map(|c| c.faces.iter());
         o.face_down && faces.any(|f| f.chars.name.eq_ignore_ascii_case(name))
@@ -1482,7 +1505,7 @@ impl Runner {
     // ------------------------------------------------------------------
 
     /// Phased-in permanents of a player (or anyone) with a name (or any).
-    fn permanents(&self, who: Option<Seat>, name: Option<&Name>) -> Vec<ObjectId> {
+    pub(super) fn permanents(&self, who: Option<Seat>, name: Option<&Name>) -> Vec<ObjectId> {
         self.g
             .battlefield
             .iter()
@@ -1542,7 +1565,7 @@ impl Runner {
     /// Whether the name is of something in this game: a card there is, an object there was, a
     /// token, a name a card there gives. That nothing with a name is somewhere says nothing
     /// if the name is of nothing.
-    fn known(&self, name: &str) -> bool {
+    pub(super) fn known(&self, name: &str) -> bool {
         let name = name
             .strip_suffix("[no copy]")
             .or_else(|| name.strip_suffix("[only copy]"))
@@ -1705,7 +1728,7 @@ impl Runner {
         }
     }
 
-    fn check(&mut self, c: &Check) -> Checked {
+    pub(super) fn check(&mut self, c: &Check) -> Checked {
         if self.g.dirty {
             self.g.recompute();
         }
@@ -2161,7 +2184,7 @@ fn same_way(a: &str, b: &str) -> bool {
 
 /// Whether the permanent has a keyword ability, named as the rules do: "flying", "protection
 /// from red", "islandwalk", "ward {2}".
-fn has_keyword(g: &Game, id: ObjectId, keyword: &str) -> Result<bool, String> {
+pub(super) fn has_keyword(g: &Game, id: ObjectId, keyword: &str) -> Result<bool, String> {
     if keyword.starts_with('"') {
         return Ok(count_abilities(g, id, keyword)? > 0);
     }
@@ -2193,32 +2216,45 @@ fn has_keyword(g: &Game, id: ObjectId, keyword: &str) -> Result<bool, String> {
     }))
 }
 
-/// How many abilities of that kind the permanent has: a keyword, `activated` (but for mana
-/// abilities), `chapter`, or with a quotation mark, those whose text begins with the rest.
+/// How many abilities of that kind the permanent has (see [`abilities_of`]).
 fn count_abilities(g: &Game, id: ObjectId, what: &str) -> Result<u32, String> {
+    Ok(abilities_of(g, id, what)?.len() as u32)
+}
+
+/// The object's abilities of a kind: a keyword, `activated` (but for mana abilities),
+/// `chapter`, or with a quotation mark, those whose text begins with the rest.
+pub(super) fn abilities_of(
+    g: &Game,
+    id: ObjectId,
+    what: &str,
+) -> Result<Vec<mtg_engine::ability::Ability>, String> {
     let o = g.obj(id);
     let name = o.chars.name.to_string();
-    let count = |is: &dyn Fn(&mtg_engine::ability::Ability) -> bool| {
-        o.chars.abilities.iter().filter(|a| is(a)).count() as u32
+    let those = |is: &dyn Fn(&mtg_engine::ability::Ability) -> bool| {
+        let all = o.chars.abilities.iter().filter(|a| is(a));
+        all.cloned().collect::<Vec<_>>()
     };
     if let Some(t) = what.strip_prefix('"') {
         // (A quoted ability may end a sentence of the card that grants it: no period of its own.)
         let t = text::plain(t, &[&name]);
         let t = t.trim_end_matches('.');
-        return Ok(count(&|a| {
+        return Ok(those(&|a| {
             text::plain(&text::ability(a), &[&name]).starts_with(t)
         }));
     }
     if what == "activated" {
-        return Ok(count(&|a| {
+        return Ok(those(&|a| {
             matches!(a.kind, AbilityKind::Activated(_)) && !a.is_mana_ability()
         }));
     }
+    if what == "mana" {
+        return Ok(those(&|a| a.is_mana_ability()));
+    }
     if what == "chapter" {
-        return Ok(count(&mtg_engine::saga::is_chapter));
+        return Ok(those(&mtg_engine::saga::is_chapter));
     }
     let kind = KeywordKind::from_name(what).ok_or_else(|| format!("unknown ability {what:?}"))?;
-    Ok(count(
+    Ok(those(
         &|a| matches!(&a.kind, AbilityKind::Keyword(k) if k.kind == kind),
     ))
 }
