@@ -528,6 +528,30 @@ pub(crate) struct Candidate {
     pub instance: Option<u32>,
 }
 
+/// The object and the text of the static ability that generates the effect, if one does.
+fn ability_of(c: &Candidate) -> Option<(ObjectId, String)> {
+    match (c.key, c.source) {
+        (ReplKey::Static(..), Some(s)) => Some((s, c.text.clone())),
+        _ => None,
+    }
+}
+
+/// The options of a choice among the effects `cands` (CR 616.1), as their indices: the parts
+/// one printed ability of one object was compiled into ("enters with ... counters and as a
+/// Mutant", Master Biomancer) are one replacement effect, so they're one option. (Several
+/// instances of one ability are one option too, as nothing tells them apart, but the one
+/// chosen is applied alone: see [`PartsOf`].)
+fn one_option_each(cands: &[Candidate]) -> Vec<usize> {
+    let mut options: Vec<usize> = Vec::new();
+    for (i, c) in cands.iter().enumerate() {
+        let a = ability_of(c);
+        if a.is_none() || !options.iter().any(|j| ability_of(&cands[*j]) == a) {
+            options.push(i);
+        }
+    }
+    options
+}
+
 /// An ability of one object, one part of which was applied to an event: the parts it was
 /// compiled into ("enters with ... counters and as a Mutant", Master Biomancer) are one
 /// replacement effect, whose other parts apply next.
@@ -1200,23 +1224,16 @@ impl Game {
                 }
             }
             let chooser = self.affected_player(&ev);
-            // The parts one printed ability of one object was compiled into ("enters with
-            // ... counters and as a Mutant", Master Biomancer) are one replacement effect (CR
-            // 616.1 chooses among effects): they're one option, and once a part is applied
-            // the others follow before any other effect is chosen. (Several instances of one
-            // ability are one option too, as nothing tells them apart, but the one chosen is
-            // applied alone: see [`PartsOf`].)
-            let ability_of = |c: &Candidate| match (c.key, c.source) {
-                (ReplKey::Static(..), Some(s)) => Some((s, c.text.clone())),
+            // (Once a part of an ability is applied, the others follow before any other effect
+            // is chosen.)
+            let options_of = one_option_each(&cands);
+            // The effect a resolving spell's controller has already chosen for its move.
+            let chosen = match &ev {
+                ReplEvent::Move(m) => self
+                    .chosen_for_resolved_spell
+                    .take_if(|(spell, _)| *spell == m.obj),
                 _ => None,
             };
-            let mut options_of: Vec<usize> = Vec::new();
-            for (i, c) in cands.iter().enumerate() {
-                let a = ability_of(c);
-                if a.is_none() || !options_of.iter().any(|j| ability_of(&cands[*j]) == a) {
-                    options_of.push(i);
-                }
-            }
             let definition = |c: &Candidate| serde_json::to_string(&c.def).unwrap_or_default();
             let next_part = parts_of.as_ref().and_then(|p| {
                 cands[..own].iter().position(|c| {
@@ -1239,14 +1256,9 @@ impl Game {
                     .first_of(&keys)
                     .filter(|_| creation)
                     .and_then(|first| keys.iter().position(|k| *k == first));
-                // The effect a resolving spell's controller has already chosen.
                 let made = made.or_else(|| {
-                    let chosen = self.chosen_for_resolved_spell.take()?;
-                    let found = shown.iter().position(|c| c.text == chosen);
-                    if found.is_none() {
-                        self.chosen_for_resolved_spell = Some(chosen);
-                    }
-                    found
+                    let (_, first) = chosen?;
+                    keys.iter().position(|k| *k == first)
                 });
                 let options = self.replacement_options(&shown);
                 let n = options.len();
@@ -1490,18 +1502,21 @@ impl Game {
         crate::prompts::told_apart(&texts.collect::<Vec<_>>())
     }
 
-    /// Descriptions of the replacement effects that would apply to the proposed event
-    /// `ev` (without applying any), e.g. to offer them alongside a replacement effect
-    /// that's applied outside the pipeline (CR 616.1).
-    pub fn applicable_replacements(&mut self, ev: &ReplEvent) -> Vec<String> {
+    /// The replacement effects that would apply to the proposed event `ev` (without applying
+    /// any), as the options of a choice among them (CR 616.1), e.g. to offer them alongside a
+    /// replacement effect that's applied outside the pipeline: what identifies each, and its
+    /// text.
+    pub fn applicable_replacements(&mut self, ev: &ReplEvent) -> Vec<(ReplKey, String)> {
         if self.dirty {
             self.recompute();
         }
         let applied: Vec<ReplKey> = self.repl_context.last().cloned().unwrap_or_default();
-        self.replacement_candidates(ev, &applied, CandScope::All)
-            .into_iter()
-            .map(|c| c.text)
-            .collect()
+        let mut cands = self.replacement_candidates(ev, &applied, CandScope::All);
+        self.retain_applicable(&mut cands, ev);
+        let options = one_option_each(&cands).into_iter();
+        let shown: Vec<Candidate> = options.map(|i| cands[i].clone()).collect();
+        let keys = shown.iter().map(|c| c.key);
+        keys.zip(self.replacement_options(&shown)).collect()
     }
 
     /// Whether an effect applies to `player`'s losing `amount` life besides those that look at

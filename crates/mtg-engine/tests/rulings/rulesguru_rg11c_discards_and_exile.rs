@@ -122,16 +122,31 @@ fn a_ring_bearer_is_still_snow() {
     assert_eq!(supertypes(&t, other), [false, false]);
 }
 
+/// Legacy Weapon is revealed as it's shuffled away, so the card discarded was a nonland card;
+/// a card Library of Leng puts on top of the library isn't, so what it was is undefined.
 #[test]
 fn a_nonland_card_revealed_and_shuffled_away_as_its_discarded_gives_the_counter() {
     cr!("701.9c", "701.50a");
     rulesguru!(7167);
-    for (discarded, counted) in [("Legacy Weapon", 1), ("Forest", 0)] {
-        let mut t = game(&["Legacy Weapon", "Norman Osborn // Green Goblin"]);
+    for (discarded, leng, counted) in [
+        ("Legacy Weapon", false, 1),
+        ("Forest", false, 0),
+        ("Grizzly Bears", false, 1),
+        ("Grizzly Bears", true, 0),
+    ] {
+        let mut t = game(&[
+            "Legacy Weapon",
+            "Library of Leng",
+            "Norman Osborn // Green Goblin",
+        ]);
         let norman = t.battlefield(P0, "Norman Osborn // Green Goblin");
+        if leng {
+            t.battlefield(P0, "Library of Leng");
+        }
         let card = t.hand(P0, discarded);
         t.library_top(P0, "Mountain");
         t.answer_choose(P0, &[o(card)]);
+        t.answer_yes(P0, true); // (put it on top of the library)
         fight(&mut t, &[(norman, Entity::Player(P1))], P1, &[]);
         t.resolve_all();
         assert_eq!(t.life(P1), 19);
@@ -139,10 +154,13 @@ fn a_nonland_card_revealed_and_shuffled_away_as_its_discarded_gives_the_counter(
         assert_eq!(hand.len(), 1);
         assert_eq!(t.g.obj(hand[0]).chars.name.as_str(), "Mountain");
         let weapon = discarded == "Legacy Weapon";
-        let there = library(&t, P0).iter().any(|n| n == "Legacy Weapon");
-        assert_eq!((there, shuffles(&t, P0)), (weapon, usize::from(weapon)));
-        assert_eq!(t.graveyard_size(P0), usize::from(!weapon));
-        assert_eq!(t.counters(norman, counters::PLUS1), counted, "{discarded}");
+        let library = library(&t, P0);
+        assert_eq!(library.iter().any(|n| n == discarded), weapon || leng);
+        assert!(!leng || library[0] == discarded);
+        assert_eq!(shuffles(&t, P0), usize::from(weapon));
+        assert_eq!(t.graveyard_size(P0), usize::from(!weapon && !leng));
+        let counters = t.counters(norman, counters::PLUS1);
+        assert_eq!(counters, counted, "{discarded}, Library of Leng {leng}");
     }
 }
 
