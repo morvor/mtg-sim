@@ -21191,6 +21191,7 @@ Sanctum of Shattered Heights
 Sanctum of Stone Fangs
 Sanctum of Tranquil Light
 Sanctum of Ugin
+Sand Golem
 Sand Scout
 Sand Silos
 Sand Squid

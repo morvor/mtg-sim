@@ -363,7 +363,7 @@ id	status	ref	note
 498	differs	tests/rulings/rulesguru_open_players.rs::everyone_must_block_a_creature_only_one_can_block	RulesGuru reads 509.1c literally as also allowing no block, and says it's probably not intended; in the engine one of the two must block, each creature told to block being a requirement of its own (Nathan Long, NetRep, https://apps.magicjudges.org/forum/topic/21461/)
 499	agrees	tests/rulings/rulesguru_rg12a_permanents.rs::alpha_brawl_with_a_deathtouch_creature_kills_them_all	None: no creature dies between the two parts
 500	open		
-501	agrees	tests/rulings/rulesguru_rg12a_permanents.rs::null_rod_stops_equipping	No: equip is an activated ability
+501	agrees	tests/rulings/rulesguru_rg12a_permanents.rs::null_rod_stops_equipping	It can't be moved: Null Rod covers equip abilities (702.6a)
 503	agrees	tests/rulings/rulesguru_characteristics.rs::havengul_lich_gains_nothing_from_a_card_without_abilities	It can be cast and gives nothing, as the card had no abilities in the graveyard (ruling cited). Engine bug, fixed: it took the spell's abilities
 504	open		
 505	open		
