@@ -725,7 +725,6 @@ pub fn planar_die_rolled(g: &mut Game, p: PlayerId) {
     g.end_event_batch();
 }
 
-/// Performs a coin flip instruction (CR 705).
 /// "Flip two coins and ignore one": the number of extra coins `p` flips for each flip.
 fn extra_coins(g: &Game, p: PlayerId) -> usize {
     statics(g)
@@ -757,6 +756,16 @@ fn call_and_flip(
     (call, flips)
 }
 
+/// How one player's flips of a coin flip instruction came out.
+struct Flipped {
+    player: PlayerId,
+    /// Whether they won all, lost any, and had only heads or only tails: what the
+    /// instructions of [`CoinFlip`] are for, in its order.
+    results: [bool; 4],
+}
+
+/// Performs a coin flip instruction (CR 705): the players flip, then what their results do
+/// happens.
 pub fn flip(g: &mut Game, spec: &CoinFlip, ctx: &mut Ctx) {
     let players = g.eval_players(&spec.who, ctx);
     ctx.nums.insert(PLAYERS_FLIPPED, players.len() as i64);
@@ -777,6 +786,7 @@ pub fn flip(g: &mut Game, spec: &CoinFlip, ctx: &mut Ctx) {
             }
         })
         .collect();
+    let mut flipped: Vec<Flipped> = Vec::new();
     for (pi, p) in players.into_iter().enumerate() {
         let n = g.eval_value(&spec.count, ctx).max(0) as u32;
         let st = statics(g);
@@ -892,33 +902,44 @@ pub fn flip(g: &mut Game, spec: &CoinFlip, ctx: &mut Ctx) {
                 g.one_at_a_time_step();
             }
         }
-        g.end_event_batch();
         ctx.nums.insert(WINS, wins);
         ctx.nums.insert(LOSSES, losses);
         ctx.nums.insert(HEADS, heads);
         ctx.nums.insert(TAILS, tails);
-        if heads > 0 && tails == 0 {
+        let (all_heads, all_tails) = (heads > 0 && tails == 0, tails > 0 && heads == 0);
+        if all_heads {
             *ctx.nums.entry(PLAYERS_ALL_HEADS).or_insert(0) += 1;
         }
-        // "Each player flips a coin. Each player whose coin comes up tails ...", "that
-        // player flips a coin. If they lose the flip, ...": the results are the flipper's.
+        flipped.push(Flipped {
+            player: p,
+            results: [wins > 0 && losses == 0, losses > 0, all_heads, all_tails],
+        });
+    }
+    g.end_event_batch();
+    let then = [&spec.on_win, &spec.on_lose, &spec.on_heads, &spec.on_tails];
+    if let [f] = flipped.as_slice() {
+        // "That player flips a coin. If they lose the flip, ...": the results are the
+        // flipper's.
         let saved = ctx.iter_player;
         if !matches!(spec.who, PlayerRef::You) {
-            ctx.iter_player = Some(p);
+            ctx.iter_player = Some(f.player);
         }
-        if wins > 0 && losses == 0 {
-            g.exec(&spec.on_win, ctx);
-        }
-        if losses > 0 {
-            g.exec(&spec.on_lose, ctx);
-        }
-        if heads > 0 && tails == 0 {
-            g.exec(&spec.on_heads, ctx);
-        }
-        if tails > 0 && heads == 0 {
-            g.exec(&spec.on_tails, ctx);
+        for (e, happens) in then.into_iter().zip(f.results) {
+            if happens {
+                g.exec(e, ctx);
+            }
         }
         ctx.iter_player = saved;
+        return;
+    }
+    // "Each player flips a coin. Each player whose coin comes up tails sacrifices a creature
+    // of their choice.": once all of them have flipped, those players perform the instruction
+    // at the same time (CR 608.2e).
+    for (k, e) in then.into_iter().enumerate() {
+        let who = flipped.iter().filter(|f| f.results[k]);
+        let who: Vec<PlayerId> = who.map(|f| f.player).collect();
+        g.action_boundary();
+        crate::simultaneous::for_each_player(g, who, e, ctx);
     }
 }
 

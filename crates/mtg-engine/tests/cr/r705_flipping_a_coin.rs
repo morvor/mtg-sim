@@ -290,3 +290,36 @@ fn flipping_two_coins_and_ignoring_one() {
     assert_eq!(t.counters(luck, "luck"), 1);
     let _ = Zone::Battlefield;
 }
+
+#[test]
+fn a_flip_triggers_abilities_before_the_instructions_for_its_result() {
+    cr!("603.2", "608.2c", "705.2");
+    // "Flip a coin. If you win the flip, destroy all creatures with power 2 or less. If you
+    // lose the flip, destroy all creatures with power 3 or greater."
+    for (win, name, foe) in [
+        (true, "Zndrsplt, Eye of Wisdom", "Hill Giant"),
+        (false, "Karplusan Minotaur", "Grizzly Bears"),
+    ] {
+        let mut t = TestGame::new(2);
+        let c = t.battlefield(P0, name);
+        let foe = t.battlefield(P1, foe);
+        t.lands(P0, "Mountain", 3);
+        let spell = t.hand(P0, "Puppet's Verdict");
+        load(&mut t, &[win]);
+        t.cast(P0, spell).go();
+        t.answer_targets(P1, &[Entity::Player(P0)]);
+        t.resolve();
+        assert_eq!(
+            [c, foe].map(|x| t.zone(t.g.current(x)) == Zone::Battlefield),
+            [false, true]
+        );
+        // "Whenever a player wins a coin flip, draw a card.", "Whenever you lose a coin flip,
+        // this creature deals 1 damage to any target of an opponent's choice.": the creature
+        // was still on the battlefield as the flip was won or lost.
+        assert_eq!(t.g.stack.len(), 1, "{name}");
+        let hand = t.hand_size(P0);
+        t.resolve_all();
+        assert_eq!(t.hand_size(P0), hand + win as usize);
+        assert_eq!([t.life(P0), t.life(P1)], [20 - !win as i32, 20]);
+    }
+}

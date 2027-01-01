@@ -4,15 +4,16 @@ The state of the work, kept by the coordinator (session_012W2MbEm6CBbHkDdCXqJdaZ
 The user, Dec 31: "Tone down the workers as new ones finish - go down to like 8ish". Start nothing new until fewer than 8 sessions run, then keep about 8 (this replaces the 15 of Dec 30). The hold of Dec 25 is over. The user, Dec 31, 08:11 UTC: "We're extremely low on usage. Help existing workers to pause gracefully": all paused until the weekly reset (Jan 1, 09:00 UTC). Each paused worker's unfinished work is also on a `backup/` branch on GitHub (the user: "Push backup branches"); ask the user before deleting them.
 
 ## Running (resumed Jan 1, 09:15 UTC)
-mana-payment-question | rulings-notes-2, rulings-notes-3, rulings-oct26-4 (rulings-oct26) | replace-ref-614-16 | engine-fixes-dec25-1 (what is left of it) | wizards-answers-1 (outside-sources) | nightly-dec31 (started Jan 1, 10:43 UTC) | the coordinator: research of the open readings 161-166
+mana-payment-question | rulings-notes-2, rulings-notes-3, rulings-oct26-4 (rulings-oct26) | replace-ref-614-16 | engine-fixes-dec25-1 (what is left of it) | wizards-answers-1 (outside-sources) | nightly-dec31 (started Jan 1, 10:43 UTC) | (the open readings 161-167 are researched: items/deep-review-jan1.md)
 
 ## Paused (wake one as a running one finishes, before anything new)
 deep-review-dec30 (without its questions for the user; its session waits for the user's own yes to two reviewers) | verified-gap-6 (the same: its session asks for the user's yes to new agents for chunks 2 to 4) | merged-permanents-second-look | parun-scenarios-1, question-sets-1 (outside-sources) | deep-review-dec25-2's session has a small unreviewed commit left (2333d03a, counter scenarios for the comparison)
 
-Landed: engine-fixes-dec25-1's points 1, 2, 4 and the token cap (3f9a2bfd), cards7-history (e27bb4fc), cards7-deck (78dcb4e4), rulings-oct26-3 (8694a77e), rulesguru-6 (c036598b, 9faee0e8), rulings-oct26-2 (bb2e9b01), cards7-combat (807a04e5), rulings-notes-1 (6cb24704), deep-review-dec25-3 (7c103ae3), wizards-answers-1's first part (2774918c), points 5, 7 and 8 of engine-fixes-dec25-1 (3506c214), turing-machine-1 (a7bb881f), deep-review-dec25-2 (841bbafa)
+Landed: verified-gap-6's chunk 1 (ae02ada6), engine-fixes-dec25-1's points 1, 2, 4 and the token cap (3f9a2bfd), cards7-history (e27bb4fc), cards7-deck (78dcb4e4), rulings-oct26-3 (8694a77e), rulesguru-6 (c036598b, 9faee0e8), rulings-oct26-2 (bb2e9b01), cards7-combat (807a04e5), rulings-notes-1 (6cb24704), deep-review-dec25-3 (7c103ae3), wizards-answers-1's first part (2774918c), points 5, 7 and 8 of engine-fixes-dec25-1 (3506c214), turing-machine-1 (a7bb881f), deep-review-dec25-2 (841bbafa)
 
 
 ## Next, in order
+deep-review-jan1 (with the user's answers, asked Jan 1);
 research by the coordinator on 161, 162 and 163 (items/user-list-dec23.md); deep-review-dec31 (after deep-review-dec30 lands; with the user's answers on everything below, 123 and 124 included, whose session is over);
 rulings-notes-4 (rulings-oct26); rulesguru-7 and on (one batch each, one session at a time, with rg-11's 8 left first; not before Dec 31, 22:30 UTC: the site refused on Dec 30); xmage-tests-3, seventeen-lands-1, card-votes-1 (outside-sources);
 roundtrip-pairs-7 (to be written); register updates from the research; the tier refresh after round 7 (docs/verified-cards.tsv, CARD_COVERAGE.md); benchmarks after the planner changes.
