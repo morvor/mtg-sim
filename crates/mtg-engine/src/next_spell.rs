@@ -41,6 +41,11 @@ pub fn exec_next_spell(
     // "The next spell of the chosen type you cast this turn": the type chosen by now.
     let mut filter = filter.clone();
     crate::choices::lock_filter(g, &mut filter, ctx);
+    // The other half of the pair is the effect created just before.
+    if filter_has_custom(&filter, SAME_AS_THE_ONE_BEFORE) {
+        let before = g.next_spell_effects.last().map(|e| e.id);
+        name_partner(&mut filter, before);
+    }
     g.next_spell_effects.push(NextSpellEffect {
         id,
         player: ctx.controller,
@@ -143,6 +148,42 @@ pub const EACH_SPELL_THIS_TURN: &str = "next spell:each spell this turn";
 /// object.
 pub const CARD_YOU_PLAY: &str = "next spell:card you play";
 
+/// `Filter::Custom` conjunct of a waiting effect's filter: the effect gives what the effect
+/// created just before it gives, with it ("the next A spell and the next B spell you cast
+/// this turn have undaunted"): a spell that is both is given it once. (Register
+/// `next-a-and-next-b-spell-have-it-once`.) Matches every object.
+pub const SAME_AS_THE_ONE_BEFORE: &str = "next spell:with the one before";
+
+/// `Filter::Custom` prefix [`SAME_AS_THE_ONE_BEFORE`] becomes as the effect is created: with
+/// the id of the effect it was created with.
+pub const WITH_EFFECT: &str = "next spell:with effect ";
+
+/// Names the effect that the effect with this filter was created with.
+fn name_partner(f: &mut Filter, before: Option<u32>) {
+    match f {
+        Filter::Custom(n) if n == SAME_AS_THE_ONE_BEFORE => {
+            *f = match before {
+                Some(id) => Filter::Custom(format!("{WITH_EFFECT}{id}").into()),
+                None => Filter::Any,
+            }
+        }
+        Filter::And(v) => v.iter_mut().for_each(|x| name_partner(x, before)),
+        _ => {}
+    }
+}
+
+/// The effect that the waiting effect `e` gives the same thing with ([`WITH_EFFECT`]).
+fn partner(e: &NextSpellEffect) -> Option<u32> {
+    fn find(f: &Filter) -> Option<u32> {
+        match f {
+            Filter::Custom(n) => n.strip_prefix(WITH_EFFECT)?.parse().ok(),
+            Filter::And(v) => v.iter().find_map(find),
+            _ => None,
+        }
+    }
+    find(&e.filter)
+}
+
 /// Whether a waiting effect lets player `p` play the land card `card` as though it had
 /// flash: one waiting for the next matching card `p` plays (not merely casts).
 pub fn lets_land_be_played_with_flash(g: &Game, p: PlayerId, card: ObjectId) -> bool {
@@ -235,9 +276,15 @@ pub fn spell_put_on_stack(g: &mut Game, spell: ObjectId, p: PlayerId) {
     let mut apply: Vec<(Option<ObjectId>, PlayerId, Vec<Modification>, bool)> = Vec::new();
     let pending = std::mem::take(&mut g.next_spell_effects);
     let mut keep = Vec::new();
+    let mut applied: Vec<u32> = Vec::new();
     for e in pending {
         let ctx = Ctx::new(e.source, e.player);
         if e.player == p && g.matches(spell, &e.filter, &ctx) {
+            // "The next A spell and the next B spell you cast this turn have ...": it's both.
+            if partner(&e).is_some_and(|id| applied.contains(&id)) {
+                continue;
+            }
+            applied.push(e.id);
             // "As you cast spells from your hand this turn, they gain cascade": every such
             // spell this turn, not only the next.
             if filter_has_custom(&e.filter, EACH_SPELL_THIS_TURN) {

@@ -31,6 +31,9 @@ fn reworded(c: &Condition, tested_as_source: bool, iterated_as_you: bool) -> Opt
 impl Renderer<'_> {
     /// "that fought this turn" for [`Filter::History`].
     pub(crate) fn history_filter_clause(&mut self, c: &Condition) -> String {
+        if let Some(s) = self.history7_filter(c) {
+            return s;
+        }
         let Some(c2) = reworded(c, true, false) else {
             return self.gap("history filter");
         };

@@ -276,6 +276,30 @@ pub fn as_paid(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Effect> {
     })
 }
 
+/// Before the cost action `e` is performed: if it has an opponent chosen first ("An opponent
+/// gains 1 life", Wall of Shards), notes for that choice those with whom the rest can be done, so
+/// a player who can't gain life isn't offered (CR 118.3, 119.7).
+pub fn note_able_opponents(g: &Game, e: &Effect, ctx: &mut Ctx) {
+    let Effect::Seq(v) = e else { return };
+    let [Effect::Choose {
+        kind: ChoiceKind::Opponent,
+        ..
+    }, rest @ ..] = &v[..]
+    else {
+        return;
+    };
+    let mut with = ctx.clone();
+    let mut able = |q: &PlayerId| {
+        with.chosen_player = Some(*q);
+        rest.iter()
+            .all(|x| crate::life_totals::cost_life_gain_possible(g, x, &with))
+    };
+    let mut left = g.opponents(ctx.controller);
+    left.retain(&mut able);
+    let left = left.into_iter().map(Entity::Player).collect();
+    ctx.vars.insert(crate::draw_rules::PLAYERS_LEFT, left);
+}
+
 /// Whether `o` is attached to something still there: an Equipment stays attached to a
 /// creature that a mana ability sacrificed until state-based actions are checked (CR
 /// 704.5n), but it can only be attached to, and unattached from, something on the

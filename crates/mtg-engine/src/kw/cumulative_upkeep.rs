@@ -79,7 +79,10 @@ inventory::submit! { KeywordRegistration(&CumulativeUpkeep) }
 /// Multiplies the count of a cost part by `n`, or returns None if it has no count. (Public
 /// for the CR 734.1 reachability scan, `tests/cr/r733_001_reversal_reachability.rs`.)
 pub fn scaled(part: &CostPart, n: i64) -> Option<CostPart> {
-    let m = |v: &Value| Value::Mul(Box::new(Value::c(n as i32)), Box::new(v.clone()));
+    let m = |v: &Value| match v.as_const() {
+        Some(k) => Value::c((n as i32).saturating_mul(k)),
+        None => Value::Mul(Box::new(Value::c(n as i32)), Box::new(v.clone())),
+    };
     Some(match part {
         // Between two parts of one instruction, multiplied themselves.
         CostPart::And => CostPart::And,
@@ -182,6 +185,17 @@ pub fn scaled(part: &CostPart, n: i64) -> Option<CostPart> {
                 who: who.clone(),
                 duration: duration.clone(),
             })),
+            // "Flip a coin" (Karplusan Minotaur) becomes "flip three coins", all at once, and
+            // "Draw a card" (Psychic Vortex) one instruction to draw three.
+            Effect::FlipCoins(f) if !f.until_lose => {
+                let mut f = f.clone();
+                f.count = m(&f.count);
+                CostPart::Effect(Box::new(Effect::FlipCoins(f)))
+            }
+            Effect::Draw { who, n } => CostPart::Effect(Box::new(Effect::Draw {
+                who: who.clone(),
+                n: m(n),
+            })),
             _ => return None,
         },
         _ => return None,
@@ -191,9 +205,11 @@ pub fn scaled(part: &CostPart, n: i64) -> Option<CostPart> {
 /// The cost with every [`CostPart::Repeated`] replaced by that many copies of its cost,
 /// the number of repetitions evaluated now (CR 702.24a: the total cost is determined as
 /// it's paid). Mana symbols are repeated, so a choice such as a hybrid symbol is made
-/// separately for each repetition; counted parts ("pay 2 life") are multiplied. The value
-/// of an X the text defines ("{X}, where X is ...") is determined too, with the rest of the
-/// total cost (see `defined_x_costs`).
+/// separately for each repetition; counted parts ("pay 2 life") are multiplied. Other parts
+/// are one instruction with their repetitions ([`CostPart::And`]), which are paid at the same
+/// time (register `cost-for-each-age-counter-is-one-event`). The value of an X the text
+/// defines ("{X}, where X is ...") is determined too, with the rest of the total cost (see
+/// `defined_x_costs`).
 pub fn expand_repeated(g: &Game, cost: &Cost, ctx: &Ctx) -> Cost {
     if !cost
         .parts
@@ -227,7 +243,12 @@ pub fn expand_repeated(g: &Game, cost: &Cost, ctx: &Ctx) -> Cost {
         for p in &sub.parts {
             match scaled(p, n) {
                 Some(s) => out.parts.push(s),
-                None => out.parts.extend(std::iter::repeat_n(p.clone(), n as usize)),
+                None => {
+                    for i in 0..n {
+                        out.parts.extend((i > 0).then_some(CostPart::And));
+                        out.parts.push(p.clone());
+                    }
+                }
             }
         }
     }

@@ -17,6 +17,10 @@ use crate::types::*;
 /// The objects a distribution of counters put counters on, once per counter put.
 pub const PUT_THIS_WAY: Var = vars::USER + 14_530;
 
+/// How many counters the last instruction to put counters put in all ("If you put two or
+/// more +1/+1 counters on creatures this way", Guinan, Ancient Advisor).
+pub const HOW_MANY: Var = vars::USER + 14_531;
+
 /// [`Effect::Custom`] prefix: `remove one per counter put:<var>:<kind>` removes, for each
 /// entry of the variable, one counter of the kind from that object.
 pub const REMOVE_PER_PUT: &str = "remove one per counter put:";

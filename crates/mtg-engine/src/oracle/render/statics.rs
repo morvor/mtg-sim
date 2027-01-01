@@ -602,7 +602,8 @@ impl Renderer<'_> {
     }
 
     pub(crate) fn affected_subject(&mut self, f: &Filter) -> String {
-        if let Some(base) = Self::first_each_turn(f) {
+        let spells = |f: &Filter| filter_has(f, &|x| matches!(x, Filter::Spell));
+        if let Some(base) = Self::first_each_turn(f).filter(spells) {
             // "The first historic spell you cast each turn has convoke."
             let n = self.spell_noun_one(&base);
             return format!("the first {n} you cast each turn");

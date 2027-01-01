@@ -7,6 +7,7 @@ use mtg_engine::dice::CoinFlip;
 use mtg_engine::events::Event;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
@@ -157,6 +158,116 @@ fn an_effect_can_fix_the_result_and_winner_of_a_flip() {
     cast_and_resolve(&mut t, P0, heads_or_tails(), &[]);
     assert_eq!(t.life(P0), 22);
     assert_eq!(flips(&t)[1], (P0, false, false, false));
+}
+
+/// A coin flipped for each of several players, creatures or age counters: all of them at once, so
+/// Edgar has them all come up heads. (Matt Tabak of Wizards, on Fighting Chance, Mutalith Vortex
+/// Beast and Karplusan Minotaur: `docs/wizards-answers/index.tsv`, 3n4sgjf7xxk2y, 3mowdnvozdc2t,
+/// 3mowdjupbgs2t.)
+#[test]
+fn coins_flipped_for_each_of_several_things_are_flipped_the_first_time() {
+    cr!("705.3", "608.2f", "702.24a");
+    interp!("cost-for-each-age-counter-is-one-event");
+    ruling!(
+        "Edgar, King of Figaro",
+        "If an effect tells you to flip multiple coins at once"
+    );
+    let won = |n: usize| vec![(P0, true, true, false); n];
+    let lost = |n: usize| vec![(P0, false, false, true); n];
+    // "Flip a coin for each opponent you have."
+    supported("Mutalith Vortex Beast");
+    let mut t = TestGame::new(4);
+    t.battlefield(P0, "Edgar, King of Figaro");
+    for _ in 0..3 {
+        t.library_top(P0, "Island");
+    }
+    load(&mut t, &[false; 6]);
+    t.enter(P0, "Mutalith Vortex Beast");
+    t.resolve_all();
+    assert_eq!((flips(&t), t.hand_size(P0)), (won(3), 3));
+    assert_eq!([P1, P2, P3].map(|p| t.life(p)), [20; 3]);
+    // Only the first time.
+    t.enter(P0, "Mutalith Vortex Beast");
+    t.resolve_all();
+    assert_eq!((flips(&t)[3..].to_vec(), t.hand_size(P0)), (lost(3), 3));
+    assert_eq!([P1, P2, P3].map(|p| t.life(p)), [17; 3]);
+    // "Flip a coin for each creature that isn't a Demon, Devil, or Imp. Destroy each creature
+    // whose coin comes up tails."
+    supported("Rakdos, the Showstopper");
+    for edgar in [true, false] {
+        let mut t = TestGame::new(2);
+        if edgar {
+            t.battlefield(P0, "Edgar, King of Figaro");
+        }
+        let bears = [P0, P1, P1].map(|p| t.battlefield(p, "Grizzly Bears"));
+        load(&mut t, &[false; 4]);
+        t.enter(P0, "Rakdos, the Showstopper");
+        t.resolve_all();
+        let heads = flips(&t).iter().map(|f| f.1).collect::<Vec<_>>();
+        assert_eq!(heads, vec![edgar; 3 + usize::from(edgar)]);
+        assert_eq!(bears.map(|b| t.on_battlefield(b)), [edgar; 3]);
+    }
+    // "Cumulative upkeep—Flip a coin.", with three age counters, unless a coin was flipped before.
+    supported("Karplusan Minotaur");
+    for before in [false, true] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Edgar, King of Figaro");
+        let minotaur = t.battlefield(P0, "Karplusan Minotaur");
+        t.g.add_counters(minotaur.into(), "age", 2, None);
+        t.advance_to(P1, Step::Upkeep);
+        t.advance_to(P0, Step::Upkeep);
+        t.settle();
+        load(&mut t, &[false; 4]);
+        let mut expected = won(1);
+        if before {
+            let toss = t.custom(P0, heads_or_tails(), Zone::Hand(P0));
+            t.cast(P0, toss).go();
+            t.resolve();
+            assert_eq!(flips(&t), expected);
+            expected.extend(lost(3));
+        } else {
+            expected = won(3);
+        }
+        t.answer_yes(P0, true);
+        for _ in 0..3 {
+            t.answer_targets(if before { P1 } else { P0 }, &[P1.into()]);
+        }
+        t.resolve_all();
+        assert_eq!(flips(&t), expected);
+        assert!(t.on_battlefield(minotaur));
+    }
+}
+
+/// Coins flipped at the same time are all called and flipped before one of any two is ignored:
+/// those of one instruction and those paid for each of several age counters.
+#[test]
+fn which_coins_are_ignored_is_chosen_when_all_are_flipped() {
+    cr!("705.2", "702.24a");
+    interp!("cost-for-each-age-counter-is-one-event");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Krark's Thumb");
+    let minotaur = t.battlefield(P0, "Karplusan Minotaur");
+    t.g.add_counters(minotaur.into(), "age", 2, None);
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::Upkeep);
+    t.settle();
+    load(&mut t, &[true, false, false, false, true, true]);
+    let from = t.asked().len();
+    t.answer_yes(P0, true);
+    t.resolve();
+    let asked = t.asked().split_off(from);
+    let asked = asked.iter().filter_map(|(_, d)| match d {
+        Decision::ChooseOption { prompt, .. } => Some(prompt.starts_with("Call")),
+        _ => None,
+    });
+    assert_eq!(
+        asked.collect::<Vec<_>>(),
+        [true, true, true, false, false, false]
+    );
+    assert_eq!(
+        flips(&t).iter().map(|f| f.1).collect::<Vec<_>>(),
+        [true, false, true]
+    );
 }
 
 #[test]
