@@ -2,7 +2,7 @@
 
 use crate::r_notes1_common::*;
 use crate::r_s01_common::{stack_library, supported, tokens};
-use crate::r_s05_common::enter;
+use crate::r_s05_common::{enter, move_to};
 use crate::r_s06_common::{activate_containing, has_kw};
 use crate::r_s07_common::cast_methods;
 use crate::r_s11_common::{can_turn_face_up, turn_face_up};
@@ -319,4 +319,98 @@ fn grandmother_goby_counts_mana_and_nothing_else_that_paid() {
     t.resolve_all();
     assert!(!t.g.stack.contains(&shock));
     assert_eq!(fish(&t), 1);
+}
+
+#[test]
+fn a_mutating_creature_spell_copied_with_its_target_merges_twice() {
+    cr!("707.10", "702.140c", "702.140d", "702.140e", "731.2d");
+    // Double Major: "Copy target creature spell you control, except it isn't legendary if the
+    // spell is legendary." No new target.
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let rings: Vec<ObjectId> = (0..3).map(|_| t.battlefield(P1, "Sol Ring")).collect();
+    let gem = t.hand(P0, "Gemrazer");
+    rich(&mut t, P0);
+    let spell = t
+        .cast(P0, gem)
+        .method(CastMethod::Keyword(KeywordKind::Mutate))
+        .target(e(bears))
+        .go();
+    cast_rich(&mut t, P0, "Double Major", &[e(spell)]);
+    t.resolve();
+    let copy = spell_copies(&t)[0];
+    assert_eq!(targets_of(&t, copy), vec![e(bears)]);
+    t.resolve();
+    // The token on top: the Bears' permanent is a token now, and it's the same one.
+    assert!(t.obj(bears).is_token());
+    assert_eq!(waiting(&t, bears), 1);
+    t.resolve();
+    t.settle();
+    assert_eq!(t.g.stack, vec![spell]);
+    for r in &rings[1..] {
+        t.answer_targets(P0, &[e(*r)]);
+    }
+    t.resolve();
+    // Both Gemrazers' abilities see it mutate again.
+    assert!(!t.obj(bears).is_token());
+    assert_eq!(waiting(&t, bears), 2);
+    t.resolve_all();
+    assert!(rings.iter().all(|r| !t.on_battlefield(*r)));
+    move_to(&mut t, bears, Zone::Graveyard(P0));
+    assert!(t.in_graveyard(P0, "Grizzly Bears") && t.in_graveyard(P0, "Gemrazer"));
+    assert_eq!(t.g.player(P0).graveyard.len(), 3, "and Double Major");
+}
+
+#[test]
+fn a_collectors_once_is_for_each_object() {
+    cr!("603.2", "400.7", "707.2");
+    const EMERALD: &str = "Emerald Collector";
+    let held = |t: &TestGame| {
+        (t.g.player(P0).hand.iter())
+            .filter(|c| t.g.obj(**c).chars.name == "Mox Emerald")
+            .count()
+    };
+    let mut t = TestGame::new(2);
+    let first = t.battlefield(P0, EMERALD);
+    let second = t.battlefield(P0, EMERALD);
+    cast_rich(&mut t, P0, "Brainstorm", &[]);
+    t.resolve();
+    assert_eq!((waiting(&t, first), waiting(&t, second)), (1, 1));
+    t.resolve_all();
+    assert_eq!(held(&t), 2);
+    // A Clone that copies one that has triggered hasn't itself.
+    t.advance_to(P1, Step::PrecombatMain);
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[e(first)]);
+    let clone = enter(&mut t, P0, "Clone");
+    assert_eq!(t.obj_now(clone).chars.name, EMERALD);
+    cast_rich(&mut t, P0, "Brainstorm", &[]);
+    t.resolve();
+    assert_eq!((waiting(&t, first), waiting(&t, clone)), (0, 1));
+}
+
+#[test]
+fn gustha_has_her_ability_in_each_opponents_turn() {
+    cr!("603.2", "603.2c", "102.3");
+    const GUSTHA: &str = "Gustha Ebbasdotter";
+    let mut t = TestGame::new(3);
+    let gustha = t.battlefield(P0, GUSTHA);
+    for (p, n) in [(P1, 1), (P2, 1), (P0, 0), (P1, 1)] {
+        t.advance_to(p, Step::PrecombatMain);
+        for first in [true, false] {
+            // P1's own spells aren't P0's.
+            cast_rich(&mut t, P1, "Shock", &[P2.into()]);
+            t.settle();
+            assert_eq!(waiting(&t, gustha), 0);
+            cast_rich(&mut t, P0, "Shock", &[P2.into()]);
+            t.settle();
+            assert_eq!(waiting(&t, gustha), if first { n } else { 0 }, "{p}");
+            // (P2 stays alive.)
+            while let Some(top) = t.g.stack.last().copied() {
+                t.g.counter(top, None);
+                t.g.flush_events();
+                t.settle();
+            }
+        }
+    }
 }
