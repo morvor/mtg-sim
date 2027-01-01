@@ -275,6 +275,26 @@ impl Ab {
                 }
             }
         }
+        if let Some(s) = self.f.get_mut("flt") {
+            // "With a counter on it" as a quality, a number of counters or the lack of one.
+            if s.remove("q:counters") | s.remove("!counter") {
+                s.insert("counter".into());
+            }
+            for (x, y) in [("ctrl:each", "ctrl:iter"), ("own:each", "own:iter")] {
+                if s.remove(x) {
+                    s.insert(y.into());
+                }
+            }
+        }
+        for k in ["flt", "tgt"] {
+            if let Some(s) = self.f.get_mut(k) {
+                const ANY: [&str; 4] = ["battle", "creature", "planeswalker", "player"];
+                if ANY.iter().all(|x| s.contains(*x)) {
+                    s.retain(|x| !ANY.contains(&x.as_str()));
+                    s.insert("any".into());
+                }
+            }
+        }
         // A time window is a condition to some sources.
         if let Some(s) = self.f.get_mut("act") {
             if s.remove("window") | s.remove("upkeep") {

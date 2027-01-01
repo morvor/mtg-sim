@@ -416,11 +416,16 @@ fn value_feats(n: &Node) -> Feat {
                 "ToughnessOf" => f.add("q:toughness"),
                 "ManaValueOf" | "GreatestManaValue" => f.add("q:mv"),
                 "LifeTotal" => f.add("q:life"),
-                "HandSize" => f.add("q:hand"),
+                "HandSize" | "LibrarySize" | "GraveyardSize" => {
+                    if v == "HandSize" {
+                        f.add("q:hand");
+                    }
+                    f.join(prefix("own:", who(inner(x))));
+                }
                 "CountersOn" => f.add("q:counters"),
+                "CardsInGraveyard" => f.join(prefix("own:", who(arg(x, 0)))),
                 "CreaturesDiedThisTurn" => f.add("creature"),
-                "Const" | "X" | "Count" | "CountSel" | "CountPlayers" | "LibrarySize"
-                | "GraveyardSize" | "CardsInGraveyard" | "EventAmount" | "Prev" | "Var"
+                "Const" | "X" | "Count" | "CountSel" | "CountPlayers" | "EventAmount" | "Prev" | "Var"
                 | "ManaValuesAmong" | "BasePowerOf" | "Aggregate" | "Sum" | "Diff" | "Mul"
                 | "Div" | "DivBy" | "Min" | "Max" | "Pow" | "Extreme" | "XOf" | "Chosen" => {}
                 // What these count is in their name.
@@ -443,7 +448,16 @@ fn value_feats(n: &Node) -> Feat {
 fn cond_feats(n: &Node) -> Feat {
     match var(n) {
         "Always" | "Never" => Feat::none(),
-        "Not" => cond_feats(inner(n)),
+        "Not" => match var(inner(n)) {
+            // "All of them are X" is "none of them is not X".
+            "SelMatches" => {
+                let m = inner(n);
+                let mut f = filt(arg(m, 1)).negated();
+                f.join(sel_feats(arg(m, 0)));
+                f
+            }
+            _ => cond_feats(inner(n)),
+        },
         "And" | "Or" => {
             let mut f = Feat::none();
             for x in seq(inner(n)) {
@@ -452,6 +466,18 @@ fn cond_feats(n: &Node) -> Feat {
             f
         }
         "Compare" => {
+            // "If its mana value is 3 or less".
+            let what = match var(arg(n, 0)) {
+                "ManaValueOf" => "mv",
+                "PowerOf" => "power",
+                "ToughnessOf" => "toughness",
+                _ => "",
+            };
+            if !what.is_empty() {
+                let mut f = Feat::one(facet::cmp(what, cmp_op(arg(n, 1)), konst(arg(n, 2))));
+                f.join(value_feats(arg(n, 2)));
+                return f;
+            }
             let mut f = value_feats(arg(n, 0));
             f.join(value_feats(arg(n, 2)));
             f
@@ -463,7 +489,14 @@ fn cond_feats(n: &Node) -> Feat {
             f.join(sel_feats(arg(n, 0)));
             f
         }
-        "PlayerMatches" => pfilt(arg(n, 1)).1,
+        "PlayerMatches" => {
+            let mut f = pfilt(arg(n, 1)).1;
+            if f.set.remove("p-hand") {
+                f.add("q:hand");
+                f.join(prefix("own:", who(arg(n, 0))));
+            }
+            f
+        }
         "YourTurn" | "NotYourTurn" => Feat::one("turn"),
         "CostPaid" | "WasCast" | "PrevHappened" | "PrevChosen" | "PrevAffectedAny" | "IsMonarch"
         | "HasInitiative" | "CitysBlessing" | "IsDay" | "IsNight" | "MaxSpeed" | "Chose"
@@ -525,6 +558,8 @@ fn restrictions(x: &Node, ab: &mut Ab) {
     let c = fld(x, "condition");
     if var(c) == "YourTurn" {
         ab.add("act", "yourturn");
+    } else if var(c) == "Compare" && var(arg(c, 0)) == "X" {
+        // "Remove all counters", "one or more", "X can't be 0": what X may be.
     } else if !matches!(c, Node::Unit) {
         ab.add("act", "if");
         ab.feat("flt", cond_feats(c));
@@ -858,6 +893,16 @@ impl Reader {
         for t in seq(fld(b, "targets")) {
             self.target(t, ab);
         }
+        // "Each player may ...": the players are asked first, the instruction is for those
+        // who chose to.
+        let mut asked = false;
+        b.walk(&mut |x| {
+            asked |= x.is_variant("Effect", "Custom") && text(inner(x)) == "look: opt in";
+            !asked
+        });
+        if asked {
+            ab.doubt("may");
+        }
         self.effect(fld(b, "effect"), cx, ab);
         let m = fld(b, "modal");
         if !matches!(m, Node::Unit) {
@@ -1036,10 +1081,13 @@ impl Reader {
                     whose |= x.is_variant("Condition", "PlayerMatches");
                     !whose
                 });
+                self.trigger(fld(t, "trigger"), ab, pre);
                 if whose {
                     ab.doubt(&k("tw"));
+                    if let Some(s) = ab.f.get_mut(&k("tw")) {
+                        s.remove("any");
+                    }
                 }
-                self.trigger(fld(t, "trigger"), ab, pre);
             }
             "EntersBattlefield" => {
                 ev(ab, "etb");
@@ -1167,6 +1215,7 @@ impl Reader {
             "CountersPutBy" => {
                 ev(ab, "counters+");
                 tw(ab, fld(t, "who"));
+                ab.feat("flt", filt(fld(t, "on_objects")));
                 ab.doubt(&k("ts"));
             }
             "CountersRemoved" => {
@@ -1253,6 +1302,17 @@ impl Reader {
     fn effect(&mut self, n: &Node, cx: &Cx, ab: &mut Ab) {
         let v = var(n);
         if matches!(n, Node::Unit) || SILENT.contains(&v) {
+            // "Choose a creature you control", "where X is the number of Elves".
+            match v {
+                "Store" => {
+                    let s = fld(n, "sel");
+                    if matches!(var(s), "Choose" | "AtRandom" | "All") {
+                        ab.feat("flt", sel_feats(s));
+                    }
+                }
+                "StoreValue" => ab.feat("flt", value_feats(fld(n, "value"))),
+                _ => {}
+            }
             return;
         }
         if let Some((_, kind, w, o, a)) = SIMPLE.iter().find(|s| s.0 == v) {
@@ -1762,7 +1822,10 @@ impl Reader {
             for other in ["blocker", "attackers", "attacker"] {
                 if other != *fl {
                     if let Some(x) = r.field(other) {
-                        ab.feat("flt", filt(x));
+                        // "Can block only creatures with flying": can't block the others.
+                        let f = filt(x);
+                        let only = v == "CanBlockOnly";
+                        ab.feat("flt", if only { f.negated() } else { f });
                     }
                 }
             }

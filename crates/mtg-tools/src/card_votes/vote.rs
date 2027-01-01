@@ -6,6 +6,10 @@
 
 use super::facet::{Ab, Face};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+/// `--all-tokens`: also report what only we read although the ability has words for it.
+pub static ALL_TOKENS: AtomicBool = AtomicBool::new(false);
 
 /// The sources in printing order, each with its voting group. mtgish and Parun share one:
 /// much of Parun's card data was translated from mtgish's (docs/card-votes/README.md).
@@ -59,7 +63,18 @@ fn says_nothing(key: &str) -> bool {
 }
 
 /// Instructions each source splits or names in its own way: presence isn't compared.
-const SOFT: &[&str] = &["look", "reveal", "types", "color", "grantability", "attach"];
+const SOFT: &[&str] = &[
+    "look",
+    "reveal",
+    "types",
+    "color",
+    "grantability",
+    "attach",
+    "altcost",
+    "cantactivate",
+    "extrablocks",
+    "cantsacrifice",
+];
 
 fn open(a: &Ab, key: &str) -> bool {
     a.open.contains(key)
@@ -136,8 +151,21 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
             });
         }
     }
+    if key.starts_with("amt:") && open(ours, key) {
+        return None;
+    }
+    if key.starts_with("may:") && says(&["additional combat"]) {
+        return None;
+    }
+    if key == "act" && says(&["boast", "exhaust"]) {
+        return None;
+    }
     // "You and target opponent each ...": two instructions, or one for both.
-    if key.starts_with("who:") && a.len() > 1 && !b.is_empty() && b.is_subset(a) {
+    if key.starts_with("who:")
+        && (a.len() > 1 && !b.is_empty() && b.is_subset(a)
+            || b.contains("?")
+            || b.contains("each") && says(&["you and ", "choose an opponent", "that player"]))
+    {
         return None;
     }
     if (matches!(key, "sif" | "iif" | "modes" | "rev") || key.starts_with("may:"))
@@ -180,7 +208,9 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
     }
     // What only one side reads, of an ability whose words say so or don't.
     if matches!(key, "flt" | "eff" | "pay" | "cost" | "act" | "kw" | "lose") && !text.is_empty() {
-        d.extra.retain(|x| !evidence(key, x, &text));
+        if !ALL_TOKENS.load(Relaxed) {
+            d.extra.retain(|x| !evidence(key, x, &text));
+        }
         d.missing.retain(|x| evidence(key, x, &text));
     }
     if key == "act" && says(&["for the first time each turn"]) {
@@ -215,11 +245,53 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
             d.missing.remove("any");
         }
     }
+    if key == "flt" {
+        // Only creatures attack and block, only lands are played.
+        let evs = |x: &Ab| {
+            x.get("ev").is_some_and(|s| {
+                (s.iter()).any(|e| matches!(e.as_str(), "attacks" | "blocks" | "blocked"))
+            })
+        };
+        if evs(ours) && says(&["attack with", "attacks", "blocks a creature"]) || says(&["block"]) {
+            d.missing.remove("creature");
+        }
+        if ours.has("ev", "playland") {
+            d.missing.remove("land");
+        }
+        // "If its power is 4 or greater", "if you have more life": a measure or a test.
+        for (q, c) in [("q:power", "power"), ("q:toughness", "toughness"), ("q:mv", "mv")] {
+            if a.iter().any(|x| x.starts_with(c)) {
+                d.missing.remove(q);
+            }
+        }
+        if a.contains("p-life") {
+            d.missing.remove("q:life");
+        }
+        d.missing.remove("p-controls");
+        // "Controls more lands than you": one comparison of two players.
+        if a.contains("p-controls") || b.contains("p-controls") {
+            d.missing.retain(|x| !x.starts_with("ctrl:"));
+            d.extra.retain(|x| !x.starts_with("ctrl:"));
+        }
+        // The kind of permanent the enchanted one is.
+        if says(&["enchanted ", "equipped "]) {
+            for x in ["creature", "land", "artifact"] {
+                d.missing.remove(x);
+            }
+        }
+    }
     // "Zombies you control" are creatures or not ("Zombie creatures"): the same unless a
     // noncreature can have the type.
     if matches!(key, "flt" | "tgt" | "ts" | "cflt") && (a.iter().chain(b)).any(|x| subtype(x)) {
         d.missing.remove("creature");
         d.extra.remove("creature");
+    }
+    // "For each opponent, ... target creature that player controls", "each player shuffles
+    // their graveyard": which player's is told by the loop.
+    if matches!(key, "flt" | "tgt") && a.iter().any(|x| x.ends_with(":iter")) {
+        for s in [&mut d.missing, &mut d.extra] {
+            s.retain(|x| !x.starts_with("ctrl:") && !x.starts_with("own:"));
+        }
     }
     // Who controls a card outside the battlefield is who owns it.
     for w in ["you", "opp", "target", "iter", "that-player"] {
@@ -494,6 +566,14 @@ pub fn leads(ours: &Face, theirs: &BTreeMap<&'static str, &Face>, st: &mut Stats
                 .count()
         };
         let n = count(ours);
+        // Abilities each source writes its own way: one for each mode chosen as it enters,
+        // one for a whole Case, backup, a cost with "or".
+        let odd = ours.abs.iter().any(|a| {
+            let t = a.text.to_lowercase();
+            ["solved", "max speed", "~ gains", "{t} or {", "enters, choose", "level ", "backup", "haunt"]
+                .iter()
+                .any(|w| t.contains(w))
+        });
         let mut says = BTreeMap::new();
         for (s, f) in theirs {
             let m = count(f);
@@ -515,7 +595,7 @@ pub fn leads(ours: &Face, theirs: &BTreeMap<&'static str, &Face>, st: &mut Stats
                 ),
             );
         }
-        if let Some((rank, shared)) = judge(&says) {
+        if let (false, Some((rank, shared))) = (odd, judge(&says)) {
             out.push(Lead {
                 rank,
                 face: ours.name.clone(),

@@ -1282,7 +1282,12 @@ fn items(s: &str, b: &mut Builder, subject: &Subject) -> Option<(Vec<Item>, Stri
         let last = out.last().map(|i| item_filter(i, b)).flatten();
         if let Some(f) = last {
             let loc = location_parts(&f);
-            if !loc.is_empty() {
+            // Without a zone, an owner is the last item's own ("target creature and all
+            // white Auras you own attached to it").
+            let names_zone = loc
+                .iter()
+                .any(|p| !matches!(p, Filter::OwnedBy(_) | Filter::OwnedByPlayer(_)));
+            if names_zone {
                 shared = Some((Filter::and(loc), owned_by_other(&f)));
             }
         }

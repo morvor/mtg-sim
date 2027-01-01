@@ -1,5 +1,5 @@
 //! `card-votes [--forge PATH] [--mtgish PATH] [--parun PATH] [--phase FILE] [--summary]
-//! [--card NAME [--dump]] [--examples CLASS[:N]] [--rank N] [--report OUT.tsv] [--known]`:
+//! [--card NAME [--dump]] [--examples CLASS[:N]] [--rank N] [--report OUT.tsv] [--all-tokens] [--known]`:
 //! other programs' structured cards beside our compiled ones (item card-votes-1).
 //!
 //! Every source is read at run time from a checkout (or a downloaded file) outside this
@@ -11,6 +11,8 @@
 //! * `--card NAME`: that card's leads; with `--dump`, every side's facets.
 //! * `--examples CLASS[:N]`: N leads (default 20) of a facet class (`who`, `flt`, ...).
 //! * `--rank N`: leads of rank 1..N only (default 2).
+//! * `--all-tokens`: also what only we read although the ability has words for it (a
+//!   qualifier of the wrong noun): three times as many leads;
 //! * `--known`: the check's power: the old misreadings of docs/ROUNDTRIP.md's table
 //!   (`roundtrip_probe/known_bugs.tsv`) recreated, and how many the vote would have found.
 
@@ -25,7 +27,7 @@ mod vote;
 use facet::Face;
 use mtg_engine::card::CardDef;
 use mtg_engine::card_tiers::TierTable;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use vote::{Lead, Stats};
 
 #[derive(Default)]
@@ -62,6 +64,7 @@ fn parse(args: &[String]) -> Opts {
             "--summary" => o.summary = true,
             "--dump" => o.dump = true,
             "--known" => o.known = true,
+            "--all-tokens" => vote::ALL_TOKENS.store(true, std::sync::atomic::Ordering::Relaxed),
             "--examples" => {
                 let v = next();
                 o.examples.push(match v.split_once(':') {
@@ -212,7 +215,7 @@ pub fn run(args: &[String]) {
     let t0 = std::time::Instant::now();
     let src = Sources::load(&o);
     if src.0.is_empty() {
-        eprintln!("usage: mtg-tools card-votes [--forge <checkout>] [--mtgish <data/mtgish.lines.json>] [--parun <checkout>] [--phase <card-data.json>] [--summary] [--card NAME [--dump]] [--examples CLASS[:N]] [--rank N] [--report OUT.tsv] [--known]");
+        eprintln!("usage: mtg-tools card-votes [--forge <checkout>] [--mtgish <data/mtgish.lines.json>] [--parun <checkout>] [--phase <card-data.json>] [--summary] [--card NAME [--dump]] [--examples CLASS[:N]] [--rank N] [--report OUT.tsv] [--all-tokens] [--known]");
         std::process::exit(2);
     }
     if o.known {
@@ -388,6 +391,7 @@ fn tsv(r: &Row) -> String {
 /// The power check: each known old misreading put back, and whether the vote reports it.
 fn known(src: &Sources) {
     let (mut tried, mut found, mut differs) = (0, 0, 0);
+    let mut why: BTreeMap<(usize, &str), String> = BTreeMap::new();
     let mut rows: BTreeMap<(usize, &str), (bool, bool, String)> = BTreeMap::new();
     for k in crate::roundtrip_probe::known::all() {
         let bad = match k.misread() {
@@ -425,6 +429,30 @@ fn known(src: &Sources) {
             .iter()
             .zip(ours::read(&bad).iter())
             .any(|(a, b)| facet::dump(a) != facet::dump(b));
+        // What the misreading changed, and what the sources say there.
+        let mut w = Vec::new();
+        for ((a, b), text) in ours::read(&good).iter().zip(&ours::read(&bad)).zip(&texts(c)) {
+            let theirs = src.of(&b.name, text, &mut Vec::new());
+            for (x, y) in a.abs.iter().zip(&b.abs) {
+                let keys: BTreeSet<&String> = x.f.keys().chain(y.f.keys()).collect();
+                for key in keys.into_iter().filter(|k| x.get(k) != y.get(k)) {
+                    let i = b.abs.iter().position(|z| std::ptr::eq(z, y)).unwrap();
+                    let say: Vec<String> = theirs
+                        .iter()
+                        .map(|(s, f)| match vote::align(b, f)[i] {
+                            None => format!("{s}:unaligned"),
+                            Some(j) => {
+                                let t = f.abs[j].get(key).map(facet::fmt_set);
+                                format!("{s}:{}", t.unwrap_or_else(|| "-".into()))
+                            }
+                        })
+                        .collect();
+                    let f = |z: &facet::Ab| z.get(key).map(facet::fmt_set).unwrap_or_default();
+                    w.push(format!("{key} {}=>{} [{}]", f(x), f(y), say.join(" ")));
+                }
+            }
+        }
+        why.entry((k.row, k.card)).or_insert_with(|| w.join("; "));
         let e = rows
             .entry((k.row, k.card))
             .or_insert((false, false, String::new()));
@@ -443,6 +471,7 @@ fn known(src: &Sources) {
             (false, true) => "MISSED",
             _ => "not in the facets",
         };
+        let what = if *hit { what } else { &why[&(*row, *card)] };
         println!("row {row:3} {card}: {s} {what}");
     }
     println!("{tried} known misreadings recreated: {found} found by the vote; {differs} change a facet");
