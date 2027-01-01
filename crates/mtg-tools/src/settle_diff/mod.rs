@@ -1125,7 +1125,6 @@ fn whole_loop(
         // chapter ability left the stack this way is sacrificed, 704.5s).
         return Err("a triggered ability was removed for lack of targets (603.3d)".into());
     }
-    let stack0 = st.stack.len();
     let res = mtg_settle_ref::settle(&mut st, &mut policy);
     out.steps_compared += 1;
     if let Some(e) = &res.error {
@@ -1193,14 +1192,16 @@ fn whole_loop(
             reference: json!(zones_r),
         });
     }
-    // Abilities put on the stack, in order.
+    // Abilities put on the stack, in order: from the log, not from the stack the loop leaves,
+    // which has lost the objects of the players who left the game (CR 800.4a).
     let mut ref_placed: Vec<Trig> = Vec::new();
-    for item in st.stack.iter().skip(stack0) {
-        let tr = (
-            mapped(item.source),
-            item.controller,
-            item.label.to_lowercase(),
-        );
+    let put = res.log.iter().filter_map(|e| match e {
+        LogEntry::PutOnStack { placement } => Some(&placement.triggers),
+        _ => None,
+    });
+    for t in put.flatten() {
+        let (source, controller, label) = trig_of(t);
+        let tr = (mapped(source), controller, label);
         if let Some(x) = removed_all.iter().position(|r| *r == tr) {
             removed_all.remove(x);
             continue;

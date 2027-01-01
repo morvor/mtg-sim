@@ -606,6 +606,102 @@ pub fn boards() -> Vec<Board> {
                 t.battlefield(P2, "Grizzly Bears");
             },
         ),
+        ("the only Space Beleren's controller loses", 3, ffa, |t| {
+            t.battlefield(P0, "Space Beleren");
+            let giant = t.battlefield(P1, "Hill Giant");
+            sector(t, giant, "alpha");
+            t.battlefield(P2, "Savannah Lions");
+            life(t, P0, 0);
+        }),
+        // (The ability ceases to exist as its controller leaves the game, 800.4a.)
+        (
+            "the only Space Beleren's controller loses with its ability on the stack",
+            3,
+            ffa,
+            |t| {
+                let beleren = t.battlefield(P0, "Space Beleren");
+                let giant = t.battlefield(P1, "Hill Giant");
+                sector(t, giant, "alpha");
+                t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+                let _ = t.activate(P0, beleren, 1, &[]).expect("a loyalty ability");
+                life(t, P0, 0);
+            },
+        ),
+        // A phased-out Beleren is treated as though it doesn't exist (702.26b).
+        (
+            "a dying Space Beleren, another phased out and a phased-out creature in a sector",
+            3,
+            ffa,
+            |t| {
+                let (_, _, lions) = in_sectors(t);
+                let other = t.battlefield(P1, "Space Beleren");
+                t.g.recompute();
+                mtg_engine::kw::phasing::phase_out(&mut t.g, vec![other, lions]);
+            },
+        ),
+        // What a check does to permanents that leave in it, which nothing observes
+        // (`known.rs`), and a token that leaves phased out (702.26k).
+        (
+            "Free-for-All: a player loses as the creature their Aura enchants dies",
+            3,
+            ffa,
+            |t| {
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                let pacifism = t.battlefield(P1, "Pacifism");
+                attach(t, pacifism, Entity::Object(bears));
+                damage(t, bears, 2);
+                life(t, P1, 0);
+            },
+        ),
+        (
+            "Free-for-All: a player loses whose creature has counters and would get a sector",
+            3,
+            ffa,
+            |t| {
+                t.battlefield(P0, "Space Beleren");
+                let wurm = t.battlefield(P1, "Craw Wurm");
+                counters(t, wurm, "+1/+1", 2);
+                counters(t, wurm, "-1/-1", 1);
+                life(t, P1, 0);
+            },
+        ),
+        (
+            "Rest in Peace exiles a creature that would get a sector",
+            2,
+            std2,
+            |t| {
+                t.battlefield(P0, "Space Beleren");
+                t.battlefield(P0, "Rest in Peace");
+                let bears = t.battlefield(P1, "Grizzly Bears");
+                damage(t, bears, 2);
+            },
+        ),
+        (
+            "Free-for-All: a player with a phased-out token loses",
+            3,
+            ffa,
+            |t| {
+                let token = t.battlefield(P1, "Grizzly Bears");
+                t.g.objects[token.0 as usize].kind = mtg_engine::object::ObjKind::Token;
+                t.g.recompute();
+                mtg_engine::kw::phasing::phase_out(&mut t.g, vec![token]);
+                life(t, P1, 0);
+            },
+        ),
+        (
+            "Free-for-All: a player with an ability on the stack loses as another's triggers",
+            3,
+            ffa,
+            |t| {
+                let sorcerer = t.battlefield(P1, "Prodigal Sorcerer");
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                t.battlefield(P2, "Blood Artist");
+                t.activate(P1, sorcerer, 0, &[Entity::Player(P0)])
+                    .expect("an ability on the stack");
+                damage(t, bears, 2);
+                life(t, P1, 0);
+            },
+        ),
     ]
 }
 
@@ -693,6 +789,15 @@ mod tests {
             ("a dying Space Beleren and creatures in sectors", true),
             ("a dying Space Beleren and another", false),
             ("a dying Space Beleren with its ability on the stack", false),
+            ("the only Space Beleren's controller loses", true),
+            (
+                "the only Space Beleren's controller loses with its ability on the stack",
+                true,
+            ),
+            (
+                "a dying Space Beleren, another phased out and a phased-out creature in a sector",
+                true,
+            ),
         ] {
             let (_, n, config, build) = boards()
                 .into_iter()
@@ -725,6 +830,67 @@ mod tests {
                 );
             }
             assert_eq!(fields(&wrong), ["actions"], "{board}");
+        }
+    }
+
+    /// What the reference's check does besides to a permanent that leaves in it is explained by
+    /// name, alone or beside a replacement effect, and only while that permanent leaves in the
+    /// engine too.
+    #[test]
+    fn what_a_check_does_to_a_leaving_permanent_is_explained_only_if_it_leaves() {
+        use super::super::known::*;
+        for (board, leaving, why) in [
+            (
+                "Free-for-All: a player loses as the creature their Aura enchants dies",
+                "Pacifism",
+                UNATTACHED_ON_LEAVING,
+            ),
+            (
+                "Free-for-All: a player loses whose creature has counters and would get a sector",
+                "Craw Wurm",
+                COUNTERS_ON_LEAVING,
+            ),
+            (
+                "Rest in Peace exiles a creature that would get a sector",
+                "Grizzly Bears",
+                ZONE_REPLACEMENT,
+            ),
+        ] {
+            let (_, n, config, build) = boards()
+                .into_iter()
+                .find(|(label, ..)| *label == board)
+                .expect("a board with that label");
+            let rec = settle_loops(n, config, build).expect("a board").remove(0);
+            let explained = |rec: &J| {
+                let mut out = super::super::compare_record(rec);
+                explain(rec, &mut out);
+                out
+            };
+            let out = explained(&rec);
+            assert!(out.mismatches.is_empty(), "{board}: {:?}", out.mismatches);
+            let named = (out.known.iter()).any(|(m, by)| m.field == "actions" && *by == why);
+            assert!(named, "{board}: {:?}", out.known);
+            // An engine that kept it on the battlefield.
+            let first = rec["steps"].as_array().unwrap().iter();
+            let id = first
+                .filter_map(|s| s["state"]["objects"].as_array())
+                .flatten()
+                .find(|o| o["name"] == leaving)
+                .expect("the permanent")["id"]
+                .clone();
+            let mut wrong = rec.clone();
+            for step in wrong["steps"].as_array_mut().unwrap() {
+                if let Some(actions) = step["actions"].as_array_mut() {
+                    actions.retain(|a| a["object"] != id);
+                }
+            }
+            let fields: Vec<String> = (explained(&wrong).mismatches.into_iter())
+                .map(|m| m.field)
+                .collect();
+            assert!(
+                fields.contains(&"actions".to_string()),
+                "{board}: {fields:?}"
+            );
         }
     }
 

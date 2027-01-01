@@ -627,10 +627,14 @@ fn actions_of(g: &Game, pre: &Pre, events: &[crate::events::Event]) -> Vec<J> {
             continue;
         }
         if o.zone == Zone::Nowhere && *zone != Zone::Nowhere {
-            if matches!(
-                kind,
-                ObjKind::Token | ObjKind::CardCopy | ObjKind::SpellCopy
-            ) {
+            // (A token still on the battlefield didn't cease to exist, CR 704.5d: it left the
+            // game with its owner, phased out, so without a zone-change event, 702.26k.)
+            if *zone != Zone::Battlefield
+                && matches!(
+                    kind,
+                    ObjKind::Token | ObjKind::CardCopy | ObjKind::SpellCopy
+                )
+            {
                 out.push(json!({"a": "cease", "object": id.0}));
             } else {
                 out.push(json!({"a": "move", "object": id.0, "from": zone_name(*zone), "to": "nowhere", "cause": "other"}));
