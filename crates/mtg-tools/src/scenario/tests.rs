@@ -1616,6 +1616,201 @@ fn an_answer_that_is_expected_to_be_refused() {
     fails(&played(true, cards, x(2)), "didn't refuse");
 }
 
+/// What isn't there isn't refused: a card the player doesn't have (or not where it could ever be
+/// cast from), an ability of nothing of theirs, a target that is nothing.
+#[test]
+fn what_isnt_there_isnt_refused() {
+    let act = |a: &str| refused(Forbidden::Act(a.into()));
+    let bolts = |cards: &[(Seat, Where, &str, u32)]| {
+        let ops = vec![bolt(), end_of_main(), act("Cast Lightning Bolt")];
+        played(true, cards, ops)
+    };
+    fails(&bolts(&[]), "never came up");
+    fails(&bolts(&[(A, Battlefield, "Mountain", 1)]), "never came up");
+    let on_top = &[(A, Library, "Lightning Bolt", 1)];
+    clean(&bolts(on_top));
+    let below = &[on_top[0], (A, Library, "Mountain", 1)];
+    fails(&bolts(below), "never came up");
+    // (A creature that came this turn can't.)
+    let text = "{T}: This creature deals 1 damage";
+    let shoot = || {
+        let when = None;
+        let (source, mana, targets) = (None, false, vec![Target::Player(B)]);
+        let ability = text.to_string();
+        main_phase(
+            A,
+            Act::Activate {
+                source,
+                ability,
+                mana,
+                targets,
+                when,
+            },
+        )
+    };
+    let shot = |before: Vec<Op>| {
+        let cards = with(&[("Mountain", 3)], &[(A, Hand, "Prodigal Pyromancer", 1)]);
+        let ops = [before, vec![shoot(), end_of_main(), act(text)]].concat();
+        played(true, &cards, ops)
+    };
+    let pyromancer = || cast(A, "Prodigal Pyromancer", vec![]);
+    clean(&shot(vec![pyromancer(), wait()]));
+    // (While it's still on the stack, or in hand.)
+    fails(&shot(vec![pyromancer()]), "never came up");
+    fails(&shot(vec![]), "never came up");
+    // (An ability that works in hand is there.)
+    let bare = &[(A, Hand, "Barkhide Mauler", 1)];
+    let cycle = vec![activate("Cycling {2}"), end_of_main(), act("Cycling {2}")];
+    clean(&played(true, bare, cycle));
+    // A target.
+    let blade = |target: &str| {
+        let cards = with(
+            &[("Swamp", 2)],
+            &[
+                (A, Hand, "Doom Blade", 1),
+                (B, Graveyard, "Hill Giant", 1),
+                (B, Battlefield, "Grizzly Bears", 1),
+            ],
+        );
+        let ops = vec![
+            cast(A, "Doom Blade", vec![Target::Name(target.into())]),
+            end_of_main(),
+            act("Cast Doom Blade"),
+        ];
+        played(true, &cards, ops)
+    };
+    clean(&blade("Hill Giant"));
+    fails(&blade("Walking Corpse"), "never came up");
+}
+
+/// Of the answers nobody asks for, only those that go with what is refused are as expected.
+#[test]
+fn what_goes_with_what_is_refused() {
+    let cards = &[
+        (A, Hand, "Doom Blade", 1),
+        (B, Battlefield, "Grizzly Bears", 1),
+    ];
+    let act = || refused(Forbidden::Act("Cast Doom Blade".into()));
+    let bears = || target(pick("Grizzly Bears"));
+    let blade = || cast(A, "Doom Blade", vec![]);
+    clean(&played(
+        true,
+        cards,
+        vec![blade(), bears(), end_of_main(), act()],
+    ));
+    let o = played(true, cards, vec![bears(), blade(), end_of_main(), act()]);
+    open(&o, Loose::Answer, "Grizzly Bears");
+}
+
+/// A choice is refused if the player had one to make and named what is there but can't be it: an
+/// answer that is only left over isn't.
+#[test]
+fn a_choice_that_is_expected_to_be_refused() {
+    // "You may sacrifice any number of creatures": one question, or two.
+    let eats = |eater: &'static str, named: &[&str], what: Forbidden| {
+        let lands = &[("Forest", 1), ("Mountain", 2)];
+        let it = &[(A, Hand, eater, 1), (A, Battlefield, "Memnite", 1)];
+        let mut ops = vec![cast(A, eater, vec![]), choice(Say::Yes)];
+        ops.extend(named.iter().map(|n| target(pick(n))));
+        ops.extend([end_of_main(), refused(what), permanents(A, eater, 1)]);
+        played(true, &with(lands, it), ops)
+    };
+    let slime = |named: &str, what: Forbidden| eats("Gluttonous Slime", &[named], what);
+    let it = |name: &str| Forbidden::Choice(Some(name.into()));
+    clean(&slime("Forest", it("Forest")));
+    clean(&slime("Forest", Forbidden::Choice(None)));
+    clean(&slime("Forest", Forbidden::Anything));
+    fails(&slime("Memnite", it("Memnite")), "didn't refuse");
+    fails(&slime("Hill Giant", it("Hill Giant")), "never came up");
+    fails(&slime("Hill Giant", Forbidden::Anything), "never came up");
+    // (The second time nobody asked.)
+    let twice = eats("Gluttonous Slime", &["Memnite"; 2], it("Memnite"));
+    fails(&twice, "never came up");
+    let hellion = |named: &str| eats("Devouring Hellion", &[named], it(named));
+    clean(&hellion("Forest"));
+    fails(&hellion("Memnite"), "didn't refuse");
+    fails(&hellion("Hill Giant"), "never came up");
+    // No question at all.
+    let ops = vec![
+        cast(A, "Memnite", vec![]),
+        choice(pick("Forest")),
+        end_of_main(),
+        refused(Forbidden::Anything),
+    ];
+    let cards = &[(A, Hand, "Memnite", 1), (A, Battlefield, "Forest", 1)];
+    fails(&played(true, cards, ops), "never came up");
+    // How many, where it can only be one.
+    let move_it = |n| {
+        let cards = with(
+            &[("Island", 1)],
+            &[
+                (A, Battlefield, "Goldberry, River-Daughter", 1),
+                (A, Battlefield, "Memnite", 1),
+            ],
+        );
+        let (name, kind) = ("Goldberry, River-Daughter".into(), "charge".into());
+        let ops = vec![
+            main_phase(A, Act::AddCounters { name, kind, n: 1 }),
+            activate("{U}, {T}: Move one or more"),
+            target(pick("Memnite")),
+            choice(Say::Number(n)),
+            end_of_main(),
+            refused(Forbidden::Anything),
+        ];
+        played(true, &cards, ops)
+    };
+    clean(&move_it(0));
+    fails(&move_it(1), "didn't refuse");
+}
+
+/// A target among others, and one where there is none to choose ("up to one"): nobody asks for
+/// that.
+#[test]
+fn a_target_that_isnt_among_them() {
+    // "Exile up to one target nonland, nontoken permanent you don't control with mana value 4 or
+    // less."
+    let apparition = |theirs: &[&'static str], named: &str| {
+        let mut cards = with(&[("Plains", 3)], &[(A, Hand, "Skyclave Apparition", 1)]);
+        cards.extend(theirs.iter().map(|n| (B, Battlefield, *n, 1)));
+        let ops = vec![
+            cast(A, "Skyclave Apparition", vec![]),
+            target(pick(named)),
+            end_of_main(),
+            refused(Forbidden::Choice(Some(named.into()))),
+            permanents(A, "Skyclave Apparition", 1),
+        ];
+        played(true, &cards, ops)
+    };
+    for theirs in [&["Serra Angel"][..], &["Serra Angel", "Hill Giant"]] {
+        clean(&apparition(theirs, "Serra Angel"));
+        fails(&apparition(theirs, "Shivan Dragon"), "didn't refuse");
+    }
+    fails(&apparition(&["Hill Giant"], "Hill Giant"), "didn't refuse");
+}
+
+/// Whom a creature may not attack ("attacks a player other than you if able").
+#[test]
+fn an_attack_on_a_player_that_is_expected_to_be_refused() {
+    let whom = |name: &str| {
+        let cards = with(
+            &[("Mountain", 5)],
+            &[
+                (A, Hand, "Maximum Carnage", 1),
+                (B, Battlefield, "Hill Giant", 1),
+            ],
+        );
+        let ops = vec![
+            cast(A, "Maximum Carnage", vec![]),
+            says(B, Queue::Target, pick(name)),
+            run(2, Step::EndOfCombat),
+            refused(Forbidden::Choice(Some(name.into()))),
+        ];
+        three(&cards, ops)
+    };
+    clean(&whom("Ann"));
+    fails(&whom("Cid"), "didn't refuse");
+}
+
 /// An attack by what can't attack.
 #[test]
 fn an_attack_that_is_expected_to_be_refused() {
@@ -1626,6 +1821,37 @@ fn an_attack_that_is_expected_to_be_refused() {
     };
     clean(&with("Wall of Stone"));
     fails(&with("Hill Giant"), "didn't refuse");
+    // (A declaration is refused as a whole.)
+    let block = |by: &str, attacker: &str| Op::Do {
+        seat: B,
+        turn: 1,
+        step: Step::DeclareBlockers,
+        act: Act::Block {
+            blocker: by.into(),
+            attacker: attacker.into(),
+        },
+    };
+    let blocks = |by: &[&str]| {
+        let attacker = "Underworld Cerberus";
+        let mut ops = vec![attack(attacker)];
+        ops.extend(by.iter().map(|n| block(n, attacker)));
+        ops.extend([
+            run(1, Step::EndOfCombat),
+            refused(Forbidden::Block(attacker.into())),
+            life(B, 14),
+        ]);
+        let of = |n: &'static str| (B, Battlefield, n, 1);
+        let cards = &[
+            (A, Battlefield, attacker, 1),
+            of("Memnite"),
+            of("Ornithopter"),
+            of("Hill Giant"),
+        ];
+        played(true, cards, ops)
+    };
+    clean(&blocks(&["Memnite", "Ornithopter"]));
+    let three = blocks(&["Memnite", "Ornithopter", "Hill Giant"]);
+    fails(&three, "didn't refuse");
 }
 
 /// A player who has protection given as the target: what the spell would have done is left
@@ -1724,6 +1950,43 @@ fn how_many_abilities() {
     clean(&has("Haste", 2));
     fails(&has("Haste", 1), "Haste");
     clean(&has("Flying", 0));
+}
+
+/// A text with its period is the whole ability, without it the beginning of one. (One that is
+/// quoted within a sentence has no period.)
+#[test]
+fn an_ability_by_its_text() {
+    let has = |name: &str, ability: &str, n| {
+        let cards = &[
+            (A, Battlefield, "Yavimaya Coast", 1),
+            (A, Battlefield, "Vraska, Betrayal's Sting", 1),
+            (B, Battlefield, "Silvercoat Lion", 1),
+        ];
+        let lion = vec![Target::Name("Silvercoat Lion".into())];
+        let (ability, when) = (ability.into(), None);
+        let (source, mana) = (None, false);
+        let treasure = Act::Activate {
+            source,
+            ability: "-2: Target creature becomes".into(),
+            mana,
+            targets: lion,
+            when,
+        };
+        let seat = if name == "Silvercoat Lion" { B } else { A };
+        let c = Op::Check(Check::Abilities {
+            seat,
+            name: name.into(),
+            ability,
+            n,
+        });
+        played(true, cards, vec![main_phase(A, treasure), end_of_main(), c])
+    };
+    clean(&has("Yavimaya Coast", "\"{T}: Add {C}.", 1));
+    clean(&has("Yavimaya Coast", "\"{T}: Add {G}", 1));
+    clean(&has("Yavimaya Coast", "\"{T}: Add {G}.", 0));
+    let treasure = "\"{T}, Sacrifice this artifact: Add one mana of any color.";
+    clean(&has("Silvercoat Lion", treasure, 1));
+    clean(&has("Yavimaya Coast", treasure, 0));
 }
 
 /// A commander that is the color its player chooses before the game is the one the deck needs,
@@ -1989,6 +2252,31 @@ fn what_to_craft_with() {
     clean(&played(true, &cards, ops));
 }
 
+/// The same one by one, if that many are needed.
+#[test]
+fn what_to_craft_with_one_by_one() {
+    let cards = with(
+        &[("Swamp", 6)],
+        &[
+            (A, Battlefield, "Visage of Dread", 1),
+            (A, Battlefield, "Silvercoat Lion", 1),
+            (A, Battlefield, "Grizzly Bears", 1),
+            (A, Battlefield, "Hill Giant", 1),
+        ],
+    );
+    let ops = vec![
+        activate("Craft"),
+        target(pick("Hill Giant")),
+        target(pick("Grizzly Bears")),
+        end_of_main(),
+        permanents(A, "Dread Osseosaur", 1),
+        permanents(A, "Silvercoat Lion", 1),
+        permanents(A, "Grizzly Bears", 0),
+        permanents(A, "Hill Giant", 0),
+    ];
+    clean(&played(true, &cards, ops));
+}
+
 /// "Your library, hand, and/or graveyard": in the graveyard, no; in the hand, yes; that card.
 #[test]
 fn where_to_look_one_by_one() {
@@ -2227,6 +2515,35 @@ fn new_targets_one_by_one() {
     };
     let o = copy([Say::No, Say::Yes], &[("Memnite", 0), ("Hill Giant", 1)]);
     clean(&o);
+}
+
+/// "None", to a question about the order of the copies nobody asks, before whether the copy has
+/// new targets.
+#[test]
+fn none_before_new_targets() {
+    let cards = with(
+        &[("Mountain", 3)],
+        &[
+            (A, Hand, "Lightning Bolt", 1),
+            (A, Hand, "Reverberate", 1),
+            (B, Battlefield, "Hill Giant", 1),
+        ],
+    );
+    let ops = vec![
+        bolt(),
+        cast(
+            A,
+            "Reverberate",
+            vec![Target::Name("Lightning Bolt".into())],
+        ),
+        choice(Say::Stop),
+        choice(Say::Yes),
+        target(pick("Hill Giant")),
+        end_of_main(),
+        life(B, 17),
+        permanents(B, "Hill Giant", 0),
+    ];
+    clean(&played(true, &cards, ops));
 }
 
 /// How many counters of each kind: all of them, or so many of this and that.

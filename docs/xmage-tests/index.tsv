@@ -704,7 +704,7 @@ cards/abilities/keywords/DevourTest#Wurm_NoDevour	pass
 cards/abilities/keywords/DevourTest#Wurm_OneDevour	pass		open: an answer nobody asked for
 cards/abilities/keywords/DevourTest#Wurm_ThreeDevour	pass		open: an answer nobody asked for
 cards/abilities/keywords/DevourTest#Wurm_TwoDevour	pass		open: an answer nobody asked for
-cards/abilities/keywords/DevourTest#hellionIllegalDevour	pass		
+cards/abilities/keywords/DevourTest#hellionIllegalDevour	fail		the game didn't refuse Refused { seat: None, what: Choice(Some("Darksteel Relic")) } (it refused []); what never came up…
 cards/abilities/keywords/DevourTest#hellionNoDevour	pass		
 cards/abilities/keywords/DevourTest#hellionOneDevour	pass		
 cards/abilities/keywords/DevourTest#hellionThreeDevour	pass		
@@ -920,7 +920,7 @@ cards/abilities/keywords/HexproofTest#test_AI_Logs	untranslated		the test method
 cards/abilities/keywords/HexproofTest#test_AI_MustTargetOnlyValid_1	untranslated		the test method aiPlayStep
 cards/abilities/keywords/HexproofTest#test_AI_MustTargetOnlyValid_2	untranslated		the test method aiPlayStep
 cards/abilities/keywords/HexproofTest#test_Human_CanTargetValid	pass		
-cards/abilities/keywords/HexproofTest#test_Human_CantTargetInvalid	pass		open: an answer nobody asked for
+cards/abilities/keywords/HexproofTest#test_Human_CantTargetInvalid	pass		
 cards/abilities/keywords/HexproofTest#test_RulesModificationForPlayers	untranslated		the test method aiPlayStep
 cards/abilities/keywords/HideawayTest#testBlinkWatcherForTomorrow	pass		
 cards/abilities/keywords/HideawayTest#testCanPlayLandIfNotPlayedLand	untranslated		the method getLandsPlayed of a player
@@ -3239,7 +3239,7 @@ cards/enchantments/NestOfScarabsTest#scarabs_ETBWithCountersTriggers	pass
 cards/enchantments/NestOfScarabsTest#scarabs_OpponentETBWithCountersNoTriggers	pass		
 cards/enchantments/NestOfScarabsTest#scarabs_SoulStinger_TwoCountersTwoTokens	pass		
 cards/enchantments/NowhereToRunTest#testHexproofOnCreatures	pass		
-cards/enchantments/NowhereToRunTest#testHexproofOnOtherPermanents	pass		open: an answer nobody asked for
+cards/enchantments/NowhereToRunTest#testHexproofOnOtherPermanents	pass		
 cards/enchantments/NowhereToRunTest#testWardOnOwnCreatures	pass		open: an answer nobody asked for
 cards/enchantments/NowhereToRunTest#testWardPreventingOnOpponentsCreatures	pass		
 cards/enchantments/OathOfLiegesTest#testOath_DoubleOath	pass		
@@ -3555,7 +3555,7 @@ cards/modal/OnlyOnceModeTest#test_OncePerGame	pass
 cards/modal/OnlyOnceModeTest#test_OncePerTurn	pass		
 cards/modal/PawPrintsTest#test_Choose113	pass		
 cards/modal/PawPrintsTest#test_Choose122	pass		
-cards/modal/PawPrintsTest#test_Choose123	pass		open: an answer nobody asked for (2 times)
+cards/modal/PawPrintsTest#test_Choose123	pass		
 cards/modal/PawPrintsTest#test_Choose1x5	pass		
 cards/modal/PawPrintsTest#test_Choose2111	pass		
 cards/modal/PawPrintsTest#test_Choose23	pass		
@@ -3805,9 +3805,9 @@ cards/replacement/ZoneChangeReplacementTest#testPermanentNewInstanceAndKumano	pa
 cards/replacement/ZoneChangeReplacementTest#testWhipOfErebos	pass		
 cards/replacement/ZoneChangeReplacementTest#testWhipOfErebosTransformPlaneswalker	pass		
 cards/replacement/canttarget/CanopyCoverTest#testCantBeTargetedWithAbilities	pass		
-cards/replacement/canttarget/CanopyCoverTest#testCantBeTargetedWithSpells	pass		open: an answer nobody asked for
+cards/replacement/canttarget/CanopyCoverTest#testCantBeTargetedWithSpells	pass		
 cards/replacement/canttarget/DenseFoliageTest#testAbilityCanTarget	pass		
-cards/replacement/canttarget/DenseFoliageTest#testSpellCantTarget	pass		open: an answer nobody asked for
+cards/replacement/canttarget/DenseFoliageTest#testSpellCantTarget	pass		
 cards/replacement/canttarget/GaeasRevengeTest#testGreenCanTargetWithAnAbilitiy	pass		
 cards/replacement/canttarget/GaeasRevengeTest#testGreenCanTargetWithSpells	pass		
 cards/replacement/entersBattlefield/BlueLoyalRaptorTests#testCounterTypeAdding	pass		
@@ -4009,7 +4009,7 @@ cards/rules/CantBeSacrificedTest#testAssaultSuitWithSacSourceCost	pass
 cards/rules/CantBeSacrificedTest#testJonIrenicusWithSacSourceCost	pass		
 cards/rules/CantBeTargetTest#testVinesofVastwood	pass		open: an answer nobody asked for
 cards/rules/CantCastTest#testAlhammarret	pass		open: an answer nobody asked for
-cards/rules/CantCastTest#testEtherswornCanonist	pass		
+cards/rules/CantCastTest#testEtherswornCanonist	pass		open: an answer nobody asked for
 cards/rules/CantCastTest#testPanic	pass		
 cards/rules/CantCastTest#testVoidWinnowerEvenSpell	pass		
 cards/rules/CantCastTest#testVoidWinnowerEvenSpellWithX	pass		
@@ -4986,7 +4986,7 @@ cards/single/dka/DungeonGeistsTest#testCard1	pass
 cards/single/dka/DungeonGeistsTest#testCard2	pass		
 cards/single/dka/DungeonGeistsTest#testWithBlink	pass		
 cards/single/dka/ElbrusTheBindingBladeTest#testCard	pass		
-cards/single/dka/FaithsShieldTest#testCard	pass		open: an answer nobody asked for
+cards/single/dka/FaithsShieldTest#testCard	pass		
 cards/single/dka/FaithsShieldTest#testCardExile1	pass		open: an illegal attack or block
 cards/single/dka/FeedThePackTest#testCard	pass		
 cards/single/dka/FiendOfTheShadowsTest#testCard	pass		
@@ -5958,7 +5958,7 @@ cards/single/ltr/GlamdringTest#canCastForFree	pass
 cards/single/ltr/GlamdringTest#enoughCardsInGraveyardToCastInGarruksWake	pass		
 cards/single/ltr/GlamdringTest#tooExpensiveToCastForFree	untranslated		a test expecting an error that isn't of the rules
 cards/single/ltr/GoldberryRiverDaughterTest#testCounterAlreadyOnGoldberry	pass		
-cards/single/ltr/GoldberryRiverDaughterTest#testHappyPath	pass		open: an answer nobody asked for
+cards/single/ltr/GoldberryRiverDaughterTest#testHappyPath	pass		
 cards/single/ltr/GoldberryRiverDaughterTest#testM1M1Counters	pass		
 cards/single/ltr/GoldberryRiverDaughterTest#testNoCounters	pass		
 cards/single/ltr/GoldberryRiverDaughterTest#testNotMovingCounter	pass		
@@ -6669,12 +6669,12 @@ cards/single/msc/HeroicReturnTest#test_Attacked_NonHeroGetsNoCounters	pass
 cards/single/msc/HeroicReturnTest#test_NotAttacked_FullCost	pass		
 cards/single/msc/HulksThunderclapTest#test_BeholdDeclined_NothingToDestroyOnBattlefield	pass		open: an answer nobody asked for
 cards/single/msc/HulksThunderclapTest#test_BeholdNotPaid_ArtifactSurvives	pass		
-cards/single/msc/HulksThunderclapTest#test_BeholdPaid_ArtifactCreatureIsNotAValidTarget	pass		open: an answer nobody asked for
+cards/single/msc/HulksThunderclapTest#test_BeholdPaid_ArtifactCreatureIsNotAValidTarget	pass		
 cards/single/msc/HulksThunderclapTest#test_BeholdPaid_DestroysArtifact	pass		
 cards/single/msc/HulksThunderclapTest#test_BeholdPaid_DestroysEnchantment	pass		
 cards/single/msc/HulksThunderclapTest#test_BeholdPaid_RevealFromHand	pass		
 cards/single/msc/HulksThunderclapTest#test_Copy_KeepsTheAdditionalCostAsPaid	pass		
-cards/single/msc/HulksThunderclapTest#test_Damage_CannotChooseTheSameCreatureTwice	pass		open: an answer nobody asked for (2 times)
+cards/single/msc/HulksThunderclapTest#test_Damage_CannotChooseTheSameCreatureTwice	pass		
 cards/single/msc/HulksThunderclapTest#test_Damage_DealtByTheCreature	pass		
 cards/single/msc/HulksThunderclapTest#test_Damage_UsesPowerOnResolution	pass		open: an answer nobody asked for
 cards/single/msc/HulksThunderclapTest#test_IllegalTarget_ArtifactGone	pass		
@@ -6988,7 +6988,7 @@ cards/single/ori/ThopterSpyNetworkTest#NotArtifactNoTrigger	pass
 cards/single/ori/ThopterSpyNetworkTest#Simple	pass		
 cards/single/ori/ThopterSpyNetworkTest#TwoAttackOneTrigger	pass		
 cards/single/otc/BladegriffPrototypeTest#test_CanTargetOwn	pass		
-cards/single/otc/BladegriffPrototypeTest#test_CantTargetYours	pass		open: an answer nobody asked for
+cards/single/otc/BladegriffPrototypeTest#test_CantTargetYours	pass		
 cards/single/otc/CataclysmicProspectingTest#test_Two_Desert	pass		
 cards/single/otc/CataclysmicProspectingTest#test_Zero_Desert	pass		
 cards/single/otc/DuneChanterTest#test_Deserts_All_Zones	untranslated		the test method runCode
@@ -7516,7 +7516,7 @@ cards/single/tle/FireLordOzaiTest#test_EachActivationAllowsOne	pass
 cards/single/tle/FireLordOzaiTest#test_PlayLandThenOthersNotPlayable	pass		
 cards/single/tle/StormOfMemoriesTest#test_StormCopyCastsAndOriginalDeclines	pass		
 cards/single/tmc/CaseyAndRaphHotheadsTest#testBothModesDifferentPlayers	pass		
-cards/single/tmc/CaseyAndRaphHotheadsTest#testBothModesSamePlayer	pass		open: an answer nobody asked for
+cards/single/tmc/CaseyAndRaphHotheadsTest#testBothModesSamePlayer	pass		
 cards/single/tmc/CaseyAndRaphHotheadsTest#testExileModeCastOnAnotherPlayersTurn	pass		
 cards/single/tmc/CaseyAndRaphHotheadsTest#testExileModeCastSpellForFree	pass		
 cards/single/tmc/CaseyAndRaphHotheadsTest#testExileModeEndsAtThatPlayersEndStep	pass		
@@ -7997,7 +7997,7 @@ cards/single/woe/CurseOfTheWerefoxTest#noTokenCreated	pass
 cards/single/woe/CurseOfTheWerefoxTest#usualBehavior	pass		open: an answer nobody asked for
 cards/single/woe/DecadentDragonTest#test_MDFC_And_Split	pass		
 cards/single/woe/FaerieFencingTest#testEffect	pass		
-cards/single/woe/GracefulTakedownTest#cantDamageWithTwoNonEnchanted	pass		open: an answer nobody asked for
+cards/single/woe/GracefulTakedownTest#cantDamageWithTwoNonEnchanted	pass		
 cards/single/woe/GracefulTakedownTest#oneCreatureDealingDamage	pass		
 cards/single/woe/GracefulTakedownTest#twoCreaturesDealingDamage	pass		
 cards/single/woe/HeartflameDuelistTest#lifelinkOnPermanent	pass		
@@ -8725,7 +8725,7 @@ combat/AttackBlockRestrictionsTest#tromokratisNotBlockedByAllMultipleBlockersAI	
 combat/AttackBlockRestrictionsTest#underworldCerberusBlockedByOneTest	pass		
 combat/AttackBlockRestrictionsTest#underworldCerberusBlockedByTenTest	pass		
 combat/AttackBlockRestrictionsTest#underworldCerberusBlockedByThreeTest	pass		
-combat/AttackBlockRestrictionsTest#underworldCerberusBlockedByTwoTest	pass		
+combat/AttackBlockRestrictionsTest#underworldCerberusBlockedByTwoTest	pass		open: an illegal attack or block
 combat/AttackLimitTest#test_LimitAndEnterAttacking_CavernsOfDespair	pass		
 combat/AttackLimitTest#test_LimitAndEnterAttacking_Crawlspace	pass		
 combat/AttackLimitTest#test_LimitAndEnterAttacking_DuelingGrounds	pass		
@@ -9437,7 +9437,7 @@ testapi/PlayerExpectedErrorsApiTest#blockerNotFoundIndexOutOfRangeTest	untransla
 testapi/PlayerExpectedErrorsApiTest#blockerNotFoundTest	untranslated		a test expecting an error that isn't of the rules
 testapi/PlayerExpectedErrorsApiTest#cantBlockAnotherTest	untranslated		a test expecting an error that isn't of the rules
 testapi/PlayerExpectedErrorsApiTest#maximumBlockNotReachedTest	untranslated		a test expecting an error that isn't of the rules
-testapi/PlayerExpectedErrorsApiTest#minimumBlockNotReachedTest	pass		
+testapi/PlayerExpectedErrorsApiTest#minimumBlockNotReachedTest	pass		open: an illegal attack or block
 testapi/WaitStackResolvedApiTest#test_Abilities	pass		
 testapi/WaitStackResolvedApiTest#test_Spells	pass		
 turnmod/ExtraTurnsTest#test_EmrakulMustGiveExtraTurn_OnOpponentTurn	untranslated		the test method runCode
@@ -9534,5 +9534,3 @@ utils/RandomTest#test_GenerateRandomPng	ignored
 utils/RandomTest#test_SeedAndSameRandomDecks	untranslated		the base class (none)
 utils/RandomTest#test_SeedAndSameResults	untranslated		the base class (none)
 utils/RandomTest#test_SeededCardPickUsesCollectionOrder	untranslated		the base class (none)
-utils/ZipFilesReadWriteTest#test_Read	untranslated		the base class (none)
-utils/ZipFilesReadWriteTest#test_write	untranslated		the base class (none)

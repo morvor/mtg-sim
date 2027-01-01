@@ -1,6 +1,6 @@
 //! Plays a [`Scenario`] with the engine and compares its checks.
 
-use super::ask::{has_name, is_named, seat, Declared, Queued, Script, ScriptedPlayer};
+use super::ask::{has_name, is_named, names, seat, Declared, Queued, Script, ScriptedPlayer};
 use super::{
     text, Act, Among, Attack, Check, Forbidden, Later, Name, Op, Placement, Queue, Refused, Say,
     Scenario, Seat, Step, Target, When, Where,
@@ -12,7 +12,7 @@ use mtg_engine::decision::{Action, Agent, SpecialAction};
 use mtg_engine::game::{AttackSide, Game, GameConfig, GameResult, Variant};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
-use mtg_engine::object::{CastMethod, FaceState, ObjKind, Zone};
+use mtg_engine::object::{CastMethod, FaceState, GameObject, ObjKind, Zone};
 use mtg_engine::turn::Stage;
 use mtg_engine::types::*;
 use std::sync::{Arc, Mutex};
@@ -131,6 +131,8 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
         chapters: vec![],
         refusals: vec![],
         doing: String::new(),
+        with: vec![],
+        on_stack_before: Default::default(),
         tries,
         turns: has(s, rolls_back).then(Default::default),
     };
@@ -151,6 +153,7 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
         match s.ops.get(end) {
             Some(Op::Run { turn, step }) => {
                 r.refusals.clear();
+                r.script().turned_away.clear();
                 r.run_until(*turn, *step);
                 let (left, unused) = r.left();
                 r.failures.extend(left);
@@ -243,6 +246,12 @@ struct Runner {
     refusals: Vec<Refusal>,
     /// The action a player is taking, as scenarios say it.
     doing: String,
+    /// What the scenario says with that action (see [`Queued::with`]), as [`Runner::left`]
+    /// records it if nobody asks.
+    with: Vec<String>,
+    /// The spells and abilities on the stack whose targets were looked at
+    /// ([`Runner::passed_over`]).
+    on_stack_before: std::collections::BTreeSet<ObjectId>,
     /// The scenario tries what the rules don't allow: what it does with a target it can't
     /// have isn't done.
     tries: bool,
@@ -256,6 +265,28 @@ struct Refusal {
     what: Forbidden,
     /// As in [`Runner::failures`], the scenario's failures or [`Runner::loose`].
     record: String,
+    /// Whether it was there to be refused: the card or ability where the player could have
+    /// used it if the rules let them, or the thing they chose as they had to choose one. If
+    /// not, the game refused nothing: the scenario asked for what didn't come up in it.
+    there: bool,
+    /// The records of the answers that went with it, which nobody asks for.
+    with: Vec<String>,
+}
+
+/// Whether the card has that name, or a face of it has.
+fn is_face(c: &CardDef, name: &str) -> bool {
+    let mut faces = c.faces.iter().map(|f| &f.chars.name);
+    c.name.eq_ignore_ascii_case(name) || faces.any(|n| n.eq_ignore_ascii_case(name))
+}
+
+/// The record of an answer nobody asked for.
+fn never_asked(seat: usize, queue: Queue, x: &Say) -> String {
+    let kind = match queue {
+        Queue::Target => "target ",
+        Queue::Mode => "mode ",
+        Queue::Choice => "",
+    };
+    format!("P{seat} was never asked for {kind}{x:?}")
 }
 
 type Checked = Result<(), String>;
@@ -286,6 +317,7 @@ impl Runner {
                         turn: *turn,
                         step: *step,
                         act: act.clone(),
+                        with: vec![],
                     });
                 }
                 Op::Answer {
@@ -303,6 +335,11 @@ impl Runner {
                 Op::Answer { seat, queue, say } => {
                     let mut s = self.script();
                     let p = &mut s.players[*seat as usize];
+                    let deed =
+                        |q: &&mut Queued| !matches!(q.act, Act::WaitStack { .. } | Act::Check(_));
+                    if let Some(q) = p.acts.iter_mut().rev().find(deed) {
+                        q.with.push((*queue, say.clone()));
+                    }
                     match queue {
                         Queue::Target => p.targets.push(say.clone()),
                         Queue::Mode => p.modes.push(say.clone()),
@@ -474,11 +511,13 @@ impl Runner {
     fn expect_refused(&mut self, x: &Refused) {
         self.checked = true;
         let misfits = std::mem::take(&mut self.script().misfits);
-        // (Before the answers nobody asked for: of a misfit both are seen.)
+        // (Before the answers no question took: it's the plainer refusal.)
         let misfits = misfits.into_iter().map(|(p, name, record)| Refusal {
             seat: p.0,
             what: Forbidden::Choice(Some(name)),
             record,
+            there: true,
+            with: vec![],
         });
         self.refusals.splice(0..0, misfits);
         let fits = |r: &Refusal| {
@@ -498,27 +537,28 @@ impl Runner {
                 _ => false,
             }
         };
-        let Some(i) = self.refusals.iter().position(fits) else {
-            let seen: Vec<_> = self.refusals.iter().map(|r| &r.record).collect();
-            let why = format!("the game didn't refuse {x:?} (it refused {seen:?})");
+        let Some(i) = self.refusals.iter().position(|r| r.there && fits(r)) else {
+            let records = |there: bool| {
+                let of = self.refusals.iter().filter(|r| r.there == there);
+                of.map(|r| r.record.as_str()).collect::<Vec<_>>()
+            };
+            let (seen, not) = (records(true), records(false));
+            let mut why = format!("the game didn't refuse {x:?} (it refused {seen:?})");
+            if !not.is_empty() {
+                why += &format!("; what never came up isn't refused: {not:?}");
+            }
             self.failures.push(why);
             return;
         };
         let r = self.refusals.remove(i);
-        if let Forbidden::Act(a) = &r.what {
-            if !self.recognised(a) {
-                let why = format!("nothing to do is {a:?}");
-                self.loose.push((Loose::Nothing, why));
-            }
-        }
+        let trace = format!("refused, as expected: {}", r.record);
+        self.script().trace.push(trace);
         self.failures.retain(|f| *f != r.record);
         self.script().failures.retain(|f| *f != r.record);
-        // (Nobody asks for the answers that went with it.)
-        let deed = !matches!(r.what, Forbidden::Choice(_));
-        let who = format!("P{} was never asked", r.seat);
-        self.loose.retain(|(k, what)| {
-            *what != r.record && !(deed && *k == Loose::Answer && what.starts_with(&who))
-        });
+        for record in [&r.record].into_iter().chain(&r.with) {
+            let i = self.loose.iter().position(|(_, what)| what == record);
+            i.map(|i| self.loose.remove(i));
+        }
     }
 
     /// Back to the beginning of this turn, or of the one that many turns before it: the
@@ -630,13 +670,17 @@ impl Runner {
                 })
                 .collect(),
         };
-        // (A scenario may well try what the rules don't allow; the checks say what comes of it.)
-        for (p, w, what) in wrong {
-            let record = format!("{} {w}", self.at());
+        // (A scenario may well try what the rules don't allow; the checks say what comes of it.
+        // A declaration is refused as a whole.)
+        let at = self.at();
+        let all: Vec<String> = wrong.iter().map(|(_, w, _)| format!("{at} {w}")).collect();
+        for ((p, _, what), record) in wrong.into_iter().zip(all.clone()) {
             self.refusals.push(Refusal {
                 seat: p.0,
                 what,
                 record: record.clone(),
+                there: true,
+                with: all.clone(),
             });
             self.loose.push((Loose::Declaration, record));
         }
@@ -696,18 +740,85 @@ impl Runner {
         self.failures.push(format!("{at} {what}"));
     }
 
-    /// The game doesn't allow `p` the action they're taking.
-    fn refuse(&mut self, p: PlayerId, what: String) {
+    /// The game doesn't allow `p` the action they're taking (`there`: see [`Refusal`]).
+    fn refuse(&mut self, p: PlayerId, what: String, there: bool) {
         self.fail(what);
         self.refusals.push(Refusal {
             seat: p.0,
             what: Forbidden::Act(self.doing.clone()),
             record: self.failures.last().cloned().unwrap_or_default(),
+            there,
+            with: self.with.clone(),
         });
+    }
+
+    /// A target that had nothing to choose from isn't asked for ("up to one", of a trigger):
+    /// what its player would have chosen next, if that's there, can't be the target.
+    fn passed_over(&mut self) {
+        for id in self.g.stack.clone() {
+            if !self.on_stack_before.insert(id) {
+                continue;
+            }
+            let (body, o) = (self.g.stack_body(id), self.g.obj(id));
+            let p = o.controller;
+            let chosen = o.stack.iter().flat_map(|s| &s.chosen);
+            let mut s = self.script.lock().unwrap_or_else(|e| e.into_inner());
+            let passed = chosen.into_iter().any(|m| {
+                let specs = match (m.mode, &body.modal) {
+                    (Some(i), Some(modal)) => modal.modes.get(i).map(|x| &x.targets),
+                    _ => Some(&body.targets),
+                };
+                specs.into_iter().flatten().enumerate().any(|(i, spec)| {
+                    let asked =
+                        |(of, t): &(ObjectId, String)| *of == id && t.starts_with(&spec.text);
+                    m.targets.get(i).is_none_or(Vec::is_empty) && !s.targets_asked.iter().any(asked)
+                })
+            });
+            let next = s.players[p.idx()].targets.first().cloned();
+            if let Some(next) = next.filter(|_| passed) {
+                if names(&next).is_some_and(|n| s.are_there(&self.g, &n, false)) {
+                    s.turned_away.push((p, next));
+                }
+            }
+        }
+    }
+
+    /// Whether there is what `p` tries to do, whether or not the rules let them: a card where one
+    /// can be cast or played from (not one in play, or deep in a library), or an ability (of
+    /// `source`) of a permanent of theirs, or of a card of theirs elsewhere if it works there.
+    fn there_to_do(&self, p: PlayerId, source: Option<&str>) -> bool {
+        let g = &self.g;
+        if self.doing.starts_with("Cast ") || self.doing.starts_with("Play ") {
+            let top = g.library_top(p);
+            let there = |o: &GameObject| match o.zone {
+                Zone::Library(_) => top == Some(o.id),
+                Zone::Battlefield | Zone::Stack | Zone::Outside(_) => false,
+                _ => true,
+            };
+            return self.names_a_deed(&self.doing, |o| there(o) && g.is_live(o.id));
+        }
+        let of = |o: &GameObject| g.is_live(o.id) && source.is_none_or(|n| self.named(o.id, n));
+        let any = |o: &GameObject| self.printed(o.id).contains("player may activate");
+        let in_play = |o: &GameObject| o.zone == Zone::Battlefield;
+        self.names_a_deed(&self.doing, |o| {
+            in_play(o) && (o.controller == p || any(o)) && of(o)
+        }) || g.objects.iter().any(|o| {
+            let works = |a: &mtg_engine::ability::Ability| match &a.kind {
+                AbilityKind::Activated(x) => {
+                    g.ability_functions(o, x.zone, false)
+                        && text::ability_fit(&self.doing, a, &o.chars.name) > 0
+                }
+                _ => false,
+            };
+            !in_play(o) && o.owner == p && of(o) && o.chars.abilities.iter().any(works)
+        })
     }
 
     /// `p` has priority: what they do in this step next.
     fn priority(&mut self, p: PlayerId) {
+        if self.tries {
+            self.passed_over();
+        }
         let (turn, step) = (self.g.turn.number, self.g.turn.step);
         let mut i = 0;
         loop {
@@ -719,6 +830,8 @@ impl Runner {
                 i += 1;
                 continue;
             }
+            let with = q.with.iter();
+            self.with = with.map(|(k, x)| never_asked(p.idx(), *k, x)).collect();
             match &q.act {
                 Act::WaitStack { one } => {
                     let empty = self.g.stack.is_empty();
@@ -772,6 +885,7 @@ impl Runner {
                             turn: *turn,
                             step: *step,
                             act: act.clone(),
+                            with: vec![],
                         };
                         self.script().players[*seat as usize].acts.insert(0, q);
                     }
@@ -787,7 +901,7 @@ impl Runner {
                     let a = self.land(p, card, &acts);
                     self.script().players[p.idx()].doing = Some(card.clone());
                     self.doing = format!("Play {card}");
-                    self.take(p, a, format!("play {card}"), vec![]);
+                    self.take(p, a, format!("play {card}"), vec![], None);
                     self.script().players[p.idx()].doing = None;
                     return;
                 }
@@ -812,7 +926,7 @@ impl Runner {
                         .as_deref()
                         .map(|h| format!(" ({h})"))
                         .unwrap_or_default();
-                    self.take(p, a, format!("cast {card}{how}"), targets.clone());
+                    self.take(p, a, format!("cast {card}{how}"), targets.clone(), None);
                     return;
                 }
                 Act::Activate {
@@ -838,7 +952,7 @@ impl Runner {
                         Some(s) => format!("activate {s}: {ability}"),
                         None => format!("activate {ability}"),
                     };
-                    self.take(p, a, what, targets.clone());
+                    self.take(p, a, what, targets.clone(), source.as_deref());
                     self.script().players[p.idx()].doing = None;
                     return;
                 }
@@ -847,11 +961,20 @@ impl Runner {
         self.g.take_action(p, Action::Pass);
     }
 
-    /// Takes an action with its targets, or records that it can't be taken.
-    fn take(&mut self, p: PlayerId, a: Option<Action>, what: String, targets: Vec<Target>) {
+    /// Takes an action (of `source`, if it's said) with its targets, or records that it can't be
+    /// taken.
+    fn take(
+        &mut self,
+        p: PlayerId,
+        a: Option<Action>,
+        what: String,
+        targets: Vec<Target>,
+        source: Option<&str>,
+    ) {
         let Some(a) = a else {
             let at = self.at();
-            self.refuse(p, format!("{p} can't {what}"));
+            let there = self.there_to_do(p, source);
+            self.refuse(p, format!("{p} can't {what}"), there);
             let mut could: Vec<String> = self
                 .g
                 .activatable_abilities(p)
@@ -904,7 +1027,7 @@ impl Runner {
             }
             // (What the answer that doesn't fit makes of it, below.)
             Err(_) if self.tries && !self.script().misfits.is_empty() => {}
-            Err(e) => self.refuse(p, format!("{p} can't {what}: {}", e.0)),
+            Err(e) => self.refuse(p, format!("{p} can't {what}: {}", e.0), true),
         }
         if self.tries && self.misfits_of_action(p, &before) {
             self.script().players[p.idx()].given.clear();
@@ -920,7 +1043,14 @@ impl Runner {
                 let record = format!("{} {what}", self.at());
                 self.loose.push((Loose::Declaration, record));
             } else {
-                self.refuse(p, what);
+                let there = left.iter().all(|t| match t {
+                    Target::Name(n) | Target::Amount(n, _) => {
+                        let n = std::slice::from_ref(n);
+                        self.script().are_there(&self.g, n, false)
+                    }
+                    Target::Player(_) | Target::Mode(_) => true,
+                });
+                self.refuse(p, what, there);
             }
             if let Some(g) = before {
                 self.g.roll_back(g);
@@ -940,8 +1070,13 @@ impl Runner {
         }
         let doing = Forbidden::Act(self.doing.clone());
         for (seat, what) in [(who.0, Forbidden::Choice(Some(name))), (p.0, doing)] {
-            let record = record.clone();
-            self.refusals.push(Refusal { seat, what, record });
+            self.refusals.push(Refusal {
+                seat,
+                what,
+                record: record.clone(),
+                there: true,
+                with: self.with.clone(),
+            });
         }
         if let Some(g) = before {
             self.g.roll_back(g.clone());
@@ -1423,6 +1558,7 @@ impl Runner {
         let mut s = self.script();
         let (mut left, mut unused) = (Vec::new(), Vec::new());
         let refused = std::mem::take(&mut s.refused);
+        let turned_away = std::mem::take(&mut s.turned_away);
         for (i, p) in s.players.iter_mut().enumerate() {
             for q in p.acts.drain(..) {
                 let what = describe(&q.act);
@@ -1443,29 +1579,30 @@ impl Runner {
                             seat: i as Seat,
                             what,
                             record,
+                            there: true,
+                            with: vec![],
                         });
                     }
                     false => left.push(format!("P{i} never did {what}")),
                 }
             }
             let queues = [
-                ("target ", &mut p.targets),
-                ("mode ", &mut p.modes),
-                ("", &mut p.choices),
+                (Queue::Target, &mut p.targets),
+                (Queue::Mode, &mut p.modes),
+                (Queue::Choice, &mut p.choices),
             ];
-            for (kind, q) in queues {
+            for (queue, q) in queues {
                 let mut asked = |x: Say| {
-                    let what = format!("P{i} was never asked for {kind}{x:?}");
-                    let name = match &x {
-                        Say::Pick(v) => v.first().cloned(),
-                        Say::PickAmount(n, _) => Some(n.clone()),
-                        Say::Number(n) => Some(n.to_string()),
-                        _ => None,
-                    };
+                    let what = never_asked(i, queue, &x);
+                    let away = (PlayerId(i as u8), x);
+                    let there = turned_away.contains(&away);
+                    let name = names(&away.1).map(|v| v.join("^"));
                     refusals.push(Refusal {
                         seat: i as Seat,
                         what: Forbidden::Choice(name),
                         record: what.clone(),
+                        there,
+                        with: vec![],
                     });
                     (Loose::Answer, what)
                 };
@@ -1527,16 +1664,8 @@ impl Runner {
 
     /// Whether a card in this game has that name, or a face of one.
     fn is_card(&self, name: &str) -> bool {
-        self.g
-            .objects
-            .iter()
-            .filter_map(|o| o.card.as_ref())
-            .any(|c| {
-                c.name.eq_ignore_ascii_case(name)
-                    || c.faces
-                        .iter()
-                        .any(|f| f.chars.name.eq_ignore_ascii_case(name))
-            })
+        let mut cards = self.g.objects.iter().filter_map(|o| o.card.as_ref());
+        cards.any(|c| is_face(c, name))
     }
 
     /// Whether the name is of something in this game: a card there is, an object there was, a
@@ -1566,15 +1695,24 @@ impl Runner {
     /// Whether a text names something a player could do in this game, whether they can now
     /// or not: casting or playing a card there is, or an ability a card there has.
     fn recognised(&self, want: &str) -> bool {
+        self.names_a_deed(want, |_| true)
+    }
+
+    /// [`Runner::recognised`], with one of these objects.
+    fn names_a_deed(&self, want: &str, of: impl Fn(&GameObject) -> bool) -> bool {
+        let of = || self.g.objects.iter().filter(|o| of(o));
         let begins = |c: &str| {
-            let c = c.to_lowercase();
-            !c.is_empty()
-                && self.g.objects.iter().any(|o| {
+            let low = c.to_lowercase();
+            !low.is_empty()
+                && of().any(|o| {
                     let names = o.card.iter().flat_map(|d| {
                         let faces = d.faces.iter().map(|f| f.chars.name.to_string());
                         faces.chain([d.name.to_string()])
                     });
-                    names.into_iter().any(|n| n.to_lowercase().starts_with(&c))
+                    let begin = names
+                        .into_iter()
+                        .any(|n| n.to_lowercase().starts_with(&low));
+                    begin || c.starts_with('@') && self.named(o.id, c)
                 })
         };
         if let Some(c) = want.strip_prefix("Cast ") {
@@ -1585,7 +1723,7 @@ impl Runner {
         if let Some(c) = want.strip_prefix("Play ") {
             return begins(c);
         }
-        if self.is_card(want) {
+        if of().any(|o| o.card.as_ref().is_some_and(|c| is_face(c, want))) {
             return true;
         }
         let (label, want) = match want.strip_prefix('@').and_then(|w| w.split_once(' ')) {
@@ -1596,7 +1734,7 @@ impl Runner {
             return false;
         };
         let low = want.to_lowercase();
-        self.g.objects.iter().any(|o| {
+        of().any(|o| {
             if label.is_some_and(|l| self.g.current(l) != self.g.current(o.id)) {
                 return false;
             }
@@ -2194,7 +2332,8 @@ fn has_keyword(g: &Game, id: ObjectId, keyword: &str) -> Result<bool, String> {
 }
 
 /// How many abilities of that kind the permanent has: a keyword, `activated` (but for mana
-/// abilities), `chapter`, or with a quotation mark, those whose text begins with the rest.
+/// abilities), `chapter`, or with a quotation mark, those whose text begins with the rest (or
+/// is the rest, if that ends with a period).
 fn count_abilities(g: &Game, id: ObjectId, what: &str) -> Result<u32, String> {
     let o = g.obj(id);
     let name = o.chars.name.to_string();
@@ -2202,11 +2341,14 @@ fn count_abilities(g: &Game, id: ObjectId, what: &str) -> Result<u32, String> {
         o.chars.abilities.iter().filter(|a| is(a)).count() as u32
     };
     if let Some(t) = what.strip_prefix('"') {
-        // (A quoted ability may end a sentence of the card that grants it: no period of its own.)
         let t = text::plain(t, &[&name]);
-        let t = t.trim_end_matches('.');
         return Ok(count(&|a| {
-            text::plain(&text::ability(a), &[&name]).starts_with(t)
+            let have = text::plain(&text::ability(a), &[&name]);
+            match t.strip_suffix('.') {
+                // (A quoted ability within a sentence has no period of its own.)
+                Some(all) => have.trim_end_matches(['.', ',']) == all,
+                None => have.starts_with(&t),
+            }
         }));
     }
     if what == "activated" {
