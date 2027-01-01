@@ -247,15 +247,20 @@ pub fn detect_batch(g: &mut Game, batch: &[Event]) {
     }
 }
 
-/// The player who gets a designation when `leaving`, who has it, leaves the game: of the active
-/// player and then the other players in turn order, the first still in the game who `can` have it
-/// (CR 726.4, 727.4; register `monarchs-successor-when-the-active-player-cant`). `None` if no
-/// player can.
-fn successor(g: &Game, leaving: PlayerId, can: fn(&Game, PlayerId) -> bool) -> Option<PlayerId> {
+/// The player who gets a designation when `leaving`, who has it, leaves the game: the
+/// active player, or — if the active player is the one leaving, there is no active player, or
+/// the active player can't get it — the next player in turn order still in the game who `can`
+/// (CR 726.4, 727.4; for the monarch, interpretation
+/// `monarch-left-to-the-next-player-who-can`). `None` if no player is left who can.
+fn successor(
+    g: &Game,
+    leaving: PlayerId,
+    can: impl Fn(&Game, PlayerId) -> bool,
+) -> Option<PlayerId> {
     let active = g.turn.active;
-    let others = (1..=g.players.len()).map(|i| g.seat_in_turn_order(active, i));
+    let n = g.players.len();
     std::iter::once(active)
-        .chain(others)
+        .chain((1..=n).map(|i| g.seat_in_turn_order(active, i)))
         .find(|q| *q != leaving && g.player(*q).in_game() && can(g, *q))
 }
 

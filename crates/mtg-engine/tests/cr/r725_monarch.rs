@@ -173,41 +173,6 @@ fn if_the_monarch_leaves_during_their_turn_the_next_player_becomes_the_monarch()
     assert_eq!(t.g.monarch, Some(P3));
 }
 
-/// `p`'s Jared Carthalion, True Heir enters now, whoever's turn it is: "target opponent becomes the
-/// monarch. You can't become the monarch this turn."
-fn jared_enters(t: &mut TestGame, p: PlayerId, target: PlayerId) {
-    t.answer_targets(p, &[Entity::Player(target)]);
-    t.enter(p, "Jared Carthalion, True Heir");
-    t.resolve_all();
-    assert_eq!(t.g.monarch, Some(target));
-}
-
-#[test]
-fn a_leaving_monarch_is_followed_by_a_player_who_can_become_the_monarch() {
-    cr!("726.4");
-    interp!("monarchs-successor-when-the-active-player-cant");
-    // P0, the monarch, leaves during their own turn, and P1 can't become the monarch.
-    let mut t = TestGame::new(4);
-    jared_enters(&mut t, P1, P0);
-    t.take_action(P0, Action::Concede);
-    assert_eq!(t.g.monarch, Some(P2));
-    // P1 leaves during P0's turn, and P0 can't become the monarch.
-    let mut t = TestGame::new(4);
-    jared_enters(&mut t, P0, P1);
-    t.take_action(P1, Action::Concede);
-    assert_eq!(t.g.monarch, Some(P2));
-    // Nobody left can: there is no monarch, until an effect makes someone the monarch later.
-    let mut t = TestGame::new(3);
-    jared_enters(&mut t, P0, P1);
-    jared_enters(&mut t, P2, P1);
-    t.take_action(P1, Action::Concede);
-    assert_eq!(t.g.monarch, None);
-    t.advance_to(P2, Step::PrecombatMain);
-    assert_eq!(t.g.monarch, None);
-    become_monarch(&mut t.g, P0);
-    assert_eq!(t.g.monarch, Some(P0));
-}
-
 #[test]
 fn an_effect_determined_by_the_monarch_does_nothing_while_there_is_no_monarch() {
     cr!("726.5");

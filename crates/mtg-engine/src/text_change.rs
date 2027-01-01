@@ -454,20 +454,41 @@ fn replace_word(text: &str, from: &str, to: &str) -> String {
     out
 }
 
+/// The names `card` has as a nonlegendary creature card, including those of the faces of a
+/// multi-faced card (CR 612.7); none for a token.
+fn nonlegendary_creature_faces(card: &mtg_data::scryfall::ScryfallCard) -> Vec<String> {
+    if !card.is_playable_card() {
+        return vec![];
+    }
+    let of_creature = |f: &mtg_data::scryfall::CardFace| {
+        let ty = f.type_line.as_deref().unwrap_or("");
+        let ty = ty.split('\u{2014}').next().unwrap_or("");
+        ty.split_whitespace().any(|w| w == "Creature")
+            && !ty.split_whitespace().any(|w| w == "Legendary")
+    };
+    let faces = card.faces().into_iter().filter(of_creature);
+    faces.map(|f| f.name.to_string()).collect()
+}
+
 /// True if `n` is the name of a nonlegendary creature card in the Oracle card reference,
 /// including faces of multi-faced cards but not tokens (CR 612.7).
 pub fn is_nonlegendary_creature_name(n: &str) -> bool {
-    let Some(c) = mtg_data::cards().by_name(n) else {
-        return false;
-    };
-    c.is_playable_card()
-        && c.faces().iter().any(|f| {
-            let ty = f.type_line.as_deref().unwrap_or("");
-            let ty = ty.split('\u{2014}').next().unwrap_or("");
-            f.name.eq_ignore_ascii_case(n)
-                && ty.split_whitespace().any(|w| w == "Creature")
-                && !ty.split_whitespace().any(|w| w == "Legendary")
-        })
+    let card = mtg_data::cards().by_name(n);
+    card.is_some_and(|c| {
+        nonlegendary_creature_faces(c)
+            .iter()
+            .any(|f| f.eq_ignore_ascii_case(n))
+    })
+}
+
+/// All names of nonlegendary creature cards (CR 612.7), in lower case.
+pub fn nonlegendary_creature_names() -> &'static std::collections::HashSet<String> {
+    static NAMES: OnceLock<std::collections::HashSet<String>> = OnceLock::new();
+    NAMES.get_or_init(|| {
+        let cards = mtg_data::cards().iter();
+        let names = cards.flat_map(nonlegendary_creature_faces);
+        names.map(|n| n.to_lowercase()).collect()
+    })
 }
 
 /// Gives an object the full text of a card (CR 612.6): the text representing its name,
@@ -475,7 +496,18 @@ pub fn is_nonlegendary_creature_name(n: &str) -> bool {
 /// follows its new mana cost and color indicator (CR 202.2). A card with no mana cost (Dryad
 /// Arbor) leaves the object none too, so its mana value is 0 and its colors are only the
 /// card's (register `full-text-undefined-mana-cost`).
-pub fn take_full_text(c: &mut Characteristics, of: &Characteristics) {
+///
+/// The abilities are those of that card, `from`: with the text of another card, even one of the
+/// same name, `target` has new instances of them (CR 602.5c, 607.5a; register
+/// `full-text-of-another-card-gives-new-abilities`; [`crate::ability_grants::in_text_of`]).
+pub fn take_full_text(
+    g: &Game,
+    c: &mut Characteristics,
+    target: ObjectId,
+    from: ObjectId,
+    granter: Option<ObjectId>,
+) {
+    let of = &g.obj(from).base;
     c.name = of.name.clone();
     c.all_creature_names = of.all_creature_names;
     c.mana_cost = of.mana_cost.clone();
@@ -484,7 +516,7 @@ pub fn take_full_text(c: &mut Characteristics, of: &Characteristics) {
     c.supertypes = of.supertypes;
     c.card_types = of.card_types;
     c.subtypes = of.subtypes.clone();
-    c.abilities = of.abilities.clone();
+    c.abilities = crate::ability_grants::in_text_of(g, target, from, granter, &of.abilities);
     c.rules_text = of.rules_text.clone();
     c.power = of.power;
     c.toughness = of.toughness;

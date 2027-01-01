@@ -224,9 +224,7 @@ impl KeywordRules for ChoiceGrammar {
                 // "As ~ enters, choose 2, 3, or 4 at random." (Haktos the Unscarred): the
                 // permanent's choice, which "the chosen number" refers to (CR 607.2d).
                 if ctx.entering.is_some() {
-                    if let Some(src) = ctx.source {
-                        g.objects[src.0 as usize].choices.number = Some(n);
-                    }
+                    crate::choices::note_choice(g, ctx, |ch| ch.number = Some(n));
                 }
             }
             return true;
