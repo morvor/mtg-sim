@@ -93,6 +93,10 @@ fn a_stage_that_became_an_island_still_owes_glacial_chasms_upkeep() {
 fn an_aura_without_an_enchant_ability_is_put_into_its_owners_graveyard() {
     cr!("303.4", "303.4c", "704.5m", "702.5a", "613.1f");
     interp!("aura-without-enchant-enchants-nothing");
+    ruling!(
+        "Immovable Rod",
+        "it will lose its enchant ability and be put into its owner's graveyard because it can't legally enchant anything"
+    );
     rulesguru!(1208, 2777);
     // RulesGuru has it stay: enchant would only restrict what an Aura can enchant.
     for (aura, creature) in [
@@ -122,6 +126,16 @@ fn an_aura_without_an_enchant_ability_is_put_into_its_owners_graveyard() {
         assert!(t.on_battlefield(host));
         assert_eq!(spell_targets(&mut t, P1, "Aura Graft"), []);
     }
+    // "{3}{W}, {T}: For as long as this artifact remains tapped, another target permanent loses
+    // all abilities and can't attack or block."
+    let mut t = game(&["Immovable Rod", "Gleam of Authority", "Coral Commando"]);
+    let host = t.battlefield(P0, "Coral Commando");
+    let worn = attach_new(&mut t, P0, "Gleam of Authority", host);
+    let rod = t.battlefield(P1, "Immovable Rod");
+    add_mana(&mut t, P1, "WCCC");
+    activate_containing_at(&mut t, P1, rod, "loses all abilities", &[o(worn)]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.zone(worn), Zone::Graveyard(P0));
 }
 
 #[test]
@@ -410,6 +424,31 @@ fn an_animated_factory_loses_the_creature_types_it_had() {
 }
 
 #[test]
+fn a_dinosaur_artifact_creature_in_addition_to_its_other_types_keeps_its_creature_types() {
+    cr!("205.1b");
+    interp!("typed-artifact-creature-replaces-creature-types-though-still-a-land");
+    // Relic's Roar: "Until end of turn, target artifact or creature becomes a Dinosaur artifact
+    // creature with base power and toughness 4/3 in addition to its other types." The words say
+    // that the other types stay, which the Factory's "It's still a land." says only of its own.
+    let mut t = game(&["Mishra's Factory", "Relic's Roar"]);
+    let factory = t.battlefield(P0, "Mishra's Factory");
+    let animate = |t: &mut TestGame| {
+        add_mana(t, P0, "C");
+        activate_containing(t, P0, factory, "becomes a 2/2").unwrap();
+        t.resolve_all();
+    };
+    animate(&mut t);
+    respond(&mut t, P0, "Relic's Roar", "U", &[o(factory)]);
+    let both = "Artifact Creature Land — Assembly-Worker Dinosaur";
+    assert_eq!(types(&mut t, factory), both);
+    assert_eq!(t.pt(factory), (4, 3));
+    animate(&mut t);
+    let worker = "Artifact Creature Land — Assembly-Worker";
+    assert_eq!(types(&mut t, factory), worker);
+    assert_eq!(t.pt(factory), (2, 2));
+}
+
+#[test]
 fn stalking_stones_lose_the_creature_types_they_had_but_not_to_a_groundbreaker() {
     cr!("205.1b");
     interp!("typed-artifact-creature-replaces-creature-types-though-still-a-land");
@@ -547,6 +586,50 @@ fn a_land_phased_out_as_a_creature_phases_in_with_the_phased_out_creatures() {
     t.advance_to(P1, Step::Upkeep);
     respond(&mut t, P1, "Time and Tide", "UU", &[]);
     assert!(phased_out(&t, isle));
+}
+
+#[test]
+fn what_a_static_ability_makes_a_creature_isnt_one_while_its_phased_out() {
+    cr!("702.26b", "611.3a", "702.26f", "611.2c");
+    interp!("effects-go-on-applying-to-a-phased-out-permanent");
+    // March of the Machines: "Each noncreature artifact is an artifact creature with power and
+    // toughness each equal to its mana value. ..." Karn: "{1}: Target noncreature artifact
+    // becomes an artifact creature with power and toughness each equal to its mana value until
+    // end of turn." Only Karn's effect goes on applying to the Stone.
+    for march in [true, false] {
+        let mut t = game(&[
+            "March of the Machines",
+            "Karn, Silver Golem",
+            "Mind Stone",
+            "Reality Ripple",
+            "Time and Tide",
+        ]);
+        let stone = t.battlefield(P1, "Mind Stone");
+        if march {
+            t.battlefield(P0, "March of the Machines");
+        } else {
+            let karn = t.battlefield(P0, "Karn, Silver Golem");
+            add_mana(&mut t, P0, "C");
+            let needle = "becomes an artifact creature";
+            activate_containing_at(&mut t, P0, karn, needle, &[o(stone)]).unwrap();
+            t.resolve_all();
+        }
+        assert_eq!(types(&mut t, stone), "Artifact Creature");
+        assert_eq!(t.pt(stone), (2, 2));
+        respond(&mut t, P0, "Reality Ripple", "UC", &[o(stone)]);
+        assert!(phased_out(&t, stone));
+        respond(&mut t, P0, "Time and Tide", "UU", &[]);
+        assert_eq!(phased_out(&t, stone), march);
+        // Phased in during its controller's untap step, March's is a creature again.
+        t.advance_to(P1, Step::Upkeep);
+        assert!(!phased_out(&t, stone));
+        let now = if march {
+            "Artifact Creature"
+        } else {
+            "Artifact"
+        };
+        assert_eq!(types(&mut t, stone), now);
+    }
 }
 
 #[test]

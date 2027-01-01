@@ -65,12 +65,15 @@ modal double-faced card can transform, 701.27a). No engine bug.
 The whole of rulesguru-6: 97 questions of the two batches done (88 agree, 2 covered, 6 differ, 1 outdated). Eight of rg-11 aren't fetched and stay `open`,
 and rg-11 stays in `batches.tsv` with those: 6477 6514 6670 6886 7167 7233 7419 7758.
 
-rg-12 from id 919 (rulesguru-7, second half, Jan 1): 51 agree, 7 covered, 6 differ (1208 and 2777: provisional `aura-without-enchant-enchants-nothing`;
-5954: provisional `effects-go-on-applying-to-a-phased-out-permanent`; 4834: dredge counts its own number of cards, whatever Bruvac makes of the mill; 5863:
-suspending needs priority; 5308: an error of arithmetic for the cards filled in), 0 outdated. Engine bugs: "becomes a 1/1 Blinkmoth artifact creature
-.... It's still a land." kept earlier creature types (7715, provisional `typed-artifact-creature-replaces-creature-types-though-still-a-land`); a face-down
-card under a face-up merged permanent gave it its printed abilities (1899, which rulings-oct26-4 found and fixed at the same time), and now gives it the
-ward {2} it has face down by disguise or cloak, until it's turned face up (provisional `a-disguised-or-cloaked-component-gives-ward`).
+rg-12 from id 919 (rulesguru-7, second half, Jan 1): 51 agree, 7 covered, 6 differ (1208 and 2777: `aura-without-enchant-enchants-nothing`, which Immovable
+Rod's ruling settles; 5954: `effects-go-on-applying-to-a-phased-out-permanent`, settled from outside sources; 4834: dredge counts its own number of cards,
+whatever Bruvac makes of the mill; 5863: suspending needs priority; 5308: an error of arithmetic for the cards filled in), 0 outdated. Changes: "becomes a 1/1
+Blinkmoth artifact creature .... It's still a land." replaces earlier creature types (7715, provisional
+`typed-artifact-creature-replaces-creature-types-though-still-a-land`: open, for the user); a face-down card under a face-up merged permanent gave it its
+printed abilities (1899, which rulings-oct26-4 found and fixed at the same time), and now gives it the ward {2} it has face down by disguise or cloak, until
+it's turned face up (provisional `a-disguised-or-cloaked-component-gives-ward`). Found by the review: a face-down token that wasn't a copy of a card, or a
+face-down merged permanent with a token on top, couldn't be turned face up; Hauntwoods Shrieker took a face-down copy of a creature for a creature card; and a
+copy of a face-down spell became a face-down token that could be turned up as the original card (`a-copy-of-a-face-down-spell-is-face-up`).
 
 **The pace of requests from now on:** at one request of 20 questions a minute the site answered HTTP 429 at the sixth download (the seventh request, with a
 trial before the first). Three more requests went out after that refusal, by a mistake: the downloads of the two batches were chained, and the second ran

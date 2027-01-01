@@ -686,7 +686,7 @@ id	status	ref	note
 1193	open		
 1197	agrees	tests/rulings/rulesguru_replacements.rs::narset_stops_the_draw_dredge_would_replace	No: a draw Narset disallows can't be replaced (614.17c)
 1199	agrees	tests/rulings/rulesguru_rg07_triggers.rs::gemstone_mine_without_counters_stays_once_blood_moon_is_gone	No: without counters the cost can't be paid, so it is never sacrificed
-1208	differs	tests/rulings/rulesguru_rg12b_permanents.rs::an_aura_without_an_enchant_ability_is_put_into_its_owners_graveyard; interp:aura-without-enchant-enchants-nothing	RulesGuru: it stays, as enchant only restricts what an Aura can enchant (702.5a). By 303.4 and 303.4c the enchant ability defines what it can be attached to, so without one it's put into its owner's graveyard (Cranial Insertion, Dec 30, 2019, says so)
+1208	differs	tests/rulings/rulesguru_rg12b_permanents.rs::an_aura_without_an_enchant_ability_is_put_into_its_owners_graveyard; interp:aura-without-enchant-enchants-nothing	RulesGuru: it stays, as enchant only restricts what an Aura can enchant (702.5a). By 303.4 and 303.4c the enchant ability defines what it can be attached to, so without one it's put into its owner's graveyard, as Immovable Rod's ruling says (2021-07-23)
 1209	open		
 1210	differs	tests/rulings/rulesguru_open_players.rs::a_required_attacker_that_only_attacks_alone_attacks_alone; interp:conditional-attack-requirements-in-force; interp:required-attacker-takes-a-limited-place	RulesGuru leans towards allowing three declarations: the Bey alone, others without it, nobody. In the engine the Bey must attack, alone; the decided entry has RulesGuru's reading as evidence against
 1211	agrees	tests/rulings/rulesguru_open_players.rs::one_of_several_required_attackers_attacks_when_only_one_can	Exactly one of the two attacks, either one. (RulesGuru notes that the rules read literally would also allow no attack)
@@ -956,7 +956,7 @@ id	status	ref	note
 2763	agrees	tests/rulings/rulesguru_rg08_resolving.rs::feast_of_blood_outlives_dryad_militant	Its owner's graveyard: Dryad Militant is gone by then
 2768	open		
 2772	agrees	tests/rulings/rulesguru_open_effects.rs::two_prevention_shields_on_one_attack_trigger_selfless_squire_twice	Two triggers, each counting what its own effect prevented (615.13). RulesGuru leaves open whether each counts all of it
-2777	differs	tests/rulings/rulesguru_rg12b_permanents.rs::an_aura_without_an_enchant_ability_is_put_into_its_owners_graveyard; interp:aura-without-enchant-enchants-nothing	RulesGuru: to any permanent, as nothing restricts it. The Aura is already in its owner's graveyard (see 1208), so Aura Graft has no target
+2777	differs	tests/rulings/rulesguru_rg12b_permanents.rs::an_aura_without_an_enchant_ability_is_put_into_its_owners_graveyard; interp:aura-without-enchant-enchants-nothing	RulesGuru: to any permanent, as nothing restricts it. The Aura is already in its owner's graveyard (Immovable Rod's ruling, 2021-07-23; see 1208), so Aura Graft has no target
 2779	agrees	tests/rulings/rulesguru_characteristics.rs::a_creature_phased_out_until_an_enchantment_leaves_comes_back_with_its_aura	Both phase in at once, the creature tapped and the Aura attached
 2783	covered	tests/rulings/r_p076_teysa.rs::teysa_dying_at_the_same_time_still_doubles	Yes: Teysa doubles the triggers on its own death (ruling)
 2798	open		
@@ -1176,7 +1176,7 @@ id	status	ref	note
 4817	open		
 4825	differs	tests/rulings/rulesguru_replacements.rs::a_deflecting_palm_deflected_by_another	RulesGuru: a mandatory loop, so a draw. The caster of the first Palm is dealt 3: each Palm prevents only the next instance of damage from its one source (615.8) and is then used up, as RulesGuru's own answer to 6913 has it (Callum Milne, NetRep, Oct 23, 2014, https://apps.magicjudges.org/forum/topic/13360/: a Palm can be chosen as the source and prevented)
 4827	open		
-4834	differs	tests/rulings/rulesguru_rg12b_combat.rs::darkblast_is_dredged_with_three_cards_left_though_bruvac_doubles_the_mill	RulesGuru: no, six cards would be needed. Dredge 3 needs three cards in the library (702.52a); Bruvac then doubles the mill, and she mills as many as she can (Cranial Insertion, July 27, 2020, has the same case)
+4834	differs	tests/rulings/rulesguru_rg12b_combat.rs::darkblast_is_dredged_with_three_cards_left_though_bruvac_doubles_the_mill	RulesGuru: no, six cards would be needed. Dredge 3 needs three cards in the library (702.52a); Bruvac then doubles the mill, and she mills as many as she can (Cranial Insertion, July 27, 2020, has the same case: https://www.cranial-insertion.com/article/3342)
 4853	agrees	tests/rulings/rulesguru_rg11b_spells_and_abilities.rs::a_creature_given_back_with_the_thiefs_boots_on_it_is_modified	The Equipment moved with its own equip ability stays on, and equipped is modified
 4854	agrees	tests/rulings/rulesguru_layers.rs::a_vehicle_made_an_enchantment_is_an_artifact_creature_once_crewed_again; interp:subtypes-removed-with-a-card-type-stay-removed-once-it-returns	An artifact enchantment creature again, by the later timestamp
 4896	open		
@@ -1273,7 +1273,7 @@ id	status	ref	note
 5873	open		
 5876	open		
 5944	open		
-5954	differs	tests/rulings/rulesguru_rg12b_permanents.rs::a_land_phased_out_as_a_creature_phases_in_with_the_phased_out_creatures; interp:effects-go-on-applying-to-a-phased-out-permanent	RulesGuru: no, as no effect applies to a phased-out permanent. The effect began before it phased out and goes on (702.26f, July 2009 Update Bulletin), so it's a phased-out creature and phases in. (The basic land in the question has no phasing; the test uses one that does)
+5954	differs	tests/rulings/rulesguru_rg12b_permanents.rs::a_land_phased_out_as_a_creature_phases_in_with_the_phased_out_creatures; interp:effects-go-on-applying-to-a-phased-out-permanent	RulesGuru: no, as no effect applies to a phased-out permanent. The effect began before it phased out and goes on (611.2c, 702.26f), so it's a phased-out creature and phases in, as Carsten Haese says of an artifact (Cranial Insertion, Dec 9, 2019, https://www.cranial-insertion.com/article/3177). (The basic land in the question has no phasing; the test uses one that does)
 5960	open		
 6029	agrees	tests/rulings/rulesguru_characteristics.rs::a_resolved_effect_changing_characteristics_applies_to_what_was_there	No: only the creatures there as the spell resolved have shroud
 6031	agrees	tests/rulings/rulesguru_open_rest.rs::a_merged_permanent_doesnt_transform_into_a_sorcery_face	RulesGuru: unclear. Nothing happens, as for 4357. In the question's order the spell couldn't target the Human at all (702.140a), which the test checks too

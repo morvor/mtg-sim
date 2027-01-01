@@ -438,7 +438,6 @@ fn a_card_isnt_suspended_while_maelstrom_archangels_ability_resolves() {
     // With priority in the combat damage step, a sorcery couldn't be cast.
     assert!(!can_suspend(&mut t, P0, belief));
     let from = t.asked().len();
-    t.answer_yes(P0, true);
     t.answer_choose(P0, &[o(belief)]);
     t.resolve();
     // It was cast as the ability resolved, and no action was asked for meanwhile.

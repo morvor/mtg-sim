@@ -244,6 +244,10 @@ pub fn copy_spell_quiet(g: &mut Game, spell: ObjectId, controller: PlayerId) -> 
     }
     copy.prev = None;
     copy.next = None;
+    // A copy of a face-down spell has its face-down characteristics as its copiable values (see
+    // `copy_changes`) but is face up, and so is the token it becomes (CR 707.2; register
+    // `a-copy-of-a-face-down-spell-is-face-up`).
+    copy.face_down = false;
     // Being a commander is a property of the card, not a copiable value (CR 903.3): a copy
     // of a commander spell isn't a commander, nor is the token it becomes.
     copy.is_commander = false;
@@ -300,19 +304,20 @@ pub fn copy_spell_quiet(g: &mut Game, spell: ObjectId, controller: PlayerId) -> 
 
 /// The copy `copy` of the spell `orig`, with its card and face, has its copiable values (CR
 /// 707.2, 707.3): where `orig` is itself a copy put onto the stack with exceptions, those are
-/// part of them (a copy of Fork's copy is red too, CR 707.9b).
+/// part of them (a copy of Fork's copy is red too, CR 707.9b), and where it's face down, they're
+/// what's listed for it (CR 708.2).
 fn copy_changes(g: &mut Game, orig: &GameObject, copy: ObjectId) {
     use crate::game::Layer1;
-    let Some(made) = orig.copiable_changes.as_deref() else {
-        return;
-    };
-    let effects = if made.is_copy {
+    let made = orig.copiable_changes.as_deref();
+    let effects = if orig.face_down || made.is_some_and(|m| m.is_copy) {
         vec![Layer1::Copy {
             values: Box::new(orig.copiable.clone()),
             exceptions: vec![],
         }]
-    } else {
+    } else if let Some(made) = made {
         made.changes.clone()
+    } else {
+        return;
     };
     for layer1 in effects {
         add_layer1(g, copy, layer1);
