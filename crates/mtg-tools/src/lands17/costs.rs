@@ -53,7 +53,11 @@ pub fn sample(world: &World, s: &Spot, p: usize) -> Option<(u32, u32)> {
     if s.before.board(p).any(|x| hidden(&x)) {
         return None;
     }
-    if s.before.board(p).chain([id]).any(|x| takes_mana_later(&world.card(x))) {
+    if s.before
+        .board(p)
+        .chain([id])
+        .any(|x| takes_mana_later(&world.card(x)))
+    {
         return None;
     }
     // A card the columns don't say was cast: a creature with flash, or one put there.
