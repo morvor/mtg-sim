@@ -92,6 +92,13 @@ fn watched_object(g: &mut Game, until: &UntilEvent, ctx: &mut Ctx) -> Option<Obj
     }
 }
 
+/// Whether what "until this creature leaves the battlefield" would exile can't move any more:
+/// its source has already left (CR 610.3a–b).
+pub(crate) fn source_has_left(g: &Game, until: &UntilEvent, ctx: &Ctx) -> bool {
+    matches!(until, UntilEvent::SourceLeavesBattlefield)
+        && ended(g, ctx.source, ctx.controller, until)
+}
+
 /// "Exile [objects] until [event]" (CR 610.3). If the event already happened after the
 /// spell or ability was put on the stack (or triggered), nothing is exiled
 /// (CR 610.3a–b).

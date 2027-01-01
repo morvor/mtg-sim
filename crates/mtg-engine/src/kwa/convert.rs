@@ -11,6 +11,8 @@
 //!   was created) (CR 701.28f): converting and transforming are recorded together.
 //! * A permanent that can't transform can't convert either (CR 701.28g):
 //!   [`cant_transform`], checked for both.
+//! * "You may convert it" isn't offered for what can't convert (CR 608.2d):
+//!   [`something_to_change`](crate::draw_rules::something_to_change).
 
 use super::*;
 

@@ -5,8 +5,10 @@
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
+use crate::keywords::KeywordKind;
 use crate::object::Characteristics;
 use crate::object::EventInfo;
+use crate::object::ObjKind;
 use crate::object::Zone;
 use crate::replacement::ReplKey;
 use crate::types::*;
@@ -274,6 +276,42 @@ fn players_possible(
     among.into_iter().filter(possible).collect()
 }
 
+/// [`Ctx::nums`] key, set while an instruction is performed after which "If you do, ..." (or "if
+/// you don't") comes: what it offers is a cost (CR 118.12), and a cost can't be paid in part
+/// (CR 118.3).
+const OFFERS_COST: Var = vars::USER + 14_402;
+
+/// Sets [`OFFERS_COST`] for an instruction of a sequence about to be performed, as `next`, the
+/// instruction after it, makes it (for the last one, the instruction after the whole sequence:
+/// it's left as it was). Returns what to give [`restore_cost_mark`] afterwards.
+pub(crate) fn mark_offered_cost(ctx: &mut Ctx, next: Option<&Effect>) -> Option<i64> {
+    let before = ctx.nums.get(&OFFERS_COST).copied();
+    if let Some(next) = next {
+        let asks = |c: &Condition| match c {
+            Condition::Not(c) => matches!(**c, Condition::PrevHappened),
+            c => matches!(c, Condition::PrevHappened),
+        };
+        restore_cost_mark(ctx, None);
+        if matches!(next, Effect::If { cond, .. } if asks(cond)) {
+            as_cost(ctx);
+        }
+    }
+    before
+}
+
+/// Puts [`OFFERS_COST`] back as it was before [`mark_offered_cost`].
+pub(crate) fn restore_cost_mark(ctx: &mut Ctx, before: Option<i64>) {
+    match before {
+        Some(v) => ctx.nums.insert(OFFERS_COST, v),
+        None => ctx.nums.remove(&OFFERS_COST),
+    };
+}
+
+/// For [`can_choose`]: what's offered is a cost ([`OFFERS_COST`]).
+pub(crate) fn as_cost(ctx: &mut Ctx) {
+    ctx.nums.insert(OFFERS_COST, 1);
+}
+
 /// Whether the instructions `v` can be performed one after the other ([`can_choose`]), for
 /// at least one way to make the choices among them: "attach a Curse attached to you to one
 /// of your opponents" needs a Curse that can be attached to one of them.
@@ -281,19 +319,25 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
     let Some((first, rest)) = v.split_first() else {
         return true;
     };
+    let gone = something_there(g, first, ctx) == Some(false);
     // (A life gain that's one part of what's offered "simply has no effect", Leyline of
     // Punishment's rulings; nor does the untapping of "you may untap it and remove it from
-    // combat", Gustcloak Harrier, for a creature that's untapped already, or a counter put on
-    // what can't have it. What an "if" among them will do isn't known yet.)
+    // combat", Gustcloak Harrier, for a creature that's untapped already, a counter put on
+    // what can't have it, or the transforming of "you may remove those counters and transform
+    // it", Primal Amulet, for a Clone of it. What an "if" among them will do isn't known yet.)
     let may_do_nothing = match first {
-        Effect::GainLife { .. } | Effect::Tap { .. } | Effect::Untap { .. } | Effect::If { .. } => {
-            true
-        }
+        Effect::If { .. } => true,
+        // ("You may exile it and collect evidence 4. If you do, ...", Lamplight Phoenix: not one
+        // without the other.)
+        _ if ctx.nums.contains_key(&OFFERS_COST) => false,
+        Effect::GainLife { .. } | Effect::Tap { .. } | Effect::Untap { .. } => true,
         Effect::AddCounters { what, .. } => !matches!(what, Sel::Choose { .. }),
         Effect::MoveCounters { .. }
+        | Effect::CountersFromAmong { to: Some(_), .. }
         | Effect::PutCountersOf { .. }
         | Effect::PutEventCounters { .. } => true,
-        _ => false,
+        // (Nor what would be done to something that's gone, or can't be changed that way.)
+        _ => gone,
     };
     if !may_do_nothing && !can_choose(g, first, ctx) {
         return false;
@@ -318,9 +362,19 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
             .objects_matching(filter, ctx)
             .into_iter()
             .any(|o| with(*var, vec![Entity::Object(o)])),
-        Effect::Store { var, sel } if !matches!(sel, Sel::Choose { .. }) => {
-            with(*var, g.eval_sel(sel, ctx))
+        // (What an earlier one of these will have found isn't known yet, nor what a player will
+        // have chosen otherwise.)
+        Effect::Store { var, sel }
+            if match sel {
+                Sel::Var(v) => !ctx.vars.contains_key(v),
+                sel => matches!(sel, Sel::Choose { .. }),
+            } =>
+        {
+            let mut ctx = ctx.clone();
+            ctx.vars.remove(var);
+            in_order(g, rest, &ctx)
         }
+        Effect::Store { var, sel } => with(*var, g.eval_sel(sel, ctx)),
         Effect::Choose {
             who,
             kind: kind @ (ChoiceKind::Opponent | ChoiceKind::Player),
@@ -328,8 +382,25 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
         // What the revealed hand allows isn't known before it's revealed ("you may have
         // target player reveal their hand. If you do, choose a nonland card from it").
         Effect::RevealHand { .. } => true,
+        // What a later instruction calls "it" after this one ("exile it, then return it") isn't
+        // known yet, but for what's gone.
+        _ if ctx.vars.contains_key(&vars::IT) && !crate::trigger_timing::is_bookkeeping(first) => {
+            let moves_nothing = something_to_move(g, first, ctx) == Some(false);
+            let mut ctx = ctx.clone();
+            it_after(&mut ctx, moves_nothing);
+            in_order(g, rest, &ctx)
+        }
         _ => in_order(g, rest, ctx),
     }
+}
+
+/// What the instructions after one call "it", as far as it's known before that one is performed:
+/// nothing if that one is to move something that's gone (`moves_nothing`).
+pub(crate) fn it_after(ctx: &mut Ctx, moves_nothing: bool) {
+    match moves_nothing {
+        true => ctx.vars.insert(vars::IT, vec![]),
+        false => ctx.vars.remove(&vars::IT),
+    };
 }
 
 /// Whether the permanent can become untapped: it's tapped (CR 701.26b), and nothing says that
@@ -340,21 +411,327 @@ pub(crate) fn could_untap(g: &Game, o: ObjectId) -> bool {
     x.tapped && !x.phased_out && !crate::prohibitions::object_cant(g, o, ObjectAction::Untapped)
 }
 
+/// Whether which objects or players `what` is is settled before an instruction about them is
+/// carried out ([`settled`]).
+pub(crate) fn settled_objects(what: &Sel, ctx: &Ctx) -> bool {
+    fn named(what: &Sel, ctx: &Ctx) -> bool {
+        match what {
+            Sel::Target(_)
+            | Sel::This
+            | Sel::AttachedTo
+            | Sel::TriggerObject
+            | Sel::TriggerLki
+            | Sel::TriggerOtherObject
+            | Sel::TriggerSpell => true,
+            Sel::Var(v) => ctx.vars.contains_key(v),
+            // "Those cards" (Dawnbreak Reclaimer).
+            Sel::Union(v) => v.iter().all(|s| named(s, ctx)),
+            // "That card from a graveyard" (Tergrid, God of Fright).
+            Sel::All(Filter::And(v)) => {
+                (v.iter()).any(|f| matches!(f, Filter::In(s) if named(s, ctx)))
+            }
+            // The permanent that gives this ability ("you may have it fight Grothama").
+            _ => crate::granted_by::is_bound_granter(what),
+        }
+    }
+    named(what, ctx) && ctx.entering.is_none()
+}
+
 /// The objects and players an instruction does something to that are still there (or that it can
 /// find where the event or an earlier instruction moved them, CR 400.7e, 400.7j), if which those
 /// are is settled before it's carried out: a target, this object, one the text spoke of before.
 /// (Not for an object that is entering the battlefield, which isn't there yet.)
 fn settled(g: &Game, what: &Sel, ctx: &Ctx) -> Option<Vec<Entity>> {
-    let named = matches!(
-        what,
-        Sel::Target(_) | Sel::This | Sel::AttachedTo | Sel::TriggerObject | Sel::TriggerOtherObject
-    ) || matches!(what, Sel::Var(v) if ctx.vars.contains_key(v));
-    let named = (named && ctx.entering.is_none()).then(|| g.eval_sel(what, ctx))?;
+    let named = settled_objects(what, ctx).then(|| g.eval_sel(what, ctx))?;
     let followed = named
         .into_iter()
         .map(|x| g.follow_zone_change_trigger_object(x, ctx))
         .collect();
-    Some(g.all_present_entities(g.found_after_moves(followed, ctx)))
+    let mut there = g.all_present_entities(g.found_after_moves(followed, ctx));
+    // (A phased-out permanent is treated as though it doesn't exist, CR 702.26b.)
+    there.retain(|x| x.object().is_none_or(|o| !g.obj(o).phased_out));
+    Some(there)
+}
+
+/// What a card put where `to` says would enter attached to, or the choices for it ("... to the
+/// battlefield attached to that creature", "... attached to a creature you control"). `None` if
+/// `to` doesn't say so, or if that isn't settled yet.
+pub(crate) fn entry_hosts(g: &Game, to: &Destination, ctx: &Ctx) -> Option<Vec<Entity>> {
+    match to.attached_to.as_ref()? {
+        Sel::Choose { filter, .. } => {
+            let there = g.objects_matching(filter, ctx);
+            Some(there.into_iter().map(Entity::Object).collect())
+        }
+        what => settled(g, what, ctx),
+    }
+}
+
+/// Whether there's still something the instruction `e` to exile, move or destroy would do that to
+/// ([`things_to_move`]). `None` if it's another instruction, or if which objects isn't settled yet.
+pub(crate) fn something_to_move(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
+    things_to_move(g, e, ctx).map(|there| !there.is_empty())
+}
+
+/// What the instruction `e` to exile, move or destroy would still do that to ("you may exile that
+/// card from your graveyard", "you may return it to its owner's hand"): not what has left the zone
+/// it was in (CR 400.7), unless it can be found where the event, the cost or an earlier
+/// instruction moved it (CR 400.7e, 400.7j), nor a token that has left the battlefield (CR 111.8),
+/// a permanent that has phased out (CR 702.26b), or an Aura that can't enchant what it would enter
+/// attached to, as when that's gone (CR 303.4i). `None` if it's another instruction, or if which
+/// objects isn't settled yet.
+fn things_to_move(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<ObjectId>> {
+    let (what, destroyed) = match e {
+        Effect::Exile { what, .. } | Effect::Move { what, .. } => (what, false),
+        // (Airbending something is exiling it, CR 701.65a.)
+        Effect::KeywordAction {
+            action: KeywordAction::Airbend,
+            what,
+            ..
+        } => (what, false),
+        Effect::Destroy { what, .. } => (what, true),
+        _ => return None,
+    };
+    let host = match e {
+        Effect::Move { to, .. } => entry_hosts(g, to, ctx),
+        _ => None,
+    };
+    let can_enter = |o: ObjectId| {
+        let aura = g.obj(o).chars.has_subtype("Aura");
+        let can = |to: &Entity| crate::attach::can_enchant(g, o, *to);
+        !aura || host.as_ref().is_none_or(|h| h.iter().any(can))
+    };
+    // (What a melded or merged permanent became is each of its cards, CR 713.8c, 731.3c.)
+    let settled = settled_objects(what, ctx)
+        || crate::zones::is_source(what)
+        || crate::kw::graveyard_order::is_top_card(what);
+    let there = (settled && ctx.entering.is_none()).then(|| g.eval_sel(what, ctx))?;
+    let found = there.into_iter().filter_map(|x| {
+        let now = g.follow_zone_change_trigger_object(x, ctx);
+        Some(if now == x {
+            vec![x.object()?]
+        } else {
+            crate::merge::found_objects(g, now.object()?)
+        })
+    });
+    let moved = found.flatten().flat_map(|o| match destroyed {
+        true => vec![o],
+        false => g.found_to_move(what, o, ctx),
+    });
+    let able = |o: &ObjectId| {
+        let x = g.obj(*o);
+        let permanent = x.zone == Zone::Battlefield;
+        g.is_live(*o)
+            && !x.phased_out
+            && (permanent || !destroyed && x.kind != ObjKind::Token)
+            && can_enter(*o)
+    };
+    Some(moved.filter(able).collect())
+}
+
+/// Whether the instruction `e` is to put onto the battlefield what can't enter it (an Aura with
+/// nothing it could enchant, CR 303.4g; a creature card in a graveyard with Grafdigger's Cage;
+/// [`crate::attach::could_be_put`]), which a player can't choose to do (CR 608.2d; register
+/// `unenterable-aura-not-chosen`).
+pub(crate) fn nothing_can_enter(g: &mut Game, e: &Effect, ctx: &Ctx) -> bool {
+    match e {
+        Effect::Move { what, to } if to.zone == ZoneKind::Battlefield => {
+            if let Sel::Choose { .. } = what {
+                let what = crate::attach::only_enterable(g, what, to, ctx);
+                let to = to.clone();
+                return !can_choose(g, &Effect::Move { what, to }, ctx);
+            }
+            things_to_move(g, e, ctx).is_some_and(|there| {
+                !(there.into_iter()).any(|o| crate::attach::could_be_put(g, o, to, ctx))
+            })
+        }
+        // The same and what is noted about it.
+        Effect::Seq(v) => match v.split_first() {
+            Some((first, rest)) => {
+                rest.iter().all(crate::trigger_timing::is_bookkeeping)
+                    && nothing_can_enter(g, first, ctx)
+            }
+            None => false,
+        },
+        Effect::TokensJoinCombat { effect, .. } => nothing_can_enter(g, effect, ctx),
+        _ => false,
+    }
+}
+
+/// [`can_choose`] for a "you may" that's about to be asked. Nor is a player asked whether to put
+/// onto the battlefield what can't enter it ([`nothing_can_enter`]), or to cast a spell from among
+/// cards of which they can cast none now (CR 608.2d, 608.2g).
+pub(crate) fn can_offer(g: &mut Game, e: &Effect, ctx: &Ctx) -> bool {
+    can_choose(g, e, ctx)
+        && !nothing_can_enter(g, e, ctx)
+        && match e {
+            Effect::CastCard { what, free, .. } => {
+                let choices = crate::spell_choice::castable_choices(g, what, *free, true, ctx);
+                choices.is_none_or(|v| !v.is_empty())
+            }
+            _ => true,
+        }
+}
+
+/// Whether the instruction `e` to change permanents (or control of a spell) can change any: what
+/// it speaks of has to be there ("you may attach this Equipment to that creature", "you may have
+/// this creature get +4/+0"), both of two that fight or are exchanged (CR 701.12a, 701.14b), and
+/// has to be able to change that way: a Clone "can't transform" (CR 701.27d), a double-faced
+/// permanent can't be turned face down (CR 712.13), an Equipment can't be attached to what it can't
+/// equip (CR 701.3a). One that already transformed since the ability was put onto the stack may be
+/// told to transform again: that's ignored (CR 701.27g), but it isn't impossible to choose; nor is
+/// an exchange of what one player controls (CR 701.12b; Perplexing Chimera ruling). `None` if it's
+/// another instruction, or if which objects isn't settled yet.
+pub(crate) fn something_to_change(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
+    let one = |what: &Sel, able: &dyn Fn(ObjectId) -> bool| {
+        let there = settled(g, what, ctx)?;
+        Some(there.iter().any(|x| x.object().is_none_or(able)))
+    };
+    let there = |o: ObjectId| matches!(g.obj(o).zone, Zone::Battlefield | Zone::Stack);
+    match e {
+        Effect::Transform { what }
+        | Effect::KeywordAction {
+            action: KeywordAction::Convert,
+            what,
+            ..
+        } => one(what, &|o| crate::transform_rules::can_transform(g, o)),
+        // (Also a card somewhere else that would get flashback.)
+        Effect::Modify { what, .. } => one(what, &|_| true),
+        // A suspected permanent can't become suspected again (CR 701.60d).
+        Effect::KeywordAction {
+            action: KeywordAction::Suspect,
+            what,
+            ..
+        } => one(what, &|o| crate::kwa::suspect_detain::can_suspect(g, o)),
+        Effect::TurnFaceDown { what } => one(what, &|o| crate::facedown::can_turn_face_down(g, o)),
+        // Not control of what "other players can't gain control of" (Guardian Beast).
+        Effect::GainControl { what, who, .. } => {
+            let to = g.eval_player(who, ctx);
+            let stopped = |o: ObjectId, p: PlayerId| {
+                let from = g.obj(o).controller;
+                crate::prohibitions::control_gain_prohibited(g, o, from, p)
+            };
+            one(what, &|o| there(o) && !to.is_some_and(|p| stopped(o, p)))
+        }
+        Effect::BecomeCopy { what, .. }
+        | Effect::BecomeCopyExcept { what, .. }
+        | Effect::PhaseOut { what }
+        | Effect::RemoveFromCombat { what }
+        | Effect::KeywordAction {
+            action: KeywordAction::Goad,
+            what,
+            ..
+        } => one(what, &there),
+        Effect::Attach { what, to } => {
+            let to = settled(g, to, ctx);
+            let able = |o: ObjectId| {
+                let host = |x: &Entity| crate::attach::can_attach(g, o, *x);
+                there(o) && to.as_ref().is_none_or(|v| v.iter().any(host))
+            };
+            let none = one(what, &able) == Some(false) || to.as_ref().is_some_and(Vec::is_empty);
+            none.then_some(false)
+        }
+        Effect::Fight { a, b } => {
+            let able = |o: ObjectId| g.obj(o).zone == Zone::Battlefield && g.obj(o).is_creature();
+            let none = one(a, &able) == Some(false) || one(b, &able) == Some(false);
+            none.then_some(false)
+        }
+        Effect::ExchangeControl { a, b } => {
+            let objects = |what: &Sel| {
+                let there = settled(g, what, ctx)?;
+                Some(there.iter().filter_map(|x| x.object()).collect())
+            };
+            crate::control_change::can_exchange(g, a, b, objects)
+        }
+        // "You may have it assign no combat damage this turn", "you may have target creature
+        // block it this turn if able".
+        Effect::AddRestriction { restriction, .. } => {
+            let about = match restriction {
+                Restriction::AssignsNoCombatDamage(what)
+                | Restriction::AssignAsThoughUnblocked { what, .. } => vec![what],
+                Restriction::MustBlockAttacker { blocker, attacker } => vec![blocker, attacker],
+                _ => return None,
+            };
+            let gone = |f: &Filter| match f {
+                Filter::In(what) => one(what, &there) == Some(false),
+                Filter::Source => one(&Sel::This, &there) == Some(false),
+                _ => false,
+            };
+            about.into_iter().any(gone).then_some(false)
+        }
+        _ => None,
+    }
+}
+
+/// Whether there's still a card for the instruction `e` to cast or play ("you may cast that card
+/// without paying its mana cost"). `None` if it's another instruction, or if which card isn't
+/// settled yet.
+fn something_to_play(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
+    let (Effect::CastCard { what, .. } | Effect::PlayCard { what, .. }) = e else {
+        return None;
+    };
+    settled(g, what, ctx).map(|there| !there.is_empty())
+}
+
+/// Whether the instruction `e` can do what it says to any of the permanents, spells or players it's
+/// about: not destroy a permanent with indestructible (CR 702.12b; "Neither of you can choose to
+/// destroy a land with indestructible", Burning of Xinye ruling), counter a spell that "can't be
+/// countered", copy one that "can't be copied", have a player who "can't lose life" lose some,
+/// change or exchange life totals of players who can't come to have the new ones (CR 119.5,
+/// 119.7–8), or exile something until a permanent leaves the battlefield that has left already
+/// (CR 610.3a–b). `None` if it's another instruction, or if what it's about isn't settled yet.
+fn something_it_can_affect(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
+    let any = |what: &Sel, able: &dyn Fn(ObjectId) -> bool| {
+        let there = settled_objects(what, ctx).then(|| g.eval_sel(what, ctx))?;
+        Some(there.into_iter().filter_map(Entity::object).any(able))
+    };
+    let any_of = |who: &PlayerRef, able: &dyn Fn(PlayerId) -> bool| {
+        let players = g.eval_players(who, ctx);
+        Some(players.is_empty() || players.into_iter().any(able))
+    };
+    match e {
+        Effect::Destroy { .. } => {
+            let there = things_to_move(g, e, ctx)?;
+            let able = |o: &ObjectId| !g.obj(*o).has_keyword(KeywordKind::Indestructible);
+            Some(there.iter().any(able))
+        }
+        // "You may exile target creature until this enchantment leaves the battlefield."
+        Effect::ExileUntil { until, .. } => {
+            crate::until::source_has_left(g, until, ctx).then_some(false)
+        }
+        Effect::CounterSpell { what } => {
+            let by = crate::event_causes::Cause::of(ctx).obj;
+            any(what, &|o| g.could_be_countered(o, by))
+        }
+        // (Also one that has left the stack, as it last existed there, CR 707.10.)
+        Effect::CopySpell { what, .. }
+        | Effect::CopySpellExcept { what, .. }
+        | Effect::CopySpellRetargeted { what, .. } => any(what, &|o| {
+            !crate::rule_statics::cant_be_copied::cant_be_copied(g, o)
+        }),
+        Effect::LoseLife { who, .. } => any_of(who, &|p| !g.cant_lose_life(p)),
+        // "You may have your life total become the number of charge counters on this artifact."
+        Effect::SetLife { who, n } => {
+            let n = g.eval_value(n, ctx);
+            any_of(who, &|p| {
+                let life = i64::from(g.player(p).life);
+                !(n > life && g.cant_gain_life(p) || n < life && g.cant_lose_life(p))
+            })
+        }
+        Effect::ExchangeLifeTotals { a, b } => {
+            let (a, b) = (g.eval_player(a, ctx)?, g.eval_player(b, ctx)?);
+            Some(crate::life_totals::can_exchange_life_totals(g, a, b))
+        }
+        _ => None,
+    }
+}
+
+/// [`something_it_can_affect`], [`something_to_move`], [`something_to_change`] or
+/// [`something_to_play`].
+pub(crate) fn something_there(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
+    something_it_can_affect(g, e, ctx)
+        .or_else(|| something_to_move(g, e, ctx))
+        .or_else(|| something_to_change(g, e, ctx))
+        .or_else(|| something_to_play(g, e, ctx))
 }
 
 /// Whether the instruction `e` to tap or untap certain permanents ("tap or untap target
@@ -405,14 +782,22 @@ pub(crate) fn can_put_counters(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> 
             Some(on?.iter().any(|x| able(x, kind)))
         }
         // "You may move a +1/+1 counter from this creature onto it" (graft).
-        Effect::MoveCounters { from, to, kind, .. } => {
+        Effect::MoveCounters { from, to, kind, n } => {
             let (from, to) = (settled(g, from, ctx)?, settled(g, to, ctx)?);
             let from = from.first().and_then(|x| x.object());
             let (Some(from), Some(&to)) = (from, to.first()) else {
                 return Some(false);
             };
             let can = |k: &CounterKind| crate::counter_rules::can_move_counter(g, from, to, k);
-            Some(kinds(kind, Some(from))?.iter().any(can))
+            let kinds = kinds(kind, Some(from))?;
+            // "You may move all counters from The Ozolith onto target creature": all or none
+            // of them, so each kind must be movable (its ruling; register
+            // `moving-all-counters-needs-each-to-be-movable`).
+            let all = kind.is_none() && n.is_none();
+            Some(match all {
+                true => !kinds.is_empty() && kinds.iter().all(can),
+                false => kinds.iter().any(can),
+            })
         }
         // "You may put its +1/+1 counters on target artifact creature" (modular).
         Effect::PutCountersOf { from, to, kind } => {
@@ -469,6 +854,11 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
     if let Some(able) = can_put_counters(g, e, ctx) {
         return able;
     }
+    // Nor "you may exile that card from your graveyard" (Containment Construct) or "you may
+    // transform Aang, Master of Elements" once it's gone.
+    if let Some(there) = something_there(g, e, ctx) {
+        return there;
+    }
     match e {
         Effect::Draw { who, n } => {
             let n = g.eval_value(n, ctx).max(0) as u32;
@@ -519,6 +909,19 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     .into_iter()
                     .all(|p| !g.player(p).library.is_empty())
         }
+        // "You may put an Angel, Demon, or Dragon creature card from your hand onto the
+        // battlefield tapped and attacking that opponent" (Kaalia of the Vast).
+        Effect::TokensJoinCombat { effect, .. } => can_choose(g, effect, ctx),
+        // "You may put a permanent card from your hand onto the battlefield for each free vote"
+        // (Selvala's Stampede).
+        Effect::Repeat { times, effect } => {
+            g.eval_value(times, ctx) > 0 && can_choose(g, effect, ctx)
+        }
+        // "You may copy the exiled card" (Isochron Scepter): while there is one.
+        Effect::CopyCard {
+            what: what @ Sel::All(_),
+            ..
+        } => !g.eval_sel(what, ctx).is_empty(),
         // Nor "you may exile the top card of your library" with no card there (Dance with
         // Calamity's "as many times as you choose").
         Effect::Exile {
@@ -587,6 +990,15 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
         {
             crate::cost_effects::payable(g, e, ctx).unwrap_or(true)
         }
+        // "Its controller may sacrifice it" (Star Athlete): not if it "can't be sacrificed".
+        Effect::SacrificeObjects { what } => settled(g, what, ctx).is_none_or(|there| {
+            let cause = crate::rule_statics::sacrifice_causes::cause_of(ctx);
+            let able = |o: ObjectId| {
+                let permanent = g.obj(o).zone == Zone::Battlefield;
+                permanent && !g.sacrifice_forbidden(o, cause.as_ref())
+            };
+            there.iter().filter_map(|x| x.object()).any(able)
+        }),
         // "You may have defending player activate a mana ability of each land they control":
         // not if none of their lands has one that can be activated (CR 118.3).
         Effect::ActivateManaAbilities { who, filter } => {
@@ -631,7 +1043,14 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                 let there = crate::counter_rules::removable_counters(g, x, kind.as_ref());
                 there.iter().map(|(_, n)| n).sum()
             };
-            (g.eval_sel(what, ctx).into_iter())
+            // (Of "a permanent you control", one with that many.)
+            let each = if all { 1 } else { n.max(1) };
+            enough(&crate::counter_rules::removable_choice(
+                g,
+                what,
+                kind.as_ref(),
+                each,
+            )) && (g.eval_sel(what, ctx).into_iter())
                 .all(|x| x.object().is_none_or(|o| g.is_live(o)) && (all || count(x) >= n))
         }
         // "You may remove three quest counters from among permanents you control": with that many
@@ -769,7 +1188,7 @@ pub fn replace_multiple_draws(g: &mut Game, p: PlayerId, n: u32) -> Option<Vec<O
             let mut ctx_applied = applied;
             ctx_applied.push(key);
             g.repl_context.push(ctx_applied);
-            g.exec(&effect, &mut ctx);
+            crate::reveal::until_done(g, |g| g.exec(&effect, &mut ctx));
             g.repl_context.pop();
             Some(vec![])
         }

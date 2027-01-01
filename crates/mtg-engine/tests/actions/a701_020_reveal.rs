@@ -71,6 +71,82 @@ fn a_card_revealed_by_an_effect_is_revealed_only_while_the_effect_needs_it() {
     assert!(!is_revealed(&t.g, bears));
 }
 
+/// What a replacement effect has happen instead of a draw isn't a spell or ability on the
+/// stack, but the cards it reveals stay revealed until it's done all the same: they're seen by
+/// a player who has to choose, and are new objects once they've been put on the bottom of the
+/// library.
+#[test]
+fn a_card_revealed_instead_of_a_draw_is_revealed_until_thats_done() {
+    cr!("701.20a", "701.20d", "614.6");
+    interp!("library-reorder-which-cards");
+    // Zur's Weirding: "If a player would draw a card, they reveal it instead. Then any other
+    // player may pay 2 life. If a player does, put that card into its owner's graveyard.
+    // Otherwise, that player draws a card."
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Zur's Weirding");
+    let bears = t.library_top(P0, "Grizzly Bears");
+    let log = spy(&mut t, P1, move |g, _p, d| match d {
+        Decision::YesNo { .. } => Some(is_revealed(g, bears).to_string()),
+        _ => None,
+    });
+    t.answer_yes(P1, false);
+    t.g.draw_cards(P0, 1);
+    t.settle();
+    assert_eq!(probe_lines(&log), vec!["true".to_string()]);
+    assert_eq!(t.zone(bears), Zone::Hand(P0));
+    // "If you would draw a card, you may instead choose land or nonland and reveal cards from
+    // the top of your library until you reveal a card of the chosen kind. Put that card into
+    // your hand and put all other cards revealed this way on the bottom of your library in any
+    // order." (Pavel Chekov: "in a random order".) "... instead reveal the top three cards of
+    // your library. Put all creature cards revealed this way into your hand and the rest on the
+    // bottom of your library in any order." Each finds Dryad Arbor, a land creature.
+    for name in [
+        "Abundance",
+        "Pavel Chekov, First Posting",
+        "Sages of the Anima",
+    ] {
+        supported(name);
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, name);
+        t.g.players[0].library.clear();
+        let [island, arbor, opt, shock] =
+            ["Island", "Dryad Arbor", "Opt", "Shock"].map(|c| t.library_top(P0, c));
+        let log = spy(&mut t, P0, move |g, _p, d| match d {
+            Decision::Order { .. } => {
+                Some((is_revealed(g, opt) && is_revealed(g, shock)).to_string())
+            }
+            _ => None,
+        });
+        t.answer_yes(P0, true);
+        t.answer(P0, DecisionKind::Option, Answer::Index(0));
+        t.g.draw_cards(P0, 1);
+        t.settle();
+        assert_eq!(t.zone(arbor), Zone::Hand(P0), "{name}");
+        let library = t.g.player(P0).library.clone();
+        assert_eq!((library.len(), library[2]), (3, island), "{name}");
+        for c in [opt, shock] {
+            assert!(!t.g.is_live(c), "{name}");
+            let now = t.g.current(c);
+            assert!(library[..2].contains(&now), "{name}");
+            assert!(!is_revealed(&t.g, now), "{name}");
+        }
+        let ordered = usize::from(name != "Pavel Chekov, First Posting");
+        assert_eq!(probe_lines(&log), vec!["true"; ordered], "{name}");
+    }
+    // The only card of the library stays where it was, the same object, and is revealed no
+    // longer.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Abundance");
+    t.g.players[0].library.clear();
+    let shock = t.library_top(P0, "Shock");
+    t.answer_yes(P0, true);
+    t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    t.g.draw_cards(P0, 1);
+    t.settle();
+    assert_eq!(t.g.player(P0).library, vec![shock]);
+    assert!(!is_revealed(&t.g, shock));
+}
+
 #[test]
 fn a_card_whose_reveal_triggers_an_ability_stays_revealed_until_that_ability_leaves() {
     cr!("701.20a");

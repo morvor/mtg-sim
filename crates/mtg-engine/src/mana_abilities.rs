@@ -813,8 +813,8 @@ fn production_units_raw(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<Vec<ManaT
             }
             ManaProduction::ColoredSymbolsOf(sel) => {
                 let mut units = Vec::new();
-                if let Some(o) = g.eval_sel_objects(sel, ctx).first() {
-                    if let Some(mc) = &g.obj(*o).chars.mana_cost {
+                for o in g.info_sel_objects(sel, ctx) {
+                    if let Some(mc) = &g.obj(o).chars.mana_cost {
                         for s in &mc.symbols {
                             let u: Vec<ManaType> =
                                 s.colors().iter().map(ManaType::from_color).collect();
@@ -2618,7 +2618,8 @@ fn repeat_bound(
             CostPart::RemoveCounters { kind, count } => {
                 let each = g.eval_value(count, &ctx).max(0) as u32;
                 if each > 0 {
-                    n = n.min((o.counter(kind) / each) as usize);
+                    let there = crate::counter_rules::removable_from(g, o.id, Some(kind));
+                    n = n.min((there / each) as usize);
                 }
             }
             CostPart::PayLife(v) => {
@@ -2792,7 +2793,9 @@ fn ways_to_pay(
             return Vec::new();
         }
         let most = |part: &CostPart| match part {
-            CostPart::RemoveCounters { kind, .. } => o.counter(kind),
+            CostPart::RemoveCounters { kind, .. } => {
+                crate::counter_rules::removable_from(g, o.id, Some(kind))
+            }
             CostPart::PayEnergy(_) => g.player(p).counter(counters::ENERGY),
             CostPart::PayPlayerCounters { kind, .. } => g.player(p).counter(kind),
             CostPart::Sacrifice { .. } | CostPart::TapUntapped { .. } => {
@@ -3159,7 +3162,7 @@ fn sources_inner(
                         }
                         CostPart::RemoveCounters { kind, count } => {
                             let n = g.eval_value(count, &cx()).max(0) as u32;
-                            if o.counter(kind) < n {
+                            if crate::counter_rules::removable_from(g, o.id, Some(kind)) < n {
                                 ok = false;
                             }
                             rank = rank.max(2);

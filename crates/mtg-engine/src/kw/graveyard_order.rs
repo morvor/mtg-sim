@@ -5,7 +5,7 @@
 //! `oracle/patterns/r404_graveyard_order.rs`.
 
 use super::{KeywordRegistration, KeywordRules};
-use crate::ability::{Filter, PlayerRel, ZoneKind};
+use crate::ability::{Filter, PlayerRel, Sel, ZoneKind};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
@@ -25,6 +25,13 @@ pub fn top_card_of_graveyard(t: CardType, whose: PlayerRel) -> Filter {
         Filter::Type(t),
         Filter::Custom(SmolStr::new(format!("{TOPMOST_IN_GRAVEYARD}{}", t.word()))),
     ])
+}
+
+/// Whether `what` is "the top [type] card of [whose] graveyard" ([`top_card_of_graveyard`]): one
+/// card, if there is one.
+pub fn is_top_card(what: &Sel) -> bool {
+    let top = |f: &Filter| matches!(f, Filter::Custom(n) if n.starts_with(TOPMOST_IN_GRAVEYARD));
+    matches!(what, Sel::All(Filter::And(v)) if v.iter().any(top))
 }
 
 pub struct GraveyardOrder;

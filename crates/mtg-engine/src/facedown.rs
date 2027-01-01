@@ -64,11 +64,8 @@ fn kind_characteristics(kind: &str) -> Characteristics {
 /// The kinds of face-down status recorded on a face-down object (in `choices.text`).
 const FACE_DOWN_KINDS: [&str; 5] = ["Morph", "Megamorph", "Disguise", "Cloak", "Manifest"];
 
-/// Turns a face-up permanent face down (e.g. "turn target creature face down"). It
-/// becomes a 2/2 face-down creature with no text, no name, no subtypes, and no mana cost
-/// (CR 708.2a), and gets a new timestamp (CR 613.7f). A face-down permanent can't be
-/// turned face down: nothing happens (CR 708.2b). Returns true if it did.
-pub fn turn_face_down(g: &mut Game, id: ObjectId) -> bool {
+/// Whether the permanent `id` can be turned face down ([`turn_face_down`]).
+pub(crate) fn can_turn_face_down(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
     // A phased-out permanent can't be affected (CR 702.26b).
     if o.face_down || o.zone != Zone::Battlefield || !g.is_live(id) || o.phased_out {
@@ -78,9 +75,16 @@ pub fn turn_face_down(g: &mut Game, id: ObjectId) -> bool {
     // or not) can't be turned face down; nothing happens. CR 731.2j: nor can a face-up
     // merged permanent with a double-faced component, nor (register
     // `meld-component-of-a-merged-permanent-is-on-the-battlefield`) one with a meld card component.
-    if crate::transform_rules::is_double_faced_permanent(g, id)
-        || crate::merge::cant_turn_face_down(g, id)
-    {
+    !crate::transform_rules::is_double_faced_permanent(g, id)
+        && !crate::merge::cant_turn_face_down(g, id)
+}
+
+/// Turns a face-up permanent face down (e.g. "turn target creature face down"). It
+/// becomes a 2/2 face-down creature with no text, no name, no subtypes, and no mana cost
+/// (CR 708.2a), and gets a new timestamp (CR 613.7f). A face-down permanent can't be
+/// turned face down: nothing happens (CR 708.2b). Returns true if it did.
+pub fn turn_face_down(g: &mut Game, id: ObjectId) -> bool {
+    if !can_turn_face_down(g, id) {
         return false;
     }
     let ts = g.new_timestamp();

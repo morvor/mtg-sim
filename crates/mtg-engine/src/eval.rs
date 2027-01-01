@@ -1756,13 +1756,7 @@ impl Game {
             Sel::TriggerSpellTargets => ctx
                 .event
                 .as_ref()
-                .map(|e| {
-                    e.spell_targets
-                        .iter()
-                        .copied()
-                        .map(Entity::Object)
-                        .collect()
-                })
+                .map(|e| e.spell_targets.clone())
                 .unwrap_or_default(),
             Sel::TriggerSpell => ctx
                 .event
@@ -2087,11 +2081,14 @@ impl Game {
         found
     }
 
-    /// The objects of [`Game::info_sel`].
+    /// The objects of [`Game::info_sel`] whose own values can be read: "the total mana value of
+    /// those cards" gets none from a milled card that isn't in a public zone (CR 701.17c,
+    /// [`crate::zones::milled_out_of_sight`]).
     pub fn info_sel_objects(&self, sel: &Sel, ctx: &Ctx) -> Vec<ObjectId> {
         self.info_sel(sel, ctx)
             .into_iter()
             .filter_map(|e| e.object())
+            .filter(|o| !crate::zones::milled_out_of_sight(self, *o))
             .collect()
     }
 
