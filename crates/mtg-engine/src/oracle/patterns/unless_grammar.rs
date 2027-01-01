@@ -631,6 +631,34 @@ fn subject_player(eff: &str, b: &mut Builder) -> Option<PlayerRef> {
     }
 }
 
+/// "~ deals damage equal to [value] to target creature unless that creature's controller has ~
+/// deal that much damage to them" (Craig Boone, Novac Guard): "that much" is the damage the
+/// same sentence would have ~ deal, not the amount of the event that made the ability trigger.
+fn that_much_of_the_same_damage(
+    mut pays: Vec<Payment>,
+    action: &str,
+    effect: &Effect,
+) -> Option<Vec<Payment>> {
+    let Effect::DealDamage { amount: same, .. } = effect else {
+        return Some(pays);
+    };
+    if !action.contains("deal that much damage ") {
+        return Some(pays);
+    }
+    // (Within a cost, "you" is the player paying it.)
+    if !impersonal(same) {
+        return None;
+    }
+    for part in pays.iter_mut().flat_map(|p| &mut p.cost.parts) {
+        if let CostPart::Effect(e) = part {
+            if let Effect::DealDamage { amount, .. } = &mut **e {
+                *amount = same.clone();
+            }
+        }
+    }
+    Some(pays)
+}
+
 /// "[effect] unless [player] [action]".
 fn split_unless(eff: &str, rest: &str, b: &mut Builder) -> Option<Effect> {
     if joins_steps(eff) {
@@ -670,6 +698,7 @@ fn split_unless(eff: &str, rest: &str, b: &mut Builder) -> Option<Effect> {
         Some(p) => vec![p],
         None => payments(action, b)?,
     };
+    let pays = that_much_of_the_same_damage(pays, action, &effect)?;
     // "For each opponent, choose up to one target creature that player controls, then
     // return that creature to its owner's hand unless its controller has you draw a card":
     // each targeted object's controller decides for that object.

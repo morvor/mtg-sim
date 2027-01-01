@@ -3076,6 +3076,19 @@ impl Game {
         }
     }
 
+    /// The game state is about to change again without the settle loop having seen it: state
+    /// triggers trigger on it all the same (CR 603.8, "as soon as the game state matches the
+    /// condition"). What was attached to an object that has left is unattached in it (CR
+    /// 701.3d).
+    pub(crate) fn momentary_state(&mut self) {
+        if self.result.is_none() {
+            crate::attach::detach_orphans(self);
+            let before = crate::settle_export::pending_orders(self);
+            self.check_state_triggers();
+            crate::settle_export::after_momentary_state(self, &before);
+        }
+    }
+
     /// [`TriggerCond::StateOf`]: a state trigger about one of the permanents in the state (CR
     /// 603.8). However many there are, the ability doesn't trigger again until it has left the
     /// stack. If several are in the state as it triggers, its controller chooses which one it

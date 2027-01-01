@@ -1160,6 +1160,8 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   says it makes a copy), so `repl_class` ranks it with the copy effects (616.1c): with Essence of the Wild, its
   controller chooses either copy effect first (The Mimeoplasm's first: an Essence with the counters). Tests:
   `tests/cr/r616_001c_mimeoplasm_is_a_copy_effect.rs`.
+  (Since deep-review-dec25-2, Dec 25: an Essence without them, by the user's decision;
+  register `enters-with-if-it-copied-lost-to-a-later-copy-effect`.)
 - **GI03. Hardened Scales adds one counter per player putting counters as a creature enters (tribute).**
   `actions.rs` `perform_move` merges the counters a permanent enters with by kind and by the player who puts them
   (CR 122.6a: "If an object enters the battlefield with counters on it, the effect causing the object to be given
@@ -3438,6 +3440,12 @@ All S, and older than the item.
   decks change with the card pool, and this one now has the Queen on both sides with nothing else to assimilate. The same with two legendary creatures
   that have undying and can't get its counter (Hancock, Ghoulish Mayor beside an opponent's Halving Season in rulesguru-6's sweep; Solemnity would do it too).
 
+## Left by deep-review-dec25-2 (Dec 25)
+
+- **Counters that go with a copy effect and depend on what is copied aren't compared with the reference** (S; the comparison's, not the engine's): the
+  reference's input has a fixed number and kind, so groups with Spark Double, Moritte of the Frost, Dominion Saboteur or Undercover Operative are counted as
+  skipped (`crates/mtg-replace-compare/README.md`). The number for the choice made could be taken from the log once the copy is chosen.
+
 ## Left by rulesguru-6 (Dec 30)
 
 - **Eight questions not fetched**: 6477, 6514, 6670, 6886, 7167, 7233, 7419 and 7758 (the site refused further requests, HTTP 429). They stay
@@ -3453,3 +3461,50 @@ All S, and older than the item.
   cards as sources beside the mana abilities.
 - **A payment that takes one of several objects doesn't say which** (XS): a mana ability that sacrifices one of many creatures (Ashnod's Altar) is offered
   as such, and which one is asked as it's activated, as it is without the question.
+
+## Left by the review of deep-review-dec25-3 (Dec 31), older than the item; no card has the wording
+
+- **"For each card returned this way" after a discard counts the cards discarded** (S; `this_way_sel` in `oracle/patterns/value_results.rs`). "Return all creature
+  cards from your graveyard to your hand, then discard a card. You gain 1 life for each card returned this way." gains 1 life however many were returned:
+  "returned this way" is read as what the last instruction that moved cards moved (`vars::IT`), whatever that instruction does. The pool's cards with another
+  instruction between the two are read right.
+
+## Register entries that rest on tumblr.com or tappedout.net (engine-fixes-dec25-1)
+
+These sites shut out Anthropic's crawler, so nothing new is read there. Every other citation of them was dropped from the register; these two stay until another source is found
+(both readings were decided by the user and stand on their own reasons too).
+
+- **`cyclopean-tomb-land-choice`** (tumblr.com, two posts of Sept 11, 2014): the only answer found on a land whose mire counters are already gone, that removing none doesn't follow the
+  instruction. Without it: 608.2d and the "you must remove a mire counter" of the ruling of 2008-08-01, which is outdated for the number of counters. Searched Dec 30: the judge forum,
+  Cranial Insertion, the judge blogs, magic.wizards.com, the Usenet rules group and the open web; Board Games Stack Exchange's API refused the search (too many requests from the address).
+- **`other-than-damaged-and-equipped-creature`** (tappedout.net, a player's answer of July 14, 2015): the only answer found on Kusari-Gama's first half, that the damaged blocker isn't dealt the
+  damage again. Without it: the rulings of Sigil of Valor and Public Execution, on "other" in the same position. Nothing was ever found on the second half. Searched Dec 23 and Dec 30:
+  the same places, and Board Games Stack Exchange's API (one question on the card, on another point).
+
+These lost the only outside answer to their very question, or the strongest one, and stand on what's named here (the review, Dec 30, looked again for others):
+
+- **`encoding-ends-as-the-creature-phases-out`** (decided by the sources): Eli Shiffrin's answer in Cranial Insertion, 2013, with 702.26b and 702.26f. The dropped answer said that the rules manager had
+  confirmed it. Near it since wizards-answers-1 (Dec 31): Jess Dunks of Wizards (Apr 28, 2026) on a prepared creature's copy in exile, whose duration ends the same way.
+- **`conditional-attack-requirements-in-force`** (decided by the sources), for War's Toll with a limit of two attackers: Isaac King's way to count the requirements; no other answer has the pair.
+- **`more-loyalty-activations-add-up`** (decided by a worker): the rulings of The Chain Veil and Oath of Teferi, and two answers by Nathan Long that tell the two kinds of effect apart. None has the
+  two cards together.
+- **`damage-life-loss-per-source`** (decided by the user): 120.4d's second example and Ob Nixilis's ruling. The rules manager's own words, that combat damage is a single event (2015), were found only
+  on the dropped page.
+- **`land-play-replaced-into-another-zone`** (decided by the user): Wizards' note on Horn of Greed (2026) and David DeLaney (1999) make the special action the test. A land that ends up in another
+  zone is only in RulesGuru question 147, and perhaps in a forum answer on Lotus Vale seen through a search; and, since wizards-answers-1 (Dec 31), in Matt Tabak's post (Nov 26, 2024) on Dryad
+  Arbor exiled by Containment Priest, which was asked about the turn's land play, not about triggers.
+- **`could-block-judged-as-the-exchange-happens`** (decided by the user), for menace: Sorrow's Path's ruling, which counts evasion abilities, as menace is (702.111a).
+- **`random-reselection-same-target`** (decided by the user): 603.2e, which a rules NetRep applied to becoming a target (2018). Wizards' Scourge FAQ (2003) leaves the question open.
+- **`per-player-required-targets`** (decided by the user), for spells: 601.2c and Mass Mutiny's errata and ruling. An aside in Cranial Insertion (2025) speaks the other way.
+- **`phyrexian-symbol-colored-reduction`** and **`phyrexian-symbol-announced-as-life-isnt-reduced`** (decided by the user): 107.4f, 118.7c and 601.2b, Ragemonger's ruling on hybrid symbols, and an
+  article by a retired judge (2025).
+
+`crates/mtg-replace-ref/README.md` (its reading on damage that can't be prevented) still quotes a tumblr.com post beside the rules and rulings that carry the reading. That citation is left for the
+next clean-room agent there: only one may edit the crate, and another session (replace-ref-614-16) was changing it on Dec 30.
+
+## Left by turing-machine-1 (Dec 31): the cost of undoing a casting
+
+- **Each casting copies the whole game in order to be undone** (M, speed only; `cast_with_option` in `casting.rs`, CR 734.1). The copy has every object that ever existed (`Game::objects` never shrinks, as each zone
+  change makes a new one) and the whole log, so it grows with the length of the game. In the forced game of `docs/turing-machine/README.md` (release build) one takes 3.7 ms after 50 steps of the machine (2,200 objects) and
+  26.5 ms after 300 (9,400 objects); with 3.5 castings a step that's 93 of a step's 490 ms by then (13 of 60 stacks sampled there were in it), and over half of what a step has slowed down (340 ms at the start). An ordinary
+  game has far fewer objects: its decks' cards and one more for each zone change. Objects behind an `Arc`, copied as they change, would make every copy of the game cheap, those of the castability checks (`with_card_gone`, `spell_characteristics`) too.

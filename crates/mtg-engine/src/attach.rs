@@ -311,9 +311,9 @@ fn can_attach_by(g: &Game, obj: ObjectId, to: Entity, as_creature: bool, aura_on
 /// its owner's graveyard by the next check for being attached to nothing (704.5m). The
 /// engine performs it as soon as anything looks: in a check of state-based actions, after
 /// its zone changes and after players leave (800.4a); after each instruction of a resolving
-/// spell or ability (`resolve.rs`, before state triggers are looked for); and, for an object
-/// moved otherwise (a cost, a spell's last instruction), as the settle loop starts, before
-/// state triggers are looked for, and as any check begins, before its state-based actions are
+/// spell or ability (`resolve.rs`), as any other action is complete ([`Game::momentary_state`])
+/// and as the settle loop starts, each time before state triggers are looked for; and as any
+/// check begins, before its state-based actions are
 /// found. A phased-out permanent keeps its attachment until it phases in, then unattached
 /// without having become so (CR 702.26i-j, `kw::phasing::phase_in`).
 /// Returns whether anything became unattached.

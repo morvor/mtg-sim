@@ -145,6 +145,8 @@ pub fn earthbend(g: &mut Game, p: PlayerId, land: ObjectId, n: u32, ctx: &mut Ct
         },
         &mut c,
     );
+    // It's a 0/0 creature before it gets the counters.
+    g.sequential_step();
     g.put_counters(
         Entity::Object(land),
         counters::PLUS1,

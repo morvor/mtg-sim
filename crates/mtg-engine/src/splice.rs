@@ -347,6 +347,7 @@ pub fn add_spliced_text(g: &mut Game, spell: ObjectId, controller: PlayerId, car
 /// Whether a continuous effect is the text a spell gained from cards spliced onto it.
 fn is_splice_effect(e: &ContinuousEffect, spell: ObjectId) -> bool {
     e.source == Some(spell)
+        && e.layer1.is_none()
         && matches!(&e.affected, Affected::Objects(v) if v.as_slice() == [spell])
         && e.mods
             .iter()

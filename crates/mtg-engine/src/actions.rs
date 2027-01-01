@@ -1704,12 +1704,12 @@ impl Game {
         if !self.is_in_zone(obj, Zone::Battlefield) || !o.tapped || o.phased_out {
             return false;
         }
-        // CR 122.1d: a stun counter's replacement effect.
-        if crate::counter_rules::stun_instead_of_untap(self, obj) {
+        // "can't become untapped": nothing replaces what can't happen (CR 614.17c).
+        if crate::prohibitions::object_cant(self, obj, ObjectAction::Untapped) {
             return false;
         }
-        // "can't become untapped".
-        if crate::prohibitions::object_cant(self, obj, ObjectAction::Untapped) {
+        // CR 122.1d: a stun counter's replacement effect.
+        if crate::counter_rules::stun_instead_of_untap(self, obj) {
             return false;
         }
         self.objects[obj.0 as usize].tapped = false;
@@ -2512,12 +2512,9 @@ impl Game {
         let followups = std::mem::replace(&mut self.prevention_followups, outer);
         self.prevented_per_source = outer_shared;
         self.per_source_division = outer_division;
-        let mut followups: Vec<(crate::eval::Ctx, Effect)> = followups
-            .into_iter()
-            .flatten()
-            .map(|(_, c, e)| (c, e))
-            .collect();
+        let mut followups = followups.unwrap_or_default();
         let prevention_gains = crate::life_totals::take_prevention_gains(self, &mut followups);
+        let followups = crate::prevention::in_order(self, followups);
         self.post_replacement_effects.extend(followups);
         crate::prevention::merge_prevention_events(self, first_event);
         // Damage a source would deal to one recipient that redirection effects split
@@ -3030,7 +3027,11 @@ impl Game {
         spec: &TokenCreate,
     ) -> MoveEv {
         let tok = self.create_token_object(spec.chars.clone(), creator);
-        if let Some(card) = &spec.card {
+        // (A merged permanent isn't double-faced, and so neither is a copy of it: CR 731.2i.)
+        let merged = |o: ObjectId| !self.obj(o).merged_with.is_empty();
+        let single_faced = spec.copy_of.is_some_and(merged);
+        let card = spec.card.as_ref();
+        if let Some(card) = card.filter(|c| !(single_faced && c.layout.is_double_faced())) {
             self.objects[tok.0 as usize].card = Some(card.clone());
         }
         let mut etb = EtbInfo {
@@ -3042,21 +3043,19 @@ impl Game {
             ..Default::default()
         };
         if let Some(src) = spec.copy_of {
-            match crate::copy_rules::double_faced_copy_face(self, src) {
-                // CR 707.8a: a double-faced token, with the same face up; each face's
-                // characteristics come from the same face of the card.
-                Some(face) if spec.card.is_some() => {
-                    etb.face = Some(face);
-                    etb.copiable_mods = spec.copy_exceptions.clone();
-                }
-                _ => {
-                    etb.copy_of = Some(src);
-                    etb.copy_exceptions = spec.copy_exceptions.clone();
-                    // Its copiable values are fixed as the token is created (CR 111.10,
-                    // 707.2c).
-                    etb.copy_values = Some((src, Box::new(self.obj(src).copiable.clone())));
-                    etb.copy_effect = Some(self.new_effect_id());
-                }
+            // CR 707.8a: a double-faced token enters with the same face up as what it copies.
+            etb.face = crate::copy_rules::double_faced_copy_face(self, src);
+            if crate::copy_rules::has_values_of_its_faces(self, src) {
+                // Each face's characteristics come from the same face of the card, with the
+                // changes both faces of what it copies have and the copy effect's exceptions.
+                let mods = &spec.copy_exceptions;
+                etb.before_copy = crate::copy_rules::face_effects(self, src, tok, mods);
+            } else {
+                etb.copy_of = Some(src);
+                etb.copy_exceptions = spec.copy_exceptions.clone();
+                // Its copiable values are fixed as the token is created (CR 111.10, 707.2c).
+                etb.copy_values = Some((src, Box::new(self.obj(src).copiable.clone())));
+                etb.copy_effect = Some(self.new_effect_id());
             }
         }
         etb.attacking = spec.attacking;

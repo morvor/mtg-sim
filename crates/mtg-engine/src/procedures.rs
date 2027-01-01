@@ -996,6 +996,19 @@ fn fight_different(g: &mut Game, fighters: &Sel, prey: Vec<Entity>, ctx: &mut Ct
         g.deal_damage_batch(events, false);
     }
     g.emit_fought(&fought);
+    note_fought(ctx, fought);
+}
+
+/// Records that `fighters` fought during the resolution, for "a creature that fought this
+/// way": with those that fought earlier in it.
+pub fn note_fought(ctx: &mut Ctx, fighters: Vec<ObjectId>) {
+    let mut all = ctx.vars.get(&vars::FOUGHT).cloned().unwrap_or_default();
+    for f in fighters.into_iter().map(Entity::Object) {
+        if !all.contains(&f) {
+            all.push(f);
+        }
+    }
+    ctx.set_var(vars::FOUGHT, all);
 }
 
 fn exile_top_then_damage_each(g: &mut Game, ctx: &mut Ctx) {
@@ -1301,11 +1314,20 @@ fn enter_as_copy_of_one_exiled(g: &mut Game, what: &Filter, counter: &CounterKin
         .filter(|c| exiled.contains(c))
         .unwrap_or(exiled[0]);
     let other = exiled.into_iter().find(|c| *c != copy).unwrap_or(copy);
-    let power = g.obj(other).power().max(0) as u32;
+    let power = g.obj(other).power();
+    // The counters go with the copy effect, as an exception's do: a copy effect applied after it
+    // undoes them (CR 707.9e; register `enters-with-if-it-copied-lost-to-a-later-copy-effect`).
+    let counters = crate::copy_rules::CopyExtra {
+        ctx: Ctx::new(ctx.source, you),
+        only_if: None,
+        mods: vec![],
+        effect: Effect::EnterWithCounters {
+            kind: counter.clone(),
+            n: Value::Const(power),
+        },
+    };
     if let Some(em) = ctx.entering.as_mut() {
         em.copy_of = Some(copy);
-        if power > 0 {
-            em.counters.push((counter.clone(), power));
-        }
+        em.copy_extras.push(counters);
     }
 }

@@ -1227,6 +1227,9 @@ pub mod vars {
     /// stores, one for each such value of an ability, by position
     /// (`chosen_object_value::number_and_hoist`).
     pub const CHOSEN_FOR_VALUE: Var = USER + 14_040;
+    /// The creatures that fought during this resolution ("a creature that fought this way"):
+    /// none if a creature told to fight couldn't (CR 701.14b).
+    pub const FOUGHT: Var = USER + 14_600;
 }
 
 /// Selects players and/or objects.
