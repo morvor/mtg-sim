@@ -460,9 +460,10 @@ pub enum Event {
         spell: ObjectId,
         player: PlayerId,
     },
-    /// An activated mana ability of `obj` resolved and added `mana` to `player`'s mana pool
-    /// (CR 605.1b: "Whenever a land's ability causes you to add one or more mana ...").
-    ManaAbilityAdded {
+    /// An ability of `obj`, an activated mana ability or one that used the stack, resolved and
+    /// added `mana` to `player`'s mana pool (CR 605.1b: "Whenever a land's ability causes you
+    /// to add one or more mana ..."). Not emitted for triggered mana abilities.
+    AbilityAddedMana {
         obj: ObjectId,
         player: PlayerId,
         mana: Vec<crate::mana::ManaType>,

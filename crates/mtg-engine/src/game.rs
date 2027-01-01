@@ -847,6 +847,9 @@ pub struct Game {
     pub play_grants: Vec<crate::casting::PlayGrant>,
     /// The permanent whose mana ability is resolving (for "tapped for mana" triggers).
     pub mana_ability_resolving: Option<ObjectId>,
+    /// The mana each player has added because of the ability on the stack that is resolving
+    /// (`kw/mana_ability_added.rs`).
+    pub resolving_ability_mana: Vec<(PlayerId, Vec<crate::mana::ManaType>)>,
     /// The spell or ability resolving, while its events are performed and the triggers
     /// they cause are detected ("whenever a spell or ability causes a player to shuffle
     /// their library": see `kw/trigger_events.rs`).
@@ -1099,6 +1102,7 @@ impl Game {
             saved_ctx: BTreeMap::new(),
             play_grants: vec![],
             mana_ability_resolving: None,
+            resolving_ability_mana: Vec::new(),
             resolving: None,
             performing: Default::default(),
             losing_simultaneously: false,

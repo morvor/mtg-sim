@@ -2003,6 +2003,7 @@ fn add_mana_with(
     }
     // CR 106.12a: `add_mana` reports the permanent as tapped for mana.
     g.add_mana(p, units, ctx.source);
+    crate::kw::mana_ability_added::by_resolving_ability(g, p, &produced, ctx);
     produced
 }
 

@@ -2138,6 +2138,7 @@ impl Game {
                 .map_or(&self.obj(src).chars.name, |c| &c.name);
             crate::structure::record(ability, name, "resolved");
         }
+        crate::kw::mana_ability_added::resolved(self, src);
         // The last instruction's events are checked for triggers before the ability
         // leaves the stack (CR 603.2, 608.2n).
         self.action_boundary();

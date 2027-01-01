@@ -4722,7 +4722,7 @@ impl Game {
             // CR 605.1b: the mana each player added because of it.
             for (player, m) in added {
                 if !m.is_empty() {
-                    self.emit(Event::ManaAbilityAdded {
+                    self.emit(Event::AbilityAddedMana {
                         obj: src,
                         player,
                         mana: m,
