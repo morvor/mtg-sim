@@ -60,6 +60,15 @@ None: all 159 open notes of N03 and N04 are cited.
 
 None: of the 157 notes of N05 and N06 that were open, 154 are cited and 3 exempt.
 
+Two kinds of question are still asked though nothing can come of them, and were left, since nothing goes wrong (register
+`impossible-choice-options-not-offered`; played out on Jan 1):
+
+- "You may cast" what can't be cast, where the effect does something before the casting: Tinybones, the Pickpocket (mana of any type can be spent on
+  it) and Extract Brain. `can_offer` (`draw_rules.rs`) judges only an offer that is the casting alone; for Tinybones it would have to be judged with
+  that mana.
+- An instruction about all of something when there is none: Absorb Identity without Shapeshifters, Fell Shepherd without such creature cards. They
+  count as possible, as the exiling of an empty hand does (Moonring Mirror, Duplicity: then "if you do" holds).
+
 ## Left open by rulings-oct26-2
 
 3 texts of two cards that weren't supported yet, both of cards7-history. **Cited by cards7-history (Dec 31), whose tests play the results below and the row
