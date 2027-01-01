@@ -796,7 +796,9 @@ impl Parser<'_> {
                 cases.push((None, vec![]));
             } else {
                 let s = self.stmt()?;
-                let (_, v) = cases.last_mut().ok_or("a statement before the first case")?;
+                let (_, v) = cases
+                    .last_mut()
+                    .ok_or("a statement before the first case")?;
                 v.push(s);
             }
         }
@@ -1190,10 +1192,7 @@ mod tests {
         let Stmt::Switch(_, cases) = &v[0] else {
             panic!("{v:?}");
         };
-        let sizes: Vec<_> = cases
-            .iter()
-            .map(|(c, v)| (c.is_some(), v.len()))
-            .collect();
+        let sizes: Vec<_> = cases.iter().map(|(c, v)| (c.is_some(), v.len())).collect();
         assert_eq!(sizes, [(true, 0), (true, 2), (false, 1)]);
     }
 }

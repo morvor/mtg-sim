@@ -1539,3 +1539,958 @@ fn a_no_is_for_the_whole_choice() {
     ];
     assert_eq!(played(true, cards, ops).failures, Vec::<String>::new());
 }
+
+// What a scenario expects to be refused.
+
+fn refused(what: Forbidden) -> Op {
+    Op::Refused(Refused { seat: None, what })
+}
+
+fn in_hand(seat: Seat, name: &str, n: u32) -> Op {
+    let name = Some(name.into());
+    Op::Check(Check::Hand { seat, name, n })
+}
+
+/// What the scenario says is illegal must be, for the action or the answer it says: what isn't
+/// refused is a failure, and so is a refusal nobody expected.
+#[test]
+fn what_is_expected_to_be_refused() {
+    let act = || refused(Forbidden::Act("Cast Lightning Bolt".into()));
+    let bare = &[(A, Hand, "Lightning Bolt", 1)];
+    let ops = || vec![bolt(), end_of_main(), act(), life(B, 20)];
+    clean(&played(true, bare, ops()));
+    // (With a Mountain it isn't refused.)
+    fails(&played(true, BOLT, ops()), "didn't refuse");
+    let other = refused(Forbidden::Act("Cast Shock".into()));
+    let o = played(true, bare, vec![bolt(), end_of_main(), other, life(B, 20)]);
+    fails(&o, "can't cast Lightning Bolt");
+    fails(&o, "didn't refuse");
+}
+
+/// A spell with a target it can't have is as if it had never been begun.
+#[test]
+fn a_target_that_is_expected_to_be_refused() {
+    let cards = &[
+        (A, Hand, "Doom Blade", 1),
+        (A, Battlefield, "Swamp", 2),
+        (B, Battlefield, "Walking Corpse", 1),
+        (B, Battlefield, "Grizzly Bears", 1),
+    ];
+    let on = |name: &str| cast(A, "Doom Blade", vec![Target::Name(name.into())]);
+    let act = || refused(Forbidden::Act("Cast Doom Blade".into()));
+    let ops = vec![
+        on("Walking Corpse"),
+        end_of_main(),
+        act(),
+        in_hand(A, "Doom Blade", 1),
+    ];
+    clean(&played(true, cards, ops));
+    let ops = vec![on("Grizzly Bears"), end_of_main(), act()];
+    fails(&played(true, cards, ops), "didn't refuse");
+    // (The same given as an answer.)
+    let ops = vec![
+        cast(A, "Doom Blade", vec![]),
+        target(pick("Walking Corpse")),
+        end_of_main(),
+        act(),
+        in_hand(A, "Doom Blade", 1),
+    ];
+    assert_eq!(played(true, cards, ops).failures, Vec::<String>::new());
+}
+
+/// An X that can't be paid, and a mode that can't be chosen.
+#[test]
+fn an_answer_that_is_expected_to_be_refused() {
+    let x = |n| {
+        vec![
+            cast(A, "Blaze", vec![Target::Player(B)]),
+            choice(Say::Number(n)),
+            end_of_main(),
+            refused(Forbidden::Act("Cast Blaze".into())),
+            life(B, 20),
+            in_hand(A, "Blaze", 1),
+        ]
+    };
+    let cards = &[(A, Hand, "Blaze", 1), (A, Battlefield, "Mountain", 3)];
+    clean(&played(true, cards, x(3)));
+    fails(&played(true, cards, x(2)), "didn't refuse");
+}
+
+/// An attack by what can't attack.
+#[test]
+fn an_attack_that_is_expected_to_be_refused() {
+    let with = |name: &str| {
+        let what = refused(Forbidden::Attack(name.into()));
+        let ops = vec![attack(name), run(1, Step::EndOfCombat), what, life(B, 20)];
+        played(true, &[(A, Battlefield, name, 1)], ops)
+    };
+    clean(&with("Wall of Stone"));
+    fails(&with("Hill Giant"), "didn't refuse");
+}
+
+/// A player who has protection given as the target: what the spell would have done is left
+/// open, and it isn't cast.
+#[test]
+fn a_player_who_cant_be_the_target_is_left_open() {
+    let mut cards = BOLT.to_vec();
+    cards.push((B, Battlefield, "Leyline of Sanctity", 1));
+    let o = played(true, &cards, vec![bolt(), end_of_main(), life(B, 20)]);
+    open(&o, Loose::Declaration, "can't target");
+}
+
+/// A face-down spell, or one cast for bestow, is so only if the scenario says it.
+#[test]
+fn another_way_to_cast_is_said() {
+    let cards = &[
+        (A, Hand, "Battering Craghorn", 1),
+        (A, Battlefield, "Island", 3),
+    ];
+    let how = |how: Option<&str>| {
+        let (card, how) = ("Battering Craghorn".into(), how.map(String::from));
+        let (targets, when) = (vec![], None);
+        main_phase(
+            A,
+            Act::Cast {
+                card,
+                how,
+                targets,
+                when,
+            },
+        )
+    };
+    let ops = |h| vec![how(h), end_of_main(), permanents(A, "", 1)];
+    clean(&played(true, cards, ops(Some("Morph"))));
+    fails(&played(true, cards, ops(None)), "can't cast");
+}
+
+// What else a scenario can set up and do.
+
+/// Back to the beginning of the turn: what was done since isn't done again.
+#[test]
+fn a_turn_taken_back() {
+    let back = Op::Do {
+        seat: A,
+        turn: 1,
+        step: Step::PostcombatMain,
+        act: Act::Rollback {
+            turns: 0,
+            then: vec![],
+        },
+    };
+    let ops = vec![
+        bolt(),
+        back,
+        run(1, Step::End),
+        life(B, 20),
+        in_hand(A, "Lightning Bolt", 1),
+    ];
+    clean(&played(true, BOLT, ops));
+}
+
+/// The plane the players are on from the start ("Red spells you cast cost {1} less to cast").
+#[test]
+fn a_plane_from_the_start() {
+    let giant = |plane: bool| {
+        let mut cards = vec![(A, Hand, "Hill Giant", 1), (A, Battlefield, "Mountain", 3)];
+        cards.extend(plane.then_some((A, Where::Plane, "Feeding Grounds", 1)));
+        let ops = vec![
+            cast(A, "Hill Giant", vec![]),
+            end_of_main(),
+            permanents(A, "Hill Giant", 1),
+        ];
+        played(true, &cards, ops)
+    };
+    clean(&giant(true));
+    fails(&giant(false), "can't cast Hill Giant");
+}
+
+/// How many abilities of a kind, by keyword or by text.
+#[test]
+fn how_many_abilities() {
+    let cards = &[
+        (A, Battlefield, "Silvercoat Lion", 1),
+        (A, Battlefield, "Fervor", 2),
+    ];
+    let has = |ability: &str, n| {
+        let (name, ability) = ("Silvercoat Lion".into(), ability.into());
+        let c = Op::Check(Check::Abilities {
+            seat: A,
+            name,
+            ability,
+            n,
+        });
+        played(true, cards, vec![end_of_main(), c])
+    };
+    clean(&has("Haste", 2));
+    fails(&has("Haste", 1), "Haste");
+    clean(&has("Flying", 0));
+}
+
+/// A commander that is the color its player chooses before the game is the one the deck needs,
+/// with nothing said about it (903.5c).
+#[test]
+fn what_is_chosen_before_the_game() {
+    let table = Table {
+        commander: true,
+        ..Table::default()
+    };
+    let piper = "The Prismatic Piper";
+    let cards = &[
+        (A, Where::Command, piper, 1),
+        (A, Battlefield, "Mountain", 5),
+    ];
+    let color = |colors: &str| {
+        let (name, colors) = (piper.into(), colors.into());
+        let (seat, has) = (A, true);
+        vec![
+            cast(A, piper, vec![]),
+            end_of_main(),
+            Op::Check(Check::Color {
+                seat,
+                name,
+                colors,
+                has,
+            }),
+        ]
+    };
+    let at = |colors| played_at(table.clone(), &["Ann", "Bob"], true, cards, color(colors));
+    clean(&at("R"));
+    fails(&at("W"), "colors");
+}
+
+/// A companion is revealed from the sideboard, and put into its player's hand by name.
+#[test]
+fn a_companion() {
+    let lurrus = "Lurrus of the Dream-Den";
+    let cards = with(&[("Mountain", 3)], &[(A, Where::Sideboard, lurrus, 1)]);
+    let ops = vec![
+        choice(Say::Yes),
+        activate("Companion"),
+        end_of_main(),
+        in_hand(A, lurrus, 1),
+    ];
+    clean(&played(true, &cards, ops));
+}
+
+// More answers meant for another engine's questions.
+
+/// Creatures and lands for `n` of each of these mana costs.
+fn lands(names: &[(&'static str, u32)]) -> Vec<(Seat, Where, &'static str, u32)> {
+    names
+        .iter()
+        .map(|(l, n)| (A, Battlefield, *l, *n))
+        .collect()
+}
+
+/// Cards with these lands.
+fn with(
+    l: &[(&'static str, u32)],
+    cards: &[(Seat, Where, &'static str, u32)],
+) -> Vec<(Seat, Where, &'static str, u32)> {
+    let mut v = lands(l);
+    v.extend(cards);
+    v
+}
+
+/// A "no" to a kicker cost that can't be paid, which isn't asked about here.
+#[test]
+fn a_kicker_that_cant_be_paid() {
+    let cards = |green: u32| {
+        with(
+            &[("Island", 3), ("Plains", 3), ("Forest", green)],
+            &[(A, Hand, "Sunscape Battlemage", 1)],
+        )
+    };
+    let ops = || {
+        vec![
+            cast(A, "Sunscape Battlemage", vec![]),
+            choice(Say::No),
+            choice(Say::Yes),
+            end_of_main(),
+            Op::Check(Check::Hand {
+                seat: A,
+                name: None,
+                n: 2,
+            }),
+        ]
+    };
+    clean(&played(true, &cards(0), ops()));
+    clean(&played(true, &cards(2), ops()));
+}
+
+/// Players with nothing said about it take all the cards they may look for, and sacrifice
+/// what is worth least.
+#[test]
+fn what_a_player_takes_and_gives() {
+    let cards = with(
+        &[("Plains", 2)],
+        &[
+            (A, Hand, "Squadron Hawk", 1),
+            (A, Library, "Squadron Hawk", 3),
+        ],
+    );
+    let ops = vec![
+        cast(A, "Squadron Hawk", vec![]),
+        end_of_main(),
+        in_hand(A, "Squadron Hawk", 3),
+    ];
+    assert_eq!(played(false, &cards, ops).failures, Vec::<String>::new());
+    let cards = &[
+        (A, Battlefield, "Hill Giant", 1),
+        (A, Battlefield, "Viscera Seer", 1),
+        (A, Battlefield, "Memnite", 1),
+    ];
+    let ops = vec![
+        activate("Sacrifice a creature"),
+        end_of_main(),
+        graveyard(A, "Memnite", 1),
+    ];
+    assert_eq!(played(false, cards, ops).failures, Vec::<String>::new());
+}
+
+/// Combat damage nothing is said about: lethal damage to each blocker in turn, as if nothing
+/// else dealt any, and the rest to the player with trample, otherwise to the first.
+#[test]
+fn combat_damage_with_nothing_said() {
+    let block = |attacker: &str, blocker: &str| Op::Do {
+        seat: B,
+        turn: 1,
+        step: Step::DeclareBlockers,
+        act: Act::Block {
+            blocker: blocker.into(),
+            attacker: attacker.into(),
+        },
+    };
+    // A 4/4 blocks a 6/4 and a 1/1, both with trample: 2 get through, not 3.
+    let giant = "Two-Headed Giant of Foriys";
+    let cards = &[
+        (A, Battlefield, "Yavimaya Wurm", 1),
+        (A, Battlefield, "Charging Badger", 1),
+        (B, Battlefield, giant, 1),
+    ];
+    let ops = vec![
+        attack("Yavimaya Wurm"),
+        attack("Charging Badger"),
+        block("Yavimaya Wurm", giant),
+        block("Charging Badger", giant),
+        run(1, Step::CombatDamage),
+        life(B, 18),
+    ];
+    assert_eq!(played(true, cards, ops).failures, Vec::<String>::new());
+    // 3 damage to two 0/4 Walls: 3 to the one that blocked first. (To two 1/1s: 2 and 1.)
+    let cards = &[
+        (A, Battlefield, "Hill Giant", 1),
+        (B, Battlefield, "Wall of Stone", 1),
+        (B, Battlefield, "Wall of Air", 1),
+    ];
+    let hurt = |name: &str, n| {
+        let (seat, name) = (B, name.into());
+        Op::Check(Check::Damage { seat, name, n })
+    };
+    let ops = vec![
+        attack("Hill Giant"),
+        block("Hill Giant", "Wall of Air"),
+        block("Hill Giant", "Wall of Stone"),
+        run(1, Step::CombatDamage),
+        hurt("Wall of Air", 3),
+        hurt("Wall of Stone", 0),
+    ];
+    assert_eq!(played(true, cards, ops).failures, Vec::<String>::new());
+}
+
+/// Damage divided with nothing said: among as many as may be chosen, lethal damage to each in
+/// turn.
+#[test]
+fn damage_divided_with_nothing_said() {
+    let cards = with(
+        &[("Mountain", 4), ("Forest", 3)],
+        &[
+            (A, Hand, "Dragonlord Atarka", 1),
+            (B, Battlefield, "Grizzly Bears", 3),
+        ],
+    );
+    let ops = vec![
+        cast(A, "Dragonlord Atarka", vec![]),
+        end_of_main(),
+        permanents(B, "Grizzly Bears", 1),
+    ];
+    assert_eq!(played(false, &cards, ops).failures, Vec::<String>::new());
+}
+
+/// With nothing said, a creature becomes a copy of the card with the greatest mana value.
+#[test]
+fn which_card_to_become_a_copy_of() {
+    let cards = with(
+        &[("Island", 2), ("Swamp", 1)],
+        &[
+            (A, Battlefield, "Dimir Doppelganger", 1),
+            (A, Graveyard, "Grizzly Bears", 1),
+            (A, Graveyard, "Hill Giant", 1),
+            (B, Graveyard, "Memnite", 1),
+        ],
+    );
+    let ops = vec![
+        activate("{1}{U}{B}: Exile target"),
+        end_of_main(),
+        permanents(A, "Hill Giant", 1),
+    ];
+    assert_eq!(played(false, &cards, ops).failures, Vec::<String>::new());
+}
+
+/// X is the mana value of the card named for "discard a card with mana value X".
+#[test]
+fn x_by_the_card_to_discard() {
+    let cards = with(
+        &[("Forest", 4)],
+        &[
+            (A, Battlefield, "Knollspine Invocation", 1),
+            (A, Hand, "Hill Giant", 1),
+            (A, Hand, "Grizzly Bears", 1),
+        ],
+    );
+    let ops = vec![
+        activate("{X}, Discard"),
+        choice(pick("Grizzly Bears")),
+        target(Say::Pick(vec!["Bob".into()])),
+        end_of_main(),
+        life(B, 18),
+        graveyard(A, "Grizzly Bears", 1),
+    ];
+    assert_eq!(played(true, &cards, ops).failures, Vec::<String>::new());
+}
+
+/// The cards to craft with are targets for another engine.
+#[test]
+fn what_to_craft_with() {
+    let cards = with(
+        &[("Forest", 5)],
+        &[
+            (A, Battlefield, "Paleontologist's Pick-Axe", 1),
+            (A, Battlefield, "Grizzly Bears", 1),
+            (A, Battlefield, "Hill Giant", 1),
+            (A, Battlefield, "Silvercoat Lion", 1),
+        ],
+    );
+    let both = Say::Pick(vec!["Grizzly Bears".into(), "Hill Giant".into()]);
+    let ops = vec![
+        activate("Craft"),
+        target(both),
+        target(pick("Silvercoat Lion")),
+        choice(pick("Hill Giant")),
+        end_of_main(),
+        permanents(A, "Hill Giant", 1),
+        permanents(A, "Silvercoat Lion", 0),
+        Op::Check(Check::Exile {
+            owner: Some(A),
+            name: Some("Hill Giant".into()),
+            n: 1,
+        }),
+    ];
+    clean(&played(true, &cards, ops));
+}
+
+/// "Your library, hand, and/or graveyard": in the graveyard, no; in the hand, yes; that card.
+#[test]
+fn where_to_look_one_by_one() {
+    let cards = with(
+        &[("Plains", 3)],
+        &[(A, Hand, "Runed Crown", 1), (A, Hand, "Rune of Might", 1)],
+    );
+    let ops = vec![
+        cast(A, "Runed Crown", vec![]),
+        choice(Say::No),
+        choice(Say::Yes),
+        choice(pick("Rune of Might")),
+        end_of_main(),
+        permanents(A, "Rune of Might", 1),
+    ];
+    clean(&played(true, &cards, ops));
+}
+
+/// The answer about a replacement effect comes after those about one that is named first.
+#[test]
+fn which_replacement_is_asked_about_first() {
+    let cards = with(
+        &[("Island", 2)],
+        &[
+            (A, Battlefield, "Inquisitor Eisenhorn", 1),
+            (A, Battlefield, "Abundance", 1),
+            (A, Hand, "Reach Through Mists", 1),
+            (A, Library, "Opt", 1),
+        ],
+    );
+    let ops = vec![
+        cast(A, "Reach Through Mists", vec![]),
+        choice(pick("Inquisitor Eisenhorn")),
+        choice(Say::Yes),
+        choice(Say::No),
+        end_of_main(),
+        in_hand(A, "Opt", 1),
+        permanents(A, "Cherubael", 1),
+    ];
+    clean(&played(true, &cards, ops));
+}
+
+/// Yes to another cost than the usual one takes the first of several.
+#[test]
+fn yes_to_one_of_several_costs() {
+    let cards = &[
+        (A, Battlefield, "New Perspectives", 2),
+        (A, Hand, "Island", 6),
+        (A, Hand, "Akroma's Vengeance", 1),
+    ];
+    let ops = vec![
+        activate("Cycling"),
+        choice(Say::Yes),
+        end_of_main(),
+        graveyard(A, "Akroma's Vengeance", 1),
+    ];
+    clean(&played(true, cards, ops));
+}
+
+/// "Unless that player sacrifices a permanent or discards a card": whether to do either, then
+/// whether the first.
+#[test]
+fn one_of_two_ways_out() {
+    let cards = with(
+        &[("Swamp", 3)],
+        &[
+            (A, Hand, "Torment of Hailfire", 1),
+            (B, Battlefield, "Memnite", 1),
+            (B, Hand, "Shock", 1),
+        ],
+    );
+    let bob = |say| says(B, Queue::Choice, say);
+    let ops = vec![
+        cast(A, "Torment of Hailfire", vec![]),
+        choice(Say::Number(1)),
+        bob(Say::Yes),
+        bob(Say::No),
+        bob(pick("Shock")),
+        end_of_main(),
+        life(B, 20),
+        permanents(B, "Memnite", 1),
+        graveyard(B, "Shock", 1),
+    ];
+    clean(&played(true, &cards, ops));
+}
+
+/// The same answered one way at a time: a "yes" with no other answer of yes or no after it.
+#[test]
+fn two_ways_out_one_by_one() {
+    let cards = with(
+        &[("Swamp", 4)],
+        &[
+            (A, Hand, "Torment of Hailfire", 1),
+            (B, Battlefield, "Memnite", 2),
+            (B, Hand, "Shock", 1),
+        ],
+    );
+    let bob = |say| says(B, Queue::Choice, say);
+    let torment = |answers: Vec<Say>| {
+        let mut ops = vec![
+            cast(A, "Torment of Hailfire", vec![]),
+            choice(Say::Number(2)),
+        ];
+        ops.extend(answers.into_iter().map(bob));
+        ops.push(end_of_main());
+        ops
+    };
+    let mut ops = torment(vec![Say::No, Say::Yes, Say::Yes, pick("Memnite")]);
+    ops.extend([
+        life(B, 17),
+        permanents(B, "Memnite", 1),
+        in_hand(B, "Shock", 1),
+    ]);
+    clean(&played(true, &cards, ops));
+    let mut ops = torment(vec![Say::Yes, pick("Memnite"), Say::No, Say::Yes]);
+    ops.extend([
+        life(B, 20),
+        permanents(B, "Memnite", 1),
+        in_hand(B, "Shock", 0),
+    ]);
+    clean(&played(true, &cards, ops));
+}
+
+/// The type a card of two is cast as, with nothing said: not the one a later card needs.
+#[test]
+fn a_type_to_spare() {
+    let cards = with(
+        &[("Forest", 2)],
+        &[
+            (A, Battlefield, "Muldrotha, the Gravetide", 1),
+            (A, Graveyard, "Ornithopter", 1),
+            (A, Graveyard, "Jeweled Amulet", 1),
+            (A, Graveyard, "Grizzly Bears", 1),
+        ],
+    );
+    let two = |second: &str| {
+        let ops = vec![
+            cast(A, "Ornithopter", vec![]),
+            wait(),
+            cast(A, second, vec![]),
+            end_of_main(),
+            permanents(A, second, 1),
+        ];
+        played(true, &cards, ops)
+    };
+    clean(&two("Jeweled Amulet"));
+    clean(&two("Grizzly Bears"));
+}
+
+/// Creatures tapped for convoke in two goes.
+#[test]
+fn convoke_in_two_goes() {
+    let four = &[
+        (A, Battlefield, "Hill Giant", 4),
+        (A, Hand, "Stoke the Flames", 1),
+    ];
+    let mut ops = vec![
+        cast(A, "Stoke the Flames", vec![Target::Player(B)]),
+        target(pick("Hill Giant")),
+        target(Say::Stop),
+    ];
+    ops.extend((0..3).map(|_| target(pick("Hill Giant"))));
+    ops.extend([end_of_main(), life(B, 16)]);
+    clean(&played(true, four, ops));
+}
+
+/// Of two cards by name to look for, the one named and no more.
+#[test]
+fn one_of_the_cards_to_look_for() {
+    let cards = with(
+        &[("Mountain", 1), ("Plains", 1)],
+        &[
+            (A, Hand, "Alpine Houndmaster", 1),
+            (A, Library, "Alpine Watchdog", 1),
+            (A, Library, "Igneous Cur", 1),
+        ],
+    );
+    let ops = vec![
+        cast(A, "Alpine Houndmaster", vec![]),
+        choice(Say::Yes),
+        target(pick("Igneous Cur")),
+        target(Say::Stop),
+        end_of_main(),
+        in_hand(A, "Igneous Cur", 1),
+        in_hand(A, "Alpine Watchdog", 0),
+    ];
+    assert_eq!(played(true, &cards, ops).failures, Vec::<String>::new());
+}
+
+/// "From your hand or the top card of your library": no to the hand is the top card.
+#[test]
+fn the_top_card_instead_of_one_in_hand() {
+    let cards = with(
+        &[("Forest", 1)],
+        &[
+            (A, Battlefield, "Eladamri, Korvecdal", 1),
+            (A, Battlefield, "Memnite", 2),
+            (A, Hand, "Hill Giant", 1),
+            (A, Library, "Grizzly Bears", 1),
+        ],
+    );
+    let ops = vec![
+        activate("{G}, {T}"),
+        choice(Say::No),
+        end_of_main(),
+        permanents(A, "Grizzly Bears", 1),
+        in_hand(A, "Hill Giant", 1),
+    ];
+    clean(&played(true, &cards, ops));
+}
+
+/// The targets of a copy one by one: this one stays, that one changes.
+#[test]
+fn new_targets_one_by_one() {
+    let cards = with(
+        &[("Mountain", 4)],
+        &[
+            (A, Hand, "Arc Trail", 1),
+            (A, Hand, "Reverberate", 1),
+            (B, Battlefield, "Hill Giant", 1),
+            (B, Battlefield, "Memnite", 1),
+        ],
+    );
+    let copy = |said: [Say; 2], then: &[(&str, u32)]| {
+        let mut ops = vec![
+            cast(A, "Arc Trail", vec![]),
+            target(Say::Pick(vec!["Bob".into()])),
+            target(pick("Hill Giant")),
+            cast(A, "Reverberate", vec![Target::Name("Arc Trail".into())]),
+        ];
+        ops.extend(said.map(choice));
+        ops.push(target(pick("Memnite")));
+        ops.push(end_of_main());
+        ops.extend(then.iter().map(|(name, n)| permanents(B, name, *n)));
+        played(true, &cards, ops)
+    };
+    let o = copy([Say::No, Say::Yes], &[("Memnite", 0), ("Hill Giant", 1)]);
+    clean(&o);
+}
+
+/// How many counters of each kind: all of them, or so many of this and that.
+#[test]
+fn counters_of_each_kind() {
+    let cards = with(
+        &[("Plains", 3)],
+        &[(A, Battlefield, "Tayam, Luminous Enigma", 1)],
+    );
+    let give = |kind: &str, n| {
+        let (name, kind) = ("Tayam, Luminous Enigma".into(), kind.into());
+        main_phase(A, Act::AddCounters { name, kind, n })
+    };
+    let ops = vec![
+        give("charge", 2),
+        give("+1/+1", 2),
+        activate("{3}, Remove three counters"),
+        choice(Say::Number(1)),
+        choice(Say::Number(2)),
+        end_of_main(),
+        counters("Tayam, Luminous Enigma", "charge", 1),
+        counters("Tayam, Luminous Enigma", "+1/+1", 0),
+    ];
+    assert_eq!(played(true, &cards, ops).failures, Vec::<String>::new());
+    let cards = with(
+        &[("Swamp", 1)],
+        &[
+            (A, Hand, "Price of Betrayal", 1),
+            (B, Battlefield, "Grizzly Bears", 1),
+        ],
+    );
+    let give = |kind: &str, n| {
+        let (name, kind) = ("Grizzly Bears".into(), kind.into());
+        main_phase(A, Act::AddCounters { name, kind, n })
+    };
+    let ops = vec![
+        give("charge", 1),
+        give("+1/+1", 3),
+        cast(
+            A,
+            "Price of Betrayal",
+            vec![Target::Name("Grizzly Bears".into())],
+        ),
+        choice(Say::Number(1)),
+        choice(Say::Number(3)),
+        end_of_main(),
+        counters("Grizzly Bears", "+1/+1", 0),
+        counters("Grizzly Bears", "charge", 0),
+    ];
+    clean(&played(true, &cards, ops));
+}
+
+/// "While the spell isn't on the stack": its ability still is (Journey to Nowhere's ruling:
+/// the creature is exiled for good).
+#[test]
+fn a_spell_off_the_stack_and_its_ability_on_it() {
+    let journey = "Journey to Nowhere";
+    let cards = with(
+        &[("Plains", 2), ("Island", 2)],
+        &[
+            (A, Hand, journey, 1),
+            (A, Hand, "Boomerang", 1),
+            (B, Battlefield, "Hill Giant", 1),
+        ],
+    );
+    let boomerang = Act::Cast {
+        card: "Boomerang".into(),
+        how: None,
+        targets: vec![Target::Name(journey.into())],
+        when: Some(When::NotOnStack(journey.into())),
+    };
+    let ops = vec![
+        cast(A, journey, vec![]),
+        main_phase(A, boomerang),
+        end_of_main(),
+        permanents(B, "Hill Giant", 0),
+        in_hand(A, journey, 1),
+    ];
+    clean(&played(true, &cards, ops));
+}
+
+/// A turn that an effect ends before the step the scenario stops at: the next turn's.
+#[test]
+fn a_turn_that_ends_early() {
+    let cards = with(&[("Island", 6)], &[(A, Hand, "Time Stop", 1)]);
+    let ops = vec![
+        cast(A, "Time Stop", vec![]),
+        run(1, Step::BeginningOfCombat),
+        in_hand(B, "Mountain", 1),
+        Op::Check(Check::Turn(2)),
+    ];
+    clean(&played(true, &cards, ops));
+}
+
+/// What gives the permission to cast a card, named before how it's cast.
+#[test]
+fn what_lets_a_card_be_cast() {
+    let at = |turn, step, act| Op::Do {
+        seat: A,
+        turn,
+        step,
+        act,
+    };
+    let bears = Act::Cast {
+        card: "Grizzly Bears".into(),
+        how: None,
+        targets: vec![],
+        when: None,
+    };
+    let cards = with(
+        &[("Swamp", 4)],
+        &[
+            (A, Hand, "Court of Locthwain", 1),
+            (B, Library, "Grizzly Bears", 1),
+            (B, Library, "Mountain", 1),
+        ],
+    );
+    let pays = |how: &[&str], tapped: u32| {
+        let mut ops = vec![
+            cast(A, "Court of Locthwain", vec![]),
+            at(3, Step::PrecombatMain, bears.clone()),
+        ];
+        ops.extend(how.iter().map(|h| choice(pick(h))));
+        ops.extend([
+            run(3, Step::PrecombatMain),
+            permanents(A, "Grizzly Bears", 1),
+            Op::Check(Check::Tapped {
+                seat: Some(A),
+                name: "Swamp".into(),
+                tapped: true,
+                n: tapped,
+            }),
+        ]);
+        played(true, &cards, ops)
+    };
+    clean(&pays(&["Court"], 2));
+    clean(&pays(&["Without paying manacost"], 0));
+}
+
+/// "Counter each unless its controller pays": about each of them, from the top of the stack.
+#[test]
+fn what_to_pay_for_from_the_top() {
+    let cards = with(
+        &[("Mountain", 9)],
+        &[
+            (A, Battlefield, "Guttersnipe", 1),
+            (A, Hand, "Lightning Bolt", 1),
+            (B, Battlefield, "Island", 3),
+            (B, Hand, "Whirlwind Denial", 1),
+        ],
+    );
+    let pays = |trigger: Say, spell: Say, left| {
+        let ops = vec![
+            bolt(),
+            cast(B, "Whirlwind Denial", vec![]),
+            choice(trigger),
+            choice(spell),
+            end_of_main(),
+            life(B, left),
+        ];
+        clean(&played(true, &cards, ops));
+    };
+    pays(Say::Yes, Say::No, 18);
+    pays(Say::No, Say::Yes, 17);
+    pays(Say::No, Say::No, 20);
+}
+
+/// The first to be put on the stack, word for word before by its meaning, and with it the
+/// others of the same text.
+#[test]
+fn the_triggers_of_a_text() {
+    let cards = with(
+        &[("Island", 3)],
+        &[
+            (A, Battlefield, "Panharmonicon", 1),
+            (A, Hand, "Mulldrifter", 1),
+        ],
+    );
+    let evoked = Act::Cast {
+        card: "Mulldrifter".into(),
+        how: Some("Evoke".into()),
+        targets: vec![],
+        when: None,
+    };
+    let ops = vec![
+        main_phase(A, evoked),
+        choice(pick("When this permanent enters")),
+        end_of_main(),
+        graveyard(A, "Mulldrifter", 1),
+    ];
+    let o = played(true, &cards, ops);
+    clean(&o);
+    let order = o.trace.iter().find(|t| t.contains("Order triggered"));
+    assert!(
+        order.is_some_and(|t| t.contains("Indices([2, 3, 0, 1])")),
+        "{o:#?}"
+    );
+}
+
+/// The only spell there is to cast is accepted with a yes; a target after it is another's.
+#[test]
+fn a_target_after_the_only_spell_to_cast() {
+    let cards = with(
+        &[("Island", 2), ("Swamp", 4), ("Mountain", 1)],
+        &[
+            (A, Hand, "Uldaros Theorix", 1),
+            (A, Hand, "Lightning Bolt", 1),
+            (A, Graveyard, "Gray Ogre", 1),
+        ],
+    );
+    let ops = vec![
+        cast(A, "Uldaros Theorix", vec![]),
+        target(pick("Gray Ogre")),
+        choice(Say::Yes),
+        wait(),
+        cast(A, "Lightning Bolt", vec![]),
+        target(pick("Gray Ogre")),
+        end_of_main(),
+        permanents(A, "Gray Ogre", 0),
+    ];
+    clean(&played(true, &cards, ops));
+}
+
+/// What to keep, where the rest is sacrificed.
+#[test]
+fn what_to_keep() {
+    let cards = with(
+        &[("Plains", 2), ("Forest", 1)],
+        &[(A, Hand, "Balance", 1), (B, Battlefield, "Swamp", 1)],
+    );
+    let ops = vec![
+        cast(A, "Balance", vec![]),
+        choice(pick("Forest")),
+        end_of_main(),
+        permanents(A, "Forest", 1),
+        permanents(A, "Plains", 0),
+    ];
+    clean(&played(true, &cards, ops));
+}
+
+/// Cards to cast one after the other, and then no more.
+#[test]
+fn cards_cast_one_by_one() {
+    let cards = &[
+        (A, Battlefield, "Ashiok, Nightmare Muse", 1),
+        (B, Where::Exile, "Lightning Bolt", 1),
+        (B, Where::Exile, "Grizzly Bears", 1),
+    ];
+    let more = Act::AddCounters {
+        name: "Ashiok, Nightmare Muse".into(),
+        kind: "loyalty".into(),
+        n: 5,
+    };
+    let ops = vec![
+        main_phase(A, more),
+        activate("-7"),
+        choice(pick("Lightning Bolt")),
+        choice(Say::Yes),
+        target(Say::Pick(vec!["Bob".into()])),
+        choice(Say::No),
+        choice(Say::No),
+        end_of_main(),
+        life(B, 17),
+        permanents(A, "Grizzly Bears", 0),
+    ];
+    clean(&played(true, cards, ops));
+}

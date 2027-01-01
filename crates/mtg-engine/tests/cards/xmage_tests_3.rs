@@ -56,3 +56,33 @@ fn krovikan_vampire_returns_every_card_of_a_merged_or_melded_creature() {
         }
     }
 }
+
+#[test]
+fn alpine_moon_and_urborg_change_urborgs_types_in_timestamp_order() {
+    cr!("613.1d", "613.1f", "613.7a", "613.8a");
+    // Alpine Moon: "Lands your opponents control with the chosen name lose all land types and
+    // abilities, and they gain ..." Urborg, Tomb of Yawgmoth: "Each land is a Swamp in addition
+    // to its other land types." Both change types in layer 4, and neither depends on the other:
+    // Urborg loses its abilities only in layer 6. So the one that came later applies last.
+    for moon_first in [true, false] {
+        let mut t = TestGame::new(2);
+        let named = decision::Answer::Text("Urborg, Tomb of Yawgmoth".into());
+        t.answer(P0, DecisionKind::Name, named);
+        let urborg = if moon_first {
+            t.enter(P0, "Alpine Moon");
+            t.enter(P1, "Urborg, Tomb of Yawgmoth")
+        } else {
+            let urborg = t.enter(P1, "Urborg, Tomb of Yawgmoth");
+            t.enter(P0, "Alpine Moon");
+            urborg
+        };
+        let island = t.battlefield(P1, "Island");
+        t.settle();
+        let swamp = |id| t.obj_now(id).chars.has_subtype("Swamp");
+        assert_eq!(swamp(urborg), moon_first);
+        assert!(swamp(island), "other lands are Swamps in either order");
+        let own = &t.obj_now(urborg).chars.abilities;
+        assert!(own.iter().all(|a| !a.text.contains("Each land is")));
+        assert!(own.iter().any(|a| a.text.contains("any color")));
+    }
+}

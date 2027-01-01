@@ -52,8 +52,8 @@ AI/basic/CommanderCardScore#test_CommanderColorIdentityManaAbility	untranslated	
 AI/basic/CopyAITest#test_CloneChoose_AI_Simulation_MostValueableFromOpponent	untranslated		the test method aiPlayStep
 AI/basic/CopyAITest#test_CloneChoose_AI_Simulation_MostValueableFromOwn	untranslated		the test method aiPlayStep
 AI/basic/CopyAITest#test_CloneChoose_Manual	pass		
-AI/basic/CopyAITest#test_CopyTarget_AI_Response_MostValueableFromOpponent	harness		what an AI player targets when the test says nothing is its own choice; ours takes the first card offered
-AI/basic/CopyAITest#test_CopyTarget_AI_Response_MostValueableFromOwn	harness		what an AI player targets when the test says nothing is its own choice; ours takes the first card offered
+AI/basic/CopyAITest#test_CopyTarget_AI_Response_MostValueableFromOpponent	pass		
+AI/basic/CopyAITest#test_CopyTarget_AI_Response_MostValueableFromOwn	pass		
 AI/basic/CopyAITest#test_CopyTarget_AI_Simulation_MostValueableFromOpponent	untranslated		the test method aiPlayPriority
 AI/basic/CopyAITest#test_CopyTarget_AI_Simulation_MostValueableFromOwn	untranslated		the test method aiPlayPriority
 AI/basic/CopyAITest#test_CopyTarget_Manual	pass		
@@ -789,7 +789,7 @@ cards/abilities/keywords/EscalateTest#testUseOneMode	pass		open: an answer nobod
 cards/abilities/keywords/EternalizeTest#testEternalize	pass		
 cards/abilities/keywords/EternalizeTest#testEternalizeAndFatalPush	pass		
 cards/abilities/keywords/EvokeTest#testControllerSacrifices	pass		
-cards/abilities/keywords/EvokeTest#testCreatureComesIntoPlay	pass		open: an answer nobody asked for
+cards/abilities/keywords/EvokeTest#testCreatureComesIntoPlay	pass		
 cards/abilities/keywords/EvolveTest#testCreatureComesIntoPlay	pass		
 cards/abilities/keywords/EvolveTest#testCreatureComesIntoPlayNoCounter	pass		
 cards/abilities/keywords/EvolveTest#testCreatureComesStrongerIntoPlayCounter	pass		
@@ -970,7 +970,7 @@ cards/abilities/keywords/KickerTest#testSkizzikKicked	pass
 cards/abilities/keywords/KickerTest#testSkizzikNotKicked	pass		open: an answer nobody asked for
 cards/abilities/keywords/KickerTest#testWastescapeBattlemage	pass		
 cards/abilities/keywords/KickerTest#test_AndOr_UseAnd	pass		
-cards/abilities/keywords/KickerTest#test_AndOr_UseOr	harness		we ask only about the kicker that can be paid, so the "no" meant for the other one answers it
+cards/abilities/keywords/KickerTest#test_AndOr_UseOr	pass		
 cards/abilities/keywords/KickerTest#test_ConditionOnStackKicked	pass		
 cards/abilities/keywords/KickerTest#test_ConditionOnStackNotKicked	pass		open: an answer nobody asked for
 cards/abilities/keywords/KickerTest#test_Conditional_MustWorkWithMultipleKickerOptions	pass		
@@ -1109,7 +1109,7 @@ cards/abilities/keywords/MeldTest#testMeldAndRestrict	pass
 cards/abilities/keywords/MeldTest#testMeldAndStopRestrictIfMeldCreatureLeftBattlefield	pass		
 cards/abilities/keywords/MeldTest#testMeldManaValue	untranslated		the test method getPermanent
 cards/abilities/keywords/MeldTest#testMeldManaValue_Urza	untranslated		the test method getPermanent
-cards/abilities/keywords/MeldTest#testMeld_Urza_Eliminate	fail		P1 never did (T1 BeginningOfCombat): cast Eliminate
+cards/abilities/keywords/MeldTest#testMeld_Urza_Eliminate	harness		its first part of two ends the step in which Eliminate is to be cast later, so the spell it expects to be refused is refused by neither program
 cards/abilities/keywords/MeldTest#testMeld_Urza_Eliminate_After_Rollback	untranslated		the test method getPermanent
 cards/abilities/keywords/MeldTest#testReturnToHand	pass		
 cards/abilities/keywords/MeldTest#testUnmeldAfterRollback	pass		
@@ -1829,7 +1829,7 @@ cards/abilities/oneshot/exile/RoonOfTheHiddenRealmTest#testReturnToBattlefieldFo
 cards/abilities/oneshot/exile/SearchNameExileTests#testFailSearchAndExileMDFCSpell	pass		
 cards/abilities/oneshot/exile/SearchNameExileTests#testSearchAndExileSplitCards	pass		
 cards/abilities/oneshot/exile/SearchNameExileTests#testSearchAndExileSplitSpell	pass		
-cards/abilities/oneshot/exile/SearchNameExileTests#testSearchAndExileSplitSpellNonstrict	harness		the test leaves the search to XMage, which takes every card found; without an answer ours takes one
+cards/abilities/oneshot/exile/SearchNameExileTests#testSearchAndExileSplitSpellNonstrict	pass		
 cards/abilities/oneshot/library/PutToLibraryTest#testPutSecondFromTop	untranslated		the method getLibrary of a player
 cards/abilities/oneshot/library/PutToLibraryTest#testSeededRandomLibraryPlacement	untranslated		the method getGraveyard of a player
 cards/abilities/oneshot/library/PutToLibraryTest#testUnexpectedlyAbsent	untranslated		the method getLibrary of a player
@@ -1872,7 +1872,7 @@ cards/abilities/other/ChorusOfTheConclaveTest#testWithHamza	pass		open: an answe
 cards/abilities/other/CrucibleOfWorldsTest#testCantPlayMoreThanOneLandPerTurn	pass		
 cards/abilities/other/CrucibleOfWorldsTest#testPlayLand	pass		
 cards/abilities/other/DevastationTideTest#testReturnNonLandPermanents	pass		
-cards/abilities/other/EndTurnEffectTest#testSpellAftermath	harness		the turn ends before the step the test stops at; XMage goes on into the next turn, whose draw it counts
+cards/abilities/other/EndTurnEffectTest#testSpellAftermath	pass		
 cards/abilities/other/EndTurnEffectTest#testSpellSplitCard	pass		
 cards/abilities/other/EndTurnEffectTest#testSpellsAffinity	pass		
 cards/abilities/other/EndTurnEffectTest#testSundialOfTheInfinite	pass		
@@ -2104,10 +2104,10 @@ cards/continuous/BecomesCreatureAttachedTest#test_CreatureLandWithColor	pass
 cards/continuous/BecomesCreatureEffectTest#testBecomesCreatureAllEffect	untranslated		the method getPredicate of CardType
 cards/continuous/BecomesCreatureEffectTest#testBecomesCreatureAttachedEffect	pass		
 cards/continuous/BecomesCreatureIfVehicleEffectTest#testBecomesCreatureIfVehicleEffect	pass		
-cards/continuous/BecomesCreatureTargetEffectTest#test_BecomeAndLoseAbilitiesAndCardTypes_VraskaBetrayalsSting_1	fail		"Grizzly Bears" has "\"{T}, Sacrifice this artifact: Add one mana of any color.": expected true, got false
-cards/continuous/BecomesCreatureTargetEffectTest#test_BecomeAndLoseAbilitiesAndCardTypes_VraskaBetrayalsSting_2	fail		"Lizard Blades" has "\"{T}, Sacrifice this artifact: Add one mana of any color.": expected true, got false
+cards/continuous/BecomesCreatureTargetEffectTest#test_BecomeAndLoseAbilitiesAndCardTypes_VraskaBetrayalsSting_1	pass		
+cards/continuous/BecomesCreatureTargetEffectTest#test_BecomeAndLoseAbilitiesAndCardTypes_VraskaBetrayalsSting_2	pass		
 cards/continuous/BecomesCreatureTargetEffectTest#test_BecomeAndLoseAbilities_HuntedByTheFamily	pass		
-cards/continuous/BecomesCreatureTargetEffectTest#test_BecomeAndLoseAbilities_KitesailLarcenist	fail		"Lizard Blades" has "\"{T}, Sacrifice this artifact: Add one mana of any color.": expected true, got false
+cards/continuous/BecomesCreatureTargetEffectTest#test_BecomeAndLoseAbilities_KitesailLarcenist	pass		
 cards/continuous/BecomesCreatureTargetEffectTest#test_BecomeAndLoseAbilities_LizardConnorssCurse	pass		
 cards/continuous/BecomesCreatureTargetEffectTest#test_BecomeAndLoseAbilities_MercurialTransformation_1	pass		
 cards/continuous/BecomesCreatureTargetEffectTest#test_BecomeAndLoseAbilities_MercurialTransformation_2	pass		
@@ -2539,7 +2539,7 @@ cards/copy/CryptoplasmTest#testFollowedFootsteps	pass
 cards/copy/CryptoplasmTest#testTransform	pass		
 cards/copy/CryptoplasmTest#testTransformMultipleTime	pass		
 cards/copy/DeceiverOfFormTest#testCopyEndsEndOfTurn	pass		
-cards/copy/DinosaurHeaddressTest#appliesCopyEffectWhenTransformed	harness		the test names both materials for craft in one answer; here the second of them answers the next question
+cards/copy/DinosaurHeaddressTest#appliesCopyEffectWhenTransformed	pass		
 cards/copy/DinosaurHeaddressTest#doesNotApplyCopyEffectWhenNotTransformed	pass		
 cards/copy/EldraziMimicTest#testCopyIfPermanentIsGone	pass		
 cards/copy/EldraziMimicTest#testNormalCopy	pass		
@@ -2556,7 +2556,7 @@ cards/copy/ExileSpellCopyTest#test_CipherEffect_CopyDoesNotPromptOrEncodeOrExile
 cards/copy/ExileSpellCopyTest#test_CipherEffect_OriginalEncodesAndExiles_HandsOfBinding	pass		open: an answer nobody asked for
 cards/copy/ExileSpellCopyTest#test_ExileAdventureSpellEffect_CopyDoesNotExileOrAllowCreatureCast_BonecrusherGiant	pass		
 cards/copy/ExileSpellCopyTest#test_ExileAdventureSpellEffect_OriginalExilesAndAllowsCreatureCast_BonecrusherGiant	pass		
-cards/copy/ExileSpellCopyTest#test_ExileSpellEffect_CopyDoesNotExileCardOrTrigger_Restock	pass		open: an answer nobody asked for
+cards/copy/ExileSpellCopyTest#test_ExileSpellEffect_CopyDoesNotExileCardOrTrigger_Restock	pass		
 cards/copy/ExileSpellCopyTest#test_ExileSpellEffect_OriginalExilesCardAndTriggers_Restock	pass		
 cards/copy/ExileSpellCopyTest#test_ExileVengeanceSpellEffect_CopyDoesNotExileCardOrTrigger_HelaMistressOfDarkness	engine-gap	docs/DEFERRED.md	Hela, Mistress of Darkness isn't out yet nor legal in any format, and the rules don't have Vengeance (cast only from the graveyard) yet
 cards/copy/ExileSpellCopyTest#test_ExileVengeanceSpellEffect_OriginalExilesCardAndTriggers_HelaMistressOfDarkness	engine-gap	docs/DEFERRED.md	Hela, Mistress of Darkness isn't out yet nor legal in any format, and the rules don't have Vengeance (cast only from the graveyard) yet
@@ -2695,7 +2695,7 @@ cards/cost/additional/AdjusterCostTest#test_prepareX_ActivatedAbility_Bargaining
 cards/cost/additional/AdjusterCostTest#test_prepareX_ActivatedAbility_TestFrameworkMustCatchLimits	untranslated		an anonymous class
 cards/cost/additional/AdjusterCostTest#test_prepareX_AladdinsLamp	pass		
 cards/cost/additional/AdjusterCostTest#test_prepareX_EliteArcanist	pass		
-cards/cost/additional/AdjusterCostTest#test_prepareX_KnollspineInvocation	harness		XMage works out X from the card discarded for "a card with mana value X"; we ask for X first (601.2b, 602.2b), which the test doesn't say
+cards/cost/additional/AdjusterCostTest#test_prepareX_KnollspineInvocation	pass		
 cards/cost/additional/AdjusterCostTest#test_prepareX_NecropolisFiend	pass		
 cards/cost/additional/AdjusterCostTest#test_prepareX_OpenTheWay	pass		
 cards/cost/additional/AdjusterCostTest#test_prepareX_SpellAbility_AI	ignored		
@@ -2772,7 +2772,7 @@ cards/cost/adventure/AdventureCardsTest#testRimrockKnightPermanentText	untransla
 cards/cost/adventure/AdventureCardsTest#test_BonecrusherGiant_Stopm	pass		
 cards/cost/adventure/AdventureCardsTest#test_Cascade_CuriousPair	pass		open: an answer nobody asked for
 cards/cost/adventure/AdventureCardsTest#test_Cascade_FlaxenIntruder	pass		
-cards/cost/adventure/AdventureCardsTest#test_HostageTaker_CastFromExileAllParts	pass		open: an answer nobody asked for
+cards/cost/adventure/AdventureCardsTest#test_HostageTaker_CastFromExileAllParts	pass		
 cards/cost/adventure/AdventureCardsTest#test_PlayableAbiities_All	pass		
 cards/cost/adventure/AdventureCardsTest#test_PlayableAbiities_NoneByMana	pass		
 cards/cost/adventure/AdventureCardsTest#test_PlayableAbiities_NoneByTarget	pass		
@@ -2914,7 +2914,7 @@ cards/cost/modification/CostReduceForEachTest#test_AncientStoneIdol_AttackingWit
 cards/cost/modification/CostReduceForEachTest#test_AshnodsAltar_SacrificeCost	pass		
 cards/cost/modification/CostReduceForEachTest#test_BattlefieldThaumaturge_TargetCostReduce	pass		
 cards/cost/modification/CostReduceForEachTest#test_BenthicExplorers_BottomlessVault	untranslated		the name currentGame
-cards/cost/modification/CostReduceForEachTest#test_BenthicExplorers_ManaAbilityFromOpponentCard	pass	docs/agents/engine-gaps.md	a payment never activates a mana ability whose cost untaps another permanent, so a spell only that pays for isn't offered ("Mana abilities the payment never activates")
+cards/cost/modification/CostReduceForEachTest#test_BenthicExplorers_ManaAbilityFromOpponentCard	pass	tests/cr/property_tests_3_payments.rs::a_mana_ability_that_untaps_an_opponents_land_pays	a payment didn't activate mana abilities whose cost untaps another permanent; fixed by property-tests-3
 cards/cost/modification/CostReduceForEachTest#test_CloudKey_ChooseCardTypeForCostReduce	pass		
 cards/cost/modification/CostReduceForEachTest#test_InspiringStatuary_PayByArtifacts	pass		
 cards/cost/modification/CostReduceForEachTest#test_KhalniHydra_ColorReduce	pass		
@@ -3010,7 +3010,7 @@ cards/cost/sacrifice/OptionalSacrificeTests#testGlintHawkNoArtifactControlled	pa
 cards/cost/sacrifice/SacrificeLandTest#testMultiple	pass		open: an answer nobody asked for (3 times)
 cards/cost/sacrifice/SacrificeLandTest#testRollback	untranslated		RandomUtil.nextBoolean
 cards/cost/sacrifice/SacrificeTargetCostTest#SpecialActionTest	pass		
-cards/cost/sacrifice/SacrificeTargetCostTest#testDoUnlessSacrificeActivated	pass		open: an answer nobody asked for
+cards/cost/sacrifice/SacrificeTargetCostTest#testDoUnlessSacrificeActivated	pass		
 cards/cost/sacrifice/SacrificeTargetCostTest#testDoUnlessSacrificeTrigger	pass		
 cards/cost/sacrifice/SacrificeTargetCostTest#testSimpleCost	pass		
 cards/cost/sacrifice/SacrificeTargetCostTest#testSimpleCostOtherPlayerActivate	pass		
@@ -3151,7 +3151,7 @@ cards/emblems/TheRingEmblemTest#test_Tempts_WithoutCreatures	untranslated		the t
 cards/enchantments/AnimateArtifactTest#testAnimateArtifact	pass		
 cards/enchantments/AnimateArtifactTest#testAnimateArtifactCreature	pass		
 cards/enchantments/AnimateDeadTest#testAnimateAndDragonlordAtarkaWithNoTargets	pass		open: an answer nobody asked for
-cards/enchantments/AnimateDeadTest#testAnimateAndDragonlordAtarkaWithTargets	harness		how the 5 damage is divided is left to each program (601.2d); ours deals it all to one creature
+cards/enchantments/AnimateDeadTest#testAnimateAndDragonlordAtarkaWithTargets	pass		
 cards/enchantments/AnimateDeadTest#testAnimateAndKillEternalWitness	pass		
 cards/enchantments/AnimateDeadTest#testAnimateAndSacrificeTarget	pass		
 cards/enchantments/AnimateDeadTest#testAnimateEternalWitness	pass		
@@ -3164,7 +3164,7 @@ cards/enchantments/AuraMovingTest#testOneAttackerDamage	pass		open: an answer no
 cards/enchantments/AuraPutOntoBattlefieldTest#test_CastFaceDown_GiftOfDoom	pass		
 cards/enchantments/AuraPutOntoBattlefieldTest#test_PutOntoBattlefieldAgain_HolyStrength	untranslated		the test method addCustomEffect_TargetDestroy
 cards/enchantments/AuraPutOntoBattlefieldTest#test_PutOntoBattlefieldAttachedToEquipment_RohirrimChargers	pass		
-cards/enchantments/AuraPutOntoBattlefieldTest#test_PutOntoBattlefieldAttachedToEquipment_RunedCrown	harness		XMage asks zone by zone whether to search, so the "no" meant for the library answers our one question
+cards/enchantments/AuraPutOntoBattlefieldTest#test_PutOntoBattlefieldAttachedToEquipment_RunedCrown	pass		
 cards/enchantments/AuraPutOntoBattlefieldTest#test_PutOntoBattlefieldAttachedToPlayer_BitterheartWitch	untranslated		the test method addCustomEffect_TargetDestroy
 cards/enchantments/AuraPutOntoBattlefieldTest#test_PutOntoBattlefieldAttachedToPlayer_CurseOfMisfortunes	untranslated		the method getId of a player
 cards/enchantments/AuraPutOntoBattlefieldTest#test_PutOntoBattlefieldAttachedToPlayer_LyndeCheerfulTormentor	untranslated		the test method addCustomEffect_TargetDestroy
@@ -3390,7 +3390,7 @@ cards/mana/InfiniteManaUsagesTest#test_EnergyRefractor_Multiple_AddToPool	pass
 cards/mana/InfiniteManaUsagesTest#test_EnergyRefractor_Single_AddToPool	pass		
 cards/mana/LeylineOfAbundanceTest#testOpponentsManaCreatures	pass		
 cards/mana/LimitPerTurnTest#test_LimitOncePerTurn	pass		open: an answer nobody asked for (2 times)
-cards/mana/LimitPerTurnTest#test_MultipleScarecrows	pass	docs/agents/engine-gaps.md	a payment was planned with one mana ability that itself costs mana, not with several (Shire Scarecrow); fixed by engine-fixes-dec23-6, not run again yet; open: an answer nobody asked for (3 times)
+cards/mana/LimitPerTurnTest#test_MultipleScarecrows	pass	tests/cr/engine_fixes_dec23_6.rs::a_payment_with_several_mana_abilities_that_cost_mana	a payment was planned with one mana ability that itself costs mana, not with several; fixed by engine-fixes-dec23-6; open: an answer nobody asked for (3 times)
 cards/mana/ManaFlareTest#testIsland	pass		
 cards/mana/ManaFlareTest#testWateryGrave	pass		
 cards/mana/ManaPoolTest#test_ConditionalMana_MultipleSpells	pass		
@@ -3612,8 +3612,8 @@ cards/prevention/PreventAllDamageTest#test_SafePassage	pass
 cards/prevention/PreventAttachedEffectTest#testDamageToPlayerPrevented	pass		
 cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler	pass		
 cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_DoubleBlocked	pass		open: an answer nobody asked for
-cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_DoubleBlocked_And_Die	pass	docs/agents/items/deep-review-dec25-3.md	we deal the 7 damage prevented, not the 5 counters removed: settled against us (point 128), the change is to come; open: an answer nobody asked for
-cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_KilledByMore	pass	docs/agents/items/deep-review-dec25-3.md	we deal the 13 damage prevented, not the 5 counters removed: settled against us (point 128), the change is to come
+cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_DoubleBlocked_And_Die	pass	interp:that-much-damage-of-magma-pummeler-is-the-counters-removed	we dealt the 7 damage prevented, not the 5 counters removed (item 128); open: an answer nobody asked for
+cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_KilledByMore	pass	interp:that-much-damage-of-magma-pummeler-is-the-counters-removed	we dealt the 13 damage prevented, not the 5 counters removed (item 128)
 cards/prevention/PreventDamageRemoveCountersTest#test_OathswornKnight_CounterRemoval	pass		
 cards/prevention/PreventDamageRemoveCountersTest#test_ProteanHydra_Boosted	pass		
 cards/prevention/PreventDamageRemoveCountersTest#test_UndergrowthChampion_DoubleBlocked	pass		open: an answer nobody asked for
@@ -3623,8 +3623,8 @@ cards/prevention/PreventDamageToTargetTest#testDamagePreventedBothTargets	pass
 cards/prevention/SwansOfBrynArgollTest#testSwansAgainstBanefire	pass		
 cards/prevention/SwansOfBrynArgollTest#testSwansOfBrynArgollEffect	pass		
 cards/prevention/TestOfFaithTest#testOneAttackerOneBlockerUsingFaith	pass		
-cards/prevention/TestOfFaithTest#testOneAttackerTwoBlockerOneUsingFaith	harness		how the attacker divides 3 damage between two blockers is left to each program (510.1c)
-cards/prevention/TestOfFaithTest#testOneAttackerTwoBlockerTwoUsingFaith	harness		how the attacker divides 3 damage between two blockers is left to each program (510.1c)
+cards/prevention/TestOfFaithTest#testOneAttackerTwoBlockerOneUsingFaith	pass		
+cards/prevention/TestOfFaithTest#testOneAttackerTwoBlockerTwoUsingFaith	pass		
 cards/protection/EightAndAHalfTailsTest#testProtectingPlaneswalker	pass		
 cards/protection/FlickeringWardTest#testDOesNotRemoveItself	pass		
 cards/protection/ProtectionTest#testProtectionFromColoredSpells	pass		
@@ -3775,7 +3775,7 @@ cards/replacement/ShieldCounterTest#testDamagePrevention	pass
 cards/replacement/ShieldCounterTest#testDestroyEffect	pass		
 cards/replacement/ShieldCounterTest#testNoncombatDamage	pass		
 cards/replacement/SigardaHostOfHeronsTest#testCard	pass		
-cards/replacement/SigardaHostOfHeronsTest#testSacrificeCost	harness		the test doesn't say which creature is sacrificed as the cost; ours takes another one
+cards/replacement/SigardaHostOfHeronsTest#testSacrificeCost	pass		
 cards/replacement/SigardaHostOfHeronsTest#testUseWithMercilessExecutioner	pass		
 cards/replacement/SkullbriarTest#testHumilityAndSkullbriarCloudshift	pass		
 cards/replacement/SkullbriarTest#testSkullbriarCloudshift	pass		
@@ -4391,7 +4391,7 @@ cards/single/_40k/AnrakyrTheTravellerTest#testLesserMasticoreNoCardInHand_Should
 cards/single/_40k/AnrakyrTheTravellerTest#testLesserMasticore_ShouldCast	pass		open: an answer nobody asked for
 cards/single/_40k/AnrakyrTheTravellerTest#testNotEnoughLife_ShouldNotCast	pass		open: an answer nobody asked for (3 times)
 cards/single/_40k/InquisitorEisenhornTest#test_FirstDrawInstant_CreatesCherubaelToken	pass		
-cards/single/_40k/InquisitorEisenhornTest#test_ReplaceFirstDrawWithAbundance_StillTriggersOnNextDraw	harness		XMage asks which effect applies to the draw first; we ask only about Abundance, and the "yes" meant for the other answers it
+cards/single/_40k/InquisitorEisenhornTest#test_ReplaceFirstDrawWithAbundance_StillTriggersOnNextDraw	pass		
 cards/single/_40k/KharnTheBetrayerTest#testEffect	pass		
 cards/single/_40k/KharnTheBetrayerTest#testLostControl	pass		
 cards/single/_40k/LuciusTheEternalTest#testLuciusDelayedOnDieTrigger	pass		
@@ -4525,8 +4525,8 @@ cards/single/akh/InsultInjuryTest#testCastInjury	pass
 cards/single/akh/InsultInjuryTest#testCastInsult	pass		
 cards/single/akh/NewPerspectivesTest#newPerspectives_7Cards_FreeCycling	pass		
 cards/single/akh/NewPerspectivesTest#newPerspectives_LessThan7Cards_CyclingNotFree	pass		
-cards/single/akh/NewPerspectivesTest#newPerspectives_PlayingSecondOneWithFewerThan7CardsOnCast	harness		the "yes" to paying the alternative cost isn't read where two such costs are offered
-cards/single/akh/NewPerspectivesTest#newPerspectives_PlayingSecondOneWithMoreThan7CardsOnCast	harness		the "yes" to paying the alternative cost isn't read where two such costs are offered
+cards/single/akh/NewPerspectivesTest#newPerspectives_PlayingSecondOneWithFewerThan7CardsOnCast	pass		
+cards/single/akh/NewPerspectivesTest#newPerspectives_PlayingSecondOneWithMoreThan7CardsOnCast	pass		
 cards/single/akh/RagsRichesTest#testRiches	pass		
 cards/single/akh/ThroneOfTheGodPharaohTest#testMyTurn	pass		
 cards/single/akh/ThroneOfTheGodPharaohTest#testOpponentsTurn	pass		
@@ -4643,9 +4643,9 @@ cards/single/blb/StarseerMentorTest#test_LifeLost_Trigger	pass
 cards/single/blb/StarseerMentorTest#test_NoTrigger	pass		
 cards/single/blb/StarseerMentorTest#test_Trigger_CanDiscard_AndDiscard	pass		
 cards/single/blb/StarseerMentorTest#test_Trigger_CanDiscard_AndDontDiscard	pass		
-cards/single/blb/StarseerMentorTest#test_Trigger_CanSacrificeOrDiscard_AndDiscard	harness		XMage asks first whether to pay at all, then with what; the "yes" meant for the first is ours to the sacrifice
+cards/single/blb/StarseerMentorTest#test_Trigger_CanSacrificeOrDiscard_AndDiscard	pass		
 cards/single/blb/StarseerMentorTest#test_Trigger_CanSacrificeOrDiscard_AndDontPay	pass		
-cards/single/blb/StarseerMentorTest#test_Trigger_CanSacrificeOrDiscard_AndSacrifice	pass		open: an answer nobody asked for
+cards/single/blb/StarseerMentorTest#test_Trigger_CanSacrificeOrDiscard_AndSacrifice	pass		
 cards/single/blb/StarseerMentorTest#test_Trigger_CanSacrifice_AndDontSacrifice	pass		
 cards/single/blb/StarseerMentorTest#test_Trigger_CanSacrifice_AndSacrifice	pass		
 cards/single/blc/FortuneTellersTalentTest#test_PlayFromLibrary	untranslated		the test method getPermanent
@@ -4732,12 +4732,12 @@ cards/single/c17/TheUrDragonTest#test_basic	pass
 cards/single/c18/AminatousAuguryTest#testCastMultiple	untranslated		the test method checkPlayableAbility
 cards/single/c18/AminatousAuguryTest#test_AdventureCard	pass		
 cards/single/c18/AminatousAuguryTest#test_ArtifactCreature_ConsumesOneType	pass		
-cards/single/c18/AminatousAuguryTest#test_ArtifactCreature_ThenArtifactOrCreature	harness		we ask for which card type the first spell is cast, and the test leaves that open and expects either to stay possible
+cards/single/c18/AminatousAuguryTest#test_ArtifactCreature_ThenArtifactOrCreature	xmage-wrong	tests/cr/r601_003_permission_choice_answers.rs::a_permission_for_each_card_type_is_named_by_its_type	as which of its types a card is cast is chosen as it's cast (601.2; ruling of 2018-07-13), and then only the other is left; the test has either possible until the next card
 cards/single/c18/AminatousAuguryTest#test_CastAgainLaterTurn_OwnCardTypes	pass		
 cards/single/c18/AminatousAuguryTest#test_CastAgainSameTurn_OwnCardTypes	pass		
 cards/single/c18/AminatousAuguryTest#test_CastCardGainsType_MustNotFreeUsedType	pass		
 cards/single/c18/AminatousAuguryTest#test_CastCardLosesType_MustNotBlockOtherType	pass		
-cards/single/c18/AminatousAuguryTest#test_KindredInstant	harness		we ask for which card type the first spell is cast, and the test leaves that open and expects either to stay possible
+cards/single/c18/AminatousAuguryTest#test_KindredInstant	pass		
 cards/single/c18/AminatousAuguryTest#test_ModalDoubleFacedCard	pass		
 cards/single/c18/AminatousAuguryTest#test_SplitCard	pass		open: an answer nobody asked for
 cards/single/c18/AminatousAuguryTest#test_TransformingDoubleFacedCard	pass		
@@ -4786,7 +4786,7 @@ cards/single/c20/PakoArcaneRetrieverTest#test_CastExiled	pass
 cards/single/c20/PakoArcaneRetrieverTest#test_CheckExiled	untranslated		currentGame.getExile
 cards/single/c20/TwinningStaffTest#testFork	pass		
 cards/single/c20/TwinningStaffTest#testThousandYearStormZeroCopies	pass		
-cards/single/c20/TwinningStaffTest#testWithZada	harness		XMage has the copies ordered before new targets are chosen for the additional one; we ask the other way round, and the answers are taken as said
+cards/single/c20/TwinningStaffTest#testWithZada	pass		
 cards/single/c20/TwinningStaffTest#testWithZadaTwice	pass		
 cards/single/c21/AlibouAncientWitnessTest#test_scry2	pass		
 cards/single/c21/EsixFractalBloomTest#tokensKeepSacrificeEffect	pass		
@@ -5109,7 +5109,7 @@ cards/single/dom/CorrosiveOozeTest#testTradeAttacking	pass
 cards/single/dom/CorrosiveOozeTest#testTradeBlocking	pass		
 cards/single/dom/GrandWarlordRadhaTest#testMana	pass		
 cards/single/dom/HaphazardBombardmentTest#test_DestroyAtRandom	pass		
-cards/single/dom/MuldrothaTheGravetideTest#test_ArtifactCreature_ThenArtifactOrCreature	harness		we ask for which card type the first spell is cast, and the test leaves that open and expects either to stay possible
+cards/single/dom/MuldrothaTheGravetideTest#test_ArtifactCreature_ThenArtifactOrCreature	xmage-wrong	tests/cr/r601_003_permission_choice_answers.rs::the_permissions_asked_by_name_are_named_by_source_and_use	for which of its types a card is cast is chosen as it's cast (the card's text; 601.2), and then only the other is left; the test has either possible until the next card
 cards/single/dom/MuldrothaTheGravetideTest#test_CastCardGainsType_MustNotFreeUsedType	pass		
 cards/single/dom/MuldrothaTheGravetideTest#test_CastCardLosesType_MustNotBlockOtherType	pass		
 cards/single/dom/MuldrothaTheGravetideTest#test_DryadArbor_CantBePlayedAsCreature	pass		
@@ -5409,7 +5409,7 @@ cards/single/fra/UldarosTheorixTest#test_DoesNotTriggerWhenPutOntoBattlefieldWit
 cards/single/fra/UldarosTheorixTest#test_ExileOneCardOfEachCardType	pass		open: an answer nobody asked for
 cards/single/fra/UldarosTheorixTest#test_FreeCastsAreLimitedToTotalManaValueOfSix	pass		open: an answer nobody asked for
 cards/single/fra/UldarosTheorixTest#test_NoLegalTargetsDoesNothing	pass		open: an answer nobody asked for
-cards/single/fra/UldarosTheorixTest#test_PermanentCastThisWayIsAToken	harness		the "yes" to casting the only copy and the target named for the next spell are both taken for that choice
+cards/single/fra/UldarosTheorixTest#test_PermanentCastThisWayIsAToken	pass		
 cards/single/frc/DackFaydenHelpingHandTest#test_Goaded_MustAttackOtherOpponent	untranslated		the test method getPermanent
 cards/single/frc/DackFaydenHelpingHandTest#test_OneCreature_FewerThanOpponents	pass		
 cards/single/frc/DackFaydenHelpingHandTest#test_SameOpponentTwice_NotAllowed	untranslated		a test expecting an error that isn't of the rules
@@ -5446,7 +5446,7 @@ cards/single/frc/TheUrSphinxTest#test_NonSphinxAttacks_NoTrigger	pass
 cards/single/frc/TheUrSphinxTest#test_OneSphinxAttacks_EachPlayerMillsOne_CastOnePerPlayer	pass		
 cards/single/frc/TheUrSphinxTest#test_OnlyLandsMilled_NothingToCast	pass		
 cards/single/frc/TheUrSphinxTest#test_TwoSphinxesAttack_EachPlayerMillsTwo_OnlyOneCastPerPlayer	pass		open: an answer nobody asked for
-cards/single/frc/VenserFerventForgerTest#testCantCopyOwnSpell	fail		T1 PrecombatMain P0: a mode can't be chosen: Indices([0]) to ChooseModes { source: ObjectId(163), modes: ["Copy target i…
+cards/single/frc/VenserFerventForgerTest#testCantCopyOwnSpell	xmage-wrong	tests/cards/xmage_tests_2.rs::a_triggered_abilitys_mode_without_a_legal_target_cant_be_chosen	it expects an error for a mode without a legal target to have been chosen; such a mode can't be (603.3c, 700.2b), and the trigger goes on without it
 cards/single/frc/VenserFerventForgerTest#testCopyOpponentCreature	untranslated		the test method runCode
 cards/single/frc/VenserFerventForgerTest#testCopyOpponentNoncreature	pass		
 cards/single/frc/VenserFerventForgerTest#testCopyOpponentSpellTwiceWithFlash	pass		
@@ -5601,11 +5601,11 @@ cards/single/ice/KrovikanVampireTest#test_KrovikanDiedAndReturnedWithLethalDamag
 cards/single/ice/KrovikanVampireTest#test_KrovikanLeavesInResponseToTrigger_CreatureReturnsAndIsNotSacrificedLater	pass		
 cards/single/ice/KrovikanVampireTest#test_KrovikanNotOnBattlefieldAtEndStep_DoesNotTrigger	pass		
 cards/single/ice/KrovikanVampireTest#test_KrovikanStolenInResponseToTrigger_NotSacrificedOnRegain_SacrificedOnLaterLoss	pass		
-cards/single/ice/KrovikanVampireTest#test_MeldedCreatureDamagedAndDied_BothHalvesReturnAndBothSacrificedWhenKrovikanLeaves	pass		open: an answer nobody asked for
+cards/single/ice/KrovikanVampireTest#test_MeldedCreatureDamagedAndDied_BothHalvesReturnAndBothSacrificedWhenKrovikanLeaves	pass	tests/cards/xmage_tests_3.rs::krovikan_vampire_returns_every_card_of_a_merged_or_melded_creature	of the cards of a melded creature only one came back; open: an answer nobody asked for
 cards/single/ice/KrovikanVampireTest#test_MeldedCreatureOneHalfExiledBeforeEndStep_OtherHalfReturnsAndSacrificed	pass		open: an answer nobody asked for
-cards/single/ice/KrovikanVampireTest#test_MutatedCreatureDamagedAndDied_AllCardsReturnAndAllSacrificedWhenKrovikanLeaves	pass		
+cards/single/ice/KrovikanVampireTest#test_MutatedCreatureDamagedAndDied_AllCardsReturnAndAllSacrificedWhenKrovikanLeaves	pass	tests/cards/xmage_tests_3.rs::krovikan_vampire_returns_every_card_of_a_merged_or_melded_creature	of the cards of a mutated creature only one came back
 cards/single/ice/KrovikanVampireTest#test_MutatedOverTokenDamagedAndDied_MutatedCardReturnsAndSacrificedWhenKrovikanLeaves	pass		
-cards/single/ice/KrovikanVampireTest#test_MutatedUnderTokenDamagedAndDied_MutatedCardReturnsAndSacrificedWhenKrovikanLeaves	pass		
+cards/single/ice/KrovikanVampireTest#test_MutatedUnderTokenDamagedAndDied_MutatedCardReturnsAndSacrificedWhenKrovikanLeaves	pass	tests/cards/xmage_tests_3.rs::krovikan_vampire_returns_every_card_of_a_merged_or_melded_creature	the card of a mutated token didn't come back
 cards/single/ice/KrovikanVampireTest#test_NoncombatDamageAndDifferentKillSource_ReturnsAndSacrificedWhenLoseControl	pass		
 cards/single/ice/KrovikanVampireTest#test_ReturnedCreatureBlinkedOrStolenBeforeLoseControl_NotSacrificed	pass		
 cards/single/ice/KrovikanVampireTest#test_SecondDamagedCreatureDiesInResponseToTrigger_BothReturned	pass		
@@ -5634,7 +5634,7 @@ cards/single/iko/SkycatSovereignTest#test_BoostFromFlyers	pass
 cards/single/iko/SkycatSovereignTest#test_BoostFromToken	pass		
 cards/single/iko/SkycatSovereignTest#test_NoBoostIfFlyingLost	pass		
 cards/single/iko/TheOzolithTest#testTheOzolithCantGiveAnyCounters	pass		open: an answer nobody asked for
-cards/single/iko/TheOzolithTest#testTheOzolithCantGiveSomeCounters	fail		trample counters on "Walking Corpse": expected 1, got 0
+cards/single/iko/TheOzolithTest#testTheOzolithCantGiveSomeCounters	differs	interp:moving-all-counters-needs-each-to-be-movable	moving all counters can't be chosen where one kind can't be put on the target (608.2d, a rules manager of Wizards); the test has the others moved
 cards/single/iko/TheOzolithTest#testTheOzolithGetCounters	pass		
 cards/single/iko/TheOzolithTest#testTheOzolithGiveCounters	pass		
 cards/single/iko/TheOzolithTest#testTheOzolithMinusPlus	pass		
@@ -5755,9 +5755,9 @@ cards/single/khm/MysticReflectionTest#test_OnlyNextEnterBecomesCopies	pass
 cards/single/khm/RuneOfFlightTest#testGivesFlying	pass		
 cards/single/khm/RuneOfFlightTest#testGivesFlying2	pass		
 cards/single/khm/ShowdownOfTheSkaldsTest#test_ChapterI_MayPlayUntilEndOfYourNextTurn	pass		
-cards/single/khm/TergridsLanternTest#testDiscard	harness		XMage asks whether to do either and then which; we ask about the sacrifice first and then about the discard, so the first yes sacrifices
+cards/single/khm/TergridsLanternTest#testDiscard	pass		
 cards/single/khm/TergridsLanternTest#testLoseLife	pass		
-cards/single/khm/TergridsLanternTest#testSacCreature	pass		open: an answer nobody asked for
+cards/single/khm/TergridsLanternTest#testSacCreature	pass		
 cards/single/khm/TyvarKellTest#test_Emblem_Blink	pass		
 cards/single/khm/TyvarKellTest#test_Emblem_Normal	pass		
 cards/single/khm/ValkiGodOfLiesTest#ephmerateTest	pass		
@@ -5789,7 +5789,7 @@ cards/single/lcc/AshlingTheLimitlessTest#testCounteredGrantedEvokeDoesNotSacrifi
 cards/single/lcc/AshlingTheLimitlessTest#testDelayedPaymentTriggerRemainsAfterAshlingLeavesBattlefield	pass		
 cards/single/lcc/AshlingTheLimitlessTest#testGrantedEvokeCreatesHastyCopy	pass		
 cards/single/lcc/AshlingTheLimitlessTest#testGrantedEvokeDoesNotActivatePrintedEvoke	pass		open: an answer nobody asked for
-cards/single/lcc/AshlingTheLimitlessTest#testJubilationWithTwinflameTravelersAndYarok	harness		the order of the triggers: ours has evoke's resolve first (603.3b leaves it to the player), so both tokens are there for the original's three
+cards/single/lcc/AshlingTheLimitlessTest#testJubilationWithTwinflameTravelersAndYarok	pass		open: an answer nobody asked for (3 times)
 cards/single/lcc/AshlingTheLimitlessTest#testSinglePaymentKeepsAllCopiesCreatedByTokenDoubler	pass		
 cards/single/lcc/CharismaticConquerorTest#test_ChooseNotToTap	pass		
 cards/single/lcc/CharismaticConquerorTest#test_ChooseToTap	pass		
@@ -5849,7 +5849,7 @@ cards/single/lci/TriumphantChompTest#test_chomp_nodinosaur	pass
 cards/single/lea/BalanceMultiplayerTest#test_Balance_PlayerLostThisTurn	untranslated		the test method runCode
 cards/single/lea/BalanceMultiplayerTest#test_MagusOfTheBalance_PlayerLostThisTurn	untranslated		the test method runCode
 cards/single/lea/BalanceTest#testBalance	pass		
-cards/single/lea/BalanceTest#test_LandsAndCardsAreSeparateEvents	harness		XMage asks which land to keep, we ask which to sacrifice
+cards/single/lea/BalanceTest#test_LandsAndCardsAreSeparateEvents	pass		open: an answer nobody asked for (3 times)
 cards/single/lea/CircleOfProtectionTest#test_ActivationDamageOnYou_Prevent	pass		
 cards/single/lea/CircleOfProtectionTest#test_ActivationNotChosenColorDamageOnYou_NoPrevent	pass		
 cards/single/lea/CircleOfProtectionTest#test_DamageOnCreature_NoPrevent	pass		
@@ -5863,7 +5863,7 @@ cards/single/lea/CircleOfProtectionTest#test_TriggerNotChosenColorDamageOnYou_No
 cards/single/lea/JadeMonolithTest#test_RedirectsOnlyNextDamageThisTurn	pass		
 cards/single/lea/JadeMonolithTest#test_UnusedRedirectionExpiresAtEndOfTurn	pass		
 cards/single/lea/ManabarbsTest#testMultiTriggers	pass		
-cards/single/lea/WordOfCommandTest#test_ConvokeInTwoActivations	harness		XMage has convoke pay in several goes; we ask once for all the creatures
+cards/single/lea/WordOfCommandTest#test_ConvokeInTwoActivations	pass		open: an answer nobody asked for
 cards/single/lea/WordOfCommandTest#test_ConvokePaysWholeCost	pass		open: an answer nobody asked for
 cards/single/lea/WordOfCommandTest#test_LandsPayCost	pass		open: an answer nobody asked for
 cards/single/lea/WordOfCommandTest#test_XSpell	pass		open: an answer nobody asked for
@@ -5911,7 +5911,7 @@ cards/single/lrw/DistantMelodyTest#testDrawsForChosenCreatureType	pass
 cards/single/lrw/HostilityTest#testCombatDamage	pass		
 cards/single/lrw/HostilityTest#testOpponentSpellDamage	pass		
 cards/single/lrw/HostilityTest#testSpellDamage	pass		
-cards/single/lrw/MulldrifterTest#testMulldrifterEvoked	pass		open: an answer nobody asked for
+cards/single/lrw/MulldrifterTest#testMulldrifterEvoked	pass		
 cards/single/lrw/MulldrifterTest#testMulldrifterFlickered	pass		
 cards/single/lrw/MulldrifterTest#testMulldrifterNotEvoked	pass		
 cards/single/lrw/NeedleDropTest#testTargetIsNotConsideredDamagedNextTurn	pass		
@@ -6022,7 +6022,7 @@ cards/single/m14/PyromancersGauntletTest#with3PlayersTest	untranslated		the name
 cards/single/m19/AjanisLastStandTest#test_NoTriggerOnSelfDies	untranslated		the test method addCustomEffect_AllDestroy
 cards/single/m19/AjanisLastStandTest#test_TriggerOnAlive	untranslated		the test method addCustomEffect_TargetDestroy
 cards/single/m19/AlpineMoonTest#testAlpineMoonAfterUrborg	pass		
-cards/single/m19/AlpineMoonTest#testAlpineMoonBeforeUrborg	fail		"Urborg, Tomb of Yawgmoth" is Swamp: expected false, got true
+cards/single/m19/AlpineMoonTest#testAlpineMoonBeforeUrborg	xmage-wrong	tests/cards/xmage_tests_3.rs::alpine_moon_and_urborg_change_urborgs_types_in_timestamp_order	both effects change types in layer 4, neither depending on the other (613.8a: Urborg loses its abilities only in layer 6), so Urborg's own, the later, makes it a Swamp
 cards/single/m19/FrayingOmnipotenceTest#test_EachPlayerLosesHalfLifeDiscardsHalfSacrificesHalf	pass		
 cards/single/m19/OneWithTheMachineTest#testOnlyArtifactsAreConsidered	pass		
 cards/single/m20/AetherGustTest#testAetherGustWorksWithPermanents	pass		
@@ -6047,7 +6047,7 @@ cards/single/m21/AlchemistsGiftTest#giveLifelink	pass
 cards/single/m21/AlpineHoundmasterTest#attack	pass		
 cards/single/m21/AlpineHoundmasterTest#searchBoth_TestFramework_AddTargetsAsMultiple	pass		
 cards/single/m21/AlpineHoundmasterTest#searchBoth_TestFramework_AddTargetsAsSingle	pass		
-cards/single/m21/AlpineHoundmasterTest#searchCur	harness		the test names one card and stops; we ask for each of the two names, and the other question gets its card too
+cards/single/m21/AlpineHoundmasterTest#searchCur	pass		open: an answer nobody asked for
 cards/single/m21/AlpineHoundmasterTest#searchDog	pass		
 cards/single/m21/AngelicAscensionTest#exileCreatureOpponent	pass		
 cards/single/m21/AngelicAscensionTest#exileOwnCreature	pass		
@@ -6263,7 +6263,7 @@ cards/single/mh2/UrzasSagaTest#test_SimplePlay	pass
 cards/single/mh2/ZabazTheGlimmerwaspTest#testModularDies	pass		
 cards/single/mh2/ZabazTheGlimmerwaspTest#testModularETB	pass		
 cards/single/mh3/AbstruseAppropriationTest#test_ColorlessAsAnyColor	pass		
-cards/single/mh3/AbstruseAppropriationTest#test_NoColorless	fail		T1 PrecombatMain P0 can play "Cast Darkheart Sliver": expected true, got false
+cards/single/mh3/AbstruseAppropriationTest#test_NoColorless	xmage-wrong		it checks that a card that can't be paid for "can be played", and says itself that it shouldn't (601.2e-h); the casting is refused here too
 cards/single/mh3/AmpedRaptorTest#test_CantCast_BonecrusherGiant	untranslated		the test method runCode
 cards/single/mh3/AmpedRaptorTest#test_CastStomp	untranslated		the test method runCode
 cards/single/mh3/AmpedRaptorTest#test_Cast_Bolt	untranslated		the test method runCode
@@ -6291,13 +6291,13 @@ cards/single/mh3/DrownerOfTruthTest#test_Cast_Colorless	pass
 cards/single/mh3/DrownerOfTruthTest#test_Cast_NoColorless	pass		
 cards/single/mh3/EladamriKorvecdalTest#test_Activation_FromHand_Creature	pass		open: an answer nobody asked for
 cards/single/mh3/EladamriKorvecdalTest#test_Activation_FromHand_NonCreature	pass		open: an answer nobody asked for
-cards/single/mh3/EladamriKorvecdalTest#test_Activation_FromTop_Creature	harness		XMage asks whether to reveal from hand; we ask which card, that one or a card in hand
+cards/single/mh3/EladamriKorvecdalTest#test_Activation_FromTop_Creature	pass		
 cards/single/mh3/EladamriKorvecdalTest#test_Activation_FromTop_NonCreature	pass		
 cards/single/mh3/EmrakulTheWorldAnewTest#test_CanBeBlockedByTokens	pass		
 cards/single/mh3/EmrakulTheWorldAnewTest#test_Madness_And_Triggers	pass		
 cards/single/mh3/EmrakulTheWorldAnewTest#test_NoProtection_IfNotCast	pass		
 cards/single/mh3/EmrakulTheWorldAnewTest#test_Protection_CastThisTurn	pass		
-cards/single/mh3/EmrakulTheWorldAnewTest#test_Protection_Pacifism	fail		T1 PrecombatMain P0 can play "Cast Pacifism": expected true, got false
+cards/single/mh3/EmrakulTheWorldAnewTest#test_Protection_Pacifism	xmage-wrong		it checks that an Aura without a legal target "can be played", and says itself that it shouldn't (601.2c, 702.16c); the casting is refused here too
 cards/single/mh3/EmrakulTheWorldAnewTest#test_Protection_Spells	pass		
 cards/single/mh3/FangsOfKaloniaTest#test_Basic	pass		
 cards/single/mh3/FangsOfKaloniaTest#test_DoubleReplacement1	pass		
@@ -6673,7 +6673,7 @@ cards/single/msc/HulksThunderclapTest#test_BeholdPaid_ArtifactCreatureIsNotAVali
 cards/single/msc/HulksThunderclapTest#test_BeholdPaid_DestroysArtifact	pass		
 cards/single/msc/HulksThunderclapTest#test_BeholdPaid_DestroysEnchantment	pass		
 cards/single/msc/HulksThunderclapTest#test_BeholdPaid_RevealFromHand	pass		
-cards/single/msc/HulksThunderclapTest#test_Copy_KeepsTheAdditionalCostAsPaid	harness		XMage asks about the copy's targets one by one; we ask once whether to choose new ones
+cards/single/msc/HulksThunderclapTest#test_Copy_KeepsTheAdditionalCostAsPaid	pass		
 cards/single/msc/HulksThunderclapTest#test_Damage_CannotChooseTheSameCreatureTwice	pass		open: an answer nobody asked for (2 times)
 cards/single/msc/HulksThunderclapTest#test_Damage_DealtByTheCreature	pass		
 cards/single/msc/HulksThunderclapTest#test_Damage_UsesPowerOnResolution	pass		open: an answer nobody asked for
@@ -6851,7 +6851,7 @@ cards/single/ncc/HenzieToolboxTorreTest#test_DoubleFaced_TransformingFrontFace	u
 cards/single/ncc/HenzieToolboxTorreTest#test_DoubleFaced_TransformingFrontFace_SacrificeAndDraw	pass		
 cards/single/ncc/HenzieToolboxTorreTest#test_XCost	untranslated		the test method getPermanent
 cards/single/ncc/HenzieToolboxTorreTest#test_XCost_DoubleX	untranslated		the test method getPermanent
-cards/single/ncc/HenzieToolboxTorreTest#test_XCost_DoubleX_LowManaValue_CantUseBlitz	fail		T1 PrecombatMain P0 can't cast Walking Ballista (Blitz)
+cards/single/ncc/HenzieToolboxTorreTest#test_XCost_DoubleX_LowManaValue_CantUseBlitz	engine-gap	docs/agents/engine-gaps.md	we never offer blitz for a spell whose X decides whether it has it ("Left by xmage-tests-3, part 1")
 cards/single/ncc/HenzieToolboxTorreTest#test_XCost_DoubleX_LowManaValue_NormalCast	untranslated		the test method getPermanent
 cards/single/ncc/HenzieToolboxTorreTest#test_XCost_WithOtherMana	untranslated		the test method getPermanent
 cards/single/ncc/JoleneThePlunderQueenTest#testAttackingJoleneAndAnotherOpponent	pass		
@@ -6893,7 +6893,7 @@ cards/single/ncc/SyrixCarrierOfTheFlameTest#testCast	pass
 cards/single/ncc/SyrixCarrierOfTheFlameTest#testDamageTrigger	pass		
 cards/single/ncc/SyrixCarrierOfTheFlameTest#testDamageTriggerOpponentSource	pass		
 cards/single/ncc/ThreefoldSignalTest#fusedSplitCardTriggers	pass		open: an answer nobody asked for (10 times)
-cards/single/ncc/ThreefoldSignalTest#fusedSplitCardTriggers2	pass		open: an answer nobody asked for (2 times)
+cards/single/ncc/ThreefoldSignalTest#fusedSplitCardTriggers2	pass		
 cards/single/ncc/ThreefoldSignalTest#oneHalfOfSplitCardDoesntTrigger	pass		
 cards/single/ncc/ThreefoldSignalTest#testShouldNotWork1Color	pass		
 cards/single/ncc/ThreefoldSignalTest#testShouldNotWork5Color	pass		
@@ -7074,7 +7074,7 @@ cards/single/pip/CraigBooneNovacGuardTest#test_Trigger_Simple_DamagePlayer	pass
 cards/single/pip/CraigBooneNovacGuardTest#test_Trigger_Simple_NoTarget_NoDamage	pass		
 cards/single/pip/GlowingOneTest#test_MillOpponent	pass		
 cards/single/pip/GlowingOneTest#test_MillSelf	pass		
-cards/single/pip/HELIOSOneTest#test_NoTarget_1MV_0Energy	fail		T1 PrecombatMain P0 can play "{3}": expected true, got false
+cards/single/pip/HELIOSOneTest#test_NoTarget_1MV_0Energy	xmage-wrong	tests/rulings/r_s28_energy.rs::helios_one_needs_a_target_for_the_energy_its_controller_has	it checks that an ability without a legal target for any X that can be paid "can be played" (601.2c, 602.2b); the activation is refused here too
 cards/single/pip/HELIOSOneTest#test_Target_0MV_0Energy	pass		
 cards/single/pip/HELIOSOneTest#test_Target_0MV_1Energy	pass		
 cards/single/pip/HELIOSOneTest#test_Target_1MV_1Energy	xmage-wrong	tests/rulings/r_s28_energy.rs::helios_one_needs_a_target_for_the_energy_its_controller_has	602.2b, 601.2c: without energy X is 0, and no permanent has mana value 0, so the ability has no target and can't be activated
@@ -7236,7 +7236,7 @@ cards/single/sld/PrincessIrulanCorrinoTest#testEachDrawingOpponentIsRemembered	p
 cards/single/sld/PrincessIrulanCorrinoTest#testTapAbilityOnlyAffectsChosenOpponent	pass		
 cards/single/sld/ShaiHuludTest#testCountsControllerNotOwner	pass		
 cards/single/sld/ShaiHuludTest#testDistinctControllersAndIndestructible	pass		
-cards/single/sld/ShaiHuludTest#testNoPermanentsDestroyed	pass		
+cards/single/sld/ShaiHuludTest#testNoPermanentsDestroyed	pass	tests/cards/libraries_7.rs::shai_hulud_doesnt_search_when_nothing_was_destroyed	a library was searched though nothing was destroyed
 cards/single/slx/HavengulLaboratoryTest#test_LeavesAndTransform	untranslated		the test method addCustomEffect_TargetDestroy
 cards/single/slx/TadeasJuniperAscendantTest#testAttackerEqualTadeasAttackBlockerPowerEqualAttacker	untranslated		the test method runCode
 cards/single/slx/TadeasJuniperAscendantTest#testAttackerEqualTadeasAttackBlockerPowerLessThanAttacker	untranslated		the test method runCode
@@ -7359,7 +7359,7 @@ cards/single/spm/CarnageCrimsonChaosTest#testCarnageCrimsonChaos	pass
 cards/single/spm/CheeringCrowdTest#testCheeringCrowd	pass		
 cards/single/spm/ElectroAssaultingBatteryTest#testElectroAssaultingBattery	pass		
 cards/single/spm/ElectroAssaultingBatteryTest#testElectroAssaultingBatteryFinalShowdown	pass		
-cards/single/spm/GwenStacyTest#testGhostSpider	harness		XMage asks for a number for each kind of counter in turn; we ask how many, and then which kinds
+cards/single/spm/GwenStacyTest#testGhostSpider	pass		
 cards/single/spm/GwenomRemorselessTest#testGwenomRemorseless	pass		
 cards/single/spm/HydroManFluidFelonTest#testHydroManFluidFelon	pass		
 cards/single/spm/InterdimensionalWebWatchTest#testInterdimensionalWebWatch	pass		
@@ -7397,7 +7397,7 @@ cards/single/spm/ShadowOfTheGoblinTest#testShadowOfTheGoblinFromHand	pass
 cards/single/spm/ShadowOfTheGoblinTest#testShadowOfTheGoblinFromLibrary	pass		
 cards/single/spm/SpiderManNoirTest#testBasic	pass		
 cards/single/spm/SpiderPunkTest#testSpiderPunk	untranslated		the method addTarget of a SimpleActivatedAbility
-cards/single/spm/SpiderVerseTest#testSpiderVerse	harness		XMage asks about each card to cast, one by one, and lets the copy be aimed afterwards; the answers are taken by other questions here
+cards/single/spm/SpiderVerseTest#testSpiderVerse	pass		
 cards/single/spm/SuperiorSpiderManTest#testSuperiorSpiderMan	pass		
 cards/single/spm/TerrificTeamUpTest#testTerrificTeamUp	pass		
 cards/single/spm/TheCloneSagaTest#test_Normal	pass		open: an answer nobody asked for
@@ -7479,9 +7479,9 @@ cards/single/thb/OneWithTheStarsTest#testGingerbrute	untranslated		the test meth
 cards/single/thb/OneWithTheStarsTest#testShrine	untranslated		the test method addCustomCardWithAbility
 cards/single/thb/TheTriumphOfAnaxTest#test_SimplePlay	pass		
 cards/single/thb/WhirlwindDenialTest#testWhirlwindPayAllCosts	pass		
-cards/single/thb/WhirlwindDenialTest#testWhirlwindPayNone	pass		open: an answer nobody asked for
-cards/single/thb/WhirlwindDenialTest#testWhirlwindPaySpell	harness		the order in which a player is asked for each spell and ability; the answers are taken the other way round
-cards/single/thb/WhirlwindDenialTest#testWhirlwindPayTrigger	harness		the order in which a player is asked for each spell and ability; the answers are taken the other way round
+cards/single/thb/WhirlwindDenialTest#testWhirlwindPayNone	pass		
+cards/single/thb/WhirlwindDenialTest#testWhirlwindPaySpell	pass		
+cards/single/thb/WhirlwindDenialTest#testWhirlwindPayTrigger	pass		
 cards/single/ths/AshiokNightmareWeaverTest#testFirstAbility	pass		
 cards/single/ths/AshiokNightmareWeaverTest#testSecondAbility	pass		
 cards/single/ths/GiftOfImmortalityTest#test_AuraLeavesAndReentersGraveyardBeforeEndStep_DoesNotReturn	pass		
@@ -7888,17 +7888,17 @@ cards/single/vow/SaviorOfOllenbockTest#test_ExileCardAndReturn	pass
 cards/single/vow/SaviorOfOllenbockTest#test_ExilePermanent	pass		
 cards/single/vow/SaviorOfOllenbockTest#test_ExilePermanentAndReturn	pass		
 cards/single/vow/VoltaicVisionaryTest#test_CastDoubleFacedCard_Transform	pass		
-cards/single/war/GodEternalKefnetTest#test_DeclineRevealWithOtherReplacement_NotAskedAgain	pass		open: an answer nobody asked for
+cards/single/war/GodEternalKefnetTest#test_DeclineRevealWithOtherReplacement_NotAskedAgain	pass		
 cards/single/war/GodEternalKefnetTest#test_Reduce_Adventure	pass		
 cards/single/war/GodEternalKefnetTest#test_Reduce_NormalSpell	pass		
 cards/single/war/GodEternalKefnetTest#test_Reduce_Split	pass		
-cards/single/war/GodEternalKefnetTest#test_ReplaceFirstDrawWithAbundance_StillTriggersOnNextDraw	harness		XMage asks which effect applies to the draw first; we ask only about Abundance, and the "yes" meant for the other answers it
+cards/single/war/GodEternalKefnetTest#test_ReplaceFirstDrawWithAbundance_StillTriggersOnNextDraw	pass		
 cards/single/war/KioraTest#kioraUntapLand	pass		
 cards/single/war/MobilizedDistrictTest#testActivate	pass		
 cards/single/war/MobilizedDistrictTest#testActivate2	pass		
 cards/single/war/ObNixilisTheHateTwistedTest#testNixilis	pass		
 cards/single/war/ObNixilisTheHateTwistedTest#testNixilisControlChanged	pass		
-cards/single/war/PriceOfBetrayalTest#testPriceOfBetrayalPermanent	harness		XMage asks for a number for each kind of counter in turn; we ask how many, and then which kinds
+cards/single/war/PriceOfBetrayalTest#testPriceOfBetrayalPermanent	pass		
 cards/single/war/PriceOfBetrayalTest#testPriceOfBetrayalPlayer	untranslated		the method createInstance of CounterType
 cards/single/war/StorrevDevkarinLichTest#test_DoubleFacedCardDiedThisCombat_CantBeTargeted	pass		
 cards/single/war/TomikDistinguishedAdvokistTest#testCanTargetOwnLands	pass		
@@ -7954,9 +7954,9 @@ cards/single/woc/CourtOfGarenbrigTest#testTwoTargetMonarch	pass
 cards/single/woc/CourtOfGarenbrigTest#testTwoTargetNotMonarch	pass		
 cards/single/woc/CourtOfLocthwainTest#testMonarchArmageddon	pass		
 cards/single/woc/CourtOfLocthwainTest#testMonarchChoiceCastForFree	pass		
-cards/single/woc/CourtOfLocthwainTest#testMonarchChoiceCastForMana	pass		open: an answer nobody asked for
+cards/single/woc/CourtOfLocthwainTest#testMonarchChoiceCastForMana	pass		
 cards/single/woc/CourtOfLocthwainTest#testMonarchChoiceCastMDFCForFree	pass		open: an answer nobody asked for
-cards/single/woc/CourtOfLocthwainTest#testMonarchDoubleCast	harness		the answer naming the Court is never used up, so the one that casts the second card for free is never reached; both orders work in the engine
+cards/single/woc/CourtOfLocthwainTest#testMonarchDoubleCast	pass		
 cards/single/woc/CourtOfLocthwainTest#testNoMonarch	pass		
 cards/single/woc/KorvoldGleefulGluttonTest#testEffects	pass		
 cards/single/woc/LiberatedLivestockTest#interactionWithMysticReflection	pass		
@@ -8372,7 +8372,7 @@ cards/triggers/HeartbeatOfSpringTest#testWorksForUrzasLand	pass
 cards/triggers/HoodedAssassinTest#testFirstTriggeredAbility	pass		
 cards/triggers/JourneyToNowhereTest#testTargetGetsExiled	pass		
 cards/triggers/JourneyToNowhereTest#testTargetGetsExiledAndDoesNeverReturn	pass		
-cards/triggers/JourneyToNowhereTest#testTargetGetsExiledAndDoesNeverReturnAndJourneyPlayedAgain	harness		Boomerang is meant to be cast while the enters ability of Journey to Nowhere is on the stack; ours waits until that has resolved
+cards/triggers/JourneyToNowhereTest#testTargetGetsExiledAndDoesNeverReturnAndJourneyPlayedAgain	pass		
 cards/triggers/JourneyToNowhereTest#testTargetGetsExiledAndReturns	pass		
 cards/triggers/KardurDoomscourgeAndKithkinMourncallerTest#testKDRemovedFromCombatViaRegenerateAbility	pass		
 cards/triggers/KardurDoomscourgeAndKithkinMourncallerTest#testKMTrigger	pass		
@@ -8750,8 +8750,8 @@ combat/BecomesBlockedTest#testForestwalkerBecomesBlockedWithForest	pass
 combat/BecomesBlockedTest#testTrampleBlocked	pass		
 combat/CanBlockMultipleCreaturesTest#testCanBlockMultiple	pass		
 combat/CanBlockMultipleCreaturesTest#testCanOnlyBlockSingle	pass		open: an illegal attack or block
-combat/CanBlockMultipleCreaturesTest#testMultipleBlockWithTrample	harness		how much the trampler assigns to the player is left to each program: counting the damage the other attackers assign to the blocker, all of it may go (702.19b)
-combat/CanBlockMultipleCreaturesTest#testMultipleBlockWithTrample2	harness		how much the trampler assigns to the player is left to each program: counting the damage the other attackers assign to the blocker, all of it may go (702.19b)
+combat/CanBlockMultipleCreaturesTest#testMultipleBlockWithTrample	pass		
+combat/CanBlockMultipleCreaturesTest#testMultipleBlockWithTrample2	pass		
 combat/CanBlockMultipleCreaturesTest#testNightMarketGuardShouldNotBlockCreatureWithMenace	pass		
 combat/CantAttackOrBlockAloneTest#testCanAttackWithThree	pass		
 combat/CantAttackOrBlockAloneTest#testCanAttackWithTwo	pass		
@@ -8902,7 +8902,7 @@ commander/piper/ThePrismaticPiperTest5#testColor	pass
 commander/piper/ThePrismaticPiperTest6#testColor	untranslated		a test expecting an error that isn't of the rules
 commander/piper/ThePrismaticPiperTest7#testColor	untranslated		currentGame.getCommanderCardsFromCommandZone
 commander/piper/ThePrismaticPiperTest7#testManaOptions	untranslated		the name currentGame
-commander/piper/ThePrismaticPiperTest8#testColor	fail		T1 PrecombatMain P0 can't activate Companion
+commander/piper/ThePrismaticPiperTest8#testColor	pass		
 commander/piper/ThePrismaticPiperTest8#testManaOptions	untranslated		the name currentGame
 deck/FreeformUnlimitedCommanderTest#test_construct_returnsFreeformPlusCommander	untranslated		the base class MageTestPlayerBase
 deck/FreeformUnlimitedCommanderTest#test_getDeckMinSize_returns0	untranslated		the base class MageTestPlayerBase

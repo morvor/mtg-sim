@@ -1176,5 +1176,18 @@ pub fn label(g: &Game, perm: &CastPermission) -> String {
             s.push_str(&format!(" (as your {slot})"));
         }
     }
+    // "For each nonland card type, you may cast a spell of that type": which one it is.
+    let only = match &perm.terms.what {
+        Some(Filter::And(v)) => v.as_slice(),
+        Some(f) => std::slice::from_ref(f),
+        None => &[],
+    };
+    let ty = only.iter().find_map(|f| match f {
+        Filter::Type(t) => Some(t.word()),
+        _ => None,
+    });
+    if let (PermissionKind::Grant(_), Some(t)) = (perm.kind, ty) {
+        s.push_str(&format!(" (as your {t} spell)"));
+    }
     s
 }

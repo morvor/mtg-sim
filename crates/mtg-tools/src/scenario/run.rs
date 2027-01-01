@@ -547,6 +547,8 @@ impl Runner {
 
     /// Plays until `step` of turn `turn` has ended (`Untap`: until the turn would begin).
     fn run_until(&mut self, turn: u32, step: Step) {
+        let mut turn = turn;
+        let mut before = None;
         for _ in 0..MAX_STEPS {
             if self.g.result.is_some() {
                 return;
@@ -566,13 +568,19 @@ impl Runner {
                     return;
                 }
             } else if past {
-                return;
+                // A turn that an effect ended before that step: it's the next turn's.
+                let ended = t.number == turn && t.step == Step::Cleanup;
+                if !(ended && before.is_some_and(|s| s < step)) {
+                    return;
+                }
+                turn += 1;
             } else if t.number == turn && t.step == step && t.stage == Stage::End {
                 if step != Step::Cleanup {
                     self.g.advance();
                 }
                 return;
             }
+            before = Some(self.g.turn.step);
             if self.g.turn.stage == Stage::Priority {
                 self.declared();
                 self.g.settle();
@@ -605,7 +613,11 @@ impl Runner {
                 .filter(|x| !c.is_some_and(|c| c.declared_attackers.contains(x)))
                 .map(|(o, _)| {
                     let n = name(*o);
-                    (*p, format!("{p} can't attack with {n}"), Forbidden::Attack(n))
+                    (
+                        *p,
+                        format!("{p} can't attack with {n}"),
+                        Forbidden::Attack(n),
+                    )
                 })
                 .collect(),
             Declared::Blockers(p, v) => v
@@ -949,7 +961,12 @@ impl Runner {
         match when {
             None => true,
             Some(When::OnStack(t)) => !on(t).is_empty(),
-            Some(When::NotOnStack(t)) => on(t).is_empty(),
+            // (The name alone is the spell's, not its abilities'.)
+            Some(When::NotOnStack(t)) => on(t).iter().all(|id| {
+                let (_, src) = text::stack_object(&self.g, *id);
+                let ability = self.g.obj(*id).kind == ObjKind::StackAbility;
+                ability && src.eq_ignore_ascii_case(t)
+            }),
             Some(When::CopyOnStack(t)) => on(t)
                 .iter()
                 .any(|id| self.g.obj(*id).kind == ObjKind::SpellCopy),
@@ -1054,6 +1071,25 @@ impl Runner {
         any_way: bool,
     ) -> Option<Action> {
         // An alternative cost the player's next answer names.
+        // (First what gives the permission to cast it, if that's what it names.)
+        let giver = match self.script().players[p.idx()].choices.first() {
+            Some(Say::Pick(v)) if v.len() == 1 && v[0].len() >= 4 => Some(v[0].to_lowercase()),
+            _ => None,
+        };
+        let gives = |n: &String| {
+            let of = |id: ObjectId| {
+                let o = self.g.obj(id);
+                o.chars.name.eq_ignore_ascii_case(card) && matches!(o.zone, Zone::Exile)
+            };
+            let sources = self.g.play_grants.iter().filter(|x| of(x.object));
+            let mut names = sources
+                .filter_map(|x| x.source)
+                .map(|s| self.g.obj(s).chars.name.to_lowercase());
+            names.any(|name| name.starts_with(n.as_str()))
+        };
+        if !any_way && giver.as_ref().is_some_and(gives) {
+            self.script().players[p.idx()].choices.remove(0);
+        }
         let named = match self.script().players[p.idx()].choices.first() {
             Some(Say::Pick(v)) => v.first().and_then(|t| {
                 let free = t.to_lowercase().starts_with("without paying mana");
@@ -1253,6 +1289,7 @@ impl Runner {
                         SpecialAction::Foretell { .. } => "foretell".to_string(),
                         SpecialAction::Plot { .. } => "plot".to_string(),
                         SpecialAction::TurnFaceUp { .. } => "turn".to_string(),
+                        SpecialAction::CompanionToHand { .. } => "companion".to_string(),
                         SpecialAction::Other { name, .. } => name.to_lowercase(),
                         _ => String::new(),
                     };
@@ -2165,8 +2202,12 @@ fn count_abilities(g: &Game, id: ObjectId, what: &str) -> Result<u32, String> {
         o.chars.abilities.iter().filter(|a| is(a)).count() as u32
     };
     if let Some(t) = what.strip_prefix('"') {
+        // (A quoted ability may end a sentence of the card that grants it: no period of its own.)
         let t = text::plain(t, &[&name]);
-        return Ok(count(&|a| text::plain(&text::ability(a), &[&name]).starts_with(&t)));
+        let t = t.trim_end_matches('.');
+        return Ok(count(&|a| {
+            text::plain(&text::ability(a), &[&name]).starts_with(t)
+        }));
     }
     if what == "activated" {
         return Ok(count(&|a| {
@@ -2177,9 +2218,9 @@ fn count_abilities(g: &Game, id: ObjectId, what: &str) -> Result<u32, String> {
         return Ok(count(&mtg_engine::saga::is_chapter));
     }
     let kind = KeywordKind::from_name(what).ok_or_else(|| format!("unknown ability {what:?}"))?;
-    Ok(count(&|a| {
-        matches!(&a.kind, AbilityKind::Keyword(k) if k.kind == kind)
-    }))
+    Ok(count(
+        &|a| matches!(&a.kind, AbilityKind::Keyword(k) if k.kind == kind),
+    ))
 }
 
 /// Whether a keyword's name is `word`, or begins so (sources shorten "Foretell").

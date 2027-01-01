@@ -545,11 +545,17 @@ impl Interp<'_> {
         // (XMage has creatures that must block do it before the blocks a test asks for, and
         // then refuses those: no rule does.)
         if let Forbidden::Block(a) = &r.what {
-            let of = |op: &&Op| {
-                matches!(op, Op::Do { act: Act::Block { attacker, .. }, .. } if attacker == a)
-            };
+            let of = |op: &&Op| matches!(op, Op::Do { act: Act::Block { attacker, .. }, .. } if attacker == a);
             let again = text.contains(" already blocking ");
-            let blocks = |op: &&Op| matches!(op, Op::Do { act: Act::Block { .. }, .. });
+            let blocks = |op: &&Op| {
+                matches!(
+                    op,
+                    Op::Do {
+                        act: Act::Block { .. },
+                        ..
+                    }
+                )
+            };
             if self.ops.iter().find(of).is_none()
                 || again && self.ops.iter().filter(blocks).count() < 2
             {
@@ -2514,7 +2520,10 @@ fn plane(k: &str) -> Option<String> {
     let want = plain_name(&k.strip_prefix("PLANE_")?.replace('_', " "));
     let cards = mtg_data::cards();
     let is = |c: &&mtg_data::scryfall::ScryfallCard| {
-        c.type_line.as_deref().is_some_and(|t| t.starts_with("Plane ")) && plain_name(&c.name) == want
+        c.type_line
+            .as_deref()
+            .is_some_and(|t| t.starts_with("Plane "))
+            && plain_name(&c.name) == want
     };
     cards.iter().find(is).map(|c| c.name.to_string())
 }
@@ -2617,7 +2626,9 @@ fn keyword(v: &Value) -> R<String> {
         ("MenaceAbility", [V::Bool(_)]) => return Ok("menace".into()),
         ("TreasureAbility", [V::Bool(token)]) => {
             let this = if *token { "token" } else { "artifact" };
-            return Ok(format!("\"{{T}}, Sacrifice this {this}: Add one mana of any color."));
+            return Ok(format!(
+                "\"{{T}}, Sacrifice this {this}: Add one mana of any color."
+            ));
         }
         _ => {}
     }
