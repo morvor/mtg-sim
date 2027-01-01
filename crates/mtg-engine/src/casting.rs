@@ -3011,7 +3011,10 @@ impl Game {
             crate::costs_export::x_offered(crate::costs_export::XFor::Spell(id), x_min, max);
             if crate::costs_export::recording() {
                 let n = max + 1;
-                let allowed = x_ok(n) && x_cap.is_none_or(|c| n <= c);
+                let permitted = self.with_spell_x(id, n, |g| {
+                    still_permitted(g, n) && (!flash_by_x || still_as_though_flash(g))
+                });
+                let allowed = x_ok(n) && x_cap.is_none_or(|c| n <= c) && permitted;
                 announcing.undecided(self, |g| {
                     crate::costs_export::x_next_spell(
                         g, p, card, id, &chars, opt, &extra, &cast_info, n, allowed,
