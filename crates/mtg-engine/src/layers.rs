@@ -393,6 +393,14 @@ std::thread_local! {
     /// The controllers of permanents before the characteristics computation in progress.
     static CONTROL_BEFORE: std::cell::RefCell<Option<std::collections::BTreeMap<ObjectId, PlayerId>>> =
         const { std::cell::RefCell::new(None) };
+    /// See [`computations`].
+    static COMPUTED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times this thread has computed the characteristics of everything in a game: most
+/// of the work of a game, counted for tests of how much an action takes.
+pub fn computations() -> u64 {
+    COMPUTED.with(|n| n.get())
 }
 
 impl Game {
@@ -519,7 +527,7 @@ impl Game {
 
     /// How many effects from resolved spells and abilities exist, and how many objects
     /// they're locked to: what `expire_dependent_effects` can change.
-    fn dependent_effects_shape(&self) -> (usize, usize, usize, usize, usize, usize) {
+    pub(crate) fn dependent_effects_shape(&self) -> (usize, usize, usize, usize, usize, usize) {
         let locked: usize = self
             .effects
             .iter()
@@ -546,6 +554,7 @@ impl Game {
     }
 
     fn compute_characteristics_now(&mut self, side_effects: bool) {
+        COMPUTED.with(|n| n.set(n.get() + 1));
         let live = self.live_objects();
         let prev_controllers: Vec<(ObjectId, PlayerId)> = self
             .battlefield
@@ -1947,6 +1956,7 @@ impl Game {
 
     /// +1/+1, -1/-1 and other P/T counters (CR 613.4c, 122.1a).
     fn apply_pt_counters(&mut self, live: &[ObjectId]) {
+        let honed = crate::counter_rules::honed_equipment(self);
         for id in live {
             let o = &self.objects[id.0 as usize];
             // CR 122.1a: counters on a creature, or on a creature card in a zone other than
@@ -1955,7 +1965,8 @@ impl Game {
                 continue;
             }
             let mut dp = if o.zone == Zone::Battlefield {
-                crate::counter_rules::hone_bonus(self, *id)
+                let mine = honed.iter().filter(|(on, _)| *on == Entity::Object(*id));
+                mine.map(|(_, n)| n).sum()
             } else {
                 0
             };
