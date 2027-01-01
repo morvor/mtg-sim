@@ -374,6 +374,9 @@ impl CardTypeSet {
     pub fn union(self, o: CardTypeSet) -> Self {
         CardTypeSet(self.0 | o.0)
     }
+    pub fn intersection(self, o: CardTypeSet) -> Self {
+        CardTypeSet(self.0 & o.0)
+    }
     pub fn intersects(self, o: CardTypeSet) -> bool {
         self.0 & o.0 != 0
     }

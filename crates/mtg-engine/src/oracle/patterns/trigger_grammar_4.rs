@@ -40,7 +40,7 @@
 use super::{AbilityPattern, EffectPattern, TriggerPattern};
 use crate::ability::*;
 use crate::kw::trigger_events::{
-    CAUSED_BY_EVENT_PLAYERS, CAUSED_BY_OPPONENTS, CAUSED_BY_SPELL_OR_ABILITY,
+    CAUSED_BY_EVENT_PLAYERS, CAUSED_BY_OPPONENTS, CAUSED_BY_SPELL_OR_ABILITY, CAUSED_BY_YOURS,
     DURING_YOUR_UNTAP_STEP, EXILED_BY_OPPONENTS, EXILED_BY_SPELL_OR_ABILITY, EXILED_BY_YOURS,
     THE_CAUSE,
 };
@@ -69,6 +69,17 @@ fn clause(s: &str) -> Option<String> {
     Some(format!("{subj} {verb} {rest}").trim_end().to_string())
 }
 
+/// Whose spell or ability caused an event.
+pub(super) fn cause(s: &str) -> Option<Condition> {
+    let name = match s {
+        "a spell or ability" => CAUSED_BY_SPELL_OR_ABILITY,
+        "a spell or ability you control" => CAUSED_BY_YOURS,
+        "a spell or ability an opponent controls" => CAUSED_BY_OPPONENTS,
+        _ => return None,
+    };
+    Some(Condition::Custom(name.into()))
+}
+
 fn caused_event(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     let t = end(t);
     let (cause, rest) = t.split_once(" causes ")?;
@@ -77,10 +88,9 @@ fn caused_event(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
         Some(r) => (format!("a player to {r}"), true),
         None => (rest.to_string(), false),
     };
-    let cond = match cause {
-        "a spell or ability" => Condition::Custom(CAUSED_BY_SPELL_OR_ABILITY.into()),
-        "a spell or ability an opponent controls" => Condition::Custom(CAUSED_BY_OPPONENTS.into()),
-        _ => {
+    let cond = match self::cause(cause) {
+        Some(c) => c,
+        None => {
             // A spell described by an object phrase: "a white instant or sorcery spell".
             let np = cause
                 .strip_prefix("a ")
@@ -108,6 +118,18 @@ fn caused_event(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
         cond
     };
     let (trigger, it, player) = parse_trigger_condition(&format!("whenever {}", clause(&rest)?))?;
+    // "causes you to lose exactly 1 life": one loss of that much, caused so.
+    if let TriggerCond::Where {
+        trigger: loss,
+        cond: amount,
+    } = &trigger
+    {
+        if matches!(**loss, TriggerCond::LosesLife { .. }) {
+            let both = Condition::And(vec![cond, amount.clone()]);
+            let c = super::trigger_grammar_events::where_events((**loss).clone(), both);
+            return Some((c, it, player));
+        }
+    }
     // An event of the kinds read here, not a batch or a qualified trigger.
     if matches!(
         trigger,
@@ -125,7 +147,7 @@ fn caused_event(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
 inventory::submit! { TriggerPattern { name: "trigger grammar 4: [a spell or ability] causes [an event]", priority: 100, parse: caused_event } }
 
 /// "exactly N " / "N or more ": (comparison, N, rest).
-fn amount(x: &str) -> Option<(Cmp, i32, &str)> {
+pub(super) fn amount(x: &str) -> Option<(Cmp, i32, &str)> {
     if let Some(y) = x.strip_prefix("exactly ") {
         let (n, rest) = parse_number(y)?;
         return Some((Cmp::Eq, n.as_const()?, rest.trim_start()));
