@@ -2,7 +2,10 @@
 //! whose replacement effect reveals it and puts it back into its owner's library (Darksteel
 //! Colossus, Progenitus, Wheel of Sun and Moon) can't be found there to do anything with it,
 //! but every player saw it: "if two cards that share a color were milled this way" asks
-//! about it too (register `milled-card-revealed-into-a-hidden-zone-still-counts`).
+//! about it too. "The milled card's mana value" doesn't: that is asked of the card, which can't
+//! be found (register `milled-card-revealed-into-a-hidden-zone-still-counts`; Matt Tabak of
+//! Wizards, once the rules manager, on Palantír of Orthanc, July 25, 2025,
+//! <https://bsky.app/profile/wotcmatt.bsky.social/post/3lusgutrsik2h>).
 
 use mtg_engine::ability::{AbilityKind, ReplacementAction, StaticEffect};
 use mtg_engine::card::CardDef;
@@ -144,13 +147,14 @@ fn painted_cards_that_always_come_back_end_the_process_a_known_deviation() {
 }
 
 #[test]
-fn the_name_and_mana_value_of_a_card_shuffled_back_count() {
-    cr!("701.17c", "202.3");
+fn the_name_of_a_card_shuffled_back_counts_but_it_has_no_mana_value_to_find() {
+    cr!("701.17c", "608.2i");
     interp!("milled-card-revealed-into-a-hidden-zone-still-counts");
     // Predict: "Choose a card name, then target player mills a card. If a card with the
     // chosen name was milled this way, you draw two cards. Otherwise, you draw a card."
-    // Lammastide Weave: "... you gain life equal to its mana value. Draw a card ..."
-    for (spell, draws, life) in [("Predict", 2, 20), ("Lammastide Weave", 1, 31)] {
+    // Lammastide Weave: "... If a card with the chosen name was milled this way, you gain life
+    // equal to its mana value. Draw a card." The card isn't found in the library, so no life.
+    for (spell, draws, life) in [("Predict", 2, 20), ("Lammastide Weave", 1, 20)] {
         let mut t = game(&["Darksteel Colossus", "Island"]);
         let s = t.hand(P0, spell);
         t.lands(P0, "Island", 2);
@@ -190,19 +194,19 @@ fn milled_cards_of_a_type_are_counted_even_if_shuffled_back() {
 }
 
 #[test]
-fn values_of_the_milled_card_count_one_shuffled_back() {
-    cr!("701.17c", "202.3");
+fn values_of_the_milled_card_arent_found_on_one_shuffled_back() {
+    cr!("701.17c");
     interp!("milled-card-revealed-into-a-hidden-zone-still-counts");
     // Heretic's Punishment: "Choose any target, then mill three cards. This enchantment
     // deals damage to that permanent or player equal to the greatest mana value among the
-    // milled cards." (Darksteel Colossus: 11.)
+    // milled cards." Shock has 1; Darksteel Colossus, with 11, isn't found.
     let mut t = game(&["Plains"]);
     set_library(&mut t, P0, &["Darksteel Colossus", "Shock", "Island"]);
     let h = t.battlefield(P0, "Heretic's Punishment");
     t.lands(P0, "Mountain", 4);
     t.activate(P0, h, 0, &[Entity::Player(P1)]).unwrap();
     t.resolve_all();
-    assert_eq!(t.life(P1), 9);
+    assert_eq!(t.life(P1), 19);
     // Heed the Mists: "Mill a card, then draw cards equal to the milled card's mana value."
     let mut t = game(&["Plains"]);
     let mut lib = vec!["Progenitus"];
@@ -213,22 +217,25 @@ fn values_of_the_milled_card_count_one_shuffled_back() {
     t.cast(P0, s).go();
     let hand = t.hand_size(P0);
     t.resolve_all();
-    assert_eq!(t.hand_size(P0) - hand, 10);
+    assert_eq!(t.hand_size(P0), hand);
 }
 
 #[test]
-fn a_card_milled_as_a_cost_and_shuffled_back_gives_its_colors() {
+fn a_card_milled_as_a_cost_and_shuffled_back_gives_no_mana() {
     cr!("701.17c");
     interp!("milled-card-revealed-into-a-hidden-zone-still-counts");
     // Charmed Pendant: "{T}, Mill a card: For each colored mana symbol in the milled card's
-    // mana cost, add one mana of that color." Progenitus costs {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}.
-    let mut t = game(&["Plains"]);
-    set_library(&mut t, P0, &["Progenitus", "Island"]);
-    let p = t.battlefield(P0, "Charmed Pendant");
-    t.activate(P0, p, 0, &[]).unwrap();
-    t.resolve();
-    assert_eq!(t.g.player(P0).mana_pool.total(), 10);
-    assert_eq!(t.library_size(P0), 2);
+    // mana cost, add one mana of that color." Progenitus costs {W}{W}{U}{U}{B}{B}{R}{R}{G}{G},
+    // but it isn't found in the library. (Boros Charm, {R}{W}, is, in the graveyard.)
+    for (top, mana, left) in [("Progenitus", 0, 2), ("Boros Charm", 2, 1)] {
+        let mut t = game(&["Plains"]);
+        set_library(&mut t, P0, &[top, "Island"]);
+        let p = t.battlefield(P0, "Charmed Pendant");
+        t.activate(P0, p, 0, &[]).unwrap();
+        t.resolve();
+        assert_eq!(t.g.player(P0).mana_pool.total(), mana, "{top}");
+        assert_eq!(t.library_size(P0), left, "{top}");
+    }
 }
 
 #[test]
@@ -315,8 +322,8 @@ fn a_card_shuffled_back_cant_be_moved_or_cast() {
 /// "If the player doesn't, you mill three cards, then this creature deals damage to that
 /// player equal to the total mana value of those cards."
 #[test]
-fn combustible_gearhulk_counts_a_milled_card_shuffled_back() {
-    cr!("701.17a", "608.2i");
+fn combustible_gearhulk_finds_no_mana_value_on_a_card_shuffled_back() {
+    cr!("701.17c");
     interp!("milled-card-revealed-into-a-hidden-zone-still-counts");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
@@ -329,33 +336,99 @@ fn combustible_gearhulk_counts_a_milled_card_shuffled_back() {
     t.enter(P0, "Combustible Gearhulk");
     t.resolve_all();
     assert_eq!((t.graveyard_size(P0), t.library_size(P0)), (2, 1));
-    // 11 + 4 + 6
-    assert_eq!(t.life(P1), 20 - 21);
+    // 4 + 6; Darksteel Colossus's 11 isn't found.
+    assert_eq!(t.life(P1), 20 - 10);
 }
 
 /// "If that player doesn't, you mill X cards, where X is the number of influence counters on
 /// Palantír of Orthanc, and that player loses life equal to the total mana value of those
 /// cards."
 #[test]
-fn palantir_of_orthanc_counts_a_milled_card_shuffled_back() {
-    cr!("701.17a", "608.2i");
+fn palantir_of_orthanc_finds_a_milled_cards_mana_value_only_in_a_public_zone() {
+    cr!("701.17c", "616.1");
     interp!("milled-card-revealed-into-a-hidden-zone-still-counts");
-    let mut t = TestGame::new(2);
-    set_library(
-        &mut t,
-        P0,
-        &["Darksteel Colossus", "Hill Giant", "Craw Wurm"],
-    );
-    let stone = t.battlefield(P0, "Palantír of Orthanc");
-    t.g.add_counters(Entity::Object(stone), "influence", 2, None);
-    t.g.recompute();
-    t.answer_yes(P1, false);
-    t.set_step(P0, Step::PostcombatMain);
-    crate::r506_common::go_to(&mut t, Step::End);
-    t.resolve_all();
-    assert_eq!((t.graveyard_size(P0), t.library_size(P0)), (2, 1));
-    // 11 + 4 + 6
-    assert_eq!(t.life(P1), 20 - 21);
+    // Hill Giant and Craw Wurm: 4 + 6. Darksteel Colossus: 11, if it's exiled by Rest in Peace's
+    // effect, which its owner applies instead of its own; in the library it isn't found. Wheel of
+    // Sun and Moon reveals all three and puts them on the bottom of the library.
+    for (other, graveyard, exiled, lost) in [
+        ("", 2, 0, 10),
+        ("Rest in Peace", 0, 3, 21),
+        ("Wheel of Sun and Moon", 0, 0, 0),
+    ] {
+        let mut t = TestGame::new(2);
+        set_library(
+            &mut t,
+            P0,
+            &["Darksteel Colossus", "Hill Giant", "Craw Wurm"],
+        );
+        let stone = t.battlefield(P0, "Palantír of Orthanc");
+        t.g.add_counters(Entity::Object(stone), "influence", 2, None);
+        match other {
+            "" => {}
+            "Rest in Peace" => {
+                t.battlefield(P0, other);
+                t.g.agents.0.lock().unwrap()[P0.idx()] =
+                    Box::new(Prefers(|o| o.contains("Rest in Peace")));
+            }
+            _ => {
+                let w = t.battlefield(P0, other);
+                t.g.obj_mut(w).attached_to = Some(Entity::Player(P0));
+                t.g.agents.0.lock().unwrap()[P0.idx()] =
+                    Box::new(Prefers(|o| o.contains("bottom")));
+            }
+        }
+        t.g.recompute();
+        t.answer_yes(P1, false);
+        t.set_step(P0, Step::PostcombatMain);
+        crate::r506_common::go_to(&mut t, Step::End);
+        t.resolve_all();
+        assert_eq!(t.graveyard_size(P0), graveyard, "{other}");
+        assert_eq!(t.g.exile.len(), exiled, "{other}");
+        assert_eq!(t.library_size(P0), 3 - graveyard - exiled, "{other}");
+        assert_eq!(t.life(P1), 20 - lost, "{other}");
+    }
+}
+
+/// The other cards that ask a milled card for its mana value.
+#[test]
+fn the_mana_value_of_a_card_shuffled_back_is_nothing_for_every_card_that_asks() {
+    cr!("701.17c");
+    interp!("milled-card-revealed-into-a-hidden-zone-still-counts");
+    for (top, mana_value) in [("Darksteel Colossus", 0), ("Hill Giant", 4)] {
+        // Mindshrieker: "{2}: Target player mills a card. This creature gets +X/+X until end of
+        // turn, where X is the milled card's mana value."
+        let mut t = game(&[top]);
+        let bird = t.battlefield(P0, "Mindshrieker");
+        t.lands(P0, "Wastes", 2);
+        t.activate(P0, bird, 0, &[Entity::Player(P1)]).unwrap();
+        t.resolve();
+        assert_eq!(t.pt(bird), (1 + mana_value, 1 + mana_value), "{top}");
+        // Infernal Genesis: "At the beginning of each player's upkeep, that player mills a card.
+        // Then they create X 1/1 black Minion creature tokens, where X is the milled card's mana
+        // value."
+        let mut t = game(&[top, "Island"]);
+        t.battlefield(P0, "Infernal Genesis");
+        t.set_step(P0, Step::End);
+        t.advance_to(P1, Step::Upkeep);
+        t.resolve_all();
+        let minions = t.named_on_battlefield("Minion Token").len();
+        assert_eq!(minions as i32, mana_value, "{top}");
+        // Fateful Tempest: "... each player votes for past or present. You mill a card for each
+        // past vote, then Fateful Tempest deals damage to each opponent equal to the total mana
+        // value of cards milled this way. ..." Both vote for past.
+        let mut t = game(&[]);
+        set_library(&mut t, P0, &[top, "Shock", "Island"]);
+        let s = t.hand(P0, "Fateful Tempest");
+        t.lands(P0, "Mountain", 3);
+        t.answer(P0, DecisionKind::Option, Answer::Index(0));
+        t.answer(P1, DecisionKind::Option, Answer::Index(0));
+        t.cast(P0, s).go();
+        t.resolve();
+        // (The Colossus was shuffled in, so only the Shock and the Tempest are there.)
+        let there = if mana_value == 0 { 2 } else { 3 };
+        assert_eq!(t.graveyard_size(P0), there, "{top}");
+        assert_eq!(t.life(P1), 20 - 1 - mana_value, "{top}");
+    }
 }
 
 /// Rad counters: "mills that many cards. For each nonland card milled this way, that player

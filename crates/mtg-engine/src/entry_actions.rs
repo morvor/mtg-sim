@@ -161,6 +161,9 @@ pub(crate) fn doesnt_enter(g: &mut Game, obj: ObjectId) {
         .entry_actions
         .retain(|a| a.instead || a.entering != obj);
     g.zones.entry_payments.retain(|p| p.ctx.source != Some(obj));
+    if let Some(given) = &mut g.zones.texts_as_they_enter {
+        given.retain(|x| x.entering != obj);
+    }
 }
 
 impl ZoneState {

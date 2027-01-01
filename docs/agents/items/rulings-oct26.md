@@ -57,6 +57,10 @@ gone, so he gets no counters, and the additional combat phase comes all the same
 test there has him get one counter. `docs/RULING_DISCREPANCIES.md` takes only rulings that are in `data/`, quoted verbatim, so the note goes there once
 Scryfall has it.
 
+## Left open by rulings-notes-2
+
+None: all 159 open notes of N03 and N04 are cited.
+
 ## Left open by rulings-oct26-2
 
 3 texts of two cards that weren't supported yet, both of cards7-history. **Cited by cards7-history (Dec 31), whose tests play the results below and the row
@@ -84,3 +88,11 @@ Resistance; its mana value stays 3.
 
 - Peace in Our Time (cards7-combat): 2 texts, the intervening "if" checked at the beginning of the upkeep and again on resolution, and the counters it had
   when it was last on the battlefield if it left in response. **Cited by cards7-combat (Dec 31).**
+
+## Left open by rulings-oct26-4
+
+Nothing of its own. Star Trek Commander's texts are all cited (Merciful Mandate's and U.S.S. Defiant's by cards7-combat, with further situations in
+`tests/rulings/r_oct26_4_mandate.rs`), and so is Oracle of the Alpha's joke about Yargle. The review found the cards' neighbours less right than the cards:
+copies of merged, flipped and double-faced permanents (`tests/cr/r731_merging_and_copying.rs`, `tests/rulings/r_oct26_4_review.rs`), of Rooms (a door unlocked later) and with a Room or a flip card under another
+component (`card_parts.rs`), and cards revealed instead of a draw (`tests/actions/a701_020_reveal.rs`). The 6 texts still OPEN are older ones, each with its
+reason in `docs/rulings-uncovered.tsv`: Attempted Murder, Clown Car, Drop Tower, Invoke the Firemind, Lore Seeker and Tenacious Pup.

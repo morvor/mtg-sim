@@ -226,7 +226,14 @@ fn archetype_of_courage_leaves_double_strike_alone() {
     rulesguru!(3357);
     let mut t = game(&["Blast-Furnace Hellkite", "Archetype of Courage"]);
     let hellkite = t.battlefield(P0, "Blast-Furnace Hellkite");
+    let archers = t.battlefield(P0, "Elvish Archers");
+    assert!(has(&mut t, archers, KeywordKind::FirstStrike));
     t.battlefield(P1, "Archetype of Courage");
+    // First strike is what the opponents' creatures lose and can't gain.
+    assert!(!has(&mut t, archers, KeywordKind::FirstStrike));
+    respond(&mut t, P0, "Rise to the Challenge", "CR", &[o(archers)]);
+    assert_eq!(t.pt(archers), (4, 1));
+    assert!(!has(&mut t, archers, KeywordKind::FirstStrike));
     attack_with(&mut t, &[(hellkite, FOE)]);
     t.advance_to(P0, Step::FirstStrikeDamage);
     assert_eq!(t.life(P1), 15);
@@ -248,6 +255,10 @@ fn a_minus_counter_doesnt_kill_a_damaged_indestructible_chieftain() {
     respond(&mut t, P1, "Scar", "R", &[o(chieftain)]);
     assert!(t.on_battlefield(chieftain));
     assert_eq!(t.pt(chieftain), (7, 7));
+    // With toughness 0 it isn't destroyed but put into the graveyard all the same.
+    t.g.add_counters(o(chieftain), "-1/-1", 7, None);
+    t.settle();
+    assert!(t.in_graveyard(P0, "Stonehoof Chieftain"));
 }
 
 #[test]
@@ -329,7 +340,7 @@ fn tokens_of(t: &TestGame, p: PlayerId) -> usize {
 
 #[test]
 fn adrix_and_nev_double_each_survivor_of_a_cumulative_upkeep() {
-    cr!("702.24a", "614.1a", "614.16");
+    cr!("702.24a", "614.1a");
     rulesguru!(4331);
     let mut t = game(&["Varchild's War-Riders", "Adrix and Nev, Twincasters"]);
     let riders = t.battlefield(P0, "Varchild's War-Riders");
@@ -347,7 +358,7 @@ fn adrix_and_nev_double_each_survivor_of_a_cumulative_upkeep() {
 
 #[test]
 fn a_dashed_berserker_taken_by_another_player_returns_to_its_owners_hand() {
-    cr!("702.109a", "400.3", "603.7d");
+    cr!("702.109a", "400.3", "603.7g");
     rulesguru!(4468);
     let mut t = game(&["Lightning Berserker", "Grab the Reins"]);
     let card = t.hand(P0, "Lightning Berserker");
@@ -363,6 +374,10 @@ fn a_dashed_berserker_taken_by_another_player_returns_to_its_owners_hand() {
     t.resolve();
     assert_eq!(controller(&mut t, berserker), P1);
     t.advance_to(P0, Step::End);
+    t.settle();
+    // The ability is P0's, who cast the spell for its dash cost.
+    assert_eq!(waiting(&t), 1);
+    assert_eq!(t.obj(*t.g.stack.last().unwrap()).controller, P0);
     assert_eq!(controller(&mut t, berserker), P1);
     t.resolve_all();
     assert_eq!(t.zone(berserker), Zone::Hand(P0));

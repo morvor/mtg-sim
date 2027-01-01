@@ -583,7 +583,7 @@ id	status	ref	note
 933	open		
 935	open		
 938	open		
-939	covered	tests/rulings/r_residue_misc_1_returns.rs::hazezon_exiles_every_sand_warrior_not_just_its_tokens	Yes: a creature with changeling is a Sand and a Warrior
+939	covered	tests/rulings/r_residue_misc_1_returns.rs::hazezon_exiles_every_sand_warrior_not_just_its_tokens	Yes: changeling gives it both creature types
 940	open		
 942	open		
 944	agrees	tests/rulings/rulesguru_resolving.rs::tezzeret_counts_artifacts_as_the_ability_resolves	4 life: the ability counts as it resolves
@@ -594,7 +594,7 @@ id	status	ref	note
 962	agrees	tests/rulings/rulesguru_rg07_casting.rs::a_card_discarded_as_a_cost_is_in_the_graveyard_once_the_spell_is_cast	Yes: the card is in the graveyard once the spell is cast
 963	agrees	tests/rulings/rulesguru_replacements.rs::dredge_or_asmodeus_whichever_the_player_chooses	The player chooses: dredge, or exile with Asmodeus
 964	open		
-965	agrees	tests/rulings/rulesguru_rg12b_combat.rs::a_minotaur_gaining_first_strike_after_the_first_step_deals_damage_in_the_second	Yes: it gained first strike after the first damage step, so it deals its damage in the second (702.7c)
+965	agrees	tests/rulings/rulesguru_rg12b_combat.rs::a_minotaur_gaining_first_strike_after_the_first_step_deals_damage_in_the_second	Yes: without first strike in the first damage step, it deals its damage in the second (702.7c)
 970	agrees	tests/rulings/rulesguru_open_objects.rs::a_land_with_morph_is_cast_from_the_graveyard_as_a_knight_spell	The permission is judged by the face-down spell it would be (601.3e), of the chosen type. Found an engine bug, fixed
 971	agrees	tests/rulings/rulesguru_rg08_resolving.rs::assassins_trophy_on_mindlock_orb_lets_its_controller_search	Yes: the Orb is gone before the search
 972	agrees	tests/rulings/rulesguru_rg11b_replacements.rs::clever_impersonator_enters_untapped_as_an_artifact_after_a_cone_of_cold	Entering as a copy of a noncreature artifact, it isn't a creature that enters tapped
@@ -840,7 +840,7 @@ id	status	ref	note
 1877	agrees	tests/rulings/rulesguru_rg07_casting.rs::tayams_counters_cant_come_from_creatures_sacrificed_for_its_mana	No: mana abilities come first, so the counters have gone with the creatures
 1881	open		
 1890	open		
-1899	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::illuna_over_a_face_down_creature_is_a_face_up_illuna	A face-up 6/6 with nothing of the face-down card under it. Engine bug, fixed: it had that card's ability
+1899	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::illuna_over_a_face_down_creature_is_a_face_up_illuna; interp:a-face-down-component-gives-a-face-up-permanent-no-abilities	A face-up 6/6 with nothing of the face-down card under it. It had that card's ability until Dec 31 (an engine bug, also found and fixed by rulings-oct26-4)
 1900	agrees	tests/rulings/rulesguru_characteristics.rs::a_mutating_creature_under_a_face_down_one_gives_no_abilities	A plain face-down 2/2: no mutate trigger
 1916	open		
 1917	open		
@@ -853,7 +853,7 @@ id	status	ref	note
 1937	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::glowstone_recluse_mutates_in_the_upkeep_with_teferi	Yes: the card in hand has flash, whichever cost is paid
 1938	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::a_merged_quanar_turns_face_down_and_up_as_a_whole	A nameless 2/2 with no text, both cards face down (731.2f); up again for the morph cost of the card on top
 1940	agrees	tests/rulings/rulesguru_characteristics.rs::populating_a_mutated_token_copies_the_whole_merged_permanent	The token copies the merged permanent, abilities of the card under it included (702.140e, 707.2)
-1943	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::a_mutating_gemrazer_is_a_creature_spell_to_counter	Yes: a mutating creature spell is a creature spell
+1943	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::a_mutating_gemrazer_is_a_creature_spell_to_counter	Yes: cast for its mutate cost, it still is a creature spell (702.140a)
 1944	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::a_merged_archipelagore_phases_in_as_it_was_having_mutated_once	Nothing triggers; it's merged as before, and its next mutation is its second
 1945	open		
 1950	open		
@@ -885,7 +885,7 @@ id	status	ref	note
 2051	agrees	tests/rulings/rulesguru_characteristics.rs::a_resolved_effect_changing_characteristics_applies_to_what_was_there	Neither can block: the effect is on what creatures may do, not on a set of creatures (611.2c)
 2053	agrees	tests/rulings/rulesguru_entering.rs::a_phantasmal_image_of_an_undying_creature_comes_back_with_a_new_choice	It returns with a +1/+1 counter and may copy something else
 2065	agrees	tests/rulings/rulesguru_rg08_resolving.rs::nyxbloom_ancient_helps_pay_for_itself_with_flash	Yes: the Ancient already triples the mana as its cost is paid
-2066	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::clements_mana_pays_for_a_mutating_creature_spell	Yes: a mutating creature spell is a creature spell
+2066	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::clements_mana_pays_for_a_mutating_creature_spell	Yes, like 1943: the mana may be spent on any creature spell
 2069	agrees	tests/rulings/rulesguru_rg11b_replacements.rs::a_dredged_draw_isnt_notion_thiefs	The player may dredge, and then nobody draws, or let Notion Thief's effect apply
 2070	open		
 2075	open		
@@ -1213,7 +1213,7 @@ id	status	ref	note
 5417	open		
 5425	open		
 5428	agrees	tests/rulings/rulesguru_rg07_costs_and_timing.rs::cornered_market_stops_the_casting_before_anything_is_sacrificed	No: the permanent is there as the casting would begin
-5465	agrees	tests/rulings/rulesguru_rg12b_casting.rs::a_card_escaping_with_underworld_breach_isnt_dashed_or_evoked	No: escape and dash are both alternative costs, and dash doesn't allow the graveyard
+5465	agrees	tests/rulings/rulesguru_rg12b_casting.rs::a_card_escaping_with_underworld_breach_isnt_dashed_or_evoked	No: only paying the escape cost lets it be cast from the graveyard, and a spell has one alternative cost at most (118.9a)
 5482	open		
 5484	open		
 5485	open		
@@ -1243,7 +1243,7 @@ id	status	ref	note
 5628	open		
 5632	open		
 5635	open		
-5639	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::rakdos_keyrune_stays_unpaired_once_it_stopped_being_a_creature	No, and it isn't paired again when it becomes a creature again (702.95e)
+5639	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::rakdos_keyrune_stays_unpaired_once_it_stopped_being_a_creature	No: the pair is broken, and animating the artifact once more doesn't restore it (702.95e)
 5643	open		
 5646	open		
 5658	open		
@@ -1400,7 +1400,7 @@ id	status	ref	note
 6766	open		
 6768	covered	tests/cards/grant_becomes.rs::raging_ravine_animated_land_has_the_granted_attack_trigger	5: activated twice, it has two instances of the attack trigger
 6769	agrees	tests/rulings/rulesguru_rg07_costs_and_timing.rs::trinisphere_after_affinity_for_artifacts	No: a reduction comes before the minimum of three mana
-6777	agrees	tests/rulings/rulesguru_rg12b_casting.rs::a_card_escaping_with_underworld_breach_isnt_dashed_or_evoked	No: escape and evoke are both alternative costs
+6777	agrees	tests/rulings/rulesguru_rg12b_casting.rs::a_card_escaping_with_underworld_breach_isnt_dashed_or_evoked	No, for the same reason as 5465, with the evoke cost
 6782	agrees	tests/rulings/rulesguru_rg08_rest.rs::delver_and_mishras_bauble_in_either_order	Both trigger, and their controller orders them
 6784	open		
 6793	open		
@@ -1410,7 +1410,7 @@ id	status	ref	note
 6821	agrees	tests/rulings/rulesguru_lands_and_types.rs::a_granted_mana_ability_stays_on_a_land_that_became_a_mountain	Any color: the granted ability comes in layer 6
 6834	open		
 6836	agrees	tests/rulings/rulesguru_resolving.rs::the_one_ring_exiled_in_response_draws_for_the_counters_it_had	No card: it had no counters as it left
-6838	agrees	tests/rulings/rulesguru_rg12b_combat.rs::a_named_ninja_or_vehicle_cant_be_ninjutsued_or_crewed	No: crew is an activated ability of a source with that name
+6838	agrees	tests/rulings/rulesguru_rg12b_combat.rs::a_named_ninja_or_vehicle_cant_be_ninjutsued_or_crewed	No: the Vehicle has the chosen name, and crewing it is activating its ability
 6842	open		
 6845	open		
 6880	open		

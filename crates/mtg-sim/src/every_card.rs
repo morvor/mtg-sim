@@ -305,8 +305,8 @@ const PHRASES: [(&str, &str); 18] = [
 /// Cards that can hardly be cast, or not at all, in games of random cheap spells of their
 /// colors, and cards to put in the decks with them that make them castable: a target of
 /// another color, nonbasic lands, big permanents, planeswalkers, a full graveyard, spells from
-/// graveyards, mana.
-const HELPERS: [(&str, &[&str]); 40] = [
+/// graveyards, mana. (Or an ability of theirs can hardly be activated.)
+const HELPERS: [(&str, &[&str]); 41] = [
     ("Aura Finesse", &["Flight", "Arcane Flight", "Flying Men"]),
     ("Aura Graft", &["Flight", "Arcane Flight", "Flying Men"]),
     ("Blue Elemental Blast", &["Raging Goblin", "Dragon Fodder"]),
@@ -364,6 +364,14 @@ const HELPERS: [(&str, &[&str]); 40] = [
     (
         "Karador, Ghost Chieftain",
         &["Stitcher's Supplier", "Satyr Wayfinder", "Llanowar Elves"],
+    ),
+    // Rooms, which aren't plain spells.
+    (
+        "Keys to the House",
+        &[
+            "Bottomless Pool // Locker Room",
+            "Dazzling Theater // Prop Room",
+        ],
     ),
     ("Laquatus's Disdain", &["Think Twice", "Faithless Looting"]),
     ("Lava Blister", &["Great Furnace"]),

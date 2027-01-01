@@ -40,6 +40,16 @@ pub fn act(
     t.activate(p, src, i, targets)
 }
 
+/// Whether `src` has no activated ability whose text contains `text` (case-insensitive), as
+/// for "Max speed — [activated ability]" below max speed (CR 702.178a).
+pub fn lacks(t: &mut TestGame, src: ObjectId, text: &str) -> bool {
+    t.g.recompute();
+    !t.obj_now(src).chars.abilities.iter().any(|a| {
+        matches!(a.kind, AbilityKind::Activated(_))
+            && a.text.to_lowercase().contains(&text.to_lowercase())
+    })
+}
+
 /// The candidates offered by each target choice asked of `p` so far, in order.
 pub fn target_choices(t: &TestGame, p: PlayerId) -> Vec<Vec<Entity>> {
     t.offered()

@@ -365,7 +365,7 @@ fn a_card_escaping_with_underworld_breach_isnt_dashed_or_evoked() {
 
 #[test]
 fn living_end_cascaded_into_under_grafdiggers_cage_returns_the_exiled_creatures() {
-    cr!("702.85a", "400.7", "608.2c");
+    cr!("702.85a", "608.2c");
     ruling!(
         "Grafdigger's Cage",
         "If an effect exiles a card from a library and allows a player to cast it, that player may do so. The spell is cast from exile, not a library."

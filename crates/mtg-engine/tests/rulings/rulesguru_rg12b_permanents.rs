@@ -127,6 +127,7 @@ fn an_aura_without_an_enchant_ability_is_put_into_its_owners_graveyard() {
 #[test]
 fn illuna_over_a_face_down_creature_is_a_face_up_illuna() {
     cr!("731.2e", "702.140e", "708.2", "731.2a");
+    interp!("a-face-down-component-gives-a-face-up-permanent-no-abilities");
     rulesguru!(1899);
     let mut t = game(&["Illuna, Apex of Wishes", "Daru Healer"]);
     let healer = morph(&mut t, P0, "Daru Healer");
@@ -257,7 +258,7 @@ fn a_merged_archipelagore_phases_in_as_it_was_having_mutated_once() {
 
 #[test]
 fn a_looter_under_boneyard_lurker_isnt_named_dragonborn_looter() {
-    cr!("731.2a", "702.140e", "201.2");
+    cr!("731.2a", "702.140e", "602.5");
     rulesguru!(2008);
     for on_top in [true, false] {
         let mut t = game(&["Voidstone Gargoyle", "Dragonborn Looter", "Boneyard Lurker"]);
@@ -409,8 +410,46 @@ fn an_animated_factory_loses_the_creature_types_it_had() {
 }
 
 #[test]
+fn stalking_stones_lose_the_creature_types_they_had_but_not_to_a_groundbreaker() {
+    cr!("205.1b");
+    interp!("typed-artifact-creature-replaces-creature-types-though-still-a-land");
+    // Crusher Zendikon: "Enchanted land is a 4/2 red Beast creature with trample. It's still a
+    // land."
+    let mut t = game(&[
+        "Stalking Stones",
+        "Reliquary Tower",
+        "Crusher Zendikon",
+        "Wind Zendikon",
+        "Mishra's Groundbreaker",
+    ]);
+    let stones = t.battlefield(P0, "Stalking Stones");
+    let tower = t.battlefield(P0, "Reliquary Tower");
+    for land in [stones, tower] {
+        attach_new(&mut t, P0, "Crusher Zendikon", land);
+        assert_eq!(types(&mut t, land), "Creature Land — Beast");
+    }
+    // "{6}: This land becomes a 3/3 Elemental artifact creature that's still a land."
+    add_mana(&mut t, P0, "CCCCCC");
+    activate_containing(&mut t, P0, stones, "becomes a 3/3").unwrap();
+    t.resolve_all();
+    assert_eq!(types(&mut t, stones), "Artifact Creature Land — Elemental");
+    // Wind Zendikon: "Enchanted land is a 2/2 blue Elemental creature with flying. It's still a
+    // land." A creature, no artifact creature: the land keeps what it had.
+    attach_new(&mut t, P0, "Wind Zendikon", tower);
+    assert_eq!(types(&mut t, tower), "Creature Land — Beast Elemental");
+    // "Target land becomes a 3/3 artifact creature that's still a land." No creature type.
+    let breaker = t.battlefield(P0, "Mishra's Groundbreaker");
+    activate_containing_at(&mut t, P0, breaker, "becomes a 3/3", &[o(tower)]).unwrap();
+    t.resolve_all();
+    let both = "Artifact Creature Land — Beast Elemental";
+    assert_eq!(types(&mut t, tower), both);
+    assert_eq!((t.pt(stones), t.pt(tower)), ((3, 3), (3, 3)));
+}
+
+#[test]
 fn a_face_down_component_gives_a_face_up_permanent_what_it_has_face_down() {
     cr!("731.2e", "702.140e", "708.2", "702.168a");
+    interp!("a-disguised-or-cloaked-component-gives-ward");
     // Cast for its disguise cost, Dog Walker is a face-down 2/2 with ward {2}.
     let mut t = game(&["Dog Walker", "Gemrazer"]);
     let card = t.hand(P0, "Dog Walker");

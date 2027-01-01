@@ -97,6 +97,7 @@ pub(crate) fn apply(abilities: &mut [Ability], ctx: &CompileContext) {
                 kind,
                 text: a.text.clone(),
                 link: a.link,
+                part: a.part,
             });
         }
     }

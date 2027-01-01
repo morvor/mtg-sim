@@ -39,9 +39,9 @@ impl CopyExtra {
     }
 }
 
-/// `Filter::Custom` name: an object other than the current targets of the spell an
-/// ability triggered on that the spell could target, as each of its targets ("if you
-/// control one or more other creatures that spell could target", CR 115.9, 707.10e).
+/// `Filter::Custom` name: an object that the spell an ability triggered on could target, as each
+/// of its targets, other than the one it targeted ([`first_targets`]; "if you control one or more
+/// other creatures that spell could target", CR 115.9, 707.10e).
 pub const TRIGGER_SPELL_COULD_TARGET: &str = "copy rules:the triggering spell could target it";
 
 /// `Filter::Custom` name: in the filter of the objects a spell is copied for (an
@@ -68,22 +68,10 @@ pub fn custom_filter(g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> Option<bo
             .eval_sel(&Sel::TriggerSpell, ctx)
             .into_iter()
             .find_map(|e| e.object())?;
-        let current: Vec<Entity> = g
-            .obj(spell)
-            .stack
-            .as_deref()
-            .map(|si| {
-                si.chosen
-                    .iter()
-                    .flat_map(|m| m.targets.iter().flatten().copied())
-                    .collect()
-            })
-            .unwrap_or_default();
         let e = Entity::Object(id);
         return Some(
-            g.is_live(spell)
-                && g.obj(spell).zone == Zone::Stack
-                && !current.contains(&e)
+            copyable(g, spell)
+                && !first_targets(g, spell, ctx).contains(&e)
                 && legal_for_each_target(g, spell, e),
         );
     }
@@ -340,25 +328,48 @@ fn copy_targeting(
     Some(copy)
 }
 
+/// What the spell or ability `id` targets, or targeted as it was last on the stack.
+pub(crate) fn targets_of(g: &Game, id: ObjectId) -> Vec<Entity> {
+    let chosen = g.obj(id).stack.iter().flat_map(|si| si.chosen.iter());
+    chosen
+        .flat_map(|m| m.targets.iter().flatten().copied())
+        .collect()
+}
+
+/// What "each other creature", "one or more other creatures" and "another opponent" of an effect
+/// that copies the spell or ability `id` are other than. For an ability that triggered on it,
+/// that's the target the trigger condition speaks of ("a spell that targets only ~", "... only a
+/// single Golem"), even if it isn't its target any more: like "that creature", it's what the
+/// condition referred to (CR 608.2k). For another effect (Radiate), it's what it targets.
+pub(crate) fn first_targets(g: &Game, id: ObjectId, ctx: &Ctx) -> Vec<Entity> {
+    let on_it = ctx.event.as_ref().filter(|ev| ev.spell == Some(id));
+    match on_it {
+        Some(ev) if !ev.spell_targets.is_empty() => ev.spell_targets.clone(),
+        _ => targets_of(g, id),
+    }
+}
+
 /// Whether `spell` can be copied: it's on the stack, or it's a spell that has left the
 /// stack (countered in response to the ability that copies it), which is copied as it last
 /// existed there (CR 608.2h), as `copy::copy_spell` does.
-fn copyable(g: &Game, spell: ObjectId) -> bool {
+pub(crate) fn copyable(g: &Game, spell: ObjectId) -> bool {
     let o = g.obj(spell);
     o.zone == Zone::Stack
         && (g.is_live(spell) || (o.kind != ObjKind::StackAbility && o.stack.is_some()))
 }
 
-/// CR 707.10d: copies `spell` for each other object or player it could target; each copy
-/// targets a different one of them. Returns the copies in the order they were made: the
-/// caller has their controller order them ([`crate::copy::order_copies`]) together with
-/// any copies an effect adds to them, which are put onto the stack at the same time
-/// (CR 405.3), so the controller is asked once.
+/// CR 707.10d: copies `spell` for each other object or player it could target (other than
+/// [`first_targets`]), or with `among` for each of those it describes; each copy targets a
+/// different one of them. Returns the copies in the order they were made: the caller has their
+/// controller order them ([`crate::copy::order_copies`]) together with any copies an effect
+/// adds to them, which are put onto the stack at the same time (CR 405.3), so the controller is
+/// asked once.
 pub fn copy_for_each_target(
     g: &mut Game,
     spell: ObjectId,
     controller: PlayerId,
-    among: Option<(&crate::ability::Filter, &crate::eval::Ctx)>,
+    among: Option<&Filter>,
+    ctx: &Ctx,
 ) -> Vec<ObjectId> {
     if !copyable(g, spell) {
         return vec![];
@@ -366,32 +377,21 @@ pub fn copy_for_each_target(
     if g.dirty {
         g.recompute();
     }
-    let current: Vec<Entity> = g
-        .obj(spell)
-        .stack
-        .as_deref()
-        .map(|si| {
-            si.chosen
-                .iter()
-                .flat_map(|m| m.targets.iter().flatten().copied())
-                .collect()
-        })
-        .unwrap_or_default();
+    let first = first_targets(g, spell, ctx);
     let slots = target_slots(g, spell);
     let Some((_, _, spec)) = slots.first() else {
         return vec![];
     };
-    let ctx = g.stack_ctx(spell);
     let cands: Vec<Entity> = g
-        .legal_target_candidates(spec, &ctx, spell)
+        .legal_target_candidates(spec, &g.stack_ctx(spell), spell)
         .into_iter()
-        .filter(|e| !current.contains(e))
+        .filter(|e| !first.contains(e))
         .filter(|e| legal_for_each_target(g, spell, *e))
         .filter(|e| match (among, e) {
             (None, _) => true,
-            (Some((f, c)), Entity::Object(o)) => g.matches(*o, f, c),
+            (Some(f), Entity::Object(o)) => g.matches(*o, f, ctx),
             // "for each other permanent or player the spell could target" (Radiate).
-            (Some((f, _)), Entity::Player(_)) => {
+            (Some(f), Entity::Player(_)) => {
                 matches!(f, Filter::Or(v) if v.iter().any(|x| matches!(x, Filter::Custom(n) if n == ANY_PLAYER)))
             }
         })
@@ -601,6 +601,37 @@ pub(crate) fn asks_for_cards(f: &Filter) -> bool {
     }
 }
 
+/// The card `card` with the copiable values `chars` in place of its printed ones, if it has only one
+/// face and they differ: a copy of an object that was itself a copy with exceptions (paradigm on
+/// the red copy Fork makes, CR 707.2, 707.9b) keeps them as it's cast.
+fn with_copied_values(
+    card: std::sync::Arc<crate::card::CardDef>,
+    chars: &Characteristics,
+) -> std::sync::Arc<crate::card::CardDef> {
+    let [face] = card.faces.as_slice() else {
+        return card;
+    };
+    let c = &face.chars;
+    let texts =
+        |c: &Characteristics| -> Vec<_> { c.abilities.iter().map(|a| a.text.clone()).collect() };
+    let numbers = |c: &Characteristics| (c.power, c.toughness, c.loyalty, c.defense);
+    let same = c.name == chars.name
+        && c.mana_cost == chars.mana_cost
+        && c.colors == chars.colors
+        && numbers(c) == numbers(chars)
+        && c.supertypes == chars.supertypes
+        && c.card_types == chars.card_types
+        && c.subtypes == chars.subtypes
+        && texts(c) == texts(chars);
+    if same {
+        return card;
+    }
+    let mut copied = (*card).clone();
+    copied.faces[0].chars = chars.clone();
+    copied.faces[0].chars.printed = None;
+    std::sync::Arc::new(copied)
+}
+
 /// Creates a copy of a card as an object of kind `CardCopy` in `zone`.
 pub(crate) fn new_card_copy(
     g: &mut Game,
@@ -609,7 +640,8 @@ pub(crate) fn new_card_copy(
     controller: PlayerId,
     zone: Zone,
 ) -> Option<ObjectId> {
-    let id = g.create_card_object(card?, controller, zone);
+    let card = with_copied_values(card?, &chars);
+    let id = g.create_card_object(card, controller, zone);
     {
         let o = &mut g.objects[id.0 as usize];
         o.kind = ObjKind::CardCopy;

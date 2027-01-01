@@ -91,20 +91,22 @@ fn paid(cast: Option<&CastInfo>) -> bool {
 pub fn prototyped_characteristics(g: &mut Game, live: &[ObjectId]) {
     for id in live {
         let o = &g.objects[id.0 as usize];
-        if o.face_down || !is_prototyped(o) {
+        // (For a merged permanent, each component's: `component_characteristics`.)
+        if o.face_down || !is_prototyped(o) || !o.merged_with.is_empty() {
             continue;
-        }
-        // A merged permanent has only its topmost component's characteristics (CR 731.2a):
-        // the prototype's only if the prototyped card is the one on top
-        // (`merge::new_component` keeps how it was cast).
-        if let Some(top) = o.merged_with.first() {
-            if !paid(g.obj(*top).cast.as_deref()) {
-                continue;
-            }
         }
         let mut c = std::mem::take(&mut g.objects[id.0 as usize].chars);
         apply(&mut c);
         g.objects[id.0 as usize].chars = c;
+    }
+}
+
+/// Gives `chars`, the characteristics of the component `o` of a merged permanent, those of its
+/// prototype if it was cast prototyped (`merge::new_component` keeps how it was cast): the
+/// permanent has them if the prototyped card is the topmost component (CR 731.2a).
+pub(crate) fn component_characteristics(o: &GameObject, chars: &mut Characteristics) {
+    if paid(o.cast.as_deref()) {
+        apply(chars);
     }
 }
 

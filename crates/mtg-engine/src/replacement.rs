@@ -1740,8 +1740,21 @@ impl Game {
                     }
                     _ => chars.map_or(&o.chars.abilities, |c| &c.abilities),
                 };
+                // Those it would have on the battlefield with the text box it's to exchange its
+                // own for ("If ~ would enter and it wasn't cast, exile it instead", Primeval
+                // Spawn's, taken by Deadpool, Trading Card; CR 616.2).
+                let exchanged: &[Ability] = match &self.entering_chars {
+                    Some((o, c))
+                        if *o == m.obj
+                            && scope == CandScope::NotEntry
+                            && crate::text_change::exchanges_text(m) =>
+                    {
+                        &c.abilities
+                    }
+                    _ => &[],
+                };
                 let entering_ctx = Ctx::new(Some(m.obj), self.entering_controller(m));
-                for a in abilities.iter().chain(derived.iter()) {
+                for a in abilities.iter().chain(derived.iter()).chain(exchanged) {
                     if let AbilityKind::Static(s) = &a.kind {
                         // A conditional one ("If you attacked this turn, you may have ~
                         // enter as a copy ...") applies only if its condition is true as
@@ -2258,25 +2271,46 @@ impl Game {
         // performed as it's put onto the battlefield (`EtbInfo::as_enters`), they're part
         // of the permanent as it would exist there, which later effects check (CR 614.12,
         // 616.2: a Mutant entering under Metallic Mimic naming Mutant gets its counter).
-        for (_, e) in m.etb.as_enters.iter() {
-            if let Effect::Modify {
+        // So is an exchange of text boxes ("As Deadpool enters, you may exchange his text box
+        // and another creature's"): he has the other's text box in time for what it says of
+        // his own entering to apply (Phyrexian Revoker's name, Servant of the Scale's counter;
+        // register `text-box-exchanged-as-it-enters-counts-for-its-entering`), as have the
+        // objects that enter with him after his effect was applied.
+        let created_turn = self.turn.number;
+        let made = |timestamp, to: ObjectId, mods, layer1| ContinuousEffect {
+            id: 0,
+            source: Some(id),
+            controller,
+            timestamp,
+            duration: Duration::Permanent,
+            affected: Affected::Objects(vec![to]),
+            mods,
+            layer1,
+            created_turn,
+        };
+        let noted = self.zones.texts_as_they_enter.clone().unwrap_or_default();
+        for x in noted.into_iter().filter(|x| x.entering != id) {
+            let timestamp = next_ts();
+            for (to, mods) in x.parts.into_iter().filter(|(to, _)| *to != x.entering) {
+                self.effects.push(made(timestamp, to, mods, None));
+            }
+        }
+        for (n, (c, e)) in m.etb.as_enters.iter().enumerate() {
+            if let Some(parts) = crate::text_change::exchange_as_it_enters(self, id, n, c, e) {
+                let timestamp = next_ts();
+                for (to, mods) in parts {
+                    self.effects.push(made(timestamp, to, mods, None));
+                }
+            } else if let Effect::Modify {
                 what: Sel::This,
                 mods,
                 ..
             } = e
             {
                 let sets_pt = mods.iter().any(|x| matches!(x, Modification::SetPT(..)));
-                self.effects.push(ContinuousEffect {
-                    id: 0,
-                    source: Some(id),
-                    controller,
-                    timestamp: next_ts(),
-                    duration: Duration::Permanent,
-                    affected: Affected::Objects(vec![id]),
-                    mods: if sets_pt { vec![] } else { mods.clone() },
-                    layer1: sets_pt.then(|| Layer1::Copiable(mods.clone())),
-                    created_turn: self.turn.number,
-                });
+                let layer1 = sets_pt.then(|| Layer1::Copiable(mods.clone()));
+                let mods = if sets_pt { vec![] } else { mods.clone() };
+                self.effects.push(made(next_ts(), id, mods, layer1));
             }
         }
         self.compute_characteristics(false);
@@ -3881,7 +3915,7 @@ impl Game {
                 let mut c = ctx.clone();
                 c.event = Some(event_info_of(&ev));
                 self.repl_context.push(applied.to_vec());
-                self.rider_scope(|g| g.exec(&effect, &mut c));
+                self.rider_scope(|g| crate::reveal::until_done(g, |g| g.exec(&effect, &mut c)));
                 self.repl_context.pop();
                 vec![ev]
             }
@@ -3993,7 +4027,7 @@ impl Game {
         let outer_statics =
             (!crate::draw_rules::draws_cards(effect)).then(|| self.open_batch_statics(true));
         self.repl_context.push(applied.to_vec());
-        self.rider_scope(|g| g.exec(effect, c));
+        self.rider_scope(|g| crate::reveal::until_done(g, |g| g.exec(effect, c)));
         self.repl_context.pop();
         if let Some(outer) = outer_statics {
             self.close_batch_statics(outer);
