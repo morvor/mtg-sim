@@ -327,23 +327,26 @@ fn separator_of(ctx: &Ctx, st: Store) -> Option<PlayerId> {
 }
 
 /// `Event::Custom` name: the spell or ability `obj` had a player group cards or
-/// permanents into piles (CR 700.3).
+/// permanents into piles (CR 700.3), at least one of them into a pile: nothing grouped into
+/// empty piles isn't reported (interpretation
+/// `nothing-in-empty-piles-isnt-grouped-into-a-pile`).
 pub const GROUPED_INTO_PILES: &str = "grouped into piles";
 
-pub fn perform(g: &mut Game, action: &PileAction, ctx: &mut Ctx) {
-    if matches!(
-        action,
-        PileAction::Separate { .. }
-            | PileAction::SeparateFaceDown { .. }
-            | PileAction::ExileAsPile { .. }
-    ) {
-        g.emit(crate::events::Event::Custom {
-            name: GROUPED_INTO_PILES.into(),
-            player: Some(ctx.controller),
-            obj: ctx.stack_obj.or(ctx.source),
-            amount: 0,
-        });
+/// Reports that the spell or ability resolving grouped `objs` into one or more piles, unless
+/// there are none.
+fn report_grouped(g: &mut Game, objs: &[ObjectId], ctx: &Ctx) {
+    if objs.is_empty() {
+        return;
     }
+    g.emit(crate::events::Event::Custom {
+        name: GROUPED_INTO_PILES.into(),
+        player: Some(ctx.controller),
+        obj: ctx.stack_obj.or(ctx.source),
+        amount: 0,
+    });
+}
+
+pub fn perform(g: &mut Game, action: &PileAction, ctx: &mut Ctx) {
     match action {
         PileAction::Separate {
             what,
@@ -353,6 +356,7 @@ pub fn perform(g: &mut Game, action: &PileAction, ctx: &mut Ctx) {
             own,
         } => {
             let objs = objects(g, what, ctx);
+            report_grouped(g, &objs, ctx);
             let p = one_player(g, separator, None, ctx);
             let n = if *count == 0 {
                 2
@@ -394,6 +398,7 @@ pub fn perform(g: &mut Game, action: &PileAction, ctx: &mut Ctx) {
         }
         PileAction::SeparateFaceDown { what, separator } => {
             let objs = objects(g, what, ctx);
+            report_grouped(g, &objs, ctx);
             let p = one_player(g, separator, None, ctx);
             let n = objs.len() as u32;
             let a = g.ask_objects(
@@ -434,6 +439,7 @@ pub fn perform(g: &mut Game, action: &PileAction, ctx: &mut Ctx) {
                 ctx,
             );
             let exiled = pile(ctx, vars::IT);
+            report_grouped(g, &exiled, ctx);
             if let Some(s) = seer {
                 crate::one_move::looked_then_exiled(g, s, &exiled);
             }
@@ -556,6 +562,8 @@ pub fn perform(g: &mut Game, action: &PileAction, ctx: &mut Ctx) {
             if pile_objs.is_empty() {
                 return;
             }
+            // "Exile ... in a face-down pile, shuffle that pile": one pile is enough.
+            report_grouped(g, &pile_objs, ctx);
             // One pile, in an order no player knows (CR 701.24a); no one may look at its
             // cards any longer (CR 406.3).
             use rand::seq::SliceRandom;

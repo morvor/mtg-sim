@@ -416,14 +416,14 @@ pub enum TriggerLimit {
 }
 
 /// Whether a triggered ability with this trigger and body is a mana ability (CR 605.1b):
-/// it triggers from resolving a mana ability ("is tapped for mana"), has no targets, and
-/// could add mana.
+/// it triggers from resolving a mana ability ("is tapped for mana") or from mana being added
+/// to a mana pool, has no targets, and could add mana.
 pub fn is_triggered_mana_ability(trigger: &TriggerCond, body: &Body) -> bool {
     fn from_mana_ability(t: &TriggerCond) -> bool {
         match t {
             TriggerCond::TappedForMana { .. } | TriggerCond::TappedForManaOfType { .. } => true,
             // "Whenever a land's ability causes you to add one or more mana of the chosen
-            // color" (Caged Sun): triggers from resolving an activated mana ability.
+            // color" (Caged Sun): triggers from mana being added to a player's mana pool.
             TriggerCond::Custom(n) if crate::kw::mana_ability_added::is_mana_ability_trigger(n) => {
                 true
             }

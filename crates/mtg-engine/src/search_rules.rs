@@ -246,6 +246,28 @@ pub fn possible(g: &Game, spec: &SearchSpec, ctx: &Ctx) -> bool {
     })
 }
 
+/// Whether `def`, an effect of `ctx`'s source that lets a player search instead of something
+/// else ("If you would draw a card, you may instead search your library ...", Archmage
+/// Ascension), is for a player who can't search: then they can't choose to (interpretation
+/// `replacement-by-a-forbidden-search-not-offered`; for searches only).
+pub(crate) fn forbidden_replacement(g: &Game, def: &ReplacementDef, ctx: &Ctx) -> bool {
+    fn first(e: &Effect) -> &Effect {
+        match e {
+            Effect::Seq(v) if !v.is_empty() => first(&v[0]),
+            _ => e,
+        }
+    }
+    if !def.optional {
+        return false;
+    }
+    let ReplacementAction::Instead(effect) = &def.action else {
+        return false;
+    };
+    let search = first(effect);
+    matches!(search, Effect::Search { .. } | Effect::SearchCards(_))
+        && !crate::draw_rules::can_choose(g, search, ctx)
+}
+
 /// The found cards that a search put somewhere from a hand ("draws a card for each card
 /// exiled from their hand this way").
 pub const FROM_HAND: Var = vars::USER + 7023;

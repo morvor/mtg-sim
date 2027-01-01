@@ -232,8 +232,8 @@ cards/abilities/enters/BloodMoonTest#testBloodMoonAfterPithingNeedle	pass
 cards/abilities/enters/BloodMoonTest#testBloodMoonAfterSpreadingSea	pass		
 cards/abilities/enters/BloodMoonTest#testBloodMoonBeforePithingNeedle	pass		
 cards/abilities/enters/BloodMoonTest#testBloodMoonBeforeSpreadingSea	pass		
-cards/abilities/enters/BloodMoonTest#testBloodMoonDoesNotPreventETBReplacementButPreventsTriggeredEffects	fail		Kabira Crossroads is not tapped but is has to be from ETB replacement effect: expected true, got false
-cards/abilities/enters/BloodMoonTest#testBloodMoonDoesNotPreventETBReplacementEffects	fail		Grasslands is not tapped but is has to be from ETB replacement effect: expected true, got false
+cards/abilities/enters/BloodMoonTest#testBloodMoonDoesNotPreventETBReplacementButPreventsTriggeredEffects	xmage-wrong		614.12: whether a land enters tapped is judged by what it would have on the battlefield, under Blood Moon no abilities of its own (Blood Moon's ruling of 2020-08-07)
+cards/abilities/enters/BloodMoonTest#testBloodMoonDoesNotPreventETBReplacementEffects	xmage-wrong		614.12: whether a land enters tapped is judged by what it would have on the battlefield, under Blood Moon no abilities of its own (Blood Moon's ruling of 2020-08-07)
 cards/abilities/enters/BloodMoonTest#testBloodMoonFlagstonesOfTrokair	pass		
 cards/abilities/enters/BloodMoonTest#testBloodMoonMadblindMountain	ignored		
 cards/abilities/enters/BloodMoonTest#testBloodMoonMutavault	pass		
@@ -908,7 +908,7 @@ cards/abilities/keywords/GraftTest#testGraft	pass
 cards/abilities/keywords/GraftTest#testMoveCounters	pass		
 cards/abilities/keywords/HarmonizeTest#testNoTap	pass		
 cards/abilities/keywords/HarmonizeTest#testTap	pass		open: an answer nobody asked for
-cards/abilities/keywords/HauntTest#testAddHaunt	fail		Couldn't find Haunting rule text displayed for the card: not so: Var("kept 1")
+cards/abilities/keywords/HauntTest#testAddHaunt	harness		it looks for a text that only its screen shows
 cards/abilities/keywords/HauntTest#testHauntToken	pass		
 cards/abilities/keywords/HauntTest#testRemoveHaunt	pass		
 cards/abilities/keywords/HeroicTest#testHeroicWithModal	pass		
@@ -937,10 +937,10 @@ cards/abilities/keywords/HideawayTest#testShelldockIsleHideawayConditionOwnLibra
 cards/abilities/keywords/HideawayTest#testWatcherForTomorrowLeft	pass		
 cards/abilities/keywords/ImpendingTest#testCastImpending	pass		
 cards/abilities/keywords/ImpendingTest#testCastImpendingHexmage	pass		
-cards/abilities/keywords/ImpendingTest#testCastImpendingHexmageNextTurn	fail		Shouldn't have Impending ability: expected false, got true
-cards/abilities/keywords/ImpendingTest#testCastImpendingRemoveAllCounters	fail		Shouldn't have Impending ability: expected false, got true
+cards/abilities/keywords/ImpendingTest#testCastImpendingHexmageNextTurn	xmage-wrong		702.176a: impending isn't lost with the last time counter; what ends is only that the permanent isn't a creature
+cards/abilities/keywords/ImpendingTest#testCastImpendingRemoveAllCounters	xmage-wrong		702.176a: impending isn't lost with the last time counter; what ends is only that the permanent isn't a creature
 cards/abilities/keywords/ImpendingTest#testCastImpendingSolemnity	pass		
-cards/abilities/keywords/ImpendingTest#testCastImpendingSolemnityNextTurn	fail		Shouldn't have Impending ability: expected false, got true
+cards/abilities/keywords/ImpendingTest#testCastImpendingSolemnityNextTurn	xmage-wrong		702.176a: impending isn't lost with the last time counter; what ends is only that the permanent isn't a creature
 cards/abilities/keywords/ImpendingTest#testCastRegular	pass		open: an answer nobody asked for
 cards/abilities/keywords/ImpendingTest#testImpendingRemoveCounter	pass		
 cards/abilities/keywords/ImproviseTest#test_PlayImprovise_AI_AutoPay	pass		
@@ -1337,7 +1337,7 @@ cards/abilities/keywords/ParadigmTest#test_Aethersnatch_GivesTriggerToNewControl
 cards/abilities/keywords/ParadigmTest#test_AllTargetsIllegal_FizzlesNoExileAndNoTrigger	pass		
 cards/abilities/keywords/ParadigmTest#test_AlternativeCost_FistOfSunsCannotBeAppliedToFreeCopy	pass		
 cards/abilities/keywords/ParadigmTest#test_CanceledCast_RollsBackWithoutCreatingParadigmTrigger	untranslated		a card with SimpleManaAbility
-cards/abilities/keywords/ParadigmTest#test_CardHint_ShowsActiveParadigmCountAndSortedNames	fail		T1 PrecombatMain not so: Each { of: Of(Var("kept 2"), Abilities("")), var: "each 3", how: Any, by: Of(Var("each 3"), Rea…
+cards/abilities/keywords/ParadigmTest#test_CardHint_ShowsActiveParadigmCountAndSortedNames	harness		it looks for a text that only its screen shows
 cards/abilities/keywords/ParadigmTest#test_CastRestriction_DrannithMagistrateBlocksCopyThenSucceedsAfterRemoval	pass		open: an answer nobody asked for
 cards/abilities/keywords/ParadigmTest#test_CastRestriction_TeferiTimeRavelerBlocksCopyThenSucceedsAfterRemoval	pass		open: an answer nobody asked for
 cards/abilities/keywords/ParadigmTest#test_CastWithFlashback_StillExilesAndTriggersParadigm	pass		
@@ -1474,7 +1474,7 @@ cards/abilities/keywords/ReboundTest#testDontRecastAfterFizzling	pass
 cards/abilities/keywords/ReboundTest#testRecastFromExile	pass		
 cards/abilities/keywords/RecoverTest#test_DieItselfAndMultiple_MustNotWork	pass		
 cards/abilities/keywords/RecoverTest#test_DieItself_MustNotWork	pass		
-cards/abilities/keywords/RecoverTest#test_DieOther_Multiple_CanRecover	pass		
+cards/abilities/keywords/RecoverTest#test_DieOther_Multiple_CanRecover	pass	tests/keywords/k702_059_recover.rs::recover_does_nothing_once_the_card_has_left_the_graveyard	an engine bug it found, fixed
 cards/abilities/keywords/RecoverTest#test_DieOther_Single_CanRecover	pass		
 cards/abilities/keywords/RecoverTest#test_Normal_ToExile	pass		
 cards/abilities/keywords/RecoverTest#test_Normal_ToHand	pass		
@@ -1886,7 +1886,7 @@ cards/abilities/other/GainAbilitiesTest#nextSpellCastHasConvoke	pass
 cards/abilities/other/GainAbilitiesTest#onlyNextSpellCastHasConvoke	pass		
 cards/abilities/other/GainAbilitiesTest#testGainAbilityControlledSpells	pass		
 cards/abilities/other/GainAbilitiesTest#testGainAbilityControlledSpellsOnly	ignored		
-cards/abilities/other/GainAbilitiesTest#test_AttachmentSingleton	fail		must have only 1 singleton ability instance from two attachments: expected 1, got 2
+cards/abilities/other/GainAbilitiesTest#test_AttachmentSingleton	xmage-wrong		two attachments grant two instances of the keyword (113.2c, 613.1f); that the second is redundant (702.20b) doesn't make them one
 cards/abilities/other/GainAbilitiesTest#test_AttachmentUnique	untranslated		the method getEffects of an ability
 cards/abilities/other/GainMenaceAbilityAsSingletonTest#test_SingletonNonMultiInstances	ignored		
 cards/abilities/other/GiveManaAbilityAndCastSourceAbilityTest#testDistinctSymbolsAreAlternatives	untranslated		a card with GiveManaAbilityAndCastSourceAbility
@@ -2278,7 +2278,7 @@ cards/continuous/OracleEnVecNextTurnTest#test_ChosenCreatureBlinked_NewObjectNot
 cards/continuous/OracleEnVecNextTurnTest#test_ChosenCreaturePhasedOut_NotDestroyed	pass		
 cards/continuous/OracleEnVecNextTurnTest#test_SingleOpponentMustAttack	pass		
 cards/continuous/PaintersServantTest#testColorOverwrite	pass		
-cards/continuous/PaintersServantTest#testColorReset	pass		
+cards/continuous/PaintersServantTest#testColorReset	pass	tests/cr/r611_003a_library_cards_once_nothing_affects_them.rs::cards_in_libraries_lose_the_color_with_painters_servant	an engine bug it found, fixed
 cards/continuous/PaintersServantTest#testColorSet	pass		
 cards/continuous/PaintersServantTest#testColorSpell	pass		
 cards/continuous/PaintersServantTest#testColorSpellEnds	pass		
@@ -2496,7 +2496,7 @@ cards/copy/CopyPermanentSpellTest#testAuraTokenRedirect	pass
 cards/copy/CopyPermanentSpellTest#testBestow	pass		
 cards/copy/CopyPermanentSpellTest#testBestowFallOff	ignored		
 cards/copy/CopyPermanentSpellTest#testBestowIllegalTarget	ignored		
-cards/copy/CopyPermanentSpellTest#testBestowRedirect	fail		P0 "Grizzly Bears" power/toughness: expected 6/6, got [4/4]
+cards/copy/CopyPermanentSpellTest#testBestowRedirect	harness		the new target of the spell is left to the choice of XMage's AI
 cards/copy/CopyPermanentSpellTest#testBestowRedirectFallOff	ignored		
 cards/copy/CopyPermanentSpellTest#testKickerReplacement	pass		
 cards/copy/CopyPermanentSpellTest#testKickerTrigger	pass		
@@ -2768,7 +2768,7 @@ cards/cost/adventure/AdventureCardsTest#testCastTreatsToShareWithMelek	pass
 cards/cost/adventure/AdventureCardsTest#testCastTreatsToShareWithTeferiTimeRaveler	pass		
 cards/cost/adventure/AdventureCardsTest#testCastTreatsToShareWithWrennAndSixEmblem	pass		
 cards/cost/adventure/AdventureCardsTest#testMultipleAdventures	pass		
-cards/cost/adventure/AdventureCardsTest#testRimrockKnightPermanentText	fail		not so: Of(Of(Of(Var("kept 1"), Abilities("")), At(Int(0))), Reads('^', "Adventure Instant"))
+cards/cost/adventure/AdventureCardsTest#testRimrockKnightPermanentText	harness		it looks for a text that only its screen shows
 cards/cost/adventure/AdventureCardsTest#test_BonecrusherGiant_Stopm	pass		
 cards/cost/adventure/AdventureCardsTest#test_Cascade_CuriousPair	pass		open: an answer nobody asked for
 cards/cost/adventure/AdventureCardsTest#test_Cascade_FlaxenIntruder	pass		
@@ -3298,7 +3298,7 @@ cards/enchantments/SpreadingSeasTest#testUtopiaSprawlWithSpreadingSeas	pass
 cards/enchantments/StarfieldOfNyxTest#testCloudform	pass		
 cards/enchantments/StarfieldOfNyxTest#testHexproof	pass		
 cards/enchantments/StarfieldOfNyxTest#testStarfieldOfNyxAndSongOfTheDryads	pass		
-cards/enchantments/StarfieldOfNyxTest#testStarfieldOfNyxLayers	fail		P0 "Master of the Feast" power/toughness: expected 3/3, got [1/1]
+cards/enchantments/StarfieldOfNyxTest#testStarfieldOfNyxLayers	xmage-wrong		613.6: an effect that started to apply to an enchantment in layer 4 goes on setting its size in layer 7b, and a later timestamp wins there
 cards/facedown/BaneAlleyBrokerTest#testBaneAlleyBroker	pass		
 cards/facedown/BaneAlleyBrokerTest#testBaneAlleyBrokerReturn	pass		
 cards/facedown/FaceDownDoubleFacedTest#test_AlreadyFaceDownCloaked_MischievousQuanar_KeepsCloakAndWard	untranslated		the method isCloaked of a card
@@ -3369,7 +3369,7 @@ cards/mana/ChandrasEmbercatTest#testCantCastNonElementalCreatureWithMana	pass
 cards/mana/CryptGhastTest#TestExiled	pass		
 cards/mana/CryptGhastTest#TestNormal	pass		
 cards/mana/DoublingCubeTest#test_AvailableMana	pass		
-cards/mana/DoublingCubeTest#test_AvailableMana2	fail		too many ways to have mana to look at
+cards/mana/DoublingCubeTest#test_AvailableMana2	harness		the ways to have mana are too many to go through one by one, as the tool does
 cards/mana/DoublingCubeTest#test_DoublingCubeEldraziTemple	pass		
 cards/mana/EldraziTempleTest#TestUseOfUnconditionalMana	pass		
 cards/mana/EldraziTempleTest#TestWithDampingSphere	pass		
@@ -3414,7 +3414,7 @@ cards/mana/MultipleTimesUsableActivatedManaAbilitiesTest#testCanBeCastWithSetonK
 cards/mana/MycosynthLatticeTest#testColorsWithDifferentCardTypes	pass		open: a check of nothing (2 times)
 cards/mana/MycosynthLatticeTest#testMycoSynthLatticeNormal	pass		
 cards/mana/MycosynthLatticeTest#testMycoSynthLatticeWithCrystallineCrawler	pass		
-cards/mana/NagaVitalistTest#nagaVitalist_GiftOfParadiseCanAnyColor	fail		P0 mana to have: expected {R}{G}, could: {G}{G}, {R}{R}, {B}{B}, {U}{U}, {W}{W}
+cards/mana/NagaVitalistTest#nagaVitalist_GiftOfParadiseCanAnyColor	harness		its two mana "of any" are of any one color, as we have it; the test's notation can't say so
 cards/mana/NagaVitalistTest#nagaVitalist_GiftOfParadisesLandCanGiveAnyColorToNaga_DiffStep1	pass		
 cards/mana/NagaVitalistTest#nagaVitalist_GiftOfParadisesLandCanGiveAnyColorToNaga_DiffStep2	pass		
 cards/mana/NagaVitalistTest#nagaVitalist_GiftOfParadisesLandCanGiveAnyColorToNaga_SameStep1	pass		
@@ -3446,9 +3446,9 @@ cards/mana/ReflectingPoolTest#testReflectingPoolAnyManaNeedWithCondition	pass
 cards/mana/ReflectingPoolTest#testReflectingPoolAnyManaNeedWithoutCondition	pass		
 cards/mana/ReflectingPoolTest#testReflectingPoolAnyManaTapped	pass		
 cards/mana/ReflectingPoolTest#testReflectingPoolGiveBasicManaNeed	pass		
-cards/mana/ReflectingPoolTest#testReflectingPoolGiveBasicManaNotNeed	fail		nothing is checked, and a check of nothing: nothing to do is "CastBalduvian Bears"
+cards/mana/ReflectingPoolTest#testReflectingPoolGiveBasicManaNotNeed	harness		the name of the card it says can't be cast is misspelled, so nothing is checked
 cards/mana/ReflectingPoolTest#testReflectingPoolGiveNonMana	untranslated		the method getMana of a mana pool
-cards/mana/ReflectingPoolTest#testReflectingPoolGiveNonMana2	fail		nothing is checked, and a check of nothing: nothing to do is "CastBalduvian Bears"
+cards/mana/ReflectingPoolTest#testReflectingPoolGiveNonMana2	harness		the name of the card it says can't be cast is misspelled, so nothing is checked
 cards/mana/ReflectingPoolTest#testTriggeredManaAbility	pass		
 cards/mana/ReflectingPoolTest#testWith2ExoticOrchard	pass		
 cards/mana/ReflectingPoolTest#testWithCalciformPools	pass		
@@ -3714,7 +3714,7 @@ cards/replacement/FinalityCounterTest#testCounterApplies	pass
 cards/replacement/FinalityCounterTest#testCounterDontApply	pass		
 cards/replacement/FinalityCounterTest#testCounterRemoved	pass		
 cards/replacement/GrindstoneTest#testGrindstoneProgenius	pass		
-cards/replacement/GrindstoneTest#testGrindstoneProgeniusDraw	fail		Has to be a draw because of endless iteration: not so: Game(Draw)
+cards/replacement/GrindstoneTest#testGrindstoneProgeniusDraw	engine-gap	interp:endless-process-stops-at-a-limit	two cards that come back forever are a draw (104.4b, 733.4); here the process stops after 1,000 passes
 cards/replacement/GrindstoneTest#testGrindstoneUlamog	pass		
 cards/replacement/HallowedMoonlightTest#testGrindstoneProgenius	pass		
 cards/replacement/HallowedMoonlightTest#testRallyTheAncestors	pass		
@@ -4364,11 +4364,11 @@ cards/rules/TriggerSourceSacrificedAsCostTest#test_ActivateTrigger_SourceSacrifi
 cards/rules/TriggerSourceSacrificedAsCostTest#test_CastTrigger_Normal	pass		
 cards/rules/TriggerSourceSacrificedAsCostTest#test_CastTrigger_SourceSacrificedAsCost	pass		
 cards/rules/TriggeredManaAbilityLoopRuleTest#test_CheckPlayableMana_TophAndCagedSun_NoLoop	pass		
-cards/rules/TriggeredManaAbilityLoopRuleTest#test_MandatoryLoopWhilePayingForSpell_TophAndCagedSun_Draw	fail		P0 permanents "Grizzly Bears": expected 0, got 1
+cards/rules/TriggeredManaAbilityLoopRuleTest#test_MandatoryLoopWhilePayingForSpell_TophAndCagedSun_Draw	engine-gap	docs/agents/engine-gaps.md	a loop of mandatory actions is a draw (104.4b, 733.4); loops that grow aren't recognized here
 cards/rules/TriggeredManaAbilityLoopRuleTest#test_MandatoryLoopWhilePayingUnfinishedCost_TophAndCagedSun_Draw	untranslated		TestPlayer.SKIP_FAILED_COMMAND
-cards/rules/TriggeredManaAbilityLoopRuleTest#test_MandatoryLoop_AshayaMarchOfTheMachinesAndCagedSun_Draw	fail		Game must end on mandatory triggered mana ability loop: not so: Game(Over)
-cards/rules/TriggeredManaAbilityLoopRuleTest#test_MandatoryLoop_TophAndCagedSun_Draw	fail		Game must end on mandatory triggered mana ability loop: not so: Game(Over)
-cards/rules/TriggeredManaAbilityLoopRuleTest#test_MandatoryLoop_TwoLandCagedSuns_Draw	fail		Game must end on multi-source mandatory triggered mana ability loop: not so: Game(Over)
+cards/rules/TriggeredManaAbilityLoopRuleTest#test_MandatoryLoop_AshayaMarchOfTheMachinesAndCagedSun_Draw	engine-gap	docs/agents/engine-gaps.md	a loop of mandatory actions is a draw (104.4b, 733.4); loops that grow aren't recognized here
+cards/rules/TriggeredManaAbilityLoopRuleTest#test_MandatoryLoop_TophAndCagedSun_Draw	engine-gap	docs/agents/engine-gaps.md	a loop of mandatory actions is a draw (104.4b, 733.4); loops that grow aren't recognized here
+cards/rules/TriggeredManaAbilityLoopRuleTest#test_MandatoryLoop_TwoLandCagedSuns_Draw	engine-gap	docs/agents/engine-gaps.md	a loop of mandatory actions is a draw (104.4b, 733.4); loops that grow aren't recognized here
 cards/rules/TriggeredManaAbilityLoopRuleTest#test_NestedNonLoopingChain_AshayaBadgermoleCubAndCagedSun_NoLoop	pass		
 cards/rules/TriggeredManaAbilityLoopRuleTest#test_NonLandCagedSun_NoLoop	pass		
 cards/rules/TriggeredManaAbilityLoopRuleTest#test_WrongColor_TophAndCagedSun_NoLoop	pass		
@@ -4770,10 +4770,10 @@ cards/single/c19/ChainerNightmareAdeptTest#testChainerTwice	pass		open: an answe
 cards/single/c19/ElshaOfTheInfiniteTest#test_MustApplyToTopCardOnly	pass		
 cards/single/c19/GiftOfDoomTest#test_TurnFaceUpAndAttach	pass		
 cards/single/c19/GiftOfDoomTest#test_TurnFaceUpAndAttach_ThenReturnFromGraveyard	pass		
-cards/single/c19/PramikonSkyRampartTest#chooseLeft	fail		T3 DeclareAttackers "Catacomb Crocodile" may attack P2: expected false, got true
-cards/single/c19/PramikonSkyRampartTest#chooseRight	fail		T3 DeclareAttackers "Catacomb Crocodile" may attack P2: expected false, got true
-cards/single/c19/PramikonSkyRampartTest#doublePramikon	pass		
-cards/single/c19/PramikonSkyRampartTest#doublePramikonOther	pass		
+cards/single/c19/PramikonSkyRampartTest#chooseLeft	pass	tests/cards/seats_directions.rs::pramikon_doesnt_affect_a_player_out_of_its_controllers_range	an engine bug it found, fixed
+cards/single/c19/PramikonSkyRampartTest#chooseRight	pass	tests/cards/seats_directions.rs::pramikon_doesnt_affect_a_player_out_of_its_controllers_range	an engine bug it found, fixed
+cards/single/c19/PramikonSkyRampartTest#doublePramikon	pass	tests/cards/seats_directions.rs::pramikon_doesnt_affect_a_player_out_of_its_controllers_range	an engine bug it found, fixed
+cards/single/c19/PramikonSkyRampartTest#doublePramikonOther	pass	tests/cards/seats_directions.rs::pramikon_doesnt_affect_a_player_out_of_its_controllers_range	an engine bug it found, fixed
 cards/single/c20/DeflectingSwatTest#test_CloneOfCommander_CannotCastFree	pass		
 cards/single/c20/DeflectingSwatTest#test_MeldedCommander_CastFree	pass		open: an answer nobody asked for (2 times)
 cards/single/c20/DeflectingSwatTest#test_MutatedCommanderOver_CastFree	pass		
@@ -6500,8 +6500,8 @@ cards/single/mkc/NellyBorcaImpulsiveAccuserTest#testTwoCreaturesOneOpponent	pass
 cards/single/mkc/NellyBorcaImpulsiveAccuserTest#testTwoCreaturesTwoOpponents	pass		
 cards/single/mkc/OtherworldlyEscortTest#testOtherworldlyEscort	pass		
 cards/single/mkc/OtherworldlyEscortTest#testOtherworldlyEscort2	pass		
-cards/single/mkc/SereneSleuthTest#testSereneSleuth	fail		P0 permanents "Clue Token": expected 2, got 3
-cards/single/mkc/SereneSleuthTest#testSereneSleuthReGoaded	fail		fugitive wizard is goaded: expected 1, got 0
+cards/single/mkc/SereneSleuthTest#testSereneSleuth	xmage-wrong		Baeloth's ruling of 2022-06-10: a creature is goaded for as long as Baeloth is there and its power is less, so after it was goaded for a turn it still is, and another way to be goaded makes no difference
+cards/single/mkc/SereneSleuthTest#testSereneSleuthReGoaded	xmage-wrong		Baeloth's ruling of 2022-06-10: a creature is goaded for as long as Baeloth is there and its power is less, so after it was goaded for a turn it still is, and another way to be goaded makes no difference
 cards/single/mkc/TakeTheBaitTest#testTakeTheBait	untranslated		Collections.emptySet
 cards/single/mkc/TakeTheBaitTest#testTakeTheBait2	untranslated		Collections.emptySet
 cards/single/mkc/UnshakableTailTest#test_CreatureCardsFromHand_NoTrigger	pass		
@@ -6849,11 +6849,11 @@ cards/single/ncc/HenzieToolboxTorreTest#test_DoubleFaced_ModalFrontFaceWithLowMa
 cards/single/ncc/HenzieToolboxTorreTest#test_DoubleFaced_TransformingBackFace_CantCast	pass		
 cards/single/ncc/HenzieToolboxTorreTest#test_DoubleFaced_TransformingFrontFace	pass		
 cards/single/ncc/HenzieToolboxTorreTest#test_DoubleFaced_TransformingFrontFace_SacrificeAndDraw	pass		
-cards/single/ncc/HenzieToolboxTorreTest#test_XCost	fail		T1 PrecombatMain P0 can't cast Stonecoil Serpent (Blitz)
-cards/single/ncc/HenzieToolboxTorreTest#test_XCost_DoubleX	fail		T1 PrecombatMain P0 can't cast Walking Ballista (Blitz)
+cards/single/ncc/HenzieToolboxTorreTest#test_XCost	engine-gap	docs/agents/engine-gaps.md	a spell with {X} isn't offered with an ability that depends on the mana value its X gives it (601.2b, 202.3e)
+cards/single/ncc/HenzieToolboxTorreTest#test_XCost_DoubleX	engine-gap	docs/agents/engine-gaps.md	a spell with {X} isn't offered with an ability that depends on the mana value its X gives it (601.2b, 202.3e)
 cards/single/ncc/HenzieToolboxTorreTest#test_XCost_DoubleX_LowManaValue_CantUseBlitz	engine-gap	docs/agents/engine-gaps.md	we never offer blitz for a spell whose X decides whether it has it ("Left by xmage-tests-3, part 1")
 cards/single/ncc/HenzieToolboxTorreTest#test_XCost_DoubleX_LowManaValue_NormalCast	pass		open: a check of nothing
-cards/single/ncc/HenzieToolboxTorreTest#test_XCost_WithOtherMana	fail		T1 PrecombatMain P0 can't cast Genesis Hydra (Blitz)
+cards/single/ncc/HenzieToolboxTorreTest#test_XCost_WithOtherMana	engine-gap	docs/agents/engine-gaps.md	a spell with {X} isn't offered with an ability that depends on the mana value its X gives it (601.2b, 202.3e)
 cards/single/ncc/JoleneThePlunderQueenTest#testAttackingJoleneAndAnotherOpponent	pass		
 cards/single/ncc/JoleneThePlunderQueenTest#testAttackingJoleneOnly	pass		
 cards/single/ncc/JoleneThePlunderQueenTest#testAttackingTwoOpponents	pass		
@@ -7162,7 +7162,7 @@ cards/single/roe/CastThroughTimeTest#testCastWithDoubleRebound	pass
 cards/single/roe/CastThroughTimeTest#testCastWithRebound	pass		
 cards/single/roe/CastThroughTimeTest#testCastWithoutRebound	pass		
 cards/single/roe/CastThroughTimeTest#testInAnotherZone	pass		
-cards/single/roe/CastThroughTimeTest#testReboundTooltipExists	fail		Couldn't find Rebound rule text displayed for the card: not so: Var("kept 1")
+cards/single/roe/CastThroughTimeTest#testReboundTooltipExists	harness		it looks for a text that only its screen shows
 cards/single/roe/ChampionsDrakeTest#testCondition	pass		
 cards/single/roe/WorldAtWarTest#testCard	pass		
 cards/single/roe/WorldAtWarTest#testCardWithRebound	pass		
@@ -7486,7 +7486,7 @@ cards/single/ths/AshiokNightmareWeaverTest#testFirstAbility	pass
 cards/single/ths/AshiokNightmareWeaverTest#testSecondAbility	pass		
 cards/single/ths/GiftOfImmortalityTest#test_AuraLeavesAndReentersGraveyardBeforeEndStep_DoesNotReturn	pass		
 cards/single/ths/GiftOfImmortalityTest#test_BothCreatureAndAuraDestroyedSimultaneously_BothReturn	pass		
-cards/single/ths/GiftOfImmortalityTest#test_MeldedCreatureDies_BothHalvesReturnAndAuraAttachesToCreature	pass		open: an answer nobody asked for
+cards/single/ths/GiftOfImmortalityTest#test_MeldedCreatureDies_BothHalvesReturnAndAuraAttachesToCreature	pass	tests/cr/r731_every_card_an_effect_finds.rs::an_aura_goes_back_to_the_card_of_a_melded_creature_it_can_enchant	an engine bug it found, fixed; open: an answer nobody asked for
 cards/single/ths/GiftOfImmortalityTest#test_MutatedCreatureDies_BothCardsReturn	pass		
 cards/single/ths/GiftOfImmortalityTest#test_ReturnCreatureAndAuraOnDies	pass		
 cards/single/ths/GiftOfImmortalityTest#test_ReturnCreatureAndAuraTwice_Sacrifice	pass		
@@ -8954,7 +8954,7 @@ game/FreeformUnlimitedCommander/FreeformUnlimitedCommanderTypeTest#test_isUseRan
 game/FreeformUnlimitedCommander/FreeformUnlimitedCommanderTypeTest#test_toString_returnsFreeformPlusCommander	untranslated		the base class MageTestPlayerBase
 game/ends/GameIsADrawTest#GameDrawByDamage	pass		
 game/ends/GameIsADrawTest#GameDrawByDivineIntervention	pass		
-game/ends/GameIsADrawTest#GameDrawByInfiniteLoop	fail		the game is stuck
+game/ends/GameIsADrawTest#GameDrawByInfiniteLoop	engine-gap	docs/agents/engine-gaps.md	a loop of mandatory actions is a draw (104.4b, 733.4); loops that grow aren't recognized here
 game/ends/GameIsADrawTest#GameDrawByInfiniteLoopNot	pass		
 game/ends/PhageTheUntouchableTest#TestWithEndlessWhispers	untranslated		currentGame.getTurnPhaseType
 lki/LastKnownInformationTest#testPersistTriggersInTime	pass		
@@ -9034,7 +9034,7 @@ multiplayer/BloodchiefAscensionTest#test_BloodchiefAscension_DieBeforeEndTurn	pa
 multiplayer/ChoosePlayerLeftGameTest#test_ChooseAnOpponent_OpponentLeftThisTurn	untranslated		the ability AsEntersBattlefieldAbility
 multiplayer/ChoosePlayerLeftGameTest#test_OpponentSeparatesPiles_TwoOpponentsLeftThisTurn	pass		
 multiplayer/ChoosePlayerLeftGameTest#test_PlayerToYourRight_LeftThisTurn	pass		
-multiplayer/ContinuousEffectsLastingAfterCreatorsDeathTest#testDontUntap	pass		
+multiplayer/ContinuousEffectsLastingAfterCreatorsDeathTest#testDontUntap	pass	tests/cr/r801_what_a_departed_player_left_behind.rs::an_effect_outlasts_its_controller_at_a_table_with_limited_range	an engine bug it found, fixed
 multiplayer/ContinuousEffectsLastingAfterCreatorsDeathTest#testDontUntapNormal	pass		
 multiplayer/ControlChangeTest#testSimple	pass		
 multiplayer/CreepingDreadTest#basicTest	pass		
@@ -9484,9 +9484,9 @@ utils/ManaOptionsTest#testAdarkarWastes	pass
 utils/ManaOptionsTest#testArcumsAstrolabe	pass		
 utils/ManaOptionsTest#testCabalCoffers1	pass		
 utils/ManaOptionsTest#testCabalCoffers2	pass		
-utils/ManaOptionsTest#testCascadingCataracts	fail		too many ways to have mana to look at
+utils/ManaOptionsTest#testCascadingCataracts	harness		the ways to have mana are too many to go through one by one, as the tool does
 utils/ManaOptionsTest#testCascadingCataractsN	ignored		
-utils/ManaOptionsTest#testCharmedPedant	fail		P0 mana to have: expected {C}{C}, could: {C}
+utils/ManaOptionsTest#testCharmedPedant	harness		it lists mana that may be spent only on some spells like any other mana, which our comparison of mana to have doesn't
 utils/ManaOptionsTest#testCryptGhast	pass		
 utils/ManaOptionsTest#testCrystalQuarry	pass		
 utils/ManaOptionsTest#testCrystalQuarry2	pass		
@@ -9497,7 +9497,7 @@ utils/ManaOptionsTest#testDuplicatedHave	pass
 utils/ManaOptionsTest#testFetidHeath	pass		
 utils/ManaOptionsTest#testMageRingNetwork	pass		
 utils/ManaOptionsTest#testMageRingNetwork2	pass		
-utils/ManaOptionsTest#testManaSourcesWithCosts	fail		P0 could also have {U}{B}{B}{B}{R}{G}
+utils/ManaOptionsTest#testManaSourcesWithCosts	xmage-wrong		605.3a: the cost of a land's mana ability can be paid with any of the other lands' mana, so there are more combinations than the test lists
 utils/ManaOptionsTest#testNykthos1	pass		
 utils/ManaOptionsTest#testNykthos2	pass		
 utils/ManaOptionsTest#testNykthos3	pass		
