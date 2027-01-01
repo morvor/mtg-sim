@@ -144,9 +144,28 @@ fn op(c: &str) -> Option<&'static str> {
 }
 
 const KEYWORDS: &[&str] = &[
-    "Flying", "Defender", "FirstStrike", "DoubleStrike", "Trample", "Haste", "Vigilance",
-    "Deathtouch", "Lifelink", "Reach", "Menace", "Indestructible", "Hexproof", "Shroud", "Flash",
-    "Shadow", "Horsemanship", "Fear", "Infect", "Landwalk", "Intimidate", "Skulk",
+    "Flying",
+    "Defender",
+    "FirstStrike",
+    "DoubleStrike",
+    "Trample",
+    "Haste",
+    "Vigilance",
+    "Deathtouch",
+    "Lifelink",
+    "Reach",
+    "Menace",
+    "Indestructible",
+    "Hexproof",
+    "Shroud",
+    "Flash",
+    "Shadow",
+    "Horsemanship",
+    "Fear",
+    "Infect",
+    "Landwalk",
+    "Intimidate",
+    "Skulk",
 ];
 
 impl Reader {
@@ -223,7 +242,12 @@ impl Reader {
             ab.eff(&Cx::default(), "costmod", None, None, None);
             self.push(ab);
         }
-        for k in ["blockRequirements", "castingRestrictions", "characteristicPT", "rulePermissions"] {
+        for k in [
+            "blockRequirements",
+            "castingRestrictions",
+            "characteristicPT",
+            "rulePermissions",
+        ] {
             if let J::Array(l) = &j[k] {
                 for _ in l {
                     let mut ab = Ab::new("static", nested, "");
@@ -681,7 +705,9 @@ impl Reader {
                 }
                 (prefixed_all("p:", w), f)
             }
-            "ChosenPermanents" | "ChosenCardInHand" | "ChosenCardInGraveyard"
+            "ChosenPermanents"
+            | "ChosenCardInHand"
+            | "ChosenCardInGraveyard"
             | "ChosenCardFromAmong" => {
                 let f = if v["filter"].is_null() {
                     Feat::none()
@@ -834,8 +860,18 @@ impl Reader {
                 if arr(&g["cost"]["components"]).iter().any(|_| true) {
                     // An action as a price: others write it as an instruction.
                     for k in [
-                        "sacrifice", "discard", "exile", "counters-", "counters+", "tap",
-                        "tohand", "loselife", "mill", "damage", "reveal", "untap",
+                        "sacrifice",
+                        "discard",
+                        "exile",
+                        "counters-",
+                        "counters+",
+                        "tap",
+                        "tohand",
+                        "loselife",
+                        "mill",
+                        "damage",
+                        "reveal",
+                        "untap",
                     ] {
                         ab.doubt(&format!("eff:{k}"));
                     }
@@ -894,7 +930,11 @@ impl Reader {
             ("TakeTheInitiative", "initiative"),
         ];
         if let Some((_, n)) = BARE.iter().find(|p| p.0 == k) {
-            let p = if v["player"].is_null() { v } else { &v["player"] };
+            let p = if v["player"].is_null() {
+                v
+            } else {
+                &v["player"]
+            };
             let w = if p.is_null() {
                 Feat::one("you")
             } else {
@@ -1390,9 +1430,7 @@ impl Reader {
             }
             "LoseAllAbilities" => ab.eff(cx, "loseall", None, o, None),
             "SwitchPowerToughness" => ab.eff(cx, "switchpt", None, o, None),
-            "SetControllerToSource" => {
-                ab.eff(cx, "gaincontrol", Some(Feat::one("you")), o, None)
-            }
+            "SetControllerToSource" => ab.eff(cx, "gaincontrol", Some(Feat::one("you")), o, None),
             "Goaded" => ab.eff(cx, "goad", None, o, None),
             "AssignCombatDamage" if s(v) == "NoCombatDamage" => {
                 ab.eff(cx, "nocombatdamage", None, o, None)

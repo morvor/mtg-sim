@@ -131,7 +131,9 @@ pub(super) fn filt(n: &Node) -> Feat {
                 f.join(filt(x));
             }
             // A card in a hand is its owner's: the sources name the hand.
-            if l.iter().any(|x| var(x) == "InZone" && var(inner(x)) == "Hand") {
+            if l.iter()
+                .any(|x| var(x) == "InZone" && var(inner(x)) == "Hand")
+            {
                 f.set.remove("own:you");
                 f.set.remove("ctrl:you");
             }
@@ -165,7 +167,11 @@ pub(super) fn filt(n: &Node) -> Feat {
         "Other" => Feat::one("other"),
         "AttachedToSource" | "AttachedTo" => Feat::one("attached"),
         "EnteredThisTurn" => Feat::one("entered"),
-        "ChosenColor" | "ChosenType" | "ChosenName" | "ChosenCardType" | "LinkedChosenColor"
+        "ChosenColor"
+        | "ChosenType"
+        | "ChosenName"
+        | "ChosenCardType"
+        | "LinkedChosenColor"
         | "LinkedChosenCreatureType" => Feat::one("chosen"),
         "SameNameAs" | "SharesCreatureType" | "SharesCardType" | "SharesColor"
         | "SharesManaValue" | "DifferentNameFrom" => sel_or("shares"),
@@ -335,7 +341,10 @@ fn filter_role(n: &Node, _f: &Feat) -> Feat {
         "Custom" if text(inner(n)).starts_with("the source or the object") => Feat::one("self"),
         "And" => {
             for x in seq(inner(n)) {
-                if matches!(var(x), "Custom" | "Source" | "AttachedToSource" | "In" | "AttachedTo") {
+                if matches!(
+                    var(x),
+                    "Custom" | "Source" | "AttachedToSource" | "In" | "AttachedTo"
+                ) {
                     return filter_role(x, _f);
                 }
             }
@@ -425,9 +434,10 @@ fn value_feats(n: &Node) -> Feat {
                 "CountersOn" => f.add("q:counters"),
                 "CardsInGraveyard" => f.join(prefix("own:", who(arg(x, 0)))),
                 "CreaturesDiedThisTurn" => f.add("creature"),
-                "Const" | "X" | "Count" | "CountSel" | "CountPlayers" | "EventAmount" | "Prev" | "Var"
-                | "ManaValuesAmong" | "BasePowerOf" | "Aggregate" | "Sum" | "Diff" | "Mul"
-                | "Div" | "DivBy" | "Min" | "Max" | "Pow" | "Extreme" | "XOf" | "Chosen" => {}
+                "Const" | "X" | "Count" | "CountSel" | "CountPlayers" | "EventAmount" | "Prev"
+                | "Var" | "ManaValuesAmong" | "BasePowerOf" | "Aggregate" | "Sum" | "Diff"
+                | "Mul" | "Div" | "DivBy" | "Min" | "Max" | "Pow" | "Extreme" | "XOf"
+                | "Chosen" => {}
                 // What these count is in their name.
                 _ => f.open = true,
             },
@@ -498,9 +508,9 @@ fn cond_feats(n: &Node) -> Feat {
             f
         }
         "YourTurn" | "NotYourTurn" => Feat::one("turn"),
-        "CostPaid" | "WasCast" | "PrevHappened" | "PrevChosen" | "PrevAffectedAny" | "IsMonarch"
-        | "HasInitiative" | "CitysBlessing" | "IsDay" | "IsNight" | "MaxSpeed" | "Chose"
-        | "PutThisWay" | "ByYou" => Feat::none(),
+        "CostPaid" | "WasCast" | "PrevHappened" | "PrevChosen" | "PrevAffectedAny"
+        | "IsMonarch" | "HasInitiative" | "CitysBlessing" | "IsDay" | "IsNight" | "MaxSpeed"
+        | "Chose" | "PutThisWay" | "ByYou" => Feat::none(),
         _ => Feat::unknown(),
     }
 }
@@ -508,7 +518,10 @@ fn cond_feats(n: &Node) -> Feat {
 fn mentions_note(c: &Node) -> bool {
     let mut yes = false;
     c.walk(&mut |x| {
-        yes |= matches!(x.variant(), Some(("Sel" | "Value", "Var" | "Last" | "Linked")));
+        yes |= matches!(
+            x.variant(),
+            Some(("Sel" | "Value", "Var" | "Last" | "Linked"))
+        );
         !yes
     });
     yes
@@ -924,13 +937,21 @@ impl Reader {
             "AnyTarget" => f.add("any"),
             "Player" => {
                 let (p, q) = pfilt(inner(w));
-                f.add(if p.set.contains("opp") { "p:opp" } else { "player" });
+                f.add(if p.set.contains("opp") {
+                    "p:opp"
+                } else {
+                    "player"
+                });
                 f.join(q);
             }
             "ObjectOrPlayer" => {
                 f.join(filt(arg(w, 0)));
                 let (p, q) = pfilt(arg(w, 1));
-                f.add(if p.set.contains("opp") { "p:opp" } else { "player" });
+                f.add(if p.set.contains("opp") {
+                    "p:opp"
+                } else {
+                    "player"
+                });
                 f.join(q);
             }
             "Object" | "Spell" | "Ability" | "SpellOrAbility" => f.join(filt(inner(w))),
@@ -1450,7 +1471,9 @@ impl Reader {
                 self.effect(inner(n), cx, ab)
             }
             "RepeatProcess" => self.effect(fld(n, "body"), cx, ab),
-            "TokensEnterWithCounters" | "TokensEnterAttached" | "TokensJoinCombat"
+            "TokensEnterWithCounters"
+            | "TokensEnterAttached"
+            | "TokensJoinCombat"
             | "WithPlayTerms" => self.effect(fld(n, "effect"), cx, ab),
             "SelfReplace" => {
                 self.effect(fld(n, "effect"), cx, ab);
@@ -1719,18 +1742,16 @@ impl Reader {
                     }
                     ab.eff(cx, "grant", None, o, None);
                 }
-                "AddAbility" => {
-                    match keyword(inner(m)) {
-                        Some(k) => {
-                            ab.add("kw", k);
-                            ab.eff(cx, "grant", None, o, None);
-                        }
-                        None => {
-                            self.inner_ability(m);
-                            ab.eff(cx, "grantability", None, o, None);
-                        }
+                "AddAbility" => match keyword(inner(m)) {
+                    Some(k) => {
+                        ab.add("kw", k);
+                        ab.eff(cx, "grant", None, o, None);
                     }
-                }
+                    None => {
+                        self.inner_ability(m);
+                        ab.eff(cx, "grantability", None, o, None);
+                    }
+                },
                 "RemoveKeyword" | "LoseKeyword" | "LoseKeywordWithQuality" => {
                     let mut k = None;
                     m.walk(&mut |x| {
@@ -1747,14 +1768,26 @@ impl Reader {
                 }
                 "CantHaveKeyword" => ab.doubt("eff"),
                 "RemoveAllAbilities" => ab.eff(cx, "loseall", None, o, None),
-                "AddTypes" | "AddSubtypes" | "SetTypes" | "SetSubtypes" | "RemoveTypes"
-                | "AddSupertypes" | "RemoveSupertypes" | "RemoveSubtypes" | "AllCreatureTypes"
-                | "RemoveAllCreatureTypes" | "SetBasicLandType" | "AddChosenType"
-                | "SetChosenBasicLandType" | "CreatureTypesOf" => {
-                    ab.eff(cx, "types", None, o, None)
-                }
-                "SetColors" | "AddColors" | "SetChosenColor" | "SetChosenColors"
-                | "AddChosenColor" | "SetLinkedChosenColor" => ab.eff(cx, "color", None, o, None),
+                "AddTypes"
+                | "AddSubtypes"
+                | "SetTypes"
+                | "SetSubtypes"
+                | "RemoveTypes"
+                | "AddSupertypes"
+                | "RemoveSupertypes"
+                | "RemoveSubtypes"
+                | "AllCreatureTypes"
+                | "RemoveAllCreatureTypes"
+                | "SetBasicLandType"
+                | "AddChosenType"
+                | "SetChosenBasicLandType"
+                | "CreatureTypesOf" => ab.eff(cx, "types", None, o, None),
+                "SetColors"
+                | "AddColors"
+                | "SetChosenColor"
+                | "SetChosenColors"
+                | "AddChosenColor"
+                | "SetLinkedChosenColor" => ab.eff(cx, "color", None, o, None),
                 "SetController" => {
                     ab.eff(cx, "gaincontrol", Some(who(inner(m))), o, None);
                 }
@@ -1947,13 +1980,14 @@ impl Reader {
             }
             "Dies" => ("r:move", vec![inner(ev)]),
             "Draw" | "DrawCards" => ("r:draw", vec![]),
-            "Damage" | "NoncombatDamage" => (
-                "r:damage",
-                vec![fld(ev, "source"), fld(ev, "to_objects")],
-            ),
+            "Damage" | "NoncombatDamage" => {
+                ("r:damage", vec![fld(ev, "source"), fld(ev, "to_objects")])
+            }
             "GainLife" => ("r:gainlife", vec![]),
             "PutCounters" | "PutCountersMatching" => ("r:counters", vec![fld(ev, "on_objects")]),
-            "CreateTokens" | "CreateTokensByEffect" | "CreateTokensMatching"
+            "CreateTokens"
+            | "CreateTokensByEffect"
+            | "CreateTokensMatching"
             | "TokensCreatedBy" => ("r:token", vec![]),
             "Destroy" => ("r:destroy", vec![inner(ev)]),
             _ => ("", vec![]),
@@ -2084,7 +2118,10 @@ fn keyword(n: &Node) -> Option<String> {
             return false;
         }
         if let Node::Struct { ty: "Keyword", .. } = x {
-            out = x.field("kind").and_then(Node::variant).map(|(_, k)| facet::kw(k));
+            out = x
+                .field("kind")
+                .and_then(Node::variant)
+                .map(|(_, k)| facet::kw(k));
             return false;
         }
         if let Some(("AbilityKind", k)) = x.variant() {

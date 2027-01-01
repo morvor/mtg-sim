@@ -16,8 +16,7 @@ use crate::outside_index::{Needs, OutsideIndex, Row};
 pub const INDEX: &str = "docs/card-votes/index.tsv";
 
 /// The index's first line.
-pub const HEADER: &str =
-    "card\tface\tability\tfacet\tdifference\tsources\tstatus\tref\tnote";
+pub const HEADER: &str = "card\tface\tability\tfacet\tdifference\tsources\tstatus\tref\tnote";
 
 /// The sources by their letters, in the order the `sources` column has them: Forge, mtgish,
 /// Parun and phase.rs.

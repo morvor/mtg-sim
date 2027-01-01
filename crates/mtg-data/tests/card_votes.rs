@@ -20,11 +20,7 @@ fn check_reports_every_problem() {
     let root = std::env::temp_dir().join(format!("mtg-card-votes-{}", std::process::id()));
     std::fs::create_dir_all(root.join("docs/card-votes")).unwrap();
     let write = |rows: &[&str]| {
-        std::fs::write(
-            root.join(INDEX),
-            format!("{HEADER}\n{}\n", rows.join("\n")),
-        )
-        .unwrap();
+        std::fs::write(root.join(INDEX), format!("{HEADER}\n{}\n", rows.join("\n"))).unwrap();
     };
     write(&[
         "A\tA\t0\tflt\t+creature\tFMUP\trepresentation\t\tnote",

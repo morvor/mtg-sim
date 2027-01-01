@@ -163,10 +163,15 @@ fn filt(j: &J) -> Feat {
         return Feat::one(*t);
     }
     match n {
-        "AnyPermanent" | "IsPermanent" | "OnTheBattlefield" | "AnySpell" | "AnyCard"
-        | "AnyCardInAnyGraveyard" | "AnyCardInHand" | "AnyCardInLibrary" | "AnyDamageSource" => {
-            Feat::none()
-        }
+        "AnyPermanent"
+        | "IsPermanent"
+        | "OnTheBattlefield"
+        | "AnySpell"
+        | "AnyCard"
+        | "AnyCardInAnyGraveyard"
+        | "AnyCardInHand"
+        | "AnyCardInLibrary"
+        | "AnyDamageSource" => Feat::none(),
         "And" | "Or" => {
             let mut f = Feat::none();
             for x in list(args(j)) {
@@ -179,8 +184,12 @@ fn filt(j: &J) -> Feat {
         | "IsEnchantmentType" | "IsPlaneswalkerType" | "IsSpellType" | "IsBattleType" => {
             Feat::one(txt(j))
         }
-        "IsNonCardtype" | "IsNonCreatureType" | "IsNonSupertype" | "IsNonLandType"
-        | "IsNonArtifactType" | "IsNonEnchantmentType" => Feat::one(format!("!{}", txt(j))),
+        "IsNonCardtype"
+        | "IsNonCreatureType"
+        | "IsNonSupertype"
+        | "IsNonLandType"
+        | "IsNonArtifactType"
+        | "IsNonEnchantmentType" => Feat::one(format!("!{}", txt(j))),
         "IsColor" | "IsNonColor" => {
             let c = v(args(j)).to_lowercase();
             if !["white", "blue", "black", "red", "green"].contains(&c.as_str()) {
@@ -215,7 +224,9 @@ fn filt(j: &J) -> Feat {
             facet::kw(v(args(j)).trim_start_matches("Any"))
         )),
         "HasACounterOfType" | "HasNumberCountersOfType" => Feat::one("counter"),
-        "IsCreatureTypeVariable" | "IsCardtypeVariable" | "IsColorVariable"
+        "IsCreatureTypeVariable"
+        | "IsCardtypeVariable"
+        | "IsColorVariable"
         | "IsLandTypeVariable" => Feat::one("chosen"),
         "Other" => match v(args(j)) {
             "ThisPermanent" | "ThisSpell" | "ThisGraveyardCard" | "ThisCard" => Feat::one("other"),
@@ -438,8 +449,12 @@ fn cond(j: &J) -> Feat {
             f.join(players(arg(j, 0)).1);
             f
         }
-        "PermanentPassesFilter" | "EnteringPermanentPassesFilter" | "SpellPassesFilter"
-        | "DeadPermanentPassesFilter" | "GraveyardCardPassesFilter" | "ExiledCardPassesFilter"
+        "PermanentPassesFilter"
+        | "EnteringPermanentPassesFilter"
+        | "SpellPassesFilter"
+        | "DeadPermanentPassesFilter"
+        | "GraveyardCardPassesFilter"
+        | "ExiledCardPassesFilter"
         | "CastSpellPassesFilter" => filt(of_any(j)),
         _ => {
             let mut f = number(j);
@@ -820,8 +835,14 @@ impl Reader {
             ("RemoveCreatureFromCombat", "removecombat"),
             ("ShufflePermanentIntoLibrary", "shuffleinto"),
             ("ShuffleEachGraveyardCardIntoLibrary", "shuffleinto"),
-            ("PermanentDoesntUntapDuringControllersNextUntap", "cantuntap"),
-            ("EachPermanentDoesntUntapDuringControllersNextUntap", "cantuntap"),
+            (
+                "PermanentDoesntUntapDuringControllersNextUntap",
+                "cantuntap",
+            ),
+            (
+                "EachPermanentDoesntUntapDuringControllersNextUntap",
+                "cantuntap",
+            ),
         ];
         if let Some((_, k)) = OBJ.iter().find(|o| o.0 == n) {
             let (o, f) = objs(a);
@@ -935,8 +956,12 @@ impl Reader {
                 self.run(list(arg(j, 1)), &c, ab);
                 self.run(list(arg(j, 2)), &c, ab);
             }
-            "PlayerAction" | "PlayerActions" | "EachPlayerAction" | "EachPlayerActions"
-            | "APlayerAction" | "HavePlayerTakeAction" => {
+            "PlayerAction"
+            | "PlayerActions"
+            | "EachPlayerAction"
+            | "EachPlayerActions"
+            | "APlayerAction"
+            | "HavePlayerTakeAction" => {
                 let mut c = cx.clone();
                 let w = self.subject(arg(j, 0), cx, ab);
                 set_who(&mut c, w);
@@ -945,8 +970,11 @@ impl Reader {
                     x => self.action(x, &c, ab),
                 }
             }
-            "PermanentDealsDamage" | "SpellDealsDamage" | "HavePermanentDealDamage"
-            | "DeadPermanentDealsDamage" | "EachPermanentDealsDamage" => {
+            "PermanentDealsDamage"
+            | "SpellDealsDamage"
+            | "HavePermanentDealDamage"
+            | "DeadPermanentDealsDamage"
+            | "EachPermanentDealsDamage" => {
                 let (am, to) = (of(j, "_GameNumber"), of(j, "_DamageRecipient"));
                 ab.feat("flt", number(am));
                 let o = recipient(to, cx, ab);
@@ -1235,7 +1263,9 @@ impl Reader {
                 f.open = true;
                 ab.feat("flt", f);
                 ab.add("eff", "look");
-                for k in ["tohand", "tobf", "togy", "exile", "tolib", "reveal", "look", "play"] {
+                for k in [
+                    "tohand", "tobf", "togy", "exile", "tolib", "reveal", "look", "play",
+                ] {
                     ab.doubt(&format!("eff:{k}"));
                 }
                 if n.contains("Discard") {
@@ -1258,8 +1288,14 @@ impl Reader {
             }
             "ThereIsAnAdditionalCombatPhase" => ab.eff(cx, "extracombat", None, None, None),
             "CreateValueX" => ab.feat("flt", number(a)),
-            "ChooseAColor" | "ChooseACreatureType" | "ChooseACardName" | "ChooseAPlayer"
-            | "Shuffle" | "DoNothing" | "RepeatThisProcess" | "ChooseADamageSource" => {}
+            "ChooseAColor"
+            | "ChooseACreatureType"
+            | "ChooseACardName"
+            | "ChooseAPlayer"
+            | "Shuffle"
+            | "DoNothing"
+            | "RepeatThisProcess"
+            | "ChooseADamageSource" => {}
             "ChooseAPermanent" => ab.feat("flt", filt(a)),
             "ChooseAnAction" => {
                 for o in list(a) {
@@ -1306,8 +1342,21 @@ impl Reader {
                 ab.doubt("pay");
                 ab.doubt("payer");
                 for k in [
-                    "sacrifice", "discard", "exile", "counters-", "counters+", "tap", "tohand",
-                    "loselife", "mill", "damage", "tobf", "draw", "reveal", "untap", "togy",
+                    "sacrifice",
+                    "discard",
+                    "exile",
+                    "counters-",
+                    "counters+",
+                    "tap",
+                    "tohand",
+                    "loselife",
+                    "mill",
+                    "damage",
+                    "tobf",
+                    "draw",
+                    "reveal",
+                    "untap",
+                    "togy",
                 ] {
                     ab.doubt(&format!("eff:{k}"));
                 }
@@ -1321,7 +1370,11 @@ impl Reader {
             "NumberTokens" | "NumberTokensForEach" => {
                 let k = of(t, "_GameNumber");
                 ab.feat("flt", number(t));
-                let am = if n == "NumberTokens" { amt(k) } else { Amt::Dyn };
+                let am = if n == "NumberTokens" {
+                    amt(k)
+                } else {
+                    Amt::Dyn
+                };
                 let it = list(args(t))
                     .iter()
                     .find(|x| node(x).0 == "_CreatableToken")
@@ -1382,7 +1435,10 @@ impl Reader {
                 ab.add("pt", pt_text(side(0), side(1)));
                 ab.eff(cx, "pump", None, o, None);
             }
-            "SetPT" | "SetPower" | "SetToughness" | "SetPowerAndToughnessBoth"
+            "SetPT"
+            | "SetPower"
+            | "SetToughness"
+            | "SetPowerAndToughnessBoth"
             | "SetCopiablePT" => {
                 ab.feat("flt", number(a));
                 ab.eff(cx, "setpt", None, o, None);
@@ -1639,7 +1695,11 @@ fn target(t: &J, ab: &mut Ab) {
         let p = of(t, "_Players");
         if !p.is_null() && !n.contains("EachPlayer") {
             let (a, b) = players(p);
-            f.add(if a.set.contains("opp") { "p:opp" } else { "player" });
+            f.add(if a.set.contains("opp") {
+                "p:opp"
+            } else {
+                "player"
+            });
             f.join(b);
         }
         let o = of_any(t);
@@ -1837,44 +1897,114 @@ fn trigger(t: &J, ab: &mut Ab, pre: &str) {
     // that say what the subject is: 1 the first, 0 none)
     const T: &[(&str, &str, bool, u8)] = &[
         ("WhenAPermanentEntersTheBattlefield", "etb", false, 1),
-        ("WhenAnyNumberOfPermanentsEnterTheBattlefield", "etb", false, 1),
-        ("WhenAPermanentEntersTheBattlefieldUnderAPlayersControl", "etb", false, 1),
+        (
+            "WhenAnyNumberOfPermanentsEnterTheBattlefield",
+            "etb",
+            false,
+            1,
+        ),
+        (
+            "WhenAPermanentEntersTheBattlefieldUnderAPlayersControl",
+            "etb",
+            false,
+            1,
+        ),
         ("WhenACreatureAttacks", "attacks", false, 1),
         ("WhenACreatureAttacksAlone", "attacks", false, 1),
         ("WhenAnyNumberOfCreaturesAttack", "attacks", false, 1),
         ("WhenACreatureAttacksAndIsntBlocked", "attacks", false, 1),
         ("WhenACreatureAttacksAPlayer", "attacks", false, 1),
-        ("WhenACreatureAttacksAPlayerOrPlaneswalkerTheyControl", "attacks", false, 1),
+        (
+            "WhenACreatureAttacksAPlayerOrPlaneswalkerTheyControl",
+            "attacks",
+            false,
+            1,
+        ),
         ("WhenAPlayerAttacks", "attacks", true, 0),
-        ("WhenAPlayerAttacksWithAnyNumberOfCreatures", "attacks", true, 1),
-        ("WhenAPlayerAttacksWithANumberOfCreatures", "attacks", true, 1),
+        (
+            "WhenAPlayerAttacksWithAnyNumberOfCreatures",
+            "attacks",
+            true,
+            1,
+        ),
+        (
+            "WhenAPlayerAttacksWithANumberOfCreatures",
+            "attacks",
+            true,
+            1,
+        ),
         ("WhenAPlayerCastsASpell", "cast", true, 1),
         ("WhenAPlayerCastsTheirNthSpellInATurn", "cast", true, 0),
         ("WhenAPermanentDies", "dies", false, 1),
-        ("WhenAnyNumberOfCreaturesOrPlaneswalkersDie", "dies", false, 1),
+        (
+            "WhenAnyNumberOfCreaturesOrPlaneswalkersDie",
+            "dies",
+            false,
+            1,
+        ),
         ("WhenAPermanentIsPutIntoAPlayersGraveyard", "dies", false, 1),
         ("WhenAPermanentLeavesTheBattlefield", "ltb", false, 1),
         ("AtTheBeginningOfAPlayersUpkeep", "step:upkeep", true, 0),
         ("AtTheBeginningOfAPlayersEndStep", "step:end", true, 0),
         ("AtTheBeginningOfAPlayersDrawStep", "step:draw", true, 0),
-        ("AtTheBeginningOfCombatDuringAPlayersTurn", "step:combat", true, 0),
-        ("AtTheBeginningOfAPlayersFirstMainPhase", "step:main1", true, 0),
-        ("AtTheBeginningOfAPlayersSecondMainPhase", "step:main2", true, 0),
-        ("AtTheBeginningOfAPlayersPostcombatMainPhase", "step:main2", true, 0),
-        ("WhenACreatureDealsCombatDamageToAPlayer", "combatdamage", false, 1),
-        ("WhenAnyNumberOfCreaturesDealCombatDamageToAPlayer", "combatdamage", false, 1),
+        (
+            "AtTheBeginningOfCombatDuringAPlayersTurn",
+            "step:combat",
+            true,
+            0,
+        ),
+        (
+            "AtTheBeginningOfAPlayersFirstMainPhase",
+            "step:main1",
+            true,
+            0,
+        ),
+        (
+            "AtTheBeginningOfAPlayersSecondMainPhase",
+            "step:main2",
+            true,
+            0,
+        ),
+        (
+            "AtTheBeginningOfAPlayersPostcombatMainPhase",
+            "step:main2",
+            true,
+            0,
+        ),
+        (
+            "WhenACreatureDealsCombatDamageToAPlayer",
+            "combatdamage",
+            false,
+            1,
+        ),
+        (
+            "WhenAnyNumberOfCreaturesDealCombatDamageToAPlayer",
+            "combatdamage",
+            false,
+            1,
+        ),
         ("WhenACreatureDealsCombatDamage", "combatdamage", false, 1),
         ("WhenAPermanentDealsDamageToAPlayer", "damage", false, 1),
         ("WhenAPermanentDealsDamage", "damage", false, 1),
         ("WhenASourceDealsDamageToAPlayer", "damage", false, 1),
-        ("WhenACreatureDealsCombatDamageToAPermanent", "combatdamage", false, 1),
+        (
+            "WhenACreatureDealsCombatDamageToAPermanent",
+            "combatdamage",
+            false,
+            1,
+        ),
         ("WhenAPermanentDealsDamageToAPermanent", "damage", false, 1),
         ("WhenAPermanentIsTurnedFaceUp", "faceup", false, 1),
         ("WhenAPermanentTransforms", "transforms", false, 1),
         ("WhenACreatureBlocks", "blocks", false, 1),
         ("WhenACreatureBlocksACreature", "blocks", false, 2),
         ("WhenACreatureBecomesBlocked", "blocked", false, 1),
-        ("WhenACreatureBecomesBlockedByACreature", "blocked", false, 2),
+        (
+            "WhenACreatureBecomesBlockedByACreature",
+            "blocked",
+            false,
+            2,
+        ),
         ("WhenAPlayerSacrificesAPermanent", "sacrificed", true, 1),
         ("WhenAPermanentBecomesTapped", "tapped", false, 1),
         ("WhenAPermanentBecomesUntapped", "untapped", false, 1),
@@ -1887,13 +2017,28 @@ fn trigger(t: &J, ab: &mut Ab, pre: &str) {
         ("WhenAPlayerDrawsTheirNthCardEachTurn", "draw", true, 0),
         ("WhenAPlayerDiscardsACard", "discard", true, 1),
         ("WhenAPlayerDiscardsAnyNumberOfCards", "discard", true, 1),
-        ("WhenAPermanentBecomesTheTargetOfASpellOrAbility", "target", false, 1),
+        (
+            "WhenAPermanentBecomesTheTargetOfASpellOrAbility",
+            "target",
+            false,
+            1,
+        ),
         ("WhenAPermanentBecomesTheTargetOfASpell", "target", false, 1),
         ("WhenAPlayerTapsAPermanentForMana", "tapmana", true, 1),
         ("WhenAPermanentIsTappedForMana", "tapmana", false, 1),
         ("WhenAPlayerPlaysALand", "playland", true, 1),
-        ("WhenAnyNumberOfCountersOfTypeArePutOnAPermanent", "counters+", false, 1),
-        ("WhenAPlayerPutsAnyNumberOfCountersOfTypeOnAPermanent", "counters+", true, 1),
+        (
+            "WhenAnyNumberOfCountersOfTypeArePutOnAPermanent",
+            "counters+",
+            false,
+            1,
+        ),
+        (
+            "WhenAPlayerPutsAnyNumberOfCountersOfTypeOnAPermanent",
+            "counters+",
+            true,
+            1,
+        ),
         ("WhenAPlayerActivatesAnAbility", "activated", true, 0),
         ("WhenAPlayerControlsNoPermanents", "state", false, 0),
     ];

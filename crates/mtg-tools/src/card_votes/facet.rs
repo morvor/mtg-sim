@@ -259,9 +259,9 @@ impl Ab {
         // somewhere (CR 113.6, 603.6c): most sources don't say where.
         if that_is == Some("self")
             && self.kind == "triggered"
-            && self.get("ev").is_some_and(|s| {
-                s.iter().any(|e| e == "cast" || e.starts_with("zone:"))
-            })
+            && self
+                .get("ev")
+                .is_some_and(|s| s.iter().any(|e| e == "cast" || e.starts_with("zone:")))
         {
             self.f.remove("zone");
             self.f.remove("tw");
@@ -339,7 +339,12 @@ impl Ab {
         }
         if self.has("ev", "blocks") || self.has("ev", "blocked") {
             // "That creature" is the other one or this one, as the source sees it.
-            let keys: Vec<String> = self.f.keys().filter(|k| k.starts_with("obj:")).cloned().collect();
+            let keys: Vec<String> = self
+                .f
+                .keys()
+                .filter(|k| k.starts_with("obj:"))
+                .cloned()
+                .collect();
             for k in keys {
                 if self.has(&k, "that") || self.has(&k, "self") {
                     self.open.insert(k);
@@ -387,10 +392,24 @@ impl Ab {
                 }
             }
             if (k.starts_with("who:") || k.starts_with("obj:")) && you && s.remove("that-player") {
-                s.insert(if k.starts_with("who:") { "you" } else { "p:you" }.into());
+                s.insert(
+                    if k.starts_with("who:") {
+                        "you"
+                    } else {
+                        "p:you"
+                    }
+                    .into(),
+                );
             }
             if (k.starts_with("who:") || k.starts_with("obj:")) && you && s.remove("not-that") {
-                s.insert(if k.starts_with("who:") { "opp" } else { "p:opp" }.into());
+                s.insert(
+                    if k.starts_with("who:") {
+                        "opp"
+                    } else {
+                        "p:opp"
+                    }
+                    .into(),
+                );
             }
             if s.is_empty() {
                 self.f.remove(&k);

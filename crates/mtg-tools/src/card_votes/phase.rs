@@ -343,9 +343,24 @@ fn number(j: &J) -> Feat {
                 f.join(filt(x));
                 return false;
             }
-            "" | "Ref" | "Fixed" | "Multiply" | "Offset" | "Sum" | "Difference" | "ObjectCount"
-            | "ClampMin" | "DivideRounded" | "Variable" | "EventContextAmount" | "UpTo"
-            | "Controller" | "Objects" | "PreviousEffectAmount" | "CostXPaid" | "Quantity" => {}
+            ""
+            | "Ref"
+            | "Fixed"
+            | "Multiply"
+            | "Offset"
+            | "Sum"
+            | "Difference"
+            | "ObjectCount"
+            | "ClampMin"
+            | "DivideRounded"
+            | "Variable"
+            | "EventContextAmount"
+            | "UpTo"
+            | "Controller"
+            | "Objects"
+            | "PreviousEffectAmount"
+            | "CostXPaid"
+            | "Quantity" => {}
             _ => f.open = true,
         }
         true
@@ -377,7 +392,9 @@ fn cond(c: &J) -> Feat {
         }
         "DuringYourTurn" | "DuringPlayersTurn" => Feat::one("turn"),
         "EffectOutcome" | "WhenYouDo" => Feat::none(),
-        "TargetMatchesFilter" | "SourceMatchesFilter" | "ZoneChangeObjectMatchesFilter"
+        "TargetMatchesFilter"
+        | "SourceMatchesFilter"
+        | "ZoneChangeObjectMatchesFilter"
         | "RecipientMatchesFilter" => filt(&c["filter"]),
         "SourceIsTapped" => Feat::one("tapped"),
         _ => Feat::unknown(),
@@ -510,8 +527,10 @@ impl Reader {
                     ab.add("iif", "yes");
                     ab.feat("flt", cond(c));
                 }
-                if matches!(t(c), "MinCoAttackers" | "ActivatedAbilityIsNonMana" | "SourceInZone")
-                {
+                if matches!(
+                    t(c),
+                    "MinCoAttackers" | "ActivatedAbilityIsNonMana" | "SourceInZone"
+                ) {
                     ab.doubt("iif");
                 }
             }
@@ -1150,7 +1169,11 @@ impl Reader {
                 ab.eff(cx, kind, None, Some(o), am);
             }
             "SetTapState" => {
-                let kind = if t(&e["state"]) == "Tap" { "tap" } else { "untap" };
+                let kind = if t(&e["state"]) == "Tap" {
+                    "tap"
+                } else {
+                    "untap"
+                };
                 let o = self.object(a, &e["target"], ab, t(&e["scope"]) == "All");
                 ab.eff(cx, kind, None, Some(o), None);
             }
@@ -1264,7 +1287,9 @@ impl Reader {
             "Dig" | "RevealTop" | "RevealUntil" | "ExileTop" | "ExileFromTopUntil"
             | "ChooseFromZone" => {
                 ab.add("eff", "look");
-                for k in ["tohand", "tobf", "togy", "exile", "tolib", "reveal", "look", "play"] {
+                for k in [
+                    "tohand", "tobf", "togy", "exile", "tolib", "reveal", "look", "play",
+                ] {
                     ab.doubt(&format!("eff:{k}"));
                 }
                 if k != "ExileTop" {
@@ -1492,8 +1517,12 @@ impl Reader {
                     ab.eff(cx, "losekw", None, o, None);
                 }
                 "RemoveAllAbilities" => ab.eff(cx, "loseall", None, o, None),
-                "SetPower" | "SetToughness" | "SetDynamicPower" | "SetDynamicToughness"
-                | "SetPowerDynamic" | "SetToughnessDynamic" => {
+                "SetPower"
+                | "SetToughness"
+                | "SetDynamicPower"
+                | "SetDynamicToughness"
+                | "SetPowerDynamic"
+                | "SetToughnessDynamic" => {
                     if !v.is_number() {
                         ab.feat("flt", number(v));
                     }
@@ -1518,13 +1547,9 @@ impl Reader {
                     self.inner.push(("s", m["definition"].clone()));
                     ab.eff(cx, "grantability", None, o, None);
                 }
-                "ChangeController" => {
-                    ab.eff(cx, "gaincontrol", Some(Feat::one("you")), o, None)
-                }
+                "ChangeController" => ab.eff(cx, "gaincontrol", Some(Feat::one("you")), o, None),
                 "AssignNoCombatDamage" => ab.eff(cx, "nocombatdamage", None, o, None),
-                "SetColor" | "AddColor" | "AddChosenColor" => {
-                    ab.eff(cx, "color", None, o, None)
-                }
+                "SetColor" | "AddColor" | "AddChosenColor" => ab.eff(cx, "color", None, o, None),
                 k if k.contains("Type") || k.contains("Subtype") || k.contains("Supertype") => {
                     ab.eff(cx, "types", None, o, None)
                 }
@@ -1638,8 +1663,18 @@ fn pay_open(ab: &mut Ab) {
     ab.doubt("pay");
     ab.doubt("payer");
     for k in [
-        "sacrifice", "discard", "exile", "counters-", "counters+", "tap", "tohand", "loselife",
-        "mill", "damage", "reveal", "untap",
+        "sacrifice",
+        "discard",
+        "exile",
+        "counters-",
+        "counters+",
+        "tap",
+        "tohand",
+        "loselife",
+        "mill",
+        "damage",
+        "reveal",
+        "untap",
     ] {
         ab.doubt(&format!("eff:{k}"));
     }

@@ -75,7 +75,13 @@ fn prop(p: &str) -> Feat {
         return prop(q).negated();
     }
     let num = |what: &str, r: &str| {
-        for (o, t) in [("LE", "<="), ("GE", ">="), ("EQ", "="), ("LT", "<"), ("GT", ">")] {
+        for (o, t) in [
+            ("LE", "<="),
+            ("GE", ">="),
+            ("EQ", "="),
+            ("LT", "<"),
+            ("GT", ">"),
+        ] {
             if let Some(n) = r.strip_prefix(o) {
                 let mut f = Feat::one(facet::cmp(what, t, n.parse().ok()));
                 f.open |= n.parse::<i64>().is_err();
@@ -161,7 +167,8 @@ fn word(w: &str) -> Feat {
         | "Triggered" => Feat::none(),
         "token" => Feat::one("token"),
         w if w.chars().next().is_some_and(char::is_uppercase)
-            && w.chars().all(|c| c.is_alphabetic() || c == '-' || c == '\'') =>
+            && w.chars()
+                .all(|c| c.is_alphabetic() || c == '-' || c == '\'') =>
         {
             Feat::one(plain(w))
         }
@@ -238,7 +245,8 @@ impl Reader<'_> {
                 let _ = a.next();
                 for s in a.next().unwrap_or("").split(',') {
                     let Some(q) = self.sub(s) else { continue };
-                    let mut ab = Ab::new("triggered", false, q.get("SpellDescription").unwrap_or(""));
+                    let mut ab =
+                        Ab::new("triggered", false, q.get("SpellDescription").unwrap_or(""));
                     ab.add("ev", "chapter");
                     self.targets = 0;
                     self.chain(&q, &Cx::default(), &mut ab, 0);
@@ -326,9 +334,11 @@ impl Reader<'_> {
         let mut f = Feat::none();
         for d in d.split('&').map(str::trim) {
             f.join(match d {
-                "You" | "Player.You" | "Activator" | "CardController" | "OriginalHostController" => {
-                    Feat::one("you")
-                }
+                "You"
+                | "Player.You"
+                | "Activator"
+                | "CardController"
+                | "OriginalHostController" => Feat::one("you"),
                 "Player" => Feat::one("each"),
                 "Opponent" | "Player.Opponent" | "Player.Other" | "Player.NotYou" => {
                     Feat::one("opp")
@@ -341,14 +351,20 @@ impl Reader<'_> {
                     f.add("you");
                     f
                 }
-                "TargetedController" | "TargetedOwner" | "ThisTargetedController"
+                "TargetedController"
+                | "TargetedOwner"
+                | "ThisTargetedController"
                 | "ParentTargetedController" => Feat::one("t-ctrl"),
-                "TriggeredPlayer" | "TriggeredActivator" | "TriggeredCardController"
-                | "TriggeredTarget" | "TriggeredDefendingPlayer" | "TriggeredAttackingPlayer"
-                | "TriggeredCardOwner" | "TriggeredAttackerController"
-                | "TriggeredBlockerController" | "TriggeredSourceController" => {
-                    Feat::one("that-player")
-                }
+                "TriggeredPlayer"
+                | "TriggeredActivator"
+                | "TriggeredCardController"
+                | "TriggeredTarget"
+                | "TriggeredDefendingPlayer"
+                | "TriggeredAttackingPlayer"
+                | "TriggeredCardOwner"
+                | "TriggeredAttackerController"
+                | "TriggeredBlockerController"
+                | "TriggeredSourceController" => Feat::one("that-player"),
                 "EnchantedController" | "EquippedController" => Feat::one("a-ctrl"),
                 "EnchantedPlayer" => Feat::one("attached"),
                 "ChosenPlayer" | "Player.Chosen" | "Player.IsChosen" => Feat::one("chosen"),
@@ -1046,12 +1062,11 @@ impl Reader<'_> {
                 match p.get("RepeatSubAbility").and_then(|s| self.sub(s)) {
                     Some(q) => {
                         // In the loop, `Remembered` is the player and `You` still you.
-                        let before: Vec<String> = ab
-                            .f
-                            .keys()
-                            .filter(|k| k.starts_with("who:"))
-                            .cloned()
-                            .collect();
+                        let before: Vec<String> =
+                            ab.f.keys()
+                                .filter(|k| k.starts_with("who:"))
+                                .cloned()
+                                .collect();
                         let mut inner = c.clone();
                         inner.who = None;
                         self.chain(&q, &inner, ab, depth + 1);
@@ -1093,7 +1108,11 @@ impl Reader<'_> {
             "Effect" => {
                 let emblem = p.get("Name").is_some_and(|n| n.contains("Emblem"));
                 let mut known = true;
-                for (k, c) in [("StaticAbilities", 's'), ("Triggers", 't'), ("Abilities", 'a')] {
+                for (k, c) in [
+                    ("StaticAbilities", 's'),
+                    ("Triggers", 't'),
+                    ("Abilities", 'a'),
+                ] {
                     for s in p.get(k).unwrap_or("").split(',').map(str::trim) {
                         if s.is_empty() {
                             continue;
@@ -1427,7 +1446,11 @@ impl Reader<'_> {
         if p.is_true("Secondary") || p.is_true("Static") {
             return;
         }
-        let mut ab = Ab::new("triggered", nested, p.get("TriggerDescription").unwrap_or(""));
+        let mut ab = Ab::new(
+            "triggered",
+            nested,
+            p.get("TriggerDescription").unwrap_or(""),
+        );
         self.targets = 0;
         self.event(p, &mut ab, "");
         self.zones(p, &mut ab, "TriggerZones", "battlefield");
@@ -1818,8 +1841,18 @@ fn pay_open(ab: &mut Ab) {
     ab.doubt("pay");
     ab.doubt("payer");
     for k in [
-        "sacrifice", "discard", "exile", "counters-", "counters+", "tap", "tohand", "loselife",
-        "mill", "damage", "reveal", "untap",
+        "sacrifice",
+        "discard",
+        "exile",
+        "counters-",
+        "counters+",
+        "tap",
+        "tohand",
+        "loselife",
+        "mill",
+        "damage",
+        "reveal",
+        "untap",
     ] {
         ab.doubt(&format!("eff:{k}"));
     }

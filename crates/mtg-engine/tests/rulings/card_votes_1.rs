@@ -96,10 +96,7 @@ fn enchanted_artifacts_abilities_are_those_of_the_one_this_aura_is_attached_to()
 #[test]
 fn sacrificing_enchanted_creature_is_sacrificing_the_one_this_aura_is_attached_to() {
     cr!("303.4m", "602.2b");
-    ruling!(
-        "Betrothed of Fire",
-        "no one can activate the last ability"
-    );
+    ruling!("Betrothed of Fire", "no one can activate the last ability");
     // "Sacrifice enchanted creature: Creatures you control get +2/+0 until end of turn."
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");

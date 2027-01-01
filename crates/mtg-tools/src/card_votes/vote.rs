@@ -57,8 +57,19 @@ pub struct Lead {
 fn says_nothing(key: &str) -> bool {
     !matches!(
         key,
-        "flt" | "act" | "kw" | "lose" | "cost" | "cflt" | "pay" | "dur" | "eff" | "tgt" | "modes"
-            | "pt" | "under"
+        "flt"
+            | "act"
+            | "kw"
+            | "lose"
+            | "cost"
+            | "cflt"
+            | "pay"
+            | "dur"
+            | "eff"
+            | "tgt"
+            | "modes"
+            | "pt"
+            | "under"
     )
 }
 
@@ -109,13 +120,30 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
     }
     if matches!(key, "sif" | "iif")
         && a.contains("yes")
-        && says(&["if ", "as long as", "during ", "once ", "unless", "while ", "first "])
+        && says(&[
+            "if ",
+            "as long as",
+            "during ",
+            "once ",
+            "unless",
+            "while ",
+            "first ",
+        ])
     {
         return None;
     }
     if key.starts_with("may:")
         && a.contains("yes")
-        && says(&["may ", "if ", "unless", "instead", "otherwise", "who ", "up to", "for each"])
+        && says(&[
+            "may ",
+            "if ",
+            "unless",
+            "instead",
+            "otherwise",
+            "who ",
+            "up to",
+            "for each",
+        ])
     {
         return None;
     }
@@ -259,7 +287,11 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
             d.missing.remove("land");
         }
         // "If its power is 4 or greater", "if you have more life": a measure or a test.
-        for (q, c) in [("q:power", "power"), ("q:toughness", "toughness"), ("q:mv", "mv")] {
+        for (q, c) in [
+            ("q:power", "power"),
+            ("q:toughness", "toughness"),
+            ("q:mv", "mv"),
+        ] {
             if a.iter().any(|x| x.starts_with(c)) {
                 d.missing.remove(q);
             }
@@ -316,12 +348,52 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
 /// A creature type or other subtype, as opposed to the other words of a filter.
 fn subtype(x: &str) -> bool {
     const OTHER: &[&str] = &[
-        "creature", "land", "artifact", "enchantment", "planeswalker", "battle", "instant",
-        "sorcery", "kindred", "permanent", "white", "blue", "black", "red", "green", "colorless",
-        "multicolored", "monocolored", "legendary", "basic", "snow", "world", "self", "other",
-        "attached", "token", "tapped", "untapped", "attacking", "blocking", "blocked",
-        "unblocked", "historic", "commander", "modified", "enchanted", "equipped", "facedown",
-        "named", "chosen", "counter", "entered", "any", "player", "turn", "shares",
+        "creature",
+        "land",
+        "artifact",
+        "enchantment",
+        "planeswalker",
+        "battle",
+        "instant",
+        "sorcery",
+        "kindred",
+        "permanent",
+        "white",
+        "blue",
+        "black",
+        "red",
+        "green",
+        "colorless",
+        "multicolored",
+        "monocolored",
+        "legendary",
+        "basic",
+        "snow",
+        "world",
+        "self",
+        "other",
+        "attached",
+        "token",
+        "tapped",
+        "untapped",
+        "attacking",
+        "blocking",
+        "blocked",
+        "unblocked",
+        "historic",
+        "commander",
+        "modified",
+        "enchanted",
+        "equipped",
+        "facedown",
+        "named",
+        "chosen",
+        "counter",
+        "entered",
+        "any",
+        "player",
+        "turn",
+        "shares",
     ];
     x.chars().all(char::is_alphabetic) && !OTHER.contains(&x)
 }
@@ -428,7 +500,13 @@ fn score(a: &Ab, b: &Ab, pos: f64) -> Option<f64> {
     if !a.text.is_empty() && !b.text.is_empty() {
         s += 3.0 * jaccard(&words(&a.text), &words(&b.text));
     }
-    for (key, w) in [("ev", 2.0), ("cost", 1.5), ("kw", 1.0), ("pt", 1.0), ("rev", 1.0)] {
+    for (key, w) in [
+        ("ev", 2.0),
+        ("cost", 1.5),
+        ("kw", 1.0),
+        ("pt", 1.0),
+        ("rev", 1.0),
+    ] {
         if let (Some(x), Some(y)) = (a.get(key), b.get(key)) {
             s += if x == y { w } else { w * (jaccard(x, y) - 0.5) };
         }
@@ -505,10 +583,8 @@ pub fn class(facet: &str) -> &str {
 /// The leads of one face.
 pub fn leads(ours: &Face, theirs: &BTreeMap<&'static str, &Face>, st: &mut Stats) -> Vec<Lead> {
     let mut out = Vec::new();
-    let maps: BTreeMap<&'static str, Vec<Option<usize>>> = theirs
-        .iter()
-        .map(|(s, f)| (*s, align(ours, f)))
-        .collect();
+    let maps: BTreeMap<&'static str, Vec<Option<usize>>> =
+        theirs.iter().map(|(s, f)| (*s, align(ours, f))).collect();
     for (i, a) in ours.abs.iter().enumerate() {
         let mut keys: BTreeSet<&String> = a.f.keys().collect();
         let mut pair: BTreeMap<&'static str, &Ab> = BTreeMap::new();
@@ -570,9 +646,18 @@ pub fn leads(ours: &Face, theirs: &BTreeMap<&'static str, &Face>, st: &mut Stats
         // one for a whole Case, backup, a cost with "or".
         let odd = ours.abs.iter().any(|a| {
             let t = a.text.to_lowercase();
-            ["solved", "max speed", "~ gains", "{t} or {", "enters, choose", "level ", "backup", "haunt"]
-                .iter()
-                .any(|w| t.contains(w))
+            [
+                "solved",
+                "max speed",
+                "~ gains",
+                "{t} or {",
+                "enters, choose",
+                "level ",
+                "backup",
+                "haunt",
+            ]
+            .iter()
+            .any(|w| t.contains(w))
         });
         let mut says = BTreeMap::new();
         for (s, f) in theirs {

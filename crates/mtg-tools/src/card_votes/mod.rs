@@ -132,7 +132,9 @@ impl Sources {
             let Some((f, t)) = cards.get(&face.to_lowercase()) else {
                 continue;
             };
-            if t.as_ref().is_some_and(|t| norm(t, face) != norm(text, face)) {
+            if t.as_ref()
+                .is_some_and(|t| norm(t, face) != norm(text, face))
+            {
                 stale.push(s);
                 continue;
             }
@@ -173,9 +175,26 @@ fn norm(t: &str, name: &str) -> String {
             && out[n - 1].trim_start_matches('"') == "this"
             && (matches!(
                 noun,
-                "creature" | "card" | "artifact" | "enchantment" | "land" | "aura" | "equipment"
-                    | "vehicle" | "permanent" | "spell" | "saga" | "planeswalker" | "token"
-                    | "siege" | "class" | "case" | "spacecraft" | "room" | "battle" | "mount"
+                "creature"
+                    | "card"
+                    | "artifact"
+                    | "enchantment"
+                    | "land"
+                    | "aura"
+                    | "equipment"
+                    | "vehicle"
+                    | "permanent"
+                    | "spell"
+                    | "saga"
+                    | "planeswalker"
+                    | "token"
+                    | "siege"
+                    | "class"
+                    | "case"
+                    | "spacecraft"
+                    | "room"
+                    | "battle"
+                    | "mount"
             ))
         {
             out[n - 1] = "~";
@@ -184,7 +203,8 @@ fn norm(t: &str, name: &str) -> String {
             }
             continue;
         }
-        if n > 1 && bare == "battlefield" && out[n - 1] == "the" && out[n - 2].starts_with("enter") {
+        if n > 1 && bare == "battlefield" && out[n - 1] == "the" && out[n - 2].starts_with("enter")
+        {
             out.pop();
             continue;
         }
@@ -285,7 +305,11 @@ pub fn run(args: &[String]) {
         }
     }
     for (c, n) in &o.examples {
-        for r in rows.iter().filter(|r| vote::class(&r.lead.facet) == c).take(*n) {
+        for r in rows
+            .iter()
+            .filter(|r| vote::class(&r.lead.facet) == c)
+            .take(*n)
+        {
             println!("{}", show(r));
         }
     }
@@ -431,7 +455,11 @@ fn known(src: &Sources) {
             .any(|(a, b)| facet::dump(a) != facet::dump(b));
         // What the misreading changed, and what the sources say there.
         let mut w = Vec::new();
-        for ((a, b), text) in ours::read(&good).iter().zip(&ours::read(&bad)).zip(&texts(c)) {
+        for ((a, b), text) in ours::read(&good)
+            .iter()
+            .zip(&ours::read(&bad))
+            .zip(&texts(c))
+        {
             let theirs = src.of(&b.name, text, &mut Vec::new());
             for (x, y) in a.abs.iter().zip(&b.abs) {
                 let keys: BTreeSet<&String> = x.f.keys().chain(y.f.keys()).collect();
@@ -474,5 +502,7 @@ fn known(src: &Sources) {
         let what = if *hit { what } else { &why[&(*row, *card)] };
         println!("row {row:3} {card}: {s} {what}");
     }
-    println!("{tried} known misreadings recreated: {found} found by the vote; {differs} change a facet");
+    println!(
+        "{tried} known misreadings recreated: {found} found by the vote; {differs} change a facet"
+    );
 }

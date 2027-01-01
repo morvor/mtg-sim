@@ -76,9 +76,9 @@
 //!   mechanical checks on them, and a whole-pool AST dump (see `referent_sweep.rs`).
 
 mod arena;
+mod card_votes;
 mod combat_diff;
 mod costs_diff;
-mod card_votes;
 mod forge_compare;
 mod game_guard;
 mod layers_diff;
