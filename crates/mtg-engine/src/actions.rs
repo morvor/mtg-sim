@@ -152,6 +152,7 @@ impl Game {
         let prev_entry_actions = std::mem::take(&mut self.zones.entry_actions);
         let prev_entry_payments = std::mem::take(&mut self.zones.entry_payments);
         let prev_batch_uses = std::mem::replace(&mut self.zones.entry_batch_uses, Some(vec![]));
+        let prev_texts = self.zones.texts_as_they_enter.replace(vec![]);
         let prev_waiting = self.zones.instead_waiting.replace(vec![]);
         // CR 614.4: the static replacement effects that exist as these events are proposed
         // apply to all of them (`ZoneState::batch_statics`); those of an enclosing batch
@@ -245,6 +246,7 @@ impl Game {
                         }
                         // CR 800.4b, 800.4d.
                         started[i] |= !crate::multiplayer::stays_in_zone(self, &mv);
+                        crate::text_change::settle_exchanges(self, &mut mv);
                         ReplEvent::Move(mv)
                     }
                     other => {
@@ -265,6 +267,7 @@ impl Game {
             }
         }
         self.zones.entry_batch_uses = prev_batch_uses;
+        self.zones.texts_as_they_enter = prev_texts;
         // What some of these events were replaced with, besides or instead of a zone change,
         // happens with them, once they have (below), and the effects that existed before them
         // apply to it, whatever leaves (CR 614.4, 614.6).
@@ -1629,8 +1632,9 @@ impl Game {
     /// [`Game::mill`], and the milled cards that a replacement effect revealed and put into a
     /// hidden zone (Darksteel Colossus shuffled into the library, Wheel of Sun and Moon), as
     /// they last existed in the library: every player saw what they are, so an effect can
-    /// ask for their color, types or name, but can't find the cards to do anything with
-    /// them (register `milled-card-revealed-into-a-hidden-zone-still-counts`).
+    /// ask whether cards of some color, type or name were milled, but can't find the cards to
+    /// do anything with them or to read their mana value ([`crate::zones::milled_out_of_sight`];
+    /// register `milled-card-revealed-into-a-hidden-zone-still-counts`).
     pub fn mill_seen(&mut self, p: PlayerId, n: u32) -> (Vec<ObjectId>, Vec<ObjectId>) {
         // CR 701.17d: replacement effects may change how many cards are milled.
         let Some(n) = self.replace_action(crate::ability::ReplaceableAction::Mill, p, None, n)

@@ -565,7 +565,7 @@ fn vg2c_counters_on_groups_and_targets() {
             t.g.players[1].speed = Some(4);
             t.g.recompute();
             assert!(
-                refused(&mut t, P0, s, "creature or vehicle", &[ob(bear)]),
+                super::structure_activated_2::lacks(&mut t, s, "creature or vehicle"),
                 "speed 3"
             );
             t.g.players[0].speed = Some(4);

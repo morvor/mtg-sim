@@ -160,7 +160,7 @@ impl KeywordRules for Saddle {
     }
 
     /// CR 702.171c: "whenever ~ saddles a Mount": the source was tapped to pay for a
-    /// saddle ability that was just activated.
+    /// Mount's saddle ability that was just activated.
     fn custom_trigger(
         &self,
         g: &Game,
@@ -182,6 +182,7 @@ impl KeywordRules for Saddle {
             return Some(vec![]);
         };
         let saddled = is_saddle_ability(g, *a)
+            && super::crew::is_what_is_paid_for(g, KeywordKind::Saddle, Some(*mount))
             && g.saved_ctx
                 .get(a)
                 .and_then(|c| c.vars.get(&COST_OBJECTS))

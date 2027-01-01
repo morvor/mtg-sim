@@ -38,6 +38,7 @@ fn block(t: &mut TestGame, blocks: &[(ObjectId, ObjectId)], step: Step) {
 const WIDOW: &str = "Black Widow, Double Agent";
 const INFILTRATION: &str = "HYDRA Infiltration";
 const LUKE: &str = "Luke Cage, Power Man";
+const PEGGY: &str = "Peggy Carter, Secret Agent";
 
 #[test]
 fn a_creature_attacks_alone_if_no_other_was_declared() {
@@ -45,7 +46,8 @@ fn a_creature_attacks_alone_if_no_other_was_declared() {
     release_note!("Black Widow, Double Agent", "a2fac360");
     release_note!("HYDRA Infiltration", "1266dd1e");
     release_note!("Luke Cage, Power Man", "9a6990f4");
-    for name in [WIDOW, INFILTRATION, LUKE] {
+    release_note!("Peggy Carter, Secret Agent", "759f8a2c");
+    for name in [WIDOW, INFILTRATION, LUKE, PEGGY] {
         supported(name);
         // Whether another creature attacks too, whose it is, and what happens.
         for (case, alone) in [
@@ -103,6 +105,9 @@ fn a_creature_attacks_alone_if_no_other_was_declared() {
                 LUKE => {
                     assert_eq!(t.pt(id), if alone { (4, 5) } else { (2, 5) });
                     assert_eq!(has_kw(&t, id, KeywordKind::Indestructible), alone);
+                }
+                PEGGY => {
+                    assert_eq!(has_kw(&t, attacker, KeywordKind::Indestructible), alone);
                 }
                 _ if case != "alone, then one enters attacking" => {
                     let d = i32::from(alone);

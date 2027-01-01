@@ -105,6 +105,11 @@ pub struct ZoneState {
     /// (see [`Game::move_objects`]).
     #[serde(skip)]
     pub entry_batch_uses: Option<Vec<u32>>,
+    /// While how the objects of a move enter is worked out: the exchanges of text boxes with a
+    /// creature they're to make as they enter (Deadpool, Trading Card), in the order they were
+    /// applied: an object and those after it are looked at as if they had been made.
+    #[serde(skip)]
+    pub texts_as_they_enter: Option<Vec<crate::text_change::TextExchanged>>,
     /// While the events of a simultaneous batch (zone changes, [`Game::move_objects`];
     /// damage, [`Game::deal_damage_batch`]; destructions, [`Game::destroy_all_by`] and the
     /// state-based actions' check) are offered to the replacement effects: the static
@@ -426,6 +431,20 @@ pub fn moved_to_hidden_lki(g: &Game, e: Entity, ctx: &Ctx) -> Entity {
         .map_or(e, Entity::Object)
 }
 
+/// Whether `o` is a milled card, as it last existed in the library, that a replacement effect
+/// put into a hidden zone (`Game::mill_seen`). An effect can't find it there to ask for its
+/// mana value or its mana symbols, revealed or not (CR 701.17c); that it was milled, and what
+/// was milled, still counts (CR 608.2i; register
+/// `milled-card-revealed-into-a-hidden-zone-still-counts`).
+pub fn milled_out_of_sight(g: &Game, o: ObjectId) -> bool {
+    let card = g.obj(o);
+    matches!(card.zone, Zone::Library(_))
+        && card.next.is_some_and(|new| {
+            g.history.milled.contains(&new)
+                && matches!(g.obj(new).zone, Zone::Library(_) | Zone::Hand(_))
+        })
+}
+
 /// The cards revealed from a hand to pay the cost of the spell or ability being resolved
 /// ("the revealed card"): as they are in the hand, or as they last existed there.
 pub const COST_REVEALED: Var = vars::USER + 7522;
@@ -592,6 +611,23 @@ pub const SOURCE_MOVED: Var = vars::USER + 18301;
 /// (its ruling; CR 400.7, 608.2b).
 pub const CHOSEN_MOVED: Var = vars::USER + 18302;
 
+/// Whether `what` is the source itself: `~`, or the card by the filter for its own card ("return
+/// this card from your graveyard to your hand").
+pub fn is_source(what: &Sel) -> bool {
+    fn own_card(f: &Filter) -> bool {
+        match f {
+            Filter::Custom(n) => n == crate::kw::hand_graveyard_actions::SOURCE_OR_NEXT,
+            Filter::And(v) => v.iter().any(own_card),
+            _ => false,
+        }
+    }
+    match what {
+        Sel::This => true,
+        Sel::All(f) => own_card(f),
+        _ => false,
+    }
+}
+
 /// The Aura an ability about its enchanted permanent leaving is from, as it last existed on
 /// the battlefield, when the ability's source became the card in its owner's graveyard
 /// (CR 400.7f): information about "this Aura" ("for each page counter on this Aura") and the
@@ -618,19 +654,7 @@ pub fn note_source_moved(ctx: &mut Ctx, what: &Sel, moved: &[ObjectId]) {
             .or_default()
             .extend(moved.iter().map(|o| Entity::Object(*o)));
     }
-    fn own_card(f: &Filter) -> bool {
-        match f {
-            Filter::Custom(n) => n == crate::kw::hand_graveyard_actions::SOURCE_OR_NEXT,
-            Filter::And(v) => v.iter().any(own_card),
-            _ => false,
-        }
-    }
-    let about_source = match what {
-        Sel::This => true,
-        Sel::All(f) => own_card(f),
-        _ => false,
-    };
-    if about_source && !moved.is_empty() {
+    if is_source(what) && !moved.is_empty() {
         ctx.vars
             .entry(SOURCE_MOVED)
             .or_default()

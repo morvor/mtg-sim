@@ -178,6 +178,7 @@ fn contribution(g: &Game, id: ObjectId, c: ObjectId) -> Characteristics {
 fn cover(c: &mut Characteristics) {
     c.abilities.clear();
     c.printed = None;
+    c.room_beneath = None;
 }
 
 /// One merge as layer 1a applies it: "a copiable effect whose timestamp is the time the objects
@@ -229,9 +230,12 @@ pub(crate) fn apply_merge(g: &mut Game, m: &Merge) {
     let added = contribution(g, m.permanent, m.component);
     let was = std::mem::take(&mut g.objects[m.permanent.0 as usize].chars);
     let (top, under) = if m.on_top { (added, was) } else { (was, added) };
+    // (A Room under it gives the permanent its halves, `rooms.rs`.)
+    let room = crate::rooms::room_in(&under).map(crate::card::PrintedCard);
     let under = crate::flip::abilities_under(under);
     let with_those_under = |mut c: Characteristics| {
         c.abilities.extend(under.iter().cloned());
+        c.room_beneath = c.room_beneath.or_else(|| room.clone());
         c
     };
     let mut chars = with_those_under(top);
@@ -346,44 +350,36 @@ fn is_flip_card(g: &Game, c: ObjectId) -> bool {
             .is_some_and(|card| card.layout == crate::card::Layout::Flip && card.faces.len() > 1)
 }
 
-/// Flips a permanent (CR 710.2): its alternative characteristics apply from now on;
-/// flipping is a one-way process (CR 710.4). A merged permanent that's flipped uses the
-/// alternative characteristics of each of its flip-card components (CR 731.2h). Returns
-/// true if it flipped.
-pub fn flip(g: &mut Game, id: ObjectId) -> bool {
+/// The flip cards that represent the merged permanent `id`, if they can be flipped now (CR 731.2h).
+fn flipping_components(g: &Game, id: ObjectId) -> Vec<ObjectId> {
     let o = g.obj(id);
-    if !g.is_live(id)
-        || o.zone != Zone::Battlefield
-        || o.phased_out
-        || o.face_down
-        || o.face == FaceState::Flipped
-    {
+    let there = g.is_live(id) && o.zone == Zone::Battlefield && !o.phased_out;
+    if !is_merged(g, id) || !there || o.face_down || o.face == FaceState::Flipped {
+        return vec![];
+    }
+    let components = physical_components(g, id);
+    (components.into_iter())
+        .filter(|c| is_flip_card(g, *c))
+        .collect()
+}
+
+/// Whether the merged permanent `id` has a flip card that can be flipped now (CR 731.2h).
+pub(crate) fn has_flipping_component(g: &Game, id: ObjectId) -> bool {
+    !flipping_components(g, id).is_empty()
+}
+
+/// Flips the merged permanent `id`: it uses the alternative characteristics of each of its flip
+/// cards from now on (CR 710.4, 731.2h). Returns true if it flipped.
+pub fn flip(g: &mut Game, id: ObjectId) -> bool {
+    let components = flipping_components(g, id);
+    if components.is_empty() {
         return false;
     }
-    if is_merged(g, id) {
-        let comps: Vec<ObjectId> = physical_components(g, id)
-            .into_iter()
-            .filter(|c| is_flip_card(g, *c))
-            .collect();
-        if comps.is_empty() {
-            return false;
-        }
-        for c in &comps {
-            g.objects[c.0 as usize].face = FaceState::Flipped;
-        }
-        refresh(g, id);
-        g.objects[id.0 as usize].face = FaceState::Flipped;
-        return true;
+    for c in components {
+        g.objects[c.0 as usize].face = FaceState::Flipped;
     }
-    if !is_flip_card(g, id) {
-        return false;
-    }
-    let card = g.obj(id).card.clone().unwrap();
-    let o = &mut g.objects[id.0 as usize];
-    o.face = FaceState::Flipped;
-    o.base = card.characteristics(FaceState::Flipped);
-    g.dirty = true;
-    g.log(|g| format!("{} flips", g.describe(id)));
+    refresh(g, id);
+    g.objects[id.0 as usize].face = FaceState::Flipped;
     true
 }
 
@@ -434,17 +430,11 @@ pub fn turned_face(g: &mut Game, id: ObjectId, face_down: bool) {
     refresh(g, id);
 }
 
-/// The double-faced components of a merged permanent that transforming it would turn to their
-/// other face, with that face (CR 731.2i): none if the permanent can't transform (any other way
-/// than `day_night`, its own daybound or nightbound ability, if it has one).
-pub fn transforming_components(
-    g: &Game,
-    id: ObjectId,
-    day_night: bool,
-) -> Vec<(ObjectId, FaceState)> {
-    if !crate::transform_rules::may_transform(g, id, day_night) {
-        return Vec::new();
-    }
+/// The double-faced components of a merged permanent that transforming or converting it turns to
+/// their other face, with that face (CR 731.2i): not one that's face down (CR 712.12a), nor one
+/// whose other face is an instant or a sorcery (CR 701.27e). What says that the permanent can't
+/// transform is asked by [`crate::transform_rules::can_transform_by`].
+pub fn transforming_components(g: &Game, id: ObjectId) -> Vec<(ObjectId, FaceState)> {
     let other = |c: ObjectId| {
         let co = g.obj(c);
         let card = with_a_face_up(co)?;
@@ -452,10 +442,8 @@ pub fn transforming_components(
             FaceState::Back => (FaceState::Front, 0),
             _ => (FaceState::Back, 1),
         };
-        // CR 701.27e: not into an instant or sorcery face.
         let types = &card.faces[idx].chars.card_types;
-        let spell = types.contains(crate::types::CardType::Instant)
-            || types.contains(crate::types::CardType::Sorcery);
+        let spell = types.contains(CardType::Instant) || types.contains(CardType::Sorcery);
         (!spell).then_some((c, new_face))
     };
     (physical_components(g, id).into_iter())
@@ -466,8 +454,8 @@ pub fn transforming_components(
 /// CR 731.2i: transforming (or converting) a merged permanent turns each of its
 /// double-faced components that can transform to its other face. Returns true if any
 /// did.
-pub fn transform_merged(g: &mut Game, id: ObjectId, day_night: bool) -> bool {
-    let turning = transforming_components(g, id, day_night);
+pub fn transform_merged(g: &mut Game, id: ObjectId) -> bool {
+    let turning = transforming_components(g, id);
     if turning.is_empty() {
         return false;
     }
@@ -475,9 +463,9 @@ pub fn transform_merged(g: &mut Game, id: ObjectId, day_night: bool) -> bool {
         g.objects[c.0 as usize].face = face;
     }
     refresh(g, id);
-    let ts = g.new_timestamp();
-    g.objects[id.0 as usize].timestamp = ts;
-    crate::transform_rules::record(g, id, ts);
+    // (Only a double-faced permanent receives a new timestamp as it transforms, CR 613.7g.)
+    let when = g.new_timestamp();
+    crate::transform_rules::record(g, id, when);
     g.emit(Event::Transformed { obj: id });
     true
 }

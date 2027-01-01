@@ -195,44 +195,59 @@ fn sole_controller(g: &Game, objs: &[ObjectId]) -> Option<PlayerId> {
     objs.iter().all(|o| g.obj(*o).controller == c).then_some(c)
 }
 
-/// [`Effect::ExchangeControl`] (CR 701.12a, 701.12b). Two equal selections name two
-/// objects chosen together ("two target creatures controlled by different players").
+/// The two sides of an exchange of what `a` and `b` name, as `objects` finds them: two equal
+/// selections name two objects chosen together ("two target creatures controlled by different
+/// players"). `None` if `objects` can't say what one of them names.
+fn sides(
+    a: &Sel,
+    b: &Sel,
+    mut objects: impl FnMut(&Sel) -> Option<Vec<ObjectId>>,
+) -> Option<(Vec<ObjectId>, Vec<ObjectId>)> {
+    let mut xs = distinct(objects(a)?);
+    if serde_json::to_string(a).ok() == serde_json::to_string(b).ok() {
+        let ys = xs.split_off(xs.len().min(1));
+        return Some((xs, ys));
+    }
+    let mut ys = distinct(objects(b)?);
+    ys.retain(|o| !xs.contains(o));
+    Some((xs, ys))
+}
+
+/// The players who control each side, if the whole exchange can be made (CR 701.12a): as many
+/// objects on one side as on the other, all of them there, and neither player unable to gain
+/// control of the other's (Guardian Beast).
+fn exchangers(g: &Game, xs: &[ObjectId], ys: &[ObjectId]) -> Option<(PlayerId, PlayerId)> {
+    let (x, y) = (sole_controller(g, xs)?, sole_controller(g, ys)?);
+    let stopped =
+        |objs: &[ObjectId], p: PlayerId| x != y && objs.iter().any(|o| cant_gain(g, *o, p));
+    let whole = xs.len() == ys.len() && xs.iter().chain(ys).all(|o| exchangeable(g, *o));
+    (whole && !stopped(xs, y) && !stopped(ys, x)).then_some((x, y))
+}
+
+/// Whether control of what `a` and `b` name, as `objects` finds them, can be exchanged now, so
+/// that a player may choose to (CR 608.2d): also if one player controls all of it, though then
+/// the exchange does nothing (CR 701.12b; Perplexing Chimera ruling). `None` if `objects` can't say
+/// what one of them names.
+pub(crate) fn can_exchange(
+    g: &Game,
+    a: &Sel,
+    b: &Sel,
+    objects: impl FnMut(&Sel) -> Option<Vec<ObjectId>>,
+) -> Option<bool> {
+    sides(a, b, objects).map(|(xs, ys)| exchangers(g, &xs, &ys).is_some())
+}
+
+/// [`Effect::ExchangeControl`] (CR 701.12a, 701.12b).
 pub fn exchange(g: &mut Game, a: &Sel, b: &Sel, ctx: &mut Ctx) {
     // Whether it happened is what "If you do" / "If you don't or can't make an exchange"
     // ask about.
     ctx.prev_happened = false;
-    let same = serde_json::to_string(a).ok() == serde_json::to_string(b).ok();
-    let (xs, ys) = if same {
-        let both = distinct(g.resolve_objects(a, ctx));
-        if both.len() != 2 {
-            return;
-        }
-        (vec![both[0]], vec![both[1]])
-    } else {
-        let xs = distinct(g.resolve_objects(a, ctx));
-        let ys: Vec<ObjectId> = distinct(g.resolve_objects(b, ctx))
-            .into_iter()
-            .filter(|o| !xs.contains(o))
-            .collect();
-        (xs, ys)
-    };
-    if xs.is_empty() || xs.len() != ys.len() {
-        return;
-    }
-    if !xs.iter().chain(&ys).all(|o| exchangeable(g, *o)) {
-        return;
-    }
-    let (Some(ca), Some(cb)) = (sole_controller(g, &xs), sole_controller(g, &ys)) else {
+    let Some((xs, ys)) = sides(a, b, |what| Some(g.resolve_objects(what, ctx))) else {
         return;
     };
-    if ca == cb {
+    let Some((ca, cb)) = exchangers(g, &xs, &ys).filter(|(x, y)| x != y) else {
         return;
-    }
-    // CR 701.12a: if one of the players can't gain control of their side (Guardian Beast),
-    // no part of the exchange occurs.
-    if xs.iter().any(|o| cant_gain(g, *o, cb)) || ys.iter().any(|o| cant_gain(g, *o, ca)) {
-        return;
-    }
+    };
     for (objs, to) in [(xs, cb), (ys, ca)] {
         let grant = Grant {
             changed: objs.len(),

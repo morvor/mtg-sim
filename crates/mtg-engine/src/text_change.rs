@@ -383,34 +383,190 @@ pub fn take_full_text(c: &mut Characteristics, of: &Characteristics) {
     c.defense = of.defense;
 }
 
+thread_local! {
+    /// The objects whose rules texts [`rules_texts`] asks for, and what was found.
+    static RULES_TEXTS: std::cell::RefCell<Option<Vec<(ObjectId, Modification)>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The rules text each of `objs` has now, as the modification that gives it to another
+/// object: with the text changes made to it (Magical Hack, a text box got in an earlier
+/// exchange), which apply in layer 3 (CR 613.1c), but without the abilities effects of later
+/// layers give or take away, which aren't part of the text (CR 612.3).
+fn rules_texts(g: &mut Game, objs: &[ObjectId]) -> Vec<Modification> {
+    let in_use = |o: &ObjectId| text_of(&crate::card_parts::values_in_use(g, *o));
+    let asked = objs.iter().map(|o| (*o, in_use(o))).collect();
+    RULES_TEXTS.with(|t| t.replace(Some(asked)));
+    g.compute_characteristics(false);
+    let found = RULES_TEXTS.with(|t| t.take()).unwrap_or_default();
+    found.into_iter().map(|(_, m)| m).collect()
+}
+
+/// Notes the rules texts [`rules_texts`] asks for, as they are once the effects of layer 3
+/// have been applied.
+pub(crate) fn note_rules_texts(g: &Game, live: &[ObjectId]) {
+    RULES_TEXTS.with(|t| {
+        for (o, text) in t.borrow_mut().iter_mut().flatten() {
+            if live.contains(o) {
+                *text = text_of(&g.obj(*o).chars);
+            }
+        }
+    });
+}
+
+fn text_of(c: &Characteristics) -> Modification {
+    Modification::SetText {
+        abilities: c.abilities.clone(),
+        text: SmolStr::new(&*c.rules_text),
+    }
+}
+
+/// "As ~ enters, you may exchange his text box and another creature's" (Deadpool, Trading
+/// Card), once applied to an object that's entering: what each of the two gets, of the text
+/// boxes as they were then. How that object and those entering with it enter is worked out as
+/// if the exchange had happened (CR 614.12, 616.2), though it's carried out only as the object
+/// enters ([`settle_exchanges`]).
+#[derive(Clone, Debug)]
+pub struct TextExchanged {
+    pub entering: ObjectId,
+    /// Which of its effects as it enters (`EtbInfo::as_enters`) this is.
+    pub nth: usize,
+    pub parts: Vec<(ObjectId, Vec<Modification>)>,
+}
+
+/// Whether `e` exchanges the text boxes of two objects.
+fn is_exchange(e: &Effect) -> bool {
+    matches!(e, Effect::Modify { mods, .. }
+        if mods.iter().any(|m| matches!(m, Modification::ExchangeText)))
+}
+
+/// Whether `m`'s object is to exchange text boxes with a creature as it enters.
+pub(crate) fn exchanges_text(m: &crate::replacement::MoveEv) -> bool {
+    m.etb.as_enters.iter().any(|(_, e)| is_exchange(e))
+}
+
+/// The new texts of an exchange of text boxes with another creature that `entering` is to make
+/// as it enters (`e`, the `nth` of `EtbInfo::as_enters`), worked out once and noted in
+/// `ZoneState::texts_as_they_enter`. `None` if `e` is another effect. The characteristics are
+/// those of the permanent as it would exist on the battlefield so far.
+pub(crate) fn exchange_as_it_enters(
+    g: &mut Game,
+    entering: ObjectId,
+    nth: usize,
+    ctx: &Ctx,
+    e: &Effect,
+) -> Option<Vec<(ObjectId, Vec<Modification>)>> {
+    let Effect::Modify { what, mods, .. } = e else {
+        return None;
+    };
+    if !is_exchange(e) {
+        return None;
+    }
+    let mut noted = g.zones.texts_as_they_enter.iter().flatten();
+    if let Some(x) = noted.find(|x| x.entering == entering && x.nth == nth) {
+        return Some(x.parts.clone());
+    }
+    let objs = g.eval_sel_objects(what, ctx);
+    let mut parts = exchange_mods(g, &objs, mods).unwrap_or_default();
+    if let [(a, _), (b, _)] = parts[..] {
+        let from = if a == entering { b } else { a };
+        // (Unless that's a text box it gave the other creature itself.)
+        let mut noted = g.zones.texts_as_they_enter.iter().flatten();
+        let gave = noted.any(|x| x.entering == entering && x.parts.iter().any(|p| p.0 == from));
+        for (_, mods) in parts.iter_mut().filter(|p| p.0 == entering && !gave) {
+            for m in mods {
+                if let Modification::SetText { abilities, .. } = m {
+                    of_another(g, entering, from, abilities);
+                }
+            }
+        }
+    }
+    if let Some(noted) = &mut g.zones.texts_as_they_enter {
+        noted.push(TextExchanged {
+            entering,
+            nth,
+            parts: parts.clone(),
+        });
+    }
+    Some(parts)
+}
+
+/// The abilities `to` gets with the text box of `from` are other ones than its own, though they
+/// may read the same (one Deadpool exchanging with another): its own effect having been applied
+/// to its entering (CR 614.5) doesn't keep the one it gets from applying too, as a Clone that
+/// enters as a copy of another applies the effect it gains. Cached, so that they're the same
+/// each time this is worked out.
+fn of_another(g: &Game, to: ObjectId, from: ObjectId, abilities: &mut [Ability]) {
+    static CACHE: OnceLock<Mutex<HashMap<(u64, ObjectId), Ability>>> = OnceLock::new();
+    let own = &g.obj(to).copiable.abilities;
+    for a in abilities {
+        if own.iter().any(|x| x.uid == a.uid) {
+            let mut others = CACHE.get_or_init(Default::default).lock().unwrap();
+            let same = || AbilityDef::with_link(a.kind.clone(), a.text.clone(), a.link);
+            let other = others.entry((a.uid, from)).or_insert_with(same).clone();
+            *a = other;
+        }
+    }
+}
+
+/// The exchanges `m`'s object is to make as it enters are of the text boxes as they were when
+/// its effect was applied, whatever its effects do since: one its new text box gives it can
+/// have it enter as a copy of something (Clone's), or take the other creature away before it
+/// enters (with Mycoloth's, Deadpool can devour Mycoloth).
+pub(crate) fn settle_exchanges(g: &Game, m: &mut crate::replacement::MoveEv) {
+    let noted = g.zones.texts_as_they_enter.iter().flatten();
+    let noted: Vec<&TextExchanged> = noted.filter(|x| x.entering == m.obj).collect();
+    if noted.is_empty() {
+        return;
+    }
+    let effects = std::mem::take(&mut m.etb.as_enters);
+    for (n, (c, e)) in effects.into_iter().enumerate() {
+        let exchange = noted.iter().find(|x| x.nth == n && is_exchange(&e));
+        let (Some(x), Effect::Modify { duration, .. }) = (exchange, &e) else {
+            m.etb.as_enters.push((c, e));
+            continue;
+        };
+        for (to, mods) in &x.parts {
+            let what = match *to == m.obj {
+                true => Sel::This,
+                // (If it's still on the battlefield then.)
+                false => Sel::All(Filter::and(vec![
+                    Filter::Objects(vec![*to]),
+                    Filter::InZone(ZoneKind::Battlefield),
+                ])),
+            };
+            let one = Effect::Modify {
+                what,
+                mods: mods.clone(),
+                duration: duration.clone(),
+            };
+            m.etb.as_enters.push((c.clone(), one));
+        }
+    }
+}
+
 /// "Exchange the text boxes of [two objects]" (CR 612.5): each loses its rules text and
-/// gets the rules text the other had as the effect began (abilities granted by other
-/// effects aren't part of the rules text, CR 612.3). Returns the per-object modification
-/// lists, or `None` if the modifications don't ask for an exchange of two objects.
+/// gets the rules text the other had as the effect began ("the previous rules text of the
+/// other", CR 701.12h; [`rules_texts`]). Returns the per-object modification lists, or
+/// `None` if the modifications don't ask for an exchange of two objects.
 pub fn exchange_mods(
-    g: &Game,
+    g: &mut Game,
     objs: &[crate::types::ObjectId],
     mods: &[Modification],
 ) -> Option<Vec<(crate::types::ObjectId, Vec<Modification>)>> {
     if !mods.iter().any(|m| matches!(m, Modification::ExchangeText)) || objs.len() != 2 {
         return None;
     }
-    let text = |o: crate::types::ObjectId| {
-        let c = crate::card_parts::values_in_use(g, o);
-        Modification::SetText {
-            abilities: c.abilities,
-            text: SmolStr::new(&*c.rules_text),
-        }
-    };
+    let texts = rules_texts(g, objs);
     let rest: Vec<Modification> = mods
         .iter()
         .filter(|m| !matches!(m, Modification::ExchangeText))
         .cloned()
         .collect();
     let mut a = rest.clone();
-    a.push(text(objs[1]));
+    a.push(texts[1].clone());
     let mut b = rest;
-    b.push(text(objs[0]));
+    b.push(texts[0].clone());
     Some(vec![(objs[0], a), (objs[1], b)])
 }
 

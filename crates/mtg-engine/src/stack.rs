@@ -2489,12 +2489,7 @@ impl Game {
     /// countered by a spell or ability an opponent controlled"). Returns false if it can't
     /// be countered.
     pub fn counter_by(&mut self, id: ObjectId, cause: crate::event_causes::Cause) -> bool {
-        if !self.is_live(id) || self.obj(id).zone != Zone::Stack {
-            return false;
-        }
-        if self.cant_be_countered(id)
-            || crate::game_rules::cant_be_countered_by(self, id, cause.obj)
-        {
+        if !self.could_be_countered(id, cause.obj) {
             return false;
         }
         // A replacement of the counter event itself ("If a spell or ability you control
@@ -2512,6 +2507,15 @@ impl Game {
             by: cause.by,
         });
         true
+    }
+
+    /// Whether the spell or ability `id` is on the stack and can be countered by `by`, the spell
+    /// or ability that would counter it.
+    pub(crate) fn could_be_countered(&self, id: ObjectId, by: Option<ObjectId>) -> bool {
+        self.is_live(id)
+            && self.obj(id).zone == Zone::Stack
+            && !self.cant_be_countered(id)
+            && !crate::game_rules::cant_be_countered_by(self, id, by)
     }
 
     pub fn cant_be_countered(&self, id: ObjectId) -> bool {
