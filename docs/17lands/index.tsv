@@ -22,7 +22,7 @@ costs	Aragorn, Company Leader	4 mana; ours 3	4 of 83	board	{1} put into a mana a
 costs	Geralf's Masterpiece	7 mana; ours 5	4 of 76	board	{2} put into Terrarion, a mana ability that costs mana; such abilities aren't listed
 costs	Mindwrack Demon	6 mana; ours 4	4 of 62	board	{2} put into Terrarion, a mana ability that costs mana; such abilities aren't listed
 costs	Hamlet Captain	4 mana; ours 2	4 of 166	board	{2} put into Terrarion, a mana ability that costs mana; such abilities aren't listed
-costs	Nurturing Pixie	3 mana; ours 1	4 of 102	board	{2} more: a card plotted, or a permanent returned and cast again, isn't told apart from the spell
+costs	Nurturing Pixie	3 mana; ours 1	4 of 102	dataset	4 spells of 102 with {2} more; perhaps a card plotted, which isn't listed
 costs	Split Up	5 mana; ours 3	4 of 98	dataset	4 spells of 98 with {2} more; nothing in the columns tells for what
 costs	Arbiter of Woe	12 mana; ours 6	4 of 195	dataset	twice the cost, as Monstrous Emergence
 costs	Holo-Engineer	6 mana; ours 4	4 of 159	dataset	4 spells of 159 with {2} more; nothing in the columns tells for what

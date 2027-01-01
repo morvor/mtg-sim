@@ -85,9 +85,9 @@ The 38, each in the index:
 
 - **Arena wrong: Cayth, Famed Mechanist** ({1}{U}{R}{W}), 3 mana in 18 of the 27 half-turns in which nothing else was cast, often from exactly three lands on turn 3. All 18 are of June 11 to 18, 2024, and all 9 for 4 mana of June 19 and later:
   Arena charged the wrong cost for the first week and mended it. (The dates were looked at once, by hand; the tool doesn't read them.)
-- *The boards* (24 amounts, 285 spells): waterbend paid as the spell resolves (Waterbending Lesson, 94), a chosen card type (Arachne, Psionic Weaver; Stenn), levels (Artist's Talent), a companion's {3}, tokens that attack (Static
+- *The boards* (23 amounts, 281 spells): waterbend paid as the spell resolves (Waterbending Lesson, 94), a chosen card type (Arachne, Psionic Weaver; Stenn), levels (Artist's Talent), a companion's {3}, tokens that attack (Static
   Snare), and mana put into mana abilities that cost mana, which aren't listed (Terrarion: seven cards of SIR at exactly {2} more).
-- *The dataset* (13 amounts, 55 spells): spells with an additional cost at exactly twice their cost, and 3 to 6 spells of a card with {1} to {3} more that nothing in the columns explains.
+- *The dataset* (14 amounts, 59 spells): spells with an additional cost at exactly twice their cost, and 3 to 6 spells of a card with {1} to {3} more that nothing in the columns explains (the cards have no such cost, and no permanent there changes it, so the sum has another payment in it: inferred, not shown).
 
 Zeros: 2 to 5% of the spells of many cards have no mana, and about 40% of the *user's own* spells of mana value 7 or more in some files, with the lands for it there; almost never the opponent's.
 
@@ -99,7 +99,7 @@ Amounts we offer and Arena's players never paid say nothing by themselves (a kic
 
 **The older files leave out triggers that go on the stack together.** Due with another trigger of the same player, 9.8 to 29.3% are missing in DMU, KTK, LCI, LTR, MH3, MKM, MOM, OTJ and SIR (games up to about the middle of 2024) and at most
 1.5% in the other fifteen; due alone, 0 to 5% in the first and at most 2% in the others. The boards show that they resolved: two Clues or two Spawn from triggers of which neither is listed. 93 abilities are missing at least three times
-and more often than enters triggers of their files; all were looked at, and are this, or the board (a transformed permanent, a creature that died before the permanent came).
+and more often than enters triggers of their files; the most frequent ones and those missing when due alone were looked at one by one, and are this, or the board (a transformed permanent, a creature that died before the permanent came).
 
 The other way, 18,310 abilities were listed with one card there that has them, and 635 of those (77 abilities) weren't triggered by what was played here: conditions the columns don't tell (36), the word a Siege
 was given, blinks and reanimations, flash in the other turn, equipment and counters.
@@ -112,7 +112,7 @@ was given, blinks and reanimations, flash in the other turn, equipment and count
 | requirements and restrictions | 178,540 | 198 | 67 |
 | blocks | 594,232 | 4,344 | 137 blocked what they can't, 120 blocked by what can't, 336 no legal way for so many |
 
-56,347 more are counted apart, since another card there may explain them. All that recur are explained: defenders and others that attack under a condition (Surveillance Phantasm, Mechan Shieldmate, Patchwork Beastie), haste with a condition, backs
+56,347 more are counted apart, since another card there may explain them. The cards with the largest shares were looked at, and are explained: defenders and others that attack under a condition (Surveillance Phantasm, Mechan Shieldmate, Patchwork Beastie), haste with a condition, backs
 of double-faced cards that transformed in the turn, face-down cards listed as the card they are, artifacts made creatures. Each creature that *must* attack did in 97 to 99.9% of the half-turns in which the engine says so.
 
 ## 5. Do the checks bite?
