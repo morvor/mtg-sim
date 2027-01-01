@@ -325,7 +325,7 @@ impl CardDef {
                     .collect()
             })
             .unwrap_or_default();
-        CardDef {
+        let mut card = CardDef {
             oracle_id: c.oracle_id.clone(),
             name: SmolStr::new(&c.name),
             layout,
@@ -355,7 +355,9 @@ impl CardDef {
                 .collect(),
             attraction_lights: c.attraction_lights.clone().unwrap_or_default(),
             alternate_name: c.flavor_name.as_deref().map(SmolStr::new),
-        }
+        };
+        crate::card_parts::note(&mut card);
+        card
     }
 
     /// A hand-built card for tests and custom content.

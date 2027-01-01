@@ -4776,6 +4776,7 @@ impl Game {
                 by: p,
                 stack_obj: Some(id),
                 opening_hand: false,
+                inside: None,
             });
         }
         // CR 602.2b, 601.2b: how each Phyrexian symbol of the cost that will be paid

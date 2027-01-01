@@ -3881,7 +3881,7 @@ impl Game {
                 let mut c = ctx.clone();
                 c.event = Some(event_info_of(&ev));
                 self.repl_context.push(applied.to_vec());
-                self.rider_scope(|g| g.exec(&effect, &mut c));
+                self.rider_scope(|g| crate::reveal::until_done(g, |g| g.exec(&effect, &mut c)));
                 self.repl_context.pop();
                 vec![ev]
             }
@@ -3993,7 +3993,7 @@ impl Game {
         let outer_statics =
             (!crate::draw_rules::draws_cards(effect)).then(|| self.open_batch_statics(true));
         self.repl_context.push(applied.to_vec());
-        self.rider_scope(|g| g.exec(effect, c));
+        self.rider_scope(|g| crate::reveal::until_done(g, |g| g.exec(effect, c)));
         self.repl_context.pop();
         if let Some(outer) = outer_statics {
             self.close_batch_statics(outer);
