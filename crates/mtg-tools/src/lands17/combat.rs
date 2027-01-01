@@ -1,0 +1,257 @@
+//! Check (c): attacks and blocks that were made and our engine would refuse.
+//!
+//! The board is the one the turn began with, the lands played and the permanents cast since,
+//! which can't attack yet. Which creature blocked which isn't told, so blocks are refused only
+//! when no way of blocking those attackers with those creatures is legal.
+
+use super::board::{self, Board, World};
+use super::rows::HalfTurn;
+use super::{Spot, Tally};
+use mtg_engine::combat::{
+    attack_declaration_legal, attack_options, attack_requirements, block_declaration_legal,
+    block_options, AttackerInfo,
+};
+use mtg_engine::game::Game;
+use mtg_engine::keywords::KeywordKind;
+use mtg_engine::turn::Step;
+use mtg_engine::types::*;
+use std::collections::BTreeMap;
+
+/// The most ways of blocking tried.
+const WAYS: usize = 400;
+
+/// The active player's board before combat: what they had, and what they cast.
+pub fn before_combat(world: &World, s: &Spot, step: Step) -> Board {
+    let a = s.now.active;
+    let boards = [0, 1].map(|p| s.before.board(p).collect::<Vec<u32>>());
+    let mut b = board::build(world, [&boards[0], &boards[1]], s.before.life, a, step);
+    for x in &s.now.lands_played {
+        b.put(a, &world.card(*x));
+    }
+    for x in s.now.creatures_cast.iter().chain(&s.now.noncreatures_cast) {
+        if let Some(o) = b.put(a, &world.card(*x)) {
+            let g = &mut b.t.g;
+            let turn = g.turn.number;
+            let o = &mut g.objects[o.0 as usize];
+            o.summoning_sick = true;
+            o.entered_turn = turn;
+        }
+    }
+    b.t.g.dirty = true;
+    b.t.g.recompute();
+    b
+}
+
+/// The permanents of a player the ids are of: each once, those that can attack first.
+/// `None` for one that isn't there.
+pub fn find(b: &Board, p: usize, ids: &[u32]) -> Vec<Option<ObjectId>> {
+    let mut used = Vec::new();
+    ids.iter()
+        .map(|id| {
+            let mut those: Vec<ObjectId> = (b.placed.iter())
+                .filter(|(q, x, o)| *q == p && x == id && !used.contains(o))
+                .map(|(.., o)| *o)
+                .collect();
+            those.sort_by_key(|o| b.t.g.obj(*o).summoning_sick);
+            let o = those.first().copied()?;
+            used.push(o);
+            Some(o)
+        })
+        .collect()
+}
+
+/// Checks the attack and the blocks of a half-turn, adding to the two tallies.
+pub fn check(world: &World, s: &Spot, attacks: &mut Tally, blocks: &mut Tally) {
+    let t = s.now;
+    if t.attacked.is_empty() {
+        return;
+    }
+    let (a, d) = (t.active, 1 - t.active);
+    let mut b = before_combat(world, s, Step::DeclareAttackers);
+    let found = find(&b, a, &t.attacked);
+    let defender = Entity::Player(PlayerId(d as u8));
+    let mut all = true;
+    let mut decl = Vec::new();
+    for (id, o) in t.attacked.iter().zip(&found) {
+        let card = world.card(*id);
+        let why = match o {
+            None if card.def.is_none() => "unknown here",
+            None => "wasn't there before combat",
+            Some(o) => {
+                let ob = b.t.g.obj(*o);
+                match b.t.g.can_attack(*o) {
+                    true => "",
+                    false if !ob.is_creature() => "not a creature",
+                    false if ob.has_keyword(KeywordKind::Defender) => "defender",
+                    false if ob.summoning_sick && !ob.has_keyword(KeywordKind::Haste) => {
+                        "came this turn, no haste"
+                    }
+                    false => "can't attack",
+                }
+            }
+        };
+        attacks.add(&card, why, s);
+        match o {
+            Some(o) if why.is_empty() => decl.push((*o, defender)),
+            _ => all = false,
+        }
+    }
+    if all {
+        let g = &b.t.g;
+        let options = attack_options(g);
+        if !attack_declaration_legal(g, &options, &decl) {
+            let why = match attack_requirements(g).is_empty() {
+                true => "the attack as a whole: a restriction",
+                false => "the attack as a whole: a requirement",
+            };
+            attacks.add_all(
+                world,
+                (b.placed.iter().filter(|(p, ..)| *p == a)).map(|(_, id, _)| *id),
+                &format!("{why}{}", culprits(g)),
+                s,
+            );
+        }
+    }
+    check_blocks(world, s, &mut b, blocks);
+}
+
+/// The names of the permanents with a requirement or restriction on attacks, for a report.
+fn culprits(g: &Game) -> String {
+    let mut names: Vec<String> = (g.all_restrictions().iter())
+        .filter_map(|(src, ..)| src.map(|x| g.obj(x).chars.name.to_string()))
+        .collect();
+    names.sort();
+    names.dedup();
+    match names.is_empty() {
+        true => String::new(),
+        false => format!(" ({})", names.join(", ")),
+    }
+}
+
+/// Puts the attackers in combat.
+pub fn set_attack(g: &mut Game, attackers: &[ObjectId]) {
+    let active = g.turn.active;
+    let defender = PlayerId(1 - active.0);
+    let c = g.combat.get_or_insert_with(Default::default);
+    c.attacking_player = Some(active);
+    c.attacking_players = vec![active];
+    c.defending_players = vec![defender];
+    c.attackers_declared = true;
+    c.any_attackers = true;
+    for x in attackers {
+        let target = Some(Entity::Player(defender));
+        c.attackers.push(AttackerInfo {
+            id: *x,
+            target,
+            original_target: target,
+            declared: true,
+            blocked: false,
+            blockers: vec![],
+            band: None,
+            defending_player: Some(defender),
+        });
+    }
+    g.dirty = true;
+    g.recompute();
+}
+
+fn check_blocks(world: &World, s: &Spot, b: &mut Board, blocks: &mut Tally) {
+    let t: &HalfTurn = s.now;
+    if t.blocking.is_empty() || t.blocked.is_empty() {
+        return;
+    }
+    let (a, d) = (t.active, 1 - t.active);
+    let everyone: Vec<u32> = t.blocked.iter().chain(&t.unblocked).copied().collect();
+    // A creature that came otherwise (a token made this turn, one with flash) is put there.
+    for (p, ids) in [(a, &everyone), (d, &t.blocking)] {
+        let found = find(b, p, ids);
+        for (id, o) in ids.iter().zip(found) {
+            if o.is_none() && b.put(p, &world.card(*id)).is_none() {
+                // One we don't know: whether it can be blocked, or block, isn't known.
+                return;
+            }
+        }
+    }
+    let attackers = find(b, a, &everyone);
+    let blockers = find(b, d, &t.blocking);
+    let (Some(attackers), Some(blockers)) = (
+        attackers.into_iter().collect::<Option<Vec<_>>>(),
+        blockers.into_iter().collect::<Option<Vec<_>>>(),
+    ) else {
+        return;
+    };
+    // A Vehicle that fought was crewed.
+    for x in attackers.iter().chain(&blockers) {
+        let o = &mut b.t.g.objects[x.0 as usize];
+        if !o.chars.is(CardType::Creature) {
+            o.base.card_types.insert(CardType::Creature);
+        }
+    }
+    b.to_step(a, Step::DeclareBlockers);
+    set_attack(&mut b.t.g, &attackers);
+    let g = &b.t.g;
+    let blocked = &attackers[..t.blocked.len()];
+    let can: Vec<Vec<ObjectId>> = (blockers.iter())
+        .map(|x| blocked.iter().copied().filter(|a| g.can_block(*x, *a)).collect())
+        .collect();
+    let mut fine = true;
+    for (i, id) in t.blocking.iter().enumerate() {
+        let why = match can[i].is_empty() {
+            true => "blocked what it can't block",
+            false => "",
+        };
+        fine &= why.is_empty();
+        blocks.add(&world.card(*id), why, s);
+    }
+    for (i, id) in t.blocked.iter().enumerate() {
+        let why = match can.iter().any(|v| v.contains(&blocked[i])) {
+            true => "",
+            false => "was blocked by what can't block it",
+        };
+        fine &= why.is_empty();
+        blocks.add(&world.card(*id), why, s);
+    }
+    if fine && !some_way(g, PlayerId(d as u8), &blockers, blocked, &can) {
+        let ids = t.blocked.iter().chain(&t.blocking).copied();
+        blocks.add_all(world, ids, "no way to block so is legal", s);
+    }
+}
+
+/// Whether some declaration in which each blocker blocks one of the attackers it can (two,
+/// where there are more attackers than blockers) and each attacker is blocked is legal.
+fn some_way(
+    g: &Game,
+    defender: PlayerId,
+    blockers: &[ObjectId],
+    blocked: &[ObjectId],
+    can: &[Vec<ObjectId>],
+) -> bool {
+    let options = block_options(g, &[defender]);
+    // Each blocker's choices: one attacker, or all it can block.
+    let choices: Vec<Vec<Vec<ObjectId>>> = (can.iter())
+        .map(|v| {
+            let mut c: Vec<Vec<ObjectId>> = v.iter().map(|a| vec![*a]).collect();
+            if blocked.len() > blockers.len() && v.len() > 1 {
+                c.push(v.clone());
+            }
+            c
+        })
+        .collect();
+    let ways: usize = choices.iter().map(Vec::len).product();
+    // Too many to try: not judged.
+    if ways > WAYS {
+        return true;
+    }
+    (0..ways).any(|mut n| {
+        let mut decl = Vec::new();
+        let mut got: BTreeMap<ObjectId, usize> = BTreeMap::new();
+        for (x, c) in blockers.iter().zip(&choices) {
+            for a in &c[n % c.len()] {
+                decl.push((*x, *a));
+                *got.entry(*a).or_default() += 1;
+            }
+            n /= c.len();
+        }
+        blocked.iter().all(|a| got.contains_key(a)) && block_declaration_legal(g, &options, &decl)
+    })
+}

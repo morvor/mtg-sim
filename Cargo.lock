@@ -433,6 +433,7 @@ dependencies = [
 name = "mtg-tools"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "mtg-api",
  "mtg-combat-ref",
  "mtg-costs-ref",

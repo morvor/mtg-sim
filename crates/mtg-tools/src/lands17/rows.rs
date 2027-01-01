@@ -1,0 +1,279 @@
+//! A game of 17lands' replay data: one row, a few dozen columns for each half-turn.
+//!
+//! The columns are named `<user|oppo>_turn_<N>_<what>`: whose turn it is, which of that
+//! player's turns (up to 30), and what; an `<what>` about one player's things names the
+//! player too (`user_mana_spent`, `eot_oppo_creatures_in_play`). The logging player ("user") is
+//! player 0 here, the opponent player 1. Lists of cards and abilities are Arena's ids with
+//! `|` between them. The row also has the draft's id and time: they aren't read.
+
+use super::csv::Record;
+
+/// The turns of a player that have columns.
+pub const TURNS: usize = 30;
+
+/// What one half-turn's columns say. `[x; 2]` is by player.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HalfTurn {
+    /// Whose turn it is.
+    pub active: usize,
+    /// Which of that player's turns (from 1).
+    pub number: usize,
+    pub lands_played: Vec<u32>,
+    /// Permanent spells the active player cast. The other player's (with flash) aren't told.
+    pub creatures_cast: Vec<u32>,
+    pub noncreatures_cast: Vec<u32>,
+    pub instants_cast: [Vec<u32>; 2],
+    /// The activated and triggered abilities each player had on the stack.
+    pub abilities: [Vec<u32>; 2],
+    pub attacked: Vec<u32>,
+    pub blocked: Vec<u32>,
+    pub unblocked: Vec<u32>,
+    pub blocking: Vec<u32>,
+    pub killed_combat: [Vec<u32>; 2],
+    pub killed_other: [Vec<u32>; 2],
+    pub discarded: Vec<u32>,
+    pub mana: [f64; 2],
+    /// At the end of the turn.
+    pub lands: [Vec<u32>; 2],
+    pub creatures: [Vec<u32>; 2],
+    pub noncreatures: [Vec<u32>; 2],
+    pub life: [f64; 2],
+    /// The user's hand, and how many cards the opponent's has.
+    pub hand: Vec<u32>,
+    pub opponent_hand: f64,
+}
+
+impl HalfTurn {
+    /// The permanents a player has at the end of the turn.
+    pub fn board(&self, player: usize) -> impl Iterator<Item = u32> + '_ {
+        [&self.lands, &self.creatures, &self.noncreatures]
+            .into_iter()
+            .flat_map(move |v| v[player].iter().copied())
+    }
+    /// The spells a player cast that the columns tell of.
+    pub fn cast(&self, player: usize) -> Vec<u32> {
+        let mut out = self.instants_cast[player].clone();
+        if player == self.active {
+            out.extend(self.creatures_cast.iter().chain(&self.noncreatures_cast));
+        }
+        out
+    }
+}
+
+/// A game.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Game {
+    /// In the order played.
+    pub turns: Vec<HalfTurn>,
+}
+
+/// What a column fills in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Field {
+    LandsPlayed,
+    CreaturesCast,
+    NoncreaturesCast,
+    Instants(usize),
+    Abilities(usize),
+    Attacked,
+    Blocked,
+    Unblocked,
+    Blocking,
+    KilledCombat(usize),
+    KilledOther(usize),
+    Discarded,
+    Mana(usize),
+    Lands(usize),
+    Creatures(usize),
+    Noncreatures(usize),
+    Life(usize),
+    Hand,
+    OpponentHand,
+}
+
+fn field(what: &str) -> Option<Field> {
+    use Field::*;
+    let (eot, rest) = match what.strip_prefix("eot_") {
+        Some(r) => (true, r),
+        None => (false, what),
+    };
+    // Whose, for the columns that say so.
+    let (p, rest) = match (rest.strip_prefix("user_"), rest.strip_prefix("oppo_")) {
+        (Some(r), _) => (Some(0), r),
+        (_, Some(r)) => (Some(1), r),
+        _ => (None, rest),
+    };
+    Some(match (eot, p, rest) {
+        (false, None, "lands_played") => LandsPlayed,
+        (false, None, "creatures_cast") => CreaturesCast,
+        (false, None, "non_creatures_cast") => NoncreaturesCast,
+        (false, None, "creatures_attacked") => Attacked,
+        (false, None, "creatures_blocked") => Blocked,
+        (false, None, "creatures_unblocked") => Unblocked,
+        (false, None, "creatures_blocking") => Blocking,
+        (false, None, "cards_discarded") => Discarded,
+        (false, Some(p), "instants_sorceries_cast") => Instants(p),
+        (false, Some(p), "abilities") => Abilities(p),
+        (false, Some(p), "creatures_killed_combat") => KilledCombat(p),
+        (false, Some(p), "creatures_killed_non_combat") => KilledOther(p),
+        (false, Some(p), "mana_spent") => Mana(p),
+        (true, Some(p), "lands_in_play") => Lands(p),
+        (true, Some(p), "creatures_in_play") => Creatures(p),
+        (true, Some(p), "non_creatures_in_play") => Noncreatures(p),
+        (true, Some(p), "life") => Life(p),
+        (true, Some(0), "cards_in_hand") => Hand,
+        (true, Some(1), "cards_in_hand") => OpponentHand,
+        _ => return None,
+    })
+}
+
+/// The columns read, from a file's header.
+pub struct Columns {
+    on_play: usize,
+    num_turns: usize,
+    /// Each column, with the half-turn it's about: (whose, turn - 1).
+    turns: Vec<(usize, usize, usize, Field)>,
+}
+
+impl Columns {
+    /// `None` when it isn't the header of a file of replay data.
+    pub fn new(header: &Record) -> Option<Columns> {
+        let mut turns = Vec::new();
+        let (mut on_play, mut num_turns) = (None, None);
+        for (i, name) in header.iter().enumerate() {
+            match name {
+                "on_play" => on_play = Some(i),
+                "num_turns" => num_turns = Some(i),
+                _ => {}
+            }
+            let (whose, rest) = match (
+                name.strip_prefix("user_turn_"),
+                name.strip_prefix("oppo_turn_"),
+            ) {
+                (Some(r), _) => (0, r),
+                (_, Some(r)) => (1, r),
+                _ => continue,
+            };
+            let Some((n, what)) = rest.split_once('_') else {
+                continue;
+            };
+            let (Ok(n), Some(f)) = (n.parse::<usize>(), field(what)) else {
+                continue;
+            };
+            if (1..=TURNS).contains(&n) {
+                turns.push((i, whose, n - 1, f));
+            }
+        }
+        (!turns.is_empty()).then_some(Columns {
+            on_play: on_play?,
+            num_turns: num_turns?,
+            turns,
+        })
+    }
+
+    /// Reads a game. Only as many turns as it lasted.
+    pub fn game(&self, row: &Record) -> Game {
+        let lasted = number(row.get(self.num_turns)) as usize;
+        let lasted = lasted.clamp(0, TURNS);
+        let first = match row.get(self.on_play) {
+            "True" => 0,
+            _ => 1,
+        };
+        // In the order played: the first player's turn n, then the other's.
+        let mut turns: Vec<HalfTurn> = (0..lasted * 2)
+            .map(|i| HalfTurn {
+                active: if i % 2 == 0 { first } else { 1 - first },
+                number: i / 2 + 1,
+                ..Default::default()
+            })
+            .collect();
+        for &(i, whose, n, f) in &self.turns {
+            let at = n * 2 + usize::from(whose != first);
+            let Some(t) = turns.get_mut(at) else { continue };
+            let cell = row.get(i);
+            if cell.is_empty() {
+                continue;
+            }
+            use Field::*;
+            let list = match f {
+                LandsPlayed => &mut t.lands_played,
+                CreaturesCast => &mut t.creatures_cast,
+                NoncreaturesCast => &mut t.noncreatures_cast,
+                Instants(p) => &mut t.instants_cast[p],
+                Abilities(p) => &mut t.abilities[p],
+                Attacked => &mut t.attacked,
+                Blocked => &mut t.blocked,
+                Unblocked => &mut t.unblocked,
+                Blocking => &mut t.blocking,
+                KilledCombat(p) => &mut t.killed_combat[p],
+                KilledOther(p) => &mut t.killed_other[p],
+                Discarded => &mut t.discarded,
+                Lands(p) => &mut t.lands[p],
+                Creatures(p) => &mut t.creatures[p],
+                Noncreatures(p) => &mut t.noncreatures[p],
+                Hand => &mut t.hand,
+                Mana(p) => {
+                    t.mana[p] = number(cell);
+                    continue;
+                }
+                Life(p) => {
+                    t.life[p] = number(cell);
+                    continue;
+                }
+                OpponentHand => {
+                    t.opponent_hand = number(cell);
+                    continue;
+                }
+            };
+            list.extend(cell.split('|').filter_map(|x| x.parse::<u32>().ok()));
+        }
+        Game { turns }
+    }
+}
+
+fn number(cell: &str) -> f64 {
+    cell.parse().unwrap_or(0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::csv::Reader;
+    use super::*;
+
+    #[test]
+    fn a_row_is_a_game_in_the_order_played() {
+        let text = "draft_id,on_play,num_turns,user_turn_1_lands_played,user_turn_1_creatures_cast,\
+            user_turn_1_oppo_mana_spent,user_turn_1_eot_user_creatures_in_play,\
+            user_turn_1_eot_oppo_cards_in_hand,oppo_turn_1_oppo_instants_sorceries_cast,\
+            oppo_turn_1_user_abilities,oppo_turn_1_eot_oppo_life,user_turn_2_lands_played,\"deck_A, B\"\n\
+            x,False,1,7,8|9,2.0,8|9|8,6.0,11,12|13,17.0,99,1\n\
+            x,True,2,7,,,,,,,,99,1\n";
+        let mut r = Reader::new(text.as_bytes());
+        let cols = Columns::new(&r.read().unwrap().unwrap()).unwrap();
+        let g = cols.game(&r.read().unwrap().unwrap());
+        assert_eq!(g.turns.len(), 2, "turns past the last aren't read");
+        let [theirs, mine] = &g.turns[..] else {
+            panic!()
+        };
+        assert_eq!((theirs.active, theirs.number), (1, 1));
+        assert_eq!(theirs.instants_cast, [vec![], vec![11]]);
+        assert_eq!(theirs.abilities, [vec![12, 13], vec![]]);
+        assert_eq!(theirs.life, [0.0, 17.0]);
+        assert_eq!(theirs.cast(1), [11]);
+        assert_eq!((mine.active, mine.number), (0, 1));
+        assert_eq!(mine.mana, [0.0, 2.0]);
+        assert_eq!(mine.cast(0), [8, 9]);
+        assert_eq!(mine.board(0).collect::<Vec<_>>(), [8, 9, 8]);
+        assert_eq!(mine.opponent_hand, 6.0);
+        let g = cols.game(&r.read().unwrap().unwrap());
+        let order: Vec<_> = g.turns.iter().map(|t| (t.active, t.number)).collect();
+        assert_eq!(order, [(0, 1), (1, 1), (0, 2), (1, 2)]);
+        assert_eq!(g.turns[2].lands_played, [99]);
+    }
+
+    #[test]
+    fn another_file_has_no_such_columns() {
+        let mut r = Reader::new("id,text\n".as_bytes());
+        assert!(Columns::new(&r.read().unwrap().unwrap()).is_none());
+    }
+}

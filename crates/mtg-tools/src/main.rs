@@ -50,6 +50,8 @@
 //! * `arena-replay <log or replay json>... [--grp-map FILE]... [--every-state] [--verbose]` — compares our
 //!   engine with MTG Arena's on recorded games (client logs, 17lands replay exports): static
 //!   characteristics at each turn's start and combat damage steps (see `arena/mod.rs`).
+//! * `lands17 <replay_data csv.gz>... [--check costs|triggers|combat] [--report DIR]` — compares our
+//!   engine with MTG Arena per card over 17lands' public replay data (see `lands17/mod.rs`).
 //! * `layers-diff [--snapshots DIR] [--stress] [--games N] [--state FILE]` — differential
 //!   test of the layer system against the clean-room reference `mtg-layers-ref` (see
 //!   `layers_diff/mod.rs`).
@@ -78,6 +80,7 @@ mod combat_diff;
 mod costs_diff;
 mod forge_compare;
 mod game_guard;
+mod lands17;
 mod layers_diff;
 mod record_guard;
 mod referent_sweep;
@@ -1532,6 +1535,7 @@ fn main() {
         Some("verified") => verified::run(&args[1..], repo_root()),
         Some("forge-compare") => forge_compare::run(&args[1..]),
         Some("arena-replay") => arena::run(&args[1..]),
+        Some("lands17") => lands17::run(&args[1..]),
         Some("layers-diff") => layers_diff::run(&args[1..]),
         Some("combat-diff") => combat_diff::run(&args[1..]),
         Some("costs-diff") => costs_diff::run(&args[1..]),
@@ -1540,7 +1544,7 @@ fn main() {
         Some("xmage-tests") => xmage_tests::run(&args[1..]),
         Some("referent-sweep") => referent_sweep::run(&args[1..]),
         _ => {
-            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|layers-diff|combat-diff|costs-diff|settle-diff|stack-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|rulesguru-coverage|roundtrip|verified|forge-compare|xmage-tests|referent-sweep> [--write PATH] [--check]");
+            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|lands17|layers-diff|combat-diff|costs-diff|settle-diff|stack-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|rulesguru-coverage|roundtrip|verified|forge-compare|xmage-tests|referent-sweep> [--write PATH] [--check]");
             std::process::exit(2);
         }
     }

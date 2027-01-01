@@ -4,6 +4,7 @@
 use super::build::{self, arena_chars, our_chars, seat_player, Built, Placed};
 use super::cards::CardMap;
 use super::state::{obj, Annotation, ArenaState};
+use crate::lands17::texts;
 use mtg_engine::decision::{Action, Agent, Answer, Decision};
 use mtg_engine::events::Event;
 use mtg_engine::game::Game;
@@ -20,17 +21,30 @@ pub enum Outcome {
     Diverged { compared: usize, diffs: Vec<String> },
 }
 
+/// What the checks count besides what differs.
+#[derive(Clone, Debug, Default)]
+pub struct Notes {
+    /// Permanents whose creature types were brought up to date first
+    /// ([`build::update_subtypes`]).
+    pub outdated: usize,
+    /// Abilities of permanents compared by their texts (17lands' `abilities.csv`).
+    pub abilities: usize,
+    /// Those whose ids have no text there.
+    pub untexted: usize,
+    /// Those worded differently: permanent, Arena's text, ours.
+    pub reworded: BTreeMap<(String, String, String), usize>,
+}
+
 /// (A): build our game from Arena's state and compare every real permanent's
 /// characteristics (power/toughness, card types, supertypes, subtypes, colors, keywords)
 /// and controller.
 #[cfg(test)]
 pub fn static_check(s: &ArenaState, cards: &CardMap) -> Outcome {
-    static_check_with(s, cards, &mut 0)
+    static_check_with(s, cards, &mut Notes::default())
 }
 
-/// [`static_check`], also counting in `outdated` the permanents whose creature types were
-/// brought up to date first ([`build::update_subtypes`]).
-pub fn static_check_with(s: &ArenaState, cards: &CardMap, outdated: &mut usize) -> Outcome {
+/// [`static_check`], also counting in `notes`.
+pub fn static_check_with(s: &ArenaState, cards: &CardMap, notes: &mut Notes) -> Outcome {
     let mut b = match build::build(s, cards) {
         Ok(b) => b,
         Err(e) => return Outcome::Skipped(e),
@@ -39,7 +53,7 @@ pub fn static_check_with(s: &ArenaState, cards: &CardMap, outdated: &mut usize) 
     if !combat.attackers.is_empty() {
         set_combat(&mut b, s, &combat);
     }
-    let (compared, diffs) = compare_permanents(&b, s, outdated);
+    let (compared, diffs) = compare_permanents(&b, s, cards, notes);
     if compared == 0 {
         return Outcome::Skipped("no real permanents".into());
     }
@@ -53,7 +67,12 @@ pub fn static_check_with(s: &ArenaState, cards: &CardMap, outdated: &mut usize) 
 /// Compares the characteristics of every real permanent, as Arena has them in `s` and as
 /// our game `b` built from it computes them: the number of permanents compared, and what
 /// differs.
-fn compare_permanents(b: &Built, s: &ArenaState, outdated: &mut usize) -> (usize, Vec<String>) {
+fn compare_permanents(
+    b: &Built,
+    s: &ArenaState,
+    cards: &CardMap,
+    notes: &mut Notes,
+) -> (usize, Vec<String>) {
     let mut compared = 0;
     let mut diffs = Vec::new();
     for (id, p) in &b.placed {
@@ -61,8 +80,9 @@ fn compare_permanents(b: &Built, s: &ArenaState, outdated: &mut usize) -> (usize
             continue;
         }
         compared += 1;
-        let (d, old) = differences(b, s, *id);
-        *outdated += old as usize;
+        let (mut d, old) = differences(b, s, *id);
+        notes.outdated += old as usize;
+        d.extend(ability_differences(b, s, cards, *id, notes));
         if !d.is_empty() {
             diffs.push(format!("{}: {}", b.name(*id), d.join("; ")));
         }
@@ -112,6 +132,47 @@ fn differences(b: &Built, s: &ArenaState, id: u32) -> (Vec<String>, bool) {
         d.push(format!("controller Arena {controller:?} ours {ours:?}"));
     }
     (d, old)
+}
+
+/// The abilities of a permanent that only Arena's has or only ours, by their texts. An
+/// ability worded differently is one ability; one of ours may be one of Arena's whose text
+/// isn't known.
+fn ability_differences(
+    b: &Built,
+    s: &ArenaState,
+    cards: &CardMap,
+    id: u32,
+    notes: &mut Notes,
+) -> Vec<String> {
+    if cards.abilities.is_empty() {
+        return vec![];
+    }
+    let chars = &b.t.g.obj(b.ours[&id]).chars;
+    let types = texts::type_line(chars);
+    let mut untexted = 0;
+    let mut theirs = BTreeSet::new();
+    for n in build::ability_numbers(&s.objects[&id]) {
+        match cards.abilities.get(&n) {
+            Some(t) => {
+                theirs.insert(texts::key(t, "CARDNAME", &types));
+            }
+            None => untexted += 1,
+        }
+    }
+    let ours = texts::our_keys(&chars.abilities);
+    notes.abilities += theirs.len();
+    notes.untexted += untexted;
+    let (pairs, only_theirs, mut only_ours) = texts::pair_up(&theirs, &ours);
+    for (t, o) in pairs {
+        *notes.reworded.entry((b.name(id), t, o)).or_default() += 1;
+    }
+    if only_ours.len() <= untexted {
+        only_ours.clear();
+    }
+    let all = [("Arena", only_theirs), ("ours", only_ours)];
+    (all.into_iter().filter(|(_, v)| !v.is_empty()))
+        .map(|(who, v)| format!("abilities only {who}: {v:?}"))
+        .collect()
 }
 
 /// Combat as Arena's objects have it.
@@ -397,7 +458,7 @@ pub fn combat_check_with(
     if odd_copy {
         return Outcome::Skipped("a token copy with exceptions".into());
     }
-    let (mut compared, mut diffs) = compare_permanents(&b, pre, &mut 0);
+    let (mut compared, mut diffs) = compare_permanents(&b, pre, cards, &mut Notes::default());
     for d in &mut diffs {
         d.insert_str(0, "before damage: ");
     }

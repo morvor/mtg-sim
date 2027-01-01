@@ -62,7 +62,7 @@ impl Placed {
         matches!(
             self,
             Placed::Real {
-                via: Via::Vanilla,
+                via: Via::Vanilla | Via::Described,
                 ..
             } | Placed::Real { copy: true, .. }
         )
@@ -301,6 +301,23 @@ fn proxy_def(o: &Value) -> Arc<CardDef> {
     Arc::new(CardDef::custom(proxy_chars(o)))
 }
 
+/// A token's definition from Arena's characteristics and the texts of its abilities; `None`
+/// when one has no text or our compiler doesn't read it. Its name comes from 17lands' list.
+fn described(o: &Value, cards: &CardMap) -> Option<Arc<CardDef>> {
+    let mut ch = proxy_chars(o);
+    ch.abilities.clear();
+    for n in ability_numbers(o) {
+        match keyword_of(n) {
+            Some(k) => ch.abilities.push(keyword_ability(k)),
+            None => ch.abilities.extend(cards.ability(n)?.iter().cloned()),
+        }
+    }
+    if let Some(l) = obj::grp(o).and_then(|g| cards.lands.get(&g)) {
+        ch.name = l.name.as_str().into();
+    }
+    Some(Arc::new(CardDef::custom(ch)))
+}
+
 fn proxy_chars(o: &Value) -> Characteristics {
     let mut ch = Characteristics {
         name: format!("Arena proxy {}", obj::u(o, "instanceId").unwrap_or(0)).into(),
@@ -530,16 +547,31 @@ fn identify(s: &ArenaState, id: u32, o: &Value, cards: &CardMap) -> Placed {
         true => (obj::grp(o).and_then(|g| cards.tokens.get(&g)?.as_deref()))
             .map(|own| (own, Via::KnownToken)),
     };
+    let plain_name = |own: &Value| {
+        format!(
+            "{}/{} {} token",
+            obj::stat(own, "power").unwrap_or(0),
+            obj::stat(own, "toughness").unwrap_or(0),
+            subs.join(" ")
+        )
+    };
     if let Some((own, via)) = own.filter(|(own, _)| token && only_keywords(own)) {
         return Placed::Real {
-            name: format!(
-                "{}/{} {} token",
-                obj::stat(own, "power").unwrap_or(0),
-                obj::stat(own, "toughness").unwrap_or(0),
-                subs.join(" ")
-            ),
+            name: plain_name(own),
             via,
             def: proxy_def(own),
+            back: false,
+            copy: false,
+        };
+    }
+    // One with other abilities, each of whose texts is known and compiles.
+    if let Some((own, def)) =
+        (own.filter(|_| token)).and_then(|(own, _)| Some((own, described(own, cards)?)))
+    {
+        return Placed::Real {
+            name: plain_name(own),
+            via: Via::Described,
+            def,
             back: false,
             copy: false,
         };
@@ -591,7 +623,7 @@ struct Carried {
 /// `None` when a permanent the effect applies to can't be rebuilt. A `LayeredEffect`
 /// without any of the types that say what it changes is Arena's mark of a merged
 /// permanent (mutate, CR 731).
-fn carried(s: &ArenaState, a: &Annotation, on: u32) -> Option<Carried> {
+fn carried(s: &ArenaState, cards: &CardMap, a: &Annotation, on: u32) -> Option<Carried> {
     let mut mods = Vec::new();
     let mut uncertain_pt = false;
     let mut control = false;
@@ -601,8 +633,12 @@ fn carried(s: &ArenaState, a: &Annotation, on: u32) -> Option<Carried> {
             "ControllerChanged" => control = true,
             "AddAbility" => {
                 for v in a.details.get("grpid").filter(|v| !v.is_empty())? {
-                    let k = keyword_of(u32::try_from(v.as_u64()?).ok()?)?;
-                    mods.push(Modification::AddAbility(keyword_ability(k)));
+                    let n = u32::try_from(v.as_u64()?).ok()?;
+                    let given = match keyword_of(n) {
+                        Some(k) => vec![keyword_ability(k)],
+                        None => cards.ability(n)?.to_vec(),
+                    };
+                    mods.extend(given.into_iter().map(Modification::AddAbility));
                 }
             }
             // The detail named by the object's id says which abilities it lost.
@@ -683,7 +719,7 @@ pub fn classify(s: &ArenaState, cards: &CardMap) -> Classes {
                 let Some(Placed::Real { name, .. }) = placed.get(x) else {
                     continue;
                 };
-                if let Some(c) = carried(s, a, *x) {
+                if let Some(c) = carried(s, cards, a, *x) {
                     if !c.mods.is_empty() {
                         given.entry(*x).or_default().extend(c.mods);
                     }
@@ -720,7 +756,7 @@ pub fn classify(s: &ArenaState, cards: &CardMap) -> Classes {
                 continue;
             };
             if def.faces[0].chars.has_keyword(KeywordKind::Riot) {
-                if let Some(c) = carried(s, a, *x) {
+                if let Some(c) = carried(s, cards, a, *x) {
                     given.entry(*x).or_default().extend(c.mods);
                 }
             }
@@ -870,6 +906,7 @@ pub fn build(s: &ArenaState, cards: &CardMap) -> Result<Built, Reason> {
         ours.insert(*id, x);
     }
     // Counters and attachments, from the persistent annotations.
+    let mut attached = Vec::new();
     for a in s.persistent.values() {
         if a.is("Counter") {
             let n = obj::count(a.int("count").unwrap_or(0));
@@ -931,7 +968,15 @@ pub fn build(s: &ArenaState, cards: &CardMap) -> Result<Built, Reason> {
                 continue;
             };
             t.g.objects[src_o.0 as usize].attached_to = Some(to);
+            attached.push(src_o);
         }
+    }
+    // What becoming attached does by itself (an Equipment with reconfigure stops being a
+    // creature, CR 702.151b).
+    t.g.dirty = true;
+    t.g.recompute();
+    for x in attached {
+        mtg_engine::kw::became_attached(&mut t.g, x);
     }
     for (x, mods) in given {
         // One effect each, in the order Arena numbers them.
