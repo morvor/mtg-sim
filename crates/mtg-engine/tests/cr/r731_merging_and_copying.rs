@@ -287,6 +287,13 @@ fn a_face_down_component_under_a_face_up_one_contributes_no_abilities() {
     t.g.recompute();
     let all = starrix(&[Flying, Reach, Trample, Vigilance]);
     assert_eq!(looks(&t, angel), all);
+    // Nor does a flip card, whose two sides a merged permanent can use.
+    let mut t = TestGame::new(2);
+    let akki = t.battlefield(P0, "Akki Lavarunner");
+    assert!(turn_face_down(&mut t.g, akki));
+    mutate_with(&mut t, P0, "Gemrazer", akki, true);
+    assert_eq!(looks(&t, akki), gemrazer);
+    assert_eq!(t.obj(akki).copiable.abilities.len(), 4);
     // A copy effect on the face-down creature isn't seen either.
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");

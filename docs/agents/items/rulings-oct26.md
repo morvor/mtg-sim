@@ -89,6 +89,6 @@ Resistance; its mana value stays 3.
 
 Nothing of its own. Star Trek Commander's texts are all cited (Merciful Mandate's and U.S.S. Defiant's by cards7-combat, with further situations in
 `tests/rulings/r_oct26_4_mandate.rs`), and so is Oracle of the Alpha's joke about Yargle. The review found the cards' neighbours less right than the cards:
-copies of merged, flipped and double-faced permanents (`tests/cr/r731_merging_and_copying.rs`, `tests/rulings/r_oct26_4_review.rs`; two rare cases left in
-`docs/agents/engine-gaps.md`) and cards revealed instead of a draw (`tests/actions/a701_020_reveal.rs`). The 6 texts still OPEN are older ones, each with its
+copies of merged, flipped and double-faced permanents (`tests/cr/r731_merging_and_copying.rs`, `tests/rulings/r_oct26_4_review.rs`), of Rooms (a door unlocked later) and with a Room or a flip card under another
+component (`card_parts.rs`), and cards revealed instead of a draw (`tests/actions/a701_020_reveal.rs`). The 6 texts still OPEN are older ones, each with its
 reason in `docs/rulings-uncovered.tsv`: Attempted Murder, Clown Car, Drop Tower, Invoke the Firemind, Lore Seeker and Tenacious Pup.

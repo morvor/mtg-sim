@@ -3494,15 +3494,3 @@ next clean-room agent there: only one may edit the crate, and another session (r
   change makes a new one) and the whole log, so it grows with the length of the game. In the forced game of `docs/turing-machine/README.md` (release build) one takes 3.7 ms after 50 steps of the machine (2,200 objects) and
   26.5 ms after 300 (9,400 objects); with 3.5 castings a step that's 93 of a step's 490 ms by then (13 of 60 stacks sampled there were in it), and over half of what a step has slowed down (340 ms at the start). An ordinary
   game has far fewer objects: its decks' cards and one more for each zone change. Objects behind an `Arc`, copied as they change, would make every copy of the game cheap, those of the castability checks (`with_card_gone`, `spell_characteristics`) too.
-
-## Left by rulings-oct26-4 (Dec 31)
-
-- **A copy of a merged permanent with a flipped flip card under its topmost component** (S; found by the item's review; `merge.rs`, `flip.rs`): Gemrazer on
-  top of a flipped Akki Lavarunner has Tok-Tok's abilities (731.2h), and so does a Clone of it, though the Clone isn't flipped. By 707.3 ("as modified by the
-  copy's status") it should have Akki Lavarunner's, and Tok-Tok's once it flips. A copy of a flip card, or of a merged permanent with one on top, is right
-  (`flip::unflipped_copy_values`); the copiable values don't say which of the abilities come from which of the components under it.
-- **A Room under another component keeps its locked halves' abilities** (S; found by the item's review; `merge.rs`, `rooms.rs`): with Gemrazer merged onto a
-  Room that Opalescence made a creature, the permanent has the abilities of both doors, though the shared type line's static abilities (709.5) come along
-  (702.140e) and leave it without the rules text of a door that isn't unlocked. `rooms::apply_locks` looks only at the card on top; a Room on top of other
-  components is right. Same cause as the point above: a copy of the merged permanent, with no door unlocked, should have neither door's abilities, and its
-  copiable values don't say which are whose. One mark on an ability for the side of its card it belongs to (flipped or not, left or right door) would do for both.
