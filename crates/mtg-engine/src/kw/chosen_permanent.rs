@@ -71,7 +71,8 @@ impl Choice {
             let mut left = cost.clone();
             take_off(&mut left, less);
             let size = std::cmp::Reverse(less.mana_value());
-            (left.mana_value(), size, for_mana.contains(c))
+            let makes_mana = for_mana.iter().any(|s| s.obj == *c);
+            (left.mana_value(), size, makes_mana)
         });
         let mut all: Vec<(Option<ObjectId>, ManaCost)> = by_size
             .into_iter()
