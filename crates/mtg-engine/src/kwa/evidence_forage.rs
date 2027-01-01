@@ -156,7 +156,9 @@ pub fn collect_evidence(g: &mut Game, p: PlayerId, n: u32, src: Option<ObjectId>
 }
 
 /// `p` collects evidence N without exiling the cards `excluded`. The cards they choose must
-/// be some that `fits` allows (those that leave enough for the rest of a cost).
+/// be some that `fits` allows (those that leave enough for the rest of a cost). By default they're
+/// those planned, if it's for a mana ability that a payment was planned with
+/// ([`crate::mana_abilities::PlannedMana`]).
 pub(crate) fn collect_evidence_without(
     g: &mut Game,
     p: PlayerId,
@@ -169,23 +171,35 @@ pub(crate) fn collect_evidence_without(
         return false;
     }
     let gy = exilable(g, p, excluded);
+    let valid = |g: &Game, picked: &[ObjectId]| {
+        let mut distinct = picked.to_vec();
+        distinct.sort();
+        distinct.dedup();
+        distinct.len() == picked.len()
+            && picked.iter().all(|c| gy.contains(c))
+            && total_mana_value(g, picked) >= n
+            && fits(g, picked)
+            && (g.mana_planned.as_ref()).is_none_or(|m| m.leaves_enough(g, picked))
+    };
+    let planned = g.mana_planned.as_ref().map(|m| m.evidence.clone());
+    let planned = planned.filter(|cards| !cards.is_empty() && valid(g, cards));
+    let (mut cards, mut least) = (gy.clone(), usize::from(n > 0));
+    if let Some(planned) = &planned {
+        cards.sort_by_key(|c| !planned.contains(c));
+        least = fewest_cards(g, &gy, n).len();
+    }
     let picked = g.ask_objects(
         p,
         src,
         &format!("Collect evidence {n}: exile cards with total mana value {n} or greater"),
-        gy.clone(),
-        u32::from(n > 0),
+        cards,
+        least as u32,
         gy.len() as u32,
     );
-    let mut distinct = picked.clone();
-    distinct.sort();
-    distinct.dedup();
-    let valid = distinct.len() == picked.len()
-        && picked.iter().all(|c| gy.contains(c))
-        && total_mana_value(g, &picked) >= n
-        && fits(g, &picked);
-    let chosen = if valid {
+    let chosen = if valid(g, &picked) {
         picked
+    } else if let Some(planned) = planned {
+        planned
     } else {
         // Fall back to the cards with the highest mana values (the fewest cards), or to those
         // that leave the most for other evidence.
