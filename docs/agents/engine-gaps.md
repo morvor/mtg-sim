@@ -3551,3 +3551,10 @@ Each was worked out by an investigator and checked by a skeptic against the CR, 
   rulings of Solemnity, Suncleanser, Blightbeetle and Blossombind let a player choose a replacement that can't be carried out, and have to be named).
 - Entries and tests without an engine change: Koh, the Face Stealer (98%); Corpse Augur with dredge (90%); Savage Beating outside combat (75%; its row says `out-of-scope`); Arena of Glory under Damping Sphere (95%); a note for The Madcap Jester; and
   Dunks' post in `impossible-choice-options-not-offered` and `unenterable-aura-not-chosen` quoted whole (D 3mfdd6vejtk24: "That seems like an oversight to me that we should fix").
+
+## Found by deep-review-jan1-a (Jan 1), older than the item
+
+- **A copy of Metamorphic Alteration makes no copies** (613.2a, 613.8a): Metamorphic Alteration's effect is a static ability's copy effect. `static_copy.rs` (`collect`) looks for such abilities before any copy effect is applied, so a permanent that
+  has one only from a copy effect makes none. Tried: Copy Enchantment enters as a copy of Metamorphic Alteration, the chosen creature is Hill Giant, it enchants Serra Angel: the Angel stays Serra Angel and should be Hill Giant. The copy effect that gives the
+  ability has to be applied first (613.8a: it changes the existence of the other), with the later timestamp of `copied-static-ability-timestamped-from-the-copy-effect`. The same goes for Paleontologist's Pick-Axe // Dinosaur Headdress. The layer
+  export (`layers_export.rs`) has to follow.

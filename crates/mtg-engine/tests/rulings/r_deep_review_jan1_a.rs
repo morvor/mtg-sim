@@ -99,9 +99,9 @@ fn gemrazer_over_and_under_wing_shredder_through_a_day_and_a_night() {
         let mut t = TestGame::new(2);
         t.g.set_day(false);
         let it = t.battlefield(P0, "Bird Admirer // Wing Shredder");
+        t.settle();
         let cult = t.battlefield(P0, "Cult of the Waxing Moon");
         let celestus = t.battlefield(P0, "The Celestus");
-        t.settle();
         mutate_onto(&mut t, P0, "Gemrazer", "GGC", it, on_top);
         let check = |t: &TestGame, (name, pt, types): Looks, bound: &str, wolves: usize| {
             assert_eq!((name_of(t, it).as_str(), t.pt(it)), (name, pt));
