@@ -3082,6 +3082,7 @@ Two errors in Grand Melee, both older than the item, that its review found by re
 
 - **The number of tokens one effect creates isn't bounded** (S; found by reading `create_tokens`, not played): with thirty Doubling Seasons one token becomes 2^30, which exhausts the memory. Mana made at
   once is bounded since this item's review (`mana-made-at-once-capped`); tokens want the same, with a provisional entry of its own, or a count kept instead of an object for each.
+  **Done (engine-fixes-dec25-1, Dec 31):** one creation makes at most 16,384 (`tokens-made-at-once-capped`, provisional; `token_limit.rs`).
 - **What triggers when a player activates an ability can't see which mana ability it was** (S-M; 602.2, 605.3): `Event::AbilityActivated` has no ability for one, so "or activate an ability with {X} in its
   activation cost" (Magus Lucea Kane), "if that ability's activation cost contains {X}" (Unbound Flourishing) and "if mana from a Treasure was spent to activate it" (Vazi, Keen Negotiator) never hold.
   XMage's `ManaAbilityActivationTriggersTest` plays the three.
@@ -3197,6 +3198,9 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   grows with about the square of the tokens (a dev build: 243 tokens 1 s, 729 7 s, 2,187 63 s), as the board's characteristics are worked out again for each that
   enters. A random game with decks of Quark, Humble Proprietor (a Treasure each upkeep), Academy Manufactor and Mirrormind Crown (which copies the Manufactor)
   stops as a hang with seven of them, 2,187 tokens, on a board that has 150 already. The number of tokens is right.
+  **Done (engine-fixes-dec25-1, Dec 31):** tokens that are alike are worked out once (`alike_tokens.rs`) unless an effect modifies how they enter, and the
+  time grows with their number: 2,187 in 48 ms, 1.6 s before (a release build; docs/BENCHMARKS.md). Still worked out one by one: tokens that an effect
+  does something to as they enter (tapped by Authority of the Consuls, a counter from Renata), those with a choice to make, and more than 16 kinds at once.
 
 ## Left by rulesguru-rg08 (Dec 25)
 
@@ -3293,7 +3297,7 @@ All S, and older than the item.
 - **A mana ability's amount that depends on the characteristics of a creature that counts the zone a spell is cast from** (Vhal, Candlekeep Researcher
   with a toughness set by the cards in a graveyard) still counts the card while castability is judged: the layers know no card about to be cast. The cast
   is then reversed (`castability-is-optimistic`). The same for Mul Daya Channelers' mana ability while the land card on top of the library is itself
-  what's cast (Zoetic Cavern face down, with Future Sight). `Game::with_card_gone` has what the permanents are without the card, but
+  what's cast (Zoetic Cavern face down, with Future Sight). `card_gone::CardGone` has what the permanents are without the card, but
   `can_begin_cast_checking` (`casting.rs`) asks it only when the game as it is says no: a card can be cast if either says so.
 - **A cost with improvise and mana of any type** (a monocolored hybrid symbol under "mana of any type can be spent"): the symbol becomes one paid with any
   one mana, so its {2} isn't offered to improvise, delve or assist. Only a missing way to pay, where every land already pays with one mana.
@@ -3455,6 +3459,18 @@ All S, and older than the item.
   "returned this way" is read as what the last instruction that moved cards moved (`vars::IT`), whatever that instruction does. The pool's cards with another
   instruction between the two are read right.
 
+## Left by the review of engine-fixes-dec25-1, points 1, 2, 4 and 6 (Dec 31), older than the item
+
+- **Role tokens that one instruction creates for several creatures enter one after another** (XS): "for each of them, create a Monster Role token
+  attached to it" (Become Brutes) should create them at the same time (CR 608.2f), as every other "for each" instruction's tokens are now. What a token is
+  attached to as it enters is one field for the whole creation (`Game::token_attach`), so `simultaneous.rs` doesn't plan `Effect::CreateTokenAttached`.
+  They're looked at together for triggers all the same, and no Role changes how another enters (CR 614.12), so no card in the pool is known to show it.
+- **Tokens created one after another, a number of times, have no bound** (S): `tokens-made-at-once-capped` is about one creation. "Investigate that many
+  times" (Piper Wright, Publick Reporter; Lonis, Genetics Expert), "populate X times" (Full Flowering) and "incubate 3 X times" (Progenitor Exarch) are a
+  creation each time, so with a number in the millions the engine goes on until time or memory is up. Found by reading, not played.
+- **A token that isn't a creature is asked what it attacks** (XS, the question only): the Food that Peregrin Took adds to tapped and attacking tokens is
+  asked about as they are, though it never attacks (CR 506.3a), and so is any other permanent that isn't a creature put onto the battlefield attacking.
+
 ## Register entries that rest on tumblr.com or tappedout.net (engine-fixes-dec25-1)
 
 These sites shut out Anthropic's crawler, so nothing new is read there. Every other citation of them was dropped from the register; these two stay until another source is found
@@ -3493,4 +3509,4 @@ next clean-room agent there: only one may edit the crate, and another session (r
 - **Each casting copies the whole game in order to be undone** (M, speed only; `cast_with_option` in `casting.rs`, CR 734.1). The copy has every object that ever existed (`Game::objects` never shrinks, as each zone
   change makes a new one) and the whole log, so it grows with the length of the game. In the forced game of `docs/turing-machine/README.md` (release build) one takes 3.7 ms after 50 steps of the machine (2,200 objects) and
   26.5 ms after 300 (9,400 objects); with 3.5 castings a step that's 93 of a step's 490 ms by then (13 of 60 stacks sampled there were in it), and over half of what a step has slowed down (340 ms at the start). An ordinary
-  game has far fewer objects: its decks' cards and one more for each zone change. Objects behind an `Arc`, copied as they change, would make every copy of the game cheap, those of the castability checks (`with_card_gone`, `spell_characteristics`) too.
+  game has far fewer objects: its decks' cards and one more for each zone change. Objects behind an `Arc`, copied as they change, would make every copy of the game cheap, those of the castability checks (`CardGone`, `spell_characteristics`) too.

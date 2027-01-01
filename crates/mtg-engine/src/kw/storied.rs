@@ -31,6 +31,10 @@ pub fn has_enduring_story(g: &Game, p: PlayerId) -> bool {
 /// Sagas, and/or legendary permanents an enduring story; reapplies continuous effects if
 /// anyone got one (CR 702.195c).
 fn check(g: &mut Game) {
+    // (Nearly always none.)
+    if !g.permanents().any(|o| o.has_keyword(KeywordKind::Storied)) {
+        return;
+    }
     // Per controller: whether they control a permanent with storied, and how many
     // artifacts, Sagas, and/or legendary permanents they control.
     let mut seen: Vec<(PlayerId, bool, usize)> = Vec::new();
@@ -77,7 +81,10 @@ impl KeywordRules for Storied {
     }
 
     fn on_event(&self, g: &mut Game, _ev: &Event) {
-        check(g);
+        // (What was checked at the event before is as it was.)
+        if !g.timing.same_board {
+            check(g);
+        }
     }
 
     fn static_state_checks(&self, g: &mut Game) {
