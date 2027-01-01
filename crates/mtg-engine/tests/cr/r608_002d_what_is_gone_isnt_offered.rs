@@ -6,6 +6,7 @@
 //! "Move any number of counters" is a number up to how many there are that can be moved. Found by
 //! the reviews of items rulings-notes-1 and rulings-notes-3.
 
+use crate::r506_common::custom_card;
 use crate::r603_audit_common::{supported, tokens_named};
 use mtg_engine::events::MoveCause;
 use mtg_engine::keywords::KeywordKind;
@@ -612,6 +613,27 @@ fn a_second_transformation_is_ignored_but_was_chosen() {
     assert_eq!(t.obj_now(ratchet).chars.name, "Ratchet, Rescue Racer");
     let back = rings.iter().filter(|r| t.on_battlefield(**r));
     assert_eq!(back.count(), 1);
+    // So with a creature that transforms (no card today has those words): one card is drawn.
+    let text =
+        "At the beginning of your upkeep, you may transform this creature. When you do, draw a card.";
+    let front = custom_card("Test Wolf", "Creature — Human", Some((1, 1)), text);
+    let mut def = (*card("Delver of Secrets")).clone();
+    def.faces[0].chars = front.faces[0].chars.clone();
+    let mut t = TestGame::new(2);
+    let wolf = t.custom(P0, def, Zone::Battlefield);
+    let resonator = t.battlefield(P0, "Strionic Resonator");
+    t.lands(P0, "Swamp", 2);
+    to_upkeep(&mut t);
+    let ability = *t.g.stack.last().expect("triggered");
+    t.activate(P0, resonator, 0, &[e(ability)]).expect("copied");
+    t.resolve();
+    assert_eq!(t.stack_len(), 2);
+    for _ in 0..2 {
+        t.answer_yes(P0, true);
+    }
+    t.resolve_all();
+    assert_eq!(t.obj_now(wolf).chars.name, "Insectile Aberration");
+    assert_eq!(t.hand_size(P0), 1);
 }
 
 #[test]
