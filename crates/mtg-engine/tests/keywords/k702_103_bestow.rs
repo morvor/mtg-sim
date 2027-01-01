@@ -178,6 +178,7 @@ fn cast_normally_or_put_onto_the_battlefield_it_is_a_creature() {
 #[test]
 fn a_bestowed_aura_spell_with_an_illegal_target_resolves_as_a_creature() {
     cr!("702.103e");
+    rulesguru!(5679);
     ruling!(
         "Boon Satyr",
         "Unlike other Aura spells, an Aura spell with bestow still resolves if its target is illegal."
@@ -256,6 +257,55 @@ fn a_bestowed_aura_attached_illegally_becomes_unattached_and_a_creature() {
     assert!(t.obj(r).is_creature());
     // An ordinary Aura would have been put into its owner's graveyard.
     assert!(!t.in_graveyard(P0, "Nyxborn Rollicker"));
+}
+
+/// Without an enchant ability an Aura can't legally enchant anything: it's put into its owner's
+/// graveyard, but a bestowed one becomes unattached and a creature, still without abilities.
+#[test]
+fn a_bestowed_aura_that_loses_its_enchant_ability_becomes_a_creature() {
+    cr!("702.103f", "303.4c", "704.5m", "613.1f");
+    interp!("aura-without-enchant-enchants-nothing");
+    ruling!(
+        "Immovable Rod",
+        "it will lose its enchant ability and be put into its owner's graveyard because it can't legally enchant anything"
+    );
+    assert_supported("Immovable Rod");
+    for bestowed in [true, false] {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let card = if bestowed {
+            bestow_rollicker(&mut t, bears).0
+        } else {
+            // "Enchant creature. Enchanted creature gets +1/+2."
+            t.lands(P0, "Plains", 1);
+            let c = t.hand(P0, "Holy Strength");
+            t.cast(P0, c).target(bears).go();
+            c
+        };
+        t.resolve_all();
+        let aura = t.g.current(card);
+        assert_eq!(t.obj(aura).attached_to, Some(Entity::Object(bears)));
+        assert_eq!(t.pt(bears), if bestowed { (3, 3) } else { (3, 4) });
+        // "{3}{W}, {T}: For as long as this artifact remains tapped, another target permanent
+        // loses all abilities and can't attack or block."
+        let rod = t.battlefield(P1, "Immovable Rod");
+        t.lands(P1, "Plains", 4);
+        t.g.turn.priority = Some(P1);
+        t.activate(P1, rod, 0, &[Entity::Object(aura)])
+            .expect("the Rod");
+        t.resolve_all();
+        assert_eq!(t.pt(bears), (2, 2));
+        assert_eq!(t.on_battlefield(aura), bestowed);
+        assert_eq!(t.in_graveyard(P0, "Holy Strength"), !bestowed);
+        if bestowed {
+            let o = t.obj(aura);
+            assert_eq!(o.attached_to, None);
+            assert!(!is_bestowed(&t.g, aura) && o.is_creature());
+            assert!(o.chars.has_subtype("Satyr") && !o.chars.has_subtype("Aura"));
+            assert!(o.chars.abilities.is_empty());
+            assert_eq!(t.pt(aura), (1, 1));
+        }
+    }
 }
 
 #[test]

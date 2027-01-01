@@ -80,6 +80,8 @@ fn the_sides_agree_where_the_rules_are_plain() {
         // (A choice between effects the reference sees no difference between isn't one.)
         "discard_with_two_madness_abilities",
         "circle_of_solace_and_a_creature_of_every_type",
+        // (A choice made before the move, as the spell resolved.)
+        "adventure_exiled_by_one_of_two_opponents_effects",
     ] {
         agrees(name);
     }

@@ -108,6 +108,7 @@ fn delve_applies_after_the_total_cost_is_determined() {
 #[test]
 fn delve_works_with_an_alternative_cost() {
     cr!("702.66b");
+    rulesguru!(596);
     ruling!(
         "Treasure Cruise",
         "Because delve isn't an alternative cost, it can be used in conjunction with alternative costs, such as flashback."

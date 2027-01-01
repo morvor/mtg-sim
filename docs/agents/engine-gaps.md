@@ -3465,11 +3465,6 @@ All S, and older than the item.
   reference's input has a fixed number and kind, so groups with Spark Double, Moritte of the Frost, Dominion Saboteur or Undercover Operative are counted as
   skipped (`crates/mtg-replace-compare/README.md`). The number for the choice made could be taken from the log once the copy is chosen.
 
-## Left by rulesguru-6 (Dec 30)
-
-- **Eight questions not fetched**: 6477, 6514, 6670, 6886, 7167, 7233, 7419 and 7758 (the site refused further requests, HTTP 429). They stay
-  `open` in `docs/rulesguru/index.tsv` and in batch `rg-11`; how to ask for them: `docs/agents/items/rulesguru.md`.
-
 ## Left by mana-payment-question (Dec 30, reviewed Jan 1)
 
 - **What convoke, improvise and delve pay is settled before the payments are offered** (S-M): the player is asked first what to tap or exile, then which
@@ -3598,3 +3593,9 @@ These came up beside answers of Wizards' rules people (`docs/wizards-answers/ind
 - **The direction chosen for a permanent that has become a copy of another one** (S; 607.5a; `seats.rs`, `resolve_side`): Mystic Barrier's and Pramikon, Sky Rampart's "nearest opponent in the last chosen direction" is the last direction chosen for
   the permanent, whichever of its abilities it was chosen for. The other restrictions that refer to a choice go by the choice for their own linked ability (`choices::bind_restriction`). It takes two of them and a copy effect to see it.
 - **Library of Leng** and the discards that a resolving spell or ability asks for as a cost: the user's decision of Dec 24 stands against T 3mdlcxfxcbk27, and the user has been asked ("Left by engine-fixes-dec23-6" above).
+
+## Left by rulesguru-7, second half (Jan 1)
+
+- **The hidden-cards property leaves out the face-down components of a face-up merged permanent** (XS; older; `crates/mtg-api/src/hidden.rs`, `hidden_variant`).
+  It exchanges the cards of face-down permanents, spells and exiled cards with cards of a library and looks whether anything a player is shown changes, but
+  doesn't do so for a card that lies face down under one that mutated onto it, so it wouldn't notice if that card were shown.

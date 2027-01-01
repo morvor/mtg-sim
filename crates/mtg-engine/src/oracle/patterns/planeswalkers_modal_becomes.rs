@@ -44,10 +44,17 @@ fn split_duration(l: &str) -> (Duration, &str) {
 }
 
 /// "still a [type]" (CR 205.1b): the object keeps all its prior card types, subtypes and
-/// supertypes; the new ones are added. Returns None for modifications that can't keep them.
+/// supertypes; the new ones are added. But "a [creature type] artifact creature" replaces
+/// its creature types all the same (Mishra's Factory; register
+/// `typed-artifact-creature-replaces-creature-types-though-still-a-land`). Returns None for
+/// modifications that can't keep them.
 pub(crate) fn retain_prior_types(mods: Vec<Modification>) -> Option<Vec<Modification>> {
     let mut out = Vec::new();
     let mut changes_types = false;
+    let artifact_creature = mods.iter().any(|m| {
+        matches!(m, Modification::AddTypes(t)
+            if t.contains(&CardType::Artifact) && t.contains(&CardType::Creature))
+    });
     for m in mods {
         match m {
             Modification::SetTypes { types, subtypes } => {
@@ -61,7 +68,7 @@ pub(crate) fn retain_prior_types(mods: Vec<Modification>) -> Option<Vec<Modifica
                 changes_types = true;
                 out.push(m);
             }
-            Modification::RemoveAllCreatureTypes => {}
+            Modification::RemoveAllCreatureTypes if !artifact_creature => {}
             Modification::SetBasicLandType(_) | Modification::RemoveTypes(_) => return None,
             other => out.push(other),
         }
