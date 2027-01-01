@@ -1782,7 +1782,8 @@ impl Game {
                             self,
                             o,
                             ctx.controller,
-                            among.as_ref().map(|f| (f, &*ctx)),
+                            among.as_ref(),
+                            ctx,
                         ),
                     };
                     if !made.is_empty() {

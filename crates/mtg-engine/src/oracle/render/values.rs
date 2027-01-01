@@ -1543,11 +1543,11 @@ impl Renderer<'_> {
             };
         }
         // "if another opponent controls one or more nonland permanents that spell could
-        // target": an opponent other than the controller of what the spell targets.
+        // target": an opponent other than the controller of what the spell targeted.
         if let (Filter::And(v), false) = (f, negated) {
             let other_than_targeted = |x: &Filter| {
                 matches!(x, Filter::Not(n) if matches!(n.as_ref(), Filter::ControlledByPlayer(p)
-                    if matches!(p.as_ref(), PlayerRef::ControllerOf(s) if matches!(s.as_ref(), Sel::All(t) if matches!(t, Filter::TargetOf(ts) if matches!(ts.as_ref(), Sel::TriggerSpell))))))
+                    if matches!(p.as_ref(), PlayerRef::ControllerOf(s) if matches!(s.as_ref(), Sel::TriggerSpellTargets))))
             };
             if v.iter().any(other_than_targeted)
                 && v.iter()
