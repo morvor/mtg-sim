@@ -2640,6 +2640,9 @@ impl Tx<'_> {
                 if !ex.is_empty() {
                     copy.insert("except".into(), J::Object(ex));
                 }
+                // No copy effect applied to it later (`FaceExceptions` are how it was created),
+                // so what it gives is as old as the object (CR 613.7a).
+                m.insert("timestamp".into(), json!(g.obj(target).created_at));
                 m.insert("affects".into(), json!({ "objects": [oid(target)] }));
                 m.insert("mods".into(), json!([{ "copy": copy }]));
             }

@@ -106,6 +106,41 @@ fn invalid_answers_get_an_error_and_are_asked_again() {
 }
 
 #[test]
+fn a_payment_is_offered_by_what_it_costs() {
+    cr!("601.2g");
+    interp!("automatic-mana-payment");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    t.battlefield(P0, "Caves of Koilos");
+    let pet = t.battlefield(P0, "Blood Pet");
+    let spell = t.hand(P0, "Disfigure");
+    // Its target, and then the payment.
+    let s = scripted(&[r#"{"indices": [0]}"#, r#"{"index": 1}"#]);
+    let agent = ProtocolAgent::new(P0, s.clone(), any_cards());
+    let other = mtg_engine::decision::PassiveAgent;
+    t.g.set_agents(vec![Box::new(agent), Box::new(other)]);
+    t.g.cast_spell(P0, spell, Default::default()).unwrap();
+    let seen = s.seen.lock().unwrap();
+    assert_eq!(seen.len(), 2);
+    let asked = &seen[1];
+    assert_eq!(asked.kind, "payment");
+    assert_eq!(asked.prompt, "Choose how to pay {B} for Disfigure");
+    let options = asked.options.iter();
+    let options: Vec<_> = options
+        .map(|o| (o.text.as_str(), o.life, o.takes.clone()))
+        .collect();
+    assert_eq!(
+        options,
+        [
+            ("1 damage from Caves of Koilos", Some(1), vec![]),
+            ("sacrifice Blood Pet", Some(0), vec![pet.0]),
+        ]
+    );
+    assert!(!t.on_battlefield(pet));
+    assert_eq!(t.life(P0), 20);
+}
+
+#[test]
 fn too_many_invalid_answers_fall_back_to_the_default() {
     interp!("external-agent-invalid-answers");
     let t = TestGame::new(2);

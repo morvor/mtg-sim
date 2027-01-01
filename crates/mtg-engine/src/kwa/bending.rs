@@ -21,6 +21,7 @@ use crate::casting::CastOption;
 use crate::decision::{Answer, Decision};
 use crate::keywords::{Keyword, KeywordKind};
 use crate::mana::{CostNeed, ManaCost};
+use crate::mana_abilities::price::{at_the_least, Price};
 use crate::object::{CastMethod, FaceState, ObjKind};
 use crate::replacement::{EtbInfo, MoveEv};
 use crate::types::counters;
@@ -213,7 +214,7 @@ inventory::submit! { KeywordActionRegistration(&Earthbend) }
 /// those that couldn't make mana now (`source` last among them), then those with a mana ability
 /// that taps or sacrifices them (fewest mana first). Tapping one of the latter for waterbend
 /// pays {1} but gives up the mana it would make: a permanent tapped for mana, or sacrificed for
-/// mana, can't also be tapped for waterbend (CR 118.3, 701.67a).
+/// mana, can't also be tapped for waterbend (CR 118.3, 701.67a). Those that don't untap are last.
 fn tappable(g: &Game, p: PlayerId, source: Option<ObjectId>, taps_source: bool) -> Vec<ObjectId> {
     let sources = crate::mana_abilities::mana_sources(g, p, None);
     let mana_made = |id: ObjectId| {
@@ -232,6 +233,7 @@ fn tappable(g: &Game, p: PlayerId, source: Option<ObjectId>, taps_source: bool) 
     free.sort_by_key(|c| Some(*c) == source);
     makers.sort_by_key(|c| mana_made(*c));
     free.append(&mut makers);
+    free.sort_by_key(|c| g.doesnt_untap(*c));
     free
 }
 
@@ -409,23 +411,28 @@ fn to_tap(pool: &[ObjectId], count: usize) -> CostNeed {
 /// `p` chooses which artifacts and creatures to tap for the "waterbend {N}" parts of `cost`,
 /// paid for `src` (CR 701.67a). They're tapped as the cost is paid, after mana abilities are
 /// activated (CR 601.2g-h), so they can't make the mana that pays the rest: `payable` gives, if
-/// that can be paid, what it leaves to tap. If it can't be with those chosen, and by default:
-/// only what the mana available can't pay, first artifacts and creatures that couldn't make mana
-/// (sparing the source), then the others. `None` if nothing pays it.
+/// that can be paid, what it leaves to tap, and what that costs. If it can't be with those chosen,
+/// and by default: as few as have the rest paid at the lowest price ([`at_the_least`]), and of those
+/// that do, first artifacts and creatures that couldn't make mana (sparing the source), then the
+/// others. `None` if nothing pays it.
 pub(crate) fn choose_tapped(
     g: &mut Game,
     p: PlayerId,
     cost: &Cost,
     src: Option<ObjectId>,
     ctx: &Ctx,
-    payable: impl Fn(&Game, &Cost, CostNeed) -> Option<Vec<ObjectId>>,
+    payable: impl Fn(&Game, &Cost, CostNeed) -> Option<(Vec<ObjectId>, Price)>,
 ) -> Option<Waterbent> {
     let amounts = amounts(g, cost, ctx);
     let n = amounts.iter().sum::<u32>() as usize;
     let cands = tappable(g, p, src, cost.has_tap());
     let most = n.min(cands.len());
     let rest = |tapped: usize| paid_so(cost, 0, (n - tapped) as u32);
-    let with = |g: &Game, pool: &[ObjectId], k: usize| payable(g, &rest(k), to_tap(pool, k));
+    let with = |g: &Game, pool: &[ObjectId], k: usize| {
+        let (left, price) = payable(g, &rest(k), to_tap(pool, k))?;
+        let price = price.with_tapped(g, &left);
+        Some((left, price))
+    };
     let mut tapped: Option<Vec<ObjectId>> = None;
     if most > 0 {
         let chosen = g.ask(
@@ -445,14 +452,20 @@ pub(crate) fn choose_tapped(
             of.sort();
             of.dedup();
             if of.len() == v.len() && v.len() <= most && of.iter().all(|c| cands.contains(c)) {
-                tapped = with(g, &of, of.len());
+                tapped = with(g, &of, of.len()).map(|(left, _)| left);
             }
         }
     }
     let tapped = tapped.or_else(|| {
-        let mut numbers = numbers(g, p, n, &cands).into_iter();
-        let (k, left) = numbers.find_map(|(k, _)| Some((k, with(g, &cands, k)?)))?;
-        Some(with(g, &cands[..k], k).unwrap_or(left))
+        let numbers = numbers(g, p, n, &cands);
+        let tapping = |g: &Game, i: usize| {
+            let k = numbers[i].0;
+            let (left, price) = with(g, &cands, k)?;
+            Some(((k, left, price), price))
+        };
+        let (k, left, price) = at_the_least(g, p, numbers.len(), tapping)?;
+        let first = with(g, &cands[..k], k).filter(|(_, of_first)| *of_first <= price);
+        Some(first.map_or(left, |(first, _)| first))
     })?;
     Some(Waterbent {
         cost: rest(tapped.len()),

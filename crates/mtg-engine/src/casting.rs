@@ -10,6 +10,7 @@ use crate::game::*;
 use crate::hybrid_halves::HalfWay;
 use crate::keywords::KeywordKind;
 use crate::mana::*;
+use crate::mana_abilities::price::Price;
 use crate::object::*;
 use crate::replacement::*;
 use crate::target_costs::{Activating, Paying};
@@ -2284,7 +2285,8 @@ impl Game {
             source: Some(card),
             ..Default::default()
         };
-        crate::mana_abilities::pay_mana(self, p, &m, &spend, Some(card))
+        let pay = |g: &mut Game| crate::mana_abilities::pay_mana(g, p, &m, &spend, Some(card));
+        crate::mana_abilities::payments::of_one_cost(self, pay)
             .map(|_| ())
             .ok_or_else(|| Illegal("can't pay the land's mana cost".into()))
     }
@@ -4943,7 +4945,7 @@ impl Game {
         });
         let outer = self.perform(performing);
         crate::cast_rules::pay_activation_otherwise(self, p, src, a, &mut cost, |g, c| {
-            g.mana_payable(p, c, Some(src), &spend(g, c, x_left), &ctx)
+            g.mana_price(p, c, Some(src), &spend(g, c, x_left), &ctx)
         });
         self.perform(outer);
         // What it tapped is tapped as the total cost is paid, after mana abilities are
@@ -5877,6 +5879,27 @@ impl Game {
         spend: &SpendContext,
         ctx: &Ctx,
     ) -> Result<PaidCost, Illegal> {
+        crate::mana_abilities::payments::of_one_cost(self, |g| {
+            g.pay_total_cost_in_some_order(p, cost, src, spend, ctx)
+        })
+    }
+
+    /// Takes back an attempt to pay a cost, whose parts are then paid in another order: with the
+    /// payment of its mana the player chose, if they were asked.
+    fn roll_back_payment(&mut self, snapshot: Game) {
+        let chosen = self.special.payment_chosen.take();
+        self.roll_back(snapshot);
+        self.special.payment_chosen = chosen;
+    }
+
+    fn pay_total_cost_in_some_order(
+        &mut self,
+        p: PlayerId,
+        cost: &Cost,
+        src: Option<ObjectId>,
+        spend: &SpendContext,
+        ctx: &Ctx,
+    ) -> Result<PaidCost, Illegal> {
         // CR 601.2h: the costs may be paid in any order. If paying the mana tapped
         // permanents a "Tap an untapped [permanent] you control" part needs (a single
         // Desert can't pay both {1} and "Tap an untapped Desert you control"), choose
@@ -5900,7 +5923,7 @@ impl Game {
             return match nothing_first {
                 Ok(paid) => Ok(paid),
                 Err(_) => {
-                    self.roll_back(snapshot);
+                    self.roll_back_payment(snapshot);
                     let how = |g: &Game, then: &Game, o: ObjectId| {
                         let (m, parts) = (cost.mana.as_ref()?, cost.parts.iter());
                         let mut ctx = ctx.clone();
@@ -5914,7 +5937,7 @@ impl Game {
                 }
             };
         }
-        if !has_tap_untapped && self.pays_mana_last(p, cost, src, spend, ctx) {
+        if !has_tap_untapped && self.pays_mana_last(p, cost, src, spend, ctx)? {
             return self.pay_total_cost_ordered(p, cost, src, spend, ctx, BeforeMana::OtherParts);
         }
         if !has_tap_untapped {
@@ -5927,7 +5950,7 @@ impl Game {
         match nothing_first {
             Ok(paid) => Ok(paid),
             Err(_) => {
-                self.roll_back(snapshot);
+                self.roll_back_payment(snapshot);
                 self.pay_total_cost_ordered(p, cost, src, spend, ctx, BeforeMana::Taps)
             }
         }
@@ -5958,7 +5981,7 @@ impl Game {
         let waterbent = match crate::kwa::bending::waterbends(cost) {
             true => {
                 let payable = |g: &Game, c: &Cost, need: crate::mana::CostNeed| {
-                    g.mana_payable_leaving(p, c, src, spend, ctx, need)
+                    g.mana_payable_leaving(p, c, src, spend, ctx, need, true)
                 };
                 let chosen = crate::kwa::bending::choose_tapped(self, p, cost, src, ctx, payable);
                 Some(chosen.ok_or_else(|| Illegal("can't waterbend".into()))?)
@@ -6031,19 +6054,24 @@ impl Game {
                     // CR 601.2g-h: a permanent sacrificed for this mana first may be one of
                     // the cards an "exile ... from your graveyard" part then takes (Vault
                     // Robber with a Reckless Barbarian).
-                    let fed = if together && !m.is_zero() {
-                        let chars = src.map(|s| g.obj(s).chars.clone()).unwrap_or_default();
-                        let without = SpendContext {
-                            cost_needs: without_needs,
-                            ..spend.clone()
-                        };
-                        crate::cost_order::spend_with_fed_cards(
-                            g, p, m, &parts, src, &chars, &without, reserve, ctx,
-                        )
-                    } else {
-                        None
+                    if !together || m.is_zero() {
+                        return crate::mana_abilities::pay_mana(g, p, m, spend, reserve);
+                    }
+                    let chars = src.map(|s| g.obj(s).chars.clone()).unwrap_or_default();
+                    let without = SpendContext {
+                        cost_needs: without_needs,
+                        ..spend.clone()
                     };
-                    crate::mana_abilities::pay_mana(g, p, m, fed.as_ref().unwrap_or(spend), reserve)
+                    let fed = crate::cost_order::spend_with_fed_cards(
+                        g, p, m, &parts, src, &chars, &without, reserve, ctx,
+                    );
+                    let way = fed.as_ref().unwrap_or(spend);
+                    let others = |g: &Game| {
+                        crate::cost_order::other_ways_with_fed_cards(
+                            g, p, m, &parts, src, &chars, &without, reserve, ctx, way,
+                        )
+                    };
+                    crate::mana_abilities::pay_mana_one_way(g, p, m, (way, &others), reserve)
                 })
                 .ok_or_else(|| Illegal("can't pay mana".into()))?;
             if tapped
@@ -6194,22 +6222,48 @@ impl Game {
         src: Option<ObjectId>,
         spend: &SpendContext,
         ctx: &Ctx,
-    ) -> bool {
+    ) -> Result<bool, Illegal> {
         let Some(m) = &cost.mana else {
-            return false;
+            return Ok(false);
         };
         if self.player(p).mana_pool.total() == 0
             || cost.parts.iter().all(cost_part_pays_last)
             || !crate::kw::unspent_mana_value::shapes_a_permanent_of(self, p)
         {
-            return false;
+            return Ok(false);
         }
-        let (spend, _) = self.mana_payment(p, cost, m, cost.parts.iter(), src, spend, ctx);
-        if m.is_zero() || !crate::mana_abilities::pool_pays(self, p, m, &spend) {
-            return false;
+        let parts: Vec<&CostPart> = cost.parts.iter().collect();
+        let (paid, reserve) = self.mana_payment(p, cost, m, parts.iter().copied(), src, spend, ctx);
+        if m.is_zero() || !crate::mana_abilities::pool_pays(self, p, m, &paid) {
+            return Ok(false);
         }
-        let options = vec!["Pay the mana first".into(), "Pay the mana last".into()];
-        self.ask_option(p, src, "Choose the order to pay the cost in", options) == 1
+        let ask_order = |g: &mut Game| {
+            let options = vec!["Pay the mana first".into(), "Pay the mana last".into()];
+            g.ask_option(p, src, "Choose the order to pay the cost in", options) == 1
+        };
+        // Mana abilities are activated all the same for what the other parts take.
+        let chars = src.map(|s| self.obj(s).chars.clone()).unwrap_or_default();
+        let without = SpendContext {
+            cost_needs: spend.cost_needs.clone(),
+            ..paid.clone()
+        };
+        let together = parts.iter().any(|c| crate::cost_order::judged_together(c));
+        let fed = together.then(|| {
+            crate::cost_order::spend_with_fed_cards(
+                self, p, m, &parts, src, &chars, &without, reserve, ctx,
+            )
+        });
+        let way = fed.flatten().unwrap_or(paid);
+        if !crate::mana_abilities::payments::activates_for_the_rest(self, p, &way) {
+            return Ok(ask_order(self));
+        }
+        let others = |g: &Game| {
+            crate::cost_order::other_ways_with_fed_cards(
+                g, p, m, &parts, src, &chars, &without, reserve, ctx, &way,
+            )
+        };
+        crate::mana_abilities::activate_and_order(self, p, m, (&way, &others), reserve, ask_order)
+            .ok_or_else(|| Illegal("can't pay mana".into()))
     }
 
     /// How the mana `m` of `cost` is paid (with `parts` of it paid after): how mana may be spent on
@@ -6445,12 +6499,33 @@ impl Game {
             return ways.any(|c| self.mana_payable(p, c, src, spend, ctx));
         }
         let need = crate::mana::CostNeed::default();
-        self.mana_payable_leaving(p, cost, src, spend, ctx, need)
+        self.mana_payable_leaving(p, cost, src, spend, ctx, need, false)
             .is_some()
     }
 
+    /// [`Self::mana_payable`], and what the payment planned costs besides permanents tapped for
+    /// mana.
+    fn mana_price(
+        &self,
+        p: PlayerId,
+        cost: &Cost,
+        src: Option<ObjectId>,
+        spend: &SpendContext,
+        ctx: &Ctx,
+    ) -> Option<Price> {
+        if crate::kwa::bending::waterbends(cost) {
+            let payable = self.mana_payable(p, cost, src, spend, ctx);
+            return payable.then(Price::default);
+        }
+        let need = crate::mana::CostNeed::default();
+        let paid = self.mana_payable_leaving(p, cost, src, spend, ctx, need, true)?;
+        Some(paid.1)
+    }
+
     /// [`Self::mana_payable`], leaving what `need`s to be there once the mana abilities are
-    /// activated: what the payment planned would leave for it.
+    /// activated: what the payment planned would leave for it, and what that costs if it's
+    /// `priced`.
+    #[allow(clippy::too_many_arguments)]
     fn mana_payable_leaving(
         &self,
         p: PlayerId,
@@ -6459,9 +6534,11 @@ impl Game {
         spend: &SpendContext,
         ctx: &Ctx,
         need: crate::mana::CostNeed,
-    ) -> Option<Vec<ObjectId>> {
+        priced: bool,
+    ) -> Option<(Vec<ObjectId>, Price)> {
         let Some(m) = &cost.mana else {
-            return need.pool.get(..need.count).map(|v| v.to_vec());
+            let left = need.pool.get(..need.count)?;
+            return Some((left.to_vec(), Price::default()));
         };
         let mut ctx = ctx.clone();
         ctx.cost_of = spend.cost_of;
@@ -6479,18 +6556,19 @@ impl Game {
             spend = crate::cost_order::spend_with_fed_cards(
                 self, p, m, &parts, src, &chars, &spend, reserve, &ctx,
             )?;
-            if spend.cost_needs[0].count == 0 {
-                return Some(Vec::new());
+            if spend.cost_needs[0].count == 0 && !priced {
+                return Some((Vec::new(), Price::default()));
             }
         }
-        if spend.cost_needs[0].count == 0 {
+        if spend.cost_needs[0].count == 0 && !priced {
             // (Whichever payment it is.)
             let payable = crate::mana_abilities::payable_by(self, p, m, &spend, reserve);
-            return payable.then(Vec::new);
+            return payable.then(|| (Vec::new(), Price::default()));
         }
         let plan = crate::mana_abilities::plan_payment_by(self, p, m, &spend, reserve)?;
+        let price = Price::of(self, p, &plan, &spend);
         let left = crate::mana_abilities::left_for_needs(self, &plan, &spend);
-        left.into_iter().next()
+        Some((left.into_iter().next()?, price))
     }
 
     /// Pays one part of a cost, the parts `later` after it. `untaps_src`: the cost also has
@@ -6825,6 +6903,7 @@ impl Game {
                 {
                     return bad("not enough untapped permanents");
                 }
+                let cands = crate::mana_abilities::best_to_tap(self, p, cands);
                 let pick =
                     crate::joint_costs::choose_to_tap(self, p, src, filter, cands, n, later, ctx);
                 for o in pick {

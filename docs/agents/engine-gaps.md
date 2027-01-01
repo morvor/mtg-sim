@@ -3115,6 +3115,7 @@ Two errors in Grand Melee, both older than the item, that its review found by re
 - **Answered by the user, Dec 24 (items/mana-payment-question.md): a creature is sacrificed rather than 1 damage taken.** Disfigure with Caves of Koilos and Blood Pet sacrifices
   Blood Pet, as `automatic-mana-payment` has it ("abilities that deal damage to the player, like a pain land's colored mana, after those that don't").
   Should the damage come before a sacrifice (Treasures apart)?
+  **Done (mana-payment-question, Dec 30):** it does, and the player is asked (`mana_abilities/price.rs`, `mana_abilities/payments.rs`).
 - **Questions still put clumsily** (S; `prompts.rs`; the game itself is right): Change of Plans ("You may for each of Mistform Wall, you may have it
   phases out."), Stronghold Gambit ("... the least mana value among the creature cards among it among the creature cards among it ..."), Order of
   Succession and Winnowing ("each permanent among it ..."), Obzedat, Ghost Council ("under that player's control" for its owner's).
@@ -3327,6 +3328,7 @@ All S, and older than the item.
   them; `default-cost-helpers`: "none if the mana can be paid otherwise"). Stoke the Flames with two Mountains, Mana Confluence, Lotus Petal and two
   Goblin Pikers costs a life and the Petal, though tapping the two Goblins costs nothing; Hooting Mandrills with four cards in the graveyard likewise.
   A player who answers the question ("Tap creatures to convoke") pays as they like.
+  **Done (mana-payment-question, Dec 30):** they're used where that costs less (`price::at_the_least`).
 - **Two such keywords that must each leave something for mana** (XS; the review; `kw::settle_payment`): a spell with several of convoke, improvise, delve
   and assist is paid for with them one after another, each judged as if there were no others, in the first order that works (`default-cost-helpers`).
   Stoke the Flames with Inspiring Statuary ("Nonartifact spells you cast have improvise."), Grizzly Bears, Birds of Paradise and Mox Ruby can be paid for
@@ -3383,6 +3385,7 @@ All S, and older than the item.
   whatever the rest takes. {U}{R}{1} with a Mountain, Izzet and Golgari Signet, Ashnod's Altar and Memnite sacrifices the Memnite. (Where several
   are planned, nothing is taken unless it has to be. One of them alone is used where that costs less, since engine-fixes-dec24-2, Dec 25: {3} with
   two Mountains, Izzet Signet and Skirk Prospector no longer sacrifices the Prospector.)
+  **Done (mana-payment-question, Dec 30):** several are planned too where that costs less.
 - **Life paid for mana counts as gone with Ashiok, Wicked Manipulator.** **Fixed (property-tests-3, Dec 25):** "If you would pay life while your
   library has at least that many cards in it, exile that many cards from the top of your library instead." So at 1 life two Mana Confluences pay
   for Night's Whisper (119.4), and Bitter Triumph isn't listed at 3 life with two Caves of Koilos, whose damage leaves 2
@@ -3462,10 +3465,29 @@ All S, and older than the item.
   reference's input has a fixed number and kind, so groups with Spark Double, Moritte of the Frost, Dominion Saboteur or Undercover Operative are counted as
   skipped (`crates/mtg-replace-compare/README.md`). The number for the choice made could be taken from the log once the copy is chosen.
 
-## Left by rulesguru-6 (Dec 30)
+## Left by mana-payment-question (Dec 30, reviewed Jan 1)
 
-- **Eight questions not fetched**: 6477, 6514, 6670, 6886, 7167, 7233, 7419 and 7758 (the site refused further requests, HTTP 429). They stay
-  `open` in `docs/rulesguru/index.tsv` and in batch `rg-11`; how to ask for them: `docs/agents/items/rulesguru.md`.
+- **What convoke, improvise and delve pay is settled before the payments are offered** (S-M): the player is asked first what to tap or exile, then which
+  payment is made of the rest. One question with both ("tap Goblin Piker" beside "1 life for Mana Confluence") would need creatures, artifacts and
+  cards as sources beside the mana abilities. (Delve asks the other way round where a payment is offered that exiles the card of a permanent sacrificed
+  for its own mana, as that has to be there first.)
+- **Of 5,000 random small boards with a mana ability that costs mana, or a card fed to delve or to another part of the cost, about one has a default that
+  gives up more than it needs, or doesn't offer a cost that can be paid** (S each; `MTG_FED_SEED=<seed> MTG_FED_BOARDS=1` with
+  `tests/cr/r601_002g_filters_and_fed_cards_on_small_boards.rs`). Most have a Nykthos, Shrine to Nyx, which counts a permanent that's then sacrificed for
+  its mana (seeds 635, 13893, 20691, 23363, 29462; not offered: 105217). Seed 14339: eight mana only with Golgari Signet, Guild Globe and the card of
+  Skull of Ramos for delve isn't offered.
+  (`cheapest` in `mana_abilities.rs` looks for a cheaper payment by leaving out one source at a time, so one that changes two things at once can be
+  missed; where the player is asked, the payments offered are sorted again, so the cheaper comes first if it's among them.)
+- **Damage that a shield prevents counts where the rest of the cost takes the last of the player's life** (XS; `life_changes` in `mana_abilities.rs`): a spell
+  for {B} and "pay 2 life" isn't offered at 2 life with Caves of Koilos and "Prevent the next 2 damage that would be dealt to you this turn.", though it can
+  be cast (one of 10,000 random boards, `MTG_SAYS_SEED=100668 MTG_SAYS_BOARDS=1` with `tests/cr/r601_002g_a_payment_costs_what_it_says.rs`). Such a shield
+  is there for one of the mana abilities only, so the planner counts on it for none; before, it counted on it for each.
+- **What comes later of a mana ability isn't a price everywhere** (XS each; `mana_abilities/later.rs`): not for a permanent tapped for another's cost
+  (Springleaf Drum tapping a creature with Brink of Disaster, "When enchanted permanent becomes tapped, destroy it."), and not for the fourth activation of
+  Initiates of the Ebon Hand or Farrelite Priest in a turn ("... sacrifice this creature at the beginning of the next end step.").
+- **A mana ability's own permanent pays only for its first activation of a payment** (S; older; `Taken` in `mana_abilities/filters.rs`): a spell for {W}{W}
+  isn't offered with Blood Celebrant ("{B}, Pay 1 life: Add one mana of any color."), a Swamp and Phyrexian Tower, though the Swamp pays for a first
+  {W}, and the Celebrant itself, sacrificed to the Tower, for the second ({W} alone with just the Tower is found).
 
 ## Left by replace-ref-614-16 (Dec 31)
 
@@ -3584,3 +3606,24 @@ Each was worked out by an investigator and checked by a skeptic against the CR, 
   rulings of Solemnity, Suncleanser, Blightbeetle and Blossombind let a player choose a replacement that can't be carried out, and have to be named).
 - Entries and tests without an engine change: Koh, the Face Stealer (98%); Corpse Augur with dredge (90%); Savage Beating outside combat (75%; its row says `out-of-scope`); Arena of Glory under Damping Sphere (95%); a note for The Madcap Jester; and
   Dunks' post in `impossible-choice-options-not-offered` and `unenterable-aura-not-chosen` quoted whole (D 3mfdd6vejtk24: "That seems like an oversight to me that we should fix").
+
+## Left by rulesguru-7, second half (Jan 1)
+
+- **The hidden-cards property leaves out the face-down components of a face-up merged permanent** (XS; older; `crates/mtg-api/src/hidden.rs`, `hidden_variant`).
+  It exchanges the cards of face-down permanents, spells and exiled cards with cards of a library and looks whether anything a player is shown changes, but
+  doesn't do so for a card that lies face down under one that mutated onto it, so it wouldn't notice if that card were shown.
+
+## Found by deep-review-jan1-a (Jan 1), older than the item
+
+- **A copy of Metamorphic Alteration makes no copies** (613.2a, 613.8a): Metamorphic Alteration's effect is a static ability's copy effect. `static_copy.rs` (`collect`) looks for such abilities before any copy effect is applied, so a permanent that
+  has one only from a copy effect makes none. Tried: Copy Enchantment enters as a copy of Metamorphic Alteration, the chosen creature is Hill Giant, it enchants Serra Angel: the Angel stays Serra Angel and should be Hill Giant. The copy effect that gives the
+  ability has to be applied first (613.8a: it changes the existence of the other), with the later timestamp of `copied-static-ability-timestamped-from-the-copy-effect`. The same goes for Paleontologist's Pick-Axe // Dinosaur Headdress. The layer
+  export (`layers_export.rs`) has to follow.
+- **Three places take a static ability's timestamp from its object or the copy effect only** (613.7a; `GameObject::statics_timestamp`): the power a creature crews, saddles or stations with (`kw/crew.rs`), who controls a player who is searching (`player_control.rs`) and whose
+  Opposition Agent takes a card found (`cast_rules.rs`). An ability an effect granted, or one in a text box got in an exchange, is as new as that effect in the layers and for hand sizes, and as old as its object there. It shows only with two such effects at once, one of them moved by
+  Exchange of Words, say. `ActiveStatics::customs` and `rules` would have to carry the timestamp that `collect_statics` works out for the others.
+
+## Left by deep-review-jan1-a (reported, not in its landing)
+- `crates/mtg-layers-ref`, found by reading, not by a run: an object has static abilities from a "full text" effect (612.6) and another granted to it later. When the
+  object gets a new timestamp, the second sentence of 613.7a keeps their order, but the reference seems to put the granted one first. No real card known to show it. For a
+  clean-room agent (rule numbers and the crate only).
