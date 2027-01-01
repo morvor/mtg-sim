@@ -2,15 +2,17 @@
 //! permanents' triggered abilities.
 
 use crate::r_notes1_common::*;
-use crate::r_s01_common::{attack_with, supported};
+use crate::r_s01_common::{attack_with, supported, tokens};
 use crate::r_s02_common::destroy;
 use crate::r_s05_common::{enter, move_to, tokens_with_subtype};
 use crate::r_s06_common::{activate_containing, attach_new, give_control};
 use crate::r_s13_common::add;
 use crate::r_s25_common::{abilities_from, targets_of};
 use mtg_engine::ability::Modification;
+use mtg_engine::card::card;
 use mtg_engine::decision::Answer;
-use mtg_engine::object::Zone;
+use mtg_engine::keywords::KeywordKind;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::CardType;
@@ -657,4 +659,127 @@ fn olag_and_miau_count_each_tapped_creature_once() {
     assert_eq!(waiting(&t, olag), 2);
     t.resolve_all();
     assert_eq!(plus1(&t, olag), 2);
+}
+
+// --- Joven and Chandler -----------------------------------------------------------------------------------------------
+
+#[test]
+fn joven_and_chandler_count_the_mana_value_the_artifact_had_on_the_battlefield() {
+    cr!("608.2h", "603.10a", "202.3", "707.2", "731.2a", "708.2a", "111.7");
+    release_note!("Joven and Chandler", "a1524012");
+    const PAIR: &str = "Joven and Chandler";
+    supported(PAIR);
+    // (Not the playtest card with the same name.)
+    assert!(abilities_say(PAIR, "from the battlefield"));
+    let dies = |t: &mut TestGame, pair: ObjectId, id: ObjectId, n: u32, case: &str| {
+        let before = plus1(t, pair);
+        destroy(t, id);
+        assert!(!t.on_battlefield(id), "{case}");
+        assert_eq!(waiting(t, pair), 1, "{case}");
+        // The card doesn't stay where it went.
+        let now = t.g.current(id);
+        if t.g.obj(now).zone == Zone::Graveyard(P0) || t.g.obj(now).zone == Zone::Graveyard(P1) {
+            move_to(t, now, Zone::Exile);
+        }
+        t.resolve_all();
+        assert_eq!(plus1(t, pair) - before, n, "{case}");
+    };
+    let mut t = TestGame::new(2);
+    let pair = t.battlefield(P0, PAIR);
+    for (p, name, n) in [
+        (P0, "Sol Ring", 1),
+        (P1, "Juggernaut", 4),
+        (P1, "Ornithopter", 0),
+    ] {
+        let id = t.battlefield(p, name);
+        dies(&mut t, pair, id, n, name);
+    }
+    // Tokens too.
+    for (name, n) in [("Juggernaut", 4), ("Ornithopter", 0)] {
+        let id = t.battlefield(P0, name);
+        cast_rich(&mut t, P0, "Cackling Counterpart", &[e(id)]);
+        t.resolve_all();
+        let token = tokens(&t, P0)[0];
+        dies(&mut t, pair, token, n, "token");
+    }
+    // X was 2 as it was cast.
+    let walker = t.hand(P0, "Hangarback Walker");
+    only_mana(&mut t, P0, "CCCC");
+    t.cast(P0, walker).x(2).go();
+    t.resolve_all();
+    dies(&mut t, pair, walker, 0, "Hangarback Walker");
+    // A copy has the copied mana cost (the card's own is {3}{U/P}).
+    let ring = t.battlefield(P1, "Sol Ring");
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[e(ring)]);
+    let copy = enter(&mut t, P0, "Phyrexian Metamorph");
+    assert_eq!(t.obj_now(copy).chars.name, "Sol Ring");
+    dies(&mut t, pair, copy, 1, "Phyrexian Metamorph");
+    // A creature that has become an artifact.
+    let giant = t.battlefield(P1, "Hill Giant");
+    let coating = t.battlefield(P0, "Liquimetal Coating");
+    t.answer_targets(P0, &[e(giant)]);
+    activate_containing(&mut t, P0, coating, "artifact").unwrap();
+    t.resolve_all();
+    dies(&mut t, pair, giant, 4, "Hill Giant");
+    // Juggernaut with Gemrazer under it: one artifact, with Juggernaut's mana value. With
+    // Gemrazer on top it's no artifact.
+    for top in [false, true] {
+        let juggernaut = t.battlefield(P0, "Juggernaut");
+        let gem = t.hand(P0, "Gemrazer");
+        rich(&mut t, P0);
+        t.cast(P0, gem)
+            .method(CastMethod::Keyword(KeywordKind::Mutate))
+            .target(e(juggernaut))
+            .go();
+        t.answer(
+            P0,
+            DecisionKind::Option,
+            Answer::Index(if top { 0 } else { 1 }),
+        );
+        t.resolve();
+        t.clear_answers();
+        t.resolve_all();
+        if top {
+            destroy(&mut t, juggernaut);
+            assert!(t.in_graveyard(P0, "Juggernaut") && t.in_graveyard(P0, "Gemrazer"));
+            assert_eq!(waiting(&t, pair), 0);
+        } else {
+            dies(&mut t, pair, juggernaut, 4, "Gemrazer under Juggernaut");
+        }
+    }
+    // Face down it's no artifact; nor is an artifact card from elsewhere.
+    let m = crate::r_s11_common::manifest_card(&mut t, P1, "Juggernaut");
+    destroy(&mut t, m);
+    assert_eq!(waiting(&t, pair), 0);
+    let held = t.hand(P1, "Juggernaut");
+    move_to(&mut t, held, Zone::Graveyard(P1));
+    assert_eq!(waiting(&t, pair), 0);
+    // Several at once, and Joven and Chandler with them.
+    for gone in [false, true] {
+        let mut t = TestGame::new(2);
+        let pair = t.battlefield(P0, PAIR);
+        if !gone {
+            add(&mut t, pair, "indestructible", 1);
+        }
+        for name in ["Juggernaut", "Ornithopter", "Solemn Simulacrum"] {
+            t.battlefield(P1, name);
+        }
+        cast_rich(&mut t, P0, "Day of Judgment", &[]);
+        t.resolve();
+        t.settle();
+        assert_eq!(waiting(&t, pair), 3);
+        t.resolve_all();
+        assert_eq!(t.on_battlefield(pair), !gone);
+        if !gone {
+            assert_eq!(plus1(&t, pair), 8);
+        }
+    }
+}
+
+/// Whether an ability of the card `name` has the words `words`.
+fn abilities_say(name: &str, words: &str) -> bool {
+    let c = card(name);
+    let mut all = c.front().chars.abilities.iter();
+    all.any(|a| a.text.contains(words))
 }
