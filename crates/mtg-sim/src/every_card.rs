@@ -304,8 +304,9 @@ const PHRASES: [(&str, &str); 18] = [
 
 /// Cards that can hardly be cast, or not at all, in games of random cheap spells of their
 /// colors, and cards to put in the decks with them that make them castable: a target of
-/// another color, nonbasic lands, big permanents, spells from graveyards, mana.
-const HELPERS: [(&str, &[&str]); 38] = [
+/// another color, nonbasic lands, big permanents, planeswalkers, a full graveyard, spells from
+/// graveyards, mana.
+const HELPERS: [(&str, &[&str]); 40] = [
     ("Aura Finesse", &["Flight", "Arcane Flight", "Flying Men"]),
     ("Aura Graft", &["Flight", "Arcane Flight", "Flying Men"]),
     ("Blue Elemental Blast", &["Raging Goblin", "Dragon Fodder"]),
@@ -339,6 +340,11 @@ const HELPERS: [(&str, &[&str]); 38] = [
             "Shivan Dragon",
         ],
     ),
+    // Planeswalkers to enchant.
+    (
+        "Elspeth's Talent",
+        &["Ajani, Caller of the Pride", "Ajani, Outland Chaperone"],
+    ),
     ("Encase in Ice", &["Llanowar Elves", "Raging Goblin"]),
     (
         "Feast of Blood",
@@ -369,6 +375,11 @@ const HELPERS: [(&str, &[&str]); 38] = [
     ("Null Elemental Blast", &["Watchwolf", "Goblin Legionnaire"]),
     ("Outwit", &["Lava Spike", "Shock"]),
     ("Postmortem Lunge", &["Stitcher's Supplier", "Memnite"]),
+    // Seven cards in a graveyard before it can be cast.
+    (
+        "Proft, Sinister Mastermind",
+        &["Stitcher's Supplier", "Mire Triton", "Gorging Vulture"],
+    ),
     ("Radiant's Judgment", &["Juggernaut", "Su-Chi"]),
     (
         "Red Elemental Blast",
@@ -1516,6 +1527,42 @@ mod tests {
         for (name, with) in HELPERS {
             for n in std::iter::once(&name).chain(with) {
                 assert!(CardDb::global().get(n).is_some(), "{n}");
+            }
+        }
+    }
+
+    /// Whether a card can be cast only once some number of cards are in a graveyard ("You can't
+    /// cast this spell unless there are seven or more cards in your graveyard.").
+    fn needs_a_graveyard_to_be_cast(text: &str) -> bool {
+        text.split(['.', '\n']).any(|s| {
+            (s.contains("can't cast this spell unless") || s.contains("cast this spell only if"))
+                && s.contains("graveyard")
+        })
+    }
+
+    /// Games of random cheap spells hardly ever put seven cards in a graveyard in time: a card
+    /// that can't be cast before that has cards with it that do.
+    #[test]
+    fn a_card_that_needs_a_graveyard_to_be_cast_gets_cards_that_fill_it() {
+        let text = |c: &mtg_data::scryfall::ScryfallCard| {
+            let texts: Vec<String> = (c.faces().into_iter())
+                .filter_map(|f| f.oracle_text)
+                .collect();
+            texts.join("\n").to_lowercase()
+        };
+        let mut found = Vec::new();
+        for c in mtg_data::cards().iter() {
+            if c.is_playable_card() && c.is_paper() && needs_a_graveyard_to_be_cast(&text(c)) {
+                found.push(c.name.clone());
+            }
+        }
+        assert!(found.contains(&"Proft, Sinister Mastermind".to_string()));
+        for name in found {
+            let helpers = HELPERS.iter().find(|(n, _)| *n == name);
+            let (_, with) = helpers.unwrap_or_else(|| panic!("no helpers for {name}"));
+            for n in *with {
+                let helper = mtg_data::cards().iter().find(|c| c.name == *n);
+                assert!(text(helper.expect(n)).contains("mill"), "{n} for {name}");
             }
         }
     }

@@ -229,3 +229,35 @@ fn porcelain_gallery_unlocked_later_sets_base_pt_after_earlier_effects() {
     t.g.recompute();
     assert_eq!(t.pt(bears[1]), (1, 1));
 }
+
+/// The same with a copy of the Room, which has the abilities of the door as its own designations
+/// say: which half an ability is in is copied along with it (CR 709.5).
+#[test]
+fn a_copy_of_porcelain_gallery_unlocked_later_sets_base_pt_after_earlier_effects() {
+    cr!("613.4b", "613.7", "709.5", "709.5b", "709.5c");
+    interp!("room-door-unlock-timestamp");
+    ruling!(
+        "Dollmaker's Shop // Porcelain Gallery",
+        "Any power- or toughness-setting effects that start to apply to a creature you control after Porcelain Gallery is unlocked will overwrite this effect on that creature."
+    );
+    supported("Copy Enchantment");
+    let mut t = TestGame::new(2);
+    let bears: Vec<ObjectId> = (0..3).map(|_| add(&mut t, P0, "Grizzly Bears")).collect();
+    let room = add(&mut t, P1, "Dollmaker's Shop // Porcelain Gallery");
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[obj(room)]);
+    let copy = t.enter(P0, "Copy Enchantment");
+    t.settle();
+    add(&mut t, P0, "Humility");
+    t.g.recompute();
+    assert_eq!(t.pt(bears[0]), (1, 1));
+    assert!(mtg_engine::rooms::unlock(&mut t.g, copy, 1, P0));
+    t.g.flush_events();
+    t.resolve_all();
+    t.g.recompute();
+    assert_eq!(t.obj(copy).chars.name, "Porcelain Gallery");
+    assert_eq!(t.pt(bears[0]), (3, 3));
+    add(&mut t, P0, "Humility");
+    t.g.recompute();
+    assert_eq!(t.pt(bears[0]), (1, 1));
+}

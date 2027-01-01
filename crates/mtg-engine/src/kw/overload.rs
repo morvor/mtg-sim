@@ -123,6 +123,7 @@ fn overloaded_ability(a: &Ability) -> Ability {
             kind: AbilityKind::Spell(SpellAbility { body }),
             text: target_to_each(&a.text),
             link: a.link,
+            part: a.part,
         }),
         None => a.clone(),
     };

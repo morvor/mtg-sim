@@ -58,6 +58,11 @@ pub struct ZoneState {
     /// between don't exist, so no card is revealed on top of a library in one of them.
     #[serde(default)]
     pub moving_together: u32,
+    /// While a token is put onto the battlefield with nothing to do as it enters, right before
+    /// another one that has nothing to do either (`alike_tokens.rs`): characteristics are
+    /// computed once the last of them is there.
+    #[serde(skip)]
+    pub more_just_enter: bool,
     /// The continuous effects that say what permanents being put onto the battlefield are as
     /// they enter (CR 611.2e), and what the permanent has to be for it, until everything
     /// entering with them has: then that, and the types they can have, are looked at
@@ -586,6 +591,21 @@ pub const SOURCE_MOVED: Var = vars::USER + 18301;
 /// graveyard to your hand" doesn't return its target when the exiled card was the target
 /// (its ruling; CR 400.7, 608.2b).
 pub const CHOSEN_MOVED: Var = vars::USER + 18302;
+
+/// The Aura an ability about its enchanted permanent leaving is from, as it last existed on
+/// the battlefield, when the ability's source became the card in its owner's graveyard
+/// (CR 400.7f): information about "this Aura" ("for each page counter on this Aura") and the
+/// damage it deals are that permanent's (CR 608.2h, 113.7a).
+pub const AURA_AS_IT_WAS: Var = vars::USER + 14_564;
+
+/// The Aura "~" is for information about it and for the damage it deals: [`AURA_AS_IT_WAS`],
+/// unless the effect has moved the card since.
+pub fn aura_as_it_was(ctx: &Ctx) -> Option<ObjectId> {
+    if ctx.vars.contains_key(&SOURCE_MOVED) {
+        return None;
+    }
+    ctx.vars.get(&AURA_AS_IT_WAS)?.first()?.object()
+}
 
 /// Records that the instruction about `what` moved `moved` (see [`SOURCE_MOVED`]): `~`,
 /// or the card itself by the filter for its own card ("return this card from your

@@ -60,10 +60,9 @@ pub fn mana_value_with(g: &Game, id: ObjectId, c: &Characteristics) -> u32 {
             .map_or(0, |m| m.mana_value_with_x(x));
     }
     // CR 202.3c, 713.5c: a melded permanent uses the combined mana cost of the front faces
-    // of each card that represents it.
+    // of each card that represents it (not of what merged under it, CR 731.2a).
     if o.face == FaceState::Melded {
-        return o
-            .merged_with
+        return crate::merge::melded_cards(g, id)
             .iter()
             .map(|part| {
                 let p = g.obj(*part);

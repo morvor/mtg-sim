@@ -465,6 +465,9 @@ pub struct CreationChoices {
     first: Vec<(Vec<ReplKey>, ReplKey)>,
     /// What was chosen as each effect was applied.
     effects: Vec<(ReplKey, EffectChoices)>,
+    /// The tokens the creation events whose effects have all been applied make
+    /// (`token_limit.rs`).
+    made: u32,
 }
 
 /// The choices a replacement effect on a creation of tokens offers.
@@ -575,6 +578,18 @@ impl EntrySnapshot {
         self.cands
             .iter()
             .map(|c| (c.text.as_str(), &c.def.action, c.source == Some(self.obj)))
+    }
+
+    /// The effects that would modify how `obj`, a token just like the object these were
+    /// determined for, enters with it, if that's none.
+    pub(crate) fn for_one_like_it(&self, obj: ObjectId) -> Option<Rc<EntrySnapshot>> {
+        self.cands.is_empty().then(|| {
+            Rc::new(EntrySnapshot {
+                obj,
+                cands: Vec::new(),
+                ..*self
+            })
+        })
     }
 
     /// Whether `m`, which would have the object enter under the control of `controller`,
@@ -970,6 +985,12 @@ impl Game {
             if depth > MAX_REPLACEMENT_STEPS {
                 return vec![(ev, applied)];
             }
+            // (A creation that has made all the tokens it can.)
+            if matches!(ev, ReplEvent::CreateTokens { .. })
+                && self.creation_choices.made >= crate::token_limit::MAX_TOKENS
+            {
+                return vec![];
+            }
             if self.dirty {
                 self.recompute();
             }
@@ -1097,6 +1118,10 @@ impl Game {
                     if m.to == Zone::Battlefield {
                         self.settle_entering_counters(m, &cant_be_put);
                     }
+                }
+                if let ReplEvent::CreateTokens { count, .. } = &mut ev {
+                    let made = &mut self.creation_choices.made;
+                    *count = crate::token_limit::within_limit(made, *count);
                 }
                 if crate::damage_together::moved(self, &ev) {
                     crate::damage_together::park(self, ev, applied, depth, parts_of);
@@ -3530,7 +3555,7 @@ impl Game {
                 };
                 let mut c = ctx.clone();
                 c.event = Some(event_info_of(&original));
-                let more = self.eval_value(&count, &c).max(0) as u32;
+                let more = crate::token_limit::amount_created(self, &count, &c);
                 // Everything else the creating effect specifies (tapped, attacking) applies
                 // to the additional tokens too; they don't get the original tokens'
                 // characteristics or abilities.
@@ -3856,7 +3881,7 @@ impl Game {
                 let mut c = ctx.clone();
                 c.event = Some(event_info_of(&ev));
                 self.repl_context.push(applied.to_vec());
-                self.rider_scope(|g| g.exec(&effect, &mut c));
+                self.rider_scope(|g| crate::reveal::until_done(g, |g| g.exec(&effect, &mut c)));
                 self.repl_context.pop();
                 vec![ev]
             }
@@ -3968,7 +3993,7 @@ impl Game {
         let outer_statics =
             (!crate::draw_rules::draws_cards(effect)).then(|| self.open_batch_statics(true));
         self.repl_context.push(applied.to_vec());
-        self.rider_scope(|g| g.exec(effect, c));
+        self.rider_scope(|g| crate::reveal::until_done(g, |g| g.exec(effect, c)));
         self.repl_context.pop();
         if let Some(outer) = outer_statics {
             self.close_batch_statics(outer);
