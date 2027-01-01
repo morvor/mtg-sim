@@ -3,7 +3,12 @@
 //! reference's debatable readings. Each runs with the replacement log captured; the
 //! records are compared like any other.
 
-use mtg_engine::ability::{Duration, Effect, LibraryPosition, PlayerRef, Sel};
+use mtg_data::scryfall::ScryfallCard;
+use mtg_engine::ability::{
+    AbilityDef, AbilityKind, ActivatedAbility, Cost, CostPart, Duration, Effect, LibraryPosition,
+    PlayerRef, Sel,
+};
+use mtg_engine::card::CardDef;
 use mtg_engine::decision::{Action, Answer, SpecialAction};
 use mtg_engine::events::MoveCause;
 use mtg_engine::game::{GameConfig, Variant};
@@ -12,7 +17,7 @@ use mtg_engine::replace_log::{capture, Record};
 use mtg_engine::replacement::{EtbInfo, MoveEv};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::types::{counters, subtype_lists, Color};
+use mtg_engine::types::{counters, subtype_lists, CardType, CardTypeSet, Color};
 use mtg_engine::*;
 
 pub struct Scenario {
@@ -620,6 +625,175 @@ fn helm_mills_a_colossus(t: &mut TestGame, exiling: &[&str]) {
     t.answer(P0, DecisionKind::X, Answer::Number(1));
     let _ = t.activate(P0, helm, 0, &[pl(P1)]);
     t.resolve();
+}
+
+const ANGEL: &str = "Enduring Angel // Angelic Enforcer";
+
+/// P0, at `life` with Enduring Angel (or a Clone of the opponent's) and Vampire Nighthawk
+/// (lifelink), is dealt 7 damage as the Nighthawk deals 2, and ends at `ends_at` unless they
+/// lose. `other`: a player's other permanent.
+fn enduring_angel_damaged(
+    t: &mut TestGame,
+    clone: bool,
+    other: Option<(PlayerId, &str)>,
+    life: i32,
+    ends_at: Option<i32>,
+) {
+    if clone {
+        let angel = t.battlefield(P1, ANGEL);
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[o(angel)]);
+        t.enter(P0, "Clone");
+        assert_eq!(t.named_on_battlefield("Enduring Angel").len(), 2);
+    } else {
+        t.battlefield(P0, ANGEL);
+    }
+    if let Some((p, name)) = other {
+        t.battlefield(p, name);
+    }
+    t.g.players[0].life = life;
+    let nighthawk = t.battlefield(P0, "Vampire Nighthawk");
+    let wurm = t.battlefield(P1, "Craw Wurm");
+    let memnite = t.battlefield(P1, "Memnite");
+    let damage = vec![
+        (wurm, pl(P0), 6),
+        (memnite, pl(P0), 1),
+        (nighthawk, pl(P1), 2),
+    ];
+    t.g.deal_damage_batch(damage, true);
+    t.settle();
+    match ends_at {
+        Some(n) => assert_eq!(t.life(P0), n),
+        None => assert!(t.has_lost(P0)),
+    }
+}
+
+/// In a game of three players, P0's Grizzly Bears attack P1 as their Hill Giant attacks P2, or
+/// P1 too, with The Mindskinner and `others` of P0's: each opponent mills `milled` cards.
+fn mindskinner_and_two_attackers(
+    t: &mut TestGame,
+    others: &[&str],
+    giant_attacks: PlayerId,
+    milled: usize,
+) {
+    *t = TestGame::new(3);
+    for name in ["The Mindskinner"].iter().chain(others) {
+        t.battlefield(P0, name);
+    }
+    for p in [P1, P2, P1, P2] {
+        stock(t, p);
+    }
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let giant = t.battlefield(P0, "Hill Giant");
+    t.attack(&[(bears, pl(P1)), (giant, pl(giant_attacks))], &[]);
+    assert_eq!([t.graveyard_size(P1), t.graveyard_size(P2)], [milled; 2]);
+}
+
+/// P0 casts `spell` with Hostility and `other`: `tokens` Elemental Shamans, in a game of three
+/// players.
+fn hostility_and(t: &mut TestGame, spell: &str, other: &str, tokens: usize) {
+    *t = TestGame::new(3);
+    t.battlefield(P0, "Hostility");
+    if !other.is_empty() {
+        t.battlefield(P0, other);
+    }
+    t.set_step(P0, Step::PrecombatMain);
+    cast(t, P0, spell, "Mountain", 3, &[]);
+    assert_eq!([t.life(P1), t.life(P2)], [20, 20]);
+    assert_eq!(
+        t.named_on_battlefield("Elemental Shaman Token").len(),
+        tokens
+    );
+}
+
+/// P0 pays the first upkeep of Varchild's War-Riders ("Cumulative upkeep—Have an opponent
+/// create a 1/1 red Survivor creature token.") with P1's `theirs` and their own `ours`: P1 has
+/// `tokens`. The cost is part of the effect of the resolving ability.
+fn war_riders_upkeep(t: &mut TestGame, theirs: &[&str], ours: &[&str], tokens: usize) {
+    for (p, names) in [(P1, theirs), (P0, ours)] {
+        for n in names {
+            t.battlefield(p, n);
+        }
+    }
+    t.battlefield(P0, "Varchild's War-Riders");
+    t.answer_yes(P0, true);
+    t.advance_to(P0, Step::Upkeep);
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Survivor Token").len(), tokens);
+}
+
+/// P0 activates "Create a 1/1 red Goblin creature token: Create a 1/1 red Goblin creature
+/// token." with the permanents `with`: paying the cost creates `as_a_cost` tokens, the ability's
+/// effect `by_an_effect`. (No card legal in some format has tokens created as the cost of a
+/// spell or an activated ability, so this artifact is made for it.)
+fn a_cost_that_creates_a_token(
+    t: &mut TestGame,
+    with: &[&str],
+    as_a_cost: usize,
+    by_an_effect: usize,
+) {
+    for n in with {
+        t.battlefield(P0, n);
+    }
+    let text = "Create a 1/1 red Goblin creature token.";
+    let mut idol = CardDef::from_scryfall(&ScryfallCard {
+        name: "Goblin Idol".into(),
+        layout: "normal".into(),
+        type_line: Some("Sorcery".into()),
+        oracle_text: Some(text.into()),
+        ..Default::default()
+    });
+    let its = &mut idol.faces[0].chars;
+    let AbilityKind::Spell(does) = &its.abilities[0].kind else {
+        panic!("{text}: {:?}", its.abilities);
+    };
+    let body = does.body.clone();
+    let cost = Cost::free().with(CostPart::Effect(Box::new(body.effect.clone())));
+    let ability = AbilityKind::Activated(ActivatedAbility::new(cost, body));
+    its.abilities = vec![AbilityDef::new(
+        ability,
+        "Create a Goblin: Create a Goblin.",
+    )];
+    its.card_types = CardTypeSet::single(CardType::Artifact);
+    let idol = t.custom(P0, idol, Zone::Battlefield);
+    let tokens = |t: &TestGame| t.named_on_battlefield("Goblin Token").len();
+    t.set_step(P0, Step::PrecombatMain);
+    t.activate(P0, idol, 0, &[]).unwrap();
+    assert_eq!(tokens(t), as_a_cost);
+    t.resolve_all();
+    assert_eq!(tokens(t), as_a_cost + by_an_effect);
+}
+
+/// P0 activates "+2: Each opponent gets an emblem ..." of Chandra, Awakened Inferno with the
+/// permanents `with`, applying the effects on the counters in `order` (the position of each
+/// among those offered): `loyalty` counters are put.
+fn chandras_plus_two(t: &mut TestGame, with: &[&str], order: &[usize], loyalty: u32) {
+    for n in with {
+        t.battlefield(P0, n);
+    }
+    let chandra = t.battlefield(P0, "Chandra, Awakened Inferno");
+    let before = t.counters(chandra, "loyalty");
+    for i in order {
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(*i));
+    }
+    t.activate(P0, chandra, 0, &[]).unwrap();
+    assert_eq!(t.counters(chandra, "loyalty") - before, loyalty);
+}
+
+/// P0's precombat main phase begins with History of Benalia at one lore counter and the
+/// permanents `with`: `lore` counters are put on it.
+fn next_chapter(t: &mut TestGame, with: &[&str], lore: u32) {
+    for n in with {
+        t.battlefield(P0, n);
+    }
+    let saga = t.battlefield(P0, "History of Benalia");
+    // (Not put by anything the permanents would apply to.)
+    t.g.objects[saga.0 as usize]
+        .counters
+        .insert(counters::LORE.into(), 1);
+    t.set_step(P0, Step::Draw);
+    t.advance_to(P0, Step::PrecombatMain);
+    assert_eq!(t.counters(saga, counters::LORE), 1 + lore);
 }
 
 pub fn all() -> Vec<Scenario> {
@@ -3009,6 +3183,35 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "chant_of_vitu_ghazi_before_the_pariah_on_vigors_creature",
+            mirrors: "reading 32: the choice for all the damage to a player, asked about each source's there",
+            run: |t| {
+                let [vigor, giant, pariah] =
+                    ["Vigor", "Hill Giant", "Pariah"].map(|c| t.battlefield(P0, c));
+                assert!(t.g.attach(pariah, o(giant)));
+                let [a, b] = ["Grizzly Bears", "Memnite"].map(|c| t.battlefield(P1, c));
+                cast(t, P0, "Chant of Vitu-Ghazi", "Plains", 8, &[]);
+                pick(t, P0, 1);
+                t.g.deal_damage_batch(vec![(a, o(vigor), 1), (a, pl(P0), 1), (b, pl(P0), 1)], false);
+            },
+        },
+        Scenario {
+            name: "blessed_sanctuary_before_a_shield_counter",
+            mirrors: "reading 32: the choice for all the damage to a creature, asked about each source's there",
+            run: |t| {
+                let memnite = t.battlefield(P1, "Memnite");
+                put(t, memnite, "shield", 1);
+                t.battlefield(P1, "Blessed Sanctuary");
+                let [a, b] = ["Grizzly Bears", "Hill Giant"].map(|c| t.battlefield(P0, c));
+                cast(t, P0, "Chant of Vitu-Ghazi", "Plains", 8, &[]);
+                pick(t, P1, 0);
+                pick(t, P1, 0);
+                let damage = vec![(a, pl(P0), 4), (b, pl(P1), 3), (b, o(memnite), 4), (a, o(memnite), 2)];
+                t.g.deal_damage_batch(damage, false);
+                assert_eq!(t.counters(memnite, "shield"), 1);
+            },
+        },
+        Scenario {
             name: "palisade_giant_then_torbran_for_a_blocked_trampler",
             mirrors: "reading 32: one source's damage redirected from two recipients to one",
             run: |t| {
@@ -3192,6 +3395,185 @@ pub fn all() -> Vec<Scenario> {
                 stock(t, P0);
                 let with = [(P0, "Ashiok, Wicked Manipulator"), (P1, "Bloodletter of Aclazotz")];
                 breeding_pool_paid_for_under(t, &with);
+            },
+        },
+        Scenario {
+            name: "pir_and_doubling_season_with_a_plus_two",
+            mirrors: "reading 5: (2 + 1) x 2 = 6, with nothing to choose",
+            run: |t| chandras_plus_two(t, &["Pir, Imaginative Rascal", "Doubling Season"], &[], 6),
+        },
+        Scenario {
+            name: "pir_vorinclex_and_doubling_season_with_a_plus_two",
+            mirrors: "reading 5: ((2 + 1) x 2) x 2 = 12, the first choice between Pir and Vorinclex only",
+            run: |t| chandras_plus_two(t, &["Pir, Imaginative Rascal", "Vorinclex, Monstrous Raider", "Doubling Season"], &[0, 1], 12),
+        },
+        Scenario {
+            name: "vorinclex_pir_and_doubling_season_with_a_plus_two",
+            mirrors: "reading 5: (2 x 2) x 2 + 1 = 9, Pir last",
+            run: |t| chandras_plus_two(t, &["Pir, Imaginative Rascal", "Vorinclex, Monstrous Raider", "Doubling Season"], &[1, 1], 9),
+        },
+        Scenario {
+            name: "pir_and_a_sagas_next_chapter",
+            mirrors: "reading 5: a lore counter put by a turn-based action (715.3c)",
+            run: |t| next_chapter(t, &["Pir, Imaginative Rascal"], 2),
+        },
+        Scenario {
+            name: "pir_and_doubling_season_with_a_sagas_next_chapter",
+            mirrors: "reading 5: the same, then an effect's",
+            run: |t| next_chapter(t, &["Pir, Imaginative Rascal", "Doubling Season"], 4),
+        },
+        Scenario {
+            name: "enduring_angel_and_life_gained_in_the_same_event",
+            mirrors: "life_reduced: at 5 life, 7 lost and 2 gained (reading 25)",
+            run: |t| enduring_angel_damaged(t, false, None, 5, Some(3)),
+        },
+        Scenario {
+            name: "enduring_angel_not_needed_for_life_gained_in_the_same_event",
+            mirrors: "life_reduced: at 5 life, 7 lost and 4 gained leave 2 (CR 120.4c, 120.4d)",
+            run: |t| enduring_angel_damaged(t, false, Some((P0, "Boon Reflection")), 5, Some(2)),
+        },
+        Scenario {
+            name: "enduring_angel_not_needed_at_one_life",
+            mirrors: "life_reduced: at 6 life, 7 lost and 2 gained leave 1, which isn't 0 or less",
+            run: |t| enduring_angel_damaged(t, false, None, 6, Some(1)),
+        },
+        Scenario {
+            name: "enduring_angel_with_tainted_remedy_and_lifelink",
+            mirrors: "life_reduced: the Remedy applied to one of the losses (614.5)",
+            run: |t| enduring_angel_damaged(t, false, Some((P1, "Tainted Remedy")), 5, Some(3)),
+        },
+        Scenario {
+            name: "enduring_angel_with_tainted_remedy",
+            mirrors: "life_reduced: what the life total becoming 3 is, a gain, replaced (119.5)",
+            run: |t| {
+                t.battlefield(P0, ANGEL);
+                t.battlefield(P1, "Tainted Remedy");
+                t.g.players[0].life = 2;
+                let giant = t.battlefield(P1, "Hill Giant");
+                t.g.deal_damage(giant, pl(P0), 3, true);
+                assert_eq!(t.life(P0), 1);
+            },
+        },
+        Scenario {
+            name: "a_clone_of_enduring_angel_cant_transform",
+            mirrors: "life_reduced: a single-faced copy (ruling of 2021-09-24)",
+            run: |t| enduring_angel_damaged(t, true, None, 5, None),
+        },
+        Scenario {
+            name: "mindskinner_with_sources_damaging_two_opponents",
+            mirrors: "each_source: for each source and each opponent, 2 and 3 cards (reading 26)",
+            run: |t| mindskinner_and_two_attackers(t, &[], P2, 5),
+        },
+        Scenario {
+            name: "mindskinner_with_two_sources_damaging_one_opponent",
+            mirrors: "each_source: for each source",
+            run: |t| mindskinner_and_two_attackers(t, &[], P1, 5),
+        },
+        Scenario {
+            name: "mindskinner_and_the_water_crystal_with_two_opponents",
+            mirrors: "each_source: 2 + 4 and 3 + 4 cards",
+            run: |t| mindskinner_and_two_attackers(t, &["The Water Crystal"], P2, 13),
+        },
+        Scenario {
+            name: "mindskinner_and_the_water_crystal_with_one_opponent_damaged",
+            mirrors: "each_source: 2 + 4 and 3 + 4 cards",
+            run: |t| mindskinner_and_two_attackers(t, &["The Water Crystal"], P1, 13),
+        },
+        Scenario {
+            name: "mindskinner_and_damage_that_cant_be_prevented",
+            mirrors: "each_source: it happens all the same (615.12, reading 28)",
+            run: |t| mindskinner_and_two_attackers(t, &["Leyline of Punishment"], P2, 5),
+        },
+        Scenario {
+            name: "the_water_crystal_and_bruvac",
+            mirrors: "each_source: the player who mills chooses the order, (5 + 4) x 2 = 18",
+            run: |t| {
+                t.battlefield(P0, "The Water Crystal");
+                t.battlefield(P0, "Bruvac the Grandiloquent");
+                stock(t, P1);
+                stock(t, P1);
+                t.answer(P1, DecisionKind::Replacement, Answer::Index(0));
+                cast(t, P0, "Tome Scour", "Island", 1, &[pl(P1)]);
+                assert_eq!(t.graveyard_size(P1), 18);
+            },
+        },
+        Scenario {
+            name: "bruvac_and_the_water_crystal",
+            mirrors: "each_source: the other order, 5 x 2 + 4 = 14",
+            run: |t| {
+                t.battlefield(P0, "The Water Crystal");
+                t.battlefield(P0, "Bruvac the Grandiloquent");
+                stock(t, P1);
+                stock(t, P1);
+                t.answer(P1, DecisionKind::Replacement, Answer::Index(1));
+                cast(t, P0, "Tome Scour", "Island", 1, &[pl(P1)]);
+                assert_eq!(t.graveyard_size(P1), 14);
+            },
+        },
+        Scenario {
+            name: "the_water_crystal_and_a_mill_of_no_cards",
+            mirrors: "each_source: no cards milled aren't one or more, so no four are added",
+            run: |t| {
+                let crystal = t.battlefield(P0, "The Water Crystal");
+                stock(t, P1);
+                t.lands(P0, "Island", 6);
+                t.activate(P0, crystal, 0, &[]).unwrap();
+                t.resolve_all();
+                assert_eq!(t.graveyard_size(P1), 0);
+            },
+        },
+        Scenario {
+            name: "undead_alchemist_and_the_water_crystal",
+            mirrors: "each_source: milling instead of damage is milling (2 + 4)",
+            run: |t| {
+                t.battlefield(P0, "The Water Crystal");
+                t.battlefield(P0, "Undead Alchemist");
+                stock(t, P1);
+                let ghoul = t.battlefield(P0, "Scathe Zombies");
+                t.attack(&[(ghoul, pl(P1))], &[]);
+                assert_eq!((t.graveyard_size(P1), t.life(P1)), (6, 20));
+            },
+        },
+        Scenario {
+            name: "hostility_with_a_spell_damaging_two_opponents",
+            mirrors: "each_source: 3 tokens for each opponent",
+            run: |t| hostility_and(t, "Sizzle", "", 6),
+        },
+        Scenario {
+            name: "hostility_and_doubling_season_with_two_opponents",
+            mirrors: "each_source: the tokens are an effect's",
+            run: |t| hostility_and(t, "Sizzle", "Doubling Season", 12),
+        },
+        Scenario {
+            name: "war_riders_upkeep_with_doubling_season",
+            mirrors: "put_by_an_effect::tokens_created_as_a_cost",
+            run: |t| war_riders_upkeep(t, &["Doubling Season"], &[], 2),
+        },
+        Scenario {
+            name: "war_riders_upkeep_with_primal_vigor",
+            mirrors: "put_by_an_effect::tokens_created_as_a_cost",
+            run: |t| war_riders_upkeep(t, &[], &["Primal Vigor"], 2),
+        },
+        Scenario {
+            name: "war_riders_upkeep_with_doubling_season_and_primal_vigor",
+            mirrors: "put_by_an_effect::tokens_created_as_a_cost",
+            run: |t| war_riders_upkeep(t, &["Doubling Season"], &["Primal Vigor"], 4),
+        },
+        Scenario {
+            name: "goblins_as_a_cost_with_doubling_season",
+            mirrors: "put_by_an_effect::tokens_created_as_a_cost",
+            run: |t| a_cost_that_creates_a_token(t, &["Doubling Season"], 1, 2),
+        },
+        Scenario {
+            name: "goblins_as_a_cost_with_primal_vigor",
+            mirrors: "put_by_an_effect::tokens_created_as_a_cost",
+            run: |t| a_cost_that_creates_a_token(t, &["Primal Vigor"], 2, 2),
+        },
+        Scenario {
+            name: "goblins_as_a_cost_with_doubling_season_and_primal_vigor",
+            mirrors: "put_by_an_effect::tokens_created_as_a_cost",
+            run: |t| {
+                a_cost_that_creates_a_token(t, &["Doubling Season", "Primal Vigor"], 4, 4)
             },
         },
     ]
