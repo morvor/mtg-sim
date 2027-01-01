@@ -291,7 +291,7 @@ fn a_commander_cast_as_an_omen_goes_where_the_chosen_effect_or_its_owner_puts_it
 /// there's nothing to choose as it resolves.
 #[test]
 fn nothing_is_chosen_for_a_resolving_copy_of_a_spell() {
-    cr!("108.2", "707.10");
+    cr!("108.2", "112.1a", "707.10");
     for c in [LEYLINE, VOIDWALKER, "Reverberate"] {
         supported(c);
     }
