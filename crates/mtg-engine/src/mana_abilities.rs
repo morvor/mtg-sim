@@ -1803,7 +1803,7 @@ pub fn resolve_add_mana_with_rider(
         } => {
             let rider = ManaRider {
                 id: 0,
-                spell_filter: spell_filter.clone(),
+                spell_filter: crate::kw::history_7::made_now(g, spell_filter),
                 abilities,
                 additional,
                 body: body.clone(),

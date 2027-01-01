@@ -1346,7 +1346,7 @@ impl Renderer<'_> {
     }
 
     fn player_words(&mut self, p: &PlayerRef, case: Case) -> String {
-        if let Some(n) = self.player_name(p) {
+        if let Some(n) = self.player_name(p).or_else(|| self.history7_player(p)) {
             return decline(n, case);
         }
         let s = match p {

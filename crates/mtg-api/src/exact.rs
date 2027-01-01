@@ -172,8 +172,20 @@ fn perform(g: &mut Game, p: PlayerId, a: &Action) -> bool {
     }
 }
 
+/// Whether another player might help pay for the spell that `a` casts (CR 702.132a): the card has
+/// assist, or a permanent might give it to the spell (Yume, Chronicler of Valor).
+fn may_be_assisted(g: &Game, a: &Action) -> bool {
+    let Action::Cast { card, .. } = a else {
+        return false;
+    };
+    let says_so = |a: &Ability| a.text.to_lowercase().contains("assist");
+    g.obj(*card).has_keyword(KeywordKind::Assist)
+        || g.permanents()
+            .any(|o| o.chars.abilities.iter().any(says_so))
+}
+
 /// Whether the engine's defaults complete the action, and whether anything tried does: with
-/// another player's help if the spell has assist (CR 702.132a).
+/// another player's help if the spell may have assist.
 fn take(g: &Game, p: PlayerId, a: &Action, tries: u64) -> (bool, bool) {
     if perform(&mut sandbox(g, |_| Box::new(PassiveAgent)), p, a) {
         return (true, true);
@@ -190,8 +202,7 @@ fn take(g: &Game, p: PlayerId, a: &Action, tries: u64) -> (bool, bool) {
             return (false, true);
         }
     }
-    let assisted = |card: &ObjectId| g.obj(*card).has_keyword(KeywordKind::Assist);
-    if matches!(a, Action::Cast { card, .. } if assisted(card)) {
+    if may_be_assisted(g, a) {
         let mut c = sandbox(g, |_| Box::new(AssistedAgent));
         if perform(&mut c, p, a) {
             return (false, true);
@@ -1796,6 +1807,31 @@ mod tests {
             assert_eq!(t.g.legal_actions(P0).contains(&cast), castable);
             assert_eq!(take(&t.g, P0, &cast, 0), (false, castable));
             assert!(check(&t.g, P0, &mut Summary::default()).is_empty());
+        }
+    }
+
+    /// Yume, Chronicler of Valor gives the first spell of its controller's turn assist: Hill
+    /// Giant ({3}{R}) can be cast with one Mountain if an opponent pays the rest, and an external
+    /// agent is offered it.
+    #[test]
+    fn a_spell_given_assist_is_tried_with_another_players_help() {
+        cr!("702.132a", "601.2g", "601.2h");
+        for (yume, theirs, castable) in [(true, 3, true), (true, 2, false), (false, 3, false)] {
+            let mut t = TestGame::new(2);
+            if yume {
+                t.battlefield(P0, "Yume, Chronicler of Valor");
+            }
+            t.lands(P0, "Mountain", 1);
+            t.lands(P1, "Swamp", theirs);
+            let card = t.hand(P0, "Hill Giant");
+            t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+            t.g.turn.priority = Some(P0);
+            let method = CastMethod::Normal;
+            let cast = Action::Cast { card, method };
+            assert_eq!(t.g.legal_actions(P0).contains(&cast), castable);
+            assert_eq!(take(&t.g, P0, &cast, 0), (false, castable));
+            assert_eq!(can_take(&t.g, P0, &cast), castable);
+            assert_eq!(check(&t.g, P0, &mut Summary::default()), []);
         }
     }
 }

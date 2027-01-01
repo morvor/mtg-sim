@@ -6,7 +6,7 @@
 use crate::r_s01_common::supported;
 use crate::r_s29_common::cast_and_resolve;
 use crate::r_s33_common::*;
-use mtg_engine::decision::Action;
+use mtg_engine::decision::{Action, Decision};
 use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::*;
@@ -186,23 +186,25 @@ fn everlasting_torment_a_cost_that_includes_life_gain_cant_be_paid() {
     t.resolve_all();
     assert_eq!(t.pt(bears), (6, 6));
     // With three players and P2's Erebos (P0 and P1 can't gain life), P0 may cast it only
-    // by choosing P2, who can gain the life.
-    for (chosen, ok) in [(P1, false), (P2, true)] {
+    // by choosing P2, who can gain the life: P1 isn't offered, and can't be chosen.
+    for named in [P1, P2] {
         let mut t = TestGame::new(3);
         t.battlefield(P2, "Erebos, God of the Dead");
         let (invigorate, bears) = setup(&mut t);
         assert!(alt_castable(&mut t, P0, invigorate));
         let alts = alternatives(&t, P0, invigorate);
-        t.answer_choose(P0, &[Entity::Player(chosen)]);
-        let cast = t
-            .cast(P0, invigorate)
+        t.answer_choose(P0, &[Entity::Player(named)]);
+        t.cast(P0, invigorate)
             .method(alts[0].clone())
             .target(bears)
-            .try_go();
-        assert_eq!(cast.is_ok(), ok, "choosing {chosen}");
-        assert_eq!(t.life(P2), if ok { 23 } else { 20 });
-        assert_eq!(t.life(P1), 20);
-        assert_eq!(t.in_hand(P0, "Invigorate"), !ok);
+            .go();
+        let offers = t.offered().into_iter().filter_map(|(_, d)| match d {
+            Decision::ChooseEntities { candidates, .. } => Some(candidates),
+            _ => None,
+        });
+        assert_eq!(offers.last(), Some(vec![Entity::Player(P2)]), "{named}");
+        assert_eq!([P0, P1, P2].map(|p| t.life(p)), [20, 20, 23], "{named}");
+        assert!(!t.in_hand(P0, "Invigorate"));
     }
 }
 
