@@ -312,7 +312,7 @@ fn beams(t: &mut TestGame, n: usize, name: &str, pt: (i32, i32)) {
 
 #[test]
 fn living_lasers_tokens_are_him_as_printed_but_not_legendary() {
-    cr!("707.2", "707.9d", "508.4");
+    cr!("707.2", "707.9b", "508.4");
     release_note!("Living Laser", "1d60cd3f");
     release_note!("Living Laser", "2400b40b");
     for dressed in [false, true] {
@@ -337,6 +337,12 @@ fn living_lasers_tokens_are_him_as_printed_but_not_legendary() {
         }
         // Their own attack abilities didn't trigger.
         assert!(t.g.stack.is_empty());
+        // What copies one of them isn't legendary either.
+        let token = tokens(&t, P0)[0];
+        let clone = crate::r_p017_common::enter_copying(&mut t, P0, "Clone", Some(token));
+        assert_eq!(name_now(&t, clone), LASER);
+        assert!(!legendary(&t, clone));
+        assert!(t.on_battlefield(id) && t.on_battlefield(token) && t.on_battlefield(clone));
     }
 }
 
@@ -417,7 +423,7 @@ fn deceive(t: &mut TestGame, villain: ObjectId, response: impl Fn(&mut TestGame)
 
 #[test]
 fn lokis_illusion_copies_the_villain_as_printed() {
-    cr!("707.2", "707.9a", "707.9b");
+    cr!("707.2", "707.9b");
     release_note!("Loki, the Deceiver", "9c43c1d7");
     const ZEMO: &str = "Helmut Zemo, Mastermind";
     for dressed in [false, true] {
@@ -437,8 +443,12 @@ fn lokis_illusion_copies_the_villain_as_printed() {
             assert!(has_subtype(&t, token, ty), "{ty}");
         }
         assert_eq!(t.g.mana_value_of(token), 3);
-        // Both stay: only one is legendary.
+        // Both stay: only one is legendary. So does a copy of the token, another Illusion.
+        let clone = crate::r_p017_common::enter_copying(&mut t, P0, "Clone", Some(token));
+        assert_eq!(name_now(&t, clone), ZEMO);
+        assert!(!legendary(&t, clone) && has_subtype(&t, clone, "Illusion"));
         assert!(legendary(&t, zemo) && t.on_battlefield(zemo));
+        assert!(t.on_battlefield(token) && t.on_battlefield(clone));
     }
     // The Villain is copying something: the token copies what it copies.
     let mut t = TestGame::new(2);

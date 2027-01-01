@@ -434,15 +434,31 @@ fn wkabi_looks_for_the_artifact_both_times() {
             && has_kw(&t, *r, KeywordKind::Trample)
             && !t.g.is_attacking(*r)));
     }
-    // Attacking without the commander, or P1's commander attacking, doesn't do it.
-    let mut t = TestGame::new(2);
-    let wkabi = t.battlefield(P0, WKABI);
-    let leader = t.battlefield(P0, "Isamaru, Hound of Konda");
-    let bears = t.battlefield(P0, "Grizzly Bears");
-    lead(&mut t, P0, leader);
-    t.battlefield(P0, "Thran Dynamo");
-    attack_with(&mut t, &[(bears, P1.into())]);
-    assert_eq!(waiting(&t, wkabi), 0);
+    // Attacking without the commander, or with P1's, doesn't do it; nor does P1 attacking with
+    // theirs.
+    for (attacker, attacking) in [("Grizzly Bears", P0), ("Kongming", P0), ("Kongming", P1)] {
+        let mut t = TestGame::new(2);
+        let wkabi = t.battlefield(P0, WKABI);
+        let leader = t.battlefield(P0, "Isamaru, Hound of Konda");
+        lead(&mut t, P0, leader);
+        t.battlefield(P0, "Thran Dynamo");
+        let attacker = if attacker == "Grizzly Bears" {
+            t.battlefield(attacking, attacker)
+        } else {
+            let id = t.battlefield(P1, "Kongming, \"Sleeping Dragon\"");
+            lead(&mut t, P1, id);
+            crate::r_s06_common::give_control(&mut t, id, attacking);
+            t.g.objects[id.0 as usize].summoning_sick = false;
+            id
+        };
+        if attacking == P1 {
+            t.set_step(P1, Step::BeginningOfCombat);
+        }
+        let other = if attacking == P1 { P0 } else { P1 };
+        attack_with(&mut t, &[(attacker, other.into())]);
+        assert!(t.g.is_attacking(attacker));
+        assert_eq!(waiting(&t, wkabi), 0);
+    }
 }
 
 const JOCASTA: &str = "Jocasta, Automaton Avenger";
@@ -499,7 +515,7 @@ fn jocasta_returns_attacking_whoever_her_controller_chooses() {
     release_note!("Jocasta, Automaton Avenger", "0ef17e0c");
     release_note!("Jocasta, Automaton Avenger", "21324dca");
     // The commander attacks P1. Jocasta can attack P1, P2, P2's planeswalker, or a battle that P2
-    // protects.
+    // protects, but not P0's own planeswalker.
     for choice in 0..4 {
         let mut t = TestGame::new(3);
         let jocasta = t.graveyard(P0, JOCASTA);
@@ -509,6 +525,7 @@ fn jocasta_returns_attacking_whoever_her_controller_chooses() {
         // creature deals 1 damage to the player or planeswalker it's attacking."
         let hellrider = t.battlefield(P0, "Hellrider");
         let walker = t.battlefield(P2, "Jace Beleren");
+        t.battlefield(P0, "Jace Beleren");
         let siege = crate::r_oct26_3_common::siege(&mut t, P0, P2);
         let defense = t.counters(siege, "defense");
         attack_with(&mut t, &[(leader, P1.into())]);
@@ -522,11 +539,12 @@ fn jocasta_returns_attacking_whoever_her_controller_chooses() {
         while waiting(&t, jocasta) > 0 {
             t.resolve();
         }
-        let options = crate::r_p017_common::choice_candidates(&t, from);
+        let mut options = crate::r_p017_common::choice_candidates(&t, from);
         assert_eq!(options.len(), 1);
-        for o in [P1.into(), P2.into(), e(walker), e(siege)] {
-            assert!(options[0].contains(&o), "{o:?} in {options:?}");
-        }
+        options[0].sort();
+        let mut all: Vec<Entity> = vec![P1.into(), P2.into(), e(walker), e(siege)];
+        all.sort();
+        assert_eq!(options[0], all);
         assert!(tapped(&t, jocasta));
         assert_eq!(attacked(&t, jocasta), Some(want));
         assert_eq!(attacked(&t, leader), Some(P1.into()));
@@ -542,13 +560,18 @@ fn jocasta_returns_attacking_whoever_her_controller_chooses() {
         assert_eq!(t.counters(siege, "defense"), defense - two(3) as u32);
     }
     // Her controller may leave her there; with the commander at home nothing triggers.
-    let mut t = TestGame::new(2);
-    let jocasta = t.graveyard(P0, JOCASTA);
-    let leader = t.battlefield(P0, "Isamaru, Hound of Konda");
-    let bears = t.battlefield(P0, "Grizzly Bears");
-    lead(&mut t, P0, leader);
-    attack_with(&mut t, &[(bears, P1.into())]);
-    assert_eq!(waiting(&t, jocasta), 0);
+    for with in [true, false] {
+        let mut t = TestGame::new(2);
+        let jocasta = t.graveyard(P0, JOCASTA);
+        let leader = t.battlefield(P0, "Isamaru, Hound of Konda");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        lead(&mut t, P0, leader);
+        attack_with(&mut t, &[(if with { leader } else { bears }, P1.into())]);
+        assert_eq!(waiting(&t, jocasta), usize::from(with));
+        t.answer_yes(P0, false);
+        t.resolve_all();
+        assert!(t.in_graveyard(P0, JOCASTA));
+    }
 }
 
 #[test]

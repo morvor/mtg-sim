@@ -28,7 +28,7 @@ fn set_casts(t: &mut TestGame, p: PlayerId, id: ObjectId, n: u32) {
 
 #[test]
 fn ancestral_communion_copies_itself_once_with_any_of_your_commanders() {
-    cr!("603.2", "702.124b", "903.3", "707.10");
+    cr!("603.2", "702.124e", "903.3", "707.10");
     release_note!("Ancestral Communion", "36a926a1");
     const COMMUNION: &str = "Ancestral Communion";
     supported(COMMUNION);

@@ -546,6 +546,10 @@ fn what_cant_transform_isnt_offered_to_be_transformed() {
 fn a_second_transformation_is_ignored_but_was_chosen() {
     cr!("701.27g", "701.28f", "118.12", "603.12");
     interp!("if-you-do-holds-though-the-action-was-replaced");
+    ruling!(
+        "Ratchet, Field Medic // Ratchet, Rescue Racer",
+        "Once it has converted due to that triggered ability, the rest of the abilities will resolve and do nothing."
+    );
     // Katara, the Fearless: "If a triggered ability of an Ally you control triggers, that ability
     // triggers an additional time." Aang transforms once, but what "if you do" gives comes twice:
     // the player has chosen to transform him both times (Matt Tabak of Wizards, Nov 19, 2025,
@@ -1170,7 +1174,11 @@ fn each_of_several_cards_is_cast_or_not_and_only_from_where_it_was() {
         t.resolve();
         assert_eq!(questions(&t, from), 2);
         for (name, cast) in [("Think Twice", first), ("Divination", second)] {
-            let want = if cast { Zone::Stack } else { Zone::Graveyard(P0) };
+            let want = if cast {
+                Zone::Stack
+            } else {
+                Zone::Graveyard(P0)
+            };
             assert_eq!(everywhere(&t, name), vec![want], "{first} {second}");
         }
     }
@@ -1242,11 +1250,7 @@ fn a_card_that_cant_be_played_now_isnt_offered() {
         t.g.turn.priority = Some(P0);
         t.activate(P0, djinn, 0, &[]).expect("activated");
         let case = format!("{card} {turn:?} {land_played}");
-        assert_eq!(
-            resolve_agreeing(&mut t),
-            usize::from(playable),
-            "{case}"
-        );
+        assert_eq!(resolve_agreeing(&mut t), usize::from(playable), "{case}");
         let want = match (playable, card) {
             (false, _) => Zone::Exile,
             (true, "Forest") => Zone::Battlefield,

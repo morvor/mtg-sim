@@ -201,7 +201,6 @@ impl Game {
                     who, what, free, ..
                 } = &**effect
                 {
-                    let several = self.resolve_objects(what, ctx).len() > 1;
                     let each = Effect::CastCard {
                         who: who.clone(),
                         what: what.clone(),
@@ -209,7 +208,6 @@ impl Game {
                         optional: true,
                     };
                     self.exec(&each, ctx);
-                    ctx.prev_happened |= several;
                     ctx.prev_chosen = ctx.prev_happened;
                 }
             }
@@ -2605,6 +2603,7 @@ impl Game {
                 // keeps the total within it (CR 601.3e).
                 let limit = crate::spell_choice::total_mana_value_limit(self, what, ctx);
                 let mut spent = 0i64;
+                let offer = ctx.offer_taken;
                 for (k, o) in objs.clone().into_iter().enumerate() {
                     // One that casting another of them moved (exiled as part of its cost).
                     if !self.is_live(o) {
@@ -2621,6 +2620,9 @@ impl Game {
                         if !self.ask_yes_no(p, Some(o), &prompt, true) {
                             continue;
                         }
+                        // (Taken from now on: what happens as its costs are paid is no reason
+                        // to cast another.)
+                        crate::once_each_turn::chosen(self, ctx);
                     }
                     // CR 118.8c: casting "if able" isn't required when the spell has a
                     // mandatory additional cost involving hidden cards with a quality.
@@ -2694,7 +2696,7 @@ impl Game {
                 // "You may cast ... If you do, ...": whether a spell was cast.
                 ctx.prev_happened = !cast.is_empty();
                 if *optional {
-                    crate::once_each_turn::offered(self, ctx, ctx.prev_happened);
+                    crate::once_each_turn::performed(self, ctx, offer, !cast.is_empty());
                 }
                 // CR 400.7h: other parts of the effect can find the spells cast this way.
                 // When none was, "it" still means the cards ("You may cast it without
@@ -2711,6 +2713,7 @@ impl Game {
             } => {
                 let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
                 let mut played = false;
+                let offer = ctx.offer_taken;
                 let mut cards = self.resolve_objects(what, ctx);
                 cards = self.found_to_play(what, cards, ctx);
                 // Several cards ("the exiled card" of a hideaway ability that triggered
@@ -2738,6 +2741,7 @@ impl Game {
                         if !self.ask_yes_no(p, Some(o), &prompt, true) {
                             continue;
                         }
+                        crate::once_each_turn::chosen(self, ctx);
                     }
                     played |= crate::casting::play_during_resolution(self, p, o, *free).is_ok();
                 }
@@ -2745,7 +2749,7 @@ impl Game {
                 // whether a card was played.
                 ctx.prev_happened = played;
                 if *optional {
-                    crate::once_each_turn::offered(self, ctx, played);
+                    crate::once_each_turn::performed(self, ctx, offer, played);
                 }
             }
             Effect::GrantPlayPermission {

@@ -414,7 +414,7 @@ fn killmongers_bonus_wears_off_at_end_of_turn() {
 
 #[test]
 fn arzakons_token_is_the_card_black_lotus() {
-    cr!("111.3", "111.10", "707.2");
+    cr!("111.3", "111.11");
     release_note!("Arzakon", "6e54511c");
     supported("Arzakon");
     let mut t = TestGame::new(2);

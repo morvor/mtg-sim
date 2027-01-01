@@ -64,6 +64,26 @@ fn zemo_casts_the_card_as_his_ability_resolves_or_not_at_all() {
         let card = t.g.current(card);
         assert!(!castable(&mut t, P0, card));
     }
+    // The card has left the graveyard in response, or has come back to it since: the ability has
+    // no legal target, and nothing is asked.
+    for back in [false, true] {
+        let mut t = TestGame::new(2);
+        let zemo = t.battlefield(P0, ZEMO);
+        let card = t.graveyard(P0, "Sign in Blood");
+        t.answer_targets(P0, &[e(card)]);
+        attack_with(&mut t, &[(zemo, P1.into())]);
+        move_to(&mut t, card, Zone::Exile).unwrap();
+        if back {
+            move_to(&mut t, card, Zone::Graveyard(P0)).unwrap();
+        }
+        rich(&mut t, P0);
+        let from = t.asked().len();
+        t.answer_yes(P0, true);
+        t.resolve();
+        assert!(t.g.stack.is_empty() && yes_no(&t, P0, from).is_empty());
+        assert_eq!(plus1(&t, zemo), 0);
+        assert_eq!(t.in_graveyard(P0, "Sign in Blood"), back);
+    }
 }
 
 #[test]

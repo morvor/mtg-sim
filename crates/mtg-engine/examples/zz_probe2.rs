@@ -34,7 +34,10 @@ fn show(t: &TestGame, from: usize, what: &str) {
     }
 }
 fn names(t: &TestGame) -> Vec<String> {
-    t.g.stack.iter().map(|s| t.g.obj(*s).chars.name.to_string()).collect()
+    t.g.stack
+        .iter()
+        .map(|s| t.g.obj(*s).chars.name.to_string())
+        .collect()
 }
 fn cast(t: &mut TestGame, p: PlayerId, name: &str, targets: &[Entity]) -> ObjectId {
     if t.g.turn.active != p && t.stack_len() == 0 {
@@ -43,7 +46,8 @@ fn cast(t: &mut TestGame, p: PlayerId, name: &str, targets: &[Entity]) -> Object
     rich(t, p);
     let c = t.hand(p, name);
     t.g.turn.priority = Some(p);
-    t.cast_with(p, c, targets).unwrap_or_else(|x| panic!("{name}: {x:?}"))
+    t.cast_with(p, c, targets)
+        .unwrap_or_else(|x| panic!("{name}: {x:?}"))
 }
 fn attack(t: &mut TestGame, a: &[(ObjectId, Entity)]) {
     let ap = t.g.turn.active;
@@ -87,11 +91,35 @@ fn pack() {
         t.answer_yes(P0, true);
         t.answer_targets(P0, &[P1.into()]);
         t.resolve();
-        show(&t, from, &format!("pack {case}: stack {:?} zone {:?}", names(&t), t.zone(card)));
-        println!("   graveyard {:?} exile {:?}", t.g.players[0].graveyard.iter().map(|o| t.g.obj(*o).chars.name.to_string()).collect::<Vec<_>>(), t.g.exile.iter().map(|o| t.g.obj(*o).chars.name.to_string()).collect::<Vec<_>>());
+        show(
+            &t,
+            from,
+            &format!("pack {case}: stack {:?} zone {:?}", names(&t), t.zone(card)),
+        );
+        println!(
+            "   graveyard {:?} exile {:?}",
+            t.g.players[0]
+                .graveyard
+                .iter()
+                .map(|o| t.g.obj(*o).chars.name.to_string())
+                .collect::<Vec<_>>(),
+            t.g.exile
+                .iter()
+                .map(|o| t.g.obj(*o).chars.name.to_string())
+                .collect::<Vec<_>>()
+        );
         if case == "countered" || case == "remand" {
             let top = *t.g.stack.last().unwrap();
-            cast(&mut t, P1, if case == "remand" { "Remand" } else { "Counterspell" }, &[e(top)]);
+            cast(
+                &mut t,
+                P1,
+                if case == "remand" {
+                    "Remand"
+                } else {
+                    "Counterspell"
+                },
+                &[e(top)],
+            );
             t.resolve_all();
             println!("   then zone {:?}", t.zone(card));
         }
@@ -104,18 +132,39 @@ fn throne() {
         let mut t = TestGame::new(2);
         let mine = t.battlefield(P0, "Isamaru, Hound of Konda");
         lead(&mut t, P0, mine);
-        let theirs = t.battlefield(P1, if case == "fight" { "Hill Giant" } else { "Craw Wurm" });
+        let theirs = t.battlefield(
+            P1,
+            if case == "fight" {
+                "Hill Giant"
+            } else {
+                "Craw Wurm"
+            },
+        );
         cast(&mut t, P0, "Fight for the Throne", &[e(mine), e(theirs)]);
         let from = t.asked().len();
         t.resolve();
-        println!("{case}: after: mine {:?} theirs {:?} stack {}", t.zone(mine), t.zone(theirs), t.stack_len());
+        println!(
+            "{case}: after: mine {:?} theirs {:?} stack {}",
+            t.zone(mine),
+            t.zone(theirs),
+            t.stack_len()
+        );
         if case == "sweeper" {
             cast(&mut t, P0, "Damnation", &[]);
             t.resolve();
-            println!("   swept: mine {:?} theirs {:?} stack {}", t.zone(mine), t.zone(theirs), t.stack_len());
+            println!(
+                "   swept: mine {:?} theirs {:?} stack {}",
+                t.zone(mine),
+                t.zone(theirs),
+                t.stack_len()
+            );
         }
         t.resolve_all();
-        show(&t, from, &format!("throne {case}: monarch {:?}", t.g.monarch));
+        show(
+            &t,
+            from,
+            &format!("throne {case}: monarch {:?}", t.g.monarch),
+        );
     }
 }
 
@@ -209,7 +258,15 @@ fn thor() {
         let from = t.asked().len();
         t.answer(P1, DecisionKind::Replacement, Answer::Index(pick));
         t.g.deal_damage(giant, P1.into(), 3, false);
-        show(&t, from, &format!("thor pick {pick}: life {} wurm damage {}", t.life(P1), t.g.obj(wurm).damage));
+        show(
+            &t,
+            from,
+            &format!(
+                "thor pick {pick}: life {} wurm damage {}",
+                t.life(P1),
+                t.g.obj(wurm).damage
+            ),
+        );
     }
     // P0's Pariah on P1's creature: P0's source damages P0.
     let mut t = TestGame::new(2);
@@ -220,7 +277,15 @@ fn thor() {
     t.resolve_all();
     let from = t.asked().len();
     t.g.deal_damage(giant, P0.into(), 3, false);
-    show(&t, from, &format!("thor own pariah: life {} wurm damage {}", t.life(P0), t.g.obj(wurm).damage));
+    show(
+        &t,
+        from,
+        &format!(
+            "thor own pariah: life {} wurm damage {}",
+            t.life(P0),
+            t.g.obj(wurm).damage
+        ),
+    );
 }
 
 fn sacrifice() {
@@ -232,8 +297,21 @@ fn sacrifice() {
     cast(&mut t, P0, "Heroic Sacrifice", &[e(hero)]);
     t.resolve();
     let l = t.counters(jace, "loyalty");
-    t.g.deal_damage_batch(vec![(giant, e(jace), 1), (giant, e(hero), 1), (giant, P0.into(), 1)], false);
-    println!("jace {} -> {} hero {} life {}", l, t.counters(jace, "loyalty"), t.g.obj(hero).damage, t.life(P0));
+    t.g.deal_damage_batch(
+        vec![
+            (giant, e(jace), 1),
+            (giant, e(hero), 1),
+            (giant, P0.into(), 1),
+        ],
+        false,
+    );
+    println!(
+        "jace {} -> {} hero {} life {}",
+        l,
+        t.counters(jace, "loyalty"),
+        t.g.obj(hero).damage,
+        t.life(P0)
+    );
 }
 
 fn jocasta() {
@@ -249,16 +327,36 @@ fn jocasta() {
     println!("two commanders: stack {:?}", names(&t));
     rich(&mut t, P0);
     let from = t.asked().len();
-    t.answer_yes(P0, true).answer_yes(P0, true).answer_yes(P0, true);
+    t.answer_yes(P0, true)
+        .answer_yes(P0, true)
+        .answer_yes(P0, true);
     t.resolve_all();
-    show(&t, from, &format!("jocasta {:?} ranks {:?}", t.zone(j), t.zone(ranks)));
+    show(
+        &t,
+        from,
+        &format!("jocasta {:?} ranks {:?}", t.zone(j), t.zone(ranks)),
+    );
 }
 
 fn zones(t: &TestGame, name: &str) -> String {
-    let on = |v: &Vec<ObjectId>| v.iter().filter(|o| t.g.obj(**o).chars.name == name || t.g.obj(**o).chars.name.contains(name)).count();
-    let mut s = format!("stack {} battlefield {} exile {}", on(&t.g.stack), on(&t.g.battlefield), on(&t.g.exile));
+    let on = |v: &Vec<ObjectId>| {
+        v.iter()
+            .filter(|o| t.g.obj(**o).chars.name == name || t.g.obj(**o).chars.name.contains(name))
+            .count()
+    };
+    let mut s = format!(
+        "stack {} battlefield {} exile {}",
+        on(&t.g.stack),
+        on(&t.g.battlefield),
+        on(&t.g.exile)
+    );
     for (i, p) in t.g.players.iter().enumerate() {
-        s += &format!(" | P{i}: hand {} graveyard {} library {}", on(&p.hand), on(&p.graveyard), on(&p.library));
+        s += &format!(
+            " | P{i}: hand {} graveyard {} library {}",
+            on(&p.hand),
+            on(&p.graveyard),
+            on(&p.library)
+        );
     }
     s
 }
@@ -282,9 +380,16 @@ fn stale() {
         let from = t.asked().len();
         t.answer_yes(P1, true).answer_targets(P1, &[P0.into()]);
         t.resolve();
-        show(&t, from, &format!("queller, shock gone {gone}: {}", zones(&t, "Shock")));
+        show(
+            &t,
+            from,
+            &format!("queller, shock gone {gone}: {}", zones(&t, "Shock")),
+        );
     }
-    for (name, life) in [("Sproutback Trudge", true), ("Syrix, Carrier of the Flame", false)] {
+    for (name, life) in [
+        ("Sproutback Trudge", true),
+        ("Syrix, Carrier of the Flame", false),
+    ] {
         for gone in [false, true] {
             let mut t = TestGame::new(2);
             let c = t.graveyard(P0, name);
@@ -306,9 +411,15 @@ fn stale() {
             t.answer_yes(P0, true);
             for _ in 0..t.stack_len() {
                 t.resolve();
-                if t.g.stack.iter().any(|s| t.g.obj(*s).chars.name == name) { break; }
+                if t.g.stack.iter().any(|s| t.g.obj(*s).chars.name == name) {
+                    break;
+                }
             }
-            show(&t, from, &format!("{name} gone {gone}: {}", zones(&t, name)));
+            show(
+                &t,
+                from,
+                &format!("{name} gone {gone}: {}", zones(&t, name)),
+            );
         }
     }
 }
@@ -323,12 +434,24 @@ fn finale() {
     let f = t.hand(P0, "Finale of Promise");
     t.answer_yes(P0, true).answer_yes(P0, true);
     let from = t.asked().len();
-    let r = t.cast(P0, f).x(6).targets(&[e(c)]).targets(&[e(c)]).try_go();
+    let r = t
+        .cast(P0, f)
+        .x(6)
+        .targets(&[e(c)])
+        .targets(&[e(c)])
+        .try_go();
     println!("{r:?}");
     t.clear_answers();
-    t.answer_yes(P0, true).answer_yes(P0, true).answer_yes(P0, true).answer_yes(P0, true);
+    t.answer_yes(P0, true)
+        .answer_yes(P0, true)
+        .answer_yes(P0, true)
+        .answer_yes(P0, true);
     t.resolve();
-    show(&t, from, &format!("finale twice: {} {:?}", zones(&t, "Int"), names(&t)));
+    show(
+        &t,
+        from,
+        &format!("finale twice: {} {:?}", zones(&t, "Int"), names(&t)),
+    );
     // The sorcery exiled to pay for the instant.
     for order in [vec![0usize, 1], vec![1, 0]] {
         let mut t = TestGame::new(2);
@@ -338,15 +461,32 @@ fn finale() {
         rich(&mut t, P0);
         let f = t.hand(P0, "Finale of Promise");
         let from = t.asked().len();
-        let r = t.cast(P0, f).x(3).targets(&[e(pyre)]).targets(&[e(loot)]).try_go();
+        let r = t
+            .cast(P0, f)
+            .x(3)
+            .targets(&[e(pyre)])
+            .targets(&[e(loot)])
+            .try_go();
         println!("{r:?}");
         t.clear_answers();
         t.answer(P0, DecisionKind::Order, Answer::Indices(order.clone()));
         t.answer(P0, DecisionKind::X, Answer::Number(1));
-        t.answer_yes(P0, true).answer_yes(P0, true).answer_yes(P0, true).answer_yes(P0, true);
+        t.answer_yes(P0, true)
+            .answer_yes(P0, true)
+            .answer_yes(P0, true)
+            .answer_yes(P0, true);
         t.answer_targets(P0, &[e(bears)]);
         t.resolve();
-        show(&t, from, &format!("finale pyre {order:?}: looting {} pyre {} {:?}", zones(&t, "Faithless Looting"), zones(&t, "Harvest Pyre"), names(&t)));
+        show(
+            &t,
+            from,
+            &format!(
+                "finale pyre {order:?}: looting {} pyre {} {:?}",
+                zones(&t, "Faithless Looting"),
+                zones(&t, "Harvest Pyre"),
+                names(&t)
+            ),
+        );
     }
 }
 
@@ -355,26 +495,44 @@ fn pyre() {
         for x in 0..2i64 {
             let mut t = TestGame::new(2);
             let pyre = t.graveyard(P0, "Harvest Pyre");
-            for _ in 0..n { t.graveyard(P0, "Forest"); }
+            for _ in 0..n {
+                t.graveyard(P0, "Forest");
+            }
             let bears = t.battlefield(P1, "Craw Wurm");
             rich(&mut t, P0);
             let f = t.hand(P0, "Finale of Promise");
             t.cast(P0, f).x(3).targets(&[e(pyre)]).targets(&[]).go();
             t.clear_answers();
             t.answer(P0, DecisionKind::X, Answer::Number(x));
-            t.answer_yes(P0, true).answer_yes(P0, true).answer_yes(P0, true).answer_yes(P0, true);
+            t.answer_yes(P0, true)
+                .answer_yes(P0, true)
+                .answer_yes(P0, true)
+                .answer_yes(P0, true);
             t.answer_targets(P0, &[e(bears)]);
             let from = t.asked().len();
             t.resolve();
             show(&t, from, &format!("pyre n {n} x {x}: {:?}", names(&t)));
-            println!("{}", t.dump_log().lines().rev().take(6).collect::<Vec<_>>().join("\n"));
+            println!(
+                "{}",
+                t.dump_log()
+                    .lines()
+                    .rev()
+                    .take(6)
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            );
             // From hand, paid for.
             let mut t = TestGame::new(2);
-            for _ in 0..n { t.graveyard(P0, "Forest"); }
+            for _ in 0..n {
+                t.graveyard(P0, "Forest");
+            }
             let bears = t.battlefield(P1, "Craw Wurm");
             rich(&mut t, P0);
             let f = t.hand(P0, "Harvest Pyre");
-            println!("from hand: {:?}", t.cast(P0, f).x(x).targets(&[e(bears)]).try_go());
+            println!(
+                "from hand: {:?}",
+                t.cast(P0, f).x(x).targets(&[e(bears)]).try_go()
+            );
         }
     }
 }
@@ -395,9 +553,21 @@ fn surge() {
         t.settle();
         println!("stack {:?}", names(&t));
         let from = t.asked().len();
-        t.answer_yes(P0, true).answer_yes(P0, true).answer_targets(P0, &[P1.into()]);
-        if t.stack_len() > 0 { t.resolve(); }
-        show(&t, from, &format!("surge gone {gone}: {} stack {:?}", zones(&t, "Shock"), names(&t)));
+        t.answer_yes(P0, true)
+            .answer_yes(P0, true)
+            .answer_targets(P0, &[P1.into()]);
+        if t.stack_len() > 0 {
+            t.resolve();
+        }
+        show(
+            &t,
+            from,
+            &format!(
+                "surge gone {gone}: {} stack {:?}",
+                zones(&t, "Shock"),
+                names(&t)
+            ),
+        );
     }
 }
 
