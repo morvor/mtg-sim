@@ -78,6 +78,18 @@ impl KeywordRules for ExileAsItResolvesLinked {
         true
     }
 
+    // "You may exile that spell instead ... as it resolves" (Forger's Foundry) isn't offered for a
+    // spell that has been countered by then (CR 608.2d).
+    fn custom_effect_possible(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
+        (name == EFFECT).then(|| {
+            let mut spells = g.eval_sel(&Sel::TriggerSpell, ctx).into_iter();
+            spells.any(|e| {
+                e.object()
+                    .is_some_and(|o| g.is_live(o) && g.obj(o).zone == Zone::Stack)
+            })
+        })
+    }
+
     fn global_resolved_destinations(
         &self,
         g: &Game,

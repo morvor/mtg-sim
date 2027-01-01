@@ -268,6 +268,24 @@ fn transforming_a_merged_permanent_turns_its_double_faced_components() {
 }
 
 #[test]
+fn a_merged_permanent_keeps_its_timestamp_as_it_transforms() {
+    cr!("613.7g", "731.2i");
+    // Only a double-faced permanent receives a new one, and a merged permanent isn't one.
+    for merged in [false, true] {
+        let mut t = TestGame::new(2);
+        let gargoyle = t.battlefield(P0, "Thraben Gargoyle");
+        if merged {
+            mutate_gemrazer(&mut t, P0, gargoyle, false);
+        }
+        let before = t.g.obj(gargoyle).timestamp;
+        assert!(mtg_engine::dfc::transform(&mut t.g, gargoyle));
+        t.g.recompute();
+        assert_eq!(t.obj_now(gargoyle).chars.name, "Stonewing Antagonizer");
+        assert_eq!(t.g.obj(gargoyle).timestamp == before, merged);
+    }
+}
+
+#[test]
 fn a_face_up_merged_permanent_with_a_double_faced_component_cant_be_turned_face_down() {
     cr!("731.2j");
     let mut t = TestGame::new(2);

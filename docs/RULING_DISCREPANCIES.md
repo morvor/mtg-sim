@@ -230,6 +230,15 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Engine: the copy is cast for its mana cost, with the mana abilities its controller activates as the ability resolves (CR 608.2g); with no mana it isn't cast; Blaze's X is what's paid for.
 - Recorded: no exemption: both texts are cited on spells cast without paying their mana costs; register `ruling-contradicting-oracle-gives-way`; tests `tests/cards/libraries_7.rs` (`q_stacking_the_deck_the_copy_has_to_be_paid_for`, `kuroki_casts_a_spell_from_the_hand_of_an_opponent_who_draws_four`).
 
+### The Mindskinner: "with that opponent milling" for "each opponent mills"
+- Kind: template error
+- Status: open for review
+- Ruling, The Mindskinner (2024-09-20): "If you somehow control more than one of The Mindskinner, the multiple replacement effects will have no effect. Damage dealt to an opponent by a source you control will be replaced only once with that opponent milling that many cards."
+- Conflicts with: the card's Oracle text, printed so in Duskmourn: House of Horror (2024-09-27), its only set: "If a source you control would deal damage to an opponent, prevent that damage and each opponent mills that many cards." With several opponents all of them mill, not only the one the damage would have been dealt to.
+- Evidence: the ruling is worded after Undead Alchemist's: "If you control multiple Undead Alchemists, the multiple replacement abilities will have no added effect. Combat damage dealt to a player by a Zombie you control will be replaced only once with cards being put into that player's graveyard." (2011-09-22), right for that card ("If a Zombie you control would deal combat damage to a player, instead that player mills that many cards."). The Duskmourn: House of Horror release notes (https://magic.wizards.com/en/news/feature/duskmourn-house-of-horror-release-notes, read Dec 31) have the ruling in the same words, beside the card's text with "each opponent": it isn't a copying error of the data. In a two-player game the two say the same. The rest of the ruling (one replacement, whatever the number of Mindskinners) agrees with the card. Found in work item replace-ref-614-16.
+- Engine: each opponent mills that many cards, once for each source and each opponent damaged, whatever the number of Mindskinners.
+- Recorded: exemption `docs/rulings-exemptions/replace-ref-614-16.tsv` ("with that opponent milling that many cards"; the rest stays cited); register `ruling-contradicting-oracle-gives-way`, `prevention-of-a-sources-damage-happens-for-each`; tests `tests/cr/r614_006_what_leaves_in_an_event_applies_to_all_of_it.rs` (`damage_to_several_opponents_is_prevented_separately_for_each`), `tests/rulings/r_p219_mill_replacements.rs` (`two_mindskinners_replace_the_damage_only_once`).
+
 ## Copying errors
 
 ### Run Out of Town: "controller" for "owner"
@@ -1198,6 +1207,15 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Evidence: the rule on "full text" first appears in the CR of 2009-07-08 (611.5; archived texts at https://github.com/pit142857/mtg-cr), after the ruling. Mark Gottlieb, then rules manager, Jan 29, 2009: "Volrath's Shapeshifter changes all its text, and expands the definition of "text" to include color and mana cost, among other things." The ruling goes back to newsgroup answers of 1998 about creatures with */* (Paul Barclay, Feb 27, 1998; Beth Moursund, Mar 31, 1998). Investigated in work item user-list-dec23 (docs/agents/reports/online-research-dec23-2/skeptic_1.md, case 3); the user, Dec 23: "I agree with all recommendations here".
 - Engine: the Shapeshifter has no mana cost, mana value 0, and only the card's colors (Dryad Arbor: green).
 - Recorded: exemption `docs/rulings-exemptions/user-decisions-dec23-d.tsv`; register `full-text-undefined-mana-cost`; test `tests/rulings/r_p024_misc.rs` (`volraths_shapeshifter_has_no_mana_cost_with_the_full_text_of_a_card_without_one`).
+
+### Space Beleren: "As soon as there are no permanents with space sculptor on the battlefield"
+- Kind: outdated
+- Status: open for review
+- Ruling, Space Beleren (2022-10-07): "As soon as there are no permanents with space sculptor on the battlefield, all sector assignments are lost. Notably, this means that if Space Beleren’s +1 ability has been activated earlier in the turn, creatures are no longer restricted from blocking, so watch out! If another (or the same) Space Beleren returns to the battlefield, creatures on the battlefield at that time will once again be assigned to sectors, but their new sector assignments are not influenced by any previous sector assignments they may have had."
+- Conflicts with: CR 702.158b: "... Once a permanent gets a sector designation, it keeps it until no player controls a permanent with space sculptor or an ability whose source has space sculptor. ..."
+- Evidence: the ruling states the rule of its day: the CR effective 2022-10-07 (Unfinity), the first with space sculptor, has "... it keeps it until no player controls a permanent with space sculptor." The CR effective 2022-11-18 added "or an ability whose source has space sculptor" (both from the archived CR texts): since then Space Beleren's last two abilities find the sectors though it has left the battlefield. The rest of the ruling still holds once no such ability is left. Work item nightly-dec31.
+- Engine: while an activated or triggered ability whose source has (or last had) space sculptor is on the stack, sector designations stay though no permanent with space sculptor is left; they are lost as the last such ability leaves the stack.
+- Recorded: tests `tests/keywords/k702_158_space_sculptor.rs` (`a_space_beleren_without_loyalty_takes_the_sectors_with_it`, whose second half is the ability on the stack; `a_space_beleren_that_returns_at_once_finds_no_sectors`, which cites what still holds), `tests/cr/r704_dungeons_and_sectors.rs` (`a_new_creature_gets_its_own_sector_and_sectors_end_with_space_sculptor`, likewise).
 
 ### Rulings before Core Set 2019: a token's owner is "the player under whose control it entered"
 - Kind: outdated

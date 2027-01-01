@@ -4099,9 +4099,7 @@ impl Renderer<'_> {
                 let w = if w == "players" { "a player".into() } else { w };
                 let poss = nouns::possessive(&w);
                 match action {
-                    // Current Oracle wording says what's created, older wording what an
-                    // effect creates; tokens created under any player's control need no
-                    // "under ... control".
+                    // Tokens created under any player's control need no "under ... control".
                     A::Multiply(2) => {
                         let c = if w == "a player" {
                             String::new()
@@ -4109,7 +4107,7 @@ impl Renderer<'_> {
                             format!(" under {poss} control")
                         };
                         format!(
-                            "if {{alt:one or more tokens would be created{c}, twice that many of those tokens are created|an effect would create one or more tokens{c}, it creates twice that many of those tokens}} instead"
+                            "if one or more tokens would be created{c}, twice that many of those tokens are created instead"
                         )
                     }
                     A::PlusTokens { spec, count } => {
@@ -4129,6 +4127,18 @@ impl Renderer<'_> {
                         )
                     }
                 }
+            }
+            // Tokens created under any player's control need no "under ... control".
+            (E::CreateTokensByEffect(p), A::Multiply(2)) => {
+                let w = self.player_filter_subject(p);
+                let c = if w == "players" {
+                    String::new()
+                } else {
+                    format!(" under {} control", nouns::possessive(&w))
+                };
+                format!(
+                    "if an effect would create one or more tokens{c}, it creates twice that many of those tokens instead"
+                )
             }
             (E::TokensCreatedBy { who, tokens }, action) => {
                 self.tokens_created_by(who, tokens, action, def.optional)

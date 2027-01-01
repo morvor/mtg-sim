@@ -113,6 +113,17 @@ pub enum Pattern {
         #[serde(default)]
         player: PlayerRel,
     },
+    /// "If your life total would be reduced to `to` or less" (Enduring Angel): the step as a
+    /// whole takes the player's life total down to that or less, life lost any way (also by
+    /// paying it) and life gained counted. The effect replaces everything the player would lose
+    /// in the step, once; to its action the event is one loss of all that life. A restriction's
+    /// matches nothing. README reading 25.
+    LifeReduced {
+        #[serde(default)]
+        player: PlayerRel,
+        #[serde(default)]
+        to: i64,
+    },
     /// Counters being put on a player or object, including counters a permanent would
     /// enter with (CR 122.6).
     PutCounters {
@@ -140,6 +151,17 @@ pub enum Pattern {
     CreateTokens {
         #[serde(default)]
         controller: PlayerRel,
+        /// "If an effect would create ..." (CR 614.16): not tokens created as a cost (Varchild's
+        /// War-Riders' cumulative upkeep), unless another effect has changed how many.
+        #[serde(default)]
+        effect_only: bool,
+    },
+    /// A player milling one or more cards (The Water Crystal, Bruvac the Grandiloquent), as many
+    /// as the instruction says, however many there are. Not an `exile_top`, nor cards put into a
+    /// graveyard otherwise.
+    Mill {
+        #[serde(default)]
+        player: PlayerRel,
     },
     Tap {
         #[serde(default)]
@@ -341,6 +363,10 @@ pub enum Template {
         player: PlayerExpr,
         count: AmountExpr,
     },
+    Mill {
+        player: PlayerExpr,
+        count: AmountExpr,
+    },
     LookAtTopPutOneInHand {
         player: PlayerExpr,
         count: u32,
@@ -348,9 +374,13 @@ pub enum Template {
     WinGame {
         player: PlayerExpr,
     },
+    LoseGame {
+        player: PlayerExpr,
+    },
     /// "Your life total becomes N": the player gains or loses the necessary amount of
-    /// life (CR 119.5); nothing if it's already N. The amount is worked out when the
-    /// instruction is carried out, after the ones before it (608.2c; README reading 25).
+    /// life (CR 119.5); nothing if it's already N. The amount is worked out when everything
+    /// else its step does to that life total is known, but for what the instructions after it
+    /// do (608.2c; README reading 25).
     SetLife {
         player: PlayerExpr,
         amount: AmountExpr,
@@ -558,18 +588,19 @@ pub enum Action {
         /// was applied to, which differs for damage that can't be prevented. Over damage dealt at the
         /// same time a resolved effect's happens once, with the total, or once for each
         /// recipient if it refers to it (`event_recipient` etc.); a static ability's once for
-        /// each recipient. Damage that can't be prevented counts as damage it applies to, but
-        /// not in the amount (README reading 26).
+        /// each recipient (one worded about a source: `prevent_each`). Damage that can't be
+        /// prevented counts as damage it applies to, but not in the amount (README reading 26).
         #[serde(default)]
         then: Vec<Template>,
     },
-    /// `prevent`, but the additional effect happens for each damage event it prevents
-    /// rather than once for the damage dealt at the same time: "If a
-    /// source would deal damage to you, prevent that damage and put an incarnation counter
-    /// on ~" (Nine Lives's ruling: "If more than one source deals damage to you at once,
-    /// prevent the damage from each of them and put that many incarnation counters on Nine
-    /// Lives"; Ironscale Hydra's: "only one +1/+1 counter ... per creature whose combat
-    /// damage is prevented").
+    /// `prevent` for a static ability worded about what deals the damage, "If a source (a
+    /// spell, a creature ...) would deal damage to ..., prevent that damage and ..." (The
+    /// Mindskinner, Hostility, Nine Lives): the additional effect happens once for each source
+    /// and each recipient, an event of its own each time, one after another (README reading
+    /// 26), whether or not the damage can be prevented. Nine Lives' ruling: "If more than one
+    /// source deals damage to you at once, prevent the damage from each of them and put that
+    /// many incarnation counters on Nine Lives"; Ironscale Hydra's: "only one +1/+1 counter ...
+    /// per creature whose combat damage is prevented".
     PreventEach {
         amount: PreventAmount,
         #[serde(default)]
@@ -603,11 +634,12 @@ pub enum Action {
     LifeFloor {
         floor: i64,
     },
-    /// Counters, tokens, or life gained or lost: `count * multiply / divide + add`, the
-    /// division rounded down ("half that many ..., rounded down", Vorinclex), never below
-    /// 0. A `divide` of 0 is 1. Of counters several players put at the same time, a pattern
-    /// with `by` changes the parts of the players it names, each rounded on its own, any other
-    /// the whole; `add` is made once, in one part (README reading 6).
+    /// Counters, tokens, cards milled, or life gained or lost: `count * multiply / divide +
+    /// add`, the division rounded down ("half that many ..., rounded down", Vorinclex), never
+    /// below 0. A `divide` of 0 is 1. Of counters several players put at the same time, a
+    /// pattern with `by` changes the parts of the players it names, each rounded on its own, any
+    /// other the whole; `add` is made once, in one part (README reading 6). The counters or
+    /// tokens are an effect's from then on (CR 614.16, README reading 5).
     ModifyCount {
         multiply: u32,
         #[serde(default = "one")]
@@ -982,8 +1014,10 @@ impl Template {
             | Template::Discard { player: who, .. }
             | Template::MoveChosen { player: who, .. }
             | Template::ExileTop { player: who, .. }
+            | Template::Mill { player: who, .. }
             | Template::LookAtTopPutOneInHand { player: who, .. }
             | Template::WinGame { player: who }
+            | Template::LoseGame { player: who }
             | Template::SetLife { player: who, .. }
             | Template::MoveAll { player: who, .. }
             | Template::Reveal { player: who, .. } => Some(*who),
@@ -1100,6 +1134,25 @@ impl RecipientFilter {
 }
 
 impl Pattern {
+    /// Whether it asks what becomes of this life total ([`Pattern::LifeReduced`]).
+    pub(crate) fn watches_life(&self, player: impl Fn(PlayerRel) -> bool + Copy) -> bool {
+        match self {
+            Pattern::AnyOf { patterns } => patterns.iter().any(|p| p.watches_life(player)),
+            Pattern::LifeReduced { player: rel, .. } => player(*rel),
+            _ => false,
+        }
+    }
+    /// The pattern of a "can't" effect: whether an event can happen isn't judged by what the
+    /// step makes of a life total (no card says so), so `life_reduced` matches nothing there.
+    pub(crate) fn of_restriction(self) -> Pattern {
+        match self {
+            Pattern::LifeReduced { .. } => Pattern::AnyOf { patterns: vec![] },
+            Pattern::AnyOf { patterns } => Pattern::AnyOf {
+                patterns: patterns.into_iter().map(Self::of_restriction).collect(),
+            },
+            other => other,
+        }
+    }
     pub fn enters(object: ObjFilter) -> Pattern {
         Pattern::ZoneChange {
             object,

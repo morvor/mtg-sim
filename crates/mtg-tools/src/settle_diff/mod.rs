@@ -465,6 +465,34 @@ impl Policy for Replay {
 
 // ----- comparing a record -----
 
+/// Sector designations are lost as soon as no player controls a permanent with space sculptor
+/// or an ability whose source has it (CR 702.158b). That isn't a state-based action, and the
+/// reference doesn't do it (its README's list of what it doesn't cover), but the recorded
+/// actions of a check show it: what the check `after` is the state after would lose so is
+/// added to the reference's actions, and a sector it chose then is lost at once.
+fn sectors_lost(before: &J, after: &State, actions: &mut Vec<String>) {
+    let on_battlefield =
+        |o: &&mtg_settle_ref::Object| o.zone == mtg_settle_ref::Zone::Battlefield && !o.phased_out;
+    let permanent = (after.objects.iter().filter(on_battlefield)).any(|o| o.space_sculptor);
+    let ability = before["stack"].as_array().into_iter().flatten().any(|s| {
+        let left = |p: &mtg_settle_ref::Player| p.left_game && s["controller"] == json!(p.id);
+        s["space_sculptor"] == true && !after.players.iter().any(left)
+    });
+    if permanent || ability {
+        return;
+    }
+    actions.retain(|a| !a.starts_with("sector "));
+    for o in before["objects"].as_array().into_iter().flatten() {
+        let still = |x: &mtg_settle_ref::Object| {
+            o["id"] == json!(x.id) && x.zone == mtg_settle_ref::Zone::Battlefield
+        };
+        if o["zone"] == "battlefield" && !o["sector"].is_null() && after.objects.iter().any(still) {
+            actions.push(format!("sector {} -", s(&o["id"])));
+        }
+    }
+    actions.sort();
+}
+
 fn parse_state(v: &J) -> Result<State, String> {
     serde_json::from_value(v.clone()).map_err(|e| format!("reference rejected the state: {e}"))
 }
@@ -681,6 +709,7 @@ pub fn compare_record(rec: &J) -> Outcome {
                     }
                     let mut ea = engine_actions(&check["actions"]);
                     let mut ra = reference_actions(&performed_ref);
+                    sectors_lost(sj, &st, &mut ra);
                     // When the game ends, whether the losers also "left" isn't compared
                     // (CR 104.2a: the game is over), nor whether what was attached to them
                     // became unattached as they left (701.3d, 800.4a).
@@ -1096,7 +1125,6 @@ fn whole_loop(
         // chapter ability left the stack this way is sacrificed, 704.5s).
         return Err("a triggered ability was removed for lack of targets (603.3d)".into());
     }
-    let stack0 = st.stack.len();
     let res = mtg_settle_ref::settle(&mut st, &mut policy);
     out.steps_compared += 1;
     if let Some(e) = &res.error {
@@ -1164,14 +1192,16 @@ fn whole_loop(
             reference: json!(zones_r),
         });
     }
-    // Abilities put on the stack, in order.
+    // Abilities put on the stack, in order: from the log, not from the stack the loop leaves,
+    // which has lost the objects of the players who left the game (CR 800.4a).
     let mut ref_placed: Vec<Trig> = Vec::new();
-    for item in st.stack.iter().skip(stack0) {
-        let tr = (
-            mapped(item.source),
-            item.controller,
-            item.label.to_lowercase(),
-        );
+    let put = res.log.iter().filter_map(|e| match e {
+        LogEntry::PutOnStack { placement } => Some(&placement.triggers),
+        _ => None,
+    });
+    for t in put.flatten() {
+        let (source, controller, label) = trig_of(t);
+        let tr = (mapped(source), controller, label);
         if let Some(x) = removed_all.iter().position(|r| *r == tr) {
             removed_all.remove(x);
             continue;

@@ -147,8 +147,10 @@ pub struct Ctx {
     /// causes (CR 614.5).
     #[serde(skip)]
     pub repl_applied: Vec<crate::replacement::ReplKey>,
-    /// The effects performed with this context are paying a cost (CR 118, 602.2b): counters
-    /// they put aren't put by an effect ([`crate::events::CounterOrigin::Cost`]).
+    /// The effects performed with this context are paying a cost that isn't part of an effect
+    /// (CR 118, 602.2b; [`Ctx::cost_is_part_of_an_effect`]): counters they put aren't put by an
+    /// effect ([`crate::events::CounterOrigin::Cost`]), nor are the tokens they create an
+    /// effect's (CR 614.16).
     #[serde(default)]
     pub paying_cost: bool,
     /// The costs paid with this context are those of casting a spell or activating an
@@ -242,6 +244,15 @@ impl Ctx {
             controller,
             ..Default::default()
         }
+    }
+    /// Whether a cost paid in this context is part of the effect of a spell or ability: one a
+    /// resolving spell or ability asks for ("If you do", "unless", cumulative upkeep; CR
+    /// 118.12), or a permanent as it enters. An effect does what paying it does (CR 614.16;
+    /// register `a-cost-a-resolving-ability-asks-for-is-part-of-its-effect`). The costs of
+    /// casting a spell, activating an ability ([`Ctx::cost_of`]), taking a special action,
+    /// attacking and blocking aren't part of an effect.
+    pub fn cost_is_part_of_an_effect(&self) -> bool {
+        self.cost_of.is_none() && (self.stack_obj.is_some() || self.entering.is_some())
     }
     /// Records an action whose event a replacement effect can change: `event` (its event
     /// happened as called for) and `started` (it could begin, CR 118.12; see
