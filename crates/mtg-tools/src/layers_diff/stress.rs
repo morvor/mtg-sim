@@ -410,19 +410,21 @@ pub fn boards() -> Vec<(&'static str, Build)> {
             "reading 11: a creature land made an Angel, animated again",
             |t| {
                 // Archangel Elspeth's "It becomes an Angel in addition to its other types" has
-                // no duration; the second animation is later.
-                let factory = t.battlefield(P0, "Mishra's Factory");
+                // no duration; the second animation is later, and "becomes a 3/3 green Ape
+                // creature .... It's still a land." keeps the type (Mishra's Factory's "artifact
+                // creature" would replace it, CR 205.1b).
+                let village = t.battlefield(P0, "Treetop Village");
                 let elspeth = t.battlefield(P0, "Archangel Elspeth");
-                t.lands(P0, "Wastes", 1);
+                t.lands(P0, "Forest", 2);
                 t.set_step(P0, Step::PrecombatMain);
-                t.activate(P0, factory, 1, &[]).expect("animated");
+                t.activate(P0, village, 1, &[]).expect("animated");
                 t.resolve_all();
-                t.activate(P0, elspeth, 1, &[Entity::Object(factory)])
+                t.activate(P0, elspeth, 1, &[Entity::Object(village)])
                     .expect("Elspeth's second ability");
                 t.resolve_all();
                 t.advance_to(P1, Step::PrecombatMain);
-                t.lands(P0, "Wastes", 1);
-                t.activate(P0, factory, 1, &[]).expect("animated again");
+                t.lands(P0, "Forest", 2);
+                t.activate(P0, village, 1, &[]).expect("animated again");
                 t.resolve_all();
             },
         ),
