@@ -138,7 +138,10 @@ fn prepare_can_be_cast_past_an_iona_naming_the_other_halfs_color() {
         if castable {
             let bears = t.battlefield(P0, "Grizzly Bears");
             assert!(can_cast(&mut t, P0, card, methods[0].clone()));
-            t.cast(P0, card).method(methods[0].clone()).target(bears).go();
+            t.cast(P0, card)
+                .method(methods[0].clone())
+                .target(bears)
+                .go();
             t.resolve_all();
             assert_eq!(t.pt(bears), (4, 4));
         }
@@ -259,7 +262,9 @@ fn blazing_shoal_exiling_a_split_card_has_both_halves_mana_value_as_x() {
     let shoal = t.hand(P0, "Blazing Shoal");
     t.hand(P0, "Reduce // Rubble");
     let methods = cast_methods(&mut t, P0, shoal);
-    let free = methods.into_iter().find(|m| matches!(m, CastMethod::Alternative(_)));
+    let free = methods
+        .into_iter()
+        .find(|m| matches!(m, CastMethod::Alternative(_)));
     let free = free.expect("the alternative cost");
     t.cast(P0, shoal).method(free).target(bears).go();
     assert!(t.in_exile("Reduce // Rubble"));
@@ -375,8 +380,7 @@ fn sunforger_doesnt_find_a_split_card_with_too_great_a_total() {
         let forger = attach_new(&mut t, P0, "Sunforger", bears);
         let wanted = t.library_top(P0, card);
         add_mana(&mut t, P0, "RW");
-        activate_containing_at(&mut t, P0, forger, "Search your library", &[])
-            .expect("activated");
+        activate_containing_at(&mut t, P0, forger, "Search your library", &[]).expect("activated");
         t.clear_answers();
         t.answer_choose(P0, &[o(wanted)]);
         t.answer_targets(P0, &[Entity::Player(P1)]);

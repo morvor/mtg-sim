@@ -180,6 +180,10 @@ fn a_single_faced_copy_of_a_werewolf_doesnt_turn_over_when_the_original_does() {
 #[test]
 fn radiate_copies_a_spell_with_two_targets_only_for_what_both_could_be() {
     cr!("707.10d", "115.3");
+    ruling!(
+        "Mirrorwing Dragon",
+        "If the spell has multiple targets, a given creature must be a legal target for all of them or else a copy won't be created for that creature."
+    );
     rulesguru!(992);
     for other in [None, Some("Ornithopter")] {
         let mut t = game(&[
@@ -320,7 +324,8 @@ fn lazav_the_multifarious_takes_the_masterminds_name_with_its_ability() {
     let mastermind = t.graveyard(P0, "Lazav, Dimir Mastermind");
     add_mana(&mut t, P0, "CCCC");
     t.answer(P0, DecisionKind::X, Answer::Number(4));
-    activate_containing_at(&mut t, P0, lazav, "becomes a copy", &[o(mastermind)]).expect("activated");
+    activate_containing_at(&mut t, P0, lazav, "becomes a copy", &[o(mastermind)])
+        .expect("activated");
     t.resolve_all();
     assert_eq!(name_of(&t, lazav), "Lazav, the Multifarious");
     assert_eq!(t.pt(lazav), (3, 3));
@@ -379,7 +384,12 @@ fn a_nonlegendary_copy_is_legendary_under_leyline_of_singularity() {
     let asked = t.asked().len();
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Willow Elf").len(), 1);
-    assert!(asked_of(&t, P0, asked, |d| matches!(d, Decision::ChooseEntities { .. })) > 0);
+    assert!(
+        asked_of(&t, P0, asked, |d| matches!(
+            d,
+            Decision::ChooseEntities { .. }
+        )) > 0
+    );
     let left = t.named_on_battlefield("Willow Elf")[0];
     assert!(legendary(&t, left));
     t.g.destroy(leyline, None);
@@ -524,11 +534,9 @@ fn a_copy_of_estrids_invocation_can_be_exiled_in_the_upkeep_too() {
     // Both are exiled and come back, copying nothing.
     for _ in 0..2 {
         t.answer_yes(P0, true);
-        t.answer_yes(P0, false);
+        t.answer_choose(P0, &[]);
     }
     t.resolve_all();
-    for (p, d) in t.asked().iter().rev().take(8) { eprintln!("ASKED {p:?} {d:?}"); }
-    eprintln!("{}", t.dump_log());
     assert_eq!(t.named_on_battlefield("Estrid's Invocation").len(), 1);
     assert_eq!(t.named_on_battlefield("Copy Enchantment").len(), 1);
     assert_eq!(t.named_on_battlefield("Sunbond"), [sunbond]);
@@ -561,5 +569,9 @@ fn protean_thaumaturge_copies_the_shepherd_under_the_elk() {
     assert_eq!(colors(&mut t, thaumaturge), "W");
     assert_eq!(t.pt(thaumaturge), (3, 1));
     assert_eq!(t.g.mana_value_of(thaumaturge), 2);
-    assert!(has_text(&mut t, thaumaturge, "Whenever an enchantment you control enters"));
+    assert!(has_text(
+        &mut t,
+        thaumaturge,
+        "Whenever an enchantment you control enters"
+    ));
 }

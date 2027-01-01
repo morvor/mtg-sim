@@ -26,7 +26,10 @@ fn o(id: ObjectId) -> Entity {
 #[test]
 fn counters_cancel_out_on_a_land_that_is_no_longer_a_creature() {
     cr!("704.5q", "122.3");
-    ruling!("Earthen Arms", "Any permanent can have a +1/+1 counter put on it.");
+    ruling!(
+        "Earthen Arms",
+        "Any permanent can have a +1/+1 counter put on it."
+    );
     rulesguru!(22);
     let mut t = game(&["Treetop Village", "Earthen Arms"]);
     let village = t.battlefield(P0, "Treetop Village");
@@ -121,7 +124,11 @@ fn a_blue_sword_of_body_and_mind_doesnt_stay_on_the_creature_it_protects() {
     rulesguru!(103);
     for color in ["blue", "red"] {
         let mut t = game(&["Painter's Servant", "Sword of Body and Mind"]);
-        let c = if color == "blue" { Color::Blue } else { Color::Red };
+        let c = if color == "blue" {
+            Color::Blue
+        } else {
+            Color::Red
+        };
         choose_color(&mut t, P0, c);
         let servant = t.enter(P0, "Painter's Servant");
         let sword = t.battlefield(P0, "Sword of Body and Mind");
@@ -291,7 +298,11 @@ fn a_knight_with_skullclamp_and_stone_haven_outfitter_never_has_toughness_0() {
     );
     rulesguru!(585);
     for outfitter in [true, false] {
-        let mut t = game(&["Stone Haven Outfitter", "Knight of New Benalia", "Skullclamp"]);
+        let mut t = game(&[
+            "Stone Haven Outfitter",
+            "Knight of New Benalia",
+            "Skullclamp",
+        ]);
         if outfitter {
             t.battlefield(P0, "Stone Haven Outfitter");
         }
