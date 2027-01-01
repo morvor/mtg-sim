@@ -593,6 +593,37 @@ fn judging_what_can_be_cast_asks_nothing() {
     assert_eq!(t.asked().len(), before);
 }
 
+#[test]
+fn a_permission_is_asked_for_before_the_payment_is_chosen() {
+    cr!("601.2e", "601.2g", "601.6");
+    interp!("automatic-mana-payment");
+    // Lurrus of the Dream-Den: "During each of your turns, you may cast one permanent spell with
+    // mana value 2 or less from your graveyard." Walking Ballista ({X}{X}) is cast with X = 1,
+    // though 2 could be paid for. Whether it may be is asked for each X and again of the spell as
+    // proposed, and then once how it's paid for. Lurrus can be sacrificed for it (Ashnod's Altar):
+    // "It doesn't matter if a rule or effect would make the casting of the spell illegal while
+    // determining and paying that spell's costs".
+    let name = "Lurrus of the Dream-Den";
+    for k in [0, 1] {
+        let mut t = main_phase();
+        t.battlefield(P0, name);
+        t.battlefield(P0, "Ashnod's Altar");
+        for _ in 0..4 {
+            t.battlefield(P0, "Mana Confluence");
+        }
+        let ballista = t.graveyard(P0, "Walking Ballista");
+        t.answer(P0, DecisionKind::Payment, Answer::Index(k));
+        t.cast(P0, ballista).go();
+        let sacrificed = format!("sacrifice {name}");
+        assert_eq!(asked_once(&t, P0), ["pay 2 life", &sacrificed]);
+        assert_eq!(t.life(P0), [18, 20][k]);
+        assert_eq!(t.named_on_battlefield(name).len(), 1 - k);
+        t.resolve_all();
+        let ballista = t.named_on_battlefield("Walking Ballista")[0];
+        assert_eq!(t.counters(ballista, "+1/+1"), 1);
+    }
+}
+
 // --- What pays beside mana by default ------------------------------------------------------------
 
 #[test]

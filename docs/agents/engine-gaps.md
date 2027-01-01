@@ -3457,13 +3457,13 @@ All S, and older than the item.
   payment is made of the rest. One question with both ("tap Goblin Piker" beside "1 life for Mana Confluence") would need creatures, artifacts and
   cards as sources beside the mana abilities. (Delve asks the other way round where a payment is offered that exiles the card of a permanent sacrificed
   for its own mana, as that has to be there first.)
-- **Of 3,500 random small boards with a mana ability that costs mana, or a card fed to delve or to another part of the cost, about one has a default that
+- **Of 5,000 random small boards with a mana ability that costs mana, or a card fed to delve or to another part of the cost, about one has a default that
   gives up more than it needs, or doesn't offer a cost that can be paid** (S each; `MTG_FED_SEED=<seed> MTG_FED_BOARDS=1` with
-  `tests/cr/r601_002g_filters_and_fed_cards_on_small_boards.rs`). Four in seven have a Nykthos, Shrine to Nyx, which counts a permanent that's sacrificed for
-  its mana (seeds 635, 11037, 13893, 29462; two Shrines: 635, 105217). Seed 10846: a cheaper payment would change two things at once, one creature
-  sacrificed for two mana rather than one for one mana and 1 life (`cheapest` in `mana_abilities.rs` changes one; where the player is asked, both are
-  offered, the cheaper first). Seed 14339: eight mana only with Golgari Signet, Guild Globe and the card of Skull of Ramos for delve isn't offered.
-  Seed 17147: Kaleidostone and Golgari Signet with Blood Vassal's card.
+  `tests/cr/r601_002g_filters_and_fed_cards_on_small_boards.rs`). Most have a Nykthos, Shrine to Nyx, which counts a permanent that's then sacrificed for
+  its mana (seeds 635, 13893, 20691, 23363, 29462; not offered: 105217). Seed 14339: eight mana only with Golgari Signet, Guild Globe and the card of
+  Skull of Ramos for delve isn't offered.
+  (`cheapest` in `mana_abilities.rs` looks for a cheaper payment by leaving out one source at a time, so one that changes two things at once can be
+  missed; where the player is asked, the payments offered are sorted again, so the cheaper comes first if it's among them.)
 
 ## Left by the review of deep-review-dec25-3 (Dec 31), older than the item; no card has the wording
 

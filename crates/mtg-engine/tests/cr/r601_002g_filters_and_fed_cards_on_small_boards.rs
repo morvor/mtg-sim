@@ -7,8 +7,8 @@
 //! as little for its mana as it needs, in the order of the register's `automatic-mana-payment`
 //! ([`Given`]). What each permanent makes is written out by hand ([`ways`], [`filter`]) and every
 //! combination is tried; nothing of the engine's payment planner is used. MTG_FED_SEED and
-//! MTG_FED_BOARDS try other boards: one of about 3,500 is known to give up more than it needs, or
-//! not to be offered, half of them for a Nykthos that counts what's sacrificed
+//! MTG_FED_BOARDS try other boards: one of about 5,000 is known to give up more than it needs, or
+//! not to be offered, most of them for a Nykthos that counts what's sacrificed
 //! (`docs/agents/engine-gaps.md`, "Left by mana-payment-question").
 
 use crate::r105_util::card_from_text;
