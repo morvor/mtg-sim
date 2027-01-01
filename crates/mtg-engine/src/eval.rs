@@ -1700,6 +1700,17 @@ impl Game {
                 });
                 crate::merge::once_each(self, before.collect())
             }
+            // "If a creature dealt damage by ~ this turn died, put that card onto the
+            // battlefield".
+            Sel::Matching(inner, Filter::InZone(z))
+                if matches!(**inner, Sel::ThisTurn(_)) && *z != ZoneKind::Battlefield =>
+            {
+                let moved = self.eval_sel_objects(inner, ctx);
+                crate::merge::found_where_put(self, moved, *z)
+                    .into_iter()
+                    .map(Entity::Object)
+                    .collect()
+            }
             Sel::Matching(inner, f) => self
                 .eval_sel(inner, ctx)
                 .into_iter()

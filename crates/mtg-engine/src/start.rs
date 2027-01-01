@@ -346,7 +346,7 @@ pub fn companion_condition(g: &Game, card: ObjectId) -> Option<DeckCondition> {
 /// CR 103.2b: each player, starting with the starting player (CR 101.4e), may reveal one
 /// card with companion they own from outside the game whose condition their deck
 /// fulfills. The card remains outside the game.
-fn reveal_companions(g: &mut Game) {
+pub fn reveal_companions(g: &mut Game) {
     for p in g.apnap() {
         let cands: Vec<ObjectId> = g
             .player(p)
