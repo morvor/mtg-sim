@@ -913,6 +913,30 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             t.answer(P0, DecisionKind::X, Answer::Number(4));
             cast(t, P0, c, &[o(scion)]);
         }),
+        // Four mana would pay for X = 4, but not as though it had flash (CR 601.3b, 601.2e).
+        (SCRUTINY, |t| {
+            t.set_step(P0, Step::Upkeep);
+            t.lands(P0, "Island", 6);
+            let c = t.hand(P0, "Silver Scrutiny");
+            cast(t, P0, c, &[]);
+        }),
+        // "Pay 1 life: Add {C}. Activate only once each turn." (CR 602.5b): with that {C} in
+        // the pool, and still to be had.
+        (TRANSLATOR_USED, |t| {
+            main_phase(t, P0);
+            let k = t.battlefield(P0, "Kozilek's Translator");
+            t.lands(P0, "Mountain", 3);
+            t.activate(P0, k, 0, &[]).expect("a mana ability");
+            let c = t.hand(P0, "Blaze");
+            cast(t, P0, c, &[pl(P1)]);
+        }),
+        (TRANSLATOR, |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Kozilek's Translator");
+            t.lands(P0, "Mountain", 3);
+            let c = t.hand(P0, "Blaze");
+            cast(t, P0, c, &[pl(P1)]);
+        }),
         // Tamiyo's {G/U/P} announced as {U}: the Defilers' {G}{G} takes only the {G}
         // (CR 601.2b, 601.2f).
         (TAMIYO, |t| tamiyo(t, "{U}")),
@@ -966,6 +990,13 @@ const FORETOLD_X: &str = "Rolling Thunder foretold with Dream Devourer, X = 3";
 
 /// A greatest X that the targets decide.
 const FIREBALL: &str = "Fireball's X with Hinata, Dawn-Crowned";
+
+/// A greatest X that the permission to cast the spell decides.
+const SCRUTINY: &str = "Silver Scrutiny's X as though it had flash";
+
+/// A greatest X with a mana ability that may be activated once each turn.
+const TRANSLATOR: &str = "Blaze's X with Kozilek's Translator";
+const TRANSLATOR_USED: &str = "Blaze's X after Kozilek's Translator's ability";
 
 /// A hybrid Phyrexian symbol announced as the color a reduction doesn't reduce.
 const TAMIYO: &str = "Tamiyo's {G/U/P} as {U}, two Defilers of Vigor";
@@ -1209,6 +1240,40 @@ mod tests {
         let mut r = rec.clone();
         f(&mut r["engine"]["payment"]);
         r
+    }
+
+    /// The greatest X offered can be less than the spell's cost allows: one the permission to
+    /// cast it rules out (CR 601.2e), which the record says; and a mana ability makes mana no
+    /// more often than it can be activated (CR 602.5b).
+    #[test]
+    fn a_greatest_x_isnt_judged_by_mana_that_cant_be_had_or_spent() {
+        let greatest = |label: &str| {
+            let (_, build) = scenarios().into_iter().find(|s| s.0 == label).unwrap();
+            mtg_engine::costs_export::start();
+            build(&mut TestGame::new(2));
+            let rec = mtg_engine::costs_export::finish().pop().expect("a record");
+            assert_eq!(rec["kind"], json!("cast"), "{label}");
+            assert_eq!(rec["engine"]["payment"]["ok"], json!(true), "{label}");
+            assert_eq!(rec["engine"]["x_offered"], json!([0, 3]), "{label}");
+            assert_eq!(rec["engine"]["x_next"]["x"], json!(4), "{label}");
+            assert_eq!(mismatches(&rec), [""; 0], "{label}");
+            rec
+        };
+        // What the engine says ruled X = 4 out is all that explains it.
+        let mut rec = greatest(SCRUTINY);
+        let next = &mut rec["engine"]["x_next"];
+        assert_eq!(next["cost_payable"], json!(true));
+        assert_eq!(next["other_ok"], json!(false));
+        next["other_ok"] = json!(true);
+        assert_eq!(mismatches(&rec), ["greatest X offered"]);
+        for label in [TRANSLATOR, TRANSLATOR_USED] {
+            let mut rec = greatest(label);
+            assert_eq!(rec["engine"]["x_next"]["cost_payable"], json!(false));
+            // An engine that stopped at X = 1, which the lands alone pay for.
+            rec["engine"]["x_offered"] = json!([0, 1]);
+            rec["engine"]["x_next"]["x"] = json!(2);
+            assert_eq!(mismatches(&rec), ["greatest X offered"], "{label}");
+        }
     }
 
     /// A permanent tapped for mana and then sacrificed for more pays (CR 601.2g), whichever
