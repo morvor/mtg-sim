@@ -610,6 +610,37 @@ pub(crate) fn asks_for_cards(f: &Filter) -> bool {
     }
 }
 
+/// The card `card` with the copiable values `chars` in place of its printed ones, if it has only one
+/// face and they differ: a copy of an object that was itself a copy with exceptions (paradigm on
+/// the red copy Fork makes, CR 707.2, 707.9b) keeps them as it's cast.
+fn with_copied_values(
+    card: std::sync::Arc<crate::card::CardDef>,
+    chars: &Characteristics,
+) -> std::sync::Arc<crate::card::CardDef> {
+    let [face] = card.faces.as_slice() else {
+        return card;
+    };
+    let c = &face.chars;
+    let texts =
+        |c: &Characteristics| -> Vec<_> { c.abilities.iter().map(|a| a.text.clone()).collect() };
+    let numbers = |c: &Characteristics| (c.power, c.toughness, c.loyalty, c.defense);
+    let same = c.name == chars.name
+        && c.mana_cost == chars.mana_cost
+        && c.colors == chars.colors
+        && numbers(c) == numbers(chars)
+        && c.supertypes == chars.supertypes
+        && c.card_types == chars.card_types
+        && c.subtypes == chars.subtypes
+        && texts(c) == texts(chars);
+    if same {
+        return card;
+    }
+    let mut copied = (*card).clone();
+    copied.faces[0].chars = chars.clone();
+    copied.faces[0].chars.printed = None;
+    std::sync::Arc::new(copied)
+}
+
 /// Creates a copy of a card as an object of kind `CardCopy` in `zone`.
 pub(crate) fn new_card_copy(
     g: &mut Game,
@@ -618,7 +649,8 @@ pub(crate) fn new_card_copy(
     controller: PlayerId,
     zone: Zone,
 ) -> Option<ObjectId> {
-    let id = g.create_card_object(card?, controller, zone);
+    let card = with_copied_values(card?, &chars);
+    let id = g.create_card_object(card, controller, zone);
     {
         let o = &mut g.objects[id.0 as usize];
         o.kind = ObjKind::CardCopy;

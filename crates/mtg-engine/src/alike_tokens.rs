@@ -258,6 +258,7 @@ fn same(a: &Characteristics, b: &Characteristics) -> bool {
         interchangeable_names,
         all_creature_types,
         printed,
+        room_beneath,
     } = a;
     let from = |p: &Option<crate::card::PrintedCard>| p.as_ref().map(|p| format!("{p:?}"));
     let uids = |v: &[Ability]| v.iter().map(|a| a.uid).collect::<Vec<_>>();
@@ -281,6 +282,7 @@ fn same(a: &Characteristics, b: &Characteristics) -> bool {
         && *interchangeable_names == b.interchangeable_names
         && *all_creature_types == b.all_creature_types
         && from(printed) == from(&b.printed)
+        && from(room_beneath) == from(&b.room_beneath)
 }
 
 /// Whether nothing is done as the token enters but putting it there: no counters, nothing it's

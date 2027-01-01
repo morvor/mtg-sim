@@ -201,7 +201,7 @@ fn vg2e_copy_spell_or_ability() {
             let sp = t.cast(P0, shock).target(P1).go();
             t.g.players[0].speed = Some(3);
             assert!(
-                refused(&mut t, P0, s, "copy target spell", &[ob(sp)]),
+                super::structure_activated_2::lacks(&mut t, s, "copy target spell"),
                 "speed 3"
             );
             t.g.players[0].speed = Some(4);

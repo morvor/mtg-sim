@@ -863,7 +863,10 @@ fn vg2b_search_to_hand() {
             pay(&mut t, P0, "1B");
             t.g.players[0].speed = Some(3);
             t.g.players[1].speed = Some(4);
-            assert!(refused(&mut t, P0, s, "search", &[]), "speed 3");
+            assert!(
+                super::structure_activated_2::lacks(&mut t, s, "search"),
+                "speed 3"
+            );
             t.g.players[0].speed = Some(4);
             p1_turn(&mut t);
             assert!(refused(&mut t, P0, s, "search", &[]), "only as a sorcery");

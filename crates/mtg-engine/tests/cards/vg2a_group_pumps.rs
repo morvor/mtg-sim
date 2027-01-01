@@ -401,7 +401,10 @@ fn vg2a_creatures_you_control() {
             let v = t.battlefield_sick(P0, "Honeymoon Hearse");
             let o = t.battlefield(P1, "Hill Giant");
             t.g.players[0].speed = Some(3);
-            assert!(refused(&mut t, P0, s, "haste", &[]), "speed 3");
+            assert!(
+                super::structure_activated_2::lacks(&mut t, s, "haste"),
+                "speed 3"
+            );
             t.g.players[0].speed = Some(4);
             act(&mut t, P0, s, "haste", &[]).unwrap();
             t.resolve_all();

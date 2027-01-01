@@ -35,7 +35,8 @@ pub(crate) fn note(ctx: &mut Ctx, k: u32, parts: Vec<Milled>) {
     for m in parts {
         all.extend(m.found);
         // "If two cards that share a color were milled this way" asks about these too, as they
-        // last existed, but nothing can move them (CR 701.17c; register
+        // last existed, but nothing can move them or read their mana value (CR 701.17c,
+        // `zones::milled_out_of_sight`; register
         // `milled-card-revealed-into-a-hidden-zone-still-counts`).
         unfindable.extend(m.seen);
     }

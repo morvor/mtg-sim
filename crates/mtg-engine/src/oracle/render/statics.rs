@@ -216,8 +216,22 @@ impl Renderer<'_> {
         if matches!(s.condition, Some(Condition::MaxSpeed)) {
             let mut inner = s.clone();
             inner.condition = None;
+            // "Max speed — [activated ability]" is a static ability that gives it.
+            let granted = match &s.effect {
+                StaticEffect::Continuous {
+                    affected: Filter::Source,
+                    mods,
+                } => match mods.as_slice() {
+                    [Modification::AddAbility(a)] => Some(a.clone()),
+                    _ => None,
+                },
+                _ => None,
+            };
             let (i, c) = self.two_ways(
-                |r| r.static_ability(&inner),
+                |r| match &granted {
+                    Some(a) => r.ability(a),
+                    None => r.static_ability(&inner),
+                },
                 |r| r.static_ability_conditioned(s),
             );
             return format!("{{alt:Max speed — {i}|{c}}}");

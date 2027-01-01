@@ -476,13 +476,14 @@ fn michiko_konda_one_permanent_per_damage_event() {
     t.battlefield(P1, "Michiko Konda, Truth Seeker");
     let knight = t.battlefield(P0, "Fencing Ace");
     let forests = t.lands(P0, "Forest", 3);
-    // P0 keeps the Ace (sacrificing Forests), so it deals its regular damage too.
-    t.answer_choose(P0, &[obj(forests[0])]);
+    // P0 chooses what to sacrifice, and keeps the Ace, so it deals its regular damage too.
+    t.answer_choose(P0, &[obj(forests[2])]);
     t.answer_choose(P0, &[obj(forests[1])]);
     attack_with(&mut t, &[(knight, pl(P1))]);
     t.advance_to(P0, Step::EndOfCombat);
     t.resolve_all();
     assert_eq!(permanents_of(&t, P0).len(), 2, "two of four sacrificed");
+    assert!(t.on_battlefield(knight) && t.on_battlefield(forests[0]));
 }
 
 #[test]
