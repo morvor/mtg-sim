@@ -1081,7 +1081,14 @@ impl Game {
             }
             // Alternative costs from the card's own abilities ("You may pay X rather than pay
             // this spell's mana cost", evoke, dash, ...).
-            let own = self.characteristics_to_cast(card);
+            let mut own = self.characteristics_to_cast(card);
+            let offers = crate::payment_rules::is_own_alternative_cost;
+            if own.abilities.iter().any(offers) && crate::text_change::reaches_spells(self) {
+                // The costs are those the spell offers, as it's on the stack by then
+                // (CR 601.2a, 601.2b).
+                let normal = CastOption::normal(FaceState::Front);
+                own = crate::spell_preview::spell_characteristics(self, p, card, &normal);
+            }
             let spell = crate::spell_preview::cast_normally(self, p, card);
             let regained = crate::spell_preview::abilities_regained(self, p, card, spell.as_ref());
             let there = own.abilities.iter().map(|a| (a, true));
