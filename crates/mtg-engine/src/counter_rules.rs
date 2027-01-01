@@ -248,16 +248,15 @@ pub fn can_untap_for_cost(g: &Game, obj: ObjectId) -> bool {
         || !crate::game_rules::counters_cant_be_removed(g, Entity::Object(obj), counters::STUN)
 }
 
-/// Hone counters on Equipment attached to a creature give it +1/+0 each (CR 122.1j).
-pub fn hone_bonus(g: &Game, creature: ObjectId) -> i32 {
+/// The Equipment with hone counters on it: for each, what it's attached to and the +1/+0s it
+/// gives that if it's a creature, one for each counter (CR 122.1j).
+pub fn honed_equipment(g: &Game) -> Vec<(Entity, i32)> {
     g.battlefield
         .iter()
         .map(|id| g.obj(*id))
-        .filter(|o| {
-            o.attached_to == Some(Entity::Object(creature)) && o.chars.has_subtype("Equipment")
-        })
-        .map(|o| o.counter(HONE) as i32)
-        .sum()
+        .filter(|o| o.counter(HONE) > 0 && o.chars.has_subtype("Equipment"))
+        .filter_map(|o| Some((o.attached_to?, o.counter(HONE) as i32)))
+        .collect()
 }
 
 /// CR 122.1i, 729.1: the inherent triggered ability associated with rad counters. It has

@@ -49,6 +49,10 @@ pub struct TriggerTiming {
     /// detected (by a triggered mana ability resolving right away, CR 605.4a) are checked
     /// once this check is done instead of in the middle of it.
     pub(crate) flushing: bool,
+    /// Set while triggers are detected for an event if nothing has happened since they were for
+    /// the event before it: every object is as it was (thousands of tokens entering at once are
+    /// as many events).
+    pub(crate) same_board: bool,
 }
 
 impl Clone for TriggerTiming {
@@ -60,6 +64,7 @@ impl Clone for TriggerTiming {
         TriggerTiming {
             atomic: self.atomic,
             flushing: false,
+            same_board: false,
         }
     }
 }
@@ -349,9 +354,10 @@ mod tests {
         let t = TriggerTiming {
             atomic: 2,
             flushing: true,
+            same_board: true,
         };
         let c = t.clone();
         assert_eq!(c.atomic, 2);
-        assert!(!c.flushing);
+        assert!(!c.flushing && !c.same_board);
     }
 }
