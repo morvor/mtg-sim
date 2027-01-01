@@ -442,6 +442,46 @@ fn what_stops_a_permanent_from_transforming_stops_a_merged_one() {
 }
 
 #[test]
+fn a_face_down_component_doesnt_transform() {
+    // Conduit of Storms, manifested, under a Gemrazer: while it's face down it can't transform,
+    // and the permanent, which is face up, has no other component that could. Moonmist:
+    // "Transform all Humans. ...", with Maskwood Nexus: "Creatures you control are every creature
+    // type. ...". Corruption of Towashi sees it: "Whenever a permanent you control transforms
+    // ..., you may draw a card. ...".
+    cr!("712.12a", "731.2e", "731.2i");
+    for name in ["Moonmist", "Maskwood Nexus", "Corruption of Towashi"] {
+        supported(name);
+    }
+    let card = "Conduit of Storms // Conduit of Emrakul";
+    for face_down in [true, false] {
+        let mut t = TestGame::new(2);
+        t.library_top(P0, "Forest");
+        let conduit = if face_down {
+            let conduit = t.library_top(P0, card);
+            cast_resolve(&mut t, P0, "Soul Summons", &[]);
+            t.g.current(conduit)
+        } else {
+            t.battlefield(P0, card)
+        };
+        assert_eq!(t.obj_now(conduit).face_down, face_down);
+        mutate_onto(&mut t, P0, "Gemrazer", "GGC", conduit, true);
+        assert!(!t.obj_now(conduit).face_down);
+        assert_eq!(name_of(&t, conduit), "Gemrazer");
+        assert_eq!(says(&t, conduit, "Transform"), !face_down);
+        t.battlefield(P0, "Maskwood Nexus");
+        t.battlefield(P0, "Corruption of Towashi");
+        let (hand, from) = (t.hand_size(P0), t.asked().len());
+        t.answer_yes(P0, true);
+        cast_resolve(&mut t, P0, "Moonmist", &[]);
+        t.resolve_all();
+        assert_eq!(asked_yes_no(&t, from), !face_down);
+        assert_eq!(t.hand_size(P0) - hand, usize::from(!face_down));
+        assert_eq!(name_of(&t, conduit), "Gemrazer");
+        assert_eq!(says(&t, conduit, "add {C}{C}"), !face_down);
+    }
+}
+
+#[test]
 fn if_you_do_after_an_instruction_to_transform_what_cant() {
     // No card has this without "you may": "Transform target creature. If you do, ...", for a card
     // with another face, for one without, and for one with daybound.

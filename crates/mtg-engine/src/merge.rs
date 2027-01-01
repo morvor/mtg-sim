@@ -124,6 +124,12 @@ fn double_faced_card(o: &GameObject) -> Option<&Arc<CardDef>> {
     })
 }
 
+/// The same of a component that has one of the two faces up: a face-down one has neither, and
+/// can't transform (CR 712.12a).
+fn with_a_face_up(o: &GameObject) -> Option<&Arc<CardDef>> {
+    double_faced_card(o).filter(|_| !o.face_down)
+}
+
 /// The characteristics a component contributes (its printed ones, CR 731.2a): those of
 /// the face it has up — a double-faced component turned to its other face (CR 731.2i).
 fn component_chars(g: &Game, c: ObjectId) -> Characteristics {
@@ -310,7 +316,7 @@ fn refresh(g: &mut Game, id: ObjectId) {
 /// characteristics `has` holds for.
 pub fn faces_up(g: &Game, id: ObjectId, has: impl Fn(&Characteristics) -> bool) -> Vec<FaceState> {
     let up = |c: ObjectId| {
-        double_faced_card(g.obj(c))?;
+        with_a_face_up(g.obj(c))?;
         has(&component_chars(g, c)).then(|| match g.obj(c).face {
             FaceState::Back => FaceState::Back,
             _ => FaceState::Front,
@@ -441,7 +447,7 @@ pub fn transforming_components(
     }
     let other = |c: ObjectId| {
         let co = g.obj(c);
-        let card = double_faced_card(co)?;
+        let card = with_a_face_up(co)?;
         let (new_face, idx) = match co.face {
             FaceState::Back => (FaceState::Front, 0),
             _ => (FaceState::Back, 1),
