@@ -1004,6 +1004,7 @@ fn part_asked(body: &serde_json::Value) -> Option<String> {
 
 fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<Asked>) {
     let asked: Vec<&StepSnap> = g.steps().filter(|s| s.asked).collect();
+    let decided: Vec<&StepSnap> = asked.iter().copied().filter(|s| !s.chosen_before).collect();
     let mut k = 0;
     let mut out = Vec::new();
     // Our player put the damage prevention shields apply to in an order.
@@ -1036,7 +1037,7 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<Asked>) {
             }
             match kind.as_deref() {
                 Some("ChooseReplacement") => {
-                    if let Some(s) = asked.get(k).filter(|s| !not_asked_there(s, t)) {
+                    if let Some(s) = decided.get(k).filter(|s| !not_asked_there(s, t)) {
                         if let Some(e) = s.cands.get(s.picked).and_then(|c| t.effect_of(c)) {
                             if e != 0 {
                                 out.push(Pick::Effect(e, damage_at(s)));
@@ -1215,11 +1216,12 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<Asked>) {
         out.extend(g.all().flat_map(|rec| shields_used(rec, t)));
         out.push(Pick::NoShield);
     }
-    // What's left when a card can't be put back into its library any more: applied without
-    // asking, where the reference asks.
+    // What's left when a card can't be put back into its library any more, and what a resolving
+    // spell's controller chose before the event: applied without asking, where the reference
+    // asks.
     out.extend(
         g.steps()
-            .filter(|s| s.no_return.is_some() && !s.asked)
+            .filter(|s| s.no_return.is_some() && !s.asked || s.chosen_before)
             .filter_map(|s| s.cands.get(s.picked).and_then(|c| t.effect_of(c)))
             .filter(|e| *e != 0)
             .map(|e| Pick::Effect(e, None)),

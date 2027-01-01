@@ -1242,6 +1242,7 @@ impl Game {
                 })
             });
             let mut asked = false;
+            let mut chosen_before = false;
             let pick = if let Some(i) = next_part {
                 i
             } else if options_of.len() == 1 {
@@ -1256,10 +1257,9 @@ impl Game {
                     .first_of(&keys)
                     .filter(|_| creation)
                     .and_then(|first| keys.iter().position(|k| *k == first));
-                let made = made.or_else(|| {
-                    let (_, first) = chosen?;
-                    keys.iter().position(|k| *k == first)
-                });
+                let before = chosen.and_then(|(_, c)| keys.iter().position(|k| *k == c));
+                chosen_before = before.is_some();
+                let made = made.or(before);
                 let options = self.replacement_options(&shown);
                 let n = options.len();
                 // CR 733.3: applying the others would keep a loop going.
@@ -1297,6 +1297,9 @@ impl Game {
             crate::damage_together::picked(self, &ev, &cands, pick, others);
             if crate::replace_log::enabled() {
                 self.log_step(&ev, (&cands, own), chooser, pick, asked, no_return);
+                if chosen_before {
+                    crate::replace_log::chosen_before();
+                }
             }
             if pick >= own {
                 // (An effect on other damage comes first.)

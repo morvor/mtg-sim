@@ -21,7 +21,8 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    battlefield; one that has left its zone, the source of an effect, is marked `gone`), the
    replacement, prevention and "can't" effects that exist, the event,
    each step of the pipeline (the effects of the class chosen among, CR 616.1a–e; the
-   chooser; the pick; whether the player was asked; an optional effect declined), the
+   chooser; the pick; whether the player was asked, or had chosen before the event, as a
+   resolving spell's controller may have; an optional effect declined), the
    decisions made, and the events that came out. (Not an event that no effect could apply
    to: none exists, and no permanent enters with it that might bring one.) Events replaced
    as one simultaneous zone change (`move_objects`) or one batch of damage

@@ -7,7 +7,7 @@ use mtg_engine::ability::{Duration, Effect, LibraryPosition, PlayerRef, Sel};
 use mtg_engine::decision::{Action, Answer, SpecialAction};
 use mtg_engine::events::MoveCause;
 use mtg_engine::game::{GameConfig, Variant};
-use mtg_engine::object::Zone;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::replace_log::{capture, Record};
 use mtg_engine::replacement::{EtbInfo, MoveEv};
 use mtg_engine::testing::*;
@@ -3133,6 +3133,22 @@ pub fn all() -> Vec<Scenario> {
                 t.battlefield(P1, "Divine Presence");
                 let [a, b] = ["Goblin Piker", "Hill Giant"].map(|c| t.battlefield(P1, c));
                 t.g.deal_damage_batch(vec![(a, o(giant), 3), (b, pl(P0), 3)], false);
+            },
+        },
+        Scenario {
+            name: "adventure_exiled_by_one_of_two_opponents_effects",
+            mirrors: "616.1e: an effect the spell's controller chose before the move",
+            run: |t| {
+                t.battlefield(P1, "Leyline of the Void");
+                t.battlefield(P1, "Dauthi Voidwalker");
+                t.lands(P0, "Mountain", 2);
+                let giant = t.hand(P0, "Bonecrusher Giant // Stomp");
+                // (Among the Adventure's own effect, which comes first, and theirs.)
+                t.answer(P0, DecisionKind::Replacement, Answer::Index(2));
+                let half = CastMethod::Half(1);
+                let stomp = t.cast(P0, giant).method(half).target(P1).go();
+                t.resolve();
+                assert_eq!(t.counters(stomp, "void"), 1);
             },
         },
         Scenario {
