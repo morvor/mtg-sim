@@ -6,9 +6,10 @@
 //! The planner finds one payment, the cheapest ([`super::price`]). If it only taps permanents for
 //! mana, it's made, and nothing here is done. Otherwise others are looked for by planning again
 //! with less of what a payment found so far uses ([`Limits`]), one kind of mana ability at a time,
-//! the cheapest payment first: one that doesn't cost all that another does uses less of something,
-//! so none is left out but for the bounds ([`MAX_PLANS`], [`MAX_STEPS`], [`MAX_OFFERED`]), and
-//! then the question says that there may be others. What each costs is seen by making it on a copy
+//! the cheapest payment first: one that doesn't cost all that another does uses less of something
+//! (or takes another object, which the player is asked about as it's taken), so none is left out but
+//! for the bounds ([`MAX_PLANS`], [`MAX_STEPS`], [`MAX_OFFERED`]), and then the question says that
+//! there may be others. What each costs is seen by making it on a copy
 //! of the game ([`super::as_made`]), and one that can't be made isn't offered, nor one that costs
 //! all that another does and more.
 //!
@@ -41,8 +42,9 @@ pub struct Limits {
     at_most: Option<u8>,
     /// How many activations at most cost just that ([`cost_alone`]).
     uses: Vec<(String, usize)>,
-    /// The mana abilities that don't take a permanent for the cost of its own ([`filters::Taken`]).
-    not_taken_by: Vec<(ObjectId, u64)>,
+    /// The mana abilities whose cost is paid only by taking their own permanent
+    /// ([`filters::Taken`]).
+    taken: Vec<(ObjectId, u64)>,
     /// The most life paid for symbols.
     pub(super) symbol_life: Option<u32>,
     kinds: Kinds,
@@ -73,12 +75,12 @@ impl Limits {
 
     /// Whether any payment may be made.
     pub(super) fn allow_any(&self) -> bool {
-        self.is_empty() && self.not_taken_by.is_empty() && self.symbol_life.is_none()
+        self.is_empty() && self.taken.is_empty() && self.symbol_life.is_none()
     }
 
-    /// Whether the mana ability `by` may take a permanent for the cost of its own.
-    pub(super) fn may_take(&self, by: (ObjectId, u64)) -> bool {
-        !self.not_taken_by.contains(&by)
+    /// Whether the cost of the mana ability `f` may be paid without taking its own permanent.
+    pub(super) fn may_stay(&self, f: &ManaSource) -> bool {
+        !self.taken.contains(&(f.obj, f.ability.uid))
     }
 
     /// How many sources each of the limits lets a payment use ([`ManaSource::limited`]).
@@ -127,15 +129,19 @@ impl Limits {
         out
     }
 
-    /// These with one use fewer of something `plan` does, for each.
-    fn fewer(&self, g: &Game, p: PlayerId, plan: &Plan) -> Vec<Limits> {
+    /// These with one use fewer of something `plan` does, for each; and with the permanent of a mana
+    /// ability that costs mana taken for that, where another is: a Memnite sacrificed to Ashnod's
+    /// Altar for Nomadic Elf's "{1}{G}: Add one mana of any color.", or the Elf. (Otherwise the
+    /// player is asked which as it's taken; but then it's activated first, and the mana made after.)
+    fn for_others(&self, g: &Game, p: PlayerId, plan: &Plan) -> Vec<Limits> {
         let mut uses: Vec<(String, usize)> = Vec::new();
         let mut out: Vec<Limits> = Vec::new();
+        let takes = plan.iter().any(|(s, _)| s.sac_count > 0);
         for (s, _) in plan.iter() {
-            if let Some(taken) = &s.planned.taken {
-                let mut less = self.clone();
-                less.not_taken_by.push(taken.what().1);
-                out.push(less);
+            if takes && s.can_be_taken_for_itself() && self.may_stay(s) {
+                let mut with = self.clone();
+                with.taken.push((s.obj, s.ability.uid));
+                out.push(with);
             }
             if price::level(s) <= price::TAPS_CREATURE {
                 continue;
@@ -157,8 +163,8 @@ impl Limits {
     /// Whether they're the same limits, in whatever order.
     fn same(&self, other: &Limits) -> bool {
         self.symbol_life == other.symbol_life
-            && self.not_taken_by.len() == other.not_taken_by.len()
-            && self.not_taken_by.iter().all(|by| !other.may_take(*by))
+            && self.taken.len() == other.taken.len()
+            && self.taken.iter().all(|f| other.taken.contains(f))
             && self.uses.len() == other.uses.len()
             && self.uses.iter().all(|u| other.uses.contains(u))
     }
@@ -334,7 +340,7 @@ pub(crate) fn each_payment<T: Clone>(
     let mut more = false;
     while let Some(at) = (0..left.len()).min_by_key(|k| left[*k].price) {
         let next = left.remove(at);
-        for limits in next.limits.fewer(g, p, (ways.plan)(&next.payment)) {
+        for limits in next.limits.for_others(g, p, (ways.plan)(&next.payment)) {
             let known = |(from, t): &(usize, Limits)| *from == next.from && t.same(&limits);
             if tried.iter().any(known) {
                 continue;

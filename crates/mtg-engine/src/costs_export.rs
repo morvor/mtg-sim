@@ -358,9 +358,9 @@ fn off_x(opt: &CastOption, x: i64) -> Option<J> {
 
 /// X one more than the greatest offered for the spell `id` (`n`, CR 601.2b;
 /// `default-numbers`), for the harness's check that a greater X couldn't be paid: whether
-/// anything but its cost rules it out (`allowed`: the text's bounds, checked by the caster;
-/// here the alternative cost's parts described with X, the targets and the prohibitions,
-/// as `cast_inner` checks each value), whether the engine's own check finds its cost
+/// anything but its cost rules it out (`allowed`: the text's bounds and what lets it be cast,
+/// checked by the caster; here the alternative cost's parts described with X, the targets and the
+/// prohibitions, as `cast_inner` checks each value), whether the engine's own check finds its cost
 /// payable, and the cost changes of its total cost (captured as for the final total).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn x_next_spell(

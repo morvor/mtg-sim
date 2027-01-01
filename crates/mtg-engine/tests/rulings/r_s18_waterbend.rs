@@ -101,11 +101,13 @@ fn a_permanent_used_for_mana_cant_also_be_tapped_for_waterbend() {
     assert!(!tapped(&t, leaper) && !tapped(&t, elves));
     assert!(t.on_battlefield(treasure));
     assert_eq!(t.stack_len(), 0);
-    // With an Island too, all four pay.
+    // With an Island too, all four pay. (The Treasure is tapped for waterbend, rather than
+    // sacrificed for its mana.)
+    interp!("helpers-pay-before-a-treasure");
     let island = t.lands(P0, "Island", 1)[0];
     activate_containing(&mut t, P0, leaper, "Draw a card").expect("waterbend");
     assert!(tapped(&t, leaper) && tapped(&t, elves) && tapped(&t, island));
-    assert!(!t.on_battlefield(treasure));
+    assert!(t.on_battlefield(treasure) && tapped(&t, treasure));
     assert_eq!(t.stack_len(), 1);
 
     // Tapped for mana first (and the Treasure sacrificed for mana), the Elves and the

@@ -13,7 +13,7 @@ use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const ANY: &str = "WUBRG";
 
@@ -109,15 +109,23 @@ fn price(costs: &Costs, life: i32) -> (bool, i32, i32, i32) {
     (lost > 0 && lost >= life, given, lost, of(&petal))
 }
 
-/// Whether different ones of `units` pay `symbols` and `generic` more mana.
-fn pays(symbols: &[&str], generic: usize, units: &[&str]) -> bool {
+/// The life it can take to pay `symbols` and `generic` more mana, with different ones of `units`: 2
+/// for each Phyrexian symbol that none of them pays (CR 107.4f). None if there's no way to.
+fn pays(symbols: &[&str], generic: usize, units: &[&str]) -> BTreeSet<i32> {
     let Some((s, symbols)) = symbols.split_first() else {
-        return units.len() >= generic;
+        return (units.len() >= generic).then_some(0).into_iter().collect();
     };
-    (0..units.len()).any(|i| {
+    let mut life = BTreeSet::new();
+    for i in 0..units.len() {
         let mut rest = units.to_vec();
-        rest.remove(i).contains(s) && pays(symbols, generic, &rest)
-    })
+        if rest.remove(i).contains(s.trim_end_matches("/P")) {
+            life.extend(pays(symbols, generic, &rest));
+        }
+    }
+    if s.ends_with("/P") {
+        life.extend(pays(symbols, generic, units).iter().map(|n| n + 2));
+    }
+    life
 }
 
 /// What every payment costs, but for those that cost all of another and more.
@@ -127,12 +135,17 @@ fn payments(board: &[&str], symbols: &[&str], generic: usize) -> Vec<Costs> {
     let mut found: Vec<Costs> = Vec::new();
     loop {
         // (0: not used.)
-        let used = || (0..all.len()).filter(|i| choice[*i] > 0);
-        let used = used().map(|i| (board[i], &all[i][choice[i] - 1]));
-        let units: Vec<&str> = used.clone().flat_map(|(_, w)| w.makes).copied().collect();
-        if pays(symbols, generic, &units) {
+        let used = || {
+            let used = (0..all.len()).filter(|i| choice[*i] > 0);
+            used.map(|i| (board[i], &all[i][choice[i] - 1]))
+        };
+        let units: Vec<&str> = used().flat_map(|(_, w)| w.makes).copied().collect();
+        for life in pays(symbols, generic, &units) {
             let mut costs = Costs::new();
-            for (name, w) in used {
+            if life > 0 {
+                costs.insert("life".to_string(), life);
+            }
+            for (name, w) in used() {
                 let kind = match pays_life(name) {
                     true => "life".to_string(),
                     false => format!("damage from {name}"),
@@ -172,7 +185,7 @@ impl Rng {
 
 #[test]
 fn the_payments_offered_are_those_there_are() {
-    cr!("601.2g", "601.2h", "605.3a");
+    cr!("107.4f", "601.2g", "601.2h", "605.3a");
     interp!(
         "automatic-mana-payment",
         "payments-offered",
@@ -193,11 +206,12 @@ fn the_payments_offered_are_those_there_are() {
             .map(|_| SOURCES[r.below(SOURCES.len())])
             .collect();
         let symbols: Vec<&str> = (0..1 + r.below(3))
-            .map(|_| ["W", "B", "B", "R"][r.below(4)])
+            .map(|_| ["W", "B", "B", "R", "W/P", "B/P"][r.below(6)])
             .collect();
         let generic = r.below(3);
         // (Enough to pay life for all of them, but not always to survive that.)
-        let life = if board.iter().any(|name| pays_life(name)) {
+        let phyrexian = symbols.iter().any(|s| s.ends_with("/P"));
+        let life = if phyrexian || board.iter().any(|name| pays_life(name)) {
             20
         } else {
             [20, 1, 2, 3][r.below(4)]

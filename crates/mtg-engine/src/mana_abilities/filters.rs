@@ -55,7 +55,8 @@ fn plan_with_filter(
 ) -> Option<Plan> {
     let (filters, sources) = to_plan_with_one(g, p, reqs, spend, reserve, sources_for)?;
     let any = |_: &Plan| true;
-    let mut each = filters.iter();
+    let limits = &g.special.payment_limits;
+    let mut each = filters.iter().filter(|w| limits.may_stay(&w[0]));
     let planned = each.find_map(|w| with_ways(g, p, reqs, spend, reserve, &sources, w, &any));
     let own =
         |w: &Vec<ManaSource>| paid_with_its_own_object(g, p, reqs, spend, reserve, w, &sources);
@@ -122,7 +123,8 @@ pub(super) fn plan_with_cheaper_filter(
     // (Generic mana last, `expand`.)
     reqs.sort_by_key(|r| matches!(r, Req::Generic));
     let less = |plan: &Plan| Price::of(g, p, plan, spend) < price;
-    let mut filters = filters.iter();
+    let limits = &g.special.payment_limits;
+    let mut filters = filters.iter().filter(|w| limits.may_stay(&w[0]));
     filters.find_map(|ways| with_ways(g, p, &reqs, spend, reserve, &sources, ways, &less))
 }
 
@@ -174,7 +176,7 @@ fn paid_with_its_own_object(
 ) -> Option<Plan> {
     let f = &ways[0];
     // (A part that exiles cards from the graveyard might take its card: not planned.)
-    if f.taps() || f.sacrifices() || !spend.fed.needed.is_empty() {
+    if !f.can_be_taken_for_itself() || !spend.fed.needed.is_empty() {
         return None;
     }
     // One such ability per payment: what's paid now for a planned mana ability's own cost is
@@ -191,8 +193,7 @@ fn paid_with_its_own_object(
             by: (s.obj, s.ability.uid),
             left: Vec::new(),
         };
-        let may = g.special.payment_limits.may_take(taken.by);
-        if may && s.obj != f.obj && s.sac_pool.contains(&f.obj) && !takers.contains(&taken) {
+        if s.obj != f.obj && s.sac_pool.contains(&f.obj) && !takers.contains(&taken) {
             takers.push(taken);
         }
     }
@@ -254,12 +255,15 @@ pub struct Taken {
     left: Vec<ObjectId>,
 }
 
-impl Taken {
-    /// The permanent, and the mana ability that takes it (its source and its uid).
-    pub(super) fn what(&self) -> (ObjectId, (ObjectId, u64)) {
-        (self.obj, self.by)
+impl ManaSource {
+    /// Whether its own permanent may be taken to pay its mana cost ([`Taken`]): not if that taps or
+    /// sacrifices it too.
+    pub(super) fn can_be_taken_for_itself(&self) -> bool {
+        self.mana.is_some() && !self.taps() && !self.sacrifices()
     }
+}
 
+impl Taken {
     /// Those of `sources` that can pay for it: no other takes the permanent, nor is another
     /// ability of the one that does used, nor one left for the rest. (That one takes no other: the
     /// rest of the payment may need it.)
@@ -1097,7 +1101,8 @@ fn plan_with_several(
     }
     let symbols = units_needed(reqs);
     let again = |needed: usize| {
-        let filters = filters_of(g, p, spend, reserve, Some(needed));
+        let mut filters = filters_of(g, p, spend, reserve, Some(needed));
+        filters.retain(|f| g.special.payment_limits.may_stay(f));
         filters_again(filters, symbols.clamp(AGAIN, MAX_SEVERAL))
     };
     let mut filters = again(symbols);

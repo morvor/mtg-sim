@@ -2965,6 +2965,9 @@ impl Game {
             // (Unless it's the targets, not chosen yet, that let it be cast as though it had
             // flash.)
             let flash_by_x = self.with_spell_x(id, x_min, still_as_though_flash);
+            let lets_it_be_cast = |g: &Game, n: i64| {
+                still_permitted(g, n) && (!flash_by_x || still_as_though_flash(g))
+            };
             let feasible = |g: &mut Game, n: i64, tries: &mut u32| {
                 let could_be = g.with_spell_x(id, n, |g| {
                     let alt_payable = match (&x_values, &opt.alt_cost) {
@@ -2978,8 +2981,7 @@ impl Game {
                             g, p, id, &chars, opt, &extra, &cast_info, n,
                         )
                         && !g.proposed_cast_prohibited(p, card, id, n)
-                        && still_permitted(g, n)
-                        && (!flash_by_x || still_as_though_flash(g))
+                        && lets_it_be_cast(g, n)
                 });
                 could_be && announcing.targets_payable_with_x(g, &extra, &body, &ctx, n, tries)
             };
@@ -2999,6 +3001,7 @@ impl Game {
                 let n = max + 1;
                 let allowed = x_ok(n) && x_cap.is_none_or(|c| n <= c);
                 announcing.undecided(self, |g| {
+                    let allowed = allowed && g.with_spell_x(id, n, |g| lets_it_be_cast(g, n));
                     crate::costs_export::x_next_spell(
                         g, p, card, id, &chars, opt, &extra, &cast_info, n, allowed,
                     );

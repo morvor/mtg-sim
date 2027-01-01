@@ -371,6 +371,51 @@ fn life_paid_for_a_symbol_is_a_payment_too() {
         assert_eq!(t.life(P0), life);
         assert_eq!(t.obj_now(caves).tapped, tapped);
     }
+    // With only a Wastes and a Blood Pet: 2 life for each {B/P}, or the Pet for one of them.
+    for (k, life) in [(0, 16), (1, 18)] {
+        let mut t = main_phase();
+        t.battlefield(P0, "Wastes");
+        let pet = t.battlefield(P0, "Blood Pet");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        let spell = t.hand(P0, "Dismember");
+        t.answer(P0, DecisionKind::Payment, Answer::Index(k));
+        t.cast(P0, spell).target(bears).go();
+        let with_pet = "pay 2 life and sacrifice Blood Pet";
+        assert_eq!(asked_once(&t, P0), ["pay 4 life", with_pet]);
+        assert_eq!((t.life(P0), t.on_battlefield(pet)), (life, k == 0));
+    }
+}
+
+#[test]
+fn a_mana_abilitys_own_permanent_can_be_sacrificed_for_its_cost() {
+    cr!("113.7a", "601.2g", "602.2b", "605.3a");
+    interp!("payments-offered");
+    // What makes the mana for Nomadic Elf's "{1}{G}: Add one mana of any color." or Blood
+    // Celebrant's "{B}, Pay 1 life: Add one mana of any color." sacrifices a Memnite, or that
+    // creature itself once its ability is being activated.
+    let elf = ["Nomadic Elf", "Ashnod's Altar", "Forest", "Swamp"];
+    let celebrant = ["Blood Celebrant", "Phyrexian Tower"];
+    for (board, spell, life) in [
+        (&elf[..], "Zealous Persecution", None),
+        (&celebrant[..], "Raise the Alarm", Some("pay 1 life and ")),
+    ] {
+        let paid = life.unwrap_or_default();
+        let each = ["Memnite", board[0]];
+        for k in [0, 1] {
+            let mut t = main_phase();
+            for name in board.iter().chain(&["Memnite"]) {
+                t.battlefield(P0, name);
+            }
+            let spell = t.hand(P0, spell);
+            t.answer(P0, DecisionKind::Payment, Answer::Index(k));
+            t.cast(P0, spell).go();
+            let offered = each.map(|name| format!("{paid}sacrifice {name}"));
+            assert_eq!(asked_once(&t, P0), offered);
+            assert_eq!(t.life(P0), 20 - i32::from(life.is_some()));
+            let left = each.map(|name| t.named_on_battlefield(name).len());
+            assert_eq!(left, [k, 1 - k], "{board:?}");
+        }
+    }
 }
 
 // --- Everywhere mana is paid -------------------------------------------------------------------
