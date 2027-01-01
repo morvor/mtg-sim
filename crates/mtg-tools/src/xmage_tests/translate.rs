@@ -7,6 +7,8 @@
 //! `TestPlayer` (MIT licence, see `docs/xmage-tests/README.md`).
 
 mod custom;
+#[cfg(test)]
+mod custom_tests;
 mod mana;
 #[cfg(test)]
 mod value_tests;
@@ -200,6 +202,7 @@ impl Source {
             shuffle: true,
             life: 20,
             stop: (2, Step::Untap),
+            stop_at: "UNTAP".into(),
             fuel: FUEL,
             thrown: false,
             refused: 0,
@@ -211,6 +214,7 @@ impl Source {
             base: vec![],
             loops: vec![],
             named: 0,
+            by_name: HashMap::new(),
         };
         it.construct(0, vec![])?;
         let game = it.call(None, "createNewGameAndPlayers", &[])?;
@@ -285,6 +289,17 @@ impl Source {
             }
         }
         it.ops.splice(0..0, commanders);
+        let happens = |o: &Op| {
+            let nothing = matches!(o, Op::Place(_) | Op::Define(_) | Op::Run { .. });
+            !nothing && !matches!(o, Op::ClearLibrary { .. } | Op::Life { .. })
+        };
+        if let Some(name) = custom::twins(&it.ops) {
+            return Err(format!("two cards made up as {name:?}"));
+        }
+        // (In strict mode that nobody is asked anything is something.)
+        if !it.strict && !it.ops.iter().any(happens) {
+            return Err("a test that does and checks nothing".into());
+        }
         Ok(Scenario {
             name: t.id.clone(),
             seats,
@@ -402,6 +417,8 @@ struct Interp<'a> {
     /// The life each player starts with.
     life: i32,
     stop: (u32, Step),
+    /// The same step, as XMage calls it.
+    stop_at: String,
     fuel: u32,
     /// The test expects `execute()` to end with an exception.
     thrown: bool,
@@ -424,6 +441,8 @@ struct Interp<'a> {
     loops: Vec<bool>,
     /// How many variables the scenario's code has.
     named: u32,
+    /// The names of the permanents in variables (`getPermanent("Shock")`), by the variable.
+    by_name: HashMap<String, String>,
 }
 
 /// The game a test sets up, but for its players' decks.
@@ -611,6 +630,24 @@ impl Interp<'_> {
         true
     }
 
+    /// Runs a loop's body with the variable as each of these; what the method returns if it
+    /// does in there.
+    fn with_each(&mut self, var: &str, l: Vec<Value>, body: &Stmt) -> R<Option<Value>> {
+        for x in l {
+            self.scopes().push(HashMap::from([(var.to_string(), x)]));
+            self.loops.push(false);
+            let r = self.stmt(body);
+            self.loops.pop();
+            self.scopes().pop();
+            match r? {
+                Flow::Break => break,
+                Flow::Return(v) => return Ok(Some(v)),
+                _ => {}
+            }
+        }
+        Ok(None)
+    }
+
     fn block(&mut self, s: &[Stmt]) -> R<Flow> {
         self.scopes().push(HashMap::new());
         let mut out = Flow::Next;
@@ -690,17 +727,8 @@ impl Interp<'_> {
                     V::List(v) => v,
                     of => return self.for_each(var, of, body),
                 };
-                for x in v {
-                    self.scopes().push(HashMap::from([(var.clone(), x)]));
-                    self.loops.push(false);
-                    let r = self.stmt(body);
-                    self.loops.pop();
-                    self.scopes().pop();
-                    match r? {
-                        Flow::Break => break,
-                        Flow::Return(v) => return Ok(Flow::Return(v)),
-                        _ => {}
-                    }
+                if let Some(v) = self.with_each(var, v, body)? {
+                    return Ok(Flow::Return(v));
                 }
             }
             Stmt::While(c, body) => {
@@ -829,6 +857,8 @@ impl Interp<'_> {
             "NO_TARGET" | "TARGET_SKIP" | "CHOICE_SKIP" | "MODE_SKIP" => {
                 return self.constant("TestPlayer", n)
             }
+            // (For a test that shows something at the step it stops at.)
+            "stopAtStep" => return Ok(V::Const("PhaseStep".into(), self.stop_at.clone())),
             "ACTIVATE_ABILITY" => return Ok(V::Str("activate:".into())),
             _ => {}
         }
@@ -848,6 +878,10 @@ impl Interp<'_> {
         }
         if zone(n).is_some() {
             return Ok(V::Const("Zone".into(), n.into()));
+        }
+        let cards = self.src.by_name.get("ManaOptionsTestUtils").cloned();
+        if let Some(f) = cards.iter().flat_map(|c| &c.fields).find(|f| f.name == n) {
+            return self.field_value(f);
         }
         Err(format!("the name {n}"))
     }
@@ -941,6 +975,13 @@ impl Interp<'_> {
                         Some(V::List(v)) => V::List(v),
                         _ => V::List(vec![]),
                     },
+                    "AbilitiesImpl" => match args.as_slice() {
+                        [V::List(v)] => V::List(v.clone()),
+                        _ => V::List(args),
+                    },
+                    "StringBuilder" if args.is_empty() => {
+                        V::Obj(c.clone(), vec![V::Str(String::new())])
+                    }
                     _ => V::Obj(c.clone(), args),
                 }
             }
@@ -1069,6 +1110,8 @@ impl Interp<'_> {
         }
         match (self.expr(t)?, n) {
             (V::List(v), "length") => Ok(V::Int(v.len() as i64)),
+            // (The test itself, handed to a method or a lambda.)
+            (V::Const(c, k), _) if c == "this" && k.is_empty() => self.name(n),
             (v, _) => Err(format!("the field {n} of {}", kind(&v))),
         }
     }
@@ -1152,7 +1195,43 @@ impl Interp<'_> {
                         }
                     }
                 }
+                // (What a test prints is for who reads along.)
+                let prints = |e: &Expr| matches!(e, Expr::MethodRef(_, m) if m == "println");
+                let out = matches!(t, Expr::Field(s, _) if matches!(&**s, Expr::Name(x) if x == "System"));
+                if n == "forEach" && args.iter().all(prints) || out && n.starts_with("print") {
+                    return Ok(V::Unit);
+                }
                 let v = self.expr(t)?;
+                // `text.append(a).append(b)` changes `text`.
+                if let (V::Obj(c, text), "append", [x]) = (&v, n, args) {
+                    if let (true, [V::Str(text)]) = (c == "StringBuilder", text.as_slice()) {
+                        let x = self.expr(x)?;
+                        let more = V::Str(format!("{text}{}", show(&x, &self.seats)?));
+                        let longer = V::Obj(c.clone(), vec![more]);
+                        let mut of = t;
+                        while let Expr::Call(Some(inner), m, _) = of {
+                            if m != "append" {
+                                return Err("a StringBuilder without a name".into());
+                            }
+                            of = inner;
+                        }
+                        self.assign(of, longer.clone())?;
+                        return Ok(longer);
+                    }
+                }
+                if matches!(&v, V::Const(c, k) if c == "this" && k.is_empty()) {
+                    return self.call(None, n, args);
+                }
+                // (A lambda written where it's called is a loop's body.)
+                if let (V::List(l), "forEach", [Expr::Lambda(p, body)]) = (&v, n, args) {
+                    if let ([x], LambdaBody::Block(b)) = (p.as_slice(), &**body) {
+                        let body = Stmt::Block(b.clone());
+                        return match self.with_each(x, l.clone(), &body)? {
+                            None => Ok(V::Unit),
+                            Some(_) => Err("a loop's body that returns".into()),
+                        };
+                    }
+                }
                 let args = self.exprs(args)?;
                 if let (V::Sym(e, Ty::List(_)), "add", [x], Expr::Name(_)) =
                     (&v, n, args.as_slice(), t)
@@ -1319,6 +1398,18 @@ impl Interp<'_> {
                 return a.parse().map(V::Int).map_err(|_| format!("the number {a}"))
             }
             (_, "getInstance", []) => return Ok(V::Obj(c.into(), args)),
+            ("Mana", color, [V::Int(k @ 0..=99)]) if color.ends_with("Mana") => {
+                let of = match color {
+                    "WhiteMana" => "{W}",
+                    "BlueMana" => "{U}",
+                    "BlackMana" => "{B}",
+                    "RedMana" => "{R}",
+                    "GreenMana" => "{G}",
+                    "ColorlessMana" => "{C}",
+                    _ => return Err(format!("Mana.{color}")),
+                };
+                return Ok(V::Obj("Mana".into(), vec![V::Str(of.repeat(*k as usize))]));
+            }
             ("ProtectionAbility", "from", _) => return Ok(V::Obj(c.into(), args)),
             _ => {}
         }
@@ -1384,6 +1475,9 @@ impl Interp<'_> {
                 custom::with_more(&v, n, &args).unwrap_or(V::Unit)
             }
             (V::List(l), "size", []) => V::Int(l.len() as i64),
+            (V::Obj(c, text), "length" | "toString", []) if c == "StringBuilder" => {
+                return self.value_call(text[0].clone(), n, args)
+            }
             (V::List(l), "isEmpty", []) => V::Bool(l.is_empty()),
             (V::List(l), "get", [V::Int(i)]) => l
                 .get(*i as usize)
@@ -1396,6 +1490,21 @@ impl Interp<'_> {
                 V::Unit
             }
             (V::List(_), "stream", []) => v,
+            (V::List(l), "count", []) => V::Int(l.len() as i64),
+            (V::List(l), "distinct", []) if l.iter().all(|x| matches!(x, V::Int(_) | V::Str(_))) => {
+                let same = |a: &Value, b: &Value| match (a, b) {
+                    (V::Int(a), V::Int(b)) => a == b,
+                    (V::Str(a), V::Str(b)) => a == b,
+                    _ => false,
+                };
+                let mut once: Vec<Value> = Vec::new();
+                for x in l {
+                    if !once.iter().any(|o| same(o, x)) {
+                        once.push(x.clone());
+                    }
+                }
+                V::List(once)
+            }
             (V::List(l), "map" | "mapToObj", [f]) => {
                 let l: R<_> = l.iter().map(|x| self.apply(f, vec![x.clone()])).collect();
                 V::List(l?)
@@ -1413,6 +1522,16 @@ impl Interp<'_> {
             (V::Const(..), "equals", [x @ V::Sym(..)]) => return self.operator("==", &v, x),
             (V::Lambda(..), "run" | "accept" | "apply" | "get" | "test", _) => {
                 return self.lambda(&v, args)
+            }
+            // (An interface of the test's own.)
+            (V::Lambda(..), ..) if self.in_an_interface(n) => return self.lambda(&v, args),
+            (V::Const(c, k), "createInstance", many) if c == "CounterType" => {
+                let n = match many {
+                    [] => V::Int(1),
+                    [n @ V::Int(_)] => n.clone(),
+                    _ => return Err("so many counters".into()),
+                };
+                V::Obj("Counter".into(), vec![V::Str(counter(k)), n])
             }
             // `EmptyNames.FACE_DOWN_CREATURE`
             (V::Const(c, k), "getTestCommand" | "getObjectName", []) if c == "EmptyNames" => {
@@ -1476,6 +1595,9 @@ impl Interp<'_> {
         if let [V::Int(turn), V::Const(t, s), rest @ ..] = args.as_slice() {
             if t == "PhaseStep" {
                 let step = step(s).ok_or_else(|| format!("PhaseStep.{s}"))?;
+                if n == "setStopAt" {
+                    self.stop_at = s.clone();
+                }
                 return self.at_step(n, *turn, step, rest);
             }
         }
@@ -2189,10 +2311,6 @@ impl Interp<'_> {
             ("assertAbilities", [V::Player(p), V::Str(c), all]) => {
                 let all = match all {
                     V::List(v) => v.clone(),
-                    V::Obj(c, a) if c == "AbilitiesImpl" => match a.as_slice() {
-                        [V::List(v)] => v.clone(),
-                        v => v.to_vec(),
-                    },
                     _ => return Err("assertAbilities with other arguments".into()),
                 };
                 let name = object(c)?;
@@ -2418,6 +2536,7 @@ fn is_a(v: &Value, ty: &str) -> bool {
             matches!(v, V::List(_) | V::Null)
         }
         t => match v {
+            V::Const(c, k) if c == "this" && k.is_empty() => true,
             V::Const(c, _) => t.ends_with(c.as_str()),
             V::Int(_) | V::Bool(_) | V::Str(_) | V::Player(_) => t == "Object",
             _ => true,
@@ -2887,6 +3006,23 @@ fn keyword(v: &Value) -> R<String> {
     match (class.as_str(), args) {
         // (Whether the reminder text is shown.)
         ("MenaceAbility", [V::Bool(_)]) => return Ok("menace".into()),
+        ("DealsCombatDamageToAPlayerTriggeredAbility", [V::Obj(e, n), V::Bool(false)])
+            if e == "DrawCardSourceControllerEffect" && matches!(n.as_slice(), [V::Int(1)]) =>
+        {
+            return Ok(
+                "\"whenever this permanent deals combat damage to a player, draw a card.".into(),
+            )
+        }
+        ("SimpleManaAbility", [z, V::Obj(m, what), V::Obj(t, none)])
+            if matches!(z, V::Const(c, k) if c == "Zone" && k == "BATTLEFIELD")
+                && m == "Mana"
+                && t == "TapSourceCost"
+                && none.is_empty() =>
+        {
+            if let [V::Str(what)] = what.as_slice() {
+                return Ok(format!("\"{{T}}: Add {what}."));
+            }
+        }
         ("TreasureAbility", [V::Bool(token)]) => {
             let this = if *token { "token" } else { "artifact" };
             return Ok(format!(
@@ -2906,6 +3042,8 @@ fn keyword(v: &Value) -> R<String> {
     let refused = Err(format!("the ability {class}"));
     if name == "protection" {
         return match args {
+            // (From anything.)
+            [] => Ok("\"protection from ".into()),
             [c @ V::Const(..)] => Ok(format!(
                 "protection from {}",
                 match colors(c)?.as_str() {

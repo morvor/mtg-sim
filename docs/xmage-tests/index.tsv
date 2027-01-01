@@ -449,7 +449,7 @@ cards/abilities/keywords/BeamMeUpTest#testOnlyFromGraveyardAtSorcerySpeed	pass
 cards/abilities/keywords/BeamMeUpTest#testRequiresACreatureBeforeCasting	pass		
 cards/abilities/keywords/BeamMeUpTest#testReturnsToOwnerRatherThanController	pass		
 cards/abilities/keywords/BestowTest#bestowCheckForCorrectCMC	pass		
-cards/abilities/keywords/BestowTest#bestowCopiesTest	untranslated		the method add of a FilterPermanent
+cards/abilities/keywords/BestowTest#bestowCopiesTest	untranslated		permanents by a FilterPermanent
 cards/abilities/keywords/BestowTest#bestowEnchantmentBecomesCreature	pass		
 cards/abilities/keywords/BestowTest#bestowEnchantmentDoesNotTriggerEvolve	pass		
 cards/abilities/keywords/BestowTest#bestowEnchantmentToCreature	pass		
@@ -463,7 +463,7 @@ cards/abilities/keywords/BestowTest#testBestowSubtype	pass
 cards/abilities/keywords/BestowTest#testCastBestowFlash	pass		
 cards/abilities/keywords/BestowTest#testCastBestowFlashRootwaterShaman	pass	tests/keywords/k702_casting_as_a_face.rs::an_aura_spell_is_one_as_its_bestowed	an engine bug it found, fixed
 cards/abilities/keywords/BestowTest#testCastBestowWithCostReduction	pass		
-cards/abilities/keywords/BestowTest#testEnchantedChangedWithSongOfTheDryads	untranslated		ManaOptions.getAtIndex
+cards/abilities/keywords/BestowTest#testEnchantedChangedWithSongOfTheDryads	pass		
 cards/abilities/keywords/BestowTest#testSightlessBrawlerAttacksWithOthers	pass		
 cards/abilities/keywords/BestowTest#testSightlessBrawlerBestowedAttacksWithOthers	pass		
 cards/abilities/keywords/BestowTest#testSightlessBrawlerBestowedCantAttackAloneEnforced	pass		open: an illegal attack or block
@@ -893,7 +893,7 @@ cards/abilities/keywords/GiftTest#testPermanentGift	pass		open: an answer nobody
 cards/abilities/keywords/GiftTest#testPermanentNoGift	pass		
 cards/abilities/keywords/GiftTest#test_CastWithConvoke_NotPromisedGift	pass		
 cards/abilities/keywords/GiftTest#test_CastWithConvoke_PromisedGift	pass		open: an answer nobody asked for
-cards/abilities/keywords/GiftTest#test_Rollback_MustNotLostGift_ManaAbilityCanceledWhilePaying	untranslated		Mana.ColorlessMana
+cards/abilities/keywords/GiftTest#test_Rollback_MustNotLostGift_ManaAbilityCanceledWhilePaying	untranslated		a card with SimpleManaAbility
 cards/abilities/keywords/GiftTest#test_Rollback_MustNotLostGift_ManaAbilityFailedWhilePaying	pass		open: an answer nobody asked for
 cards/abilities/keywords/GiftTest#test_Rollback_MustNotLostGift_PermanentManaAbilityFailedWhilePaying	pass		open: an answer nobody asked for
 cards/abilities/keywords/GoadTest#goadAllCorrectAffect	pass		
@@ -948,7 +948,7 @@ cards/abilities/keywords/ImproviseTest#test_PlayImprovise_AI_FullPlay	untranslat
 cards/abilities/keywords/ImproviseTest#test_PlayImprovise_AI_TapsLeastValuableArtifacts	pass		
 cards/abilities/keywords/ImproviseTest#test_PlayImprovise_CantPayColorless	untranslated		a test expecting an error that isn't of the rules
 cards/abilities/keywords/ImproviseTest#test_PlayImprovise_CantPayCostOnResolution	pass		open: an answer nobody asked for
-cards/abilities/keywords/ImproviseTest#test_PlayImprovise_Manual	fail		T1 PrecombatMain P0 can't cast Bastion Inventor: can't pay mana
+cards/abilities/keywords/ImproviseTest#test_PlayImprovise_Manual	pass		
 cards/abilities/keywords/IncubateTest#test_Abilities_BackFaceOfIncubatorTokenMustNotHaveTransform	pass		open: a check of nothing
 cards/abilities/keywords/IncubateTest#test_Transform_CopiedByPermanent_BackSide	pass		
 cards/abilities/keywords/IncubateTest#test_Transform_CopiedByPermanent_FrontSide	pass		
@@ -1203,7 +1203,7 @@ cards/abilities/keywords/MutateTest#testMutateCardOverCardConditionalTrue	pass
 cards/abilities/keywords/MutateTest#testMutateCardOverCardCopySpell	pass		
 cards/abilities/keywords/MutateTest#testMutateCardOverCardFlicker	pass		
 cards/abilities/keywords/MutateTest#testMutateCardOverCardFlip	ignored		
-cards/abilities/keywords/MutateTest#testMutateCardOverCardImprint	untranslated		Mana.ColorlessMana
+cards/abilities/keywords/MutateTest#testMutateCardOverCardImprint	fail		T3 PrecombatMain P0 can't activate <i>Imprint</i>
 cards/abilities/keywords/MutateTest#testMutateCardOverCardLuminousBroodmoth	pass		
 cards/abilities/keywords/MutateTest#testMutateCardOverCardMonstrous	untranslated		the method getRule of a MonstrosityAbility
 cards/abilities/keywords/MutateTest#testMutateCardOverCardMorph	pass		
@@ -1218,7 +1218,7 @@ cards/abilities/keywords/MutateTest#testMutateCardOverCardToHand	pass
 cards/abilities/keywords/MutateTest#testMutateCardOverCardToLibrary	pass		
 cards/abilities/keywords/MutateTest#testMutateCardOverCardTransform	pass		
 cards/abilities/keywords/MutateTest#testMutateCardOverCardTriggered	pass		
-cards/abilities/keywords/MutateTest#testMutateCardOverImprintedCardImprint	untranslated		Mana.ColorlessMana
+cards/abilities/keywords/MutateTest#testMutateCardOverImprintedCardImprint	pass		
 cards/abilities/keywords/MutateTest#testMutateCardOverMonstrousCardMonstrous	untranslated		the method getRule of a MonstrosityAbility
 cards/abilities/keywords/MutateTest#testMutateCardOverNonPrototypedCard	pass		
 cards/abilities/keywords/MutateTest#testMutateCardOverPersistCard	pass		
@@ -1249,7 +1249,7 @@ cards/abilities/keywords/MutateTest#testMutateCardUnderCardConditionalTrue	pass
 cards/abilities/keywords/MutateTest#testMutateCardUnderCardCopySpell	pass		
 cards/abilities/keywords/MutateTest#testMutateCardUnderCardFlicker	pass		
 cards/abilities/keywords/MutateTest#testMutateCardUnderCardFlip	ignored		
-cards/abilities/keywords/MutateTest#testMutateCardUnderCardImprint	untranslated		Mana.ColorlessMana
+cards/abilities/keywords/MutateTest#testMutateCardUnderCardImprint	pass		
 cards/abilities/keywords/MutateTest#testMutateCardUnderCardLuminousBroodmoth	pass		
 cards/abilities/keywords/MutateTest#testMutateCardUnderCardMonstrous	untranslated		the method getRule of a MonstrosityAbility
 cards/abilities/keywords/MutateTest#testMutateCardUnderCardMorph	pass		
@@ -1264,7 +1264,7 @@ cards/abilities/keywords/MutateTest#testMutateCardUnderCardToHand	pass
 cards/abilities/keywords/MutateTest#testMutateCardUnderCardToLibrary	pass		
 cards/abilities/keywords/MutateTest#testMutateCardUnderCardTransform	pass		
 cards/abilities/keywords/MutateTest#testMutateCardUnderCardTriggered	pass		
-cards/abilities/keywords/MutateTest#testMutateCardUnderImprintedCardImprint	untranslated		Mana.ColorlessMana
+cards/abilities/keywords/MutateTest#testMutateCardUnderImprintedCardImprint	pass		
 cards/abilities/keywords/MutateTest#testMutateCardUnderMonstrousCardMonstrous	untranslated		the method getRule of a MonstrosityAbility
 cards/abilities/keywords/MutateTest#testMutateCardUnderNonPrototypedCard	pass		
 cards/abilities/keywords/MutateTest#testMutateCardUnderPersistCard	pass		
@@ -1336,7 +1336,7 @@ cards/abilities/keywords/ParadigmTest#test_AdditionalMainPhase_DoesNotTriggerAga
 cards/abilities/keywords/ParadigmTest#test_Aethersnatch_GivesTriggerToNewControllerOnly	pass		
 cards/abilities/keywords/ParadigmTest#test_AllTargetsIllegal_FizzlesNoExileAndNoTrigger	pass		
 cards/abilities/keywords/ParadigmTest#test_AlternativeCost_FistOfSunsCannotBeAppliedToFreeCopy	pass		
-cards/abilities/keywords/ParadigmTest#test_CanceledCast_RollsBackWithoutCreatingParadigmTrigger	untranslated		Mana.BlackMana
+cards/abilities/keywords/ParadigmTest#test_CanceledCast_RollsBackWithoutCreatingParadigmTrigger	untranslated		a card with SimpleManaAbility
 cards/abilities/keywords/ParadigmTest#test_CardHint_ShowsActiveParadigmCountAndSortedNames	fail		T1 PrecombatMain not so: Each { of: Of(Var("kept 2"), Abilities("")), var: "each 3", how: Any, by: Of(Var("each 3"), Rea…
 cards/abilities/keywords/ParadigmTest#test_CastRestriction_DrannithMagistrateBlocksCopyThenSucceedsAfterRemoval	pass		open: an answer nobody asked for
 cards/abilities/keywords/ParadigmTest#test_CastRestriction_TeferiTimeRavelerBlocksCopyThenSucceedsAfterRemoval	pass		open: an answer nobody asked for
@@ -1430,39 +1430,39 @@ cards/abilities/keywords/ProliferateTest#testCastFromHandMovedToExile	pass
 cards/abilities/keywords/ProliferateTest#testValidTargets	pass		
 cards/abilities/keywords/PrototypeTest#testAbilityRemovalPost	pass		
 cards/abilities/keywords/PrototypeTest#testAbilityRemovalPre	pass		
-cards/abilities/keywords/PrototypeTest#testBlink	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testChainer	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testClonePrototype	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testCloneRegular	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testColorCostReduction	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testCopyOnStack	untranslated		the method getManaCost of a card
+cards/abilities/keywords/PrototypeTest#testBlink	pass		
+cards/abilities/keywords/PrototypeTest#testChainer	pass		
+cards/abilities/keywords/PrototypeTest#testClonePrototype	pass		
+cards/abilities/keywords/PrototypeTest#testCloneRegular	pass		
+cards/abilities/keywords/PrototypeTest#testColorCostReduction	pass		
+cards/abilities/keywords/PrototypeTest#testCopyOnStack	pass		
 cards/abilities/keywords/PrototypeTest#testEssenceOfWild	pass		
-cards/abilities/keywords/PrototypeTest#testHumility	untranslated		the method getManaCost of a card
+cards/abilities/keywords/PrototypeTest#testHumility	pass		
 cards/abilities/keywords/PrototypeTest#testInstantaneousLKI	pass		
 cards/abilities/keywords/PrototypeTest#testLeavesBattlefield	pass		
 cards/abilities/keywords/PrototypeTest#testManaValueWhenCasting	pass		
 cards/abilities/keywords/PrototypeTest#testMetamorphCopyA	pass		
 cards/abilities/keywords/PrototypeTest#testMetamorphCopyB	pass		
-cards/abilities/keywords/PrototypeTest#testNormal	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testProgenitor	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testPrototype	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testReanimate	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testReflectionA	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testReflectionB	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testStackColorPrototyped	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testStackManaValuePrototype	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testStackManaValueRegular	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testStackToughnessPrototyped	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testTokenCopyPrototype	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testTokenCopyPrototypeLKI	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testTokenCopyRegular	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testTokenCopyRegularLKI	untranslated		the method getManaCost of a card
-cards/abilities/keywords/PrototypeTest#testTrigger32Spell	untranslated		the method add of a FilterSpell
-cards/abilities/keywords/PrototypeTest#testTrigger3MVSpell	untranslated		the method add of a FilterSpell
-cards/abilities/keywords/PrototypeTest#testTrigger64Spell	untranslated		the method add of a FilterSpell
-cards/abilities/keywords/PrototypeTest#testTrigger7MVSpell	untranslated		the method add of a FilterSpell
+cards/abilities/keywords/PrototypeTest#testNormal	pass		
+cards/abilities/keywords/PrototypeTest#testProgenitor	pass		
+cards/abilities/keywords/PrototypeTest#testPrototype	pass		
+cards/abilities/keywords/PrototypeTest#testReanimate	pass		
+cards/abilities/keywords/PrototypeTest#testReflectionA	pass		
+cards/abilities/keywords/PrototypeTest#testReflectionB	pass		
+cards/abilities/keywords/PrototypeTest#testStackColorPrototyped	pass		
+cards/abilities/keywords/PrototypeTest#testStackManaValuePrototype	pass		
+cards/abilities/keywords/PrototypeTest#testStackManaValueRegular	pass		
+cards/abilities/keywords/PrototypeTest#testStackToughnessPrototyped	pass		
+cards/abilities/keywords/PrototypeTest#testTokenCopyPrototype	pass		
+cards/abilities/keywords/PrototypeTest#testTokenCopyPrototypeLKI	pass		
+cards/abilities/keywords/PrototypeTest#testTokenCopyRegular	pass		
+cards/abilities/keywords/PrototypeTest#testTokenCopyRegularLKI	pass		
+cards/abilities/keywords/PrototypeTest#testTrigger32Spell	untranslated		unsupported text "Whenever you cast a spell with power 3 and toughness 2, you gain 1 life."
+cards/abilities/keywords/PrototypeTest#testTrigger3MVSpell	untranslated		two cards made up as "tester"
+cards/abilities/keywords/PrototypeTest#testTrigger64Spell	untranslated		unsupported text "Whenever you cast a spell with power 6 and toughness 4, you gain 1 life."
+cards/abilities/keywords/PrototypeTest#testTrigger7MVSpell	untranslated		two cards made up as "tester"
 cards/abilities/keywords/PrototypeTest#testTriggerColorlessSpell	untranslated		the test method makeTester
-cards/abilities/keywords/PrototypeTest#testTriggerRedSpell	untranslated		the method add of a FilterSpell
+cards/abilities/keywords/PrototypeTest#testTriggerRedSpell	untranslated		two cards made up as "tester"
 cards/abilities/keywords/ProvokeTest#testProvokeCreatureThatCantBlock	pass		
 cards/abilities/keywords/ProvokeTest#testProvokeTappedCreature	pass		
 cards/abilities/keywords/ProwlTest#test_ProwlNormal	pass		
@@ -2080,7 +2080,7 @@ cards/continuous/ActOfHeroismTest#testCanBlockMultiple	pass
 cards/continuous/AddCardSubtypeAllEffectTest#testAddCardSubtypeAllEffect	pass		
 cards/continuous/AlmsBeastTest#testLifelink	pass		
 cards/continuous/AlmsBeastTest#testNoLifelinkAfterCombat	pass		
-cards/continuous/AngelOfJubilationTest#canSacToMondrakWithArtifacts	untranslated		a card with SimpleActivatedAbility of other arguments
+cards/continuous/AngelOfJubilationTest#canSacToMondrakWithArtifacts	fail		T1 PrecombatMain P0 can't activate {1}{W/P}{W/P}, Sacrifice: can't pay PayLife(Const(4))
 cards/continuous/AngelOfJubilationTest#testAthreosLifePayNotPrevented	pass		
 cards/continuous/AngelOfJubilationTest#testBoost	pass		
 cards/continuous/AngelOfJubilationTest#testCanSacrificeTriggeredAbility	pass		
@@ -2173,10 +2173,10 @@ cards/continuous/CommandersCastTest#test_SplitCard	pass
 cards/continuous/CommandersGameRestartTest#test_KarnLiberated_AI	untranslated		currentGame.getCommandersIds
 cards/continuous/CommandersGameRestartTest#test_KarnLiberated_Manual	untranslated		the test method getGameView
 cards/continuous/ConcurrentModificationExceptionTest#massWarpWorld	ignored		
-cards/continuous/ConditionalCostModificationTest#test_ModificationConditionalActive	untranslated		the method add of a FilterAbility
-cards/continuous/ConditionalCostModificationTest#test_ModificationConditionalNotActive	untranslated		the method add of a FilterAbility
-cards/continuous/ConditionalCostModificationTest#test_ModificationConditionalNotActiveWithOtherEffect	untranslated		the method add of a FilterAbility
-cards/continuous/ConditionalCostModificationTest#test_ModificationNormal	untranslated		the method add of a FilterAbility
+cards/continuous/ConditionalCostModificationTest#test_ModificationConditionalActive	untranslated		the effect ConditionalCostModificationEffect
+cards/continuous/ConditionalCostModificationTest#test_ModificationConditionalNotActive	untranslated		the effect ConditionalCostModificationEffect
+cards/continuous/ConditionalCostModificationTest#test_ModificationConditionalNotActiveWithOtherEffect	untranslated		the effect ConditionalCostModificationEffect
+cards/continuous/ConditionalCostModificationTest#test_ModificationNormal	untranslated		the effect AbilitiesCostReductionControllerEffect
 cards/continuous/ConditionalCostModificationTest#test_NoModification	pass		
 cards/continuous/ConditionalPreventionTest#test_NotPreventDamage	pass		
 cards/continuous/ConditionalPreventionTest#test_PreventDamageConditionalActive	untranslated		unsupported text "As long as it's your turn, prevent all damage that would be dealt to permanents."
@@ -2353,10 +2353,10 @@ cards/continuous/UntilEndCombatYourNextTurnTest#testOppTurnPost	untranslated		un
 cards/continuous/UntilEndCombatYourNextTurnTest#testOppTurnPre	untranslated		unsupported text "{0}: This creature gets +1/+1 until end of combat on your next turn."
 cards/continuous/UntilEndCombatYourNextTurnTest#testSameTurnPost	untranslated		unsupported text "{0}: This creature gets +1/+1 until end of combat on your next turn."
 cards/continuous/UntilEndCombatYourNextTurnTest#testSameTurnPre	untranslated		unsupported text "{0}: This creature gets +1/+1 until end of combat on your next turn."
-cards/continuous/UntilEndCombatYourNextTurnTest#testTimeStop2TurnCycleFalse	untranslated		the method init of a lambda
-cards/continuous/UntilEndCombatYourNextTurnTest#testTimeStop2TurnCyclePre	untranslated		the method init of a lambda
-cards/continuous/UntilEndCombatYourNextTurnTest#testTimeStopTurnCycleFalse	untranslated		the method init of a lambda
-cards/continuous/UntilEndCombatYourNextTurnTest#testTimeStopTurnCyclePre	untranslated		the method init of a lambda
+cards/continuous/UntilEndCombatYourNextTurnTest#testTimeStop2TurnCycleFalse	untranslated		the test method timeStopOn3
+cards/continuous/UntilEndCombatYourNextTurnTest#testTimeStop2TurnCyclePre	untranslated		the test method timeStopOn3
+cards/continuous/UntilEndCombatYourNextTurnTest#testTimeStopTurnCycleFalse	untranslated		the test method timeStopOn3
+cards/continuous/UntilEndCombatYourNextTurnTest#testTimeStopTurnCyclePre	untranslated		the test method timeStopOn3
 cards/continuous/UntilEndCombatYourNextTurnTest#testTurnCycleFalse	untranslated		unsupported text "{0}: This creature gets +1/+1 until end of combat on your next turn."
 cards/continuous/UntilEndCombatYourNextTurnTest#testTurnCyclePre	untranslated		unsupported text "{0}: This creature gets +1/+1 until end of combat on your next turn."
 cards/continuous/UntilNextEndStepTest#testNextTurnFalse	pass		
@@ -2367,11 +2367,11 @@ cards/continuous/UntilNextEndStepTest#testSameTurnFalse	pass
 cards/continuous/UntilNextEndStepTest#testSameTurnTrue	pass		
 cards/continuous/UntilNextEndStepTest#testTurnCycleFalse	pass		
 cards/continuous/UntilNextEndStepTest#testTurnCycleTrue	pass		
-cards/continuous/UntilYourNextUpkeep#testEonHubCycleTurn	untranslated		the method init of a lambda
-cards/continuous/UntilYourNextUpkeep#testEonHubSameTurn	untranslated		the method init of a lambda
+cards/continuous/UntilYourNextUpkeep#testEonHubCycleTurn	untranslated		the test method initEonHub
+cards/continuous/UntilYourNextUpkeep#testEonHubSameTurn	untranslated		the test method initEonHub
 cards/continuous/UntilYourNextUpkeep#testOppTurn	pass		
-cards/continuous/UntilYourNextUpkeep#testParadoxHazeOppSameTurn	untranslated		the method init of a lambda
-cards/continuous/UntilYourNextUpkeep#testParadoxHazeSameTurn	untranslated		the method init of a lambda
+cards/continuous/UntilYourNextUpkeep#testParadoxHazeOppSameTurn	untranslated		the test method initParadoxHaze
+cards/continuous/UntilYourNextUpkeep#testParadoxHazeSameTurn	untranslated		the test method initParadoxHaze
 cards/continuous/UntilYourNextUpkeep#testSameTurn	pass		
 cards/continuous/UntilYourNextUpkeep#testTurnCycle	pass		
 cards/continuous/VizierOfTheMenagerieTest#testCanCastCreaturesWithAnyMana	pass		
@@ -2474,7 +2474,7 @@ cards/copy/CloneTest#testCloneAndVesuvanDoppelganger	pass
 cards/copy/CloneTest#testCloneSacrifice	pass		
 cards/copy/CloneTest#testCloneTriggered	pass		
 cards/copy/CloneTest#testCloningFaceDownCreature	pass		
-cards/copy/CloneTest#testCopyNightmare	untranslated		the method add of a FilterCard
+cards/copy/CloneTest#testCopyNightmare	untranslated		the method getCards of a list of the game's
 cards/copy/CopyCreatureCardToTokenImplTest#testFaerieArtisans	pass		
 cards/copy/CopyCreatureCardToTokenImplTest#testTokenCopyTransformedHasSecondFaceWithModifications	pass		
 cards/copy/CopyCreatureCardToTokenImplTest#testTokenTriggeresETBEffect	ignored		
@@ -3098,20 +3098,20 @@ cards/digital/ConjureTest#testAberration	pass
 cards/digital/ConjureTest#testConjureToHand	pass		
 cards/digital/ConjureTest#testConjureToHandAndCast	pass		
 cards/digital/SeekTest#testSeek	untranslated		unsupported card "Skyshroud Lookout"
-cards/dungeons/DungeonTest#test__CompletedDungeonCondition_false	untranslated		currentGame.getCommand
-cards/dungeons/DungeonTest#test__CompletedDungeonCondition_falseThenTrue	untranslated		currentGame.getCommand
-cards/dungeons/DungeonTest#test__CompletedDungeonCondition_true	untranslated		currentGame.getCommand
-cards/dungeons/DungeonTest#test__CompletedDungeonTriggeredAbility	untranslated		currentGame.getCommand
-cards/dungeons/DungeonTest#test__Dungeon_multiplePlayers	untranslated		currentGame.getCommand
-cards/dungeons/DungeonTest#test__HamaPasharRuinSeeker_DontDoubleOpponent	untranslated		currentGame.getCommand
-cards/dungeons/DungeonTest#test__HamaPasharRuinSeeker_DoubleController	untranslated		currentGame.getCommand
-cards/dungeons/DungeonTest#test__LostMineOfPhandelver_multipleTurns	untranslated		currentGame.getCommand
-cards/dungeons/DungeonTest#test__LostMineOfPhandelver_rollback	untranslated		currentGame.getCommand
-cards/dungeons/DungeonTest#test__LostMineOfPhandelver_rollbackDifferentChoice	untranslated		currentGame.getCommand
-cards/dungeons/DungeonTest#test__LostMineOfPhandelver_room1	untranslated		currentGame.getCommand
-cards/dungeons/DungeonTest#test__LostMineOfPhandelver_room2	untranslated		currentGame.getCommand
-cards/dungeons/DungeonTest#test__LostMineOfPhandelver_room3	untranslated		currentGame.getCommand
-cards/dungeons/DungeonTest#test__LostMineOfPhandelver_room4	untranslated		currentGame.getCommand
+cards/dungeons/DungeonTest#test__CompletedDungeonCondition_false	pass		
+cards/dungeons/DungeonTest#test__CompletedDungeonCondition_falseThenTrue	pass		
+cards/dungeons/DungeonTest#test__CompletedDungeonCondition_true	pass		
+cards/dungeons/DungeonTest#test__CompletedDungeonTriggeredAbility	pass		
+cards/dungeons/DungeonTest#test__Dungeon_multiplePlayers	fail		P0 permanents "Goblin Token": expected 1, got 0
+cards/dungeons/DungeonTest#test__HamaPasharRuinSeeker_DontDoubleOpponent	fail		P0 permanents "Goblin Token": expected 1, got 0
+cards/dungeons/DungeonTest#test__HamaPasharRuinSeeker_DoubleController	fail		P0 "Flamespeaker Adept" power/toughness: expected 6/3, got [8/5]
+cards/dungeons/DungeonTest#test__LostMineOfPhandelver_multipleTurns	fail		P0 permanents "Goblin Token": expected 1, got 0
+cards/dungeons/DungeonTest#test__LostMineOfPhandelver_rollback	fail		P0 permanents "Goblin Token": expected 1, got 0
+cards/dungeons/DungeonTest#test__LostMineOfPhandelver_rollbackDifferentChoice	fail		P0 "Silvercoat Lion" power/toughness: expected 3/3, got [2/2]
+cards/dungeons/DungeonTest#test__LostMineOfPhandelver_room1	pass		
+cards/dungeons/DungeonTest#test__LostMineOfPhandelver_room2	pass		
+cards/dungeons/DungeonTest#test__LostMineOfPhandelver_room3	fail		P0 permanents "Goblin Token": expected 1, got 0
+cards/dungeons/DungeonTest#test__LostMineOfPhandelver_room4	fail		P0 permanents "Goblin Token": expected 1, got 0
 cards/dynamicvalue/CryptRatsTest#damageOnlyCreatureAndPlayers	pass		
 cards/dynamicvalue/PartyCountTest#testChangelings	pass		
 cards/dynamicvalue/PartyCountTest#testNoMembers	pass		
@@ -3145,9 +3145,9 @@ cards/emblems/EmblemsTest#testSorinLordOfInnistradEmblem	pass
 cards/emblems/EmblemsTest#testTamiyoTheMoonSageFirstEmblem	pass		
 cards/emblems/EmblemsTest#testTamiyoTheMoonSageSecondEmblem	pass		
 cards/emblems/EmblemsTest#testVenserTheSojournerEmblem	pass		
-cards/emblems/TheRingEmblemTest#test_RingEffect_1_And_2_LegendaryAndDraw	untranslated		currentGame.getCommand
-cards/emblems/TheRingEmblemTest#test_RingEffect_3_and_4_BlockSacrificeAndLifeLose	untranslated		currentGame.getCommand
-cards/emblems/TheRingEmblemTest#test_Tempts_WithoutCreatures	untranslated		currentGame.getCommand
+cards/emblems/TheRingEmblemTest#test_RingEffect_1_And_2_LegendaryAndDraw	untranslated		instanceof TheRingEmblem
+cards/emblems/TheRingEmblemTest#test_RingEffect_3_and_4_BlockSacrificeAndLifeLose	untranslated		instanceof TheRingEmblem
+cards/emblems/TheRingEmblemTest#test_Tempts_WithoutCreatures	untranslated		instanceof TheRingEmblem
 cards/enchantments/AnimateArtifactTest#testAnimateArtifact	pass		
 cards/enchantments/AnimateArtifactTest#testAnimateArtifactCreature	pass		
 cards/enchantments/AnimateDeadTest#testAnimateAndDragonlordAtarkaWithNoTargets	pass		open: an answer nobody asked for
@@ -3350,7 +3350,7 @@ cards/flip/ReplayBeforeFlippedCardsTest#testHanweirMilitiaCaptain	pass
 cards/flip/ReplayBeforeFlippedCardsTest#testHanweirMilitiaCaptainReturned	pass		
 cards/flip/SasayaOrochiAscendantTest#testSasayasEssence	pass		
 cards/flip/SasayaOrochiAscendantTest#testSasayasEssence2	pass		
-cards/flip/SasayaOrochiAscendantTest#testSasayasEssence3	fail		P0 mana to have: expected {R}{G}{G}{G}{G}{G}{G}{G}{G}, could: {R}{R}{G}{G}{G}{G}{G}{G}{G}, {R}{R}{R}{G}{G}{G}{G}{G}{G}, …
+cards/flip/SasayaOrochiAscendantTest#testSasayasEssence3	pass		
 cards/flip/SasayaOrochiAscendantTest#test_SasayasEssence_SimpleManaCalculation	pass		
 cards/flipcoin/FlipCoinTest#test_RandomResult	pass		
 cards/flipcoin/FlipCoinTest#test_StrictMode_MustFailWithoutResultSetup	untranslated		a test expecting an error that isn't of the rules
@@ -3368,8 +3368,8 @@ cards/mana/ChandrasEmbercatTest#testCantCastNonChandraPlaneswalkerWithMana	pass
 cards/mana/ChandrasEmbercatTest#testCantCastNonElementalCreatureWithMana	pass		
 cards/mana/CryptGhastTest#TestExiled	pass		
 cards/mana/CryptGhastTest#TestNormal	pass		
-cards/mana/DoublingCubeTest#test_AvailableMana	fail		P0 mana to have: expected {R}{R}{R}{R}{R}{R}{R}{R}{G}{G}, could: {R}{R}{G}{G}{G}{G}{G}{G}{G}{G}, {R}{R}{R}{R}{G}{G}{G}{G…
-cards/mana/DoublingCubeTest#test_AvailableMana2	fail		P0 mana to have: expected {R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{C}{C}{C}{C}{C}{C}{C}{C}, could: {R}{R}{G}{G}{G}{G}{…
+cards/mana/DoublingCubeTest#test_AvailableMana	pass		
+cards/mana/DoublingCubeTest#test_AvailableMana2	fail		too many ways to have mana to look at
 cards/mana/DoublingCubeTest#test_DoublingCubeEldraziTemple	pass		
 cards/mana/EldraziTempleTest#TestUseOfUnconditionalMana	pass		
 cards/mana/EldraziTempleTest#TestWithDampingSphere	pass		
@@ -3394,15 +3394,15 @@ cards/mana/LimitPerTurnTest#test_MultipleScarecrows	pass	tests/cr/engine_fixes_d
 cards/mana/ManaFlareTest#testIsland	pass		
 cards/mana/ManaFlareTest#testWateryGrave	pass		
 cards/mana/ManaPoolTest#test_ConditionalMana_MultipleSpells	pass		
-cards/mana/ManaPoolTest#test_ConditionalMana_MultipleXSpell	untranslated		Mana.RedMana
+cards/mana/ManaPoolTest#test_ConditionalMana_MultipleXSpell	pass		
 cards/mana/ManaPoolTest#test_ConditionalMana_OneSpell	pass		
-cards/mana/ManaPoolTest#test_ConditionalMana_OneXAbility	untranslated		Mana.RedMana
-cards/mana/ManaPoolTest#test_ConditionalMana_OneXPart	untranslated		Mana.RedMana
-cards/mana/ManaPoolTest#test_ConditionalMana_OneXSpell	untranslated		Mana.RedMana
+cards/mana/ManaPoolTest#test_ConditionalMana_OneXAbility	pass		
+cards/mana/ManaPoolTest#test_ConditionalMana_OneXPart	untranslated		a card with SimpleManaAbility
+cards/mana/ManaPoolTest#test_ConditionalMana_OneXSpell	pass		
 cards/mana/ManaPoolTest#test_MultipleMana_MultipleXSpell	pass		
 cards/mana/ManaPoolTest#test_MultipleMana_OneSpell	pass		
-cards/mana/ManaPoolTest#test_MultipleMana_OneXAbility	untranslated		a card with SimpleActivatedAbility of other arguments
-cards/mana/ManaPoolTest#test_MultipleMana_OneXPart	untranslated		a card with SimpleActivatedAbility of other arguments
+cards/mana/ManaPoolTest#test_MultipleMana_OneXAbility	pass		
+cards/mana/ManaPoolTest#test_MultipleMana_OneXPart	pass		
 cards/mana/ManaPoolTest#test_MultipleMana_OneXSpell	pass		
 cards/mana/ManaPoolTest#test_OneMana_OneSpell	pass		
 cards/mana/ManaReplacementRemovedTest#test_AvailableManaCountWithoutMultiplier_FiremindVessel	untranslated		ManaOptions.isEmpty
@@ -3441,7 +3441,7 @@ cards/mana/NykthosShrineToNyxTest#testDoubleUseWithKruphix	pass
 cards/mana/NykthosShrineToNyxTest#testNormalUse	pass		
 cards/mana/NykthosShrineToNyxTest#testNormalUseWithTokens	pass		
 cards/mana/NykthosShrineToNyxTest#testNykthosDevotionAccurate	pass		
-cards/mana/ReflectingPoolTest#test2WithExoticOrchard	untranslated		ManaOptions.getAtIndex
+cards/mana/ReflectingPoolTest#test2WithExoticOrchard	pass		
 cards/mana/ReflectingPoolTest#testReflectingPoolAnyManaNeedWithCondition	untranslated		the name bear1G
 cards/mana/ReflectingPoolTest#testReflectingPoolAnyManaNeedWithoutCondition	pass		
 cards/mana/ReflectingPoolTest#testReflectingPoolAnyManaTapped	pass		
@@ -3450,11 +3450,11 @@ cards/mana/ReflectingPoolTest#testReflectingPoolGiveBasicManaNotNeed	untranslate
 cards/mana/ReflectingPoolTest#testReflectingPoolGiveNonMana	untranslated		the name bear1
 cards/mana/ReflectingPoolTest#testReflectingPoolGiveNonMana2	untranslated		the name bear1
 cards/mana/ReflectingPoolTest#testTriggeredManaAbility	pass		
-cards/mana/ReflectingPoolTest#testWith2ExoticOrchard	untranslated		ManaOptions.getAtIndex
+cards/mana/ReflectingPoolTest#testWith2ExoticOrchard	pass		
 cards/mana/ReflectingPoolTest#testWithCalciformPools	pass		
 cards/mana/ReflectingPoolTest#testWithDifferentLands	pass		
-cards/mana/ReflectingPoolTest#testWithExoticOrchard	untranslated		ManaOptions.getAtIndex
-cards/mana/ReflectingPoolTest#testWithGaeasCradle	untranslated		ManaOptions.getAtIndex
+cards/mana/ReflectingPoolTest#testWithExoticOrchard	pass		
+cards/mana/ReflectingPoolTest#testWithGaeasCradle	pass		
 cards/mana/ReflectingPoolTest#testWithTriomeAndManaConfluence	pass		
 cards/mana/RiverOfTearsTest#testBlackAfterPlayed	pass		
 cards/mana/RiverOfTearsTest#testBlueInSecondTurn	pass		
@@ -3468,7 +3468,7 @@ cards/mana/SpendManaAsThoughItWereManaOfAnyColorTest#testCelestialDawn	pass
 cards/mana/SpendManaAsThoughItWereManaOfAnyColorTest#testCelestialDawnAny	pass		
 cards/mana/SpendManaAsThoughItWereManaOfAnyColorTest#testDaxosOfMeletis	pass		
 cards/mana/SylvokExplorerTest#testOneInstance	untranslated		ManaOptions.getAtIndex
-cards/mana/SylvokExplorerTest#testTwoInstances	untranslated		ManaOptions.getAtIndex
+cards/mana/SylvokExplorerTest#testTwoInstances	pass		
 cards/mana/TappedForManaRelatedTest#TestCalciformPools	pass		
 cards/mana/TappedForManaRelatedTest#TestCalciformPools2Counter	pass		
 cards/mana/TappedForManaRelatedTest#TestCalciformPools2CounterAndTrigger	pass		
@@ -3512,7 +3512,7 @@ cards/mana/conditional/ConditionalManaTest#EmpoweredAutogeneratorAddsDoubleCount
 cards/mana/conditional/ConditionalManaTest#EmpoweredAutogeneratorAddsDoubleCountersWithDoubleSeason_AutoPay	pass		open: an answer nobody asked for
 cards/mana/conditional/ConditionalManaTest#TriggeredManaAbilityMustGivesExtraManaOptions	pass		
 cards/mana/conditional/ConditionalManaTest#testConditionalManaCantSoftCounter	pass		
-cards/mana/conditional/ConditionalManaTest#testConditionalManaDeduplication	untranslated		Mana.GreenMana
+cards/mana/conditional/ConditionalManaTest#testConditionalManaDeduplication	untranslated		the method copy of a ConditionalMana
 cards/mana/conditional/ConditionalManaTest#testConditionalManaSoftCounter	pass		
 cards/mana/conditional/ConditionalManaTest#testJeganthaNo	pass		
 cards/mana/conditional/ConditionalManaTest#testJeganthaYes	pass		
@@ -3938,14 +3938,14 @@ cards/rolldice/RollDiceTest#test_GoblinRoll_10	pass
 cards/rolldice/RollDiceTest#test_GoblinRoll_19	pass		
 cards/rolldice/RollDiceTest#test_GoblinRoll_20	pass		
 cards/rolldice/RollDiceTest#test_GoblinRoll_9	pass		
-cards/rolldice/RollDiceTest#test_KrarksOtherThumb_1copy_ChooseHigher	untranslated		an action that depends on the game
-cards/rolldice/RollDiceTest#test_KrarksOtherThumb_1copy_ChooseLower	untranslated		an action that depends on the game
-cards/rolldice/RollDiceTest#test_KrarksOtherThumb_1copy_MustFailOnWrongChoiceSetup	untranslated		an action that depends on the game
-cards/rolldice/RollDiceTest#test_KrarksOtherThumb_1copy_SameRoll	untranslated		an action that depends on the game
-cards/rolldice/RollDiceTest#test_KrarksOtherThumb_2copies_ChooseHighest	untranslated		an action that depends on the game
-cards/rolldice/RollDiceTest#test_KrarksOtherThumb_2copies_ChooseLowest	untranslated		an action that depends on the game
-cards/rolldice/RollDiceTest#test_KrarksOtherThumb_2copies_ChooseMedium	untranslated		an action that depends on the game
-cards/rolldice/RollDiceTest#test_KrarksOtherThumb_2copies_SameRoll	untranslated		an action that depends on the game
+cards/rolldice/RollDiceTest#test_KrarksOtherThumb_1copy_ChooseHigher	untranslated		unsupported card "Krark's Other Thumb"
+cards/rolldice/RollDiceTest#test_KrarksOtherThumb_1copy_ChooseLower	untranslated		unsupported card "Krark's Other Thumb"
+cards/rolldice/RollDiceTest#test_KrarksOtherThumb_1copy_MustFailOnWrongChoiceSetup	untranslated		unsupported card "Krark's Other Thumb"
+cards/rolldice/RollDiceTest#test_KrarksOtherThumb_1copy_SameRoll	untranslated		unsupported card "Krark's Other Thumb"
+cards/rolldice/RollDiceTest#test_KrarksOtherThumb_2copies_ChooseHighest	untranslated		unsupported card "Krark's Other Thumb"
+cards/rolldice/RollDiceTest#test_KrarksOtherThumb_2copies_ChooseLowest	untranslated		unsupported card "Krark's Other Thumb"
+cards/rolldice/RollDiceTest#test_KrarksOtherThumb_2copies_ChooseMedium	untranslated		unsupported card "Krark's Other Thumb"
+cards/rolldice/RollDiceTest#test_KrarksOtherThumb_2copies_SameRoll	untranslated		unsupported card "Krark's Other Thumb"
 cards/rolldice/RollDiceTest#test_PixieGuide_1	pass		
 cards/rolldice/RollDiceTest#test_PixieGuide_2	pass		open: an answer nobody asked for
 cards/rolldice/RollDiceTest#test_PlanarDice_AdditionalRoll_WithBigIdea_MustIgnore	untranslated		unsupported card "The Big Idea"
@@ -4611,12 +4611,12 @@ cards/single/blb/AlaniaDivergentStormTest#test_TwoOtters	pass
 cards/single/blb/AlaniaDivergentStormTest#test_TwoOttersNextTurn	pass		
 cards/single/blb/AlaniaDivergentStormTest#test_TwoOttersOpponentsHexproof	pass		open: an answer nobody asked for
 cards/single/blb/AlaniaDivergentStormTest#test_TwoSorceries	pass		
-cards/single/blb/BelloBardOfTheBramblesTest#testBello	untranslated		the ability DealsCombatDamageToAPlayerTriggeredAbility
-cards/single/blb/BelloBardOfTheBramblesTest#testBelloAura	untranslated		the ability DealsCombatDamageToAPlayerTriggeredAbility
-cards/single/blb/BelloBardOfTheBramblesTest#testBelloEquipment	untranslated		the ability DealsCombatDamageToAPlayerTriggeredAbility
-cards/single/blb/BelloBardOfTheBramblesTest#testBelloLessThanFourCmcArtifact	untranslated		the ability DealsCombatDamageToAPlayerTriggeredAbility
-cards/single/blb/BelloBardOfTheBramblesTest#testBelloLessThanFourCmcEnchantment	untranslated		the ability DealsCombatDamageToAPlayerTriggeredAbility
-cards/single/blb/BelloBardOfTheBramblesTest#testBelloTypeAddition	untranslated		the ability DealsCombatDamageToAPlayerTriggeredAbility
+cards/single/blb/BelloBardOfTheBramblesTest#testBello	pass		
+cards/single/blb/BelloBardOfTheBramblesTest#testBelloAura	pass		
+cards/single/blb/BelloBardOfTheBramblesTest#testBelloEquipment	pass		
+cards/single/blb/BelloBardOfTheBramblesTest#testBelloLessThanFourCmcArtifact	pass		
+cards/single/blb/BelloBardOfTheBramblesTest#testBelloLessThanFourCmcEnchantment	pass		
+cards/single/blb/BelloBardOfTheBramblesTest#testBelloTypeAddition	pass		
 cards/single/blb/CamelliaTheSeedmiserTest#TestOneTokenForSimultaneousFoodSacrifice	pass		
 cards/single/blb/CamelliaTheSeedmiserTest#TestTokensAreCreated	pass		
 cards/single/blb/CamelliaTheSeedmiserTest#TestTokensAreCreatedForGildedGoose	pass		
@@ -4950,8 +4950,8 @@ cards/single/csp/RimescaleDragonTest#testStaticAbility	pass
 cards/single/csp/RimescaleDragonTest#testStaticAbilityEnded	pass		
 cards/single/dft/AatchikEmeraldRadianTest#testOpponentCreatingTokens	pass		
 cards/single/dft/BoomScholarTest#test_ExhaustAbility_CostReduced	pass		
-cards/single/dft/BoomScholarTest#test_ExhaustManaAbility_CostReduced	untranslated		Mana.RedMana
-cards/single/dft/BoomScholarTest#test_NonExhaustManaAbility_NotReduced	untranslated		Mana.RedMana
+cards/single/dft/BoomScholarTest#test_ExhaustManaAbility_CostReduced	untranslated		addCost of a ExhaustManaAbility
+cards/single/dft/BoomScholarTest#test_NonExhaustManaAbility_NotReduced	untranslated		addCost of a SimpleManaAbility
 cards/single/dft/ElvishRefuelerTest#testExhaustPrevention	pass		
 cards/single/dft/KetramoseTheNewDawnTest#testExile	pass		
 cards/single/dft/LifecraftEngineTest#testChosenTypeAfterVehicleBecomesCreature	pass		
@@ -4969,7 +4969,7 @@ cards/single/dgm/RevivalRevengeTest#test_Revenge_DoubleNegativeLifeTotal	pass
 cards/single/dis/AzoriusAethermageTest#testBouncedLand	untranslated		a test that doesn't play a game
 cards/single/dis/CourtHussarTest#testNoWhiteManaWasPaidCard	pass		
 cards/single/dis/CourtHussarTest#testWhiteManaWasPaidCard	pass		
-cards/single/dis/ExperimentKrajTest#testExperimentKraj	untranslated		a card with SimpleActivatedAbility of other arguments
+cards/single/dis/ExperimentKrajTest#testExperimentKraj	untranslated		the method isActivatedAbility of an ability
 cards/single/dis/MagewrightStoneTest#untapRosheenMeanderer	pass		
 cards/single/dis/OccularHaloTest#test_Vigilance	pass		
 cards/single/dka/AlphaBrawlTest#testCard	pass		
@@ -5334,7 +5334,7 @@ cards/single/fic/LockeTreasureHunterTest#testCastSome	untranslated		LockeTreasur
 cards/single/fic/SeiferBalambRivalTest#testGoad	pass		
 cards/single/fic/SummonEsperValigarmandaTest#test_SimplePlay	pass		open: an answer nobody asked for
 cards/single/fic/SummonIxionTest#test_SimplePlay	pass		
-cards/single/fic/UriangerAugureltTest#uriangerAugureltTest	untranslated		a card with SimpleActivatedAbility of other arguments
+cards/single/fic/UriangerAugureltTest#uriangerAugureltTest	pass		
 cards/single/fin/AettirAndPriwenTest#testAettirAndPriwen	untranslated		a test that doesn't play a game
 cards/single/fin/AncientAdamantoiseTest#testDamageStays	pass		
 cards/single/fin/CloudMidgarMercenaryTest#test_EquipmentCombatDamageTrigger_TriggersAdditionalTime	pass		
@@ -5771,8 +5771,8 @@ cards/single/khm/VorinclexMonstrousRaiderTest#testIDoubleCountersOnTheirStuff	pa
 cards/single/khm/VorinclexMonstrousRaiderTest#testTheyHalveCountersOnMyStuff	pass		
 cards/single/khm/VorinclexMonstrousRaiderTest#testTheyHalveCountersOnMyself	pass		
 cards/single/khm/VorinclexMonstrousRaiderTest#testTheyHalveCountersOnTheirStuff	pass		
-cards/single/kld/AnimationModuleTest#testGivePermanentCounter	untranslated		the method createInstance of CounterType
-cards/single/kld/AnimationModuleTest#testGivePlayerCounter	untranslated		the method createInstance of CounterType
+cards/single/kld/AnimationModuleTest#testGivePermanentCounter	pass		
+cards/single/kld/AnimationModuleTest#testGivePlayerCounter	untranslated		unsupported text "{0}: Target permanent or player gets {E}."
 cards/single/ktk/DeflectingPalmTest#test_DamageOnCreature_NoPrevent	pass		
 cards/single/ktk/DeflectingPalmTest#test_DamageOnYou_Prevent	pass		
 cards/single/ktk/DeflectingPalmTest#test_DoubleStrike_Prevent_ThenConsumedAndNoPrevent	pass		
@@ -6275,7 +6275,7 @@ cards/single/mh3/ArgentDaisTest#test_Attack_One_No_Trigger	pass
 cards/single/mh3/ArgentDaisTest#test_Attack_Two_OtherPlayer_Trigger	pass		
 cards/single/mh3/ArgentDaisTest#test_Attack_Two_Trigger	pass		
 cards/single/mh3/AuroraShifterTest#test_4_combats	pass		
-cards/single/mh3/BirthingRitualTest#test_NoCreature_NoTrigger	pass		
+cards/single/mh3/BirthingRitualTest#test_NoCreature_NoTrigger	untranslated		a test that does and checks nothing
 cards/single/mh3/BirthingRitualTest#test_Trigger_NoSacrifice	pass		
 cards/single/mh3/BirthingRitualTest#test_Trigger_Sacrifice_Choice	pass		
 cards/single/mh3/BirthingRitualTest#test_Trigger_Sacrifice_MVRestriction	ignored		
@@ -6858,14 +6858,14 @@ cards/single/ncc/JoleneThePlunderQueenTest#testAttackingJoleneAndAnotherOpponent
 cards/single/ncc/JoleneThePlunderQueenTest#testAttackingJoleneOnly	pass		
 cards/single/ncc/JoleneThePlunderQueenTest#testAttackingTwoOpponents	pass		
 cards/single/ncc/JoleneThePlunderQueenTest#testEveryoneGotAJolene	pass		
-cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeOneConniveLandFromHand	untranslated		the method getIdName of a card
-cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeOneConniveLandFromLib	untranslated		the method getIdName of a card
-cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeOneConniveNonLandFromHand	untranslated		the method getIdName of a card
-cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeOneConniveNonLandFromLib	untranslated		the method getIdName of a card
-cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeOneThatGetsKilled	untranslated		the method getIdName of a card
-cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeTwoConniveMixed	untranslated		the method getIdName of a card
-cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeTwoConniveMixedOtherOrder	untranslated		the method getIdName of a card
-cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeTwoWithControlChange	untranslated		the method getIdName of a card
+cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeOneConniveLandFromHand	untranslated		the method getIdName of an object
+cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeOneConniveLandFromLib	untranslated		the method getIdName of an object
+cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeOneConniveNonLandFromHand	untranslated		the method getIdName of an object
+cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeOneConniveNonLandFromLib	untranslated		the method getIdName of an object
+cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeOneThatGetsKilled	untranslated		the method getIdName of an object
+cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeTwoConniveMixed	untranslated		the method getIdName of an object
+cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeTwoConniveMixedOtherOrder	untranslated		the method getIdName of an object
+cards/single/ncc/LethalSchemeTest#LethalSchemeConvokeTwoWithControlChange	untranslated		the method getIdName of an object
 cards/single/ncc/LethalSchemeTest#LethalSchemeNoConvoke	pass		
 cards/single/ncc/MariTheKillingQuillTest#testDrawAndTreasure	pass		
 cards/single/ncc/MariTheKillingQuillTest#testExiledWithCounter	pass		
@@ -7396,7 +7396,7 @@ cards/single/spm/ShadowOfTheGoblinTest#testShadowOfTheGoblinFromExile	pass		open
 cards/single/spm/ShadowOfTheGoblinTest#testShadowOfTheGoblinFromHand	pass		
 cards/single/spm/ShadowOfTheGoblinTest#testShadowOfTheGoblinFromLibrary	pass		
 cards/single/spm/SpiderManNoirTest#testBasic	pass		
-cards/single/spm/SpiderPunkTest#testSpiderPunk	untranslated		the target TargetPlayer
+cards/single/spm/SpiderPunkTest#testSpiderPunk	pass		
 cards/single/spm/SpiderVerseTest#testSpiderVerse	pass		
 cards/single/spm/SuperiorSpiderManTest#testSuperiorSpiderMan	pass		
 cards/single/spm/TerrificTeamUpTest#testTerrificTeamUp	pass		
@@ -7486,7 +7486,7 @@ cards/single/ths/AshiokNightmareWeaverTest#testFirstAbility	pass
 cards/single/ths/AshiokNightmareWeaverTest#testSecondAbility	pass		
 cards/single/ths/GiftOfImmortalityTest#test_AuraLeavesAndReentersGraveyardBeforeEndStep_DoesNotReturn	pass		
 cards/single/ths/GiftOfImmortalityTest#test_BothCreatureAndAuraDestroyedSimultaneously_BothReturn	pass		
-cards/single/ths/GiftOfImmortalityTest#test_MeldedCreatureDies_BothHalvesReturnAndAuraAttachesToCreature	fail		P0 permanents "Gift of Immortality": expected 1, got 0
+cards/single/ths/GiftOfImmortalityTest#test_MeldedCreatureDies_BothHalvesReturnAndAuraAttachesToCreature	pass		open: an answer nobody asked for
 cards/single/ths/GiftOfImmortalityTest#test_MutatedCreatureDies_BothCardsReturn	pass		
 cards/single/ths/GiftOfImmortalityTest#test_ReturnCreatureAndAuraOnDies	pass		
 cards/single/ths/GiftOfImmortalityTest#test_ReturnCreatureAndAuraTwice_Sacrifice	pass		
@@ -7899,7 +7899,7 @@ cards/single/war/MobilizedDistrictTest#testActivate2	pass
 cards/single/war/ObNixilisTheHateTwistedTest#testNixilis	pass		
 cards/single/war/ObNixilisTheHateTwistedTest#testNixilisControlChanged	pass		
 cards/single/war/PriceOfBetrayalTest#testPriceOfBetrayalPermanent	pass		
-cards/single/war/PriceOfBetrayalTest#testPriceOfBetrayalPlayer	untranslated		the method createInstance of CounterType
+cards/single/war/PriceOfBetrayalTest#testPriceOfBetrayalPlayer	pass		
 cards/single/war/StorrevDevkarinLichTest#test_DoubleFacedCardDiedThisCombat_CantBeTargeted	pass		
 cards/single/war/TomikDistinguishedAdvokistTest#testCanTargetOwnLands	pass		
 cards/single/who/AmyPondTest#testRemovesTimeCountersEqualToTheDamage	pass		
@@ -8083,7 +8083,7 @@ cards/single/yneo/JukaiLiberatorTest#test_SeekNonland_PermanentCard	untranslated
 cards/single/zen/ArchiveTrapTest#test_CostReductionOnLibrarySearched	pass		
 cards/single/zen/ArchmageAscensionTest#test_FiveQuestCounters_NormalDraw	pass		
 cards/single/zen/ArchmageAscensionTest#test_SixQuestCounters_SearchInsteadOfDraw	pass		
-cards/single/zen/ArchmageAscensionTest#test_TwoArchmageAscensions_ApplyFirst_SecondDoesNotPrompt	untranslated		the method createInstance of CounterType
+cards/single/zen/ArchmageAscensionTest#test_TwoArchmageAscensions_ApplyFirst_SecondDoesNotPrompt	untranslated		the method addCounters of a card
 cards/single/zen/BlazingTorchTest#testCard	pass		
 cards/single/zen/BlazingTorchTest#testCardCopied	pass		
 cards/single/zen/BlazingTorchTest#testRunedHalo	pass		
@@ -8120,7 +8120,7 @@ cards/single/znr/YasharnImplacableEarthTest#canSacrificeLandToCast	pass
 cards/single/znr/YasharnImplacableEarthTest#canSacrificeTriggeredAbility	pass		
 cards/single/znr/YasharnImplacableEarthTest#cantPayLifeToActivate	pass		
 cards/single/znr/YasharnImplacableEarthTest#cantPayLifeToCast	pass		
-cards/single/znr/YasharnImplacableEarthTest#cantSacToMondrakWithArtifacts	untranslated		a card with SimpleActivatedAbility of other arguments
+cards/single/znr/YasharnImplacableEarthTest#cantSacToMondrakWithArtifacts	untranslated		the effect CreateTokenEffect
 cards/single/znr/YasharnImplacableEarthTest#cantSacrificeNonlandToCast	pass		
 cards/single/znr/YasharnImplacableEarthTest#cantSacrificeNonlandtoActive	pass		
 cards/single/znr/ZarethSanTheTricksterTest#test_PutTappedAndAttacking	pass		
@@ -8132,10 +8132,10 @@ cards/split/CastSplitCardsWithCostModificationTest#test_CostReduction_SplitFused
 cards/split/CastSplitCardsWithCostModificationTest#test_CostReduction_SplitFused_ReduceRight	pass		
 cards/split/CastSplitCardsWithCostModificationTest#test_CostReduction_SplitLeft	pass		
 cards/split/CastSplitCardsWithCostModificationTest#test_CostReduction_SplitRight	pass		
-cards/split/CastSplitCardsWithCostModificationTest#test_Playable_Fused_Left	untranslated		the method add of a FilterCard
-cards/split/CastSplitCardsWithCostModificationTest#test_Playable_Fused_Right	untranslated		the method add of a FilterCard
-cards/split/CastSplitCardsWithCostModificationTest#test_Playable_Left	untranslated		the method add of a FilterCard
-cards/split/CastSplitCardsWithCostModificationTest#test_Playable_Right	untranslated		the method add of a FilterCard
+cards/split/CastSplitCardsWithCostModificationTest#test_Playable_Fused_Left	untranslated		the effect SpellsCostReductionAllEffect
+cards/split/CastSplitCardsWithCostModificationTest#test_Playable_Fused_Right	untranslated		the effect SpellsCostReductionAllEffect
+cards/split/CastSplitCardsWithCostModificationTest#test_Playable_Left	untranslated		the effect SpellsCostReductionAllEffect
+cards/split/CastSplitCardsWithCostModificationTest#test_Playable_Right	untranslated		the effect SpellsCostReductionAllEffect
 cards/split/CastSplitCardsWithFlashbackTest#test_Flashback_Simple	pass		
 cards/split/CastSplitCardsWithFlashbackTest#test_Flashback_SplitLeft	pass		
 cards/split/CastSplitCardsWithFlashbackTest#test_Flashback_SplitLeft_ZCCChanged	pass		
@@ -8206,20 +8206,20 @@ cards/targets/TargetRestrictionsTest#testDreamLeashWorks	pass
 cards/targets/TargetsPermanentConditionTest#testThisTownAintBigEnough1	pass		
 cards/targets/TargetsPermanentConditionTest#testThisTownAintBigEnough2	pass		
 cards/targets/TargetsPermanentConditionTest#testThisTownAintBigEnoughNoReduce	pass		
-cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_0_of_0	untranslated		the method concatBy of a GainLifeEffect
-cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_0_of_1	untranslated		the method concatBy of a GainLifeEffect
-cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_0_of_10	untranslated		the method concatBy of a GainLifeEffect
-cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_0_of_2	untranslated		the method concatBy of a GainLifeEffect
-cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_0_of_3	untranslated		the method concatBy of a GainLifeEffect
-cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_1_of_1	untranslated		the method concatBy of a GainLifeEffect
-cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_1_of_10	untranslated		the method concatBy of a GainLifeEffect
-cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_1_of_2	untranslated		the method concatBy of a GainLifeEffect
-cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_1_of_3	untranslated		the method concatBy of a GainLifeEffect
-cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_2_of_10	untranslated		the method concatBy of a GainLifeEffect
-cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_2_of_2	untranslated		the method concatBy of a GainLifeEffect
-cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_2_of_3	untranslated		the method concatBy of a GainLifeEffect
-cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_3_of_10	untranslated		the method concatBy of a GainLifeEffect
-cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_3_of_3	untranslated		the method concatBy of a GainLifeEffect
+cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_0_of_0	untranslated		the method println of System
+cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_0_of_1	untranslated		the method println of System
+cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_0_of_10	untranslated		the method println of System
+cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_0_of_2	untranslated		the method println of System
+cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_0_of_3	untranslated		the method println of System
+cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_1_of_1	untranslated		the method println of System
+cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_1_of_10	untranslated		the method println of System
+cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_1_of_2	untranslated		the method println of System
+cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_1_of_3	untranslated		the method println of System
+cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_2_of_10	untranslated		the method println of System
+cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_2_of_2	untranslated		the method println of System
+cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_2_of_3	untranslated		the method println of System
+cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_3_of_10	untranslated		the method println of System
+cards/targets/TargetsSelectionOnActivateTest#test_OnActivate_3_of_3	untranslated		the method println of System
 cards/targets/TargetsSelectionOnResolveAITest#test_OnResolve_Bad_0_of_0	untranslated		the test method aiPlayPriority
 cards/targets/TargetsSelectionOnResolveAITest#test_OnResolve_Bad_0_of_1	untranslated		the test method aiPlayPriority
 cards/targets/TargetsSelectionOnResolveAITest#test_OnResolve_Bad_0_of_10	untranslated		the test method aiPlayPriority
@@ -8235,15 +8235,15 @@ cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_0_of_1	untranslated	
 cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_0_of_10	untranslated		the method println of System
 cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_0_of_2	untranslated		the method println of System
 cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_0_of_3	untranslated		the method println of System
-cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_1_of_1	untranslated		changing targetCards where the game says whether
-cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_1_of_10	untranslated		changing targetCards where the game says whether
-cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_1_of_2	untranslated		changing targetCards where the game says whether
-cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_1_of_3	untranslated		changing targetCards where the game says whether
-cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_2_of_10	untranslated		changing targetCards where the game says whether
-cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_2_of_2	untranslated		changing targetCards where the game says whether
-cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_2_of_3	untranslated		changing targetCards where the game says whether
-cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_3_of_10	untranslated		changing targetCards where the game says whether
-cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_3_of_3	untranslated		changing targetCards where the game says whether
+cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_1_of_1	untranslated		the method println of System
+cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_1_of_10	untranslated		the method println of System
+cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_1_of_2	untranslated		the method println of System
+cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_1_of_3	untranslated		the method println of System
+cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_2_of_10	untranslated		the method println of System
+cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_2_of_2	untranslated		the method println of System
+cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_2_of_3	untranslated		the method println of System
+cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_3_of_10	untranslated		the method println of System
+cards/targets/TargetsSelectionOnResolveTest#test_OnActivate_3_of_3	untranslated		the method println of System
 cards/targets/attacking/CondemnTest#testIllegalTarget	pass		
 cards/targets/attacking/CondemnTest#testLegalTarget	pass		
 cards/targets/attacking/DivineVerdictTest#testAfterAttack	pass		
@@ -8839,7 +8839,7 @@ commander/duel/CastCommanderTest#testCastWithDemonOfFatesDesign	pass		open: an a
 commander/duel/CommanderAffinityTest#test_AffinityCommanderAdditionalReduction	pass		
 commander/duel/CommanderAffinityTest#test_AffinityCommanderNormalReduction	pass		
 commander/duel/CommanderAffinityTest#test_AffinityNormal	pass		
-commander/duel/CommanderAffinityTest#test_Gained_Affinity	untranslated		a card with SimpleActivatedAbility of other arguments
+commander/duel/CommanderAffinityTest#test_Gained_Affinity	untranslated		the effect CreateTokenEffect
 commander/duel/CommanderAffinityTest#test_Gained_Convoke	pass		
 commander/duel/CommanderColorChangeTest#castCommanderWithAddedBlueColor	pass		
 commander/duel/CommanderColorChangeTest#castCommanderWithoutAddedBlueColor	pass		
@@ -9192,10 +9192,10 @@ rollback/ManaPoolSourceIsolationTest#test_CopyState_ManaPoolSourceIsolatedFromLi
 rollback/ManaPoolSourceIsolationTest#test_FaceDownCreatureTurnedFaceUp_StillPaysForMyrSuperion	engine-gap	docs/agents/engine-gaps.md	what made a mana is judged as it is when the mana is spent, not as it was when it made it (106.3)
 rollback/NewCreaturesAreRemovedTest#testTamiyosJournal	pass		
 rollback/NewCreaturesAreRemovedTest#testTamiyosJournalAndRollback	pass		
-rollback/PaymentRollbackTest#test_ActivatedAbility_CostPaidAfterRollback	untranslated		Mana.ColorlessMana
+rollback/PaymentRollbackTest#test_ActivatedAbility_CostPaidAfterRollback	untranslated		a card with SimpleManaAbility
 rollback/PaymentRollbackTest#test_ConvokeAfterRollback_ManaAbilitiesUsableOnceCast	pass		
-rollback/PaymentRollbackTest#test_FusedSpell_TargetsChosenAfterRollback	untranslated		Mana.ColorlessMana
-rollback/PaymentRollbackTest#test_Spell_CostPaidAfterRollback	untranslated		Mana.ColorlessMana
+rollback/PaymentRollbackTest#test_FusedSpell_TargetsChosenAfterRollback	untranslated		a card with SimpleManaAbility
+rollback/PaymentRollbackTest#test_Spell_CostPaidAfterRollback	untranslated		a card with SimpleManaAbility
 rollback/SpellResolutionEffectIsolationTest#test_AdventureExile_NotSharedAcrossStateCopies	untranslated		the method getSpell of a list of the game's
 rollback/SpellResolutionEffectIsolationTest#test_ClashReturnToHand_DoesNotMutateOtherCardEffect	untranslated		the method getSpellAbility of a card
 rollback/SpellResolutionEffectIsolationTest#test_ShuffleSpell_NotSharedAcrossStateCopies	untranslated		the method getSpell of a list of the game's
@@ -9238,7 +9238,7 @@ serverside/PlayerViewPrivacyTest#test_PlayerView_HidesPrivateUserDataAndBookmark
 serverside/TokenImagesTest#test_Abilities_Embalm_MustGenerateSameTokenAsCard	untranslated		the method split of a string
 serverside/TokenImagesTest#test_Abilities_Incubator_MustTransformWithSameSettings	untranslated		the method split of a string
 serverside/TokenImagesTest#test_Abilities_Incubator_PhyrexianTokenMustUseAllImages	untranslated		the method getName of Phyrexian00Token
-serverside/TokenImagesTest#test_CreatureToken_MustGetDefaultImage	untranslated		a card with SimpleActivatedAbility of other arguments
+serverside/TokenImagesTest#test_CreatureToken_MustGetDefaultImage	untranslated		the effect CreateTokenEffect
 serverside/TokenImagesTest#test_FaceDown_CardWithMorph_MustGetDefaultImage	untranslated		the method getPlayers of a GameView
 serverside/TokenImagesTest#test_FaceDown_ExileZone_MustGetDefaultImage	untranslated		the test method getGameView
 serverside/TokenImagesTest#test_FaceDown_ForetellInExile_MustGetDefaultImage	untranslated		the test method getGameView
@@ -9249,13 +9249,13 @@ serverside/TokenImagesTest#test_FaceDown_Spell	untranslated		CardUtil.getCardNam
 serverside/TokenImagesTest#test_TokenExists_CopyEffectMustRestoreOldImageAfterEnd	untranslated		the method split of a string
 serverside/TokenImagesTest#test_TokenExists_CopyMustGetSameImageAsCopiedCard	untranslated		Comparator.comparing
 serverside/TokenImagesTest#test_TokenExists_CopyMustGetSameImageAsCopiedToken	untranslated		Comparator.comparing
-serverside/TokenImagesTest#test_TokenExists_CopyMustGetSameImageNumber	untranslated		a card with SimpleActivatedAbility of other arguments
+serverside/TokenImagesTest#test_TokenExists_CopyMustGetSameImageNumber	untranslated		the effect CreateTokenEffect
 serverside/TokenImagesTest#test_TokenExists_MustGetRandomSetCodeOnAllUnknownSets	untranslated		the method split of a string
-serverside/TokenImagesTest#test_TokenExists_MustGetSameImageForAllTokenInstances	untranslated		a card with SimpleActivatedAbility of other arguments
+serverside/TokenImagesTest#test_TokenExists_MustGetSameImageForAllTokenInstances	untranslated		the effect CreateTokenEffect
 serverside/TokenImagesTest#test_TokenExists_MustGetSameSetByRandomTypes	untranslated		the method split of a string
 serverside/TokenImagesTest#test_TokenExists_MustGetSameSetCodeAsSourceCard_Soldier	untranslated		the method split of a string
 serverside/TokenImagesTest#test_TokenExists_MustGetSameSetCodeAsSourceCard_Wasp	untranslated		the method split of a string
-serverside/TokenImagesTest#test_UnknownToken_MustGetDefaultImage	untranslated		a card with SimpleActivatedAbility of other arguments
+serverside/TokenImagesTest#test_UnknownToken_MustGetDefaultImage	untranslated		the effect CreateTokenEffect
 serverside/TokenNamesTest#test_Rules_111_4_AutoGeneratedName	untranslated		the method getName of a CreatureToken
 serverside/TokenNamesTest#test_Rules_111_4_Example1	pass		
 serverside/TokenNamesTest#test_Rules_111_4_Example2	pass		
@@ -9356,10 +9356,10 @@ serverside/deck/DeckValidatorTest#testModernPsychatog	untranslated		the base cla
 serverside/deck/DeckValidatorTest#testStandardDeckCardsAmountNotValid	untranslated		the base class MageTestPlayerBase
 serverside/deck/DeckValidatorTest#testStandardDeckCardsAmountValid	untranslated		the base class MageTestPlayerBase
 serverside/performance/RulesFormatTest#test_InfiniteFreezeOnStringReplace_Fast	ignored		
-serverside/performance/SerializationTest#test_AddCountersEvent_MustSupportSerialization	untranslated		the method createInstance of CounterType
+serverside/performance/SerializationTest#test_AddCountersEvent_MustSupportSerialization	untranslated		the method addCounters of a AddCountersEvent
 serverside/performance/SerializationTest#test_Choices_MustHaveProtectionFromKeySetUsage	untranslated		the method put of a HashMap
 serverside/performance/SerializationTest#test_Choices_MustSupportSerialization	untranslated		the method put of a HashMap
-serverside/performance/SerializationTest#test_CountersAddedEvent_MustSupportSerialization	untranslated		the method createInstance of CounterType
+serverside/performance/SerializationTest#test_CountersAddedEvent_MustSupportSerialization	untranslated		the method addCounters of a CountersAddedEvent
 serverside/performance/SerializationTest#test_EntersTheBattlefieldEvent_EnteringCounters_MustSupportSerialization	untranslated		the method findCard of CardRepository
 serverside/performance/SerializationTest#test_Game	untranslated		the test method getGameView
 serverside/performance/SerializationTest#test_GameSaveReplay_WithCountersAddedTriggerOnStack	untranslated		a try with resources
@@ -9481,7 +9481,7 @@ utils/GameLogPlayerNamesTest#test_PlainName_GameView	ignored
 utils/JsonGsonTest#test_ReadByStreamParser	untranslated		the base class (none)
 utils/ManaIncludesTest#test_ManaIncludes	untranslated		the method getMana of a ManaCostsImpl
 utils/ManaOptionsTest#testAdarkarWastes	pass		
-utils/ManaOptionsTest#testArcumsAstrolabe	fail		P0 mana to have: expected {G}{G}, could: {W}{G}, {W}{R}, {W}{B}, {W}{U}, {W}{W}
+utils/ManaOptionsTest#testArcumsAstrolabe	pass		
 utils/ManaOptionsTest#testCabalCoffers1	pass		
 utils/ManaOptionsTest#testCabalCoffers2	pass		
 utils/ManaOptionsTest#testCascadingCataracts	fail		no end within the time limit, at None
@@ -9491,8 +9491,8 @@ utils/ManaOptionsTest#testCryptGhast	pass
 utils/ManaOptionsTest#testCrystalQuarry	pass		
 utils/ManaOptionsTest#testCrystalQuarry2	pass		
 utils/ManaOptionsTest#testDampingSphere	pass		
-utils/ManaOptionsTest#testDuplicatedDontHave1	pass		
-utils/ManaOptionsTest#testDuplicatedDontHave3	pass		
+utils/ManaOptionsTest#testDuplicatedDontHave1	untranslated		a test that does and checks nothing
+utils/ManaOptionsTest#testDuplicatedDontHave3	untranslated		a test that does and checks nothing
 utils/ManaOptionsTest#testDuplicatedHave	pass		
 utils/ManaOptionsTest#testFetidHeath	pass		
 utils/ManaOptionsTest#testMageRingNetwork	pass		
@@ -9508,7 +9508,7 @@ utils/ManaOptionsTest#testNykthos6	pass
 utils/ManaOptionsTest#testOrochiLeafcaller	pass		
 utils/ManaOptionsTest#testSimpleMana	pass		
 utils/ManaOptionsTest#testSungrassPrairie	pass		
-utils/ManaOptionsTest#testSungrassPrairie2	fail		P0 ways to have mana: expected 88, got 54
+utils/ManaOptionsTest#testSungrassPrairie2	pass		
 utils/ManaOptionsTest#testSungrassPrairie3	pass		
 utils/ManaOptionsTest#testTinderFarm	pass		
 utils/ManaUtilTest#testAutoPay	untranslated		the method findCard of CardRepository

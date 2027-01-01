@@ -1,6 +1,7 @@
 //! Small scenarios that show what the runner passes, what it fails and what it leaves open:
 //! a pass must mean that everything was done and that something was checked.
 
+mod made_up;
 mod values;
 
 use super::run::{play, Loose, Outcome};

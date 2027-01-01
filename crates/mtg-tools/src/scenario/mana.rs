@@ -4,16 +4,17 @@
 
 use super::run::{same, Checked};
 use mtg_api::legal::{mana_ability_actions, sandbox};
-use mtg_engine::decision::{Agent, Answer, Decision};
+use mtg_engine::ability::AbilityKind;
+use mtg_engine::decision::{Action, Agent, Answer, Decision};
 use mtg_engine::game::Game;
-use mtg_engine::mana::ManaType;
+use mtg_engine::mana::{ManaRestriction, ManaType};
 use mtg_engine::object::Zone;
 use mtg_engine::types::{Entity, PlayerId};
 use std::collections::{BTreeSet, HashSet};
 use std::sync::{Arc, Mutex};
 
 /// How many states of the game are looked at before giving up.
-const MOST: usize = 30_000;
+const MOST: usize = 12_000;
 
 /// How much mana of each type ([`ManaType::ALL`]).
 type Amounts = [u8; 6];
@@ -58,6 +59,60 @@ impl Agent for Follow {
                 Answer::Entities(chosen)
             }
             _ => Answer::Index(i),
+        }
+    }
+}
+
+/// The mana an ability's cost takes, as far as it's printed.
+fn mana_of(g: &Game, a: &Action) -> usize {
+    let Action::Activate { source, ability } = a else {
+        return 0;
+    };
+    let abilities = g.obj(*source).chars.abilities.iter();
+    let mut costs = abilities.filter_map(|d| match &d.kind {
+        AbilityKind::Activated(x) if d.uid == *ability => x.cost.mana.as_ref(),
+        _ => None,
+    });
+    costs.next().map_or(0, |c| c.mana_value() as usize)
+}
+
+/// Which mana of a pool may pay for `n`: each way to take that many of it. (Our engine doesn't
+/// ask: it takes what seems least useful.)
+fn payments(pool: &Amounts, n: usize) -> Vec<Amounts> {
+    let mut ways = vec![[0u8; 6]];
+    for (i, most) in pool.iter().enumerate() {
+        let more = |w: &Amounts| {
+            let w = *w;
+            (0..=*most).map(move |k| {
+                let mut w = w;
+                w[i] = k;
+                w
+            })
+        };
+        ways = ways.iter().flat_map(more).collect();
+    }
+    let size = |w: &Amounts| w.iter().map(|k| *k as usize).sum::<usize>();
+    ways.retain(|w| size(w) == n);
+    ways
+}
+
+/// Leaves only `these` of a player's mana to pay with, until `free`.
+fn hold(g: &mut Game, p: PlayerId, these: &Amounts) {
+    let mut left = *these;
+    for m in &mut g.players[p.idx()].mana_pool.mana {
+        let i = ManaType::ALL.iter().position(|t| *t == m.ty).unwrap_or(0);
+        match left[i] {
+            _ if m.restriction.is_some() => {}
+            0 => m.restriction = Some(ManaRestriction::AnyOf(vec![])),
+            _ => left[i] -= 1,
+        }
+    }
+}
+
+fn free(g: &mut Game, p: PlayerId) {
+    for m in &mut g.players[p.idx()].mana_pool.mana {
+        if matches!(&m.restriction, Some(ManaRestriction::AnyOf(v)) if v.is_empty()) {
+            m.restriction = None;
         }
     }
 }
@@ -136,18 +191,26 @@ fn amounts(g: &Game, p: PlayerId) -> Result<HashSet<Amounts>, String> {
         found.extend(in_pool(&g, p));
         let mut alike = HashSet::new();
         for a in mana_ability_actions(&g, p) {
-            let mut plan = Some(vec![]);
-            while let Some(now) = plan {
+            let cost = mana_of(&g, &a);
+            let ways = match in_pool(&g, p) {
+                Some(pool) if cost > 0 => payments(&pool, cost),
+                _ => vec![[u8::MAX; 6]],
+            };
+            let plans = ways.into_iter().map(|w| (w, vec![]));
+            let mut plans: Vec<(Amounts, Vec<usize>)> = plans.collect();
+            while let Some((way, now)) = plans.pop() {
                 if let Ok(mut asked) = asked.lock() {
                     asked.clear();
                 }
                 let mut c = copy(&g, &now);
+                hold(&mut c, p, &way);
                 let done = c.perform_action(p, a.clone()).is_ok();
+                free(&mut c, p);
                 if done {
                     c.settle();
                 }
                 let asked = asked.lock().map(|a| a.clone()).unwrap_or_default();
-                plan = next(&now, &asked);
+                plans.extend(next(&now, &asked).map(|n| (way, n)));
                 if done {
                     let k = key(&c, p);
                     if alike.insert(k.clone()) && seen.insert(k) {

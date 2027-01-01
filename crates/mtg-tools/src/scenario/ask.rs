@@ -530,9 +530,12 @@ impl Script {
                     Say::Stop if settled && got.is_empty() => break,
                     Say::Stop if i == 0 && got.len() as u32 >= min => {
                         self.queue(p, which).remove(0);
-                        // (Creatures tapped for convoke in several goes.)
+                        // (Creatures tapped for convoke, or artifacts, in several goes.)
                         let more = match self.queue(p, which).first().cloned() {
-                            Some(Say::Pick(n)) if prompt == "Tap creatures to convoke" => {
+                            Some(Say::Pick(n))
+                                if prompt == "Tap creatures to convoke"
+                                    || prompt == "Tap artifacts to improvise" =>
+                            {
                                 !self.resolve(g, &n, from, &got).is_empty()
                             }
                             _ => false,
@@ -1275,7 +1278,7 @@ impl Script {
                         }
                         return Answer::Index(match said {
                             Some(Say::No) => mana.unwrap_or(either),
-                            None if g.player(p).life < 2 => either,
+                            None if g.player(p).life < 2 || !may_pay_life(g, p, *source) => either,
                             _ => life,
                         });
                     }
@@ -1971,8 +1974,14 @@ impl Script {
             }
             Decision::Scry { cards } | Decision::Surveil { cards } => {
                 let from: Vec<Entity> = cards.iter().map(|c| Entity::Object(*c)).collect();
-                let away = self
-                    .pick(g, p, &from, (0, from.len() as u32), Which::Targets)
+                // (A "yes" or "no" isn't about which cards.)
+                let of_cards = |s: &Say| !matches!(s, Say::Yes | Say::No);
+                let said = !self.queue(p, Which::Targets).is_empty()
+                    || self.queue(p, Which::Choices).first().is_none_or(of_cards);
+                let n = from.len() as u32;
+                let away = said
+                    .then(|| self.pick(g, p, &from, (0, n), Which::Targets))
+                    .flatten()
                     .unwrap_or_else(|| {
                         self.note(g, p, "scry or surveil not answered".into());
                         vec![]
@@ -2459,6 +2468,14 @@ fn not_chosen_yet(g: &Game, id: ObjectId, i: usize) -> bool {
         .any(|t| t.contains("chosen this turn"));
     let chooser = mtg_engine::ability::ModeChooser::Unchosen { this_turn };
     mtg_engine::modal_history::may_choose(g, (id, None), &chooser, i)
+}
+
+/// Whether the player may pay life for that spell or ability they cast or activate.
+fn may_pay_life(g: &Game, p: PlayerId, source: Option<ObjectId>) -> bool {
+    use mtg_engine::rule_statics::payment::{forbids_life, CostOf};
+    let ability = source.is_some_and(|o| g.obj(o).kind == ObjKind::StackAbility);
+    let of = if ability { CostOf::Ability } else { CostOf::Spell };
+    !forbids_life(g, p, Some(of))
 }
 
 /// Which of two options accepts what's offered: another cost than the usual one, going under

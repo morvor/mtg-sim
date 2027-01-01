@@ -29,6 +29,7 @@ impl Interp<'_> {
                     (Part::All, "size", []) => Part::Size,
                     (Part::All, "toString", []) => Part::Text,
                     (Part::All, "iterator", []) => Part::Iterator,
+                    (Part::All, "getAtIndex", [V::Int(0)]) => Part::First,
                     (Part::Iterator, "next", []) => Part::First,
                     (Part::First, "toString", []) => Part::FirstText,
                     (Part::Text, "equals", [V::Str(x)]) => Part::Is(x.clone()),

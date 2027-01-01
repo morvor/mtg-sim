@@ -619,6 +619,10 @@ impl Eval<'_> {
                 let p = mtg_engine::battle::protector(g, id);
                 p.map_or(Val::Nothing, Val::Player)
             }
+            Attr::Room => {
+                let room = mtg_engine::dungeons::marker_room(g, id);
+                room.map_or(Val::Nothing, Val::Text)
+            }
             Attr::Level => int(mtg_engine::classes::level(g, id)),
             Attr::Has(k) => return yes(has_keyword(g, id, k)?),
             Attr::Abilities(k) => {

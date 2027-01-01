@@ -166,6 +166,8 @@ pub enum Attr {
     Protector,
     /// A Class's level.
     Level,
+    /// The name of the room of a dungeon its owner's venture marker is in.
+    Room,
 
     // Abilities.
     /// An ability of that kind (see [`Check::Abilities`]).

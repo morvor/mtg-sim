@@ -13,6 +13,25 @@ use crate::scenario::Custom;
 /// argument under this mark and the method's name.
 const MORE: char = '+';
 
+/// What the second of two cards made up with one name has behind it.
+const TWIN: &str = " (another)";
+
+/// A name two cards made up have, if something besides their making is about it.
+pub(super) fn twins(ops: &[Op]) -> Option<String> {
+    let mut names = ops.iter().filter_map(|o| match o {
+        Op::Define(c) => c.name.strip_suffix(TWIN),
+        _ => None,
+    });
+    let told: Vec<String> = ops
+        .iter()
+        .filter(|o| !matches!(o, Op::Define(_) | Op::Place(_)))
+        .map(|o| serde_json::to_string(o).unwrap_or_default())
+        .collect();
+    names
+        .find(|n| told.iter().any(|t| t.contains(n)))
+        .map(String::from)
+}
+
 /// An ability in a card's words, and how the test calls it where that's something else.
 struct Words {
     text: String,
@@ -25,8 +44,17 @@ pub(super) fn with_more(v: &Value, n: &str, args: &[Value]) -> Option<Value> {
         return None;
     };
     let ours = c.ends_with("Ability") || c.ends_with("Effect");
+    // (How its parts are joined in its text.)
+    if ours && matches!((n, args), ("concatBy", [V::Str(_)])) {
+        return Some(v.clone());
+    }
+    // (It is a target.)
+    if c.starts_with("Target") && matches!((n, args), ("withNotTarget", [V::Bool(false)])) {
+        return Some(v.clone());
+    }
     let known = ["addTarget", "addCost", "addEffect", "setText"].contains(&n);
-    (ours && known).then(|| {
+    let filter = c.starts_with("Filter") && n == "add";
+    (ours && known || filter).then(|| {
         let mut all = all.clone();
         all.push(V::Obj(format!("{MORE}{n}"), args.to_vec()));
         V::Obj(c.clone(), all)
@@ -70,7 +98,11 @@ fn ability(v: &Value) -> R<Words> {
     };
     let (mut own, more) = split(all);
     let other = || format!("a card with {class} of other arguments");
-    if own.first().is_some_and(|z| is(z, "Zone", "BATTLEFIELD")) {
+    // (On the battlefield it works the same where it works everywhere; the cards made up by
+    // `custom` with such an ability are all there.)
+    let activated = class == "SimpleActivatedAbility";
+    let there = |z: &Value| is(z, "Zone", "BATTLEFIELD") || activated && is(z, "Zone", "ALL");
+    if own.first().is_some_and(there) {
         own.remove(0);
     }
     let mut targets = Vec::new();
@@ -127,6 +159,16 @@ fn ability(v: &Value) -> R<Words> {
             let then = said(&effects, &targets)?;
             plain(triggered("At the beginning of combat on your turn", &then))
         }
+        ("EntersBattlefieldAllTriggeredAbility", [e, f, V::Bool(false)]) => {
+            effects.insert(0, e.clone());
+            let then = said(&effects, &targets)?;
+            plain(triggered(&format!("Whenever a {} enters", filtered(f, "permanent")?), &then))
+        }
+        ("SpellCastControllerTriggeredAbility", [e, f @ V::Obj(..), V::Bool(false)]) => {
+            effects.insert(0, e.clone());
+            let then = said(&effects, &targets)?;
+            plain(triggered(&format!("Whenever you cast a {}", filtered(f, "spell")?), &then))
+        }
         ("CommittedCrimeTriggeredAbility", [e, V::Bool(false)]) => {
             effects.insert(0, e.clone());
             let then = said(&effects, &targets)?;
@@ -157,6 +199,7 @@ fn ability(v: &Value) -> R<Words> {
             | "SimpleStaticAbility"
             | "BeginningOfCombatTriggeredAbility"
             | "CommittedCrimeTriggeredAbility"
+            | "EntersBattlefieldAllTriggeredAbility"
             | "SpellCastControllerTriggeredAbility",
             _,
         ) => return Err(other()),
@@ -214,8 +257,14 @@ fn target(v: &Value) -> R<String> {
             format!("{} target permanents", number(*n))
         }
         ("TargetPlayer", []) => "target player".into(),
+        ("TargetSpell", []) => "target spell".into(),
         ("TargetCreaturePermanent", []) => "target creature".into(),
         ("TargetAnyTarget", []) => "any target".into(),
+        ("TargetPlayer", [V::Int(1)]) => "target player".into(),
+        ("TargetPermanentOrPlayer", [V::Int(1)]) => "target permanent or player".into(),
+        ("TargetCardInHand", [V::Int(0), V::Int(n @ 2..), f]) if any(f, "FILTER_CARD") => {
+            format!("up to {} target cards from your hand", number(*n))
+        }
         _ => return Err(format!("the target {c}")),
     })
 }
@@ -248,6 +297,49 @@ fn effect<'a>(v: &Value, targets: &mut impl Iterator<Item = &'a String>) -> R<St
         }
         ("DamageTargetEffect", [V::Int(n)]) => {
             format!("This permanent deals {n} damage to {}.", at()?)
+        }
+        ("DamageTargetEffect", [x]) if is(x, "GetXValue", "instance") => {
+            format!("This permanent deals X damage to {}.", at()?)
+        }
+        ("AddCountersTargetEffect", [V::Obj(c, of)]) if c == "Counter" => match of.as_slice() {
+            [V::Str(k), V::Int(n @ 1..)] if k == "energy" => {
+                format!("{} gets {}.", upper(&at()?), "{E}".repeat(*n as usize))
+            }
+            [V::Str(k), V::Int(n @ 1..)] => {
+                let s = if *n == 1 { "" } else { "s" };
+                let n = match (*n, k.starts_with(['a', 'e', 'i', 'o', 'u'])) {
+                    (1, true) => "an".into(),
+                    (n, _) => number(n),
+                };
+                format!("Put {n} {k} counter{s} on {}.", at()?)
+            }
+            _ => return Err(format!("the effect {class}")),
+        },
+        ("CounterUnlessPaysEffect", [x]) if is(x, "GetXValue", "instance") => {
+            format!("Counter {} unless its controller pays {{X}}.", at()?)
+        }
+        ("AddConditionalManaEffect", [V::Obj(m, what), V::Obj(b, none)])
+            if m == "Mana" && none.is_empty() =>
+        {
+            let [V::Str(what)] = what.as_slice() else {
+                return Err(format!("the effect {class}"));
+            };
+            let only = match b.as_str() {
+                "InstantOrSorcerySpellManaBuilder" => "cast instant and sorcery spells",
+                "SimpleActivatedAbilityManaBuilder" => "activate abilities",
+                _ => return Err(format!("the mana of a {b}")),
+            };
+            format!("Add {what}. Spend this mana only to {only}.")
+        }
+        // (Of cards moved by the effect before it.)
+        ("GainLifeEffect", [n]) if is(n, "TotalTargetsValue", "instance") => {
+            "You gain life equal to the number of cards exiled this way.".into()
+        }
+        ("CreateTokenEffect", [V::Obj(t, none), V::Int(n @ 1..)])
+            if ["FoodToken", "TreasureToken"].contains(&t.as_str()) && none.is_empty() =>
+        {
+            let t = t.trim_end_matches("Token");
+            format!("Create {} {t} token{}.", number(*n), if *n == 1 { "" } else { "s" })
         }
         ("DestroyAllEffect", [f]) if is(f, "StaticFilters", "FILTER_PERMANENT") => {
             "Destroy all permanents.".into()
@@ -285,8 +377,77 @@ fn effect<'a>(v: &Value, targets: &mut impl Iterator<Item = &'a String>) -> R<St
     })
 }
 
+/// One of the things a filter lets through, in words: "red spell", "permanent with mana value
+/// 3".
+fn filtered(f: &Value, noun: &str) -> R<String> {
+    let V::Obj(class, all) = f else {
+        return Err(format!("the filter {}", kind(f)));
+    };
+    let (own, more) = split(all);
+    let of = match class.as_str() {
+        "FilterSpell" => "spell",
+        "FilterPermanent" => "permanent",
+        _ => "",
+    };
+    if of != noun || !own.is_empty() {
+        return Err(format!("the filter {class}"));
+    }
+    let (mut before, mut with) = (String::new(), Vec::new());
+    for (_, p) in &more {
+        let [p] = p.as_slice() else {
+            return Err(format!("the filter {class} with more"));
+        };
+        let exactly = |c: &Value| is(c, "ComparisonType", "EQUAL_TO");
+        match p {
+            V::Const(c, i) if c == "ColorlessPredicate" && i == "instance" => {
+                before += "colorless ";
+            }
+            V::Obj(c, a) => match (c.as_str(), a.as_slice()) {
+                ("ColorPredicate", [V::Const(o, k)]) if o == "ObjectColor" => {
+                    before += &format!("{} ", k.to_lowercase());
+                }
+                ("PowerPredicate", [e, V::Int(n)]) if exactly(e) => with.push(format!("power {n}")),
+                ("ToughnessPredicate", [e, V::Int(n)]) if exactly(e) => {
+                    with.push(format!("toughness {n}"))
+                }
+                ("ManaValuePredicate", [e, V::Int(n)]) if exactly(e) => {
+                    with.push(format!("mana value {n}"))
+                }
+                _ => return Err(format!("a filter with {c}")),
+            },
+            _ => return Err(format!("a filter with {}", kind(p))),
+        }
+    }
+    // (As cards say it: "a 3/2 creature".)
+    if let [p, t] = with.as_slice() {
+        if let (Some(p), Some(t)) = (p.strip_prefix("power "), t.strip_prefix("toughness ")) {
+            return Ok(format!("{before}{p}/{t} {noun}"));
+        }
+    }
+    let with = match with.is_empty() {
+        true => String::new(),
+        false => format!(" with {}", with.join(" and ")),
+    };
+    Ok(format!("{before}{noun}{with}"))
+}
+
+/// A filter for equip abilities and nothing else.
+fn only_equip(all: &[Value]) -> bool {
+    let (_, more) = split(all);
+    let equip = |(_, p): &(String, Vec<Value>)| match p.as_slice() {
+        [V::Obj(c, a)] if c == "AbilityClassPredicate" => {
+            matches!(a.as_slice(), [V::Const(k, _)] if k == "EquipAbility")
+        }
+        _ => false,
+    };
+    more.len() == 1 && more.iter().all(equip)
+}
+
 fn creatures(f: &Value) -> R<String> {
     match f {
+        f if is(f, "StaticFilters", "FILTER_CONTROLLED_A_CREATURE") => {
+            return Ok("creatures".into())
+        }
         V::Obj(c, a) if c == "FilterCreaturePermanent" => match a.as_slice() {
             [] => return Ok("creatures".into()),
             [V::Const(s, k), ..] if s == "SubType" => return Ok(format!("{}s", subtype(k))),
@@ -316,15 +477,43 @@ fn lasting(v: &Value) -> R<String> {
         ("PreventAllDamageToPlayersEffect", [d, V::Bool(false)]) if on_battlefield(d) => {
             "Prevent all damage that would be dealt to players.".into()
         }
-        ("ConditionalPreventionEffect", [then, rest @ .., when, V::Str(_)]) => {
-            let (yes, no) = ("it's your turn", "it's not your turn");
+        ("AbilitiesCostReductionControllerEffect", [V::Obj(f, equip)])
+            if f == "FilterAbility" && only_equip(equip) =>
+        {
+            "Equip abilities you activate cost {1} less to activate.".into()
+        }
+        ("SpellsCostIncreasingAllEffect", [V::Int(n), V::Obj(f, none), who])
+            if f == "FilterCard" && none.is_empty() && is(who, "TargetController", "ANY") =>
+        {
+            format!("Spells cost {{{n}}} more to cast.")
+        }
+        ("SpellsCostReductionAllEffect", [V::Obj(f, named), V::Int(n)]) if f == "FilterCard" => {
+            let (own, more) = split(named);
+            let name = match (own.as_slice(), more.as_slice()) {
+                ([], [(_, p)]) => match p.as_slice() {
+                    [V::Obj(c, a)] if c == "NamePredicate" => a.first(),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let Some(V::Str(name)) = name else {
+                return Err(format!("the effect {class}"));
+            };
+            format!("Spells named {name} cost {{{n}}} less to cast.")
+        }
+        ("ConditionalPreventionEffect" | "ConditionalCostModificationEffect", [then, rest @ .., when, V::Str(_)]) => {
+            let (yours, others) = ("it's your turn", "it's not your turn");
             let (yes, no) = match when {
-                w if is(w, "MyTurnCondition", "instance") => (yes, no),
-                w if is(w, "NotMyTurnCondition", "instance") => (no, yes),
+                w if is(w, "MyTurnCondition", "instance") => (yours, others),
+                w if is(w, "NotMyTurnCondition", "instance") => (others, yours),
                 _ => return Err(format!("the condition {}", kind(when))),
             };
             let as_long = |c: &str, e: &Value| -> R<String> {
-                Ok(triggered(&format!("As long as {c}"), &lasting(e)?))
+                let c = match c == yours {
+                    true => "During your turn".to_string(),
+                    false => format!("As long as {c}"),
+                };
+                Ok(triggered(&c, &lasting(e)?))
             };
             let mut lines = vec![as_long(yes, then)?];
             match rest {
@@ -384,6 +573,10 @@ impl Interp<'_> {
                 },
                 a => self::ability(a)?,
             };
+            let everywhere = matches!(ability, V::Obj(_, a) if a.first().is_some_and(|z| is(z, "Zone", "ALL")));
+            if everywhere && zone != "BATTLEFIELD" {
+                return Err("a card with an ability that works everywhere".into());
+            }
             let zone = self::zone(zone).ok_or("a zone a card can't be in")?;
             let creature = types.contains("Creature");
             self.make(*p, zone, name, types, cost, creature, w);
@@ -471,6 +664,14 @@ impl Interp<'_> {
         if let Some(c) = w.called {
             self.called.push((c, w.text.clone()));
         }
+        // (Two cards of one name and another text: no check or action may be about the name,
+        // see `twins`.)
+        let other = |o: &Op| matches!(o, Op::Define(c) if c.name == name && c.text != w.text);
+        let twin = format!("{name}{TWIN}");
+        let name = match self.ops.iter().any(other) {
+            true => twin.as_str(),
+            false => name,
+        };
         self.ops.push(Op::Define(Custom {
             name: name.to_string(),
             types,

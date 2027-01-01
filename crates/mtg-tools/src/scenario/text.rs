@@ -258,15 +258,13 @@ pub fn after_ability_word(want: &str, printed: &str) -> Option<String> {
 
 /// The Oracle text of an object's card (or what's printed on a token), all faces.
 pub fn printed(g: &Game, id: ObjectId) -> String {
-    match &g.obj(id).card {
-        Some(c) => c
-            .faces
-            .iter()
-            .map(|f| f.chars.rules_text.to_string())
-            .collect::<Vec<_>>()
-            .join("\n"),
-        None => String::new(),
-    }
+    let o = g.obj(id);
+    // (A merged permanent is all its cards.)
+    let all = std::iter::once(id).chain(o.merged_with.iter().copied());
+    let faces = all.filter_map(|id| g.obj(id).card.as_ref());
+    let faces = faces.flat_map(|c| &c.faces);
+    let texts: Vec<String> = faces.map(|f| f.chars.rules_text.to_string()).collect();
+    texts.join("\n")
 }
 
 /// Whether `want` is what a spell was cast as: "Cast Shock", the card of a face-down spell

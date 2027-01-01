@@ -42,6 +42,8 @@ pub enum Ty {
     Rule,
     /// A mana cost: the value is its text.
     Cost,
+    /// A dungeon's room: the value is its name.
+    Room,
     /// An attacking creature with what blocks it.
     Group,
 }
@@ -178,6 +180,9 @@ impl Interp<'_> {
         Ok(match v {
             V::Sym(e, t) => {
                 let n = self.fresh(KEPT);
+                if let Expr::Permanent(name, _) = &e {
+                    self.by_name.insert(n.clone(), name.clone());
+                }
                 self.emit(Code::Keep(n.clone(), e))?;
                 sym(Expr::Var(n), t)
             }
@@ -211,6 +216,7 @@ impl Interp<'_> {
         if let (Some(n), 0) = (Self::kept(old), self.pure) {
             let n = n.to_string();
             let e = self.to_expr(&v)?;
+            self.by_name.remove(&n);
             self.emit(Code::Keep(n.clone(), e))?;
             let (old, new) = (self.ty(old), self.ty(&v));
             return Ok(sym(Expr::Var(n), if old == Ty::Any { new } else { old }));
@@ -321,6 +327,12 @@ impl Interp<'_> {
         };
         self.scopes()[0].insert(RETURNED.into(), sym(Expr::Var(n), ty));
         Ok(())
+    }
+
+    /// The test class has an interface (or class) inside with a method of that name.
+    pub(super) fn in_an_interface(&self, n: &str) -> bool {
+        let nested = self.chain.iter().flat_map(|c| &c.nested);
+        nested.flat_map(|c| &c.methods).any(|m| m.name == n)
     }
 
     /// Whether the game says if this point of the test is reached.
@@ -482,6 +494,9 @@ impl Interp<'_> {
             }
             (Ty::Any | Ty::Object | Ty::Maybe(_), "Spell") => e.clone().of(Attr::Spell),
             (Ty::Any | Ty::Object | Ty::Maybe(_), "Permanent") => e.clone().of(Attr::Permanent),
+            (Ty::Any | Ty::Object | Ty::Maybe(_), "Dungeon") => {
+                e.clone().of(Attr::Is("Dungeon".into()))
+            }
             (Ty::Any | Ty::Object | Ty::Maybe(_), "StackAbility") => {
                 let on = e.clone().of(Attr::Zone).same(*text("stack"));
                 both(on, e.clone().of(Attr::Spell).negated())
@@ -631,6 +646,7 @@ impl Interp<'_> {
     /// Permanents as a filter of XMage's picks them, or those of a player or a card type.
     fn picked(&self, args: &[Value]) -> R<Expr> {
         let mut all = Expr::Game(Of::Battlefield);
+        let is_player = |a: &Value| matches!(a, V::Player(_) | V::Sym(_, Ty::Player));
         for a in args {
             let x = Expr::Var("each permanent".into());
             let is = |t: &str| -> R<Expr> { Ok(x.clone().of(Attr::Is(t.into()))) };
@@ -643,6 +659,9 @@ impl Interp<'_> {
                     "FILTER_PERMANENT" => continue,
                     "FILTER_PERMANENT_CREATURE" | "FILTER_PERMANENT_CREATURES" => is("Creature")?,
                     "FILTER_LAND" | "FILTER_LANDS" => is("Land")?,
+                    "FILTER_CONTROLLED_PERMANENT_LAND" if args.iter().any(is_player) => {
+                        is("Land")?
+                    }
                     "FILTER_PERMANENT_ARTIFACT" => is("Artifact")?,
                     "FILTER_PERMANENT_ENCHANTMENT" => is("Enchantment")?,
                     "FILTER_PERMANENT_PLANESWALKER" => is("Planeswalker")?,
@@ -702,6 +721,7 @@ impl Interp<'_> {
                 )
             }
             ("", "getCard", [x]) => sym(self.to_expr(x)?, Ty::Object),
+            ("", "getCommand", []) => sym(of(Of::Command), objects()),
             ("", "getTurnNum", []) => sym(of(Of::Turn), Ty::Int),
             ("", "getTurnStepType", []) => sym(of(Of::Step), Ty::Text),
             ("", "getActivePlayerId", []) => sym(of(Of::Active), Ty::Player),
@@ -823,6 +843,10 @@ impl Interp<'_> {
                 },
                 _ => refused(),
             },
+            Ty::Room => match (n, args.as_slice()) {
+                ("getName", []) => Ok(sym(e, Ty::Text)),
+                _ => refused(),
+            },
             Ty::Int => match (n, args.as_slice()) {
                 ("intValue", []) => Ok(sym(e, Ty::Int)),
                 _ => refused(),
@@ -900,7 +924,7 @@ impl Interp<'_> {
                 ("getRule", []) => Ok(sym(e, Ty::Rule)),
                 _ => refused(),
             },
-            Ty::Cost => match (n, args) {
+            Ty::Cost => match (n, args.as_slice()) {
                 ("getText", []) => Ok(sym(e, Ty::Text)),
                 _ => Err(format!("{n} of a mana cost")),
             },
@@ -997,6 +1021,15 @@ impl Interp<'_> {
             ("getSuperType", []) => words_of(Attr::Supertypes),
             ("getControllerId", []) => Ok(sym(e.of(Attr::Controller), Ty::Player)),
             ("getOwnerId", []) => Ok(sym(e.of(Attr::Owner), Ty::Player)),
+            ("getCurrentRoom", []) => Ok(sym(e.of(Attr::Room), Ty::Room)),
+            // (XMage's text has part of an id behind the name, to tell it from others like it.)
+            ("getIdName", []) => match &e {
+                Expr::Permanent(name, _) => Ok(V::Str(name.clone())),
+                Expr::Var(x) if self.by_name.contains_key(x) => {
+                    Ok(V::Str(self.by_name[x].clone()))
+                }
+                _ => Err("the method getIdName of an object".into()),
+            },
             ("isControlledBy" | "isOwnedBy", [p]) => {
                 let a = match n {
                     "isControlledBy" => Attr::Controller,
@@ -1219,6 +1252,7 @@ fn named(t: &Ty) -> &'static str {
         Ty::Maybe(_) => "what may be nothing",
         Ty::Rule => "an ability's text",
         Ty::Cost => "a mana cost",
+        Ty::Room => "a room",
         Ty::Group => "a combat group",
     }
 }
