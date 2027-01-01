@@ -93,6 +93,19 @@ copy of a face-down spell became a face-down token that could be turned up as th
 
 The whole of rulesguru-7: 108 questions (87 agree, 15 covered, 6 differ, 0 outdated). With it rg-11 and rg-12 are done, and no longer in `batches.tsv`.
 
+rg-13 from id 1916 (rulesguru-8, second half, Jan 1): 48 agree, 2 covered (2143, 7699), 2 differ (4238: RulesGuru takes for granted that an Aura that
+would be a creature on the battlefield can enter as an Aura, against `aura-judged-as-it-would-be-on-the-battlefield`, settled from outside sources; 6965: the
+card the site filled in is the noncreature back of a creature card, which the Aura can't target), 0 outdated. No question showed a bug by itself. Found by the
+review, playing them on with other cards, four in the engine, all about copies of spells: a copy of a spell that escaped had escaped too, so a token copy of
+Phlage, Uro or Kroxa stayed on the battlefield (702.138b); a copy of a spell whose offspring cost was paid made no 1/1 token (707.10); a card Ertai's Meddling
+puts back onto the stack kept what only a cast spell has (the mana spent, having escaped, a Dragon controlled as it was cast); and Ertai's Trickery didn't take
+a copy of a kicked spell for a kicked one (707.2). Two provisional entries: `a-copy-of-a-spell-was-cast-for-the-costs-paid` (changed for Full Bore and Chorus of
+the Conclave) and `a-copy-of-a-compleated-spell-has-full-loyalty` (as the engine had it).
+To watch for: when a whole batch agrees, play each question on with the other cards, keywords and costs its rule is about; that is where the bugs were. What a
+copy of a spell has is all in `copy::not_cast`: the costs paid and choices made stay, what only casting gives goes. A condition that says "was cast" or "the
+player who cast it" can go either way for a copy, so look each one up. And a fault put into the engine shows nothing until it's in the code the test runs
+through: five of the first 32 had to be moved.
+
 For each question, in this order:
 1. Read the question and work out the answer from the CR in data/, the Oracle texts and the rulings **before** reading RulesGuru's.
 2. Write the test, asserting the answer the rules give (`cr!`, `ruling!`, `rulesguru!`), **before** running the engine on it. Never fit
