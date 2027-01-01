@@ -886,7 +886,9 @@ impl GameObject {
     /// none of them (CR 613.2b, 708.2).
     pub fn copied_at(&self) -> Option<Timestamp> {
         let changes = self.copiable_changes.as_deref();
-        changes.and_then(|c| c.copied_at).filter(|_| !self.face_down)
+        changes
+            .and_then(|c| c.copied_at)
+            .filter(|_| !self.face_down)
     }
 
     /// The timestamp of the continuous effects of the static abilities the object has of its own

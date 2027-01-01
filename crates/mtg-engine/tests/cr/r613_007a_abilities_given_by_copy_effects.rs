@@ -50,7 +50,10 @@ fn mirage_mirror_becoming_levitation_after_gravity_sphere_gives_flying() {
     let levitation = t.battlefield(P1, "Levitation");
     t.battlefield(P1, "Gravity Sphere");
     t.g.recompute();
-    assert!(!has_kw(&t, giant, KeywordKind::Flying), "the Sphere is later");
+    assert!(
+        !has_kw(&t, giant, KeywordKind::Flying),
+        "the Sphere is later"
+    );
     mirror_becomes(&mut t, P0, mirror, levitation);
     assert!(has_kw(&t, bears, KeywordKind::Flying));
     assert!(

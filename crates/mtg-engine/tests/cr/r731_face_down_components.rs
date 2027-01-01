@@ -24,7 +24,10 @@ fn gemrazer_onto_a_creature_ixidron_turned_face_down() {
     t.settle();
     assert_eq!((name(&t, angel).as_str(), t.pt(angel)), ("", (2, 2)));
     mutate_with(&mut t, P0, "Gemrazer", angel, true);
-    assert_eq!((name(&t, angel).as_str(), t.pt(angel)), ("Gemrazer", (4, 4)));
+    assert_eq!(
+        (name(&t, angel).as_str(), t.pt(angel)),
+        ("Gemrazer", (4, 4))
+    );
     assert!(has_kw(&t, angel, Reach) && has_kw(&t, angel, Trample));
     assert!(!has_kw(&t, angel, Flying) && !has_kw(&t, angel, Vigilance));
     assert!(!has_kw(&t, angel, Ward));

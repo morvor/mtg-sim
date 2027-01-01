@@ -35,7 +35,10 @@ fn colossal_clone_masters_lhurgoyf_without_abilities_and_copied() {
     assert_eq!(t.pt(lhurgoyf), (3, 4));
     // P0's six lands have five names.
     let copy = enter_copying(&mut t, P0, "Colossal Clone Master", lhurgoyf);
-    assert_eq!((name_of(&t, copy).as_str(), t.pt(copy)), ("Lhurgoyf", (5, 5)));
+    assert_eq!(
+        (name_of(&t, copy).as_str(), t.pt(copy)),
+        ("Lhurgoyf", (5, 5))
+    );
     // More creature cards in graveyards don't change it, another land does.
     t.graveyard(P0, "Memnite");
     t.graveyard(P0, "Memnite");
@@ -76,7 +79,11 @@ fn gemrazer_over_and_under_wing_shredder_through_a_day_and_a_night() {
         "Cult of the Waxing Moon",
         "if it transforms and is a creature without the creature type Human after transforming"
     );
-    for name in ["Cult of the Waxing Moon", "The Celestus", "Unnatural Moonrise"] {
+    for name in [
+        "Cult of the Waxing Moon",
+        "The Celestus",
+        "Unnatural Moonrise",
+    ] {
         supported(name);
     }
     type Looks = (&'static str, (i32, i32), &'static str);
