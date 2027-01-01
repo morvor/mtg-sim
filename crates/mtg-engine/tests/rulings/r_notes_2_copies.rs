@@ -396,7 +396,7 @@ fn shuri(t: &mut TestGame, first: ObjectId, second: ObjectId) -> ObjectId {
 }
 
 #[test]
-fn shuris_artifact_copies_what_was_printed_on_the_second() {
+fn shuris_artifact_takes_the_seconds_copiable_values() {
     cr!("707.2", "707.9b", "111.3");
     release_note!("Shuri, Wakandan Inventor", "05d386ae");
     release_note!("Shuri, Wakandan Inventor", "f36951f7");
