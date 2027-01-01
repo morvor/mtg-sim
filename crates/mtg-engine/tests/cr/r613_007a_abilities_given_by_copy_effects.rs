@@ -30,6 +30,12 @@ fn basic_types(t: &TestGame, land: ObjectId) -> Vec<&'static str> {
         .collect()
 }
 
+/// P1's Spreading Seas ("Enchanted land is an Island.") on `land`.
+fn spreading_seas(t: &mut TestGame, land: ObjectId) {
+    let aura = t.battlefield(P1, "Spreading Seas");
+    assert!(t.g.attach(aura, Entity::Object(land)));
+}
+
 #[test]
 fn mirage_mirror_becoming_levitation_after_gravity_sphere_gives_flying() {
     // The board of CR 613.9's first example: of a flying granted and a flying lost to all
@@ -176,7 +182,7 @@ fn mirage_mirror_becoming_blood_moon() {
     let mirror = t.battlefield(P0, "Mirage Mirror");
     let tomb = t.battlefield(P0, "Ancient Tomb");
     let moon = t.battlefield(P1, "Blood Moon");
-    cast_resolve(&mut t, P1, "Spreading Seas", &[Entity::Object(tomb)]);
+    spreading_seas(&mut t, tomb);
     t.g.recompute();
     assert_eq!(basic_types(&t, tomb), ["Island"]);
     mirror_becomes(&mut t, P0, mirror, moon);
@@ -193,7 +199,7 @@ fn mirage_mirror_becoming_urborg_after_spreading_seas() {
     let mirror = t.battlefield(P0, "Mirage Mirror");
     let forest = t.battlefield(P0, "Forest");
     let urborg = t.battlefield(P1, "Urborg, Tomb of Yawgmoth");
-    cast_resolve(&mut t, P1, "Spreading Seas", &[Entity::Object(forest)]);
+    spreading_seas(&mut t, forest);
     t.g.recompute();
     assert_eq!(basic_types(&t, forest), ["Island"]);
     mirror_becomes(&mut t, P0, mirror, urborg);

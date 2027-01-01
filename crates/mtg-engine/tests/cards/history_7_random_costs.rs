@@ -8,8 +8,11 @@ use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::*;
 
+/// An instant that costs no mana, with this text.
 fn instant(text: &str) -> CardDef {
-    super::basic_effects_common::oracle_card("Test Instant", "Instant", text)
+    let mut def = super::basic_effects_common::oracle_card("Test Instant", "Instant", text);
+    def.faces[0].chars.mana_cost = mtg_engine::mana::ManaCost::parse("{0}");
+    def
 }
 
 #[test]
