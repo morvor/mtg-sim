@@ -1,7 +1,7 @@
-//! Which spells and abilities group cards or permanents into piles, for The Celestial Toymaker ("At
-//! the beginning of each end step, each opponent loses 2 life for each spell or ability that caused
-//! one or more players to guess or to group cards or permanents into a pile this turn."): what
-//! Wizards' rules team answered on Bluesky (`docs/wizards-answers/index.tsv`).
+//! Which spells and abilities group cards or permanents into piles or have a player guess, for The
+//! Celestial Toymaker ("At the beginning of each end step, each opponent loses 2 life for each spell
+//! or ability that caused one or more players to guess or to group cards or permanents into a pile
+//! this turn."): what Wizards' rules team answered on Bluesky (`docs/wizards-answers/index.tsv`).
 
 use crate::r_p108_common::obj;
 use crate::r_s01_common::supported;
@@ -164,4 +164,24 @@ fn exiling_two_permanents_together_makes_no_pile() {
     t.resolve_all();
     assert!(t.g.current(bears) != bears);
     assert_eq!(lost_at_the_end_step(&mut t), 0);
+}
+
+/// https://bsky.app/profile/wotcmatt.bsky.social/post/3lklp2ynurs2n (Matt Tabak, Mar 17, 2025): "Coin
+/// flips are not guesses." Calling one (CR 705.2) isn't what Liar's Pendulum asks for ("Target opponent
+/// guesses whether a card with that name is in your hand.").
+#[test]
+fn calling_a_coin_flip_is_no_guess() {
+    cr!("705.2");
+    supported("Stitch in Time");
+    supported("Liar's Pendulum");
+    let mut t = toymaker();
+    cast_new(&mut t, P0, "Stitch in Time", &[]);
+    t.resolve_all();
+    assert_eq!(lost_at_the_end_step(&mut t), 0);
+    let mut t = toymaker();
+    let pendulum = t.battlefield(P0, "Liar's Pendulum");
+    rich(&mut t, P0);
+    t.activate(P0, pendulum, 0, &[pl(P1)]).unwrap();
+    t.resolve_all();
+    assert_eq!(lost_at_the_end_step(&mut t), 2);
 }

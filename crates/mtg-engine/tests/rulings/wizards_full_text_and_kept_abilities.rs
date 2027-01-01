@@ -15,6 +15,8 @@ use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
 use mtg_engine::*;
+use rand::SeedableRng;
+use rand_chacha::ChaCha8Rng;
 
 const SHAPESHIFTER: &str = "Volrath's Shapeshifter";
 
@@ -122,6 +124,69 @@ fn volraths_shapeshifter_has_no_name_chosen_for_another_meddling_mage() {
     let second = t.g.current(second);
     t.g.exile_object(second, None);
     assert!(!castable(&mut t));
+}
+
+/// https://bsky.app/profile/wotcjess.bsky.social/post/3mge3xtoa6s26 (Jess Dunks, Mar 6, 2026): with
+/// Unstable Shapeshifter ("Whenever another creature enters, this creature becomes a copy of that
+/// creature, except it has this ability.") on top it becomes a copy of what enters. Copy effects are
+/// applied before text-changing ones, so it has no ability left that looks at the graveyard.
+#[test]
+fn volraths_shapeshifter_that_has_become_a_copy_no_longer_looks_at_the_graveyard() {
+    cr!("612.6", "613.1a", "613.1c", "707.2");
+    supported("Unstable Shapeshifter");
+    let mut t = game_of(2);
+    let s = t.battlefield(P0, SHAPESHIFTER);
+    t.graveyard(P0, "Unstable Shapeshifter");
+    t.recompute();
+    assert_eq!(t.obj_now(s).chars.name, "Unstable Shapeshifter");
+    for (enters, top, pt) in [
+        ("Hill Giant", "Serra Angel", (3, 3)),
+        ("Grizzly Bears", "Wall of Roots", (2, 2)),
+    ] {
+        t.enter(P1, enters);
+        t.resolve_all();
+        assert_eq!((t.obj_now(s).chars.name.as_str(), t.pt(s)), (enters, pt));
+        t.graveyard(P0, top);
+        t.recompute();
+        assert_eq!((t.obj_now(s).chars.name.as_str(), t.pt(s)), (enters, pt));
+        assert_eq!(t.obj_now(s).chars.abilities.len(), 1);
+    }
+}
+
+/// https://bsky.app/profile/wotcmatt.bsky.social/post/3mbiu3prtms2f (Matt Tabak, Jan 3, 2026), on Search
+/// for Survivors ("Reorder your graveyard at random. An opponent chooses a card at random in your
+/// graveyard. If it's a creature card, put it onto the battlefield. ..."): "You just have to track what
+/// card ends up where." The cards are the objects they were, so a Wall of Roots whose ability has been
+/// used this turn is told from another one.
+#[test]
+fn cards_reordered_at_random_are_the_objects_they_were() {
+    cr!("602.5c", "612.6", "400.7");
+    interp!("full-text-of-another-card-gives-new-abilities");
+    supported("Search for Survivors");
+    let mut seen = [false; 2];
+    for seed in 0..40 {
+        let mut t = game_of(2);
+        t.g.rng = ChaCha8Rng::seed_from_u64(seed);
+        // (So that the Shapeshifter survives with its -0/-1 counters.)
+        t.battlefield(P0, "Glorious Anthem");
+        let s = t.battlefield(P0, SHAPESHIFTER);
+        let walls = [(); 3].map(|_| t.graveyard(P0, "Wall of Roots"));
+        t.recompute();
+        assert!(use_roots(&mut t, s));
+        rich(&mut t, P0);
+        let search = t.hand(P0, "Search for Survivors");
+        t.cast(P0, search).go();
+        t.resolve_all();
+        let search = t.g.current(search);
+        t.g.exile_object(search, None);
+        t.recompute();
+        let graveyard = t.g.player(P0).graveyard.clone();
+        assert!(graveyard.len() == 2 && graveyard.iter().all(|c| walls.contains(c)));
+        let used = graveyard[1] == walls[2];
+        assert_eq!(use_roots(&mut t, s), !used, "seed {seed}");
+        seen[usize::from(used)] = true;
+    }
+    assert_eq!(seen, [true; 2]);
 }
 
 /// A permanent's choices are its abilities' own. Mirrorweave ("Each other creature becomes a copy of
