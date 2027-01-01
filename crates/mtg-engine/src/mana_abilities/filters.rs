@@ -744,7 +744,9 @@ impl WithFilter<'_> {
         };
         // The two parts were planned apart: what all their activations take must be distinct
         // objects in that order, and their life there.
-        match_sacrifices(&planned_infos(self.g, &plan, self.spend), None)?;
+        if !sacrifices_fit(&planned_infos(self.g, &plan, self.spend), None) {
+            return None;
+        }
         let life = payable_life(self.g, self.p);
         let sources = plan.iter().map(|(s, _)| s);
         life_lasts(sources, life, self.spend.life_needed).then_some(plan)
@@ -1155,7 +1157,9 @@ fn plan_with_several(
                 let plan = after_first(g, p, reqs, spend, reserve, &plan, first, tries)?;
                 // The two parts were planned apart: what all their activations take must be
                 // distinct objects in that order, and their life there.
-                match_sacrifices(&planned_infos(g, &plan, spend), None)?;
+                if !sacrifices_fit(&planned_infos(g, &plan, spend), None) {
+                    return None;
+                }
                 let sources = plan.iter().map(|(s, _)| s);
                 life_lasts(sources, payable_life(g, p), spend.life_needed).then_some(Some(plan))
             };
@@ -1812,7 +1816,7 @@ impl Outline {
             let used = self.in_order(order, &by);
             let infos = used.iter().map(|&s| self.all[s].sac_info());
             let infos: Vec<SacInfo> = infos.chain(self.needs.iter().cloned()).collect();
-            if match_sacrifices(&infos, None).is_none() {
+            if !sacrifices_fit(&infos, None) {
                 return Err(self.taking_less(slots, order, &by, &used));
             }
             // Too little energy or life, or too many sacrificed: without one of those that take

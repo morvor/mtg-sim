@@ -186,7 +186,7 @@ impl PlannedMana {
     /// Whether the rest of the payment can take what it needs without the cards `evidence`: a card
     /// is exiled for only one cost (CR 118.3).
     pub(crate) fn leaves_enough(&self, g: &Game, evidence: &[ObjectId]) -> bool {
-        match_sacrifices(&still_there(g, &self.rest, evidence), None).is_some()
+        sacrifices_fit(&still_there(g, &self.rest, evidence), None)
     }
 }
 
@@ -3960,7 +3960,7 @@ fn need_infos(g: &Game, spend: &SpendContext) -> Vec<SacInfo> {
 /// Whether there are different objects for all of `needs` (CR 118.3).
 pub(crate) fn needs_met(needs: &[CostNeed]) -> bool {
     let infos: Vec<SacInfo> = needs.iter().map(SacInfo::of_kept).collect();
-    match_sacrifices(&infos, None).is_some()
+    sacrifices_fit(&infos, None)
 }
 
 /// The first `n` of `cards` that neither the mana abilities `plan` activates nor the other parts
@@ -3984,7 +3984,7 @@ pub(crate) fn not_needed(
         }
         let mut without = infos.clone();
         without.iter_mut().for_each(|i| i.pool.retain(|o| o != c));
-        if match_sacrifices(&without, None).is_some() {
+        if sacrifices_fit(&without, None) {
             infos = without;
             out.push(*c);
         }
@@ -4004,7 +4004,26 @@ pub(crate) fn not_needed(
 /// sacrificed to its own. With `fixed`, the first activation's cost takes that object. Returns
 /// the objects matched to each activation, or `None` if there's no such matching.
 fn match_sacrifices(acts: &[SacInfo], fixed: Option<ObjectId>) -> Option<Vec<Vec<ObjectId>>> {
-    // One slot per object an activation takes.
+    let slots = slots_of(acts, fixed)?;
+    // Different objects for all of them if possible.
+    let all: Vec<usize> = (0..slots.len()).collect();
+    let owner = match_apart(&slots, &all).or_else(|| match_shared(&slots))?;
+    let mut out = vec![Vec::new(); acts.len()];
+    for (o, s) in owner {
+        out[slots[s].of].push(o);
+    }
+    Some(out)
+}
+
+/// Whether there's such a matching ([`match_sacrifices`]).
+fn sacrifices_fit(acts: &[SacInfo], fixed: Option<ObjectId>) -> bool {
+    let fit = |slots: Vec<Slot>| can_be_apart(&slots) || match_shared(&slots).is_some();
+    slots_of(acts, fixed).is_some_and(fit)
+}
+
+/// What the activations `acts` take ([`match_sacrifices`]), a slot for each object; `None` if
+/// there's none for one.
+fn slots_of(acts: &[SacInfo], fixed: Option<ObjectId>) -> Option<Vec<Slot>> {
     let mut slots: Vec<Slot> = Vec::new();
     for (i, a) in acts.iter().enumerate() {
         if a.takes() == 0 {
@@ -4047,17 +4066,7 @@ fn match_sacrifices(acts: &[SacInfo], fixed: Option<ObjectId>) -> Option<Vec<Vec
             }
         }
     }
-    if slots.iter().any(|s| s.cands.is_empty()) {
-        return None;
-    }
-    // Different objects for all of them if possible.
-    let all: Vec<usize> = (0..slots.len()).collect();
-    let owner = match_apart(&slots, &all).or_else(|| match_shared(&slots))?;
-    let mut out = vec![Vec::new(); acts.len()];
-    for (o, s) in owner {
-        out[slots[s].of].push(o);
-    }
-    Some(out)
+    (slots.iter().all(|s| !s.cands.is_empty())).then_some(slots)
 }
 
 /// An object the activation `of` takes, one of `cands` ([`match_sacrifices`]).
@@ -4118,6 +4127,33 @@ fn match_apart(slots: &[Slot], of: &[usize]) -> Option<Vec<(ObjectId, usize)>> {
     of.iter()
         .all(|s| augment(*s, slots, &mut owner, &mut Vec::new()))
         .then_some(owner)
+}
+
+/// Whether there's a different object for each of `slots`. ([`match_apart`] says which one, and
+/// takes longer: here it's first one that no other has yet.)
+fn can_be_apart(slots: &[Slot]) -> bool {
+    /// Finds one for the slot `s`: `owner` is the slot that has each object, counted from 1 (0 if
+    /// none has it), and `seen` says which objects were looked at already.
+    fn find(s: usize, slots: &[Slot], owner: &mut Vec<usize>, seen: &mut Vec<bool>) -> bool {
+        let cands = &slots[s].cands;
+        let free = |o: &&ObjectId| owner.get(o.0 as usize).is_none_or(|t| *t == 0);
+        let free = cands.iter().find(free);
+        let found = free.or_else(|| {
+            cands.iter().find(|o| {
+                let o = o.0 as usize;
+                seen.resize(seen.len().max(o + 1), false);
+                !std::mem::replace(&mut seen[o], true) && find(owner[o] - 1, slots, owner, seen)
+            })
+        });
+        let Some(o) = found.map(|o| o.0 as usize) else {
+            return false;
+        };
+        owner.resize(owner.len().max(o + 1), 0);
+        owner[o] = s + 1;
+        true
+    }
+    let mut owner = Vec::new();
+    (0..slots.len()).all(|s| find(s, slots, &mut owner, &mut Vec::new()))
 }
 
 /// An object for each of `slots`, with the slot, one object for two of them where they can share
@@ -6249,7 +6285,7 @@ impl<'a> Planner<'a> {
                 })
                 .collect();
             infos.extend(self.tail.iter().cloned());
-            match_sacrifices(&infos, None).is_none()
+            !sacrifices_fit(&infos, None)
         };
         let first = self.paying_first();
         let mut v: Vec<SacBlocked> = Vec::with_capacity(n);
@@ -8775,7 +8811,7 @@ fn kept_for_later(g: &Game, acts: &[SacInfo]) -> Vec<ObjectId> {
         cands
             .iter()
             .copied()
-            .filter(|o| match_sacrifices(&acts, Some(*o)).is_some())
+            .filter(|o| sacrifices_fit(&acts, Some(*o)))
             .collect()
     } else {
         // Several objects at once: those one matching gives it, and those no later
