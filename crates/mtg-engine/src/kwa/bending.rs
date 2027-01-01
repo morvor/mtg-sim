@@ -30,6 +30,16 @@ pub const AIRBENT_EVENT: &str = "airbend";
 pub const EARTHBENT_EVENT: &str = "earthbend";
 pub const WATERBENT_EVENT: &str = "waterbend";
 
+/// The permanent that `ev` reports as airbent (as it last existed on the battlefield; one of
+/// them, if there were several), by which the ability that triggers on it looks back at the
+/// battlefield as it was.
+pub fn airbent(ev: &crate::events::Event) -> Option<ObjectId> {
+    match ev {
+        crate::events::Event::Custom { name, obj, .. } if name.as_str() == AIRBENT_EVENT => *obj,
+        _ => None,
+    }
+}
+
 /// The `CastMethod::Alternative` id of casting an airbent card for {2}.
 pub const AIRBEND_METHOD: u64 = 0x0A1B_E4D0_0701_0065;
 
@@ -53,6 +63,11 @@ pub fn airbend(g: &mut Game, p: PlayerId, objs: &[ObjectId], ctx: &mut Ctx) -> V
             source: ctx.source,
         })
         .collect();
+    let permanents: Vec<ObjectId> = moves
+        .iter()
+        .map(|m| m.obj)
+        .filter(|o| g.obj(*o).zone == Zone::Battlefield)
+        .collect();
     let mut exiled_any = false;
     let mut cards = vec![];
     let exiled: Vec<ObjectId> = g.move_objects(moves).into_iter().flatten().collect();
@@ -75,7 +90,11 @@ pub fn airbend(g: &mut Game, p: PlayerId, objs: &[ObjectId], ctx: &mut Ctx) -> V
     // CR 701.65b: one or more objects exiled.
     if exiled_any {
         g.log(|_| format!("{p} airbends"));
-        emit(g, AIRBENT_EVENT, p, None, cards.len() as i32);
+        let permanent = permanents.into_iter().find(|o| {
+            let new = g.obj(*o).next;
+            new.is_some_and(|n| g.obj(n).zone == Zone::Exile)
+        });
+        emit(g, AIRBENT_EVENT, p, permanent, cards.len() as i32);
     }
     cards
 }

@@ -175,6 +175,11 @@ pub fn looks_back(cond: &TriggerCond, ev: &Event) -> bool {
         ) => true,
         // CR 603.10e: a spell being countered.
         (TriggerCond::SpellCountered(_), Event::Countered { .. }) => true,
+        // Airbending permanents: the action is done by exiling them (CR 701.65b), so a
+        // permanent exiled this way sees it, as it sees another one leave the battlefield
+        // (interpretation `airbent-permanent-sees-itself-airbent`).
+        (TriggerCond::PlayerAction { name, .. }, ev) => crate::kwa::bending::airbent(ev)
+            .is_some_and(|_| name.as_str() == crate::kwa::bending::AIRBENT_EVENT),
         // CR 603.10f: a player losing the game. The event is checked before the player's
         // objects leave the game (CR 800.4a, `Game::player_loses`), so the losing player's
         // objects still see it; the one exception is the ability of an object that leaves
@@ -253,6 +258,9 @@ pub(crate) fn may_look_back(cond: &TriggerCond) -> bool {
         }
         | TriggerCond::AbilityTriggered { .. }
         | TriggerCond::Custom(_) => true,
+        TriggerCond::PlayerAction { name, .. } => {
+            name.as_str() == crate::kwa::bending::AIRBENT_EVENT
+        }
         _ => false,
     }
 }
@@ -1092,6 +1100,10 @@ impl Game {
         // ability whose trigger event is the card leaving the zone it came from can still
         // trigger (`ability-triggered-cause-is-the-event`).
         let entering_off = crate::kw::torpor::entering_triggers_nothing(self, ev);
+        let as_left = |obj: ObjectId| {
+            let found = recent.iter().rev().find(|(o, _)| *o == obj);
+            found.map(|(_, lb)| lb.clone())
+        };
         let lookback: Option<Arc<LookbackSnapshot>> = match ev {
             Event::ZoneChange {
                 lookback: Some(lb), ..
@@ -1100,12 +1112,8 @@ impl Game {
             | Event::Exploited { obj, .. }
             | Event::Countered { what: obj, .. }
             | Event::Destroyed { obj, .. }
-            | Event::Unattached { obj, .. } => recent
-                .iter()
-                .rev()
-                .find(|(o, _)| o == obj)
-                .map(|(_, lb)| lb.clone()),
-            _ => None,
+            | Event::Unattached { obj, .. } => as_left(*obj),
+            ev => crate::kwa::bending::airbent(ev).and_then(as_left),
         };
         // CR 603.10: normally, abilities existing immediately after the event are
         // checked; abilities that look back use the existence and appearance of objects
