@@ -62,6 +62,7 @@ fn electrolyze(t: &mut TestGame, a: Entity, b: Entity) -> ObjectId {
 #[test]
 fn disdainful_stroke_cant_target_a_face_down_spell() {
     cr!("708.4", "202.3", "115.1");
+    rulesguru!(798);
     ruling!(
         "Disdainful Stroke",
         "A face-down spell has mana value 0 and can't be targeted by Disdainful Stroke."

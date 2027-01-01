@@ -336,6 +336,7 @@ fn the_spell_loses_the_spliced_text_when_it_leaves_the_stack() {
 #[test]
 fn a_copy_of_the_spell_has_the_spliced_text_too() {
     cr!("702.47c", "707.10");
+    rulesguru!(1040);
     ruling!(
         "Everdream",
         "If a spell is copied, choices made while casting it are copied, so the copy will have the same abilities spliced onto it as the original."
