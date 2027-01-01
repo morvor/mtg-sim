@@ -184,7 +184,10 @@ pub enum Stmt {
     Continue,
     Throw(Expr),
     /// Body, catch clauses (exception types, body), finally.
-    Try(Vec<Stmt>, Vec<(String, Vec<Stmt>)>, Vec<Stmt>),
+    /// The block, each `catch` with the exception's type and name, and `finally`.
+    Try(Vec<Stmt>, Vec<(String, String, Vec<Stmt>)>, Vec<Stmt>),
+    Switch(Expr, Vec<(Option<Expr>, Vec<Stmt>)>),
+    Assert(Expr),
     Empty,
 }
 
@@ -717,9 +720,9 @@ impl Parser<'_> {
                         while self.eat("|") {
                             ty = format!("{ty}|{}", self.ty()?);
                         }
-                        self.ident()?;
+                        let name = self.ident()?;
                         self.expect(")")?;
-                        catches.push((ty, self.block()?));
+                        catches.push((ty, name, self.block()?));
                     }
                     let fin = if self.eat_ident("finally") {
                         self.block()?
@@ -728,7 +731,25 @@ impl Parser<'_> {
                     };
                     return Ok(Stmt::Try(body, catches, fin));
                 }
-                "switch" => return Err("a switch".into()),
+                "switch" => return self.switch(),
+                // `assert x.isEmpty();`, `assert a == b : "what";`
+                "assert" => {
+                    self.i += 1;
+                    let e = self.expr()?;
+                    if self.eat(":") {
+                        self.expr()?;
+                    }
+                    self.expect(";")?;
+                    return Ok(Stmt::Assert(e));
+                }
+                // A label (a bare link is one, and a comment); jumps to one aren't known.
+                _ if self.at_n(1, ":") && !self.at_n(1, "::") => {
+                    self.i += 2;
+                    return match self.at("}") {
+                        true => Ok(Stmt::Empty),
+                        false => self.stmt(),
+                    };
+                }
                 "do" => return Err("a do loop".into()),
                 "class" => return Err("a local class".into()),
                 "synchronized" => return Err("a synchronized block".into()),
@@ -750,6 +771,36 @@ impl Parser<'_> {
         };
         self.expect(";")?;
         Ok(s)
+    }
+
+    /// `switch (x) { case A: case B: ...; break; default: ... }`: each `case` with the
+    /// statements up to the next one (`None`: the default).
+    fn switch(&mut self) -> Result<Stmt, String> {
+        self.i += 1;
+        self.expect("(")?;
+        let of = self.expr()?;
+        self.expect(")")?;
+        self.expect("{")?;
+        let mut cases: Vec<(Option<Expr>, Vec<Stmt>)> = Vec::new();
+        while !self.eat("}") {
+            if self.done() {
+                return Err("an unclosed switch".into());
+            }
+            if self.eat_ident("case") {
+                let e = self.expr()?;
+                self.expect(":")?;
+                cases.push((Some(e), vec![]));
+            } else if self.is_ident("default") {
+                self.i += 1;
+                self.expect(":")?;
+                cases.push((None, vec![]));
+            } else {
+                let s = self.stmt()?;
+                let (_, v) = cases.last_mut().ok_or("a statement before the first case")?;
+                v.push(s);
+            }
+        }
+        Ok(Stmt::Switch(of, cases))
     }
 
     fn for_stmt(&mut self) -> Result<Stmt, String> {
@@ -1121,8 +1172,28 @@ mod tests {
     #[test]
     fn what_it_does_not_know_is_an_error_not_a_guess() {
         let b = |s: &str| parse_body(&lex(s).unwrap());
-        assert!(b("switch (x) { case 1: break; }").is_err());
+        assert!(b("switch (x) { case 1 -> go(); }").is_err());
+        assert!(b("outer: for (;;) { break outer; }").is_err());
         assert!(b("go(1)").is_err());
         assert!(lex("\"abc").is_err());
+    }
+
+    #[test]
+    fn statements_few_tests_use() {
+        let b = |s: &str| parse_body(&lex(s).unwrap()).unwrap();
+        let v = b("assert x.isEmpty(); assert a == 1 : \"one\"; https://example.com/a\n go();");
+        assert!(matches!(
+            v.as_slice(),
+            [Stmt::Assert(_), Stmt::Assert(_), Stmt::Expr(_), ..]
+        ));
+        let v = b("switch (x) { case A: case B: go(); break; default: stop(); }");
+        let Stmt::Switch(_, cases) = &v[0] else {
+            panic!("{v:?}");
+        };
+        let sizes: Vec<_> = cases
+            .iter()
+            .map(|(c, v)| (c.is_some(), v.len()))
+            .collect();
+        assert_eq!(sizes, [(true, 0), (true, 2), (false, 1)]);
     }
 }

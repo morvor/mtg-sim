@@ -56,6 +56,14 @@ pub struct Script {
     pub notes: Vec<String>,
     /// What the scenario asked for that couldn't be done.
     pub failures: Vec<String>,
+    /// Answers the game can't take: whose, which (`mode 3`, `7`), and the failure.
+    pub misfits: Vec<(PlayerId, Name, String)>,
+    /// The scenario says the game refuses something, so a target it gives that can't be
+    /// chosen isn't one for a later question.
+    pub tries: bool,
+    /// Players given as the target of the action being taken who can't be, where the
+    /// question is about a player.
+    pub protected: Vec<Target>,
     /// Every question and its answer.
     pub trace: Vec<String>,
     /// The last answer to whether to reveal a card for its miracle ability.
@@ -103,10 +111,17 @@ impl Agent for ScriptedPlayer {
         // on with something it didn't say.
         if let Some(why) = misfit(d, &a) {
             let d = brief(&format!("{d:?}"), 160);
-            s.failures.push(format!(
+            let what = format!(
                 "T{} {:?} {p}: {why}: {a:?} to {d}",
                 g.turn.number, g.turn.step
-            ));
+            );
+            let name = match &a {
+                Answer::Indices(v) => format!("mode {}", v.last().map_or(0, |i| i + 1)),
+                Answer::Number(n) => n.to_string(),
+                _ => String::new(),
+            };
+            s.misfits.push((p, name, what.clone()));
+            s.failures.push(what);
         }
         if !matches!(d, Decision::Priority { .. }) {
             let d = brief(&format!("{d:?}"), 400);
@@ -1028,6 +1043,10 @@ impl Script {
                         if let (false, Some(i)) = (strict, pays) {
                             return Answer::Index(i);
                         }
+                        if let Some(c) = source.and_then(|s| color_the_deck_needs(g, p, s)) {
+                            let i = options.iter().position(|o| o.eq_ignore_ascii_case(c));
+                            return i.map_or(Answer::Default, Answer::Index);
+                        }
                         Answer::Default
                     }
                 }
@@ -1185,7 +1204,8 @@ impl Script {
                         &self.queue(p, Which::Targets)[..],
                         [Say::Stop, Say::Pick(_), ..]
                     )
-                    && (after_another_target(g, *source, text) || passed_over(g, p, text))
+                    && (after_another_target(g, *source, text)
+                        || passed_over(g, p, *source, text))
                 {
                     let q = self.queue(p, Which::Targets);
                     let stop = q.remove(0);
@@ -1198,6 +1218,11 @@ impl Script {
                     }
                 }
                 let got = self.given_targets(g, p, candidates, *max);
+                let player = ["player", "opponent", "any target"];
+                if player.iter().any(|w| text.contains(w)) {
+                    let given = self.players[p.idx()].given.clone();
+                    self.protected.extend(given);
+                }
                 if got.len() as u32 >= *max || (!got.is_empty() && got.len() as u32 >= *min) {
                     return Answer::Entities(got);
                 }
@@ -1216,6 +1241,14 @@ impl Script {
                 ) {
                     Some(more) => Answer::Entities(got.into_iter().chain(more).collect()),
                     None => {
+                        if let (true, Some(Say::Pick(n))) =
+                            (self.tries, self.queue(p, Which::Targets).first().cloned())
+                        {
+                            let at = format!("T{} {:?}", g.turn.number, g.turn.step);
+                            let what = format!("{at} {p}: {n:?} can't be the {text}");
+                            self.misfits.push((p, n.join("^"), what.clone()));
+                            self.failures.push(what);
+                        }
                         if candidates.len() > 1 || *min == 0 {
                             self.note(g, p, format!("target not answered: {text}"));
                         }
@@ -1831,14 +1864,37 @@ fn after_another_target(g: &Game, id: ObjectId, text: &str) -> bool {
 }
 
 /// Whether a target chosen for each opponent ("... (for P2)") is asked for after opponents who
-/// had nothing to choose from: they come before that one in turn order after `p`.
-fn passed_over(g: &Game, p: PlayerId, text: &str) -> bool {
+/// had nothing to choose from: they come before that one in turn order after `p`, and `p`
+/// before them where there's one for each player.
+fn passed_over(g: &Game, p: PlayerId, source: ObjectId, text: &str) -> bool {
     let of = |q: &PlayerId| text.ends_with(&format!("(for {q})"));
+    let each = || text::printed(g, source).to_lowercase().contains("for each player")
+        || text::stack_object(g, source).0.to_lowercase().contains("for each player");
+    if text.contains("(for P") && !of(&p) && each() {
+        return true;
+    }
     let n = g.players.len();
     (1..n)
         .map(|k| PlayerId(((p.idx() + k) % n) as u8))
         .find(|q| g.player(*q).in_game() && g.are_opponents(p, *q))
         .is_some_and(|first| !of(&first) && text.contains("(for P"))
+}
+
+/// The color a commander that is the chosen one is chosen before the game, with nothing said
+/// about it: one of the deck's that its other commanders don't have (CR 903.5c).
+fn color_the_deck_needs(g: &Game, p: PlayerId, commander: ObjectId) -> Option<&'static str> {
+    use mtg_engine::commander_rules::{color_identity, commanders_identity};
+    if g.turn.number > 0 || !g.obj(commander).is_commander {
+        return None;
+    }
+    let have = commanders_identity(g, p)?;
+    let deck = g.player(p).library.iter();
+    let cards = deck.filter_map(|id| g.obj(*id).card.as_ref());
+    let needs = cards.map(|c| color_identity(c)).find_map(|ci| {
+        let mut missing = ci.iter().filter(|c| !have.contains(*c));
+        missing.next()
+    })?;
+    Some(needs.word())
 }
 
 /// What a player with nothing said about it copies: the first of the greatest mana value.
