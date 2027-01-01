@@ -35,7 +35,7 @@ fn another_creature_is_sacrificed_for_a_spell_teval_gives_delve() {
 fn another_creature_is_sacrificed_for_a_spell_chief_engineer_gives_convoke() {
     cr!("601.2g", "601.2h", "702.51a");
     interp!("automatic-mana-payment");
-    interp!("default-cost-helpers");
+    interp!("default-cost-helpers", "helpers-pay-before-a-treasure");
     ruling!(
         "Dazzling Theater // Prop Room",
         "If you sacrifice Dazzling Theater while casting a creature spell (to activate a mana ability, for example), the spell won't have convoke when you pay its costs unless it has convoke some other way."

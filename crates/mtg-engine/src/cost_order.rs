@@ -953,8 +953,8 @@ fn spend_with_own_cards(
     ctx: &Ctx,
 ) -> Option<SpendContext> {
     let takes = Takes::of(g, p, parts, src, Some(chars), ctx).with_alike_exiles_joined();
-    // The context for the way `w` and how many permanents its payment sacrifices for their
-    // own mana, `most` at most.
+    // The context for the way `w` and how many permanents a payment there is sacrifices for their
+    // own mana, `most` at most (not the one that costs least, which is planned with that context).
     let plan_exiling = |w: &Way, most: Option<usize>, evidence: &[ObjectId]| {
         let mut s = spend.clone();
         let needs = w.needs.iter().chain(&takes.others).chain(&takes.kept);
@@ -971,7 +971,9 @@ fn spend_with_own_cards(
             most,
             ..spend.fed.clone()
         };
+        s.any_payment = true;
         let plan = plan_payment_by(g, p, need, &s, reserve)?;
+        s.any_payment = spend.any_payment;
         let sacrificed = plan.iter().filter(|(x, _)| x.sacrifices()).count();
         // (A plan with a mana ability that costs mana may not keep to `most`.)
         most.is_none_or(|m| sacrificed <= m)
@@ -1003,6 +1005,9 @@ fn spend_with_own_cards(
         };
         found = fewer;
     }
+    // (No more than that, where one that sacrifices more would cost less.)
+    let (fewest, way) = &mut found;
+    way.fed.most = way.fed.most.map(|_| *fewest);
     Some(found.1)
 }
 

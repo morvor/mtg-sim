@@ -707,13 +707,15 @@ pub struct SpendContext {
 /// 601.2g–h), and its card, by then in the payer's graveyard, may be exiled for delve
 /// rather than pay a generic mana (CR 702.66a: `permanents`, `generic` of them at most); or
 /// it may be among the cards that the cost's "exile [cards] from your graveyard" parts take
-/// (`needed`: for each such part, the permanents it accepts and how many of them it takes).
+/// (`needed`: for each such part, the permanents it accepts and how many of them it takes). With
+/// `one`, the card of one of `permanents` is exiled for delve in any case, beside those `generic`.
 /// Only the planner uses it (`mana_abilities::plan_payment`), for `kw/delve.rs` and
 /// `cost_order.rs`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FedToDelve {
     pub permanents: Vec<ObjectId>,
     pub generic: usize,
+    pub one: bool,
     pub needed: Vec<(Vec<ObjectId>, usize)>,
     /// The most permanents the payment may sacrifice for their own mana, when there's a
     /// payment that sacrifices more (`None`: any number).
@@ -722,6 +724,20 @@ pub struct FedToDelve {
     /// chosen for a mana ability that sacrifices any of a kind (Phyrexian Altar), or by its own
     /// as that makes the mana (Gemstone Mine, with its last counter).
     pub first: Option<FedFirst>,
+}
+
+impl FedToDelve {
+    /// How many cards each part takes: those `needed`, and then `one` for delve.
+    pub fn parts(&self) -> impl Iterator<Item = usize> + '_ {
+        let needed = self.needed.iter().map(|(_, n)| *n);
+        needed.chain(self.one.then_some(1))
+    }
+
+    /// The permanents whose cards part `i` of those accepts.
+    pub fn accepted_by(&self, i: usize) -> &[ObjectId] {
+        let needed = self.needed.get(i).map(|(accepted, _)| accepted);
+        needed.unwrap_or(&self.permanents)
+    }
 }
 
 /// A permanent whose card pays for a part of a cost once a mana ability has sacrificed it

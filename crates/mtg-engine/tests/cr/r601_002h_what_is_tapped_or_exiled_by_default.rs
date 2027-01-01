@@ -147,7 +147,7 @@ fn by_default(board: &[&str], cost: &str, text: &str) -> Cost {
 #[test]
 fn no_creature_is_sacrificed_that_can_be_tapped_to_waterbend() {
     cr!("601.2g", "601.2h", "701.67a");
-    interp!("default-cost-helpers");
+    interp!("default-cost-helpers", "helpers-pay-before-a-treasure");
     let waterbend = "As an additional cost to cast this spell, waterbend {4}.\nDraw a card.";
     let board = [
         "Island",
@@ -172,7 +172,7 @@ fn no_creature_is_sacrificed_that_can_be_tapped_to_waterbend() {
 #[test]
 fn what_costs_most_for_its_mana_is_tapped_for_a_spell_first() {
     cr!("601.2g", "601.2h", "702.51a", "702.126a");
-    interp!("default-cost-helpers");
+    interp!("default-cost-helpers", "helpers-pay-before-a-treasure");
     // Birds of Paradise make the {W}, and Blood Pet is tapped for the {1}: Birds tapped for it
     // would leave the {W} to the Treasure.
     let convoke = "Convoke\nDraw a card.";
@@ -210,7 +210,7 @@ fn what_costs_most_for_its_mana_is_tapped_for_a_spell_first() {
 #[test]
 fn an_artifact_that_another_mana_ability_taps_is_left_for_it() {
     cr!("601.2g", "601.2h", "702.126a");
-    interp!("default-cost-helpers");
+    interp!("default-cost-helpers", "helpers-pay-before-a-treasure");
     let improvise = "Improvise\nDraw a card.";
     for board in [
         ["Memnite", "Springleaf Drum", "Treasure"],
@@ -244,7 +244,7 @@ fn an_artifact_that_another_mana_ability_taps_is_left_for_it() {
 #[test]
 fn neither_as_few_nor_as_many_as_can_be_are_tapped_where_that_costs_more() {
     cr!("601.2g", "601.2h", "702.126a");
-    interp!("default-cost-helpers");
+    interp!("default-cost-helpers", "helpers-pay-before-a-treasure");
     let mut board = vec!["Treasure"; 10];
     board.extend(["Springleaf Drum", "Grizzly Bears"]);
     board.extend(["Wastes", "Underground River"]);
@@ -278,7 +278,11 @@ impl Rng {
 #[test]
 fn no_other_choice_leaves_a_cheaper_payment() {
     cr!("601.2g", "601.2h", "701.67a", "702.51a", "702.66a", "702.126a");
-    interp!("default-cost-helpers", "automatic-mana-payment");
+    interp!(
+        "default-cost-helpers",
+        "helpers-pay-before-a-treasure",
+        "automatic-mana-payment"
+    );
     const LANDS: [&str; 10] = [
         "Swamp",
         "Swamp",

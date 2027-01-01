@@ -10,13 +10,13 @@
 //! Vassal, "Sacrifice this creature: Add {B}{B}.") is in the graveyard by then, and can be
 //! exiled for delve too. When the cost can't be paid with the cards already there, or not with
 //! permanents tapped for mana alone, the payment is planned with those permanents' cards too
-//! ([`plan_with_fed_cards`]), and if it takes some, the mana abilities it uses are activated, as far
-//! as those permanents', before the cards are chosen: in the order planned, so that one that counts
-//! such a permanent makes its mana
-//! before that's sacrificed (Gaea's Cradle, then Blood Vassal). If one counts the cards there
-//! (Crypt of Agadeem), they're all activated before any is exiled ([`Ahead::counts_cards`]).
-//! Cards that another part of the cost needs (Underworld Breach's escape cost, "exiling three
-//! other cards from your graveyard") aren't exiled for delve ([`cost_order::spared`]).
+//! ([`plan_with_fed_cards`]), and if it takes some, the mana abilities it uses are activated, as
+//! far as those permanents', before the cards are chosen: in the order planned, so that one that
+//! counts such a permanent makes its mana before that's sacrificed (Gaea's Cradle, then Blood
+//! Vassal). If one counts the cards there (Crypt of Agadeem), they're all activated before any is
+//! exiled ([`Ahead::counts_cards`]). Cards that another part of the cost needs (Underworld
+//! Breach's escape cost, "exiling three other cards from your graveyard") aren't exiled for delve
+//! ([`cost_order::spared`]).
 //!
 //! The exiled cards are recorded in `CastInfo::delved`: they're the cards "exiled with"
 //! the spell and the permanent it becomes (Murktide Regent), found with
@@ -89,8 +89,9 @@ impl KeywordRules for Delve {
             fewer.find_map(|n| fed(g, n, instead))
         };
         let unfed = |g: &Game| plan_with_cards_there(g, p, spell, &chars, &method, cost, there);
-        // The payment that needs such cards; or the one that does without them, and one that takes
-        // some instead, if permanents tapped for mana aren't enough.
+        // The payment that needs such cards; or the one that does without them, and if that doesn't
+        // only tap permanents for mana, one that takes some: Blood Vassal sacrificed for {B}{B} and
+        // exiled for {1} rather than 3 life paid.
         let mut known: Vec<Ahead> = fed(g, there, false).into_iter().collect();
         if known.is_empty() {
             match unfed(g) {
@@ -441,16 +442,16 @@ fn planned(
 struct Judged {
     /// Whether there's one.
     check_only: bool,
-    /// To be made instead of one without such cards.
+    /// One that takes such a card although the cost can be paid without.
     instead: bool,
 }
 
 /// CR 601.2g-h: a payment of `spell`'s total cost `cost` that exiles the `there` cards of
 /// `p`'s graveyard for delve and also cards the payment's own mana abilities put there
-/// first ([`fed_by_mana_abilities`]). `None` if the cost can be paid without them (but for one to be
-/// made `instead`), or if no such payment is found. Whether the spell can be cast and how it's paid
-/// for are both decided with this, so a cast that's offered can be paid for (but for mana that may be
-/// spent only on some spells, which the check, `check_only`, counts for any: register
+/// first ([`fed_by_mana_abilities`]). `None` if the cost can be paid without them (but for one
+/// `instead`), or if no such payment is found. Whether the spell can be cast and how it's paid
+/// for are both decided with this, so a cast that's offered can be paid for (but for mana that may
+/// be spent only on some spells, which the check, `check_only`, counts for any: register
 /// `castability-is-optimistic`).
 #[allow(clippy::too_many_arguments)]
 fn plan_with_fed_cards(
@@ -471,19 +472,23 @@ fn plan_with_fed_cards(
     }
     let mut spend = spend_context(g, p, spell, chars, method, cost, KeywordKind::Delve);
     spend.check_only = judged.check_only;
-    let need = less(m, there);
     let any = SpendContext {
         any_payment: true,
         ..spend.clone()
     };
-    let unneeded = || planned(g, p, spell, cost, &need, &any, there, vec![]).is_some();
+    let unfed = less(m, there);
+    let unneeded = || planned(g, p, spell, cost, &unfed, &any, there, vec![]).is_some();
     if !judged.instead && unneeded() {
         return None;
     }
+    let one = u32::from(judged.instead);
+    let need = less(m, there + one);
+    spend.mana_paid_otherwise |= judged.instead;
     let (plan, spend) = loop {
         spend.fed = FedToDelve {
             permanents: permanents.clone(),
-            generic: left as usize,
+            generic: (left - one) as usize,
+            one: judged.instead,
             ..Default::default()
         };
         let (plan, with) = planned(g, p, spell, cost, &need, &spend, there, vec![])?;
@@ -571,8 +576,9 @@ fn plan_exiling(
 
 /// The default choice: no cards if permanents tapped for mana pay the cost; else the fewest of
 /// `cards`, the first ones that the mana abilities paying the rest don't need, that have the rest
-/// paid at the lowest price ([`at_the_least`]), judged as the payment will be (`spend`), or failing that roughly (what restricts mana
-/// ignored: something else may help pay, or the permission the spell is cast with may allow more).
+/// paid at the lowest price ([`at_the_least`]), judged as the payment will be (`spend`), or failing
+/// that roughly (what restricts mana ignored: something else may help pay, or the permission the
+/// spell is cast with may allow more).
 fn default_choice(
     g: &Game,
     p: PlayerId,

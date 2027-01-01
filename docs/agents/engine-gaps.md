@@ -3451,16 +3451,19 @@ All S, and older than the item.
 - **Eight questions not fetched**: 6477, 6514, 6670, 6886, 7167, 7233, 7419 and 7758 (the site refused further requests, HTTP 429). They stay
   `open` in `docs/rulesguru/index.tsv` and in batch `rg-11`; how to ask for them: `docs/agents/items/rulesguru.md`.
 
-## Left by mana-payment-question (Dec 30)
+## Left by mana-payment-question (Dec 30, reviewed Jan 1)
 
-- **What's sacrificed to feed another part of the cost isn't named among a payment's prices** (S; `mana_abilities/payments.rs`): where delve, escape or a
-  part that exiles cards from the graveyard counts on the card of a permanent sacrificed for its mana, the payments offered are those that leave such a
-  card, each by what its mana costs, but not what the part then exiles.
 - **What convoke, improvise and delve pay is settled before the payments are offered** (S-M): the player is asked first what to tap or exile, then which
   payment is made of the rest. One question with both ("tap Goblin Piker" beside "1 life for Mana Confluence") would need creatures, artifacts and
-  cards as sources beside the mana abilities.
-- **A payment that takes one of several objects doesn't say which** (XS): a mana ability that sacrifices one of many creatures (Ashnod's Altar) is offered
-  as such, and which one is asked as it's activated, as it is without the question.
+  cards as sources beside the mana abilities. (Delve asks the other way round where a payment is offered that exiles the card of a permanent sacrificed
+  for its own mana, as that has to be there first.)
+- **Of 3,500 random small boards with a mana ability that costs mana, or a card fed to delve or to another part of the cost, about one has a default that
+  gives up more than it needs, or doesn't offer a cost that can be paid** (S each; `MTG_FED_SEED=<seed> MTG_FED_BOARDS=1` with
+  `tests/cr/r601_002g_filters_and_fed_cards_on_small_boards.rs`). Four in seven have a Nykthos, Shrine to Nyx, which counts a permanent that's sacrificed for
+  its mana (seeds 635, 11037, 13893, 29462; two Shrines: 635, 105217). Seed 10846: a cheaper payment would change two things at once, one creature
+  sacrificed for two mana rather than one for one mana and 1 life (`cheapest` in `mana_abilities.rs` changes one; where the player is asked, both are
+  offered, the cheaper first). Seed 14339: eight mana only with Golgari Signet, Guild Globe and the card of Skull of Ramos for delve isn't offered.
+  Seed 17147: Kaleidostone and Golgari Signet with Blood Vassal's card.
 
 ## Left by the review of deep-review-dec25-3 (Dec 31), older than the item; no card has the wording
 

@@ -163,7 +163,7 @@ fn tapped_equipment_still_applies_battle_at_the_bridge() {
 #[test]
 fn an_artifact_tapped_or_sacrificed_for_mana_cant_also_improvise() {
     cr!("702.126a", "601.2g", "601.2h");
-    interp!("default-cost-helpers");
+    interp!("default-cost-helpers", "helpers-pay-before-a-treasure");
     ruling!(
         "Reverse Engineer",
         "If an artifact you control has a mana ability with {T} in the cost, activating that ability while casting a spell with improvise will result in the artifact being tapped when you pay the spell's costs. You won't be able to tap it again for improvise."

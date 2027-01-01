@@ -59,6 +59,7 @@ fn left(t: &TestGame, name: &str) -> usize {
     t.named_on_battlefield(name).len()
 }
 
+const PETAL: &str = "sacrifice Lotus Petal";
 const CAVES: &str = "1 damage from Caves of Koilos";
 const CITY: &str = "1 damage from City of Brass";
 const PET: &str = "sacrifice Blood Pet";
@@ -418,6 +419,58 @@ fn more_may_be_sacrificed_for_a_card_to_be_exiled_than_the_fewest() {
 }
 
 #[test]
+fn a_permanent_sacrificed_for_its_mana_and_exiled_for_delve_is_a_payment() {
+    cr!("601.2g", "601.2h", "605.3a", "702.66a");
+    interp!("automatic-mana-payment", "default-cost-helpers");
+    // Gurmag Angler ({6}{B}) with three Mana Confluences and Blood Vassal ("Sacrifice this creature:
+    // Add {B}{B}."). With four Wastes, three mana are missing: 3 life, or the Vassal's two and its
+    // card, which costs no life.
+    let angler = |wastes: usize, more: &[&str], graveyard: &[&str], k: usize| {
+        let mut t = main_phase(&["Mana Confluence"; 3]);
+        t.lands(P0, "Wastes", wastes);
+        t.battlefield(P0, "Blood Vassal");
+        for name in more {
+            t.battlefield(P0, name);
+        }
+        for name in graveyard {
+            t.graveyard(P0, name);
+        }
+        t.answer(P0, DecisionKind::Payment, Answer::Index(k));
+        let angler = t.hand(P0, "Gurmag Angler");
+        t.cast(P0, angler).go();
+        t
+    };
+    let vassal = "sacrifice Blood Vassal";
+    for k in [0, 1] {
+        let t = angler(4, &[], &[], k);
+        assert_eq!(options(&t), ["pay 3 life", vassal]);
+        assert_eq!(t.life(P0), if k == 0 { 17 } else { 20 });
+        assert_eq!(t.in_exile("Blood Vassal"), k == 1);
+        assert_eq!(left(&t, "Blood Vassal"), 1 - k);
+    }
+    // A card that's in the graveyard already pays one of them either way.
+    for k in [0, 1] {
+        let t = angler(4, &[], &["Shock"], k);
+        assert_eq!(options(&t), ["pay 2 life", vassal]);
+        assert_eq!(t.life(P0), if k == 0 { 18 } else { 20 });
+        assert!(t.in_exile("Shock"));
+    }
+    // Lotus Petal's mana and card pay two.
+    for k in [0, 1, 2] {
+        let t = angler(3, &["Lotus Petal"], &["Shock"], k);
+        let petal = format!("pay 1 life and {PETAL}");
+        assert_eq!(options(&t), [&petal, "pay 3 life", vassal]);
+        assert_eq!(t.life(P0), [19, 17, 20][k]);
+        let gone = [left(&t, "Lotus Petal"), left(&t, "Blood Vassal")];
+        assert_eq!(gone, [[0, 1], [1, 1], [1, 0]][k]);
+    }
+    // Nothing is asked where lands and the cards there pay for all of it.
+    let t = angler(6, &["Swamp"], &[], 0);
+    assert_eq!(options(&t), [""; 0]);
+    assert_eq!((left(&t, "Blood Vassal"), t.life(P0)), (1, 20));
+}
+
+#[test]
 fn a_mana_abilitys_own_cost_is_paid_for_as_it_was_planned() {
     cr!("601.2g", "605.3a", "605.3b");
     interp!("automatic-mana-payment");
@@ -449,12 +502,67 @@ fn a_mana_abilitys_own_cost_is_paid_for_as_it_was_planned() {
     }
 }
 
-// --- What a mana ability has become of its permanent later ----------------------------------------
+// --- What's taken of a permanent that stays ---------------------------------------------------------
+
+#[test]
+fn what_stays_pays_before_what_is_used_up_for_its_mana() {
+    cr!("601.2g", "605.3a");
+    interp!("what-stays-pays-before-a-treasure");
+    let with = |board: &[&str], counters: u32, k: usize| {
+        let mut t = main_phase(board);
+        t.battlefield(P0, "Lotus Petal");
+        if let [mine, ..] = t.named_on_battlefield("Gemstone Mine")[..] {
+            let of = &mut t.g.objects[mine.0 as usize].counters;
+            of.insert("mining".into(), counters);
+        }
+        t.g.players[P0.idx()].counters.insert("energy".into(), 1);
+        let options = pay(&mut t, "{W}", k);
+        (options, left(&t, "Lotus Petal"))
+    };
+    for (board, what) in [
+        // "{T}, Remove a mining counter from this land: Add one mana of any color. If there are no
+        // mining counters on this land, sacrifice it."
+        (
+            &["Gemstone Mine"][..],
+            "remove a mining counter from Gemstone Mine",
+        ),
+        // "{T}, Pay {E}: Add one mana of any color."
+        (&["Aether Hub"], "pay 1 energy"),
+        // "{T}, Tap an untapped creature you control: Add one mana of any color."
+        (&["Springleaf Drum", "Memnite"], "tap Memnite"),
+        // "{T}: Add {W} or {U}. This land doesn't untap during your next untap step."
+        (
+            &["Thalakos Lowlands"],
+            "leave Thalakos Lowlands tapped in your next untap step",
+        ),
+        // "{T}: Add one mana of any color. During your next untap step, as you untap your
+        // permanents, return this land to its owner's hand."
+        (
+            &["Undiscovered Paradise"],
+            "return Undiscovered Paradise to its owner's hand in your next untap step",
+        ),
+    ] {
+        for k in [0, 1] {
+            assert_eq!(with(board, 2, k), (vec![what.into(), PETAL.into()], 1 - k));
+        }
+    }
+    // The last counter takes the land with it; and Rainbow Vale goes to an opponent ("An opponent
+    // gains control of this land at the beginning of the next end step."). Those come after damage.
+    let last = "remove a mining counter from Gemstone Mine and sacrifice Gemstone Mine";
+    let given = "give an opponent Rainbow Vale at the beginning of the next end step";
+    for (land, what) in [("Gemstone Mine", last), ("Rainbow Vale", given)] {
+        let (options, _) = with(&[land, "Caves of Koilos"], 1, 0);
+        assert_eq!(options, [PETAL, CAVES, what]);
+    }
+}
 
 #[test]
 fn a_land_that_wont_untap_is_a_price() {
     cr!("601.2g", "502.3", "605.3a");
-    interp!("automatic-mana-payment");
+    interp!(
+        "automatic-mana-payment",
+        "what-stays-pays-before-a-treasure"
+    );
     for land in ["Thalakos Lowlands", "Veldt"] {
         let kept = format!("leave {land} tapped in your next untap step");
         // A Plains does without.
@@ -485,7 +593,10 @@ fn a_land_that_wont_untap_is_a_price() {
 #[test]
 fn a_land_that_is_returned_or_given_away_is_a_price() {
     cr!("601.2g", "605.3a", "502.3", "603.7a");
-    interp!("automatic-mana-payment");
+    interp!(
+        "automatic-mana-payment",
+        "what-stays-pays-before-a-treasure"
+    );
     // "During your next untap step, as you untap your permanents, return this land to its owner's
     // hand."
     let returned = "return Undiscovered Paradise to its owner's hand in your next untap step";
@@ -537,7 +648,7 @@ fn the_player_is_told_where_there_may_be_other_payments() {
 #[test]
 fn no_more_creatures_are_sacrificed_than_waterbending_leaves_needed() {
     cr!("701.67a", "601.2g", "601.2h", "602.2b");
-    interp!("default-cost-helpers");
+    interp!("default-cost-helpers", "helpers-pay-before-a-treasure");
     // "Waterbend {X}" for 24, with four Islands, ten Llanowar Elves, Thermopod ("Sacrifice a
     // creature: Add {R}.") and Katara: Thermopod, Katara and two Elves are tapped for {4}, the eight
     // other Elves tapped for {G} and then sacrificed for {R}. (Where only the numbers near the

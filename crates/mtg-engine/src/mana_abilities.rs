@@ -4475,8 +4475,8 @@ fn plan_mana(
     reserve: Option<ObjectId>,
 ) -> Option<Plan> {
     let mut reqs: Vec<Req> = Vec::new();
-    for (i, (_, n)) in spend.fed.needed.iter().enumerate() {
-        reqs.extend(std::iter::repeat_n(Req::Card(i), *n));
+    for (i, n) in spend.fed.parts().enumerate() {
+        reqs.extend(std::iter::repeat_n(Req::Card(i), n));
     }
     reqs.extend(expand(cost, spend.x_spend)?);
     // No mana may be spent: neither the pool's nor any mana ability's (only life pays).
@@ -4505,17 +4505,23 @@ fn plan_mana(
     // paid with what's planned for it.)
     let as_planned = spend.check_only || spend.any_payment || g.mana_planned.is_some();
     let cheaper = |plan: &Plan| {
-        if as_planned || price::is_trivial(plan) {
+        if as_planned || price::is_trivial(plan) || could_activate(g, p) == 0 {
             return None;
         }
         let price = Price::of(g, p, plan, spend);
-        let one = plan_with_cheaper_filter(g, p, &reqs, spend, reserve, &sources_for, price);
+        let mut g = g.clone();
+        let new = || StepsLeft::new(&g, p, STEPS_FOR_CHEAPER);
+        let steps = g.special.steps_left.clone().unwrap_or_else(new);
+        g.special.steps_left = Some(steps);
+        g.special.short_search = true;
+        let one = plan_with_cheaper_filter(&g, p, &reqs, spend, reserve, &sources_for, price);
         let known = one.as_ref().unwrap_or(plan);
         // (That one pays no symbol with life.)
         let life = reqs.iter().any(|r| r.life(&spend.pay_life_for).is_some());
         let not_looked_for = if life { 1 } else { 2 };
-        let others = g.special.payment_limits.allow_any() && could_activate(g, p) >= not_looked_for;
-        let less = || plan_with_nothing_as_dear(g, p, cost, spend, reserve, known, life);
+        let others =
+            g.special.payment_limits.allow_any() && could_activate(&g, p) >= not_looked_for;
+        let less = || plan_with_nothing_as_dear(&g, p, cost, spend, reserve, known, life);
         others.then(less).flatten().or(one)
     };
     let with_filters = || {
@@ -4534,11 +4540,15 @@ fn plan_mana(
     as_it_works(g, p, plan, spend, reserve).or_else(with_filters)
 }
 
+/// How many symbols are tried in all for a payment with mana abilities that cost mana that costs
+/// less than the one there is ([`plan_with_cheaper_filter`], [`plan_with_nothing_as_dear`]).
+const STEPS_FOR_CHEAPER: usize = 1500;
+
 /// A payment of `cost` that costs less than `plan` as nothing in it costs as much as what costs the
-/// most in `plan` ([`price::level`]), or as no life is paid for a symbol where that kills the player.
-/// Several mana abilities that cost mana are planned together only
-/// where the cost can't be paid otherwise ([`plan_with_filters`]): Izzet and Golgari Signet, rather
-/// than Composite Golem sacrificed for {U}{R}{B}{G}. (`life`: it may pay for some of the symbols.)
+/// most in `plan` ([`price::level`]), or as no life is paid for a symbol where that kills the
+/// player. Several mana abilities that cost mana are planned together only where the cost can't be
+/// paid otherwise ([`plan_with_filters`]): Izzet and Golgari Signet, rather than Composite Golem
+/// sacrificed for {U}{R}{B}{G}. (`life`: it may pay for some of the symbols.)
 fn plan_with_nothing_as_dear(
     g: &Game,
     p: PlayerId,
@@ -4950,15 +4960,14 @@ fn units_for(
 /// What the card of the permanent that `s` sacrifices may be exiled for, if anything, once it's
 /// in the graveyard.
 fn card_use(s: &ManaSource, fed: &FedToDelve) -> Option<CardUse> {
-    let parts = fed.needed.iter().enumerate();
-    let card = CardUse {
-        // (Not of one that takes another object too: register `default-cost-helpers`.)
-        delve: s.sac_count + s.tap_count == 0 && fed.permanents.contains(&s.obj),
-        parts: parts
-            .filter(|(_, (pool, _))| pool.contains(&s.obj))
-            .map(|(i, _)| i)
-            .collect(),
+    // (Not of one that takes another object too: register `default-cost-helpers`.)
+    let delve = s.sac_count + s.tap_count == 0 && fed.permanents.contains(&s.obj);
+    let takes = |i: &usize| match *i < fed.needed.len() {
+        true => fed.accepted_by(*i).contains(&s.obj),
+        false => delve,
     };
+    let parts = (0..fed.parts().count()).filter(takes).collect();
+    let card = CardUse { delve, parts };
     let feeds = s.sacrifices() && !s.exiles() && (card.delve || !card.parts.is_empty());
     feeds.then_some(card)
 }

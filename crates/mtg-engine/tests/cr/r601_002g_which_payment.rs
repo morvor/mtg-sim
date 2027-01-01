@@ -598,7 +598,7 @@ fn judging_what_can_be_cast_asks_nothing() {
 #[test]
 fn creatures_convoke_before_life_and_a_petal_pay() {
     cr!("702.51a", "601.2g", "601.2h");
-    interp!("default-cost-helpers");
+    interp!("default-cost-helpers", "helpers-pay-before-a-treasure");
     // {2}{R}{R} with two Mountains: the two Pikers rather than 1 life and the Petal.
     let mut t = main_phase();
     t.lands(P0, "Mountain", 2);
@@ -634,7 +634,7 @@ fn creatures_convoke_before_life_and_a_petal_pay() {
 #[test]
 fn cards_are_delved_before_life_and_a_petal_pay() {
     cr!("702.66a", "601.2g", "601.2h");
-    interp!("default-cost-helpers");
+    interp!("default-cost-helpers", "helpers-pay-before-a-treasure");
     // {5}{G} with two Forests and four cards in the graveyard: all four.
     let mut t = main_phase();
     t.lands(P0, "Forest", 2);
@@ -654,7 +654,7 @@ fn cards_are_delved_before_life_and_a_petal_pay() {
 #[test]
 fn artifacts_improvise_before_a_petal_is_sacrificed() {
     cr!("702.126a", "601.2g", "601.2h");
-    interp!("default-cost-helpers");
+    interp!("default-cost-helpers", "helpers-pay-before-a-treasure");
     // {2}{U} with two Islands: the Petal is tapped for {1}, not sacrificed.
     let mut t = main_phase();
     t.lands(P1, "Forest", 2);
@@ -671,7 +671,7 @@ fn artifacts_improvise_before_a_petal_is_sacrificed() {
 #[test]
 fn creatures_are_tapped_for_heirloom_epic_before_a_petal_is_sacrificed() {
     cr!("602.2b", "601.2g", "601.2h");
-    interp!("default-cost-helpers");
+    interp!("default-cost-helpers", "helpers-pay-before-a-treasure");
     let mut t = main_phase();
     t.lands(P0, "Wastes", 3);
     let epic = t.battlefield(P0, "Heirloom Epic");

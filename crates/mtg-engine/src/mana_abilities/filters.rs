@@ -96,8 +96,9 @@ fn to_plan_with_one(
 }
 
 /// A payment of `reqs` with a mana ability that costs mana, where the best one known has a
-/// `price` beyond tapped permanents: the first that costs less. Not where life may pay for the symbols of a color ("For each {B} in a cost, you may pay
-/// 2 life rather than pay that mana"); no Phyrexian symbol is paid with life.
+/// `price` beyond tapped permanents: the first that costs less. Not where life may pay for the
+/// symbols of a color ("For each {B} in a cost, you may pay 2 life rather than pay that mana"); no
+/// Phyrexian symbol is paid with life.
 pub(super) fn plan_with_cheaper_filter(
     g: &Game,
     p: PlayerId,
@@ -804,7 +805,7 @@ fn once_fed(
     for (s, _) in begun.iter().filter(|(s, _)| s.delved) {
         let card = card_use(s, &spend.fed)?;
         let left = card.parts.iter().filter(|i| reqs.contains(&Req::Card(**i)));
-        let paid = match left.min_by_key(|i| spend.fed.needed[**i].0.len()) {
+        let paid = match left.min_by_key(|i| spend.fed.accepted_by(**i).len()) {
             Some(part) => Req::Card(*part),
             None if card.delve => {
                 spend.fed.generic = spend.fed.generic.checked_sub(1)?;
