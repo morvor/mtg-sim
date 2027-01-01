@@ -458,6 +458,7 @@ fn a_discovered_card_is_cast_with_any_of_its_characteristics_that_are_small_enou
     cr!("701.57a", "712.8b", "712.8c", "709.4b", "709.3", "716.3", "202.3d", "702.102a");
     release_note!("Franklin Richards, Ascendant", "f9c981e9");
     release_note!("Ashaya's Enduring Bond", "31acc1b9");
+    release_note!("Ashaya's Enduring Bond", "6c97d20a");
     const FRANKLIN: &str = "Franklin Richards, Ascendant";
     const BOND: &str = "Ashaya's Enduring Bond";
     supported(FRANKLIN);
@@ -476,6 +477,7 @@ fn a_discovered_card_is_cast_with_any_of_its_characteristics_that_are_small_enou
         (BANNER, 6, Some(&["Bruce Banner", "The Incredible Hulk"])),
         (BANNER, 5, Some(&["Bruce Banner"])),
         (BANNER, 3, Some(&["Bruce Banner"])),
+        (GIANT, 4, Some(&["Galvanic Giant"])),
         (GIANT, 6, Some(&["Galvanic Giant"])),
         (GIANT, 7, Some(&["Galvanic Giant", "Storm Reading"])),
         (GIANT, 3, None),
