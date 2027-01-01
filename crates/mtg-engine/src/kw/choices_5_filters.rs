@@ -44,8 +44,9 @@ pub fn keep_affected(var: crate::ability::Var) -> crate::ability::Effect {
 }
 
 /// `Condition::Custom` name: the player being iterated over is neither a player the spell
-/// that caused the ability to trigger ("that spell") targets nor the controller of a
-/// permanent it targets ("for each other opponent", Zevlor, Elturel Exile).
+/// that caused the ability to trigger ("that spell") targeted nor the controller of a
+/// permanent it targeted (`copy_rules::first_targets`; "for each other opponent", Zevlor,
+/// Elturel Exile).
 pub const NOT_THAT_SPELLS_TARGET_PLAYER: &str = "choices5:not the player that spell targets";
 /// `Effect::Custom` name: you choose the iterated player or a permanent they control that
 /// spell could target, and copy that spell, the copy targeting it (CR 707.10c).
@@ -216,16 +217,8 @@ impl KeywordRules for Choices5Filters {
                 return Some(false);
             };
             let spell = ctx.event.as_ref().and_then(|e| e.spell.or(e.object));
-            let targets: Vec<Entity> = spell
-                .and_then(|s| g.obj(s).stack.as_deref())
-                .map(|si| {
-                    si.chosen
-                        .iter()
-                        .flat_map(|m| m.targets.iter().flatten().copied())
-                        .collect()
-                })
-                .unwrap_or_default();
-            let named = targets.iter().any(|t| match t {
+            let targets = spell.map(|s| crate::copy_rules::first_targets(g, s, ctx));
+            let named = targets.iter().flatten().any(|t| match t {
                 Entity::Player(q) => *q == p,
                 Entity::Object(o) => g.obj(*o).controller == p,
             });
@@ -272,7 +265,7 @@ impl KeywordRules for Choices5Filters {
                     .as_ref()
                     .and_then(|e| e.spell.or(e.object))
                     .is_some_and(|s| {
-                        g.is_live(s)
+                        crate::copy_rules::copyable(g, s)
                             && crate::copy_rules::legal_for_each_target(g, s, Entity::Object(id))
                     }),
             ),

@@ -322,8 +322,9 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
     let gone = something_there(g, first, ctx) == Some(false);
     // (A life gain that's one part of what's offered "simply has no effect", Leyline of
     // Punishment's rulings; nor does the untapping of "you may untap it and remove it from
-    // combat", Gustcloak Harrier, for a creature that's untapped already, or a counter put on
-    // what can't have it. What an "if" among them will do isn't known yet.)
+    // combat", Gustcloak Harrier, for a creature that's untapped already, a counter put on
+    // what can't have it, or the transforming of "you may remove those counters and transform
+    // it", Primal Amulet, for a Clone of it. What an "if" among them will do isn't known yet.)
     let may_do_nothing = match first {
         Effect::If { .. } => true,
         // ("You may exile it and collect evidence 4. If you do, ...", Lamplight Phoenix: not one
@@ -335,7 +336,7 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
         | Effect::CountersFromAmong { to: Some(_), .. }
         | Effect::PutCountersOf { .. }
         | Effect::PutEventCounters { .. } => true,
-        // (Nor what would be done to something that's gone.)
+        // (Nor what would be done to something that's gone, or can't be changed that way.)
         _ => gone,
     };
     if !may_do_nothing && !can_choose(g, first, ctx) {
@@ -1034,7 +1035,14 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                 let there = crate::counter_rules::removable_counters(g, x, kind.as_ref());
                 there.iter().map(|(_, n)| n).sum()
             };
-            (g.eval_sel(what, ctx).into_iter())
+            // (Of "a permanent you control", one with that many.)
+            let each = if all { 1 } else { n.max(1) };
+            enough(&crate::counter_rules::removable_choice(
+                g,
+                what,
+                kind.as_ref(),
+                each,
+            )) && (g.eval_sel(what, ctx).into_iter())
                 .all(|x| x.object().is_none_or(|o| g.is_live(o)) && (all || count(x) >= n))
         }
         // "You may remove three quest counters from among permanents you control": with that many

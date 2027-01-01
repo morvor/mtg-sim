@@ -124,6 +124,12 @@ fn double_faced_card(o: &GameObject) -> Option<&Arc<CardDef>> {
     })
 }
 
+/// The same of a component that has one of the two faces up: a face-down one has neither, and
+/// can't transform (CR 712.12a).
+fn with_a_face_up(o: &GameObject) -> Option<&Arc<CardDef>> {
+    double_faced_card(o).filter(|_| !o.face_down)
+}
+
 /// The characteristics a component contributes (its printed ones, CR 731.2a): those of
 /// the face it has up — a double-faced component turned to its other face (CR 731.2i).
 fn component_chars(g: &Game, c: ObjectId) -> Characteristics {
@@ -306,6 +312,21 @@ fn refresh(g: &mut Game, id: ObjectId) {
     g.dirty = true;
 }
 
+/// The faces that are up of the double-faced components of a merged permanent whose
+/// characteristics `has` holds for.
+pub fn faces_up(g: &Game, id: ObjectId, has: impl Fn(&Characteristics) -> bool) -> Vec<FaceState> {
+    let up = |c: ObjectId| {
+        with_a_face_up(g.obj(c))?;
+        has(&component_chars(g, c)).then(|| match g.obj(c).face {
+            FaceState::Back => FaceState::Back,
+            _ => FaceState::Front,
+        })
+    };
+    (physical_components(g, id).into_iter())
+        .filter_map(up)
+        .collect()
+}
+
 /// Whether `id` contains a component that's a double-faced card or token (CR 731.2j).
 fn has_double_faced_component(g: &Game, id: ObjectId) -> bool {
     physical_components(g, id)
@@ -405,46 +426,32 @@ pub fn turned_face(g: &mut Game, id: ObjectId, face_down: bool) {
     refresh(g, id);
 }
 
-/// The double-faced components of the merged permanent `id` that turn over as it transforms or
-/// converts, each with the face that comes up (CR 731.2i): those whose other face isn't an
-/// instant or a sorcery (CR 701.27e).
-fn turning_components(g: &Game, id: ObjectId) -> Vec<(ObjectId, FaceState)> {
-    let turned = |c: ObjectId| {
-        let card = double_faced_card(g.obj(c))?;
-        let (new_face, idx) = match g.obj(c).face {
+/// The double-faced components of a merged permanent that transforming or converting it turns to
+/// their other face, with that face (CR 731.2i): not one that's face down (CR 712.12a), nor one
+/// whose other face is an instant or a sorcery (CR 701.27e). What says that the permanent can't
+/// transform is asked by [`crate::transform_rules::can_transform_by`].
+pub fn transforming_components(g: &Game, id: ObjectId) -> Vec<(ObjectId, FaceState)> {
+    let other = |c: ObjectId| {
+        let co = g.obj(c);
+        let card = with_a_face_up(co)?;
+        let (new_face, idx) = match co.face {
             FaceState::Back => (FaceState::Front, 0),
             _ => (FaceState::Back, 1),
         };
         let types = &card.faces[idx].chars.card_types;
-        let stays = types.contains(CardType::Instant) || types.contains(CardType::Sorcery);
-        (!stays).then_some((c, new_face))
+        let spell = types.contains(CardType::Instant) || types.contains(CardType::Sorcery);
+        (!spell).then_some((c, new_face))
     };
-    let components = physical_components(g, id);
-    components.into_iter().filter_map(turned).collect()
-}
-
-/// Whether the merged permanent `id` has a component that turns over as it transforms (CR
-/// 731.2i). What says that it can't transform is asked by
-/// [`crate::transform_rules::can_transform_by`].
-pub fn has_turning_component(g: &Game, id: ObjectId) -> bool {
-    !turning_components(g, id).is_empty()
-}
-
-/// The face that is up of the permanent `id`, for an ability that asks whether "this permanent is
-/// front face up" (or back; CR 702.145): of a merged permanent, its double-faced component's
-/// (register `merged-permanent-is-face-up-as-its-double-faced-card`).
-pub fn face_up(g: &Game, id: ObjectId) -> FaceState {
-    let double_faced = |c: &ObjectId| double_faced_card(g.obj(*c)).is_some();
-    let components = physical_components(g, id);
-    let shown = components.into_iter().find(double_faced).unwrap_or(id);
-    g.obj(shown).face
+    (physical_components(g, id).into_iter())
+        .filter_map(other)
+        .collect()
 }
 
 /// CR 731.2i: transforming (or converting) a merged permanent turns each of its
 /// double-faced components that can transform to its other face. Returns true if any
 /// did.
 pub fn transform_merged(g: &mut Game, id: ObjectId) -> bool {
-    let turning = turning_components(g, id);
+    let turning = transforming_components(g, id);
     if turning.is_empty() {
         return false;
     }

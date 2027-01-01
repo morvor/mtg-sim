@@ -5605,7 +5605,9 @@ impl Game {
             CostPart::ReturnSelfToHand => so.is_some_and(|o| o.zone == Zone::Battlefield),
             CostPart::RemoveCounters { kind, count } => {
                 let n = self.eval_value(count, ctx).max(0) as u32;
-                so.is_some_and(|o| o.counter(kind) >= n)
+                so.is_some_and(|o| {
+                    crate::counter_rules::removable_from(self, o.id, Some(kind)) >= n
+                })
             }
             CostPart::RemoveCountersFromAmong {
                 kind,
@@ -5616,10 +5618,7 @@ impl Game {
                 let total: u32 = self
                     .objects_matching(filter, ctx)
                     .into_iter()
-                    .map(|o| match kind {
-                        Some(k) => self.obj(o).counter(k),
-                        None => self.obj(o).counters.values().sum(),
-                    })
+                    .map(|o| crate::counter_rules::removable_from(self, o, kind.as_ref()))
                     .sum();
                 total >= n
             }
@@ -5690,12 +5689,8 @@ impl Game {
             } => {
                 let n = self.eval_value(count, ctx).max(0) as u32;
                 self.objects_matching(filter, ctx).into_iter().any(|o| {
-                    let ob = self.obj(o);
-                    ob.controller == p
-                        && match kind {
-                            Some(k) => ob.counter(k),
-                            None => ob.counters.values().sum(),
-                        } >= n
+                    self.obj(o).controller == p
+                        && crate::counter_rules::removable_from(self, o, kind.as_ref()) >= n
                 })
             }
             CostPart::ExertSelf => so.is_some(),
@@ -6745,16 +6740,10 @@ impl Game {
                 let n = self.eval_value(count, ctx).max(0) as u32;
                 for _ in 0..n {
                     let kinds_on = |g: &Game, o: ObjectId| -> Vec<CounterKind> {
-                        let ob = g.obj(o);
-                        match kind {
-                            Some(k) => (ob.counter(k) > 0).then(|| k.clone()).into_iter().collect(),
-                            None => ob
-                                .counters
-                                .iter()
-                                .filter(|(_, n)| **n > 0)
-                                .map(|(k, _)| k.clone())
-                                .collect(),
-                        }
+                        let there = Entity::Object(o);
+                        let there =
+                            crate::counter_rules::removable_counters(g, there, kind.as_ref());
+                        there.into_iter().map(|(k, _)| k).collect()
                     };
                     let cands: Vec<ObjectId> = self
                         .objects_matching(filter, ctx)
@@ -6931,12 +6920,8 @@ impl Game {
             } => {
                 // One permanent, then each counter's kind (CR 118.3).
                 let n = self.eval_value(count, ctx).max(0) as u32;
-                let total = |g: &Game, o: ObjectId| -> u32 {
-                    let ob = g.obj(o);
-                    match kind {
-                        Some(k) => ob.counter(k),
-                        None => ob.counters.values().sum(),
-                    }
+                let total = |g: &Game, o: ObjectId| {
+                    crate::counter_rules::removable_from(g, o, kind.as_ref())
                 };
                 let cands: Vec<ObjectId> = self
                     .objects_matching(filter, ctx)
@@ -6962,13 +6947,11 @@ impl Game {
                 for _ in 0..n {
                     let kinds: Vec<CounterKind> = match kind {
                         Some(k) => vec![k.clone()],
-                        None => self
-                            .obj(o)
-                            .counters
-                            .iter()
-                            .filter(|(_, c)| **c > 0)
-                            .map(|(k, _)| k.clone())
-                            .collect(),
+                        None => {
+                            let there = Entity::Object(o);
+                            let there = crate::counter_rules::removable_counters(self, there, None);
+                            there.into_iter().map(|(k, _)| k).collect()
+                        }
                     };
                     if kinds.is_empty() {
                         return bad("not enough counters");

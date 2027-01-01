@@ -73,7 +73,7 @@ pub fn can_transform_by(g: &Game, id: ObjectId, day_night: bool) -> bool {
     }
     // CR 731.2i: a merged permanent isn't double-faced, but its components may be.
     if crate::merge::is_merged(g, id) {
-        return crate::merge::has_turning_component(g, id);
+        return !crate::merge::transforming_components(g, id).is_empty();
     }
     let Some(card) = o.card.as_ref() else {
         return false;

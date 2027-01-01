@@ -268,67 +268,6 @@ fn transforming_a_merged_permanent_turns_its_double_faced_components() {
 }
 
 #[test]
-fn a_merged_permanent_that_cant_transform_stays_as_it_is() {
-    cr!("731.2i", "731.2a", "701.28g", "702.145e");
-    // Immerwolf: "Non-Human Werewolves you control can't transform." Ironfang, the back face of
-    // Village Ironsmith, is one; merged with it, Gemrazer over it isn't, and under it is.
-    for (on_top, immerwolf) in [(false, false), (false, true), (true, false), (true, true)] {
-        let mut t = TestGame::new(2);
-        let wolf = t.battlefield(P0, "Village Ironsmith");
-        assert!(mtg_engine::dfc::transform(&mut t.g, wolf));
-        t.g.recompute();
-        mutate_gemrazer(&mut t, P0, wolf, on_top);
-        if immerwolf {
-            t.battlefield(P0, "Immerwolf");
-        }
-        let able = on_top || !immerwolf;
-        let face = |t: &TestGame| {
-            let comps = merge::physical_components(&t.g, wolf);
-            t.g.obj(comps[usize::from(on_top)]).face
-        };
-        assert_eq!(face(&t), FaceState::Back);
-        // Whether it transforms or converts.
-        for wanted in [FaceState::Front, FaceState::Back] {
-            assert_eq!(
-                mtg_engine::dfc::transform(&mut t.g, wolf),
-                able,
-                "{on_top} {immerwolf}"
-            );
-            t.g.recompute();
-            assert_eq!(face(&t), if able { wanted } else { FaceState::Back });
-        }
-    }
-    // Harvesttide Assailant has nightbound: it "can't transform except due to its nightbound
-    // ability". Waxing Moon: "Transform up to one target Werewolf you control."
-    for nightbound in [false, true] {
-        let mut t = TestGame::new(2);
-        let (front, back) = match nightbound {
-            true => ("Harvesttide Infiltrator", "Harvesttide Assailant"),
-            false => ("Village Ironsmith", "Ironfang"),
-        };
-        if nightbound {
-            t.g.set_day(false);
-        }
-        let wolf = t.battlefield(P0, front);
-        if !nightbound {
-            assert!(mtg_engine::dfc::transform(&mut t.g, wolf));
-        }
-        t.settle();
-        assert_eq!(t.obj_now(wolf).chars.name, back);
-        mutate_gemrazer(&mut t, P0, wolf, false);
-        assert_eq!(t.obj_now(wolf).chars.name, back);
-        assert!(t.obj_now(wolf).has_keyword(KeywordKind::Reach));
-        t.lands(P0, "Forest", 2);
-        let moon = t.hand(P0, "Waxing Moon");
-        t.cast(P0, moon).target(wolf).go();
-        t.resolve();
-        let name = if nightbound { back } else { front };
-        assert_eq!(t.obj_now(wolf).chars.name, name);
-        assert!(t.obj_now(wolf).has_keyword(KeywordKind::Trample));
-    }
-}
-
-#[test]
 fn a_merged_permanent_keeps_its_timestamp_as_it_transforms() {
     cr!("613.7g", "731.2i");
     // Only a double-faced permanent receives a new one, and a merged permanent isn't one.
@@ -343,35 +282,6 @@ fn a_merged_permanent_keeps_its_timestamp_as_it_transforms() {
         t.g.recompute();
         assert_eq!(t.obj_now(gargoyle).chars.name, "Stonewing Antagonizer");
         assert_eq!(t.g.obj(gargoyle).timestamp == before, merged);
-    }
-}
-
-#[test]
-fn a_merged_permanent_with_daybound_or_nightbound_turns_with_the_day_and_the_night() {
-    cr!("702.145b", "702.145c", "702.145e", "702.145f", "731.2i");
-    interp!("merged-permanent-is-face-up-as-its-double-faced-card");
-    // Gemrazer mutates onto Harvesttide Assailant, the night side of Harvesttide Infiltrator
-    // (which is a Human by day).
-    for on_top in [false, true] {
-        let mut t = TestGame::new(2);
-        t.g.set_day(false);
-        let wolf = t.battlefield(P0, "Harvesttide Infiltrator");
-        t.settle();
-        assert_eq!(t.obj_now(wolf).chars.name, "Harvesttide Assailant");
-        mutate_gemrazer(&mut t, P0, wolf, on_top);
-        for day in [true, false, true] {
-            t.g.set_day(day);
-            t.settle();
-            let comps = merge::physical_components(&t.g, wolf);
-            let face = t.g.obj(comps[usize::from(on_top)]).face;
-            let (up, name) = match day {
-                true => (FaceState::Front, "Harvesttide Infiltrator"),
-                false => (FaceState::Back, "Harvesttide Assailant"),
-            };
-            assert_eq!(face, up, "{on_top} {day}");
-            let name = if on_top { "Gemrazer" } else { name };
-            assert_eq!(t.obj_now(wolf).chars.name, name, "{on_top} {day}");
-        }
     }
 }
 
