@@ -885,6 +885,7 @@ enum Plan {
     Discard {
         player: PlayerId,
         cards: Vec<ObjectId>,
+        random: bool,
     },
     /// Permanents to destroy, destroyed together with the other parts' (CR 608.2f).
     Destroy {
@@ -1232,6 +1233,7 @@ fn plan_choice_cost(
         _ => Plan::Discard {
             player: q,
             cards: pick,
+            random: false,
         },
     }
 }
@@ -1541,7 +1543,11 @@ fn plan_effect(
             // CR 101.4a: cards chosen in a hand stay face down until discarded.
             g.record_apnap_choice(q, cards.clone());
             earlier.used(q, &cards);
-            Plan::Discard { player: q, cards }
+            Plan::Discard {
+                player: q,
+                cards,
+                random: *random,
+            }
         }
         Effect::DealDamage { source, amount, to } => {
             let multi = matches!(source, Sel::All(_) | Sel::Union(_));
@@ -2625,13 +2631,20 @@ fn perform_plans(
     // 404.3).
     let mut discards: Vec<(usize, (PlayerId, ObjectId))> = Vec::new();
     for (i, plan) in plans.iter().enumerate() {
-        if let Some(Plan::Discard { player, cards }) = plan {
+        if let Some(Plan::Discard { player, cards, .. }) = plan {
             discards.extend(cards.iter().map(|c| (i, (*player, *c))));
         }
     }
     if !discards.is_empty() {
         let cards: Vec<(PlayerId, ObjectId)> = discards.iter().map(|(_, pc)| *pc).collect();
         let res = g.discard_together(&cards, ctx.source);
+        let random = |i: usize| matches!(plans[i], Some(Plan::Discard { random: true, .. }));
+        let at_random: Vec<bool> = discards.iter().map(|(i, _)| random(*i)).collect();
+        if at_random.contains(&true) {
+            let kept = |(n, r): (&Option<ObjectId>, &bool)| n.filter(|_| *r);
+            let done: Vec<_> = res.iter().zip(&at_random).map(kept).collect();
+            crate::random_acts::discarded(g, &cards, &done, ctx.source);
+        }
         for ((i, _), n) in discards.into_iter().zip(res) {
             if let Some(n) = n {
                 out[i].discarded.push(n);

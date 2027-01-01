@@ -534,6 +534,16 @@ impl Renderer<'_> {
                 parts.push(format!("pay {m}"));
             }
         }
+        // What's done for each of several age counters: "have an opponent gain 1 life twice".
+        if let Some((e, times)) = done_several_times(&c.parts) {
+            let s = self.effect_as_payment(e);
+            let times = match times {
+                2 => "twice".into(),
+                n => format!("{} times", number_word(n)),
+            };
+            parts.push(format!("{s} {times}"));
+            return join_list(&parts, "and");
+        }
         // The verb of the instruction that [`CostPart::And`] continues, once one has been met.
         let mut joined: Option<String> = None;
         for p in &c.parts {
@@ -554,27 +564,10 @@ impl Renderer<'_> {
                 }
                 CostPart::Tap => parts.push("tap ~".into()),
                 CostPart::Untap => parts.push("untap ~".into()),
-                // "have ~ deal 4 damage to [the player who pays]".
-                CostPart::Effect(e) => match &**e {
-                    Effect::DealDamage {
-                        source: Sel::This,
-                        amount,
-                        to: Sel::Players(PlayerRef::You),
-                    } => {
-                        let s = match amount {
-                            Value::Const(n) => format!("have ~ deal {n} damage to you"),
-                            v => {
-                                let v = self.value(v);
-                                format!("have ~ deal damage to you equal to {v}")
-                            }
-                        };
-                        parts.push(s);
-                    }
-                    _ => {
-                        let s = self.cost_part(p);
-                        parts.push(s);
-                    }
-                },
+                CostPart::Effect(e) => {
+                    let s = self.effect_as_payment(e);
+                    parts.push(s);
+                }
                 other => {
                     let s = self.cost_part(other);
                     // "pay {1} for each card revealed this way".
@@ -593,6 +586,36 @@ impl Renderer<'_> {
             }
         }
         join_list(&parts, "and")
+    }
+
+    /// A cost that's an effect, as what the player who pays it does: "have ~ deal 4 damage to [that
+    /// player]", "have an opponent gain 1 life".
+    fn effect_as_payment(&mut self, e: &Effect) -> String {
+        match e {
+            Effect::DealDamage {
+                source: Sel::This,
+                amount,
+                to: Sel::Players(PlayerRef::You),
+            } => {
+                return match amount {
+                    Value::Const(n) => format!("have ~ deal {n} damage to you"),
+                    v => format!("have ~ deal damage to you equal to {}", self.value(v)),
+                }
+            }
+            Effect::Seq(v) => {
+                if let [Effect::Choose {
+                    kind: ChoiceKind::Opponent,
+                    ..
+                }, act] = &v[..]
+                {
+                    if let Some((_, does, _)) = self.actor_vp(act) {
+                        return format!("have an opponent {does}");
+                    }
+                }
+            }
+            _ => {}
+        }
+        self.cost_part(&CostPart::Effect(Box::new(e.clone())))
     }
 
     /// An activated ability: "{cost}: {effect} {restrictions}".
@@ -970,6 +993,19 @@ impl OwnerYou for Filter {
             Filter::and(vec![self, Filter::OwnedBy(PlayerRel::You)])
         }
     }
+}
+
+/// The effect that the parts of a cost, joined into one instruction, all are, and how many of them
+/// there are: a cumulative upkeep's for several age counters
+/// (`cumulative_upkeep::expand_repeated`).
+fn done_several_times(parts: &[CostPart]) -> Option<(&Effect, i32)> {
+    let [first @ CostPart::Effect(e), rest @ ..] = parts else {
+        return None;
+    };
+    let said = format!("{first:?}");
+    let again = |x: &[CostPart]| matches!(x, [CostPart::And, p] if format!("{p:?}") == said);
+    let times = 1 + rest.len() / 2;
+    (times > 1 && rest.chunks(2).all(again)).then_some((&**e, times as i32))
 }
 
 /// Whether an activated ability uses its X anywhere but in a cost part's count: in its mana
