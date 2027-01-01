@@ -1627,10 +1627,15 @@ fn what_isnt_there_isnt_refused() {
     };
     fails(&bolts(&[]), "never came up");
     fails(&bolts(&[(A, Battlefield, "Mountain", 1)]), "never came up");
-    let on_top = &[(A, Library, "Lightning Bolt", 1)];
-    clean(&bolts(on_top));
-    let below = &[on_top[0], (A, Library, "Mountain", 1)];
-    fails(&bolts(below), "never came up");
+    // (On top of their library, if they see it there: Courser of Kruphix.)
+    let top = (A, Library, "Lightning Bolt", 1);
+    let courser = (A, Battlefield, "Courser of Kruphix", 1);
+    fails(&bolts(&[top]), "never came up");
+    clean(&bolts(&[top, courser]));
+    fails(
+        &bolts(&[top, (A, Library, "Mountain", 1), courser]),
+        "never came up",
+    );
     // (A creature that came this turn can't.)
     let text = "{T}: This creature deals 1 damage";
     let shoot = || {

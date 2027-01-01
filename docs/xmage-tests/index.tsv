@@ -704,7 +704,7 @@ cards/abilities/keywords/DevourTest#Wurm_NoDevour	pass
 cards/abilities/keywords/DevourTest#Wurm_OneDevour	pass		open: an answer nobody asked for
 cards/abilities/keywords/DevourTest#Wurm_ThreeDevour	pass		open: an answer nobody asked for
 cards/abilities/keywords/DevourTest#Wurm_TwoDevour	pass		open: an answer nobody asked for
-cards/abilities/keywords/DevourTest#hellionIllegalDevour	fail		the game didn't refuse Refused { seat: None, what: Choice(Some("Darksteel Relic")) } (it refused []); what never came up…
+cards/abilities/keywords/DevourTest#hellionIllegalDevour	pass		
 cards/abilities/keywords/DevourTest#hellionNoDevour	pass		
 cards/abilities/keywords/DevourTest#hellionOneDevour	pass		
 cards/abilities/keywords/DevourTest#hellionThreeDevour	pass		
@@ -3888,8 +3888,8 @@ cards/requirement/BecomeBlockTriggersMonteCarloAITest#test_AI_Block_KillAttacker
 cards/requirement/BecomeBlockTriggersMonteCarloAITest#test_AI_Block_NoBlockers	ignored		
 cards/requirement/BecomeBlockTriggersMonteCarloAITest#test_AI_CantBlockAgain	ignored		
 cards/requirement/BlockRequirementTest#testBreakerOfArmiesWithMenace	untranslated		a test expecting an error that isn't of the rules
-cards/requirement/BlockRequirementTest#testChallengerTrollAndOtherFourPowerCreaturesBlocks	pass		open: an illegal attack or block
-cards/requirement/BlockRequirementTest#testChallengerTrollTryBlockWithMany	pass		open: an illegal attack or block
+cards/requirement/BlockRequirementTest#testChallengerTrollAndOtherFourPowerCreaturesBlocks	pass		
+cards/requirement/BlockRequirementTest#testChallengerTrollTryBlockWithMany	pass		
 cards/requirement/BlockRequirementTest#testElementalUprising	pass		open: an illegal attack or block
 cards/requirement/BlockRequirementTest#testJoragaInvocationTest	pass		
 cards/requirement/BlockRequirementTest#testOkkBlocking	pass		open: an illegal attack or block
@@ -8725,7 +8725,7 @@ combat/AttackBlockRestrictionsTest#tromokratisNotBlockedByAllMultipleBlockersAI	
 combat/AttackBlockRestrictionsTest#underworldCerberusBlockedByOneTest	pass		
 combat/AttackBlockRestrictionsTest#underworldCerberusBlockedByTenTest	pass		
 combat/AttackBlockRestrictionsTest#underworldCerberusBlockedByThreeTest	pass		
-combat/AttackBlockRestrictionsTest#underworldCerberusBlockedByTwoTest	pass		open: an illegal attack or block
+combat/AttackBlockRestrictionsTest#underworldCerberusBlockedByTwoTest	pass		
 combat/AttackLimitTest#test_LimitAndEnterAttacking_CavernsOfDespair	pass		
 combat/AttackLimitTest#test_LimitAndEnterAttacking_Crawlspace	pass		
 combat/AttackLimitTest#test_LimitAndEnterAttacking_DuelingGrounds	pass		
@@ -8749,7 +8749,7 @@ combat/BecomesBlockedTest#testForestwalkerBecomesBlockedNoForest	pass
 combat/BecomesBlockedTest#testForestwalkerBecomesBlockedWithForest	pass		
 combat/BecomesBlockedTest#testTrampleBlocked	pass		
 combat/CanBlockMultipleCreaturesTest#testCanBlockMultiple	pass		
-combat/CanBlockMultipleCreaturesTest#testCanOnlyBlockSingle	pass		open: an illegal attack or block
+combat/CanBlockMultipleCreaturesTest#testCanOnlyBlockSingle	pass		
 combat/CanBlockMultipleCreaturesTest#testMultipleBlockWithTrample	pass		
 combat/CanBlockMultipleCreaturesTest#testMultipleBlockWithTrample2	pass		
 combat/CanBlockMultipleCreaturesTest#testNightMarketGuardShouldNotBlockCreatureWithMenace	pass		
@@ -9437,7 +9437,7 @@ testapi/PlayerExpectedErrorsApiTest#blockerNotFoundIndexOutOfRangeTest	untransla
 testapi/PlayerExpectedErrorsApiTest#blockerNotFoundTest	untranslated		a test expecting an error that isn't of the rules
 testapi/PlayerExpectedErrorsApiTest#cantBlockAnotherTest	untranslated		a test expecting an error that isn't of the rules
 testapi/PlayerExpectedErrorsApiTest#maximumBlockNotReachedTest	untranslated		a test expecting an error that isn't of the rules
-testapi/PlayerExpectedErrorsApiTest#minimumBlockNotReachedTest	pass		open: an illegal attack or block
+testapi/PlayerExpectedErrorsApiTest#minimumBlockNotReachedTest	pass		
 testapi/WaitStackResolvedApiTest#test_Abilities	pass		
 testapi/WaitStackResolvedApiTest#test_Spells	pass		
 turnmod/ExtraTurnsTest#test_EmrakulMustGiveExtraTurn_OnOpponentTurn	untranslated		the test method runCode

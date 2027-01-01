@@ -784,16 +784,16 @@ impl Runner {
     }
 
     /// Whether there is what `p` tries to do, whether or not the rules let them: a card where one
-    /// can be cast or played from (not one in play, or deep in a library), or an ability (of
-    /// `source`) of a permanent of theirs, or of a card of theirs elsewhere if it works there.
+    /// can be cast or played from (not one in play, or in a library unless they see it there), or
+    /// an ability (of `source`) of a permanent of theirs, or of a card of theirs elsewhere if it
+    /// works there.
     fn there_to_do(&self, p: PlayerId, source: Option<&str>) -> bool {
         let g = &self.g;
         if self.doing.starts_with("Cast ") || self.doing.starts_with("Play ") {
-            let top = g.library_top(p);
             let there = |o: &GameObject| match o.zone {
-                Zone::Library(_) => top == Some(o.id),
-                Zone::Battlefield | Zone::Stack | Zone::Outside(_) => false,
-                _ => true,
+                Zone::Hand(_) | Zone::Graveyard(_) | Zone::Exile | Zone::Command => true,
+                Zone::Library(_) => mtg_engine::zones::can_see_in_library(g, p, o.id),
+                _ => false,
             };
             return self.names_a_deed(&self.doing, |o| there(o) && g.is_live(o.id));
         }

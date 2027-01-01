@@ -82,12 +82,13 @@ How an answer meant for XMage's question is read as one to ours (`scenario/tests
 
 What a test can ask for beyond playing cards (each with a case in `scenario/tests.rs` too):
 
-- *A refusal.* A test that expects an error is played only if the error is one the rules define: an action that can't be taken, a target that
-  can't be chosen. It passes if our game refuses that, and what was refused is taken back. Errors about the test's own words (a wrong mode
-  number, an answer left over) aren't played. An action is refused if the card or ability is there when it's tried (and the target it gives, if
-  that's what's wrong with it). A choice is refused if the player had it, or a target with nothing to choose from, and what they say is there but
-  isn't among what they can choose; an answer that is merely left over isn't refused. Of the answers nobody asks for, those that go with a
-  refused action are as expected and the others stay open. `--trace` says what was refused.
+- *A refusal.* A test that expects an error is played only if the error is one the rules define: an action that can't be taken, a target
+  that can't be chosen. It passes if our game refuses that, and what was refused is taken back. Errors about the test's own words (a wrong
+  mode number, an answer left over) aren't played. An action is refused if the card or ability is there when it's tried (a card not in a
+  library, unless the player sees it on top), and so is the target it gives, if that's what's wrong with it. A choice is refused if the
+  player had it (or there was a target with nothing to choose from) and what they say is there, but isn't among what they can choose; an
+  answer that is merely left over isn't refused. Of the answers nobody asks for, those that go with a refused action are as expected and
+  the others stay open. `--trace` says what was refused.
 - *A turn taken back* (`rollbackTurns`): the game goes back to the snapshot of that turn's beginning, and what the test does after it is done there.
 - *Planes* (901): the plane is put face up in the command zone. *Companions* and what is chosen before the game begins: from the sideboard, by the
   first answers; a color nobody chose is the one the deck needs.
