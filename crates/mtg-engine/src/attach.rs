@@ -208,41 +208,52 @@ pub fn recipient_for_all(g: &Game, to: &Sel, objs: &[ObjectId], ctx: &Ctx) -> Se
     }
 }
 
-/// The one object or player `objs` become attached to when the recipient named by the
-/// effect is several objects ("create a token, then attach this Equipment to it" with the
-/// token created twice, as with Doubling Season): the effect's controller chooses one of
-/// those the objects can all be attached to (Field-Tested Frying Pan ruling: "one of them
-/// of your choice"). A single recipient (or none legal) is used as named, so an illegal
-/// one leaves the objects where they are (CR 701.3b).
-pub fn choose_recipient(
+/// What each of `objs` becomes attached to by an effect that names `named`. A single object or
+/// player is used as named: if it's an illegal one, the objects stay where they are (CR 701.3b).
+/// If the effect would attach an object to more than one ("create a token, then attach this
+/// Equipment to it" with the token created twice, as with Doubling Season), that object's
+/// controller, whoever controls the effect, chooses which one it becomes attached to
+/// (CR 301.5c, 301.6, 303.4d), among those it can be attached to. So several objects can each
+/// become attached to another one; players choose in APNAP order (CR 101.4).
+pub fn choose_recipients(
     g: &mut Game,
     named: Vec<Entity>,
     objs: &[ObjectId],
     ctx: &Ctx,
-) -> Option<Entity> {
-    if named.len() <= 1 {
-        return named.into_iter().next();
+) -> Vec<(ObjectId, Entity)> {
+    let first = match named.as_slice() {
+        [] => return Vec::new(),
+        [only] => return objs.iter().map(|o| (*o, *only)).collect(),
+        [first, ..] => *first,
+    };
+    let mut pairs = Vec::new();
+    for p in g.apnap() {
+        let theirs = |o: &ObjectId| g.is_live(*o) && g.obj(*o).controller == p;
+        for o in objs.iter().copied().filter(theirs).collect::<Vec<_>>() {
+            let legal: Vec<Entity> = named
+                .iter()
+                .copied()
+                .filter(|c| can_attach(g, o, *c))
+                .collect();
+            let prompt = match objs {
+                [_] => "Choose what to attach it to".to_string(),
+                _ => format!("Choose what to attach {} to", g.describe(o)),
+            };
+            let chosen = g
+                .ask_entities(p, ctx.source, &prompt, legal.clone(), 1, 1)
+                .into_iter()
+                .find(|c| legal.contains(c));
+            pairs.push((o, chosen.or(legal.first().copied()).unwrap_or(first)));
+        }
     }
-    let legal: Vec<Entity> = named
-        .iter()
-        .copied()
-        .filter(|c| objs.iter().all(|o| can_attach(g, *o, *c)))
-        .collect();
-    if legal.len() <= 1 {
-        return legal.into_iter().next().or(named.first().copied());
-    }
-    let chosen = g.ask_entities(
-        ctx.controller,
-        ctx.source,
-        "Choose what to attach it to",
-        legal.clone(),
-        1,
-        1,
-    );
-    chosen
-        .into_iter()
-        .find(|c| legal.contains(c))
-        .or(legal.first().copied())
+    pairs
+}
+
+/// Those of `pairs` whose objects are still where they were: an object that has left the
+/// battlefield isn't attached, and nothing is attached to one (CR 400.7, 701.3b).
+pub fn present_pairs(g: &Game, pairs: &[(ObjectId, Entity)]) -> Vec<(ObjectId, Entity)> {
+    let here = |(o, to): &&(ObjectId, Entity)| g.is_live(*o) && g.present_entity(*to).is_some();
+    pairs.iter().filter(here).copied().collect()
 }
 
 /// Whether `obj` (an Aura card) could enchant `to` as `to` most recently existed, for an

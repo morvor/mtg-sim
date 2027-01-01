@@ -745,6 +745,7 @@ fn two_living_weapons_make_two_germs_and_the_first_loses_the_equipment() {
 
 #[test]
 fn of_two_germs_one_gets_the_equipment() {
+    // (Who chooses which one: tests/cr/r301_005c_who_chooses_what_an_attachment_goes_to.rs.)
     cr!("702.92a", "614.1a", "704.5f", "301.5c");
     release_note!("Ekthi, Contaminator Priest", "5c43229e");
     for (gone, left) in [(true, 1), (false, 2)] {

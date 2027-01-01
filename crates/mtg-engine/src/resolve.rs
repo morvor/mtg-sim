@@ -1634,19 +1634,11 @@ impl Game {
                 let objs = self.resolve_objects(what, ctx);
                 // "Attach ~ to a creature you control. If you do, ...": whether anything
                 // became attached.
-                let mut any = false;
                 let to = &crate::attach::recipient_for_all(self, to, &objs, ctx);
                 let named = self.resolve_sel(to, ctx);
-                if let Some(t) = crate::attach::choose_recipient(self, named, &objs, ctx) {
-                    // An object that has left the battlefield isn't attached, and nothing is
-                    // attached to one (CR 400.7, 701.3b).
-                    if self.present_entity(t).is_some() {
-                        let present = self.all_present(objs).into_iter();
-                        let attached = self.attach_together(present.map(|o| (o, t)).collect());
-                        any = !attached.is_empty();
-                    }
-                }
-                ctx.prev_happened = any;
+                let pairs = crate::attach::choose_recipients(self, named, &objs, ctx);
+                let pairs = crate::attach::present_pairs(self, &pairs);
+                ctx.prev_happened = !self.attach_together(pairs).is_empty();
             }
             Effect::AttachAsCreature { what, to } => {
                 let objs = self.resolve_objects(what, ctx);
