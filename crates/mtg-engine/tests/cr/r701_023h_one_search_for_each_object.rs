@@ -5,7 +5,7 @@
 
 use crate::r608_each_player_common::*;
 use mtg_engine::ability::*;
-use mtg_engine::decision::Decision;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::events::Event;
 use mtg_engine::testing::*;
 use mtg_engine::types::*;
@@ -206,4 +206,57 @@ fn only_the_players_who_searched_shuffle_after_tempt_with_discovery() {
     let t = tempt_with_discovery(&library, "Ashiok, Dream Render");
     assert!(t.named_on_battlefield("Island").is_empty());
     assert_eq!(shuffled(&t), [P1, P2], "{}", t.dump_log());
+}
+
+#[test]
+fn a_search_for_each_of_no_things_is_no_search() {
+    cr!("608.2c", "701.23a", "701.24a");
+    interp!("for-each-player-who-lost-something-one-search");
+    // "For each ..., search ... Then that player shuffles" (Dichotomancy, Haunting Echoes), or
+    // "If you search your library this way, shuffle" (Travel Through Caradhras).
+    for (card, whose, some, shuffles) in [
+        ("Dichotomancy", P1, false, 1),
+        ("Dichotomancy", P1, true, 1),
+        ("Haunting Echoes", P1, false, 1),
+        ("Haunting Echoes", P1, true, 1),
+        ("Travel Through Caradhras", P0, false, 0),
+        ("Travel Through Caradhras", P0, true, 1),
+    ] {
+        let mut t = TestGame::new(2);
+        // A tapped permanent of P1's, a card in their graveyard, two votes for Redhorn Pass.
+        let ring = t.battlefield(P1, "Sol Ring");
+        t.g.objects[ring.0 as usize].tapped = some && card == "Dichotomancy";
+        if some && card == "Haunting Echoes" {
+            t.graveyard(P1, "Shock");
+        }
+        for p in [P0, P1] {
+            t.answer(p, DecisionKind::Option, Answer::Index(usize::from(!some)));
+        }
+        for land in ["Island", "Swamp", "Forest"] {
+            t.lands(P0, land, 4);
+        }
+        let spell = t.hand(P0, card);
+        let targets = if whose == P1 {
+            vec![Entity::Player(P1)]
+        } else {
+            vec![]
+        };
+        t.cast_with(P0, spell, &targets).unwrap();
+        let events = t.g.turn_events.len();
+        t.resolve_all();
+        let of = &t.g.turn_events[events..];
+        let searches = of
+            .iter()
+            .filter(|e| matches!(e, Event::Searched { player: P0, library } if *library == whose))
+            .count();
+        let shuffled = of
+            .iter()
+            .filter(|e| matches!(e, Event::Shuffled { player } if *player == whose))
+            .count();
+        assert_eq!(
+            (searches, shuffled),
+            (usize::from(some), shuffles),
+            "{card}, {some}"
+        );
+    }
 }
