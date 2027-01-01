@@ -17,7 +17,8 @@ const ELDA: &str = "Elda, Conjurer of Spectacle";
 
 #[test]
 fn elda_gives_demonstrate_to_what_is_a_creature_spell_as_its_cast() {
-    cr!("702.103b", "702.144a", "708.4", "707.10", "702.37e");
+    cr!("702.103b", "702.144a", "708.4", "707.2", "707.10", "702.37e");
+    interp!("a-copy-of-a-face-down-spell-is-face-up");
     // Bestowed, it's no creature spell: the next one is the first.
     let mut t = TestGame::new(2);
     t.battlefield(P0, ELDA);
@@ -34,8 +35,8 @@ fn elda_gives_demonstrate_to_what_is_a_creature_spell_as_its_cast() {
     cast_rich(&mut t, P0, "Grizzly Bears", &[]);
     t.settle();
     assert_eq!(t.stack_len(), 2);
-    // Face down it's a creature spell with no name, and so are its copies; each player can
-    // turn their token up.
+    // Face down it's a creature spell with no name. Its copies have no name either, but are face up,
+    // and so are the tokens they become.
     let mut t = TestGame::new(2);
     t.battlefield(P0, ELDA);
     let card = t.hand(P0, "Gudul Lurker");
@@ -49,21 +50,26 @@ fn elda_gives_demonstrate_to_what_is_a_creature_spell_as_its_cast() {
     t.answer_yes(P0, true);
     t.resolve();
     let copies = spell_copies(&t);
-    assert_eq!(copies.len(), 2);
-    assert!(copies.iter().all(|c| t.obj(*c).face_down));
     assert_eq!(t.g.stack, vec![spell, copies[0], copies[1]]);
+    let nameless = |t: &TestGame, id: ObjectId| {
+        let o = t.obj(id);
+        !o.face_down && o.chars.name.is_empty() && o.chars.abilities.is_empty()
+    };
+    assert!(copies.iter().all(|c| nameless(&t, *c)));
     t.resolve_all();
-    for (p, n) in [(P0, 1), (P1, 1)] {
+    for p in [P0, P1] {
         let made = tokens(&t, p);
-        assert_eq!(made.len(), n);
-        assert!(crate::r_s11_common::is_plain_face_down_2_2(&t, made[0]));
-        only_mana(&mut t, p, "U");
-        assert!(can_turn_face_up(&mut t, p, made[0]));
-        assert!(turn_face_up(&mut t, p, made[0]));
-        // Megamorph: 1/1 with a counter.
-        assert_eq!(t.obj_now(made[0]).chars.name, "Gudul Lurker");
-        assert_eq!((t.pt(made[0]), plus1(&t, made[0])), ((2, 2), 1));
+        assert_eq!(made.len(), 1);
+        assert!(nameless(&t, made[0]));
+        assert_eq!(t.pt(made[0]), (2, 2));
     }
+    // Only the Lurker itself can be turned face up: megamorph, a 1/1 with a counter.
+    only_mana(&mut t, P0, "U");
+    let lurker = t.g.current(spell);
+    assert!(can_turn_face_up(&mut t, P0, lurker));
+    assert!(turn_face_up(&mut t, P0, lurker));
+    assert_eq!(t.obj_now(lurker).chars.name, "Gudul Lurker");
+    assert_eq!((t.pt(lurker), plus1(&t, lurker)), ((2, 2), 1));
     // X is the same for all.
     let mut t = TestGame::new(2);
     t.battlefield(P0, ELDA);

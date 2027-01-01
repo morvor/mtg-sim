@@ -19,6 +19,7 @@ fn rich(t: &mut TestGame, p: PlayerId) {
         ManaType::B,
         ManaType::R,
         ManaType::G,
+        ManaType::C,
     ] {
         add_pool(t, p, &[m; 10]);
     }
@@ -244,13 +245,20 @@ fn what_a_card_only_means_isnt_changed() {
     reword(&mut t, "Sleight of Mind", scout, "white", "black");
     assert_eq!(t.obj_now(scout).chars.colors, ColorSet::ALL);
 
-    // Breaker of Creation: "Hexproof from each color".
-    let mut t = TestGame::new(2);
-    let breaker = t.battlefield(P0, "Breaker of Creation");
-    reword(&mut t, "Sleight of Mind", breaker, "white", "black");
-    let swords = t.hand(P1, "Swords to Plowshares");
-    rich(&mut t, P1);
-    assert!(t.cast(P1, swords).target(breaker).try_go().is_err());
+    // Breaker of Creation: "Hexproof from each color". Iridescent Angel: "protection from each
+    // color", so its text is changed while it's a spell. Matt Tabak of Wizards (Feb 1, 2026) says so
+    // of both: https://bsky.app/profile/wotcmatt.bsky.social/post/3mdsuc2ethc25
+    for name in ["Breaker of Creation", "Iridescent Angel"] {
+        let mut t = TestGame::new(2);
+        let creature = cast(&mut t, name, &[]);
+        reword(&mut t, "Sleight of Mind", creature, "white", "black");
+        t.resolve_all();
+        let creature = t.g.current(creature);
+        let swords = t.hand(P1, "Swords to Plowshares");
+        rich(&mut t, P1);
+        let swords = t.cast(P1, swords).target(creature);
+        assert!(swords.try_go().is_err(), "{name}");
+    }
 
     // Dryad of the Ilysian Grove: "Lands you control are every basic land type".
     let mut t = TestGame::new(2);

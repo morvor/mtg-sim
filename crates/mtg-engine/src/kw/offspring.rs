@@ -108,9 +108,10 @@ impl KeywordRules for Offspring {
             return Some(false);
         };
         let paid = cost_name(i);
+        // (Also for the token that a copy of the spell becomes, CR 707.10.)
         Some(
             g.cast_info(ctx)
-                .is_some_and(|c| c.was_cast && c.paid.iter().any(|p| *p == paid)),
+                .is_some_and(|c| c.paid.iter().any(|p| *p == paid)),
         )
     }
 }

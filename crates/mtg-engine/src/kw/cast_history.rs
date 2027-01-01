@@ -300,7 +300,14 @@ impl KeywordRules for CastHistory {
             let spent = colors_spent_on_this_ability(g, ctx);
             return Some(g.obj(id).chars.colors.intersects(spent));
         }
-        let cast = object_cast(g, id).filter(|c| c.was_cast);
+        let cast = object_cast(g, id);
+        if name == KICKED {
+            // A copy of a kicked spell wasn't cast, but it's kicked too (CR 702.33d, 707.10).
+            return Some(
+                cast.is_some_and(|c| c.times_kicked > 0 || c.paid.iter().any(|p| p == "kicker")),
+            );
+        }
+        let cast = cast.filter(|c| c.was_cast);
         if let Some(what) = name.strip_prefix(SPENT_SOME) {
             let colors = g.try_obj(id).map(|o| o.chars.colors);
             return Some(cast.is_some_and(|c| amount(g, c, what, colors).unwrap_or(0) > 0));
@@ -315,11 +322,6 @@ impl KeywordRules for CastHistory {
         }
         if name == CAST_THIS_TURN {
             return Some(cast.is_some_and(|c| c.turn == g.turn.number));
-        }
-        if name == KICKED {
-            return Some(
-                cast.is_some_and(|c| c.times_kicked > 0 || c.paid.iter().any(|p| p == "kicker")),
-            );
         }
         if let Some(k) = name.strip_prefix(CAST_FOR) {
             return Some(cast.is_some_and(|c| {
