@@ -675,17 +675,26 @@ fn what_triggers_as_a_land_is_tapped_does_to_it_is_a_price() {
         "what-stays-pays-before-a-treasure"
     );
     // "When enchanted land becomes tapped, destroy it." A land is given up after 1 damage is taken.
-    let blighted = |t: &mut TestGame, name: &str| {
-        let aura = t.battlefield(P1, "Blight");
-        let land = t.named_on_battlefield(name)[0];
+    let enchanted = |name: &str, other: &str| {
+        let mut t = main_phase(&["Swamp", other]);
+        let aura = t.battlefield(P1, name);
+        let land = t.named_on_battlefield("Swamp")[0];
         assert!(t.g.attach(aura, land.into()));
+        t
     };
     let destroyed = "have Swamp destroyed";
     for k in [0, 1] {
-        let mut t = main_phase(&["Swamp", "Caves of Koilos"]);
-        blighted(&mut t, "Swamp");
+        let mut t = enchanted("Blight", "Caves of Koilos");
         assert_eq!(pay(&mut t, "{B}", k), [CAVES, destroyed]);
         assert_eq!((left(&t, "Swamp"), t.life(P0)), (1 - k, 19 + k as i32));
+    }
+    // "When enchanted land becomes tapped, destroy it and this Aura deals 1 damage to that land's
+    // controller. ..."
+    for k in [0, 1] {
+        let mut t = enchanted("Steam Vines", "Lotus Petal");
+        let both = format!("1 damage from Steam Vines and {destroyed}");
+        assert_eq!(pay(&mut t, "{B}", k), [PETAL, &both]);
+        assert_eq!((left(&t, "Swamp"), t.life(P0)), (1 - k, 20 - k as i32));
     }
     // "Whenever a player taps a land for mana, if it's not that player's turn, destroy that land."
     for (active, each) in [(P0, vec![]), (P1, vec![PETAL, destroyed])] {

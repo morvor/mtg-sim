@@ -3468,6 +3468,13 @@ All S, and older than the item.
   Skull of Ramos for delve isn't offered.
   (`cheapest` in `mana_abilities.rs` looks for a cheaper payment by leaving out one source at a time, so one that changes two things at once can be
   missed; where the player is asked, the payments offered are sorted again, so the cheaper comes first if it's among them.)
+- **Damage that a shield prevents counts where the rest of the cost takes the last of the player's life** (XS; `life_changes` in `mana_abilities.rs`): a spell
+  for {B} and "pay 2 life" isn't offered at 2 life with Caves of Koilos and "Prevent the next 2 damage that would be dealt to you this turn.", though it can
+  be cast (one of 10,000 random boards, `MTG_SAYS_SEED=100668 MTG_SAYS_BOARDS=1` with `tests/cr/r601_002g_a_payment_costs_what_it_says.rs`). Such a shield
+  is there for one of the mana abilities only, so the planner counts on it for none; before, it counted on it for each.
+- **What comes later of a mana ability isn't a price everywhere** (XS each; `mana_abilities/later.rs`): not for a permanent tapped for another's cost
+  (Springleaf Drum tapping a creature with Brink of Disaster, "When enchanted permanent becomes tapped, destroy it."), and not for the fourth activation of
+  Initiates of the Ebon Hand or Farrelite Priest in a turn ("... sacrifice this creature at the beginning of the next end step.").
 
 ## Left by the review of deep-review-dec25-3 (Dec 31), older than the item; no card has the wording
 
