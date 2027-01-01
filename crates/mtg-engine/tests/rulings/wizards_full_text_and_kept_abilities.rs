@@ -157,6 +157,7 @@ fn choose_face(t: &mut TestGame, koh: ObjectId, card: ObjectId) {
 #[test]
 fn koh_choosing_a_card_again_has_the_same_abilities() {
     cr!("602.5c", "702.177a");
+    interp!("abilities-of-a-card-chosen-again-are-the-same");
     let (mut t, koh, cards) = koh(&["Greenbelt Guardian", "Grizzly Bears"]);
     // "Exhaust — {3}{G}: Put three +1/+1 counters on this creature."
     let exhaust = |t: &mut TestGame| {
@@ -179,6 +180,7 @@ fn koh_choosing_a_card_again_has_the_same_abilities() {
 #[test]
 fn koh_has_the_ability_of_each_of_two_cards_with_one_name() {
     cr!("602.5c");
+    interp!("abilities-of-a-card-chosen-again-are-the-same");
     let (mut t, koh, cards) = koh(&["Vivi Ornitier", "Vivi Ornitier"]);
     for (i, usable) in [(0, true), (1, true), (0, false), (1, false)] {
         choose_face(&mut t, koh, cards[i]);
