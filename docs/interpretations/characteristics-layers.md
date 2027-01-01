@@ -376,3 +376,15 @@ Judgment calls about how characteristics are determined (CR 604.3, 613). Format 
 - Affects: Koh, the Face Stealer, and other objects that have the abilities of a card they can change.
 - Code: `crates/mtg-engine/src/ability_grants.rs` (`gained`).
 - Tests: `tests/rulings/wizards_full_text_and_kept_abilities.rs` (`koh_choosing_a_card_again_has_the_same_abilities`, `koh_has_the_ability_of_each_of_two_cards_with_one_name`).
+
+## names-among-unlocked-doors-are-the-rooms-names: "Different names among unlocked doors of Rooms you control" counts every name a Room with an unlocked door has, those of Spy Kit too
+- Kind: interpretation
+- Status: decided
+- Rules: 709.5 "... “As long as this permanent doesn’t have the ‘left half unlocked’ designation, it doesn’t have the name, mana cost, or rules text of this object’s left half” ... These abilities, as well as which half of that permanent a characteristic is in, are part of that object’s copiable values." / 612.7 "One card (Spy Kit) states that an object has “all names of nonlegendary creature cards.” ... That object has the name of each nonlegendary creature card in the Oracle card reference." / Promising Stairs: "You win the game if there are eight or more different names among unlocked doors of Rooms you control."
+- Question: Central Elevator // Promising Stairs with only Promising Stairs unlocked is a creature (Opalescence) and equipped with Spy Kit ("Equipped creature ... has all names of nonlegendary creature cards in addition to its name."). Those names are in neither half. Do they count among unlocked doors?
+- Decision: Yes: its controller wins the game. For each Room with an unlocked door, its names count, each different name once. A Room with both doors locked adds none, and neither does a permanent that has doors but is no Room (Machine God's Effigy as a copy of one).
+- Alternatives: Only the names of the unlocked halves count, as a door is a half (the engine until Jan 1, 2027).
+- Why: Settled from outside sources (work item wizards-answers-1, Jan 1; about 85%). Matt Tabak of Wizards, once the rules manager, Dec 17, 2025 (https://bsky.app/profile/wotcmatt.bsky.social/post/3ma75bmdevs2b), on this board: it wins; and to the objection that a door gains no name (https://bsky.app/profile/wotcmatt.bsky.social/post/3ma75yubdwc2b): "look at the designations each Room has and ignore the appropriate characteristics". Against it stands only that 709.5 speaks of the half a characteristic is in.
+- Affects: Promising Stairs with Spy Kit.
+- Code: `crates/mtg-engine/src/kw/room_door_names.rs`; `crates/mtg-engine/src/names.rs` (`number_of_names`).
+- Tests: `tests/rulings/wizards_copied_miracle_and_room_names.rs` (`promising_stairs_counts_the_names_spy_kit_gives_a_room`, `promising_stairs_ignores_names_of_locked_rooms_and_other_permanents`); `tests/cards/c4_values.rs`.

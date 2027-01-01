@@ -1,13 +1,13 @@
 //! "different names among unlocked doors of Rooms you control" (Central Elevator //
-//! Promising Stairs, CR 709.5): each unlocked door (half) of a Room the controller
-//! controls has its own name; the value counts the distinct ones (CR 201.2: a door's name
-//! is the name of that half).
+//! Promising Stairs, CR 709.5): the distinct names of the Rooms the controller controls that
+//! have an unlocked door. A Room doesn't have the name of a locked half (CR 709.5), and a name
+//! that's in neither half counts too: Spy Kit's on a Room that's a creature (CR 612.7;
+//! interpretation `names-among-unlocked-doors-are-the-rooms-names`).
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
-use std::collections::BTreeSet;
 
 /// `Value::Custom`: the number of different names among the unlocked doors of Rooms the
 /// controller controls.
@@ -24,22 +24,13 @@ impl KeywordRules for RoomDoorNames {
         if name != DIFFERENT_DOOR_NAMES {
             return None;
         }
-        let mut names: BTreeSet<String> = BTreeSet::new();
-        for &o in &g.battlefield {
-            if g.obj(o).controller != ctx.controller || !crate::rooms::is_room(g, o) {
-                continue;
-            }
-            let Some(card) = crate::rooms::room_card(g, o) else {
-                continue;
-            };
-            let u = crate::rooms::unlocked(g, o);
-            for (i, face) in card.faces.iter().enumerate().take(2) {
-                if u[i] {
-                    names.insert(face.chars.name.to_string());
-                }
-            }
-        }
-        Some(names.len() as i64)
+        let rooms = g.battlefield.iter().filter(|o| {
+            g.obj(**o).controller == ctx.controller
+                && crate::rooms::is_room(g, **o)
+                && crate::rooms::unlocked(g, **o) != [false, false]
+        });
+        let names = crate::names::number_of_names(rooms.map(|o| &g.obj(*o).chars));
+        Some(names as i64)
     }
 }
 

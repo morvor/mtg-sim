@@ -1080,3 +1080,15 @@ index: `docs/INTERPRETATIONS.md`.
 - Affects: Yume, Chronicler of Valor with the sixteen cards that have assist (Charging Binox, Huddle Up, The Crowd Goes Wild, ...), and two Yumes.
 - Code: `crates/mtg-engine/src/kw/assist.rs` (`instances`, `most_help`, `pay_mana_otherwise`); `crates/mtg-engine/src/object.rs` (`CastInfo::assisted_by`); `crates/mtg-engine/src/kw/history_7.rs` (`WAS_HELPED`, `HELPED`).
 - Tests: `tests/cards/history_7_spells.rs` (`yume_a_spell_with_assist_of_its_own_has_it_twice`).
+
+## copied-miracle-trigger-casts-from-the-owners-hand: The controller of a copied miracle trigger may cast the card from its owner's hand
+- Kind: interpretation
+- Status: decided
+- Rules: 702.94a "Miracle is a static ability linked to a triggered ability. (See rule 603.11.) “Miracle [cost]” means “You may reveal this card from your hand as you draw it if it’s the first card you’ve drawn this turn. When you reveal this card this way, you may cast it by paying [cost] rather than its mana cost.”" / 707.10 (a copy of an ability is controlled by the player who put it onto the stack)
+- Question: P1 reveals Terminus for miracle, and P0 copies the triggered ability with Return the Favor. "You may cast it" is now said to P0, too. May P0 cast Terminus from P1's hand?
+- Decision: Yes, for the miracle cost, as the copy resolves. It's P0's spell and goes to P1's graveyard. The original then finds no card in the hand and does nothing; if P0 declines, P1 may cast it. If one's own trigger is copied (Strionic Resonator), the copy or the original casts it, not both. This may change: both people of Wizards dislike it.
+- Alternatives: Only a card in the hand of the ability's controller can be cast (the engine until Jan 1, 2027).
+- Why: Settled from outside sources (work item wizards-answers-1, Jan 1): nothing in 702.94a limits who casts it to the card's owner. Jess Dunks of Wizards, Game Rules Architect, May 3, 2026 (https://bsky.app/profile/wotcjess.bsky.social/post/3mkwc5mxop22i): "That seems right to me, at least per current rules"; Matt Tabak of Wizards, once the rules manager, Feb 14, 2026 (https://bsky.app/profile/wotcmatt.bsky.social/post/3metgbplyok25): "I don't see anything that says you can't, but I don't love that result". Not settled, and not registered: what a copy does once the original was countered (https://bsky.app/profile/wotcmatt.bsky.social/post/3meu2qoq45c2i).
+- Affects: Cards with miracle whose trigger is copied (Return the Favor, Strionic Resonator).
+- Code: `crates/mtg-engine/src/kw/miracle.rs` (`cast_miracle`).
+- Tests: `tests/rulings/wizards_copied_miracle_and_room_names.rs` (`the_controller_of_a_copied_miracle_trigger_may_cast_the_card`, `a_copy_of_ones_own_miracle_trigger_casts_the_card_once`).

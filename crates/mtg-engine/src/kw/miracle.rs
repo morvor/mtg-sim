@@ -119,7 +119,9 @@ impl KeywordRules for Miracle {
 }
 
 /// The trigger of the card's `k`th miracle ability resolving: its controller may cast the
-/// card from their hand by paying that ability's cost rather than its mana cost (CR 702.94a).
+/// card from its owner's hand, normally their own, by paying that ability's cost rather than its
+/// mana cost (CR 702.94a; for a copy of the trigger another player controls, interpretation
+/// `copied-miracle-trigger-casts-from-the-owners-hand`).
 ///
 /// The ability exists apart from what gave the card miracle (CR 113.7a): its cost is the one
 /// it had as it triggered. It lets its controller cast "it", the card, so as any of its faces
@@ -131,7 +133,7 @@ fn cast_miracle(g: &mut Game, ctx: &mut Ctx, k: usize, own: Option<u32>) {
         return;
     };
     let p = ctx.controller;
-    if !g.is_live(card) || g.obj(card).zone != Zone::Hand(p) {
+    if !g.is_live(card) || g.obj(card).zone != Zone::Hand(g.obj(card).owner) {
         return;
     }
     let had = ctx.source_lki.as_ref();
