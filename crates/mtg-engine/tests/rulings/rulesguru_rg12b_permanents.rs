@@ -428,8 +428,8 @@ fn a_dinosaur_artifact_creature_in_addition_to_its_other_types_keeps_its_creatur
     cr!("205.1b");
     interp!("typed-artifact-creature-replaces-creature-types-though-still-a-land");
     // Relic's Roar: "Until end of turn, target artifact or creature becomes a Dinosaur artifact
-    // creature with base power and toughness 4/3 in addition to its other types." The words say
-    // that the other types stay, which the Factory's "It's still a land." says only of its own.
+    // creature with base power and toughness 4/3 in addition to its other types." Those words say
+    // that its other types stay; the Factory's "It's still a land." speaks of the land only.
     let mut t = game(&["Mishra's Factory", "Relic's Roar"]);
     let factory = t.battlefield(P0, "Mishra's Factory");
     let animate = |t: &mut TestGame| {
