@@ -51,6 +51,22 @@ fn it_has_the_full_text_of_the_top_creature_card_and_keeps_discarding() {
     assert_eq!(t.pt(s), (0, 1));
 }
 
+/// The abilities of the text it has are its own: "this creature" is the Shapeshifter, not the card in
+/// the graveyard, which is never tapped.
+#[test]
+fn this_creature_in_the_text_it_has_is_the_shapeshifter() {
+    cr!("612.6");
+    let mut t = TestGame::new(2);
+    let s = t.battlefield(P0, "Volrath's Shapeshifter");
+    // A 3/3 with "As long as this creature is untapped, it gets +0/+2."
+    t.graveyard(P0, "Castle Raptors");
+    t.g.recompute();
+    assert_eq!(t.pt(s), (3, 5));
+    t.g.tap(s);
+    t.g.recompute();
+    assert_eq!(t.pt(s), (3, 3));
+}
+
 #[test]
 fn only_its_controllers_graveyard_counts() {
     cr!("612.6");

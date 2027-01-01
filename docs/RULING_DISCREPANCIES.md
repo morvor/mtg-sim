@@ -1208,6 +1208,15 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Engine: the Shapeshifter has no mana cost, mana value 0, and only the card's colors (Dryad Arbor: green).
 - Recorded: exemption `docs/rulings-exemptions/user-decisions-dec23-d.tsv`; register `full-text-undefined-mana-cost`; test `tests/rulings/r_p024_misc.rs` (`volraths_shapeshifter_has_no_mana_cost_with_the_full_text_of_a_card_without_one`).
 
+### Space Beleren: "As soon as there are no permanents with space sculptor on the battlefield"
+- Kind: outdated
+- Status: open for review
+- Ruling, Space Beleren (2022-10-07): "As soon as there are no permanents with space sculptor on the battlefield, all sector assignments are lost. Notably, this means that if Space Beleren’s +1 ability has been activated earlier in the turn, creatures are no longer restricted from blocking, so watch out! If another (or the same) Space Beleren returns to the battlefield, creatures on the battlefield at that time will once again be assigned to sectors, but their new sector assignments are not influenced by any previous sector assignments they may have had."
+- Conflicts with: CR 702.158b: "... Once a permanent gets a sector designation, it keeps it until no player controls a permanent with space sculptor or an ability whose source has space sculptor. ..."
+- Evidence: the ruling states the rule of its day: the CR effective 2022-10-07 (Unfinity), the first with space sculptor, has "... it keeps it until no player controls a permanent with space sculptor." The CR effective 2022-11-18 added "or an ability whose source has space sculptor" (both from the archived CR texts): since then Space Beleren's last two abilities find the sectors though it has left the battlefield. The rest of the ruling still holds once no such ability is left. Work item nightly-dec31.
+- Engine: while an activated or triggered ability whose source has (or last had) space sculptor is on the stack, sector designations stay though no permanent with space sculptor is left; they are lost as the last such ability leaves the stack.
+- Recorded: tests `tests/keywords/k702_158_space_sculptor.rs` (`a_space_beleren_without_loyalty_takes_the_sectors_with_it`, whose second half is the ability on the stack; `a_space_beleren_that_returns_at_once_finds_no_sectors`, which cites what still holds), `tests/cr/r704_dungeons_and_sectors.rs` (`a_new_creature_gets_its_own_sector_and_sectors_end_with_space_sculptor`, likewise).
+
 ### Rulings before Core Set 2019: a token's owner is "the player under whose control it entered"
 - Kind: outdated
 - Status: open for review
