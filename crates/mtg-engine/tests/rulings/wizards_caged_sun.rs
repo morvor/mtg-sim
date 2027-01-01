@@ -4,6 +4,7 @@
 
 use crate::r_p108_common::obj;
 use crate::r_s01_common::supported;
+use crate::r_s02_common::destroy;
 use crate::r_s04_common::add_mana;
 use crate::r_s06_common::activate_containing;
 use crate::r_s11_common::turn_face_up;
@@ -125,6 +126,60 @@ fn caged_sun_adds_mana_for_a_lands_activated_ability_with_a_target() {
         let n = if ashaya { 2 } else { 1 };
         assert_eq!((of_type(&t, P0, ManaType::G), mana(&t, P0)), (n, n));
     }
+}
+
+/// Each of two Suns adds one mana, once: neither hears the other, which is no land. And it doesn't
+/// matter that the land is gone as its ability resolves.
+#[test]
+fn each_caged_sun_adds_one_mana_once() {
+    cr!("605.1b", "605.4a", "603.2c", "113.7a");
+    interp!("caged-sun-hears-abilities-that-arent-mana-abilities");
+    for suns in [1, 2] {
+        let mut t = caged_sun(P0);
+        if suns == 2 {
+            let sun = t.battlefield(P0, "Caged Sun");
+            t.g.objects[sun.0 as usize].choices.color = Some(Color::Green);
+            t.recompute();
+        }
+        let forest = t.battlefield(P0, "Forest");
+        t.activate(P0, forest, 0, &[]).unwrap();
+        assert_eq!(
+            (of_type(&t, P0, ManaType::G), mana(&t, P0)),
+            (1 + suns, 1 + suns)
+        );
+        no_mana(&mut t, P0);
+        choose_color(&mut t, Color::Green);
+        let vestige = t.enter(P0, "Crumbling Vestige");
+        t.settle();
+        assert_eq!(t.stack_len(), 1);
+        destroy(&mut t, vestige);
+        assert!(!t.on_battlefield(vestige));
+        t.resolve();
+        assert_eq!(t.stack_len(), 0);
+        assert_eq!(
+            (of_type(&t, P0, ManaType::G), mana(&t, P0)),
+            (1 + suns, 1 + suns)
+        );
+    }
+}
+
+/// Archway Commons ("When this land enters, sacrifice it unless you pay {1}."): the mana of a Forest
+/// tapped to pay as that ability resolves is the Forest's ability's doing, and not the Commons's too.
+#[test]
+fn mana_made_to_pay_for_a_lands_ability_is_counted_once() {
+    cr!("605.1b", "605.3a", "118.12a");
+    interp!("caged-sun-hears-abilities-that-arent-mana-abilities");
+    supported("Archway Commons");
+    let mut t = caged_sun(P0);
+    t.battlefield(P0, "Forest");
+    t.answer_yes(P0, true);
+    let commons = t.enter(P0, "Archway Commons");
+    t.settle();
+    assert_eq!((t.stack_len(), mana(&t, P0)), (1, 0));
+    t.resolve();
+    assert!(t.on_battlefield(commons));
+    // {G} of the Forest and {G} of the Sun, one of them spent.
+    assert_eq!((of_type(&t, P0, ManaType::G), mana(&t, P0)), (1, 1));
 }
 
 /// The mana of triggered mana abilities of other permanents isn't a land's: Wild Growth ("Whenever
