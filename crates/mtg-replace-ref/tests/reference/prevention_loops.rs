@@ -415,3 +415,49 @@ fn json_form_of_may() {
             "to": {"object": {"is": 10}}, "amount": "event_amount"}})
     );
 }
+
+#[test]
+fn a_loop_through_a_life_total_that_is_set() {
+    cr!("104.4b", "733.4", "615.5", "119.5");
+    // Three effects (no such cards): damage to P0's creature is prevented, and then P0's life
+    // total becomes 3; life P0 would lose otherwise than from damage is damage to P0 instead; life
+    // P0 would lose to damage is damage to the creature instead. At 5 life the 2 life to lose go
+    // round for good; at 3 there is nothing to lose.
+    for (before, draw) in [(5, true), (3, false)] {
+        let mut s = S::new(2);
+        s.player(P0).life = before;
+        s.creature(10, P0, "Mine", 2, 2);
+        s.creature(20, P1, "Theirs", 2, 2);
+        let mine = Target::Object(10);
+        let prevented = Action::Prevent {
+            amount: PreventAmount::All,
+            then: vec![Template::SetLife {
+                player: PlayerExpr::You,
+                amount: AmountExpr::Fixed(3),
+            }],
+        };
+        let to_mine = Pattern::damage(ObjFilter::any(), RecipientFilter::object(ObjFilter::is(10)));
+        s.eff(Effect::resolved(1, None, P0, to_mine, prevented));
+        for (id, from_damage, to) in [
+            (2, false, RecipientExpr::Player(PlayerExpr::You)),
+            (3, true, RecipientExpr::Object(ObjExpr::Is(10))),
+        ] {
+            let pattern = Pattern::LoseLife {
+                player: PlayerRel::You,
+                from_damage: Some(from_damage),
+            };
+            let events = vec![Template::Damage {
+                source: ObjExpr::Is(20),
+                to,
+                amount: AmountExpr::EventAmount,
+            }];
+            let action = Action::ReplaceWith { events };
+            s.eff(Effect::resolved(id, None, P0, pattern, action));
+        }
+        s.step(vec![Event::damage(20, mine, 1)]);
+        let out = s.run();
+        assert_eq!(out.draw, draw);
+        assert_eq!(life(&out, P0), before);
+        assert_eq!(out.decisions, vec![]);
+    }
+}

@@ -623,10 +623,12 @@ fn a_creation_of_thousands_of_tokens_ends_soon() {
         }
         computations() - before
     };
-    let few = work(2);
-    assert_eq!(work(4), few);
-    assert_eq!(work(7), few);
-    assert!(few < 60, "{few}");
+    replace_log::off(|| {
+        let few = work(2);
+        assert_eq!(work(4), few);
+        assert_eq!(work(7), few);
+        assert!(few < 60, "{few}");
+    });
 }
 
 /// What one creation makes is limited by the engine, with every effect applied: seventy Doubling
@@ -639,31 +641,33 @@ fn a_creation_makes_at_most_so_many_tokens() {
         "If there are three on the battlefield, then the number of tokens or counters is eight times the original number, and so on."
     );
     interp!("tokens-made-at-once-capped");
-    let most = MAX_TOKENS as usize;
-    let made = |with: &str, n: usize, land: &str, spell: &str| {
-        let mut t = cast_among(&vec![with; n], &[], (land, 2), spell, &[]);
+    replace_log::off(|| {
+        let most = MAX_TOKENS as usize;
+        let made = |with: &str, n: usize, land: &str, spell: &str| {
+            let mut t = cast_among(&vec![with; n], &[], (land, 2), spell, &[]);
+            t.resolve();
+            t
+        };
+        // Raise the Alarm's two Soldiers: 2, 2¹¹ and all there can be.
+        for (n, tokens) in [(0, 2), (10, 2_048)] {
+            let t = made("Doubling Season", n, "Plains", "Raise the Alarm");
+            assert_eq!(t.named_on_battlefield("Soldier Token").len(), tokens, "{n}");
+            assert_eq!(t.g.history.tokens_created[&P0] as usize, tokens, "{n}");
+        }
+        let mut t = made("Doubling Season", 70, "Plains", "Raise the Alarm");
+        assert_eq!(t.named_on_battlefield("Soldier Token").len(), most);
+        assert_eq!(t.g.history.tokens_created[&P0] as usize, most);
+        // Each creation has its own limit.
+        t.lands(P0, "Plains", 2);
+        let alarm = t.hand(P0, "Raise the Alarm");
+        t.cast(P0, alarm).go();
         t.resolve();
-        t
-    };
-    // Raise the Alarm's two Soldiers: 2, 2¹¹ and all there can be.
-    for (n, tokens) in [(0, 2), (10, 2_048)] {
-        let t = made("Doubling Season", n, "Plains", "Raise the Alarm");
-        assert_eq!(t.named_on_battlefield("Soldier Token").len(), tokens, "{n}");
-        assert_eq!(t.g.history.tokens_created[&P0] as usize, tokens, "{n}");
-    }
-    let mut t = made("Doubling Season", 70, "Plains", "Raise the Alarm");
-    assert_eq!(t.named_on_battlefield("Soldier Token").len(), most);
-    assert_eq!(t.g.history.tokens_created[&P0] as usize, most);
-    // Each creation has its own limit.
-    t.lands(P0, "Plains", 2);
-    let alarm = t.hand(P0, "Raise the Alarm");
-    t.cast(P0, alarm).go();
-    t.resolve();
-    assert_eq!(t.named_on_battlefield("Soldier Token").len(), 2 * most);
-    let t = made("Academy Manufactor", 18, "Mountain", "Strike It Rich");
-    let kinds = ["Clue Token", "Food Token", "Treasure Token"];
-    let tokens = kinds.map(|k| t.named_on_battlefield(k).len());
-    assert_eq!(tokens.iter().sum::<usize>(), most, "{tokens:?}");
+        assert_eq!(t.named_on_battlefield("Soldier Token").len(), 2 * most);
+        let t = made("Academy Manufactor", 18, "Mountain", "Strike It Rich");
+        let kinds = ["Clue Token", "Food Token", "Treasure Token"];
+        let tokens = kinds.map(|k| t.named_on_battlefield(k).len());
+        assert_eq!(tokens.iter().sum::<usize>(), most, "{tokens:?}");
+    });
 }
 
 /// A number of tokens beyond any type of number is no error either.
@@ -682,6 +686,6 @@ fn a_creation_of_an_enormous_number_of_tokens_is_limited() {
         copy_of: None,
         copy_exceptions: vec![],
     };
-    let made = t.g.create_tokens(P0, spec, u32::MAX, None);
+    let made = replace_log::off(|| t.g.create_tokens(P0, spec, u32::MAX, None));
     assert_eq!(made.len(), MAX_TOKENS as usize);
 }

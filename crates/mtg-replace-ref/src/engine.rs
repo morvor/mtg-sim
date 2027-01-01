@@ -21,8 +21,11 @@
 //!    the objects it moves as it enters). That is done once every event of the step has been
 //!    through the loop, all of it together, before the permanents enter (README reading 12).
 //! 4. The results of the damage that will be dealt (120.3, 120.4c) go through the loop
-//!    last. The events that end it unreplaced happen together (one output group, zone
-//!    changes last), then what follows them (draws, "then", 615.5), as steps of their own.
+//!    after the rest; then the losses of life of a player with an effect that asks what the
+//!    step makes of their life total ([`Pattern::LifeReduced`]); and last "your life total
+//!    becomes N", which counts all of it (README reading 25). The events that end it
+//!    unreplaced happen together (one output group, zone changes last), then what follows
+//!    them (draws, "then", 615.5), as steps of their own.
 //!
 //! The effects of static abilities (and "can't" effects) that apply to a step are those
 //! whose sources were there as the step was proposed (614.4); see [`Frame`].
@@ -112,10 +115,14 @@ impl Outcome {
 
 /// Run the reference on an input.
 pub fn run(input: &Input) -> Outcome {
+    let restrictions = input.restrictions.iter().cloned().map(|r| Restriction {
+        pattern: r.pattern.of_restriction(),
+        ..r
+    });
     let mut e = Engine {
         state: input.state.clone(),
         effects: input.effects.clone(),
-        restrictions: input.restrictions.clone(),
+        restrictions: restrictions.collect(),
         policy: &input.policy,
         next_answer: 0,
         out: Outcome::default(),
@@ -129,7 +136,9 @@ pub fn run(input: &Input) -> Outcome {
         split_off: vec![],
         side: vec![],
         owed: vec![],
-        lineage_life: vec![],
+        step_life: vec![],
+        settled_losses: vec![],
+        foreseen: None,
         barred: vec![],
         requiring: None,
     };
@@ -189,9 +198,10 @@ struct Pending {
     settled: BTreeSet<EffectId>,
     /// How many copy effects have been applied to this entering permanent.
     copies: u32,
-    /// The counters it enters with that go with the last of them, which another copy effect
-    /// takes away (CR 707.9e; README reading 29).
-    copy_counters: Vec<(String, CounterPart)>,
+    /// The counters (`counters` and `counter_parts`) it would enter with but for those that go
+    /// with the last of them, which another copy effect takes away (CR 707.9e; README reading
+    /// 29). None: none go with it.
+    without_copy: Option<EnterStatus>,
 }
 
 /// An additional effect of a prevention effect (CR 615.5) that led to others: the damage it
@@ -238,7 +248,7 @@ impl Pending {
             chain: None,
             settled: BTreeSet::new(),
             copies: 0,
-            copy_counters: vec![],
+            without_copy: None,
         }
     }
     /// An event that replaces this one, or is a part of it.
@@ -257,7 +267,7 @@ impl Pending {
             chain: self.chain.clone(),
             settled: BTreeSet::new(),
             copies: 0,
-            copy_counters: vec![],
+            without_copy: None,
         }
     }
     fn is_draw(&self) -> bool {
@@ -272,18 +282,9 @@ impl Pending {
             return;
         };
         self.copies += 1;
-        for (kind, gone) in std::mem::take(&mut self.copy_counters) {
-            if let Some(mut parts) = z.enter.counter_parts.get(&kind).cloned() {
-                for part in parts.iter_mut().filter(|p| p.by == gone.by) {
-                    part.amount = part.amount.saturating_sub(gone.amount);
-                }
-                z.enter.set_parts(&kind, &parts);
-            } else if let Some(n) = z.enter.counters.get_mut(&kind) {
-                *n = n.saturating_sub(gone.amount);
-                if *n == 0 {
-                    z.enter.counters.remove(&kind);
-                }
-            }
+        if let Some(without) = self.without_copy.take() {
+            z.enter.counters = without.counters;
+            z.enter.counter_parts = without.counter_parts;
         }
         z.enter.copy_of = Some(src);
         z.enter.copy_add_types = add_types.to_vec();
@@ -395,9 +396,15 @@ struct Engine<'a> {
     side: Vec<Replacing>,
     /// What the entering permanents worked out so far need done before they enter.
     owed: Vec<Vec<Vec<Pending>>>,
-    /// For each `run_events` running, what the events of each lineage worked out so far do
-    /// to the life totals (see [`Event::SetLife`]).
-    lineage_life: Vec<BTreeMap<(usize, PlayerId), i64>>,
+    /// For each `run_events` running, what the events worked out so far do to the life totals
+    /// (see [`Event::SetLife`] and [`Pattern::LifeReduced`]).
+    step_life: Vec<BTreeMap<PlayerId, i64>>,
+    /// For each `run_events` running, the life lost as it will happen, unless an effect that
+    /// asks what becomes of the life total replaces all of it (see [`Engine::life_watched`]).
+    settled_losses: Vec<Vec<Pending>>,
+    /// The player whose losses are being worked out, and the life total the step leaves them
+    /// with as things stand.
+    foreseen: Option<(PlayerId, i64)>,
     /// Choices that kept a loop going, which their player can't make again (CR 733.3).
     barred: Vec<Decision>,
     /// The object whose effect is being applied, which requires the choices made for it (CR
@@ -618,25 +625,28 @@ impl<'a> Engine<'a> {
 
     /// Who puts how many counters of a kind on an entering permanent.
     fn enter_parts(&self, z: &ZoneChange, kind: &str) -> Vec<CounterPart> {
-        if let Some(parts) = z.enter.counter_parts.get(kind) {
-            return parts.clone();
-        }
-        vec![CounterPart {
-            by: self.enter_putter(z, kind),
-            amount: z.enter.counters.get(kind).copied().unwrap_or(0),
-        }]
+        z.enter.parts(kind, self.enter_putter(z, kind))
     }
 
     /// An effect has a permanent enter with `n` more counters of a kind.
-    fn add_enter_counters(&self, z: &mut ZoneChange, kind: &str, n: u32) {
-        let c = z.enter.counters.entry(kind.into()).or_default();
-        *c = c.saturating_add(n);
-        if let Some(mut parts) = z.enter.counter_parts.get(kind).cloned() {
-            parts.push(CounterPart {
-                by: self.enter_putter(z, kind),
-                amount: n,
-            });
-            z.enter.set_parts(kind, &parts);
+    fn add_enter_counters(&self, p: &mut Pending, kind: &str, n: u32) {
+        if let Event::ZoneChange(z) = &mut p.ev {
+            let by = self.enter_putter(z, kind);
+            z.enter.add_counters(kind, by, n);
+            if let Some(without) = &mut p.without_copy {
+                without.add_counters(kind, by, n);
+            }
+        }
+    }
+
+    /// The copy effect just applied to `p` has it enter with `n` more counters of a kind, which
+    /// go with the copy (README reading 29). An effect puts them, as it does every counter a
+    /// permanent enters with (CR 122.6a, 614.16).
+    fn add_copy_counters(&self, p: &mut Pending, kind: &str, n: u32) {
+        if let Event::ZoneChange(z) = &mut p.ev {
+            p.without_copy.get_or_insert_with(|| z.enter.clone());
+            let by = self.enter_putter(z, kind);
+            z.enter.add_counters(kind, by, n);
         }
     }
 
@@ -904,6 +914,14 @@ impl<'a> Engine<'a> {
             (Pattern::LoseLife { .. }, Event::PayLife { .. }) => {
                 loss_in_payment(ev).is_some_and(|loss| self.pattern_matches(pat, &loss, cx))
             }
+            // The step takes the total down, whatever it was (README reading 25).
+            (Pattern::LifeReduced { player, to }, _) => match (life_lost(ev), self.foreseen) {
+                (Some((p, n)), Some((q, total))) if p == q && n > 0 => {
+                    let life = self.state.player(p).map_or(0, |x| x.life);
+                    rel_matches(*player, p, cx.you) && total <= *to && total < life
+                }
+                _ => false,
+            },
             (
                 Pattern::PutCounters {
                     on,
@@ -920,15 +938,19 @@ impl<'a> Engine<'a> {
                     ..
                 },
             ) => {
+                let applies = |by: PlayerId, by_effect: bool| {
+                    (!effect_only || by_effect) && by_rel.is_none_or(|r| rel_matches(r, by, cx.you))
+                };
                 counter.as_ref().is_none_or(|c| c == k)
-                    && (!effect_only || *by_effect)
-                    && by_rel.is_none_or(|r| {
-                        if parts.is_empty() {
-                            let by = by.unwrap_or_else(|| self.holder_player(*target));
-                            return rel_matches(r, by, cx.you);
-                        }
-                        parts.iter().any(|p| rel_matches(r, p.by, cx.you))
-                    })
+                    && if parts.is_empty() {
+                        let by = by.unwrap_or_else(|| self.holder_player(*target));
+                        applies(by, *by_effect)
+                    } else {
+                        // One player's part is enough (README readings 5 and 6).
+                        parts
+                            .iter()
+                            .any(|p| applies(p.by, p.by_effect.unwrap_or(*by_effect)))
+                    }
                     && self.recipient_matches(on, *target, ev, cx)
             }
             (
@@ -983,8 +1005,19 @@ impl<'a> Engine<'a> {
                 rel_matches(*player, *p, cx.you)
                     && !(*except_first_in_own_draw_step && self.is_first_draw_in_own_draw_step(*p))
             }
-            (Pattern::CreateTokens { controller }, Event::CreateTokens { controller: c, .. }) => {
-                rel_matches(*controller, *c, cx.you)
+            (
+                Pattern::CreateTokens {
+                    controller,
+                    effect_only,
+                },
+                Event::CreateTokens {
+                    controller: c,
+                    by_effect,
+                    ..
+                },
+            ) => (!effect_only || *by_effect) && rel_matches(*controller, *c, cx.you),
+            (Pattern::Mill { player }, Event::Mill { player: p, count }) => {
+                *count > 0 && rel_matches(*player, *p, cx.you)
             }
             (Pattern::Tap { object }, Event::Tap { object: o })
             | (Pattern::Untap { object }, Event::Untap { object: o }) => {
@@ -1380,24 +1413,31 @@ impl<'a> Engine<'a> {
         queue: &mut VecDeque<Pending>,
         pushed: &mut Vec<ObjectId>,
     ) {
-        let rest = split_at_set_life(&mut now);
-        if !rest.is_empty() {
-            held.push_back(rest);
-        }
-        // The cards an event takes from the top of a library are settled as
-        // it replaces another, before the step's next event is looked at.
+        held.extend(hold_set_life(&mut now));
+        // The cards an event takes from the top of a library are settled as it replaces
+        // another, before the player's next event in the step is looked at: now, or, if an
+        // effect applies to it ("If an opponent would mill one or more cards") or to one
+        // before it in the sequence, as their next.
         let mut evs = vec![];
+        let mut next = vec![];
         for q in now {
             match q.ev {
                 Event::Mill { .. } | Event::ExileTop { .. }
                     if self.restricted_by(&q.ev).is_none() =>
                 {
-                    evs.extend(self.expand(&q))
+                    if next.is_empty() && self.offered(&q).is_empty() {
+                        evs.extend(self.expand(&q));
+                    } else {
+                        next.push(q);
+                    }
                 }
                 _ => evs.push(q),
             }
         }
         self.note_entering(&evs, pushed);
+        for q in next.into_iter().rev() {
+            queue.push_front(q);
+        }
         self.join(queue, evs);
     }
 
@@ -1417,19 +1457,28 @@ impl<'a> Engine<'a> {
                 }
             }
         }
+        // "Your life total becomes N", with what the same sequence does after it: carried out
+        // when all else that the step does to life totals is known (CR 119.5, 608.2c).
+        let mut held: VecDeque<Vec<Pending>> = hold_set_life(&mut pend).into();
         self.note_entering(&pend, &mut pushed);
 
         self.thens.push(vec![]);
         self.damage_life.push(BTreeMap::new());
-        self.lineage_life.push(BTreeMap::new());
+        self.step_life.push(BTreeMap::new());
+        self.settled_losses.push(vec![]);
         let outer_gains = std::mem::take(&mut self.gains);
         let mut happens: Vec<Event> = vec![];
         let mut later: Vec<Vec<Pending>> = vec![];
-        // The rest of a sequence, from an instruction that sets a life total on: carried out
-        // when what the instructions before it do is known (CR 608.2c).
-        let mut held: VecDeque<Vec<Pending>> = Default::default();
+        // The losses of life of players with an effect that asks what the step does to their
+        // life total: worked out when all else that it does is known, all of them together.
+        let mut losses: Vec<Pending> = vec![];
+        // Such losses are all that is left of the step.
+        let mut losses_only = false;
         // The additional effects the damage dealt comes from.
-        let chain = pend.iter().find_map(|p| p.chain.clone());
+        let chain = pend
+            .iter()
+            .chain(held.iter().flatten())
+            .find_map(|p| p.chain.clone());
         // Draws are performed one at a time, one player after another (CR 121.2, 121.2c):
         // what replaces one of several isn't simultaneous with the others.
         let several_draws = pend.iter().filter(|p| p.is_draw()).count() > 1;
@@ -1453,6 +1502,18 @@ impl<'a> Engine<'a> {
                         continue;
                     }
                 }
+                let watched = self.life_watched(&p);
+                losses_only &= watched && queue.iter().all(|q| self.life_watched(q));
+                if watched && !losses_only {
+                    losses.push(p);
+                    continue;
+                }
+                // "Becomes N" settles it, whatever is lost before.
+                let becomes = |q: &Pending| match (life_lost(&p.ev), &q.ev) {
+                    (Some((player, _)), Event::SetLife { player: x, .. }) => player == *x,
+                    _ => false,
+                };
+                let foresee = watched && !held.iter().flatten().any(becomes);
                 let rest: Vec<Event> = queue.iter().map(|p| p.ev.clone()).collect();
                 let to_move = rest
                     .iter()
@@ -1466,7 +1527,8 @@ impl<'a> Engine<'a> {
                     f.to_move = to_move;
                 }
                 let one_of_several_draws = several_draws && p.is_draw();
-                let res = self.resolve(p, &mut queue);
+                let res = self.resolve(p, &mut queue, foresee);
+                self.foreseen = None;
                 for q in std::mem::take(&mut self.split_off).into_iter().rev() {
                     queue.push_front(q);
                 }
@@ -1510,12 +1572,19 @@ impl<'a> Engine<'a> {
                         }
                         later.append(&mut p.after);
                     }
+                    Resolution::Happens(mut p) if watched => {
+                        self.note_life(&p, 1);
+                        later.append(&mut p.after);
+                        if let Some(l) = self.settled_losses.last_mut() {
+                            l.push(p);
+                        }
+                    }
                     Resolution::Happens(mut p) => {
                         self.note_move(&p.ev, p.lineage);
                         if p.of_result && matches!(p.ev, Event::Damage { .. }) {
                             had.extend(&p.applied);
                         }
-                        self.note_life(&p);
+                        self.note_life(&p, 1);
                         if !p.costs.is_empty() {
                             let enters =
                                 p.ev.entering().is_some() && self.restricted_by(&p.ev).is_none();
@@ -1524,11 +1593,8 @@ impl<'a> Engine<'a> {
                         later.append(&mut p.after);
                         happens.push(p.ev);
                     }
-                    Resolution::Replaced(mut now, mut then) if one_of_several_draws => {
-                        while !now.is_empty() {
-                            let rest = split_at_set_life(&mut now);
-                            later.push(std::mem::replace(&mut now, rest));
-                        }
+                    Resolution::Replaced(now, mut then) if one_of_several_draws => {
+                        later.push(now);
                         later.append(&mut then);
                     }
                     Resolution::Replaced(now, mut then) => {
@@ -1547,15 +1613,6 @@ impl<'a> Engine<'a> {
                         queue.insert(n.min(queue.len()), p);
                     }
                 }
-            }
-            if let Some(mut now) = held.pop_front() {
-                let rest = split_at_set_life(&mut now);
-                if !rest.is_empty() {
-                    held.push_front(rest);
-                }
-                self.note_entering(&now, &mut pushed);
-                self.join(&mut queue, now);
-                continue;
             }
             // How everything in the step happens has been worked out. What the entering
             // permanents need done is done now, all of it at the same time (Thunder-Thrash
@@ -1594,7 +1651,21 @@ impl<'a> Engine<'a> {
             // So does the life a prevention effect has a player gain (120.4d's example).
             let gains = self.prevention_gains();
             if results.is_empty() && gains.is_empty() {
-                break;
+                if !losses.is_empty() {
+                    self.join(&mut queue, std::mem::take(&mut losses));
+                    losses_only = true;
+                    continue;
+                }
+                let Some(mut now) = held.pop_front() else {
+                    break;
+                };
+                let rest = split_at_set_life(&mut now);
+                if !rest.is_empty() {
+                    held.push_front(rest);
+                }
+                self.note_entering(&now, &mut pushed);
+                self.join(&mut queue, now);
+                continue;
             }
             let results = results.into_iter().map(|ev| Pending {
                 applied: had.clone(),
@@ -1620,7 +1691,11 @@ impl<'a> Engine<'a> {
         }
 
         self.damage_life.pop();
-        self.lineage_life.pop();
+        self.step_life.pop();
+        let losses = self.settled_losses.pop().unwrap_or_default();
+        if !self.game_over {
+            happens.extend(losses.into_iter().map(|p| p.ev));
+        }
         self.gains = outer_gains;
 
         // The events happen.
@@ -1950,34 +2025,114 @@ impl<'a> Engine<'a> {
         out
     }
 
-    /// Note what an event that will happen does to a life total: for its lineage, and, if it
-    /// is a part of the step's damage event, for that.
-    fn note_life(&mut self, p: &Pending) {
-        let change = match &p.ev {
-            Event::GainLife { player, amount, .. } => Some((*player, i64::from(*amount))),
-            Event::LoseLife { player, amount, .. } | Event::PayLife { player, amount } => {
-                Some((*player, -i64::from(*amount)))
-            }
-            _ => None,
+    /// Whether an effect asks what the step does to the life total that this event takes life
+    /// from ("if your life total would be reduced to 0 or less"), and could replace the event.
+    fn life_watched(&self, p: &Pending) -> bool {
+        let Some((player, 1..)) = life_lost(&p.ev) else {
+            return false;
         };
-        if let (Some((player, n)), None) = (change, self.restricted_by(&p.ev)) {
-            if let Some(l) = self.lineage_life.last_mut() {
-                *l.entry((p.lineage, player)).or_default() += n;
+        self.restricted_by(&p.ev).is_none()
+            && self.effects.iter().any(|e| {
+                // Is there such an effect at all?
+                if p.applied.contains(&e.id) || !e.pattern.watches_life(|_| true) {
+                    return false;
+                }
+                self.origin_active(&e.origin, e.source, &p.ev)
+                    .is_some_and(|this| {
+                        let you = self.effect_you(e.controller, &e.origin, this, &p.ev);
+                        e.pattern.watches_life(|r| rel_matches(r, player, you))
+                    })
+            })
+    }
+
+    /// The life total the step leaves this player with, as things stand: what is settled, `p`,
+    /// and the losses still in the queue (all of them watched, so they can happen).
+    fn foresee(&self, p: &Pending, queue: &VecDeque<Pending>) -> Option<(PlayerId, i64)> {
+        let (player, _) = life_lost(&p.ev)?;
+        let mut total = self.life_so_far(player);
+        for q in std::iter::once(p).chain(queue) {
+            match life_lost(&q.ev) {
+                Some((x, n)) if x == player => total = total.saturating_sub(i64::from(n)),
+                _ => {}
             }
         }
-        let (player, n) = match &p.ev {
-            Event::GainLife { player, amount, .. } if p.of_damage => (*player, i64::from(*amount)),
+        Some((player, total))
+    }
+
+    /// A player's life total after what is settled of the step.
+    fn life_so_far(&self, player: PlayerId) -> i64 {
+        let life = self.state.player(player).map_or(0, |x| x.life);
+        let net = self.step_life.last().and_then(|l| l.get(&player));
+        life.saturating_add(net.copied().unwrap_or(0))
+    }
+
+    /// An effect that asks what the step does to a life total replaces everything the player
+    /// loses in it (README reading 25): make `p` one loss of all that. The effects already
+    /// applied to any of it get no new opportunity (CR 614.5).
+    fn all_life_lost(&mut self, p: &mut Pending, eff: EffectId, queue: &mut VecDeque<Pending>) {
+        let Some((player, mut lost)) = life_lost(&p.ev) else {
+            return;
+        };
+        let same = |q: &Pending| {
+            life_lost(&q.ev).is_some_and(|(x, _)| x == player) && !q.applied.contains(&eff)
+        };
+        let queued = std::mem::take(queue);
+        let (mut others, left): (Vec<_>, Vec<_>) = queued.into_iter().partition(same);
+        queue.extend(left);
+        if let Some(l) = self.settled_losses.last_mut() {
+            let (settled, left): (Vec<_>, Vec<_>) = std::mem::take(l).into_iter().partition(same);
+            *l = left;
+            for q in &settled {
+                self.note_life(q, -1);
+            }
+            others.extend(settled);
+        }
+        if others.is_empty() {
+            return;
+        }
+        let by_damage = |e: &Event| {
+            matches!(
+                e,
+                Event::LoseLife {
+                    from_damage: true,
+                    ..
+                }
+            )
+        };
+        let mut from_damage = by_damage(&p.ev);
+        for mut q in others {
+            lost = lost.saturating_add(life_lost(&q.ev).map_or(0, |(_, n)| n));
+            from_damage &= by_damage(&q.ev);
+            p.applied.append(&mut q.applied);
+            p.after.append(&mut q.after);
+            p.of_damage |= q.of_damage;
+        }
+        p.ev = Event::LoseLife {
+            player,
+            amount: lost,
+            from_damage,
+        };
+    }
+
+    /// Note (`sign` 1) what an event that will happen does to a life total, in the step and, if
+    /// it is a part of the step's damage event, in that; or that it won't after all (-1).
+    fn note_life(&mut self, p: &Pending, sign: i64) {
+        let (player, n, in_damage) = match p.ev {
+            Event::GainLife { player, amount, .. } => (player, i64::from(amount), p.of_damage),
             Event::LoseLife {
                 player,
                 amount,
-                from_damage: true,
-            } => (*player, -i64::from(*amount)),
+                from_damage,
+            } => (player, -i64::from(amount), from_damage),
+            Event::PayLife { player, amount } => (player, -i64::from(amount), false),
             _ => return,
         };
-        if self.restricted_by(&p.ev).is_none() {
-            if let Some(l) = self.damage_life.last_mut() {
-                *l.entry(player).or_default() += n;
-            }
+        if self.restricted_by(&p.ev).is_some() {
+            return;
+        }
+        let of_damage = in_damage.then(|| self.damage_life.last_mut()).flatten();
+        for net in self.step_life.last_mut().into_iter().chain(of_damage) {
+            *net.entry(player).or_default() += sign * n;
         }
     }
 
@@ -2000,7 +2155,14 @@ impl<'a> Engine<'a> {
         }
     }
 
-    fn resolve(&mut self, mut p: Pending, queue: &mut VecDeque<Pending>) -> Resolution {
+    /// `foresee`: it is one of the losses of life that are all that is left of the step, so what
+    /// becomes of the life total can be told.
+    fn resolve(
+        &mut self,
+        mut p: Pending,
+        queue: &mut VecDeque<Pending>,
+        foresee: bool,
+    ) -> Resolution {
         // A zone change of an object that isn't in that zone (any more) never happens:
         // replacement effects have nothing to replace (CR 614.7, 400.7). Neither does a
         // second one of an object another event of the step moves (CR 400.6; Hyena Umbra's
@@ -2037,6 +2199,11 @@ impl<'a> Engine<'a> {
             let rest: Vec<Event> = queue.iter().map(|q| q.ev.clone()).collect();
             let rest = rest.as_slice();
             let no_player = self.has_no_player(&p.ev);
+            self.foreseen = if foresee {
+                self.foresee(&p, queue)
+            } else {
+                None
+            };
             let mut cands = self.offered(&p);
             // CR 616.1g: an effect on an event contained within another can't be chosen
             // until one on the containing event has been. A destruction contains the zone
@@ -2049,13 +2216,27 @@ impl<'a> Engine<'a> {
             {
                 cands.retain(|(i, _)| on_destruction(&self.effects[*i].pattern));
             }
-            // So does paying life contain losing it (README reading 33).
-            if let Some(loss) = loss_in_payment(&p.ev) {
-                let on_payment = |(i, cx): &(usize, Ctx)| {
-                    !self.pattern_matches(&self.effects[*i].pattern, &loss, *cx)
-                };
-                if cands.iter().any(on_payment) {
-                    cands.retain(on_payment);
+            // So does paying life contain losing it.
+            self.payment_first(&p.ev, &mut cands);
+            if let Some((player, _)) = self.foreseen {
+                // An effect that asks what becomes of the life total replaces all the losses at
+                // once. So the player may apply those on another of them first (CR 616.1), and
+                // those on paying it come first (616.1g).
+                let watches =
+                    |(i, _): &(usize, Ctx)| self.effects[*i].pattern.watches_life(|_| true);
+                if cands.iter().any(watches) {
+                    let nothing_else = cands.iter().all(watches);
+                    let other = queue.iter().position(|q| {
+                        let mut offered = match life_lost(&q.ev) {
+                            Some((x, _)) if x == player => self.offered(q),
+                            _ => return false,
+                        };
+                        self.payment_first(&q.ev, &mut offered)
+                            || nothing_else && !offered.iter().all(watches)
+                    });
+                    if let Some(i) = other {
+                        return Resolution::After(i + 1, p);
+                    }
                 }
             }
             if cands.is_empty() {
@@ -2108,6 +2289,9 @@ impl<'a> Engine<'a> {
                     Some((now, then)) => return Resolution::Replaced(now, then),
                     None => continue,
                 }
+            }
+            if self.foreseen.is_some() && eff.pattern.watches_life(|_| true) {
+                self.all_life_lost(&mut p, eff.id, queue);
             }
             p.applied.insert(eff.id);
             let before = p.ev.clone();
@@ -2179,10 +2363,25 @@ impl<'a> Engine<'a> {
         }
     }
 
+    /// CR 616.1g: a payment of life contains the loss of it, so of the effects that apply to
+    /// one, those on paying (if there are any) come before those on the loss (README reading 33).
+    fn payment_first(&self, ev: &Event, cands: &mut Vec<(usize, Ctx)>) -> bool {
+        let Some(loss) = loss_in_payment(ev) else {
+            return false;
+        };
+        let on_payment =
+            |(i, cx): &(usize, Ctx)| !self.pattern_matches(&self.effects[*i].pattern, &loss, *cx);
+        let any = cands.iter().any(on_payment);
+        if any {
+            cands.retain(on_payment);
+        }
+        any
+    }
+
     // ------------------------------------------------------ parts of counters
 
     /// Which parts of the counters several players put a pattern matches: with `by`, those of
-    /// the players it names.
+    /// the players it names; with `effect_only`, those an effect puts.
     fn matching_parts(&self, pat: &Pattern, ev: &Event, cx: Ctx) -> Vec<bool> {
         let Event::PutCounters { parts, .. } = ev else {
             return vec![];
@@ -2241,84 +2440,92 @@ impl<'a> Engine<'a> {
         Some(others)
     }
 
-    /// `modify_count` on counters several players put, `about` (README reading 6). `each`: the
-    /// effect asks who puts them, and changes each of the parts that `hits` marks. Otherwise it
-    /// changes the total once. What isn't a change of each part (a fixed number, or what the
-    /// parts lose by being rounded separately) is made in one of them, of `chooser`'s choice.
+    /// `modify_count` on counters several players put, `about` ([`change_parts`]), and the
+    /// players whose parts `chooser` has chosen for a change that is made in one of them.
     fn modify_parts(
         &mut self,
         about: &Event,
         hits: &[bool],
         each: bool,
-        (multiply, divide, add): (u32, u32, i64),
+        how: (u32, u32, i64),
         chooser: PlayerId,
-    ) -> Vec<CounterPart> {
-        let Event::PutCounters { parts, .. } = about else {
-            return vec![];
+    ) -> (Vec<CounterPart>, Vec<PlayerId>) {
+        let Event::PutCounters {
+            parts, by_effect, ..
+        } = about
+        else {
+            return (vec![], vec![]);
         };
-        let scale = |n: i128| n * i128::from(multiply) / i128::from(divide.max(1));
-        let old: i128 = parts
-            .iter()
-            .zip(hits)
-            .filter(|(_, h)| **h)
-            .map(|(p, _)| i128::from(p.amount))
-            .sum();
-        let mut new: Vec<(PlayerId, i128)> = parts
-            .iter()
-            .zip(hits)
-            .map(|(p, h)| {
-                let n = i128::from(p.amount);
-                (p.by, if *h { scale(n) } else { n })
-            })
-            .collect();
-        let mut open: Vec<usize> = (0..new.len()).filter(|i| hits[*i]).collect();
-        let scaled: i128 = open.iter().map(|i| new[*i].1).sum();
-        let whole = if each { scaled } else { scale(old) };
-        let mut change = (whole + i128::from(add)).max(0) - scaled;
-        while change != 0 {
-            if change < 0 {
-                open.retain(|i| new[*i].1 > 0);
-            }
-            let k = match open.len() {
-                0 => break,
-                1 => 0,
-                _ => {
-                    let options = open.iter().map(|i| OptionValue::Player(new[*i].0));
-                    self.decide_one(
-                        chooser,
-                        DecisionKind::CounterPart,
-                        "616.1",
-                        describe(about),
-                        options.collect(),
-                    )
-                }
-            };
-            // A part can't lose more than it has: the rest is taken from another.
-            let n = &mut new[open.remove(k)].1;
-            *n += change;
-            change = (*n).min(0);
-            *n = (*n).max(0);
+        let mut chosen = vec![];
+        let mut new = change_parts(parts, hits, each, how, |open| {
+            let options = open.iter().map(|p| OptionValue::Player(*p)).collect();
+            let kind = DecisionKind::CounterPart;
+            let k = self.decide_one(chooser, kind, "616.1", describe(about), options);
+            chosen.push(open[k]);
+            k
+        });
+        // The effect puts all the parts it applies to, not only what it adds (CR 614.6, 614.16;
+        // README reading 5), whichever part a fixed change was made in.
+        for (part, hit) in new.iter_mut().zip(hits) {
+            part.by_effect = Some(*hit || part.by_effect.unwrap_or(*by_effect));
         }
-        new.into_iter()
-            .map(|(by, n)| CounterPart {
-                by,
-                amount: u32::try_from(n).unwrap_or(u32::MAX),
-            })
-            .collect()
+        (new, chosen)
+    }
+
+    /// `modify_count` on the counters of a kind the permanent `p` would enter with: on the parts
+    /// `hit` is true of.
+    fn modify_entering(
+        &mut self,
+        p: &mut Pending,
+        kind: &str,
+        hit: impl Fn(&CounterPart) -> bool,
+        each: bool,
+        how: (u32, u32, i64),
+        chooser: PlayerId,
+    ) {
+        let Event::ZoneChange(z) = &mut p.ev else {
+            return;
+        };
+        let by = self.enter_putter(z, kind);
+        let named = z.enter.counter_parts.contains_key(kind);
+        let set = |enter: &mut EnterStatus, new: &[CounterPart]| {
+            enter.set_parts(kind, new);
+            if !named {
+                // Still put by whoever will control it.
+                enter.counter_parts.remove(kind);
+            }
+        };
+        let parts = z.enter.parts(kind, by);
+        let hits: Vec<bool> = parts.iter().map(&hit).collect();
+        let about = Event::PutCounters {
+            target: Target::Object(z.object),
+            counter: kind.into(),
+            amount: total(&parts),
+            by_effect: true,
+            by: None,
+            parts: parts.clone(),
+        };
+        let (new, chosen) = self.modify_parts(&about, &hits, each, how, chooser);
+        set(&mut z.enter, &new);
+        // Without the counters that go with a copy effect, the effect would have changed the
+        // others alone, a change made in one part in the same one (README reading 29).
+        if let Some(without) = &mut p.without_copy {
+            let mut others = without.parts(kind, by);
+            for part in &parts {
+                if others.iter().all(|o| o.by != part.by) {
+                    others.push(CounterPart::new(part.by, 0));
+                }
+            }
+            let hits: Vec<bool> = others.iter().map(&hit).collect();
+            let new = change_parts(&others, &hits, each, how, |open| {
+                let part_of = |who: &PlayerId| open.iter().position(|o| o == who);
+                chosen.iter().find_map(part_of).unwrap_or(0)
+            });
+            set(without, &new);
+        }
     }
 
     // ------------------------------------------------------------ applying
-
-    /// `add_enter_counters`, for counters that go with the copy effect just applied to `p`
-    /// (README reading 29).
-    fn add_copy_counters(&self, p: &mut Pending, kind: &str, n: u32) {
-        if let Event::ZoneChange(z) = &mut p.ev {
-            self.add_enter_counters(z, kind, n);
-            let by = self.enter_putter(z, kind);
-            p.copy_counters
-                .push((kind.into(), CounterPart { by, amount: n }));
-        }
-    }
 
     fn apply(&mut self, eff: &Effect, cx: Ctx, p: &mut Pending, rest: &[Event]) -> Applied {
         let chooser_you = cx.you;
@@ -2327,12 +2534,12 @@ impl<'a> Engine<'a> {
             Action::ChangeDestination { to, counters } => {
                 if let Event::ZoneChange(z) = &mut p.ev {
                     z.to = *to;
-                    for (k, n) in counters {
-                        if *to == Zone::Battlefield {
-                            // They're counters it enters with (CR 122.6).
-                            self.add_enter_counters(z, k, *n);
-                            continue;
-                        }
+                }
+                for (k, n) in counters {
+                    if *to == Zone::Battlefield {
+                        // They're counters it enters with (CR 122.6).
+                        self.add_enter_counters(p, k, *n);
+                    } else if let Event::ZoneChange(z) = &mut p.ev {
                         let c = z.with_counters.entry(k.clone()).or_default();
                         *c = c.saturating_add(*n);
                     }
@@ -2410,9 +2617,7 @@ impl<'a> Engine<'a> {
                 Applied::Continue
             }
             Action::EnterWithCounters { counter, amount } => {
-                if let Event::ZoneChange(z) = &mut p.ev {
-                    self.add_enter_counters(z, counter, *amount);
-                }
+                self.add_enter_counters(p, counter, *amount);
                 Applied::Continue
             }
             Action::EnterUnderYourControl => {
@@ -2646,11 +2851,8 @@ impl<'a> Engine<'a> {
                     idx.into_iter().map(|i| cands[i]).collect()
                 };
                 self.choose_to_move(&chosen);
-                if let (Some((k, n)), Event::ZoneChange(z)) = (counters_each, &mut p.ev) {
-                    let add = n.saturating_mul(chosen.len() as u32);
-                    if add > 0 {
-                        self.add_enter_counters(z, k, add);
-                    }
+                if let Some((k, n)) = counters_each {
+                    self.add_enter_counters(p, k, n.saturating_mul(chosen.len() as u32));
                 }
                 if chosen.is_empty() {
                     return Applied::Continue;
@@ -2725,9 +2927,7 @@ impl<'a> Engine<'a> {
                 if let Some(f) = self.frames.last_mut() {
                     f.uncountered.extend(from);
                 }
-                if let Event::ZoneChange(z) = &mut p.ev {
-                    self.add_enter_counters(z, kind, removed.saturating_mul(*each));
-                }
+                self.add_enter_counters(p, kind, removed.saturating_mul(*each));
                 p.costs.push(EntryCost {
                     steps: vec![step],
                     as_enters: true,
@@ -2801,7 +3001,7 @@ impl<'a> Engine<'a> {
                 let chooser = self.affected_player(&p.ev);
                 let hits = self.matching_parts(&eff.pattern, &p.ev, cx);
                 if !hits.is_empty() {
-                    let new = self.modify_parts(&p.ev, &hits, each, how, chooser);
+                    let (new, _) = self.modify_parts(&p.ev, &hits, each, how, chooser);
                     p.ev.set_parts(&new);
                     return Applied::Continue;
                 }
@@ -2812,8 +3012,22 @@ impl<'a> Engine<'a> {
                     }
                 }
                 match &mut p.ev {
-                    Event::PutCounters { amount, .. } => *amount = f(*amount),
-                    Event::CreateTokens { count, .. } => *count = f(*count),
+                    Event::PutCounters {
+                        amount: n,
+                        by_effect,
+                        ..
+                    }
+                    | Event::CreateTokens {
+                        count: n,
+                        by_effect,
+                        ..
+                    } => {
+                        *n = f(*n);
+                        // This effect puts or creates them now, whatever did before (CR 614.16;
+                        // README reading 5).
+                        *by_effect = true;
+                    }
+                    Event::Mill { count, .. } => *count = f(*count),
                     // "If you would gain life, you gain twice that much life instead."
                     Event::GainLife { amount, .. }
                     | Event::LoseLife { amount, .. }
@@ -2821,6 +3035,8 @@ impl<'a> Engine<'a> {
                     Event::ZoneChange(z) => {
                         // The kinds the effect applies to: of its kind, put by its player
                         // (Vorinclex: "each of those kinds of counters").
+                        let hit =
+                            |p: &CounterPart| by_rel.is_none_or(|r| rel_matches(r, p.by, cx.you));
                         let kinds: Vec<String> = z
                             .enter
                             .counters
@@ -2828,34 +3044,13 @@ impl<'a> Engine<'a> {
                             .filter(|(k, n)| {
                                 **n > 0
                                     && kind.as_ref().is_none_or(|c| c == *k)
-                                    && by_rel.is_none_or(|r| {
-                                        let parts = self.enter_parts(z, k);
-                                        parts.iter().any(|p| rel_matches(r, p.by, cx.you))
-                                    })
+                                    && self.enter_parts(z, k).iter().any(hit)
                             })
                             .map(|(k, _)| k.clone())
                             .collect();
                         for k in kinds {
-                            if let Some(parts) = z.enter.counter_parts.get(&k).cloned() {
-                                let hits: Vec<bool> = parts
-                                    .iter()
-                                    .map(|p| by_rel.is_none_or(|r| rel_matches(r, p.by, cx.you)))
-                                    .collect();
-                                let about = Event::PutCounters {
-                                    target: Target::Object(z.object),
-                                    counter: k.clone(),
-                                    amount: total(&parts),
-                                    by_effect: true,
-                                    by: None,
-                                    parts,
-                                };
-                                let new = self.modify_parts(&about, &hits, each, how, chooser);
-                                z.enter.set_parts(&k, &new);
-                            } else if let Some(n) = z.enter.counters.get_mut(&k) {
-                                *n = f(*n);
-                            }
+                            self.modify_entering(p, &k, hit, each, how, chooser);
                         }
-                        z.enter.counters.retain(|_, n| *n > 0);
                     }
                     _ => {}
                 }
@@ -4027,6 +4222,10 @@ impl<'a> Engine<'a> {
                 player: pl(self, *player),
                 count: amt(self, *count),
             }],
+            Template::Mill { player, count } => vec![Event::Mill {
+                player: pl(self, *player),
+                count: amt(self, *count),
+            }],
             Template::LookAtTopPutOneInHand { player, count } => {
                 vec![Event::LookAtTopPutOneInHand {
                     player: pl(self, *player),
@@ -4034,6 +4233,9 @@ impl<'a> Engine<'a> {
                 }]
             }
             Template::WinGame { player } => vec![Event::WinGame {
+                player: pl(self, *player),
+            }],
+            Template::LoseGame { player } => vec![Event::LoseGame {
                 player: pl(self, *player),
             }],
             Template::SetLife { player, amount } => vec![Event::SetLife {
@@ -4278,16 +4480,9 @@ impl<'a> Engine<'a> {
                 amount,
                 source,
             } => {
-                // CR 119.5: the necessary amount of life is gained or lost, what the
-                // sequence's earlier instructions do in this step counted.
-                let life = self.state.player(*player).map_or(0, |x| x.life);
-                let earlier = self
-                    .lineage_life
-                    .last()
-                    .and_then(|l| l.get(&(p.lineage, *player)))
-                    .copied()
-                    .unwrap_or(0);
-                let change = i64::from(*amount).saturating_sub(life.saturating_add(earlier));
+                // CR 119.5: the necessary amount of life is gained or lost "to end up with the
+                // new total", all else that the step does to it counted (README reading 25).
+                let change = i64::from(*amount).saturating_sub(self.life_so_far(*player));
                 let n = u32::try_from(change.unsigned_abs()).unwrap_or(u32::MAX);
                 let ev = match change {
                     0 => return vec![],
@@ -4527,11 +4722,13 @@ impl<'a> Engine<'a> {
                 Some(ev)
             }
             Event::GainLife { player, amount, .. } => {
-                self.state.player_mut(*player)?.life += *amount as i64;
+                let life = &mut self.state.player_mut(*player)?.life;
+                *life = life.saturating_add(i64::from(*amount));
                 Some(ev)
             }
             Event::LoseLife { player, amount, .. } | Event::PayLife { player, amount } => {
-                self.state.player_mut(*player)?.life -= *amount as i64;
+                let life = &mut self.state.player_mut(*player)?.life;
+                *life = life.saturating_sub(i64::from(*amount));
                 Some(ev)
             }
             Event::PutCounters {
@@ -4732,10 +4929,8 @@ impl<'a> Engine<'a> {
             let src = self.known(*source);
             let kw = |k: &str| src.is_some_and(|o| o.chars.has_keyword(k));
             // The source's controller puts the counters (CR 120.3b, 120.3d).
-            let part = |amount: u32| CounterPart {
-                by: src.map(|o| o.controller_or_owner()).unwrap_or(0),
-                amount,
-            };
+            let by = src.map(|o| o.controller_or_owner()).unwrap_or(0);
+            let part = |amount: u32| CounterPart::new(by, amount);
             match recipient {
                 Target::Player(p) => {
                     if kw("infect") {
@@ -4798,7 +4993,8 @@ impl<'a> Engine<'a> {
             // Counters that are the result of damage (CR 120.3b, 120.3d) aren't put by an
             // effect (CR 614.16), whether the damage is combat damage or not: Selesnya Loft
             // Gardens' ruling (2012-06-01), "Any -1/-1 counters that are placed on a
-            // creature because of wither or infect are also not doubled."
+            // creature because of wither or infect are also not doubled." (Until another
+            // effect changes their number, README reading 5.)
             let mut ev = Event::PutCounters {
                 target: t,
                 counter: k,
@@ -4994,6 +5190,53 @@ fn set_life_lost(ev: &mut Event, n: u32) {
     }
 }
 
+/// What `modify_count` makes of counters several players put (README reading 6). `each`: the
+/// effect asks who puts them, and changes each of the parts that `hits` marks. Otherwise it
+/// changes the total of those parts once. What isn't a change of each part (a fixed number, or
+/// what the parts lose by being rounded separately) is made in one of them, which `pick` chooses
+/// among two or more. Of no counters it makes none: it is about "one or more".
+fn change_parts(
+    parts: &[CounterPart],
+    hits: &[bool],
+    each: bool,
+    (multiply, divide, add): (u32, u32, i64),
+    mut pick: impl FnMut(&[PlayerId]) -> usize,
+) -> Vec<CounterPart> {
+    let scale = |n: i128| n * i128::from(multiply) / i128::from(divide.max(1));
+    let mut open: Vec<usize> = (0..parts.len()).filter(|i| hits[*i]).collect();
+    let mut new: Vec<i128> = parts.iter().map(|p| i128::from(p.amount)).collect();
+    let old: i128 = open.iter().map(|i| new[*i]).sum();
+    if old == 0 {
+        return parts.to_vec();
+    }
+    for i in &open {
+        new[*i] = scale(new[*i]);
+    }
+    let scaled: i128 = open.iter().map(|i| new[*i]).sum();
+    let whole = if each { scaled } else { scale(old) };
+    let mut change = (whole + i128::from(add)).max(0) - scaled;
+    while change != 0 {
+        if change < 0 {
+            open.retain(|i| new[*i] > 0);
+        }
+        let k = match open.len() {
+            0 => break,
+            1 => 0,
+            _ => pick(&open.iter().map(|i| parts[*i].by).collect::<Vec<_>>()),
+        };
+        // A part can't lose more than it has: the rest is taken from another.
+        let n = &mut new[open.remove(k)];
+        *n += change;
+        change = (*n).min(0);
+        *n = (*n).max(0);
+    }
+    let part = |(p, n): (&CounterPart, i128)| CounterPart {
+        amount: u32::try_from(n).unwrap_or(u32::MAX),
+        ..*p
+    };
+    parts.iter().zip(new).map(part).collect()
+}
+
 /// The counters event one player's part would be if it were alone.
 fn only_part(ev: &Event, part: CounterPart) -> Event {
     let mut one = ev.clone();
@@ -5019,6 +5262,23 @@ fn split_at_set_life(seq: &mut Vec<Pending>) -> Vec<Pending> {
         .skip(1)
         .position(|q| matches!(q.ev, Event::SetLife { .. }));
     i.map_or(vec![], |i| seq.split_off(i + 1))
+}
+
+/// Take the events that set a life total out of a list, each with the events after it of the
+/// same sequence.
+fn hold_set_life(evs: &mut Vec<Pending>) -> Vec<Vec<Pending>> {
+    let mut held: Vec<Vec<Pending>> = vec![];
+    for p in std::mem::take(evs) {
+        let sequence = held
+            .iter_mut()
+            .find(|h| h.first().is_some_and(|f| f.lineage == p.lineage));
+        match sequence {
+            Some(h) => h.push(p),
+            None if matches!(p.ev, Event::SetLife { .. }) => held.push(vec![p]),
+            None => evs.push(p),
+        }
+    }
+    held
 }
 
 /// What of a sequence that replaces an event is part of its step (CR 614.6): up to the

@@ -138,6 +138,7 @@ fn is_new_token(g: &Game, m: &MoveEv) -> bool {
         own_copy_exceptions,
         copy_extras,
         own_copy_extras,
+        copy_counters,
         face_down,
         face_down_way: _,
         transformed,
@@ -180,6 +181,7 @@ fn is_new_token(g: &Game, m: &MoveEv) -> bool {
         && own_copy_exceptions.is_empty()
         && copy_extras.is_empty()
         && own_copy_extras.is_empty()
+        && copy_counters.is_empty()
         && face_down.is_none()
         && !transformed
         && blocking.is_none()

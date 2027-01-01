@@ -53,6 +53,11 @@ const ENTERS_WITH_CLASS: u8 = ANY_CLASS;
 /// class above.
 const COPY_EXCEPTION_CLASS: u8 = BACK_FACE_CLASS;
 
+/// Whether `c` gives an entering permanent counters that go with the copy effect it enters with.
+pub(crate) fn goes_with_the_copy(c: &Candidate) -> bool {
+    c.class == COPY_EXCEPTION_CLASS
+}
+
 /// Counters one player puts on an entering permanent (CR 122.6a): kind, number, player.
 pub(crate) type Part = (CounterKind, u32, PlayerId);
 
@@ -113,6 +118,20 @@ pub(crate) fn parts(g: &Game, m: &MoveEv) -> Vec<Part> {
             .map(|(k, n)| (k.clone(), *n, ctl))
             .chain(m.etb.counters_by.iter().cloned()),
     )
+}
+
+/// How many each of `parts` would be without the counters that go with the copy effect `m`'s object
+/// enters with (those its controller, `ctl`, puts).
+fn without_the_copys(parts: &[Part], m: &MoveEv, ctl: PlayerId) -> Vec<u32> {
+    let the_copys = |kind: &CounterKind| -> u32 {
+        let of_kind = m.etb.copy_counters.iter().filter(|c| c.0 == *kind);
+        of_kind.map(|c| c.1).sum()
+    };
+    let others = parts.iter().map(|p| match p.2 == ctl {
+        true => p.1.saturating_sub(the_copys(&p.0)),
+        false => p.1,
+    });
+    others.collect()
 }
 
 /// Counters of one kind that one player puts are put at once, however many effects
@@ -240,12 +259,18 @@ impl Game {
                 .added
                 .into_iter()
                 .map(|(k, n)| (COPY_EXCEPTION_CLASS, k, n, COPY_EXTRA_TEXT.to_string()));
+            // (Once it has become a copy of something else as it enters, it doesn't have the
+            // abilities the copy effect gives it: Cursed Mirror.)
+            let has_them = !m.etb.as_enters_effects.iter().any(|e| e.copies());
             let by_abilities = extra
                 .by_abilities
                 .into_iter()
+                .filter(|_| has_them)
                 .map(|(k, n, text)| (ENTERS_WITH_CLASS, k, n, text));
+            // (Of each copy effect applied to it, its own.)
+            let first = COPY_EXTRA_KEY - 100 * m.etb.before_copy.len() as u64;
             for (i, (class, k, n, text)) in added.chain(by_abilities).enumerate() {
-                out.push(effect(COPY_EXTRA_KEY - i as u64, class, k, n, &text));
+                out.push(effect(first - i as u64, class, k, n, &text));
             }
         }
         out.retain(|c| !applied.contains(&c.key));
@@ -274,8 +299,14 @@ impl Game {
     /// the part of it the player who'll control the permanent chooses if several players put
     /// some (CR 616.1; `entering-counter-addition-goes-to-the-controllers-part`,
     /// `counters_together.rs`).
+    ///
+    /// Those that go with the copy effect it enters with are the ones it wouldn't have without
+    /// them ([`EtbInfo::copy_counters`](crate::replacement::EtbInfo::copy_counters); register
+    /// `changed-counters-of-a-copy-effect-are-lost-with-it`).
     pub(crate) fn modify_entering_counters(&mut self, c: &Candidate, mut m: MoveEv) -> MoveEv {
+        let ctl = self.entering_controller(&m);
         let mut after = parts(self, &m);
+        let mut without = without_the_copys(&after, &m, ctl);
         let ev = m.clone();
         // For each kind of counter it applies to, its parts, and how it changes them.
         let changes = self.with_hypothetical_entry(&ev, |g| {
@@ -290,10 +321,15 @@ impl Game {
                 match g.change_to_counters(&c.def.action, &ctx, &ev) {
                     None => {}
                     Some(Change::EachPart) => {
-                        let modified = g.modified_amount(own_change(&c.def.action), &ctx, ev);
-                        if let Some(e) = modified {
-                            part.1 = crate::replacement::event_amount(&e).unwrap_or(0);
+                        let modified = |n: u32| {
+                            let ev = part_event(m.obj, &(part.0.clone(), n, part.2));
+                            let after = g.modified_amount(own_change(&c.def.action), &ctx, ev);
+                            after.map(|e| crate::replacement::event_amount(&e).unwrap_or(0))
+                        };
+                        if without[i] > 0 {
+                            without[i] = modified(without[i]).unwrap_or(without[i]);
                         }
+                        part.1 = modified(part.1).unwrap_or(part.1);
                     }
                     Some(change) => match kinds.iter_mut().find(|k| k.0 == part.0) {
                         Some(k) => k.1.push(i),
@@ -303,7 +339,6 @@ impl Game {
             }
             kinds
         });
-        let ctl = self.entering_controller(&m);
         for (kind, of_kind, change) in changes {
             let theirs: Vec<(PlayerId, u32)> =
                 of_kind.iter().map(|i| (after[*i].2, after[*i].1)).collect();
@@ -311,10 +346,20 @@ impl Game {
             let chosen = self.choose_counters_part(ctl, c.source, on, change, &theirs);
             let mut numbers: Vec<u32> = theirs.iter().map(|p| p.1).collect();
             change.apply(&mut numbers, chosen);
-            for (i, n) in of_kind.into_iter().zip(numbers) {
+            let mut others: Vec<u32> = of_kind.iter().map(|i| without[*i]).collect();
+            if others.iter().any(|n| *n > 0) {
+                change.apply(&mut others, chosen);
+            }
+            for (i, (n, other)) in of_kind.into_iter().zip(numbers.into_iter().zip(others)) {
                 after[i].1 = n;
+                without[i] = other;
             }
         }
+        let own = after.iter().zip(without).filter(|(p, _)| p.2 == ctl);
+        m.etb.copy_counters = own
+            .map(|(p, other)| (p.0.clone(), p.1.saturating_sub(other)))
+            .filter(|c| c.1 > 0)
+            .collect();
         set_parts(&mut m, ctl, after);
         m
     }
