@@ -9,9 +9,10 @@
 //!
 //! A payment costs the life paid and lost and the damage dealt to the player, energy, the counters
 //! that costs remove and put, what's sacrificed, exiled and discarded, what's tapped and untapped
-//! other than for its own mana, and what a mana ability has become of its own permanent later
-//! ([`super::later`]), unless it's given up too. What the effects of mana abilities do besides
-//! isn't a cost: the counters they put or remove, cards milled later, life others gain.
+//! other than for its own mana, and what comes later of activating a mana ability
+//! ([`super::later`]): what becomes of its permanent, unless that's given up too, and a token an
+//! opponent gets. What the effects of mana abilities do besides isn't a cost: the counters they put
+//! or remove, cards milled later, life others gain.
 
 use super::later::{self, Later};
 use super::*;

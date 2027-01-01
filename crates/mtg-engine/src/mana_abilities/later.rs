@@ -13,10 +13,10 @@ use crate::types::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Later {
     /// "This land doesn't untap during your next untap step." (Thalakos Lowlands), it gets a
-    /// counter that has it not untap (Veldt), or it's tapped and doesn't untap anyway ("This
-    /// artifact doesn't untap during your untap step.", Mana Vault; Back to Basics), or as that
-    /// triggers ("... that land doesn't untap during its controller's next untap step.", Vorinclex,
-    /// Voice of Hunger).
+    /// counter that has it not untap (Veldt), it doesn't untap anyway ("This artifact doesn't untap
+    /// during your untap step.", Mana Vault; Back to Basics), or an ability that triggers as it's
+    /// tapped says so ("... that land doesn't untap during its controller's next untap step.",
+    /// Vorinclex, Voice of Hunger).
     StaysTapped,
     /// "During your next untap step, as you untap your permanents, return this land to its owner's
     /// hand." (Undiscovered Paradise)
