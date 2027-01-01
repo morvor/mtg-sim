@@ -646,6 +646,40 @@ fn a_token_created_with_a_counter_isnt_compared() {
     }
 }
 
+/// Wire Surgeons ("Each artifact creature card in your graveyard has encore. Its encore cost is
+/// equal to its mana cost."): the three tokens are created at once as copies of one card in exile,
+/// and each has that card's abilities: each Metallic Mimic has a creature type chosen for it once,
+/// each Arcbound Worker has one counter, and each Phyrexian Metamorph enters as a copy of the
+/// Surgeons (the other two disagree if the reference is given the abilities once for each token).
+#[test]
+fn tokens_copying_one_card_have_its_abilities_once_each() {
+    for (name, mana, counters) in [
+        ("Metallic Mimic", 2, 0),
+        ("Arcbound Worker", 1, 1),
+        ("Phyrexian Metamorph", 4, 0),
+    ] {
+        let (_, recs) = capture("encore", || {
+            let mut t = TestGame::new(4);
+            t.set_step(P0, Step::PrecombatMain);
+            let surgeons = t.battlefield(P0, "Wire Surgeons");
+            t.lands(P0, "Island", mana);
+            for _ in 0..3 {
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[Entity::Object(surgeons)]);
+            }
+            let card = t.graveyard(P0, name);
+            t.activate(P0, card, 0, &[]).unwrap();
+            t.resolve_all();
+            let tokens = t.g.permanents().filter(|o| o.is_token());
+            let with = tokens.map(|o| o.counter("+1/+1")).collect::<Vec<_>>();
+            assert_eq!(with, [counters; 3], "{name}");
+        });
+        let statuses = compare_records(&recs).into_iter().map(|c| c.status);
+        let st: Vec<Status> = statuses.filter(|s| !matches!(s, Status::Trivial)).collect();
+        assert!(matches!(&st[..], [Status::Agree]), "{name}: {st:?}");
+    }
+}
+
 /// Nine-Lives Familiar ("enters with eight revival counters on it if you cast it") taken by
 /// Gather Specimens as it enters: ours judges the condition for the player it enters under,
 /// who didn't cast it (CR 614.12); the log, and so the reference, has it as the event was

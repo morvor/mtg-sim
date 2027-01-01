@@ -94,6 +94,8 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    copy of one of those cards ..." (The Mimeoplasm) is the reference's
    `enter_as_copy_of_one_exiled`; a token copy of a permanent that enters after the event
    creating it has the copied permanent's "this permanent ..." effects (CR 614.12, 707.2);
+   tokens entering together as copies of one card that isn't there (encore) have that card's,
+   each given once for all of them (`translate::one_effect_for_all_copies`);
    madness (CR 702.35a: a discard of the card is exiled instead).
    With the reference constructs a clean-room agent added for nversion-replacement-4
    (the reference's README, readings 14–21): "enter tapped as a copy" (Vesuva); copies of
@@ -339,7 +341,8 @@ simultaneous event compared as one step, what's done instead of part of it inclu
   `mtg-sim` games (`MTG_REPLACE_LOG=$PWD/target/replog-sim cargo run --release -p mtg-sim --
   --random-decks --games 300`; `--min-applied 2` keeps the groups where two or more effects
   applied). A test that creates thousands of tokens at once turns the log off
-  (`replace_log::off`): it has a record of each with the whole board in it, which takes hours.
+  (`replace_log::off`): it would have a record of each with the whole board in it, which takes
+  far too long.
 - Corpus-biased random decks: `mtg-replace-compare pool FILE` writes the fully supported
   cards with a replacement or prevention effect (2,316 at nversion-replacement-3), and
   `mtg-sim --random-decks --random-pool FILE` draws the random decks' spells from them

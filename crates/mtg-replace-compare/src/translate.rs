@@ -262,6 +262,61 @@ fn by_ability<'a, T: 'a, K: PartialEq>(
     abilities
 }
 
+/// Tokens that enter together as copies of one object that isn't a permanent (encore's, of the card
+/// exiled, CR 702.141a) each have its abilities logged as their own. The reference finds an
+/// ability of that object by the copies (CR 614.12, 707.2), so it's one effect for all of them, as
+/// an ability of a copied permanent is. (It reads "you" of an ability as each one's controller.)
+fn one_effect_for_all_copies(g: &Group, effects: &mut Vec<Effect>, keymap: &mut [KeyMap]) {
+    let mut first: BTreeMap<u32, u32> = BTreeMap::new();
+    for rec in &g.primary {
+        let EvSnap::Move {
+            obj,
+            copy_of: Some(of),
+            ..
+        } = &rec.event
+        else {
+            continue;
+        };
+        let firsts = *first.entry(*of).or_insert(*obj);
+        if firsts == *obj {
+            continue;
+        }
+        let given = |keymap: &[KeyMap], to: u32| -> Vec<r::EffectId> {
+            let prefix = format!("static:{to}:");
+            let its = keymap.iter().filter(|k| k.key.starts_with(&prefix));
+            let mut ids: Vec<r::EffectId> = its.map(|k| k.effect).filter(|id| *id != 0).collect();
+            ids.dedup();
+            ids
+        };
+        let find = |effects: &[Effect], id| effects.iter().find(|e| e.id == id).cloned();
+        let mut theirs = given(keymap, firsts);
+        for id in given(keymap, *obj) {
+            let Some(mine) = find(effects, id) else {
+                continue;
+            };
+            let same = theirs.iter().position(|t| {
+                find(effects, *t).is_some_and(|t| {
+                    let as_mine = Effect {
+                        id: mine.id,
+                        controller: mine.controller,
+                        timestamp: mine.timestamp,
+                        ..t
+                    };
+                    as_mine == mine
+                })
+            });
+            // (Each of theirs once: two instances of an ability are two effects.)
+            let Some(same) = same.map(|i| theirs.remove(i)) else {
+                continue;
+            };
+            for k in keymap.iter_mut().filter(|k| k.effect == id) {
+                k.effect = same;
+            }
+            effects.retain(|e| e.id != id);
+        }
+    }
+}
+
 pub fn zone(s: &str) -> Zone {
     match s {
         "library" => Zone::Library,
@@ -1712,6 +1767,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
             cards.push(format!("{} (enters tapped)", e.name));
         }
     }
+    one_effect_for_all_copies(g, &mut effects, &mut keymap);
     // The "enters with counters" effects the rules give an entering permanent (its loyalty,
     // defense or lore counters, CR 306.5b, 310.4b, 715.3a), which the log has with the
     // candidates they are: "this permanent ..." effects of the permanent, or of the one it
