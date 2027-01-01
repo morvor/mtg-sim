@@ -315,6 +315,25 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             t.answer(P0, DecisionKind::X, Answer::Number(2));
             let _ = t.activate(P0, h, 0, &[o(a)]);
         }),
+        // "{3}{U}, {T}, Tap X untapped artifacts you control": the Dockhand is tapped for {T},
+        // the Heart for X, so neither the Heart's mana nor the Dockhand's tapping for X pays
+        // it (CR 118.3, 601.2g-h).
+        (ONE_ARTIFACT, |t| {
+            main_phase(t, P0);
+            let (d, _) = dockhand(t);
+            t.answer(P0, DecisionKind::X, Answer::Number(1));
+            let _ = t.activate(P0, d, 0, &[]);
+        }),
+        (TWO_ARTIFACTS, |t| {
+            main_phase(t, P0);
+            let (d, heart) = dockhand(t);
+            t.battlefield(P0, "Plains");
+            t.battlefield(P0, "Island");
+            let other = t.battlefield(P0, "Convergence of Dominion");
+            t.answer_choose(P0, &[o(heart), o(other)]);
+            t.answer(P0, DecisionKind::X, Answer::Number(2));
+            let _ = t.activate(P0, d, 0, &[]);
+        }),
         // Power-up abilities the turn their permanent entered: its mana cost less (CR
         // 702.193a), in any order with the other reductions.
         ("Ultron Drone's power-up with two Training Grounds", |t| {
@@ -894,6 +913,30 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             t.answer(P0, DecisionKind::X, Answer::Number(4));
             cast(t, P0, c, &[o(scion)]);
         }),
+        // Four mana would pay for X = 4, but not as though it had flash (CR 601.3b, 601.2e).
+        (SCRUTINY, |t| {
+            t.set_step(P0, Step::Upkeep);
+            t.lands(P0, "Island", 6);
+            let c = t.hand(P0, "Silver Scrutiny");
+            cast(t, P0, c, &[]);
+        }),
+        // "Pay 1 life: Add {C}. Activate only once each turn." (CR 602.5b): with that {C} in
+        // the pool, and still to be had.
+        (TRANSLATOR_USED, |t| {
+            main_phase(t, P0);
+            let k = t.battlefield(P0, "Kozilek's Translator");
+            t.lands(P0, "Mountain", 3);
+            t.activate(P0, k, 0, &[]).expect("a mana ability");
+            let c = t.hand(P0, "Blaze");
+            cast(t, P0, c, &[pl(P1)]);
+        }),
+        (TRANSLATOR, |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Kozilek's Translator");
+            t.lands(P0, "Mountain", 3);
+            let c = t.hand(P0, "Blaze");
+            cast(t, P0, c, &[pl(P1)]);
+        }),
         // Tamiyo's {G/U/P} announced as {U}: the Defilers' {G}{G} takes only the {G}
         // (CR 601.2b, 601.2f).
         (TAMIYO, |t| tamiyo(t, "{U}")),
@@ -948,11 +991,36 @@ const FORETOLD_X: &str = "Rolling Thunder foretold with Dream Devourer, X = 3";
 /// A greatest X that the targets decide.
 const FIREBALL: &str = "Fireball's X with Hinata, Dawn-Crowned";
 
+/// A greatest X that the permission to cast the spell decides.
+const SCRUTINY: &str = "Silver Scrutiny's X as though it had flash";
+
+/// A greatest X with a mana ability that may be activated once each turn.
+const TRANSLATOR: &str = "Blaze's X with Kozilek's Translator";
+const TRANSLATOR_USED: &str = "Blaze's X after Kozilek's Translator's ability";
+
 /// A hybrid Phyrexian symbol announced as the color a reduction doesn't reduce.
 const TAMIYO: &str = "Tamiyo's {G/U/P} as {U}, two Defilers of Vigor";
 
 /// Phyrexian symbols whose ways aren't announced, with colored reductions.
 const OPEN_PHYREXIAN: &str = "Phyrexian symbols left open, with Morophon";
+
+/// A cost that taps its source and another permanent, which could also make the cost's mana.
+const ONE_ARTIFACT: &str = "Merchant's Dockhand with X = 1 and a Coldsteel Heart";
+const TWO_ARTIFACTS: &str = "Merchant's Dockhand with X = 2 and a Coldsteel Heart";
+
+/// Merchant's Dockhand, a Coldsteel Heart that makes {R}, three Islands and a Plains: the
+/// Dockhand and the Heart.
+fn dockhand(t: &mut TestGame) -> (ObjectId, ObjectId) {
+    t.battlefield(P0, "Island");
+    let d = t.battlefield(P0, "Merchant's Dockhand");
+    t.battlefield(P0, "Island");
+    let heart = t.battlefield(P0, "Coldsteel Heart");
+    t.g.objects[heart.0 as usize].choices.color = Some(Color::Red);
+    t.g.dirty = true;
+    t.battlefield(P0, "Island");
+    t.battlefield(P0, "Plains");
+    (d, heart)
+}
 
 /// Casts Tamiyo, Compleated Sage ({2}{G}{G/U/P}{U}) with two Defilers of Vigor, 2 life paid
 /// for each, and the {G/U/P} announced as `way`.
@@ -1174,6 +1242,40 @@ mod tests {
         r
     }
 
+    /// The greatest X offered can be less than the spell's cost allows: one the permission to
+    /// cast it rules out (CR 601.2e), which the record says; and a mana ability makes mana no
+    /// more often than it can be activated (CR 602.5b).
+    #[test]
+    fn a_greatest_x_isnt_judged_by_mana_that_cant_be_had_or_spent() {
+        let greatest = |label: &str| {
+            let (_, build) = scenarios().into_iter().find(|s| s.0 == label).unwrap();
+            mtg_engine::costs_export::start();
+            build(&mut TestGame::new(2));
+            let rec = mtg_engine::costs_export::finish().pop().expect("a record");
+            assert_eq!(rec["kind"], json!("cast"), "{label}");
+            assert_eq!(rec["engine"]["payment"]["ok"], json!(true), "{label}");
+            assert_eq!(rec["engine"]["x_offered"], json!([0, 3]), "{label}");
+            assert_eq!(rec["engine"]["x_next"]["x"], json!(4), "{label}");
+            assert_eq!(mismatches(&rec), [""; 0], "{label}");
+            rec
+        };
+        // What the engine says ruled X = 4 out is all that explains it.
+        let mut rec = greatest(SCRUTINY);
+        let next = &mut rec["engine"]["x_next"];
+        assert_eq!(next["cost_payable"], json!(true));
+        assert_eq!(next["other_ok"], json!(false));
+        next["other_ok"] = json!(true);
+        assert_eq!(mismatches(&rec), ["greatest X offered"]);
+        for label in [TRANSLATOR, TRANSLATOR_USED] {
+            let mut rec = greatest(label);
+            assert_eq!(rec["engine"]["x_next"]["cost_payable"], json!(false));
+            // An engine that stopped at X = 1, which the lands alone pay for.
+            rec["engine"]["x_offered"] = json!([0, 1]);
+            rec["engine"]["x_next"]["x"] = json!(2);
+            assert_eq!(mismatches(&rec), ["greatest X offered"], "{label}");
+        }
+    }
+
     /// A permanent tapped for mana and then sacrificed for more pays (CR 601.2g), whichever
     /// ability it has first; the comparison still tells what each ability made.
     #[test]
@@ -1366,6 +1468,27 @@ mod tests {
         assert_eq!(effects.len(), 1);
         effects[0]["amount"] = json!(1);
         assert!(mismatches(&r).contains(&"total cost".to_string()));
+    }
+
+    /// What a cost taps besides its source isn't tapped for the cost's mana, and its source
+    /// isn't among what it taps besides (CR 118.3, 601.2g-h); the payment recorded is the one
+    /// made, not what an attempt taken back activated.
+    #[test]
+    fn what_a_cost_taps_with_its_source_doesnt_make_its_mana() {
+        // The Dockhand, the artifacts and four lands.
+        for (label, tapped) in [(ONE_ARTIFACT, 6), (TWO_ARTIFACTS, 7)] {
+            let rec = record(label);
+            let pay = &rec["engine"]["payment"];
+            assert_eq!(pay["ok"], json!(true), "{label}");
+            let by_mana = pay["mana_abilities"].as_array().unwrap();
+            assert_eq!(by_mana.len(), 4, "{label}");
+            let (d, heart) = dockhand(&mut TestGame::new(2));
+            assert!(by_mana.iter().all(|a| a["source"] != json!(heart.0)));
+            let all = pay["newly_tapped"].as_array().unwrap();
+            assert_eq!(all.len(), tapped, "{label}");
+            assert!(all.contains(&json!(d.0)) && all.contains(&json!(heart.0)));
+            assert_eq!(mismatches(&rec), [""; 0], "{label}");
+        }
     }
 
     /// Mana abilities are activated only for a cost with a mana payment (CR 601.2g), whatever

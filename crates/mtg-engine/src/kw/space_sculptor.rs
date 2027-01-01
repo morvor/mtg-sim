@@ -64,6 +64,27 @@ fn sculptor_ability_on_stack(g: &Game) -> bool {
     })
 }
 
+/// Whether permanents keep their sector designations (CR 702.158b): a player controls a
+/// permanent with space sculptor or an ability whose source has it.
+fn sectors_exist(g: &Game) -> bool {
+    sculptor_on_battlefield(g) || sculptor_ability_on_stack(g)
+}
+
+/// Takes the sector designations away as soon as no player controls a permanent with space
+/// sculptor or an ability whose source has it (CR 702.158b; not a state-based action). Called
+/// as characteristics are computed, so a Space Beleren that leaves and returns while one
+/// spell or ability resolves finds creatures without a sector, and at each check of
+/// state-based actions (an ability may have left the stack).
+pub fn lose_sectors(g: &mut Game) {
+    let in_sector = |g: &Game, id: &ObjectId| g.obj(*id).sector.is_some();
+    if !g.battlefield.iter().any(|id| in_sector(g, id)) || sectors_exist(g) {
+        return;
+    }
+    for id in g.battlefield.clone() {
+        g.objects[id.0 as usize].sector = None;
+    }
+}
+
 impl KeywordRules for SpaceSculptor {
     fn kinds(&self) -> &'static [KeywordKind] {
         &[KeywordKind::SpaceSculptor]
@@ -112,16 +133,9 @@ impl KeywordRules for SpaceSculptor {
 
     fn state_based_actions_after_moves(&self, g: &mut Game) -> bool {
         let pending = std::mem::take(&mut g.kw_state.pending_sectors);
-        if !sculptor_on_battlefield(g) {
-            // CR 702.158b: a permanent keeps its sector designation only until no player
-            // controls a permanent with space sculptor or an ability whose source has it.
-            if !sculptor_ability_on_stack(g) {
-                for id in g.battlefield.clone() {
-                    if g.obj(id).sector.is_some() {
-                        g.objects[id.0 as usize].sector = None;
-                    }
-                }
-            }
+        if !sectors_exist(g) {
+            // The sectors chosen as the check began are lost at once with the others.
+            lose_sectors(g);
             return false;
         }
         // The designations chosen as the check began, for the creatures still there.

@@ -5993,7 +5993,11 @@ impl Game {
                 .into_iter()
                 .partition(|i| match before_mana {
                     BeforeMana::Nothing => false,
-                    BeforeMana::Taps => i.iter().any(|c| matches!(c, CostPart::TapUntapped { .. })),
+                    // (With the source's own {T}, paid first of them: it can't be tapped for
+                    // the others, CR 118.3.)
+                    BeforeMana::Taps => i
+                        .iter()
+                        .any(|c| matches!(c, CostPart::TapUntapped { .. } | CostPart::Tap)),
                     BeforeMana::OtherParts => !crate::cost_order::pays_last(i),
                 });
         match before_mana {
@@ -6622,7 +6626,7 @@ impl Game {
                         Entity::Object(s),
                         counters::LOYALTY,
                         *n as u32,
-                        crate::event_causes::CounterPut::cost(p, Some(s)),
+                        crate::event_causes::CounterPut::cost(p, Some(s), ctx),
                     );
                 } else if *n < 0 {
                     let removed = self.remove_counters_by(
@@ -6865,7 +6869,7 @@ impl Game {
                     Entity::Object(s),
                     kind,
                     n,
-                    crate::event_causes::CounterPut::cost(p, src),
+                    crate::event_causes::CounterPut::cost(p, src, ctx),
                 );
             }
             CostPart::TapUntapped { filter, count } => {
@@ -6953,10 +6957,10 @@ impl Game {
             CostPart::Mill(v) => {
                 let n = self.eval_value(v, ctx).max(0) as u32;
                 // "the milled card" (Charmed Pendant): what the cost moved.
-                let (milled, seen) = self.mill_seen(p, n);
+                let milled = self.mill_seen(p, n);
                 paid.objects
-                    .extend(milled.iter().filter_map(|o| self.obj(*o).prev));
-                paid.objects.extend(seen);
+                    .extend((milled.found.iter()).filter_map(|o| self.obj(*o).prev));
+                paid.objects.extend(milled.seen);
             }
             CostPart::RevealFromHand { filter, count } => {
                 let n = self.eval_value(count, ctx).max(0) as u32;
@@ -7120,8 +7124,9 @@ impl Game {
                 // The player paying the cost performs the action ("you" is that player).
                 let mut c = ctx.clone();
                 c.controller = p;
-                // Counters it puts are put as a cost, not by an effect (CR 118, 602.2b).
-                c.paying_cost = true;
+                // Counters it puts are put as a cost, not by an effect (CR 118, 602.2b), unless
+                // the cost is part of one.
+                c.paying_cost = !ctx.cost_is_part_of_an_effect();
                 let restricted = crate::cost_effects::as_paid(self, e, &c);
                 crate::cost_effects::note_able_opponents(self, e, &mut c);
                 self.exec(restricted.as_ref().unwrap_or(e), &mut c);
@@ -7499,7 +7504,7 @@ pub fn add_cost(total: &mut Cost, c: &Cost) {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BeforeMana {
     Nothing,
-    /// The "Tap an untapped [permanent] you control" parts.
+    /// The "Tap an untapped [permanent] you control" parts, and {T}.
     Taps,
     /// Every other part but those that are always paid last ([`cost_part_pays_last`]).
     OtherParts,

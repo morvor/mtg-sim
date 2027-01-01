@@ -180,6 +180,51 @@ pub fn boards() -> Vec<(&'static str, Build)> {
             t.battlefield(P0, "Volrath's Shapeshifter");
             t.graveyard(P0, "Dryad Arbor");
         }),
+        // "As long as this creature is untapped, it gets +0/+2": about the Shapeshifter
+        // that has the card's text (CR 612.6), not about the card in the graveyard.
+        ("Volrath's Shapeshifter on Castle Raptors", |t| {
+            t.battlefield(P0, "Volrath's Shapeshifter");
+            t.graveyard(P0, "Castle Raptors");
+        }),
+        ("a tapped Volrath's Shapeshifter on Castle Raptors", |t| {
+            let s = t.battlefield(P0, "Volrath's Shapeshifter");
+            t.g.objects[s.0 as usize].tapped = true;
+            t.graveyard(P0, "Castle Raptors");
+        }),
+        (
+            "two Volrath's Shapeshifters, one tapped, on Castle Raptors",
+            |t| {
+                t.battlefield(P0, "Volrath's Shapeshifter");
+                let s = t.battlefield(P0, "Volrath's Shapeshifter");
+                t.g.objects[s.0 as usize].tapped = true;
+                t.graveyard(P0, "Castle Raptors");
+            },
+        ),
+        // "This creature gets +1/+1 for each oil counter on it."
+        (
+            "Volrath's Shapeshifter with oil counters on Trawler Drake",
+            |t| {
+                let s = t.battlefield(P0, "Volrath's Shapeshifter");
+                t.g.add_counters(Entity::Object(s), "oil", 2, None);
+                t.graveyard(P0, "Trawler Drake");
+            },
+        ),
+        // "This creature gets +2/+2 for each Aura attached to it."
+        (
+            "an enchanted Volrath's Shapeshifter on Graceblade Artisan",
+            |t| {
+                let s = t.battlefield(P0, "Volrath's Shapeshifter");
+                let a = t.battlefield(P0, "Holy Strength");
+                attach(t, a, s);
+                t.graveyard(P0, "Graceblade Artisan");
+            },
+        ),
+        // A characteristic-defining ability functions in the graveyard too (CR 604.3).
+        ("Volrath's Shapeshifter on Nightmare", |t| {
+            t.lands(P0, "Swamp", 3);
+            t.battlefield(P0, "Volrath's Shapeshifter");
+            t.graveyard(P0, "Nightmare");
+        }),
         (
             "Angry Mob and Gaea's Liege under an older Godhead of Awe",
             |t| {

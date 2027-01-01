@@ -451,6 +451,10 @@ fn pay_inner(
     let snapshot = g.clone();
     let mut cost = cost.clone();
     crate::cost_rules::choose_payment_ways(g, p, src, &mut cost);
+    // A special action isn't part of the effect that allows it (CR 116.1, 116.2c), and so neither
+    // is its cost (`Ctx::cost_is_part_of_an_effect`).
+    let mut ctx = ctx.clone();
+    ctx.stack_obj = None;
     let spend = SpendContext {
         source: src,
         keep_source,
@@ -461,7 +465,7 @@ fn pay_inner(
         has_x: ctx.cost_has_x || crate::defined_x_costs::contains_x(&cost),
         ..Default::default()
     };
-    match g.pay_total_cost(p, &cost, src, &spend, ctx) {
+    match g.pay_total_cost(p, &cost, src, &spend, &ctx) {
         Ok(_) if !keep_source || src.is_none_or(|s| g.is_live(s)) => true,
         _ => {
             g.roll_back(snapshot);
