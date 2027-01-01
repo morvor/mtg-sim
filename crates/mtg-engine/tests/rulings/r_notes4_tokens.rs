@@ -87,7 +87,7 @@ fn feroz_creates_the_card_ferozs_ban() {
 
 #[test]
 fn greensleeves_creates_the_card_giant_badger() {
-    cr!("111.3", "111.11", "509.1i", "603.2e");
+    cr!("111.3", "111.11", "509.1i", "509.3a");
     release_note!("Greensleeves", "bd4d7681");
     let mut t = TestGame::new(2);
     let green = walker(&mut t, "Greensleeves", 5);
@@ -166,7 +166,7 @@ fn nivea_creates_the_card_akroma_angel_of_wrath() {
 
 #[test]
 fn thomil_creates_the_card_lord_of_the_pit() {
-    cr!("111.3", "111.11", "603.2b", "608.2c");
+    cr!("111.3", "111.11", "603.2b");
     release_note!("Thomil, the Destroyer", "7f703caf");
     let mut t = TestGame::new(2);
     let thomil = walker(&mut t, "Thomil, the Destroyer", 6);
@@ -193,7 +193,7 @@ fn thomil_creates_the_card_lord_of_the_pit() {
 
 #[test]
 fn worzel_creates_ten_of_the_card_scryb_sprites() {
-    cr!("111.3", "111.11", "111.1");
+    cr!("111.3", "111.11", "614.1a");
     release_note!("Worzel, the Protector", "583e8707");
     for doubled in [false, true] {
         let mut t = TestGame::new(2);
@@ -246,7 +246,7 @@ fn is_goblin(t: &TestGame, id: ObjectId) -> bool {
 
 #[test]
 fn chief_magistrate_copies_each_creature_token_as_it_was_created() {
-    cr!("707.2", "111.3", "707.9b", "608.2c", "725.1", "205.1b");
+    cr!("707.2", "111.3", "707.9b", "608.2c");
     release_note!("Chief Magistrate of Mercadia", "b15d32d6");
     let (mut t, id) = magistrate(2, true);
     // A 1/1 token, tapped, with counters, bigger and green and blue now.
@@ -320,7 +320,7 @@ fn chief_magistrate_copies_each_creature_token_as_it_was_created() {
 
 #[test]
 fn chief_magistrate_copies_what_a_token_is_a_copy_of() {
-    cr!("707.2", "707.2b", "707.3", "708.2", "613.2");
+    cr!("707.2", "707.2b", "707.3", "708.2", "613.2c");
     release_note!("Chief Magistrate of Mercadia", "65a295c1");
     let (mut t, id) = magistrate(2, true);
     let soldier = create_token(&mut t, P0, "Soldier");
@@ -372,7 +372,7 @@ fn chief_magistrate_copies_what_a_token_is_a_copy_of() {
 
 #[test]
 fn chief_magistrate_without_the_monarch_and_with_token_doublers() {
-    cr!("608.2c", "725.1", "614.1a", "701.7a", "113.7a");
+    cr!("608.2c", "608.2h", "614.1a", "113.7a");
     // (Monarch as the ability triggers and as it resolves, doubled, Magistrate gone, the
     // Goblins afterwards; there is a Soldier before.)
     for (now, later, doubled, gone, goblins, soldiers) in [
@@ -509,7 +509,7 @@ fn uugguus_tokens_are_the_ooze_as_printed() {
 
 #[test]
 fn uugguus_tokens_are_what_the_ooze_was_a_copy_of() {
-    cr!("707.2", "707.3", "707.9a", "707.9b", "603.10a");
+    cr!("707.2", "707.3", "707.9b", "603.10a");
     release_note!("Uugguu, the Omniplasm", "5e469c6b");
     // Clone, and Phyrexian Metamorph, which is an artifact too, and so are the tokens.
     for (name, artifact) in [("Clone", false), ("Phyrexian Metamorph", true)] {
@@ -560,7 +560,7 @@ fn uugguus_tokens_are_what_the_ooze_was_a_copy_of() {
 
 #[test]
 fn uugguu_sees_the_oozes_that_die_with_it() {
-    cr!("603.10a", "603.2c", "111.7", "614.1a");
+    cr!("603.10a", "603.2c", "614.1a");
     let mut t = TestGame::new(2);
     let uugguu = t.battlefield(P0, UUGGUU);
     t.battlefield(P0, "Hecteyes");
@@ -591,7 +591,7 @@ fn germs(t: &TestGame, p: PlayerId) -> Vec<ObjectId> {
 
 #[test]
 fn ekthi_helps_phyrexian_creatures_not_cards_about_phyrexia() {
-    cr!("205.3m", "107.4f", "613.4c");
+    cr!("205.3m", "613.4c");
     release_note!("Ekthi, Contaminator Priest", "51b28dac");
     release_note!("Ekthi, Contaminator Priest", "e1aa527f");
     supported(EKTHI);
@@ -601,7 +601,7 @@ fn ekthi_helps_phyrexian_creatures_not_cards_about_phyrexia() {
         ("Phyrexian Negator", (5, 5), true),
         ("Priest of Gix", (2, 1), true),
         ("Blightsteel Colossus", (11, 11), true),
-        // {2/W}-like Phyrexian symbols in the cost, and in the text.
+        // Phyrexian mana symbols in the cost or the text, of Phyrexians and of others.
         ("Porcelain Legionnaire", (3, 1), true),
         ("Spellskite", (0, 4), true),
         ("Tamiyo's Immobilizer", (0, 0), false),
@@ -656,7 +656,7 @@ fn ekthi_helps_phyrexian_creatures_not_cards_about_phyrexia() {
 
 #[test]
 fn a_germ_lives_by_its_equipment_or_by_ekthi() {
-    cr!("702.92a", "704.5f", "603.6a", "613.4c", "603.2");
+    cr!("702.92a", "704.5f", "603.6a", "613.4c");
     release_note!("Ekthi, Contaminator Priest", "ce868bc9");
     // Ekthi is exiled while the ability waits, or not; the Equipment raises toughness or not.
     for (equipment, pt) in [("Bonesplitter", (2, 0)), ("Vulshok Morningstar", (2, 2))] {
@@ -715,7 +715,7 @@ fn a_germ_lives_by_its_equipment_or_by_ekthi() {
 
 #[test]
 fn two_living_weapons_make_two_germs_and_the_first_loses_the_equipment() {
-    cr!("702.92a", "603.2", "704.5f", "301.5c");
+    cr!("702.92a", "113.2c", "704.5f", "301.5c");
     release_note!("Ekthi, Contaminator Priest", "7811a93c");
     for (gone, left) in [(true, 1), (false, 2)] {
         let mut t = TestGame::new(2);
@@ -745,7 +745,7 @@ fn two_living_weapons_make_two_germs_and_the_first_loses_the_equipment() {
 
 #[test]
 fn of_two_germs_one_gets_the_equipment() {
-    cr!("702.92a", "614.1a", "704.5f", "701.3a");
+    cr!("702.92a", "614.1a", "704.5f", "301.5c");
     release_note!("Ekthi, Contaminator Priest", "5c43229e");
     for (gone, left) in [(true, 1), (false, 2)] {
         let mut t = TestGame::new(2);
@@ -769,7 +769,7 @@ fn of_two_germs_one_gets_the_equipment() {
 
 #[test]
 fn ekthis_living_weapon_and_what_happens_to_the_equipment_first() {
-    cr!("702.92a", "608.2c", "608.2h", "301.5c", "701.3b", "113.7a", "603.6a");
+    cr!("702.92a", "301.5c", "701.3b", "113.7a", "603.6a");
     // Equipment that is there already, or that P1 puts there, or that P0 takes, makes no Germ.
     let mut t = TestGame::new(2);
     let old = t.battlefield(P0, "Vulshok Morningstar");

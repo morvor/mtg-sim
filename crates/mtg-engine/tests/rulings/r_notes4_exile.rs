@@ -54,7 +54,7 @@ fn smile(cards: &[&str; 4]) -> (TestGame, ObjectId, Vec<ObjectId>) {
 
 #[test]
 fn cards_dragons_smile_exiled_are_played_at_their_usual_times_and_paid_for() {
-    cr!("305.1", "305.2", "307.1", "118.9", "118.9a", "118.9d", "601.2f");
+    cr!("305.1", "305.2", "307.1", "118.9", "118.9d", "601.2f");
     release_note!("Dragon's Smile", "170719b6");
     let cards = ["Island", "Lava Spike", "Village Rites", "Ancestral Vision"];
     let (mut t, ship, top) = smile(&cards);
@@ -135,7 +135,7 @@ fn cards_dragons_smile_exiled_are_played_at_their_usual_times_and_paid_for() {
 
 #[test]
 fn a_card_with_x_is_cast_for_0_with_x_0_and_other_cards_in_exile_cant_be_cast() {
-    cr!("107.3b", "118.9", "118.9c", "601.3");
+    cr!("107.3b", "118.9", "601.3");
     let (mut t, _, top) = smile(&["Blaze", "Hangarback Walker", "Wastes", "Wastes"]);
     to_main(&mut t);
     let other = t.exile(P0, "Shock");
@@ -165,7 +165,7 @@ const SIFA: &str = "Sifa Grent";
 
 #[test]
 fn cards_sifa_grent_exiled_are_played_at_their_usual_times() {
-    cr!("305.1", "305.2", "307.1", "118.9d", "118.5", "107.3b", "606.3");
+    cr!("305.1", "305.2", "307.1", "118.9d", "107.3b");
     release_note!("Sifa Grent", "00a2f0e5");
     supported(SIFA);
     let mut t = TestGame::new(3);
@@ -247,7 +247,7 @@ fn the_card_prosper_exiled_is_played_at_its_usual_time_for_its_cost() {
 
 #[test]
 fn any_card_played_from_exile_gives_prosper_a_treasure() {
-    cr!("603.2", "603.6", "702.143a", "707.12", "707.10");
+    cr!("603.2", "601.2i", "702.143a");
     release_note!("Prosper, Tome-Bound", "ffde937e");
     // Cards another ability exiled, of another player: Dragon's Smile's.
     let (mut t, _, top) = smile(&["Island", "Lava Spike", "Wastes", "Wastes"]);
@@ -329,7 +329,7 @@ fn copies_of(t: &TestGame, name: &str) -> usize {
 
 #[test]
 fn massimos_copy_is_cast_as_the_ability_resolves_or_never() {
-    cr!("707.12", "707.10a", "704.5e", "608.2g", "117.3b");
+    cr!("707.12", "707.10a", "704.5e", "608.2g", "108.2");
     release_note!("Massimo, the Magician", "229e54da");
     release_note!("Massimo, the Magician", "b29fa7df");
     supported(MASSIMO);

@@ -260,7 +260,7 @@ const JANDOR: &str = "Jandor, Fortuned Traveler";
 
 #[test]
 fn jandors_ability_needs_the_creature_only_to_trigger() {
-    cr!("702.171a", "702.171b", "608.2c", "608.2h", "603.3b", "113.7a");
+    cr!("702.171a", "702.171b", "608.2c", "608.2h", "113.7a");
     release_note!("Jandor, Fortuned Traveler", "ce5cb618");
     supported(JANDOR);
     #[derive(Clone, Copy, Debug, PartialEq)]
@@ -323,7 +323,7 @@ const LORD: &str = "Tresserhorn's Lord, Returned";
 
 #[test]
 fn tresserhorns_lord_counts_himself_however_he_is_sacrificed() {
-    cr!("701.21a", "603.10a", "603.2c", "118.12", "119.4");
+    cr!("701.21a", "603.10a", "603.2c", "118.12a", "119.4");
     release_note!("Tresserhorn's Lord, Returned", "417680bc");
     supported(LORD);
     // (Others P0 controls, life, which are sacrificed: 0 is the Lord; `None`: declines.)
@@ -544,7 +544,7 @@ const HOMER: &str = "Homer, the Hermit";
 
 #[test]
 fn homers_count_is_made_once_as_his_ability_resolves() {
-    cr!("608.2h", "702.73a", "115.6", "701.17a", "608.2c");
+    cr!("608.2h", "702.73a", "115.6", "701.17a");
     release_note!("Homer, the Hermit", "8529a5a8");
     supported(HOMER);
     #[derive(Clone, Copy, Debug)]

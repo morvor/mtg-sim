@@ -53,7 +53,7 @@ const MOX_EMERALD: &str = "Mox Emerald";
 
 #[test]
 fn emerald_collector_waits_for_the_third_card_whenever_the_others_were_drawn() {
-    cr!("603.2", "603.6a", "603.2c", "603.10", "400.7");
+    cr!("603.2", "603.10", "400.7");
     release_note!("Emerald Collector", "bf4d6a23");
     supported(EMERALD);
     // It enters after this many cards were drawn this turn.
@@ -83,13 +83,12 @@ fn emerald_collector_waits_for_the_third_card_whenever_the_others_were_drawn() {
         assert_eq!(held(&t, P0, MOX_EMERALD), 1);
         // It comes back as a new object.
         let card = move_to(&mut t, id, Zone::Exile).unwrap();
-        let again = move_to(&mut t, card, Zone::Battlefield).unwrap();
+        move_to(&mut t, card, Zone::Battlefield).unwrap();
         t.advance_to(P0, Step::PrecombatMain);
         for _ in 0..3 {
             cast_rich(&mut t, P0, "Opt", &[]);
             t.resolve_all();
         }
-        let _ = again;
         assert_eq!(held(&t, P0, MOX_EMERALD), 2);
     }
     // The opponent's draws aren't P0's.
@@ -102,7 +101,7 @@ fn emerald_collector_waits_for_the_third_card_whenever_the_others_were_drawn() {
 
 #[test]
 fn emerald_collectors_ability_waits_for_the_end_of_what_makes_you_draw() {
-    cr!("603.2", "603.3", "603.3b", "608.2c", "121.2");
+    cr!("603.2", "603.3", "608.2c", "121.2");
     release_note!("Emerald Collector", "4bae749b");
     // (Drawn before, the spell, cards drawn by it.)
     for (before, spell, drawn) in [
@@ -466,7 +465,7 @@ fn a_second_lifelink_gains_pearl_collector_nothing() {
 
 #[test]
 fn sapphire_collector_counts_the_noncreature_spells_cast_before_it_came() {
-    cr!("603.2", "603.2c", "601.2i", "707.10");
+    cr!("603.2", "603.10", "601.2i", "707.10");
     release_note!("Sapphire Collector", "e26b15bd");
     const SAPPHIRE: &str = "Sapphire Collector";
     const MOX: &str = "Mox Sapphire";

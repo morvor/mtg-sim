@@ -72,7 +72,7 @@ fn autumn_willows_mana_is_there_at_once() {
 
 #[test]
 fn autumn_willow_wants_a_land_creatures_own_tap_ability() {
-    cr!("106.12", "106.12a", "106.12b", "605.1a", "605.5a", "608.2h");
+    cr!("106.12", "106.12a", "605.1a", "605.5a");
     release_note!("Autumn Willow, Harmony", "9dbff884");
     const ASHAYA: &str = "Ashaya, Soul of the Wild";
     // The Dryad is tapped to activate another permanent's mana ability.
@@ -214,7 +214,7 @@ fn rikalas_island_mana_is_there_at_once() {
 
 #[test]
 fn the_tide_turns_only_as_rikalas_first_ability_resolves() {
-    cr!("608.2c", "701.34a", "122.6");
+    cr!("608.2c", "701.34a");
     release_note!("Rikala, Homarid King", "07aaff7e");
     let mut t = TestGame::new(2);
     let rikala = t.battlefield(P0, RIKALA);
@@ -271,7 +271,7 @@ const THOMIL: &str = "Thomil, the Destroyer";
 
 #[test]
 fn thomils_mana_comes_from_an_ability_on_the_stack() {
-    cr!("605.1a", "606.3", "605.5a", "608.2d");
+    cr!("605.1a", "606.3", "608.2d");
     release_note!("Thomil, the Destroyer", "5fe75d21");
     supported(THOMIL);
     // (A creature to sacrifice, one that can't be, P0 wants to, P1 counters the ability.)
@@ -352,7 +352,7 @@ fn epiphany(t: &mut TestGame, source: ObjectId) {
 
 #[test]
 fn sublime_epiphany_counters_no_mana_ability_but_others_that_give_mana() {
-    cr!("605.1a", "605.1b", "605.3b", "605.4a", "605.5a", "606.2", "115.1");
+    cr!("605.1a", "605.1b", "605.3b", "605.4a", "605.5a", "606.2", "700.2a");
     release_note!("Sublime Epiphany", "2f1f5809");
     supported(EPIPHANY);
     // Mana abilities, activated and triggered: they are over before anyone could counter them,
@@ -428,6 +428,16 @@ fn sublime_epiphany_counters_no_mana_ability_but_others_that_give_mana() {
     epiphany(&mut t, star);
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand);
+    // Triggered by a mana ability, but giving no mana.
+    let mut t = TestGame::new(2);
+    let barbs = t.battlefield(P0, "Manabarbs");
+    let forest = t.battlefield(P0, "Forest");
+    t.activate(P0, forest, 0, &[]).unwrap();
+    t.settle();
+    assert_eq!(mana_left(&t, P0), 1);
+    epiphany(&mut t, barbs);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 20);
     // A spell isn't an ability.
     cast_new(&mut t, P0, "Shock", &[P1.into()]);
     rich(&mut t, P1);

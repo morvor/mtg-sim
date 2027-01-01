@@ -14,7 +14,7 @@ use crate::r_s16_common::set_speed;
 use mtg_engine::ability::Modification;
 use mtg_engine::decision::Decision;
 use mtg_engine::keywords::KeywordKind;
-use mtg_engine::object::Zone;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -177,7 +177,7 @@ const SASH: &str = "Sash and Waistcoat, Unmen";
 
 #[test]
 fn a_creature_turned_face_up_in_response_to_sash_and_waistcoat_cant_be_blocked() {
-    cr!("608.2h", "701.40b", "603.4", "611.2c", "116.2b", "708.8");
+    cr!("509.1b", "701.40b", "116.2b", "708.8");
     release_note!("Sash and Waistcoat, Unmen", "8fb845a7");
     release_note!("Sash and Waistcoat, Unmen", "2fda44b7");
     supported(SASH);
@@ -339,7 +339,7 @@ fn whoever_activates_sash_and_waistcoats_ability_manifests_a_card_of_their_own()
 
 #[test]
 fn what_sash_and_waistcoat_manifested_is_shown_at_the_end() {
-    cr!("708.9", "800.4a", "104.3a");
+    cr!("708.9", "104.3a");
     release_note!("Sash and Waistcoat, Unmen", "d78666b5");
     let manifest = |t: &mut TestGame, sash: ObjectId, p: PlayerId| -> ObjectId {
         t.set_step(p, Step::PrecombatMain);
@@ -376,6 +376,20 @@ fn what_sash_and_waistcoat_manifested_is_shown_at_the_end() {
     assert!(t.g.result.is_some());
     let shown = revealed_this_turn(&t);
     assert!(shown.contains(&second) && shown.contains(&third));
+    // Spells cast face down as well: P1's as P1 leaves, and P0's only as the game ends.
+    for (players, p, shows) in [(3, P1, true), (3, P0, false), (2, P0, true)] {
+        let mut t = TestGame::new(players);
+        t.set_step(p, Step::PrecombatMain);
+        let card = t.hand(p, "Hooded Hydra");
+        only_mana(&mut t, p, "CCC");
+        let morph = CastMethod::FaceDown(KeywordKind::Morph);
+        let spell = t.cast(p, card).method(morph).go();
+        assert!(revealed_this_turn(&t).is_empty());
+        crate::r_p079_common::concede(&mut t, P1);
+        assert_eq!(t.g.result.is_some(), players == 2);
+        let shown = revealed_this_turn(&t).contains(&spell);
+        assert_eq!(shown, shows, "{players} {p}");
+    }
 }
 
 // --- Overcooked, Flare of Fortitude ------------------------------------------------------------------------------
@@ -384,7 +398,7 @@ const OVERCOOKED: &str = "Overcooked";
 
 #[test]
 fn under_overcooked_the_rest_of_an_effect_happens() {
-    cr!("119.7", "608.2c", "609.3", "702.15b", "119.9");
+    cr!("101.2", "608.2c", "609.3", "702.15b", "119.9");
     release_note!("Overcooked", "a354459e");
     supported(OVERCOOKED);
     for there in [true, false] {
@@ -491,7 +505,7 @@ const FLARE: &str = "Flare of Fortitude";
 
 #[test]
 fn flare_of_fortitude_doesnt_keep_a_commanders_damage_from_counting() {
-    cr!("903.10a", "704.6c", "120.3a", "119.8");
+    cr!("903.10a", "704.6c", "120.3a");
     release_note!("Flare of Fortitude", "a85d0be2");
     supported(FLARE);
     // P1's commander deals this much to P0, under Flare of Fortitude or not; is it a
@@ -548,7 +562,7 @@ fn flare_of_fortitude_doesnt_keep_a_commanders_damage_from_counting() {
 
 #[test]
 fn tsagans_last_ability_is_there_at_max_speed() {
-    cr!("702.178a", "702.179e", "702.179b");
+    cr!("702.178a", "702.179e");
     release_note!("Tsagan, Raider Warlord", "de605f36");
     const TSAGAN: &str = "Tsagan, Raider Warlord";
     supported(TSAGAN);

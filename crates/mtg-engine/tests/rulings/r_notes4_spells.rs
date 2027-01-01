@@ -170,7 +170,7 @@ const GRAKK: &str = "Grakk the Pacifist";
 
 #[test]
 fn grakks_card_comes_first_whatever_becomes_of_the_aura() {
-    cr!("603.2", "405.5", "603.3b", "115.1b", "702.103a");
+    cr!("603.2", "405.5", "115.1b", "702.103b");
     release_note!("Grakk the Pacifist", "c76610ba");
     supported(GRAKK);
     for fate in FATES {
@@ -221,7 +221,7 @@ const GOBY: &str = "Grandmother Goby";
 
 #[test]
 fn grandmother_gobys_merfolk_come_even_if_the_spell_isnt_countered() {
-    cr!("608.2c", "608.2h", "701.6a", "603.2");
+    cr!("608.2c", "608.2h", "701.6a");
     release_note!("Grandmother Goby", "b24d36a6");
     supported(GOBY);
     let fish = |t: &TestGame| tokens_with_subtype(t, P0, "Merfolk").len();
@@ -528,7 +528,7 @@ fn eldas_copies_of_a_mutating_creature_spell_have_targets_of_their_own() {
 
 #[test]
 fn a_mutating_creature_spells_target_can_be_changed_and_its_copy_can_be_given_another() {
-    cr!("702.140a", "115.7d", "115.7a", "707.10e", "702.140b");
+    cr!("702.140a", "115.7d", "115.7a", "707.10e");
     let onto = |t: &mut TestGame, p: PlayerId, target: ObjectId| -> ObjectId {
         let gem = t.hand(p, "Gemrazer");
         rich(t, p);
@@ -840,7 +840,7 @@ const TIME: &str = counters::TIME;
 
 #[test]
 fn flesh_duplicates_vanishing_is_three_abilities() {
-    cr!("702.63a", "603.2", "707.9a");
+    cr!("702.63a", "707.9a");
     release_note!("Flesh Duplicate", "6445d6b7");
     const DUPLICATE: &str = "Flesh Duplicate";
     supported(DUPLICATE);
@@ -905,7 +905,7 @@ fn flesh_duplicates_vanishing_is_three_abilities() {
 
 #[test]
 fn decree_of_pain_draws_though_its_triggered_ability_is_countered() {
-    cr!("702.29a", "702.29c", "603.3b", "113.7a");
+    cr!("702.29a", "702.29c", "701.6a");
     release_note!("Decree of Pain", "f4af66a2");
     const DECREE: &str = "Decree of Pain";
     supported(DECREE);

@@ -391,7 +391,7 @@ fn a_collectors_once_is_for_each_object() {
 
 #[test]
 fn gustha_has_her_ability_in_each_opponents_turn() {
-    cr!("603.2", "603.2c", "102.3");
+    cr!("603.2");
     const GUSTHA: &str = "Gustha Ebbasdotter";
     let mut t = TestGame::new(3);
     let gustha = t.battlefield(P0, GUSTHA);
