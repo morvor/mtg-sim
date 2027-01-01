@@ -228,6 +228,130 @@ fn a_meddling_mage_that_becomes_a_copy_of_another_has_no_chosen_name() {
     assert_eq!(castable(&mut t), [false; 3]);
 }
 
+/// What a copy of a permanent bars is what was chosen for it as it entered (CR 707.5), whatever was
+/// chosen for the original: for every card that says by a choice which spells can't be cast, or whose
+/// abilities can't be activated. Alhammarret, High Arbiter's controller names one of the cards that
+/// the opponents reveal: here there are none for P0's, and two for P1's.
+#[test]
+fn a_copy_bars_what_was_chosen_as_it_entered() {
+    cr!("607.2d", "707.5", "614.12a");
+    let name = |n: &str| Some((DecisionKind::Name, Answer::Text(n.into())));
+    let option = |i| Some((DecisionKind::Option, Answer::Index(i)));
+    let number = |n| Some((DecisionKind::Number, Answer::Number(n)));
+    let names = || (name("Divination"), name("Shock"));
+    for (original, copier, (first, second)) in [
+        ("Meddling Mage", "Clone", names()),
+        ("Council of the Absolute", "Clone", names()),
+        ("Voidstone Gargoyle", "Clone", names()),
+        ("Alhammarret, High Arbiter", "Clone", (None, option(1))),
+        ("Nevermore", "Copy Enchantment", names()),
+        ("Gideon's Intervention", "Copy Enchantment", names()),
+        // Blue and red; mana values 3 and 1; sorcery and instant.
+        ("Iona, Shield of Emeria", "Clone", (option(1), option(3))),
+        ("Sanctum Prelate", "Clone", (number(3), number(1))),
+        ("Archon of Valor's Reach", "Clone", (option(3), option(2))),
+    ] {
+        supported(original);
+        let mut t = game_of(2);
+        let cards = ["Divination", "Shock"].map(|n| t.hand(P0, n));
+        if let Some((kind, answer)) = first {
+            t.answer(P0, kind, answer);
+        }
+        let first = t.enter(P0, original);
+        t.settle();
+        if let Some((kind, answer)) = second {
+            t.answer(P1, kind, answer);
+        }
+        let copy = enter_copying(&mut t, P1, copier, first);
+        assert_eq!(t.obj(copy).chars.name, original);
+        destroy(&mut t, first);
+        rich(&mut t, P0);
+        let castable = cards.map(|c| can_cast(&mut t, P0, c, CastMethod::Normal));
+        assert_eq!(castable, [true, false], "{original}");
+    }
+    for (original, copier) in [
+        ("Voidstone Gargoyle", "Clone"),
+        ("Phyrexian Revoker", "Clone"),
+        ("Pithing Needle", "Sculpting Steel"),
+        ("Sorcerous Spyglass", "Sculpting Steel"),
+        ("Disruptor Flute", "Sculpting Steel"),
+        ("Petrified Hamlet", "Vesuva"),
+    ] {
+        supported(original);
+        let land = original == "Petrified Hamlet";
+        // "{T}: This creature deals 1 damage to any target." and "{1}: This land becomes a 2/2 Assembly-Worker
+        // artifact creature until end of turn. ..."
+        let (named, ability) = match land {
+            true => ("Mishra's Factory", "becomes a 2/2"),
+            false => ("Prodigal Sorcerer", "deals 1 damage"),
+        };
+        let mut t = game_of(2);
+        let theirs = t.battlefield(P0, named);
+        for (p, n) in [(P0, if land { "Island" } else { "Opt" }), (P1, named)] {
+            t.answer(p, DecisionKind::Name, Answer::Text(n.into()));
+        }
+        let first = t.enter(P0, original);
+        t.resolve_all();
+        let copy = enter_copying(&mut t, P1, copier, first);
+        t.resolve_all();
+        assert_eq!(t.obj(copy).chars.name, original);
+        destroy(&mut t, first);
+        let usable = |t: &mut TestGame| {
+            rich(t, P0);
+            t.answer_targets(P0, &[pl(P1)]);
+            activate_containing(t, P0, theirs, ability).is_ok()
+        };
+        assert!(!usable(&mut t), "{original}");
+        destroy(&mut t, copy);
+        assert!(usable(&mut t), "{original}");
+    }
+}
+
+/// Haktos the Unscarred ("As Haktos enters, choose 2, 3, or 4 at random. Haktos has protection from each
+/// mana value other than the chosen number."): a copy of him, and Volrath's Shapeshifter that enters
+/// with him on top of the graveyard, goes by the number chosen for it.
+#[test]
+fn a_copy_of_haktos_has_protection_by_its_own_number() {
+    cr!("607.2d", "707.5", "612.6");
+    ruling!(
+        "Haktos the Unscarred",
+        "Haktos has protection from each possible mana value other than the chosen value"
+    );
+    const HAKTOS: &str = "Haktos the Unscarred";
+    supported(HAKTOS);
+    for copier in ["Clone", SHAPESHIFTER] {
+        let mut numbers = std::collections::BTreeSet::new();
+        for seed in 0..20 {
+            let mut t = game_of(2);
+            t.g.rng = ChaCha8Rng::seed_from_u64(seed);
+            let it = if copier == "Clone" {
+                let original = t.enter(P1, HAKTOS);
+                t.settle();
+                enter_copying(&mut t, P0, copier, original)
+            } else {
+                t.graveyard(P0, HAKTOS);
+                let it = t.enter(P0, copier);
+                t.settle();
+                t.g.current(it)
+            };
+            assert_eq!(t.obj(it).chars.name, HAKTOS);
+            let n = t.obj(it).choices.number.unwrap();
+            for (source, mana_value) in [
+                ("Shock", 1),
+                ("Terminate", 2),
+                ("Murder", 3),
+                ("Snuff Out", 4),
+            ] {
+                let source = t.hand(P1, source);
+                let protected = t.g.protected_from(it, source);
+                assert_eq!(protected, mana_value != n, "{copier} {n} {mana_value}");
+            }
+            numbers.insert(n);
+        }
+        assert_eq!(numbers.into_iter().collect::<Vec<_>>(), [2, 3, 4]);
+    }
+}
+
 /// The same with "can't attack": Teferi's Moat ("As this enchantment enters, choose a color.
 /// Creatures of the chosen color without flying can't attack you."), a creature because of
 /// Opalescence. What attacks is a copy of the first Moat, a white and blue creature, too.

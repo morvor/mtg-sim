@@ -333,6 +333,18 @@ pub fn own_choice(ctx: &mut Ctx, set: impl FnOnce(&mut crate::object::Choices)) 
     }
 }
 
+/// Notes a choice that an instruction of its own made for the source of `ctx`, as
+/// [`make_choice`] does: for the object, for the abilities linked to the one that made it
+/// (CR 607.2d), and for the delayed or reflexive ability that `ctx` may be one of ([`own_choice`]).
+pub fn note_choice(g: &mut Game, ctx: &mut Ctx, set: impl Fn(&mut crate::object::Choices)) {
+    let Some(src) = ctx.source else { return };
+    let o = &mut g.objects[src.0 as usize];
+    set(&mut o.choices);
+    set(o.linked_choices.entry(ctx.link).or_default());
+    own_choice(ctx, set);
+    g.dirty = true;
+}
+
 /// Whether the card name being chosen is for another ability to refer to: chosen by a
 /// triggered or activated ability that doesn't itself mention the chosen name (Medomai's
 /// Prophecy's second chapter, for its third). One that does ("Choose a card name, then reveal
