@@ -228,7 +228,11 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    totals afterwards; and
    every permanent there before and after that either side changed: tapped, damage
    marked and counters (so counters removed, by a shield counter's effect, and
-   regeneration's tapping and removing of damage).
+   regeneration's tapping and removing of damage). Of damage dealt at the same time, also an
+   effect ours applied to some of it, without asking, before one its player had chosen over it
+   (`compare::against_the_choice`): which of two comes first is one choice in ours, for all the
+   damage both apply to, and the reference's player, who may choose for that part alone (its
+   reading 32), can come to the same, which would pass for that registered reading.
 5. **Known readings**: a disagreement that comes from a reading registered in
    `docs/interpretations/replacement-prevention.md`, where the two sides knowingly read the
    rules differently, is labelled with the entry (`compare::registered_reading`:
@@ -338,11 +342,11 @@ simultaneous event compared as one step, what's done instead of part of it inclu
   only, so that random games put such cards together.
 - A corpus deck (`decks/corpus.txt`): the corpus's cards and their enablers.
 - `damage <from> <count>` (`damage.rs`): boards at random with a few of the permanents with an
-  effect on damage (since replace-ref-614-16 with Enduring Angel, and with +1/+1 counters on the
-  creatures whose effect is about them, one of which is added to every fourth board or so), shield
-  counters, shields and redirections by spells, and one batch of damage; more of them put effects
-  together in a minute than thousands of games do. The players choose at
-  random (a difference on a board where a shield was divided among several recipients is at the
+  effect on damage (since replace-ref-614-16 with Enduring Angel, its controller at a low life
+  total, and with +1/+1 counters on the creatures whose effect is about them, one of which is
+  added to every fourth board or so), shield counters, shields and redirections by spells, and one
+  batch of damage; more of them put effects together in a minute than thousands of games do. The
+  players choose at random (a difference on a board where a shield was divided among several recipients is at the
   reading `shield-divided-among-recipients`: ours asks for it before anything else); with
   `--all-choices` what the damage can come to by any of their choices is compared with what it can
   in the reference, but for what dividing a shield between two sources comes to (ours has a player

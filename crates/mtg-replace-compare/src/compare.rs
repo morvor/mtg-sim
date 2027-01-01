@@ -1846,6 +1846,84 @@ fn among_the_same(ours: &[Choice], theirs: &[Choice]) -> bool {
     together(ours) == together(theirs)
 }
 
+/// Where ours, without asking, applied an effect to some of the damage dealt at once before another
+/// that its player had chosen to come first: which of two effects comes first is one choice, for all
+/// the damage both apply to (register
+/// `effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it`). The reference's player may
+/// choose for that part alone (its README's reading 32), and so come to the same, which a search
+/// for an outcome that is as ours ([`another_outcome`]) finds.
+fn against_the_choice(
+    g: &Group,
+    t: &Translated,
+    out: &r::Outcome,
+    instances: &Instances,
+) -> Vec<Finding> {
+    let effect = |c: &CandSnap| t.effect_of(c).map(|e| instances.first(e));
+    // (Each with its record: one source's damage to one recipient, and what became of it.)
+    let steps: Vec<(u64, &StepSnap)> = (g.all())
+        .flat_map(|r| r.steps.iter().map(|s| (r.seq, s)))
+        .filter(|(_, s)| damage_at(s).is_some())
+        .collect();
+    let applied = |s: &StepSnap| s.cands.get(s.picked).and_then(effect);
+    // What `who` chose by then, each time they were asked about both.
+    let chosen = |by_then: &[(u64, &StepSnap)], who: u8, both: [r::EffectId; 2]| {
+        let asked = by_then.iter().map(|(_, s)| *s);
+        let asked = asked.filter(|s| s.asked && !s.declined && s.chooser == who);
+        let about_both = asked.filter(|s| {
+            let offered: Vec<_> = s.cands.iter().filter_map(effect).collect();
+            both.iter().all(|e| offered.contains(e))
+        });
+        about_both.filter_map(applied).collect::<Vec<_>>()
+    };
+    // (A shield may be used up by the time it's this damage's turn.)
+    let used_up = |e: r::EffectId| {
+        let shield = |effects: &[r::Effect]| effects.iter().find(|x| x.id == e)?.shield;
+        shield(&t.input.effects).is_some() && shield(&out.effects).unwrap_or(0) == 0
+    };
+    let mut findings = Vec::new();
+    for (i, (rec, s)) in steps.iter().enumerate() {
+        let (Some(first), Some(at)) = (applied(s), damage_at(s)) else {
+            continue;
+        };
+        if s.asked || s.declined {
+            continue;
+        }
+        let before = &steps[..i];
+        let already: Vec<r::EffectId> = (before.iter())
+            .filter(|(r, x)| r == rec && !x.declined && damage_at(x) == Some(at))
+            .filter_map(|(_, x)| applied(x))
+            .collect();
+        // The others that it came before, not those that had been applied to this damage already.
+        let choices = out.decisions.iter().filter(|d| {
+            d.kind == DecisionKind::ApplyEffect
+                && d.chooser == s.chooser as u32
+                && damage_asked_about(d) == Some(at)
+                && d.chosen_values()
+                    .iter()
+                    .any(|v| matches!(v, OptionValue::Effect(e) if instances.first(*e) == first))
+        });
+        let options = choices
+            .flat_map(effects_offered)
+            .map(|e| instances.first(e));
+        let others: BTreeSet<r::EffectId> = options
+            .filter(|e| *e != first && !already.contains(e) && !used_up(*e))
+            .collect();
+        for other in others {
+            let chosen = chosen(before, s.chooser, [first, other]);
+            if chosen.contains(&other) && !chosen.contains(&first) {
+                findings.push(Finding {
+                    kind: "order".into(),
+                    detail: format!(
+                        "P{} chose effect {other} before {first}; ours applied {first} first to the damage of #{} to {:?}, without asking",
+                        s.chooser, at.0, at.1
+                    ),
+                });
+            }
+        }
+    }
+    findings
+}
+
 /// The reference's applications, as texts.
 fn applied(out: &r::Outcome, input: &r::Input) -> Vec<String> {
     let name = |e: r::EffectId| {
@@ -2553,6 +2631,9 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 detail: format!("ours only: {p:?}"),
             });
         }
+    }
+    if at_once {
+        findings.extend(against_the_choice(g, &t, &out, &instances));
     }
     findings.extend(end_state(&t.input, after, &out));
     c.input = Some(t.input.clone());

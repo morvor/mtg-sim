@@ -3433,6 +3433,11 @@ pub fn all() -> Vec<Scenario> {
             run: |t| enduring_angel_damaged(t, false, Some((P0, "Boon Reflection")), 5, Some(2)),
         },
         Scenario {
+            name: "enduring_angel_not_needed_at_one_life",
+            mirrors: "life_reduced: at 6 life, 7 lost and 2 gained leave 1, which isn't 0 or less",
+            run: |t| enduring_angel_damaged(t, false, None, 6, Some(1)),
+        },
+        Scenario {
             name: "enduring_angel_with_tainted_remedy_and_lifelink",
             mirrors: "life_reduced: the Remedy applied to one of the losses (614.5)",
             run: |t| enduring_angel_damaged(t, false, Some((P1, "Tainted Remedy")), 5, Some(3)),
@@ -3503,6 +3508,18 @@ pub fn all() -> Vec<Scenario> {
                 t.answer(P1, DecisionKind::Replacement, Answer::Index(1));
                 cast(t, P0, "Tome Scour", "Island", 1, &[pl(P1)]);
                 assert_eq!(t.graveyard_size(P1), 14);
+            },
+        },
+        Scenario {
+            name: "the_water_crystal_and_a_mill_of_no_cards",
+            mirrors: "each_source: no cards milled aren't one or more, so no four are added",
+            run: |t| {
+                let crystal = t.battlefield(P0, "The Water Crystal");
+                stock(t, P1);
+                t.lands(P0, "Island", 6);
+                t.activate(P0, crystal, 0, &[]).unwrap();
+                t.resolve_all();
+                assert_eq!(t.graveyard_size(P1), 0);
             },
         },
         Scenario {

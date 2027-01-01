@@ -278,6 +278,7 @@ impl Board {
             let creature = chars.is_creature();
             // The effects of many last while the creature has counters, which it enters with.
             let has_counters = creature && chars.rules_text.contains("+1/+1 counter");
+            let needs_low_life = chars.rules_text.contains("life total would be reduced");
             if attaches {
                 b.t.g.attach(c, Entity::Object(n.one_of(&creatures)));
             }
@@ -288,6 +289,11 @@ impl Board {
                 let k = 1 + counters.below(3) as u32;
                 b.t.g.add_counters(Entity::Object(c), "+1/+1", k, None);
                 b.effects.push(format!("{k} counters on it"));
+            }
+            if needs_low_life {
+                let life = 1 + counters.below(8) as i32;
+                b.t.g.player_mut(p).life = life;
+                b.effects.push(format!("{p} at {life} life"));
             }
         }
         if n.below(4) == 0 {

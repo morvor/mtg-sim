@@ -463,6 +463,8 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
         "vorinclex_and_the_time_counters_of_a_suspended_card",
         "melira_infect",
         "notion_thief_after_a_draw_from_an_empty_library",
+        "enduring_angel_not_needed_at_one_life",
+        "the_water_crystal_and_a_mill_of_no_cards",
     ];
     let mut untriaged = Vec::new();
     let mut nothing_compared = Vec::new();
@@ -875,4 +877,47 @@ fn damage_on_boards_at_random_agrees_in_any_order() {
         agree > 50 && all_ways > 150,
         "{agree} agree, {all_ways} in any order"
     );
+}
+
+/// Which of two effects comes first is one choice for all the damage both apply to, and ours asks
+/// it once. Had it applied the other one first to some of it without asking, the reference, whose
+/// player may choose for that part alone, would come to the same. That's a finding all the same,
+/// not the registered reading.
+#[test]
+fn an_effect_applied_against_its_players_choice_is_a_finding() {
+    let name = "mending_hands_waits_for_what_an_adamantoise_would_be_dealt";
+    let s = scenarios::all().into_iter().find(|s| s.name == name);
+    let mut recs = scenarios::run(&s.unwrap());
+    // P0 chose Mending Hands over Ancient Adamantoise's effect for the damage to Palisade Giant.
+    // The last damage is redirected there, and so Mending Hands prevents 1 of it before it's
+    // redirected to the Adamantoise. Here it's redirected first, which leaves nothing to prevent.
+    recs.pop(); // (the game afterwards)
+    let last = recs.last_mut().unwrap();
+    let applied: Vec<&str> = (last.steps.iter())
+        .map(|s| &s.cands[s.picked].text[..13])
+        .collect();
+    assert_eq!(applied, ["Palisade Gian", "Mending Hands", "Ancient Adama"]);
+    last.steps.remove(1);
+    let EvSnap::Damage { amount, .. } = last.event else {
+        panic!("{:?}", last.event);
+    };
+    for e in last.results.iter_mut().chain([&mut last.steps[1].event]) {
+        if let EvSnap::Damage { amount: n, .. } = e {
+            *n = amount;
+        }
+    }
+    let found: Vec<Comparison> = (compare_records(&recs).into_iter())
+        .filter(|c| !matches!(c.status, Status::Trivial))
+        .collect();
+    let [Comparison {
+        status: Status::Disagree(findings),
+        reading: None,
+        ..
+    }] = &found[..]
+    else {
+        let status = |c: &Comparison| format!("{:?} {:?}", c.status, c.reading);
+        panic!("{:#?}", found.iter().map(status).collect::<Vec<_>>());
+    };
+    let kinds: Vec<&str> = findings.iter().map(|f| f.kind.as_str()).collect();
+    assert_eq!(kinds, ["decision", "order"], "{findings:?}");
 }
