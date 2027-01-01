@@ -634,7 +634,7 @@ pub const EQUIVALENCES: &[Equivalence] = &[
               \"another legendary nontoken permanent\" list the same two qualities.",
     },
     Equivalence {
-        pattern: r"(^|[.:—•] |\n)for each (opponent|player), ([^.]+)\.",
+        pattern: r"(^|[.:—•] |\n)(?:then )?for each (opponent|player), ([^.]+)\.",
         replacement: "$1$3 for each $2.",
         why: "Wording only (word order): \"for each opponent, create a token\" and \"create \
               a token for each opponent\" do the same thing once per opponent.",

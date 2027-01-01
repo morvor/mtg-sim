@@ -169,6 +169,7 @@ pub mod prohibitions;
 pub mod prompts;
 pub mod properties;
 pub mod radiation;
+pub mod random_acts;
 pub mod record_file;
 pub mod relational;
 pub mod repeat_process;
