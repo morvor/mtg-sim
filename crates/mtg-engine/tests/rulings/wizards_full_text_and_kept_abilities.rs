@@ -384,6 +384,50 @@ fn teferis_moat_that_becomes_a_copy_of_another_has_no_chosen_color() {
     }
 }
 
+/// The same for the two that say what can't attack or doesn't untap: a Copy Enchantment that entered as
+/// a copy of Teferi's Moat, or of An-Zerrin Ruins ("As this enchantment enters, choose a creature type.
+/// Creatures of the chosen type don't untap during their controllers' untap steps.").
+#[test]
+fn a_copy_of_teferis_moat_or_an_zerrin_ruins_goes_by_its_own_choice() {
+    cr!("607.2d", "707.5", "502.3", "508.1c");
+    let creature_type = |t: &str| {
+        let types = &subtype_lists().creature;
+        types.iter().position(|x| x == t).unwrap()
+    };
+    // Blue and white; Giant and Cat (Savannah Lions).
+    for (original, first, second) in [
+        ("Teferi's Moat", 1, 0),
+        (
+            "An-Zerrin Ruins",
+            creature_type("Giant"),
+            creature_type("Cat"),
+        ),
+    ] {
+        supported(original);
+        let mut t = game_of(2);
+        let lions = t.battlefield(P0, "Savannah Lions");
+        let giant = t.battlefield(P0, "Hill Giant");
+        t.answer(P0, DecisionKind::Option, Answer::Index(first));
+        let first = t.enter(P0, original);
+        t.settle();
+        t.answer(P1, DecisionKind::Option, Answer::Index(second));
+        let copy = enter_copying(&mut t, P1, "Copy Enchantment", first);
+        assert_eq!(t.obj(copy).chars.name, original);
+        destroy(&mut t, first);
+        let free = if original == "Teferi's Moat" {
+            [lions, giant].map(|c| t.g.can_attack_target(c, pl(P1)))
+        } else {
+            for c in [lions, giant] {
+                t.g.tap(c);
+            }
+            t.advance_to(P1, Step::Upkeep);
+            t.advance_to(P0, Step::Upkeep);
+            [lions, giant].map(|c| !t.obj(c).tapped)
+        };
+        assert_eq!(free, [false, true], "{original}");
+    }
+}
+
 /// Exchange of Words ("... exchange the text boxes of those creatures.") gives each of two creatures
 /// the other's abilities, as acquired from it, though they read the same as its own: no name was
 /// chosen for a Meddling Mage's, and a Wall of Roots may use the one it got though both have been
