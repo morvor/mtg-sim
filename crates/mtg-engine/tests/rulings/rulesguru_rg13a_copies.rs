@@ -8,6 +8,7 @@ use crate::r_s17_common::{enter_transformed, face, name_of};
 use crate::r_s25_common::change_copy_targets;
 use crate::rulesguru_common::*;
 use crate::rulesguru_rg07_common::*;
+use crate::rulesguru_rg12a_common::choices;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::FaceState;
@@ -246,12 +247,13 @@ fn a_spark_double_copied_on_gets_only_the_last_copy_effects_counter() {
         t.g.recompute();
         t.clear_answers();
         for _ in 0..1 + more {
-            t.answer_yes(P0, true);
             t.answer_choose(P0, &[o(spark)]);
         }
-        t.answer_yes(P0, false);
+        let from = t.asked().len();
         let clone = cast_out(&mut t, P0, "Clone", "UCCC", &[]);
         assert_eq!(name_of(&t, clone), "Spark Double");
+        // It was copied each of those times, and then it could have been once more.
+        assert_eq!(choices(&t, P0, from), vec![vec![o(spark)]; 1 + more + 1]);
         assert_eq!(t.counters(clone, "+1/+1"), 1, "{more} more times");
     }
 }
@@ -309,6 +311,39 @@ fn each_epic_copy_of_undying_flames_has_the_spliced_text() {
     t.advance_to(P0, Step::Upkeep);
     t.settle();
     assert_eq!(waiting(&t), 1);
+}
+
+/// "Create a token that's a copy of equipped creature, except the token isn't legendary. That
+/// token gains haste." Mirror Gallery ("The "legend rule" doesn't apply.") has no part in what
+/// the token is.
+#[test]
+fn a_helm_of_the_host_token_isnt_legendary_with_a_mirror_gallery_either() {
+    cr!("707.9b", "707.2", "704.5j");
+    rulesguru!(844);
+    for gallery in [true, false] {
+        let mut t = game(&[
+            "Isamaru, Hound of Konda",
+            "Helm of the Host",
+            "Mirror Gallery",
+        ]);
+        if gallery {
+            t.battlefield(P0, "Mirror Gallery");
+        }
+        let isamaru = t.battlefield(P0, "Isamaru, Hound of Konda");
+        let helm = attach_new(&mut t, P0, "Helm of the Host", isamaru);
+        t.advance_to(P0, Step::BeginningOfCombat);
+        t.resolve_all();
+        assert!(t.on_battlefield(isamaru) && legendary(&t, isamaru));
+        assert_eq!(t.obj_now(helm).attached_to, Some(o(isamaru)));
+        let tokens = crate::r_s01_common::tokens(&t, P0);
+        assert_eq!(tokens.len(), 1);
+        let token = tokens[0];
+        assert_eq!(name_of(&t, token), "Isamaru, Hound of Konda");
+        assert_eq!(types(&mut t, token), "Creature — Dog");
+        assert_eq!(colors(&mut t, token), "W");
+        assert_eq!((t.pt(token), t.g.mana_value_of(token)), ((2, 2), 1));
+        assert!(!legendary(&t, token) && has(&mut t, token, KeywordKind::Haste));
+    }
 }
 
 #[test]

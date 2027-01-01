@@ -102,7 +102,6 @@ fn helm_token(t: &mut TestGame, isamaru: ObjectId) -> ObjectId {
 #[test]
 fn helm_of_the_host_nonlegendary_is_copiable_and_haste_isnt() {
     cr!("707.9b", "707.3", "704.5j");
-    rulesguru!(844);
     ruling!(
         "Helm of the Host",
         "The token isn't legendary, and this exception is copiable. If something else copies the token later, that copy also won't be legendary. If you control two or more permanents with the same name but only one is legendary, the \"legend rule\" doesn't apply."

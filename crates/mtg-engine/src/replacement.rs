@@ -3394,6 +3394,7 @@ impl Game {
                     m.etb.copiable_mods.extend(em.copiable);
                     if let Some(a) = em.attach_to {
                         m.etb.attach_to = Some(a);
+                        m.etb.attach_options.clear();
                         m.etb.attach_specified = true;
                     }
                     if em.graveyard_instead {

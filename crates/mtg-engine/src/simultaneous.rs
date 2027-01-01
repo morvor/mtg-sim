@@ -937,12 +937,9 @@ enum Plan {
         cause: crate::event_causes::Cause,
         no_regen: bool,
     },
-    /// Objects to attach to `to`, attached together with the other parts' (CR 608.2f,
-    /// 701.3).
-    Attach {
-        what: Vec<ObjectId>,
-        to: Option<Entity>,
-    },
+    /// Objects, each with what to attach it to, attached together with the other parts' (CR
+    /// 608.2f, 701.3).
+    Attach(Vec<(ObjectId, Entity)>),
     Damage {
         srcs: Vec<ObjectId>,
         evs: Vec<(ObjectId, Entity, u32)>,
@@ -1014,7 +1011,7 @@ impl Plan {
             Plan::Sacrifice { what, .. } => what.is_empty(),
             Plan::Discard { cards, .. } => cards.is_empty(),
             Plan::Destroy { what, .. } => what.is_empty(),
-            Plan::Attach { what, to } => what.is_empty() || to.is_none(),
+            Plan::Attach(pairs) => pairs.is_empty(),
             Plan::Damage { evs, .. } => evs.is_empty(),
             Plan::Control(grant) => grant.is_none(),
             Plan::Tokens { tokens, .. } => tokens.is_empty(),
@@ -1508,10 +1505,7 @@ fn plan_effect(
             earlier.note(g, what, &objs, ctx);
             let to = crate::attach::recipient_for_all(g, to, &objs, ctx);
             let named = g.resolve_sel(&to, ctx);
-            Plan::Attach {
-                to: crate::attach::choose_recipient(g, named, &objs, ctx),
-                what: objs,
-            }
+            Plan::Attach(crate::attach::recipients(g, named, objs))
         }
         // "For each opponent, exile a creature card they revealed this way until ~ leaves the
         // battlefield" (Valki, God of Lies): the cards are chosen first.
@@ -2833,11 +2827,10 @@ fn perform_plans(
     // attached as the first of them, in APNAP order, chose.
     let mut attach: Vec<(ObjectId, Entity)> = Vec::new();
     for plan in plans.iter().flatten() {
-        if let Plan::Attach { what, to: Some(to) } = plan {
-            if g.present_entity(*to).is_some() {
-                let present = g.all_present(what.clone());
-                attach.extend(present.into_iter().map(|o| (o, *to)));
-            }
+        if let Plan::Attach(pairs) = plan {
+            let present =
+                |(o, to): &&(ObjectId, Entity)| g.is_live(*o) && g.present_entity(*to).is_some();
+            attach.extend(pairs.iter().filter(present));
         }
     }
     if !attach.is_empty() {
@@ -2847,8 +2840,8 @@ fn perform_plans(
             .map(|o| (o, g.obj(o).attached_to))
             .collect();
         for (i, plan) in plans.iter().enumerate() {
-            if let Some(Plan::Attach { what, to }) = plan {
-                out[i].attached = attached.iter().any(|(o, t)| what.contains(o) && t == to);
+            if let Some(Plan::Attach(pairs)) = plan {
+                out[i].attached = (pairs.iter()).any(|(o, to)| attached.contains(&(*o, Some(*to))));
             }
         }
     }
@@ -2998,24 +2991,12 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
                 // the ones a replacement effect creates instead (Ajani, Nacatl Avenger's
                 // ruling), and twice as many is creating them twice (CR 603.12a); "if you
                 // do" holds whatever tokens were created (CR 118.12).
-                let as_specified = outcome
-                    .created
-                    .iter()
-                    .filter(|t| {
-                        let o = &g.obj(**t).copiable;
-                        tokens.iter().any(|(_, tc, ..)| {
-                            o.name == tc.chars.name
-                                && o.card_types == tc.chars.card_types
-                                && o.subtypes == tc.chars.subtypes
-                        })
-                    })
-                    .count() as u32;
+                let specified: Vec<_> = tokens.iter().map(|t| &t.1.chars).collect();
+                let n = tokens.iter().fold(0u32, |n, t| n.saturating_add(t.2));
+                let (any, times) = crate::tokens::times_created(g, &outcome.created, &specified, n);
                 ctx.set_prev_value(outcome.created.len() as i64);
-                ctx.set_done(as_specified > 0, tokens.iter().any(|(_, _, n, _)| *n > 0));
-                ctx.reflexive_times = match tokens.as_slice() {
-                    [(_, _, n, _)] if *n > 0 => Some(as_specified / n),
-                    _ => None,
-                };
+                ctx.set_done(any, n > 0);
+                ctx.reflexive_times = times.filter(|_| tokens.len() == 1);
             }
             // As `Effect::CreateTokenCopy` records them: "tokens created with ~" (CR
             // 607.1d), "the exiled card" of an ability the exceptions gave them, and
@@ -3105,7 +3086,7 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
             ctx.set_var(vars::IT, found.into_iter().map(Entity::Object).collect());
         }
         // "If you do": as `Game::exec` records attaching.
-        Plan::Attach { .. } => ctx.prev_happened = outcome.attached,
+        Plan::Attach(_) => ctx.prev_happened = outcome.attached,
         Plan::Discard { .. } => {
             let discarded: Vec<Entity> =
                 outcome.discarded.into_iter().map(Entity::Object).collect();

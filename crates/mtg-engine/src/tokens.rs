@@ -54,6 +54,54 @@ pub fn token_characteristics(spec: &TokenSpec) -> Characteristics {
     }
 }
 
+/// Whether any of the tokens `created` is one an instruction asked for, `specified`, and how many
+/// times over they are the `n` of them it asked for: "Create a 2/1 white Cat Warrior creature
+/// token. When you do, ..." triggers once for each Cat Warrior that Doubling Season made of it (CR
+/// 603.12a; Ajani, Nacatl Avenger's ruling), each time about the token created that time. Tokens
+/// a replacement effect adds ("those tokens plus that many Squirrels") are divided the same way,
+/// or belong to each time.
+pub fn times_created(
+    g: &Game,
+    created: &[ObjectId],
+    specified: &[&Characteristics],
+    n: u32,
+) -> (bool, Option<crate::eval::TimesDone>) {
+    let alike = |a: &Characteristics, b: &Characteristics| {
+        a.name == b.name && a.card_types == b.card_types && a.subtypes == b.subtypes
+    };
+    let of = |t: &ObjectId| &g.obj(*t).copiable;
+    let asked_for = |t: &&ObjectId| specified.iter().any(|s| alike(of(t), s));
+    let as_specified = created.iter().filter(asked_for).count() as u32;
+    let Some(times) = as_specified.checked_div(n) else {
+        return (false, None);
+    };
+    let mut tokens: Vec<Vec<Entity>> = Vec::new();
+    if times > 1 {
+        tokens.resize(times as usize, Vec::new());
+        let mut kinds: Vec<Vec<ObjectId>> = Vec::new();
+        for t in created {
+            match kinds.iter_mut().find(|k| alike(of(&k[0]), of(t))) {
+                Some(kind) => kind.push(*t),
+                None => kinds.push(vec![*t]),
+            }
+        }
+        for kind in kinds {
+            let each = kind.len() / tokens.len();
+            let even = kind.len() % tokens.len() == 0;
+            for (i, created_then) in tokens.iter_mut().enumerate() {
+                let share = if even {
+                    &kind[i * each..][..each]
+                } else {
+                    &kind[..]
+                };
+                created_then.extend(share.iter().map(|t| Entity::Object(*t)));
+            }
+        }
+    }
+    let done = crate::eval::TimesDone { times, tokens };
+    (as_specified > 0, Some(done))
+}
+
 /// Placeholder subtypes of a [`TokenSpec`]: the token's color, or a creature type, is the
 /// one chosen for the source of the effect creating it ("a 1/1 creature token of the
 /// chosen color and type").

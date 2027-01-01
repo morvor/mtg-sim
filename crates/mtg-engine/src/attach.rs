@@ -208,41 +208,55 @@ pub fn recipient_for_all(g: &Game, to: &Sel, objs: &[ObjectId], ctx: &Ctx) -> Se
     }
 }
 
-/// The one object or player `objs` become attached to when the recipient named by the
-/// effect is several objects ("create a token, then attach this Equipment to it" with the
-/// token created twice, as with Doubling Season): the effect's controller chooses one of
-/// those the objects can all be attached to (Field-Tested Frying Pan ruling: "one of them
-/// of your choice"). A single recipient (or none legal) is used as named, so an illegal
-/// one leaves the objects where they are (CR 701.3b).
-pub fn choose_recipient(
+/// What each of `objs` on the battlefield becomes attached to when an effect attaches them to
+/// `named`: the one object or player it names, even one they can't be attached to (they then
+/// stay where they are, CR 701.3b). If it names several ("create a token, then attach this
+/// Equipment to it" with the token created twice, as with Doubling Season; both cards of a
+/// melded permanent, CR 713.8c), one of those the object can be attached to: its own
+/// controller chooses, whoever controls the effect (CR 301.5c, 303.4d; Field-Tested Frying
+/// Pan ruling: "one of them of your choice"), in APNAP order (CR 101.4). Nothing that has
+/// left the battlefield is attached, or attached to (CR 400.7, 701.3b).
+pub fn recipients(
     g: &mut Game,
     named: Vec<Entity>,
-    objs: &[ObjectId],
-    ctx: &Ctx,
+    objs: Vec<ObjectId>,
+) -> Vec<(ObjectId, Entity)> {
+    let named = g.all_present_entities(named);
+    let mut objs = g.all_present(objs);
+    if named.len() > 1 {
+        let order = g.apnap();
+        objs.sort_by_key(|o| order.iter().position(|p| *p == g.obj(*o).controller));
+    }
+    let mut out = Vec::new();
+    for o in objs {
+        let to = if named.len() > 1 {
+            let can = |t: &Entity| can_attach(g, o, *t);
+            let legal = named.iter().copied().filter(can).collect();
+            let controller = g.obj(o).controller;
+            one_recipient(g, controller, o, legal)
+        } else {
+            named.first().copied()
+        };
+        out.extend(to.map(|to| (o, to)));
+    }
+    out
+}
+
+/// The one of `legal`, what an effect would attach `obj` to, that it's attached to: it can't be
+/// attached to more than one, and `controller`, who controls it, chooses (CR 301.5c, 303.4d).
+fn one_recipient(
+    g: &mut Game,
+    controller: PlayerId,
+    obj: ObjectId,
+    legal: Vec<Entity>,
 ) -> Option<Entity> {
-    if named.len() <= 1 {
-        return named.into_iter().next();
-    }
-    let legal: Vec<Entity> = named
-        .iter()
-        .copied()
-        .filter(|c| objs.iter().all(|o| can_attach(g, *o, *c)))
-        .collect();
+    let first = legal.first().copied();
     if legal.len() <= 1 {
-        return legal.into_iter().next().or(named.first().copied());
+        return first;
     }
-    let chosen = g.ask_entities(
-        ctx.controller,
-        ctx.source,
-        "Choose what to attach it to",
-        legal.clone(),
-        1,
-        1,
-    );
-    chosen
-        .into_iter()
-        .find(|c| legal.contains(c))
-        .or(legal.first().copied())
+    let prompt = "Choose what to attach it to";
+    let chosen = g.ask_entities(controller, Some(obj), prompt, legal, 1, 1);
+    chosen.first().copied().or(first)
 }
 
 /// Whether `obj` (an Aura card) could enchant `to` as `to` most recently existed, for an
@@ -764,23 +778,19 @@ pub(crate) fn entry_attachment(g: &mut Game, mv: &mut MoveEv) -> bool {
 }
 
 /// Which of `named`, the several objects or players an effect puts a permanent onto the
-/// battlefield attached to, it enters attached to: its controller chooses (CR 301.5c, 303.4d)
-/// among those it can be attached to. ("Return that card to the battlefield ... Return the
-/// other cards exiled this way ... attached to that creature", of both cards of a melded
-/// permanent, CR 713.8c.)
+/// battlefield attached to, it enters attached to: one it can be attached to, which the player
+/// it enters under the control of chooses (CR 301.5c, 303.4d). ("Return that card to the
+/// battlefield ... Return the other cards exiled this way ... attached to that creature", of
+/// both cards of a melded permanent, CR 713.8c.) If it can't be attached to any of them, the
+/// first: an Aura then can't enter, and an Equipment enters unattached (CR 301.5e, 303.4i).
 fn entry_recipient(g: &mut Game, mv: &MoveEv, named: Vec<Entity>) -> Option<Entity> {
     let id = mv.obj;
     let legal: Vec<Entity> = g.with_hypothetical_entry(mv, |g| {
         let can = |t: &Entity| can_enchant(g, id, *t);
         named.iter().copied().filter(can).collect()
     });
-    if legal.len() <= 1 {
-        return legal.first().or(named.first()).copied();
-    }
     let controller = g.entering_controller(mv);
-    let prompt = "Choose what it enters attached to";
-    let chosen = g.ask_entities(controller, Some(id), prompt, legal.clone(), 1, 1);
-    chosen.first().or(legal.first()).copied()
+    one_recipient(g, controller, id, legal).or(named.first().copied())
 }
 
 /// CR 303.4g, 303.4i: an Aura that can't enter the battlefield stays in its current zone,

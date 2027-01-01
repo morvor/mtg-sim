@@ -136,7 +136,12 @@ fn a_blue_sword_of_body_and_mind_doesnt_stay_on_the_creature_it_protects() {
         assert_eq!(colors(&mut t, sword), letter);
         add_mana(&mut t, P0, "CC");
         t.activate(P0, sword, 0, &[o(servant)]).expect("equip");
-        t.resolve_all();
+        // Nothing stops it from becoming attached: the protection begins as it is.
+        t.g.resolve_top();
+        t.g.recompute();
+        assert_eq!(attached_to(&t, sword), Some(o(servant)));
+        assert!(has(&mut t, servant, KeywordKind::Protection));
+        t.settle();
         let stays = color == "red";
         assert!(t.on_battlefield(sword) && t.on_battlefield(servant));
         assert_eq!(attached_to(&t, sword), stays.then_some(o(servant)));
@@ -352,7 +357,7 @@ fn eternal_witness_returns_the_ballista_that_entered_with_it() {
 
 #[test]
 fn kinsbaile_borderguard_counts_the_counters_that_killed_it() {
-    cr!("704.3", "704.5f", "704.5q", "603.10a", "608.2h");
+    cr!("704.3", "704.5f", "704.5q", "704.8", "603.10a", "608.2h");
     ruling!(
         "Kinsbaile Borderguard",
         "The last ability puts a token creature onto the battlefield for each counter of any kind that was on Kinsbaile Borderguard when it left the battlefield, not just for each +1/+1 counter that was on it."
@@ -371,7 +376,7 @@ fn kinsbaile_borderguard_counts_the_counters_that_killed_it() {
 
 #[test]
 fn hangarback_walker_shrunk_to_death_leaves_a_thopter_for_each_counter() {
-    cr!("704.3", "704.5f", "704.5q", "603.10a", "614.1a");
+    cr!("704.3", "704.5f", "704.5q", "704.8", "603.10a", "614.1a");
     ruling!(
         "Hangarback Walker",
         "if there are three +1/+1 counters on Hangarback Walker and it gets four -1/-1 counters, you'll get three Thopter tokens."
@@ -466,7 +471,7 @@ fn green_mana_is_lost_as_the_untap_step_gives_omnath_back() {
 
 #[test]
 fn a_witch_king_with_a_counter_doesnt_return_from_black_suns_zenith() {
-    cr!("704.3", "704.5f", "704.5q", "702.93a", "603.10a");
+    cr!("704.3", "704.5f", "704.5q", "704.8", "702.93a", "603.10a");
     rulesguru!(1801);
     for (counters, x, returns) in [(1, 6, false), (0, 5, true)] {
         let mut t = game(&["Witch-king, Sky Scourge", "Black Sun's Zenith"]);

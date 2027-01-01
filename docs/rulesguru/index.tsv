@@ -68,7 +68,7 @@ id	status	ref	note
 76	open		
 77	agrees	tests/rulings/rulesguru_rg11a_actions.rs::prey_upon_with_one_creature_gone_deals_no_damage	No fight and no damage
 78	agrees	tests/rulings/rulesguru_rg12a_permanents.rs::a_trampler_assigns_lethal_damage_to_a_blocker_protected_from_it	At least 2 to the blocker, though it's prevented, and the rest to the player
-79	outdated	tests/rulings/rulesguru_rg13a_faces.rs::ratchet_bomb_without_counters_destroys_only_the_token_that_copies_nothing; interp:token-copy-with-its-back-face-up-has-its-front-faces-mana-value	Only the Saproling dies. The token copy of the transformed Werewolf has its front face's mana value: since the rules of April 21, 2023 it's double-faced (707.8a), and the release notes of Innistrad Remastered (January 2025) say so of a token with its back face up. RulesGuru gives it 0
+79	differs	tests/rulings/rulesguru_rg13a_faces.rs::ratchet_bomb_without_counters_destroys_only_the_token_that_copies_nothing; interp:token-copy-with-its-back-face-up-has-its-front-faces-mana-value	Only the Saproling dies. RulesGuru has the token copy of the transformed Werewolf die too, with mana value 0. Since the rules of April 14, 2023 that token is double-faced (707.8a), and we give it its front face's mana value (202.3b's first sentence); official words speak for both (provisional)
 80	open		
 81	open		
 82	open		
@@ -546,7 +546,7 @@ id	status	ref	note
 834	open		
 835	open		
 842	covered	tests/cards/m_time_vault.rs::the_vault_untaps_as_the_next_turn_that_actually_occurs_begins	Yes, both: the untapping waits for the next turn that occurs (614.10b)
-844	covered	tests/rulings/r_p026_copiable.rs::helm_of_the_host_nonlegendary_is_copiable_and_haste_isnt	A copy that isn't legendary and has haste, whatever becomes of the "legend rule"
+844	agrees	tests/rulings/rulesguru_rg13a_copies.rs::a_helm_of_the_host_token_isnt_legendary_with_a_mirror_gallery_either	A copy that isn't legendary and has haste, whatever becomes of the "legend rule"
 845	agrees	tests/rulings/rulesguru_lands_and_types.rs::the_active_player_orders_permanents_entering_together	Any color or only {R}: the player orders the timestamps
 850	open		
 851	agrees	tests/rulings/rulesguru_open_effects.rs::an_aura_spell_that_would_be_a_creature_once_there_never_enters; interp:aura-judged-as-it-would-be-on-the-battlefield	It stays off the battlefield: as a creature there it could enchant nothing
