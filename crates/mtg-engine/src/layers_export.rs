@@ -355,17 +355,36 @@ impl Tx<'_> {
         }
         for id in self.ids.clone() {
             let o = g.obj(id);
-            if o.flipped || o.face == FaceState::Flipped {
+            // The parts of a card that a permanent can be without (`card_parts`), those of a
+            // merged one too: not modelled.
+            let parts = || o.copiable.abilities.iter().filter_map(|a| a.part);
+            let flips = parts().any(|p| p == CardPart::Flipped);
+            if flips || o.flipped || o.face == FaceState::Flipped {
                 return Err("flip card".into());
             }
             if crate::kw::prototype::is_prototyped(o) {
                 return Err("prototype".into());
             }
-            if o.chars.has_subtype("Room") || o.base.has_subtype("Room") {
+            let halves = parts().any(|p| matches!(p, CardPart::Half(_)));
+            if halves || o.chars.has_subtype("Room") || o.base.has_subtype("Room") {
                 return Err("room".into());
             }
             if o.phased_out_indirectly && !o.phased_out {
                 return Err("phasing".into());
+            }
+            // What merging makes of a permanent is a copiable effect with a timestamp of its own
+            // (CR 731.2a, 613.2a), exported as part of the printed characteristics: only right
+            // while no other copiable effect applies before it.
+            if let Some(at) = crate::merge::last_merge(g, id) {
+                let copiable = |e: &ContinuousEffect| {
+                    e.layer1.is_some()
+                        && e.timestamp < at
+                        && matches!(&e.affected, Affected::Objects(v) if v.contains(&id))
+                };
+                let copies = |s: &ObjectId| crate::static_copy::makes_copies(g.obj(*s));
+                if g.effects.iter().any(copiable) || self.ids.iter().any(copies) {
+                    return Err("merged after a copy effect".into());
+                }
             }
             if o.is_spell() {
                 // Text changes keywords make on their own spells (overload, bestow; applied
@@ -628,6 +647,7 @@ impl Tx<'_> {
                             kind: AbilityKind::Keyword(k.clone()),
                             text: String::new(),
                             link: 0,
+                            part: None,
                         }));
                     }
                     other => return Err(format!("as-enters copiable {}", variant(other))),
@@ -2721,13 +2741,20 @@ impl Tx<'_> {
                         .collect();
                     set.insert("supertypes".into(), json!(left));
                 }
-                Modification::AddAbility(a) => add_abilities.push(self.ability(a, target, false)?),
+                Modification::AddAbility(a) => {
+                    // One that defines power and toughness replaces what the copied object
+                    // has for that (this engine's reading of 707.9d, which the reference
+                    // applies to specific values only).
+                    crate::copy::drop_overridden_cdas(values, std::slice::from_ref(m));
+                    add_abilities.push(self.ability(a, target, false)?);
+                }
                 Modification::AddKeyword(k) => {
                     let a = AbilityDef {
                         uid: 0,
                         kind: AbilityKind::Keyword(k.clone()),
                         text: String::new(),
                         link: 0,
+                        part: None,
                     };
                     add_abilities.push(self.ability(&a, target, false)?);
                 }

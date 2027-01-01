@@ -556,21 +556,18 @@ inventory::submit! { FollowupPattern { name: "copy spell grammar 2: each copy ta
 
 /// "you control one or more other creatures that spell could target", "another opponent
 /// controls one or more nonland permanents that spell could target": the objects (other
-/// than its current targets) the spell an ability triggered on could target.
+/// than the one it targeted) the spell an ability triggered on could target.
 fn could_target_group(c: &str) -> Option<Filter> {
     let c = end(c);
     let (who, r) = if let Some(r) = c.strip_prefix("you control one or more ") {
         (Filter::ControlledBy(PlayerRel::You), r)
     } else if let Some(r) = c.strip_prefix("another opponent controls one or more ") {
-        // An opponent other than the one controlling what the spell targets.
+        // An opponent other than the one controlling what the spell targeted.
+        let first = PlayerRef::ControllerOf(Box::new(Sel::TriggerSpellTargets));
         (
             Filter::and(vec![
                 Filter::ControlledBy(PlayerRel::Opponent),
-                Filter::not(Filter::ControlledByPlayer(Box::new(
-                    PlayerRef::ControllerOf(Box::new(Sel::All(Filter::TargetOf(Box::new(
-                        Sel::TriggerSpell,
-                    ))))),
-                ))),
+                Filter::not(Filter::ControlledByPlayer(Box::new(first))),
             ]),
             r,
         )

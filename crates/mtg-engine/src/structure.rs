@@ -98,7 +98,7 @@ pub fn kind_label(a: &AbilityDef) -> &'static str {
 fn skipped_field(container: &str, field: &str) -> bool {
     matches!(
         (container, field),
-        ("AbilityDef", "uid") | ("AbilityDef", "text") | ("Mode", "text") | ("TargetSpec", "text")
+        ("AbilityDef", "uid" | "text" | "part") | ("Mode", "text") | ("TargetSpec", "text")
     )
 }
 

@@ -110,6 +110,7 @@ fn aura_spells_with_an_illegal_target_dont_resolve_or_trigger() {
         "Rancor",
         "It won't enter the battlefield, so it won't be put into a graveyard from the battlefield and its ability won't trigger."
     );
+    release_note!("Rancor", "f6d3add6");
     ruling!(
         "Squire's Devotion",
         "If the creature this Aura would enchant is an illegal target by the time Squire's Devotion tries to resolve"
