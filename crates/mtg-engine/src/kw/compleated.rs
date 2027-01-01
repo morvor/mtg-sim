@@ -43,7 +43,8 @@ pub fn record_phyrexian_life(g: &mut Game, spell: ObjectId, symbols: u32) {
 }
 
 /// How many Phyrexian mana symbols of the cost of the spell that became `id` its caster
-/// paid life for.
+/// paid life for: none for a copy of a spell, which nobody cast (CR 707.10; register
+/// `a-copy-of-a-compleated-spell-has-full-loyalty`).
 fn paid_with_life(g: &Game, id: ObjectId) -> u32 {
     g.obj(id)
         .cast

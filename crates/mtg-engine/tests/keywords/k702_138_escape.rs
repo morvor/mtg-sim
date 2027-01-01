@@ -1,6 +1,7 @@
 //! CR 702.138 Escape.
 
 use crate::common_k702_125_139::*;
+use crate::common_k702_168_177::flicker;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
@@ -150,6 +151,75 @@ fn sacrifice_it_unless_it_escaped() {
     t.cast(P0, uro).go();
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Uro, Titan of Nature's Wrath"));
+}
+
+/// A copy of a spell isn't cast (CR 707.10), so it didn't escape, whatever its original was cast
+/// for; the cost paid for the original counts as paid for it, but that isn't the question.
+#[test]
+fn a_copy_of_an_escaped_spell_didnt_escape() {
+    cr!("702.138b", "702.138c", "707.10", "608.3f");
+    ruling!(
+        "Phlage, Titan of Fire's Fury",
+        "Phlage's first ability causes you to sacrifice it if you didn't cast it"
+    );
+    // Phlage: "When Phlage enters, sacrifice it unless it escaped." Underworld Rage-Hound, a
+    // 3/1: "This creature escapes with a +1/+1 counter on it."
+    for name in ["Phlage, Titan of Fire's Fury", "Underworld Rage-Hound"] {
+        assert_supported_card(name);
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Mountain", 4);
+        t.lands(P0, "Plains", 2);
+        let card = t.graveyard(P0, name);
+        graveyard_n(&mut t, P0, "Grizzly Bears", 5);
+        let spell = t.cast(P0, card).method(ESCAPE).go();
+        t.lands(P0, "Forest", 1);
+        t.lands(P0, "Island", 1);
+        let major = t.hand(P0, "Double Major");
+        t.cast(P0, major).target(spell).go();
+        t.resolve();
+        t.g.resolve_top();
+        let token = t.named_on_battlefield(name)[0];
+        assert!(is_token(&t, token));
+        t.resolve_all();
+        // The card itself did escape.
+        assert!(t.on_battlefield(card));
+        if name == "Underworld Rage-Hound" {
+            assert_eq!((t.pt(token), plus1(&t, token)), ((3, 1), 0));
+            assert_eq!((t.pt(card), plus1(&t, card)), ((4, 2), 1));
+        } else {
+            assert!(!t.on_battlefield(token));
+            // Both dealt 3 damage and gained 3 life as they entered.
+            assert_eq!(t.life(P0), 26);
+        }
+    }
+}
+
+/// What escaped is the spell that became the permanent: a Clone cast with Underworld Breach's
+/// escape did, and is a Phlage that stays; the same Phlage blinked didn't.
+#[test]
+fn a_clone_that_escaped_is_a_phlage_that_did() {
+    cr!("702.138b", "400.7", "707.2");
+    for name in ["Underworld Breach", "Clone", "Phlage, Titan of Fire's Fury"] {
+        assert_supported_card(name);
+    }
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Underworld Breach");
+    let phlage = t.battlefield(P1, "Phlage, Titan of Fire's Fury");
+    t.lands(P0, "Island", 4);
+    let clone = t.graveyard(P0, "Clone");
+    graveyard_n(&mut t, P0, "Grizzly Bears", 3);
+    t.answer_choose(P0, &[Entity::Object(phlage)]);
+    t.cast(P0, clone).method(ESCAPE).go();
+    t.resolve_all();
+    assert!(t.on_battlefield(clone));
+    assert_eq!(t.obj_now(clone).chars.name, "Phlage, Titan of Fire's Fury");
+    assert_eq!((t.pt(clone), t.life(P0)), ((6, 6), 23));
+    t.answer_choose(P0, &[Entity::Object(phlage)]);
+    let back = flicker(&mut t, clone);
+    assert_eq!(t.pt(back), (6, 6));
+    t.resolve_all();
+    assert!(t.in_graveyard(P0, "Clone"));
+    assert_eq!(t.life(P0), 26);
 }
 
 #[test]
