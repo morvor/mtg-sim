@@ -84,7 +84,9 @@ impl KeywordRules for SearchEachSameName {
             reveal: false,
             dests: vec![],
             shuffle: SearchShuffle::No,
-            for_each: false,
+            // (With no object there's nothing to search for. One who "may" search still may:
+            // Doubling Chant's ruling.)
+            for_each: !spec.optional,
         };
         crate::search_rules::perform(g, &search, ctx);
         true

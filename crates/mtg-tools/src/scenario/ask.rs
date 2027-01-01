@@ -5,7 +5,7 @@
 //! difference caused by an answer that went astray can be told from one of the engines.
 
 use super::text;
-use super::{Act, Name, Say, Seat, Step, Target};
+use super::{Act, Name, Queue, Say, Seat, Step, Target};
 use crate::game_guard::Progress;
 use mtg_engine::decision::{Agent, Answer, Decision};
 use mtg_engine::game::Game;
@@ -20,6 +20,9 @@ pub struct Queued {
     pub turn: u32,
     pub step: Step,
     pub act: Act,
+    /// The answers the scenario gives after it, before that player does anything else: nobody
+    /// asks for them if the game doesn't allow it.
+    pub with: Vec<(Queue, Say)>,
 }
 
 #[derive(Default)]
@@ -65,6 +68,12 @@ pub struct Script {
     /// The scenario says the game refuses something, so a target it gives that can't be
     /// chosen isn't one for a later question.
     pub tries: bool,
+    /// Answers that were next when the player had something to choose, and that name things
+    /// there are but none of those to choose from. In a scenario that `tries`, that's how the
+    /// game refuses an answer that no question takes after all.
+    pub turned_away: Vec<(PlayerId, Say)>,
+    /// The targets asked for: of which spell or ability, and in which words.
+    pub targets_asked: Vec<(ObjectId, String)>,
     /// Players given as the target of the action being taken who can't be, where the
     /// question is about a player.
     pub protected: Vec<Target>,
@@ -72,8 +81,9 @@ pub struct Script {
     pub trace: Vec<String>,
     /// The last answer to whether to reveal a card for its miracle ability.
     pub miracle: Option<(String, bool)>,
-    /// What a player just said yes to, if the last question was one of yes or no.
-    pub accepted: Option<(PlayerId, String)>,
+    /// What a player just said yes to, if the last question was one of yes or no: whose it was
+    /// (if the scenario says so), and the question.
+    pub accepted: Option<(PlayerId, Option<ObjectId>, String)>,
     pub declared: Option<Declared>,
     /// What a player just said no to where the text goes on with what then happens: the
     /// question, its source, turn and step.
@@ -250,6 +260,15 @@ fn misfit(d: &Decision, a: &Answer) -> Option<&'static str> {
     (!ok).then_some("an answer the question doesn't allow")
 }
 
+/// What an answer names, if it names something.
+pub fn names(s: &Say) -> Option<Vec<Name>> {
+    match s {
+        Say::Pick(v) => Some(v.clone()),
+        Say::PickAmount(n, _) => Some(vec![n.clone()]),
+        _ => None,
+    }
+}
+
 /// The first `n` characters of `s`.
 pub fn brief(s: &str, n: usize) -> String {
     match s.char_indices().nth(n) {
@@ -395,6 +414,45 @@ impl Script {
             }
         }
         out
+    }
+
+    /// Whether each of these names is of something there is: a player, or an object that isn't
+    /// in a library (`hidden`: or is).
+    pub fn are_there(&self, g: &Game, names: &[Name], hidden: bool) -> bool {
+        let players = (0..g.players.len()).map(|i| Entity::Player(PlayerId(i as u8)));
+        let objects = g.objects.iter().filter(|o| match o.zone {
+            Zone::Library(_) => hidden && g.is_live(o.id),
+            _ => g.is_live(o.id),
+        });
+        let all: Vec<Entity> = players
+            .chain(objects.map(|o| Entity::Object(o.id)))
+            .collect();
+        self.resolve(g, names, &all, &[]).len() == names.len()
+    }
+
+    /// Notes that the player's next answer is none for a choice among `from`, of `max` at most,
+    /// if it names what there is but can't be that choice ([`Script::turned_away`]).
+    fn turn_away(
+        &mut self,
+        g: &Game,
+        p: PlayerId,
+        which: Which,
+        (from, max): (&[Entity], u32),
+        hidden: bool,
+    ) {
+        let tries = self.tries;
+        let mut said = self.queue(p, which).iter().filter(|s| **s != Say::Yes);
+        let Some(next) = said.next().filter(|_| tries).cloned() else {
+            return;
+        };
+        let Some(names) = names(&next) else {
+            return;
+        };
+        let fits =
+            names.len() <= max as usize && self.resolve(g, &names, from, &[]).len() == names.len();
+        if !fits && self.are_there(g, &names, hidden) {
+            self.turned_away.push((p, next));
+        }
     }
 
     fn note(&mut self, g: &Game, p: PlayerId, what: String) {
@@ -570,8 +628,8 @@ impl Script {
                 }
                 got.extend(r);
                 self.queue(p, which).remove(i);
-                // (All that is crafted with is one answer.)
-                if prompt.starts_with("Craft: ") {
+                // (All that is crafted with is one answer, if it's enough.)
+                if prompt.starts_with("Craft: ") && got.len() as u32 >= min {
                     break;
                 }
             }
@@ -1527,11 +1585,14 @@ impl Script {
                     return Answer::Bool(true);
                 }
                 let together = self.together(p, prompt);
+                let to_say = self.queue(p, Which::Choices).len();
                 let a = self.yes_no(g, p, prompt);
+                let said = self.queue(p, Which::Choices).len() < to_say;
                 // "Yes" keeps the card a player revealed in a clash on top.
                 let a = a != prompt.starts_with("Clash: put the revealed card on the bottom");
                 self.miracle = miracle.map(|(name, _)| (name.to_string(), a));
-                self.accepted = a.then(|| (p, prompt.trim_end_matches('.').to_string()));
+                let question = prompt.trim_end_matches('.').to_string();
+                self.accepted = a.then(|| (p, source.filter(|_| said), question));
                 let other = prompt.split_once(" If you don't, ");
                 let once = |o: &str| match prompt.starts_with("Pay ") {
                     true => o.contains(" unless "),
@@ -1548,6 +1609,7 @@ impl Script {
                 min,
                 max,
             } => {
+                self.targets_asked.push((*source, text.clone()));
                 // (None for an earlier "target" that had nothing to choose from: it isn't asked.)
                 if self.targeting.replace(*source) != Some(*source)
                     && self.queue(p, Which::Targets).first() == Some(&Say::Stop)
@@ -1609,9 +1671,10 @@ impl Script {
                 ) {
                     Some(more) => Answer::Entities(got.into_iter().chain(more).collect()),
                     None => {
-                        if let (true, Some(Say::Pick(n))) =
-                            (self.tries, self.queue(p, Which::Targets).first().cloned())
-                        {
+                        let said = self.queue(p, Which::Targets).first().and_then(names);
+                        let said = said.filter(|n| self.tries && self.are_there(g, n, false));
+                        if let Some(n) = said {
+                            self.queue(p, Which::Targets).remove(0);
                             let at = format!("T{} {:?}", g.turn.number, g.turn.step);
                             let what = format!("{at} {p}: {n:?} can't be the {text}");
                             self.misfits.push((p, n.join("^"), what.clone()));
@@ -1694,7 +1757,9 @@ impl Script {
                 }
                 // The question just answered with yes, asked again for which: "You may cast an
                 // instant or sorcery spell from your graveyard."
-                let again = accepted == Some((p, prompt.trim_end_matches('.').to_string()));
+                let question = prompt.trim_end_matches('.');
+                let yes = accepted.filter(|(q, ..)| *q == p);
+                let again = yes.as_ref().is_some_and(|(_, _, of)| of == question);
                 // (Creatures are tapped for what the mana in the pool doesn't pay.)
                 let max = match source {
                     Some(c) if prompt == "Tap creatures to convoke" => {
@@ -1726,6 +1791,22 @@ impl Script {
                     || prompt.starts_with("Craft: exile materials")
                     || prompt.contains("from among them")
                     || prompt == "Tap creatures to convoke";
+                // (A choice the rules ask for, as of what to discard to one's hand size, isn't
+                // one the scenario tries something with.)
+                if source.is_some() {
+                    self.turn_away(g, p, Which::Choices, (candidates, max), looked);
+                    let with_targets = match self.queue(p, Which::Choices)[..] {
+                        // (Yes, just before; and which comes with the targets.)
+                        [] => looked || yes.is_some_and(|(_, of, _)| of == *source),
+                        // (Or yes, now.)
+                        [Say::Yes] => true,
+                        [Say::Yes, ref next, ..] => names(next).is_none(),
+                        ref v => looked && !matches!(v[0], Say::No | Say::Stop),
+                    };
+                    if with_targets {
+                        self.turn_away(g, p, Which::Targets, (candidates, max), looked);
+                    }
+                }
                 // ("Exile a card": yes. "From your hand?": yes, or no for the graveyard. Then
                 // which.)
                 let there: Vec<Entity>;
@@ -2180,6 +2261,7 @@ impl Script {
                 break;
             };
             let Some(t) = self.resolve(g, &n, targets, &[]).first().copied() else {
+                self.turn_away(g, p, Which::Targets, (targets, 1), false);
                 break;
             };
             let mut v = all.clone();
@@ -2187,6 +2269,8 @@ impl Script {
             if mtg_engine::combat::attack_declaration_legal(g, options, &v) {
                 self.queue(p, Which::Targets).remove(0);
                 all = v;
+            } else {
+                self.turn_away(g, p, Which::Targets, (&[], 1), false);
             }
         }
         Answer::Attackers(all)

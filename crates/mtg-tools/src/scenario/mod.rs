@@ -412,7 +412,7 @@ pub enum Check {
     },
     /// The last of the `of` permanents with that name (without `of`, the first of however
     /// many) has, or lacks, a keyword, or with a text in quotation marks, an ability whose
-    /// text begins so (`"{T}: Add {G}`).
+    /// text begins so (`"{T}: Add {G}`), or is so if that ends with a period.
     Keyword {
         seat: Seat,
         name: Name,

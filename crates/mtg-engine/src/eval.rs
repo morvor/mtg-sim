@@ -1700,24 +1700,25 @@ impl Game {
                 });
                 crate::merge::once_each(self, before.collect())
             }
-            Sel::Matching(inner, f) => {
-                let mut found = self.eval_sel(inner, ctx);
-                // CR 713.8c, 731.3c: what a melded or merged permanent of an earlier event
-                // became, looked for where it went ("if a creature dealt damage by ~ this turn
-                // died, put that card onto the battlefield"), is each of its cards.
-                if matches!(**inner, Sel::ThisTurn(_))
-                    && f.zone().is_some_and(|z| z != ZoneKind::Battlefield)
-                {
-                    let objs = found.iter().filter_map(|e| e.object()).collect();
-                    let all = crate::merge::with_components(self, objs);
-                    found = all.into_iter().map(Entity::Object).collect();
-                }
-                found.retain(|e| match e {
+            // "If a creature dealt damage by ~ this turn died, put that card onto the
+            // battlefield".
+            Sel::Matching(inner, Filter::InZone(z))
+                if matches!(**inner, Sel::ThisTurn(_)) && *z != ZoneKind::Battlefield =>
+            {
+                let moved = self.eval_sel_objects(inner, ctx);
+                crate::merge::found_where_put(self, moved, *z)
+                    .into_iter()
+                    .map(Entity::Object)
+                    .collect()
+            }
+            Sel::Matching(inner, f) => self
+                .eval_sel(inner, ctx)
+                .into_iter()
+                .filter(|e| match e {
                     Entity::Object(o) => self.matches(*o, f, ctx),
                     Entity::Player(_) => false,
-                });
-                found
-            }
+                })
+                .collect(),
             // CR 603.6: an ability can't find an object that went to a zone hidden from its
             // controller (a library, or another player's hand).
             Sel::TriggerObject => ctx

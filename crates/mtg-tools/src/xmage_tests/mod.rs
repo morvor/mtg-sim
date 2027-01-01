@@ -14,7 +14,7 @@ use crate::game_guard::{self, Failed, Progress};
 use crate::scenario::ask::brief;
 use crate::scenario::run::{play, Loose};
 use crate::scenario::Scenario;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -146,9 +146,19 @@ pub fn run(args: &[String]) {
     }
     if index {
         let p = crate::repo_root().join("docs/xmage-tests/index.tsv");
-        if let Err(e) = write_index(&p, &fates) {
-            eprintln!("{}: {e}", p.display());
-            std::process::exit(1);
+        // (A file that can't be read may still have its tests.)
+        let known = src.tests.iter().map(|t| t.id.as_str()).collect();
+        let known = src.unparsed.is_empty().then_some(known);
+        match write_index(&p, &fates, known) {
+            Ok(gone) => {
+                for row in gone {
+                    println!("no longer in the checkout, dropped: {row}");
+                }
+            }
+            Err(e) => {
+                eprintln!("{}: {e}", p.display());
+                std::process::exit(1);
+            }
         }
         println!("wrote {}", p.display());
     }
@@ -240,9 +250,27 @@ const TRIAGED: &[&str] = &[
 /// game made no use of.
 const OPEN: &str = "open: ";
 
-/// Updates the index: `test, status, ref, note`.
-fn write_index(p: &Path, fates: &BTreeMap<String, Fate>) -> std::io::Result<()> {
+/// Updates the index: `test, status, ref, note`. The rows of tests that aren't among `known`
+/// (XMage removed or renamed them) are dropped and returned.
+fn write_index(
+    p: &Path,
+    fates: &BTreeMap<String, Fate>,
+    known: Option<BTreeSet<&str>>,
+) -> std::io::Result<Vec<String>> {
     let old = std::fs::read_to_string(p).unwrap_or_default();
+    let (new, gone) = updated_index(&old, fates, known);
+    if let Some(d) = p.parent() {
+        std::fs::create_dir_all(d)?;
+    }
+    std::fs::write(p, new)?;
+    Ok(gone)
+}
+
+fn updated_index(
+    old: &str,
+    fates: &BTreeMap<String, Fate>,
+    known: Option<BTreeSet<&str>>,
+) -> (String, Vec<String>) {
     let mut rows: BTreeMap<String, [String; 3]> = BTreeMap::new();
     for l in old.lines().skip(1) {
         let mut c = l.split('\t').map(str::to_string);
@@ -295,12 +323,49 @@ fn write_index(p: &Path, fates: &BTreeMap<String, Fate>) -> std::io::Result<()> 
             }
         }
     }
-    let mut s = String::from("test\tstatus\tref\tnote\n");
+    let (mut s, mut gone) = (String::from("test\tstatus\tref\tnote\n"), vec![]);
     for (id, [a, b, c]) in &rows {
-        s += &format!("{id}\t{a}\t{b}\t{c}\n");
+        let row = format!("{id}\t{a}\t{b}\t{c}\n");
+        match known.as_ref().is_none_or(|k| k.contains(id.as_str())) {
+            true => s += &row,
+            false => gone.push(row.trim_end().to_string()),
+        }
     }
-    if let Some(d) = p.parent() {
-        std::fs::create_dir_all(d)?;
+    (s, gone)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A row goes with its test; what a person wrote of one that fails stays, and of one that now
+    /// passes its test here.
+    #[test]
+    fn what_becomes_of_the_indexs_rows() {
+        let old = "test\tstatus\tref\tnote\n\
+                   A#gone\tpass\t\t\n\
+                   A#wrong\txmage-wrong\ttests/a.rs\twhy\n\
+                   A#mended\tengine-gap\ttests/b.rs\twhat\n\
+                   A#other\tpass\t\t\n";
+        let fates = BTreeMap::from([
+            ("A#wrong".to_string(), Fate::Failed("life".into())),
+            ("A#mended".into(), Fate::Passed(vec![])),
+            ("A#new".into(), Fate::Failed("life".into())),
+        ]);
+        let all = ["A#wrong", "A#mended", "A#other", "A#new"];
+        let (new, gone) = updated_index(old, &fates, Some(all.into()));
+        assert_eq!(gone, ["A#gone\tpass"]);
+        let rows: Vec<&str> = new.lines().skip(1).collect();
+        assert_eq!(
+            rows,
+            [
+                "A#mended\tpass\ttests/b.rs\twhat",
+                "A#new\tfail\t\tlife",
+                "A#other\tpass\t\t",
+                "A#wrong\txmage-wrong\ttests/a.rs\twhy",
+            ]
+        );
+        // (Not known which tests there are.)
+        assert!(updated_index(old, &fates, None).1.is_empty());
     }
-    std::fs::write(p, s)
 }
