@@ -112,3 +112,44 @@ fn the_permissions_asked_by_name_are_named_by_source_and_use() {
         vec![(muldrotha, "creature spell".into())]
     );
 }
+
+/// Aminatou's Augury: "Until end of turn, for each nonland card type, you may cast a spell of
+/// that type from among the exiled cards without paying its mana cost." Its permissions are
+/// told apart by the type each is for, and the one announced is used up, not the other.
+#[test]
+fn a_permission_for_each_card_type_is_named_by_its_type() {
+    cr!("601.2", "601.3");
+    ruling!(
+        "Aminatou's Augury",
+        "If a nonland card has multiple types, such as an artifact creature, you may cast it as either of those types."
+    );
+    for (used, then) in [(0, "Storm Crow"), (1, "Sol Ring")] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, turn::Step::PrecombatMain);
+        for name in ["Sol Ring", "Storm Crow", "Adarkar Sentinel"] {
+            t.library_top(P0, name);
+        }
+        t.lands(P0, "Island", 8);
+        let augury = t.hand(P0, "Aminatou's Augury");
+        t.cast(P0, augury).go();
+        t.resolve_all();
+        let exiled = |t: &TestGame, n: &str| t.g.find_in_zone(object::Zone::Exile, n)[0];
+        t.answer(P0, DecisionKind::Option, Answer::Index(used));
+        let sentinel = exiled(&t, "Adarkar Sentinel");
+        t.cast(P0, sentinel).method(object::CastMethod::Free).go();
+        let named = t.asked().into_iter().rev().find_map(|(_, d)| match d {
+            Decision::ChooseOption { options, .. } => Some(options),
+            _ => None,
+        });
+        let named = named.expect("asked which permission");
+        assert!(named[0].ends_with("(as your artifact spell)"), "{named:?}");
+        assert!(named[1].ends_with("(as your creature spell)"), "{named:?}");
+        t.resolve_all();
+        for name in ["Sol Ring", "Storm Crow"] {
+            let card = exiled(&t, name);
+            let free = object::CastMethod::Free;
+            let can = t.cast(P0, card).method(free).try_go().is_ok();
+            assert_eq!(can, name == then, "{name} after {}", named[used]);
+        }
+    }
+}

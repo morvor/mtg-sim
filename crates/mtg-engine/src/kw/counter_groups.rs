@@ -133,15 +133,11 @@ pub fn counters_from_among(
         if hi == 0 {
             continue;
         }
-        let pick = if lo == hi {
-            lo
-        } else {
-            let prompt = format!(
-                "How many {k} counters to {verb} from {}",
-                entity_name(g, *from)
-            );
-            g.ask_number(me, src, &prompt, lo as i64, hi as i64) as u32
-        };
+        let prompt = format!(
+            "How many {k} counters to {verb} from {}",
+            entity_name(g, *from)
+        );
+        let pick = g.ask_number(me, src, &prompt, lo as i64, hi as i64) as u32;
         if pick > 0 {
             chosen.push((*from, k.clone(), pick));
             sofar += pick;
