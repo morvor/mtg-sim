@@ -37,9 +37,14 @@ them, so expect wrong ones. Start with those citing the CR on layers, replacemen
 The three accounts through Bluesky's public API (no account needed). (1) Every register entry, provisional and decided: search the posts for its cards and its words; add what they say, with link and date, to its Why.
 (2) The two findings of README.md: an investigator and a skeptic each. (3) The remaining testable answers, about 390, as tests. Statements made off the cuff are strong evidence, not rulings.
 Part 1 (Dec 31): the index `docs/wizards-answers/` (549 statements; its README says how to go on). (1): 93 entries have what the posts say, for, against or beside them. (2): Tempt with Bunnies was the user's item 78 (Dec 24, keep); Kalitas's
-entry is reworded, `state-between-the-parts-of-one-modified-event` is new and provisional, and state triggers now see the state after every action. Left: (3), the rows with status `open`, by `batch`; the entries a row names that don't cite its post.
-Done since (Dec 31): test batch 1 of (3), and part 3A, the researched changes on Palantír of Orthanc, Kain, Deadpool, Gandalf the White, The Ozolith and hexproof from each color. Left: part 3B (docs/agents/engine-gaps.md, "Left by
-wizards-answers-1"), test batches 2 to 4, and those entries.
+entry is reworded, `state-between-the-parts-of-one-modified-event` is new and provisional, and state triggers now see the state after every action.
+Test batch 1 of (3): Dec 31, its last five rows Jan 1. Part 3A (Dec 31): the researched changes on Palantír of Orthanc, Kain, Deadpool, Gandalf the White, The Ozolith and hexproof from each color. Part 3B (Jan 1): those on the monarch's successor,
+Magar, The Celestial Toymaker, Avatar Aang airbent, Sagas, planeswalkers and battles that have no abilities as they enter, Caged Sun, Volrath's Shapeshifter, copied miracle triggers, Raphael, Promising Stairs, Heartwood Dryad and Archmage
+Ascension. Every entry that a row names cites its post.
+**Left, for fresh sessions, one batch each**: test batches 2, 3 and 4 of (3), the rows of `docs/wizards-answers/index.tsv` with status `open`, by their `batch` column: 75 in batch 2, 88 in batch 3, 95 in batch 4 (none in batch 1). How to go on:
+`docs/wizards-answers/README.md`. The posts aren't in the repository: fetch the feeds again (its last section). For each row work out the answer from the CR, the Oracle texts and the rulings first and look for an older test; where the engine
+differs, an investigator and a skeptic before anything changes, as in parts 3A and 3B. Never change a reading the user decided.
+Left out on purpose: docs/agents/engine-gaps.md, "Left out on purpose by wizards-answers-1".
 
 ## question-sets-1 (B, sections 1-3): Name the Rule and No Mercy
 110 and 64 questions, whole. Extend rulesguru-1's index, macro and coverage command to several sources (one macro naming the source) instead of adding a macro for each. Then question-sets-2 and on: the Stack Exchange dump

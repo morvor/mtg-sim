@@ -56,6 +56,9 @@ impl KeywordRules for ManaGrammarRules {
             AbilityKind::Triggered(t) => t.is_mana_ability,
             _ => false,
         });
+        // (The intrinsic abilities that aren't listed there, by which a Saga, for one, enters
+        // with counters, aren't mana abilities either.)
+        chars.lost_abilities = true;
         true
     }
 

@@ -1720,6 +1720,7 @@ fn parse_simple_clause(l: &str, b: &mut Builder) -> Option<Effect> {
 
 /// "~ deals N damage to X", "~ deals damage equal to ... to X", divided damage.
 fn p_damage(l: &str, b: &mut Builder) -> Option<Effect> {
+    let (mentioned, targets) = (b.it.clone(), b.targets.len());
     let (src, rest): (Sel, String) = if let Some(r) = l.strip_prefix("~ deals ") {
         (Sel::This, r.to_string())
     } else if super::patterns::pronoun_groups::plural_pronoun(l).is_some() {
@@ -1802,6 +1803,19 @@ fn p_damage(l: &str, b: &mut Builder) -> Option<Effect> {
             super::patterns::damage_removal::other_than_damage_source(spec, &src);
         }
     }
+    // "Target creature you control deals damage equal to its power to that permanent."
+    // (Flourishing Grapple): to what was mentioned before it; to itself would be "to itself".
+    let to = match (&src, &to) {
+        (Sel::Target(s), Sel::Target(t))
+            if s == t
+                && *s as usize >= targets
+                && rest.starts_with("that ")
+                && !matches!(mentioned, Sel::None | Sel::This) =>
+        {
+            mentioned
+        }
+        _ => to,
+    };
     let to = other_than_subject(to, &src);
     Some(Effect::DealDamage {
         source: src,
