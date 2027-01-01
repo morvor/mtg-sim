@@ -48,7 +48,9 @@ fn create(g: &mut Game, p: PlayerId, spec: TokenSpec, ctx: &Ctx) -> Vec<ObjectId
 
 /// `p` recruits (CR 701.70a). Returns true if a nonland card was discarded.
 pub fn recruit(g: &mut Game, p: PlayerId, ctx: &Ctx) -> bool {
+    // (Between the steps, what each caused is checked for triggers: CR 603.2, 608.2c.)
     g.draw_cards(p, 1);
+    g.sequential_step();
     let hand = g.player(p).hand.clone();
     let pick = g.ask_objects(p, ctx.source, "Recruit: discard a card", hand, 1, 1);
     let mut nonland = false;
@@ -61,6 +63,7 @@ pub fn recruit(g: &mut Game, p: PlayerId, ctx: &Ctx) -> bool {
         }
     }
     if nonland {
+        g.sequential_step();
         let soldier = token(
             ColorSet::single(Color::White),
             vec![CardType::Creature],
@@ -147,6 +150,8 @@ pub fn empower_jace(g: &mut Game, p: PlayerId, n: u32, ctx: &Ctx) -> Option<Obje
     }
     if jace_tokens(g, p).is_empty() {
         create(g, p, jace_token(), ctx);
+        // It enters with loyalty 0, then gets its counters.
+        g.sequential_step();
         g.recompute();
     }
     let cands = jace_tokens(g, p);
