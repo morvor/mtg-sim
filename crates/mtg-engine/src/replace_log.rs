@@ -563,6 +563,7 @@ thread_local! {
     static STATE: RefCell<State> = RefCell::new(State::default());
     static CAPTURING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static PAYING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Runs `f`, in which a player loses the life they pay ([`EvSnap::LoseLife`]).
@@ -610,7 +611,17 @@ fn thread_label() -> String {
 /// Whether the log is on for this thread.
 #[inline]
 pub fn enabled() -> bool {
-    CAPTURING.with(|c| c.get()) || file_sink().is_some()
+    CAPTURING.with(|c| c.get()) || file_sink().is_some() && !OFF.get()
+}
+
+/// Runs `f` with the log off on this thread, whatever `MTG_REPLACE_LOG` says: for a test that
+/// creates thousands of tokens at once, each of which would be worked out on its own
+/// (`alike_tokens.rs`) and have a record with the whole board in it.
+pub fn off<R>(f: impl FnOnce() -> R) -> R {
+    let outer = OFF.replace(true);
+    let r = f();
+    OFF.set(outer);
+    r
 }
 
 /// Runs `f` with the log captured on this thread (whatever `MTG_REPLACE_LOG` says), and

@@ -14,7 +14,8 @@ action's cost was taken for an effect's (116.2). Three new entries of the regist
 `changed-counters-of-a-copy-effect-are-lost-with-it`; `counters-a-replacement-effect-changed-are-put-by-an-effect` takes in tokens. The comparison was tried on an engine with a fault in each of these
 behaviours: it reports those in what the engine works out, not in what it's told of the event (whether an effect puts the counters or creates the tokens: the engine's tests have that), and now also an
 effect applied to the rest of some damage against its player's choice (`compare::against_the_choice`). Left: what the comparison still
-skips (its README: transforming, shared life totals, a token of another kind added, a multiple or a part of the damage), and what docs/agents/engine-gaps.md has ("Left by replace-ref-614-16").
+skips (its README: transforming, shared life totals, a token of another kind added, a multiple or a part of the damage, tokens created with counters), and what docs/agents/engine-gaps.md has ("Left by
+replace-ref-614-16").
 
 WHY: the review of xmage-tests-1 (Dec 24) found that neither the engine nor `crates/mtg-replace-ref` had the end of 614.16 (XMage's `DoublingSeasonTest`, `PutCountersCostTest` and `SagaLoreCountersTest`
 play it). The engine has it now (`tests/cr/r614_016_audit_by_replacement.rs`); `mtg-replace-compare` skips the groups where it matters, with the reason counted ("CR 614.16; not yet in the reference").

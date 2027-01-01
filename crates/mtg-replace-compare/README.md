@@ -338,7 +338,8 @@ simultaneous event compared as one step, what's done instead of part of it inclu
   engine's tests (`MTG_REPLACE_LOG=$PWD/target/replog-tests cargo test -p mtg-engine`) and
   `mtg-sim` games (`MTG_REPLACE_LOG=$PWD/target/replog-sim cargo run --release -p mtg-sim --
   --random-decks --games 300`; `--min-applied 2` keeps the groups where two or more effects
-  applied).
+  applied). A test that creates thousands of tokens at once turns the log off
+  (`replace_log::off`): it has a record of each with the whole board in it, which takes hours.
 - Corpus-biased random decks: `mtg-replace-compare pool FILE` writes the fully supported
   cards with a replacement or prevention effect (2,316 at nversion-replacement-3), and
   `mtg-sim --random-decks --random-pool FILE` draws the random decks' spells from them
