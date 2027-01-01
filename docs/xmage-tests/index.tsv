@@ -385,10 +385,10 @@ cards/abilities/keywords/AssimilateTest#test_AssimilateEnchantmentCreature_Keeps
 cards/abilities/keywords/AssimilateTest#test_AssimilateLandCreature_KeepsLandAndForest_DryadArbor	pass		
 cards/abilities/keywords/AssimilateTest#test_AssimilateModalDoubleFacedCreature_KazanduMammoth	pass		
 cards/abilities/keywords/AssimilateTest#test_AssimilateOpponentQueen_AssimilatesYourCreatureCard	pass		
-cards/abilities/keywords/AssimilateTest#test_AssimilatePermanent_GainsControlBeforeCounter_HardenedScales	untranslated		unsupported card "The Best of Both Worlds"
-cards/abilities/keywords/AssimilateTest#test_AssimilatePermanent_LandCreatureKeepsLandAndForest_DryadArbor	untranslated		unsupported card "The Best of Both Worlds"
+cards/abilities/keywords/AssimilateTest#test_AssimilatePermanent_GainsControlBeforeCounter_HardenedScales	pass		
+cards/abilities/keywords/AssimilateTest#test_AssimilatePermanent_LandCreatureKeepsLandAndForest_DryadArbor	pass		
 cards/abilities/keywords/AssimilateTest#test_AssimilatePermanent_PersistsAfterTokenSourceLeavesBattlefield	untranslated		the test method addCustomEffect_TargetDestroy
-cards/abilities/keywords/AssimilateTest#test_AssimilatePermanent_ZeroToughnessWithOpponentsAnthem_SurvivesDueToCounter	untranslated		unsupported card "The Best of Both Worlds"
+cards/abilities/keywords/AssimilateTest#test_AssimilatePermanent_ZeroToughnessWithOpponentsAnthem_SurvivesDueToCounter	pass		
 cards/abilities/keywords/AssimilateTest#test_AssimilatePersistsAcrossTurnsAndAfterTokenSourceLeavesBattlefield	pass		
 cards/abilities/keywords/AssimilateTest#test_AssimilatePlaneswalkerCreature_KeepsPlaneswalkerAndSubtype_GristTheHungerTide	untranslated		the test method getPermanent
 cards/abilities/keywords/AssimilateTest#test_AssimilateTransformingDoubleFacedCreature_DelverOfSecrets	pass		
@@ -557,7 +557,7 @@ cards/abilities/keywords/ConspireTest#testConspire_AI_cannot	pass
 cards/abilities/keywords/ConspireTest#testConspire_User	pass		
 cards/abilities/keywords/ConspireTest#testWortTheRaidmother	pass		
 cards/abilities/keywords/ConspireTest#testWortTheRaidmotherTwoSpells	pass		
-cards/abilities/keywords/ConspireTest#testWortTheRaidmotherWithConspireSpellOnce	pass		
+cards/abilities/keywords/ConspireTest#testWortTheRaidmotherWithConspireSpellOnce	pass		open: an answer nobody asked for
 cards/abilities/keywords/ConspireTest#testWortTheRaidmotherWithConspireSpellTwice	pass		open: an answer nobody asked for
 cards/abilities/keywords/ConspireTest#testWortTheRaidmotherWithSakashimaOnce	pass		
 cards/abilities/keywords/ConspireTest#testWortTheRaidmotherWithSakashimaTwice	pass		open: an answer nobody asked for
@@ -875,6 +875,7 @@ cards/abilities/keywords/ForetellTest#testForetoldCastSameTurnAsForetold	pass
 cards/abilities/keywords/ForetellTest#testForetoldNotForetell	pass		
 cards/abilities/keywords/ForetellTest#testRanar	pass		
 cards/abilities/keywords/ForetellTest#test_BohnBeguilingBalladeer_XSpell_ForetellReducesX	pass	tests/keywords/k702_casting_as_a_face.rs::a_reduced_foretell_cost_with_x_takes_the_reduction_from_x_too	an engine bug it found, fixed
+cards/abilities/keywords/ForetellTest#test_OnlyOwnerCanLookAtForetoldCard	untranslated		currentGame.getExile
 cards/abilities/keywords/FreerunningTest#testAssassin	pass		
 cards/abilities/keywords/FreerunningTest#testCommander	pass		
 cards/abilities/keywords/FreerunningTest#testNeither	pass		
@@ -906,7 +907,7 @@ cards/abilities/keywords/GraftTest#testDontMoveCounters	pass
 cards/abilities/keywords/GraftTest#testGraft	pass		
 cards/abilities/keywords/GraftTest#testMoveCounters	pass		
 cards/abilities/keywords/HarmonizeTest#testNoTap	pass		
-cards/abilities/keywords/HarmonizeTest#testTap	pass		
+cards/abilities/keywords/HarmonizeTest#testTap	pass		open: an answer nobody asked for
 cards/abilities/keywords/HauntTest#testAddHaunt	untranslated		currentGame.getExile
 cards/abilities/keywords/HauntTest#testHauntToken	pass		
 cards/abilities/keywords/HauntTest#testRemoveHaunt	untranslated		the method getId of a player
@@ -924,8 +925,8 @@ cards/abilities/keywords/HexproofTest#test_RulesModificationForPlayers	untransla
 cards/abilities/keywords/HideawayTest#testBlinkWatcherForTomorrow	pass		
 cards/abilities/keywords/HideawayTest#testCanPlayLandIfNotPlayedLand	untranslated		the method getLandsPlayed of a player
 cards/abilities/keywords/HideawayTest#testCanPlayMoreLandsIfAble	untranslated		the method getLandsPlayed of a player
-cards/abilities/keywords/HideawayTest#testCannotPlayLandIfNotOwnTurn	pass		
-cards/abilities/keywords/HideawayTest#testCannotPlayLandIfPlayedLand	pass		
+cards/abilities/keywords/HideawayTest#testCannotPlayLandIfNotOwnTurn	pass		open: an answer nobody asked for
+cards/abilities/keywords/HideawayTest#testCannotPlayLandIfPlayedLand	pass		open: an answer nobody asked for
 cards/abilities/keywords/HideawayTest#testHideaway	untranslated		currentGame.getExile
 cards/abilities/keywords/HideawayTest#testMosswortBridge	untranslated		the test method getPermanent
 cards/abilities/keywords/HideawayTest#testMultipleHideawayTriggers	pass	tests/cr/r731_every_card_an_effect_finds.rs::cards_found_by_one_ability_twice_are_played_in_an_order_the_player_chooses	an engine bug it found, fixed
@@ -2602,7 +2603,7 @@ cards/copy/LazavDimirMastermindTest#testCopySimpleCreature	untranslated		the met
 cards/copy/LazavDimirMastermindTest#testRatsHaveDeathtouch	untranslated		the method getId of a player
 cards/copy/LazotepConvertTest#testInvastionAmonkhetTransformed	pass		
 cards/copy/MimicVatTest#TestClone	pass		
-cards/copy/MimicVatTest#TestExileFails	pass		
+cards/copy/MimicVatTest#TestExileFails	pass		open: an answer nobody asked for
 cards/copy/MimicVatTest#TestPhyrexianMetamorph	pass		
 cards/copy/MirrorworksTest#TestCopyWithoutLand	pass		
 cards/copy/MirrorworksTest#TestCorrectCopy	pass		
@@ -2682,10 +2683,10 @@ cards/cost/additional/AdjusterCostTest#test_X_SpellAbility	untranslated		the tes
 cards/cost/additional/AdjusterCostTest#test_modifyCost_BaruWurmspeaker	pass		
 cards/cost/additional/AdjusterCostTest#test_modifyCost_DeepwoodDenizen	pass		
 cards/cost/additional/AdjusterCostTest#test_modifyCost_Fireball	pass		open: an answer nobody asked for
-cards/cost/additional/AdjusterCostTest#test_modifyCost_WhtzTheBibliophile_199Cards	untranslated		unsupported card "Whtz, the Bibliophile"
-cards/cost/additional/AdjusterCostTest#test_modifyCost_WhtzTheBibliophile_249Cards	untranslated		unsupported card "Whtz, the Bibliophile"
+cards/cost/additional/AdjusterCostTest#test_modifyCost_WhtzTheBibliophile_199Cards	pass		
+cards/cost/additional/AdjusterCostTest#test_modifyCost_WhtzTheBibliophile_249Cards	fail		tapped "Island": expected 0, got 3
 cards/cost/additional/AdjusterCostTest#test_modifyCost_WhtzTheBibliophile_StartingDeckSizePreserved	untranslated		the test method runCode
-cards/cost/additional/AdjusterCostTest#test_modifyCost_WhtzTheBibliophile_SummoningSickness	untranslated		unsupported card "Whtz, the Bibliophile"
+cards/cost/additional/AdjusterCostTest#test_modifyCost_WhtzTheBibliophile_SummoningSickness	pass		
 cards/cost/additional/AdjusterCostTest#test_prepareX_ActivatedAbility_AI	ignored		
 cards/cost/additional/AdjusterCostTest#test_prepareX_ActivatedAbility_BargainingTable_CantPay	pass		
 cards/cost/additional/AdjusterCostTest#test_prepareX_ActivatedAbility_BargainingTable_PaySome	pass		open: an answer nobody asked for
@@ -2913,7 +2914,7 @@ cards/cost/modification/CostReduceForEachTest#test_AncientStoneIdol_AttackingWit
 cards/cost/modification/CostReduceForEachTest#test_AshnodsAltar_SacrificeCost	pass		
 cards/cost/modification/CostReduceForEachTest#test_BattlefieldThaumaturge_TargetCostReduce	pass		
 cards/cost/modification/CostReduceForEachTest#test_BenthicExplorers_BottomlessVault	untranslated		the name currentGame
-cards/cost/modification/CostReduceForEachTest#test_BenthicExplorers_ManaAbilityFromOpponentCard	engine-gap	docs/agents/engine-gaps.md	a payment never activates a mana ability whose cost untaps another permanent, so a spell only that pays for isn't offered ("Mana abilities the payment never activates")
+cards/cost/modification/CostReduceForEachTest#test_BenthicExplorers_ManaAbilityFromOpponentCard	pass	docs/agents/engine-gaps.md	a payment never activates a mana ability whose cost untaps another permanent, so a spell only that pays for isn't offered ("Mana abilities the payment never activates")
 cards/cost/modification/CostReduceForEachTest#test_CloudKey_ChooseCardTypeForCostReduce	pass		
 cards/cost/modification/CostReduceForEachTest#test_InspiringStatuary_PayByArtifacts	pass		
 cards/cost/modification/CostReduceForEachTest#test_KhalniHydra_ColorReduce	pass		
@@ -3317,7 +3318,7 @@ cards/facedown/FaceDownDoubleFacedTest#test_SingleFacedCopyingDoubleFaced_Ixidro
 cards/facedown/FaceDownDoubleFacedTest#test_SkittishValesk_CopiedByDoubleFacedCard_StaysFaceUp	untranslated		the test method runCode
 cards/facedown/FaceDownDoubleFacedTest#test_TransformingDoubleFaced_StaysFaceUp	pass		
 cards/facedown/FaceDownDoubleFacedTest#test_UnmeldedMeldCard_Ixidron_StaysFaceUp	pass		
-cards/facedown/FaceDownDoubleFacedTest#test_VesuvanShapeshifter_CopiedByDoubleFacedCard_StaysFaceUpWithCopy	pass		
+cards/facedown/FaceDownDoubleFacedTest#test_VesuvanShapeshifter_CopiedByDoubleFacedCard_StaysFaceUpWithCopy	pass		open: an answer nobody asked for
 cards/facedown/FaceDownDoubleFacedTest#test_WallOfDeceit_AbilityGainedByDoubleFacedCard_StaysFaceUp	untranslated		the test method runCode
 cards/facedown/FaceDownDoubleFacedTest#test_WallOfDeceit_AbilityGainedBySingleFacedCard_TurnsFaceDown	pass		
 cards/facedown/FaceDownDoubleFacedTest#test_WallOfDeceit_SelfTurnFaceDownAndMorphFaceUp	pass		
@@ -3389,7 +3390,7 @@ cards/mana/InfiniteManaUsagesTest#test_EnergyRefractor_Multiple_AddToPool	pass
 cards/mana/InfiniteManaUsagesTest#test_EnergyRefractor_Single_AddToPool	pass		
 cards/mana/LeylineOfAbundanceTest#testOpponentsManaCreatures	pass		
 cards/mana/LimitPerTurnTest#test_LimitOncePerTurn	pass		open: an answer nobody asked for (2 times)
-cards/mana/LimitPerTurnTest#test_MultipleScarecrows	engine-gap	docs/agents/engine-gaps.md	a payment was planned with one mana ability that itself costs mana, not with several (Shire Scarecrow); fixed by engine-fixes-dec23-6, not run again yet
+cards/mana/LimitPerTurnTest#test_MultipleScarecrows	pass	docs/agents/engine-gaps.md	a payment was planned with one mana ability that itself costs mana, not with several (Shire Scarecrow); fixed by engine-fixes-dec23-6, not run again yet; open: an answer nobody asked for (3 times)
 cards/mana/ManaFlareTest#testIsland	pass		
 cards/mana/ManaFlareTest#testWateryGrave	pass		
 cards/mana/ManaPoolTest#test_ConditionalMana_MultipleSpells	pass		
@@ -3611,8 +3612,8 @@ cards/prevention/PreventAllDamageTest#test_SafePassage	pass
 cards/prevention/PreventAttachedEffectTest#testDamageToPlayerPrevented	pass		
 cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler	pass		
 cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_DoubleBlocked	pass		open: an answer nobody asked for
-cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_DoubleBlocked_And_Die	engine-gap	docs/agents/items/deep-review-dec25-3.md	we deal the 7 damage prevented, not the 5 counters removed: settled against us (point 128), the change is to come
-cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_KilledByMore	engine-gap	docs/agents/items/deep-review-dec25-3.md	we deal the 13 damage prevented, not the 5 counters removed: settled against us (point 128), the change is to come
+cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_DoubleBlocked_And_Die	pass	docs/agents/items/deep-review-dec25-3.md	we deal the 7 damage prevented, not the 5 counters removed: settled against us (point 128), the change is to come; open: an answer nobody asked for
+cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_KilledByMore	pass	docs/agents/items/deep-review-dec25-3.md	we deal the 13 damage prevented, not the 5 counters removed: settled against us (point 128), the change is to come
 cards/prevention/PreventDamageRemoveCountersTest#test_OathswornKnight_CounterRemoval	pass		
 cards/prevention/PreventDamageRemoveCountersTest#test_ProteanHydra_Boosted	pass		
 cards/prevention/PreventDamageRemoveCountersTest#test_UndergrowthChampion_DoubleBlocked	pass		open: an answer nobody asked for
@@ -4386,9 +4387,9 @@ cards/single/_40k/AnrakyrTheTravellerTest#testCastArtifactCardForLifeFromHand_Sh
 cards/single/_40k/AnrakyrTheTravellerTest#testEverflowingChaliceMultikicker0_ShouldCast	pass		open: an answer nobody asked for (2 times)
 cards/single/_40k/AnrakyrTheTravellerTest#testEverflowingChaliceMultikicker1NoMana_ShouldNotCast	harness		a kicker that can't be paid isn't offered, so the Chalice is cast without; the test means a kicker chosen and not paid
 cards/single/_40k/AnrakyrTheTravellerTest#testEverflowingChaliceMultikicker1_ShouldCast	pass		open: an answer nobody asked for (2 times)
-cards/single/_40k/AnrakyrTheTravellerTest#testLesserMasticoreNoCardInHand_ShouldNotCast	pass		open: an answer nobody asked for
+cards/single/_40k/AnrakyrTheTravellerTest#testLesserMasticoreNoCardInHand_ShouldNotCast	pass		open: an answer nobody asked for (3 times)
 cards/single/_40k/AnrakyrTheTravellerTest#testLesserMasticore_ShouldCast	pass		open: an answer nobody asked for
-cards/single/_40k/AnrakyrTheTravellerTest#testNotEnoughLife_ShouldNotCast	pass		open: an answer nobody asked for
+cards/single/_40k/AnrakyrTheTravellerTest#testNotEnoughLife_ShouldNotCast	pass		open: an answer nobody asked for (3 times)
 cards/single/_40k/InquisitorEisenhornTest#test_FirstDrawInstant_CreatesCherubaelToken	pass		
 cards/single/_40k/InquisitorEisenhornTest#test_ReplaceFirstDrawWithAbundance_StillTriggersOnNextDraw	harness		XMage asks which effect applies to the draw first; we ask only about Abundance, and the "yes" meant for the other answers it
 cards/single/_40k/KharnTheBetrayerTest#testEffect	untranslated		no card "Kharn the Betrayer"
@@ -4712,7 +4713,7 @@ cards/single/c13/JelevaNephaliasScourgeTest#etbWorksIfShesRemoved	pass
 cards/single/c13/MarathWillOfTheWildTest#test_Play	untranslated		the test method runCode
 cards/single/c15/EzurisPredationTest#test_MultipleFights_NeyithDrawsOneCard	pass		
 cards/single/c15/MizzixsMasteryTest#overloadTest	pass		open: an answer nobody asked for (2 times)
-cards/single/c16/ArmoryAutomatonTest#testFlickerProtectionAndReattach	pass		
+cards/single/c16/ArmoryAutomatonTest#testFlickerProtectionAndReattach	pass		open: an answer nobody asked for
 cards/single/c16/BloodTyrantTest#test_PlayerLosesTheGame	pass		
 cards/single/c16/DivergentTransformationsTest#testDivergentTransformationsExiles	pass		
 cards/single/c17/CurseOfOpulenceTest#controllerAttacks	pass		
@@ -5079,7 +5080,7 @@ cards/single/dmc/ZaxaraTheExemplaryTest#triggersOfXSpells	pass
 cards/single/dmu/BriarHydraTest#test_Domain_2	pass		
 cards/single/dmu/BriarHydraTest#test_NoDomain	pass		
 cards/single/dmu/DanithaBenaliasHopeTest#testAuraFromGraveyard	pass		
-cards/single/dmu/DanithaBenaliasHopeTest#testAuraFromGraveyardButExiled	pass		
+cards/single/dmu/DanithaBenaliasHopeTest#testAuraFromGraveyardButExiled	pass		open: an answer nobody asked for
 cards/single/dmu/DanithaBenaliasHopeTest#testEquipmentFromHand	pass		
 cards/single/dmu/DanithaBenaliasHopeTest#testEquipmentFromHandButExiled	pass		
 cards/single/dmu/DanithaBenaliasHopeTest#testNothingToAttach	pass		open: an answer nobody asked for
@@ -5410,9 +5411,9 @@ cards/single/fra/UldarosTheorixTest#test_FreeCastsAreLimitedToTotalManaValueOfSi
 cards/single/fra/UldarosTheorixTest#test_NoLegalTargetsDoesNothing	pass		open: an answer nobody asked for
 cards/single/fra/UldarosTheorixTest#test_PermanentCastThisWayIsAToken	harness		the "yes" to casting the only copy and the target named for the next spell are both taken for that choice
 cards/single/frc/DackFaydenHelpingHandTest#test_Goaded_MustAttackOtherOpponent	untranslated		the test method getPermanent
-cards/single/frc/DackFaydenHelpingHandTest#test_OneCreature_FewerThanOpponents	untranslated		unsupported card "Dack Fayden, Helping Hand"
+cards/single/frc/DackFaydenHelpingHandTest#test_OneCreature_FewerThanOpponents	pass		
 cards/single/frc/DackFaydenHelpingHandTest#test_SameOpponentTwice_NotAllowed	untranslated		a try statement (a test that expects to fail)
-cards/single/frc/DackFaydenHelpingHandTest#test_TwoCreatures_TwoOpponents	untranslated		unsupported card "Dack Fayden, Helping Hand"
+cards/single/frc/DackFaydenHelpingHandTest#test_TwoCreatures_TwoOpponents	pass		open: an answer nobody asked for
 cards/single/frc/JaceMultiverseArchitectMultiplayerTest#test_Combat_NotPaid_CanAttackJacesOfOtherPlayers	pass		open: an answer nobody asked for
 cards/single/frc/JaceMultiverseArchitectTest#test_Combat_NotPaid_CanAttackPlayerAndOtherPlaneswalkers	pass		open: an answer nobody asked for
 cards/single/frc/JaceMultiverseArchitectTest#test_Combat_NotPaid_CantAttackJace	untranslated		a try statement (a test that expects to fail)
@@ -5424,27 +5425,27 @@ cards/single/frc/JaceMultiverseArchitectTest#test_MinusThree_CantTargetItselfOrO
 cards/single/frc/JaceMultiverseArchitectTest#test_MinusThree_FirstCreatureAndRestOnBottom	untranslated		the method getLibrary of a player
 cards/single/frc/JaceMultiverseArchitectTest#test_MinusThree_PlaneswalkerForPlaneswalker	untranslated		the method getLibrary of a player
 cards/single/frc/JaceMultiverseArchitectTest#test_PlusOne_DrawAndPutOnBottom	untranslated		the method getLibrary of a player
-cards/single/frc/JhoiraWeatherlightCorsairTest#test_Attack_RevealsUntilHistoricPermanent	untranslated		unsupported card "Jhoira, Weatherlight Corsair"
-cards/single/frc/JhoiraWeatherlightCorsairTest#test_DoubleFacedCards	untranslated		unsupported card "Jhoira, Weatherlight Corsair"
-cards/single/frc/JhoiraWeatherlightCorsairTest#test_ETB_RevealsUntilHistoricPermanent	untranslated		unsupported card "Jhoira, Weatherlight Corsair"
-cards/single/frc/JhoiraWeatherlightCorsairTest#test_EmptyLibrary	untranslated		unsupported card "Jhoira, Weatherlight Corsair"
-cards/single/frc/JhoiraWeatherlightCorsairTest#test_HistoricAuraWithoutLegalTarget_StaysInLibrary_NoLifeLost	untranslated		unsupported card "Jhoira, Weatherlight Corsair"
-cards/single/frc/JhoiraWeatherlightCorsairTest#test_LegendaryLand_ManaValueZero	untranslated		unsupported card "Jhoira, Weatherlight Corsair"
-cards/single/frc/JhoiraWeatherlightCorsairTest#test_NoHistoricPermanentInLibrary	untranslated		unsupported card "Jhoira, Weatherlight Corsair"
-cards/single/frc/JhoiraWeatherlightCorsairTest#test_SagaEnchantment	untranslated		unsupported card "Jhoira, Weatherlight Corsair"
-cards/single/frc/TeferisReproachTest#test_AttackingThatPlayer_CombatDamagePrevented	untranslated		unsupported card "Teferi's Reproach"
-cards/single/frc/TeferisReproachTest#test_AuraAttachedToThatPlayerFallsOff	untranslated		unsupported card "Teferi's Reproach"
-cards/single/frc/TeferisReproachTest#test_CastDuringThatPlayersTurn_LastsUntilTheirNextTurn	untranslated		unsupported card "Teferi's Reproach"
-cards/single/frc/TeferisReproachTest#test_LifeGainHasNoEffect_RestOfSpellResolves	untranslated		unsupported card "Teferi's Reproach"
-cards/single/frc/TeferisReproachTest#test_ProtectionLifeAndPhasingUntilThatPlayersNextTurn	untranslated		unsupported card "Teferi's Reproach"
-cards/single/frc/TeferisReproachTest#test_SpellTargetingThatPlayerFizzles	untranslated		unsupported card "Teferi's Reproach"
-cards/single/frc/TheUrSphinxTest#test_ChooseNotToCast	untranslated		unsupported card "The Ur-Sphinx"
-cards/single/frc/TheUrSphinxTest#test_Eminence_Battlefield	untranslated		unsupported card "The Ur-Sphinx"
-cards/single/frc/TheUrSphinxTest#test_Eminence_CommandZone	untranslated		unsupported card "The Ur-Sphinx"
-cards/single/frc/TheUrSphinxTest#test_NonSphinxAttacks_NoTrigger	untranslated		unsupported card "The Ur-Sphinx"
-cards/single/frc/TheUrSphinxTest#test_OneSphinxAttacks_EachPlayerMillsOne_CastOnePerPlayer	untranslated		unsupported card "The Ur-Sphinx"
-cards/single/frc/TheUrSphinxTest#test_OnlyLandsMilled_NothingToCast	untranslated		unsupported card "The Ur-Sphinx"
-cards/single/frc/TheUrSphinxTest#test_TwoSphinxesAttack_EachPlayerMillsTwo_OnlyOneCastPerPlayer	untranslated		unsupported card "The Ur-Sphinx"
+cards/single/frc/JhoiraWeatherlightCorsairTest#test_Attack_RevealsUntilHistoricPermanent	pass		
+cards/single/frc/JhoiraWeatherlightCorsairTest#test_DoubleFacedCards	pass		
+cards/single/frc/JhoiraWeatherlightCorsairTest#test_ETB_RevealsUntilHistoricPermanent	pass		
+cards/single/frc/JhoiraWeatherlightCorsairTest#test_EmptyLibrary	pass		
+cards/single/frc/JhoiraWeatherlightCorsairTest#test_HistoricAuraWithoutLegalTarget_StaysInLibrary_NoLifeLost	pass		
+cards/single/frc/JhoiraWeatherlightCorsairTest#test_LegendaryLand_ManaValueZero	pass		
+cards/single/frc/JhoiraWeatherlightCorsairTest#test_NoHistoricPermanentInLibrary	pass		
+cards/single/frc/JhoiraWeatherlightCorsairTest#test_SagaEnchantment	pass		
+cards/single/frc/TeferisReproachTest#test_AttackingThatPlayer_CombatDamagePrevented	pass		
+cards/single/frc/TeferisReproachTest#test_AuraAttachedToThatPlayerFallsOff	pass		
+cards/single/frc/TeferisReproachTest#test_CastDuringThatPlayersTurn_LastsUntilTheirNextTurn	pass		
+cards/single/frc/TeferisReproachTest#test_LifeGainHasNoEffect_RestOfSpellResolves	pass		
+cards/single/frc/TeferisReproachTest#test_ProtectionLifeAndPhasingUntilThatPlayersNextTurn	pass		
+cards/single/frc/TeferisReproachTest#test_SpellTargetingThatPlayerFizzles	pass		
+cards/single/frc/TheUrSphinxTest#test_ChooseNotToCast	pass		open: an answer nobody asked for (2 times)
+cards/single/frc/TheUrSphinxTest#test_Eminence_Battlefield	pass		
+cards/single/frc/TheUrSphinxTest#test_Eminence_CommandZone	pass		
+cards/single/frc/TheUrSphinxTest#test_NonSphinxAttacks_NoTrigger	pass		
+cards/single/frc/TheUrSphinxTest#test_OneSphinxAttacks_EachPlayerMillsOne_CastOnePerPlayer	pass		
+cards/single/frc/TheUrSphinxTest#test_OnlyLandsMilled_NothingToCast	pass		
+cards/single/frc/TheUrSphinxTest#test_TwoSphinxesAttack_EachPlayerMillsTwo_OnlyOneCastPerPlayer	pass		open: an answer nobody asked for
 cards/single/frc/VenserFerventForgerTest#testCantCopyOwnSpell	untranslated		castSpell with other arguments
 cards/single/frc/VenserFerventForgerTest#testCopyOpponentCreature	untranslated		the test method runCode
 cards/single/frc/VenserFerventForgerTest#testCopyOpponentNoncreature	pass		
@@ -5595,9 +5596,16 @@ cards/single/ice/KrovikanVampireTest#test_DamagedCreatureExiledInsteadOfDied_Doe
 cards/single/ice/KrovikanVampireTest#test_DamagedCreatureLeavesGraveyardAndReturnsBeforeEndStep_NotReturned	pass		
 cards/single/ice/KrovikanVampireTest#test_DamagedPlaneswalkerDied_DoesNotTrigger	pass		
 cards/single/ice/KrovikanVampireTest#test_KrovikanBlinkedAfterDealingDamage_NewObjectDoesNotTrigger	pass		
+cards/single/ice/KrovikanVampireTest#test_KrovikanBlinkedWithDamageAbilityOnStack_NewObjectDoesNotTrigger	ignored		
+cards/single/ice/KrovikanVampireTest#test_KrovikanDiedAndReturnedWithLethalDamageAbilityOnStack_NewObjectDoesNotTrigger	ignored		
 cards/single/ice/KrovikanVampireTest#test_KrovikanLeavesInResponseToTrigger_CreatureReturnsAndIsNotSacrificedLater	pass		
 cards/single/ice/KrovikanVampireTest#test_KrovikanNotOnBattlefieldAtEndStep_DoesNotTrigger	pass		
 cards/single/ice/KrovikanVampireTest#test_KrovikanStolenInResponseToTrigger_NotSacrificedOnRegain_SacrificedOnLaterLoss	pass		
+cards/single/ice/KrovikanVampireTest#test_MeldedCreatureDamagedAndDied_BothHalvesReturnAndBothSacrificedWhenKrovikanLeaves	fail		T4 Upkeep P0 permanents "Hanweir Garrison": expected 1, got 0
+cards/single/ice/KrovikanVampireTest#test_MeldedCreatureOneHalfExiledBeforeEndStep_OtherHalfReturnsAndSacrificed	pass		open: an answer nobody asked for
+cards/single/ice/KrovikanVampireTest#test_MutatedCreatureDamagedAndDied_AllCardsReturnAndAllSacrificedWhenKrovikanLeaves	fail		T4 Upkeep P0 permanents "Grizzly Bears": expected 1, got 0
+cards/single/ice/KrovikanVampireTest#test_MutatedOverTokenDamagedAndDied_MutatedCardReturnsAndSacrificedWhenKrovikanLeaves	pass		
+cards/single/ice/KrovikanVampireTest#test_MutatedUnderTokenDamagedAndDied_MutatedCardReturnsAndSacrificedWhenKrovikanLeaves	fail		T4 Upkeep P0 permanents "Sea-Dasher Octopus": expected 1, got 0
 cards/single/ice/KrovikanVampireTest#test_NoncombatDamageAndDifferentKillSource_ReturnsAndSacrificedWhenLoseControl	pass		
 cards/single/ice/KrovikanVampireTest#test_ReturnedCreatureBlinkedOrStolenBeforeLoseControl_NotSacrificed	pass		
 cards/single/ice/KrovikanVampireTest#test_SecondDamagedCreatureDiesInResponseToTrigger_BothReturned	pass		
@@ -5625,8 +5633,8 @@ cards/single/iko/RootingMolochTest#test_MayPlayUntilEndOfYourNextTurn	pass
 cards/single/iko/SkycatSovereignTest#test_BoostFromFlyers	pass		
 cards/single/iko/SkycatSovereignTest#test_BoostFromToken	pass		
 cards/single/iko/SkycatSovereignTest#test_NoBoostIfFlyingLost	pass		
-cards/single/iko/TheOzolithTest#testTheOzolithCantGiveAnyCounters	pass		
-cards/single/iko/TheOzolithTest#testTheOzolithCantGiveSomeCounters	pass		
+cards/single/iko/TheOzolithTest#testTheOzolithCantGiveAnyCounters	pass		open: an answer nobody asked for
+cards/single/iko/TheOzolithTest#testTheOzolithCantGiveSomeCounters	fail		trample counters on "Walking Corpse": expected 1, got 0
 cards/single/iko/TheOzolithTest#testTheOzolithGetCounters	pass		
 cards/single/iko/TheOzolithTest#testTheOzolithGiveCounters	pass		
 cards/single/iko/TheOzolithTest#testTheOzolithMinusPlus	pass		
@@ -6866,7 +6874,7 @@ cards/single/ncc/RainOfRichesTest#test_Cast_SomethingElse_Then_Cast_Using_Treasu
 cards/single/ncc/RainOfRichesTest#test_Cast_Two_Using_Treasures	pass		open: an answer nobody asked for (2 times)
 cards/single/ncc/RainOfRichesTest#test_Not_Using_Treasures	pass		
 cards/single/ncc/RainOfRichesTest#test_Using_Treasures	pass		open: an answer nobody asked for (2 times)
-cards/single/ncc/ResourcefulDefenseTest#testMoveAllMultipleCounters	harness		XMage asks for a number for each kind of counter in turn; we ask how many, and then which kinds
+cards/single/ncc/ResourcefulDefenseTest#testMoveAllMultipleCounters	pass		
 cards/single/ncc/ResourcefulDefenseTest#testMoveAllSingleCounters	pass		
 cards/single/ncc/ResourcefulDefenseTest#testMoveMultipleWhenDied	pass		
 cards/single/ncc/ResourcefulDefenseTest#testMoveWhenDied	pass		
@@ -7226,9 +7234,9 @@ cards/single/sld/PadishahEmperorShaddamIVTest#testOnlyOtherNontokenCreaturesAndO
 cards/single/sld/PadishahEmperorShaddamIVTest#testUntargetableGreatestCreatureStillCounts	pass		
 cards/single/sld/PrincessIrulanCorrinoTest#testEachDrawingOpponentIsRemembered	pass		
 cards/single/sld/PrincessIrulanCorrinoTest#testTapAbilityOnlyAffectsChosenOpponent	pass		
-cards/single/sld/ShaiHuludTest#testCountsControllerNotOwner	untranslated		unsupported card "Shai-Hulud"
-cards/single/sld/ShaiHuludTest#testDistinctControllersAndIndestructible	untranslated		unsupported card "Shai-Hulud"
-cards/single/sld/ShaiHuludTest#testNoPermanentsDestroyed	untranslated		unsupported card "Shai-Hulud"
+cards/single/sld/ShaiHuludTest#testCountsControllerNotOwner	pass		
+cards/single/sld/ShaiHuludTest#testDistinctControllersAndIndestructible	pass		
+cards/single/sld/ShaiHuludTest#testNoPermanentsDestroyed	fail		P0 life: expected 20, got 10
 cards/single/slx/HavengulLaboratoryTest#test_LeavesAndTransform	untranslated		the test method addCustomEffect_TargetDestroy
 cards/single/slx/TadeasJuniperAscendantTest#testAttackerEqualTadeasAttackBlockerPowerEqualAttacker	untranslated		the test method runCode
 cards/single/slx/TadeasJuniperAscendantTest#testAttackerEqualTadeasAttackBlockerPowerLessThanAttacker	untranslated		the test method runCode
@@ -7433,7 +7441,7 @@ cards/single/tdc/DivinerOfMistTest#test_AdventureManaValueGreaterThan4_CannotCas
 cards/single/tdc/DivinerOfMistTest#test_CastAdventureFromGraveyard_CounteredExiledCannotCastPermanent	pass		
 cards/single/tdc/DivinerOfMistTest#test_CastAdventureFromGraveyard_ResolvesToExileThenCastPermanent	untranslated		the test method addCustomEffect_TargetDestroy
 cards/single/tdc/DivinerOfMistTest#test_CastSplitHalfManaValue4OrLess_CannotCastHigherHalf	pass		
-cards/single/tdc/DivinerOfMistTest#test_SplitInstantHalfManaValueGreaterThan4_CannotCast	pass		
+cards/single/tdc/DivinerOfMistTest#test_SplitInstantHalfManaValueGreaterThan4_CannotCast	pass		open: an answer nobody asked for
 cards/single/tdc/ParapetThrasherTest#testParapetThrasherMode1	pass		
 cards/single/tdc/ParapetThrasherTest#testParapetThrasherMode2	pass		
 cards/single/tdc/ParapetThrasherTest#testParapetThrasherMode3	pass		
@@ -7564,13 +7572,13 @@ cards/single/trc/AssimilateTheWoundedTest#test_DoubleFacedCreatureDiedThisTurn_A
 cards/single/trc/AssimilateTheWoundedTest#test_Multiplayer_AssimilatesUpToOneCreaturePerOpponent	untranslated		the test method addCustomEffect_TargetDestroy
 cards/single/trc/AssimilateTheWoundedTest#test_Multiplayer_OneTargetExiledInResponse_StillAssimilatesRemainingTarget	untranslated		the test method addCustomEffect_TargetDestroy
 cards/single/trc/AssimilateTheWoundedTest#test_NoEligibleTargets_CanStillBeCastWithZeroTargets	pass		open: an answer nobody asked for (3 times)
-cards/single/trc/AssimilationAssessorTest#test_AssimilatesDoubleFacedCreatureExiledWithIt_DelverOfSecrets	untranslated		unsupported card "Assimilation Assessor"
+cards/single/trc/AssimilationAssessorTest#test_AssimilatesDoubleFacedCreatureExiledWithIt_DelverOfSecrets	pass		
 cards/single/trc/AssimilationAssessorTest#test_AttackDoesNotAssimilateCreatureExiledByAnotherCard	untranslated		the test method addCustomEffect_TargetExile
-cards/single/trc/AssimilationAssessorTest#test_AttackWithMultipleExiledCreatures_ChooseOnePerAttack	untranslated		unsupported card "Assimilation Assessor"
-cards/single/trc/AssimilationAssessorTest#test_AttackWithOnlyNoncreatureCardsExiled_DoesNothing	untranslated		unsupported card "Assimilation Assessor"
+cards/single/trc/AssimilationAssessorTest#test_AttackWithMultipleExiledCreatures_ChooseOnePerAttack	pass		
+cards/single/trc/AssimilationAssessorTest#test_AttackWithOnlyNoncreatureCardsExiled_DoesNothing	pass		
 cards/single/trc/AssimilationAssessorTest#test_BlinkBeforeAttack_DoesNotAssimilatePreviouslyExiledCreature	untranslated		the test method addCustomEffect_TargetBlink
 cards/single/trc/AssimilationAssessorTest#test_DestroyedInResponseToAttackTrigger_StillAssimilatesExiledCreature	untranslated		the test method addCustomEffect_TargetDestroy
-cards/single/trc/AssimilationAssessorTest#test_EntersExilesOpponentsGraveyard_AttackAssimilatesSingleExiledCreature	untranslated		unsupported card "Assimilation Assessor"
+cards/single/trc/AssimilationAssessorTest#test_EntersExilesOpponentsGraveyard_AttackAssimilatesSingleExiledCreature	pass		
 cards/single/trc/DeliverFromChaosTest#test_CreatureTarget_ExileAndCreateBorg	pass		
 cards/single/trc/DeliverFromChaosTest#test_ExiledCopy_UseLastKnownManaValue	pass		
 cards/single/trc/DeliverFromChaosTest#test_FaceDownCreature_ExileWithoutBorg	pass		
@@ -7580,10 +7588,10 @@ cards/single/trc/DeliverFromChaosTest#test_TargetBlinks_SpellDoesNotResolve	pass
 cards/single/trc/DeliverFromChaosTest#test_TokenCopy_ExileAndCreateBorg	pass		
 cards/single/trc/DeliverFromChaosTest#test_ZeroManaValueArtifact_ExileWithoutBorg	pass		
 cards/single/trc/GiftOfPerfectionTest#test_Multiplayer_ChoosesOneRevealedCreature_AssimilatesItAndRestToBottom	untranslated		the method getLibrary of a player
-cards/single/trc/GiftOfPerfectionTest#test_NoOpponentHasCreature_AllRevealedPutOnBottom	untranslated		unsupported card "Gift of Perfection"
-cards/single/trc/GiftOfPerfectionTest#test_OnlyOneOpponentHasCreature_AssimilatesWithoutChoice	untranslated		unsupported card "Gift of Perfection"
-cards/single/trc/GiftOfPerfectionTest#test_RevealingDoesNotExileCards_DoesNotTriggerLaelia	untranslated		unsupported card "Gift of Perfection"
-cards/single/trc/GiftOfPerfectionTest#test_RevealsDoubleFacedCreature_AssimilatesFrontFace	untranslated		unsupported card "Gift of Perfection"
+cards/single/trc/GiftOfPerfectionTest#test_NoOpponentHasCreature_AllRevealedPutOnBottom	pass		
+cards/single/trc/GiftOfPerfectionTest#test_OnlyOneOpponentHasCreature_AssimilatesWithoutChoice	pass		
+cards/single/trc/GiftOfPerfectionTest#test_RevealingDoesNotExileCards_DoesNotTriggerLaelia	pass		
+cards/single/trc/GiftOfPerfectionTest#test_RevealsDoubleFacedCreature_AssimilatesFrontFace	pass		
 cards/single/trc/JaniceRandEssentialAideTest#test_CommanderBlinkedInResponseToAttackTrigger_OldTriggerDoesNotBuffNewObject	pass		
 cards/single/trc/JaniceRandEssentialAideTest#test_JaniceRandAsCommanderEnters_TriggersOnSelf	pass		
 cards/single/trc/JaniceRandEssentialAideTest#test_NoLandInLibrary_StillAddsCounter	pass		
@@ -7610,13 +7618,13 @@ cards/single/trc/SpockVoiceOfReasonTest#test_BlinkedPermanent_CountedAsEnteredTh
 cards/single/trc/SpockVoiceOfReasonTest#test_CountsNontokenPermanentsEnteredThisTurn_ExcludesTokensAndEarlierTurns	pass		
 cards/single/trc/SpockVoiceOfReasonTest#test_OpponentPermanentEnteredThisTurn_NotCounted	pass		
 cards/single/trc/SpockVoiceOfReasonTest#test_PermanentLeavesBeforeResolve_NotCounted	pass		
-cards/single/trc/TheBestOfBothWorldsTest#test_AllThreeChapters_AssimilateBoostThenExileAndReturnToOwner	untranslated		unsupported card "The Best of Both Worlds"
-cards/single/trc/TheBestOfBothWorldsTest#test_ChapterIII_AssimilatedCreatureBlinkedEarlier_NotExiledAgain	untranslated		unsupported card "The Best of Both Worlds"
-cards/single/trc/TheBestOfBothWorldsTest#test_ChapterIII_AssimilatedDoubleFacedCreature_ReturnsFrontFaceUnderOwnersControl	untranslated		unsupported card "The Best of Both Worlds"
-cards/single/trc/TheBestOfBothWorldsTest#test_ChapterIII_AssimilatedTokenExiledAndDoesNotReturn	untranslated		unsupported card "The Best of Both Worlds"
-cards/single/trc/TheBestOfBothWorldsTest#test_ChapterIII_StillExilesAndReturnsIfNoLongerBorgOrControlledByYou	untranslated		unsupported card "The Best of Both Worlds"
-cards/single/trc/TheBestOfBothWorldsTest#test_ChapterI_CannotTargetArtifactCreatureOrOwnCreature	untranslated		unsupported card "The Best of Both Worlds"
-cards/single/trc/TheBestOfBothWorldsTest#test_ChapterI_CopiedAssimilatesTwoCreatures_ChapterIIIReturnsBoth	untranslated		unsupported card "The Best of Both Worlds"
+cards/single/trc/TheBestOfBothWorldsTest#test_AllThreeChapters_AssimilateBoostThenExileAndReturnToOwner	pass		
+cards/single/trc/TheBestOfBothWorldsTest#test_ChapterIII_AssimilatedCreatureBlinkedEarlier_NotExiledAgain	pass		
+cards/single/trc/TheBestOfBothWorldsTest#test_ChapterIII_AssimilatedDoubleFacedCreature_ReturnsFrontFaceUnderOwnersControl	pass		
+cards/single/trc/TheBestOfBothWorldsTest#test_ChapterIII_AssimilatedTokenExiledAndDoesNotReturn	pass		
+cards/single/trc/TheBestOfBothWorldsTest#test_ChapterIII_StillExilesAndReturnsIfNoLongerBorgOrControlledByYou	pass		
+cards/single/trc/TheBestOfBothWorldsTest#test_ChapterI_CannotTargetArtifactCreatureOrOwnCreature	pass		
+cards/single/trc/TheBestOfBothWorldsTest#test_ChapterI_CopiedAssimilatesTwoCreatures_ChapterIIIReturnsBoth	pass		
 cards/single/trc/TheBorgQueenTest#test_Attacks_AssimilatesSecondCreature	pass		
 cards/single/trc/TheBorgQueenTest#test_EmptyLibrary_NothingAssimilated	pass		
 cards/single/trc/TheBorgQueenTest#test_Enters_ExilesUntilFirstCreature_AssimilatesItAndRestToBottom	pass		
@@ -7631,28 +7639,28 @@ cards/single/trc/TranswarpHubTest#test_EntersTrigger_PutTwoArtifactCardsInHand	p
 cards/single/trc/TranswarpHubTest#test_Station3_AbilityOnlyAtThreshold	pass		
 cards/single/trc/TranswarpHubTest#test_Station3_TargetCreatureCantBeBlocked	pass		open: an illegal attack or block
 cards/single/trc/TranswarpHubTest#test_Station_PutChargeCountersEqualToPower	pass		
-cards/single/trc/USSDefiantMirrorMigrantTest#test_PhaseOut	untranslated		unsupported card "U.S.S. Defiant, Mirror Migrant"
-cards/single/trc/USSDefiantMirrorMigrantTest#test_PhaseOut_NoTarget	untranslated		unsupported card "U.S.S. Defiant, Mirror Migrant"
-cards/single/trc/USSDefiantMirrorMigrantTest#test_Station	untranslated		unsupported card "U.S.S. Defiant, Mirror Migrant"
+cards/single/trc/USSDefiantMirrorMigrantTest#test_PhaseOut	pass		
+cards/single/trc/USSDefiantMirrorMigrantTest#test_PhaseOut_NoTarget	pass		
+cards/single/trc/USSDefiantMirrorMigrantTest#test_Station	pass		
 cards/single/trc/VoqTorchbearerTest#test_Blink_NewObjectChoosesAgain	pass		
 cards/single/trc/VoqTorchbearerTest#test_CopiedEntersAbilityWorks	pass		
 cards/single/trc/VoqTorchbearerTest#test_CopyCreatureCardInGraveyard	pass		
 cards/single/trc/VoqTorchbearerTest#test_CopyDoubleFacedCard	pass		
 cards/single/trc/VoqTorchbearerTest#test_DontCopy	pass		
-cards/single/trk/BorgCubeTest#test_AffinityForArtifactCreatures_ReducesGenericCostOnly	untranslated		unsupported card "Borg Cube"
-cards/single/trk/BorgCubeTest#test_AttackWithExiledCreatureAndTargetChosen_AssimilatesAndDoesNotExileTarget	untranslated		unsupported card "Borg Cube"
+cards/single/trk/BorgCubeTest#test_AffinityForArtifactCreatures_ReducesGenericCostOnly	pass		
+cards/single/trk/BorgCubeTest#test_AttackWithExiledCreatureAndTargetChosen_AssimilatesAndDoesNotExileTarget	pass		
 cards/single/trk/BorgCubeTest#test_BlinkBeforeAttack_DoesNotAssimilatePreviouslyExiledCreature	untranslated		the test method addCustomEffect_TargetBlink
-cards/single/trk/BorgCubeTest#test_EntersExilesCreature_Station12GrantsFlyingAndBecomes66_AttackAssimilates	untranslated		unsupported card "Borg Cube"
-cards/single/trk/BorgCubeTest#test_EntersWithZeroTargets_DoesNotExileAnything	untranslated		unsupported card "Borg Cube"
-cards/single/trk/BorgCubeTest#test_ExiledTokenCeasesToExist_NextAttackExilesAnotherCreature	untranslated		unsupported card "Borg Cube"
-cards/single/trk/CaptainBenjaminSiskoTest#test_ActivatedAbility_CastsMultipleSpellsWithManaValueUpToOfficers	untranslated		unsupported card "Captain Benjamin Sisko"
-cards/single/trk/CaptainBenjaminSiskoTest#test_ActivatedAbility_DeclinesCast_CardsRemainExiled	untranslated		unsupported card "Captain Benjamin Sisko"
-cards/single/trk/CaptainBenjaminSiskoTest#test_ActivatedAbility_XSpellCastsWithXEqualZero	untranslated		unsupported card "Captain Benjamin Sisko"
-cards/single/trk/CaptainBenjaminSiskoTest#test_DilemmaOnPreviousTurn_CreatesNoTokensNextTurn	untranslated		unsupported card "Captain Benjamin Sisko"
-cards/single/trk/CaptainBenjaminSiskoTest#test_OpponentDilemma_CreatesNoTokens	untranslated		unsupported card "Captain Benjamin Sisko"
-cards/single/trk/CaptainBenjaminSiskoTest#test_OpponentsEndStep_DoesNotTrigger	untranslated		unsupported card "Captain Benjamin Sisko"
-cards/single/trk/CaptainBenjaminSiskoTest#test_YourEndStep_CreatesOneOfficerTokenPerDilemma	untranslated		unsupported card "Captain Benjamin Sisko"
-cards/single/trk/CaptainBenjaminSiskoTest#test_YourEndStep_DilemmaBeforeEnters_CountsEarlierDilemma	untranslated		unsupported card "Captain Benjamin Sisko"
+cards/single/trk/BorgCubeTest#test_EntersExilesCreature_Station12GrantsFlyingAndBecomes66_AttackAssimilates	pass		
+cards/single/trk/BorgCubeTest#test_EntersWithZeroTargets_DoesNotExileAnything	pass		
+cards/single/trk/BorgCubeTest#test_ExiledTokenCeasesToExist_NextAttackExilesAnotherCreature	pass		
+cards/single/trk/CaptainBenjaminSiskoTest#test_ActivatedAbility_CastsMultipleSpellsWithManaValueUpToOfficers	pass		
+cards/single/trk/CaptainBenjaminSiskoTest#test_ActivatedAbility_DeclinesCast_CardsRemainExiled	pass		open: an answer nobody asked for
+cards/single/trk/CaptainBenjaminSiskoTest#test_ActivatedAbility_XSpellCastsWithXEqualZero	pass		
+cards/single/trk/CaptainBenjaminSiskoTest#test_DilemmaOnPreviousTurn_CreatesNoTokensNextTurn	pass		
+cards/single/trk/CaptainBenjaminSiskoTest#test_OpponentDilemma_CreatesNoTokens	pass		
+cards/single/trk/CaptainBenjaminSiskoTest#test_OpponentsEndStep_DoesNotTrigger	pass		
+cards/single/trk/CaptainBenjaminSiskoTest#test_YourEndStep_CreatesOneOfficerTokenPerDilemma	pass		
+cards/single/trk/CaptainBenjaminSiskoTest#test_YourEndStep_DilemmaBeforeEnters_CountsEarlierDilemma	pass		
 cards/single/trk/DeathIsIrrelevantTest#test_ArtifactCreaturesYouControlHaveIndestructible_OthersDoNot	untranslated		the test method addCustomEffect_TargetDestroy
 cards/single/trk/DeathIsIrrelevantTest#test_EndStep_AssimilatesCreatureFromOpponentsGraveyard	pass		
 cards/single/trk/DeathIsIrrelevantTest#test_EndStep_AssimilatesCreatureFromOwnGraveyard_GainsIndestructible	pass		
@@ -7666,17 +7674,17 @@ cards/single/trk/DeepSpace9Test#test_UpkeepTrigger_YourUpkeepOnly	pass
 cards/single/trk/ElimGarakSimpleTailorTest#test_Dilemma_DrainsOpponentAndGainsLife	pass		
 cards/single/trk/ElimGarakSimpleTailorTest#test_MultipleModes_DrainsOnce	pass		
 cards/single/trk/ElimGarakSimpleTailorTest#test_OpponentDilemmaAndNonModal_DoNotTrigger	pass		
-cards/single/trk/FirstContactTest#test_CopyOnStack_NoLifeGain	untranslated		unsupported card "First Contact"
-cards/single/trk/FirstContactTest#test_DeclinePermanent_GainsLife	untranslated		unsupported card "First Contact"
-cards/single/trk/FirstContactTest#test_EmptyLibrary_GainsLife	untranslated		unsupported card "First Contact"
-cards/single/trk/FirstContactTest#test_FirstSpell_PutPermanentInHand	untranslated		unsupported card "First Contact"
-cards/single/trk/FirstContactTest#test_NoPermanentMilled_GainsLife	untranslated		unsupported card "First Contact"
-cards/single/trk/FirstContactTest#test_OpponentCastFirst_GainsLife	untranslated		unsupported card "First Contact"
-cards/single/trk/FirstContactTest#test_OpponentGainsControlOnStack_NoLifeGain	untranslated		unsupported card "First Contact"
-cards/single/trk/FirstContactTest#test_PartialLibrary_PutPermanentInHand	untranslated		unsupported card "First Contact"
-cards/single/trk/FirstContactTest#test_RecastAfterRemand_NoLifeGain	untranslated		unsupported card "First Contact"
-cards/single/trk/FirstContactTest#test_SecondSpell_NoLifeGain	untranslated		unsupported card "First Contact"
-cards/single/trk/FirstContactTest#test_SpellCastInResponse_GainsLife	untranslated		unsupported card "First Contact"
+cards/single/trk/FirstContactTest#test_CopyOnStack_NoLifeGain	pass		
+cards/single/trk/FirstContactTest#test_DeclinePermanent_GainsLife	pass		
+cards/single/trk/FirstContactTest#test_EmptyLibrary_GainsLife	pass		
+cards/single/trk/FirstContactTest#test_FirstSpell_PutPermanentInHand	pass		
+cards/single/trk/FirstContactTest#test_NoPermanentMilled_GainsLife	pass		
+cards/single/trk/FirstContactTest#test_OpponentCastFirst_GainsLife	pass		
+cards/single/trk/FirstContactTest#test_OpponentGainsControlOnStack_NoLifeGain	pass		
+cards/single/trk/FirstContactTest#test_PartialLibrary_PutPermanentInHand	pass		
+cards/single/trk/FirstContactTest#test_RecastAfterRemand_NoLifeGain	pass		
+cards/single/trk/FirstContactTest#test_SecondSpell_NoLifeGain	pass		
+cards/single/trk/FirstContactTest#test_SpellCastInResponse_GainsLife	pass		
 cards/single/trk/GeorgiouTerranEmperorTest#test_DontLoseForNegativeLife	untranslated		the test method addCustomEffect_TargetDamage
 cards/single/trk/GeorgiouTerranEmperorTest#test_DontLoseForNegativeLife_OnlyWhileOnBattlefield	untranslated		the test method addCustomEffect_TargetDamage
 cards/single/trk/GeorgiouTerranEmperorTest#test_EndStep_LifeAboveZero_NoTokens	untranslated		the test method addCustomEffect_TargetDamage
@@ -7748,12 +7756,12 @@ cards/single/trk/SaltVampireTest#test_EmptyHand_NothingToChoose	pass
 cards/single/trk/SaltVampireTest#test_ExileChosenNonlandCard_ThenDraw	pass		
 cards/single/trk/SaltVampireTest#test_MayChooseNothing_NoDraw	pass		
 cards/single/trk/SaltVampireTest#test_OnlyLandsInHand_NothingToChoose	pass		
-cards/single/trk/SarekFederationAmbassadorTest#test_BorgAndChangelingTypesNotCounted	untranslated		unsupported card "Sarek, Federation Ambassador"
-cards/single/trk/SarekFederationAmbassadorTest#test_DrawnLessThanThree_NoCounters	untranslated		unsupported card "Sarek, Federation Ambassador"
-cards/single/trk/SarekFederationAmbassadorTest#test_FifteenTypes_DrawThree_CountersOnEachCreature	untranslated		unsupported card "Sarek, Federation Ambassador"
-cards/single/trk/SarekFederationAmbassadorTest#test_FiveTypes_DrawOne_NoCounters	untranslated		unsupported card "Sarek, Federation Ambassador"
-cards/single/trk/SarekFederationAmbassadorTest#test_FourTypes_NoDraw	untranslated		unsupported card "Sarek, Federation Ambassador"
-cards/single/trk/SarekFederationAmbassadorTest#test_FourteenTypes_DrawTwo_NoCounters	untranslated		unsupported card "Sarek, Federation Ambassador"
+cards/single/trk/SarekFederationAmbassadorTest#test_BorgAndChangelingTypesNotCounted	pass		
+cards/single/trk/SarekFederationAmbassadorTest#test_DrawnLessThanThree_NoCounters	pass		
+cards/single/trk/SarekFederationAmbassadorTest#test_FifteenTypes_DrawThree_CountersOnEachCreature	pass		
+cards/single/trk/SarekFederationAmbassadorTest#test_FiveTypes_DrawOne_NoCounters	pass		
+cards/single/trk/SarekFederationAmbassadorTest#test_FourTypes_NoDraw	pass		
+cards/single/trk/SarekFederationAmbassadorTest#test_FourteenTypes_DrawTwo_NoCounters	pass		
 cards/single/trk/ShieldsUpStationTest#testStationedSpacecraftGetsCounter	pass		
 cards/single/trk/ShieldsUpStationTest#testUnstationedSpacecraftGetsNoCounter	pass		
 cards/single/trk/StoriedVeteranTest#test_CastFromGraveyard	pass		
@@ -7764,20 +7772,20 @@ cards/single/trk/TargWranglerTest#test_AttackedThisTurn_SacrificeNonlandPermanen
 cards/single/trk/TargWranglerTest#test_DidNotAttack_AnotherCreatureAttacked_NoTrigger	pass		
 cards/single/trk/TellMeWhatYouSeeTest#test_Dilemma_AcceptsReturn_ReturnsToOwnersHand	pass		
 cards/single/trk/TellMeWhatYouSeeTest#test_Dilemma_DeclinesReturn_StaysOnBattlefield	pass		
-cards/single/trk/TellMeWhatYouSeeTest#test_Dilemma_DestroyedInResponse_DoesNotReturnFromGraveyard	pass		
+cards/single/trk/TellMeWhatYouSeeTest#test_Dilemma_DestroyedInResponse_DoesNotReturnFromGraveyard	pass		open: an answer nobody asked for
 cards/single/trk/TellMeWhatYouSeeTest#test_Dilemma_StolenEnchantment_ReturnsToOwnersHand	pass		
 cards/single/trk/TellMeWhatYouSeeTest#test_Enters_OpponentDeclines_LosesFourAndControllerSurveilsOne	pass		
 cards/single/trk/TellMeWhatYouSeeTest#test_Enters_OpponentLetsYouDraw_DrawsCard	pass		
 cards/single/trk/TellMeWhatYouSeeTest#test_OpponentDilemma_DoesNotTrigger	pass		
-cards/single/trk/TheCaretakerTest#test_DeclinesCast_NonlandRemainsExiled	untranslated		unsupported card "The Caretaker"
-cards/single/trk/TheCaretakerTest#test_DilemmaBeforeEnters_TriggersAtEndStep	untranslated		unsupported card "The Caretaker"
-cards/single/trk/TheCaretakerTest#test_DilemmaFacedDuringEndStep_DoesNotTrigger	untranslated		unsupported card "The Caretaker"
-cards/single/trk/TheCaretakerTest#test_DilemmaOnPreviousTurn_DoesNotTriggerNextTurn	untranslated		unsupported card "The Caretaker"
-cards/single/trk/TheCaretakerTest#test_OnlyLandsInLibrary_ExilesAllLands	untranslated		unsupported card "The Caretaker"
-cards/single/trk/TheCaretakerTest#test_OpponentDilemma_DoesNotTrigger	untranslated		unsupported card "The Caretaker"
-cards/single/trk/TheCaretakerTest#test_OpponentsEndStep_TriggersWhenYouFacedDilemma	untranslated		unsupported card "The Caretaker"
-cards/single/trk/TheCaretakerTest#test_XSpell_CastsWithXEqualZero	untranslated		unsupported card "The Caretaker"
-cards/single/trk/TheCaretakerTest#test_YourEndStep_ExilesLandsAndCastsSorceryForFree	untranslated		unsupported card "The Caretaker"
+cards/single/trk/TheCaretakerTest#test_DeclinesCast_NonlandRemainsExiled	pass		
+cards/single/trk/TheCaretakerTest#test_DilemmaBeforeEnters_TriggersAtEndStep	pass		
+cards/single/trk/TheCaretakerTest#test_DilemmaFacedDuringEndStep_DoesNotTrigger	pass		
+cards/single/trk/TheCaretakerTest#test_DilemmaOnPreviousTurn_DoesNotTriggerNextTurn	pass		
+cards/single/trk/TheCaretakerTest#test_OnlyLandsInLibrary_ExilesAllLands	pass		
+cards/single/trk/TheCaretakerTest#test_OpponentDilemma_DoesNotTrigger	pass		
+cards/single/trk/TheCaretakerTest#test_OpponentsEndStep_TriggersWhenYouFacedDilemma	pass		
+cards/single/trk/TheCaretakerTest#test_XSpell_CastsWithXEqualZero	pass		
+cards/single/trk/TheCaretakerTest#test_YourEndStep_ExilesLandsAndCastsSorceryForFree	pass		
 cards/single/trk/USSVoyagerLoneWandererTest#test_Enters_LandsEnterTapped	pass		
 cards/single/trk/USSVoyagerLoneWandererTest#test_Enters_MdfcWithLandBackIsNotALand	pass		
 cards/single/trk/USSVoyagerLoneWandererTest#test_Enters_NoLandsInLibrary	pass		
@@ -7954,7 +7962,7 @@ cards/single/woc/KorvoldGleefulGluttonTest#testEffects	pass
 cards/single/woc/LiberatedLivestockTest#interactionWithMysticReflection	pass		
 cards/single/woc/LiberatedLivestockTest#sixTokensAfterDeathWithDoublingSeason	pass		
 cards/single/woc/LiberatedLivestockTest#threeTokensAfterDeath	pass		
-cards/single/woc/LiberatedLivestockTest#tokensHavingProtection	pass		
+cards/single/woc/LiberatedLivestockTest#tokensHavingProtection	pass		open: an answer nobody asked for (3 times)
 cards/single/woc/LiberatedLivestockTest#tokensHavingShroud	pass		
 cards/single/woc/ShadowPuppeteersTest#testSublayer	pass		
 cards/single/woc/UnfinishedBusinessTest#testExileCreatureBeforeResolution	pass		
@@ -8907,6 +8915,14 @@ decks/exporter/XmageDeckExporterTest#writeDeck	untranslated		the base class (non
 decks/importer/CodDeckImportTest#testImport	untranslated		the base class (none)
 decks/importer/DckDeckImportTest#testImport	untranslated		the base class (none)
 decks/importer/DecDeckImportTest#testImport	untranslated		the base class (none)
+decks/importer/DeckImportAutoDetectTest#test_AutoDetect_CommentsAndCardNamesDoNotFalseTrigger	untranslated		the base class (none)
+decks/importer/DeckImportAutoDetectTest#test_AutoDetect_DeckstatsAndArenaSectionsPromoAndMultiFace	untranslated		the base class (none)
+decks/importer/DeckImportAutoDetectTest#test_AutoDetect_MoxfieldMultipleArtVariants	untranslated		the base class (none)
+decks/importer/DeckImportAutoDetectTest#test_AutoDetect_MtgaAndMoxfield	untranslated		the base class (none)
+decks/importer/DeckImportAutoDetectTest#test_AutoDetect_MtgoXmlDek	untranslated		the base class (none)
+decks/importer/DeckImportAutoDetectTest#test_AutoDetect_PlainTextAndSetTags	untranslated		the base class (none)
+decks/importer/DeckImportAutoDetectTest#test_AutoDetect_XmageDckSingleAndSideboard	untranslated		the base class (none)
+decks/importer/DeckImportAutoDetectTest#test_AutoDetect_XmageExportRoundTripAndAppend	untranslated		the base class (none)
 decks/importer/DekDeckImportTest#testImport	untranslated		the base class (none)
 decks/importer/DraftLogImporterTest#testImport	untranslated		the base class (none)
 decks/importer/MtgaImporterTest#testImport	untranslated		the base class (none)
@@ -8915,6 +8931,9 @@ decks/importer/MtgjsonDeckImportTest#testImport_Normal	untranslated		the base cl
 decks/importer/MwsDeckImportTest#testImport	untranslated		the base class (none)
 decks/importer/O8dDeckImportTest#testImport	untranslated		the base class (none)
 decks/importer/TxtDeckImporterTest#testImportWithBlankLineAboveSideboard	untranslated		the base class (none)
+decks/importer/TxtDeckImporterTest#test_LeadingAndTrailingSetCodes	untranslated		the base class (none)
+decks/importer/TxtDeckImporterTest#test_MtggoldfishTagsAndFoilMarkers	untranslated		the base class (none)
+decks/importer/TxtDeckImporterTest#test_WrongSetCodeFallsBackToAvailablePrinting	untranslated		the base class (none)
 dialogs/TestableDialogsTest#test_RunAll_AI	untranslated		the test method runCode
 dialogs/TestableDialogsTest#test_RunSingle_AI	untranslated		the test method runCode
 dialogs/TestableDialogsTest#test_RunSingle_Debugging	ignored		
@@ -8963,6 +8982,16 @@ mulligan/CanadianHighlanderMulliganTest#testCanadianHighlanderMulligan_OneMullig
 mulligan/CanadianHighlanderMulliganTest#testCanadianHighlanderMulligan_OneMulligan_Scry	untranslated		the base class (none)
 mulligan/CanadianHighlanderMulliganTest#testCanadianHighlanderMulligan_ThreeMulligan	untranslated		the base class (none)
 mulligan/CanadianHighlanderMulliganTest#testCanadianHighlanderMulligan_TwoMulligan	untranslated		the base class (none)
+mulligan/LondonMulliganSerumPowderTest#test_FreeMulligan_NoBottomBeforeSerumPowderThenSecondMulliganBottomsOne	untranslated		the base class (none)
+mulligan/LondonMulliganSerumPowderTest#test_OneMulligan_BottomSerumPowderItselfCannotUseAbility	untranslated		the base class (none)
+mulligan/LondonMulliganSerumPowderTest#test_OneMulligan_DeclineSerumPowderKeepsReducedHand	untranslated		the base class (none)
+mulligan/LondonMulliganSerumPowderTest#test_OneMulligan_PutCardOnBottomBeforeSerumPowder	untranslated		the base class (none)
+mulligan/LondonMulliganSerumPowderTest#test_OneMulligan_UseSerumPowderThenMulliganAgain	untranslated		the base class (none)
+mulligan/LondonMulliganSerumPowderTest#test_OneMulligan_UseTwoSerumPowdersInRow	untranslated		the base class (none)
+mulligan/LondonMulliganSerumPowderTest#test_OpeningHand_UseSerumPowderExilesAndDrawsSeven	untranslated		the base class (none)
+mulligan/LondonMulliganSerumPowderTest#test_TwoMulligans_PutTwoCardsOnBottomBeforeSerumPowder	untranslated		the base class (none)
+mulligan/LondonMulliganSerumPowderTest#test_TwoPlayersBothMulligan_OpponentBottomsBeforeFirstPlayerUsesSerumPowder	untranslated		the base class (none)
+mulligan/LondonMulliganTest#testLondonMulligan_AIMulliganStopsAtFiveCards	untranslated		the base class (none)
 mulligan/LondonMulliganTest#testLondonMulligan_AlwaysMulligan	untranslated		the base class (none)
 mulligan/LondonMulliganTest#testLondonMulligan_FreeMulligan_NoMulligan	untranslated		the base class (none)
 mulligan/LondonMulliganTest#testLondonMulligan_FreeMulligan_OneMulligan	untranslated		the base class (none)
@@ -8970,6 +8999,7 @@ mulligan/LondonMulliganTest#testLondonMulligan_FreeMulligan_TwoMulligan	untransl
 mulligan/LondonMulliganTest#testLondonMulligan_NoMulligan	untranslated		the base class (none)
 mulligan/LondonMulliganTest#testLondonMulligan_OneMulligan	untranslated		the base class (none)
 mulligan/LondonMulliganTest#testLondonMulligan_TwoMulligan	untranslated		the base class (none)
+mulligan/LondonMulliganTest#testLondonMulligan_TwoPlayersBothMulligan_BottomBeforeNextDeclarations	untranslated		the base class (none)
 mulligan/MulliganCardSorterTest#test_HandSorting	untranslated		the method stream of a list
 mulligan/ParisMulliganTest#testParisMulligan_AlwaysMulligan	untranslated		the base class (none)
 mulligan/ParisMulliganTest#testParisMulligan_FreeMulligan_NoMulligan	untranslated		the base class (none)
@@ -8978,6 +9008,7 @@ mulligan/ParisMulliganTest#testParisMulligan_FreeMulligan_TwoMulligan	untranslat
 mulligan/ParisMulliganTest#testParisMulligan_NoMulligan	untranslated		the base class (none)
 mulligan/ParisMulliganTest#testParisMulligan_OneMulligan	untranslated		the base class (none)
 mulligan/ParisMulliganTest#testParisMulligan_OneMulligan_Scry	untranslated		the base class (none)
+mulligan/SmoothedLondonMulliganTest#testLondonMulligan_AIMulliganStopsAtFiveCards	untranslated		the base class (none)
 mulligan/SmoothedLondonMulliganTest#testLondonMulligan_AlwaysMulligan	untranslated		the base class (none)
 mulligan/SmoothedLondonMulliganTest#testLondonMulligan_FreeMulligan_NoMulligan	untranslated		the base class (none)
 mulligan/SmoothedLondonMulliganTest#testLondonMulligan_FreeMulligan_OneMulligan	untranslated		the base class (none)
@@ -8985,6 +9016,7 @@ mulligan/SmoothedLondonMulliganTest#testLondonMulligan_FreeMulligan_TwoMulligan	
 mulligan/SmoothedLondonMulliganTest#testLondonMulligan_NoMulligan	untranslated		the base class (none)
 mulligan/SmoothedLondonMulliganTest#testLondonMulligan_OneMulligan	untranslated		the base class (none)
 mulligan/SmoothedLondonMulliganTest#testLondonMulligan_TwoMulligan	untranslated		the base class (none)
+mulligan/SmoothedLondonMulliganTest#testLondonMulligan_TwoPlayersBothMulligan_BottomBeforeNextDeclarations	untranslated		the base class (none)
 mulligan/VancouverMulliganTest#testVancouverMulligan_AlwaysMulligan	untranslated		the base class (none)
 mulligan/VancouverMulliganTest#testVancouverMulligan_FreeMulligan_NoMulligan	untranslated		the base class (none)
 mulligan/VancouverMulliganTest#testVancouverMulligan_FreeMulligan_OneMulligan	untranslated		the base class (none)
@@ -9201,6 +9233,8 @@ serverside/MockCardViewTest#test_ModalDoubleFacedCard_PermanentAndSpell_BackFace
 serverside/MockCardViewTest#test_NormalFlipSplitAdventureCards_MockCardView	untranslated		the base class (none)
 serverside/MockCardViewTest#test_TransformingDoubleFacedCard_BackFacePreview	untranslated		the base class (none)
 serverside/PlayableEmblemsTest#test_EmblemMustBePlayableInGUI	untranslated		the method addTarget of a SimpleActivatedAbility
+serverside/PlayerViewPrivacyTest#test_PlayerView_HidesAllAutoPassFlagsFromOpponentAndWatcher	untranslated		UUID.randomUUID
+serverside/PlayerViewPrivacyTest#test_PlayerView_HidesPrivateUserDataAndBookmarkFromOpponentAndWatcher	untranslated		UUID.randomUUID
 serverside/TokenImagesTest#test_Abilities_Embalm_MustGenerateSameTokenAsCard	untranslated		Arrays.stream
 serverside/TokenImagesTest#test_Abilities_Incubator_MustTransformWithSameSettings	untranslated		Arrays.stream
 serverside/TokenImagesTest#test_Abilities_Incubator_PhyrexianTokenMustUseAllImages	untranslated		IntStream.range
@@ -9322,9 +9356,13 @@ serverside/deck/DeckValidatorTest#testModernPsychatog	untranslated		the base cla
 serverside/deck/DeckValidatorTest#testStandardDeckCardsAmountNotValid	untranslated		the base class MageTestPlayerBase
 serverside/deck/DeckValidatorTest#testStandardDeckCardsAmountValid	untranslated		the base class MageTestPlayerBase
 serverside/performance/RulesFormatTest#test_InfiniteFreezeOnStringReplace_Fast	ignored		
+serverside/performance/SerializationTest#test_AddCountersEvent_MustSupportSerialization	untranslated		the method getId of a player
 serverside/performance/SerializationTest#test_Choices_MustHaveProtectionFromKeySetUsage	untranslated		a test expecting an exception
 serverside/performance/SerializationTest#test_Choices_MustSupportSerialization	untranslated		the method put of a HashMap
+serverside/performance/SerializationTest#test_CountersAddedEvent_MustSupportSerialization	untranslated		the method getId of a player
+serverside/performance/SerializationTest#test_EntersTheBattlefieldEvent_EnteringCounters_MustSupportSerialization	untranslated		the method findCard of CardRepository
 serverside/performance/SerializationTest#test_Game	untranslated		the test method getGameView
+serverside/performance/SerializationTest#test_GameSaveReplay_WithCountersAddedTriggerOnStack	untranslated		a try with resources
 serverside/performance/SerializationTest#test_LondonMulligan	untranslated		CompressUtil.compress
 serverside/performance/SerializationTest#test_PermanentImpl_MarkedDamageInfo	untranslated		the method findCard of CardRepository
 serverside/performance/SerializationTest#test_PermanentImpl_Simple	untranslated		the method findCard of CardRepository

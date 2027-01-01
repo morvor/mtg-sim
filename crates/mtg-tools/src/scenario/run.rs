@@ -333,6 +333,17 @@ impl Runner {
         self.g.recompute();
         self.g.pending_triggers.extend(chapters);
         self.g.turn.number = 0;
+        // What's in the libraries is the decks the players start with (CR 103.2a), and their
+        // commanders are part of them (CR 702.139b).
+        for i in 0..s.seats.len() {
+            let p = PlayerId(i as u8);
+            let mut deck = self.g.players[i].library.clone();
+            deck.extend(self.g.objects.iter().filter_map(|o| {
+                let mine = o.is_commander && o.owner == p && o.zone == Zone::Command;
+                mine.then_some(o.id)
+            }));
+            self.g.start.starting_decks.insert(p, deck);
+        }
         // The cards in the players' hands are their opening hands (CR 103.6).
         mtg_engine::opening_hand::opening_hand_actions(&mut self.g);
         self.g.begin_turn(PlayerId(0), false);

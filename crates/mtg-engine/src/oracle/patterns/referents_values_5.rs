@@ -249,6 +249,7 @@ fn search_destination_instead(l: &str, prev: &mut Effect, b: &mut Builder) -> bo
             } else {
                 SearchShuffle::No
             },
+            for_each: false,
         }));
     }
     let Effect::SearchCards(spec) = last else {

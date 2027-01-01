@@ -1372,6 +1372,7 @@ pub(crate) fn each_searchers_dests(x: &str, b: &mut Builder) -> Option<Vec<Searc
         reveal: false,
         dests: vec![],
         shuffle: SearchShuffle::No,
+        for_each: false,
     };
     let rest = put_dests(x, &mut spec, &sr, b)?;
     (rest.trim().is_empty() && !spec.dests.is_empty()).then_some(spec.dests)
@@ -1512,6 +1513,7 @@ fn search_clause_inner(l: &str, b: &mut Builder) -> Option<Effect> {
         reveal: false,
         dests: vec![],
         shuffle: SearchShuffle::No,
+        for_each: false,
     };
     // "Search your library and graveyard for five cards and exile the rest." (Doomsday):
     // the found cards stay where they are; every other card in the searched zones is

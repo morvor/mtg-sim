@@ -84,6 +84,7 @@ impl KeywordRules for SearchEachSameName {
             reveal: false,
             dests: vec![],
             shuffle: SearchShuffle::No,
+            for_each: false,
         };
         crate::search_rules::perform(g, &search, ctx);
         true
