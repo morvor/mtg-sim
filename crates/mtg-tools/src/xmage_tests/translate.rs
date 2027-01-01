@@ -2689,7 +2689,41 @@ mod tests {
         assert_eq!(subtype("POWER_PLANT"), "Power-Plant");
         let k = V::Obj("FirstStrikeAbility".into(), vec![]);
         assert_eq!(keyword(&k).unwrap(), "first strike");
-        assert!(keyword(&V::Obj("GreenManaAbility".into(), vec![])).is_err());
+        let green = V::Obj("GreenManaAbility".into(), vec![]);
+        assert_eq!(keyword(&green).unwrap(), "\"{T}: Add {G}.");
+        assert!(keyword(&V::Obj("LicidAbility".into(), vec![])).is_err());
+    }
+
+    /// Names our data has with accents, and those of planes.
+    #[test]
+    fn names_our_data_spells_otherwise() {
+        let gilraen = mtg_data::cards()
+            .iter()
+            .find(|c| plain_name(&c.name) == "gilraendunedainprotector")
+            .expect("the card");
+        assert_eq!(spelled("Gilraen, Dunedain Protector"), &*gilraen.name);
+        let cast = format!("Cast {}", gilraen.name);
+        assert_eq!(spelled("Cast Gilraen, Dunedain Protector"), cast);
+        assert_eq!(spelled("Cast Shock"), "Cast Shock");
+        assert_eq!(plane("PLANE_FEEDING_GROUNDS").unwrap(), "Feeding Grounds");
+        assert!(plane("PLANE_SHOCK").is_none());
+    }
+
+    /// Which errors are refusals the rules define; the others are left.
+    #[test]
+    fn what_an_expected_error_refuses() {
+        let seats = ["PlayerA".to_string(), "PlayerB".to_string()];
+        let what = |text: &str| refused(text, &seats).map(|r| (r.seat, r.what));
+        let act = "Can't find ability to activate command: Cast Shock$target=Bear";
+        let cast = Forbidden::Act("Cast Shock".into());
+        assert_eq!(what(act), Some((None, cast)));
+        assert_eq!(
+            what("Player PlayerB must have 0 actions but found 1"),
+            Some((Some(1), Forbidden::Deed))
+        );
+        let mode = Forbidden::Choice(Some("mode 2".into()));
+        assert_eq!(what("Can't use mode: 2"), Some((None, mode)));
+        assert_eq!(what("Missing something of the program's"), None);
     }
 
     #[test]
