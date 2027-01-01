@@ -40,6 +40,7 @@ pub mod bidding;
 pub mod block_choice;
 pub mod card;
 pub mod card_gone;
+pub mod card_parts;
 pub mod card_tiers;
 pub mod cards;
 pub mod cases;
