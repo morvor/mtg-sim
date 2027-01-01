@@ -2788,7 +2788,7 @@ pub fn apply_mod(
             for t in ts {
                 c.subtypes.push(t.clone());
             }
-            c.abilities.clear();
+            c.lose_all_abilities();
         }
         Modification::AddChosenType => {
             // CR 607.2d / 607.5a: the type chosen for the effect's source, if any.
@@ -2809,7 +2809,7 @@ pub fn apply_mod(
                 c.subtypes
                     .retain(|s| !subtype_lists().land.contains(s.as_str()));
                 c.subtypes.push(t);
-                c.abilities.clear();
+                c.lose_all_abilities();
             }
         }
         Modification::SetColors(cs) => c.colors = *cs,
@@ -2947,7 +2947,7 @@ pub fn apply_mod(
             !matches!(&a.kind, AbilityKind::Keyword(kw)
                 if kw.kind == *kind && crate::keywords::has_quality(kw, quality.as_ref()))
         }),
-        Modification::RemoveAllAbilities => c.abilities.clear(),
+        Modification::RemoveAllAbilities => c.lose_all_abilities(),
         Modification::CantHaveKeyword(k) => c
             .abilities
             .retain(|a| !matches!(&a.kind, AbilityKind::Keyword(kw) if kw.kind == *k)),

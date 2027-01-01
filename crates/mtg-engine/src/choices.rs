@@ -1022,7 +1022,7 @@ impl crate::kw::KeywordRules for ChosenList {
                         .subtypes
                         .retain(|s| !subtype_lists().land.contains(s.as_str()));
                     chars.subtypes.push(t);
-                    chars.abilities.clear();
+                    chars.lose_all_abilities();
                 }
                 true
             }

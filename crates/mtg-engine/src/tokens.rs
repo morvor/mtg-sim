@@ -51,6 +51,7 @@ pub fn token_characteristics(spec: &TokenSpec) -> Characteristics {
         all_creature_types: false,
         printed: None,
         room_beneath: None,
+        lost_abilities: false,
     }
 }
 

@@ -81,10 +81,11 @@ impl EnteringLore {
 }
 
 /// The lore counters the permanent `id` enters with, as it exists on the battlefield (or
-/// would, CR 614.12): `None` for anything but a Saga.
+/// would, CR 614.12): `None` for anything but a Saga, and for one that has lost its
+/// abilities, this intrinsic one included.
 pub fn entering_lore(g: &Game, id: ObjectId) -> Option<EnteringLore> {
     let o = g.obj(id);
-    if !o.chars.has_subtype("Saga") || o.face_down {
+    if !o.chars.has_subtype("Saga") || o.face_down || o.chars.lost_abilities {
         return None;
     }
     Some(if has_read_ahead(o) {

@@ -188,7 +188,10 @@ impl Game {
             instance: None,
         };
         let mut out: Vec<Candidate> = Vec::new();
-        if o.is(CardType::Planeswalker) {
+        // (None once it has lost its abilities, these intrinsic ones included: Humility and a
+        // planeswalker that is a creature; `entering_lore` asks the same.)
+        let has = |t: CardType| o.is(t) && !o.chars.lost_abilities;
+        if has(CardType::Planeswalker) {
             // A printed loyalty of X: the X of the spell that became it (CR 107.3m; a copy
             // of a spell has the original's, 707.10), 0 if it didn't enter as a spell
             // resolving.
@@ -207,7 +210,7 @@ impl Game {
                 ));
             }
         }
-        if o.is(CardType::Battle) {
+        if has(CardType::Battle) {
             let defense = o.chars.defense.map_or(0, |d| d as i64);
             if defense > 0 {
                 out.push(effect(
