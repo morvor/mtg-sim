@@ -4,7 +4,7 @@
 
 use crate::r_residue_misc_2b_common::{commander_game, make_commander};
 use crate::r_s01_common::{stack_library, tokens, with_subtype};
-use crate::r_s06_common::{activate_containing, damage};
+use crate::r_s06_common::{activate_containing, damage, has_kw};
 use crate::r_s24_common::tapped;
 use crate::rulesguru_common::*;
 use crate::rulesguru_rg07_common::*;
@@ -12,6 +12,7 @@ use crate::rulesguru_rg08_common::*;
 
 use mtg_engine::decision::Answer;
 use mtg_engine::game::GameResult;
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -39,10 +40,6 @@ fn fight_first_strike(t: &mut TestGame, attacker: ObjectId, blocker: ObjectId) {
 #[test]
 fn damage_marked_on_a_creature_without_power_kills_it_once_its_player_has_zilortha() {
     cr!("704.5g", "120.6");
-    ruling!(
-        "Zilortha, Strength Incarnate",
-        "nonlethal damage dealt to a creature you control may become lethal if Zilortha enters or leaves the battlefield during that turn."
-    );
     ruling!(
         "Zilortha, Strength Incarnate",
         "A creature with 0 power isn’t destroyed unless it has at least 1 damage marked on it."
@@ -114,11 +111,13 @@ fn a_steam_kin_that_spent_its_counters_died_as_a_1_1_for_anax() {
     damage(&mut t, kin, 1, kin);
     assert_eq!(t.pt(kin), (4, 4));
     let halberdier = t.hand(P0, "Fearless Halberdier");
-    activate_containing(&mut t, P0, kin, "Remove three +1/+1 counters").unwrap();
+    // {2}{R}, all of it from the Steam-Kin while the spell is being cast.
+    assert_eq!(t.g.player(P0).mana_pool.total(), 0);
+    let spell = t.cast(P0, halberdier).go();
+    assert_eq!(t.g.stack, [spell]);
     // A 1/1 with one damage, until state-based actions are checked: after the casting.
     assert!(t.on_battlefield(kin));
-    t.cast(P0, halberdier).go();
-    assert!(t.on_battlefield(kin));
+    assert_eq!(t.pt(kin), (1, 1));
     t.settle();
     assert_eq!(t.zone(kin), Zone::Graveyard(P0));
     t.resolve_all();
@@ -178,6 +177,7 @@ fn a_second_sarkhan_meets_the_legend_rule_though_the_first_is_a_dragon() {
         t.activate(P0, old, 0, &[]).unwrap();
         t.resolve();
         assert_eq!(types(&mut t, old), "Creature — Dragon");
+        assert!(has_kw(&t, old, KeywordKind::Indestructible));
         let new = t.hand(P0, "Sarkhan, the Dragonspeaker");
         cast_for(&mut t, P0, new, "RRCCC", &[]);
         t.g.resolve_top();

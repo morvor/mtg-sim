@@ -288,7 +288,7 @@ fn karn_puts_a_modal_double_faced_card_onto_the_battlefield_front_face_up() {
 
 #[test]
 fn isochron_scepter_looks_only_at_the_front_of_a_card_in_hand() {
-    cr!("712.6a", "707.12", "712.8b", "305.1");
+    cr!("712.6a", "707.12", "712.8b");
     ruling!(
         "Spikefield Hazard // Spikefield Cave",
         "If an effect allows you to cast (rather than \"play\") a specific modal double-faced card, you can't play it as a land."
@@ -329,6 +329,9 @@ fn tibalt_was_cast(t: &mut TestGame, p: PlayerId, from: usize) {
     let ways = ways_offered(t, p, from);
     assert_eq!(ways.len(), 1, "{ways:?}");
     assert_eq!(ways[0].len(), 2, "{ways:?}");
+    let spell = *t.g.stack.last().unwrap();
+    assert_eq!(name_of(t, spell), TIBALT);
+    assert_eq!(t.g.mana_value_of(spell), 7);
     t.resolve_all();
     let tibalt = t.named_on_battlefield(TIBALT);
     assert_eq!(tibalt.len(), 1);
@@ -341,7 +344,7 @@ fn a_card_to_be_cast_for_free_can_be_cast_as_its_expensive_back_face() {
     cr!("712.8b", "712.8c", "608.2g", "118.9", "712.6a");
     ruling!(
         "Valki, God of Lies // Tibalt, Cosmic Impostor",
-        "If an effect allows you to play a specific modal double-faced card, you may cast it as a spell or play it as a land, as determined by which face you choose to play."
+        "On the stack and battlefield, consider whichever face is up. In all other zones, consider only the front face."
     );
     rulesguru!(6508, 6620, 6724);
     // Only the card has to have a mana value of 3 or less, which is its front face's.
@@ -424,10 +427,13 @@ fn a_creature_on_a_crafted_back_face_isnt_turned_face_down() {
     // It may be a target.
     assert!(targets_offered(&t, from).contains(&o(bonemass)));
     t.resolve_all();
-    assert!(t.obj_now(bears).face_down);
     assert!(!t.obj_now(bonemass).face_down);
     assert_eq!(name_of(&t, bonemass), "Wretched Bonemass");
     assert_eq!(types(&mut t, bonemass), "Creature — Horror Skeleton");
     assert_eq!(t.pt(bonemass), (3, 3));
+    // The other target is a 2/2 Horror without a name now.
     assert!(t.obj_now(bears).face_down);
+    assert_eq!(name_of(&t, bears), "");
+    assert_eq!(types(&mut t, bears), "Creature — Horror");
+    assert_eq!(t.pt(bears), (2, 2));
 }

@@ -9,6 +9,7 @@ use crate::r_s06_common::{activate_containing, attached_to, has_kw};
 use crate::r_s07_common::cast_methods;
 use crate::r_s17_common::name_of;
 use crate::r_s24_common::{choose_creature_type, tapped};
+use crate::r_s26_common::spell_copies;
 use crate::rulesguru_common::*;
 use crate::rulesguru_rg07_common::*;
 use crate::rulesguru_rg08_common::*;
@@ -157,44 +158,68 @@ fn narsets_reversal_returns_the_reiterate_and_not_itself() {
 
 #[test]
 fn twinning_staff_adds_a_copy_to_its_own_and_to_zadas() {
-    cr!("707.10", "707.10d", "614.1a", "616.1");
+    cr!("707.10", "707.10c", "707.10d", "614.1a");
     ruling!(
         "Twinning Staff",
         "You may choose new targets for the additional copy, even if you can't choose new targets for the original copy or copies."
     );
     rulesguru!(3260);
-    let mut t = game(&[
-        "Zada, Hedron Grinder",
-        "Obsianus Golem",
-        "Twinning Staff",
-        "Dark Remedy",
-    ]);
-    let zada = t.battlefield(P0, "Zada, Hedron Grinder");
-    let golem = t.battlefield(P0, "Obsianus Golem");
-    let staff = t.battlefield(P0, "Twinning Staff");
-    let remedy = t.hand(P0, "Dark Remedy");
-    let spell = cast_for(&mut t, P0, remedy, "BC", &[o(zada)]);
-    t.settle();
-    assert_eq!(waiting(&t), 1);
-    add_mana(&mut t, P0, "CCCCCCC");
-    t.activate(P0, staff, 0, &[o(spell)]).unwrap();
-    assert_eq!(resolve_collecting_copies(&mut t).len(), 4);
-    // +1/+3 five times: four for Zada (the spell, the Staff's two copies, and the one it added
-    // to her ability's, which kept the spell's target), one for the Golem.
-    assert_eq!(t.pt(zada), (7, 15));
-    assert_eq!(t.pt(golem), (5, 9));
+    for to_the_golem_too in [false, true] {
+        let mut t = game(&[
+            "Zada, Hedron Grinder",
+            "Obsianus Golem",
+            "Twinning Staff",
+            "Dark Remedy",
+        ]);
+        let zada = t.battlefield(P0, "Zada, Hedron Grinder");
+        let golem = t.battlefield(P0, "Obsianus Golem");
+        let staff = t.battlefield(P0, "Twinning Staff");
+        let remedy = t.hand(P0, "Dark Remedy");
+        let spell = cast_for(&mut t, P0, remedy, "BC", &[o(zada)]);
+        t.settle();
+        assert_eq!(waiting(&t), 1);
+        add_mana(&mut t, P0, "CCCCCCC");
+        t.activate(P0, staff, 0, &[o(spell)]).unwrap();
+        t.resolve();
+        assert_eq!(spell_copies(&t).len(), 2);
+        // Those resolve, and then Zada's ability makes one for the Golem and the Staff adds one.
+        t.resolve();
+        t.resolve();
+        assert_eq!(t.pt(zada), (5, 9));
+        if to_the_golem_too {
+            t.answer_yes(P0, true);
+            t.answer_targets(P0, &[o(golem)]);
+        }
+        t.resolve();
+        assert_eq!(spell_copies(&t).len(), 2);
+        t.resolve_all();
+        // +1/+3 five times: once from each of four copies and from the spell. The one added to
+        // Zada's has the spell's target unless its controller chooses another.
+        let (hers, its) = match to_the_golem_too {
+            false => ((7, 15), (5, 9)),
+            true => ((6, 12), (6, 12)),
+        };
+        assert_eq!(t.pt(zada), hers);
+        assert_eq!(t.pt(golem), its);
+    }
 }
 
 #[test]
 fn a_copy_of_an_epic_spell_is_epic_too() {
     cr!("702.50a", "702.50b", "707.10");
     rulesguru!(3432);
-    let mut t = game(&["Endless Swarm", "Reverberate"]);
-    t.hand(P0, "Island");
+    let mut t = game(&["Endless Swarm", "Reverberate", "Shock"]);
+    let shock = t.hand(P0, "Shock");
     let swarm = t.hand(P0, "Endless Swarm");
-    let reverberate = t.hand(P0, "Reverberate");
     let spell = cast_for(&mut t, P0, swarm, "GGGCCCCC", &[]);
-    cast_for(&mut t, P0, reverberate, "RR", &[o(spell)]);
+    respond(&mut t, P0, "Reverberate", "RR", &[o(spell)]);
+    add_mana(&mut t, P0, "R");
+    assert!(!cast_methods(&mut t, P0, shock).is_empty());
+    // The copy resolves first. Its controller can't cast spells from then on.
+    t.resolve();
+    assert_eq!(t.g.stack, [spell]);
+    assert_eq!(with_subtype(&t, P0, "Snake").len(), 1);
+    assert!(cast_methods(&mut t, P0, shock).is_empty());
     t.resolve_all();
     assert_eq!(with_subtype(&t, P0, "Snake").len(), 2);
     // The same number each upkeep: the copies made then don't have epic.
@@ -204,6 +229,7 @@ fn a_copy_of_an_epic_spell_is_epic_too() {
         assert_eq!(resolve_collecting_copies(&mut t).len(), 2);
         assert_eq!(with_subtype(&t, P0, "Snake").len(), snakes);
     }
+    assert_eq!(t.zone(shock), Zone::Hand(P0));
 }
 
 #[test]
@@ -273,7 +299,7 @@ fn a_copy_of_phlage_is_sacrificed_like_any_that_didnt_escape() {
 
 #[test]
 fn estrids_invocation_copying_another_has_the_upkeep_ability_twice() {
-    cr!("707.9a", "707.3", "603.2c");
+    cr!("707.9a", "707.3", "113.2c");
     interp!("copy-exception-ability-stacks");
     ruling!(
         "Estrid's Invocation",
@@ -453,7 +479,7 @@ fn a_copied_mutating_spell_merges_before_the_spell_does() {
 
 #[test]
 fn metamorph_cant_enter_as_an_aura_that_would_be_a_creature() {
-    cr!("303.4d", "303.4f", "303.4g", "614.12", "616.2", "707.2", "704.5p");
+    cr!("303.4d", "303.4f", "303.4g", "614.12", "616.2", "707.2");
     interp!("aura-judged-as-it-would-be-on-the-battlefield");
     ruling!(
         "Estrid's Invocation",
