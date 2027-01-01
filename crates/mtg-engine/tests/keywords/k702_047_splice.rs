@@ -374,6 +374,8 @@ fn a_copy_of_a_countered_spell_has_the_spliced_text_too() {
     t.hand(P0, "Everdream");
     splice(&mut t, P0, true);
     let shot = t.cast(P0, shot).target(P1).go();
+    // (Storm's trigger goes on the stack before the Counterspell.)
+    t.settle();
     let counter = t.hand(P1, "Counterspell");
     t.cast(P1, counter).target(shot).go();
     t.resolve();
