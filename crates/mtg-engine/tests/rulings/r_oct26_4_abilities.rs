@@ -23,6 +23,7 @@ use crate::r_s24_common::choose_creature_type;
 use crate::r_s25_common::{abilities_from, cast_new, name_now, targets_of};
 use crate::r_s29_common::put_counters;
 use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::events::Event;
 use mtg_engine::facedown::can_look_at;
 use mtg_engine::game::Game;
 use mtg_engine::mana::ManaType;
@@ -714,7 +715,7 @@ fn siskos_next_card_isnt_revealed_until_the_spell_is_cast() {
     );
     // A land played from the top: "As this land enters, choose a creature type" is chosen before
     // it enters (CR 614.12a), while it's still the top card, which was revealed before. The next
-    // one is revealed after that.
+    // one is revealed once the land has been played.
     let mut t = TestGame::new(2);
     let next = t.library_top(P0, "Hill Giant");
     let cavern = t.library_top(P0, "Cavern of Souls");
@@ -727,8 +728,18 @@ fn siskos_next_card_isnt_revealed_until_the_spell_is_cast() {
         |g| (top_revealed(g), g.library_top(P0)),
     );
     let cavern = t.g.current(cavern);
+    let from = t.g.turn_events.len();
     t.play_land(P0, cavern).unwrap();
     assert_eq!(*seen.lock().unwrap(), vec![(true, Some(cavern))]);
+    let when = |f: &dyn Fn(&Event) -> bool| t.g.turn_events[from..].iter().position(f);
+    let played = when(&|ev| matches!(ev, Event::LandPlayed { .. }));
+    let revealed = when(&|ev| match ev {
+        Event::Custom { name, obj, .. } => {
+            name == mtg_engine::zones::TOP_REVEALED && *obj == Some(next)
+        }
+        _ => false,
+    });
+    assert!(played.is_some() && played < revealed);
     assert_eq!(
         (top_revealed(&t.g), t.g.library_top(P0)),
         (true, Some(next))

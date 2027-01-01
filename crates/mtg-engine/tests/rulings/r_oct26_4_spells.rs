@@ -178,7 +178,7 @@ fn deliver_from_chaos_uses_the_permanents_last_mana_value() {
     let cases: [(&str, Make, usize); 7] = [
         ("a card", |t| t.battlefield(P1, "Hill Giant"), 4),
         ("an artifact", |t| t.battlefield(P0, "Sol Ring"), 1),
-        // {X}{X}: X is 0 on the battlefield.
+        // {X}{U}: X is 0 on the battlefield.
         ("X", |t| crate::r_s27_common::prodigy_x3(t, P0), 1),
         (
             "a token copy",
@@ -239,14 +239,15 @@ fn deliver_from_chaos_without_its_target_does_nothing() {
         "Deliver from Chaos",
         "If the target permanent is an illegal target as Deliver from Chaos tries to resolve, it won't resolve and none of its effects will happen. You won't create any Borg tokens."
     );
-    for how in ["dies", "hexproof", "leaves and returns"] {
+    for how in ["", "dies", "hexproof", "leaves and returns"] {
         let mut t = TestGame::new(2);
-        // "Instant and sorcery spells you control have rebound.": P0 would exile the spell as it
+        // "Instant and sorcery spells you control have rebound.": P0 exiles the spell if it
         // resolves.
         t.battlefield(P0, "Cast Through Time");
         let giant = t.battlefield(P1, "Hill Giant");
         let spell = cast_new(&mut t, P0, DELIVER, &[e(giant)]);
         match how {
+            "" => {}
             "dies" => dies(&mut t, giant),
             "hexproof" => {
                 cast_new(&mut t, P1, "Ranger's Guile", &[e(giant)]);
@@ -258,9 +259,11 @@ fn deliver_from_chaos_without_its_target_does_nothing() {
             }
         }
         t.resolve_all();
-        assert_eq!(t.on_battlefield(giant), how != "dies");
-        assert!(tokens(&t, P0).is_empty(), "{how}");
-        assert_eq!(t.zone(spell), Zone::Graveyard(P0));
+        let resolves = how.is_empty();
+        assert_eq!(t.on_battlefield(giant), !resolves && how != "dies");
+        assert_eq!(borg(&t, P0), if resolves { 4 } else { 0 }, "{how}");
+        let into = [Zone::Graveyard(P0), Zone::Exile][usize::from(resolves)];
+        assert_eq!(t.zone(spell), into, "{how}");
     }
 }
 
