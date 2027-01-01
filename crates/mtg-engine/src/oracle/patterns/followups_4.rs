@@ -1433,7 +1433,8 @@ fn for_each_opponent_mill_return_unless(l: &str, _b: &mut Builder) -> Option<Eff
                 cost,
                 then: Box::new(Effect::Noop),
                 otherwise: Box::new(Effect::Move {
-                    what: Sel::Var(vars::DUG),
+                    // (Milled into exile, it isn't there to return.)
+                    what: crate::oracle::effects::in_your_graveyard(Sel::Var(vars::DUG)),
                     to: Destination::zone(ZoneKind::Hand),
                 }),
             },

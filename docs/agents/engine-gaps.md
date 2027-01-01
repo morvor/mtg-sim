@@ -3465,11 +3465,6 @@ All S, and older than the item.
   reference's input has a fixed number and kind, so groups with Spark Double, Moritte of the Frost, Dominion Saboteur or Undercover Operative are counted as
   skipped (`crates/mtg-replace-compare/README.md`). The number for the choice made could be taken from the log once the copy is chosen.
 
-## Left by rulesguru-6 (Dec 30)
-
-- **Eight questions not fetched**: 6477, 6514, 6670, 6886, 7167, 7233, 7419 and 7758 (the site refused further requests, HTTP 429). They stay
-  `open` in `docs/rulesguru/index.tsv` and in batch `rg-11`; how to ask for them: `docs/agents/items/rulesguru.md`.
-
 ## Left by mana-payment-question (Dec 30, reviewed Jan 1)
 
 - **What convoke, improvise and delve pay is settled before the payments are offered** (S-M): the player is asked first what to tap or exile, then which
