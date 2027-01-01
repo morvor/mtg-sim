@@ -123,7 +123,7 @@ fn the_command_line() {
 fn what_a_card_can_cost() {
     let w = world();
     let of =
-        |id| -> BTreeSet<u32> { (costs::standard_amounts(&w.card(id), 100).into_keys()).collect() };
+        |id| -> BTreeSet<u32> { (costs::standard_amounts(&w.card(id), &[]).into_keys()).collect() };
     assert_eq!(of(SHOCK), BTreeSet::from([1]));
     // Kicker {4}.
     assert_eq!(of(LIGHTNING), BTreeSet::from([1, 5]));
@@ -272,13 +272,16 @@ fn whys(t: &Tally) -> Vec<(u32, &str)> {
 #[test]
 fn attacks_we_refuse() {
     let r = fight(&[BEARS, WALL], &[], |t| t.attacked = vec![BEARS, WALL]);
-    assert_eq!(whys(&r.attacks), vec![(WALL, "defender")]);
-    assert_eq!(r.attacks.of[&BEARS].0, 1);
+    assert_eq!(whys(&r.combat.attacks), vec![(WALL, "defender")]);
+    assert_eq!(r.combat.attacks.of[&BEARS].0, 1);
     let r = fight(&[], &[], |t| {
         t.creatures_cast = vec![BEARS];
         t.attacked = vec![BEARS];
     });
-    assert_eq!(whys(&r.attacks), vec![(BEARS, "came this turn, no haste")]);
+    assert_eq!(
+        whys(&r.combat.attacks),
+        vec![(BEARS, "came this turn, no haste")]
+    );
 }
 
 #[test]
@@ -290,13 +293,13 @@ fn blocks_we_refuse() {
             t.blocking = blockers.to_vec();
         })
     };
-    assert_eq!(whys(&block(BEARS, &[WALL]).blocks), vec![]);
+    assert_eq!(whys(&block(BEARS, &[WALL]).combat.blocks), vec![]);
     let why = block(FLIER, &[BEARS]);
-    assert!(whys(&why.blocks).contains(&(BEARS, "blocked what it can't block")));
+    assert!(whys(&why.combat.blocks).contains(&(BEARS, "blocked what it can't block")));
     // One creature can't block a creature with menace; two can.
     let why = block(MENACE, &[BEARS]);
-    assert!(whys(&why.blocks).contains(&(MENACE, "no way to block so is legal")));
-    assert_eq!(whys(&block(MENACE, &[BEARS, WALL]).blocks), vec![]);
+    assert!(whys(&why.combat.blocks).contains(&(MENACE, "no way to block so is legal")));
+    assert_eq!(whys(&block(MENACE, &[BEARS, WALL]).combat.blocks), vec![]);
 }
 
 #[test]
@@ -306,6 +309,6 @@ fn a_token_not_known_isnt_judged() {
         t.blocked = vec![TOKEN];
         t.blocking = vec![BEARS];
     });
-    assert_eq!(whys(&r.attacks), vec![(TOKEN, "unknown here")]);
-    assert!(r.blocks.of.is_empty());
+    assert_eq!(whys(&r.combat.attacks), vec![(TOKEN, "unknown here")]);
+    assert!(r.combat.blocks.of.is_empty());
 }

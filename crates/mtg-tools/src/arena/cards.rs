@@ -255,9 +255,9 @@ impl CardMap {
         }
         // A token only by the name of a card it copies; other tokens are told by what the
         // record says of them.
-        let card = |n: &str| (mtg_data::cards().by_name(n)).is_some_and(|c| c.is_playable_card());
+        let card = |l: &LandsCard| !l.token || l.copies_a_card();
         self.before(grp)
-            .or_else(|| lands.filter(|(n, _)| !self.lands[&grp].token || card(n)))
+            .or_else(|| lands.filter(|_| card(&self.lands[&grp])))
     }
 
     /// Notes an object's title id (every record's objects, before [`CardMap::infer`]).

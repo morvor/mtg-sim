@@ -1,12 +1,9 @@
 //! What `lands17` prints, and the tables `--report` writes.
 
 use super::board::World;
-use super::{costs, Args, Results, Seen, Tally};
+use super::{combat, costs, Args, Results, Seen, Tally};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
-
-/// How many ways of announcing a spell are tried on each standard board.
-const WAYS: usize = 400;
 
 fn percent(n: usize, of: usize) -> f64 {
     100.0 * n as f64 / of.max(1) as f64
@@ -19,13 +16,20 @@ fn places(world: &World, s: &Seen, n: usize, out: &mut String) {
     }
 }
 
-/// Amounts paid for a card that our engine doesn't reach.
+/// An amount paid for less than this part of a card's spells isn't looked for.
+const RARE: f64 = 0.02;
+/// On how many of the boards an amount was seen on our engine is asked for it.
+const PLACES: usize = 3;
+
+/// An amount paid for a card that our engine doesn't reach.
 #[derive(Debug)]
 pub struct Unreached {
     pub card: u32,
     pub mana: u32,
     pub n: usize,
     pub of: usize,
+    /// Seen often enough to be looked for.
+    pub common: bool,
     /// How many of the boards kept explain it (our engine can charge it there).
     pub there: usize,
     pub kept: usize,
@@ -56,7 +60,10 @@ pub fn judge_costs(
                     out.lock().unwrap().3 += of;
                     continue;
                 }
-                let mut ours = costs::standard_amounts(&c, WAYS);
+                let common = |s: &Seen| s.n >= min && s.n as f64 >= RARE * of as f64;
+                let often = paid.iter().filter(|(_, s)| common(s)).map(|(n, _)| *n);
+                let often: Vec<u32> = often.collect();
+                let mut ours = costs::standard_amounts(&c, &often);
                 costs::with_other_door(&c, &mut ours);
                 let mut found = Vec::new();
                 let mut reached = 0;
@@ -66,19 +73,22 @@ pub fn judge_costs(
                         continue;
                     }
                     let mut there = 0;
-                    if s.n >= min {
-                        for k in &s.first {
+                    if common(s) {
+                        for k in s.first.iter().take(PLACES) {
                             let spot = k.spot();
                             let p = (0..2)
                                 .find(|p| costs::sample(world, &spot, *p) == Some((**id, *mana)));
                             let Some(p) = p else { continue };
-                            let mut can = costs::amounts_there(world, &spot, p, &c);
+                            // With a target's ward paid for.
                             let wards = costs::wards(world, &spot, p);
-                            let with: Vec<u32> = (can.iter().chain(ours.keys()))
-                                .flat_map(|n| wards.iter().map(move |w| n + w))
-                                .collect();
-                            can.extend(with);
-                            there += usize::from(can.contains(mana));
+                            if wards.iter().any(|w| {
+                                mana.checked_sub(*w).is_some_and(|n| ours.contains_key(&n))
+                            }) {
+                                there += 1;
+                                continue;
+                            }
+                            let can = costs::amounts_there(world, &spot, p, &c, &[*mana]);
+                            there += usize::from(can.contains_key(mana));
                         }
                     }
                     found.push(Unreached {
@@ -86,8 +96,9 @@ pub fn judge_costs(
                         mana: *mana,
                         n: s.n,
                         of,
+                        common: common(s),
                         there,
-                        kept: s.first.len(),
+                        kept: s.first.len().min(PLACES),
                         ours: ours.keys().copied().collect(),
                     });
                 }
@@ -115,13 +126,14 @@ fn costs_report(world: &World, a: &Args, r: &Results, shown: usize, out: &mut St
         r.paid.len(),
         percent(reached, samples)
     );
-    let few: usize = unreached.iter().filter(|u| u.n < a.min).map(|u| u.n).sum();
+    let few: usize = unreached.iter().filter(|u| !u.common).map(|u| u.n).sum();
     let there = |u: &&Unreached| u.there * 2 >= u.kept;
     let (explained, open): (Vec<_>, Vec<_>) =
-        (unreached.iter().filter(|u| u.n >= a.min)).partition(there);
+        (unreached.iter().filter(|u| u.common)).partition(there);
     let _ = writeln!(
         out,
-        "  other amounts: {few} spells of amounts seen fewer than {} times; {} amounts ({} \
+        "  other amounts: {few} spells of amounts too rare to look for (fewer than {} times, \
+         or less than 2% of the card's); {} amounts ({} \
          spells) charged on the board they were seen on; {} amounts ({} spells) not reached:",
         a.min,
         explained.len(),
@@ -167,16 +179,35 @@ fn triggers_report(world: &World, a: &Args, r: &Results, shown: usize, out: &mut
         t.no_id.len(),
         t.no_id.values().sum::<usize>()
     );
+    let _ = writeln!(
+        out,
+        "  not listed of what triggers as a permanent enters, which the data leaves out: {}",
+        (t.plain.iter())
+            .map(|(f, (due, not))| format!("{f} {:.0}%", percent(*not, *due)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
     let mut missing: Vec<_> = t
         .ours
         .iter()
         .filter(|(_, o)| o.missing.n >= a.min)
         .collect();
+    // What is never listed the data may leave out: apart, after the others.
     missing.sort_by_key(|(k, o)| {
         let share = 1000 * o.missing.n / o.due.max(1);
-        (std::cmp::Reverse(share), (*k).clone())
+        (
+            o.listed + o.perhaps == 0,
+            std::cmp::Reverse(share),
+            (*k).clone(),
+        )
     });
-    let _ = writeln!(out, "  triggered here, not listed ({}):", missing.len());
+    let never = missing.iter().filter(|(_, o)| o.listed + o.perhaps == 0);
+    let _ = writeln!(
+        out,
+        "  triggered here, not listed ({}, the last {} never):",
+        missing.len(),
+        never.count()
+    );
     for (i, ((id, key), o)) in missing.iter().enumerate() {
         let _ = writeln!(
             out,
@@ -216,7 +247,7 @@ fn triggers_report(world: &World, a: &Args, r: &Results, shown: usize, out: &mut
             o.listed,
             percent(o.unexplained.n, o.listed),
             // What it asks for may not be told.
-            if key.contains(" if ") || key.contains(" while ") {
+            if super::triggers::untold(key) {
                 " conditional"
             } else {
                 ""
@@ -239,7 +270,7 @@ fn tally_report(world: &World, a: &Args, t: &Tally, what: &str, shown: usize, ou
     let mut by_why: BTreeMap<&str, (usize, BTreeSet<u32>)> = BTreeMap::new();
     for (id, (_, why)) in &t.of {
         for (w, s) in why {
-            let e = by_why.entry(w.split(" (").next().unwrap_or(w)).or_default();
+            let e = by_why.entry(w).or_default();
             e.0 += s.n;
             e.1.insert(*id);
         }
@@ -250,11 +281,19 @@ fn tally_report(world: &World, a: &Args, t: &Tally, what: &str, shown: usize, ou
     }
     let mut all: Vec<_> = (t.of.iter())
         .flat_map(|(id, (n, why))| why.iter().map(move |(w, s)| (*id, *n, w, s)))
-        .filter(|(_, _, w, s)| {
-            s.n >= a.min && !["unknown here", super::combat::HIDDEN].contains(&w.as_str())
+        .filter(|(id, _, w, s)| {
+            let apart = ["unknown here", combat::HIDDEN, combat::ANIMATED];
+            // What another card may explain is only worth a look when it is often so.
+            let often = !w.starts_with(combat::PERHAPS);
+            let n = t.of[id].0;
+            s.n >= a.min && !apart.contains(&w.as_str()) && (often || s.n * 20 >= n)
         })
         .collect();
-    all.sort_by_key(|(id, n, w, s)| (std::cmp::Reverse(1000 * s.n / (*n).max(1)), *id, *w));
+    all.sort_by_key(|(id, n, w, s)| {
+        let perhaps = w.starts_with(combat::PERHAPS);
+        let share = std::cmp::Reverse(1000 * s.n / (*n).max(1));
+        (perhaps, share, *id, *w)
+    });
     for (i, (id, n, w, s)) in all.iter().enumerate() {
         let _ = writeln!(
             out,
@@ -275,7 +314,7 @@ fn card_report(world: &World, name: &str, r: &Results, out: &mut String) {
     for (id, paid) in r.paid.iter().filter(|(id, _)| is(**id)) {
         let c = world.card(*id);
         let _ = writeln!(out, "{name} ({id}) costs ours {:?}", {
-            costs::standard_amounts(&c, WAYS)
+            costs::standard_amounts(&c, &[])
         });
         for (mana, s) in paid {
             let _ = writeln!(out, "    {mana} mana x{}", s.n);
@@ -298,7 +337,11 @@ fn card_report(world: &World, name: &str, r: &Results, out: &mut String) {
         );
         places(world, &o.unexplained, 8, out);
     }
-    for (what, t) in [("attack", &r.attacks), ("block", &r.blocks)] {
+    for (what, t) in [
+        ("attack", &r.combat.attacks),
+        ("rule for attack", &r.combat.rules),
+        ("block", &r.combat.blocks),
+    ] {
         for (id, (n, why)) in t.of.iter().filter(|(id, _)| is(**id)) {
             let _ = writeln!(out, "{name} ({id}) {what}s: {n}");
             for (w, s) in why {
@@ -317,38 +360,38 @@ pub fn print(world: &World, a: &Args, r: &Results) {
         print!("{out}");
         return;
     }
-    let mut parts = Vec::new();
     let shown = if a.report.is_some() { usize::MAX } else { 0 };
-    if a.costs {
-        let mut o = String::new();
-        costs_report(world, a, r, shown, &mut o);
-        parts.push(("costs", o));
-    }
+    let write = |name: &str, text: String| {
+        let Some(dir) = &a.report else {
+            print!("{text}");
+            return;
+        };
+        let f = dir.join(format!("{name}.txt"));
+        let wrote = std::fs::create_dir_all(dir).and_then(|_| std::fs::write(&f, &text));
+        if let Err(e) = wrote {
+            eprintln!("{}: {e}", f.display());
+        }
+        for l in text.lines().filter(|l| l.starts_with("==")) {
+            println!("{l}");
+        }
+    };
     if a.triggers {
         let mut o = String::new();
         triggers_report(world, a, r, shown, &mut o);
-        parts.push(("triggers", o));
+        write("triggers", o);
     }
     if a.combat {
         let mut o = String::new();
-        tally_report(world, a, &r.attacks, "attacks", shown, &mut o);
-        tally_report(world, a, &r.blocks, "blocks", shown, &mut o);
-        parts.push(("combat", o));
+        let t = &r.combat;
+        tally_report(world, a, &t.attacks, "attacks", shown, &mut o);
+        tally_report(world, a, &t.rules, "rules for attacks", shown, &mut o);
+        tally_report(world, a, &t.blocks, "blocks", shown, &mut o);
+        write("combat", o);
     }
-    for (name, text) in parts {
-        match &a.report {
-            Some(dir) => {
-                let f = dir.join(format!("{name}.txt"));
-                let wrote = std::fs::create_dir_all(dir).and_then(|_| std::fs::write(&f, &text));
-                if let Err(e) = wrote {
-                    eprintln!("{}: {e}", f.display());
-                }
-                for l in text.lines().filter(|l| l.starts_with("==")) {
-                    println!("{l}");
-                }
-            }
-            None => print!("{text}"),
-        }
+    if a.costs {
+        let mut o = String::new();
+        costs_report(world, a, r, shown, &mut o);
+        write("costs", o);
     }
     if !r.panics.is_empty() {
         println!("== panics");
@@ -358,7 +401,17 @@ pub fn print(world: &World, a: &Args, r: &Results) {
     }
     let odd = world.unknown();
     println!("== card ids not known here: {}", odd.len());
-    for (id, why) in odd {
-        println!("  {id}: {why}");
+    let mut by: BTreeMap<&str, Vec<u32>> = BTreeMap::new();
+    for (id, _, why) in &odd {
+        by.entry(why).or_default().push(*id);
+    }
+    for (why, ids) in by {
+        println!("  {}: {why}", ids.len());
+    }
+    if let Some(dir) = &a.report {
+        let all = odd
+            .iter()
+            .map(|(id, name, why)| format!("{id}: {name}: {why}\n"));
+        let _ = std::fs::write(dir.join("unknown.txt"), all.collect::<String>());
     }
 }

@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader};
 use std::path::Path;
 
 /// A row of `cards.csv`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct LandsCard {
     /// As Arena names it: one face's or half's name for most cards with two, `A-` before the
     /// name of a card Arena changed.
@@ -17,6 +17,38 @@ pub struct LandsCard {
     pub token: bool,
     /// "Creature - Zombie Cat".
     pub types: String,
+}
+
+/// The words of a type line, sorted, without "Token".
+pub fn type_words(line: &str) -> Vec<String> {
+    let line = line.replace('\u{2014}', "-");
+    let mut v: Vec<String> = (line.split_whitespace())
+        .filter(|w| *w != "-" && *w != "Token")
+        .map(str::to_string)
+        .collect();
+    v.sort();
+    v
+}
+
+impl LandsCard {
+    /// The types of the front.
+    pub fn front_types(&self) -> &str {
+        self.types.split(" // ").next().unwrap_or("")
+    }
+    /// Whether a token is a copy of a card: one with its name and its types. (A Shapeshifter
+    /// token isn't the card named Shapeshifter, which is an artifact.)
+    pub fn copies_a_card(&self) -> bool {
+        let words = |line: &str| {
+            let mut v = type_words(line);
+            v.retain(|w| w != "Legendary");
+            v
+        };
+        let mine = words(self.front_types());
+        (mtg_data::cards().all_by_name(&self.name).iter()).any(|c| {
+            let line = c.type_line.as_deref().unwrap_or("");
+            c.is_playable_card() && words(line.split(" // ").next().unwrap_or("")) == mine
+        })
+    }
 }
 
 /// The ids of one file, by what the file is.
@@ -104,6 +136,18 @@ pub fn symbols(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_token_is_a_cards_copy_by_name_and_types() {
+        let token = |name: &str, types: &str| LandsCard {
+            name: name.into(),
+            types: types.into(),
+            token: true,
+            ..Default::default()
+        };
+        assert!(!token("Shapeshifter", "Creature - Shapeshifter").copies_a_card());
+        assert!(token("Ornithopter", "Artifact Creature - Thopter").copies_a_card());
+    }
 
     #[test]
     fn arena_symbols() {

@@ -9,13 +9,13 @@ use super::rows::HalfTurn;
 use super::{Spot, Tally};
 use mtg_engine::combat::{
     attack_declaration_legal, attack_options, attack_requirements, block_declaration_legal,
-    block_options, AttackerInfo,
+    block_options, AttackerInfo, BlockerInfo,
 };
 use mtg_engine::game::Game;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The most ways of blocking tried.
 const WAYS: usize = 400;
@@ -63,8 +63,56 @@ pub fn find(b: &Board, p: usize, ids: &[u32]) -> Vec<Option<ObjectId>> {
         .collect()
 }
 
-/// Checks the attack and the blocks of a half-turn, adding to the two tallies.
-pub fn check(world: &World, s: &Spot, attacks: &mut Tally, blocks: &mut Tally) {
+/// What a half-turn's attack and blocks add to.
+#[derive(Clone, Debug, Default)]
+pub struct Tallies {
+    pub attacks: Tally,
+    pub blocks: Tally,
+    /// The permanents with a requirement or restriction on attacks: how often each was there
+    /// for an attack, and how often the attack wasn't one it allows.
+    pub rules: Tally,
+}
+
+/// Marks what something else there may have made possible.
+pub const PERHAPS: &str = "perhaps by another card";
+
+/// Why an attacker isn't judged: no creature by itself, so an effect made it one.
+pub const ANIMATED: &str = "made a creature";
+
+/// Whether a card on the board, a spell or an ability of the half-turn, other than the
+/// creature itself, says something of what creatures have, lose, or can do in combat.
+fn another_may(world: &World, s: &Spot, creature: u32) -> bool {
+    use std::sync::OnceLock;
+    static WORDS: OnceLock<regex::Regex> = OnceLock::new();
+    let words = WORDS.get_or_init(|| {
+        let r = r"(?i)\b(gains?|ha[sd]|have|loses?|becomes?|with|without|can('t)?|copy)\b[^.]*\b(flying|reach|defender|haste|menace|shadow|abilities|attack|block(ed)?|creatures?|counters?)\b";
+        regex::Regex::new(r).unwrap()
+    });
+    let t = s.now;
+    let mut cards = (0..2)
+        .flat_map(|p| s.before.board(p).chain(t.board(p)))
+        .chain((0..2).flat_map(|p| t.instants_cast[p].iter().copied()))
+        .chain((0..2).flat_map(|p| t.killed_other[p].iter().copied()))
+        .filter(|x| *x != creature);
+    let by_card = cards.any(|x| match &world.card(x).def {
+        // Every kind of counter and keyword may be on a token we don't know.
+        None => false,
+        Some(d) => (d.faces.iter()).any(|f| words.is_match(&f.chars.rules_text)),
+    });
+    by_card
+        || (t.abilities.iter().flatten()).any(|a| match world.map.abilities.get(a) {
+            Some(text) => words.is_match(text),
+            None => false,
+        })
+}
+
+/// Checks the attack and the blocks of a half-turn, adding to the tallies.
+pub fn check(world: &World, s: &Spot, out: &mut Tallies) {
+    let Tallies {
+        attacks,
+        blocks,
+        rules,
+    } = out;
     let t = s.now;
     if t.attacked.is_empty() {
         return;
@@ -84,8 +132,9 @@ pub fn check(world: &World, s: &Spot, attacks: &mut Tally, blocks: &mut Tally) {
             None => "wasn't there before combat",
             Some(o) => {
                 let ob = b.t.g.obj(*o);
-                // Crewed.
-                if !ob.is_creature() && ob.chars.has_subtype("Vehicle") {
+                // Crewed, or with the counters it needs.
+                let ship = ["Vehicle", "Spacecraft"].map(|t| ob.chars.has_subtype(t));
+                if !ob.is_creature() && ship.contains(&true) {
                     attacks.add(&card, "", s);
                     all = false;
                     continue;
@@ -93,6 +142,7 @@ pub fn check(world: &World, s: &Spot, attacks: &mut Tally, blocks: &mut Tally) {
                 match b.t.g.can_attack(*o) {
                     true => "",
                     false if !ob.is_creature() && face_down => HIDDEN,
+                    false if !ob.is_creature() && !card.may_be_creature() => ANIMATED,
                     false if !ob.is_creature() => "not a creature",
                     false if ob.has_keyword(KeywordKind::Defender) => "defender",
                     false if ob.summoning_sick && !ob.has_keyword(KeywordKind::Haste) => {
@@ -102,7 +152,8 @@ pub fn check(world: &World, s: &Spot, attacks: &mut Tally, blocks: &mut Tally) {
                 }
             }
         };
-        attacks.add(&card, why, s);
+        let marked = mark(world, s, *id, why);
+        attacks.add(&card, &marked, s);
         match o {
             Some(o) if why.is_empty() => decl.push((*o, defender)),
             _ => all = false,
@@ -111,33 +162,46 @@ pub fn check(world: &World, s: &Spot, attacks: &mut Tally, blocks: &mut Tally) {
     if all {
         let g = &b.t.g;
         let options = attack_options(g);
-        if !attack_declaration_legal(g, &options, &decl) {
-            let why = match attack_requirements(g).is_empty() {
-                true => "the attack as a whole: a restriction",
-                false => "the attack as a whole: a requirement",
-            };
-            attacks.add_all(
-                world,
-                (b.placed.iter().filter(|(p, ..)| *p == a)).map(|(_, id, _)| *id),
-                &format!("{why}{}", culprits(g)),
-                s,
-            );
+        let legal = attack_declaration_legal(g, &options, &decl);
+        let why = match (legal, attack_requirements(g).is_empty()) {
+            (true, _) => "",
+            (false, true) => "an attack it doesn't allow",
+            (false, false) => "an attack it doesn't allow (a requirement)",
+        };
+        let sources: BTreeSet<ObjectId> =
+            (g.all_restrictions().iter().filter_map(|r| r.0)).collect();
+        for (_, id, _) in b.placed.iter().filter(|(.., o)| sources.contains(o)) {
+            rules.add(&world.card(*id), &mark(world, s, *id, why), s);
         }
     }
     check_blocks(world, s, &mut b, blocks);
 }
 
-/// The names of the permanents with a requirement or restriction on attacks, for a report.
-fn culprits(g: &Game) -> String {
-    let mut names: Vec<String> = (g.all_restrictions().iter())
-        .filter_map(|(src, ..)| src.map(|x| g.obj(x).chars.name.to_string()))
-        .collect();
-    names.sort();
-    names.dedup();
-    match names.is_empty() {
-        true => String::new(),
-        false => format!(" ({})", names.join(", ")),
+/// Why, marked when something else there may be the reason.
+fn mark(world: &World, s: &Spot, id: u32, why: &str) -> String {
+    let judged = !["", HIDDEN, ANIMATED, "unknown here"].contains(&why);
+    match judged && another_may(world, s, id) {
+        true => format!("{PERHAPS}: {why}"),
+        false => why.to_string(),
     }
+}
+
+/// Makes a permanent that fought the creature it was: a Vehicle that was crewed, a land that
+/// was animated, a Spacecraft with the charge counters it needs.
+pub fn fights(g: &mut Game, x: ObjectId) {
+    let o = &mut g.objects[x.0 as usize];
+    if o.chars.is(CardType::Creature) {
+        return;
+    }
+    match o.chars.has_subtype("Spacecraft") {
+        true => {
+            o.counters.insert("charge".into(), 20);
+        }
+        false => {
+            o.base.card_types.insert(CardType::Creature);
+        }
+    }
+    g.dirty = true;
 }
 
 /// Puts the attackers in combat.
@@ -162,6 +226,26 @@ pub fn set_attack(g: &mut Game, attackers: &[ObjectId]) {
             band: None,
             defending_player: Some(defender),
         });
+    }
+    g.dirty = true;
+    g.recompute();
+}
+
+/// Puts the blockers in combat, each blocking the attacker beside it.
+pub fn set_blocks(g: &mut Game, blocks: &[(ObjectId, ObjectId)]) {
+    let Some(c) = g.combat.as_mut() else { return };
+    c.blockers_declared = true;
+    for (blocker, attacker) in blocks {
+        c.declared_blockers.push(*blocker);
+        c.blockers.push(BlockerInfo {
+            id: *blocker,
+            blocking: vec![*attacker],
+            declared: true,
+        });
+        for a in c.attackers.iter_mut().filter(|a| a.id == *attacker) {
+            a.blocked = true;
+            a.blockers.push(*blocker);
+        }
     }
     g.dirty = true;
     g.recompute();
@@ -196,12 +280,8 @@ fn check_blocks(world: &World, s: &Spot, b: &mut Board, blocks: &mut Tally) {
     ) else {
         return;
     };
-    // A Vehicle that fought was crewed.
     for x in attackers.iter().chain(&blockers) {
-        let o = &mut b.t.g.objects[x.0 as usize];
-        if !o.chars.is(CardType::Creature) {
-            o.base.card_types.insert(CardType::Creature);
-        }
+        fights(&mut b.t.g, *x);
     }
     b.to_step(a, Step::DeclareBlockers);
     set_attack(&mut b.t.g, &attackers);
@@ -223,7 +303,7 @@ fn check_blocks(world: &World, s: &Spot, b: &mut Board, blocks: &mut Tally) {
             false => "",
         };
         fine &= why.is_empty();
-        blocks.add(&world.card(*id), why, s);
+        blocks.add(&world.card(*id), &mark(world, s, *id, why), s);
     }
     for (i, id) in t.blocked.iter().enumerate() {
         let why = match can.iter().any(|v| v.contains(&blocked[i])) {
@@ -231,7 +311,7 @@ fn check_blocks(world: &World, s: &Spot, b: &mut Board, blocks: &mut Tally) {
             false => "was blocked by what can't block it",
         };
         fine &= why.is_empty();
-        blocks.add(&world.card(*id), why, s);
+        blocks.add(&world.card(*id), &mark(world, s, *id, why), s);
     }
     if fine && !some_way(g, PlayerId(d as u8), &blockers, blocked, &can) {
         let ids = t.blocked.iter().chain(&t.blocking).copied();

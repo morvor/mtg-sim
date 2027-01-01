@@ -5,7 +5,7 @@
 //! an effect did to them. A board built here has every permanent untapped and as printed.
 //! What that leaves out is noise, which is why the checks count per card over many games.
 
-use super::ids::LandsCard;
+use super::ids::{type_words, LandsCard};
 use super::texts;
 use crate::arena::cards::CardMap;
 use mtg_engine::card::{CardDb, CardDef};
@@ -155,10 +155,10 @@ impl World {
     }
 
     /// The ids looked up that are no card here, with why.
-    pub fn unknown(&self) -> Vec<(u32, String)> {
+    pub fn unknown(&self) -> Vec<(u32, String, &'static str)> {
         let cards = self.cards.lock().unwrap();
         let mut out: Vec<_> = (cards.values())
-            .filter_map(|c| Some((c.id, format!("{}: {}", c.name, c.problem?))))
+            .filter_map(|c| Some((c.id, c.name.clone(), c.problem?)))
             .collect();
         out.sort();
         out
@@ -267,19 +267,9 @@ fn stand_in(card: &Card) -> Characteristics {
 /// A token, by its name and types, when they say what it is: a token named after a card is a
 /// copy of it, and our card data's tokens with the name and types are all alike.
 fn token_card(id: u32, l: &LandsCard) -> Card {
-    let front = l.types.split(" // ").next().unwrap_or("");
-    let words = |s: &str| {
-        let s = s.replace('\u{2014}', "-");
-        let mut v: Vec<String> = (s.split_whitespace().filter(|w| *w != "-"))
-            .filter(|w| *w != "Token")
-            .map(str::to_string)
-            .collect();
-        v.sort();
-        v
-    };
-    let types = words(front);
+    let types = type_words(l.front_types());
     let named = mtg_data::cards().all_by_name(&l.name);
-    if named.iter().any(|c| c.is_playable_card()) {
+    if l.copies_a_card() {
         if let Some(def) = CardDb::global().get(&l.name) {
             if def.is_fully_supported() {
                 return Card {
@@ -296,7 +286,7 @@ fn token_card(id: u32, l: &LandsCard) -> Card {
     }
     let same: Vec<_> = (named.iter())
         .filter(|c| c.layout == "token")
-        .filter(|c| words(c.type_line.as_deref().unwrap_or("")) == types)
+        .filter(|c| type_words(c.type_line.as_deref().unwrap_or("")) == types)
         .collect();
     let looks = |c: &mtg_data::scryfall::ScryfallCard| {
         (

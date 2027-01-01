@@ -8,8 +8,9 @@ use mtg_engine::types::*;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
-/// The most answers tried to one decision.
+/// The most answers tried to one decision, and the most objects tried one by one.
 const WIDTH: usize = 16;
+const OBJECTS: usize = 48;
 
 #[derive(Default)]
 struct Path {
@@ -49,7 +50,7 @@ fn answers(d: &Decision) -> Vec<Answer> {
         let (min, max) = (min as usize, (max as usize).min(of.len()));
         let mut v: Vec<Answer> = Vec::new();
         if min <= 1 && max >= 1 {
-            v.extend(of.iter().take(WIDTH).map(|e| Answer::Entities(vec![*e])));
+            v.extend((of.iter().take(OBJECTS)).map(|e| Answer::Entities(vec![*e])));
         }
         v.extend(
             (min.max(2)..=max)
@@ -153,6 +154,20 @@ pub fn with_attack(g: &Game, attack: Vec<(ObjectId, Entity)>, see: impl FnOnce(&
     });
     g.settle();
     see(&g);
+}
+
+/// Goes from a main phase through combat, where `attack` is declared, to the end step, and
+/// hands the game to `see` at each step where something may trigger.
+pub fn through_turn(g: &Game, attack: Vec<(ObjectId, Entity)>, mut see: impl FnMut(&Game)) {
+    let mut g = g.clone();
+    set_walkers(&mut g, &Arc::default(), &attack);
+    for step in [Step::BeginningOfCombat, Step::DeclareAttackers, Step::End] {
+        g.run_until(60, |g| {
+            g.turn.step == step && g.turn.stage == Stage::Priority
+        });
+        g.settle();
+        see(&g);
+    }
 }
 
 /// Runs `act` on copies of a game, at most `budget` times, and hands each result to `see`

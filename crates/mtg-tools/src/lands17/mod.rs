@@ -81,7 +81,7 @@ pub struct Seen {
 }
 
 /// How many half-turns are kept for each thing counted.
-const KEPT: usize = 8;
+const KEPT: usize = 6;
 
 impl Seen {
     fn add(&mut self, s: &Spot) {
@@ -155,8 +155,7 @@ pub struct Results {
     pub half_turns: usize,
     pub paid: costs::Paid,
     pub triggers: triggers::Triggers,
-    pub attacks: Tally,
-    pub blocks: Tally,
+    pub combat: combat::Tallies,
     /// Panics of a check, by message.
     pub panics: BTreeMap<String, usize>,
 }
@@ -172,8 +171,9 @@ impl Results {
             }
         }
         self.triggers.merge(o.triggers);
-        self.attacks.merge(o.attacks);
-        self.blocks.merge(o.blocks);
+        self.combat.attacks.merge(o.combat.attacks);
+        self.combat.rules.merge(o.combat.rules);
+        self.combat.blocks.merge(o.combat.blocks);
         for (m, n) in o.panics {
             *self.panics.entry(m).or_default() += n;
         }
@@ -208,7 +208,7 @@ pub fn parse_args(args: &[String]) -> Option<Args> {
         triggers: false,
         combat: false,
         every: 1,
-        enough: 40,
+        enough: 10,
         jobs: 3,
         min: 3,
         ids: PathBuf::from("data/cache/17lands"),
@@ -293,7 +293,7 @@ pub fn check_game(world: &World, a: &Args, at: &str, g: &rows::Game, out: &mut R
                 }
             }
             if a.combat {
-                combat::check(world, &s, &mut out.attacks, &mut out.blocks);
+                combat::check(world, &s, &mut out.combat);
             }
             if a.triggers {
                 triggers::check(world, &s, &mut out.triggers, a.enough);
