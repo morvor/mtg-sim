@@ -333,6 +333,18 @@ pub fn own_choice(ctx: &mut Ctx, set: impl FnOnce(&mut crate::object::Choices)) 
     }
 }
 
+/// Notes a choice that an instruction of its own made for the source of `ctx`, as
+/// [`make_choice`] does: for the object, for the abilities linked to the one that made it
+/// (CR 607.2d), and for the delayed or reflexive ability that `ctx` may be one of ([`own_choice`]).
+pub fn note_choice(g: &mut Game, ctx: &mut Ctx, set: impl Fn(&mut crate::object::Choices)) {
+    let Some(src) = ctx.source else { return };
+    let o = &mut g.objects[src.0 as usize];
+    set(&mut o.choices);
+    set(o.linked_choices.entry(ctx.link).or_default());
+    own_choice(ctx, set);
+    g.dirty = true;
+}
+
 /// Whether the card name being chosen is for another ability to refer to: chosen by a
 /// triggered or activated ability that doesn't itself mention the chosen name (Medomai's
 /// Prophecy's second chapter, for its third). One that does ("Choose a card name, then reveal
@@ -630,6 +642,26 @@ pub fn lock_filter(g: &Game, f: &mut crate::ability::Filter, ctx: &Ctx) {
         _ => return,
     };
     *f = chosen.unwrap_or_else(|| Filter::not(Filter::Any));
+}
+
+/// A static ability's restriction on spells, abilities or permanents ("can't be cast", "can't be
+/// activated", "can't attack you", "don't untap") with what it says of a choice ("spells with the
+/// chosen name can't be cast") replaced by what was chosen for the ability linked to it, in `ctx`
+/// (CR 607.2d): a restriction is checked without the ability it's of. If nothing was chosen for
+/// that ability, it restricts nothing (CR 607.5a), whatever was chosen for another ability of the
+/// object.
+pub fn bind_restriction(g: &Game, r: &mut crate::ability::Restriction, ctx: &Ctx) {
+    use crate::ability::Restriction;
+    if let Restriction::CantCast { what: f, .. }
+    | Restriction::CantPlayLandCards { what: f, .. }
+    | Restriction::CantActivate { sources: f, .. }
+    | Restriction::CantAttackPlayer { attackers: f, .. }
+    | Restriction::DoesntUntap(f) = r
+    {
+        if ctx.link != 0 && filter_mentions_choice(f) {
+            lock_filter(g, f, ctx);
+        }
+    }
 }
 
 /// Marker text on a granted protection keyword: "This effect doesn't remove [this
@@ -1022,7 +1054,7 @@ impl crate::kw::KeywordRules for ChosenList {
                         .subtypes
                         .retain(|s| !subtype_lists().land.contains(s.as_str()));
                     chars.subtypes.push(t);
-                    chars.abilities.clear();
+                    chars.lose_all_abilities();
                 }
                 true
             }
