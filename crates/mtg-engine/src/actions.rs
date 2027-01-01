@@ -860,6 +860,7 @@ impl Game {
             // Choices made as it entered (CR 614.12a) or while it was cast are the
             // permanent's choices (CR 607.2d), still linked to the abilities that made
             // them.
+            crate::acquired_links::entered(self, old_id, new_id);
             let ch = self.obj(old_id).choices.clone();
             let linked = self.obj(old_id).linked_choices.clone();
             let n = &mut self.objects[new_id.0 as usize];

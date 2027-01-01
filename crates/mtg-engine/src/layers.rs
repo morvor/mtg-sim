@@ -2151,7 +2151,13 @@ impl Game {
                 }
                 match &s.effect {
                     StaticEffect::Continuous { .. } => {}
-                    StaticEffect::Restriction(r) => st.restrictions.push((id, ctl, r.clone())),
+                    StaticEffect::Restriction(r) => {
+                        let mut r = r.clone();
+                        let mut ctx = Ctx::new(Some(id), ctl);
+                        ctx.link = a.link;
+                        crate::choices::bind_restriction(self, &mut r, &ctx);
+                        st.restrictions.push((id, ctl, r))
+                    }
                     StaticEffect::CostModifier(c) => {
                         crate::kw::offered_costs::collect(
                             &mut st.offered_alt_costs,
@@ -2674,7 +2680,7 @@ pub fn apply_mod(
         }
         Modification::FullTextOf(sel) => {
             if let Some(t) = g.eval_sel_objects(sel, ctx).first() {
-                crate::text_change::take_full_text(c, &g.obj(*t).base);
+                crate::text_change::take_full_text(g, c, _target, *t, ctx.source);
             }
         }
         Modification::AddText { abilities, text } => {

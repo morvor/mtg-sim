@@ -365,7 +365,18 @@ pub fn is_nonlegendary_creature_name(n: &str) -> bool {
 /// follows its new mana cost and color indicator (CR 202.2). A card with no mana cost (Dryad
 /// Arbor) leaves the object none too, so its mana value is 0 and its colors are only the
 /// card's (register `full-text-undefined-mana-cost`).
-pub fn take_full_text(c: &mut Characteristics, of: &Characteristics) {
+///
+/// The abilities are those of that card, `from`: with the text of another card, even one of the
+/// same name, `target` has new instances of them (CR 602.5c, 607.5a; register
+/// `full-text-of-another-card-gives-new-abilities`; [`crate::ability_grants::in_text_of`]).
+pub fn take_full_text(
+    g: &Game,
+    c: &mut Characteristics,
+    target: ObjectId,
+    from: ObjectId,
+    granter: Option<ObjectId>,
+) {
+    let of = &g.obj(from).base;
     c.name = of.name.clone();
     c.all_creature_names = of.all_creature_names;
     c.mana_cost = of.mana_cost.clone();
@@ -374,7 +385,7 @@ pub fn take_full_text(c: &mut Characteristics, of: &Characteristics) {
     c.supertypes = of.supertypes;
     c.card_types = of.card_types;
     c.subtypes = of.subtypes.clone();
-    c.abilities = of.abilities.clone();
+    c.abilities = crate::ability_grants::in_text_of(g, target, from, granter, &of.abilities);
     c.rules_text = of.rules_text.clone();
     c.power = of.power;
     c.toughness = of.toughness;

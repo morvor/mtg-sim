@@ -104,6 +104,40 @@ pub fn link(g: &Game, target: ObjectId, key: LinkKey) -> u16 {
     l
 }
 
+/// The object `old` has become `new` as it entered the battlefield. The links it had as it
+/// would exist there (CR 614.12) are the permanent's, so that the choices made for its
+/// abilities before it entered are found by the abilities linked to them (CR 607.2d).
+pub(crate) fn entered(g: &Game, old: ObjectId, new: ObjectId) {
+    let same = |o: ObjectId| if o == old { new } else { o };
+    let mut t = g.acquired_links.table();
+    let Some(issued) = t.issued.get(&old).copied() else {
+        return;
+    };
+    let of_old: Vec<(LinkKey, u16)> = (t.links.iter())
+        .filter(|((o, _), _)| *o == old)
+        .map(|((_, k), l)| (*k, *l))
+        .collect();
+    for (key, l) in of_old {
+        let key = match key {
+            LinkKey::Given { source, link } => LinkKey::Given {
+                source: same(source),
+                link,
+            },
+            LinkKey::Gained {
+                granter,
+                from,
+                link,
+            } => LinkKey::Gained {
+                granter: granter.map(same),
+                from: same(from),
+                link,
+            },
+        };
+        t.links.insert((new, key), l);
+    }
+    t.issued.insert(new, issued);
+}
+
 /// The links `id` has an ability with or keeps data under.
 fn in_use(g: &Game, id: ObjectId) -> std::collections::BTreeSet<u16> {
     let o = g.obj(id);
