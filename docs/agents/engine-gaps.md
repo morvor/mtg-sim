@@ -3465,11 +3465,6 @@ All S, and older than the item.
   reference's input has a fixed number and kind, so groups with Spark Double, Moritte of the Frost, Dominion Saboteur or Undercover Operative are counted as
   skipped (`crates/mtg-replace-compare/README.md`). The number for the choice made could be taken from the log once the copy is chosen.
 
-## Left by rulesguru-6 (Dec 30)
-
-- **Eight questions not fetched**: 6477, 6514, 6670, 6886, 7167, 7233, 7419 and 7758 (the site refused further requests, HTTP 429). They stay
-  `open` in `docs/rulesguru/index.tsv` and in batch `rg-11`; how to ask for them: `docs/agents/items/rulesguru.md`.
-
 ## Left by mana-payment-question (Dec 30, reviewed Jan 1)
 
 - **What convoke, improvise and delve pay is settled before the payments are offered** (S-M): the player is asked first what to tap or exile, then which
@@ -3611,6 +3606,12 @@ Each was worked out by an investigator and checked by a skeptic against the CR, 
   rulings of Solemnity, Suncleanser, Blightbeetle and Blossombind let a player choose a replacement that can't be carried out, and have to be named).
 - Entries and tests without an engine change: Koh, the Face Stealer (98%); Corpse Augur with dredge (90%); Savage Beating outside combat (75%; its row says `out-of-scope`); Arena of Glory under Damping Sphere (95%); a note for The Madcap Jester; and
   Dunks' post in `impossible-choice-options-not-offered` and `unenterable-aura-not-chosen` quoted whole (D 3mfdd6vejtk24: "That seems like an oversight to me that we should fix").
+
+## Left by rulesguru-7, second half (Jan 1)
+
+- **The hidden-cards property leaves out the face-down components of a face-up merged permanent** (XS; older; `crates/mtg-api/src/hidden.rs`, `hidden_variant`).
+  It exchanges the cards of face-down permanents, spells and exiled cards with cards of a library and looks whether anything a player is shown changes, but
+  doesn't do so for a card that lies face down under one that mutated onto it, so it wouldn't notice if that card were shown.
 
 ## Found by deep-review-jan1-a (Jan 1), older than the item
 

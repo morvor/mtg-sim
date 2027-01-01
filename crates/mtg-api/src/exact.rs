@@ -1176,16 +1176,13 @@ fn candidates(g: &Game, p: PlayerId) -> Vec<Candidate> {
         if !o.face_down || o.phased_out {
             continue;
         }
-        let printed = o.card.as_ref().map(|c| c.front().chars.clone());
-        let cost = printed.as_ref().and_then(|c| {
-            c.keywords()
-                .into_iter()
-                .find(|k| matches!(k.kind, KeywordKind::Morph | KeywordKind::Disguise))
-                .map(|k| k.kind)
-        });
-        let text = printed
-            .as_ref()
-            .map_or(String::new(), |c| c.rules_text.to_lowercase());
+        // The card's own, or those the token was created with (CR 111.3).
+        let printed = mtg_engine::facedown::revealed_characteristics(g, *id);
+        let has_cost = printed
+            .keywords()
+            .into_iter()
+            .any(|k| matches!(k.kind, KeywordKind::Morph | KeywordKind::Disguise));
+        let text = printed.rules_text.to_lowercase();
         let mut r = Reasons::default();
         if o.controller != p {
             r.hard.push("another player's face-down permanent (116.2b)");
@@ -1202,17 +1199,12 @@ fn candidates(g: &Game, p: PlayerId) -> Vec<Candidate> {
         let nonmana = ["morph—", "disguise—"].iter().any(|w| text.contains(w));
         out.push(Candidate {
             action: Action::Special(SpecialAction::TurnFaceUp { obj: *id }),
-            subject: format!(
-                "turn face up {}",
-                printed
-                    .as_ref()
-                    .map_or("a token".into(), |c| c.name.to_string())
-            ),
+            subject: format!("turn face up {}", printed.name),
             text: String::new(),
             permanent: false,
             reasons: r,
             other_cost: nonmana,
-            judged: cost.is_some(),
+            judged: has_cost,
         });
     }
     let objects = g
@@ -1753,6 +1745,34 @@ mod tests {
             assert_eq!(t.g.legal_actions(P0).contains(&turn), !humility);
             let found = check(&t.g, P0, &mut Summary::default());
             assert!(found.is_empty(), "{humility}");
+        }
+    }
+
+    /// Cackling Counterpart's copy of Battering Craghorn has its morph cost, {1}{R}{R}, and
+    /// Backslide turns it face down.
+    #[test]
+    fn a_face_down_tokens_morph_cost_is_judged_as_a_cards_is() {
+        cr!("702.37e", "111.3", "116.2b");
+        for (mountains, possible) in [(3, true), (2, false)] {
+            let mut t = TestGame::new(2);
+            t.lands(P0, "Island", 5);
+            let craghorn = t.battlefield(P0, "Battering Craghorn");
+            let copy = t.hand(P0, "Cackling Counterpart");
+            t.cast(P0, copy).target(craghorn).go();
+            t.resolve_all();
+            let token = t.g.permanents().find(|o| o.is_token()).unwrap().id;
+            let backslide = t.hand(P0, "Backslide");
+            t.cast(P0, backslide).target(token).go();
+            t.resolve_all();
+            t.lands(P0, "Mountain", mountains);
+            t.g.recompute();
+            t.g.turn.priority = Some(P0);
+            let turn = Action::Special(SpecialAction::TurnFaceUp { obj: token });
+            assert_eq!(t.g.legal_actions(P0).contains(&turn), possible);
+            let known = candidates(&t.g, P0);
+            assert!(known.iter().any(|c| c.action == turn && c.judged));
+            let found = check(&t.g, P0, &mut Summary::default());
+            assert!(found.is_empty(), "{mountains} Mountains");
         }
     }
 

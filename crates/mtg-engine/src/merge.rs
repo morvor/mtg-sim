@@ -14,7 +14,7 @@
 //! [`found_objects`]). Stickers on it stay with only one of the objects it becomes, chosen by
 //! its owner (CR 123.5c).
 
-use crate::ability::{vars, Condition, Effect, Filter, LibraryPosition, Sel, Var};
+use crate::ability::{vars, Ability, Condition, Effect, Filter, LibraryPosition, Sel, Var};
 use crate::card::{CardDb, CardDef};
 use crate::copy_rules::asks_for_cards;
 use crate::eval::Ctx;
@@ -86,6 +86,10 @@ fn new_component(g: &mut Game, obj: ObjectId) -> ObjectId {
     };
     let c = &mut g.objects[id.0 as usize];
     c.face_down = o.face_down;
+    // What made it face down, which its characteristics go by (CR 708.2).
+    if o.face_down {
+        c.choices.text = o.choices.text.clone();
+    }
     // CR 903.3: the commander designation is an attribute of the card; a choice made
     // for it before the game follows it (CR 607.2p).
     c.is_commander = o.is_commander;
@@ -160,25 +164,34 @@ fn is_covered(g: &Game, id: ObjectId, c: ObjectId) -> bool {
 }
 
 /// What the component `c` contributes to the merged permanent `id` in layer 1a: its own
-/// characteristics (those of its prototype if it was cast prototyped, CR 719.3b), without the
-/// abilities if it's face down under a face-up component.
+/// characteristics (those of its prototype if it was cast prototyped, CR 719.3b), with only the
+/// abilities it has face down if it's face down under a face-up component.
 fn contribution(g: &Game, id: ObjectId, c: ObjectId) -> Characteristics {
     let mut chars = component_chars(g, c);
     let o = g.obj(c);
     chars.printed = o.card.clone().map(crate::card::PrintedCard);
     crate::kw::prototype::component_characteristics(o, &mut chars);
     if is_covered(g, id, c) {
-        cover(&mut chars);
+        cover(g, c, &mut chars);
     }
     chars
 }
 
-/// Takes away all abilities a component would give the permanent, those of the other side of a
-/// flip card too ([`crate::flip::abilities_under`]).
-fn cover(c: &mut Characteristics) {
-    c.abilities.clear();
-    c.printed = None;
-    c.room_beneath = None;
+/// Takes away all abilities the face-down component `c` would give the permanent, those of the
+/// other side of a flip card too ([`crate::flip::abilities_under`]), but for those it has face
+/// down.
+fn cover(g: &Game, c: ObjectId, chars: &mut Characteristics) {
+    chars.abilities = abilities_face_down(g, c);
+    chars.printed = None;
+    chars.room_beneath = None;
+}
+
+/// The abilities the component `c` has face down: those listed by what made it face down (CR
+/// 708.2), which is ward {2} for a card cast with disguise or cloaked (CR 702.168a, 701.58a;
+/// register `a-disguised-or-cloaked-component-gives-ward`) and nothing otherwise.
+fn abilities_face_down(g: &Game, c: ObjectId) -> Vec<Ability> {
+    let kind = g.obj(c).choices.text.as_deref().unwrap_or("");
+    crate::facedown::kind_characteristics(kind).abilities
 }
 
 /// One merge as layer 1a applies it: "a copiable effect whose timestamp is the time the objects
@@ -250,8 +263,10 @@ pub(crate) fn apply_merge(g: &mut Game, m: &Merge) {
 pub(crate) fn cover_copy(g: &mut Game, id: ObjectId, at: Timestamp) {
     let there = |c: &&ObjectId| g.obj(**c).merged_at.is_none_or(|t| t <= at);
     let top = g.obj(id).merged_with.iter().find(there).copied();
-    if top.is_some_and(|c| is_covered(g, id, c)) {
-        cover(&mut g.objects[id.0 as usize].chars);
+    if let Some(c) = top.filter(|c| is_covered(g, id, *c)) {
+        let mut chars = std::mem::take(&mut g.objects[id.0 as usize].chars);
+        cover(g, c, &mut chars);
+        g.objects[id.0 as usize].chars = chars;
     }
 }
 
@@ -293,8 +308,13 @@ fn refresh(g: &mut Game, id: ObjectId) {
     let mut base = component_chars(g, top);
     base.abilities = comps
         .iter()
-        .filter(|c| !is_covered(g, id, **c))
-        .flat_map(|c| component_chars(g, *c).abilities)
+        .flat_map(|c| {
+            if is_covered(g, id, *c) {
+                abilities_face_down(g, *c)
+            } else {
+                component_chars(g, *c).abilities
+            }
+        })
         .collect();
     let t = g.obj(top);
     let (card, kind, face, face_down) = (t.card.clone(), t.kind, t.face, t.face_down);
@@ -419,13 +439,18 @@ pub fn cant_turn_face_up(g: &Game, id: ObjectId) -> bool {
 }
 
 /// CR 731.2f: a merged permanent turned face down has each of its face-up components
-/// turned face down; turned face up, each face-down component turned face up.
+/// turned face down; turned face up, each face-down component turned face up. Either way
+/// nothing lists characteristics for the components turned (CR 708.2a).
 pub fn turned_face(g: &mut Game, id: ObjectId, face_down: bool) {
     if !is_merged(g, id) {
         return;
     }
     for c in physical_components(g, id) {
-        g.objects[c.0 as usize].face_down = face_down;
+        let c = &mut g.objects[c.0 as usize];
+        if c.face_down != face_down {
+            c.face_down = face_down;
+            c.choices.text = None;
+        }
     }
     refresh(g, id);
 }

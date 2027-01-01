@@ -2636,7 +2636,7 @@ pub fn effect(l: &str, b: &mut Builder) -> Option<Effect> {
         }
         return Some(Effect::CastCard {
             who: PlayerRef::You,
-            what: Sel::This,
+            what: crate::oracle::effects::in_your_graveyard(Sel::This),
             free: p.free,
             optional: true,
         });

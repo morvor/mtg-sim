@@ -27,6 +27,7 @@ fn prowess_pumps_on_noncreature_spell() {
 #[test]
 fn prowess_resolves_first_and_even_if_the_spell_is_countered() {
     cr!("702.108a");
+    rulesguru!(6514);
     ruling!(
         "Monastery Swiftspear",
         "Once it triggers, prowess isn't connected to the spell that caused it to trigger."

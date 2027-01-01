@@ -1586,7 +1586,7 @@ pub fn this_way_sel(r: &str, b: &Builder) -> Option<(Sel, String)> {
     if head.ends_with(" revealed") && b.sentences == 0 {
         return None;
     }
-    let (noun, mut var, extra) = verbs
+    let (noun, var, extra) = verbs
         .iter()
         .find_map(|(v, var, extra)| head.strip_suffix(v).map(|n| (n, *var, extra.clone())))?;
     // "You and defending player each discard a card or sacrifice a permanent. You draw a
@@ -1621,10 +1621,10 @@ pub fn this_way_sel(r: &str, b: &Builder) -> Option<(Sel, String)> {
         if let Some(n) = noun.strip_suffix(p) {
             parts.push(Filter::ControlledBy(rel?));
             noun = n;
-            if var == vars::IT && head.contains(" put into ") {
-                var = DESTROYED;
-            }
-            if var != DESTROYED && var != vars::SACRIFICED && var != vars::TAPPED {
+            // (Those put into a graveyard: see `from` below.)
+            let put_there = head.contains(" put into ") && head.contains("graveyard");
+            let kept = [DESTROYED, vars::SACRIFICED, vars::TAPPED];
+            if !kept.contains(&var) && !(var == vars::IT && put_there) {
                 return None;
             }
         }
