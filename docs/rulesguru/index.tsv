@@ -49,7 +49,7 @@ id	status	ref	note
 57	open		
 58	covered	tests/rulings/r_residue_counters_permanents.rs::quarantine_field_returns_cards_when_its_owner_leaves_the_game	The exiled cards return as the player who controlled the enchantment leaves the game
 59	open		
-60	differs	tests/rulings/rulesguru_rg12a_permanents.rs::a_card_exiled_until_a_phased_out_permanent_leaves_returns_as_its_owner_leaves; interp:exiled-until-a-phased-out-permanent-leaves-the-game	RulesGuru: the card stays exiled, as nothing sees a phased-out permanent leave (702.26b). Here it returns: by 702.26k the permanent leaves the game and only triggers don't see it, and the return isn't an ability (provisional)
+60	agrees	tests/rulings/rulesguru_rg12a_permanents.rs::a_card_exiled_until_a_permanent_leaves_stays_exiled_if_that_left_the_game_phased_out; interp:exiled-until-a-phased-out-permanent-leaves-the-game	It stays exiled: a phased-out permanent that leaves the game with its owner doesn't "leave the battlefield" (glossary; 400.11, 702.26k). The engine returned it, later
 61	open		
 62	agrees	tests/rulings/rulesguru_rg11a_replacements.rs::umbra_armor_saves_a_creature_incendiary_flow_would_exile; interp:destruction-replacements-before-zone-change-replacements	The Aura is destroyed and the creature stays: the destruction comes before the zone change it contains
 63	open		

@@ -237,8 +237,8 @@ struct Needs {
     /// It's on the battlefield and phased in (a "for as long as" duration can't see a
     /// phased-out permanent, CR 702.26f).
     present: bool,
-    /// It's on the battlefield, phased in or out ("until ~ leaves the battlefield":
-    /// phasing out isn't leaving, CR 702.26d).
+    /// It hasn't left the battlefield ("until ~ leaves the battlefield": phasing out isn't
+    /// leaving, CR 702.26d).
     remains: bool,
 }
 
@@ -314,8 +314,12 @@ fn ability_of(g: &Game, ctx: &Ctx) -> Option<(ObjectId, ObjectId)> {
 /// Whether the source `src` now is as `n` requires for `controller`.
 fn holds_now(g: &Game, src: ObjectId, n: Needs, controller: PlayerId) -> bool {
     let o = g.obj(src);
-    g.is_live(src)
-        && o.zone == Zone::Battlefield
+    let there = if n.remains {
+        !crate::until::has_left_battlefield(g, src)
+    } else {
+        g.is_live(src) && o.zone == Zone::Battlefield
+    };
+    there
         && (!n.present || !o.phased_out)
         && (!n.control || o.controller == controller)
         && (!n.tapped || o.tapped)

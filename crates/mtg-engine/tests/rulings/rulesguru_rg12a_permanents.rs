@@ -20,8 +20,8 @@ use mtg_engine::types::*;
 use mtg_engine::*;
 
 #[test]
-fn a_card_exiled_until_a_phased_out_permanent_leaves_returns_as_its_owner_leaves() {
-    cr!("610.3", "610.3c", "702.26k", "800.4a");
+fn a_card_exiled_until_a_permanent_leaves_stays_exiled_if_that_left_the_game_phased_out() {
+    cr!("400.11", "610.3", "610.3c", "702.26k", "800.4a");
     interp!("exiled-until-a-phased-out-permanent-leaves-the-game");
     rulesguru!(60);
     for phased in [true, false] {
@@ -45,8 +45,21 @@ fn a_card_exiled_until_a_phased_out_permanent_leaves_returns_as_its_owner_leaves
         t.settle();
         assert!(t.has_lost(P0));
         assert!(!t.g.is_live(snare));
-        assert_eq!(t.zone(envoy), Zone::Battlefield, "{phased}");
-        assert_eq!(t.obj_now(envoy).controller, P1);
+        if !phased {
+            assert_eq!(t.zone(envoy), Zone::Battlefield);
+            assert_eq!(t.obj_now(envoy).controller, P1);
+            continue;
+        }
+        // It stays in exile, whatever happens later.
+        assert_eq!(t.zone(envoy), Zone::Exile);
+        for p in [P1, P2, P1] {
+            t.library_top(p, "Wastes");
+            t.advance_to(p, Step::PrecombatMain);
+            let bears = t.enter(p, "Grizzly Bears");
+            t.g.destroy(bears, None);
+            t.settle();
+            assert_eq!(t.zone(envoy), Zone::Exile);
+        }
     }
 }
 
@@ -90,7 +103,7 @@ fn a_trampler_assigns_lethal_damage_to_a_blocker_protected_from_it() {
 
 #[test]
 fn a_creature_saved_by_umbra_armor_wasnt_destroyed_this_way() {
-    cr!("608.2c", "702.89a");
+    cr!("608.2c", "614.6", "702.89a");
     rulesguru!(110);
     for others in [0, 1] {
         let mut t = game(&["Lizard Warrior", "Crab Umbra", "Overwhelming Forces"]);
@@ -169,6 +182,7 @@ fn an_equip_ability_attaches_equipment_another_player_has_taken() {
 #[test]
 fn the_crocodile_doesnt_notice_its_last_companion_being_devoured() {
     cr!("603.6d", "603.8", "702.82a");
+    interp!("done-as-a-permanent-enters-is-part-of-its-entering");
     rulesguru!(227);
     let mut t = game(&["Gorger Wurm", "Emperor Crocodile", "Curio Vendor"]);
     let crocodile = t.battlefield(P0, "Emperor Crocodile");
@@ -379,7 +393,7 @@ fn withengar_returns_with_undying_as_elbrus() {
 
 #[test]
 fn a_wolf_copy_with_another_name_is_in_no_band_with_the_wolf() {
-    cr!("702.22c", "707.2");
+    cr!("702.22c", "707.2", "707.9b");
     rulesguru!(620);
     let mut t = game(&[
         "Mirror Gallery",
@@ -431,7 +445,7 @@ fn a_wolf_copy_with_another_name_is_in_no_band_with_the_wolf() {
 
 #[test]
 fn a_land_turned_into_a_frog_phases_in_as_a_frog() {
-    cr!("514.2", "702.26f", "702.26g");
+    cr!("303.4m", "514.2", "702.26f", "702.26g");
     ruling!(
         "Frogify",
         "Frogify may enchant a permanent that is only temporarily a creature, such as a Vehicle. If this happens, Frogify's effect causes the enchanted permanent to remain a 1/1 blue Frog creature even after the temporary effect expires."

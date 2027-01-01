@@ -1145,7 +1145,7 @@ impl Game {
             }),
             // Phasing out isn't leaving the battlefield (CR 702.26d).
             Duration::UntilSourceLeavesBattlefield => {
-                source.is_none_or(|s| !self.is_live(s) || self.obj(s).zone != Zone::Battlefield)
+                source.is_none_or(|s| crate::until::has_left_battlefield(self, s))
             }
             Duration::WhileYouControlSource => source.is_none_or(|s| {
                 !self.is_live(s)

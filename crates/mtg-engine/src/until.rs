@@ -43,15 +43,27 @@ pub struct UntilEffect {
     pub phase_in_tapped: bool,
 }
 
+/// Whether a permanent has left the battlefield: it was moved to another zone, or it was
+/// phased in as it left the game with its owner (CR 603.6c; glossary, "Leaves the
+/// Battlefield"). One that left the game phased out (CR 702.26k) hasn't, and never will, so
+/// what lasts "until it leaves the battlefield" doesn't end
+/// (`exiled-until-a-phased-out-permanent-leaves-the-game`).
+pub(crate) fn has_left_battlefield(g: &Game, id: ObjectId) -> bool {
+    let o = g.obj(id);
+    match o.next {
+        None if o.zone == Zone::Nowhere => !o.phased_out,
+        None => o.zone != Zone::Battlefield,
+        Some(_) => true,
+    }
+}
+
 /// Whether the event an "until" effect waits for has happened (or had already happened
 /// when the effect would start, CR 610.3a–b, 610.4b–c).
 fn ended(g: &Game, source: Option<ObjectId>, controller: PlayerId, until: &UntilEvent) -> bool {
     match until {
-        UntilEvent::SourceLeavesBattlefield | UntilEvent::TargetLeavesBattlefield(_) => source
-            .is_none_or(|s| {
-                let o = g.obj(s);
-                !g.is_live(s) || o.zone != Zone::Battlefield
-            }),
+        UntilEvent::SourceLeavesBattlefield | UntilEvent::TargetLeavesBattlefield(_) => {
+            source.is_none_or(|s| has_left_battlefield(g, s))
+        }
         // The events not yet processed (`check_untils` runs as they're flushed).
         // "until you roll a 3 or less while rolling to visit your Attractions".
         UntilEvent::YouRollToVisitAtMost(n) => g.events.iter().any(|e| {
