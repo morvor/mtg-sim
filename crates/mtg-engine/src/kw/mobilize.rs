@@ -87,40 +87,22 @@ impl KeywordRules for Mobilize {
     }
 
     /// Creates the tokens tapped and attacking, each attacking what its controller chooses
-    /// (CR 508.4).
+    /// (CR 508.4), all in one event whatever they attack.
     fn custom_effect(&self, g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
         if name != MOBILIZE {
             return false;
         }
         let n = ctx.nums.get(&COUNT).copied().unwrap_or(0).max(0) as u32;
-        let p = ctx.controller;
-        // What each token will attack, chosen as they enter; tokens attacking the same
-        // thing are created together.
-        let mut groups: Vec<(Option<Entity>, u32)> = Vec::new();
-        for _ in 0..n {
-            let target = if g.combat.is_some() {
-                crate::combat::choose_attack_target_for_new_attacker(g, p)
-            } else {
-                None
-            };
-            match groups.iter_mut().find(|(t, _)| *t == target) {
-                Some(gr) => gr.1 += 1,
-                None => groups.push((target, 1)),
-            }
-        }
-        let mut created: Vec<ObjectId> = Vec::new();
-        for (target, k) in groups {
-            let spec = warrior();
-            let tc = TokenCreate {
-                chars: crate::tokens::token_characteristics(&spec),
-                card: crate::tokens::predefined_card(&spec),
-                tapped: true,
-                attacking: target,
-                copy_of: None,
-                copy_exceptions: vec![],
-            };
-            created.extend(g.create_tokens(p, tc, k, ctx.source));
-        }
+        let spec = warrior();
+        let tc = TokenCreate {
+            chars: crate::tokens::token_characteristics(&spec),
+            card: crate::tokens::predefined_card(&spec),
+            tapped: true,
+            attacking: None,
+            copy_of: None,
+            copy_exceptions: vec![],
+        };
+        let created = g.create_tokens_maybe_attacking(ctx.controller, tc, n, true, ctx);
         ctx.set_prev_value(created.len() as i64);
         ctx.set_var(
             vars::CREATED,

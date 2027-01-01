@@ -58,6 +58,11 @@ pub struct ZoneState {
     /// between don't exist, so no card is revealed on top of a library in one of them.
     #[serde(default)]
     pub moving_together: u32,
+    /// While a token is put onto the battlefield with nothing to do as it enters, right before
+    /// another one that has nothing to do either (`alike_tokens.rs`): characteristics are
+    /// computed once the last of them is there.
+    #[serde(skip)]
+    pub more_just_enter: bool,
     /// The continuous effects that say what permanents being put onto the battlefield are as
     /// they enter (CR 611.2e), and what the permanent has to be for it, until everything
     /// entering with them has: then that, and the types they can have, are looked at
