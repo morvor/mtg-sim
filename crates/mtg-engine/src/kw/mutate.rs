@@ -21,12 +21,9 @@ pub const TIMES_MUTATED: &str = "mutate:times this has mutated";
 pub const CREATURE_YOU_CONTROL_MUTATES: &str = "mutate:a creature you control mutates";
 
 /// How many times the permanent `id` has mutated: each mutating spell that merged with it
-/// added a component (a melded permanent's own two cards count as one component).
+/// added a component.
 fn times_mutated(g: &Game, id: ObjectId) -> i64 {
-    if crate::merge::unmerged(g, id) {
-        return 0;
-    }
-    g.obj(id).merged_with.len() as i64 - 1
+    crate::merge::times_merged(g, id) as i64
 }
 
 /// Whether `spell` is on the stack cast for its mutate cost.

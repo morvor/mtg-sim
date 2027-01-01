@@ -33,8 +33,9 @@ fn mutate_gemrazer(t: &mut TestGame, p: PlayerId, target: ObjectId, on_top: bool
 pub fn mutate_with(t: &mut TestGame, p: PlayerId, name: &str, target: ObjectId, on_top: bool) {
     let gem = t.hand(p, name);
     let (colored, ty, generic) = match name {
-        "Dreamtail Heron" => (1, ManaType::U, 3),
         "Auspicious Starrix" => (1, ManaType::G, 5),
+        "Dreamtail Heron" => (1, ManaType::U, 3),
+        "Cloudpiercer" => (1, ManaType::R, 3),
         _ => (2, ManaType::G, 1),
     };
     t.g.players[p.idx()].mana_pool.add_type(ty, colored);

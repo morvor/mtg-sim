@@ -581,44 +581,44 @@ impl Game {
         // Prototyped spells and permanents (CR 719.3b).
         crate::kw::prototype::prototyped_characteristics(self, &live);
 
-        // Layer 1a: copy effects (CR 707), in timestamp order: those of resolved spells
-        // and abilities, and those of static abilities (`static_copy.rs`).
+        // Layer 1a: copiable effects (CR 613.2a), in timestamp order: the copy effects (CR
+        // 707) of resolved spells and abilities, those of static abilities (`static_copy.rs`),
+        // and what merging with other objects makes of a permanent (CR 731.2a).
         let static_copies = crate::static_copy::collect(self, &live);
+        let merges = crate::merge::merges(self, &live);
+        #[derive(PartialEq, Eq, PartialOrd, Ord)]
+        enum Origin {
+            Effect,
+            Static,
+            Merge,
+        }
         // (Those of one timestamp in the order they were made, whatever the order of the list.)
-        let mut copy_effects: Vec<(Timestamp, bool, u32, usize)> = self
+        let mut copiable_effects: Vec<(Timestamp, Origin, u32, usize)> = self
             .effects
             .iter()
             .enumerate()
             .filter(|(_, e)| e.layer1.is_some())
-            .map(|(i, e)| (e.timestamp, false, e.id, i))
+            .map(|(i, e)| (e.timestamp, Origin::Effect, e.id, i))
             .chain(
                 static_copies
                     .iter()
                     .enumerate()
-                    .map(|(i, c)| (c.timestamp, true, c.source.0, i)),
+                    .map(|(i, c)| (c.timestamp, Origin::Static, c.source.0, i)),
+            )
+            .chain(
+                merges
+                    .iter()
+                    .enumerate()
+                    .map(|(i, m)| (m.at, Origin::Merge, m.component.0, i)),
             )
             .collect();
-        copy_effects.sort();
-        // Merging is a copiable effect too (CR 613.2a, 731.2a).
-        let merged_since: Vec<ObjectId> = copy_effects
-            .iter()
-            .flat_map(|(ts, is_static, _, i)| {
-                let affected: &[ObjectId] = if *is_static {
-                    &static_copies[*i].affected
-                } else if let Affected::Objects(v) = &self.effects[*i].affected {
-                    v
-                } else {
-                    &[]
-                };
-                affected.iter().map(|o| (*o, *ts))
-            })
-            .filter(|(o, ts)| self.is_live(*o) && crate::merge::merged_after(self, *o, *ts))
-            .map(|(o, _)| o)
-            .collect();
-        let mut merges = crate::merge::LaterMerges::of(self, &merged_since);
-        for (ts, is_static, _, i) in copy_effects {
-            merges.until(self, ts);
-            if is_static {
+        copiable_effects.sort();
+        for (at, origin, _, i) in copiable_effects {
+            if origin == Origin::Merge {
+                crate::merge::apply_merge(self, &merges[i]);
+                continue;
+            }
+            if origin == Origin::Static {
                 let c = &static_copies[i];
                 let eff_id = crate::static_copy::link_effect_id(c.source);
                 for t in &c.affected {
@@ -631,6 +631,7 @@ impl Game {
                             Some(c.source),
                             c.controller,
                         );
+                        crate::merge::cover_copy(self, *t, at);
                     }
                 }
                 continue;
@@ -652,6 +653,7 @@ impl Game {
                     Layer1::Copy { values, exceptions } => {
                         let (id, source) = (eff.id, eff.source);
                         self.apply_copy_values(*t, values, exceptions, id, source, eff.controller);
+                        crate::merge::cover_copy(self, *t, at);
                         continue;
                     }
                     Layer1::Copiable(mods) => {
@@ -670,9 +672,9 @@ impl Game {
                 o.chars = c;
                 let made = o.copiable_changes.get_or_insert_default();
                 made.changes.push(layer1.clone());
+                crate::merge::cover_copy(self, *t, at);
             }
         }
-        merges.until(self, Timestamp::MAX);
 
         // Layer 1b: face-down (CR 708.2). A card exiled face down has no characteristics
         // (CR 406.3a).
@@ -695,8 +697,9 @@ impl Game {
             let o = &mut self.objects[id.0 as usize];
             o.copiable = o.chars.clone();
         }
-        // Locked halves of Rooms (CR 709.5), by each permanent's own designations.
-        crate::rooms::apply_locks(self, &live);
+        // The locked halves of Rooms (CR 709.5) and the sides of flip cards not in use (CR
+        // 710.2), by each permanent's own designations and status.
+        crate::card_parts::choose(self, &live);
 
         // Layers 2–7.
         let mut st = LayerState::new(&live);
@@ -1243,10 +1246,10 @@ impl Game {
             // Effects that started in an earlier layer whose source isn't among the objects
             // (none, as their sources are among them as they start).
             for key in std::mem::take(&mut cands.orphans) {
-                let EffKey::Static(src, uid) = key else {
+                let EffKey::Static(src, _) = key else {
                     continue;
                 };
-                let effect = self.started_candidate(layer, key, src, uid, st);
+                let effect = self.started_candidate(layer, key, src, st);
                 cands.of_orphans.extend(effect);
             }
         } else {
@@ -1308,7 +1311,7 @@ impl Game {
             st.abilities.insert(key, a.clone());
             effs.push(LayerEff {
                 key,
-                ts: self.static_timestamp(id, a.uid, st),
+                ts: self.static_timestamp(id, a, st),
                 cda: s.is_cda,
                 judged_by: judged_by(s, o.zone == Zone::Battlefield, layer),
                 changes: changed_by(mods, layer),
@@ -1317,13 +1320,13 @@ impl Game {
         // Effects that started in an earlier layer continue even if the ability generating
         // them was removed (CR 613.6).
         for key in started {
-            let EffKey::Static(src, uid) = *key else {
+            let EffKey::Static(src, _) = *key else {
                 continue;
             };
             if done.contains(key) || effs.iter().any(|e| e.key == *key) {
                 continue;
             }
-            if let Some(e) = self.started_candidate(layer, *key, src, uid, st) {
+            if let Some(e) = self.started_candidate(layer, *key, src, st) {
                 effs.push(e);
             }
         }
@@ -1367,7 +1370,6 @@ impl Game {
         layer: Layer,
         key: EffKey,
         src: ObjectId,
-        uid: u64,
         st: &LayerState,
     ) -> Option<LayerEff> {
         let a = st.abilities.get(&key)?;
@@ -1379,7 +1381,7 @@ impl Game {
         };
         has_layer_mod(mods, layer).then(|| LayerEff {
             key,
-            ts: self.static_timestamp(src, uid, st),
+            ts: self.static_timestamp(src, a, st),
             cda: s.is_cda,
             judged_by: judged_by(s, self.obj(src).zone == Zone::Battlefield, layer),
             changes: changed_by(mods, layer),
@@ -1445,13 +1447,18 @@ impl Game {
     /// object's timestamp and the timestamp of the effect that granted the ability. When
     /// the object gets a new timestamp, abilities it was granted keep their order after
     /// its own abilities.
-    fn static_timestamp(&self, src: ObjectId, uid: u64, st: &LayerState) -> (Timestamp, Timestamp) {
+    fn static_timestamp(
+        &self,
+        src: ObjectId,
+        a: &AbilityDef,
+        st: &LayerState,
+    ) -> (Timestamp, Timestamp) {
         let mut obj_ts = self.obj(src).timestamp;
         // A Room's door unlocked after the permanent entered (see `rooms::door_timestamp`).
-        if let Some(ts) = crate::rooms::door_timestamp(self, src, uid) {
+        if let Some(ts) = crate::rooms::door_timestamp(self, src, a) {
             obj_ts = obj_ts.max(ts);
         }
-        match st.grants.get(&(src, uid)) {
+        match st.grants.get(&(src, a.uid)) {
             Some(g) => (obj_ts.max(*g), *g),
             None => (obj_ts, 0),
         }
@@ -2178,7 +2185,7 @@ impl Game {
                         once: false,
                     }),
                     other => {
-                        if let Some(ts) = crate::rooms::door_timestamp(self, id, a.uid) {
+                        if let Some(ts) = crate::rooms::door_timestamp(self, id, a) {
                             st.other_ts.insert(st.other.len(), ts.max(o.timestamp));
                         }
                         st.other.push((id, ctl, other.clone()))
@@ -3079,7 +3086,11 @@ pub(crate) fn copied_ability(a: &Ability, effect: u32) -> Ability {
     let mut g = m.lock().unwrap();
     g.entry((a.uid, effect))
         .or_insert_with(|| {
-            AbilityDef::with_link(a.kind.clone(), a.text.clone(), copied_link(a.link, effect))
+            std::sync::Arc::new(AbilityDef {
+                uid: crate::ability::next_ability_uid(),
+                link: copied_link(a.link, effect),
+                ..AbilityDef::clone(a)
+            })
         })
         .clone()
 }

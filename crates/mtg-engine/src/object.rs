@@ -739,8 +739,13 @@ pub struct GameObject {
     pub triggers_ever: BTreeMap<u64, u32>,
     /// Timestamp when this permanent gained the world supertype (CR 704.5k).
     pub world_since: Option<Timestamp>,
-    /// Sticker/merge/other extra state for rarely used rules.
+    /// The components of a merged or melded permanent, topmost first (`merge.rs`).
     pub merged_with: Vec<ObjectId>,
+    /// For a component of a merged permanent: when it merged with the permanent, the timestamp
+    /// of what that made of the permanent (CR 731.2a). `None` for the component the permanent
+    /// was before anything merged with it.
+    #[serde(default)]
+    pub merged_at: Option<Timestamp>,
     /// For objects representing an emblem, plane, etc., this is where extra flags live.
     pub monstrous: bool,
     pub renowned: bool,
@@ -969,6 +974,7 @@ impl GameObject {
             triggers_ever: BTreeMap::new(),
             world_since: None,
             merged_with: vec![],
+            merged_at: None,
             monstrous: false,
             renowned: false,
             suspected: false,

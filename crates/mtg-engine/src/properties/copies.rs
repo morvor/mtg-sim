@@ -150,6 +150,7 @@ pub(super) fn values(c: &Characteristics, names: &[&str]) -> Values {
             kind: a.kind.clone(),
             text: String::new(),
             link: 0,
+            part: a.part,
         };
         let class = links
             .iter()
