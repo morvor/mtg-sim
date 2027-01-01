@@ -156,7 +156,10 @@ fn vg2b_draw_riders() {
             let s = t.battlefield(P0, "Starting Column");
             t.g.players[0].speed = Some(3);
             t.g.players[1].speed = Some(4);
-            assert!(refused(&mut t, P0, s, "draw two", &[]), "speed 3");
+            assert!(
+                super::structure_activated_2::lacks(&mut t, s, "draw two"),
+                "speed 3"
+            );
             t.g.players[0].speed = Some(4);
             let old = t.hand(P0, "Grizzly Bears");
             let top = stack(&mut t, P0, &["Lightning Bolt", "Shock"]);
@@ -176,7 +179,10 @@ fn vg2b_draw_riders() {
             let old = t.hand(P0, "Grizzly Bears");
             t.g.players[0].speed = Some(3);
             t.g.players[1].speed = Some(4);
-            assert!(refused(&mut t, P0, s, "discard a card", &[]), "speed 3");
+            assert!(
+                super::structure_activated_2::lacks(&mut t, s, "discard a card"),
+                "speed 3"
+            );
             t.g.players[0].speed = Some(4);
             let top = stack(&mut t, P0, &["Lightning Bolt"]);
             choose(&mut t, P0, &[old]);

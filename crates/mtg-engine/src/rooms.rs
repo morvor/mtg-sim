@@ -8,7 +8,11 @@
 //!
 //! The halves and the static abilities of the shared type line are part of the copiable
 //! values (CR 709.5, 709.5b): [`Characteristics::printed`] carries the halves, and the locks
-//! apply after copy effects according to each permanent's own designations.
+//! apply after copy effects according to each permanent's own designations. A merged permanent
+//! with a Room beneath its topmost component has those static abilities too (CR 702.140e,
+//! [`Characteristics::room_beneath`]): it isn't a Room, but it has the abilities of the
+//! unlocked half only, and its locked half can be unlocked (CR 709.5e speaks of permanents with
+//! locked halves, not of Rooms).
 
 use crate::ability::{AbilityDef, CardPart};
 use crate::card::{CardDef, Layout, PrintedCard};
@@ -53,6 +57,12 @@ fn room_of(c: &Characteristics) -> Option<Arc<CardDef>> {
         .filter(|card| is_room_card(card))
 }
 
+/// [`room_of`] `c`, or else the Room beneath what has those characteristics.
+pub(crate) fn room_in(c: &Characteristics) -> Option<Arc<CardDef>> {
+    let beneath = || c.room_beneath.as_ref().map(|p| p.0.clone());
+    room_of(c).or_else(beneath)
+}
+
 /// Whether a card is a split card with a shared type line: a permanent card with two
 /// halves (CR 709.5).
 pub fn is_room_card(card: &CardDef) -> bool {
@@ -65,15 +75,23 @@ pub fn is_room_card(card: &CardDef) -> bool {
 }
 
 /// The split card with a shared type line whose halves the object `id` has as part of its
-/// copiable values: its own card, or the Room it's a copy of (CR 709.5b).
+/// copiable values: its own card, the Room it's a copy of (CR 709.5b), or the one beneath its
+/// topmost component ([`Characteristics::room_beneath`]).
 pub fn room_card(g: &Game, id: ObjectId) -> Option<Arc<CardDef>> {
-    room_of(&g.obj(id).copiable)
+    room_in(&g.obj(id).copiable)
 }
 
-/// Whether `id` is a face-up permanent with a shared type line.
-pub fn is_room(g: &Game, id: ObjectId) -> bool {
+/// Whether `id` is a face-up permanent with a shared type line, and so with halves (it need not
+/// be a Room: Machine God's Effigy as a copy of one is only an artifact, a creature merged
+/// with one only a creature).
+pub fn has_halves(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
     o.zone == Zone::Battlefield && !o.face_down && room_card(g, id).is_some()
+}
+
+/// Whether `id` is a Room permanent with halves.
+pub fn is_room(g: &Game, id: ObjectId) -> bool {
+    has_halves(g, id) && g.obj(id).chars.has_subtype("Room")
 }
 
 /// The unlocked designations of `id` (left, right).
@@ -86,9 +104,9 @@ pub fn unlocked(g: &Game, id: ObjectId) -> [bool; 2] {
         .unwrap_or_default()
 }
 
-/// The locked halves of a Room permanent.
+/// The locked halves of a permanent with a shared type line.
 pub fn locked_halves(g: &Game, id: ObjectId) -> Vec<usize> {
-    if !is_room(g, id) {
+    if !has_halves(g, id) {
         return vec![];
     }
     let u = unlocked(g, id);
@@ -199,7 +217,8 @@ pub fn unlock(g: &mut Game, id: ObjectId, half: usize, by: PlayerId) -> bool {
         obj: Some(id),
         amount: half as i32,
     });
-    if fully {
+    // ("Whenever you fully unlock a Room", not another permanent with a shared type line.)
+    if fully && is_room(g, id) {
         g.emit(Event::Custom {
             name: SmolStr::new(FULLY_UNLOCKED),
             player: Some(by),
@@ -225,7 +244,7 @@ pub fn door_timestamp(g: &Game, id: ObjectId, a: &AbilityDef) -> Option<Timestam
 /// Removes the unlocked designation of `half` (CR 709.5g). Returns false if that half
 /// wasn't unlocked.
 pub fn lock(g: &mut Game, id: ObjectId, half: usize) -> bool {
-    if half > 1 || !is_room(g, id) || !unlocked(g, id)[half] {
+    if half > 1 || !has_halves(g, id) || !unlocked(g, id)[half] {
         return false;
     }
     if let Some(u) = g.special.rooms.unlocked.get_mut(&id) {
@@ -387,7 +406,7 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &crate::eval::Ctx) -> bool {
         .map(|v| v.iter().filter_map(|e| e.object()).collect())
         .unwrap_or_default();
     for id in rooms {
-        if !g.is_live(id) || !is_room(g, id) {
+        if !g.is_live(id) || !has_halves(g, id) {
             continue;
         }
         let Some(card) = room_card(g, id) else {
