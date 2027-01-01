@@ -3504,3 +3504,6 @@ next clean-room agent there: only one may edit the crate, and another session (r
   And its text in the Scryfall data has no "(Leads to: ...)", so each of its 19 rooms counts as a bottommost one (309.5b, 309.6): the arrows have to be
   written down from the printed card. The rooms of the other four dungeons all compile: Mad Wizard's Lair, Oubliette and Throne of the Dead Three, which
   didn't, were added by this review (`tests/cr/r309_004c_rooms_that_move_cards.rs`).
+- **Mana spent on a spell counts for "expend" only once the whole cost is paid** (S; read in the code, not played out or researched). 700.14 looks at the moment a cost is
+  paid, and 601.2h lets the costs be paid in any order. So Trailtracker Scout sacrificed for the same spell, after the mana, should see its controller expend; the
+  engine, which counts the mana at the end of the payment, doesn't trigger it.
