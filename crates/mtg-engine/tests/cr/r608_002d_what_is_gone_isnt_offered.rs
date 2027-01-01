@@ -15,12 +15,12 @@ use mtg_engine::turn::Step;
 use mtg_engine::types::counters::PLUS1;
 use mtg_engine::*;
 
-fn e(id: ObjectId) -> Entity {
+pub(crate) fn e(id: ObjectId) -> Entity {
     Entity::Object(id)
 }
 
 /// How many yes/no questions P0 has been asked since decision `from`.
-fn questions(t: &TestGame, from: usize) -> usize {
+pub(crate) fn questions(t: &TestGame, from: usize) -> usize {
     (t.asked()[from..].iter())
         .filter(|(p, d)| *p == P0 && matches!(d, Decision::YesNo { .. }))
         .count()
@@ -38,7 +38,7 @@ fn numbers(t: &TestGame, from: usize) -> Vec<(i64, i64)> {
 }
 
 /// Resolves the ability on top of the stack, P0 agreeing to what it offers; how many questions.
-fn resolve_agreeing(t: &mut TestGame) -> usize {
+pub(crate) fn resolve_agreeing(t: &mut TestGame) -> usize {
     assert_eq!(t.stack_len(), 1);
     let from = t.asked().len();
     t.answer_yes(P0, true);
@@ -163,14 +163,14 @@ fn you_may_exile_it_isnt_offered_once_it_has_left_the_graveyard() {
 }
 
 /// The permanent or card `id` leaves for exile, as a response would make it.
-fn leave(t: &mut TestGame, id: ObjectId) {
+pub(crate) fn leave(t: &mut TestGame, id: ObjectId) {
     let id = t.g.current(id);
     t.g.exile_object(id, None).expect("exiled");
     t.settle();
 }
 
 /// A token P0 has created that's a copy of their creature `of` (with Cackling Counterpart).
-fn token_copy(t: &mut TestGame, of: ObjectId) -> ObjectId {
+pub(crate) fn token_copy(t: &mut TestGame, of: ObjectId) -> ObjectId {
     t.lands(P0, "Island", 3);
     let counterpart = t.hand(P0, "Cackling Counterpart");
     t.cast_with(P0, counterpart, &[e(of)]).expect("cast");
@@ -184,7 +184,7 @@ fn token_copy(t: &mut TestGame, of: ObjectId) -> ObjectId {
 
 /// P0 attacks P1 with `attacker`, blocked by `blockers`, up to `step` with its triggers on the
 /// stack.
-fn attacks(t: &mut TestGame, attacker: ObjectId, blockers: &[ObjectId], step: Step) {
+pub(crate) fn attacks(t: &mut TestGame, attacker: ObjectId, blockers: &[ObjectId], step: Step) {
     t.set_step(P0, Step::BeginningOfCombat);
     let attack = vec![(attacker, Entity::Player(P1))];
     t.answer(P0, DecisionKind::Attackers, Answer::Attackers(attack));
@@ -195,7 +195,7 @@ fn attacks(t: &mut TestGame, attacker: ObjectId, blockers: &[ObjectId], step: St
 }
 
 /// P0's upkeep begins, and its triggers are on the stack.
-fn to_upkeep(t: &mut TestGame) {
+pub(crate) fn to_upkeep(t: &mut TestGame) {
     t.set_step(P1, Step::End);
     t.advance_to(P0, Step::Upkeep);
     t.settle();
@@ -1041,7 +1041,7 @@ fn a_commander_put_into_the_command_zone_isnt_offered_to_be_exiled() {
 }
 
 /// The zones in which there's a card (or a copy) named `name`.
-fn everywhere(t: &TestGame, name: &str) -> Vec<Zone> {
+pub(crate) fn everywhere(t: &TestGame, name: &str) -> Vec<Zone> {
     (t.g.objects.iter())
         .filter(|o| t.g.is_live(o.id) && o.card.as_ref().is_some_and(|d| d.name == name))
         .map(|o| o.zone)
@@ -1049,7 +1049,7 @@ fn everywhere(t: &TestGame, name: &str) -> Vec<Zone> {
 }
 
 /// Mana of every type for P0, more than any card here costs.
-fn rich(t: &mut TestGame) {
+pub(crate) fn rich(t: &mut TestGame) {
     use mtg_engine::mana::ManaType::*;
     for ty in [W, U, B, R, G, C] {
         t.g.players[P0.idx()].mana_pool.add_type(ty, 10);

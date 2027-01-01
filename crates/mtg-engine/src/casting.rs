@@ -480,73 +480,82 @@ pub fn cast_during_resolution_as(
     let face = choose_face_to_cast(g, p, card, only);
     let mut opt = CastOption::normal(face);
     opt.method = face_method(face);
-    // Ways to cast it that aren't alternative costs (e.g. prototyped, CR 719.3), which
-    // keep their own method; fused (CR 702.102a) too.
-    let mut keyword_way = face == FaceState::Fused;
-    if keyword_way {
+    if face == FaceState::Fused {
         opt.method = CastMethod::Keyword(KeywordKind::Fuse);
     }
+    // The ways to cast it: besides the plain one, those that aren't alternative costs (e.g.
+    // prototyped, CR 719.3; `true`: they keep their own method, as fused does, CR 702.102a), and,
+    // for a spell cast with its costs paid, the alternative costs the card has (evoke, emerge, ...;
+    // CR 608.2g, 601.2b).
+    let mut ways = vec![(opt, face == FaceState::Fused)];
     if face == FaceState::Front {
-        let mut others = crate::kw::cast_options_with_any_cost(g, p, card);
-        if !others.is_empty() {
-            let mut names = vec![format!("Cast {}", g.obj(card).chars.name)];
-            let way = |o: &CastOption| crate::prompts::cast_as(g, card, o);
-            names.extend(others.iter().map(way));
-            let k = g.ask_option(p, Some(card), "Choose how to cast it", names);
-            if k > 0 && k <= others.len() {
-                opt = others.swap_remove(k - 1);
-                keyword_way = true;
-            }
+        let others = crate::kw::cast_options_with_any_cost(g, p, card);
+        ways.extend(others.into_iter().map(|o| (o, true)));
+        if method == CastMethod::Normal && crate::permissions::resolution_alt_cost(g).is_none() {
+            let alts = resolution_alternative_costs(g, p, card);
+            ways.extend(alts.into_iter().map(|o| (o, false)));
         }
     }
-    // CR 608.2g, 601.2b: a spell cast with its costs paid while an effect resolves may be
-    // cast for an alternative cost the card has (evoke, emerge, ...) rather than its mana
-    // cost.
-    if method == CastMethod::Normal
-        && !keyword_way
-        && face == FaceState::Front
-        && crate::permissions::resolution_alt_cost(g).is_none()
-    {
-        let mut alts = resolution_alternative_costs(g, p, card);
-        if !alts.is_empty() {
-            let mut names = vec![format!("Cast {}", g.obj(card).chars.name)];
-            let way = |o: &CastOption| crate::prompts::cast_as(g, card, o);
-            names.extend(alts.iter().map(way));
-            let k = g.ask_option(p, Some(card), "Choose how to cast it", names);
-            if k > 0 && k <= alts.len() {
-                opt = alts.swap_remove(k - 1);
-            }
+    let mut names = vec![format!("Cast {}", g.obj(card).chars.name)];
+    names.extend((ways[1..].iter()).map(|(o, _)| crate::prompts::cast_as(g, card, o)));
+    let mut ways: Vec<(String, CastOption)> = (names.into_iter().zip(ways))
+        .map(|(name, (o, own))| (name, with_resolution_terms(g, card, &method, o, own)))
+        .collect();
+    // (Those in which it can be cast, CR 608.2d, if any.)
+    if ways.len() > 1 {
+        let can = |(_, o): &&(String, CastOption)| g.can_begin_cast_checking(p, card, o, true);
+        let possible: Vec<(String, CastOption)> = ways.iter().filter(can).cloned().collect();
+        if !possible.is_empty() {
+            ways = possible;
         }
     }
+    let k = if ways.len() > 1 {
+        let names = ways.iter().map(|(name, _)| name.clone()).collect();
+        g.ask_option(p, Some(card), "Choose how to cast it", names)
+    } else {
+        0
+    };
+    let opt = ways.swap_remove(if k < ways.len() { k } else { 0 }).1;
+    // A land can't be cast, even by an effect that lets a player cast cards (CR 305.9).
+    if g.option_characteristics(card, &opt).is_land() {
+        return Err(Illegal("a land can't be cast".into()));
+    }
+    g.cast_with_option(p, card, opt)
+}
+
+/// `opt`, a way to cast `card`, as the effect that lets a player cast it while it resolves has it:
+/// without paying its mana cost, for the effect's "rather than" cost ("You may cast that card by
+/// paying {1} rather than paying its mana cost", CR 118.9), or "by paying {R}{R} in addition to
+/// its other costs" (CR 601.2b, 601.2f). `own`: it keeps its own method ([`CastMethod`]).
+fn with_resolution_terms(
+    g: &Game,
+    card: ObjectId,
+    method: &CastMethod,
+    mut opt: CastOption,
+    own: bool,
+) -> CastOption {
     opt.any_time = true;
-    // "You may cast that card by paying {1} rather than paying its mana cost" (CR 118.9).
+    let mana_value = |opt: &CastOption| {
+        let chars = g.face_characteristics(card, opt.face);
+        (chars.mana_cost.as_ref()).map_or(0, |m| m.mana_value_with_x(0))
+    };
     if let Some(cost) = crate::permissions::resolution_alt_cost(g)
-        .filter(|_| method == CastMethod::Normal && opt.alt_cost.is_none())
+        .filter(|_| *method == CastMethod::Normal && opt.alt_cost.is_none())
     {
-        let mv = g
-            .face_characteristics(card, face)
-            .mana_cost
-            .as_ref()
-            .map_or(0, |m| m.mana_value_with_x(0));
+        let mv = mana_value(&opt);
         opt.alt_cost = Some(crate::permissions::spell_relative_cost(&cost, mv));
         if matches!(opt.method, CastMethod::Normal | CastMethod::Half(_)) {
             opt.method = CastMethod::Alternative(PERMISSION_COST);
         }
     }
-    if method == CastMethod::Free {
-        if !keyword_way {
+    if *method == CastMethod::Free {
+        if !own {
             opt.method = CastMethod::Free;
         }
         opt.alt_cost = Some(Cost::free());
     }
-    // "by paying {R}{R} in addition to its other costs" (CR 601.2b, 601.2f).
     if let Some(extra) = g.resolution_extra_cost.clone() {
-        let mv = g
-            .face_characteristics(card, face)
-            .mana_cost
-            .as_ref()
-            .map_or(0, |m| m.mana_value_with_x(0));
-        let e = crate::permissions::spell_relative_cost(&extra, mv);
+        let e = crate::permissions::spell_relative_cost(&extra, mana_value(&opt));
         opt.extra_cost = Some(match opt.extra_cost.take() {
             Some(mut c) => {
                 add_cost(&mut c, &e);
@@ -555,11 +564,7 @@ pub fn cast_during_resolution_as(
             None => e,
         });
     }
-    // A land can't be cast, even by an effect that lets a player cast cards (CR 305.9).
-    if g.option_characteristics(card, &opt).is_land() {
-        return Err(Illegal("a land can't be cast".into()));
-    }
-    g.cast_with_option(p, card, opt)
+    opt
 }
 
 /// The alternative costs `card` could be cast for by `p` while an effect lets them cast it

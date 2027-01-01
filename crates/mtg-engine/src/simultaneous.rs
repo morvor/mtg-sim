@@ -1271,7 +1271,7 @@ fn plan_effect(
         Effect::May { who, effect } => {
             let asker = g.eval_player(who, ctx).unwrap_or(ctx.controller);
             // CR 121.2b, 121.3: a player can't choose to draw more cards than they may.
-            let yes = crate::draw_rules::can_choose(g, effect, ctx) && {
+            let yes = crate::draw_rules::can_offer(g, effect, ctx) && {
                 let prompt = crate::prompts::may(g, asker, effect, ctx);
                 g.ask_yes_no(asker, ctx.source, &prompt, true)
             };

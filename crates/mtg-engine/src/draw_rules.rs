@@ -7,6 +7,7 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::object::Characteristics;
 use crate::object::EventInfo;
+use crate::object::ObjKind;
 use crate::object::Zone;
 use crate::replacement::ReplKey;
 use crate::types::*;
@@ -359,6 +360,15 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
             .objects_matching(filter, ctx)
             .into_iter()
             .any(|o| with(*var, vec![Entity::Object(o)])),
+        // (What an earlier one of these will have found isn't known yet.)
+        Effect::Store {
+            var,
+            sel: Sel::Var(v),
+        } if !ctx.vars.contains_key(v) => {
+            let mut ctx = ctx.clone();
+            ctx.vars.remove(var);
+            in_order(g, rest, &ctx)
+        }
         Effect::Store { var, sel } if !matches!(sel, Sel::Choose { .. }) => {
             with(*var, g.eval_sel(sel, ctx))
         }
@@ -440,13 +450,33 @@ fn settled(g: &Game, what: &Sel, ctx: &Ctx) -> Option<Vec<Entity>> {
     Some(there)
 }
 
+/// What a card put where `to` says would enter attached to, or the choices for it ("... to the
+/// battlefield attached to that creature", "... attached to a creature you control"). `None` if
+/// `to` doesn't say so, or if that isn't settled yet.
+pub(crate) fn entry_hosts(g: &Game, to: &Destination, ctx: &Ctx) -> Option<Vec<Entity>> {
+    match to.attached_to.as_ref()? {
+        Sel::Choose { filter, .. } => {
+            let there = g.objects_matching(filter, ctx);
+            Some(there.into_iter().map(Entity::Object).collect())
+        }
+        what => settled(g, what, ctx),
+    }
+}
+
 /// Whether there's still something the instruction `e` to exile, move or destroy would do that to
-/// ("you may exile that card from your graveyard", "you may return it to its owner's hand"): not
-/// what has left the zone it was in (CR 400.7), unless it can be found where the event, the cost
-/// or an earlier instruction moved it (CR 400.7e, 400.7j), nor a permanent that has phased out
-/// (CR 702.26b), nor an Aura that can't enchant what it would enter attached to, as when that's
-/// gone (CR 303.4i). `None` if it's another instruction, or if which objects isn't settled yet.
+/// ([`things_to_move`]). `None` if it's another instruction, or if which objects isn't settled yet.
 pub(crate) fn something_to_move(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool> {
+    things_to_move(g, e, ctx).map(|there| !there.is_empty())
+}
+
+/// What the instruction `e` to exile, move or destroy would still do that to ("you may exile that
+/// card from your graveyard", "you may return it to its owner's hand"): not what has left the zone
+/// it was in (CR 400.7), unless it can be found where the event, the cost or an earlier
+/// instruction moved it (CR 400.7e, 400.7j), nor a token that has left the battlefield (CR 111.8),
+/// a permanent that has phased out (CR 702.26b), or an Aura that can't enchant what it would enter
+/// attached to, as when that's gone (CR 303.4i). `None` if it's another instruction, or if which
+/// objects isn't settled yet.
+fn things_to_move(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<ObjectId>> {
     let (what, destroyed) = match e {
         Effect::Exile { what, .. } | Effect::Move { what, .. } => (what, false),
         // (Airbending something is exiling it, CR 701.65a.)
@@ -458,9 +488,8 @@ pub(crate) fn something_to_move(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool>
         Effect::Destroy { what, .. } => (what, true),
         _ => return None,
     };
-    // "... to the battlefield attached to that creature"
     let host = match e {
-        Effect::Move { to, .. } => to.attached_to.as_ref().and_then(|s| settled(g, s, ctx)),
+        Effect::Move { to, .. } => entry_hosts(g, to, ctx),
         _ => None,
     };
     let can_enter = |o: ObjectId| {
@@ -471,7 +500,7 @@ pub(crate) fn something_to_move(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool>
     // (What a melded or merged permanent became is each of its cards, CR 713.8c, 731.3c.)
     let settled = settled_objects(what, ctx) || crate::zones::is_source(what);
     let there = (settled && ctx.entering.is_none()).then(|| g.eval_sel(what, ctx))?;
-    let mut found = there.into_iter().filter_map(|x| {
+    let found = there.into_iter().filter_map(|x| {
         let now = g.follow_zone_change_trigger_object(x, ctx);
         Some(if now == x {
             vec![x.object()?]
@@ -479,19 +508,63 @@ pub(crate) fn something_to_move(g: &Game, e: &Effect, ctx: &Ctx) -> Option<bool>
             crate::merge::found_objects(g, now.object()?)
         })
     });
-    Some(found.any(|now| {
-        let mut moved = now.into_iter().flat_map(|o| match destroyed {
-            true => vec![o],
-            false => g.found_to_move(what, o, ctx),
-        });
-        moved.any(|o| {
-            let x = g.obj(o);
-            g.is_live(o)
-                && !x.phased_out
-                && (!destroyed || x.zone == Zone::Battlefield)
-                && can_enter(o)
-        })
-    }))
+    let moved = found.flatten().flat_map(|o| match destroyed {
+        true => vec![o],
+        false => g.found_to_move(what, o, ctx),
+    });
+    let able = |o: &ObjectId| {
+        let x = g.obj(*o);
+        let permanent = x.zone == Zone::Battlefield;
+        g.is_live(*o)
+            && !x.phased_out
+            && (permanent || !destroyed && x.kind != ObjKind::Token)
+            && can_enter(*o)
+    };
+    Some(moved.filter(able).collect())
+}
+
+/// Whether the instruction `e` is to put onto the battlefield what can't enter it (an Aura with
+/// nothing it could enchant, CR 303.4g; a creature card in a graveyard with Grafdigger's Cage;
+/// [`crate::attach::could_be_put`]), which a player can't choose to do (CR 608.2d; register
+/// `unenterable-aura-not-chosen`).
+pub(crate) fn nothing_can_enter(g: &mut Game, e: &Effect, ctx: &Ctx) -> bool {
+    match e {
+        Effect::Move { what, to } if to.zone == ZoneKind::Battlefield => {
+            if let Sel::Choose { .. } = what {
+                let what = crate::attach::only_enterable(g, what, to, ctx);
+                let to = to.clone();
+                return !can_choose(g, &Effect::Move { what, to }, ctx);
+            }
+            things_to_move(g, e, ctx).is_some_and(|there| {
+                !(there.into_iter()).any(|o| crate::attach::could_be_put(g, o, to, ctx))
+            })
+        }
+        // The same and what is noted about it.
+        Effect::Seq(v) => match v.split_first() {
+            Some((first, rest)) => {
+                rest.iter().all(crate::trigger_timing::is_bookkeeping)
+                    && nothing_can_enter(g, first, ctx)
+            }
+            None => false,
+        },
+        Effect::TokensJoinCombat { effect, .. } => nothing_can_enter(g, effect, ctx),
+        _ => false,
+    }
+}
+
+/// [`can_choose`] for a "you may" that's about to be asked. Nor is a player asked whether to put
+/// onto the battlefield what can't enter it ([`nothing_can_enter`]), or to cast a spell from among
+/// cards of which they can cast none now (CR 608.2d, 608.2g).
+pub(crate) fn can_offer(g: &mut Game, e: &Effect, ctx: &Ctx) -> bool {
+    can_choose(g, e, ctx)
+        && !nothing_can_enter(g, e, ctx)
+        && match e {
+            Effect::CastCard { what, free, .. } => {
+                let choices = crate::spell_choice::castable_choices(g, what, *free, ctx);
+                choices.is_none_or(|v| !v.is_empty())
+            }
+            _ => true,
+        }
 }
 
 /// Whether the instruction `e` to change permanents (or control of a spell) can change any: what
@@ -746,6 +819,19 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                     .into_iter()
                     .all(|p| !g.player(p).library.is_empty())
         }
+        // "You may put an Angel, Demon, or Dragon creature card from your hand onto the
+        // battlefield tapped and attacking that opponent" (Kaalia of the Vast).
+        Effect::TokensJoinCombat { effect, .. } => can_choose(g, effect, ctx),
+        // "You may put a permanent card from your hand onto the battlefield for each free vote"
+        // (Selvala's Stampede).
+        Effect::Repeat { times, effect } => {
+            g.eval_value(times, ctx) > 0 && can_choose(g, effect, ctx)
+        }
+        // "You may copy the exiled card" (Isochron Scepter): while there is one.
+        Effect::CopyCard {
+            what: what @ Sel::All(_),
+            ..
+        } => !g.eval_sel(what, ctx).is_empty(),
         // Nor "you may exile the top card of your library" with no card there (Dance with
         // Calamity's "as many times as you choose").
         Effect::Exile {

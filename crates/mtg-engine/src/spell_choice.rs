@@ -47,34 +47,20 @@ pub fn matching_faces(g: &Game, card: ObjectId, f: &Filter, ctx: &Ctx) -> Vec<Fa
         .collect()
 }
 
-/// Resolves the selection of cards an effect lets a player cast: for a choice among cards
-/// in a zone ("an instant or sorcery spell ... from your graveyard"), the chosen cards
-/// with the faces they may be cast as. Any other selection is resolved as usual (its
-/// cards may be cast as any face). Returns None if `what` isn't such a choice.
-pub fn choose_cards_to_cast(
+/// The cards among which `what`, a choice among cards in a zone ("an instant or sorcery spell ...
+/// from your graveyard"), lets its chooser choose what to cast now, with the faces each may be
+/// cast as; none if the number to choose is 0. Returns None if `what` isn't such a choice.
+pub(crate) fn castable_choices(
     g: &mut Game,
     what: &Sel,
     free: bool,
-    ctx: &mut Ctx,
+    ctx: &Ctx,
 ) -> Option<Vec<(ObjectId, Vec<FaceState>)>> {
-    // "You may cast the exiled card ... if it's an instant spell": each of the cards in a
-    // zone that would be such a spell (judged as the spell, also for a face-down card).
-    if let Sel::All(filter) = what {
-        let zone = filter.zone().filter(|z| *z != ZoneKind::Battlefield)?;
-        return Some(
-            g.objects_in_zone_kind(zone)
-                .into_iter()
-                .map(|o| (o, matching_faces(g, o, filter, ctx)))
-                .filter(|(_, f)| !f.is_empty())
-                .collect(),
-        );
-    }
     let Sel::Choose {
         chooser,
         filter,
         count,
-        up_to,
-        store,
+        ..
     } = what
     else {
         return None;
@@ -83,8 +69,10 @@ pub fn choose_cards_to_cast(
     if zones.is_empty() {
         return None;
     }
+    if g.eval_value(count, ctx) <= 0 {
+        return Some(vec![]);
+    }
     let p = g.eval_player(chooser, ctx).unwrap_or(ctx.controller);
-    let n = g.eval_value(count, ctx).max(0) as u32;
     // CR 601.3: only the faces the player could begin to cast now are choices; the
     // spell's own timing restrictions ("Cast this spell only during combat") still apply
     // while the effect resolves (CR 608.2g), as do its costs (a mandatory additional cost
@@ -124,9 +112,49 @@ pub fn choose_cards_to_cast(
         }
         faces.retain(|(_, f)| !f.is_empty());
     }
-    let mut cands: Vec<ObjectId> = faces.iter().map(|(o, _)| *o).collect();
     // CR 724.4: a controlled player can't be made to choose cards from outside the game.
+    let mut cands: Vec<ObjectId> = faces.iter().map(|(o, _)| *o).collect();
     crate::player_control::visible_choices(g, p, &mut cands);
+    faces.retain(|(o, _)| cands.contains(o));
+    Some(faces)
+}
+
+/// Resolves the selection of cards an effect lets a player cast: for a choice among cards
+/// in a zone ("an instant or sorcery spell ... from your graveyard"), the chosen cards
+/// with the faces they may be cast as. Any other selection is resolved as usual (its
+/// cards may be cast as any face). Returns None if `what` isn't such a choice.
+pub fn choose_cards_to_cast(
+    g: &mut Game,
+    what: &Sel,
+    free: bool,
+    ctx: &mut Ctx,
+) -> Option<Vec<(ObjectId, Vec<FaceState>)>> {
+    // "You may cast the exiled card ... if it's an instant spell": each of the cards in a
+    // zone that would be such a spell (judged as the spell, also for a face-down card).
+    if let Sel::All(filter) = what {
+        let zone = filter.zone().filter(|z| *z != ZoneKind::Battlefield)?;
+        return Some(
+            g.objects_in_zone_kind(zone)
+                .into_iter()
+                .map(|o| (o, matching_faces(g, o, filter, ctx)))
+                .filter(|(_, f)| !f.is_empty())
+                .collect(),
+        );
+    }
+    let mut faces = castable_choices(g, what, free, ctx)?;
+    let Sel::Choose {
+        chooser,
+        count,
+        up_to,
+        store,
+        ..
+    } = what
+    else {
+        return None;
+    };
+    let p = g.eval_player(chooser, ctx).unwrap_or(ctx.controller);
+    let n = g.eval_value(count, ctx).max(0) as u32;
+    let cands: Vec<ObjectId> = faces.iter().map(|(o, _)| *o).collect();
     let min = if *up_to { 0 } else { n.min(cands.len() as u32) };
     let prompt = if cands.is_empty() || n == 0 {
         String::new()

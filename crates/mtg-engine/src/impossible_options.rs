@@ -187,14 +187,16 @@ pub(crate) fn is_impossible(g: &Game, label: &str, e: &Effect, ctx: &Ctx) -> boo
 }
 
 /// The indices of the options of an `Effect::ChooseOne` its chooser may choose now: those
-/// not known to be impossible, or all of them if every one is (CR 608.2d; then the chosen
+/// not known to be impossible (nor, besides, to put onto the battlefield what can't enter it:
+/// Illuna, Apex of Wishes's "Put that card onto the battlefield or into your hand" of an Aura
+/// with nothing to enchant), or all of them if every one is (CR 608.2d; then the chosen
 /// one does as much as it can, CR 609.3). If nothing has to be chosen ("you may ..."), the
 /// choice isn't offered then (`draw_rules::can_choose`).
-pub fn choosable(g: &Game, options: &[(String, Effect)], ctx: &Ctx) -> Vec<usize> {
+pub fn choosable(g: &mut Game, options: &[(String, Effect)], ctx: &Ctx) -> Vec<usize> {
     let ok: Vec<usize> = (0..options.len())
         .filter(|i| {
             let (label, e) = &options[*i];
-            !is_impossible(g, label, e, ctx)
+            !is_impossible(g, label, e, ctx) && !crate::draw_rules::nothing_can_enter(g, e, ctx)
         })
         .collect();
     if ok.is_empty() {

@@ -192,10 +192,11 @@ impl Game {
             // "You may cast the copies", "you may cast up to one target instant card and/or up
             // to one target sorcery card": the player chooses for each whether to cast it
             // (none, one, or all of them; Starfield Vocalist ruling), but not for one that has
-            // left or can't be cast (CR 608.2d).
+            // left or can't be cast (CR 608.2d), nor for a copy that wasn't made (Garth One-Eye).
             Effect::May { effect, .. }
                 if matches!(&**effect, Effect::CastCard { what, optional: false, .. }
-                    if crate::draw_rules::settled_objects(what, ctx)) =>
+                    if matches!(what, Sel::Var(_))
+                        || crate::draw_rules::settled_objects(what, ctx)) =>
             {
                 if let Effect::CastCard {
                     who, what, free, ..
@@ -211,10 +212,23 @@ impl Game {
                     ctx.prev_chosen = ctx.prev_happened;
                 }
             }
+            // "You may cast the copy by paying {3} rather than paying its mana cost" (Blue Mage's
+            // Cane): whether it can be cast is judged on those terms.
+            Effect::May { who, effect }
+                if matches!(&**effect, Effect::WithPlayTerms { effect, .. }
+                    if matches!(**effect, Effect::CastCard { .. })) =>
+            {
+                if let Effect::WithPlayTerms { terms, effect } = &**effect {
+                    let (who, effect) = (who.clone(), effect.clone());
+                    let effect = Box::new(Effect::May { who, effect });
+                    let terms = terms.clone();
+                    self.exec(&Effect::WithPlayTerms { terms, effect }, ctx);
+                }
+            }
             Effect::May { who, effect } => {
                 let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
                 // CR 121.2b, 121.3: a player can't choose to draw more cards than they may.
-                let yes = crate::draw_rules::can_choose(self, effect, ctx) && {
+                let yes = crate::draw_rules::can_offer(self, effect, ctx) && {
                     let prompt = crate::prompts::may(self, p, effect, ctx);
                     self.ask_yes_no(p, ctx.source, &prompt, true)
                 };
