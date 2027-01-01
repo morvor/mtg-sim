@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (206): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (94): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; or outside sources (a judge's or a rules manager's answer) settled it ("Settled from outside sources, <date>"), which the user can overrule; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (111): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (49): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (50): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
-- [Ruling discrepancies](#ruling-discrepancies) (103): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
+- [Ruling discrepancies](#ruling-discrepancies) (104): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (17): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-460 register entries: 206 decided by the user, 94 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 49 provisional, 0 needing a source line.
+461 register entries: 206 decided by the user, 94 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 50 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -1184,6 +1184,9 @@ Awaiting the user.
 - **`from-anywhere-isnt-caused-by-leaving-the-battlefield`**: A permanent leaving the battlefield doesn't cause a "put into a graveyard from anywhere" ability to trigger, so Gandalf the White doesn't double it; a creature dying does (interpretation, [triggers-durations](interpretations/triggers-durations.md#from-anywhere-isnt-caused-by-leaving-the-battlefield-a-permanent-leaving-the-battlefield-doesnt-cause-a-put-into-a-graveyard-from-anywhere-ability-to-trigger-so-gandalf-the-white-doesnt-double-it-a-creature-dying-does))
   - Question: You control Gandalf the White and Profane Memento, and an opponent's legendary creature dies. It left the battlefield, and it was put into a graveyard. Which of the two caused the ability to trigger?
   - Reading proposed: Provisional (work item wizards-answers-1, Dec 31). The card being put into the graveyard: the ability triggers once. Moonshadow loses one -1/-1 counter for an artifact put into its controller's graveyard from the battlefield, and The War Doctor ("whenever one or more other cards are put into exile from anywhere") gets one time counter for a legendary creature exiled from it. …
+- **`sector-designation-ends-while-phased-out`**: A creature that is phased out as the last space sculptor goes loses its sector designation too (interpretation, [triggers-durations](interpretations/triggers-durations.md#sector-designation-ends-while-phased-out-a-creature-that-is-phased-out-as-the-last-space-sculptor-goes-loses-its-sector-designation-too))
+  - Question: A creature in the beta sector phases out (Reality Ripple). Before it phases in, Space Beleren leaves the battlefield and another Space Beleren enters. Is the creature still in the beta sector as it phases in, or does its controller choose a sector for it again?
+  - Reading proposed: Provisional (review of nightly-dec31, Jan 1). Its controller chooses again (704.5u): its designation ended with the last permanent that had space sculptor, though it was phased out then. Without another space sculptor it has no sector as it phases in.
 - **`no-spells-cast-last-turn-without-a-last-turn`**: "If no spells were cast last turn" isn't true in a game's first turn (interpretation, [triggers-durations](interpretations/triggers-durations.md#no-spells-cast-last-turn-without-a-last-turn-if-no-spells-were-cast-last-turn-isnt-true-in-a-games-first-turn))
   - Question: A Werewolf is on the battlefield in the upkeep of the game's first turn (Karn Liberated restarted the game with it in exile, or an effect put it there before the first turn). No turn came before. Were no spells cast last turn?
   - Reading proposed: Provisional (work item xmage-tests-2, Dec 25). No: with no last turn the condition isn't true, and the ability doesn't trigger. A turn without spells after that first one counts as usual.
@@ -1249,10 +1252,10 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | copying error | 5 | 0 | 0 | 0 | 5 |
 | misattached | 13 | 0 | 0 | 0 | 13 |
 | inconsistent | 7 | 3 | 0 | 1 | 11 |
-| outdated | 43 | 1 | 0 | 1 | 45 |
+| outdated | 44 | 1 | 0 | 1 | 46 |
 | narrower than stated | 10 | 1 | 0 | 0 | 11 |
 | misleading | 2 | 1 | 0 | 0 | 3 |
-| all | 94 | 7 | 0 | 2 | 103 |
+| all | 95 | 7 | 0 | 2 | 104 |
 
 ### Template error (15)
 
@@ -1318,7 +1321,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Rootweaver Druid: its opponents put their lands onto the battlefield one after another](RULING_DISCREPANCIES.md#rootweaver-druid-its-opponents-put-their-lands-onto-the-battlefield-one-after-another) | decided | Rootweaver Druid | 2020-11-10 |
 | [Círdan the Shipwright: the players without votes put their permanents onto the battlefield one after another](RULING_DISCREPANCIES.md#círdan-the-shipwright-the-players-without-votes-put-their-permanents-onto-the-battlefield-one-after-another) | decided | Círdan the Shipwright | 2023-06-16 |
 
-### Outdated (45)
+### Outdated (46)
 
 | Entry | Status | Card | Ruling date |
 |---|---|---|---|
@@ -1366,6 +1369,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Swift Reckoning: "you need two other instant and/or sorcery cards" to cast it from a graveyard as though it had flash](RULING_DISCREPANCIES.md#swift-reckoning-you-need-two-other-instant-andor-sorcery-cards-to-cast-it-from-a-graveyard-as-though-it-had-flash) | open for review | Swift Reckoning | 2018-12-07 |
 | [Settle the Wreckage: a commander that "didn't end up in exile"](RULING_DISCREPANCIES.md#settle-the-wreckage-a-commander-that-didnt-end-up-in-exile) | open for review | Settle the Wreckage | 2017-09-29, 2026-06-29 |
 | [Volrath's Shapeshifter: "those characteristics are not acquired"](RULING_DISCREPANCIES.md#volraths-shapeshifter-those-characteristics-are-not-acquired) | decided | Volrath's Shapeshifter | 2004-10-04 |
+| [Space Beleren: "As soon as there are no permanents with space sculptor on the battlefield"](RULING_DISCREPANCIES.md#space-beleren-as-soon-as-there-are-no-permanents-with-space-sculptor-on-the-battlefield) | open for review | Space Beleren | 2022-10-07 |
 | [Rulings before Core Set 2019: a token's owner is "the player under whose control it entered"](RULING_DISCREPANCIES.md#rulings-before-core-set-2019-a-tokens-owner-is-the-player-under-whose-control-it-entered) | open for review | Homeward Path, Chaos Warp, Fresh Meat and 6 more | 2011-06-01 to 2018-03-16 (8 dates) |
 
 ### Narrower than stated (11)

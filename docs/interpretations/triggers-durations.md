@@ -340,6 +340,18 @@ effects created by resolving spells and abilities (CR 603, 610, 611). Format and
 - Code: `crates/mtg-engine/src/kw/soulbond.rs` (`partner`, `update_pairs`).
 - Tests: `tests/keywords/k702_095_soulbond.rs` (`a_pair_breaks_when_either_phases_out`).
 
+## sector-designation-ends-while-phased-out: A creature that is phased out as the last space sculptor goes loses its sector designation too
+- Kind: interpretation
+- Status: provisional
+- Rules: 702.158b "... Once a permanent gets a sector designation, it keeps it until no player controls a permanent with space sculptor or an ability whose source has space sculptor. ..." / 702.26b "... Except for rules and effects that specifically mention phased-out permanents, a phased-out permanent is treated as though it does not exist. It can’t affect or be affected by anything else in the game. ..." / 702.26d "... Counters and stickers remain on a permanent while it’s phased out. ..." / 702.26f "Continuous effects that affect a phased-out permanent may expire while that permanent is phased out. If so, they will no longer affect that permanent once it’s phased in. ..."
+- Question: A creature in the beta sector phases out (Reality Ripple). Before it phases in, Space Beleren leaves the battlefield and another Space Beleren enters. Is the creature still in the beta sector as it phases in, or does its controller choose a sector for it again?
+- Decision: Provisional (review of nightly-dec31, Jan 1). Its controller chooses again (704.5u): its designation ended with the last permanent that had space sculptor, though it was phased out then. Without another space sculptor it has no sector as it phases in.
+- Alternatives: It's still in the beta sector: losing the designation would be something that happens to the creature, and nothing can affect a phased-out permanent (702.26b); it keeps its counters too (702.26d).
+- Why: 702.158b says how long a permanent keeps the designation, and that time is over whether the permanent is phased in or out; nothing has to be done to it. 702.26f says the same of continuous effects, which expire while what they affect is phased out, and neither cipher's encoding nor a soulbond pair waits for a phased-out creature (`encoding-ends-as-the-creature-phases-out`, `soulbond-pair-ends-as-either-creature-phases-out`). Space Beleren's ruling (2022-10-07) says that "all sector assignments are lost" and that the new ones "are not influenced by any previous sector assignments". No ruling or judge's answer on sectors and phasing was found (Jan 1).
+- Affects: Space Beleren, the only card with space sculptor, with whatever phases creatures out (Reality Ripple, Clever Concealment, Teferi's Protection, creatures with phasing).
+- Code: `crates/mtg-engine/src/kw/space_sculptor.rs` (`lose_sectors`).
+- Tests: `tests/keywords/k702_158_space_sculptor.rs` (`a_phased_out_creature_keeps_its_sector_only_while_there_are_sectors`).
+
 ## duration-about-another-object-ends-while-the-ability-waits: A "for as long as" condition about another object or player that held while the ability waited and then didn't has ended, even if it holds again as the ability resolves; one that didn't hold at first never started unless it begins during the resolution
 - Kind: interpretation
 - Status: decided
