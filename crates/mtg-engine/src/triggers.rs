@@ -10,6 +10,7 @@ use crate::object::*;
 use crate::once_each_turn::{self, OnceAction};
 use crate::turn::Step;
 use crate::types::*;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -186,6 +187,17 @@ pub fn looks_back(cond: &TriggerCond, ev: &Event) -> bool {
         // 603.10e).
         (c, ev) if crate::event_causes::looks_back(c, ev) => true,
         _ => false,
+    }
+}
+
+/// What `source` says of `s`, which deals or dealt damage: "an Archer you control" is a
+/// permanent (or was one as it last existed), not a kindred spell (Greatbow Doyen's ruling) or a
+/// creature card that was cycled (CR 109.2).
+pub fn said_of_source<'f>(g: &Game, s: ObjectId, source: &'f Filter) -> Cow<'f, Filter> {
+    if g.obj(s).zone == Zone::Battlefield {
+        Cow::Borrowed(source)
+    } else {
+        Cow::Owned(source.said_of_permanents())
     }
 }
 
@@ -2100,13 +2112,8 @@ impl Game {
                     combat,
                 },
             ) => {
-                if (*combat_only && !combat) || !self.matches(*s, source, &ctx) {
-                    return none();
-                }
-                // "An Archer you control" is a permanent (or was one as it last existed), not
-                // a kindred spell (Greatbow Doyen's ruling) or a cycled creature card.
-                if self.obj(*s).zone != Zone::Battlefield
-                    && !self.matches(*s, &source.said_of_permanents(), &ctx)
+                if (*combat_only && !combat)
+                    || !self.matches(*s, &said_of_source(self, *s, source), &ctx)
                 {
                     return none();
                 }

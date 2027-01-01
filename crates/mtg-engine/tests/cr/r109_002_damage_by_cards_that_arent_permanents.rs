@@ -98,6 +98,57 @@ fn a_creature_or_spell_is_neither_when_its_card_deals_damage() {
 }
 
 #[test]
+fn damage_dealt_earlier_this_turn_is_told_apart_likewise() {
+    // Reverse Polarity: "You gain X life, where X is twice the damage dealt to you so far this
+    // turn by artifacts." Twinshot Sniper is an artifact creature with a channel ability.
+    cr!("109.2");
+    supported("Reverse Polarity");
+    let reverse_polarity = |t: &mut TestGame| {
+        let card = t.hand(P0, "Reverse Polarity");
+        add_mana(t, P0, ManaType::W, 2);
+        t.cast(P0, card).go();
+        t.resolve_all();
+    };
+    let mut t = TestGame::new(2);
+    use_from_hand(&mut t, P1, "Twinshot Sniper", Some(P0.into()));
+    assert_eq!(t.life(P0), 18);
+    reverse_polarity(&mut t);
+    assert_eq!(t.life(P0), 18);
+    // The Sniper's other ability, once it's on the battlefield.
+    t.answer_targets(P1, &[P0.into()]);
+    let sniper = t.hand(P1, "Twinshot Sniper");
+    add_mana(&mut t, P1, ManaType::R, 4);
+    t.g.turn.active = P1;
+    t.cast(P1, sniper).go();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 16);
+    reverse_polarity(&mut t);
+    assert_eq!(t.life(P0), 20);
+
+    // Inferno Trap: "If you've been dealt damage by two or more creatures this turn, you may pay
+    // {R} rather than pay this spell's mana cost."
+    supported("Inferno Trap");
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Hill Giant");
+    let trap = t.hand(P0, "Inferno Trap");
+    let for_one_red = |t: &mut TestGame| {
+        t.g.players[P0.idx()].mana_pool = Default::default();
+        add_mana(t, P0, ManaType::R, 1);
+        t.g.turn.priority = Some(P0);
+        let acts = t.g.legal_actions(P0);
+        (acts.iter()).any(|a| matches!(a, Action::Cast { card, .. } if *card == trap))
+    };
+    for _ in 0..2 {
+        use_from_hand(&mut t, P1, "Twinshot Sniper", Some(P0.into()));
+    }
+    assert!(t.life(P0) == 16 && !for_one_red(&mut t));
+    for expected in [false, true] {
+        mogg_fanatic(&mut t, P1, P0.into());
+        assert_eq!(for_one_red(&mut t), expected);
+    }
+}
+
+#[test]
 fn a_resolved_spell_prevents_only_damage_from_creature_permanents() {
     // Ethereal Haze: "Prevent all damage that would be dealt by creatures this turn."
     cr!("109.2", "113.7a");
