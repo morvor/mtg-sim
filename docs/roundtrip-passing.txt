@@ -9169,6 +9169,7 @@ Forgehammer Centurion
 Forgestoker Dragon
 Forging the Anchor
 Forging the Tyrite Sword
+Forgotten Ancient
 Forgotten Cave
 Forgotten Creation
 Forgotten Harvest
@@ -20176,6 +20177,7 @@ Resounding Scream
 Resounding Silence
 Resounding Thunder
 Resounding Wave
+Resourceful Defense
 Resourceful Return
 Respite
 Resplendent Angel
