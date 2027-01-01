@@ -34,10 +34,7 @@ fn faces_of(j: &J, out: &mut Vec<Face>) {
                 for x in rules {
                     r.rule(x, &RuleCx::default());
                 }
-                out.push(Face {
-                    name: name.clone(),
-                    abs: r.out.into_iter().map(Ab::finish).collect(),
-                });
+                out.push(Face::new(&name, r.out));
                 return;
             }
             for v in m.values() {

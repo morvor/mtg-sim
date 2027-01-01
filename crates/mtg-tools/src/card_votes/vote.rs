@@ -54,7 +54,7 @@ fn says_nothing(key: &str) -> bool {
     !matches!(
         key,
         "flt" | "act" | "kw" | "lose" | "cost" | "cflt" | "pay" | "dur" | "eff" | "tgt" | "modes"
-            | "mayby" | "payer" | "pt" | "under"
+            | "pt" | "under"
     )
 }
 
@@ -85,6 +85,79 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
     if a.is_empty() && b.is_empty() {
         return None;
     }
+    // A duration, a condition only we have, where the text has the words for one: the
+    // source has it somewhere this comparison doesn't look.
+    let text = ours.text.to_lowercase();
+    let says = |ws: &[&str]| ws.iter().any(|w| text.contains(w));
+    if key == "dur" && b.is_empty() && says(&["until", "turn", "combat"]) {
+        return None;
+    }
+    if matches!(key, "sif" | "iif")
+        && a.contains("yes")
+        && says(&["if ", "as long as", "during ", "once ", "unless", "while ", "first "])
+    {
+        return None;
+    }
+    if key.starts_with("may:")
+        && a.contains("yes")
+        && says(&["may ", "if ", "unless", "instead", "otherwise", "who ", "up to", "for each"])
+    {
+        return None;
+    }
+    // A target of an instruction the source has as an ability of its own ("when you do").
+    if key == "tgt" && b.is_empty() && says(&["target", "fateseal"]) {
+        return None;
+    }
+    // What a payment is made with: where both say so.
+    if key == "cflt" && (b.is_empty() || a.is_empty() && ours.get("pay").is_none()) {
+        return None;
+    }
+    if key == "pay" && (a.is_empty() || b.is_empty()) {
+        return None;
+    }
+    if key.starts_with("obj:") {
+        // "Target creature and each other creature with that name", "those creatures": each
+        // source splits the objects its own way. Only different ones matter.
+        let thing = |s: &BTreeSet<String>| -> BTreeSet<String> {
+            s.iter()
+                .map(|x| match x.as_str() {
+                    "each" | "some" | "chosen" | "p:target" | "p:opp" | "p:all" | "p:iter" => {
+                        "target"
+                    }
+                    x => x,
+                })
+                .map(str::to_string)
+                .collect()
+        };
+        if !thing(a).is_disjoint(&thing(b)) {
+            return Some(Diff {
+                missing: BTreeSet::new(),
+                extra: BTreeSet::new(),
+            });
+        }
+    }
+    // "You and target opponent each ...": two instructions, or one for both.
+    if key.starts_with("who:") && a.len() > 1 && !b.is_empty() && b.is_subset(a) {
+        return None;
+    }
+    if (matches!(key, "sif" | "iif" | "modes" | "rev") || key.starts_with("may:"))
+        && (open(ours, key) || open(theirs, key))
+    {
+        return None;
+    }
+    // Done twice, once each way ("instead"): which one is meant isn't told apart.
+    if key.starts_with("may:") {
+        if a.len() > 1 || b.len() > 1 {
+            return None;
+        }
+    }
+    // "Enters or dies" as two triggers: the other one is elsewhere in the source.
+    if matches!(key, "ev" | "ts") && !b.is_empty() && b.is_subset(a) && a.len() > b.len() {
+        return None;
+    }
+    if key == "ev" && !a.is_empty() && a.is_subset(b) && a.len() < b.len() {
+        return None;
+    }
     let mut d = Diff {
         missing: BTreeSet::new(),
         extra: BTreeSet::new(),
@@ -105,10 +178,154 @@ pub fn compare(ours: &Ab, theirs: &Ab, key: &str) -> Option<Diff> {
             .cloned()
             .collect();
     }
+    // What only one side reads, of an ability whose words say so or don't.
+    if matches!(key, "flt" | "eff" | "pay" | "cost" | "act" | "kw" | "lose") && !text.is_empty() {
+        d.extra.retain(|x| !evidence(key, x, &text));
+        d.missing.retain(|x| evidence(key, x, &text));
+    }
+    if key == "act" && says(&["for the first time each turn"]) {
+        d.missing.remove("perturn1");
+    }
+    if matches!(key, "pay" | "cost") && says(&["one or more", "any number", "all "]) {
+        d.missing.retain(|x| !x.starts_with("counters"));
+    }
+    if key == "kw" && says(&["the same is true"]) {
+        d.missing.clear();
+    }
+    if key == "eff" {
+        // Two names for one instruction.
+        for (x, y) in [
+            ("grant", "playerkw"),
+            ("movecounters", "counters+"),
+            ("setlife", "gainlife"),
+            ("counters-", "counters+"),
+        ] {
+            if d.missing.contains(x) && a.contains(y) {
+                d.missing.remove(x);
+            }
+        }
+    }
+    if key == "tgt" {
+        // "Two target players", "another target creature": told by how many there are.
+        if says(&["other", "two target", "second", "for each color", "of each"]) {
+            d.extra.remove("other");
+            d.missing.remove("other");
+        }
+        if d.missing.contains("any") && a.contains("planeswalker") {
+            d.missing.remove("any");
+        }
+    }
+    // "Zombies you control" are creatures or not ("Zombie creatures"): the same unless a
+    // noncreature can have the type.
+    if matches!(key, "flt" | "tgt" | "ts" | "cflt") && (a.iter().chain(b)).any(|x| subtype(x)) {
+        d.missing.remove("creature");
+        d.extra.remove("creature");
+    }
+    // Who controls a card outside the battlefield is who owns it.
+    for w in ["you", "opp", "target", "iter", "that-player"] {
+        let (c, o) = (format!("ctrl:{w}"), format!("own:{w}"));
+        for (x, y) in [(&c, &o), (&o, &c)] {
+            if d.missing.contains(x) && a.contains(y) {
+                d.missing.remove(x);
+                d.extra.remove(y);
+            }
+            if d.extra.contains(x) && b.contains(y) {
+                d.extra.remove(x);
+                d.missing.remove(y);
+            }
+        }
+    }
     if d.is_empty() && (open(ours, key) || open(theirs, key)) {
         return None;
     }
     Some(d)
+}
+
+/// A creature type or other subtype, as opposed to the other words of a filter.
+fn subtype(x: &str) -> bool {
+    const OTHER: &[&str] = &[
+        "creature", "land", "artifact", "enchantment", "planeswalker", "battle", "instant",
+        "sorcery", "kindred", "permanent", "white", "blue", "black", "red", "green", "colorless",
+        "multicolored", "monocolored", "legendary", "basic", "snow", "world", "self", "other",
+        "attached", "token", "tapped", "untapped", "attacking", "blocking", "blocked",
+        "unblocked", "historic", "commander", "modified", "enchanted", "equipped", "facedown",
+        "named", "chosen", "counter", "entered", "any", "player", "turn", "shares",
+    ];
+    x.chars().all(char::is_alphabetic) && !OTHER.contains(&x)
+}
+
+/// Whether the words of the ability speak of what a token says. A token is a reading of some
+/// words: one whose words are there is at most scoped differently by the sources, one whose
+/// words aren't there is a slip of whoever has it.
+fn evidence(key: &str, token: &str, text: &str) -> bool {
+    let any = |ws: &[&str]| ws.iter().any(|w| text.contains(w));
+    let t = token.trim_start_matches('!');
+    match key {
+        "eff" => match t {
+            "counters+" | "counters-" | "ecounters" | "movecounters" | "pcounters" => {
+                any(&["counter", "{e}"])
+            }
+            "counter" => any(&["counter"]),
+            "gainlife" | "loselife" | "setlife" => any(&["life"]),
+            "tobf" | "etapped" => any(&["battlefield", "enter"]),
+            "tohand" => any(&["hand"]),
+            "tolib" | "shuffleinto" => any(&["library", "libraries"]),
+            "togy" => any(&["graveyard"]),
+            "cantattack" | "cantblock" | "mustattack" | "mustblock" | "unblockable"
+            | "cantuntap" | "cantgainlife" => any(&["can't", "attack", "block", "untap"]),
+            "grant" | "playerkw" | "grantability" => any(&["gain", "has", "have", "with"]),
+            "pump" => any(&["gets", "get "]),
+            "setpt" => any(&["/", "power"]),
+            "token" | "copytoken" => any(&["token", "populate"]),
+            "loseall" => any(&["lose"]),
+            "cantcounter" => any(&["countered"]),
+            "color" | "types" => any(&["becomes", "become", "it's", "they're", "is "]),
+            "becomecopy" | "copyspell" => any(&["copy", "copies"]),
+            "extraturn" | "extracombat" => any(&["additional", "extra"]),
+            "play" => any(&["play", "cast"]),
+            _ => text
+                .replace(|c: char| !c.is_alphanumeric(), "")
+                .contains(&t.chars().take(5).collect::<String>()),
+        },
+        "pay" | "cost" => {
+            let head: String = t.chars().take_while(|c| c.is_alphabetic()).collect();
+            match head.as_str() {
+                "sac" => any(&["sacrifice"]),
+                "counters" => any(&["counter"]),
+                "mana" | "tap" | "untap" => true,
+                h => any(&[h]),
+            }
+        }
+        "act" => match t {
+            "if" => any(&["only", "if "]),
+            _ => true,
+        },
+        _ => {
+            let (k, w) = t.split_once(':').unwrap_or(("", t));
+            match (k, w) {
+                ("ctrl", "you") | ("own", "you") => any(&["you", "your"]),
+                ("ctrl", "opp") | ("own", "opp") => any(&["opponent", "don't control"]),
+                ("ctrl" | "own", _) => any(&["player", "controller", "owner", "opponent", "they"]),
+                ("q", "mv") => any(&["mana value"]),
+                ("q", "counters") => any(&["counter"]),
+                ("q", "") => true,
+                ("q", w) => any(&[w]),
+                ("kw", w) => text.replace([' ', '-'], "").contains(w),
+                ("", w) => {
+                    let w: String = w.chars().take_while(|c| c.is_alphabetic()).collect();
+                    let stem = w.strip_suffix('y').unwrap_or(&w);
+                    match w.as_str() {
+                        "mv" => any(&["mana value"]),
+                        "turn" | "entered" | "any" | "p" | "shares" | "chosen" => true,
+                        "outlaw" => any(&["outlaw"]),
+                        "dwarf" | "elf" | "wolf" | "werewolf" => any(&[&w, &w[..w.len() - 1]]),
+                        _ => any(&[stem]),
+                    }
+                }
+                _ => true,
+            }
+        }
+    }
 }
 
 fn words(s: &str) -> BTreeSet<String> {
@@ -270,7 +487,12 @@ pub fn leads(ours: &Face, theirs: &BTreeMap<&'static str, &Face>, st: &mut Stats
     }
     // The number of abilities of each kind.
     for kind in ["triggered", "activated"] {
-        let count = |f: &Face| f.abs.iter().filter(|a| a.kind == kind && !a.nested).count();
+        let count = |f: &Face| {
+            f.abs
+                .iter()
+                .filter(|a| a.kind == kind && !a.nested && !a.has("ev", "chapter"))
+                .count()
+        };
         let n = count(ours);
         let mut says = BTreeMap::new();
         for (s, f) in theirs {

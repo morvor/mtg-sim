@@ -15,10 +15,7 @@ pub fn read(def: &CardDef) -> Vec<Face> {
             for a in &f.chars.abilities {
                 r.ability(a, false);
             }
-            Face {
-                name: f.chars.name.to_string(),
-                abs: r.out.into_iter().map(Ab::finish).collect(),
-            }
+            Face::new(&f.chars.name, one_per_text(r.out))
         })
         .collect()
 }
@@ -95,6 +92,14 @@ fn konst(n: &Node) -> Option<i64> {
     None
 }
 
+/// A constant, also as "+0 for each".
+fn per_each(n: &Node) -> Option<i64> {
+    if n.is_variant("Value", "Mul") && konst(arg(n, 0)) == Some(0) {
+        return Some(0);
+    }
+    konst(n)
+}
+
 pub(super) fn rel(n: &Node) -> Feat {
     match var(n) {
         "You" | "Controller" => Feat::one("you"),
@@ -121,8 +126,14 @@ pub(super) fn filt(n: &Node) -> Feat {
         }
         "And" | "Or" => {
             let mut f = Feat::none();
-            for x in seq(inner(n)) {
+            let l = seq(inner(n));
+            for x in l {
                 f.join(filt(x));
+            }
+            // A card in a hand is its owner's: the sources name the hand.
+            if l.iter().any(|x| var(x) == "InZone" && var(inner(x)) == "Hand") {
+                f.set.remove("own:you");
+                f.set.remove("ctrl:you");
             }
             f
         }
@@ -158,6 +169,7 @@ pub(super) fn filt(n: &Node) -> Feat {
         | "LinkedChosenCreatureType" => Feat::one("chosen"),
         "SameNameAs" | "SharesCreatureType" | "SharesCardType" | "SharesColor"
         | "SharesManaValue" | "DifferentNameFrom" => sel_or("shares"),
+        "Custom" if text(inner(n)).starts_with("the source or the object") => Feat::one("self"),
         "In" | "Together" | "History" | "Targets" | "StackTargets" | "CastFrom" => Feat::unknown(),
         _ => Feat::unknown(),
     }
@@ -320,9 +332,10 @@ fn filter_role(n: &Node, _f: &Feat) -> Feat {
             _ => Feat::unknown(),
         },
         "In" => sel(inner(n)),
+        "Custom" if text(inner(n)).starts_with("the source or the object") => Feat::one("self"),
         "And" => {
             for x in seq(inner(n)) {
-                if matches!(var(x), "Source" | "AttachedToSource" | "In" | "AttachedTo") {
+                if matches!(var(x), "Custom" | "Source" | "AttachedToSource" | "In" | "AttachedTo") {
                     return filter_role(x, _f);
                 }
             }
@@ -342,10 +355,18 @@ fn filter_role(n: &Node, _f: &Feat) -> Feat {
 /// The filters inside a selection.
 fn sel_feats(n: &Node) -> Feat {
     match var(n) {
-        "All" => filt(inner(n)),
+        "All" => {
+            let mut f = filt(inner(n));
+            // Something already picked out ("sacrifice it"): a check, not a choice.
+            if seq(inner(inner(n))).iter().any(|x| var(x) == "In") {
+                f.set.remove("ctrl:you");
+            }
+            f
+        }
         "AtRandom" | "Choose" => filt(fld(n, "filter")),
         "Matching" => {
             let mut f = filt(arg(n, 1));
+            f.set.remove("ctrl:you");
             f.join(sel_feats(arg(n, 0)));
             f
         }
@@ -397,7 +418,13 @@ fn value_feats(n: &Node) -> Feat {
                 "LifeTotal" => f.add("q:life"),
                 "HandSize" => f.add("q:hand"),
                 "CountersOn" => f.add("q:counters"),
-                _ => {}
+                "CreaturesDiedThisTurn" => f.add("creature"),
+                "Const" | "X" | "Count" | "CountSel" | "CountPlayers" | "LibrarySize"
+                | "GraveyardSize" | "CardsInGraveyard" | "EventAmount" | "Prev" | "Var"
+                | "ManaValuesAmong" | "BasePowerOf" | "Aggregate" | "Sum" | "Diff" | "Mul"
+                | "Div" | "DivBy" | "Min" | "Max" | "Pow" | "Extreme" | "XOf" | "Chosen" => {}
+                // What these count is in their name.
+                _ => f.open = true,
             },
             Some(("Stat", v)) => match v {
                 "Power" => f.add("q:power"),
@@ -445,7 +472,87 @@ fn cond_feats(n: &Node) -> Feat {
     }
 }
 
+fn mentions_note(c: &Node) -> bool {
+    let mut yes = false;
+    c.walk(&mut |x| {
+        yes |= matches!(x.variant(), Some(("Sel" | "Value", "Var" | "Last" | "Linked")));
+        !yes
+    });
+    yes
+}
+
+/// "Equipped creature has hexproof and can't be blocked." is two static abilities to us and
+/// one to the others: put together what one sentence says.
+fn one_per_text(abs: Vec<Ab>) -> Vec<Ab> {
+    let fixed = |k: &str| matches!(k, "static" | "replacement");
+    let mut out: Vec<Ab> = Vec::new();
+    for a in abs {
+        match out.last_mut() {
+            Some(b)
+                if fixed(a.kind)
+                    && fixed(b.kind)
+                    && a.nested == b.nested
+                    && !a.text.is_empty()
+                    && a.text == b.text =>
+            {
+                b.absorb(a, None)
+            }
+            _ => out.push(a),
+        }
+    }
+    out
+}
+
+/// When, how often and by whom an activated ability may be activated.
+fn restrictions(x: &Node, ab: &mut Ab) {
+    let loyalty = is_true(fld(x, "is_loyalty"));
+    match var(fld(x, "timing")) {
+        "Instant" | "AsInstant" => {}
+        "Sorcery" if loyalty => {}
+        "Sorcery" => ab.add("act", "sorcery"),
+        "YourTurn" => ab.add("act", "yourturn"),
+        "YourUpkeep" => ab.add("act", "upkeep"),
+        _ => ab.add("act", "window"),
+    }
+    if let Some(n) = fld(x, "max_per_turn").as_int() {
+        if !loyalty {
+            ab.add("act", format!("perturn{n}"));
+        }
+    }
+    if fld(x, "max_total").as_int().is_some() {
+        ab.add("act", "total");
+    }
+    let c = fld(x, "condition");
+    if var(c) == "YourTurn" {
+        ab.add("act", "yourturn");
+    } else if !matches!(c, Node::Unit) {
+        ab.add("act", "if");
+        ab.feat("flt", cond_feats(c));
+    }
+    if is_true(fld(x, "any_player")) {
+        ab.add("act", "anyplayer");
+    }
+    if is_true(fld(x, "only_opponents")) {
+        ab.add("act", "opponents");
+    }
+}
+
+/// A condition on the affected object itself ("as long as enchanted creature is red"):
+/// other sources make it part of which objects are affected.
+fn about_host(c: &Node) -> bool {
+    let mut yes = false;
+    c.walk(&mut |x| {
+        yes |= matches!(x.variant(), Some(("Sel", "AttachedTo" | "Target")));
+        !yes
+    });
+    yes
+}
+
 fn amt(n: &Node) -> Amt {
+    // "That card": as many as were chosen.
+    if n.is_variant("Value", "CountSel") && var(inner(n)) == "Var" {
+        return Amt::Unknown;
+    }
     match n.variant() {
         Some(("Value", "Const")) => Amt::N(konst(n).unwrap_or(0)),
         Some(("Value", "Custom")) => Amt::Unknown,
@@ -526,8 +633,8 @@ const SIMPLE: &[(&str, &str, &str, &str, &str)] = &[
     ("CreateEmblem", "emblem", "who", "", ""),
     ("RevealHand", "revealhand", "who", "", ""),
     ("LookAtHand", "revealhand", "who", "", ""),
-    ("ShuffleInto", "shuffleinto", "", "what", ""),
-    ("ShuffleIntoLibrary", "shuffleinto", "", "what", ""),
+    ("ShuffleInto", "tolib", "", "what", ""),
+    ("ShuffleIntoLibrary", "tolib", "", "what", ""),
 ];
 
 /// Effects with no facet worth comparing: bookkeeping, choices, flags of a larger one.
@@ -550,6 +657,45 @@ const SILENT: &[&str] = &[
     "PutEventCounters",
 ];
 
+/// `n` with each `Sel::Var` of `notes` replaced by what it notes.
+fn with_notes(n: &Node, notes: &[(i64, Node)]) -> Node {
+    if let Node::Variant {
+        ty: "Sel",
+        variant: "Var",
+        payload,
+    } = n
+    {
+        if let Some((_, s)) = notes.iter().find(|(v, _)| Some(*v) == payload.as_int()) {
+            return s.clone();
+        }
+    }
+    match n {
+        Node::Seq(v) => Node::Seq(v.iter().map(|x| with_notes(x, notes)).collect()),
+        Node::Map(v) => Node::Map(
+            v.iter()
+                .map(|(k, x)| (k.clone(), with_notes(x, notes)))
+                .collect(),
+        ),
+        Node::Struct { ty, fields } => Node::Struct {
+            ty,
+            fields: fields
+                .iter()
+                .map(|(k, x)| (*k, with_notes(x, notes)))
+                .collect(),
+        },
+        Node::Variant {
+            ty,
+            variant,
+            payload,
+        } => Node::Variant {
+            ty,
+            variant,
+            payload: Box::new(with_notes(payload, notes)),
+        },
+        n => n.clone(),
+    }
+}
+
 impl Reader {
     fn ability(&mut self, a: &AbilityDef, nested: bool) {
         let t = a.text.as_str();
@@ -563,36 +709,7 @@ impl Reader {
                 let mut ab = Ab::new("activated", nested, t);
                 self.cost(&x.cost, &mut ab, "cost");
                 zone(&format!("{:?}", x.zone), &mut ab);
-                let timing = format!("{:?}", x.timing);
-                match timing.as_str() {
-                    "Instant" | "AsInstant" => {}
-                    "Sorcery" => {
-                        if !x.is_loyalty {
-                            ab.add("act", "sorcery");
-                        }
-                    }
-                    "YourTurn" => ab.add("act", "yourturn"),
-                    "YourUpkeep" => ab.add("act", "upkeep"),
-                    _ => ab.add("act", "window"),
-                }
-                if let Some(n) = x.max_per_turn {
-                    if !x.is_loyalty {
-                        ab.add("act", format!("perturn{n}"));
-                    }
-                }
-                if x.max_total.is_some() {
-                    ab.add("act", "total");
-                }
-                if let Some(c) = &x.condition {
-                    ab.add("act", "if");
-                    ab.feat("flt", cond_feats(&to_node(c)));
-                }
-                if x.any_player {
-                    ab.add("act", "anyplayer");
-                }
-                if x.only_opponents {
-                    ab.add("act", "opponents");
-                }
+                restrictions(&to_node(x), &mut ab);
                 self.body(&x.body, &mut ab);
                 ab
             }
@@ -622,6 +739,9 @@ impl Reader {
                 let mut cx = Cx::default();
                 if let Some(c) = &s.condition {
                     ab.add("sif", "yes");
+                    if about_host(&to_node(c)) {
+                        ab.doubt("sif");
+                    }
                     ab.feat("flt", cond_feats(&to_node(c)));
                     cx.cond = true;
                 } else {
@@ -656,11 +776,18 @@ impl Reader {
             "Activated" => {
                 let mut ab = Ab::new("activated", true, &t);
                 self.cost_node(fld(p, "cost"), &mut ab, "cost");
+                restrictions(p, &mut ab);
                 self.body_node(fld(p, "body"), &mut ab);
                 ab
             }
             "Triggered" => {
                 let mut ab = Ab::new("triggered", true, &t);
+                if is_true(fld(p, "once_per_turn"))
+                    || is_true(fld(p, "do_once_per_turn"))
+                    || !matches!(fld(p, "limit"), Node::Unit)
+                {
+                    ab.add("act", "perturn1");
+                }
                 self.trigger(fld(p, "trigger"), &mut ab, "");
                 let c = fld(p, "intervening_if");
                 ab.add("iif", if matches!(c, Node::Unit) { "no" } else { "yes" });
@@ -676,6 +803,9 @@ impl Reader {
                 let mut ab = Ab::new(if repl { "replacement" } else { "static" }, true, &t);
                 let c = fld(p, "condition");
                 ab.add("sif", if matches!(c, Node::Unit) { "no" } else { "yes" });
+                if about_host(c) {
+                    ab.doubt("sif");
+                }
                 if !matches!(c, Node::Unit) {
                     ab.feat("flt", cond_feats(c));
                 }
@@ -704,6 +834,27 @@ impl Reader {
     }
 
     fn body_cx(&mut self, b: &Node, cx: &Cx, ab: &mut Ab) {
+        // "Creatures you control" noted first so that later ones don't join them: read the
+        // note where it is used.
+        let mut notes = Vec::new();
+        b.walk(&mut |x| {
+            if let Some(("Effect", "Store")) = x.variant() {
+                let s = fld(x, "sel");
+                if var(s) == "All" {
+                    if let Some(v) = fld(x, "var").as_int() {
+                        notes.push((v, s.clone()));
+                    }
+                }
+            }
+            true
+        });
+        let read;
+        let b = if notes.is_empty() {
+            b
+        } else {
+            read = with_notes(b, &notes);
+            &read
+        };
         for t in seq(fld(b, "targets")) {
             self.target(t, ab);
         }
@@ -739,6 +890,9 @@ impl Reader {
             }
             "Object" | "Spell" | "Ability" | "SpellOrAbility" => f.join(filt(inner(w))),
             _ => f.open = true,
+        }
+        if !seq(fld(t, "distinct_from")).is_empty() {
+            f.add("other");
         }
         ab.feat("flt", f.clone());
         ab.feat("tgt", f);
@@ -867,7 +1021,6 @@ impl Reader {
                 self.trigger(i, ab, pre);
             }
             "FirstTimeEachTurn" => {
-                ab.add("act", "perturn1");
                 self.trigger(inner(t), ab, pre);
             }
             "ForAsLongAs" => self.trigger(arg(t, 0), ab, pre),
@@ -877,6 +1030,15 @@ impl Reader {
                 // Each source writes such a condition its own way (an intervening "if", the
                 // trigger's own qualifier).
                 ab.doubt("iif");
+                // "The upkeep of enchanted creature's controller", "enchanted player casts".
+                let mut whose = false;
+                fld(t, "cond").walk(&mut |x| {
+                    whose |= x.is_variant("Condition", "PlayerMatches");
+                    !whose
+                });
+                if whose {
+                    ab.doubt(&k("tw"));
+                }
                 self.trigger(fld(t, "trigger"), ab, pre);
             }
             "EntersBattlefield" => {
@@ -1021,7 +1183,13 @@ impl Reader {
             }
             "TappedForMana" => {
                 ev(ab, "tapmana");
-                tw(ab, fld(t, "who"));
+                // Only its controller taps a permanent for mana: "whenever you tap a land".
+                let mine = filt(fld(t, "filter")).set.contains("ctrl:you");
+                if mine && var(fld(t, "who")) == "Any" {
+                    ab.add(&k("tw"), "you");
+                } else {
+                    tw(ab, fld(t, "who"));
+                }
                 subj(ab, fld(t, "filter"));
             }
             "TappedForManaOfType" => {
@@ -1071,6 +1239,7 @@ impl Reader {
                     ab.feat("flt", filt(inner(t)));
                 }
             }
+            "Custom" if text(inner(t)).starts_with("chapter:") => ev(ab, "chapter"),
             _ => {
                 ab.doubt(&k("ev"));
                 ab.doubt(&k("tw"));
@@ -1097,7 +1266,9 @@ impl Reader {
                 ab.feat("flt", who_feats(fld(n, w)));
             }
             let am = (!a.is_empty()).then(|| {
-                ab.feat("flt", value_feats(fld(n, a)));
+                if *kind != "counters-" {
+                    ab.feat("flt", value_feats(fld(n, a)));
+                }
                 amt(fld(n, a))
             });
             ab.eff(cx, kind, wf, of, am);
@@ -1137,6 +1308,19 @@ impl Reader {
                 ) {
                     // "If you do": depends on the optional instruction before it.
                     cx2.may = true;
+                } else if var(c) == "Not"
+                    && matches!(
+                        var(inner(c)),
+                        "PrevHappened" | "PrevChosen" | "PrevAffectedAny" | "PutThisWay"
+                    )
+                {
+                    // "If you don't".
+                    ab.doubt("may");
+                } else if mentions_note(c) {
+                    // "If one is still there", "if it was moved": our bookkeeping, or a
+                    // condition on what an earlier instruction did.
+                    ab.doubt("may");
+                    ab.feat("flt", cond_feats(c));
                 } else {
                     cx2.cond = true;
                     ab.feat("flt", cond_feats(c));
@@ -1164,7 +1348,9 @@ impl Reader {
             "PayAnyNumberOfTimes" => self.cost_node(fld(n, "cost"), ab, "pay"),
             "ForEach" => {
                 ab.feat("flt", sel_feats(fld(n, "sel")));
-                self.effect(fld(n, "effect"), cx, ab);
+                let mut cx2 = cx.clone();
+                cx2.many = true;
+                self.effect(fld(n, "effect"), &cx2, ab);
             }
             "ForEachPlayer" | "AsPlayer" => {
                 let mut cx2 = cx.clone();
@@ -1175,7 +1361,14 @@ impl Reader {
                 } else {
                     w.set.into_iter().next()
                 };
-                self.effect(fld(n, "effect"), &cx2, ab);
+                cx2.iter_only = v == "ForEachPlayer";
+                // "Each opponent loses 2 life" is no loop to the other sources, "for each
+                // opponent, create a token" is.
+                cx2.many |= v == "ForEachPlayer" && var(fld(n, "effect")) != "AsPlayer";
+                let mut inner = Ab::default();
+                self.effect(fld(n, "effect"), &cx2, &mut inner);
+                let w = cx2.who.filter(|w| v == "AsPlayer" && w != "?");
+                ab.absorb(inner, w.as_deref());
             }
             "InTurnOrder" => {
                 let (w, f) = pfilt(fld(n, "who"));
@@ -1189,7 +1382,9 @@ impl Reader {
             }
             "Repeat" => {
                 ab.feat("flt", value_feats(fld(n, "times")));
-                self.effect(fld(n, "effect"), cx, ab);
+                let mut cx2 = cx.clone();
+                cx2.many = true;
+                self.effect(fld(n, "effect"), &cx2, ab);
             }
             "OneMove" | "PersistentMana" | "CombatMana" | "OnEntry" => {
                 self.effect(inner(n), cx, ab)
@@ -1306,6 +1501,7 @@ impl Reader {
                 cx2.later = true;
                 self.trigger(fld(n, "trigger"), ab, "d-");
                 self.body_cx(fld(n, "body"), &cx2, ab);
+                ab.doubt("dur");
             }
             "AtNext" => {
                 let mut cx2 = cx.clone();
@@ -1313,7 +1509,10 @@ impl Reader {
                 ab.add("d-ev", format!("step:{}", step(var(fld(n, "step")))));
                 self.effect(fld(n, "effect"), &cx2, ab);
             }
-            "DuringNext" => self.effect(fld(n, "effect"), cx, ab),
+            "DuringNext" => {
+                self.effect(fld(n, "effect"), cx, ab);
+                ab.doubt("dur");
+            }
             "Reflexive" => {
                 let mut cx2 = cx.clone();
                 cx2.may = true;
@@ -1336,6 +1535,7 @@ impl Reader {
             }
             "PreventDamage" | "PreventDividedDamage" => {
                 ab.eff(cx, "prevent", None, None, None);
+                ab.doubt("dur");
                 if let Some(x) = n.field("then") {
                     self.effect(x, cx, ab);
                 }
@@ -1344,6 +1544,8 @@ impl Reader {
                 let p = if v == "KeywordAction" { n } else { inner(n) };
                 let a = var(fld(p, "action")).to_lowercase();
                 let k = match a.as_str() {
+                    "theringtemptsyou" => "ringtempts".to_string(),
+                    "convert" => "transform".into(),
                     "?" => {
                         ab.eff_unknown("E:KeywordActionEx");
                         return;
@@ -1434,7 +1636,7 @@ impl Reader {
                 "ModifyPT" => {
                     ab.feat("flt", value_feats(arg(m, 0)));
                     ab.feat("flt", value_feats(arg(m, 1)));
-                    ab.add("pt", pt_text(konst(arg(m, 0)), konst(arg(m, 1))));
+                    ab.add("pt", pt_text(per_each(arg(m, 0)), per_each(arg(m, 1))));
                     ab.eff(cx, "pump", None, o, None);
                 }
                 "SetPT" | "CdaPT" => {
@@ -1510,6 +1712,7 @@ impl Reader {
             "MaxHandSize" | "HandSizeDelta" => ab.eff(cx, "handsize", Some(w), None, None),
             "AdditionalLandPlays" => ab.eff(cx, "landplays", Some(w), None, None),
             "Hexproof" | "HexproofFrom" | "Shroud" | "ProtectionFrom" => {
+                ab.doubt("kw");
                 ab.eff(cx, "playerkw", Some(w), None, None)
             }
             x => {
@@ -1613,7 +1816,11 @@ impl Reader {
                 }
                 self.mods(seq(fld(n, "mods")), &o, &cx, ab);
             }
-            "Restriction" => self.restriction(inner(n), &cx, ab),
+            "Restriction" => {
+                // "Can't attack unless defending player ...": part of the restriction.
+                ab.doubt("sif");
+                self.restriction(inner(n), &cx, ab);
+            }
             "PlayerEffect" => {
                 let (w, f) = pfilt(fld(n, "affected"));
                 ab.feat("flt", f);
@@ -1623,6 +1830,7 @@ impl Reader {
                 ab.eff(&cx, "landplays", Some(all(rel(arg(n, 0)))), None, None)
             }
             "CostModifier" => {
+                ab.doubt("sif");
                 let p = inner(n);
                 let t = fld(p, "applies_to");
                 let c = var(fld(p, "change"));
@@ -1747,8 +1955,12 @@ impl Reader {
 /// "An enclosing subject is the player" for a who read on its own.
 fn sub_who(mut w: Feat, cx: &Cx) -> Feat {
     if let Some(by) = &cx.who {
-        if w.set.remove("iter") {
-            w.add(by.clone());
+        if w.set.remove("iter") || !cx.iter_only && w.set.remove("you") {
+            if by == "?" {
+                w.open = true;
+            } else {
+                w.add(by.clone());
+            }
         }
     }
     w
@@ -1825,7 +2037,9 @@ fn keyword(n: &Node) -> Option<String> {
 
 fn zone(z: &str, ab: &mut Ab) {
     let z = z.to_lowercase();
-    if z != "battlefield" {
+    if z == "anywhere" {
+        ab.doubt("zone");
+    } else if z != "battlefield" {
         ab.add("zone", z);
     } else {
         ab.add("zone", "battlefield");

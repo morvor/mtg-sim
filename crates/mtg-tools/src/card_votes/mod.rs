@@ -159,8 +159,37 @@ fn norm(t: &str, name: &str) -> String {
         .replace(name, "~")
         .replace(short, "~")
         .to_lowercase();
-    s.chars()
-        .filter(|c| c.is_alphanumeric() || "~{}+/".contains(*c))
+    // Texts from before "this creature" replaced the name there, and "enters" "enters the
+    // battlefield".
+    let mut out: Vec<&str> = Vec::new();
+    for w in s.split_whitespace() {
+        let n = out.len();
+        let bare = w.trim_end_matches([',', '.', ':', ';', '"']);
+        let noun = bare.trim_end_matches("'s");
+        if n > 0
+            && out[n - 1].trim_start_matches('"') == "this"
+            && (matches!(
+                noun,
+                "creature" | "card" | "artifact" | "enchantment" | "land" | "aura" | "equipment"
+                    | "vehicle" | "permanent" | "spell" | "saga" | "planeswalker" | "token"
+                    | "siege" | "class" | "case" | "spacecraft" | "room" | "battle" | "mount"
+            ))
+        {
+            out[n - 1] = "~";
+            if noun.len() < bare.len() {
+                out.push("s");
+            }
+            continue;
+        }
+        if n > 1 && bare == "battlefield" && out[n - 1] == "the" && out[n - 2].starts_with("enter") {
+            out.pop();
+            continue;
+        }
+        out.push(w);
+    }
+    out.concat()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || "~{}+/-".contains(*c))
         .collect()
 }
 

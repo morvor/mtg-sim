@@ -108,6 +108,11 @@ pub struct Cx {
     pub later: bool,
     /// The player an enclosing construct makes act ("each player ...", "target player ...").
     pub who: Option<String>,
+    /// That player is only whom the instruction names ("for each opponent, you ..."), not
+    /// the one who acts.
+    pub iter_only: bool,
+    /// Done once for each of something: how many in all is told elsewhere.
+    pub many: bool,
 }
 
 /// One ability.
@@ -166,8 +171,12 @@ impl Ab {
         if let Some(mut w) = who {
             if let Some(by) = &cx.who {
                 // "Target player draws": the enclosing subject is the player.
-                if w.set.remove("you") || w.set.remove("iter") {
-                    w.add(by.clone());
+                if !cx.iter_only && w.set.remove("you") || w.set.remove("iter") {
+                    if by == "?" {
+                        w.open = true;
+                    } else {
+                        w.add(by.clone());
+                    }
                 }
             }
             self.feat(&format!("who:{kind}"), w);
@@ -181,9 +190,13 @@ impl Ab {
             Some(Amt::Unknown) => self.doubt(&format!("amt:{kind}")),
             None => {}
         }
+        if cx.many {
+            self.doubt(&format!("amt:{kind}"));
+        }
         let yn = |b: bool| if b { "yes" } else { "no" };
-        self.add(&format!("may:{kind}"), yn(cx.may));
-        self.add(&format!("if:{kind}"), yn(cx.cond));
+        // "You may ... If you do, ..." is an option to one source and a condition to
+        // another: whether the instruction always happens is what all can say.
+        self.add(&format!("may:{kind}"), yn(cx.may || cx.cond));
         self.add(&format!("later:{kind}"), yn(cx.later));
     }
 
@@ -191,6 +204,22 @@ impl Ab {
     pub fn eff_unknown(&mut self, what: &str) {
         self.doubt("eff");
         self.add("?", what);
+    }
+
+    /// Takes in what was read apart, with `you` renamed to the player who acts there.
+    pub fn absorb(&mut self, o: Ab, who: Option<&str>) {
+        for (k, s) in o.f {
+            let e = self.f.entry(k.clone()).or_default();
+            for x in s {
+                match (who, k.as_str(), x.as_str()) {
+                    (Some(w), "flt" | "tgt", "ctrl:you") => e.insert(format!("ctrl:{w}")),
+                    (Some(w), "flt" | "tgt", "own:you") => e.insert(format!("own:{w}")),
+                    (Some(w), "mayby" | "payer", "you") => e.insert(w.to_string()),
+                    _ => e.insert(x),
+                };
+            }
+        }
+        self.open.extend(o.open);
     }
 
     /// Settles the references whose meaning depends on the whole ability: "that creature"
@@ -211,6 +240,117 @@ impl Ab {
             || self.get("tw").is_none()
                 && !self.open.contains("tw")
                 && (self.has("ts", "ctrl:you") || that_is == Some("self"));
+        // You pay with your own things.
+        if let Some(s) = self.f.get_mut("cflt") {
+            s.remove("ctrl:you");
+            s.remove("own:you");
+        }
+        for k in ["mayby", "payer"] {
+            if let Some(s) = self.f.get_mut(k) {
+                if s.remove("any") {
+                    s.insert("each".into());
+                }
+                if you && s.remove("that-player") {
+                    s.insert("you".into());
+                }
+            }
+        }
+        // An ability of the card itself that functions on the stack or as it moves
+        // somewhere (CR 113.6, 603.6c): most sources don't say where.
+        if that_is == Some("self")
+            && self.kind == "triggered"
+            && self.get("ev").is_some_and(|s| {
+                s.iter().any(|e| e == "cast" || e.starts_with("zone:"))
+            })
+        {
+            self.f.remove("zone");
+            self.f.remove("tw");
+        }
+        for k in ["flt", "ts", "tgt"] {
+            if let Some(s) = self.f.get_mut(k) {
+                for x in ["enchantedplayerctr", "ctrl:attached"] {
+                    if s.remove(x) {
+                        s.insert("ctrl:a-ctrl".into());
+                    }
+                }
+            }
+        }
+        // A time window is a condition to some sources.
+        if let Some(s) = self.f.get_mut("act") {
+            if s.remove("window") | s.remove("upkeep") {
+                s.insert("if".into());
+            }
+        }
+        for k in ["ev", "d-ev"] {
+            if let Some(s) = self.f.get_mut(k) {
+                if s.remove("dealtdamage") {
+                    s.insert("damage".into());
+                }
+                let n = s.len();
+                s.retain(|e| !e.starts_with("zone:battlefield>"));
+                if s.len() < n {
+                    s.insert("ltb".into());
+                }
+            }
+        }
+        if let Some(s) = self.f.get_mut("eff") {
+            if s.remove("populate") {
+                s.insert("copytoken".into());
+            }
+        }
+        for k in ["kw", "lose", "tkw"] {
+            if let Some(s) = self.f.get_mut(k) {
+                for x in ["bandswithother", "bandswithothers"] {
+                    if s.remove(x) {
+                        s.insert("banding".into());
+                    }
+                }
+            }
+        }
+        for k in ["pay", "cost"] {
+            if let Some(s) = self.f.get_mut(k) {
+                s.remove("mana:0");
+            }
+        }
+        if let Some(s) = self.f.get_mut("cflt") {
+            // What is tapped or untapped for a cost is untapped or tapped (CR 118.12).
+            s.remove("untapped");
+            s.remove("tapped");
+        }
+        if self.has("ev", "blocks") || self.has("ev", "blocked") {
+            // "That creature" is the other one or this one, as the source sees it.
+            let keys: Vec<String> = self.f.keys().filter(|k| k.starts_with("obj:")).cloned().collect();
+            for k in keys {
+                if self.has(&k, "that") || self.has(&k, "self") {
+                    self.open.insert(k);
+                }
+            }
+        }
+        // "Under your control" is the default: only other players are told apart.
+        if let Some(s) = self.f.get_mut("under") {
+            s.remove("you");
+        }
+        // "Enters tapped unless ...": a condition of the ability, or of its only part.
+        if self.has("rev", "r:enter") {
+            for k in ["may:etapped", "may:ecounters"] {
+                if self.f.remove(k).is_some_and(|s| s.contains("yes")) {
+                    self.f.insert("sif".into(), ["yes".to_string()].into());
+                }
+            }
+        }
+        // A card moved by its own ability from where it functions is its owner's.
+        let own = self
+            .f
+            .iter()
+            .any(|(k, s)| k.starts_with("obj:") && s.contains("self"));
+        if let Some(s) = self.f.get_mut("flt") {
+            // This object is told by the roles (`ts`, `obj:`), not as a restriction.
+            s.remove("self");
+            if own && s.len() == 1 {
+                s.remove("own:you");
+                s.remove("ctrl:you");
+            }
+        }
         let keys: Vec<String> = self.f.keys().cloned().collect();
         for k in keys {
             let s = self.f.get_mut(&k).unwrap();
@@ -244,6 +384,36 @@ impl Ab {
 pub struct Face {
     pub name: String,
     pub abs: Vec<Ab>,
+}
+
+impl Face {
+    /// The face with its spell abilities put together: some sources have one for each
+    /// paragraph, others one for the card.
+    pub fn new(name: &str, abs: Vec<Ab>) -> Face {
+        let mut out: Vec<Ab> = Vec::new();
+        for a in abs.into_iter().map(Ab::finish) {
+            let first = (a.kind == "spell" && !a.nested)
+                .then(|| out.iter().position(|b| b.kind == "spell" && !b.nested))
+                .flatten();
+            match first {
+                Some(i) => {
+                    let b = &mut out[i];
+                    if !a.text.is_empty() {
+                        b.text = format!("{}\n{}", b.text, a.text);
+                    }
+                    for (k, s) in a.f {
+                        b.f.entry(k).or_default().extend(s);
+                    }
+                    b.open.extend(a.open);
+                }
+                None => out.push(a),
+            }
+        }
+        Face {
+            name: name.to_string(),
+            abs: out,
+        }
+    }
 }
 
 pub fn fmt_set(s: &BTreeSet<String>) -> String {

@@ -2704,6 +2704,11 @@ fn p_sacrifice(l: &str, b: &mut Builder) -> Option<Effect> {
     if l == "sacrifice ~" {
         return Some(Effect::SacrificeObjects { what: Sel::This });
     }
+    if l.strip_prefix("sacrifice ").is_some_and(|r| attached_object(r).is_some()) {
+        return Some(Effect::SacrificeObjects {
+            what: Sel::AttachedTo,
+        });
+    }
     let (who, r) = if let Some(r) = l.strip_prefix("sacrifice ") {
         (PlayerRef::You, r.to_string())
     } else {

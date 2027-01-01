@@ -50,10 +50,7 @@ fn read(f: &ForgeFace) -> Face {
     for a in &f.replacements {
         r.repl(&params_of(a));
     }
-    Face {
-        name: f.name.clone(),
-        abs: r.out.into_iter().map(Ab::finish).collect(),
-    }
+    Face::new(&f.name, r.out)
 }
 
 fn params_of(s: &str) -> P {
@@ -1520,7 +1517,18 @@ impl Reader<'_> {
                     None => Feat::unknown(),
                 };
                 let player = f.set.remove("player") || f.set.remove("p:opp");
-                let o = role(&mut f);
+                let o = match p.get("AffectedDefined") {
+                    Some("Self") => {
+                        f = Feat::none();
+                        Feat::one("self")
+                    }
+                    Some("Enchanted" | "Equipped") => {
+                        f = Feat::none();
+                        Feat::one("attached")
+                    }
+                    Some(_) => Feat::unknown(),
+                    None => role(&mut f),
+                };
                 ab.feat("flt", f);
                 if p.get("AffectedZone").is_some_and(|z| z != "Battlefield") {
                     ab.doubt("flt");

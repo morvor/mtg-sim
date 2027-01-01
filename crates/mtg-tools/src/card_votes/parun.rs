@@ -50,10 +50,7 @@ fn s(j: &J) -> &str {
 fn face(j: &J) -> (Face, String) {
     let mut r = Reader::default();
     r.face(j, false);
-    let f = Face {
-        name: s(&j["name"]).to_string(),
-        abs: r.out.into_iter().map(Ab::finish).collect(),
-    };
+    let f = Face::new(&s(&j["name"]), r.out);
     (f, s(&j["oracleText"]).to_string())
 }
 
@@ -387,7 +384,12 @@ impl Reader {
                     }) {
                         let mut g = feats;
                         g.set.remove("self");
-                        g.set.remove("attached");
+                        if g.set.remove("attached") {
+                            // The kind of permanent the Aura or Equipment is on.
+                            for k in ["creature", "land", "artifact", "planeswalker"] {
+                                g.set.remove(k);
+                            }
+                        }
                         return (self.each(x).0, g);
                     }
                     return (Feat::one("each"), feats);

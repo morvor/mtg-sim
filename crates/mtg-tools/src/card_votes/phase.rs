@@ -25,10 +25,7 @@ pub fn load(path: &str) -> HashMap<String, (Face, String)> {
         out.insert(
             k.to_lowercase(),
             (
-                Face {
-                    name: s(&c["name"]).to_string(),
-                    abs: r.out.into_iter().map(Ab::finish).collect(),
-                },
+                Face::new(&s(&c["name"]), r.out),
                 s(&c["oracle_text"]).to_string(),
             ),
         );
@@ -196,6 +193,10 @@ fn filt(j: &J) -> Feat {
             }
             for p in arr(&j["properties"]) {
                 f.join(prop(p));
+                if t(p) == "InZone" && s(&p["zone"]) == "Hand" {
+                    f.set.remove("ctrl:you");
+                    f.set.remove("own:you");
+                }
             }
             f
         }
