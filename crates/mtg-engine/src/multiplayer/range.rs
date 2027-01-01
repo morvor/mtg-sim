@@ -97,9 +97,11 @@ pub fn determine(g: &mut Game) {
         // One who left the game has no seat to measure from: what they could affect last is
         // what the effects they left behind still do (CR 800.4i, 800.4m; register
         // `range-of-a-player-who-left`).
-        let last = g.multiplayer.range.within.get(&p);
-        if let (false, Some(v)) = (g.player(p).in_game(), last) {
-            within.insert(p, v.clone());
+        // (If no turn had begun yet, `was_in_range` goes by their old seat.)
+        if !g.player(p).in_game() {
+            if let Some(v) = g.multiplayer.range.within.get(&p) {
+                within.insert(p, v.clone());
+            }
             continue;
         }
         if let Some(v) = measure(g, p) {

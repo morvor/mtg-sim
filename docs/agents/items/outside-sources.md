@@ -18,7 +18,7 @@ xmage-tests-1 (Dec 24, its review Dec 25) built the tool and triaged the first 1
 failures (part 1), then taught the tool the classes with other seats, with commanders and with AI help, and triaged what the 727 tests gained showed (part 2).
 xmage-tests-3, part 1 (Jan 1) brought the index to XMage's commit eedea43e of Dec 31: it plays 38 of the 52 rows then `harness`, tests that expect a refusal the rules define, `rollbackTurns`, planes, companions, counts of abilities and
 casts and activations with other arguments (251 more tests pass), and triaged every difference. No row has status `fail` now. Left, in this order:
-xmage-tests-3, part 2 (Jan 1): values looked up in the game, `runCode`, cards made up for a test, the mana a player could have and payments by hand are played now (README, "What a test can ask for"), which plays 956 more tests, 924 of which
+xmage-tests-3, part 2 (Jan 1): values looked up in the game, `runCode`, cards made up for a test, the mana a player could have and payments by hand are played now (README, "What a test can ask for"), which plays 956 more tests, 926 of which
 pass (custom cards and effects 238, `currentGame` 221, `getPermanent` 171, a player's own methods 155, `runCode` 83, by hand 17). Every difference is triaged. Left, in this order:
 1. What stops the other 978, by the first construct that does. To be left: the classes that play nothing of the rules (`MageTestPlayerBase`, no base class: 248), the AI's own play (167), errors about the test's own words (33), XMage's card
    database (38), its state, screen and bookkeeping (`getGameView`, `getZoneChangeCounter`, watchers, saved states, table events: about 72). Cards we don't support (56: item 3). What could be played, each for few tests: made-up cards and effects
