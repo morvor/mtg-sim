@@ -1,11 +1,13 @@
 //! Which mana abilities pay a cost (CR 601.2g) where every payment costs more than permanents
 //! tapped for mana: the player is asked, the cheapest first (register `automatic-mana-payment`).
 
+use crate::r105_util::card_from_text;
 use crate::r700_common::run;
 use mtg_engine::ability::*;
 use mtg_engine::decision::{Action, Answer, Decision, PaymentOption, SpecialAction};
 use mtg_engine::mana::{Mana, ManaCost, ManaType, SpendContext};
 use mtg_engine::mana_abilities::{pay_mana, payments::MAX_OFFERED};
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -171,11 +173,22 @@ fn what_is_made_for_its_mana() {
         ("Archaeological Dig", false),
         // "{T}: Add {B}. Sacrifice this artifact: Add {B}.", tapped.
         ("Skull of Ramos", false),
+        // What's worth something while it's there.
+        ("Artifact — Equipment: Equip {1}", false),
+        ("Artifact: Creatures you control get +1/+1.", false),
+        ("Artifact: This artifact enters tapped.", true),
     ] {
         let mut t = main_phase();
         t.battlefield(P0, "Wastes");
         t.battlefield(P0, "Caves of Koilos");
-        let made = t.battlefield(P0, name);
+        let (made, name) = match name.split_once(": ") {
+            Some((types, text)) => {
+                let text = format!("{text}\nSacrifice this artifact: Add {{B}}.");
+                let def = card_from_text("Test Relic", "{1}", types, None, &text);
+                (t.custom(P0, def, Zone::Battlefield), "Test Relic")
+            }
+            None => (t.battlefield(P0, name), name),
+        };
         if name == "Skull of Ramos" {
             t.g.tap(made);
         }
@@ -603,6 +616,27 @@ fn which_payment_and_whether_the_mana_comes_last_are_one_question() {
             t.named_on_battlefield("Blood Pet").len(),
             usize::from(k > 1)
         );
+    }
+    // The order is the one chosen: Omnath (1/1) "gets +1/+1 for each unspent green mana you have",
+    // and it's sacrificed with the {G} unspent, or spent. (None of the others can be, nor is its card
+    // the one exiled.)
+    let text = "{G}, Exile a creature card with mana value 1 from your graveyard, Sacrifice a \
+                legendary creature: You gain life equal to the sacrificed creature's power.";
+    for (k, gained) in [(0, 1), (1, 2), (2, 1), (3, 2)] {
+        let mut t = main_phase();
+        let omnath = t.battlefield(P0, "Omnath, Locus of Mana");
+        t.battlefield(P0, "Blood Pet");
+        t.battlefield(P0, "Wild Cantor");
+        let def = card_from_text("Test Altar", "{1}", "Artifact", None, text);
+        let altar = t.custom(P0, def, Zone::Battlefield);
+        float(&mut t, P0, &[ManaType::G]);
+        t.answer(P0, DecisionKind::Payment, Answer::Index(k));
+        t.answer_choose(P0, &[Entity::Object(omnath)]);
+        t.activate(P0, altar, 0, &[]).unwrap();
+        t.resolve_all();
+        assert_eq!((orders(&t), asked_once(&t, P0).len()), (0, 4));
+        assert!(!t.on_battlefield(omnath));
+        assert_eq!(t.life(P0), 20 + gained, "{k}");
     }
 }
 
