@@ -22,6 +22,7 @@ fn massacre_girl_chain_reaction() {
         "Massacre Girl",
         "If more than one creature dies at once, Massacre Girl's delayed triggered ability triggers that many times."
     );
+    release_note!("Massacre Girl", "7fbadabd");
     supported("Massacre Girl");
     // Two 1/1s die from the enters ability (after the delayed ability exists): two
     // triggers take the Giant from 2/2 to 0/0; its death shrinks the Wurm once more.
@@ -52,6 +53,8 @@ fn massacre_girl_delayed_ability_starts_on_resolution() {
         "Massacre Girl",
         "Once Massacre Girl's enters-the-battlefield ability has triggered, it doesn't matter whether Massacre Girl remains on the battlefield."
     );
+    release_note!("Massacre Girl", "71705eb5");
+    release_note!("Massacre Girl", "65f0c221");
     // A creature dies with the enters ability on the stack: no delayed trigger.
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
@@ -71,6 +74,21 @@ fn massacre_girl_delayed_ability_starts_on_resolution() {
     t.resolve_all();
     assert_eq!(t.pt(late), (2, 2));
     assert_eq!(t.pt(giant), (1, 1));
+    // Neither is a land that becomes a creature (Mutavault, 2/2), until the next death.
+    t.lands(P1, "Wastes", 2);
+    let vault = t.battlefield(P1, "Mutavault");
+    crate::r_s06_common::activate_containing(&mut t, P1, vault, "becomes a 2/2").unwrap();
+    t.resolve_all();
+    assert_eq!(t.pt(vault), (2, 2));
+    let elves = t.battlefield(P1, "Llanowar Elves");
+    kill(&mut t, elves);
+    t.settle();
+    t.resolve();
+    assert_eq!(t.pt(vault), (1, 1));
+    // The 1/1 Giant died of it, which shrinks the Mutavault again.
+    assert!(!t.on_battlefield(giant) && t.on_battlefield(vault));
+    t.resolve_all();
+    assert!(!t.on_battlefield(vault));
     // Massacre Girl leaves with its ability on the stack: the delayed ability is still
     // created, and the Elves' death shrinks the Bears to 0/0.
     let mut t = TestGame::new(2);

@@ -276,17 +276,33 @@ fn phase_out_trigger(cond: &TriggerCond) -> bool {
     }
 }
 
+/// Whether the condition `f` of an ability that triggers on a spell speaks of its target `e` ("a
+/// spell that targets one or more creatures": of the creatures). One that doesn't say what the
+/// spell targets ("with a single target") speaks of all.
+fn speaks_of_target(g: &Game, f: &Filter, e: Entity, ctx: &Ctx) -> bool {
+    use crate::target_rules::{described_object, target_matches};
+    match f {
+        Filter::And(v) => v.iter().all(|x| speaks_of_target(g, x, e, ctx)),
+        Filter::Targets(t) => e.object().is_some_and(|o| described_object(g, o, t, ctx)),
+        Filter::StackTargets(t) => match &**t {
+            TargetsFilter::Targets { objects, players }
+            | TargetsFilter::Only { objects, players } => {
+                target_matches(g, e, objects, players, ctx)
+            }
+            TargetsFilter::Count(_) => true,
+        },
+        _ => true,
+    }
+}
+
 impl Game {
-    /// The objects a spell on the stack targets now, each once (`EventInfo::spell_targets`).
-    fn spell_object_targets(&self, spell: ObjectId) -> Vec<ObjectId> {
+    /// Those of a spell's targets that the condition `filter` of an ability triggering on it
+    /// speaks of, each once (`EventInfo::spell_targets`).
+    fn spell_targets(&self, spell: ObjectId, filter: &Filter, ctx: &Ctx) -> Vec<Entity> {
         let mut out = Vec::new();
-        for cm in self.obj(spell).stack.iter().flat_map(|si| si.chosen.iter()) {
-            for e in cm.targets.iter().flatten() {
-                if let Entity::Object(o) = e {
-                    if !out.contains(o) {
-                        out.push(*o);
-                    }
-                }
+        for e in crate::copy_rules::targets_of(self, spell) {
+            if !out.contains(&e) && speaks_of_target(self, filter, e, ctx) {
+                out.push(e);
             }
         }
         out
@@ -1832,7 +1848,7 @@ impl Game {
                         object: Some(*spell),
                         spell: Some(*spell),
                         player: Some(*player),
-                        spell_targets: self.spell_object_targets(*spell),
+                        spell_targets: self.spell_targets(*spell, filter, &ctx),
                         // The event's amount is the spell's mana value, as the trigger saw
                         // it ("Whenever you cast a spell with mana value equal to the
                         // number of doom counters on ~, ~ deals that much damage",
@@ -2358,6 +2374,7 @@ impl Game {
                         object: Some(*o),
                         spell: Some(*s),
                         player: Some(*controller),
+                        spell_targets: vec![Entity::Object(*o)],
                         ..Default::default()
                     })
                 } else {

@@ -61,6 +61,16 @@ pub fn transforms_only_by_day_night(g: &Game, id: ObjectId) -> bool {
         .has_keyword(KeywordKind::DayboundAndNightbound)
 }
 
+/// Whether the permanent has `face` up. A merged permanent isn't a double-faced permanent itself
+/// (CR 731.2i): it has the face up that its component with the ability has up (register
+/// `merged-permanent-turns-with-day-and-night`).
+fn has_up(g: &Game, o: &GameObject, face: FaceState, ability: fn(&Keyword) -> bool) -> bool {
+    if !crate::merge::is_merged(g, o.id) {
+        return o.face == face;
+    }
+    crate::merge::faces_up(g, o.id, |c| c.keywords().any(ability)).contains(&face)
+}
+
 /// CR 702.145b–c, 702.145e–f: transforms each front-face-up permanent with daybound when
 /// it's night and each back-face-up permanent with nightbound when it's day. Returns
 /// whether any permanent transformed.
@@ -74,8 +84,13 @@ fn transform_to_match(g: &mut Game) -> bool {
     let ids: Vec<ObjectId> = g
         .permanents()
         .filter(|o| {
-            (!day && o.face == FaceState::Front && has_daybound(o))
-                || (day && o.face == FaceState::Back && has_nightbound(o))
+            let (daybound, nightbound) = (has_daybound(o), has_nightbound(o));
+            // (A merged permanent with both, from two components, would never stop turning.)
+            if daybound && nightbound && crate::merge::is_merged(g, o.id) {
+                return false;
+            }
+            (!day && daybound && has_up(g, o, FaceState::Front, is_daybound))
+                || (day && nightbound && has_up(g, o, FaceState::Back, is_nightbound))
         })
         .map(|o| o.id)
         .collect();

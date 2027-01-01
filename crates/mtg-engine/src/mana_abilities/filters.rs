@@ -1417,7 +1417,8 @@ impl Outline {
                 let of = (f.obj, kind);
                 let at = there.iter().position(|(x, _)| *x == of);
                 let at = at.unwrap_or_else(|| {
-                    there.push((of, g.obj(f.obj).counter(kind)));
+                    let have = crate::counter_rules::removable_from(g, f.obj, Some(kind));
+                    there.push((of, have));
                     there.len() - 1
                 });
                 (at, n)

@@ -2,8 +2,9 @@
 //! creature until end of turn. If it's your turn, untap that creature and it gains haste
 //! until end of turn." (Loki, God of Lies): the trigger condition names the spell's one
 //! target (CR 115.9c), and the effect's "that creature" and "it" are that target, not the
-//! spell. (Effects about the spell itself — "copy that spell. The copy targets ~." — keep
-//! the spell as their referent; see `copy_targets_source.rs`.)
+//! spell, and not what the spell targets by the time the ability resolves (the target may have
+//! been changed; Vesuvan Duplimancy ruling). (Effects about the spell itself — "copy that spell.
+//! The copy targets ~." — keep the spell as their referent; see `copy_targets_source.rs`.)
 
 use super::AbilityPattern;
 use crate::ability::*;
@@ -26,8 +27,7 @@ fn single_target_referent(text: &str, ctx: &CompileContext) -> Option<Vec<Abilit
     {
         return None;
     }
-    let it = Sel::All(Filter::TargetOf(Box::new(Sel::TriggerSpell)));
-    let body = parse_trigger_body(body, ctx, it, player)?;
+    let body = parse_trigger_body(body, ctx, Sel::TriggerSpellTargets, player)?;
     Some(vec![AbilityDef::new(
         AbilityKind::Triggered(TriggeredAbility::new(trigger, body)),
         text,
