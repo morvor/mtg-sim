@@ -612,6 +612,40 @@ fn a_copy_of_an_equipment_with_reconfigure_entering_attached_isnt_compared() {
     }
 }
 
+/// Littjara Mirrorlake ("Create a token that's a copy of target creature you control, except it
+/// enters with an additional +1/+1 counter on it.") with Essence of the Wild: the reference can't
+/// be told of the counter, so the creation isn't compared. Without the Essence nothing replaces
+/// anything.
+#[test]
+fn a_token_created_with_a_counter_isnt_compared() {
+    for (essence, skipped) in [(true, true), (false, false)] {
+        let (_, recs) = capture("littjara_mirrorlake", || {
+            let mut t = TestGame::new(2);
+            t.set_step(P0, Step::PrecombatMain);
+            let giant = t.battlefield(P0, "Hill Giant");
+            if essence {
+                t.battlefield(P0, "Essence of the Wild");
+            }
+            let lake = t.battlefield(P0, "Littjara Mirrorlake");
+            t.lands(P0, "Forest", 2);
+            t.lands(P0, "Island", 3);
+            t.activate(P0, lake, 1, &[Entity::Object(giant)]).unwrap();
+            t.resolve_all();
+            let token = |o: &&ObjectId| t.g.obj(**o).is_token();
+            let token = *t.g.battlefield.iter().find(token).expect("a token");
+            assert_eq!(t.counters(token, "+1/+1"), 1);
+        });
+        let statuses = compare_records(&recs).into_iter().map(|c| c.status);
+        let st: Vec<Status> = statuses.filter(|s| !matches!(s, Status::Trivial)).collect();
+        let as_it_should = match &st[..] {
+            [] => !skipped,
+            [Status::Skipped(why)] => skipped && why.contains("created with counters"),
+            _ => false,
+        };
+        assert!(as_it_should, "{st:?}");
+    }
+}
+
 /// Nine-Lives Familiar ("enters with eight revival counters on it if you cast it") taken by
 /// Gather Specimens as it enters: ours judges the condition for the player it enters under,
 /// who didn't cast it (CR 614.12); the log, and so the reference, has it as the event was

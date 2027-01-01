@@ -154,6 +154,18 @@ fn object_id(z: &r::ZoneChange, state: &r::GameState) -> u32 {
     }
 }
 
+/// Whether the group creates tokens that the effect creating them has enter with counters
+/// ("Create a token that's a copy of target creature you control, except it enters with an
+/// additional +1/+1 counter on it"): the log has them on the tokens as they're about to enter.
+fn creates_tokens_with_counters(g: &Group) -> bool {
+    let creates = |r: &&Record| matches!(r.event, EvSnap::CreateTokens { .. });
+    g.primary.iter().any(creates)
+        && g.later.iter().any(|r| {
+            matches!(&r.event, EvSnap::Move { from, to, counters, .. }
+                if from == "nowhere" && to == "battlefield" && counters.values().any(|n| *n > 0))
+        })
+}
+
 /// Ours: what one of our pipeline's output events is. `None`: not an event the
 /// comparison looks at (a creation, which is compared as the tokens entering).
 fn ours(e: &EvSnap, rec: &Record) -> Option<N> {
@@ -2334,6 +2346,11 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         && !out.ignored.iter().any(|i| i.reason.contains("restriction"))
     {
         c.status = Status::Trivial;
+        return c;
+    }
+    if creates_tokens_with_counters(g) {
+        c.status =
+            Status::Skipped("tokens created with counters (not in the reference's input)".into());
         return c;
     }
     let mut findings = Vec::new();

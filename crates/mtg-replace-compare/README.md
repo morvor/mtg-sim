@@ -210,7 +210,10 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    creature then, CR 702.151b, which the reference isn't told), and the two cards of Thought
    Reflection's or Mr. Spock's effect that Alms Collector replaces: the log now has an effect on
    draws of several cards as a step when they're drawn while a draw is replaced
-   (`replace_log::draws_replaced`), so that it's known to be untranslated.
+   (`replace_log::draws_replaced`), so that it's known to be untranslated. Nor are tokens
+   created with counters compared when an effect applies to them (Littjara Mirrorlake, Ochre
+   Jelly with Essence of the Wild: register `token-copys-counters-stay-under-a-later-copy-effect`):
+   the reference's `create_tokens` has no counters.
 3. **Replay** (`compare.rs`): our players' choices (which effect to apply, optional
    effects, copy and "as enters" choices, objects chosen) are replayed by value as
    `Policy::Scripted`, each of the reference's decisions taking the first compatible

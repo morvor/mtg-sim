@@ -3474,6 +3474,11 @@ All S, and older than the item.
   part of its effect (register `a-cost-a-resolving-ability-asks-for-is-part-of-its-effect`), so the example should be B.O.B. (Bevy of Beebles)'s loyalty cost.
   What the reference works out is right: it's told whether an effect creates the tokens. The comparison takes that from the engine, so that the sides agree
   is no evidence for the reading.
+- **The reference can't be told of tokens created with counters** (XS; `crates/mtg-replace-ref`, for a clean-room agent). "Create a token that's a copy of
+  target creature you control, except it enters with an additional +1/+1 counter on it" (Littjara Mirrorlake; also Ochre Jelly, incubate): its
+  `create_tokens` has no counters, as its zone changes do. By its reading 29 the counters "the event itself gives" stay under a later copy effect, as
+  the register's provisional `token-copys-counters-stay-under-a-later-copy-effect` has it. Until then the comparison skips such a creation when an
+  effect applies to it (`compare::creates_tokens_with_counters`; 4 groups of the engine's tests).
 - **A search for the mana value of a card whose characteristics are undefined finds cards with mana value 0** (S; older; `discard_rules.rs`,
   `search_rules.rs`): Disciple of Deceit's nonland card, put on top of the library with Library of Leng, has no known mana value (701.9c), so the search
   "can’t find any cards" (701.23c), as the NetRep has it for exactly these two (Nathan Long, Apr 28, 2014,
