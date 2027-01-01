@@ -53,6 +53,9 @@ pub fn sample(world: &World, s: &Spot, p: usize) -> Option<(u32, u32)> {
     if s.before.board(p).any(|x| hidden(&x)) {
         return None;
     }
+    if s.before.board(p).chain([id]).any(|x| takes_mana_later(&world.card(x))) {
+        return None;
+    }
     // A card the columns don't say was cast: a creature with flash, or one put there.
     let had = board::counts(s.before.board(p));
     for (x, n) in board::counts(t.creatures[p].iter().chain(&t.noncreatures[p]).copied()) {
@@ -66,6 +69,19 @@ pub fn sample(world: &World, s: &Spot, p: usize) -> Option<(u32, u32)> {
         }
     }
     Some((id, mana as u32))
+}
+
+/// Whether a card has something to pay for that the columns may not tell: a triggered ability
+/// with a payment (older files leave out triggers that go on the stack together), or turning
+/// it face up (a player's own face-down permanents are listed as the cards they are).
+fn takes_mana_later(c: &Card) -> bool {
+    use mtg_engine::ability::AbilityKind;
+    use mtg_engine::keywords::KeywordKind as K;
+    let Some(ch) = c.chars() else { return false };
+    ch.abilities.iter().any(|a| match &a.kind {
+        AbilityKind::Triggered(_) => a.text.contains("pay {"),
+        _ => (a.keyword()).is_some_and(|k| matches!(k.kind, K::Extort | K::Morph | K::Disguise)),
+    })
 }
 
 fn bear(name: &str, types: &[CardType], pt: Option<(i32, i32)>, colors: &[Color]) -> Arc<CardDef> {
@@ -107,6 +123,8 @@ struct Setup {
     bare: bool,
     /// Nothing but the card and this many of what reductions count: see [`so_many`].
     many: Option<u32>,
+    /// With `many`: that many kinds of cards in the graveyard too, for what counts those.
+    kinds: bool,
     /// The card was airbent: exiled, castable for {2} (CR 701.65a).
     airbent: bool,
 }
@@ -119,6 +137,7 @@ const PLAIN: Setup = Setup {
     theirs: false,
     bare: false,
     many: None,
+    kinds: false,
     airbent: false,
 };
 
@@ -160,6 +179,9 @@ const SETUPS: [Setup; 8] = [
 
 /// Up to how many things a reduction counts there are on the boards of [`so_many`].
 const MANY: u32 = 12;
+
+/// Cards each of a type of its own, besides the creatures and instants of [`so_many`].
+const KINDS: [&str; 4] = ["Divination", "Forest", "Sol Ring", "Pacifism"];
 
 /// Gives a player `n` of what reductions count: artifacts and Caves, creature cards and
 /// instants in the graveyard, and the power of a creature.
@@ -222,6 +244,9 @@ fn board_of(def: &Arc<CardDef>, s: &Setup) -> (Game, ObjectId) {
     let bare = s.bare || s.many.is_some();
     if let Some(n) = s.many {
         so_many(&mut b.t.g, me, n);
+        for name in KINDS.iter().take(if s.kinds { n as usize } else { 0 }) {
+            place(&mut b.t.g, me, card(name), Zone::Graveyard(me));
+        }
     }
     if !bare {
         [me, you].into_iter().for_each(|p| furnish(&mut b.t.g, p));
@@ -448,12 +473,12 @@ pub fn standard_amounts(c: &Card, wanted: &[u32]) -> Amounts {
         return out;
     }
     // (Reductions' boards are only needed for cards that have one.)
-    let reduced = def
-        .faces
-        .iter()
-        .any(|f| f.chars.rules_text.contains("less to cast"));
+    let says = |what: &str| (def.faces.iter()).any(|f| f.chars.rules_text.contains(what));
+    let reduced = says("less to cast");
+    let kinds = says("card type among");
     let many = (1..=MANY).filter(|_| reduced).map(|n| Setup {
         many: Some(n),
+        kinds,
         ..PLAIN
     });
     for s in SETUPS.into_iter().chain(many) {
@@ -529,13 +554,37 @@ pub fn amounts_there(world: &World, s: &Spot, p: usize, c: &Card, wanted: &[u32]
                     }
                 }
             }
+            // Something to discard or reveal: the opponent's hand isn't told.
+            if p == 1 {
+                for name in ["Grizzly Bears", "Shock"] {
+                    place(g, me, card(name), Zone::Hand(me));
+                }
+            }
             let hand = place(g, me, def.clone(), Zone::Hand(me));
             let yard = place(g, me, def.clone(), Zone::Graveyard(me));
             fill_pool(g, me);
             g.turn.priority = Some(me);
             g.recompute();
+            if c.face == 1 && def.layout == Layout::Prepare {
+                let those = (b.placed.iter())
+                    .filter(|(q, x, _)| *q == p && world.card(*x).full_name() == c.full_name());
+                for (.., o) in those {
+                    mtg_engine::designations::become_prepared(&mut b.t.g, *o);
+                }
+                b.t.g.recompute();
+            }
             if step == Step::DeclareBlockers {
                 let t = s.now;
+                // (A token made this turn, or one whose card isn't known, is a creature.)
+                for id in t.blocked.iter().chain(&t.unblocked) {
+                    let attacking = PlayerId(t.active as u8);
+                    if !b.placed.iter().any(|(q, x, _)| *q == t.active && x == id) {
+                        let token = bear("an attacker", &[CardType::Creature], Some((1, 1)), &[]);
+                        let o = place(&mut b.t.g, attacking, token, Zone::Battlefield);
+                        b.placed.push((t.active, *id, o));
+                    }
+                }
+                b.t.g.recompute();
                 let find = |p: usize, ids: &[u32]| -> Vec<ObjectId> {
                     (combat::find(&b, p, ids).into_iter().flatten()).collect()
                 };
@@ -548,18 +597,26 @@ pub fn amounts_there(world: &World, s: &Spot, p: usize, c: &Card, wanted: &[u32]
                 let pairs: Vec<_> = blocking.iter().copied().zip(with.copied()).collect();
                 combat::set_blocks(g, &pairs);
             }
-            let g = &mut b.t.g;
             let theirs = s.now.cast(1 - p);
             let theirs: Vec<String> = (theirs.iter().map(|x| world.card(*x)))
                 .filter(|c| c.def.is_some())
                 .map(|c| c.full_name().to_string())
                 .collect();
-            on_the_stack(g, PlayerId(1 - p as u8), &theirs);
-            let g = &b.t.g;
-            for x in [hand, yard] {
-                amounts((g, me, x), c, wanted, WAYS_THERE, &mut out);
-                if wanted.iter().any(|n| out.contains_key(n)) {
-                    return out;
+            // With nothing on the stack, and in answer to what the other player cast.
+            for answers in [false, true] {
+                let g = &mut b.t.g;
+                if answers && theirs.is_empty() {
+                    continue;
+                }
+                if answers {
+                    on_the_stack(g, PlayerId(1 - p as u8), &theirs);
+                }
+                let copies = mtg_engine::designations::castable_prepared_copies(g, me);
+                for x in [hand, yard].into_iter().chain(copies) {
+                    amounts((&*g, me, x), c, wanted, WAYS_THERE, &mut out);
+                    if wanted.iter().any(|n| out.contains_key(n)) {
+                        return out;
+                    }
                 }
             }
         }

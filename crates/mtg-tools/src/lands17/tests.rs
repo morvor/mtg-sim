@@ -30,6 +30,8 @@ const DEFEATED: u32 = 121;
 const REDUCED: u32 = 122;
 const CRIME: u32 = 123;
 const PASS: u32 = 124;
+const EXTORTS: u32 = 125;
+const MORPH: u32 = 126;
 const DRAWS: u32 = 9001;
 const PUMPS: u32 = 9002;
 const GAINS: u32 = 9003;
@@ -60,6 +62,8 @@ fn world() -> World {
         (REDUCED, "Hollow Marauder"),
         (CRIME, "Seize the Secrets"),
         (PASS, "You Cannot Pass!"),
+        (EXTORTS, "Syndic of Tithes"),
+        (MORPH, "Abomination of Gudul"),
     ] {
         let card = LandsCard {
             name: name.into(),
@@ -179,7 +183,10 @@ fn what_tells_a_cost() {
         t.creatures[0] = vec![BEARS];
         t.mana[0] = 2.0;
         f(&mut t);
-        let r = play(&w, vec![t]);
+        // What was there when the turn began.
+        let mut first = turn(1);
+        first.noncreatures[0] = t.noncreatures[0].clone();
+        let r = play(&w, vec![first, t]);
         r.paid
             .get(&BEARS)
             .map(|m| m.keys().copied().collect::<Vec<_>>())
@@ -191,6 +198,10 @@ fn what_tells_a_cost() {
     assert_eq!(paid(&|t| t.abilities[0] = vec![PUMPS]), None);
     assert_eq!(paid(&|t| t.abilities[0] = vec![123_456]), None);
     assert_eq!(paid(&|t| t.creatures[0].push(FLIER)), None);
+    // Permanents whose payments the columns may not tell: extort, a card to turn face up.
+    assert_eq!(paid(&|t| t.noncreatures[0] = vec![EXTORTS]), None);
+    assert_eq!(paid(&|t| t.noncreatures[0] = vec![MORPH]), None);
+    assert_eq!(paid(&|t| t.noncreatures[0] = vec![WALL]), Some(vec![2]));
     // What doesn't matter: an ability without mana, a token, what the other player did.
     assert_eq!(paid(&|t| t.abilities[0] = vec![DRAWS]), Some(vec![2]));
     assert_eq!(paid(&|t| t.creatures[0].push(TOKEN)), Some(vec![2]));

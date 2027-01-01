@@ -32,7 +32,7 @@ cargo run --release -p mtg-tools -- lands17 $L/replay/<file> --check triggers --
 ```
 
 `crates/mtg-tools/src/lands17/mod.rs` says what each check does, `--every N` reads one game of N, `--enough N` is for how many
-half-turns per file each card's triggers are played (15), `--min N` the fewest times something is seen before it is reported.
+half-turns per file each card's triggers are played (10), `--min N` the fewest times something is seen before it is reported.
 
 ## index.tsv
 
