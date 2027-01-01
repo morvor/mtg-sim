@@ -27,6 +27,42 @@ fn session_games_replay_from_their_transcripts() {
     }
 }
 
+/// Black cards and what makes mana for them at a price.
+fn deck_with_dear_mana() -> Vec<std::sync::Arc<CardDef>> {
+    let deck = [
+        ("Caves of Koilos", 8),
+        ("Mana Confluence", 6),
+        ("Lotus Petal", 6),
+        ("Blood Pet", 10),
+        ("Vampire of the Dire Moon", 5),
+        ("Disfigure", 5),
+    ];
+    let db = CardDb::global();
+    let copies = |(name, n): (&str, usize)| std::iter::repeat_n(db.get(name).expect(name), n);
+    deck.into_iter().flat_map(copies).collect()
+}
+
+#[test]
+fn a_game_with_payments_chosen_replays() {
+    cr!("601.2g");
+    interp!("automatic-mana-payment", "payments-offered");
+    let decks = vec![deck_with_dear_mana(), deck_with_dear_mana()];
+    let (_, text) = replay_check(config(0), decks, 40, 50_000).unwrap_or_else(|e| panic!("{e}"));
+    let json = |line: &str| -> serde_json::Value {
+        serde_json::from_str(line.split_once(' ').unwrap().1).unwrap()
+    };
+    // Each request with the answer after it.
+    let lines: Vec<&str> = text.lines().collect();
+    let asked = lines.windows(2).filter(|l| l[0].starts_with('>'));
+    let asked = asked.map(|l| (json(l[0]), l[1]));
+    let payments = asked.filter(|(request, _)| request["kind"] == "payment");
+    let chosen: Vec<_> = payments
+        .map(|(_, answer)| json(answer)["index"].as_u64().unwrap())
+        .collect();
+    let others = chosen.iter().filter(|k| **k > 0).count();
+    assert!(others >= 5 && others < chosen.len(), "{chosen:?}");
+}
+
 #[test]
 fn a_replay_notices_a_different_game() {
     let decks = vec![common::simple_deck(), common::simple_deck()];

@@ -14,6 +14,7 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::mana::{CostNeed, ManaCost, ManaSymbol, SpendContext};
+use crate::mana_abilities::price::{at_the_least, those_not_for_mana_first, Price};
 use crate::object::Zone;
 use crate::rule_statics::payment::CostOf;
 use crate::types::*;
@@ -313,6 +314,22 @@ pub(crate) fn payable_once_tapped(
     by: KeywordKind,
     strictly: bool,
 ) -> bool {
+    price_once_tapped(g, p, spell, cost, tapped, by, strictly, false).is_some()
+}
+
+/// [`payable_once_tapped`], and what the payment then planned costs, if it's `priced` (and judged
+/// `strictly`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn price_once_tapped(
+    g: &Game,
+    p: PlayerId,
+    spell: ObjectId,
+    cost: &Cost,
+    tapped: &[ObjectId],
+    by: KeywordKind,
+    strictly: bool,
+    priced: bool,
+) -> Option<Price> {
     let chars = g.obj(spell).chars.clone();
     let mut h;
     let mut g = g;
@@ -334,21 +351,29 @@ pub(crate) fn payable_once_tapped(
             ..Default::default()
         };
         if !g.can_pay_cost_optimistic_spending(p, rest, Some(spell), &chars, &ctx, terms, false) {
-            return false;
+            return None;
         }
         let Some(m) = rest.mana.as_ref().filter(|_| strictly) else {
-            return true;
+            return Some(Price::default());
         };
         let method = super::cast_method(g, spell);
         let spend = SpendContext {
             mana_paid_otherwise,
-            any_payment: true,
+            any_payment: !priced,
             ..super::spend_context(g, p, spell, &chars, &method, cost, by)
         };
-        super::plan_leaving(g, p, spell, cost, m, &spend, by, taken.to_vec()).is_some()
+        let (plan, spend) = super::plan_leaving(g, p, spell, cost, m, &spend, by, taken.to_vec())?;
+        Some(Price::of(g, p, &plan, &spend))
     };
     let rests = super::left_by_those_after(g, p, spell, cost);
-    rests.iter().any(|(rest, taken)| payable(rest, taken))
+    let mut prices = rests
+        .iter()
+        .filter_map(|(rest, taken)| payable(rest, taken));
+    let price = match priced {
+        true => prices.min(),
+        false => prices.next(),
+    };
+    price.map(|price| price.with_tapped(g, tapped))
 }
 
 /// Whether the mana `p` has and the permanents `tapped`, which could be tapped rather than pay one
@@ -394,11 +419,11 @@ pub(crate) fn sets<'a>(
         .map(|way| way.iter().map(|i| ids[*i]).collect())
 }
 
-/// The default choice: no creatures if the mana can be paid otherwise; else creatures
+/// The default choice: no creatures if permanents tapped for mana pay all of it; else creatures
 /// (first those that couldn't be tapped for mana now, as one that came under its controller's
-/// control this turn can't) until the rest of the total cost `cost` can be paid
-/// ([`payable_once_tapped`], `strictly` or not), or as many as leave one that can. `Err` if
-/// there's none: all the creatures that pay something.
+/// control this turn can't), as many as have the rest of the total cost `cost` paid at the lowest
+/// price ([`at_the_least`], [`price_once_tapped`], `strictly` or not), or as many as leave one that
+/// can be paid. `Err` if there's none: all the creatures that pay something.
 fn default_choice(
     g: &Game,
     p: PlayerId,
@@ -410,36 +435,59 @@ fn default_choice(
     let Some(m) = cost.mana.as_ref() else {
         return Ok(vec![]);
     };
-    let payable = |rest: &ManaCost, tapped: &[ObjectId]| {
+    let payable = |g: &Game, rest: &ManaCost, tapped: &[ObjectId]| {
         let mut c = cost.clone();
         c.mana = Some(rest.clone());
-        payable_once_tapped(g, p, spell, &c, tapped, KeywordKind::Convoke, strictly)
+        price_once_tapped(
+            g,
+            p,
+            spell,
+            &c,
+            tapped,
+            KeywordKind::Convoke,
+            strictly,
+            true,
+        )
     };
-    if payable(m, &[]) {
+    let none = payable(g, m, &[]);
+    if none.is_some_and(|price| price.only_taps()) {
         return Ok(vec![]);
     }
     let mut order = cands.to_vec();
-    let for_mana = crate::mana_abilities::used_up_for_mana(g, p);
-    order.sort_by_key(|c| for_mana.contains(c));
+    those_not_for_mana_first(g, p, &mut order);
     // Without enough of them for any choice, none is tried.
     if !could_be_enough(g, p, spell, cost, cands) {
         let assign = matching(&colors_of(g, &order), &slots(m).0);
         let paying = order.iter().zip(assign).filter(|(_, a)| a.is_some());
         return Err(paying.map(|(c, _)| *c).collect());
     }
+    // One creature more each time, and what's left to pay with them tapped.
+    let most = slots(m).0.len();
     let mut chosen: Vec<ObjectId> = Vec::new();
+    let mut ways = vec![(m.clone(), Vec::new())];
     for c in &order {
-        let mut trial = chosen.clone();
-        trial.push(*c);
-        let (rest, assign) = remaining_for(g, p, spell, cost, m, &trial);
+        if chosen.len() == most {
+            break;
+        }
+        chosen.push(*c);
+        let (rest, assign) = remaining_for(g, p, spell, cost, m, &chosen);
         // Only creatures that pay something are worth tapping.
-        if assign.iter().any(|a| a.is_none()) {
-            continue;
+        match assign.iter().all(|a| a.is_some()) {
+            true => ways.push((rest, chosen.clone())),
+            false => drop(chosen.pop()),
         }
-        chosen = trial;
-        if payable(&rest, &chosen) {
-            return Ok(chosen);
-        }
+    }
+    let tapping = |g: &Game, i: usize| {
+        let (rest, chosen) = &ways[i];
+        let price = if i == 0 {
+            none
+        } else {
+            payable(g, rest, chosen)
+        };
+        Some((chosen.clone(), price?))
+    };
+    if let Some(set) = at_the_least(g, p, ways.len(), tapping) {
+        return Ok(set);
     }
     if g.special.short_search {
         return Err(chosen);
@@ -448,13 +496,17 @@ fn default_choice(
     // (Ashnod's Altar sacrificing a white creature for {2} while two red ones convoke
     // {R}{R}). Leave out as few as possible, or tap others in their place (Llanowar Elves for
     // {G}, and Utopia Tree makes the {W}).
-    let most = order.len().min(slots(m).0.len());
+    let most = order.len().min(most);
     let fewer = sets(g, &chosen, chosen.len().saturating_sub(1));
-    let found = fewer.chain(sets(g, &order, most)).find(|set| {
-        let (rest, assign) = remaining_for(g, p, spell, cost, m, set);
-        assign.iter().all(|a| a.is_some()) && payable(&rest, set)
-    });
-    found.ok_or(chosen)
+    let sets: Vec<Vec<ObjectId>> = fewer.chain(sets(g, &order, most)).collect();
+    let each = |g: &Game, i: usize| {
+        let (rest, assign) = remaining_for(g, p, spell, cost, m, &sets[i]);
+        match assign.iter().all(|a| a.is_some()) {
+            true => Some((sets[i].clone(), payable(g, &rest, &sets[i])?)),
+            false => None,
+        }
+    };
+    at_the_least(g, p, sets.len(), each).ok_or(chosen)
 }
 
 pub struct Convoke;
