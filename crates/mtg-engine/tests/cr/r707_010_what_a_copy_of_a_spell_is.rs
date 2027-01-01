@@ -130,6 +130,39 @@ fn a_copied_spell_was_cast_for_the_originals_warp_cost() {
     }
 }
 
+/// Uro, Titan of Nature's Wrath: "When Uro enters, sacrifice it unless it escaped." The copy of a
+/// spell cast with its escape ability stays too, which a copy of Uro cast for its mana cost doesn't.
+#[test]
+fn a_copied_spell_was_cast_with_the_originals_escape_ability() {
+    cr!("702.138b", "707.10", "707.10f");
+    interp!("copied-spell-counts-as-cast-for-the-originals-costs");
+    supported("Uro, Titan of Nature's Wrath");
+    for escaped in [true, false] {
+        let mut t = TestGame::new(2);
+        for _ in 0..5 {
+            t.graveyard(P0, "Wastes");
+        }
+        for _ in 0..3 {
+            t.library_top(P0, "Wastes");
+        }
+        for m in ManaType::ALL {
+            add_mana(&mut t, P0, m, 4);
+        }
+        let spell = if escaped {
+            let uro = t.graveyard(P0, "Uro, Titan of Nature's Wrath");
+            let escape = CastMethod::Keyword(KeywordKind::Escape);
+            t.cast(P0, uro).method(escape).go()
+        } else {
+            let uro = t.hand(P0, "Uro, Titan of Nature's Wrath");
+            t.cast(P0, uro).go()
+        };
+        cast(&mut t, P0, "Double Major", false, Some(spell.into()));
+        t.resolve_all();
+        let uros = t.named_on_battlefield("Uro, Titan of Nature's Wrath");
+        assert_eq!(uros.len(), if escaped { 2 } else { 0 }, "{escaped}");
+    }
+}
+
 /// Chorus of the Conclave: "As an additional cost to cast creature spells, you may pay any amount of
 /// mana. If you do, that creature enters with that many additional +1/+1 counters on it."
 #[test]
