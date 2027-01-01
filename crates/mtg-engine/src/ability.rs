@@ -2047,6 +2047,30 @@ impl Filter {
     pub fn other(self) -> Filter {
         Filter::and(vec![self, Filter::Other])
     }
+    /// This description of a source of damage, saying of each part that names a card type or
+    /// subtype that it's a permanent ("a creature", "a red creature or spell"), which it means
+    /// unless it says "card", "spell" or a zone, or is about objects already chosen (CR 109.2).
+    /// (A description that says "source", CR 109.2c, is to be used as it is.)
+    pub fn said_of_permanents(&self) -> Filter {
+        let says_which = |f: &Filter| {
+            f.zone().is_some()
+                || matches!(
+                    f,
+                    Filter::Card | Filter::PermanentCard | Filter::In(_) | Filter::Objects(_)
+                )
+        };
+        match self {
+            Filter::Type(t) if t.is_permanent_type() => {
+                Filter::and(vec![Filter::Permanent, self.clone()])
+            }
+            Filter::Subtype(_) => Filter::and(vec![Filter::Permanent, self.clone()]),
+            Filter::And(v) if !v.iter().any(says_which) => {
+                Filter::and(v.iter().map(Filter::said_of_permanents).collect())
+            }
+            Filter::Or(v) => Filter::Or(v.iter().map(Filter::said_of_permanents).collect()),
+            _ => self.clone(),
+        }
+    }
     /// The zone this filter restricts to, if any.
     pub fn zone(&self) -> Option<ZoneKind> {
         match self {

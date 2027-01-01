@@ -189,27 +189,6 @@ pub fn looks_back(cond: &TriggerCond, ev: &Event) -> bool {
     }
 }
 
-/// Whether a damage source description names objects by a subtype without saying
-/// "spell", "card", or "source" ("an Archer you control", "a Goblin or Orc you control"):
-/// it means a permanent (CR 109.2), so a kindred spell with that subtype dealing damage
-/// doesn't match it (Greatbow Doyen ruling).
-fn describes_permanents(f: &Filter) -> bool {
-    match f {
-        Filter::Subtype(_) => true,
-        Filter::Or(v) => !v.is_empty() && v.iter().all(describes_permanents),
-        Filter::And(v) => {
-            v.iter().any(describes_permanents)
-                && !v.iter().any(|x| {
-                    matches!(
-                        x,
-                        Filter::Spell | Filter::SpellOnStack | Filter::Card | Filter::InZone(_)
-                    )
-                })
-        }
-        _ => false,
-    }
-}
-
 /// Whether an ability with this trigger condition can look back in time for some event
 /// (the conditions [`looks_back`] and `phase_out_trigger` accept, CR 603.10; keep them in
 /// step): only such an ability's intervening "if" is checked, as it triggers, against how
@@ -2121,9 +2100,13 @@ impl Game {
                     combat,
                 },
             ) => {
-                if (*combat_only && !combat)
-                    || !self.matches(*s, source, &ctx)
-                    || (self.obj(*s).zone == Zone::Stack && describes_permanents(source))
+                if (*combat_only && !combat) || !self.matches(*s, source, &ctx) {
+                    return none();
+                }
+                // "An Archer you control" is a permanent (or was one as it last existed), not
+                // a kindred spell (Greatbow Doyen's ruling) or a cycled creature card.
+                if self.obj(*s).zone != Zone::Battlefield
+                    && !self.matches(*s, &source.said_of_permanents(), &ctx)
                 {
                     return none();
                 }
