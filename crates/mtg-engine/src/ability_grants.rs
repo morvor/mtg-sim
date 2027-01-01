@@ -287,6 +287,31 @@ pub fn in_text_of(
     abilities.iter().map(acquired).collect()
 }
 
+/// The text boxes that a resolving effect exchanges ([`Modification::SetText`], CR 612.5) give
+/// other abilities than any the object has or had, though they may read the same (CR 602.5c), with
+/// the links they have with each other and with no other ability: a choice made for its own
+/// abilities, or cards they exiled, aren't theirs (CR 607.5, 607.5a).
+pub(crate) fn in_exchanged_text(g: &mut Game, mods: &mut [Modification]) {
+    let mut taken = Vec::new();
+    for m in mods {
+        let Modification::SetText { abilities, .. } = m else {
+            continue;
+        };
+        let mut links: HashMap<u16, u16> = HashMap::new();
+        for a in abilities {
+            let link = match a.link {
+                crate::kw::haunt::HAUNT_LINK | PREGAME_LINK => a.link,
+                l => *(links.entry(l)).or_insert_with(|| fresh_link(g, &mut taken)),
+            };
+            *a = std::sync::Arc::new(AbilityDef {
+                uid: next_ability_uid(),
+                link,
+                ..AbilityDef::clone(a)
+            });
+        }
+    }
+}
+
 /// An ability's kind with the activation instructions `terms` (for activated abilities).
 fn with_terms(kind: &AbilityKind, terms: &GainedTerms) -> AbilityKind {
     match kind {

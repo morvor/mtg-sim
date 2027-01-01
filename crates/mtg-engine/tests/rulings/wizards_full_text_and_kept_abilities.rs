@@ -1,7 +1,8 @@
-//! Abilities a permanent has from a card somewhere else, and their limits and choices: Volrath's
-//! Shapeshifter and Koh, the Face Stealer. What Wizards' rules team answered on Bluesky
-//! (`docs/wizards-answers/index.tsv`).
+//! Abilities a permanent has from a card or permanent somewhere else, and their limits and choices:
+//! Volrath's Shapeshifter, Koh, the Face Stealer, copies and exchanged text boxes. What Wizards'
+//! rules team answered on Bluesky (`docs/wizards-answers/index.tsv`).
 
+use crate::r_p023_common::enter_copying;
 use crate::r_p108_common::obj;
 use crate::r_s01_common::supported;
 use crate::r_s02_common::{can_cast, destroy};
@@ -121,6 +122,126 @@ fn volraths_shapeshifter_has_no_name_chosen_for_another_meddling_mage() {
     let second = t.g.current(second);
     t.g.exile_object(second, None);
     assert!(!castable(&mut t));
+}
+
+/// A permanent's choices are its abilities' own. Mirrorweave ("Each other creature becomes a copy of
+/// target nonlegendary creature until end of turn.") gives a Meddling Mage the abilities of another:
+/// no name was chosen for them, whatever it chose itself. A Clone that entered as a copy of one has
+/// the name chosen for it, until it becomes a copy of another as well.
+#[test]
+fn a_meddling_mage_that_becomes_a_copy_of_another_has_no_chosen_name() {
+    cr!("607.2d", "607.5", "607.5a", "707.2");
+    ruling!(
+        "Clone",
+        "Any \"as [this creature] enters\" or \"[this creature] enters with\" abilities of the chosen creature will also work."
+    );
+    supported("Meddling Mage");
+    supported("Mirrorweave");
+    let mut t = game_of(2);
+    let mut mages = Vec::new();
+    for (p, name) in [(P0, "Shock"), (P1, "Lightning Bolt")] {
+        t.answer(p, DecisionKind::Name, Answer::Text(name.into()));
+        let mage = t.enter(p, "Meddling Mage");
+        t.settle();
+        mages.push(t.g.current(mage));
+    }
+    t.answer(P1, DecisionKind::Name, Answer::Text("Opt".into()));
+    let clone = enter_copying(&mut t, P1, "Clone", mages[0]);
+    assert_eq!(t.obj(clone).chars.name, "Meddling Mage");
+    let cards = ["Shock", "Lightning Bolt", "Opt"].map(|n| t.hand(P0, n));
+    let castable = |t: &mut TestGame| {
+        rich(t, P0);
+        cards.map(|c| can_cast(t, P0, c, CastMethod::Normal))
+    };
+    assert_eq!(castable(&mut t), [false; 3]);
+    let weave = t.hand(P0, "Mirrorweave");
+    t.cast(P0, weave).targets(&[obj(mages[0])]).go();
+    t.resolve_all();
+    assert_eq!(castable(&mut t), [false, true, true]);
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::PrecombatMain);
+    assert_eq!(castable(&mut t), [false; 3]);
+}
+
+/// The same with "can't attack": Teferi's Moat ("As this enchantment enters, choose a color.
+/// Creatures of the chosen color without flying can't attack you."), a creature because of
+/// Opalescence. What attacks is a copy of the first Moat, a white and blue creature, too.
+#[test]
+fn teferis_moat_that_becomes_a_copy_of_another_has_no_chosen_color() {
+    cr!("607.2d", "607.5a", "707.2");
+    supported("Teferi's Moat");
+    for weave in [false, true] {
+        let mut t = game_of(2);
+        t.battlefield(P0, "Opalescence");
+        let mut moats = Vec::new();
+        for (p, color) in [(P0, 3), (P1, 0)] {
+            t.answer(p, DecisionKind::Option, Answer::Index(color));
+            let moat = t.enter(p, "Teferi's Moat");
+            t.settle();
+            moats.push(t.g.current(moat));
+        }
+        assert_eq!(t.obj(moats[1]).choices.color, Some(Color::White));
+        let lions = t.battlefield(P0, "Savannah Lions");
+        if weave {
+            rich(&mut t, P0);
+            let weave = t.hand(P0, "Mirrorweave");
+            t.cast(P0, weave).targets(&[obj(moats[0])]).go();
+            t.resolve_all();
+            assert_eq!(t.obj(lions).chars.name, "Teferi's Moat");
+        }
+        t.g.recompute();
+        assert!(t.obj(lions).chars.colors.contains(Color::White));
+        assert_eq!(t.g.can_attack_target(lions, pl(P1)), weave);
+    }
+}
+
+/// Exchange of Words ("... exchange the text boxes of those creatures.") gives each of two creatures
+/// the other's abilities, as acquired from it, though they read the same as its own: no name was
+/// chosen for a Meddling Mage's, and a Wall of Roots may use the one it got though both have been
+/// used this turn. With the exchange over each has its own again.
+#[test]
+fn an_exchanged_text_box_gives_abilities_nothing_was_chosen_for() {
+    cr!("602.5c", "607.5", "607.5a", "612.5");
+    interp!("full-text-of-another-card-gives-new-abilities");
+    supported("Exchange of Words");
+    let exchange = |t: &mut TestGame, a: ObjectId, b: ObjectId| {
+        t.answer_targets(P0, &[obj(a), obj(b)]);
+        let words = t.enter(P0, "Exchange of Words");
+        t.resolve_all();
+        t.recompute();
+        words
+    };
+    let mut t = game_of(2);
+    let mut mages = Vec::new();
+    for (p, name) in [(P0, "Shock"), (P1, "Lightning Bolt")] {
+        t.answer(p, DecisionKind::Name, Answer::Text(name.into()));
+        let mage = t.enter(p, "Meddling Mage");
+        t.settle();
+        mages.push(t.g.current(mage));
+    }
+    let cards = ["Shock", "Lightning Bolt"].map(|n| t.hand(P0, n));
+    let castable = |t: &mut TestGame| {
+        rich(t, P0);
+        cards.map(|c| can_cast(t, P0, c, CastMethod::Normal))
+    };
+    assert_eq!(castable(&mut t), [false, false]);
+    let words = exchange(&mut t, mages[0], mages[1]);
+    assert_eq!(castable(&mut t), [true, true]);
+    destroy(&mut t, words);
+    assert_eq!(castable(&mut t), [false, false]);
+
+    let mut t = game_of(2);
+    let walls = [(); 2].map(|_| t.battlefield(P0, "Wall of Roots"));
+    for w in walls {
+        assert!(use_roots(&mut t, w) && !use_roots(&mut t, w));
+    }
+    let words = exchange(&mut t, walls[0], walls[1]);
+    for w in walls {
+        assert!(use_roots(&mut t, w) && !use_roots(&mut t, w));
+        assert_eq!(t.counters(w, "-0/-1"), 2);
+    }
+    destroy(&mut t, words);
+    assert!(!use_roots(&mut t, walls[0]) && !use_roots(&mut t, walls[1]));
 }
 
 /// Koh, the Face Stealer ("Pay 1 life: Choose a creature card exiled with Koh. Koh has all activated

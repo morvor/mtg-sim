@@ -632,16 +632,19 @@ pub fn lock_filter(g: &Game, f: &mut crate::ability::Filter, ctx: &Ctx) {
     *f = chosen.unwrap_or_else(|| Filter::not(Filter::Any));
 }
 
-/// A static ability's "can't cast", "can't play" or "can't be activated" with what it says of a
-/// choice ("spells with the chosen name can't be cast") replaced by what was chosen for the
-/// ability linked to it, in `ctx` (CR 607.2d): a restriction is checked without the ability it's
-/// of. If nothing was chosen for that ability, it restricts nothing (CR 607.5a), whatever was
-/// chosen for another ability of the object.
+/// A static ability's restriction on spells, abilities or permanents ("can't be cast", "can't be
+/// activated", "can't attack you", "don't untap") with what it says of a choice ("spells with the
+/// chosen name can't be cast") replaced by what was chosen for the ability linked to it, in `ctx`
+/// (CR 607.2d): a restriction is checked without the ability it's of. If nothing was chosen for
+/// that ability, it restricts nothing (CR 607.5a), whatever was chosen for another ability of the
+/// object.
 pub fn bind_restriction(g: &Game, r: &mut crate::ability::Restriction, ctx: &Ctx) {
     use crate::ability::Restriction;
     if let Restriction::CantCast { what: f, .. }
     | Restriction::CantPlayLandCards { what: f, .. }
-    | Restriction::CantActivate { sources: f, .. } = r
+    | Restriction::CantActivate { sources: f, .. }
+    | Restriction::CantAttackPlayer { attackers: f, .. }
+    | Restriction::DoesntUntap(f) = r
     {
         if ctx.link != 0 && filter_mentions_choice(f) {
             lock_filter(g, f, ctx);
