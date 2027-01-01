@@ -191,3 +191,63 @@ fn an_additional_cost_another_permanent_offered_was_paid_for_the_copy() {
         }
     }
 }
+
+/// https://bsky.app/profile/wotcjess.bsky.social/post/3mh7gy4vv4s2g (Jess Dunks, Mar 16, 2026): the
+/// token that a copy of a spell cast for its sneak cost becomes enters attacking as well. Splinter,
+/// Hamato Yoshi has sneak {B}.
+#[test]
+fn a_copied_spell_was_cast_for_the_originals_sneak_cost() {
+    cr!("702.190b", "707.10", "707.10f");
+    interp!("copied-spell-counts-as-cast-for-the-originals-costs");
+    supported("Splinter, Hamato Yoshi");
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let splinter = t.hand(P0, "Splinter, Hamato Yoshi");
+    let attack = vec![(bears, Entity::Player(P1))];
+    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(attack));
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.advance_to(P0, Step::DeclareBlockers);
+    t.settle();
+    add_mana(&mut t, P0, ManaType::B, 1);
+    let sneak = CastMethod::Keyword(KeywordKind::Sneak);
+    let spell = t.cast(P0, splinter).method(sneak).go();
+    assert!(t.in_hand(P0, "Grizzly Bears"));
+    cast(&mut t, P0, "Double Major", false, Some(spell.into()));
+    t.resolve();
+    t.resolve();
+    let token = t.named_on_battlefield("Splinter, Hamato Yoshi")[0];
+    assert_eq!(t.g.obj(token).kind, ObjKind::Token);
+    assert!(t.g.obj(token).tapped);
+    let combat = t.g.combat.as_ref().unwrap();
+    assert_eq!(combat.attack_target(token), Some(Entity::Player(P1)));
+}
+
+/// The same answer, on a copy of a Room spell: the token enters with the half unlocked that was cast.
+/// Bottomless Pool: "When you unlock this door, return up to one target creature to its owner's hand."
+#[test]
+fn the_half_a_copied_room_spell_was_cast_as_is_unlocked() {
+    cr!("707.10", "707.10f", "709.5d", "709.5h");
+    interp!("copied-spell-counts-as-cast-for-the-originals-costs");
+    supported("Bottomless Pool");
+    supported("Lithoform Engine");
+    for half in [0, 1] {
+        let mut t = TestGame::new(2);
+        let engine = t.battlefield(P0, "Lithoform Engine");
+        let giant = t.battlefield(P1, "Hill Giant");
+        let room = t.hand(P0, "Bottomless Pool");
+        add_mana(&mut t, P0, ManaType::U, 5);
+        let spell = t.cast(P0, room).method(CastMethod::Half(half)).go();
+        add_mana(&mut t, P0, ManaType::C, 4);
+        t.activate(P0, engine, 2, &[Entity::Object(spell)])
+            .expect("activate Lithoform Engine");
+        t.resolve();
+        t.answer_targets(P0, &[giant.into()]);
+        t.resolve();
+        let token = *t.g.battlefield.last().unwrap();
+        assert_eq!(t.g.obj(token).kind, ObjKind::Token);
+        assert_eq!(rooms::unlocked(&t.g, token), [half == 0, half == 1]);
+        // The unlocked door's ability, or the original spell.
+        t.resolve();
+        assert_eq!(t.on_battlefield(giant), half == 1);
+    }
+}
