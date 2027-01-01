@@ -111,6 +111,41 @@ fn cards_exiled_instead_werent_put_into_the_graveyard_this_way() {
     }
 }
 
+/// Builder's Bane: "Destroy X target artifacts. Builder's Bane deals damage to each player
+/// equal to the number of artifacts they controlled that were put into a graveyard this way."
+/// P1 controlled two, one of them P0's card; Leyline of the Void exiles the one that would be
+/// put into P1's graveyard.
+#[test]
+fn builders_bane_counts_the_artifacts_put_into_a_graveyard_for_who_controlled_them() {
+    cr!("608.2c", "608.2i", "614.6", "701.8a");
+    interp!("put-a-card-this-way-asks-where-it-went");
+    supported("Builder's Bane");
+    supported("Leyline of the Void");
+    for leyline in [false, true] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        if leyline {
+            t.battlefield(P0, "Leyline of the Void");
+        }
+        let theirs = t.battlefield(P1, "Bonesplitter");
+        let mine = t.battlefield(P0, "Ornithopter");
+        t.g.obj_mut(mine).base_controller = P1;
+        t.g.recompute();
+        let bane = t.hand(P0, "Builder's Bane");
+        t.lands(P0, "Mountain", 5);
+        t.cast(P0, bane).x(2).target(theirs).target(mine).go();
+        t.resolve_all();
+        let gone = if leyline {
+            Zone::Exile
+        } else {
+            Zone::Graveyard(P1)
+        };
+        assert_eq!([t.zone(theirs), t.zone(mine)], [gone, Zone::Graveyard(P0)]);
+        let damage = if leyline { 1 } else { 2 };
+        assert_eq!([t.life(P0), t.life(P1)], [20, 20 - damage]);
+    }
+}
+
 #[test]
 fn search_for_blex_counts_the_cards_that_got_into_the_hand() {
     cr!("608.2c", "614.6", "903.9b");

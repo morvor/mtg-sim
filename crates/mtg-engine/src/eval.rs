@@ -1600,6 +1600,16 @@ impl Game {
     // Selections
     // ------------------------------------------------------------------
 
+    /// What an ability that triggered on `o` being discarded finds as that card: `o`, or, if
+    /// madness exiled it and then put it into a public zone, the object it is there (CR
+    /// 400.7k).
+    fn discarded_now(&self, o: ObjectId) -> ObjectId {
+        if self.is_live(o) {
+            return o;
+        }
+        crate::kw::madness::found_after_madness(self, o).unwrap_or(o)
+    }
+
     /// Evaluates a selection without making choices (Sel::Choose returns the stored var
     /// or nothing; use `resolve_sel` during resolution to make choices).
     pub fn eval_sel(&self, sel: &Sel, ctx: &Ctx) -> Vec<Entity> {
@@ -1693,12 +1703,7 @@ impl Game {
                 .event
                 .as_ref()
                 .and_then(|e| e.object)
-                // CR 400.7k: a discarded card that madness exiled and then put into a
-                // public zone can be found there.
-                .map(|o| match self.is_live(o) {
-                    true => o,
-                    false => crate::kw::madness::found_after_madness(self, o).unwrap_or(o),
-                })
+                .map(|o| self.discarded_now(o))
                 // CR 713.8c, 731.3c: the new object a melded or merged permanent became
                 // as it left the battlefield is each of its cards.
                 .map(|o| crate::merge::found_by_trigger(self, o, ctx))
@@ -1736,7 +1741,10 @@ impl Game {
             Sel::TriggerObjects => ctx
                 .event
                 .as_ref()
-                .map(|e| e.objects.iter().copied().map(Entity::Object).collect())
+                .map(|e| {
+                    let now = e.objects.iter().map(|o| self.discarded_now(*o));
+                    now.map(Entity::Object).collect()
+                })
                 .unwrap_or_default(),
             Sel::TriggerPlayer => ctx
                 .event

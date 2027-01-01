@@ -1130,15 +1130,7 @@ fn item(s: &str, b: &mut Builder, subject: &Subject) -> Option<(Item, String)> {
                     {
                         return None;
                     }
-                    // The source may have moved since the ability triggered (an Aura
-                    // put into a graveyard): the object it became (CR 400.7).
-                    let which = match sel {
-                        Sel::This => Filter::Custom(SmolStr::new(
-                            crate::kw::hand_graveyard_actions::SOURCE_OR_NEXT,
-                        )),
-                        sel => Filter::In(Box::new(sel)),
-                    };
-                    return Some((fixed(Sel::All(Filter::and(vec![which, f]))), r.to_string()));
+                    return Some((fixed(placed(sel, f)), r.to_string()));
                 }
                 return Some((fixed(sel), rest));
             }
@@ -1173,6 +1165,19 @@ fn item(s: &str, b: &mut Builder, subject: &Subject) -> Option<(Item, String)> {
         },
         d.rest,
     ))
+}
+
+/// The object `sel` names, if it's at `place` ("~ from your hand", "it ... from your
+/// graveyard"). The source may have moved since the ability triggered (an Aura put into a
+/// graveyard): the object it became (CR 400.7).
+fn placed(sel: Sel, place: Filter) -> Sel {
+    let which = match sel {
+        Sel::This => Filter::Custom(SmolStr::new(
+            crate::kw::hand_graveyard_actions::SOURCE_OR_NEXT,
+        )),
+        sel => Filter::In(Box::new(sel)),
+    };
+    Sel::All(Filter::and(vec![which, place]))
 }
 
 fn has_other(f: &Filter) -> bool {
@@ -1865,10 +1870,16 @@ fn parse_move(l: &str, b: &mut Builder) -> Option<Effect> {
             }
             None => return None,
         };
-        // "put an artifact or enchantment card onto the battlefield from their hand".
+        // "put an artifact or enchantment card onto the battlefield from their hand", "put
+        // it onto the battlefield from your graveyard".
         let after = match from_zone(after, b, &subject) {
             Some((f, other, r)) => {
                 locate(&mut items, &f, other, b);
+                for i in &mut items {
+                    if let Kind::Fixed(sel) = &mut i.kind {
+                        *sel = placed(sel.clone(), f.clone());
+                    }
+                }
                 r
             }
             None => after,

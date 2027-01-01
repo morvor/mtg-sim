@@ -127,7 +127,7 @@ fn gravestorm_counts_a_land_sacrificed_in_response_to_it() {
 
 #[test]
 fn a_revealed_miracle_card_can_be_taken_with_its_ability_on_the_stack() {
-    cr!("603.11", "702.94a", "702.94b");
+    cr!("702.94a", "702.94b");
     ruling!(
         "Banishing Stroke",
         "If the card with miracle leaves your hand before the triggered ability resolves, you won’t be able to cast it using its miracle ability."
@@ -231,7 +231,7 @@ fn a_creature_spells_ability_cant_target_teysa() {
 
 #[test]
 fn aether_rift_doesnt_find_a_card_discarded_with_madness() {
-    cr!("608.2c", "702.35a");
+    cr!("101.3", "608.2c", "702.35a");
     rulesguru!(254);
     for (card, cast) in [
         ("Stromkirk Occultist", true),
@@ -319,7 +319,7 @@ fn playing_lands_from_the_graveyard_doesnt_include_casting_one_face_down() {
 
 #[test]
 fn convoke_doesnt_help_pay_a_permanents_mana_cost() {
-    cr!("118.12", "702.51a");
+    cr!("118.12a", "702.51a");
     rulesguru!(595);
     for lands in [0, 6] {
         let mut t = game(&["Will-Forged Golem", "Disruption Aura"]);
