@@ -3,17 +3,19 @@
 //! find nothing done. Found reviewing item rulings-notes-2 (Nick Fury's recruits with daybound).
 //! Also merged permanents, which what stops a permanent from transforming stops too.
 
-use crate::r_notes_2_common::abilities_of;
+use crate::r_notes_2_common::{abilities_of, next_turn};
 use crate::r_oct26_1_common::{cast_resolve, e};
 use crate::r_oct26_3_common::{gain, FOE};
-use crate::r_s01_common::{attack_with, supported, tokens};
+use crate::r_s01_common::{attack_with, custom_card, supported, tokens};
 use crate::r_s04_common::add_mana;
 use crate::r_s05_common::enter;
 use crate::r_s06_common::{activate_containing, attached_to};
 use crate::r_s17_common::{become_copy, enter_transformed, name_of};
 use crate::r_s25_common::cast_new;
+use crate::rulesguru_common::mutate_onto;
 use mtg_engine::decision::Decision;
 use mtg_engine::mana::ManaType;
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -161,6 +163,30 @@ fn a_copy_of_soul_seizer_on_a_single_faced_card_isnt_attached() {
 }
 
 #[test]
+fn a_copy_of_primal_amulet_on_a_single_faced_card_may_lose_its_counters() {
+    // "Then if there are four or more charge counters on it, you may remove those counters and
+    // transform it.": the first of the two can be done.
+    cr!("608.2d", "609.3", "701.27d");
+    interp!("impossible-choice-options-not-offered");
+    let name = "Primal Amulet // Primal Wellspring";
+    supported(name);
+    for copy in [false, true] {
+        let mut t = TestGame::new(2);
+        let amulet = t.battlefield(P0, name);
+        let it = itself_or_a_copy(&mut t, amulet, copy);
+        t.g.add_counters(e(it), "charge", 3, None);
+        cast_new(&mut t, P0, "Lightning Bolt", &[FOE]);
+        let from = t.asked().len();
+        t.answer_yes(P0, true);
+        t.resolve_all();
+        assert!(asked_yes_no(&t, from));
+        assert_eq!(t.counters(it, "charge"), 0);
+        let now = ["Primal Wellspring", "Primal Amulet"][usize::from(copy)];
+        assert_eq!(name_of(&t, it), now);
+    }
+}
+
+#[test]
 fn vildin_pack_alpha_and_werewolves_that_cant_transform() {
     cr!("608.2d", "701.27d", "702.145b");
     ruling!(
@@ -285,7 +311,7 @@ fn shredder_and_gemrazer(t: &mut TestGame, on_top: bool) -> ObjectId {
     t.settle();
     assert_eq!(name_of(t, shredder), "Wing Shredder");
     t.set_step(P0, Step::PrecombatMain);
-    crate::rulesguru_common::mutate_onto(t, P0, "Gemrazer", "GGC", shredder, on_top);
+    mutate_onto(t, P0, "Gemrazer", "GGC", shredder, on_top);
     shredder
 }
 
@@ -332,5 +358,106 @@ fn a_merged_permanent_with_nightbound_transforms_only_by_day_and_night() {
             assert_eq!(bound(&t, it), [has]);
         }
         assert!(!mtg_engine::dfc::transform(&mut t.g, it));
+    }
+}
+
+#[test]
+fn megatron_under_or_over_gemrazer_converts() {
+    // "At the beginning of each of your postcombat main phases, you may convert Megatron. If you
+    // do, add {C} for each 1 life your opponents have lost this turn.": an ability of the merged
+    // permanent, which isn't double-faced, but has a component that turns.
+    cr!("608.2d", "731.2i", "702.140e", "701.28a");
+    for on_top in [false, true] {
+        let mut t = TestGame::new(2);
+        let megatron = t.battlefield(P0, "Megatron, Tyrant // Megatron, Destructive Force");
+        mutate_onto(&mut t, P0, "Gemrazer", "GGC", megatron, on_top);
+        cast_resolve(&mut t, P0, "Lightning Bolt", &[FOE]);
+        t.advance_to(P0, Step::PostcombatMain);
+        t.settle();
+        assert_eq!(abilities_of(&t, megatron).len(), 1);
+        let from = t.asked().len();
+        t.answer_yes(P0, true);
+        t.resolve_all();
+        assert!(asked_yes_no(&t, from), "Gemrazer on top: {on_top}");
+        assert_eq!(t.g.player(P0).mana_pool.total(), 3);
+        let now = ["Megatron, Destructive Force", "Gemrazer"][usize::from(on_top)];
+        assert_eq!(name_of(&t, megatron), now);
+        assert!(says(&t, megatron, "sacrifice another artifact"));
+        assert!(!says(&t, megatron, "postcombat main phases"));
+    }
+}
+
+/// Whether one of the permanent's abilities has these words.
+fn says(t: &TestGame, id: ObjectId, words: &str) -> bool {
+    let abilities = &t.obj_now(id).chars.abilities;
+    abilities.iter().any(|a| a.text.contains(words))
+}
+
+#[test]
+fn what_stops_a_permanent_from_transforming_stops_a_merged_one() {
+    // Conduit of Storms, a Werewolf Horror: "{3}{R}{R}: Transform this creature." Immerwolf:
+    // "Non-Human Werewolves you control can't transform." (A Gemrazer on top makes it a Beast.)
+    // And one that phased out is treated as though it doesn't exist.
+    cr!("731.2i", "701.27a", "702.26b", "101.2");
+    for name in ["Conduit of Storms // Conduit of Emrakul", "Immerwolf"] {
+        supported(name);
+    }
+    for (on_top, immerwolf, phased_out, turns) in [
+        (false, false, false, true),
+        (true, false, false, true),
+        (false, true, false, false),
+        (true, true, false, true),
+        (false, false, true, false),
+        (true, false, true, false),
+    ] {
+        let case = format!("{on_top} {immerwolf} {phased_out}");
+        let mut t = TestGame::new(2);
+        let conduit = t.battlefield(P0, "Conduit of Storms // Conduit of Emrakul");
+        mutate_onto(&mut t, P0, "Gemrazer", "GGC", conduit, on_top);
+        if immerwolf {
+            t.battlefield(P0, "Immerwolf");
+        }
+        add_mana(&mut t, P0, ManaType::R, 5);
+        activate_containing(&mut t, P0, conduit, "Transform").unwrap();
+        if phased_out {
+            cast_new(&mut t, P0, "Slip Out the Back", &[e(conduit)]);
+            t.resolve();
+            assert!(t.obj_now(conduit).phased_out);
+        }
+        t.resolve_all();
+        if phased_out {
+            next_turn(&mut t, P0, Step::Upkeep);
+            assert!(!t.obj_now(conduit).phased_out);
+        }
+        t.g.recompute();
+        assert_eq!(says(&t, conduit, "Transform"), !turns, "{case}");
+        assert_eq!(says(&t, conduit, "add {C}{C}"), turns, "{case}");
+        let now = match (on_top, turns) {
+            (true, _) => "Gemrazer",
+            (false, true) => "Conduit of Emrakul",
+            (false, false) => "Conduit of Storms",
+        };
+        assert_eq!(name_of(&t, conduit), now, "{case}");
+    }
+}
+
+#[test]
+fn if_you_do_after_an_instruction_to_transform_what_cant() {
+    // No card has this without "you may": "Transform target creature. If you do, ...", for a card
+    // with another face, for one without, and for one with daybound.
+    cr!("701.27d", "702.145b", "608.2c");
+    let text = "Transform target creature. If you do, you gain 2 life.";
+    for (on, life) in [
+        ("Conduit of Storms // Conduit of Emrakul", 22),
+        ("Grizzly Bears", 20),
+        ("Bird Admirer // Wing Shredder", 20),
+    ] {
+        let mut t = TestGame::new(2);
+        let it = t.battlefield(P0, on);
+        let def = custom_card("Turn Around", "Sorcery", "{0}", None, text);
+        let card = t.custom(P0, def, Zone::Hand(P0));
+        t.cast(P0, card).target(it).go();
+        t.resolve_all();
+        assert_eq!(t.life(P0), life, "{on}");
     }
 }

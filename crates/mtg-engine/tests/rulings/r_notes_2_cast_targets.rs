@@ -164,11 +164,12 @@ fn loki_takes_the_creature_targeted_as_the_spell_was_cast() {
     assert_eq!((t.pt(bears), t.pt(giant)), ((2, 2), (6, 6)));
 }
 
+const ARCEE: &str = "Arcee, Sharpshooter // Arcee, Acrobatic Coupe";
+
 #[test]
 fn arcee_counts_the_creatures_she_was_told_of_as_the_spell_was_cast() {
     cr!("603.2", "608.2i", "115.7d");
-    let name = "Arcee, Sharpshooter // Arcee, Acrobatic Coupe";
-    supported(name);
+    supported(ARCEE);
     // (whose creatures the spell targets first, and then: 0 or 1; the counters put)
     for (first, then, n) in [
         ([0, 0], [0, 0], 2),
@@ -177,7 +178,7 @@ fn arcee_counts_the_creatures_she_was_told_of_as_the_spell_was_cast() {
         ([0, 1], [1, 1], 1),
     ] {
         let mut t = TestGame::new(2);
-        let arcee = enter_transformed(&mut t, P0, name);
+        let arcee = enter_transformed(&mut t, P0, ARCEE);
         assert_eq!(name_of(&t, arcee), "Arcee, Acrobatic Coupe");
         let theirs = [P0, P1].map(|p| {
             let names = ["Grizzly Bears", "Hill Giant", "Llanowar Elves", "Craw Wurm"];
@@ -190,4 +191,24 @@ fn arcee_counts_the_creatures_she_was_told_of_as_the_spell_was_cast() {
         assert_eq!(plus1(&t, arcee), n, "{first:?} {then:?} {}", t.dump_log());
         assert_eq!(name_of(&t, arcee), "Arcee, Sharpshooter");
     }
+}
+
+#[test]
+fn arcee_counts_a_creature_that_left_as_well() {
+    // What the effect looks back to is how many there were; it does nothing to them.
+    cr!("608.2i", "608.2b");
+    let mut t = TestGame::new(2);
+    let arcee = enter_transformed(&mut t, P0, ARCEE);
+    let [bears, giant] = ["Grizzly Bears", "Hill Giant"].map(|n| t.battlefield(P0, n));
+    cast_new(&mut t, P0, "Common Bond", &[e(bears), e(giant)]);
+    t.settle();
+    cast_new(&mut t, P1, "Shock", &[e(bears)]);
+    t.resolve();
+    assert!(!t.on_battlefield(bears));
+    assert_eq!(t.stack_len(), 2);
+    t.resolve();
+    assert_eq!(plus1(&t, arcee), 2, "{}", t.dump_log());
+    assert_eq!(name_of(&t, arcee), "Arcee, Sharpshooter");
+    t.resolve_all();
+    assert_eq!(plus1(&t, giant), 1);
 }
