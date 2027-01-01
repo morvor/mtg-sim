@@ -9,8 +9,8 @@ use crate::oracle::effects::Builder;
 use crate::oracle::phrases::*;
 
 /// The kinds of counters players get from effects.
-fn player_counter_kind(w: &str) -> bool {
-    matches!(w, "poison" | "experience" | "rad" | "ticket")
+pub(super) fn player_counter_kind(w: &str) -> bool {
+    matches!(w, "poison" | "experience" | "rad" | "ticket" | "contract")
 }
 
 /// "[n] [kind] counter(s)": the number and kind.
