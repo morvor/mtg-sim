@@ -74,7 +74,10 @@ fn a_card_is_drawn_before_the_life_is_gained_however_it_is_worded() {
 fn the_parts_of_one_continuous_effect_begin_and_end_together() {
     cr!("611.2c", "613.7b", "603.8");
     supported("Angelic Blessing");
-    let (pump, fly) = ("gets +3/+3 until end of turn", "gains flying until end of turn");
+    let (pump, fly) = (
+        "gets +3/+3 until end of turn",
+        "gains flying until end of turn",
+    );
     for parts in [None, Some((pump, fly)), Some((fly, pump))] {
         let mut t = game_of(2);
         let watch = |t: &mut TestGame, name: &str, what: &str| {
@@ -82,7 +85,11 @@ fn the_parts_of_one_continuous_effect_begin_and_end_together() {
             let card = custom_card(name, "Enchantment", "{W}", None, &text);
             t.custom(P0, card, Zone::Battlefield)
         };
-        let big = watch(&mut t, "Big Watch", "with power 5 or greater without flying");
+        let big = watch(
+            &mut t,
+            "Big Watch",
+            "with power 5 or greater without flying",
+        );
         let small = watch(&mut t, "Small Watch", "with power 2 or less with flying");
         let bears = t.battlefield(P0, "Grizzly Bears");
         t.settle();

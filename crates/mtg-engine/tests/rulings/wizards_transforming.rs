@@ -45,7 +45,12 @@ fn sephiroth_returned_transformed_by_jaces_ability_gives_no_emblem() {
     // "Target creature you control gains hexproof until end of turn. Untap that creature. Until end
     // of turn, it becomes a copy of up to one other target creature."
     supported("Fleeting Reflection");
-    cast_new(&mut t, P0, "Fleeting Reflection", &[obj(sephiroth), obj(jace)]);
+    cast_new(
+        &mut t,
+        P0,
+        "Fleeting Reflection",
+        &[obj(sephiroth), obj(jace)],
+    );
     t.resolve_all();
     assert_eq!(name_now(&t, sephiroth), "Jace, Vryn's Prodigy");
     activate_containing(&mut t, P0, sephiroth, "exile ~").unwrap();
@@ -163,21 +168,34 @@ fn ashling_copying_avatar_aang_transforms_and_is_still_avatar_aang_that_turn() {
         rich(&mut t, P0);
         // The legend rule: Ashling stays.
         t.answer_choose(P0, &[obj(ashling)]);
-        cast_new(&mut t, P0, "Fleeting Reflection", &[obj(ashling), obj(aang)]);
+        cast_new(
+            &mut t,
+            P0,
+            "Fleeting Reflection",
+            &[obj(ashling), obj(aang)],
+        );
         t.resolve();
         assert_eq!(name_now(&t, ashling), "Avatar Aang");
         assert!(t.on_battlefield(ashling) && t.zone(aang) == Zone::Graveyard(P0));
         assert_eq!(t.stack_len(), 1);
         t.answer_yes(P0, pays);
         t.resolve_all();
-        let face = if pays { FaceState::Back } else { FaceState::Front };
+        let face = if pays {
+            FaceState::Back
+        } else {
+            FaceState::Front
+        };
         assert_eq!(t.obj_now(ashling).face, face, "{}", t.dump_log());
         assert_eq!(name_now(&t, ashling), "Avatar Aang");
         assert_eq!(t.pt(ashling), (4, 4));
         // Next turn.
         t.advance_to(P1, Step::Upkeep);
         t.recompute();
-        let after = if pays { "Ashling, Rimebound" } else { "Ashling, Rekindled" };
+        let after = if pays {
+            "Ashling, Rimebound"
+        } else {
+            "Ashling, Rekindled"
+        };
         assert_eq!(name_now(&t, ashling), after);
         assert_eq!(t.pt(ashling), (1, 3));
     }

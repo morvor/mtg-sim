@@ -145,7 +145,11 @@ fn archenemys_charm_returns_the_target_that_is_left() {
         }
         t.resolve_all();
         for (i, card) in cards.iter().enumerate() {
-            let to = if i < gone { Zone::Exile } else { Zone::Hand(P0) };
+            let to = if i < gone {
+                Zone::Exile
+            } else {
+                Zone::Hand(P0)
+            };
             assert_eq!(t.zone(*card), to);
         }
     }
@@ -259,7 +263,11 @@ fn lands_that_gain_the_basic_land_types_keep_their_own() {
     cr!("305.7", "205.1b");
     supported("Energybending");
     for (land, types, abilities) in [
-        ("Desert of the Fervent", vec!["Desert"], vec!["Cycling", "Add {R}"]),
+        (
+            "Desert of the Fervent",
+            vec!["Desert"],
+            vec!["Cycling", "Add {R}"],
+        ),
         ("Urza's Mine", vec!["Urza's", "Mine"], vec!["Urza's Tower"]),
         ("Mutavault", vec![], vec!["becomes a 2/2", "Add {C}"]),
     ] {
@@ -305,9 +313,9 @@ fn firebending_gives_no_red_color_identity() {
     // A red card is outside Azula's color identity.
     let bolt = card("Lightning Bolt");
     let problems = check_commander(&deck(&azula, &bolt), &azula, &[], false);
-    assert!(problems
-        .iter()
-        .any(|p| matches!(p, DeckProblem::OutsideColorIdentity { name } if name == "Lightning Bolt")));
+    assert!(problems.iter().any(
+        |p| matches!(p, DeckProblem::OutsideColorIdentity { name } if name == "Lightning Bolt")
+    ));
 }
 
 /// https://bsky.app/profile/wotcmatt.bsky.social/post/3lur2kktkvk24 (Matt Tabak, Jul 25, 2025): the
@@ -366,7 +374,10 @@ fn moonmist_transforms_modal_double_faced_humans_and_no_meld_cards() {
     cr!("701.27a", "701.27e", "712.1", "713.1c");
     supported("Moonmist");
     for (name, back) in [
-        ("Peter Parker // Amazing Spider-Man", Some("Amazing Spider-Man")),
+        (
+            "Peter Parker // Amazing Spider-Man",
+            Some("Amazing Spider-Man"),
+        ),
         ("Blackbloom Rogue // Blackbloom Bog", Some("Blackbloom Bog")),
         ("Extus, Oriq Overlord // Awaken the Blood Avatar", None),
         ("Hanweir Garrison", None),

@@ -88,7 +88,11 @@ fn myrkul_makes_no_token_of_a_manifested_instant_card() {
     cr!("205.1a", "304.4", "111.5");
     supported("Myrkul, Lord of Bones");
     supported("Soul Summons");
-    for (card, made) in [("Lightning Bolt", false), ("Divination", false), ("Hill Giant", true)] {
+    for (card, made) in [
+        ("Lightning Bolt", false),
+        ("Divination", false),
+        ("Hill Giant", true),
+    ] {
         let mut t = game_of(2);
         t.battlefield(P0, "Myrkul, Lord of Bones");
         t.library_top(P0, card);
@@ -206,7 +210,10 @@ fn jaws_of_defeat_uses_the_values_as_it_resolves_negative_or_last_known_too() {
     assert_eq!(jaws_of_defeat("Jumbo Cactuar", &[]), 6);
     let enrage = ("Enrage", Some(9));
     assert_eq!(jaws_of_defeat("Jumbo Cactuar", &[enrage]), 3);
-    assert_eq!(jaws_of_defeat("Jumbo Cactuar", &[enrage, ("Dismember", None)]), 3);
+    assert_eq!(
+        jaws_of_defeat("Jumbo Cactuar", &[enrage, ("Dismember", None)]),
+        3
+    );
     assert_eq!(jaws_of_defeat("Jumbo Cactuar", &[enrage, shoal]), 3);
 }
 
@@ -237,7 +244,11 @@ fn yshtola_with_lifelink_gains_life_twice() {
         t.resolve();
         let triggers = if lifelink { 2 } else { 1 };
         assert_eq!(triggers_on_stack(&t, "loses that much life"), triggers);
-        let linked = if lifelink { 2 * (players as i32 - 1) } else { 0 };
+        let linked = if lifelink {
+            2 * (players as i32 - 1)
+        } else {
+            0
+        };
         assert_eq!(t.life(P0), 22 + linked);
         for _ in 0..triggers {
             t.answer_targets(P0, &[pl(P1)]);

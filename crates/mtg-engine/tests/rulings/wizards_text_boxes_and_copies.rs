@@ -214,7 +214,9 @@ const GLASSWRIGHT: &str = "Goblin Glasswright // Craft with Pride";
 
 fn treasures(t: &TestGame) -> usize {
     let permanents = t.g.permanents();
-    permanents.filter(|o| o.chars.has_subtype("Treasure")).count()
+    permanents
+        .filter(|o| o.chars.has_subtype("Treasure"))
+        .count()
 }
 
 /// The posts for the next two tests, by Matt Tabak: Apr 6, 2026
@@ -368,7 +370,11 @@ fn choosing_the_same_card_again_doesnt_reset_an_ability_that_triggers_once_each_
 #[test]
 fn choosing_the_same_card_again_doesnt_reset_an_exhaust_ability() {
     cr!("702.177a", "607.2e");
-    let names = ["Sabotage Strategist", "Prodigal Sorcerer", "Greenbelt Guardian"];
+    let names = [
+        "Sabotage Strategist",
+        "Prodigal Sorcerer",
+        "Greenbelt Guardian",
+    ];
     let (mut t, koh, cards) = koh_with(&names);
     rich(&mut t, P0);
     choose(&mut t, koh, cards[0]);
