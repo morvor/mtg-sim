@@ -250,6 +250,7 @@ pub fn doubling_season(
             controller,
             Pattern::CreateTokens {
                 controller: PlayerRel::You,
+                effect_only: true,
             },
             Action::ModifyCount {
                 multiply: 2,
