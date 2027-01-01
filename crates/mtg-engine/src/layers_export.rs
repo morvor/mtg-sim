@@ -185,6 +185,9 @@ struct Tx<'a> {
     const_conditions: bool,
     /// Whether any effect changes text (layer 3).
     text_changes: bool,
+    /// The cards whose full text an effect gives permanents (Volrath's Shapeshifter), with
+    /// those permanents.
+    text_takers: BTreeMap<ObjectId, Vec<ObjectId>>,
 }
 
 /// Exports the game state (see the module docs). The game's characteristics must be
@@ -218,6 +221,7 @@ pub fn export(g: &Game) -> Result<Export, Skip> {
         unknown_holder: 0,
         const_conditions: false,
         text_changes: false,
+        text_takers: BTreeMap::new(),
     };
     tx.precheck()?;
     let mut objects = Vec::new();
@@ -485,7 +489,47 @@ impl Tx<'_> {
             any = true;
         }
         self.text_change_targets = (!any).then_some(targets);
+        self.text_takers = self.full_text_takers();
         Ok(())
+    }
+
+    /// The cards whose full text a permanent's own ability gives it ("has the full text of
+    /// that card", CR 612.6), with those permanents.
+    fn full_text_takers(&self) -> BTreeMap<ObjectId, Vec<ObjectId>> {
+        let g = self.g;
+        let mut takers: BTreeMap<ObjectId, Vec<ObjectId>> = BTreeMap::new();
+        for id in &self.ids {
+            let o = g.obj(*id);
+            if o.zone != Zone::Battlefield {
+                continue;
+            }
+            let lists = [&o.base.abilities, &o.copiable.abilities, &o.chars.abilities];
+            for a in lists.into_iter().flatten() {
+                let AbilityKind::Static(s) = &a.kind else {
+                    continue;
+                };
+                let StaticEffect::Continuous { affected, mods } = &s.effect else {
+                    continue;
+                };
+                if !matches!(affected, Filter::Source) {
+                    continue;
+                }
+                for m in mods {
+                    let Modification::FullTextOf(sel) = m else {
+                        continue;
+                    };
+                    let mut ctx = Ctx::for_object(g, *id);
+                    ctx.link = a.link;
+                    if let Some(card) = g.eval_sel_objects(sel, &ctx).first() {
+                        let v = takers.entry(*card).or_default();
+                        if !v.contains(id) {
+                            v.push(*id);
+                        }
+                    }
+                }
+            }
+        }
+        takers
     }
 
     fn note_keywords(&mut self, a: &AbilityDef) {
@@ -789,7 +833,39 @@ impl Tx<'_> {
         Ok(J::Object(m))
     }
 
+    /// The effect of a static ability of `of`, whose "this" it's about. A permanent with the
+    /// full text of `of` has the ability too, and the reference takes it over from `of` as
+    /// exported, so there it's exported about the objects it functions on: the one, or each of
+    /// them (as an ability granted to several objects is).
     fn static_effect(
+        &mut self,
+        s: &StaticAbility,
+        a: &AbilityDef,
+        of: ObjectId,
+    ) -> Result<Option<J>, Skip> {
+        let Some(takers) = self.text_takers.get(&of) else {
+            return self.static_effect_about(s, a, of);
+        };
+        let g = self.g;
+        let holders: Vec<ObjectId> = (takers.iter().copied().chain([of]))
+            .filter(|id| g.ability_functions(g.obj(*id), s.zone, s.is_cda))
+            .collect();
+        let Some((first, others)) = holders.split_first() else {
+            return self.static_effect_about(s, a, of);
+        };
+        let one = self.static_effect_about(s, a, *first)?;
+        for h in others {
+            if self.static_effect_about(s, a, *h)? != one {
+                self.unknown_holder += 1;
+                let r = self.static_effect_about(s, a, of);
+                self.unknown_holder -= 1;
+                return r;
+            }
+        }
+        Ok(one)
+    }
+
+    fn static_effect_about(
         &mut self,
         s: &StaticAbility,
         a: &AbilityDef,
