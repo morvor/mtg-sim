@@ -791,11 +791,15 @@ pub fn flip(g: &mut Game, spec: &CoinFlip, ctx: &mut Ctx) {
         let n = g.eval_value(&spec.count, ctx).max(0) as u32;
         let st = statics(g);
         // CR 705.3: "the first time you flip one or more coins each turn, those coins
-        // come up heads and you win those flips."
+        // come up heads and you win those flips." Coins flipped for each of several players
+        // or objects ("flip a coin for each opponent you have", Mutalith Vortex Beast) are
+        // flipped at once (CR 608.2f), so those before this one are of the same time.
+        let boundary = |e: &Event| matches!(e, Event::BatchBoundary);
+        let done = g.events.iter().rposition(boundary).unwrap_or(0);
         let first_this_turn = !g
             .turn_events
             .iter()
-            .chain(g.events.iter())
+            .chain(&g.events[..done])
             .any(|e| matches!(e, Event::CoinFlipped { player, .. } if *player == p));
         let fixed = first_this_turn
             && st.iter().any(|(_, ctl, _, d)| {
@@ -892,6 +896,11 @@ pub fn flip(g: &mut Game, spec: &CoinFlip, ctx: &mut Ctx) {
                     }
                 )
             });
+            // Each of a sequence of flips made one at a time is a time that player "flips one or
+            // more coins" (CR 603.2c), as it is for the first time each turn (`fixed_now`).
+            if spec.until_lose {
+                g.one_at_a_time_step();
+            }
         }
         ctx.nums.insert(WINS, wins);
         ctx.nums.insert(LOSSES, losses);
