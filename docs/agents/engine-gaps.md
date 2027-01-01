@@ -3622,3 +3622,8 @@ Each was worked out by an investigator and checked by a skeptic against the CR, 
 - **Three places take a static ability's timestamp from its object or the copy effect only** (613.7a; `GameObject::statics_timestamp`): the power a creature crews, saddles or stations with (`kw/crew.rs`), who controls a player who is searching (`player_control.rs`) and whose
   Opposition Agent takes a card found (`cast_rules.rs`). An ability an effect granted, or one in a text box got in an exchange, is as new as that effect in the layers and for hand sizes, and as old as its object there. It shows only with two such effects at once, one of them moved by
   Exchange of Words, say. `ActiveStatics::customs` and `rules` would have to carry the timestamp that `collect_statics` works out for the others.
+
+## Left by deep-review-jan1-a (reported, not in its landing)
+- `crates/mtg-layers-ref`, found by reading, not by a run: an object has static abilities from a "full text" effect (612.6) and another granted to it later. When the
+  object gets a new timestamp, the second sentence of 613.7a keeps their order, but the reference seems to put the granted one first. No real card known to show it. For a
+  clean-room agent (rule numbers and the crate only).
