@@ -6917,12 +6917,13 @@ impl<'a> Planner<'a> {
     /// types, enough units that can be one of them for the symbols that only those types
     /// can pay (Hall's condition). With three lands that make {W} or {U} and a Mountain,
     /// {W}{W}{U}{U} fails this at once, although each color on its own has enough lands.
-    fn enough_units(&self, i: usize) -> bool {
+    /// (`units_left`: [`Planner::capacity`] of all.)
+    fn enough_units(&self, i: usize, units_left: usize) -> bool {
         let rest = &self.reqs[i..];
         let needed = self.needed(i);
         // (Each card counts for one [`Req::Card`], or for a generic mana as far as delve goes.)
         let cards = rest.iter().filter(|r| matches!(r, Req::Card(_))).count() + self.cards_left;
-        if self.capacity(&|_| true) < needed
+        if units_left < needed
             || (self.units.iter().any(|u| u.card.is_some())
                 && self.capacity(&|u| u.card.is_none()) + cards < needed)
         {
@@ -6939,14 +6940,26 @@ impl<'a> Planner<'a> {
             })
             .collect();
         let all = masks.iter().fold(0, |a, m| a | m);
-        // Each nonempty subset of the types these symbols can be paid with.
-        let mut set = all;
-        while set != 0 {
+        // Each nonempty subset of the types these symbols can be paid with, after those of its own:
+        // it has the units that each of those has, and is counted only if they aren't enough.
+        let mut units = [0; 1 << ManaType::ALL.len()];
+        let mut set = 0u8;
+        loop {
+            set = set.wrapping_sub(all) & all;
+            if set == 0 {
+                break;
+            }
             let n = masks.iter().filter(|&&m| m & !set == 0).count();
-            if n > 0 && self.capacity(&|u| u.types.iter().any(|t| type_bit(*t) & set != 0)) < n {
+            let of_set = (0..ManaType::ALL.len()).filter(|t| set & (1 << t) != 0);
+            let without = of_set.map(|t| units[usize::from(set & !(1 << t))]);
+            let mut there = without.max().unwrap_or(0);
+            if there < n {
+                there = self.capacity(&|u| u.types.iter().any(|t| type_bit(*t) & set != 0));
+            }
+            if there < n {
                 return false;
             }
-            set = (set - 1) & all;
+            units[usize::from(set)] = there;
         }
         let snow = rest.iter().filter(|r| matches!(r, Req::Snow)).count();
         if snow > 0 && self.capacity(&|u| u.snow && u.generic_ok) < snow {
@@ -7017,8 +7030,9 @@ impl<'a> Planner<'a> {
         let for_this = all
             .clone()
             .filter(|&u| !self.used[u] && units[u].restriction_ok && !self.units[u].restriction_ok);
-        if self.capacity(&|_| true) + for_this.count() < reqs.len() - k + self.needed(0)
-            || !self.enough_units(0)
+        let units_left = self.capacity(&|_| true);
+        if units_left + for_this.count() < reqs.len() - k + self.needed(0)
+            || !self.enough_units(0, units_left)
         {
             return false;
         }
@@ -7106,7 +7120,7 @@ impl<'a> Planner<'a> {
             }
             return self.fill_generic(self.extra_generic);
         }
-        if !self.enough_units(i) {
+        if !self.enough_units(i, self.capacity(&|_| true)) {
             return false;
         }
         let req = self.reqs[i];
