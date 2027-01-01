@@ -4,7 +4,8 @@
 //! cards spliced onto it, CR 702.47c). It isn't cast (Ertai's Meddling's rulings): nothing
 //! that triggers on casting triggers, and nothing more can be spliced onto it. A copy of a
 //! face-down spell has the face-down characteristics as its copiable values but is face up
-//! (CR 707.2, 708.2; the ruling's "face up, 2/2, colorless, nameless creature").
+//! (CR 707.2, 708.2; the ruling's "face up, 2/2, colorless, nameless creature"); a double-faced
+//! card is a copy of the back face its spell had up (CR 202.3b).
 //!
 //! The wording is parsed in `oracle/patterns/delayed_spell_copy.rs`; the instruction's
 //! referents are variables the exiling instruction stored ([`name`]).
@@ -15,7 +16,7 @@ use crate::eval::Ctx;
 use crate::events::{Event, MoveCause};
 use crate::game::Game;
 use crate::keywords::KeywordKind;
-use crate::object::Zone;
+use crate::object::{FaceState, Zone};
 use crate::types::*;
 
 /// `Effect::Custom` name prefix, followed by four variable numbers separated by `:`: the
@@ -92,7 +93,12 @@ fn put_on_stack(g: &mut Game, card: ObjectId, orig: ObjectId, p: PlayerId, splic
     if let Some(list) = g.zone_list_mut(Zone::Exile) {
         list.retain(|x| *x != card);
     }
-    let face = g.obj(orig).face;
+    // What the spell had that the card, face up and with its front face up, hasn't: its
+    // face-down characteristics or those of its back face.
+    let (mut face, mut copied) = (g.obj(orig).face, g.obj(orig).face_down);
+    if face == FaceState::Back {
+        (face, copied) = (FaceState::Front, true);
+    }
     let id = g.create_incarnation(card, Zone::Stack);
     {
         let o = &mut g.objects[id.0 as usize];
@@ -110,9 +116,10 @@ fn put_on_stack(g: &mut Game, card: ObjectId, orig: ObjectId, p: PlayerId, splic
     // copy has their text too (CR 702.47c, 707.10).
     crate::splice::add_spliced_text(g, id, p, spliced);
     // A copy of a face-down spell has its face-down characteristics as its copiable values
-    // (CR 707.2, 708.2) but is face up: a copy effect on the card, which continues to
-    // apply to the permanent it becomes (CR 400.7a).
-    if g.obj(orig).face_down {
+    // (CR 707.2, 708.2) but is face up, and a copy of a back face isn't that of its card
+    // (its mana value is 0, CR 202.3b): a copy effect on the card, which continues to apply to
+    // the permanent it becomes (CR 400.7a).
+    if copied {
         let values = Box::new(g.obj(orig).copiable.clone());
         let eid = g.new_effect_id();
         let timestamp = g.new_timestamp();

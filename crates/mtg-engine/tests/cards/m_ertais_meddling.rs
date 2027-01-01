@@ -1,9 +1,10 @@
 //! Ertai's Meddling (compiled: `oracle/patterns/delayed_spell_copy.rs`,
 //! `kw/put_onto_stack_as_copy.rs`).
 
-use mtg_engine::object::Zone;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::CardType;
 use mtg_engine::*;
 
 #[test]
@@ -36,6 +37,40 @@ fn the_spell_comes_back_when_its_delay_counters_run_out() {
     assert_eq!(t.life(P0), 17);
     assert!(t.in_graveyard(P1, "Lightning Bolt"));
     assert_eq!(t.life(P1), 21);
+}
+
+/// A modal double-faced card cast as its back face comes back as a copy of that face, and is put
+/// into the graveyard as it resolves.
+#[test]
+fn a_back_face_comes_back_as_that_face() {
+    cr!("707.2", "712.6e", "608.2n");
+    let mut t = TestGame::new(2);
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Swamp", 8);
+    let wurm = t.battlefield(P0, "Craw Wurm");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let card = t.hand(P1, "Selfless Glyphweaver // Deadly Vanity");
+    let spell = t.cast(P1, card).method(CastMethod::Half(1)).go();
+    assert_eq!(t.obj(spell).chars.name, "Deadly Vanity");
+    t.lands(P0, "Island", 2);
+    let em = t.hand(P0, "Ertai's Meddling");
+    t.cast(P0, em).x(1).target(spell).go();
+    t.resolve();
+    assert!(t.in_exile("Selfless Glyphweaver"));
+    t.advance_to(P0, Step::Upkeep);
+    t.advance_to(P1, Step::Upkeep);
+    t.settle();
+    t.resolve();
+    let back = *t.g.stack.last().expect("put back");
+    let o = t.obj(back);
+    assert_eq!(o.chars.name, "Deadly Vanity");
+    assert!(o.chars.is(CardType::Sorcery) && !o.chars.is(CardType::Creature));
+    assert_eq!(t.g.mana_value_of(back), 8);
+    // "Choose a creature or planeswalker, then destroy all other creatures and planeswalkers."
+    t.answer_choose(P1, &[wurm.into()]);
+    t.resolve_all();
+    assert!(t.on_battlefield(wurm) && !t.on_battlefield(bears));
+    assert!(t.in_graveyard(P1, "Selfless Glyphweaver"));
 }
 
 #[test]

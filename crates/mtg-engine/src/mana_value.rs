@@ -7,7 +7,7 @@
 
 use crate::ability::Modification;
 use crate::card::Layout;
-use crate::game::{Affected, Game, Layer1};
+use crate::game::{Game, Layer1};
 use crate::object::{Characteristics, FaceState, GameObject, ObjKind, Zone};
 use crate::types::ObjectId;
 
@@ -25,13 +25,12 @@ fn x_for(g: &Game, o: &GameObject) -> u32 {
     }
 }
 
-/// Whether a copy effect (CR 707) currently sets the object's copiable values: the object
+/// Whether a copy effect (CR 707), of a resolved spell or ability or of a static one
+/// (`static_copy.rs`), sets the object's copiable values, or did as it last existed: the object
 /// is a copy of something else rather than its own card.
 pub fn is_copying(g: &Game, id: ObjectId) -> bool {
-    g.effects.iter().any(|e| {
-        matches!(e.layer1, Some(Layer1::Copy { .. }))
-            && matches!(&e.affected, Affected::Objects(v) if v.contains(&id))
-    })
+    let changes = g.obj(id).copiable_changes.as_deref();
+    changes.is_some_and(|c| c.is_copy)
 }
 
 /// Whether the copy effect that made `o`, a double-faced copy, gave both its faces no mana
