@@ -30,7 +30,10 @@ pub fn connive(g: &mut Game, obj: ObjectId, n: u32, source: Option<ObjectId>) {
     else {
         return;
     };
+    // (Between the steps, what each caused is checked for triggers: CR 603.2, 608.2c.)
+    g.sequential_step();
     g.draw_cards(p, n);
+    g.sequential_step();
     let hand = g.player(p).hand.clone();
     let k = n.min(hand.len() as u32);
     let picks = g.ask_objects(p, source, "Connive: choose cards to discard", hand, k, k);
@@ -44,6 +47,7 @@ pub fn connive(g: &mut Game, obj: ObjectId, n: u32, source: Option<ObjectId>) {
             nonland += 1;
         }
     }
+    g.sequential_step();
     if nonland > 0 && on_battlefield(g, obj) {
         g.add_counters(Entity::Object(obj), counters::PLUS1, nonland, source);
     }
