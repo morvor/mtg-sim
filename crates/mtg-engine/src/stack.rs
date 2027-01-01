@@ -2108,6 +2108,8 @@ impl Game {
                 && self.obj(src).chars.has_subtype("Aura")
                 && matches!(self.obj(now).zone, Zone::Graveyard(_))
             {
+                ctx.vars
+                    .insert(crate::zones::AURA_AS_IT_WAS, vec![Entity::Object(src)]);
                 ctx.source = Some(now);
             }
         }

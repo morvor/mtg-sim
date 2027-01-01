@@ -1447,6 +1447,8 @@ pub fn moved(e: &Effect) -> Moved {
             rest_to,
             ..
         } if super::card_flow_dig::is_in_place(rest_to) => Moved::Cards(ZoneKind::Library),
+        // "Draw three cards and reveal them.": the cards drawn, in the hand.
+        Effect::DigStep(s) if super::dig_grammar::reveals_drawn(s) => Moved::Cards(ZoneKind::Hand),
         // "Choose one of them" (`card_flow_choose_one_of_them`): the chosen card is
         // stored as "it".
         Effect::ForEach {
