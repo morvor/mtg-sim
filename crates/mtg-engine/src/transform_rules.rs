@@ -50,7 +50,7 @@ fn transforming_layout(l: Layout) -> bool {
     l.is_double_faced()
 }
 
-/// Whether the permanent `id` can transform now (CR 701.27a, 701.27d, 701.27e).
+/// Whether the permanent `id` can transform now (CR 701.27a, 701.27d, 701.27e, 731.2i).
 pub fn can_transform(g: &Game, id: ObjectId) -> bool {
     can_transform_by(g, id, false)
 }
@@ -59,10 +59,22 @@ pub fn can_transform(g: &Game, id: ObjectId) -> bool {
 /// nightbound ability when `day_night` is set: a permanent with daybound or nightbound
 /// can't transform any other way (CR 702.145b, 702.145e).
 pub fn can_transform_by(g: &Game, id: ObjectId, day_night: bool) -> bool {
-    if !may_transform(g, id, day_night) {
+    let o = g.obj(id);
+    // A phased-out permanent can't be affected (CR 702.26b).
+    if o.zone != Zone::Battlefield || !g.is_live(id) || o.face_down || o.phased_out {
         return false;
     }
-    let o = g.obj(id);
+    if !day_night && crate::kw::daybound::transforms_only_by_day_night(g, id) {
+        return false;
+    }
+    // "Can't transform" (and so can't convert, CR 701.28g).
+    if crate::kwa::convert::cant_transform(g, id) {
+        return false;
+    }
+    // CR 731.2i: a merged permanent isn't double-faced, but its components may be.
+    if crate::merge::is_merged(g, id) {
+        return !crate::merge::transforming_components(g, id).is_empty();
+    }
     let Some(card) = o.card.as_ref() else {
         return false;
     };
@@ -77,34 +89,6 @@ pub fn can_transform_by(g: &Game, id: ObjectId, day_night: bool) -> bool {
     // CR 701.27e: not into an instant or sorcery face.
     let types = &card.faces[new_face].chars.card_types;
     !types.contains(CardType::Instant) && !types.contains(CardType::Sorcery)
-}
-
-/// Whether nothing stops the object from transforming (see [`can_transform_by`]), whatever it's
-/// represented by: it's a face-up permanent, and neither its daybound or nightbound ability nor
-/// an effect says that it can't.
-pub(crate) fn may_transform(g: &Game, id: ObjectId, day_night: bool) -> bool {
-    let o = g.obj(id);
-    // A phased-out permanent can't be affected (CR 702.26b).
-    if o.zone != Zone::Battlefield || !g.is_live(id) || o.face_down || o.phased_out {
-        return false;
-    }
-    if !day_night && crate::kw::daybound::transforms_only_by_day_night(g, id) {
-        return false;
-    }
-    // "Can't transform" (and so can't convert, CR 701.28g).
-    !crate::kwa::convert::cant_transform(g, id)
-}
-
-/// Whether the instruction of a resolving ability (`ctx`) to transform or convert `id` would do
-/// something: if not, a player can't choose to do it (CR 608.2d). It's a permanent that can
-/// (CR 701.27d–e, 701.28d–e; for a merged permanent, one of its components, CR 731.2i), and it
-/// hasn't done so since the ability was put onto the stack (CR 701.27g, 701.28f).
-pub(crate) fn would_transform(g: &Game, id: ObjectId, ctx: &Ctx) -> bool {
-    ability_may_transform(g, id, ctx)
-        && match crate::merge::is_merged(g, id) {
-            true => !crate::merge::transforming_components(g, id, false).is_empty(),
-            false => can_transform(g, id),
-        }
 }
 
 /// Whether `id` is represented by a double-faced card or a double-faced token, or by a

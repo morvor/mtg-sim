@@ -417,6 +417,17 @@ fn lost_by(e: &ReplEvent) -> Option<PlayerId> {
 /// would lower it — in either case the exchange doesn't happen (CR 119.7, 119.8).
 /// Teammates in Two-Headed Giant can't exchange life totals (CR 810.9e).
 pub fn exchange_life_totals(g: &mut Game, a: PlayerId, b: PlayerId) -> bool {
+    if !can_exchange_life_totals(g, a, b) {
+        return false;
+    }
+    let (la, lb) = (g.player(a).life, g.player(b).life);
+    let d = i64::from(lb) - i64::from(la);
+    g.change_life_together(&[(a, d), (b, -d)]);
+    true
+}
+
+/// Whether two players can exchange life totals now (see [`exchange_life_totals`]).
+pub(crate) fn can_exchange_life_totals(g: &Game, a: PlayerId, b: PlayerId) -> bool {
     if a == b || !g.player(a).in_game() || !g.player(b).in_game() {
         return false;
     }
@@ -424,15 +435,10 @@ pub fn exchange_life_totals(g: &mut Game, a: PlayerId, b: PlayerId) -> bool {
         return false;
     }
     let (la, lb) = (g.player(a).life, g.player(b).life);
-    let blocked = |g: &Game, p: PlayerId, from: i32, to: i32| {
+    let blocked = |p: PlayerId, from: i32, to: i32| {
         (to > from && g.cant_gain_life(p)) || (to < from && g.cant_lose_life(p))
     };
-    if blocked(g, a, la, lb) || blocked(g, b, lb, la) {
-        return false;
-    }
-    let d = i64::from(lb) - i64::from(la);
-    g.change_life_together(&[(a, d), (b, -d)]);
-    true
+    !blocked(a, la, lb) && !blocked(b, lb, la)
 }
 
 /// `PlayerModification::Custom` name of "You don't lose the game for having 0 or less

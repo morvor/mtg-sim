@@ -87,11 +87,13 @@ impl Game {
         outer: Option<i64>,
     ) -> bool {
         crate::shortcuts::mark_unless(ctx, v.get(i + 1), outer);
+        let cost_mark = crate::draw_rules::mark_offered_cost(ctx, v.get(i + 1));
         let asked =
             both_answers(&v[i], v.get(i + 1)).then_some((ctx.prev_happened, ctx.only_started));
         let asking = crate::prompts::follow(self, &v[i], v[i + 1..].iter(), ctx);
         self.exec(&v[i], ctx);
         self.asking = asking;
+        crate::draw_rules::restore_cost_mark(ctx, cost_mark);
         if let Some((done, only_started)) = asked {
             ctx.prev_happened = done;
             ctx.only_started = only_started;
@@ -191,11 +193,14 @@ impl Game {
                 self.exec(effect, ctx);
                 ctx.prev_chosen = ctx.prev_happened;
             }
-            // "You may cast the copies": with several cards, the player chooses for each
-            // whether to cast it (none, one, or all of them; Starfield Vocalist ruling).
+            // "You may cast the copies", "you may cast up to one target instant card and/or up
+            // to one target sorcery card": the player chooses for each whether to cast it
+            // (none, one, or all of them; Starfield Vocalist ruling), but not for one that has
+            // left or can't be cast (CR 608.2d), nor for a copy that wasn't made (Garth One-Eye).
             Effect::May { effect, .. }
-                if matches!(&**effect, Effect::CastCard { what: what @ Sel::Var(_), optional: false, .. }
-                    if self.resolve_objects(what, ctx).len() > 1) =>
+                if matches!(&**effect, Effect::CastCard { what, optional: false, .. }
+                    if matches!(what, Sel::Var(_))
+                        || crate::draw_rules::settled_objects(what, ctx)) =>
             {
                 if let Effect::CastCard {
                     who, what, free, ..
@@ -208,14 +213,26 @@ impl Game {
                         optional: true,
                     };
                     self.exec(&each, ctx);
-                    ctx.prev_happened = true;
-                    ctx.prev_chosen = true;
+                    ctx.prev_chosen = ctx.prev_happened;
+                }
+            }
+            // "You may cast the copy by paying {3} rather than paying its mana cost" (Blue Mage's
+            // Cane): whether it can be cast is judged on those terms.
+            Effect::May { who, effect }
+                if matches!(&**effect, Effect::WithPlayTerms { effect, .. }
+                    if matches!(**effect, Effect::CastCard { .. })) =>
+            {
+                if let Effect::WithPlayTerms { terms, effect } = &**effect {
+                    let (who, effect) = (who.clone(), effect.clone());
+                    let effect = Box::new(Effect::May { who, effect });
+                    let terms = terms.clone();
+                    self.exec(&Effect::WithPlayTerms { terms, effect }, ctx);
                 }
             }
             Effect::May { who, effect } => {
                 let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
                 // CR 121.2b, 121.3: a player can't choose to draw more cards than they may.
-                let yes = crate::draw_rules::can_choose(self, effect, ctx) && {
+                let yes = crate::draw_rules::can_offer(self, effect, ctx) && {
                     let prompt = crate::prompts::may(self, p, effect, ctx);
                     self.ask_yes_no(p, ctx.source, &prompt, true)
                 };
@@ -284,7 +301,19 @@ impl Game {
                     // a player may choose to draw even with too few cards in their library
                     // (CR 121.3), and "if you do" follows that choice, however many cards
                     // were drawn (Champion of Wits rulings).
-                    if matches!(**effect, Effect::Draw { .. }) {
+                    // So does it for "you may transform ~": the instruction is ignored if it
+                    // transformed since the ability was put onto the stack (CR 701.27g), but the
+                    // player has chosen to (Aang, Master of Elements, triggered twice; Matt Tabak of
+                    // Wizards, Nov 19, 2025).
+                    if matches!(
+                        **effect,
+                        Effect::Draw { .. }
+                            | Effect::Transform { .. }
+                            | Effect::KeywordAction {
+                                action: KeywordAction::Convert,
+                                ..
+                            }
+                    ) {
                         ctx.set_done(ctx.prev_happened && !ctx.only_started, true);
                     }
                     // "You may exile your hand. If you do, ...": exiling a whole set of
@@ -2576,8 +2605,7 @@ impl Game {
                     Some(v) => v.iter().map(|(o, _)| *o).collect(),
                     None => self.resolve_objects(what, ctx),
                 };
-                // A card put into a hidden zone can't be found (CR 400.7j).
-                objs.retain(|o| self.obj(*o).stand_in.is_none());
+                objs = self.found_to_play(what, objs, ctx);
                 // Casting several of them: the player chooses the order in which they're
                 // cast (rulings of Dance with Calamity, Mizzix's Mastery, ...), then
                 // whether to cast each in turn.
@@ -2594,7 +2622,12 @@ impl Game {
                 // keeps the total within it (CR 601.3e).
                 let limit = crate::spell_choice::total_mana_value_limit(self, what, ctx);
                 let mut spent = 0i64;
+                let offer = ctx.offer_taken;
                 for (k, o) in objs.clone().into_iter().enumerate() {
+                    // One that casting another of them moved (exiled as part of its cost).
+                    if !self.is_live(o) {
+                        continue;
+                    }
                     // A card that can't be cast now (its own "cast only during combat",
                     // a prohibition, no legal target) isn't offered (CR 608.2g, 601.3).
                     if *optional && !crate::casting::could_cast_during_resolution(self, p, o, *free)
@@ -2606,6 +2639,9 @@ impl Game {
                         if !self.ask_yes_no(p, Some(o), &prompt, true) {
                             continue;
                         }
+                        // (Taken from now on: what happens as its costs are paid is no reason
+                        // to cast another.)
+                        crate::once_each_turn::chosen(self, ctx);
                     }
                     // CR 118.8c: casting "if able" isn't required when the spell has a
                     // mandatory additional cost involving hidden cards with a quality.
@@ -2679,7 +2715,7 @@ impl Game {
                 // "You may cast ... If you do, ...": whether a spell was cast.
                 ctx.prev_happened = !cast.is_empty();
                 if *optional {
-                    crate::once_each_turn::offered(self, ctx, ctx.prev_happened);
+                    crate::once_each_turn::performed(self, ctx, offer, !cast.is_empty());
                 }
                 // CR 400.7h: other parts of the effect can find the spells cast this way.
                 // When none was, "it" still means the cards ("You may cast it without
@@ -2696,7 +2732,9 @@ impl Game {
             } => {
                 let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
                 let mut played = false;
+                let offer = ctx.offer_taken;
                 let mut cards = self.resolve_objects(what, ctx);
+                cards = self.found_to_play(what, cards, ctx);
                 // Several cards ("the exiled card" of a hideaway ability that triggered
                 // twice, CR 607.3): the player plays them one after another, in an order
                 // they choose.
@@ -2709,11 +2747,20 @@ impl Game {
                     cards = order.into_iter().map(|i| cards[i]).collect();
                 }
                 for o in cards {
+                    // Gone, or not to be played now (CR 608.2d): a land in another player's
+                    // turn, a spell without a target.
+                    if !self.is_live(o)
+                        || *optional
+                            && !crate::casting::could_play_during_resolution(self, p, o, *free)
+                    {
+                        continue;
+                    }
                     let prompt = || crate::prompts::whether_to(self, p, "Play", o, *free);
                     if let Some(prompt) = optional.then(prompt) {
                         if !self.ask_yes_no(p, Some(o), &prompt, true) {
                             continue;
                         }
+                        crate::once_each_turn::chosen(self, ctx);
                     }
                     played |= crate::casting::play_during_resolution(self, p, o, *free).is_ok();
                 }
@@ -2721,7 +2768,7 @@ impl Game {
                 // whether a card was played.
                 ctx.prev_happened = played;
                 if *optional {
-                    crate::once_each_turn::offered(self, ctx, played);
+                    crate::once_each_turn::performed(self, ctx, offer, played);
                 }
             }
             Effect::GrantPlayPermission {
@@ -3395,6 +3442,20 @@ impl Game {
             Entity::Object(n) => vec![n],
             Entity::Player(_) => vec![],
         }
+    }
+
+    /// The cards among `objs`, those `what` selects, that an instruction to cast or play them
+    /// finds: not what has left the zone it was in, which is another object now (CR 400.7),
+    /// unless an earlier part of the effect or the cost moved it ([`Self::found_to_move`]), nor
+    /// what was put into a hidden zone (CR 400.7j).
+    fn found_to_play(&self, what: &Sel, objs: Vec<ObjectId>, ctx: &Ctx) -> Vec<ObjectId> {
+        let mut found: Vec<ObjectId> = Vec::with_capacity(objs.len());
+        for o in (objs.into_iter()).flat_map(|o| self.found_to_move(what, o, ctx)) {
+            if self.is_live(o) && self.obj(o).stand_in.is_none() && !found.contains(&o) {
+                found.push(o);
+            }
+        }
+        found
     }
 
     /// [`Self::found_after_move`], each of the cards and tokens a melded or merged permanent
