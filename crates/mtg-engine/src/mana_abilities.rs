@@ -4031,7 +4031,10 @@ fn match_apart(slots: &[Slot], of: &[usize]) -> Option<Vec<(ObjectId, usize)>> {
     ) -> bool {
         let cands = &slots[s].cands;
         // (Those seen are often its first ones, as activations of one ability have the same.)
-        let known = if cands.starts_with(seen) { seen.len() } else { 0 };
+        let known = match cands.starts_with(seen) {
+            true => seen.len(),
+            false => 0,
+        };
         for &o in &cands[known..] {
             if seen.contains(&o) {
                 continue;
