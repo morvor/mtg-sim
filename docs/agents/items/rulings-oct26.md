@@ -57,6 +57,10 @@ gone, so he gets no counters, and the additional combat phase comes all the same
 test there has him get one counter. `docs/RULING_DISCREPANCIES.md` takes only rulings that are in `data/`, quoted verbatim, so the note goes there once
 Scryfall has it.
 
+## Left open by rulings-notes-2
+
+None: all 159 open notes of N03 and N04 are cited.
+
 ## Left open by rulings-oct26-2
 
 3 texts of two cards that weren't supported yet, both of cards7-history. **Cited by cards7-history (Dec 31), whose tests play the results below and the row

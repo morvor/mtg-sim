@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (206): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (95): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; or outside sources (a judge's or a rules manager's answer) settled it ("Settled from outside sources, <date>"), which the user can overrule; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (111): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (46): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (47): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
 - [Ruling discrepancies](#ruling-discrepancies) (103): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (17): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-458 register entries: 206 decided by the user, 95 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 46 provisional, 0 needing a source line.
+459 register entries: 206 decided by the user, 95 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 47 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -1209,6 +1209,9 @@ Awaiting the user.
 - **`companion-stays-revealed-outside-the-game`**: A companion a player revealed stays revealed for as long as it's outside the game (interpretation, [zones-objects](interpretations/zones-objects.md#companion-stays-revealed-outside-the-game-a-companion-a-player-revealed-stays-revealed-for-as-long-as-its-outside-the-game))
   - Question: A player whose companion is Zirda, the Dawnwaker casts Mastermind's Acquisition for "Put a card you own from outside the game into your hand", which has them reveal nothing. Do the other players know whether the card was Zirda?
   - Reading proposed: Provisional (work item rulesguru-6, Dec 30). Yes. The companion stays revealed outside the game for as long as it's there, so the others see it leave; any other card is taken unseen. In the player's hand it's a hidden card like any other.
+- **`merged-permanent-turns-with-day-and-night`**: A merged permanent with a daybound or nightbound component transforms as it becomes night and as it becomes day (interpretation, [zones-objects](interpretations/zones-objects.md#merged-permanent-turns-with-day-and-night-a-merged-permanent-with-a-daybound-or-nightbound-component-transforms-as-it-becomes-night-and-as-it-becomes-day))
+  - Question: Gemrazer mutates onto Wing Shredder (Bird Admirer at night), which has nightbound; the merged permanent has it too. As it becomes day, is the merged permanent, which isn't a double-faced permanent, "back face up"?
+  - Reading proposed: Provisional (review of rulings-notes-2, Dec 31). Yes: it has the face up that its double-faced component with the ability has up. It transforms as it becomes day, and with daybound as it becomes night, whichever component is on top; nothing else transforms it.
 
 ## Revisit later
 

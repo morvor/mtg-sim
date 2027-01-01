@@ -394,12 +394,16 @@ pub struct EventInfo {
     /// of `amounts` ("at least one permanent or player was dealt exactly 2 of that damage").
     #[serde(default)]
     pub recipients: Vec<Entity>,
-    /// For a spell being cast, the objects it targeted as the ability triggered: "that
-    /// creature" of "whenever you cast a spell that targets only a single creature" is
-    /// that target even if the spell's targets change later or it leaves its zone (then
-    /// as it last existed, CR 608.2h).
+    /// For a spell being cast, or a spell or ability something became the target of, what it
+    /// targeted as the ability triggered, of what the trigger condition speaks of: "that
+    /// creature" of "whenever you cast a spell that targets only a single creature" and "those
+    /// creatures" of "... that targets one or more creatures" are those targets even if the
+    /// spell's targets change later (Vesuvan Duplimancy ruling), one of them is no creature any
+    /// more (CR 608.2k) or leaves its zone (then as it last existed, CR 608.2h). "Each other
+    /// creature" of an effect that copies the spell is other than those
+    /// (`copy_rules::first_targets`).
     #[serde(default)]
-    pub spell_targets: Vec<ObjectId>,
+    pub spell_targets: Vec<Entity>,
     /// The kind of event that made the ability trigger, for abilities that trigger on
     /// another ability triggering ("whenever a permanent entering causes a triggered
     /// ability to trigger", CR 603.2): whatever the wording of that ability's trigger

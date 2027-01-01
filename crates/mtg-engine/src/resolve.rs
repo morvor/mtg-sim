@@ -955,6 +955,7 @@ impl Game {
                 let mut total = 0;
                 // Counters can't be removed from an object that has left its zone, nor
                 // from its last known information (CR 400.7).
+                let what = &*crate::counter_rules::removable_choice(self, what, kind.as_ref(), 1);
                 let targets = self.resolve_sel(what, ctx);
                 for t in self.all_present_entities(targets) {
                     match kind {
@@ -1590,6 +1591,8 @@ impl Game {
                         done.push(Entity::Object(o));
                     }
                 }
+                // "You may transform it. If you do, attach it ..." (Soul Seizer).
+                ctx.prev_happened = !done.is_empty();
                 ctx.set_var(crate::transform_rules::TRANSFORMED_THIS_WAY, done);
             }
             Effect::Regenerate { what } => self.regenerate(what, None, ctx),
@@ -1790,7 +1793,8 @@ impl Game {
                             self,
                             o,
                             ctx.controller,
-                            among.as_ref().map(|f| (f, &*ctx)),
+                            among.as_ref(),
+                            ctx,
                         ),
                     };
                     if !made.is_empty() {

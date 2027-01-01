@@ -112,6 +112,7 @@ fn an_illegal_target_means_no_one_searches() {
         "Path to Exile",
         "If the target creature is an illegal target by the time Path to Exile tries to resolve, it won't resolve and none of its effects will happen. The creature's controller won't search for a basic land card."
     );
+    release_note!("Path to Exile", "aaf72717");
     ruling!(
         "Erode",
         "If the target is illegal as Erode tries to resolve, it won't resolve and none of its effects will happen. No player will search their library."
