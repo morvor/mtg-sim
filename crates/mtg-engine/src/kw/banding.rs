@@ -80,6 +80,19 @@ pub fn legal_band(g: &Game, members: &[ObjectId]) -> bool {
     })
 }
 
+/// Whether some of the attacking creatures `all` can be declared as one band that has both
+/// `a` and `b` in it (CR 702.22c): one of them has banding, or both are [quality] creatures,
+/// and so is one of `all` with "bands with other [quality]".
+fn can_share_band(g: &Game, a: ObjectId, b: ObjectId, all: &[ObjectId]) -> bool {
+    has_banding(g, a)
+        || has_banding(g, b)
+        || all.iter().any(|m| {
+            bands_with_other(g, *m)
+                .iter()
+                .any(|q| [a, b, *m].iter().all(|x| is_quality(g, *x, q)))
+        })
+}
+
 /// CR 508.1e, 702.22c–d: as attackers are declared, the active player announces bands.
 /// For each attacking creature with banding or "bands with other" not yet in a band, they
 /// choose other creatures attacking the same player, planeswalker, or battle to band with
@@ -99,11 +112,14 @@ pub fn announce_bands(
             continue;
         }
         // CR 702.22d: all attack the same player, planeswalker, or battle.
-        let cands: Vec<ObjectId> = declared
+        let mut cands: Vec<ObjectId> = declared
             .iter()
             .filter(|(x, u)| *x != a && u == t && !out.iter().any(|(y, _)| y == x))
             .map(|(x, _)| *x)
             .collect();
+        // Only those some band with this creature can have in it are offered.
+        let all: Vec<ObjectId> = std::iter::once(a).chain(cands.iter().copied()).collect();
+        cands.retain(|x| can_share_band(g, a, *x, &all));
         if cands.is_empty() {
             continue;
         }

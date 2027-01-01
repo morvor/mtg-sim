@@ -62,8 +62,24 @@ provisional `crafty-cutpurse-doesnt-return-a-token-gather-specimens-takes`; 1520
 recorded as evidence against it; 4325: provisional `companion-stays-revealed-outside-the-game`), 1 outdated (2205: since the rules of September 19, 2025 a
 modal double-faced card can transform, 701.27a). No engine bug.
 
-The whole of rulesguru-6: 97 questions of the two batches done (88 agree, 2 covered, 6 differ, 1 outdated). Eight of rg-11 aren't fetched and stay `open`,
-and rg-11 stays in `batches.tsv` with those: 6477 6514 6670 6886 7167 7233 7419 7758.
+The whole of rulesguru-6: 97 questions of the two batches done (88 agree, 2 covered, 6 differ, 1 outdated). Eight of rg-11 weren't fetched then (6477 6514
+6670 6886 7167 7233 7419 7758); rulesguru-7 did them.
+
+**The pace of requests from now on:** at one request of 20 questions a minute the site answered HTTP 429 at the sixth download (the seventh request, with a
+trial before the first). Three more requests went out after that refusal, by a mistake: the downloads of the two batches were chained, and the second ran
+although the first had been refused. So a later session waits five minutes between requests (`PAUSE` in `scripts/rulesguru_fetch.py`) and sends nothing
+more that day after the first refusal (the script keeps the date of a refusal in the download folder and won't run with that folder again that day).
+
+The last eight of rg-11 and the first 36 of rg-12, up to id 821 (rulesguru-7, first half, Jan 1): 36 agree, 8 covered, none differs. 60 had been read the
+other way, against RulesGuru, until the review: a card exiled until a permanent leaves the battlefield stays exiled if that permanent left the game phased
+out with its owner, as the glossary's "Leaves the Battlefield" says (`exiled-until-a-phased-out-permanent-leaves-the-game`, decided by the rules). If only
+its controller left, the rules don't quite say (provisional `phased-out-permanent-exiled-as-its-controller-leaves`).
+Engine bugs (five): the card of 60 returned, once something else happened; a spell resolving among three or more effects that replace its move to a graveyard
+had its controller choose twice (7419), and was offered effects out of its controller's range of influence (801.13); creatures that no legal band could have
+were offered for one (620); and "one or more cards" discarded weren't found in the graveyard once madness had put one there (400.7k: Toluz, Conspiracy
+Theorist, Pure Intentions). Compiler (three): "return it from your graveyard" found a card that had gone to exile instead (254: Aether Rift; Pure Intentions,
+Sivriss), and so did other wordings of it (Sand Golem, the fourth Yidaro cycled, Sproutback Trudge, Syrix); and Builder's Bane counted artifacts that were
+exiled instead. When a question is about a term, look it up in the glossary too: it has conditions the rules leave out.
 
 rg-12 from id 919 (rulesguru-7, second half, Jan 1): 51 agree, 7 covered, 6 differ (1208 and 2777: `aura-without-enchant-enchants-nothing`, which Immovable
 Rod's ruling settles; 5954: `effects-go-on-applying-to-a-phased-out-permanent`, settled from outside sources; 4834: dredge counts its own number of cards,
@@ -75,10 +91,7 @@ it's turned face up (provisional `a-disguised-or-cloaked-component-gives-ward`).
 face-down merged permanent with a token on top, couldn't be turned face up; Hauntwoods Shrieker took a face-down copy of a creature for a creature card; and a
 copy of a face-down spell became a face-down token that could be turned up as the original card (`a-copy-of-a-face-down-spell-is-face-up`).
 
-**The pace of requests from now on:** at one request of 20 questions a minute the site answered HTTP 429 at the sixth download (the seventh request, with a
-trial before the first). Three more requests went out after that refusal, by a mistake: the downloads of the two batches were chained, and the second ran
-although the first had been refused. So a later session waits five minutes between requests (`PAUSE` in `scripts/rulesguru_fetch.py`) and sends nothing
-more that day after the first refusal (the script keeps the date of a refusal in the download folder and won't run with that folder again that day).
+The whole of rulesguru-7: 108 questions (87 agree, 15 covered, 6 differ, 0 outdated). With it rg-11 and rg-12 are done, and no longer in `batches.tsv`.
 
 For each question, in this order:
 1. Read the question and work out the answer from the CR in data/, the Oracle texts and the rulings **before** reading RulesGuru's.

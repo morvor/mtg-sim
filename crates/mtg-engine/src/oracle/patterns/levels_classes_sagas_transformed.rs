@@ -23,7 +23,7 @@
 
 use super::{EffectPattern, FollowupPattern};
 use crate::ability::*;
-use crate::oracle::effects::{object_ref, player_ref, Builder};
+use crate::oracle::effects::{in_your_graveyard, object_ref, player_ref, Builder};
 use crate::oracle::phrases::*;
 use crate::types::CounterKind;
 
@@ -118,7 +118,7 @@ fn p_return_transformed(l: &str, b: &mut Builder) -> Option<Effect> {
         (r, true)
     };
     let n_targets = b.targets.len();
-    let (what, tail) = object_ref(r, b)?;
+    let (mut what, tail) = object_ref(r, b)?;
     if b.targets.len() != n_targets {
         return None;
     }
@@ -132,11 +132,11 @@ fn p_return_transformed(l: &str, b: &mut Builder) -> Option<Effect> {
     if !ok {
         return None;
     }
-    let tail = tail.trim();
-    let tail = tail
-        .strip_prefix("from your graveyard")
-        .map(str::trim_start)
-        .unwrap_or(tail);
+    let mut tail = tail.trim();
+    if let Some(r) = tail.strip_prefix("from your graveyard") {
+        what = in_your_graveyard(what);
+        tail = r.trim_start();
+    }
     let to = transformed_destination(tail, &what, b)?;
     // "It gains haste": the permanent it became.
     b.it = Sel::Var(vars::IT);

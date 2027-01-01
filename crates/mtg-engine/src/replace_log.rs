@@ -386,6 +386,10 @@ pub struct StepSnap {
     /// It wasn't applied to this event: an optional effect its controller declined, or one
     /// chosen for other damage dealt at the same time (`damage_together.rs`).
     pub declined: bool,
+    /// The player chose it before the event was proposed, so none of this record's decisions
+    /// is that choice (`asked`): for a resolving spell, among these effects and those applied
+    /// outside the pipeline (`keyword_impls::choose_resolved_spell_destination`).
+    pub chosen_before: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1383,6 +1387,16 @@ pub fn losses_replaced(players: &[PlayerId]) {
 
 /// The optional effect the last step picked was declined.
 pub fn declined() {
+    last_step(|st| st.declined = true);
+}
+
+/// The effect the last step picked had been chosen before ([`StepSnap::chosen_before`]).
+pub fn chosen_before() {
+    last_step(|st| st.chosen_before = true);
+}
+
+/// Changes the last step noted, if the log is on.
+fn last_step(f: impl FnOnce(&mut StepSnap)) {
     if !enabled() {
         return;
     }
@@ -1390,7 +1404,7 @@ pub fn declined() {
         let s = &mut *s.borrow_mut();
         let steps = s.open.as_mut().map(|r| &mut r.steps).or(s.held.as_mut());
         if let Some(st) = steps.and_then(|v| v.last_mut()) {
-            st.declined = true;
+            f(st);
         }
     });
 }

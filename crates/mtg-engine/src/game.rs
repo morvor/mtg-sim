@@ -913,6 +913,10 @@ pub struct Game {
     /// `kw/mill_until.rs`): a card's owner can't choose the replacement effect that puts it
     /// back into the library over one that puts it elsewhere.
     pub(crate) must_not_return_to_library: bool,
+    /// A resolving spell, and the replacement effect its controller has chosen to apply to its
+    /// move to a graveyard, among those and the effects applied outside the pipeline
+    /// (`keyword_impls::choose_resolved_spell_destination`), until that move is replaced.
+    pub(crate) chosen_for_resolved_spell: Option<(ObjectId, crate::replacement::ReplKey)>,
     /// Whether a card moved since this was last cleared whose owner could choose between
     /// those two kinds of effects.
     pub(crate) library_return_was_a_choice: bool,
@@ -1127,6 +1131,7 @@ impl Game {
             entering: vec![],
             entering_chars: None,
             must_not_return_to_library: false,
+            chosen_for_resolved_spell: None,
             library_return_was_a_choice: false,
             process_pass: None,
             token_attach: None,
