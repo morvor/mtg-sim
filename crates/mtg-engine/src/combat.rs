@@ -5646,12 +5646,14 @@ pub(crate) fn blocks_by_random_piles(
                 piles[i - 1].push(c);
             }
         }
-        g.emit(Event::Custom {
-            name: crate::piles::GROUPED_INTO_PILES.into(),
-            player: Some(p),
-            obj: source,
-            amount: 0,
-        });
+        if piles.iter().any(|x| !x.is_empty()) {
+            g.emit(Event::Custom {
+                name: crate::piles::GROUPED_INTO_PILES.into(),
+                player: Some(p),
+                obj: source,
+                amount: 0,
+            });
+        }
         let mut order: Vec<usize> = (0..k).collect();
         for i in (1..k).rev() {
             let j = g.random_range(0, i as u32) as usize;
@@ -5757,16 +5759,18 @@ pub fn left_right_piles(g: &mut Game, ctx: &mut Ctx) {
             .into_iter()
             .filter(|o| g.obj(*o).is_creature() && !g.obj(*o).has_keyword(KeywordKind::Flying))
             .collect();
+        if !ground.is_empty() {
+            g.emit(Event::Custom {
+                name: crate::piles::GROUPED_INTO_PILES.into(),
+                player: Some(p),
+                obj: src,
+                amount: 0,
+            });
+        }
         for c in ground {
             let i = side(g, p, c);
             piles[i].push(c);
         }
-        g.emit(Event::Custom {
-            name: crate::piles::GROUPED_INTO_PILES.into(),
-            player: Some(p),
-            obj: src,
-            amount: 0,
-        });
     }
     let you = ctx.controller;
     let attackers: Vec<ObjectId> = cs

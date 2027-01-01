@@ -62,6 +62,9 @@ fn manifest_face_down_pile(l: &str, b: &mut Builder) -> Option<Effect> {
             face_down: true,
             link: false,
         },
+        Effect::Piles(Box::new(crate::piles::PileAction::Shuffle {
+            what: Sel::Var(vars::IT),
+        })),
         Effect::KeywordAction {
             action,
             who: PlayerRef::You,

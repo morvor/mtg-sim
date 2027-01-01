@@ -579,3 +579,15 @@ decision listed in `docs/DEFERRED.md`, not here.
 - Affects: the cards with daybound and nightbound under or on a creature card with mutate.
 - Code: `crates/mtg-engine/src/kw/daybound.rs` (`transform_to_match`, `has_up`), `crates/mtg-engine/src/merge.rs` (`faces_up`, `transforming_components`).
 - Tests: `tests/rulings/r_notes_2_transform_offers.rs` (`a_merged_permanent_with_nightbound_transforms_only_by_day_and_night`).
+
+## nothing-in-empty-piles-isnt-grouped-into-a-pile: A spell or ability that made only empty piles grouped nothing into a pile; one that put cards into a single pile did
+- Kind: interpretation
+- Status: decided
+- Rules: 700.3 "Some effects cause objects to be temporarily grouped into piles." / 700.3d "A pile can contain zero or more objects." / The Celestial Toymaker: "At the beginning of each end step, each opponent loses 2 life for each spell or ability that caused one or more players to guess or to group cards or permanents into a pile this turn."
+- Question: Does The Celestial Toymaker count Fact or Fiction that revealed nothing (an empty library), or Fight or Flight for a player without creatures, which make two empty piles? And does it count what makes only one pile ("exile it and the top six cards of your library in a face-down pile", Triumph of Saint Katherine)?
+- Decision: Not if every pile is empty: no card or permanent was grouped. With at least one it counts, though another pile is empty. A single pile counts like two. An effect whose text speaks of no pile (Ghostly Flicker) doesn't count, though 406.5 keeps cards in exile in piles.
+- Alternatives: Empty piles count, as 700.3d calls them piles (the engine until Jan 1, 2027). A single pile doesn't count, as nothing is separated (the same).
+- Why: Settled from outside sources (work item wizards-answers-1, Jan 1). Matt Tabak of Wizards, once the rules manager, Oct 28, 2025, on Fight or Flight without creatures (https://bsky.app/profile/wotcmatt.bsky.social/post/3m4bxtifvh22r): "you still need cards or permanents for the Toymaker to care". On single piles: Mar 17, 2025, Become Anonymous and Triumph of Saint Katherine (https://bsky.app/profile/wotcmatt.bsky.social/post/3lklp2ynurs2n): "If there's a pile involved, the Toymaker cares about it."; Nov 4, 2025, Mangara's Tome (https://bsky.app/profile/wotcmatt.bsky.social/post/3m4tdm6fgh225): "The Toymaker will notice this."; Dec 20, 2026, Triumph again (https://bsky.app/profile/wotcmatt.bsky.social/post/3n5525w26nc2f). On the word "pile" alone: June 3, 2025 (https://bsky.app/profile/wotcmatt.bsky.social/post/3lqq5sgtht22u).
+- Affects: The Celestial Toymaker with every effect that makes piles; those that make one: Triumph of Saint Katherine, Mangara's Tome, Parallel Thoughts, Ghastly Conscription, Jeskai Infiltrator, Expose the Culprit, Become Anonymous.
+- Code: `crates/mtg-engine/src/piles.rs` (`report_grouped`); `crates/mtg-engine/src/combat.rs` (Camouflage, Raging River); `crates/mtg-engine/src/oracle/patterns/a701_manifest_pile.rs`.
+- Tests: `tests/rulings/wizards_piles.rs`; `tests/cards/m_the_celestial_toymaker.rs`.
