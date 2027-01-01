@@ -580,7 +580,48 @@ pub fn boards() -> Vec<Board> {
                 damage(t, b, 2);
             },
         ),
+        // 702.158b: sector designations are lost with the last permanent with space sculptor
+        // (704.5i), which isn't a state-based action; 704.5u.
+        ("a dying Space Beleren and creatures in sectors", 3, ffa, |t| {
+            let (_, giant, lions) = in_sectors(t);
+            damage(t, giant, 3);
+            // A creature without a sector loses the one chosen for it at once.
+            t.battlefield(P2, "Grizzly Bears");
+            sector(t, lions, "gamma");
+        }),
+        ("a dying Space Beleren and another", 3, ffa, |t| {
+            in_sectors(t);
+            t.battlefield(P2, "Space Beleren");
+            t.battlefield(P2, "Grizzly Bears");
+        }),
+        (
+            "a dying Space Beleren with its ability on the stack",
+            3,
+            ffa,
+            |t| {
+                let (beleren, ..) = in_sectors(t);
+                counters(t, beleren, "loyalty", 1);
+                t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+                let _ = t.activate(P0, beleren, 1, &[]).expect("a loyalty ability");
+                t.battlefield(P2, "Grizzly Bears");
+            },
+        ),
     ]
+}
+
+fn sector(t: &mut TestGame, id: ObjectId, sector: &str) {
+    t.g.objects[id.0 as usize].sector = Some(sector.into());
+}
+
+/// P0's Space Beleren with no loyalty, and P1's and P2's creatures in alpha and beta sectors.
+fn in_sectors(t: &mut TestGame) -> (ObjectId, ObjectId, ObjectId) {
+    let beleren = t.battlefield(P0, "Space Beleren");
+    let giant = t.battlefield(P1, "Hill Giant");
+    let lions = t.battlefield(P2, "Savannah Lions");
+    sector(t, giant, "alpha");
+    sector(t, lions, "beta");
+    counters(t, beleren, "loyalty", 0);
+    (beleren, giant, lions)
 }
 
 /// The records of the settle loops as a board settles, or `None` if building it panics.
@@ -641,6 +682,50 @@ mod tests {
         assert!(t.skipped.is_empty(), "{:?}", t.skipped);
         assert_eq!(t.disagreed, 0, "{:?}", t.groups.keys().collect::<Vec<_>>());
         assert!(t.records >= boards().len());
+    }
+
+    /// Sector designations kept though no space sculptor remains, or lost though one does (on
+    /// the battlefield or as the source of an ability on the stack, CR 702.158b), are a
+    /// disagreement.
+    #[test]
+    fn sectors_kept_or_lost_wrongly_are_a_disagreement() {
+        for (board, lost) in [
+            ("a dying Space Beleren and creatures in sectors", true),
+            ("a dying Space Beleren and another", false),
+            ("a dying Space Beleren with its ability on the stack", false),
+        ] {
+            let (_, n, config, build) = boards()
+                .into_iter()
+                .find(|(label, ..)| *label == board)
+                .expect("a board with that label");
+            let rec = settle_loops(n, config, build).expect("a board").remove(0);
+            let fields = |rec: &J| -> Vec<String> {
+                let found = super::super::compare_record(rec).mismatches.into_iter();
+                found.map(|m| m.field).collect()
+            };
+            assert_eq!(fields(&rec), [""; 0], "{board}");
+            let mut wrong = rec.clone();
+            let check = wrong["steps"].as_array_mut().unwrap().iter_mut();
+            let acted = |s: &&mut J| s["actions"].as_array().is_some_and(|a| !a.is_empty());
+            let check = check.filter(|s| s["at"] == "check").find(acted);
+            let actions = check.expect("a check")["actions"].as_array_mut().unwrap();
+            let is_loss = |a: &J| a["a"] == "sector" && a["sector"].is_null();
+            assert_eq!(actions.iter().any(is_loss), lost, "{board}");
+            if lost {
+                actions.retain(|a| !is_loss(a));
+            } else {
+                let lions = rec["steps"].as_array().unwrap().iter();
+                let lions = lions
+                    .filter_map(|s| s["state"]["objects"].as_array())
+                    .flatten()
+                    .find(|o| o["sector"] == "beta")
+                    .expect("a creature in beta sector");
+                actions.push(
+                    serde_json::json!({"a": "sector", "object": lions["id"], "sector": null}),
+                );
+            }
+            assert_eq!(fields(&wrong), ["actions"], "{board}");
+        }
     }
 
     /// The looks for state triggers before and after what an "until" effect returns are each

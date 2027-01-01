@@ -837,6 +837,10 @@ impl Game {
         if side_effects && crate::kw::soulbond::update_pairs(self, &control_changed) {
             return self.compute_characteristics_now(true);
         }
+        // CR 702.158b: sector designations are lost with the last space sculptor.
+        if side_effects {
+            crate::kw::space_sculptor::lose_sectors(self);
+        }
         // CR 704.5k: how long each permanent has had the world supertype (a card in another
         // zone isn't a permanent; a new object starts counting afresh). Hypothetical
         // computations don't start the clock.

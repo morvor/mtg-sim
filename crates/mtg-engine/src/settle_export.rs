@@ -1133,6 +1133,9 @@ pub fn export(g: &Game) -> Result<J, Skip> {
             "ability_kind": ak,
             "state_trigger": state_trigger,
             "from_scheme": from_scheme,
+            // For the comparison of sector designations (CR 702.158b; not the reference's).
+            "space_sculptor": o.kind == ObjKind::StackAbility
+                && g.obj(source).chars.has_keyword(KeywordKind::SpaceSculptor),
         }));
     }
     let pending: Vec<J> = pending_json(g, &g.pending_triggers);

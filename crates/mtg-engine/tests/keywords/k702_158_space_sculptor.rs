@@ -302,3 +302,79 @@ fn a_creature_dying_in_the_check_isnt_given_a_sector() {
     assert_eq!(t.g.obj(bears).sector, None);
     assert_eq!(sector(&t, giant).as_deref(), Some("beta"));
 }
+
+/// Sectors are lost as soon as no permanent has space sculptor, also while an ability
+/// resolves: a Space Beleren that leaves and returns finds creatures without one.
+#[test]
+fn a_space_beleren_that_returns_at_once_finds_no_sectors() {
+    cr!("702.158b", "702.158c", "704.5u");
+    ruling!(
+        "Space Beleren",
+        "their new sector assignments are not influenced by any previous sector assignments"
+    );
+    assert_supported(BELEREN);
+    let mut t = TestGame::new(2);
+    let beleren = t.battlefield(P0, BELEREN);
+    let giant = t.battlefield(P1, "Hill Giant");
+    choose(&mut t, P1, 1);
+    t.settle();
+    assert_eq!(sector(&t, giant).as_deref(), Some("beta"));
+    // "When this creature enters, you may exile another target permanent you control, then
+    // return that card to the battlefield under its owner's control."
+    t.answer_targets(P0, &[Entity::Object(beleren)]);
+    t.answer_yes(P0, true);
+    choose(&mut t, P0, 0);
+    let guardian = t.enter(P0, "Felidar Guardian");
+    t.settle();
+    assert_eq!(sector(&t, guardian).as_deref(), Some("alpha"));
+    assert_eq!(sector(&t, giant).as_deref(), Some("beta"));
+    let from = t.asked().len();
+    choose(&mut t, P1, 2);
+    choose(&mut t, P0, 2);
+    t.resolve_all();
+    let back = t.named_on_battlefield(BELEREN);
+    assert!(back.len() == 1 && back[0] != beleren, "a new object");
+    assert_eq!(assigners(&t, from), vec![P1, P0]);
+    assert_eq!(sector(&t, giant).as_deref(), Some("gamma"));
+    assert_eq!(sector(&t, guardian).as_deref(), Some("gamma"));
+}
+
+/// A Space Beleren put into its graveyard for having no loyalty takes the sectors with it
+/// (704.5i, 702.158b), unless its ability is still on the stack: then they last until that
+/// ability has left it, and a sector chosen in the same check is given too.
+#[test]
+fn a_space_beleren_without_loyalty_takes_the_sectors_with_it() {
+    cr!("702.158b", "704.5i", "704.5u", "704.3");
+    assert_supported(BELEREN);
+    for activated in [false, true] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let beleren = t.battlefield(P0, BELEREN);
+        let giant = t.battlefield(P1, "Hill Giant");
+        choose(&mut t, P1, 1);
+        t.settle();
+        t.g.objects[beleren.0 as usize]
+            .counters
+            .insert("loyalty".into(), u32::from(activated));
+        if activated {
+            // "-1: Put a +1/+1 counter on each creature in the sector of your choice."
+            t.activate(P0, beleren, 1, &[]).unwrap();
+        }
+        // A creature comes before the next check.
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        choose(&mut t, P1, 1);
+        t.settle();
+        assert!(!t.on_battlefield(beleren));
+        let now = activated.then_some("beta");
+        assert_eq!(sector(&t, giant).as_deref(), now);
+        assert_eq!(sector(&t, bears).as_deref(), now);
+        if activated {
+            choose(&mut t, P0, 1);
+            t.resolve_all();
+            assert_eq!(t.pt(giant), (4, 4));
+            assert_eq!(t.pt(bears), (3, 3));
+            assert_eq!(sector(&t, giant), None);
+            assert_eq!(sector(&t, bears), None);
+        }
+    }
+}
