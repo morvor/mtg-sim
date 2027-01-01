@@ -62,6 +62,10 @@ pub struct EtbInfo {
     pub copy_extras: Vec<crate::copy_rules::CopyExtra>,
     /// Like `own_copy_exceptions`, for `copy_extras` (CR 707.9e–707.9g).
     pub own_copy_extras: Vec<crate::copy_rules::CopyExtra>,
+    /// Of `counters`, those that go with the copy effect it enters with (`copy_extras`, once
+    /// they're applied), as many as the effects on their number applied since have made of them: a
+    /// later copy effect takes them away ([`EtbInfo::undo_what_goes_with_the_copy`]).
+    pub copy_counters: Vec<(CounterKind, u32)>,
     /// The copiable values of `copy_of` as they were when the copy was determined: as the
     /// token was created ("create a token that's a copy of", CR 111.10, 707.2c), or as the
     /// object to copy was chosen. Effects applied as it enters ("as this enters, turn all
@@ -168,6 +172,7 @@ impl EtbInfo {
     /// [`EtbInfo::before_copy`]). Those effects have their ids from now on: of effects with one
     /// timestamp, the ones made first apply first.
     fn keep_earlier_copy(&mut self, g: &mut Game, obj: ObjectId) {
+        self.undo_what_goes_with_the_copy();
         let controller = g.obj(obj).controller;
         let effects = self.entry_effects(g, obj, obj, controller);
         self.before_copy = effects.into_iter().map(|(e, _)| e).collect();
@@ -176,6 +181,22 @@ impl EtbInfo {
         }
         self.as_enters_effects.clear();
         self.copiable_mods.clear();
+    }
+
+    /// Another copy effect is applied to it after the one it was to enter with: that one's
+    /// additional effects don't happen, the counters it had the permanent enter with included, and
+    /// the triggered abilities linked to it don't trigger (CR 707.9e, 707.9g; register
+    /// `enters-with-if-it-copied-lost-to-a-later-copy-effect`).
+    fn undo_what_goes_with_the_copy(&mut self) {
+        for (kind, mut n) in std::mem::take(&mut self.copy_counters) {
+            for (_, on_it) in self.counters.iter_mut().filter(|c| c.0 == kind) {
+                let gone = n.min(*on_it);
+                *on_it -= gone;
+                n -= gone;
+            }
+        }
+        self.counters.retain(|c| c.1 > 0);
+        self.copy_extras.retain_mut(|x| x.only_what_it_copies());
     }
 
     /// It enters as a copy: the value of X chosen for the spell it was isn't that of the
@@ -3197,6 +3218,9 @@ impl Game {
                         }
                     }
                 } else if n > 0 {
+                    if crate::entering_counters::goes_with_the_copy(cand) {
+                        m.etb.copy_counters.push((k.clone(), n));
+                    }
                     m.etb.counters.push((k, n));
                 }
                 vec![ReplEvent::Move(m)]
@@ -3252,6 +3276,11 @@ impl Game {
                             && matches!(&x.affected, Affected::Objects(v) if v == &[m.obj])
                     });
                 self.effects = rest;
+                // "As this artifact enters, you may have it become a copy of any creature on the
+                // battlefield until end of turn" (Cursed Mirror).
+                if mine.iter().any(|e| e.copies()) {
+                    m.etb.undo_what_goes_with_the_copy();
+                }
                 m.etb.as_enters_effects.extend(mine);
                 if let Some(chars) = saved_chars {
                     self.objects[m.obj.0 as usize].chars = chars;

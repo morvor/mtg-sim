@@ -332,6 +332,13 @@ pub struct ContinuousEffect {
     pub created_turn: u32,
 }
 
+impl ContinuousEffect {
+    /// Whether it's a copy effect (CR 707).
+    pub(crate) fn copies(&self) -> bool {
+        matches!(self.layer1, Some(Layer1::Copy { .. }))
+    }
+}
+
 /// A rule-modifying effect from a resolved spell/ability (CR 613.11).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RuleEffect {
