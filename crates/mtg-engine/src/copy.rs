@@ -278,7 +278,7 @@ pub fn copy_spell_quiet(g: &mut Game, spell: ObjectId, controller: PlayerId) -> 
         g.saved_ctx.insert(id, ctx);
     }
     // Cards spliced onto the spell were choices made while casting it (CR 702.47).
-    crate::splice::copy_splices(g, spell, id);
+    crate::splice::copy_splices(g, id);
     copy_changes(g, &orig, id);
     // A copy of a prepare spell is one too (CR 723.3d).
     crate::designations::spell_copied(g, spell, id);

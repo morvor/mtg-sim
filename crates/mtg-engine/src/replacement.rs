@@ -106,6 +106,10 @@ pub struct EtbInfo {
     /// if that object or player is undefined (`attach_to` is then `None`, CR 301.5e,
     /// 303.4i). Unset with no `attach_to`, an Aura's controller chooses (CR 303.4f).
     pub attach_specified: bool,
+    /// The objects and players the effect says it enters attached to, if there are several:
+    /// one can only be attached to one of them, which its controller chooses (CR 301.5c,
+    /// 303.4d; `attach::entry_attachment`, which then sets `attach_to`).
+    pub attach_options: Vec<Entity>,
     /// Effects to perform right after it is put onto the battlefield, before its
     /// zone-change event is emitted: (source ability ctx, effect). ("As this enters"
     /// replacement effects run earlier, while the replacement applies; see

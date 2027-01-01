@@ -586,14 +586,18 @@ pub(crate) fn aura_cant_enter(g: &mut Game, mv: &MoveEv) -> bool {
     if !might_enter_as_aura(g, mv) {
         return false;
     }
-    let (id, target) = (mv.obj, mv.etb.attach_to);
+    let id = mv.obj;
+    let mut hosts = mv.etb.attach_options.clone();
+    if hosts.is_empty() {
+        hosts.extend(mv.etb.attach_to);
+    }
     g.with_hypothetical_entry(mv, |g| {
         let o = g.obj(id);
         o.chars.has_subtype("Aura")
             && o.is(CardType::Enchantment)
             && !o.is(CardType::Battle)
             && if specified {
-                !target.is_some_and(|t| can_enchant(g, id, t))
+                !hosts.iter().any(|t| can_enchant(g, id, *t))
             } else {
                 aura_entry_hosts(g, id).is_empty()
             }
@@ -692,6 +696,10 @@ pub(crate) fn entry_attachment(g: &mut Game, mv: &mut MoveEv) -> bool {
         });
     }
     let id = mv.obj;
+    let options = std::mem::take(&mut mv.etb.attach_options);
+    if !options.is_empty() {
+        mv.etb.attach_to = entry_recipient(g, mv, options);
+    }
     let target = mv.etb.attach_to;
     let (kind, legal, candidates) = g.with_hypothetical_entry(mv, |g| {
         let o = g.obj(id);
@@ -753,6 +761,26 @@ pub(crate) fn entry_attachment(g: &mut Game, mv: &mut MoveEv) -> bool {
             true
         }
     }
+}
+
+/// Which of `named`, the several objects or players an effect puts a permanent onto the
+/// battlefield attached to, it enters attached to: its controller chooses (CR 301.5c, 303.4d)
+/// among those it can be attached to. ("Return that card to the battlefield ... Return the
+/// other cards exiled this way ... attached to that creature", of both cards of a melded
+/// permanent, CR 713.8c.)
+fn entry_recipient(g: &mut Game, mv: &MoveEv, named: Vec<Entity>) -> Option<Entity> {
+    let id = mv.obj;
+    let legal: Vec<Entity> = g.with_hypothetical_entry(mv, |g| {
+        let can = |t: &Entity| can_enchant(g, id, *t);
+        named.iter().copied().filter(can).collect()
+    });
+    if legal.len() <= 1 {
+        return legal.first().or(named.first()).copied();
+    }
+    let controller = g.entering_controller(mv);
+    let prompt = "Choose what it enters attached to";
+    let chosen = g.ask_entities(controller, Some(id), prompt, legal.clone(), 1, 1);
+    chosen.first().or(legal.first()).copied()
 }
 
 /// CR 303.4g, 303.4i: an Aura that can't enter the battlefield stays in its current zone,

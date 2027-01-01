@@ -5,15 +5,16 @@
 use crate::r_p022_common::choose_color;
 use crate::r_s01_common::tokens;
 use crate::r_s02_common::can_cast;
-use crate::r_s06_common::attached_to;
+use crate::r_s06_common::{attach_new, attached_to};
 use crate::r_s07_common::cast_methods;
 use crate::r_s11_common::manifest_card;
-use crate::r_s17_common::{enter_transformed, name_of};
+use crate::r_s17_common::{enter_transformed, name_of, transform};
 use crate::r_s24_common::choose_creature_type;
 use crate::rulesguru_common::*;
 use crate::rulesguru_rg07_common::*;
 use crate::rulesguru_rg08_common::fight;
 use crate::rulesguru_rg12a_common::choices;
+use mtg_engine::ability::{Effect, Modification, PlayerRef, Sel, Value};
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, FaceState, Zone};
@@ -98,7 +99,7 @@ fn ratchet_bomb_without_counters_destroys_only_the_token_that_copies_nothing() {
     saproling(&mut t, P0);
     assert_eq!(
         token_names(&t, P0),
-        ["Gatstaf Ravagers", "Headwater Sentries", "Saproling Token"]
+        ["Gatstaf Ravagers", "Headwater Sentries", "Saproling"]
     );
     t.set_step(P1, Step::PrecombatMain);
     let bomb = cast_out(&mut t, P1, "Ratchet Bomb", "CC", &[]);
@@ -288,4 +289,127 @@ fn rayami_gets_nothing_from_an_exiled_withengar() {
     t.g.destroy(angel, None);
     t.resolve_all();
     assert!(has(&mut t, rayami, KeywordKind::Flying));
+}
+
+/// Mana values of the other copies of a transformed permanent: a Clone isn't double-faced and a
+/// copy made without a mana cost has none on either face.
+#[test]
+fn only_a_double_faced_copy_with_a_mana_cost_has_its_front_faces_mana_value() {
+    cr!("202.3a", "202.3b", "707.8", "707.8a", "707.9b");
+    interp!("token-copy-with-its-back-face-up-has-its-front-faces-mana-value");
+    let mut t = game(&["Gatstaf Arsonists // Gatstaf Ravagers", "Clone"]);
+    let ravagers = enter_transformed(&mut t, P0, "Gatstaf Arsonists // Gatstaf Ravagers");
+    assert_eq!(t.g.mana_value_of(ravagers), 5);
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[o(ravagers)]);
+    let clone = t.enter(P0, "Clone");
+    assert_eq!(name_of(&t, clone), "Gatstaf Ravagers");
+    assert_eq!(t.g.mana_value_of(clone), 0);
+    for (mods, mv) in [(vec![], 5), (vec![Modification::NoManaCost], 0)] {
+        let mut ctx = mtg_engine::eval::Ctx::new(None, P0);
+        ctx.targets = vec![vec![o(ravagers)]];
+        let before = tokens(&t, P0);
+        let copy = Effect::CreateTokenCopy {
+            of: Sel::Target(0),
+            count: Value::c(1),
+            controller: PlayerRef::You,
+            tapped: false,
+            attacking: false,
+            mods,
+        };
+        t.g.exec(&copy, &mut ctx);
+        t.settle();
+        let made = tokens(&t, P0);
+        let token = *made.iter().find(|k| !before.contains(k)).expect("a token");
+        assert_eq!(name_of(&t, token), "Gatstaf Ravagers");
+        assert_eq!(t.g.mana_value_of(token), mv);
+        transform(&mut t, token);
+        assert_eq!(name_of(&t, token), "Gatstaf Arsonists");
+        assert_eq!(t.g.mana_value_of(token), mv);
+    }
+}
+
+#[test]
+fn a_split_card_in_a_graveyard_has_one_mana_value_for_seasons_past() {
+    cr!("202.3d", "709.4", "709.4b");
+    rulesguru!(1724);
+    // With a card of each mana value from 1 to 5, only the one with 5 competes.
+    let others = [
+        "Llanowar Elves",
+        "Grizzly Bears",
+        "Gray Ogre",
+        "Hill Giant",
+        "Serra Angel",
+    ];
+    let mut t = game(&["Seasons Past", "Integrity // Intervention"]);
+    let split = t.graveyard(P0, "Integrity // Intervention");
+    let mut chosen = vec![o(split)];
+    chosen.extend(others.iter().map(|c| o(t.graveyard(P0, c))));
+    let spell = t.hand(P0, "Seasons Past");
+    cast_for(&mut t, P0, spell, "GGCCCC", &[]);
+    t.answer_choose(P0, &chosen);
+    t.resolve();
+    assert_eq!(t.zone(split), Zone::Hand(P0));
+    for card in &others[..4] {
+        assert!(t.in_hand(P0, card), "{card}");
+    }
+    assert!(t.in_graveyard(P0, "Serra Angel"));
+}
+
+#[test]
+fn sunforger_doesnt_find_a_split_card_with_too_great_a_total() {
+    cr!("202.3d", "709.4b", "701.23a");
+    ruling!(
+        "Onward // Victory",
+        "While not on the stack, the characteristics of a split card are the combination of its two halves."
+    );
+    rulesguru!(1881);
+    // (Integrity // Intervention's 5 is too great too; Lightning Bolt is found and cast.)
+    for (card, found) in [
+        ("Onward // Victory", false),
+        ("Integrity // Intervention", false),
+        ("Lightning Bolt", true),
+    ] {
+        let mut t = game(&["Sunforger", card]);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let forger = attach_new(&mut t, P0, "Sunforger", bears);
+        let wanted = t.library_top(P0, card);
+        add_mana(&mut t, P0, "RW");
+        activate_containing_at(&mut t, P0, forger, "Search your library", &[])
+            .expect("activated");
+        t.clear_answers();
+        t.answer_choose(P0, &[o(wanted)]);
+        t.answer_targets(P0, &[Entity::Player(P1)]);
+        t.resolve_all();
+        assert_eq!(t.life(P1), if found { 17 } else { 20 }, "{card}");
+        assert_eq!(t.pt(bears), (2, 2), "{card}");
+        assert_eq!(t.zone(wanted) == Zone::Library(P0), !found, "{card}");
+    }
+}
+
+/// The choice is among those of the two cards the Aura can enchant (CR 303.4i): of Hanweir
+/// Battlements, a land, and Hanweir Garrison, Flickerform enchants the Garrison unasked.
+#[test]
+fn flickerform_enchants_the_one_of_two_cards_it_can() {
+    cr!("303.4d", "303.4i", "713.8c");
+    let mut t = game(&["Hanweir Battlements", "Hanweir Garrison", "Flickerform"]);
+    let battlements = t.battlefield(P0, "Hanweir Battlements");
+    t.battlefield(P0, "Hanweir Garrison");
+    add_mana(&mut t, P0, "RRCCC");
+    activate_containing_at(&mut t, P0, battlements, "meld", &[]).expect("activated");
+    t.resolve_all();
+    t.clear_answers();
+    let township = t.named_on_battlefield("Hanweir, the Writhing Township")[0];
+    let aura = cast_out(&mut t, P0, "Flickerform", "WC", &[o(township)]);
+    add_mana(&mut t, P0, "WWCC");
+    t.activate(P0, aura, 0, &[]).expect("flicker");
+    t.resolve_all();
+    t.advance_to(P0, Step::End);
+    let from = t.asked().len();
+    t.resolve();
+    assert_eq!(t.named_on_battlefield("Hanweir Battlements").len(), 1);
+    let garrison = t.named_on_battlefield("Hanweir Garrison")[0];
+    let aura = t.named_on_battlefield("Flickerform")[0];
+    assert_eq!(attached_to(&t, aura), Some(o(garrison)));
+    assert!(choices(&t, P0, from).is_empty());
 }

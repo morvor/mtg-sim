@@ -2709,6 +2709,7 @@ impl Game {
             chosen_values: Default::default(),
             source_attached_to: None,
             window: Default::default(),
+            spliced: vec![],
         }));
         self.emit(Event::ZoneChange {
             old: card,

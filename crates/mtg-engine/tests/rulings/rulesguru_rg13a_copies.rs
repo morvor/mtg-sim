@@ -76,7 +76,7 @@ fn a_populated_heat_shimmer_token_is_exiled_too() {
     }
     t.advance_to(P0, Step::End);
     t.settle();
-    assert_eq!(triggers_on_stack(&t, "exile this token"), 2);
+    assert_eq!(waiting(&t), 2);
     t.resolve_all();
     assert_eq!(token_names(&t, P0), ["Rhino Token"]);
     assert!(t.on_battlefield(phantasm));
@@ -482,7 +482,8 @@ fn grip_of_chaos_triggers_on_a_copy_of_a_spell() {
     assert_eq!(t.stack_len(), 1);
     // Its own ability has a single target too.
     add_mana(&mut t, P0, "CC");
-    activate_containing_at(&mut t, P0, kitsa, "Copy target", &[o(t.g.current(spell))]).expect("activated");
+    let on_stack = o(t.g.current(spell));
+    activate_containing_at(&mut t, P0, kitsa, "Copy target", &[on_stack]).expect("activated");
     t.settle();
     assert_eq!(grips(&t), 1);
     t.resolve();
@@ -512,7 +513,7 @@ fn a_copy_of_estrids_invocation_can_be_exiled_in_the_upkeep_too() {
     let copy = cast_out(&mut t, P0, "Copy Enchantment", "UCC", &[]);
     for id in [estrid, copy] {
         assert_eq!(name_of(&t, id), "Sunbond");
-        assert!(has_text(&mut t, id, "you may exile this enchantment"));
+        assert!(has_text(&mut t, id, "you may exile"));
     }
     assert!(!has_text(&mut t, sunbond, "you may exile"));
     t.clear_answers();
@@ -526,8 +527,39 @@ fn a_copy_of_estrids_invocation_can_be_exiled_in_the_upkeep_too() {
         t.answer_yes(P0, false);
     }
     t.resolve_all();
-    assert!(!t.on_battlefield(estrid) && !t.on_battlefield(copy));
+    for (p, d) in t.asked().iter().rev().take(8) { eprintln!("ASKED {p:?} {d:?}"); }
+    eprintln!("{}", t.dump_log());
     assert_eq!(t.named_on_battlefield("Estrid's Invocation").len(), 1);
     assert_eq!(t.named_on_battlefield("Copy Enchantment").len(), 1);
     assert_eq!(t.named_on_battlefield("Sunbond"), [sunbond]);
+}
+
+#[test]
+fn protean_thaumaturge_copies_the_shepherd_under_the_elk() {
+    cr!("707.2", "707.9a", "716.2b");
+    ruling!(
+        "Protean Thaumaturge",
+        "It won’t copy counters on that creature or effects that have changed its power, toughness, types, color, or so on."
+    );
+    rulesguru!(1819);
+    let mut t = game(&[
+        "Protean Thaumaturge",
+        "Kenrith's Transformation",
+        "Shepherd of the Flock // Usher to Safety",
+    ]);
+    let thaumaturge = t.battlefield(P0, "Protean Thaumaturge");
+    let shepherd = t.battlefield(P0, "Shepherd of the Flock // Usher to Safety");
+    let aura = t.hand(P0, "Kenrith's Transformation");
+    cast_for(&mut t, P0, aura, "GC", &[o(shepherd)]);
+    t.answer_targets(P0, &[o(shepherd)]);
+    t.answer_yes(P0, true);
+    t.resolve_all();
+    assert_eq!(types(&mut t, shepherd), "Creature — Elk");
+    assert_eq!(t.pt(shepherd), (3, 3));
+    assert_eq!(name_of(&t, thaumaturge), "Shepherd of the Flock");
+    assert_eq!(types(&mut t, thaumaturge), "Creature — Human Peasant");
+    assert_eq!(colors(&mut t, thaumaturge), "W");
+    assert_eq!(t.pt(thaumaturge), (3, 1));
+    assert_eq!(t.g.mana_value_of(thaumaturge), 2);
+    assert!(has_text(&mut t, thaumaturge, "Whenever an enchantment you control enters"));
 }

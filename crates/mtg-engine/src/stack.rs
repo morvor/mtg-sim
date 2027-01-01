@@ -57,6 +57,7 @@ pub fn create_stack_ability(
         chosen_values: Default::default(),
         source_attached_to: g.obj(source).attached_to,
         window: Default::default(),
+        spliced: vec![],
     }));
     let _ = ability;
     let id = ObjectId(g.objects.len() as u32);

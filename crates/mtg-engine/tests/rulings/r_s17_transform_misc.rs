@@ -134,6 +134,7 @@ fn disturb_casts_the_card_transformed_from_the_graveyard_for_the_disturb_cost() 
 #[test]
 fn a_copy_of_a_disturbed_spell_is_a_token_copy_of_the_back_face() {
     cr!("707.10", "707.10g", "111.13", "202.3b");
+    interp!("token-copy-with-its-back-face-up-has-its-front-faces-mana-value");
     ruling!(
         "Lunarch Veteran // Luminous Phantom",
         "If you copy a permanent spell cast this way (perhaps with a card like Double Major), the copy becomes a token that's a copy of the card's back face, even though it isn't itself a double-faced card."
@@ -148,6 +149,9 @@ fn a_copy_of_a_disturbed_spell_is_a_token_copy_of_the_back_face() {
         .method(CastMethod::Keyword(KeywordKind::Disturb))
         .go();
     t.activate(P0, ring, 0, &[Entity::Object(spell)]).unwrap();
+    t.resolve();
+    let copy = *t.g.stack.last().unwrap();
+    assert!(copy != spell && t.g.mana_value_of(copy) == 1);
     t.resolve_all();
     let phantoms = t.named_on_battlefield("Luminous Phantom");
     assert_eq!(phantoms.len(), 2);
@@ -157,9 +161,10 @@ fn a_copy_of_a_disturbed_spell_is_a_token_copy_of_the_back_face() {
     assert_eq!(o.face, FaceState::Back);
     assert!(o.chars.has_subtype("Spirit") && o.has_keyword(KeywordKind::Flying));
     assert!(!o.chars.has_keyword(KeywordKind::Disturb));
-    // A copy of a back face has mana value 0 (CR 202.3b).
-    assert_eq!(t.g.mana_value_of(tok), 0);
-    // It isn't a card, but it's a double-faced token (CR 707.10g): it can transform.
+    // It isn't a card, but it's a double-faced token (CR 707.10g): its mana value is its
+    // front face's (the release notes of Innistrad Remastered, January 2025; the ruling
+    // above is from 2021, when the token had one face), and it can transform.
+    assert_eq!(t.g.mana_value_of(tok), 1);
     transform(&mut t, tok);
     assert_eq!(name_of(&t, tok), "Lunarch Veteran");
 }

@@ -520,6 +520,10 @@ pub struct StackInfo {
     /// 611.2b; see `duration_windows`).
     #[serde(default)]
     pub window: crate::duration_windows::Window,
+    /// The text of the cards spliced onto it, in order (CR 702.47c): a choice made as it was
+    /// cast, which a copy of it has too, also of a spell that has left the stack.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spliced: Vec<crate::ability::Modification>,
 }
 
 /// Values chosen for a permanent ("as this enters, choose a color").

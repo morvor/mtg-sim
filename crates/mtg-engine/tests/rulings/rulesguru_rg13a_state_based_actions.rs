@@ -3,7 +3,7 @@
 
 use crate::r_p022_common::choose_color;
 use crate::r_residue_misc_2b_common::{commander_game, make_commander};
-use crate::r_s01_common::{supported, triggers_on_stack};
+use crate::r_s01_common::{attack_with, supported, triggers_on_stack};
 use crate::r_s06_common::{attach_new, attached_to};
 use crate::r_s24_common::{controller, enter_together, pool};
 use crate::rulesguru_common::*;
@@ -376,7 +376,7 @@ fn hangarback_walker_shrunk_to_death_leaves_a_thopter_for_each_counter() {
     cast_for(&mut t, P1, impact, "RCCCCC", &[o(walker)]);
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Hangarback Walker"));
-    assert_eq!(token_names(&t, P0), ["Thopter"; 3]);
+    assert_eq!(token_names(&t, P0), ["Thopter Token"; 3]);
 }
 
 #[test]
@@ -389,8 +389,10 @@ fn a_blocking_rockslide_elemental_gets_its_counter_before_tephraderm_hits_back()
     t.g.add_counters(o(elemental), PLUS1, 4, None);
     t.g.recompute();
     t.answer_yes(P1, true);
-    let attack = [(tephraderm, Entity::Player(P1))];
-    fight(&mut t, &attack, P1, &[(elemental, tephraderm)]);
+    attack_with(&mut t, &[(tephraderm, Entity::Player(P1))]);
+    let blocks = vec![(elemental, tephraderm)];
+    t.answer(P1, DecisionKind::Blockers, Answer::Blockers(blocks));
+    t.advance_to(P0, Step::FirstStrikeDamage);
     t.settle();
     assert!(!t.on_battlefield(tephraderm));
     assert_eq!(waiting(&t), 2);
@@ -438,15 +440,60 @@ fn green_mana_is_lost_as_the_untap_step_gives_omnath_back() {
         activate_containing_at(&mut t, P0, oppressor, "Gain control", &[o(omnath)])
             .expect("activated");
         t.resolve_all();
-        assert_eq!(controller(&t, omnath), P0);
+        assert_eq!(controller(&mut t, omnath), P0);
         add_mana(&mut t, P0, "GGG");
         t.advance_to(P1, Step::Upkeep);
-        assert_eq!(pool(&t, P0, ManaType::Green), 3);
+        assert_eq!(pool(&t, P0, ManaType::G), 3);
         t.answer_yes(P0, untap);
         t.advance_to(P0, Step::Upkeep);
         assert_eq!(t.obj_now(oppressor).tapped, !untap);
-        assert_eq!(controller(&t, omnath), if untap { P1 } else { P0 });
+        assert_eq!(controller(&mut t, omnath), if untap { P1 } else { P0 });
         let left = if untap { 0 } else { 3 };
-        assert_eq!(pool(&t, P0, ManaType::Green), left);
+        assert_eq!(pool(&t, P0, ManaType::G), left);
     }
+}
+
+#[test]
+fn a_witch_king_with_a_counter_doesnt_return_from_black_suns_zenith() {
+    cr!("704.3", "704.5f", "704.5q", "702.93a", "603.10a");
+    rulesguru!(1801);
+    for (counters, x, returns) in [(1, 6, false), (0, 5, true)] {
+        let mut t = game(&["Witch-king, Sky Scourge", "Black Sun's Zenith"]);
+        let king = t.battlefield(P0, "Witch-king, Sky Scourge");
+        t.g.add_counters(o(king), PLUS1, counters, None);
+        t.g.recompute();
+        t.set_step(P1, Step::PrecombatMain);
+        let zenith = t.hand(P1, "Black Sun's Zenith");
+        add_mana(&mut t, P1, "BBCCCCCC");
+        t.cast(P1, zenith).x(x).go();
+        t.resolve_all();
+        let back = t.named_on_battlefield("Witch-king, Sky Scourge");
+        assert_eq!(back.len(), usize::from(returns));
+        assert_eq!(t.in_graveyard(P0, "Witch-king, Sky Scourge"), !returns);
+    }
+}
+
+#[test]
+fn an_equipment_toymaker_animates_comes_off_the_creature() {
+    cr!("301.5c", "704.5p");
+    rulesguru!(1804);
+    let mut t = game(&["Toymaker", "The Key to the Vault", "Pearled Unicorn"]);
+    let toymaker = t.battlefield(P0, "Toymaker");
+    let unicorn = t.battlefield(P1, "Pearled Unicorn");
+    let key = attach_new(&mut t, P1, "The Key to the Vault", unicorn);
+    fresh(&mut t);
+    t.hand(P0, "Island");
+    add_mana(&mut t, P0, "C");
+    activate_containing_at(&mut t, P0, toymaker, "artifact creature", &[o(key)])
+        .expect("activated");
+    assert_eq!(attached_to(&t, key), Some(o(unicorn)));
+    t.resolve_all();
+    assert_eq!(types(&mut t, key), "Artifact Creature — Equipment");
+    assert_eq!(t.pt(key), (2, 2));
+    assert_eq!(attached_to(&t, key), None);
+    assert!(t.on_battlefield(key) && t.on_battlefield(unicorn));
+    // It doesn't go back once it's no creature.
+    t.advance_to(P1, Step::Upkeep);
+    assert_eq!(types(&mut t, key), "Artifact — Equipment");
+    assert_eq!(attached_to(&t, key), None);
 }

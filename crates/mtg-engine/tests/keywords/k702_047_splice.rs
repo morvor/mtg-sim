@@ -358,6 +358,32 @@ fn a_copy_of_the_spell_has_the_spliced_text_too() {
     assert_eq!(t.hand_size(P0), 3);
 }
 
+/// Storm copies a spell that was countered in response as it last existed on the stack (CR
+/// 608.2h), with the spliced text it had then.
+#[test]
+fn a_copy_of_a_countered_spell_has_the_spliced_text_too() {
+    cr!("702.47c", "702.47e", "707.10", "608.2h");
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Mountain", 2);
+    t.lands(P0, "Island", 4);
+    t.lands(P1, "Island", 2);
+    let bolt = t.hand(P0, "Lightning Bolt");
+    t.cast(P0, bolt).target(P1).go();
+    t.resolve_all();
+    let shot = t.hand(P0, "Grapeshot");
+    t.hand(P0, "Everdream");
+    splice(&mut t, P0, true);
+    let shot = t.cast(P0, shot).target(P1).go();
+    let counter = t.hand(P1, "Counterspell");
+    t.cast(P1, counter).target(shot).go();
+    t.resolve();
+    assert!(t.in_graveyard(P0, "Grapeshot"));
+    t.resolve_all();
+    // One Grapeshot, the copy, and its draw.
+    assert_eq!(t.life(P1), 20 - 3 - 1);
+    assert_eq!(t.hand_size(P0), 2);
+}
+
 #[test]
 fn a_spliced_card_stays_revealed_until_the_spell_leaves_the_stack() {
     cr!("702.47a", "702.47e", "701.20a");

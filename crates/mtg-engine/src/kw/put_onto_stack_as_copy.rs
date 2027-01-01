@@ -87,6 +87,8 @@ fn put_on_stack(g: &mut Game, card: ObjectId, orig: ObjectId, p: PlayerId, splic
         return;
     };
     info.cast.was_cast = false;
+    // (Added again below.)
+    info.spliced.clear();
     if let Some(list) = g.zone_list_mut(Zone::Exile) {
         list.retain(|x| *x != card);
     }
