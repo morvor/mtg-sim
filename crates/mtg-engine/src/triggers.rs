@@ -2956,6 +2956,14 @@ impl Game {
                         | TriggerCond::Draws { .. }
                         | TriggerCond::Discards { .. }
                         | TriggerCond::PlayerAttacks(_) => true,
+                        // "Deals combat damage to a player for the first time each turn"
+                        // (Raphael, Tag Team Tough; interpretation
+                        // `damage-to-a-player-for-the-first-time-is-by-player`). ("To one or
+                        // more players" is a batch, Stensia.)
+                        TriggerCond::DealsDamage {
+                            to: DamageRecipient::Player(_),
+                            ..
+                        } => true,
                         _ => false,
                     }
                 }

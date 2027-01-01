@@ -1096,6 +1096,11 @@ impl Game {
                 cands.retain(|c| c.def.self_replacement);
             }
             self.retain_applicable(&mut cands, &ev);
+            cands.retain(|c| {
+                let mut ctx = Ctx::new(c.source, c.controller);
+                ctx.link = c.link;
+                !crate::search_rules::forbidden_replacement(self, &c.def, &ctx)
+            });
             if let ReplEvent::LoseLife { player, amount, .. } = &ev {
                 cands.retain(|c| self.applies_to_life_lost(c, *player, *amount));
             }

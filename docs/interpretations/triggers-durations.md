@@ -819,3 +819,15 @@ effects created by resolving spells and abilities (CR 603, 610, 611). Format and
 - Affects: Caged Sun with Crumbling Vestige, Branch of Vitu-Ghazi, and creatures that are lands.
 - Code: `crates/mtg-engine/src/kw/mana_ability_added.rs` (`by_resolving_ability`, `resolved`); `crates/mtg-engine/src/stack.rs` (`resolve_ability`); `crates/mtg-engine/src/mana_abilities.rs` (`add_mana_with`).
 - Tests: `tests/rulings/wizards_caged_sun.rs`.
+
+## damage-to-a-player-for-the-first-time-is-by-player: "Deals combat damage to a player for the first time each turn" is counted for each player
+- Kind: interpretation
+- Status: decided
+- Rules: 603.2 "Whenever a game event or game state matches a triggered ability’s trigger event, that ability automatically triggers. ..." / Raphael, Tag Team Tough: "Whenever Raphael deals combat damage to a player for the first time each turn, untap all attacking creatures. After this combat phase, there is an additional combat phase."
+- Question: Raphael deals combat damage to P1, and in the additional combat phase to P2. Is that the first time this turn he deals combat damage to a player, or the second?
+- Decision: It's the first time for P2, so his ability triggers again; a second time for the same player it doesn't. Other wordings stay: "to one or more players for the first time each turn" (the plane Stensia) is once a turn for all players, and valiant ("becomes the target ... for the first time each turn") is about the creature.
+- Alternatives: Once a turn in all (the engine until Jan 1, 2027): the words allow both.
+- Why: Settled from outside sources (work item wizards-answers-1, Jan 1). Matt Tabak of Wizards, once the rules manager, Mar 4, 2026 (https://bsky.app/profile/wotcmatt.bsky.social/post/3mgbhek6yis2a): "He does. He's potentially very, very good in 50-person games." On Apr 5 (https://bsky.app/profile/wotcmatt.bsky.social/post/3mipkrdo26k26) Tabak calls the template ambiguous and expects clearer words.
+- Affects: Raphael, Tag Team Tough (the only card with this wording).
+- Code: `crates/mtg-engine/src/triggers.rs` (`FirstTimeEachTurn`, `player_event`).
+- Tests: `tests/rulings/wizards_phases_combat_and_searches.rs` (`raphael_triggers_once_each_turn_for_each_player`, `valiant_triggers_once_each_turn`).

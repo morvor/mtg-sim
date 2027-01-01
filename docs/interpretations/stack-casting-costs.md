@@ -1092,3 +1092,27 @@ index: `docs/INTERPRETATIONS.md`.
 - Affects: Cards with miracle whose trigger is copied (Return the Favor, Strionic Resonator).
 - Code: `crates/mtg-engine/src/kw/miracle.rs` (`cast_miracle`).
 - Tests: `tests/rulings/wizards_copied_miracle_and_room_names.rs` (`the_controller_of_a_copied_miracle_trigger_may_cast_the_card`, `a_copy_of_ones_own_miracle_trigger_casts_the_card_once`).
+
+## x-of-one-instruction-is-counted-once: "You draw X cards and you lose X life, where X is the number of ..." counts X once, as the ability resolves
+- Kind: interpretation
+- Status: decided
+- Rules: 107.3i "Normally, all instances of X on an object have the same value at any given time." / 608.2h "If an effect requires information from the game (such as the number of creatures on the battlefield), the answer is determined only once, when the effect is applied. ..." / Corpse Augur ruling (2015-11-04): "You choose the target player as the ability goes on the stack, but you determine the value of X as that ability resolves. ..."
+- Question: Corpse Augur: "When this creature dies, you draw X cards and you lose X life, where X is the number of creature cards in target player's graveyard." Its controller targets themself and replaces a draw with dredge, milling six creature cards. Is the life lost counted again after that?
+- Decision: No. X is found once, before the draws: with two creature cards in the graveyard then, they draw two cards (one replaced) and lose 2 life.
+- Alternatives: X is counted for each instance as that part is carried out, so the life lost counts the cards milled: Matt Tabak of Wizards, once the rules manager, Sept 3, 2025 (https://bsky.app/profile/wotcmatt.bsky.social/post/3lxxaevmxqk2w; https://bsky.app/profile/wotcmatt.bsky.social/post/3lxxnwoj76k2w): "The answer is determined only once for each instance of X, at the time you process that part of the effect."
+- Why: The rules (work item wizards-answers-1, Jan 1). 107.3i gives all instances of X on an object one value at any given time, and the card's ruling has "the value of X" determined as the ability resolves. Over a hundred rulings say of such texts that the value of X is calculated only once; Imskir Iron-Eater's (2024-06-07) is on the same words ("you draw X cards and you lose X life"). Tabak's answer was repeated after both rules were quoted, so it weighs against this, but "at any given time" is the only support for it, and no ruling follows it.
+- Affects: Corpse Augur, Imskir Iron-Eater, Eldritch Pact and other texts with two instructions and one "where X is".
+- Code: `crates/mtg-engine/src/resolve.rs` (X defined by the text, `r107_x_defined_by_text`).
+- Tests: `tests/rulings/wizards_phases_combat_and_searches.rs` (`corpse_augur_counts_x_once_though_dredge_mills_creature_cards`); `tests/cards/value_counts.rs` (`eldritch_pact_x_from_the_targets_graveyard_once_for_both_instructions`).
+
+## replaced-mana-keeps-its-riders-and-restrictions: Mana whose type and amount an effect replaced keeps the restrictions and additional effects of the ability that made it
+- Kind: interpretation
+- Status: decided
+- Rules: 106.6 "Some spells or abilities that produce mana restrict how that mana can be spent, have an additional effect that affects the spell or ability that mana is spent on, or create a delayed triggered ability ... that triggers when that mana is spent. This doesn’t affect the mana’s type." / 106.6a "Some replacement effects increase the amount of mana produced by a spell or ability. In these cases, any restrictions or additional effects created by the spell or ability will apply to all mana produced. ..."
+- Question: Damping Sphere: "If a land is tapped for two or more mana, it produces {C} instead of any other type and amount." Arena of Glory's last ability ("Add {R}{R}. If any of that mana is spent on a creature spell, it gains haste until end of turn.") makes {C} then. Does the haste still come with it, though 106.6a speaks only of effects that increase the amount? And is Eldrazi Temple's {C} still only for Eldrazi?
+- Decision: Yes to both: what the ability says of its mana holds for the mana produced instead.
+- Alternatives: The {C} is plain mana, as 106.6a doesn't name this case.
+- Why: Settled from outside sources (work item wizards-answers-1, Jan 1). Matt Tabak of Wizards, once the rules manager, Nov 30, 2025 (https://bsky.app/profile/wotcmatt.bsky.social/post/3m6v2eggsek2v): "I'm sure the intent is for riders and restrictions to still apply". 106.6a has it for a greater amount, and nothing has it otherwise for a smaller one or another type.
+- Affects: Lands that make two or more mana with a restriction or an additional effect, under Damping Sphere; other effects that change the type of mana.
+- Code: `crates/mtg-engine/src/mana_abilities.rs` (`add_mana_with`).
+- Tests: `tests/rulings/wizards_phases_combat_and_searches.rs` (`riders_and_restrictions_of_mana_hold_under_damping_sphere`).
