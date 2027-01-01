@@ -438,7 +438,7 @@ impl<'a> Before<'a> {
                         }
                     }
                     let effect = ability.and_then(|a| mana_ability(then, a));
-                    let later = effect.and_then(|a| later::of(then.obj(*source), &a.body.effect));
+                    let later = effect.and_then(|a| later::of(then, then.obj(*source), a));
                     done.extend(later.map(|later| Done {
                         how: How::Later(later),
                         id: *source,

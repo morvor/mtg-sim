@@ -238,6 +238,55 @@ fn an_artifact_that_another_mana_ability_taps_is_left_for_it() {
     }
 }
 
+/// What doesn't untap ("This creature doesn't untap during your untap step.", Phyrexian Colossus) is
+/// tapped for a spell only if nothing else can be; and Mana Vault, which doesn't either, isn't
+/// tapped for its {C}{C}{C} where others can be for the spell.
+#[test]
+fn what_doesnt_untap_is_tapped_last() {
+    cr!("502.3", "601.2g", "601.2h", "701.67a", "702.51a", "702.126a");
+    interp!(
+        "default-cost-helpers",
+        "helpers-pay-before-a-treasure",
+        "what-stays-pays-before-a-treasure"
+    );
+    let tapped = |board: &[&str], cost: &str, text: &str| {
+        let (mut t, spell) = with(board, cost, text);
+        t.cast(P0, spell).go();
+        let tapped = t.g.permanents().filter(|o| o.tapped);
+        let mut names: Vec<String> = tapped.map(|o| o.chars.name.to_string()).collect();
+        names.sort();
+        names
+    };
+    let improvise = "Improvise\nDraw a card.";
+    let waterbend = "As an additional cost to cast this spell, waterbend {1}.\nDraw a card.";
+    for (cost, text) in [
+        ("{1}{U}", "Convoke\nDraw a card."),
+        ("{1}{U}", improvise),
+        ("{U}", waterbend),
+    ] {
+        for board in [
+            ["Phyrexian Colossus", "Ornithopter", "Island"],
+            ["Island", "Ornithopter", "Phyrexian Colossus"],
+        ] {
+            let tapped = tapped(&board, cost, text);
+            assert_eq!(tapped, ["Island", "Ornithopter"], "{board:?} {text}");
+        }
+    }
+    let lands = ["Island", "Mountain", "Mountain", "Mountain"];
+    let others = ["Ornithopter", "Ornithopter"];
+    let board = [&["Mana Vault"], &lands[..], &others[..]].concat();
+    for turned in 0..board.len() {
+        let mut board = board.clone();
+        board.rotate_left(turned);
+        let without = [&lands[..], &others[..]].concat();
+        assert_eq!(tapped(&board, "{5}{U}", improvise), without, "{board:?}");
+    }
+    // Where it's tapped one way or the other, it is for its mana, and nothing else.
+    let board = ["Mana Vault", "Ornithopter", "Ornithopter", "Island"];
+    let tapped = tapped(&board, "{3}{U}", improvise);
+    assert_eq!(tapped, ["Island", "Mana Vault"]);
+}
+
 /// With many artifacts, neither as few of them as can be (none: ten Treasures are sacrificed for
 /// their mana), nor as many (Springleaf Drum too, so that Underground River makes the {U} for 1
 /// damage): the Treasures, with {C} of the Wastes and {U} of the Drum, which taps the Bears.

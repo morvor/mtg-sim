@@ -1,17 +1,19 @@
-//! What the effect of a mana ability does to its own permanent for later that the player would
-//! rather it didn't: a price of its mana, as what its cost takes is ([`super::price`],
-//! [`super::as_made`]; register `automatic-mana-payment`).
+//! What becomes later of a permanent whose mana ability is activated that the player would rather
+//! didn't, by the ability's effect or as it's tapped for it: a price of its mana, as what its cost
+//! takes is ([`super::price`], [`super::as_made`]; register `what-stays-pays-before-a-treasure`).
 
 use super::price;
 use crate::ability::*;
+use crate::game::Game;
 use crate::object::GameObject;
 use crate::types::*;
 
 /// What becomes of the permanent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Later {
-    /// "This land doesn't untap during your next untap step." (Thalakos Lowlands), or it gets a
-    /// counter that has it not untap (Veldt).
+    /// "This land doesn't untap during your next untap step." (Thalakos Lowlands), it gets a
+    /// counter that has it not untap (Veldt), or it's tapped and doesn't untap anyway ("This
+    /// artifact doesn't untap during your untap step.", Mana Vault; Back to Basics).
     StaysTapped,
     /// "During your next untap step, as you untap your permanents, return this land to its owner's
     /// hand." (Undiscovered Paradise)
@@ -31,10 +33,16 @@ impl Later {
     }
 }
 
+/// What becomes of `o` as its mana ability `act` is activated.
+pub(super) fn of(g: &Game, o: &GameObject, act: &ActivatedAbility) -> Option<Later> {
+    let stays = || act.cost.has_tap() && g.doesnt_untap(o.id);
+    by_effect(o, &act.body.effect).or_else(|| stays().then_some(Later::StaysTapped))
+}
+
 /// What `effect`, of a mana ability of `o`, has become of `o`.
-pub(super) fn of(o: &GameObject, effect: &Effect) -> Option<Later> {
+fn by_effect(o: &GameObject, effect: &Effect) -> Option<Later> {
     match effect {
-        Effect::Seq(v) => v.iter().find_map(|e| of(o, e)),
+        Effect::Seq(v) => v.iter().find_map(|e| by_effect(o, e)),
         Effect::AddRestriction {
             restriction: Restriction::DoesntUntap(Filter::In(what)),
             ..

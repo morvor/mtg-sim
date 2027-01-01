@@ -597,7 +597,7 @@ fn default_taps(
             then.objects[o.0 as usize].tapped = true;
         }
         then.paid_otherwise.extend_from_slice(set);
-        price(&then, &without(set.len()))
+        Some(price(&then, &without(set.len()))?.with_tapped(g, set))
     };
     let mut order = cands.to_vec();
     those_not_for_mana_first(g, p, &mut order);

@@ -3402,7 +3402,7 @@ fn sources_inner(
                     if leaves {
                         rank = rank.max(price::of_itself(o));
                     }
-                    if let Some(later) = later::of(o, &act.body.effect) {
+                    if let Some(later) = later::of(g, o, act) {
                         rank = rank.max(later.rank());
                     }
                     let uses = if alternatives.len() == 1 && ways.len() == 1 {

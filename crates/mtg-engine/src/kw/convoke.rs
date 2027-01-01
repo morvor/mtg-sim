@@ -369,10 +369,11 @@ pub(crate) fn price_once_tapped(
     let mut prices = rests
         .iter()
         .filter_map(|(rest, taken)| payable(rest, taken));
-    match priced {
+    let price = match priced {
         true => prices.min(),
         false => prices.next(),
-    }
+    };
+    price.map(|price| price.with_tapped(g, tapped))
 }
 
 /// Whether the mana `p` has and the permanents `tapped`, which could be tapped rather than pay one

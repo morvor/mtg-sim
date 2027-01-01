@@ -100,6 +100,13 @@ impl Price {
         }
     }
 
+    /// That, with the permanents `tapped` for the rest of the cost: one that doesn't untap costs what
+    /// it does tapped for mana ([`super::later`]), the others nothing.
+    pub fn with_tapped(mut self, g: &Game, tapped: &[ObjectId]) -> Price {
+        self.otherwise += tapped.iter().filter(|o| g.doesnt_untap(**o)).count();
+        self
+    }
+
     /// Of the payment `plan` made by `p` with `spend`: with the life the rest of the cost takes, it
     /// may be the one that brings the player to 0.
     pub fn of(g: &Game, p: PlayerId, plan: &Plan, spend: &SpendContext) -> Price {
@@ -173,7 +180,7 @@ pub(crate) fn of_itself(o: &GameObject) -> u8 {
 /// Puts the permanents `of` that pay for part of a cost by being tapped (convoke, improvise) in the
 /// order they do so by default: first those that couldn't be tapped, sacrificed or exiled for mana
 /// of their own now, then those whose own costs the most, and of those that cost the same the ones
-/// that make the least, or of the fewest types.
+/// that make the least, or of the fewest types. Those that don't untap come after all that do.
 pub(crate) fn those_not_for_mana_first(g: &Game, p: PlayerId, of: &mut [ObjectId]) {
     let sources = super::used_up_for_mana(g, p);
     let mana = |s: &ManaSource| {
@@ -187,8 +194,9 @@ pub(crate) fn those_not_for_mana_first(g: &Game, p: PlayerId, of: &mut [ObjectId
             let price = Price::with(life_of(s), s.cost_rank);
             (price, Reverse((mana(s), types(s))))
         });
-        own.min()
-            .map(|(price, Reverse(made))| (Reverse(price), made))
+        let own = own.min();
+        let own = own.map(|(price, Reverse(made))| (Reverse(price), made));
+        (g.doesnt_untap(*o), own)
     });
 }
 

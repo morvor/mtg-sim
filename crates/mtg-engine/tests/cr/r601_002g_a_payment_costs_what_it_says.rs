@@ -16,10 +16,10 @@ use mtg_engine::casting::MANA_ABILITY_RESOLVED;
 use mtg_engine::decision::{Action, Agent, Answer, Decision, PassiveAgent, PaymentOption};
 use mtg_engine::events::{CounterOrigin, Event};
 use mtg_engine::game::EventObserver;
-use mtg_engine::object::{CastMethod, ObjKind, Zone};
+use mtg_engine::object::{CastMethod, GameObject, ObjKind, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::types::counters;
+use mtg_engine::types::{counters, Supertype};
 use mtg_engine::*;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
@@ -108,8 +108,17 @@ fn later(text: &str) -> Option<&'static str> {
     each.iter().find_map(is)
 }
 
+/// Whether the permanent doesn't untap in its controller's untap steps: "This artifact doesn't untap
+/// during your untap step.", or a nonbasic land with Back to Basics.
+fn stays_tapped(g: &Game, o: &GameObject) -> bool {
+    let says = "doesn't untap during your untap step.";
+    let named = |name: &str| g.permanents().any(|o| o.chars.name == name);
+    let nonbasic = o.chars.is_land() && !o.chars.supertypes.contains(Supertype::Basic);
+    o.chars.abilities.iter().any(|a| a.text.ends_with(says)) || nonbasic && named("Back to Basics")
+}
+
 /// What makes mana at the usual prices, so that there are several ways to pay.
-const USUAL: [&str; 16] = [
+const USUAL: [&str; 18] = [
     "Blood Pet",
     "Caves of Koilos",
     "City of Brass",
@@ -126,6 +135,8 @@ const USUAL: [&str; 16] = [
     "Aether Hub",
     "Thalakos Lowlands",
     "Veldt",
+    "Mana Vault",
+    "Forsaken City",
 ];
 
 /// What the costs of mana abilities take.
@@ -499,7 +510,12 @@ fn cast(board: &Game, spell: ObjectId, answer: Answer, others: Option<u64>) -> C
             if let Some(k) = seen.iter().rposition(own).filter(|_| taps) {
                 seen.remove(k);
             }
-            let what = of.and_then(|a| later(&a.text));
+            let taps = of.is_some_and(|a| match &a.kind {
+                AbilityKind::Activated(act) => act.cost.has_tap(),
+                _ => false,
+            });
+            let stays = || (taps && stays_tapped(g, o)).then_some("leave");
+            let what = of.and_then(|a| later(&a.text)).or_else(stays);
             seen.extend(what.map(|what| done(what, &o.chars.name, 1)));
         }
         match ev {
@@ -634,8 +650,9 @@ fn board(
         }
         None => "Draw a card.".to_string(),
     };
-    // Damage to the player may be prevented, once or each time, or be more.
+    // Damage to the player may be prevented, once or each time, or be more. Or lands don't untap.
     let damage = match r.below(12) {
+        4 => Some("Back to Basics".to_string()),
         0 => Some("Furnace of Rath".to_string()),
         1 => Some("Urza's Armor".to_string()),
         n @ 2..=3 => Some(format!(

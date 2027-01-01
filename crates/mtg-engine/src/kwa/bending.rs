@@ -214,7 +214,7 @@ inventory::submit! { KeywordActionRegistration(&Earthbend) }
 /// those that couldn't make mana now (`source` last among them), then those with a mana ability
 /// that taps or sacrifices them (fewest mana first). Tapping one of the latter for waterbend
 /// pays {1} but gives up the mana it would make: a permanent tapped for mana, or sacrificed for
-/// mana, can't also be tapped for waterbend (CR 118.3, 701.67a).
+/// mana, can't also be tapped for waterbend (CR 118.3, 701.67a). Those that don't untap are last.
 fn tappable(g: &Game, p: PlayerId, source: Option<ObjectId>, taps_source: bool) -> Vec<ObjectId> {
     let sources = crate::mana_abilities::mana_sources(g, p, None);
     let mana_made = |id: ObjectId| {
@@ -233,6 +233,7 @@ fn tappable(g: &Game, p: PlayerId, source: Option<ObjectId>, taps_source: bool) 
     free.sort_by_key(|c| Some(*c) == source);
     makers.sort_by_key(|c| mana_made(*c));
     free.append(&mut makers);
+    free.sort_by_key(|c| g.doesnt_untap(*c));
     free
 }
 
@@ -427,7 +428,11 @@ pub(crate) fn choose_tapped(
     let cands = tappable(g, p, src, cost.has_tap());
     let most = n.min(cands.len());
     let rest = |tapped: usize| paid_so(cost, 0, (n - tapped) as u32);
-    let with = |g: &Game, pool: &[ObjectId], k: usize| payable(g, &rest(k), to_tap(pool, k));
+    let with = |g: &Game, pool: &[ObjectId], k: usize| {
+        let (left, price) = payable(g, &rest(k), to_tap(pool, k))?;
+        let price = price.with_tapped(g, &left);
+        Some((left, price))
+    };
     let mut tapped: Option<Vec<ObjectId>> = None;
     if most > 0 {
         let chosen = g.ask(

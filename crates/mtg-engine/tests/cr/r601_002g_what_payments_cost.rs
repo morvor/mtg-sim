@@ -591,6 +591,50 @@ fn a_land_that_wont_untap_is_a_price() {
 }
 
 #[test]
+fn a_permanent_that_doesnt_untap_is_a_price() {
+    cr!("601.2g", "502.3", "605.3a");
+    interp!(
+        "automatic-mana-payment",
+        "what-stays-pays-before-a-treasure"
+    );
+    let kept = |name: &str| format!("leave {name} tapped in your next untap step");
+    // "This artifact doesn't untap during your untap step." "{T}: Add {C}{C}{C}." And "This land
+    // doesn't untap during your untap step." "{T}: Add one mana of any color."
+    for (name, cost, other, does) in [
+        ("Mana Vault", "{1}", "Lotus Petal", "sacrifice Lotus Petal"),
+        ("Forsaken City", "{W}", "Caves of Koilos", CAVES),
+    ] {
+        for k in [0, 1] {
+            let mut t = main_phase(&[name, other]);
+            let id = t.named_on_battlefield(name)[0];
+            assert_eq!(pay(&mut t, cost, k), [&kept(name), does]);
+            t.advance_to(P1, Step::Upkeep);
+            t.advance_to(P0, Step::Upkeep);
+            assert_eq!(t.obj_now(id).tapped, k == 0, "{name}");
+        }
+        // Lands that untap do without.
+        let mut t = main_phase(&[name, "Plains", "Plains"]);
+        let id = t.named_on_battlefield(name)[0];
+        assert_eq!(pay(&mut t, cost, 0), [""; 0], "{name}");
+        assert!(!t.obj_now(id).tapped, "{name}");
+    }
+    // "Nonbasic lands don't untap during their controllers' untap steps."
+    let caves = format!("{CAVES} and {}", kept("Caves of Koilos"));
+    for k in [0, 1] {
+        let mut t = main_phase(&["Back to Basics", "Tundra", "Caves of Koilos"]);
+        assert_eq!(pay(&mut t, "{W}", k), [kept("Tundra"), caves.clone()]);
+        assert_eq!(t.life(P0), 20 - k as i32);
+        t.advance_to(P1, Step::Upkeep);
+        t.advance_to(P0, Step::Upkeep);
+        let tapped = ["Tundra", "Caves of Koilos"].map(|name| {
+            let id = t.named_on_battlefield(name)[0];
+            t.obj_now(id).tapped
+        });
+        assert_eq!(tapped, [k == 0, k == 1]);
+    }
+}
+
+#[test]
 fn a_land_that_is_returned_or_given_away_is_a_price() {
     cr!("601.2g", "605.3a", "502.3", "603.7a");
     interp!(

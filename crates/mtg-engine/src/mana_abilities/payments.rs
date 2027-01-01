@@ -178,7 +178,7 @@ fn cost_alone(g: &Game, p: PlayerId, kinds: &Kinds, s: &ManaSource) -> String {
         (by, h.amount, h.damage)
     });
     let later = match &s.ability.kind {
-        AbilityKind::Activated(act) => later::of(g.obj(s.obj), &act.body.effect),
+        AbilityKind::Activated(act) => later::of(g, g.obj(s.obj), act),
         _ => None,
     };
     let own = (s.sacrifices() || later.is_some()).then(|| kinds.of(g, s.obj));
