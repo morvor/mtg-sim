@@ -3465,11 +3465,6 @@ All S, and older than the item.
   reference's input has a fixed number and kind, so groups with Spark Double, Moritte of the Frost, Dominion Saboteur or Undercover Operative are counted as
   skipped (`crates/mtg-replace-compare/README.md`). The number for the choice made could be taken from the log once the copy is chosen.
 
-## Left by rulesguru-6 (Dec 30)
-
-- **Eight questions not fetched**: 6477, 6514, 6670, 6886, 7167, 7233, 7419 and 7758 (the site refused further requests, HTTP 429). They stay
-  `open` in `docs/rulesguru/index.tsv` and in batch `rg-11`; how to ask for them: `docs/agents/items/rulesguru.md`.
-
 ## Left by mana-payment-question (Dec 30, reviewed Jan 1)
 
 - **What convoke, improvise and delve pay is settled before the payments are offered** (S-M): the player is asked first what to tap or exile, then which
@@ -3611,3 +3606,24 @@ Each was worked out by an investigator and checked by a skeptic against the CR, 
   rulings of Solemnity, Suncleanser, Blightbeetle and Blossombind let a player choose a replacement that can't be carried out, and have to be named).
 - Entries and tests without an engine change: Koh, the Face Stealer (98%); Corpse Augur with dredge (90%); Savage Beating outside combat (75%; its row says `out-of-scope`); Arena of Glory under Damping Sphere (95%); a note for The Madcap Jester; and
   Dunks' post in `impossible-choice-options-not-offered` and `unenterable-aura-not-chosen` quoted whole (D 3mfdd6vejtk24: "That seems like an oversight to me that we should fix").
+
+## Left by rulesguru-7, second half (Jan 1)
+
+- **The hidden-cards property leaves out the face-down components of a face-up merged permanent** (XS; older; `crates/mtg-api/src/hidden.rs`, `hidden_variant`).
+  It exchanges the cards of face-down permanents, spells and exiled cards with cards of a library and looks whether anything a player is shown changes, but
+  doesn't do so for a card that lies face down under one that mutated onto it, so it wouldn't notice if that card were shown.
+
+## Found by deep-review-jan1-a (Jan 1), older than the item
+
+- **A copy of Metamorphic Alteration makes no copies** (613.2a, 613.8a): Metamorphic Alteration's effect is a static ability's copy effect. `static_copy.rs` (`collect`) looks for such abilities before any copy effect is applied, so a permanent that
+  has one only from a copy effect makes none. Tried: Copy Enchantment enters as a copy of Metamorphic Alteration, the chosen creature is Hill Giant, it enchants Serra Angel: the Angel stays Serra Angel and should be Hill Giant. The copy effect that gives the
+  ability has to be applied first (613.8a: it changes the existence of the other), with the later timestamp of `copied-static-ability-timestamped-from-the-copy-effect`. The same goes for Paleontologist's Pick-Axe // Dinosaur Headdress. The layer
+  export (`layers_export.rs`) has to follow.
+- **Three places take a static ability's timestamp from its object or the copy effect only** (613.7a; `GameObject::statics_timestamp`): the power a creature crews, saddles or stations with (`kw/crew.rs`), who controls a player who is searching (`player_control.rs`) and whose
+  Opposition Agent takes a card found (`cast_rules.rs`). An ability an effect granted, or one in a text box got in an exchange, is as new as that effect in the layers and for hand sizes, and as old as its object there. It shows only with two such effects at once, one of them moved by
+  Exchange of Words, say. `ActiveStatics::customs` and `rules` would have to carry the timestamp that `collect_statics` works out for the others.
+
+## Left by deep-review-jan1-a (reported, not in its landing)
+- `crates/mtg-layers-ref`, found by reading, not by a run: an object has static abilities from a "full text" effect (612.6) and another granted to it later. When the
+  object gets a new timestamp, the second sentence of 613.7a keeps their order, but the reference seems to put the granted one first. No real card known to show it. For a
+  clean-room agent (rule numbers and the crate only).

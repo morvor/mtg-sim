@@ -250,7 +250,7 @@ fn search_controller(g: &Game, p: PlayerId) -> Option<PlayerId> {
                 && g.are_opponents(*c, p)
                 && g.player(*c).in_game()
         })
-        .max_by_key(|(s, _, _)| g.obj(*s).timestamp)
+        .max_by_key(|(s, _, _)| g.obj(*s).statics_timestamp())
         .map(|(_, c, _)| *c)
 }
 

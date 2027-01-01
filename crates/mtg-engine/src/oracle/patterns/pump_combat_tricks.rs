@@ -28,7 +28,8 @@ use super::statics::{granted_abilities, mask_quotes};
 use super::EffectPattern;
 use crate::ability::*;
 use crate::oracle::effects::{
-    duration_suffix, keyword_mods, object_ref, parse_clause, parse_pt_mod, Builder,
+    duration_suffix, in_your_graveyard, keyword_mods, object_ref, parse_clause, parse_pt_mod,
+    Builder,
 };
 use crate::oracle::phrases::*;
 use crate::oracle::statics::parse_value_phrase;
@@ -727,7 +728,7 @@ fn with_counters_on_it(s: &str) -> Option<Vec<(CounterKind, Value)>> {
 fn return_to_battlefield(l: &str, b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("return ")?;
     let names_source = r.starts_with('~');
-    let (what, tail) = object_ref(r, b)?;
+    let (mut what, tail) = object_ref(r, b)?;
     // What returns must be findable where it is: the source, the object of a dies
     // trigger (CR 400.7e), or a target card in a graveyard. (A permanent exiled earlier
     // in the same effect is a new object in exile, CR 400.7; that's another pattern's.)
@@ -746,11 +747,11 @@ fn return_to_battlefield(l: &str, b: &mut Builder) -> Option<Effect> {
     if !ok {
         return None;
     }
-    let tail = tail.trim();
-    let tail = tail
-        .strip_prefix("from your graveyard")
-        .map(str::trim_start)
-        .unwrap_or(tail);
+    let mut tail = tail.trim();
+    if let Some(r) = tail.strip_prefix("from your graveyard") {
+        what = in_your_graveyard(what);
+        tail = r.trim_start();
+    }
     let mut t = tail.strip_prefix("to the battlefield")?.trim_start();
     let mut d = Destination::battlefield().under_your_control();
     loop {

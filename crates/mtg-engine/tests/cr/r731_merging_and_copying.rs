@@ -16,7 +16,7 @@ use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
 use mtg_engine::*;
-use KeywordKind::{Defender, Flying, Haste, Lifelink, Protection, Reach, Trample, Vigilance};
+use KeywordKind::{Defender, Flying, Haste, Lifelink, Protection, Reach, Trample, Vigilance, Ward};
 
 /// Runs `effect` as `p`'s, with `targets` in slots 0, 1, ....
 fn run(t: &mut TestGame, p: PlayerId, effect: Effect, targets: &[ObjectId]) {
@@ -31,7 +31,7 @@ fn run(t: &mut TestGame, p: PlayerId, effect: Effect, targets: &[ObjectId]) {
 /// The permanent's name, power and toughness, and those of these keywords it has.
 fn looks(t: &TestGame, id: ObjectId) -> (String, (i32, i32), Vec<KeywordKind>) {
     let of_interest = [
-        Defender, Flying, Haste, Lifelink, Protection, Reach, Trample, Vigilance,
+        Defender, Flying, Haste, Lifelink, Protection, Reach, Trample, Vigilance, Ward,
     ];
     let has = |k: &KeywordKind| t.obj(id).has_keyword(*k);
     let name = t.obj(id).chars.name.to_string();
@@ -312,6 +312,189 @@ fn a_face_down_component_under_a_face_up_one_contributes_no_abilities() {
     t.g.recompute();
     let both = expect("Gemrazer", (4, 4), &[Flying, Reach, Trample, Vigilance]);
     assert_eq!(looks(&t, bears), both);
+}
+
+/// P0's card, a face-down creature: cast for its disguise cost, cloaked or manifested.
+fn face_down_by(t: &mut TestGame, way: &str, name: &str) -> ObjectId {
+    let put = |t: &mut TestGame, action| {
+        let card = t.library_top(P0, name);
+        let (who, what, n) = (PlayerRef::You, Sel::None, Value::c(1));
+        let effect = Effect::KeywordAction {
+            action,
+            who,
+            what,
+            n,
+        };
+        run(t, P0, effect, &[]);
+        card
+    };
+    let card = match way {
+        "disguise" => {
+            let card = t.hand(P0, name);
+            t.lands(P0, "Wastes", 3);
+            let disguise = CastMethod::FaceDown(KeywordKind::Disguise);
+            t.cast(P0, card).method(disguise).go();
+            t.resolve_all();
+            card
+        }
+        "cloak" => put(t, KeywordAction::Cloak),
+        _ => put(t, KeywordAction::Manifest),
+    };
+    let id = t.g.current(card);
+    assert!(t.obj(id).face_down && t.on_battlefield(id), "{way}");
+    id
+}
+
+/// A card that was cast for its disguise cost or cloaked is a "2/2 face-down creature card with
+/// ward {2}" while it's face down (702.168a, 701.58a), so the ward is the one ability it gives
+/// the permanent from under a face-up component. A manifested one has none to give.
+#[test]
+fn a_disguised_or_cloaked_component_under_a_face_up_one_gives_its_ward() {
+    cr!("702.140e", "731.2e", "708.2", "702.168a", "701.58a", "701.40a");
+    interp!("a-disguised-or-cloaked-component-gives-ward");
+    // "Vigilance; Disguise {R/W}{R/W}; When this creature is turned face up, create two tapped
+    // 1/1 white Dog creature tokens."
+    for (way, ward) in [("disguise", true), ("cloak", true), ("manifest", false)] {
+        let mut t = TestGame::new(2);
+        let walker = face_down_by(&mut t, way, "Dog Walker");
+        assert_eq!(t.obj(walker).has_keyword(Ward), ward, "{way}");
+        mutate_with(&mut t, P0, "Gemrazer", walker, true);
+        // (`base` is what the comparison with the layer reference takes as printed.)
+        assert_eq!(t.obj(walker).base.abilities.len(), 4 + ward as usize);
+        let keywords: &[KeywordKind] = if ward {
+            &[Reach, Trample, Ward]
+        } else {
+            &[Reach, Trample]
+        };
+        // A copiable value (708.2): a copy has it too.
+        let copy = token_copy(&mut t, P0, walker);
+        for id in [walker, copy] {
+            assert_eq!(looks(&t, id), expect("Gemrazer", (4, 4), keywords), "{way}");
+            let abilities = t.obj(id).copiable.abilities.len();
+            assert_eq!(abilities, 4 + ward as usize, "{way}");
+            // P1 can't pay {2} for their Lightning Bolt.
+            let bolt = t.hand(P1, "Lightning Bolt");
+            t.lands(P1, "Mountain", 1);
+            t.cast(P1, bolt).target(id).go();
+            t.resolve_all();
+            assert!(t.in_graveyard(P1, "Lightning Bolt"));
+            assert_eq!(t.obj(id).damage, if ward { 0 } else { 3 }, "{way}");
+        }
+    }
+}
+
+/// A face-down creature that becomes a copy of another stays what it is (708.10), and so does
+/// what it gives the permanent under a face-up component: the ward, and nothing of the copy.
+#[test]
+fn a_copy_effect_on_a_cloaked_creature_shows_only_its_ward_under_a_face_up_one() {
+    cr!("708.10", "731.2e", "702.140e", "701.58a");
+    interp!("a-disguised-or-cloaked-component-gives-ward");
+    for (way, ward) in [("disguise", true), ("cloak", true), ("manifest", false)] {
+        let mut t = TestGame::new(2);
+        let walker = face_down_by(&mut t, way, "Dog Walker");
+        let angel = t.battlefield(P1, "Serra Angel");
+        let become_copy = Effect::BecomeCopy {
+            what: Sel::Target(0),
+            of: Sel::Target(1),
+            duration: Duration::Permanent,
+        };
+        run(&mut t, P0, become_copy, &[walker, angel]);
+        let own: &[KeywordKind] = if ward { &[Ward] } else { &[] };
+        assert_eq!(looks(&t, walker), expect("", (2, 2), own), "{way}");
+        mutate_with(&mut t, P0, "Gemrazer", walker, true);
+        let keywords = [&[Reach, Trample], own].concat();
+        let gemrazer = expect("Gemrazer", (4, 4), &keywords);
+        assert_eq!(looks(&t, walker), gemrazer, "{way}");
+        let abilities = t.obj(walker).copiable.abilities.len();
+        assert_eq!(abilities, 4 + ward as usize, "{way}");
+        // Turned face up with the permanent, the card is the copy.
+        assert!(turn_face_down(&mut t.g, walker) && turn_face_up(&mut t.g, walker, false));
+        t.g.recompute();
+        let both = expect("Gemrazer", (4, 4), &[Flying, Reach, Trample, Vigilance]);
+        assert_eq!(looks(&t, walker), both, "{way}");
+    }
+}
+
+/// The disguise or cloak effect works while the card is face down and ends as it's turned face up
+/// (702.168a, 701.58a). A component that is turned face down with the permanent later has no
+/// listed characteristics (708.2a), while one that was face down already keeps its own: only the
+/// face-up components are turned face down (731.2f).
+#[test]
+fn a_disguised_components_ward_ends_as_its_turned_face_up() {
+    cr!("731.2f", "708.2a", "701.58a", "702.168a");
+    interp!("a-disguised-or-cloaked-component-gives-ward");
+    let heron = |keywords| expect("Dreamtail Heron", (3, 4), keywords);
+    for way in ["disguise", "cloak"] {
+        // Gemrazer goes under the face-down creature, which is then turned face up (every
+        // component with it) and down again.
+        let mut t = TestGame::new(2);
+        let walker = face_down_by(&mut t, way, "Dog Walker");
+        mutate_with(&mut t, P0, "Gemrazer", walker, false);
+        assert_eq!(looks(&t, walker), expect("", (2, 2), &[Ward]), "{way}");
+        assert!(turn_face_up(&mut t.g, walker, false));
+        t.g.recompute();
+        let up = expect("Dog Walker", (3, 1), &[Reach, Trample, Vigilance]);
+        assert_eq!(looks(&t, walker), up, "{way}");
+        assert!(turn_face_down(&mut t.g, walker));
+        t.g.recompute();
+        assert_eq!(looks(&t, walker), expect("", (2, 2), &[]), "{way}");
+        mutate_with(&mut t, P0, "Dreamtail Heron", walker, true);
+        assert_eq!(looks(&t, walker), heron(&[Flying]), "{way}");
+
+        // Gemrazer goes on top of it, and the permanent is turned face down: the card that was
+        // face down already still has its ward, which shows under the next face-up component.
+        let mut t = TestGame::new(2);
+        let walker = face_down_by(&mut t, way, "Dog Walker");
+        mutate_with(&mut t, P0, "Gemrazer", walker, true);
+        assert!(turn_face_down(&mut t.g, walker));
+        t.g.recompute();
+        assert_eq!(looks(&t, walker), expect("", (2, 2), &[]), "{way}");
+        mutate_with(&mut t, P0, "Dreamtail Heron", walker, true);
+        assert_eq!(looks(&t, walker), heron(&[Flying, Ward]), "{way}");
+    }
+}
+
+/// A face-down component's own "whenever this creature mutates" doesn't trigger, and it isn't
+/// turned face up as a face-up one goes on top of it (731.2e). It is as the whole permanent is
+/// (731.2f). Leaving the battlefield face down, it's revealed (708.9).
+#[test]
+fn a_face_down_component_stays_what_it_is_until_the_permanent_turns_or_leaves() {
+    cr!("731.2e", "731.2f", "702.140d", "708.2", "708.9", "731.3");
+    use mtg_engine::events::Event;
+    for leaves in [true, false] {
+        let mut t = TestGame::new(2);
+        // "Whenever a permanent you control is turned face up, draw a card."
+        t.battlefield(P0, "Secret Plans");
+        t.library_top(P0, "Island");
+        let forest = t.graveyard(P0, "Forest");
+        // "Whenever this creature mutates, return target permanent card from your graveyard to
+        // your hand."
+        let lurker = face_down_by(&mut t, "manifest", "Boneyard Lurker");
+        mutate_with(&mut t, P0, "Gemrazer", lurker, true);
+        assert_eq!(looks(&t, lurker).0, "Gemrazer");
+        assert_eq!(t.hand_size(P0), 0, "no draw and nothing returned");
+        if leaves {
+            t.g.destroy(lurker, None);
+            t.settle();
+            for card in ["Gemrazer", "Boneyard Lurker"] {
+                assert!(t.in_graveyard(P0, card), "{card}");
+            }
+            let revealed = t
+                .turn_events
+                .iter()
+                .filter(|e| matches!(e, Event::Custom { name, .. } if name == facedown::REVEALED));
+            assert_eq!(revealed.count(), 1);
+            continue;
+        }
+        assert!(turn_face_down(&mut t.g, lurker) && turn_face_up(&mut t.g, lurker, false));
+        t.g.recompute();
+        t.g.flush_events();
+        t.resolve_all();
+        assert_eq!(t.hand_size(P0), 1, "the Island");
+        t.answer_targets(P0, &[Entity::Object(forest)]);
+        mutate_with(&mut t, P0, "Auspicious Starrix", lurker, true);
+        assert!(!t.in_graveyard(P0, "Forest"));
+    }
 }
 
 /// A copy has either side of a flip card as its own status says (707.3), with the abilities of

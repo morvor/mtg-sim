@@ -202,6 +202,7 @@ fn ertais_meddling_on_a_face_down_spell() {
         "Ertai's Meddling",
         "If Ertai's Meddling is used to copy a spell being cast face down due to Morph ability, the spell will create a face up, 2/2, colorless, nameless creature with no text."
     );
+    interp!("a-copy-of-a-face-down-spell-is-face-up");
     supported("Grinning Demon");
     let mut t = TestGame::new(2);
     t.set_step(P1, Step::PrecombatMain);
