@@ -10,6 +10,7 @@
 //! values (CR 709.5, 709.5b): [`Characteristics::printed`] carries the halves, and the locks
 //! apply after copy effects according to each permanent's own designations.
 
+use crate::ability::{AbilityDef, CardPart};
 use crate::card::{CardDef, Layout, PrintedCard};
 use crate::casting::Illegal;
 use crate::decision::{Action, SpecialAction};
@@ -126,15 +127,16 @@ pub fn except_colors(
     values.printed = Some(PrintedCard(Arc::new(card)));
 }
 
-/// Removes from the characteristics `c` of a Room permanent the name, mana cost and rules
-/// text of each locked half (CR 709.5): it has the combined characteristics of its
-/// unlocked halves. Its types are the shared type line (CR 709.5a). What it has from
-/// elsewhere, a copy effect's exceptions, is kept: abilities, a name of its own (Absorbing Man
-/// as a copy of a Room) and colors ([`except_colors`]).
-fn remove_locked_halves(c: &mut Characteristics, card: &CardDef, u: [bool; 2]) {
-    if card.faces.len() != 2 {
+/// The shared type line's static abilities remove the name, mana cost and rules text of each
+/// locked half of a Room permanent (CR 709.5): from its characteristics `c`, if they're a Room's,
+/// with the unlocked designations `u`. It has the combined characteristics of its unlocked
+/// halves, and its types are the shared type line (CR 709.5a). What it has from elsewhere, a copy
+/// effect's exceptions, is kept: a name of its own (Absorbing Man as a copy of a Room) and colors
+/// ([`except_colors`]). Its abilities are left to [`crate::card_parts`].
+pub(crate) fn remove_locked_halves(c: &mut Characteristics, u: [bool; 2]) {
+    let Some(card) = room_of(c) else {
         return;
-    }
+    };
     let halves: Vec<&Characteristics> = (0..2)
         .filter(|i| u[*i])
         .map(|i| &card.faces[i].chars)
@@ -166,24 +168,6 @@ fn remove_locked_halves(c: &mut Characteristics, card: &CardDef, u: [bool; 2]) {
         .fold(c.color_indicator.unwrap_or(ColorSet::NONE), |acc, h| {
             acc.union(h.colors)
         });
-    // The halves' abilities come first, the left half's then the right half's (as in the
-    // combined characteristics, CR 709.4c), in the same order when copied.
-    let n = [
-        card.faces[0].chars.abilities.len(),
-        card.faces[1].chars.abilities.len(),
-    ];
-    if c.abilities.len() >= n[0] + n[1] {
-        let rest = c.abilities.split_off(n[0] + n[1]);
-        let right = c.abilities.split_off(n[0]);
-        let left = std::mem::take(&mut c.abilities);
-        if u[0] {
-            c.abilities.extend(left);
-        }
-        if u[1] {
-            c.abilities.extend(right);
-        }
-        c.abilities.extend(rest);
-    }
     c.rules_text = Arc::from(
         halves
             .iter()
@@ -192,26 +176,6 @@ fn remove_locked_halves(c: &mut Characteristics, card: &CardDef, u: [bool; 2]) {
             .join("\n//\n")
             .as_str(),
     );
-}
-
-/// The shared type line's static abilities remove the name, mana cost and rules text of
-/// each locked half of a Room permanent (CR 709.5). They're part of its copiable values,
-/// so they apply to a copy of a Room according to the copy's own unlocked designations
-/// (CR 709.5b). Called as characteristics are computed, after copy effects.
-pub fn apply_locks(g: &mut Game, live: &[ObjectId]) {
-    for id in live {
-        let o = &g.objects[id.0 as usize];
-        if o.zone != Zone::Battlefield || o.face_down {
-            continue;
-        }
-        let Some(card) = room_of(&o.chars) else {
-            continue;
-        };
-        let u = unlocked(g, *id);
-        let mut c = std::mem::take(&mut g.objects[id.0 as usize].chars);
-        remove_locked_halves(&mut c, &card, u);
-        g.objects[id.0 as usize].chars = c;
-    }
 }
 
 /// Gives a Room permanent the unlocked designation of `half`, as `by` unlocks it
@@ -246,19 +210,16 @@ pub fn unlock(g: &mut Game, id: ObjectId, half: usize, by: PlayerId) -> bool {
     true
 }
 
-/// The timestamp of a static ability `uid` of a Room permanent's half that was unlocked
+/// The timestamp of a static ability `a` of a Room permanent's half that was unlocked
 /// after the permanent entered: the half's abilities begin to apply as it's unlocked, so
 /// their effects are ordered from then (Roaring Furnace // Steaming Sauna's ruling;
 /// `interp!("room-door-unlock-timestamp")`). `None` for other abilities.
-pub fn door_timestamp(g: &Game, id: ObjectId, uid: u64) -> Option<Timestamp> {
+pub fn door_timestamp(g: &Game, id: ObjectId, a: &AbilityDef) -> Option<Timestamp> {
     let at = g.special.rooms.unlocked_at.get(&id)?;
-    let card = room_card(g, id)?;
-    let half = card
-        .faces
-        .iter()
-        .take(2)
-        .position(|f| f.chars.abilities.iter().any(|a| a.uid == uid))?;
-    Some(at[half]).filter(|ts| *ts > 0)
+    let Some(CardPart::Half(half)) = a.part else {
+        return None;
+    };
+    Some(at[usize::from(half)]).filter(|ts| *ts > 0)
 }
 
 /// Removes the unlocked designation of `half` (CR 709.5g). Returns false if that half

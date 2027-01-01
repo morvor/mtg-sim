@@ -396,9 +396,9 @@ pub fn exchange_mods(
         return None;
     }
     let text = |o: crate::types::ObjectId| {
-        let c = &g.obj(o).copiable;
+        let c = crate::card_parts::values_in_use(g, o);
         Modification::SetText {
-            abilities: c.abilities.clone(),
+            abilities: c.abilities,
             text: SmolStr::new(&*c.rules_text),
         }
     };

@@ -235,12 +235,15 @@ impl EntryOrder {
     /// two or more permanents entering whose effects use something up, or whose effects
     /// reach beyond themselves while one of them may change the game as it's applied (see
     /// the module docs). `changed`: for each move, the control-changing effects already
-    /// applied to it.
+    /// applied to it. `alike`: the tokens among them that are alike, to which the same effects
+    /// apply (none, if none does to the first: they're those from other permanents and the
+    /// tokens' own).
     pub(crate) fn new(
         g: &mut Game,
         moves: &[MoveEv],
         order: &[usize],
         changed: &[Option<ControllerChanged>],
+        alike: &crate::alike_tokens::AlikeTokens,
     ) -> EntryOrder {
         let entering: Vec<usize> = order
             .iter()
@@ -252,7 +255,13 @@ impl EntryOrder {
         }
         let mut snaps: Vec<Option<Rc<EntrySnapshot>>> = vec![None; moves.len()];
         for i in &entering {
-            snaps[*i] = Some(g.entry_snapshot(&moves[*i], changed[*i].as_ref()));
+            let first = (alike.like(*i))
+                .filter(|f| changed[*f].is_none() && changed[*i].is_none())
+                .and_then(|f| snaps[f].as_ref()?.for_one_like_it(moves[*i].obj));
+            snaps[*i] = Some(match first {
+                Some(s) => s,
+                None => g.entry_snapshot(&moves[*i], changed[*i].as_ref()),
+            });
         }
         let mut by_player: Vec<(PlayerId, Vec<usize>)> = Vec::new();
         for i in entering {
@@ -306,6 +315,13 @@ impl EntryOrder {
     /// event was proposed, to apply them with (`Game::replace_entering`).
     pub(crate) fn snapshot(&self, i: usize) -> Option<Rc<EntrySnapshot>> {
         self.snaps.get(i).cloned().flatten()
+    }
+
+    /// Whether the object of move `i` enters along with others and no effect was found that
+    /// would modify how.
+    pub(crate) fn unmodified(&self, i: usize) -> bool {
+        self.snapshot(i)
+            .is_some_and(|s| s.effects().next().is_none())
     }
 
     /// The move whose replacement effects are applied in the place of move `slot` (the next

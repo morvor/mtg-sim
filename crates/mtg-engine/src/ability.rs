@@ -64,6 +64,21 @@ pub struct AbilityDef {
     /// For abilities linked by CR 607: abilities on the same object with the same
     /// non-zero `link` share data (e.g. "exiled with this").
     pub link: u16,
+    /// The part of its card it's in, if a permanent can be without that part
+    /// ([`crate::card_parts`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<CardPart>,
+}
+
+/// A part of a card that a permanent can be without ([`crate::card_parts`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CardPart {
+    /// The left (0) or right (1) half of a card with a shared type line (CR 709.5).
+    Half(u8),
+    /// The top half of a flip card: its normal characteristics (CR 710.1a).
+    Unflipped,
+    /// The bottom half of a flip card: its alternative characteristics (CR 710.1b).
+    Flipped,
 }
 
 /// As derived, except that the uid is left out inside [`without_ability_uids`].
@@ -74,6 +89,7 @@ impl std::fmt::Debug for AbilityDef {
             kind,
             text,
             link,
+            part,
         } = self;
         let mut d = f.debug_struct("AbilityDef");
         if UIDS_HIDDEN.with(|h| h.get()) {
@@ -84,18 +100,14 @@ impl std::fmt::Debug for AbilityDef {
         d.field("kind", kind)
             .field("text", text)
             .field("link", link)
+            .field("part", part)
             .finish()
     }
 }
 
 impl AbilityDef {
     pub fn new(kind: AbilityKind, text: impl Into<String>) -> Arc<AbilityDef> {
-        Arc::new(AbilityDef {
-            uid: next_ability_uid(),
-            kind,
-            text: text.into(),
-            link: 0,
-        })
+        AbilityDef::with_link(kind, text, 0)
     }
     pub fn with_link(kind: AbilityKind, text: impl Into<String>, link: u16) -> Arc<AbilityDef> {
         Arc::new(AbilityDef {
@@ -103,6 +115,7 @@ impl AbilityDef {
             kind,
             text: text.into(),
             link,
+            part: None,
         })
     }
     pub fn keyword(&self) -> Option<&Keyword> {
@@ -434,6 +447,7 @@ pub fn is_triggered_mana_ability(trigger: &TriggerCond, body: &Body) -> bool {
             // "its controller may add an additional {U}" (Snowfall): optional mana, or
             // mana depending on a condition ("If that Island is snow, ... instead").
             Effect::May { effect, .. } => could_add_mana(effect),
+            Effect::PersistentMana(effect) | Effect::CombatMana(effect) => could_add_mana(effect),
             Effect::If {
                 then, otherwise, ..
             } => could_add_mana(then) || could_add_mana(otherwise),

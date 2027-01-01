@@ -706,6 +706,7 @@ impl Game {
             }
         }
         // Spells.
+        let mut gone = crate::card_gone::CardGone::default();
         for c in self.castable_zone_cards(p) {
             for opt in self.cast_options(p, c) {
                 let action = Action::Cast {
@@ -714,7 +715,7 @@ impl Game {
                 };
                 // Several ways with the same method (with different permissions or faces)
                 // are one action: the player chooses among them as they cast it.
-                if !out.contains(&action) && self.can_begin_cast(p, c, &opt) {
+                if !out.contains(&action) && self.can_begin_cast_with(p, c, &opt, true, &mut gone) {
                     out.push(action);
                 }
             }
@@ -1283,6 +1284,19 @@ impl Game {
         opt: &CastOption,
         targets: bool,
     ) -> bool {
+        self.can_begin_cast_with(p, card, opt, targets, &mut Default::default())
+    }
+
+    /// [`Game::can_begin_cast_checking`], with the copy of the game `gone` for the cards
+    /// considered in one position.
+    fn can_begin_cast_with(
+        &self,
+        p: PlayerId,
+        card: ObjectId,
+        opt: &CastOption,
+        targets: bool,
+        gone: &mut crate::card_gone::CardGone,
+    ) -> bool {
         // Judged as the spell it would be on the stack (CR 601.3e).
         let chars = Arc::new(crate::spell_preview::spell_characteristics(
             self, p, card, opt,
@@ -1308,26 +1322,9 @@ impl Game {
         // If it isn't possible as things are, it may be once the card has left its zone (a
         // creature that's bigger with fewer cards in its controller's hand).
         self.can_propose(self, p, card, opt, targets, &chars)
-            || self
-                .with_card_gone(card)
-                .is_some_and(|g| g.can_propose(self, p, card, opt, targets, &chars))
-    }
-
-    /// A copy of the game in which `card` has left the zone it would be cast from, if some
-    /// permanent or effect may be different then: as it is while the card is cast, so that the
-    /// next card of a library isn't revealed (CR 401.5).
-    fn with_card_gone(&self, card: ObjectId) -> Option<Game> {
-        let zone = self.obj(card).zone;
-        let read = matches!(zone, Zone::Hand(_) | Zone::Graveyard(_) | Zone::Library(_));
-        if !read || !crate::spell_preview::zones_read_in_play(self) {
-            return None;
-        }
-        let mut g = self.clone();
-        g.zone_list_mut(zone)?.retain(|c| *c != card);
-        g.special.casting += 1;
-        g.dirty = true;
-        g.recompute();
-        Some(g)
+            || crate::card_gone::judge(self, card, gone, |g| {
+                g.can_propose(self, p, card, opt, targets, &chars)
+            })
     }
 
     /// Whether the spell with the characteristics `chars` that `card` would be cast as with
@@ -1950,7 +1947,7 @@ impl Game {
                         };
                         self.obj(card).zone == Zone::Stack
                             || could(self)
-                            || self.with_card_gone(card).is_some_and(|g| could(&g))
+                            || crate::card_gone::judge(self, card, &mut Default::default(), could)
                     }
             })
             // "The next creature spell you cast this turn can be cast as though it had
@@ -4779,6 +4776,7 @@ impl Game {
                 by: p,
                 stack_obj: Some(id),
                 opening_hand: false,
+                inside: None,
             });
         }
         // CR 602.2b, 601.2b: how each Phyrexian symbol of the cost that will be paid
