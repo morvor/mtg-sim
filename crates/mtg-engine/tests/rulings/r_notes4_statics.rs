@@ -608,10 +608,10 @@ fn x_is_0_in_the_hand_for_feroz() {
     release_note!("Feroz, Ulgrotha's Warden", "8deb21cc");
     const FEROZ: &str = "Feroz, Ulgrotha's Warden";
     supported(FEROZ);
-    // {X}{X}; {X}{G}{G}; {4}{U}; an instant with {X}.
+    // {X}{X}; {X}{3}{G}, 4 with X = 0 and more with any other; {4}{U}; a sorcery with {X}.
     let names = [
         "Hangarback Walker",
-        "Hooded Hydra",
+        "Broodlord",
         "Mulldrifter",
         "Hill Giant",
         "Blaze",
@@ -633,12 +633,13 @@ fn x_is_0_in_the_hand_for_feroz() {
             })
             .expect("a choice of cards");
         assert_eq!(offered.contains(&e(cards[i])), can, "{}", names[i]);
-        // With X = 0 they have no counters, and die.
-        let there = can && names[i] == "Hill Giant";
-        assert_eq!(!t.named_on_battlefield(names[i]).is_empty(), there);
-        if can && !there {
-            assert!(t.in_graveyard(P0, names[i]));
+        // With X = 0 they have no counters: Hangarback Walker dies.
+        let there = t.named_on_battlefield(names[i]);
+        assert_eq!(there.len(), usize::from(can && i != 0), "{}", names[i]);
+        for o in there {
+            assert_eq!(t.pt(o), (3, 3));
         }
+        assert_eq!(t.in_graveyard(P0, names[i]), i == 0);
     }
 }
 
