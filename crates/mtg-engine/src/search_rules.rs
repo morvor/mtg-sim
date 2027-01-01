@@ -326,14 +326,19 @@ pub fn perform(g: &mut Game, spec: &SearchSpec, ctx: &mut Ctx) {
         // "Search your library ..., then shuffle": the library is shuffled even though the
         // player can't search it (Leonin Arbiter's ruling), unless they may choose whether
         // to search it ("you may search", "if you search your library this way, shuffle").
+        // So it is if the search is asked for no times (`SearchSpec::for_each`).
+        let told = !spec.for_each || spec.parts.iter().any(|s| g.eval_value(&s.count, &c) > 0);
         if spec.shuffle != SearchShuffle::No
             && !spec.optional
             && !spec.zones_optional
             && spec.zones.contains(&ZoneKind::Library)
-            && !can_search(g, p, owner, &c)
+            && (!told || !can_search(g, p, owner, &c))
             && !shuffles.contains(&owner)
         {
             shuffles.push(owner);
+        }
+        if !told {
+            continue;
         }
         if let Some(f) = search_one(g, spec, p, owner, &c) {
             founds.push(f);

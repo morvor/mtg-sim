@@ -478,6 +478,7 @@ fn a_card_found_and_left_in_the_library_isnt_found_again_by_the_same_search() {
             reveal: false,
             dests: vec![],
             shuffle: SearchShuffle::No,
+            for_each: false,
         }))
     };
     let mut t = TestGame::new(2);

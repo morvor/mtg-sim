@@ -39,6 +39,8 @@ in the trace whether both games did the same thing.
 A pass, on the other hand, must mean something. Besides a check that doesn't hold, a test fails when
 
 - an action, an attack or a block it asks for is never taken, or a target it gives is never asked for;
+- it expects the game to refuse something and nothing of the kind is refused (or the game refuses something else first), or what it tries
+  never came up: a card the player doesn't have, an ability of nothing in play, a target that is nothing, an answer to a question nobody asked;
 - an answer isn't one the question allows (the engine would quietly answer something else);
 - nothing of it is checked, unless everything it does happened, every question asked has its answer and every answer its question.
 
@@ -60,6 +62,40 @@ How an answer meant for XMage's question is read as one to ours (`scenario/tests
 - "Yes", "yes", a card: exile a card, from the hand, that one, where we ask to choose from the hand or graveyard at once.
 - An answer an AI player isn't given gets the likeliest one, which isn't always the AI's: it doesn't tap creatures to convoke beyond what the
   spell needs.
+- What is asked kind by kind (counters to move or remove) is one answer for each kind, in the order XMage's table of counters has them.
+- Damage divided with nothing said, where a test may leave choices open: lethal to each in turn as far as it goes, the rest to the first. Combat damage with nothing said: lethal to each blocker, the rest
+  to the player with trample, else to the first blocker.
+- X with no number, in a cost that names a card ("discard a card with mana value X"), is that card's.
+- "Yes", "yes" (or "no") to "sacrifice a permanent? If you don't, ... unless you discard a card" is whether to do either, then whether the
+  first, where every "yes" is followed by another such answer; otherwise each is the answer to one of the two.
+- "No", "no", "yes" to new targets for a copy are about its targets one by one, and to "search your library, hand, and/or graveyard" about the zones.
+- Whether to pay for each of several spells and abilities (Whirlwind Denial) is answered from the top of the stack down.
+- "Yes" to one of several other costs is the first of them. "No" to a kicker that can't be paid, which we don't ask about, is skipped.
+- An answer about one replacement effect that is named comes after those about another applied first.
+- What lets a card be cast ("Court", "Without paying mana cost") is skipped where we don't ask which, and where we ask for which type a card of two is
+  cast with nothing said, it's not the one a later card of the test needs.
+- "Then sacrifices the rest" is answered by what to keep. One answer names all the materials to craft with, if it's enough of them.
+- The order of triggers goes by their texts word for word first, and triggers of one text stay together; "enough" for an order of copies is skipped.
+- A creature tapped for convoke after "enough" still is. "Cast up to two" and the like are answered card by card. "No" to a card in hand takes the top one.
+- "Not on the stack" in a condition is about the spell, not about an ability of a permanent of that name.
+- A turn an effect ends before the step the test stops at goes on to that step of the next one, as XMage's does.
+
+What a test can ask for beyond playing cards (each with a case in `scenario/tests.rs` too):
+
+- *A refusal.* A test that expects an error is played only if the error is one the rules define: an action that can't be taken, a target
+  that can't be chosen. It passes if our game refuses that, and what was refused is taken back. Errors about the test's own words (a wrong
+  mode number, an answer left over) aren't played. An action is refused if the card or ability is there when it's tried (a card not in a
+  library, unless the player sees it on top), and so is the target it gives, if that's what's wrong with it. A choice is refused if the
+  player had it (or there was a target with nothing to choose from) and what they say is there, but isn't among what they can choose; an
+  answer that is merely left over isn't refused. Of the answers nobody asks for, those that go with a refused action are as expected and
+  the others stay open. `--trace` says what was refused.
+- *A turn taken back* (`rollbackTurns`): the game goes back to the snapshot of that turn's beginning, and what the test does after it is done there.
+- *Planes* (901): the plane is put face up in the command zone. *Companions* and what is chosen before the game begins: from the sideboard, by the
+  first answers; a color nobody chose is the one the deck needs.
+- *How many abilities* a permanent has, of a keyword or by the text: all of it if it ends with a period, otherwise its beginning.
+- A target "null" with a condition on the stack: for an ability the condition isn't checked, as XMage doesn't; for a spell it is.
+- A player given as a target who can't be one (hexproof) is left open, as an attack the rules don't allow: the checks say what comes of it.
+- A spell is cast face down or for bestow only if the test says so; "can be played" means in any way.
 
 An ability a test names by the beginning of its text is the one with that text, never another that only costs the same. "Can be played" means that it can be finished, targets, costs and all. A power and
 toughness of 0/0 is also how a test says that something has none (208.3).
@@ -77,7 +113,8 @@ say), and anything before the game starts or after it ends. Such a check doesn't
 `index.tsv` has a row for each test: `test` (path of the class below `org/mage/test`, `#`, method), `status`, `ref` (our test as
 `tests/<dir>/<file>.rs::<fn>` in `crates/mtg-engine`, a register entry as `interp:<id>`, or a gap's place) and `note`. `--index` rewrites
 the statuses the tool finds itself and keeps the ones a person gave as long as the test still fails. A note's part after `open: ` is the
-tool's too: what a passing test leaves open, by kind (`--trace` says what).
+tool's too: what a passing test leaves open, by kind (`--trace` says what). The rows of tests that XMage removed or renamed are dropped, and
+named as the index is written: if one has a `ref` or a note of ours, see where the test went.
 
 | Status | Meaning | Given by |
 |---|---|---|
@@ -95,4 +132,4 @@ tool's too: what a passing test leaves open, by kind (`--trace` says what).
 To triage a failure: derive the answer from the Comprehensive Rules, the Oracle texts and the rulings before deciding who is right, and
 never change an expected value to fit the engine. Fix an engine bug generally, with a test in our own words that cites the rules.
 
-Written against commit 81dbdc23 of XMage (Dec 23, 2026).
+Written against commit eedea43e of XMage (Dec 31, 2026).
