@@ -386,8 +386,11 @@ fn damage_to_several_opponents_is_prevented_separately_for_each() {
     interp!("prevention-additional-effect-once-for-unpreventable-damage");
     ruling!(
         "The Mindskinner",
-        "Damage dealt to an opponent by a source you control will be replaced only once with that opponent milling that many cards."
+        "Damage dealt to an opponent by a source you control will be replaced only once"
     );
+    // (The rest of it, "with that opponent milling that many cards", contradicts the card's
+    // text, "each opponent mills": docs/RULING_DISCREPANCIES.md.)
+    interp!("ruling-contradicting-oracle-gives-way");
     ruling!(
         "The Water Crystal",
         "each opponent mills eight more cards than originally instructed"

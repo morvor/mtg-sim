@@ -7,6 +7,7 @@ use crate::events::{Event, LookbackSnapshot, MoveCause};
 use crate::game::*;
 use crate::keywords::KeywordKind;
 use crate::library::Arrangement;
+use crate::mill_rules::Milled;
 use crate::object::*;
 use crate::replacement::*;
 use crate::types::*;
@@ -1626,7 +1627,7 @@ impl Game {
     /// Mills `n` cards (CR 701.17): puts the top N cards into the graveyard simultaneously.
     /// The milled cards an effect can find where they went (CR 701.17c).
     pub fn mill(&mut self, p: PlayerId, n: u32) -> Vec<ObjectId> {
-        self.mill_seen(p, n).0
+        self.mill_seen(p, n).found
     }
 
     /// [`Game::mill`], and the milled cards that a replacement effect revealed and put into a
@@ -1635,66 +1636,91 @@ impl Game {
     /// ask whether cards of some color, type or name were milled, but can't find the cards to
     /// do anything with them or to read their mana value ([`crate::zones::milled_out_of_sight`];
     /// register `milled-card-revealed-into-a-hidden-zone-still-counts`).
-    pub fn mill_seen(&mut self, p: PlayerId, n: u32) -> (Vec<ObjectId>, Vec<ObjectId>) {
+    pub fn mill_seen(&mut self, p: PlayerId, n: u32) -> Milled {
+        self.mill_together(&[(p, n)]).pop().unwrap_or_default()
+    }
+
+    /// Several players mill at the same time ("each opponent mills two cards", CR 608.2f):
+    /// each one's number is offered to the replacement effects, in the order given (APNAP order),
+    /// then all the cards are put into the graveyards at once. What each milled, as
+    /// [`Game::mill_seen`] returns it.
+    pub(crate) fn mill_together(&mut self, mills: &[(PlayerId, u32)]) -> Vec<Milled> {
         // CR 701.17d: replacement effects may change how many cards are milled.
-        let Some(n) = self.replace_action(crate::ability::ReplaceableAction::Mill, p, None, n)
-        else {
-            return (vec![], vec![]);
-        };
-        // CR 614.13b: cards entering the battlefield from the library aren't milled.
-        let lib: Vec<ObjectId> = self.players[p.idx()]
-            .library
+        let log = crate::replace_log::batch_begin();
+        let kind = crate::ability::ReplaceableAction::Mill;
+        let counts: Vec<u32> = mills
             .iter()
-            .copied()
-            .filter(|c| !self.entering.contains(c))
-            .collect();
-        let k = (n as usize).min(lib.len());
-        let top: Vec<ObjectId> = lib[lib.len() - k..].iter().rev().copied().collect();
-        let owner = p;
-        let moves = top
-            .iter()
-            .map(|c| MoveEv {
-                obj: *c,
-                to: Zone::Graveyard(owner),
-                pos: LibraryPosition::Top,
-                cause: MoveCause::Mill,
-                by: Some(p),
-                etb: EtbInfo::default(),
-                source: None,
+            // (Milling no cards isn't "would mill one or more cards", Bruvac the Grandiloquent
+            // and The Water Crystal.)
+            .map(|(p, n)| match n {
+                0 => 0,
+                _ => self.replace_action(kind, *p, None, *n).unwrap_or(0),
             })
             .collect();
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
+        let mut moves: Vec<MoveEv> = Vec::new();
+        // The part each move belongs to.
+        let mut parts: Vec<usize> = Vec::new();
+        for (i, ((p, _), n)) in mills.iter().zip(&counts).enumerate() {
+            // CR 614.13b: cards entering the battlefield from the library aren't milled. (Nor
+            // those another part has the same player mill.)
+            let lib: Vec<ObjectId> = self.players[p.idx()]
+                .library
+                .iter()
+                .copied()
+                .filter(|c| !self.entering.contains(c) && !moves.iter().any(|m| m.obj == *c))
+                .collect();
+            let k = (*n as usize).min(lib.len());
+            for c in lib[lib.len() - k..].iter().rev() {
+                moves.push(MoveEv {
+                    obj: *c,
+                    to: Zone::Graveyard(*p),
+                    pos: LibraryPosition::Top,
+                    cause: MoveCause::Mill,
+                    by: Some(*p),
+                    etb: EtbInfo::default(),
+                    source: None,
+                });
+                parts.push(i);
+            }
+        }
+        let top: Vec<ObjectId> = moves.iter().map(|m| m.obj).collect();
         let before = self.events.len();
-        let res: Vec<ObjectId> = self.move_objects(moves).into_iter().flatten().collect();
-        let seen: Vec<ObjectId> = res
-            .iter()
-            .filter(|c| matches!(self.obj(**c).zone, Zone::Library(_) | Zone::Hand(_)))
-            .filter_map(|c| self.obj(*c).prev)
-            .filter(|c| {
-                top.contains(c)
-                    && self.events[before.min(self.events.len())..]
-                        .iter()
-                        .any(|e| crate::reveal::is_reveal_of(e, *c))
-            })
-            .collect();
-        // CR 701.17c: a milled card is found in the zone it moved to, if that's a public
-        // zone (it may have been exiled instead of put into the graveyard).
-        let milled: Vec<ObjectId> = res
-            .iter()
-            .copied()
-            .filter(|c| {
-                !matches!(
-                    self.obj(*c).zone,
-                    Zone::Library(_) | Zone::Hand(_) | Zone::Outside(_) | Zone::Nowhere
-                )
-            })
-            .collect();
+        let moved = self.move_objects(moves);
+        let mut out = vec![Milled::default(); mills.len()];
+        for (new, i) in moved.into_iter().zip(parts) {
+            let Some(c) = new else { continue };
+            match self.obj(c).zone {
+                // Revealed and put into a hidden zone.
+                Zone::Library(_) | Zone::Hand(_) => {
+                    let seen = self.obj(c).prev.filter(|c| {
+                        top.contains(c)
+                            && self.events[before.min(self.events.len())..]
+                                .iter()
+                                .any(|e| crate::reveal::is_reveal_of(e, *c))
+                    });
+                    out[i].seen.extend(seen);
+                }
+                Zone::Outside(_) | Zone::Nowhere => {}
+                // CR 701.17c: a milled card is found in the zone it moved to, if that's a
+                // public zone (it may have been exiled instead of put into the graveyard).
+                _ => out[i].found.push(c),
+            }
+        }
         // Those revealed and put into a hidden zone were milled too ("whenever an opponent
         // mills one or more cards").
-        let cards: Vec<ObjectId> = milled.iter().chain(&seen).copied().collect();
-        if !cards.is_empty() {
-            self.emit(Event::Milled { player: p, cards });
+        for ((player, _), m) in mills.iter().zip(&out) {
+            let cards: Vec<ObjectId> = m.found.iter().chain(&m.seen).copied().collect();
+            if !cards.is_empty() {
+                self.emit(Event::Milled {
+                    player: *player,
+                    cards,
+                });
+            }
         }
-        (milled, seen)
+        crate::replace_log::followup_end(self, log);
+        out
     }
 
     // ------------------------------------------------------------------
@@ -2874,6 +2900,7 @@ impl Game {
             spec: Box::new(spec),
             count,
             source,
+            by_effect: !self.tokens_as_cost,
         });
         self.creation_choices = outer;
         let log = crate::replace_log::batch_end(&log);
@@ -2966,6 +2993,7 @@ impl Game {
                 spec: Box::new(spec),
                 count,
                 source,
+                by_effect: !self.tokens_as_cost,
             };
             let key: CreationKey = (creator, source, group);
             let k = match earlier_kinds.iter().position(|(c, _)| *c == key) {

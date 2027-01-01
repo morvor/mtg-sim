@@ -268,10 +268,9 @@ fn doubling_season_doesnt_double_counters_from_damage_on_either_side() {
 }
 
 /// The loyalty counter of a +1 ability's cost, which Vorinclex makes two: an effect puts them
-/// then, and Doubling Season applies (CR 614.16). The reference doesn't have that yet, so that
-/// event is skipped, with that reason; without Doubling Season it agrees.
+/// then, and Doubling Season applies (CR 614.16).
 #[test]
-fn a_cost_another_effect_changed_isnt_compared_with_doubling_season() {
+fn a_cost_another_effect_changed_agrees_with_doubling_season() {
     for season in [false, true] {
         let (_, recs) = capture("loyalty_cost", || {
             let mut t = TestGame::new(2);
@@ -291,38 +290,76 @@ fn a_cost_another_effect_changed_isnt_compared_with_doubling_season() {
             .map(|c| c.status)
             .filter(|s| !matches!(s, Status::Trivial))
             .collect();
-        let as_expected = |s: &Status| match s {
-            Status::Skipped(why) => season && why.contains("614.16"),
-            s => !season && matches!(s, Status::Agree),
-        };
         assert!(
-            !st.is_empty() && st.iter().all(as_expected),
+            !st.is_empty() && st.iter().all(|s| matches!(s, Status::Agree)),
             "{season}: {st:?}"
         );
     }
 }
 
-/// The same for the counters of a cost, of damage and of several players' damage at once: these
-/// scenarios wait for docs/agents/items/replace-ref-614-16.md, which has the sides agree.
-const WAITING_FOR_THE_END_OF_614_16: [&str; 5] = [
-    "doubling_season_and_vorinclex_with_a_loyalty_cost",
-    "doubling_season_and_vizier_of_remedies_with_combat_wither",
-    "infect_damage_of_two_opponents_innkeepers_talent_and_doubling_season",
-    "infect_damage_of_two_opponents_doubling_season_between_vorinclexs_effects",
-    "infect_blockers_of_two_teammates_winding_constrictor_and_doubling_season",
-];
+/// All that `name` compares agrees, and none of it is skipped.
+fn agrees_in_all(name: &str) {
+    let st = statuses(name);
+    assert!(
+        !st.is_empty() && st.iter().all(|s| matches!(s, Status::Agree)),
+        "{name}: {st:?}"
+    );
+}
 
+/// The same for the counters of a cost, of damage and of several players' damage at once.
 #[test]
-fn scenarios_with_the_end_of_614_16_arent_compared_yet() {
-    for name in WAITING_FOR_THE_END_OF_614_16 {
-        let st = statuses(name);
-        let because = |s: &Status| matches!(s, Status::Skipped(why) if why.contains("614.16"));
-        assert!(st.iter().any(because), "{name}: {st:?}");
-        assert!(
-            st.iter().all(|s| because(s) || matches!(s, Status::Agree)),
-            "{name}: {st:?}"
-        );
+fn the_sides_agree_on_counters_no_effect_put_until_one_changed_how_many() {
+    for name in [
+        "doubling_season_and_vorinclex_with_a_loyalty_cost",
+        "doubling_season_and_vizier_of_remedies_with_combat_wither",
+        "infect_damage_of_two_opponents_innkeepers_talent_and_doubling_season",
+        "infect_damage_of_two_opponents_doubling_season_between_vorinclexs_effects",
+        "infect_blockers_of_two_teammates_winding_constrictor_and_doubling_season",
+    ] {
+        agrees_in_all(name);
     }
+}
+
+/// What replace-ref-614-16 has the sides compare (each scenario checks the numbers the rules
+/// give): an effect's counters and tokens (614.16), a life total reduced to 0 (Enduring Angel),
+/// what follows a prevention for each source and opponent (615.5), and effects on milling.
+#[test]
+fn the_sides_agree_on_what_replace_ref_614_16_added() {
+    let mut bad = Vec::new();
+    for name in [
+        "pir_and_doubling_season_with_a_plus_two",
+        "pir_vorinclex_and_doubling_season_with_a_plus_two",
+        "vorinclex_pir_and_doubling_season_with_a_plus_two",
+        "pir_and_a_sagas_next_chapter",
+        "pir_and_doubling_season_with_a_sagas_next_chapter",
+        "enduring_angel_and_life_gained_in_the_same_event",
+        "enduring_angel_not_needed_for_life_gained_in_the_same_event",
+        "enduring_angel_with_tainted_remedy_and_lifelink",
+        "enduring_angel_with_tainted_remedy",
+        "a_clone_of_enduring_angel_cant_transform",
+        "mindskinner_with_sources_damaging_two_opponents",
+        "mindskinner_with_two_sources_damaging_one_opponent",
+        "mindskinner_and_the_water_crystal_with_two_opponents",
+        "mindskinner_and_the_water_crystal_with_one_opponent_damaged",
+        "mindskinner_and_damage_that_cant_be_prevented",
+        "the_water_crystal_and_bruvac",
+        "bruvac_and_the_water_crystal",
+        "undead_alchemist_and_the_water_crystal",
+        "hostility_with_a_spell_damaging_two_opponents",
+        "hostility_and_doubling_season_with_two_opponents",
+        "war_riders_upkeep_with_doubling_season",
+        "war_riders_upkeep_with_primal_vigor",
+        "war_riders_upkeep_with_doubling_season_and_primal_vigor",
+        "goblins_as_a_cost_with_doubling_season",
+        "goblins_as_a_cost_with_primal_vigor",
+        "goblins_as_a_cost_with_doubling_season_and_primal_vigor",
+    ] {
+        let st = statuses(name);
+        if st.is_empty() || !st.iter().all(|s| matches!(s, Status::Agree)) {
+            bad.push(format!("{name}: {st:?}"));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
 }
 
 #[test]
@@ -426,6 +463,8 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
         "vorinclex_and_the_time_counters_of_a_suspended_card",
         "melira_infect",
         "notion_thief_after_a_draw_from_an_empty_library",
+        "enduring_angel_not_needed_at_one_life",
+        "the_water_crystal_and_a_mill_of_no_cards",
     ];
     let mut untriaged = Vec::new();
     let mut nothing_compared = Vec::new();
@@ -443,7 +482,7 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
                 }
             }
         }
-        if !compared && !WAITING_FOR_THE_END_OF_614_16.contains(&s.name) {
+        if !compared {
             nothing_compared.push(s.name);
         }
     }
@@ -508,6 +547,137 @@ fn an_untranslated_effect_of_what_enters_as_a_copy_isnt_taken_for_a_cant_effect(
         matches!(&st[..], [Status::Skipped(why)] if why == untranslated),
         "{st:?}"
     );
+}
+
+/// What Thought Reflection makes of a draw, "draw two cards", is replaced itself: "If an
+/// opponent would draw two or more cards, instead you and that player each draw a card." (Alms
+/// Collector) That effect isn't translated, and the log has it as a step.
+#[test]
+fn an_effect_on_the_several_draws_another_effect_makes_isnt_compared() {
+    let (_, recs) = capture("alms_collector", || {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Thought Reflection");
+        t.battlefield(P1, "Alms Collector");
+        t.g.draw_cards(P0, 1);
+        assert_eq!((t.hand_size(P0), t.hand_size(P1)), (1, 1));
+    });
+    let st: Vec<Status> = compare_records(&recs)
+        .into_iter()
+        .map(|c| c.status)
+        .filter(|s| !matches!(s, Status::Trivial))
+        .collect();
+    assert!(
+        matches!(&st[..], [Status::Skipped(why)] if why == "untranslated effect: Alms Collector"),
+        "{st:?}"
+    );
+}
+
+/// Danitha, Benalia's Hope puts Masterwork of Ingenuity ("You may have this Equipment enter as
+/// a copy of any Equipment on the battlefield.") onto the battlefield attached to her, and
+/// Authority of the Consuls taps creatures entering. As a copy of Rabbit Battery, which has
+/// reconfigure, it isn't one (CR 702.151b), which the reference isn't told; one of Bonesplitter
+/// is compared.
+#[test]
+fn a_copy_of_an_equipment_with_reconfigure_entering_attached_isnt_compared() {
+    for (copied, compared) in [("Rabbit Battery", false), ("Bonesplitter", true)] {
+        let (_, recs) = capture("masterwork_of_ingenuity", || {
+            let mut t = TestGame::new(2);
+            t.set_step(P0, Step::PrecombatMain);
+            t.battlefield(P1, "Authority of the Consuls");
+            let copied = t.battlefield(P1, copied);
+            let masterwork = t.graveyard(P0, "Masterwork of Ingenuity");
+            for chosen in [masterwork, copied] {
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[Entity::Object(chosen)]);
+            }
+            t.lands(P0, "Plains", 5);
+            let danitha = t.hand(P0, "Danitha, Benalia's Hope");
+            t.cast(P0, danitha).go();
+            t.resolve_all();
+            let copy = t.obj_now(masterwork);
+            assert!(copy.attached_to.is_some() && !copy.tapped, "{copied}");
+        });
+        let st: Vec<Status> = compare_records(&recs)
+            .into_iter()
+            .map(|c| c.status)
+            .filter(|s| !matches!(s, Status::Trivial))
+            .collect();
+        // (Danitha enters tapped first.)
+        let as_it_should = match &st[..] {
+            [Status::Agree, Status::Agree] => compared,
+            [Status::Agree, Status::Skipped(why)] => !compared && why.contains("reconfigure"),
+            _ => false,
+        };
+        assert!(as_it_should, "{copied}: {st:?}");
+    }
+}
+
+/// Littjara Mirrorlake ("Create a token that's a copy of target creature you control, except it
+/// enters with an additional +1/+1 counter on it.") with Essence of the Wild: the reference can't
+/// be told of the counter, so the creation isn't compared. Without the Essence nothing replaces
+/// anything.
+#[test]
+fn a_token_created_with_a_counter_isnt_compared() {
+    for (essence, skipped) in [(true, true), (false, false)] {
+        let (_, recs) = capture("littjara_mirrorlake", || {
+            let mut t = TestGame::new(2);
+            t.set_step(P0, Step::PrecombatMain);
+            let giant = t.battlefield(P0, "Hill Giant");
+            if essence {
+                t.battlefield(P0, "Essence of the Wild");
+            }
+            let lake = t.battlefield(P0, "Littjara Mirrorlake");
+            t.lands(P0, "Forest", 2);
+            t.lands(P0, "Island", 3);
+            t.activate(P0, lake, 1, &[Entity::Object(giant)]).unwrap();
+            t.resolve_all();
+            let token = |o: &&ObjectId| t.g.obj(**o).is_token();
+            let token = *t.g.battlefield.iter().find(token).expect("a token");
+            assert_eq!(t.counters(token, "+1/+1"), 1);
+        });
+        let statuses = compare_records(&recs).into_iter().map(|c| c.status);
+        let st: Vec<Status> = statuses.filter(|s| !matches!(s, Status::Trivial)).collect();
+        let as_it_should = match &st[..] {
+            [] => !skipped,
+            [Status::Skipped(why)] => skipped && why.contains("created with counters"),
+            _ => false,
+        };
+        assert!(as_it_should, "{st:?}");
+    }
+}
+
+/// Wire Surgeons ("Each artifact creature card in your graveyard has encore. Its encore cost is
+/// equal to its mana cost."): the three tokens are created at once as copies of one card in exile,
+/// and each has that card's abilities: each Metallic Mimic has a creature type chosen for it once,
+/// each Arcbound Worker has one counter, and each Phyrexian Metamorph enters as a copy of the
+/// Surgeons (the other two disagree if the reference is given the abilities once for each token).
+#[test]
+fn tokens_copying_one_card_have_its_abilities_once_each() {
+    for (name, mana, counters) in [
+        ("Metallic Mimic", 2, 0),
+        ("Arcbound Worker", 1, 1),
+        ("Phyrexian Metamorph", 4, 0),
+    ] {
+        let (_, recs) = capture("encore", || {
+            let mut t = TestGame::new(4);
+            t.set_step(P0, Step::PrecombatMain);
+            let surgeons = t.battlefield(P0, "Wire Surgeons");
+            t.lands(P0, "Island", mana);
+            for _ in 0..3 {
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[Entity::Object(surgeons)]);
+            }
+            let card = t.graveyard(P0, name);
+            t.activate(P0, card, 0, &[]).unwrap();
+            t.resolve_all();
+            let tokens = t.g.permanents().filter(|o| o.is_token());
+            let with = tokens.map(|o| o.counter("+1/+1")).collect::<Vec<_>>();
+            assert_eq!(with, [counters; 3], "{name}");
+        });
+        let statuses = compare_records(&recs).into_iter().map(|c| c.status);
+        let st: Vec<Status> = statuses.filter(|s| !matches!(s, Status::Trivial)).collect();
+        assert!(matches!(&st[..], [Status::Agree]), "{name}: {st:?}");
+    }
 }
 
 /// Nine-Lives Familiar ("enters with eight revival counters on it if you cast it") taken by
@@ -681,13 +851,19 @@ fn the_sides_agree_on_damage_from_several_sources() {
         agrees(name);
     }
     // Ours looks at the damage that may be dealt to something else instead first, and asks about
-    // it in that order: only the questions differ.
+    // it in that order, and it asks once about all the damage of which its player makes the same
+    // choice: only the questions differ.
     for (name, dealt) in [
         ("arc_lightning_with_palisade_giant_then_torbran", vec![5]),
         (
             "two_sources_damage_with_palisade_giant_then_torbran",
             vec![4, 5],
         ),
+        (
+            "chant_of_vitu_ghazi_before_the_pariah_on_vigors_creature",
+            vec![],
+        ),
+        ("blessed_sanctuary_before_a_shield_counter", vec![]),
     ] {
         let s = scenarios::all().into_iter().find(|s| s.name == name);
         let mut found = Vec::new();
@@ -769,4 +945,47 @@ fn damage_on_boards_at_random_agrees_in_any_order() {
         agree > 50 && all_ways > 150,
         "{agree} agree, {all_ways} in any order"
     );
+}
+
+/// Which of two effects comes first is one choice for all the damage both apply to, and ours asks
+/// it once. Had it applied the other one first to some of it without asking, the reference, whose
+/// player may choose for that part alone, would come to the same. That's a finding all the same,
+/// not the registered reading.
+#[test]
+fn an_effect_applied_against_its_players_choice_is_a_finding() {
+    let name = "mending_hands_waits_for_what_an_adamantoise_would_be_dealt";
+    let s = scenarios::all().into_iter().find(|s| s.name == name);
+    let mut recs = scenarios::run(&s.unwrap());
+    // P0 chose Mending Hands over Ancient Adamantoise's effect for the damage to Palisade Giant.
+    // The last damage is redirected there, and so Mending Hands prevents 1 of it before it's
+    // redirected to the Adamantoise. Here it's redirected first, which leaves nothing to prevent.
+    recs.pop(); // (the game afterwards)
+    let last = recs.last_mut().unwrap();
+    let applied: Vec<&str> = (last.steps.iter())
+        .map(|s| &s.cands[s.picked].text[..13])
+        .collect();
+    assert_eq!(applied, ["Palisade Gian", "Mending Hands", "Ancient Adama"]);
+    last.steps.remove(1);
+    let EvSnap::Damage { amount, .. } = last.event else {
+        panic!("{:?}", last.event);
+    };
+    for e in last.results.iter_mut().chain([&mut last.steps[1].event]) {
+        if let EvSnap::Damage { amount: n, .. } = e {
+            *n = amount;
+        }
+    }
+    let found: Vec<Comparison> = (compare_records(&recs).into_iter())
+        .filter(|c| !matches!(c.status, Status::Trivial))
+        .collect();
+    let [Comparison {
+        status: Status::Disagree(findings),
+        reading: None,
+        ..
+    }] = &found[..]
+    else {
+        let status = |c: &Comparison| format!("{:?} {:?}", c.status, c.reading);
+        panic!("{:#?}", found.iter().map(status).collect::<Vec<_>>());
+    };
+    let kinds: Vec<&str> = findings.iter().map(|f| f.kind.as_str()).collect();
+    assert_eq!(kinds, ["decision", "order"], "{findings:?}");
 }

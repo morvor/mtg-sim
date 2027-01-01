@@ -1381,6 +1381,7 @@ fn event_reach(e: &ReplacementEvent, has: &dyn Fn(Ev) -> bool) -> (Reach, Option
         | ReplacementEvent::PutCountersBy { .. }
         | ReplacementEvent::PutCountersMatching { .. }
         | ReplacementEvent::CreateTokens(_)
+        | ReplacementEvent::CreateTokensByEffect(_)
         | ReplacementEvent::CreateTokensMatching { .. }
         | ReplacementEvent::TokensCreatedBy { .. }
         | ReplacementEvent::ProduceMana(_) => (Reach::Payment, None),

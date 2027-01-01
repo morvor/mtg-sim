@@ -29,6 +29,7 @@
 //!   destroyed this way, its controller may search ...": a player searching the same
 //!   library again continues the same search, one search for all those cards, then shuffles
 //!   that library once, CR 701.23h);
+//! * the cards they mill are put into the graveyards at once;
 //! * life gained or lost: each amount is determined before anyone's life total changes,
 //!   and the life the instruction has one player gain is one life gain event;
 //! * the tokens they create are created together, the same tokens for the same player as
@@ -983,6 +984,8 @@ enum Plan {
     /// Life the player loses, at the same time as what the other parts have players lose
     /// and gain (CR 608.2e, 608.2f), as an event of its own.
     LoseLife { player: PlayerId, n: u32 },
+    /// Cards the player mills, at the same time as the other parts' (CR 608.2e, 608.2f).
+    Mill { player: PlayerId, n: u32 },
     /// Counters to put on objects chosen by no one, put with the other parts' counters:
     /// one event for each object, with a part for each putter (`for_each_events`).
     Counters {
@@ -1021,6 +1024,7 @@ impl Plan {
             | Plan::Pay { .. }
             | Plan::GainLife { .. }
             | Plan::LoseLife { .. }
+            | Plan::Mill { .. }
             | Plan::Exec(_) => false,
         }
     }
@@ -1051,6 +1055,8 @@ struct Outcome {
     countered: Vec<Entity>,
     /// How much life the player lost (`Plan::LoseLife`).
     life_lost: u32,
+    /// What the player milled (`Plan::Mill`).
+    milled: crate::mill_rules::Milled,
     sacrificed: Vec<(ObjectId, ObjectId)>,
     discarded: Vec<ObjectId>,
     /// What the permanents destroyed became (`Plan::Destroy`).
@@ -1099,7 +1105,8 @@ fn plannable(g: &Game, e: &Effect, ctx: &Ctx, p: Option<PlayerId>) -> bool {
         // Discipline): the amounts are fixed, then they all lose life at the same time.
         Effect::Sacrifice { who, .. }
         | Effect::Discard { who, .. }
-        | Effect::LoseLife { who, .. } => g.eval_players(who, ctx).len() == 1,
+        | Effect::LoseLife { who, .. }
+        | Effect::Mill { who, .. } => g.eval_players(who, ctx).len() == 1,
         // (A player gaining life for each of several objects or players:
         // `for_each_events`.)
         Effect::GainLife { who, .. } => p.is_some_and(|p| g.eval_players(who, ctx) == [p]),
@@ -1953,6 +1960,16 @@ fn plan_effect(
                 }),
             }
         }
+        Effect::Mill { who, n } => {
+            let k = g.eval_value(n, ctx).max(0) as u32;
+            match g.eval_players(who, ctx).as_slice() {
+                [q] => Plan::Mill { player: *q, n: k },
+                _ => Plan::Exec(Effect::Mill {
+                    who: who.clone(),
+                    n: Value::Const(k as i32),
+                }),
+            }
+        }
         // One "for each" instruction's life gain, counters and tokens: one event with the
         // other parts' (`for_each_events`).
         Effect::GainLife { who, n } => {
@@ -2731,6 +2748,20 @@ fn perform_plans(
     for (i, n) in losing.into_iter().zip(changed) {
         out[i].life_lost = n;
     }
+    // Cards milled: each player's own, all put into the graveyards at once.
+    let (milling, mills): (Vec<usize>, Vec<(PlayerId, u32)>) = plans
+        .iter()
+        .enumerate()
+        .filter_map(|(i, plan)| match plan {
+            Some(Plan::Mill { player, n }) => Some((i, (*player, *n))),
+            _ => None,
+        })
+        .unzip();
+    if !mills.is_empty() {
+        for (i, milled) in milling.into_iter().zip(g.mill_together(&mills)) {
+            out[i].milled = milled;
+        }
+    }
     // Counters: one event for each object and kind, with a part for each player putting them
     // (`for_each_events`, `counters_together.rs`).
     type Parts = Vec<(crate::event_causes::CounterPut, u32)>;
@@ -2938,6 +2969,8 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
         Plan::GainLife { .. } => {}
         // As `Effect::LoseLife` records it.
         Plan::LoseLife { .. } => ctx.set_prev_value(i64::from(outcome.life_lost)),
+        // As `Effect::Mill` records it.
+        Plan::Mill { n, .. } => crate::mill_rules::note(ctx, n, vec![outcome.milled]),
         Plan::OneMove(inner, mut part) => {
             if let Some(moved) = outcome.one_move {
                 crate::one_move::note(g, &inner, &mut part, moved, ctx);

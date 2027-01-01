@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 
 /// Compares every group of `records`.
 pub fn compare_records(records: &[Record]) -> Vec<Comparison> {
+    let records = &*translate::without_replaced_losses(records);
     let afters = translate::afters(records);
     translate::groups(records)
         .iter()

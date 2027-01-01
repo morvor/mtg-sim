@@ -44,6 +44,9 @@ impl Game {
         // it, for the abilities linked to it (CR 607.2a): by its link, however they're
         // exiled ("search your library for seven cards, exile them", a dig).
         let prev_link = std::mem::replace(&mut self.current_link, ctx.link);
+        // Tokens the payment of a cost creates aren't created by an effect (CR 614.16), unless
+        // the cost is part of one (`Ctx::cost_is_part_of_an_effect`).
+        let as_cost = std::mem::replace(&mut self.tokens_as_cost, ctx.paying_cost);
         // (What an instruction stores for later ones isn't an instruction of its own; "Put the
         // rest on the bottom of your library" comes between putting a card into your hand and
         // "If you didn't put a card into your hand this way".)
@@ -71,6 +74,7 @@ impl Game {
         }
         self.asking = asking;
         self.current_link = prev_link;
+        self.tokens_as_cost = as_cost;
     }
 
     /// Performs step `i` of the sequence `v` (`outer`: `shortcuts::mark_unless`). Whether
@@ -2021,28 +2025,10 @@ impl Game {
             }
             Effect::Mill { who, n } => {
                 let k = self.eval_value(n, ctx).max(0) as u32;
-                let mut all = Vec::new();
-                // "Mill three cards. When you do, ...": only if each player milled that
-                // many (CR 701.17b; Wick's Patrol's ruling).
-                let mut each_did = k > 0;
-                // Those a replacement effect revealed and put into a hidden zone: "if two
-                // cards that share a color were milled this way" asks about them too, as
-                // they last existed, but nothing can move them or read their mana value (CR
-                // 701.17c, `zones::milled_out_of_sight`; register
-                // `milled-card-revealed-into-a-hidden-zone-still-counts`).
-                let mut unfindable = Vec::new();
-                for p in self.eval_players(who, ctx) {
-                    let (milled, seen) = self.mill_seen(p, k);
-                    each_did &= (milled.len() + seen.len()) as u32 >= k;
-                    all.extend(milled);
-                    unfindable.extend(seen);
-                }
-                ctx.prev_happened = each_did;
-                // "From among them", "the milled cards" (`dig_steps.rs`).
-                crate::dig_steps::set_dug(ctx, all.iter().map(|o| Entity::Object(*o)).collect());
-                all.extend(unfindable);
-                ctx.set_prev_value(all.len() as i64);
-                ctx.set_var(vars::IT, all.into_iter().map(Entity::Object).collect());
+                let players = self.eval_players(who, ctx).into_iter();
+                let mills: Vec<(PlayerId, u32)> = players.map(|p| (p, k)).collect();
+                let milled = self.mill_together(&mills);
+                crate::mill_rules::note(ctx, k, milled);
             }
             Effect::GainLife { who, n } => {
                 let k = self.eval_value(n, ctx).max(0) as u32;

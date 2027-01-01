@@ -92,11 +92,12 @@ pub struct CounterShare {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CounterOrigin {
     /// The effect of a spell or ability (CR 609.1), including the counters a permanent
-    /// enters with (CR 122.6, 614.1c).
+    /// enters with (CR 122.6, 614.1c) and those that pay a cost a resolving spell or ability
+    /// asks for ([`crate::eval::Ctx::cost_is_part_of_an_effect`]).
     #[default]
     Effect,
-    /// Paying a cost (CR 118, 602.2b): "those counters are put on as a cost, not as an
-    /// effect".
+    /// Paying the cost of a spell, an activated ability or a special action (CR 118, 602.2b):
+    /// "those counters are put on as a cost, not as an effect".
     Cost,
     /// The result of damage dealt by a source with wither or infect, or of combat damage
     /// dealt by a creature with toxic (CR 120.3b, 120.3d, 702.80a, 702.90b–c, 702.164c).

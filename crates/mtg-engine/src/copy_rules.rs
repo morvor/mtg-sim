@@ -37,6 +37,15 @@ impl CopyExtra {
         use crate::procedures::Procedure;
         matches!(&self.effect, Effect::Procedure(p) if matches!(**p, Procedure::CopyEffectLasts(_)))
     }
+
+    /// Takes the additional effect (CR 707.9e) or linked triggered ability (CR 707.9g) away, and
+    /// says whether anything is left: what changes what the copy effect makes the permanent.
+    pub(crate) fn only_what_it_copies(&mut self) -> bool {
+        if !self.limits_duration() {
+            self.effect = Effect::Noop;
+        }
+        !self.mods.is_empty() || self.limits_duration()
+    }
 }
 
 /// `Filter::Custom` name: an object that the spell an ability triggered on could target, as each

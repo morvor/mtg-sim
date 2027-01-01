@@ -599,18 +599,20 @@ fn a_resolved_effects_happens_once_whether_or_not_the_damage_can_be_prevented() 
 #[test]
 fn a_static_abilitys_happens_for_each_recipient() {
     cr!("615.5");
-    // Hostility: "If a spell you control would deal damage to an opponent, prevent that damage.
-    // Create a 3/1 ... token ... for each 1 damage prevented this way." One spell's 2 and 3
-    // damage to two opponents (a reading: README reading 26).
+    // "If damage would be dealt to an opponent, prevent that damage. Create a token for each 1
+    // damage prevented this way" (no such card; Hostility, worded "If a spell you control would
+    // deal damage", is `prevent_each`: see each_source.rs). One spell's 2 and 3 damage to two
+    // opponents, with 1 of another's to the first (a reading: README reading 26).
     let mut s = S::new(3);
-    s.creature(20, P0, "Hostility", 6, 6);
+    s.creature(20, P0, "Any Creature", 6, 6);
     s.add(30, P0, Zone::Stack, chars("A spell", &[Sorcery]));
+    s.add(31, P0, Zone::Stack, chars("Another", &[Sorcery]));
     s.eff(Effect::static_ability(
         1,
         20,
         P0,
         Pattern::damage(
-            ObjFilter::is(30),
+            ObjFilter::any(),
             RecipientFilter::player(PlayerRel::Opponent),
         ),
         Action::Prevent {
@@ -625,6 +627,7 @@ fn a_static_abilitys_happens_for_each_recipient() {
     s.step(vec![
         Event::damage(30, Target::Player(P1), 2),
         Event::damage(30, Target::Player(P2), 3),
+        Event::damage(31, Target::Player(P1), 1),
     ]);
-    assert_eq!(created(&s.run()), vec![2, 3]);
+    assert_eq!(created(&s.run()), vec![3, 3]);
 }

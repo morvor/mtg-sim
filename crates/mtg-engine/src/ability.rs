@@ -3068,9 +3068,9 @@ pub enum ReplacementEvent {
     /// matching `on_players`, by a player matching `by` if given (CR 122.6, 122.6a: "If you
     /// would put one or more counters on a permanent you control"), and, if `effect_only`,
     /// by an effect (CR 609.1: "If an effect would put one or more counters on a permanent
-    /// you control" doesn't apply to counters put as a cost, as the result of damage, or by
-    /// a turn-based action, unless another replacement effect has changed how many are put,
-    /// CR 614.16; see [`crate::events::CounterOrigin`]).
+    /// you control" doesn't apply to counters put as the cost of a spell or an activated
+    /// ability, as the result of damage, or by a turn-based action, unless another replacement
+    /// effect has changed how many are put, CR 614.16; see [`crate::events::CounterOrigin`]).
     PutCountersMatching {
         on_objects: Option<Filter>,
         on_players: Option<PlayerFilter>,
@@ -3080,6 +3080,11 @@ pub enum ReplacementEvent {
     },
     /// One or more tokens would be created under a player's control, whoever creates them.
     CreateTokens(PlayerFilter),
+    /// An effect would create one or more tokens under a player's control ("If an effect
+    /// would create one or more tokens under your control", Doubling Season): not tokens
+    /// created as the cost of a spell or an activated ability, unless another replacement
+    /// effect has changed the event (CR 614.16).
+    CreateTokensByEffect(PlayerFilter),
     /// One or more tokens with the characteristics described by `tokens` would be created
     /// under a player's control ("If one or more creature tokens would be created ...").
     /// The tokens' characteristics are those they're created with, before any continuous
