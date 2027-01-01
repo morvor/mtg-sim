@@ -276,41 +276,56 @@ pub fn turned_face(g: &mut Game, id: ObjectId, face_down: bool) {
     refresh(g, id);
 }
 
+/// The double-faced components of the merged permanent `id` that turn over as it transforms or
+/// converts, each with the face that comes up (CR 731.2i): those whose other face isn't an
+/// instant or a sorcery (CR 701.27e).
+fn turning_components(g: &Game, id: ObjectId) -> Vec<(ObjectId, FaceState)> {
+    let turned = |c: ObjectId| {
+        let card = double_faced_card(g.obj(c))?;
+        let (new_face, idx) = match g.obj(c).face {
+            FaceState::Back => (FaceState::Front, 0),
+            _ => (FaceState::Back, 1),
+        };
+        let types = &card.faces[idx].chars.card_types;
+        let stays = types.contains(CardType::Instant) || types.contains(CardType::Sorcery);
+        (!stays).then_some((c, new_face))
+    };
+    let components = physical_components(g, id);
+    components.into_iter().filter_map(turned).collect()
+}
+
+/// Whether the merged permanent `id` has a component that turns over as it transforms (CR
+/// 731.2i). What says that it can't transform is asked by
+/// [`crate::transform_rules::can_transform_by`].
+pub fn has_turning_component(g: &Game, id: ObjectId) -> bool {
+    !turning_components(g, id).is_empty()
+}
+
+/// The face that is up of the permanent `id`, for an ability that asks whether "this permanent is
+/// front face up" (or back; CR 702.145): of a merged permanent, its double-faced component's
+/// (register `merged-permanent-is-face-up-as-its-double-faced-card`).
+pub fn face_up(g: &Game, id: ObjectId) -> FaceState {
+    let double_faced = |c: &ObjectId| double_faced_card(g.obj(*c)).is_some();
+    let components = physical_components(g, id);
+    let shown = components.into_iter().find(double_faced).unwrap_or(id);
+    g.obj(shown).face
+}
+
 /// CR 731.2i: transforming (or converting) a merged permanent turns each of its
 /// double-faced components that can transform to its other face. Returns true if any
 /// did.
 pub fn transform_merged(g: &mut Game, id: ObjectId) -> bool {
-    let o = g.obj(id);
-    if o.zone != Zone::Battlefield || !g.is_live(id) || o.face_down {
+    let turning = turning_components(g, id);
+    if turning.is_empty() {
         return false;
     }
-    let mut any = false;
-    for c in physical_components(g, id) {
-        let co = g.obj(c);
-        let Some(card) = double_faced_card(co).cloned() else {
-            continue;
-        };
-        let (new_face, idx) = match co.face {
-            FaceState::Back => (FaceState::Front, 0),
-            _ => (FaceState::Back, 1),
-        };
-        // CR 701.27e: not into an instant or sorcery face.
-        let types = &card.faces[idx].chars.card_types;
-        if types.contains(crate::types::CardType::Instant)
-            || types.contains(crate::types::CardType::Sorcery)
-        {
-            continue;
-        }
-        g.objects[c.0 as usize].face = new_face;
-        any = true;
-    }
-    if !any {
-        return false;
+    for (c, face) in turning {
+        g.objects[c.0 as usize].face = face;
     }
     refresh(g, id);
-    let ts = g.new_timestamp();
-    g.objects[id.0 as usize].timestamp = ts;
-    crate::transform_rules::record(g, id, ts);
+    // (Only a double-faced permanent receives a new timestamp as it transforms, CR 613.7g.)
+    let when = g.new_timestamp();
+    crate::transform_rules::record(g, id, when);
     g.emit(Event::Transformed { obj: id });
     true
 }

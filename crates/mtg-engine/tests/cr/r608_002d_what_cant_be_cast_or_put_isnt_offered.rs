@@ -304,6 +304,33 @@ fn what_cant_enter_the_battlefield_isnt_offered_to_be_put_there() {
         assert_eq!(resolve_agreeing(&mut t), usize::from(!worms));
         assert_eq!(t.on_battlefield(bears), !worms);
     }
+    // Bone Dancer: "Whenever this creature attacks and isn't blocked, you may put the top creature
+    // card of defending player's graveyard onto the battlefield under your control. If you do, this
+    // creature assigns no combat damage this turn."
+    supported("Bone Dancer");
+    for (card, cage) in [
+        (Some("Grizzly Bears"), false),
+        (Some("Grizzly Bears"), true),
+        (Some("Shock"), false),
+        (None, false),
+    ] {
+        let mut t = TestGame::new(2);
+        let dancer = t.battlefield(P0, "Bone Dancer");
+        let card = card.map(|name| t.graveyard(P1, name));
+        if cage {
+            t.battlefield(P1, "Grafdigger's Cage");
+        }
+        attacks(&mut t, dancer, &[], Step::DeclareBlockers);
+        let put = resolve_agreeing(&mut t);
+        let bears = card.is_some_and(|c| t.on_battlefield(c));
+        assert_eq!(bears, put == 1);
+        assert_eq!(
+            bears,
+            !cage && !t.named_on_battlefield("Grizzly Bears").is_empty()
+        );
+        t.advance_to(P0, Step::EndOfCombat);
+        assert_eq!(t.life(P1), if bears { 20 } else { 18 });
+    }
     // From among cards: Burgeoning's "Whenever an opponent plays a land, you may put a land card
     // from your hand onto the battlefield", with Worms of the Earth's "Lands can't enter the
     // battlefield".

@@ -500,7 +500,9 @@ fn things_to_move(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<ObjectId>> {
         !aura || host.as_ref().is_none_or(|h| h.iter().any(can))
     };
     // (What a melded or merged permanent became is each of its cards, CR 713.8c, 731.3c.)
-    let settled = settled_objects(what, ctx) || crate::zones::is_source(what);
+    let settled = settled_objects(what, ctx)
+        || crate::zones::is_source(what)
+        || crate::kw::graveyard_order::is_top_card(what);
     let there = (settled && ctx.entering.is_none()).then(|| g.eval_sel(what, ctx))?;
     let found = there.into_iter().filter_map(|x| {
         let now = g.follow_zone_change_trigger_object(x, ctx);
@@ -633,8 +635,11 @@ pub(crate) fn something_to_change(g: &Game, e: &Effect, ctx: &Ctx) -> Option<boo
             none.then_some(false)
         }
         Effect::ExchangeControl { a, b } => {
-            let gone = one(a, &there) == Some(false) || one(b, &there) == Some(false);
-            gone.then_some(false)
+            let objects = |what: &Sel| {
+                let there = settled(g, what, ctx)?;
+                Some(there.iter().filter_map(|x| x.object()).collect())
+            };
+            crate::control_change::can_exchange(g, a, b, objects)
         }
         // "You may have it assign no combat damage this turn", "you may have target creature
         // block it this turn if able".

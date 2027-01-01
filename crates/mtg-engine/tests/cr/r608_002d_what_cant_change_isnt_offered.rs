@@ -13,7 +13,9 @@ use crate::r603_audit_common::supported;
 use crate::r608_002d_what_is_gone_isnt_offered::{
     attacks, e, leave, questions, resolve_agreeing, to_upkeep,
 };
+use crate::r730_merging::mutate_with;
 use mtg_engine::keywords::KeywordKind;
+use mtg_engine::merge;
 use mtg_engine::object::FaceState;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -247,6 +249,113 @@ fn control_that_cant_be_gained_isnt_offered() {
         assert_eq!(t.obj_now(ring).controller, controller, "{beast:?}");
         t.advance_to(P0, Step::EndOfCombat);
         assert_eq!(t.life(P1), if able { 20 } else { 18 }, "{beast:?}");
+    }
+}
+
+#[test]
+fn an_exchange_that_cant_be_made_whole_isnt_offered() {
+    cr!("608.2d", "608.2b", "701.12a", "701.12b", "101.2");
+    interp!("impossible-choice-options-not-offered");
+    ruling!(
+        "The Trickster-God's Heist",
+        "If one of the target permanents of the chapter I or chapter II ability is an illegal target as that ability resolves, the exchange won't happen."
+    );
+    ruling!(
+        "The Trickster-God's Heist",
+        "If the same player controls both target permanents as the chapter I or chapter II ability resolves, nothing happens."
+    );
+    // The Trickster-God's Heist: "I — You may exchange control of two target creatures." Of two that
+    // one player controls by now it can still be chosen (Perplexing Chimera's ruling has a player
+    // do so, for what else that does), but nothing happens.
+    supported("The Trickster-God's Heist");
+    for case in ["both there", "one gone", "one player's"] {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let giant = t.battlefield(P1, "Hill Giant");
+        t.answer_targets(P0, &[e(bears), e(giant)]);
+        t.enter(P0, "The Trickster-God's Heist");
+        t.settle();
+        match case {
+            "one gone" => leave(&mut t, giant),
+            "one player's" => {
+                let effect = mtg_engine::ability::Effect::GainControl {
+                    what: mtg_engine::ability::Sel::Target(0),
+                    who: mtg_engine::ability::PlayerRef::You,
+                    duration: mtg_engine::ability::Duration::Permanent,
+                };
+                let mut ctx = mtg_engine::eval::Ctx::new(None, P0);
+                ctx.targets = vec![vec![e(giant)]];
+                t.g.exec(&effect, &mut ctx);
+                assert_eq!(t.obj_now(giant).controller, P0);
+            }
+            _ => {}
+        }
+        let asked = resolve_agreeing(&mut t);
+        assert_eq!(asked, usize::from(case != "one gone"), "{case}");
+        let exchanged = case == "both there";
+        let with = if exchanged { P1 } else { P0 };
+        assert_eq!(t.obj_now(bears).controller, with, "{case}");
+        if case != "one gone" {
+            assert_eq!(t.obj_now(giant).controller, P0, "{case}");
+        }
+    }
+    // Guardian Beast: "As long as this creature is untapped, noncreature artifacts you control can't
+    // be enchanted, they have indestructible, and other players can't gain control of them." On
+    // either side of the exchange. Puca's Mischief: "At the beginning of your upkeep, you may
+    // exchange control of target nonland permanent you control and target nonland permanent an
+    // opponent controls with equal or lesser mana value."
+    supported("Puca's Mischief");
+    supported("Guardian Beast");
+    for (keeper, tapped) in [(P0, false), (P0, true), (P1, false), (P1, true)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Puca's Mischief");
+        let ring = t.battlefield(P0, "Sol Ring");
+        let sphere = t.battlefield(P1, "Chromatic Sphere");
+        let beast = t.battlefield(keeper, "Guardian Beast");
+        t.answer_targets(P0, &[e(ring)]);
+        t.answer_targets(P0, &[e(sphere)]);
+        to_upkeep(&mut t);
+        t.g.objects[beast.0 as usize].tapped = tapped;
+        t.g.dirty = true;
+        t.g.recompute();
+        let asked = resolve_agreeing(&mut t);
+        assert_eq!(asked, usize::from(tapped), "{keeper:?} {tapped}");
+        let now = [ring, sphere].map(|o| t.obj_now(o).controller);
+        let want = if tapped { [P1, P0] } else { [P0, P1] };
+        assert_eq!(now, want, "{keeper:?} {tapped}");
+    }
+}
+
+#[test]
+fn a_merged_permanent_is_offered_to_be_converted_while_a_card_of_it_can_be() {
+    cr!("608.2d", "731.2i", "701.28a", "701.28d", "118.12");
+    interp!("impossible-choice-options-not-offered");
+    // Megatron, Tyrant: "At the beginning of each of your postcombat main phases, you may convert
+    // Megatron. If you do, add {C} for each 1 life your opponents have lost this turn." Gemrazer
+    // has mutated over or under it, or over or under a Clone of it, which isn't double-faced.
+    supported("Megatron, Tyrant");
+    supported("Gemrazer");
+    for over in [false, true] {
+        for clone in [false, true] {
+            let mut t = TestGame::new(2);
+            let megatron = t.battlefield(if clone { P1 } else { P0 }, "Megatron, Tyrant");
+            let id = match clone {
+                true => copy_of(&mut t, megatron, "Clone"),
+                false => megatron,
+            };
+            mutate_with(&mut t, P0, "Gemrazer", id, over);
+            t.g.lose_life(P1, 3);
+            t.set_step(P0, Step::EndOfCombat);
+            t.advance_to(P0, Step::PostcombatMain);
+            t.settle();
+            let asked = resolve_agreeing(&mut t);
+            assert_eq!(asked, usize::from(!clone), "{over} {clone}");
+            assert_eq!(t.g.player(P0).mana_pool.total(), 3 * asked);
+            let backs = merge::physical_components(&t.g, id)
+                .into_iter()
+                .filter(|c| t.g.obj(*c).face == FaceState::Back);
+            assert_eq!(backs.count(), asked);
+        }
     }
 }
 

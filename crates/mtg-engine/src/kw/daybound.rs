@@ -73,9 +73,9 @@ fn transform_to_match(g: &mut Game) -> bool {
     };
     let ids: Vec<ObjectId> = g
         .permanents()
-        .filter(|o| {
-            (!day && o.face == FaceState::Front && has_daybound(o))
-                || (day && o.face == FaceState::Back && has_nightbound(o))
+        .filter(|o| match day {
+            true => has_nightbound(o) && crate::merge::face_up(g, o.id) == FaceState::Back,
+            false => has_daybound(o) && crate::merge::face_up(g, o.id) == FaceState::Front,
         })
         .map(|o| o.id)
         .collect();
