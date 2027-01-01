@@ -812,6 +812,12 @@ impl Renderer<'_> {
             Value::EventAmount | Value::Prev | Value::Var(_) => {
                 (format!("that many {}", plural(noun)), None)
             }
+            // The number of creatures a spell "that targets one or more creatures" targeted.
+            Value::CountSel(s)
+                if self.several_spell_targets && matches!(**s, Sel::TriggerSpellTargets) =>
+            {
+                (format!("that many {}", plural(noun)), None)
+            }
             Value::Custom(c) if c == "that many" => (format!("that many {}", plural(noun)), None),
             // "draw that many cards plus one".
             Value::Sum(v)
@@ -1537,11 +1543,11 @@ impl Renderer<'_> {
             };
         }
         // "if another opponent controls one or more nonland permanents that spell could
-        // target": an opponent other than the controller of what the spell targets.
+        // target": an opponent other than the controller of what the spell targeted.
         if let (Filter::And(v), false) = (f, negated) {
             let other_than_targeted = |x: &Filter| {
                 matches!(x, Filter::Not(n) if matches!(n.as_ref(), Filter::ControlledByPlayer(p)
-                    if matches!(p.as_ref(), PlayerRef::ControllerOf(s) if matches!(s.as_ref(), Sel::All(t) if matches!(t, Filter::TargetOf(ts) if matches!(ts.as_ref(), Sel::TriggerSpell))))))
+                    if matches!(p.as_ref(), PlayerRef::ControllerOf(s) if matches!(s.as_ref(), Sel::TriggerSpellTargets))))
             };
             if v.iter().any(other_than_targeted)
                 && v.iter()

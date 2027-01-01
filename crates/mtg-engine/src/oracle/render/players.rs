@@ -821,8 +821,10 @@ impl Renderer<'_> {
                 it(case)
             }
             Sel::TriggerOtherObject => it(case),
-            // "that creature" of "whenever you cast a spell that targets only a single
-            // creature" (normalized to "it").
+            // "those creatures" of "whenever you cast a spell that targets one or more
+            // creatures" (normalized to "them"), "that creature" of "... that targets only a
+            // single creature" (normalized to "it").
+            Sel::TriggerSpellTargets if self.several_spell_targets => them(case),
             Sel::TriggerSpellTargets => it(case),
             Sel::TriggerObjects => them(case),
             Sel::TriggerPlayer => decline("that player".into(), case),

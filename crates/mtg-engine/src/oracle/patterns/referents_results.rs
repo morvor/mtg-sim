@@ -152,8 +152,7 @@ fn collect_filter_amounts(f: &Filter, sel: &Sel, out: &mut Vec<Value>) {
                 out.push(v);
             }
         }
-        // "a spell that targets one or more creatures or Vehicles you control": how many of
-        // its targets are such objects.
+        // "if it targets one or more creatures": how many of its targets are such objects.
         Filter::Targets(inner) if matches!(sel, Sel::TriggerSpell) => {
             out.push(Value::CountSel(Box::new(Sel::All(Filter::and(vec![
                 (**inner).clone(),
@@ -199,7 +198,20 @@ fn trigger_subject(t: &TriggerCond) -> Option<(Sel, &Filter)> {
 /// with one or more counters on it dies": the number of counters it had).
 fn amount_in_trigger(t: &TriggerCond) -> Option<Value> {
     let (sel, f) = trigger_subject(t)?;
-    amount_in_filter(f, &sel)
+    // "Whenever you cast a spell that targets one or more creatures or Vehicles you control"
+    // (Arcee, Acrobatic Coupe): how many it targeted as the ability triggered.
+    let targets = |f: &Filter| matches!(f, Filter::Targets(_));
+    let of_targets = match f {
+        Filter::And(v) => v.iter().any(targets),
+        f => targets(f),
+    };
+    let v = amount_in_filter(f, &sel)?;
+    match v {
+        Value::CountSel(_) if of_targets => {
+            Some(Value::CountSel(Box::new(Sel::TriggerSpellTargets)))
+        }
+        v => Some(v),
+    }
 }
 
 /// Whether "that many" can also mean the trigger event's own amount (damage dealt, life

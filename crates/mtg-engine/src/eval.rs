@@ -1759,13 +1759,7 @@ impl Game {
             Sel::TriggerSpellTargets => ctx
                 .event
                 .as_ref()
-                .map(|e| {
-                    e.spell_targets
-                        .iter()
-                        .copied()
-                        .map(Entity::Object)
-                        .collect()
-                })
+                .map(|e| e.spell_targets.clone())
                 .unwrap_or_default(),
             Sel::TriggerSpell => ctx
                 .event
