@@ -85,6 +85,10 @@ fn new_component(g: &mut Game, obj: ObjectId) -> ObjectId {
     };
     let c = &mut g.objects[id.0 as usize];
     c.face_down = o.face_down;
+    // What made it face down, which its characteristics go by (CR 708.2).
+    if o.face_down {
+        c.choices.text = o.choices.text.clone();
+    }
     // CR 903.3: the commander designation is an attribute of the card; a choice made
     // for it before the game follows it (CR 607.2p).
     c.is_commander = o.is_commander;
@@ -144,17 +148,29 @@ fn component_chars(g: &Game, c: ObjectId) -> Characteristics {
 }
 
 /// CR 731.2a, 702.140e: a merged permanent has only the characteristics of its topmost
-/// component, and the abilities of each of its components. It's a token only if the
-/// topmost component is (CR 731.2d).
+/// component, and the abilities of each of its components: of a face-down component of a
+/// face-up permanent, those it has face down (CR 708.2: none, or disguise's and cloak's
+/// ward {2}), not its card's. (A face-down permanent's are kept here for what turns it face
+/// up, CR 731.2f; layer 1b replaces them.) It's a token only if the topmost component is (CR
+/// 731.2d).
 fn refresh(g: &mut Game, id: ObjectId) {
     let comps = g.obj(id).merged_with.clone();
     let Some(top) = comps.first().copied() else {
         return;
     };
     let mut base = component_chars(g, top);
+    let face_up = !g.obj(top).face_down;
     base.abilities = comps
         .iter()
-        .flat_map(|c| component_chars(g, *c).abilities)
+        .flat_map(|c| {
+            let o = g.obj(*c);
+            if face_up && o.face_down {
+                let kind = o.choices.text.as_deref().unwrap_or("");
+                crate::facedown::kind_characteristics(kind).abilities
+            } else {
+                component_chars(g, *c).abilities
+            }
+        })
         .collect();
     let t = g.obj(top);
     let (card, kind, face, face_down) = (t.card.clone(), t.kind, t.face, t.face_down);

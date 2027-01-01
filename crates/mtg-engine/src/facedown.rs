@@ -40,7 +40,8 @@ pub fn face_down_spell_characteristics(kind: KeywordKind) -> Characteristics {
     kind_characteristics(kind.name())
 }
 
-fn kind_characteristics(kind: &str) -> Characteristics {
+/// The characteristics of an object face down by `kind` (one of [`FACE_DOWN_KINDS`], or "").
+pub(crate) fn kind_characteristics(kind: &str) -> Characteristics {
     let mut c = Characteristics {
         name: SmolStr::default(),
         power: Some(2),

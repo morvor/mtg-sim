@@ -125,6 +125,7 @@ fn a_flash_equipment_attaches_without_equip_timing_or_cost() {
 #[test]
 fn the_phyrexian_germ_enters_as_a_0_0_creature() {
     cr!("702.92a", "603.6a", "603.10");
+    rulesguru!(1678);
     ruling!(
         "Nettlecyst",
         "The Phyrexian Germ token enters the battlefield as a 0/0 creature and the Equipment becomes attached to it before state-based actions would cause the token to die. Abilities that trigger as the token enters the battlefield see that a 0/0 creature entered the battlefield."

@@ -834,6 +834,7 @@ fn hazezon_leaving_in_response_to_the_upkeep_trigger_leaves_the_tokens_around() 
 #[test]
 fn hazezon_exiles_every_sand_warrior_not_just_its_tokens() {
     cr!("205.3m", "702.73a");
+    rulesguru!(939);
     ruling!(
         "Hazezon Tamar",
         "When Hazezon Tamar's second ability resolves, all permanents with both the Sand and Warrior creature types are exiled, not just the Sand Warrior creature tokens it created. Permanents that have just one of those types are unaffected."

@@ -180,7 +180,7 @@ fn blood_moon_and_prismatic_omen_apply_in_timestamp_order() {
 #[test]
 fn protection_an_untapped_pristine_angel_has_is_older_than_its_loss() {
     cr!("613.7a", "613.7b", "613.1f", "702.16b", "702.16h");
-    rulesguru!(625);
+    rulesguru!(625, 1286);
     supported("Pristine Angel");
     supported("Cephalid Snitch");
     // "As long as this creature is untapped, it has protection ..." has the Angel's timestamp,

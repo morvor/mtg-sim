@@ -1999,6 +1999,11 @@ fn type_predicate(r: &str, subj: &Subject) -> Option<Vec<Out>> {
                 if !creature || !tw.subtypes.iter().all(|s| is_creature_type(s)) {
                     return None;
                 }
+                // "a 1/1 Golem artifact creature that's still a land" (see
+                // `planeswalkers_modal_becomes::retain_prior_types`).
+                if artifact_creature {
+                    mods.push(Modification::RemoveAllCreatureTypes);
+                }
                 mods.push(Modification::AddSubtypes(tw.subtypes.clone()));
             }
         } else if artifact_creature {

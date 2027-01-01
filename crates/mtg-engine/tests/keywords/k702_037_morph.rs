@@ -212,6 +212,7 @@ fn morph_costs_can_be_non_mana_costs() {
 #[test]
 fn a_permanent_without_a_morph_cost_face_up_cant_be_turned_face_up_this_way() {
     cr!("702.37e");
+    rulesguru!(2692);
     ruling!(
         "Zoetic Cavern",
         "If Blood Moon is on the battlefield and a player controls a face-down Zoetic Cavern, it can't be turned face up since it won't have a morph cost."

@@ -576,14 +576,14 @@ id	status	ref	note
 909	open		
 910	open		
 913	agrees	tests/rulings/rulesguru_rg07_triggers.rs::baral_triggers_for_each_spell_whirlwind_denial_counters	Twice, once for each spell
-919	open		
+919	agrees	tests/rulings/rulesguru_rg12b_casting.rs::a_bestowed_shieldmate_is_countered_as_a_noncreature_spell_after_its_target_died	Yes: a bestowed Aura spell isn't a creature spell until it begins to resolve without its target (702.103b, 702.103e); its player gets two Treasures
 921	agrees	tests/rulings/rulesguru_open_objects.rs::kira_counters_the_targeting_ability_put_on_the_stack_first; interp:triggers-put-on-the-stack-one-after-another	RulesGuru: unclear. Only the ability put on the stack first is countered; its player chooses which that is
 926	open		
 928	open		
 933	open		
 935	open		
 938	open		
-939	open		
+939	covered	tests/rulings/r_residue_misc_1_returns.rs::hazezon_exiles_every_sand_warrior_not_just_its_tokens	Yes: a creature with changeling is a Sand and a Warrior
 940	open		
 942	open		
 944	agrees	tests/rulings/rulesguru_resolving.rs::tezzeret_counts_artifacts_as_the_ability_resolves	4 life: the ability counts as it resolves
@@ -594,11 +594,11 @@ id	status	ref	note
 962	agrees	tests/rulings/rulesguru_rg07_casting.rs::a_card_discarded_as_a_cost_is_in_the_graveyard_once_the_spell_is_cast	Yes: the card is in the graveyard once the spell is cast
 963	agrees	tests/rulings/rulesguru_replacements.rs::dredge_or_asmodeus_whichever_the_player_chooses	The player chooses: dredge, or exile with Asmodeus
 964	open		
-965	open		
+965	agrees	tests/rulings/rulesguru_rg12b_combat.rs::a_minotaur_gaining_first_strike_after_the_first_step_deals_damage_in_the_second	Yes: it gained first strike after the first damage step, so it deals its damage in the second (702.7c)
 970	agrees	tests/rulings/rulesguru_open_objects.rs::a_land_with_morph_is_cast_from_the_graveyard_as_a_knight_spell	The permission is judged by the face-down spell it would be (601.3e), of the chosen type. Found an engine bug, fixed
 971	agrees	tests/rulings/rulesguru_rg08_resolving.rs::assassins_trophy_on_mindlock_orb_lets_its_controller_search	Yes: the Orb is gone before the search
 972	agrees	tests/rulings/rulesguru_rg11b_replacements.rs::clever_impersonator_enters_untapped_as_an_artifact_after_a_cone_of_cold	Entering as a copy of a noncreature artifact, it isn't a creature that enters tapped
-979	open		
+979	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::a_stage_that_became_an_island_still_owes_glacial_chasms_upkeep	Yes: the ability on the stack doesn't care what its source has become; an age counter, then 2 life or the sacrifice
 981	open		
 982	agrees	tests/rulings/rulesguru_rg08_triggers.rs::a_permanent_whose_delayed_return_is_countered_stays_exiled	It stays exiled: the delayed ability triggers once
 983	open		
@@ -645,12 +645,12 @@ id	status	ref	note
 1079	open		
 1083	agrees	tests/rulings/rulesguru_rg08_resolving.rs::biomantic_mastery_draws_for_the_player_still_in_the_game	For the creatures of the player still in the game
 1085	open		
-1087	open		
-1089	open		
+1087	agrees	tests/rulings/rulesguru_rg12b_casting.rs::ramunap_excavator_doesnt_let_a_land_be_cast_face_down_from_the_graveyard	No: the Excavator lets its player play lands, not cast the card face down; that holds without Tomik too
+1089	agrees	tests/rulings/rulesguru_rg12b_casting.rs::rhino_tokens_of_a_suspended_crashing_footfalls_have_no_haste	No: suspend's haste is for a creature spell cast that way, not for tokens a sorcery makes (702.62a)
 1090	agrees	tests/rulings/rulesguru_resolving.rs::each_granted_enters_trigger_triggers_separately	4 damage and 4 life: each granted ability triggers
 1094	agrees	tests/rulings/rulesguru_lands_and_types.rs::path_of_ancestry_sees_the_commanders_types_now	Yes: the commander's types are read as the spell is cast
 1095	agrees	tests/rulings/rulesguru_entering.rs::a_primal_vigor_returned_for_rescuer_sphinx_still_doubles_its_counter; interp:entry-effects-of-a-leaving-source	Two: Primal Vigor's effect applies though it's returned
-1097	open		
+1097	agrees	tests/rulings/rulesguru_rg12b_combat.rs::a_stolen_attacker_returned_for_ninjutsu_goes_to_its_owners_hand	Yes: it's an unblocked attacker they control; it goes to its owner's hand
 1098	open		
 1099	agrees	tests/rulings/rulesguru_rg07_zone_triggers.rs::watcher_for_tomorrow_dying_as_it_enters	It dies before either trigger is put on the stack, which its controller orders
 1101	open		
@@ -663,7 +663,7 @@ id	status	ref	note
 1131	agrees	tests/rulings/rulesguru_open_effects.rs::an_aura_that_would_be_colorless_there_cant_be_put_onto_a_creature_protected_from_it; interp:aura-judged-as-it-would-be-on-the-battlefield	RulesGuru: unclear. The Aura is judged as the permanent it would be, so it must enchant another creature (and stays in the graveyard if there is none)
 1132	agrees	tests/rulings/rulesguru_open_effects.rs::an_aura_spell_that_cant_enchant_its_target_once_there_never_enters; interp:aura-judged-as-it-would-be-on-the-battlefield	RulesGuru: unclear. The spell resolves and goes to the graveyard without entering. The engine had it enter first until now
 1152	agrees	tests/rulings/rulesguru_rg07_casting.rs::ajani_with_no_creature_to_target	No: a target must be there for each counter's share
-1154	open		
+1154	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::a_phased_out_wormfang_crab_leaving_the_game_with_its_owner_returns_nothing	No: a phased-out permanent leaving the game with its owner triggers no zone-change ability (702.26k); phased in, it would
 1155	open		
 1156	agrees	tests/rulings/rulesguru_rg07_triggers.rs::a_land_an_earlier_effect_found_pays_for_a_trigger	Yes: the land is there before the trigger resolves
 1160	open		
@@ -686,7 +686,7 @@ id	status	ref	note
 1193	open		
 1197	agrees	tests/rulings/rulesguru_replacements.rs::narset_stops_the_draw_dredge_would_replace	No: a draw Narset disallows can't be replaced (614.17c)
 1199	agrees	tests/rulings/rulesguru_rg07_triggers.rs::gemstone_mine_without_counters_stays_once_blood_moon_is_gone	No: without counters the cost can't be paid, so it is never sacrificed
-1208	open		
+1208	differs	tests/rulings/rulesguru_rg12b_permanents.rs::an_aura_without_an_enchant_ability_is_put_into_its_owners_graveyard; interp:aura-without-enchant-enchants-nothing	RulesGuru: it stays, as enchant only restricts what an Aura can enchant (702.5a). By 303.4 and 303.4c the enchant ability defines what it can be attached to, so without one it's put into its owner's graveyard (Cranial Insertion, Dec 30, 2019, says so)
 1209	open		
 1210	differs	tests/rulings/rulesguru_open_players.rs::a_required_attacker_that_only_attacks_alone_attacks_alone; interp:conditional-attack-requirements-in-force; interp:required-attacker-takes-a-limited-place	RulesGuru leans towards allowing three declarations: the Bey alone, others without it, nobody. In the engine the Bey must attack, alone; the decided entry has RulesGuru's reading as evidence against
 1211	agrees	tests/rulings/rulesguru_open_players.rs::one_of_several_required_attackers_attacks_when_only_one_can	Exactly one of the two attacks, either one. (RulesGuru notes that the rules read literally would also allow no attack)
@@ -712,7 +712,7 @@ id	status	ref	note
 1268	open		
 1273	agrees	tests/rulings/rulesguru_rg08_triggers.rs::hushbringer_stops_abilities_that_trigger_on_creatures_entering	No: Hushbringer stops other permanents' abilities that trigger on creatures entering too
 1280	open		
-1286	open		
+1286	covered	tests/rulings/rulesguru_layers.rs::protection_an_untapped_pristine_angel_has_is_older_than_its_loss	Yes: losing protection is the later effect (613.7), for the rest of the turn
 1287	open		
 1296	open		
 1302	differs	tests/rulings/rulesguru_open_players.rs::duplicant_uses_the_card_still_exiled_when_another_left_exile; tests/cards/m_duplicant.rs::it_has_the_characteristics_of_the_last_creature_card_exiled_with_it	RulesGuru: 0/0, the card that left still being the last one exiled. Callum Milne (NetRep), https://apps.magicjudges.org/forum/topic/26386/ (Apr 25, 2016), answers this case: only cards still in exile count, so 3/3
@@ -738,9 +738,9 @@ id	status	ref	note
 1441	agrees	tests/rulings/rulesguru_resolving.rs::a_creature_card_that_cant_enter_stays_on_the_library	The creature card stays on top of the library; the others go to the graveyard
 1449	open		
 1454	open		
-1460	open		
+1460	covered	tests/rulings/r_p065_combat.rs::altac_bloodseeker_gaining_first_strike_in_the_first_step_deals_damage_in_the_second	4: first strike gained in the first step doesn't keep it from the second
 1469	open		
-1479	open		
+1479	agrees	tests/rulings/rulesguru_rg12b_casting.rs::ardenn_gets_two_extort_triggers_from_the_creatures_there_as_its_cast	Two: Ardenn is a spell as they trigger, and the Thrulls come later
 1480	covered	tests/keywords/k702_138_escape.rs::a_granted_escape_costs_the_cards_mana_cost_plus_more	A card without a mana cost can't be cast for a granted escape cost based on it (118.6, and the ruling cited)
 1487	open		
 1520	differs	tests/rulings/rulesguru_rg11b_replacements.rs::containment_priest_exiles_arixmethes_whichever_effect_is_applied_first; interp:entering-counters-dont-count-as-it-enters	RulesGuru: the player chooses, and with Arixmethes' own effect applied first it enters as a land, past the Priest. The engine exiles it in either order: the counters it enters with aren't looked at (ruling, 2020-08-07; decided by the user, Dec 24)
@@ -775,14 +775,14 @@ id	status	ref	note
 1651	open		
 1652	agrees	tests/rulings/rulesguru_resolving.rs::permissions_to_cast_a_card_allow_its_alternative_costs	Yes: a permission to cast allows the card's alternative cost, and mana of any type pays it
 1653	open		
-1654	open		
+1654	agrees	tests/rulings/rulesguru_rg12b_combat.rs::a_creature_taken_with_a_card_encoded_on_it_casts_the_copy_for_its_new_controller	Only its new controller, who controls the triggered ability
 1658	open		
 1660	agrees	tests/rulings/rulesguru_entering.rs::riot_two_additional_counters_and_hardened_scales_make_four; interp:entering-counters-one-event	Four: each effect applies once
 1662	open		
 1663	open		
 1664	open		
 1666	agrees	tests/rulings/rulesguru_open_objects.rs::a_card_cast_face_down_from_a_graveyard_leaves_it_as_a_creature_card	Turning it face down comes first (702.37c), so a creature card leaves the graveyard. Found an engine bug, fixed
-1678	open		
+1678	covered	tests/rulings/r_s06_equip.rs::the_phyrexian_germ_enters_as_a_0_0_creature	No: the Germ enters as a 0/0
 1679	open		
 1681	open		
 1702	open		
@@ -810,9 +810,9 @@ id	status	ref	note
 1768	agrees	tests/rulings/rulesguru_rg08_triggers.rs::casualties_of_war_destroys_the_creature_before_the_aura_on_it	Yes: the creature is destroyed before the Aura
 1772	open		
 1775	agrees	tests/rulings/rulesguru_resolving.rs::unpreventable_damage_still_removes_oathsworn_knights_counter	The counter is removed though the damage isn't prevented (615.12), and the Knight dies
-1781	open		
+1781	agrees	tests/rulings/rulesguru_rg12b_combat.rs::a_teammates_creature_isnt_one_you_control	The Aura can't be cast at a teammate's creature, which you don't control; the fight's target can be one
 1784	agrees	tests/rulings/rulesguru_rg11b_spells_and_abilities.rs::an_escaping_spell_can_be_countered	A spell cast from the graveyard with escape is a spell like any other
-1787	open		
+1787	agrees	tests/rulings/rulesguru_rg12b_casting.rs::underworld_rage_hound_gets_its_counter_only_if_it_escaped	No: only if it escaped (702.138c)
 1788	agrees	tests/rulings/rulesguru_characteristics.rs::a_resolved_effect_changing_characteristics_applies_to_what_was_there	X is fixed as the spell resolves, and only creatures there then get the bonus
 1789	open		
 1791	open		
@@ -840,7 +840,7 @@ id	status	ref	note
 1877	agrees	tests/rulings/rulesguru_rg07_casting.rs::tayams_counters_cant_come_from_creatures_sacrificed_for_its_mana	No: mana abilities come first, so the counters have gone with the creatures
 1881	open		
 1890	open		
-1899	open		
+1899	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::illuna_over_a_face_down_creature_is_a_face_up_illuna	A face-up 6/6 with nothing of the face-down card under it. Engine bug, fixed: it had that card's ability
 1900	agrees	tests/rulings/rulesguru_characteristics.rs::a_mutating_creature_under_a_face_down_one_gives_no_abilities	A plain face-down 2/2: no mutate trigger
 1916	open		
 1917	open		
@@ -850,11 +850,11 @@ id	status	ref	note
 1932	agrees	tests/rulings/rulesguru_characteristics.rs::the_remaining_keyword_counter_has_the_newest_ones_timestamp	It has flying: keyword counters of a kind share the newest one's timestamp (613.7c)
 1933	agrees	tests/rulings/rulesguru_rg11b_spells_and_abilities.rs::illuna_merged_over_soul_seizer_isnt_attached_as_it_transforms	The Seizer card turns over, the permanent stays Illuna and a creature, and isn't attached to anything
 1934	open		
-1937	open		
-1938	open		
+1937	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::glowstone_recluse_mutates_in_the_upkeep_with_teferi	Yes: the card in hand has flash, whichever cost is paid
+1938	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::a_merged_quanar_turns_face_down_and_up_as_a_whole	A nameless 2/2 with no text, both cards face down (731.2f); up again for the morph cost of the card on top
 1940	agrees	tests/rulings/rulesguru_characteristics.rs::populating_a_mutated_token_copies_the_whole_merged_permanent	The token copies the merged permanent, abilities of the card under it included (702.140e, 707.2)
-1943	open		
-1944	open		
+1943	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::a_mutating_gemrazer_is_a_creature_spell_to_counter	Yes: a mutating creature spell is a creature spell
+1944	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::a_merged_archipelagore_phases_in_as_it_was_having_mutated_once	Nothing triggers; it's merged as before, and its next mutation is its second
 1945	open		
 1950	open		
 1951	covered	tests/rulings/r_p092_graveyards.rs::embodiment_of_agonies_returned_from_the_graveyard_counts_itself	One: itself, still in the graveyard
@@ -876,7 +876,7 @@ id	status	ref	note
 1998	agrees	tests/rulings/rulesguru_open_effects.rs::an_earlier_text_change_doesnt_depend_on_the_later_one_that_makes_its_word; interp:text-changes-dont-depend-on-each-other	RulesGuru: unclear. The two text changes don't depend on each other: protection from blue
 2002	open		
 2006	open		
-2008	open		
+2008	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::a_looter_under_boneyard_lurker_isnt_named_dragonborn_looter	Yes: the permanent has the name of the card on top only
 2027	agrees	tests/rulings/rulesguru_rg08_abilities.rs::either_name_chosen_for_medomais_prophecy_draws_the_cards; interp:the-chosen-name-is-any-name-chosen	Either name. Engine bug: only the last one counted. The ability triggers once in the turn, for the first spell with one of them (RulesGuru doesn't say)
 2029	open		
 2045	agrees	tests/rulings/rulesguru_open_effects.rs::unpreventable_damage_still_removes_ugins_conjurants_counters	RulesGuru: unclear. All the damage is dealt, and as many counters are removed (615.12, and Gloom Surgeon's ruling on the same structure)
@@ -885,13 +885,13 @@ id	status	ref	note
 2051	agrees	tests/rulings/rulesguru_characteristics.rs::a_resolved_effect_changing_characteristics_applies_to_what_was_there	Neither can block: the effect is on what creatures may do, not on a set of creatures (611.2c)
 2053	agrees	tests/rulings/rulesguru_entering.rs::a_phantasmal_image_of_an_undying_creature_comes_back_with_a_new_choice	It returns with a +1/+1 counter and may copy something else
 2065	agrees	tests/rulings/rulesguru_rg08_resolving.rs::nyxbloom_ancient_helps_pay_for_itself_with_flash	Yes: the Ancient already triples the mana as its cost is paid
-2066	open		
+2066	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::clements_mana_pays_for_a_mutating_creature_spell	Yes: a mutating creature spell is a creature spell
 2069	agrees	tests/rulings/rulesguru_rg11b_replacements.rs::a_dredged_draw_isnt_notion_thiefs	The player may dredge, and then nobody draws, or let Notion Thief's effect apply
 2070	open		
 2075	open		
 2078	agrees	tests/rulings/rulesguru_rg08_resolving.rs::deaths_shadow_outgrows_flame_spills_damage	Yes: as its controller lost life it is larger than the damage on it
 2079	open		
-2081	open		
+2081	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::a_copy_of_a_mutated_creature_hasnt_mutated	No: a copy enters, and nothing mutates
 2087	agrees	tests/rulings/rulesguru_resolving.rs::an_effect_outlasts_its_controllers_leaving	It stays tapped: the effect lasts though the player who controlled it left
 2091	agrees	tests/rulings/rulesguru_rg11b_spells_and_abilities.rs::the_only_card_selective_adaptation_can_choose_is_put_onto_the_battlefield	With only one card to choose it has to be chosen, and put onto the battlefield
 2093	agrees	tests/rulings/rulesguru_resolving.rs::four_yidaros_cycled_before_any_trigger_resolves_all_enter	Four: each trigger counts as it resolves
@@ -922,7 +922,7 @@ id	status	ref	note
 2330	open		
 2333	open		
 2356	open		
-2382	open		
+2382	agrees	tests/rulings/rulesguru_rg12b_casting.rs::sakashima_entering_as_maelstrom_wanderer_doesnt_cascade	No: cascade works on the spell, which was Sakashima
 2391	open		
 2415	agrees	tests/rulings/rulesguru_rg08_triggers.rs::court_of_grace_makes_an_angel_for_a_player_who_became_the_monarch_in_response	A 4/4 Angel: who the monarch is matters only as the ability resolves
 2418	open		
@@ -940,12 +940,12 @@ id	status	ref	note
 2592	open		
 2599	open		
 2605	open		
-2614	open		
+2614	agrees	tests/rulings/rulesguru_rg12b_combat.rs::two_instances_of_lifelink_gain_the_damage_once	The damage once: two instances of lifelink are redundant (702.15f)
 2625	open		
 2628	open		
 2654	open		
 2658	open		
-2692	open		
+2692	covered	tests/keywords/k702_037_morph.rs::a_permanent_without_a_morph_cost_face_up_cant_be_turned_face_up_this_way	No: face up it would be a Mountain without a morph cost
 2711	agrees	tests/rulings/rulesguru_resolving.rs::a_returned_creature_sees_the_rest_of_the_spells_resolution	One counter: it's back before the life is gained
 2712	open		
 2716	open		
@@ -956,7 +956,7 @@ id	status	ref	note
 2763	agrees	tests/rulings/rulesguru_rg08_resolving.rs::feast_of_blood_outlives_dryad_militant	Its owner's graveyard: Dryad Militant is gone by then
 2768	open		
 2772	agrees	tests/rulings/rulesguru_open_effects.rs::two_prevention_shields_on_one_attack_trigger_selfless_squire_twice	Two triggers, each counting what its own effect prevented (615.13). RulesGuru leaves open whether each counts all of it
-2777	open		
+2777	differs	tests/rulings/rulesguru_rg12b_permanents.rs::an_aura_without_an_enchant_ability_is_put_into_its_owners_graveyard; interp:aura-without-enchant-enchants-nothing	RulesGuru: to any permanent, as nothing restricts it. The Aura is already in its owner's graveyard (see 1208), so Aura Graft has no target
 2779	agrees	tests/rulings/rulesguru_characteristics.rs::a_creature_phased_out_until_an_enchantment_leaves_comes_back_with_its_aura	Both phase in at once, the creature tapped and the Aura attached
 2783	covered	tests/rulings/r_p076_teysa.rs::teysa_dying_at_the_same_time_still_doubles	Yes: Teysa doubles the triggers on its own death (ruling)
 2798	open		
@@ -974,7 +974,7 @@ id	status	ref	note
 2892	open		
 2909	open		
 2914	agrees	tests/rulings/rulesguru_rg07_casting.rs::the_immortal_sun_reduces_a_flashback_cost	Yes: an alternative cost is reduced as any other
-2915	open		
+2915	agrees	tests/rulings/rulesguru_rg12b_casting.rs::no_mode_of_sublime_epiphany_targets_a_foretold_card	No: a foretold card in exile is no spell, ability, permanent or creature
 2925	agrees	tests/rulings/rulesguru_rg08_abilities.rs::bloom_tender_ends_old_man_of_the_seas_control_as_it_taps	{G}{U}: control of the Mastodon ends as the Tender is tapped
 2928	agrees	tests/rulings/rulesguru_rg07_casting.rs::mystic_sanctuary_beside_lands_that_only_make_blue_mana	No: the other lands have no Island type
 2932	open		
@@ -1011,8 +1011,8 @@ id	status	ref	note
 3168	open		
 3177	covered	tests/rulings/r_p138_triggers.rs::ruthless_deathfang_triggers_on_any_sacrifice_but_not_the_legend_rule	It triggers on its own sacrifice (ruling)
 3188	open		
-3190	open		
-3195	open		
+3190	agrees	tests/rulings/rulesguru_rg12b_casting.rs::a_cascaded_greathorn_cant_be_cast_for_its_mutate_cost	No: cascade's casting without paying and mutate are both alternative costs (118.9a)
+3195	agrees	tests/rulings/rulesguru_rg12b_combat.rs::a_deathtouching_trampler_assigns_one_to_each_blocker	4, with one to each blocker; all three creatures die (Mirror Gallery keeps both legends)
 3208	open		
 3210	open		
 3218	open		
@@ -1029,7 +1029,7 @@ id	status	ref	note
 3297	open		
 3315	open		
 3327	open		
-3357	open		
+3357	agrees	tests/rulings/rulesguru_rg12b_combat.rs::archetype_of_courage_leaves_double_strike_alone	Yes: double strike isn't first strike
 3359	open		
 3362	open		
 3370	open		
@@ -1049,7 +1049,7 @@ id	status	ref	note
 3586	open		
 3597	agrees	tests/rulings/rulesguru_resolving.rs::extra_beasts_of_ezuris_predation_dont_fight	Two tokens, one fights (ruling cited)
 3610	open		
-3613	open		
+3613	agrees	tests/rulings/rulesguru_rg12b_combat.rs::a_minus_counter_doesnt_kill_a_damaged_indestructible_chieftain	No: indestructible, with toughness 7
 3614	agrees	tests/rulings/rulesguru_resolving.rs::a_card_that_may_be_played_may_be_played_with_either_face	Yes: either face may be cast
 3630	agrees	tests/rulings/rulesguru_open_effects.rs::five_damage_from_one_spell_at_once_loses_one_to_urzas_armor; interp:one-source-one-recipient-at-once-is-one-damage-event	One damage event, reduced once: 4
 3636	open		
@@ -1058,7 +1058,7 @@ id	status	ref	note
 3670	agrees	tests/rulings/rulesguru_replacements.rs::angels_from_chandra_have_haste_and_are_sacrificed	4/4 Angels with haste, sacrificed at the next end step
 3677	agrees	tests/rulings/rulesguru_rg07_triggers.rs::plumb_the_forbidden_is_copied_though_its_been_countered	Yes: the trigger is independent of the spell, which is copied as it last was
 3696	agrees	tests/rulings/rulesguru_rg08_resolving.rs::hazezon_tamar_blinked_with_its_ability_waiting_makes_two_sets_of_warriors	Two sets: each time it entered made a delayed ability of its own
-3714	open		
+3714	agrees	tests/rulings/rulesguru_rg12b_combat.rs::a_named_ninja_or_vehicle_cant_be_ninjutsued_or_crewed	No: the card in hand is the ability's source and has the name
 3717	agrees	tests/rulings/rulesguru_rg08_resolving.rs::tempted_by_the_oriq_has_no_legal_target_after_insurrection	The second spell doesn't resolve: its targets are no longer that player's
 3721	agrees	tests/rulings/rulesguru_entering.rs::geralfs_messenger_comes_back_from_a_yixlid_jailer_graveyard_tapped	Back tapped with a +1/+1 counter: undying triggers from the battlefield
 3742	agrees	tests/rulings/rulesguru_rg08_abilities.rs::a_tibalt_emblem_works_for_the_tibalt_that_made_it	No: the emblem is linked to the Tibalt that made it
@@ -1079,7 +1079,7 @@ id	status	ref	note
 3834	open		
 3859	open		
 3868	agrees	tests/rulings/rulesguru_characteristics.rs::wayward_angel_among_effects_that_remove_its_abilities	A black 6/6 without abilities
-3873	open		
+3873	agrees	tests/rulings/rulesguru_rg12b_casting.rs::apex_devastator_cascades_five_times_with_imoti	Five
 3874	open		
 3896	open		
 3897	agrees	tests/rulings/rulesguru_rg07_casting.rs::split_second_after_jarads_cost_was_paid	None: it is a loss of 4 life, no damage
@@ -1103,7 +1103,7 @@ id	status	ref	note
 4116	open		
 4117	open		
 4119	agrees	tests/rulings/rulesguru_rg07_triggers.rs::breathless_knight_sees_itself_and_what_enters_with_it	Two, in the test with a creature card returned: the card the question names is a creature only as its back face
-4120	open		
+4120	agrees	tests/rulings/rulesguru_rg12b_casting.rs::a_card_exiled_by_spinneret_and_spiderling_is_cast_but_not_cycled	No: cycling works only from the hand; the card may be cast
 4125	open		
 4133	open		
 4134	open		
@@ -1112,11 +1112,11 @@ id	status	ref	note
 4159	covered	tests/rulings/r_residue_enchant_equip_triggers.rs::shadow_of_the_second_sun_in_the_starting_players_first_turn; interp:first-turn-skips-one-draw-step	RulesGuru: unclear. The starting player skips only the first draw step of the turn, as the user decided
 4164	agrees	tests/rulings/rulesguru_rg08_resolving.rs::offering_to_asha_resolves_whatever_became_of_the_warhorse	Yes: the other spell is still on the stack, whatever became of its target
 4171	open		
-4172	open		
+4172	agrees	tests/rulings/rulesguru_rg12b_combat.rs::an_ogre_gaining_protection_after_being_blocked_stays_blocked_by_the_eidolon	The block stays, the Ogre takes no damage and kills the Eidolon
 4179	agrees	tests/rulings/rulesguru_rg07_triggers.rs::relic_vial_sacrificing_the_last_cleric	Yes: it looks back
-4182	open		
+4182	agrees	tests/rulings/rulesguru_rg12b_casting.rs::a_card_with_madness_exiled_to_pay_for_force_of_despair_isnt_discarded	No: exiled for the cost, not discarded
 4185	open		
-4189	open		
+4189	covered	tests/cr/r510_audit_damage.rs::dazzling_beauty_blocks_a_trampler_that_then_assigns_everything_to_the_player	Yes, all of it: no creature is blocking it
 4200	agrees	tests/rulings/rulesguru_open_rest.rs::a_manifested_god_can_be_turned_face_up_whatever_the_devotion; interp:manifested-card-is-a-creature-card-as-it-is-on-the-battlefield	RulesGuru: unclear. It can be turned face up, whatever its controller's devotion
 4238	open		
 4256	agrees	tests/rulings/rulesguru_rg11b_spells_and_abilities.rs::a_goaded_creature_that_phased_out_must_attack_once_its_back	Still goaded as it phases in, so it attacks, with only its goader to attack
@@ -1127,8 +1127,8 @@ id	status	ref	note
 4308	open		
 4317	open		
 4325	differs	tests/rulings/rulesguru_rg11b_spells_and_abilities.rs::an_opponent_sees_whether_masterminds_acquisition_took_the_companion; interp:companion-stays-revealed-outside-the-game	RulesGuru: no, a companion is revealed only before the game and as it's put into the hand. In the engine it stays revealed outside the game (ruling, 2020-04-17: "It remains revealed outside the game as the game begins."), so everyone sees it leave
-4330	open		
-4331	open		
+4330	agrees	tests/rulings/rulesguru_rg12b_combat.rs::ward_triggers_as_swerve_makes_its_creature_the_target	Yes, as Swerve resolves
+4331	agrees	tests/rulings/rulesguru_rg12b_combat.rs::adrix_and_nev_double_each_survivor_of_a_cumulative_upkeep	Four: each of the two age counters' tokens is doubled
 4340	open		
 4342	agrees	tests/rulings/rulesguru_rg07_triggers.rs::astral_slide_exiles_leonin_arbiter_before_the_landcycling_search	Yes: its trigger resolves first
 4345	open		
@@ -1138,17 +1138,17 @@ id	status	ref	note
 4415	agrees	tests/rulings/rulesguru_open_rest.rs::a_manifested_grist_cant_be_turned_face_up; interp:manifested-card-is-a-creature-card-as-it-is-on-the-battlefield	RulesGuru: unclear. It can't be turned face up: on the battlefield the card isn't a creature card. Provisional entry
 4420	agrees	tests/rulings/rulesguru_rg08_rest.rs::carths_plus_one_is_part_of_the_one_loyalty_cost	Once: the costs are combined
 4424	agrees	tests/rulings/rulesguru_rg08_rest.rs::necrotic_ooze_activates_grists_loyalty_abilities	Yes and yes
-4434	open		
+4434	agrees	tests/rulings/rulesguru_rg12b_casting.rs::a_foretold_caligo_skin_witch_can_be_kicked	Yes, on a later turn: kicker is an additional cost (118.9d)
 4440	open		
 4447	open		
 4460	agrees	tests/rulings/rulesguru_characteristics.rs::deaths_shadow_changes_as_the_life_total_does	It survives: it grows with the life lost before state-based actions are checked
 4461	open		
-4468	open		
+4468	agrees	tests/rulings/rulesguru_rg12b_combat.rs::a_dashed_berserker_taken_by_another_player_returns_to_its_owners_hand	It returns to its owner's hand though another player controls it
 4476	agrees	tests/rulings/rulesguru_rg07_triggers.rs::thing_in_the_ice_transforms_before_summary_dismissal_resolves	It transforms and returns the other creatures before the spell resolves
 4484	open		
 4488	agrees	tests/rulings/rulesguru_rg07_costs_and_timing.rs::extus_targets_before_buried_alive_resolves	No: its target is chosen before the spell resolves
 4491	agrees	tests/rulings/rulesguru_resolving.rs::countering_dashs_delayed_trigger_keeps_the_creature	The delayed trigger is the one that returns it; countered, the creature stays and keeps haste
-4502	open		
+4502	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::lore_drakkis_under_a_crewed_rambler_leaves_a_noncreature_vehicle_with_both_abilities	A noncreature Vehicle with its own abilities and those of the card under it
 4536	agrees	tests/rulings/rulesguru_entering.rs::murktide_regent_without_abilities_enters_without_counters	None: under Dress Down it has no such ability
 4541	open		
 4542	agrees	tests/rulings/rulesguru_rg11b_spells_and_abilities.rs::delver_of_secrets_transforms_once_though_it_triggers_twice	The second trigger can't turn it back (701.27g)
@@ -1159,7 +1159,7 @@ id	status	ref	note
 4586	open		
 4628	agrees	tests/rulings/rulesguru_rg08_rest.rs::energy_tap_without_its_creature_adds_no_mana	It doesn't resolve, and there is no mana
 4638	open		
-4640	open		
+4640	agrees	tests/rulings/rulesguru_rg12b_combat.rs::a_creature_with_protection_from_multicolored_dies_to_its_own_damage	Yes: each creature is the source of the damage dealt to itself, and this one is black only
 4641	open		
 4643	open		
 4660	open		
@@ -1176,7 +1176,7 @@ id	status	ref	note
 4817	open		
 4825	differs	tests/rulings/rulesguru_replacements.rs::a_deflecting_palm_deflected_by_another	RulesGuru: a mandatory loop, so a draw. The caster of the first Palm is dealt 3: each Palm prevents only the next instance of damage from its one source (615.8) and is then used up, as RulesGuru's own answer to 6913 has it (Callum Milne, NetRep, Oct 23, 2014, https://apps.magicjudges.org/forum/topic/13360/: a Palm can be chosen as the source and prevented)
 4827	open		
-4834	open		
+4834	differs	tests/rulings/rulesguru_rg12b_combat.rs::darkblast_is_dredged_with_three_cards_left_though_bruvac_doubles_the_mill	RulesGuru: no, six cards would be needed. Dredge 3 needs three cards in the library (702.52a); Bruvac then doubles the mill, and she mills as many as she can (Cranial Insertion, July 27, 2020, has the same case)
 4853	agrees	tests/rulings/rulesguru_rg11b_spells_and_abilities.rs::a_creature_given_back_with_the_thiefs_boots_on_it_is_modified	The Equipment moved with its own equip ability stays on, and equipped is modified
 4854	agrees	tests/rulings/rulesguru_layers.rs::a_vehicle_made_an_enchantment_is_an_artifact_creature_once_crewed_again; interp:subtypes-removed-with-a-card-type-stay-removed-once-it-returns	An artifact enchantment creature again, by the later timestamp
 4896	open		
@@ -1195,7 +1195,7 @@ id	status	ref	note
 5106	open		
 5148	agrees	tests/rulings/rulesguru_open_rest.rs::a_mana_filter_can_be_paid_by_sacrificing_the_filter	Yes: the ability is already activated when its source is sacrificed for its cost (601.2g, 113.7a). Engine bug, fixed: such a payment wasn't found
 5149	agrees	tests/rulings/rulesguru_open_rest.rs::a_restarted_game_has_no_last_turn	RulesGuru: unclear. Yes: "your last turn" looks for a turn of the new game, and there's none before the first (728.1)
-5162	open		
+5162	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::ascendant_spirits_ability_resolving_while_its_phased_out_doesnt_change_it	A 2/2 Spirit: the effect doesn't include a phased-out permanent (702.26e)
 5177	covered	tests/rulings/r_p052_phasing.rs::phasing_in_tapped_doesnt_trigger_becomes_tapped_abilities	No: phasing in tapped is not becoming tapped (ruling)
 5193	open		
 5213	open		
@@ -1205,7 +1205,7 @@ id	status	ref	note
 5258	open		
 5288	agrees	tests/rulings/rulesguru_open_rest.rs::a_card_is_no_longer_encoded_on_a_creature_that_has_phased_out; interp:encoding-ends-as-the-creature-phases-out	RulesGuru: unclear. No longer encoded: the rule that keeps it so can't see a phased-out creature (702.99c, 702.26f), as a judge answered in 2013 and the rules manager confirmed. The engine kept it encoded until now
 5290	open		
-5308	open		
+5308	differs	tests/rulings/rulesguru_rg12b_combat.rs::a_blowgun_lets_a_trampling_tanadon_assign_all_but_one_past_tajic	RulesGuru: 4, leaving out the Blowgun's +1/+1. The creature has power 6: 1 to the blocker, 5 to the player
 5316	open		
 5354	open		
 5395	open		
@@ -1213,7 +1213,7 @@ id	status	ref	note
 5417	open		
 5425	open		
 5428	agrees	tests/rulings/rulesguru_rg07_costs_and_timing.rs::cornered_market_stops_the_casting_before_anything_is_sacrificed	No: the permanent is there as the casting would begin
-5465	open		
+5465	agrees	tests/rulings/rulesguru_rg12b_casting.rs::a_card_escaping_with_underworld_breach_isnt_dashed_or_evoked	No: escape and dash are both alternative costs, and dash doesn't allow the graveyard
 5482	open		
 5484	open		
 5485	open		
@@ -1236,22 +1236,22 @@ id	status	ref	note
 5607	agrees	tests/rulings/rulesguru_rg08_rest.rs::a_witch_engine_that_is_a_land_stays_tapped_with_tsabos_web	No: its ability targets, so it isn't a mana ability
 5608	open		
 5609	open		
-5610	open		
+5610	agrees	tests/rulings/rulesguru_rg12b_casting.rs::living_end_cascaded_into_under_grafdiggers_cage_returns_the_exiled_creatures	The spell is cast from exile, and the creature enters from exile; the one sacrificed stays in the graveyard
 5619	open		
 5620	open		
 5625	agrees	tests/rulings/rulesguru_lands_and_types.rs::an_aura_that_was_an_animate_dead_can_enchant_only_the_creature_it_put_there	The Aura still can enchant only the creature it put onto the battlefield, so it isn't moved. A shorter chain of copies in the test. Engine bug, fixed: a copy of Animate Dead lost the creature it returned
 5628	open		
 5632	open		
 5635	open		
-5639	open		
+5639	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::rakdos_keyrune_stays_unpaired_once_it_stopped_being_a_creature	No, and it isn't paired again when it becomes a creature again (702.95e)
 5643	open		
 5646	open		
 5658	open		
 5659	open		
 5660	open		
 5661	agrees	tests/rulings/rulesguru_resolving.rs::convoke_doesnt_spend_mana_as_though_it_were_another_color	No: convoke pays colored mana by the creature's color, whatever mana may be spent as
-5671	open		
-5679	open		
+5671	agrees	tests/rulings/rulesguru_rg12b_casting.rs::festering_march_is_suspended_before_the_one_spell_rule_of_law_allows	Yes: suspending isn't casting; after the other spell it couldn't be (702.62c)
+5679	covered	tests/keywords/k702_103_bestow.rs::a_bestowed_aura_spell_with_an_illegal_target_resolves_as_a_creature	It resolves as an enchantment creature
 5681	open		
 5682	agrees	tests/rulings/rulesguru_rg08_rest.rs::rekindling_phoenixs_token_stays_when_the_card_is_exiled	Nothing: no legal target, so the token is not sacrificed
 5685	open		
@@ -1269,11 +1269,11 @@ id	status	ref	note
 5832	open		
 5834	open		
 5860	agrees	tests/rulings/rulesguru_open_rest.rs::hazezon_with_both_words_changed_wants_both_types	Not exiled: both words are changed, and the card has only one of the types
-5863	open		
+5863	differs	tests/rulings/rulesguru_rg12b_casting.rs::a_card_isnt_suspended_while_maelstrom_archangels_ability_resolves	RulesGuru: yes, since the card could be cast then. Suspending needs priority (116.2f), which nobody has while an ability resolves (117.2e); the ability lets them cast it
 5873	open		
 5876	open		
 5944	open		
-5954	open		
+5954	differs	tests/rulings/rulesguru_rg12b_permanents.rs::a_land_phased_out_as_a_creature_phases_in_with_the_phased_out_creatures; interp:effects-go-on-applying-to-a-phased-out-permanent	RulesGuru: no, as no effect applies to a phased-out permanent. The effect began before it phased out and goes on (702.26f, July 2009 Update Bulletin), so it's a phased-out creature and phases in. (The basic land in the question has no phasing; the test uses one that does)
 5960	open		
 6029	agrees	tests/rulings/rulesguru_characteristics.rs::a_resolved_effect_changing_characteristics_applies_to_what_was_there	No: only the creatures there as the spell resolved have shroud
 6031	agrees	tests/rulings/rulesguru_open_rest.rs::a_merged_permanent_doesnt_transform_into_a_sorcery_face	RulesGuru: unclear. Nothing happens, as for 4357. In the question's order the spell couldn't target the Human at all (702.140a), which the test checks too
@@ -1282,7 +1282,7 @@ id	status	ref	note
 6235	open		
 6253	open		
 6257	open		
-6258	open		
+6258	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::a_ledger_shredder_phased_out_in_response_to_its_connive_trigger	One, from the other spell: it connives, but is phased out as the counter would be put on it
 6259	agrees	tests/rulings/rulesguru_rg11b_replacements.rs::a_regeneration_shield_replaces_one_of_fiery_confluences_three_destructions	One shield replaces one of the three destructions
 6274	agrees	tests/rulings/rulesguru_open_rest.rs::an_object_already_targeted_doesnt_become_a_target_again	Once: it already was a target. Engine bug, fixed: it triggered again
 6324	open		
@@ -1294,7 +1294,7 @@ id	status	ref	note
 6347	open		
 6355	open		
 6358	agrees	tests/rulings/rulesguru_rg07_costs_and_timing.rs::isshin_doesnt_double_an_ability_that_only_asks_whether_you_attacked	Once: what triggers it is entering, not attacking
-6360	open		
+6360	agrees	tests/rulings/rulesguru_rg12b_combat.rs::vorinclex_doubles_the_poison_of_each_infecting_creature	Four: each source's poison counter is doubled
 6361	open		
 6370	agrees	tests/rulings/rulesguru_characteristics.rs::an_animated_nexus_among_effects_on_its_abilities	1/1 without abilities
 6372	open		
@@ -1334,18 +1334,18 @@ id	status	ref	note
 6566	open		
 6568	open		
 6574	agrees	tests/rulings/rulesguru_open_rest.rs::text_boxes_exchanged_while_face_down_stay_empty	No text: the boxes exchanged are those of two face-down permanents, and later changes don't matter (ruling cited)
-6575	open		
+6575	agrees	tests/rulings/rulesguru_rg12b_casting.rs::chord_of_calling_paid_with_creatures_alone_sets_off_roiling_vortex	Yes: creatures tapped for convoke spend no mana
 6576	open		
 6578	open		
 6579	open		
 6583	open		
 6586	open		
-6590	open		
+6590	agrees	tests/rulings/rulesguru_rg12b_casting.rs::a_rift_bolt_ragavan_exiled_is_cast_but_not_suspended	No: suspend works only in the hand
 6591	open		
 6594	agrees	tests/rulings/rulesguru_layers.rs::tokens_given_haste_after_dress_down_have_it	1/1 with haste: the grant is later than Dress Down
 6599	open		
 6601	open		
-6603	open		
+6603	agrees	tests/rulings/rulesguru_rg12b_casting.rs::paying_the_last_life_for_angels_grace_loses_before_it_resolves	No: they have 0 life as state-based actions are checked, before it resolves
 6613	open		
 6616	open		
 6619	agrees	tests/rulings/rulesguru_rg07_costs_and_timing.rs::affinity_counts_an_artifact_then_sacrificed_for_mana	Yes, as 3236
@@ -1400,7 +1400,7 @@ id	status	ref	note
 6766	open		
 6768	covered	tests/cards/grant_becomes.rs::raging_ravine_animated_land_has_the_granted_attack_trigger	5: activated twice, it has two instances of the attack trigger
 6769	agrees	tests/rulings/rulesguru_rg07_costs_and_timing.rs::trinisphere_after_affinity_for_artifacts	No: a reduction comes before the minimum of three mana
-6777	open		
+6777	agrees	tests/rulings/rulesguru_rg12b_casting.rs::a_card_escaping_with_underworld_breach_isnt_dashed_or_evoked	No: escape and evoke are both alternative costs
 6782	agrees	tests/rulings/rulesguru_rg08_rest.rs::delver_and_mishras_bauble_in_either_order	Both trigger, and their controller orders them
 6784	open		
 6793	open		
@@ -1410,7 +1410,7 @@ id	status	ref	note
 6821	agrees	tests/rulings/rulesguru_lands_and_types.rs::a_granted_mana_ability_stays_on_a_land_that_became_a_mountain	Any color: the granted ability comes in layer 6
 6834	open		
 6836	agrees	tests/rulings/rulesguru_resolving.rs::the_one_ring_exiled_in_response_draws_for_the_counters_it_had	No card: it had no counters as it left
-6838	open		
+6838	agrees	tests/rulings/rulesguru_rg12b_combat.rs::a_named_ninja_or_vehicle_cant_be_ninjutsued_or_crewed	No: crew is an activated ability of a source with that name
 6842	open		
 6845	open		
 6880	open		
@@ -1465,7 +1465,7 @@ id	status	ref	note
 7395	open		
 7400	agrees	tests/rulings/rulesguru_rg08_rest.rs::clash_of_titans_needs_two_different_creatures	No
 7404	agrees	tests/rulings/rulesguru_lands_and_types.rs::tide_shaper_gone_before_its_trigger_resolves_changes_nothing	Nothing: the duration ended before it began
-7413	open		
+7413	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::tidebinder_counters_sporeweb_weavers_trigger_and_takes_its_abilities	Yes: the target is the ability, which has no hexproof; the creature loses its abilities
 7419	open		
 7451	open		
 7500	open		
@@ -1473,7 +1473,7 @@ id	status	ref	note
 7699	open		
 7701	agrees	tests/rulings/rulesguru_rg08_rest.rs::lions_eye_diamond_leaves_no_time_to_exile_the_card_it_pays_for	No: a mana ability resolves at once and priority stays
 7705	open		
-7715	open		
+7715	agrees	tests/rulings/rulesguru_rg12b_permanents.rs::gemrazer_over_an_animated_inkmoth_nexus; interp:typed-artifact-creature-replaces-creature-types-though-still-a-land	Until end of turn a 1/1 green Phyrexian Blinkmoth artifact creature named Gemrazer, not a land, with both cards' abilities; then a 4/4 Beast. Engine changed: it stayed a Beast too
 7719	open		
 7720	open		
 7740	open		

@@ -567,3 +567,15 @@ decision listed in `docs/DEFERRED.md`, not here.
 - Affects: the cards with companion, with Mastermind's Acquisition and Death Wish (the other cards that bring one in from outside the game have it revealed), and what the players are shown (`companion` in the observations).
 - Code: `crates/mtg-engine/src/kw/companion.rs` (`choose_companion`), `crates/mtg-engine/src/reveal.rs` (`is_revealed`), `crates/mtg-api/src/view.rs`.
 - Tests: `tests/rulings/rulesguru_rg11b_spells_and_abilities.rs` (`an_opponent_sees_whether_masterminds_acquisition_took_the_companion`).
+
+## aura-without-enchant-enchants-nothing: An Aura that has lost its enchant ability can't enchant anything, so it's put into its owner's graveyard
+- Kind: interpretation
+- Status: provisional
+- Rules: 303.4 "... What an Aura can be attached to is defined by its enchant keyword ability (see rule 702.5, “Enchant”). Other effects can limit what a permanent can be enchanted by." / 303.4c "If an Aura is enchanting an illegal object or player as defined by its enchant ability and other applicable effects, ... the Aura is put into its owner’s graveyard. (This is a state-based action. See rule 704.)" / 704.5m "If an Aura is attached to an illegal object or player, or is not attached to an object or player, that Aura is put into its owner’s graveyard." / 702.5a "Enchant is a static ability, written “Enchant [object or player].” The enchant ability restricts what an Aura spell can target and what an Aura can enchant."
+- Question: With Mycosynth Lattice, Opportunistic Dragon gains control of an opponent's Aura, which loses all abilities, enchant among them. Does the Aura stay where it is? If so, where could Aura Graft ("Attach it to another permanent it can enchant.") move it?
+- Decision: Provisional (work item rulesguru-7, Jan 1). It goes to its owner's graveyard the next time state-based actions are checked, so there's nothing for Aura Graft to target. The engine had it so before this entry.
+- Alternatives: It stays, and could be attached to any permanent: 702.5a says that enchant "restricts" what an Aura can enchant, so without it nothing would be restricted. RulesGuru's answers to its questions 1208 and 2777.
+- Why: 303.4 makes the enchant ability the definition of what an Aura can be attached to, not only a limit on it (the limits come from "other effects"), and 303.4c judges legality "as defined by its enchant ability": with no definition nothing is legal. Charlotte Sable in Cranial Insertion (a weekly column by judges, not official), Dec 30, 2019, https://www.cranial-insertion.com/article/3192: "An aura that loses its enchant ability can't legally enchant anything and would normally go to the graveyard when state-based actions are checked." No ruling and no answer by Wizards was found.
+- Affects: Auras that lose all abilities while they remain Auras: an Aura that is also an artifact (Mycosynth Lattice, Liquimetal Coating) under Opportunistic Dragon.
+- Code: `crates/mtg-engine/src/attach.rs` (`enchant_filter`, `enchants_object`).
+- Tests: `tests/rulings/rulesguru_rg12b_permanents.rs` (`an_aura_without_an_enchant_ability_is_put_into_its_owners_graveyard`).

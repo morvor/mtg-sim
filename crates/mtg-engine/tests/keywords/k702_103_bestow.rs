@@ -178,6 +178,7 @@ fn cast_normally_or_put_onto_the_battlefield_it_is_a_creature() {
 #[test]
 fn a_bestowed_aura_spell_with_an_illegal_target_resolves_as_a_creature() {
     cr!("702.103e");
+    rulesguru!(5679);
     ruling!(
         "Boon Satyr",
         "Unlike other Aura spells, an Aura spell with bestow still resolves if its target is illegal."

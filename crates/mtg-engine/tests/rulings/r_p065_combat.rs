@@ -219,6 +219,7 @@ fn drownyard_behemoth_has_hexproof_all_turn_it_enters() {
 #[test]
 fn altac_bloodseeker_gaining_first_strike_in_the_first_step_deals_damage_in_the_second() {
     cr!("510.4", "702.7c");
+    rulesguru!(1460);
     ruling!(
         "Altac Bloodseeker",
         "Altac Bloodseeker may gain first strike during the first one. If this happens, it will assign combat damage in the second combat damage step"
