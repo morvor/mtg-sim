@@ -162,9 +162,16 @@ fn contribution(g: &Game, id: ObjectId, c: ObjectId) -> Characteristics {
     chars.printed = o.card.clone().map(crate::card::PrintedCard);
     crate::kw::prototype::component_characteristics(o, &mut chars);
     if is_covered(g, id, c) {
-        chars.abilities.clear();
+        cover(&mut chars);
     }
     chars
+}
+
+/// Takes away all abilities a component would give the permanent, those of the other side of a
+/// flip card too ([`crate::flip::abilities_under`]).
+fn cover(c: &mut Characteristics) {
+    c.abilities.clear();
+    c.printed = None;
 }
 
 /// One merge as layer 1a applies it: "a copiable effect whose timestamp is the time the objects
@@ -215,11 +222,8 @@ pub(crate) fn merges(g: &mut Game, live: &[ObjectId]) -> Vec<Merge> {
 pub(crate) fn apply_merge(g: &mut Game, m: &Merge) {
     let added = contribution(g, m.permanent, m.component);
     let was = std::mem::take(&mut g.objects[m.permanent.0 as usize].chars);
-    let (top, under) = if m.on_top {
-        (added, was.abilities)
-    } else {
-        (was, added.abilities)
-    };
+    let (top, under) = if m.on_top { (added, was) } else { (was, added) };
+    let under = crate::flip::abilities_under(under);
     let with_those_under = |mut c: Characteristics| {
         c.abilities.extend(under.iter().cloned());
         c
@@ -237,7 +241,7 @@ pub(crate) fn cover_copy(g: &mut Game, id: ObjectId, at: Timestamp) {
     let there = |c: &&ObjectId| g.obj(**c).merged_at.is_none_or(|t| t <= at);
     let top = g.obj(id).merged_with.iter().find(there).copied();
     if top.is_some_and(|c| is_covered(g, id, c)) {
-        g.objects[id.0 as usize].chars.abilities.clear();
+        cover(&mut g.objects[id.0 as usize].chars);
     }
 }
 
@@ -327,7 +331,11 @@ fn is_flip_card(g: &Game, c: ObjectId) -> bool {
 /// true if it flipped.
 pub fn flip(g: &mut Game, id: ObjectId) -> bool {
     let o = g.obj(id);
-    if !g.is_live(id) || o.zone != Zone::Battlefield || o.face_down || o.face == FaceState::Flipped
+    if !g.is_live(id)
+        || o.zone != Zone::Battlefield
+        || o.phased_out
+        || o.face_down
+        || o.face == FaceState::Flipped
     {
         return false;
     }

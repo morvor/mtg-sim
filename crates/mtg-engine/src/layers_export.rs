@@ -351,13 +351,18 @@ impl Tx<'_> {
         }
         for id in self.ids.clone() {
             let o = g.obj(id);
-            if o.flipped || o.face == FaceState::Flipped {
+            // The parts of a card that a permanent can be without (`card_parts`), those of a
+            // merged one too: not modelled.
+            let parts = || o.copiable.abilities.iter().filter_map(|a| a.part);
+            let flips = parts().any(|p| p == CardPart::Flipped);
+            if flips || o.flipped || o.face == FaceState::Flipped {
                 return Err("flip card".into());
             }
             if crate::kw::prototype::is_prototyped(o) {
                 return Err("prototype".into());
             }
-            if o.chars.has_subtype("Room") || o.base.has_subtype("Room") {
+            let halves = parts().any(|p| matches!(p, CardPart::Half(_)));
+            if halves || o.chars.has_subtype("Room") || o.base.has_subtype("Room") {
                 return Err("room".into());
             }
             if o.phased_out_indirectly && !o.phased_out {
@@ -598,6 +603,7 @@ impl Tx<'_> {
                             kind: AbilityKind::Keyword(k.clone()),
                             text: String::new(),
                             link: 0,
+                            part: None,
                         }));
                     }
                     other => return Err(format!("as-enters copiable {}", variant(other))),
@@ -2672,6 +2678,7 @@ impl Tx<'_> {
                         kind: AbilityKind::Keyword(k.clone()),
                         text: String::new(),
                         link: 0,
+                        part: None,
                     };
                     add_abilities.push(self.ability(&a, target, false)?);
                 }

@@ -688,8 +688,9 @@ impl Game {
             let o = &mut self.objects[id.0 as usize];
             o.copiable = o.chars.clone();
         }
-        // Locked halves of Rooms (CR 709.5), by each permanent's own designations.
-        crate::rooms::apply_locks(self, &live);
+        // The locked halves of Rooms (CR 709.5) and the sides of flip cards not in use (CR
+        // 710.2), by each permanent's own designations and status.
+        crate::card_parts::choose(self, &live);
 
         // Layers 2–7.
         let mut st = LayerState::new(&live);
@@ -1236,10 +1237,10 @@ impl Game {
             // Effects that started in an earlier layer whose source isn't among the objects
             // (none, as their sources are among them as they start).
             for key in std::mem::take(&mut cands.orphans) {
-                let EffKey::Static(src, uid) = key else {
+                let EffKey::Static(src, _) = key else {
                     continue;
                 };
-                let effect = self.started_candidate(layer, key, src, uid, st);
+                let effect = self.started_candidate(layer, key, src, st);
                 cands.of_orphans.extend(effect);
             }
         } else {
@@ -1301,7 +1302,7 @@ impl Game {
             st.abilities.insert(key, a.clone());
             effs.push(LayerEff {
                 key,
-                ts: self.static_timestamp(id, a.uid, st),
+                ts: self.static_timestamp(id, a, st),
                 cda: s.is_cda,
                 judged_by: judged_by(s, o.zone == Zone::Battlefield, layer),
                 changes: changed_by(mods, layer),
@@ -1310,13 +1311,13 @@ impl Game {
         // Effects that started in an earlier layer continue even if the ability generating
         // them was removed (CR 613.6).
         for key in started {
-            let EffKey::Static(src, uid) = *key else {
+            let EffKey::Static(src, _) = *key else {
                 continue;
             };
             if done.contains(key) || effs.iter().any(|e| e.key == *key) {
                 continue;
             }
-            if let Some(e) = self.started_candidate(layer, *key, src, uid, st) {
+            if let Some(e) = self.started_candidate(layer, *key, src, st) {
                 effs.push(e);
             }
         }
@@ -1360,7 +1361,6 @@ impl Game {
         layer: Layer,
         key: EffKey,
         src: ObjectId,
-        uid: u64,
         st: &LayerState,
     ) -> Option<LayerEff> {
         let a = st.abilities.get(&key)?;
@@ -1372,7 +1372,7 @@ impl Game {
         };
         has_layer_mod(mods, layer).then(|| LayerEff {
             key,
-            ts: self.static_timestamp(src, uid, st),
+            ts: self.static_timestamp(src, a, st),
             cda: s.is_cda,
             judged_by: judged_by(s, self.obj(src).zone == Zone::Battlefield, layer),
             changes: changed_by(mods, layer),
@@ -1438,13 +1438,18 @@ impl Game {
     /// object's timestamp and the timestamp of the effect that granted the ability. When
     /// the object gets a new timestamp, abilities it was granted keep their order after
     /// its own abilities.
-    fn static_timestamp(&self, src: ObjectId, uid: u64, st: &LayerState) -> (Timestamp, Timestamp) {
+    fn static_timestamp(
+        &self,
+        src: ObjectId,
+        a: &AbilityDef,
+        st: &LayerState,
+    ) -> (Timestamp, Timestamp) {
         let mut obj_ts = self.obj(src).timestamp;
         // A Room's door unlocked after the permanent entered (see `rooms::door_timestamp`).
-        if let Some(ts) = crate::rooms::door_timestamp(self, src, uid) {
+        if let Some(ts) = crate::rooms::door_timestamp(self, src, a) {
             obj_ts = obj_ts.max(ts);
         }
-        match st.grants.get(&(src, uid)) {
+        match st.grants.get(&(src, a.uid)) {
             Some(g) => (obj_ts.max(*g), *g),
             None => (obj_ts, 0),
         }
@@ -2169,7 +2174,7 @@ impl Game {
                         once: false,
                     }),
                     other => {
-                        if let Some(ts) = crate::rooms::door_timestamp(self, id, a.uid) {
+                        if let Some(ts) = crate::rooms::door_timestamp(self, id, a) {
                             st.other_ts.insert(st.other.len(), ts.max(o.timestamp));
                         }
                         st.other.push((id, ctl, other.clone()))
@@ -3070,7 +3075,11 @@ pub(crate) fn copied_ability(a: &Ability, effect: u32) -> Ability {
     let mut g = m.lock().unwrap();
     g.entry((a.uid, effect))
         .or_insert_with(|| {
-            AbilityDef::with_link(a.kind.clone(), a.text.clone(), copied_link(a.link, effect))
+            std::sync::Arc::new(AbilityDef {
+                uid: crate::ability::next_ability_uid(),
+                link: copied_link(a.link, effect),
+                ..AbilityDef::clone(a)
+            })
         })
         .clone()
 }

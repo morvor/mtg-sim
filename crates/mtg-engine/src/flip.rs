@@ -11,6 +11,7 @@
 //! "Flip [this permanent]" is the custom effect [`crate::merge::FLIP`], compiled in
 //! `oracle/patterns/r730_flip.rs`.
 
+use crate::ability::{Ability, CardPart};
 use crate::card::{CardDef, Layout, PrintedCard};
 use crate::events::Event;
 use crate::game::Game;
@@ -36,17 +37,41 @@ fn flip_card_of(g: &Game, id: ObjectId) -> Option<Arc<CardDef>> {
     (c.layout == Layout::Flip && c.faces.len() > 1).then_some(c)
 }
 
-/// Whether `id` is a permanent with a flip card's characteristics (its own, or copied)
-/// that hasn't flipped yet, and isn't phased out (it can't be affected, CR 702.26b).
+/// Whether `id` is a permanent with a flip card's characteristics (its own, or copied), or the
+/// abilities of one under its topmost component (CR 731.2h), that hasn't flipped yet, and isn't
+/// phased out (it can't be affected, CR 702.26b).
 pub fn can_flip(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
+    let under = |a: &Ability| a.part == Some(CardPart::Flipped);
     g.is_live(id)
         && o.zone == Zone::Battlefield
         && !o.phased_out
         && !o.face_down
         && !o.flipped
-        && o.face == FaceState::Front
-        && flip_card_of(g, id).is_some()
+        && (flip_card_of(g, id).is_some() || o.copiable.abilities.iter().any(under))
+}
+
+/// The abilities a permanent has from a component with the characteristics `c` under its topmost
+/// one (CR 702.140e). Those of both sides of a flip card: the permanent uses one side or the other
+/// as it's flipped or not (CR 731.2h), and so does a copy of it (CR 707.3;
+/// [`crate::card_parts`]).
+pub(crate) fn abilities_under(c: Characteristics) -> Vec<Ability> {
+    let mut abilities = c.abilities;
+    let Some(PrintedCard(card)) = c.printed.filter(|p| p.0.layout == Layout::Flip) else {
+        return abilities;
+    };
+    for (side, part) in card
+        .faces
+        .iter()
+        .zip([CardPart::Unflipped, CardPart::Flipped])
+    {
+        // (It has those of the side in use, from a copy effect or its own.)
+        if !abilities.iter().any(|a| a.part == Some(part)) {
+            let others = side.chars.abilities.iter().filter(|a| a.part == Some(part));
+            abilities.extend(others.cloned());
+        }
+    }
+    abilities
 }
 
 /// The copiable values a flipped permanent gets from a copy effect copying `values`

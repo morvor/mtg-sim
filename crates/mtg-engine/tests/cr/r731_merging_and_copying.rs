@@ -11,7 +11,7 @@ use mtg_engine::decision::Answer;
 use mtg_engine::facedown::{turn_face_down, turn_face_up};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
-use mtg_engine::object::{CastMethod, Zone};
+use mtg_engine::object::{CastMethod, GameObject, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -349,6 +349,91 @@ fn copies_of_flip_cards_and_merged_permanents() {
         !mtg_engine::flip::flip(&mut t.g, clone),
         "a one-way process"
     );
+}
+
+/// A merged permanent uses one side of a flip card under its topmost component or the other as
+/// it's flipped or not (731.2h), and a copy of it does by its own status (707.3). Likewise if the
+/// component is a token or a Clone that's a copy of the flip card.
+#[test]
+fn a_flip_card_under_the_topmost_component() {
+    cr!("731.2h", "702.140e", "707.3", "710.2", "710.4", "110.5c", "702.26b");
+    let akki = expect("Gemrazer", (4, 4), &[Haste, Reach, Trample]);
+    let tok_tok = expect("Gemrazer", (4, 4), &[Protection, Reach, Trample]);
+    for under in ["card", "token", "Clone"] {
+        let mut t = TestGame::new(2);
+        let goblin = if under == "card" {
+            t.battlefield(P0, "Akki Lavarunner")
+        } else {
+            let original = t.battlefield(P1, "Akki Lavarunner");
+            if under == "token" {
+                token_copy(&mut t, P0, original)
+            } else {
+                clone_of(&mut t, original)
+            }
+        };
+        mutate_with(&mut t, P0, "Gemrazer", goblin, true);
+        assert_eq!(looks(&t, goblin), akki, "{under}");
+        for flipped in [false, true] {
+            if flipped {
+                // "Whenever this creature deals damage to an opponent, flip it."
+                t.set_step(P0, Step::PrecombatMain);
+                t.attack(&[(goblin, Entity::Player(P1))], &[]);
+                t.resolve_all();
+                assert_eq!(looks(&t, goblin), tok_tok, "{under}");
+            }
+            let copy = token_copy(&mut t, P1, goblin);
+            assert_eq!(looks(&t, copy), akki, "{under}, flipped: {flipped}");
+            assert!(mtg_engine::flip::flip(&mut t.g, copy));
+            t.g.recompute();
+            assert_eq!(looks(&t, copy), tok_tok, "{under}, flipped: {flipped}");
+            assert!(!mtg_engine::flip::flip(&mut t.g, copy), "one way");
+        }
+    }
+    // A phased-out permanent isn't affected.
+    let mut t = TestGame::new(2);
+    let goblin = t.battlefield(P0, "Akki Lavarunner");
+    mutate_with(&mut t, P0, "Gemrazer", goblin, true);
+    mtg_engine::keyword_impls::phase_out(&mut t.g, vec![goblin]);
+    assert!(!mtg_engine::flip::flip(&mut t.g, goblin));
+}
+
+/// The static abilities of a Room's shared type line come along with its others as something
+/// merges on top of it, so the permanent is without the rules text of a door that isn't unlocked
+/// (709.5); and a copy of it, which has no unlocked door, is without that of both.
+#[test]
+fn a_room_under_the_topmost_component() {
+    cr!("709.5", "709.5b", "709.5c", "702.140e", "707.2");
+    for both_doors in [false, true] {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        t.battlefield(P0, "Memnite");
+        // "Whenever one or more non-Toy creatures you control attack a player, create a 1/1 white
+        // Toy artifact creature token.", and "Creatures you control have base power and toughness
+        // each equal to the number of creatures you control."
+        let room = t.battlefield(P0, "Dollmaker's Shop // Porcelain Gallery");
+        assert!(mtg_engine::rooms::unlock(&mut t.g, room, 0, P0));
+        if both_doors {
+            assert!(mtg_engine::rooms::unlock(&mut t.g, room, 1, P0));
+        }
+        // "Each other non-Aura enchantment is a creature in addition to its other types ..."
+        t.battlefield(P0, "Opalescence");
+        mutate_with(&mut t, P0, "Gemrazer", room, true);
+        assert_eq!(t.obj(room).chars.name, "Gemrazer");
+        let pt = if both_doors { (3, 3) } else { (2, 2) };
+        assert_eq!(t.pt(bears), pt, "both doors: {both_doors}");
+        // Neither ability with P1's copy of it.
+        let giant = t.battlefield(P1, "Hill Giant");
+        let copy = token_copy(&mut t, P1, room);
+        assert_eq!(t.obj(copy).chars.name, "Gemrazer");
+        assert_eq!((t.pt(copy), t.pt(giant)), ((4, 4), (3, 3)));
+        for (p, attacker, defender, toys) in [(P1, giant, P0, 0), (P0, bears, P1, 1)] {
+            t.set_step(p, Step::PrecombatMain);
+            t.attack(&[(attacker, Entity::Player(defender))], &[]);
+            t.resolve_all();
+            let is_toy = |o: &&GameObject| o.chars.has_subtype("Toy");
+            assert_eq!(t.g.permanents().filter(is_toy).count(), toys);
+        }
+    }
 }
 
 /// A merged permanent isn't a double-faced one, so a token that copies it has one face only,
