@@ -5954,7 +5954,11 @@ impl Game {
                 .into_iter()
                 .partition(|i| match before_mana {
                     BeforeMana::Nothing => false,
-                    BeforeMana::Taps => i.iter().any(|c| matches!(c, CostPart::TapUntapped { .. })),
+                    // (With the source's own {T}, paid first of them: it can't be tapped for
+                    // the others, CR 118.3.)
+                    BeforeMana::Taps => i
+                        .iter()
+                        .any(|c| matches!(c, CostPart::TapUntapped { .. } | CostPart::Tap)),
                     BeforeMana::OtherParts => !crate::cost_order::pays_last(i),
                 });
         match before_mana {
@@ -7416,7 +7420,7 @@ pub fn add_cost(total: &mut Cost, c: &Cost) {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BeforeMana {
     Nothing,
-    /// The "Tap an untapped [permanent] you control" parts.
+    /// The "Tap an untapped [permanent] you control" parts, and {T}.
     Taps,
     /// Every other part but those that are always paid last ([`cost_part_pays_last`]).
     OtherParts,

@@ -315,6 +315,25 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             t.answer(P0, DecisionKind::X, Answer::Number(2));
             let _ = t.activate(P0, h, 0, &[o(a)]);
         }),
+        // "{3}{U}, {T}, Tap X untapped artifacts you control": the Dockhand is tapped for {T},
+        // the Heart for X, so neither the Heart's mana nor the Dockhand's tapping for X pays
+        // it (CR 118.3, 601.2g-h).
+        (ONE_ARTIFACT, |t| {
+            main_phase(t, P0);
+            let (d, _) = dockhand(t);
+            t.answer(P0, DecisionKind::X, Answer::Number(1));
+            let _ = t.activate(P0, d, 0, &[]);
+        }),
+        (TWO_ARTIFACTS, |t| {
+            main_phase(t, P0);
+            let (d, heart) = dockhand(t);
+            t.battlefield(P0, "Plains");
+            t.battlefield(P0, "Island");
+            let other = t.battlefield(P0, "Convergence of Dominion");
+            t.answer_choose(P0, &[o(heart), o(other)]);
+            t.answer(P0, DecisionKind::X, Answer::Number(2));
+            let _ = t.activate(P0, d, 0, &[]);
+        }),
         // Power-up abilities the turn their permanent entered: its mana cost less (CR
         // 702.193a), in any order with the other reductions.
         ("Ultron Drone's power-up with two Training Grounds", |t| {
@@ -954,6 +973,24 @@ const TAMIYO: &str = "Tamiyo's {G/U/P} as {U}, two Defilers of Vigor";
 /// Phyrexian symbols whose ways aren't announced, with colored reductions.
 const OPEN_PHYREXIAN: &str = "Phyrexian symbols left open, with Morophon";
 
+/// A cost that taps its source and another permanent, which could also make the cost's mana.
+const ONE_ARTIFACT: &str = "Merchant's Dockhand with X = 1 and a Coldsteel Heart";
+const TWO_ARTIFACTS: &str = "Merchant's Dockhand with X = 2 and a Coldsteel Heart";
+
+/// Merchant's Dockhand, a Coldsteel Heart that makes {R}, three Islands and a Plains: the
+/// Dockhand and the Heart.
+fn dockhand(t: &mut TestGame) -> (ObjectId, ObjectId) {
+    t.battlefield(P0, "Island");
+    let d = t.battlefield(P0, "Merchant's Dockhand");
+    t.battlefield(P0, "Island");
+    let heart = t.battlefield(P0, "Coldsteel Heart");
+    t.g.objects[heart.0 as usize].choices.color = Some(Color::Red);
+    t.g.dirty = true;
+    t.battlefield(P0, "Island");
+    t.battlefield(P0, "Plains");
+    (d, heart)
+}
+
 /// Casts Tamiyo, Compleated Sage ({2}{G}{G/U/P}{U}) with two Defilers of Vigor, 2 life paid
 /// for each, and the {G/U/P} announced as `way`.
 fn tamiyo(t: &mut TestGame, way: &str) {
@@ -1366,6 +1403,27 @@ mod tests {
         assert_eq!(effects.len(), 1);
         effects[0]["amount"] = json!(1);
         assert!(mismatches(&r).contains(&"total cost".to_string()));
+    }
+
+    /// What a cost taps besides its source isn't tapped for the cost's mana, and its source
+    /// isn't among what it taps besides (CR 118.3, 601.2g-h); the payment recorded is the one
+    /// made, not what an attempt taken back activated.
+    #[test]
+    fn what_a_cost_taps_with_its_source_doesnt_make_its_mana() {
+        // The Dockhand, the artifacts and four lands.
+        for (label, tapped) in [(ONE_ARTIFACT, 6), (TWO_ARTIFACTS, 7)] {
+            let rec = record(label);
+            let pay = &rec["engine"]["payment"];
+            assert_eq!(pay["ok"], json!(true), "{label}");
+            let by_mana = pay["mana_abilities"].as_array().unwrap();
+            assert_eq!(by_mana.len(), 4, "{label}");
+            let (d, heart) = dockhand(&mut TestGame::new(2));
+            assert!(by_mana.iter().all(|a| a["source"] != json!(heart.0)));
+            let all = pay["newly_tapped"].as_array().unwrap();
+            assert_eq!(all.len(), tapped, "{label}");
+            assert!(all.contains(&json!(d.0)) && all.contains(&json!(heart.0)));
+            assert_eq!(mismatches(&rec), [""; 0], "{label}");
+        }
     }
 
     /// Mana abilities are activated only for a cost with a mana payment (CR 601.2g), whatever
