@@ -35,13 +35,13 @@ fn zemo(t: &mut TestGame, cards: &[&str]) -> (ObjectId, Vec<ObjectId>) {
 
 /// P0 activates the boast ability exiling `cards`, and will cast the copies with the names
 /// `cast`, in order. It hasn't resolved.
-fn boast(t: &mut TestGame, zemo: ObjectId, cards: &[ObjectId], cast: &[&[&'static str]]) {
+fn boast(t: &mut TestGame, zemo: ObjectId, cards: &[ObjectId], cast: &[&[&'static str]]) -> Picks {
     t.answer(P0, DecisionKind::X, Answer::Number(cards.len() as i64));
     let exiled: Vec<Entity> = cards.iter().map(|c| e(*c)).collect();
     t.answer_choose(P0, &exiled);
     t.activate(P0, zemo, 0, &[]).expect("boast");
     assert!(cards.iter().all(|c| t.zone(*c) == Zone::Exile));
-    picks(t, P0, cast);
+    picks(t, P0, cast)
 }
 
 fn stack_names(t: &TestGame) -> Vec<String> {
@@ -139,7 +139,8 @@ fn zemos_copies_are_cast_as_the_ability_resolves_or_not_at_all() {
 
 #[test]
 fn a_free_copy_has_x_zero_no_alternative_cost_and_its_additional_costs() {
-    cr!("107.3b", "118.9a", "118.9d", "601.2b", "601.2h");
+    cr!("107.3b", "118.9a", "118.9d", "601.2b", "601.2h", "608.2d");
+    interp!("impossible-choice-options-not-offered");
     release_note!("Baron Helmut Zemo", "6681d15a");
     release_note!("Baron Helmut Zemo", "73068f6e");
     const FILL: [&str; 4] = ["Phyrexian Obliterator"; 4];
@@ -194,16 +195,28 @@ fn a_free_copy_has_x_zero_no_alternative_cost_and_its_additional_costs() {
     assert!(!t.on_battlefield(wurm));
     assert_eq!(t.life(P0), 23);
     // Titania ("As an additional cost to cast this spell, discard a card or pay {2}"): with
-    // neither a card nor mana the copy can't be cast, try as they might; a card is discarded for it.
+    // neither a card nor mana her copy can't be cast, so it's none of those to choose from; a card
+    // is discarded for it.
     for card in [false, true] {
         let mut t = TestGame::new(2);
         let (z, cards) = with(&mut t, "Titania, Rugged Rumbler");
         if card {
             t.hand(P0, "Island");
         }
-        boast(&mut t, z, &cards, &[&["Titania, Rugged Rumbler"], &[], &[]]);
+        let first: &[&str] = match card {
+            true => &["Titania, Rugged Rumbler"],
+            false => &[],
+        };
+        let picks = boast(&mut t, z, &cards, &[first, &[], &[]]);
         only_mana(&mut t, P0, "");
         t.resolve();
+        let copies = picks.lock().unwrap().seen[0].clone();
+        let name = |c: &Entity| t.g.obj(c.object().unwrap()).chars.name.to_string();
+        let mut names: Vec<String> = copies.iter().map(name).collect();
+        names.sort();
+        let mut want = FILL.to_vec();
+        want.extend(first);
+        assert_eq!(names, want);
         t.clear_answers();
         t.resolve_all();
         let titania = t.named_on_battlefield("Titania, Rugged Rumbler");

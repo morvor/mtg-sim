@@ -47,6 +47,81 @@ pub fn matching_faces(g: &Game, card: ObjectId, f: &Filter, ctx: &Ctx) -> Vec<Fa
         .collect()
 }
 
+/// The cards among which `what`, a choice among cards in a zone ("an instant or sorcery spell ...
+/// from your graveyard"), lets its chooser choose what to cast now, with the faces each may be
+/// cast as; none if the number to choose is 0. With `targets`, only those with a legal target now:
+/// of the spells cast one after another, at least the first has to have one, or there's nothing to
+/// offer. Returns None if `what` isn't such a choice.
+pub(crate) fn castable_choices(
+    g: &mut Game,
+    what: &Sel,
+    free: bool,
+    targets: bool,
+    ctx: &Ctx,
+) -> Option<Vec<(ObjectId, Vec<FaceState>)>> {
+    let Sel::Choose {
+        chooser,
+        filter,
+        count,
+        ..
+    } = what
+    else {
+        return None;
+    };
+    let zones = choice_zones(filter);
+    if zones.is_empty() {
+        return None;
+    }
+    if g.eval_value(count, ctx) <= 0 {
+        return Some(vec![]);
+    }
+    let p = g.eval_player(chooser, ctx).unwrap_or(ctx.controller);
+    // CR 601.3: only the faces the player could begin to cast now are choices; the
+    // spell's own timing restrictions ("Cast this spell only during combat") still apply
+    // while the effect resolves (CR 608.2g), as do its costs (a mandatory additional cost
+    // that can't be paid, Bankrupt in Blood with one creature). The targets of a card that's
+    // chosen are judged as it's cast: a later spell may target one cast earlier (Twincast
+    // after Lightning Strike).
+    let cands: Vec<ObjectId> = zones
+        .into_iter()
+        .flat_map(|z| g.objects_in_zone_kind(z))
+        .collect();
+    let mut faces: Vec<(ObjectId, Vec<FaceState>)> = Vec::new();
+    for o in cands {
+        // CR 406.3b: a face-down card in exile is a choice only for a player allowed to
+        // look at it (and then judged as the spell it would become).
+        let ob = g.obj(o);
+        if ob.face_down && ob.zone == crate::object::Zone::Exile && !crate::zones::may_look(g, p, o)
+        {
+            continue;
+        }
+        let mut f = matching_faces(g, o, filter, ctx);
+        f.retain(|face| g.resolution_cast_allowed(p, o, &g.face_characteristics(o, *face)));
+        let mut castable = Vec::new();
+        for face in f {
+            if crate::casting::could_cast_face_during_resolution(g, p, o, face, free, targets) {
+                castable.push(face);
+            }
+        }
+        if !castable.is_empty() {
+            faces.push((o, castable));
+        }
+    }
+    // "Any number of spells with total mana value 10 or less" (Primeval Spawn): no spell
+    // with a greater mana value can be among them.
+    if let Some(limit) = total_mana_value_limit(g, what, ctx) {
+        for (card, f) in &mut faces {
+            *f = faces_within_total(g, limit, 0, *card, std::mem::take(f), &[]);
+        }
+        faces.retain(|(_, f)| !f.is_empty());
+    }
+    // CR 724.4: a controlled player can't be made to choose cards from outside the game.
+    let mut cands: Vec<ObjectId> = faces.iter().map(|(o, _)| *o).collect();
+    crate::player_control::visible_choices(g, p, &mut cands);
+    faces.retain(|(o, _)| cands.contains(o));
+    Some(faces)
+}
+
 /// Resolves the selection of cards an effect lets a player cast: for a choice among cards
 /// in a zone ("an instant or sorcery spell ... from your graveyard"), the chosen cards
 /// with the faces they may be cast as. Any other selection is resolved as usual (its
@@ -69,64 +144,20 @@ pub fn choose_cards_to_cast(
                 .collect(),
         );
     }
+    let mut faces = castable_choices(g, what, free, false, ctx)?;
     let Sel::Choose {
         chooser,
-        filter,
         count,
         up_to,
         store,
+        ..
     } = what
     else {
         return None;
     };
-    let zones = choice_zones(filter);
-    if zones.is_empty() {
-        return None;
-    }
     let p = g.eval_player(chooser, ctx).unwrap_or(ctx.controller);
     let n = g.eval_value(count, ctx).max(0) as u32;
-    // CR 601.3: only the faces the player could begin to cast now are choices; the
-    // spell's own timing restrictions ("Cast this spell only during combat") still apply
-    // while the effect resolves (CR 608.2g), as do its costs (a mandatory additional cost
-    // that can't be paid, Bankrupt in Blood with one creature). Its targets are judged
-    // as it's cast: a later spell may target one cast earlier (Twincast after Lightning
-    // Strike).
-    let cands: Vec<ObjectId> = zones
-        .into_iter()
-        .flat_map(|z| g.objects_in_zone_kind(z))
-        .collect();
-    let mut faces: Vec<(ObjectId, Vec<FaceState>)> = Vec::new();
-    for o in cands {
-        // CR 406.3b: a face-down card in exile is a choice only for a player allowed to
-        // look at it (and then judged as the spell it would become).
-        let ob = g.obj(o);
-        if ob.face_down && ob.zone == crate::object::Zone::Exile && !crate::zones::may_look(g, p, o)
-        {
-            continue;
-        }
-        let mut f = matching_faces(g, o, filter, ctx);
-        f.retain(|face| g.resolution_cast_allowed(p, o, &g.face_characteristics(o, *face)));
-        let mut castable = Vec::new();
-        for face in f {
-            if crate::casting::could_cast_face_during_resolution(g, p, o, face, free, false) {
-                castable.push(face);
-            }
-        }
-        if !castable.is_empty() {
-            faces.push((o, castable));
-        }
-    }
-    // "Any number of spells with total mana value 10 or less" (Primeval Spawn): no spell
-    // with a greater mana value can be among them.
-    if let Some(limit) = total_mana_value_limit(g, what, ctx) {
-        for (card, f) in &mut faces {
-            *f = faces_within_total(g, limit, 0, *card, std::mem::take(f), &[]);
-        }
-        faces.retain(|(_, f)| !f.is_empty());
-    }
-    let mut cands: Vec<ObjectId> = faces.iter().map(|(o, _)| *o).collect();
-    // CR 724.4: a controlled player can't be made to choose cards from outside the game.
-    crate::player_control::visible_choices(g, p, &mut cands);
+    let cands: Vec<ObjectId> = faces.iter().map(|(o, _)| *o).collect();
     let min = if *up_to { 0 } else { n.min(cands.len() as u32) };
     let prompt = if cands.is_empty() || n == 0 {
         String::new()

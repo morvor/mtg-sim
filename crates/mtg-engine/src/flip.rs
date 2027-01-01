@@ -172,3 +172,23 @@ pub fn flip(g: &mut Game, id: ObjectId) -> bool {
     });
     true
 }
+
+/// "You may flip it" (Callow Jushi) isn't offered for a permanent that can't flip: one that has left
+/// the battlefield by then or phased out, or has flipped already (CR 608.2d, 710.4).
+struct OnlyIfItCanFlip;
+
+impl crate::kw::KeywordRules for OnlyIfItCanFlip {
+    fn kinds(&self) -> &'static [crate::keywords::KeywordKind] {
+        &[]
+    }
+
+    fn custom_effect_possible(&self, g: &Game, name: &str, ctx: &crate::eval::Ctx) -> Option<bool> {
+        let able = |id: ObjectId| {
+            let merged = crate::merge::has_flipping_component(g, id) && !g.obj(id).flipped;
+            merged || can_flip(g, id)
+        };
+        (name == crate::merge::FLIP).then(|| ctx.source.is_some_and(able))
+    }
+}
+
+inventory::submit! { crate::kw::KeywordRegistration(&OnlyIfItCanFlip) }

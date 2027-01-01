@@ -478,3 +478,42 @@ fn an_action_on_a_card_thats_gone_isnt_taken() {
         assert_eq!(t.zone(t.g.current(bears)), zone, "{}", t.dump_log());
     }
 }
+
+#[test]
+fn a_card_being_cast_is_the_action_taken() {
+    cr!("603.2h", "608.2g", "118.9");
+    // Emet-Selch of the Third Seat: "Whenever one or more opponents lose life, you may cast target
+    // instant or sorcery card from your graveyard. ... Do this only once each turn." P1 loses 3
+    // life while P0 casts Invigorate ("If you control a Forest, rather than pay this spell's mana
+    // cost, you may have an opponent gain 3 life"), because of Tainted Remedy ("If an opponent
+    // would gain life, that player loses that much life instead").
+    const EMET: &str = "Emet-Selch of the Third Seat";
+    for name in [EMET, "Invigorate", "Tainted Remedy"] {
+        supported(name);
+    }
+    for cast in [true, false] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, EMET);
+        t.battlefield(P0, "Tainted Remedy");
+        t.battlefield(P0, "Forest");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let invigorate = t.graveyard(P0, "Invigorate");
+        t.graveyard(P0, "Opt");
+        t.answer_targets(P0, &[Entity::Object(invigorate)]);
+        t.g.lose_life(P1, 1);
+        t.settle();
+        assert_eq!(triggers(&t, EMET), 1);
+        t.answer_yes(P0, cast);
+        t.answer(P0, DecisionKind::Option, Answer::Index(1));
+        t.answer_targets(P0, &[Entity::Object(bears)]);
+        t.resolve();
+        assert_eq!(t.life(P1), if cast { 16 } else { 19 });
+        assert_eq!(t.stack_len(), usize::from(cast));
+        assert_eq!(triggers(&t, EMET), 0);
+        // Declined, it can still be done this turn.
+        t.clear_answers();
+        t.g.lose_life(P1, 1);
+        t.settle();
+        assert_eq!(triggers(&t, EMET), usize::from(!cast));
+    }
+}

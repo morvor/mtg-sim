@@ -19,13 +19,13 @@ pub fn transform_by_day_night(g: &mut Game, id: ObjectId) -> bool {
 }
 
 fn transform_by(g: &mut Game, id: ObjectId, day_night: bool) -> bool {
-    // CR 731.2i: a merged permanent's double-faced components transform.
-    if crate::merge::is_merged(g, id) {
-        return crate::merge::transform_merged(g, id, day_night);
-    }
     // CR 701.27d, 701.27e, 713.1c, 712.12a: otherwise nothing happens.
     if !crate::transform_rules::can_transform_by(g, id, day_night) {
         return false;
+    }
+    // CR 731.2i: a merged permanent's double-faced components transform.
+    if crate::merge::is_merged(g, id) {
+        return crate::merge::transform_merged(g, id);
     }
     let o = g.obj(id);
     let Some(card) = o.card.clone() else {

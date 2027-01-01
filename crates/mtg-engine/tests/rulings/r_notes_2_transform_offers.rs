@@ -221,10 +221,13 @@ fn vildin_pack_alpha_and_werewolves_that_cant_transform() {
 }
 
 #[test]
-fn thraben_sentry_isnt_offered_a_second_transformation() {
+fn thraben_sentry_transforms_once_though_its_told_to_twice() {
     // Two creatures die at once: the second ability finds that the Sentry has transformed since
-    // it was put onto the stack.
+    // it was put onto the stack. To tell it to transform isn't impossible then, only ignored (Matt
+    // Tabak of Wizards on Aang, Nov 19, 2025: the rule doesn't stop the player from choosing it,
+    // https://bsky.app/profile/wotcmatt.bsky.social/post/3m5wzglbgmc2p).
     cr!("608.2d", "701.27g");
+    interp!("if-you-do-holds-though-the-action-was-replaced");
     let mut t = TestGame::new(2);
     let sentry = t.battlefield(P0, "Thraben Sentry // Thraben Militia");
     let others = ["Grizzly Bears", "Hill Giant"].map(|n| t.battlefield(P0, n));
@@ -241,7 +244,7 @@ fn thraben_sentry_isnt_offered_a_second_transformation() {
     assert!(asked_yes_no(&t, from));
     let from = t.asked().len();
     t.resolve_all();
-    assert!(!asked_yes_no(&t, from));
+    assert!(asked_yes_no(&t, from));
     assert_eq!(name_of(&t, sentry), "Thraben Militia");
     // Declined the first time, it may transform the second.
     let mut t = TestGame::new(2);

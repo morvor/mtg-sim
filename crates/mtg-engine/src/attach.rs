@@ -531,14 +531,21 @@ fn aura_entry_hosts(g: &Game, id: ObjectId) -> Vec<Entity> {
         .collect()
 }
 
-/// Whether the card `id` could be put onto the battlefield under `controller`'s control
-/// by an effect that doesn't say what it's attached to. A card an effect says can't enter
-/// the battlefield (a land with Worms of the Earth, CR 101.2, 614.17d) can't, nor can an
-/// Aura with nothing it could legally enchant (CR 303.4g). A player can't choose an
-/// impossible option (CR 608.2d), so an effect offering a choice of cards to put onto
-/// the battlefield doesn't offer it ("you can't choose to put it onto the battlefield at
-/// all").
-pub(crate) fn could_enter_unspecified(g: &mut Game, id: ObjectId, controller: PlayerId) -> bool {
+/// Whether the card `id` could be put onto the battlefield as `to` says ([`can_go`]), as far as
+/// that's settled. A card an effect says can't enter the battlefield (a land with Worms of the
+/// Earth, CR 101.2, 614.17d) can't, nor can an Aura with nothing it could legally enchant (CR
+/// 303.4g) or that can't enchant what it would be attached to (CR 303.4i). A player can't choose an
+/// impossible option (CR 608.2d), so an effect offering a choice of cards to put onto the
+/// battlefield doesn't offer it ("you can't choose to put it onto the battlefield at all").
+///
+/// [`can_go`]: crate::one_move::can_go
+pub(crate) fn could_be_put(g: &mut Game, id: ObjectId, to: &Destination, ctx: &Ctx) -> bool {
+    let controller = match &to.controller {
+        Some(PlayerRef::OwnerOf(_)) => Some(g.obj(id).owner),
+        Some(p) => g.eval_player(p, ctx),
+        None => None,
+    };
+    let controller = controller.unwrap_or(ctx.controller);
     let mut mv = MoveEv {
         obj: id,
         to: Zone::Battlefield,
@@ -549,7 +556,26 @@ pub(crate) fn could_enter_unspecified(g: &mut Game, id: ObjectId, controller: Pl
         source: None,
     };
     mv.etb.controller = Some(controller);
-    !g.cant_enter(&mv) && !aura_cant_enter(g, &mv)
+    mv.etb.transformed = to.transformed;
+    mv.etb.face = to.flipped.then_some(crate::object::FaceState::Flipped);
+    mv.etb.face_down = to.face_down.then_some(KeywordKind::Morph);
+    mv.etb.with_mods = (!to.with_mods.is_empty()).then(|| crate::replacement::EntersAs {
+        source: ctx.source,
+        controller: ctx.controller,
+        mods: to.with_mods.clone(),
+        only_if: to.with_mods_if.clone(),
+    });
+    let hosts = match (&to.attached_to, crate::draw_rules::entry_hosts(g, to, ctx)) {
+        (None, _) => return crate::one_move::can_go(g, &mv),
+        (Some(_), None) => return true,
+        (Some(_), Some(hosts)) => hosts,
+    };
+    // (Attached to nothing, an Equipment enters all the same, and an Aura doesn't.)
+    mv.etb.attach_specified = true;
+    hosts.into_iter().map(Some).chain([None]).any(|host| {
+        mv.etb.attach_to = host;
+        crate::one_move::can_go(g, &mv)
+    })
 }
 
 /// Whether what would enter with `mv` is an Aura that has nothing it could legally enchant,
@@ -574,34 +600,24 @@ pub(crate) fn aura_cant_enter(g: &mut Game, mv: &MoveEv) -> bool {
     })
 }
 
-/// Whether an Aura put where `to` says must find something to enchant as it enters: not one
-/// the effect says is attached to something, nor one put onto the battlefield face down,
-/// which isn't an Aura as it enters (CR 708.2, 708.3; Tezzeret, Cruel Machinist).
-fn enters_unattached(to: &Destination) -> bool {
-    to.zone == ZoneKind::Battlefield && to.attached_to.is_none() && !to.face_down
-}
-
 /// Keeps among `cards`, offered for a choice of what to put where `to` says, only those
-/// that can be put there ([`could_enter_unspecified`]): not one an effect says can't enter
-/// (a land with Worms of the Earth), nor an Aura with nothing it could legally enchant when
-/// nothing says what it's attached to (CR 303.4g, 608.2d; Genesis Ultimatum's ruling: "If
-/// the Aura can't legally be attached to anything, you can't choose to put it onto the
-/// battlefield"; register `unenterable-aura-not-chosen`).
+/// that can be put there ([`could_be_put`]): not one an effect says can't enter (a land
+/// with Worms of the Earth), nor an Aura with nothing it could legally enchant when nothing
+/// says what it's attached to (CR 303.4g, 608.2d; Genesis Ultimatum's ruling: "If the Aura
+/// can't legally be attached to anything, you can't choose to put it onto the battlefield";
+/// register `unenterable-aura-not-chosen`), nor one that can't enchant what it would be
+/// attached to (Evershrike's ruling: "You can't put an Aura onto the battlefield this way
+/// unless that Aura can legally be attached to Evershrike"). One put onto the battlefield
+/// face down isn't an Aura as it enters (CR 708.2, 708.3; Tezzeret, Cruel Machinist).
 pub(crate) fn retain_enterable(
     g: &mut Game,
     cards: &mut Vec<ObjectId>,
     to: &Destination,
     ctx: &Ctx,
 ) {
-    if !enters_unattached(to) {
-        return;
+    if to.zone == ZoneKind::Battlefield {
+        cards.retain(|c| could_be_put(g, *c, to, ctx));
     }
-    let controller = to
-        .controller
-        .as_ref()
-        .and_then(|p| g.eval_player(p, ctx))
-        .unwrap_or(ctx.controller);
-    cards.retain(|c| could_enter_unspecified(g, *c, controller));
 }
 
 /// A choice of cards to put onto the battlefield ("each player may put a permanent card
@@ -610,7 +626,7 @@ pub(crate) fn retain_enterable(
 /// only those that can enter ([`retain_enterable`]), however many are chosen. Other
 /// selections are returned as they are.
 pub fn only_enterable(g: &mut Game, what: &Sel, to: &Destination, ctx: &Ctx) -> Sel {
-    if !enters_unattached(to) {
+    if to.zone != ZoneKind::Battlefield {
         return what.clone();
     }
     match what {

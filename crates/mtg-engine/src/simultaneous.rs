@@ -188,6 +188,7 @@ fn run(g: &mut Game, mut frames: Frames, body: &Effect, ctx: &mut Ctx) {
             .get(i + 1)
             .and_then(|n| n.pre.first().or(n.action.as_ref()));
         crate::shortcuts::mark_unless(ctx, next, outer);
+        let cost_mark = crate::draw_rules::mark_offered_cost(ctx, next);
         // One instruction, one event.
         g.end_event_batch();
         g.batch_hold += 1;
@@ -197,6 +198,7 @@ fn run(g: &mut Game, mut frames: Frames, body: &Effect, ctx: &mut Ctx) {
             // What replacement effects left for after the event (CR 615.5).
             g.run_post_replacement_effects();
         });
+        crate::draw_rules::restore_cost_mark(ctx, cost_mark);
         if g.result.is_some() || g.end.restart.is_some() {
             break;
         }
@@ -1315,7 +1317,7 @@ fn plan_effect(
         Effect::May { who, effect } => {
             let asker = g.eval_player(who, ctx).unwrap_or(ctx.controller);
             // CR 121.2b, 121.3: a player can't choose to draw more cards than they may.
-            let yes = crate::draw_rules::can_choose(g, effect, ctx) && {
+            let yes = crate::draw_rules::can_offer(g, effect, ctx) && {
                 let prompt = crate::prompts::may(g, asker, effect, ctx);
                 g.ask_yes_no(asker, ctx.source, &prompt, true)
             };
