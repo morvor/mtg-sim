@@ -9,11 +9,16 @@ use crate::types::*;
 /// `PlayerModification::Custom` name: "[Players] can't become the monarch [this turn]".
 pub const CANT_BECOME_MONARCH: &str = "can't become the monarch";
 
+/// Whether no effect says that `p` can't become the monarch.
+pub fn can_become_monarch(g: &Game, p: PlayerId) -> bool {
+    !g.player(p).has_mod(
+        |m| matches!(m, crate::ability::PlayerModification::Custom(n) if n == CANT_BECOME_MONARCH),
+    )
+}
+
 pub fn become_monarch(g: &mut Game, p: PlayerId) {
     // The current monarch, if any, stays the monarch.
-    if g.player(p).has_mod(
-        |m| matches!(m, crate::ability::PlayerModification::Custom(n) if n == CANT_BECOME_MONARCH),
-    ) {
+    if !can_become_monarch(g, p) {
         return;
     }
     if g.monarch != Some(p) {

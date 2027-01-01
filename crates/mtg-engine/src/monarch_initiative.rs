@@ -248,18 +248,20 @@ pub fn detect_batch(g: &mut Game, batch: &[Event]) {
 }
 
 /// The player who gets a designation when `leaving`, who has it, leaves the game: the
-/// active player, or — if the active player is the one leaving or there is no active
-/// player — the next player in turn order still in the game (CR 726.4, 727.4). `None` if
-/// no player is left.
-fn successor(g: &Game, leaving: PlayerId) -> Option<PlayerId> {
+/// active player, or — if the active player is the one leaving, there is no active player, or
+/// the active player can't get it — the next player in turn order still in the game who `can`
+/// (CR 726.4, 727.4; for the monarch, interpretation
+/// `monarch-left-to-the-next-player-who-can`). `None` if no player is left who can.
+fn successor(
+    g: &Game,
+    leaving: PlayerId,
+    can: impl Fn(&Game, PlayerId) -> bool,
+) -> Option<PlayerId> {
     let active = g.turn.active;
-    if active != leaving && g.player(active).in_game() {
-        return Some(active);
-    }
     let n = g.players.len();
-    (1..=n)
-        .map(|i| g.seat_in_turn_order(active, i))
-        .find(|q| *q != leaving && g.player(*q).in_game())
+    std::iter::once(active)
+        .chain((1..=n).map(|i| g.seat_in_turn_order(active, i)))
+        .find(|q| *q != leaving && g.player(*q).in_game() && can(g, *q))
 }
 
 /// A player left the game (CR 800.4a): if they were the monarch, the active player (or
@@ -269,13 +271,13 @@ fn successor(g: &Game, leaving: PlayerId) -> Option<PlayerId> {
 pub fn player_left(g: &mut Game, p: PlayerId) {
     if g.monarch == Some(p) {
         g.monarch = None;
-        if let Some(next) = successor(g, p) {
+        if let Some(next) = successor(g, p, crate::designations::can_become_monarch) {
             crate::designations::become_monarch(g, next);
         }
     }
     if g.initiative == Some(p) {
         g.initiative = None;
-        if let Some(next) = successor(g, p) {
+        if let Some(next) = successor(g, p, |_, _| true) {
             crate::designations::take_initiative(g, next);
         }
     }

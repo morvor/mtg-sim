@@ -425,3 +425,15 @@ Format and kinds: `docs/agents/items/interpretation-register.md`; index:
 - Affects: the deck check for a Commander Draft with these boosters. Constructed Commander decks aren't concerned.
 - Code: `crates/mtg-engine/src/commander_rules.rs` (`MYSTERY_BOOSTER_COMMANDER`, `check_commander_draft_deck`).
 - Tests: `tests/cr/r903_rulebreaker_decks.rs` (`two_rulebreaking_commanders_in_a_commander_draft`).
+
+## monarch-left-to-the-next-player-who-can: When the monarch leaves the game and the active player can't become the monarch, the next player in turn order who can does
+- Kind: interpretation
+- Status: decided
+- Rules: 726.4 "If the monarch leaves the game, the active player becomes the monarch at the same time as that player leaves the game. If the active player is leaving the game or if there is no active player, the next player in turn order who can become the monarch becomes the monarch. If no player still in the game can become the monarch, the game continues with no monarch." / 101.2 "When a rule or effect allows or directs something to happen, and another effect states that it can’t happen, the “can’t” effect takes precedence."
+- Question: Jared Carthalion, True Heir ("When Jared Carthalion enters, target opponent becomes the monarch. You can't become the monarch this turn.") has made P1 the monarch in P0's turn, and P1 leaves the game. P0, the active player, can't become the monarch. Who does?
+- Decision: The next player in turn order who can; nobody only if no player left in the game can. (When the active player is the one who leaves, 726.4 says so itself.) The initiative, whose rule (727.4) has no such words, and which no card forbids anybody to take, goes to the active player or the next one as before.
+- Alternatives: Nobody: the first sentence names the active player, and 101.2 stops that (the engine until Jan 1, 2027; answers of unofficial sources: Stack Exchange 53411, Nov 13, 2020, and The Name of the Rule, Dec 17, 2025).
+- Why: Settled from outside sources (work item wizards-answers-1, Jan 1). Matt Tabak of Wizards, once the rules manager, Sept 16, 2025 (https://bsky.app/profile/wotcmatt.bsky.social/post/3lyyfndvqa222), on this very board: "No, the next player in turn order who can be the monarch becomes the monarch (if not the active player)." The rule's last sentence knows only one case without a monarch, that no player can be it, and the card's ruling (2020-11-10) says: "Once an effect makes one player the monarch, the game will have exactly one monarch from that point forward."
+- Affects: Jared Carthalion, True Heir and other effects that stop a player from becoming the monarch, in games of three or more.
+- Code: `crates/mtg-engine/src/monarch_initiative.rs` (`successor`, `player_left`); `crates/mtg-engine/src/designations.rs` (`can_become_monarch`).
+- Tests: `tests/rulings/wizards_monarch_and_noted_copies.rs` (`the_next_player_who_can_becomes_the_monarch`, `the_active_player_leaving_passes_over_one_who_cant_be_the_monarch`).

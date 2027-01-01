@@ -95,7 +95,8 @@ pub enum NamedCopy {
     OneOf { names: Vec<SmolStr>, unchosen: bool },
     /// "Create a copy of the card with the noted name": the characteristics of that card
     /// as it last existed where it was noted (a graveyard) are its copiable values
-    /// (CR 707.14). The copy is created outside the game.
+    /// (CR 707.14). The copy is created in that zone (CR 707.12; interpretation
+    /// `copy-of-a-noted-card-is-made-in-the-graveyard`).
     LastKnown,
 }
 
@@ -714,7 +715,8 @@ pub fn copy_cards(
             }
         }
         Some(NamedCopy::LastKnown) => {
-            // CR 707.14: the noted card as it last existed where it was noted.
+            // CR 707.14: the noted card as it last existed where it was noted, which is also
+            // where the copy is created (CR 707.12).
             let noted: Vec<ObjectId> = match what {
                 Sel::Var(v) => ctx
                     .vars
@@ -731,7 +733,7 @@ pub fn copy_cards(
                     ob.card.clone(),
                     chars,
                     controller,
-                    Zone::Outside(controller),
+                    ob.zone,
                 ));
             }
         }
