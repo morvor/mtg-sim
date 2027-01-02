@@ -222,6 +222,7 @@ fn chrome_mox_offers_each_color_of_the_imprinted_card_and_never_colorless() {
 #[test]
 fn a_second_mox_opal_meets_the_legend_rule_before_either_can_tap() {
     cr!("704.5j", "117.5");
+    rulesguru!(893);
     ruling!(
         "Mox Opal",
         "If you control Mox Opal and one other artifact, then have a second Mox Opal enter the battlefield as your third artifact, you can't activate either one's mana ability before putting one into your graveyard due to the “legend rule.”"

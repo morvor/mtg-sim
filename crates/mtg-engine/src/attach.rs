@@ -239,14 +239,25 @@ pub fn choose_recipients(
                 [_] => "Choose what to attach it to".to_string(),
                 _ => format!("Choose what to attach {} to", g.describe(o)),
             };
-            let chosen = g
-                .ask_entities(p, ctx.source, &prompt, legal.clone(), 1, 1)
-                .into_iter()
-                .find(|c| legal.contains(c));
-            pairs.push((o, chosen.or(legal.first().copied()).unwrap_or(first)));
+            let chosen = one_recipient(g, p, ctx.source, &prompt, legal);
+            pairs.push((o, chosen.unwrap_or(first)));
         }
     }
     pairs
+}
+
+/// The one of `legal`, what an effect would attach an object to, that it's attached to: it can't
+/// be attached to more than one, and `p`, who controls it, chooses (CR 301.5c, 303.4d).
+fn one_recipient(
+    g: &mut Game,
+    p: PlayerId,
+    source: Option<ObjectId>,
+    prompt: &str,
+    legal: Vec<Entity>,
+) -> Option<Entity> {
+    let chosen = g.ask_entities(p, source, prompt, legal.clone(), 1, 1);
+    let mut chosen = chosen.into_iter().filter(|c| legal.contains(c));
+    chosen.next().or(legal.first().copied())
 }
 
 /// Those of `pairs` whose objects are still where they were: an object that has left the
@@ -597,14 +608,18 @@ pub(crate) fn aura_cant_enter(g: &mut Game, mv: &MoveEv) -> bool {
     if !might_enter_as_aura(g, mv) {
         return false;
     }
-    let (id, named) = (mv.obj, mv.etb.named_hosts());
+    let id = mv.obj;
+    let mut hosts = mv.etb.attach_options.clone();
+    if hosts.is_empty() {
+        hosts.extend(mv.etb.attach_to);
+    }
     g.with_hypothetical_entry(mv, |g| {
         let o = g.obj(id);
         o.chars.has_subtype("Aura")
             && o.is(CardType::Enchantment)
             && !o.is(CardType::Battle)
             && if specified {
-                !named.iter().any(|t| can_enchant(g, id, *t))
+                !hosts.iter().any(|t| can_enchant(g, id, *t))
             } else {
                 aura_entry_hosts(g, id).is_empty()
             }
@@ -703,8 +718,12 @@ pub(crate) fn entry_attachment(g: &mut Game, mv: &mut MoveEv) -> bool {
         });
     }
     let id = mv.obj;
-    let named = mv.etb.named_hosts();
-    let (kind, hosts) = g.with_hypothetical_entry(mv, |g| {
+    let options = std::mem::take(&mut mv.etb.attach_options);
+    if !options.is_empty() {
+        mv.etb.attach_to = entry_recipient(g, mv, options);
+    }
+    let target = mv.etb.attach_to;
+    let (kind, legal, candidates) = g.with_hypothetical_entry(mv, |g| {
         let o = g.obj(id);
         let kind = if o.is(CardType::Battle) {
             EntryKind::Other
@@ -717,41 +736,70 @@ pub(crate) fn entry_attachment(g: &mut Game, mv: &mut MoveEv) -> bool {
         };
         // CR 303.4i, 301.5e: an Aura (even one that's also an Equipment or Fortification)
         // by the Aura rules; an Equipment or Fortification as each subtype it has.
-        let hosts: Vec<Entity> = match kind {
-            EntryKind::Aura if !specified => aura_entry_hosts(g, id),
-            EntryKind::Aura => (named.into_iter())
-                .filter(|t| can_enchant(g, id, *t))
-                .collect(),
-            EntryKind::Equipment => (named.into_iter())
-                .filter(|t| can_attach(g, id, *t))
-                .collect(),
-            EntryKind::Other => vec![],
+        let legal = target.is_some_and(|t| match kind {
+            EntryKind::Aura => can_enchant(g, id, t),
+            _ => can_attach(g, id, t),
+        });
+        let candidates: Vec<Entity> = if kind == EntryKind::Aura && !specified {
+            aura_entry_hosts(g, id)
+        } else {
+            vec![]
         };
-        (kind, hosts)
+        (kind, legal, candidates)
     });
-    let Some(first) = hosts.first().copied() else {
-        // CR 303.4g, 303.4i: an Aura can't enter with nothing to enchant, or attached to
-        // something it can't enchant or to something undefined. CR 301.5e: an Equipment or
-        // Fortification that can't be attached to it enters unattached. CR 303.4h, 310.10: so
-        // do other permanents (and battles).
-        mv.etb.attach_to = None;
-        return kind != EntryKind::Aura;
-    };
-    if specified && mv.etb.attach_among.is_empty() {
-        return true;
+    match kind {
+        // CR 303.4i: attached to something it can't enchant, or to something undefined.
+        EntryKind::Aura if specified => legal,
+        EntryKind::Aura => {
+            // CR 303.4f: the player it enters under the control of chooses a legal object
+            // or player to enchant; CR 303.4g: with none, it can't enter.
+            let Some(first) = candidates.first().copied() else {
+                return false;
+            };
+            let controller = g.entering_controller(mv);
+            let chosen = g.ask_entities(
+                controller,
+                Some(id),
+                "Choose what the Aura will enchant",
+                candidates,
+                1,
+                1,
+            );
+            mv.etb.attach_to = Some(chosen.first().copied().unwrap_or(first));
+            mv.etb.attach_specified = true;
+            true
+        }
+        // CR 301.5e: an Equipment or Fortification that can't be attached to it enters
+        // unattached.
+        EntryKind::Equipment => {
+            if !legal {
+                mv.etb.attach_to = None;
+            }
+            true
+        }
+        // CR 303.4h, 310.10: other permanents (and battles) enter unattached.
+        EntryKind::Other => {
+            mv.etb.attach_to = None;
+            true
+        }
     }
-    // CR 303.4f: the player it enters under the control of chooses what an Aura enchants, of
-    // all that it legally can; and which one, if the effect would attach it to several (CR
-    // 301.5c, 303.4d).
+}
+
+/// Which of `named`, the several objects or players an effect puts a permanent onto the
+/// battlefield attached to, it enters attached to: one it can be attached to, which the player
+/// it enters under the control of chooses (CR 301.5c, 303.4d). ("Return that card to the
+/// battlefield ... Return the other cards exiled this way ... attached to that creature", of
+/// both cards of a melded permanent, CR 713.8c.) If it can't be attached to any of them, the
+/// first: an Aura then can't enter, and an Equipment enters unattached (CR 301.5e, 303.4i).
+fn entry_recipient(g: &mut Game, mv: &MoveEv, named: Vec<Entity>) -> Option<Entity> {
+    let id = mv.obj;
+    let legal: Vec<Entity> = g.with_hypothetical_entry(mv, |g| {
+        let can = |t: &Entity| can_enchant(g, id, *t);
+        named.iter().copied().filter(can).collect()
+    });
     let controller = g.entering_controller(mv);
-    let prompt = match specified {
-        true => "Choose what to attach it to",
-        false => "Choose what the Aura will enchant",
-    };
-    let chosen = g.ask_entities(controller, Some(id), prompt, hosts, 1, 1);
-    mv.etb.attach_to = Some(chosen.first().copied().unwrap_or(first));
-    mv.etb.attach_specified = true;
-    true
+    let prompt = "Choose what to attach it to";
+    one_recipient(g, controller, Some(id), prompt, legal).or(named.first().copied())
 }
 
 /// CR 303.4g, 303.4i: an Aura that can't enter the battlefield stays in its current zone,

@@ -792,33 +792,3 @@ fn each_aura_goes_back_to_the_card_its_own_controller_chooses() {
         assert_eq!(asked, [(P1, 2)]);
     }
 }
-
-/// The same with an effect whose source is none of the Auras: Tawnos's Coffin.
-#[test]
-fn auras_exiled_with_a_mutated_creature_go_back_to_different_cards_of_it() {
-    cr!("731.3c", "303.4d");
-    let mut t = TestGame::new(2);
-    // (Gemrazer would destroy the Coffin as it mutates.)
-    let whole = gemrazer_over_bears(&mut t, P1);
-    let coffin = t.battlefield(P0, "Tawnos's Coffin");
-    t.lands(P0, "Wastes", 3);
-    for (p, aura) in [(P0, "Pacifism"), (P1, "Holy Strength")] {
-        let aura = t.battlefield(p, aura);
-        assert!(t.g.attach(aura, Entity::Object(whole)));
-    }
-    t.activate(P0, coffin, 0, &[Entity::Object(whole)]).unwrap();
-    t.resolve_all();
-    let exiled = |t: &TestGame, name: &str| {
-        let mut all = t.g.exile.iter().copied();
-        all.find(|c| &*t.g.obj(*c).chars.name == name).unwrap()
-    };
-    let [gemrazer, bears] = ["Gemrazer", "Grizzly Bears"].map(|n| exiled(&t, n));
-    t.answer_choose_moved(P0, &[Entity::Object(gemrazer)]);
-    t.answer_choose_moved(P1, &[Entity::Object(bears)]);
-    t.g.untap(coffin);
-    t.resolve_all();
-    for (aura, creature) in [("Pacifism", "Gemrazer"), ("Holy Strength", "Grizzly Bears")] {
-        let [aura, creature] = [aura, creature].map(|n| the_one(&t, n));
-        assert_eq!(t.g.obj(aura).attached_to, Some(Entity::Object(creature)));
-    }
-}

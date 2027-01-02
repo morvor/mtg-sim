@@ -501,7 +501,11 @@ pub(crate) fn put_counters(g: &mut Game, v: &[Effect], ctx: &mut Ctx) {
     ctx.reflexive_times = match got.as_slice() {
         [t] => {
             let asked: u32 = puts.iter().filter(|p| p.0 == *t).map(|p| p.2).sum();
-            placed.checked_div(asked)
+            let times = placed.checked_div(asked);
+            times.map(|times| crate::eval::TimesDone {
+                times,
+                ..Default::default()
+            })
         }
         _ => None,
     };
