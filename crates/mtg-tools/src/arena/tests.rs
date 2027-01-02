@@ -1581,8 +1581,9 @@ fn lands17_names_what_the_other_maps_dont() {
     let mut m = synthetic_cards();
     m.extra.insert(900063, "Elvish Visionary".into());
     lands(&mut m);
-    // The map before it wins, and the id is counted; but a card Arena changed is that one.
-    assert_eq!(m.direct(900001), Some(("Grizzly Bears", Via::GrpMap)));
+    // Another card than in the map before (Grizzly Bears), or one Arena changed: taken as
+    // 17lands has it, and counted.
+    assert_eq!(m.direct(900001), Some(("Runeclaw Bear", Via::Lands17)));
     assert_eq!(m.direct(900063), Some(("A-Elvish Visionary", Via::Lands17)));
     let apart: Vec<u32> = m.disputed().iter().map(|d| d.0).collect();
     assert_eq!(apart, [900001, 900063]);

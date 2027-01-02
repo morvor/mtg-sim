@@ -706,8 +706,8 @@ pub fn run(args: &[String]) {
         let (changed, other): (Vec<_>, Vec<_>) =
             (disputed.iter()).partition(|(_, _, n)| n.starts_with("A-"));
         println!(
-            "ids 17lands names otherwise than the maps before it: {} cards changed by Arena, \
-             taken as those; {} others, as the maps before have them {:?}",
+            "ids 17lands gives to other cards than the maps before it, taken as it has them: {} \
+             cards changed by Arena; {} others {:?}",
             changed.len(),
             other.len(),
             other.iter().map(|(id, ..)| id).collect::<Vec<_>>()

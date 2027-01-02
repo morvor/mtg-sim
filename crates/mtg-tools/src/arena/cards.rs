@@ -10,10 +10,10 @@
 //! 2. Scryfall's `arena_id` in the Oracle bulk file (one printing per Oracle card).
 //! 3. 17lands' `cards.csv`, given as a `--grp-map` file too (told by its header; not in this
 //!    repository, see `docs/17lands/README.md`): cards, also those Scryfall has no id for, the
-//!    second faces and halves of cards, and tokens. Where it names an id otherwise than 1 or
-//!    2, those win and the id is counted ([`CardMap::disputed`]), but for a card Arena has
-//!    changed (17lands writes `A-` before its name, as Scryfall does for its own entry of
-//!    it): such an id is the changed card, which isn't ours.
+//!    second faces and halves of cards, and tokens. Where it names another card than 1 or 2,
+//!    it wins and the id is counted ([`CardMap::disputed`]): cards Arena has changed (`A-`
+//!    before the name), whose ids Scryfall gives to the printed cards, and three ids that
+//!    Scryfall has wrong (`docs/17lands/index.tsv`).
 //! 4. Inferred within the logs read: objects whose `name` (a localized-title id) equals
 //!    that of an object mapped by 1 to 3 have the same card name (other printings of the
 //!    card); a basic land (supertype Basic, type Land, one basic land type) is that basic.
@@ -111,20 +111,11 @@ impl CardMap {
     }
 
     /// The ids `cards.csv` and the maps before it give to different cards, with both names.
-    /// A card's own face or half is no difference, nor is a name that differs only in
-    /// letters outside ASCII, case or punctuation.
     pub fn disputed(&self) -> Vec<(u32, String, String)> {
-        let plain = |s: &str| -> String {
-            (s.chars().filter(|c| c.is_ascii_alphanumeric()))
-                .map(|c| c.to_ascii_lowercase())
-                .collect()
-        };
         (self.lands.iter())
             .filter_map(|(id, l)| {
-                let (ours, _) = self.before(*id)?;
-                let same = plain(ours) == plain(&l.name)
-                    || ours.split(" // ").any(|f| plain(f) == plain(&l.name));
-                (!same).then(|| (*id, ours.to_string(), l.name.clone()))
+                let (n, _) = self.before(*id)?;
+                (!same_card(n, &l.name)).then(|| (*id, n.to_string(), l.name.clone()))
             })
             .collect()
     }
@@ -245,19 +236,16 @@ impl CardMap {
 
     /// A directly mapped id (1 to 3).
     pub fn direct(&self, grp: u32) -> Option<(&str, Via)> {
-        let lands = self
-            .lands
-            .get(&grp)
-            .map(|l| (l.name.as_str(), Via::Lands17));
-        // Scryfall gives some ids of changed cards to the card they were changed from.
-        if lands.is_some_and(|(n, _)| n.starts_with("A-")) {
-            return lands;
+        let before = self.before(grp);
+        let Some(l) = self.lands.get(&grp) else {
+            return before;
+        };
+        if before.is_some_and(|(n, _)| same_card(n, &l.name)) {
+            return before;
         }
         // A token only by the name of a card it copies; other tokens are told by what the
         // record says of them.
-        let card = |l: &LandsCard| !l.token || l.copies_a_card();
-        self.before(grp)
-            .or_else(|| lands.filter(|_| card(&self.lands[&grp])))
+        (!l.token || l.copies_a_card()).then_some((l.name.as_str(), Via::Lands17))
     }
 
     /// Notes an object's title id (every record's objects, before [`CardMap::infer`]).
@@ -337,6 +325,19 @@ impl CardMap {
         let other = obj::u(o, "othersideGrpId")?;
         self.by_id(other).map(|(n, _)| (n, Via::OtherFace))
     }
+}
+
+/// Whether a name of `cards.csv` is of the card that another map names: a card's own face or
+/// half is no difference, nor are letters outside ASCII, case or punctuation.
+fn same_card(ours: &str, theirs: &str) -> bool {
+    let plain = |s: &str| -> String {
+        (s.chars().filter(|c| c.is_ascii_alphanumeric()))
+            .map(|c| c.to_ascii_lowercase())
+            .collect()
+    };
+    ours == theirs
+        || plain(ours) == plain(theirs)
+        || ours.split(" // ").any(|f| plain(f) == plain(theirs))
 }
 
 /// The card a name of `cards.csv` is of: the name is a double-faced card's back face's, or a
