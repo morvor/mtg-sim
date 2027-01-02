@@ -18,7 +18,11 @@ fn drain(t: &mut TestGame, x: i64, target: impl Into<Entity>) -> i32 {
     rich(t, P0);
     let card = t.hand(P0, "Drain Life");
     t.cast(P0, card).x(x).target(target.into()).go();
-    t.resolve();
+    t.settle();
+    // (What triggers on casting it resolves first.)
+    while t.stack_len() > 0 && !t.in_graveyard(P0, "Drain Life") {
+        t.resolve();
+    }
     assert!(t.in_graveyard(P0, "Drain Life"));
     t.life(P0) - life
 }
@@ -99,6 +103,25 @@ fn drain_life_is_limited_by_the_toughness_left_after_wither() {
         assert_eq!(t.pt(wurm), (8, 8));
         assert_eq!(drain(&mut t, 5, wurm), gained, "{torment:?}");
         assert_eq!(t.pt(wurm), left, "{torment:?}");
+    }
+}
+
+/// What an effect replaces with counters isn't dealt, unlike the damage of a source with wither:
+/// P0's Soul-Scar Mage ("If a source you control would deal noncombat damage to a creature an
+/// opponent controls, put that many -1/-1 counters on that creature instead.") and X = 5 at an 8/8
+/// of P1, which is a 3/3 then, or at P0's own.
+#[test]
+fn drain_life_gains_nothing_for_damage_replaced_with_counters() {
+    cr!("608.2c", "614.6", "120.3e");
+    supported("Soul-Scar Mage");
+    for (p, gained, left) in [(P1, 0, (3, 3)), (P0, 5, (8, 8))] {
+        let mut t = game_of(2);
+        t.battlefield(P0, "Soul-Scar Mage");
+        let wurm = t.battlefield(p, "Ancient Brontodon");
+        put_counters(&mut t, wurm, MINUS1, 1);
+        assert_eq!(drain(&mut t, 5, wurm), gained);
+        assert_eq!(t.pt(wurm), left);
+        assert_eq!(t.obj(wurm).damage, gained as u32);
     }
 }
 

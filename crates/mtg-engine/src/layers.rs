@@ -2768,11 +2768,13 @@ pub fn apply_mod(
             }
         }
         Modification::SetTypes { types, subtypes } => {
-            // CR 205.1a: the new card types replace the old ones, and the new subtypes
-            // replace the existing subtypes of their sets. The subtypes of the card types
-            // it no longer has go with them.
+            // CR 205.1a: the new card types replace the old ones, except that an instant or
+            // sorcery retains that type, and the new subtypes replace the existing subtypes
+            // of their sets. The subtypes of the card types it no longer has go with them.
             let before = c.card_types;
-            c.card_types = types.iter().copied().collect();
+            let kept = [CardType::Instant, CardType::Sorcery];
+            let kept = kept.into_iter().filter(|t| before.contains(*t));
+            c.card_types = types.iter().copied().chain(kept).collect();
             let replaced: Vec<SubtypeKind> =
                 subtypes.iter().flat_map(|s| subtype_kinds(s)).collect();
             c.subtypes.retain(|s| {
