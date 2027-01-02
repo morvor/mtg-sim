@@ -907,7 +907,7 @@ impl Game {
                     info.seen_in_new_zone = seen_in_new_zones(&g);
                     let mut ctx = base.clone();
                     ctx.event = Some(info.clone());
-                    if batch_cond.is_some_and(|c| !self.eval_cond(c, &ctx)) {
+                    if batch_cond.is_some_and(|c| !self.qualifier_holds(c, &ctx)) {
                         continue;
                     }
                     if let Some(c) = &t.intervening_if {
@@ -1675,6 +1675,16 @@ impl Game {
             i.other_controller = i.other.map(|o| self.obj(o).controller);
         }
         infos
+    }
+
+    /// Whether the condition a trigger event is qualified with holds. "During an opponent's
+    /// turn" says when the event happens and names no other party to it, so that opponent may
+    /// be out of range (CR 801.7, register `range-combat-conditions-combined`).
+    fn qualifier_holds(&self, cond: &Condition, ctx: &Ctx) -> bool {
+        if cond.is_opponents_turn() {
+            return self.are_opponents(ctx.controller, self.turn.active);
+        }
+        self.eval_cond(cond, ctx)
     }
 
     /// The body of [`Game::trigger_matches_ctx`].
@@ -2919,7 +2929,7 @@ impl Game {
                 .filter_map(|mut info| {
                     let mut c = base.clone();
                     c.event = Some(info.clone());
-                    if !self.eval_cond(cond, &c) {
+                    if !self.qualifier_holds(cond, &c) {
                         return None;
                     }
                     // "Enchanted player's upkeep": the player whose step it is.

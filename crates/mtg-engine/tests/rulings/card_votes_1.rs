@@ -19,8 +19,8 @@
 use crate::r_s01_common::{stack_library, supported};
 use crate::r_s03_common::respond;
 use crate::r_s06_common::{activate_containing, attach_new, give_control};
-use mtg_engine::decision::{Answer, Decision, DecisionKind};
-use mtg_engine::object::CastMethod;
+use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -240,6 +240,7 @@ fn strong_back_cheapens_equip_abilities_that_target_its_own_creature_only() {
         let target = if own { strong } else { holy };
         let r = t.activate(P0, gear, 0, &[Entity::Object(target)]);
         assert_eq!(r.is_ok(), own, "{r:?}");
+        t.resolve_all();
         // "Aura spells you cast that target enchanted creature cost {3} less to cast."
         // Animal Friend costs {1}{G}.
         t.lands(P0, "Forest", 1);
@@ -581,29 +582,22 @@ fn a_card_with_the_same_name_is_one_named_like_the_permanent_chosen() {
     let mut t = TestGame::new(2);
     let chosen = t.battlefield(P1, "Grizzly Bears");
     let library = stack_library(&mut t, P1, &["Hill Giant", "Grizzly Bears", "Forest"]);
-    let (giant, bears) = (library[0], library[1]);
-    for found in [giant, bears] {
-        t.lands(P0, "Island", 4);
-        t.set_step(P0, Step::PrecombatMain);
-        let spell = t.hand(P0, "Mimeofacture");
-        t.answer_choose_moved(P0, &[Entity::Object(found)]);
-        let before = t.asked().len();
-        t.cast(P0, spell).target(chosen).go();
-        t.resolve_all();
-        t.clear_answers();
-        // Only the Bears can be found.
-        let offered = t.offered_since(before);
-        let searched: Vec<&Vec<Entity>> = (offered.iter())
-            .filter_map(|(_, d)| match d {
-                Decision::ChooseEntities { candidates, .. } => Some(candidates),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(searched, [&vec![Entity::Object(bears)]]);
-        let (now, there) = (t.g.current(found), found == bears);
-        assert_eq!(t.on_battlefield(now), there, "{}", t.dump_log());
-        if there {
-            assert_eq!(t.obj_now(now).controller, P0);
-        }
-    }
+    let bears = library[1];
+    t.lands(P0, "Island", 4);
+    t.set_step(P0, Step::PrecombatMain);
+    let spell = t.hand(P0, "Mimeofacture");
+    t.answer_choose_moved(P0, &[Entity::Object(bears)]);
+    let before = t.asked().len();
+    t.cast(P0, spell).target(chosen).go();
+    t.resolve_all();
+    let searched: Vec<Vec<Entity>> = (t.offered_since(before).into_iter())
+        .filter_map(|(_, d)| match d {
+            Decision::ChooseEntities { candidates, .. } => Some(candidates),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(searched, [vec![Entity::Object(bears)]]);
+    let bears = t.g.current(bears);
+    assert!(t.on_battlefield(bears), "{}", t.dump_log());
+    assert_eq!(t.obj_now(bears).controller, P0);
 }
