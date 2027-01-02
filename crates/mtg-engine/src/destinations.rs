@@ -44,8 +44,9 @@ pub(crate) struct PreparedDestination {
     /// Enters attacking: each object's controller chooses what it attacks (CR 508.4).
     attacking: bool,
     with_mods: Option<EntersAs>,
-    /// `Some(None)`: attached to something undefined (CR 303.4i).
-    attach_to: Option<Option<Entity>>,
+    /// What the effect names as what it enters attached to: nothing if that's undefined (CR
+    /// 303.4i), several if it finds several ([`EtbInfo::attach_among`]).
+    attach_to: Option<Vec<Entity>>,
     /// "In any order": who arranges the cards put into a library position together.
     arranged_by: Option<PlayerId>,
 }
@@ -136,10 +137,7 @@ impl Game {
             only_if: to.with_mods_if.clone(),
         });
         let attach_to = match (&to.attached_to, battlefield) {
-            (Some(sel), true) => {
-                let found = self.resolve_sel(sel, ctx);
-                Some(self.one_to_attach_to(found, ctx))
-            }
+            (Some(sel), true) => Some(self.resolve_sel(sel, ctx)),
             _ => None,
         };
         let pos = if to.position_choice.len() > 1 && to.zone == ZoneKind::Library {
@@ -180,27 +178,6 @@ impl Game {
 }
 
 impl Game {
-    /// Which of the objects an effect finds something is put onto the battlefield attached to:
-    /// "that creature" is every card it was made of (CR 713.8c, 731.3c), and only one of them
-    /// can be enchanted, or the effect's controller chooses (CR 608.2d).
-    fn one_to_attach_to(&mut self, found: Vec<Entity>, ctx: &Ctx) -> Option<Entity> {
-        if found.len() < 2 {
-            return found.first().copied();
-        }
-        let source = ctx.source;
-        let fits = |e: &&Entity| source.is_some_and(|s| crate::attach::can_attach(self, s, **e));
-        let fit: Vec<Entity> = found.iter().filter(fits).copied().collect();
-        match fit[..] {
-            [one] => Some(one),
-            _ => {
-                let from = if fit.is_empty() { found } else { fit };
-                let what = "Choose what to attach it to";
-                let chosen = self.ask_entities(ctx.controller, source, what, from, 1, 1);
-                chosen.first().copied()
-            }
-        }
-    }
-
     /// How an object owned by `owner` moves to the prepared destination.
     pub(crate) fn destination_etb(
         &mut self,
@@ -311,8 +288,11 @@ impl PreparedDestination {
             if self.with_mods.is_some() {
                 etb.with_mods = self.with_mods.clone();
             }
-            if let Some(a) = self.attach_to {
-                etb.attach_to = a;
+            if let Some(named) = &self.attach_to {
+                etb.attach_to = named.first().copied();
+                if named.len() > 1 {
+                    etb.attach_among.clone_from(named);
+                }
                 etb.attach_specified = true;
             }
         }

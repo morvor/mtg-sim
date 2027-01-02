@@ -677,30 +677,47 @@ pub fn exec_choose_source(g: &mut Game, who: &PlayerRef, filter: &Filter, var: V
         .insert(var, chosen.into_iter().map(Entity::Object).collect());
 }
 
-/// Whether damage can't be prevented right now (CR 615.12).
-pub fn damage_cant_be_prevented(g: &Game) -> bool {
+/// Whether an effect says that no damage can be prevented (CR 615.12), for damage `source` would
+/// deal to `target`. With a limited range of influence, that's damage whose source and recipient
+/// are both within range of the player whose effect it is, as for an effect that prevents damage
+/// and names neither (CR 801.10, 801.13b; register `unpreventable-damage-within-range`).
+pub fn damage_cant_be_prevented(g: &Game, source: ObjectId, target: Entity) -> bool {
+    use crate::multiplayer::range::{sees_object, sees_player};
+    let applies = |from: Option<ObjectId>, by: PlayerId, r: &Restriction| {
+        matches!(r, Restriction::DamageCantBePrevented)
+            && sees_object(g, by, from, source)
+            && match target {
+                Entity::Player(p) => sees_player(g, by, from, p),
+                Entity::Object(o) => sees_object(g, by, from, o),
+            }
+    };
     g.cant_effects()
         .iter()
-        .any(|(_, _, r)| matches!(r, Restriction::DamageCantBePrevented))
+        .any(|(s, c, r)| applies(Some(*s), *c, r))
         || g.rule_effects
             .iter()
-            .any(|e| matches!(e.restriction, Restriction::DamageCantBePrevented))
+            .any(|e| applies(e.source, e.controller, &e.restriction))
 }
 
-/// Whether damage `source` would deal can't be prevented (CR 615.12): all damage, or
-/// damage from that source.
-pub fn damage_from_cant_be_prevented(g: &Game, source: ObjectId) -> bool {
-    damage_cant_be_prevented(g)
+/// Whether damage `source` would deal to `target` can't be prevented (CR 615.12): all damage,
+/// or damage from that source.
+pub fn damage_from_cant_be_prevented(g: &Game, source: ObjectId, target: Entity) -> bool {
+    damage_cant_be_prevented(g, source, target)
         || g.restricted_obj(source, |r| match r {
             Restriction::SourceDamageCantBePrevented(f) => Some(f),
             _ => None,
         })
 }
 
-/// Whether a damage event from `source` can't be prevented (CR 615.12): all damage, damage
-/// from that source, or combat damage ("combat damage can't be prevented").
-pub fn damage_event_cant_be_prevented(g: &Game, source: ObjectId, combat: bool) -> bool {
-    damage_from_cant_be_prevented(g, source)
+/// Whether a damage event from `source` to `target` can't be prevented (CR 615.12): all damage,
+/// damage from that source, or combat damage ("combat damage can't be prevented").
+pub fn damage_event_cant_be_prevented(
+    g: &Game,
+    source: ObjectId,
+    target: Entity,
+    combat: bool,
+) -> bool {
+    damage_from_cant_be_prevented(g, source, target)
         || (combat
             && g.restricted_obj(source, |r| match r {
                 Restriction::CombatDamageCantBePrevented(f) => Some(f),
@@ -837,7 +854,7 @@ pub fn divide_shields(g: &mut Game, events: &[(ObjectId, Entity, u32)], combat: 
                         combat,
                     },
                 ) && !damage_cant_be_prevented_or_redirected(g, source, target)
-                    && !(prevention && damage_event_cant_be_prevented(g, source, combat))
+                    && !(prevention && damage_event_cant_be_prevented(g, source, target, combat))
             })
             .collect();
         // Each recipient, with the damage the shield could apply to.

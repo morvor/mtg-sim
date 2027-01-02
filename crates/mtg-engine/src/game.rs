@@ -727,8 +727,8 @@ pub struct Game {
     pub ante: Vec<ObjectId>,
     pub turn: TurnState,
     pub combat: Option<CombatState>,
-    /// Static abilities of permanents affected cards in libraries when characteristics
-    /// were last computed.
+    /// An effect affected cards in libraries when characteristics were last computed: their
+    /// cards are computed again next time ([`Game::live_objects`]).
     pub(crate) libraries_reached: bool,
     pub effects: Vec<ContinuousEffect>,
     pub rule_effects: Vec<RuleEffect>,

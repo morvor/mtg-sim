@@ -905,8 +905,25 @@ fn restrictions(
                     });
                 }
             }
-            Restriction::MaxAttackers(n) => effects.push(json!({ "max_attackers": n })),
-            Restriction::MaxBlockers(n) => effects.push(json!({ "max_blockers": n })),
+            // (Neither limits the creatures of a player out of its controller's range: CR 801.10.)
+            Restriction::MaxAttackers(n) => {
+                let sees = |p: PlayerId| crate::multiplayer::range::sees_player(g, ctl, s, p);
+                if g.active_players().into_iter().any(sees) {
+                    effects.push(json!({ "max_attackers": n }));
+                }
+            }
+            Restriction::MaxBlockers(n) => {
+                let sees = |p: &&PlayerId| crate::multiplayer::range::sees_player(g, ctl, s, **p);
+                let defending = g.combat.as_ref().map_or(&[][..], |c| &c.defending_players);
+                match defending.iter().filter(sees).count() {
+                    k if k == defending.len() => effects.push(json!({ "max_blockers": n })),
+                    0 => {}
+                    _ => {
+                        blame(s);
+                        return Err("restriction: some players can block with any number".into());
+                    }
+                }
+            }
             Restriction::MustBeBlockedByAll(f) => to(f)
                 .into_iter()
                 .for_each(|c| add(c, json!("all_able_must_block"))),
@@ -1924,8 +1941,8 @@ fn damage_effects(g: &Game, assigned: &[&(ObjectId, Entity, u32)]) -> Option<Res
     }
     let unpreventable: BTreeSet<ObjectId> = assigned
         .iter()
+        .filter(|(s, t, _)| crate::prevention::damage_event_cant_be_prevented(g, *s, *t, true))
         .map(|(s, _, _)| *s)
-        .filter(|s| crate::prevention::damage_event_cant_be_prevented(g, *s, true))
         .collect();
     if assigned
         .iter()

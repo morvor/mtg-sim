@@ -106,6 +106,12 @@ pub struct EtbInfo {
     /// if that object or player is undefined (`attach_to` is then `None`, CR 301.5e,
     /// 303.4i). Unset with no `attach_to`, an Aura's controller chooses (CR 303.4f).
     pub attach_specified: bool,
+    /// What the effect putting it onto the battlefield names as what it enters attached to, if
+    /// that's several objects: "that creature" is each card a melded or merged permanent became
+    /// (CR 713.8c, 731.3c), "that token" each one that was created. The player it enters under
+    /// the control of chooses one of them as it enters (CR 301.5c, 303.4d;
+    /// `attach::entry_attachment`); until then `attach_to` is the first.
+    pub attach_among: Vec<Entity>,
     /// Effects to perform right after it is put onto the battlefield, before its
     /// zone-change event is emitted: (source ability ctx, effect). ("As this enters"
     /// replacement effects run earlier, while the replacement applies; see
@@ -314,6 +320,14 @@ impl EtbInfo {
             still_shuffled: self.still_shuffled,
             owners_shuffle: self.owners_shuffle,
             ..EtbInfo::default()
+        }
+    }
+
+    /// What it may enter attached to, as far as the effect that says it goes.
+    pub(crate) fn named_hosts(&self) -> Vec<Entity> {
+        match self.attach_among[..] {
+            [] => self.attach_to.into_iter().collect(),
+            _ => self.attach_among.clone(),
         }
     }
 
@@ -2996,10 +3010,11 @@ impl Game {
                 ..
             } => {
                 crate::prevention::is_prevention(&cand.def.action)
-                    && (crate::prevention::damage_event_cant_be_prevented(self, *source, *combat)
-                        || crate::prevention::damage_cant_be_prevented_or_redirected(
-                            self, *source, *target,
-                        ))
+                    && (crate::prevention::damage_event_cant_be_prevented(
+                        self, *source, *target, *combat,
+                    ) || crate::prevention::damage_cant_be_prevented_or_redirected(
+                        self, *source, *target,
+                    ))
             }
             _ => false,
         };
@@ -3395,6 +3410,7 @@ impl Game {
                     m.etb.copiable_mods.extend(em.copiable);
                     if let Some(a) = em.attach_to {
                         m.etb.attach_to = Some(a);
+                        m.etb.attach_among.clear();
                         m.etb.attach_specified = true;
                     }
                     if em.graveyard_instead {

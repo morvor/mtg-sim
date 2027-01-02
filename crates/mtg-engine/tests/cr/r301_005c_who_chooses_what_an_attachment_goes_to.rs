@@ -171,3 +171,29 @@ fn an_auras_controller_chooses_which_of_two_cats_it_enchants() {
         assert_eq!(t.obj(aura).attached_to, Some(cats[1]));
     }
 }
+
+/// Put onto the battlefield attached to a token that was created twice: one of them, as the
+/// player it enters under the control of chooses.
+#[test]
+fn an_equipment_enters_attached_to_one_of_two_tokens() {
+    cr!("301.5c", "301.5e");
+    for name in ["Forum Filibuster", "Short Sword"] {
+        supported(name);
+    }
+    for pick in [0, 1] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Doubling Season");
+        t.battlefield(P0, "Forum Filibuster");
+        let sword = t.graveyard(P0, "Short Sword");
+        t.advance_to(P0, turn::Step::Upkeep);
+        t.answer_targets(P0, &[Entity::Object(sword)]);
+        let from = t.asked().len();
+        hosts(&mut t, P0, &[pick]);
+        t.resolve_all();
+        let inklings = tokens(&t, P0, "Inkling");
+        assert_eq!(inklings.len(), 2);
+        assert_eq!(choices(&t, from), [(P0, inklings.clone())]);
+        let sword = t.g.current(sword);
+        assert_eq!(t.obj(sword).attached_to, Some(inklings[pick]));
+    }
+}

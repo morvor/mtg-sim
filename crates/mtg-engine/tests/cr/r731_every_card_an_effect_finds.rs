@@ -715,7 +715,7 @@ fn the_one(t: &TestGame, name: &str) -> ObjectId {
 /// cards of a melded creature: only the creature card of the two can be enchanted by it.
 #[test]
 fn an_aura_goes_back_to_the_card_of_a_melded_creature_it_can_enchant() {
-    cr!("713.8c", "303.4i");
+    cr!("713.8c", "303.4d", "303.4i");
     let mut t = TestGame::new(2);
     let whole = township(&mut t, P0);
     let gift = t.battlefield(P0, "Gift of Immortality");
@@ -733,7 +733,7 @@ fn an_aura_goes_back_to_the_card_of_a_melded_creature_it_can_enchant() {
 /// Of a mutated creature's cards it may enchant either: its controller chooses.
 #[test]
 fn an_aura_goes_back_to_either_card_of_a_mutated_creature() {
-    cr!("731.3c", "608.2d");
+    cr!("731.3c", "303.4d");
     for choice in ["Gemrazer", "Grizzly Bears"] {
         let mut t = TestGame::new(2);
         let whole = gemrazer_over_bears(&mut t, P0);
@@ -747,5 +747,78 @@ fn an_aura_goes_back_to_either_card_of_a_mutated_creature() {
         t.resolve_all();
         let gift = the_one(&t, "Gift of Immortality");
         assert_eq!(t.g.obj(gift).attached_to, Some(Entity::Object(chosen)));
+    }
+}
+
+/// Flickerform has every Aura that was on a melded creature come back attached to "that
+/// creature": each goes to one of the two cards that it can enchant, and the player who
+/// controls an Aura, not the effect, chooses when it can enchant both. (So a judge of the
+/// rules forum answered for Flickerform: apps.magicjudges.org/forum/topic/36124, 2017.)
+#[test]
+fn each_aura_goes_back_to_the_card_its_own_controller_chooses() {
+    cr!("713.8c", "303.4d", "303.4i");
+    for choice in ["Hanweir Garrison", "Hanweir Battlements"] {
+        let mut t = TestGame::new(2);
+        let whole = township(&mut t, P0);
+        let form = t.battlefield(P0, "Flickerform");
+        // "Enchant permanent": it could enchant the land too.
+        let fetters = t.battlefield(P1, "Faith's Fetters");
+        for aura in [form, fetters] {
+            assert!(t.g.attach(aura, Entity::Object(whole)));
+        }
+        t.lands(P0, "Plains", 4);
+        t.activate(P0, form, 0, &[]).unwrap();
+        t.resolve_all();
+        assert_eq!(count(&t, Zone::Exile, "Flickerform"), 1);
+        let card = (t.g.exile.iter().copied())
+            .find(|c| &*t.g.obj(*c).chars.name == choice)
+            .unwrap();
+        t.advance_to_step(Step::End);
+        let from = t.asked().len();
+        t.answer_choose_moved(P1, &[Entity::Object(card)]);
+        t.resolve_all();
+        let [garrison, chosen] = ["Hanweir Garrison", choice].map(|n| the_one(&t, n));
+        let on = |t: &TestGame, aura: &str| t.g.obj(the_one(t, aura)).attached_to;
+        assert_eq!(on(&t, "Flickerform"), Some(Entity::Object(garrison)));
+        assert_eq!(on(&t, "Faith's Fetters"), Some(Entity::Object(chosen)));
+        assert_eq!(t.g.obj(the_one(&t, "Faith's Fetters")).controller, P1);
+        // One question, to the player whose Aura it is.
+        let asked: Vec<_> = (t.asked().split_off(from).into_iter())
+            .filter_map(|(p, d)| match d {
+                Decision::ChooseEntities { candidates, .. } => Some((p, candidates.len())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(asked, [(P1, 2)]);
+    }
+}
+
+/// The same with an effect whose source is none of the Auras: Tawnos's Coffin.
+#[test]
+fn auras_exiled_with_a_mutated_creature_go_back_to_different_cards_of_it() {
+    cr!("731.3c", "303.4d");
+    let mut t = TestGame::new(2);
+    // (Gemrazer would destroy the Coffin as it mutates.)
+    let whole = gemrazer_over_bears(&mut t, P1);
+    let coffin = t.battlefield(P0, "Tawnos's Coffin");
+    t.lands(P0, "Wastes", 3);
+    for (p, aura) in [(P0, "Pacifism"), (P1, "Holy Strength")] {
+        let aura = t.battlefield(p, aura);
+        assert!(t.g.attach(aura, Entity::Object(whole)));
+    }
+    t.activate(P0, coffin, 0, &[Entity::Object(whole)]).unwrap();
+    t.resolve_all();
+    let exiled = |t: &TestGame, name: &str| {
+        let mut all = t.g.exile.iter().copied();
+        all.find(|c| &*t.g.obj(*c).chars.name == name).unwrap()
+    };
+    let [gemrazer, bears] = ["Gemrazer", "Grizzly Bears"].map(|n| exiled(&t, n));
+    t.answer_choose_moved(P0, &[Entity::Object(gemrazer)]);
+    t.answer_choose_moved(P1, &[Entity::Object(bears)]);
+    t.g.untap(coffin);
+    t.resolve_all();
+    for (aura, creature) in [("Pacifism", "Gemrazer"), ("Holy Strength", "Grizzly Bears")] {
+        let [aura, creature] = [aura, creature].map(|n| the_one(&t, n));
+        assert_eq!(t.g.obj(aura).attached_to, Some(Entity::Object(creature)));
     }
 }

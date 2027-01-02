@@ -110,9 +110,12 @@ impl KeywordRules for Echo {
         if name != CAME_UNDER_CONTROL {
             return None;
         }
+        // For a permanent that has left the battlefield since, as it last existed there (CR
+        // 608.2h): there's nothing left to sacrifice, but the cost may be paid all the same
+        // (CR 118.12a).
         Some(
             ctx.source
-                .is_some_and(|s| g.is_live(s) && came_under_control_since_last_upkeep(g, s)),
+                .is_some_and(|s| came_under_control_since_last_upkeep(g, s)),
         )
     }
 }

@@ -133,6 +133,8 @@ fn a_recover_cost_can_be_paying_half_your_life() {
 #[test]
 fn recover_does_nothing_once_the_card_has_left_the_graveyard() {
     cr!("702.59a", "118.12");
+    // (That the player is asked though paying changes nothing else.)
+    interp!("questions-only-for-a-choice");
     for again in [false, true] {
         let mut t = TestGame::new(2);
         t.graveyard(P0, "Sun's Bounty");
@@ -144,7 +146,8 @@ fn recover_does_nothing_once_the_card_has_left_the_graveyard() {
         t.settle();
         assert_eq!(stack_triggers(&t, RECOVER).len(), 2);
         // The first returns it. The second can't find it, so it neither returns nor exiles
-        // it, but its controller may pay all the same ({1}{W} each time).
+        // it, but its controller may pay all the same ({1}{W} each time), as a ruling of
+        // Punishing Fire says of the same words.
         t.answer_yes(P0, true).answer_yes(P0, again);
         t.resolve_all();
         assert!(t.in_hand(P0, "Sun's Bounty"));

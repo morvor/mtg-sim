@@ -147,6 +147,7 @@ fn is_new_token(g: &Game, m: &MoveEv) -> bool {
         as_enters_effects,
         cast,
         with_mods,
+        attach_among,
         // Compared by `alike`.
         tapped: _,
         counters: _,
@@ -189,6 +190,7 @@ fn is_new_token(g: &Game, m: &MoveEv) -> bool {
         && as_enters_effects.is_empty()
         && cast.is_none()
         && with_mods.is_none()
+        && attach_among.is_empty()
 }
 
 /// Whether two moves of new tokens differ in nothing but the token (and the id of the copy

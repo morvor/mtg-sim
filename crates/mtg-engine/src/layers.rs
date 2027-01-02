@@ -407,20 +407,30 @@ pub fn computations() -> u64 {
 }
 
 impl Game {
-    /// Whether a static ability of a permanent affects cards in libraries ("creature cards
-    /// you own that aren't on the battlefield", CR 611.3a): libraries are recomputed.
-    fn reaches_libraries(&self) -> bool {
-        self.battlefield.iter().any(|id| {
-            self.obj(*id).chars.abilities.iter().any(|a| {
+    /// Whether an effect that applied in the layers just computed affects cards in libraries
+    /// ("creature cards you own that aren't on the battlefield", CR 611.3a), even one whose
+    /// ability was lost in a later layer (CR 613.6: Painter's Servant with Humility).
+    fn reaches_libraries(&self, st: &LayerState) -> bool {
+        st.started.keys().any(|key| match key {
+            EffKey::Static(..) => st.abilities.get(key).is_some_and(|a| {
                 matches!(&a.kind, AbilityKind::Static(s)
                     if matches!(&s.effect, StaticEffect::Continuous { affected, .. }
                         if mentions_library(affected)))
-            })
+            }),
+            EffKey::Resolved(i) => match &self.effects[*i].affected {
+                Affected::Filter(f) => mentions_library(f),
+                // ("Until end of turn, cards you own that aren't on the battlefield ...")
+                Affected::Objects(v) => v
+                    .iter()
+                    .any(|o| self.is_live(*o) && matches!(self.obj(*o).zone, Zone::Library(_))),
+            },
+            EffKey::KwCounter(..) => false,
         })
     }
 
     /// Objects whose characteristics are computed: every current object outside libraries
-    /// (library cards keep their printed characteristics).
+    /// (library cards keep their printed characteristics), and those in libraries while an
+    /// effect affects them ([`Game::reaches_libraries`]).
     pub fn live_objects(&self) -> Vec<ObjectId> {
         let mut v: Vec<ObjectId> =
             Vec::with_capacity(self.battlefield.len() + self.stack.len() + 32);
@@ -429,7 +439,6 @@ impl Game {
         v.extend(self.exile.iter().copied());
         v.extend(self.command.iter().copied());
         v.extend(self.ante.iter().copied());
-        let reaches_library = self.reaches_libraries();
         for p in &self.players {
             v.extend(p.hand.iter().copied());
             v.extend(p.graveyard.iter().copied());
@@ -439,7 +448,7 @@ impl Game {
             // a graveyard from anywhere").
             // Likewise the abilities keywords stand for (devoid's).
             v.extend(p.library.iter().copied().filter(|id| {
-                if reaches_library {
+                if self.libraries_reached {
                     return true;
                 }
                 let base = &self.obj(*id).base.abilities;
@@ -562,14 +571,6 @@ impl Game {
 
     fn compute_characteristics_now(&mut self, side_effects: bool) {
         COMPUTED.with(|n| n.set(n.get() + 1));
-        let mut live = self.live_objects();
-        // Once nothing affects cards in libraries any more, they're as printed again.
-        let reached = self.reaches_libraries();
-        if std::mem::replace(&mut self.libraries_reached, reached) && !reached {
-            let there: std::collections::HashSet<ObjectId> = live.iter().copied().collect();
-            let cards = self.players.iter().flat_map(|p| p.library.iter().copied());
-            live.extend(cards.filter(|id| !there.contains(id)));
-        }
         let prev_controllers: Vec<(ObjectId, PlayerId)> = self
             .battlefield
             .iter()
@@ -580,8 +581,89 @@ impl Game {
         let outer_controllers =
             CONTROL_BEFORE.with(|c| c.replace(Some(prev_controllers.iter().copied().collect())));
 
+        let mut live = self.live_objects();
+        let mut st = self.apply_layers(&live);
+        // What affects cards in libraries is known only now. They're computed for as long as
+        // something does, and once more, as printed, when nothing does any longer.
+        let reached = self.reaches_libraries(&st);
+        if !std::mem::replace(&mut self.libraries_reached, reached) && reached {
+            live = self.live_objects();
+            st = self.apply_layers(&live);
+        }
+
+        CONTROL_BEFORE.with(|c| c.replace(outer_controllers));
+        // Post-processing.
+        let turn = self.turn.number;
+        let prev_controllers = if side_effects {
+            prev_controllers
+        } else {
+            vec![]
+        };
+        let mut control_changed: Vec<ObjectId> = Vec::new();
+        for (id, prev) in prev_controllers {
+            // CR 702.26d: phasing out doesn't change who controls a permanent, whatever
+            // phased out with it; if an effect that gave control of it ends meanwhile, that
+            // shows as it phases in (CR 702.26f).
+            if !self.is_live(id) || self.obj(id).phased_out {
+                continue;
+            }
+            let now = self.obj(id).controller;
+            if now != prev {
+                control_changed.push(id);
+                // CR 302.6: a control change resets summoning sickness; CR 506.4: removed from combat.
+                self.objects[id.0 as usize].summoning_sick = true;
+                let ts = self.new_timestamp();
+                self.objects[id.0 as usize].control_since = ts;
+                crate::combat::remove_from_combat(self, id);
+                self.events.push(crate::events::Event::ControlChanged {
+                    obj: id,
+                    from: prev,
+                    to: now,
+                });
+            }
+        }
+        let _ = turn;
+        // CR 506.4: type changes can remove permanents from combat.
+        crate::combat::update_combat_membership(self);
+        // CR 702.95e: control and type changes can unpair soulbond pairs; abilities that
+        // apply only while paired then stop applying.
+        if side_effects && crate::kw::soulbond::update_pairs(self, &control_changed) {
+            return self.compute_characteristics_now(true);
+        }
+        // CR 702.158b: sector designations are lost with the last space sculptor.
+        if side_effects {
+            crate::kw::space_sculptor::lose_sectors(self);
+        }
+        // CR 704.5k: how long each permanent has had the world supertype (a card in another
+        // zone isn't a permanent; a new object starts counting afresh). Hypothetical
+        // computations don't start the clock.
+        for id in live.iter().filter(|_| side_effects) {
+            let o = &mut self.objects[id.0 as usize];
+            if o.zone == Zone::Battlefield && o.chars.has_supertype(Supertype::World) {
+                if o.world_since.is_none() {
+                    o.world_since = Some(self.next_timestamp);
+                }
+            } else {
+                o.world_since = None;
+            }
+        }
+        // CR 400.11c: cards outside the game have only their own CDAs applied.
+        crate::zones::outside_game_characteristics(self);
+        // CR 113.7a, 702.26b: phased-out permanents keep their last known information.
+        crate::kw::phasing::as_it_last_existed(self);
+        self.collect_statics(&st);
+        self.compute_player_effects();
+        if side_effects {
+            // CR 401.5: the revealed top cards of libraries.
+            crate::zones::update_revealed_tops(self);
+        }
+    }
+
+    /// Gives each of `live` the characteristics it has after all the layers (CR 613.1), starting
+    /// from what's printed on it, and returns what was worked out on the way.
+    fn apply_layers(&mut self, live: &[ObjectId]) -> LayerState {
         // Layer 0: printed values.
-        for id in &live {
+        for id in live {
             let o = &mut self.objects[id.0 as usize];
             o.chars = o.base.clone();
             o.copiable_changes = None;
@@ -591,15 +673,15 @@ impl Game {
         crate::planechase::apply_planar_control(self);
         // The card's halves, faces and alternative characteristics are part of the
         // copiable values (CR 709.5b, 716.2b, 721.2b, 723.2b).
-        crate::card::mark_printed(self, &live);
+        crate::card::mark_printed(self, live);
         // Prototyped spells and permanents (CR 719.3b).
-        crate::kw::prototype::prototyped_characteristics(self, &live);
+        crate::kw::prototype::prototyped_characteristics(self, live);
 
         // Layer 1a: copiable effects (CR 613.2a), in timestamp order: the copy effects (CR
         // 707) of resolved spells and abilities, those of static abilities (`static_copy.rs`),
         // and what merging with other objects makes of a permanent (CR 731.2a).
-        let static_copies = crate::static_copy::collect(self, &live);
-        let merges = crate::merge::merges(self, &live);
+        let static_copies = crate::static_copy::collect(self, live);
+        let merges = crate::merge::merges(self, live);
         #[derive(PartialEq, Eq, PartialOrd, Ord)]
         enum Origin {
             Effect,
@@ -692,7 +774,7 @@ impl Game {
 
         // Layer 1b: face-down (CR 708.2). A card exiled face down has no characteristics
         // (CR 406.3a).
-        for id in &live {
+        for id in live {
             if self.obj(*id).face_down {
                 let fd = if self.obj(*id).zone == Zone::Exile {
                     Characteristics {
@@ -707,16 +789,16 @@ impl Game {
                 self.objects[id.0 as usize].chars = fd;
             }
         }
-        for id in &live {
+        for id in live {
             let o = &mut self.objects[id.0 as usize];
             o.copiable = o.chars.clone();
         }
         // The locked halves of Rooms (CR 709.5) and the sides of flip cards not in use (CR
         // 710.2), by each permanent's own designations and status.
-        crate::card_parts::choose(self, &live);
+        crate::card_parts::choose(self, live);
 
         // Layers 2–7.
-        let mut st = LayerState::new(&live);
+        let mut st = LayerState::new(live);
         for layer in [
             Layer::L2Control,
             Layer::L3Text,
@@ -732,7 +814,7 @@ impl Game {
                 // CR 208.5: a creature with no value for its power or toughness has 0, so
                 // counters and modifications apply to 0 (e.g. an equipped planeswalker
                 // that became a creature, CR 702.6e).
-                for id in &live {
+                for id in live {
                     let o = &mut self.objects[id.0 as usize];
                     if o.chars.is(CardType::Creature) {
                         o.chars.power.get_or_insert(0);
@@ -742,25 +824,25 @@ impl Game {
                     // 7a and 7b, before modifications and counters.
                     o.base_pt = (o.chars.power, o.chars.toughness);
                 }
-                self.apply_pt_counters(&live);
+                self.apply_pt_counters(live);
             }
-            self.apply_layer(layer, &live, &mut st);
+            self.apply_layer(layer, live, &mut st);
             if layer == Layer::L3Text {
                 // Text changes keywords make on their own spells (overload, CR 702.96c).
-                crate::kw::spell_text_changes(self, &live);
-                crate::text_change::note_rules_texts(self, &live);
+                crate::kw::spell_text_changes(self, live);
+                crate::text_change::note_rules_texts(self, live);
             }
             if layer == Layer::L2Control {
                 // CR 313.5, 314.5, 315.6: vanguards, schemes and conspiracies are
                 // controlled by their owners.
-                crate::variants::command_cards_controlled_by_owners(self, &live);
+                crate::variants::command_cards_controlled_by_owners(self, live);
             }
             if layer == Layer::L4Type {
                 // CR 205.3d: an object has only the subtypes that correspond to its card
                 // types. A creature type an effect gave it ("It's a Phyrexian in addition
                 // to its other types") is gone while it isn't a creature, and back when it
                 // is one again (Terror of Towashi rulings).
-                for id in &live {
+                for id in live {
                     let c = &mut self.objects[id.0 as usize].chars;
                     let types = c.card_types;
                     if c.subtypes.iter().any(|s| !subtype_still_valid(s, types)) {
@@ -774,7 +856,7 @@ impl Game {
                 // CR 305.6: basic land types have intrinsic mana abilities. They're
                 // determined by the object's types after layer 4 (CR 305.7) and can be
                 // removed by layer 6 effects.
-                for id in &live {
+                for id in live {
                     let o = &self.objects[id.0 as usize];
                     // CR 310.12b: likewise a Siege's intrinsic ability.
                     let siege = crate::battle::intrinsic_abilities(&o.chars);
@@ -793,14 +875,14 @@ impl Game {
                 }
                 // CR 804.2: with the deploy creatures option, each creature has the deploy
                 // ability.
-                crate::multiplayer::deploy::grant(self, &live);
+                crate::multiplayer::deploy::grant(self, live);
             }
             if layer == Layer::L6Ability {
-                self.apply_cant_have(&live, &mut st);
+                self.apply_cant_have(live, &mut st);
                 // Keywords bring the abilities they stand for (CR 702.1). Their static
                 // abilities' effects in layers 2–6 have already been applied (see
                 // `derived_statics`); from layer 7 on they're among the object's abilities.
-                for id in &live {
+                for id in live {
                     let Some(derived) = keyword_derived(self, *id, &mut st) else {
                         continue;
                     };
@@ -818,7 +900,7 @@ impl Game {
         // have; a noncreature permanent has none, even with a printed power and toughness
         // (such as a Vehicle). Likewise loyalty is a characteristic only planeswalkers have
         // (CR 306.5) and defense one only battles have (CR 310.4).
-        for id in &live {
+        for id in live {
             let o = &mut self.objects[id.0 as usize];
             if o.zone != Zone::Battlefield {
                 continue;
@@ -834,73 +916,7 @@ impl Game {
                 o.chars.defense = None;
             }
         }
-
-        CONTROL_BEFORE.with(|c| c.replace(outer_controllers));
-        // Post-processing.
-        let turn = self.turn.number;
-        let prev_controllers = if side_effects {
-            prev_controllers
-        } else {
-            vec![]
-        };
-        let mut control_changed: Vec<ObjectId> = Vec::new();
-        for (id, prev) in prev_controllers {
-            // CR 702.26d: phasing out doesn't change who controls a permanent, whatever
-            // phased out with it; if an effect that gave control of it ends meanwhile, that
-            // shows as it phases in (CR 702.26f).
-            if !self.is_live(id) || self.obj(id).phased_out {
-                continue;
-            }
-            let now = self.obj(id).controller;
-            if now != prev {
-                control_changed.push(id);
-                // CR 302.6: a control change resets summoning sickness; CR 506.4: removed from combat.
-                self.objects[id.0 as usize].summoning_sick = true;
-                let ts = self.new_timestamp();
-                self.objects[id.0 as usize].control_since = ts;
-                crate::combat::remove_from_combat(self, id);
-                self.events.push(crate::events::Event::ControlChanged {
-                    obj: id,
-                    from: prev,
-                    to: now,
-                });
-            }
-        }
-        let _ = turn;
-        // CR 506.4: type changes can remove permanents from combat.
-        crate::combat::update_combat_membership(self);
-        // CR 702.95e: control and type changes can unpair soulbond pairs; abilities that
-        // apply only while paired then stop applying.
-        if side_effects && crate::kw::soulbond::update_pairs(self, &control_changed) {
-            return self.compute_characteristics_now(true);
-        }
-        // CR 702.158b: sector designations are lost with the last space sculptor.
-        if side_effects {
-            crate::kw::space_sculptor::lose_sectors(self);
-        }
-        // CR 704.5k: how long each permanent has had the world supertype (a card in another
-        // zone isn't a permanent; a new object starts counting afresh). Hypothetical
-        // computations don't start the clock.
-        for id in live.iter().filter(|_| side_effects) {
-            let o = &mut self.objects[id.0 as usize];
-            if o.zone == Zone::Battlefield && o.chars.has_supertype(Supertype::World) {
-                if o.world_since.is_none() {
-                    o.world_since = Some(self.next_timestamp);
-                }
-            } else {
-                o.world_since = None;
-            }
-        }
-        // CR 400.11c: cards outside the game have only their own CDAs applied.
-        crate::zones::outside_game_characteristics(self);
-        // CR 113.7a, 702.26b: phased-out permanents keep their last known information.
-        crate::kw::phasing::as_it_last_existed(self);
-        self.collect_statics(&st);
-        self.compute_player_effects();
-        if side_effects {
-            // CR 401.5: the revealed top cards of libraries.
-            crate::zones::update_revealed_tops(self);
-        }
+        st
     }
 
     /// Gives `t` the copiable values `values` of a copy effect (CR 707.2), with the
