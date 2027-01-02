@@ -30,7 +30,7 @@ use crate::counter_rules::counter_replacements;
 use crate::game::{Game, ReplacementInstance};
 use crate::multiplayer::range::replacement_in_range;
 use crate::replace_log::{self, Suspended};
-use crate::replacement::{CandScope, Candidate, PartsOf, ReplEvent, ReplKey};
+use crate::replacement::{ability_of, CandScope, Candidate, PartsOf, ReplEvent, ReplKey};
 use crate::types::*;
 use crate::zones::Instead;
 use std::collections::{BTreeMap, VecDeque};
@@ -199,10 +199,7 @@ impl Application {
         let by_recipient = matches!(extent, Extent::OneSource | Extent::OneRecipient);
         Some(Application {
             key: c.key,
-            ability: match (c.key, c.source) {
-                (ReplKey::Static(..), Some(s)) => Some((s, c.text.clone())),
-                _ => None,
-            },
+            ability: ability_of(c),
             from: by_source.then_some(source),
             to: by_recipient.then_some(target),
         })

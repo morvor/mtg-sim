@@ -577,7 +577,7 @@ impl Candidate {
 }
 
 /// The object and the text of the static ability that generates the effect, if one does.
-fn ability_of(c: &Candidate) -> Option<(ObjectId, String)> {
+pub(crate) fn ability_of(c: &Candidate) -> Option<(ObjectId, String)> {
     match (c.key, c.source) {
         (ReplKey::Static(..), Some(s)) => Some((s, c.text.clone())),
         _ => None,
