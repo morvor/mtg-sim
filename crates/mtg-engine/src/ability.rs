@@ -1065,6 +1065,10 @@ pub enum DigStep {
         /// How many; `None`: all the matching cards, without a choice.
         count: Option<Value>,
         up_to: bool,
+        /// Not all of an "and/or" list have to be chosen, but at least one ("Choose a creature
+        /// card and/or a land card from among them").
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        one_or_more: bool,
         /// Chosen at random ("a random creature card from among them").
         random: bool,
         /// The chosen cards are revealed (CR 701.20a).

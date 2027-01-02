@@ -502,6 +502,15 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Engine: if the Human is there as Oubliette leaves, the creature stays phased out until another effect phases it in, while the permanents that phased out without an "until" phase in during their controllers' next untap steps once the Human is gone. If the Human has left before Oubliette, or leaves together with it, the creature phases in at once, tapped.
 - Recorded: no exemption: the ruling stays cited for what the City phased out; tests `tests/rulings/r_oct26_3_statics.rs` (`nothing_phases_in_while_the_citys_human_is_there`, `what_oubliette_phased_out_stays_out_if_the_human_is_there_as_oubliette_leaves`), `tests/rulings/r_p018_phasing_misc.rs` (`disciple_stops_everything_from_phasing_in`, `a_phase_out_until_event_during_disciple_holds_it_forever`).
 
+### Galvanoth: a card that isn't an instant or sorcery card "remains on top of your library"
+- Kind: narrower than stated
+- Status: open for review
+- Ruling, Galvanoth (2011-06-01): "If the card you look at isn’t an instant or sorcery card, it remains on top of your library. You don’t reveal it."
+- Conflicts with: the card's Oracle text for an adventurer card: "At the beginning of your upkeep, you may look at the top card of your library. You may cast it without paying its mana cost if it's an instant or sorcery spell." asks about the spell, and CR 601.3e's example says of Melek, Izzet Paragon's "You may cast instant and sorcery spells from the top of your library.": "If you control Melek, Izzet Paragon and the top card of your library is Giant Killer, an adventurer creature card whose Adventure is an instant named Chop Down, you may cast Chop Down but not Giant Killer." CR 716.3a: "When casting an adventurer card as an Adventure, only the alternative characteristics are evaluated to see if it can be cast."
+- Evidence: when the ruling was published (2011), a card that could be cast as an instant or sorcery spell was an instant or sorcery card. Adventurer cards came with Throne of Eldraine (rulings of 2019-10-04, among them "If you cast an adventurer card as an Adventure, use only its alternative characteristics to determine whether it's legal to cast that spell."); a modal double-faced card whose back face is an instant or sorcery is another such card (CR 712.8c). Found in the review of work item card-votes-1 (Jan 2), when the compiler still read the condition as one about the card.
+- Engine: a card that can be cast as an instant or sorcery spell may be cast so, whatever its other characteristics; any other card remains on top of the library, unrevealed.
+- Recorded: no exemption: the ruling stays cited for every other card; tests `tests/cards/roundtrip_pairs_6.rs` (`galvanoth_leaves_a_noninstant_card_on_top`) and `tests/rulings/card_votes_1.rs` (`a_card_is_cast_as_the_spell_with_the_quality_asked_for`).
+
 ## Misleading rulings
 
 ### Grudge Keeper: "only if they voted for none of those choices" when the opponent has several votes too

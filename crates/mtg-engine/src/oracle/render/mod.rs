@@ -203,9 +203,15 @@ pub fn render_face(face: &FaceDef) -> RenderedFace {
     render_abilities(&face.chars.abilities, &info)
 }
 
+/// An ability as the Oracle patterns read it, before the passes that only say how the
+/// engine carries it out.
+fn as_read(a: &Ability) -> Ability {
+    super::patterns::exiled_by_this_ability::undone(&crate::one_move::unjoined(a))
+}
+
 /// Renders a list of abilities of an object described by `info`.
 pub fn render_abilities(abilities: &[Ability], info: &FaceInfo) -> RenderedFace {
-    let abilities: Vec<Ability> = abilities.iter().map(crate::one_move::unjoined).collect();
+    let abilities: Vec<Ability> = abilities.iter().map(as_read).collect();
     let abilities = &abilities[..];
     let mut out = render_abilities_with(abilities, info, false);
     // (The players a creature can't attack may stand for a condition: "~ can't attack if
@@ -572,7 +578,7 @@ fn is_one_target_creature(t: &TargetSpec) -> bool {
 /// Renders a single ability (for tests and diagnostics). Gaps are returned as `Err`.
 pub fn render_ability(a: &Ability, info: &FaceInfo) -> Result<String, Vec<String>> {
     let mut r = Renderer::new(info);
-    let s = r.ability(&crate::one_move::unjoined(a));
+    let s = r.ability(&as_read(a));
     if r.gaps.is_empty() {
         Ok(s)
     } else {

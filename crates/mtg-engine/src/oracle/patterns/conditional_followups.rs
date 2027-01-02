@@ -9,6 +9,9 @@
 //! condition. Targets it adds are chosen only if an optional cost the condition names was
 //! paid (CR 601.2c).
 //!
+//! "If [condition], choose [something]. Then [do something with the chosen one]" (Canoptek
+//! Wraith): both are governed by the condition.
+//!
 //! Also "[instruction] if [condition]" with the condition last ("Put a +1/+1 counter on
 //! the creature you control if the gift was promised.", Longstalk Brawl), read as "If
 //! [condition], [instruction]", for conditions that don't refer back to anything.
@@ -69,6 +72,59 @@ fn if_condition_continuation(l: &str, prev: &mut Effect, b: &mut Builder) -> boo
 }
 
 inventory::submit! { FollowupPattern { name: "if [condition], [continuation of the previous sentence]", priority: 200, apply: if_condition_continuation } }
+
+/// What an instruction chooses, by the variables it keeps the choices in.
+fn chosen_by(e: &Effect) -> Vec<Var> {
+    match e {
+        Effect::Seq(v) => v.iter().flat_map(chosen_by).collect(),
+        Effect::Store {
+            var,
+            sel: Sel::Choose { .. },
+        } => vec![*var],
+        _ => vec![],
+    }
+}
+
+/// "If you do, choose a land you control. Then search your library for up to two basic land
+/// cards which have the same name as the chosen land, ..., then shuffle." (Canoptek Wraith):
+/// what's done next with something chosen only if the condition holds is governed by that
+/// condition too. If it doesn't hold, nothing is searched, and nothing is shuffled.
+fn then_with_the_chosen(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
+    let Some(r) = l
+        .strip_prefix("then ")
+        .filter(|r| r.contains("the chosen ") && !r.starts_with("if "))
+    else {
+        return false;
+    };
+    let last = match prev {
+        Effect::Seq(v) => v.last_mut(),
+        other => Some(other),
+    };
+    let Some(Effect::If {
+        then, otherwise, ..
+    }) = last
+    else {
+        return false;
+    };
+    if !matches!(**otherwise, Effect::Noop) {
+        return false;
+    }
+    let chosen = chosen_by(then);
+    let Some(e) = crate::oracle::effects::parse_sentence(r, b) else {
+        return false;
+    };
+    if !chosen
+        .iter()
+        .any(|v| super::iteration_grammar::mentions_var(&e, *v))
+    {
+        return false;
+    }
+    let first = std::mem::replace(&mut **then, Effect::Noop);
+    **then = Effect::seq(vec![first, e]);
+    true
+}
+
+inventory::submit! { FollowupPattern { name: "then, [instruction about what a conditional one chose]", priority: 200, apply: then_with_the_chosen } }
 
 /// Whether a condition refers to nothing named earlier (no pronouns).
 fn pronoun_free(c: &str) -> bool {
@@ -171,23 +227,12 @@ fn trailing_if(l: &str, b: &mut Builder) -> Option<Effect> {
         });
     }
     // "You may cast the exiled card without paying its mana cost if it's an instant spell
-    // with mana value 2 or less", "you may cast it if it's a creature spell": the card,
-    // which isn't a spell yet, is checked for the qualities the spell would have (a spell
-    // is a card on the stack, CR 112.1).
-    let as_card;
-    let c = if x.contains("cast ")
-        && c.starts_with("it's ")
-        && (c.ends_with(" spell") || c.contains(" spell with "))
-    {
-        // Not of a card exiled face down (it has no characteristics there).
-        if super::dig_grammar::exiled_face_down(b) {
-            return None;
-        }
-        as_card = c.replacen(" spell", " card", 1);
-        as_card.as_str()
-    } else {
-        c
-    };
+    // with mana value 2 or less", "... if that spell's mana value is 4 or less": not a
+    // condition on the instruction but a quality of the spell, which the permission grammar
+    // reads (CR 601.3e).
+    if x.contains("cast ") && super::permission_grammar::is_about_the_spell(c) {
+        return None;
+    }
     let original = c;
     // "You may put the exiled card onto the battlefield if it's a creature card" (The
     // Creation of Avacyn): "it" is the card exiled with the source that the instruction
@@ -423,6 +468,20 @@ pub(crate) fn group_condition_run(effects: &mut Vec<Effect>) {
     }
 }
 
+/// Whether the last instruction is "you may cast [a card] if [the spell has a quality]": a
+/// choice among the cards that could be cast as such a spell.
+fn casts_if_such_a_spell(e: &Effect) -> bool {
+    match e {
+        Effect::Seq(v) => v.last().is_some_and(casts_if_such_a_spell),
+        Effect::CastCard {
+            optional: true,
+            what: Sel::All(Filter::And(v)),
+            ..
+        } => matches!(v.as_slice(), [Filter::In(_), Filter::InZone(_), _, ..]),
+        _ => false,
+    }
+}
+
 /// "Otherwise, [instruction]." after a conditional instruction ("You lose life equal to
 /// that card's mana value if ~ isn't saddled. Otherwise, each opponent loses that much
 /// life.", Caustic Bronco): what happens if the condition doesn't hold.
@@ -430,6 +489,14 @@ fn otherwise(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some(r) = crate::oracle::phrases::end(l).strip_prefix("otherwise, ") else {
         return false;
     };
+    // "You may cast that card without paying its mana cost if the spell's mana value is less
+    // than or equal to .... Otherwise, put it into your hand." (Bre of Clan Stoutarm): "if"
+    // says which spell it may be cast as, and "otherwise" is when it isn't cast (as with an
+    // optional instruction below).
+    if casts_if_such_a_spell(prev) {
+        let text = format!("if you don't cast it this way, {r}");
+        return crate::oracle_ext::apply_followup_ext(&text, prev, b);
+    }
     // "You may put that card onto the battlefield if it's a permanent card ... Otherwise,
     // ...": the condition's alternative.
     super::conditions_this_way::normalize_may_if(prev);
@@ -541,8 +608,7 @@ fn otherwise(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     // into your hand.": "otherwise" is about whether the optional instruction was done,
     // not only about the condition — a player who declines it gets the alternative too
     // (Fecund Greenshell, Treasure Chest and Aid from the Cowl rulings). The same holds
-    // for an optional cast or play ("You may cast that card without paying its mana cost
-    // if .... Otherwise, put it into your hand.", Bre of Clan Stoutarm).
+    // for an optional cast or play.
     if single_condition
         && matches!(
             **then,

@@ -193,6 +193,8 @@ pub fn compile(text: &str, ctx: &CompileContext) -> Compiled {
     // Each "the power of a creature you control" a choice of its own, made as the
     // instruction that uses it is applied (CR 608.2d).
     crate::chosen_object_value::number_and_hoist(&mut out.abilities);
+    // "The exiled card" of an ability that exiled it itself: the one it exiled this time.
+    patterns::exiled_by_this_ability::apply(&mut out.abilities);
     // Characteristic-defining abilities implied by the type line/P/T.
     if let Some(cda) = statics::star_pt_cda(&norm, ctx) {
         // Replace an unsupported CDA line if the star P/T was handled.

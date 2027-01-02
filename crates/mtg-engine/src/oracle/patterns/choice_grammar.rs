@@ -549,6 +549,11 @@ fn target_of_their_choice(l: &str, b: &mut Builder) -> Option<Effect> {
     if before[t..].contains(", ") || before[t..].contains(" and ") {
         return None;
     }
+    // "damage that would be dealt to target creature this turn by a source of your choice"
+    // (Oracle's Attendants): the source is what's chosen (CR 609.7a), not the target.
+    if !any_target && !parse_target(&before[t..]).is_some_and(|(_, rest)| rest.trim().is_empty()) {
+        return None;
+    }
     let after = &l[k + phrase.len()..];
     let after = match after.strip_prefix(" that one of your opponents controls") {
         Some(r) if that_players => format!(" an opponent controls{r}"),

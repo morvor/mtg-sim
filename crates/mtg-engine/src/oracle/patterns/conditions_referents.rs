@@ -53,8 +53,7 @@ pub fn parse_condition_with(c: &str, b: &mut Builder) -> Option<Condition> {
         );
         (!d.contains(&needle)).then_some(r)
     };
-    let r = super::conditions_compare::lesser_than_triggering_spell(c, b)
-        .or_else(|| super::copy_spell_grammar_2::it_has_a_single_target(c, b))
+    let r = super::copy_spell_grammar_2::it_has_a_single_target(c, b)
         .or_else(|| super::copy_spell_grammar_2::could_target_condition(c, b))
         .or_else(|| super::trigger_modifiers_4::paid_to_activate(c, b))
         .or_else(|| super::combat_procedures::another_opponent_not_attacked(c, b))
