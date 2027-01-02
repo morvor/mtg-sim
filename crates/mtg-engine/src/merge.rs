@@ -14,7 +14,9 @@
 //! [`found_objects`]). Stickers on it stay with only one of the objects it becomes, chosen by
 //! its owner (CR 123.5c).
 
-use crate::ability::{vars, Ability, Condition, Effect, Filter, LibraryPosition, Sel, Var};
+use crate::ability::{
+    vars, Ability, Condition, Effect, Filter, LibraryPosition, Sel, Var, ZoneKind,
+};
 use crate::card::{CardDb, CardDef};
 use crate::copy_rules::asks_for_cards;
 use crate::eval::Ctx;
@@ -995,6 +997,22 @@ pub fn found_all(g: &Game, ids: Vec<ObjectId>) -> Vec<ObjectId> {
         }
     }
     out
+}
+
+/// What an effect finds of `moved`, the new objects of earlier events, that were put into `zone`:
+/// those still there, and each of the cards a melded or merged permanent among them became (CR
+/// 713.8c, 731.3c) that's still where it was put. That may be another zone, and the permanent a
+/// token that has ceased to exist: Leyline of the Void exiles the cards under a token that dies
+/// (CR 731.3e).
+pub(crate) fn found_where_put(g: &Game, moved: Vec<ObjectId>, zone: ZoneKind) -> Vec<ObjectId> {
+    let put_there = |o: &ObjectId| {
+        let o = g.obj(*o);
+        o.zone.kind().or(o.ceased_in) == Some(zone)
+    };
+    let moved = moved.into_iter().filter(put_there).collect();
+    let mut found = found_all(g, moved);
+    found.retain(|o| g.is_live(*o));
+    found
 }
 
 /// CR 731.3a, 731.3b: the owner of a merged permanent put into their graveyard or library

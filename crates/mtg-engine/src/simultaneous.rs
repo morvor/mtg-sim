@@ -937,12 +937,9 @@ enum Plan {
         cause: crate::event_causes::Cause,
         no_regen: bool,
     },
-    /// Objects to attach to `to`, attached together with the other parts' (CR 608.2f,
-    /// 701.3).
-    Attach {
-        what: Vec<ObjectId>,
-        to: Option<Entity>,
-    },
+    /// Objects and what each is to become attached to, together with the other parts'
+    /// (CR 608.2f, 701.3).
+    Attach(Vec<(ObjectId, Entity)>),
     Damage {
         srcs: Vec<ObjectId>,
         evs: Vec<(ObjectId, Entity, u32)>,
@@ -1014,7 +1011,7 @@ impl Plan {
             Plan::Sacrifice { what, .. } => what.is_empty(),
             Plan::Discard { cards, .. } => cards.is_empty(),
             Plan::Destroy { what, .. } => what.is_empty(),
-            Plan::Attach { what, to } => what.is_empty() || to.is_none(),
+            Plan::Attach(pairs) => pairs.is_empty(),
             Plan::Damage { evs, .. } => evs.is_empty(),
             Plan::Control(grant) => grant.is_none(),
             Plan::Tokens { tokens, .. } => tokens.is_empty(),
@@ -1508,10 +1505,7 @@ fn plan_effect(
             earlier.note(g, what, &objs, ctx);
             let to = crate::attach::recipient_for_all(g, to, &objs, ctx);
             let named = g.resolve_sel(&to, ctx);
-            Plan::Attach {
-                to: crate::attach::choose_recipient(g, named, &objs, ctx),
-                what: objs,
-            }
+            Plan::Attach(crate::attach::choose_recipients(g, named, &objs, ctx))
         }
         // "For each opponent, exile a creature card they revealed this way until ~ leaves the
         // battlefield" (Valki, God of Lies): the cards are chosen first.
@@ -2833,11 +2827,8 @@ fn perform_plans(
     // attached as the first of them, in APNAP order, chose.
     let mut attach: Vec<(ObjectId, Entity)> = Vec::new();
     for plan in plans.iter().flatten() {
-        if let Plan::Attach { what, to: Some(to) } = plan {
-            if g.present_entity(*to).is_some() {
-                let present = g.all_present(what.clone());
-                attach.extend(present.into_iter().map(|o| (o, *to)));
-            }
+        if let Plan::Attach(pairs) = plan {
+            attach.extend(crate::attach::present_pairs(g, pairs));
         }
     }
     if !attach.is_empty() {
@@ -2847,8 +2838,11 @@ fn perform_plans(
             .map(|o| (o, g.obj(o).attached_to))
             .collect();
         for (i, plan) in plans.iter().enumerate() {
-            if let Some(Plan::Attach { what, to }) = plan {
-                out[i].attached = attached.iter().any(|(o, t)| what.contains(o) && t == to);
+            if let Some(Plan::Attach(pairs)) = plan {
+                let did = |(o, t): &(ObjectId, Option<Entity>)| {
+                    t.is_some_and(|t| pairs.contains(&(*o, t)))
+                };
+                out[i].attached = attached.iter().any(did);
             }
         }
     }
@@ -3105,7 +3099,7 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
             ctx.set_var(vars::IT, found.into_iter().map(Entity::Object).collect());
         }
         // "If you do": as `Game::exec` records attaching.
-        Plan::Attach { .. } => ctx.prev_happened = outcome.attached,
+        Plan::Attach(_) => ctx.prev_happened = outcome.attached,
         Plan::Discard { .. } => {
             let discarded: Vec<Entity> =
                 outcome.discarded.into_iter().map(Entity::Object).collect();

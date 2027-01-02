@@ -5903,6 +5903,7 @@ Deep Reconnaissance
 Deep Space 9
 Deep Space Scan
 Deep Spawn
+Deep Water
 Deep Wood
 Deep-Sea Kraken
 Deep-Sea Serpent
@@ -8677,6 +8678,7 @@ Final Showdown
 Final Strike
 Final Vengeance
 Final-Sting Faerie
+Final-Word Phantom
 Finale of Devastation
 Finale of Eternity
 Finale of Glory

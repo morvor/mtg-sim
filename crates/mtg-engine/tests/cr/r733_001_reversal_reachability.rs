@@ -1384,7 +1384,7 @@ fn event_reach(e: &ReplacementEvent, has: &dyn Fn(Ev) -> bool) -> (Reach, Option
         | ReplacementEvent::CreateTokensByEffect(_)
         | ReplacementEvent::CreateTokensMatching { .. }
         | ReplacementEvent::TokensCreatedBy { .. }
-        | ReplacementEvent::ProduceMana(_) => (Reach::Payment, None),
+        | ReplacementEvent::ProduceMana { .. } => (Reach::Payment, None),
         // Tokens without abilities enter the battlefield in the middle of a payment; "as ~
         // enters" (the object itself) applies only to what the pool puts there.
         ReplacementEvent::EntersBattlefield(f) => {

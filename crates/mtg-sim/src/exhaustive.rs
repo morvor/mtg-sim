@@ -9,9 +9,8 @@
 //!   supported card (cards `--from N`, `--count M` of the pool sorted by name, or the one
 //!   `--card`).
 //! * `copies-dynamic`: the dynamic copy check over every `--stride`th card (default 100).
-//! * `copies-resolved`: copies of abilities and of instants and sorceries resolved in the
-//!   original's place (`mtg_engine::properties::copies_resolved`), over the same cards as
-//!   `copies`.
+//! * `copies-resolved`: copies of abilities and of spells resolved in the original's place
+//!   (`mtg_engine::properties::copies_resolved`), over the same cards as `copies`.
 //! * `hidden`: hidden information (`mtg_api::hidden`) and the hidden cards decisions show
 //!   (`mtg_api::shown`) over `--games` random games.
 //! * `actions`: legal-action exactness (`mtg_api::exact`), and the layers' independence from order
@@ -198,8 +197,8 @@ fn run_copies_resolved(a: &Args) -> bool {
     });
     let (abilities, spells, exempt, bad) = total.into_inner().unwrap();
     println!(
-        "copies-resolved: {} cards, {abilities} copies of abilities and {spells} of instants \
-         and sorceries compared ({exempt} about how they were cast left out), {} differences",
+        "copies-resolved: {} cards, {abilities} copies of abilities and {spells} of spells \
+         compared ({exempt} left out, their text telling a copy from the original), {} differences",
         cards.len(),
         bad.len()
     );

@@ -114,6 +114,36 @@ pub enum Op {
     },
     /// Checked where the last `Run` stopped.
     Check(Check),
+    /// Of what the scenario had the players do in the last `Run`, this is against the rules:
+    /// the game must have refused it, once.
+    Refused(Refused),
+    /// Back to the beginning of the turn where the last `Run` stopped, or of the one that
+    /// many turns before it.
+    Rollback {
+        turns: u32,
+    },
+}
+
+/// What the game must refuse, and to whom (anyone, if it isn't said).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Refused {
+    pub seat: Option<Seat>,
+    pub what: Forbidden,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Forbidden {
+    /// One of the things below.
+    Anything,
+    /// An action, an attack or a block.
+    Deed,
+    /// Casting, playing or activating what begins so ("Cast Foo", "Play Foo", "{T}: Draw").
+    Act(String),
+    Attack(Name),
+    /// A block of that attacker.
+    Block(Name),
+    /// Choosing that (anything, if it isn't said) as a target or for another choice.
+    Choice(Option<Name>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -125,6 +155,11 @@ pub enum Where {
     Library,
     Exile,
     Command,
+    /// A face-up plane card (CR 901), with an empty planar deck below it: the game is one of
+    /// Planechase.
+    Plane,
+    /// Outside the game, where a companion is.
+    Sideboard,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -225,6 +260,21 @@ pub enum Act {
         attacker: Name,
     },
     NoBlock,
+    /// Back to the beginning of this turn, or of the one that many turns before it, and then
+    /// to do first what follows. What was done and answered since isn't done again.
+    Rollback {
+        turns: u32,
+        then: Vec<Later>,
+    },
+}
+
+/// What a player does after a rollback.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Later {
+    pub seat: Seat,
+    pub turn: u32,
+    pub step: Step,
+    pub act: Act,
 }
 
 /// Which of the permanents with a name a check is about.
@@ -326,13 +376,21 @@ pub enum Check {
         n: u32,
     },
     /// The last of the `of` permanents with that name (without `of`, the first of however
-    /// many) has, or lacks, a keyword.
+    /// many) has, or lacks, a keyword, or with a text in quotation marks, an ability whose
+    /// text begins so (`"{T}: Add {G}`), or is so if that ends with a period.
     Keyword {
         seat: Seat,
         name: Name,
         keyword: String,
         has: bool,
         of: Option<u32>,
+    },
+    /// How many abilities of a kind (as `keyword`) the first permanent with that name has.
+    Abilities {
+        seat: Seat,
+        name: Name,
+        ability: String,
+        n: u32,
     },
     Type {
         seat: Option<Seat>,

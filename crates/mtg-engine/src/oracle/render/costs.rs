@@ -816,19 +816,10 @@ impl Renderer<'_> {
                 restr.push("during any upkeep step".into())
             }
             Some(Condition::And(v))
-                if matches!(
-                    v.as_slice(),
-                    [
-                        Condition::YourTurn | Condition::NotYourTurn,
-                        Condition::Phase(PhaseCond::Upkeep)
-                    ]
-                ) =>
+                if matches!(v.as_slice(), [whose, Condition::Phase(PhaseCond::Upkeep)]
+                    if super::statics::named_turn(whose).is_some()) =>
             {
-                let whose = if matches!(v[0], Condition::YourTurn) {
-                    "your"
-                } else {
-                    "an opponent's"
-                };
+                let whose = super::statics::named_turn(&v[0]).unwrap_or_default();
                 restr.push(format!("during {whose} upkeep"));
             }
             // "Activate only during the declare blockers step."

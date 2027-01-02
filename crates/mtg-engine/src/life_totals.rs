@@ -434,11 +434,48 @@ pub(crate) fn can_exchange_life_totals(g: &Game, a: PlayerId, b: PlayerId) -> bo
     if shares_team_life(g) && g.player(a).team == g.player(b).team {
         return false;
     }
-    let (la, lb) = (g.player(a).life, g.player(b).life);
-    let blocked = |p: PlayerId, from: i32, to: i32| {
-        (to > from && g.cant_gain_life(p)) || (to < from && g.cant_lose_life(p))
-    };
-    !blocked(a, la, lb) && !blocked(b, lb, la)
+    can_receive_life_total(g, a, g.player(b).life) && can_receive_life_total(g, b, g.player(a).life)
+}
+
+/// Whether an exchange or a redistribution of life totals can give `p` the life total `to`: not
+/// a higher one if they can't gain life (CR 119.7), nor a lower one if they can't lose life (CR
+/// 119.8).
+fn can_receive_life_total(g: &Game, p: PlayerId, to: i32) -> bool {
+    let life = g.player(p).life;
+    !(to > life && g.cant_gain_life(p) || to < life && g.cant_lose_life(p))
+}
+
+/// Which of the life totals `totals` a redistribution of them among `players` (as many) can give
+/// the first of those players: one they can receive, such that each of the others can receive one
+/// of those left.
+pub(crate) fn totals_for_the_first(g: &Game, players: &[PlayerId], totals: &[i32]) -> Vec<usize> {
+    /// Finds a life total for the player `p`, moving others to other ones if need be (an
+    /// augmenting path). `of`: whose each life total is.
+    fn find(fits: &[Vec<bool>], p: usize, seen: &mut [bool], of: &mut [Option<usize>]) -> bool {
+        for i in 0..of.len() {
+            if fits[p][i] && !std::mem::replace(&mut seen[i], true) {
+                let free = of[i].is_none_or(|q| find(fits, q, seen, of));
+                if free {
+                    of[i] = Some(p);
+                    return true;
+                }
+            }
+        }
+        false
+    }
+    let fits: Vec<Vec<bool>> = (players.iter())
+        .map(|p| (totals.iter().map(|t| can_receive_life_total(g, *p, *t))).collect())
+        .collect();
+    (0..totals.len())
+        .filter(|i| {
+            let mut fits = fits.clone();
+            if let Some(first) = fits.first_mut() {
+                (0..totals.len()).for_each(|j| first[j] &= j == *i);
+            }
+            let mut of = vec![None; totals.len()];
+            (0..players.len()).all(|p| find(&fits, p, &mut vec![false; totals.len()], &mut of))
+        })
+        .collect()
 }
 
 /// `PlayerModification::Custom` name of "You don't lose the game for having 0 or less

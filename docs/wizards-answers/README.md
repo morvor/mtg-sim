@@ -52,13 +52,13 @@ same batch. A row keeps its batch when its status changes. A row may be `open` a
 
 ## Newer posts
 
-Read so far, up to Dec 30, 2026:
+Read so far, up to Jan 1, 2027 (nothing on play since Dec 30, 2026):
 
 | `who` | First post read | Newest post read |
 |---|---|---|
 | `Dunks` | Jan 14, 2026 | `3n2ll4ehifc26` (Nov 18, 2026) |
-| `Levine` | Sept 2, 2023 | `3n5msf3zeik2l` (Dec 27, 2026) |
-| `Tabak` | July 3, 2023 | `3n5vtynkl5c2k` (Dec 30, 2026) |
+| `Levine` | Sept 2, 2023 | `3n5w5dtxeos2v` (Dec 30, 2026) |
+| `Tabak` | July 3, 2023 | `3n5zsz4cyoc2z` (Jan 1, 2027) |
 
 Bluesky's public interface gives an account's posts and replies, newest first, without an account of one's own:
 
