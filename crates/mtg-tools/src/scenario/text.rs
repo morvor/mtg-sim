@@ -135,7 +135,14 @@ fn alike(x: &str, y: &str) -> bool {
             .collect()
     };
     let (own, mana) = (words(y), symbols(y));
-    let begins = words(x).iter().take(2).any(|w| own.contains(w));
+    // ("Destroy target permanent" has no more than "target" in common with "exile target".)
+    let says =
+        |w: &&String| !["target", "a", "an", "the", "this", "that", "~"].contains(&w.as_str());
+    let first: Vec<String> = words(x).into_iter().take(2).collect();
+    let begins = match first.iter().find(says) {
+        Some(_) => first.iter().filter(says).any(|w| own.contains(w)),
+        None => first.iter().any(|w| own.contains(w)),
+    };
     let named = mana.is_empty() || symbols(x).iter().all(|m| mana.contains(m));
     (x.trim().is_empty() || begins) && named
 }
@@ -258,15 +265,13 @@ pub fn after_ability_word(want: &str, printed: &str) -> Option<String> {
 
 /// The Oracle text of an object's card (or what's printed on a token), all faces.
 pub fn printed(g: &Game, id: ObjectId) -> String {
-    match &g.obj(id).card {
-        Some(c) => c
-            .faces
-            .iter()
-            .map(|f| f.chars.rules_text.to_string())
-            .collect::<Vec<_>>()
-            .join("\n"),
-        None => String::new(),
-    }
+    let o = g.obj(id);
+    // (A merged permanent is all its cards.)
+    let all = std::iter::once(id).chain(o.merged_with.iter().copied());
+    let faces = all.filter_map(|id| g.obj(id).card.as_ref());
+    let faces = faces.flat_map(|c| &c.faces);
+    let texts: Vec<String> = faces.map(|f| f.chars.rules_text.to_string()).collect();
+    texts.join("\n")
 }
 
 /// Whether `want` is what a spell was cast as: "Cast Shock", the card of a face-down spell
@@ -355,6 +360,17 @@ mod tests {
         assert_eq!(f("{T}: Draw a card", "{T}: Add {R}.", "Mountain"), 0);
         assert_eq!(f("{T}: {this} deals", "{T}: Add {R}.", "Mountain"), 0);
         assert_eq!(f("{T}: Add {R}", "{T}: Add {B}.", "Swamp"), 0);
+        let destroy = "{0}: Destroy target permanent.";
+        assert_eq!(f(destroy, "{0}: Exile target permanent.", ""), 0);
+        assert_eq!(
+            f(
+                destroy,
+                "{0}: Return target permanent to its owner's hand.",
+                ""
+            ),
+            0
+        );
+        assert!(f("{0}: Destroy target", destroy, "") >= 90);
         assert!(f("{T}:", "{T}: Add {B}.", "Swamp") >= 90);
         // An option, and one whose name another begins with.
         assert_eq!(f("Blue", "B", ""), 0);

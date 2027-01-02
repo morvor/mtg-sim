@@ -8,10 +8,7 @@
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
-use crate::eval::Ctx;
-use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
-use crate::object::Zone;
 
 pub struct Recover;
 
@@ -43,12 +40,9 @@ impl KeywordRules for Recover {
                 Filter::OwnedBy(PlayerRel::You),
             ])),
             // A card that has left the graveyard is a new object the ability can't find
-            // (CR 400.7): there's nothing to return or exile, so nothing to pay for.
-            Body::effect(Effect::If {
-                cond: Condition::Custom(STILL_IN_GRAVEYARD.into()),
-                then: Box::new(pay),
-                otherwise: Box::new(Effect::Noop),
-            }),
+            // (CR 400.7): there's nothing to return or exile. Its controller may pay all the
+            // same (CR 118.12 asks only whether they chose to).
+            Body::effect(pay),
         );
         t.zone = FunctionZone::Graveyard;
         Some(vec![AbilityDef::new(
@@ -56,16 +50,6 @@ impl KeywordRules for Recover {
             KeywordKind::Recover.name(),
         )])
     }
-
-    fn custom_condition(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
-        (name == STILL_IN_GRAVEYARD).then(|| {
-            ctx.source
-                .is_some_and(|s| g.is_live(s) && matches!(g.obj(s).zone, Zone::Graveyard(_)))
-        })
-    }
 }
-
-/// `Condition::Custom`: the ability's source is still the card in the graveyard.
-const STILL_IN_GRAVEYARD: &str = "recover:this card is still in the graveyard";
 
 inventory::submit! { KeywordRegistration(&Recover) }

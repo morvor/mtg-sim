@@ -599,10 +599,15 @@ impl Game {
                 // became.
                 let objs = self.resolve_objects(&what, ctx);
                 let objs = self.all_present(objs);
-                let res = self.destroy_all_by(
+                let barred: Vec<ObjectId> = match ctx.vars.remove(&vars::NOT_REGENERATED) {
+                    Some(some) => some.iter().filter_map(|e| e.object()).collect(),
+                    None if *no_regen => objs.clone(),
+                    None => vec![],
+                };
+                let res = self.destroy_all_barring(
                     objs.clone(),
                     crate::event_causes::Cause::of(ctx),
-                    *no_regen,
+                    &barred,
                 );
                 ctx.prev_affected = res.iter().map(|o| Entity::Object(*o)).collect();
                 // "The creatures you controlled that were destroyed this way": the
@@ -856,8 +861,10 @@ impl Game {
                     }
                     _ => Some(ctx.controller),
                 };
+                // A permanent chosen as it's tapped must be one that can be (CR 701.26a).
+                let what = crate::impossible_options::turnable_choice(self, what, true, ctx);
                 // What has left the battlefield isn't tapped (CR 400.7).
-                let objs = self.resolve_objects(what, ctx);
+                let objs = self.resolve_objects(&what, ctx);
                 for o in self.all_present(objs) {
                     if self.tap_with(o, false, by, false) {
                         tapped.push(Entity::Object(o));
@@ -868,7 +875,9 @@ impl Game {
                 ctx.set_var(vars::TAPPED, tapped);
             }
             Effect::Untap { what } => {
-                let objs = self.resolve_objects(what, ctx);
+                // A permanent chosen as it's untapped must be one that can be (CR 701.26b).
+                let what = crate::impossible_options::turnable_choice(self, what, false, ctx);
+                let objs = self.resolve_objects(&what, ctx);
                 for o in self.all_present(objs) {
                     self.untap(o);
                 }

@@ -1012,9 +1012,22 @@ fn node(j: &J, path: &Path, kind: &J, text: &str, out: &mut Vec<String>) {
             say("alternatives that last differently".into());
         }
     }
+    // "Each Skeleton you control ... gets +X/+0, where X is the number of other Skeletons you
+    // control": other than that Skeleton (`vars::AFFECTED`), not than the source.
+    if let Some(c) = is(j, "Continuous") {
+        let one = ["Source", "AttachedToSource"].map(|one| c["affected"] == one);
+        let counts_others = |m: &J| {
+            let amount = is(m, "ModifyPT").or_else(|| is(m, "SetPT"));
+            amount.is_some_and(|a| mentions(a, "Other"))
+        };
+        if one == [false, false] && list(&c["mods"]).iter().any(counts_others) {
+            say("\"other\" than the source, in an amount for each of several objects".into());
+        }
+    }
     if let Some(v) = is(j, "Seq").map(list) {
         controller_before(v, &mut say);
         later_or_at_once(v, text, &mut say);
+        asked_of_either(v, &mut say);
         if v.windows(3).any(|w| {
             let sacrifice = |e: &J| is(e, "SacrificeObjects").is_some();
             // "Sacrifice it and attach ~ to a creature you control. If you do, ...": both were
@@ -1703,6 +1716,22 @@ fn later_or_at_once(steps: &[J], text: &str, say: &mut dyn FnMut(String)) {
             .any(|s| named_first(s.trim_start()))
     {
         say("something done at once, after a later time that the text names first".into());
+    }
+}
+
+/// "Create a Treasure token if .... Otherwise, you may pay {X}. When you do, ...": what "you
+/// do" is the optional instruction; the other alternative isn't asked about (CR 608.2c).
+fn asked_of_either(steps: &[J], say: &mut dyn FnMut(String)) {
+    fn offers(e: &J) -> bool {
+        let last = is(e, "Seq").and_then(|v| list(v).last()).unwrap_or(e);
+        ["May", "PayOptional"].iter().any(|o| is(last, o).is_some())
+    }
+    let asks = |c: &J| c == "PrevHappened" || is(c, "Not").is_some_and(|c| c == "PrevHappened");
+    if steps.windows(2).any(|w| {
+        is(&w[0], "If").is_some_and(|i| !offers(&i["then"]) && offers(&i["otherwise"]))
+            && is(&w[1], "If").is_some_and(|i| asks(&i["cond"]))
+    }) {
+        say("\"if you do\" of an alternative that offers nothing".into());
     }
 }
 
@@ -3542,5 +3571,43 @@ mod tests {
                 .collect();
             assert!(says.is_empty(), "{name}: {says:?}");
         }
+    }
+
+    /// Forms two cards once had, which read like the right ones.
+    #[test]
+    fn wrong_forms_are_said() {
+        use crate::ability::*;
+        let gain = Effect::GainLife {
+            who: PlayerRef::You,
+            n: Value::c(1),
+        };
+        let offer = Effect::May {
+            who: PlayerRef::You,
+            effect: Box::new(gain.clone()),
+        };
+        let either = Effect::If {
+            cond: Condition::YourTurn,
+            then: Box::new(gain.clone()),
+            otherwise: Box::new(offer),
+        };
+        let if_you_do = Effect::If {
+            cond: Condition::PrevHappened,
+            then: Box::new(gain),
+            otherwise: Box::new(Effect::Noop),
+        };
+        let said = |j: serde_json::Value| {
+            let mut out = vec![];
+            super::check(&j, "", &Default::default(), &mut out);
+            out
+        };
+        let asked = serde_json::to_value(Effect::Seq(vec![either, if_you_do])).unwrap();
+        assert!(said(asked).iter().any(|s| s.contains("offers nothing")));
+        let other = Filter::and(vec![Filter::Other, Filter::Subtype("Skeleton".into())]);
+        let each = StaticEffect::Continuous {
+            affected: Filter::Subtype("Skeleton".into()),
+            mods: vec![Modification::ModifyPT(Value::Count(other), Value::c(0))],
+        };
+        let counted = said(serde_json::to_value(each).unwrap());
+        assert!(counted.iter().any(|s| s.contains("than the source")));
     }
 }

@@ -96,6 +96,41 @@ fn green_slime_destroys_the_permanent_whose_ability_it_counters() {
 }
 
 #[test]
+fn an_artifact_is_destroyed_though_its_ability_couldnt_be_countered() {
+    cr!("608.2c", "609.3", "701.6a");
+    ruling!(
+        "Spider-Punk",
+        "spells and abilities can still be the target of another spell or ability that would normally counter them, but they won't be countered"
+    );
+    // Ouphe Vandals: "Counter target activated ability from an artifact source and destroy
+    // that artifact if it's on the battlefield.", whether or not the ability is countered.
+    // Green Slime: "... If a permanent's ability is countered this way, destroy that
+    // permanent." Spider-Punk: "Spells and abilities can't be countered."
+    for (countering, destroyed) in [("Ouphe Vandals", true), ("Green Slime", false)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Spider-Punk");
+        let (ab, rod) = rod_ability(&mut t);
+        if destroyed {
+            t.lands(P1, "Forest", 1);
+            let ouphe = t.battlefield(P1, countering);
+            t.activate(P1, ouphe, 0, &[Entity::Object(ab)]).unwrap();
+        } else {
+            t.answer_targets(P1, &[Entity::Object(ab)]);
+            t.enter(P1, countering);
+        }
+        t.resolve();
+        assert_eq!(
+            t.stack_len(),
+            1,
+            "{countering}: the Rod's ability is still there"
+        );
+        assert_eq!(!t.on_battlefield(rod), destroyed, "{countering}");
+        t.resolve_all();
+        assert_eq!(t.life(P1), 19, "{countering}");
+    }
+}
+
+#[test]
 fn interdict_stops_further_activations_this_turn() {
     cr!("701.6a", "602.5a");
     ruling!(

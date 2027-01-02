@@ -38,6 +38,13 @@ pub struct Player {
     /// The ability the player is activating or the land they're playing, as the scenario
     /// says it.
     pub doing: Option<String>,
+    /// Mana they pay with is named among their choices: what was in their mana pool when
+    /// last looked at.
+    pub by_hand: Option<[u32; 6]>,
+    /// The types of mana that were spent where they named another one in their pool.
+    instead: Vec<usize>,
+    /// That happened.
+    pub swapped: bool,
     /// How much of what is divided each chosen recipient gets.
     amounts: Vec<(Entity, u32)>,
 }
@@ -204,6 +211,9 @@ fn misfit(d: &Decision, a: &Answer) -> Option<&'static str> {
             Answer::Index(i),
         ) => *i < options.len(),
         (Decision::ChoosePayment { options, .. }, Answer::Index(i)) => *i < options.len(),
+        (Decision::NameCard { .. }, Answer::Text(t)) => {
+            mtg_engine::choices::valid_card_name(t.trim(), None)
+        }
         (Decision::OptionalCost { min, max, .. }, Answer::Number(n)) => {
             *n >= *min as i64 && max.is_none_or(|m| *n <= m as i64)
         }
@@ -276,7 +286,7 @@ pub fn brief(s: &str, n: usize) -> String {
 
 /// Whether the object is a copy: of a spell or card, a token that's a copy of a card (it has a
 /// card's name), or a card that's copying something (its name isn't its own).
-fn is_copy(g: &Game, id: ObjectId) -> bool {
+pub fn is_copy(g: &Game, id: ObjectId) -> bool {
     let o = g.obj(id);
     match o.kind {
         ObjKind::SpellCopy | ObjKind::CardCopy => true,
@@ -584,9 +594,12 @@ impl Script {
                     Say::Stop if settled && got.is_empty() => break,
                     Say::Stop if i == 0 && got.len() as u32 >= min => {
                         self.queue(p, which).remove(0);
-                        // (Creatures tapped for convoke in several goes.)
+                        // (Creatures tapped for convoke, or artifacts, in several goes.)
                         let more = match self.queue(p, which).first().cloned() {
-                            Some(Say::Pick(n)) if prompt == "Tap creatures to convoke" => {
+                            Some(Say::Pick(n))
+                                if prompt == "Tap creatures to convoke"
+                                    || prompt == "Tap artifacts to improvise" =>
+                            {
                                 !self.resolve(g, &n, from, &got).is_empty()
                             }
                             _ => false,
@@ -902,6 +915,41 @@ impl Script {
         more || !self.strict || prompt.starts_with("You may return ")
     }
 
+    /// Which of several cards to play one after the other: those named, in that order, and no
+    /// others.
+    fn which_to_play(&mut self, p: PlayerId, items: &[String]) -> Answer {
+        let named = |s: &Say| match s {
+            Say::Pick(v) => {
+                // (Two of one name are two cards.)
+                let mut at: Vec<usize> = Vec::new();
+                for n in v {
+                    let is = |k: &usize| !at.contains(k) && items[*k].eq_ignore_ascii_case(n);
+                    let k = (0..items.len()).find(is)?;
+                    at.push(k);
+                }
+                Some(at)
+            }
+            _ => None,
+        };
+        let q = self.queue(p, Which::Choices);
+        let Some((i, mut order)) = q
+            .iter()
+            .enumerate()
+            .find_map(|(i, s)| Some((i, named(s).filter(|v| !v.is_empty())?)))
+        else {
+            return Answer::Default;
+        };
+        let n = order.len();
+        order.extend(
+            (0..items.len())
+                .filter(|k| !order.contains(k))
+                .collect::<Vec<_>>(),
+        );
+        let say = |k: usize| if k < n { Say::Yes } else { Say::No };
+        q.splice(i..=i, (0..items.len()).map(say));
+        Answer::Indices(order)
+    }
+
     /// The answers (yes or no) the player's choices begin with.
     fn said(&mut self, p: PlayerId) -> Vec<bool> {
         let q = self.queue(p, Which::Choices);
@@ -1069,7 +1117,45 @@ impl Script {
             .unwrap_or(0)
     }
 
+    /// Takes the mana that left the mana pool of a player who pays by hand from what they say
+    /// next.
+    pub fn paid(&mut self, g: &Game) {
+        for (i, player) in self.players.iter_mut().enumerate() {
+            let Some(before) = player.by_hand else {
+                continue;
+            };
+            let now = super::run::pool(g, i as Seat);
+            player.by_hand = Some(now);
+            let mut spent: Vec<u32> = before
+                .iter()
+                .zip(now)
+                .map(|(b, n)| b.saturating_sub(n))
+                .collect();
+            while let Some(t) = player.choices.first().and_then(color_said) {
+                let other = spent.iter().position(|n| *n > 0);
+                let missing = player.instead.iter().position(|o| *o == t);
+                match other {
+                    _ if spent[t] > 0 => spent[t] -= 1,
+                    // (The game doesn't ask which mana pays for what any type could.)
+                    Some(o) if now[t] > 0 => {
+                        spent[o] -= 1;
+                        player.instead.push(o);
+                        player.swapped = true;
+                    }
+                    // (Spent before, when they named this other one.)
+                    Some(o) if missing.is_some() => {
+                        spent[o] -= 1;
+                        player.instead.remove(missing.unwrap_or(0));
+                    }
+                    _ => break,
+                }
+                player.choices.remove(0);
+            }
+        }
+    }
+
     fn answer(&mut self, g: &Game, p: PlayerId, d: &Decision) -> Answer {
+        self.paid(g);
         let strict = self.strict;
         let accepted = self.accepted.take();
         match d {
@@ -1243,6 +1329,20 @@ impl Script {
                 prompt,
                 options,
             } => {
+                // "{5}{G}: Turn this face-down permanent face up": the cost it is.
+                if let (true, Some(s)) = (prompt == "Turn it face up by paying", source) {
+                    let doing = self.players[p.idx()].doing.clone().unwrap_or_default();
+                    let cost = doing.split_once(": Turn").map_or("", |(c, _)| c.trim());
+                    let def = g.obj(*s).card.clone();
+                    let own = def.as_ref().and_then(|c| c.front().chars.mana_cost.clone());
+                    let mana = own.is_some_and(|c| c.to_string() == cost);
+                    let text =
+                        def.map_or(String::new(), |c| c.front().chars.rules_text.to_string());
+                    let other = !cost.is_empty() && text.contains(cost);
+                    if mana != other {
+                        return Answer::Index(usize::from(other));
+                    }
+                }
                 // Other engines ask whether to pay 2 life instead of the mana, and a player
                 // with nothing said about it does.
                 if prompt.starts_with("How will you pay {") {
@@ -1263,7 +1363,7 @@ impl Script {
                         }
                         return Answer::Index(match said {
                             Some(Say::No) => mana.unwrap_or(either),
-                            None if g.player(p).life < 2 => either,
+                            None if g.player(p).life < 2 || !may_pay_life(g, p, *source) => either,
                             _ => life,
                         });
                     }
@@ -1440,13 +1540,33 @@ impl Script {
                             }
                         }
                         self.note(g, p, format!("cost not answered: {name}"));
-                        Answer::Bool(!strict)
+                        // (A kicker is paid only by who says so.)
+                        Answer::Bool(!strict && name != "kicker")
                     }
                 }
             }
             Decision::YesNo { source, prompt } => {
                 if engine_only(prompt) {
                     return Answer::Default;
+                }
+                // The target the copy has already, named as its new one.
+                // (With no "yes" or "no" to the question.)
+                let said = self.queue(p, Which::Choices).first().cloned();
+                let silent = !matches!(said, Some(Say::Yes | Say::No));
+                let asked = prompt == "Choose new targets for the copy?" && silent;
+                if let (true, Some(c)) = (asked, source) {
+                    let chosen = g.obj(*c).stack.iter().flat_map(|s| s.chosen.iter());
+                    let now: Vec<Entity> = chosen
+                        .flat_map(|c| c.targets.iter().flatten().copied())
+                        .collect();
+                    if let ([_], Some(Say::Pick(v))) =
+                        (&now[..], self.queue(p, Which::Targets).first().cloned())
+                    {
+                        if v.len() == 1 && self.resolve(g, &v, &now, &[]) == now {
+                            self.queue(p, Which::Targets).remove(0);
+                            return Answer::Bool(false);
+                        }
+                    }
                 }
                 // The permanents the scenario starts with enter as it says, for nothing.
                 if g.turn.number == 0 && prompt.contains(" enters tapped") {
@@ -1512,20 +1632,21 @@ impl Script {
                 self.targets_asked.push((*source, text.clone()));
                 // (None for an earlier "target" that had nothing to choose from: it isn't asked.)
                 if self.targeting.replace(*source) != Some(*source)
-                    && matches!(
-                        &self.queue(p, Which::Targets)[..],
-                        [Say::Stop, Say::Pick(_), ..]
-                    )
-                    && (after_another_target(g, *source, text) || passed_over(g, p, *source, text))
+                    && self.queue(p, Which::Targets).first() == Some(&Say::Stop)
                 {
-                    let q = self.queue(p, Which::Targets);
-                    let stop = q.remove(0);
-                    let fits = match q[0].clone() {
-                        Say::Pick(n) => !self.resolve(g, &n, candidates, &[]).is_empty(),
+                    let before = match after_another_target(g, *source, text) {
+                        true => 1,
+                        false => passed_over(g, p, *source, text),
+                    };
+                    let q = self.queue(p, Which::Targets).iter();
+                    let none = q.take_while(|s| **s == Say::Stop).count();
+                    let next = self.queue(p, Which::Targets).get(none).cloned();
+                    let fits = match next {
+                        Some(Say::Pick(n)) => !self.resolve(g, &n, candidates, &[]).is_empty(),
                         _ => false,
                     };
-                    if !fits {
-                        self.queue(p, Which::Targets).insert(0, stop);
+                    if fits && none <= before {
+                        self.queue(p, Which::Targets).drain(..none);
                     }
                 }
                 let old = text.strip_prefix("New target instead of ");
@@ -1646,7 +1767,8 @@ impl Script {
                     let t = text::printed(g, s).to_lowercase();
                     t.contains("then sacrifices the rest")
                 });
-                if rest && prompt == "Choose permanents to sacrifice" && min == max {
+                let given_up = ["Choose permanents to sacrifice", "Choose cards to discard"];
+                if rest && given_up.contains(&prompt.as_str()) && min == max {
                     let n = candidates.len() as u32 - *max;
                     if let Some(v) = self.pick(g, p, candidates, (n, n), Which::Choices) {
                         let gone = candidates.iter().filter(|c| !v.contains(c));
@@ -1662,7 +1784,23 @@ impl Script {
                 let max = match source {
                     Some(c) if prompt == "Tap creatures to convoke" => {
                         let owed = g.mana_value_of(*c);
-                        let pool = g.player(p).mana_pool.total() as u32;
+                        let pool = match self.players[p.idx()].by_hand {
+                            // (Paying by hand, they say first what they pay with mana.)
+                            Some(_) => {
+                                let mut pool = super::run::pool(g, p.0);
+                                let q = self.queue(p, Which::Choices).iter();
+                                let paid = q.take_while(|s| {
+                                    let left = color_said(s).map(|t| &mut pool[t]);
+                                    left.is_some_and(|n| {
+                                        let any = *n > 0;
+                                        *n = n.saturating_sub(1);
+                                        any
+                                    })
+                                });
+                                paid.count() as u32
+                            }
+                            None => g.player(p).mana_pool.total() as u32,
+                        };
                         (*max).min(owed.saturating_sub(pool)).max(1)
                     }
                     _ => *max,
@@ -1829,7 +1967,9 @@ impl Script {
                             .sum()
                     })
                     .collect();
-                if v.iter().sum::<i64>() == *total as i64 {
+                // (Each has its amount: what doesn't add up is an answer that doesn't fit.)
+                let each = |r| amounts.iter().any(|(e, _)| e == r);
+                if v.iter().sum::<i64>() == *total as i64 || recipients.iter().all(each) {
                     return Answer::Numbers(v);
                 }
                 if let Some(v) = self.numbers(p, recipients.len(), *total) {
@@ -1893,6 +2033,9 @@ impl Script {
                 }
             },
             Decision::Order { prompt, .. } if engine_only(prompt) => Answer::Default,
+            Decision::Order { prompt, items } if prompt == "Order to play the cards" => {
+                self.which_to_play(p, items)
+            }
             Decision::Order { prompt, items } => {
                 let mut order: Vec<usize> = Vec::new();
                 let mut i = 0;
@@ -1958,8 +2101,27 @@ impl Script {
             }
             Decision::Scry { cards } | Decision::Surveil { cards } => {
                 let from: Vec<Entity> = cards.iter().map(|c| Entity::Object(*c)).collect();
-                let away = self
-                    .pick(g, p, &from, (0, from.len() as u32), Which::Targets)
+                let n = from.len() as u32;
+                // (One answer names all the cards to put away.)
+                let targets = self.queue(p, Which::Targets).clone();
+                let named = targets.iter().enumerate().find_map(|(i, s)| match s {
+                    Say::Stop if i == 0 => Some((i, vec![])),
+                    Say::Pick(v) => Some((i, self.resolve(g, v, &from, &[])))
+                        .filter(|(_, v)| !v.is_empty() && v.len() as u32 <= n),
+                    _ => None,
+                });
+                if let Some((i, _)) = named {
+                    self.queue(p, Which::Targets).remove(i);
+                }
+                // (A "yes" or "no" isn't about which cards.)
+                let of_cards = |s: &Say| !matches!(s, Say::Yes | Say::No);
+                let said = self.queue(p, Which::Choices).first().is_some_and(of_cards);
+                let away = named
+                    .map(|(_, v)| v)
+                    .or_else(|| match said {
+                        true => self.pick(g, p, &from, (0, n), Which::Choices),
+                        false => None,
+                    })
                     .unwrap_or_else(|| {
                         self.note(g, p, "scry or surveil not answered".into());
                         vec![]
@@ -1990,7 +2152,8 @@ impl Script {
         if cards.len() < 2 || !self.queue(p, Which::Choices).iter().any(names) {
             return;
         }
-        let Some(v) = self.pick(g, p, &from, (0, from.len() as u32), Which::Choices) else {
+        // (The last one needs no answer.)
+        let Some(v) = self.pick(g, p, &from, (0, from.len() as u32 - 1), Which::Choices) else {
             return;
         };
         let mut order: Vec<ObjectId> = v
@@ -2358,10 +2521,10 @@ fn after_another_target(g: &Game, id: ObjectId, text: &str) -> bool {
     before.is_some_and(|(b, _)| b.contains("target "))
 }
 
-/// Whether a target chosen for each opponent ("... (for P2)") is asked for after opponents who
-/// had nothing to choose from: they come before that one in turn order after `p`, and `p`
-/// before them where there's one for each player.
-fn passed_over(g: &Game, p: PlayerId, source: ObjectId, text: &str) -> bool {
+/// After how many opponents who had nothing to choose from a target chosen for each opponent
+/// ("... (for P2)") may be asked for: they come before that one in turn order after `p`, and
+/// `p` before them where there's one for each player.
+fn passed_over(g: &Game, p: PlayerId, source: ObjectId, text: &str) -> usize {
     let of = |q: &PlayerId| text.ends_with(&format!("(for {q})"));
     let each = || {
         text::printed(g, source)
@@ -2372,14 +2535,16 @@ fn passed_over(g: &Game, p: PlayerId, source: ObjectId, text: &str) -> bool {
                 .to_lowercase()
                 .contains("for each player")
     };
-    if text.contains("(for P") && !of(&p) && each() {
-        return true;
+    if !text.contains("(for P") || of(&p) {
+        return 0;
     }
     let n = g.players.len();
-    (1..n)
+    let before = (1..n)
         .map(|k| PlayerId(((p.idx() + k) % n) as u8))
-        .find(|q| g.player(*q).in_game() && g.are_opponents(p, *q))
-        .is_some_and(|first| !of(&first) && text.contains("(for P"))
+        .filter(|q| g.player(*q).in_game() && g.are_opponents(p, *q))
+        .take_while(|q| !of(q))
+        .count();
+    before + usize::from(each())
 }
 
 /// The color a commander that is the chosen one is chosen before the game, with nothing said
@@ -2449,6 +2614,18 @@ fn not_chosen_yet(g: &Game, id: ObjectId, i: usize) -> bool {
     mtg_engine::modal_history::may_choose(g, (id, None), &chooser, i)
 }
 
+/// Whether the player may pay life for that spell or ability they cast or activate.
+fn may_pay_life(g: &Game, p: PlayerId, source: Option<ObjectId>) -> bool {
+    use mtg_engine::rule_statics::payment::{forbids_life, CostOf};
+    let ability = source.is_some_and(|o| g.obj(o).kind == ObjKind::StackAbility);
+    let of = if ability {
+        CostOf::Ability
+    } else {
+        CostOf::Spell
+    };
+    !forbids_life(g, p, Some(of))
+}
+
 /// Which of two options accepts what's offered: another cost than the usual one, going under
 /// the creature a spell mutates onto.
 fn yes_option(options: &[String]) -> usize {
@@ -2485,4 +2662,13 @@ fn order_item_fits(want: &str, item: &str) -> bool {
 /// The player in a seat.
 pub fn seat(p: Seat) -> PlayerId {
     PlayerId(p)
+}
+
+/// Which type of mana an answer names, as one pays by hand.
+pub(super) fn color_said(s: &Say) -> Option<usize> {
+    let words = ["White", "Blue", "Black", "Red", "Green", "Colorless"];
+    match s {
+        Say::Pick(v) if v.len() == 1 => words.iter().position(|w| v[0] == *w),
+        _ => None,
+    }
 }

@@ -813,8 +813,8 @@ pub struct Destination {
     pub position: LibraryPosition,
     /// Battlefield: enters tapped.
     pub tapped: bool,
-    /// Battlefield: under whose control (default: owner, or the effect's controller for
-    /// "put onto the battlefield under your control").
+    /// Battlefield: under whose control (default: the player the effect has put it there,
+    /// its controller, CR 110.2a).
     pub controller: Option<PlayerRef>,
     /// Exile face down.
     pub face_down: bool,
@@ -1065,6 +1065,10 @@ pub enum DigStep {
         /// How many; `None`: all the matching cards, without a choice.
         count: Option<Value>,
         up_to: bool,
+        /// Not all of an "and/or" list have to be chosen, but at least one ("Choose a creature
+        /// card and/or a land card from among them").
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        one_or_more: bool,
         /// Chosen at random ("a random creature card from among them").
         random: bool,
         /// The chosen cards are revealed (CR 701.20a).
@@ -1193,6 +1197,10 @@ pub mod vars {
     /// Permanents sacrificed to pay the cost of the resolving spell or ability, or by an
     /// earlier instruction of it ("the sacrificed creature", last known information).
     pub const SACRIFICED: Var = 9;
+    /// Those of the permanents the next [`super::Effect::Destroy`] destroys that can't be
+    /// regenerated, if that isn't all or none of them ("Destroy all lands or all creatures.
+    /// Creatures destroyed this way can't be regenerated.", CR 701.19c).
+    pub const NOT_REGENERATED: Var = USER + 3350;
     /// Permanents the most recent tap instruction tapped ("the number of creatures tapped
     /// this way"): not those that were already tapped.
     pub const TAPPED: Var = USER + 3066;

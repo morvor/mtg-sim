@@ -89,6 +89,7 @@ inventory::submit! { FollowupPattern { name: "noun phrase ellipsis: modify each 
 
 #[cfg(test)]
 mod tests {
+    use crate::ability::vars;
     use crate::card::Layout;
     use crate::oracle::{compile, CompileContext};
     use crate::types::TypeLine;
@@ -121,7 +122,17 @@ mod tests {
             let ast = compiled("Sorcery", text).unwrap_or_else(|| panic!("{text}"));
             assert!(ast.contains("ChooseOne"), "{text}: {ast}");
         }
+        // The sentence after it modifies both: every creature destroyed, and every land that
+        // is a creature too.
         let ast = compiled("Sorcery", "Destroy all lands or all creatures. Creatures destroyed this way can't be regenerated.").unwrap();
+        assert_eq!(ast.matches("no_regen: true").count(), 1, "{ast}");
+        let not_regenerated = format!("var: {}", vars::NOT_REGENERATED);
+        assert_eq!(ast.matches(&not_regenerated).count(), 1, "{ast}");
+        let ast = compiled(
+            "Sorcery",
+            "Destroy all lands or all creatures. They can't be regenerated.",
+        )
+        .unwrap();
         assert_eq!(ast.matches("no_regen: true").count(), 2, "{ast}");
         // Not two groups.
         assert!(compiled("Sorcery", "Destroy all lands or creatures.")

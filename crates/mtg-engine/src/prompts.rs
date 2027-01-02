@@ -671,6 +671,7 @@ pub(crate) fn taking(filter: &Filter, count: usize, up_to: bool, to: &Destinatio
         each_of: vec![],
         count: Some(Value::Const(count as i32)),
         up_to,
+        one_or_more: false,
         random: false,
         reveal: false,
         to: to.clone(),

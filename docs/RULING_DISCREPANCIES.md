@@ -513,6 +513,15 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Engine: a creature or artifact that becomes, or enters as, a copy of a back face or of a melded permanent has mana value 0; a token created as a copy of a transformed permanent has its front face's (register `token-copy-with-its-back-face-up-has-its-front-faces-mana-value`, provisional).
 - Recorded: no exemption: the rulings stay cited, for copies of the first kind; tests `tests/rulings/r_p155_mana_values.rs` (`eldritch_evolution_with_a_transformed_a_melded_and_a_copied_creature`), `tests/rulings/r_p069_costs.rs` (`crabomination_mana_value_of_back_faces_melded_permanents_and_copies`), `tests/rulings/r_s05_emerge.rs` (`a_transformed_permanent_has_its_front_faces_mana_value_and_a_copy_of_it_has_0`).
 
+### Galvanoth: a card that isn't an instant or sorcery card "remains on top of your library"
+- Kind: narrower than stated
+- Status: open for review
+- Ruling, Galvanoth (2011-06-01): "If the card you look at isn’t an instant or sorcery card, it remains on top of your library. You don’t reveal it."
+- Conflicts with: the card's Oracle text for an adventurer card: "At the beginning of your upkeep, you may look at the top card of your library. You may cast it without paying its mana cost if it's an instant or sorcery spell." asks about the spell, and CR 601.3e's example says of Melek, Izzet Paragon's "You may cast instant and sorcery spells from the top of your library.": "If you control Melek, Izzet Paragon and the top card of your library is Giant Killer, an adventurer creature card whose Adventure is an instant named Chop Down, you may cast Chop Down but not Giant Killer." CR 716.3a: "When casting an adventurer card as an Adventure, only the alternative characteristics are evaluated to see if it can be cast."
+- Evidence: when the ruling was published (2011), a card that could be cast as an instant or sorcery spell was an instant or sorcery card. Adventurer cards came with Throne of Eldraine (rulings of 2019-10-04, among them "If you cast an adventurer card as an Adventure, use only its alternative characteristics to determine whether it's legal to cast that spell."); a modal double-faced card whose back face is an instant or sorcery is another such card (CR 712.8c). Found in the review of work item card-votes-1 (Jan 2), when the compiler still read the condition as one about the card.
+- Engine: a card that can be cast as an instant or sorcery spell may be cast so, whatever its other characteristics; any other card remains on top of the library, unrevealed.
+- Recorded: no exemption: the ruling stays cited for every other card; tests `tests/cards/roundtrip_pairs_6.rs` (`galvanoth_leaves_a_noninstant_card_on_top`) and `tests/rulings/card_votes_1.rs` (`a_card_is_cast_as_the_spell_with_the_quality_asked_for`).
+
 ## Misleading rulings
 
 ### Grudge Keeper: "only if they voted for none of those choices" when the opponent has several votes too

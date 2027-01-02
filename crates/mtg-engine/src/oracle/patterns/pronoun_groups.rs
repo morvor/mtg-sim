@@ -322,6 +322,16 @@ pub fn plural_pronoun(s: &str) -> Option<&str> {
         .find_map(|n| r.strip_prefix(n).filter(|r| word_end(r)))
 }
 
+/// The object the text gave this very phrase to ("that creature", see [`Builder::named`]),
+/// which goes before whatever "it" is: in "When ~ leaves the battlefield this turn, sacrifice
+/// that creature." (Phantasmal Mount) "it" is ~, and "that creature" the one named before.
+pub fn named_object(phrase: &str, b: &Builder) -> Option<Sel> {
+    b.named
+        .iter()
+        .rev()
+        .find_map(|(p, sel)| (p == phrase).then(|| sel.clone()))
+}
+
 /// What a singular pronoun ("it", "that creature") refers to: what it referred to before
 /// a group instruction ("~ deals 1 damage to each creature. If it was kicked, it deals 2
 /// damage to each creature instead." — "it" is still ~).

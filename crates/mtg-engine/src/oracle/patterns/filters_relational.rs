@@ -1698,6 +1698,33 @@ pub fn other_than_referent(f: Filter) -> Filter {
     other_than_it(f, &referent())
 }
 
+/// "Exile ~, all creatures and planeswalkers with mana value less than or equal to the
+/// number of void counters on it" (Sphere of Annihilation): the objects a plural noun
+/// describes aren't "it", so the counters are on something the text named before (the
+/// placeholder, resolved where the phrase is used).
+pub fn counters_on_another(f: Filter) -> Filter {
+    match f {
+        Filter::And(v) => Filter::And(v.into_iter().map(counters_on_another).collect()),
+        Filter::ValueCmp(a, cmp, b) => {
+            let stat = match *a {
+                Value::PowerOf(_) => Some(Stat::Power),
+                Value::ToughnessOf(_) => Some(Stat::Toughness),
+                Value::ManaValueOf(_) => Some(Stat::ManaValue),
+                _ => None,
+            };
+            match (stat, *b) {
+                (Some(stat), Value::CountersOn(on, kind))
+                    if matches!(*on, Sel::Var(vars::TESTED)) =>
+                {
+                    stat_filter(stat, cmp, Value::CountersOn(Box::new(referent()), kind))
+                }
+                (_, b) => Filter::ValueCmp(a, cmp, Box::new(b)),
+            }
+        }
+        f => f,
+    }
+}
+
 /// "Each legendary creature you control gets +1/+1 for each other legendary creature you
 /// control" (Heroes' Podium): with a group as the subject, "other" in what's counted means
 /// other than each affected object (as with a relational "that creature", Mirror Box),

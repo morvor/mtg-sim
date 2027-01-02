@@ -173,6 +173,25 @@ impl Perm {
         let Some(c) = &self.cond_text else {
             return Some(terms);
         };
+        // "Whenever you cast your first spell each turn, ... You may cast it without paying
+        // its mana cost if it's a spell with lesser mana value." (Rashmi, Eternities
+        // Crafter): lesser than the spell that triggered the ability.
+        if c == "it's a spell with lesser mana value" {
+            if self.duration.is_some()
+                || !crate::oracle::raw_text()
+                    .to_lowercase()
+                    .starts_with("whenever you cast ")
+            {
+                return None;
+            }
+            let triggering = Value::ManaValueOf(Box::new(Sel::TriggerSpell));
+            let q = Filter::ManaValue(Cmp::Lt, Box::new(triggering));
+            terms.what = Some(match terms.what.take() {
+                Some(w) => Filter::and(vec![w, q]),
+                None => q,
+            });
+            return Some(terms);
+        }
         if let Some(q) = c.strip_prefix("it's ").filter(|q| {
             q.ends_with(" spell")
                 || q.ends_with(" spells")
@@ -189,31 +208,15 @@ impl Perm {
             });
             return Some(terms);
         }
-        // "... if that spell's mana value is equal to or less than [value]" (Commander
-        // Spock): a quality of the spell cast as the effect resolves (CR 601.3e), not of the
-        // card. (A number, "8 or less", and "the spell's mana value" are read elsewhere, with
-        // what follows if it isn't cast.)
-        if let Some(r) = c.strip_prefix("that spell's mana value is ") {
-            let (cmp, v) = [
-                ("equal to or less than ", Cmp::Le),
-                ("less than or equal to ", Cmp::Le),
-                ("less than ", Cmp::Lt),
-            ]
-            .iter()
-            .find_map(|(p, cmp)| r.strip_prefix(p).map(|v| (*cmp, v)))?;
+        // "... if that spell's mana value is 8 or less" (Breaching Dragonstorm), "... if the
+        // spell's mana value is less than the number of Mountains you control" (Solstice
+        // Revelations): a quality of the spell cast as the effect resolves (CR 601.3e), not
+        // of the card.
+        if let Some(r) = of_that_spell(c) {
             if self.duration.is_some() {
                 return None;
             }
-            // (An amount that doesn't name the spell or a target.)
-            if !v.starts_with("the number of ") || v.split(' ').any(|w| matches!(w, "it" | "its")) {
-                return None;
-            }
-            let mut b = Builder::new(ctx);
-            let (v, rest) = crate::oracle::statics::parse_value_phrase(v, &mut b)?;
-            if !end(&rest).is_empty() || !b.targets.is_empty() {
-                return None;
-            }
-            let q = Filter::ManaValue(cmp, Box::new(v));
+            let q = spell_mana_value(r, ctx)?;
             terms.what = Some(match terms.what.take() {
                 Some(w) => Filter::and(vec![w, q]),
                 None => q,
@@ -271,6 +274,46 @@ impl Perm {
         });
         Some(terms)
     }
+}
+
+/// "that spell's mana value is [comparison]" in a condition on casting a card: the
+/// comparison.
+fn of_that_spell(c: &str) -> Option<&str> {
+    ["that spell's mana value is ", "the spell's mana value is "]
+        .iter()
+        .find_map(|p| c.strip_prefix(p))
+}
+
+/// Whether the condition of "cast [a card] if [condition]" is a quality of the spell, which a
+/// face of the card may have though the card doesn't, or the other way round (an Adventure, a
+/// half of a split card, CR 601.3e): "if it's an instant spell with mana value 2 or less",
+/// "if that spell's mana value is 4 or less".
+pub(crate) fn is_about_the_spell(c: &str) -> bool {
+    of_that_spell(c).is_some()
+        || (c.starts_with("it's ") && (c.ends_with(" spell") || c.contains(" spell with ")))
+}
+
+/// "8 or less", "less than the number of Mountains you control", "equal to or less than [an
+/// amount]": the mana value of a spell cast as an effect resolves, compared with an amount
+/// that doesn't name the spell or a target.
+fn spell_mana_value(r: &str, ctx: &CompileContext) -> Option<Filter> {
+    let compared = [
+        ("equal to or less than ", Cmp::Le),
+        ("less than or equal to ", Cmp::Le),
+        ("less than ", Cmp::Lt),
+    ]
+    .iter()
+    .find_map(|(p, cmp)| r.strip_prefix(p).map(|v| (*cmp, v)));
+    let Some((cmp, v)) = compared else {
+        let (n, rest) = parse_number(r)?;
+        return (rest.trim() == "or less").then(|| Filter::ManaValue(Cmp::Le, Box::new(n)));
+    };
+    if v.split(' ').any(|w| matches!(w, "it" | "its")) {
+        return None;
+    }
+    let mut b = Builder::new(ctx);
+    let (v, rest) = crate::oracle::statics::parse_value_phrase(v, &mut b)?;
+    (end(&rest).is_empty() && b.targets.is_empty()).then(|| Filter::ManaValue(cmp, Box::new(v)))
 }
 
 /// Leading phrases: durations, turn limits, conditions on turns.
@@ -1790,6 +1833,7 @@ fn class_cast_now(p: &Perm, what: Filter, single: bool, terms: &PlayTerms) -> Op
         || terms.extra_cost.is_some()
         || terms.spend_as_any_color
         || terms.condition.is_some()
+        || terms.what.is_some()
     {
         return None;
     }
@@ -1963,7 +2007,11 @@ fn referent_effect(
             let whole = limit.is_none() && quality.is_none();
             // The cards are remembered (for "put the rest ...", once some are cast).
             let among = if whole { it.clone() } else { Sel::Var(AMONG) };
-            let mut parts = vec![Filter::In(Box::new(among)), Filter::InZone(zone)];
+            // Cards milled or discarded are found wherever they went instead, if that's a
+            // public zone (CR 400.7j, 701.17c).
+            let there = (zone != ZoneKind::Graveyard).then_some(Filter::InZone(zone));
+            let mut parts = vec![Filter::In(Box::new(among))];
+            parts.extend(there.clone());
             if cast_only {
                 parts.push(Filter::Not(Box::new(Filter::Type(CardType::Land))));
             }
@@ -1974,11 +2022,13 @@ fn referent_effect(
             // if it's an instant spell": each of them that would be such a spell.
             let what = if whole {
                 match &spell_quality {
-                    Some(q) => Sel::All(Filter::and(vec![
-                        Filter::In(Box::new(it.clone())),
-                        Filter::InZone(zone),
-                        q.clone(),
-                    ])),
+                    Some(q) => Sel::All(Filter::and(
+                        [Filter::In(Box::new(it.clone()))]
+                            .into_iter()
+                            .chain(there)
+                            .chain([q.clone()])
+                            .collect(),
+                    )),
                     None => it.clone(),
                 }
             } else {

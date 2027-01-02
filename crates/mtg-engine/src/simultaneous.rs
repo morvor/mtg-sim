@@ -1527,6 +1527,9 @@ fn plan_effect(
             })
         }
         Effect::Tap { what } | Effect::Untap { what } if has_choice(what) => {
+            // A permanent chosen as it's tapped or untapped must be one that can be (CR 701.26).
+            let tap = matches!(e, Effect::Tap { .. });
+            let what = &crate::impossible_options::turnable_choice(g, what, tap, ctx);
             let what = &earlier.narrowed(g, what, ctx);
             let chosen = g.resolve_sel(what, ctx);
             let objs: Vec<ObjectId> = chosen.iter().filter_map(|e| e.object()).collect();

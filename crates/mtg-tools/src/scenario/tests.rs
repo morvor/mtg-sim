@@ -1,6 +1,9 @@
 //! Small scenarios that show what the runner passes, what it fails and what it leaves open:
 //! a pass must mean that everything was done and that something was checked.
 
+mod made_up;
+mod values;
+
 use super::run::{play, Loose, Outcome};
 use super::*;
 
@@ -347,7 +350,8 @@ fn modes_said_twice_are_one_choice() {
     clean(&with(vec![mode, target], &[Say::Number(1)]));
 }
 
-/// Cards chosen one by one for the bottom of a library: the last one is the bottom card.
+/// Cards chosen one by one for the bottom of a library: the last one, which needs no
+/// answer, is the bottom card.
 #[test]
 fn cards_put_on_the_bottom_one_by_one() {
     let cards = &[
@@ -371,7 +375,6 @@ fn cards_put_on_the_bottom_one_by_one() {
             cast(A, "Preordain", vec![]),
             says(A, Queue::Target, Say::Pick(both)),
             says(A, Queue::Choice, pick(first)),
-            says(A, Queue::Choice, pick(last)),
             main_phase(A, Act::WaitStack { one: false }),
             main_phase(A, door),
             end_of_main(),

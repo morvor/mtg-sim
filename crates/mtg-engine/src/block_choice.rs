@@ -9,7 +9,6 @@
 //! (CR 509.1a–c), and the player may choose that a creature won't block. If several such
 //! effects apply to a defending player's creatures, the one that began last wins.
 
-use crate::ability::Restriction;
 use crate::game::Game;
 use crate::types::PlayerId;
 
@@ -55,33 +54,21 @@ pub fn costs_accepted(
 /// The player who declares blockers instead of the defending players `defenders`, if an
 /// effect says so: the controller of the latest such effect that applies to all their
 /// creatures and whose controller is still in the game. "The attacking player" is the
-/// active player (CR 506.2); with shared team turns, the attacking player the effect's
-/// controller chooses (CR 805.10c).
+/// active player (CR 506.2), even one out of range of the effect's controller (CR 801.5c);
+/// with shared team turns, the attacking player the effect's controller chooses (CR 805.10c).
 pub fn block_decider(g: &mut Game, defenders: &[PlayerId]) -> Option<PlayerId> {
-    let (source, controller, attacking) =
-        g.all_restrictions()
-            .into_iter()
-            .rev()
-            .find_map(|(source, controller, r, _)| {
-                let Restriction::Custom(n) = &r else {
-                    return None;
-                };
-                let decider = match n.as_str() {
-                    CHOOSES_BLOCKS => controller,
-                    CHOOSES_OPPONENTS_BLOCKS
-                        if defenders.iter().all(|d| g.are_opponents(controller, *d)) =>
-                    {
-                        controller
-                    }
-                    ATTACKING_PLAYER_CHOOSES_BLOCKS => {
-                        return Some((source, controller, true));
-                    }
-                    _ => return None,
-                };
-                g.player(decider)
-                    .in_game()
-                    .then_some((source, controller, false))
-            })?;
+    let (source, controller, attacking) = crate::prohibitions::customs_on(g, defenders)
+        .rev()
+        .find_map(|(name, source, by)| {
+            let theirs = || defenders.iter().all(|d| g.are_opponents(by, *d));
+            let attacking = match name {
+                CHOOSES_BLOCKS => false,
+                CHOOSES_OPPONENTS_BLOCKS if theirs() => false,
+                ATTACKING_PLAYER_CHOOSES_BLOCKS => true,
+                _ => return None,
+            };
+            (attacking || g.player(by).in_game()).then_some((source, by, attacking))
+        })?;
     if !attacking {
         return Some(controller);
     }

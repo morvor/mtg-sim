@@ -11,6 +11,9 @@ use crate::oracle::CompileContext;
 use crate::types::CardType;
 
 fn object_filter(x: &str) -> Option<Filter> {
+    if let Some(f) = attached_object(x) {
+        return Some(f);
+    }
     let x = x
         .strip_prefix("a ")
         .or_else(|| x.strip_prefix("an "))

@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (206): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (113): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; or outside sources (a judge's or a rules manager's answer) settled it ("Settled from outside sources, <date>"), which the user can overrule; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (112): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (70): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (74): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
-- [Ruling discrepancies](#ruling-discrepancies) (107): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
+- [Ruling discrepancies](#ruling-discrepancies) (108): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (17): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-501 register entries: 206 decided by the user, 113 by the sources, 112 by the coordinator or a worker (1 of them naming no decider), 70 provisional, 0 needing a source line.
+505 register entries: 206 decided by the user, 113 by the sources, 112 by the coordinator or a worker (1 of them naming no decider), 74 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -1179,6 +1179,15 @@ Awaiting the user.
 - **`rulebreaker-cards-of-any-color-identity-with-basic-land-types`**: "[Cards] of any color identity" in a commander's deck-construction ability doesn't lift the rule about basic land types (interpretation, [players-multiplayer](interpretations/players-multiplayer.md#rulebreaker-cards-of-any-color-identity-with-basic-land-types-cards-of-any-color-identity-in-a-commanders-deck-construction-ability-doesnt-lift-the-rule-about-basic-land-types))
   - Question: A commander's ability says "A deck with this commander can have creature cards ... of any color identity". Dryad Arbor is a creature card and a Forest. 903.5c no longer keeps it out of a white deck, but 903.5d is a restriction of its own, about the mana the card could produce. …
   - Reading proposed: Provisional (work item cards7-deck, Dec 30). No: the ability lifts only 903.5c. "Any basic land cards" and "any land cards", which say nothing of color identity, lift both rules.
+- **`range-of-a-player-who-left`**: With a limited range of influence, the effects a player who left the game leaves behind still affect what was within that player's range as they left (interpretation, [players-multiplayer](interpretations/players-multiplayer.md#range-of-a-player-who-left-with-a-limited-range-of-influence-the-effects-a-player-who-left-the-game-leaves-behind-still-affect-what-was-within-that-players-range-as-they-left))
+  - Question: Each player's range of influence is 1 seat. Frost Titan's ability tapped a land of the player to the left ("It doesn't untap during its controller's next untap step."), then the Titan's controller leaves the game. …
+  - Reading proposed: Provisional (work item xmage-tests-3, Jan 1). No. A player who left has no seat to measure from, so the players within their range stay those of the last turn that began while they were in the game, less whoever leaves later.
+- **`nearest-opponent-by-seats-whatever-the-range`**: "The nearest opponent in the chosen direction" is found by where the players sit, even if that opponent is out of range of the effect's controller (interpretation, [players-multiplayer](interpretations/players-multiplayer.md#nearest-opponent-by-seats-whatever-the-range-the-nearest-opponent-in-the-chosen-direction-is-found-by-where-the-players-sit-even-if-that-opponent-is-out-of-range-of-the-effects-controller))
+  - Question: Four players, each with a range of influence of 1 seat. The first one's Pramikon, Sky Rampart ("Each player may attack only the nearest opponent in the chosen direction and planeswalkers controlled by that opponent.") has left chosen. …
+  - Reading proposed: Provisional (review of work item xmage-tests-3, part 2, Jan 2). Yes, and nobody else. Who sits nearest is a matter of the seats, not something the effect sees only within its controller's range. (The third player, out of its range, may attack as though it weren't there.)
+- **`unpreventable-damage-within-range`**: With a limited range of influence, "Damage can't be prevented" is about damage whose source and recipient are both within range of the player whose effect it is (interpretation, [players-multiplayer](interpretations/players-multiplayer.md#unpreventable-damage-within-range-with-a-limited-range-of-influence-damage-cant-be-prevented-is-about-damage-whose-source-and-recipient-are-both-within-range-of-the-player-whose-effect-it-is))
+  - Question: Each player's range of influence is 1 seat, and a player controls Leyline of Punishment ("Players can't gain life. Damage can't be prevented."). Can a player out of their range prevent damage dealt to them by a neighbor of both, or a neighbor of theirs prevent damage dealt by a player out of their range?
+  - Reading proposed: Provisional (review of work item xmage-tests-3, part 2, Jan 2). Yes to both. The effect reaches only damage with both ends in range, as 801.13b says of the opposite effect, one that prevents damage and names neither end.
 - **`reconfigure-entering-attached-isnt-a-creature-as-it-enters`**: An Equipment with reconfigure put onto the battlefield attached to a creature doesn't enter as a creature (interpretation, [replacement-prevention](interpretations/replacement-prevention.md#reconfigure-entering-attached-isnt-a-creature-as-it-enters-an-equipment-with-reconfigure-put-onto-the-battlefield-attached-to-a-creature-doesnt-enter-as-a-creature))
   - Question: Danitha, Benalia's Hope puts Rabbit Battery, a 1/1 Equipment creature with reconfigure, onto the battlefield attached to her. Is it a creature to the effects that look at what enters: does an opponent's Authority of the Consuls ("Creatures your opponents control enter tapped.") tap it, and does Containment Priest exile it?
   - Reading proposed: Provisional (review of rulings-oct26-2, Dec 31). No: the permanent as it would exist on the battlefield is attached to her, and so not a creature. The Authority doesn't tap it, Containment Priest doesn't exile it, and its controller's Master Biomancer gives it no counters; Kismet, which looks for artifacts too, taps it. …
@@ -1284,6 +1293,9 @@ Awaiting the user.
 - **`additional-phase-after-this-phase-is-after-any-phase`**: "After this phase, there is an additional combat phase" adds one after whatever phase it is, also outside combat (interpretation, [turn-structure](interpretations/turn-structure.md#additional-phase-after-this-phase-is-after-any-phase-after-this-phase-there-is-an-additional-combat-phase-adds-one-after-whatever-phase-it-is-also-outside-combat))
   - Question: Savage Beating, cast in combat, is delayed by Ertai's Meddling and resolves in its controller's next upkeep. Is there an additional combat phase?
   - Reading proposed: Provisional (work item wizards-answers-1, Jan 1; about 75%). Yes, after the beginning phase: the draw step comes first, then the combat phase, then the precombat main phase.
+- **`the-card-an-ability-exiled-this-time`**: "The exiled card" of an ability that exiles a card itself is the one it has exiled as it resolves, not also those its earlier resolutions exiled (interpretation, [zones-objects](interpretations/zones-objects.md#the-card-an-ability-exiled-this-time-the-exiled-card-of-an-ability-that-exiles-a-card-itself-is-the-one-it-has-exiled-as-it-resolves-not-also-those-its-earlier-resolutions-exiled))
+  - Question: Venom, Deadly Devourer: "{3}: Exile target creature card from a graveyard. When you do, put X +1/+1 counters on target Symbiote, where X is the exiled card's toughness." On the second activation the card exiled by the first is still in exile. …
+  - Reading proposed: Chosen in the review of item card-votes-1 (Jan 2), by analogy with what the user decided for a card the ability's own cost exiled (`token-copy-of-a-card-the-cost-exiled`, Dec 24). No: "the exiled card" is the card this resolution has exiled, also in the reflexive and delayed triggered abilities it creates; if it has left exile by then, a value of it is as it last existed (608.2h), and an instruction to do something to it does nothing.
 - **`madness-card-found-only-where-its-ability-put-it`**: Effects that refer to a discarded card find it after madness only where the madness ability put it, not where another effect moved it before (interpretation, [zones-objects](interpretations/zones-objects.md#madness-card-found-only-where-its-ability-put-it-effects-that-refer-to-a-discarded-card-find-it-after-madness-only-where-the-madness-ability-put-it-not-where-another-effect-moved-it-before))
   - Question: Fiery Temper is discarded into exile, and with its madness ability on the stack another effect puts it from exile into its owner's graveyard (Wasteland Strangler). The madness ability then resolves and does nothing. …
   - Reading proposed: Provisional (work item xmage-tests-1, Dec 24). No to both. The exception is for the move the madness ability makes as it resolves; a card another effect moved is a new object, as 400.7 has it.
@@ -1332,9 +1344,9 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | misattached | 13 | 0 | 0 | 0 | 13 |
 | inconsistent | 7 | 3 | 0 | 1 | 11 |
 | outdated | 45 | 1 | 0 | 1 | 47 |
-| narrower than stated | 11 | 1 | 0 | 0 | 12 |
+| narrower than stated | 12 | 1 | 0 | 0 | 13 |
 | misleading | 2 | 1 | 0 | 0 | 3 |
-| all | 98 | 7 | 0 | 2 | 107 |
+| all | 99 | 7 | 0 | 2 | 108 |
 
 ### Template error (16)
 
@@ -1453,7 +1465,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Space Beleren: "As soon as there are no permanents with space sculptor on the battlefield"](RULING_DISCREPANCIES.md#space-beleren-as-soon-as-there-are-no-permanents-with-space-sculptor-on-the-battlefield) | open for review | Space Beleren | 2022-10-07 |
 | [Rulings before Core Set 2019: a token's owner is "the player under whose control it entered"](RULING_DISCREPANCIES.md#rulings-before-core-set-2019-a-tokens-owner-is-the-player-under-whose-control-it-entered) | open for review | Homeward Path, Chaos Warp, Fresh Meat and 6 more | 2011-06-01 to 2018-03-16 (8 dates) |
 
-### Narrower than stated (12)
+### Narrower than stated (13)
 
 | Entry | Status | Card | Ruling date |
 |---|---|---|---|
@@ -1469,6 +1481,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Season of the Witch: "every creature that could have been declared as an attacker" for untapped ones](RULING_DISCREPANCIES.md#season-of-the-witch-every-creature-that-could-have-been-declared-as-an-attacker-for-untapped-ones) | open for review | Season of the Witch | 2013-09-20 |
 | [The City on the Edge of Forever: "each phased-out permanent will phase in", without Disciple of Caelus Nin's exception](RULING_DISCREPANCIES.md#the-city-on-the-edge-of-forever-each-phased-out-permanent-will-phase-in-without-disciple-of-caelus-nins-exception) | open for review | The City on the Edge of Forever | 2026-10-07 |
 | [Eldritch Evolution, Crabomination and the cards with emerge: "A creature that's a copy of either has a mana value of 0."](RULING_DISCREPANCIES.md#eldritch-evolution-crabomination-and-the-cards-with-emerge-a-creature-thats-a-copy-of-either-has-a-mana-value-of-0) | open for review | Eldritch Evolution, Crabomination, Wretched Gryff | 2016-07-13, 2024-06-07, 2025-01-24 |
+| [Galvanoth: a card that isn't an instant or sorcery card "remains on top of your library"](RULING_DISCREPANCIES.md#galvanoth-a-card-that-isnt-an-instant-or-sorcery-card-remains-on-top-of-your-library) | open for review | Galvanoth | 2011-06-01 |
 
 ### Misleading (3)
 

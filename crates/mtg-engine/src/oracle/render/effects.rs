@@ -525,6 +525,7 @@ impl Renderer<'_> {
         self.new_clause();
         if let Some(s) = (self.one_off_effect(e))
             .or_else(|| self.trek_effect(e))
+            .or_else(|| self.cast_if_the_spell_is(e))
             .or_else(|| self.history7_effect(e))
             .or_else(|| self.enters_with_by_type(e))
         {
@@ -5620,6 +5621,7 @@ impl Renderer<'_> {
                 .seq_per_owner(&v[i..])
                 .or_else(|| self.seq_rest_not_cast(v, i))
                 .or_else(|| self.rest_after_cast(v, i))
+                .or_else(|| self.if_that_card_isnt_cast(&v[i..]))
                 .or_else(|| self.same_name_search(v, i))
                 .or_else(|| self.named_seq(v, i))
                 .or_else(|| self.pairs_seq(v, i))

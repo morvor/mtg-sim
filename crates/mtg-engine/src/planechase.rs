@@ -596,11 +596,9 @@ pub fn perform_special_action(
     Some(Ok(()))
 }
 
-/// Whether a rule effect with the custom restriction `name` applies.
-fn rule_applies(g: &Game, name: &str) -> bool {
-    g.rule_effects
-        .iter()
-        .any(|e| matches!(&e.restriction, Restriction::Custom(n) if n.as_str() == name))
+/// Whether an effect with the custom restriction `rule` applies as `p` rolls the planar die.
+fn rule_applies(g: &Game, p: PlayerId, rule: &str) -> bool {
+    crate::prohibitions::customs_on(g, &[p]).any(|(name, ..)| name == rule)
 }
 
 /// Rolls the planar die (CR 901.9a–c): on the chaos symbol, chaos ensues; on the
@@ -609,7 +607,7 @@ fn rule_applies(g: &Game, name: &str) -> bool {
 pub fn roll_planar_die(g: &mut Game, p: PlayerId) -> PlanarFace {
     let rolled = face_for(crate::dice::roll_planar_natural(g, p));
     // "Each blank roll of the planar die is a {CHAOS} roll" (Chaotic Aether).
-    let face = if rolled == PlanarFace::Blank && rule_applies(g, BLANK_ROLLS_ARE_CHAOS) {
+    let face = if rolled == PlanarFace::Blank && rule_applies(g, p, BLANK_ROLLS_ARE_CHAOS) {
         PlanarFace::Chaos
     } else {
         rolled
@@ -673,7 +671,7 @@ fn is_planeswalking_ability(a: &Ability) -> bool {
 /// effect says that chaos ensues instead of planeswalking as a result of rolling the
 /// planar die (Fixed Point in Time).
 pub fn planeswalking_ability_resolves(g: &mut Game, p: PlayerId) {
-    if rule_applies(g, PLANESWALK_ROLLS_ARE_CHAOS) {
+    if rule_applies(g, p, PLANESWALK_ROLLS_ARE_CHAOS) {
         chaos_ensues(g, p);
         return;
     }

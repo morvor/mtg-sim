@@ -1699,7 +1699,9 @@ pub fn ev_snap(g: &Game, ev: &ReplEvent) -> EvSnap {
             target: (*target).into(),
             amount: *amount,
             combat: *combat,
-            preventable: !crate::prevention::damage_event_cant_be_prevented(g, *source, *combat),
+            preventable: !crate::prevention::damage_event_cant_be_prevented(
+                g, *source, *target, *combat,
+            ),
         },
         ReplEvent::Draw { player } => EvSnap::Draw { player: player.0 },
         ReplEvent::GainLife { player, amount } => EvSnap::GainLife {

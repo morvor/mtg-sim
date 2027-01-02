@@ -3637,6 +3637,13 @@ These came up beside answers of Wizards' rules people (`docs/wizards-answers/ind
   the choices to come for prohibitions and flash). We look at the card with X as 0, so blitz isn't offered at all. The fix would offer it if some X makes the spell qualify, and keep X from being less. Plays it: XMage's
   `HenzieToolboxTorreTest#test_XCost_DoubleX_LowManaValue_CantUseBlitz` (its other tests of X need the translator's `getPermanent`).
 
+## Left by xmage-tests-3, part 2 (Jan 1)
+
+- **Loops of mandatory actions that grow the game aren't recognized as a draw** (L; 104.4b, 733.4; deferred with the other loops: register `growing-loops-run-to-the-limit`, `endless-process-stops-at-a-limit`). Five of XMage's tests play one:
+  `GameIsADrawTest#GameDrawByInfiniteLoop`, and four of `TriggeredManaAbilityLoopRuleTest` with triggered mana abilities (Caged Sun as a land, with Toph, with Ashaya and March of the Machines, two of them, and one while a spell is being paid for, 605.4a). There the engine stops at its
+  limit, and the game goes on. A sixth is Grindstone with two Progenitus.
+- The spell with {X} of part 1, above, also stops `HenzieToolboxTorreTest#test_XCost`, `#test_XCost_DoubleX` and `#test_XCost_WithOtherMana`.
+
 ## Left by wizards-answers-2 (Jan 2)
 
 - **The power and toughness a copy effect's exception gives a copy of a noncreature** (XS, a reading without a register entry; older than the item; 208.3a, 707.9b; `drop_pt_of_noncreature_copy` in `layers.rs`). "Except it's 7/7" does
@@ -3645,3 +3652,8 @@ These came up beside answers of Wizards' rules people (`docs/wizards-answers/ind
   sets them "is created even though it doesn't do anything unless that permanent becomes a creature", could be read against them. Register the reading, or ask. A copied Vehicle has its own power and toughness, so the exception
   works there (Saw in Half, https://bsky.app/profile/wotcmatt.bsky.social/post/3llzpclzc4k2z).
 - **Space Beleren with Advanced Tactics** (the post 3lseioymbj222 names both): Advanced Tactics isn't supported, so only Space Beleren with Raging River is played out.
+
+## Left by rulesguru-8 (from its report, Jan 2, 2027)
+- A token copy followed by "When you do" counts once (no legal card says it); `Ctx::only_started` isn't reset for each instruction in `simultaneous.rs` (no known card).
+- Property 11 wasn't rerun over the whole pool after the change to copies of escaped spells, and its fixture has too few graveyard cards to cast most escape cards.
+- The test r605_003 `a_payment_near_the_most_mana_there_is_is_found_fast` has a 60-second limit; it took 64.6 s once with two builds running, 36 s alone.

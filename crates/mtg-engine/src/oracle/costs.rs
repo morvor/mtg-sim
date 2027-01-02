@@ -176,6 +176,13 @@ fn parse_cost_part_core(p: &str) -> Option<CostPart> {
         return Some(c);
     }
     if let Some(r) = strip(p, "sacrifice") {
+        // "Sacrifice enchanted creature: ..." (Betrothed of Fire).
+        if let Some(f) = attached_object(end(r)) {
+            return Some(CostPart::Sacrifice {
+                filter: Filter::and(vec![f, Filter::ControlledBy(PlayerRel::You)]),
+                count: Value::Const(1),
+            });
+        }
         let (n, r2) = parse_number(r).unwrap_or((Value::Const(1), r));
         let (r2, together) = together_suffix(r2);
         let (f, _, tail) = parse_object_phrase(r2)?;

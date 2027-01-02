@@ -301,6 +301,7 @@ fn take(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
         each_of,
         count,
         up_to,
+        one_or_more,
         random,
         reveal,
         to,
@@ -361,7 +362,11 @@ fn take(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
                 v
             } else {
                 // Without "up to"/"may", as many as possible must be chosen.
-                let min = if up_to { 0 } else { n };
+                let min = match (up_to, *one_or_more) {
+                    (true, _) => 0,
+                    (false, true) => n.min(1),
+                    (false, false) => n,
+                };
                 let prompt = crate::prompts::take(g, p, step, &cands, ctx);
                 let picked = crate::target_groups::choose_most_together(
                     g,
