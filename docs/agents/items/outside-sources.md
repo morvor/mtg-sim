@@ -28,7 +28,7 @@ pass (custom cards and effects 238, `currentGame` 221, `getPermanent` 171, a pla
 2. The rows `harness` (24) each say why: which lands pay a cost (3) or which land of several is tapped (1), none of which the test pays by hand, how XMage's screen lists choices (2) or a text only it shows (4), what only XMage asks or flips (3) or its AI
    chooses (1), what the test itself doesn't say or can't show, a misspelled name included (6), and mana a player could have that the tool can't compare (4: two with too many ways to have it, one with mana of limited use, one written so that it can't be told).
    Open: whether Lady Loki's difference is counted at all when no nonland card was exiled (register `comparison-with-a-missing-object-is-false`: here the missing card counts as 0).
-3. Tests of cards we don't support yet (37; `mtg-tools xmage-tests` names the card): run again when they are.
+3. Tests of cards we don't support yet (48, and 8 of cards the data doesn't have; `mtg-tools xmage-tests` names the card): run again when they are.
 
 ## parun-scenarios-1 (C, sections 1-2): Parun's scenarios
 `parun-mtg/parun`, `data/scenarios` (42,132 files; format in its README). `mtg-tools parun-scenarios <checkout>`: the same runner behind a second reader. Triage by rule area; an AI wrote most of

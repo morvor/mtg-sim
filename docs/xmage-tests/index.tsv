@@ -2655,10 +2655,10 @@ cards/copy/SpelltwineTest#testCopyCardsMirari	pass
 cards/copy/SplinterTwinTest#testCopyCreature	pass		
 cards/copy/TheMimeoplasmTest#testCloneMimeoplasm	pass		
 cards/copy/TokenCopyTest#testBackFromTheBrink	pass		
-cards/copy/TokenCopyTest#testBackFromTheBrinkTransform	pass		
+cards/copy/TokenCopyTest#testBackFromTheBrinkTransform	differs	interp:token-copy-with-its-back-face-up-has-its-front-faces-mana-value	a double-faced token with its back face up has its front face's mana value here, 0 there (202.3b, 707.8a; provisional)
 cards/copy/TokenCopyTest#testCopyDFC	pass		
-cards/copy/TokenCopyTest#testCopyDFCAndTransform	pass		
-cards/copy/TokenCopyTest#testCopyTransformedDFC	pass		
+cards/copy/TokenCopyTest#testCopyDFCAndTransform	differs	interp:token-copy-with-its-back-face-up-has-its-front-faces-mana-value	a double-faced token with its back face up has its front face's mana value here, 0 there (202.3b, 707.8a; provisional)
+cards/copy/TokenCopyTest#testCopyTransformedDFC	differs	interp:token-copy-with-its-back-face-up-has-its-front-faces-mana-value	a double-faced token with its back face up has its front face's mana value here, 0 there (202.3b, 707.8a; provisional)
 cards/copy/UltronArtificialMalevolenceTest#testCopyArtifactCreature	pass		
 cards/copy/UltronArtificialMalevolenceTest#testCopyFromLastKnownInformation	pass		
 cards/copy/UltronArtificialMalevolenceTest#testCopyNontokenArtifact	pass		

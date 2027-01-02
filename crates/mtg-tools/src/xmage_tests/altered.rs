@@ -6,6 +6,9 @@
 use crate::scenario::Scenario;
 use serde_json::{json, Value as J};
 
+/// A name nothing has. ("Nobody" is a card, and text in parentheses is none.)
+const NOTHING: &str = "what isn't there";
+
 /// A copy of the scenario for each of its checks that can be altered, or for each of its
 /// answers and refusals, with what was altered.
 pub fn copies(s: &Scenario, answers: bool) -> Vec<(String, Scenario)> {
@@ -15,8 +18,16 @@ pub fn copies(s: &Scenario, answers: bool) -> Vec<(String, Scenario)> {
     let mut at = Vec::new();
     checks(&whole, &mut String::new(), &mut at);
     at.retain(|(_, k)| matches!(k, What::Say | What::Refused) == answers);
+    // Of one answer given many times in a row (a test of speed gives 599), the first and last ones.
+    let said = |i: usize| match at.get(i)? {
+        (path, What::Say) => whole.pointer(path),
+        _ => None,
+    };
+    let amid =
+        |i: usize| i >= 5 && said(i).is_some() && (i - 5..=i + 5).all(|j| said(j) == said(i));
     let by_hand = whole.to_string().contains("ByHand");
-    let altered = at.iter().filter_map(|(path, kind)| {
+    let altered = at.iter().enumerate().filter(|(i, _)| !amid(*i));
+    let altered = altered.filter_map(|(_, (path, kind))| {
         let v = whole.pointer(path)?;
         let now = match kind {
             What::Check => other_check(v)?,
@@ -24,7 +35,7 @@ pub fn copies(s: &Scenario, answers: bool) -> Vec<(String, Scenario)> {
             What::Mana => other_mana(by_hand.then(|| v.as_str())??)?,
             What::Text => json!(v.as_str().filter(|t| !t.is_empty()).map(|_| "")?),
             What::Say => other_answer(v)?,
-            What::Refused => json!({ "seat": null, "what": { "Act": "Nobody" } }),
+            What::Refused => json!({ "seat": null, "what": { "Act": NOTHING } }),
         };
         let what = format!("{} -> {now}", whole.pointer(path)?);
         let mut copy = whole.clone();
@@ -105,7 +116,7 @@ fn other_answer(a: &J) -> Option<J> {
     let (kind, v) = a.as_object()?.iter().next()?;
     let now = match kind.as_str() {
         "Number" => json!(v.as_i64()? + 1),
-        "Pick" => json!(["Nobody"]),
+        "Pick" => json!([NOTHING]),
         "PickAmount" => json!([v[0], v[1].as_u64()? + 1]),
         "Coin" => json!(!v.as_bool()?),
         "Die" => json!(if v.as_u64()? == 1 { 2 } else { v.as_u64()? - 1 }),
@@ -140,7 +151,7 @@ fn other_check(c: &J) -> Option<J> {
             } else if let Some(k) = ["is", "has", "tapped"].iter().find(flag) {
                 o[*k] = json!(!o[*k].as_bool()?);
             } else {
-                o.get_mut("names")?.as_array_mut()?.push(json!("Nobody"));
+                o.get_mut("names")?.as_array_mut()?.push(json!(NOTHING));
             }
         }
         _ => return None,
@@ -223,10 +234,12 @@ fn an_altered_answer_is_noticed() {
         json!({ "Place": { "seat": 0, "zone": zone, "card": card, "tapped": false,
             "label": null } })
     };
+    let act =
+        |act: J| json!({ "Do": { "seat": 0, "turn": 1, "step": "PrecombatMain", "act": act } });
     let cast = |card: &str| {
-        let act = json!({ "Cast": { "card": card, "how": null, "targets": [], "when": null } });
-        json!({ "Do": { "seat": 0, "turn": 1, "step": "PrecombatMain", "act": act } })
+        act(json!({ "Cast": { "card": card, "how": null, "targets": [], "when": null } }))
     };
+    let resolve = act(json!({ "WaitStack": { "one": false } }));
     let answer =
         |queue: &str, say: J| json!({ "Answer": { "seat": 0, "queue": queue, "say": say } });
     let s: Scenario = serde_json::from_value(json!({
@@ -249,9 +262,11 @@ fn an_altered_answer_is_noticed() {
             place("Hand", "Pithing Needle"),
             cast("Pithing Needle"),
             answer("Choice", json!({ "Pick": ["Forest"] })),
+            resolve,
             cast("Forked Bolt"),
             answer("Target", json!({ "PickAmount": ["Ann", 1] })),
             answer("Target", json!({ "PickAmount": ["Bob", 1] })),
+            resolve,
             cast("Kavu Titan"),
             { "Run": { "turn": 1, "step": "PrecombatMain" } },
             { "Refused": { "seat": 0, "what": { "Act": "Cast Kavu Titan" } } },

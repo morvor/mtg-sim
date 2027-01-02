@@ -17,7 +17,7 @@ cargo run --release -p mtg-tools -- xmage-tests <checkout> --index       # and r
 ```
 
 `--first N` plays only the first N tests (by class and method name) that can be translated, `--json` writes the scenarios instead of
-playing them, `--altered` plays copies of the tests that pass, each with one thing changed (below), `--game-timeout SECS` is the time limit for one test (60; an unoptimized build is slower). A panic or a hang fails that test only.
+playing them, `--altered` and `--altered-answers` play copies of the tests that pass, each with one thing changed (below; with `--trace`, the trace of each copy that passes too), `--game-timeout SECS` is the time limit for one test (60; an unoptimized build is slower). A panic or a hang fails that test only.
 
 ## How it works
 
@@ -41,13 +41,17 @@ A pass, on the other hand, must mean something. Besides a check that doesn't hol
 - an action, an attack or a block it asks for is never taken, or a target it gives is never asked for;
 - it expects the game to refuse something and nothing of the kind is refused (or the game refuses something else first), or what it tries
   never came up: a card the player doesn't have, an ability of nothing in play, a target that is nothing, an answer to a question nobody asked;
-- an answer isn't one the question allows (the engine would quietly answer something else);
+- an answer isn't one the question allows: a mode that can't be chosen, a name no card has, amounts that don't add up (the engine would quietly answer something else);
 - nothing of it is checked, unless everything it does happened, every question asked has its answer and every answer its question.
 
 `--altered` tries whether that holds (`xmage_tests/altered.rs`): each copy of a passing test expects another number, name or answer in one check, takes the text
-from a made-up card, or names other mana to pay with, and should fail, or leave more open. Of 30,712 copies (Jan 2), 121 don't: 14 change a check the index has as open already,
-86 a check in a loop over nothing or in the branch of an "if" that isn't taken, as in XMage, 20 take the text of a made-up card the test doesn't use or of one that isn't to do
+from a made-up card, or names other mana to pay with, and should fail, or leave more open. Of 30,655 copies (Jan 2), 97 don't: 14 change a check the index has as open already,
+62 a check in a loop over nothing or in the branch of an "if" that isn't taken, as in XMage, 20 take the text of a made-up card the test doesn't use or of one that isn't to do
 anything there, and one names another color of mana to add, which the test doesn't look at.
+
+`--altered-answers` gives another answer to one question (the other of yes and no, a number one higher, the name of nothing), or expects something nobody tried to be refused. Every such refusal is
+noticed (Jan 2); of 9,503 answers in all, 915 aren't: 588 are of tests that leave something open anyway, after 286 the game goes on differently in what the test doesn't look at (another mode, room
+or target, one counter more), and 41 change nothing (another number rolled with the same result, what follows a refused action). So it shows where a test looks at less than it plays.
 
 How an answer meant for XMage's question is read as one to ours (`scenario/tests.rs` has a case of each):
 
@@ -106,9 +110,9 @@ What a test can ask for beyond playing cards (each with a case in `scenario/test
   is written down as an expression (`scenario/code.rs`) that `scenario/eval.rs` works out when the game is there: at the end, or at the step and for the
   player of a `runCode`. It can name a permanent by name and controller, the objects of a zone, the players, the stack, the attackers, and ask for what the rules give them
   (name, types, colors, abilities, counters, attachments, ...), compare, count, filter and go through lists, keep values, and choose between two checks. What changes the game from
-  inside isn't part of it. A name nothing in the game has makes the check one of nothing (`open`), and a value asked of something that isn't there fails.
+  inside isn't part of it. A name nothing in the game has makes the check one of nothing (`open`), and a value asked of something that isn't there fails. `--trace` shows what each check, condition and loop saw.
 - *Cards made up for the test*: a custom card with its types, cost, size and Oracle-like text, compiled like any other card (`xmage_tests/translate/custom.rs` maps
-  the constructors, each only with the arguments it knows; what an effect class does is read in XMage's source). If our compiler can't read all of the text, the test is `untranslated`. Two cards made up with one name are told apart by a suffix.
+  the constructors, each only with the arguments it knows; what an effect class does is read in XMage's source). If our compiler can't read all of the text, the test is `untranslated`. Of two cards made up with one name the second gets a suffix, and a test that then speaks of that name isn't played.
 - *The mana a player could have* (`scenario/mana.rs`): every order and choice of the mana abilities they can activate is tried on copies of the game, up to 12,000 states of it; the
   amounts that no other way exceeds are compared with those the test lists. Mana of limited use is left out.
 - *Paying by hand* (`disableManaAutoPayment`): only mana already in the pool pays, and the colors a test names one by one must be what was spent (if another type in the pool paid for generic mana, that stays open: we don't ask which). What it doesn't pay with mana is
