@@ -1886,9 +1886,8 @@ fn parse_take(l: &str, b: &mut Builder) -> Option<Vec<Effect>> {
             (false, d, t)
         }
     };
-    // A revealed card goes to a hidden zone or stays in the library (CR 701.20a); "put
-    // all ... onto the battlefield" needs no reveal.
-    if reveal && matches!(to.zone, ZoneKind::Battlefield | ZoneKind::Graveyard) {
+    // (No card reveals one from among them and puts it into a graveyard.)
+    if reveal && to.zone == ZoneKind::Graveyard {
         return None;
     }
     let chosen_in_place = crate::dig_steps::in_place(&to);

@@ -874,6 +874,10 @@ fn node(j: &J, path: &Path, kind: &J, text: &str, out: &mut Vec<String>) {
             }
         }
     }
+    // (What isn't taken of them is moved by the step for the rest.)
+    if is(j, "Move").is_some_and(|m| var(&m["what"]) == Some(i64::from(vars::DUG))) {
+        say("all the cards looked at moved, not the ones taken".into());
+    }
     if m.contains_key("zone") && m.contains_key("position") {
         if m.get("attached_to").is_some_and(set) && !text.contains("attach") {
             say("a card put onto the battlefield attached, which the text doesn't say".into());

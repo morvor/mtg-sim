@@ -869,6 +869,23 @@ fn a_quality_of_the_wrong_object_is_seen() {
 }
 
 #[test]
+fn the_card_taken_is_told_from_the_cards_looked_at() {
+    // "Look at the top six cards of your library. You may reveal a creature card ... from
+    // among them and put it onto the battlefield": "it" isn't all six.
+    let taken = "0.1.kind.Activated.body.effect.Seq.1";
+    assert_seen("Loot, Exuberant Explorer", taken, |step| {
+        let mut reveal = step.clone();
+        let take = reveal.pointer_mut("/DigStep/Take").unwrap();
+        let all = json!({"Move": {"what": {"Var": vars::DUG}, "to": take["to"]}});
+        take["up_to"] = json!(false);
+        take["to"]["zone"] = json!("Library");
+        take["to"]["controller"] = J::Null;
+        take["to"]["position"] = json!({"FromTop": 0});
+        json!({"May": {"who": "You", "effect": {"Seq": [reveal, all]}}})
+    });
+}
+
+#[test]
 fn where_cards_are_searched_and_discarded_from_is_seen() {
     let elsewhere = |f: &J| and(f, json!({"InZone": "Graveyard"}));
     let search = "0.2.kind.Activated.body.effect.Seq.0.Search.filter.And.0.Or.1";
