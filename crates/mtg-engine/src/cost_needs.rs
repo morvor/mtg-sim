@@ -313,13 +313,9 @@ pub fn totals_needed<'a>(
     needs
 }
 
-/// How many counters of `kind` (of any kind without one) are on `o`.
+/// How many counters of `kind` (of any kind without one) can be removed from `o`.
 fn counters_on(g: &Game, o: ObjectId, kind: &Option<CounterKind>) -> i64 {
-    let o = g.obj(o);
-    match kind {
-        Some(k) => i64::from(o.counter(k)),
-        None => o.counters.values().map(|n| i64::from(*n)).sum(),
-    }
+    i64::from(crate::counter_rules::removable_from(g, o, kind.as_ref()))
 }
 
 /// How many ways to reach a total are looked at.

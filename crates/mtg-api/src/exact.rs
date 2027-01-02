@@ -172,8 +172,20 @@ fn perform(g: &mut Game, p: PlayerId, a: &Action) -> bool {
     }
 }
 
+/// Whether another player might help pay for the spell that `a` casts (CR 702.132a): the card has
+/// assist, or a permanent might give it to the spell (Yume, Chronicler of Valor).
+fn may_be_assisted(g: &Game, a: &Action) -> bool {
+    let Action::Cast { card, .. } = a else {
+        return false;
+    };
+    let says_so = |a: &Ability| a.text.to_lowercase().contains("assist");
+    g.obj(*card).has_keyword(KeywordKind::Assist)
+        || g.permanents()
+            .any(|o| o.chars.abilities.iter().any(says_so))
+}
+
 /// Whether the engine's defaults complete the action, and whether anything tried does: with
-/// another player's help if the spell has assist (CR 702.132a).
+/// another player's help if the spell may have assist.
 fn take(g: &Game, p: PlayerId, a: &Action, tries: u64) -> (bool, bool) {
     if perform(&mut sandbox(g, |_| Box::new(PassiveAgent)), p, a) {
         return (true, true);
@@ -190,8 +202,7 @@ fn take(g: &Game, p: PlayerId, a: &Action, tries: u64) -> (bool, bool) {
             return (false, true);
         }
     }
-    let assisted = |card: &ObjectId| g.obj(*card).has_keyword(KeywordKind::Assist);
-    if matches!(a, Action::Cast { card, .. } if assisted(card)) {
+    if may_be_assisted(g, a) {
         let mut c = sandbox(g, |_| Box::new(AssistedAgent));
         if perform(&mut c, p, a) {
             return (false, true);
@@ -1165,16 +1176,13 @@ fn candidates(g: &Game, p: PlayerId) -> Vec<Candidate> {
         if !o.face_down || o.phased_out {
             continue;
         }
-        let printed = o.card.as_ref().map(|c| c.front().chars.clone());
-        let cost = printed.as_ref().and_then(|c| {
-            c.keywords()
-                .into_iter()
-                .find(|k| matches!(k.kind, KeywordKind::Morph | KeywordKind::Disguise))
-                .map(|k| k.kind)
-        });
-        let text = printed
-            .as_ref()
-            .map_or(String::new(), |c| c.rules_text.to_lowercase());
+        // The card's own, or those the token was created with (CR 111.3).
+        let printed = mtg_engine::facedown::revealed_characteristics(g, *id);
+        let has_cost = printed
+            .keywords()
+            .into_iter()
+            .any(|k| matches!(k.kind, KeywordKind::Morph | KeywordKind::Disguise));
+        let text = printed.rules_text.to_lowercase();
         let mut r = Reasons::default();
         if o.controller != p {
             r.hard.push("another player's face-down permanent (116.2b)");
@@ -1191,17 +1199,12 @@ fn candidates(g: &Game, p: PlayerId) -> Vec<Candidate> {
         let nonmana = ["morph—", "disguise—"].iter().any(|w| text.contains(w));
         out.push(Candidate {
             action: Action::Special(SpecialAction::TurnFaceUp { obj: *id }),
-            subject: format!(
-                "turn face up {}",
-                printed
-                    .as_ref()
-                    .map_or("a token".into(), |c| c.name.to_string())
-            ),
+            subject: format!("turn face up {}", printed.name),
             text: String::new(),
             permanent: false,
             reasons: r,
             other_cost: nonmana,
-            judged: cost.is_some(),
+            judged: has_cost,
         });
     }
     let objects = g
@@ -1745,6 +1748,34 @@ mod tests {
         }
     }
 
+    /// Cackling Counterpart's copy of Battering Craghorn has its morph cost, {1}{R}{R}, and
+    /// Backslide turns it face down.
+    #[test]
+    fn a_face_down_tokens_morph_cost_is_judged_as_a_cards_is() {
+        cr!("702.37e", "111.3", "116.2b");
+        for (mountains, possible) in [(3, true), (2, false)] {
+            let mut t = TestGame::new(2);
+            t.lands(P0, "Island", 5);
+            let craghorn = t.battlefield(P0, "Battering Craghorn");
+            let copy = t.hand(P0, "Cackling Counterpart");
+            t.cast(P0, copy).target(craghorn).go();
+            t.resolve_all();
+            let token = t.g.permanents().find(|o| o.is_token()).unwrap().id;
+            let backslide = t.hand(P0, "Backslide");
+            t.cast(P0, backslide).target(token).go();
+            t.resolve_all();
+            t.lands(P0, "Mountain", mountains);
+            t.g.recompute();
+            t.g.turn.priority = Some(P0);
+            let turn = Action::Special(SpecialAction::TurnFaceUp { obj: token });
+            assert_eq!(t.g.legal_actions(P0).contains(&turn), possible);
+            let known = candidates(&t.g, P0);
+            assert!(known.iter().any(|c| c.action == turn && c.judged));
+            let found = check(&t.g, P0, &mut Summary::default());
+            assert!(found.is_empty(), "{mountains} Mountains");
+        }
+    }
+
     /// Wu Longbowman: "{T}: This creature deals 1 damage to any target. Activate only during your
     /// turn, before attackers are declared.", which is in the turn's first combat phase.
     #[test]
@@ -1796,6 +1827,31 @@ mod tests {
             assert_eq!(t.g.legal_actions(P0).contains(&cast), castable);
             assert_eq!(take(&t.g, P0, &cast, 0), (false, castable));
             assert!(check(&t.g, P0, &mut Summary::default()).is_empty());
+        }
+    }
+
+    /// Yume, Chronicler of Valor gives the first spell of its controller's turn assist: Hill
+    /// Giant ({3}{R}) can be cast with one Mountain if an opponent pays the rest, and an external
+    /// agent is offered it.
+    #[test]
+    fn a_spell_given_assist_is_tried_with_another_players_help() {
+        cr!("702.132a", "601.2g", "601.2h");
+        for (yume, theirs, castable) in [(true, 3, true), (true, 2, false), (false, 3, false)] {
+            let mut t = TestGame::new(2);
+            if yume {
+                t.battlefield(P0, "Yume, Chronicler of Valor");
+            }
+            t.lands(P0, "Mountain", 1);
+            t.lands(P1, "Swamp", theirs);
+            let card = t.hand(P0, "Hill Giant");
+            t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+            t.g.turn.priority = Some(P0);
+            let method = CastMethod::Normal;
+            let cast = Action::Cast { card, method };
+            assert_eq!(t.g.legal_actions(P0).contains(&cast), castable);
+            assert_eq!(take(&t.g, P0, &cast, 0), (false, castable));
+            assert_eq!(can_take(&t.g, P0, &cast), castable);
+            assert_eq!(check(&t.g, P0, &mut Summary::default()), []);
         }
     }
 }

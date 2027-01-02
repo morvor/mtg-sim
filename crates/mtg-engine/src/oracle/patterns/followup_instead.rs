@@ -27,19 +27,21 @@ thread_local! {
 /// The sentence reworded for the core patterns, if any rewording applies.
 fn reworded(l: &str) -> Option<String> {
     let mut t = l.to_string();
-    // "[effect] instead if [condition]".
+    // "[effect] instead if [condition]" → "If [condition], [effect] instead".
     if !t.starts_with("if ") {
         if let Some((x, c)) = t.rsplit_once(" instead if ") {
             if !c.contains(", ") {
-                t = format!("if {c}, instead {x}");
+                t = format!("if {c}, {x} instead");
             }
         }
     }
-    // "If [condition], [effect] instead" → "If [condition], instead [effect]".
+    // "If [condition], [effect] instead" → "If [condition], instead [effect]". (Not "you
+    // may [effect] instead": whoever declines that does the original, which "instead you
+    // may [effect]" leaves out.)
     if let Some(r) = t.strip_prefix("if ") {
         if let Some((c, x)) = r.split_once(", ") {
             if let Some(x) = x.strip_suffix(" instead") {
-                if !x.starts_with("instead ") {
+                if !x.starts_with("instead ") && !x.starts_with("you may ") {
                     t = format!("if {c}, instead {x}");
                 }
             }

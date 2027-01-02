@@ -993,6 +993,7 @@ fn show_and_tell_players_choose_in_turn_order_face_down_then_the_cards_enter_tog
         "Show and Tell",
         "The current player chooses first, then each other player chooses in turn order."
     );
+    release_note!("Show and Tell", "12a732da");
     supported("Show and Tell");
     let mut t = TestGame::new(3);
     t.custom(

@@ -6,6 +6,7 @@
 //! `docs/xmage-tests/README.md` says how to use it and what the index records.
 
 // (The syntax tree is whole; the translator reads the parts of it the tests need.)
+mod altered;
 #[allow(dead_code)]
 pub mod java;
 pub mod translate;
@@ -14,7 +15,7 @@ use crate::game_guard::{self, Failed, Progress};
 use crate::scenario::ask::brief;
 use crate::scenario::run::{play, Loose};
 use crate::scenario::Scenario;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -30,13 +31,16 @@ enum Fate {
 
 const USAGE: &str =
     "usage: mtg-tools xmage-tests <checkout> [--only TEXT]... [--first N] [--jobs N] \
-[--game-timeout SECS] [--index] [--json] [--trace] [--report PATH]";
+[--game-timeout SECS] [--index] [--json] [--altered | --altered-answers] [--trace] \
+[--report PATH]";
 
 pub fn run(args: &[String]) {
     let mut only: Vec<String> = Vec::new();
     let mut checkout = None;
     let (mut first, mut jobs) = (usize::MAX, 2);
     let (mut index, mut json, mut trace, mut report) = (false, false, false, None);
+    // (Whether it's the answers that are.)
+    let mut altered = None;
     let mut it = args.iter();
     let limit = match args.iter().any(|a| a == "--game-timeout") {
         true => game_guard::limit_from_args(args),
@@ -56,6 +60,8 @@ pub fn run(args: &[String]) {
             "--report" => report = Some(PathBuf::from(value())),
             "--index" => index = true,
             "--json" => json = true,
+            "--altered" => altered = Some(false),
+            "--altered-answers" => altered = Some(true),
             "--trace" => trace = true,
             _ if a.starts_with("--") || checkout.is_some() => usage(),
             _ => checkout = Some(PathBuf::from(a)),
@@ -87,6 +93,10 @@ pub fn run(args: &[String]) {
         for (_, s) in &games {
             println!("{}", serde_json::to_string(s).unwrap_or_default());
         }
+        return;
+    }
+    if let Some(answers) = altered {
+        play_altered(games, answers, jobs, limit, trace);
         return;
     }
     let (res, details) = play_all(games, jobs, limit, trace);
@@ -146,12 +156,64 @@ pub fn run(args: &[String]) {
     }
     if index {
         let p = crate::repo_root().join("docs/xmage-tests/index.tsv");
-        if let Err(e) = write_index(&p, &fates) {
-            eprintln!("{}: {e}", p.display());
-            std::process::exit(1);
+        // (A file that can't be read may still have its tests.)
+        let known = src.tests.iter().map(|t| t.id.as_str()).collect();
+        let known = src.unparsed.is_empty().then_some(known);
+        match write_index(&p, &fates, known) {
+            Ok(gone) => {
+                for row in gone {
+                    println!("no longer in the checkout, dropped: {row}");
+                }
+            }
+            Err(e) => {
+                eprintln!("{}: {e}", p.display());
+                std::process::exit(1);
+            }
         }
         println!("wrote {}", p.display());
     }
+}
+
+/// Plays copies of the scenarios that pass, each with another expectation or answer
+/// (`altered.rs`), and lists those that pass too, with nothing more left open.
+fn play_altered(
+    games: Vec<(String, Scenario)>,
+    answers: bool,
+    jobs: usize,
+    limit: Duration,
+    trace: bool,
+) {
+    let (res, _) = play_all(games.clone(), jobs, limit, false);
+    let mut copies = Vec::new();
+    let mut open = BTreeMap::new();
+    for (id, s) in &games {
+        let Some(Fate::Passed(loose)) = res.get(id) else {
+            continue;
+        };
+        for (i, (what, s)) in altered::copies(s, answers).into_iter().enumerate() {
+            let id = format!("{id} [{i}] {what}");
+            open.insert(id.clone(), loose.len());
+            copies.push((id, s));
+        }
+    }
+    let n = copies.len();
+    let (res, details) = play_all(copies, jobs, limit, trace);
+    let unseen = res.iter().filter(|(k, f)| match f {
+        Fate::Failed(_) => false,
+        Fate::Passed(loose) => open.get(*k).is_none_or(|n| loose.len() <= *n),
+        Fate::Refused(_) => true,
+    });
+    let unseen: Vec<_> = unseen.collect();
+    for (k, f) in &unseen {
+        match f {
+            Fate::Refused(why) => println!("not noticed: {k} (not played: {why})"),
+            _ => println!("not noticed: {k}"),
+        }
+        if let Some(d) = details.get(*k).filter(|_| trace) {
+            print!("{d}");
+        }
+    }
+    println!("{n} altered copies, {} not noticed", unseen.len());
 }
 
 /// Plays the scenarios, each with a time limit.
@@ -240,9 +302,27 @@ const TRIAGED: &[&str] = &[
 /// game made no use of.
 const OPEN: &str = "open: ";
 
-/// Updates the index: `test, status, ref, note`.
-fn write_index(p: &Path, fates: &BTreeMap<String, Fate>) -> std::io::Result<()> {
+/// Updates the index: `test, status, ref, note`. The rows of tests that aren't among `known`
+/// (XMage removed or renamed them) are dropped and returned.
+fn write_index(
+    p: &Path,
+    fates: &BTreeMap<String, Fate>,
+    known: Option<BTreeSet<&str>>,
+) -> std::io::Result<Vec<String>> {
     let old = std::fs::read_to_string(p).unwrap_or_default();
+    let (new, gone) = updated_index(&old, fates, known);
+    if let Some(d) = p.parent() {
+        std::fs::create_dir_all(d)?;
+    }
+    std::fs::write(p, new)?;
+    Ok(gone)
+}
+
+fn updated_index(
+    old: &str,
+    fates: &BTreeMap<String, Fate>,
+    known: Option<BTreeSet<&str>>,
+) -> (String, Vec<String>) {
     let mut rows: BTreeMap<String, [String; 3]> = BTreeMap::new();
     for l in old.lines().skip(1) {
         let mut c = l.split('\t').map(str::to_string);
@@ -295,12 +375,49 @@ fn write_index(p: &Path, fates: &BTreeMap<String, Fate>) -> std::io::Result<()> 
             }
         }
     }
-    let mut s = String::from("test\tstatus\tref\tnote\n");
+    let (mut s, mut gone) = (String::from("test\tstatus\tref\tnote\n"), vec![]);
     for (id, [a, b, c]) in &rows {
-        s += &format!("{id}\t{a}\t{b}\t{c}\n");
+        let row = format!("{id}\t{a}\t{b}\t{c}\n");
+        match known.as_ref().is_none_or(|k| k.contains(id.as_str())) {
+            true => s += &row,
+            false => gone.push(row.trim_end().to_string()),
+        }
     }
-    if let Some(d) = p.parent() {
-        std::fs::create_dir_all(d)?;
+    (s, gone)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A row goes with its test; what a person wrote of one that fails stays, and of one that now
+    /// passes its test here.
+    #[test]
+    fn what_becomes_of_the_indexs_rows() {
+        let old = "test\tstatus\tref\tnote\n\
+                   A#gone\tpass\t\t\n\
+                   A#wrong\txmage-wrong\ttests/a.rs\twhy\n\
+                   A#mended\tengine-gap\ttests/b.rs\twhat\n\
+                   A#other\tpass\t\t\n";
+        let fates = BTreeMap::from([
+            ("A#wrong".to_string(), Fate::Failed("life".into())),
+            ("A#mended".into(), Fate::Passed(vec![])),
+            ("A#new".into(), Fate::Failed("life".into())),
+        ]);
+        let all = ["A#wrong", "A#mended", "A#other", "A#new"];
+        let (new, gone) = updated_index(old, &fates, Some(all.into()));
+        assert_eq!(gone, ["A#gone\tpass"]);
+        let rows: Vec<&str> = new.lines().skip(1).collect();
+        assert_eq!(
+            rows,
+            [
+                "A#mended\tpass\ttests/b.rs\twhat",
+                "A#new\tfail\t\tlife",
+                "A#other\tpass\t\t",
+                "A#wrong\txmage-wrong\ttests/a.rs\twhy",
+            ]
+        );
+        // (Not known which tests there are.)
+        assert!(updated_index(old, &fates, None).1.is_empty());
     }
-    std::fs::write(p, s)
 }

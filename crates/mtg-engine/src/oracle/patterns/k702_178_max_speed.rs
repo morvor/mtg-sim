@@ -4,12 +4,15 @@
 //! (CR 702.179e):
 //!
 //! - a static ability applies only while you have max speed;
-//! - an activated ability can be activated only while you have max speed;
+//! - an activated ability is one the object has only while you have max speed, so that
+//!   nothing can have it from the object otherwise (Marvin, Murderous Mimic; Agatha's Soul
+//!   Cauldron with a card exiled, on which the static ability doesn't function);
 //! - a triggered ability triggers only if you have max speed as its trigger event occurs
 //!   (it isn't an intervening "if" clause, so it isn't checked again on resolution).
 //!
-//! The granted ability keeps the zones it functions from (CR 702.178b): "Max speed —
-//! {3}, Exile this card from your graveyard: Draw a card." works from the graveyard.
+//! The granted ability keeps the zones it functions from, and the static ability that grants it
+//! functions from them too (CR 702.178b): "Max speed — {3}, Exile this card from your
+//! graveyard: Draw a card." works from the graveyard.
 
 use super::{AbilityPattern, EffectPattern};
 use crate::ability::*;
@@ -34,7 +37,16 @@ fn gated(a: &Ability, text: &str) -> Option<Ability> {
     let mut def = (**a).clone();
     match &mut def.kind {
         AbilityKind::Static(s) => s.condition = Some(and_max_speed(s.condition.take())),
-        AbilityKind::Activated(act) => act.condition = Some(and_max_speed(act.condition.take())),
+        AbilityKind::Activated(act) => {
+            let mut grant = StaticAbility::new(StaticEffect::Continuous {
+                affected: Filter::Source,
+                mods: vec![Modification::AddAbility(a.clone())],
+            });
+            grant.condition = Some(Condition::MaxSpeed);
+            grant.zone = act.zone;
+            def.uid = next_ability_uid();
+            def.kind = AbilityKind::Static(grant);
+        }
         AbilityKind::Triggered(t) => {
             t.trigger = TriggerCond::Where {
                 trigger: Box::new(t.trigger.clone()),

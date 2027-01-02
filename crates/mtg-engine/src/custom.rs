@@ -629,6 +629,10 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) {
     if crate::scry_rules::custom_effect(g, name, ctx) {
         return;
     }
+    if name == crate::keyword_actions::HAS_INVESTIGATED {
+        crate::keyword_actions::investigated(g, ctx.controller);
+        return;
+    }
     // "named-token:N:Name": create N tokens by name (CR 111.11).
     if let Some(spec) = name.strip_prefix("named-token:") {
         crate::tokens::create_named_tokens(g, spec, ctx);

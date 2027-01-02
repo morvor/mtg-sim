@@ -1,6 +1,7 @@
 //! CR 612: text-changing effects (and layer 3, CR 613.1c).
 
 use crate::r609_common::*;
+use crate::r730_merging::mutate_with;
 use mtg_engine::ability::*;
 use mtg_engine::keywords::{Keyword, KeywordKind};
 use mtg_engine::object::*;
@@ -279,15 +280,19 @@ fn token_names_that_are_creature_types_can_change() {
     assert!(t.named_on_battlefield("Squirrel").is_empty());
 }
 
-fn aura_granting(name: &str, mods: Vec<Modification>) -> CardDef {
+fn aura_granting(name: &str, text: &str, mods: Vec<Modification>) -> CardDef {
     let mut enchant = Keyword::new(KeywordKind::Enchant);
     enchant.filter = Some(Filter::creature());
+    let grant = StaticEffect::Continuous {
+        affected: Filter::AttachedToSource,
+        mods,
+    };
     let mut d = permanent(
         name,
         &[CardType::Enchantment],
         vec![
             AbilityDef::new(AbilityKind::Keyword(enchant), "Enchant creature"),
-            continuous(Filter::AttachedToSource, mods),
+            AbilityDef::new(AbilityKind::Static(StaticAbility::new(grant)), text),
         ],
     );
     d.faces[0].chars.subtypes.push("Aura".into());
@@ -309,7 +314,11 @@ fn granted_abilities_are_not_changed() {
     prot.filter = Some(Filter::Color(Color::Black));
     let aura = t.custom(
         P0,
-        aura_granting("Ward of Night", vec![Modification::AddKeyword(prot)]),
+        aura_granting(
+            "Ward of Night",
+            "Enchanted creature has protection from black.",
+            vec![Modification::AddKeyword(prot)],
+        ),
         Zone::Battlefield,
     );
     assert!(t.g.attach(aura, Entity::Object(c)));
@@ -494,6 +503,51 @@ fn exchanging_text_boxes() {
     );
     t.recompute();
     assert!(has_kw(&t, flier, KeywordKind::Flying));
+}
+
+/// A permanent is without the rules text of a door that isn't unlocked (CR 709.5) and of the side
+/// of a flip card that it isn't using (CR 710.2, 731.2h), so another creature doesn't get it as
+/// they exchange text boxes.
+#[test]
+fn exchanging_text_boxes_with_a_permanent_without_a_part_of_its_card() {
+    cr!("612.5", "709.5", "710.2", "731.2h");
+    ruling!(
+        "Exchange of Words",
+        "Exchanging two creatures’ text boxes means that each one loses its rules text and replaces it with the rules text the other one had."
+    );
+    for room in [true, false] {
+        let mut t = TestGame::new(2);
+        let angel = t.battlefield(P1, "Serra Angel");
+        let (other, theirs) = if room {
+            // "Whenever one or more creatures you control deal combat damage to a player, draw a
+            // card." is the locked door's.
+            let pool = t.battlefield(P0, "Bottomless Pool // Locker Room");
+            assert!(mtg_engine::rooms::unlock(&mut t.g, pool, 0, P0));
+            t.battlefield(P0, "Opalescence");
+            (pool, vec!["When you unlock this door, return up to one"])
+        } else {
+            let akki = t.battlefield(P0, "Akki Lavarunner");
+            mutate_with(&mut t, P0, "Gemrazer", akki, true);
+            let gemrazer = ["Mutate", "Reach", "trample", "Whenever ~ mutates"];
+            let of_akki = ["Haste", "Whenever ~ deals damage to an opponent, flip it."];
+            (akki, [&gemrazer[..], &of_akki].concat())
+        };
+        t.g.recompute();
+        t.answer_targets(P0, &[Entity::Object(angel), Entity::Object(other)]);
+        t.enter(P0, "Exchange of Words");
+        t.settle();
+        t.resolve_all();
+        let texts = |id| -> Vec<&str> {
+            let abilities = t.obj(id).chars.abilities.iter();
+            abilities.map(|a| a.text.as_str()).collect()
+        };
+        assert_eq!(texts(other), ["Flying", "Vigilance"]);
+        let got = texts(angel);
+        assert_eq!(got.len(), theirs.len(), "{got:?}");
+        for (got, its) in got.iter().zip(&theirs) {
+            assert!(got.starts_with(its), "{got}");
+        }
+    }
 }
 
 #[test]

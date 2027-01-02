@@ -46,7 +46,7 @@ fn bloodletter(s: &mut S, eff: EffectId, id: ObjectId) {
 
 /// P0's Ashiok, Wicked Manipulator: "If you would pay life while your library has at least that
 /// many cards in it, exile that many cards from the top of your library instead."
-fn ashiok(s: &mut S, eff: EffectId, id: ObjectId) {
+pub fn ashiok(s: &mut S, eff: EffectId, id: ObjectId) {
     s.bf(id, P0, chars("Ashiok, Wicked Manipulator", &[Planeswalker]));
     s.eff(
         Effect::static_ability(

@@ -44,6 +44,11 @@ fn asked(t: &TestGame, from: usize) -> Vec<Asked> {
 fn you_may_move_a_counter_isnt_offered_when_it_cant_be_moved() {
     cr!("122.5", "608.2d", "702.58a");
     interp!("impossible-choice-options-not-offered");
+    interp!("moving-all-counters-needs-each-to-be-movable");
+    ruling!(
+        "The Ozolith",
+        "You can't move only some of the counters from The Ozolith onto the target creature."
+    );
     ruling!(
         "The Ozolith",
         "If The Ozolith leaves the battlefield after the last ability triggers but before it resolves, you can't move any counters from it onto the target creature."
@@ -85,8 +90,8 @@ fn you_may_move_a_counter_isnt_offered_when_it_cant_be_moved() {
     // may move all counters from The Ozolith onto target creature."
     supported("The Ozolith");
     supported("Blightbeetle");
-    // Whether it leaves, and whether the creature can't have +1/+1 counters (Blightbeetle): a
-    // flying counter can be moved all the same.
+    // Whether it leaves, and whether the creature can't have +1/+1 counters (Blightbeetle): then the
+    // flying counters alone can't be moved either ("You can't move only some of the counters").
     for (leaves, beetle) in [(false, false), (true, false), (false, true)] {
         let mut t = TestGame::new(2);
         let ozolith = t.battlefield(P0, "The Ozolith");
@@ -108,13 +113,14 @@ fn you_may_move_a_counter_isnt_offered_when_it_cant_be_moved() {
         let from = t.asked().len();
         t.answer_yes(P0, true);
         t.resolve();
-        let want = if leaves { vec![] } else { vec![Asked::May] };
+        let can = !leaves && !beetle;
+        let want = if can { vec![Asked::May] } else { vec![] };
         assert_eq!(asked(&t, from), want, "{leaves} {beetle}");
         let on = |t: &TestGame, id| (t.counters(id, PLUS1), t.counters(id, "flying"));
         let (left, moved) = match (leaves, beetle) {
             (true, _) => ((0, 0), (0, 0)),
             (false, false) => ((0, 0), (2, 2)),
-            (false, true) => ((2, 0), (0, 2)),
+            (false, true) => ((2, 2), (0, 0)),
         };
         assert_eq!(on(&t, bears), moved, "{leaves} {beetle}");
         if !leaves {

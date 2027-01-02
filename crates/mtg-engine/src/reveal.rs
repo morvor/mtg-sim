@@ -3,9 +3,11 @@
 //! * A revealed card stays in its zone (CR 701.20b); it stays revealed only as long as
 //!   necessary (CR 701.20a): a card revealed while a spell or ability is being cast,
 //!   activated, or resolving (to pay a cost, or by its effect) is revealed until that
-//!   spell or ability leaves the stack; a card whose revealing caused a triggered ability
-//!   to trigger stays revealed until that ability leaves the stack (or isn't put on the
-//!   stack). A card that changes zones is a new object and isn't revealed.
+//!   spell or ability leaves the stack, and one revealed by what a replacement effect has
+//!   happen instead of an event until that's done ([`until_done`]); a card whose revealing
+//!   caused a triggered ability to trigger stays revealed until that ability leaves the stack
+//!   (or isn't put on the stack). A card that changes zones is a new object and isn't
+//!   revealed.
 //! * A card revealed from an opening hand remains revealed until the first turn begins (CR
 //!   103.6b).
 //! * A card that's already revealed may be revealed again (CR 701.20c).
@@ -40,11 +42,34 @@ pub struct Revealed {
     /// It was revealed from an opening hand: it stays revealed until the first turn begins
     /// (CR 103.6b).
     pub opening_hand: bool,
+    /// It was revealed by instructions that aren't those of a spell or ability on the stack
+    /// ([`until_done`]), and stays revealed until they're done (CR 701.20a): how many such
+    /// instructions were being carried out then, each inside the one before.
+    pub inside: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct RevealState {
     pub revealed: Vec<Revealed>,
+    /// How many instructions are being carried out in [`until_done`], each inside the one
+    /// before.
+    inside: u32,
+}
+
+/// Carries out, with `f`, instructions that aren't those of a spell or ability on the stack:
+/// what a replacement effect has happen instead of an event, or after it. The cards they reveal
+/// stay revealed until they're done (CR 701.20a), so that the other players see the card they
+/// may pay for (Zur's Weirding), and the cards put on the bottom of the library are new objects
+/// (CR 701.20d; Abundance).
+pub(crate) fn until_done<R>(g: &mut Game, f: impl FnOnce(&mut Game) -> R) -> R {
+    g.reveals.inside += 1;
+    let done = f(g);
+    g.reveals.inside -= 1;
+    let outer = g.reveals.inside;
+    for r in &mut g.reveals.revealed {
+        r.inside = r.inside.filter(|n| *n <= outer);
+    }
+    done
 }
 
 /// The spell or ability being cast, activated, or resolved in `ctx`, if any.
@@ -83,6 +108,7 @@ fn show(
     // Forget reveals that have ended (the new ones may be kept by a triggered ability
     // that's about to trigger on them).
     prune(g);
+    let inside = (stack_obj.is_none() && g.reveals.inside > 0).then_some(g.reveals.inside);
     for c in cards {
         if !g.is_live(*c) {
             continue;
@@ -93,6 +119,7 @@ fn show(
             by: p,
             stack_obj,
             opening_hand,
+            inside,
         });
         g.emit(Event::Custom {
             name: SmolStr::new(REVEALED),
@@ -129,7 +156,8 @@ fn still_revealed(g: &Game, r: &Revealed) -> bool {
         .stack_obj
         .is_some_and(|s| g.is_live(s) && g.obj(s).zone == Zone::Stack);
     let before_the_first_turn = r.opening_hand && g.turn.stage == Stage::PreGame;
-    on_stack || before_the_first_turn || trigger_pending_for(g, r.card)
+    let being_done = r.inside.is_some();
+    on_stack || before_the_first_turn || being_done || trigger_pending_for(g, r.card)
 }
 
 /// Forgets reveals that have ended.

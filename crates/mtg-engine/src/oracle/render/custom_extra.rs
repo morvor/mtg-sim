@@ -778,6 +778,19 @@ impl Renderer<'_> {
         if let Some(r) = self.countered_source(v) {
             return Some(r);
         }
+        // "Destroy all lands. Creatures destroyed this way can't be regenerated."
+        if let [Effect::Store {
+            var: crate::ability::vars::NOT_REGENERATED,
+            sel: Sel::All(Filter::And(f)),
+        }, destroy @ Effect::Destroy { .. }, ..] = v
+        {
+            if let Some(Filter::Type(t)) = f.last() {
+                let e = self.effect(destroy);
+                let those = capitalize(&plural(t.word()));
+                let ban = format!("{those} destroyed this way can't be regenerated");
+                return Some((format!("{e}. {ban}"), 2));
+            }
+        }
         // "You may look at and play those cards for as long as they remain exiled."
         if let [Effect::Custom(n), next, ..] = v {
             if n.as_str() == crate::zones::MAY_LOOK_AT_EXILED {
@@ -1089,8 +1102,9 @@ impl Renderer<'_> {
 impl Renderer<'_> {
     /// "Counter target activated ability. If a permanent's ability is countered this way,
     /// destroy that permanent." / "That permanent's activated abilities can't be
-    /// activated this turn.": the source of the targeted ability remembered before it's
-    /// countered, then "that permanent".
+    /// activated this turn." / "... and destroy that artifact if it's on the battlefield",
+    /// whether or not the ability was countered: the source of the targeted ability
+    /// remembered before it's countered, then "that permanent".
     fn countered_source(&mut self, v: &[Effect]) -> Option<(String, usize)> {
         let [Effect::Store {
             var,
@@ -1132,13 +1146,8 @@ impl Renderer<'_> {
             let n = self.noun(k, Num::One);
             with_article(&n)
         });
-        let destroys = matches!(
-            rest.first(),
-            Some(Effect::If {
-                cond: Condition::PrevHappened,
-                ..
-            })
-        );
+        let destroys =
+            matches!(rest.first(), Some(Effect::Destroy { what: Sel::Var(v), .. }) if v == var);
         let that = if destroys {
             "{alt:that permanent|that artifact}"
         } else {
@@ -1160,14 +1169,20 @@ impl Renderer<'_> {
                     ));
                 }
                 Some((
-                    format!(
-                        "{{alt:{c}. If a permanent's ability is countered this way, {e}|{c} and {e} if it's on the battlefield|if it's on the battlefield, {c} and {e}}}"
-                    ),
+                    format!("{c}. If a permanent's ability is countered this way, {e}"),
                     3,
                 ))
             }
             Some(next) => {
                 let e = self.effect(next);
+                if destroys {
+                    return Some((
+                        format!(
+                            "{{alt:{c} and {e} if it's on the battlefield|if it's on the battlefield, {c} and {e}}}"
+                        ),
+                        3,
+                    ));
+                }
                 Some((format!("{c}. {e}"), 3))
             }
             None => None,

@@ -1058,6 +1058,25 @@ impl AttackRules {
     }
 }
 
+/// The least N of the effects that say that no more than N creatures can attack (or block) each
+/// combat, as `limit` reads them, for a declaration of some of `creatures` (one player's, or one
+/// team's). Creatures out of range of the player whose effect it is aren't limited (CR 801.10).
+fn most_together(
+    g: &Game,
+    creatures: impl Iterator<Item = ObjectId> + Clone,
+    limit: impl Fn(&Restriction) -> Option<u32>,
+) -> Option<usize> {
+    use crate::multiplayer::range::sees_object;
+    g.all_restrictions()
+        .iter()
+        .filter_map(|(src, by, r, _)| {
+            let n = limit(r)?;
+            let limited = creatures.clone().any(|c| sees_object(g, *by, *src, c));
+            limited.then_some(n as usize)
+        })
+        .min()
+}
+
 fn attack_rules(g: &Game, options: &[(ObjectId, Vec<Entity>)]) -> AttackRules {
     let mut cant_alone = BTreeSet::new();
     for (c, _) in options {
@@ -1069,14 +1088,10 @@ fn attack_rules(g: &Game, options: &[(ObjectId, Vec<Entity>)]) -> AttackRules {
         }
     }
     let min_others = min_others(g, options.iter().map(|(c, _)| *c), true);
-    let max = g
-        .all_restrictions()
-        .iter()
-        .filter_map(|(_, _, r, _)| match r {
-            Restriction::MaxAttackers(n) => Some(*n as usize),
-            _ => None,
-        })
-        .min();
+    let max = most_together(g, options.iter().map(|(c, _)| *c), |r| match r {
+        Restriction::MaxAttackers(n) => Some(*n),
+        _ => None,
+    });
     let targets = options.iter().flat_map(|(_, ts)| ts).copied().collect();
     AttackRules {
         cant_alone,
@@ -2640,14 +2655,10 @@ fn block_rules(g: &Game, options: &[(ObjectId, Vec<ObjectId>)]) -> BlockRules {
                 .or_insert_with(|| g.max_blocked_by(*a));
         }
     }
-    let max = g
-        .all_restrictions()
-        .iter()
-        .filter_map(|(_, _, r, _)| match r {
-            Restriction::MaxBlockers(n) => Some(*n as usize),
-            _ => None,
-        })
-        .min();
+    let max = most_together(g, options.iter().map(|(b, _)| *b), |r| match r {
+        Restriction::MaxBlockers(n) => Some(*n),
+        _ => None,
+    });
     BlockRules {
         cant_alone,
         min_others: min_others(g, options.iter().map(|(b, _)| *b), false),
@@ -5646,12 +5657,14 @@ pub(crate) fn blocks_by_random_piles(
                 piles[i - 1].push(c);
             }
         }
-        g.emit(Event::Custom {
-            name: crate::piles::GROUPED_INTO_PILES.into(),
-            player: Some(p),
-            obj: source,
-            amount: 0,
-        });
+        if piles.iter().any(|x| !x.is_empty()) {
+            g.emit(Event::Custom {
+                name: crate::piles::GROUPED_INTO_PILES.into(),
+                player: Some(p),
+                obj: source,
+                amount: 0,
+            });
+        }
         let mut order: Vec<usize> = (0..k).collect();
         for i in (1..k).rev() {
             let j = g.random_range(0, i as u32) as usize;
@@ -5757,16 +5770,18 @@ pub fn left_right_piles(g: &mut Game, ctx: &mut Ctx) {
             .into_iter()
             .filter(|o| g.obj(*o).is_creature() && !g.obj(*o).has_keyword(KeywordKind::Flying))
             .collect();
+        if !ground.is_empty() {
+            g.emit(Event::Custom {
+                name: crate::piles::GROUPED_INTO_PILES.into(),
+                player: Some(p),
+                obj: src,
+                amount: 0,
+            });
+        }
         for c in ground {
             let i = side(g, p, c);
             piles[i].push(c);
         }
-        g.emit(Event::Custom {
-            name: crate::piles::GROUPED_INTO_PILES.into(),
-            player: Some(p),
-            obj: src,
-            amount: 0,
-        });
     }
     let you = ctx.controller;
     let attackers: Vec<ObjectId> = cs

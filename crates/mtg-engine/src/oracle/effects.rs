@@ -1720,6 +1720,7 @@ fn parse_simple_clause(l: &str, b: &mut Builder) -> Option<Effect> {
 
 /// "~ deals N damage to X", "~ deals damage equal to ... to X", divided damage.
 fn p_damage(l: &str, b: &mut Builder) -> Option<Effect> {
+    let (mentioned, targets) = (b.it.clone(), b.targets.len());
     let (src, rest): (Sel, String) = if let Some(r) = l.strip_prefix("~ deals ") {
         (Sel::This, r.to_string())
     } else if super::patterns::pronoun_groups::plural_pronoun(l).is_some() {
@@ -1802,6 +1803,19 @@ fn p_damage(l: &str, b: &mut Builder) -> Option<Effect> {
             super::patterns::damage_removal::other_than_damage_source(spec, &src);
         }
     }
+    // "Target creature you control deals damage equal to its power to that permanent."
+    // (Flourishing Grapple): to what was mentioned before it; to itself would be "to itself".
+    let to = match (&src, &to) {
+        (Sel::Target(s), Sel::Target(t))
+            if s == t
+                && *s as usize >= targets
+                && rest.starts_with("that ")
+                && !matches!(mentioned, Sel::None | Sel::This) =>
+        {
+            mentioned
+        }
+        _ => to,
+    };
     let to = other_than_subject(to, &src);
     Some(Effect::DealDamage {
         source: src,
@@ -2075,6 +2089,33 @@ fn p_exile(l: &str, b: &mut Builder) -> Option<Effect> {
     })
 }
 
+/// What an instruction about "[object] from your graveyard" moves: the object named, if
+/// that's where it is (CR 101.3). A target or a described group says so itself.
+pub(crate) fn in_your_graveyard(what: Sel) -> Sel {
+    let place = [
+        Filter::InZone(ZoneKind::Graveyard),
+        Filter::OwnedBy(PlayerRel::You),
+    ];
+    match what {
+        // "Return ~ from your graveyard to the battlefield": the object the source became
+        // (CR 400.7), not when another player controlled the source and it went to its
+        // owner's graveyard (CR 404.2), or when it was discarded into exile.
+        Sel::This => {
+            let own = Filter::Custom(SmolStr::new(
+                crate::kw::hand_graveyard_actions::SOURCE_OR_NEXT,
+            ));
+            Sel::All(Filter::and([vec![own], place.to_vec()].concat()))
+        }
+        // "Return it from your graveyard to ..." about a card an earlier instruction or
+        // the event put there: a card discarded with madness, or discarded or milled under
+        // Rest in Peace, is in exile.
+        Sel::Var(_) | Sel::TriggerObject | Sel::TriggerObjects => {
+            Sel::Matching(Box::new(what), Filter::and(place.to_vec()))
+        }
+        what => what,
+    }
+}
+
 /// "return target creature to its owner's hand", "return target creature card from your
 /// graveyard to your hand", "... to the battlefield [tapped [and attacking]]".
 fn p_return(l: &str, b: &mut Builder) -> Option<Effect> {
@@ -2082,17 +2123,8 @@ fn p_return(l: &str, b: &mut Builder) -> Option<Effect> {
     let (mut what, tail) = object_ref(r, b)?;
     let t = tail.trim();
     let from_your_graveyard = t.strip_prefix("from your graveyard").map(str::trim);
-    // "Return ~ from your graveyard to the battlefield": only if the card (the object the
-    // source became, CR 400.7) is in its controller's graveyard — not when another player
-    // controlled the source and it went to its owner's graveyard (CR 404.2).
-    if from_your_graveyard.is_some() && matches!(what, Sel::This) {
-        what = Sel::All(Filter::and(vec![
-            Filter::Custom(SmolStr::new(
-                crate::kw::hand_graveyard_actions::SOURCE_OR_NEXT,
-            )),
-            Filter::InZone(ZoneKind::Graveyard),
-            Filter::OwnedBy(PlayerRel::You),
-        ]));
+    if from_your_graveyard.is_some() {
+        what = in_your_graveyard(what);
     }
     let t = from_your_graveyard.unwrap_or(t);
     let t = t

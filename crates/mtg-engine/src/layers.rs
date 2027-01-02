@@ -106,6 +106,9 @@ struct LayerState {
     /// kept for keyword abilities granted by effects or keyword counters, and for the
     /// abilities derived from them, which share their timestamp.
     grants: FastMap<(ObjectId, u64), Timestamp>,
+    /// Timestamp of the last exchange that gave an object the text box it has (CR 612.5), and
+    /// so the abilities in it.
+    text_boxes: FastMap<ObjectId, Timestamp>,
     /// The abilities keywords stand for (see [`crate::keyword_impls::derived_by_keyword`]),
     /// memoized by the uids of an object's keyword abilities, and the latest ones of each
     /// object.
@@ -393,11 +396,41 @@ std::thread_local! {
     /// The controllers of permanents before the characteristics computation in progress.
     static CONTROL_BEFORE: std::cell::RefCell<Option<std::collections::BTreeMap<ObjectId, PlayerId>>> =
         const { std::cell::RefCell::new(None) };
+    /// See [`computations`].
+    static COMPUTED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times this thread has computed the characteristics of everything in a game: most
+/// of the work of a game, counted for tests of how much an action takes.
+pub fn computations() -> u64 {
+    COMPUTED.with(|n| n.get())
 }
 
 impl Game {
+    /// Whether an effect that applied in the layers just computed affects cards in libraries
+    /// ("creature cards you own that aren't on the battlefield", CR 611.3a), even one whose
+    /// ability was lost in a later layer (CR 613.6: Painter's Servant with Humility).
+    fn reaches_libraries(&self, st: &LayerState) -> bool {
+        st.started.keys().any(|key| match key {
+            EffKey::Static(..) => st.abilities.get(key).is_some_and(|a| {
+                matches!(&a.kind, AbilityKind::Static(s)
+                    if matches!(&s.effect, StaticEffect::Continuous { affected, .. }
+                        if mentions_library(affected)))
+            }),
+            EffKey::Resolved(i) => match &self.effects[*i].affected {
+                Affected::Filter(f) => mentions_library(f),
+                // ("Until end of turn, cards you own that aren't on the battlefield ...")
+                Affected::Objects(v) => v
+                    .iter()
+                    .any(|o| self.is_live(*o) && matches!(self.obj(*o).zone, Zone::Library(_))),
+            },
+            EffKey::KwCounter(..) => false,
+        })
+    }
+
     /// Objects whose characteristics are computed: every current object outside libraries
-    /// (library cards keep their printed characteristics).
+    /// (library cards keep their printed characteristics), and those in libraries while an
+    /// effect affects them ([`Game::reaches_libraries`]).
     pub fn live_objects(&self) -> Vec<ObjectId> {
         let mut v: Vec<ObjectId> =
             Vec::with_capacity(self.battlefield.len() + self.stack.len() + 32);
@@ -406,15 +439,6 @@ impl Game {
         v.extend(self.exile.iter().copied());
         v.extend(self.command.iter().copied());
         v.extend(self.ante.iter().copied());
-        // A static ability of a permanent that affects cards in libraries ("creature cards
-        // you own that aren't on the battlefield", CR 611.3a): libraries are recomputed.
-        let reaches_library = self.battlefield.iter().any(|id| {
-            self.obj(*id).chars.abilities.iter().any(|a| {
-                matches!(&a.kind, AbilityKind::Static(s)
-                    if matches!(&s.effect, StaticEffect::Continuous { affected, .. }
-                        if mentions_library(affected)))
-            })
-        });
         for p in &self.players {
             v.extend(p.hand.iter().copied());
             v.extend(p.graveyard.iter().copied());
@@ -424,7 +448,7 @@ impl Game {
             // a graveyard from anywhere").
             // Likewise the abilities keywords stand for (devoid's).
             v.extend(p.library.iter().copied().filter(|id| {
-                if reaches_library {
+                if self.libraries_reached {
                     return true;
                 }
                 let base = &self.obj(*id).base.abilities;
@@ -519,7 +543,7 @@ impl Game {
 
     /// How many effects from resolved spells and abilities exist, and how many objects
     /// they're locked to: what `expire_dependent_effects` can change.
-    fn dependent_effects_shape(&self) -> (usize, usize, usize, usize, usize, usize) {
+    pub(crate) fn dependent_effects_shape(&self) -> (usize, usize, usize, usize, usize, usize) {
         let locked: usize = self
             .effects
             .iter()
@@ -546,7 +570,7 @@ impl Game {
     }
 
     fn compute_characteristics_now(&mut self, side_effects: bool) {
-        let live = self.live_objects();
+        COMPUTED.with(|n| n.set(n.get() + 1));
         let prev_controllers: Vec<(ObjectId, PlayerId)> = self
             .battlefield
             .iter()
@@ -557,236 +581,14 @@ impl Game {
         let outer_controllers =
             CONTROL_BEFORE.with(|c| c.replace(Some(prev_controllers.iter().copied().collect())));
 
-        // Layer 0: printed values.
-        for id in &live {
-            let o = &mut self.objects[id.0 as usize];
-            o.chars = o.base.clone();
-            o.copiable_changes = None;
-            o.controller = o.base_controller;
-        }
-        // Face-up planes and phenomena are controlled by the planar controller (CR 901.6).
-        crate::planechase::apply_planar_control(self);
-        // The card's halves, faces and alternative characteristics are part of the
-        // copiable values (CR 709.5b, 716.2b, 721.2b, 723.2b).
-        crate::card::mark_printed(self, &live);
-        // Prototyped spells and permanents (CR 719.3b).
-        crate::kw::prototype::prototyped_characteristics(self, &live);
-
-        // Layer 1a: copy effects (CR 707), in timestamp order: those of resolved spells
-        // and abilities, and those of static abilities (`static_copy.rs`).
-        let static_copies = crate::static_copy::collect(self, &live);
-        // (Those of one timestamp in the order they were made, whatever the order of the list.)
-        let mut copy_effects: Vec<(Timestamp, bool, u32, usize)> = self
-            .effects
-            .iter()
-            .enumerate()
-            .filter(|(_, e)| e.layer1.is_some())
-            .map(|(i, e)| (e.timestamp, false, e.id, i))
-            .chain(
-                static_copies
-                    .iter()
-                    .enumerate()
-                    .map(|(i, c)| (c.timestamp, true, c.source.0, i)),
-            )
-            .collect();
-        copy_effects.sort();
-        for (_, is_static, _, i) in copy_effects {
-            if is_static {
-                let c = &static_copies[i];
-                let eff_id = crate::static_copy::link_effect_id(c.source);
-                for t in &c.affected {
-                    if self.is_live(*t) {
-                        self.apply_copy_values(
-                            *t,
-                            &c.values,
-                            &[],
-                            eff_id,
-                            Some(c.source),
-                            c.controller,
-                        );
-                    }
-                }
-                continue;
-            }
-            let eff = self.effects[i].clone();
-            let Affected::Objects(targets) = &eff.affected else {
-                continue;
-            };
-            let Some(layer1) = &eff.layer1 else {
-                continue;
-            };
-            let ctx = Ctx::new(eff.source, eff.controller);
-            for t in targets {
-                if !self.is_live(*t) {
-                    continue;
-                }
-                let before = || self.objects[t.0 as usize].chars.clone();
-                let c = match layer1 {
-                    Layer1::Copy { values, exceptions } => {
-                        let (id, source) = (eff.id, eff.source);
-                        self.apply_copy_values(*t, values, exceptions, id, source, eff.controller);
-                        continue;
-                    }
-                    Layer1::Copiable(mods) => {
-                        let (before, mut c) = (before(), before());
-                        for m in mods {
-                            apply_mod(&mut c, m, self, &ctx, *t);
-                        }
-                        drop_ungainable_subtypes(&mut c, &before);
-                        c
-                    }
-                    Layer1::FaceExceptions(mods) => {
-                        self.with_copy_exceptions(before(), mods, &ctx, *t, None)
-                    }
-                };
-                let o = &mut self.objects[t.0 as usize];
-                o.chars = c;
-                let made = o.copiable_changes.get_or_insert_default();
-                made.changes.push(layer1.clone());
-            }
-        }
-
-        // Layer 1b: face-down (CR 708.2). A card exiled face down has no characteristics
-        // (CR 406.3a).
-        for id in &live {
-            if self.obj(*id).face_down {
-                let fd = if self.obj(*id).zone == Zone::Exile {
-                    Characteristics {
-                        rules_text: std::sync::Arc::from(""),
-                        ..Default::default()
-                    }
-                } else {
-                    let mut fd = crate::facedown::face_down_characteristics(self, *id);
-                    self.apply_face_down_listed(&mut fd, *id);
-                    fd
-                };
-                self.objects[id.0 as usize].chars = fd;
-            }
-        }
-        for id in &live {
-            let o = &mut self.objects[id.0 as usize];
-            o.copiable = o.chars.clone();
-        }
-        // Locked halves of Rooms (CR 709.5), by each permanent's own designations.
-        crate::rooms::apply_locks(self, &live);
-
-        // Layers 2–7.
-        let mut st = LayerState::new(&live);
-        for layer in [
-            Layer::L2Control,
-            Layer::L3Text,
-            Layer::L4Type,
-            Layer::L5Color,
-            Layer::L6Ability,
-            Layer::L7aCda,
-            Layer::L7bSet,
-            Layer::L7cModify,
-            Layer::L7dSwitch,
-        ] {
-            if layer == Layer::L7cModify {
-                // CR 208.5: a creature with no value for its power or toughness has 0, so
-                // counters and modifications apply to 0 (e.g. an equipped planeswalker
-                // that became a creature, CR 702.6e).
-                for id in &live {
-                    let o = &mut self.objects[id.0 as usize];
-                    if o.chars.is(CardType::Creature) {
-                        o.chars.power.get_or_insert(0);
-                        o.chars.toughness.get_or_insert(0);
-                    }
-                    // CR 208.4b: base power and toughness are the values after layers
-                    // 7a and 7b, before modifications and counters.
-                    o.base_pt = (o.chars.power, o.chars.toughness);
-                }
-                self.apply_pt_counters(&live);
-            }
-            self.apply_layer(layer, &live, &mut st);
-            if layer == Layer::L3Text {
-                // Text changes keywords make on their own spells (overload, CR 702.96c).
-                crate::kw::spell_text_changes(self, &live);
-            }
-            if layer == Layer::L2Control {
-                // CR 313.5, 314.5, 315.6: vanguards, schemes and conspiracies are
-                // controlled by their owners.
-                crate::variants::command_cards_controlled_by_owners(self, &live);
-            }
-            if layer == Layer::L4Type {
-                // CR 205.3d: an object has only the subtypes that correspond to its card
-                // types. A creature type an effect gave it ("It's a Phyrexian in addition
-                // to its other types") is gone while it isn't a creature, and back when it
-                // is one again (Terror of Towashi rulings).
-                for id in &live {
-                    let c = &mut self.objects[id.0 as usize].chars;
-                    let types = c.card_types;
-                    if c.subtypes.iter().any(|s| !subtype_still_valid(s, types)) {
-                        c.subtypes.retain(|s| subtype_still_valid(s, types));
-                    }
-                    // The same for "every creature type" (changeling).
-                    if !types.contains(CardType::Creature) && !types.contains(CardType::Kindred) {
-                        c.all_creature_types = false;
-                    }
-                }
-                // CR 305.6: basic land types have intrinsic mana abilities. They're
-                // determined by the object's types after layer 4 (CR 305.7) and can be
-                // removed by layer 6 effects.
-                for id in &live {
-                    let o = &self.objects[id.0 as usize];
-                    // CR 310.12b: likewise a Siege's intrinsic ability.
-                    let siege = crate::battle::intrinsic_abilities(&o.chars);
-                    self.objects[id.0 as usize].chars.abilities.extend(siege);
-                    let o = &self.objects[id.0 as usize];
-                    if !o.chars.is_land() {
-                        continue;
-                    }
-                    let extra: Vec<Ability> = o
-                        .chars
-                        .subtypes
-                        .iter()
-                        .filter_map(|s| intrinsic_mana_ability(s))
-                        .collect();
-                    self.objects[id.0 as usize].chars.abilities.extend(extra);
-                }
-                // CR 804.2: with the deploy creatures option, each creature has the deploy
-                // ability.
-                crate::multiplayer::deploy::grant(self, &live);
-            }
-            if layer == Layer::L6Ability {
-                self.apply_cant_have(&live, &mut st);
-                // Keywords bring the abilities they stand for (CR 702.1). Their static
-                // abilities' effects in layers 2–6 have already been applied (see
-                // `derived_statics`); from layer 7 on they're among the object's abilities.
-                for id in &live {
-                    let Some(derived) = keyword_derived(self, *id, &mut st) else {
-                        continue;
-                    };
-                    for (kw, a) in derived.iter() {
-                        share_keyword_timestamp(&mut st, *id, *kw, a.uid);
-                    }
-                    self.objects[id.0 as usize]
-                        .chars
-                        .abilities
-                        .extend(derived.iter().map(|(_, a)| a.clone()));
-                }
-            }
-        }
-        // CR 208.3, 302.4, 301.7a: power and toughness are characteristics only creatures
-        // have; a noncreature permanent has none, even with a printed power and toughness
-        // (such as a Vehicle). Likewise loyalty is a characteristic only planeswalkers have
-        // (CR 306.5) and defense one only battles have (CR 310.4).
-        for id in &live {
-            let o = &mut self.objects[id.0 as usize];
-            if o.zone != Zone::Battlefield {
-                continue;
-            }
-            if !o.chars.is(CardType::Creature) {
-                o.chars.power = None;
-                o.chars.toughness = None;
-            }
-            if !o.chars.is(CardType::Planeswalker) {
-                o.chars.loyalty = None;
-            }
-            if !o.chars.is(CardType::Battle) {
-                o.chars.defense = None;
-            }
+        let mut live = self.live_objects();
+        let mut st = self.apply_layers(&live);
+        // What affects cards in libraries is known only now. They're computed for as long as
+        // something does, and once more, as printed, when nothing does any longer.
+        let reached = self.reaches_libraries(&st);
+        if !std::mem::replace(&mut self.libraries_reached, reached) && reached {
+            live = self.live_objects();
+            st = self.apply_layers(&live);
         }
 
         CONTROL_BEFORE.with(|c| c.replace(outer_controllers));
@@ -828,6 +630,10 @@ impl Game {
         if side_effects && crate::kw::soulbond::update_pairs(self, &control_changed) {
             return self.compute_characteristics_now(true);
         }
+        // CR 702.158b: sector designations are lost with the last space sculptor.
+        if side_effects {
+            crate::kw::space_sculptor::lose_sectors(self);
+        }
         // CR 704.5k: how long each permanent has had the world supertype (a card in another
         // zone isn't a permanent; a new object starts counting afresh). Hypothetical
         // computations don't start the clock.
@@ -845,7 +651,7 @@ impl Game {
         crate::zones::outside_game_characteristics(self);
         // CR 113.7a, 702.26b: phased-out permanents keep their last known information.
         crate::kw::phasing::as_it_last_existed(self);
-        self.collect_statics();
+        self.collect_statics(&st);
         self.compute_player_effects();
         if side_effects {
             // CR 401.5: the revealed top cards of libraries.
@@ -853,15 +659,277 @@ impl Game {
         }
     }
 
+    /// Gives each of `live` the characteristics it has after all the layers (CR 613.1), starting
+    /// from what's printed on it, and returns what was worked out on the way.
+    fn apply_layers(&mut self, live: &[ObjectId]) -> LayerState {
+        // Layer 0: printed values.
+        for id in live {
+            let o = &mut self.objects[id.0 as usize];
+            o.chars = o.base.clone();
+            o.copiable_changes = None;
+            o.controller = o.base_controller;
+        }
+        // Face-up planes and phenomena are controlled by the planar controller (CR 901.6).
+        crate::planechase::apply_planar_control(self);
+        // The card's halves, faces and alternative characteristics are part of the
+        // copiable values (CR 709.5b, 716.2b, 721.2b, 723.2b).
+        crate::card::mark_printed(self, live);
+        // Prototyped spells and permanents (CR 719.3b).
+        crate::kw::prototype::prototyped_characteristics(self, live);
+
+        // Layer 1a: copiable effects (CR 613.2a), in timestamp order: the copy effects (CR
+        // 707) of resolved spells and abilities, those of static abilities (`static_copy.rs`),
+        // and what merging with other objects makes of a permanent (CR 731.2a).
+        let static_copies = crate::static_copy::collect(self, live);
+        let merges = crate::merge::merges(self, live);
+        #[derive(PartialEq, Eq, PartialOrd, Ord)]
+        enum Origin {
+            Effect,
+            Static,
+            Merge,
+        }
+        // (Those of one timestamp in the order they were made, whatever the order of the list.)
+        let mut copiable_effects: Vec<(Timestamp, Origin, u32, usize)> = self
+            .effects
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.layer1.is_some())
+            .map(|(i, e)| (e.timestamp, Origin::Effect, e.id, i))
+            .chain(
+                static_copies
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| (c.timestamp, Origin::Static, c.source.0, i)),
+            )
+            .chain(
+                merges
+                    .iter()
+                    .enumerate()
+                    .map(|(i, m)| (m.at, Origin::Merge, m.component.0, i)),
+            )
+            .collect();
+        copiable_effects.sort();
+        for (at, origin, _, i) in copiable_effects {
+            if origin == Origin::Merge {
+                crate::merge::apply_merge(self, &merges[i]);
+                continue;
+            }
+            if origin == Origin::Static {
+                let c = &static_copies[i];
+                let eff_id = crate::static_copy::link_effect_id(c.source);
+                for t in &c.affected {
+                    if self.is_live(*t) {
+                        self.apply_copy_values(
+                            *t,
+                            &c.values,
+                            &[],
+                            (eff_id, at),
+                            Some(c.source),
+                            c.controller,
+                        );
+                        crate::merge::cover_copy(self, *t, at);
+                    }
+                }
+                continue;
+            }
+            let eff = self.effects[i].clone();
+            let Affected::Objects(targets) = &eff.affected else {
+                continue;
+            };
+            let Some(layer1) = &eff.layer1 else {
+                continue;
+            };
+            let ctx = Ctx::new(eff.source, eff.controller);
+            for t in targets {
+                if !self.is_live(*t) {
+                    continue;
+                }
+                let before = || self.objects[t.0 as usize].chars.clone();
+                let c = match layer1 {
+                    Layer1::Copy { values, exceptions } => {
+                        let (id, source) = ((eff.id, at), eff.source);
+                        self.apply_copy_values(*t, values, exceptions, id, source, eff.controller);
+                        crate::merge::cover_copy(self, *t, at);
+                        continue;
+                    }
+                    Layer1::Copiable(mods) => {
+                        let (before, mut c) = (before(), before());
+                        for m in mods {
+                            apply_mod(&mut c, m, self, &ctx, *t);
+                        }
+                        drop_ungainable_subtypes(&mut c, &before);
+                        c
+                    }
+                    Layer1::FaceExceptions(mods) => {
+                        self.with_copy_exceptions(before(), mods, &ctx, *t, None)
+                    }
+                };
+                let o = &mut self.objects[t.0 as usize];
+                o.chars = c;
+                let made = o.copiable_changes.get_or_insert_default();
+                made.changes.push(layer1.clone());
+                crate::merge::cover_copy(self, *t, at);
+            }
+        }
+
+        // Layer 1b: face-down (CR 708.2). A card exiled face down has no characteristics
+        // (CR 406.3a).
+        for id in live {
+            if self.obj(*id).face_down {
+                let fd = if self.obj(*id).zone == Zone::Exile {
+                    Characteristics {
+                        rules_text: std::sync::Arc::from(""),
+                        ..Default::default()
+                    }
+                } else {
+                    let mut fd = crate::facedown::face_down_characteristics(self, *id);
+                    self.apply_face_down_listed(&mut fd, *id);
+                    fd
+                };
+                self.objects[id.0 as usize].chars = fd;
+            }
+        }
+        for id in live {
+            let o = &mut self.objects[id.0 as usize];
+            o.copiable = o.chars.clone();
+        }
+        // The locked halves of Rooms (CR 709.5) and the sides of flip cards not in use (CR
+        // 710.2), by each permanent's own designations and status.
+        crate::card_parts::choose(self, live);
+
+        // Layers 2–7.
+        let mut st = LayerState::new(live);
+        for layer in [
+            Layer::L2Control,
+            Layer::L3Text,
+            Layer::L4Type,
+            Layer::L5Color,
+            Layer::L6Ability,
+            Layer::L7aCda,
+            Layer::L7bSet,
+            Layer::L7cModify,
+            Layer::L7dSwitch,
+        ] {
+            if layer == Layer::L7cModify {
+                // CR 208.5: a creature with no value for its power or toughness has 0, so
+                // counters and modifications apply to 0 (e.g. an equipped planeswalker
+                // that became a creature, CR 702.6e).
+                for id in live {
+                    let o = &mut self.objects[id.0 as usize];
+                    if o.chars.is(CardType::Creature) {
+                        o.chars.power.get_or_insert(0);
+                        o.chars.toughness.get_or_insert(0);
+                    }
+                    // CR 208.4b: base power and toughness are the values after layers
+                    // 7a and 7b, before modifications and counters.
+                    o.base_pt = (o.chars.power, o.chars.toughness);
+                }
+                self.apply_pt_counters(live);
+            }
+            self.apply_layer(layer, live, &mut st);
+            if layer == Layer::L3Text {
+                // Text changes keywords make on their own spells (overload, CR 702.96c).
+                crate::kw::spell_text_changes(self, live);
+                crate::text_change::note_rules_texts(self, live);
+            }
+            if layer == Layer::L2Control {
+                // CR 313.5, 314.5, 315.6: vanguards, schemes and conspiracies are
+                // controlled by their owners.
+                crate::variants::command_cards_controlled_by_owners(self, live);
+            }
+            if layer == Layer::L4Type {
+                // CR 205.3d: an object has only the subtypes that correspond to its card
+                // types. A creature type an effect gave it ("It's a Phyrexian in addition
+                // to its other types") is gone while it isn't a creature, and back when it
+                // is one again (Terror of Towashi rulings).
+                for id in live {
+                    let c = &mut self.objects[id.0 as usize].chars;
+                    let types = c.card_types;
+                    if c.subtypes.iter().any(|s| !subtype_still_valid(s, types)) {
+                        c.subtypes.retain(|s| subtype_still_valid(s, types));
+                    }
+                    // The same for "every creature type" (changeling).
+                    if !types.contains(CardType::Creature) && !types.contains(CardType::Kindred) {
+                        c.all_creature_types = false;
+                    }
+                }
+                // CR 305.6: basic land types have intrinsic mana abilities. They're
+                // determined by the object's types after layer 4 (CR 305.7) and can be
+                // removed by layer 6 effects.
+                for id in live {
+                    let o = &self.objects[id.0 as usize];
+                    // CR 310.12b: likewise a Siege's intrinsic ability.
+                    let siege = crate::battle::intrinsic_abilities(&o.chars);
+                    self.objects[id.0 as usize].chars.abilities.extend(siege);
+                    let o = &self.objects[id.0 as usize];
+                    if !o.chars.is_land() {
+                        continue;
+                    }
+                    let extra: Vec<Ability> = o
+                        .chars
+                        .subtypes
+                        .iter()
+                        .filter_map(|s| intrinsic_mana_ability(s))
+                        .collect();
+                    self.objects[id.0 as usize].chars.abilities.extend(extra);
+                }
+                // CR 804.2: with the deploy creatures option, each creature has the deploy
+                // ability.
+                crate::multiplayer::deploy::grant(self, live);
+            }
+            if layer == Layer::L6Ability {
+                self.apply_cant_have(live, &mut st);
+                // Keywords bring the abilities they stand for (CR 702.1). Their static
+                // abilities' effects in layers 2–6 have already been applied (see
+                // `derived_statics`); from layer 7 on they're among the object's abilities.
+                for id in live {
+                    let Some(derived) = keyword_derived(self, *id, &mut st) else {
+                        continue;
+                    };
+                    for (kw, a) in derived.iter() {
+                        share_keyword_timestamp(&mut st, *id, *kw, a.uid);
+                    }
+                    self.objects[id.0 as usize]
+                        .chars
+                        .abilities
+                        .extend(derived.iter().map(|(_, a)| a.clone()));
+                }
+            }
+        }
+        // CR 208.3, 302.4, 301.7a: power and toughness are characteristics only creatures
+        // have; a noncreature permanent has none, even with a printed power and toughness
+        // (such as a Vehicle). Likewise loyalty is a characteristic only planeswalkers have
+        // (CR 306.5) and defense one only battles have (CR 310.4).
+        for id in live {
+            let o = &mut self.objects[id.0 as usize];
+            if o.zone != Zone::Battlefield {
+                continue;
+            }
+            if !o.chars.is(CardType::Creature) {
+                o.chars.power = None;
+                o.chars.toughness = None;
+            }
+            if !o.chars.is(CardType::Planeswalker) {
+                o.chars.loyalty = None;
+            }
+            if !o.chars.is(CardType::Battle) {
+                o.chars.defense = None;
+            }
+        }
+        st
+    }
+
     /// Gives `t` the copiable values `values` of a copy effect (CR 707.2), with the
     /// effect's exceptions applied on top (CR 707.9b). `eff_id` identifies the effect for
-    /// the links between the abilities it gives (CR 607.5a).
+    /// the links between the abilities it gives (CR 607.5a); `at` is its timestamp, which the
+    /// effects of the static abilities it gives have too if it's later than the object
+    /// (CR 613.7a, [`GameObject::copied_at`]).
     fn apply_copy_values(
         &mut self,
         t: ObjectId,
         values: &Characteristics,
         exceptions: &[Modification],
-        eff_id: u32,
+        (eff_id, at): (u32, Timestamp),
         source: Option<ObjectId>,
         controller: PlayerId,
     ) {
@@ -878,7 +946,9 @@ impl Game {
         let v = self.copied_with_exceptions(v, exceptions, eff_id, &ctx, t, Some(own_color));
         let o = &mut self.objects[t.0 as usize];
         o.chars = v;
-        o.copiable_changes.get_or_insert_default().is_copy = true;
+        let made = o.copiable_changes.get_or_insert_default();
+        made.is_copy = true;
+        made.copied_at = (at > o.created_at).then_some(at);
     }
 
     /// The copiable values `v` of a copy effect with its exceptions applied, which are part of
@@ -1136,7 +1206,7 @@ impl Game {
             }),
             // Phasing out isn't leaving the battlefield (CR 702.26d).
             Duration::UntilSourceLeavesBattlefield => {
-                source.is_none_or(|s| !self.is_live(s) || self.obj(s).zone != Zone::Battlefield)
+                source.is_none_or(|s| crate::until::has_left_battlefield(self, s))
             }
             Duration::WhileYouControlSource => source.is_none_or(|s| {
                 !self.is_live(s)
@@ -1215,10 +1285,10 @@ impl Game {
             // Effects that started in an earlier layer whose source isn't among the objects
             // (none, as their sources are among them as they start).
             for key in std::mem::take(&mut cands.orphans) {
-                let EffKey::Static(src, uid) = key else {
+                let EffKey::Static(src, _) = key else {
                     continue;
                 };
-                let effect = self.started_candidate(layer, key, src, uid, st);
+                let effect = self.started_candidate(layer, key, src, st);
                 cands.of_orphans.extend(effect);
             }
         } else {
@@ -1280,7 +1350,7 @@ impl Game {
             st.abilities.insert(key, a.clone());
             effs.push(LayerEff {
                 key,
-                ts: self.static_timestamp(id, a.uid, st),
+                ts: self.static_timestamp(id, a, st),
                 cda: s.is_cda,
                 judged_by: judged_by(s, o.zone == Zone::Battlefield, layer),
                 changes: changed_by(mods, layer),
@@ -1289,13 +1359,13 @@ impl Game {
         // Effects that started in an earlier layer continue even if the ability generating
         // them was removed (CR 613.6).
         for key in started {
-            let EffKey::Static(src, uid) = *key else {
+            let EffKey::Static(src, _) = *key else {
                 continue;
             };
             if done.contains(key) || effs.iter().any(|e| e.key == *key) {
                 continue;
             }
-            if let Some(e) = self.started_candidate(layer, *key, src, uid, st) {
+            if let Some(e) = self.started_candidate(layer, *key, src, st) {
                 effs.push(e);
             }
         }
@@ -1339,7 +1409,6 @@ impl Game {
         layer: Layer,
         key: EffKey,
         src: ObjectId,
-        uid: u64,
         st: &LayerState,
     ) -> Option<LayerEff> {
         let a = st.abilities.get(&key)?;
@@ -1351,7 +1420,7 @@ impl Game {
         };
         has_layer_mod(mods, layer).then(|| LayerEff {
             key,
-            ts: self.static_timestamp(src, uid, st),
+            ts: self.static_timestamp(src, a, st),
             cda: s.is_cda,
             judged_by: judged_by(s, self.obj(src).zone == Zone::Battlefield, layer),
             changes: changed_by(mods, layer),
@@ -1414,17 +1483,27 @@ impl Game {
     }
 
     /// Timestamp order of a static ability's effect (CR 613.7a): the later of the
-    /// object's timestamp and the timestamp of the effect that granted the ability. When
-    /// the object gets a new timestamp, abilities it was granted keep their order after
-    /// its own abilities.
-    fn static_timestamp(&self, src: ObjectId, uid: u64, st: &LayerState) -> (Timestamp, Timestamp) {
-        let mut obj_ts = self.obj(src).timestamp;
+    /// object's timestamp and the timestamp of the effect that gave it the ability: one that
+    /// granted it, or else the exchange it has its text box from, or else the copy effect it
+    /// has its copiable values from ([`GameObject::copied_at`]). When the object gets a new
+    /// timestamp, those abilities keep their order after its own abilities and among
+    /// themselves.
+    fn static_timestamp(
+        &self,
+        src: ObjectId,
+        a: &AbilityDef,
+        st: &LayerState,
+    ) -> (Timestamp, Timestamp) {
+        let o = self.obj(src);
+        let mut obj_ts = o.timestamp;
         // A Room's door unlocked after the permanent entered (see `rooms::door_timestamp`).
-        if let Some(ts) = crate::rooms::door_timestamp(self, src, uid) {
+        if let Some(ts) = crate::rooms::door_timestamp(self, src, a) {
             obj_ts = obj_ts.max(ts);
         }
-        match st.grants.get(&(src, uid)) {
-            Some(g) => (obj_ts.max(*g), *g),
+        let granted = st.grants.get(&(src, a.uid));
+        let given = granted.or_else(|| st.text_boxes.get(&src)).copied();
+        match given.or_else(|| o.copied_at()) {
+            Some(g) => (obj_ts.max(g), g),
             None => (obj_ts, 0),
         }
     }
@@ -1854,7 +1933,7 @@ impl Game {
     }
 
     /// Applies an effect's modifications for `layer` to one object, recording the
-    /// timestamp of any ability it grants (CR 613.7a). "Can't have" modifications are
+    /// timestamp of the abilities it gives it (CR 613.7a). "Can't have" modifications are
     /// applied after all other layer 6 effects (see [`Game::apply_cant_have`]).
     #[allow(clippy::too_many_arguments)]
     fn apply_mods_to(
@@ -1884,6 +1963,9 @@ impl Game {
                     | Modification::AddKeywordsOf { .. }
                     | Modification::AddAbilitiesOf { .. }
             );
+            if !trial && matches!(m, Modification::SetText { .. }) {
+                st.text_boxes.insert(t, ts);
+            }
             if !trial && grants {
                 let after = self.obj(t).chars.abilities.len();
                 for k in before..after {
@@ -1947,6 +2029,7 @@ impl Game {
 
     /// +1/+1, -1/-1 and other P/T counters (CR 613.4c, 122.1a).
     fn apply_pt_counters(&mut self, live: &[ObjectId]) {
+        let honed = crate::counter_rules::honed_equipment(self);
         for id in live {
             let o = &self.objects[id.0 as usize];
             // CR 122.1a: counters on a creature, or on a creature card in a zone other than
@@ -1955,7 +2038,8 @@ impl Game {
                 continue;
             }
             let mut dp = if o.zone == Zone::Battlefield {
-                crate::counter_rules::hone_bonus(self, *id)
+                let mine = honed.iter().filter(|(on, _)| *on == Entity::Object(*id));
+                mine.map(|(_, n)| n).sum()
             } else {
                 0
             };
@@ -2041,8 +2125,9 @@ impl Game {
         }
     }
 
-    /// Collects functioning non-characteristic static abilities for rule queries.
-    fn collect_statics(&mut self) {
+    /// Collects functioning non-characteristic static abilities for rule queries. (`layers`: the
+    /// computation that gave the objects their abilities.)
+    fn collect_statics(&mut self, layers: &LayerState) {
         let mut st = ActiveStatics::default();
         let ids: Vec<ObjectId> = self.live_objects();
         for id in ids {
@@ -2113,7 +2198,13 @@ impl Game {
                 }
                 match &s.effect {
                     StaticEffect::Continuous { .. } => {}
-                    StaticEffect::Restriction(r) => st.restrictions.push((id, ctl, r.clone())),
+                    StaticEffect::Restriction(r) => {
+                        let mut r = r.clone();
+                        let mut ctx = Ctx::new(Some(id), ctl);
+                        ctx.link = a.link;
+                        crate::choices::bind_restriction(self, &mut r, &ctx);
+                        st.restrictions.push((id, ctl, r))
+                    }
                     StaticEffect::CostModifier(c) => {
                         crate::kw::offered_costs::collect(
                             &mut st.offered_alt_costs,
@@ -2125,8 +2216,8 @@ impl Game {
                         st.cost_modifiers.push((id, ctl, c.clone()))
                     }
                     StaticEffect::Replacement(r) => {
-                        st.replacements
-                            .push((id, ctl, o.timestamp, a.clone(), r.clone()))
+                        let (ts, _) = self.static_timestamp(id, a, layers);
+                        st.replacements.push((id, ctl, ts, a.clone(), r.clone()))
                     }
                     StaticEffect::PlayPermission(p) => st.play_permissions.push((
                         id,
@@ -2148,8 +2239,9 @@ impl Game {
                         once: false,
                     }),
                     other => {
-                        if let Some(ts) = crate::rooms::door_timestamp(self, id, a.uid) {
-                            st.other_ts.insert(st.other.len(), ts.max(o.timestamp));
+                        let ts = self.static_timestamp(id, a, layers);
+                        if ts != (o.timestamp, 0) {
+                            st.other_ts.insert(st.other.len(), ts);
                         }
                         st.other.push((id, ctl, other.clone()))
                     }
@@ -2253,9 +2345,17 @@ impl Game {
         // determined, in timestamp order; CR 613.11: rule-modifying effects such as
         // maximum hand size changes likewise apply in timestamp order.
         let n = self.players.len();
-        let mut ordered: Vec<(Timestamp, usize, PlayerId, PlayerModification, Ctx)> = Vec::new();
+        type Ordered = (
+            (Timestamp, Timestamp),
+            usize,
+            PlayerId,
+            PlayerModification,
+            Ctx,
+        );
+        let mut ordered: Vec<Ordered> = Vec::new();
         for (k, (src, ctl, e)) in self.statics.other.clone().into_iter().enumerate() {
-            let ts = (self.statics.other_ts.get(&k).copied()).unwrap_or(self.obj(src).timestamp);
+            let ts = (self.statics.other_ts.get(&k).copied())
+                .unwrap_or_else(|| (self.obj(src).timestamp, 0));
             let ctx = Ctx::new(Some(src), ctl);
             match e {
                 StaticEffect::PlayerEffect { affected, effect } => {
@@ -2285,7 +2385,7 @@ impl Game {
         for (k, e) in self.player_effects.clone().into_iter().enumerate() {
             let ctx = Ctx::new(e.source, e.controller);
             for p in e.players {
-                ordered.push((e.timestamp, base + k, p, e.effect.clone(), ctx.clone()));
+                ordered.push(((e.timestamp, 0), base + k, p, e.effect.clone(), ctx.clone()));
             }
         }
         ordered.sort_by_key(|(ts, k, ..)| (*ts, *k));
@@ -2636,7 +2736,7 @@ pub fn apply_mod(
         }
         Modification::FullTextOf(sel) => {
             if let Some(t) = g.eval_sel_objects(sel, ctx).first() {
-                crate::text_change::take_full_text(c, &g.obj(*t).base);
+                crate::text_change::take_full_text(g, c, _target, *t, ctx.source);
             }
         }
         Modification::AddText { abilities, text } => {
@@ -2695,11 +2795,13 @@ pub fn apply_mod(
             }
         }
         Modification::SetTypes { types, subtypes } => {
-            // CR 205.1a: the new card types replace the old ones, and the new subtypes
-            // replace the existing subtypes of their sets. The subtypes of the card types
-            // it no longer has go with them.
+            // CR 205.1a: the new card types replace the old ones, except that an instant or
+            // sorcery retains that type, and the new subtypes replace the existing subtypes
+            // of their sets. The subtypes of the card types it no longer has go with them.
             let before = c.card_types;
-            c.card_types = types.iter().copied().collect();
+            let kept = [CardType::Instant, CardType::Sorcery];
+            let kept = kept.into_iter().filter(|t| before.contains(*t));
+            c.card_types = types.iter().copied().chain(kept).collect();
             let replaced: Vec<SubtypeKind> =
                 subtypes.iter().flat_map(|s| subtype_kinds(s)).collect();
             c.subtypes.retain(|s| {
@@ -2750,7 +2852,7 @@ pub fn apply_mod(
             for t in ts {
                 c.subtypes.push(t.clone());
             }
-            c.abilities.clear();
+            c.lose_all_abilities();
         }
         Modification::AddChosenType => {
             // CR 607.2d / 607.5a: the type chosen for the effect's source, if any.
@@ -2771,7 +2873,7 @@ pub fn apply_mod(
                 c.subtypes
                     .retain(|s| !subtype_lists().land.contains(s.as_str()));
                 c.subtypes.push(t);
-                c.abilities.clear();
+                c.lose_all_abilities();
             }
         }
         Modification::SetColors(cs) => c.colors = *cs,
@@ -2909,7 +3011,7 @@ pub fn apply_mod(
             !matches!(&a.kind, AbilityKind::Keyword(kw)
                 if kw.kind == *kind && crate::keywords::has_quality(kw, quality.as_ref()))
         }),
-        Modification::RemoveAllAbilities => c.abilities.clear(),
+        Modification::RemoveAllAbilities => c.lose_all_abilities(),
         Modification::CantHaveKeyword(k) => c
             .abilities
             .retain(|a| !matches!(&a.kind, AbilityKind::Keyword(kw) if kw.kind == *k)),
@@ -3049,7 +3151,11 @@ pub(crate) fn copied_ability(a: &Ability, effect: u32) -> Ability {
     let mut g = m.lock().unwrap();
     g.entry((a.uid, effect))
         .or_insert_with(|| {
-            AbilityDef::with_link(a.kind.clone(), a.text.clone(), copied_link(a.link, effect))
+            std::sync::Arc::new(AbilityDef {
+                uid: crate::ability::next_ability_uid(),
+                link: copied_link(a.link, effect),
+                ..AbilityDef::clone(a)
+            })
         })
         .clone()
 }

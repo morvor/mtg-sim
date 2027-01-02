@@ -122,40 +122,6 @@ pub fn referent_rewording(c: &str) -> Option<String> {
     None
 }
 
-/// "Whenever you cast your first spell each turn, reveal the top card of your library.
-/// You may cast it without paying its mana cost if it's a spell with lesser mana value."
-/// (Rashmi, Eternities Crafter): lesser than the spell that triggered the ability (the
-/// card is checked as the spell it would be, as `conditional_followups` reads it). Read
-/// before the referent grammar, whose implicit comparison would be with "it" itself.
-pub fn lesser_than_triggering_spell(c: &str, b: &Builder) -> Option<Condition> {
-    let c = end(c.trim());
-    // "Whenever you cast your first spell each turn, reveal the top card of your library.
-    // You may cast it without paying its mana cost if it's a spell with lesser mana
-    // value." (Rashmi): lesser than the spell that triggered the ability (the card is
-    // checked as the spell it would be, as `conditional_followups` reads it).
-    for (p, cmp) in [
-        ("it's a card with lesser mana value", Cmp::Lt),
-        ("it's a spell with lesser mana value", Cmp::Lt),
-        ("it's a card with greater mana value", Cmp::Gt),
-        ("it's a spell with greater mana value", Cmp::Gt),
-    ] {
-        if c == p
-            && crate::oracle::raw_text()
-                .to_lowercase()
-                .starts_with("whenever you cast ")
-            && !matches!(b.it, Sel::This | Sel::TriggerSpell)
-            && !is_no_referent(&b.it)
-        {
-            return Some(Condition::Compare(
-                Value::ManaValueOf(Box::new(b.it.clone())),
-                cmp,
-                Value::ManaValueOf(Box::new(Sel::TriggerSpell)),
-            ));
-        }
-    }
-    None
-}
-
 /// [`parse_with`] when it adds no targets (conditions of the referent grammar,
 /// `conditions_referents::parse_condition_with`, never add targets).
 pub fn parse_without_targets(c: &str, b: &mut Builder) -> Option<Condition> {
@@ -605,17 +571,34 @@ fn any_of_those(c: &str, b: &mut Builder) -> Option<Condition> {
         return None;
     };
     let rest = rest.trim_start();
-    let pred = if let Some(x) = rest
+    let cond = if let Some(x) = rest
         .strip_prefix("have ")
         .or_else(|| rest.strip_prefix("has "))
     {
-        stat_list_equal(x)?
-    } else if rest == "attacked you" || rest == "is attacking you" || rest == "are attacking you" {
-        Filter::AttackingPlayer(PlayerRel::You)
+        // One that has left the battlefield: as it last existed there (CR 608.2h).
+        Condition::SelNonEmpty(Sel::Matching(Box::new(sel), stat_list_equal(x)?))
+    } else if rest == "attacked you" {
+        // In this combat, whatever has happened to it since.
+        Condition::Compare(
+            Value::EventsDuring(
+                HistoryWindow::ThisCombat,
+                Box::new(TriggerCond::AttacksRecipient {
+                    attacker: Filter::In(Box::new(sel)),
+                    recipient: DamageRecipient::Player(PlayerRel::You),
+                }),
+                Tally::Events,
+            ),
+            Cmp::Ge,
+            Value::c(1),
+        )
+    } else if rest == "is attacking you" || rest == "are attacking you" {
+        Condition::Exists(Filter::and(vec![
+            Filter::In(Box::new(sel)),
+            Filter::AttackingPlayer(PlayerRel::You),
+        ]))
     } else {
         return None;
     };
-    let cond = Condition::Exists(Filter::and(vec![Filter::In(Box::new(sel)), pred]));
     Some(if none {
         Condition::Not(Box::new(cond))
     } else {

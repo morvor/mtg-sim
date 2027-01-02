@@ -53,8 +53,7 @@ pub fn parse_condition_with(c: &str, b: &mut Builder) -> Option<Condition> {
         );
         (!d.contains(&needle)).then_some(r)
     };
-    let r = super::conditions_compare::lesser_than_triggering_spell(c, b)
-        .or_else(|| super::copy_spell_grammar_2::it_has_a_single_target(c, b))
+    let r = super::copy_spell_grammar_2::it_has_a_single_target(c, b)
         .or_else(|| super::copy_spell_grammar_2::could_target_condition(c, b))
         .or_else(|| super::trigger_modifiers_4::paid_to_activate(c, b))
         .or_else(|| super::combat_procedures::another_opponent_not_attacked(c, b))
@@ -739,9 +738,7 @@ fn game_state(c: &str, b: &mut Builder) -> Option<Condition> {
         ]),
         "it's a combat phase" => Condition::Phase(PhaseCond::Combat),
         "it's a main phase" => Condition::Phase(PhaseCond::MainPhase),
-        "it's an opponent's turn" => {
-            Condition::PlayerMatches(PlayerRef::ActivePlayer, PlayerFilter::Opponent)
-        }
+        "it's an opponent's turn" => Condition::opponents_turn(),
         "a graveyard has twenty or more cards in it" => Condition::PlayerMatches(
             PlayerRef::EachPlayer,
             PlayerFilter::GraveyardSize(Cmp::Ge, Box::new(Value::c(20))),

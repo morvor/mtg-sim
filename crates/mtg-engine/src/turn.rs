@@ -366,6 +366,7 @@ impl Game {
         crate::turn_start::record(self);
         for p in self.active_players() {
             self.players[p.idx()].turns_taken += 1;
+            self.players[p.idx()].extra_turns_begun += u32::from(extra);
         }
         // Per-turn records start afresh (in Grand Melee, not those of players taking
         // another turn at the same time, CR 807.4).

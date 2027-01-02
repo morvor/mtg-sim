@@ -48,6 +48,8 @@ impl KeywordRules for ProposalQualities {
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> Option<bool> {
         if name == crate::next_spell::EACH_SPELL_THIS_TURN
             || name == crate::next_spell::CARD_YOU_PLAY
+            || name == crate::next_spell::SAME_AS_THE_ONE_BEFORE
+            || name.starts_with(crate::next_spell::WITH_EFFECT)
         {
             return Some(true);
         }

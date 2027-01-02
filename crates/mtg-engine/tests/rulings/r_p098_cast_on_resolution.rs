@@ -233,7 +233,7 @@ fn declining_to_cast_on_resolution_leaves_the_card_uncastable_later() {
 
 #[test]
 fn chandra_acolyte_of_flame_pays_the_cost_or_an_alternative_cost() {
-    cr!("601.2b", "601.2h", "118.9");
+    cr!("601.2b", "601.2h", "118.9", "608.2d");
     ruling!(
         "Chandra, Acolyte of Flame",
         "You must pay the costs for the spell you wish to cast with Chandra’s last ability. If that spell has any alternative costs, you may pay those."
@@ -259,26 +259,30 @@ fn chandra_acolyte_of_flame_pays_the_cost_or_an_alternative_cost() {
     assert_eq!(t.hand_size(P0), 2);
     assert_eq!(tapped_lands(&t, P0), 3);
     assert!(t.in_exile("Divination"));
-    // Invigorate for its alternative cost ("If you control a Forest, rather than pay this
-    // spell's mana cost, you may have an opponent gain 3 life").
-    let mut t = TestGame::new(2);
-    let chandra = t.battlefield(P0, "Chandra, Acolyte of Flame");
-    let inv = t.graveyard(P0, "Invigorate");
-    t.battlefield(P0, "Forest");
-    let bears = t.battlefield(P0, "Grizzly Bears");
-    t.answer_yes(P0, true);
-    t.answer(P0, DecisionKind::Option, Answer::Index(1));
-    t.answer_targets(P0, &[obj(bears)]);
-    let from = t.asked().len();
-    t.activate(P0, chandra, 2, &[obj(inv)])
-        .expect("activate -2");
-    t.resolve_all();
-    let methods = method_choices(&t, from);
-    assert_eq!(methods.len(), 1, "{methods:?}");
-    assert_eq!(methods[0].len(), 2, "{methods:?}");
-    assert_eq!(t.pt(bears), (6, 6));
-    assert_eq!(t.life(P1), 23);
-    assert_eq!(tapped_lands(&t, P0), 0);
+    // Invigorate ({2}{G}) for its alternative cost ("If you control a Forest, rather than pay this
+    // spell's mana cost, you may have an opponent gain 3 life"), with the mana for its mana cost,
+    // and without it: then that's the only way (CR 608.2d).
+    for (forests, alternative) in [(3, true), (3, false), (1, true)] {
+        let mut t = TestGame::new(2);
+        let chandra = t.battlefield(P0, "Chandra, Acolyte of Flame");
+        let inv = t.graveyard(P0, "Invigorate");
+        t.lands(P0, "Forest", forests);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        t.answer_yes(P0, true);
+        let pick = usize::from(alternative);
+        t.answer(P0, DecisionKind::Option, Answer::Index(pick));
+        t.answer_targets(P0, &[obj(bears)]);
+        let from = t.asked().len();
+        t.activate(P0, chandra, 2, &[obj(inv)])
+            .expect("activate -2");
+        t.resolve_all();
+        let methods: Vec<usize> = (method_choices(&t, from).iter()).map(Vec::len).collect();
+        let want: &[usize] = if forests == 3 { &[2] } else { &[] };
+        assert_eq!(methods, want, "{forests} {alternative}");
+        assert_eq!(t.pt(bears), (6, 6));
+        assert_eq!(t.life(P1), if alternative { 23 } else { 20 });
+        assert_eq!(tapped_lands(&t, P0), if alternative { 0 } else { 3 });
+    }
 }
 
 #[test]

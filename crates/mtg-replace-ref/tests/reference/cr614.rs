@@ -1060,6 +1060,7 @@ fn r614_17_an_instruction_that_cant_happen_does_nothing() {
         },
         pattern: Pattern::CreateTokens {
             controller: PlayerRel::Any,
+            effect_only: false,
         },
     });
     s.step(vec![Event::CreateTokens {

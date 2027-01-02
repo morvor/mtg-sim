@@ -12,6 +12,9 @@
 //!   the creature's copiable values (as it last existed, if it has left the battlefield,
 //!   CR 707.2); it was never declared as an attacker, so its own abilities that trigger
 //!   on attacking don't trigger (CR 508.4).
+//! * The tokens all enter the battlefield at the same time (rulings of 2015-11-04 and
+//!   2024-07-26), so none of them is there as another enters; each opponent's is a creation
+//!   of its own (register `for-each-tokens-counters-life-one-event`).
 //! * The tokens created are exiled by a delayed triggered ability at end of combat
 //!   (CR 603.7).
 
@@ -52,7 +55,8 @@ fn myriad(g: &mut Game, ctx: &mut Ctx) {
         .into_iter()
         .filter(|q| g.are_opponents(you, *q) && Some(*q) != defending)
         .collect();
-    let mut created: Vec<ObjectId> = Vec::new();
+    let mut batch = Vec::new();
+    let mut options = Vec::new();
     for q in others {
         let name = g.obj(src).chars.name.clone();
         if !g.ask_yes_no(
@@ -80,10 +84,13 @@ fn myriad(g: &mut Game, ctx: &mut Ctx) {
             copy_of: Some(src),
             copy_exceptions: vec![],
         };
-        let prev = std::mem::replace(&mut g.token_attack_options, choices);
-        created.extend(g.create_tokens(you, spec, 1, Some(src)));
-        g.token_attack_options = prev;
+        batch.push((you, spec, 1, Some(src)));
+        options.push(choices);
     }
+    let groups: Vec<usize> = (0..batch.len()).collect();
+    let outer = std::mem::replace(&mut g.token_attack_options, options);
+    let created: Vec<ObjectId> = g.create_tokens_in_groups(batch, &groups).concat();
+    g.token_attack_options = outer;
     ctx.prev_happened = !created.is_empty();
     if created.is_empty() {
         return;

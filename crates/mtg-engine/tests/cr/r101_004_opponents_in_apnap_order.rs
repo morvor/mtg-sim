@@ -68,6 +68,38 @@ fn choices_at_random_take_the_players_in_apnap_order() {
     );
 }
 
+#[test]
+fn a_target_reselected_at_random_is_drawn_in_turn_order_not_seats() {
+    // Grip of Chaos: "Whenever a spell or ability is put onto the stack, if it has a single
+    // target, reselect its target at random." Found by seat symmetry: the candidates were
+    // drawn from as listed, in seat order. With the same randomness the same player is found,
+    // counted from the active player, whoever that is.
+    cr!("101.4");
+    let drawn = |active: PlayerId| {
+        let mut t = TestGame::new(4);
+        t.set_step(active, Step::PrecombatMain);
+        t.battlefield(active, "Grip of Chaos");
+        let mut from_active = Vec::new();
+        for _ in 0..6 {
+            t.lands(active, "Island", 1);
+            let c = t.hand(active, "Tome Scour");
+            let s = t.cast(active, c).target(active).go();
+            t.settle();
+            t.g.resolve_top();
+            let targets = &t.g.obj(s).stack.as_ref().unwrap().chosen[0].targets[0];
+            let p = targets[0].player().unwrap();
+            from_active.push((p.0 + 4 - active.0) % 4);
+            t.resolve_all();
+        }
+        from_active
+    };
+    let first = drawn(P0);
+    assert!(first.iter().any(|n| *n != first[0]), "{first:?}");
+    for active in [P1, P2, P3] {
+        assert_eq!(drawn(active), first);
+    }
+}
+
 /// Deadeye Tracker ("{1}{B}, {T}: Exile two target cards from an opponent's graveyard. This
 /// creature explores.") controlled by the active player P1, with three cards in each of P0's
 /// and P2's graveyards.

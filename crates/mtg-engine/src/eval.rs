@@ -10,6 +10,15 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+/// How many times over an instruction was carried out ([`Ctx::reflexive_times`]).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct TimesDone {
+    pub times: u32,
+    /// The tokens it created each time, if it created them more than once: "that token" of each
+    /// of the reflexive abilities is the one created that time (`tokens::times_created`).
+    pub tokens: Vec<Vec<Entity>>,
+}
+
 /// Context for evaluating and resolving abilities.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Ctx {
@@ -100,7 +109,7 @@ pub struct Ctx {
     /// Doubling Season's putting more; Craig Boone, Novac Guard ruling; CR 603.12a).
     /// Cleared by every other instruction.
     #[serde(default)]
-    pub reflexive_times: Option<u32>,
+    pub reflexive_times: Option<TimesDone>,
     pub prev_affected: Vec<Entity>,
     pub cast: Option<CastInfo>,
     pub ability_uid: u64,
@@ -147,8 +156,10 @@ pub struct Ctx {
     /// causes (CR 614.5).
     #[serde(skip)]
     pub repl_applied: Vec<crate::replacement::ReplKey>,
-    /// The effects performed with this context are paying a cost (CR 118, 602.2b): counters
-    /// they put aren't put by an effect ([`crate::events::CounterOrigin::Cost`]).
+    /// The effects performed with this context are paying a cost that isn't part of an effect
+    /// (CR 118, 602.2b; [`Ctx::cost_is_part_of_an_effect`]): counters they put aren't put by an
+    /// effect ([`crate::events::CounterOrigin::Cost`]), nor are the tokens they create an
+    /// effect's (CR 614.16).
     #[serde(default)]
     pub paying_cost: bool,
     /// The costs paid with this context are those of casting a spell or activating an
@@ -230,7 +241,7 @@ pub struct EntryMods {
 /// whose cards are counted without it.
 fn being_cast_from(g: &Game, ctx: &Ctx, zone: Zone) -> i64 {
     i64::from(ctx.casting_card.is_some_and(|c| {
-        // (It may have been taken off the zone's list already, see `Game::with_card_gone`.)
+        // (It may have been taken off the zone's list already, see `card_gone.rs`.)
         g.obj(c).zone == zone && g.zone_objects(zone).contains(&c)
     }))
 }
@@ -242,6 +253,15 @@ impl Ctx {
             controller,
             ..Default::default()
         }
+    }
+    /// Whether a cost paid in this context is part of the effect of a spell or ability: one a
+    /// resolving spell or ability asks for ("If you do", "unless", cumulative upkeep; CR
+    /// 118.12), or a permanent as it enters. An effect does what paying it does (CR 614.16;
+    /// register `a-cost-a-resolving-ability-asks-for-is-part-of-its-effect`). The costs of
+    /// casting a spell, activating an ability ([`Ctx::cost_of`]), taking a special action,
+    /// attacking and blocking aren't part of an effect.
+    pub fn cost_is_part_of_an_effect(&self) -> bool {
+        self.cost_of.is_none() && (self.stack_obj.is_some() || self.entering.is_some())
     }
     /// Records an action whose event a replacement effect can change: `event` (its event
     /// happened as called for) and `started` (it could begin, CR 118.12; see
@@ -901,7 +921,14 @@ impl Game {
         let c = view.chars(self, id);
         match f {
             Filter::Any => true,
-            Filter::And(v) => v.iter().all(|x| self.matches_view(view, id, x, ctx)),
+            Filter::And(v) => v.iter().all(|x| {
+                // "The first [quality] spell you cast each turn": the other parts are the
+                // quality.
+                if crate::kw::first_spell_each_turn::is_marker(x) {
+                    return crate::kw::first_spell_each_turn::is_first(self, id, v, ctx);
+                }
+                self.matches_view(view, id, x, ctx)
+            }),
             Filter::Or(v) => v.iter().any(|x| self.matches_view(view, id, x, ctx)),
             Filter::Not(x) => !self.matches_view(view, id, x, ctx),
             Filter::Type(t) => c.card_types.contains(*t),
@@ -1600,6 +1627,16 @@ impl Game {
     // Selections
     // ------------------------------------------------------------------
 
+    /// What an ability that triggered on `o` being discarded finds as that card: `o`, or, if
+    /// madness exiled it and then put it into a public zone, the object it is there (CR
+    /// 400.7k).
+    fn discarded_now(&self, o: ObjectId) -> ObjectId {
+        if self.is_live(o) {
+            return o;
+        }
+        crate::kw::madness::found_after_madness(self, o).unwrap_or(o)
+    }
+
     /// Evaluates a selection without making choices (Sel::Choose returns the stored var
     /// or nothing; use `resolve_sel` during resolution to make choices).
     pub fn eval_sel(&self, sel: &Sel, ctx: &Ctx) -> Vec<Entity> {
@@ -1679,6 +1716,17 @@ impl Game {
                 });
                 crate::merge::once_each(self, before.collect())
             }
+            // "If a creature dealt damage by ~ this turn died, put that card onto the
+            // battlefield".
+            Sel::Matching(inner, Filter::InZone(z))
+                if matches!(**inner, Sel::ThisTurn(_)) && *z != ZoneKind::Battlefield =>
+            {
+                let moved = self.eval_sel_objects(inner, ctx);
+                crate::merge::found_where_put(self, moved, *z)
+                    .into_iter()
+                    .map(Entity::Object)
+                    .collect()
+            }
             Sel::Matching(inner, f) => self
                 .eval_sel(inner, ctx)
                 .into_iter()
@@ -1693,12 +1741,7 @@ impl Game {
                 .event
                 .as_ref()
                 .and_then(|e| e.object)
-                // CR 400.7k: a discarded card that madness exiled and then put into a
-                // public zone can be found there.
-                .map(|o| match self.is_live(o) {
-                    true => o,
-                    false => crate::kw::madness::found_after_madness(self, o).unwrap_or(o),
-                })
+                .map(|o| self.discarded_now(o))
                 // CR 713.8c, 731.3c: the new object a melded or merged permanent became
                 // as it left the battlefield is each of its cards.
                 .map(|o| crate::merge::found_by_trigger(self, o, ctx))
@@ -1736,7 +1779,10 @@ impl Game {
             Sel::TriggerObjects => ctx
                 .event
                 .as_ref()
-                .map(|e| e.objects.iter().copied().map(Entity::Object).collect())
+                .map(|e| {
+                    let now = e.objects.iter().map(|o| self.discarded_now(*o));
+                    now.map(Entity::Object).collect()
+                })
                 .unwrap_or_default(),
             Sel::TriggerPlayer => ctx
                 .event
@@ -1748,13 +1794,7 @@ impl Game {
             Sel::TriggerSpellTargets => ctx
                 .event
                 .as_ref()
-                .map(|e| {
-                    e.spell_targets
-                        .iter()
-                        .copied()
-                        .map(Entity::Object)
-                        .collect()
-                })
+                .map(|e| e.spell_targets.clone())
                 .unwrap_or_default(),
             Sel::TriggerSpell => ctx
                 .event
@@ -1992,6 +2032,11 @@ impl Game {
         if let Some(one) = self.left_permanent_named(sel, ctx) {
             return vec![Entity::Object(one)];
         }
+        if matches!(sel, Sel::This) {
+            if let Some(aura) = crate::zones::aura_as_it_was(ctx) {
+                return vec![Entity::Object(aura)];
+            }
+        }
         let mut found = self.info_sel_now(sel, ctx);
         if matches!(sel, Sel::TriggerObjects) {
             found = self.as_they_left(found, ctx);
@@ -2074,11 +2119,14 @@ impl Game {
         found
     }
 
-    /// The objects of [`Game::info_sel`].
+    /// The objects of [`Game::info_sel`] whose own values can be read: "the total mana value of
+    /// those cards" gets none from a milled card that isn't in a public zone (CR 701.17c,
+    /// [`crate::zones::milled_out_of_sight`]).
     pub fn info_sel_objects(&self, sel: &Sel, ctx: &Ctx) -> Vec<ObjectId> {
         self.info_sel(sel, ctx)
             .into_iter()
             .filter_map(|e| e.object())
+            .filter(|o| !crate::zones::milled_out_of_sight(self, *o))
             .collect()
     }
 
@@ -2404,9 +2452,11 @@ impl Game {
                 crate::aggregates::distinct_among(self, *what, sel, ctx)
             }
             Value::OverPlayers(op, f, v) => crate::aggregates::over_players(self, *op, f, v, ctx),
-            Value::Sum(v) => v.iter().map(|x| self.eval_value(x, ctx)).sum(),
-            Value::Diff(a, b) => self.eval_value(a, ctx) - self.eval_value(b, ctx),
-            Value::Mul(a, b) => self.eval_value(a, ctx) * self.eval_value(b, ctx),
+            Value::Sum(v) => (v.iter())
+                .map(|x| self.eval_value(x, ctx))
+                .fold(0, i64::saturating_add),
+            Value::Diff(a, b) => (self.eval_value(a, ctx)).saturating_sub(self.eval_value(b, ctx)),
+            Value::Mul(a, b) => (self.eval_value(a, ctx)).saturating_mul(self.eval_value(b, ctx)),
             Value::Div(a, d, up) => {
                 let n = self.eval_value(a, ctx);
                 let d = *d as i64;

@@ -358,9 +358,9 @@ fn off_x(opt: &CastOption, x: i64) -> Option<J> {
 
 /// X one more than the greatest offered for the spell `id` (`n`, CR 601.2b;
 /// `default-numbers`), for the harness's check that a greater X couldn't be paid: whether
-/// anything but its cost rules it out (`allowed`: the text's bounds, checked by the caster;
-/// here the alternative cost's parts described with X, the targets and the prohibitions,
-/// as `cast_inner` checks each value), whether the engine's own check finds its cost
+/// anything but its cost rules it out (`allowed`: the text's bounds and what lets it be cast,
+/// checked by the caster; here the alternative cost's parts described with X, the targets and the
+/// prohibitions, as `cast_inner` checks each value), whether the engine's own check finds its cost
 /// payable, and the cost changes of its total cost (captured as for the final total).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn x_next_spell(
@@ -933,6 +933,23 @@ fn mana_ability(
             other => return fail(format!("mana ability cost part {}", part_name(other))),
         }
     }
+    // "Activate only once each turn" (CR 602.5b): one that has reached its limit isn't a
+    // resource, and the reference would activate again and again one that neither taps nor
+    // sacrifices its source (Kozilek's Translator; its reading 8).
+    let this_turn = i64::from(o.activations_this_turn.get(&a.uid).copied().unwrap_or(0));
+    let in_all = i64::from(o.activations.get(&a.uid).copied().unwrap_or(0));
+    let limits = [
+        act.max_per_turn.map(|n| i64::from(n) - this_turn),
+        (act.max_per_turn_value.as_ref()).map(|v| g.eval_value(v, &ctx) - this_turn),
+        act.max_total.map(|n| i64::from(n) - in_all),
+    ];
+    match limits.into_iter().flatten().min() {
+        Some(left) if left <= 0 => return Ok(None),
+        Some(_) if !taps && !sac => {
+            return fail("mana ability with a limit on its activations".into())
+        }
+        _ => {}
+    }
     // The cost as effects change it ("Mana abilities of ~ cost an additional 1 life").
     let total = g.ability_total_cost(o.controller, o.id, a, act);
     if format!("{:?}", total.parts) != format!("{:?}", act.cost.parts) || total.mana.is_some() {
@@ -968,7 +985,7 @@ fn mana_ability(
     let made = ways.into_iter().flat_map(|(units, _)| {
         let made = crate::mana_abilities::Production::new(units, one);
         if taps {
-            crate::mana_abilities::replaced_units(g, o.id, made)
+            crate::mana_abilities::replaced_units(g, o.id, o.controller, made)
         } else {
             vec![made]
         }

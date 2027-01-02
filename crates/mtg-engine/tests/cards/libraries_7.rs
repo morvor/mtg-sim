@@ -318,6 +318,25 @@ fn shai_hulud_finds_nothing_when_nothing_was_destroyed() {
     assert!(t.named_on_battlefield("Forest").is_empty());
 }
 
+#[test]
+fn shai_hulud_doesnt_search_when_nothing_was_destroyed() {
+    cr!("608.2c", "701.23h", "701.24a");
+    interp!("for-each-player-who-lost-something-one-search");
+    // Ob Nixilis, Unshackled: "Whenever an opponent searches their library, that player
+    // sacrifices a creature of their choice and loses 10 life."
+    for (theirs, life) in [("Darksteel Ingot", 20), ("Sol Ring", 10)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P1, theirs);
+        t.battlefield(P1, "Ob Nixilis, Unshackled");
+        t.enter(P0, "Shai-Hulud");
+        t.settle();
+        let shuffled = shuffles(&t, P0);
+        t.resolve_all();
+        assert_eq!(shuffles(&t, P0), shuffled + 1, "then shuffle");
+        assert_eq!(t.life(P0), life, "{theirs}");
+    }
+}
+
 // --- Unification ----------------------------------------------------------------------
 
 #[test]

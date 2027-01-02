@@ -367,6 +367,7 @@ fn cards_revealed_this_way(l: &str, b: &mut Builder) -> Option<Effect> {
                 each_of,
                 count,
                 up_to,
+                one_or_more,
                 random,
                 reveal,
                 to,
@@ -377,6 +378,7 @@ fn cards_revealed_this_way(l: &str, b: &mut Builder) -> Option<Effect> {
                 each_of,
                 count,
                 up_to,
+                one_or_more,
                 random,
                 reveal,
                 to,
@@ -432,7 +434,10 @@ fn produce_chosen_color_instead(l: &str, _b: &mut Builder) -> Option<Effect> {
     use crate::mana::ManaType;
     Some(Effect::AddReplacement {
         def: ReplacementDef {
-            event: ReplacementEvent::ProduceMana(f),
+            event: ReplacementEvent::ProduceMana {
+                who: PlayerRel::Any,
+                filter: f,
+            },
             action: ReplacementAction::ManaChange(ManaChange {
                 min_amount: 0,
                 only: Some(vec![

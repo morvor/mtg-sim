@@ -297,55 +297,28 @@ fn if_you_win_later(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         // Right after the clash: its outcome is the previous instruction's.
         return false;
     }
-    parts.insert(
-        i + 1,
-        Effect::StoreValue {
-            var: CLASH_WON,
-            value: Value::If(
-                Box::new(Condition::PrevHappened),
-                Box::new(Value::c(1)),
-                Box::new(Value::c(0)),
-            ),
-        },
-    );
+    let later = Effect::seq(parts.split_off(i + 1));
+    parts.push(Effect::StoreValue {
+        var: CLASH_WON,
+        value: Value::If(
+            Box::new(Condition::PrevHappened),
+            Box::new(Value::c(1)),
+            Box::new(Value::c(0)),
+        ),
+    });
     let t = format!("if {WON_THE_CLASH}, {x}");
-    let mut trial = Effect::Seq(parts);
-    if crate::oracle_ext::apply_followup_ext(&t, &mut trial, b) {
-        // An alternative ("..., instead") replaces the instruction after the clash, not
-        // the clash and its record, which happen first.
-        if let Effect::If {
-            cond,
-            then,
-            otherwise,
-        } = &trial
-        {
-            if let Effect::Seq(v) = &**otherwise {
-                if v.len() > i + 2 && is_clash(&v[i]) {
-                    let mut out: Vec<Effect> = v[..i + 2].to_vec();
-                    out.push(Effect::If {
-                        cond: cond.clone(),
-                        then: then.clone(),
-                        otherwise: Box::new(Effect::seq(v[i + 2..].to_vec())),
-                    });
-                    trial = Effect::Seq(out);
-                }
-            }
-        }
-        // The condition must come after the clash's record.
-        if !matches!(&trial, Effect::Seq(v) if v.iter().position(is_clash) == Some(i)) {
+    // An alternative ("..., instead") replaces the instruction after the clash, not the
+    // clash and its record, which happen first.
+    let mut replaced = later.clone();
+    if crate::oracle_ext::apply_followup_ext(&t, &mut replaced, b) {
+        parts.push(replaced);
+    } else {
+        let Some(e) = parse_sentence(&t, b) else {
             return false;
-        }
-        *prev = trial;
-        return true;
+        };
+        parts.extend([later, e]);
     }
-    let Some(e) = parse_sentence(&t, b) else {
-        return false;
-    };
-    let Effect::Seq(mut v) = trial else {
-        return false;
-    };
-    v.push(e);
-    *prev = Effect::Seq(v);
+    *prev = Effect::seq(parts);
     true
 }
 

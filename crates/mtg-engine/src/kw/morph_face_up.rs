@@ -79,13 +79,12 @@ pub(crate) fn face_up_cost_and_way(
     id: ObjectId,
 ) -> Option<(bool, Cost, crate::mana::FaceUpWay)> {
     let o = g.obj(id);
-    if !o.face_down || o.zone != Zone::Battlefield || !g.is_live(id) || o.card.is_none() {
+    if !o.face_down || o.zone != Zone::Battlefield || !g.is_live(id) {
         return None;
     }
     if crate::rule_statics::face_up::cant_be_turned_face_up(g, id) {
         return None;
     }
-    let card = o.card.as_ref()?;
     // (A merged permanent would have the abilities of each of its components: a card with
     // morph under one that mutated onto it, CR 702.140e, 731.2f.)
     let merged = !o.merged_with.is_empty();
@@ -93,13 +92,11 @@ pub(crate) fn face_up_cost_and_way(
         // The characteristics it would have face up, with the effects that would apply
         // (including copy effects: a face-down permanent that became a copy of another
         // has that permanent's copiable values face up, CR 707.3, 708.10).
-        let mut h = g.clone();
-        h.objects[id.0 as usize].face_down = false;
-        h.recompute();
-        face_up_keyword(&h.obj(id).chars.abilities)?
+        face_up_keyword(&crate::facedown::as_if_face_up(g, id).chars.abilities)?
     } else {
-        // Its printed abilities.
-        face_up_keyword(&card.front().chars.abilities)?
+        // Its printed abilities, or those the token was created with.
+        let card = o.card.as_ref().map(|c| &c.front().chars);
+        face_up_keyword(&card.unwrap_or(&o.base).abilities)?
     };
     // "All morph costs cost {2} more" (a megamorph cost is a morph cost, CR 702.37b).
     let mut cost = if kind == KeywordKind::Morph {

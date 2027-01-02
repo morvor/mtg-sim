@@ -5,7 +5,7 @@ mod common;
 
 use mtg_api::request::{decision_kind, prepare, PresentOptions};
 use mtg_api::{AnswerSpec, JsonAnswer, Request};
-use mtg_engine::decision::{Action, Answer, Decision};
+use mtg_engine::decision::{Action, Answer, Decision, PaymentOption};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -209,6 +209,26 @@ fn samples(t: &mut TestGame) -> Vec<(Decision, JsonAnswer, Answer)> {
             JsonAnswer::index(0),
             Answer::Index(0),
         ),
+        (
+            Decision::ChoosePayment {
+                source: Some(bolt),
+                prompt: "Choose how to pay {R}".into(),
+                options: vec![
+                    PaymentOption {
+                        text: "pay 1 life".into(),
+                        life: 1,
+                        takes: vec![],
+                    },
+                    PaymentOption {
+                        text: "sacrifice Grizzly Bears".into(),
+                        life: 0,
+                        takes: vec![bears],
+                    },
+                ],
+            },
+            JsonAnswer::index(1),
+            Answer::Index(1),
+        ),
     ]
 }
 
@@ -254,7 +274,7 @@ fn every_decision_round_trips_through_json() {
         kinds.insert(decision_kind(d));
     }
     // Every variant of `Decision` is covered (`decision_kind` matches them all).
-    assert_eq!(kinds.len(), 21, "{kinds:?}");
+    assert_eq!(kinds.len(), 22, "{kinds:?}");
     let opts = PresentOptions::default();
     for (i, (d, a, expected)) in cases.drain(..).enumerate() {
         // The engine's own decision type round-trips too.

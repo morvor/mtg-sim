@@ -24,7 +24,8 @@
 //!   ([`singular_it`]);
 //! - after several single targets, a plural pronoun is all of them ([`several_targets`]);
 //! - "those creatures" after "whenever you cast a spell that targets one or more
-//!   creatures" are the spell's targets ([`Filter::TargetOf`]);
+//!   creatures" are the spell's targets as the ability triggered
+//!   ([`Sel::TriggerSpellTargets`]);
 //! - "they" in a "one or more (objects) attack/become blocked/..." trigger are the
 //!   batch's objects ([`batch_referent`], [`Sel::TriggerObjects`]);
 //! - "~ deals 1 damage to them" in a trigger about a player is that player
@@ -321,6 +322,16 @@ pub fn plural_pronoun(s: &str) -> Option<&str> {
         .find_map(|n| r.strip_prefix(n).filter(|r| word_end(r)))
 }
 
+/// The object the text gave this very phrase to ("that creature", see [`Builder::named`]),
+/// which goes before whatever "it" is: in "When ~ leaves the battlefield this turn, sacrifice
+/// that creature." (Phantasmal Mount) "it" is ~, and "that creature" the one named before.
+pub fn named_object(phrase: &str, b: &Builder) -> Option<Sel> {
+    b.named
+        .iter()
+        .rev()
+        .find_map(|(p, sel)| (p == phrase).then(|| sel.clone()))
+}
+
 /// What a singular pronoun ("it", "that creature") refers to: what it referred to before
 /// a group instruction ("~ deals 1 damage to each creature. If it was kicked, it deals 2
 /// damage to each creature instead." — "it" is still ~).
@@ -379,25 +390,14 @@ pub fn plural_object_ref(s: &str, b: &Builder) -> Option<Option<(Sel, String)>> 
             return Some(None);
         };
         let noun = &noun[..noun.len() - rest.len()];
-        // Only the objects the trigger names without qualification: "those creatures"
-        // after "targets one or more creatures you control" would be only the targets
-        // you control.
+        // The objects the trigger names.
         let named = format!("targets one or more {noun},");
-        if !crate::oracle::raw_text().to_lowercase().contains(&named) {
+        if !crate::oracle::raw_text().to_lowercase().contains(&named)
+            || !matches!(noun, "creatures" | "permanents")
+        {
             return Some(None);
         }
-        let f = match noun {
-            "creatures" => Filter::creature(),
-            "permanents" => Filter::Permanent,
-            _ => return Some(None),
-        };
-        return Some(Some((
-            Sel::All(Filter::and(vec![
-                f,
-                Filter::TargetOf(Box::new(Sel::TriggerSpell)),
-            ])),
-            rest.to_string(),
-        )));
+        return Some(Some((Sel::TriggerSpellTargets, rest.to_string())));
     }
     if !plural_referent(&b.it, b.ctx) {
         return Some(None);

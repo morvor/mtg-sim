@@ -561,6 +561,17 @@ fn spell_type_before_types(s: &str) -> Option<(Filter, bool, &str)> {
     Some((Filter::and(vec![st, f]), plural, r))
 }
 
+/// "enchanted creature", "equipped creature", "enchanted artifact" (the whole phrase,
+/// without an article): the permanent this one is attached to (CR 301.5f, 303.4m), not
+/// any permanent an Aura or Equipment is attached to ("an equipped creature").
+pub fn attached_object(s: &str) -> Option<Filter> {
+    let noun = s
+        .strip_prefix("enchanted ")
+        .or_else(|| s.strip_prefix("equipped "))?;
+    let (_, plural, tail) = parse_object_phrase(noun)?;
+    (!plural && end(tail).is_empty()).then_some(Filter::AttachedToSource)
+}
+
 pub fn parse_object_phrase(s: &str) -> Option<(Filter, bool, &str)> {
     if let Some(r) = spell_type_before_types(s) {
         return Some(r);
@@ -1290,8 +1301,12 @@ pub fn parse_object_phrase(s: &str) -> Option<(Filter, bool, &str)> {
         parts.push(f);
         s = rest;
     }
+    let mut f = Filter::and(parts);
+    if plural {
+        f = super::patterns::filters_relational::counters_on_another(f);
+    }
     // "each other creature that shares a color with it": other than "it".
-    let f = super::patterns::filters_relational::other_than_referent(Filter::and(parts));
+    let f = super::patterns::filters_relational::other_than_referent(f);
     Some((f, plural, s))
 }
 

@@ -248,16 +248,15 @@ pub fn can_untap_for_cost(g: &Game, obj: ObjectId) -> bool {
         || !crate::game_rules::counters_cant_be_removed(g, Entity::Object(obj), counters::STUN)
 }
 
-/// Hone counters on Equipment attached to a creature give it +1/+0 each (CR 122.1j).
-pub fn hone_bonus(g: &Game, creature: ObjectId) -> i32 {
+/// The Equipment with hone counters on it: for each, what it's attached to and the +1/+0s it
+/// gives that if it's a creature, one for each counter (CR 122.1j).
+pub fn honed_equipment(g: &Game) -> Vec<(Entity, i32)> {
     g.battlefield
         .iter()
         .map(|id| g.obj(*id))
-        .filter(|o| {
-            o.attached_to == Some(Entity::Object(creature)) && o.chars.has_subtype("Equipment")
-        })
-        .map(|o| o.counter(HONE) as i32)
-        .sum()
+        .filter(|o| o.counter(HONE) > 0 && o.chars.has_subtype("Equipment"))
+        .filter_map(|o| Some((o.attached_to?, o.counter(HONE) as i32)))
+        .collect()
 }
 
 /// CR 122.1i, 729.1: the inherent triggered ability associated with rad counters. It has
@@ -527,6 +526,58 @@ pub fn removable_counters(
         kind.is_none_or(|x| x == k) && !crate::game_rules::counters_cant_be_removed(g, target, k)
     });
     there
+}
+
+/// How many counters of `kind` (of any kind without one) can be removed from `o`, as a cost
+/// too: not those that can't be removed from it (CR 118.3, 614.17b).
+pub fn removable_from(g: &Game, o: ObjectId, kind: Option<&CounterKind>) -> u32 {
+    let stays = |k: &str| crate::game_rules::counters_cant_be_removed(g, Entity::Object(o), k);
+    let there = &g.obj(o).counters;
+    match kind {
+        Some(k) => match there.get(k) {
+            Some(n) if *n > 0 && !stays(k) => *n,
+            _ => 0,
+        },
+        None => (there.iter())
+            .filter(|(k, n)| **n > 0 && !stays(k))
+            .map(|(_, n)| *n)
+            .sum(),
+    }
+}
+
+/// "Remove a counter from a creature you control" (Mister Hyde, Monster Within): the choice
+/// `what` (of something with a counter on it) without the permanents that have fewer than `n`
+/// counters of `kind` that can be removed, an impossible choice (CR 608.2d): one whose only
+/// counter is a stun counter, while an opponent controls Fear of Sleep Paralysis.
+pub fn removable_choice<'a>(
+    g: &Game,
+    what: &'a Sel,
+    kind: Option<&CounterKind>,
+    n: u32,
+) -> std::borrow::Cow<'a, Sel> {
+    use std::borrow::Cow;
+    let Sel::Choose {
+        chooser,
+        filter,
+        count,
+        up_to,
+        store,
+    } = what
+    else {
+        return Cow::Borrowed(what);
+    };
+    let too_few = |o: &&GameObject| !o.counters.is_empty() && removable_from(g, o.id, kind) < n;
+    let unable: Vec<ObjectId> = g.permanents().filter(too_few).map(|o| o.id).collect();
+    if unable.is_empty() {
+        return Cow::Borrowed(what);
+    }
+    Cow::Owned(Sel::Choose {
+        chooser: chooser.clone(),
+        filter: Filter::and(vec![filter.clone(), Filter::not(Filter::Objects(unable))]),
+        count: count.clone(),
+        up_to: *up_to,
+        store: *store,
+    })
 }
 
 /// "Remove N counters from [target]" with no kind named, or "remove N [kind] counters"

@@ -6,7 +6,7 @@
 //! (`range-damage-received-events`), an ability that has left the stack, and the players
 //! of the events of coin flips, crimes and sacrifices.
 
-use super::r603_audit_common::supported;
+use super::r603_audit_common::{supported, triggers_of};
 use super::r703_common::run_effect;
 use super::r800_common::*;
 use mtg_engine::ability::*;
@@ -98,6 +98,37 @@ fn attacks_or_blocks_ignores_the_other_party_out_of_range() {
     go_to(&mut t, Step::DeclareAttackers);
     t.resolve_all();
     assert_eq!(t.life(P0), 25, "{}", t.dump_log());
+}
+
+#[test]
+fn during_an_opponents_turn_says_when_and_names_no_other_party() {
+    cr!("801.7", "603.2");
+    interp!("range-combat-conditions-combined");
+    // Range 1 at a table of five: P1 is within P0's range, P2 isn't. In the turn of either,
+    // P0 casts a spell ("Whenever you cast a spell during an opponent's turn, ...") and P1's
+    // creature blocks: both happen entirely within P0's range.
+    supported("Brineborn Cutthroat");
+    for active in [P0, P1, P2] {
+        let mut t = ranged(5, 1);
+        t.battlefield(P0, "Brineborn Cutthroat");
+        t.lands(P0, "Island", 1);
+        let opt = t.hand(P0, "Opt");
+        t.set_step(active, Step::PrecombatMain);
+        t.cast(P0, opt).go();
+        t.settle();
+        let n = triggers_of(&t, "Brineborn Cutthroat");
+        assert_eq!(n, usize::from(active != P0), "in {active}'s turn");
+    }
+    let mut t = ranged(5, 1);
+    let attacker = bear(&mut t, P2);
+    let blocker = bear(&mut t, P1);
+    p0_aura(&mut t, "blocks during an opponent's turn", 1, blocker);
+    t.set_step(P2, Step::BeginningOfCombat);
+    declare(&mut t, &[(attacker, Entity::Player(P1))]);
+    block(&mut t, P1, &[(blocker, attacker)]);
+    go_to(&mut t, Step::DeclareBlockers);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 21, "{}", t.dump_log());
 }
 
 /// A Grizzly Bears for `p` (a second name for `bear`, which a local shadows).

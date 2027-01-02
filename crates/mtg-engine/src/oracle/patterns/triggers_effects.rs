@@ -120,7 +120,7 @@ fn player_gets_counters(l: &str, b: &mut Builder) -> Option<Effect> {
         None => parse_number(rest)?,
     };
     let (kind, r) = r.trim_start().split_once(' ')?;
-    if !matches!(kind, "poison" | "experience" | "rad" | "ticket") {
+    if !super::r122_player_counter_phrases::player_counter_kind(kind) {
         return None;
     }
     if !matches!(end(r), "counter" | "counters") {

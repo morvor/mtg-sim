@@ -5,9 +5,13 @@
 //! before it's drawn, though, also when they're drawn as part of what's done instead of
 //! simultaneous events.
 
+use crate::r608_each_player_common::watch;
 use crate::r614_audit_common::{cast_resolve, mana_for, obj, supported};
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Action, Answer, Decision, SpecialAction};
 use mtg_engine::events::Event;
+use mtg_engine::facedown::can_look_at;
+use mtg_engine::keywords::KeywordKind;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -180,4 +184,71 @@ fn only_the_card_doomsday_leaves_on_top_is_revealed_there() {
         t.dump_log()
     );
     assert_eq!(t.g.library_top(P0), Some(t.g.current(wurm)));
+}
+
+/// "If the top card of the player's library changes while a player is taking a special action
+/// ..., the new card won't be revealed and can't be looked at until the player has finished
+/// taking that special action."
+#[test]
+fn a_new_top_card_isnt_revealed_until_a_special_action_is_finished() {
+    cr!("401.5", "116.2a", "116.2b", "702.37e");
+    // Gift of Doom: "Morph—Sacrifice another creature." "As this Aura is turned face up, you may
+    // attach it to a creature." Darksteel Colossus, sacrificed for it, is shuffled into the
+    // library ("If Darksteel Colossus would be put into a graveyard from anywhere, reveal
+    // Darksteel Colossus and shuffle it into its owner's library instead."); P0 decides about
+    // the Aura, and then the card on top is revealed.
+    supported("Gift of Doom");
+    supported("Darksteel Colossus");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Goblin Spy");
+    let colossus = t.battlefield(P0, "Darksteel Colossus");
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.lands(P0, "Swamp", 3);
+    let gift = t.hand(P0, "Gift of Doom");
+    t.cast(P0, gift)
+        .method(CastMethod::FaceDown(KeywordKind::Morph))
+        .go();
+    t.resolve();
+    let gift = t.g.current(gift);
+    let seen = watch(
+        &mut t,
+        P0,
+        |d| matches!(d, Decision::ChooseEntities { .. } | Decision::YesNo { .. }),
+        |g, p| can_look_at(g, P1, g.library_top(p).expect("a card")),
+    );
+    t.answer_choose(P0, &[obj(colossus)]);
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[obj(giant)]);
+    t.g.turn.priority = Some(P0);
+    let turn_up = Action::Special(SpecialAction::TurnFaceUp { obj: gift });
+    t.g.perform_action(P0, turn_up).unwrap();
+    assert_eq!(t.zone(colossus), Zone::Library(P0));
+    assert_eq!(t.obj(gift).attached_to, Some(obj(giant)));
+    // Whether the top card is revealed as P0 chooses what to sacrifice, whether to attach the
+    // Aura, and to what.
+    let revealed = seen.lock().unwrap().clone();
+    assert_eq!(revealed, [true, false, false], "{}", t.dump_log());
+    let top = t.g.library_top(P0).expect("a card");
+    assert!(can_look_at(&t.g, P1, top));
+    // A land played from the top: the next card is revealed once it has been played.
+    let mut t = TestGame::new(2);
+    let next = t.library_top(P0, "Hill Giant");
+    let land = t.library_top(P0, "Forest");
+    // "Play with the top card of your library revealed. You may play lands from the top of your
+    // library."
+    t.battlefield(P0, "Courser of Kruphix");
+    t.settle();
+    let from = t.g.turn_events.len();
+    t.play_land(P0, land).unwrap();
+    let in_order: Vec<&str> = (t.g.turn_events[from..].iter())
+        .filter_map(|e| match e {
+            Event::LandPlayed { .. } => Some("played"),
+            Event::Custom { name, obj, .. } if name == mtg_engine::zones::TOP_REVEALED => {
+                assert_eq!(*obj, Some(next));
+                Some("revealed")
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(in_order, ["played", "revealed"], "{}", t.dump_log());
 }

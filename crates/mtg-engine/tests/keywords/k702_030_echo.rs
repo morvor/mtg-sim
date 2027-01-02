@@ -4,6 +4,7 @@ use crate::common_k702_011_017::*;
 use crate::common_k702_018_026::*;
 use crate::common_k702_027_037::*;
 use mtg_engine::card::card;
+use mtg_engine::decision::Decision;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -158,19 +159,44 @@ fn an_echo_cost_can_be_a_non_mana_cost() {
     assert!(!t.on_battlefield(headliner));
 }
 
+/// The ability looks at the permanent as it last existed on the battlefield ("if this permanent
+/// came under your control ...": a ruling of Quest for the Nihil Stone says so of another
+/// intervening "if"), so its controller may still pay, for what paying does: a card discarded
+/// for it is discarded.
 #[test]
-fn nothing_happens_if_the_permanent_left_the_battlefield() {
-    cr!("702.30a");
+fn the_cost_may_be_paid_though_the_permanent_has_left_the_battlefield() {
+    cr!("702.30a", "603.4", "608.2h", "118.12a");
+    let asked = |t: &TestGame| {
+        let all = t.asked().into_iter();
+        all.filter(|(p, d)| *p == P0 && matches!(d, Decision::YesNo { .. }))
+            .count()
+    };
+    for pays in [false, true] {
+        let mut t = TestGame::new(2);
+        let headliner = t.battlefield(P0, "Rakdos Headliner");
+        let forest = t.hand(P0, "Forest");
+        next_upkeep(&mut t, P0);
+        assert_eq!(triggers_on_stack(&t, ECHO), 1);
+        let hand = t.hand_size(P0);
+        t.g.destroy(headliner, None);
+        t.answer_yes(P0, pays);
+        t.answer_choose(P0, &[Entity::Object(forest)]);
+        t.resolve_all();
+        assert_eq!(asked(&t), 1);
+        assert_eq!(t.hand_size(P0), hand - usize::from(pays));
+        assert_eq!(t.in_graveyard(P0, "Forest"), pays);
+        assert!(t.in_graveyard(P0, "Rakdos Headliner"));
+    }
+    // "When this creature's echo cost is paid" isn't about one that is gone.
     let mut t = TestGame::new(2);
-    let patrol = t.battlefield(P0, "Goblin Patrol");
-    t.lands(P0, "Mountain", 1);
+    let shah = t.battlefield(P0, "Shah of Naar Isle");
     next_upkeep(&mut t, P0);
-    assert_eq!(triggers_on_stack(&t, ECHO), 1);
-    t.g.destroy(patrol, None);
+    let hand = t.hand_size(P1);
+    t.g.destroy(shah, None);
     t.answer_yes(P0, true);
     t.resolve_all();
-    assert_eq!(pay_questions(&t, P0), 0);
-    assert_eq!(untapped_lands(&t, P0), 1);
+    assert_eq!(asked(&t), 1);
+    assert_eq!(t.hand_size(P1), hand);
 }
 
 #[test]

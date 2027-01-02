@@ -5,6 +5,14 @@
 
 use serde_json::{json, Map, Value as J};
 use std::collections::BTreeSet;
+use std::ops::Range;
+
+/// Fields that name or connect things and say nothing a card would: they aren't changed.
+/// (Another variable of the ability can stand for a variable, `mutations`.)
+const BOOKKEEPING: &[&str] = &["text", "link", "uid", "scryfall_name", "store", "var"];
+
+/// The keys and indices from the ability down to a node.
+pub type Path = Vec<String>;
 
 /// Names of which each may stand where another does (unit variants of one type, or of
 /// several that share names).
@@ -472,7 +480,7 @@ fn canonical_node(j: &J) -> J {
         J::Object(m) => {
             if let Some(J::String(name)) = m.get("Custom") {
                 let mut name = name.clone();
-                for (at, x) in super::parameters(&name).into_iter().rev() {
+                for (at, x) in parameters(&name).into_iter().rev() {
                     name.replace_range(at, &canonical_node(&x).to_string());
                 }
                 return json!({ "Custom": name });
@@ -675,4 +683,106 @@ fn qualities(k: &str, v: &[J]) -> J {
         1 => all.remove(0),
         _ => json!({ k: all }),
     }
+}
+
+/// The changes of one node of an ability: where, what is there, and what it becomes.
+pub fn of_ability(full: &J) -> Vec<(Path, J, J)> {
+    let vars = variables(full);
+    let mut all = Vec::new();
+    walk(full, &mut vec![], &mut |j, p| {
+        let ours = p.first().is_some_and(|k| k == "kind");
+        let number = p.last().is_some_and(|k| k == "Var");
+        if ours && !number && !p.iter().any(|k| BOOKKEEPING.contains(&k.as_str())) {
+            let mut changed = of_node(j, &vars);
+            // (A number in the name of a hook stays one.)
+            if j.is_number() && p.iter().rev().nth(1).is_some_and(|k| k == "Custom") {
+                changed.retain(J::is_number);
+            }
+            // (A kind of counter is any string.)
+            if p.last().is_some_and(|k| k == "HasCounter" || k == "kind") && !j.is_object() {
+                changed.retain(|c| c.is_null() || c == "+1/+1" || c.is_object());
+            }
+            all.extend(changed.into_iter().map(|m| (p.clone(), j.clone(), m)));
+        }
+    });
+    all
+}
+
+/// The parameters in the name of a hook ("draw_rules:first:3"), its numbers and pieces of
+/// JSON, each with its place in the name.
+pub fn parameters(name: &str) -> Vec<(Range<usize>, J)> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(c) = name[i..].chars().next() {
+        let found = match c {
+            '{' | '[' | '"' => {
+                let mut read = serde_json::Deserializer::from_str(&name[i..]).into_iter::<J>();
+                let j = read.next().and_then(Result::ok);
+                j.map(|j| (read.byte_offset(), j))
+            }
+            // (The digit of a word is none: "combat4:".)
+            '0'..='9' if !name[..i].ends_with(char::is_alphanumeric) => {
+                let digits = name[i..].bytes().take_while(u8::is_ascii_digit).count();
+                let n = name[i..i + digits].parse::<i64>();
+                n.ok().map(|n| (digits, J::from(n)))
+            }
+            _ => None,
+        };
+        let len = found.as_ref().map_or(c.len_utf8(), |(len, _)| *len);
+        out.extend(found.map(|(_, j)| (i..i + len, j)));
+        i += len;
+    }
+    out
+}
+
+pub fn walk(j: &J, path: &mut Path, f: &mut dyn FnMut(&J, &Path)) {
+    f(j, path);
+    let hook = path.last().is_some_and(|k| k == "Custom");
+    let mut down = |k: String, x: &J| {
+        path.push(k);
+        walk(x, path, f);
+        path.pop();
+    };
+    match j {
+        J::Array(v) => v
+            .iter()
+            .enumerate()
+            .for_each(|(i, x)| down(i.to_string(), x)),
+        J::Object(m) => m.iter().for_each(|(k, x)| down(k.clone(), x)),
+        J::String(name) if hook => parameters(name)
+            .iter()
+            .enumerate()
+            .for_each(|(i, (_, x))| down(i.to_string(), x)),
+        _ => {}
+    }
+}
+
+/// Puts `to` in the place of the node at `path`; `None` if there is no such node.
+pub fn replace(j: &mut J, path: &[String], to: J) -> Option<()> {
+    let Some((p, rest)) = path.split_first() else {
+        *j = to;
+        return Some(());
+    };
+    match j {
+        J::Array(v) => replace(v.get_mut(p.parse::<usize>().ok()?)?, rest, to),
+        J::Object(m) => replace(m.get_mut(p)?, rest, to),
+        J::String(name) => {
+            let (at, mut x) = parameters(name).into_iter().nth(p.parse().ok()?)?;
+            replace(&mut x, rest, to)?;
+            name.replace_range(at, &x.to_string());
+            Some(())
+        }
+        _ => None,
+    }
+}
+
+/// The variables an ability uses.
+pub fn variables(j: &J) -> BTreeSet<u64> {
+    let mut vars = BTreeSet::new();
+    walk(j, &mut vec![], &mut |j, _| {
+        for k in ["Var", "var"] {
+            vars.extend(j.get(k).and_then(J::as_u64));
+        }
+    });
+    vars
 }

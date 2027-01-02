@@ -210,7 +210,7 @@ pub(crate) fn run(g: &mut Game) {
         if !applied.is_empty() {
             g.repl_context.push(applied.clone());
         }
-        let more = perform(g, &w.effect, step, &mut w.ctx);
+        let more = crate::reveal::until_done(g, |g| perform(g, &w.effect, step, &mut w.ctx));
         if !applied.is_empty() {
             g.repl_context.pop();
         }

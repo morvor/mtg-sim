@@ -388,17 +388,25 @@ fn steaming_sauna_and_null_profusion_apply_in_timestamp_order() {
     add(&mut t, P0, "Null Profusion");
     t.g.recompute();
     assert_eq!(t.g.player(P0).max_hand_size, Some(2));
-    // Null Profusion, then unlock Steaming Sauna: no maximum.
-    let mut t = TestGame::new(2);
-    let room = t.battlefield(P0, "Roaring Furnace // Steaming Sauna");
-    add(&mut t, P0, "Null Profusion");
-    t.g.recompute();
-    assert_eq!(t.g.player(P0).max_hand_size, Some(2));
-    assert!(mtg_engine::rooms::unlock(&mut t.g, room, 1, P0));
-    t.g.flush_events();
-    t.resolve_all();
-    t.g.recompute();
-    assert_eq!(t.g.player(P0).max_hand_size, None);
+    // Null Profusion, then unlock Steaming Sauna: no maximum. So with a copy of the Room.
+    for copied in [false, true] {
+        let mut t = TestGame::new(2);
+        let mut room = t.battlefield(P0, "Roaring Furnace // Steaming Sauna");
+        if copied {
+            t.answer_yes(P0, true);
+            t.answer_choose(P0, &[obj(room)]);
+            room = t.enter(P0, "Copy Enchantment");
+            t.settle();
+        }
+        add(&mut t, P0, "Null Profusion");
+        t.g.recompute();
+        assert_eq!(t.g.player(P0).max_hand_size, Some(2));
+        assert!(mtg_engine::rooms::unlock(&mut t.g, room, 1, P0));
+        t.g.flush_events();
+        t.resolve_all();
+        t.g.recompute();
+        assert_eq!(t.g.player(P0).max_hand_size, None, "copied: {copied}");
+    }
 }
 
 #[test]

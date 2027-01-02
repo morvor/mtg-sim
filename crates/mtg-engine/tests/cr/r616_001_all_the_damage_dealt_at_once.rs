@@ -33,8 +33,29 @@ fn replacement_choices(t: &TestGame, from: usize) -> Vec<(PlayerId, Vec<String>)
     choices.collect()
 }
 
-/// `p`'s next choices among replacement effects: the options containing these, one after the
-/// other (the default once they run out).
+/// The question which of a player's prevention effects, applied to different damage dealt at the
+/// same time, does the rest of what it says first (register `rider-order`).
+fn which_goes_on_first(d: &Decision) -> Option<&[String]> {
+    match d {
+        Decision::ChooseOption {
+            prompt, options, ..
+        } if prompt.contains("does the rest of what it says first") => Some(options),
+        _ => None,
+    }
+}
+
+/// How often a player was asked that ([`which_goes_on_first`]).
+fn asked_which_goes_on_first(t: &TestGame) -> usize {
+    let asked = t.asked();
+    (asked
+        .iter()
+        .filter(|(_, d)| which_goes_on_first(d).is_some()))
+    .count()
+}
+
+/// `p`'s next choices among replacement effects, and of the one that goes on first
+/// ([`which_goes_on_first`]): the options containing these, one after the other (the default
+/// once they run out).
 fn picks(t: &mut TestGame, p: PlayerId, options: &[&str]) {
     struct Picks {
         inner: Box<dyn Agent>,
@@ -43,8 +64,12 @@ fn picks(t: &mut TestGame, p: PlayerId, options: &[&str]) {
     impl Agent for Picks {
         fn decide(&mut self, g: &game::Game, p: PlayerId, d: &Decision) -> Answer {
             let scripted = self.inner.decide(g, p, d);
-            let Decision::ChooseReplacement { options } = d else {
-                return scripted;
+            let options = match d {
+                Decision::ChooseReplacement { options } => options.as_slice(),
+                _ => match which_goes_on_first(d) {
+                    Some(options) => options,
+                    None => return scripted,
+                },
             };
             if self.options.is_empty() {
                 return scripted;
@@ -484,6 +509,173 @@ fn a_spells_prevention_of_all_damage_is_for_all_the_sources() {
             let mut wanted = [vec![], vec![]];
             wanted[option] = vec![(3, false)];
             assert_eq!(dealt, wanted, "blocked: {blocked}");
+        }
+    }
+}
+
+/// A creature's own effect, which lasts as long as it has a counter, prevents the damage to it, and
+/// P0's Channel Harm the damage to P0. P0 chooses which of them does the rest of what it says
+/// first: the creature has lost its last counter as Channel Harm deals damage to it, or the
+/// counter prevents that damage too. The order in which the damage is given makes no difference.
+#[test]
+fn a_last_counter_is_removed_before_or_after_what_another_prevention_deals() {
+    cr!("122.1c", "615.5", "616.1");
+    interp!("rider-order");
+    supported(&["Channel Harm"]);
+    for (name, counter, own) in [
+        ("Wall of Stone", counters::SHIELD, "Shield counter"),
+        ("Undergrowth Champion", "+1/+1", "Undergrowth Champion"),
+        ("Oathsworn Knight", "+1/+1", "Oathsworn Knight"),
+        ("Polukranos, Unchained", "+1/+1", "Polukranos"),
+        ("Magma Pummeler", "+1/+1", "Magma Pummeler"),
+    ] {
+        supported(&[name]);
+        for (first, wanted) in [(own, vec![(3, false)]), ("Channel Harm", vec![])] {
+            for creature_first in [true, false] {
+                let mut t = TestGame::new(2);
+                let creature = t.battlefield(P0, name);
+                (t.g.obj_mut(creature).counters).insert(counter.into(), 1);
+                let ogre = t.battlefield(P1, "Gray Ogre");
+                t.lands(P0, "Plains", 6);
+                t.set_step(P1, Step::BeginningOfCombat);
+                let harm = t.hand(P0, "Channel Harm");
+                t.cast(P0, harm).target(creature).go();
+                t.resolve_all();
+                assert_eq!(t.counters(creature, counter), 1, "{name}");
+                // Either effect can prevent the damage to the creature: its own does.
+                picks(&mut t, P0, &[own, first]);
+                t.answer_yes(P0, true);
+                let from = t.asked().len();
+                let mut damage = vec![
+                    (ogre, Entity::Object(creature), 2),
+                    (ogre, Entity::Player(P0), 3),
+                ];
+                if !creature_first {
+                    damage.reverse();
+                }
+                t.g.deal_damage_batch(damage, true);
+                t.resolve_all();
+                let asked = replacement_choices(&t, from);
+                assert_eq!(asked.len(), 1, "{name}: {asked:?}");
+                let case = format!("{name}, {first} first, creature first: {creature_first}");
+                assert_eq!(asked_which_goes_on_first(&t), 1, "{case}");
+                assert_eq!(t.life(P0), 20, "{case}");
+                let left = t.g.obj(creature).counters.get(counter).copied();
+                assert_eq!(left.unwrap_or(0), 0, "{case}");
+                let dealt = dealt_to(&t, creature);
+                let dealt: Vec<_> = dealt.iter().map(|x| (x.1, x.2)).collect();
+                assert_eq!(dealt, wanted, "{case}");
+            }
+        }
+    }
+}
+
+/// In combat the two effects are different players': P0's Channel Harm prevents the damage to
+/// P0's Gray Ogre, and a counter on P1's creature the damage to that. Nobody has anything to
+/// choose; what the active player's effect does as well comes first (CR 101.4). On P0's turn
+/// Channel Harm deals its damage while P1's blocker still has its last counter, which prevents
+/// it; on P1's turn P1's attacker has lost it, and dies.
+#[test]
+fn what_the_active_players_prevention_does_as_well_comes_first() {
+    cr!("101.4", "122.1c", "510.2", "615.5");
+    interp!("rider-order");
+    supported(&["Channel Harm"]);
+    for (name, counter) in [
+        ("Hill Giant", counters::SHIELD),
+        ("Undergrowth Champion", "+1/+1"),
+    ] {
+        supported(&[name]);
+        for active in [P0, P1] {
+            // In combat, and the same damage given in either order.
+            for given in [None, Some([0, 1]), Some([1, 0])] {
+                let case = format!("{name}, {active}'s turn, given as {given:?}");
+                let mut t = TestGame::new(2);
+                let ogre = t.battlefield(P0, "Gray Ogre");
+                let creature = t.battlefield(P1, name);
+                (t.g.obj_mut(creature).counters).insert(counter.into(), 1);
+                t.g.dirty = true;
+                t.settle();
+                assert_eq!(t.pt(creature), (3, 3), "{case}");
+                t.lands(P0, "Plains", 6);
+                t.set_step(active, Step::BeginningOfCombat);
+                let harm = t.hand(P0, "Channel Harm");
+                t.cast(P0, harm).target(creature).go();
+                t.resolve_all();
+                t.answer_yes(P0, true);
+                match given {
+                    Some(given) => {
+                        let events = [
+                            (ogre, Entity::Object(creature), 2),
+                            (creature, Entity::Object(ogre), 3),
+                        ];
+                        t.g.deal_damage_batch(given.map(|i| events[i]).to_vec(), true);
+                        t.resolve_all();
+                    }
+                    None if active == P0 => {
+                        t.attack(&[(ogre, Entity::Player(P1))], &[(creature, ogre)]);
+                    }
+                    None => t.attack(&[(creature, Entity::Player(P0))], &[(ogre, creature)]),
+                }
+                assert_eq!(asked_which_goes_on_first(&t), 0, "{case}");
+                assert!(t.on_battlefield(ogre), "{case}");
+                assert_eq!(t.obj_now(ogre).damage, 0, "{case}");
+                let dealt = dealt_to(&t, creature).len();
+                if active == P0 {
+                    assert_eq!(dealt, 0, "{case}");
+                    assert!(t.on_battlefield(creature), "{case}");
+                    assert_eq!(t.counters(creature, counter), 0, "{case}");
+                } else {
+                    assert_eq!(dealt, 1, "{case}");
+                    assert!(t.in_graveyard(P1, name), "3 damage, unprevented: {case}");
+                }
+            }
+        }
+    }
+}
+
+/// The same choice for counters a prevention effect puts. Test of Faith prevents the 2 damage to
+/// Undergrowth Champion, which has no counters, and Channel Harm the 3 to P0. With Test of
+/// Faith's two counters put on it first, the Champion prevents what Channel Harm deals to it and
+/// loses one. With Channel Harm first, only the 1 that's left of Test of Faith's shield is
+/// prevented.
+#[test]
+fn counters_are_put_before_or_after_what_another_prevention_deals() {
+    cr!("615.5", "615.7", "616.1");
+    interp!("rider-order");
+    supported(&["Channel Harm", "Test of Faith", "Undergrowth Champion"]);
+    for (order, dealt, left) in [
+        (["Test of Faith", "Undergrowth Champion"].as_slice(), 0, 1),
+        (["Channel Harm"].as_slice(), 2, 3),
+    ] {
+        for champion_first in [true, false] {
+            let case = format!("{order:?}, champion first: {champion_first}");
+            let mut t = TestGame::new(2);
+            let champion = t.battlefield(P0, "Undergrowth Champion");
+            let ogre = t.battlefield(P1, "Gray Ogre");
+            t.lands(P0, "Plains", 8);
+            t.set_step(P1, Step::BeginningOfCombat);
+            for name in ["Channel Harm", "Test of Faith"] {
+                let spell = t.hand(P0, name);
+                t.cast(P0, spell).target(champion).go();
+                t.resolve_all();
+            }
+            picks(&mut t, P0, &[&["Test of Faith"], order].concat());
+            t.answer_yes(P0, true);
+            let mut damage = vec![
+                (ogre, Entity::Object(champion), 2),
+                (ogre, Entity::Player(P0), 3),
+            ];
+            if !champion_first {
+                damage.reverse();
+            }
+            t.g.deal_damage_batch(damage, true);
+            t.resolve_all();
+            assert_eq!(asked_which_goes_on_first(&t), 1, "{case}");
+            assert_eq!(t.life(P0), 20, "{case}");
+            let by_harm: u32 = dealt_to(&t, champion).iter().map(|d| d.1).sum();
+            assert_eq!(by_harm, dealt, "{case}");
+            assert_eq!(t.g.obj(champion).damage, dealt, "{case}");
+            assert_eq!(t.counters(champion, "+1/+1"), left, "{case}");
         }
     }
 }

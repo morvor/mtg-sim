@@ -162,34 +162,73 @@ pub const COUNTERS_ON_LEAVING: &str =
 pub const SECTOR_ON_LEAVING: &str =
     "harness: a sector chosen for a permanent leaving in the same check (unobservable)";
 
+/// The players who lost leave the game after what the check performed (the reference's reading
+/// 25). If what an Aura or Equipment was attached to is gone by then, or is a player who leaves
+/// too, the reference logs the attachment as unattached, then as leaving with its owner or, as
+/// its controller left, exiled (CR 800.4a); the engine records only that it left. It becomes
+/// unattached once either way (CR 701.3d), and the abilities that trigger on that are compared
+/// on their own.
+pub const UNATTACHED_ON_LEAVING: &str =
+    "harness: an attachment unattached, then leaving, in the same check (unobservable)";
+
 /// The register entry the engine's reading of an Aura Equipment or a Fortification
 /// Equipment follows (legal as each attachment subtype; an Aura Equipment illegal only as
 /// an Equipment becomes unattached first); the reference follows the Aura rules only for an
 /// Aura Equipment and takes either subtype for a Fortification Equipment.
 pub const AURA_EQUIPMENT: &str = "aura-equipment-legal-as-each-subtype";
 
-/// The reference's actions are the engine's plus actions of kind `kind` ("counters",
-/// "sector") about permanents the same check moves.
-fn extra_on_leaving(m: &Mismatch, kind: &str) -> bool {
+/// What the reference's check does besides to a permanent that leaves in it, by kind of action.
+const ON_LEAVING: [(&str, &str); 3] = [
+    ("counters", COUNTERS_ON_LEAVING),
+    ("sector", SECTOR_ON_LEAVING),
+    ("unattach", UNATTACHED_ON_LEAVING),
+];
+
+/// The difference `m` without the actions of [`ON_LEAVING`] only the reference has, about
+/// permanents that leave in the same check in the engine too, and the limit that names the
+/// first of them. `None`: there are none.
+fn less_on_leaving(m: &Mismatch, rec: &J) -> Option<(Mismatch, &'static str)> {
     if m.field != "actions" {
-        return false;
+        return None;
     }
-    let e = strings(&m.engine);
-    let r = strings(&m.reference);
-    let moved: Vec<String> = r
-        .iter()
-        .filter_map(|a| a.strip_prefix("move ").and_then(|x| x.split(' ').next()))
-        .map(String::from)
-        .collect();
-    let extra: Vec<&String> = r.iter().filter(|a| !e.contains(a)).collect();
-    let prefix = format!("{kind} ");
-    e.iter().all(|a| r.contains(a))
-        && !extra.is_empty()
-        && extra.iter().all(|a| {
-            a.strip_prefix(&prefix)
-                .and_then(|x| x.split(' ').next())
-                .is_some_and(|id| moved.iter().any(|m| m == id))
+    let (e, r) = (strings(&m.engine), strings(&m.reference));
+    let leaves = |id: &str, by: &[&str]| {
+        let does = |a: &String| {
+            let mut words = a.split(' ');
+            words.next().is_some_and(|w| by.contains(&w)) && words.next() == Some(id)
+        };
+        e.iter().any(does) && r.iter().any(does)
+    };
+    // Whether the controller of `id` leaves the game in the check: it's exiled if another player
+    // owns it.
+    let controller_left = |id: &str| {
+        let states = rec["steps"].as_array().into_iter().flatten();
+        let mut objects =
+            states.flat_map(|s| s["state"]["objects"].as_array().into_iter().flatten());
+        objects.any(|o| {
+            let left = format!("left {}", super::s(&o["controller"]));
+            super::s(&o["id"]) == id && r.contains(&left)
         })
+    };
+    let why = |a: &String| {
+        let (kind, rest) = a.split_once(' ')?;
+        let (_, limit) = ON_LEAVING.iter().find(|(k, _)| *k == kind)?;
+        let id = rest.split(' ').next()?;
+        // (Of an attachment that changes zones for another reason, both sides tell whether it was
+        // unattached first.)
+        let by: &[&str] = match kind {
+            "unattach" if !controller_left(id) => &["remove"],
+            _ => &["move", "remove"],
+        };
+        (leaves(id, by) && !e.contains(a)).then_some(*limit)
+    };
+    let limit = r.iter().find_map(why)?;
+    let reference = r.iter().filter(|a| why(a).is_none()).collect::<Vec<_>>();
+    let rest = Mismatch {
+        reference: serde_json::json!(reference),
+        ..m.clone()
+    };
+    Some((rest, limit))
 }
 
 /// Permanents with two or more attachment subtypes (Aura, Equipment, Fortification) in any
@@ -434,12 +473,6 @@ fn only_about(m: &Mismatch, ids: &[String]) -> bool {
     }
 }
 
-/// The reference's actions are the engine's plus counter removals from permanents the same
-/// check moves.
-fn counters_on_leaving_explains(m: &Mismatch) -> bool {
-    extra_on_leaving(m, "counters")
-}
-
 /// Lich's Mirror's ruling lets the controller of a creature dying in the check that its
 /// replacement applies to put it into the library or the graveyard; the reference always
 /// takes the graveyard (README "Not covered"), the engine asks.
@@ -555,30 +588,37 @@ pub fn explain(rec: &J, out: &mut Outcome) {
     let multi = multi_attachment_ids(rec);
     let lichs = lose_replacement_in(rec);
     let exiling = exiling_loss_sources(rec);
-    let exiled_instead = !exiling.is_empty()
-        && out
-            .mismatches
-            .iter()
-            .any(|m| exile_instead_of_graveyard(m, &exiling));
+    // Each difference as found, and as judged: without what the reference does besides to
+    // permanents leaving in the same check.
+    let mut found: Vec<(Mismatch, Mismatch)> = Vec::new();
+    for m in std::mem::take(&mut out.mismatches) {
+        match less_on_leaving(&m, rec) {
+            Some((rest, why)) if rest.engine == rest.reference => out.known.push((m, why)),
+            Some((rest, _)) => found.push((m, rest)),
+            None => found.push((m.clone(), m)),
+        }
+    }
+    let judged = || found.iter().map(|(_, m)| m);
+    let exiled_instead =
+        !exiling.is_empty() && judged().any(|m| exile_instead_of_graveyard(m, &exiling));
     let (on, instead) = (attachments(rec), going_instead(rec));
     let triggers = |m: &Mismatch| matches!(m.field.as_str(), "triggered" | "stack order");
     // What a replacement demonstrably did in this loop: the differences in the abilities
     // that triggered are put down to it only then.
-    let lichs_moved = lichs && out.mismatches.iter().any(library_instead_of_graveyard);
+    let lichs_moved = lichs && judged().any(library_instead_of_graveyard);
     let mut kept = Kept::default();
     let kept_in = |m: &Mismatch| {
         let (counters, healed) = (counters_instead(rec, m), healed_instead(rec, m));
         kept_by_replacement(m, &on, &instead, &counters, &healed)
     };
     if destroy_repl || umbra {
-        for k in out.mismatches.iter().filter_map(kept_in) {
+        for k in judged().filter_map(kept_in) {
             kept.permanents.extend(k.permanents);
             kept.for_regeneration.extend(k.for_regeneration);
             kept.by_auras |= k.by_auras;
         }
     }
-    let ms = std::mem::take(&mut out.mismatches);
-    for m in ms {
+    for (as_found, m) in found {
         let why: Option<&'static str> = if lichs
             && (library_instead_of_graveyard(&m)
                 || (lichs_moved && triggers(&m) && engine_subset(&m)))
@@ -588,10 +628,6 @@ pub fn explain(rec: &J, out: &mut Outcome) {
             || (exiled_instead && triggers(&m) && engine_subset(&m))
         {
             Some(EXILE_SOURCE_CHOICE)
-        } else if counters_on_leaving_explains(&m) {
-            Some(COUNTERS_ON_LEAVING)
-        } else if extra_on_leaving(&m, "sector") {
-            Some(SECTOR_ON_LEAVING)
         } else if !multi.is_empty() && only_about(&m, &multi) {
             Some(AURA_EQUIPMENT)
         } else if !kept.permanents.is_empty()
@@ -616,8 +652,8 @@ pub fn explain(rec: &J, out: &mut Outcome) {
             None
         };
         match why {
-            Some(w) => out.known.push((m, w)),
-            None => out.mismatches.push(m),
+            Some(w) => out.known.push((as_found, w)),
+            None => out.mismatches.push(as_found),
         }
     }
 }
@@ -676,6 +712,62 @@ mod tests {
         let gone = ids[4..].iter().filter(|a| !t.on_battlefield(**a)).count();
         assert_eq!(gone, 1, "one Aura is destroyed instead of the Bears");
         (rec, ids)
+    }
+
+    /// P0 controls an Aura that P2 owns, attached to P1 (Curse of Vengeance) or a creature of P1's,
+    /// and both P0 and P1 lose in one check, of four players.
+    #[test]
+    fn an_aura_leaving_with_its_controller_and_what_it_enchants_is_explained() {
+        for (aura, both) in [
+            ("Curse of Vengeance", true),
+            ("Curse of Vengeance", false),
+            ("Pacifism", true),
+            ("Pacifism", false),
+        ] {
+            let mut t = TestGame::new(4);
+            let curse = t.battlefield(P2, aura);
+            t.g.objects[curse.0 as usize].base_controller = P0;
+            let bears = t.battlefield(P1, "Grizzly Bears");
+            let host = match aura {
+                "Pacifism" => Entity::Object(bears),
+                _ => Entity::Player(P1),
+            };
+            assert!(t.g.attach(curse, host));
+            t.g.recompute();
+            assert_eq!(t.obj_now(curse).controller, P0);
+            t.g.players[1].life = 0;
+            if both {
+                t.g.players[0].life = 0;
+            }
+            let rec = settled(&mut t);
+            assert!(!t.on_battlefield(curse) && t.has_lost(P1));
+            let out = explained(&rec);
+            assert!(out.mismatches.is_empty(), "{:?}", out.mismatches);
+            let why: Vec<&str> = out.known.iter().map(|(_, why)| *why).collect();
+            let want = if both {
+                vec![UNATTACHED_ON_LEAVING]
+            } else {
+                vec![]
+            };
+            assert_eq!(why, want, "{aura}");
+            // Not if the engine doesn't have it leave.
+            let mut rec = rec.clone();
+            let steps = rec["steps"].as_array_mut().unwrap();
+            let mut checks = steps.iter_mut().filter(|s| s["at"] == "check");
+            let about = |a: &J| a["a"] == "move" && a["object"] == curse.0;
+            let check = checks
+                .find(|s| s["actions"].as_array().unwrap().iter().any(about))
+                .unwrap();
+            check["actions"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|a| !about(a));
+            let out = explained(&rec);
+            assert!(
+                out.mismatches.iter().any(|m| m.field == "actions"),
+                "{aura} {both}"
+            );
+        }
     }
 
     /// The settle loop after lethal damage to P0's Drudge Skeletons, enchanted with `aura` and

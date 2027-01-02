@@ -57,6 +57,7 @@ pub fn create_stack_ability(
         chosen_values: Default::default(),
         source_attached_to: g.obj(source).attached_to,
         window: Default::default(),
+        spliced: vec![],
     }));
     let _ = ability;
     let id = ObjectId(g.objects.len() as u32);
@@ -89,6 +90,11 @@ impl Game {
                     if let Some(spec) = crate::attach::aura_target_spec(&o.chars) {
                         body.targets.push(spec);
                     }
+                }
+                // What its keywords change (a mutating creature spell's target, CR 702.140a):
+                // it can be changed, and a copy can have another.
+                if !o.face_down {
+                    body = crate::keyword_impls::adjust_spell_body(self, id, body);
                 }
                 body
             }
@@ -201,6 +207,8 @@ impl Game {
                     vec![]
                 } else {
                     let k = self.random_range(0, available.len() as u32 - 1) as usize;
+                    let modes = crate::random_acts::MODES_AT_RANDOM;
+                    crate::random_acts::acted(self, controller, modes, Some(id), 1);
                     vec![available[k]]
                 }
             } else {
@@ -414,6 +422,7 @@ impl Game {
             ctx.targets = cm.targets.clone();
             cm.divided = self.choose_divisions(specs, &cm.targets, ctx, id);
         }
+        crate::random_acts::targets_chosen(self, controller, id, &specs, &chosen);
         // Targets become targets: "becomes the target" triggers (CR 601.2c, 603.3d).
         let mut became: Vec<Entity> = Vec::new();
         for cm in &chosen {
@@ -1858,18 +1867,32 @@ impl Game {
         ctx.cost_of = None;
         ctx.cause = None;
         ctx.x = si.x.unwrap_or(ctx.x);
-        // "When you cast this spell, ... X ...": the X of the spell as it is now (CR 107.3e,
-        // 107.3i), or as it last existed on the stack if it has left it (CR 608.2h): an
-        // effect may have changed it since the ability triggered (Unbound Flourishing's
-        // ruling: "you choose whether to double the value of X before or after that ability
-        // resolves"). A spell that left the stack keeps its last stack information.
+        // "When you cast this spell, ... X ...", "when you cycle this card, ... X ...": the X of
+        // the spell, or of the cycling ability, as it is now (CR 107.3e, 107.3i), or as it last
+        // existed on the stack if it has left it (CR 608.2h): an effect may have changed it since
+        // the ability triggered (Unbound Flourishing's ruling: "you choose whether to double the
+        // value of X before or after that ability resolves"; Geometer's Arthropod's). What left
+        // the stack keeps its last stack information.
         if let StackKind::Triggered { source, ability } = &si.kind {
-            let cast_self = matches!(&ability.kind, AbilityKind::Triggered(tr)
-                if matches!(tr.trigger, TriggerCond::CastSpell { filter: Filter::Source, .. }));
-            if cast_self && self.obj(*source).zone == Zone::Stack {
-                if let Some(x) = self.obj(*source).stack.as_deref().and_then(|s| s.x) {
-                    ctx.x = x;
+            let trigger = match &ability.kind {
+                AbilityKind::Triggered(tr) => Some(&tr.trigger),
+                _ => None,
+            };
+            let of = match trigger {
+                Some(TriggerCond::CastSpell {
+                    filter: Filter::Source,
+                    ..
+                }) => Some(*source).filter(|s| self.obj(*s).zone == Zone::Stack),
+                // (Without an amount, the cycling ability's cost has no X.)
+                Some(TriggerCond::Cycled { .. }) => {
+                    let ev = si.event.as_ref().filter(|e| !e.amounts.is_empty());
+                    ev.and_then(|e| e.spell)
                 }
+                _ => None,
+            };
+            let on_stack = of.and_then(|o| self.obj(o).stack.as_deref());
+            if let Some(x) = on_stack.and_then(|s| s.x) {
+                ctx.x = x;
             }
         }
         ctx.event = si.event.clone().or(ctx.event);
@@ -2091,6 +2114,8 @@ impl Game {
                 && self.obj(src).chars.has_subtype("Aura")
                 && matches!(self.obj(now).zone, Zone::Graveyard(_))
             {
+                ctx.vars
+                    .insert(crate::zones::AURA_AS_IT_WAS, vec![Entity::Object(src)]);
                 ctx.source = Some(now);
             }
         }
@@ -2119,6 +2144,7 @@ impl Game {
                 .map_or(&self.obj(src).chars.name, |c| &c.name);
             crate::structure::record(ability, name, "resolved");
         }
+        crate::kw::mana_ability_added::resolved(self, src);
         // The last instruction's events are checked for triggers before the ability
         // leaves the stack (CR 603.2, 608.2n).
         self.action_boundary();
@@ -2470,12 +2496,7 @@ impl Game {
     /// countered by a spell or ability an opponent controlled"). Returns false if it can't
     /// be countered.
     pub fn counter_by(&mut self, id: ObjectId, cause: crate::event_causes::Cause) -> bool {
-        if !self.is_live(id) || self.obj(id).zone != Zone::Stack {
-            return false;
-        }
-        if self.cant_be_countered(id)
-            || crate::game_rules::cant_be_countered_by(self, id, cause.obj)
-        {
+        if !self.could_be_countered(id, cause.obj) {
             return false;
         }
         // A replacement of the counter event itself ("If a spell or ability you control
@@ -2493,6 +2514,15 @@ impl Game {
             by: cause.by,
         });
         true
+    }
+
+    /// Whether the spell or ability `id` is on the stack and can be countered by `by`, the spell
+    /// or ability that would counter it.
+    pub(crate) fn could_be_countered(&self, id: ObjectId, by: Option<ObjectId>) -> bool {
+        self.is_live(id)
+            && self.obj(id).zone == Zone::Stack
+            && !self.cant_be_countered(id)
+            && !crate::game_rules::cant_be_countered_by(self, id, by)
     }
 
     pub fn cant_be_countered(&self, id: ObjectId) -> bool {

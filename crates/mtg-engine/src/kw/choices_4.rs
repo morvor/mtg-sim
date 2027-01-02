@@ -84,6 +84,7 @@ fn rooms_with_a_locked_door(g: &Game, p: PlayerId) -> Vec<ObjectId> {
     g.permanents()
         .filter(|o| o.controller == p)
         .map(|o| o.id)
+        .filter(|id| crate::rooms::is_room(g, *id))
         .filter(|id| !crate::rooms::locked_halves(g, *id).is_empty())
         .collect()
 }

@@ -94,6 +94,16 @@ pub fn determine(g: &mut Game) {
     }
     let mut within = BTreeMap::new();
     for p in g.player_ids() {
+        // One who left the game has no seat to measure from: what they could affect last is
+        // what the effects they left behind still do (CR 800.4i, 800.4m; register
+        // `range-of-a-player-who-left`).
+        // (If no turn had begun yet, `was_in_range` goes by their old seat.)
+        if !g.player(p).in_game() {
+            if let Some(v) = g.multiplayer.range.within.get(&p) {
+                within.insert(p, v.clone());
+            }
+            continue;
+        }
         if let Some(v) = measure(g, p) {
             within.insert(p, v);
         }
@@ -466,6 +476,7 @@ fn unnamed_parties(t: &crate::ability::TriggerCond, alternative: Option<u8>) -> 
         | T::Noncombat(trigger) => inner(trigger),
         T::Where { trigger, cond } => match cond {
             Condition::YourTurn | Condition::NotYourTurn => inner(trigger),
+            c if c.is_opponents_turn() => inner(trigger),
             // "Is dealt 3 or more damage" (but not "attacks with three or more creatures").
             Condition::Compare(Value::EventAmount, _, Value::Const(_))
                 if is_dealt_damage(trigger) =>

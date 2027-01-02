@@ -1,7 +1,7 @@
 //! Wordings from roundtrip-pairs-6 (docs/agents/items/roundtrip-pairs-6.md), each put into
 //! words from the AST it is compiled to.
 
-use super::nouns::{cmp_phrase, Det};
+use super::nouns::cmp_phrase;
 use super::players::Case;
 use super::*;
 
@@ -171,14 +171,6 @@ impl Renderer<'_> {
                 Some(format!(
                     "{{alt:there are {c} {k} {subj} {have}|{subj} {have} {c} {k}}}"
                 ))
-            }
-            // "if it's an instant or sorcery spell" (Galvanoth): the top card of a library
-            // looked at, which cards call a spell by the spell it would be.
-            Condition::SelMatches(s @ Sel::TopOfLibrary(_, Value::Const(1)), f) => {
-                let subj = self.sel(s, Case::Subj);
-                let n = self.noun_det(f, Det::A);
-                let card = n.strip_suffix(" card")?;
-                Some(format!("{subj} is {{alt:{n}|{card} spell}}"))
             }
             _ => None,
         }

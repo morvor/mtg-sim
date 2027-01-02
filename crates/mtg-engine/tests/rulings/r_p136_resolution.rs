@@ -341,8 +341,17 @@ fn chaos_warp_reveals_only_cards_and_puts_only_permanent_cards_onto_the_battlefi
         "Chaos Warp",
         "If the revealed card is a permanent card but can't enter (perhaps because it's an Aura with nothing to enchant), it remains on top of that library."
     );
-    // A creature, a land, an artifact and an enchantment card enter.
-    for top in ["Grizzly Bears", "Forest", "Ornithopter", "Glorious Anthem"] {
+    release_note!("Chaos Warp", "5d2be51f");
+    // A creature, a land, an artifact, an enchantment, a planeswalker and a battle card
+    // enter.
+    for top in [
+        "Grizzly Bears",
+        "Forest",
+        "Ornithopter",
+        "Glorious Anthem",
+        "Jace Beleren",
+        "Invasion of Zendikar",
+    ] {
         let (t, card) = chaos_warp_a_token_onto(top);
         assert!(t.on_battlefield(card), "{top}");
         assert_eq!(t.obj_now(card).controller, P1);

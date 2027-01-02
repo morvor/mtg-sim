@@ -43,7 +43,7 @@ fn name(out: &Outcome, id: ObjectId) -> String {
 }
 
 /// "As this creature enters, ..." / "This creature enters with ...", of the card `id`.
-fn own(s: &mut S, eff: EffectId, id: ObjectId, action: Action) {
+pub fn own(s: &mut S, eff: EffectId, id: ObjectId, action: Action) {
     let enters = Pattern::enters(ObjFilter::this());
     s.eff(Effect::self_ability(eff, id, P0, enters, action));
 }
@@ -230,7 +230,7 @@ fn nothing_is_exiled_if_it_doesnt_enter_after_all() {
 }
 
 /// "You may have this creature enter as a copy of any creature on the battlefield."
-fn clone_action() -> Action {
+pub fn clone_action() -> Action {
     Action::EnterAsCopy {
         of: ObjFilter::typed(Creature),
         optional: true,
@@ -241,7 +241,7 @@ fn clone_action() -> Action {
 
 /// Essence of the Wild (object 40, 6/6), P0's: "Creatures you control enter as a copy of this
 /// creature."
-fn essence(s: &mut S, eff: EffectId) {
+pub fn essence(s: &mut S, eff: EffectId) {
     s.bf(40, P0, creature_chars("Essence of the Wild", 6, 6));
     s.eff(Effect::static_ability(
         eff,
@@ -259,7 +259,7 @@ fn essence(s: &mut S, eff: EffectId) {
 
 /// Object 41, P0's: "Each other creature you control enters with an additional +1/+1 counter on
 /// it." (Renata, Called to the Hunt)
-fn renata(s: &mut S, eff: EffectId) {
+pub fn renata(s: &mut S, eff: EffectId) {
     s.creature(41, P0, "Renata, Called to the Hunt", 0, 4);
     let mut other = you_creature();
     other.other = true;
@@ -398,7 +398,7 @@ fn counters_that_arent_the_copy_effects_stay() {
         if let Event::ZoneChange(z) = &mut s.input.steps[0][0] {
             z.enter.counters.insert("+1/+1".into(), 2);
             if let Some(by) = by {
-                let part = CounterPart { by, amount: 2 };
+                let part = CounterPart::new(by, 2);
                 z.enter.counter_parts.insert("+1/+1".into(), vec![part]);
             }
         }
@@ -414,7 +414,7 @@ fn counters_that_arent_the_copy_effects_stay() {
 /// Altered Ego (object 10) cast with X = 3: "You may have this creature enter as a copy of any
 /// creature on the battlefield, except it enters with X additional +1/+1 counters on it." In the
 /// same form, Dominion Saboteur's "If you do, it enters with additional counters on it ...".
-fn altered_ego() -> S {
+pub fn altered_ego() -> S {
     let mut s = S::new(2);
     s.add(10, P0, Zone::Stack, creature_chars("Altered Ego", 0, 0));
     let action = serde_json::from_str(

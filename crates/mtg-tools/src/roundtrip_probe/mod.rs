@@ -19,7 +19,7 @@
 //!   zone an ability functions from ([`crate::referent_sweep::text_zone`]).
 
 mod align;
-mod known;
+pub mod known;
 mod referent;
 mod text;
 

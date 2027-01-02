@@ -29,11 +29,13 @@
 //!   destroyed this way, its controller may search ...": a player searching the same
 //!   library again continues the same search, one search for all those cards, then shuffles
 //!   that library once, CR 701.23h);
+//! * the cards they mill are put into the graveyards at once;
 //! * life gained or lost: each amount is determined before anyone's life total changes,
 //!   and the life the instruction has one player gain is one life gain event;
 //! * the tokens they create are created together, the same tokens for the same player as
-//!   one creation (unless a later instruction refers to each one's tokens, which are then
-//!   each one's own creation: `Instruction::tokens_apart`), and the counters put on
+//!   one creation (unless each one's attack that player, or a later instruction refers to
+//!   each one's: they're then each one's own creation, `Instruction::tokens_apart`), and
+//!   the counters put on
 //!   objects no one chooses are put on each object as one event, with a part for each
 //!   player putting them ("for each opponent, you create a token", "for each opponent who
 //!   does, put a +1/+1 counter on each creature you control": one instruction, one event;
@@ -187,6 +189,7 @@ fn run(g: &mut Game, mut frames: Frames, body: &Effect, ctx: &mut Ctx) {
             .get(i + 1)
             .and_then(|n| n.pre.first().or(n.action.as_ref()));
         crate::shortcuts::mark_unless(ctx, next, outer);
+        let cost_mark = crate::draw_rules::mark_offered_cost(ctx, next);
         // One instruction, one event.
         g.end_event_batch();
         g.batch_hold += 1;
@@ -196,6 +199,7 @@ fn run(g: &mut Game, mut frames: Frames, body: &Effect, ctx: &mut Ctx) {
             // What replacement effects left for after the event (CR 615.5).
             g.run_post_replacement_effects();
         });
+        crate::draw_rules::restore_cost_mark(ctx, cost_mark);
         if g.result.is_some() || g.end.restart.is_some() {
             break;
         }
@@ -238,6 +242,7 @@ fn instructions(body: &Effect) -> Vec<Instruction> {
         Effect::Seq(v) if !crate::trigger_timing::creates_tokens_together(v) => v.clone(),
         e => vec![e.clone()],
     };
+    let list = list.into_iter().flat_map(each_players_instructions);
     let mut out: Vec<Instruction> = Vec::new();
     let mut pending: Vec<Effect> = Vec::new();
     for e in list {
@@ -284,6 +289,41 @@ fn instructions(body: &Effect) -> Vec<Instruction> {
         ins.tokens_apart = refers[i + 1..].iter().any(|r| *r);
     }
     out
+}
+
+/// What a body has the player it's performed for do ("each opponent may draw a card and create a
+/// ... token": those who accepted), as separate instructions: each is performed for all those
+/// players before the next (CR 608.2e), so their tokens are created together (Tempt with Bunnies).
+/// "Create a [token] and a [token]" is one of them.
+fn each_players_instructions(e: Effect) -> Vec<Effect> {
+    use crate::trigger_timing::creates_tokens_together;
+    let acts = |e: &Effect| match e {
+        Effect::Seq(v) => creates_tokens_together(v),
+        e => matches!(
+            e,
+            Effect::Draw { .. }
+                | Effect::CreateToken { .. }
+                | Effect::GainLife { .. }
+                | Effect::LoseLife { .. }
+        ),
+    };
+    let parts = match &e {
+        Effect::AsPlayer {
+            who: PlayerRef::Iterated,
+            effect,
+        } => match &**effect {
+            Effect::Seq(v) if !creates_tokens_together(v) && v.iter().all(acts) => v,
+            _ => return vec![e],
+        },
+        _ => return vec![e],
+    };
+    parts
+        .iter()
+        .map(|part| Effect::AsPlayer {
+            who: PlayerRef::Iterated,
+            effect: Box::new(part.clone()),
+        })
+        .collect()
 }
 
 /// Whether `e` reads the variable `var` (`{"Var": n}` in its serialized form: `Sel::Var`,
@@ -465,6 +505,12 @@ struct Earlier<'a> {
 }
 
 impl Earlier<'_> {
+    /// Whether `p` creates tokens for an earlier part.
+    fn creates_tokens(&self, p: PlayerId) -> bool {
+        let of_p = |pl: &Plan| matches!(pl, Plan::Tokens { tokens, .. } if tokens.iter().any(|t| t.0 == p));
+        self.plans.iter().flatten().any(of_p)
+    }
+
     /// `sel` without what its chooser has already chosen for an earlier part.
     fn narrowed(&self, g: &Game, sel: &Sel, ctx: &Ctx) -> Sel {
         match sel {
@@ -549,6 +595,9 @@ struct Frame {
     /// Whether this player's instructions set `prev_value` (an amount they lost, ...).
     prev_set: bool,
     prev_affected: Vec<Entity>,
+    /// How many times over this player's last instruction was carried out, for their "when they
+    /// do" (CR 603.12a): one player's Doubling Season doubles that player's tokens alone.
+    reflexive_times: Option<crate::eval::TimesDone>,
     /// The value of X this player's instructions defined ("..., then loses life equal to
     /// the result": each player's own roll).
     x: i32,
@@ -639,6 +688,7 @@ impl Frames {
                     prev_value: ctx.prev_value(),
                     prev_set: false,
                     prev_affected: ctx.prev_affected.clone(),
+                    reflexive_times: ctx.reflexive_times.clone(),
                     x: ctx.x,
                     x_defined: ctx.x_defined,
                 }
@@ -710,6 +760,7 @@ impl Frames {
         // a part setting it to the value it had still counts.
         let outer_set = std::mem::replace(&mut ctx.prev_value_set, false);
         ctx.prev_affected = f.prev_affected.clone();
+        ctx.reflexive_times = f.reflexive_times.clone();
         ctx.x = f.x;
         ctx.x_defined = f.x_defined;
         Snapshot {
@@ -729,6 +780,7 @@ impl Frames {
         f.prev_value = ctx.prev_value();
         ctx.prev_value_set |= before.prev_value_set;
         f.prev_affected = ctx.prev_affected.clone();
+        f.reflexive_times = ctx.reflexive_times.clone();
         f.x = ctx.x;
         f.x_defined = ctx.x_defined;
         if shared {
@@ -883,6 +935,7 @@ enum Plan {
     Discard {
         player: PlayerId,
         cards: Vec<ObjectId>,
+        random: bool,
     },
     /// Permanents to destroy, destroyed together with the other parts' (CR 608.2f).
     Destroy {
@@ -890,12 +943,9 @@ enum Plan {
         cause: crate::event_causes::Cause,
         no_regen: bool,
     },
-    /// Objects to attach to `to`, attached together with the other parts' (CR 608.2f,
-    /// 701.3).
-    Attach {
-        what: Vec<ObjectId>,
-        to: Option<Entity>,
-    },
+    /// Objects and what each is to become attached to, together with the other parts'
+    /// (CR 608.2f, 701.3).
+    Attach(Vec<(ObjectId, Entity)>),
     Damage {
         srcs: Vec<ObjectId>,
         evs: Vec<(ObjectId, Entity, u32)>,
@@ -924,9 +974,12 @@ enum Plan {
         /// Planned from a plain creation instruction, recorded as `Effect::CreateToken`
         /// records it ("that many", "if you do").
         as_creation: bool,
-        /// This part's tokens are its own ([`Instruction::tokens_apart`]): created at the
-        /// same time as the other parts', but not combined with them.
+        /// This part's tokens are its own ([`Instruction::tokens_apart`], or they attack its
+        /// player): created at the same time as the other parts', but not combined with them.
         apart: bool,
+        /// What tokens that enter attacking may attack, each its controller's choice as it's
+        /// created (CR 508.4; `Game::token_attack_options`).
+        attack_options: Vec<Entity>,
     },
     /// Life the player gains, gained with what the other players' parts gain them: one
     /// life gain event for each player (`for_each_events`).
@@ -934,6 +987,8 @@ enum Plan {
     /// Life the player loses, at the same time as what the other parts have players lose
     /// and gain (CR 608.2e, 608.2f), as an event of its own.
     LoseLife { player: PlayerId, n: u32 },
+    /// Cards the player mills, at the same time as the other parts' (CR 608.2e, 608.2f).
+    Mill { player: PlayerId, n: u32 },
     /// Counters to put on objects chosen by no one, put with the other parts' counters:
     /// one event for each object, with a part for each putter (`for_each_events`).
     Counters {
@@ -962,7 +1017,7 @@ impl Plan {
             Plan::Sacrifice { what, .. } => what.is_empty(),
             Plan::Discard { cards, .. } => cards.is_empty(),
             Plan::Destroy { what, .. } => what.is_empty(),
-            Plan::Attach { what, to } => what.is_empty() || to.is_none(),
+            Plan::Attach(pairs) => pairs.is_empty(),
             Plan::Damage { evs, .. } => evs.is_empty(),
             Plan::Control(grant) => grant.is_none(),
             Plan::Tokens { tokens, .. } => tokens.is_empty(),
@@ -972,6 +1027,7 @@ impl Plan {
             | Plan::Pay { .. }
             | Plan::GainLife { .. }
             | Plan::LoseLife { .. }
+            | Plan::Mill { .. }
             | Plan::Exec(_) => false,
         }
     }
@@ -1002,6 +1058,8 @@ struct Outcome {
     countered: Vec<Entity>,
     /// How much life the player lost (`Plan::LoseLife`).
     life_lost: u32,
+    /// What the player milled (`Plan::Mill`).
+    milled: crate::mill_rules::Milled,
     sacrificed: Vec<(ObjectId, ObjectId)>,
     discarded: Vec<ObjectId>,
     /// What the permanents destroyed became (`Plan::Destroy`).
@@ -1050,7 +1108,8 @@ fn plannable(g: &Game, e: &Effect, ctx: &Ctx, p: Option<PlayerId>) -> bool {
         // Discipline): the amounts are fixed, then they all lose life at the same time.
         Effect::Sacrifice { who, .. }
         | Effect::Discard { who, .. }
-        | Effect::LoseLife { who, .. } => g.eval_players(who, ctx).len() == 1,
+        | Effect::LoseLife { who, .. }
+        | Effect::Mill { who, .. } => g.eval_players(who, ctx).len() == 1,
         // (A player gaining life for each of several objects or players:
         // `for_each_events`.)
         Effect::GainLife { who, .. } => p.is_some_and(|p| g.eval_players(who, ctx) == [p]),
@@ -1230,14 +1289,13 @@ fn plan_choice_cost(
         _ => Plan::Discard {
             player: q,
             cards: pick,
+            random: false,
         },
     }
 }
 
 /// The objects a player chose to put counters on, until the counters are put on them.
 const PLANNED_COUNTERS: Var = vars::USER + 10_141;
-/// The objects a player chose to create token copies of, until the tokens are created.
-const PLANNED_TOKEN_COPIES: Var = vars::USER + 10_142;
 /// The permanents a player chose to tap or untap, until they are.
 const PLANNED_TAPPED: Var = vars::USER + 10_145;
 /// The cards a player chose to exile until something happens, until they're exiled.
@@ -1269,7 +1327,7 @@ fn plan_effect(
         Effect::May { who, effect } => {
             let asker = g.eval_player(who, ctx).unwrap_or(ctx.controller);
             // CR 121.2b, 121.3: a player can't choose to draw more cards than they may.
-            let yes = crate::draw_rules::can_choose(g, effect, ctx) && {
+            let yes = crate::draw_rules::can_offer(g, effect, ctx) && {
                 let prompt = crate::prompts::may(g, asker, effect, ctx);
                 g.ask_yes_no(asker, ctx.source, &prompt, true)
             };
@@ -1453,10 +1511,7 @@ fn plan_effect(
             earlier.note(g, what, &objs, ctx);
             let to = crate::attach::recipient_for_all(g, to, &objs, ctx);
             let named = g.resolve_sel(&to, ctx);
-            Plan::Attach {
-                to: crate::attach::choose_recipient(g, named, &objs, ctx),
-                what: objs,
-            }
+            Plan::Attach(crate::attach::choose_recipients(g, named, &objs, ctx))
         }
         // "For each opponent, exile a creature card they revealed this way until ~ leaves the
         // battlefield" (Valki, God of Lies): the cards are chosen first.
@@ -1472,6 +1527,9 @@ fn plan_effect(
             })
         }
         Effect::Tap { what } | Effect::Untap { what } if has_choice(what) => {
+            // A permanent chosen as it's tapped or untapped must be one that can be (CR 701.26).
+            let tap = matches!(e, Effect::Tap { .. });
+            let what = &crate::impossible_options::turnable_choice(g, what, tap, ctx);
             let what = &earlier.narrowed(g, what, ctx);
             let chosen = g.resolve_sel(what, ctx);
             let objs: Vec<ObjectId> = chosen.iter().filter_map(|e| e.object()).collect();
@@ -1539,7 +1597,11 @@ fn plan_effect(
             // CR 101.4a: cards chosen in a hand stay face down until discarded.
             g.record_apnap_choice(q, cards.clone());
             earlier.used(q, &cards);
-            Plan::Discard { player: q, cards }
+            Plan::Discard {
+                player: q,
+                cards,
+                random: *random,
+            }
         }
         Effect::DealDamage { source, amount, to } => {
             let multi = matches!(source, Sel::All(_) | Sel::Union(_));
@@ -1772,32 +1834,18 @@ fn plan_effect(
             attacking,
             mods,
         } => {
-            let chosen = g.resolve_sel(of, ctx);
+            let sources = crate::copy_rules::token_copy_sources(g, of, ctx);
             // A choice of what to copy is known to the players choosing after its chooser
             // (CR 101.4b); copies of objects nobody chose are no one's choice.
             if has_choice(of) {
                 let mut by = Vec::new();
                 choosers(g, of, ctx, &mut by);
                 if let Some(c) = by.first() {
-                    let objs = chosen.iter().filter_map(|e| e.object()).collect();
-                    g.record_apnap_choice(*c, objs);
+                    g.record_apnap_choice(*c, sources.clone());
                 }
             }
-            ctx.vars.insert(PLANNED_TOKEN_COPIES, chosen);
-            if *attacking {
-                // What each token attacks is chosen as it's created: in turn.
-                return Plan::Exec(Effect::CreateTokenCopy {
-                    of: Sel::Var(PLANNED_TOKEN_COPIES),
-                    count: count.clone(),
-                    controller: controller.clone(),
-                    tapped: *tapped,
-                    attacking: *attacking,
-                    mods: mods.clone(),
-                });
-            }
-            let n = g.eval_value(count, ctx).max(0) as u32;
-            let sources =
-                crate::copy_rules::token_copy_sources(g, &Sel::Var(PLANNED_TOKEN_COPIES), ctx);
+            let n = crate::token_limit::amount_created(g, count, ctx);
+            let attack_options = g.token_attack_targets(*attacking, ctx);
             let players = g.eval_players(controller, ctx);
             let fixed = g.fix_mods(&crate::granted_captures::confine_to_created(mods), ctx);
             let mut tokens = Vec::new();
@@ -1807,7 +1855,7 @@ fn plan_effect(
                         chars: g.obj(*s).copiable.clone(),
                         card: g.obj(*s).card.clone(),
                         tapped: *tapped,
-                        attacking: None,
+                        attacking: attack_options.first().copied(),
                         copy_of: Some(*s),
                         copy_exceptions: fixed.clone(),
                     };
@@ -1818,7 +1866,71 @@ fn plan_effect(
                 tokens,
                 as_creation: false,
                 apart: false,
+                attack_options,
             }
+        }
+        // "Each player who controls the most creatures investigates" (No Witnesses): each creates
+        // a Clue at the same time as the others (CR 101.4, 701.16a). Those of a player who
+        // investigates several times are created one after another (register
+        // `sequential-investigations-are-separate-events`).
+        Effect::KeywordAction {
+            action: KeywordAction::Investigate,
+            who,
+            n,
+            ..
+        } => {
+            let once = g.eval_value(n, ctx) == 1;
+            let clue = match g.eval_players(who, ctx)[..] {
+                [q] if once && !earlier.creates_tokens(q) => {
+                    crate::keyword_actions::clue(q, ctx.source)
+                }
+                _ => None,
+            };
+            let Some(clue) = clue else {
+                return Plan::Exec(e.clone());
+            };
+            let clue = Plan::Tokens {
+                tokens: vec![clue],
+                as_creation: false,
+                apart: false,
+                attack_options: vec![],
+            };
+            let noted = Effect::AsPlayer {
+                who: who.clone(),
+                effect: Box::new(Effect::Custom(
+                    crate::keyword_actions::HAS_INVESTIGATED.into(),
+                )),
+            };
+            Plan::Then(Box::new(clue), vec![noted])
+        }
+        // "For each opponent, create a tapped token that's a copy of the exiled card attacking
+        // that opponent" (Mardu Siegebreaker): created at the same time as the other parts'
+        // tokens (CR 608.2f), but what a part's tokens attack is part of what they're created
+        // as, so they're a creation of their own (register
+        // `for-each-tokens-counters-life-one-event`).
+        Effect::TokensJoinCombat {
+            effect,
+            attacking: Some(at),
+            blocking: None,
+        } if attacking_creation(effect).is_some() => {
+            let (before, create) = attacking_creation(effect).expect("just checked");
+            let saved = ctx.vars.remove(&crate::tokens::TOKEN_DEFENDER);
+            let at = g.eval_player(at, ctx).map(Entity::Player);
+            ctx.set_var(crate::tokens::TOKEN_DEFENDER, at.into_iter().collect());
+            for e in before {
+                g.exec(e, ctx);
+            }
+            let mut plan = plan(g, create, ctx, p, earlier);
+            match saved {
+                Some(v) => ctx.set_var(crate::tokens::TOKEN_DEFENDER, v),
+                None => {
+                    ctx.vars.remove(&crate::tokens::TOKEN_DEFENDER);
+                }
+            }
+            if let Plan::Tokens { apart, .. } = &mut plan {
+                *apart = true;
+            }
+            plan
         }
         // "Any player may have ~ deal 5 damage to them" (and the note that a player did):
         // one action with what records it, planned like the action alone, so the damage is
@@ -1851,6 +1963,16 @@ fn plan_effect(
                 }),
             }
         }
+        Effect::Mill { who, n } => {
+            let k = g.eval_value(n, ctx).max(0) as u32;
+            match g.eval_players(who, ctx).as_slice() {
+                [q] => Plan::Mill { player: *q, n: k },
+                _ => Plan::Exec(Effect::Mill {
+                    who: who.clone(),
+                    n: Value::Const(k as i32),
+                }),
+            }
+        }
         // One "for each" instruction's life gain, counters and tokens: one event with the
         // other parts' (`for_each_events`).
         Effect::GainLife { who, n } => {
@@ -1876,13 +1998,16 @@ fn plan_effect(
                 n: k,
             }
         }
-        Effect::CreateToken {
-            attacking: false, ..
-        } => match token_plan(g, e, ctx) {
-            Some(Plan::Tokens { tokens, .. }) => Plan::Tokens {
+        Effect::CreateToken { .. } => match token_plan(g, e, ctx) {
+            Some(Plan::Tokens {
+                tokens,
+                attack_options,
+                ..
+            }) => Plan::Tokens {
                 tokens,
                 as_creation: true,
                 apart: false,
+                attack_options,
             },
             _ => Plan::Exec(e.clone()),
         },
@@ -1890,21 +2015,52 @@ fn plan_effect(
     }
 }
 
+/// The creation in "create ... tapped and attacking that player [or a planeswalker they
+/// control]" (`e`, the effect of an [`Effect::TokensJoinCombat`]), after what adds the
+/// planeswalkers to what may be attacked.
+fn attacking_creation(e: &Effect) -> Option<(&[Effect], &Effect)> {
+    let (before, create) = match e {
+        Effect::Seq(v) => match v.as_slice() {
+            [before @ .., create]
+                if (before.iter()).all(|e| {
+                    matches!(e, Effect::Custom(c)
+                    if c == crate::kw::token_creation_rules::OR_THEIR_PLANESWALKERS)
+                }) =>
+            {
+                (before, create)
+            }
+            _ => return None,
+        },
+        e => (&[][..], e),
+    };
+    matches!(
+        create,
+        Effect::CreateToken {
+            attacking: true,
+            ..
+        } | Effect::CreateTokenCopy {
+            attacking: true,
+            ..
+        }
+    )
+    .then_some((before, create))
+}
+
 /// The tokens "[create tokens] unless [a player pays]" creates when the player declines:
-/// created with the other players' actions (CR 101.4), as [`Plan::Tokens`]. Only tokens
-/// that don't enter attacking (what those attack is chosen as they're created).
+/// created with the other players' actions (CR 101.4), as [`Plan::Tokens`].
 fn token_plan(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Plan> {
     let Effect::CreateToken {
         spec,
         count,
         controller,
         tapped,
-        attacking: false,
+        attacking,
     } = e
     else {
         return None;
     };
-    let n = g.eval_value(count, ctx).max(0) as u32;
+    let n = crate::token_limit::amount_created(g, count, ctx);
+    let attack_options = g.token_attack_targets(*attacking, ctx);
     let tokens = g
         .eval_players(controller, ctx)
         .into_iter()
@@ -1913,7 +2069,7 @@ fn token_plan(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Plan> {
                 chars: crate::tokens::token_characteristics_in(g, spec, ctx),
                 card: crate::tokens::predefined_card(spec),
                 tapped: *tapped,
-                attacking: None,
+                attacking: attack_options.first().copied(),
                 copy_of: None,
                 copy_exceptions: vec![],
             };
@@ -1924,6 +2080,7 @@ fn token_plan(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Plan> {
         tokens,
         as_creation: false,
         apart: false,
+        attack_options,
     })
 }
 
@@ -1986,7 +2143,7 @@ fn perform_instruction(
             plan = *inner;
         }
         if let Plan::Tokens { apart, .. } = &mut plan {
-            *apart = ins.tokens_apart;
+            *apart |= ins.tokens_apart;
         }
         plans[i] = Some(plan);
     }
@@ -2067,6 +2224,8 @@ fn perform_instruction(
             Some(Plan::Exec(e)) => frames.run(g, i, &e, ctx),
             Some(plan) => {
                 let before = frames.enter(i, ctx);
+                // (Of this instruction, not an earlier one, as in `Game::exec`.)
+                ctx.reflexive_times = None;
                 record(g, plan, outcome, ctx);
                 frames.leave(i, ctx, before, false);
             }
@@ -2544,13 +2703,16 @@ fn perform_plans(
     let mut tokens = Vec::new();
     let mut created_by = Vec::new();
     let mut groups = Vec::new();
+    let mut attack_options = Vec::new();
     for (i, plan) in plans.iter().enumerate() {
         if let Some(Plan::Tokens {
             tokens: these,
             apart,
+            attack_options: theirs,
             ..
         }) = plan
         {
+            attack_options.push(theirs.clone());
             for t in these {
                 tokens.push(t.clone());
                 created_by.push(i);
@@ -2559,7 +2721,9 @@ fn perform_plans(
         }
     }
     if !tokens.is_empty() {
+        let outer = std::mem::replace(&mut g.token_attack_options, attack_options);
         let made = g.create_tokens_in_groups(tokens, &groups);
+        g.token_attack_options = outer;
         for (i, made) in created_by.into_iter().zip(made) {
             out[i].created.extend(made);
         }
@@ -2588,6 +2752,20 @@ fn perform_plans(
     let changed = g.change_life_together(&changes);
     for (i, n) in losing.into_iter().zip(changed) {
         out[i].life_lost = n;
+    }
+    // Cards milled: each player's own, all put into the graveyards at once.
+    let (milling, mills): (Vec<usize>, Vec<(PlayerId, u32)>) = plans
+        .iter()
+        .enumerate()
+        .filter_map(|(i, plan)| match plan {
+            Some(Plan::Mill { player, n }) => Some((i, (*player, *n))),
+            _ => None,
+        })
+        .unzip();
+    if !mills.is_empty() {
+        for (i, milled) in milling.into_iter().zip(g.mill_together(&mills)) {
+            out[i].milled = milled;
+        }
     }
     // Counters: one event for each object and kind, with a part for each player putting them
     // (`for_each_events`, `counters_together.rs`).
@@ -2623,13 +2801,20 @@ fn perform_plans(
     // 404.3).
     let mut discards: Vec<(usize, (PlayerId, ObjectId))> = Vec::new();
     for (i, plan) in plans.iter().enumerate() {
-        if let Some(Plan::Discard { player, cards }) = plan {
+        if let Some(Plan::Discard { player, cards, .. }) = plan {
             discards.extend(cards.iter().map(|c| (i, (*player, *c))));
         }
     }
     if !discards.is_empty() {
         let cards: Vec<(PlayerId, ObjectId)> = discards.iter().map(|(_, pc)| *pc).collect();
         let res = g.discard_together(&cards, ctx.source);
+        let random = |i: usize| matches!(plans[i], Some(Plan::Discard { random: true, .. }));
+        let at_random: Vec<bool> = discards.iter().map(|(i, _)| random(*i)).collect();
+        if at_random.contains(&true) {
+            let kept = |(n, r): (&Option<ObjectId>, &bool)| n.filter(|_| *r);
+            let done: Vec<_> = res.iter().zip(&at_random).map(kept).collect();
+            crate::random_acts::discarded(g, &cards, &done, ctx.source);
+        }
         for ((i, _), n) in discards.into_iter().zip(res) {
             if let Some(n) = n {
                 out[i].discarded.push(n);
@@ -2653,11 +2838,8 @@ fn perform_plans(
     // attached as the first of them, in APNAP order, chose.
     let mut attach: Vec<(ObjectId, Entity)> = Vec::new();
     for plan in plans.iter().flatten() {
-        if let Plan::Attach { what, to: Some(to) } = plan {
-            if g.present_entity(*to).is_some() {
-                let present = g.all_present(what.clone());
-                attach.extend(present.into_iter().map(|o| (o, *to)));
-            }
+        if let Plan::Attach(pairs) = plan {
+            attach.extend(crate::attach::present_pairs(g, pairs));
         }
     }
     if !attach.is_empty() {
@@ -2667,8 +2849,11 @@ fn perform_plans(
             .map(|o| (o, g.obj(o).attached_to))
             .collect();
         for (i, plan) in plans.iter().enumerate() {
-            if let Some(Plan::Attach { what, to }) = plan {
-                out[i].attached = attached.iter().any(|(o, t)| what.contains(o) && t == to);
+            if let Some(Plan::Attach(pairs)) = plan {
+                let did = |(o, t): &(ObjectId, Option<Entity>)| {
+                    t.is_some_and(|t| pairs.contains(&(*o, t)))
+                };
+                out[i].attached = attached.iter().any(did);
             }
         }
     }
@@ -2789,6 +2974,8 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
         Plan::GainLife { .. } => {}
         // As `Effect::LoseLife` records it.
         Plan::LoseLife { .. } => ctx.set_prev_value(i64::from(outcome.life_lost)),
+        // As `Effect::Mill` records it.
+        Plan::Mill { n, .. } => crate::mill_rules::note(ctx, n, vec![outcome.milled]),
         Plan::OneMove(inner, mut part) => {
             if let Some(moved) = outcome.one_move {
                 crate::one_move::note(g, &inner, &mut part, moved, ctx);
@@ -2816,24 +3003,12 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
                 // the ones a replacement effect creates instead (Ajani, Nacatl Avenger's
                 // ruling), and twice as many is creating them twice (CR 603.12a); "if you
                 // do" holds whatever tokens were created (CR 118.12).
-                let as_specified = outcome
-                    .created
-                    .iter()
-                    .filter(|t| {
-                        let o = &g.obj(**t).copiable;
-                        tokens.iter().any(|(_, tc, ..)| {
-                            o.name == tc.chars.name
-                                && o.card_types == tc.chars.card_types
-                                && o.subtypes == tc.chars.subtypes
-                        })
-                    })
-                    .count() as u32;
+                let specified: Vec<_> = tokens.iter().map(|t| &t.1.chars).collect();
+                let n = tokens.iter().fold(0u32, |n, t| n.saturating_add(t.2));
+                let (any, times) = crate::tokens::times_created(g, &outcome.created, &specified, n);
                 ctx.set_prev_value(outcome.created.len() as i64);
-                ctx.set_done(as_specified > 0, tokens.iter().any(|(_, _, n, _)| *n > 0));
-                ctx.reflexive_times = match tokens.as_slice() {
-                    [(_, _, n, _)] if *n > 0 => Some(as_specified / n),
-                    _ => None,
-                };
+                ctx.set_done(any, n > 0);
+                ctx.reflexive_times = times.filter(|_| tokens.len() == 1);
             }
             // As `Effect::CreateTokenCopy` records them: "tokens created with ~" (CR
             // 607.1d), "the exiled card" of an ability the exceptions gave them, and
@@ -2923,7 +3098,7 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
             ctx.set_var(vars::IT, found.into_iter().map(Entity::Object).collect());
         }
         // "If you do": as `Game::exec` records attaching.
-        Plan::Attach { .. } => ctx.prev_happened = outcome.attached,
+        Plan::Attach(_) => ctx.prev_happened = outcome.attached,
         Plan::Discard { .. } => {
             let discarded: Vec<Entity> =
                 outcome.discarded.into_iter().map(Entity::Object).collect();

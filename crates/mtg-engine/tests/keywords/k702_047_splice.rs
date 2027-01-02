@@ -6,6 +6,7 @@ use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::types::Color;
 use mtg_engine::*;
 
@@ -336,6 +337,7 @@ fn the_spell_loses_the_spliced_text_when_it_leaves_the_stack() {
 #[test]
 fn a_copy_of_the_spell_has_the_spliced_text_too() {
     cr!("702.47c", "707.10");
+    rulesguru!(1040);
     ruling!(
         "Everdream",
         "If a spell is copied, choices made while casting it are copied, so the copy will have the same abilities spliced onto it as the original."
@@ -355,6 +357,73 @@ fn a_copy_of_the_spell_has_the_spliced_text_too() {
     // Two Grapeshots and two draws.
     assert_eq!(t.life(P1), 20 - 3 - 1 - 1);
     assert_eq!(t.hand_size(P0), 3);
+}
+
+/// Storm copies a spell that was countered in response as it last existed on the stack (CR
+/// 608.2h), with the spliced text it had then.
+#[test]
+fn a_copy_of_a_countered_spell_has_the_spliced_text_too() {
+    cr!("702.47c", "702.47e", "707.10", "608.2h");
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Mountain", 2);
+    t.lands(P0, "Island", 4);
+    t.lands(P1, "Island", 2);
+    let bolt = t.hand(P0, "Lightning Bolt");
+    t.cast(P0, bolt).target(P1).go();
+    t.resolve_all();
+    let shot = t.hand(P0, "Grapeshot");
+    t.hand(P0, "Everdream");
+    splice(&mut t, P0, true);
+    let shot = t.cast(P0, shot).target(P1).go();
+    // (Storm's trigger goes on the stack before the Counterspell.)
+    t.settle();
+    let counter = t.hand(P1, "Counterspell");
+    t.cast(P1, counter).target(shot).go();
+    t.resolve();
+    assert!(t.in_graveyard(P0, "Grapeshot"));
+    t.resolve_all();
+    // One Grapeshot, the copy, and its draw.
+    assert_eq!(t.life(P1), 20 - 3 - 1);
+    assert_eq!(t.hand_size(P0), 2);
+}
+
+/// The card that Ertai's Meddling puts back onto the stack as a copy of a spliced spell has the
+/// spliced text, and so has a copy of it: once each, and the same for a copy of that copy.
+#[test]
+fn copies_of_a_spell_put_back_as_a_copy_have_the_spliced_text_once() {
+    cr!("702.47c", "707.10", "707.2");
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Mountain", 3);
+    let spike = t.hand(P0, "Lava Spike");
+    t.hand(P0, "Glacial Ray");
+    splice(&mut t, P0, true);
+    let spell = t.cast(P0, spike).target(P1).target(P1).go();
+    t.lands(P1, "Island", 2);
+    let meddling = t.hand(P1, "Ertai's Meddling");
+    t.cast(P1, meddling).x(1).target(spell).go();
+    t.resolve();
+    assert!(t.in_exile("Lava Spike"));
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::Upkeep);
+    t.settle();
+    t.resolve();
+    let back = *t.g.stack.last().expect("put back");
+    assert_eq!(spell_ability_count(&t, back), 2);
+    t.lands(P0, "Island", 4);
+    let twincast = t.hand(P0, "Twincast");
+    t.cast(P0, twincast).target(back).go();
+    t.resolve();
+    let copy = *t.g.stack.last().expect("copied");
+    assert_eq!(spell_ability_count(&t, copy), 2);
+    let twincast = t.hand(P0, "Twincast");
+    t.cast(P0, twincast).target(copy).go();
+    t.resolve();
+    let second = *t.g.stack.last().expect("copied again");
+    assert!(second != copy && t.obj(second).kind == mtg_engine::object::ObjKind::SpellCopy);
+    assert_eq!(spell_ability_count(&t, second), 2);
+    t.resolve_all();
+    // Three times 3 + 2.
+    assert_eq!(t.life(P1), 20 - 15);
 }
 
 #[test]

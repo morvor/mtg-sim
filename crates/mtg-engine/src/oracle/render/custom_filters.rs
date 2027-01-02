@@ -137,6 +137,7 @@ pub(crate) fn custom_rel(name: &str) -> Option<CustomQuality> {
                 "" => rel("{alt:that was put there this turn|that were put there this turn|that was put there from anywhere this turn|that were put there from anywhere this turn}"),
                 "battlefield" => rel("{alt:that was put there from the battlefield this turn|that were put there from the battlefield this turn}"),
                 "library" => rel("{alt:that was put there from your library this turn|that were put there from your library this turn}"),
+                super::history_7::THEIR_LIBRARY => rel("{alt:that was put there from their library this turn|that were put there from their library this turn}"),
                 _ => None,
             }
         }

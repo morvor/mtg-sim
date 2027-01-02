@@ -174,6 +174,32 @@ fn a_melded_permanent_has_the_combined_back_face_and_its_front_faces_mana_value(
 }
 
 #[test]
+fn a_melded_permanent_with_a_creature_merged_beneath_it_has_its_own_mana_value() {
+    cr!("202.3c", "713.5c", "731.2a", "702.140c");
+    // Chittering Host: Graf Rats {1}{B} and Midnight Scavengers {4}{B}. Beneath it, Auspicious
+    // Starrix ({4}{G}, mutate {5}{G}): "Whenever this creature mutates, exile cards from the top of
+    // your library until you exile X permanent cards, where X is the number of times this creature
+    // has mutated. Put those permanent cards onto the battlefield."
+    let mut t = TestGame::new(2);
+    let host = chittering_host(&mut t, P0);
+    assert_eq!(t.g.mana_value_of(host), 7);
+    for times in 1..=2 {
+        for _ in 0..3 {
+            t.library_top(P0, "Forest");
+        }
+        let before = t.named_on_battlefield("Forest").len();
+        super::r730_merging::mutate_with(&mut t, P0, "Auspicious Starrix", host, false);
+        t.g.recompute();
+        assert_eq!(t.obj(host).chars.name, "Chittering Host");
+        assert_eq!(t.g.mana_value_of(host), 7);
+        assert_eq!(merge::physical_components(&t.g, host).len(), 2 + times);
+        // (The first Starrix's ability triggers again as the second is merged.)
+        let put: usize = if times == 1 { 1 } else { 2 * 2 };
+        assert_eq!(t.named_on_battlefield("Forest").len(), before + put);
+    }
+}
+
+#[test]
 fn a_melded_permanent_leaving_is_one_permanent_and_two_cards() {
     cr!("713.8", "713.8e");
     cr_example!("713.8", "Chittering Host, a melded permanent, dies");

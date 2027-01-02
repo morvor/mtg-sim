@@ -11,6 +11,9 @@ use crate::oracle::CompileContext;
 use crate::types::CardType;
 
 fn object_filter(x: &str) -> Option<Filter> {
+    if let Some(f) = attached_object(x) {
+        return Some(f);
+    }
     let x = x
         .strip_prefix("a ")
         .or_else(|| x.strip_prefix("an "))
@@ -320,7 +323,7 @@ fn timing_condition(s: &str) -> Option<Condition> {
         ("during combat on your turn", Some(Condition::YourTurn)),
         (
             "during combat on an opponent's turn",
-            Some(Condition::NotYourTurn),
+            Some(Condition::opponents_turn()),
         ),
         ("during combat", None),
     ] {

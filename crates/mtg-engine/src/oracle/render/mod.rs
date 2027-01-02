@@ -51,6 +51,7 @@ mod game_rules;
 mod graveyard_order;
 mod graveyard_this_way;
 mod guesses;
+mod history_7;
 mod history_filters;
 mod history_last;
 mod history_values;
@@ -90,6 +91,7 @@ mod results_5;
 mod same_is_true;
 mod same_name_search;
 mod spell_cost_terms;
+mod spell_quality;
 mod statics;
 mod statics_7;
 mod tail_filters;
@@ -202,9 +204,15 @@ pub fn render_face(face: &FaceDef) -> RenderedFace {
     render_abilities(&face.chars.abilities, &info)
 }
 
+/// An ability as the Oracle patterns read it, before the passes that only say how the
+/// engine carries it out.
+fn as_read(a: &Ability) -> Ability {
+    super::patterns::exiled_by_this_ability::undone(&crate::one_move::unjoined(a))
+}
+
 /// Renders a list of abilities of an object described by `info`.
 pub fn render_abilities(abilities: &[Ability], info: &FaceInfo) -> RenderedFace {
-    let abilities: Vec<Ability> = abilities.iter().map(crate::one_move::unjoined).collect();
+    let abilities: Vec<Ability> = abilities.iter().map(as_read).collect();
     let abilities = &abilities[..];
     let mut out = render_abilities_with(abilities, info, false);
     // (The players a creature can't attack may stand for a condition: "~ can't attack if
@@ -571,7 +579,7 @@ fn is_one_target_creature(t: &TargetSpec) -> bool {
 /// Renders a single ability (for tests and diagnostics). Gaps are returned as `Err`.
 pub fn render_ability(a: &Ability, info: &FaceInfo) -> Result<String, Vec<String>> {
     let mut r = Renderer::new(info);
-    let s = r.ability(&crate::one_move::unjoined(a));
+    let s = r.ability(&as_read(a));
     if r.gaps.is_empty() {
         Ok(s)
     } else {
@@ -982,6 +990,10 @@ pub struct Renderer<'a> {
     /// Rendering a triggered ability whose event is excess damage dealt: its amount is
     /// "that excess damage" (CR 120.10).
     pub(crate) excess_trigger: bool,
+    /// Rendering an ability that triggers on a spell "that targets one or more creatures": its
+    /// targets are "those creatures", not the "that creature" of one "that targets only a
+    /// single creature".
+    pub(crate) several_spell_targets: bool,
     /// The player actions a triggered ability's event is one of ("Whenever you waterbend,
     /// earthbend, firebend, or airbend"), for "if you've done all four this turn".
     pub(crate) trigger_actions: Vec<smol_str::SmolStr>,
@@ -1206,6 +1218,7 @@ impl<'a> Renderer<'a> {
             counters_put: None,
             control_past: false,
             excess_trigger: false,
+            several_spell_targets: false,
             trigger_actions: Vec::new(),
             batch_once: false,
             batch_per_source: false,
@@ -1401,6 +1414,7 @@ impl<'a> Renderer<'a> {
         self.last_group = None;
         self.trigger_names_opponent = false;
         self.excess_trigger = false;
+        self.several_spell_targets = false;
         let saved_scope = std::mem::replace(
             &mut self.event_scope,
             // A step trigger ("at the beginning of your upkeep") has no event object.

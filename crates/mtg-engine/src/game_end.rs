@@ -375,10 +375,13 @@ impl Game {
     /// is over, with no other team left to play on (CR 104.2a, 104.4a) —
     /// whatever the seats of the players who leave.
     pub(crate) fn finish_leaving(&mut self) {
-        let leaving = std::mem::take(&mut self.end.leaving);
-        if leaving.is_empty() {
+        if self.end.leaving.is_empty() {
             return;
         }
+        // CR 603.10f: abilities that trigger when a player loses the game look back to before
+        // the whole event, so all of it is checked at once, before any of their objects leave.
+        self.flush_events();
+        let leaving = std::mem::take(&mut self.end.leaving);
         // CR 800.4a, 800.4i: they leave together, so each had what they had before any did.
         crate::multiplayer::departed::note(self, &leaving);
         for p in &leaving {

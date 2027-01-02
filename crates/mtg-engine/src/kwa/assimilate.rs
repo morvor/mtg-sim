@@ -104,6 +104,8 @@ impl KeywordActionRules for Assimilate {
                     },
                     ctx,
                 );
+                // The counter is put on it as what it was; then it becomes a Borg.
+                g.sequential_step();
                 g.exec(
                     &Effect::Modify {
                         what: one,

@@ -22,7 +22,7 @@ use super::StaticPattern;
 use crate::ability::*;
 use crate::keywords::KeywordKind;
 use crate::mana::ManaCost;
-use crate::oracle::phrases::{end, parse_object_phrase};
+use crate::oracle::phrases::{attached_object, end, parse_object_phrase};
 use crate::oracle::CompileContext;
 
 const FLOOR: &str = ". this effect can't reduce the mana in that cost to less than one mana";
@@ -42,6 +42,9 @@ pub(crate) fn sources(s: &str) -> Option<Filter> {
     // "sources with the chosen name": objects in any zone (Pithing Needle-style).
     if s == "sources with the chosen name" {
         return Some(Filter::ChosenName);
+    }
+    if let Some(f) = attached_object(s) {
+        return Some(f);
     }
     // "that target a Merfolk you control".
     let s = s

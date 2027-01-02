@@ -554,6 +554,7 @@ Alirios, Enraptured
 Alisaie Leveilleur
 Alistair, the Brigadier
 Alive // Well
+All Good Things...
 All Suns' Dawn
 All That Glitters
 All of History, All at Once
@@ -4142,6 +4143,7 @@ Chimeric Staff
 Chimil, the Inner Sun
 Chimney Imp
 Chimney Rabble
+Chira, All In
 Chisei, Heart of Oceans
 Chishiro, the Shattered Blade
 Chiss-Goria, Forge Tyrant
@@ -5444,6 +5446,7 @@ D'Ghor Bloodletter
 D'Vana Tendi, Optimistic Ensign
 D-7 Battle Cruiser
 DOT-7 Repair Squad
+Dack Fayden
 Dack Fayden, Helping Hand
 Dack's Duplicate
 Daemogoth Titan
@@ -5900,6 +5903,7 @@ Deep Reconnaissance
 Deep Space 9
 Deep Space Scan
 Deep Spawn
+Deep Water
 Deep Wood
 Deep-Sea Kraken
 Deep-Sea Serpent
@@ -6358,6 +6362,7 @@ Discombobulate
 Discontinuity
 Discordant Piper
 Discourtesy Clerk
+Discover the Impossible
 Discovery // Dispersal
 Discreet Retreat
 Disdainful Stroke
@@ -8674,6 +8679,7 @@ Final Showdown
 Final Strike
 Final Vengeance
 Final-Sting Faerie
+Final-Word Phantom
 Finale of Devastation
 Finale of Eternity
 Finale of Glory
@@ -8780,6 +8786,7 @@ Firewing Phoenix
 Firja's Retribution
 Firja, Judge of Valor
 Firmament Sage
+First Contact
 First Day of Class
 First Family
 First Responder
@@ -9165,6 +9172,7 @@ Forgehammer Centurion
 Forgestoker Dragon
 Forging the Anchor
 Forging the Tyrite Sword
+Forgotten Ancient
 Forgotten Cave
 Forgotten Creation
 Forgotten Harvest
@@ -10075,6 +10083,7 @@ Glasses of Urza
 Glasspool Mimic // Glasspool Shore
 Glasswing Grace // Age-Graced Chapel
 Glassworks // Shattered Yard
+Glava, Five-Advents Mage
 Glaze Fiend
 Gleam of Authority
 Gleam of Battle
@@ -10894,6 +10903,7 @@ Growth Spasm
 Growth Spiral
 Growth-Chamber Guardian
 Grozoth
+Grub's Command
 Grudge Keeper
 Gruesome Deformity
 Gruesome Discovery
@@ -10991,6 +11001,7 @@ Guildsworn Prowler
 Guile
 Guiltfeeder
 Guilty Conscience
+Guinan, Ancient Advisor
 Guise of Fire
 Gul Dukat, Colonial Prefect
 Gulf Squid
@@ -11055,6 +11066,7 @@ Gyrus, Waker of Corpses
 Gysahl Greens
 H.E.R.B.I.E. Scout Unit
 H.E.R.B.I.E., Lovable Robot
+H.M.S. Bounty, Unlikely Timeship
 HELIOS One
 HULK SMASH!
 HYDRA Assault Robot
@@ -13242,6 +13254,7 @@ Kagemaro's Clutch
 Kagemaro, First to Suffer
 Kaheera, the Orphanguard
 Kaho, Minamo Historian
+Kai Winn, Faithless Leader
 Kaijin of the Vanishing Touch
 Kain, Traitorous Dragoon
 Kairi, the Swirling Sky
@@ -14009,6 +14022,7 @@ Kytheon's Tactics
 Kíli the Resourceful
 L'Rell, Fierce Visionary
 La Forge, Perceptive Engineer
+La Forge, Thoughtful as Ever
 La'An Noonien-Singh, Security
 Lab Rats
 Laboratory Brute
@@ -14631,6 +14645,7 @@ Logic Knot
 Lokhust Heavy Destroyer
 Loki Laufeyson
 Loki's Scepter
+Loki, God of Lies
 Loki, God of Mischief
 Loki, the Deceiver
 Lone Missionary
@@ -15439,6 +15454,7 @@ Match the Odds
 Mathas, Fiend Seeker
 Mathemagics
 Mathise, Surge Channeler
+Matoc, Lavamancer
 Matopi Golem
 Matoya, Archon Elder
 Matsu-Tribe Birdstalker
@@ -15830,6 +15846,7 @@ Mind Peel
 Mind Rake
 Mind Raker
 Mind Ravel
+Mind Roots
 Mind Rot
 Mind Sculpt
 Mind Shatter
@@ -16024,6 +16041,7 @@ Mishra, Tamer of Mak Fawa
 Misinformation
 Misleading Motes
 Misleading Signpost
+Miss Highwater
 Misshapen Fiend
 Mission Briefing
 Misstep
@@ -16243,6 +16261,7 @@ Monologue Tax
 Monoskelion
 Mons's Goblin Raiders
 Monsoon
+Monster Manual // Zoological Study
 Monster Mashup
 Monstrify
 Monstrosity of the Lake
@@ -17594,6 +17613,7 @@ Oracle of Mul Daya
 Oracle of Nectars
 Oracle of Tragedy
 Oracle of the Alpha
+Oracle's Attendants
 Oracle's Insight
 Oracle's Restoration
 Oracle's Vault
@@ -19583,6 +19603,7 @@ Rancid Earth
 Rancid Rats
 Rancor
 Rancorous Archaic
+Random Encounter
 Ranger Class
 Ranger en-Vec
 Ranger of Eos
@@ -19628,6 +19649,7 @@ Rasaad yn Bashir
 Rashel, Fist of Torm
 Rashida Scalebane
 Rashka the Slayer
+Rashmi, Eternities Crafter
 Rassilon, the War President
 Rat Colony
 Rat King, Pale Piper
@@ -20164,6 +20186,7 @@ Resounding Scream
 Resounding Silence
 Resounding Thunder
 Resounding Wave
+Resourceful Defense
 Resourceful Return
 Respite
 Resplendent Angel
@@ -21078,6 +21101,7 @@ Saheeli, Radiant Creator
 Saheeli, Sublime Artificer
 Saheeli, the Gifted
 Saheeli, the Sun's Brilliance
+Sahir, Visitor in Darkness
 Sai of the Shinobi
 Sai, Master Thopterist
 Saiba Cryptomancer
@@ -21180,6 +21204,7 @@ Sanctum of Shattered Heights
 Sanctum of Stone Fangs
 Sanctum of Tranquil Light
 Sanctum of Ugin
+Sand Golem
 Sand Scout
 Sand Silos
 Sand Squid
@@ -22420,6 +22445,7 @@ Shuko
 Shunt
 Shuri's Fabricator
 Shuri, Vibranium Technologist
+Shuri, Wakandan Inventor
 Shuri, the Black Panther
 Shuttle Ace
 Shuttle Crew
@@ -23205,6 +23231,7 @@ Solitary Sanctuary
 Soliton
 Solitude
 Solphim, Mayhem Dominus
+Solstice Revelations
 Solstice Zealot
 Soltari Champion
 Soltari Crusader
@@ -24550,6 +24577,7 @@ Summoner's Sending
 Summoning Materia
 Summoning Station
 Summoning Trap
+Summons of Saruman
 Sun Ce, Young Conquerer
 Sun Clasp
 Sun Droplet
@@ -25550,6 +25578,7 @@ The Crowd Goes Wild
 The Cruelty of Gix
 The Crystal's Chosen
 The Curse of Fenric
+The Cyber-Controller
 The Darkness Crystal
 The Dawning Archaic
 The Death of Gwen Stacy
@@ -25641,6 +25670,7 @@ The Long Reach of Night // Animus of Night's Reach
 The Lord of the Eagles
 The Lost and the Damned
 The Lunar Whale
+The Madcap Jester
 The Magic Mirror
 The Mana Rig
 The Mary Janes
@@ -25750,6 +25780,7 @@ The Unagi of Kyoshi Island
 The Unbeatable Squirrel Girl
 The Underworld Cookbook
 The Unicomplex
+The Unluckiest Planeswalker
 The Unspeakable
 The Ur-Dragon
 The Ur-Sphinx
@@ -25760,11 +25791,13 @@ The Walls of Ba Sing Se
 The Wanderer
 The Wandering Rescuer
 The War Games
+The War in Heaven
 The Wasp, Janet Van Dyne
 The Wasp, Winsome Avenger
 The Watcher in the Water
 The Water Crystal
 The Weatherseed Treaty
+The Weaver King
 The Whizzer, Classic Speedster
 The Wind Crystal
 The Witch's Vanity
@@ -26848,6 +26881,7 @@ Twinblade Geist // Twinblade Invocation
 Twinblade Paladin
 Twinblade Slasher
 Twincast
+Twinflame
 Twinflame Travelers
 Twinflame Tyrant
 Twining Twins // Swift Spiral
@@ -27896,6 +27930,7 @@ Vivid Meadow
 Vivid Revival
 Vivien Reid
 Vivien of the Arkbow
+Vivien on the Hunt
 Vivien's Arkbow
 Vivien's Crocodile
 Vivien's Grizzly
@@ -28119,6 +28154,7 @@ Vulture, Feathered Fiend
 Vulture, Scheming Scavenger
 Vulturous Aven
 Vulturous Zombie
+Võx, Child of the Collective
 Wail of War
 Wail of the Forgotten
 Wail of the Nim
@@ -29285,6 +29321,7 @@ Yuffie, Materia Hunter
 Yuki-Onna
 Yukora, the Prisoner
 Yuma, Proud Protector
+Yume, Chronicler of Valor
 Yuna's Decision
 Yuna, Hope of Spira
 Yuriko, Blade of the Mighty

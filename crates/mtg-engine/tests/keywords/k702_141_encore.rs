@@ -10,6 +10,7 @@ use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::subtype_lists;
 use mtg_engine::*;
 
 /// Activates the encore ability of the card in P0's graveyard, paying for it.
@@ -285,4 +286,36 @@ fn cards_in_a_graveyard_can_be_given_encore_with_a_cost_of_their_own() {
         .collect();
     assert_eq!(costs.len(), 2, "{costs:?}");
     assert!(costs.iter().any(|c| c.contains("{4}")), "{costs:?}");
+}
+
+/// The tokens are created at the same time, so none of them is there as another enters: of three
+/// copies of Metallic Mimic ("Each other creature you control of the chosen type enters with an
+/// additional +1/+1 counter on it."), for each of which Shapeshifter is chosen, none gets a
+/// counter from another.
+#[test]
+fn a_token_does_nothing_to_the_others_as_they_enter() {
+    cr!("702.141a", "608.2f", "614.12");
+    ruling!(
+        "Metallic Mimic",
+        "Creatures of the chosen type that enter the battlefield at the same time as Metallic Mimic won't enter with an additional +1/+1 counter."
+    );
+    assert_supported("Wire Surgeons");
+    assert_supported("Metallic Mimic");
+    let mut t = TestGame::new(4);
+    t.battlefield(P0, "Wire Surgeons");
+    let mimic = t.graveyard(P0, "Metallic Mimic");
+    encore(&mut t, mimic, &[(ManaType::C, 2)]);
+    let types = &subtype_lists().creature;
+    let shapeshifter = types.iter().position(|x| x == "Shapeshifter").unwrap();
+    for _ in 0..3 {
+        t.answer(P0, DecisionKind::Option, Answer::Index(shapeshifter));
+    }
+    t.resolve_all();
+    let tokens = creature_tokens(&t, P0);
+    assert_eq!(tokens.len(), 3);
+    for token in tokens {
+        let named = t.obj(token).choices.creature_type.as_deref();
+        assert_eq!(named, Some("Shapeshifter"));
+        assert_eq!(t.counters(token, types::counters::PLUS1), 0);
+    }
 }

@@ -257,7 +257,7 @@ fn p_for_each(l: &str, b: &mut Builder) -> Option<Effect> {
 inventory::submit! { EffectPattern { name: "damage_removal: [amount] for each [thing]", priority: 70, parse: p_for_each } }
 
 /// Whether every object matching `f` has card type `t` (a conjunction containing it).
-fn implies_type(f: &Filter, t: CardType) -> bool {
+pub(super) fn implies_type(f: &Filter, t: CardType) -> bool {
     match f {
         Filter::Type(x) => *x == t,
         Filter::And(v) => v.iter().any(|x| implies_type(x, t)),
