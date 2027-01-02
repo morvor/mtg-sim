@@ -385,14 +385,14 @@ pub fn run(args: &[String]) {
         }
     }
     let world = World::new(map);
-    let total = Mutex::new(Results::default());
-    let next = Mutex::new(a.files.iter());
+    let done = Mutex::new(BTreeMap::new());
+    let next = Mutex::new(a.files.iter().enumerate());
     let failed = Mutex::new(false);
     std::thread::scope(|scope| {
         for _ in 0..a.jobs {
             // Our engine recurses deeply.
             let worker = || loop {
-                let Some(f) = next.lock().unwrap().next() else {
+                let Some((i, f)) = next.lock().unwrap().next() else {
                     break;
                 };
                 let began = std::time::Instant::now();
@@ -405,7 +405,7 @@ pub fn run(args: &[String]) {
                             r.half_turns,
                             began.elapsed().as_secs()
                         );
-                        total.lock().unwrap().merge(r);
+                        done.lock().unwrap().insert(i, r);
                     }
                     Err(e) => {
                         eprintln!("{e}");
@@ -417,7 +417,9 @@ pub fn run(args: &[String]) {
             b.spawn_scoped(scope, worker).expect("a thread");
         }
     });
-    let total = total.into_inner().unwrap();
+    // In the files' order, whichever was read first: the same report every time.
+    let mut total = Results::default();
+    (done.into_inner().unwrap().into_values()).for_each(|r| total.merge(r));
     report::print(&world, &a, &total);
     if failed.into_inner().unwrap() {
         std::process::exit(1);
