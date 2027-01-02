@@ -147,6 +147,30 @@ fn a_double_faced_card_that_enters_as_a_copy_of_a_back_face_has_mana_value_0() {
     assert_eq!(of(&t, ravager), is("Ravager of the Fells", 4));
 }
 
+/// "Each other Vehicle and creature you control enters with an additional +1/+1 counter on it if
+/// its mana value is 4 or less. Otherwise, it enters with three ..." (Thunderous Velocipede) asks
+/// it of the permanent as it would exist on the battlefield.
+#[test]
+fn a_copy_of_a_back_face_has_mana_value_0_as_it_enters() {
+    cr!("614.12", "202.3b", "707.8a");
+    interp!("token-copy-with-its-back-face-up-has-its-front-faces-mana-value");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Thunderous Velocipede");
+    let arsonists = t.enter(P0, "Gatstaf Arsonists");
+    assert_eq!(t.counters(arsonists, "+1/+1"), 3);
+    let ravagers = transformed(&mut t, P0, "Gatstaf Arsonists");
+    assert_eq!(of(&t, ravagers), is("Gatstaf Ravagers", 5));
+    cast_resolve(&mut t, P0, "Cackling Counterpart", &[ravagers.into()]);
+    let token = new_token(&t, &[]);
+    assert_eq!(of(&t, token), is("Gatstaf Ravagers", 5));
+    assert_eq!(t.counters(token, "+1/+1"), 3);
+    // The card has the same two faces, but is a copy of the back one.
+    cast_resolve(&mut t, P0, "Infinite Reflection", &[ravagers.into()]);
+    let copy = t.enter(P0, "Gatstaf Arsonists");
+    assert_eq!(of(&t, copy), is("Gatstaf Ravagers", 0));
+    assert_eq!(t.counters(copy, "+1/+1"), 1);
+}
+
 /// What's merged with a copy has its own timestamp (731.2a): on top, it's what the permanent's
 /// mana value comes from until a later copy effect.
 #[test]

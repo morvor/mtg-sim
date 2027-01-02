@@ -93,6 +93,27 @@ copy of a face-down spell became a face-down token that could be turned up as th
 
 The whole of rulesguru-7: 108 questions (87 agree, 15 covered, 6 differ, 0 outdated). With it rg-11 and rg-12 are done, and no longer in `batches.tsv`.
 
+rg-13 up to id 1881 (rulesguru-8, first half, Jan 1): 47 agree, 4 covered (798, 893, 1022, 1040), 2 differ, 0 outdated. 79: a token created as a copy
+of a transformed permanent is double-faced and has its front face's mana value, not 0 (provisional
+`token-copy-with-its-back-face-up-has-its-front-faces-mana-value`: the rules of April 14, 2023 and Wizards' notes of 2025 speak for it, the last sentence of
+712.6d and "A creature that's a copy of either has a mana value of 0." against it). 992: Radiate copies a spell for each other permanent every one of its
+targets could be (707.10d), not for one that only one "target" could be. In 686 and 1013 a face-down permanent has no "if it would be put into a graveyard"
+ability (`own-ability-about-a-move-applies-only-if-the-permanent-has-it`).
+Engine bugs of the implementer (three): double-faced copies with the back face up had mana value 0; copies of a spell that had left the stack lacked the
+text spliced onto it (1043: epic; storm of a countered spell); and an Aura returned "attached to that creature", when that is both cards of a melded
+permanent, went to the first without a choice (12). Found by the review (five): what a static ability makes a copy of a back face or of a melded permanent
+(Metamorphic Alteration), or what had been such a copy as it left, kept its own card's mana value, as the code looked only for the copy effects of resolved
+spells; a double-faced card that Ertai's Meddling puts back as a copy of a spell with its back face up was the card turned over, not a copy; an effect that
+attaches Equipment or Auras to one of several objects had its own controller choose once for all of them, where each one's controller chooses for it (301.5c,
+303.4d); "Create a token. When you do, ... that token" with twice as many tokens had each ability be about all of them, not the one created that time
+(603.12a: Dáin Ironfoot, Forum Filibuster, Ratonhnhaké꞉ton), and Curse of the Werefox's fight happened once; and in "each player ..." the first player's
+"when they do" was counted by the last player's tokens (no card says it yet).
+Open beside 79: a merged permanent with a back face on top isn't double-faced (731.2i), so to the letter its mana value is 0; the engine gives it the front
+face's (provisional `merged-permanent-with-a-back-face-on-top-has-the-front-faces-mana-value`).
+To watch for: "that token" and "that creature" can be several objects (Doubling Season, Chatterfang, both cards of a melded or merged permanent), so ask
+which of them each instruction is about and who chooses; and ask the layer system (`GameObject::copiable_changes`) whether something is a copy, never
+`Game::effects`, which has no static abilities in it.
+
 For each question, in this order:
 1. Read the question and work out the answer from the CR in data/, the Oracle texts and the rulings **before** reading RulesGuru's.
 2. Write the test, asserting the answer the rules give (`cr!`, `ruling!`, `rulesguru!`), **before** running the engine on it. Never fit
