@@ -915,9 +915,13 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let in_var = Filter::In(Box::new(Sel::Var(SNAPSHOT)));
     let graveyard = word == "put into a graveyard";
     let milled = matches!(word, "milled" | "mill" | "mills");
+    // "If a white creature dies this way": one of the permanents that went to a graveyard,
+    // white as it last existed on the battlefield (CR 608.2h). "A creature card put into a
+    // graveyard this way" is described as it is there.
+    let died = graveyard && !of_a_card(&f) && !matches!(f, Filter::Any);
     let what = Filter::and(vec![
         f.clone(),
-        if graveyard {
+        if graveyard && !died {
             Filter::InZone(ZoneKind::Graveyard)
         } else {
             Filter::Any
@@ -925,7 +929,11 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     ]);
     // "Returned to its owner's hand this way", "you put an artifact onto the battlefield this
     // way": one that got there (register `put-a-card-this-way-asks-where-it-went`).
-    let destination = named_destination(c);
+    let destination = if died {
+        Some(ZoneKind::Graveyard)
+    } else {
+        named_destination(c)
+    };
     let mut affected = vec![what.clone(), in_var.clone()];
     affected.extend(destination.map(Filter::InZone));
     let affected = Filter::and(affected);
@@ -934,8 +942,7 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     // before the move (CR 608.2h): "if a Pirate was exiled this way" by the creature as it
     // was exiled (a Clone that copied a Pirate is a Clone in exile). Those put onto the
     // battlefield are judged there ("if you put an artifact onto the battlefield this
-    // way", with Mycosynth Lattice), and "put into a graveyard this way" asks where they
-    // went, so it looks at them there.
+    // way", with Mycosynth Lattice), and so are cards "put into a graveyard this way".
     let moved = matches!(
         word,
         "return" | "returned" | "put" | "exile" | "exiled" | "put into exile" | "destroyed"
@@ -951,7 +958,7 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         Some(z) => Sel::Matching(Box::new(Sel::Var(SNAPSHOT)), Filter::InZone(z)),
         None => Sel::Var(SNAPSHOT),
     };
-    let judged = if moved && leaves && !graveyard {
+    let judged = if (moved && leaves && !graveyard) || died {
         Sel::Before(Box::new(snapshot.clone()))
     } else {
         snapshot.clone()
@@ -1013,7 +1020,7 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     // left the zone (CR 608.2h).
     // Objects the instruction moved are counted as they last existed before the move
     // too ("four or more nontoken permanents you control" were returned to hand).
-    let counted = if moved {
+    let counted = if moved || died {
         Sel::Before(Box::new(snapshot.clone()))
     } else {
         snapshot.clone()

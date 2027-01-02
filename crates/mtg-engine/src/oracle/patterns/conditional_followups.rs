@@ -633,6 +633,58 @@ fn otherwise(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
 
 inventory::submit! { FollowupPattern { name: "otherwise, [instruction]", priority: 200, apply: otherwise } }
 
+/// Whether the last instruction of `e` is one a player chooses whether to follow.
+fn is_offer(e: &Effect) -> bool {
+    match e {
+        Effect::Seq(v) => v.last().is_some_and(is_offer),
+        Effect::May { .. }
+        | Effect::PayOptional { .. }
+        | Effect::CastCard { optional: true, .. }
+        | Effect::PlayCard { optional: true, .. } => true,
+        _ => false,
+    }
+}
+
+/// "Create a Treasure token if this is the first or second time this ability has resolved
+/// this turn. Otherwise, you may pay {X}. When you do, ~ deals X damage to any target." (Rose
+/// Room Treasurer): what "you do" is the optional instruction, so the sentence is part of the
+/// alternative that offers it. The other alternative (creating the Treasure) isn't what it asks
+/// about (CR 603.12, 608.2c).
+fn done_in_alternative(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
+    let asks = [
+        "when you do, ",
+        "when you don't, ",
+        "if you do, ",
+        "if you don't, ",
+    ];
+    if !asks.iter().any(|p| l.starts_with(p)) {
+        return false;
+    }
+    let last = match prev {
+        Effect::Seq(v) => v.last_mut(),
+        other => Some(other),
+    };
+    let Some(Effect::If {
+        then, otherwise, ..
+    }) = last
+    else {
+        return false;
+    };
+    if is_offer(then) || !is_offer(otherwise) {
+        return false;
+    }
+    if !crate::oracle_ext::apply_followup_ext(l, otherwise, b) {
+        let Some(e) = crate::oracle::effects::parse_sentence(l, b) else {
+            return false;
+        };
+        let offer = std::mem::take(&mut **otherwise);
+        **otherwise = Effect::seq(vec![offer, e]);
+    }
+    true
+}
+
+inventory::submit! { FollowupPattern { name: "if/when you do, after \"otherwise, you may [instruction]\"", priority: 200, apply: done_in_alternative } }
+
 /// "[instruction] instead if [condition]" ("That card gains flashback {0} until end of turn
 /// instead if ~ is saddled.", Archmage's Newt): the same as "If [condition], [instruction]
 /// instead."

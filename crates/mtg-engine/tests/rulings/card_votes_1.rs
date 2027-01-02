@@ -34,6 +34,10 @@
 //!   card's toughness.": the card exiled this time, not also those exiled by earlier
 //!   activations.
 //! * "Choose a creature card and/or a land card from among them": one of them can be left.
+//! * "If a white creature dies this way": white as it last existed on the battlefield, not
+//!   as the card in the graveyard.
+//! * "Create a Treasure token if .... Otherwise, you may pay {X}. When you do, ~ deals X damage
+//!   to any target.": paying is what "you do" asks about, not creating the Treasure.
 
 use crate::r_s01_common::{attack_with, stack_library, supported};
 use crate::r_s03_common::respond;
@@ -1251,5 +1255,71 @@ fn a_creature_card_and_or_a_land_card_can_be_only_one_of_them() {
             assert_eq!(taken, [bears, island]);
         }
         assert!(!t.in_hand(P0, "Shock"));
+    }
+}
+
+#[test]
+fn a_white_creature_dies_if_it_was_white_on_the_battlefield() {
+    cr!("608.2h", "700.4");
+    // Cinder Cloud: "Destroy target creature. If a white creature dies this way, Cinder Cloud
+    // deals damage to that creature's controller equal to the creature's power."
+    supported("Cinder Cloud");
+    let cloud = |t: &mut TestGame, target: ObjectId| {
+        t.lands(P0, "Mountain", 5);
+        let spell = t.hand(P0, "Cinder Cloud");
+        t.cast(P0, spell).target(target).go();
+        t.resolve();
+        assert!(!t.on_battlefield(target));
+        t.life(P1)
+    };
+    // A 4/4 white and blue creature whose card is a colorless land.
+    let mut t = TestGame::new(2);
+    let colonnade = t.battlefield(P1, "Celestial Colonnade");
+    t.lands(P1, "Plains", 5);
+    t.lands(P1, "Island", 1);
+    activate_containing(&mut t, P1, colonnade, "becomes a 4/4").unwrap();
+    t.resolve();
+    assert_eq!(cloud(&mut t, colonnade), 16);
+    // A white card that was a blue creature.
+    let mut t = TestGame::new(2);
+    let lions = t.battlefield(P1, "Savannah Lions");
+    t.lands(P0, "Island", 1);
+    let wisps = t.hand(P0, "Cerulean Wisps");
+    t.cast(P0, wisps).target(lions).go();
+    t.resolve();
+    assert_eq!(cloud(&mut t, lions), 20);
+}
+
+#[test]
+fn when_you_do_after_otherwise_you_may_is_about_that_payment() {
+    cr!("603.12", "608.2c");
+    // Rose Room Treasurer: "Whenever another creature you control enters, create a Treasure
+    // token if this is the first or second time this ability has resolved this turn.
+    // Otherwise, you may pay {X}. When you do, Rose Room Treasurer deals X damage to any
+    // target."
+    supported("Rose Room Treasurer");
+    for pays in [true, false] {
+        let mut t = TestGame::new(2);
+        t.advance_to(P0, Step::PrecombatMain);
+        t.battlefield(P0, "Rose Room Treasurer");
+        for treasures in 1..=2 {
+            t.enter(P0, "Grizzly Bears");
+            t.resolve();
+            assert_eq!(t.named_on_battlefield("Treasure Token").len(), treasures);
+            // Nothing triggered as the Treasure was created.
+            assert!(t.g.stack.is_empty(), "{}", t.dump_log());
+        }
+        t.lands(P0, "Mountain", 2);
+        t.enter(P0, "Grizzly Bears");
+        t.answer_yes(P0, pays);
+        if pays {
+            t.answer(P0, DecisionKind::X, Answer::Number(2));
+            t.answer_targets(P0, &[Entity::Player(P1)]);
+        }
+        t.resolve();
+        assert_eq!(t.g.stack.len(), usize::from(pays), "{}", t.dump_log());
+        t.resolve_all();
+        assert_eq!(t.life(P1), if pays { 18 } else { 20 });
+        assert_eq!(t.named_on_battlefield("Treasure Token").len(), 2);
     }
 }
