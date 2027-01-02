@@ -551,7 +551,8 @@ fn target_of_their_choice(l: &str, b: &mut Builder) -> Option<Effect> {
     }
     // "damage that would be dealt to target creature this turn by a source of your choice"
     // (Oracle's Attendants): the source is what's chosen (CR 609.7a), not the target.
-    if !any_target && !parse_target(&before[t..]).is_some_and(|(_, rest)| rest.trim().is_empty()) {
+    let target = before[t..].replace(" they control", " you control");
+    if !any_target && !parse_target(&target).is_some_and(|(_, rest)| rest.trim().is_empty()) {
         return None;
     }
     let after = &l[k + phrase.len()..];

@@ -91,6 +91,7 @@ mod results_5;
 mod same_is_true;
 mod same_name_search;
 mod spell_cost_terms;
+mod spell_quality;
 mod statics;
 mod statics_7;
 mod tail_filters;
