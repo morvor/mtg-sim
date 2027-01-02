@@ -533,7 +533,8 @@ fn with_chosen_names<'a>(s: &'a str, _f: &Filter) -> Option<(Filter, &'a str)> {
 inventory::submit! { FilterSuffixPattern { name: "with a name chosen for ~", priority: 120, parse: with_chosen_names } }
 
 /// "Spells with the chosen names can't be cast and lands with the chosen names can't be
-/// played." (Null Chamber; the plural of Conjurer's Ban's).
+/// played." (Null Chamber; the plural of Conjurer's Ban's). A copy of a card that would be cast
+/// is a spell too (CR 112.1b, 707.12).
 fn chosen_names_cant_be_cast(
     l: &str,
     text: &str,
@@ -554,7 +555,7 @@ fn chosen_names_cant_be_cast(
     Some(vec![
         st(Restriction::CantCast {
             who: PlayerFilter::Any,
-            what: Filter::and(vec![Filter::Card, names()]),
+            what: names(),
         }),
         st(Restriction::CantPlayLandCards {
             who: PlayerFilter::Any,

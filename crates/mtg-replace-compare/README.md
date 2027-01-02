@@ -22,7 +22,8 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    replacement, prevention and "can't" effects that exist, the event,
    each step of the pipeline (the effects of the class chosen among, CR 616.1a–e; the
    chooser; the pick; whether the player was asked, or had chosen before the event, as a
-   resolving spell's controller may have; an optional effect declined), the
+   resolving spell's controller may have; an optional effect declined), the effects that
+   damage came too late for (`Record::too_late`), the
    decisions made, and the events that came out. (Not an event that no effect could apply
    to: none exists, and no permanent enters with it that might bring one.) Events replaced
    as one simultaneous zone change (`move_objects`) or one batch of damage
@@ -238,7 +239,10 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    effect ours applied to some of it, without asking, before one its player had chosen over it
    (`compare::against_the_choice`): which of two comes first is one choice in ours, for all the
    damage both apply to, and the reference's player, who may choose for that part alone (its
-   reading 32), can come to the same, which would pass for that registered reading.
+   reading 32), can come to the same, which would pass for that registered reading. (A
+   replacement effect applied to the damage, or to other damage to this recipient, before a
+   redirection had it dealt to this recipient has had its one opportunity, CR 614.5, and isn't
+   passed over.)
 5. **Known readings**: a disagreement that comes from a reading registered in
    `docs/interpretations/replacement-prevention.md`, where the two sides knowingly read the
    rules differently, is labelled with the entry (`compare::registered_reading`:
@@ -276,7 +280,12 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    ours (`compare::joined_lots`), a choice between a redirection that other damage waits for and
    another effect on the damage it's about (Mending Hands and Pariah, with Phytohydra's effect
    waiting for Pariah's; there the redirection comes with the choice that it's waited for,
-   `compare::ordered_what_was_waited_for`), and the same players choosing among the same effects in other
+   `compare::ordered_what_was_waited_for`), since deep-review-dec30 a replacement effect used
+   before a redirection that brings more damage (Phytohydra's before Pariah's on it), which
+   ours doesn't apply to that damage (614.5; the log says so, `Record::too_late`) and the
+   reference does or offers (`compare::used_before_more_came`; whether the redirection comes
+   first isn't compared where the reference has nothing to ask, as each effect is applied to
+   what comes too with the same result, `compare::applies_to_what_comes`), and the same players choosing among the same effects in other
    questions (what ours asked once is answered alike for each source's damage the reference asks
    about, `compare::answers_for`), or with choices of theirs in the reference that come to what
    ours came to (of those, ones that leave the game as ours was afterwards come first, then ones
@@ -358,17 +367,19 @@ simultaneous event compared as one step, what's done instead of part of it inclu
   reading `shield-divided-among-recipients`: ours asks for it before anything else); with
   `--all-choices` what the damage can come to by any of their choices is compared with what it can
   in the reference, but for what dividing a shield between two sources comes to (ours has a player
-  put them in order); three kinds of boards it reports are known: with two activations of Warrior
-  en-Kor's ability (one event in ours, `compare::joined_lots`), with one source's damage to
-  one recipient of which only a part was doubled before the rest was dealt there instead (an
-  effect that adds 2, or halves, applies to each part in ours, CR 614.5, and once to both there),
-  and with permanents that are dealt damage themselves and have others' dealt to them (Palisade
-  Giant and Ancient Adamantoise, or Vigor): the reference asks what's done first with the damage
-  of the first event, so an effect only on that of another one can't be chosen to come before.
-  `--orders` leaves the reference out and gives the same damage in two other orders: by its
-  players' choices it has to come to the same. A difference on a board with a shield for several
-  recipients (Harm's Way) is counted on its own, and shown with `-v`: its player divides it too
-  early (docs/agents/engine-gaps.md, for both).
+  put them in order); five kinds of boards it reports are known: with a replacement effect that
+  damage came too late for (614.5, above), with two redirections that bring one recipient damage,
+  at once or the second what the first brought elsewhere (docs/agents/engine-gaps.md), with two
+  activations of Warrior en-Kor's ability (one event in ours, `compare::joined_lots`), with one
+  source's damage to one recipient of which only a part was doubled before the rest was dealt
+  there instead (an effect that adds 2, or halves, applies to each part in ours, CR 614.5, and
+  once to both there), and with permanents that are dealt damage themselves and have others' dealt
+  to them (Palisade Giant and Ancient Adamantoise, or Vigor): the reference asks what's done first
+  with the damage of the first event, so an effect only on that of another one can't be chosen to
+  come before. `--orders` leaves the reference out and gives the same damage in two other orders:
+  by its players' choices it has to come to the same. A difference on a board with a shield for
+  several recipients (Harm's Way) is counted on its own, and shown with `-v`: its player divides it
+  too early (docs/agents/engine-gaps.md, for both).
 
 ## Run
 

@@ -387,6 +387,82 @@ fn an_effect_of_what_entered_since_the_event_was_proposed_isnt_compared() {
     );
 }
 
+/// Phytohydra's effect, used on what a blocker deals it before Pariah's has what P0 would be dealt
+/// dealt to it: ours doesn't apply it to that (CR 614.5), and the Hydra is dealt 2 damage; the
+/// reference has more counters put instead. Mending Hands on P0 leaves 1 of the damage Pariah moves
+/// in the other. Likewise Force Bubble's effect, used on what P0 is dealt before 2 damage to P1 is
+/// dealt to a creature of P0's (Pariah) and then to P0 (Harm's Way) instead.
+#[test]
+fn a_replacement_effect_used_before_a_redirection_is_that_reading() {
+    for (name, dealt) in [
+        ("phytohydra_before_the_pariah_on_it", 2),
+        (
+            "pariah_then_mending_hands_for_what_phytohydras_effect_waits_for",
+            1,
+        ),
+        ("force_bubble_before_what_two_redirections_bring", 2),
+    ] {
+        let s = scenarios::all().into_iter().find(|s| s.name == name);
+        let cs = compare_records(&scenarios::run(&s.unwrap()));
+        let differ: Vec<_> = (cs.iter())
+            .filter_map(|c| match &c.status {
+                Status::Disagree(f) => Some((f, c.reading)),
+                _ => None,
+            })
+            .collect();
+        assert!(!differ.is_empty(), "{name}");
+        let ours = format!("amount: {dealt},");
+        for (f, reading) in &differ {
+            assert_eq!(
+                *reading,
+                Some("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it"),
+                "{name}: {f:?}"
+            );
+        }
+        assert!(
+            differ
+                .iter()
+                .any(|(f, _)| f.iter().any(|x| x.kind == "events"
+                    && x.detail.starts_with("only ours: [Damage {")
+                    && x.detail.contains(&ours)
+                    && x.detail.contains("only reference: [Counters {"))),
+            "{name}: {differ:?}"
+        );
+    }
+}
+
+/// Treacherous Link has what P1's creature would be dealt dealt to P1, and Protector of the Crown
+/// what P1 would be dealt to itself. With the Link's effect first the Protector is dealt all of it
+/// on both sides, and only ours has something to ask: with the other first, P1 is dealt what the
+/// Link brings (CR 614.5), and in the reference the Protector still is. Nor does ours ask whether
+/// Crumbling Sanctuary's effect, used before the Link's, or Empyrial Archangel's is applied to what
+/// the Link brings.
+#[test]
+fn a_redirection_used_before_another_brings_more_is_that_reading() {
+    agrees("treacherous_link_before_protector_of_the_crown");
+    for name in [
+        "protector_of_the_crown_before_treacherous_link",
+        "crumbling_sanctuary_before_treacherous_link_then_empyrial_archangel",
+    ] {
+        let s = scenarios::all().into_iter().find(|s| s.name == name);
+        let cs = compare_records(&scenarios::run(&s.unwrap()));
+        let [c] = &cs[..] else {
+            panic!("{name}: {cs:?}");
+        };
+        assert!(
+            matches!(c.status, Status::Disagree(_)),
+            "{name}: {:?}",
+            c.status
+        );
+        assert_eq!(
+            c.reading,
+            Some("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it"),
+            "{name}: {:?}",
+            c.status
+        );
+    }
+}
+
 #[test]
 fn a_registered_reading_shows_as_a_disagreement() {
     // `replacing-instructions-run-as-the-effect-applies`: ours performs what replaces a loss
@@ -828,7 +904,6 @@ fn the_sides_agree_on_damage_from_several_sources() {
         "nine_lives_for_each_and_force_bubble",
         "nine_lives_after_force_bubble",
         "pariah_on_a_phytohydra_that_is_dealt_damage_too",
-        "phytohydra_before_the_pariah_on_it",
         "energy_field_and_force_bubble",
         "nine_lives_and_two_attackers",
         "vigor_and_palisade_giant_for_two_blocked_attackers",
@@ -866,6 +941,11 @@ fn the_sides_agree_on_damage_from_several_sources() {
             vec![],
         ),
         ("blessed_sanctuary_before_a_shield_counter", vec![]),
+        (
+            "shield_counter_before_what_warrior_en_kor_has_dealt_there",
+            vec![],
+        ),
+        ("marauders_then_pariah_then_chant_of_vitu_ghazi", vec![]),
     ] {
         let s = scenarios::all().into_iter().find(|s| s.name == name);
         let mut found = Vec::new();

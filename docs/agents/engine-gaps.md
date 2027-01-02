@@ -3289,8 +3289,8 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   is for all of it, which would matter only if two spells dealt damage at the same time.
 - **What follows damage prevented in two lots happens once** (XS; the review of chunk 3): if a player has Vigor's effect prevent what a creature with
   Pariah on it is dealt itself, and then what Pariah has dealt to it instead of to them, the counters for both lots are put at once (`prevention_followups`
-  are merged by effect and recipient over a batch of damage), so Hardened Scales adds one. Phytohydra's effect, which isn't a prevention, gets one for
-  each lot.
+  are merged by effect and recipient over a batch of damage), so Hardened Scales adds one. (Phytohydra's effect, which isn't a prevention, isn't applied
+  to the second lot: 614.5, deep-review-dec30.)
 - **Zur's Weirding's question doesn't name the card** (XS; wording only): "Pay 2 life? If you do, put it into its owner's graveyard", "it" being the card
   the player who would draw has revealed.
 - **A slow game of the every-card sweep** (S; older): Battletide Alchemist's game 0 (`mtg-sim --every-card --from 2264 --count 1 --game 0`) has hundreds of
@@ -3659,3 +3659,19 @@ These came up beside answers of Wizards' rules people (`docs/wizards-answers/ind
 - A token copy followed by "When you do" counts once (no legal card says it); `Ctx::only_started` isn't reset for each instruction in `simultaneous.rs` (no known card).
 - Property 11 wasn't rerun over the whole pool after the change to copies of escaped spells, and its fixture has too few graveyard cards to cast most escape cards.
 - The test r605_003 `a_payment_near_the_most_mana_there_is_is_found_fast` has a 60-second limit; it took 64.6 s once with two builds running, 36 s alone.
+
+## Left by deep-review-dec30, part 1, and its review (Dec 31)
+
+- **The clean-room replacement reference applies a replacement effect again to what a redirection brings after it** (S; `crates/mtg-replace-ref`, for a
+  clean-room agent: the brief is in `docs/agents/items/replace-ref-614-16.md`). By 614.5 it has had its one opportunity (register
+  `effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it`). Until then `mtg-replace-compare` counts such boards at that reading, and only where
+  the engine's log says that an effect which could be applied was left out (`Record::too_late`, `compare::used_before_more_came`).
+- **An effect on what two redirections bring to the same recipient isn't offered between them** (S; older than the item, found by its review with
+  `mtg-replace-compare damage --all-choices`). A player is dealt 4 damage and their Warrior en-Kor 2, with Pariah on their Phytohydra and Warrior en-Kor's
+  ability activated once for the Phytohydra. Both redirections are applied before the Hydra's effect: 5 counters. By 616.1 the player may also have it
+  replace what one of them brings before applying the other: 4 counters and 1 damage, or 1 counter and 4 damage (614.5). They're asked only if the Hydra
+  is dealt damage itself too. Nor is a redirection offered that would bring more only after another one: a player with Empyrial Archangel and a Palisade
+  Giant that Treacherous Link is on is dealt 2 damage, and the Giant 2. If they have the Archangel's effect come first, the Link's is applied to the
+  Giant's 2 without asking whether the Giant's effect, on what the Archangel is dealt now, comes first (then all 4 would be dealt to the player). Four
+  boards of 120,000 with many of these cards. To do: `damage_together::offer` offers the effect once a second redirection to the same recipient is
+  reached, and `Round::arriving` looks at damage that was already moved in the round too.

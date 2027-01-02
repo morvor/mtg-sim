@@ -299,6 +299,20 @@ fn pariah_with_marauders(t: &mut TestGame, to_the_creature: &[u32]) {
     t.g.deal_damage_batch(events, false);
 }
 
+/// A Hill Giant deals 3 damage to P1, who has Protector of the Crown, and 2 to P1's Memnite, which
+/// Treacherous Link is on: `first`, the Protector's effect (0) or the Link's (1) comes first.
+fn link_and_protector(t: &mut TestGame, first: usize) {
+    t.battlefield(P1, "Protector of the Crown");
+    let memnite = t.battlefield(P1, "Memnite");
+    let link = t.battlefield(P0, "Treacherous Link");
+    assert!(t.g.attach(link, o(memnite)));
+    let giant = t.battlefield(P0, "Hill Giant");
+    t.settle();
+    pick(t, P1, first);
+    let damage = vec![(giant, pl(P1), 3), (giant, o(memnite), 2)];
+    t.g.deal_damage_batch(damage, false);
+}
+
 /// Perennation returns Mox Diamond with a hexproof counter and an indestructible counter, for
 /// a Forest card.
 fn perennation_on_mox_diamond(t: &mut TestGame) {
@@ -3136,6 +3150,51 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "force_bubble_before_what_two_redirections_bring",
+            mirrors: "reading 32: damage that comes to the player after a second redirection",
+            run: |t| {
+                t.battlefield(P0, "Force Bubble");
+                let memnite = t.battlefield(P0, "Memnite");
+                let pariah = t.battlefield(P1, "Pariah");
+                assert!(t.g.attach(pariah, o(memnite)));
+                let giant = t.battlefield(P1, "Hill Giant");
+                t.answer_choose(P0, &[o(giant)]);
+                cast(t, P0, "Harm's Way", "Plains", 1, &[pl(P0)]);
+                pick(t, P0, 0);
+                t.g.deal_damage_batch(vec![(giant, pl(P0), 1), (giant, pl(P1), 2)], false);
+            },
+        },
+        Scenario {
+            name: "treacherous_link_before_protector_of_the_crown",
+            mirrors: "reading 32: a redirection of what another has dealt to the player too",
+            run: |t| link_and_protector(t, 1),
+        },
+        Scenario {
+            name: "protector_of_the_crown_before_treacherous_link",
+            mirrors: "reading 32: a redirection used before another brings the player more damage",
+            run: |t| link_and_protector(t, 0),
+        },
+        Scenario {
+            name: "crumbling_sanctuary_before_treacherous_link_then_empyrial_archangel",
+            mirrors: "reading 32: of two effects, one used before a redirection brings more damage",
+            run: |t| {
+                t.battlefield(P0, "Crumbling Sanctuary");
+                let archangel = t.battlefield(P0, "Empyrial Archangel");
+                let memnite = t.battlefield(P0, "Memnite");
+                let link = t.battlefield(P0, "Treacherous Link");
+                assert!(t.g.attach(link, o(memnite)));
+                let giant = t.battlefield(P1, "Hill Giant");
+                t.settle();
+                // The Sanctuary's effect for the damage to P0. For what the Link brings then only
+                // the Archangel's is left.
+                pick(t, P0, 0);
+                let library = t.library_size(P0);
+                t.g.deal_damage_batch(vec![(giant, pl(P0), 1), (giant, o(memnite), 3)], false);
+                assert_eq!(t.library_size(P0), library - 1);
+                assert_eq!(t.obj_now(archangel).damage, 3);
+            },
+        },
+        Scenario {
             name: "pariah_on_a_phytohydra_that_is_dealt_damage_too",
             mirrors: "reading 32: a redirection onto damage already there",
             run: |t| {
@@ -3209,6 +3268,44 @@ pub fn all() -> Vec<Scenario> {
                 let damage = vec![(a, pl(P0), 4), (b, pl(P1), 3), (b, o(memnite), 4), (a, o(memnite), 2)];
                 t.g.deal_damage_batch(damage, false);
                 assert_eq!(t.counters(memnite, "shield"), 1);
+            },
+        },
+        Scenario {
+            name: "shield_counter_before_what_warrior_en_kor_has_dealt_there",
+            mirrors: "reading 32: a counter removed for the damage that was there before more came",
+            run: |t| {
+                t.battlefield(P0, "Inner Sanctum");
+                let [bears, warrior] =
+                    ["Grizzly Bears", "Warrior en-Kor"].map(|c| t.battlefield(P0, c));
+                put(t, bears, "shield", 1);
+                t.activate(P0, warrior, 0, &[o(bears)]).expect("it's activated");
+                t.resolve();
+                let [a, b] = ["Hill Giant", "Goblin Piker"].map(|c| t.battlefield(P1, c));
+                // The Warrior's effect, not the Sanctum's, for the Giant's damage; the counter's for
+                // the Piker's before the rest comes; then the Sanctum's for that.
+                for i in [1, 0, 0] {
+                    pick(t, P0, i);
+                }
+                t.g.deal_damage_batch(vec![(a, o(warrior), 4), (b, o(bears), 2)], false);
+                assert_eq!(t.counters(bears, "shield"), 0);
+            },
+        },
+        Scenario {
+            name: "marauders_then_pariah_then_chant_of_vitu_ghazi",
+            mirrors: "CR 614.5: what was doubled before it was redirected isn't doubled again",
+            run: |t| {
+                t.battlefield(P1, "Angrath's Marauders");
+                let [elf, memnite] = ["Glistener Elf", "Memnite"].map(|c| t.battlefield(P1, c));
+                let pariah = t.battlefield(P1, "Pariah");
+                assert!(t.g.attach(pariah, o(elf)));
+                cast(t, P1, "Chant of Vitu-Ghazi", "Plains", 8, &[]);
+                // The Marauders' effect, then Pariah's, for the damage to P1. What the Elf is dealt
+                // itself waits for Pariah's; the Chant's comes before the Marauders' there.
+                for i in [0, 0, 1, 1] {
+                    pick(t, P1, i);
+                }
+                t.g.deal_damage_batch(vec![(memnite, pl(P1), 1), (memnite, o(elf), 3)], false);
+                assert_eq!(t.g.players[1].life, 20 + 2 + 3);
             },
         },
         Scenario {

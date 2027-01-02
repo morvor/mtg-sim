@@ -993,30 +993,113 @@ fn effects_on_the_damage_to_different_recipients_arent_chosen_between() {
 }
 
 /// With Pariah on a Phytohydra that's dealt damage itself, P0 has either effect come first: all
-/// of the damage is replaced with counters at once, or the Phytohydra's own is, and then the
-/// rest. Hardened Scales adds a counter each time.
+/// of the damage is replaced with counters at once, or only what the Phytohydra would be dealt
+/// itself. Its effect had its one opportunity then (CR 614.5), so the rest is dealt to it.
+/// Hardened Scales adds a counter for each placing.
 #[test]
 fn damage_dealt_to_a_creature_instead_joins_what_its_dealt_or_comes_after_it() {
     cr!("616.1", "616.1f", "614.5", "614.9");
     interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
     supported(&["Pariah", "Phytohydra", "Hardened Scales"]);
     let names = ["Trained Armodon", "Grizzly Bears", "Memnite"];
-    for blocked in 0..3 {
-        // All 6 damage at once and 1 more counter, or in two lots.
-        for (chosen, counters) in [("Pariah", 6 + 1), ("put that many", 6 + 2)] {
+    for (blocked, power) in [3, 2, 1].into_iter().enumerate() {
+        // All 6 damage at once and 1 more counter, or the blocked creature's only.
+        for (chosen, counters) in [("Pariah", 6 + 1), ("put that many", power + 1)] {
             let mut t = TestGame::new(2);
             let hydra = t.battlefield(P0, "Phytohydra");
             enchant(&mut t, "Pariah", hydra);
             t.battlefield(P0, "Hardened Scales");
             let from = t.asked().len();
             picks(&mut t, P0, &[chosen]);
-            attack(&mut t, &names, &[(hydra, blocked)]);
+            let attackers = attack(&mut t, &names, &[(hydra, blocked)]);
             let asked = replacement_choices(&t, from);
             assert_eq!(asked.len(), 1, "{blocked}: {asked:?}");
             assert_eq!(t.life(P0), 20);
-            assert_eq!(t.counters(hydra, "+1/+1"), counters, "{blocked}: {chosen}");
+            let mut rest: Vec<_> = attackers.into_iter().zip([3, 2, 1]).collect();
+            rest.remove(blocked);
+            rest.retain(|_| chosen != "Pariah");
+            let rest: Vec<_> = rest.into_iter().map(|(a, n)| (a, n, true)).collect();
+            let mut dealt = dealt_to(&t, hydra);
+            dealt.sort();
+            assert_eq!(dealt, rest, "{blocked}: {chosen}");
+            // (As it was on the battlefield: what's dealt to it may have destroyed it.)
+            let on_it = t.g.obj(hydra).counters.get("+1/+1").copied();
+            assert_eq!(on_it, Some(counters), "{blocked}: {chosen}");
         }
     }
+}
+
+/// A prevention effect does apply again to what it could have prevented a part of before (CR
+/// 616.1f; 614.5 is about replacement effects, and CR 615.12a about unpreventable damage): the
+/// damage Pariah has dealt to an Undergrowth Champion instead of to P0 is prevented as the
+/// Champion's own is, and Vigor prevents both for the Bears Pariah enchants.
+#[test]
+fn a_prevention_effect_applies_to_what_a_redirection_brings_later() {
+    cr!("614.5", "615.1a", "616.1", "616.1f");
+    interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
+    supported(&["Pariah", "Undergrowth Champion", "Vigor"]);
+    for host in ["Undergrowth Champion", "Runeclaw Bear"] {
+        for blocked in [0, 1] {
+            let mut t = TestGame::new(2);
+            let host_id = t.battlefield(P0, host);
+            if host == "Undergrowth Champion" {
+                t.g.add_counters(host_id.into(), "+1/+1", 3, None);
+            } else {
+                t.battlefield(P0, "Vigor");
+            }
+            enchant(&mut t, "Pariah", host_id);
+            let names = ["Trained Armodon", "Grizzly Bears"];
+            attack(&mut t, &names, &[(host_id, blocked)]);
+            assert!(t.g.is_live(host_id), "{host} {blocked}");
+            assert_eq!(dealt_to(&t, host_id), [], "{host} {blocked}");
+            assert_eq!(t.life(P0), 20, "{host} {blocked}");
+            // The Champion loses a counter; the Bear gets one for each of 5 damage.
+            let counters = if host == "Runeclaw Bear" { 5 } else { 3 - 1 };
+            assert_eq!(t.counters(host_id, "+1/+1"), counters, "{host} {blocked}");
+        }
+    }
+}
+
+/// Damage dealt to a creature instead of to a player is dealt with what else the creature is
+/// dealt then: "Whenever this creature is dealt damage" triggers once.
+#[test]
+fn redirected_damage_and_a_creatures_own_are_dealt_at_once() {
+    cr!("510.2", "614.9", "603.2c");
+    ruling!("Ripjaw Raptor", "the enrage ability triggers only once");
+    interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
+    supported(&["Pariah", "Ripjaw Raptor"]);
+    let mut t = TestGame::new(2);
+    let raptor = t.battlefield(P0, "Ripjaw Raptor");
+    enchant(&mut t, "Pariah", raptor);
+    for _ in 0..3 {
+        t.library_top(P0, "Forest");
+    }
+    let hand = t.g.player(P0).hand.len();
+    let attackers = attack(&mut t, &["Grizzly Bears", "Hill Giant"], &[(raptor, 0)]);
+    t.resolve_all();
+    let mut dealt = dealt_to(&t, raptor);
+    dealt.sort();
+    assert_eq!(dealt, [(attackers[0], 2, true), (attackers[1], 3, true)]);
+    assert_eq!(t.life(P0), 20);
+    assert_eq!(t.g.player(P0).hand.len(), hand + 1);
+}
+
+/// Vigor puts its counters on a creature once for all the damage it would be dealt: Hardened
+/// Scales adds one, not one for each attacker.
+#[test]
+fn vigor_puts_counters_once_for_all_the_damage_to_a_creature() {
+    cr!("615.5", "616.1");
+    interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
+    supported(&["Vigor", "Hardened Scales"]);
+    let mut t = TestGame::new(2);
+    let bear = t.battlefield(P0, "Runeclaw Bear");
+    t.battlefield(P0, "Vigor");
+    t.battlefield(P0, "Hardened Scales");
+    t.set_step(P0, Step::BeginningOfCombat);
+    let blockers = ["Grizzly Bears", "Hill Giant"].map(|n| (t.battlefield(P1, n), bear));
+    t.attack(&[(bear, P1.into())], &blockers);
+    assert_eq!(dealt_to(&t, bear), []);
+    assert_eq!(t.counters(bear, "+1/+1"), 2 + 3 + 1);
 }
 
 /// What Palisade Giant has a blocked trampler deal to it instead of to a creature and to P0 is
@@ -1304,24 +1387,26 @@ fn a_redirection_is_put_in_order_with_an_effect_on_a_source_for_each_source() {
 
 /// Phytohydra's effect may wait for what Pariah has dealt to it instead of to P0, and Mending
 /// Hands prevent 4 of that first, whichever damage is looked at first. (Hardened Scales shows
-/// whether what's left is one lot with the rest.)
+/// whether what's left is one lot with the rest.) Used on the Phytohydra's own damage first, its
+/// effect isn't applied to what comes (CR 614.5): that's dealt to it.
 #[test]
 fn a_shield_may_come_before_a_redirection_that_other_damage_waits_for() {
-    cr!("616.1", "616.1f", "614.9", "615.7");
+    cr!("616.1", "616.1f", "614.5", "614.9", "615.7");
     interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
     const PARIAH: &str = "Pariah";
     const HYDRA: &str = "put that many";
     const SHIELD: &str = "Mending Hands";
     supported(&[PARIAH, "Phytohydra", "Hardened Scales", SHIELD]);
-    // P0's choices for their own 5 damage and for the Phytohydra's 2, and its counters.
+    // P0's choices for their own 5 damage and for the Phytohydra's 2, its counters, and what the
+    // Piker deals it.
     let choices = [
-        ([SHIELD, PARIAH], 2 + 1 + 1),
-        ([SHIELD, HYDRA], 2 + 1 + 1 + 1),
-        ([PARIAH, PARIAH], 2 + 5 + 1),
-        ([PARIAH, HYDRA], 2 + 1 + 5 + 1),
+        ([SHIELD, PARIAH], 2 + 1 + 1, 0),
+        ([SHIELD, HYDRA], 2 + 1, 1),
+        ([PARIAH, PARIAH], 2 + 5 + 1, 0),
+        ([PARIAH, HYDRA], 2 + 1, 5),
     ];
     for player_first in [false, true] {
-        for (chosen, counters) in choices {
+        for (chosen, counters, left) in choices {
             let mut t = TestGame::new(2);
             let hydra = t.battlefield(P0, "Phytohydra");
             enchant(&mut t, PARIAH, hydra);
@@ -1341,6 +1426,8 @@ fn a_shield_may_come_before_a_redirection_that_other_damage_waits_for() {
             let what = format!("{player_first} {chosen:?}");
             assert_eq!(replacement_choices(&t, from).len(), 2, "{what}");
             assert_eq!(t.counters(hydra, "+1/+1"), counters, "{what}");
+            let dealt = [(b, left, false)].into_iter().filter(|_| left > 0);
+            assert_eq!(dealt_to(&t, hydra), dealt.collect::<Vec<_>>(), "{what}");
             assert_eq!(t.life(P0), 20, "{what}");
         }
     }
@@ -1348,7 +1435,9 @@ fn a_shield_may_come_before_a_redirection_that_other_damage_waits_for() {
 
 /// Of Palisade Giant and Ancient Adamantoise, each has damage to the other dealt to it instead.
 /// What the Giant is dealt itself may still wait for what the Adamantoise would be dealt before
-/// Mending Hands prevents 4 of it, whichever is looked at first.
+/// Mending Hands prevents 4 of it, whichever is looked at first. The Giant's effect, used on that
+/// damage, isn't on what the Giant itself would be dealt once the Adamantoise's has moved it (CR
+/// 614.5).
 #[test]
 fn damage_waits_for_more_though_each_could_be_dealt_the_others() {
     cr!("616.1", "616.1f", "614.5", "614.9", "615.7");
@@ -1383,21 +1472,31 @@ fn damage_waits_for_more_though_each_could_be_dealt_the_others() {
                 piker_first.reverse();
             }
             let from = t.asked().len();
-            // The Hill Giant's 3 damage goes to the Adamantoise and back; what's left of the
-            // Goblin Piker's goes to the Giant and back.
-            let (to_giant, to_turtle) = if waits {
-                picks(&mut t, P0, &[GIANT, HANDS]);
+            // What's left of the Goblin Piker's 5 damage goes to the Giant and back, and the Hill
+            // Giant's 3 with it to the Adamantoise. (If that's looked at first, P0 is asked for
+            // what it's dealt, too, which effect comes first.)
+            let mut chosen = if waits {
                 t.answer(P0, DecisionKind::Order, Answer::Indices(piker_first));
-                (vec![(a, 3, false)], vec![(b, 5 - 4, false)])
+                vec![GIANT, HANDS]
             } else {
-                picks(&mut t, P0, &[HANDS, HANDS]);
-                (vec![], vec![(b, 5 - (4 - 3), false)])
+                vec![HANDS, HANDS]
+            };
+            if names[0] == TURTLE {
+                chosen.insert(0, GIANT);
+            }
+            picks(&mut t, P0, &chosen);
+            let to_turtle = if waits {
+                vec![(a, 3, false), (b, 5 - 4, false)]
+            } else {
+                vec![(b, 5 - (4 - 3), false)]
             };
             t.g.deal_damage_batch(damage, false);
             let choices = replacement_choices(&t, from);
-            assert_eq!(choices.len(), 2, "{what}: {choices:?}");
-            assert_eq!(dealt_to(&t, giant), to_giant, "{what}");
-            assert_eq!(dealt_to(&t, turtle), to_turtle, "{what}");
+            assert_eq!(choices.len(), chosen.len(), "{what}: {choices:?}");
+            assert_eq!(dealt_to(&t, giant), [], "{what}");
+            let mut dealt = dealt_to(&t, turtle);
+            dealt.sort();
+            assert_eq!(dealt, to_turtle, "{what}");
         }
     }
 }
@@ -1419,8 +1518,8 @@ fn an_effect_put_after_a_redirection_waits_for_the_damage_it_brings() {
     let cases = [
         (vec![CHANT, CHANT], vec![2, 2], 5, 0),
         (vec![CHANT, SANCTUARY], vec![2, 2], 3, 2),
-        (vec![LINK, SANCTUARY, CHANT], vec![2, 2, 2], 3, 2),
-        (vec![LINK, SANCTUARY, SANCTUARY], vec![2, 2, 2], 0, 5),
+        // (Used on P0's own damage before the rest comes, the Sanctuary isn't on that: CR 614.5.)
+        (vec![LINK, SANCTUARY], vec![2, 2], 3, 2),
         (vec![LINK, LINK, CHANT], vec![2, 2, 2], 5, 0),
         (vec![LINK, LINK, SANCTUARY], vec![2, 2, 2], 0, 5),
     ];
@@ -1528,9 +1627,9 @@ fn damage_dealt_to_the_same_player_instead_isnt_another_event() {
 
 /// Of two Palisade Giants, one is dealt damage by the creature that also damages P0. With the
 /// other Giant's effect first, all of it ends on the one: its own effect has had what the other is
-/// dealt then dealt to it. With its own effect first, what P0 would be dealt ends on the other
-/// Giant, and what it's dealt itself comes back to it: its effect wasn't applied to that before
-/// (CR 614.5), so that damage stays apart from the rest.
+/// dealt then dealt to it. With its own effect first, all of it ends on the other: its effect had
+/// its one opportunity to affect the damage dealt at that time (CR 614.5), so what it's dealt
+/// itself doesn't come back to it. Either way it isn't divided.
 #[test]
 fn two_redirections_to_each_other_are_put_in_one_order() {
     cr!("616.1", "616.1f", "614.5", "614.9");
@@ -1541,7 +1640,7 @@ fn two_redirections_to_each_other_are_put_in_one_order() {
     interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
     supported(&["Palisade Giant"]);
     for player_first in [false, true] {
-        for (chosen, other_is_dealt, is_dealt) in [(0, 0, 7), (1, 3, 4)] {
+        for (chosen, other_is_dealt, is_dealt) in [(0, 0, 7), (1, 7, 0)] {
             let mut t = TestGame::new(2);
             let giants = [(); 2].map(|_| t.battlefield(P0, "Palisade Giant"));
             let a = t.battlefield(P1, "Hill Giant");
@@ -1565,6 +1664,335 @@ fn two_redirections_to_each_other_are_put_in_one_order() {
             );
             assert_eq!(t.life(P0), 20, "{what}");
         }
+    }
+}
+
+/// Palisade Giant's effect, chosen to come after Protector of the Crown's, is applied once to all
+/// of the damage: to what the Protector is dealt instead of P0, and to what a creature of P0's is
+/// dealt itself, whichever P0 is asked about first. All of one source's damage then ends on one of
+/// the Giant and an Ancient Adamantoise, whose effects are on each other's: the one whose effect P0
+/// has come first had its opportunity, and it's dealt to the other.
+#[test]
+fn a_redirection_of_several_recipients_damage_waits_for_those_before_it() {
+    cr!("616.1", "616.1f", "614.5", "614.9");
+    ruling!(
+        "Ancient Adamantoise",
+        "You can't divide damage dealt by a single source between them."
+    );
+    interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
+    const PROTECTOR: &str = "Protector of the Crown";
+    const GIANT: &str = "Palisade Giant";
+    const TURTLE: &str = "Ancient Adamantoise";
+    supported(&[PROTECTOR, GIANT, TURTLE]);
+    for (creature, second) in [
+        ("Memnite", GIANT),
+        ("Memnite", TURTLE),
+        (TURTLE, GIANT),
+        (TURTLE, TURTLE),
+        (GIANT, GIANT),
+        (GIANT, TURTLE),
+    ] {
+        for player_first in [false, true] {
+            let mut t = TestGame::new(2);
+            let memnite = t.battlefield(P0, "Memnite");
+            let [protector, giant, turtle] =
+                [PROTECTOR, GIANT, TURTLE].map(|n| t.battlefield(P0, n));
+            let a = t.battlefield(P1, "Hill Giant");
+            let other = match creature {
+                GIANT => giant,
+                TURTLE => turtle,
+                _ => memnite,
+            };
+            let mut damage = vec![(a, Entity::Object(other), 4), (a, Entity::Player(P0), 3)];
+            // (Of the Memnite and P0, the one given first is asked about first.)
+            let mut chosen = vec![PROTECTOR, second];
+            if player_first {
+                damage.reverse();
+            } else if creature == "Memnite" {
+                chosen.reverse();
+            }
+            let from = t.asked().len();
+            picks(&mut t, P0, &chosen);
+            t.g.deal_damage_batch(damage, false);
+            let what = format!("{creature} {second} {player_first}");
+            let choices = replacement_choices(&t, from);
+            assert_eq!(choices.len(), 2, "{what}: {choices:?}");
+            let (all, none) = match second {
+                GIANT => (turtle, giant),
+                _ => (giant, turtle),
+            };
+            assert_eq!(dealt_to(&t, all), [(a, 4 + 3, false)], "{what}");
+            for id in [none, protector, memnite] {
+                assert_eq!(dealt_to(&t, id), [], "{what}");
+            }
+            assert_eq!(t.life(P0), 20, "{what}");
+        }
+    }
+}
+
+/// So no effect on what the Giant is dealt comes in between: with Treacherous Link on it, all of the
+/// damage dealt to it at once is dealt to P0 instead, and if the Giant's effect came first, to the
+/// Protector instead of P0.
+#[test]
+fn an_effect_on_what_a_redirection_brings_from_several_recipients_is_for_all_of_it() {
+    cr!("616.1", "616.1f", "614.5", "614.9");
+    interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
+    const PROTECTOR: &str = "Protector of the Crown";
+    const GIANT: &str = "Palisade Giant";
+    const LINK: &str = "Treacherous Link";
+    supported(&[PROTECTOR, GIANT, LINK]);
+    for first in [PROTECTOR, GIANT] {
+        for player_first in [false, true] {
+            let mut t = TestGame::new(2);
+            let [memnite, protector, giant] =
+                ["Memnite", PROTECTOR, GIANT].map(|n| t.battlefield(P0, n));
+            enchant(&mut t, LINK, giant);
+            let a = t.battlefield(P1, "Hill Giant");
+            let mut damage = vec![(a, Entity::Object(memnite), 4), (a, Entity::Player(P0), 3)];
+            if player_first {
+                damage.reverse();
+            }
+            let from = t.asked().len();
+            picks(&mut t, P0, &[first]);
+            t.g.deal_damage_batch(damage, false);
+            let what = format!("{first} {player_first}");
+            let choices = replacement_choices(&t, from);
+            assert_eq!(choices.len(), 1, "{what}: {choices:?}");
+            let amounts =
+                |to: Entity| -> Vec<u32> { dealt_to(&t, to).iter().map(|d| d.1).collect() };
+            let dealt = [Entity::Player(P0), protector.into()].map(amounts);
+            let all = match first {
+                PROTECTOR => [vec![4 + 3], vec![]],
+                _ => [vec![], vec![4 + 3]],
+            };
+            assert_eq!(dealt, all, "{what}");
+            assert_eq!(dealt_to(&t, giant), [], "{what}");
+            assert_eq!(dealt_to(&t, memnite), [], "{what}");
+        }
+    }
+}
+
+/// While Palisade Giant's effect waits so for what Protector of the Crown is dealt, P0 may have it
+/// come before Furnace of Rath's on what the Memnite is dealt, and isn't asked about that again.
+#[test]
+fn an_effect_chosen_to_come_first_while_it_waits_isnt_asked_about_again() {
+    cr!("616.1", "616.1f", "614.9");
+    interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
+    const PROTECTOR: &str = "Protector of the Crown";
+    const GIANT: &str = "Palisade Giant";
+    const FURNACE: &str = "Furnace of Rath";
+    supported(&[PROTECTOR, GIANT, FURNACE]);
+    for second in [GIANT, FURNACE] {
+        let mut t = TestGame::new(2);
+        let memnite = t.battlefield(P0, "Memnite");
+        let [protector, giant] = [PROTECTOR, GIANT].map(|n| t.battlefield(P0, n));
+        t.battlefield(P1, FURNACE);
+        let a = t.battlefield(P1, "Hill Giant");
+        let from = t.asked().len();
+        picks(&mut t, P0, &[PROTECTOR, second, GIANT]);
+        let damage = vec![(a, Entity::Player(P0), 3), (a, Entity::Object(memnite), 4)];
+        t.g.deal_damage_batch(damage, false);
+        let choices = replacement_choices(&t, from);
+        assert_eq!(choices.len(), 3, "{second}: {choices:?}");
+        let dealt: u32 = dealt_to(&t, giant).iter().map(|d| d.1).sum();
+        assert_eq!(dealt, 2 * (3 + 4), "{second}");
+        assert_eq!(dealt_to(&t, protector), [], "{second}");
+        assert_eq!(dealt_to(&t, memnite), [], "{second}");
+        assert_eq!(t.life(P0), 20, "{second}");
+    }
+}
+
+/// Crumbling Sanctuary's effect is on the damage to each player, who chooses for theirs, the active
+/// player first. P1's use of it for the 2 damage P1 is dealt isn't P0's: P0 still has their one
+/// opportunity to have it affect the 3 damage Treacherous Link has dealt to P0 instead of their
+/// creature. P0's own use is, for what comes to P0 only as P1 chooses after them: P1's Harm's Way
+/// has 2 of the damage to P1 dealt to P0 instead. And what comes to P0 too late for P0's use isn't
+/// too late for P1's, if P0's Captain's Maneuver has it dealt to P1 instead.
+#[test]
+fn an_effect_one_player_used_still_has_its_opportunity_for_another() {
+    cr!("101.4", "614.5", "614.9", "616.1", "616.1f");
+    ruling!("Crumbling Sanctuary", "The ability affects all players.");
+    interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
+    const SANCTUARY: &str = "Crumbling Sanctuary";
+    const LINK: &str = "Treacherous Link";
+    const WAY: &str = "Harm's Way";
+    const MANEUVER: &str = "Captain's Maneuver";
+    supported(&[SANCTUARY, LINK, WAY, MANEUVER]);
+    let game = |active: PlayerId| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, SANCTUARY);
+        t.set_step(active, Step::PrecombatMain);
+        let giant = t.battlefield(P1, "Hill Giant");
+        (t, giant)
+    };
+    // How many cards each player exiles from their library for the damage, and how much life they
+    // lose to it.
+    let dealt = |t: &mut TestGame, damage: Vec<(ObjectId, Entity, u32)>| {
+        let library = |t: &TestGame, p| t.g.player(p).library.len();
+        let before = [P0, P1].map(|p| library(t, p));
+        t.g.deal_damage_batch(damage, false);
+        [P0, P1].map(|p| (before[p.idx()] - library(t, p), 20 - t.life(p)))
+    };
+    for active in [P0, P1] {
+        let (mut t, giant) = game(active);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        enchant(&mut t, LINK, bears);
+        let damage = vec![(giant, P1.into(), 2), (giant, bears.into(), 3)];
+        let each = dealt(&mut t, damage);
+        assert_eq!(each, [(3, 0), (2, 0)], "{active} is active");
+    }
+    for (active, of_p0) in [(P0, (1, 2)), (P1, (1 + 2, 0))] {
+        let (mut t, giant) = game(active);
+        t.lands(P1, "Plains", 1);
+        let way = t.hand(P1, WAY);
+        t.answer_choose(P1, &[giant.into()]);
+        t.g.turn.priority = Some(P1);
+        t.cast(P1, way).target(P0).go();
+        t.resolve();
+        picks(&mut t, P1, &[WAY]);
+        let damage = vec![(giant, P0.into(), 1), (giant, P1.into(), 3)];
+        let each = dealt(&mut t, damage);
+        assert_eq!(each, [of_p0, (1, 0)], "{active} is active");
+    }
+    let (mut t, giant) = game(P0);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    enchant(&mut t, LINK, bears);
+    t.lands(P0, "Plains", 2);
+    t.lands(P0, "Mountain", 2);
+    let maneuver = t.hand(P0, MANEUVER);
+    t.cast(P0, maneuver).x(2).target(P0).target(P1).go();
+    t.resolve();
+    picks(&mut t, P0, &[SANCTUARY]);
+    let damage = vec![(giant, P0.into(), 1), (giant, bears.into(), 2)];
+    let each = dealt(&mut t, damage);
+    assert_eq!(each, [(1, 0), (2, 0)]);
+}
+
+/// An effect on what one source would deal ("If ... would deal damage to you", Harsh Judgment) is
+/// for each such event on its own: used on what an Earthquake would deal P0, it's applied to what
+/// Treacherous Link has the Earthquake deal P0 instead of their creature, too, whichever of the two
+/// effects comes first.
+#[test]
+fn an_effect_on_one_sources_damage_is_for_what_a_redirection_brings_too() {
+    cr!("614.5", "614.9", "616.1", "616.1f");
+    interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
+    const JUDGMENT: &str = "Harsh Judgment";
+    const LINK: &str = "Treacherous Link";
+    supported(&[JUDGMENT, LINK, "Earthquake"]);
+    for first in [JUDGMENT, LINK] {
+        let mut t = TestGame::new(2);
+        // (Red.)
+        t.answer(P0, DecisionKind::Option, Answer::Index(3));
+        t.enter(P0, JUDGMENT);
+        t.resolve_all();
+        let giant = t.battlefield(P0, "Hill Giant");
+        enchant(&mut t, LINK, giant);
+        t.set_step(P1, Step::PrecombatMain);
+        t.lands(P1, "Mountain", 3);
+        let quake = t.hand(P1, "Earthquake");
+        t.cast(P1, quake).x(2).go();
+        let from = t.asked().len();
+        picks(&mut t, P0, &[first]);
+        t.resolve();
+        let choices = replacement_choices(&t, from);
+        assert_eq!(choices.len(), 1, "{first}: {choices:?}");
+        // P1 is dealt 2 itself, and what P0 and the Hill Giant would be dealt.
+        assert_eq!((t.life(P0), t.life(P1)), (20, 20 - 2 - 2 - 2), "{first}");
+        assert_eq!(dealt_to(&t, giant), [], "{first}");
+    }
+}
+
+/// Blood of the Martyr's effect is on the damage to each creature. Used on what Warrior en-Kor is
+/// dealt itself, it isn't applied to what Nomads en-Kor's ability then has dealt to the Warrior
+/// (CR 614.5); but once the Warrior's ability has that dealt to the Grizzly Bears, it's applied to
+/// what the Bears would be dealt.
+#[test]
+fn an_effect_used_on_one_creatures_damage_has_its_opportunity_for_anothers() {
+    cr!("614.5", "614.9", "616.1", "616.1f");
+    interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
+    const BLOOD: &str = "Blood of the Martyr";
+    const NOMADS: &str = "Nomads en-Kor";
+    const WARRIOR: &str = "Warrior en-Kor";
+    supported(&[BLOOD, NOMADS, WARRIOR]);
+    let mut t = TestGame::new(2);
+    let [nomads, warrior, bears] = [NOMADS, WARRIOR, "Grizzly Bears"].map(|c| t.battlefield(P0, c));
+    for (from, to) in [(nomads, warrior), (warrior, bears)] {
+        t.activate(P0, from, 0, &[to.into()]).unwrap();
+        t.resolve();
+    }
+    t.lands(P0, "Plains", 3);
+    let blood = t.hand(P0, BLOOD);
+    t.cast(P0, blood).go();
+    t.resolve();
+    let [a, b] = ["Hill Giant", "Goblin Piker"].map(|c| t.battlefield(P1, c));
+    picks(&mut t, P0, &[NOMADS, BLOOD]);
+    t.answer_yes(P0, true);
+    t.answer_yes(P0, true);
+    let damage = vec![(a, nomads.into(), 1), (b, warrior.into(), 1)];
+    t.g.deal_damage_batch(damage, false);
+    let mut dealt = dealt_to(&t, P0);
+    dealt.sort();
+    assert_eq!(dealt, [(a, 1, false), (b, 1, false)]);
+    for creature in [nomads, warrior, bears] {
+        assert_eq!(dealt_to(&t, creature), []);
+    }
+}
+
+/// Harm's Way has the next 2 damage a source would deal P0 and their permanents dealt to another
+/// target: 1 of what a Hill Giant would deal the Memnite and 1 of what it would deal the Grizzly
+/// Bears, also if Treacherous Link has that dealt to P0 first. But used by P0, who chooses first, on
+/// 1 damage to P0, it isn't applied to what the opponent's Pariah then has dealt to the Memnite, though
+/// it's for 1 more (CR 614.5); it is if the opponent chooses first.
+#[test]
+fn a_redirection_of_the_next_damage_waits_for_what_was_chosen_to_come_before_it() {
+    cr!("101.4", "614.5", "614.9", "616.1", "616.1f");
+    ruling!("Harm's Way", "will redirect just 2 of that damage");
+    interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
+    const WAY: &str = "Harm's Way";
+    const LINK: &str = "Treacherous Link";
+    const PARIAH: &str = "Pariah";
+    supported(&[WAY, LINK, PARIAH]);
+    // P0's Memnite, and P1's Hill Giant, whose next 2 damage is dealt to P1's Wall of Stone.
+    let game = |active: PlayerId| {
+        let mut t = TestGame::new(2);
+        let memnite = t.battlefield(P0, "Memnite");
+        let [giant, wall] = ["Hill Giant", "Wall of Stone"].map(|c| t.battlefield(P1, c));
+        t.set_step(active, Step::PrecombatMain);
+        t.lands(P0, "Plains", 1);
+        let way = t.hand(P0, WAY);
+        t.answer_choose(P0, &[giant.into()]);
+        t.g.turn.priority = Some(P0);
+        t.cast(P0, way).target(wall).go();
+        t.resolve();
+        (t, memnite, giant, wall)
+    };
+    for first in [LINK, WAY] {
+        for memnite_first in [false, true] {
+            let (mut t, memnite, giant, wall) = game(P0);
+            let bears = t.battlefield(P0, "Grizzly Bears");
+            enchant(&mut t, LINK, bears);
+            let mut damage = vec![(giant, bears.into(), 1), (giant, memnite.into(), 1)];
+            if memnite_first {
+                damage.reverse();
+            }
+            picks(&mut t, P0, &[first]);
+            t.g.deal_damage_batch(damage, false);
+            let what = format!("{first} {memnite_first}");
+            assert_eq!(t.obj(wall).damage, 2, "{what}");
+            assert_eq!(t.life(P0), 20, "{what}");
+            assert_eq!([memnite, bears].map(|c| t.obj(c).damage), [0, 0], "{what}");
+        }
+    }
+    for (active, to_memnite, to_wall) in [(P0, 1, 1), (P1, 0, 2)] {
+        let (mut t, memnite, giant, wall) = game(active);
+        let pariah = t.battlefield(P1, PARIAH);
+        assert!(t.g.attach(pariah, Entity::Object(memnite)));
+        t.settle();
+        let damage = vec![(giant, P0.into(), 1), (giant, P1.into(), 1)];
+        t.g.deal_damage_batch(damage, false);
+        let dealt = [memnite, wall].map(|c| t.obj(c).damage);
+        assert_eq!(dealt, [to_memnite, to_wall], "{active} is active");
+        assert_eq!([P0, P1].map(|p| t.life(p)), [20, 20], "{active} is active");
     }
 }
 
