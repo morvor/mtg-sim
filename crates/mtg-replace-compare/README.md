@@ -240,8 +240,9 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    (`compare::against_the_choice`): which of two comes first is one choice in ours, for all the
    damage both apply to, and the reference's player, who may choose for that part alone (its
    reading 32), can come to the same, which would pass for that registered reading. (A
-   replacement effect applied to the damage before a redirection had it dealt to this recipient
-   has had its one opportunity, CR 614.5, and isn't passed over.)
+   replacement effect applied to the damage, or to other damage to this recipient, before a
+   redirection had it dealt to this recipient has had its one opportunity, CR 614.5, and isn't
+   passed over.)
 5. **Known readings**: a disagreement that comes from a reading registered in
    `docs/interpretations/replacement-prevention.md`, where the two sides knowingly read the
    rules differently, is labelled with the entry (`compare::registered_reading`:

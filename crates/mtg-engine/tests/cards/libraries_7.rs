@@ -715,7 +715,7 @@ fn q_stacking_the_deck_the_copy_has_to_be_paid_for() {
 /// couldn't have (CR 118.9a).
 #[test]
 fn q_stacking_the_deck_a_copy_that_needs_no_mana() {
-    cr!("601.2b", "601.2h", "118.5", "118.9", "707.10f");
+    cr!("601.2b", "601.2h", "118.5", "118.9", "608.3f", "707.12");
     interp!("ruling-contradicting-oracle-gives-way");
     let mut t = TestGame::new(2);
     let ornithopter = q_exiles(&mut t, "Ornithopter");

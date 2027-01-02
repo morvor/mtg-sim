@@ -3175,6 +3175,26 @@ pub fn all() -> Vec<Scenario> {
             run: |t| link_and_protector(t, 0),
         },
         Scenario {
+            name: "crumbling_sanctuary_before_treacherous_link_then_empyrial_archangel",
+            mirrors: "reading 32: of two effects, one used before a redirection brings more damage",
+            run: |t| {
+                t.battlefield(P0, "Crumbling Sanctuary");
+                let archangel = t.battlefield(P0, "Empyrial Archangel");
+                let memnite = t.battlefield(P0, "Memnite");
+                let link = t.battlefield(P0, "Treacherous Link");
+                assert!(t.g.attach(link, o(memnite)));
+                let giant = t.battlefield(P1, "Hill Giant");
+                t.settle();
+                // The Sanctuary's effect for the damage to P0. For what the Link brings then only
+                // the Archangel's is left.
+                pick(t, P0, 0);
+                let library = t.library_size(P0);
+                t.g.deal_damage_batch(vec![(giant, pl(P0), 1), (giant, o(memnite), 3)], false);
+                assert_eq!(t.library_size(P0), library - 1);
+                assert_eq!(t.obj_now(archangel).damage, 3);
+            },
+        },
+        Scenario {
             name: "pariah_on_a_phytohydra_that_is_dealt_damage_too",
             mirrors: "reading 32: a redirection onto damage already there",
             run: |t| {

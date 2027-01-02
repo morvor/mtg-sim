@@ -830,7 +830,11 @@ type DamageOf = (u32, Target);
 
 /// The damage the choice among effects at `s` was about, if it was about damage.
 fn damage_at(s: &StepSnap) -> Option<DamageOf> {
-    match &s.event {
+    damage_in(&s.event)
+}
+
+fn damage_in(ev: &EvSnap) -> Option<DamageOf> {
+    match ev {
         EvSnap::Damage { source, target, .. } => Some((*source, recipient(target))),
         _ => None,
     }
@@ -1032,10 +1036,9 @@ fn used_before_more_came(g: &Group, t: &Translated, out: &r::Outcome) -> bool {
         _ => None,
     };
     g.all().flat_map(|r| &r.too_late).any(|late| {
-        let EvSnap::Damage { source, target, .. } = &late.event else {
+        let about @ Some(_) = damage_in(&late.event) else {
             return false;
         };
-        let about = Some((*source, recipient(target)));
         let Some(id) = t.effect_of(&late.effect).map(|e| instances.first(e)) else {
             return false;
         };
@@ -2005,9 +2008,14 @@ fn against_the_choice(
         let came = of_it
             .iter()
             .rposition(|x| damage_at(x).is_some_and(|d| d != at) && instead(x) == Some(at.1));
-        let already: Vec<r::EffectId> = (of_it.iter().enumerate())
+        let to_this = (of_it.iter().enumerate())
             .filter(|(k, x)| damage_at(x) == Some(at) || came.is_some_and(|c| *k <= c))
-            .filter_map(|(_, x)| applied(x))
+            .filter_map(|(_, x)| applied(x));
+        // (Or to other damage dealt to this recipient, before this was to be dealt to it.)
+        let to_other = (g.all().flat_map(|r| &r.too_late))
+            .filter(|late| damage_in(&late.event) == Some(at))
+            .filter_map(|late| effect(&late.effect));
+        let already: Vec<r::EffectId> = (to_this.chain(to_other))
             .filter(|e| !again.contains(e))
             .collect();
         // The others that it came before.

@@ -922,25 +922,6 @@ impl Game {
         self.part_is_done(&mut outcomes[part.at]);
     }
 
-    /// `a` with the key of each of the parts its ability was compiled into.
-    fn of_one_ability(&self, a: &Application) -> Vec<Application> {
-        let mut keys = vec![a.key];
-        if let Some((source, text)) = &a.ability {
-            for (src, _, _, ability, _) in &self.statics.replacements {
-                let key = ReplKey::Static(*src, ability.uid);
-                let this = || {
-                    let name = &self.obj(*src).chars.name;
-                    crate::prompts::ability(name, &ability.text) == *text
-                };
-                if src == source && !keys.contains(&key) && this() {
-                    keys.push(key);
-                }
-            }
-        }
-        let with = |key| Application { key, ..a.clone() };
-        keys.into_iter().map(with).collect()
-    }
-
     /// The damage of `a` and `b`, each with the effects already applied to it, if one source
     /// would deal it to one recipient, and no effect applied to only one of them could yet be
     /// applied to the other (CR 614.5: it has had its opportunity to affect the one only).
@@ -1105,10 +1086,8 @@ impl Game {
         let once = (round.used.iter()).filter(|(a, c)| a.from.is_none() && has_one_opportunity(c));
         let used = spent.entry(who).or_default();
         for (a, _) in once {
-            for a in self.of_one_ability(a) {
-                if !used.iter().any(|s| s.is(&a) && s.key == a.key) {
-                    used.push(a);
-                }
+            if !used.iter().any(|s| s.is(a) && s.key == a.key) {
+                used.push(a.clone());
             }
         }
         let mut parked = std::mem::take(&mut round.parked);

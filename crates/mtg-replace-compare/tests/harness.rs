@@ -434,21 +434,33 @@ fn a_replacement_effect_used_before_a_redirection_is_that_reading() {
 /// Treacherous Link has what P1's creature would be dealt dealt to P1, and Protector of the Crown
 /// what P1 would be dealt to itself. With the Link's effect first the Protector is dealt all of it
 /// on both sides, and only ours has something to ask: with the other first, P1 is dealt what the
-/// Link brings (CR 614.5), and in the reference the Protector still is.
+/// Link brings (CR 614.5), and in the reference the Protector still is. Nor does ours ask whether
+/// Crumbling Sanctuary's effect, used before the Link's, or Empyrial Archangel's is applied to what
+/// the Link brings.
 #[test]
 fn a_redirection_used_before_another_brings_more_is_that_reading() {
     agrees("treacherous_link_before_protector_of_the_crown");
-    let name = "protector_of_the_crown_before_treacherous_link";
-    let s = scenarios::all().into_iter().find(|s| s.name == name);
-    let cs = compare_records(&scenarios::run(&s.unwrap()));
-    let [c] = &cs[..] else {
-        panic!("{name}: {cs:?}");
-    };
-    assert!(matches!(c.status, Status::Disagree(_)), "{:?}", c.status);
-    assert_eq!(
-        c.reading,
-        Some("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it")
-    );
+    for name in [
+        "protector_of_the_crown_before_treacherous_link",
+        "crumbling_sanctuary_before_treacherous_link_then_empyrial_archangel",
+    ] {
+        let s = scenarios::all().into_iter().find(|s| s.name == name);
+        let cs = compare_records(&scenarios::run(&s.unwrap()));
+        let [c] = &cs[..] else {
+            panic!("{name}: {cs:?}");
+        };
+        assert!(
+            matches!(c.status, Status::Disagree(_)),
+            "{name}: {:?}",
+            c.status
+        );
+        assert_eq!(
+            c.reading,
+            Some("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it"),
+            "{name}: {:?}",
+            c.status
+        );
+    }
 }
 
 #[test]
