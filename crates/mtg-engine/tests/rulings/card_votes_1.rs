@@ -38,6 +38,8 @@
 //!   as the card in the graveyard.
 //! * "Create a Treasure token if .... Otherwise, you may pay {X}. When you do, ~ deals X damage
 //!   to any target.": paying is what "you do" asks about, not creating the Treasure.
+//! * "Each Skeleton you control has trample ... and gets +X/+0, where X is the number of other
+//!   Skeletons you control.": other than that Skeleton, not than the enchantment.
 
 use crate::r_s01_common::{attack_with, stack_library, supported};
 use crate::r_s03_common::respond;
@@ -1322,4 +1324,24 @@ fn when_you_do_after_otherwise_you_may_is_about_that_payment() {
         assert_eq!(t.life(P1), if pays { 18 } else { 20 });
         assert_eq!(t.named_on_battlefield("Treasure Token").len(), 2);
     }
+}
+
+#[test]
+fn each_skeleton_counts_the_others_not_itself() {
+    cr!("611.3a", "613.4c");
+    // Skeletal Swarming: "Each Skeleton you control has trample, attacks each combat if able,
+    // and gets +X/+0, where X is the number of other Skeletons you control."
+    supported("Skeletal Swarming");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Skeletal Swarming");
+    let theirs = t.battlefield(P1, "Drudge Skeletons");
+    let mut mine = vec![];
+    for others in 0..3 {
+        mine.push(t.battlefield(P0, "Drudge Skeletons"));
+        t.settle();
+        for skeleton in &mine {
+            assert_eq!(t.pt(*skeleton), (1 + others, 1), "{others} others");
+        }
+    }
+    assert_eq!(t.pt(theirs), (1, 1));
 }

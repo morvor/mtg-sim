@@ -2729,6 +2729,13 @@ fn parse_body(
             }
             None => None,
         };
+        // "Each Skeleton you control ... gets +X/+0, where X is the number of other Skeletons
+        // you control" (Skeletal Swarming): other than each affected object, as in a group's
+        // "for each other ...".
+        let x = match subject.it {
+            None => x.map(super::filters_relational::other_than_affected),
+            Some(_) => x,
+        };
         let mut outs = Vec::new();
         let mut ok = true;
         let used_x = std::cell::Cell::new(false);
