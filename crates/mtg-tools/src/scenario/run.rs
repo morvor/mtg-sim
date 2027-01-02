@@ -1,6 +1,6 @@
 //! Plays a [`Scenario`] with the engine and compares its checks.
 
-use super::ask::{has_name, is_named, names, seat, Declared, Queued, Script, ScriptedPlayer};
+use super::ask::{self, has_name, is_named, names, seat, Declared, Queued, Script, ScriptedPlayer};
 use super::eval::{Seen, Val};
 use super::{
     text, Act, Among, Attack, Check, Custom, Forbidden, Later, Name, Op, Placement, Queue, Refused,
@@ -1642,6 +1642,7 @@ impl Runner {
     fn left(&mut self) -> (Vec<String>, Vec<(Loose, String)>) {
         let mut refusals = Vec::new();
         let mut s = self.script();
+        s.paid(&self.g);
         let (mut left, mut unused) = (Vec::new(), Vec::new());
         let refused = std::mem::take(&mut s.refused);
         let turned_away = std::mem::take(&mut s.turned_away);
@@ -1676,6 +1677,16 @@ impl Runner {
                     }
                     false => left.push(format!("P{i} never did {what}")),
                 }
+            }
+            // (Mana named by who pays by hand was to be spent: another type was, or none.)
+            if p.by_hand.is_some() {
+                let named = p.choices.iter().filter(|x| ask::color_said(x).is_some());
+                left.extend(named.map(|x| format!("P{i} never paid with {x:?}")));
+                p.choices.retain(|x| ask::color_said(x).is_none());
+            }
+            if std::mem::take(&mut p.swapped) {
+                let what = format!("P{i} named other mana to pay with than what was spent");
+                unused.push((Loose::Answer, what));
             }
             let queues = [
                 (Queue::Target, &mut p.targets),

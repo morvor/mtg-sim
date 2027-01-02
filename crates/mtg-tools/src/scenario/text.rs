@@ -135,7 +135,14 @@ fn alike(x: &str, y: &str) -> bool {
             .collect()
     };
     let (own, mana) = (words(y), symbols(y));
-    let begins = words(x).iter().take(2).any(|w| own.contains(w));
+    // ("Destroy target permanent" has no more than "target" in common with "exile target".)
+    let says =
+        |w: &&String| !["target", "a", "an", "the", "this", "that", "~"].contains(&w.as_str());
+    let first: Vec<String> = words(x).into_iter().take(2).collect();
+    let begins = match first.iter().find(says) {
+        Some(_) => first.iter().filter(says).any(|w| own.contains(w)),
+        None => first.iter().any(|w| own.contains(w)),
+    };
     let named = mana.is_empty() || symbols(x).iter().all(|m| mana.contains(m));
     (x.trim().is_empty() || begins) && named
 }
@@ -353,6 +360,17 @@ mod tests {
         assert_eq!(f("{T}: Draw a card", "{T}: Add {R}.", "Mountain"), 0);
         assert_eq!(f("{T}: {this} deals", "{T}: Add {R}.", "Mountain"), 0);
         assert_eq!(f("{T}: Add {R}", "{T}: Add {B}.", "Swamp"), 0);
+        let destroy = "{0}: Destroy target permanent.";
+        assert_eq!(f(destroy, "{0}: Exile target permanent.", ""), 0);
+        assert_eq!(
+            f(
+                destroy,
+                "{0}: Return target permanent to its owner's hand.",
+                ""
+            ),
+            0
+        );
+        assert!(f("{0}: Destroy target", destroy, "") >= 90);
         assert!(f("{T}:", "{T}: Add {B}.", "Swamp") >= 90);
         // An option, and one whose name another begins with.
         assert_eq!(f("Blue", "B", ""), 0);

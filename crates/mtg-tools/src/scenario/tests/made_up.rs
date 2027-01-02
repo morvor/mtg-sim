@@ -169,13 +169,13 @@ fn convoke_paid_by_hand() {
         (A, Battlefield, "Grizzly Bears", 1),
         (A, Hand, "Markov Baron", 1),
     ];
-    let ops = |black: u32| {
+    let paid = |black: u32, second: &str| {
         let mut ops = vec![Op::ByHand { seat: A }];
         ops.extend((0..3).map(|_| tap_for_mana("{T}: Add {B}")));
         ops.extend([
             cast(A, "Markov Baron", vec![]),
             choice(pick("Black")),
-            choice(pick("Black")),
+            choice(pick(second)),
             target(pick("Grizzly Bears")),
             wait(),
             mana(A, 'B', black),
@@ -184,8 +184,39 @@ fn convoke_paid_by_hand() {
         ]);
         ops
     };
-    clean(&played(true, cards, ops(1)));
-    fails(&played(true, cards, ops(0)), "1");
+    clean(&played(true, cards, paid(1, "Black")));
+    fails(&played(true, cards, paid(0, "Black")), "1");
+    // Nothing is paid with the mana of another type they name.
+    fails(&played(true, cards, paid(1, "Green")), "P0 never paid with");
+}
+
+/// The game doesn't ask which mana of the pool pays for what any of it could: if it's another
+/// than they named, that stays open.
+#[test]
+fn generic_mana_paid_by_hand() {
+    let cards = &[
+        (A, Battlefield, "Mountain", 1),
+        (A, Battlefield, "Forest", 1),
+        (A, Hand, "Sol Ring", 1),
+    ];
+    let paid = |with: &str| {
+        let ops = vec![
+            Op::ByHand { seat: A },
+            tap_for_mana("{T}: Add {R}"),
+            tap_for_mana("{T}: Add {G}"),
+            cast(A, "Sol Ring", vec![]),
+            choice(pick(with)),
+            end_of_main(),
+            permanents(A, "Sol Ring", 1),
+        ];
+        played(true, cards, ops)
+    };
+    let (red, green) = (paid("Red"), paid("Green"));
+    for o in [&red, &green] {
+        assert_eq!(o.failures, Vec::<String>::new());
+    }
+    assert_eq!(red.loose.len() + green.loose.len(), 1);
+    fails(&paid("Blue"), "P0 never paid with");
 }
 
 /// One answer names all the cards to put on the bottom; the next one is another question's.

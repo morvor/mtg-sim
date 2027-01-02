@@ -41,6 +41,10 @@ pub struct Player {
     /// Mana they pay with is named among their choices: what was in their mana pool when
     /// last looked at.
     pub by_hand: Option<[u32; 6]>,
+    /// The types of mana that were spent where they named another one in their pool.
+    instead: Vec<usize>,
+    /// That happened.
+    pub swapped: bool,
     /// How much of what is divided each chosen recipient gets.
     amounts: Vec<(Entity, u32)>,
 }
@@ -1124,9 +1128,22 @@ impl Script {
                 .zip(now)
                 .map(|(b, n)| b.saturating_sub(n))
                 .collect();
-            while let Some(said) = player.choices.first() {
-                match color_said(said) {
-                    Some(t) if spent[t] > 0 => spent[t] -= 1,
+            while let Some(t) = player.choices.first().and_then(color_said) {
+                let other = spent.iter().position(|n| *n > 0);
+                let missing = player.instead.iter().position(|o| *o == t);
+                match other {
+                    _ if spent[t] > 0 => spent[t] -= 1,
+                    // (The game doesn't ask which mana pays for what any type could.)
+                    Some(o) if now[t] > 0 => {
+                        spent[o] -= 1;
+                        player.instead.push(o);
+                        player.swapped = true;
+                    }
+                    // (Spent before, when they named this other one.)
+                    Some(o) if missing.is_some() => {
+                        spent[o] -= 1;
+                        player.instead.remove(missing.unwrap_or(0));
+                    }
                     _ => break,
                 }
                 player.choices.remove(0);
@@ -2643,7 +2660,7 @@ pub fn seat(p: Seat) -> PlayerId {
 }
 
 /// Which type of mana an answer names, as one pays by hand.
-fn color_said(s: &Say) -> Option<usize> {
+pub(super) fn color_said(s: &Say) -> Option<usize> {
     let words = ["White", "Blue", "Black", "Red", "Green", "Colorless"];
     match s {
         Say::Pick(v) if v.len() == 1 => words.iter().position(|w| v[0] == *w),

@@ -6,6 +6,7 @@
 //! `docs/xmage-tests/README.md` says how to use it and what the index records.
 
 // (The syntax tree is whole; the translator reads the parts of it the tests need.)
+mod altered;
 #[allow(dead_code)]
 pub mod java;
 pub mod translate;
@@ -30,13 +31,14 @@ enum Fate {
 
 const USAGE: &str =
     "usage: mtg-tools xmage-tests <checkout> [--only TEXT]... [--first N] [--jobs N] \
-[--game-timeout SECS] [--index] [--json] [--trace] [--report PATH]";
+[--game-timeout SECS] [--index] [--json] [--altered] [--trace] [--report PATH]";
 
 pub fn run(args: &[String]) {
     let mut only: Vec<String> = Vec::new();
     let mut checkout = None;
     let (mut first, mut jobs) = (usize::MAX, 2);
     let (mut index, mut json, mut trace, mut report) = (false, false, false, None);
+    let mut altered = false;
     let mut it = args.iter();
     let limit = match args.iter().any(|a| a == "--game-timeout") {
         true => game_guard::limit_from_args(args),
@@ -56,6 +58,7 @@ pub fn run(args: &[String]) {
             "--report" => report = Some(PathBuf::from(value())),
             "--index" => index = true,
             "--json" => json = true,
+            "--altered" => altered = true,
             "--trace" => trace = true,
             _ if a.starts_with("--") || checkout.is_some() => usage(),
             _ => checkout = Some(PathBuf::from(a)),
@@ -87,6 +90,10 @@ pub fn run(args: &[String]) {
         for (_, s) in &games {
             println!("{}", serde_json::to_string(s).unwrap_or_default());
         }
+        return;
+    }
+    if altered {
+        play_altered(games, jobs, limit);
         return;
     }
     let (res, details) = play_all(games, jobs, limit, trace);
@@ -162,6 +169,39 @@ pub fn run(args: &[String]) {
         }
         println!("wrote {}", p.display());
     }
+}
+
+/// Plays copies of the scenarios that pass, each with another expectation (`altered.rs`), and
+/// lists those that pass too, with nothing more left open: what they check isn't looked at.
+fn play_altered(games: Vec<(String, Scenario)>, jobs: usize, limit: Duration) {
+    let (res, _) = play_all(games.clone(), jobs, limit, false);
+    let mut copies = Vec::new();
+    let mut open = BTreeMap::new();
+    for (id, s) in &games {
+        let Some(Fate::Passed(loose)) = res.get(id) else {
+            continue;
+        };
+        for (i, (what, s)) in altered::copies(s).into_iter().enumerate() {
+            let id = format!("{id} [{i}] {what}");
+            open.insert(id.clone(), loose.len());
+            copies.push((id, s));
+        }
+    }
+    let n = copies.len();
+    let (res, _) = play_all(copies, jobs, limit, false);
+    let unseen = res.iter().filter(|(k, f)| match f {
+        Fate::Failed(_) => false,
+        Fate::Passed(loose) => open.get(*k).is_none_or(|n| loose.len() <= *n),
+        Fate::Refused(_) => true,
+    });
+    let unseen: Vec<_> = unseen.collect();
+    for (k, f) in &unseen {
+        match f {
+            Fate::Refused(why) => println!("not noticed: {k} (not played: {why})"),
+            _ => println!("not noticed: {k}"),
+        }
+    }
+    println!("{n} altered copies, {} not noticed", unseen.len());
 }
 
 /// Plays the scenarios, each with a time limit.
