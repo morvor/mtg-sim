@@ -83,6 +83,7 @@ const ENGINES: u32 = 171;
 const SKELETON: u32 = 172;
 const SOUL: u32 = 173;
 const PROTECTION: u32 = 174;
+const THRASHER: u32 = 175;
 const DRAWS: u32 = 9001;
 const PUMPS: u32 = 9002;
 const GAINS: u32 = 9003;
@@ -103,6 +104,7 @@ const LEVEL_3: u32 = 9025;
 const GAINS_SPEED: u32 = 9026;
 const SOLVED: u32 = 9027;
 const RETURNS: u32 = 9028;
+const THRASHES: u32 = 9029;
 const BURNS: u32 = 9004;
 /// Not in Arena's list.
 const NO_TEXT: u32 = 123_456;
@@ -181,6 +183,7 @@ fn world() -> World {
         (SKELETON, "Case of the Stashed Skeleton"),
         (SOUL, "The Soul Stone"),
         (PROTECTION, "Witness Protection"),
+        (THRASHER, "Party Thrasher"),
     ] {
         let card = LandsCard {
             name: name.into(),
@@ -285,6 +288,12 @@ fn world() -> World {
             RETURNS,
             "At the beginning of your upkeep, return target creature card from your graveyard to \
              the battlefield.",
+        ),
+        (
+            THRASHES,
+            "At the beginning of your first main phase, you may discard a card. If you do, exile \
+             the top two cards of your library, then choose one of them. You may play that card \
+             this turn.",
         ),
     ] {
         map.abilities.insert(id, text.into());
@@ -1163,6 +1172,22 @@ fn what_triggers_at_the_upkeep_is_played() {
         });
         assert_eq!(came_to.as_deref(), Some(what));
     }
+}
+
+#[test]
+fn a_card_cast_wasnt_discarded_before() {
+    // (It could have been, in place of the land.)
+    let came_to = outcome(Did::Cast(SHOCK), |before, now| {
+        for t in [before, &mut *now] {
+            t.creatures = [vec![THRASHER], vec![VISIONARY, BEARS]];
+        }
+        now.abilities[0] = vec![THRASHES];
+        now.instants_cast[0] = vec![SHOCK];
+        now.mana[0] = 1.0;
+        now.hand.clear();
+        now.creatures[1] = vec![VISIONARY];
+    });
+    assert_eq!(came_to.as_deref(), Some("same"));
 }
 
 #[test]

@@ -725,6 +725,12 @@ enum Stop {
     Otherwise(usize),
 }
 
+/// Whether a choice made before it was cast took a card away (discarded for an ability).
+fn taken(r: &Ready, g: &Game, x: ObjectId) -> bool {
+    let away = |z: Zone| matches!(z, Zone::Graveyard(_) | Zone::Exile);
+    !away(r.b.t.g.obj(x).zone) && away(g.obj(g.current(x)).zone)
+}
+
 /// Plays the half-turn to its end, doing what was done the `k`th way.
 fn go(q: &Asked, r: &Ready, guess: &Guess, k: usize, g: &mut Game) -> Result<Outcome, Stop> {
     let (me, turn) = (g.turn.active, g.turn.number);
@@ -761,7 +767,10 @@ fn go(q: &Asked, r: &Ready, guess: &Guess, k: usize, g: &mut Game) -> Result<Out
             g.players[me.idx()].mana_pool.add_type(t, 6);
         }
         g.recompute();
-        let w = way(q, g, r, k).ok_or(Stop::NoWay)?;
+        let w = way(q, g, r, k).ok_or_else(|| match r.spell.iter().any(|x| taken(r, g, *x)) {
+            true => Stop::Otherwise(FAR),
+            false => Stop::NoWay,
+        })?;
         may(g.perform_action(me, w).is_ok())?;
         // The id names one half or face of a card.
         if let (Did::Cast(x), Some(spell)) = (q.did, g.stack.last()) {
