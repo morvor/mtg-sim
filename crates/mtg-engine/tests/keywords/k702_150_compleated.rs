@@ -120,7 +120,7 @@ fn life_paid_for_other_reasons_doesnt_count() {
 #[test]
 fn a_copy_of_the_spell_keeps_the_choice_to_pay_life() {
     cr!("702.150a", "707.10", "707.10f");
-    interp!("copied-spell-counts-as-cast-for-the-originals-costs");
+    interp!("a-copy-of-a-compleated-spell-has-the-choice-to-pay-life");
     for (how, want) in [(2, 4), (1, 6)] {
         let mut t = TestGame::new(2);
         let engine = t.battlefield(P0, "Lithoform Engine");

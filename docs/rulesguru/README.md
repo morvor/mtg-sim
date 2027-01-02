@@ -57,7 +57,7 @@ rules of (the less cited section on a tie).
 | `rg-10` | 90 | 613–615. Done (rulesguru-10) |
 | `rg-11` | 86 | 616–701. Done (rulesguru-6, and the last eight in rulesguru-7) |
 | `rg-12` | 100 | 702. Done (rulesguru-7) |
-| `rg-13` | 105 | 703–712. In progress (rulesguru-8: the first 53, up to id 1881) |
+| `rg-13` | 105 | 703–712. Done (rulesguru-8) |
 | `rg-14` | 59 | 714–903 |
 | `rg-15`, `rg-16` | 77 each | they cite no rule; by tag |
 

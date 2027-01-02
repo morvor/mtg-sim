@@ -87,7 +87,7 @@ fn put_on_stack(g: &mut Game, card: ObjectId, orig: ObjectId, p: PlayerId, splic
     let Some(mut info) = g.obj(orig).stack.clone() else {
         return;
     };
-    info.cast.was_cast = false;
+    crate::copy::not_cast(&mut info.cast);
     // (Added again below.)
     info.spliced.clear();
     if let Some(list) = g.zone_list_mut(Zone::Exile) {

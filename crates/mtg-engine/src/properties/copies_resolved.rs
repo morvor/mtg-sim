@@ -122,9 +122,10 @@ fn about_the_casting(text: &str) -> bool {
 
 /// Whether the text of a permanent spell gives a reason for the token that a copy of it becomes to
 /// fare otherwise than the permanent the original becomes (asked once it has): that it was cast,
-/// when, from where and after which other spells (CR 707.10); that it's a token (CR 111.1); that
-/// it comes back to the battlefield or is exiled to be cast again, which only a card does (CR
-/// 111.8, 702.88a); or, once it has left (`gone`), that it looks at the cards of a graveyard.
+/// when, from where (escaping is being cast from a graveyard, CR 702.138b) and after which other
+/// spells (CR 707.10); that it's a token (CR 111.1); that it comes back to the battlefield or is
+/// exiled to be cast again, which only a card does (CR 111.8, 702.88a); or, once it has left
+/// (`gone`), that it looks at the cards of a graveyard.
 fn tells_a_token_apart(text: &str, gone: bool) -> bool {
     let mut t = crate::oracle::strip_reminder(text).to_lowercase();
     let cast = [
@@ -139,6 +140,8 @@ fn tells_a_token_apart(text: &str, gone: bool) -> bool {
         "didn't cast",
         "when you cast this spell",
         "cast this card from your graveyard",
+        "it escaped",
+        "escapes with",
         "other spell cast this turn",
         "rebound",
     ];

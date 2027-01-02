@@ -204,6 +204,33 @@ pub fn announce_unchanged_targets(g: &mut Game, copy: ObjectId, before: &[Entity
     }
 }
 
+/// Leaves of `cast`, how a spell was cast, what a copy of that spell has of it, or a card put
+/// onto the stack as one (Ertai's Meddling): the decisions made for the original and the costs
+/// paid, as though they had been paid for the copy (CR 707.10; the rulings of most effects that
+/// copy spells), but nothing about the casting, since a copy isn't cast:
+///
+/// - No mana was spent to cast it ("the amount of {B} spent on X" is 0), and it wasn't cast at
+///   any particular time ("any time a sorcery couldn't have been cast").
+/// - It didn't escape, which is to be cast from a graveyard (CR 702.138b), though the cost its
+///   original was cast for is one it was paid.
+/// - Nobody controlled anything "as they cast" it ("... or controlled a Dragon as you cast this
+///   spell"), though a card revealed as a cost was revealed for the copy too.
+pub(crate) fn not_cast(cast: &mut CastInfo) {
+    cast.was_cast = false;
+    cast.mana_spent.clear();
+    cast.mana_spent_snow = 0;
+    cast.mana_spent_snow_types.clear();
+    cast.mana_spent_on_x.clear();
+    cast.mana_sources.clear();
+    cast.instant_timing = false;
+    cast.main_phase = false;
+    let about_the_casting = [
+        crate::kw::escape::ESCAPE,
+        crate::kw::revealed_or_controlled::CONTROLLED,
+    ];
+    (cast.paid).retain(|p| !about_the_casting.contains(&p.as_str()));
+}
+
 /// `Event::Custom` name: a copy of an activated or triggered ability was put onto the
 /// stack (CR 707.10); `obj` is the copy, `player` its controller. (A copy of a spell is
 /// reported by `Event::SpellCopied`.)
@@ -252,18 +279,7 @@ pub fn copy_spell_quiet(g: &mut Game, spell: ObjectId, controller: PlayerId) -> 
     // of a commander spell isn't a commander, nor is the token it becomes.
     copy.is_commander = false;
     if let Some(si) = copy.stack.as_mut() {
-        // A copy isn't cast (CR 707.10), so no mana was spent to cast it (it copies
-        // decisions such as X and additional costs, not the payment: "the amount of {B}
-        // spent on X" is 0 for a copy), and it wasn't cast at any particular time (a copy
-        // of a spell cast "any time a sorcery couldn't have been cast" wasn't).
-        si.cast.was_cast = false;
-        si.cast.mana_spent.clear();
-        si.cast.mana_spent_snow = 0;
-        si.cast.mana_spent_snow_types.clear();
-        si.cast.mana_spent_on_x.clear();
-        si.cast.mana_sources.clear();
-        si.cast.instant_timing = false;
-        si.cast.main_phase = false;
+        not_cast(&mut si.cast);
         // A copy of an ability isn't activated (CR 707.10): the "for as long as" durations
         // of its effects start as it's put onto the stack (register
         // `copied-ability-duration-starts-as-the-copy-is-created`).

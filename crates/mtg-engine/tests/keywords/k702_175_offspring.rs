@@ -172,6 +172,35 @@ fn a_copy_of_a_creature_whose_offspring_cost_was_paid_makes_no_token() {
     assert_eq!(tokens_named(&t, P0, RAMPAGER).len(), 1);
 }
 
+/// The offspring cost paid for a spell counts as paid for a copy of it too, so the token the
+/// copy becomes makes a 1/1 of its own.
+#[test]
+fn a_copy_of_a_spell_whose_offspring_cost_was_paid_makes_a_token_too() {
+    cr!("702.175a", "707.10", "608.3f", "400.7d");
+    ruling!(
+        "Lithoform Engine",
+        "effects based on any alternative or additional costs that were paid for the original spell are copied as though those same costs were paid for the copy."
+    );
+    ruling!(
+        "Donal, Herald of Wings",
+        "The copy remembers any decisions that were made for the original spell as it was cast"
+    );
+    for paid in [true, false] {
+        let mut t = TestGame::new(2);
+        let engine = t.battlefield(P0, "Lithoform Engine");
+        let spell = cast_with_offspring(&mut t, RAMPAGER, paid);
+        add_mana(&mut t, P0, ManaType::G, 4);
+        // "{4}, {T}: Copy target permanent spell you control."
+        t.activate(P0, engine, 2, &[Entity::Object(spell)]).unwrap();
+        t.resolve_all();
+        let all = t.named_on_battlefield(RAMPAGER);
+        let small = all.iter().filter(|r| t.pt(**r) == (1, 1)).count();
+        assert_eq!((all.len(), small), if paid { (4, 2) } else { (2, 0) });
+        // The offer was for the spell alone.
+        assert_eq!(optional_costs_asked(&t, P0).len(), 1);
+    }
+}
+
 #[test]
 fn each_instance_of_offspring_is_paid_and_triggers_separately() {
     cr!("702.175b");
