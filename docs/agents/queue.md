@@ -5,7 +5,7 @@ The state of the work, kept by the coordinator (session_012W2MbEm6CBbHkDdCXqJdaZ
 The user, Dec 31: "Tone down the workers as new ones finish - go down to like 8ish". Start nothing new until fewer than 8 sessions run, then keep about 8 (this replaces the 15 of Dec 30). The hold of Dec 25 is over. The user, Dec 31, 08:11 UTC: "We're extremely low on usage. Help existing workers to pause gracefully": all paused until the weekly reset (Jan 1, 09:00 UTC). Each paused worker's unfinished work is also on a `backup/` branch on GitHub (the user: "Push backup branches"); ask the user before deleting them.
 
 ## Running (resumed Jan 1, 09:15 UTC)
-merged-permanents-second-look (woken Jan 1, 12:17 UTC) | seventeen-lands-1 (outside-sources; started Jan 1, 17:50 UTC)
+merged-permanents-second-look (woken Jan 1, 12:17 UTC) | seventeen-lands-1 (outside-sources; started Jan 1, 17:50 UTC) | deep-review-dec30 (active again since Jan 2, about 08:25 UTC, starting its two reviewers)
 
 ## Paused (wake one as a running one finishes, before anything new)
 deep-review-dec30 (without its questions for the user; its session waits for the user's own yes to two reviewers) | engine-fixes-dec25-1's part C (the same: a reviewer) | verified-gap-6 (the same: its session asks for the user's yes to new agents for chunks 2 to 4) | parun-scenarios-1 (outside-sources; the same: up to four agents, one after another) | question-sets-1 (outside-sources) | deep-review-dec25-2's session has a small unreviewed commit left (2333d03a, counter scenarios for the comparison)
