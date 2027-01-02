@@ -31,7 +31,7 @@ Follow your session's own attribution for commit trailers; no model name anywher
 
 **Clean rooms.** A `crates/*-ref` crate is changed only by a fresh subagent that has read neither crates/mtg-engine/src, the other `*-ref` crates, docs/interpretations nor related reports, working from the CR and a brief in rules terms.
 
-**Machine.** 4 cores, about 15 GB. One cargo build at a time on the whole machine, also across worktrees and subagents: compiling the `rulings` test binary alone takes over 8 GB (two at once ran out of memory twice on Jan 1). Make slow commands finish sooner without skipping checks. Never `git worktree remove --force`, never batch-delete branches; look at anything you didn't make before deleting it.
+**Machine.** 4 cores, about 15 GB. One cargo build at a time on the whole machine, also across worktrees and subagents: compiling the `rulings` test binary alone takes over 8 GB (two at once ran out of memory twice on Jan 1), and 9.5 GB with another large test binary beside it in one build: if a full build of the tests is killed, build again with `CARGO_BUILD_JOBS=1`. Make slow commands finish sooner without skipping checks. Never `git worktree remove --force`, never batch-delete branches; look at anything you didn't make before deleting it.
 
 **Report.** When the item has landed (or can't), create one scheduled task into the coordinator's session given in your prompt (`create_trigger`, `persistent_session_id`, `run_once_at` two minutes ahead) with:
 the landed commits; what was done in numbers (tests, engine bugs fixed, compiler fixes, wrong tests); evidence against decided readings; new provisional entries, each in one line with the card, the two readings and what the research found;
