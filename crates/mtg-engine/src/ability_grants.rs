@@ -73,9 +73,10 @@ pub fn gained_from(g: &Game, which: &AbilitySelection, from: ObjectId) -> Vec<Ab
     for a in abilities {
         match &a.kind {
             AbilityKind::Keyword(k) => {
-                let derived = crate::keyword_impls::derived_abilities(k);
+                let derived = crate::keyword_impls::abilities_of_keyword(a, k);
                 // A keyword whose abilities the object already has expanded (Lion Sash's
-                // reconfigure): those abilities are gained as they are, once each.
+                // reconfigure, or a copy's outlast): those abilities are gained as they are,
+                // once each.
                 if derived.is_empty()
                     || derived
                         .iter()
@@ -160,11 +161,13 @@ fn links_in_use(g: &Game) -> std::collections::HashSet<u16> {
     }
     used.extend(g.delayed_triggers.iter().map(|d| d.ctx.link));
     used.extend(g.saved_ctx.values().map(|c| c.link));
-    for e in &g.effects {
-        for m in &e.mods {
-            if let Modification::AddAbility(a) = m {
-                used.insert(a.link);
+    for m in g.effects.iter().flat_map(|e| &e.mods) {
+        match m {
+            Modification::AddAbility(a) => used.extend([a.link]),
+            Modification::SetText { abilities, .. } => {
+                used.extend(abilities.iter().map(|a| a.link));
             }
+            _ => {}
         }
     }
     used
@@ -243,7 +246,13 @@ fn gained(
         terms.max_per_turn,
         terms.spend_as_any_color.clone(),
     ))
-    .or_insert_with(|| AbilityDef::with_link(with_terms(&a.kind, terms), a.text.clone(), link))
+    .or_insert_with(|| {
+        let new = AbilityDef::with_link(with_terms(&a.kind, terms), a.text.clone(), link);
+        let (max, mana) = (terms.max_per_turn, terms.spend_as_any_color.clone());
+        let giver = crate::ability_origin::Giver::AbilitiesOf(g, from.0, link, max, mana);
+        crate::ability_origin::given(new.uid, a.uid, giver);
+        new
+    })
     .clone()
 }
 
@@ -276,10 +285,10 @@ pub fn in_text_of(
         let mut c = m.lock().unwrap_or_else(|e| e.into_inner());
         c.entry((a.uid, granter, from, link))
             .or_insert_with(|| {
+                let what = format!("card {}", from.0);
                 std::sync::Arc::new(AbilityDef {
-                    uid: next_ability_uid(),
                     link,
-                    ..AbilityDef::clone(a)
+                    ..crate::ability_origin::anew(a, &what)
                 })
             })
             .clone()
@@ -292,6 +301,7 @@ pub fn in_text_of(
 /// the links they have with each other and with no other ability: a choice made for its own
 /// abilities, or cards they exiled, aren't theirs (CR 607.5, 607.5a).
 pub(crate) fn in_exchanged_text(g: &mut Game, mods: &mut [Modification]) {
+    let what = format!("text {}", g.fresh_links.issued);
     let mut taken = Vec::new();
     for m in mods {
         let Modification::SetText { abilities, .. } = m else {
@@ -304,9 +314,8 @@ pub(crate) fn in_exchanged_text(g: &mut Game, mods: &mut [Modification]) {
                 l => *(links.entry(l)).or_insert_with(|| fresh_link(g, &mut taken)),
             };
             *a = std::sync::Arc::new(AbilityDef {
-                uid: next_ability_uid(),
                 link,
-                ..AbilityDef::clone(a)
+                ..crate::ability_origin::anew(a, &what)
             });
         }
     }

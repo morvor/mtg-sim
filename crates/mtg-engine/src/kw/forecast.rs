@@ -54,7 +54,12 @@ pub fn is_revealed(g: &Game, card: ObjectId) -> bool {
         && matches!(o.zone, Zone::Hand(_))
         && g.turn.step == Step::Upkeep
         && o.chars.abilities.iter().any(|a| {
-            is_forecast(a) && o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) > 0
+            is_forecast(a)
+                && o.activations_this_turn
+                    .get(&crate::ability_origin::counted_as(a.uid))
+                    .copied()
+                    .unwrap_or(0)
+                    > 0
         })
 }
 

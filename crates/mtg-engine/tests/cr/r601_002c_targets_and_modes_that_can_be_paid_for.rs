@@ -136,6 +136,65 @@ fn only_a_target_that_makes_the_spell_affordable_is_offered() {
     }
 }
 
+/// How a Phyrexian symbol is paid is announced before the targets are chosen: what's left of the
+/// mana and the life then has to pay for the target.
+#[test]
+fn a_target_is_offered_by_the_way_announced_for_a_phyrexian_symbol() {
+    cr!("107.4f", "119.4", "601.2b", "601.2c", "601.2f", "602.2b");
+    interp!("unaffordable-choices-arent-offered");
+    for c in [
+        "Gut Shot",
+        "Terror of the Peaks",
+        "Hex Parasite",
+        "Kopala, Warden of Waves",
+    ] {
+        supported(c);
+    }
+    const EITHER: usize = 0;
+    const MANA: usize = 1;
+    const LIFE: usize = 2;
+    // Gut Shot ({R/P}) with a Mountain. Terror of the Peaks: "Spells your opponents cast that
+    // target this creature cost an additional 3 life to cast."
+    for (way, needed) in [(MANA, 3), (LIFE, 5), (EITHER, 3)] {
+        for life in 2..=6 {
+            let mut t = main_phase();
+            t.battlefield(P0, "Mountain");
+            let terror = t.battlefield(P1, "Terror of the Peaks");
+            t.g.players[0].life = life;
+            let shot = t.hand(P0, "Gut Shot");
+            t.answer(P0, DecisionKind::Option, Answer::Index(way));
+            t.answer_targets(P0, &[obj(terror)]);
+            let cast = t.cast(P0, shot).try_go().is_ok();
+            let (cands, ..) = targets_offered(&t).pop().unwrap();
+            assert!(cands.contains(&P1.into()));
+            assert_eq!(
+                cands.contains(&obj(terror)),
+                life >= needed,
+                "{way}, {life} life"
+            );
+            assert_eq!(cast, life >= needed, "{way}, {life} life");
+        }
+    }
+    // Hex Parasite ("{X}{B/P}: Remove up to X counters from target permanent. ...") with three
+    // Swamps and X = 1. Kopala: "Abilities your opponents activate that target a Merfolk you
+    // control cost {2} more to activate."
+    for (way, offered) in [(MANA, false), (LIFE, true), (EITHER, true)] {
+        let mut t = main_phase();
+        t.lands(P0, "Swamp", 3);
+        let parasite = t.battlefield(P0, "Hex Parasite");
+        let kopala = t.battlefield(P1, "Kopala, Warden of Waves");
+        t.answer(P0, DecisionKind::X, Answer::Number(1));
+        t.answer(P0, DecisionKind::Option, Answer::Index(way));
+        t.answer_targets(P0, &[obj(kopala)]);
+        let activated = t.activate(P0, parasite, 0, &[]).is_ok();
+        let (cands, ..) = targets_offered(&t).pop().unwrap();
+        assert!(cands.contains(&obj(parasite)));
+        assert_eq!(cands.contains(&obj(kopala)), offered, "{way}");
+        assert_eq!(activated, offered, "{way}");
+        assert_eq!(t.life(P0), if activated { 18 } else { 20 }, "{way}");
+    }
+}
+
 #[test]
 fn only_numbers_of_targets_that_can_be_paid_for_are_offered() {
     // Hinata: "Spells you cast cost {1} less to cast for each target." "Spells your

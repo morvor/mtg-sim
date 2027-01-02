@@ -30,6 +30,7 @@ mod as_made;
 mod filters;
 mod in_words;
 mod later;
+pub(crate) mod life_for_symbols;
 pub mod payments;
 pub(crate) mod price;
 mod steps;
@@ -2790,16 +2791,16 @@ fn repeat_bound(
         }
     }
     let left = |used: u32, max: i64| (max - used as i64).max(0) as usize;
+    let counted = crate::ability_origin::counted_as(a.uid);
+    let this_turn = || o.activations_this_turn.get(&counted).copied().unwrap_or(0);
     if let Some(max) = act.max_per_turn {
-        let used = o.activations_this_turn.get(&a.uid).copied().unwrap_or(0);
-        n = n.min(left(used, max as i64));
+        n = n.min(left(this_turn(), max as i64));
     }
     if let Some(v) = &act.max_per_turn_value {
-        let used = o.activations_this_turn.get(&a.uid).copied().unwrap_or(0);
-        n = n.min(left(used, g.eval_value(v, &ctx)));
+        n = n.min(left(this_turn(), g.eval_value(v, &ctx)));
     }
     if let Some(max) = act.max_total {
-        let used = o.activations.get(&a.uid).copied().unwrap_or(0);
+        let used = o.activations.get(&counted).copied().unwrap_or(0);
         n = n.min(left(used, max as i64));
     }
     n.max(1)
@@ -3376,19 +3377,20 @@ fn sources_inner(
                         ok = false;
                     }
                 }
+                let counted = crate::ability_origin::counted_as(a.uid);
+                let this_turn = || o.activations_this_turn.get(&counted).copied().unwrap_or(0);
                 if let Some(max) = act.max_per_turn {
-                    if o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) >= max {
+                    if this_turn() >= max {
                         ok = false;
                     }
                 }
                 if let Some(v) = &act.max_per_turn_value {
-                    let max = g.eval_value(v, &cx());
-                    if o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) as i64 >= max {
+                    if this_turn() as i64 >= g.eval_value(v, &cx()) {
                         ok = false;
                     }
                 }
                 if let Some(max) = act.max_total {
-                    if o.activations.get(&a.uid).copied().unwrap_or(0) >= max {
+                    if o.activations.get(&counted).copied().unwrap_or(0) >= max {
                         ok = false;
                     }
                 }
@@ -7896,7 +7898,10 @@ fn most_together(lists: &[Vec<usize>]) -> usize {
 fn payer_spend(g: &Game, p: PlayerId, spend: &SpendContext) -> SpendContext {
     let mut adjusted = spend.clone();
     adjusted.kept = crate::payment_rules::permitting(g, p);
-    adjusted.pay_life_for = crate::payment_rules::life_for_mana(g, p);
+    adjusted.pay_life_for = match spend.life_settled {
+        true => Vec::new(),
+        false => crate::payment_rules::life_for_mana(g, p),
+    };
     adjusted.rules = crate::kw::spend_rules::with_player_rules(g, p, &spend.rules);
     if crate::as_though::spends_as_any_color(g, p) {
         adjusted.any_color = ManaType::ALL.to_vec();
@@ -7970,7 +7975,8 @@ fn plan_by_payer(
         Some((plan, (need, spend)))
     };
     let with = as_paid_by(g, p, cost, spend);
-    let permitted = !with.1.kept.is_empty();
+    // (Life already settled on for {B} must be paid as they let it.)
+    let permitted = !with.1.kept.is_empty() && !spend.life_permitted;
     planned(with).or_else(|| {
         let then = permitted.then(|| crate::payment_rules::without_permitted(g, p))?;
         let mut spend = spend.clone();

@@ -563,43 +563,14 @@ pub fn take_prevention_gains(g: &Game, followups: &mut Vec<Followup>) -> Vec<(Pl
     gains
 }
 
-/// Whether a cost's life payments can all be made, one after another (CR 119.4, 601.2h:
-/// partial payments aren't allowed): a cost with several, each of another cost ("As an
-/// additional cost to cast this spell, pay 3 life" with Liesa, Shroud of Dusk's commander tax
-/// or a cost increase in life), can be paid only if each payment can be made from the life
-/// total the earlier ones left, with what replaces paying life ("exile that many cards from
-/// the top of your library instead", Ashiok, Wicked Manipulator) applied to them as they would
-/// be. (Life one cost asks for several times, as Liesa's does, is one payment of the total;
-/// register `commander-tax-in-life-one-payment`.) `gained`: the life `p` gains first
-/// ([`crate::cost_needs::life_gained_meanwhile`]). If that's none, each payment on its own is
-/// checked with the cost's other parts.
+/// Whether the payments of life of `cost` can all be made, one after another (CR 119.4, 601.2h),
+/// in some order: [`crate::life_payments::payable`]. `gained`: the life `p` gains first.
 pub fn life_payments_payable(
     g: &Game,
     p: PlayerId,
     cost: &crate::ability::Cost,
-    ctx: &crate::eval::Ctx,
+    ctx: &Ctx,
     gained: u32,
 ) -> bool {
-    let amounts: Vec<u32> = cost
-        .parts
-        .iter()
-        .filter_map(|part| match part {
-            crate::ability::CostPart::PayLife(v) => Some(g.eval_value(v, ctx).max(0) as u32),
-            _ => None,
-        })
-        .filter(|n| *n > 0)
-        .collect();
-    if amounts.len() < 2 && gained == 0 {
-        return true;
-    }
-    // Paid in a copy of the game, which is then dropped.
-    let mut sim = g.clone();
-    sim.players[p.idx()].life = sim.player(p).life.saturating_add(gained as i32);
-    share_team_life(&mut sim, p);
-    let passive = |_| Box::new(crate::decision::PassiveAgent) as Box<dyn crate::decision::Agent>;
-    sim.set_agents(g.players.iter().map(passive).collect());
-    let mut pay = |n| sim.may_pay_life_for_cost(p, n, ctx) && sim.pay_life(p, n);
-    crate::costs_export::untracked(|| {
-        crate::replace_log::unlogged(|| amounts.into_iter().all(&mut pay))
-    })
+    crate::life_payments::payable(g, p, &cost.parts, ctx, gained)
 }

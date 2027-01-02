@@ -189,6 +189,11 @@ pub fn boards() -> Vec<(&'static str, Build)> {
             t.battlefield(P0, "Volrath's Shapeshifter");
             t.graveyard(P0, "Dryad Arbor");
         }),
+        // (The one in the graveyard says that it has its own text.)
+        ("Volrath's Shapeshifter on another one", |t| {
+            t.battlefield(P0, "Volrath's Shapeshifter");
+            t.graveyard(P0, "Volrath's Shapeshifter");
+        }),
         // "As long as this creature is untapped, it gets +0/+2": about the Shapeshifter
         // that has the card's text (CR 612.6), not about the card in the graveyard.
         ("Volrath's Shapeshifter on Castle Raptors", |t| {

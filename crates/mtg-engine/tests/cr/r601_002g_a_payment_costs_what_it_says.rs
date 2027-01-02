@@ -507,7 +507,7 @@ fn cast(board: &Game, spell: ObjectId, answer: Answer, others: Option<u64>) -> C
             ..
         } = ev
         {
-            let activated = g.history.activated.last().map(|(_, _, uid)| *uid);
+            let activated = g.history.activated.last().map(|(_, _, a)| a.uid);
             let o = g.obj(*source);
             let of = o.chars.abilities.iter().find(|a| Some(a.uid) == activated);
             let taps = |c: &CostPart| matches!(c, CostPart::Tap | CostPart::Untap);

@@ -634,6 +634,17 @@ pub struct SpendContext {
     /// cost, you may pay 2 life rather than pay that mana"), with the life each costs. The
     /// payment fills it in from the payer's modifications (`payment_rules::life_for_mana`).
     pub pay_life_for: Vec<(Color, u32)>,
+    /// What life pays for of the cost's symbols is settled, and mana pays for the others: that
+    /// `pay_life_for` lets the payer pay life for none of them (`life_payments::symbol_ways`).
+    pub life_settled: bool,
+    /// How much life is paid for some of the cost's symbols, whose ways were chosen
+    /// (`cost_rules::choose_payment_ways_for`): a payment of life among its parts, of which life
+    /// for its other symbols is a part too (`life_payments::symbol_ways`).
+    pub life_announced: u32,
+    /// Some of that life, or of the life settled on since, is paid for symbols only because an
+    /// effect lets it be ("For each {B} in a cost, you may pay 2 life rather than pay that mana."):
+    /// what lets the payer pay so (`kept`) must be there as the cost is paid.
+    pub life_permitted: bool,
     /// The ability on the stack whose activation cost is being paid ("When you spend this
     /// mana to cast a spell or activate an ability", CR 106.6).
     pub ability_on_stack: Option<ObjectId>,

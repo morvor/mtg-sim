@@ -75,6 +75,16 @@ fn linked_derived(d: &Ability, link: u16) -> Ability {
         .clone()
 }
 
+/// The abilities the keyword ability `a`, the keyword `kw`, stands for as an object has them that
+/// has `a`: linked as it is ([`derived_by_keyword_memo`]; the first of several like it).
+pub(crate) fn abilities_of_keyword(a: &AbilityDef, kw: &Keyword) -> Vec<Ability> {
+    let derived = derived_abilities(kw);
+    match a.link {
+        0 => derived,
+        link => derived.iter().map(|d| linked_derived(d, link)).collect(),
+    }
+}
+
 /// Appends derived abilities for every keyword on the object.
 pub fn expand_keywords(chars: &mut Characteristics) {
     let extra = derived_by_keyword(chars);

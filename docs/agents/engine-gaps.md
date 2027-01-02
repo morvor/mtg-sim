@@ -3559,6 +3559,19 @@ These lost the only outside answer to their very question, or the strongest one,
 `crates/mtg-replace-ref/README.md` (its reading on damage that can't be prevented) still quotes a tumblr.com post beside the rules and rulings that carry the reading. That citation is left for the
 next clean-room agent there: only one may edit the crate, and another session (replace-ref-614-16) was changing it on Dec 30.
 
+## Left by the review of deep-review-dec30, part 2 (Dec 31), older than the item
+
+- **An earlier copy's choice still counts for three things** (S; 607.5a). When a permanent becomes a copy of something once more, or has another card's text,
+  nothing was chosen for its new abilities; static, triggered and activated abilities go by that (`linked_statics.rs`, `Game::source_choices`). These read
+  whatever was chosen last for the object by any of its abilities: what mana "of the chosen type" or "of the chosen color" may be spent on (`bind_restriction`
+  and `bind_chosen` in `mana_abilities.rs`: Cavern of Souls), "Spend only mana of the chosen color to activate this ability" (`chosen_color_spend` in
+  `payment_rules.rs`), and a number chosen at random or paid as life as it entered (the fallback in `Game::chosen_number`; `kw/choice_grammar.rs` and
+  `kw/pay_any_amount_of_life.rs` don't keep it under their ability's link). A permanent that became a copy only once is right.
+- **Three false alarms of the layers comparison over the recorded tests** (XS; the harness, since rulings-notes-4 of Jan 1): `layers_export.rs` writes out what "each color",
+  "all colors" and "every basic land type" mean as words, and the reference then lets Sleight of Mind or Magical Hack change them; the engine rightly doesn't (612.2, `text_change::ability_says`).
+  `mtg-tools layers-diff --snapshots` names `r612_002_words_the_text_says::what_a_card_only_means_isnt_changed` (Iridescent Angel, Dryad of the Ilysian Grove, Fallaji Wayfarer), and the
+  comparison on Saturdays fails until the exporter leaves such a state out.
+
 ## Left by turing-machine-1 (Dec 31): the cost of undoing a casting
 
 - **Each casting copies the whole game in order to be undone** (M, speed only; `cast_with_option` in `casting.rs`, CR 734.1). The copy has every object that ever existed (`Game::objects` never shrinks, as each zone
@@ -3590,8 +3603,6 @@ These came up beside answers of Wizards' rules people (`docs/wizards-answers/ind
 - **Caged Sun and the mana of a land's triggered mana ability** (M; 605.1b; `kw/mana_ability_added.rs`): not heard, on purpose. With Ashaya, Soul of the Wild, Badgermole Cub and Vorinclex, Voice of Hunger are lands, and the Sun should add one
   more mana for each time theirs do; but a Sun that is a land itself (Toph, the First Metalbender) would then trigger itself without end, which needs the postponed work on loops. T 3lfvqwpli3k2b and 3m7245jiwk22e (rows `unsettled`) leave open
   what the Sun as a land does.
-- **The direction chosen for a permanent that has become a copy of another one** (S; 607.5a; `seats.rs`, `resolve_side`): Mystic Barrier's and Pramikon, Sky Rampart's "nearest opponent in the last chosen direction" is the last direction chosen for
-  the permanent, whichever of its abilities it was chosen for. The other restrictions that refer to a choice go by the choice for their own linked ability (`choices::bind_restriction`). It takes two of them and a copy effect to see it.
 - **Library of Leng** and the discards that a resolving spell or ability asks for as a cost: the user's decision of Dec 24 stands against T 3mdlcxfxcbk27, and the user has been asked ("Left by engine-fixes-dec23-6" above).
 
 ## Left by rulesguru-7, second half (Jan 1)

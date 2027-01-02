@@ -12,6 +12,7 @@ use crate::keywords::{Keyword, KeywordKind};
 use crate::layer_independence::{changed_by, judged_by};
 use crate::object::*;
 use crate::types::*;
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::Arc;
@@ -2140,6 +2141,11 @@ impl Game {
                     continue;
                 }
                 let ctl = o.controller;
+                let of = |p: PlayerId| {
+                    let mut ctx = Ctx::new(Some(id), p);
+                    ctx.link = a.link;
+                    ctx
+                };
                 // "You can't cast ~ unless an opponent lost life this turn", "cast ~ only
                 // during your turn": "you" is the player who would cast it (CR 109.5), not
                 // the card's owner while it's in a hidden or public zone, so the condition
@@ -2156,7 +2162,7 @@ impl Game {
                 ) = (&s.condition, &s.effect)
                 {
                     for p in self.player_ids() {
-                        let begun = Ctx::new(Some(id), p);
+                        let begun = of(p);
                         let mut proposed = begun.clone();
                         proposed.casting_card = (o.zone != Zone::Stack).then_some(id);
                         if self.eval_cond(c, &begun) || self.eval_cond(c, &proposed) {
@@ -2178,7 +2184,7 @@ impl Game {
                 // each attacking creature.
                 if let (Some(c), StaticEffect::Restriction(r)) = (&s.condition, &s.effect) {
                     if let Some(r) = crate::defending_player::per_attacker(self, c, r) {
-                        if crate::defending_player::applies(self, &r, &Ctx::new(Some(id), ctl)) {
+                        if crate::defending_player::applies(self, &r, &of(ctl)) {
                             crate::structure::record(a, &o.chars.name, "static");
                         }
                         st.restrictions.push((id, ctl, r));
@@ -2186,7 +2192,7 @@ impl Game {
                     }
                 }
                 if let Some(c) = &s.condition {
-                    if !self.eval_cond(c, &Ctx::new(Some(id), o.controller)) {
+                    if !self.eval_cond(c, &of(ctl)) {
                         continue;
                     }
                 }
@@ -2196,15 +2202,19 @@ impl Game {
                 ) {
                     crate::structure::record(a, &o.chars.name, "static");
                 }
-                match &s.effect {
+                let effect = match &s.effect {
+                    // (These know their ability's link.)
+                    StaticEffect::Continuous { .. }
+                    | StaticEffect::Replacement(_)
+                    | StaticEffect::PlayPermission(_) => Some(Cow::Borrowed(&s.effect)),
+                    effect => crate::linked_statics::with_linked(self, a, effect, &of(ctl)),
+                };
+                let Some(effect) = effect else {
+                    continue;
+                };
+                match &*effect {
                     StaticEffect::Continuous { .. } => {}
-                    StaticEffect::Restriction(r) => {
-                        let mut r = r.clone();
-                        let mut ctx = Ctx::new(Some(id), ctl);
-                        ctx.link = a.link;
-                        crate::choices::bind_restriction(self, &mut r, &ctx);
-                        st.restrictions.push((id, ctl, r))
-                    }
+                    StaticEffect::Restriction(r) => st.restrictions.push((id, ctl, r.clone())),
                     StaticEffect::CostModifier(c) => {
                         crate::kw::offered_costs::collect(
                             &mut st.offered_alt_costs,
@@ -2705,7 +2715,7 @@ pub fn apply_mod(
         Modification::SetController(_) => {}
         Modification::ChangeText { from, to } => crate::text_change::change_text(c, from, to),
         Modification::ColorWordsToChosen => {
-            if let Some(to) = ctx.source.and_then(|s| g.obj(s).choices.color) {
+            if let Some(to) = g.source_choices(ctx).and_then(|c| c.color) {
                 for from in crate::types::Color::ALL {
                     if from != to {
                         crate::text_change::change_text(c, from.word(), to.word());
@@ -3088,7 +3098,10 @@ pub fn acquired_ability(
             } else {
                 a.kind.clone()
             };
-            AbilityDef::with_link(kind, a.text.clone(), link)
+            let new = AbilityDef::with_link(kind, a.text.clone(), link);
+            let giver = crate::ability_origin::Giver::Effect(src.0, link);
+            crate::ability_origin::given(new.uid, a.uid, giver);
+            new
         })
         .clone()
 }
@@ -3152,9 +3165,8 @@ pub(crate) fn copied_ability(a: &Ability, effect: u32) -> Ability {
     g.entry((a.uid, effect))
         .or_insert_with(|| {
             std::sync::Arc::new(AbilityDef {
-                uid: crate::ability::next_ability_uid(),
                 link: copied_link(a.link, effect),
-                ..AbilityDef::clone(a)
+                ..crate::ability_origin::anew(a, &format!("copy {effect}"))
             })
         })
         .clone()

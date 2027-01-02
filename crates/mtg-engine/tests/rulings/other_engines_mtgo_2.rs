@@ -994,6 +994,31 @@ fn calamity_copies_no_creature_that_left_the_battlefield() {
     }
 }
 
+/// "... create a token that's a copy of one of them.": as Calamity.
+#[test]
+fn twilight_diviner_copies_no_creature_that_left_the_battlefield() {
+    cr!("109.2", "603.2c");
+    interp!("creature-that-saddled-it-is-chosen-on-the-battlefield");
+    supported("Twilight Diviner");
+    for gone in [false, true] {
+        let mut t = game();
+        t.battlefield(P0, "Twilight Diviner");
+        let dead = t.graveyard(P0, "Hill Giant");
+        lands_for_cost(&mut t, P0, "Reanimate");
+        let reanimate = t.hand(P0, "Reanimate");
+        t.cast(P0, reanimate).target(dead).go();
+        t.resolve_top();
+        t.settle();
+        assert_eq!(t.stack_len(), 1);
+        if gone {
+            let giant = t.named_on_battlefield("Hill Giant")[0];
+            destroy(&mut t, giant);
+        }
+        t.resolve_all();
+        assert_eq!(tokens(&t, P0).len(), if gone { 0 } else { 1 });
+    }
+}
+
 #[test]
 fn deadly_cover_up_exiles_only_cards_with_the_exiled_cards_name() {
     cr!("701.23a", "614.6", "608.2c");

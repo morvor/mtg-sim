@@ -48,21 +48,11 @@ fn event_ability(g: &Game, ctx: &Ctx) -> Option<ActivatedAbility> {
     }
     // A mana ability: the last one recorded for its source.
     let src = info.object?;
-    let (_, _, uid) = g
-        .history
-        .activated
-        .iter()
-        .rev()
-        .find(|(_, s, _)| *s == src)?;
-    g.obj(src)
-        .chars
-        .abilities
-        .iter()
-        .find(|a| a.uid == *uid)
-        .and_then(|a| match &a.kind {
-            AbilityKind::Activated(act) => Some(act.clone()),
-            _ => None,
-        })
+    let mut activated = g.history.activated.iter().rev();
+    match &activated.find(|(_, s, _)| *s == src)?.2.kind {
+        AbilityKind::Activated(act) => Some(act.clone()),
+        _ => None,
+    }
 }
 
 /// Whether the event's activated ability is the expansion of keyword `k`.

@@ -95,3 +95,51 @@ fn abilities_gained_from_two_objects_keep_their_links_apart() {
     assert_eq!(exile[1], put[1]);
     assert_ne!(exile[0], exile[1]);
 }
+
+/// Exchange of Words: "When this enchantment enters, choose two target creatures. For as long as
+/// this enchantment remains on the battlefield, exchange the text boxes of those creatures."
+fn exchange(t: &mut TestGame, a: ObjectId, b: ObjectId) -> ObjectId {
+    t.answer_targets(P0, &[Entity::Object(a), Entity::Object(b)]);
+    let words = t.enter(P0, "Exchange of Words");
+    t.settle();
+    t.resolve_all();
+    assert!(t.g.is_live(words));
+    words
+}
+
+/// Two Fiend Hunters ("When this creature enters, you may exile another target creature." / "When
+/// this creature leaves the battlefield, return the exiled card to the battlefield under its
+/// owner's control.") exchange text boxes: the second ability one has now isn't linked to the one
+/// it exiled a creature with.
+#[test]
+fn the_text_of_another_object_isnt_linked_to_what_this_one_exiled() {
+    cr!("607.5", "607.2a", "612.5");
+    interp!("full-text-of-another-card-gives-new-abilities");
+    let mut t = TestGame::new(2);
+    let mut hunter = |victim: &str| {
+        let victim = t.battlefield(P1, victim);
+        t.answer_targets(P0, &[Entity::Object(victim)]);
+        t.answer_yes(P0, true);
+        let hunter = t.enter(P0, "Fiend Hunter");
+        t.settle();
+        t.resolve_all();
+        assert_eq!(t.zone(victim), Zone::Exile);
+        (hunter, victim)
+    };
+    let (first, bears) = hunter("Grizzly Bears");
+    let (second, elves) = hunter("Llanowar Elves");
+    let words = exchange(&mut t, first, second);
+    t.g.destroy(first, None);
+    t.settle();
+    t.resolve_all();
+    assert_eq!(t.zone(bears), Zone::Exile, "exiled by its own ability");
+    assert_eq!(t.zone(elves), Zone::Exile, "exiled by another object's");
+    // The second has its own abilities again.
+    t.g.destroy(words, None);
+    t.settle();
+    t.g.destroy(second, None);
+    t.settle();
+    t.resolve_all();
+    assert_eq!(t.zone(elves), Zone::Battlefield);
+    assert_eq!(t.zone(bears), Zone::Exile);
+}

@@ -206,7 +206,7 @@ pub fn rename_uids(s: &str) -> String {
     static FIELD: OnceLock<Regex> = OnceLock::new();
     static KEY: OnceLock<Regex> = OnceLock::new();
     // `uid: N`, `ability: N`, `ability_uid: N`, and `(.., ObjectId(n), N)` (abilities of
-    // objects: `activated`, `state_triggers_active`, `power_up_activations`).
+    // objects: `state_triggers_active`, `power_up_activations`).
     let field = FIELD.get_or_init(|| {
         Regex::new(r"\b(uid|ability|ability_uid|key): (\d+)|(ObjectId\(\d+\)), (\d+)\)").unwrap()
     });
@@ -266,7 +266,7 @@ pub fn rename_uids(s: &str) -> String {
         let entries: Vec<String> = entries.into_iter().map(|(_, e)| e).collect();
         format!("{}: {{{}}}", &c[1], entries.join(", "))
     });
-    // Sets of (object, ability) pairs (`activated`, `state_triggers_active`, ...): listed in
+    // Sets of (object, ability) pairs (`state_triggers_active`, ...): listed in
     // the order of the new names, as the maps above (a `BTreeSet` lists them by raw id,
     // whose order can differ between two runs).
     static PAIRS: OnceLock<Regex> = OnceLock::new();

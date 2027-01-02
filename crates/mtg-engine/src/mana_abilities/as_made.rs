@@ -429,7 +429,7 @@ impl<'a> Before<'a> {
                     is_mana: true,
                     ..
                 } => {
-                    let ability = activated.next().map(|(_, src, uid)| (*src, *uid));
+                    let ability = activated.next().map(|(_, src, a)| (*src, a.uid));
                     let paid = done.iter_mut().rev().take_while(|d| d.cost_of.is_none());
                     paid.for_each(|d| d.cost_of = ability);
                     // (It's tapped or untapped for its own mana, if its cost has {T} or {Q}:

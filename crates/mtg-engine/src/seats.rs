@@ -22,21 +22,23 @@ use crate::types::*;
 /// The words of "choose left or right".
 pub const DIRECTIONS: [&str; 2] = ["left", "right"];
 
+/// The direction among `choices`, if one was chosen.
+pub(crate) fn chosen_side(choices: &crate::object::Choices) -> Option<SeatSide> {
+    match choices.text.as_deref() {
+        Some("left") => Some(SeatSide::Left),
+        Some("right") => Some(SeatSide::Right),
+        _ => None,
+    }
+}
+
 /// `side` resolved for `source`: `Some(true)` for left, `Some(false)` for right, `None`
 /// if it's the chosen direction and none was chosen.
 pub fn resolve_side(g: &Game, side: SeatSide, source: Option<ObjectId>) -> Option<bool> {
-    match side {
-        SeatSide::Left => Some(true),
-        SeatSide::Right => Some(false),
-        SeatSide::Chosen => {
-            let o = g.try_obj(source?)?;
-            match o.choices.text.as_deref() {
-                Some("left") => Some(true),
-                Some("right") => Some(false),
-                _ => None,
-            }
-        }
-    }
+    let side = match side {
+        SeatSide::Chosen => chosen_side(&g.try_obj(source?)?.choices)?,
+        side => side,
+    };
+    Some(side == SeatSide::Left)
 }
 
 /// The players still in the game in seating order, starting with `p` and going around

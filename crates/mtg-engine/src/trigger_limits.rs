@@ -18,6 +18,7 @@ const PER_TURN: u64 = 1 << 61;
 /// Whether the triggered ability `uid` of `src` may trigger once more under `limit`; if
 /// so, counts the triggering.
 pub fn try_trigger(g: &mut Game, src: ObjectId, uid: u64, limit: TriggerLimit) -> bool {
+    let uid = crate::ability_origin::counted_as(uid);
     let o = &mut g.objects[src.0 as usize];
     let (n, max) = match limit {
         TriggerLimit::Once => (o.triggers_ever.entry(uid).or_insert(0), 1),

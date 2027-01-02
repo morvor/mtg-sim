@@ -936,8 +936,9 @@ fn mana_ability(
     // "Activate only once each turn" (CR 602.5b): one that has reached its limit isn't a
     // resource, and the reference would activate again and again one that neither taps nor
     // sacrifices its source (Kozilek's Translator; its reading 8).
-    let this_turn = i64::from(o.activations_this_turn.get(&a.uid).copied().unwrap_or(0));
-    let in_all = i64::from(o.activations.get(&a.uid).copied().unwrap_or(0));
+    let used = crate::ability_origin::counted_as(a.uid);
+    let this_turn = i64::from(o.activations_this_turn.get(&used).copied().unwrap_or(0));
+    let in_all = i64::from(o.activations.get(&used).copied().unwrap_or(0));
     let limits = [
         act.max_per_turn.map(|n| i64::from(n) - this_turn),
         (act.max_per_turn_value.as_ref()).map(|v| g.eval_value(v, &ctx) - this_turn),
@@ -1179,9 +1180,18 @@ fn total_skips(g: &Game, p: PlayerId) -> Result<(), String> {
     Ok(())
 }
 
-/// Constructs around the payment the reference doesn't model: only the payment isn't
+/// Whether `total` has several payments of life (that for its symbols is one) and an effect may do
+/// something else than take the life of each: the reference pays them all at once.
+fn life_payments_changed(g: &Game, p: PlayerId, total: &Cost, ctx: &Ctx) -> bool {
+    use crate::life_payments::{amounts, changed};
+    let for_life = |s: &ManaSymbol| crate::cost_rules::life_for_symbol(*s, &[]).is_some();
+    let symbols = (total.mana.as_ref()).is_some_and(|m| m.symbols.iter().any(for_life));
+    amounts(g, &total.parts, ctx).len() + usize::from(symbols) > 1 && changed(g, p)
+}
+
+/// Constructs around the payment of `total` the reference doesn't model: only the payment isn't
 /// compared.
-fn global_skips(g: &Game, p: PlayerId) -> Result<(), String> {
+fn payment_skips(g: &Game, p: PlayerId, total: &Cost, ctx: &Ctx) -> Result<(), String> {
     if g.special.pool_only.is_some() {
         return Err("paid from the mana pool alone".into());
     }
@@ -1217,6 +1227,9 @@ fn global_skips(g: &Game, p: PlayerId) -> Result<(), String> {
         *ctl == p && name == crate::kw::pay_life_exile_instead::PAY_LIFE_EXILE_INSTEAD
     }) {
         return Err("a replacement of paying life".into());
+    }
+    if life_payments_changed(g, p, total, ctx) {
+        return Err("several payments of life, and a replacement of losing it".into());
     }
     // Triggered mana abilities of resolved spells ("Until end of turn, whenever a player
     // taps an Island for mana, that player adds an additional {U}", CR 605.4a) and of planes.
@@ -1376,7 +1389,7 @@ pub(crate) fn cast_determined(
         };
         // What stops only the comparison of the payment (the total cost, the mana value and
         // the order of the reductions are still compared).
-        let mut pay_skip: Option<String> = global_skips(g, p).err();
+        let mut pay_skip: Option<String> = payment_skips(g, p, total, &ctx).err();
         if let Err(e) = total_skips(g, p) {
             note(Err(e));
         }
@@ -1667,7 +1680,7 @@ pub(crate) fn ability_determined(
                 }
             }
         };
-        let mut pay_skip: Option<String> = global_skips(g, p).err();
+        let mut pay_skip: Option<String> = payment_skips(g, p, total, &ctx).err();
         if let Err(e) = total_skips(g, p) {
             note(Err(e));
         }

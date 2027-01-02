@@ -21,6 +21,7 @@
 
 pub mod ability;
 pub mod ability_grants;
+pub mod ability_origin;
 pub mod acquired_links;
 pub mod actions;
 pub mod activation_costs;
@@ -128,9 +129,11 @@ pub mod layers_export;
 pub mod leaves_with_loser;
 pub mod legend_rule;
 pub mod library;
+mod life_payments;
 pub mod life_totals;
 pub mod limited_basics;
 pub mod linked_notes;
+mod linked_statics;
 pub mod liveness;
 pub mod lookback_reads;
 pub mod mana;

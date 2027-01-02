@@ -415,14 +415,10 @@ pub fn class_matches(class: AbilityClass, a: &Ability, act: &ActivatedAbility) -
 /// Whether `p` activated an ability of the kind `class` describes (of a source matching
 /// `sources`, relative to `ctx`) earlier this turn.
 fn activated_one_this_turn(g: &Game, p: PlayerId, scope: &AbilityScope, ctx: &Ctx) -> bool {
-    g.history.activated.iter().any(|(who, src, uid)| {
+    g.history.activated.iter().any(|(who, src, a)| {
         *who == p
-            && g.obj(*src).chars.abilities.iter().any(|a| {
-                a.uid == *uid
-                    && matches!(&a.kind, AbilityKind::Activated(act)
-                        if class_matches(scope.class, a, act)
-                            && (!scope.nonmana || !act.is_mana_ability))
-            })
+            && matches!(&a.kind, AbilityKind::Activated(act)
+                if class_matches(scope.class, a, act) && (!scope.nonmana || !act.is_mana_ability))
             && (matches!(scope.sources, Filter::Any) || g.matches(*src, &scope.sources, ctx))
     })
 }
@@ -711,7 +707,9 @@ pub fn loyalty_activation_left(
         .filter(|(uid, _)| o.loyalty_activations_this_turn.contains_key(uid))
         .map(|(uid, n)| (*uid, *n))
         .collect();
-    *total.entry(a.uid).or_insert(0) += 1;
+    *total
+        .entry(crate::ability_origin::counted_as(a.uid))
+        .or_insert(0) += 1;
     let uncovered: u32 = total
         .into_iter()
         .map(|(uid, n)| {
