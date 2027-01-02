@@ -6362,6 +6362,7 @@ Discombobulate
 Discontinuity
 Discordant Piper
 Discourtesy Clerk
+Discover the Impossible
 Discovery // Dispersal
 Discreet Retreat
 Disdainful Stroke
@@ -10902,6 +10903,7 @@ Growth Spasm
 Growth Spiral
 Growth-Chamber Guardian
 Grozoth
+Grub's Command
 Grudge Keeper
 Gruesome Deformity
 Gruesome Discovery
@@ -15844,6 +15846,7 @@ Mind Peel
 Mind Rake
 Mind Raker
 Mind Ravel
+Mind Roots
 Mind Rot
 Mind Sculpt
 Mind Shatter
@@ -16258,6 +16261,7 @@ Monologue Tax
 Monoskelion
 Mons's Goblin Raiders
 Monsoon
+Monster Manual // Zoological Study
 Monster Mashup
 Monstrify
 Monstrosity of the Lake
@@ -17609,6 +17613,7 @@ Oracle of Mul Daya
 Oracle of Nectars
 Oracle of Tragedy
 Oracle of the Alpha
+Oracle's Attendants
 Oracle's Insight
 Oracle's Restoration
 Oracle's Vault
@@ -19598,6 +19603,7 @@ Rancid Earth
 Rancid Rats
 Rancor
 Rancorous Archaic
+Random Encounter
 Ranger Class
 Ranger en-Vec
 Ranger of Eos
@@ -19643,6 +19649,7 @@ Rasaad yn Bashir
 Rashel, Fist of Torm
 Rashida Scalebane
 Rashka the Slayer
+Rashmi, Eternities Crafter
 Rassilon, the War President
 Rat Colony
 Rat King, Pale Piper
@@ -23224,6 +23231,7 @@ Solitary Sanctuary
 Soliton
 Solitude
 Solphim, Mayhem Dominus
+Solstice Revelations
 Solstice Zealot
 Soltari Champion
 Soltari Crusader
@@ -24569,6 +24577,7 @@ Summoner's Sending
 Summoning Materia
 Summoning Station
 Summoning Trap
+Summons of Saruman
 Sun Ce, Young Conquerer
 Sun Clasp
 Sun Droplet
@@ -25569,6 +25578,7 @@ The Crowd Goes Wild
 The Cruelty of Gix
 The Crystal's Chosen
 The Curse of Fenric
+The Cyber-Controller
 The Darkness Crystal
 The Dawning Archaic
 The Death of Gwen Stacy
@@ -27920,6 +27930,7 @@ Vivid Meadow
 Vivid Revival
 Vivien Reid
 Vivien of the Arkbow
+Vivien on the Hunt
 Vivien's Arkbow
 Vivien's Crocodile
 Vivien's Grizzly

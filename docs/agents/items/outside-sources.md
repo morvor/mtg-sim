@@ -64,11 +64,13 @@ against the paper's (2018 wording) first. The game runs on its own test, bounded
 1. `cards.csv` and `abilities.csv` as further id maps for `arena-replay`; run the 230 logs again. 2. `mtg-tools lands17`: per card over many games, the mana totals paid against those the engine can reach; triggers missing on either
 side; attacks and blocks the engine would refuse. The 16 files under 5 MB first. Attribution: 17lands, CC BY 4.0.
 
-## card-votes-1 (C, sections 1, 7, 8): done Jan 1
-`mtg-tools card-votes` ([docs/card-votes/README.md](../../card-votes/README.md), [report](../reports/card-votes-1.md)). Parun's cards came from mtgish's, so those two vote as one beside Forge and phase.rs. About 1,900 leads were read; the last
-run's 410 have a row each in `docs/card-votes/index.tsv`. Two misreadings of ours on 17 cards: "equipped creature" without an article meant any equipped creature (Bilbo's Ring, Power Artifact and 14 more), and Word of Undoing could only target its caster's own
-creatures. The method finds 17 of 103 old misreadings, so it says little about the rest.
-Left: no second part over the same cards. Worth running after a new set, over the new cards.
+## card-votes-1 (C, sections 1, 7, 8): done Jan 2
+`mtg-tools card-votes` ([docs/card-votes/README.md](../../card-votes/README.md), [report](../reports/card-votes-1.md)). Parun's cards came from mtgish's, so those two vote as one beside Forge and phase.rs. The last run's 433 leads have a row each in
+`docs/card-votes/index.tsv`. 18 misreadings of ours on 56 cards, 21 of them verified. The leads gave three: "equipped creature" without an article meant any equipped creature (Bilbo's Ring, Power Artifact and 12 more), Word of Undoing could only target its caster's own
+creatures, and Phantasmal Mount sacrificed nothing. The review found the others by reading what the comparison leaves out (Mimeofacture, The Cyber-Controller, Cinder Cloud, ...) and by listing one form of ours in all cards beside the texts (Galvanoth, Identity Thief,
+Venom, Rose Room Treasurer, Skeletal Swarming, ...). The method finds 19 of 103 old misreadings, so that its leads gave little says nothing about our cards.
+Left: no second run over the same cards; after a new set, a run over its cards. Worth an item of its own: more forms, one at a time in all our compiled cards (the report lists those done and not done). Reading the cards that only compile one by one isn't: 152 at random held
+no misreading.
 
 ## Later, as trials
 Forge Commander logs (A, section 4), mage-bench games (A, section 3), about 200 Commander Spellbook combos (C, section 4), Wagic's 719 tests (C, section 9), the judge forum and Cranial Insertion (B, sections 4-5).
