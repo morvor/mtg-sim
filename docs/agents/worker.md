@@ -15,7 +15,8 @@ implementation, an adversarial review, and landing, using subagents.
 3. Disk, CPU and memory are limited (4 cores, ~15 GB RAM; running out of memory restarts
    the whole machine and kills every subagent): run at most the number of items in parallel
    your queue says (default 2), `export CARGO_BUILD_JOBS=2` in every shell, and tell every
-   subagent the same and never to run two cargo builds at once in one worktree or to build
+   subagent the same and never to run two cargo builds at once, not even in two worktrees
+   (compiling the `rulings` test binary alone takes over 8 GB), or to build
    a second checkout for before/after numbers. Each worktree's `target/` grows to about 4-5 GB.
 
 ## Per item
