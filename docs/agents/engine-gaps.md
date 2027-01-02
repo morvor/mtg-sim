@@ -3594,7 +3594,6 @@ These came up beside answers of Wizards' rules people (`docs/wizards-answers/ind
   the permanent, whichever of its abilities it was chosen for. The other restrictions that refer to a choice go by the choice for their own linked ability (`choices::bind_restriction`). It takes two of them and a copy effect to see it.
 - **Library of Leng** and the discards that a resolving spell or ability asks for as a cost: the user's decision of Dec 24 stands against T 3mdlcxfxcbk27, and the user has been asked ("Left by engine-fixes-dec23-6" above).
 
-
 ## Left by xmage-tests-3, part 1 (Jan 1)
 
 - **A spell with {X} is never offered with an ability that depends on the mana value its X gives it** (M; 601.2b, 202.3e; `granted_casting_keyword` in `casting.rs`). Henzie "Toolbox" Torre: "Each creature spell you cast with mana value 4 or
@@ -3637,3 +3636,12 @@ These came up beside answers of Wizards' rules people (`docs/wizards-answers/ind
 - **A text change doesn't reach what was found out as a spell was cast** (XS; 612.2; `text_change.rs`). Whether "you controlled a Faerie as you cast this spell" (Faerie Fencing; a Mount, Steer Clear) and
   "the number of Mountains you control as you cast this spell" (Jaws of Stone) are found out as the spell is cast and kept. Should the word be changed while the spell is on the stack, the new one
   would have to be asked about that moment.
+
+## Left by wizards-answers-2 (Jan 2)
+
+- **The power and toughness a copy effect's exception gives a copy of a noncreature** (XS, a reading without a register entry; older than the item; 208.3a, 707.9b; `drop_pt_of_noncreature_copy` in `layers.rs`). "Except it's 7/7" does
+  nothing here if the copied permanent is no creature and has no power and toughness of its own, also once the copy becomes a creature. That follows the rulings of Quicksilver Gargantuan (Jan 1, 2011: "If it later becomes a creature ...
+  again, it won't be 7/7") and Mindlink Mech (Feb 18, 2022: "a copy effect can't set the power and toughness of a permanent if being a creature isn't part of that permanent's copiable characteristics"). 208.3a, by which an effect that
+  sets them "is created even though it doesn't do anything unless that permanent becomes a creature", could be read against them. Register the reading, or ask. A copied Vehicle has its own power and toughness, so the exception
+  works there (Saw in Half, https://bsky.app/profile/wotcmatt.bsky.social/post/3llzpclzc4k2z).
+- **Space Beleren with Advanced Tactics** (the post 3lseioymbj222 names both): Advanced Tactics isn't supported, so only Space Beleren with Raging River is played out.
