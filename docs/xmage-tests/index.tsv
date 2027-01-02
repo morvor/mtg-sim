@@ -232,8 +232,8 @@ cards/abilities/enters/BloodMoonTest#testBloodMoonAfterPithingNeedle	pass
 cards/abilities/enters/BloodMoonTest#testBloodMoonAfterSpreadingSea	pass		
 cards/abilities/enters/BloodMoonTest#testBloodMoonBeforePithingNeedle	pass		
 cards/abilities/enters/BloodMoonTest#testBloodMoonBeforeSpreadingSea	pass		
-cards/abilities/enters/BloodMoonTest#testBloodMoonDoesNotPreventETBReplacementButPreventsTriggeredEffects	xmage-wrong		614.12: whether a land enters tapped is judged by what it would have on the battlefield, under Blood Moon no abilities of its own (Blood Moon's ruling of 2020-08-07)
-cards/abilities/enters/BloodMoonTest#testBloodMoonDoesNotPreventETBReplacementEffects	xmage-wrong		614.12: whether a land enters tapped is judged by what it would have on the battlefield, under Blood Moon no abilities of its own (Blood Moon's ruling of 2020-08-07)
+cards/abilities/enters/BloodMoonTest#testBloodMoonDoesNotPreventETBReplacementButPreventsTriggeredEffects	outdated		614.12 since Ixalan (September 2017; the test goes by the older text): whether a land enters tapped is judged with the effects that would apply to it on the battlefield, and under Blood Moon it has no abilities of its own (Blood Moon's ruling of 2020-08-07)
+cards/abilities/enters/BloodMoonTest#testBloodMoonDoesNotPreventETBReplacementEffects	outdated		614.12 since Ixalan (September 2017; the test goes by the older text): whether a land enters tapped is judged with the effects that would apply to it on the battlefield, and under Blood Moon it has no abilities of its own (Blood Moon's ruling of 2020-08-07)
 cards/abilities/enters/BloodMoonTest#testBloodMoonFlagstonesOfTrokair	pass		
 cards/abilities/enters/BloodMoonTest#testBloodMoonMadblindMountain	ignored		
 cards/abilities/enters/BloodMoonTest#testBloodMoonMutavault	pass		
@@ -1886,7 +1886,7 @@ cards/abilities/other/GainAbilitiesTest#nextSpellCastHasConvoke	pass
 cards/abilities/other/GainAbilitiesTest#onlyNextSpellCastHasConvoke	pass		
 cards/abilities/other/GainAbilitiesTest#testGainAbilityControlledSpells	pass		
 cards/abilities/other/GainAbilitiesTest#testGainAbilityControlledSpellsOnly	ignored		
-cards/abilities/other/GainAbilitiesTest#test_AttachmentSingleton	xmage-wrong		two attachments grant two instances of the keyword (113.2c, 613.1f); that the second is redundant (702.20b) doesn't make them one
+cards/abilities/other/GainAbilitiesTest#test_AttachmentSingleton	xmage-wrong		two attachments grant two instances of the keyword (113.2c, 613.1f); that the second is redundant (702.20c) doesn't make them one
 cards/abilities/other/GainAbilitiesTest#test_AttachmentUnique	untranslated		the method getEffects of an ability
 cards/abilities/other/GainMenaceAbilityAsSingletonTest#test_SingletonNonMultiInstances	ignored		
 cards/abilities/other/GiveManaAbilityAndCastSourceAbilityTest#testDistinctSymbolsAreAlternatives	untranslated		a card with GiveManaAbilityAndCastSourceAbility
@@ -3298,7 +3298,7 @@ cards/enchantments/SpreadingSeasTest#testUtopiaSprawlWithSpreadingSeas	pass
 cards/enchantments/StarfieldOfNyxTest#testCloudform	pass		
 cards/enchantments/StarfieldOfNyxTest#testHexproof	pass		
 cards/enchantments/StarfieldOfNyxTest#testStarfieldOfNyxAndSongOfTheDryads	pass		
-cards/enchantments/StarfieldOfNyxTest#testStarfieldOfNyxLayers	xmage-wrong		613.6: an effect that started to apply to an enchantment in layer 4 goes on setting its size in layer 7b, and a later timestamp wins there
+cards/enchantments/StarfieldOfNyxTest#testStarfieldOfNyxLayers	xmage-wrong		613.6: Humility, a creature itself, loses its ability in layer 6 but goes on setting sizes in layer 7b, where its later timestamp wins over Starfield of Nyx's (613.7): every enchantment that is a creature is 1/1
 cards/facedown/BaneAlleyBrokerTest#testBaneAlleyBroker	pass		
 cards/facedown/BaneAlleyBrokerTest#testBaneAlleyBrokerReturn	pass		
 cards/facedown/FaceDownDoubleFacedTest#test_AlreadyFaceDownCloaked_MischievousQuanar_KeepsCloakAndWard	untranslated		the method isCloaked of a card
