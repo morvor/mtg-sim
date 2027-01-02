@@ -6,7 +6,7 @@
 //! worked on the original and not on a copy.
 
 use crate::r200_common::name_card;
-use crate::r300_common::can_cast;
+use crate::r300_common::{can_cast, can_play_land};
 use mtg_engine::decision::Answer;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -227,9 +227,9 @@ fn a_copy_of_a_siege_has_the_ability_chosen_for_it() {
     }
 }
 
-/// What the static abilities of copies say of the player, creature type or permanent chosen as they
-/// entered. Nothing was chosen for the permanents copied. (Numbers, colors and card names:
-/// `rulings/wizards_full_text_and_kept_abilities.rs`.)
+/// What the static abilities of copies say of the player, creature type, permanent or names chosen
+/// as they entered. Nothing was chosen for the permanents copied. (Numbers, colors and a single
+/// name: `rulings/wizards_full_text_and_kept_abilities.rs`.)
 #[test]
 fn a_copys_rules_go_by_the_choice_made_for_it() {
     cr!("707.7", "607.2d", "614.12a");
@@ -278,6 +278,22 @@ fn a_copys_rules_go_by_the_choice_made_for_it() {
     t.settle();
     assert!(t.activate(P1, chosen, 0, &[]).is_err());
     assert!(t.activate(P1, other, 0, &[]).is_ok());
+
+    // Null Chamber: "As this enchantment enters, you and an opponent each choose a card name other
+    // than a basic land card name." and "Spells with the chosen names can't be cast and lands with
+    // the chosen names can't be played."
+    let mut t = TestGame::new(2);
+    let chamber = t.battlefield(P1, "Null Chamber");
+    t.answer_choose(P0, &[Entity::Object(chamber)]);
+    name_card(&mut t, P0, "Shock");
+    name_card(&mut t, P1, "Mutavault");
+    t.enter(P0, "Copy Enchantment");
+    t.settle();
+    t.lands(P0, "Mountain", 1);
+    let [shock, bolt] = ["Shock", "Lightning Bolt"].map(|name| t.hand(P0, name));
+    assert!(!can_cast(&mut t, P0, shock) && can_cast(&mut t, P0, bolt));
+    let [vault, island] = ["Mutavault", "Island"].map(|name| t.hand(P0, name));
+    assert!(!can_play_land(&mut t, P0, vault) && can_play_land(&mut t, P0, island));
 }
 
 /// A Vesuvan Doppelganger that entered as a copy of Meddling Mage ("As this creature enters, choose
@@ -339,4 +355,59 @@ fn the_direction_chosen_for_one_copy_isnt_chosen_for_the_next() {
     t.answer_yes(P0, true);
     t.advance_to(P0, Step::BeginningOfCombat);
     assert_eq!(attackable(&mut t), vec![left, right]);
+}
+
+/// `P0` casts Mirrorform at `what`: "Each nonland permanent you control becomes a copy of target
+/// non-Aura permanent."
+fn all_become_copies_of(t: &mut TestGame, what: ObjectId) {
+    fill_pool(t);
+    let mirrorform = t.hand(P0, "Mirrorform");
+    let cast = t.cast_with(P0, mirrorform, &[Entity::Object(what)]);
+    cast.expect("castable");
+    t.resolve_all();
+    t.g.players[0].mana_pool.empty();
+}
+
+/// Likewise for Seal of the Guildpact: "As this artifact enters, choose two colors." and "Each spell
+/// you cast costs {1} less to cast for each of the chosen colors it is."
+#[test]
+fn the_colors_chosen_for_one_copy_arent_chosen_for_the_next() {
+    cr!("607.5a", "607.5", "707.7");
+    ruling!(
+        "Mirrorform",
+        "the permanents aren't entering the battlefield when they become copies"
+    );
+    let mut t = TestGame::new(2);
+    let seal = t.battlefield(P1, "Seal of the Guildpact");
+    let white_and_blue = Answer::Index(0);
+    t.answer(P0, DecisionKind::Option, white_and_blue);
+    let copy = copy_of(&mut t, "Sculpting Steel", seal);
+    // Divination: {2}{U}.
+    let divination = t.hand(P0, "Divination");
+    t.lands(P0, "Island", 2);
+    assert!(can_cast(&mut t, P0, divination));
+    all_become_copies_of(&mut t, seal);
+    assert_eq!(t.obj_now(copy).chars.name, "Seal of the Guildpact");
+    assert!(!can_cast(&mut t, P0, divination));
+    t.lands(P0, "Island", 1);
+    assert!(can_cast(&mut t, P0, divination));
+}
+
+/// The land types chosen for Illusionary Terrain ("As this enchantment enters, choose two basic land
+/// types.") aren't names chosen for the Null Chamber it becomes: "Spells with the chosen names can't
+/// be cast and lands with the chosen names can't be played."
+#[test]
+fn land_types_chosen_before_arent_the_names_chosen_for_a_copy() {
+    cr!("607.5a", "607.5", "707.7");
+    let mut t = TestGame::new(2);
+    let chamber = t.battlefield(P1, "Null Chamber");
+    for first_listed in [Answer::Index(0), Answer::Index(0)] {
+        t.answer(P0, DecisionKind::Option, first_listed);
+    }
+    let terrain = t.enter(P0, "Illusionary Terrain");
+    assert_eq!(t.obj_now(terrain).choices.list, ["Plains", "Island"]);
+    all_become_copies_of(&mut t, chamber);
+    assert_eq!(t.obj_now(terrain).chars.name, "Null Chamber");
+    let island = t.hand(P0, "Island");
+    assert!(can_play_land(&mut t, P0, island));
 }

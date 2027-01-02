@@ -46,6 +46,14 @@ const UNLOCK_LESS: &str = "spell cost:unlock costs less:";
 /// `Value::Custom`: how many of the source's chosen colors ("As ~ enters, choose two
 /// colors") the spell being cast or the triggering object is.
 pub const CHOSEN_COLORS_IT_IS: &str = "spell cost:chosen colors it is";
+/// [`CHOSEN_COLORS_IT_IS`] with the letters of the colors ([`colors_it_is`]).
+const COLORS_IT_IS: &str = "spell cost:colors it is:";
+
+/// How many of `colors` the spell being cast or the triggering object is.
+pub(crate) fn colors_it_is(colors: ColorSet) -> Value {
+    let letters: String = colors.iter().map(Color::letter).collect();
+    Value::Custom(format!("{COLORS_IT_IS}{letters}").into())
+}
 
 /// `StaticEffect::Custom` name: "Unlock costs you pay cost {n} less."
 pub fn unlock_costs_less(n: u32) -> String {
@@ -492,10 +500,14 @@ impl KeywordRules for SpellCostGrammar {
     }
 
     fn custom_value(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<i64> {
-        if name == CHOSEN_COLORS_IT_IS {
-            let Some(chosen) = g.source_choices(ctx).and_then(|c| c.colors) else {
-                return Some(0);
-            };
+        let chosen = if name == CHOSEN_COLORS_IT_IS {
+            let chosen = g.source_choices(ctx).and_then(|c| c.colors);
+            Some(chosen.unwrap_or_default())
+        } else {
+            let letters = name.strip_prefix(COLORS_IT_IS);
+            letters.map(|l| l.chars().filter_map(Color::from_letter).collect())
+        };
+        if let Some(chosen) = chosen {
             let Some(obj) = ctx.event.as_ref().and_then(|e| e.spell.or(e.object)) else {
                 return Some(0);
             };

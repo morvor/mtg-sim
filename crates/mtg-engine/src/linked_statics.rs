@@ -10,8 +10,10 @@
 //! 607.5a), whatever was for abilities the object had before.
 
 use crate::ability::*;
+use crate::choices::CHOSEN_NAMES;
 use crate::eval::Ctx;
 use crate::game::Game;
+use crate::kw::spell_cost_grammar::{colors_it_is, CHOSEN_COLORS_IT_IS};
 use serde_json::{json, Value as J};
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -44,10 +46,13 @@ pub(crate) fn with_linked<'a>(
     serde_json::from_value(data).ok().map(Cow::Owned)
 }
 
-/// A reference to something linked: a filter ("of the chosen type", "exiled with ~"), a player or
-/// a direction.
+/// A reference to something linked: a filter ("of the chosen type", "exiled with ~"), the names
+/// two players chose (Null Chamber), how many of the chosen colors a spell is (Seal of the
+/// Guildpact), a player or a direction.
 enum Linked {
     Objects(Filter),
+    ChosenNames,
+    ChosenColorsItIs,
     ChosenPlayer,
     ChosenDirection,
 }
@@ -73,6 +78,13 @@ fn reference(v: &J) -> Option<Linked> {
                 }
                 ("side", J::String(side)) if side == "Chosen" => {
                     return Some(Linked::ChosenDirection)
+                }
+                ("Custom", J::String(name)) => {
+                    return match name.as_str() {
+                        CHOSEN_NAMES => Some(Linked::ChosenNames),
+                        CHOSEN_COLORS_IT_IS => Some(Linked::ChosenColorsItIs),
+                        _ => None,
+                    }
                 }
                 ("In", J::String(which)) => matches!(which.as_str(), "Linked" | "LinkedNoted"),
                 ("ControlledBy", J::String(who)) => who == "Chosen",
@@ -106,6 +118,15 @@ fn put_in(v: &mut J, g: &Game, ctx: &Ctx) {
         Some(Linked::Objects(mut f)) => {
             crate::choices::lock_filter(g, &mut f, ctx);
             serde_json::to_value(f)
+        }
+        Some(Linked::ChosenNames) => {
+            let chosen = g.source_choices(ctx).map(|c| c.list.clone());
+            let named = chosen.unwrap_or_default().into_iter().map(Filter::Named);
+            serde_json::to_value(Filter::Or(named.collect()))
+        }
+        Some(Linked::ChosenColorsItIs) => {
+            let chosen = g.source_choices(ctx).and_then(|c| c.colors);
+            serde_json::to_value(colors_it_is(chosen.unwrap_or_default()))
         }
         Some(Linked::ChosenPlayer) => {
             let chosen = g.source_choices(ctx).and_then(|c| c.player);
